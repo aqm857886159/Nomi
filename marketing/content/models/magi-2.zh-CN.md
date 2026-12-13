@@ -5,8 +5,7 @@ maker: Sand AI
 released: "2026-11-24"
 checkedAt: "2026-12-12"
 headline: Sand AI 统一音视频大模型，支持单次 4–30 秒 1080p 连续出片、原生同步声效与首尾帧过渡。
-description: MAGI-2 在 Nomi 中的能力与提示词指南：4–30 秒单遍 1080p 出片、AA-Video-I2V v2.1 榜首（#1 · 1,158 Elo）、首尾帧规则与可复制时间轴脚本。
-verdict: "擅长 15–30 秒连续长镜头、首尾帧过渡与多资产全能参考，原生同出拟音与环境声；AA-Video-I2V v2.1 排名 #1（1,158 ± 13 Elo），Nomi 中支持文生视频、首尾帧与全能参考（10 图 + 5 视频 + 5 音频）。"
+description: MAGI-2 在 Nomi 中的能力与提示词指南：4–30 秒单遍 1080p 音画同出、公开盲测对比、首尾帧规则与可复制时间轴脚本。
 bestFor:
   - 15–30 秒单遍连续长镜头叙事，需要同步拟音、环境声底与人物情绪节奏
   - 基于首帧或首尾两张关键帧的平滑过渡、光影演变与物理驱动变换镜头
@@ -17,30 +16,11 @@ notFor:
   - 不按时间码分段或写多套相互冲突的运镜指令，20–30 秒长镜容易在后半段发生道具漂移；未写明「no background music」时模型常自带配乐
 evaluation:
   - benchmark: aa-video-i2v
-    date: "2026-12-12"
-    rank: 1
-    rankRange: [1, 3]
-    elo: 1158
-    ci: 13
-    votes: 6870
-    summary: 图生视频总榜排名第一，适合由清晰关键帧启动连续长镜头。
+    summary: 图生视频表现处于头部梯队，适合由清晰关键帧启动连续长镜头。
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
-    rank: 7
-    rankRange: [5, 12]
-    elo: 1150
-    ci: 12
-    votes: 6326
-    summary: 文生视频与同代旗舰 Seedance 2.5（1,150 ± 11 Elo）处于同一梯队，具备统一音画解码优势。
+    summary: 文生视频处于主流旗舰梯队，具备统一音画解码与环境拟音优势。
   - benchmark: higgsfield-video
-    date: "2026-12-12"
-    rank: 4
-    elo: 1036.6
-    ciLow: 1032.3
-    ciHigh: 1041.4
-    winRate: 50.12
-    votes: 47797
-    summary: 在 Higgsfield 视频盲测榜位列第 4（胜率 50.12%），长镜头运动与声画同步表现稳定。
+    summary: 社区视频盲测表现稳健，连续运镜与声画同步一致性良好。
 cases:
   - title: 25 秒赛博夜市单镜头长拍
     scenario: 使用精确时间码与单一匀速横向推轨，拍出带环境拟音的连贯夜景戏

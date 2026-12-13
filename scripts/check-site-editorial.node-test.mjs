@@ -35,7 +35,8 @@ function intro(locale, { front = {}, headings = SECTION_HEADINGS[locale], body =
 }
 
 const goodFiles = () => new Map([['alpha.zh-CN.md', intro('zh-CN')], ['alpha.en.md', intro('en')]])
-const problemsOf = (files, extra = {}) => findEditorialProblems({ files, data, today, ...extra })
+const mockLookup = (_benchId, slug) => (slug === 'alpha' ? { rank: 1, elo: 1200, ci: 10, votes: 1000 } : null)
+const problemsOf = (files, extra = {}) => findEditorialProblems({ files, data, today, lookupBenchmarkRow: mockLookup, ...extra })
 const only = (files, pattern) => {
   const matches = problemsOf(files).filter((problem) => pattern.test(problem))
   assert.ok(matches.length >= 1, `expected a problem matching ${pattern}, got ${JSON.stringify(problemsOf(files))}`)
@@ -149,9 +150,9 @@ test('optional structured SEO fields validate verdict, bestFor, notFor, evaluati
         bestFor: ['多镜头叙事'],
         notFor: ['超长口播'],
         evaluation: [
-          { benchmark: 'aa-video-t2v', date: '2026-09-28', rank: 6, rankRange: [5, 12], elo: 1150, ci: 11, votes: 10101, summary: '公开评测表现稳定。' },
-          { benchmark: 'higgsfield-video', date: '2026-09-28', rank: 1, elo: 1202.6, ciLow: 1196.7, ciHigh: 1208.0, winRate: 67.97, votes: 43858, summary: '盲测排名第一。' },
-          { benchmark: 'aa-video-i2v', date: '2026-09-28', status: 'unlisted', summary: '尚未收录。' },
+          { benchmark: 'aa-video-t2v', variant: 'Pro', summary: '公开评测表现稳定，动态指令遵循与文字清晰度兼备。' },
+          { benchmark: 'higgsfield-video', summary: '社区盲测胜率领先，多段叙事一致性突出。' },
+          { benchmark: 'aa-video-i2v', status: 'unlisted', summary: '公开榜单暂未单独收录该型号。' },
           { source: 'Alpha 官方技术报告', url: 'https://alpha.example/report', date: '2026-09-28', claim: '官方测试延迟降低 30%', summary: '厂商自测报告。' },
         ],
         cases: [{ title: '案例 1', scenario: '产品展示', settings: '16:9 · 1080p', prompt: 'Clean studio shot of a watch.' }],
@@ -165,9 +166,9 @@ test('optional structured SEO fields validate verdict, bestFor, notFor, evaluati
         bestFor: ['Multi-shot cuts'],
         notFor: ['Long talking heads'],
         evaluation: [
-          { benchmark: 'aa-video-t2v', date: '2026-09-28', rank: 6, rankRange: [5, 12], elo: 1150, ci: 11, votes: 10101, summary: 'Strong public leaderboard score.' },
-          { benchmark: 'higgsfield-video', date: '2026-09-28', rank: 1, elo: 1202.6, ciLow: 1196.7, ciHigh: 1208.0, winRate: 67.97, votes: 43858, summary: 'Top blind rank.' },
-          { benchmark: 'aa-video-i2v', date: '2026-09-28', status: 'unlisted', summary: 'Not listed yet.' },
+          { benchmark: 'aa-video-t2v', variant: 'Pro', summary: 'Consistent public leaderboard performance with crisp signage.' },
+          { benchmark: 'higgsfield-video', summary: 'Strong blind pairwise preference on multi-shot continuity.' },
+          { benchmark: 'aa-video-i2v', status: 'unlisted', summary: 'Not listed separately on this public leaderboard yet.' },
           { source: 'Alpha Technical Report', url: 'https://alpha.example/report', date: '2026-09-28', claim: '30% lower inference latency', summary: 'Vendor report.' },
         ],
         cases: [{ title: 'Case 1', scenario: 'Product reveal', settings: '16:9 · 1080p', prompt: 'Clean studio shot of a watch.' }],
@@ -196,23 +197,41 @@ test('optional structured SEO fields validate verdict, bestFor, notFor, evaluati
 
   const badBenchmarkId = goodFiles()
   badBenchmarkId.set('alpha.en.md', intro('en', {
-    front: { evaluation: [{ benchmark: 'unknown-board', date: '2026-09-28', rank: 1, elo: 1200, ci: 10, votes: 1000, summary: 'x' }] },
+    front: { evaluation: [{ benchmark: 'unknown-board', summary: 'Qualitative note only.' }] },
   }))
   only(badBenchmarkId, /不是已登记的榜单 id/)
 
   const benchmarkWithManualUrlOrMetric = goodFiles()
   benchmarkWithManualUrlOrMetric.set('alpha.en.md', intro('en', {
-    front: { evaluation: [{ benchmark: 'higgsfield-video', url: 'https://higgsfield.ai', metric: '~1,173 Elo', date: '2026-09-28', rank: 1, elo: 1202.6, ciLow: 1196.7, ciHigh: 1208.0, votes: 43858, summary: 'x' }] },
+    front: { evaluation: [{ benchmark: 'higgsfield-video', url: 'https://higgsfield.ai', metric: '~1,173 Elo', summary: 'Qualitative note only.' }] },
   }))
   only(benchmarkWithManualUrlOrMetric, /不许手写 url/)
   only(benchmarkWithManualUrlOrMetric, /不许手写 metric/)
 
-  const missingCiAndVotes = goodFiles()
-  missingCiAndVotes.set('alpha.en.md', intro('en', {
-    front: { evaluation: [{ benchmark: 'aa-video-t2v', date: '2026-09-28', rank: 1, elo: 1171, summary: 'x' }] },
+  const manualNumbersInFrontmatter = goodFiles()
+  manualNumbersInFrontmatter.set('alpha.en.md', intro('en', {
+    front: { evaluation: [{ benchmark: 'aa-video-t2v', date: '2026-09-28', rank: 1, elo: 1171, ci: 11, votes: 1000, summary: 'Qualitative note only.' }] },
   }))
-  only(missingCiAndVotes, /votes 必须是正整数/)
-  only(missingCiAndVotes, /必须且只能提供一种置信区间形式/)
+  only(manualNumbersInFrontmatter, /不许在前言手写 rank/)
+  only(manualNumbersInFrontmatter, /不许在前言手写 elo/)
+  only(manualNumbersInFrontmatter, /不许在前言手写 votes/)
+
+  const summaryWithDigits = goodFiles()
+  summaryWithDigits.set('alpha.en.md', intro('en', {
+    front: { evaluation: [{ benchmark: 'aa-video-t2v', summary: 'Places #2 with 1,156 Elo across 8,411 samples.' }] },
+  }))
+  only(summaryWithDigits, /summary 不许写数字或名次/)
+
+  const missingFromSnapshot = findEditorialProblems({
+    files: new Map([
+      ['alpha.zh-CN.md', intro('zh-CN', { front: { evaluation: [{ benchmark: 'aa-video-t2v', summary: '定性说明无数字。' }] } })],
+      ['alpha.en.md', intro('en', { front: { evaluation: [{ benchmark: 'aa-video-t2v', summary: 'Qualitative note only.' }] } })],
+    ]),
+    data,
+    today,
+    lookupBenchmarkRow: () => null,
+  })
+  assert.ok(missingFromSnapshot.some((p) => /在榜单快照 aa-video-t2v\.json 中找不到 slug "alpha"/.test(p)), JSON.stringify(missingFromSnapshot))
 
   const fuzzyOfficialClaim = goodFiles()
   fuzzyOfficialClaim.set('alpha.en.md', intro('en', {

@@ -1,0 +1,99 @@
+{
+  "id": "higgsfield-video",
+  "kind": "video",
+  "url": "https://higgsfield.ai/arena/video",
+  "checkedAt": "2026-12-12",
+  "totalPrompts": 217,
+  "totalVotes": 167892,
+  "totalModels": 8,
+  "rows": [
+    {
+      "rank": 1,
+      "model": "Happy Wan",
+      "creator": "happy-wan",
+      "slug": "happywan",
+      "elo": 1201.7,
+      "ciLow": 1195.7,
+      "ciHigh": 1208.8,
+      "winRate": 68.04,
+      "votes": 44499
+    },
+    {
+      "rank": 2,
+      "model": "Seedance 2.5",
+      "creator": "bytedance",
+      "slug": "seedance-2-5",
+      "elo": 1142.4,
+      "ciLow": 1136.4,
+      "ciHigh": 1150.1,
+      "winRate": 54.64,
+      "votes": 38158
+    },
+    {
+      "rank": 3,
+      "model": "Seedance 2.0",
+      "creator": "bytedance",
+      "slug": "seedance-2-0",
+      "elo": 1040.3,
+      "ciLow": 1034.7,
+      "ciHigh": 1044.9,
+      "winRate": 52.94,
+      "votes": 48875
+    },
+    {
+      "rank": 4,
+      "model": "MAGI-2",
+      "creator": null,
+      "slug": "magi-2",
+      "elo": 1036,
+      "ciLow": 1030.9,
+      "ciHigh": 1040.6,
+      "winRate": 50.18,
+      "votes": 48754
+    },
+    {
+      "rank": 5,
+      "model": "Wan 3.0",
+      "creator": "wan",
+      "slug": "wan-3-0",
+      "elo": 965.9,
+      "ciLow": 961.1,
+      "ciHigh": 971.5,
+      "winRate": 50.03,
+      "votes": 48817
+    },
+    {
+      "rank": 6,
+      "model": "FLUX 3.1 Video",
+      "creator": "flux",
+      "slug": null,
+      "elo": 916.5,
+      "ciLow": 904.1,
+      "ciHigh": 927.5,
+      "winRate": 41.27,
+      "votes": 9608
+    },
+    {
+      "rank": 7,
+      "model": "Kling 4.0",
+      "creator": "kling",
+      "slug": null,
+      "elo": 886.4,
+      "ciLow": 880.2,
+      "ciHigh": 892.8,
+      "winRate": 46.16,
+      "votes": 48673
+    },
+    {
+      "rank": 8,
+      "model": "MiniMax H3",
+      "creator": "minimax",
+      "slug": "minimax-h3",
+      "elo": 810.8,
+      "ciLow": 803.9,
+      "ciHigh": 817.4,
+      "winRate": 31.39,
+      "votes": 48400
+    }
+  ]
+}

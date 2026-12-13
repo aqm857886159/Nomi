@@ -1,0 +1,141 @@
+{
+  "slug": "qwen-image",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Qwen-Image 2512",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Qwen-Image",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Qwen-Image\" Alibaba ComfyUI OR showcase",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "QwenLM/Qwen-Image",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1AuigB9E5t",
+      "author": "AIwood爱屋研究室",
+      "authorIsMaker": false,
+      "readBack": "既生瑜何生亮。Z-image Vs Qwen image 2512",
+      "usesModelEvidence": "Z-image Vs Qwen image 2512",
+      "publishedAt": "2025-12-31",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 48292,
+        "likes": 706
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1D9vZBNEC4",
+      "author": "零度解说",
+      "authorIsMaker": false,
+      "readBack": "Z-Image 遇到对手了！Qwen-Image-2512 正式开源：本地无限生图，效果更逼真！",
+      "usesModelEvidence": "Qwen-Image-2512 正式开源：本地无限生图，效果更逼真！",
+      "publishedAt": "2026-01-02",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 44262,
+        "likes": 668
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1oxr1B4EXN",
+      "author": "黑鹤001",
+      "authorIsMaker": false,
+      "readBack": "千问2512生图-正确打开方式 Qwen2512",
+      "usesModelEvidence": "千问2512生图-正确打开方式 Qwen2512",
+      "publishedAt": "2026-01-17",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 41860,
+        "likes": 918
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1mqigBeEkA",
+      "author": "千问AI平台",
+      "authorIsMaker": true,
+      "readBack": "Qwen-Image-2512 正式开源发布！",
+      "usesModelEvidence": "Qwen-Image-2512 正式开源发布！",
+      "publishedAt": "2025-12-31",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 30526,
+        "likes": 575
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1ABvRBUE9y",
+      "author": "YZ_金鱼",
+      "authorIsMaker": false,
+      "readBack": "「ComfyUI」Qwen-image-2512 超强多合一工作流、文生图、洗图、局部重绘、完美扩图",
+      "usesModelEvidence": "「ComfyUI」Qwen-image-2512 超强多合一工作流",
+      "publishedAt": "2026-01-02",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 22851,
+        "likes": 490
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=SBaK616nP6Q",
+      "author": "Bijan Bowen",
+      "authorIsMaker": false,
+      "readBack": "Qwen Image-2512 First Test – The BEST Open Source Image Model!",
+      "usesModelEvidence": "Qwen Image-2512 First Test – The BEST Open Source Image Model!",
+      "publishedAt": "2025-12-31",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 19806,
+        "likes": 505
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=p8XIzrRHsD4",
+      "author": "Sudo AI",
+      "authorIsMaker": false,
+      "readBack": "Qwen Image Layered (New Image Editing Model from Alibaba) - ComfyUI Workflow",
+      "usesModelEvidence": "Qwen Image Layered (New Image Editing Model from Alibaba)",
+      "publishedAt": "2025-12-20",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 2600,
+        "likes": 41
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=dswTkHL-iqQ",
+      "author": "AI Discovery",
+      "authorIsMaker": false,
+      "readBack": "Qwen Image 2512 Review | FREE AI Image Generator (UNLIMITED)",
+      "usesModelEvidence": "Qwen Image 2512 Review",
+      "publishedAt": "2026-01-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1588,
+        "likes": 22
+      }
+    }
+  ]
+}

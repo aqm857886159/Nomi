@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { framingPatchSchema, framingSchema, hasTextLayout, textLayoutPatchSchema, textLayoutSchema } from "./timelineVisuals";
 import { flattenDiscriminatedUnion } from "./flatModelInput";
 
 import type { CapabilityContract } from "./capabilityContract";
@@ -87,13 +88,28 @@ const transitionOperationSchema = z
   });
 
 const textOperationSchema = z.object({
-  kind: z.literal("text"), action: z.enum(["add", "edit", "style", "time"]),
+  kind: z.literal("text"), action: z.enum(["add", "edit", "style", "time", "layout", "remove"]),
+  ...textLayoutPatchSchema.shape,
   id: canonicalIdSchema.optional(), clipId: canonicalIdSchema.optional(), sourceNodeId: canonicalIdSchema.optional(),
   text: z.string().trim().min(1).optional(), style: z.enum(["caption", "title"]).optional(),
   startFrame: nonNegativeFrameSchema.optional(), endFrame: nonNegativeFrameSchema.optional(),
 }).strict().superRefine((value, context) => {
+  const allowed = {
+    add: ["id", "sourceNodeId", "text", "style", "startFrame", "endFrame", ...Object.keys(textLayoutPatchSchema.shape)],
+    edit: ["clipId", "text"],
+    style: ["clipId", "style"],
+    time: ["clipId", "startFrame", "endFrame"],
+    layout: ["clipId", ...Object.keys(textLayoutPatchSchema.shape)],
+    remove: ["clipId"],
+  } satisfies Record<typeof value.action, string[]>;
+  for (const key of Object.keys(value)) {
+    if (key !== "kind" && key !== "action" && !allowed[value.action].includes(key)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `text ${value.action} forbids ${key}` });
+    }
+  }
+  if (value.action === "layout" && !hasTextLayout(value)) context.addIssue({ code: z.ZodIssueCode.custom, message: "text layout requires position, scale or fontFamily" });
   if (value.action === "add" && (!value.id || !value.text || !value.style || value.startFrame === undefined || value.endFrame === undefined)) context.addIssue({ code: z.ZodIssueCode.custom, message: "text add requires id, text, style, startFrame, endFrame" });
-  if (value.action !== "add" && !value.clipId) context.addIssue({ code: z.ZodIssueCode.custom, message: "text edit/style/time requires clipId" });
+  if (value.action !== "add" && !value.clipId) context.addIssue({ code: z.ZodIssueCode.custom, message: `text ${value.action} requires clipId` });
   if (value.action === "edit" && !value.text) context.addIssue({ code: z.ZodIssueCode.custom, message: "text edit requires text" });
   if (value.action === "style" && !value.style) context.addIssue({ code: z.ZodIssueCode.custom, message: "text style requires style" });
   if (value.action === "time" && (value.startFrame === undefined || value.endFrame === undefined)) context.addIssue({ code: z.ZodIssueCode.custom, message: "text time requires startFrame and endFrame" });
@@ -131,6 +147,7 @@ export const timelineOperationSchema = z.union([
   transitionOperationSchema,
   textOperationSchema,
   clipAudioOperationSchema,
+  z.object({ kind: z.literal("clip-framing"), clipId: canonicalIdSchema, framing: framingPatchSchema }).strict(),
 ]);
 
 export const timelineEditPlanSchema = z
@@ -233,6 +250,7 @@ const projectedClipSchema = z
     durationFrames: nonNegativeFrameSchema,
     sourceWindow: sourceWindowSchema,
     audio: projectedClipAudioSchema.optional(),
+    framing: framingSchema.optional(),
     text: z.string().optional(),
     sourceAvailable: z.boolean(),
   })
@@ -251,6 +269,7 @@ const projectedTextClipSchema = z
     sourceNodeId: canonicalIdSchema.optional(),
     text: z.string(),
     style: z.enum(["caption", "title"]),
+    ...textLayoutSchema.shape,
     startFrame: nonNegativeFrameSchema,
     endFrame: nonNegativeFrameSchema,
   })

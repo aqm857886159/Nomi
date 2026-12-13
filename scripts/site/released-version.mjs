@@ -1,8 +1,6 @@
-// 官网只展示「最新已发布版本」里就有的技能。判据与取版本都在这里，导出脚本只调用。
-// 技能在 SKILL.md 的 metadata.nomi 里写 available-since: x.y.z（没写 = 照旧展示）。
-// 「最新已发布版本」= 最高的正式版 git 标签 vX.Y.Z（标签只在 Desktop Release 正式发布时创建）；
-// 拿不到（浅克隆没标签、不是 git 仓库）返回 null，此时带 available-since 的技能一律不展示，不报错。
-import { execFileSync } from 'node:child_process'
+// 官网只展示「最新已发布版本」里就有的技能。构建路径只读已提交的 marketing/data/site-data.json，不读 git 标签或环境变量；
+// 唯一从 git 标签刷新版本号与各版日期的写口是 scripts/site/refresh-releases.mjs（pnpm run site:refresh-releases）。
+import fs from 'node:fs'
 
 const STABLE = /^v?(\d+)\.(\d+)\.(\d+)$/
 
@@ -29,18 +27,14 @@ export function latestStableVersion(tags) {
   return best ? best.join('.') : null
 }
 
-/** 取最新已发布版本：环境变量 NOMI_SITE_RELEASED_VERSION 优先（测试 / 手动覆盖），否则读 git 标签。失败返回 null。 */
-export function resolveReleasedVersion({ env = process.env, cwd = process.cwd(), listTags } = {}) {
-  const override = env.NOMI_SITE_RELEASED_VERSION
-  if (override !== undefined && override !== '') return parseStableVersion(override)?.join('.') ?? null
-  try {
-    const tags = listTags
-      ? listTags()
-      : execFileSync('git', ['tag', '--list', 'v*'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split(/\r?\n/)
-    return latestStableVersion(tags)
-  } catch {
-    return null
+/** 构建与核对共用的唯一已发布版本读口：只读已提交 site-data.json 的 releasedVersion，缺失或非法直接报错。 */
+export function readCommittedReleasedVersion(siteDataFile) {
+  const raw = JSON.parse(fs.readFileSync(siteDataFile, 'utf8'))
+  const parsed = parseStableVersion(raw?.releasedVersion)
+  if (!parsed) {
+    throw new Error(`${siteDataFile} 缺少合法的 releasedVersion（先运行 pnpm run site:refresh-releases）`)
   }
+  return parsed.join('.')
 }
 
 /** 这个技能该不该上官网。没声明 availableSince 照旧展示；声明了但版本没到或版本拿不到，不展示。 */

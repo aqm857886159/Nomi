@@ -1,0 +1,155 @@
+{
+  "slug": "flux-2-klein",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "FLUX.2 Klein",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Flux 2 Klein",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"FLUX.2 Klein\" OR \"Flux 2 Klein\"",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "flux-2-klein",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1D7kjBPEF7",
+      "author": "黑鹤001",
+      "authorIsMaker": false,
+      "readBack": "Flux-2-klein全功能 工作流合集",
+      "usesModelEvidence": "Flux-2-klein全功能 工作流合集",
+      "publishedAt": "2026-01-20",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 183276,
+        "likes": 6709
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=kNap0VWP1xs",
+      "author": "pixaroma",
+      "authorIsMaker": false,
+      "readBack": "AI Image Editing in ComfyUI: Flux 2 Klein (Ep04)",
+      "usesModelEvidence": "AI Image Editing in ComfyUI: Flux 2 Klein (Ep04)",
+      "publishedAt": "2026-02-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 113526,
+        "likes": 3228
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=H63glyD3Tkw",
+      "author": "pixaroma",
+      "authorIsMaker": false,
+      "readBack": "FLUX.2 Klein 9B KV: Speed and Image Consistency in ComfyUI (Ep09)",
+      "usesModelEvidence": "FLUX.2 Klein 9B KV: Speed and Image Consistency in ComfyUI (Ep09)",
+      "publishedAt": "2026-03-17",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 78630,
+        "likes": 1946
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV12ukMBqEwb",
+      "author": "WorkFisher",
+      "authorIsMaker": false,
+      "readBack": "【ComfyUi 】FLUX-Klein超强分镜流 | 漫剧党狂喜！！！一致性超强九宫格+万物局部修复 | 超强连贯性+超快速生成，最低8G显存运行",
+      "usesModelEvidence": "【ComfyUi 】FLUX-Klein超强分镜流",
+      "publishedAt": "2026-01-19",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 60828,
+        "likes": 1553
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1BF6PBgERy",
+      "author": "黑鹤001",
+      "authorIsMaker": false,
+      "readBack": "Klein那些不容错过的lora Flux-2",
+      "usesModelEvidence": "Klein那些不容错过的lora Flux-2",
+      "publishedAt": "2026-01-30",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 54276,
+        "likes": 1715
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV12Uf1BWEGg",
+      "author": "黎黎原上咩",
+      "authorIsMaker": false,
+      "readBack": "FLUX.2 Klein 百科全书：二十分钟了解这个能生图能编辑门槛低跑的快的性价比模型",
+      "usesModelEvidence": "FLUX.2 Klein 百科全书",
+      "publishedAt": "2026-02-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 47548,
+        "likes": 1194
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=demZCRuImQ0",
+      "author": "AxiomGraph",
+      "authorIsMaker": false,
+      "readBack": "Flux2 Klein 9B Just Nailed Inpainting | ComfyUI Tutorial",
+      "usesModelEvidence": "Flux2 Klein 9B Just Nailed Inpainting | ComfyUI Tutorial",
+      "publishedAt": "2026-01-18",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 38002,
+        "likes": 1112
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=L4ItbBWXqCo",
+      "author": "Late Node with yano",
+      "authorIsMaker": false,
+      "readBack": "One Node for FLUX.2 [klein] - Tutorial",
+      "usesModelEvidence": "One Node for FLUX.2 [klein] - Tutorial",
+      "publishedAt": "2026-06-18",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 33528,
+        "likes": 1729
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=zIfYSAxxP9U",
+      "author": "Bijan Bowen",
+      "authorIsMaker": false,
+      "readBack": "FLUX.2 Klein First Test – Fast LOCAL Image Generation & Editing!",
+      "usesModelEvidence": "FLUX.2 Klein First Test – Fast LOCAL Image Generation & Editing!",
+      "publishedAt": "2026-01-17",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 23193,
+        "likes": 307
+      }
+    }
+  ]
+}

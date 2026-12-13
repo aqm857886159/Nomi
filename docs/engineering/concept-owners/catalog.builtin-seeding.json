@@ -26,7 +26,6 @@
     "electron/catalog/catalogStore.ts",
     "scripts/check-orphan-mapping-cables.ts",
     "scripts/check-reference-outbound-contract.ts",
-    "scripts/model-identity-walkthrough.mjs",
     "scripts/model-radar.ts",
     "tests/ux/_mcpL2Fixture.mjs",
     "tests/ux/agent-runtime-fixture.mjs",

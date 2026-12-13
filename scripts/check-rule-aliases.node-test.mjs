@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { evaluate, collectReferences, makeEnforcementChecker } from './check-rule-aliases.mjs'
+import { evaluate, collectReferences, makeEnforcementChecker, ruleHealth, ruleTextChars, RULES_TEXT_MAX_CHARS } from './check-rule-aliases.mjs'
 import { renderView } from './gen-rules-view.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -87,4 +87,25 @@ test('执行点必须真的存在：gate 要在 package.json、hook / skill / te
   for (const bad of ['gate:check:gone', 'hook:gone', 'template:docs/none.md', 'skill:gone', 'gate:CI desktop-linux/core-smoke']) assert.notEqual(checker(bad), null, bad)
   const d = data([rule({ enforcement: ['gate:check:gone'] })])
   assert.match(errs(d, { checkExists: checker }), /执行点 gate:check:gone 不存在/)
+})
+
+test('正文总字数超过上限 → 红；正好在上限 → 绿（往旧规则里补一句也算字）', () => {
+  const d = data([rule({ rule: '一二三四五' })])
+  assert.equal(ruleTextChars(d), 5)
+  assert.equal(errs(d, { maxChars: 5 }), '')
+  assert.match(errs(d, { maxChars: 4 }), /规则正文共 5 字，超过上限 4/)
+})
+
+test('真仓库：正文总字数在上限内', () => {
+  const real = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/engineering/rules.json'), 'utf8'))
+  assert.ok(ruleTextChars(real) <= RULES_TEXT_MAX_CHARS, `${ruleTextChars(real)} > ${RULES_TEXT_MAX_CHARS}`)
+})
+
+test('体检三个数：过了复查日的条数、相对 base 增删的号', () => {
+  const base = data([rule({ id: 'A' }), rule({ id: 'B' })])
+  const now = data([rule({ id: 'A', review_on: '2027-01-01' }), rule({ id: 'C', review_on: '2026-11-01' })])
+  const h = ruleHealth(now, { today: '2026-12-12', baseData: base })
+  assert.deepEqual(h.overdue, ['C'])
+  assert.deepEqual(h.added, ['C'])
+  assert.deepEqual(h.removed, ['B'])
 })

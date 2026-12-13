@@ -6,7 +6,6 @@ released: "2025-10-15"
 checkedAt: "2026-12-12"
 headline: 谷歌 DeepMind 的视频模型，生成时自带同步音效和对白，能用参考图和场景续接把片段接到一分钟以上。
 description: Veo 3.1 在 Nomi 中的能力与实战指南：Ingredients 3 图参考、原生 9:16 竖屏、48kHz 立体声、AA-Video v2.1 评测与谷歌五段提示词公式。
-verdict: 主打写实皮肤质感、自然日光物理与原生 9:16 竖屏 Ingredients to Video（3 图参考），适合与 Nano Banana 系列出图衔接制作 4–8 秒高拟真广告与短片镜头。
 bestFor:
   - 9:16 原生竖屏短视频广告，用 Ingredients to Video 绑定角色、商品和环境三张参考图
   - 写实人物肤色、户外黄金时段自然光影与 48kHz 立体声环境音景
@@ -17,20 +16,9 @@ notFor:
   - 单条 8 秒提示词只能安排一个主体动作和一种运镜，动作堆叠容易引发画面融合错乱
 evaluation:
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
-    rank: 31
-    rankRange: [30, 32]
-    elo: 963
-    ci: 12
-    votes: 7322
-    summary: 在 30 秒新生代长视频榜上分数低于 Wan 3.0 与 Seedance 2.5，但在 4–8 秒写实光影、原生 9:16 与 48kHz 音频上依然表现突出。
+    summary: 在长时长综合榜单分数低于新一代长片模型，但在短镜写实光影、竖屏构图与立体声音效上依然稳健。
   - benchmark: aa-video-i2v
-    date: "2026-12-12"
-    rank: 32
-    elo: 950
-    ci: 13
-    votes: 6662
-    summary: 图生视频榜位列第 32（6,662 样本），更适合配合 Ingredients 3 图参考做短镜写实广告。
+    summary: 更适合配合多张参考图做短镜头写实人物与商品广告片段。
 cases:
   - title: 五段公式赛博夜景跟拍
     scenario: 遵循谷歌「运镜 + 主体 + 动作 + 场景 + 风格音景」五段结构，保证霓虹湿滑地面反射真实
@@ -53,7 +41,7 @@ faqs:
   - q: 需要把 "4k, 16:9, 8 seconds" 写进 Veo 3.1 提示词里吗？
     a: 谷歌官方建议把清晰度、画幅与时长留给 Nomi 界面参数控制，提示词正文专注描述运镜、主体、动作与光线。
   - q: Nomi 里 veo-3-1 和 veo3-1-fast-official 有什么区别？
-    a: "veo-3-1 聚合 APIMart（固定 8 秒）与 RunningHub（支持参考图与音频）；veo3-1-fast-official 与 veo3-1-quality-official 走 APIMart 官方通道，均支持 4/6/8 秒选择与独立音频开关。"
+    a: veo-3-1 聚合 APIMart（固定 8 秒）与 RunningHub（支持参考图与音频）；veo3-1-fast-official 与 veo3-1-quality-official 走 APIMart 官方通道，均支持 4/6/8 秒选择与独立音频开关。
   - q: 怎么避免 Veo 3.1 在 8 秒内出现画面扭曲或重影？
     a: 严格遵循「单镜单动作 + 单运镜」原则，不要把互相冲突的摄影机轨迹或过多人物动作塞进同一条 8 秒提示词。
 relatedModels:
