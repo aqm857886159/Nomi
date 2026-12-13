@@ -10,7 +10,7 @@
 
 | bug（评审第 2 轮增量） | 直接原因 | 类 |
 |---|---|---|
-| E2E (3) 红：MCP 走查报缺 8 个广告配方和 52 个 effect-* | `tests/ux/mcp-skills-integration.e2e.mjs:32-38` 用「skills/ 下全部目录」当应列出集合 | 可见性的副本（测试里另算） |
+| E2E (3) 红：MCP 走查报缺 52 项（8 个广告配方 + 44 个 effect-*） | `tests/ux/mcp-skills-integration.e2e.mjs:32-38` 用「skills/ 下全部目录」当应列出集合 | 可见性的副本（测试里另算） |
 | 英文查「light」返回纯中文片段并标成 en | `skillSearchTransportAdapters.ts:68-70` 只看标题就放行；`:195,244` 把 language 写成检索轨 | 语言的副本（按轨假设，不按内容量） |
 | 中文查不到中文标题的英文正文条目（第 1 轮） | 硬按正文语言过滤 | 同上（硬过滤，两头都会错） |
 | 301 校验放在技能包测试、手抄 17 条映射 | `electron/skills/builtinSkills.test.ts:225-287` | 去向的副本（另一个家 + 手抄） |
@@ -54,6 +54,6 @@
 ### 7. 落地与量具
 
 - 第 3 轮任务书按上表三点 + 定位修好 E2E (1) + 新主人登记 concept-owners；同提交删 `builtinSkills.test.ts:225-287`、删 `isSearchableOnLanguageTrack`。
-- 旧案：把 `tests/ux/mcp-skills-integration.e2e.mjs` 改回列目录必红；把 language 改回写死检索轨，「light」用例必红；在 `_redirects` 删一条下线地址，站点构建必红。
+- 旧案：把 `tests/ux/mcp-skills-integration.e2e.mjs` 改回列目录必红；把 language 改回写死检索轨，「light」用例必红；删掉 _redirects 一条下线地址后，`ROOT_CAUSE_BASE_REF=<基线> node scripts/build-marketing-site.mjs --check` 红；生成模式在删页那一刻红。
 - 正例：正常创作者技能四处可见；中文查「烛光」第一条仍是中文条目；`_redirects` 完整时站点构建绿。
 - 复查日：#1896 合入后下一次技能上下线时，跑第 3 节三条预测的验证命令。

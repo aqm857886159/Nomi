@@ -213,7 +213,7 @@ export function readVerbs(): VerbDeclaration[] {
       does: "Search Nomi's prompt library and creator skill catalog by keyword, returning up to five compact entries with title, snippet, source and license.",
       useWhen: "When looking for reference prompt recipes, camera moves, styles or creator skills matching the user's goal before drafting prompts or reading a full skill file.",
       notWhen: "It searches reference prompts and skill summaries, not project media (look_at_media) or model specs (list_models); to store a new skill use save_skill, and load a matched skill's full file with the read tool.",
-      params: "query is the search phrase; optional kind (image, video or skill), language (zh-CN or en) and model narrow the matches.",
+      params: "query is the search phrase; optional kind (image, video or skill) and model narrow the matches; optional language (zh-CN or en) boosts matching entries in ranking without filtering.",
     },
     schema: searchLibraryModelSchema,
     examples: [{ when: "Search video prompt recipes for product turntable:", arguments: { query: "turntable", kind: "video" } }],

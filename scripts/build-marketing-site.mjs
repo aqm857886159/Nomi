@@ -80,24 +80,14 @@ function extractSitemapRoutes(xml) {
   })
 }
 
-function resolvePublishedBaseRef(repoRoot) {
-  const candidates = [
-    process.env.ROOT_CAUSE_BASE_REF,
-    process.env.CONCEPT_OWNERS_BASE_REF,
-    process.env.NOMI_CHANGED_BASE,
-  ]
-    .map((value) => value?.trim())
-    .filter((value) => Boolean(value && !/^0+$/.test(value)))
-  for (const ref of candidates) {
-    const verified = spawnSync('git', ['rev-parse', '--verify', `${ref}^{commit}`], { cwd: repoRoot, encoding: 'utf8' })
-    if (verified.status === 0 && verified.stdout.trim()) return verified.stdout.trim()
+export function resolvePublishedBaseRef(repoRoot, env = process.env) {
+  const explicit = env.ROOT_CAUSE_BASE_REF?.trim()
+  if (!explicit || /^0+$/.test(explicit)) return null
+  const verified = spawnSync('git', ['rev-parse', '--verify', `${explicit}^{commit}`], { cwd: repoRoot, encoding: 'utf8' })
+  if (verified.status !== 0 || !verified.stdout.trim()) {
+    throw new Error(`ROOT_CAUSE_BASE_REF is unavailable: ${explicit}`)
   }
-  // Cloudflare Workers Builds（WORKERS_CI=1）仅拉取预览分支，不刷新缓存仓库里的 origin/main；
-  // 此时不读可能陈旧的 origin/main，仅核工作树 sitemap.xml、孤儿 HTML 与 _redirects 目标存在性。
-  if (process.env.WORKERS_CI === '1') return null
-  const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: repoRoot, encoding: 'utf8' })
-  if (mergeBase.status === 0 && mergeBase.stdout.trim()) return mergeBase.stdout.trim()
-  return null
+  return verified.stdout.trim()
 }
 
 function readGitText(repoRoot, ref, relativePath) {
@@ -159,7 +149,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   // --check 把它们报出来，生成时直接删掉（加新必删旧）；且每个下线已上线页必须在 marketing/_redirects 有有效 301。
   const expected = new Set(allOutputs.map(({ relativePath }) => relativePath))
   const orphans = listHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
-  const baseRef = resolvePublishedBaseRef(root)
+  let baseRef
+  try {
+    baseRef = resolvePublishedBaseRef(root)
+  } catch (error) {
+    console.error(`✖ 官网下线页面 301 检查无法确定可信基线：${error instanceof Error ? error.message : String(error)}`)
+    process.exit(1)
+  }
   const sitemapPath = path.join(siteDir, 'sitemap.xml')
   const redirectsPath = path.join(siteDir, '_redirects')
   const redirectsText = fs.existsSync(redirectsPath) ? fs.readFileSync(redirectsPath, 'utf8') : ''

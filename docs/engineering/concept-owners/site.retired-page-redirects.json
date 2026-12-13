@@ -17,7 +17,7 @@
     }
   ],
   "forbidden_derivations": [],
-  "parity_test": "tests/seo/seo-contract.node.mjs",
+  "parity_test": "scripts/build-marketing-site.node-test.mjs",
   "allowed_consumers": [
     "scripts/build-marketing-site.mjs"
   ],
