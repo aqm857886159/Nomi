@@ -29,12 +29,12 @@ function SummaryRow({
       type="button"
       onClick={onOpen}
       aria-label={ariaLabel}
-      className="grid min-h-14 w-full grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] items-center gap-3 border-b border-nomi-line py-3 text-left last:border-b-0 hover:text-nomi-accent"
+      className="grid min-h-14 w-full grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] items-center gap-3 border-b border-nomi-line-soft px-3 py-3 text-left last:border-b-0 hover:bg-nomi-ink-05 hover:text-nomi-accent"
     >
       {content}
     </button>
   ) : (
-    <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] items-center gap-3 border-b border-nomi-line py-3 last:border-b-0">
+    <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] items-center gap-3 border-b border-nomi-line-soft px-3 py-3 last:border-b-0">
       {content}
     </div>
   )
@@ -78,7 +78,7 @@ export function ModelCapabilitySummary({
         : t('onboardingProviders.workspace.capability.requestUnknown')
 
   return (
-    <section aria-label={t('onboardingProviders.workspace.capability.summaryAria')} className="border-y border-nomi-line">
+    <section aria-label={t('onboardingProviders.workspace.capability.summaryAria')} className="overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40">
       <SummaryRow
         title={t('onboardingProviders.workspace.capability.inputSummaryTitle')}
         value={inputSummaryOverride ?? inputSummary}

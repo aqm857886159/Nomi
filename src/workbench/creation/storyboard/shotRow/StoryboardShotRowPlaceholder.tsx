@@ -40,7 +40,7 @@ export default function StoryboardShotRowPlaceholder({ shot, frameBox, onActivat
         </div>
       )}
       prompt={(
-        <div className="rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 py-2 text-body-sm leading-normal text-nomi-ink line-clamp-3 whitespace-pre-wrap">
+        <div className="rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05/35 px-2.5 py-2 text-body-sm leading-normal text-nomi-ink line-clamp-3 whitespace-pre-wrap">
           {text}
         </div>
       )}

@@ -41,7 +41,7 @@ export function useAntigravityModelWorkspace(model: ChipModel | undefined, model
   const errorCode = proof?.code ?? view.status?.code
   const issue = view.issue ? t(`antigravity.issues.${view.issue}`) : null
   const fields = family ? (
-    <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-nomi-line py-2.5" data-agy-variant>
+    <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-nomi-line-soft px-3 py-2.5" data-agy-variant>
       <div className="min-w-0"><div className="text-body-sm font-medium text-nomi-ink">{t('antigravity.thinkingTier')}</div>
         <div className="mt-0.5 text-caption text-nomi-ink-40">{t('antigravity.tierHint')}</div></div>
       {variants.length > 1 ? <NomiSelect value={model.modelKey} disabled={busy} size="sm" ariaLabel={t('antigravity.thinkingTier')}
@@ -50,7 +50,7 @@ export function useAntigravityModelWorkspace(model: ChipModel | undefined, model
     </div>
   ) : undefined
   const status = (
-    <section className="border-y border-nomi-line py-3" data-agy-verification>
+    <section className="overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 p-3" data-agy-verification>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="status" className="text-body-sm font-semibold text-nomi-ink">{view.busy === 'testing' ? t('antigravity.testing', { capability: t(`antigravity.capability.${view.request?.capability ?? capability}`), model: view.request?.modelId }) : view.busy === 'cancelling' ? t('antigravity.cancelling') : checkLabel}</div>
         <div className="flex items-center gap-2">
