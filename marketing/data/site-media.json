@@ -611,6 +611,19 @@
     }
   },
   {
+    "source": "skills/seedance-2-prompt-guide/assets/cover.png",
+    "sourceHash": "26e44f7a27d46d92",
+    "files": {
+      "640": "/assets/library/seedance-2-prompt-guide-640.webp",
+      "1280": "/assets/library/seedance-2-prompt-guide-1280.webp"
+    },
+    "artworkHash": "7ccd8f262592af02",
+    "fileHashes": {
+      "640": "2fc496281f2e4f47",
+      "1280": "3d7cdbcdb4fcb99d"
+    }
+  },
+  {
     "source": "skills/skill-author/assets/cover.png",
     "sourceHash": "98e964c2613a752f",
     "files": {
