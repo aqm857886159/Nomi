@@ -131,14 +131,8 @@ function renderMacInstallGuide(content) {
 </section>`
 }
 
-function renderDialogs(content, shared, withAuthorDialog) {
-  // 维护者微信弹窗只有首页有入口（社区一节的按钮）；其余页面只要下载选择弹窗。
-  const author = withAuthorDialog ? `<dialog id="author-dialog" aria-labelledby="author-title">
-  <div class="dialog-head"><strong id="author-title">${escapeText(content.a11y.authorTitle)}</strong><button class="dialog-close" type="button" aria-label="${escapeAttr(content.a11y.close)}">×</button></div>
-  <div class="dialog-body qr-content"><img src="${escapeAttr(shared.authorQr)}" alt="${escapeAttr(content.a11y.authorTitle)}" width="888" height="1131" loading="lazy" decoding="async" /><p>${escapeText(content.a11y.authorCopy)}</p></div>
-</dialog>
-` : ''
-  return `${author}<dialog id="download-dialog" aria-labelledby="download-title">
+function renderDialogs(content) {
+  return `<dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">${escapeText(content.download.title)}</strong><button class="dialog-close" type="button" aria-label="${escapeAttr(content.a11y.close)}">×</button></div>
   <div class="dialog-body download-dialog-body"><p>${escapeText(content.download.description)}</p><div class="download-options">${renderDownloadOptions(content)}</div>${renderMacInstallGuide(content)}</div>
 </dialog>`
@@ -217,7 +211,7 @@ ${renderNav(content, locale, pageKey, alternateHref, runtimeFacts.repositoryUrl)
 ${main}
 </main>
 ${renderFooter(content, runtimeFacts, locale, alternateHref, pageKey)}
-${renderDialogs(content, runtimeFacts, home)}
+${renderDialogs(content)}
 ${renderNoScriptDownload(content)}
 <script>${homepageClientJs(downloadUrls, { home, demoPrices: home ? demoPriceOptions(locale) : undefined, locale })}</script>${extraScriptTags}`
   return `<!doctype html>

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:http'
 
+import { isExpired } from '../../scripts/marketing/community-qr.mjs'
 import { shared } from '../../scripts/marketing/content.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -13,6 +14,12 @@ const shotsDir = path.join(repoRoot, 'tests/ux/_marketing')
 fs.mkdirSync(shotsDir, { recursive: true })
 // 宣传片位（D-1207-site-style-a）：片子文件进了仓库才有播放键 / 循环底片，没进就只有海报。
 const onDisk = (publicPath) => Boolean(publicPath) && fs.existsSync(path.join(marketingRoot, publicPath))
+// 看得见的码卡：群码未到期时是 [群码, 维护者码]，到期后只剩 [维护者码]（构建时或页面脚本换，同一个 data-expired 标记）。
+const visibleQrSources = (scope) => scope.locator('.qr-card img').evaluateAll((images) => images.filter((image) => image.offsetParent).map((image) => image.getAttribute('src') || ''))
+const qrSourcesMatch = (sources, expired) => {
+  const expected = expired ? [shared.authorQr] : [shared.groupQr.src, shared.authorQr]
+  return sources.length === expected.length && sources.every((source, index) => source.startsWith(`${expected[index]}?v=`))
+}
 const zhFilmOnDisk = onDisk(shared.promoFilm['zh-CN'])
 const zhLoopOnDisk = onDisk(shared.promoLoop['zh-CN'])
 
@@ -100,16 +107,9 @@ async function auditStandardCase(browser, testCase) {
     lang: document.documentElement.lang,
     h1Count: document.querySelectorAll('h1').length,
     sections: ['film', 'price', 'open', 'features', 'download', 'community'].every((id) => Boolean(document.getElementById(id))),
-    groupQrVisible: (() => {
-      const qr = document.querySelector('#community-qr')
-      if (!qr) return false
-      const style = getComputedStyle(qr)
-      return style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) !== 0
-    })(),
-    groupQrSource: document.querySelector('#community-qr img')?.getAttribute('src') || '',
     businessLink: Boolean(document.querySelector('a[href*="business_inquiry.yml"]')),
     discussionsLink: Boolean(document.querySelector('a[href*="/issues"]')),
-    wechatText: (document.body.textContent || '').includes('TZ857886159'),
+    bodyText: document.body.textContent || '',
     posterLoaded: (document.querySelector('.film-frame > img')?.naturalWidth || 0) > 0,
     filmPlay: Boolean(document.querySelector('.film-frame [data-film-play]')),
     filmLoop: Boolean(document.querySelector('.film-frame video[data-film-loop]')),
@@ -166,12 +166,13 @@ async function auditStandardCase(browser, testCase) {
     `${testCase.name}: static document language matches route`,
   )
   assert(facts.h1Count === 1 && facts.sections, `${testCase.name}: one H1 and complete information architecture`)
+  const qrExpired = isExpired(shared.groupQr.expires)
   assert(
-    facts.groupQrVisible && facts.groupQrSource === shared.groupQr,
-    `${testCase.name}: current group QR is directly visible`,
+    qrSourcesMatch(await visibleQrSources(page), qrExpired),
+    `${testCase.name}: the visible QR cards match the expiry state (${qrExpired ? 'maintainer only' : 'group + maintainer'})`,
   )
   assert(
-    facts.businessLink && facts.discussionsLink && facts.wechatText,
+    facts.businessLink && facts.discussionsLink && facts.bodyText.includes(shared.wechatId),
     `${testCase.name}: community and project fallbacks remain usable`,
   )
   const filmOnDisk = testCase.locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)
@@ -203,18 +204,12 @@ async function auditStandardCase(browser, testCase) {
     `${testCase.name}: the film slot never takes more than one screen vertically`,
   )
   assert(browserErrors.length === 0, `${testCase.name}: no page errors`)
-  const qr = page.locator('#community-qr img')
-  await qr.scrollIntoViewIfNeeded()
-  await expect(qr).toHaveJSProperty('naturalWidth', 720)
-  assert(await qr.evaluate((image) => image.naturalHeight >= 1000), `${testCase.name}: supplied group QR loads in view`)
-  const authorDialog = page.locator('#author-dialog')
-  await page.locator('[data-open-dialog="author-dialog"]').click()
-  await expect(authorDialog).toBeVisible()
-  const authorQr = authorDialog.locator('img')
-  await expect(authorQr).toHaveAttribute('src', shared.authorQr)
-  await expect.poll(() => authorQr.evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true)
-  await authorDialog.locator('.dialog-close').click()
-  await expect(authorDialog).toBeHidden()
+  await page.locator('[data-community-qr]').scrollIntoViewIfNeeded()
+  const qrImages = page.locator('.qr-card img:visible')
+  for (let i = 0, total = await qrImages.count(); i < total; i++) {
+    await expect.poll(() => qrImages.nth(i).evaluate((image) => image.complete && image.naturalWidth >= 400)).toBe(true)
+  }
+  assert(true, `${testCase.name}: visible QR cards load in view`)
   const pageImages = page.locator('main img')
   for (let i = 0, total = await pageImages.count(); i < total; i++) {
     const img = pageImages.nth(i)
@@ -326,7 +321,8 @@ async function auditNoJavaScript(browser, pathName, locale, claim) {
   const posterVisible = await page.locator('.film-frame > img').isVisible()
   const filmPlay = page.locator('.film-frame [data-film-play]')
   const filmHref = (await filmPlay.count()) ? await filmPlay.getAttribute('href') : null
-  const qr = await page.locator('#community-qr img').getAttribute('src')
+  const qrState = (await page.locator('[data-community-qr]').getAttribute('data-expired')) === 'true'
+  const qrOk = qrSourcesMatch(await visibleQrSources(page), qrState)
   const business = await page.locator('a[href*="business_inquiry.yml"]').count()
   const installGuide = (await page.locator('.download-fallback [data-mac-install-guide]').textContent()) || ''
   assert(h1.includes(claim), `${locale}: no-JS H1 remains`)
@@ -336,7 +332,7 @@ async function auditNoJavaScript(browser, pathName, locale, claim) {
   )
   const filmOnDisk = locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)
   assert(heroGithub === 1 && heroFilm === 0 && posterVisible && (filmOnDisk ? filmHref === shared.promoFilm[locale] : filmHref === null), `${locale}: no-JS hero keeps the GitHub path, the poster, and a plain link to the film when it exists`)
-  assert(qr === shared.groupQr && business > 0, `${locale}: no-JS QR and project paths remain`)
+  assert(qrOk && business > 0, `${locale}: no-JS QR cards and project paths remain`)
   assert(
     installGuide.includes('xattr -dr com.apple.quarantine') && /official|官方/.test(installGuide),
     `${locale}: no-JS macOS recovery stays available and source-qualified`,
@@ -377,7 +373,6 @@ async function auditBlockedMedia(browser) {
   const facts = await page.evaluate(() => ({
     h1: document.querySelector('h1')?.textContent || '',
     download: Boolean(document.querySelector('[data-download-nomi]')),
-    qr: document.querySelector('#community-qr img')?.getAttribute('src') || '',
     business: Boolean(document.querySelector('a[href*="business_inquiry.yml"]')),
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   }))
@@ -386,7 +381,7 @@ async function auditBlockedMedia(browser) {
     'blocked media: claim and primary action remain',
   )
   assert(
-    facts.qr === shared.groupQr && facts.business,
+    qrSourcesMatch(await visibleQrSources(page), isExpired(shared.groupQr.expires)) && facts.business,
     'blocked media: community and project paths remain',
   )
   assert(facts.overflow <= 1, 'blocked media: layout remains stable')

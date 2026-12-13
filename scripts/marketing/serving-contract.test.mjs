@@ -80,12 +80,12 @@ describe('marketing site serving contract', () => {
     expect(config.assets.binding).toBe('ASSETS')
   })
 
-  it('sends every media type through the site worker so Range requests get 206, and nothing else', () => {
+  it('sends every media type through the site worker so Range requests get 206, and only the community QR route besides', () => {
     // Worker-first routes are only `/*.<ext>` for media extensions, so pages and images stay
     // on the direct asset path, and a new media type fails here until it is routed.
     const mediaExtensions = [...new Set(mediaPaths.map((pathname) => path.extname(pathname).toLowerCase()))]
     expect(mediaExtensions).toContain('.mp4')
-    expect([...config.assets.run_worker_first].sort()).toEqual(mediaExtensions.map((extension) => `/*${extension}`).sort())
+    expect([...config.assets.run_worker_first].sort()).toEqual([...mediaExtensions.map((extension) => `/*${extension}`), '/community/qr.png'].sort())
   })
 
   it('gives every served file at most one Cache-Control value and gives every media file a positive max-age for edge caching', () => {
