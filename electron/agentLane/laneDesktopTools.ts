@@ -24,6 +24,7 @@ import { createPiDocumentWriteTransportAdapter, type PreparedDocumentWrite } fro
 import { createPiCanvasWriteTransportAdapter, type PreparedCanvasWrite, } from '../capabilityCore/canvasWriteTransportAdapters'
 import { createPiTimelineReadTransportAdapter, createPiTimelineWriteTransportAdapter } from '../capabilityCore/timelineTransportAdapters'
 import { createPiPhase4SurfaceTransportAdapter } from '../capabilityCore/phase4SurfaceTransportAdapters'
+import { createPiTranscriptReadTransportAdapter } from '../capabilityCore/transcriptReadTransportAdapters'
 import { createPiLibrarySearchTransportAdapter } from '../capabilityCore/skillSearchTransportAdapters'
 import { createPiSkillWriteTransportAdapter } from '../capabilityCore/skillWriteTransportAdapters'
 import { requestRenderer } from '../capabilityCore/rendererBridge'
@@ -96,6 +97,8 @@ export function createDesktopLaneTools(input: {
   onTaskCreated(call: RuntimeToolCall, result: unknown): Promise<void>
   /** 用户给每一种任务设的默认（与系统提示词里那一段同一个来源）；`draft_shots` 同名多家时只多看它（U1）。 */
   modelDefaults: LaneExtendedDesktopPortsInput['modelDefaults']
+  /** 主进程目录投影的可用模型读源；当本轮消息省略 `availableModels` 时由这里直接提供。 */
+  availableModels?: LaneExtendedDesktopPortsInput['availableModels']
 }) {
   if (!input.surface.surfacePortRuntime) throw new Error('surface_port_unavailable')
   const surfacePortRuntime = input.surface.surfacePortRuntime
@@ -108,6 +111,7 @@ export function createDesktopLaneTools(input: {
   const timelineRead = createPiTimelineReadTransportAdapter(shared)
   const timelineWrite = createPiTimelineWriteTransportAdapter(shared)
   const phase4 = createPiPhase4SurfaceTransportAdapter(shared)
+  const transcriptRead = createPiTranscriptReadTransportAdapter(input.binding.projectId)
   const librarySearch = createPiLibrarySearchTransportAdapter()
   const skillWrite = createPiSkillWriteTransportAdapter({ binding: input.binding })
   const preparedDocuments = new Map<string, PreparedDocumentWrite>()
@@ -236,7 +240,7 @@ export function createDesktopLaneTools(input: {
   let installedFactory: ResidentGenerationAdapterFactory['factory'] | undefined
   let generation: PiGenerationTransportAdapter | undefined
   const extended = createLaneExtendedDesktopPorts({ binding: input.binding,
-    timelineRead, timelineWrite, canvasWrite, phase4, librarySearch, skillWrite, receipts: input.receipts, spendCard: input.spendCard,
+    timelineRead, timelineWrite, canvasWrite, phase4, transcriptRead, librarySearch, skillWrite, receipts: input.receipts, spendCard: input.spendCard,
     generation: () => {
       const factory = input.generationFactory()
       if (factory !== installedFactory) {
@@ -245,7 +249,7 @@ export function createDesktopLaneTools(input: {
         generation = factory?.(input.binding, input.approvalPolicy)
       }
       return generation
-    }, onTaskCreated: input.onTaskCreated, context: input.context, modelDefaults: input.modelDefaults,
+    }, onTaskCreated: input.onTaskCreated, context: input.context, modelDefaults: input.modelDefaults, availableModels: input.availableModels,
     // 3D-BOX 花钱闸：generate 出卡前问渲染端唯一判据。
     directorPreviewBlocks: async (operationId: string, shotIds: readonly string[] | undefined, candidate: ShotCandidateFacts) => {
       const reply = await requestRenderer("director.preview-blocks", { projectId: input.binding.projectId, operationId, ...(shotIds ? { shotIds } : {}), candidateReferences: candidate.references, candidateDurations: candidate.durationSeconds }, 10_000) as { blocks?: unknown } | null
@@ -262,7 +266,7 @@ export function createDesktopLaneTools(input: {
     } satisfies NonNullable<OpenLaneOptions['toolLifecycle']>,
     dispose: () => {
       extended.dispose(); generation?.dispose()
-      for (const port of [canvasRead, documentRead, documentWrite, canvasWrite, timelineRead, timelineWrite, phase4, librarySearch, skillWrite]) port.dispose()
+      for (const port of [canvasRead, documentRead, documentWrite, canvasWrite, timelineRead, timelineWrite, phase4, transcriptRead, librarySearch, skillWrite]) port.dispose()
       preparedDocuments.clear(); preparedCanvases.clear(); approvals.clear(); approvedCalls.clear()
       documentReceipts.clear()
     },

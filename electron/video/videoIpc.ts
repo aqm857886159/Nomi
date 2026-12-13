@@ -15,13 +15,13 @@ import type { ProjectInteractionCapture } from "../assets/projectInteractionCapt
  * 拆解请求的入口校验（2026-10-27 拆解取消第一刀）：requestId 是取消口寻址用的，projectBinding 是这次拆解归哪个项目会话的凭据。
  * 缺一样就是一条停不下来、也不知道归谁的拆解——直接拒，不兜底（渲染层与主进程同一个包发版，不存在旧调用方）。
  */
-function deconstructRequestId(raw: Record<string, unknown>): string {
+function requireBoundProjectRequestId(channel: string, raw: Record<string, unknown>): string {
   const requestId = typeof raw.requestId === "string" ? raw.requestId.trim() : "";
-  if (!requestId) throw new Error("nomi:video:deconstruct requires a requestId so the run can be cancelled");
+  if (!requestId) throw new Error(`${channel} requires a requestId so the run can be cancelled`);
   const binding = raw.projectBinding;
   const bindingProjectId = binding && typeof binding === "object" ? (binding as { projectId?: unknown }).projectId : undefined;
   if (typeof raw.projectId !== "string" || !raw.projectId || bindingProjectId !== raw.projectId) {
-    throw new Error("nomi:video:deconstruct requires the projectBinding of its projectId");
+    throw new Error(`${channel} requires the projectBinding of its projectId`);
   }
   return requestId;
 }
@@ -78,7 +78,7 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
   ipcMain.handle("nomi:video:deconstruct", async (event, payload) => {
     assertTrustedSender(event);
     const raw = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
-    const requestId = deconstructRequestId(raw);
+    const requestId = requireBoundProjectRequestId("nomi:video:deconstruct", raw);
     // 在任何 await 之前按发起动作的绑定加入窗口的项目会话：已经不是这个窗口的项目 = 已停。
     let assertCurrent: (() => void) | undefined;
     try { assertCurrent = captureInteraction(event, raw); } catch { return null; }
@@ -101,6 +101,49 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
   // 取消口：同一个窗口按 requestId 撤自己那次拆解（别的窗口撤不动）。撤了之后编排不再起新的一步、不再进付费闸；
   // 已经过了付费闸的那一次照常结算（在途断开是第二刀）。
   ipcMain.handle("nomi:video:deconstruct-cancel", async (event, payload) => {
+    assertTrustedSender(event);
+    const requestId = typeof (payload as { requestId?: unknown } | null)?.requestId === "string" ? String((payload as { requestId: string }).requestId).trim() : "";
+    return { ok: deconstructRequests.cancel(event.sender.id, requestId) };
+  });
+
+  // 按需语音转写入口（Slice 2B）：与拆解共用同一条理解服务（understanding.ts）与花钱确认链路。
+  ipcMain.handle("nomi:video:transcribe", async (event, payload) => {
+    assertTrustedSender(event);
+    const raw = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
+    const requestId = requireBoundProjectRequestId("nomi:video:transcribe", raw);
+    let assertCurrent: (() => void) | undefined;
+    try { assertCurrent = captureInteraction(event, raw); } catch { return null; }
+    return deconstructRequests.run(event.sender, requestId, assertCurrent, async (signal) => {
+      const { transcribeProjectAsset } = await import("./understanding");
+      const { authorizeTranscribeSpend } = await import("./deconstructSpend");
+      return transcribeProjectAsset({
+        projectId: String(raw.projectId),
+        ...(typeof raw.sourceAssetId === "string" && raw.sourceAssetId.trim() ? { sourceAssetId: raw.sourceAssetId.trim() } : {}),
+        ...(raw.transcribe === "cloud" || (raw.transcribe && typeof raw.transcribe === "object")
+          ? { transcribe: raw.transcribe as { vendorKey: string; modelKey: string } | "cloud" }
+          : {}),
+        ...(typeof raw.language === "string" && raw.language.trim() ? { language: raw.language.trim() } : {}),
+        ...(raw.forceRerun === true ? { forceRerun: true } : {}),
+        signal,
+        authorizeSpend: async (plan) => {
+          const nodeId = `transcribe:${requestId}`;
+          const grantId = await authorizeTranscribeSpend({
+            projectId: plan.projectId,
+            nodeId,
+            leg: plan.leg,
+            parameters: plan.parameters,
+          });
+          return grantId ? { grantId, nodeId } : null;
+        },
+        onDetail: (detail) => {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send("nomi:video:transcribe-progress", { requestId, projectId: raw.projectId, detail });
+          }
+        },
+      });
+    });
+  });
+  ipcMain.handle("nomi:video:transcribe-cancel", async (event, payload) => {
     assertTrustedSender(event);
     const requestId = typeof (payload as { requestId?: unknown } | null)?.requestId === "string" ? String((payload as { requestId: string }).requestId).trim() : "";
     return { ok: deconstructRequests.cancel(event.sender.id, requestId) };

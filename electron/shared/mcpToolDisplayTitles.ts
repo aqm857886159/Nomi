@@ -28,6 +28,7 @@ const TITLES: Readonly<Record<string, Readonly<Record<McpDisplayLocale, string>>
   nomi_timeline_edit: { 'zh-CN': '修改时间轴', en: 'Edit timeline' },
   nomi_export_job: { 'zh-CN': '查看导出', en: 'Check export' },
   nomi_media_query: { 'zh-CN': '查询媒体', en: 'Query media' },
+  nomi_transcript_read: { 'zh-CN': '读取转写', en: 'Read transcript' },
   nomi_model_setup: { 'zh-CN': '接入或调整模型', en: 'Set up a model' },
   nomi_try_model: { 'zh-CN': '试跑模型', en: 'Try a model' },
   nomi_remove_provider: { 'zh-CN': '删除模型连接', en: 'Remove model connection' },

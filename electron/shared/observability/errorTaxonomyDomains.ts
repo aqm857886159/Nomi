@@ -277,6 +277,15 @@ const DOMAIN_PROBLEM_CLASSES = {
     'media-failed': 'ours',
     'already-running': 'user',
   },
+  transcript: {
+    asset_not_found: 'user',
+    ambiguous_asset: 'user',
+    unsupported_media: 'user',
+    invalid_range: 'user',
+    invalid_query: 'user',
+    transcribe_unavailable: 'ours',
+    cancelled: 'user',
+  },
   connection: {
     CONNECTION_NOT_FOUND: 'user',
     BASE_URL_MISSING: 'user',
@@ -412,6 +421,8 @@ export type NomiWireCode = DomainWireCode<'nomi'>
 export type BrowserCaptureErrorCode = DomainWireCode<'capture'>
 
 export type VideoDepthErrorCode = DomainWireCode<'videoDepth'>
+
+export type TranscriptErrorCode = DomainWireCode<'transcript'>
 
 export type ExistingConnectionErrorCode = DomainWireCode<'connection'>
 

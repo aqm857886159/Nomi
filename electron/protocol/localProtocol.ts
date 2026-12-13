@@ -175,7 +175,7 @@ async function handleNonProjectHost(request: Request, hostname: string, segments
           ? resolveSkillPreview(segments, await readSkillRecords())
           : null;
   if (!target) return hostname === "runtime" || hostname === "model" || hostname === "skill-preview" ? new Response("Not found", { status: 404 }) : null;
-  const stat = fs.statSync(target.filePath);
+  const stat = await fs.promises.stat(target.filePath);
   if (hostname === "skill-preview") {
     const thumbWidth = parseSkillPreviewThumbWidth(request.url);
     if (thumbWidth !== null) {
@@ -239,7 +239,7 @@ export async function handleNomiLocalRequest(request: Request): Promise<Response
   if (canvasPreview) url.search = "";
   const target = parseLocalAssetUrl(url.href);
   const respond = (response: Response): Response => {
-    if (target?.projectId) {
+    if (target?.projectId && response.status >= 400) {
       appendEvents(target.projectId, [{
         id: `local-response-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         source: 'runtime',
@@ -265,14 +265,13 @@ export async function handleNomiLocalRequest(request: Request): Promise<Response
       const headers = withLocalAssetHeaders({ "Content-Type": preview.contentType, "Content-Length": String(preview.bytes.length) });
       return respond(new Response(request.method === "HEAD" ? null : new Uint8Array(preview.bytes), { headers }));
     }
+    const stat = await fs.promises.stat(filePath);
     const rangeHeader = request.headers.get("range") || "";
     if (rangeHeader) {
-      const stat = fs.statSync(filePath);
       const range = parseRangeHeader(rangeHeader, stat.size);
       if (!range) return respond(rangeNotSatisfiable(stat.size));
       return respond(streamRange(filePath, range, stat.size, request.method));
     }
-    const stat = fs.statSync(filePath);
     const headers = withLocalAssetHeaders({
       "Content-Type": contentTypeForFile(filePath),
       "Content-Length": String(stat.size),

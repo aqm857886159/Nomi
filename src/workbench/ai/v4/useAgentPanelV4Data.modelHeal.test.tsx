@@ -1,0 +1,331 @@
+import React from 'react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LaneWorkspaceProjection } from '../../../../electron/shared/agentLane/laneContracts'
+import type { ModelCatalogModelDto, ModelCatalogVendorDto } from '../../api/modelCatalogApi'
+import { getAssistantModelPref, setAssistantModelPref } from '../assistantModelPref'
+import { createReactTestRenderer } from './testReactRenderer'
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function createMemoryStorage() {
+  const map = new Map<string, string>()
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => { map.set(key, String(value)) },
+    removeItem: (key: string) => { map.delete(key) },
+    clear: () => { map.clear() },
+  }
+}
+
+const hoisted = vi.hoisted(() => {
+  const workspace: LaneWorkspaceProjection = {
+    workspaceId: 'ws-heal',
+    lanes: [{ laneName: 'main', sessionId: 'session-heal', createdAt: 1, updatedAt: 1 }],
+    active: {
+      lane: 'main',
+      sessionId: 'session-heal',
+      running: false,
+      parts: [],
+      queues: [],
+      usage: {
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        totalTokens: 0,
+        contextTokens: { state: 'unknown' },
+        reasoningTokens: { state: 'unknown' },
+        cost: { state: 'unknown' },
+      },
+      thinking: { level: 'off', supportedLevels: ['off'] },
+      history: { loaded: 0, hasMore: false },
+    },
+  }
+  const owner = {
+    subscriptionId: 'ws-heal',
+    binding: { projectId: 'proj-heal', immutableProjectUuid: 'uuid-heal', projectGeneration: 1 },
+  }
+  const storeState = {
+    projectAgentDraft: '',
+    projectAgentDraftRevision: 0,
+    projectAgentDraftDisplayText: null as string | null,
+    projectAgentDraftIntent: null,
+    projectAgentAdmissionId: null as string | null,
+    projectAgentAttachments: [] as unknown[],
+    projectAgentReferences: [] as unknown[],
+    projectAgentRecoveredDrafts: [] as unknown[],
+    creationActiveSkill: null,
+    selectedLibraryPrompt: null,
+    setSelectedLibraryPrompt: vi.fn(),
+    projectAgentApprovalPolicy: { mode: 'request' as const },
+    setProjectAgentApprovalPolicy: vi.fn(),
+    timeline: { fps: 30, tracks: [], textClips: [] },
+    selectedTimelineClipIds: [] as string[],
+    selectedTextClipId: '',
+    activeDocumentId: 'doc-heal',
+    storyboardDesignsByDocumentId: {},
+    activeStoryboardId: null,
+    workbenchDocuments: [{ id: 'doc-heal', title: 'Doc', updatedAt: 1, contentJson: { type: 'doc', content: [] } }],
+    creationAiModeId: 'default',
+  }
+  const say = vi.fn(async () => ({ ok: true as const }))
+  const setModel = vi.fn(async () => ({ ok: true as const }))
+  const listVendors = vi.fn<() => Promise<ModelCatalogVendorDto[]>>()
+  const listModels = vi.fn<(query?: { kind?: string; enabled?: boolean }) => Promise<ModelCatalogModelDto[]>>()
+  return { workspace, owner, storeState, say, setModel, listVendors, listModels }
+})
+
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-i18next')>(),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'zh-CN' } }),
+}))
+
+vi.mock('../lane/laneClient', () => ({
+  laneClient: {
+    subscribe: () => () => undefined,
+    subscribeConnection: () => () => undefined,
+    connectionFailure: () => null,
+    workspace: () => hoisted.workspace,
+    projection: () => hoisted.workspace.active,
+    lanes: () => hoisted.workspace.lanes,
+    context: () => hoisted.owner,
+    conversation: () => ({ workspaceId: 'ws-heal', laneName: 'main', sessionId: 'session-heal' }),
+    prepareInput: async () => ({ workspaceId: 'ws-heal', laneName: 'main', sessionId: 'session-heal' }),
+    say: hoisted.say,
+    setModel: hoisted.setModel,
+    abort: vi.fn(async () => ({ ok: true as const })),
+    retryOpen: vi.fn(async () => true),
+  },
+}))
+
+vi.mock('../../workbenchStore', () => ({
+  useWorkbenchStore: Object.assign(
+    (selector: (state: typeof hoisted.storeState) => unknown) => selector(hoisted.storeState),
+    {
+      subscribe: () => () => undefined,
+      getState: () => hoisted.storeState,
+      setState: (patch: Partial<typeof hoisted.storeState> | ((state: typeof hoisted.storeState) => Partial<typeof hoisted.storeState>)) =>
+        Object.assign(hoisted.storeState, typeof patch === 'function' ? patch(hoisted.storeState) : patch),
+    },
+  ),
+}))
+
+vi.mock('../../generationCanvas/store/generationCanvasStore', () => {
+  const canvasState = { persistRevision: 1, nodes: [], selectedNodeIds: [], activeProjectId: 'proj-heal' }
+  return {
+    useGenerationCanvasStore: Object.assign(
+      (selector: (state: typeof canvasState) => unknown) => selector(canvasState),
+      { getState: () => canvasState },
+    ),
+  }
+})
+
+vi.mock('../../project/documentSessionPort', () => ({
+  getDocumentSessionPort: () => ({
+    readState: () => ({ revision: 1, contentHash: 'fnv1a-heal', anchor: { kind: 'whole-document' as const } }),
+  }),
+}))
+
+vi.mock('../../api/modelCatalogApi', () => ({
+  listWorkbenchModelCatalogVendors: () => hoisted.listVendors(),
+  listWorkbenchModelCatalogModels: (query?: { kind?: string; enabled?: boolean }) => hoisted.listModels(query),
+}))
+
+vi.mock('../../api/skillApi', () => ({
+  listWorkbenchSkills: async () => [],
+}))
+
+vi.mock('../../common/useVendorPreference', () => ({
+  useVendorPreferenceOrder: () => [],
+}))
+
+vi.mock('../../generationCanvas/model/generationModelDefaults', () => {
+  const emptyDefaults = Object.freeze({})
+  return {
+    getGenerationModelDefaults: () => emptyDefaults,
+    loadGenerationModelDefaults: async () => emptyDefaults,
+    mediaKindForTaskKind: () => 'image',
+    saveGenerationModelDefaults: async () => undefined,
+    subscribeGenerationModelDefaults: () => () => undefined,
+  }
+})
+
+vi.mock('../../generationCanvas/agent/proposalUndo', () => ({
+  getCommittedProposal: () => null,
+  subscribeCommittedProposal: () => () => undefined,
+  runProposalUndo: vi.fn(),
+}))
+
+import { useAgentPanelV4Data, type AgentPanelV4Data } from './useAgentPanelV4Data'
+import { useAgentPanelV4Actions, type AgentPanelV4Actions } from './useAgentPanelV4Actions'
+
+function textModel(vendorKey: string, modelKey: string, usable = true): ModelCatalogModelDto {
+  return {
+    id: `${vendorKey}:${modelKey}`,
+    vendorKey,
+    modelKey,
+    kind: 'text',
+    labelZh: modelKey,
+    enabled: usable,
+    availability: usable ? { usable: true } : { usable: false, reason: 'model_disabled' },
+    updatedAt: '2026-12-13T00:00:00Z',
+  } as unknown as ModelCatalogModelDto
+}
+
+const VENDORS: ModelCatalogVendorDto[] = [
+  { key: 'apimart', name: 'APIMart', enabled: true, hasApiKey: true } as unknown as ModelCatalogVendorDto,
+]
+
+describe('Addendum C: saved assistantModelPref self-heals cleanly before send()', () => {
+  let latestData: AgentPanelV4Data | null = null
+  let latestActions: AgentPanelV4Actions | null = null
+  let renderer: ReturnType<typeof createReactTestRenderer> | null = null
+  let storage = createMemoryStorage()
+  let bus = new EventTarget()
+
+  function Harness() {
+    const data = useAgentPanelV4Data()
+    const actions = useAgentPanelV4Actions('generation', data)
+    latestData = data
+    latestActions = actions
+    return null
+  }
+
+  function installWindow() {
+    storage = createMemoryStorage()
+    bus = new EventTarget()
+    const fakeWindow = {
+      localStorage: storage,
+      addEventListener: bus.addEventListener.bind(bus),
+      removeEventListener: bus.removeEventListener.bind(bus),
+      dispatchEvent: bus.dispatchEvent.bind(bus),
+    }
+    Reflect.set(globalThis, 'window', fakeWindow)
+    Reflect.set(globalThis, 'localStorage', storage)
+  }
+
+  beforeAll(() => {
+    installWindow()
+  })
+
+  beforeEach(() => {
+    installWindow()
+    latestData = null
+    latestActions = null
+    hoisted.say.mockClear()
+    hoisted.setModel.mockClear()
+    hoisted.storeState.projectAgentAdmissionId = null
+    hoisted.listVendors.mockResolvedValue(VENDORS)
+  })
+
+  afterEach(() => {
+    if (renderer) {
+      renderer.close()
+      renderer = null
+    }
+    storage.clear()
+  })
+
+  async function flush() {
+    renderer!.flushPassiveEffects()
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    renderer!.flushPassiveEffects()
+  }
+
+  it('rewrites a retired saved preference to its usable successor and submits the successor on send()', async () => {
+    setAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-flash' })
+    const successor = textModel('apimart', 'deepseek-v4.1-flash', true)
+    hoisted.listModels.mockImplementation(async (query) => (query?.kind === 'text' ? [successor] : []))
+
+    renderer = createReactTestRenderer()
+    renderer.render(React.createElement(Harness))
+    await flush()
+
+    expect(getAssistantModelPref()).toEqual({ vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash' })
+    expect(latestData?.selectedModel?.modelKey).toBe('deepseek-v4.1-flash')
+    expect(hoisted.setModel).toHaveBeenLastCalledWith({ vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash' })
+
+    expect(await latestActions!.send('hello')).toBe(true)
+    expect(hoisted.say).toHaveBeenCalledTimes(1)
+    expect(hoisted.say.mock.calls[0]?.[2]?.model).toEqual({ vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash' })
+  })
+
+  it('clears a deleted saved preference and omits stale model on send()', async () => {
+    setAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deleted-legacy-model' })
+    const active = textModel('apimart', 'deepseek-v4-pro', true)
+    hoisted.listModels.mockImplementation(async (query) => (query?.kind === 'text' ? [active] : []))
+
+    renderer = createReactTestRenderer()
+    renderer.render(React.createElement(Harness))
+    await flush()
+
+    expect(getAssistantModelPref()).toBeNull()
+    expect(latestData?.selectedModel).toBeUndefined()
+    expect(hoisted.setModel).toHaveBeenLastCalledWith(undefined)
+
+    expect(await latestActions!.send('hello')).toBe(true)
+    expect(hoisted.say.mock.calls[0]?.[2]).not.toHaveProperty('model')
+  })
+
+  it('clears a newly disabled preference on catalog change even when an older reload resolves out of order', async () => {
+    setAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-pro' })
+    const primary = textModel('apimart', 'deepseek-v4-pro', true)
+    const fallback = textModel('apimart', 'gemini-3.8-flash', true)
+    const disabledPrimary = textModel('apimart', 'deepseek-v4-pro', false)
+
+    let textCall = 0
+    const staleReload = deferred<ModelCatalogModelDto[]>()
+    hoisted.listModels.mockImplementation(async (query) => {
+      if (query?.kind !== 'text') return []
+      textCall += 1
+      if (textCall === 1) return [primary, fallback]
+      if (textCall === 2) return staleReload.promise
+      return [disabledPrimary, fallback]
+    })
+
+    renderer = createReactTestRenderer()
+    renderer.render(React.createElement(Harness))
+    await flush()
+    expect(latestData?.selectedModel?.modelKey).toBe('deepseek-v4-pro')
+
+    // Trigger two rapid catalog-changed reloads; the newer one disables deepseek-v4-pro, then the stale one resolves late.
+    window.dispatchEvent(new Event('nomi-model-catalog-changed'))
+    window.dispatchEvent(new Event('nomi-model-catalog-changed'))
+    await flush()
+
+    staleReload.resolve([primary, fallback])
+    await flush()
+
+    expect(getAssistantModelPref()).toBeNull()
+    expect(latestData?.selectedModel).toBeUndefined()
+    expect(await latestActions!.send('after disable')).toBe(true)
+    expect(hoisted.say.mock.calls[0]?.[2]).not.toHaveProperty('model')
+  })
+
+  it('never submits an unvalidated retired/deleted saved pref if send() fires before initial catalog load settles', async () => {
+    setAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deleted-before-boot' })
+    const pendingText = deferred<ModelCatalogModelDto[]>()
+    hoisted.listModels.mockImplementation(async (query) => (query?.kind === 'text' ? pendingText.promise : []))
+
+    renderer = createReactTestRenderer()
+    renderer.render(React.createElement(Harness))
+    renderer.flushPassiveEffects()
+
+    expect(await latestActions!.send('immediate send')).toBe(true)
+    expect(hoisted.say.mock.calls[0]?.[2]).not.toHaveProperty('model')
+
+    pendingText.resolve([textModel('apimart', 'gemini-3.8-flash', true)])
+    await flush()
+    expect(getAssistantModelPref()).toBeNull()
+  })
+})

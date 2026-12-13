@@ -14,7 +14,6 @@ import pLimit from "p-limit";
 // 为什么 maxTokens 给到 4000：gemini-3.5-flash 是**思考型**模型，回「可用」两个字都要烧 47
 // completion_tokens。给小了 → 正文为空 + finishReason='length'，看着像模型不行，其实是自己截断的。
 import { detectShotCuts } from "./detectShotCuts";
-import { extractAudioTrack } from "./extractAudioTrack";
 import { extractVideoFrameToAsset, resolveVideoLocalPath } from "./extractVideoFrame";
 import { probeMediaMetadata } from "../export/mediaProbe";
 import {
@@ -22,8 +21,13 @@ import {
   buildShotBoundaries,
   sampleSecondsForShot,
   type ShotBoundary,
-  type TranscriptSegment,
 } from "./shotTimeline";
+import {
+  resolveTranscribeLeg,
+  transcribeLanguage,
+  transcribeVideo,
+} from "./understanding";
+export { resolveTranscribeLeg, type TranscribeLegResolution } from "./understanding";
 import { quantizeShotSeconds } from "../shared/canvas/shotTime";
 import type { ShotCutCoverage } from "../shared/canvas/shotTable";
 import { firstString, isJsonRecord, parseLooseJsonObject, trim } from "../jsonUtils";
@@ -32,13 +36,10 @@ import { firstString, isJsonRecord, parseLooseJsonObject, trim } from "../jsonUt
 import { resolveVisionLeg, type VisionLegIdentity } from "./deconstructVisionLeg";
 import { runTask } from "../runtime";
 import { TOKEN_ADMISSION, stoppableAdmission, type TaskAdmission } from "../tasks/taskSpend";
-import { findExecutableModel, findExecutableModelForMode, findExecutableModelInMode } from "../catalog/executableModel";
-import { readCatalog } from "../catalog/catalogStore";
-import { readVendorPreferenceSettings } from "../settings/vendorPreferenceSettings";
-import { getDesktopLocale } from "../i18n";
+import { findExecutableModel } from "../catalog/executableModel";
+import { getDesktopLocale, desktopT } from "../i18n";
 import { isSpendAuthorizationError } from "../spendGrant";
 import { logError, logInfo } from "../logging/logger";
-import { desktopT } from "../i18n";
 
 /** 用户自定义列：`hint` 会拼进 VLM 的输出 schema —— 你想让 AI 关注什么，就加一列告诉它。 */
 export type DeconstructColumn = {
@@ -253,150 +254,31 @@ async function transcribeShots(
   onDetail?: (detail: string) => void,
 ): Promise<{ hasAudio: boolean; dialogues: ReturnType<typeof assignSegmentsToShots>; failureReason?: string; failureKind?: "local-speech" }> {
   const empty = assignSegmentsToShots([], boundaries);
-  // ⚠️ 这个函数**只在取消时 reject**（抛 DeconstructCancelledError，调用方当场挂着 `.catch` 认它）；
-  // 其余失败一律带原因返回：调用方把它当悬空 promise 先起跑、几十秒后才 await，
-  // 中间若抛出又没人接，Node 会判「未处理的 rejection」→ 主进程崩 → IPC 侧只看到
-  // 「reply was never sent」，完全查不出真因（2026-08-13 真踩，排查了两轮）。
-  // 所以取音轨这一步也必须包住——它会因「视频太长/没装 ffmpeg」正常抛错。
-  let track: Awaited<ReturnType<typeof extractAudioTrack>>;
   try {
-    track = await extractAudioTrack({ videoUrl, projectId }, { signal: run.signal });
+    const outcome = await transcribeVideo({
+      projectId,
+      videoUrl,
+      leg,
+      admission: run.admission,
+      signal: run.signal,
+      language: transcribeLanguage(),
+      onDetail,
+    });
+    return {
+      hasAudio: outcome.hasAudio,
+      dialogues: outcome.asset.status === "complete" ? assignSegmentsToShots(outcome.asset.segments, boundaries) : empty,
+      ...(outcome.asset.failureReason ? { failureReason: outcome.asset.failureReason } : {}),
+      ...(outcome.asset.failureKind ? { failureKind: outcome.asset.failureKind } : {}),
+    };
   } catch (error) {
-    // 取消不是「取音轨失败」：照原样交出去，由调用方的 `.catch` 记成「转写腿已停」。
     if (run.signal.aborted) throw new DeconstructCancelledError();
-    logError("tasks", "deconstruct.audio-track-failed", error, { projectId });
-    return { hasAudio: false, dialogues: empty, failureReason: messageOf(error) };
-  }
-  // 没有音轨不是错误——广告片常是纯画面/纯音乐。对白列留空，拆解照跑。
-  if (!track.hasAudio || !track.url) return { hasAudio: false, dialogues: empty };
-
-  // 本地转写那条线会在这几分钟里持续报进度（先下引擎与权重、再逐段推理）。云端那两条不报，
-  // 于是这个登记器对它们就是个空操作——**不按 vendor 分支**，谁报谁用（P4）。
-  const { registerLocalSpeechProgressSink } = await import("../localSpeech/localSpeechProgressBus");
-  const releaseSink = registerLocalSpeechProgressSink(leg.nodeId, (progress) => {
-    if (progress.phase === "starting") {
-      // 没有 GPU 加速时才说——有加速时这句话只会变成噪音（R2：没有行动价值的信息就删）。
-      if (!progress.gpuAccelerated) onDetail?.(desktopT("localSpeech.noGpuNotice", { minutes: progress.estimatedMinutes }));
-      return;
-    }
-    onDetail?.(
-      progress.phase === "downloading"
-        ? desktopT("localSpeech.progressDownload", {
-            done: Math.round(progress.doneBytes / 1_000_000),
-            total: Math.round(progress.totalBytes / 1_000_000),
-          })
-        : desktopT("localSpeech.progressChunk", {
-            index: progress.chunkIndex + 1,
-            count: progress.chunkCount,
-            done: Math.round(progress.doneSeconds),
-            total: Math.round(progress.totalSeconds),
-          }),
-    );
-  });
-  try {
-    // 发转写之前再看一眼：已取消就连付费闸都不碰。
-    stopIfCancelled(run.signal);
-    const result = await runTask({
-      vendor: leg.vendorKey,
-      request: {
-        kind: "transcribe",
-        prompt: "",
-        // grantId/nodeId 必须带：转写走 runtime 的音频付费出口（runtime.ts 的 consumeTaskSpend）。
-        // 2026-09-09 之前这里的注释写着「早于 grant 校验返回」——那条前提当天就被删了，
-        // 而注释留到了 09-11，于是对白列跟画面列一起变成空白（诊断 D）。
-        // language 随输入派生，不 hardcode（2026-09-17）：原来写死 "zh"，英文用户的视频
-        // 被按中文转写。它同时进 spend plan 的 parameters，报价与真实调用看到的是同一个值。
-        extras: { projectId, file: track.url, language: transcribeLanguage(), modelKey: leg.modelKey, grantId: leg.grantId, nodeId: leg.nodeId },
-      },
-    }, run.admission);
-    const raw = (result as { raw?: unknown }).raw;
-    const segments: TranscriptSegment[] = isJsonRecord(raw) && Array.isArray(raw.segments)
-      ? raw.segments.flatMap((item) => {
-          if (!isJsonRecord(item)) return [];
-          const start = Number(item.start);
-          const end = Number(item.end);
-          const text = firstString(item.text);
-          if (!Number.isFinite(start) || !text.trim()) return [];
-          return [{ start, end: Number.isFinite(end) ? end : start, text }];
-        })
-      : [];
-    // 转出了字却没有时间戳：分不到镜头上。说出来，不让对白列静默空白（2026-10-19 前 Scribe 正是这样整列空的）。
-    if (!segments.length && isJsonRecord(raw) && firstString(raw.text).trim()) {
-      return { hasAudio: true, dialogues: empty, failureReason: desktopT("deconstruct.transcriptUntimed", { model: leg.modelKey }) };
-    }
-    return { hasAudio: true, dialogues: assignSegmentsToShots(segments, boundaries) };
-  } catch (error) {
-    // 取消之后回来的任何错误（闸外层拒了、在途那一次失败了、本机转写停了）都是「已停」，不是转写失败：
-    // 不记 transcribe-failed，更不认成 local-speech——那会给出「改用云端重试」，让用户为一次取消多花钱。
-    if (run.signal.aborted) throw new DeconstructCancelledError();
-    // 转写挂了不该毁掉整次拆解——画面那半仍然有价值。但**原因要带回去**：
-    // 顶上一行说清「对白为什么是空的」，不再让用户对着空列猜（诊断「静默吞错门」第 2 行）。
     logError("tasks", "deconstruct.transcribe-failed", error, { projectId });
-    // 本地那条线的失败要**带上机器可读的类别**，UI 据此给出「改用云端重试」那个按钮。
-    // 认的是错误对象的 name，不是文案——文案会翻译、会改写，拿它当判据迟早静默失效。
-    const failureKind = error instanceof Error && error.name === "LocalSpeechError" ? ("local-speech" as const) : undefined;
-    return { hasAudio: true, dialogues: empty, failureReason: messageOf(error), ...(failureKind ? { failureKind } : {}) };
-  } finally {
-    releaseSink();
+    return { hasAudio: true, dialogues: empty, failureReason: messageOf(error) };
   }
-}
-
-/**
- * 转写语言。**随输入派生**，不写死（2026-09-17）：原来是 `language: "zh"`，
- * 于是英文界面的用户把一段英文视频拆出来，转写请求仍然按中文发。
- * 这里只修默认派生（取界面语言）；把它做成用户可选那一步归 TODO 的 拆解前选模型。
- */
-function transcribeLanguage(): string {
-  return getDesktopLocale() === "en" ? "en" : "zh";
 }
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * 转写腿解出来的结果。三种，各有各的话（与读图腿 `resolveVisionLeg` 同形）：
- *  · ok：这次用这一行；
- *  · requested-unavailable：用户点名的那一行跑不了（停用 / 没钥匙 / 根本不是转写模型）——**不悄悄换别家**，原话带回去；
- *  · none：自动挑也挑不出一个能转写的。
- */
-export type TranscribeLegResolution =
-  | { ok: true; vendorKey: string; modelKey: string }
-  | { ok: false; reason: "requested-unavailable"; requested: { vendorKey: string; modelKey: string }; detail: string }
-  | { ok: false; reason: "none" };
-
-/** 这一行的转写 mapping 声明了本机引擎（`localEngine`）——「改用云端重试」要排除的就是它。按声明认，不按 vendor 名认。 */
-function servesTranscribeLocally(model: { vendorKey: string; modelKey: string }): boolean {
-  return readCatalog().mappings.some((mapping) => mapping.enabled && mapping.taskKind === "transcribe"
-    && mapping.vendorKey === model.vendorKey && (!mapping.modelKey || mapping.modelKey === model.modelKey)
-    && Boolean(mapping.create?.localEngine));
-}
-
-/**
- * 解出转写会用的那一行模型（与 runtime 用同一个解析器，报价才对得上真实扣费）。
- *
- * 显式指定优先：`{vendorKey,modelKey}` 就按它解；**指定了却解不出来就带原因返回**，不悄悄回落到别家——
- * 「我选了本地，它却偷偷走了云端并且扣了钱」是这条路上最糟的失败。
- * `"cloud"` = 这次强制走云端：同一份候选里排除本机引擎那几行（否则本地挂了点「改用云端重试」又落回本地）。
- *
- * 候选**按模式**问（`findExecutableModelForMode("transcribe")`），与转写 chip 的选项同一份投影、同一条判据。
- * 2026-10-19 之前这里问的是 kind（`findExecutableModelAnyVendor("audio")`）：目录序第一个能用的 audio 行
- * 是 Suno / TTS 时，转写腿就拿它去发转写请求。
- */
-export function resolveTranscribeLeg(requested?: DeconstructVideoPayload["transcribe"]): TranscribeLegResolution {
-  if (requested && requested !== "cloud") {
-    try {
-      const { vendor, model } = findExecutableModelInMode(requested.vendorKey, requested.modelKey, "transcribe");
-      return { ok: true, vendorKey: vendor.key, modelKey: model.modelKey };
-    } catch (error) {
-      return { ok: false, reason: "requested-unavailable", requested, detail: messageOf(error) };
-    }
-  }
-  const resolved = findExecutableModelForMode("transcribe", {
-    orderedVendorKeys: readVendorPreferenceSettings().orderedVendorKeys,
-    ...(requested === "cloud" ? { accept: (model: { vendorKey: string; modelKey: string }) => !servesTranscribeLocally(model) } : {}),
-  });
-  return resolved ? { ok: true, vendorKey: resolved.vendor.key, modelKey: resolved.model.modelKey } : { ok: false, reason: "none" };
 }
 
 /**

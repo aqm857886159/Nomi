@@ -56,6 +56,9 @@ export const SPEND_TOKEN_DOORS = [
   { door: 'write|electron/video/deconstructVideo.ts|runTask', role: 'mints', mintIn: 'electron/video/deconstructSpend.ts',
     test: 'electron/video/deconstructSpend.test.ts',
     why: '视频拆解：开跑前在 deconstructSpend.ts 问人、铸一颗覆盖整批的令牌，逐镜带着发（例外 ③）；整条链的整机演练仍是缺口（文本矩阵 #6）。' },
+  { door: 'write|electron/video/understanding.ts|runTask', role: 'mints', mintIn: 'electron/video/deconstructSpend.ts',
+    test: 'electron/video/deconstructSpend.test.ts',
+    why: '视频语音转写唯一主人（Slice 2B，复用 deconstructSpend.ts 问人与铸令牌）。' },
 
   // ── 把真 runTask 递下去，最后落到上面某一行 ──
   { door: 'read|electron/browser/prompt/browserPromptExtractionRun.ts|runTask', role: 'forwards', to: BROWSER_EXTRACTION,

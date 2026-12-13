@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { type JSX } from 'react'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 
 // A mounted flow node owns its last decoded image across full/lightweight renderer handoffs.
 const GenerationFlowNodeContext = React.createContext<React.RefObject<HTMLImageElement | null> | null>(null)
@@ -29,4 +30,32 @@ export function GenerationFlowHandleMenuScope({ open, children }: { open: (reque
 /** 没有宿主（只读预览、缩略图）→ null：点「+」什么都不开。 */
 export function useGenerationFlowHandleMenu(): ((request: GenerationFlowHandleMenuRequest) => void) | null {
   return React.useContext(GenerationFlowHandleMenuContext)
+}
+
+type CanvasStoreState = ReturnType<typeof useGenerationCanvasStore.getState>
+
+export type CanvasNodeActions = {
+  updateNode: CanvasStoreState['updateNode']
+  captureHistory: CanvasStoreState['captureHistory']
+  selectNode: CanvasStoreState['selectNode']
+  commitPersistedChange: CanvasStoreState['commitPersistedChange']
+  moveNode: CanvasStoreState['moveNode']
+  moveSelectedNodes: CanvasStoreState['moveSelectedNodes']
+  disconnectEdge: CanvasStoreState['disconnectEdge']
+  writeNodeBody: CanvasStoreState['writeNodeBody']
+}
+
+export const canvasNodeActions: CanvasNodeActions = {
+  updateNode: (...args) => useGenerationCanvasStore.getState().updateNode(...args),
+  captureHistory: (...args) => useGenerationCanvasStore.getState().captureHistory(...args),
+  selectNode: (...args) => useGenerationCanvasStore.getState().selectNode(...args),
+  commitPersistedChange: (...args) => useGenerationCanvasStore.getState().commitPersistedChange(...args),
+  moveNode: (...args) => useGenerationCanvasStore.getState().moveNode(...args),
+  moveSelectedNodes: (...args) => useGenerationCanvasStore.getState().moveSelectedNodes(...args),
+  disconnectEdge: (...args) => useGenerationCanvasStore.getState().disconnectEdge(...args),
+  writeNodeBody: (...args) => useGenerationCanvasStore.getState().writeNodeBody(...args),
+}
+
+export function useCanvasNodeActions(): CanvasNodeActions {
+  return canvasNodeActions
 }

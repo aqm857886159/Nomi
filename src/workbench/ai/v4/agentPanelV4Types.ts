@@ -166,6 +166,12 @@ export type TaskCardData = Readonly<{
   candidates?: readonly TaskCandidate[]
   /** 失败时的一句话原因 + 一个动作。 */
   error?: string
+  /** 已经过 Nomi 本地化的任务失败摘要；在时透传给 V4ErrorBar 作 localizedReason，不交给 describeSurfaceFailure 重猜。 */
+  errorLocalizedReason?: string
+  /** 任务失败原始技术报文（可选；缺席时回落到 error）。 */
+  errorRaw?: string
+  /** 任务失败结构化身份（可选；反馈时保留真实 problem 而不落成 generation.unknown）。 */
+  errorIdentity?: NomiProblemIdentity
   errorAction?: string
   footnote?: string
   undoable?: boolean

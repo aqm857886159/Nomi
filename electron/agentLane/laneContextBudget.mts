@@ -12,7 +12,7 @@ import { formatAgentContextSnapshot } from '../shared/agentContextSnapshot.js';
 import { PREVIEW_MAX_BASE64, previewMetadataSchema } from '../shared/agentCapabilities/timelineRead.js';
 import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
-import { formatLaneAmbientFocus, formatLaneModelIndex } from './laneModelContext.js';
+import { formatLaneAmbientFocus, formatLaneModelIndex, withResolvedLaneAvailableModels } from './laneModelContext.js';
 import type { LaneSession } from './laneSession.mjs';
 
 export interface CompactionSettings {
@@ -237,12 +237,16 @@ export async function maybeCompactLaneSession(input: {
     .flatMap((entry) => (entry.type === 'message' ? [entry.message] : []));
   const latest = branchMessages.filter(isLaneInputMessage).at(-1);
   const current = latest
-    ? [formatLaneModelIndex(latest.context), formatLaneAmbientFocus(latest.context), formatAgentContextSnapshot(latest.context.contextSnapshot)].filter(Boolean).join('\n\n')
+    ? [
+        formatLaneModelIndex(withResolvedLaneAvailableModels(latest.context, options.availableModels)),
+        formatLaneAmbientFocus(latest.context),
+        formatAgentContextSnapshot(latest.context.contextSnapshot),
+      ].filter(Boolean).join('\n\n')
     : '';
   const project = async (items: AgentMessage[]): Promise<AgentMessage[]> => Promise.all(items.map(async (message) => {
     if (!isLaneInputMessage(message)) return message;
     if (!options.input) throw new Error('Cannot compact recorded input without its provider projection.');
-    return { role: 'user' as const, content: await options.input.providerContent(message), timestamp: message.timestamp };
+    return { role: 'user' as const, content: await options.input.providerContent(message, undefined, { mode: 'compaction' }), timestamp: message.timestamp };
   }));
 
   const customInstructions = [

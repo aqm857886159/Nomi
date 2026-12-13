@@ -105,4 +105,60 @@ describe('canvas projection · a hovered chat pointer lights its node (S5, canva
       view.close()
     }
   })
+
+  it('shallow structural edge/node/aggregate checks keep flowEdges referentially stable across shallow-cloned identical inputs', () => {
+    const renderer = createReactTestRenderer()
+    const captured: Array<{ flowEdges: ReturnType<typeof useGenerationCanvasReactFlowProjection>['flowEdges'] }> = []
+    const baseEdges: GenerationCanvasEdge[] = [
+      { id: 'e1', source: 'a', target: 'b', mode: 'reference' },
+    ]
+    const baseEdgeNodes = new Map<string, GenerationCanvasNode>([
+      ['a', NODES[0]!],
+      ['b', NODES[1]!],
+    ])
+    function EdgeProbe({
+      edges,
+      edgeNodeById,
+    }: {
+      edges: readonly GenerationCanvasEdge[]
+      edgeNodeById: ReadonlyMap<string, GenerationCanvasNode>
+    }): null {
+      const { flowEdges } = useGenerationCanvasReactFlowProjection({
+        nodes: NODES,
+        edges,
+        edgeNodeById,
+        selectedNodeIds: NO_SELECTION,
+        selectedEdgeId: null,
+        readOnly: false,
+      })
+      captured.push({ flowEdges })
+      return null
+    }
+    try {
+      renderer.render(<EdgeProbe edges={baseEdges} edgeNodeById={baseEdgeNodes} />)
+      renderer.flushPassiveEffects()
+      renderer.render(
+        <EdgeProbe
+          edges={baseEdges.map((e) => ({ ...e }))}
+          edgeNodeById={new Map([[NODES[0]!.id, { ...NODES[0]!, position: { x: 99, y: 99 } }], [NODES[1]!.id, { ...NODES[1]! }]])}
+        />,
+      )
+      renderer.flushPassiveEffects()
+      expect(captured).toHaveLength(2)
+      expect(captured[1]!.flowEdges).toBe(captured[0]!.flowEdges)
+
+      // Adding a new field to sourceNode (no fixed input-field whitelist) invalidates projected edge output cleanly.
+      renderer.render(
+        <EdgeProbe
+          edges={baseEdges.map((e) => ({ ...e }))}
+          edgeNodeById={new Map([[NODES[0]!.id, { ...NODES[0]!, meta: { customTag: 'v2' } }], [NODES[1]!.id, { ...NODES[1]! }]])}
+        />,
+      )
+      renderer.flushPassiveEffects()
+      expect(captured).toHaveLength(3)
+      expect(captured[2]!.flowEdges).not.toBe(captured[0]!.flowEdges)
+    } finally {
+      renderer.close()
+    }
+  })
 })
