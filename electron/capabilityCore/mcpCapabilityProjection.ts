@@ -18,6 +18,7 @@ import { ASSET_READ_CAPABILITY } from "../shared/agentCapabilities/assetRead";
 import { EXPORT_READ_CAPABILITY, exportReadPiInputSchemaForAlias } from "../shared/agentCapabilities/exportCapabilities";
 import { TIMELINE_READ_CAPABILITY, type TimelineReadResult, splitPreview, timelineEditPlanSchema, timelineEditPlanModelSchema, timelineTextRequirements } from "../shared/agentCapabilities/timelineRead";
 import { TIMELINE_WRITE_CAPABILITY, timelineWritePiInputSchemaForAlias } from "../shared/agentCapabilities/timelineWrite";
+import { TRANSCRIPT_READ_CAPABILITY } from "../shared/agentCapabilities/transcriptRead";
 import {
   MCP_LEASE_FIELD_NAMES,
   MCP_LEASE_PROPERTIES,
@@ -470,9 +471,14 @@ const MODEL_REMOVE_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(MODEL_ONBO
   outputSchema: z.unknown(),
 });
 
+const TRANSCRIPT_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(TRANSCRIPT_READ_CAPABILITY, {
+  authority: { kind: "project_session", requiredScope: TRANSCRIPT_READ_CAPABILITY.requiredScope },
+  port: { kind: "asset", access: "read" },
+});
+
 const MCP_SAFE_ADAPTERS = new Set<McpCapabilityAdapter>([
   CANVAS_READ_MCP_ADAPTER, CANVAS_EDIT_MCP_ADAPTER, CANVAS_MAINTENANCE_MCP_ADAPTER,
-  DOCUMENT_READ_MCP_ADAPTER, DOCUMENT_EDIT_MCP_ADAPTER, TIMELINE_READ_MCP_ADAPTER, TIMELINE_EDIT_MCP_ADAPTER, EXPORT_JOB_MCP_ADAPTER, MEDIA_QUERY_MCP_ADAPTER,
+  DOCUMENT_READ_MCP_ADAPTER, DOCUMENT_EDIT_MCP_ADAPTER, TIMELINE_READ_MCP_ADAPTER, TIMELINE_EDIT_MCP_ADAPTER, EXPORT_JOB_MCP_ADAPTER, MEDIA_QUERY_MCP_ADAPTER, TRANSCRIPT_READ_MCP_ADAPTER,
   MODEL_SETUP_MCP_ADAPTER, MODEL_TRY_MCP_ADAPTER, MODEL_REMOVE_MCP_ADAPTER,
 ]);
 
@@ -487,6 +493,7 @@ export const MCP_CAPABILITY_RESOLVER = createMcpCapabilityResolver([
   TIMELINE_EDIT_MCP_ADAPTER,
   EXPORT_JOB_MCP_ADAPTER,
   MEDIA_QUERY_MCP_ADAPTER,
+  TRANSCRIPT_READ_MCP_ADAPTER,
   MODEL_SETUP_MCP_ADAPTER,
   MODEL_TRY_MCP_ADAPTER,
   MODEL_REMOVE_MCP_ADAPTER,

@@ -176,6 +176,8 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
       const input = documentWriteSemanticInputSchema.parse({ operation: params.operation, content: params.content })
       return writeProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, input.operation, input.content)
     }
+    case 'transcript.read':
+      return (await import('./transcriptReadTransportAdapters')).dispatchTranscriptRead((await leasedProject(ctx, params, 'asset:read')).projectId, params)
     case 'brief.intake': {
       assertOnlyFields(params, new Set(['projectId', 'kind']))
       const questions = buildIntakeQuestions({ kind: typeof params.kind === 'string' ? params.kind : '' })
@@ -183,48 +185,28 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     }
     case 'asset.import':
       return dispatchAssetImport(params)
-    case 'integration.begin': {
-      const optional = ['sessionId', 'baseUrl', 'docs', 'providerKind', 'authType', 'authHeader', 'authQueryParam', 'clientRequestId'] as const
-      return (ctx.integrationSessions || getIntegrationSessionService()).begin(
-        {
-          kind: params.kind as 'http-api-provider' | 'comfyui-workflow',
-          name: params.name as string,
-          ...Object.fromEntries(optional.filter((key) => typeof params[key] === 'string').map((key) => [key, params[key]])),
-        },
-        ctx.origin?.host || 'external',
-      )
-    }
-    case 'integration.open_credentials': {
-      const opened = (ctx.integrationSessions || getIntegrationSessionService()).openCredentials(
-        params.sessionId,
-        params.expectedRevision,
-        ctx.origin?.host || 'external',
-      )
-      const ui = await Promise.resolve(ctx.openCredentialsInNomi?.({ sessionId: opened.id, vendorName: opened.config.name })).catch(() => undefined)
-      return withCredentialElicitationTicket({ ...opened, credentialUiOpened: ui?.opened === true })
-    }
+    case 'integration.begin':
+    case 'integration.open_credentials':
     case 'integration.propose':
-      return (ctx.integrationSessions || getIntegrationSessionService()).propose(
-        params.sessionId,
-        params.expectedRevision,
-        ctx.origin?.host || 'external',
-        params.proposal,
-      )
     case 'integration.start':
-      return (ctx.integrationSessions || getIntegrationSessionService()).start(
-        params.sessionId,
-        params.expectedRevision,
-        ctx.origin?.host || 'external',
-        params.idempotencyKey as string,
-      )
     case 'integration.get':
-      return readIntegrationSession(ctx.integrationSessions || getIntegrationSessionService(), params.setupId ?? params.sessionId, ctx.origin?.host || 'external')
-    case 'integration.cancel':
-      return (ctx.integrationSessions || getIntegrationSessionService()).cancel(
-        params.sessionId,
-        params.expectedRevision,
-        ctx.origin?.host || 'external',
-      )
+    case 'integration.cancel': {
+      const sessions = ctx.integrationSessions || getIntegrationSessionService()
+      const originHost = ctx.origin?.host || 'external'
+      if (method === 'integration.begin') {
+        const optional = ['sessionId', 'baseUrl', 'docs', 'providerKind', 'authType', 'authHeader', 'authQueryParam', 'clientRequestId'] as const
+        return sessions.begin({ kind: params.kind as 'http-api-provider' | 'comfyui-workflow', name: params.name as string, ...Object.fromEntries(optional.filter((key) => typeof params[key] === 'string').map((key) => [key, params[key]])) }, originHost)
+      }
+      if (method === 'integration.open_credentials') {
+        const opened = sessions.openCredentials(params.sessionId, params.expectedRevision, originHost)
+        const ui = await Promise.resolve(ctx.openCredentialsInNomi?.({ sessionId: opened.id, vendorName: opened.config.name })).catch(() => undefined)
+        return withCredentialElicitationTicket({ ...opened, credentialUiOpened: ui?.opened === true })
+      }
+      if (method === 'integration.propose') return sessions.propose(params.sessionId, params.expectedRevision, originHost, params.proposal)
+      if (method === 'integration.start') return sessions.start(params.sessionId, params.expectedRevision, originHost, params.idempotencyKey as string)
+      if (method === 'integration.get') return readIntegrationSession(sessions, params.setupId ?? params.sessionId, originHost)
+      return sessions.cancel(params.sessionId, params.expectedRevision, originHost)
+    }
     case 'model.onboarding.kit':
       return buildOnboardingKit()
     case 'task.read': {

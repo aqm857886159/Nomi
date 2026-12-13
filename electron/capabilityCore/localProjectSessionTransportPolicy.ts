@@ -9,6 +9,7 @@ export const PROJECT_SESSION_ONLY_METHODS: ReadonlySet<string> = new Set([
   'document.write',
   'timeline.read',
   'timeline.write',
+  'transcript.read',
   'asset.read',
   'export.read',
   'nomi_session_open',

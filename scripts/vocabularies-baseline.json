@@ -2332,6 +2332,17 @@
       ],
       "reason": "Storyboard design status is the persisted lifecycle of a draft-owned creative asset: draft is proposed, committed is placed on canvas, and stale needs synchronization after its source draft changes.",
       "site": "src/workbench/workbenchTypes.ts::variable:STORYBOARD_DESIGN_STATUSES/as-const"
+    },
+    {
+      "members": [
+        "complete",
+        "failed",
+        "no_audio",
+        "partial",
+        "untranscribed"
+      ],
+      "reason": "Canonical transcript honesty state machine shared by electron/video/understanding.ts, transcriptCache.ts, and transcript.read capability/MCP projections (docs/plan/2026-12-13-e-edit-slice2b-transcript.md): distinguishes silent media (no_audio), missing cache (untranscribed), untimed/truncated text (partial), failed ASR, and verified timed transcripts (complete).",
+      "site": "electron/shared/agentCapabilities/transcriptRead.ts::variable:transcriptStatusSchema/z.enum"
     }
   ],
   "debt": [

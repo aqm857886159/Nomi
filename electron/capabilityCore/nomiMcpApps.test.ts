@@ -109,6 +109,7 @@ describe('nomi-mcp · MCP Apps ProductionRun widget serving', () => {
       'nomi_operation_preview',
       'nomi_read',
       'nomi_timeline_read',
+      'nomi_transcript_read',
     ])
     const local = new Set(['nomi_session_open', 'nomi_project_create', 'nomi_document_edit', 'nomi_canvas_edit',
       'nomi_timeline_edit', 'nomi_operation_plan', 'nomi_asset_import', 'nomi_model_setup', 'nomi_artifact_review', 'nomi_run_start'])

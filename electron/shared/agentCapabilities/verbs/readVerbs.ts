@@ -1,6 +1,11 @@
 // 读动词（设计正本 §5.1）：模型看到的世界 = 用户看到的世界。执行那一半住 `electron/agentLane/`
 // （`laneCanvasTools.ts` / `laneDocumentTools.ts` / `laneTimelineTools.ts` / `laneModelRead.mts` / `laneExtendedDesktopPorts.ts`）。
 import { previewTimelineArgs } from "../timelineRead";
+import {
+  TRANSCRIPT_READ_ALIASES,
+  findTranscriptPiInputSchema,
+  readTranscriptPiInputSchema,
+} from "../transcriptRead";
 import { z } from "zod";
 import { agentModelEntrySchema } from "../availableModelsSchema";
 
@@ -233,5 +238,33 @@ export function readVerbs(): VerbDeclaration[] {
     examples: [{ when: "Search video prompt recipes for product turntable:", arguments: { query: "turntable", kind: "video" } }],
     prepareArguments: modelArgumentTolerance({}),
   };
-  return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, checkJob, searchLibrary];
+  const readTranscript: VerbDeclaration = {
+    name: "read_transcript", contractId: "transcript.read", effect: "read", nextAction: "none", internalGroup: "media",
+    describe: {
+      does: "Read cached timestamped dialogue segments of a video or audio asset on project frames.",
+      useWhen: "You need spoken lines, frame bounds, or whether dialogue is cached or absent.",
+      notWhen: "Not for keyword search (use find_transcript) or waveforms (use look_at_media).",
+      params: "Optional sourceAssetId, fromFrame, toFrame, maxSegments (default 200).",
+    },
+    promptGuidelines: READ_GUIDELINES,
+    schema: readTranscriptPiInputSchema,
+    aliasBoundInput: { operation: TRANSCRIPT_READ_ALIASES.read },
+    examples: [{ when: "Read transcript page:", arguments: { fromFrame: 0, toFrame: 900 } }],
+    prepareArguments: modelArgumentTolerance({}),
+  };
+  const findTranscript: VerbDeclaration = {
+    name: "find_transcript", contractId: "transcript.read", effect: "read", nextAction: "none", internalGroup: "media",
+    describe: {
+      does: "Search cached transcripts for spoken phrases and return matching frame ranges.",
+      useWhen: "You need when a word or phrase was spoken in project media.",
+      notWhen: "Not for paging dialogue (use read_transcript) or media files (use look_at_media).",
+      params: "Non-empty query; optional sourceAssetId and maxMatches (default 20).",
+    },
+    promptGuidelines: READ_GUIDELINES,
+    schema: findTranscriptPiInputSchema,
+    aliasBoundInput: { operation: TRANSCRIPT_READ_ALIASES.find },
+    examples: [{ when: "Find spoken phrase:", arguments: { query: "price" } }],
+    prepareArguments: modelArgumentTolerance({}),
+  };
+  return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, checkJob, searchLibrary, readTranscript, findTranscript];
 }
