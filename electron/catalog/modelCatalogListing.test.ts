@@ -81,6 +81,9 @@ describe("deriveModelListing — keyStatus 三态（ok / missing / locked）", (
   });
 
   it("apimart（key 解得开）→ ok；kie（无记录）→ missing；volcengine（key 在但解不开）→ locked", () => {
+    const english = deriveModelListing(three, { locale: "en" });
+    expect(english.find(row => row.vendor === "kie")?.statusReason).toContain("Add an API key");
+    expect(english.find(row => row.vendor === "volcengine")?.statusReason).toContain("locked");
     const listing = deriveModelListing(three);
     const byVendor = Object.fromEntries(listing.map((e) => [e.vendor, e]));
     expect(byVendor.apimart.keyStatus).toBe("ok");

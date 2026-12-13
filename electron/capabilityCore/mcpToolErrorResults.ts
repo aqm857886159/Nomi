@@ -1,3 +1,5 @@
+import { readIpcFailureMessage, readStructuredIpcFailure } from '../shared/contracts/ipcInvokeFailure'
+import { MCP_READ_TOOL_NAME } from '../shared/agentCapabilities/mcpTransportNames'
 import type { ResultLocale } from './mcpToolResults'
 import { confirmPublicError } from '../shared/generationFailureWire'
 import { GENERATION_INPUT_INVALID_CODE } from '../shared/agentCapabilities/admissionRejectionHints'
@@ -9,11 +11,31 @@ import {
 import {
   formatInvalidInputLines,
   normalizeInvalidInputDetails,
+  mcpValidationErrorCode,
   sanitizeValidationText,
 } from './mcpInputValidationDetails'
 
 type Ctx = { locale: ResultLocale }
 const L = (ctx: Ctx, zh: string, en: string): string => (ctx.locale === 'en' ? en : zh)
+
+// GUI RPC may carry prose from the internal lane. Project internal verb names at the external exit.
+function externalCopy(text: string): string {
+  return text
+    .replace(/\blist_models\b/g, MCP_READ_TOOL_NAME + ' (target="models")')
+    .replace(/\bread_timeline\b/g, MCP_READ_TOOL_NAME + ' (target="timeline")')
+    .replace(/\bread_canvas\b/g, MCP_READ_TOOL_NAME + ' (target="canvas")')
+    .replace(/\bedit_timeline\b/g, 'nomi_timeline_edit')
+    .replace(/\bedit_canvas\b/g, 'nomi_canvas_edit')
+    .replace(/\bsave_skill\b/g, 'save the skill')
+}
+
+// IPC diagnostics may nest recovery text in validation issues. Keep field names and non-text data intact.
+function externalDetail(value: unknown): unknown {
+  if (typeof value === 'string') return externalCopy(value)
+  if (Array.isArray(value)) return value.map(externalDetail)
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, externalDetail(item)]))
+}
 
 const OPEN_NEW_PROJECT_SESSION = 'Open a new project session and retry'
 
@@ -40,14 +62,14 @@ const MCP_PROJECTION_COPY = {
   timeline_plan_invalid: {
     zhLine: '时间轴编辑计划里有一项参数或操作对不上，没有执行。',
     enLine: 'The timeline edit plan contains invalid operations, so nothing was applied.',
-    zhSteps: ['先调用 read_timeline 核对当前片段与 revision，再修正计划重试'],
-    enSteps: ['Call read_timeline to check current clips and revision, then fix the plan and retry'],
+    zhSteps: ['先调用 nomi_read (target="timeline") 核对当前片段与 revision，再修正计划重试'],
+    enSteps: ['Call nomi_read (target="timeline") to check current clips and revision, then fix the plan and retry'],
   },
   move_overlap: {
     zhLine: '移动后的片段会和同一轨道上的其他片段重叠，这一步没有执行。',
     enLine: 'Moving that clip would overlap another clip on the same track, so nothing was changed.',
-    zhSteps: ['调用 read_timeline 查看同轨片段起止帧，避开重叠区间后重试'],
-    enSteps: ['Call read_timeline to inspect clip ranges and retry with a non-overlapping startFrame'],
+    zhSteps: ['调用 nomi_read (target="timeline") 查看同轨片段起止帧，避开重叠区间后重试'],
+    enSteps: ['Call nomi_read (target="timeline") to inspect clip ranges and retry with a non-overlapping startFrame'],
   },
   stale_revision: {
     zhLine: '时间轴或目标内容在这期间已经更新，版本已过期，这一步没有执行。',
@@ -58,20 +80,20 @@ const MCP_PROJECTION_COPY = {
   clip_not_found: {
     zhLine: '时间轴上找不到要改的那段片段，这一步没有执行。',
     enLine: 'The requested clip was not found on the timeline, so nothing was changed.',
-    zhSteps: ['先调用 read_timeline 核对最新 clipId，再重试'],
-    enSteps: ['Call read_timeline to fetch valid clipIds and retry'],
+    zhSteps: ['先调用 nomi_read (target="timeline") 核对最新 clipId，再重试'],
+    enSteps: ['Call nomi_read (target="timeline") to fetch valid clipIds and retry'],
   },
   text_clip_not_found: {
     zhLine: '时间轴上找不到对应的字幕片段，这一步没有执行。',
     enLine: 'The requested text clip was not found on the timeline, so nothing was changed.',
-    zhSteps: ['先调用 read_timeline 核对最新字幕片段 id，再重试'],
-    enSteps: ['Call read_timeline to list current text clip ids and retry'],
+    zhSteps: ['先调用 nomi_read (target="timeline") 核对最新字幕片段 id，再重试'],
+    enSteps: ['Call nomi_read (target="timeline") to list current text clip ids and retry'],
   },
   undo_stale_revision: {
     zhLine: '那次改动之后时间轴又被改过，不能按旧版本自动撤销。',
     enLine: 'The timeline changed after that edit, so it cannot be undone at the old revision.',
-    zhSteps: ['调用 read_timeline 查看当前状态并告知用户'],
-    enSteps: ['Read the current timeline state and inform the user'],
+    zhSteps: ['调用 nomi_read (target="timeline") 查看当前状态并告知用户'],
+    enSteps: ['Call nomi_read (target="timeline") and report the current timeline state to the user'],
   },
   undo_token_invalid: {
     zhLine: '找不到对应的撤销记录，没有改动任何内容。',
@@ -101,7 +123,7 @@ const MCP_PROJECTION_COPY = {
     zhLine: '技能文件的格式或前置信息校验没通过，没有保存。',
     enLine: 'The skill package failed SKILL.md validation and was not saved.',
     zhSteps: ['按错误提示修正 SKILL.md frontmatter 后重新保存'],
-    enSteps: ['Fix the SKILL.md frontmatter errors and call save_skill again'],
+    enSteps: ['Fix the SKILL.md frontmatter errors and save the skill again'],
   },
   tool_retry_stopped: {
     zhLine: '同一步连续失败已达上限，这一轮先停在这里，这一步没有执行。',
@@ -232,38 +254,47 @@ export function buildToolErrorOutcome(
   locale: ResultLocale = 'zh-CN',
 ): { text: string; outcome: Record<string, unknown> } {
   const ctx: Ctx = { locale }
-  const rawMessage = error instanceof Error ? error.message : String(error)
+  const validationCode = mcpValidationErrorCode(error)
+  const rawMessage = validationCode ?? externalCopy(readIpcFailureMessage(error))
+  const missingExport = (toolName === 'nomi_export_job' || readStructuredIpcFailure(error)?.channel === 'nomi:exports:status')
+    && /^Export job(?: .+)? (?:was )?not found\.?$/i.test(rawMessage)
   const errorRecord = error && typeof error === 'object' ? error as Record<string, unknown> : {}
-  const structuredCode = typeof errorRecord.code === 'string'
+  const structuredCode = validationCode ?? (missingExport ? 'export_job_not_found' : undefined) ?? (typeof errorRecord.code === 'string'
     ? errorRecord.code
-    : typeof errorRecord.errorCode === 'string' ? errorRecord.errorCode : null
+    : typeof errorRecord.errorCode === 'string' ? errorRecord.errorCode : null)
   // 公开码「确证」只在共享判定处做：字段里的码（登记过的）或原文里的整词码；这里只做外部助手的受众投影。
   const confirmed = confirmPublicError(structuredCode ?? undefined, rawMessage)
   const code = confirmed.code
+  const hint = code ? toolErrorHint(code, toolName) : null
+  const userAction = code ? toolUserActionHint(code) : null
   const projectionCode = code ?? (structuredCode && hasCapabilityErrorProjection(structuredCode) ? structuredCode : null)
-  const hintForMessage = code ? toolErrorHint(code) : null
-  const mcpSpec = !hintForMessage && projectionCode && hasCapabilityErrorProjection(projectionCode)
+  const mcpSpec = !hint && projectionCode && hasCapabilityErrorProjection(projectionCode)
     ? MCP_PROJECTION_COPY[projectionCode]
     : null
   const mcpHeadline = mcpSpec ? L(ctx, mcpSpec.zhLine, mcpSpec.enLine) : null
+  const recover = hint
+    ? hint.recover.map((r) => externalCopy(L(ctx, r.zh, r.en)))
+    : mcpSpec
+      ? [...(locale === 'en' ? mcpSpec.enSteps : mcpSpec.zhSteps)].map(externalCopy)
+      : []
+  const headlineCode = code ?? projectionCode ?? null
   const message = confirmed.codeOnly && structuredCode
     ? structuredCode
     // 有登记过 zh/en 人话时 `message` 也跟着 locale 走：否则 en 宿主拿到的是中文原句（R15）。
     // 没登记的码仍原样透传 rawMessage（不编内容）。
     // `generation_input_invalid` 的正文是我们写的那句可行动的话，原样保留（只补恢复动作）。
-    : hintForMessage && code !== GENERATION_INPUT_INVALID_CODE
-      ? L(ctx, hintForMessage.zh, hintForMessage.en)
+    : hint && code !== GENERATION_INPUT_INVALID_CODE
+      ? L(ctx, hint.zh, hint.en)
       : mcpHeadline
         ? mcpHeadline
         : rawMessage
   const nextAction = typeof errorRecord.nextAction === 'string'
-    ? errorRecord.nextAction
-    : structuredCode && toolUserActionHint(structuredCode)?.action === 'reselect_project'
-      ? OPEN_NEW_PROJECT_SESSION
-      : undefined
+    ? externalCopy(sanitizeValidationText(errorRecord.nextAction, 600))
+    : undefined
+  const recovery = nextAction ?? recover[0] ?? (userAction?.action === 'reselect_project' ? OPEN_NEW_PROJECT_SESSION : undefined)
   const policyDetails = confirmed.policy
     ? {
-        ...(nextAction ? { nextAction } : {}),
+        ...(recovery ? { nextAction: recovery } : {}),
         // `phase` 随三段式 rollout 一起删除（2026-09-21）：没有生产者了，再透传就是永远为空的一格。
         ...(typeof errorRecord.capability === 'string' ? { capability: errorRecord.capability } : {}),
       }
@@ -297,14 +328,6 @@ export function buildToolErrorOutcome(
             .join(' '),
         ].filter(Boolean)
       : []
-  const hint = code ? toolErrorHint(code) : null
-  const userAction = code ? toolUserActionHint(code) : null
-  const recover = hint
-    ? hint.recover.map((r) => L(ctx, r.zh, r.en))
-    : mcpSpec
-      ? [...(locale === 'en' ? mcpSpec.enSteps : mcpSpec.zhSteps)]
-      : []
-  const headlineCode = code ?? projectionCode ?? null
   const text = [
     `✗ ${userAction ? L(ctx, userAction.zh, userAction.en) : hint && code !== GENERATION_INPUT_INVALID_CODE ? L(ctx, hint.zh, hint.en) : mcpHeadline ?? message}`,
     userAction ? null : headlineCode ? `${L(ctx, '诊断', 'diagnostic')} ${headlineCode}` : null,
@@ -312,11 +335,11 @@ export function buildToolErrorOutcome(
     ...(!userAction ? recover.map((line, index) => `${index + 1}. ${line}`) : []),
   ].filter(Boolean).join('\n')
   return {
-    text,
+    text: externalCopy(text),
     outcome: {
-      kind: 'error', tool: toolName, errorCode: headlineCode, message,
-      ...(details ? { details } : {}),
-      recoveryActions: userAction ? [L(ctx, userAction.zh, userAction.en)] : recover,
+      kind: 'error', tool: toolName, errorCode: headlineCode, message: externalCopy(message),
+      ...(details ? { details: externalDetail(details) } : {}),
+      recoveryActions: userAction ? [externalCopy(L(ctx, userAction.zh, userAction.en))] : recover,
       ...(userAction ? { nextActions: [userAction.action] } : {}),
       ...policyDetails,
     },

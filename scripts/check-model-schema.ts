@@ -203,7 +203,7 @@ function analyse(tools: readonly ModelVisibleTool[]): Finding[] {
     }
 
     const standard: string[] = [];
-    collectStandardSchemaFailures(tool.schema, "", standard);
+    collectStandardSchemaFailures(tool.schema, "", standard, tool.profile);
     for (const detail of standard) findings.push({ rule: "standard-schema", identity: `${where}#${detail.split(" ")[0]}`, detail: `${where} ${detail}` });
 
     // 供应商底线两条一起收：根级 union 的身份是工具本身（一个工具只可能有一个根），

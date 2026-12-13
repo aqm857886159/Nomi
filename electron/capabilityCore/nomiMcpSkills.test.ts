@@ -109,7 +109,7 @@ describe('nomi-mcp · 技能库经 resources + prompts 暴露（渐进披露）'
     const resources = (res.result as { resources: Array<{ uri: string; name: string; mimeType: string }> }).resources
     // 列表含活 widget 资源（ui://）+ 技能资源（nomi-skill://）——这里只校技能映射。
     const skillResources = resources.filter((r) => r.uri.startsWith('nomi-skill://'))
-    expect(skillResources).toHaveLength(4)
+    expect(skillResources).toHaveLength(2)
     expect(skillResources[0]).toMatchObject({
       uri: `nomi-skill://director-cinematography/${PACKAGE_VERSION}/${DIRECTOR_HASH}`,
       name: 'director.cinematography',
@@ -204,13 +204,17 @@ describe('nomi-mcp · 技能库经 resources + prompts 暴露（渐进披露）'
 })
 
 describe('MCP skill package resources', () => {
-  it('lists and reads references and empty files through content-addressed URIs', async () => {
+  it('advertises a template and reads references and empty files through content-addressed URIs', async () => {
     const h = new SkillsHarness()
     const listing = await h.call(20, 'resources/list')
     const resources = (listing.result as { resources: Array<{ uri: string }> }).resources
+    const templates = await h.call(22, 'resources/templates/list')
+    expect(templates.result).toMatchObject({ resourceTemplates: expect.arrayContaining([
+      expect.objectContaining({ uriTemplate: 'nomi-skill://{directoryName}/{packageVersion}/{contentHash}/{+filePath}' }),
+    ]) })
     for (const [filePath, text] of [['references/camera.md', 'Camera reference, complete.'], ['assets/empty.txt', '']]) {
       const uri = `nomi-skill://director-cinematography/${PACKAGE_VERSION}/${DIRECTOR_HASH}/${filePath.split('/').map(encodeURIComponent).join('/')}`
-      expect(resources.some(r => r.uri === uri)).toBe(true)
+      expect(resources.some(r => r.uri === uri)).toBe(false)
       const read = await h.call(21, 'resources/read', { uri })
       expect(read.result).toEqual({ contents: [{ uri, mimeType: filePath.endsWith('.md') ? 'text/markdown' : 'text/plain', text }] })
       expect(h.invoke).toHaveBeenCalledWith('skills.read', { directoryName: 'director-cinematography', packageVersion: PACKAGE_VERSION, contentHash: DIRECTOR_HASH, filePath })

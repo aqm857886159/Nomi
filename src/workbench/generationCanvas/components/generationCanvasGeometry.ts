@@ -2,7 +2,7 @@
 // 全是无副作用纯函数（不碰 React / store / DOM），可单测、可复用；行为与抽出前逐字一致。
 
 import type { GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
-import { frameBoundsFromMembers, unionFrameBounds } from '../model/canvasFrameBounds'
+import { resolveGroupFrameRect } from '../model/canvasGroupFrameRect'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import type { CanvasGroupBox } from './GroupFrame'
 
@@ -74,16 +74,9 @@ export function centerNodeOffset(node: GenerationCanvasNode, stageSize: { width:
 export function getCanvasGroupBoxes(groups: readonly NodeGroup[], nodes: readonly GenerationCanvasNode[]): CanvasGroupBox[] {
   const nodeById = new Map(nodes.map((node) => [node.id, node]))
   return groups.flatMap((group) => {
-    const members = group.nodeIds.flatMap((nodeId) => {
-      const node = nodeById.get(nodeId)
-      return node && (node.categoryId || 'shots') === group.categoryId ? [node] : []
-    })
-    const contentBounds = frameBoundsFromMembers(members.map((node) => {
-      const size = getCanvasNodeVisualSize(node)
-      return { x: node.position.x, y: node.position.y, width: size.width, height: size.height }
-    }))
-    const bounds = unionFrameBounds(group.frameBounds, contentBounds)
-    if (!bounds) return []
+    const resolved = resolveGroupFrameRect(group, nodeById)
+    if (!resolved) return []
+    const { rect: bounds, members } = resolved
     return [{
       group,
       left: bounds.x,

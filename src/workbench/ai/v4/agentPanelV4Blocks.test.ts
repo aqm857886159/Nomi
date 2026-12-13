@@ -17,7 +17,7 @@ import { projectDomainProblem } from '../../../../electron/shared/observability/
 import { V4Intervention, V4Queue, V4TaskCard } from './AgentPanelV4Cards'
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
-import { V4ToolReceipt } from './AgentPanelV4Receipt'
+import { V4ErrorBar, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { AgentPanelV4Panel, V4FlowRow } from './AgentPanelV4Panel'
 import ReconcileDeviationCard from '../../generationCanvas/components/ReconcileDeviationCard'
 import { AgentPanelV4Composer } from './AgentPanelV4Composer'
@@ -897,6 +897,44 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
     }
     const markup = html(el(V4ToolReceipt, { receipt, statusLabel: '已完成' }))
     expect(markup).toContain(`title="${longSummary}"`)
+  })
+
+  it('UI-3: renders inline errorBanner inside AgentPanelV4Panel right above the composer without pushing header down', () => {
+    const markup = html(el(AgentPanelV4Panel, {
+      slotHandlers: NO_HANDLERS,
+      context: usage,
+      flow: [{ kind: 'user', text: '帮我改一下第 2 镜' }],
+      errorBanner: el('div', { role: 'alert', 'data-agent-error': 'true' },
+        el(V4ErrorBar, {
+          reason: '发送失败：请重试',
+          localizedReason: '发送失败：请重试',
+          raw: 'agent_lane_invalid_command',
+          action: zhAgentPanelV4.retry,
+          onAction: () => undefined,
+          onDismiss: () => undefined,
+        }),
+      ),
+    }))
+    const headerIndex = markup.indexOf('data-board="agent.header.crisp-single-tier"')
+    const flowIndex = markup.indexOf('data-v4-flow="true"')
+    const errorIndex = markup.indexOf('data-agent-error="true"')
+    const composerIndex = markup.indexOf('data-v4-block="composer"')
+    expect(headerIndex).toBeGreaterThan(-1)
+    expect(errorIndex).toBeGreaterThan(headerIndex)
+    expect(errorIndex).toBeGreaterThan(flowIndex)
+    expect(errorIndex).toBeLessThan(composerIndex)
+    expect(markup).toContain('rounded-nomi border border-nomi-danger-edge bg-nomi-danger-soft')
+    expect(markup).toContain('data-v4-error-dismiss="true"')
+    expect(markup).toContain('发送失败：请重试')
+
+    const nonDismissible = html(el(V4ErrorBar, {
+      reason: '连接已断开',
+      localizedReason: '连接已断开',
+      raw: 'agent_lane_closed',
+      action: zhAgentPanelV4.reconnect,
+      onAction: () => undefined,
+    }))
+    expect(nonDismissible).not.toContain('data-v4-error-dismiss="true"')
   })
 
   it('preserves localized task failure summary on V4TaskCard without collapsing into unknown generation failure', () => {
