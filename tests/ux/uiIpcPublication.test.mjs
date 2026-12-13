@@ -182,8 +182,18 @@ test('real ui.mjs up verifies ready ipcVersion and spawned driverPid', async () 
     expect(spawnedPid).not.toBe(process.pid)
     expect(pidAlive(spawnedPid)).toBe(true)
 
+    const logFile = path.join(upState.tempRoot, 'user-data', 'logs', 'nomi-down-test.log')
+    const runFile = path.join(upState.tempRoot, 'projects', 'demo-proj', '.nomi', 'runs', 'run-ipc', 'run.json')
+    fs.mkdirSync(path.dirname(logFile), { recursive: true })
+    fs.mkdirSync(path.dirname(runFile), { recursive: true })
+    fs.writeFileSync(logFile, 'vitest ipc down log\n')
+    fs.writeFileSync(runFile, '{"runId":"run-ipc"}')
+
     await run(process.execPath, [client, 'down'], { env: upEnv, timeout: 15_000 })
     expect(pidAlive(spawnedPid)).toBe(false)
+    expect(fs.existsSync(upState.tempRoot)).toBe(false)
+    expect(fs.readFileSync(path.join(upOut, 'logs', 'nomi-down-test.log'), 'utf8')).toBe('vitest ipc down log\n')
+    expect(fs.readFileSync(path.join(upOut, 'runs-archive', 'demo-proj', '.nomi', 'runs', 'run-ipc', 'run.json'), 'utf8')).toBe('{"runId":"run-ipc"}')
     spawnedPid = null
   } finally {
     if (spawnedPid && pidAlive(spawnedPid)) {
