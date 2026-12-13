@@ -69,7 +69,7 @@
   },
   "/en/features": {
     "hash": "0886c6a9b456e698",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/models": {
     "hash": "3a778021b3cd6269",
@@ -281,7 +281,7 @@
   },
   "/en/prompts": {
     "hash": "0f339b2abbb71ccc",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/prompts/advertising": {
     "hash": "4a728b47ed1cbfa0",
@@ -289,11 +289,11 @@
   },
   "/en/prompts/camera": {
     "hash": "600e6472f649983c",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/prompts/character": {
     "hash": "df2eb8ba0d347f2e",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/prompts/collections/evolink-gpt-image-2": {
     "hash": "f24251b6c0a04448",
@@ -309,11 +309,11 @@
   },
   "/en/prompts/composition": {
     "hash": "fd717b62505fd7e7",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/prompts/editing": {
     "hash": "709848b0d33211b0",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/prompts/expressions": {
     "hash": "25982e6b3f2b01a9",
@@ -321,31 +321,31 @@
   },
   "/en/prompts/natural-texture": {
     "hash": "6c1b1b7fad8c97dd",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/prompts/scene": {
     "hash": "a3e4b40441fe5647",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/prompts/storyboard": {
     "hash": "e6fb00f61bb1bba6",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/quickstart": {
     "hash": "5c6ed5604111df81",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/skills": {
     "hash": "61f207d1396e53b5",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/skills/brand-promo": {
     "hash": "6bf4f364a4c6aa2b",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/skills/creation-edit": {
     "hash": "33087857b02c3490",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/skills/director-3dbox": {
     "hash": "e928f009921ded0a",
@@ -357,7 +357,7 @@
   },
   "/en/skills/director-art-design": {
     "hash": "e66222a880544a12",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/skills/director-cinematography": {
     "hash": "3b9b25cc19a1f6b5",
@@ -401,27 +401,27 @@
   },
   "/en/skills/drama-short": {
     "hash": "0eebf9e74cecfcab",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/skills/skill-author": {
     "hash": "df6af66603f0a8d5",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/skills/workbench-creation": {
     "hash": "6371d79a9cf76a8b",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/skills/workbench-fixation-planner": {
     "hash": "17fa6e48e27590d4",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/skills/workbench-generation": {
     "hash": "a20bf588f7e8b669",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/skills/workbench-storyboard-planner": {
     "hash": "a1edba5a713533f5",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/en/skills/writer-adaptation": {
     "hash": "e45ebba716bb62d5",
@@ -477,7 +477,7 @@
   },
   "/features": {
     "hash": "cb49ac82b80ca7e1",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/models": {
     "hash": "a9ddb4cf42c1c7c3",
@@ -689,19 +689,19 @@
   },
   "/prompts": {
     "hash": "680a33bf1ea32a12",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/prompts/advertising": {
     "hash": "cb024a7ed921d2ec",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/prompts/camera": {
     "hash": "c7c62e6a3cb7c484",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/prompts/character": {
     "hash": "68e1f217276fb72f",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/prompts/collections/evolink-gpt-image-2": {
     "hash": "08fef9c1f20df855",
@@ -717,11 +717,11 @@
   },
   "/prompts/composition": {
     "hash": "1f49f6cfa2e790b0",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/prompts/editing": {
     "hash": "b5a350fe7dace5b4",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/prompts/expressions": {
     "hash": "00d4ee102e164f20",
@@ -729,31 +729,31 @@
   },
   "/prompts/natural-texture": {
     "hash": "d8096201b74c5e8a",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/prompts/scene": {
     "hash": "2d11299e5ad0183d",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/prompts/storyboard": {
     "hash": "a31482efb72b659b",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/quickstart": {
     "hash": "364cfddf4d36938c",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/skills": {
     "hash": "7688d51bb60a996c",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/skills/brand-promo": {
     "hash": "c9e9e025327155bb",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/skills/creation-edit": {
     "hash": "f908baaf67096901",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/skills/director-3dbox": {
     "hash": "278409c243c25931",
@@ -765,7 +765,7 @@
   },
   "/skills/director-art-design": {
     "hash": "ea92a6a40d72e6bb",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/skills/director-cinematography": {
     "hash": "976e1496935a15cb",
@@ -809,27 +809,27 @@
   },
   "/skills/drama-short": {
     "hash": "a48f983181350184",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/skills/skill-author": {
     "hash": "80a7ea7a3eb0c0d3",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/skills/workbench-creation": {
     "hash": "9f0a8e7d47699963",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/skills/workbench-fixation-planner": {
     "hash": "0decf3b6af83ad35",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/skills/workbench-generation": {
     "hash": "a064c5eb089087bf",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/skills/workbench-storyboard-planner": {
     "hash": "5dd8d70555b8c164",
-    "date": "2026-12-12"
+    "date": "2026-12-13"
   },
   "/skills/writer-adaptation": {
     "hash": "3fb74b4b98941f6c",

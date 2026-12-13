@@ -1,8 +1,7 @@
 // 更新日志独立页（/changelog 与 /en/changelog）。
 // 唯一数据源：仓库 main 上的 docs/release-notes/vX.Y.Z.md（排除 *-rule-health.md）；
-// 日期优先读正文日期行，缺失时读 git tag 创建日期，都没有则不写日期、不编造。
+// 日期优先读正文日期行，缺失时读已提交的 marketing/data/release-dates.json（由 pnpm run site:refresh-releases 从 git 标签刷新），构建期不读 git。
 // 无主题筛选（协调 2026-12-12 方案 A 裁决：发版说明无主题标记，按版本倒序展示）。
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,6 +13,7 @@ import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, rend
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const DEFAULT_NOTES_DIR = path.join(REPO_ROOT, 'docs/release-notes')
+const DEFAULT_RELEASE_DATES_FILE = path.join(REPO_ROOT, 'marketing/data/release-dates.json')
 const OFFICIAL_RELEASE_FILE = /^v(\d+)\.(\d+)\.(\d+)\.md$/
 const FEATURED_ZH_COUNT = 8
 const MAX_POINTS_PER_CARD = 4
@@ -21,25 +21,18 @@ const MAX_POINTS_PER_CARD = 4
 const SKIP_ZH_SECTIONS = /^(?:升级须知|已知问题|验证|测试|下载|本版不包含|What changed|Highlights|Validation|朋友圈)/i
 const SKIP_EN_SUBSECTIONS = /^(?:Before you update|Where things moved|Known issues|Validation)/i
 
-let cachedTagDates = null
-
-export function readGitTagDates(cwd = REPO_ROOT) {
-  if (cwd === REPO_ROOT && cachedTagDates) return cachedTagDates
-  const map = new Map()
-  try {
-    const out = execFileSync('git', ['tag', '-l', 'v*', '--format=%(refname:short) %(creatordate:short)'], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    for (const line of out.split(/\r?\n/)) {
-      const match = /^(v\d+\.\d+\.\d+)\s+(\d{4}-\d{2}-\d{2})$/.exec(line.trim())
-      if (match) map.set(match[1], match[2])
-    }
-  } catch {
-    // 非 git 环境或无 tag 时优雅退回空表，不编造日期
+export function readCommittedReleaseDates(filePath = DEFAULT_RELEASE_DATES_FILE) {
+  const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'))
+  const dates = parsed?.dates
+  if (!dates || typeof dates !== 'object' || Array.isArray(dates)) {
+    throw new Error(`${filePath} 缺少合法的 dates 字段（先运行 pnpm run site:refresh-releases）`)
   }
-  if (cwd === REPO_ROOT) cachedTagDates = map
+  const map = new Map()
+  for (const [tag, date] of Object.entries(dates)) {
+    if (/^v\d+\.\d+\.\d+$/.test(tag) && /^\d{4}-\d{2}-\d{2}$/.test(String(date))) {
+      map.set(tag, String(date))
+    }
+  }
   return map
 }
 
@@ -251,7 +244,7 @@ export function parseReleaseNote(version, raw, tagDate = '') {
   }
 }
 
-export function loadReleaseEntries({ notesDir = DEFAULT_NOTES_DIR, tagDates = readGitTagDates() } = {}) {
+export function loadReleaseEntries({ notesDir = DEFAULT_NOTES_DIR, tagDates = readCommittedReleaseDates() } = {}) {
   const files = fs.readdirSync(notesDir)
     .filter((name) => OFFICIAL_RELEASE_FILE.test(name))
     .map((name) => name.replace(/\.md$/, ''))
