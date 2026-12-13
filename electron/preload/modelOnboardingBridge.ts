@@ -9,12 +9,13 @@ import { invokeSync, unwrapIpcResult } from "./ipcCall";
 
 export const modelOnboardingBridge = {
   modelCatalog: {
-    onChanged: (cb: () => void) => {
-      const listener = () => cb();
+    onChanged: (cb: (snapshot?: unknown) => void) => {
+      const listener = (_event: unknown, snapshot?: unknown) => cb(snapshot);
       ipcRenderer.on("nomi:model-catalog:changed", listener);
       return () => ipcRenderer.removeListener("nomi:model-catalog:changed", listener);
     },
     // 目录读一律异步（同步那几条已删，scripts/check-renderer-sync-ipc.mjs 只减不增）。
+    snapshot: () => ipcRenderer.invoke("nomi:model-catalog:snapshot") as Promise<unknown>,
     listVendors: () => ipcRenderer.invoke("nomi:model-catalog:vendors:list") as Promise<unknown[]>,
     listModels: (params?: unknown) => ipcRenderer.invoke("nomi:model-catalog:models:list", params) as Promise<unknown[]>,
     listMappings: (params?: unknown) => ipcRenderer.invoke("nomi:model-catalog:mappings:list", params) as Promise<unknown[]>,

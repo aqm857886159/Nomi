@@ -86,7 +86,7 @@ function NumericControls(): JSX.Element {
     <>
       <InlineParameterBar
         modelOptions={modelOptions}
-        modelCatalogStatus={{ message: 'ready' }}
+        modelCatalogStatus={{ status: 'ready', message: 'ready' }}
         renderedControls={fixtureQuery.has('single')
           ? [durationControl] : [megapixelsControl, denoiseControl, durationControl]}
         selectedModelOption={selectedModel}

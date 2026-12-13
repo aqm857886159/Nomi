@@ -115,10 +115,11 @@ describe('StoryboardComposerParams catalog status wiring', () => {
     expect(send?.disabled).toBe(true)
   })
 
-  it('forwards catalogState.statusMessage on api_unreachable instead of overwriting with noImageModel', async () => {
+  it('forwards catalogState.statusMessage on api_unreachable instead of overwriting with noImageModel and never renders connect button', async () => {
     mocks.listModels.mockRejectedValueOnce(new Error('bridge exploded'))
     mocks.getHealth.mockResolvedValue({
       ok: true,
+      readOnly: null,
       counts: { vendors: 0, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
       byKind: [],
       issues: [],
@@ -130,7 +131,10 @@ describe('StoryboardComposerParams catalog status wiring', () => {
     expect(errorNote).not.toBeNull()
     expect(errorNote?.textContent).toContain('bridge exploded')
     expect(errorNote?.textContent).not.toBe(i18n.t('storyboardEditor.anchor.noImageModel'))
-    expect(container.querySelector('[data-composer-connect="true"]')).not.toBeNull()
+    expect(container.querySelector('[data-composer-connect="true"]')).toBeNull()
+    const send = container.querySelector<HTMLButtonElement>('button[data-bar-segment="generate"]')
+    expect(send).not.toBeNull()
+    expect(send?.disabled).toBe(true)
   })
 
   it('renders connect button without loading skeleton when empty catalog is incomplete', async () => {

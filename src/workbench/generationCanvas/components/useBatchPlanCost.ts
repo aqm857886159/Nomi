@@ -4,7 +4,7 @@
 // 未知 ≠ 0：任一节点解不出 pricing → 整批标未知（见 planCostEstimate）。
 
 import React from 'react'
-import { preloadModelOptions, MODEL_REFRESH_EVENT } from '../../../config/modelCatalogCache'
+import { preloadModelOptions, subscribeCatalogStore } from '../../../config/modelCatalogCache'
 import type { ModelOption, NodeKind } from '../../../config/models'
 import { getGenerationNodeCatalogKind } from '../model/generationNodeKinds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -43,11 +43,12 @@ export function useBatchPlanCost(nodeIds: readonly string[]): PlanCostEstimate |
       setEstimate(result)
     }
     void compute()
-    const onRefresh = (): void => void compute()
-    if (typeof window !== 'undefined') window.addEventListener(MODEL_REFRESH_EVENT, onRefresh)
+    const unsubscribe = subscribeCatalogStore(() => {
+      void compute()
+    })
     return () => {
       cancelled = true
-      if (typeof window !== 'undefined') window.removeEventListener(MODEL_REFRESH_EVENT, onRefresh)
+      unsubscribe()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])

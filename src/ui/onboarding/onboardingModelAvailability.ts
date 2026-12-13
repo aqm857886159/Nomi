@@ -1,11 +1,12 @@
 import React from 'react'
-import useSWR, { mutate } from 'swr'
 import {
   builtinVendorKeyOfKey,
   isVendorOfBuiltin,
   type VendorIdentityEntry,
 } from '../../../electron/shared/builtinVendorIdentity'
 import { vendorFieldLossNoticeAt } from '../../../electron/shared/vendorFieldLossNotice'
+import { assertNever } from '../../../electron/shared/contracts/remoteState'
+import { useCatalogStoreState } from '../../config/useModelOptions'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { trackOnboardingPromptShownOnce } from '../../workbench/onboarding/onboardingState'
 import type { DreaminaStatus } from './DreaminaMemberCard'
@@ -30,8 +31,6 @@ export type OnboardingAvailabilitySnapshot = {
 }
 
 type ResolvedAvailability = Omit<OnboardingAvailabilitySnapshot, 'loading'>
-
-const ONBOARDING_AVAILABILITY_SWR_KEY = 'nomi:onboarding-model-availability:v1'
 
 const EMPTY_COUNTS: ApimartCatalogCounts = {
   total: 0,
@@ -150,65 +149,60 @@ export function deriveOnboardingConnectionAvailability({
   }
 }
 
-async function fetchOnboardingModelAvailability(): Promise<ResolvedAvailability> {
-  const bridge = getDesktopBridge()
-  if (!bridge?.modelCatalog) return EMPTY_AVAILABILITY
-  const [storedModels, storedVendors] = await Promise.all([
-    bridge.modelCatalog.listModels() as Promise<Array<Record<string, unknown>>>,
-    bridge.modelCatalog.listVendors() as Promise<Array<Record<string, unknown>>>,
-  ])
-  const resolved = deriveOnboardingConnectionAvailability({ storedModels, storedVendors })
-  if (!resolved.hasUsableModelConnection) {
-    trackOnboardingPromptShownOnce('builtin')
-  }
-  return resolved
-}
-
-let windowListenerInstalled = false
-
-function ensureCatalogChangeListeners(): void {
-  if (typeof window === 'undefined') return
-  if (!windowListenerInstalled) {
-    windowListenerInstalled = true
-    window.addEventListener('nomi-model-catalog-changed', () => {
-      void mutate(ONBOARDING_AVAILABILITY_SWR_KEY)
-    })
-  }
-}
-
 export function useOnboardingModelAvailability(): OnboardingAvailabilitySnapshot {
   const hasBridge = Boolean(getDesktopBridge()?.modelCatalog)
-  const { data } = useSWR<ResolvedAvailability>(
-    hasBridge ? ONBOARDING_AVAILABILITY_SWR_KEY : null,
-    fetchOnboardingModelAvailability,
-    {
-      revalidateOnMount: true,
-      revalidateIfStale: false,
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-    },
-  )
+  const catalogState = useCatalogStoreState()
+
+  const snapshot = React.useMemo<OnboardingAvailabilitySnapshot>(() => {
+    if (!hasBridge) {
+      return { loading: false, ...EMPTY_AVAILABILITY }
+    }
+    switch (catalogState.status) {
+      case 'uninitialized':
+      case 'loading':
+        if (catalogState.status === 'loading' && catalogState.stale) {
+          return {
+            loading: false,
+            ...deriveOnboardingConnectionAvailability({
+              storedModels: catalogState.stale.models as unknown as Array<Record<string, unknown>>,
+              storedVendors: catalogState.stale.vendors as unknown as Array<Record<string, unknown>>,
+            }),
+          }
+        }
+        return { loading: true, ...EMPTY_AVAILABILITY }
+      case 'failed':
+        if (catalogState.stale) {
+          return {
+            loading: false,
+            ...deriveOnboardingConnectionAvailability({
+              storedModels: catalogState.stale.models as unknown as Array<Record<string, unknown>>,
+              storedVendors: catalogState.stale.vendors as unknown as Array<Record<string, unknown>>,
+            }),
+          }
+        }
+        // 读失败且无旧快照：绝不把 IPC 失败当成「确认未连接模型」弹出新手主卡（保持 loading 护栏）。
+        return { loading: true, ...EMPTY_AVAILABILITY }
+      case 'ready':
+        if (!catalogState.data.fullModelsLoaded) {
+          return { loading: true, ...EMPTY_AVAILABILITY }
+        }
+        return {
+          loading: false,
+          ...deriveOnboardingConnectionAvailability({
+            storedModels: catalogState.data.models as unknown as Array<Record<string, unknown>>,
+            storedVendors: catalogState.data.vendors as unknown as Array<Record<string, unknown>>,
+          }),
+        }
+      default:
+        return assertNever(catalogState)
+    }
+  }, [hasBridge, catalogState])
 
   React.useEffect(() => {
-    ensureCatalogChangeListeners()
-  }, [])
-
-  if (!hasBridge) {
-    return {
-      loading: false,
-      ...EMPTY_AVAILABILITY,
+    if (hasBridge && catalogState.status === 'ready' && catalogState.data.fullModelsLoaded && !snapshot.hasUsableModelConnection) {
+      trackOnboardingPromptShownOnce('builtin')
     }
-  }
+  }, [hasBridge, catalogState, snapshot.hasUsableModelConnection])
 
-  if (!data) {
-    return {
-      loading: true,
-      ...EMPTY_AVAILABILITY,
-    }
-  }
-
-  return {
-    loading: false,
-    ...data,
-  }
+  return snapshot
 }
