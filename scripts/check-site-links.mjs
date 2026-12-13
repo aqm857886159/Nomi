@@ -13,7 +13,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { elementIds, internalReferences, isFile, listHtmlFiles, readRelative, rootFromArgs, splitReference } from './marketing/html-scan.mjs'
-import { listClipIds } from './marketing/library/clips.mjs'
+import fs from 'node:fs'
 import { TRAILING_SLASH_ROUTES, fileCandidatesForPath } from './marketing/routes.mjs'
 
 /**
@@ -21,6 +21,17 @@ import { TRAILING_SLASH_ROUTES, fileCandidatesForPath } from './marketing/routes
  * @param fileExists `(相对仓库根的路径) => boolean`（只认文件，目录不算）
  * @param clipIds 清单里登记的转存片段 id（`/clips/<id>.mp4|webp` 靠它放行）
  */
+/** 清单里全部片段 id（页面里 /clips/<id>.mp4|webp 的引用靠它认：文件在 R2 里，不在仓库里）。 */
+function listClipIds(clipsDir) {
+  if (!fs.existsSync(clipsDir)) return new Set()
+  return new Set(
+    fs
+      .readdirSync(clipsDir)
+      .filter((name) => name.endsWith('.json') && !name.startsWith('_'))
+      .flatMap((name) => (JSON.parse(fs.readFileSync(path.join(clipsDir, name), 'utf8')).clips ?? []).map((clip) => clip.id)),
+  )
+}
+
 export function findLinkProblems({ pages, fileExists, clipIds = new Set() }) {
   const problems = []
   const idCache = new Map()
@@ -62,7 +73,7 @@ export function main({ root = rootFromArgs(), log = console.log, error = console
   const files = listHtmlFiles(root)
   const pages = new Map(files.map((file) => [file, readRelative(root, file)]))
   const referenceCount = [...pages.values()].reduce((sum, html) => sum + internalReferences(html).length, 0)
-  const problems = findLinkProblems({ pages, fileExists: (relativePath) => isFile(root, relativePath), clipIds: listClipIds(new URL(`file://${path.join(root, 'marketing/content/clips')}/`)) })
+  const problems = findLinkProblems({ pages, fileExists: (relativePath) => isFile(root, relativePath), clipIds: listClipIds(path.join(root, 'marketing/content/clips')) })
   if (problems.length) {
     error(`✖ 站内链接门岗未通过：${problems.length} 处`)
     for (const problem of problems) error(`  - ${problem}`)

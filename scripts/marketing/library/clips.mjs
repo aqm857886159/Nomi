@@ -3,9 +3,7 @@
 //
 // 清单 marketing/content/clips/<slug>.json 只存「怎么截、截出来是什么」；作者、平台、播放量、发布日
 // 不再抄一份，由 workUrl 回到 marketing/content/works/<slug>.json 里取（一处数据一个家）。
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { existsSync, readFileSync } from 'node:fs'
 
 export const CLIPS_DIR = new URL('../../../marketing/content/clips/', import.meta.url)
 
@@ -90,15 +88,4 @@ export function validateClipEntry(clip, at) {
   if (!/^[0-9a-f]{64}$/.test(clip?.posterSha256 ?? '')) bad('缺 posterSha256')
   if (!Number.isInteger(clip?.bytes) || clip.bytes <= 0) bad('缺 bytes')
   return errors
-}
-
-/** 清单里全部片段 id（页面里 /clips/<id>.mp4|webp 的引用靠它认：文件在 R2 里，不在仓库里）。 */
-export function listClipIds(dir = CLIPS_DIR) {
-  const root = fileURLToPath(dir)
-  if (!existsSync(root)) return new Set()
-  return new Set(
-    readdirSync(root)
-      .filter((name) => name.endsWith('.json') && !name.startsWith('_'))
-      .flatMap((name) => (JSON.parse(readFileSync(path.join(root, name), 'utf8')).clips ?? []).map((clip) => clip.id)),
-  )
 }

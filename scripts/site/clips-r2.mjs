@@ -1,8 +1,8 @@
 // R2 桶 nomi-site-clips：上传（内容一样就跳过）与删除。桶不开公开访问，只由站点 worker 绑定读取。
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
+import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { sha256File } from './clips-media.mjs'
 
 export const CLIPS_BUCKET = 'nomi-site-clips'
@@ -10,7 +10,7 @@ const wrangler = (args) => execFileSync('npx', ['wrangler', ...args], { encoding
 
 /** 远端同名对象内容与本地一样吗（读回来比 sha256；片子只有几 MB）。 */
 function remoteSha(key) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'nomi-clips-'))
+  const dir = makeTempDir('nomi-clips')
   const file = path.join(dir, 'obj')
   try {
     wrangler(['r2', 'object', 'get', `${CLIPS_BUCKET}/${key}`, '--file', file, '--remote'])
@@ -18,7 +18,7 @@ function remoteSha(key) {
   } catch {
     return null
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    cleanupTestTemp(dir)
   }
 }
 

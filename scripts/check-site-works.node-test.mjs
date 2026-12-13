@@ -239,10 +239,7 @@ test('sameModelAs 仅归属映射文件（如 nano-banana-2-1-ext -> nano-banana
 
 test('clips manifest: a clip whose workUrl is not in the model works file, or whose spec is off, is red; a sound one is green', async () => {
   const { validateClipsDirectory } = await import('./check-site-works.mjs')
-  const fs = await import('node:fs')
-  const os = await import('node:os')
-  const path = await import('node:path')
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clips-gate-'))
+  const root = makeTempDir('clips-gate')
   try {
     const worksDir = path.join(root, 'works')
     const clipsDir = path.join(root, 'clips')
@@ -261,6 +258,6 @@ test('clips manifest: a clip whose workUrl is not in the model works file, or wh
     write([{ ...good, end: 30 }])
     assert.ok(run().some((m) => /5–10 秒/.test(m)))
   } finally {
-    fs.rmSync(root, { recursive: true, force: true })
+    cleanupTestTemp(root)
   }
 })
