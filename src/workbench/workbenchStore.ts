@@ -61,6 +61,8 @@ export const WORKSPACE_MODES = ['creation', 'storyboard', 'generation', 'preview
 
 export type WorkspaceMode = (typeof WORKSPACE_MODES)[number]
 
+export type PlayheadUpdateSource = 'seek' | 'playback'
+
 type GraphViewport = { zoom: number; offset: { x: number; y: number } }
 
 export type ProjectAgentReference = Readonly<{
@@ -108,6 +110,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   canvasFitCategoryId: string | null
   timeline: TimelineState
   timelinePlayheadFrame: number
+  /** Monotonic epoch incremented only by explicit seeks (scrub/click/step/jump/restore), never by steady playback clock ticks. */
+  timelinePlayheadSeekEpoch: number
   persistedTimelineScale: number
   timelinePlaying: boolean
   previewAspect: PreviewAspect | undefined
@@ -204,7 +208,7 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   selectTimelineClip: (clipId: string, options?: { additive?: boolean }) => void
   deselectTimelineItem: (id: string, kind: 'media' | 'text', isCurrent: () => boolean) => void
   setTimelineSelection: (clipIds: string[]) => void
-  setTimelinePlayhead: (frame: number) => void
+  setTimelinePlayhead: (frame: number, source?: PlayheadUpdateSource) => void
   setTimelineZoom: (scale: number, source?: 'user' | 'viewport') => void
   restoreTimeline: (timeline: unknown) => void
   /** 文字轨（字幕/标题卡）。在 playhead 处加一条，选中并返回 id。 */
@@ -247,6 +251,7 @@ function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Par
   return {
     timeline,
     timelinePlayheadFrame: timeline.playheadFrame,
+    timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
     previewAspect: reconcileAutoPreviewAspectOnTravel(timeline, state.previewAspect),
     selectedTimelineClipIds: state.selectedTimelineClipIds.filter(id => liveIds.has(id)),
     selectedTextClipId: timeline.textClips.some(clip => clip.id === state.selectedTextClipId) ? state.selectedTextClipId : '',
@@ -351,6 +356,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   })),
   setProjectAgentApprovalPolicy: (projectAgentApprovalPolicy) => set({ projectAgentApprovalPolicy: Object.freeze({ mode: projectAgentApprovalPolicy.mode }) }),
   ...projectTimeline(createDefaultTimeline()),
+  timelinePlayheadSeekEpoch: 0,
   timelinePlaying: false,
   previewAspect: undefined,
   selectedTimelineClipIds: [],
@@ -400,6 +406,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   setTimeline: (timeline, previewAspect) => {
     set((state) => ({
       ...projectTimeline(normalizeTimeline(timeline)),
+      timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
       previewAspect,
       persistRevision: state.persistRevision + 1,
     }))
@@ -407,17 +414,18 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   restoreProjectWorkbenchState: ({ workbenchDocument, timeline }) => {
     // 兼容旧调用方：单文档包装成集合。activeDocumentId 指向它。
     const doc = normalizeWorkbenchDocument(workbenchDocument)
-    set({
+    set((state) => ({
       workbenchDocuments: [doc],
       activeDocumentId: doc.id,
       storyboardDesignsByDocumentId: {},
       activeStoryboardId: null,
       ...projectTimeline(normalizeTimeline(timeline)),
+      timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
       timelinePlaying: false,
       previewAspect: undefined,
       selectedTimelineClipIds: [],
       timelineSnapGuide: null,
-    })
+    }))
   },
   setTimelinePlaying: (timelinePlaying) => {
     set({ timelinePlaying: Boolean(timelinePlaying) })
@@ -666,9 +674,14 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const ids = Array.from(new Set((clipIds || []).map((id) => String(id || '').trim()).filter(Boolean)))
     set({ selectedTimelineClipIds: ids, selectedTextClipId: '' })
   },
-  setTimelinePlayhead: (frame) => {
+  setTimelinePlayhead: (frame, source = 'seek') => {
     const next = Math.max(0, Number.isFinite(frame) ? Math.floor(frame) : 0)
-    set((state) => (state.timelinePlayheadFrame === next ? state : { timelinePlayheadFrame: next }))
+    set((state) => {
+      if (state.timelinePlayheadFrame === next) return state
+      return source === 'playback'
+        ? { timelinePlayheadFrame: next }
+        : { timelinePlayheadFrame: next, timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1 }
+    })
   },
   setTimelineZoom: (scale, source = 'user') => {
     set((state) => {
@@ -680,6 +693,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   restoreTimeline: (timeline) => {
     set((state) => ({
       ...projectTimeline(normalizeTimeline(timeline)),
+      timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
       persistRevision: state.persistRevision + 1,
     }))
   },

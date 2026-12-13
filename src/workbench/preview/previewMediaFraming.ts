@@ -6,8 +6,14 @@ import type { ClipFraming } from '../../../electron/shared/timeline/clipFraming'
 
 type StageSize = { width: number; height: number } | null
 
-/** 取景（frac 偏移 + 缩放）→ 媒体元素 transform。stage 尺寸把归一化偏移还原成 px。 */
-export function framingToMediaStyle(framing: ClipFraming, stageSize: StageSize): React.CSSProperties {
+/** 取景是否存在非恒等变换（缩放 != 1 或存在偏移）。恒等时省略 transform 与 will-change-transform 以允许核显直通硬件叠加层。 */
+export function hasNonIdentityFramingTransform(framing: ClipFraming): boolean {
+  return framing.scale !== 1 || framing.offsetX !== 0 || framing.offsetY !== 0
+}
+
+/** 取景（frac 偏移 + 缩放）→ 媒体元素 transform。恒等变换返回 undefined，避免强制离屏合成层。 */
+export function framingToMediaStyle(framing: ClipFraming, stageSize: StageSize): React.CSSProperties | undefined {
+  if (!hasNonIdentityFramingTransform(framing)) return undefined
   const offsetX = stageSize ? framing.offsetX * stageSize.width : 0
   const offsetY = stageSize ? framing.offsetY * stageSize.height : 0
   return { transform: `translate(${offsetX}px, ${offsetY}px) scale(${framing.scale})` }

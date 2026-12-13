@@ -14,13 +14,13 @@ vi.mock('react-i18next', async (importOriginal) => {
 })
 
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline } from './timelineMath'
+import { createDefaultTimeline } from '../../../electron/shared/timeline/timelineMath'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { readCurrentWorkbenchProjectContent } from '../project/workbenchProjectContent'
 import { readWorkbenchTimelineSnapshot } from '../adoption/adoptionStorePorts'
 import { executeTimelineReadTarget } from './agent/timelineCapabilityTarget'
 import TimelinePanel from './TimelinePanel'
-import type { TimelineClip } from './timelineTypes'
+import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
 
 function makeClip(id: string, startFrame: number, endFrame: number): TimelineClip {
   return {
@@ -49,6 +49,7 @@ describe('playheadFrame decoupling from state.timeline', () => {
     useWorkbenchStore.setState({
       timeline,
       timelinePlayheadFrame: 0,
+      timelinePlayheadSeekEpoch: 0,
       persistedTimelineScale: timeline.scale,
       timelinePlaying: false,
       persistRevision: 0,
@@ -72,13 +73,21 @@ describe('playheadFrame decoupling from state.timeline', () => {
     )
 
     for (let frame = 1; frame <= 60; frame += 1) {
-      useWorkbenchStore.getState().setTimelinePlayhead(frame)
+      useWorkbenchStore.getState().setTimelinePlayhead(frame, 'playback')
     }
 
     expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(60)
+    expect(useWorkbenchStore.getState().timelinePlayheadSeekEpoch).toBe(0)
     expect(useWorkbenchStore.getState().timeline).toBe(initialTimeline)
     expect(useWorkbenchStore.getState().persistRevision).toBe(initialPersistRevision)
     expect(timelineSubscribersFired).toBe(0)
+
+    // Explicit seek bumps timelinePlayheadSeekEpoch while still preserving state.timeline identity.
+    useWorkbenchStore.getState().setTimelinePlayhead(75)
+    expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(75)
+    expect(useWorkbenchStore.getState().timelinePlayheadSeekEpoch).toBe(1)
+    expect(useWorkbenchStore.getState().timeline).toBe(initialTimeline)
+    useWorkbenchStore.getState().setTimelinePlayhead(60)
 
     // Persistence payload, snapshot reader, and Agent read_timeline all see live frame 60.
     expect(readCurrentWorkbenchProjectContent().timeline.playheadFrame).toBe(60)

@@ -131,7 +131,7 @@ export function FeedbackShareContent({
       {page === 'home' ? (
         <div className="space-y-4">
           <p className="m-0 text-body-sm leading-5 text-nomi-ink-60">{t('community.homeHint')}</p>
-          <div className="min-w-0 divide-y divide-nomi-line border-y border-nomi-line bg-nomi-paper">
+          <div className="min-w-0 overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 divide-y divide-nomi-line-soft">
             <ActionRow
               title={t('community.reportProblem')}
               hint={t('community.reportProblemHint')}
@@ -166,7 +166,7 @@ export function FeedbackShareContent({
           ) : null}
           <p className="m-0 text-body-sm leading-5 text-nomi-ink-60">{t('community.shareHint')}</p>
 
-          <div data-share-message className="rounded-nomi border border-nomi-line bg-nomi-ink-05 p-3">
+          <div data-share-message className="rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 p-3">
             <p className="m-0 whitespace-pre-wrap break-words text-body-sm leading-5 text-nomi-ink-80">{shareMessage}</p>
             <div className="mt-3 flex justify-end">
               <DesignButton
@@ -181,7 +181,7 @@ export function FeedbackShareContent({
             </div>
           </div>
 
-          <div className="min-w-0 divide-y divide-nomi-line border-y border-nomi-line bg-nomi-paper">
+          <div className="min-w-0 overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 divide-y divide-nomi-line-soft">
             <ActionRow external title={t('community.website')} hint={NOMI_COMMUNITY_LINKS.website} onClick={() => openExternal(NOMI_COMMUNITY_LINKS.website)} />
             <ActionRow external title={t('community.github')} hint={NOMI_COMMUNITY_LINKS.github} onClick={() => openExternal(NOMI_COMMUNITY_LINKS.github)} />
           </div>

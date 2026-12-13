@@ -1,0 +1,46 @@
+{
+  "name": "预览媒体时钟与显式寻道同步（消除 0.3s 漂移硬寻道与逐帧重渲）",
+  "subject": "preview.media-clock-sync",
+  "lifecycle": "session",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/preview/previewMediaSync.ts",
+    "symbol": "syncMediaElementPlayhead"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "syncMediaElementPlayhead"
+    },
+    {
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "resolvePreviewMediaClockStatus"
+    },
+    {
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "syncMediaElementAudio"
+    },
+    {
+      "path": "src/workbench/preview/previewStageSnapshot.ts",
+      "symbol": "buildPreviewStageRenderKey"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/preview/previewPlaybackClockSync.test.tsx",
+  "allowed_consumers": [
+    "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/TimelineTransitionLayer.tsx",
+    "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+    "src/workbench/preview/usePreviewBgmPlayback.ts",
+    "src/workbench/timeline/useTimelinePlaybackClock.ts",
+    "src/workbench/timeline/TimelineMiniPreview.tsx",
+    "src/workbench/generationCanvas/nodes/ClipNode.tsx",
+    "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx"
+  ],
+  "since": "2026-12-13",
+  "notes": "合同 docs/fixes/2026-12-13-preview-igpu-stutter.root-cause.json：所有预览 <video> 与 BGM <audio> 经 previewMediaSync.ts 统一执行显式寻道（仅暂停/seekEpoch 递增/片段身份切换/元素重挂/起播写 currentTime，彻底删除 0.3s 漂移硬寻道）、单视频媒体主时钟与缓冲暂停、以及差值 >0.001 的幂等音量写入；PreviewStagePlayer 经 buildPreviewStageRenderKey 按离散状态订阅，消除稳态播放期逐帧重渲。"
+}

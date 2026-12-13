@@ -13,6 +13,7 @@ type ClipNodePreviewProps = {
   timeline: TimelineState
   playheadFrame: number
   playing: boolean
+  seekEpoch?: number
   onPlayingChange: (playing: boolean) => void
   onPlayheadChange: (frame: number) => void
   onClose: () => void
@@ -23,6 +24,7 @@ export default function ClipNodePreview({
   timeline,
   playheadFrame,
   playing,
+  seekEpoch = 0,
   onPlayingChange,
   onPlayheadChange,
   onClose,
@@ -44,6 +46,7 @@ export default function ClipNodePreview({
     playheadFrame,
     fps,
     playing,
+    seekEpoch,
   })
 
   React.useEffect(() => {
