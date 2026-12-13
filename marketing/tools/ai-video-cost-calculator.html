@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -593,14 +593,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-calculator">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -608,7 +608,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/tools/ai-video-cost-calculator" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -616,16 +616,16 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="calc-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><span aria-current="page">AI 视频成本计算器</span></li></ol></nav>
-    <h1 class="display calc-title" data-board="calculator.hero">AI 视频成本计算器</h1>
-    <p class="lede">选片型和模型，按 APIMart 公开价估一整条片要花多少。到了 Nomi 里，每一镜点生成之前也会显示这个数。</p>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><span aria-current="page">AI 视频<wbr>成本<wbr>计算器</span></li></ol></nav>
+    <h1 class="display calc-title" data-board="calculator.hero">AI 视频<wbr>成本<wbr>计算器</h1>
+    <p class="lede">选片<wbr>型<wbr>和<wbr>模型，<wbr>按 APIMart 公开<wbr>价估<wbr>一<wbr>整<wbr>条片<wbr>要花<wbr>多少。<wbr>到了 Nomi 里，<wbr>每一<wbr>镜<wbr>点<wbr>生成<wbr>之前<wbr>也会<wbr>显示<wbr>这个<wbr>数。</p>
     <div class="calc-wrap">
       <section class="calc-section" aria-label="计算器" data-price-calculator data-checked="2026-12-12" data-board="calculator.panel">
   <div class="calc-grid">
     <div class="calc-controls">
       <fieldset class="calc-group" data-board="calculator.presets">
-        <legend class="calc-label">片型</legend>
-        <div class="calc-chips"><button class="calc-chip" type="button" data-calc-preset="p15" data-shots="3" data-secs="5" aria-pressed="false">15 秒广告</button><button class="calc-chip is-active" type="button" data-calc-preset="p60" data-shots="12" data-secs="5" aria-pressed="true">60 秒产品片</button><button class="calc-chip" type="button" data-calc-preset="p180" data-shots="36" data-secs="5" aria-pressed="false">3 分钟漫剧一集</button><button class="calc-chip" type="button" data-calc-preset="custom" aria-pressed="false">自定义</button></div>
+        <legend class="calc-label">片<wbr>型</legend>
+        <div class="calc-chips"><button class="calc-chip" type="button" data-calc-preset="p15" data-shots="3" data-secs="5" aria-pressed="false">15 秒广告</button><button class="calc-chip is-active" type="button" data-calc-preset="p60" data-shots="12" data-secs="5" aria-pressed="true">60 秒<wbr>产品<wbr>片</button><button class="calc-chip" type="button" data-calc-preset="p180" data-shots="36" data-secs="5" aria-pressed="false">3 分钟<wbr>漫剧<wbr>一集</button><button class="calc-chip" type="button" data-calc-preset="custom" aria-pressed="false">自定义</button></div>
       </fieldset>
       <div class="calc-inline-row" data-board="calculator.params">
         <div class="calc-param">
@@ -637,34 +637,34 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
           </div>
         </div>
         <div class="calc-param">
-          <span class="calc-label">每镜时长</span>
+          <span class="calc-label">每镜<wbr>时<wbr>长</span>
           <div class="calc-chips"><button class="calc-chip is-active" type="button" data-calc-secs="5" aria-pressed="true">5 秒</button><button class="calc-chip" type="button" data-calc-secs="10" aria-pressed="false">10 秒</button></div>
         </div>
         <div class="calc-param">
-          <span class="calc-label">每镜平均生成几次才满意</span>
+          <span class="calc-label">每镜<wbr>平均生成<wbr>几次<wbr>才<wbr>满意</span>
           <div class="calc-chips"><button class="calc-chip" type="button" data-calc-takes="1" aria-pressed="false">1 次</button><button class="calc-chip is-active" type="button" data-calc-takes="2" aria-pressed="true">2 次</button><button class="calc-chip" type="button" data-calc-takes="3" aria-pressed="false">3 次</button></div>
         </div>
       </div>
       <fieldset class="calc-group" data-board="calculator.video-models">
         <legend class="calc-label">视频模型</legend>
-        <div class="calc-options"><button class="calc-option is-active" type="button" data-calc-video="kling-3-720p" aria-pressed="true"><span class="calc-option-name">可灵 3.0 · 720p 无声</span><span class="calc-option-rate">$0.0672 / 秒</span></button><button class="calc-option" type="button" data-calc-video="kling-3-1080p" aria-pressed="false"><span class="calc-option-name">可灵 3.0 · 1080p 无声</span><span class="calc-option-rate">$0.0896 / 秒</span></button><button class="calc-option" type="button" data-calc-video="kling-3-720p-audio" aria-pressed="false"><span class="calc-option-name">可灵 3.0 · 720p 带声</span><span class="calc-option-rate">$0.1008 / 秒</span></button><button class="calc-option" type="button" data-calc-video="kling-3-1080p-audio" aria-pressed="false"><span class="calc-option-name">可灵 3.0 · 1080p 带声</span><span class="calc-option-rate">$0.1344 / 秒</span></button><button class="calc-option" type="button" data-calc-video="seedance-2-0-720p" aria-pressed="false"><span class="calc-option-name">Seedance 2.0 · 720p</span><span class="calc-option-rate">$0.142 / 秒</span></button><button class="calc-option" type="button" data-calc-video="seedance-2-5-720p" aria-pressed="false"><span class="calc-option-name">Seedance 2.5 · 720p</span><span class="calc-option-rate">$0.216 / 秒</span></button><button class="calc-option" type="button" data-calc-video="veo3-1-fast-silent" aria-pressed="false"><span class="calc-option-name">Veo 3.1 Fast · 720p 无声</span><span class="calc-option-rate">$0.064 / 秒</span></button><button class="calc-option" type="button" data-calc-video="veo3-1-fast-audio" aria-pressed="false"><span class="calc-option-name">Veo 3.1 Fast · 720p 带声</span><span class="calc-option-rate">$0.08 / 秒</span></button></div>
+        <div class="calc-options"><button class="calc-option is-active" type="button" data-calc-video="kling-3-720p" aria-pressed="true"><span class="calc-option-name">可灵 3.0 · 720p 无声</span><span class="calc-option-rate">$0.0672 / 秒</span></button><button class="calc-option" type="button" data-calc-video="kling-3-1080p" aria-pressed="false"><span class="calc-option-name">可灵 3.0 · 1080p 无声</span><span class="calc-option-rate">$0.0896 / 秒</span></button><button class="calc-option" type="button" data-calc-video="kling-3-720p-audio" aria-pressed="false"><span class="calc-option-name">可灵 3.0 · 720p 带声</span><span class="calc-option-rate">$0.1008 / 秒</span></button><button class="calc-option" type="button" data-calc-video="kling-3-1080p-audio" aria-pressed="false"><span class="calc-option-name">可灵 3.0 · 1080p 带声</span><span class="calc-option-rate">$0.1344 / 秒</span></button><button class="calc-option" type="button" data-calc-video="seedance-2-0-720p" aria-pressed="false"><span class="calc-option-name">Seedance 2.0 · 720p</span><span class="calc-option-rate">$0.142 / 秒</span></button><button class="calc-option" type="button" data-calc-video="seedance-2-5-720p" aria-pressed="false"><span class="calc-option-name">Seedance 2.5 · 720p</span><span class="calc-option-rate">$0.216 / 秒</span></button><button class="calc-option" type="button" data-calc-video="veo3-1-fast-silent" aria-pressed="false"><span class="calc-option-name">Veo 3.1 Fast · 720p 无声</span><span class="calc-option-rate">$0.064 / 秒</span></button><button class="calc-option" type="button" data-calc-video="veo3-1-fast-audio" aria-pressed="false"><span class="calc-option-name">Veo 3.1 Fast · 720p 带声</span><span class="calc-option-rate">$0.08 / 秒</span></button></div>
       </fieldset>
       <fieldset class="calc-group" data-board="calculator.image-models">
-        <legend class="calc-label">关键帧（每镜先出一张图再转视频）</legend>
-        <div class="calc-options"><button class="calc-option is-active" type="button" data-calc-image="nano-banana-pro-2k" aria-pressed="true"><span class="calc-option-name">Nano Banana Pro · 1K / 2K</span><span class="calc-option-rate">$0.1072 / 张</span></button><button class="calc-option" type="button" data-calc-image="nano-banana-pro-4k" aria-pressed="false"><span class="calc-option-name">Nano Banana Pro · 4K</span><span class="calc-option-rate">$0.192 / 张</span></button><button class="calc-option" type="button" data-calc-image="seedream-5-0-lite" aria-pressed="false"><span class="calc-option-name">Seedream 5.0 lite · 2K–4K</span><span class="calc-option-rate">$0.028 / 张</span></button><button class="calc-option" type="button" data-calc-image="none" aria-pressed="false"><span class="calc-option-name">不出关键帧（文生视频）</span><span class="calc-option-rate">—</span></button></div>
+        <legend class="calc-label">关键帧<wbr>（每镜<wbr>先<wbr>出<wbr>一张<wbr>图<wbr>再<wbr>转视频）</legend>
+        <div class="calc-options"><button class="calc-option is-active" type="button" data-calc-image="nano-banana-pro-2k" aria-pressed="true"><span class="calc-option-name">Nano Banana Pro · 1K / 2K</span><span class="calc-option-rate">$0.1072 / 张</span></button><button class="calc-option" type="button" data-calc-image="nano-banana-pro-4k" aria-pressed="false"><span class="calc-option-name">Nano Banana Pro · 4K</span><span class="calc-option-rate">$0.192 / 张</span></button><button class="calc-option" type="button" data-calc-image="seedream-5-0-lite" aria-pressed="false"><span class="calc-option-name">Seedream 5.0 lite · 2K–4K</span><span class="calc-option-rate">$0.028 / 张</span></button><button class="calc-option" type="button" data-calc-image="none" aria-pressed="false"><span class="calc-option-name">不出<wbr>关键帧<wbr>（文生<wbr>视频）</span><span class="calc-option-rate">—</span></button></div>
       </fieldset>
-      <label class="calc-music" data-board="calculator.music"><input type="checkbox" data-calc-music checked /><span>配乐：Suno V6 生成 3 首挑一首（<span class="calc-mono">$0.05</span> / 首）</span></label>
+      <label class="calc-music" data-board="calculator.music"><input type="checkbox" data-calc-music checked /><span>配乐：<wbr>Suno V6 生成 3 首挑<wbr>一首<wbr>（<span class="calc-mono">$0.05</span> / 首）</span></label>
     </div>
     <div class="calc-summary" aria-live="polite" data-board="calculator.summary">
-      <p class="calc-label">这条片预估要花</p>
+      <p class="calc-label">这<wbr>条片<wbr>预估<wbr>要花</p>
       <p class="calc-total" data-calc-total>$10.79</p>
-      <p class="calc-sub">成片 <span data-calc-length>1 分</span> · 每秒约 <span class="calc-mono" data-calc-per-second>$0.18</span></p>
-      <div class="calc-lines" data-calc-lines><div class="calc-line"><span class="calc-line-what">视频 12 镜 × 5 秒 × 2 次</span><span class="calc-line-cost">$8.06</span></div><div class="calc-line"><span class="calc-line-what">关键帧 12 张 × 2 次</span><span class="calc-line-cost">$2.57</span></div><div class="calc-line"><span class="calc-line-what">配乐 3 首</span><span class="calc-line-cost">$0.15</span></div></div>
-      <p class="calc-hint" data-board="calculator.sample-hint">先开样片模式出低清样，满意再出高清，重抽的那几次就不用按高清付。</p>
-      <p class="calc-disclaimer" data-board="calculator.disclaimer">按 APIMart 公开价（2026-12-12）预估，实际扣费以服务商后台为准。</p>
+      <p class="calc-sub">成片 <span data-calc-length>1 分</span> · 每秒约 <span class="calc-mono" data-calc-per-second>$0.18</span></p>
+      <div class="calc-lines" data-calc-lines><div class="calc-line"><span class="calc-line-what">视频 12 镜 × 5 秒 × 2 次</span><span class="calc-line-cost">$8.06</span></div><div class="calc-line"><span class="calc-line-what">关键帧 12 张 × 2 次</span><span class="calc-line-cost"><wbr>$2.57</span></div><div class="calc-line"><span class="calc-line-what">配乐 3 首</span><span class="calc-line-cost"><wbr>$0.15</span></div></div>
+      <p class="calc-hint" data-board="calculator.sample-hint">先开样<wbr>片<wbr>模式<wbr>出低清样，<wbr>满意<wbr>再出<wbr>高清，<wbr>重抽<wbr>的<wbr>那<wbr>几次<wbr>就<wbr>不用<wbr>按高清付。</p>
+      <p class="calc-disclaimer" data-board="calculator.disclaimer">按 APIMart 公开<wbr>价<wbr>（2026-12-12）<wbr>预估，<wbr>实际<wbr>扣费<wbr>以服务<wbr>商后台<wbr>为<wbr>准。</p>
       <div class="calc-actions">
-        <a class="button primary small" data-download-nomi href="#download-options">免费下载 Nomi</a>
-        <a class="button quiet small" href="#prices">看单价与出处</a>
+        <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载 Nomi</a>
+        <a class="button quiet small" href="#prices">看单价<wbr>与<wbr>出处</a>
       </div>
     </div>
   </div>
@@ -672,14 +672,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <section class="calc-explain" id="prices" aria-labelledby="how-title" data-board="calculator.explain">
       <div class="calc-explain-col">
-        <h2 id="how-title">怎么算的</h2>
-        <ul class="calc-how-list"><li><span class="calc-how-head">视频</span> = 镜头数 × 每镜秒数 × 平均生成几次 × 每秒单价</li><li><span class="calc-how-head">关键帧</span> = 镜头数 × 平均生成几次 × 每张单价</li><li><span class="calc-how-head">配乐</span> = 首数 × 每首单价</li></ul>
-        <p class="calc-explain-note">一镜往往要抽两三次才满意，所以「平均生成几次」默认按 2 次算。</p>
+        <h2 id="how-title">怎么<wbr>算<wbr>的</h2>
+        <ul class="calc-how-list"><li><span class="calc-how-head">视频</span> = 镜头数 × 每镜秒数 × 平均生成<wbr>几次 × 每秒<wbr>单价</li><li><span class="calc-how-head">关键帧</span> = 镜头数 × 平均生成<wbr>几次 × 每张<wbr>单价</li><li><span class="calc-how-head">配乐</span> = 首数 × 每首<wbr>单价</li></ul>
+        <p class="calc-explain-note">一镜<wbr>往往<wbr>要<wbr>抽<wbr>两<wbr>三次<wbr>才<wbr>满意，<wbr>所以<wbr>「平均生成<wbr>几次<wbr>」默认按 2 次算。</p>
       </div>
       <div class="calc-explain-col">
-        <h2>单价从哪来</h2>
-        <p class="calc-explain-body">只用核对过的 APIMart 公开价（2026-12-12），出处都在价格页。没公开单价的模型不进计算器，也不编数。</p>
-        <a class="calc-source-link" href="/pricing">看价格页与出处 →</a>
+        <h2>单价<wbr>从<wbr>哪来</h2>
+        <p class="calc-explain-body">只用<wbr>核对<wbr>过的 APIMart 公开<wbr>价<wbr>（2026-12-12），<wbr>出处<wbr>都在<wbr>价格页。<wbr>没<wbr>公开<wbr>单价<wbr>的<wbr>模型<wbr>不进计算器，<wbr>也不<wbr>编数。</p>
+        <a class="calc-source-link" href="/pricing">看价格页<wbr>与<wbr>出处 →</a>
       </div>
     </section>
   </div>
@@ -691,12 +691,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -708,23 +708,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

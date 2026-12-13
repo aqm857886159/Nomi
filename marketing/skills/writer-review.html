@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-skills">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills" aria-current="page">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/skills/writer-review" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,13 +534,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#writing">编剧</a></li><li><span aria-current="page">剧本审查</span></li></ol></nav>
-    <p class="eyebrow">技能库 · 编剧</p>
-    <h1 class="display lib-title"><span>剧本审查</span></h1>
-    <p class="lede">剧本审查·导演视角——用视觉叙事/节奏把控/镜头语言/空间调度/情绪曲线等导演维度审一份剧本，找出「读着顺但拍不出/立不住」的问题。Nomi 创作区写完剧本回头检查时用。</p>
-    <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能<wbr>库</a></li><li><a href="/skills#writing">编剧</a></li><li><span aria-current="page">剧本<wbr>审查</span></li></ol></nav>
+    <p class="eyebrow">技能库 · 编剧</p>
+    <h1 class="display lib-title"><span>剧本<wbr>审查</span></h1>
+    <p class="lede">剧本<wbr>审查·<wbr>导演视角——<wbr>用<wbr>视觉叙事/节奏把<wbr>控/镜头<wbr>语言/<wbr>空间<wbr>调度/情绪<wbr>曲线<wbr>等导演维度审<wbr>一份<wbr>剧本，<wbr>找出<wbr>「读<wbr>着<wbr>顺<wbr>但<wbr>拍不出/立<wbr>不住」<wbr>的<wbr>问题。<wbr>Nomi 创作<wbr>区<wbr>写完剧本<wbr>回头<wbr>检查<wbr>时用。</p>
+    <ul class="chips hero-chips"><li>适用：<wbr>文字</li><li>许可证：<wbr>AGPL-3.0-only</li></ul>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a>
+      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a>
       <a class="button quiet" href="/quickstart">看快速上手</a>
     </div>
   </div>
@@ -548,28 +548,28 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="block skill-use">
   <div class="wrap">
     <div class="use-grid" aria-label="怎么用">
-      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。</p></div>
-      <div class="use-box"><h2>在其他助手里</h2><p>这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。</p></div>
-    </div><figure class="skill-preview compact-preview"><img src="/assets/library/writer-review-640.webp" alt="剧本审查" width="640" height="360" decoding="async" /><figcaption>示意插画。</figcaption></figure>
+      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要<wbr>时会<wbr>自己<wbr>用；<wbr>也可以<wbr>在 Nomi 左侧「技能<wbr>」里<wbr>点<wbr>开<wbr>它，<wbr>让 Agent 按<wbr>这<wbr>份<wbr>方法来。</p></div>
+      <div class="use-box"><h2>在<wbr>其他<wbr>助手里</h2><p>这<wbr>是<wbr>标准<wbr>的 SKILL.md 技能包。<wbr>把<wbr>整个<wbr>文件<wbr>夹<wbr>放进<wbr>支持<wbr>技能<wbr>的<wbr>助手<wbr>（如 Claude Code、<wbr>Codex）<wbr>的<wbr>技能<wbr>目录<wbr>即可。</p></div>
+    </div><figure class="skill-preview compact-preview"><img src="/assets/library/writer-review-640.webp" alt="剧本审查" width="640" height="360" decoding="async" /><figcaption>示意<wbr>插画。</figcaption></figure>
   </div>
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-视觉叙事审查">一、视觉叙事审查</a></li><li><a href="#二-节奏把控审查">二、节奏把控审查</a></li><li><a href="#三-镜头语言审查">三、镜头语言审查</a></li><li><a href="#四-空间调度审查">四、空间调度审查</a></li><li><a href="#五-情绪曲线审查">五、情绪曲线审查</a></li><li><a href="#六-视听语言武器库">六、视听语言武器库</a></li><li><a href="#审查输出">审查输出</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本<wbr>页<wbr>目录</p><ol><li><a href="#一-视觉叙事审查">一、<wbr>视觉叙事审查</a></li><li><a href="#二-节奏把控审查">二、<wbr>节奏把<wbr>控审查</a></li><li><a href="#三-镜头语言审查">三、<wbr>镜头<wbr>语言审查</a></li><li><a href="#四-空间调度审查">四、<wbr>空间<wbr>调度审查</a></li><li><a href="#五-情绪曲线审查">五、<wbr>情绪<wbr>曲线<wbr>审查</a></li><li><a href="#六-视听语言武器库">六、<wbr>视听语言武器库</a></li><li><a href="#审查输出">审查<wbr>输出</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose"><p>Nomi 创作区写完一份剧本后，回头用这套「导演视角」自审。审的是<strong>文字剧本本身</strong>——不是画面、不是视频提示词。</p>
-<p>导演视角关注的不是「写了什么」，而是「观众会看到什么、感受到什么」。剧本是蓝图，这套方法审查这个蓝图能否被有效转化为视听体验：读起来通顺、但一旦要落到画面/舞台上就立不住、拍不出的地方，正是要揪出来的。</p>
-<p>审的时候按下面六个维度逐条过；每个维度给了「怎么审」和「常见问题」。发现问题就带具体场景号记下来（见文末输出格式），供回改。</p>
+      <article class="prose"><p>Nomi 创作<wbr>区<wbr>写完<wbr>一份<wbr>剧本<wbr>后，<wbr>回头<wbr>用<wbr>这套<wbr>「导演视角<wbr>」<wbr>自审。<wbr>审<wbr>的是<strong><wbr>文字<wbr>剧本<wbr>本身</strong>——<wbr>不是<wbr>画面、<wbr>不是<wbr>视频<wbr>提示<wbr>词。</p>
+<p>导演视角<wbr>关注<wbr>的<wbr>不是<wbr>「写<wbr>了<wbr>什么<wbr>」，<wbr>而是<wbr>「观众会<wbr>看到<wbr>什么、<wbr>感受到<wbr>什么<wbr>」。<wbr>剧本<wbr>是<wbr>蓝图，<wbr>这套<wbr>方法<wbr>审查<wbr>这个<wbr>蓝图<wbr>能否<wbr>被<wbr>有效<wbr>转化<wbr>为<wbr>视听体验：<wbr>读起来<wbr>通顺、<wbr>但<wbr>一旦<wbr>要<wbr>落到<wbr>画面/舞台上<wbr>就立<wbr>不住、<wbr>拍不出<wbr>的<wbr>地方，<wbr>正是<wbr>要<wbr>揪<wbr>出来<wbr>的。</p>
+<p>审<wbr>的<wbr>时候<wbr>按<wbr>下面<wbr>六个<wbr>维度逐条过；<wbr>每个<wbr>维度给<wbr>了<wbr>「<wbr>怎么<wbr>审」<wbr>和<wbr>「常见问题」。<wbr>发现<wbr>问题<wbr>就<wbr>带具体场景<wbr>号<wbr>记下来<wbr>（见文末<wbr>输出格式），<wbr>供<wbr>回改。</p>
 <hr>
-<h2 id="一-视觉叙事审查">一、视觉叙事审查</h2>
-<p><strong>审什么：</strong> 每个场景描述能否在脑海里形成清晰画面。</p>
-<p>怎么审：</p>
+<h2 id="一-视觉叙事审查">一、<wbr>视觉叙事审查</h2>
+<p><strong>审<wbr>什么：</strong> 每个<wbr>场景<wbr>描述<wbr>能否<wbr>在<wbr>脑海<wbr>里<wbr>形成<wbr>清晰<wbr>画面。</p>
+<p>怎么<wbr>审：</p>
 <ul>
-<li>有没有具体的视觉锚点——不是泛泛的「一个房间」，而是有细节的空间。</li>
-<li>关键时刻有没有视觉焦点——观众的目光被引向哪里。</li>
-<li>有没有用画面传递信息——而不是全靠对白解释。</li>
+<li>有<wbr>没有<wbr>具体<wbr>的<wbr>视觉<wbr>锚点——<wbr>不是<wbr>泛泛<wbr>的<wbr>「<wbr>一个<wbr>房间<wbr>」，<wbr>而是<wbr>有<wbr>细节<wbr>的<wbr>空间。</li>
+<li>关键时刻<wbr>有<wbr>没有<wbr>视觉<wbr>焦点——<wbr>观众<wbr>的<wbr>目光<wbr>被<wbr>引向<wbr>哪里。</li>
+<li>有<wbr>没有<wbr>用<wbr>画面<wbr>传递<wbr>信息——<wbr>而不是<wbr>全靠<wbr>对白<wbr>解释。</li>
 </ul>
-<p>分三层看画面是否成立：</p>
+<p>分<wbr>三层<wbr>看画面<wbr>是否<wbr>成立：</p>
 <table>
 <thead>
 <tr>
@@ -580,30 +580,30 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </thead>
 <tbody><tr>
 <td><strong>前景</strong></td>
-<td>角色的动作和表情是否具体</td>
-<td>「她把杯子转了半圈」 vs 「她很紧张」</td>
+<td>角色<wbr>的<wbr>动作<wbr>和<wbr>表情<wbr>是否<wbr>具体</td>
+<td>「<wbr>她<wbr>把<wbr>杯子<wbr>转了<wbr>半圈」 vs 「<wbr>她<wbr>很紧张<wbr>」</td>
 </tr>
 <tr>
-<td><strong>中景</strong></td>
-<td>人物之间的空间关系是否有意义</td>
-<td>两人之间放着一张桌子 = 距离感</td>
+<td><strong>中<wbr>景</strong></td>
+<td>人物<wbr>之间<wbr>的<wbr>空间<wbr>关系<wbr>是否<wbr>有意义</td>
+<td>两人<wbr>之间<wbr>放着<wbr>一张<wbr>桌子 = 距离<wbr>感</td>
 </tr>
 <tr>
 <td><strong>背景</strong></td>
-<td>环境是否参与叙事</td>
-<td>窗外的雨 ≠ 装饰，= 情绪底色</td>
+<td>环境<wbr>是否<wbr>参与<wbr>叙事</td>
+<td>窗外<wbr>的<wbr>雨 ≠ 装饰，<wbr>= 情绪<wbr>底色</td>
 </tr>
 </tbody></table>
 <p>常见问题：</p>
 <ul>
-<li>场景描述只有对白，缺少视觉元素。</li>
-<li>关键情绪时刻没有视觉承载，全靠人物「说」出来。</li>
-<li>环境描写是装饰性的，不参与叙事。</li>
+<li>场景<wbr>描述<wbr>只有<wbr>对白，<wbr>缺少<wbr>视觉元素。</li>
+<li>关键<wbr>情绪<wbr>时刻<wbr>没有<wbr>视觉<wbr>承载，<wbr>全靠<wbr>人物「<wbr>说」<wbr>出来。</li>
+<li>环境描写<wbr>是<wbr>装饰<wbr>性的，<wbr>不<wbr>参与<wbr>叙事。</li>
 </ul>
 <hr>
-<h2 id="二-节奏把控审查">二、节奏把控审查</h2>
-<p><strong>审什么：</strong> 整份剧本有没有清晰的节奏变化——高张力之后有呼吸点让观众消化，再建立新的张力，推向高潮，而不是一条直线。</p>
-<p>节奏要素逐个看：</p>
+<h2 id="二-节奏把控审查">二、<wbr>节奏把<wbr>控审查</h2>
+<p><strong>审<wbr>什么：</strong> 整份<wbr>剧本<wbr>有<wbr>没有<wbr>清晰<wbr>的<wbr>节奏<wbr>变化——<wbr>高张力<wbr>之后<wbr>有<wbr>呼吸<wbr>点<wbr>让<wbr>观众<wbr>消化，<wbr>再建立新的<wbr>张力，<wbr>推向<wbr>高潮，<wbr>而不是<wbr>一条<wbr>直线。</p>
+<p>节奏要素<wbr>逐个<wbr>看：</p>
 <table>
 <thead>
 <tr>
@@ -613,70 +613,70 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </thead>
 <tbody><tr>
 <td><strong>加速</strong></td>
-<td>短句、快速切换、动作密集——是否用在正确的位置？</td>
+<td>短句、<wbr>快速<wbr>切换、<wbr>动作密集——<wbr>是否<wbr>用<wbr>在<wbr>正确<wbr>的<wbr>位置？</td>
 </tr>
 <tr>
 <td><strong>减速</strong></td>
-<td>长描述、沉默、细节特写——是否给了观众呼吸空间？</td>
+<td>长<wbr>描述、<wbr>沉默、<wbr>细节特写——<wbr>是否<wbr>给<wbr>了<wbr>观众呼吸<wbr>空间？</td>
 </tr>
 <tr>
 <td><strong>停顿</strong></td>
-<td>关键信息后是否有停顿让观众消化？</td>
+<td>关键<wbr>信息<wbr>后<wbr>是否<wbr>有<wbr>停顿<wbr>让<wbr>观众消化？</td>
 </tr>
 <tr>
 <td><strong>对比</strong></td>
-<td>安静场景后是否跟高张力场景？反之亦然？</td>
+<td>安静场景后<wbr>是否<wbr>跟高张力<wbr>场景？<wbr>反之亦然？</td>
 </tr>
 </tbody></table>
 <p>常见节奏病症：</p>
 <ul>
-<li><strong>全程高压</strong>：没有呼吸点，观众疲劳。</li>
-<li><strong>全程平淡</strong>：没有张力峰值，观众走神。</li>
-<li><strong>错位高潮</strong>：高潮放在了错误的位置。</li>
-<li><strong>拖沓收尾</strong>：高潮之后还堆了大量内容。</li>
+<li><strong>全程<wbr>高压</strong>：<wbr>没有<wbr>呼吸点，<wbr>观众<wbr>疲劳。</li>
+<li><strong>全程<wbr>平淡</strong>：<wbr>没有<wbr>张力<wbr>峰值，<wbr>观众<wbr>走神。</li>
+<li><strong>错位<wbr>高潮</strong>：<wbr>高潮<wbr>放在<wbr>了<wbr>错误<wbr>的<wbr>位置。</li>
+<li><strong>拖沓<wbr>收尾</strong>：<wbr>高潮<wbr>之后<wbr>还堆了<wbr>大量<wbr>内容。</li>
 </ul>
 <hr>
-<h2 id="三-镜头语言审查">三、镜头语言审查</h2>
-<p><strong>审什么：</strong> 剧本不该写导演说明，但好的剧本会<strong>暗示</strong>镜头语言——字里行间让人「看得到」该怎么拍。</p>
-<p>好的写法暗示了镜头，对照看：</p>
+<h2 id="三-镜头语言审查">三、<wbr>镜头<wbr>语言审查</h2>
+<p><strong>审<wbr>什么：</strong> 剧本<wbr>不该<wbr>写导演<wbr>说明，<wbr>但<wbr>好的<wbr>剧本<wbr>会<strong><wbr>暗示</strong><wbr>镜头<wbr>语言——<wbr>字里行间<wbr>让人<wbr>「<wbr>看<wbr>得到<wbr>」<wbr>该<wbr>怎么<wbr>拍。</p>
+<p>好的<wbr>写法<wbr>暗示<wbr>了<wbr>镜头，<wbr>对照<wbr>看：</p>
 <table>
 <thead>
 <tr>
 <th>写法</th>
-<th>暗示的镜头</th>
+<th>暗示<wbr>的<wbr>镜头</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>「整个车间只有她一个人」</td>
+<td>「<wbr>整个<wbr>车间<wbr>只有<wbr>她<wbr>一个<wbr>人<wbr>」</td>
 <td>大全景 → 孤独感</td>
 </tr>
 <tr>
-<td>「她的手指在桌面上敲了两下」</td>
-<td>特写 → 紧张/等待</td>
+<td>「<wbr>她的<wbr>手指<wbr>在<wbr>桌面<wbr>上敲了<wbr>两下<wbr>」</td>
+<td>特写 → 紧张/<wbr>等待</td>
 </tr>
 <tr>
-<td>「他走过长长的走廊」</td>
-<td>跟拍/推轨 → 压迫感</td>
+<td>「<wbr>他<wbr>走过<wbr>长长<wbr>的<wbr>走廊<wbr>」</td>
+<td>跟拍/<wbr>推轨 → 压迫感</td>
 </tr>
 <tr>
-<td>「两人隔着桌子对视」</td>
+<td>「<wbr>两人<wbr>隔着<wbr>桌子<wbr>对<wbr>视」</td>
 <td>正反打 → 对峙感</td>
 </tr>
 <tr>
-<td>「窗外的城市灯火」</td>
+<td>「<wbr>窗外<wbr>的<wbr>城市<wbr>灯火」</td>
 <td>空镜 → 转场/情绪过渡</td>
 </tr>
 </tbody></table>
-<p>怎么审：</p>
+<p>怎么<wbr>审：</p>
 <ul>
-<li>关键情绪时刻是否有适合特写的细节描写。</li>
-<li>空间转换是否自然——不是突然跳到新场景。</li>
-<li>是否有可以作为空镜/转场的视觉元素。</li>
+<li>关键<wbr>情绪<wbr>时刻<wbr>是否<wbr>有<wbr>适合<wbr>特写<wbr>的<wbr>细节<wbr>描写。</li>
+<li>空间<wbr>转换<wbr>是否<wbr>自然——<wbr>不是<wbr>突然<wbr>跳到<wbr>新场景。</li>
+<li>是否<wbr>有<wbr>可以<wbr>作为<wbr>空镜/<wbr>转场<wbr>的<wbr>视觉<wbr>元素。</li>
 </ul>
 <hr>
-<h2 id="四-空间调度审查">四、空间调度审查</h2>
-<p><strong>审什么：</strong> 人物在空间中的位置，反映的是权力关系和心理状态。审剧本里的走位/站位是否在替叙事说话。</p>
-<p>空间元素怎么读：</p>
+<h2 id="四-空间调度审查">四、<wbr>空间<wbr>调度审查</h2>
+<p><strong>审<wbr>什么：</strong> 人物<wbr>在<wbr>空间<wbr>中的<wbr>位置，<wbr>反映<wbr>的是<wbr>权力<wbr>关系<wbr>和<wbr>心理<wbr>状态。<wbr>审剧本里<wbr>的<wbr>走位<wbr>/<wbr>站位<wbr>是否<wbr>在<wbr>替叙事<wbr>说话。</p>
+<p>空间元素<wbr>怎么<wbr>读：</p>
 <table>
 <thead>
 <tr>
@@ -685,145 +685,145 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </tr>
 </thead>
 <tbody><tr>
-<td>谁坐谁站</td>
-<td>权力高低</td>
+<td>谁<wbr>坐谁<wbr>站</td>
+<td>权力<wbr>高低</td>
 </tr>
 <tr>
-<td>谁先动</td>
-<td>谁更急切/弱势</td>
+<td>谁<wbr>先动</td>
+<td>谁<wbr>更急切/弱势</td>
 </tr>
 <tr>
-<td>两人距离</td>
+<td>两人<wbr>距离</td>
 <td>关系远近</td>
 </tr>
 <tr>
-<td>谁占据中心位置</td>
-<td>谁主导场景</td>
+<td>谁<wbr>占据<wbr>中心位置</td>
+<td>谁<wbr>主导场景</td>
 </tr>
 <tr>
-<td>谁靠近出口</td>
-<td>谁想逃离</td>
+<td>谁<wbr>靠近<wbr>出口</td>
+<td>谁<wbr>想逃离</td>
 </tr>
 </tbody></table>
-<p>怎么审：</p>
+<p>怎么<wbr>审：</p>
 <ul>
-<li>空间描述是否暗示了人物关系，而不是随手交代方位。</li>
-<li>人物的移动是否有目的——不是随意走动。</li>
-<li>空间变化是否反映情节发展。</li>
+<li>空间<wbr>描述<wbr>是否<wbr>暗示<wbr>了<wbr>人物<wbr>关系，<wbr>而不是<wbr>随手<wbr>交代<wbr>方位。</li>
+<li>人物<wbr>的<wbr>移动<wbr>是否<wbr>有目的——<wbr>不是<wbr>随意<wbr>走动。</li>
+<li>空间<wbr>变化<wbr>是否<wbr>反映情节<wbr>发展。</li>
 </ul>
 <hr>
-<h2 id="五-情绪曲线审查">五、情绪曲线审查</h2>
-<p><strong>审什么：</strong> 好的剧本有清晰的情绪曲线——不是直线上升或直线下降，而是有起伏的波形：开场建立基调 → 中段有转折 → 高潮是情绪最强点 → 结尾留有余味。</p>
-<p>怎么审：</p>
+<h2 id="五-情绪曲线审查">五、<wbr>情绪<wbr>曲线<wbr>审查</h2>
+<p><strong>审<wbr>什么：</strong> 好的<wbr>剧本<wbr>有<wbr>清晰<wbr>的<wbr>情绪<wbr>曲线——<wbr>不是<wbr>直线<wbr>上升<wbr>或<wbr>直线<wbr>下降，<wbr>而是<wbr>有<wbr>起伏<wbr>的<wbr>波形：<wbr>开场<wbr>建立基调 → 中段有<wbr>转折 → 高潮<wbr>是<wbr>情绪<wbr>最强点 → 结尾<wbr>留有余味。</p>
+<p>怎么<wbr>审：</p>
 <ul>
-<li>开场是否建立了情绪基调。</li>
-<li>是否有至少一次情绪转折——从正到负或从负到正。</li>
-<li>高潮时刻是否是全篇情绪最强的点。</li>
-<li>结尾是否留有余味——不是情绪归零。</li>
+<li>开场<wbr>是否<wbr>建立<wbr>了<wbr>情绪<wbr>基调。</li>
+<li>是否<wbr>有<wbr>至少<wbr>一次<wbr>情绪<wbr>转折——<wbr>从<wbr>正到<wbr>负<wbr>或<wbr>从<wbr>负到<wbr>正。</li>
+<li>高潮<wbr>时刻<wbr>是否<wbr>是<wbr>全篇情绪<wbr>最强<wbr>的<wbr>点。</li>
+<li>结尾<wbr>是否<wbr>留有余味——<wbr>不是<wbr>情绪<wbr>归零。</li>
 </ul>
-<p>常见情绪病症：</p>
+<p>常见情绪<wbr>病症：</p>
 <ul>
-<li><strong>情绪平线</strong>：全篇情绪没有变化。</li>
-<li><strong>情绪断裂</strong>：相邻场景情绪跳跃过大，中间没有过渡。</li>
-<li><strong>高潮提前</strong>：最强情绪出现在中段，后面无法超越。</li>
-<li><strong>情绪泄漏</strong>：高潮后用对白把情绪解释了一遍，消解掉积累的力量。</li>
+<li><strong>情绪<wbr>平线</strong>：<wbr>全篇情绪<wbr>没有<wbr>变化。</li>
+<li><strong>情绪<wbr>断裂</strong>：<wbr>相邻场景情绪跳跃过<wbr>大，<wbr>中间<wbr>没有<wbr>过渡。</li>
+<li><strong>高潮<wbr>提前</strong>：<wbr>最强情绪<wbr>出现<wbr>在<wbr>中段，<wbr>后面<wbr>无法<wbr>超越。</li>
+<li><strong>情绪<wbr>泄漏</strong>：<wbr>高潮后<wbr>用<wbr>对白<wbr>把<wbr>情绪<wbr>解释<wbr>了<wbr>一遍，<wbr>消解掉<wbr>积累<wbr>的<wbr>力量。</li>
 </ul>
 <hr>
-<h2 id="六-视听语言武器库">六、视听语言武器库</h2>
-<p>审的时候用来对照：<strong>关键场景是否暗示了有效的视听手法？</strong> 也可以在回改时从里面选。不是要求每种都用——用得对、用得克制才是好。</p>
-<p>镜头语言类：</p>
+<h2 id="六-视听语言武器库">六、<wbr>视听语言武器库</h2>
+<p>审<wbr>的<wbr>时候<wbr>用<wbr>来<wbr>对照：<strong><wbr>关键场景<wbr>是否<wbr>暗示<wbr>了<wbr>有效<wbr>的<wbr>视听<wbr>手法？</strong> 也可以<wbr>在<wbr>回改<wbr>时<wbr>从<wbr>里面<wbr>选。<wbr>不是<wbr>要求<wbr>每种<wbr>都用——<wbr>用<wbr>得<wbr>对、<wbr>用<wbr>得克制才是<wbr>好。</p>
+<p>镜头<wbr>语言类：</p>
 <table>
 <thead>
 <tr>
 <th>手法</th>
 <th>效果</th>
-<th>适合场景</th>
+<th>适合<wbr>场景</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>一镜到底</strong></td>
-<td>真实感、沉浸感、时间不可逆</td>
-<td>需要「在场感」的段落</td>
+<td><strong>一镜<wbr>到底</strong></td>
+<td>真实感、<wbr>沉浸<wbr>感、<wbr>时间<wbr>不可逆</td>
+<td>需要<wbr>「<wbr>在场<wbr>感」<wbr>的<wbr>段落</td>
 </tr>
 <tr>
-<td><strong>固定机位时间流逝</strong></td>
-<td>变与不变的对比</td>
-<td>时间跨度大的段落（一个空间的四季更替）</td>
+<td><strong>固定<wbr>机位<wbr>时间<wbr>流逝</strong></td>
+<td>变<wbr>与<wbr>不变<wbr>的<wbr>对比</td>
+<td>时间<wbr>跨度大<wbr>的<wbr>段落<wbr>（一个<wbr>空间<wbr>的<wbr>四季<wbr>更替）</td>
 </tr>
 <tr>
-<td><strong>连续推轨/Dolly</strong></td>
-<td>空间的揭示，不断发现新信息</td>
-<td>空间本身承载信息（从豪宅推到贫民窟）</td>
+<td><strong>连续<wbr>推轨/Dolly</strong></td>
+<td>空间<wbr>的<wbr>揭示，<wbr>不断<wbr>发现<wbr>新<wbr>信息</td>
+<td>空间<wbr>本身承载<wbr>信息<wbr>（从<wbr>豪宅<wbr>推到<wbr>贫民窟）</td>
 </tr>
 <tr>
 <td><strong>第一人称 POV</strong></td>
-<td>极端代入感，限制信息</td>
-<td>视角置换、「身临其境」的段落</td>
+<td>极端代入感，<wbr>限制<wbr>信息</td>
+<td>视角置换、<wbr>「身临<wbr>其<wbr>境」<wbr>的<wbr>段落</td>
 </tr>
 <tr>
 <td><strong>微距/显微镜头</strong></td>
-<td>熟悉事物变陌生</td>
-<td>尺度跳跃、质感特写</td>
+<td>熟悉<wbr>事物变陌生</td>
+<td>尺度<wbr>跳跃、<wbr>质感特写</td>
 </tr>
 </tbody></table>
-<p>剪辑/时间类：</p>
+<p>剪<wbr>辑/<wbr>时间类：</p>
 <table>
 <thead>
 <tr>
 <th>手法</th>
 <th>效果</th>
-<th>适合场景</th>
+<th>适合<wbr>场景</th>
 </tr>
 </thead>
 <tbody><tr>
 <td><strong>跳切蒙太奇</strong></td>
-<td>时间压缩、重复的荒诞感</td>
-<td>「日复一日」、快速推演后果</td>
+<td>时间<wbr>压缩、<wbr>重复<wbr>的<wbr>荒诞<wbr>感</td>
+<td>「<wbr>日复<wbr>一日」、<wbr>快速<wbr>推演<wbr>后果</td>
 </tr>
 <tr>
 <td><strong>分屏</strong></td>
-<td>对比、并置、平行时间线</td>
-<td>双线并置、对比两个空间</td>
+<td>对比、<wbr>并置、<wbr>平行<wbr>时间线</td>
+<td>双线<wbr>并置、<wbr>对比<wbr>两个<wbr>空间</td>
 </tr>
 <tr>
 <td><strong>交叉剪辑</strong></td>
-<td>对比加速、张力累积</td>
-<td>两条看似无关的线最终关联</td>
+<td>对比加速、<wbr>张力<wbr>累积</td>
+<td>两条<wbr>看似无关<wbr>的<wbr>线<wbr>最终<wbr>关联</td>
 </tr>
 <tr>
-<td><strong>倒放</strong></td>
-<td>熟悉动作变陌生、因果倒置</td>
-<td>时间操作、循环结构</td>
+<td><strong>倒<wbr>放</strong></td>
+<td>熟悉动作变<wbr>陌生、<wbr>因果<wbr>倒置</td>
+<td>时间<wbr>操作、<wbr>循环<wbr>结构</td>
 </tr>
 <tr>
 <td><strong>定格</strong></td>
-<td>强制注意、悬念标点</td>
-<td>翻转瞬间、关键细节强调</td>
+<td>强制<wbr>注意、<wbr>悬念标点</td>
+<td>翻<wbr>转<wbr>瞬间、<wbr>关键细节<wbr>强调</td>
 </tr>
 </tbody></table>
-<p>画面构成类：</p>
+<p>画面<wbr>构成类：</p>
 <table>
 <thead>
 <tr>
 <th>手法</th>
 <th>效果</th>
-<th>适合场景</th>
+<th>适合<wbr>场景</th>
 </tr>
 </thead>
 <tbody><tr>
 <td><strong>对称构图</strong></td>
-<td>秩序感、仪式感、压迫感</td>
-<td>制度化、规则化的场景</td>
+<td>秩序感、<wbr>仪式<wbr>感、<wbr>压迫感</td>
+<td>制度化、<wbr>规则<wbr>化<wbr>的<wbr>场景</td>
 </tr>
 <tr>
-<td><strong>前景/背景双层叙事</strong></td>
-<td>同一画面内两层信息</td>
-<td>不分屏但需要并置的段落</td>
+<td><strong>前景/<wbr>背景双层叙事</strong></td>
+<td>同一画面<wbr>内<wbr>两层<wbr>信息</td>
+<td>不分屏<wbr>但<wbr>需要<wbr>并置<wbr>的<wbr>段落</td>
 </tr>
 <tr>
 <td><strong>色彩限制</strong></td>
-<td>视觉「规则感」，颜色成为叙事元素</td>
-<td>颜色与概念有直接关联时</td>
+<td>视觉「规则<wbr>感」，<wbr>颜色<wbr>成为<wbr>叙事元素</td>
+<td>颜色<wbr>与<wbr>概念<wbr>有<wbr>直接<wbr>关联时</td>
 </tr>
 </tbody></table>
 <p>声音类：</p>
@@ -832,60 +832,60 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <tr>
 <th>手法</th>
 <th>效果</th>
-<th>适合场景</th>
+<th>适合<wbr>场景</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>画面与声音错位</strong></td>
-<td>两层信息碰撞、讽刺反差</td>
-<td>画面平和+声音灾难，或反之</td>
+<td><strong>画面<wbr>与<wbr>声音<wbr>错位</strong></td>
+<td>两层<wbr>信息<wbr>碰撞、<wbr>讽刺反差</td>
+<td>画面平和<wbr>+声音<wbr>灾难，<wbr>或反之</td>
 </tr>
 <tr>
-<td><strong>环境音放大</strong></td>
-<td>日常变得不安、异常</td>
-<td>需要「日常中的恐怖感」的段落</td>
+<td><strong>环境音<wbr>放大</strong></td>
+<td>日常<wbr>变得<wbr>不安、<wbr>异常</td>
+<td>需要<wbr>「<wbr>日常<wbr>中的<wbr>恐怖<wbr>感」<wbr>的<wbr>段落</td>
 </tr>
 <tr>
 <td><strong>静默</strong></td>
-<td>迫使注意力集中、真空感</td>
-<td>高密度信息流后突然安静——沉默即高潮</td>
+<td>迫使<wbr>注意力<wbr>集中、<wbr>真空<wbr>感</td>
+<td>高密度<wbr>信息<wbr>流后<wbr>突然<wbr>安静——<wbr>沉默即高潮</td>
 </tr>
 </tbody></table>
-<p>界面/媒介类：</p>
+<p>界面/<wbr>媒介类：</p>
 <table>
 <thead>
 <tr>
 <th>手法</th>
 <th>效果</th>
-<th>适合场景</th>
+<th>适合<wbr>场景</th>
 </tr>
 </thead>
 <tbody><tr>
 <td><strong>屏幕录制</strong></td>
-<td>极致当代感、偷窥感</td>
-<td>聊天记录、搜索、通知驱动的段落</td>
+<td>极致当代感、<wbr>偷窥<wbr>感</td>
+<td>聊天<wbr>记录、<wbr>搜索、<wbr>通知<wbr>驱动<wbr>的<wbr>段落</td>
 </tr>
 <tr>
-<td><strong>伪纪录片</strong></td>
-<td>真实外壳包裹荒诞内核</td>
-<td>需要「严肃」的壳来反衬的段落</td>
+<td><strong>伪<wbr>纪录片</strong></td>
+<td>真实外壳包裹<wbr>荒诞内核</td>
+<td>需要<wbr>「严肃」<wbr>的<wbr>壳来<wbr>反衬<wbr>的<wbr>段落</td>
 </tr>
 <tr>
-<td><strong>数据可视化</strong></td>
-<td>冷静数字背后的巨大悲剧</td>
-<td>用「客观感」制造反差</td>
+<td><strong>数据<wbr>可视化</strong></td>
+<td>冷静<wbr>数字<wbr>背后<wbr>的<wbr>巨大<wbr>悲剧</td>
+<td>用<wbr>「客观<wbr>感」制造反差</td>
 </tr>
 </tbody></table>
 <p>对照检查：</p>
 <ul>
-<li>关键场景是否暗示了适当的视听手法？</li>
-<li>视听手法是否与内容匹配——形式是否强化了内容？</li>
-<li>同一种手法是否过度使用（全篇同一种炫技就不再特别）？</li>
-<li>是否有至少一处视听手法的「递进」或「打破」（从固定变移动、从彩色变黑白）？</li>
+<li>关键场景<wbr>是否<wbr>暗示<wbr>了<wbr>适当的<wbr>视听<wbr>手法？</li>
+<li>视<wbr>听手法<wbr>是否<wbr>与<wbr>内容匹配——<wbr>形式<wbr>是否<wbr>强化<wbr>了<wbr>内容？</li>
+<li>同<wbr>一种<wbr>手法<wbr>是否<wbr>过度<wbr>使用<wbr>（全篇同<wbr>一种<wbr>炫技<wbr>就<wbr>不再<wbr>特别）？</li>
+<li>是否<wbr>有<wbr>至少<wbr>一<wbr>处<wbr>视听手法<wbr>的<wbr>「递<wbr>进」<wbr>或<wbr>「打破」<wbr>（从<wbr>固定<wbr>变<wbr>移动、<wbr>从彩色<wbr>变<wbr>黑白）？</li>
 </ul>
 <hr>
-<h2 id="审查输出">审查输出</h2>
-<p>自审完，按这个格式把发现落成可回改的备注，都带上具体场景号：</p>
+<h2 id="审查输出">审查<wbr>输出</h2>
+<p>自审完，<wbr>按<wbr>这个<wbr>格式<wbr>把<wbr>发现<wbr>落成<wbr>可<wbr>回改<wbr>的<wbr>备注，<wbr>都<wbr>带上<wbr>具体场景号：</p>
 <pre><code>【导演视角自审】
 
 视觉叙事：
@@ -908,12 +908,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </article>
       <aside class="attribution" aria-label="出处">
   <dl>
-    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-review/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-review/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的<wbr>改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
   </dl>
-  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/writer-review" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
+  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/writer-review" target="_blank" rel="noreferrer">在 GitHub 看<wbr>原文件 ↗</a>
   
 </aside>
     </div>
@@ -921,7 +921,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同组<wbr>的<wbr>其他<wbr>技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/writer-adaptation">
@@ -929,7 +929,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>改编顾问</h3>
       
-      <p class="card-text">改编顾问——原著分析 / 改编策略 / 戏剧点提炼 / 结构映射 / 人物迁移。Nomi 创作区把小说/原著改编成剧本时参考。</p>
+      <p class="card-text">改编顾问——<wbr>原著分析 / 改编策略 / 戏剧点<wbr>提炼 / 结构<wbr>映射 / 人物迁移。<wbr>Nomi 创作<wbr>区<wbr>把<wbr>小说/<wbr>原著<wbr>改编<wbr>成剧本<wbr>时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -940,9 +940,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/writer-behavior-psychology">
     <div class="card-media"><img src="/assets/library/writer-behavior-psychology-640.webp" alt="角色行为心理" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>角色行为心理</h3>
+      <h3>角色<wbr>行为<wbr>心理</h3>
       
-      <p class="card-text">行为心理学编剧工具——把认知失调 / 依恋理论 / 防御机制 / 微表情等心理学工具转化为角色行为设计与观众心理操控。Nomi 创作区设计角色行为/心理转折时参考。</p>
+      <p class="card-text">行为<wbr>心理学<wbr>编剧工具——<wbr>把<wbr>认知<wbr>失调 / 依恋理论 / 防御机制 / 微表情<wbr>等心理学工具<wbr>转化为<wbr>角色<wbr>行为<wbr>设计<wbr>与<wbr>观众心理操控。<wbr>Nomi 创作<wbr>区<wbr>设计角色<wbr>行为<wbr>/心理<wbr>转折<wbr>时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -955,7 +955,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>对白设计</h3>
       
-      <p class="card-text">对白专家（David Mamet 方法论）——台词创作 / 潜台词设计 / 角色语言个性化 / 对白节拍分析 / 沉默设计。Nomi 创作区写剧本/对白时参考。</p>
+      <p class="card-text">对白专家<wbr>（David Mamet 方法论）——<wbr>台词<wbr>创作 / 潜台词<wbr>设计 / 角色<wbr>语言个性化 / 对白节拍分析 / 沉默<wbr>设计。<wbr>Nomi 创作<wbr>区<wbr>写剧本/<wbr>对白时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -966,9 +966,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/writer-improv">
     <div class="card-media"><img src="/assets/library/writer-improv-640.webp" alt="即兴对白" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>即兴对白</h3>
+      <h3>即兴<wbr>对白</h3>
       
-      <p class="card-text">即兴生台词——让角色在设定好的世界里即兴对戏，长出编剧预设不出的真实口语与情节；再把即兴原料按「剪水→留金→上结构→转场景」消化成可拍剧本。Nomi 创作区想要自然口语/真实关系张力时用。</p>
+      <p class="card-text">即兴生<wbr>台词——<wbr>让<wbr>角色<wbr>在<wbr>设定<wbr>好的<wbr>世界<wbr>里<wbr>即兴<wbr>对戏，<wbr>长出<wbr>编剧预设<wbr>不出<wbr>的<wbr>真实口语<wbr>与<wbr>情节；<wbr>再把<wbr>即兴<wbr>原料<wbr>按「<wbr>剪水→留金→上<wbr>结构<wbr>→<wbr>转场景」消化<wbr>成可拍<wbr>剧本。<wbr>Nomi 创作<wbr>区<wbr>想要<wbr>自然<wbr>口语/<wbr>真实关系<wbr>张力<wbr>时用。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -981,7 +981,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>创意孵化</h3>
       
-      <p class="card-text">创意孵化——在有故事骨架之前，基于 Truby 有机结构 + 宋方金人物先于情节 + Kasdan 核心信念检验，通过多轮追问帮用户从碎片里长出故事的根系（主题/人物内核/核心信念/世界）。Nomi 创作区立项初期、还没想清楚要写什么时用。</p>
+      <p class="card-text">创意孵化——<wbr>在<wbr>有故事<wbr>骨架<wbr>之前，<wbr>基于 Truby 有机结构 + 宋方<wbr>金人物先于<wbr>情节 + Kasdan 核心信念检验，<wbr>通过<wbr>多轮<wbr>追问<wbr>帮<wbr>用户<wbr>从<wbr>碎片<wbr>里<wbr>长出<wbr>故事<wbr>的<wbr>根系<wbr>（主题/人物内核/核心信念/世界）。<wbr>Nomi 创作<wbr>区立项<wbr>初期、<wbr>还没<wbr>想<wbr>清楚<wbr>要写<wbr>什么<wbr>时用。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -994,7 +994,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>小说消化</h3>
       
-      <p class="card-text">小说消化——把原著文本按 Truby/Mamet/McKee/Gilroy 方法论拆解，输出结构分析/对白范例/场景范例/叙事技法/本剧对标映射。Nomi 创作区改编或从原著取养分时参考，分层读取不必一次读完全本。</p>
+      <p class="card-text">小说消化——<wbr>把<wbr>原著<wbr>文本<wbr>按 Truby/Mamet/McKee/Gilroy 方法论<wbr>拆解，<wbr>输出<wbr>结构<wbr>分析/<wbr>对白范例/场景范例/叙事技法/本剧对<wbr>标映射。<wbr>Nomi 创作<wbr>区<wbr>改编<wbr>或<wbr>从<wbr>原著<wbr>取<wbr>养分时<wbr>参考，<wbr>分层<wbr>读取不必<wbr>一次<wbr>读<wbr>完全<wbr>本。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -1005,10 +1005,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -1018,12 +1018,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -1035,23 +1035,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

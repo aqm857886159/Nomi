@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-prompts">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts" aria-current="page">提示词</a>
+      <a href="/prompts" aria-current="page">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/prompts" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,22 +534,22 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><span aria-current="page">提示词库</span></li></ol></nav>
-    <p class="eyebrow">提示词库</p>
-    <h1 class="display lib-title"><span>拿来就能用的</span><em>提示词。</em></h1>
-    <p class="lede">运镜、构图、角色设定这些效果写法，Nomi 自带的表情预设，还有 4 个开源提示词合集。每条都能复制，也能在 Nomi 里一键套用。</p>
-    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a><a class="button quiet" href="/quickstart">看快速上手</a></div>
-    <nav class="group-anchors" aria-label="提示词库"><a href="#effects">效果写法<span>52</span></a><a href="#expressions">表情预设<span>25</span></a><a href="#collections">开源提示词合集<span>4</span></a></nav>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><span aria-current="page">提示<wbr>词<wbr>库</span></li></ol></nav>
+    <p class="eyebrow">提示<wbr>词<wbr>库</p>
+    <h1 class="display lib-title"><span>拿来<wbr>就能<wbr>用<wbr>的</span><em><wbr>提示<wbr>词。</em></h1>
+    <p class="lede">运镜、<wbr>构图、<wbr>角色<wbr>设定<wbr>这些<wbr>效果<wbr>写法，<wbr>Nomi 自带<wbr>的<wbr>表情<wbr>预设，<wbr>还有 4 个<wbr>开源<wbr>提示<wbr>词<wbr>合集。<wbr>每条<wbr>都能<wbr>复制，<wbr>也能<wbr>在 Nomi 里<wbr>一键套用。</p>
+    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a><a class="button quiet" href="/quickstart"><wbr>看<wbr>快速上手</a></div>
+    <nav class="group-anchors" aria-label="提示词库"><a href="#effects">效果<wbr>写法<span><wbr>52</span></a><a href="#expressions">表情<wbr>预设<span><wbr>25</span></a><a href="#collections">开源<wbr>提示<wbr>词<wbr>合集<span>4</span></a></nav>
   </div>
 </section>
-<section class="block lib-section" id="effects"><div class="wrap"><div class="section-head"><h2>效果写法</h2><span class="count">52</span></div><div class="card-grid"><article class="lib-card linked">
+<section class="block lib-section" id="effects"><div class="wrap"><div class="section-head"><h2>效果<wbr>写法</h2><span class="count">52</span></div><div class="card-grid"><article class="lib-card linked">
   <p class="node-title">视频</p>
   <a class="card-frame" href="/prompts/camera">
     <div class="card-media"><img src="/assets/library/effect-camera-01-640.webp" alt="运镜" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
       <h3>运镜</h3>
       
-      <p class="card-text">镜头怎么动：推、拉、摇、移、跟、环绕、升降……每条写清楚机位和运动，AI 视频就不会只是「画面在飘」。</p>
+      <p class="card-text">镜头<wbr>怎么<wbr>动：<wbr>推、<wbr>拉、<wbr>摇、<wbr>移、<wbr>跟、<wbr>环绕、<wbr>升降……<wbr>每条<wbr>写<wbr>清楚<wbr>机位<wbr>和<wbr>运动，<wbr>AI 视频<wbr>就<wbr>不会<wbr>只是<wbr>「画面<wbr>在<wbr>飘」。</p>
       
       <p class="card-meta">23 条</p>
     </div>
@@ -562,7 +562,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>构图</h3>
       
-      <p class="card-text">画面怎么摆：俯拍、仰拍、三分法、对称、留白。给图片模型一个明确的构图指令，比形容词管用。</p>
+      <p class="card-text">画面<wbr>怎么<wbr>摆：<wbr>俯拍、<wbr>仰拍、<wbr>三分法、<wbr>对称、<wbr>留白。<wbr>给<wbr>图片<wbr>模型<wbr>一个<wbr>明确<wbr>的<wbr>构图<wbr>指令，<wbr>比形容词<wbr>管用。</p>
       
       <p class="card-meta">8 条</p>
     </div>
@@ -573,9 +573,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/prompts/character">
     <div class="card-media"><img src="/assets/library/effect-character-three-view-640.webp" alt="角色设定" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>角色设定</h3>
+      <h3>角色<wbr>设定</h3>
       
-      <p class="card-text">一个角色的多视角、表情表和设定图：先把人「定下来」，后面每个镜头才长得一样。</p>
+      <p class="card-text">一个<wbr>角色<wbr>的<wbr>多视角、<wbr>表情表<wbr>和<wbr>设定<wbr>图：<wbr>先把<wbr>人<wbr>「定<wbr>下来<wbr>」，<wbr>后面<wbr>每个<wbr>镜头<wbr>才<wbr>长得<wbr>一样。</p>
       
       <p class="card-meta">4 条</p>
     </div>
@@ -588,7 +588,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>场景</h3>
       
-      <p class="card-text">场景的多视角设定：同一个地方从几个角度看，后面的镜头才对得上。</p>
+      <p class="card-text">场景<wbr>的<wbr>多视角<wbr>设定：<wbr>同<wbr>一个<wbr>地方<wbr>从<wbr>几个<wbr>角度<wbr>看，<wbr>后面<wbr>的<wbr>镜头<wbr>才对<wbr>得上。</p>
       
       <p class="card-meta">1 条</p>
     </div>
@@ -601,7 +601,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>分镜</h3>
       
-      <p class="card-text">把一段剧情排成分镜格，一张图看完起承转合。</p>
+      <p class="card-text">把<wbr>一段<wbr>剧情<wbr>排<wbr>成分镜格，<wbr>一张<wbr>图<wbr>看完起承<wbr>转合。</p>
       
       <p class="card-meta">5 条</p>
     </div>
@@ -614,7 +614,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>修图</h3>
       
-      <p class="card-text">补全画面、修复旧图：在不改动主体的前提下，把画面扩出去或修干净。</p>
+      <p class="card-text">补全<wbr>画面、<wbr>修复<wbr>旧<wbr>图：<wbr>在<wbr>不改动<wbr>主体<wbr>的<wbr>前提<wbr>下，<wbr>把<wbr>画面<wbr>扩<wbr>出去<wbr>或<wbr>修干净。</p>
       
       <p class="card-meta">2 条</p>
     </div>
@@ -627,7 +627,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>去 AI 感</h3>
       
-      <p class="card-text">去掉「AI 感」：让皮肤、材质和光线更像真实拍摄。</p>
+      <p class="card-text">去掉「AI 感」：<wbr>让<wbr>皮肤、<wbr>材质<wbr>和<wbr>光线<wbr>更像<wbr>真实拍摄。</p>
       
       <p class="card-meta">1 条</p>
     </div>
@@ -640,27 +640,27 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>广告</h3>
       
-      <p class="card-text">一条广告片的完整配方：产品怎么出场、镜头怎么走、几秒一个节拍，带验收标准。</p>
+      <p class="card-text">一条<wbr>广告片<wbr>的<wbr>完整<wbr>配方：<wbr>产品<wbr>怎么<wbr>出场、<wbr>镜头<wbr>怎么<wbr>走、<wbr>几秒<wbr>一个<wbr>节拍，<wbr>带验收<wbr>标准。</p>
       
       <p class="card-meta">8 条</p>
     </div>
   </a>
 </article></div></div></section>
-<section class="block lib-section" id="expressions"><div class="wrap"><div class="section-head"><h2>表情预设</h2><span class="count">25</span></div><div class="card-grid"><article class="lib-card linked">
+<section class="block lib-section" id="expressions"><div class="wrap"><div class="section-head"><h2>表情<wbr>预设</h2><span class="count">25</span></div><div class="card-grid"><article class="lib-card linked">
   <p class="node-title">图片</p>
   <a class="card-frame" href="/prompts/expressions">
     <div class="card-media"><img src="/assets/library/expression-builtin-expr-joy-1-640.webp" alt="表情预设" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>表情预设</h3>
+      <h3>表情<wbr>预设</h3>
       
-      <p class="card-text">五种情绪各五档，由轻到重。每条都先锁住人物、服装、构图和光线，只动表情——拿一张角色图就能出一整套表情参考。</p>
+      <p class="card-text">五种<wbr>情绪<wbr>各五档，<wbr>由轻<wbr>到<wbr>重。<wbr>每条<wbr>都<wbr>先<wbr>锁住<wbr>人物、<wbr>服装、<wbr>构图<wbr>和<wbr>光线，<wbr>只动<wbr>表情——<wbr>拿<wbr>一张<wbr>角色<wbr>图<wbr>就能<wbr>出<wbr>一<wbr>整套<wbr>表情<wbr>参考。</p>
       
       <p class="card-meta">25 条</p>
     </div>
   </a>
 </article></div></div></section>
-<section class="block lib-section" id="collections"><div class="wrap"><div class="section-head"><h2>开源提示词合集</h2><span class="count">4</span></div><p class="section-note">这些合集来自 GitHub 上的开源仓库。Nomi 里会在线拉取最新的内容；这里列出的是 Nomi 安装包里自带、没网也能看的那一部分。</p><div class="card-grid"><article class="lib-card linked">
-  <p class="node-title">图片 · CC0-1.0</p>
+<section class="block lib-section" id="collections"><div class="wrap"><div class="section-head"><h2>开源<wbr>提示<wbr>词<wbr>合集</h2><span class="count">4</span></div><p class="section-note">这些<wbr>合集来自 GitHub 上<wbr>的<wbr>开源<wbr>仓库。<wbr>Nomi 里<wbr>会<wbr>在线拉取<wbr>最新<wbr>的<wbr>内容；<wbr>这里<wbr>列出<wbr>的是 Nomi 安装包里<wbr>自带、<wbr>没网<wbr>也能<wbr>看<wbr>的<wbr>那<wbr>一部分。</p><div class="card-grid"><article class="lib-card linked">
+  <p class="node-title">图片 · CC0-1.0</p>
   <a class="card-frame" href="/prompts/collections/evolink-gpt-image-2">
     
     <div class="card-body">
@@ -673,7 +673,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">图片 · CC-BY-4.0</p>
+  <p class="node-title">图片 · CC-BY-4.0</p>
   <a class="card-frame" href="/prompts/collections/youmind-nano-banana-pro">
     
     <div class="card-body">
@@ -686,7 +686,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">图片 · MIT</p>
+  <p class="node-title">图片 · MIT</p>
   <a class="card-frame" href="/prompts/collections/imgedify-gpt4o">
     
     <div class="card-body">
@@ -699,7 +699,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </a>
 </article>
 <article class="lib-card">
-  <p class="node-title">视频 · CC-BY-4.0</p>
+  <p class="node-title">视频 · CC-BY-4.0</p>
   <div class="card-frame">
     
     <div class="card-body">
@@ -714,10 +714,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -727,12 +727,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -744,23 +744,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

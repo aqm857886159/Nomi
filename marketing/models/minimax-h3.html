@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -513,14 +513,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -528,7 +528,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models/minimax-h3" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -539,105 +539,105 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
       <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#video">视频模型</a></li><li><span aria-current="page">MiniMax H3</span></li></ol></nav>
-      <p class="mp-maker-line">视频 · MiniMax · 2026-07-31</p>
+      <p class="mp-maker-line">视频 · MiniMax · 2026-07-31</p>
     </div>
     <h1 class="mp-h1">MiniMax H3</h1>
-    <p class="mp-lede">图文声像都能当参考，原生立体声，最高 2K，也叫 Hailuo 3。</p>
-    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">15 秒</span><span class="mp-stat-lbl">最长一条</span></div><div class="mp-stat"><span class="mp-stat-val">15 份</span><span class="mp-stat-lbl">最多参考素材</span></div><div class="mp-stat"><span class="mp-stat-val">第 5</span><span class="mp-stat-lbl">AA 文生视频榜</span></div></div>
+    <p class="mp-lede">图<wbr>文<wbr>声<wbr>像<wbr>都能<wbr>当<wbr>参考，<wbr>原生<wbr>立体<wbr>声，<wbr>最高 2K，<wbr>也<wbr>叫 Hailuo 3。</p>
+    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">15 秒</span><span class="mp-stat-lbl"><wbr>最长<wbr>一条</span></div><div class="mp-stat"><span class="mp-stat-val">15 份</span><span class="mp-stat-lbl"><wbr>最多<wbr>参考素材</span></div><div class="mp-stat"><span class="mp-stat-val">第 5</span><span class="mp-stat-lbl">AA 文生<wbr>视频榜</span></div></div>
     <div class="mp-actions" data-board="model.hero-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
+      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费<wbr>下载 Nomi</a>
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
-      <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
+      <a class="mp-pill is-quiet" href="#prompts">抄<wbr>一条<wbr>提示<wbr>词</a>
     </div>
-    <p class="mp-hero-note">用你自己的 APIMart Key，Nomi 不加价 · 公开预估单价见下方「多少钱」</p>
+    <p class="mp-hero-note">用你自己的 APIMart Key，Nomi 不加价 · 公开预估单价见下方「多少钱」</p>
   </div>
   <figure class="mp-herofig" data-board="model.hero-work">
   <div class="mp-player-box is-hero" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1gguw62EqL&amp;autoplay=0" title="当第一个人猿投出第一个石头后，AI视频模型对比，Seedance2.0和MiniMax H3生成效果对比，哪个更好呢？同样的素材和脚本" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   <figcaption class="mp-herocap">
-    <span class="mp-work-title">当第一个人猿投出第一个石头后，AI视频模型对比，Seedance2.0和MiniMax H3生成效果对比，哪个更好呢？同样的素材和脚本</span>
-    <span class="mp-work-meta">无为AI实验场 · 244.1 万播放 · 08-04 · <a href="https://www.bilibili.com/video/BV1gguw62EqL" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
+    <span class="mp-work-title">当<wbr>第一个人<wbr>猿投出<wbr>第<wbr>一个<wbr>石头<wbr>后，<wbr>AI视频模型<wbr>对比，<wbr>Seedance2.0<wbr>和<wbr>MiniMax H3生成<wbr>效果<wbr>对比，<wbr>哪个<wbr>更好<wbr>呢？<wbr>同样<wbr>的<wbr>素材<wbr>和<wbr>脚本</span>
+    <span class="mp-work-meta">无为AI实验场 · 244.1 万播放 · 08-04 · <a href="https://www.bilibili.com/video/BV1gguw62EqL" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
   </figcaption>
 </figure>
 </section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家的作品</a><a href="#scores">分数和价钱</a><a href="#prompts">提示词</a><a href="#price">多少钱</a><a href="#faq">常见问题</a><a href="#details">详细介绍</a></nav>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家<wbr>的<wbr>作品</a><a href="#scores"><wbr>分数<wbr>和<wbr>价钱</a><a href="#prompts"><wbr>提示<wbr>词</a><a href="#price"><wbr>多少钱</a><a href="#faq">常见问题</a><a href="#details"><wbr>详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
-  <div class="mp-sec-head"><h2 id="cases">大家用它做了什么</h2></div>
+  <div class="mp-sec-head"><h2 id="cases">大家<wbr>用<wbr>它<wbr>做了<wbr>什么</h2></div>
   <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1Pi3R64ELa&amp;autoplay=0" title="全联盟最神圣的皮肤转场——千珏【MiniMax H3】" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">全联盟最神圣的皮肤转场——千珏【MiniMax H3】</p>
-  <p class="mp-work-meta">太阳别出来我要睡了 · 158.7 万播放 · 08-02 · <a href="https://www.bilibili.com/video/BV1Pi3R64ELa" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">全联盟<wbr>最<wbr>神圣<wbr>的<wbr>皮肤<wbr>转场——<wbr>千珏【MiniMax H3】</p>
+  <p class="mp-work-meta">太阳别出来我要睡了 · 158.7 万播放 · 08-02 · <a href="https://www.bilibili.com/video/BV1Pi3R64ELa" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1Dpgj6ZEkE&amp;autoplay=0" title="哆啦A梦vs哆啦B梦vs哆啦C梦 MiniMaxH3极限多参测试样片" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">哆啦A梦vs哆啦B梦vs哆啦C梦 MiniMaxH3极限多参测试样片</p>
-  <p class="mp-work-meta">AICoser小姐姐 · 110.1 万播放 · 08-13 · <a href="https://www.bilibili.com/video/BV1Dpgj6ZEkE" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">哆啦A梦vs哆啦B梦vs哆啦C梦 MiniMaxH3<wbr>极限<wbr>多<wbr>参测试样<wbr>片</p>
+  <p class="mp-work-meta">AICoser小姐姐 · 110.1 万播放 · 08-13 · <a href="https://www.bilibili.com/video/BV1Dpgj6ZEkE" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1kNgT6EEp1&amp;autoplay=0" title="AI视频还原《鬼吹灯精绝古城》小说版，纯本地部署，minimax-h3，flux2" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">AI视频还原《鬼吹灯精绝古城》小说版，纯本地部署，minimax-h3，flux2</p>
-  <p class="mp-work-meta">o清甜 · 61.8 万播放 · 08-15 · <a href="https://www.bilibili.com/video/BV1kNgT6EEp1" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">AI视频<wbr>还原<wbr>《鬼吹灯<wbr>精绝<wbr>古城》<wbr>小说版，<wbr>纯本地<wbr>部署，<wbr>minimax-h3，<wbr>flux2</p>
+  <p class="mp-work-meta">o清甜 · 61.8 万播放 · 08-15 · <a href="https://www.bilibili.com/video/BV1kNgT6EEp1" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="8HutJ9W5pTg" playlabel="播放: The BEST local AI video generator is here! Minimax H3 tutorial" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">The BEST local AI video generator is here! Minimax H3 tutorial</p>
-  <p class="mp-work-meta">AI Search · 44.1 万播放 · 08-04 · <a href="https://www.youtube.com/watch?v=8HutJ9W5pTg" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">AI Search · 44.1 万播放 · 08-04 · <a href="https://www.youtube.com/watch?v=8HutJ9W5pTg" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="d_wEd-fZcdg" playlabel="播放: How To Use MiniMax H3 in ComfyUI: Best FREE AI Video Model of 2026!" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">How To Use MiniMax H3 in ComfyUI: Best FREE AI Video Model of 2026!</p>
-  <p class="mp-work-meta">MDMZ · 33.7 万播放 · 08-08 · <a href="https://www.youtube.com/watch?v=d_wEd-fZcdg" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">MDMZ · 33.7 万播放 · 08-08 · <a href="https://www.youtube.com/watch?v=d_wEd-fZcdg" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="la0iBk8g8_g" playlabel="播放: Hailuo AI’s NEW MiniMax H3 Model Is INCREDIBLE! (Full Test)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Hailuo AI’s NEW MiniMax H3 Model Is INCREDIBLE! (Full Test)</p>
-  <p class="mp-work-meta">Kingy AI · 27.2 万播放 · 08-10 · <a href="https://www.youtube.com/watch?v=la0iBk8g8_g" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Kingy AI · 27.2 万播放 · 08-10 · <a href="https://www.youtube.com/watch?v=la0iBk8g8_g" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="KGNYezIZ8ss" playlabel="播放: MiniMax H3 Max Is Here — I Pushed It to the Limit" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">MiniMax H3 Max Is Here — I Pushed It to the Limit</p>
-  <p class="mp-work-meta">Yaroflasher · 8.3 万播放 · 09-04 · <a href="https://www.youtube.com/watch?v=KGNYezIZ8ss" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Yaroflasher · 8.3 万播放 · 09-04 · <a href="https://www.youtube.com/watch?v=KGNYezIZ8ss" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="laxBNsQot-s" playlabel="播放: MiniMax H3 Is Taking Over AI Video and It&#39;s Open Weights" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">MiniMax H3 Is Taking Over AI Video and It's Open Weights</p>
-  <p class="mp-work-meta">Stefan 3D AI · 7.8 万播放 · 08-24 · <a href="https://www.youtube.com/watch?v=laxBNsQot-s" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Stefan 3D AI · 7.8 万播放 · 08-24 · <a href="https://www.youtube.com/watch?v=laxBNsQot-s" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article></div>
   <div class="mp-wall-grid mp-wall-x" data-works-x-grid><div class="mp-x-embed" data-official-embed="x"><blockquote class="twitter-tweet" data-theme="dark" data-dnt="true"><p>MiniMax H3 is amazing, make the complex time-freezing effect in the 1950s-style diner, combining fluid physics with time-reversal dynamics. Prompt: Photorealistic cinematic 1950s American diner, chrome stools, red vinyl, neon glow and checkerboard floor, shot with modern…</p>&mdash; ICREAT AI (@icreat_ai) <a href="https://x.com/icreat_ai/status/2085297962977227011" target="_blank" rel="noreferrer">2026-08-06</a></blockquote></div></div>
-  <p class="mp-sec-foot">作品归原作者，在页面里用各平台官方播放器直接播，Nomi 不转存；热度读于 2026-12-12。所在网络打不开某个平台时，那一格显示原帖文字和链接。</p>
+  <p class="mp-sec-foot">作品<wbr>归原作者，<wbr>在<wbr>页面<wbr>里<wbr>用<wbr>各平台官方播放器直接播，<wbr>Nomi 不转存；<wbr>热度读于 2026-12-<wbr>12。<wbr>所在<wbr>网络<wbr>打不开<wbr>某个<wbr>平台<wbr>时，<wbr>那一格<wbr>显示<wbr>原帖<wbr>文字<wbr>和<wbr>链接。</p>
 </section>
 <section class="mp-sec" aria-labelledby="scores" data-model-scores-price data-checked="2026-12-12" data-board="model.scores">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="mp-sec-head">
-    <h2 id="scores">分数和价钱</h2>
-    <a class="mp-sec-more" href="/models/compare#video-matrix">全部视频模型对比 →</a>
+    <h2 id="scores">分数<wbr>和<wbr>价钱</h2>
+    <a class="mp-sec-more" href="/models/compare#video-matrix">全部视频模型<wbr>对比 →</a>
   </div>
   <div class="mp-charts-grid">
     <figure class="mp-chart-card" data-benchmark-chart="aa-video-t2v">
   <figcaption class="mp-chart-cap">
-    <span class="mp-chart-title">AA 文生视频榜 · 前 8</span>
-    <span class="mp-chart-sub">当前模型第 5（共 42 款参评模型）</span>
+    <span class="mp-chart-title">AA 文生视频榜 · 前 8</span>
+    <span class="mp-chart-sub">当前<wbr>模型<wbr>第 5<wbr>（共 42 款<wbr>参评<wbr>模型）</span>
   </figcaption>
   <div class="c-wide"><svg viewBox="0 0 600 297" role="img" aria-labelledby="rk-aa-video-t2v-600" class="mp-svg"><title id="rk-aa-video-t2v-600">AA 文生视频榜分数和 95% 置信区间</title><line x1="162.0" y1="12" x2="162.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="162.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="290.0" y1="12" x2="290.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="290.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1150</text><line x1="418.0" y1="12" x2="418.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="418.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="546.0" y1="12" x2="546.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="546.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1250</text><g data-rank="1" data-elo="1176"><text x="150" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Agnes Video 3.0 P…</text><line x1="325.8" y1="28.0" x2="387.3" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="356.6" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Agnes Video 3.0 Preview 1,176 (1,164–1,188)</title></circle><text x="395.3" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,176</text></g><g data-rank="2" data-elo="1173"><text x="150" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Utopai X</text><line x1="320.7" y1="59.8" x2="377.0" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="348.9" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Utopai X 1,173 (1,162–1,184)</title></circle><text x="385.0" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,173</text></g><g data-rank="3" data-elo="1170"><text x="150" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Wan 3.0</text><line x1="313.0" y1="91.6" x2="369.4" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="341.2" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 1,170 (1,159–1,181)</title></circle><text x="377.4" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,170</text></g><g data-rank="4" data-elo="1170"><text x="150" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Kung Fu Santa Pre…</text><line x1="307.9" y1="123.4" x2="374.5" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="341.2" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Kung Fu Santa Preview 1,170 (1,157–1,183)</title></circle><text x="382.5" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,170</text></g><g data-rank="5" data-elo="1162" data-current-model="true"><text x="150" y="159.2" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">MiniMax H3</text><line x1="292.6" y1="155.2" x2="348.9" y2="155.2" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="320.7" cy="155.2" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3 (768p) 1,162 (1,151–1,173)</title></circle><text x="356.9" y="159.2" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,162</text></g><g data-rank="6" data-elo="1155"><text x="150" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Hyperflow H3</text><line x1="272.1" y1="187.0" x2="333.5" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="302.8" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Hyperflow H3 1,155 (1,143–1,167)</title></circle><text x="341.5" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,155</text></g><g data-rank="7" data-elo="1150"><text x="150" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5</text><line x1="261.8" y1="218.8" x2="318.2" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="290.0" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Dreamina Seedance 2.5 1,150 (1,139–1,161)</title></circle><text x="326.2" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,150</text></g><g data-rank="8" data-elo="1149"><text x="150" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">FLUX 3 Max</text><line x1="256.7" y1="250.6" x2="318.2" y2="250.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="287.4" cy="250.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>FLUX 3 Max 1,149 (1,137–1,161)</title></circle><text x="326.2" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,149</text></g></svg></div>
   <div class="c-narrow"><svg viewBox="0 0 360 297" role="img" aria-labelledby="rk-aa-video-t2v-360" class="mp-svg"><title id="rk-aa-video-t2v-360">AA 文生视频榜分数和 95% 置信区间</title><line x1="142.0" y1="12" x2="142.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="142.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="198.7" y1="12" x2="198.7" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="198.7" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1150</text><line x1="255.3" y1="12" x2="255.3" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="255.3" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="312.0" y1="12" x2="312.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="312.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1250</text><g data-rank="1" data-elo="1176"><text x="132" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Agnes Video 3.…</text><line x1="214.5" y1="28.0" x2="241.7" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="228.1" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Agnes Video 3.0 Preview 1,176 (1,164–1,188)</title></circle><text x="249.7" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,176</text></g><g data-rank="2" data-elo="1173"><text x="132" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Utopai X</text><line x1="212.3" y1="59.8" x2="237.2" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="224.7" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Utopai X 1,173 (1,162–1,184)</title></circle><text x="245.2" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,173</text></g><g data-rank="3" data-elo="1170"><text x="132" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Wan 3.0</text><line x1="208.9" y1="91.6" x2="233.8" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="221.3" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 1,170 (1,159–1,181)</title></circle><text x="241.8" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,170</text></g><g data-rank="4" data-elo="1170"><text x="132" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Kung Fu Santa …</text><line x1="206.6" y1="123.4" x2="236.1" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="221.3" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Kung Fu Santa Preview 1,170 (1,157–1,183)</title></circle><text x="244.1" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,170</text></g><g data-rank="5" data-elo="1162" data-current-model="true"><text x="132" y="159.2" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">MiniMax H3</text><line x1="199.8" y1="155.2" x2="224.7" y2="155.2" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="212.3" cy="155.2" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3 (768p) 1,162 (1,151–1,173)</title></circle><text x="232.7" y="159.2" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,162</text></g><g data-rank="6" data-elo="1155"><text x="132" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Hyperflow H3</text><line x1="190.7" y1="187.0" x2="217.9" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="204.3" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Hyperflow H3 1,155 (1,143–1,167)</title></circle><text x="225.9" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,155</text></g><g data-rank="7" data-elo="1150"><text x="132" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5</text><line x1="186.2" y1="218.8" x2="211.1" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="198.7" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Dreamina Seedance 2.5 1,150 (1,139–1,161)</title></circle><text x="219.1" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,150</text></g><g data-rank="8" data-elo="1149"><text x="132" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">FLUX 3 Max</text><line x1="183.9" y1="250.6" x2="211.1" y2="250.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="197.5" cy="250.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>FLUX 3 Max 1,149 (1,137–1,161)</title></circle><text x="219.1" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,149</text></g></svg></div>
-  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 10,434 样本 · 读于 2026-12-12</p>
+  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 10,434 样本 · 读于 2026-12-12</p>
 </figure>
     <figure class="mp-chart-card" data-price-scatter="aa-video-t2v">
   <figcaption class="mp-chart-cap">
-    <span class="mp-chart-title">价钱和分数</span>
-    <span class="mp-chart-sub">10 秒 1080P 预估价 · AA 文生视频榜</span>
+    <span class="mp-chart-title">价钱<wbr>和<wbr>分数</span>
+    <span class="mp-chart-sub">10 秒 1080P 预估价 · AA 文生视频榜</span>
   </figcaption>
-  <div class="c-wide"><svg viewBox="0 0 600 300" role="img" aria-labelledby="sc-aa-video-t2v-600" class="mp-svg"><title id="sc-aa-video-t2v-600">10 秒 1080P 预估价钱和盲测分数散点图</title><line x1="52" y1="260.0" x2="576" y2="260.0" stroke="#24231f" stroke-width="1"/><text x="44" y="264.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1100</text><line x1="52" y1="149.0" x2="576" y2="149.0" stroke="#24231f" stroke-width="1"/><text x="44" y="153.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1150</text><line x1="52" y1="38.0" x2="576" y2="38.0" stroke="#24231f" stroke-width="1"/><text x="44" y="42.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1200</text><text x="52.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$0</text><text x="139.3" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$1</text><text x="226.7" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$2</text><text x="314.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$3</text><text x="401.3" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$4</text><text x="488.7" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$5</text><text x="576.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$6</text><text x="62" y="23" fill="#8e897f" font-size="13" font-family="Inter, sans-serif">↖ 又好又便宜</text><g data-scatter-slug="wan-3-0"><circle cx="166.8" cy="104.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 $1.31 · 1,170</title></circle><text x="177.8" y="108.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Wan 3.0 · $1.31</text></g><g data-scatter-slug="seedance-2-5"><circle cx="518.9" cy="149.0" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.5 $5.35 · 1,150</title></circle><text x="507.9" y="153.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5 · $5.35</text></g><g data-scatter-slug="minimax-h3-max"><circle cx="163.8" cy="153.4" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3-Max $1.28 · 1,148</title></circle><text x="174.8" y="157.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MiniMax H3-Max · $1.28</text></g><g data-scatter-slug="magi-2"><circle cx="121.9" cy="155.7" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAGI-2 $0.80 · 1,147</title></circle><text x="132.9" y="132.7" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MAGI-2 · $0.80</text></g><g data-scatter-slug="seedance-2-0"><circle cx="361.5" cy="186.7" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.0 $3.54 · 1,133</title></circle><text x="372.5" y="190.7" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Seedance 2.0 · $3.54</text></g><g data-scatter-slug="gemini-omni-1-1-flash"><circle cx="167.3" cy="215.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Gemini Omni 1.1 Flash $1.32 · 1,120</title></circle><text x="178.3" y="219.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Gemini Omni 1.1 Flash · $1.32</text></g></svg></div>
-  <div class="c-narrow"><svg viewBox="0 0 360 280" role="img" aria-labelledby="sc-aa-video-t2v-360" class="mp-svg"><title id="sc-aa-video-t2v-360">10 秒 1080P 预估价钱和盲测分数散点图</title><line x1="52" y1="240.0" x2="336" y2="240.0" stroke="#24231f" stroke-width="1"/><text x="44" y="244.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1100</text><line x1="52" y1="139.0" x2="336" y2="139.0" stroke="#24231f" stroke-width="1"/><text x="44" y="143.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1150</text><line x1="52" y1="38.0" x2="336" y2="38.0" stroke="#24231f" stroke-width="1"/><text x="44" y="42.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1200</text><text x="52.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$0</text><text x="99.3" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$1</text><text x="146.7" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$2</text><text x="194.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$3</text><text x="241.3" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$4</text><text x="288.7" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$5</text><text x="336.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$6</text><text x="62" y="23" fill="#8e897f" font-size="14" font-family="Inter, sans-serif">↖ 又好又便宜</text><g data-scatter-slug="wan-3-0"><circle cx="114.2" cy="98.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 $1.31 · 1,170</title></circle><text x="125.2" y="102.6" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Wan 3.0 · $1.31</text></g><g data-scatter-slug="seedance-2-5"><circle cx="305.0" cy="139.0" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.5 $5.35 · 1,150</title></circle><text x="294.0" y="143.0" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5 · $5.35</text></g><g data-scatter-slug="minimax-h3-max"><circle cx="112.6" cy="143.0" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3-Max $1.28 · 1,148</title></circle><text x="123.6" y="160.0" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MiniMax H3-Max · $1.28</text></g><g data-scatter-slug="magi-2"><circle cx="89.9" cy="145.1" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAGI-2 $0.80 · 1,147</title></circle><text x="100.9" y="122.1" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MAGI-2 · $0.80</text></g><g data-scatter-slug="seedance-2-0"><circle cx="219.7" cy="173.3" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.0 $3.54 · 1,133</title></circle><text x="208.7" y="177.3" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.0 · $3.54</text></g><g data-scatter-slug="gemini-omni-1-1-flash"><circle cx="114.5" cy="199.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Gemini Omni 1.1 Flash $1.32 · 1,120</title></circle><text x="125.5" y="203.6" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Gemini Omni 1.1 Flash · $1.32</text></g></svg></div>
-  <p class="mp-chart-foot" data-scores-price-note>只画已核实 1080P 价的模型 · 10 秒 1080P 预估价 · 核对于 2026-12-12</p>
+  <div class="c-wide"><svg viewBox="0 0 600 300" role="img" aria-labelledby="sc-aa-video-t2v-600" class="mp-svg"><title id="sc-aa-video-t2v-600">10 秒 1080P 预估价钱和盲测分数散点图</title><line x1="52" y1="260.0" x2="576" y2="260.0" stroke="#24231f" stroke-width="1"/><text x="44" y="264.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1100</text><line x1="52" y1="149.0" x2="576" y2="149.0" stroke="#24231f" stroke-width="1"/><text x="44" y="153.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1150</text><line x1="52" y1="38.0" x2="576" y2="38.0" stroke="#24231f" stroke-width="1"/><text x="44" y="42.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1200</text><text x="52.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$0</text><text x="139.3" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$1</text><text x="226.7" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$2</text><text x="314.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$3</text><text x="401.3" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$4</text><text x="488.7" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$5</text><text x="576.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$6</text><text x="62" y="23" fill="#8e897f" font-size="13" font-family="Inter, sans-serif">↖ 又好又<wbr>便宜</text><g data-scatter-slug="wan-3-0"><circle cx="166.8" cy="104.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 $1.31 · 1,170</title></circle><text x="177.8" y="108.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Wan 3.0 · $1.31</text></g><g data-scatter-slug="seedance-2-5"><circle cx="518.9" cy="149.0" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.5 $5.35 · 1,150</title></circle><text x="507.9" y="153.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5 · $5.35</text></g><g data-scatter-slug="minimax-h3-max"><circle cx="163.8" cy="153.4" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3-Max $1.28 · 1,148</title></circle><text x="174.8" y="157.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MiniMax H3-Max · $1.28</text></g><g data-scatter-slug="magi-2"><circle cx="121.9" cy="155.7" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAGI-2 $0.80 · 1,147</title></circle><text x="132.9" y="132.7" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MAGI-2 · $0.80</text></g><g data-scatter-slug="seedance-2-0"><circle cx="361.5" cy="186.7" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.0 $3.54 · 1,133</title></circle><text x="372.5" y="190.7" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Seedance 2.0 · $3.54</text></g><g data-scatter-slug="gemini-omni-1-1-flash"><circle cx="167.3" cy="215.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Gemini Omni 1.1 Flash $1.32 · 1,120</title></circle><text x="178.3" y="219.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Gemini Omni 1.1 Flash · $1.32</text></g></svg></div>
+  <div class="c-narrow"><svg viewBox="0 0 360 280" role="img" aria-labelledby="sc-aa-video-t2v-360" class="mp-svg"><title id="sc-aa-video-t2v-360">10 秒 1080P 预估价钱和盲测分数散点图</title><line x1="52" y1="240.0" x2="336" y2="240.0" stroke="#24231f" stroke-width="1"/><text x="44" y="244.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1100</text><line x1="52" y1="139.0" x2="336" y2="139.0" stroke="#24231f" stroke-width="1"/><text x="44" y="143.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1150</text><line x1="52" y1="38.0" x2="336" y2="38.0" stroke="#24231f" stroke-width="1"/><text x="44" y="42.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1200</text><text x="52.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$0</text><text x="99.3" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$1</text><text x="146.7" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$2</text><text x="194.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$3</text><text x="241.3" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$4</text><text x="288.7" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$5</text><text x="336.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$6</text><text x="62" y="23" fill="#8e897f" font-size="14" font-family="Inter, sans-serif">↖ 又好又<wbr>便宜</text><g data-scatter-slug="wan-3-0"><circle cx="114.2" cy="98.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 $1.31 · 1,170</title></circle><text x="125.2" y="102.6" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Wan 3.0 · $1.31</text></g><g data-scatter-slug="seedance-2-5"><circle cx="305.0" cy="139.0" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.5 $5.35 · 1,150</title></circle><text x="294.0" y="143.0" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5 · $5.35</text></g><g data-scatter-slug="minimax-h3-max"><circle cx="112.6" cy="143.0" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3-Max $1.28 · 1,148</title></circle><text x="123.6" y="160.0" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MiniMax H3-Max · $1.28</text></g><g data-scatter-slug="magi-2"><circle cx="89.9" cy="145.1" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAGI-2 $0.80 · 1,147</title></circle><text x="100.9" y="122.1" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MAGI-2 · $0.80</text></g><g data-scatter-slug="seedance-2-0"><circle cx="219.7" cy="173.3" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.0 $3.54 · 1,133</title></circle><text x="208.7" y="177.3" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.0 · $3.54</text></g><g data-scatter-slug="gemini-omni-1-1-flash"><circle cx="114.5" cy="199.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Gemini Omni 1.1 Flash $1.32 · 1,120</title></circle><text x="125.5" y="203.6" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Gemini Omni 1.1 Flash · $1.32</text></g></svg></div>
+  <p class="mp-chart-foot" data-scores-price-note>只画已核实 1080P 价的模型 · 10 秒 1080P 预估价 · 核对于 2026-12-12</p>
 </figure>
   </div>
   <details class="mp-details-box" data-board="model.compare-details">
-    <summary>看对比表：MiniMax H3 · Wan 3.0 · Seedance 2.5</summary>
+    <summary>看对比表：MiniMax H3 · Wan 3.0 · Seedance 2.5</summary>
     <div class="mp-details-body">
       <div class="mp-table-wrap">
         <table class="mp-table mp-compare-table">
           <thead><tr><td></td><th scope="col" class="is-cur-head">MiniMax H3</th><th scope="col"><a href="/models/wan-3-0">Wan 3.0</a></th><th scope="col"><a href="/models/seedance-2-5">Seedance 2.5</a></th></tr></thead>
-          <tbody><tr><th scope="row">10 秒 · 1080P 预估</th><td class="is-cur">未核实</td><td class="is-best">$1.31</td><td>$5.35</td></tr><tr><th scope="row">AA 文生视频榜</th><td class="is-cur">第 5 · 1,162</td><td class="is-best">第 3 · 1,170</td><td>第 7 · 1,150</td></tr><tr><th scope="row">AA 图生视频榜</th><td class="is-cur">第 8 · 1,135</td><td>第 17 · 1,110</td><td class="is-best">第 3 · 1,156</td></tr><tr><th scope="row">AA 视频编辑榜</th><td class="is-cur">第 6 · 1,149</td><td class="is-best">第 1 · 1,217</td><td>第 3 · 1,169</td></tr><tr><th scope="row">最长一条</th><td class="is-cur">15 秒</td><td class="is-best">30 秒</td><td class="is-best">30 秒</td></tr><tr><th scope="row">最多参考</th><td class="is-cur">15 份</td><td>20 份</td><td class="is-best">50 份</td></tr><tr><th scope="row">最高清晰度</th><td class="is-cur">2K</td><td>1080P</td><td class="is-best">4K</td></tr></tbody>
+          <tbody><tr><th scope="row">10 秒 · 1080P 预估</th><td class="is-cur">未核实</td><td class="is-best">$1.31</td><td>$5.35</td></tr><tr><th scope="row">AA 文生<wbr>视频榜</th><td class="is-cur">第 5 · 1,162</td><td class="is-best">第 3 · 1,170</td><td>第 7 · 1,150</td></tr><tr><th scope="row">AA 图<wbr>生视频榜</th><td class="is-cur">第 8 · 1,135</td><td>第 17 · 1,110</td><td class="is-best">第 3 · 1,156</td></tr><tr><th scope="row">AA 视频编辑榜</th><td class="is-cur">第 6 · 1,149</td><td class="is-best">第 1 · 1,217</td><td>第 3 · 1,169</td></tr><tr><th scope="row">最长<wbr>一条</th><td class="is-cur">15 秒</td><td class="is-best">30 秒</td><td class="is-best">30 秒</td></tr><tr><th scope="row">最多<wbr>参考</th><td class="is-cur">15 份</td><td>20 份</td><td class="is-best">50 份</td></tr><tr><th scope="row">最高<wbr>清晰度</th><td class="is-cur">2K</td><td>1080P</td><td class="is-best">4K</td></tr></tbody>
         </table>
       </div>
       
@@ -648,27 +648,27 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   
   <div class="mp-two-col">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
-      <ul class="mp-tips-list"><li><span class="mp-tip-lead"><strong>直接用一句话描述参考素材之间的关系</strong>，比如"参照视频 1 的运镜，让图片 2 里的角色对口型唱音频 3"，不用套固定任务模板。</span></li><li><span class="mp-tip-lead"><strong>纯文生视频要指定比例</strong>（不支持自适应），参考模式下比例可以留空走自适应。</span></li><li><span class="mp-tip-lead"><strong>用方括号写运镜指令</strong>，比如 [推镜]、[拉镜]，加在关键描述后面控制镜头运动。</span></li><li><span class="mp-tip-lead">参考素材分三类各有上限</span><span class="mp-tip-desc">参考图最多 9 张、参考视频最多 3 段（每段 2–15 秒，合计不超过 15 秒）、参考音频最多 3 段（合计不超过 15 秒），三类素材总数不超过 12 个。</span></li><li><span class="mp-tip-lead"><strong>拿不准复杂提示词怎么写，可以先过一遍官方的 H3-Context-IR 接口</strong>，把描述扩写成更详细的结构化提示词，再拿去生成视频。</span></li></ul>
+      <div class="mp-sec-head"><h2 id="prompts">提示<wbr>词<wbr>怎么<wbr>写</h2></div>
+      <ul class="mp-tips-list"><li><span class="mp-tip-lead"><strong>直接用<wbr>一句话<wbr>描述<wbr>参考素材之间<wbr>的<wbr>关系</strong>，<wbr>比如"<wbr>参照视频 1 的<wbr>运镜，<wbr>让<wbr>图片 2 里<wbr>的<wbr>角色<wbr>对<wbr>口型<wbr>唱音频 3"，<wbr>不用套<wbr>固定<wbr>任务<wbr>模板。</span></li><li><span class="mp-tip-lead"><strong>纯文生<wbr>视频要<wbr>指定<wbr>比例</strong><wbr>（不<wbr>支持<wbr>自适应），<wbr>参考<wbr>模式<wbr>下比例<wbr>可以<wbr>留空<wbr>走自<wbr>适应。</span></li><li><span class="mp-tip-lead"><strong>用<wbr>方括号<wbr>写运镜<wbr>指令</strong>，<wbr>比如 [推镜]、<wbr>[拉镜]，<wbr>加<wbr>在<wbr>关键<wbr>描述<wbr>后面<wbr>控制镜头<wbr>运动。</span></li><li><span class="mp-tip-lead">参考素材分三类<wbr>各有<wbr>上限</span><span class="mp-tip-desc"><wbr>参考图<wbr>最多 9 张、<wbr>参考视频<wbr>最多 3 段<wbr>（每段 2–15 秒，<wbr>合计<wbr>不<wbr>超过 15 秒）、<wbr>参考音频<wbr>最多 3 段<wbr>（合计不<wbr>超过 15 秒），<wbr>三类<wbr>素材总数<wbr>不<wbr>超过 12 个。</span></li><li><span class="mp-tip-lead"><strong>拿不准复杂<wbr>提示<wbr>词<wbr>怎么<wbr>写，<wbr>可以<wbr>先过<wbr>一遍<wbr>官方<wbr>的 H3-<wbr>Context-IR 接口</strong>，<wbr>把<wbr>描述<wbr>扩写成更<wbr>详细<wbr>的<wbr>结构<wbr>化<wbr>提示<wbr>词，<wbr>再拿去<wbr>生成视频。</span></li></ul>
     </div>
     <div class="mp-col-stack">
       <div class="mp-prompt-card">
-  <p class="mp-prompt-title">带清晰店招与日语/英语分轨对白的深夜拉面店 <span class="mp-prompt-meta">· 文生视频 · 16:9 · 5 秒 · 2K · APIMart 开启声音</span></p>
+  <p class="mp-prompt-title">带清晰店招<wbr>与<wbr>日语/<wbr>英语<wbr>分轨<wbr>对白<wbr>的<wbr>深夜<wbr>拉面店 <span class="mp-prompt-meta">· 文生视频 · 16:9 · 5 秒 · 2K · APIMart 开启声音</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-minimax-h3-1">integrated_multimodal_description:
 [Shot 1] (00:00.000 - 00:05.000) Live-action, cinematic. A close-up tracking shot inside a bustling Tokyo ramen shop at night. Steam billows from a ceramic bowl. A chef places a soft-boiled egg cut in half onto the noodles. A clean sign on the back wall reads "MIDNIGHT RAMEN" in crisp white English letters. Speaker (S1) leans in and whispers, &lt;d&gt;[English] This is the best spot in the city.&lt;/d&gt;
 
 overall_soundscape: Heavy hiss of boiling broth, bubbling water, faint murmurs of patrons and clinking chopsticks.
 non_diegetic_music: Low-fi ambient jazz instrumental with warm vinyl crackle.</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-minimax-h3-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-minimax-h3-1"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
       <details class="mp-details-box">
-  <summary>再看 1 条提示词</summary>
+  <summary>再看 1 条<wbr>提示<wbr>词</summary>
   <div class="mp-details-body mp-more-prompts">
     <div class="mp-prompt-card">
-  <p class="mp-prompt-title">首帧跑车海岸加速商业镜头（适配 2K 再生成） <span class="mp-prompt-meta">· 图生视频（首帧）· 16:9 · 6 秒 · 768P → 2K 再生成</span></p>
+  <p class="mp-prompt-title">首帧<wbr>跑车<wbr>海岸<wbr>加速<wbr>商业<wbr>镜头<wbr>（适配 2K 再生成） <span class="mp-prompt-meta">· 图生视频（首帧）· 16:9 · 6 秒 · 768P → 2K 再生成</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-minimax-h3-2">How the reference pictures align with the target video - Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video.
 
 integrated_multimodal_description:
@@ -677,8 +677,8 @@ integrated_multimodal_description:
 overall_soundscape: Roaring vintage engine, tires humming against asphalt, rushing coastal wind.
 non_diegetic_music: Upbeat driving indie-rock synth bassline.</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-minimax-h3-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-minimax-h3-2"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
   </div>
@@ -690,58 +690,58 @@ non_diegetic_music: Upbeat driving indie-rock synth bassline.</pre>
   <div class="mp-two-col">
     <article class="mp-price-col" data-model-price-table data-checked="2026-12-12" data-board="model.price-table">
   <div class="mp-sec-head"><h2 id="price">多少钱</h2></div>
-  <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">规格</th><th scope="col">每秒</th><th scope="col">10 秒</th><th scope="col">15 秒</th></tr></thead><tbody><tr><th scope="row">768P</th><td>$0.0571</td><td>$0.57</td><td>$0.86</td></tr><tr><th scope="row">2K</th><td>$0.0914</td><td>$0.91</td><td>$1.37</td></tr><tr><th scope="row">768P 参考视频（按源视频时长）</th><td>$0.0571</td><td>$0.57</td><td>$0.86</td></tr><tr><th scope="row">2K 参考视频（按源视频时长）</th><td>$0.0914</td><td>$0.91</td><td>$1.37</td></tr></tbody></table></div>
-  <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">规格</th><th scope="col">单价（预估）</th></tr></thead><tbody><tr><th scope="row">参考图片（前 5 张免费，之后按张）</th><td>$0.0229 / 张</td></tr></tbody></table></div>
-  <p class="mp-price-note">APIMart 公开价，预估，核对于 2026-12-12。 <a href="/tools/ai-video-cost-calculator">算一整条片子 →</a></p>
+  <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">规格</th><th scope="col">每秒</th><th scope="col">10 秒</th><th scope="col">15 秒</th></tr></thead><tbody><tr><th scope="row">768P</th><td>$0.0571</td><td>$0.57</td><td>$0.86</td></tr><tr><th scope="row">2K</th><td>$0.0914</td><td>$0.91</td><td>$1.37</td></tr><tr><th scope="row">768P 参考视频<wbr>（按源<wbr>视频<wbr>时长）</th><td>$0.0571</td><td>$0.57</td><td>$0.86</td></tr><tr><th scope="row">2K 参考视频<wbr>（按源<wbr>视频<wbr>时长）</th><td>$0.0914</td><td>$0.91</td><td>$1.37</td></tr></tbody></table></div>
+  <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">规格</th><th scope="col">单价<wbr>（预估）</th></tr></thead><tbody><tr><th scope="row">参考<wbr>图片<wbr>（前 5 张<wbr>免费，<wbr>之后<wbr>按张）</th><td>$0.0229 / 张</td></tr></tbody></table></div>
+  <p class="mp-price-note">APIMart 公开<wbr>价，<wbr>预估，<wbr>核对于 2026-12-<wbr>12。 <a href="/tools/ai-video-cost-calculator">算<wbr>一<wbr>整<wbr>条片子 →</a></p>
 </article>
     <div class="mp-caution-col" data-board="model.cautions">
   <p class="mp-caution-head">要注意</p>
-  <ul class="mp-caution-list"><li>单次生成上限为 15 秒（4–15 秒，超长片段请选 Seedance 2.5、Wan 3.0 或 HappyWan）</li><li>Nomi 中原生音频开关仅在 minimax-h3（APIMart 通道）可用；minimax-h3-max 在 Nomi 目录中默认无原生音频</li><li>首尾帧模式与多模态参考不可同次混用；不把对白写进 &lt;d&gt;...&lt;/d&gt; 标签容易导致人物把音效词念出口</li></ul>
+  <ul class="mp-caution-list"><li>单次<wbr>生成<wbr>上限为 15 秒<wbr>（4–15 秒，<wbr>超长片段<wbr>请选 Seedance 2.5、<wbr>Wan 3.0 或 HappyWan）</li><li>Nomi 中原生音频开关仅<wbr>在 minimax-h3<wbr>（APIMart 通道）<wbr>可用；<wbr>minimax-h3-<wbr>max 在 Nomi 目录<wbr>中<wbr>默认无<wbr>原生<wbr>音频</li><li>首尾帧<wbr>模式<wbr>与多模态<wbr>参考不可同次<wbr>混用；<wbr>不把<wbr>对白<wbr>写进 &lt;d&gt;...&lt;/d&gt; 标签容易导致人物把<wbr>音效<wbr>词<wbr>念<wbr>出口</li></ul>
 </div>
   </div>
 </section>
 <section class="mp-sec" aria-labelledby="faq" data-board="model.faq">
   <div class="mp-sec-head"><h2 id="faq">常见问题</h2></div>
-  <div class="mp-faq-grid"><details class="mp-faq-item"><summary>Nomi 里的 minimax-h3、minimax-h3-max 和 minimax-h3-regeneration 怎么分工？</summary><p>minimax-h3 为旗舰全能版（768P/2K，4–15 秒，APIMart 通道支持原生立体声）；minimax-h3-max 主打高吞吐（480P/768P/1080P，5–15 秒，在 Nomi 中不输出音频）；minimax-h3-regeneration 专门用于把已有的 768P 视频上下文内重生成到 2K。</p></details>
-<details class="mp-faq-item"><summary>为什么有时候角色会把我的音效描述直接念出来？</summary><p>请把角色口播台词放进 &lt;d&gt;[Language] ...&lt;/d&gt; 标签，把拟音写进 overall_soundscape（如果安静可写 N/A），即可把对话和环境声清晰分轨。</p></details>
-<details class="mp-faq-item"><summary>什么是 MiniMax H3 的 2K 上下文内重生成（In-Context Regeneration）？</summary><p>它不像传统超分那样只做像素锐化，而是把 768P 视频连同原提示词和音频上下文重新送入多模态 Transformer 重绘人脸、面料和小字招牌，同时锁死音轨不变。</p></details>
-<details class="mp-faq-item"><summary>MiniMax H3 支持开源本地部署吗？</summary><p>MiniMax 已在 Hugging Face 开源 H3-Base 基础权重，但 H3-Context-IR 与 2K 上下文内重生成能力仍依托托管 API 通道提供。</p></details></div>
+  <div class="mp-faq-grid"><details class="mp-faq-item"><summary>Nomi 里<wbr>的 minimax-h3、<wbr>minimax-h3-<wbr>max 和 minimax-h3-regeneration 怎么<wbr>分工？</summary><p>minimax-h3 为<wbr>旗舰<wbr>全能<wbr>版<wbr>（768P/<wbr>2K，<wbr>4–15 秒，<wbr>APIMart 通道<wbr>支持<wbr>原生<wbr>立体<wbr>声）；<wbr>minimax-h3-<wbr>max 主打高吞吐<wbr>（480P/768P/<wbr>1080P，<wbr>5–15 秒，<wbr>在 Nomi 中<wbr>不输出音频）；<wbr>minimax-h3-regeneration 专门<wbr>用于<wbr>把<wbr>已有<wbr>的 768P 视频上下文内<wbr>重生成到 2K。</p></details>
+<details class="mp-faq-item"><summary>为什么<wbr>有时候<wbr>角色<wbr>会<wbr>把<wbr>我的<wbr>音效<wbr>描述<wbr>直接念<wbr>出来？</summary><p>请<wbr>把<wbr>角色<wbr>口播<wbr>台词<wbr>放进 &lt;d&gt;[Language] ...&lt;/d&gt; 标签，<wbr>把<wbr>拟音<wbr>写进 overall_soundscape（如果<wbr>安静<wbr>可写 N/A），<wbr>即可<wbr>把<wbr>对话<wbr>和<wbr>环境<wbr>声<wbr>清晰<wbr>分轨。</p></details>
+<details class="mp-faq-item"><summary>什么<wbr>是 MiniMax H3 的 2K 上下文内<wbr>重生成<wbr>（In-Context Regeneration）？</summary><p>它<wbr>不像<wbr>传统<wbr>超分<wbr>那样<wbr>只做像<wbr>素<wbr>锐化，<wbr>而是<wbr>把 768P 视频连同原<wbr>提示<wbr>词<wbr>和音频<wbr>上下文<wbr>重新<wbr>送入多模态 Transformer 重绘<wbr>人脸、<wbr>面料<wbr>和<wbr>小字<wbr>招牌，<wbr>同时<wbr>锁死音轨<wbr>不变。</p></details>
+<details class="mp-faq-item"><summary>MiniMax H3 支持<wbr>开源本地<wbr>部署<wbr>吗？</summary><p>MiniMax 已<wbr>在 Hugging Face 开源 H3-<wbr>Base 基础权重，<wbr>但 H3-<wbr>Context-IR 与 2K 上下文内<wbr>重生成能力<wbr>仍依托托管 API 通道<wbr>提供。</p></details></div>
 </section>
 <section class="mp-sec" aria-labelledby="details" data-board="model.details">
   
   <details class="mp-details-box">
-    <summary><span id="details">详细介绍（完整参数表与使用说明）</span></summary>
+    <summary><span id="details">详细介绍<wbr>（完整<wbr>参数表<wbr>与<wbr>使用<wbr>说明）</span></summary>
     <div class="mp-details-body">
       <div>
-        <p class="spec-head">在 Nomi 里能用的能力</p>
-        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生视频</span><span>首帧生视频</span><span>多参考</span><span>首尾帧</span></dd></div><div><dt>参考素材</dt><dd><span>参考图 9</span><span>参考视频 3</span><span>参考音频 3</span></dd></div><div><dt>时长</dt><dd><span>4–15 秒</span></dd></div><div><dt>清晰度</dt><dd><span>768p</span><span>2K</span></dd></div><div><dt>画幅</dt><dd><span>自适应</span><span>16:9</span><span>9:16</span><span>1:1</span><span>4:3</span><span>3:4</span><span>21:9</span></dd></div><div><dt>声音</dt><dd><span>可以同时生成声音</span><span>APIMart</span></dd></div><div><dt>哪几家能接</dt><dd><span>Kie.ai</span><span>APIMart</span><span>MiniMax</span><span>Runway Dev</span></dd></div></dl>
-        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+        <p class="spec-head">在 Nomi 里<wbr>能用<wbr>的<wbr>能力</p>
+        <dl class="spec-rows"><div><dt>能<wbr>做</dt><dd><span>文生<wbr>视频</span><span><wbr>首帧<wbr>生<wbr>视频</span><span>多<wbr>参考</span><span><wbr>首尾帧</span></dd></div><div><dt>参考素材</dt><dd><span>参考图 9</span><span><wbr>参考视频 3</span><span><wbr>参考音频 3</span></dd></div><div><dt>时<wbr>长</dt><dd><span>4–15 秒</span></dd></div><div><dt>清晰度</dt><dd><span>768p</span><span>2K</span></dd></div><div><dt>画幅</dt><dd><span>自适应</span><span><wbr>16:<wbr>9</span><span>9:<wbr>16</span><span>1:<wbr>1</span><span>4:<wbr>3</span><span>3<wbr>:<wbr>4</span><span>21:<wbr>9</span></dd></div><div><dt>声音</dt><dd><span>可以<wbr>同时生成声音</span><span><wbr>APIMart</span></dd></div><div><dt>哪<wbr>几家<wbr>能<wbr>接</dt><dd><span>Kie.ai</span><span>APIMart</span><span>MiniMax</span><span>Runway Dev</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已<wbr>接入<wbr>的<wbr>几家<wbr>取<wbr>并集；<wbr>各家<wbr>支持<wbr>的<wbr>清晰度<wbr>和<wbr>参数<wbr>不完全<wbr>一样，<wbr>以软件<wbr>里<wbr>模型框<wbr>显示<wbr>的<wbr>为准。</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
-          <div><h3>什么时候优先选它</h3><ul><li>画面里需要清晰店招、产品包装文字与片头标题的商业短片与 2K 成片交付</li><li>按结构化剧本写法严格区分 &lt;d&gt;[Language] 对白&lt;/d&gt;、overall_soundscape 环境音与背景配乐</li><li>结合参考视频运镜、角色图像与参考音频的 4–15 秒复杂多模态迁移镜头</li></ul></div>
-          <h2 id="新在哪">新在哪</h2>
-<p>和 MiniMax 之前的海螺（Hailuo）01、02 系列相比：</p>
+          <div><h3>什么时候<wbr>优先选<wbr>它</h3><ul><li>画面<wbr>里<wbr>需要<wbr>清晰<wbr>店招、<wbr>产品<wbr>包装<wbr>文字<wbr>与<wbr>片头<wbr>标题<wbr>的<wbr>商业<wbr>短片<wbr>与 2K 成片<wbr>交付</li><li>按<wbr>结构<wbr>化剧本<wbr>写法<wbr>严格区分 &lt;d&gt;[Language] 对白&lt;/<wbr>d&gt;、<wbr>overall_soundscape 环境音<wbr>与<wbr>背景<wbr>配乐</li><li>结合<wbr>参考视频<wbr>运镜、<wbr>角色<wbr>图像<wbr>与<wbr>参考<wbr>音频<wbr>的 4<wbr>–15 秒复杂多<wbr>模态迁移镜头</li></ul></div>
+          <h2 id="新在哪">新<wbr>在<wbr>哪</h2>
+<p>和 MiniMax 之前<wbr>的<wbr>海螺<wbr>（Hailuo）<wbr>01、<wbr>02 系列<wbr>相比：</p>
 <ul>
-<li><strong>一个模型打通多种任务</strong>：以前做视频要分别用文生视频、图生视频、首尾帧、角色参考、运动参考等好几个专门模型，H3 把这些统一成一个模型，直接用自然语言描述&quot;参考素材和目标画面的关系&quot;就行。</li>
-<li><strong>原生立体声</strong>：生成的视频自带同步立体声，不需要额外的配音步骤。</li>
-<li><strong>原生多镜头</strong>：预训练阶段就包含多镜头数据，天然支持一条视频里有好几个镜头。</li>
-<li><strong>2K 直出</strong>：靠模型自己对低分辨率结果做&quot;上下文内重生成&quot;，而不是外挂一个超分模块，官方说这样能找回小字、细节这类传统超分找不回的内容。</li>
+<li><strong>一个<wbr>模型<wbr>打通<wbr>多种<wbr>任务</strong>：<wbr>以前<wbr>做视频要<wbr>分别<wbr>用<wbr>文生<wbr>视频、<wbr>图<wbr>生<wbr>视频、<wbr>首尾帧、<wbr>角色<wbr>参考、<wbr>运动<wbr>参考<wbr>等好<wbr>几个<wbr>专门<wbr>模型，<wbr>H3 把<wbr>这些<wbr>统一成<wbr>一个<wbr>模型，<wbr>直接<wbr>用<wbr>自然<wbr>语言描述<wbr>&quot;<wbr>参考<wbr>素材和<wbr>目标<wbr>画面<wbr>的<wbr>关系&quot;<wbr>就行。</li>
+<li><strong>原生<wbr>立体<wbr>声</strong>：<wbr>生成<wbr>的<wbr>视频<wbr>自带同步<wbr>立体<wbr>声，<wbr>不需要<wbr>额外<wbr>的<wbr>配音<wbr>步骤。</li>
+<li><strong>原生<wbr>多<wbr>镜头</strong>：<wbr>预训练阶段<wbr>就<wbr>包含<wbr>多镜头<wbr>数据，<wbr>天然<wbr>支持<wbr>一条<wbr>视频<wbr>里<wbr>有<wbr>好<wbr>几个<wbr>镜头。</li>
+<li><strong>2K 直出</strong>：<wbr>靠模型<wbr>自己<wbr>对<wbr>低分辨率<wbr>结果<wbr>做&quot;<wbr>上下文内<wbr>重生成&quot;，<wbr>而不是<wbr>外挂<wbr>一个<wbr>超分<wbr>模块，<wbr>官方<wbr>说<wbr>这样<wbr>能<wbr>找回<wbr>小字、<wbr>细节<wbr>这类传统<wbr>超分找<wbr>不回<wbr>的<wbr>内容。</li>
 </ul>
-<h2 id="适合做什么">适合做什么</h2>
+<h2 id="适合做什么">适合<wbr>做<wbr>什么</h2>
 <ul>
-<li>片头字幕、产品官网视频、动态海报这类需要精致收尾的短内容。</li>
-<li>广告和电商场景：官方明确把这两类列为 H3 的目标用例。</li>
-<li>需要把参考视频的运镜、参考图里的角色、参考音频的声音混在一起用的复杂创作。</li>
+<li>片头<wbr>字幕、<wbr>产品<wbr>官网视频、<wbr>动态<wbr>海报<wbr>这类<wbr>需要<wbr>精致<wbr>收尾<wbr>的<wbr>短内容。</li>
+<li>广告<wbr>和<wbr>电商<wbr>场景：<wbr>官方明确<wbr>把这两类<wbr>列为 H3 的<wbr>目标<wbr>用例。</li>
+<li>需要把<wbr>参考<wbr>视频<wbr>的<wbr>运镜、<wbr>参考<wbr>图<wbr>里<wbr>的<wbr>角色、<wbr>参考<wbr>音频<wbr>的<wbr>声音<wbr>混<wbr>在一起<wbr>用<wbr>的<wbr>复杂<wbr>创作。</li>
 </ul>
-<h2 id="提示词要点">提示词要点</h2>
+<h2 id="提示词要点">提示<wbr>词<wbr>要点</h2>
 <ul>
-<li><strong>直接用一句话描述参考素材之间的关系</strong>，比如&quot;参照视频 1 的运镜，让图片 2 里的角色对口型唱音频 3&quot;，不用套固定任务模板。</li>
-<li><strong>纯文生视频要指定比例</strong>（不支持自适应），参考模式下比例可以留空走自适应。</li>
-<li><strong>用方括号写运镜指令</strong>，比如 [推镜]、[拉镜]，加在关键描述后面控制镜头运动。</li>
-<li><strong>参考素材分三类各有上限</strong>：参考图最多 9 张、参考视频最多 3 段（每段 2–15 秒，合计不超过 15 秒）、参考音频最多 3 段（合计不超过 15 秒），三类素材总数不超过 12 个。</li>
-<li><strong>拿不准复杂提示词怎么写，可以先过一遍官方的 H3-Context-IR 接口</strong>，把描述扩写成更详细的结构化提示词，再拿去生成视频。</li>
-<li><strong>提示词最长 7000 字符</strong>，比大多数视频模型的上限宽松，可以写得更具体。</li>
+<li><strong>直接用<wbr>一句话<wbr>描述<wbr>参考素材之间<wbr>的<wbr>关系</strong>，<wbr>比如&quot;<wbr>参照视频 1 的<wbr>运镜，<wbr>让<wbr>图片 2 里<wbr>的<wbr>角色<wbr>对<wbr>口型<wbr>唱音频 3&quot;，<wbr>不用套<wbr>固定<wbr>任务<wbr>模板。</li>
+<li><strong>纯文生<wbr>视频要<wbr>指定<wbr>比例</strong><wbr>（不<wbr>支持<wbr>自适应），<wbr>参考<wbr>模式<wbr>下比例<wbr>可以<wbr>留空<wbr>走自<wbr>适应。</li>
+<li><strong>用<wbr>方括号<wbr>写运镜<wbr>指令</strong>，<wbr>比如 [推镜]、<wbr>[拉镜]，<wbr>加<wbr>在<wbr>关键<wbr>描述<wbr>后面<wbr>控制镜头<wbr>运动。</li>
+<li><strong>参考素材分三类<wbr>各有<wbr>上限</strong>：<wbr>参考图<wbr>最多 9 张、<wbr>参考视频<wbr>最多 3 段<wbr>（每段 2–15 秒，<wbr>合计<wbr>不<wbr>超过 15 秒）、<wbr>参考音频<wbr>最多 3 段<wbr>（合计不<wbr>超过 15 秒），<wbr>三类<wbr>素材总数<wbr>不<wbr>超过 12 个。</li>
+<li><strong>拿不准复杂<wbr>提示<wbr>词<wbr>怎么<wbr>写，<wbr>可以<wbr>先过<wbr>一遍<wbr>官方<wbr>的 H3-<wbr>Context-IR 接口</strong>，<wbr>把<wbr>描述<wbr>扩写成更<wbr>详细<wbr>的<wbr>结构<wbr>化<wbr>提示<wbr>词，<wbr>再拿去<wbr>生成视频。</li>
+<li><strong>提示<wbr>词<wbr>最长 7000 字符</strong>，<wbr>比大多数<wbr>视频<wbr>模型<wbr>的<wbr>上限<wbr>宽松，<wbr>可以<wbr>写得<wbr>更<wbr>具体。</li>
 </ul>
 <pre><code class="language-text">文生视频，16:9，2K，10 秒。
 参照参考视频 1 的希区柯克式变焦运镜，让参考图 2 里的女孩对口型唱参考音频 3 的旋律。
@@ -750,9 +750,9 @@ non_diegetic_music: Upbeat driving indie-rock synth bassline.</pre>
 </code></pre>
 <h2 id="已知限制">已知限制</h2>
 <ul>
-<li>官方在发布时坦言：模型的多模态理解能力还有提升空间。</li>
-<li>官方也提到，当前模型规模还限制了部分能力的发挥，一些场景下的画面细节还能再打磨。</li>
-<li>首尾帧模式和多模态参考模式不能在同一次请求里混用。</li>
+<li>官方<wbr>在<wbr>发布<wbr>时<wbr>坦言：<wbr>模型<wbr>的<wbr>多模<wbr>态理解能力<wbr>还有<wbr>提升<wbr>空间。</li>
+<li>官方<wbr>也<wbr>提到，<wbr>当前<wbr>模型<wbr>规模<wbr>还限制<wbr>了<wbr>部分<wbr>能力<wbr>的<wbr>发挥，<wbr>一些<wbr>场景下<wbr>的<wbr>画面<wbr>细节<wbr>还能<wbr>再<wbr>打磨。</li>
+<li>首尾帧<wbr>模式<wbr>和<wbr>多模<wbr>态<wbr>参考模式<wbr>不能<wbr>在<wbr>同一次<wbr>请求<wbr>里<wbr>混用。</li>
 </ul>
 
         </article>
@@ -764,8 +764,8 @@ non_diegetic_music: Upbeat driving indie-rock synth bassline.</pre>
 <section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
   <div class="mp-band-inner">
     <div class="mp-band-copy">
-      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里用 MiniMax H3 做一条片子</h2>
-      <p class="mp-band-sub">下载 → 填 APIMart Key → 在画布里选 MiniMax H3。开源，不收订阅费。</p>
+      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里<wbr>用 MiniMax H3 做<wbr>一条<wbr>片子</h2>
+      <p class="mp-band-sub">下载 → 填 APIMart Key → 在<wbr>画布<wbr>里<wbr>选 MiniMax H3。<wbr>开源，<wbr>不收订阅费。</p>
     </div>
     <div class="mp-band-actions">
       <a class="mp-pill is-primary" data-download-nomi href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 macOS 版</a>
@@ -773,10 +773,10 @@ non_diegetic_music: Upbeat driving indie-rock synth bassline.</pre>
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://www.minimax.io/blog/minimax-h3" target="_blank" rel="noreferrer">MiniMax H3：An Open Model Breaking the Boundaries Between Tasks and Modalities（MiniMax 官方博客，2026-07-31）</a> · <a href="https://huggingface.co/MiniMaxAI/MiniMax-H3" target="_blank" rel="noreferrer">MiniMax H3 开源仓库与技术指标（Hugging Face）</a> · <a href="https://platform.minimax.io/docs/guides/video-generation" target="_blank" rel="noreferrer">Video Generation（MiniMax 官方 API 文档）</a> · <a href="https://docs.kie.ai/market/minimax-h3/text-to-video" target="_blank" rel="noreferrer">MiniMax H3 接口文档（Kie.ai）</a> · <a href="https://artificialanalysis.ai/video/leaderboard/text-to-video" target="_blank" rel="noreferrer">Artificial Analysis Video Text-to-Video 排行榜</a> · <a href="https://artificialanalysis.ai/video/leaderboard/image-to-video" target="_blank" rel="noreferrer">Artificial Analysis Video Image-to-Video 排行榜</a> · <a href="https://artificialanalysis.ai/video/leaderboard/video-editing" target="_blank" rel="noreferrer">Artificial Analysis Video Editing 排行榜</a> · <a href="https://higgsfield.ai/arena/video" target="_blank" rel="noreferrer">Higgsfield Video Arena 排行榜</a> · <a href="https://apimart.ai/zh/model/minimax-h3" target="_blank" rel="noreferrer">APIMart 模型价格页</a> · <a href="https://github.com/SkyNotSilent/awesome-MiniMax-H3-cases" target="_blank" rel="noreferrer">SkyNotSilent/awesome-MiniMax-H3-cases</a> · 各作品原帖。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处<wbr>（核对于 2026-12-12）：<a href="https://www.minimax.io/blog/minimax-h3" target="_blank" rel="noreferrer"><wbr>MiniMax H3：<wbr>An Open Model Breaking the Boundaries Between Tasks and Modalities<wbr>（MiniMax 官方<wbr>博客，<wbr>2026-07<wbr>-31）</a> · <a href="https://huggingface.co/MiniMaxAI/MiniMax-H3" target="_blank" rel="noreferrer">MiniMax H3 开源仓库<wbr>与<wbr>技术<wbr>指标<wbr>（Hugging Face）</a> · <a href="https://platform.minimax.io/docs/guides/video-generation" target="_blank" rel="noreferrer">Video Generation<wbr>（MiniMax 官方 API 文档）</a> · <a href="https://docs.kie.ai/market/minimax-h3/text-to-video" target="_blank" rel="noreferrer">MiniMax H3 接口文档<wbr>（Kie.ai）</a> · <a href="https://artificialanalysis.ai/video/leaderboard/text-to-video" target="_blank" rel="noreferrer">Artificial Analysis Video Text-to-Video 排行榜</a> · <a href="https://artificialanalysis.ai/video/leaderboard/image-to-video" target="_blank" rel="noreferrer">Artificial Analysis Video Image-to-Video 排行榜</a> · <a href="https://artificialanalysis.ai/video/leaderboard/video-editing" target="_blank" rel="noreferrer">Artificial Analysis Video Editing 排行榜</a> · <a href="https://higgsfield.ai/arena/video" target="_blank" rel="noreferrer">Higgsfield Video Arena 排行榜</a> · <a href="https://apimart.ai/zh/model/minimax-h3" target="_blank" rel="noreferrer">APIMart 模型<wbr>价格页</a> · <a href="https://github.com/SkyNotSilent/awesome-MiniMax-H3-cases" target="_blank" rel="noreferrer">SkyNotSilent/awesome-MiniMax-H3-cases</a> · 各作品原帖。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
-  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>
+  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费<wbr>下载</a>
   <a class="mp-phone-gh" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
 </div>
 </main>
@@ -786,12 +786,12 @@ non_diegetic_music: Upbeat driving indie-rock synth bassline.</pre>
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -803,23 +803,23 @@ non_diegetic_music: Upbeat driving indie-rock synth bassline.</pre>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

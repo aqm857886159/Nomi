@@ -83,6 +83,7 @@ export function visibleText(html) {
     bodyOnly
       .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
       .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<wbr\s*\/?>/gi, '') // 词边界断点不是文字，也不是空格
       .replace(/<[^>]+>/g, ' '),
   ).replace(/\s+/g, ' ').trim()
 }

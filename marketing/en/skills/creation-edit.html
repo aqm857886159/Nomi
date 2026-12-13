@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#workflow">Workflow</a></li><li><span aria-current="page">Document editing</span></li></ol></nav>
-    <p class="eyebrow">Skills · Workflow</p>
+    <p class="eyebrow">Skills · Workflow</p>
     <h1 class="display lib-title"><span>Document editing</span></h1>
     <p class="lede">Read, append and revise the current creation document.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -558,23 +558,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#用途">用途</a></li><li><a href="#工具">工具</a></li><li><a href="#流程">流程</a></li><li><a href="#注意事项">注意事项</a></li><li><a href="#示例">示例</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><h2 id="用途">用途</h2>
-<p>对创作区文档进行读取、追加或替换操作。</p>
+<p>对<wbr>创作<wbr>区文档<wbr>进行<wbr>读取、<wbr>追加<wbr>或<wbr>替换<wbr>操作。</p>
 <h2 id="工具">工具</h2>
 <p><code>read_script</code>, <code>write_script</code></p>
 <h2 id="流程">流程</h2>
 <ol>
-<li><p><strong>读取文档</strong>：先调用 <code>read_script</code> 获取当前全文内容与光标位置。</p>
+<li><p><strong>读<wbr>取<wbr>文档</strong>：<wbr>先调用 <code>read_script</code> 获取当前<wbr>全文内容<wbr>与<wbr>光标位置。</p>
 </li>
-<li><p><strong>判断写入方式</strong>：</p>
+<li><p><strong>判断<wbr>写入方式</strong>：</p>
 <ul>
-<li>用户要求续写/补充 → 追加到文档末尾（<code>append</code>）。</li>
-<li>用户要求改写/替换选中内容 → 替换指定范围（<code>replace</code>）。</li>
-<li>用户要求全量重写 → 替换全文（<code>replace_all</code>）。</li>
+<li>用户<wbr>要求续<wbr>写/补充 → 追加<wbr>到<wbr>文档<wbr>末尾<wbr>（<code>append</code>）。</li>
+<li>用户<wbr>要求<wbr>改写/替换选<wbr>中<wbr>内容 → 替换<wbr>指定<wbr>范围<wbr>（<code>replace</code>）。</li>
+<li>用户<wbr>要求<wbr>全量<wbr>重写 → 替换<wbr>全文<wbr>（<code>replace_all</code>）。</li>
 </ul>
 </li>
-<li><p><strong>调用写入</strong>：调用 <code>write_script</code>，传入操作类型与内容，不要在 <code>content</code> 中混入操作说明。</p>
+<li><p><strong>调用<wbr>写入</strong>：<wbr>调用 <code>write_script</code>，<wbr>传入<wbr>操作类型<wbr>与<wbr>内容，<wbr>不要<wbr>在 <code>content</code> 中<wbr>混入<wbr>操作<wbr>说明。</p>
 </li>
-<li><p><strong>分镜描述格式</strong>（当内容为分镜时）：</p>
+<li><p><strong>分镜<wbr>描述<wbr>格式</strong><wbr>（当内容<wbr>为<wbr>分镜<wbr>时）：</p>
 <pre><code>镜头 {N}｜{景别}｜{时长}s
 {画面描述，一句话，含主体/动作/场景}
 </code></pre>
@@ -582,9 +582,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </ol>
 <h2 id="注意事项">注意事项</h2>
 <ul>
-<li>必须先读取再写入，禁止盲目覆盖。</li>
-<li><code>content</code> 只放正文，不加使用说明或标注。</li>
-<li>不确定写入位置时，先向用户确认，不要猜测。</li>
+<li>必须<wbr>先读取<wbr>再<wbr>写入，<wbr>禁止<wbr>盲目覆盖。</li>
+<li><code>content</code> 只放<wbr>正文，<wbr>不加<wbr>使用<wbr>说明<wbr>或<wbr>标注。</li>
+<li>不<wbr>确定<wbr>写入位置<wbr>时，<wbr>先向<wbr>用户<wbr>确认，<wbr>不要<wbr>猜测。</li>
 </ul>
 <h2 id="示例">示例</h2>
 <ul>
@@ -593,7 +593,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/creation-edit/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/creation-edit/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -691,7 +691,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -714,14 +714,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/creation-edit" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/creation-edit" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -730,7 +730,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-prompts">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts" aria-current="page">提示词</a>
+      <a href="/prompts" aria-current="page">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/prompts/collections/evolink-gpt-image-2" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,11 +534,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/prompts">提示词库</a></li><li><span aria-current="page">GPT Image 2</span></li></ol></nav>
-    <p class="eyebrow">开源提示词合集</p>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/prompts">提示<wbr>词<wbr>库</a></li><li><span aria-current="page">GPT Image 2</span></li></ol></nav>
+    <p class="eyebrow">开源<wbr>提示<wbr>词<wbr>合集</p>
     <h1 class="display lib-title"><span>GPT Image 2</span><em>30 条</em></h1>
-    <p class="lede">下面是 GPT Image 2 合集里 Nomi 自带的那一部分。原仓库还在更新，Nomi 里会在线拉取最新的。</p>
-    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a><a class="button quiet" href="/quickstart">看快速上手</a></div>
+    <p class="lede">下面<wbr>是 GPT Image 2 合集里 Nomi 自带<wbr>的<wbr>那一部分。<wbr>原仓库<wbr>还在<wbr>更新，<wbr>Nomi 里<wbr>会<wbr>在线拉取<wbr>最新<wbr>的。</p>
+    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a><a class="button quiet" href="/quickstart"><wbr>看<wbr>快速上手</a></div>
     
   </div>
 </section>
@@ -550,17 +550,17 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </dl></aside>
     <div class="collection-list"><article class="collection-entry" id="p1">
   <h3>E-commerce Main Image - Miniature Diorama Skincare Advertisement</h3>
-  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-1">A hyper-realistic miniature diorama product advertisement featuring an oversized luxury skincare pump bottle labeled "LUXEVEIL Skin Science - Radiance Nourishing Body Lotion" in cream/beige with a polished gold pump top, placed on a circular platform. Tiny figurine construction workers dressed in yellow coveralls and white hard hats swarm around the bottle climbing scaffolding, painting the bottle with rollers, operating a tower crane, working near industrial tanks and pipework, and unloading a miniature flatbed truck. The scene includes metal scaffolding structures, industrial silos, orange traffic cones, wooden barricades, and storage barrels. The overall color palette is warm beige, cream, gold, and mustard yellow. Studio photography style with soft diffused lighting, no shadows, clean beige background. The concept metaphorically shows workers "crafting" or "building" the perfect lotion. Tilt-shift miniature aesthetic, ultra-detailed, commercial product photography, 8K resolution, photorealistic CGI render.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-1">A hyper-realistic miniature diorama product advertisement featuring an oversized luxury skincare pump bottle labeled "LUXEVEIL Skin Science - Radiance Nourishing Body Lotion" in cream/beige with a polished gold pump top, placed on a circular platform. Tiny figurine construction workers dressed in yellow coveralls and white hard hats swarm around the bottle climbing scaffolding, painting the bottle with rollers, operating a tower crane, working near industrial tanks and pipework, and unloading a miniature flatbed truck. The scene includes metal scaffolding structures, industrial silos, orange traffic cones, wooden barricades, and storage barrels. The overall color palette is warm beige, cream, gold, and mustard yellow. Studio photography style with soft diffused lighting, no shadows, clean beige background. The concept metaphorically shows workers "crafting" or "building" the perfect lotion. Tilt-shift miniature aesthetic, ultra-detailed, commercial product photography, 8K resolution, photorealistic CGI render.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-1"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p2">
   <h3>E-commerce Main Image - 9-Panel Product TVC Storyboard</h3>
-  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-2">Using the provided reference image, transform the single casual product photo into a polished e-commerce TVC storyboard board for a <mark class="slot">{argument name="video duration" default="15-second"}</mark> ad in a <mark class="slot">{argument name="aspect ratio" default="9:16"}</mark> vertical format, presented as a 9-panel grid. Keep the same blue-and-white ceramic ashtray as the product base, but restage it across cinematic advertising shots with warm premium lighting, shallow depth of field, and a refined lifestyle desktop environment. Add a dark storyboard layout with Chinese titles and timing for each panel. Include exactly 9 scenes: 1) environment-establishing wide shot with desk, books, window, and the product placed in context; 2) hero product medium shot on the table; 3) extreme close-up of the blue floral craftsmanship pattern; 4) use case showing a hand placing a cigarette into the ashtray with visible smoke; 5) top-down capacity display showing multiple cigarette butts inside; 6) cleaning scene under running water in a sink with a hand holding the product; 7) bottom-detail close-up showing the underside and anti-slip pads; 8) mood/lifestyle scene at night with the product on a desk, smoke rising, and ambient lamp light; 9) brand closing frame with the product as the hero plus Chinese marketing text. Add the overall header text "产品TVC分镜脚本(15秒 / 9:16竖屏 / 9宫格)" and a product subtitle naming it <mark class="slot">{argument name="product name" default="青花瓷烟灰缸"}</mark>. Give each of the 9 panels a Chinese scene title and timestamp, plus small descriptive Chinese copy beneath each image in the style of a professional commercial shot list. Use premium, realistic commercial photography throughout, consistent product identity, elegant Chinese aesthetic, and a clean high-end storyboard presentation.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-2">Using the provided reference image, transform the single casual product photo into a polished e-commerce TVC storyboard board for a <mark class="slot">{argument name="video duration" default="15-second"}</mark> ad in a <mark class="slot">{argument name="aspect ratio" default="9:16"}</mark> vertical format, presented as a 9-panel grid. Keep the same blue-and-white ceramic ashtray as the product base, but restage it across cinematic advertising shots with warm premium lighting, shallow depth of field, and a refined lifestyle desktop environment. Add a dark storyboard layout with Chinese titles and timing for each panel. Include exactly 9 scenes: 1) environment-establishing wide shot with desk, books, window, and the product placed in context; 2) hero product medium shot on the table; 3) extreme close-up of the blue floral craftsmanship pattern; 4) use case showing a hand placing a cigarette into the ashtray with visible smoke; 5) top-down capacity display showing multiple cigarette butts inside; 6) cleaning scene under running water in a sink with a hand holding the product; 7) bottom-detail close-up showing the underside and anti-slip pads; 8) mood/lifestyle scene at night with the product on a desk, smoke rising, and ambient lamp light; 9) brand closing frame with the product as the hero plus Chinese marketing text. Add the overall header text "产品TVC分镜脚本(15秒 / 9:16竖屏 / 9宫格)" and a product subtitle naming it <mark class="slot">{argument name="product name" default="青花瓷烟灰缸"}</mark>. Give each of the 9 panels a Chinese scene title and timestamp, plus small descriptive Chinese copy beneath each image in the style of a professional commercial shot list. Use premium, realistic commercial photography throughout, consistent product identity, elegant Chinese aesthetic, and a clean high-end storyboard presentation.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-2"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p3">
   <h3>Burger hero image plus 9-cell ad storyboard</h3>
   <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-3">Prompt 1: Create a cinematic hero image of a gourmet cheeseburger on a dark stone surface with glossy brioche bun, melted cheese, crisp lettuce, tomato, grilled patty, sauce, realistic texture, appetizing steam, warm side light, shallow depth of field, premium food commercial style, no text/logos/watermark.
 
-Prompt 2: Create a 9-cell hybrid keyframe-to-transition storyboard sheet for a 15-second gourmet burger ad, moving from empty surface to ingredient assembly to final macro hero shot. Use large S cells and smaller T cells, motion arrows, ghosted ingredient positions, steam, sauce trails, and camera push-in icons. Style: premium food commercial, warm lighting, rich texture, appetizing, cinematic, minimal labels only. No logos, no watermark.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-3"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+Prompt 2: Create a 9-cell hybrid keyframe-to-transition storyboard sheet for a 15-second gourmet burger ad, moving from empty surface to ingredient assembly to final macro hero shot. Use large S cells and smaller T cells, motion arrows, ghosted ingredient positions, steam, sauce trails, and camera push-in icons. Style: premium food commercial, warm lighting, rich texture, appetizing, cinematic, minimal labels only. No logos, no watermark.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-3"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p4">
   <h3>Döner Commercial Food Photography Set</h3>
@@ -580,19 +580,19 @@ Scene 5, Rotating spit close-up: Extreme close-up of vertical döner tower on sp
 
 Scene 6, Overhead plate explosion: Top-down view, all ingredients bursting upward in circular pattern, döner slices, french fries, grilled peppers and tomatoes, fresh parsley, sumac, lemon wedges, sauce droplets spraying, elements at varying heights with some rotating. Deep burgundy red background with vignette.
 
-Global: controlled studio lighting emphasizing meat texture and char marks, shallow to medium depth of field, rich contrast, warm savory tones, natural shine, appetizing color grading. No text, logos, people, hands, cartoon style, or plastic-looking food.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-4"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+Global: controlled studio lighting emphasizing meat texture and char marks, shallow to medium depth of field, rich contrast, warm savory tones, natural shine, appetizing color grading. No text, logos, people, hands, cartoon style, or plastic-looking food.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-4"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p5">
   <h3>3D Pixel Food Transformation</h3>
   <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-5">A minimalist food photograph featuring a single [FOOD] on a clean matte white surface, caught mid-transformation into a 3D pixel art style. The left half is perfectly photorealistic while the right half dissolves into large floating geometric cubes, each cube exposing the food's vibrant colors, textures, and inner details. Soft studio lighting, gentle shadows, shallow depth of field, hyperrealistic meets geometric abstraction, subtle motion blur on the cubes. High resolution cinematic close-up composition.
 
-Full prompt:</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-5"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+Full prompt:</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-5"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p6">
   <h3>Ancient Palace Perfume Ad</h3>
   <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-6">Full prompt:
 
-Ancient Chinese palace perfume advertisement inspired by the legendary dancer Zhao Feiyan. A bronze bottle with gold-inlaid twisting lotus vines. Mysterious, cold, and haunting imperial harem atmosphere. Vertical portrait format, 9:16 ratio.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-6"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+Ancient Chinese palace perfume advertisement inspired by the legendary dancer Zhao Feiyan. A bronze bottle with gold-inlaid twisting lotus vines. Mysterious, cold, and haunting imperial harem atmosphere. Vertical portrait format, 9:16 ratio.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-6"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p7">
   <h3>Plush Soda Can Product Shot</h3>
@@ -604,7 +604,7 @@ Pop Art and Memphis-inspired style, vibrant and premium at the same time.
 
 Crisp studio lighting that highlights every fiber, the plush texture, and the tactile softness of the material.
 
-Razor-sharp focus, vivid color saturation, clean shadows, sleek commercial product photography, minimalist composition, ultra-high resolution.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-7"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+Razor-sharp focus, vivid color saturation, clean shadows, sleek commercial product photography, minimalist composition, ultra-high resolution.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-7"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p8">
   <h3>VOLT Goal Celebration Ad</h3>
@@ -612,12 +612,12 @@ Razor-sharp focus, vivid color saturation, clean shadows, sleek commercial produ
 A high-energy commercial product advertisement for VOLT Energy Drink. A beautiful young woman in her mid-20s, wearing a green and white football jersey, is caught in a euphoric goal celebration — arms wide open, head thrown back, screaming with pure joy. She is holding a sleek VOLT Energy Drink can in one raised hand, electric blue liquid splashing dramatically around it. Stadium packed with roaring fans, golden confetti raining down, floodlights blazing. Bold text "FEEL THE VOLT" in electric yellow. Cinematic lighting, photorealistic commercial quality, 9:16 vertical format.
 
 Prompt 2:
-A beautiful young woman in a green and white football jersey is sitting in a packed stadium, casually drinking from a sleek VOLT Energy Drink can. Suddenly a goal is scored — she explodes into euphoric celebration, jumping up, arms wide open, screaming with pure joy, still holding the VOLT can high in the air. Electric blue liquid splashes dramatically around the can in slow motion. Golden confetti rains down from above. Camera starts wide on stadium, pushes in close on her face mid-celebration, then pulls back to reveal VOLT can glowing with electric blue energy trails and sparks. Bold text "FEEL THE VOLT" flashes on screen at the end. Sound: stadium ambient noise building → crowd erupting into massive roar at goal moment → electric bass hit when VOLT can is revealed → crowd cheer fading out. Cinematic quality, slow-motion moments mixed with real-time, 9:16 vertical format, 15 seconds.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-8"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+A beautiful young woman in a green and white football jersey is sitting in a packed stadium, casually drinking from a sleek VOLT Energy Drink can. Suddenly a goal is scored — she explodes into euphoric celebration, jumping up, arms wide open, screaming with pure joy, still holding the VOLT can high in the air. Electric blue liquid splashes dramatically around the can in slow motion. Golden confetti rains down from above. Camera starts wide on stadium, pushes in close on her face mid-celebration, then pulls back to reveal VOLT can glowing with electric blue energy trails and sparks. Bold text "FEEL THE VOLT" flashes on screen at the end. Sound: stadium ambient noise building → crowd erupting into massive roar at goal moment → electric bass hit when VOLT can is revealed → crowd cheer fading out. Cinematic quality, slow-motion moments mixed with real-time, 9:16 vertical format, 15 seconds.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-8"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p9">
   <h3>Lightning Storm Supercar Ad</h3>
   <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-9">Sports Car Made of Lightning
-Prompt: Supercar emerging from a storm cloud, body formed entirely from blue lightning bolts, wet reflective road, thunder exploding in background, cinematic action advertising, high-speed energy trails, ultra-detailed automotive render, luxury commercial photography, 8K.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-9"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+Prompt: Supercar emerging from a storm cloud, body formed entirely from blue lightning bolts, wet reflective road, thunder exploding in background, cinematic action advertising, high-speed energy trails, ultra-detailed automotive render, luxury commercial photography, 8K.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-9"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p10">
   <h3>Luxury Jewelry Contrast Campaign</h3>
@@ -637,11 +637,11 @@ Lighting should be cinematic and refined, with soft directional light, controlle
 
 The final image should feel like a world-class luxury editorial ad from a top creative studio: visually bold, highly refined, emotionally captivating, and far beyond ordinary product photography.
 
-Avoid repeated concepts, repeated props, repeated backgrounds, flat lighting, weak framing, visual clutter, cheap styling, generic catalog presentation, text, watermark, and logos.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-10"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+Avoid repeated concepts, repeated props, repeated backgrounds, flat lighting, weak framing, visual clutter, cheap styling, generic catalog presentation, text, watermark, and logos.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-10"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p11">
   <h3>Miniature Brand Universe Shoe</h3>
-  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-11">A high-performance running shoe transformed into a miniature brand universe. The shoe is the hero character, surrounded by floating speed trails, miniature running tracks, energetic mascot companions, stopwatch icons, clouds, and dynamic sports-inspired elements. Oversized bold typography integrated into the scene. Clean commercial 3D rendering, pastel orange, white, and gray color palette derived from the product, premium packaging aesthetics, soft gloss, graphic backgrounds, floating platforms, collectible toy-like charm. Modern consumer branding, cute yet premium, highly shareable social-media campaign visual, rich detail, centered composition, studio quality.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-11"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-11">A high-performance running shoe transformed into a miniature brand universe. The shoe is the hero character, surrounded by floating speed trails, miniature running tracks, energetic mascot companions, stopwatch icons, clouds, and dynamic sports-inspired elements. Oversized bold typography integrated into the scene. Clean commercial 3D rendering, pastel orange, white, and gray color palette derived from the product, premium packaging aesthetics, soft gloss, graphic backgrounds, floating platforms, collectible toy-like charm. Modern consumer branding, cute yet premium, highly shareable social-media campaign visual, rich detail, centered composition, studio quality.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-11"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p12">
   <h3>Romantic Smartphone Couple Scene Product Shot</h3>
@@ -665,13 +665,13 @@ Aspect ratio: 1:1 square composition.
 
 Negative prompt:
 
-Distorted hands, extra fingers, broken anatomy, duplicated limbs, unrealistic reflections, blurry faces, messy composition, unreadable UI, fake lighting, harsh shadows, low resolution, overexposed highlights, warped phones, text errors, AI artifacts, plastic skin, unnatural facial expressions.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-12"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+Distorted hands, extra fingers, broken anatomy, duplicated limbs, unrealistic reflections, blurry faces, messy composition, unreadable UI, fake lighting, harsh shadows, low resolution, overexposed highlights, warped phones, text errors, AI artifacts, plastic skin, unnatural facial expressions.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-12"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p13">
   <h3>Floral Serum Product Shot</h3>
   <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-13">Minimalist studio product photography, a small transparent glass facial oil dropper bottle with a black rubber pipette cap, containing pale pink serum with suspended dried pink floral elements, centered on a natural raw wooden block with visible grain and split texture. Tall matte white skincare box on the left labeled "HUILE ÉCLAT VISAGE" with clean black typography and subtle logo near the bottom. Clear cylindrical glass vase on the right filled with water and thin stems of dried pink gypsophila extending upward. Composition rests on a smooth matte pastel pink surface against a matching seamless pink studio background. Strong directional soft light from the left casts long natural-style shadows of the flowers onto the background, with gentle highlights on the glass, subtle reflections on the serum bottle, and soft texture on the wooden block. Straight-on tabletop camera angle, all objects in sharp focus. Color palette: blush pink, soft rose, warm light wood, clean white, transparent glass. Premium Scandinavian minimalist skincare aesthetic, ultra-realistic, studio-grade.
 
-full prompt:</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-13"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+full prompt:</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-13"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p14">
   <h3>Ingredient Callout Ice Cream Ad</h3>
@@ -783,23 +783,23 @@ full prompt:</pre><button class="copy-button" type="button" data-copy="prompt-ev
     "commercial product render",
     "clean studio composition"
   ]
-}</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-14"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+}</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-14"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p15">
   <h3>Spicy Chili Chutney Product Shot</h3>
-  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-15">Overhead shot of a glass jar of spicy tomato chili chutney on a dark stone surface, surrounded by whole red tomatoes, tomato halves, fresh red chili peppers, black peppercorns, and a small wooden bowl with chutney and a spoon. Warm earthy backdrop, soft directional light, deep rich shadows, high contrast, clean minimal styling, commercial product photography, ultra-detailed, 4K.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-15"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-15">Overhead shot of a glass jar of spicy tomato chili chutney on a dark stone surface, surrounded by whole red tomatoes, tomato halves, fresh red chili peppers, black peppercorns, and a small wooden bowl with chutney and a spoon. Warm earthy backdrop, soft directional light, deep rich shadows, high contrast, clean minimal styling, commercial product photography, ultra-detailed, 4K.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-15"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p16">
   <h3>Levitating Food Photography Set</h3>
-  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-16">A professional studio food photography series showcasing deconstructed dishes captured mid-air in dramatic high-speed levitation. Set against a seamless dusty pink backdrop with soft, even studio lighting, the ingredients burst and float in dynamic formations. Featured dishes include a suspended tiramisu with its components (scoops of gelato, ladyfingers, mascarpone cream, and coffee beans) hovering in the air, borscht elements (beets, rye bread slices, fresh herbs) floating above a ceramic bowl of soup resting on a wooden board, and a sourdough toast topped with mashed avocado and a runny poached egg caught mid-split. Fine details like flying crumbs, spice particles, scattered herbs, and liquid droplets should be razor-sharp with a shallow depth of field. Soft shadows fall beneath the main suspended elements.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-16"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-16">A professional studio food photography series showcasing deconstructed dishes captured mid-air in dramatic high-speed levitation. Set against a seamless dusty pink backdrop with soft, even studio lighting, the ingredients burst and float in dynamic formations. Featured dishes include a suspended tiramisu with its components (scoops of gelato, ladyfingers, mascarpone cream, and coffee beans) hovering in the air, borscht elements (beets, rye bread slices, fresh herbs) floating above a ceramic bowl of soup resting on a wooden board, and a sourdough toast topped with mashed avocado and a runny poached egg caught mid-split. Fine details like flying crumbs, spice particles, scattered herbs, and liquid droplets should be razor-sharp with a shallow depth of field. Soft shadows fall beneath the main suspended elements.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-16"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p17">
   <h3>Luxury Chronograph Watch Ad</h3>
-  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-17">A dramatic luxury product advertising image for a motorsport-inspired chronograph wristwatch in a dark studio. Center-left foreground, show a single stainless steel chronograph watch standing upright at a slight three-quarter angle, with a black dial, two red-accent subdials, slim silver hour markers, a tachymeter bezel, and visible crown and pushers on the right side. The watch has a black leather strap with bold red stitching along both edges and a sporty premium finish. To the right of the watch, place one black square presentation box slightly behind it, textured like leather, with red stitching around the lid and a silver embossed eye-shaped logo above the text "NESS STUDIO" and smaller red text "TRACK SURFACE." At the top center of the composition, add the same silver eye logo with the words "NESS STUDIO" and smaller "BY NICOLAS." Across the background, place one oversized blurred word, <mark class="slot">{argument name="headline text" default="PRECISION"}</mark>, in large gray capital letters spanning nearly the full width. The scene is set against a deep black background with cinematic red and white horizontal light streaks crossing behind the products from left to right, suggesting speed and racetrack energy. Use a glossy wet ground plane with reflective texture, catching red highlights and mirrorlike reflections beneath the watch and box. At the bottom center, add the text "CHRONOGRAPH SERIES" in clean white spaced capitals with thin red horizontal lines extending on both sides, and below it smaller red capitals reading <mark class="slot">{argument name="tagline text" default="ALSACE MADE"}</mark>. Color palette: black, charcoal gray, silver steel, vivid racing red, and a touch of white. Lighting should be high-contrast and premium, with crisp specular highlights on the metal case, subtle soft fill on the box, and moody shadows. Overall style: ultra-polished commercial product photography, luxury watch campaign, sharp focus on the products, sleek branding, high-end automotive aesthetic.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-17"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-17">A dramatic luxury product advertising image for a motorsport-inspired chronograph wristwatch in a dark studio. Center-left foreground, show a single stainless steel chronograph watch standing upright at a slight three-quarter angle, with a black dial, two red-accent subdials, slim silver hour markers, a tachymeter bezel, and visible crown and pushers on the right side. The watch has a black leather strap with bold red stitching along both edges and a sporty premium finish. To the right of the watch, place one black square presentation box slightly behind it, textured like leather, with red stitching around the lid and a silver embossed eye-shaped logo above the text "NESS STUDIO" and smaller red text "TRACK SURFACE." At the top center of the composition, add the same silver eye logo with the words "NESS STUDIO" and smaller "BY NICOLAS." Across the background, place one oversized blurred word, <mark class="slot">{argument name="headline text" default="PRECISION"}</mark>, in large gray capital letters spanning nearly the full width. The scene is set against a deep black background with cinematic red and white horizontal light streaks crossing behind the products from left to right, suggesting speed and racetrack energy. Use a glossy wet ground plane with reflective texture, catching red highlights and mirrorlike reflections beneath the watch and box. At the bottom center, add the text "CHRONOGRAPH SERIES" in clean white spaced capitals with thin red horizontal lines extending on both sides, and below it smaller red capitals reading <mark class="slot">{argument name="tagline text" default="ALSACE MADE"}</mark>. Color palette: black, charcoal gray, silver steel, vivid racing red, and a touch of white. Lighting should be high-contrast and premium, with crisp specular highlights on the metal case, subtle soft fill on the box, and moody shadows. Overall style: ultra-polished commercial product photography, luxury watch campaign, sharp focus on the products, sleek branding, high-end automotive aesthetic.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-17"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p18">
   <h3>Luxury chocolate campaign system</h3>
-  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-18">Create a premium, square (1:1) product advertisement for a fictional luxury chocolate brand called Noirvelle Chocolat, inspired by high-end chocolate brands. The ad should feel like a high-end editorial campaign, combining luxury food photography, refined packaging design, and cinematic lighting. Use matte black wrapper, subtle gold foil, elegant serif typography, and realistic product rendering. Generate flavor variants such as Blood Orange Noir, Salted Pistachio Muse, and Raspberry Ember with distinct mood, color palette, ingredients, headline, and supporting copy. Keep the chocolate bar as hero centerpiece with subtle reflections, shallow depth of field, luxury minimalism, and a small CTA: "Shop the drop."</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-18"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-18">Create a premium, square (1:1) product advertisement for a fictional luxury chocolate brand called Noirvelle Chocolat, inspired by high-end chocolate brands. The ad should feel like a high-end editorial campaign, combining luxury food photography, refined packaging design, and cinematic lighting. Use matte black wrapper, subtle gold foil, elegant serif typography, and realistic product rendering. Generate flavor variants such as Blood Orange Noir, Salted Pistachio Muse, and Raspberry Ember with distinct mood, color palette, ingredients, headline, and supporting copy. Keep the chocolate bar as hero centerpiece with subtle reflections, shallow depth of field, luxury minimalism, and a small CTA: "Shop the drop."</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-18"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p19">
   <h3>Surreal Brand World Poster</h3>
@@ -822,7 +822,7 @@ TEXT SYSTEM:
 - CENTER-LEFT: Brand tagline in bold condensed uppercase
 - BOTTOM STRIP: Four feature tags in a row
 
-QUALITY: Unreal Engine render quality, octane lighting, macro lens bokeh on background elements, 8K sharp foreground.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-19"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+QUALITY: Unreal Engine render quality, octane lighting, macro lens bokeh on background elements, 8K sharp foreground.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-19"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p20">
   <h3>Luxury Fragrance Campaign Portrait</h3>
@@ -832,7 +832,7 @@ Dress her in a black satin slip dress with delicate lace trim and a glamorous fa
 
 Include a sleek black perfume bottle inspired by a luxury noir fragrance aesthetic near the foreground. Use refined minimalist typography in a luxury fashion-ad style with dramatic spacing and premium composition. Add a tagline such as: “She doesn’t follow. She leaves a trace.”
 
-The overall mood should feel seductive, mysterious, powerful, feminine, cinematic, timeless, and ultra-luxurious — like a Chanel Coco Noir campaign directed by a Hollywood cinematographer. High detail, photorealistic skin texture, glossy highlights, rich blacks, warm gold accents, magazine-quality fashion photography, 8K luxury editorial finish.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-20"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+The overall mood should feel seductive, mysterious, powerful, feminine, cinematic, timeless, and ultra-luxurious — like a Chanel Coco Noir campaign directed by a Hollywood cinematographer. High detail, photorealistic skin texture, glossy highlights, rich blacks, warm gold accents, magazine-quality fashion photography, 8K luxury editorial finish.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-20"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p21">
   <h3>Berry Splash Cafe Campaign</h3>
@@ -840,7 +840,7 @@ The overall mood should feel seductive, mysterious, powerful, feminine, cinemati
 Create a vibrant lifestyle food ad set inside a colorful, trendy cafe. Show a smiling woman in a bright hot pink blazer seated at a wooden table, lifting a spoon as she eats an acai berry bowl topped with strawberries, blueberries, banana slices, and granola. Keep a clearly branded "Berry Loud" jar on the table. Add playful retro cream bubble-letter typography that reads "BERRY LOUD". Use a tropical cafe interior with hanging plants, warm natural sunlight, a cheerful mood, a bold pink-and-teal palette, shallow depth of field, cinematic food-photography realism, high detail, and a polished commercial campaign finish. Format: vertical 9:16. Quality: ultra realistic, 4k.
 
 Prompt 2:
-Create a dynamic food product advertisement for "Berry Loud" mixed berry blend. Feature an acai smoothie bowl overflowing with strawberries, raspberries, blueberries, blackberries, banana slices, and granola. Surround it with dramatic berry juice splashes and floating fruit frozen midair. Place a branded jar next to the bowl. Use a vivid hot pink background and large retro cream typography that says "NEW DROP BERRY LOUD". Keep the lighting glossy, the composition energetic, the colors vibrant, the textures ultra detailed, and the overall look like a polished studio-shot commercial poster with hyper-realistic food photography and splash-effect motion. Format: vertical 9:16. Quality: 4k.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-21"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+Create a dynamic food product advertisement for "Berry Loud" mixed berry blend. Feature an acai smoothie bowl overflowing with strawberries, raspberries, blueberries, blackberries, banana slices, and granola. Surround it with dramatic berry juice splashes and floating fruit frozen midair. Place a branded jar next to the bowl. Use a vivid hot pink background and large retro cream typography that says "NEW DROP BERRY LOUD". Keep the lighting glossy, the composition energetic, the colors vibrant, the textures ultra detailed, and the overall look like a polished studio-shot commercial poster with hyper-realistic food photography and splash-effect motion. Format: vertical 9:16. Quality: 4k.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-21"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p22">
   <h3>Fast Food Hero Poster</h3>
@@ -849,7 +849,7 @@ WHAT: A towering burger with a charcoal brioche bun, thick Wagyu beef patty with
 FEEL: An atmosphere of "Urban Indulgence." Dark, moody lighting with a single warm amber spotlight. Wisps of real hickory smoke curl around the bun. The texture is hyper-realistic you can see the salt crystals on the crust and the moisture on the heirloom tomato.
 SHOW: The burger is captured in a "deconstructed gravity" moment the top bun is slightly hovering, revealing the internal layers of house-made aioli and pickled red onions.
 TYPOGRAPHY: Integration of ultra-bold, distressed sans-serif typeface overlapping the bottom third of the frame. The text reads "DEFY GRAVITY" in a raw, concrete-texture finish.
-TECHNICAL: 4k resolution, macro photography style, shallow depth of field, neon-noir color grading (deep blacks, warm ambers, and subtle teal highlights).</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-22"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+TECHNICAL: 4k resolution, macro photography style, shallow depth of field, neon-noir color grading (deep blacks, warm ambers, and subtle teal highlights).</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-22"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p23">
   <h3>Matcha Granola Ad Poster</h3>
@@ -863,18 +863,18 @@ High-end commercial breakfast cereal advertisement, pastel pink aesthetic with c
 
 Prompt : (Chocolate Protein Muesli Ad)
 
-Premium protein breakfast food advertisement poster featuring centered pouch package labeled “Chocolate Protein Muesli”, rich brown monochrome theme, surrounded by dark chocolate chunks, almonds, oats, banana slices, milk jug, muesli bowls, scattered ingredients, dramatic warm studio lighting, bold modern headline typography “HIGH PROTEIN BREAKFAST FUEL”, handwritten annotation arrows highlighting benefits, luxury fitness breakfast branding, realistic textures, symmetrical flat lay composition, high-end commercial food photography, strong contrast, healthy energy concept, clean packaging mockup design, ultra-realistic 8k advertising render, cinematic food styling.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-23"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+Premium protein breakfast food advertisement poster featuring centered pouch package labeled “Chocolate Protein Muesli”, rich brown monochrome theme, surrounded by dark chocolate chunks, almonds, oats, banana slices, milk jug, muesli bowls, scattered ingredients, dramatic warm studio lighting, bold modern headline typography “HIGH PROTEIN BREAKFAST FUEL”, handwritten annotation arrows highlighting benefits, luxury fitness breakfast branding, realistic textures, symmetrical flat lay composition, high-end commercial food photography, strong contrast, healthy energy concept, clean packaging mockup design, ultra-realistic 8k advertising render, cinematic food styling.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-23"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p24">
   <h3>Tropical Product Ad Poster</h3>
-  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-24">GPT Image 2 Prompt Create a creative commercial advertising poster for [PRODUCT NAME], a [PRODUCT TYPE], inspired by vibrant tropical product campaigns. Place the product as a large hero object on the center-right with realistic glossy reflections, sharp label details, and premium lighting. Add a stylish model sitting beside or slightly in front of the product, naturally interacting with it by [MODEL ACTION]. The model should look [MOOD], wearing [OUTFIT STYLE], and should not cover the product label.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-24"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-24">GPT Image 2 Prompt Create a creative commercial advertising poster for [PRODUCT NAME], a [PRODUCT TYPE], inspired by vibrant tropical product campaigns. Place the product as a large hero object on the center-right with realistic glossy reflections, sharp label details, and premium lighting. Add a stylish model sitting beside or slightly in front of the product, naturally interacting with it by [MODEL ACTION]. The model should look [MOOD], wearing [OUTFIT STYLE], and should not cover the product label.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-24"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p25">
   <h3>Foam Clogs Ad Poster</h3>
   <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-25">Create a premium vertical 4:5 commercial advertising poster for perforated foam clogs, making the shoes visually central, clean, and instantly legible. Use the uploaded portrait photo only for the woman’s appearance and hairstyle so the final result keeps a similar identity. Preserve face shape, facial features, hairstyle, skin tone, body proportion, and overall temperament only; do not copy the original expression, clothing, background, lighting, or pose. Style her in refined modern summer campaign wardrobe with effortless premium casual energy. Composition: a confident lifestyle fashion portrait with the woman seated or stepping forward in an airy sunlit architectural setting, the clogs clearly visible in the foreground and on-foot, showing their rounded shape, ventilation holes, heel strap, soft matte foam texture, and lightweight comfort. Atmosphere: elevated urban resort, fresh air, clean shadows, soft natural daylight, polished commercial photography, subtle water or glass reflections, crisp product detail, realistic skin texture, premium but approachable. Poster headline: “STEP INTO AIR”. Subtitle: “Lightweight comfort for every city moment.” Use clean modern typography with generous spacing, placed in reserved negative space without covering the face or shoes. No watermark.
 
 Negative Prompt:
-watermark, random text, misspelled headline, garbled letters, logo distortion, low quality, blurry, plastic skin, extra fingers, deformed hands, bad anatomy, overexposed highlights, unrealistic lighting, oversmoothed skin, cheap e-commerce look, AI-generated look, warped clog holes, incorrect shoe structure, melted foam texture, distorted heel strap, mismatched pair, hidden product, product cropped out, cluttered background</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-25"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+watermark, random text, misspelled headline, garbled letters, logo distortion, low quality, blurry, plastic skin, extra fingers, deformed hands, bad anatomy, overexposed highlights, unrealistic lighting, oversmoothed skin, cheap e-commerce look, AI-generated look, warped clog holes, incorrect shoe structure, melted foam texture, distorted heel strap, mismatched pair, hidden product, product cropped out, cluttered background</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-25"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p26">
   <h3>Energy Drink Stadium Ad</h3>
@@ -884,7 +884,7 @@ The can is covered in realistic cold water droplets and condensation, highly det
 
 Background filled with explosive colorful powder smoke clouds in blue, red, orange, green, and yellow bursting dramatically behind the can, combined with glowing football stadium floodlights, floating particles, water splashes, sparks, mist, and bokeh light effects. Dark moody environment with intense contrast and neon glow atmosphere.
 
-Composition centered and symmetrical, low angle hero shot, shallow depth of field, hyper realistic, cinematic color grading, ultra detailed advertising photography, sports branding campaign aesthetic, IMAX quality, 8k resolution, volumetric lighting, premium commercial product render, high energy dynamic mood.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-26"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+Composition centered and symmetrical, low angle hero shot, shallow depth of field, hyper realistic, cinematic color grading, ultra detailed advertising photography, sports branding campaign aesthetic, IMAX quality, 8k resolution, volumetric lighting, premium commercial product render, high energy dynamic mood.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-26"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p27">
   <h3>Showroom Still Life Merch Drop</h3>
@@ -918,7 +918,7 @@ Focal length: 50mm or 85mm. Sharp focus on the merch, gentle background falloff.
 STEP 5: GRAPHIC OVERLAY
 Left-aligned composition:
 - Large, clean white [BRAND NAME] logo placed in the negative space on the left.
-- Beneath the logo, small white text with the brand's official tagline.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-27"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+- Beneath the logo, small white text with the brand's official tagline.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-27"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p28">
   <h3>Adidas Futuristic Drop Ad Poster 9:16</h3>
@@ -951,7 +951,7 @@ Bold oversized headline partially integrated into background. Product name near 
 
 Style: Ultra-detailed hyper-realistic product photography, cinematic studio lighting, premium advertising aesthetics, sharp focus, rich textures, subtle atmosphere, dynamic motion energy, high-end commercial poster feel. Aspect ratio 9:16.
 
-#AIart #GPTImage2</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-28"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+#AIart #GPTImage2</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-28"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p29">
   <h3>Luxury Linen Texture Editorial Poster</h3>
@@ -976,21 +976,21 @@ CRISTIANO RONALDO — large, bold, high-end serif font (Didot or Bodoni style), 
 CHAPTER 41 — medium weight elegant tracking, warm bronze metallic tone, centered below the name
 
 365 MORE DAYS OF GREATNESS — refined thin uppercase sans-serif, spaced wide, cream-gold color, placed below Chapter line
-Technical: Ultra-photorealistic rendering, 8K detail sharpness, professional commercial sports photography quality, luxury magazine cover art direction, natural color grading — warm ivory + deep blue + gold palette, authentic shadow physics, zero AI artifacts, correct human anatomy, no extra limbs, no tree shadows, no distorted proportions, award-winning editorial masterpiece quality.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-29"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+Technical: Ultra-photorealistic rendering, 8K detail sharpness, professional commercial sports photography quality, luxury magazine cover art direction, natural color grading — warm ivory + deep blue + gold palette, authentic shadow physics, zero AI artifacts, correct human anatomy, no extra limbs, no tree shadows, no distorted proportions, award-winning editorial masterpiece quality.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-29"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article>
 <article class="collection-entry" id="p30">
   <h3>Luxury Watch Dramatic Beam Product Shot</h3>
-  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-30">A luxury watch emerges from darkness. Extreme macro shot of ticking gears and moving hands. Golden sparks and floating particles surround the watch. The camera circles the timepiece while dramatic light streaks reflect across the sapphire crystal. Slow-motion water splash freezes in midair around the watch. Mechanical components assemble themselves automatically. Cinematic black-and-gold environment, premium commercial lighting, ultra-realistic reflections, luxury lifestyle advertisement, powerful orchestral atmosphere, smooth camera motion, product hero shot, brand reveal, Hollywood-level commercial, 8K photorealism.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-30"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+  <div class="prompt-block"><pre class="prompt-text" id="prompt-evolink-gpt-image-2-30">A luxury watch emerges from darkness. Extreme macro shot of ticking gears and moving hands. Golden sparks and floating particles surround the watch. The camera circles the timepiece while dramatic light streaks reflect across the sapphire crystal. Slow-motion water splash freezes in midair around the watch. Mechanical components assemble themselves automatically. Cinematic black-and-gold environment, premium commercial lighting, ultra-realistic reflections, luxury lifestyle advertisement, powerful orchestral atmosphere, smooth camera motion, product hero shot, brand reveal, Hollywood-level commercial, 8K photorealism.</pre><button class="copy-button" type="button" data-copy="prompt-evolink-gpt-image-2-30"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
 </article></div>
   </div></div>
 </section>
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -1000,12 +1000,12 @@ Technical: Ultra-photorealistic rendering, 8K detail sharpness, professional com
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -1017,23 +1017,23 @@ Technical: Ultra-photorealistic rendering, 8K detail sharpness, professional com
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

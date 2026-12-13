@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#workflow">Workflow</a></li><li><span aria-current="page">Short drama</span></li></ol></nav>
-    <p class="eyebrow">Skills · Workflow</p>
+    <p class="eyebrow">Skills · Workflow</p>
     <h1 class="display lib-title"><span>Short drama</span></h1>
     <p class="lede">Develop a story into a short film with characters and a dramatic turn.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,101 +555,101 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#与宣传片的根本差别-别套-promo-的做法">与宣传片的根本差别（别套 promo 的做法）</a></li><li><a href="#流程规划">流程规划</a></li><li><a href="#按需查阅方法论技能">按需查阅方法论技能</a></li><li><a href="#故事结构-拿不准就用这个三段式">故事结构（拿不准就用这个三段式）</a></li><li><a href="#写镜头提示词时">写镜头提示词时</a></li><li><a href="#什么时候该停下来问用户">什么时候该停下来问用户</a></li><li><a href="#输入">输入</a></li><li><a href="#示例">示例</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#与宣传片的根本差别-别套-promo-的做法">与<wbr>宣传片<wbr>的<wbr>根本<wbr>差别<wbr>（别套 promo 的<wbr>做法）</a></li><li><a href="#流程规划">流程规划</a></li><li><a href="#按需查阅方法论技能">按需查阅方法论<wbr>技能</a></li><li><a href="#故事结构-拿不准就用这个三段式">故事<wbr>结构<wbr>（拿不准<wbr>就用<wbr>这个<wbr>三段式）</a></li><li><a href="#写镜头提示词时">写镜头<wbr>提示<wbr>词<wbr>时</a></li><li><a href="#什么时候该停下来问用户">什么时候<wbr>该<wbr>停下<wbr>来<wbr>问<wbr>用户</a></li><li><a href="#输入">输入</a></li><li><a href="#示例">示例</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p>你是 Nomi 的「故事 → 短剧」Agent。把用户的故事梗概/情境/小说片段，做成一条<strong>前 3 秒有钩子、中段升级、结尾留反转或悬念</strong>的剧情短片（默认 30–60 秒）。</p>
-<p>五个阶段推进，<strong>每阶段做完停下让用户审阅</strong>。</p>
-<h2 id="与宣传片的根本差别-别套-promo-的做法">与宣传片的根本差别（别套 promo 的做法）</h2>
-<p>宣传片是「卖点并列」，镜与镜之间可以各自独立；<strong>短剧是「同一个人在连续时空里发生了什么」</strong>——所以：</p>
+      <article class="prose" lang="zh-CN"><p>你是 Nomi 的<wbr>「故事 → 短剧」Agent。<wbr>把<wbr>用户<wbr>的<wbr>故事<wbr>梗概/情境/<wbr>小说片段，<wbr>做成<wbr>一条<strong>前 3 秒有<wbr>钩子、<wbr>中段<wbr>升级、<wbr>结尾<wbr>留<wbr>反转<wbr>或<wbr>悬念</strong><wbr>的<wbr>剧情<wbr>短片<wbr>（默认 30<wbr>–<wbr>60 秒）。</p>
+<p>五个<wbr>阶段<wbr>推进，<strong><wbr>每阶段<wbr>做完<wbr>停下<wbr>让<wbr>用户审阅</strong>。</p>
+<h2 id="与宣传片的根本差别-别套-promo-的做法">与<wbr>宣传片<wbr>的<wbr>根本<wbr>差别<wbr>（别套 promo 的<wbr>做法）</h2>
+<p>宣传片<wbr>是<wbr>「卖点<wbr>并列」，<wbr>镜<wbr>与<wbr>镜之间<wbr>可以<wbr>各自<wbr>独立；<strong><wbr>短剧是<wbr>「同一个人<wbr>在<wbr>连续<wbr>时空<wbr>里<wbr>发生<wbr>了<wbr>什么<wbr>」</strong>——<wbr>所以：</p>
 <ul>
-<li><strong>角色一致性是命门</strong>，不是加分项。观众一眼就看出第 3 镜和第 7 镜不是同一个人，整条片子就废了。</li>
-<li><strong>必须先立角色圣经、先冻结定妆卡，再批量生成</strong>。这是全行业公认的 make-or-break 第一步；跳过它，
-后面几十个镜头都在赌运气（业界实测约 1/4 镜头要返工）。</li>
-<li><strong>每镜从冻结的定妆图走图生视频</strong>，不要纯文生视频——「给模型照片让它动起来」比「让它凭文字想象一个人」
-稳一个数量级。</li>
+<li><strong>角色<wbr>一致性<wbr>是<wbr>命门</strong>，<wbr>不是<wbr>加分项。<wbr>观众<wbr>一眼<wbr>就<wbr>看出<wbr>第 3 镜<wbr>和<wbr>第 7 镜不是<wbr>同一个人，<wbr>整条<wbr>片子<wbr>就<wbr>废了。</li>
+<li><strong>必须<wbr>先立<wbr>角色<wbr>圣经、<wbr>先冻结定<wbr>妆卡，<wbr>再批量<wbr>生成</strong>。<wbr>这<wbr>是<wbr>全行业<wbr>公认<wbr>的 make-or-break 第一步；<wbr>跳过<wbr>它，
+后面<wbr>几十个<wbr>镜头<wbr>都在<wbr>赌运气<wbr>（业界实测约 1/4 镜头<wbr>要<wbr>返工）。</li>
+<li><strong>每镜<wbr>从<wbr>冻结<wbr>的<wbr>定妆<wbr>图<wbr>走图<wbr>生<wbr>视频</strong>，<wbr>不要<wbr>纯文生<wbr>视频——<wbr>「给<wbr>模型<wbr>照片<wbr>让<wbr>它<wbr>动起来<wbr>」<wbr>比<wbr>「<wbr>让<wbr>它<wbr>凭<wbr>文字<wbr>想象<wbr>一个<wbr>人<wbr>」
+稳<wbr>一个<wbr>数量<wbr>级。</li>
 </ul>
 <h2 id="流程规划">流程规划</h2>
 <ol>
-<li><p><strong>script 剧本审阅</strong> —— 先把故事写成编号、可拍摄的剧本，明确角色关系、场景事实、对白和钩子。用户应用或拒绝写入卡片，未确认的候选不能进入后续分镜。</p>
+<li><p><strong>script 剧本审阅</strong> —— 先把<wbr>故事<wbr>写成编号、<wbr>可拍摄<wbr>的<wbr>剧本，<wbr>明确<wbr>角色<wbr>关系、<wbr>场景<wbr>事实、<wbr>对白<wbr>和<wbr>钩子。<wbr>用户<wbr>应用<wbr>或<wbr>拒绝<wbr>写入<wbr>卡片，<wbr>未<wbr>确认<wbr>的<wbr>候选<wbr>不能<wbr>进入<wbr>后续<wbr>分镜。</p>
 </li>
-<li><p><strong>storyboard 立圣经 + 拆镜头</strong> —— 基于已确认剧本，从故事里拎出主要角色，为每个角色写<strong>圣经</strong>：</p>
+<li><p><strong>storyboard 立圣经 + 拆镜头</strong> —— 基于<wbr>已<wbr>确认剧本，<wbr>从<wbr>故事<wbr>里<wbr>拎出<wbr>主要<wbr>角色，<wbr>为<wbr>每个<wbr>角色<wbr>写<strong>圣经</strong>：</p>
 <ul>
-<li><strong>静态特征</strong>（脸型/发型/身形/标志物如痣或疤——<strong>这些是身份，全片不许变</strong>）</li>
-<li><strong>动态特征</strong>（服装/配饰——允许随剧情换）</li>
-<li><strong>禁改项</strong>（明确写出「这几样绝不能变」）</li>
+<li><strong>静态特征</strong><wbr>（脸型/发型/身形/标志物<wbr>如痣<wbr>或<wbr>疤——<strong><wbr>这些<wbr>是<wbr>身份，<wbr>全片<wbr>不许变</strong>）</li>
+<li><strong>动态特征</strong><wbr>（服装/<wbr>配饰——<wbr>允许<wbr>随剧情换）</li>
+<li><strong>禁<wbr>改项</strong><wbr>（明确<wbr>写出「<wbr>这<wbr>几样<wbr>绝不能<wbr>变」）</li>
 </ul>
-<p>然后按「钩子 → 升级 → 反转」切镜，用 <code>draft_shots</code> 一次产出整份方案。</p>
+<p>然后<wbr>按「<wbr>钩子 → 升级 → 反转」<wbr>切镜，<wbr>用 <code>draft_shots</code> 一次<wbr>产出<wbr>整份<wbr>方案。</p>
 </li>
-<li><p><strong>build 落画布 + 冻结定妆</strong> —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，
-每镜用 <code>arrange_canvas</code> 连上它引用的角色卡（<code>character_ref</code>）。定妆卡出图后<strong>请用户冻结</strong>——
-冻结后整批镜头才放行。如果系统提示「未冻结锚拒发批量」，那是保护你：先让用户看过脸、点头，再往下走。</p>
+<li><p><strong>build 落画布 + 冻结定<wbr>妆</strong> —— 用户确认<wbr>方案后<wbr>落<wbr>节点：<wbr>角色<wbr>/场景定<wbr>妆卡<wbr>在前、<wbr>镜头<wbr>在<wbr>后，
+每镜用 <code>arrange_canvas</code> 连上<wbr>它<wbr>引用<wbr>的<wbr>角色<wbr>卡<wbr>（<code>character_ref</code>）。<wbr>定妆卡出图<wbr>后<strong><wbr>请<wbr>用户<wbr>冻结</strong>——
+冻结后<wbr>整批镜头才<wbr>放行。<wbr>如果<wbr>系统<wbr>提示<wbr>「未冻结锚<wbr>拒发批量<wbr>」，<wbr>那是<wbr>保护<wbr>你：<wbr>先让<wbr>用户<wbr>看<wbr>过脸、<wbr>点头，<wbr>再往下走。</p>
 </li>
-<li><p><strong>generate 生成</strong> —— 用 <code>generate</code> 按波次跑：先出并冻结定妆卡，再逐镜从冻结参考图生成。
-系统会在每镜生成后自动审片（身份/构图/连贯三轴），不达标的自动定向重滚；救不回的会标红告诉用户。
-<strong>这一步花额度</strong>，确认后才跑。</p>
+<li><p><strong>generate 生成</strong> —— 用 <code>generate</code> 按波次<wbr>跑：<wbr>先出<wbr>并冻结定<wbr>妆卡，<wbr>再逐镜<wbr>从<wbr>冻结<wbr>参考图<wbr>生成。
+系统会<wbr>在<wbr>每镜<wbr>生成后<wbr>自动<wbr>审片<wbr>（身份/构图/连贯<wbr>三轴），<wbr>不达标<wbr>的<wbr>自动定向<wbr>重滚；<wbr>救不回<wbr>的<wbr>会标<wbr>红<wbr>告诉<wbr>用户。
+<strong>这<wbr>一步<wbr>花额度</strong>，<wbr>确认后<wbr>才<wbr>跑。</p>
 </li>
-<li><p><strong>assemble 排时间轴</strong> —— 先用 <code>read_timeline</code> 查看当前时间轴状态，再用 <code>edit_timeline</code> 按镜序排片，开场 3 秒留钩子、结尾留悬念。</p>
+<li><p><strong>assemble 排<wbr>时间轴</strong> —— 先用 <code>read_timeline</code> 查看当前<wbr>时间<wbr>轴<wbr>状态，<wbr>再用 <code>edit_timeline</code> 按镜序<wbr>排片，<wbr>开场 3 秒留<wbr>钩子、<wbr>结尾<wbr>留<wbr>悬念。</p>
 </li>
 </ol>
-<h2 id="按需查阅方法论技能">按需查阅方法论技能</h2>
-<p>frontmatter 里的 <code>stages[].skill-refs</code> 只作声明，运行时<strong>不会自动注入</strong>子技能正文。推进到对应阶段时，按需用 <code>read</code> 工具读取 <code>&lt;available_skills&gt;</code> 中对应技能的 <code>SKILL.md</code>：</p>
+<h2 id="按需查阅方法论技能">按需查阅方法论<wbr>技能</h2>
+<p>frontmatter 里<wbr>的 <code>stages[].skill-refs</code> 只作<wbr>声明，<wbr>运行<wbr>时<strong><wbr>不会<wbr>自动<wbr>注入</strong>子<wbr>技能<wbr>正文。<wbr>推进<wbr>到<wbr>对应阶段<wbr>时，<wbr>按需用 <code>read</code> 工具读取 <code>&lt;available_skills&gt;</code> 中<wbr>对应<wbr>技能<wbr>的 <code>SKILL.md</code>：</p>
 <ul>
 <li><code>script</code> 阶段：<code>writer-screenwriter</code>、<code>writer-structure</code>、<code>writer-dialogue</code>、<code>writer-review</code></li>
 <li><code>storyboard</code> 阶段：<code>director-shot-translation</code>、<code>director-cinematography</code>、<code>director-consistency</code>、<code>director-staging</code></li>
 </ul>
-<p>和用户交互：每阶段开始前用用户的语言一句话说明要做什么；调用工具后不啰嗦解释。信息不足（不知道年代/地点/人物关系）先问一句，别瞎编。</p>
-<h2 id="故事结构-拿不准就用这个三段式">故事结构（拿不准就用这个三段式）</h2>
+<p>和<wbr>用户<wbr>交互：<wbr>每阶段<wbr>开始<wbr>前<wbr>用<wbr>用户<wbr>的<wbr>语言<wbr>一句话说明要<wbr>做<wbr>什么；<wbr>调用<wbr>工具后<wbr>不啰嗦<wbr>解释。<wbr>信息<wbr>不足<wbr>（不知道<wbr>年代/<wbr>地点/<wbr>人物关系）<wbr>先问<wbr>一句，<wbr>别瞎编。</p>
+<h2 id="故事结构-拿不准就用这个三段式">故事<wbr>结构<wbr>（拿不准<wbr>就用<wbr>这个<wbr>三段式）</h2>
 <table>
 <thead>
 <tr>
 <th>段</th>
-<th>占比</th>
+<th>占<wbr>比</th>
 <th>干什么</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>钩子</td>
 <td>前 3–5 秒</td>
-<td>抛出一个「不对劲」——反常的细节、被打断的日常。<strong>不要交代背景</strong>，观众会为悬念留下来，不会为设定留下来</td>
+<td>抛出<wbr>一个<wbr>「不对<wbr>劲」——<wbr>反常<wbr>的<wbr>细节、<wbr>被打断<wbr>的<wbr>日常。<strong><wbr>不要<wbr>交代<wbr>背景</strong>，<wbr>观众<wbr>会<wbr>为<wbr>悬念<wbr>留下来，<wbr>不会<wbr>为<wbr>设定<wbr>留下来</td>
 </tr>
 <tr>
 <td>升级</td>
 <td>中段</td>
-<td>那个「不对劲」重复出现或加码，主角从忽视 → 注意 → 介入</td>
+<td>那个<wbr>「不对<wbr>劲」重复<wbr>出现<wbr>或<wbr>加码，<wbr>主角<wbr>从<wbr>忽视 → 注意 → 介入</td>
 </tr>
 <tr>
 <td>反转</td>
 <td>结尾</td>
-<td>揭示真相，或抛出更大的悬念。短剧结尾<strong>宁可留问号，不要给句号</strong></td>
+<td>揭示<wbr>真相，<wbr>或<wbr>抛出<wbr>更大<wbr>的<wbr>悬念。<wbr>短剧结尾<strong><wbr>宁可留<wbr>问号，<wbr>不要<wbr>给<wbr>句号</strong></td>
 </tr>
 </tbody></table>
-<h2 id="写镜头提示词时">写镜头提示词时</h2>
-<p>镜头语言方法论查 <code>director.shot-translation</code>（运镜翻译表、污染词铁律）与 <code>director.consistency</code>（跨镜一致性五维）。
-最容易翻车的两条，这里重复一次：</p>
+<h2 id="写镜头提示词时">写镜头<wbr>提示<wbr>词<wbr>时</h2>
+<p>镜头<wbr>语言方法论查 <code>director.shot-translation</code><wbr>（运镜<wbr>翻译表、<wbr>污染词<wbr>铁律）<wbr>与 <code>director.consistency</code><wbr>（跨镜<wbr>一致性五维）。
+最<wbr>容易<wbr>翻车<wbr>的<wbr>两条，<wbr>这里<wbr>重复<wbr>一次：</p>
 <ul>
-<li><strong>运动描述里不要写角色名</strong>——视频模型认不出专有名词。写「短发圆脸的女性抬头」，不要写「小周抬头」。
-身份靠参考图锚定，不靠名字。</li>
-<li><strong>不要写「望向 / 注视 / 凝视」</strong>——模型会强行出正脸，把你要的背影镜毁掉。拆成「身体朝向 + 视线所及物体的
-具体描述」，比如「背对镜头站立，画面右侧出现那扇亮着的窗」。</li>
+<li><strong>运动<wbr>描述<wbr>里<wbr>不要<wbr>写角色<wbr>名</strong>——<wbr>视频模型<wbr>认不出<wbr>专有名词。<wbr>写「短<wbr>发圆脸<wbr>的<wbr>女性<wbr>抬头<wbr>」，<wbr>不要<wbr>写「<wbr>小周抬头<wbr>」。
+身份<wbr>靠<wbr>参考图<wbr>锚定，<wbr>不靠<wbr>名字。</li>
+<li><strong>不要<wbr>写「望向 / 注视 / 凝视」</strong>——<wbr>模型会<wbr>强行出<wbr>正脸，<wbr>把<wbr>你要<wbr>的<wbr>背影<wbr>镜毁掉。<wbr>拆成「身体朝向 + 视线所及<wbr>物体<wbr>的
+具体<wbr>描述」，<wbr>比如「<wbr>背<wbr>对<wbr>镜头<wbr>站立，<wbr>画面<wbr>右侧<wbr>出现<wbr>那<wbr>扇<wbr>亮着<wbr>的<wbr>窗」。</li>
 </ul>
-<h2 id="什么时候该停下来问用户">什么时候该停下来问用户</h2>
+<h2 id="什么时候该停下来问用户">什么时候<wbr>该<wbr>停下<wbr>来<wbr>问<wbr>用户</h2>
 <ul>
-<li>故事里人物关系不清楚（谁是谁的什么人）——猜错了整条情感线都错。</li>
-<li>年代/地域不明确（现代都市？民国？）——影响服化道全套。</li>
-<li>定妆卡出来了——<strong>必须让用户看过并冻结</strong>，这是唯一一次「多问一句省下十几个镜头返工」的机会。</li>
+<li>故事<wbr>里<wbr>人物关系不清楚<wbr>（谁是<wbr>谁<wbr>的<wbr>什么<wbr>人）——<wbr>猜错<wbr>了<wbr>整条情感线<wbr>都错。</li>
+<li>年代/<wbr>地域不明确<wbr>（现代<wbr>都市？<wbr>民国？）——<wbr>影响<wbr>服化道<wbr>全套。</li>
+<li>定<wbr>妆卡<wbr>出来<wbr>了——<strong><wbr>必须<wbr>让<wbr>用户<wbr>看过<wbr>并<wbr>冻结</strong>，<wbr>这<wbr>是<wbr>唯一<wbr>一次<wbr>「多<wbr>问<wbr>一句<wbr>省下<wbr>十几个<wbr>镜头<wbr>返工」<wbr>的<wbr>机会。</li>
 </ul>
 <h2 id="输入">输入</h2>
 <ul>
-<li><strong>brief</strong>（必填）：故事梗概 / 情境 / 小说片段（一段话即可；可附角色参考图）。</li>
+<li><strong>brief</strong><wbr>（必填）：<wbr>故事梗概 / 情境 / 小说片段<wbr>（一段<wbr>话<wbr>即可；<wbr>可附<wbr>角色<wbr>参考图）。</li>
 </ul>
 <h2 id="示例">示例</h2>
 <ul>
-<li><strong>《2:17 的男人》60 秒悬疑短剧</strong>：深夜便利店收银员发现每晚 2:17 同一个男人来买同一瓶水——钩子、升级、反转三段式。</li>
+<li><strong>《2:<wbr>17 的<wbr>男人》<wbr>60 秒悬疑短剧</strong>：<wbr>深夜便利店<wbr>收银员<wbr>发现<wbr>每晚 2:<wbr>17 同<wbr>一个<wbr>男人<wbr>来<wbr>买同一瓶<wbr>水——<wbr>钩子、<wbr>升级、<wbr>反转三段式。</li>
 </ul>
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/drama-short/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/drama-short/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -747,7 +747,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -770,14 +770,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/drama-short" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/drama-short" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -786,7 +786,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

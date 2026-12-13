@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-skills">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills" aria-current="page">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/skills/director-guzhuang" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,13 +534,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">古装形制</span></li></ol></nav>
-    <p class="eyebrow">技能库 · 导演</p>
-    <h1 class="display lib-title"><span>古装形制</span></h1>
-    <p class="lede">中国古装题材形制知识——服饰造型(朝代/身份/发冠/妆容/色彩等级)、建筑形制(屋顶等级/开间/斗拱/院落/衙门公堂)、礼仪调度、穿帮自检，以及古装参考图/视频提示词要点(古匾汉字放开、现代穿帮 avoid)；Nomi 做古装短片/微短剧时参考。</p>
-    <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能<wbr>库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">古装<wbr>形制</span></li></ol></nav>
+    <p class="eyebrow">技能库 · 导演</p>
+    <h1 class="display lib-title"><span>古装<wbr>形制</span></h1>
+    <p class="lede">中国<wbr>古<wbr>装题材形制<wbr>知识——<wbr>服饰<wbr>造型<wbr>(朝代/身份/发冠/妆容/色彩<wbr>等级)、<wbr>建筑形制<wbr>(屋顶<wbr>等级/<wbr>开间/斗拱/院落/衙门<wbr>公堂)、<wbr>礼仪<wbr>调度、<wbr>穿帮<wbr>自检，<wbr>以及<wbr>古装<wbr>参考图<wbr>/视频<wbr>提示<wbr>词<wbr>要点<wbr>(古匾<wbr>汉字<wbr>放开、<wbr>现代穿帮 avoid)；<wbr>Nomi 做<wbr>古装<wbr>短片/微短剧时<wbr>参考。</p>
+    <ul class="chips hero-chips"><li>适用：<wbr>文字</li><li>许可证：<wbr>AGPL-3.0-only</li></ul>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a>
+      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a>
       <a class="button quiet" href="/quickstart">看快速上手</a>
     </div>
   </div>
@@ -548,26 +548,26 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="block skill-use">
   <div class="wrap">
     <div class="use-grid" aria-label="怎么用">
-      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。</p></div>
-      <div class="use-box"><h2>在其他助手里</h2><p>这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。</p></div>
-    </div><figure class="skill-preview compact-preview"><img src="/assets/library/director-guzhuang-640.webp" alt="古装形制" width="640" height="360" decoding="async" /><figcaption>示意插画。</figcaption></figure>
+      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要<wbr>时会<wbr>自己<wbr>用；<wbr>也可以<wbr>在 Nomi 左侧「技能<wbr>」里<wbr>点<wbr>开<wbr>它，<wbr>让 Agent 按<wbr>这<wbr>份<wbr>方法来。</p></div>
+      <div class="use-box"><h2>在<wbr>其他<wbr>助手里</h2><p>这<wbr>是<wbr>标准<wbr>的 SKILL.md 技能包。<wbr>把<wbr>整个<wbr>文件<wbr>夹<wbr>放进<wbr>支持<wbr>技能<wbr>的<wbr>助手<wbr>（如 Claude Code、<wbr>Codex）<wbr>的<wbr>技能<wbr>目录<wbr>即可。</p></div>
+    </div><figure class="skill-preview compact-preview"><img src="/assets/library/director-guzhuang-640.webp" alt="古装形制" width="640" height="360" decoding="async" /><figcaption>示意<wbr>插画。</figcaption></figure>
   </div>
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-朝代速辨-先定基线">一、朝代速辨（先定基线）</a></li><li><a href="#二-造型-服化道-角色-anchor-定妆描述">二、造型（服化道 → 角色 anchor 定妆描述）</a></li><li><a href="#三-建筑形制-场景-anchor-空镜描述">三、建筑形制（→ 场景 anchor 空镜描述）</a></li><li><a href="#四-礼仪与调度-写进-shot-提示词-动起来别穿帮">四、礼仪与调度（→ 写进 shot 提示词，动起来别穿帮）</a></li><li><a href="#五-ai-提示词翻译要点">五、AI 提示词翻译要点</a></li><li><a href="#六-穿帮自检清单-出图前-go-no-go">六、穿帮自检清单（出图前 Go/No-Go）</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本<wbr>页<wbr>目录</p><ol><li><a href="#一-朝代速辨-先定基线">一、<wbr>朝代速<wbr>辨<wbr>（先定基线）</a></li><li><a href="#二-造型-服化道-角色-anchor-定妆描述">二、<wbr>造型<wbr>（服化道 → 角色 anchor 定妆<wbr>描述）</a></li><li><a href="#三-建筑形制-场景-anchor-空镜描述">三、<wbr>建筑形制<wbr>（→ 场景 anchor 空镜<wbr>描述）</a></li><li><a href="#四-礼仪与调度-写进-shot-提示词-动起来别穿帮">四、<wbr>礼仪<wbr>与<wbr>调度<wbr>（→ 写进 shot 提示<wbr>词，<wbr>动起来<wbr>别<wbr>穿帮）</a></li><li><a href="#五-ai-提示词翻译要点">五、<wbr>AI 提示<wbr>词<wbr>翻译<wbr>要点</a></li><li><a href="#六-穿帮自检清单-出图前-go-no-go">六、<wbr>穿帮<wbr>自检清单<wbr>（出图<wbr>前 Go/No-Go）</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose"><p>古装题材的「形制」知识库——把朝代/身份/礼制翻译成<strong>可直接写进参考图与镜头提示词的具体元素</strong>，治「把古代场景当空房间搭、缺件、穿帮、堂内乱加台阶」等通病。</p>
-<p><strong>怎么用（对应 Nomi 的两个阶段）</strong>：</p>
+      <article class="prose"><p>古装题材<wbr>的<wbr>「形制」<wbr>知识库——<wbr>把<wbr>朝代/身份/礼制翻译<wbr>成<strong>可直接<wbr>写进<wbr>参考图<wbr>与<wbr>镜头<wbr>提示<wbr>词<wbr>的<wbr>具体<wbr>元素</strong>，<wbr>治「<wbr>把<wbr>古代<wbr>场景当<wbr>空<wbr>房间<wbr>搭、<wbr>缺件、<wbr>穿帮、<wbr>堂内乱加台阶<wbr>」等<wbr>通病。</p>
+<p><strong>怎么<wbr>用<wbr>（对应 Nomi 的<wbr>两个<wbr>阶段）</strong>：</p>
 <ul>
-<li><strong>视觉 anchor（角色/场景/道具参考图）</strong>：服饰造型、建筑形制主要写进这里——角色锚的定妆描述写领型/补子/官色/冠帽/妆容；场景锚的空镜描述写屋顶等级/院落/室内陈设。风格前缀与穿帮 <strong>avoid 清单</strong>也归这一阶段（生图时）。</li>
-<li><strong>shot 提示词</strong>：礼仪调度（作揖/万福/跪拜、座次、称谓口令、仪仗）写进每一镜的动作提示词。</li>
+<li><strong>视觉 anchor<wbr>（角色<wbr>/场景/道具<wbr>参考图）</strong>：<wbr>服饰<wbr>造型、<wbr>建筑形制<wbr>主要<wbr>写进<wbr>这里——<wbr>角色<wbr>锚<wbr>的<wbr>定妆<wbr>描述<wbr>写领型/<wbr>补子<wbr>/<wbr>官色/冠<wbr>帽/妆容；<wbr>场景锚<wbr>的<wbr>空镜<wbr>描述<wbr>写屋顶<wbr>等级/院落/室内<wbr>陈设。<wbr>风格前<wbr>缀<wbr>与<wbr>穿帮 <strong>avoid 清单</strong><wbr>也<wbr>归这<wbr>一阶段<wbr>（生图<wbr>时）。</li>
+<li><strong>shot 提示<wbr>词</strong>：<wbr>礼仪调度<wbr>（作揖/万福/<wbr>跪拜、<wbr>座次、<wbr>称谓口令、<wbr>仪仗）<wbr>写进<wbr>每一镜<wbr>的<wbr>动作<wbr>提示<wbr>词。</li>
 </ul>
-<p><strong>核心原则</strong>：古装的位势/身份/年代靠<strong>形制元素</strong>落地（该有的匾、补子、屋顶、陈设、礼节），不靠含糊的「古色古香/庄严肃穆」。<strong>先定朝代基线</strong>，再按身份配造型、按等级配建筑。</p>
+<p><strong>核心<wbr>原则</strong>：<wbr>古装<wbr>的<wbr>位势/身份/年代靠<strong>形制元素</strong>落地<wbr>（该<wbr>有<wbr>的<wbr>匾、<wbr>补子、<wbr>屋顶、<wbr>陈设、<wbr>礼节），<wbr>不靠<wbr>含糊<wbr>的<wbr>「<wbr>古色古香/<wbr>庄严肃<wbr>穆」。<strong><wbr>先定<wbr>朝代<wbr>基线</strong>，<wbr>再按身份<wbr>配造型、<wbr>按等级配建筑。</p>
 <hr>
-<h2 id="一-朝代速辨-先定基线">一、朝代速辨（先定基线）</h2>
+<h2 id="一-朝代速辨-先定基线">一、<wbr>朝代速<wbr>辨<wbr>（先定基线）</h2>
 <blockquote>
-<p>若未指定朝代，多用「泛古装/架空」——但仍须<strong>内部自洽</strong>：服饰、建筑、礼仪同属一个年代区间，别唐服配清屋顶配现代礼。</p>
+<p>若未<wbr>指定<wbr>朝代，<wbr>多用<wbr>「泛<wbr>古装/架空」——<wbr>但<wbr>仍须<strong>内部<wbr>自洽</strong>：<wbr>服饰、<wbr>建筑、<wbr>礼仪同属<wbr>一个<wbr>年代<wbr>区间，<wbr>别唐服配<wbr>清屋顶<wbr>配现代礼。</p>
 </blockquote>
 <table>
 <thead>
@@ -580,50 +580,50 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </thead>
 <tbody><tr>
 <td>秦汉</td>
-<td>深衣、曲裾/直裾、交领右衽、宽袍大袖、玄黑赤红</td>
-<td>高台榭、瓦当、席地跪坐、低矮家具</td>
-<td>古拙雄浑</td>
+<td>深衣、<wbr>曲裾/<wbr>直裾、<wbr>交领<wbr>右衽、<wbr>宽袍<wbr>大袖、<wbr>玄黑赤<wbr>红</td>
+<td>高台榭、<wbr>瓦当、<wbr>席<wbr>地<wbr>跪坐、<wbr>低矮家具</td>
+<td>古拙<wbr>雄浑</td>
 </tr>
 <tr>
 <td>魏晋</td>
-<td>褒衣博带、宽松飘逸、男戴幅巾</td>
-<td>木构、屏风、隐逸园林</td>
-<td>清峻飘逸</td>
+<td>褒衣博带、<wbr>宽松<wbr>飘逸、<wbr>男戴幅巾</td>
+<td>木构、<wbr>屏风、<wbr>隐逸园林</td>
+<td>清峻<wbr>飘逸</td>
 </tr>
 <tr>
 <td>隋唐</td>
-<td>圆领袍衫(男)、襦裙+披帛/坦领(女)、华丽花卉、色彩浓艳</td>
-<td>斗拱雄大、朱柱、重檐、月台</td>
+<td>圆领袍衫<wbr>(<wbr>男)、<wbr>襦裙+披帛/坦领<wbr>(女)、<wbr>华丽<wbr>花卉、<wbr>色彩浓艳</td>
+<td>斗拱<wbr>雄大、<wbr>朱柱、<wbr>重檐、<wbr>月台</td>
 <td>华丽开放</td>
 </tr>
 <tr>
 <td>宋</td>
-<td>简洁质朴、男幞头圆领、女褙子+抹胸、淡雅</td>
-<td>木构精巧、白墙、文人园林、垂足而坐渐普及</td>
-<td>简素清雅</td>
+<td>简洁<wbr>质朴、<wbr>男幞头<wbr>圆领、<wbr>女褙子<wbr>+<wbr>抹胸、<wbr>淡雅</td>
+<td>木构<wbr>精巧、<wbr>白墙、<wbr>文人<wbr>园林、<wbr>垂足<wbr>而<wbr>坐渐<wbr>普及</td>
+<td>简素<wbr>清雅</td>
 </tr>
 <tr>
 <td>明</td>
-<td>圆领袍+补子官服、男网巾乌纱帽、女袄裙、立领盘扣始现</td>
-<td>硬山/歇山、青砖灰瓦、四合院、八仙桌太师椅</td>
+<td>圆领袍+<wbr>补子<wbr>官服、<wbr>男网巾<wbr>乌纱帽、<wbr>女袄裙、<wbr>立领<wbr>盘扣<wbr>始现</td>
+<td>硬山/<wbr>歇山、<wbr>青砖<wbr>灰瓦、<wbr>四合院、<wbr>八仙桌太师椅</td>
 <td>端方集成</td>
 </tr>
 <tr>
 <td>清</td>
-<td>男剃发辫子+顶戴花翎+马蹄袖长袍马褂、女旗装/汉女袄裙、旗头</td>
-<td>同明+繁复雕饰、宫廷黄琉璃</td>
+<td>男剃发<wbr>辫子<wbr>+顶戴花翎+<wbr>马蹄袖长袍马褂、<wbr>女旗<wbr>装/汉女袄裙、<wbr>旗头</td>
+<td>同明+<wbr>繁复<wbr>雕饰、<wbr>宫廷黄琉璃</td>
 <td>繁缛森严</td>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="二-造型-服化道-角色-anchor-定妆描述">二、造型（服化道 → 角色 anchor 定妆描述）</h2>
-<h3 id="2-1-服饰形制-先看三件事">2.1 服饰形制（先看三件事）</h3>
+<h2 id="二-造型-服化道-角色-anchor-定妆描述">二、<wbr>造型<wbr>（服化道 → 角色 anchor 定妆<wbr>描述）</h2>
+<h3 id="2-1-服饰形制-先看三件事">2.1 服饰形制<wbr>（先看<wbr>三<wbr>件事）</h3>
 <ul>
-<li><strong>领型</strong>：交领右衽（汉服主流·左襟压右襟，<strong>右衽是底线，左衽=死人/夷狄，绝不可错</strong>）/ 圆领（隋唐起男常服）/ 对襟（女褙子、半臂）/ 立领盘扣（明中后期—清，早朝代不可出现）。</li>
-<li><strong>结构</strong>：上衣下裳、襦裙（女·上襦下裙）、深衣/袍衫（上下连属）、袄裙（明清女）。</li>
-<li><strong>袖</strong>：宽袍大袖（礼服/贵）vs 窄袖箭袖（劳作/差役/武人/清马蹄袖）。</li>
+<li><strong>领型</strong>：<wbr>交领右衽<wbr>（汉服<wbr>主流·<wbr>左襟<wbr>压右襟，<strong><wbr>右衽<wbr>是<wbr>底线，<wbr>左衽<wbr>=死人/夷狄，<wbr>绝不可错</strong>）<wbr>/ 圆领<wbr>（隋唐起<wbr>男常服）<wbr>/ 对<wbr>襟<wbr>（女<wbr>褙子、<wbr>半臂）<wbr>/ 立领盘扣<wbr>（明中<wbr>后期—清，<wbr>早朝<wbr>代不可<wbr>出现）。</li>
+<li><strong>结构</strong>：<wbr>上衣下裳、<wbr>襦裙<wbr>（女·<wbr>上襦下裙）、<wbr>深衣/袍衫<wbr>（上下连属）、<wbr>袄裙<wbr>（明清<wbr>女）。</li>
+<li><strong>袖</strong>：<wbr>宽袍<wbr>大袖<wbr>（礼服/贵）<wbr>vs 窄袖箭袖<wbr>（劳作/差役/武人/清马蹄袖）。</li>
 </ul>
-<h3 id="2-2-身份区分-造型即身份">2.2 身份区分（造型即身份）</h3>
+<h3 id="2-2-身份区分-造型即身份">2.2 身份<wbr>区分<wbr>（造型<wbr>即身份）</h3>
 <table>
 <thead>
 <tr>
@@ -635,86 +635,86 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </thead>
 <tbody><tr>
 <td>帝王</td>
-<td>明黄、十二章纹、龙袍冕服</td>
-<td>冕旒/翼善冠/朝冠</td>
-<td>唯一明黄·五爪龙</td>
+<td>明黄、<wbr>十二<wbr>章纹、<wbr>龙袍<wbr>冕服</td>
+<td>冕旒/翼善冠/朝<wbr>冠</td>
+<td>唯一<wbr>明黄·<wbr>五爪龙</td>
 </tr>
 <tr>
-<td>文/武官</td>
-<td><strong>补子</strong>（文官鸟·武官兽·各九等）、官服色（<strong>唐宋制：三品以上紫·五品以上朱·七品以上绿·九品以上青</strong>）</td>
-<td>乌纱帽（明）/ 顶戴花翎（清·珠色分级）</td>
-<td>补子+腰带玉/犀/银分级</td>
+<td>文/<wbr>武官</td>
+<td><strong>补子</strong><wbr>（文官<wbr>鸟·<wbr>武官兽·<wbr>各九<wbr>等）、<wbr>官服色<wbr>（<strong>唐宋制：<wbr>三品<wbr>以上<wbr>紫·<wbr>五品<wbr>以上<wbr>朱·<wbr>七品<wbr>以上<wbr>绿·<wbr>九品<wbr>以上<wbr>青</strong>）</td>
+<td>乌纱帽<wbr>（明）<wbr>/ 顶戴花翎<wbr>（清·<wbr>珠色<wbr>分级）</td>
+<td>补子<wbr>+腰带玉/犀/银<wbr>分级</td>
 </tr>
 <tr>
-<td>士人书生</td>
-<td>直裰/澜衫、青白素色、儒雅</td>
+<td>士人<wbr>书生</td>
+<td>直裰/<wbr>澜衫、<wbr>青白<wbr>素色、<wbr>儒雅</td>
 <td>方巾/儒巾/网巾束发</td>
-<td>折扇、书卷</td>
+<td>折扇、<wbr>书卷</td>
 </tr>
 <tr>
 <td>商贾</td>
-<td>料子好但<strong>不得僭越官色</strong>、深稳色、绸缎</td>
-<td>员外巾/瓜皮帽</td>
-<td>算盘、账册、戒指</td>
+<td>料子<wbr>好<wbr>但<strong><wbr>不得<wbr>僭越<wbr>官色</strong>、<wbr>深<wbr>稳色、<wbr>绸缎</td>
+<td>员<wbr>外巾/瓜皮帽</td>
+<td>算盘、<wbr>账册、<wbr>戒指</td>
 </tr>
 <tr>
 <td>平民/劳作</td>
-<td><strong>粗布、褐/灰/本白</strong>（明制庶民只许褐，妻女紫绿桃红）、短打</td>
-<td>布巾/草帽/光头束发</td>
-<td>补丁、赤足草鞋</td>
+<td><strong>粗布、<wbr>褐/<wbr>灰/<wbr>本白</strong><wbr>（明制<wbr>庶民只<wbr>许褐，<wbr>妻女紫<wbr>绿桃红）、<wbr>短打</td>
+<td>布巾/草帽/光头<wbr>束发</td>
+<td>补丁、<wbr>赤足<wbr>草鞋</td>
 </tr>
 <tr>
 <td>差役/衙役</td>
-<td>玄青/深色公服、窄口箭袖、镶素边、皂隶帽</td>
-<td>红黑毡帽/皂巾</td>
-<td>水火棍、腰牌、「勇/兵」字</td>
+<td>玄青/<wbr>深色<wbr>公服、<wbr>窄口<wbr>箭袖、<wbr>镶素边、<wbr>皂隶<wbr>帽</td>
+<td>红<wbr>黑毡<wbr>帽/皂巾</td>
+<td>水火棍、<wbr>腰牌、<wbr>「勇/兵<wbr>」字</td>
 </tr>
 <tr>
 <td>僧/道</td>
-<td>僧:灰褐海青袈裟光头戒疤；道:青布道袍道冠</td>
+<td>僧:<wbr>灰褐<wbr>海青<wbr>袈裟光头<wbr>戒疤；<wbr>道:<wbr>青布<wbr>道袍道<wbr>冠</td>
 <td>光头 / 道髻簪</td>
 <td>念珠/拂尘</td>
 </tr>
 <tr>
-<td>女性各阶</td>
-<td>贵:襦裙/袄裙华饰；婢:窄袖短襦素色；妇:挽髻；少女:双鬟/垂髫</td>
-<td>发髻+钗钿步摇（贵）/ 布巾（贫）</td>
-<td>缠足(明清·按剧定)、帔帛</td>
+<td>女性<wbr>各阶</td>
+<td>贵:<wbr>襦裙/袄裙华饰；<wbr>婢:<wbr>窄袖短襦<wbr>素色；<wbr>妇:<wbr>挽髻；<wbr>少女:<wbr>双鬟/垂髫</td>
+<td>发髻<wbr>+钗钿步<wbr>摇<wbr>（贵）<wbr>/ 布巾<wbr>（贫）</td>
+<td>缠足<wbr>(明清·<wbr>按剧定)、<wbr>帔帛</td>
 </tr>
 </tbody></table>
-<h3 id="2-3-发型冠帽-最易穿帮的造型项">2.3 发型冠帽（最易穿帮的造型项）</h3>
+<h3 id="2-3-发型冠帽-最易穿帮的造型项">2.3 发型<wbr>冠帽<wbr>（最易<wbr>穿帮<wbr>的<wbr>造型<wbr>项）</h3>
 <ul>
-<li><strong>男·束发为本</strong>：成年束发不披发；戴<strong>冠/巾/幞头/网巾</strong>。明官<strong>乌纱帽</strong>(前低后高圆顶·两翅·内衬网巾)。<strong>清制独特</strong>：剃发留辫 + 长袍马褂 + 顶戴花翎——<strong>清以外朝代绝不可出现剃发辫子</strong>。</li>
-<li><strong>女·发髻</strong>：未嫁双鬟/垂髫，已嫁挽髻（唐高髻华饰、宋低髻清雅、明圆髻、清旗头/大拉翅）；钗、簪、步摇、钿、绒花按身份递增。</li>
-<li><strong>避忌</strong>：现代发际线/碎刘海/染发挑染、男性披散长发当常态、清外朝代辫子、女子裸露大波浪。</li>
+<li><strong>男·<wbr>束发为<wbr>本</strong>：<wbr>成年<wbr>束发不<wbr>披发；<wbr>戴<strong>冠/巾/幞头/网巾</strong>。<wbr>明官<strong><wbr>乌纱<wbr>帽</strong><wbr>(前<wbr>低后<wbr>高圆顶·<wbr>两翅·<wbr>内衬网巾)。<strong><wbr>清制<wbr>独特</strong>：<wbr>剃发留辫 + 长袍马褂 + 顶戴花翎——<strong><wbr>清以外朝代绝不可<wbr>出现<wbr>剃发<wbr>辫子</strong>。</li>
+<li><strong>女·<wbr>发髻</strong>：<wbr>未嫁双鬟/<wbr>垂髫，<wbr>已嫁挽髻<wbr>（唐高髻<wbr>华饰、<wbr>宋低髻<wbr>清雅、<wbr>明圆髻、<wbr>清旗<wbr>头/大拉翅）；<wbr>钗、<wbr>簪、<wbr>步摇、<wbr>钿、<wbr>绒花<wbr>按身份递增。</li>
+<li><strong>避忌</strong>：<wbr>现代<wbr>发际线/碎刘海/<wbr>染发<wbr>挑染、<wbr>男性<wbr>披散长<wbr>发<wbr>当<wbr>常态、<wbr>清外<wbr>朝代<wbr>辫子、<wbr>女子<wbr>裸露<wbr>大波浪。</li>
 </ul>
-<h3 id="2-4-妆容-配饰-色彩等级">2.4 妆容 · 配饰 · 色彩等级</h3>
+<h3 id="2-4-妆容-配饰-色彩等级">2.4 妆容 · 配饰 · 色彩<wbr>等级</h3>
 <ul>
-<li><strong>妆</strong>：女传统妆（额黄、花钿、面靥、唐代浓晕/宋淡雅）；<strong>禁</strong>现代裸妆塑形眉、美瞳、高光修容、长假睫、亮口红、美甲。</li>
-<li><strong>配饰</strong>：玉佩、香囊、扳指、腰牌、革带/玉带、荷包、折扇；<strong>禁</strong>手表、戒指钻饰、现代眼镜、塑料珠。</li>
-<li><strong>色彩等级（铁律）</strong>：明黄=帝王；紫朱=高官；庶民只许褐灰青本白。<strong>反派恶吏可深沉华贵但不可僭越明黄龙纹</strong>。</li>
+<li><strong>妆</strong>：<wbr>女传统<wbr>妆<wbr>（额黄、<wbr>花钿、<wbr>面靥、<wbr>唐代浓晕/宋淡雅）；<strong><wbr>禁</strong>现代裸妆塑<wbr>形眉、<wbr>美瞳、<wbr>高光<wbr>修容、<wbr>长假睫、<wbr>亮口红、<wbr>美甲。</li>
+<li><strong>配饰</strong>：<wbr>玉佩、<wbr>香囊、<wbr>扳指、<wbr>腰牌、<wbr>革带/<wbr>玉带、<wbr>荷包、<wbr>折扇；<strong><wbr>禁</strong>手表、<wbr>戒指<wbr>钻饰、<wbr>现代<wbr>眼镜、<wbr>塑料珠。</li>
+<li><strong>色彩<wbr>等级<wbr>（铁律）</strong>：<wbr>明黄<wbr>=<wbr>帝王；<wbr>紫朱=<wbr>高官；<wbr>庶民只许<wbr>褐灰青<wbr>本白。<strong><wbr>反派<wbr>恶吏<wbr>可深沉华贵<wbr>但<wbr>不可僭越明黄龙纹</strong>。</li>
 </ul>
 <hr>
-<h2 id="三-建筑形制-场景-anchor-空镜描述">三、建筑形制（→ 场景 anchor 空镜描述）</h2>
-<h3 id="3-1-等级看屋顶-一眼定身份">3.1 等级看屋顶（一眼定身份）</h3>
-<p><strong>等级序列（高→低）</strong>：重檐庑殿 &gt; 重檐歇山 &gt; 单檐庑殿 &gt; 单檐歇山 &gt; 悬山 &gt; 硬山 &gt; 攒尖(亭/园)。</p>
+<h2 id="三-建筑形制-场景-anchor-空镜描述">三、<wbr>建筑形制<wbr>（→ 场景 anchor 空镜<wbr>描述）</h2>
+<h3 id="3-1-等级看屋顶-一眼定身份">3.1 等级<wbr>看屋顶<wbr>（一眼定<wbr>身份）</h3>
+<p><strong>等级序列<wbr>（高→<wbr>低）</strong>：<wbr>重檐庑殿 &gt; 重檐歇山 &gt; 单檐庑殿 &gt; 单檐歇山 &gt; 悬山 &gt; 硬山 &gt; 攒尖<wbr>(亭/园)。</p>
 <ul>
-<li><strong>庑殿(四阿·五脊四坡)</strong>：最高，皇宫/孔庙大成殿主殿。</li>
-<li><strong>歇山(九脊)</strong>：次高，高规殿堂、城楼钟鼓楼。</li>
-<li><strong>悬山(挑出山墙)</strong>：一般建筑最常用。</li>
-<li><strong>硬山(与山墙齐平)</strong>：明清<strong>民居住宅</strong>主流。</li>
-<li><strong>攒尖(无正脊·宝顶)</strong>：亭、阁、园林。</li>
+<li><strong>庑<wbr>殿<wbr>(四阿·<wbr>五脊<wbr>四<wbr>坡<wbr>)</strong>：<wbr>最高，<wbr>皇宫/孔庙大成殿<wbr>主殿。</li>
+<li><strong>歇山<wbr>(九脊)</strong>：<wbr>次<wbr>高，<wbr>高规<wbr>殿堂、<wbr>城楼<wbr>钟<wbr>鼓楼。</li>
+<li><strong>悬山<wbr>(挑出山墙)</strong>：<wbr>一般<wbr>建筑<wbr>最常用。</li>
+<li><strong>硬山<wbr>(<wbr>与<wbr>山墙齐平)</strong>：<wbr>明清<strong><wbr>民<wbr>居住宅</strong><wbr>主流。</li>
+<li><strong>攒<wbr>尖<wbr>(无正脊·<wbr>宝顶)</strong>：<wbr>亭、<wbr>阁、<wbr>园林。</li>
 </ul>
 <blockquote>
-<p>用法：<strong>民居/商铺=硬山灰瓦</strong>，别给寻常人家盖庑殿重檐；<strong>衙署/庙宇=歇山</strong>；<strong>宫殿=庑殿黄琉璃</strong>。</p>
+<p>用法：<strong><wbr>民居/<wbr>商铺=硬山<wbr>灰瓦</strong>，<wbr>别给<wbr>寻常<wbr>人家<wbr>盖庑<wbr>殿重檐；<strong><wbr>衙署/庙宇=歇山</strong>；<strong><wbr>宫殿<wbr>=庑殿黄琉璃</strong>。</p>
 </blockquote>
-<h3 id="3-2-其余等级标尺">3.2 其余等级标尺</h3>
+<h3 id="3-2-其余等级标尺">3.2 其余<wbr>等级标尺</h3>
 <ul>
-<li><strong>开间</strong>：迎面间数取<strong>奇数</strong>（3/5/7/9/11），<strong>越多越高</strong>，太和殿十一间为极。民居三间为常。</li>
-<li><strong>斗拱</strong>：有&gt;无、多&gt;少、跳数多&gt;少。<strong>庶民住宅不得用斗拱</strong>——给民居加大斗拱=穿帮僭越。</li>
-<li><strong>彩画</strong>：和玺(最高·龙凤·宫殿)&gt;旋子(官庙)&gt;苏式(园林宅邸花鸟)。民居梁柱<strong>素木/无彩画</strong>。</li>
-<li><strong>屋顶色</strong>：黄琉璃=帝王；绿琉璃=王府/亲贵；灰布瓦=官民通用；黑瓦白墙=江南民居。</li>
-<li><strong>门第</strong>：门钉(纵九横九=帝王)、门当户对、抱鼓石/石狮(等级渐降)、八字墙(衙署)、照壁/影壁。</li>
+<li><strong>开间</strong>：<wbr>迎面<wbr>间<wbr>数取<strong>奇数</strong><wbr>（3/<wbr>5/7/9/11），<strong><wbr>越多<wbr>越高</strong>，<wbr>太<wbr>和<wbr>殿十一<wbr>间<wbr>为极。<wbr>民居<wbr>三间<wbr>为常。</li>
+<li><strong>斗拱</strong>：<wbr>有<wbr>&gt;无、<wbr>多<wbr>&gt;少、<wbr>跳数多<wbr>&gt;少。<strong><wbr>庶民<wbr>住宅<wbr>不得<wbr>用<wbr>斗拱</strong>——<wbr>给<wbr>民居加大斗拱=穿帮<wbr>僭越。</li>
+<li><strong>彩画</strong>：<wbr>和<wbr>玺<wbr>(<wbr>最高·<wbr>龙凤·<wbr>宫殿)&gt;<wbr>旋子<wbr>(官庙)&gt;苏式<wbr>(园林<wbr>宅邸花鸟)。<wbr>民居梁柱<strong>素木/<wbr>无彩画</strong>。</li>
+<li><strong>屋顶色</strong>：<wbr>黄琉璃=<wbr>帝王；<wbr>绿琉璃<wbr>=王府/亲贵；<wbr>灰布<wbr>瓦=官民<wbr>通用；<wbr>黑瓦<wbr>白墙=江南民居。</li>
+<li><strong>门<wbr>第</strong>：<wbr>门钉<wbr>(纵九横九=<wbr>帝王)、<wbr>门当户对、<wbr>抱鼓石/石狮<wbr>(<wbr>等级渐降)、<wbr>八字墙<wbr>(衙<wbr>署)、<wbr>照壁/影壁。</li>
 </ul>
 <h3 id="3-3-建筑类型速配">3.3 建筑类型速配</h3>
 <table>
@@ -726,83 +726,83 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </thead>
 <tbody><tr>
 <td>宫殿</td>
-<td>庑殿重檐·黄琉璃·和玺彩画·汉白玉台基栏杆·丹陛·广场</td>
+<td>庑殿重檐·<wbr>黄琉璃·<wbr>和<wbr>玺彩画·<wbr>汉白玉台基栏杆·<wbr>丹陛·<wbr>广场</td>
 </tr>
 <tr>
-<td>衙署/公堂</td>
-<td>照壁→大门(署额匾+石狮+八字墙+鸣冤鼓)→仪门→甬道(戒石坊)→大堂(明镜高悬匾+海水朝日屏+暖阁三尺公案+<strong>堂内平地无台阶</strong>)→二三堂步步高</td>
+<td>衙署/<wbr>公堂</td>
+<td>照壁<wbr>→大门<wbr>(署额匾+石狮+<wbr>八字墙+鸣冤鼓)→仪门<wbr>→甬道<wbr>(戒石坊)→大堂<wbr>(明镜高悬匾+<wbr>海水<wbr>朝日屏+暖阁三尺<wbr>公案<wbr>+<strong>堂内平地<wbr>无台阶</strong><wbr>)→二三<wbr>堂<wbr>步步<wbr>高</td>
 </tr>
 <tr>
 <td>宅邸</td>
-<td>几进院落、中轴对称、垂花门、厅堂/中堂/后堂、抄手游廊；<strong>堂内地面平整，主位靠后墙平地摆，不登台阶</strong></td>
+<td>几进<wbr>院落、<wbr>中轴<wbr>对称、<wbr>垂花门、<wbr>厅堂/<wbr>中堂/<wbr>后堂、<wbr>抄手<wbr>游廊；<strong><wbr>堂内<wbr>地面<wbr>平整，<wbr>主位<wbr>靠后<wbr>墙平地<wbr>摆，<wbr>不登台阶</strong></td>
 </tr>
 <tr>
 <td>园林</td>
-<td>假山水池、亭台楼榭攒尖、漏窗回廊、移步换景、苏式彩画</td>
+<td>假山<wbr>水池、<wbr>亭台楼榭攒尖、<wbr>漏窗<wbr>回廊、<wbr>移步<wbr>换景、<wbr>苏式<wbr>彩画</td>
 </tr>
 <tr>
 <td>寺观</td>
-<td>山门→天王殿→大雄宝殿(歇山)、钟鼓楼、塔、佛像幡幢香炉</td>
+<td>山门<wbr>→<wbr>天王殿→大雄宝殿<wbr>(歇<wbr>山)、<wbr>钟鼓楼、<wbr>塔、<wbr>佛像<wbr>幡幢香炉</td>
 </tr>
 <tr>
-<td>市井街肆</td>
-<td>硬山铺面、招幌/酒旗/灯笼、木板门排门、石板路、摊贩</td>
+<td>市井<wbr>街肆</td>
+<td>硬山<wbr>铺面、<wbr>招幌/酒旗/<wbr>灯笼、<wbr>木板<wbr>门<wbr>排门、<wbr>石板<wbr>路、<wbr>摊贩</td>
 </tr>
 <tr>
 <td>城防</td>
-<td>夯土/砖城墙、城门洞、箭楼角楼、瓮城</td>
+<td>夯土/砖<wbr>城墙、<wbr>城门<wbr>洞、<wbr>箭楼<wbr>角楼、<wbr>瓮城</td>
 </tr>
 <tr>
 <td>民居</td>
-<td>北:四合院灰砖硬山；南:粉墙黛瓦马头墙天井；陕:窑洞；徽:三雕</td>
+<td>北:<wbr>四合院<wbr>灰砖<wbr>硬山；<wbr>南:<wbr>粉墙<wbr>黛瓦<wbr>马头<wbr>墙天井；<wbr>陕:<wbr>窑洞；<wbr>徽:<wbr>三雕</td>
 </tr>
 </tbody></table>
-<h3 id="3-4-室内陈设-堂内别空">3.4 室内陈设（堂内别空）</h3>
+<h3 id="3-4-室内陈设-堂内别空">3.4 室内陈设<wbr>（堂内<wbr>别空）</h3>
 <ul>
-<li><strong>家具按年代</strong>：汉魏<strong>席地跪坐+低矮几案</strong>；唐渐高；宋后<strong>垂足高坐</strong>——<strong>早朝代别上太师椅，晚朝代别全员席地</strong>。</li>
-<li><strong>厅堂/中堂标配</strong>：后墙<strong>中堂画+对联</strong>、下置<strong>条案</strong>(摆帽筒/花瓶/座钟[晚清]/掸瓶)、前<strong>八仙桌+两侧太师椅</strong>、抱柱<strong>楹联</strong>、<strong>屏风</strong>、宫灯/烛台。</li>
-<li><strong>地面</strong>：宫廷金砖、厅堂青砖、民居夯土/石板。</li>
-<li><strong>光源</strong>：油灯、蜡烛、烛台、宫灯、灯笼——<strong>禁</strong>任何电灯/现代光源直接入画。</li>
+<li><strong>家具按<wbr>年代</strong>：<wbr>汉魏<strong>席<wbr>地<wbr>跪坐+<wbr>低矮<wbr>几案</strong>；<wbr>唐渐<wbr>高；<wbr>宋后<strong><wbr>垂足<wbr>高坐</strong>——<strong><wbr>早朝<wbr>代别上<wbr>太师椅，<wbr>晚朝代别全员席<wbr>地</strong>。</li>
+<li><strong>厅堂/<wbr>中堂标配</strong>：<wbr>后墙<strong><wbr>中堂画<wbr>+<wbr>对联</strong>、<wbr>下置<strong><wbr>条案</strong><wbr>(摆帽<wbr>筒/花瓶/座钟[晚清]/掸<wbr>瓶)、<wbr>前<strong>八仙桌+<wbr>两侧<wbr>太师椅</strong>、<wbr>抱柱<strong><wbr>楹联</strong>、<strong><wbr>屏风</strong>、<wbr>宫灯/烛台。</li>
+<li><strong>地面</strong>：<wbr>宫廷<wbr>金砖、<wbr>厅堂<wbr>青砖、<wbr>民居夯土/石板。</li>
+<li><strong>光源</strong>：<wbr>油灯、<wbr>蜡烛、<wbr>烛台、<wbr>宫灯、<wbr>灯笼——<strong><wbr>禁</strong><wbr>任何<wbr>电灯<wbr>/现代光源直接入画。</li>
 </ul>
 <hr>
-<h2 id="四-礼仪与调度-写进-shot-提示词-动起来别穿帮">四、礼仪与调度（→ 写进 shot 提示词，动起来别穿帮）</h2>
+<h2 id="四-礼仪与调度-写进-shot-提示词-动起来别穿帮">四、<wbr>礼仪<wbr>与<wbr>调度<wbr>（→ 写进 shot 提示<wbr>词，<wbr>动起来<wbr>别<wbr>穿帮）</h2>
 <ul>
-<li><strong>行礼</strong>：男<strong>拱手作揖</strong>(左手抱右拳·凶事反之)、<strong>跪拜叩首</strong>(公堂/见君/祭祀)；女<strong>万福</strong>(双手交叠右侧屈膝)。<strong>禁</strong>现代握手/鞠躬90度/抱拳错手。</li>
-<li><strong>座次</strong>：尊者<strong>面南背北/居中/坐左</strong>(以左为尊·多数朝代)；长幼尊卑分明。</li>
-<li><strong>称谓口令</strong>：大人/老爷/掌柜/相公/娘子/在下/草民/卑职；公堂「威——武——」、「升堂」、「退堂」。</li>
-<li><strong>仪仗</strong>：官出行有「肃静」「回避」牌、伞盖、皂隶喝道。</li>
+<li><strong>行礼</strong>：<wbr>男<strong>拱手作揖</strong><wbr>(左手<wbr>抱右拳·<wbr>凶事反之)、<strong><wbr>跪拜叩首</strong><wbr>(公堂<wbr>/见君/祭祀)；<wbr>女<strong>万福</strong><wbr>(双手<wbr>交叠<wbr>右侧屈膝)。<strong><wbr>禁</strong>现代握手/鞠躬90度/抱拳<wbr>错手。</li>
+<li><strong>座次</strong>：<wbr>尊者<strong><wbr>面南<wbr>背北/居中/坐左</strong><wbr>(以左为尊·<wbr>多数<wbr>朝代)；<wbr>长幼<wbr>尊卑<wbr>分明。</li>
+<li><strong>称谓口令</strong>：<wbr>大人/老爷/掌柜/相公/<wbr>娘子<wbr>/<wbr>在<wbr>下/<wbr>草民/卑职；<wbr>公堂<wbr>「威——<wbr>武——<wbr>」、<wbr>「升堂」、<wbr>「退堂」。</li>
+<li><strong>仪仗</strong>：<wbr>官出行有<wbr>「肃静」「回避<wbr>」牌、<wbr>伞盖、<wbr>皂隶<wbr>喝道。</li>
 </ul>
 <hr>
-<h2 id="五-ai-提示词翻译要点">五、AI 提示词翻译要点</h2>
+<h2 id="五-ai-提示词翻译要点">五、<wbr>AI 提示<wbr>词<wbr>翻译<wbr>要点</h2>
 <ul>
-<li><strong>英文风格前缀常用词</strong>（写进角色/场景 anchor 或镜头 prompt）：<code>photoreal live-action / ancient Chinese &lt;dynasty&gt; period drama / Hanfu / traditional Chinese architecture / &lt;屋顶式样&gt; roof / candlelit interior / muted elegant palette</code>；导演风格可叠（侯孝贤/张艺谋等）。</li>
-<li><strong>avoid 清单（古装专用·关键·归生图阶段）</strong>：<pre><code>avoid modern objects, avoid english letters, avoid printed font, avoid watermark, avoid logo, avoid HUD elements, avoid zipper, avoid plastic buttons, avoid wristwatch, avoid eyeglasses, avoid modern hairstyle, avoid dyed hair, avoid modern makeup, avoid electric light, avoid bright saturated neon, avoid interior staircase（堂内场景加）
+<li><strong>英文<wbr>风格前<wbr>缀常用<wbr>词</strong><wbr>（写进<wbr>角色<wbr>/场景 anchor 或<wbr>镜头 prompt）：<code>photoreal live-action / ancient Chinese &lt;dynasty&gt; period drama / Hanfu / traditional Chinese architecture / &lt;屋顶式样&gt; roof / candlelit interior / muted elegant palette</code>；<wbr>导演<wbr>风格可叠<wbr>（侯孝贤/张艺谋<wbr>等）。</li>
+<li><strong>avoid 清单<wbr>（古装<wbr>专用·<wbr>关键·<wbr>归生<wbr>图<wbr>阶段）</strong>：<pre><code>avoid modern objects, avoid english letters, avoid printed font, avoid watermark, avoid logo, avoid HUD elements, avoid zipper, avoid plastic buttons, avoid wristwatch, avoid eyeglasses, avoid modern hairstyle, avoid dyed hair, avoid modern makeup, avoid electric light, avoid bright saturated neon, avoid interior staircase（堂内场景加）
 </code></pre>
 <blockquote>
-<p>⚠️ <strong>不要写 <code>avoid text</code></strong>——会把匾额/楹联/招幌的<strong>古汉字一起禁掉</strong>。只挡现代字/英文/水印；需要的古匾汉字（如「明镜高悬」「县衙」）在正文里<strong>直接引号写出</strong>。</p>
+<p>⚠️ <strong>不要<wbr>写 <code>avoid text</code></strong>——<wbr>会<wbr>把<wbr>匾额/楹联/<wbr>招幌<wbr>的<strong><wbr>古汉字<wbr>一起<wbr>禁掉</strong>。<wbr>只挡<wbr>现代字/<wbr>英文<wbr>/<wbr>水印；<wbr>需要<wbr>的<wbr>古匾<wbr>汉字<wbr>（如「<wbr>明镜高悬」「县衙」）<wbr>在<wbr>正文<wbr>里<strong><wbr>直接引<wbr>号<wbr>写出</strong>。</p>
 </blockquote>
 </li>
-<li><strong>anchor 落形制</strong>：把身份→补子/官色/冠帽、年代→领型/屋顶/家具、礼制→匾额/陈设，<strong>逐件写实</strong>，不写「古色古香」这类空词。角色锚写中性定妆（全身站姿、外貌/服装/发冠/妆容，不带剧情）；场景锚写空镜（屋顶等级/院落/室内陈设，不带人物）。</li>
+<li><strong>anchor 落形制</strong>：<wbr>把身份<wbr>→<wbr>补子<wbr>/<wbr>官色/冠帽、<wbr>年代→领型/屋顶/<wbr>家具、<wbr>礼制→匾额/陈设，<strong><wbr>逐件<wbr>写实</strong>，<wbr>不写「<wbr>古色古香」<wbr>这类<wbr>空词。<wbr>角色<wbr>锚写<wbr>中性定<wbr>妆<wbr>（全身<wbr>站姿、<wbr>外貌/服装/<wbr>发冠/妆容，<wbr>不带<wbr>剧情）；<wbr>场景锚写空镜<wbr>（屋顶<wbr>等级/院落/室内<wbr>陈设，<wbr>不带<wbr>人物）。</li>
 </ul>
 <hr>
-<h2 id="六-穿帮自检清单-出图前-go-no-go">六、穿帮自检清单（出图前 Go/No-Go）</h2>
+<h2 id="六-穿帮自检清单-出图前-go-no-go">六、<wbr>穿帮<wbr>自检清单<wbr>（出图<wbr>前 Go/No-Go）</h2>
 <ol>
-<li>□ 领子<strong>右衽</strong>？（左衽=废）　2. □ 服色未<strong>僭越</strong>（庶民没穿官紫/明黄龙纹）？</li>
-<li>□ 发型合朝代？（清才有剃发辫子；无现代发际线/染发）　4. □ 妆容无现代痕（美瞳/塑形眉/高光）？</li>
-<li>□ 配饰无现代物（手表/眼镜/钻戒/拉链/塑料扣）？　6. □ 屋顶等级配身份（民居没盖庑殿重檐/没乱加斗拱彩画）？</li>
-<li>□ <strong>堂内地面平整无台阶</strong>（台阶只在堂外/院落之间）？　8. □ 家具坐姿合年代（早朝代没太师椅）？</li>
-<li>□ 室内光源是烛火/油灯非电灯？　10. □ 该有的没缺（匾额/楹联/中堂陈设/招幌/仪仗）？</li>
-<li>□ 礼节手势对（作揖抱拳/万福/跪拜·非现代握手）？　12. □ avoid 没误禁古汉字（匾额能出字）？</li>
+<li>□ 领子<strong><wbr>右衽</strong>？<wbr>（左衽=废）　2. □ 服色<wbr>未<strong>僭越</strong><wbr>（庶民<wbr>没穿官紫/明黄龙<wbr>纹）？</li>
+<li>□ 发型<wbr>合朝代？<wbr>（清才有<wbr>剃发<wbr>辫子；<wbr>无现代<wbr>发际线/染发）　4. □ 妆容<wbr>无现代痕<wbr>（美瞳/塑形眉/<wbr>高光）？</li>
+<li>□ 配饰<wbr>无现代物<wbr>（手表/<wbr>眼镜/钻戒/拉链/塑料扣）？　6. □ 屋顶<wbr>等级配身份<wbr>（民居<wbr>没<wbr>盖庑殿重檐/<wbr>没<wbr>乱加斗<wbr>拱彩画）？</li>
+<li>□ <strong>堂内<wbr>地面平整无台阶</strong><wbr>（台阶<wbr>只在<wbr>堂外/院落<wbr>之间）？　8. □ 家具<wbr>坐姿合年代<wbr>（早朝<wbr>代没<wbr>太师椅）？</li>
+<li>□ 室内光源<wbr>是<wbr>烛火/油灯非<wbr>电灯？　10. □ 该<wbr>有<wbr>的<wbr>没缺<wbr>（匾额/楹联/<wbr>中堂陈设/招幌/仪仗）？</li>
+<li>□ 礼节<wbr>手势<wbr>对<wbr>（作揖抱拳/万福/<wbr>跪拜·<wbr>非现代握手）？　12. □ avoid 没<wbr>误禁<wbr>古<wbr>汉字<wbr>（匾额能<wbr>出字）？</li>
 </ol>
 </article>
       <aside class="attribution" aria-label="出处">
   <dl>
-    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-guzhuang/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-guzhuang/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的<wbr>改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
   </dl>
-  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-guzhuang" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
+  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-guzhuang" target="_blank" rel="noreferrer">在 GitHub 看<wbr>原文件 ↗</a>
   
 </aside>
     </div>
@@ -810,15 +810,15 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同组<wbr>的<wbr>其他<wbr>技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">视频</p>
   <a class="card-frame" href="/skills/director-3dbox">
     
     <div class="card-body">
-      <h3>3D-BOX 预演</h3>
+      <h3>3D<wbr>-<wbr>BOX 预演</h3>
       
-      <p class="card-text">一句话搭白盒场景、走位和多镜机位，看实测预演、按名字改，满意后把预演当参考视频去出片。</p>
+      <p class="card-text">一句话<wbr>搭白<wbr>盒场景、<wbr>走位<wbr>和<wbr>多镜<wbr>机位，<wbr>看实测<wbr>预演、<wbr>按名字改，<wbr>满意后<wbr>把<wbr>预演<wbr>当<wbr>参考视频去<wbr>出片。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -831,7 +831,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>动作编排</h3>
       
-      <p class="card-text">非对抗性动作场景（跑酷/追逐/攀爬/特技/坠落）的动作编排知识——专业动作词汇、环境交互、动作节奏、FPV 追拍、身体力学约束、怎么把动作精确物理化地描述进视频提示词；Nomi 写动作戏 shot 时参考。</p>
+      <p class="card-text">非<wbr>对抗性动作场景<wbr>（跑酷/追逐/攀<wbr>爬/特技/坠落）<wbr>的<wbr>动作<wbr>编排<wbr>知识——<wbr>专业<wbr>动作<wbr>词汇、<wbr>环境<wbr>交互、<wbr>动作<wbr>节奏、<wbr>FPV 追拍、<wbr>身体<wbr>力学约束、<wbr>怎么<wbr>把<wbr>动作<wbr>精确物理化<wbr>地<wbr>描述<wbr>进视频<wbr>提示<wbr>词；<wbr>Nomi 写动作戏 shot 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -842,9 +842,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-art-design">
     <div class="card-media"><img src="/assets/library/director-art-design-640.webp" alt="服化道设计" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>服化道设计</h3>
+      <h3>服化道<wbr>设计</h3>
       
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。</p>
+      <p class="card-text">服化道——<wbr>设计「<wbr>人物<wbr>设定<wbr>图<wbr>」<wbr>与<wbr>「场景环境<wbr>图<wbr>」<wbr>的<wbr>生图<wbr>提示<wbr>词，<wbr>含顶部<wbr>「风格前<wbr>缀块<wbr>」<wbr>（摄影机/<wbr>胶片/调色<wbr>/画幅等烧<wbr>进<wbr>画面<wbr>的<wbr>统一<wbr>风格）<wbr>+ 生图 avoid<wbr>（多指/<wbr>文字<wbr>水印/穿帮等）<wbr>+ identity DNA<wbr>（角色<wbr>跨图<wbr>一致<wbr>的<wbr>关键特征<wbr>锁定）。<wbr>Nomi 为<wbr>角色<wbr>/场景<wbr>等视觉 anchor<wbr>（`carrier: visual`）<wbr>生成<wbr>参考图、<wbr>写它的<wbr>生图 prompt 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -855,9 +855,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-cinematography">
     <div class="card-media"><img src="/assets/library/director-cinematography-640.webp" alt="镜头语言" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>镜头语言</h3>
+      <h3>镜头<wbr>语言</h3>
       
-      <p class="card-text">镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。</p>
+      <p class="card-text">镜头<wbr>语言<wbr>与<wbr>摄影技法方法论——<wbr>统一景<wbr>别体系/构图<wbr>规则<wbr>/<wbr>运镜<wbr>的<wbr>情绪<wbr>语言/<wbr>打光<wbr>方案/景深控制/色<wbr>温光源/镜头特性，<wbr>以及<wbr>这些<wbr>怎么<wbr>翻译<wbr>成视频<wbr>提示<wbr>词<wbr>该<wbr>怎么<wbr>写。<wbr>Nomi 拆镜头<wbr>或<wbr>写视频 shot 的 prompt 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -868,9 +868,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-consistency">
     <div class="card-media"><img src="/assets/library/director-consistency-640.webp" alt="跨镜一致性" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>跨镜一致性</h3>
+      <h3>跨镜<wbr>一致性</h3>
       
-      <p class="card-text">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。</p>
+      <p class="card-text">治 AI 视频多<wbr>镜头<wbr>「同<wbr>角色<wbr>换脸 / 同道具换形 / 同场景换景」<wbr>三大<wbr>顽疾<wbr>的<wbr>方法论——<wbr>五维<wbr>一致性<wbr>检查、<wbr>参考图<wbr>锚定、<wbr>场内<wbr>状态表、<wbr>段间<wbr>承接。<wbr>Nomi 拆镜头<wbr>与<wbr>跨镜<wbr>生成时<wbr>参考：<wbr>把<wbr>每个<wbr>跨<wbr>镜元素落成画布 anchor 节点<wbr>（角色<wbr>/场景/道具/<wbr>风格），<wbr>镜头<wbr>用 anchorIds 引用、<wbr>系统<wbr>连<wbr>参考边，<wbr>段间<wbr>用<wbr>首尾帧<wbr>承接。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -881,9 +881,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-keyframe-review">
     <div class="card-media"><img src="/assets/library/director-keyframe-review-640.webp" alt="参考图审查" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>参考图审查</h3>
+      <h3>参考图<wbr>审查</h3>
       
-      <p class="card-text">参考图（角色/场景设定图）的 Go/No-Go 审图清单——逐项检查 + 判定规则 + 反馈模板，帮用户快速识别设定图是否合格、不合格时怎么反馈调整重抽；Nomi 生成参考图后审核时用。</p>
+      <p class="card-text">参考图<wbr>（角色<wbr>/场景<wbr>设定<wbr>图）<wbr>的 Go/No-Go 审图<wbr>清单——<wbr>逐项检查 + 判定<wbr>规则 + 反馈<wbr>模板，<wbr>帮用户快速<wbr>识别<wbr>设定<wbr>图<wbr>是否<wbr>合格、<wbr>不合格<wbr>时<wbr>怎么<wbr>反馈调整重抽；<wbr>Nomi 生成<wbr>参考图<wbr>后<wbr>审核<wbr>时用。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -894,10 +894,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -907,12 +907,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -924,23 +924,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

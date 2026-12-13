@@ -1,5 +1,6 @@
 import React, { type JSX } from 'react'
 import { cn } from '../utils/cn'
+import { PhraseText } from './phraseText'
 
 /**
  * 面板级空态：居中 icon + 标题 + 说明 + 可选行动。
@@ -46,7 +47,7 @@ export function DesignEmptyState({
     >
       {icon}
       <div className="text-body font-medium text-nomi-ink">{title}</div>
-      {description ? <div className="text-caption text-nomi-ink-40 leading-relaxed max-w-[320px]">{description}</div> : null}
+      {description ? <div className="text-caption text-nomi-ink-40 leading-relaxed max-w-[320px]">{typeof description === 'string' ? <PhraseText>{description}</PhraseText> : description}</div> : null}
       {action ? <div className="mt-1">{action}</div> : null}
     </div>
   )

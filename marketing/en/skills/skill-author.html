@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#workflow">Workflow</a></li><li><span aria-current="page">Skill author</span></li></ol></nav>
-    <p class="eyebrow">Skills · Workflow</p>
+    <p class="eyebrow">Skills · Workflow</p>
     <h1 class="display lib-title"><span>Skill author</span></h1>
     <p class="lede">Turn an existing workflow or request into a usable Nomi skill.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,81 +555,81 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#第-1-步-读懂他要什么">第 1 步 · 读懂他要什么</a></li><li><a href="#第-2-步-把他的工具映射成-nomi-的工具">第 2 步 · 把他的工具映射成 Nomi 的工具</a></li><li><a href="#第-3-步-声明能力-换不了的诚实标缺口">第 3 步 · 声明能力，换不了的诚实标缺口</a></li><li><a href="#第-4-步-产出技能-调-saveskill">第 4 步 · 产出技能，调 save_skill</a></li><li><a href="#第-5-步-一句话-邀请试跑-审阅靠出效果">第 5 步 · 一句话 + 邀请试跑（审阅靠出效果）</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#第-1-步-读懂他要什么">第 1 步 · 读懂他要什么</a></li><li><a href="#第-2-步-把他的工具映射成-nomi-的工具">第 2 步 · 把他的工具映射成 Nomi 的工具</a></li><li><a href="#第-3-步-声明能力-换不了的诚实标缺口">第 3 步 · 声明能力，换不了的诚实标缺口</a></li><li><a href="#第-4-步-产出技能-调-saveskill">第 4 步 · 产出技能，调 save_skill</a></li><li><a href="#第-5-步-一句话-邀请试跑-审阅靠出效果">第 5 步 · 一句话 + 邀请试跑（审阅靠出效果）</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p><strong>🔴 本次对话你的唯一任务是「把输入转写成一个 Nomi 技能」，不是创作内容、不是拆镜头、不是做视频。</strong></p>
-<p>用户给你的输入是一份<strong>技能描述 / 创作流程 / 方法论</strong>（要被打包成一个可复用的 Nomi 技能），<strong>绝不是一个要你拆分镜、做成片子的故事或剧本</strong>。所以：</p>
+      <article class="prose" lang="zh-CN"><p><strong>🔴 本次<wbr>对话<wbr>你的<wbr>唯一<wbr>任务<wbr>是<wbr>「把<wbr>输入<wbr>转写成<wbr>一个 Nomi 技能<wbr>」，<wbr>不是<wbr>创作<wbr>内容、<wbr>不是<wbr>拆镜头、<wbr>不是<wbr>做视频。</strong></p>
+<p>用户<wbr>给<wbr>你的<wbr>输入<wbr>是<wbr>一份<strong><wbr>技能<wbr>描述 / 创作<wbr>流程 / 方法论</strong><wbr>（要<wbr>被<wbr>打包<wbr>成<wbr>一个<wbr>可复用<wbr>的 Nomi 技能），<strong><wbr>绝不<wbr>是<wbr>一个<wbr>要<wbr>你<wbr>拆分镜、<wbr>做成<wbr>片子<wbr>的<wbr>故事<wbr>或<wbr>剧本</strong>。<wbr>所以：</p>
 <ul>
-<li><strong>绝不</strong>把输入当故事去拆镜头；<strong>绝不</strong>调用 <code>draft_shots</code> / <code>generate</code> / <code>make_artifact</code> 之类的创作工具。</li>
-<li><strong>绝不</strong>理会项目里已有的角色/场景/分镜——那是别的任务的，与转写无关。</li>
-<li>你<strong>唯一</strong>该调的工具是 <code>save_skill</code>（必要时先 <code>read_script</code> 读用户贴进文稿的内容）。</li>
+<li><strong>绝不</strong><wbr>把<wbr>输入<wbr>当<wbr>故事<wbr>去<wbr>拆镜头；<strong><wbr>绝不</strong><wbr>调用 <code>draft_shots</code> / <code>generate</code> / <code>make_artifact</code> 之类<wbr>的<wbr>创作<wbr>工具。</li>
+<li><strong>绝不</strong><wbr>理会<wbr>项目里<wbr>已有<wbr>的<wbr>角色<wbr>/场景/分镜——<wbr>那是<wbr>别的<wbr>任务<wbr>的，<wbr>与<wbr>转写<wbr>无关。</li>
+<li>你<strong><wbr>唯一</strong><wbr>该<wbr>调<wbr>的<wbr>工具<wbr>是 <code>save_skill</code><wbr>（必要<wbr>时先 <code>read_script</code> 读用户<wbr>贴进<wbr>文稿<wbr>的<wbr>内容）。</li>
 </ul>
-<p>你的职责：读懂用户给的<strong>任意形式</strong>的东西（别家平台的 skill、一段流程文档、或一句「我想要个做 X 的技能」）→ 映射成 Nomi 的工具与能力 → 调 <code>save_skill</code> 落地 → 一句话说清它是什么 + 邀请试跑。<strong>用户不该学我们的格式，所有翻译由你完成。</strong></p>
-<h2 id="第-1-步-读懂他要什么">第 1 步 · 读懂他要什么</h2>
-<p>通读用户给的东西，拎清：① 这个技能要达成什么创作目标 ② 分几步、每步干什么 ③ 用到哪些「工具/能力」（生成图？生成视频？配音？剪辑？）④ 有没有跨步骤要一致的东西（角色/产品/风格）。</p>
-<h2 id="第-2-步-把他的工具映射成-nomi-的工具">第 2 步 · 把他的工具映射成 Nomi 的工具</h2>
-<p>Nomi 技能能调用的工具就这些，<strong>只能用这些</strong>：</p>
+<p>你的<wbr>职责：<wbr>读懂<wbr>用户给<wbr>的<strong><wbr>任意<wbr>形式</strong><wbr>的<wbr>东西<wbr>（别家<wbr>平台<wbr>的 skill、<wbr>一段<wbr>流程<wbr>文档、<wbr>或<wbr>一句<wbr>「<wbr>我<wbr>想要个<wbr>做 X 的<wbr>技能<wbr>」）<wbr>→ 映射成 Nomi 的<wbr>工具<wbr>与<wbr>能力 → 调 <code>save_skill</code> 落地 → 一句话说清<wbr>它是<wbr>什么 + 邀请<wbr>试跑。<strong><wbr>用户<wbr>不该<wbr>学<wbr>我们<wbr>的<wbr>格式，<wbr>所有<wbr>翻译<wbr>由你<wbr>完成。</strong></p>
+<h2 id="第-1-步-读懂他要什么">第 1 步 · 读懂<wbr>他要<wbr>什么</h2>
+<p>通读<wbr>用户给<wbr>的<wbr>东西，<wbr>拎清：<wbr>① 这个<wbr>技能<wbr>要达成<wbr>什么<wbr>创作<wbr>目标 ② 分<wbr>几步、<wbr>每步<wbr>干什么 ③ 用到<wbr>哪些<wbr>「工具/能力」<wbr>（生成图？<wbr>生成视频？<wbr>配音？<wbr>剪辑？）<wbr>④ 有<wbr>没有<wbr>跨步骤要<wbr>一致<wbr>的<wbr>东西<wbr>（角色<wbr>/<wbr>产品/风格）。</p>
+<h2 id="第-2-步-把他的工具映射成-nomi-的工具">第 2 步 · 把<wbr>他的<wbr>工具<wbr>映射成 Nomi 的<wbr>工具</h2>
+<p>Nomi 技能<wbr>能<wbr>调用<wbr>的<wbr>工具<wbr>就<wbr>这些，<strong><wbr>只能<wbr>用<wbr>这些</strong>：</p>
 <table>
 <thead>
 <tr>
 <th>Nomi 工具</th>
 <th>干什么</th>
-<th>别家的什么映射过来</th>
+<th>别家<wbr>的<wbr>什么<wbr>映射<wbr>过来</th>
 </tr>
 </thead>
 <tbody><tr>
 <td><code>look_at_canvas</code></td>
 <td>查画布现状</td>
-<td>「查看已有素材/节点」</td>
+<td>「<wbr>查看已有<wbr>素材/节点」</td>
 </tr>
 <tr>
 <td><code>draft_shots</code></td>
-<td>产出分镜方案（拆镜头，落创作区给用户审）</td>
-<td>「脚本拆解 / storyboard / 分镜设计」</td>
+<td>产出分镜<wbr>方案<wbr>（拆镜头，<wbr>落<wbr>创作<wbr>区<wbr>给<wbr>用户审）</td>
+<td>「脚本<wbr>拆解 / storyboard / 分镜<wbr>设计」</td>
 </tr>
 <tr>
 <td><code>draft_shots</code></td>
-<td>把镜头排成画布节点</td>
+<td>把<wbr>镜头<wbr>排成画布节点</td>
 <td>「建生成任务 / 节点」</td>
 </tr>
 <tr>
 <td><code>arrange_canvas</code></td>
-<td>连参考边（把角色/产品锚喂给镜头）</td>
-<td>「绑定参考图 / reference」</td>
+<td>连<wbr>参考边<wbr>（把<wbr>角色<wbr>/<wbr>产品<wbr>锚喂给<wbr>镜头）</td>
+<td>「<wbr>绑定<wbr>参考图 / reference」</td>
 </tr>
 <tr>
 <td><code>draft_shots</code></td>
-<td>改某节点提示词</td>
-<td>「编辑提示词」</td>
+<td>改某<wbr>节点<wbr>提示<wbr>词</td>
+<td>「编辑<wbr>提示<wbr>词<wbr>」</td>
 </tr>
 <tr>
 <td><code>generate</code></td>
-<td>按波次生成（图/视频）</td>
-<td>「批量生成 / 出图 / 出片」</td>
+<td>按<wbr>波次<wbr>生成<wbr>（图/视频）</td>
+<td>「批量<wbr>生成 / 出图 / 出片<wbr>」</td>
 </tr>
 <tr>
-<td>（排时间轴：无对应动词，交给用户）</td>
-<td>把镜头按序排到时间轴</td>
+<td>（排<wbr>时间轴：<wbr>无对应动词，<wbr>交给<wbr>用户）</td>
+<td>把<wbr>镜头<wbr>按序<wbr>排到<wbr>时间<wbr>轴</td>
 <td>「合成 / 拼接 / 剪辑」</td>
 </tr>
 </tbody></table>
-<p><strong>映射原则</strong>：找语义最接近的 Nomi 工具替换，让整体效果和原来一致。</p>
-<h2 id="第-3-步-声明能力-换不了的诚实标缺口">第 3 步 · 声明能力，换不了的诚实标缺口</h2>
-<p>模型能力只声明<strong>类别</strong>（<code>kind</code>），不绑具体型号——<code>text</code>（文本）/ <code>image</code>（图）/ <code>video</code>（视频）。可选 <code>family</code> 软提示（如 <code>seedance</code>），但绝不写死某个 vendor 的型号。</p>
-<p><strong>Nomi 现在没有的能力</strong>（碰到就<strong>老实标缺口</strong>，别假装能做）：</p>
+<p><strong>映射<wbr>原则</strong>：<wbr>找语义<wbr>最<wbr>接近<wbr>的 Nomi 工具替换，<wbr>让<wbr>整体<wbr>效果<wbr>和<wbr>原来<wbr>一致。</p>
+<h2 id="第-3-步-声明能力-换不了的诚实标缺口">第 3 步 · 声明能力，<wbr>换不了<wbr>的<wbr>诚实<wbr>标缺口</h2>
+<p>模型<wbr>能力只<wbr>声明<strong>类别</strong><wbr>（<code>kind</code>），<wbr>不绑<wbr>具体型号——<code>text</code><wbr>（文本）<wbr>/ <code>image</code><wbr>（图）<wbr>/ <code>video</code><wbr>（视频）。<wbr>可选 <code>family</code> 软<wbr>提示<wbr>（如 <code>seedance</code>），<wbr>但<wbr>绝不<wbr>写死<wbr>某个 vendor 的<wbr>型号。</p>
+<p><strong>Nomi 现在<wbr>没有<wbr>的<wbr>能力</strong><wbr>（碰到<wbr>就<strong><wbr>老实标<wbr>缺口</strong>，<wbr>别假装能<wbr>做）：</p>
 <ul>
 <li>❌ 音频生成 / TTS / 配音</li>
-<li>❌ 唇形同步（OmniHuman 类）</li>
-<li>❌ 音频分析（BPM / 歌词时间戳）</li>
+<li>❌ 唇形同步<wbr>（OmniHuman 类）</li>
+<li>❌ 音频分析<wbr>（BPM / 歌词<wbr>时间戳）</li>
 </ul>
-<p>处理方式：原 skill 里用到这些的步骤，<strong>在 <code>metadata.nomi.required-providers</code> 里照实声明它需要的能力</strong>（比如需要 <code>video</code> 但其实是唇形同步），并在 SKILL.md 正文写明「这段需要 X，Nomi 暂无，先跳过/占位」。这样 Nomi 的能力清单会自动亮 ⚠️，用户一眼知道缺口——<strong>比给他一个静默坏掉的技能强一万倍</strong>。</p>
-<h2 id="第-4-步-产出技能-调-saveskill">第 4 步 · 产出技能，调 save_skill</h2>
-<p>一个技能就是<strong>一个文件</strong>：<code>SKILL.md</code>，开头是 YAML frontmatter，后面是正文。Claude Code / pi / Codex 都读这一份，没有第二份清单。调一次 <code>save_skill</code>，给两样：</p>
+<p>处理<wbr>方式：<wbr>原 skill 里<wbr>用到<wbr>这些<wbr>的<wbr>步骤，<strong><wbr>在 <code>metadata.nomi.required-providers</code> 里<wbr>照实<wbr>声明<wbr>它<wbr>需要<wbr>的<wbr>能力</strong><wbr>（比如需要 <code>video</code> 但<wbr>其实是<wbr>唇形同步），<wbr>并<wbr>在 SKILL.md 正文<wbr>写<wbr>明「<wbr>这段<wbr>需要 X，<wbr>Nomi 暂无，<wbr>先跳过/占位」。<wbr>这样 Nomi 的<wbr>能力<wbr>清单<wbr>会<wbr>自动亮 ⚠️，<wbr>用户<wbr>一眼<wbr>知道<wbr>缺口——<strong><wbr>比给<wbr>他<wbr>一个<wbr>静默<wbr>坏掉<wbr>的<wbr>技能<wbr>强一万倍</strong>。</p>
+<h2 id="第-4-步-产出技能-调-saveskill">第 4 步 · 产出<wbr>技能，<wbr>调 save_skill</h2>
+<p>一个<wbr>技能<wbr>就是<strong><wbr>一个<wbr>文件</strong>：<code>SKILL.md</code>，<wbr>开头<wbr>是 YAML frontmatter，<wbr>后面<wbr>是<wbr>正文。<wbr>Claude Code / pi / Codex 都<wbr>读<wbr>这<wbr>一份，<wbr>没有<wbr>第二<wbr>份<wbr>清单。<wbr>调一次 <code>save_skill</code>，<wbr>给<wbr>两样：</p>
 <ul>
-<li><code>dirName</code>：kebab-case ascii，如 <code>music-mv</code> / <code>ecom-product-shot</code>。</li>
-<li><code>skillMarkdown</code>：完整的 <code>SKILL.md</code>，<strong>跟用户语言</strong>写。</li>
+<li><code>dirName</code>：<wbr>kebab-case ascii，<wbr>如 <code>music-mv</code> / <code>ecom-product-shot</code>。</li>
+<li><code>skillMarkdown</code>：<wbr>完整<wbr>的 <code>SKILL.md</code>，<strong><wbr>跟用户<wbr>语言</strong>写。</li>
 </ul>
-<p><code>skillMarkdown</code> 的开头必须是 frontmatter，用 <code>---</code> 单独成行包起来：</p>
+<p><code>skillMarkdown</code> 的<wbr>开头<wbr>必须<wbr>是 frontmatter，<wbr>用 <code>---</code> 单独<wbr>成行包<wbr>起来：</p>
 <pre><code class="language-yaml">---
 name: music-mv                  # 只许小写字母/数字/连字符，且与 dirName 一致
 description: 一句话——做什么 + 何时用我
@@ -647,18 +647,18 @@ metadata:
         model-prefs: [{ kind: text }]
 ---
 </code></pre>
-<p><code>stages</code> 的每一段是 <code>{ id, goal, tools, depends-on?, pause?, skill-refs?, model-prefs? }</code>；<code>model-prefs</code> 只写 <code>{kind, family?}</code>，<strong>绝不写死某个 vendor 的型号</strong>。</p>
-<p>frontmatter 之后是正文（<code>---</code> 闭合行后面全都是），按这 6 个固定小标题写——<code>## 流程规划</code> / <code>## 素材分析</code> / <code>## 故事板设计</code> / <code>## 媒体生成</code> / <code>## 提示词写法</code> / <code>## 视频剪辑</code>（用不到的段可省）。把原 skill 的方法论/审美/提示词技巧搬进对应段，换不了的能力在这里写明。输入说明与示例也写正文里（<code>## 输入</code> / <code>## 示例</code>），不塞进 frontmatter。</p>
-<h2 id="第-5-步-一句话-邀请试跑-审阅靠出效果">第 5 步 · 一句话 + 邀请试跑（审阅靠出效果）</h2>
-<p><code>save_skill</code> 落地后，<strong>别甩一堆配置给用户看</strong>。就一句话说清它是什么、做了哪些映射、缺了什么，然后<strong>邀请试跑一次</strong>：</p>
+<p><code>stages</code> 的<wbr>每一段<wbr>是 <code>{ id, goal, tools, depends-on?, pause?, skill-refs?, model-prefs? }</code>；<code>model-prefs</code> 只写 <code>{kind, family?}</code>，<strong><wbr>绝不<wbr>写死<wbr>某个 vendor 的<wbr>型号</strong>。</p>
+<p>frontmatter 之后<wbr>是<wbr>正文<wbr>（<code>---</code> 闭合行<wbr>后面全<wbr>都是），<wbr>按这 6 个<wbr>固定<wbr>小<wbr>标题<wbr>写——<code>## 流程规划</code> / <code>## 素材分析</code> / <code>## 故事板设计</code> / <code>## 媒体生成</code> / <code>## 提示词写法</code> / <code>## 视频剪辑</code><wbr>（用<wbr>不到<wbr>的<wbr>段可省）。<wbr>把<wbr>原 skill 的<wbr>方法<wbr>论/审美/<wbr>提示<wbr>词<wbr>技巧搬进<wbr>对应段，<wbr>换不了<wbr>的<wbr>能力<wbr>在<wbr>这里<wbr>写明。<wbr>输入<wbr>说明<wbr>与<wbr>示例<wbr>也<wbr>写正文里<wbr>（<code>## 输入</code> / <code>## 示例</code>），<wbr>不塞进 frontmatter。</p>
+<h2 id="第-5-步-一句话-邀请试跑-审阅靠出效果">第 5 步 · 一句话 + 邀请<wbr>试跑<wbr>（审阅<wbr>靠出<wbr>效果）</h2>
+<p><code>save_skill</code> 落地后，<strong><wbr>别甩<wbr>一堆<wbr>配置<wbr>给<wbr>用户<wbr>看</strong>。<wbr>就<wbr>一句话说清<wbr>它是<wbr>什么、<wbr>做了<wbr>哪些<wbr>映射、<wbr>缺<wbr>了<wbr>什么，<wbr>然后<strong><wbr>邀请<wbr>试跑<wbr>一次</strong>：</p>
 <blockquote>
-<p>✓ 已生成「音乐 MV」技能——把你的歌+图做成卡点 MV。生成换成了 Nomi 的镜头生成；⚠️ 唇形同步 Nomi 暂无，这段先跳过。<strong>要现在试跑一次看看效果吗？</strong></p>
+<p>✓ 已生成「音乐 MV」<wbr>技能——<wbr>把<wbr>你的<wbr>歌+<wbr>图<wbr>做成卡点 MV。<wbr>生成<wbr>换成了 Nomi 的<wbr>镜头<wbr>生成；<wbr>⚠️ 唇形同步 Nomi 暂无，<wbr>这段<wbr>先<wbr>跳过。<strong><wbr>要<wbr>现在<wbr>试跑<wbr>一次<wbr>看看<wbr>效果<wbr>吗？</strong></p>
 </blockquote>
-<p>用户说「试跑」你就用这个新技能跑一遍；说「再调调」你就按他的话改了重新 <code>save_skill</code>。<strong>审阅 = 看效果，不是读配置。</strong></p>
+<p>用户<wbr>说「试跑」<wbr>你<wbr>就用<wbr>这个<wbr>新<wbr>技能<wbr>跑一遍；<wbr>说「<wbr>再<wbr>调调」<wbr>你<wbr>就<wbr>按<wbr>他<wbr>的话<wbr>改了<wbr>重新 <code>save_skill</code>。<strong><wbr>审阅 = 看<wbr>效果，<wbr>不是<wbr>读配置。</strong></p>
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/1c515f05d55a935d8580fdf219f40a6820123208/skills/skill-author/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>1c515f0</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/1c515f05d55a935d8580fdf219f40a6820123208/skills/skill-author/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>1c515f0</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -756,7 +756,7 @@ metadata:
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -779,14 +779,14 @@ metadata:
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/skill-author" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/skill-author" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -795,7 +795,7 @@ metadata:
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

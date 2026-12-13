@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-prompts">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts" aria-current="page">提示词</a>
+      <a href="/prompts" aria-current="page">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/prompts/advertising" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,104 +534,104 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/prompts">提示词库</a></li><li><span aria-current="page">广告</span></li></ol></nav>
-    <p class="eyebrow">效果写法</p>
-    <h1 class="display lib-title"><span>8 条</span><em>广告提示词</em></h1>
-    <p class="lede">一条广告片的完整配方：产品怎么出场、镜头怎么走、几秒一个节拍，带验收标准。</p>
-    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a><a class="button quiet" href="/quickstart">看快速上手</a></div>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/prompts">提示<wbr>词<wbr>库</a></li><li><span aria-current="page">广告</span></li></ol></nav>
+    <p class="eyebrow">效果<wbr>写法</p>
+    <h1 class="display lib-title"><span>8 条</span><em>广告<wbr>提示<wbr>词</em></h1>
+    <p class="lede">一条<wbr>广告片<wbr>的<wbr>完整<wbr>配方：<wbr>产品<wbr>怎么<wbr>出场、<wbr>镜头<wbr>怎么<wbr>走、<wbr>几秒<wbr>一个<wbr>节拍，<wbr>带验收<wbr>标准。</p>
+    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a><a class="button quiet" href="/quickstart"><wbr>看<wbr>快速上手</a></div>
     
   </div>
 </section>
 <section class="block effect-list">
   <div class="wrap">
-    <p class="section-note">花括号里是要换成你自己内容的地方。</p>
+    <p class="section-note">花括号<wbr>里<wbr>是<wbr>要<wbr>换成<wbr>你<wbr>自己<wbr>内容<wbr>的<wbr>地方。</p>
     <div class="effect-grid"><article class="effect-entry" id="curated-candle-mood">
   <div class="effect-media"><img src="/assets/library/curated-candle-mood-640.webp" alt="烛光氛围短片" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
-    <h3>烛光氛围短片 <span class="alt-name" lang="en">Candle, Ambient Slow Ignite</span></h3>
-    <p class="effect-summary">用点火、暖光与烟雾营造安静氛围。</p>
-    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-candle-mood">An amber-glass soy candle sits on a linen-draped oak table in a dim cozy room, dusk-blue window light behind and string lights bokeh-soft in the back. 0-2s: extreme macro on the cotton wick as a match touches it, the flame catches, sparks scatter in slow motion, and the glass begins to glow from within. 2-4s: a slow pull-back and crane-up, the flame mirrored in the molten wax pool while a thin ribbon of fragrant smoke rises and curls. 4-6s: a gentle orbit reveals the <mark class="slot">{品牌名}</mark> kraft label as the warm glow deepens. 6-8s: the move settles, the flame steadies, ambient amber light filling the frame. Candle keeps consistent vessel shape, wax level, and label across the shot — no flame teleporting, label distortion, or drift. Sound: a match strike, a soft crackle, a quiet ambient hush.</pre><button class="copy-button" type="button" data-copy="prompt-curated-candle-mood"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
+    <h3>烛光<wbr>氛围<wbr>短片 <span class="alt-name" lang="en">Candle, Ambient Slow Ignite</span></h3>
+    <p class="effect-summary">用<wbr>点火、<wbr>暖光<wbr>与<wbr>烟雾<wbr>营造<wbr>安静<wbr>氛围。</p>
+    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-candle-mood">An amber-glass soy candle sits on a linen-draped oak table in a dim cozy room, dusk-blue window light behind and string lights bokeh-soft in the back. 0-2s: extreme macro on the cotton wick as a match touches it, the flame catches, sparks scatter in slow motion, and the glass begins to glow from within. 2-4s: a slow pull-back and crane-up, the flame mirrored in the molten wax pool while a thin ribbon of fragrant smoke rises and curls. 4-6s: a gentle orbit reveals the <mark class="slot">{品牌名}</mark> kraft label as the warm glow deepens. 6-8s: the move settles, the flame steadies, ambient amber light filling the frame. Candle keeps consistent vessel shape, wax level, and label across the shot — no flame teleporting, label distortion, or drift. Sound: a match strike, a soft crackle, a quiet ambient hush.</pre><button class="copy-button" type="button" data-copy="prompt-curated-candle-mood"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="curated-coffee-pour">
   <div class="effect-media"><img src="/assets/library/curated-coffee-pour-640.webp" alt="咖啡倾注特写" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>咖啡倾注特写 <span class="alt-name" lang="en">Espresso Pour, Crema Physics</span></h3>
-    <p class="effect-summary">把注入、油脂和蒸汽拆成清楚的镜头节拍。</p>
-    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-coffee-pour">A matte ceramic cup sits centered on warm travertine, hard morning side-window light slanting across the scene. 0-2s: top-down macro of a thick crema-rich espresso stream falling from a polished portafilter, the surface blooming into a tiger-striped crema as steam curls off it. 2-3s: tilt to a low table-level angle, golden backlight igniting the rising vapor against deep shadow. 3-5s: a slow lateral truck around the cup as a single sugar cube drops, concentric ripples spreading through the crema in slow motion. 5-8s: settle on a hero three-quarter with the <mark class="slot">{品牌名}</mark> foil bag glinting behind. Liquid keeps believable viscosity and the crema reads as a continuous skin — no smearing, ghosting, broken-stream artifacts, or boil-up. Sound: gurgle of extraction, hiss of steam, a single ceramic clink.</pre><button class="copy-button" type="button" data-copy="prompt-curated-coffee-pour"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
+    <p class="effect-summary">把<wbr>注入、<wbr>油脂<wbr>和<wbr>蒸汽拆<wbr>成<wbr>清楚<wbr>的<wbr>镜头<wbr>节拍。</p>
+    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-coffee-pour">A matte ceramic cup sits centered on warm travertine, hard morning side-window light slanting across the scene. 0-2s: top-down macro of a thick crema-rich espresso stream falling from a polished portafilter, the surface blooming into a tiger-striped crema as steam curls off it. 2-3s: tilt to a low table-level angle, golden backlight igniting the rising vapor against deep shadow. 3-5s: a slow lateral truck around the cup as a single sugar cube drops, concentric ripples spreading through the crema in slow motion. 5-8s: settle on a hero three-quarter with the <mark class="slot">{品牌名}</mark> foil bag glinting behind. Liquid keeps believable viscosity and the crema reads as a continuous skin — no smearing, ghosting, broken-stream artifacts, or boil-up. Sound: gurgle of extraction, hiss of steam, a single ceramic clink.</pre><button class="copy-button" type="button" data-copy="prompt-curated-coffee-pour"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="curated-eyewear-light">
   <div class="effect-media"><img src="/assets/library/curated-eyewear-light-640.webp" alt="眼镜光轨广告" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
     <h3>眼镜光轨广告 <span class="alt-name" lang="en">Eyewear, Motion-Control Light Streaks</span></h3>
-    <p class="effect-summary">用移动光线表现镜片与镜架材质。</p>
-    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-eyewear-light">Acetate sunglasses rest on a polished black acrylic plinth in a dark studio threaded with thin colored light streaks, the plinth giving a crisp mirror reflection beneath. 0-2s: a motion-control macro slide tracks along the temple arm as a sweeping amber streak runs its full length, revealing tortoiseshell grain and bevel polish, the lenses mirroring the beam. 2-4s: the frame tilts to face camera while twin gradient sources — coral above, electric blue below — glide across the lenses and pull a clean horizontal anamorphic flare. 4-6s: a tight orbit lands on a hero three-quarter, the <mark class="slot">{品牌名}</mark> temple emblem catching one sharp glint. Frame holds constant shape, hinge position, and lens tint — no bending arms, smearing, or reflection artifacts. Sound: an airy synth swell, a subtle glass shimmer, one resonant chime.</pre><button class="copy-button" type="button" data-copy="prompt-curated-eyewear-light"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
+    <p class="effect-summary">用<wbr>移动<wbr>光线<wbr>表现<wbr>镜片<wbr>与<wbr>镜架<wbr>材质。</p>
+    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-eyewear-light">Acetate sunglasses rest on a polished black acrylic plinth in a dark studio threaded with thin colored light streaks, the plinth giving a crisp mirror reflection beneath. 0-2s: a motion-control macro slide tracks along the temple arm as a sweeping amber streak runs its full length, revealing tortoiseshell grain and bevel polish, the lenses mirroring the beam. 2-4s: the frame tilts to face camera while twin gradient sources — coral above, electric blue below — glide across the lenses and pull a clean horizontal anamorphic flare. 4-6s: a tight orbit lands on a hero three-quarter, the <mark class="slot">{品牌名}</mark> temple emblem catching one sharp glint. Frame holds constant shape, hinge position, and lens tint — no bending arms, smearing, or reflection artifacts. Sound: an airy synth swell, a subtle glass shimmer, one resonant chime.</pre><button class="copy-button" type="button" data-copy="prompt-curated-eyewear-light"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="curated-product-before-after">
   <div class="effect-media"><img src="/assets/library/curated-product-before-after-640.webp" alt="清洁前后对比" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
-    <h3>清洁前后对比 <span class="alt-name" lang="en">Sneaker Out Of Mud</span></h3>
-    <p class="effect-summary">通过擦镜转场展示同一产品的清洁变化。</p>
-    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-product-before-after">Studio-to-hero transformation, 1:1. Open on a battered white sneaker caked in dried mud under harsh flat overcast — scuffed, gray, joyless. [0-2s] locked low-angle hero shot, dust motes drifting, fully desaturated. [2-3s] a passing cloth swipes the lens for a fast whip-pan wipe transition, motion-blur smearing the frame. [3-6s] the wipe clears to reveal the same <mark class="slot">{产品名}</mark> silhouette spotless and crisp — knit texture sharp, midsole bright white, a soft rim light tracing the laces against clean studio key. [6-8s] slow orbit around the heel, micro-reflections gliding across fresh mesh, ground shadow tight and grounded. The shoe keeps identical proportions, logo placement, eyelet count, and lace pattern across both states — no deformation, morphing, or invented detailing. Implied sound: a stiff brush sweep, the clean snap of laces pulled tight.</pre><button class="copy-button" type="button" data-copy="prompt-curated-product-before-after"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
+    <h3>清洁<wbr>前后<wbr>对比 <span class="alt-name" lang="en">Sneaker Out Of Mud</span></h3>
+    <p class="effect-summary">通过<wbr>擦镜<wbr>转场<wbr>展示<wbr>同一<wbr>产品<wbr>的<wbr>清洁<wbr>变化。</p>
+    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-product-before-after">Studio-to-hero transformation, 1:1. Open on a battered white sneaker caked in dried mud under harsh flat overcast — scuffed, gray, joyless. [0-2s] locked low-angle hero shot, dust motes drifting, fully desaturated. [2-3s] a passing cloth swipes the lens for a fast whip-pan wipe transition, motion-blur smearing the frame. [3-6s] the wipe clears to reveal the same <mark class="slot">{产品名}</mark> silhouette spotless and crisp — knit texture sharp, midsole bright white, a soft rim light tracing the laces against clean studio key. [6-8s] slow orbit around the heel, micro-reflections gliding across fresh mesh, ground shadow tight and grounded. The shoe keeps identical proportions, logo placement, eyelet count, and lace pattern across both states — no deformation, morphing, or invented detailing. Implied sound: a stiff brush sweep, the clean snap of laces pulled tight.</pre><button class="copy-button" type="button" data-copy="prompt-curated-product-before-after"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="curated-product-condensation">
   <div class="effect-media"><img src="/assets/library/curated-product-condensation-640.webp" alt="凝露产品广告" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
-    <h3>凝露产品广告 <span class="alt-name" lang="en">Frost-Glass Serum, Condensation Macro</span></h3>
-    <p class="effect-summary">用微距、水滴和环绕镜头展示产品质感。</p>
-    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-product-condensation">A frosted-glass serum bottle stands on wet black slate, half-buried in low-rolling cold fog, a single cool key light raking from camera-left. 0-2s: extreme macro push-in across the condensation field, beads trembling and sliding, dewy texture razor-sharp at f2.8 with creamy fall-off. 2-4s: the mist thins on a slow exhale, the glass pipette lifts and one amber drop releases in slow motion, surface tension holding a perfect bead before it lands. 4-6s: a 30-degree clockwise orbit wraps a warm rim light around the <mark class="slot">{品牌名}</mark> label, the glass throwing a faint prismatic edge. Bottle holds constant shape, fill level, and matte finish throughout — no deformation, drift, melting, or flicker. Implied sound: low room tone, a soft glass tick, one droplet plink.</pre><button class="copy-button" type="button" data-copy="prompt-curated-product-condensation"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
+    <h3>凝露<wbr>产品<wbr>广告 <span class="alt-name" lang="en">Frost-Glass Serum, Condensation Macro</span></h3>
+    <p class="effect-summary">用<wbr>微距、<wbr>水滴<wbr>和<wbr>环绕<wbr>镜头<wbr>展示<wbr>产品<wbr>质感。</p>
+    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-product-condensation">A frosted-glass serum bottle stands on wet black slate, half-buried in low-rolling cold fog, a single cool key light raking from camera-left. 0-2s: extreme macro push-in across the condensation field, beads trembling and sliding, dewy texture razor-sharp at f2.8 with creamy fall-off. 2-4s: the mist thins on a slow exhale, the glass pipette lifts and one amber drop releases in slow motion, surface tension holding a perfect bead before it lands. 4-6s: a 30-degree clockwise orbit wraps a warm rim light around the <mark class="slot">{品牌名}</mark> label, the glass throwing a faint prismatic edge. Bottle holds constant shape, fill level, and matte finish throughout — no deformation, drift, melting, or flicker. Implied sound: low room tone, a soft glass tick, one droplet plink.</pre><button class="copy-button" type="button" data-copy="prompt-curated-product-condensation"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="curated-product-exploded-view">
   <div class="effect-media"><img src="/assets/library/curated-product-exploded-view-640.webp" alt="产品爆炸视图" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
-    <h3>产品爆炸视图 <span class="alt-name" lang="en">Earbuds, Exploded-View Levitation</span></h3>
-    <p class="effect-summary">让部件分离展示后归位，保持产品结构。</p>
-    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-product-exploded-view">Wireless earbuds and their charging case float in exploded-view layout against a deep-navy gradient void, lit by one soft overhead box. 0-2s: components drift apart in zero gravity — lid, both buds, and silicone tips suspended and slowly rotating, brushed-metal and matte-plastic surfaces catching crisp specular highlights. 2-4s: a parallax orbit left as a cyan accent edge-light traces every seam, micro-reflections rolling along the glossy stems. 4-6s: the parts magnetically draw back together and seat with a clean close, <mark class="slot">{品牌名}</mark> etched on the hinge. Each part holds constant geometry, scale, and finish — no jitter, duplication, intersection clipping, or warping. Sound: weightless hum, a magnetic click, soft confirmation chime.</pre><button class="copy-button" type="button" data-copy="prompt-curated-product-exploded-view"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
+    <h3>产品<wbr>爆炸视图 <span class="alt-name" lang="en">Earbuds<wbr>, Exploded-View Levitation</span></h3>
+    <p class="effect-summary">让<wbr>部件分离<wbr>展示<wbr>后<wbr>归位，<wbr>保持<wbr>产品<wbr>结构。</p>
+    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-product-exploded-view">Wireless earbuds and their charging case float in exploded-view layout against a deep-navy gradient void, lit by one soft overhead box. 0-2s: components drift apart in zero gravity — lid, both buds, and silicone tips suspended and slowly rotating, brushed-metal and matte-plastic surfaces catching crisp specular highlights. 2-4s: a parallax orbit left as a cyan accent edge-light traces every seam, micro-reflections rolling along the glossy stems. 4-6s: the parts magnetically draw back together and seat with a clean close, <mark class="slot">{品牌名}</mark> etched on the hinge. Each part holds constant geometry, scale, and finish — no jitter, duplication, intersection clipping, or warping. Sound: weightless hum, a magnetic click, soft confirmation chime.</pre><button class="copy-button" type="button" data-copy="prompt-curated-product-exploded-view"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="curated-product-turntable">
   <div class="effect-media"><img src="/assets/library/curated-product-turntable-640.webp" alt="转台产品广告" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
-    <h3>转台产品广告 <span class="alt-name" lang="en">Sneaker, 360 Turntable Studio</span></h3>
-    <p class="effect-summary">保持鞋型和细节，完成转台环绕展示。</p>
-    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-product-turntable">A single hero sneaker rests on an invisible acrylic turntable inside a seamless graphite cyclorama, dust motes drifting in the light. 0-2s: low hero angle, slow dolly-in as a hard top light rakes the knit upper, every stitch and the matte-to-gloss midsole gradient resolving crisply. 2-4s: the shoe makes a controlled 180-degree turntable rotation on its long axis while a magenta-to-teal gel sweep travels the outsole lugs. 4-6s: the spin eases to a clean three-quarter front, the sole flexing once with a subtle natural bounce, the <mark class="slot">{品牌名}</mark> heel logo tack-sharp. Upper keeps the same lace pattern, colorway, and silhouette across the full turn — no warping, smearing, duplicated eyelets, or temporal flicker. Sound: airy whoosh, faint rubber squeak, a deep sub hit on the lock.</pre><button class="copy-button" type="button" data-copy="prompt-curated-product-turntable"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
+    <h3>转台<wbr>产品<wbr>广告 <span class="alt-name" lang="en">Sneaker, 360 Turntable Studio</span></h3>
+    <p class="effect-summary">保持<wbr>鞋型<wbr>和<wbr>细节，<wbr>完成<wbr>转台<wbr>环绕<wbr>展示。</p>
+    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-product-turntable">A single hero sneaker rests on an invisible acrylic turntable inside a seamless graphite cyclorama, dust motes drifting in the light. 0-2s: low hero angle, slow dolly-in as a hard top light rakes the knit upper, every stitch and the matte-to-gloss midsole gradient resolving crisply. 2-4s: the shoe makes a controlled 180-degree turntable rotation on its long axis while a magenta-to-teal gel sweep travels the outsole lugs. 4-6s: the spin eases to a clean three-quarter front, the sole flexing once with a subtle natural bounce, the <mark class="slot">{品牌名}</mark> heel logo tack-sharp. Upper keeps the same lace pattern, colorway, and silhouette across the full turn — no warping, smearing, duplicated eyelets, or temporal flicker. Sound: airy whoosh, faint rubber squeak, a deep sub hit on the lock.</pre><button class="copy-button" type="button" data-copy="prompt-curated-product-turntable"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="curated-product-unboxing">
   <div class="effect-media"><img src="/assets/library/curated-product-unboxing-640.webp" alt="产品开箱" loading="lazy" decoding="async" width="640" height="360" /></div>
   <div class="effect-body">
-    <h3>产品开箱 <span class="alt-name" lang="en">Glass Serum Unbox</span></h3>
-    <p class="effect-summary">按揭盖、取出和定格组织一次开箱。</p>
-    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-product-unboxing">Top-down macro on a fingertip-smooth matte-white box for <mark class="slot">{品牌名}</mark> <mark class="slot">{产品名}</mark>, a hydrating face serum, resting on cool gray riverstone. 0-2s: two thumbs press the magnetic lid, which lifts with a soft pneumatic sigh as a thin ribbon of breath-mist curls out of the cold interior. 2-4s: the frosted glass dropper bottle is drawn straight up out of its die-cut cradle, amber liquid sloshing in slow viscous waves, condensation beading and trailing down the chilled glass. 4-6s: the rubber bulb compresses and one fat golden droplet swells at the pipette tip, hangs trembling, then falls and ripples outward across a black mirror surface. Diffused overhead softbox, dewy specular highlights, faint room tone with a single wet pluck on the droplet impact. The bottle holds a consistent shape, label typography, and frosted finish across every frame; no deformation, drift, melting, duplicate droppers, or warped text.</pre><button class="copy-button" type="button" data-copy="prompt-curated-product-unboxing"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
-    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
+    <h3>产品<wbr>开箱 <span class="alt-name" lang="en">Glass Serum Unbox</span></h3>
+    <p class="effect-summary">按<wbr>揭盖、<wbr>取出<wbr>和<wbr>定格<wbr>组织<wbr>一次<wbr>开箱。</p>
+    <div class="prompt-block"><pre class="prompt-text" id="prompt-curated-product-unboxing">Top-down macro on a fingertip-smooth matte-white box for <mark class="slot">{品牌名}</mark> <mark class="slot">{产品名}</mark>, a hydrating face serum, resting on cool gray riverstone. 0-2s: two thumbs press the magnetic lid, which lifts with a soft pneumatic sigh as a thin ribbon of breath-mist curls out of the cold interior. 2-4s: the frosted glass dropper bottle is drawn straight up out of its die-cut cradle, amber liquid sloshing in slow viscous waves, condensation beading and trailing down the chilled glass. 4-6s: the rubber bulb compresses and one fat golden droplet swells at the pipette tip, hangs trembling, then falls and ripples outward across a black mirror surface. Diffused overhead softbox, dewy specular highlights, faint room tone with a single wet pluck on the droplet impact. The bottle holds a consistent shape, label typography, and frosted finish across every frame; no deformation, drift, melting, duplicate droppers, or warped text.</pre><button class="copy-button" type="button" data-copy="prompt-curated-product-unboxing"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开 →</a>
   </div>
 </article></div>
   </div>
 </section>
 <section class="block lib-section">
   <div class="wrap"><div class="measure">
-    <h2>在 Nomi 里怎么用</h2>
-    <p class="body">在 Nomi 左侧的「提示词」里找到这一条，点一下就会套到当前选中的卡片上；花括号的位置会用卡片上的角色、场景或文字填上。</p>
+    <h2>在 Nomi 里<wbr>怎么<wbr>用</h2>
+    <p class="body">在 Nomi 左侧<wbr>的<wbr>「<wbr>提示<wbr>词<wbr>」里<wbr>找到<wbr>这<wbr>一条，<wbr>点<wbr>一下<wbr>就会<wbr>套到<wbr>当前<wbr>选<wbr>中的<wbr>卡片<wbr>上；<wbr>花括号<wbr>的<wbr>位置<wbr>会<wbr>用<wbr>卡片<wbr>上<wbr>的<wbr>角色、<wbr>场景<wbr>或<wbr>文字<wbr>填上。</p>
     <aside class="attribution" aria-label="出处">
   <dl>
-    <div><dt>出处</dt><dd><a href="https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md" target="_blank" rel="noreferrer">LichAmnesia</a> · <code>ac5b611</code></dd></div>
+    <div><dt>出处</dt><dd><a href="https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md" target="_blank" rel="noreferrer">LichAmnesia</a> · <code>ac5b611</code></dd></div>
     
     <div><dt>许可证</dt><dd>CC-BY-4.0</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds Chinese task labels, reference slots and review criteria; fixed subjects are parameterized where noted.</dd></div>
+    <div><dt>Nomi 做的<wbr>改动</dt><dd>Nomi adds Chinese task labels, reference slots and review criteria; fixed subjects are parameterized where noted.</dd></div>
   </dl>
   
-  <details class="license-text"><summary>许可证全文</summary><pre>Creative Commons Attribution 4.0 International (CC BY 4.0)
+  <details class="license-text"><summary>许可证<wbr>全文</summary><pre>Creative Commons Attribution 4.0 International (CC BY 4.0)
 
 Copyright (c) 2026 awesome-ad-video-prompts contributors
 
@@ -649,7 +649,7 @@ All prompts in this repository are original works contributed for community use.
 </section>
 <section class="block lib-section">
   <div class="wrap">
-    <div class="section-head"><h2>其他效果</h2></div>
+    <div class="section-head"><h2>其他<wbr>效果</h2></div>
     <div class="card-grid compact"><article class="lib-card linked">
   <p class="node-title"></p>
   <a class="card-frame" href="/prompts/camera">
@@ -681,7 +681,7 @@ All prompts in this repository are original works contributed for community use.
   <a class="card-frame" href="/prompts/character">
     
     <div class="card-body">
-      <h3>角色设定</h3>
+      <h3>角色<wbr>设定</h3>
       
       
       
@@ -746,10 +746,10 @@ All prompts in this repository are original works contributed for community use.
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -759,12 +759,12 @@ All prompts in this repository are original works contributed for community use.
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -776,23 +776,23 @@ All prompts in this repository are original works contributed for community use.
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

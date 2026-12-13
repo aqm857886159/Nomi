@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -513,14 +513,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -528,7 +528,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models/nano-banana-2-lite" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -538,102 +538,102 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-hero" data-model-hero-price data-checked="2026-12-12" data-board="model.hero">
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
-      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片模型</a></li><li><span aria-current="page">Nano Banana 2 Lite</span></li></ol></nav>
-      <p class="mp-maker-line">图片 · 谷歌 DeepMind · 2026-06-30</p>
+      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片<wbr>模型</a></li><li><span aria-current="page">Nano Banana 2 Lite</span></li></ol></nav>
+      <p class="mp-maker-line">图片 · 谷歌 DeepMind · 2026-06-30</p>
     </div>
     <h1 class="mp-h1">Nano Banana 2 Lite</h1>
-    <p class="mp-lede">4 秒出图，一次最多带 10 张参考图。</p>
-    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">第 24</span><span class="mp-stat-lbl">AA 文生图榜</span></div><div class="mp-stat"><span class="mp-stat-val">10 张</span><span class="mp-stat-lbl">最多参考图</span></div><div class="mp-stat" data-hero-price-stat><span class="mp-stat-val">$0.032</span><span class="mp-stat-lbl">单张公开价预估</span></div></div>
+    <p class="mp-lede">4 秒出图，<wbr>一次<wbr>最多<wbr>带 10 张<wbr>参考图。</p>
+    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">第 24</span><span class="mp-stat-lbl">AA 文生<wbr>图<wbr>榜</span></div><div class="mp-stat"><span class="mp-stat-val">10 张</span><span class="mp-stat-lbl"><wbr>最多<wbr>参考图</span></div><div class="mp-stat" data-hero-price-stat><span class="mp-stat-val">$0.032</span><span class="mp-stat-lbl"><wbr>单张<wbr>公开<wbr>价预估</span></div></div>
     <div class="mp-actions" data-board="model.hero-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
+      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费<wbr>下载 Nomi</a>
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
-      <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
+      <a class="mp-pill is-quiet" href="#prompts">抄<wbr>一条<wbr>提示<wbr>词</a>
     </div>
-    <p class="mp-hero-note">用你自己的 Kie.ai Key，Nomi 不加价 · 价格为公开价预估 · 核对于 2026-12-12</p>
+    <p class="mp-hero-note">用你自己的 Kie.ai Key，Nomi 不加价 · 价格为公开价预估 · 核对于 2026-12-12</p>
   </div>
   <figure class="mp-herofig" data-board="model.hero-work">
   <div class="mp-player-box is-hero" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV13yP5zWEMT&amp;autoplay=0" title="又变强了！Nano Banana 2究极强大玩法～【免费渠道合集】" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   <figcaption class="mp-herocap">
-    <span class="mp-work-title">又变强了！Nano Banana 2究极强大玩法～【免费渠道合集】</span>
-    <span class="mp-work-meta">秋芝2046 · 36.4 万播放 · 03-02 · <a href="https://www.bilibili.com/video/BV13yP5zWEMT" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
+    <span class="mp-work-title">又<wbr>变强<wbr>了！<wbr>Nano Banana 2究<wbr>极强大<wbr>玩法～【<wbr>免费<wbr>渠道<wbr>合集】</span>
+    <span class="mp-work-meta">秋芝2046 · 36.4 万播放 · 03-02 · <a href="https://www.bilibili.com/video/BV13yP5zWEMT" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
   </figcaption>
 </figure>
 </section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家的作品</a><a href="#scores">分数</a><a href="#prompts">提示词</a><a href="#price">多少钱</a><a href="#details">详细介绍</a></nav>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家<wbr>的<wbr>作品</a><a href="#scores"><wbr>分数</a><a href="#prompts"><wbr>提示<wbr>词</a><a href="#price"><wbr>多少钱</a><a href="#details">详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
-  <div class="mp-sec-head"><h2 id="cases">大家用 Nano Banana 2 做了什么</h2></div>
+  <div class="mp-sec-head"><h2 id="cases">大家<wbr>用 Nano Banana 2 做了<wbr>什么</h2></div>
   <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1aJAjzsE4j&amp;autoplay=0" title="【准确+省钱】Nano Banana 2 专业实用技巧" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">【准确+省钱】Nano Banana 2 专业实用技巧</p>
-  <p class="mp-work-meta">阿绿学姐 · 13.2 万播放 · 03-20 · <a href="https://www.bilibili.com/video/BV1aJAjzsE4j" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">【<wbr>准确+省钱】Nano Banana 2 专业实用<wbr>技巧</p>
+  <p class="mp-work-meta">阿绿学姐 · 13.2 万播放 · 03-20 · <a href="https://www.bilibili.com/video/BV1aJAjzsE4j" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1tHA2zvEMB&amp;autoplay=0" title="「首发实测」谷歌又变天了！Nano Banana 2首测：它学会了先思考，再画图？" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">「首发实测」谷歌又变天了！Nano Banana 2首测：它学会了先思考，再画图？</p>
-  <p class="mp-work-meta">神烦老狗 · 6.1 万播放 · 02-27 · <a href="https://www.bilibili.com/video/BV1tHA2zvEMB" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">「<wbr>首<wbr>发实<wbr>测」<wbr>谷歌<wbr>又<wbr>变天<wbr>了！<wbr>Nano Banana 2<wbr>首测：<wbr>它<wbr>学会<wbr>了<wbr>先思考，<wbr>再画<wbr>图？</p>
+  <p class="mp-work-meta">神烦老狗 · 6.1 万播放 · 02-27 · <a href="https://www.bilibili.com/video/BV1tHA2zvEMB" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="5tt0ZEGRK58" playlabel="播放: Nano Banana 2 in Google Flow: Full Tutorial for Beginners" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Nano Banana 2 in Google Flow: Full Tutorial for Beginners</p>
-  <p class="mp-work-meta">AI2Play · 15.6 万播放 · 03-12 · <a href="https://www.youtube.com/watch?v=5tt0ZEGRK58" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">AI2Play · 15.6 万播放 · 03-12 · <a href="https://www.youtube.com/watch?v=5tt0ZEGRK58" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="ZPAjfp_j4HM" playlabel="播放: How To Use Nano Banana 2 Better Than 99% of People" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">How To Use Nano Banana 2 Better Than 99% of People</p>
-  <p class="mp-work-meta">Dan Kieft · 9.4 万播放 · 03-09 · <a href="https://www.youtube.com/watch?v=ZPAjfp_j4HM" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Dan Kieft · 9.4 万播放 · 03-09 · <a href="https://www.youtube.com/watch?v=ZPAjfp_j4HM" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="seTDT8Rxryc" playlabel="播放: Claude Code + Nano Banana 2 = This Changes Everything" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Claude Code + Nano Banana 2 = This Changes Everything</p>
-  <p class="mp-work-meta">Tech With Tim · 5.8 万播放 · 05-03 · <a href="https://www.youtube.com/watch?v=seTDT8Rxryc" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Tech With Tim · 5.8 万播放 · 05-03 · <a href="https://www.youtube.com/watch?v=seTDT8Rxryc" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="nikIxHM_AQY" playlabel="播放: The New Gemini Image Generator is Insane (Nano Banana 2)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">The New Gemini Image Generator is Insane (Nano Banana 2)</p>
-  <p class="mp-work-meta">Teacher's Tech · 2.7 万播放 · 02-27 · <a href="https://www.youtube.com/watch?v=nikIxHM_AQY" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Teacher's Tech · 2.7 万播放 · 02-27 · <a href="https://www.youtube.com/watch?v=nikIxHM_AQY" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="nhaO6wPcYQY" playlabel="播放: NEW Nano Banana 2 Update EXPLAINED: How to Use Google&#39;s Fastest AI Image Model" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">NEW Nano Banana 2 Update EXPLAINED: How to Use Google's Fastest AI Image Model</p>
-  <p class="mp-work-meta">AI Master · 2.4 万播放 · 03-02 · <a href="https://www.youtube.com/watch?v=nhaO6wPcYQY" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">AI Master · 2.4 万播放 · 03-02 · <a href="https://www.youtube.com/watch?v=nhaO6wPcYQY" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article></div>
   <div class="mp-wall-grid mp-wall-x" data-works-x-grid><div class="mp-x-embed" data-official-embed="x"><blockquote class="twitter-tweet" data-theme="dark" data-dnt="true"><p>nano banana prompt: { "subject": { "description": "A young woman sitting on yoga mat, wiping sweat with towel, holding water bottle", "mirror_rules": "N/A - direct gym photo", "age": "late 20s", "expression": "accomplished, slight breathlessness, confident…</p>&mdash; Alex Prompter (@alex_prompter) <a href="https://x.com/alex_prompter/status/1994226363692171267" target="_blank" rel="noreferrer">2025-11-28</a></blockquote></div>
 <div class="mp-x-embed" data-official-embed="x"><blockquote class="twitter-tweet" data-theme="dark" data-dnt="true"><p>nano banana pro prompt: Recreate this ad concept using my product instead of theirs. Keep the same mood, lighting, composition, and overall vibe. Remove all competitor branding. Replace the product with the one from my uploaded image and adapt all background elements, props,…</p>&mdash; J.B. (@VibeMarketer_) <a href="https://x.com/VibeMarketer_/status/1993757724564189225" target="_blank" rel="noreferrer">2025-11-26</a></blockquote></div></div>
-  <p class="mp-sec-foot">作品归原作者，在页面里用各平台官方播放器直接播，Nomi 不转存；热度读于 2026-12-12。所在网络打不开某个平台时，那一格显示原帖文字和链接。</p>
+  <p class="mp-sec-foot">作品<wbr>归原作者，<wbr>在<wbr>页面<wbr>里<wbr>用<wbr>各平台官方播放器直接播，<wbr>Nomi 不转存；<wbr>热度读于 2026-12-<wbr>12。<wbr>所在<wbr>网络<wbr>打不开<wbr>某个<wbr>平台<wbr>时，<wbr>那一格<wbr>显示<wbr>原帖<wbr>文字<wbr>和<wbr>链接。</p>
 </section>
 <section class="mp-sec" aria-labelledby="scores" data-board="model.scores">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="mp-sec-head">
     <h2 id="scores">分数</h2>
-    <a class="mp-sec-more" href="/models/compare#image-matrix">全部图片模型对比 →</a>
+    <a class="mp-sec-more" href="/models/compare#image-matrix">全部<wbr>图片<wbr>模型<wbr>对比 →</a>
   </div>
   <div class="mp-charts-grid">
     <figure class="mp-chart-card" data-benchmark-chart="aa-image-t2i">
   <figcaption class="mp-chart-cap">
-    <span class="mp-chart-title">AA 文生图榜</span>
-    <span class="mp-chart-sub">当前模型第 24（共 87 款参评模型）</span>
+    <span class="mp-chart-title">AA 文生<wbr>图<wbr>榜</span>
+    <span class="mp-chart-sub">当前<wbr>模型<wbr>第 24<wbr>（共 87 款<wbr>参评<wbr>模型）</span>
   </figcaption>
   <div class="c-wide"><svg viewBox="0 0 600 297" role="img" aria-labelledby="rk-aa-image-t2i-600" class="mp-svg"><title id="rk-aa-image-t2i-600">AA 文生图榜分数和 95% 置信区间</title><line x1="162.0" y1="12" x2="162.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="162.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1000</text><line x1="290.0" y1="12" x2="290.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="290.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="418.0" y1="12" x2="418.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="418.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="546.0" y1="12" x2="546.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="546.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1300</text><g data-rank="1" data-elo="1266"><text x="150" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#1 GPT Image 2.6 …</text><line x1="485.8" y1="28.0" x2="519.1" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="502.5" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Sunburst (max) 1,266 (1,253–1,279)</title></circle><text x="527.1" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,266</text></g><g data-rank="2" data-elo="1228"><text x="150" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#2 GPT Image 2.6 …</text><line x1="439.8" y1="59.8" x2="467.9" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="453.8" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Flare (max) 1,228 (1,217–1,239)</title></circle><text x="475.9" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,228</text></g><g data-rank="3" data-elo="1227"><text x="150" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#3 GPT Image 2.5 …</text><line x1="439.8" y1="91.6" x2="465.4" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="452.6" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Sunburst (max) 1,227 (1,217–1,237)</title></circle><text x="473.4" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,227</text></g><g data-rank="4" data-elo="1213"><text x="150" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#4 GPT Image 2.5 …</text><line x1="421.8" y1="123.4" x2="447.4" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="434.6" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Flare (max) 1,213 (1,203–1,223)</title></circle><text x="455.4" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,213</text></g><g data-rank="5" data-elo="1212"><text x="150" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#5 Nano Banana 3</text><line x1="415.4" y1="155.2" x2="451.3" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="433.4" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 3 1,212 (1,198–1,226)</title></circle><text x="459.3" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,212</text></g><g data-rank="6" data-elo="1206"><text x="150" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#6 MAI-Image-2.7</text><line x1="410.3" y1="187.0" x2="441.0" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="425.7" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7 1,206 (1,194–1,218)</title></circle><text x="449.0" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,206</text></g><g data-rank="23" data-elo="1114"><text x="150" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#23 MAI-Image-2.5…</text><line x1="296.4" y1="218.8" x2="319.4" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="307.9" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.5-Pro 1,114 (1,105–1,123)</title></circle><text x="327.4" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,114</text></g><g data-rank="24" data-elo="1108" data-current-model="true"><text x="150" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">#24 Nano Banana 2…</text><line x1="287.4" y1="250.6" x2="313.0" y2="250.6" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="300.2" cy="250.6" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 2 Lite (Gemini 3.1 Flash Lite Image) 1,108 (1,098–1,118)</title></circle><text x="321.0" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,108</text></g></svg></div>
   <div class="c-narrow"><svg viewBox="0 0 360 297" role="img" aria-labelledby="rk-aa-image-t2i-360" class="mp-svg"><title id="rk-aa-image-t2i-360">AA 文生图榜分数和 95% 置信区间</title><line x1="142.0" y1="12" x2="142.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="142.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1000</text><line x1="198.7" y1="12" x2="198.7" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="198.7" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="255.3" y1="12" x2="255.3" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="255.3" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="312.0" y1="12" x2="312.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="312.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1300</text><g data-rank="1" data-elo="1266"><text x="132" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#1 GPT Image 2…</text><line x1="285.4" y1="28.0" x2="300.1" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="292.7" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Sunburst (max) 1,266 (1,253–1,279)</title></circle><text x="308.1" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,266</text></g><g data-rank="2" data-elo="1228"><text x="132" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#2 GPT Image 2…</text><line x1="265.0" y1="59.8" x2="277.4" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="271.2" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Flare (max) 1,228 (1,217–1,239)</title></circle><text x="285.4" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,228</text></g><g data-rank="3" data-elo="1227"><text x="132" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#3 GPT Image 2…</text><line x1="265.0" y1="91.6" x2="276.3" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="270.6" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Sunburst (max) 1,227 (1,217–1,237)</title></circle><text x="284.3" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,227</text></g><g data-rank="4" data-elo="1213"><text x="132" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#4 GPT Image 2…</text><line x1="257.0" y1="123.4" x2="268.4" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="262.7" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Flare (max) 1,213 (1,203–1,223)</title></circle><text x="276.4" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,213</text></g><g data-rank="5" data-elo="1212"><text x="132" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#5 Nano Banana…</text><line x1="254.2" y1="155.2" x2="270.1" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="262.1" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 3 1,212 (1,198–1,226)</title></circle><text x="278.1" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,212</text></g><g data-rank="6" data-elo="1206"><text x="132" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#6 MAI-Image-2…</text><line x1="251.9" y1="187.0" x2="265.5" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="258.7" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7 1,206 (1,194–1,218)</title></circle><text x="273.5" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,206</text></g><g data-rank="23" data-elo="1114"><text x="132" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#23 MAI-Image-…</text><line x1="201.5" y1="218.8" x2="211.7" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="206.6" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.5-Pro 1,114 (1,105–1,123)</title></circle><text x="219.7" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,114</text></g><g data-rank="24" data-elo="1108" data-current-model="true"><text x="132" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">#24 Nano Banan…</text><line x1="197.5" y1="250.6" x2="208.9" y2="250.6" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="203.2" cy="250.6" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 2 Lite (Gemini 3.1 Flash Lite Image) 1,108 (1,098–1,118)</title></circle><text x="216.9" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,108</text></g></svg></div>
-  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 16,352 样本 · 读于 2026-12-12</p>
+  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 16,352 样本 · 读于 2026-12-12</p>
 </figure>
     <figure class="mp-chart-card" data-benchmark-chart="aa-image-editing">
   <figcaption class="mp-chart-cap">
-    <span class="mp-chart-title">AA 图像编辑榜</span>
-    <span class="mp-chart-sub">当前模型第 45（共 62 款参评模型）</span>
+    <span class="mp-chart-title">AA 图像<wbr>编辑榜</span>
+    <span class="mp-chart-sub">当前<wbr>模型<wbr>第 45<wbr>（共 62 款<wbr>参评<wbr>模型）</span>
   </figcaption>
   <div class="c-wide"><svg viewBox="0 0 600 297" role="img" aria-labelledby="rk-aa-image-editing-600" class="mp-svg"><title id="rk-aa-image-editing-600">AA 图像编辑榜分数和 95% 置信区间</title><line x1="162.0" y1="12" x2="162.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="162.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1000</text><line x1="290.0" y1="12" x2="290.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="290.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="418.0" y1="12" x2="418.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="418.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="546.0" y1="12" x2="546.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="546.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1300</text><g data-rank="1" data-elo="1217"><text x="150" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#1 MAI-Image-2.7</text><line x1="423.1" y1="28.0" x2="456.4" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="439.8" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7 1,217 (1,204–1,230)</title></circle><text x="464.4" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,217</text></g><g data-rank="2" data-elo="1211"><text x="150" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#2 GPT Image 2.6 …</text><line x1="415.4" y1="59.8" x2="448.7" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="432.1" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Sunburst (max) 1,211 (1,198–1,224)</title></circle><text x="456.7" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,211</text></g><g data-rank="3" data-elo="1207"><text x="150" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#3 GPT Image 2.6 …</text><line x1="411.6" y1="91.6" x2="442.3" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="427.0" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Flare (max) 1,207 (1,195–1,219)</title></circle><text x="450.3" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,207</text></g><g data-rank="4" data-elo="1205"><text x="150" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#4 GPT Image 2.5 …</text><line x1="410.3" y1="123.4" x2="438.5" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="424.4" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Sunburst (max) 1,205 (1,194–1,216)</title></circle><text x="446.5" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,205</text></g><g data-rank="5" data-elo="1189"><text x="150" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#5 Nano Banana 3</text><line x1="386.0" y1="155.2" x2="421.8" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="403.9" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 3 1,189 (1,175–1,203)</title></circle><text x="429.8" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,189</text></g><g data-rank="6" data-elo="1189"><text x="150" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#6 GPT Image 2.5 …</text><line x1="391.1" y1="187.0" x2="416.7" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="403.9" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Flare (max) 1,189 (1,179–1,199)</title></circle><text x="424.7" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,189</text></g><g data-rank="44" data-elo="1055"><text x="150" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#44 Qwen Image 2.…</text><line x1="214.5" y1="218.8" x2="250.3" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="232.4" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Qwen Image 2.0 Pro (2026-04-22) 1,055 (1,041–1,069)</title></circle><text x="258.3" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,055</text></g><g data-rank="45" data-elo="1052" data-current-model="true"><text x="150" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">#45 Nano Banana 2…</text><line x1="213.2" y1="250.6" x2="243.9" y2="250.6" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="228.6" cy="250.6" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 2 Lite (Gemini 3.1 Flash Lite Image) 1,052 (1,040–1,064)</title></circle><text x="251.9" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,052</text></g></svg></div>
   <div class="c-narrow"><svg viewBox="0 0 360 297" role="img" aria-labelledby="rk-aa-image-editing-360" class="mp-svg"><title id="rk-aa-image-editing-360">AA 图像编辑榜分数和 95% 置信区间</title><line x1="142.0" y1="12" x2="142.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="142.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1000</text><line x1="198.7" y1="12" x2="198.7" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="198.7" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="255.3" y1="12" x2="255.3" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="255.3" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="312.0" y1="12" x2="312.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="312.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1300</text><g data-rank="1" data-elo="1217"><text x="132" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#1 MAI-Image-2…</text><line x1="257.6" y1="28.0" x2="272.3" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="265.0" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7 1,217 (1,204–1,230)</title></circle><text x="280.3" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,217</text></g><g data-rank="2" data-elo="1211"><text x="132" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#2 GPT Image 2…</text><line x1="254.2" y1="59.8" x2="268.9" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="261.6" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Sunburst (max) 1,211 (1,198–1,224)</title></circle><text x="276.9" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,211</text></g><g data-rank="3" data-elo="1207"><text x="132" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#3 GPT Image 2…</text><line x1="252.5" y1="91.6" x2="266.1" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="259.3" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Flare (max) 1,207 (1,195–1,219)</title></circle><text x="274.1" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,207</text></g><g data-rank="4" data-elo="1205"><text x="132" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#4 GPT Image 2…</text><line x1="251.9" y1="123.4" x2="264.4" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="258.2" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Sunburst (max) 1,205 (1,194–1,216)</title></circle><text x="272.4" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,205</text></g><g data-rank="5" data-elo="1189"><text x="132" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#5 Nano Banana…</text><line x1="241.2" y1="155.2" x2="257.0" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="249.1" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 3 1,189 (1,175–1,203)</title></circle><text x="265.0" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,189</text></g><g data-rank="6" data-elo="1189"><text x="132" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#6 GPT Image 2…</text><line x1="243.4" y1="187.0" x2="254.8" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="249.1" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Flare (max) 1,189 (1,179–1,199)</title></circle><text x="262.8" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,189</text></g><g data-rank="44" data-elo="1055"><text x="132" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#44 Qwen Image…</text><line x1="165.2" y1="218.8" x2="181.1" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="173.2" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Qwen Image 2.0 Pro (2026-04-22) 1,055 (1,041–1,069)</title></circle><text x="189.1" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,055</text></g><g data-rank="45" data-elo="1052" data-current-model="true"><text x="132" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">#45 Nano Banan…</text><line x1="164.7" y1="250.6" x2="178.3" y2="250.6" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="171.5" cy="250.6" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 2 Lite (Gemini 3.1 Flash Lite Image) 1,052 (1,040–1,064)</title></circle><text x="186.3" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,052</text></g></svg></div>
-  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 9,413 样本 · 读于 2026-12-12</p>
+  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 9,413 样本 · 读于 2026-12-12</p>
 </figure>
   </div>
   <details class="mp-details-box" data-board="model.compare-details">
-    <summary>看对比表：Nano Banana 2 Lite · Seedream 5.0 Pro · Qwen-Image 3.0</summary>
+    <summary>看对比表：Nano Banana 2 Lite · Seedream 5.0 Pro · Qwen-Image 3.0</summary>
     <div class="mp-details-body">
       <div class="mp-table-wrap">
         <table class="mp-table mp-compare-table">
           <thead><tr><td></td><th scope="col" class="is-cur-head">Nano Banana 2 Lite</th><th scope="col"><a href="/models/seedream-5-0-pro">Seedream 5.0 Pro</a></th><th scope="col"><a href="/models/qwen-image-3-0">Qwen-Image 3.0</a></th></tr></thead>
-          <tbody><tr><th scope="row">AA 文生图榜</th><td class="is-cur is-best">第 24 · 1,108</td><td>第 25 · 1,102</td><td>第 28 · 1,076</td></tr><tr><th scope="row">AA 图像编辑榜</th><td class="is-cur">第 45 · 1,052</td><td class="is-best">第 17 · 1,136</td><td>第 38 · 1,072</td></tr><tr><th scope="row">最多参考</th><td class="is-cur is-best">10 张</td><td class="is-best">10 张</td><td>3 张</td></tr><tr><th scope="row">最高清晰度</th><td class="is-cur">—</td><td class="is-best">2K</td><td class="is-best">2K</td></tr></tbody>
+          <tbody><tr><th scope="row">AA 文生<wbr>图<wbr>榜</th><td class="is-cur is-best">第 24 · 1,108</td><td>第 25 · 1,102</td><td>第 28 · 1,076</td></tr><tr><th scope="row">AA 图像<wbr>编辑榜</th><td class="is-cur">第 45 · 1,052</td><td class="is-best">第 17 · 1,136</td><td>第 38 · 1,072</td></tr><tr><th scope="row">最多<wbr>参考</th><td class="is-cur is-best">10 张</td><td class="is-best">10 张</td><td>3 张</td></tr><tr><th scope="row">最高<wbr>清晰度</th><td class="is-cur">—</td><td class="is-best">2K</td><td class="is-best">2K</td></tr></tbody>
         </table>
       </div>
       
@@ -644,17 +644,17 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   
   <div class="mp-two-col">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
-      <ul class="mp-tips-list"><li><span class="mp-tip-lead">先把五个要素想全</span><span class="mp-tip-desc">风格、主体、场景、动作、构图，一次写清楚，减少来回改的轮次。</span></li><li><span class="mp-tip-lead">拿它来快速探方向，细节留给更重的模型</span><span class="mp-tip-desc">Lite 没有清晰度、格式这些细调选项，适合先出多个方向再挑一版用效果更强的模型精修。</span></li><li><span class="mp-tip-lead">文字用引号圈起来</span><span class="mp-tip-desc">想让图里出现的字放进引号，配上字体说明，比如"手写体"或"粗体无衬线"。</span></li><li><span class="mp-tip-lead">参考图里的角色要起名字</span><span class="mp-tip-desc">上传参考图并在提示词里给人物起固定的名字，帮它认出"这是同一个人"。</span></li><li><span class="mp-tip-lead">要批量出图就直接说要几个版本</span><span class="mp-tip-desc">比如"给我四种不同构图"，一次出多版供你挑选。</span></li></ul>
+      <div class="mp-sec-head"><h2 id="prompts">提示<wbr>词<wbr>怎么<wbr>写</h2></div>
+      <ul class="mp-tips-list"><li><span class="mp-tip-lead">先把<wbr>五个<wbr>要素<wbr>想全</span><span class="mp-tip-desc"><wbr>风格、<wbr>主体、<wbr>场景、<wbr>动作、<wbr>构图，<wbr>一次<wbr>写清楚，<wbr>减少<wbr>来回改<wbr>的<wbr>轮次。</span></li><li><span class="mp-tip-lead">拿<wbr>它<wbr>来快速探<wbr>方向，<wbr>细节<wbr>留给<wbr>更重<wbr>的<wbr>模型</span><span class="mp-tip-desc"><wbr>Lite 没有<wbr>清晰度、<wbr>格式<wbr>这些<wbr>细调<wbr>选项，<wbr>适合<wbr>先<wbr>出<wbr>多个<wbr>方向<wbr>再挑<wbr>一<wbr>版<wbr>用<wbr>效果<wbr>更强<wbr>的<wbr>模型<wbr>精修。</span></li><li><span class="mp-tip-lead">文字<wbr>用<wbr>引号<wbr>圈起来</span><span class="mp-tip-desc"><wbr>想让<wbr>图<wbr>里<wbr>出现<wbr>的<wbr>字放进<wbr>引号，<wbr>配上<wbr>字体<wbr>说明，<wbr>比如"手写体"<wbr>或<wbr>"粗<wbr>体无衬线<wbr>"。</span></li><li><span class="mp-tip-lead">参考<wbr>图<wbr>里<wbr>的<wbr>角色<wbr>要<wbr>起<wbr>名字</span><span class="mp-tip-desc"><wbr>上<wbr>传<wbr>参考图<wbr>并<wbr>在<wbr>提示<wbr>词<wbr>里<wbr>给<wbr>人物起<wbr>固定<wbr>的<wbr>名字，<wbr>帮<wbr>它<wbr>认出<wbr>"<wbr>这<wbr>是<wbr>同一个人"。</span></li><li><span class="mp-tip-lead">要<wbr>批量<wbr>出图<wbr>就<wbr>直接<wbr>说<wbr>要<wbr>几个<wbr>版本</span><span class="mp-tip-desc"><wbr>比如"<wbr>给<wbr>我<wbr>四种<wbr>不同构图<wbr>"，<wbr>一次<wbr>出多<wbr>版供<wbr>你<wbr>挑选。</span></li></ul>
     </div>
     <div class="mp-col-stack">
       <div class="mp-prompt-card">
-  <p class="mp-prompt-title">可直接套用的提示词模板 <span class="mp-prompt-meta">· 文生图</span></p>
+  <p class="mp-prompt-title">可直接套用<wbr>的<wbr>提示<wbr>词模板 <span class="mp-prompt-meta">· 文生<wbr>图</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-nano-banana-2-lite-1">产品摄影风格，一款薄荷绿无线耳机充电盒放在原木桌面上，柔和自然光从右侧窗户照入，浅景深。
 给我四种不同构图：正面平拍、45 度侧俯拍、开盖特写、握在手里的场景图。1:1，背景干净。</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-nano-banana-2-lite-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-nano-banana-2-lite-1"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
       
@@ -665,57 +665,57 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="mp-two-col">
     <article class="mp-price-col" data-model-price-table data-checked="2026-12-12" data-board="model.price-table">
   <div class="mp-sec-head"><h2 id="price">多少钱</h2></div>
-  <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">规格</th><th scope="col">单价（预估）</th></tr></thead><tbody><tr><th scope="row">1K</th><td>$0.032 / 张</td></tr></tbody></table></div>
-  <p class="mp-price-note">APIMart 公开价，预估，核对于 2026-12-12。 <a href="/tools/ai-video-cost-calculator">算一整条片子 →</a></p>
+  <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">规格</th><th scope="col">单价<wbr>（预估）</th></tr></thead><tbody><tr><th scope="row">1K</th><td>$0.032 / 张</td></tr></tbody></table></div>
+  <p class="mp-price-note">APIMart 公开<wbr>价，<wbr>预估，<wbr>核对于 2026-12-<wbr>12。 <a href="/tools/ai-video-cost-calculator">算<wbr>一<wbr>整<wbr>条片子 →</a></p>
 </article>
     <div class="mp-caution-col" data-board="model.cautions">
   <p class="mp-caution-head">要注意</p>
-  <ul class="mp-caution-list"><li>小脸孔、精确拼写、精细细节容易出错：和同代其他型号一样，这几类问题还会出现。</li><li>数据类图表容易理解错：生成信息图、数据可视化时，有时会曲解或画错信息本身。</li><li>复杂改图不够稳：复杂的编辑操作有时会出现不自然的结果、明显瑕疵，或者画面元素对不上。</li></ul>
+  <ul class="mp-caution-list"><li>小<wbr>脸孔、<wbr>精确<wbr>拼写、<wbr>精细<wbr>细节<wbr>容易<wbr>出错：<wbr>和<wbr>同代<wbr>其他<wbr>型号<wbr>一样，<wbr>这<wbr>几类<wbr>问题<wbr>还会<wbr>出现。</li><li>数据类<wbr>图表容易<wbr>理解错：<wbr>生成信息图、<wbr>数据<wbr>可视化<wbr>时，<wbr>有时会<wbr>曲解<wbr>或<wbr>画错<wbr>信息<wbr>本身。</li><li>复杂<wbr>改图<wbr>不够<wbr>稳：<wbr>复杂<wbr>的<wbr>编辑<wbr>操作有时会<wbr>出现<wbr>不自然<wbr>的<wbr>结果、<wbr>明显<wbr>瑕疵，<wbr>或者<wbr>画面<wbr>元素<wbr>对不上。</li></ul>
 </div>
   </div>
 </section>
 <section class="mp-sec" aria-labelledby="details" data-board="model.details">
   
   <details class="mp-details-box">
-    <summary><span id="details">详细介绍（完整参数表与使用说明）</span></summary>
+    <summary><span id="details">详细介绍<wbr>（完整<wbr>参数表<wbr>与<wbr>使用<wbr>说明）</span></summary>
     <div class="mp-details-body">
       <div>
-        <p class="spec-head">在 Nomi 里能用的能力</p>
-        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生图</span><span>改图</span></dd></div><div><dt>参考素材</dt><dd><span>参考图 10</span></dd></div><div><dt>画幅</dt><dd><span>自适应</span><span>1:1</span><span>16:9</span><span>9:16</span><span>4:3</span><span>3:4</span><span>3:2</span><span>2:3</span><span>5:4</span><span>4:5</span><span>21:9</span><span>1:4</span><span>4:1</span><span>1:8</span><span>8:1</span></dd></div><div><dt>哪几家能接</dt><dd><span>Kie.ai</span></dd></div></dl>
-        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+        <p class="spec-head">在 Nomi 里<wbr>能用<wbr>的<wbr>能力</p>
+        <dl class="spec-rows"><div><dt>能<wbr>做</dt><dd><span>文生<wbr>图</span><span><wbr>改图</span></dd></div><div><dt>参考素材</dt><dd><span>参考图 10</span></dd></div><div><dt>画幅</dt><dd><span>自适应</span><span><wbr>1:<wbr>1</span><span>16:<wbr>9</span><span>9:<wbr>16</span><span>4:<wbr>3</span><span>3<wbr>:<wbr>4</span><span>3:<wbr>2</span><span>2:<wbr>3</span><span>5<wbr>:<wbr>4</span><span>4:<wbr>5</span><span>21:<wbr>9</span><span>1:<wbr>4</span><span>4:<wbr>1</span><span>1:8</span><span>8:<wbr>1</span></dd></div><div><dt>哪<wbr>几家<wbr>能<wbr>接</dt><dd><span>Kie.ai</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已<wbr>接入<wbr>的<wbr>几家<wbr>取<wbr>并集；<wbr>各家<wbr>支持<wbr>的<wbr>清晰度<wbr>和<wbr>参数<wbr>不完全<wbr>一样，<wbr>以软件<wbr>里<wbr>模型框<wbr>显示<wbr>的<wbr>为准。</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="新在哪">新在哪</h2>
+          <h2 id="新在哪">新<wbr>在<wbr>哪</h2>
 <ul>
-<li><strong>同代里最快、最省的一档</strong>：2026-06-30 上线，谷歌官方定位是&quot;目前最快、最高效的 Gemini 图像模型&quot;，开发者接口正式名字是 Gemini 3.1 Flash-Lite Image。</li>
-<li><strong>最快 4 秒出图</strong>：官方说延迟比同代主力款 Nano Banana 2 大幅缩短。</li>
-<li><strong>控件比主力款简单</strong>：只暴露比例（aspect_ratio）一个参数，没有清晰度、输出格式这些细调选项——上手快，但可调的东西也少。</li>
-<li><strong>一次最多带 10 张参考图</strong>：比主力款 Nano Banana 2 的 14 张少，但角色一致性、世界知识这些核心能力都保留了。</li>
+<li><strong>同代里<wbr>最快、<wbr>最省<wbr>的<wbr>一档</strong>：<wbr>2026-06-30 上线，<wbr>谷歌官方定位<wbr>是<wbr>&quot;目前<wbr>最快、<wbr>最<wbr>高效<wbr>的 Gemini 图像<wbr>模型&quot;，<wbr>开发<wbr>者<wbr>接口<wbr>正式<wbr>名字<wbr>是 Gemini 3.1 Flash-Lite Image。</li>
+<li><strong>最快 4 秒出图</strong>：<wbr>官方<wbr>说延迟<wbr>比同代主力<wbr>款 Nano Banana 2 大幅<wbr>缩短。</li>
+<li><strong>控件<wbr>比主力<wbr>款<wbr>简单</strong>：<wbr>只暴露<wbr>比例<wbr>（aspect_ratio）<wbr>一个<wbr>参数，<wbr>没有<wbr>清晰度、<wbr>输出格式<wbr>这些<wbr>细调选项——<wbr>上手快，<wbr>但<wbr>可调<wbr>的<wbr>东西<wbr>也少。</li>
+<li><strong>一次<wbr>最多<wbr>带 10 张<wbr>参考图</strong>：<wbr>比主力<wbr>款 Nano Banana 2 的 14 张少，<wbr>但<wbr>角色<wbr>一致性、<wbr>世界<wbr>知识<wbr>这些<wbr>核心<wbr>能力<wbr>都<wbr>保留<wbr>了。</li>
 </ul>
-<h2 id="适合做什么">适合做什么</h2>
+<h2 id="适合做什么">适合<wbr>做<wbr>什么</h2>
 <ul>
-<li>需要快速出大量变体的场景：广告创意的 A/B 测试、批量出草稿方向。</li>
-<li>面向大量用户的实时出图功能，比如社交类 App 里的即时生成，对速度要求高。</li>
-<li>电商虚拟试穿、分镜草图这类不需要极致精修、但要求快出图的场景。</li>
+<li>需要<wbr>快速出<wbr>大量<wbr>变体<wbr>的<wbr>场景：<wbr>广告<wbr>创意<wbr>的 A/B 测试、<wbr>批量<wbr>出草稿<wbr>方向。</li>
+<li>面向<wbr>大量<wbr>用户<wbr>的<wbr>实时<wbr>出<wbr>图<wbr>功能，<wbr>比如社交类 App 里<wbr>的<wbr>即时<wbr>生成，<wbr>对<wbr>速度<wbr>要求高。</li>
+<li>电<wbr>商虚拟<wbr>试穿、<wbr>分镜<wbr>草图<wbr>这类<wbr>不需要<wbr>极致<wbr>精修、<wbr>但<wbr>要求<wbr>快<wbr>出图<wbr>的<wbr>场景。</li>
 </ul>
-<h2 id="提示词要点">提示词要点</h2>
+<h2 id="提示词要点">提示<wbr>词<wbr>要点</h2>
 <ul>
-<li><strong>先把五个要素想全</strong>：风格、主体、场景、动作、构图，一次写清楚，减少来回改的轮次。</li>
-<li><strong>拿它来快速探方向，细节留给更重的模型</strong>：Lite 没有清晰度、格式这些细调选项，适合先出多个方向再挑一版用效果更强的模型精修。</li>
-<li><strong>文字用引号圈起来</strong>：想让图里出现的字放进引号，配上字体说明，比如&quot;手写体&quot;或&quot;粗体无衬线&quot;。</li>
-<li><strong>参考图里的角色要起名字</strong>：上传参考图并在提示词里给人物起固定的名字，帮它认出&quot;这是同一个人&quot;。</li>
-<li><strong>要批量出图就直接说要几个版本</strong>：比如&quot;给我四种不同构图&quot;，一次出多版供你挑选。</li>
+<li><strong>先把<wbr>五个<wbr>要素<wbr>想全</strong>：<wbr>风格、<wbr>主体、<wbr>场景、<wbr>动作、<wbr>构图，<wbr>一次<wbr>写清楚，<wbr>减少<wbr>来回改<wbr>的<wbr>轮次。</li>
+<li><strong>拿<wbr>它<wbr>来快速探<wbr>方向，<wbr>细节<wbr>留给<wbr>更重<wbr>的<wbr>模型</strong>：<wbr>Lite 没有<wbr>清晰度、<wbr>格式<wbr>这些<wbr>细调<wbr>选项，<wbr>适合<wbr>先<wbr>出<wbr>多个<wbr>方向<wbr>再挑<wbr>一<wbr>版<wbr>用<wbr>效果<wbr>更强<wbr>的<wbr>模型<wbr>精修。</li>
+<li><strong>文字<wbr>用<wbr>引号<wbr>圈<wbr>起来</strong>：<wbr>想让<wbr>图<wbr>里<wbr>出现<wbr>的<wbr>字放进<wbr>引号，<wbr>配上<wbr>字体<wbr>说明，<wbr>比如&quot;手写体&quot;<wbr>或<wbr>&quot;粗<wbr>体无衬线<wbr>&quot;。</li>
+<li><strong>参考<wbr>图<wbr>里<wbr>的<wbr>角色<wbr>要<wbr>起<wbr>名字</strong>：<wbr>上传<wbr>参考图<wbr>并<wbr>在<wbr>提示<wbr>词<wbr>里<wbr>给<wbr>人物起<wbr>固定<wbr>的<wbr>名字，<wbr>帮<wbr>它<wbr>认出<wbr>&quot;<wbr>这<wbr>是<wbr>同一个人&quot;。</li>
+<li><strong>要<wbr>批量<wbr>出图<wbr>就<wbr>直接<wbr>说<wbr>要<wbr>几个<wbr>版本</strong>：<wbr>比如&quot;<wbr>给<wbr>我<wbr>四种<wbr>不同构图<wbr>&quot;，<wbr>一次<wbr>出多<wbr>版供<wbr>你<wbr>挑选。</li>
 </ul>
 <pre><code class="language-text">产品摄影风格，一款薄荷绿无线耳机充电盒放在原木桌面上，柔和自然光从右侧窗户照入，浅景深。
 给我四种不同构图：正面平拍、45 度侧俯拍、开盖特写、握在手里的场景图。1:1，背景干净。
 </code></pre>
 <h2 id="已知限制">已知限制</h2>
 <ul>
-<li><strong>小脸孔、精确拼写、精细细节容易出错</strong>：和同代其他型号一样，这几类问题还会出现。</li>
-<li><strong>数据类图表容易理解错</strong>：生成信息图、数据可视化时，有时会曲解或画错信息本身。</li>
-<li><strong>复杂改图不够稳</strong>：复杂的编辑操作有时会出现不自然的结果、明显瑕疵，或者画面元素对不上。</li>
+<li><strong>小<wbr>脸孔、<wbr>精确<wbr>拼写、<wbr>精细<wbr>细节<wbr>容易<wbr>出错</strong>：<wbr>和<wbr>同代<wbr>其他<wbr>型号<wbr>一样，<wbr>这<wbr>几类<wbr>问题<wbr>还会<wbr>出现。</li>
+<li><strong>数据类<wbr>图表容易<wbr>理解错</strong>：<wbr>生成信息图、<wbr>数据<wbr>可视化<wbr>时，<wbr>有时会<wbr>曲解<wbr>或<wbr>画错<wbr>信息<wbr>本身。</li>
+<li><strong>复杂<wbr>改图<wbr>不够<wbr>稳</strong>：<wbr>复杂<wbr>的<wbr>编辑<wbr>操作有时会<wbr>出现<wbr>不自然<wbr>的<wbr>结果、<wbr>明显<wbr>瑕疵，<wbr>或者<wbr>画面<wbr>元素<wbr>对不上。</li>
 </ul>
 
         </article>
@@ -727,8 +727,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
   <div class="mp-band-inner">
     <div class="mp-band-copy">
-      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里用 Nano Banana 2 Lite 做一条片子</h2>
-      <p class="mp-band-sub">下载 → 填 Kie.ai Key → 在画布里选 Nano Banana 2 Lite。开源，不收订阅费。</p>
+      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里<wbr>用 Nano Banana 2 Lite 做一条<wbr>片子</h2>
+      <p class="mp-band-sub">下载 → 填 Kie.ai Key → 在<wbr>画布<wbr>里<wbr>选 Nano Banana 2 Lite。<wbr>开源，<wbr>不收订阅费。</p>
     </div>
     <div class="mp-band-actions">
       <a class="mp-pill is-primary" data-download-nomi href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 macOS 版</a>
@@ -736,10 +736,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://deepmind.google/models/gemini-image/flash-lite/" target="_blank" rel="noreferrer">Nano Banana 2 Lite 模型页（Google DeepMind 官方）</a> · <a href="https://deepmind.google/models/gemini-image/prompt-guide/" target="_blank" rel="noreferrer">Nano Banana 2 Lite 提示词指南（Google DeepMind 官方，与全系共用）</a> · <a href="https://cloud.google.com/blog/products/ai-machine-learning/nano-banana-2-lite-and-gemini-omni-flash-available" target="_blank" rel="noreferrer">Nano Banana 2 Lite 正式上线公告（Google Cloud 官方博客，2026-06-30）</a> · <a href="https://docs.kie.ai/market/google/nano-banana-2-lite.md" target="_blank" rel="noreferrer">Nano Banana 2 Lite 接口文档（Kie.ai）</a> · <a href="https://apimart.ai/zh/model/nano-banana-2-lite" target="_blank" rel="noreferrer">APIMart 模型价格页</a> · <a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">AA-Image-T2I v2.1</a> · <a href="https://artificialanalysis.ai/image/leaderboard/editing" target="_blank" rel="noreferrer">AA-Image-Editing v2.1</a> · <a href="https://github.com/ZizheRuan/awesome-nanobanana2" target="_blank" rel="noreferrer">ZizheRuan/awesome-nanobanana2</a> · 各作品原帖。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处<wbr>（核对于 2026-12-12）：<a href="https://deepmind.google/models/gemini-image/flash-lite/" target="_blank" rel="noreferrer"><wbr>Nano Banana 2 Lite 模型<wbr>页<wbr>（Google DeepMind 官方）</a> · <a href="https://deepmind.google/models/gemini-image/prompt-guide/" target="_blank" rel="noreferrer">Nano Banana 2 Lite 提示<wbr>词<wbr>指南<wbr>（Google DeepMind 官方，<wbr>与全系<wbr>共用）</a> · <a href="https://cloud.google.com/blog/products/ai-machine-learning/nano-banana-2-lite-and-gemini-omni-flash-available" target="_blank" rel="noreferrer">Nano Banana 2 Lite 正式<wbr>上线<wbr>公告<wbr>（Google Cloud 官方<wbr>博客，<wbr>2026-06-<wbr>30）</a> · <a href="https://docs.kie.ai/market/google/nano-banana-2-lite.md" target="_blank" rel="noreferrer">Nano Banana 2 Lite 接口文档<wbr>（Kie.ai）</a> · <a href="https://apimart.ai/zh/model/nano-banana-2-lite" target="_blank" rel="noreferrer">APIMart 模型<wbr>价格页</a> · <a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">AA-Image-T2I v2.1</a> · <a href="https://artificialanalysis.ai/image/leaderboard/editing" target="_blank" rel="noreferrer">AA-Image-Editing v2.1</a> · <a href="https://github.com/ZizheRuan/awesome-nanobanana2" target="_blank" rel="noreferrer">ZizheRuan/awesome-nanobanana2</a> · 各作品原帖。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
-  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>
+  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费<wbr>下载</a>
   <a class="mp-phone-gh" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
 </div>
 </main>
@@ -749,12 +749,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -766,23 +766,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

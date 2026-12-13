@@ -99,7 +99,7 @@ describe('有任务在跑时不显示「重启以更新」', () => {
   it('有任务：只有说明和「知道了」，没有重启按钮', async () => {
     await i18n.changeLanguage('zh-CN')
     const html = render(3)
-    expect(html).toContain('还有 3 个任务在跑')
+    expect(html.replaceAll('<wbr/>', '')).toContain('还有 3 个任务在跑') // <wbr/> 是词边界断点（PhraseText），不是字符
     expect(html).toContain('知道了')
     expect(html).not.toContain(`${i18n.t('updateReminder.dialog.restart')}</button>`)
   })
@@ -133,7 +133,7 @@ describe('主进程拒绝立即安装（有任务在跑，数量未知）后，�
   ])('%s：已下载 + installBlocked → 只有说明和确认按钮，没有重启按钮', async (language, running, gotIt, restart) => {
     await i18n.changeLanguage(language)
     const html = renderToStaticMarkup(<UpdateDialogCard view="ready" version="0.24.0" digest={digest} releaseUrl={null} canAutoInstall runningTasks={0} installBlocked />)
-    expect(html).toContain(running)
+    expect(html.replaceAll('<wbr/>', '')).toContain(running)
     expect(html).toContain(gotIt)
     expect(html).not.toContain(restart)
   })
@@ -141,7 +141,7 @@ describe('主进程拒绝立即安装（有任务在跑，数量未知）后，�
   it('上次没装上（failed 屏）重试被拒：显示「有任务在跑」说明、不再显示失败正文和重试按钮', async () => {
     await i18n.changeLanguage('zh-CN')
     const html = renderToStaticMarkup(<UpdateDialogCard view="failed" version="0.24.0" digest={digest} releaseUrl={null} canAutoInstall errorStage="install" errorReason="other" installBlocked />)
-    expect(html).toContain('还有任务在跑')
+    expect(html.replaceAll('<wbr/>', '')).toContain('还有任务在跑')
     expect(html).not.toContain('安装程序没能启动')
     expect(html).not.toContain('重试</button>')
   })
@@ -158,7 +158,7 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
       ],
       hiddenGroups: 2,
     }
-    const html = renderToStaticMarkup(
+    const markup = renderToStaticMarkup(
       <UpdateDialogCard
         view="available"
         version="0.25.0"
@@ -169,6 +169,8 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
         canAutoInstall
       />,
     )
+    // <wbr/> 是词边界断点（PhraseText），不是字符：按可见文字断言时先去掉。
+    const html = markup.replaceAll('<wbr/>', '')
     expect(html).toContain('data-modal-size="540"')
     expect(html).toContain('data-modal-z-index="default"')
     expect(html).toContain('data-modal-inner-scroll="true"')
@@ -231,7 +233,7 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
     )
     expect(card).toContain('从 0.24.1 更新到 0.25.0')
     expect(card).toContain('bg-nomi-ink-05')
-    expect(card).toContain('要点一')
+    expect(card.replaceAll('<wbr/>', '')).toContain('要点一')
     expect(card).toContain(i18n.t('updateReminder.dialog.fullNotes'))
     expect(card).not.toContain('data-updated-telemetry-fixes')
     expect(card).toContain(i18n.t('updateReminder.updated.telemetrySettingsHint'))
@@ -247,7 +249,7 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
     )
     expect(cardWithFixes).toContain('data-updated-telemetry-fixes')
     expect(cardWithFixes).toContain(i18n.t('updateReminder.updated.telemetryFixesTitle'))
-    expect(cardWithFixes).toContain('Agent 传错参数后反复重试 → 现在连错 3 次就停下')
+    expect(cardWithFixes.replaceAll('<wbr/>', '')).toContain('Agent 传错参数后反复重试 → 现在连错 3 次就停下')
     expect(cardWithFixes).toContain(i18n.t('updateReminder.updated.telemetrySettingsHint'))
 
     await i18n.changeLanguage('en')

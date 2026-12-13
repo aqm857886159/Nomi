@@ -14,7 +14,7 @@ const root = rootFromArgs()
 const read = (relativePath) => {
   const file = path.join(root, relativePath)
   if (!fs.existsSync(file)) throw new Error(`MARKETING LIBRARIES FAIL: sample page is missing: ${relativePath}`)
-  return fs.readFileSync(file, 'utf8')
+  return fs.readFileSync(file, 'utf8').replaceAll('<wbr>', '').replaceAll('\u00a0', ' ') // <wbr> 是词边界断点、NBSP 是「·」行里不让断的空格：都不是内容差异
 }
 const expect = (value, message) => {
   if (!value) throw new Error(`MARKETING LIBRARIES FAIL: ${message}`)

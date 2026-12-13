@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -513,14 +513,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -528,7 +528,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models/soul-cinema" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -538,57 +538,57 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-hero" data-board="model.hero">
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
-      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片模型</a></li><li><span aria-current="page">Higgsfield Soul Cinema</span></li></ol></nav>
-      <p class="mp-maker-line">图片 · Higgsfield · 2026-03</p>
+      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片<wbr>模型</a></li><li><span aria-current="page">Higgsfield Soul Cinema</span></li></ol></nav>
+      <p class="mp-maker-line">图片 · Higgsfield · 2026-03</p>
     </div>
     <h1 class="mp-h1">Higgsfield Soul Cinema</h1>
-    <p class="mp-lede">胶片颗粒和氛围光是它的主场，也常被拿来当视频关键帧用。</p>
-    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">1080P</span><span class="mp-stat-lbl">最高清晰度</span></div></div>
+    <p class="mp-lede">胶片<wbr>颗粒<wbr>和<wbr>氛围<wbr>光<wbr>是<wbr>它的<wbr>主场，<wbr>也<wbr>常被<wbr>拿来<wbr>当视频关键<wbr>帧用。</p>
+    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">1080P</span><span class="mp-stat-lbl"><wbr>最高<wbr>清晰度</span></div></div>
     <div class="mp-actions" data-board="model.hero-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
+      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费<wbr>下载 Nomi</a>
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
-      <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
+      <a class="mp-pill is-quiet" href="#prompts">抄<wbr>一条<wbr>提示<wbr>词</a>
     </div>
-    <p class="mp-hero-note">用你自己的 Higgsfield Key，Nomi 不加价</p>
+    <p class="mp-hero-note">用<wbr>你<wbr>自己<wbr>的 Higgsfield Key，<wbr>Nomi 不加价</p>
   </div>
   <figure class="mp-herofig" data-board="model.hero-work">
-  <div class="mp-player-box is-hero" data-official-player="youtube"><lite-youtube videoid="Tl8LXH7B-mc" playlabel="播放: Higgsfield Soul Cinema – The AI Image Model That Looks Like a Movie Still" params="rel=0"></lite-youtube><span class="mp-yt-badge is-hero" aria-hidden="true">YouTube · 9.5 万播放</span></div>
+  <div class="mp-player-box is-hero" data-official-player="youtube"><lite-youtube videoid="Tl8LXH7B-mc" playlabel="播放: Higgsfield Soul Cinema – The AI Image Model That Looks Like a Movie Still" params="rel=0"></lite-youtube><span class="mp-yt-badge is-hero" aria-hidden="true">YouTube · 9.5 万播放</span></div>
   <figcaption class="mp-herocap">
     <span class="mp-work-title">Higgsfield Soul Cinema – The AI Image Model That Looks Like a Movie Still</span>
-    <span class="mp-work-meta">Eigi and AI · 9.5 万播放 · 03-09 · <a href="https://www.youtube.com/watch?v=Tl8LXH7B-mc" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
+    <span class="mp-work-meta">Eigi and AI · 9.5 万播放 · 03-09 · <a href="https://www.youtube.com/watch?v=Tl8LXH7B-mc" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
   </figcaption>
 </figure>
 </section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家的作品</a><a href="#prompts">提示词</a><a href="#details">详细介绍</a></nav>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家<wbr>的<wbr>作品</a><a href="#prompts"><wbr>提示<wbr>词</a><a href="#details"><wbr>详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
-  <div class="mp-sec-head"><h2 id="cases">大家用它做了什么</h2></div>
+  <div class="mp-sec-head"><h2 id="cases">大家<wbr>用<wbr>它<wbr>做了<wbr>什么</h2></div>
   <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="v3L79BZCGq8" playlabel="播放: Every Higgsfield Feature You Need for Cinematic AI Video" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Every Higgsfield Feature You Need for Cinematic AI Video</p>
-  <p class="mp-work-meta">Thomas Creates · 5.3 万播放 · 08-12 · <a href="https://www.youtube.com/watch?v=v3L79BZCGq8" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Thomas Creates · 5.3 万播放 · 08-12 · <a href="https://www.youtube.com/watch?v=v3L79BZCGq8" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="KooE3wqFSKs" playlabel="播放: Soul Cinema in Higgsfield — Full Tutorial for Cinematic AI Images &amp; Video (Soul 2.0 Guide)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Soul Cinema in Higgsfield — Full Tutorial for Cinematic AI Images &amp; Video (Soul 2.0 Guide)</p>
-  <p class="mp-work-meta">The Electric Puma Studio · 4,238 播放 · 03-09 · <a href="https://www.youtube.com/watch?v=KooE3wqFSKs" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">The Electric Puma Studio · 4,238 播放 · 03-09 · <a href="https://www.youtube.com/watch?v=KooE3wqFSKs" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article></div>
   
-  <p class="mp-sec-foot">作品归原作者，在页面里用各平台官方播放器直接播，Nomi 不转存；热度读于 2026-12-12。所在网络打不开某个平台时，那一格显示原帖文字和链接。</p>
+  <p class="mp-sec-foot">作品<wbr>归原作者，<wbr>在<wbr>页面<wbr>里<wbr>用<wbr>各平台官方播放器直接播，<wbr>Nomi 不转存；<wbr>热度读于 2026-12-<wbr>12。<wbr>所在<wbr>网络<wbr>打不开<wbr>某个<wbr>平台<wbr>时，<wbr>那一格<wbr>显示<wbr>原帖<wbr>文字<wbr>和<wbr>链接。</p>
 </section>
 <section class="mp-sec" aria-labelledby="prompts" data-board="model.prompts">
   
   <div class="mp-two-col">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
-      <ul class="mp-tips-list"><li><span class="mp-tip-lead">说清楚场景、主体、情绪三件事</span><span class="mp-tip-desc">Higgsfield 的官方指引就是把这三样说清楚，不需要堆砌摄影术语。</span></li><li><span class="mp-tip-lead">反复出现的角色用训练好的 ID 引用</span><span class="mp-tip-desc">和 Soul 2 共用同一套 Soul ID 机制，训练一次、之后按角色 ID 调用，强度 0 到 1 可调。</span></li><li><span class="mp-tip-lead">拿不准就打开自动润色</span><span class="mp-tip-desc">提示词写得简单时，打开自动润色开关让模型帮忙补细节。</span></li><li><span class="mp-tip-lead">光线要写来源</span><span class="mp-tip-desc">黄昏、蓝调时刻、柔焦这类带光源信息的词，比单纯"好看的光"更接近电影质感。</span></li><li><span class="mp-tip-lead">想复现某一版效果就存好 seed</span><span class="mp-tip-desc">同一个 seed 配同样的提示词能找回类似结果。</span></li></ul>
+      <div class="mp-sec-head"><h2 id="prompts">提示<wbr>词<wbr>怎么<wbr>写</h2></div>
+      <ul class="mp-tips-list"><li><span class="mp-tip-lead">说清楚<wbr>场景、<wbr>主体、<wbr>情绪<wbr>三<wbr>件事</span><span class="mp-tip-desc">Higgsfield 的<wbr>官方<wbr>指引<wbr>就是<wbr>把<wbr>这<wbr>三样<wbr>说清楚，<wbr>不需要<wbr>堆砌<wbr>摄影术语。</span></li><li><span class="mp-tip-lead">反复<wbr>出现<wbr>的<wbr>角色<wbr>用<wbr>训练好的 ID 引用</span><span class="mp-tip-desc"><wbr>和 Soul 2 共用<wbr>同<wbr>一套 Soul ID 机制，<wbr>训练<wbr>一次、<wbr>之后<wbr>按角色 ID 调用，<wbr>强度 0 到 1 可调。</span></li><li><span class="mp-tip-lead">拿不准<wbr>就<wbr>打开<wbr>自动<wbr>润色</span><span class="mp-tip-desc"><wbr>提示<wbr>词<wbr>写得<wbr>简单<wbr>时，<wbr>打开<wbr>自动<wbr>润色<wbr>开关<wbr>让<wbr>模型<wbr>帮忙补细节。</span></li><li><span class="mp-tip-lead">光线<wbr>要写来源</span><span class="mp-tip-desc"><wbr>黄昏、<wbr>蓝调<wbr>时刻、<wbr>柔焦<wbr>这类<wbr>带光源<wbr>信息<wbr>的<wbr>词，<wbr>比单纯<wbr>"好看<wbr>的<wbr>光"<wbr>更<wbr>接近<wbr>电影<wbr>质感。</span></li><li><span class="mp-tip-lead">想<wbr>复现<wbr>某一<wbr>版<wbr>效果<wbr>就<wbr>存好 seed</span><span class="mp-tip-desc">同<wbr>一个 seed 配同样<wbr>的<wbr>提示<wbr>词能<wbr>找回类似<wbr>结果。</span></li></ul>
     </div>
     <div class="mp-col-stack">
       <div class="mp-prompt-card">
-  <p class="mp-prompt-title">可直接套用的提示词模板 <span class="mp-prompt-meta">· 文生图</span></p>
+  <p class="mp-prompt-title">可直接套用<wbr>的<wbr>提示<wbr>词模板 <span class="mp-prompt-meta">· 文生<wbr>图</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-soul-cinema-1">黄昏蓝调时刻，雨后老城区街道，一位穿风衣的男人背对镜头远望，35mm 定焦镜头质感，胶片颗粒，暗角，近景，情绪安静而压抑。</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-soul-cinema-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-soul-cinema-1"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
       
@@ -597,49 +597,49 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="mp-sec" aria-labelledby="cautions"><div class="mp-caution-col is-standalone" data-board="model.cautions">
   <div class="mp-sec-head"><h2 id="cautions">要注意</h2></div>
-  <ul class="mp-caution-list"><li>不支持直接上传参考图片：想保持角色一致得靠训练好的 Soul ID 角色引用，不能直接传一张照片当构图参考。</li><li>没有可切换的风格预设：官方文档写明客户端传的风格参数会被忽略，电影感是固定基调。</li><li>出图张数只有 1 或 4 两个选项，没有中间值。</li></ul>
+  <ul class="mp-caution-list"><li>不<wbr>支持<wbr>直接上传<wbr>参考图片：<wbr>想<wbr>保持<wbr>角色<wbr>一致<wbr>得靠训练好的 Soul ID 角色<wbr>引用，<wbr>不能<wbr>直接<wbr>传<wbr>一张<wbr>照片<wbr>当构图<wbr>参考。</li><li>没有<wbr>可切换<wbr>的<wbr>风格<wbr>预设：<wbr>官方文档<wbr>写明<wbr>客户<wbr>端传<wbr>的<wbr>风格<wbr>参数会<wbr>被<wbr>忽略，<wbr>电影<wbr>感<wbr>是<wbr>固定<wbr>基调。</li><li>出图<wbr>张数<wbr>只有 1 或 4 两个<wbr>选项，<wbr>没有<wbr>中间值。</li></ul>
 </div></section>
 <section class="mp-sec" aria-labelledby="details" data-board="model.details">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <details class="mp-details-box">
-    <summary><span id="details">详细介绍（完整参数表与使用说明）</span></summary>
+    <summary><span id="details">详细介绍<wbr>（完整<wbr>参数表<wbr>与<wbr>使用<wbr>说明）</span></summary>
     <div class="mp-details-body">
       <div>
-        <p class="spec-head">在 Nomi 里能用的能力</p>
-        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生图</span></dd></div><div><dt>清晰度</dt><dd><span>720p</span><span>1080p</span></dd></div><div><dt>画幅</dt><dd><span>9:16</span><span>16:9</span><span>4:3</span><span>3:4</span><span>1:1</span><span>2:3</span><span>3:2</span></dd></div><div><dt>哪几家能接</dt><dd><span>Higgsfield</span></dd></div></dl>
-        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+        <p class="spec-head">在 Nomi 里<wbr>能用<wbr>的<wbr>能力</p>
+        <dl class="spec-rows"><div><dt>能<wbr>做</dt><dd><span>文生<wbr>图</span></dd></div><div><dt>清晰度</dt><dd><span>720p</span><span>1080p</span></dd></div><div><dt>画幅</dt><dd><span>9:16</span><span>16:9</span><span>4:3</span><span>3:4</span><span>1:1</span><span>2:3</span><span>3:2</span></dd></div><div><dt>哪<wbr>几家<wbr>能<wbr>接</dt><dd><span>Higgsfield</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已<wbr>接入<wbr>的<wbr>几家<wbr>取<wbr>并集；<wbr>各家<wbr>支持<wbr>的<wbr>清晰度<wbr>和<wbr>参数<wbr>不完全<wbr>一样，<wbr>以软件<wbr>里<wbr>模型框<wbr>显示<wbr>的<wbr>为准。</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="新在哪">新在哪</h2>
+          <h2 id="新在哪">新<wbr>在<wbr>哪</h2>
 <ul>
-<li><strong>只做一种质感，风格是固定的</strong>：接口文档写明 Soul Cinema 的风格是固定的，客户端传的风格参数会被忽略——电影感直接焊在模型里，不像 Soul 2 那样能换预设。</li>
-<li><strong>胶片颗粒和景深更真实</strong>：Higgsfield 说它的颗粒质感更接近实拍胶片，不是数码噪点那种生硬感，前后景分离、材质细节都照着电影摄影的标准来。</li>
-<li><strong>懂不同年代的电影质感</strong>：能区分 70 年代、90 年代和当代的影像气质，不用自己解释年代感该长什么样。</li>
-<li><strong>可以直接当视频的关键帧</strong>：Higgsfield 建议把 Soul Cinema 出的图当 Kling、Seedance 这类视频模型的首帧输入，衔接视频生成流程。</li>
+<li><strong>只做<wbr>一种<wbr>质感，<wbr>风格<wbr>是<wbr>固定<wbr>的</strong>：<wbr>接口<wbr>文档<wbr>写明 Soul Cinema 的<wbr>风格<wbr>是<wbr>固定<wbr>的，<wbr>客户<wbr>端传<wbr>的<wbr>风格<wbr>参数会<wbr>被<wbr>忽略——<wbr>电影<wbr>感直接焊<wbr>在<wbr>模型<wbr>里，<wbr>不像 Soul 2 那样<wbr>能<wbr>换预设。</li>
+<li><strong>胶片<wbr>颗粒<wbr>和<wbr>景深<wbr>更<wbr>真实</strong>：<wbr>Higgsfield 说它的<wbr>颗粒<wbr>质<wbr>感<wbr>更接近实拍<wbr>胶片，<wbr>不是<wbr>数码<wbr>噪点<wbr>那种<wbr>生硬感，<wbr>前后<wbr>景<wbr>分离、<wbr>材质<wbr>细节<wbr>都<wbr>照着<wbr>电影<wbr>摄影<wbr>的<wbr>标准<wbr>来。</li>
+<li><strong>懂<wbr>不同<wbr>年代<wbr>的<wbr>电影<wbr>质<wbr>感</strong>：<wbr>能<wbr>区分 70 年代、<wbr>90 年代<wbr>和<wbr>当代<wbr>的<wbr>影像<wbr>气质，<wbr>不用<wbr>自己<wbr>解释<wbr>年代<wbr>感<wbr>该<wbr>长什么样。</li>
+<li><strong>可以<wbr>直接<wbr>当<wbr>视频<wbr>的<wbr>关键<wbr>帧</strong>：<wbr>Higgsfield 建议<wbr>把 Soul Cinema 出<wbr>的<wbr>图当 Kling、<wbr>Seedance 这类视频<wbr>模型<wbr>的<wbr>首帧<wbr>输入，<wbr>衔接<wbr>视频生成流程。</li>
 </ul>
-<h2 id="适合做什么">适合做什么</h2>
+<h2 id="适合做什么">适合<wbr>做<wbr>什么</h2>
 <ul>
-<li>影视项目的分镜、关键帧预览和氛围参考图。</li>
-<li>音乐视频、广告片的视觉概念图。</li>
-<li>需要电影感质感的画廊级作品图。</li>
+<li>影视项目<wbr>的<wbr>分镜、<wbr>关键帧<wbr>预览<wbr>和<wbr>氛围<wbr>参考图。</li>
+<li>音乐<wbr>视频、<wbr>广告片<wbr>的<wbr>视觉<wbr>概念图。</li>
+<li>需要<wbr>电影<wbr>感质感<wbr>的<wbr>画廊<wbr>级<wbr>作品<wbr>图。</li>
 </ul>
-<h2 id="提示词要点">提示词要点</h2>
+<h2 id="提示词要点">提示<wbr>词<wbr>要点</h2>
 <ul>
-<li><strong>说清楚场景、主体、情绪三件事</strong>：Higgsfield 的官方指引就是把这三样说清楚，不需要堆砌摄影术语。</li>
-<li><strong>反复出现的角色用训练好的 ID 引用</strong>：和 Soul 2 共用同一套 Soul ID 机制，训练一次、之后按角色 ID 调用，强度 0 到 1 可调。</li>
-<li><strong>拿不准就打开自动润色</strong>：提示词写得简单时，打开自动润色开关让模型帮忙补细节。</li>
-<li><strong>光线要写来源</strong>：黄昏、蓝调时刻、柔焦这类带光源信息的词，比单纯&quot;好看的光&quot;更接近电影质感。</li>
-<li><strong>想复现某一版效果就存好 seed</strong>：同一个 seed 配同样的提示词能找回类似结果。</li>
+<li><strong>说清楚<wbr>场景、<wbr>主体、<wbr>情绪<wbr>三<wbr>件事</strong>：<wbr>Higgsfield 的<wbr>官方<wbr>指引<wbr>就是<wbr>把<wbr>这<wbr>三样<wbr>说清楚，<wbr>不需要<wbr>堆砌<wbr>摄影术语。</li>
+<li><strong>反复<wbr>出现<wbr>的<wbr>角色<wbr>用<wbr>训练好的 ID 引用</strong>：<wbr>和 Soul 2 共用<wbr>同<wbr>一套 Soul ID 机制，<wbr>训练<wbr>一次、<wbr>之后<wbr>按角色 ID 调用，<wbr>强度 0 到 1 可调。</li>
+<li><strong>拿不准<wbr>就<wbr>打开<wbr>自动<wbr>润色</strong>：<wbr>提示<wbr>词<wbr>写得<wbr>简单<wbr>时，<wbr>打开<wbr>自动<wbr>润色<wbr>开关<wbr>让<wbr>模型<wbr>帮忙补细节。</li>
+<li><strong>光线<wbr>要写来源</strong>：<wbr>黄昏、<wbr>蓝调<wbr>时刻、<wbr>柔焦<wbr>这类<wbr>带光源<wbr>信息<wbr>的<wbr>词，<wbr>比单纯<wbr>&quot;好看<wbr>的<wbr>光&quot;<wbr>更<wbr>接近<wbr>电影<wbr>质感。</li>
+<li><strong>想<wbr>复现<wbr>某一<wbr>版<wbr>效果<wbr>就<wbr>存好 seed</strong>：<wbr>同<wbr>一个 seed 配同样<wbr>的<wbr>提示<wbr>词能<wbr>找回类似<wbr>结果。</li>
 </ul>
 <pre><code class="language-text">黄昏蓝调时刻，雨后老城区街道，一位穿风衣的男人背对镜头远望，35mm 定焦镜头质感，胶片颗粒，暗角，近景，情绪安静而压抑。
 </code></pre>
 <h2 id="已知限制">已知限制</h2>
 <ul>
-<li>不支持直接上传参考图片：想保持角色一致得靠训练好的 Soul ID 角色引用，不能直接传一张照片当构图参考。</li>
-<li>没有可切换的风格预设：官方文档写明客户端传的风格参数会被忽略，电影感是固定基调。</li>
-<li>出图张数只有 1 或 4 两个选项，没有中间值。</li>
+<li>不<wbr>支持<wbr>直接上传<wbr>参考图片：<wbr>想<wbr>保持<wbr>角色<wbr>一致<wbr>得靠训练好的 Soul ID 角色<wbr>引用，<wbr>不能<wbr>直接<wbr>传<wbr>一张<wbr>照片<wbr>当构图<wbr>参考。</li>
+<li>没有<wbr>可切换<wbr>的<wbr>风格<wbr>预设：<wbr>官方文档<wbr>写明<wbr>客户<wbr>端传<wbr>的<wbr>风格<wbr>参数会<wbr>被<wbr>忽略，<wbr>电影<wbr>感<wbr>是<wbr>固定<wbr>基调。</li>
+<li>出图<wbr>张数<wbr>只有 1 或 4 两个<wbr>选项，<wbr>没有<wbr>中间值。</li>
 </ul>
 
         </article>
@@ -651,8 +651,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
   <div class="mp-band-inner">
     <div class="mp-band-copy">
-      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里用 Higgsfield Soul Cinema 做一条片子</h2>
-      <p class="mp-band-sub">下载 → 填 Higgsfield Key → 在画布里选 Higgsfield Soul Cinema。开源，不收订阅费。</p>
+      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里<wbr>用 Higgsfield Soul Cinema 做一条<wbr>片子</h2>
+      <p class="mp-band-sub">下载 → 填 Higgsfield Key → 在<wbr>画布<wbr>里<wbr>选 Higgsfield Soul Cinema。<wbr>开源，<wbr>不收订阅费。</p>
     </div>
     <div class="mp-band-actions">
       <a class="mp-pill is-primary" data-download-nomi href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 macOS 版</a>
@@ -660,10 +660,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://higgsfield.ai/blog/soul-cinema-preview" target="_blank" rel="noreferrer">Soul Cinema Preview——Cinematic-Grade Visuals In One Click（Higgsfield 官方博客，2026-03）</a> · <a href="https://higgsfield.ai/soul-cinema" target="_blank" rel="noreferrer">Soul Cinema - Cinematic AI Image Generation（Higgsfield 官网产品页）</a> · <a href="https://docs.higgsfield.ai/docs/models/soul-cinema/generate" target="_blank" rel="noreferrer">SOUL Cinema 生成接口文档（docs.higgsfield.ai，Higgsfield 官方开发者文档）</a> · 各作品原帖。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处<wbr>（核对于 2026-12-12）：<a href="https://higgsfield.ai/blog/soul-cinema-preview" target="_blank" rel="noreferrer"><wbr>Soul Cinema Preview——<wbr>Cinematic-Grade Visuals In One Click<wbr>（Higgsfield 官方<wbr>博客，<wbr>2026-03）</a> · <a href="https://higgsfield.ai/soul-cinema" target="_blank" rel="noreferrer">Soul Cinema - Cinematic AI Image Generation<wbr>（Higgsfield 官网产品<wbr>页）</a> · <a href="https://docs.higgsfield.ai/docs/models/soul-cinema/generate" target="_blank" rel="noreferrer">SOUL Cinema 生成接口文档<wbr>（docs.higgsfield.ai，<wbr>Higgsfield 官方开发<wbr>者<wbr>文档）</a> · 各作品原帖。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
-  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>
+  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费<wbr>下载</a>
   <a class="mp-phone-gh" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
 </div>
 </main>
@@ -673,12 +673,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -690,23 +690,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

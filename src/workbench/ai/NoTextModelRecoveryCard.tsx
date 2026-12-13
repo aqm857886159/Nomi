@@ -13,7 +13,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconBulb, IconCheck, IconChevronRight, IconPlugConnected } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { WorkbenchButton } from '../../design'
+import { PhraseText, WorkbenchButton } from '../../design'
 import { openApimartConnect } from '../../ui/onboarding/apimartConnectRoute'
 import { pickRecoverableAssistantBrain, type RecoverableTextBrain } from './assistantModelIdentity'
 import { assertNever } from '../../../electron/shared/contracts/remoteState'
@@ -149,7 +149,7 @@ export function NoTextModelRecoveryCard({
       data-agent-pointer="apimart"
     >
       <p className="m-0 text-body leading-[22px] text-nomi-ink">
-        {t('onboardingProviders.entries.agentPointerBody')}
+        <PhraseText>{t('onboardingProviders.entries.agentPointerBody')}</PhraseText>
       </p>
       <button
         type="button"
@@ -168,7 +168,7 @@ export function NoTextModelRecoveryCard({
             {t('onboardingProviders.entries.agentPointerTitle')}
           </span>
           <span className="text-caption leading-[18px] text-nomi-ink-60">
-            {t('onboardingProviders.entries.agentPointerSubtitle')}
+            <PhraseText>{t('onboardingProviders.entries.agentPointerSubtitle')}</PhraseText>
           </span>
         </span>
         <IconChevronRight size={13} stroke={1.8} className="shrink-0 text-nomi-ink-60" aria-hidden="true" />

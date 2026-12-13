@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#writing">Writing</a></li><li><span aria-current="page">Character psychology</span></li></ol></nav>
-    <p class="eyebrow">Skills · Writing</p>
+    <p class="eyebrow">Skills · Writing</p>
     <h1 class="display lib-title"><span>Character psychology</span></h1>
     <p class="lede">Use psychological conflicts to design believable character behavior.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,61 +555,61 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-角色动机引擎">一、角色动机引擎</a></li><li><a href="#二-角色心理设计">二、角色心理设计</a></li><li><a href="#三-情境行为设计">三、情境行为设计</a></li><li><a href="#四-观众心理操控">四、观众心理操控</a></li><li><a href="#五-非言语信号设计-paul-ekman">五、非言语信号设计（Paul Ekman）</a></li><li><a href="#什么时候用哪一节">什么时候用哪一节</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-角色动机引擎">一、<wbr>角色<wbr>动机引擎</a></li><li><a href="#二-角色心理设计">二、<wbr>角色<wbr>心理<wbr>设计</a></li><li><a href="#三-情境行为设计">三、<wbr>情境行为<wbr>设计</a></li><li><a href="#四-观众心理操控">四、<wbr>观众心理操控</a></li><li><a href="#五-非言语信号设计-paul-ekman">五、<wbr>非言语信号<wbr>设计<wbr>（Paul Ekman）</a></li><li><a href="#什么时候用哪一节">什么时候<wbr>用<wbr>哪一节</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p>在 Nomi 创作区写故事、写剧本、设计角色时用这套方法论。核心一句话：<strong>把心理学理论当工具箱，不当教科书</strong>——每一条都落在「这个角色此刻会怎么做」「观众此刻会怎么想」上，写进故事和剧本，而不是拿来解释角色。角色可信不可信，不看你怎么形容他，看他在压力下的选择是否符合一套稳定的内在逻辑；这套工具就是给角色装上那套逻辑。</p>
+      <article class="prose" lang="zh-CN"><p>在 Nomi 创作<wbr>区<wbr>写<wbr>故事、<wbr>写剧本、<wbr>设计<wbr>角色<wbr>时用<wbr>这套<wbr>方法论。<wbr>核心<wbr>一句话：<strong><wbr>把<wbr>心理学理论当工具箱，<wbr>不当<wbr>教科书</strong>——<wbr>每一条<wbr>都<wbr>落在<wbr>「<wbr>这个<wbr>角色<wbr>此刻<wbr>会<wbr>怎么<wbr>做」<wbr>「<wbr>观众<wbr>此刻<wbr>会<wbr>怎么<wbr>想<wbr>」上，<wbr>写进<wbr>故事<wbr>和<wbr>剧本，<wbr>而不是<wbr>拿来<wbr>解释<wbr>角色。<wbr>角色<wbr>可信<wbr>不可信，<wbr>不看<wbr>你<wbr>怎么<wbr>形容<wbr>他，<wbr>看<wbr>他在<wbr>压力<wbr>下<wbr>的<wbr>选择<wbr>是否<wbr>符合<wbr>一套<wbr>稳定<wbr>的<wbr>内在<wbr>逻辑；<wbr>这套<wbr>工具<wbr>就是<wbr>给<wbr>角色<wbr>装上<wbr>那套<wbr>逻辑。</p>
 <hr>
-<h2 id="一-角色动机引擎">一、角色动机引擎</h2>
-<h3 id="马斯洛需求下坠法">马斯洛需求下坠法</h3>
-<p>给每个主角定三个需求层次定位点，连起来就是角色弧线：<strong>故事开始时</strong>在哪一层（生理 / 安全 / 归属 / 尊重 / 自我实现）、<strong>最低跌到</strong>哪一层、<strong>故事结束时</strong>回到哪一层。三点走向即弧线类型：上升 / 下降 / V 形 / 倒 V 形。</p>
+<h2 id="一-角色动机引擎">一、<wbr>角色<wbr>动机引擎</h2>
+<h3 id="马斯洛需求下坠法">马斯洛<wbr>需求<wbr>下坠法</h3>
+<p>给<wbr>每个<wbr>主角定三个<wbr>需求<wbr>层次<wbr>定位<wbr>点，<wbr>连起来<wbr>就是<wbr>角色<wbr>弧线：<strong><wbr>故事<wbr>开始<wbr>时</strong><wbr>在<wbr>哪<wbr>一层<wbr>（生理 / 安全 / 归属 / 尊重 / 自我<wbr>实现）、<strong><wbr>最低跌到</strong><wbr>哪<wbr>一层、<strong><wbr>故事<wbr>结束<wbr>时</strong><wbr>回到<wbr>哪<wbr>一层。<wbr>三点<wbr>走向<wbr>即<wbr>弧线<wbr>类型：<wbr>上升 / 下降 / V 形 / 倒 V 形。</p>
 <table>
 <thead>
 <tr>
-<th>需求层</th>
-<th>角色状态</th>
-<th>故事功能</th>
+<th>需求<wbr>层</th>
+<th>角色<wbr>状态</th>
+<th>故事<wbr>功能</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>生理</td>
-<td>活着就好</td>
-<td>生存故事的底层</td>
+<td>活着<wbr>就好</td>
+<td>生存<wbr>故事<wbr>的<wbr>底层</td>
 </tr>
 <tr>
 <td>安全</td>
-<td>需要稳定</td>
-<td>威胁和危机的根源</td>
+<td>需要<wbr>稳定</td>
+<td>威胁<wbr>和<wbr>危机<wbr>的<wbr>根源</td>
 </tr>
 <tr>
 <td>归属</td>
-<td>需要被接纳</td>
-<td>关系线的驱动力</td>
+<td>需要<wbr>被<wbr>接纳</td>
+<td>关系线<wbr>的<wbr>驱动<wbr>力</td>
 </tr>
 <tr>
 <td>尊重</td>
-<td>需要被认可</td>
-<td>权力和地位冲突</td>
+<td>需要<wbr>被<wbr>认可</td>
+<td>权力<wbr>和<wbr>地位<wbr>冲突</td>
 </tr>
 <tr>
-<td>自我实现</td>
+<td>自我<wbr>实现</td>
 <td>寻找意义</td>
-<td>主题层面的追求</td>
+<td>主题<wbr>层面<wbr>的<wbr>追求</td>
 </tr>
 </tbody></table>
-<h3 id="需求-欲望对-truby">需求 / 欲望对（Truby）</h3>
+<h3 id="需求-欲望对-truby">需求 / 欲望<wbr>对<wbr>（Truby）</h3>
 <ul>
-<li><strong>欲望</strong>（Desire）= 角色自己知道的外部目标。</li>
-<li><strong>需求</strong>（Need）= 角色不知道的深层缺陷的解药。<ul>
-<li>心理需求：克服某个正在伤害自己的弱点。</li>
-<li>道德需求：停止伤害他人。</li>
+<li><strong>欲望</strong><wbr>（Desire）<wbr>= 角色<wbr>自己<wbr>知道<wbr>的<wbr>外部<wbr>目标。</li>
+<li><strong>需求</strong><wbr>（Need）<wbr>= 角色<wbr>不知道<wbr>的<wbr>深层<wbr>缺陷<wbr>的<wbr>解药。<ul>
+<li>心理<wbr>需求：<wbr>克服<wbr>某个<wbr>正在<wbr>伤害<wbr>自己<wbr>的<wbr>弱点。</li>
+<li>道德<wbr>需求：<wbr>停止<wbr>伤害<wbr>他人。</li>
 </ul>
 </li>
 </ul>
-<p><strong>故事 = 角色追逐欲望的过程中，被迫面对需求。</strong> 欲望推动情节，需求推动弧线——把两者拧成一股，角色越接近欲望越躲不开需求。</p>
+<p><strong>故事 = 角色<wbr>追逐<wbr>欲望<wbr>的<wbr>过程<wbr>中，<wbr>被迫面对<wbr>需求。</strong> 欲望<wbr>推动<wbr>情节，<wbr>需求<wbr>推动<wbr>弧线——<wbr>把<wbr>两者<wbr>拧成<wbr>一股，<wbr>角色<wbr>越接近<wbr>欲望越躲不开<wbr>需求。</p>
 <hr>
-<h2 id="二-角色心理设计">二、角色心理设计</h2>
-<h3 id="1-大五人格-ocean">1. 大五人格（OCEAN）</h3>
-<p>给每个角色在五维上定一个高 / 低倾向，它决定角色在压力下的默认反应：</p>
+<h2 id="二-角色心理设计">二、<wbr>角色<wbr>心理<wbr>设计</h2>
+<h3 id="1-大五人格-ocean">1. 大五<wbr>人格<wbr>（OCEAN）</h3>
+<p>给<wbr>每个<wbr>角色<wbr>在<wbr>五维<wbr>上定<wbr>一个<wbr>高 / 低倾向，<wbr>它<wbr>决定<wbr>角色<wbr>在<wbr>压力<wbr>下<wbr>的<wbr>默认<wbr>反应：</p>
 <table>
 <thead>
 <tr>
@@ -620,43 +620,43 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </thead>
 <tbody><tr>
 <td>O 开放性</td>
-<td>好奇、爱创新</td>
-<td>保守、固执</td>
+<td>好奇、<wbr>爱创新</td>
+<td>保守、<wbr>固执</td>
 </tr>
 <tr>
 <td>C 尽责性</td>
-<td>有序、可靠</td>
-<td>随性、冲动</td>
+<td>有序、<wbr>可靠</td>
+<td>随性、<wbr>冲动</td>
 </tr>
 <tr>
-<td>E 外向性</td>
-<td>话多、主动</td>
-<td>沉默、内向</td>
+<td>E 外向<wbr>性</td>
+<td>话多、<wbr>主动</td>
+<td>沉默、<wbr>内向</td>
 </tr>
 <tr>
-<td>A 宜人性</td>
-<td>合作、温和</td>
-<td>对抗、强硬</td>
+<td>A 宜人<wbr>性</td>
+<td>合作、<wbr>温和</td>
+<td>对抗、<wbr>强硬</td>
 </tr>
 <tr>
 <td>N 神经质</td>
-<td>情绪波动大</td>
-<td>冷静、稳定</td>
+<td>情绪<wbr>波动<wbr>大</td>
+<td>冷静、<wbr>稳定</td>
 </tr>
 </tbody></table>
-<p>定完五维先问一句：<strong>这个角色面对危机时会怎样？</strong> 答案要能从五个倾向推出来。<strong>冲突设计</strong>：把维度相反的角色放一起（高宜人 vs 低宜人、高神经质 vs 低神经质），冲突自己会长出来。</p>
+<p>定<wbr>完<wbr>五维先问<wbr>一句：<strong><wbr>这个<wbr>角色<wbr>面对<wbr>危机<wbr>时<wbr>会<wbr>怎样？</strong> 答案<wbr>要能<wbr>从<wbr>五个<wbr>倾向<wbr>推出<wbr>来。<strong><wbr>冲突<wbr>设计</strong>：<wbr>把<wbr>维度<wbr>相反<wbr>的<wbr>角色<wbr>放一起<wbr>（高宜人 vs 低宜人、<wbr>高神经质 vs 低神经质），<wbr>冲突<wbr>自己<wbr>会长出来。</p>
 <h3 id="2-依恋类型配对">2. 依恋类型配对</h3>
-<p>给角色定一个依恋类型（安全 / 焦虑 / 回避 / 混乱），再定他<strong>被拒绝时的第一反应</strong>（焦虑→追赶、回避→撤退、混乱→崩溃且不可预测）——这个反应模式贯穿全篇。两个角色的依恋类型一配对，关系的戏剧张力就定了调：</p>
+<p>给<wbr>角色<wbr>定<wbr>一个<wbr>依恋类型<wbr>（安全 / 焦虑 / 回避 / 混乱），<wbr>再定<wbr>他<strong><wbr>被<wbr>拒绝时<wbr>的<wbr>第一<wbr>反应</strong><wbr>（焦虑<wbr>→<wbr>追赶、<wbr>回避<wbr>→撤退、<wbr>混乱→崩溃且<wbr>不可预测）——<wbr>这个<wbr>反应<wbr>模式<wbr>贯穿全篇。<wbr>两个<wbr>角色<wbr>的<wbr>依恋<wbr>类型<wbr>一配<wbr>对，<wbr>关系<wbr>的<wbr>戏剧<wbr>张力<wbr>就定<wbr>了<wbr>调：</p>
 <table>
 <thead>
 <tr>
-<th>配对</th>
+<th>配<wbr>对</th>
 <th>戏剧效果</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>焦虑 + 回避</td>
-<td>最强推拉张力：一追一逃</td>
+<td>最强<wbr>推拉<wbr>张力：<wbr>一追<wbr>一逃</td>
 </tr>
 <tr>
 <td>安全 + 焦虑</td>
@@ -664,114 +664,114 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </tr>
 <tr>
 <td>回避 + 回避</td>
-<td>冰冷对峙</td>
+<td>冰冷<wbr>对峙</td>
 </tr>
 <tr>
 <td>混乱 + 任何</td>
-<td>高度不可预测</td>
+<td>高度<wbr>不可预测</td>
 </tr>
 </tbody></table>
 <h3 id="3-防御机制">3. 防御机制</h3>
-<p>给每个角色指定 1-2 个主要防御机制——受威胁时本能用来自保的心理动作，也是台词底下真正在发生的事。</p>
+<p>给<wbr>每个<wbr>角色<wbr>指定 1-2 个<wbr>主要<wbr>防御<wbr>机制——<wbr>受威胁<wbr>时<wbr>本能<wbr>用<wbr>来自<wbr>保<wbr>的<wbr>心理<wbr>动作，<wbr>也是<wbr>台词<wbr>底下<wbr>真正在<wbr>发生<wbr>的<wbr>事。</p>
 <p><strong>不成熟防御</strong></p>
 <ul>
-<li>否认：假装没发生。</li>
-<li>投射：把自己的问题归咎于他人。</li>
-<li>退行：退回到更幼稚的行为。</li>
+<li>否认：<wbr>假装<wbr>没<wbr>发生。</li>
+<li>投射：<wbr>把<wbr>自己<wbr>的<wbr>问题<wbr>归咎于<wbr>他人。</li>
+<li>退行：<wbr>退回<wbr>到<wbr>更<wbr>幼稚<wbr>的<wbr>行为。</li>
 </ul>
 <p><strong>神经质防御</strong></p>
 <ul>
-<li>合理化：编造合理理由（话多、逻辑严密，但在回避情感）。</li>
-<li>反向形成：做与真实感受相反的事。</li>
-<li>置换：把对 A 的怒气发泄到 B 身上。</li>
+<li>合理化：<wbr>编造合理理由<wbr>（话多、<wbr>逻辑<wbr>严密，<wbr>但在<wbr>回避<wbr>情感）。</li>
+<li>反向<wbr>形成：<wbr>做与<wbr>真实<wbr>感受<wbr>相反<wbr>的<wbr>事。</li>
+<li>置换：<wbr>把<wbr>对 A 的<wbr>怒气<wbr>发泄到 B 身上。</li>
 </ul>
 <p><strong>成熟防御</strong></p>
 <ul>
-<li>升华：把痛苦转化为创作 / 工作。</li>
-<li>幽默：用笑化解痛苦。</li>
-<li>利他：通过帮助他人来处理自己的痛苦。</li>
+<li>升华：<wbr>把<wbr>痛苦<wbr>转化为<wbr>创作 / 工作。</li>
+<li>幽默：<wbr>用<wbr>笑化解痛苦。</li>
+<li>利他：<wbr>通过<wbr>帮助<wbr>他人<wbr>来<wbr>处理<wbr>自己<wbr>的<wbr>痛苦。</li>
 </ul>
-<p><strong>用防御机制定义角色弧线</strong>：</p>
+<p><strong>用<wbr>防御机制定义<wbr>角色<wbr>弧线</strong>：</p>
 <ul>
 <li>成长型 = 不成熟防御 → 成熟防御。</li>
 <li>堕落型 = 成熟防御 → 不成熟防御。</li>
 </ul>
 <hr>
-<h2 id="三-情境行为设计">三、情境行为设计</h2>
-<p>这一节不设计「角色是谁」，而是设计「情境怎么逼角色动」。</p>
-<h3 id="认知失调-角色内心撕裂引擎">认知失调 — 角色内心撕裂引擎</h3>
-<p>当角色的信念与行为矛盾时，有三条分叉，各通向不同的故事：</p>
+<h2 id="三-情境行为设计">三、<wbr>情境行为<wbr>设计</h2>
+<p>这一节<wbr>不设计「<wbr>角色<wbr>是<wbr>谁」，<wbr>而是<wbr>设计「<wbr>情境<wbr>怎么<wbr>逼角色<wbr>动」。</p>
+<h3 id="认知失调-角色内心撕裂引擎">认知<wbr>失调 — 角色<wbr>内心撕裂引擎</h3>
+<p>当<wbr>角色<wbr>的<wbr>信念<wbr>与<wbr>行为<wbr>矛盾<wbr>时，<wbr>有<wbr>三条<wbr>分叉，<wbr>各通向<wbr>不同<wbr>的<wbr>故事：</p>
 <ol>
-<li><strong>改变信念</strong> = 角色成长。</li>
+<li><strong>改变信念</strong> = 角色<wbr>成长。</li>
 <li><strong>否认行为</strong> = 悲剧种子 / 自欺。</li>
-<li><strong>合理化</strong> = 道德滑坡的开始。</li>
+<li><strong>合理化</strong> = 道德滑坡<wbr>的<wbr>开始。</li>
 </ol>
-<p>先写清「角色相信什么」和「他做了什么违背这信念的事」，再挑一条解决路径——挑哪条，故事就往哪个方向走。</p>
-<h3 id="习得性无助-角色困境设计">习得性无助 — 角色困境设计</h3>
-<p>构建一个「笼子」：让角色在<strong>三次独立事件</strong>中失败 → 第四次机会出现时角色不行动 → 需要外部刺激才能打破无助。这套节奏让「他为什么不反抗」变得可信，而非显得角色愚蠢。</p>
-<h3 id="情境腐蚀-环境改变人">情境腐蚀 — 环境改变人</h3>
-<p><strong>权力 + 消除问责 + 群体压力 = 行为堕落。</strong> 不需要角色「本性邪恶」，好人也会一步步滑下去。分三步写：</p>
+<p>先<wbr>写<wbr>清「<wbr>角色<wbr>相信<wbr>什么<wbr>」<wbr>和<wbr>「<wbr>他<wbr>做了<wbr>什么<wbr>违背<wbr>这<wbr>信念<wbr>的<wbr>事」，<wbr>再挑<wbr>一条<wbr>解决路径——<wbr>挑哪条，<wbr>故事<wbr>就<wbr>往<wbr>哪个<wbr>方向<wbr>走。</p>
+<h3 id="习得性无助-角色困境设计">习得<wbr>性无助 — 角色<wbr>困境<wbr>设计</h3>
+<p>构建<wbr>一个<wbr>「<wbr>笼子<wbr>」：<wbr>让<wbr>角色<wbr>在<strong><wbr>三次<wbr>独立<wbr>事件</strong><wbr>中<wbr>失败 → 第四次<wbr>机会<wbr>出现<wbr>时<wbr>角色<wbr>不行动 → 需要<wbr>外部<wbr>刺激才能<wbr>打破<wbr>无助。<wbr>这套<wbr>节奏<wbr>让<wbr>「<wbr>他<wbr>为什么<wbr>不反抗」<wbr>变得<wbr>可信，<wbr>而<wbr>非<wbr>显得<wbr>角色<wbr>愚蠢。</p>
+<h3 id="情境腐蚀-环境改变人">情境腐蚀 — 环境<wbr>改变人</h3>
+<p><strong>权力 + 消除问责 + 群体压力 = 行为<wbr>堕落。</strong> 不需要<wbr>角色<wbr>「本性邪恶」，<wbr>好人<wbr>也会<wbr>一步步<wbr>滑下去。<wbr>分三步<wbr>写：</p>
 <ol>
-<li><strong>小恶</strong>，被忽视或被奖励。</li>
-<li><strong>稍大的恶</strong>，理由看似合理。</li>
-<li><strong>更大的恶</strong>，已经找不到「停下来」的界线。</li>
+<li><strong>小恶</strong>，<wbr>被<wbr>忽视<wbr>或<wbr>被<wbr>奖励。</li>
+<li><strong>稍大<wbr>的<wbr>恶</strong>，<wbr>理由<wbr>看似合理。</li>
+<li><strong>更大<wbr>的<wbr>恶</strong>，<wbr>已经<wbr>找不到<wbr>「<wbr>停下<wbr>来<wbr>」<wbr>的<wbr>界线。</li>
 </ol>
-<p>每一步都只比上一步大一点——观众跟着角色，不知不觉走到再也回不去的地方。</p>
-<h3 id="操作性条件反射-行为塑形">操作性条件反射 — 行为塑形</h3>
-<p>角色过去被奖励过什么行为，压力下就本能重复什么：</p>
+<p>每一步<wbr>都<wbr>只<wbr>比上<wbr>一步<wbr>大<wbr>一点——<wbr>观众<wbr>跟着<wbr>角色，<wbr>不知不觉<wbr>走到<wbr>再也<wbr>回不去<wbr>的<wbr>地方。</p>
+<h3 id="操作性条件反射-行为塑形">操作性条件反射 — 行为<wbr>塑形</h3>
+<p>角色<wbr>过去<wbr>被<wbr>奖励<wbr>过<wbr>什么<wbr>行为，<wbr>压力<wbr>下<wbr>就<wbr>本能<wbr>重复<wbr>什么：</p>
 <ul>
-<li>因撒谎获益 → 压力下本能撒谎。</li>
-<li>因暴力解决问题 → 压力下本能暴力。</li>
-<li><strong>间歇性强化</strong>（时灵时不灵的奖励）= 成瘾叙事的引擎（赌徒、情感依赖者）。</li>
+<li>因撒谎获益 → 压力<wbr>下<wbr>本能<wbr>撒谎。</li>
+<li>因暴力<wbr>解决问题 → 压力<wbr>下<wbr>本能<wbr>暴力。</li>
+<li><strong>间歇性<wbr>强化</strong><wbr>（时灵<wbr>时<wbr>不灵<wbr>的<wbr>奖励）<wbr>= 成瘾<wbr>叙事<wbr>的<wbr>引擎<wbr>（赌徒、<wbr>情感<wbr>依赖者）。</li>
 </ul>
-<p>给角色的过去埋一个「他曾经靠什么尝到甜头」，这个甜头会在高压时刻自己冒出来。</p>
+<p>给<wbr>角色<wbr>的<wbr>过去<wbr>埋<wbr>一个<wbr>「<wbr>他<wbr>曾经<wbr>靠<wbr>什么<wbr>尝到<wbr>甜头」，<wbr>这个<wbr>甜头<wbr>会<wbr>在<wbr>高压<wbr>时刻<wbr>自己<wbr>冒出来。</p>
 <hr>
-<h2 id="四-观众心理操控">四、观众心理操控</h2>
-<p>前三节写角色，这一节写观众——同一批心理机制，掉个方向用在读者身上。</p>
-<h3 id="认知偏差利用表">认知偏差利用表</h3>
+<h2 id="四-观众心理操控">四、<wbr>观众心理操控</h2>
+<p>前<wbr>三节<wbr>写角色，<wbr>这一节<wbr>写观众——<wbr>同<wbr>一批<wbr>心理<wbr>机制，<wbr>掉个<wbr>方向<wbr>用<wbr>在<wbr>读者<wbr>身上。</p>
+<h3 id="认知偏差利用表">认知<wbr>偏差利用<wbr>表</h3>
 <table>
 <thead>
 <tr>
-<th>认知偏差</th>
+<th>认知<wbr>偏差</th>
 <th>编剧应用</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>确认偏误</strong></td>
-<td>角色只看到支持自己判断的证据——观众急得喊「你怎么看不到！」</td>
+<td><strong>确认偏<wbr>误</strong></td>
+<td>角色<wbr>只看到<wbr>支持<wbr>自己<wbr>判断<wbr>的<wbr>证据——<wbr>观众<wbr>急得<wbr>喊「<wbr>你<wbr>怎么<wbr>看不到！<wbr>」</td>
 </tr>
 <tr>
-<td><strong>沉没成本</strong></td>
-<td>角色因「已经付出太多」而拒绝放弃错误路线——悲剧的核心机制</td>
+<td><strong>沉没<wbr>成本</strong></td>
+<td>角色<wbr>因「<wbr>已经<wbr>付出<wbr>太多」<wbr>而<wbr>拒绝放弃错误<wbr>路线——<wbr>悲剧<wbr>的<wbr>核心<wbr>机制</td>
 </tr>
 <tr>
-<td><strong>锚定效应</strong></td>
-<td>先给观众一个初始印象（锚点），后续判断被锚点扭曲——误导 / 反转工具</td>
+<td><strong>锚定<wbr>效应</strong></td>
+<td>先<wbr>给<wbr>观众<wbr>一个<wbr>初始<wbr>印象<wbr>（锚点），<wbr>后续<wbr>判断<wbr>被<wbr>锚点<wbr>扭曲——<wbr>误导 / 反转工具</td>
 </tr>
 <tr>
-<td><strong>基本归因错误</strong></td>
-<td>角色把别人的行为归因于「品性」而非「情境」——人际冲突的主要来源</td>
+<td><strong>基本<wbr>归因错误</strong></td>
+<td>角色<wbr>把<wbr>别人<wbr>的<wbr>行为<wbr>归因于<wbr>「品性」<wbr>而<wbr>非「情境」——<wbr>人际冲突<wbr>的<wbr>主要<wbr>来源</td>
 </tr>
 </tbody></table>
-<h3 id="共情建立三步法">共情建立三步法</h3>
-<p>想让观众站在某个角色一边，按顺序做三件小事：</p>
+<h3 id="共情建立三步法">共情建立<wbr>三步<wbr>法</h3>
+<p>想<wbr>让<wbr>观众<wbr>站在<wbr>某个<wbr>角色<wbr>一边，<wbr>按顺序做<wbr>三件<wbr>小事：</p>
 <ol>
-<li>让角色做一件观众认同的小事（对服务员说谢谢）。</li>
-<li>让角色露一次脆弱（独处时的疲惫）。</li>
-<li>给角色一个不公正的遭遇——观众会自动站队。</li>
+<li>让<wbr>角色<wbr>做<wbr>一件<wbr>观众<wbr>认同<wbr>的<wbr>小事<wbr>（对服务员<wbr>说谢谢）。</li>
+<li>让<wbr>角色<wbr>露<wbr>一次<wbr>脆弱<wbr>（独处时<wbr>的<wbr>疲惫）。</li>
+<li>给<wbr>角色<wbr>一个<wbr>不公正<wbr>的<wbr>遭遇——<wbr>观众会<wbr>自动<wbr>站队。</li>
 </ol>
-<h3 id="鸿沟驱动-mckee">鸿沟驱动（McKee）</h3>
-<p>每个场景遵循同一个引擎：<strong>角色期望 X → 得到 non-X → 被迫升级行动。</strong> 让这个鸿沟一幕比一幕大：</p>
+<h3 id="鸿沟驱动-mckee">鸿沟<wbr>驱动<wbr>（McKee）</h3>
+<p>每个<wbr>场景<wbr>遵循同<wbr>一个<wbr>引擎：<strong><wbr>角色<wbr>期望 X → 得到 non-X → 被迫升级<wbr>行动。</strong> 让<wbr>这个<wbr>鸿沟<wbr>一幕<wbr>比<wbr>一幕<wbr>大：</p>
 <ul>
-<li>第一幕：「不方便」。</li>
-<li>第二幕：「危险」。</li>
-<li>第三幕：「生死攸关」。</li>
+<li>第<wbr>一幕：<wbr>「不方便<wbr>」。</li>
+<li>第二幕：<wbr>「危险」。</li>
+<li>第三幕：<wbr>「生死攸关」。</li>
 </ul>
-<p>鸿沟越拉越大，代价越来越高，张力就这么攒起来。</p>
+<p>鸿沟越拉越大，<wbr>代价<wbr>越来越<wbr>高，<wbr>张力<wbr>就<wbr>这么<wbr>攒<wbr>起来。</p>
 <hr>
-<h2 id="五-非言语信号设计-paul-ekman">五、非言语信号设计（Paul Ekman）</h2>
-<p>写到具体场景、台词时，用这一节把「情绪」翻译成能写进剧本的<strong>可观察动作</strong>。原则：不写角色「感觉到什么」，写观众「看到什么」。</p>
-<h3 id="七种基本情绪的身体信号">七种基本情绪的身体信号</h3>
+<h2 id="五-非言语信号设计-paul-ekman">五、<wbr>非言语信号<wbr>设计<wbr>（Paul Ekman）</h2>
+<p>写到<wbr>具体<wbr>场景、<wbr>台词<wbr>时，<wbr>用<wbr>这一节<wbr>把<wbr>「情绪」翻译<wbr>成能<wbr>写进<wbr>剧本<wbr>的<strong><wbr>可观察动作</strong>。<wbr>原则：<wbr>不写<wbr>角色<wbr>「感觉到<wbr>什么<wbr>」，<wbr>写观众「<wbr>看到<wbr>什么<wbr>」。</p>
+<h3 id="七种基本情绪的身体信号">七种<wbr>基本<wbr>情绪<wbr>的<wbr>身体<wbr>信号</h3>
 <table>
 <thead>
 <tr>
@@ -782,67 +782,67 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </thead>
 <tbody><tr>
 <td><strong>愤怒</strong></td>
-<td>眉头下压聚拢，嘴唇紧抿</td>
-<td>身体前倾，拳头握紧</td>
+<td>眉头<wbr>下压<wbr>聚拢，<wbr>嘴唇<wbr>紧抿</td>
+<td>身体<wbr>前倾，<wbr>拳头<wbr>握紧</td>
 </tr>
 <tr>
 <td><strong>恐惧</strong></td>
-<td>眉毛上扬并聚拢，嘴唇水平拉伸</td>
-<td>身体后缩，肩膀上提</td>
+<td>眉毛<wbr>上扬<wbr>并<wbr>聚拢，<wbr>嘴唇<wbr>水平拉伸</td>
+<td>身体<wbr>后缩，<wbr>肩膀<wbr>上<wbr>提</td>
 </tr>
 <tr>
 <td><strong>悲伤</strong></td>
-<td>眉头内侧上扬，嘴角下拉</td>
-<td>肩膀下沉，动作变慢</td>
+<td>眉头<wbr>内侧<wbr>上扬，<wbr>嘴角<wbr>下拉</td>
+<td>肩膀<wbr>下沉，<wbr>动作<wbr>变慢</td>
 </tr>
 <tr>
 <td><strong>厌恶</strong></td>
-<td>上唇上提，鼻子皱起</td>
-<td>身体后仰，头微侧</td>
+<td>上唇<wbr>上<wbr>提，<wbr>鼻子<wbr>皱起</td>
+<td>身体<wbr>后仰，<wbr>头微侧</td>
 </tr>
 <tr>
 <td><strong>惊讶</strong></td>
-<td>眉毛全面上扬，下巴下落</td>
-<td>手部定格在半空</td>
+<td>眉毛<wbr>全面<wbr>上扬，<wbr>下巴<wbr>下落</td>
+<td>手部定<wbr>格<wbr>在<wbr>半空</td>
 </tr>
 <tr>
 <td><strong>快乐</strong></td>
-<td>嘴角上扬，眼角起鱼尾纹</td>
-<td>身体放松打开</td>
+<td>嘴角<wbr>上扬，<wbr>眼角<wbr>起鱼尾纹</td>
+<td>身体<wbr>放松<wbr>打开</td>
 </tr>
 <tr>
 <td><strong>蔑视</strong></td>
-<td>单侧嘴角上扬（不对称）</td>
-<td>头后仰，目光从上往下</td>
+<td>单侧<wbr>嘴角<wbr>上<wbr>扬<wbr>（不对称）</td>
+<td>头<wbr>后仰，<wbr>目光<wbr>从<wbr>上<wbr>往下</td>
 </tr>
 </tbody></table>
-<h3 id="微表情泄露写法">微表情泄露写法</h3>
-<p>角色掩饰时，真实情绪会以微表情闪过。别写「他在说谎」，写观众能看见的那一瞬：</p>
+<h3 id="微表情泄露写法">微表情泄露<wbr>写法</h3>
+<p>角色<wbr>掩饰<wbr>时，<wbr>真实情绪会<wbr>以微表情<wbr>闪过。<wbr>别写「<wbr>他在<wbr>说谎」，<wbr>写观众能<wbr>看见<wbr>的<wbr>那<wbr>一瞬：</p>
 <ul>
-<li>❌「他在说谎。」 → ✅「他说『我没事』的时候，嘴角有一瞬间向下抽了一下。」</li>
-<li>❌「她假装不介意。」 → ✅「她笑着说『当然不介意』，但笑意没有到达眼角。」</li>
-<li>❌「他讨厌这个人。」 → ✅「他听到这个名字时，鼻翼微微抽动了一下，然后若无其事地继续喝咖啡。」</li>
+<li>❌「<wbr>他在<wbr>说谎。<wbr>」 → ✅「<wbr>他<wbr>说『<wbr>我没<wbr>事』<wbr>的<wbr>时候，<wbr>嘴角<wbr>有<wbr>一瞬间<wbr>向下抽<wbr>了<wbr>一下。<wbr>」</li>
+<li>❌「<wbr>她<wbr>假装<wbr>不介意。<wbr>」 → ✅「<wbr>她<wbr>笑着<wbr>说『<wbr>当然<wbr>不介意』，<wbr>但<wbr>笑意<wbr>没有<wbr>到达<wbr>眼角。<wbr>」</li>
+<li>❌「<wbr>他<wbr>讨厌<wbr>这个人。<wbr>」 → ✅「<wbr>他<wbr>听到<wbr>这个<wbr>名字<wbr>时，<wbr>鼻翼<wbr>微微<wbr>抽动<wbr>了<wbr>一下，<wbr>然后<wbr>若无其事<wbr>地<wbr>继续<wbr>喝咖啡。<wbr>」</li>
 </ul>
-<h3 id="身体语言矛盾法">身体语言矛盾法</h3>
-<p>角色说谎或掩饰时，让<strong>言语和身体互相矛盾</strong>，观众自己就读出了真相：</p>
+<h3 id="身体语言矛盾法">身体<wbr>语言矛盾法</h3>
+<p>角色<wbr>说谎<wbr>或<wbr>掩饰<wbr>时，<wbr>让<strong><wbr>言语<wbr>和<wbr>身体<wbr>互相<wbr>矛盾</strong>，<wbr>观众<wbr>自己<wbr>就读出了<wbr>真相：</p>
 <ul>
-<li>言语说「没事」 + 手在桌下攥紧纸巾 = 观众读出真相。</li>
-<li>言语说「当然」 + 身体后仰拉开距离 = 观众读出抗拒。</li>
-<li>言语说「我不在乎」 + 手指无意识触碰那个物件 = 观众读出在乎。</li>
+<li>言语<wbr>说「没事」 + 手<wbr>在<wbr>桌下<wbr>攥紧纸巾 = 观众读<wbr>出<wbr>真相。</li>
+<li>言语<wbr>说「<wbr>当然<wbr>」 + 身体<wbr>后仰拉开距离 = 观众读出<wbr>抗拒。</li>
+<li>言语<wbr>说「<wbr>我<wbr>不在乎」 + 手指<wbr>无意识触碰<wbr>那个<wbr>物件 = 观众读出<wbr>在乎。</li>
 </ul>
 <hr>
-<h2 id="什么时候用哪一节">什么时候用哪一节</h2>
-<p>在 Nomi 创作区推进故事 / 剧本，按这个顺序取用：</p>
+<h2 id="什么时候用哪一节">什么时候<wbr>用<wbr>哪一节</h2>
+<p>在 Nomi 创作区<wbr>推进<wbr>故事 / 剧本，<wbr>按<wbr>这个<wbr>顺序<wbr>取用：</p>
 <ul>
-<li><strong>搭角色</strong>（写人物小传 / 角色设定）→ 第一、二节：需求弧线 + OCEAN + 依恋类型 + 防御机制。</li>
-<li><strong>搭故事骨架 / 设计转折</strong>（写大纲 / 关键情节）→ 第三节：认知失调、情境腐蚀、习得性无助。</li>
-<li><strong>写具体场景 / 台词</strong>（落到分镜 / 剧本文本）→ 第四、五节：认知偏差、共情三步、微表情与身体语言。</li>
-<li><strong>回头检查</strong>：任一角色的行为，是否都能从他这套心理档案（OCEAN / 依恋 / 防御）推出来——推不出来的，要么改行为，要么补档案。</li>
+<li><strong>搭<wbr>角色</strong><wbr>（写人物小传 / 角色<wbr>设定）<wbr>→ 第一、<wbr>二节：<wbr>需求<wbr>弧线 + OCEAN + 依恋类型 + 防御<wbr>机制。</li>
+<li><strong>搭故事骨架 / 设计转折</strong><wbr>（写大纲 / 关键情节）<wbr>→ 第三节：<wbr>认知<wbr>失调、<wbr>情境<wbr>腐蚀、<wbr>习得<wbr>性<wbr>无助。</li>
+<li><strong>写具体场景 / 台词</strong><wbr>（落到<wbr>分镜 / 剧本<wbr>文本）<wbr>→ 第四、<wbr>五节：<wbr>认知<wbr>偏差、<wbr>共情<wbr>三步、<wbr>微表情<wbr>与身体<wbr>语言。</li>
+<li><strong>回头<wbr>检查</strong>：<wbr>任一<wbr>角色<wbr>的<wbr>行为，<wbr>是否<wbr>都能<wbr>从<wbr>他<wbr>这套<wbr>心理<wbr>档案<wbr>（OCEAN / 依恋 / 防御）<wbr>推出<wbr>来——<wbr>推不出来<wbr>的，<wbr>要么<wbr>改行为，<wbr>要么<wbr>补档案。</li>
 </ul>
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-behavior-psychology/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-behavior-psychology/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -940,7 +940,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -963,14 +963,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/writer-behavior-psychology" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/writer-behavior-psychology" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -979,7 +979,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -539,7 +539,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
       <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/models">Models</a></li><li><a href="/en/models#video">Video models</a></li><li><span aria-current="page">Higgsfield DoP</span></li></ol></nav>
-      <p class="mp-maker-line">video · Higgsfield AI · 2025-03-31</p>
+      <p class="mp-maker-line">video · Higgsfield AI · 2025-03-31</p>
     </div>
     <h1 class="mp-h1">Higgsfield DoP</h1>
     <p class="mp-lede">Built around camera control — pick a preset and a single photo becomes a moving shot, with 50+ presets to choose from.</p>
@@ -552,10 +552,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <p class="mp-hero-note">Bring your own Higgsfield Key; Nomi adds no markup</p>
   </div>
   <figure class="mp-herofig" data-board="model.hero-work">
-  <div class="mp-player-box is-hero" data-official-player="youtube"><lite-youtube videoid="JqFpYFp1nNY" playlabel="Play: Движение камеры и эффекты как в НАСТОЯЩЕМ КИНО. Теперь это возможно с Higgsfield AI." params="rel=0"></lite-youtube><span class="mp-yt-badge is-hero" aria-hidden="true">YouTube · 15K views</span></div>
+  <div class="mp-player-box is-hero" data-official-player="youtube"><lite-youtube videoid="JqFpYFp1nNY" playlabel="Play: Движение камеры и эффекты как в НАСТОЯЩЕМ КИНО. Теперь это возможно с Higgsfield AI." params="rel=0"></lite-youtube><span class="mp-yt-badge is-hero" aria-hidden="true">YouTube · 15K views</span></div>
   <figcaption class="mp-herocap">
     <span class="mp-work-title">Движение камеры и эффекты как в НАСТОЯЩЕМ КИНО. Теперь это возможно с Higgsfield AI.</span>
-    <span class="mp-work-meta">Бла Бла Pro Ai · 15K views · 04-29 · <a href="https://www.youtube.com/watch?v=JqFpYFp1nNY" target="_blank" rel="noreferrer">Open original ↗</a></span>
+    <span class="mp-work-meta">Бла Бла Pro Ai · 15K views · 04-29 · <a href="https://www.youtube.com/watch?v=JqFpYFp1nNY" target="_blank" rel="noreferrer">Open original ↗</a></span>
   </figcaption>
 </figure>
 </section>
@@ -565,17 +565,17 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="UkCZqqbzTqc" playlabel="Play: How to Add Camera Motion to Any Photo With @HiggsfieldAI" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">How to Add Camera Motion to Any Photo With @HiggsfieldAI</p>
-  <p class="mp-work-meta">Creative Society · 5K views · 02-19 · <a href="https://www.youtube.com/watch?v=UkCZqqbzTqc" target="_blank" rel="noreferrer">Open original ↗</a></p>
+  <p class="mp-work-meta">Creative Society · 5K views · 02-19 · <a href="https://www.youtube.com/watch?v=UkCZqqbzTqc" target="_blank" rel="noreferrer">Open original ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1HPLkzyEth&amp;autoplay=0" title="Higgsfield AI生视频运镜的王？？｜AIGC工具主观评测" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">Higgsfield AI生视频运镜的王？？｜AIGC工具主观评测</p>
-  <p class="mp-work-meta">FiisheeepAI指北 · 12K views · 04-28 · <a href="https://www.bilibili.com/video/BV1HPLkzyEth" target="_blank" rel="noreferrer">Open original ↗</a></p>
+  <p class="mp-work-title">Higgsfield AI<wbr>生视频<wbr>运镜<wbr>的<wbr>王？？<wbr>｜AIGC工具主观评测</p>
+  <p class="mp-work-meta">FiisheeepAI指北 · 12K views · 04-28 · <a href="https://www.bilibili.com/video/BV1HPLkzyEth" target="_blank" rel="noreferrer">Open original ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1kwLbzBEs9&amp;autoplay=0" title="最懂运镜的AI视频模型：Higgsfield AI，一张图片即可生成好莱坞电影镜头" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">最懂运镜的AI视频模型：Higgsfield AI，一张图片即可生成好莱坞电影镜头</p>
-  <p class="mp-work-meta">言川Artie · 5K views · 04-23 · <a href="https://www.bilibili.com/video/BV1kwLbzBEs9" target="_blank" rel="noreferrer">Open original ↗</a></p>
+  <p class="mp-work-title">最懂<wbr>运镜<wbr>的<wbr>AI<wbr>视频<wbr>模型：<wbr>Higgsfield AI，<wbr>一张<wbr>图片<wbr>即可生成好莱坞<wbr>电影镜头</p>
+  <p class="mp-work-meta">言川Artie · 5K views · 04-23 · <a href="https://www.bilibili.com/video/BV1kwLbzBEs9" target="_blank" rel="noreferrer">Open original ↗</a></p>
 </article></div>
   
   <p class="mp-sec-foot">Works belong to their creators and play right here in each platform’s official player; Nomi stores no copies. Counts read 2026-12-12. When a platform is unreachable on your network, that slot falls back to the original post text and link.</p>
@@ -669,7 +669,7 @@ Set duration to 5 seconds. If the move looks too subtle, turn on Enhance and reg
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">Sources (checked 2026-12-12): <a href="https://higgsfield.ai/creator-hub/help-center/ai-models/how-do-i-use-dop" target="_blank" rel="noreferrer">How do I use DoP (Higgsfield official Help Center)</a> · <a href="https://higgsfield.ai/creator-hub/help-center/ai-models/which-ai-model-should-i-use" target="_blank" rel="noreferrer">Which Higgsfield AI model should you use (Higgsfield official Help Center)</a> · <a href="https://higgsfield.ai/camera-controls" target="_blank" rel="noreferrer">Higgsfield Camera Controls preset page (Higgsfield official)</a> · <a href="https://higgsfield.ai/blog/Introducing-Higgsfield-DoP-preview" target="_blank" rel="noreferrer">Introducing Higgsfield DoP I2V-01-preview (Higgsfield official blog, 2025-03-31)</a> · <a href="https://higgsfield.ai/about" target="_blank" rel="noreferrer">About Higgsfield (Higgsfield official site)</a> · original creator posts。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">Sources (checked 2026-12-12): <a href="https://higgsfield.ai/creator-hub/help-center/ai-models/how-do-i-use-dop" target="_blank" rel="noreferrer">How do I use DoP (Higgsfield official Help Center)</a> · <a href="https://higgsfield.ai/creator-hub/help-center/ai-models/which-ai-model-should-i-use" target="_blank" rel="noreferrer">Which Higgsfield AI model should you use (Higgsfield official Help Center)</a> · <a href="https://higgsfield.ai/camera-controls" target="_blank" rel="noreferrer">Higgsfield Camera Controls preset page (Higgsfield official)</a> · <a href="https://higgsfield.ai/blog/Introducing-Higgsfield-DoP-preview" target="_blank" rel="noreferrer">Introducing Higgsfield DoP I2V-01-preview (Higgsfield official blog, 2025-03-31)</a> · <a href="https://higgsfield.ai/about" target="_blank" rel="noreferrer">About Higgsfield (Higgsfield official site)</a> · original creator posts。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
   <a class="mp-phone-dl" data-download-nomi href="#download-options">Free download</a>
@@ -693,14 +693,14 @@ Set duration to 5 seconds. If the move looks too subtle, turn on Enhance and reg
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/models/dop" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/models/dop" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -709,7 +709,7 @@ Set duration to 5 seconds. If the move looks too subtle, turn on Enhance and reg
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

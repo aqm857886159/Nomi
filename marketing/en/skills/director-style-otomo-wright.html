@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#directing">Directing</a></li><li><span aria-current="page">Action editing style</span></li></ol></nav>
-    <p class="eyebrow">Skills · Directing</p>
+    <p class="eyebrow">Skills · Directing</p>
     <h1 class="display lib-title"><span>Action editing style</span></h1>
     <p class="lede">Combine dynamic action, precise cutting and audiovisual rhythm.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,116 +555,116 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-两位导演的核武器-先认武器-才会融合">一 · 两位导演的核武器（先认武器，才会融合）</a></li><li><a href="#二-融合公式-谁给骨-谁给皮-谁给魂">二 · 融合公式（谁给骨、谁给皮、谁给魂）</a></li><li><a href="#三-情节类型战术手册-核心-按戏查表">三 · ★情节类型战术手册（核心 · 按戏查表）</a></li><li><a href="#四-落地自检-把招式套到一段戏时">四 · 落地自检（把招式套到一段戏时）</a></li><li><a href="#一句话记忆">一句话记忆</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-两位导演的核武器-先认武器-才会融合">一 · 两位导演的核武器（先认武器，才会融合）</a></li><li><a href="#二-融合公式-谁给骨-谁给皮-谁给魂">二 · 融合公式（谁给骨、谁给皮、谁给魂）</a></li><li><a href="#三-情节类型战术手册-核心-按戏查表">三 · ★情节类型战术手册（核心 · 按戏查表）</a></li><li><a href="#四-落地自检-把招式套到一段戏时">四 · 落地自检（把招式套到一段戏时）</a></li><li><a href="#一句话记忆">一句话<wbr>记忆</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p>一套可以「套」到一段戏上的<strong>导演运镜 + 剪辑节奏</strong>招式。合成一句话：<strong>「有重量感的华丽动作，踩着节拍剪出来，时髦幽默又走心。」</strong> 适合都市动作、侠盗怪盗、动作轻喜——你想要这种质感时，按下面「情节类型」查表，把运镜词汇写进该镜头的 <code>prompt</code>，把卡点节奏当作 Nomi 时间轴上的剪辑参考。</p>
-<p><strong>怎么在 Nomi 用</strong>：</p>
+      <article class="prose" lang="zh-CN"><p>一套<wbr>可以<wbr>「套<wbr>」到<wbr>一段<wbr>戏上<wbr>的<strong><wbr>导演<wbr>运镜 + 剪辑节奏</strong>招式。<wbr>合成<wbr>一句话：<strong><wbr>「有<wbr>重量<wbr>感<wbr>的<wbr>华丽<wbr>动作，<wbr>踩着<wbr>节拍剪<wbr>出来，<wbr>时髦<wbr>幽默又<wbr>走心。<wbr>」</strong> 适合<wbr>都市动作、<wbr>侠盗<wbr>怪盗、<wbr>动作轻喜——<wbr>你<wbr>想要<wbr>这种<wbr>质感<wbr>时，<wbr>按下面<wbr>「情节<wbr>类型<wbr>」查表，<wbr>把<wbr>运<wbr>镜<wbr>词汇写进<wbr>该<wbr>镜头<wbr>的 <code>prompt</code>，<wbr>把<wbr>卡点<wbr>节奏当作 Nomi 时间<wbr>轴上<wbr>的<wbr>剪辑<wbr>参考。</p>
+<p><strong>怎么<wbr>在 Nomi 用</strong>：</p>
 <ul>
-<li><strong>运镜</strong> → 写进镜头 <code>prompt</code>（推/拉/摇/跟 + 动作演进 + 节奏感），经应用内 Seedance / 可灵等视频模型生成。</li>
-<li><strong>剪辑节奏 / 声画卡点</strong> → 属<strong>后期剪辑</strong>，是你在 Nomi 时间轴上排片、卡切点的参考。⚠️ 视频模型的 <code>prompt</code> <strong>不含音频</strong>，别把 BPM / 音乐 / 声效写进画面提示词——那些只在你剪辑时用。</li>
+<li><strong>运镜</strong> → 写进镜头 <code>prompt</code><wbr>（推/<wbr>拉/摇/跟 + 动作演进 + 节奏感），<wbr>经应用<wbr>内 Seedance / 可灵<wbr>等<wbr>视频模型<wbr>生成。</li>
+<li><strong>剪辑节奏 / 声画卡点</strong> → 属<strong>后期剪辑</strong>，<wbr>是<wbr>你在 Nomi 时间<wbr>轴上<wbr>排片、<wbr>卡切点<wbr>的<wbr>参考。<wbr>⚠️ 视频<wbr>模型<wbr>的 <code>prompt</code> <strong>不含<wbr>音频</strong>，<wbr>别把 BPM / 音乐 / 声效写进画面<wbr>提示<wbr>词——<wbr>那些<wbr>只在<wbr>你<wbr>剪辑<wbr>时用。</li>
 </ul>
 <hr>
-<h2 id="一-两位导演的核武器-先认武器-才会融合">一 · 两位导演的核武器（先认武器，才会融合）</h2>
-<h3 id="大友启史-动作骨架-温情内核">大友启史（动作骨架 + 温情内核）</h3>
+<h2 id="一-两位导演的核武器-先认武器-才会融合">一 · 两位<wbr>导演<wbr>的<wbr>核武器<wbr>（先认<wbr>武器，<wbr>才会<wbr>融合）</h2>
+<h3 id="大友启史-动作骨架-温情内核">大友启史<wbr>（动作骨架 + 温情内核）</h3>
 <table>
 <thead>
 <tr>
 <th>武器</th>
-<th>是什么</th>
-<th>写进 prompt 的关键</th>
+<th>是<wbr>什么</th>
+<th>写进 prompt 的<wbr>关键</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>长镜动作流</td>
-<td>长镜头贴身跟拍展现完整招式与空间，不靠快切堆</td>
-<td>连贯处用长镜、贴身 handheld / steadicam 随动</td>
+<td>长<wbr>镜动作流</td>
+<td>长镜头<wbr>贴身跟拍展现<wbr>完整<wbr>招式<wbr>与<wbr>空间，<wbr>不靠<wbr>快<wbr>切堆</td>
+<td>连贯<wbr>处用<wbr>长镜、<wbr>贴身 handheld / steadicam 随动</td>
 </tr>
 <tr>
-<td>重量感 · 真实物理</td>
-<td>每一击有重量、有受力、有后果，不飘不花架子</td>
-<td>写清受力反馈（踉跄 / 格挡 / 被压制）</td>
+<td>重量感 · 真实物理</td>
+<td>每一击<wbr>有<wbr>重量、<wbr>有<wbr>受力、<wbr>有<wbr>后果，<wbr>不<wbr>飘不<wbr>花<wbr>架子</td>
+<td>写清受力<wbr>反馈<wbr>（踉跄 / 格挡 / 被<wbr>压制）</td>
 </tr>
 <tr>
 <td>Speed Ramp 变速</td>
-<td>慢-快-慢，在拔刀 / 命中 / 腾跃瞬间变速强调</td>
-<td>写「慢动作强调…随即恢复常速」</td>
+<td>慢-快<wbr>-慢，<wbr>在<wbr>拔刀 / 命中 / 腾跃<wbr>瞬间<wbr>变速<wbr>强调</td>
+<td>写「慢动作强调…<wbr>随即恢复常<wbr>速」</td>
 </tr>
 <tr>
-<td>凌厉但看得懂</td>
-<td>高速凌厉，但招式落点清晰、观众跟得上</td>
-<td>关键命中切到中近景 / 特写交代落点</td>
+<td>凌厉<wbr>但<wbr>看得懂</td>
+<td>高速凌厉，<wbr>但<wbr>招式<wbr>落点<wbr>清晰、<wbr>观众<wbr>跟得上</td>
+<td>关键命中<wbr>切到<wbr>中近景 / 特写交代落点</td>
 </tr>
 <tr>
-<td>敏捷优雅 · 身法如水</td>
-<td>流畅、无多余动作、零代价（贴猫系夜行）</td>
-<td>「流畅如水 · 无声着地 · 无多余动作」</td>
+<td>敏捷优雅 · 身法如水</td>
+<td>流畅、<wbr>无多余动作、<wbr>零代价<wbr>（贴<wbr>猫系夜行）</td>
+<td>「流畅如水 · 无声着地 · 无多余动作」</td>
 </tr>
 <tr>
-<td>温情内核 · 人物深挖</td>
-<td>动作之外深挖关系、内心，留白克制</td>
-<td>文戏放慢、微表情、潜台词、短句台词</td>
+<td>温情内核 · 人物深挖</td>
+<td>动作之外<wbr>深挖<wbr>关系、<wbr>内心，<wbr>留白克制</td>
+<td>文戏<wbr>放慢、<wbr>微表情、<wbr>潜台词、<wbr>短句台词</td>
 </tr>
 <tr>
 <td>双重时空</td>
-<td>夜战凌厉 vs 日常温情，冷暖自由切换</td>
-<td>配冷夜 / 暖日双色调</td>
+<td>夜战凌厉 vs 日常<wbr>温情，<wbr>冷暖自由切换</td>
+<td>配冷夜 / 暖日<wbr>双色调</td>
 </tr>
 </tbody></table>
-<h3 id="埃德加-赖特-节奏剪辑-时髦幽默">埃德加·赖特（节奏剪辑 + 时髦幽默）</h3>
+<h3 id="埃德加-赖特-节奏剪辑-时髦幽默">埃德加·<wbr>赖特<wbr>（节奏剪辑 + 时髦幽默）</h3>
 <table>
 <thead>
 <tr>
 <th>武器</th>
-<th>是什么</th>
+<th>是<wbr>什么</th>
 <th>落地关键</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>Everything on the beat</td>
-<td>动作 / 剪辑 / 转场全部踩在节拍上</td>
-<td>关键动作设计成清晰节奏点，剪辑时卡拍</td>
+<td>动作 / 剪辑 / 转场全部踩在<wbr>节拍上</td>
+<td>关键动作<wbr>设计成<wbr>清晰<wbr>节奏点，<wbr>剪辑<wbr>时卡拍</td>
 </tr>
 <tr>
-<td>音乐驱动剪辑</td>
-<td>先有节奏 / 歌，画面踩着它走</td>
-<td>后期剪辑参考：选一首明确拍子的曲，切点踩重拍</td>
+<td>音乐<wbr>驱动<wbr>剪辑</td>
+<td>先<wbr>有节奏 / 歌，<wbr>画面<wbr>踩着<wbr>它<wbr>走</td>
+<td>后期剪辑<wbr>参考：<wbr>选一首<wbr>明确<wbr>拍子<wbr>的<wbr>曲，<wbr>切点<wbr>踩重拍</td>
 </tr>
 <tr>
 <td>Whip Pan / Snap Zoom</td>
-<td>快速横摇、急推急拉做转场与强调</td>
-<td>prompt 里写 whip pan / snap zoom，别滥用</td>
+<td>快速<wbr>横摇、<wbr>急推<wbr>急拉<wbr>做<wbr>转场<wbr>与<wbr>强调</td>
+<td>prompt 里<wbr>写 whip pan / snap zoom，<wbr>别滥用</td>
 </tr>
 <tr>
-<td>对称构图 · 居中海报感</td>
-<td>风格化、整齐、有平面设计感</td>
-<td>登场 / 换装 / 物件用对称居中</td>
+<td>对称构图 · 居中海报感</td>
+<td>风格化、<wbr>整齐、<wbr>有<wbr>平面<wbr>设计感</td>
+<td>登场 / 换装 / 物件<wbr>用<wbr>对称居中</td>
 </tr>
 <tr>
 <td>Quick Cuts / Reaction 快切</td>
-<td>信息高密度，反应镜头（手 / 眼 / 脚）踩点快切</td>
-<td>反应镜头短、踩拍、递进（剪辑时排）</td>
+<td>信息<wbr>高密度，<wbr>反应<wbr>镜头<wbr>（手 / 眼 / 脚）<wbr>踩<wbr>点<wbr>快切</td>
+<td>反应镜头短、<wbr>踩拍、<wbr>递进<wbr>（剪辑<wbr>时排）</td>
 </tr>
 <tr>
-<td>视觉笑点 · 韵律幽默</td>
-<td>动作里藏幽默节拍，时髦轻盈不端着</td>
-<td>贫嘴搭档 / 反差 / 意外做幽默 beat</td>
+<td>视觉笑点 · 韵律幽默</td>
+<td>动作里<wbr>藏幽默节拍，<wbr>时髦<wbr>轻盈<wbr>不端着</td>
+<td>贫嘴搭档 / 反差 / 意外<wbr>做幽默 beat</td>
 </tr>
 <tr>
-<td>章节 / 标题卡</td>
-<td>风格化分段、出字</td>
-<td>后期叠字，不写进视频 prompt</td>
+<td>章节 / 标题<wbr>卡</td>
+<td>风格化<wbr>分段、<wbr>出字</td>
+<td>后期<wbr>叠字，<wbr>不写进视频 prompt</td>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="二-融合公式-谁给骨-谁给皮-谁给魂">二 · 融合公式（谁给骨、谁给皮、谁给魂）</h2>
+<h2 id="二-融合公式-谁给骨-谁给皮-谁给魂">二 · 融合<wbr>公式<wbr>（谁<wbr>给<wbr>骨、<wbr>谁<wbr>给<wbr>皮、<wbr>谁给<wbr>魂）</h2>
 <ul>
-<li><strong>动作骨架 = 大友</strong>（真实重量 + 连贯流畅 + 招式清晰）——地基，先立住「看得懂、有分量、够漂亮」。</li>
-<li><strong>节奏剪辑 = 赖特</strong>（卡点 + 音乐驱动 + whip/snap + reaction 快切）——把大友拍好的动作剪出韵律。</li>
-<li><strong>情绪内核 = 大友</strong>（温情 + 人物 + 留白）——动作再炫，落点是人。</li>
-<li><strong>整体调性 = 赖特</strong>（时髦 + 幽默 + 轻盈）——怪盗是来潇洒的，不是来苦大仇深的。</li>
+<li><strong>动作骨架 = 大友</strong><wbr>（真实重量 + 连贯流畅 + 招式<wbr>清晰）——<wbr>地基，<wbr>先立<wbr>住<wbr>「<wbr>看得懂、<wbr>有<wbr>分量、<wbr>够<wbr>漂亮」。</li>
+<li><strong>节奏剪辑 = 赖特</strong><wbr>（卡点 + 音乐驱动 + whip/snap + reaction 快切）——<wbr>把<wbr>大友<wbr>拍好<wbr>的<wbr>动作<wbr>剪出<wbr>韵律。</li>
+<li><strong>情绪内核 = 大友</strong><wbr>（温情 + 人物 + 留白）——<wbr>动作<wbr>再炫，<wbr>落点<wbr>是<wbr>人。</li>
+<li><strong>整体调性 = 赖特</strong><wbr>（时髦 + 幽默 + 轻盈）——<wbr>怪盗<wbr>是<wbr>来<wbr>潇洒<wbr>的，<wbr>不是<wbr>来苦<wbr>大<wbr>仇深<wbr>的。</li>
 </ul>
-<h3 id="黄金法则-赖特剂量按情节配-这套招式的真正智慧">★ 黄金法则：赖特剂量按情节配（这套招式的真正智慧）</h3>
-<p>赖特的「卡节拍 / 音乐驱动」很强、很风格化，<strong>全程拉满会发腻、显 MV</strong>。按场景给剂量：</p>
+<h3 id="黄金法则-赖特剂量按情节配-这套招式的真正智慧">★ 黄金<wbr>法则：<wbr>赖特剂量<wbr>按情节<wbr>配<wbr>（这套<wbr>招式<wbr>的<wbr>真正<wbr>智慧）</h3>
+<p>赖特<wbr>的<wbr>「卡节拍 / 音乐<wbr>驱动」<wbr>很强、<wbr>很风格化，<strong><wbr>全程<wbr>拉满会<wbr>发腻、<wbr>显 MV</strong>。<wbr>按场景给<wbr>剂量：</p>
 <table>
 <thead>
 <tr>
@@ -687,7 +687,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <td>赖特</td>
 </tr>
 <tr>
-<td>盗窃潜入（盲区卡点）</td>
+<td>盗窃潜入<wbr>（盲区<wbr>卡点）</td>
 <td>●●● 高</td>
 <td>●●●</td>
 <td>合</td>
@@ -700,7 +700,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </tr>
 <tr>
 <td>打斗 / 制服</td>
-<td>● 低（仅命中卡点）</td>
+<td>● 低<wbr>（仅命中<wbr>卡点）</td>
 <td>●●●● 满</td>
 <td>大友</td>
 </tr>
@@ -711,81 +711,81 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <td>大友</td>
 </tr>
 </tbody></table>
-<h3 id="文戏调味-暧昧-暗恋线-第三味-只调不主">★ 文戏调味（暧昧 / 暗恋线 · 第三味 · 只调不主）</h3>
-<p>大友 × 赖特是「动作 + 节奏」引擎；<strong>暧昧惆怅 / 暗恋张力</strong>两位都不是最强项。文戏段可借<strong>一层</strong>调味（不是第三个完整风格，只在文戏段加一点）：</p>
+<h3 id="文戏调味-暧昧-暗恋线-第三味-只调不主">★ 文戏<wbr>调味<wbr>（暧昧 / 暗恋线 · 第三味 · 只调不主）</h3>
+<p>大友 × 赖特<wbr>是<wbr>「动作 + 节奏」<wbr>引擎；<strong><wbr>暧昧惆怅 / 暗恋张力</strong><wbr>两位<wbr>都不是<wbr>最<wbr>强项。<wbr>文戏段<wbr>可借<strong><wbr>一层</strong><wbr>调味<wbr>（不是<wbr>第三个<wbr>完整<wbr>风格，<wbr>只在<wbr>文戏<wbr>段加<wbr>一点）：</p>
 <ul>
-<li><strong>王家卫味</strong>：霓虹暧昧、框中框、欲言又止的都市惆怅 → 用于暗恋 / 夜里独处 / 未说出口。</li>
-<li><strong>是枝裕和味</strong>：生活质感、温润日常、克制的暖 → 用于温情 / 家人感 / 不煽。</li>
+<li><strong>王家<wbr>卫味</strong>：<wbr>霓虹<wbr>暧昧、<wbr>框<wbr>中<wbr>框、<wbr>欲言又止<wbr>的<wbr>都市<wbr>惆怅 → 用于<wbr>暗恋 / 夜里<wbr>独处 / 未<wbr>说出口。</li>
+<li><strong>是枝裕和<wbr>味</strong>：<wbr>生活<wbr>质感、<wbr>温润<wbr>日常、<wbr>克制<wbr>的<wbr>暖 → 用于<wbr>温情 / 家人<wbr>感 / 不煽。</li>
 </ul>
-<p>用法：文戏镜头 prompt 里点一句「借王家卫暧昧 / 是枝温情」，运镜放慢、留白，剪辑时把赖特节拍撤掉。</p>
+<p>用法：<wbr>文戏<wbr>镜头 prompt 里<wbr>点<wbr>一句<wbr>「<wbr>借王家<wbr>卫暧昧 / 是枝温情」，<wbr>运镜<wbr>放慢、<wbr>留白，<wbr>剪辑<wbr>时<wbr>把<wbr>赖特节拍撤掉。</p>
 <hr>
-<h2 id="三-情节类型战术手册-核心-按戏查表">三 · ★情节类型战术手册（核心 · 按戏查表）</h2>
-<p>每类给：<strong>主导 · 运镜词汇（写进 prompt） · 剪辑节奏（后期时间轴） · 声画卡点（后期，不进 prompt） · 落地要点 · 适配提示</strong>。</p>
-<h3 id="①-飙车戏-car-chase-赖特主导">① 飙车戏 Car Chase（赖特主导 ●●●●）</h3>
+<h2 id="三-情节类型战术手册-核心-按戏查表">三 · ★情节<wbr>类型<wbr>战术<wbr>手册<wbr>（核心 · 按戏查表）</h2>
+<p>每类<wbr>给：<strong>主导 · 运镜词汇（写进 prompt） · 剪辑节奏（后期时间轴） · 声画卡点（后期，不进 prompt） · 落地要点 · 适配提示</strong>。</p>
+<h3 id="①-飙车戏-car-chase-赖特主导">① 飙车戏 Car Chase<wbr>（赖特主导 ●●●●）</h3>
 <ul>
-<li><strong>运镜</strong>：车内 POV / 方向盘 + 档把特写、贴车侧跟 low-angle、引擎盖机位、后视镜 reaction、whip pan 切对向车流、漂移甩镜。</li>
-<li><strong>剪辑节奏</strong>：每个换挡 / 漂移 / 擦身踩重拍；反应（手紧握 / 脚踩油门 / 眼神）快切踩拍；直道松、弯道险情密。</li>
-<li><strong>声画卡点（后期）</strong>：引擎轰鸣 / 轮胎尖啸 / 转向灯「嗒嗒」= 节奏元素；选一首明确 4/4 拍的曲子，漂移落重拍，BPM 建议 120–140。</li>
-<li><strong>落地要点</strong>：拆成一组镜头（漂移 / 换挡 / 擦身各成段奇观运动）；用具体物理（甩尾 / 擦护栏 / 钻车缝 / 急刹）；速度感靠<strong>运动模糊 + 低机位 + 前景飞掠</strong>。</li>
-<li><strong>适配提示</strong>：没有真追车时，接应 / 逃逸的车内戏 + 搭档贫嘴卡点也是天然赖特段。</li>
+<li><strong>运镜</strong>：<wbr>车内 POV / 方向盘 + 档把<wbr>特写、<wbr>贴车侧跟 low-angle、<wbr>引擎盖<wbr>机位、<wbr>后视镜 reaction、<wbr>whip pan 切<wbr>对<wbr>向<wbr>车流、<wbr>漂移<wbr>甩镜。</li>
+<li><strong>剪辑节奏</strong>：<wbr>每个<wbr>换挡 / 漂移 / 擦身踩重拍；<wbr>反应<wbr>（手紧握 / 脚踩油门 / 眼神）<wbr>快<wbr>切踩拍；<wbr>直道松、<wbr>弯道<wbr>险情密。</li>
+<li><strong>声画卡点<wbr>（后期）</strong>：<wbr>引擎轰鸣 / 轮胎<wbr>尖啸 / 转向<wbr>灯「嗒嗒」= 节奏元素；<wbr>选一首<wbr>明确 4/4 拍的<wbr>曲子，<wbr>漂移<wbr>落重拍，<wbr>BPM 建议 120–140。</li>
+<li><strong>落地<wbr>要点</strong>：<wbr>拆成<wbr>一组<wbr>镜头<wbr>（漂移 / 换挡 / 擦身各成段<wbr>奇观<wbr>运动）；<wbr>用<wbr>具体物理<wbr>（甩尾 / 擦护栏 / 钻车缝 / 急刹）；<wbr>速度<wbr>感靠<strong><wbr>运动<wbr>模糊 + 低机位 + 前景<wbr>飞掠</strong>。</li>
+<li><strong>适配<wbr>提示</strong>：<wbr>没有<wbr>真追车<wbr>时，<wbr>接应 / 逃逸<wbr>的<wbr>车内<wbr>戏 + 搭档贫嘴卡点<wbr>也是<wbr>天然<wbr>赖特段。</li>
 </ul>
-<h3 id="②-打斗-制服戏-fight-大友主导-赖特仅命中卡点">② 打斗 / 制服戏 Fight（大友主导 ●●●● · 赖特仅命中卡点 ●）</h3>
+<h3 id="②-打斗-制服戏-fight-大友主导-赖特仅命中卡点">② 打斗 / 制服戏 Fight<wbr>（大友主导 ●●●● · 赖特<wbr>仅<wbr>命中<wbr>卡点 ●）</h3>
 <ul>
-<li><strong>运镜</strong>：长镜头一镜流贴身跟拍、手持随动、speed ramp 慢-快、招式落点中近景、关键命中切特写。</li>
-<li><strong>剪辑节奏</strong>：尽量少切、用长镜展现连贯；切点放动作中间（动作遮剪）；仅关键命中 / 拔刀踩拍。</li>
-<li><strong>物理</strong>：硬桥硬马有重量，每击有后果（踉跄 / 格挡 / 受力）；不飘不花架子。</li>
-<li><strong>落地要点</strong>：长连贯动作拆成一组镜头，每镜按事件顺序演一个招式节拍（格挡 → 反手 → 压制）；speed ramp 处慢放动量凝固的瞬间；猫系敏捷 = 流畅如水无多余动作。</li>
-<li><strong>适配提示</strong>：零暴力侠盗题材，「打斗」= 制服 / 擒拿 / 闪避（抢先按死控制台、躲摄像头、擒住手腕），不血腥；取大友的<strong>优雅敏捷 &gt; 暴力</strong>。</li>
+<li><strong>运镜</strong>：<wbr>长镜头<wbr>一镜<wbr>流<wbr>贴身<wbr>跟拍、<wbr>手持<wbr>随动、<wbr>speed ramp 慢<wbr>-快、<wbr>招式<wbr>落点<wbr>中<wbr>近景、<wbr>关键命中<wbr>切特写。</li>
+<li><strong>剪辑节奏</strong>：<wbr>尽量<wbr>少切、<wbr>用<wbr>长镜<wbr>展现<wbr>连贯；<wbr>切点<wbr>放动作<wbr>中间<wbr>（动作遮剪）；<wbr>仅<wbr>关键命中 / 拔刀<wbr>踩拍。</li>
+<li><strong>物理</strong>：<wbr>硬桥硬<wbr>马有<wbr>重量，<wbr>每击<wbr>有<wbr>后果<wbr>（踉跄 / 格挡 / 受力）；<wbr>不<wbr>飘不<wbr>花<wbr>架子。</li>
+<li><strong>落地<wbr>要点</strong>：<wbr>长连贯动作拆成<wbr>一组<wbr>镜头，<wbr>每镜<wbr>按事件顺序演<wbr>一个<wbr>招式<wbr>节拍<wbr>（格挡 → 反手 → 压制）；<wbr>speed ramp 处慢<wbr>放动量<wbr>凝固<wbr>的<wbr>瞬间；<wbr>猫系敏捷 = 流畅<wbr>如水<wbr>无多余动作。</li>
+<li><strong>适配<wbr>提示</strong>：<wbr>零暴力<wbr>侠盗题材，<wbr>「打斗」= 制服 / 擒拿 / 闪避<wbr>（抢先<wbr>按死控制台、<wbr>躲摄像<wbr>头、<wbr>擒住<wbr>手腕），<wbr>不血腥；<wbr>取<wbr>大友<wbr>的<strong><wbr>优雅<wbr>敏捷 &gt; 暴力</strong>。</li>
 </ul>
-<h3 id="③-跑酷戏-parkour-大友身法-赖特落点卡拍">③ 跑酷戏 Parkour（大友身法 ●●●● × 赖特落点卡拍 ●●）</h3>
+<h3 id="③-跑酷戏-parkour-大友身法-赖特落点卡拍">③ 跑酷戏 Parkour<wbr>（大友身法 ●●●● × 赖特落点卡拍 ●●）</h3>
 <ul>
-<li><strong>运镜</strong>：FPV 贴身跟、wall-run 侧跟、纵跃 crane up、落地膝盖一沉的低机位、城市夜霓虹掠过的速度前景。</li>
-<li><strong>剪辑节奏</strong>：每个落点 / 翻越 / 蹬墙踩一个节奏点；连贯处用长镜，跨大障碍处 snap。</li>
-<li><strong>物理</strong>：猫系——无声着地、零代价、流畅如水。</li>
-<li><strong>落地要点</strong>：连贯跑酷拆成一组镜头，每镜按事件顺序走路径节点（蹬墙 → 借力 → 翻越 → 落定）；速度靠 crane 跟随 + 前景飞掠 + 衣摆翻飞。</li>
-<li><strong>适配提示</strong>：序场贴墙上滑、屋顶纵跃落对面楼顶即跑酷戏；潜入盲区读秒「三二一」可当卡拍锚。</li>
+<li><strong>运镜</strong>：<wbr>FPV 贴身跟、<wbr>wall-run 侧跟、<wbr>纵跃 crane up、<wbr>落地<wbr>膝盖<wbr>一沉<wbr>的<wbr>低机位、<wbr>城市<wbr>夜霓虹<wbr>掠过<wbr>的<wbr>速度<wbr>前景。</li>
+<li><strong>剪辑节奏</strong>：<wbr>每个<wbr>落点 / 翻越 / 蹬墙踩<wbr>一个<wbr>节奏点；<wbr>连贯<wbr>处用<wbr>长镜，<wbr>跨大障碍处 snap。</li>
+<li><strong>物理</strong>：<wbr>猫系——<wbr>无声着地、<wbr>零代价、<wbr>流畅<wbr>如水。</li>
+<li><strong>落地<wbr>要点</strong>：<wbr>连贯<wbr>跑酷拆成<wbr>一组<wbr>镜头，<wbr>每镜<wbr>按事件顺序<wbr>走路径节点<wbr>（蹬墙 → 借力 → 翻越 → 落定）；<wbr>速度靠 crane 跟随 + 前景飞掠 + 衣摆翻飞。</li>
+<li><strong>适配<wbr>提示</strong>：<wbr>序场<wbr>贴墙<wbr>上滑、<wbr>屋顶纵跃落<wbr>对面楼顶即跑<wbr>酷戏；<wbr>潜入盲区读秒「<wbr>三二一」<wbr>可当卡拍锚。</li>
 </ul>
-<h3 id="④-盗窃潜入戏-heist-stealth-赖特倒计时卡点-大友静-动张力">④ 盗窃潜入戏 Heist / Stealth（赖特倒计时卡点 ●●● × 大友静-动张力 ●●●）</h3>
+<h3 id="④-盗窃潜入戏-heist-stealth-赖特倒计时卡点-大友静-动张力">④ 盗窃潜入戏 Heist / Stealth<wbr>（赖特<wbr>倒计时<wbr>卡点 ●●● × 大友静-动张力 ●●●）</h3>
 <ul>
-<li><strong>运镜</strong>：多搭档视角 whip 切（望风 / 黑客 / 潜入三视角）、静止悬置长镜 vs 突发 snap、手部精密动作特写。</li>
-<li><strong>剪辑节奏</strong>：盲区倒计时做节奏锚（读秒「三二一」踩拍）；静（潜伏）松、动（窗口期）密；搭档贫嘴做幽默 beat 缓冲。</li>
-<li><strong>声画卡点（后期）</strong>：心跳 / 秒针 / 低频脉冲作「盲区」听觉签名，倒计时归零落重拍。</li>
-<li><strong>落地要点</strong>：多空间各自成镜；倒计时压力靠交叉剪辑（后期）+ 读秒台词；精密动作（压窗缝 / 解锁 / 避摄像头）走特写。</li>
-<li><strong>适配提示</strong>：盲区倒计时（如六秒 / 九秒）= 天生的赖特卡点结构——剪辑时把读秒、冻摄像头、潜行动作排在同一节奏骨架上。</li>
+<li><strong>运镜</strong>：<wbr>多搭档视角 whip 切<wbr>（望风 / 黑客 / 潜入<wbr>三视角）、<wbr>静止<wbr>悬置长镜 vs 突发 snap、<wbr>手部<wbr>精密动作特写。</li>
+<li><strong>剪辑节奏</strong>：<wbr>盲区<wbr>倒计时<wbr>做节奏锚<wbr>（读秒「<wbr>三二一<wbr>」<wbr>踩拍）；<wbr>静<wbr>（潜伏）<wbr>松、<wbr>动<wbr>（窗口期）<wbr>密；<wbr>搭档贫嘴做幽默 beat 缓冲。</li>
+<li><strong>声画卡点<wbr>（后期）</strong>：<wbr>心跳 / 秒针 / 低频脉冲作「盲区」听觉<wbr>签名，<wbr>倒计<wbr>时<wbr>归零落重拍。</li>
+<li><strong>落地<wbr>要点</strong>：<wbr>多<wbr>空间<wbr>各自<wbr>成镜；<wbr>倒计<wbr>时<wbr>压力<wbr>靠交叉剪辑<wbr>（后期）<wbr>+ 读秒<wbr>台词；<wbr>精密<wbr>动作<wbr>（压窗缝 / 解锁 / 避摄像<wbr>头）<wbr>走特写。</li>
+<li><strong>适配<wbr>提示</strong>：<wbr>盲区<wbr>倒计时<wbr>（如六<wbr>秒 / 九秒）<wbr>= 天生<wbr>的<wbr>赖特<wbr>卡点<wbr>结构——<wbr>剪辑<wbr>时<wbr>把<wbr>读秒、<wbr>冻摄像<wbr>头、<wbr>潜行动作<wbr>排在<wbr>同一节奏骨架上。</li>
 </ul>
-<h3 id="⑤-文戏-温情-暧昧戏-drama-大友主导-赖特撤掉-加文戏调味">⑤ 文戏 / 温情 / 暧昧戏 Drama（大友主导 ●●●● · 赖特撤掉 ○ · 加文戏调味）</h3>
+<h3 id="⑤-文戏-温情-暧昧戏-drama-大友主导-赖特撤掉-加文戏调味">⑤ 文戏 / 温情 / 暧昧戏 Drama<wbr>（大友主导 ●●●● · 赖特撤掉 ○ · 加文戏<wbr>调味）</h3>
 <ul>
-<li><strong>运镜</strong>：稳定、缓、克制；中近景 / 特写承载微表情；少运镜，给表演空间。</li>
-<li><strong>剪辑节奏</strong>：放慢、长镜、留白；情绪不切（积累未到峰值不切、关键反应未完成不切）。</li>
-<li><strong>内核</strong>：关系深挖、潜台词、短句台词；<strong>借王家卫暧昧 / 是枝温情</strong>调味。</li>
-<li><strong>落地要点</strong>：微表情物理化（垂眼 / 停手 / 喉结滚 / 眼眶泛水）；不炫技、不卡点。</li>
-<li><strong>适配提示</strong>：对白戏、不煽的温情戏、一件小道具承载情绪——都是大友温情戏；暗恋 / 猎与被猎的张力那条可借王家卫的欲言又止。</li>
+<li><strong>运镜</strong>：<wbr>稳定、<wbr>缓、<wbr>克制；<wbr>中近景 / 特写承载微<wbr>表情；<wbr>少<wbr>运镜，<wbr>给<wbr>表演<wbr>空间。</li>
+<li><strong>剪辑节奏</strong>：<wbr>放慢、<wbr>长镜、<wbr>留白；<wbr>情绪<wbr>不切<wbr>（积累<wbr>未到<wbr>峰值<wbr>不切、<wbr>关键反应<wbr>未完成<wbr>不切）。</li>
+<li><strong>内核</strong>：<wbr>关系<wbr>深挖、<wbr>潜台词、<wbr>短句<wbr>台词；<strong><wbr>借王家<wbr>卫暧昧 / 是枝温情</strong>调味。</li>
+<li><strong>落地<wbr>要点</strong>：<wbr>微表情物理化<wbr>（垂眼 / 停手 / 喉结滚 / 眼眶<wbr>泛水）；<wbr>不炫技、<wbr>不卡点。</li>
+<li><strong>适配<wbr>提示</strong>：<wbr>对白戏、<wbr>不煽<wbr>的<wbr>温情戏、<wbr>一件<wbr>小道具承载<wbr>情绪——<wbr>都是<wbr>大友<wbr>温情戏；<wbr>暗恋 / 猎<wbr>与<wbr>被猎<wbr>的<wbr>张力<wbr>那<wbr>条<wbr>可<wbr>借<wbr>王家卫<wbr>的<wbr>欲言又止。</li>
 </ul>
-<h3 id="⑥-时尚换装-登场戏-transformation-reveal-赖特主导-风格化">⑥ 时尚换装 / 登场戏 Transformation / Reveal（赖特主导 ●●●● · 风格化）</h3>
+<h3 id="⑥-时尚换装-登场戏-transformation-reveal-赖特主导-风格化">⑥ 时尚换装 / 登场戏 Transformation / Reveal<wbr>（赖特主导 ●●●● · 风格化）</h3>
 <ul>
-<li><strong>运镜</strong>：快切换装蒙太奇（每件装备一个<strong>对称特写</strong>）、snap zoom 强调、踩拍、登场逆光定格。</li>
-<li><strong>剪辑节奏</strong>：换装每件踩一拍（手套 → 靴 → 面罩 → 收拳），节奏递进到登场定格。</li>
-<li><strong>声画卡点（后期）</strong>：每件装备一记金属 / 皮革质感音踩拍，收拳落重拍。</li>
-<li><strong>落地要点</strong>：每件装备一条短特写镜头（由细节运动到锋利）；登场用<strong>逆光轮廓光</strong>定格气场。</li>
-<li><strong>适配提示</strong>：换装蒙太奇「快切 · 每格一物件由下往上」= 正是赖特换装蒙太奇，可在序场 / 出手前插一段，配登场逆光剪影。</li>
+<li><strong>运镜</strong>：<wbr>快切换装蒙太奇<wbr>（每件<wbr>装备<wbr>一个<strong><wbr>对称特写</strong>）、<wbr>snap zoom 强调、<wbr>踩拍、<wbr>登场<wbr>逆光定格。</li>
+<li><strong>剪辑节奏</strong>：<wbr>换装<wbr>每件<wbr>踩<wbr>一拍<wbr>（手套 → 靴 → 面罩 → 收拳），<wbr>节奏递<wbr>进到<wbr>登场定格。</li>
+<li><strong>声画卡点<wbr>（后期）</strong>：<wbr>每件<wbr>装备<wbr>一<wbr>记金属 / 皮革质<wbr>感音<wbr>踩拍，<wbr>收拳<wbr>落重拍。</li>
+<li><strong>落地<wbr>要点</strong>：<wbr>每件<wbr>装备<wbr>一条<wbr>短特写镜头<wbr>（由细节<wbr>运动<wbr>到<wbr>锋利）；<wbr>登场用<strong><wbr>逆光轮廓<wbr>光</strong>定<wbr>格气场。</li>
+<li><strong>适配<wbr>提示</strong>：<wbr>换装蒙太奇「快切 · 每格<wbr>一物件由下往上<wbr>」= 正是<wbr>赖特<wbr>换装蒙太奇，<wbr>可在<wbr>序场 / 出手前<wbr>插<wbr>一段，<wbr>配登场<wbr>逆光<wbr>剪影。</li>
 </ul>
 <hr>
-<h2 id="四-落地自检-把招式套到一段戏时">四 · 落地自检（把招式套到一段戏时）</h2>
+<h2 id="四-落地自检-把招式套到一段戏时">四 · 落地自检<wbr>（把<wbr>招式<wbr>套到<wbr>一段<wbr>戏时）</h2>
 <ol>
-<li><strong>先定剂量</strong>：这段戏是哪类？查表拿到赖特 / 大友剂量——文戏给 ○ 别卡点，飙车 / 换装给 ●●●● 拉满。</li>
-<li><strong>运镜进 prompt</strong>：把该类的运镜词汇（whip pan / 长镜跟拍 / speed ramp / 对称特写…）写进这一镜的 <code>prompt</code>，加动作演进与节奏感。</li>
-<li><strong>变速标清</strong>：大友 speed ramp 处在 prompt 里写「慢动作强调 X，随即恢复常速」。</li>
-<li><strong>卡点留给剪辑</strong>：BPM / 音乐 / 声效 / 切点<strong>不进 prompt</strong>，记在剪辑备忘里，在 Nomi 时间轴排片时把命中 / 切点踩到拍子上。</li>
-<li><strong>落点是人</strong>：动作再炫，情绪内核（大友）别丢——高潮后给一记温情落点。</li>
+<li><strong>先定<wbr>剂量</strong>：<wbr>这段<wbr>戏<wbr>是<wbr>哪类？<wbr>查表<wbr>拿到<wbr>赖特 / 大友<wbr>剂量——<wbr>文戏<wbr>给 ○ 别卡点，<wbr>飙车 / 换装给 ●●●● 拉满。</li>
+<li><strong>运镜进 prompt</strong>：<wbr>把<wbr>该<wbr>类<wbr>的<wbr>运镜<wbr>词汇<wbr>（whip pan / 长镜跟拍 / speed ramp / 对称特写…）<wbr>写进<wbr>这<wbr>一镜<wbr>的 <code>prompt</code>，<wbr>加动作演进<wbr>与<wbr>节奏感。</li>
+<li><strong>变速<wbr>标清</strong>：<wbr>大友 speed ramp 处<wbr>在 prompt 里<wbr>写「<wbr>慢动作强调 X，<wbr>随即<wbr>恢复常<wbr>速」。</li>
+<li><strong>卡点<wbr>留给<wbr>剪辑</strong>：<wbr>BPM / 音乐 / 声效 / 切点<strong><wbr>不进 prompt</strong>，<wbr>记在<wbr>剪辑备<wbr>忘里，<wbr>在 Nomi 时间<wbr>轴<wbr>排片<wbr>时<wbr>把命中 / 切点<wbr>踩到<wbr>拍子<wbr>上。</li>
+<li><strong>落点<wbr>是<wbr>人</strong>：<wbr>动作<wbr>再炫，<wbr>情绪<wbr>内核<wbr>（大友）<wbr>别丢——<wbr>高潮后<wbr>给<wbr>一<wbr>记<wbr>温情<wbr>落点。</li>
 </ol>
-<p><strong>画面质感（可选）</strong>：想让参考图也带这股凌厉活力时，可在<strong>图片提示词</strong>里加：写实电影质感、锋利胶片颗粒、贴身手持能量混对称海报式构图、高级时髦都市气质、霓虹夜 + 暖日双色调、略提饱和与对比，避免卡通 / 动画 / 3D 渲染 / 塑料皮肤 / 文字水印。温情戏不必叠这层。</p>
+<p><strong>画面<wbr>质感<wbr>（可选）</strong>：<wbr>想让<wbr>参考图<wbr>也<wbr>带<wbr>这<wbr>股凌厉<wbr>活力<wbr>时，<wbr>可在<strong><wbr>图片<wbr>提示<wbr>词</strong><wbr>里加：<wbr>写实<wbr>电影<wbr>质感、<wbr>锋利<wbr>胶片<wbr>颗粒、<wbr>贴身<wbr>手持能量<wbr>混<wbr>对称海报<wbr>式<wbr>构图、<wbr>高级<wbr>时髦<wbr>都市<wbr>气质、<wbr>霓虹夜 + 暖日<wbr>双色调、<wbr>略提<wbr>饱和<wbr>与<wbr>对比，<wbr>避免卡通 / 动画 / 3D 渲染 / 塑料皮肤 / 文字<wbr>水印。<wbr>温情戏不必叠<wbr>这层。</p>
 <hr>
-<h2 id="一句话记忆">一句话记忆</h2>
-<p><strong>大友给骨与魂（真实重量的华丽动作 + 走心），赖特给皮与韵（踩拍的剪辑 + 时髦幽默），剂量按情节配（飙车换装拉满、文戏撤掉），暧昧线加一味王家卫 / 是枝。</strong></p>
+<h2 id="一句话记忆">一句话<wbr>记忆</h2>
+<p><strong>大友给<wbr>骨<wbr>与<wbr>魂<wbr>（真实<wbr>重量<wbr>的<wbr>华丽动作 + 走心），<wbr>赖特<wbr>给<wbr>皮<wbr>与<wbr>韵<wbr>（踩拍的<wbr>剪辑 + 时髦幽默），<wbr>剂量<wbr>按情节<wbr>配<wbr>（飙车<wbr>换<wbr>装<wbr>拉满、<wbr>文戏<wbr>撤掉），<wbr>暧昧线加<wbr>一味<wbr>王家<wbr>卫 / 是枝。</strong></p>
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-style-otomo-wright/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-style-otomo-wright/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -883,7 +883,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -906,14 +906,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/director-style-otomo-wright" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/director-style-otomo-wright" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -922,7 +922,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

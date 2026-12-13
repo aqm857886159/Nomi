@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -513,14 +513,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -528,7 +528,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models/gpt-image-2-5-sunburst" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -538,111 +538,111 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-hero" data-board="model.hero">
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
-      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片模型</a></li><li><span aria-current="page">GPT Image 2.5 Sunburst</span></li></ol></nav>
-      <p class="mp-maker-line">图片 · OpenAI · 2026-09-08</p>
+      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片<wbr>模型</a></li><li><span aria-current="page">GPT Image 2.5 Sunburst</span></li></ol></nav>
+      <p class="mp-maker-line">图片 · OpenAI · 2026-09-08</p>
     </div>
     <h1 class="mp-h1">GPT Image 2.5 Sunburst</h1>
-    <p class="mp-lede">GPT Image 2.5 的精修档，主打广告成片和多轮细节编辑。AA 文生图榜第 3。</p>
-    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">第 3</span><span class="mp-stat-lbl">AA 文生图榜</span></div><div class="mp-stat"><span class="mp-stat-val">4K</span><span class="mp-stat-lbl">最高清晰度</span></div><div class="mp-stat"><span class="mp-stat-val">16 张</span><span class="mp-stat-lbl">最多参考图</span></div></div>
+    <p class="mp-lede">GPT Image 2.5 的<wbr>精修档，<wbr>主打广告<wbr>成片<wbr>和<wbr>多轮<wbr>细节<wbr>编辑。<wbr>AA 文生<wbr>图<wbr>榜<wbr>第 3。</p>
+    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">第 3</span><span class="mp-stat-lbl">AA 文生<wbr>图<wbr>榜</span></div><div class="mp-stat"><span class="mp-stat-val">4K</span><span class="mp-stat-lbl"><wbr>最高<wbr>清晰度</span></div><div class="mp-stat"><span class="mp-stat-val">16 张</span><span class="mp-stat-lbl"><wbr>最多<wbr>参考图</span></div></div>
     <div class="mp-actions" data-board="model.hero-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
+      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费<wbr>下载 Nomi</a>
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
-      <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
+      <a class="mp-pill is-quiet" href="#prompts">抄<wbr>一条<wbr>提示<wbr>词</a>
     </div>
-    <p class="mp-hero-note">用你自己的 APIMart Key，Nomi 不加价 · 公开预估单价见下方「多少钱」</p>
+    <p class="mp-hero-note">用你自己的 APIMart Key，Nomi 不加价 · 公开预估单价见下方「多少钱」</p>
   </div>
   <figure class="mp-herofig" data-board="model.hero-work">
   <div class="mp-player-box is-hero" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1yxYa6nEXV&amp;autoplay=0" title="1分钟看懂｜GPT Image 2.5 最重要的变化" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   <figcaption class="mp-herocap">
-    <span class="mp-work-title">1分钟看懂｜GPT Image 2.5 最重要的变化</span>
-    <span class="mp-work-meta">设计师言炎 · 19.5 万播放 · 09-10 · <a href="https://www.bilibili.com/video/BV1yxYa6nEXV" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
+    <span class="mp-work-title">1分钟<wbr>看懂<wbr>｜GPT Image 2.5 最<wbr>重要<wbr>的<wbr>变化</span>
+    <span class="mp-work-meta">设计师言炎 · 19.5 万播放 · 09-10 · <a href="https://www.bilibili.com/video/BV1yxYa6nEXV" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
   </figcaption>
 </figure>
 </section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家的作品</a><a href="#scores">分数</a><a href="#prompts">提示词</a><a href="#price">多少钱</a><a href="#details">详细介绍</a></nav>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家<wbr>的<wbr>作品</a><a href="#scores"><wbr>分数</a><a href="#prompts"><wbr>提示<wbr>词</a><a href="#price"><wbr>多少钱</a><a href="#details">详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
-  <div class="mp-sec-head"><h2 id="cases">大家用它做了什么</h2></div>
+  <div class="mp-sec-head"><h2 id="cases">大家<wbr>用<wbr>它<wbr>做了<wbr>什么</h2></div>
   <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV112pg6cEeP&amp;autoplay=0" title="想吃AI这碗饭，把GPT Image 2.5用到烂！这个提示词工具帮你搞定一切生图~" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">想吃AI这碗饭，把GPT Image 2.5用到烂！这个提示词工具帮你搞定一切生图~</p>
-  <p class="mp-work-meta">檀东东Tango · 6.7 万播放 · 10-10 · <a href="https://www.bilibili.com/video/BV112pg6cEeP" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">想<wbr>吃AI<wbr>这<wbr>碗饭，<wbr>把<wbr>GPT Image 2.5<wbr>用到<wbr>烂！<wbr>这个<wbr>提示<wbr>词<wbr>工具帮<wbr>你<wbr>搞定<wbr>一切<wbr>生图<wbr>~</p>
+  <p class="mp-work-meta">檀东东Tango · 6.7 万播放 · 10-10 · <a href="https://www.bilibili.com/video/BV112pg6cEeP" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="L3saZLsifOo" playlabel="播放: Nano Banana 2.1 vs GPT Image 2.5: Same Prompts, Big Difference" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Nano Banana 2.1 vs GPT Image 2.5: Same Prompts, Big Difference</p>
-  <p class="mp-work-meta">Kingy AI · 75.4 万播放 · 10-18 · <a href="https://www.youtube.com/watch?v=L3saZLsifOo" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Kingy AI · 75.4 万播放 · 10-18 · <a href="https://www.youtube.com/watch?v=L3saZLsifOo" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="A7MSwdXj86k" playlabel="播放: Introducing GPT-Image-2.5 in the API" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Introducing GPT-Image-2.5 in the API</p>
-  <p class="mp-work-meta">OpenAI · 35.4 万播放 · 09-08 · <a href="https://www.youtube.com/watch?v=A7MSwdXj86k" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">OpenAI · 35.4 万播放 · 09-08 · <a href="https://www.youtube.com/watch?v=A7MSwdXj86k" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="6l7ble9P74o" playlabel="播放: Introducing ChatGPT Images 2.5" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Introducing ChatGPT Images 2.5</p>
-  <p class="mp-work-meta">OpenAI · 32.4 万播放 · 09-08 · <a href="https://www.youtube.com/watch?v=6l7ble9P74o" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">OpenAI · 32.4 万播放 · 09-08 · <a href="https://www.youtube.com/watch?v=6l7ble9P74o" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="Q7SiipUCjro" playlabel="播放: ChatGPT Images 2.5 Is Here (And It’s A LOT Of Fun)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">ChatGPT Images 2.5 Is Here (And It’s A LOT Of Fun)</p>
-  <p class="mp-work-meta">Paul J Lipsky · 30.7 万播放 · 09-08 · <a href="https://www.youtube.com/watch?v=Q7SiipUCjro" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Paul J Lipsky · 30.7 万播放 · 09-08 · <a href="https://www.youtube.com/watch?v=Q7SiipUCjro" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="Y4ehj6hiL6U" playlabel="播放: 【ChatGPT for Architects】GPT Image 2.5 for Architectural Rendering" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">【ChatGPT for Architects】GPT Image 2.5 for Architectural Rendering</p>
-  <p class="mp-work-meta">ReRender · 26.5 万播放 · 09-16 · <a href="https://www.youtube.com/watch?v=Y4ehj6hiL6U" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">ReRender · 26.5 万播放 · 09-16 · <a href="https://www.youtube.com/watch?v=Y4ehj6hiL6U" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="bbmgWQKZ5ZU" playlabel="播放: ChatGPT Image 2.5 Is The New King (Fully Tested)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">ChatGPT Image 2.5 Is The New King (Fully Tested)</p>
-  <p class="mp-work-meta">Futurepedia · 7.3 万播放 · 09-10 · <a href="https://www.youtube.com/watch?v=bbmgWQKZ5ZU" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Futurepedia · 7.3 万播放 · 09-10 · <a href="https://www.youtube.com/watch?v=bbmgWQKZ5ZU" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="VsmL_KROmyI" playlabel="播放: GPT-IMAGE 2.5: The New King of AI Images!" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">GPT-IMAGE 2.5: The New King of AI Images!</p>
-  <p class="mp-work-meta">Theoretically Media · 7.1 万播放 · 09-09 · <a href="https://www.youtube.com/watch?v=VsmL_KROmyI" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Theoretically Media · 7.1 万播放 · 09-09 · <a href="https://www.youtube.com/watch?v=VsmL_KROmyI" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="dSCrsNM6-Lk" playlabel="播放: Is ChatGPT Image 2.5 Overhyped? (2.5 Flare vs Sunburst vs Image 2)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Is ChatGPT Image 2.5 Overhyped? (2.5 Flare vs Sunburst vs Image 2)</p>
-  <p class="mp-work-meta">smallzero · 2.1 万播放 · 09-09 · <a href="https://www.youtube.com/watch?v=dSCrsNM6-Lk" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">smallzero · 2.1 万播放 · 09-09 · <a href="https://www.youtube.com/watch?v=dSCrsNM6-Lk" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article></div>
   
-  <p class="mp-sec-foot">作品归原作者，在页面里用各平台官方播放器直接播，Nomi 不转存；热度读于 2026-12-12。所在网络打不开某个平台时，那一格显示原帖文字和链接。</p>
+  <p class="mp-sec-foot">作品<wbr>归原作者，<wbr>在<wbr>页面<wbr>里<wbr>用<wbr>各平台官方播放器直接播，<wbr>Nomi 不转存；<wbr>热度读于 2026-12-<wbr>12。<wbr>所在<wbr>网络<wbr>打不开<wbr>某个<wbr>平台<wbr>时，<wbr>那一格<wbr>显示<wbr>原帖<wbr>文字<wbr>和<wbr>链接。</p>
 </section>
 <section class="mp-sec" aria-labelledby="scores" data-board="model.scores">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="mp-sec-head">
     <h2 id="scores">分数</h2>
-    <a class="mp-sec-more" href="/models/compare#image-matrix">全部图片模型对比 →</a>
+    <a class="mp-sec-more" href="/models/compare#image-matrix">全部<wbr>图片<wbr>模型<wbr>对比 →</a>
   </div>
   <div class="mp-charts-grid">
     <figure class="mp-chart-card" data-benchmark-chart="aa-image-t2i">
   <figcaption class="mp-chart-cap">
-    <span class="mp-chart-title">AA 文生图榜 · 前 8</span>
-    <span class="mp-chart-sub">当前模型第 3（共 87 款参评模型）</span>
+    <span class="mp-chart-title">AA 文生图榜 · 前 8</span>
+    <span class="mp-chart-sub">当前<wbr>模型<wbr>第 3<wbr>（共 87 款<wbr>参评<wbr>模型）</span>
   </figcaption>
   <div class="c-wide"><svg viewBox="0 0 600 297" role="img" aria-labelledby="rk-aa-image-t2i-600" class="mp-svg"><title id="rk-aa-image-t2i-600">AA 文生图榜分数和 95% 置信区间</title><line x1="162.0" y1="12" x2="162.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="162.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1150</text><line x1="290.0" y1="12" x2="290.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="290.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="418.0" y1="12" x2="418.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="418.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1250</text><line x1="546.0" y1="12" x2="546.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="546.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1300</text><g data-rank="1" data-elo="1266"><text x="150" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.6 Sun…</text><line x1="425.7" y1="28.0" x2="492.2" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="459.0" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Sunburst (max) 1,266 (1,253–1,279)</title></circle><text x="500.2" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,266</text></g><g data-rank="2" data-elo="1228"><text x="150" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.6 Fla…</text><line x1="333.5" y1="59.8" x2="389.8" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="361.7" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Flare (max) 1,228 (1,217–1,239)</title></circle><text x="397.8" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,228</text></g><g data-rank="3" data-elo="1227" data-current-model="true"><text x="150" y="95.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.5 Sun…</text><line x1="333.5" y1="91.6" x2="384.7" y2="91.6" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="359.1" cy="91.6" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Sunburst (max) 1,227 (1,217–1,237)</title></circle><text x="392.7" y="95.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,227</text></g><g data-rank="4" data-elo="1213"><text x="150" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.5 Fla…</text><line x1="297.7" y1="123.4" x2="348.9" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="323.3" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Flare (max) 1,213 (1,203–1,223)</title></circle><text x="356.9" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,213</text></g><g data-rank="5" data-elo="1212"><text x="150" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Nano Banana 3</text><line x1="284.9" y1="155.2" x2="356.6" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="320.7" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 3 1,212 (1,198–1,226)</title></circle><text x="364.6" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,212</text></g><g data-rank="6" data-elo="1206"><text x="150" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">MAI-Image-2.7</text><line x1="274.6" y1="187.0" x2="336.1" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="305.4" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7 1,206 (1,194–1,218)</title></circle><text x="344.1" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,206</text></g><g data-rank="7" data-elo="1198"><text x="150" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2</text><line x1="256.7" y1="218.8" x2="313.0" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="284.9" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2 (high) 1,198 (1,187–1,209)</title></circle><text x="321.0" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,198</text></g><g data-rank="8" data-elo="1186"><text x="150" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">FLUX 3.1 Image (F…</text><line x1="223.4" y1="250.6" x2="284.9" y2="250.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="254.2" cy="250.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>FLUX 3.1 Image (Fast) 1,186 (1,174–1,198)</title></circle><text x="292.9" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,186</text></g></svg></div>
   <div class="c-narrow"><svg viewBox="0 0 360 297" role="img" aria-labelledby="rk-aa-image-t2i-360" class="mp-svg"><title id="rk-aa-image-t2i-360">AA 文生图榜分数和 95% 置信区间</title><line x1="142.0" y1="12" x2="142.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="142.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1150</text><line x1="198.7" y1="12" x2="198.7" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="198.7" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="255.3" y1="12" x2="255.3" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="255.3" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1250</text><line x1="312.0" y1="12" x2="312.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="312.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1300</text><g data-rank="1" data-elo="1266"><text x="132" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.6 …</text><line x1="258.7" y1="28.0" x2="288.2" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="273.5" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Sunburst (max) 1,266 (1,253–1,279)</title></circle><text x="296.2" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,266</text></g><g data-rank="2" data-elo="1228"><text x="132" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.6 …</text><line x1="217.9" y1="59.8" x2="242.9" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="230.4" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Flare (max) 1,228 (1,217–1,239)</title></circle><text x="250.9" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,228</text></g><g data-rank="3" data-elo="1227" data-current-model="true"><text x="132" y="95.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.5 …</text><line x1="217.9" y1="91.6" x2="240.6" y2="91.6" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="229.3" cy="91.6" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Sunburst (max) 1,227 (1,217–1,237)</title></circle><text x="248.6" y="95.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,227</text></g><g data-rank="4" data-elo="1213"><text x="132" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.5 …</text><line x1="202.1" y1="123.4" x2="224.7" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="213.4" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Flare (max) 1,213 (1,203–1,223)</title></circle><text x="232.7" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,213</text></g><g data-rank="5" data-elo="1212"><text x="132" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Nano Banana 3</text><line x1="196.4" y1="155.2" x2="228.1" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="212.3" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 3 1,212 (1,198–1,226)</title></circle><text x="236.1" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,212</text></g><g data-rank="6" data-elo="1206"><text x="132" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">MAI-Image-2.7</text><line x1="191.9" y1="187.0" x2="219.1" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="205.5" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7 1,206 (1,194–1,218)</title></circle><text x="227.1" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,206</text></g><g data-rank="7" data-elo="1198"><text x="132" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2</text><line x1="183.9" y1="218.8" x2="208.9" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="196.4" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2 (high) 1,198 (1,187–1,209)</title></circle><text x="216.9" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,198</text></g><g data-rank="8" data-elo="1186"><text x="132" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">FLUX 3.1 Image…</text><line x1="169.2" y1="250.6" x2="196.4" y2="250.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="182.8" cy="250.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>FLUX 3.1 Image (Fast) 1,186 (1,174–1,198)</title></circle><text x="204.4" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,186</text></g></svg></div>
-  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 14,358 样本 · 读于 2026-12-12</p>
+  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 14,358 样本 · 读于 2026-12-12</p>
 </figure>
     <figure class="mp-chart-card" data-benchmark-chart="aa-image-editing">
   <figcaption class="mp-chart-cap">
-    <span class="mp-chart-title">AA 图像编辑榜 · 前 8</span>
-    <span class="mp-chart-sub">当前模型第 4（共 62 款参评模型）</span>
+    <span class="mp-chart-title">AA 图像编辑榜 · 前 8</span>
+    <span class="mp-chart-sub">当前<wbr>模型<wbr>第 4<wbr>（共 62 款<wbr>参评<wbr>模型）</span>
   </figcaption>
   <div class="c-wide"><svg viewBox="0 0 600 297" role="img" aria-labelledby="rk-aa-image-editing-600" class="mp-svg"><title id="rk-aa-image-editing-600">AA 图像编辑榜分数和 95% 置信区间</title><line x1="162.0" y1="12" x2="162.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="162.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1150</text><line x1="354.0" y1="12" x2="354.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="354.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="546.0" y1="12" x2="546.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="546.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1250</text><g data-rank="1" data-elo="1217"><text x="150" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">MAI-Image-2.7</text><line x1="369.4" y1="28.0" x2="469.2" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="419.3" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7 1,217 (1,204–1,230)</title></circle><text x="477.2" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,217</text></g><g data-rank="2" data-elo="1211"><text x="150" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.6 Sun…</text><line x1="346.3" y1="59.8" x2="446.2" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="396.2" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Sunburst (max) 1,211 (1,198–1,224)</title></circle><text x="454.2" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,211</text></g><g data-rank="3" data-elo="1207"><text x="150" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.6 Fla…</text><line x1="334.8" y1="91.6" x2="427.0" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="380.9" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Flare (max) 1,207 (1,195–1,219)</title></circle><text x="435.0" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,207</text></g><g data-rank="4" data-elo="1205" data-current-model="true"><text x="150" y="127.4" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.5 Sun…</text><line x1="331.0" y1="123.4" x2="415.4" y2="123.4" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="373.2" cy="123.4" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Sunburst (max) 1,205 (1,194–1,216)</title></circle><text x="423.4" y="127.4" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,205</text></g><g data-rank="5" data-elo="1189"><text x="150" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Nano Banana 3</text><line x1="258.0" y1="155.2" x2="365.5" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="311.8" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 3 1,189 (1,175–1,203)</title></circle><text x="373.5" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,189</text></g><g data-rank="6" data-elo="1189"><text x="150" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.5 Fla…</text><line x1="273.4" y1="187.0" x2="350.2" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="311.8" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Flare (max) 1,189 (1,179–1,199)</title></circle><text x="358.2" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,189</text></g><g data-rank="7" data-elo="1183"><text x="150" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Kling Image 4.0</text><line x1="238.8" y1="218.8" x2="338.6" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="288.7" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Kling Image 4.0 1,183 (1,170–1,196)</title></circle><text x="346.6" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,183</text></g><g data-rank="8" data-elo="1179"><text x="150" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">MAI-Image-2.7-Fla…</text><line x1="223.4" y1="250.6" x2="323.3" y2="250.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="273.4" cy="250.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7-Flash 1,179 (1,166–1,192)</title></circle><text x="331.3" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,179</text></g></svg></div>
   <div class="c-narrow"><svg viewBox="0 0 360 297" role="img" aria-labelledby="rk-aa-image-editing-360" class="mp-svg"><title id="rk-aa-image-editing-360">AA 图像编辑榜分数和 95% 置信区间</title><line x1="142.0" y1="12" x2="142.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="142.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1150</text><line x1="227.0" y1="12" x2="227.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="227.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="312.0" y1="12" x2="312.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="312.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1250</text><g data-rank="1" data-elo="1217"><text x="132" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">MAI-Image-2.7</text><line x1="233.8" y1="28.0" x2="278.0" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="255.9" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7 1,217 (1,204–1,230)</title></circle><text x="286.0" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,217</text></g><g data-rank="2" data-elo="1211"><text x="132" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.6 …</text><line x1="223.6" y1="59.8" x2="267.8" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="245.7" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Sunburst (max) 1,211 (1,198–1,224)</title></circle><text x="275.8" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,211</text></g><g data-rank="3" data-elo="1207"><text x="132" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.6 …</text><line x1="218.5" y1="91.6" x2="259.3" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="238.9" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Flare (max) 1,207 (1,195–1,219)</title></circle><text x="267.3" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,207</text></g><g data-rank="4" data-elo="1205" data-current-model="true"><text x="132" y="127.4" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.5 …</text><line x1="216.8" y1="123.4" x2="254.2" y2="123.4" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="235.5" cy="123.4" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Sunburst (max) 1,205 (1,194–1,216)</title></circle><text x="262.2" y="127.4" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,205</text></g><g data-rank="5" data-elo="1189"><text x="132" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Nano Banana 3</text><line x1="184.5" y1="155.2" x2="232.1" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="208.3" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 3 1,189 (1,175–1,203)</title></circle><text x="240.1" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,189</text></g><g data-rank="6" data-elo="1189"><text x="132" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">GPT Image 2.5 …</text><line x1="191.3" y1="187.0" x2="225.3" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="208.3" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Flare (max) 1,189 (1,179–1,199)</title></circle><text x="233.3" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,189</text></g><g data-rank="7" data-elo="1183"><text x="132" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Kling Image 4.0</text><line x1="176.0" y1="218.8" x2="220.2" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="198.1" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Kling Image 4.0 1,183 (1,170–1,196)</title></circle><text x="228.2" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,183</text></g><g data-rank="8" data-elo="1179"><text x="132" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">MAI-Image-2.7-…</text><line x1="169.2" y1="250.6" x2="213.4" y2="250.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="191.3" cy="250.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7-Flash 1,179 (1,166–1,192)</title></circle><text x="221.4" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,179</text></g></svg></div>
-  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 19,609 样本 · 读于 2026-12-12</p>
+  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 19,609 样本 · 读于 2026-12-12</p>
 </figure>
   </div>
   <details class="mp-details-box" data-board="model.compare-details">
-    <summary>看对比表：GPT Image 2.5 Sunburst · Nano Banana 3 · Grok Imagine 图像 2.0</summary>
+    <summary>看对比表：GPT Image 2.5 Sunburst · Nano Banana 3 · Grok Imagine 图像 2.0</summary>
     <div class="mp-details-body">
       <div class="mp-table-wrap">
         <table class="mp-table mp-compare-table">
           <thead><tr><td></td><th scope="col" class="is-cur-head">GPT Image 2.5 Sunburst</th><th scope="col"><a href="/models/nano-banana-3">Nano Banana 3</a></th><th scope="col"><a href="/models/grok-imagine-image-2">Grok Imagine 图像 2.0</a></th></tr></thead>
-          <tbody><tr><th scope="row">AA 文生图榜</th><td class="is-cur is-best">第 3 · 1,227</td><td>第 5 · 1,212</td><td>第 13 · 1,167</td></tr><tr><th scope="row">AA 图像编辑榜</th><td class="is-cur is-best">第 4 · 1,205</td><td>第 5 · 1,189</td><td>第 26 · 1,116</td></tr><tr><th scope="row">最多参考</th><td class="is-cur is-best">16 张</td><td>14 张</td><td>3 张</td></tr><tr><th scope="row">最高清晰度</th><td class="is-cur">4K</td><td class="is-best">8K</td><td>—</td></tr></tbody>
+          <tbody><tr><th scope="row">AA 文生<wbr>图<wbr>榜</th><td class="is-cur is-best">第 3 · 1,227</td><td>第 5 · 1,212</td><td>第 13 · 1,167</td></tr><tr><th scope="row">AA 图像<wbr>编辑榜</th><td class="is-cur is-best">第 4 · 1,205</td><td>第 5 · 1,189</td><td>第 26 · 1,116</td></tr><tr><th scope="row">最多<wbr>参考</th><td class="is-cur is-best">16 张</td><td>14 张</td><td>3 张</td></tr><tr><th scope="row">最高<wbr>清晰度</th><td class="is-cur">4K</td><td class="is-best">8K</td><td>—</td></tr></tbody>
         </table>
       </div>
       
@@ -653,17 +653,17 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   
   <div class="mp-two-col">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
-      <ul class="mp-tips-list"><li><span class="mp-tip-lead">先确认是不是真的需要这一档</span><span class="mp-tip-desc">官方指南建议——质量要求高、要精修就用 Sunburst；如果对速度更在意，可以拿同样的输入去 Flare 上试一下，看效果是否也够用。</span></li><li><span class="mp-tip-lead">改图时把"改哪里"和"要保持的"分开写</span><span class="mp-tip-desc">格式建议是"只改 X"，然后单独列出要保持不变的东西——身份、结构、布局、光线、文字标签。</span></li><li><span class="mp-tip-lead">多轮改图一步步来</span><span class="mp-tip-desc">把上一次生成的图当这一次的输入，一次只提一个修改要求，并重复一遍要保持不变的细节。</span></li><li><span class="mp-tip-lead">用蒙版时把区域和目的说清楚</span><span class="mp-tip-desc">哪一块要改、改成什么样，其余区域会原样保留。</span></li><li><span class="mp-tip-lead">画面里的文字用引号圈起来</span><span class="mp-tip-desc">把要出现的文字放进引号，说明位置和字体感觉，生僻词或品牌名可以逐字母拼给它。</span></li></ul>
+      <div class="mp-sec-head"><h2 id="prompts">提示<wbr>词<wbr>怎么<wbr>写</h2></div>
+      <ul class="mp-tips-list"><li><span class="mp-tip-lead">先<wbr>确认<wbr>是不是<wbr>真的<wbr>需要<wbr>这<wbr>一档</span><span class="mp-tip-desc">官方指南<wbr>建议——<wbr>质量<wbr>要求<wbr>高、<wbr>要<wbr>精修就用 Sunburst；<wbr>如果<wbr>对<wbr>速度<wbr>更<wbr>在意，<wbr>可以<wbr>拿<wbr>同样<wbr>的<wbr>输入<wbr>去 Flare 上试<wbr>一下，<wbr>看效果<wbr>是否<wbr>也<wbr>够用。</span></li><li><span class="mp-tip-lead">改图<wbr>时<wbr>把<wbr>"<wbr>改哪里<wbr>"<wbr>和<wbr>"要<wbr>保持<wbr>的<wbr>"分开<wbr>写</span><span class="mp-tip-desc">格式<wbr>建议<wbr>是<wbr>"只<wbr>改 X"，<wbr>然后<wbr>单独列出要<wbr>保持<wbr>不变<wbr>的<wbr>东西——<wbr>身份、<wbr>结构、<wbr>布局、<wbr>光线、<wbr>文字<wbr>标签。</span></li><li><span class="mp-tip-lead">多轮<wbr>改图<wbr>一步步<wbr>来</span><span class="mp-tip-desc"><wbr>把<wbr>上<wbr>一次<wbr>生成<wbr>的<wbr>图当<wbr>这<wbr>一次<wbr>的<wbr>输入，<wbr>一次<wbr>只提<wbr>一个<wbr>修改<wbr>要求，<wbr>并<wbr>重复<wbr>一遍<wbr>要<wbr>保持<wbr>不变<wbr>的<wbr>细节。</span></li><li><span class="mp-tip-lead">用<wbr>蒙<wbr>版<wbr>时<wbr>把<wbr>区域<wbr>和<wbr>目的<wbr>说清楚</span><span class="mp-tip-desc"><wbr>哪<wbr>一块<wbr>要<wbr>改、<wbr>改成什么<wbr>样，<wbr>其余区域会<wbr>原样<wbr>保留。</span></li><li><span class="mp-tip-lead">画面<wbr>里<wbr>的<wbr>文字<wbr>用<wbr>引号<wbr>圈起来</span><span class="mp-tip-desc"><wbr>把<wbr>要<wbr>出现<wbr>的<wbr>文字<wbr>放进<wbr>引号，<wbr>说明位置<wbr>和<wbr>字体<wbr>感觉，<wbr>生僻词<wbr>或品牌<wbr>名<wbr>可以<wbr>逐字母拼给<wbr>它。</span></li></ul>
     </div>
     <div class="mp-col-stack">
       <div class="mp-prompt-card">
-  <p class="mp-prompt-title">可直接套用的提示词模板 <span class="mp-prompt-meta">· 文生图</span></p>
+  <p class="mp-prompt-title">可直接套用<wbr>的<wbr>提示<wbr>词模板 <span class="mp-prompt-meta">· 文生<wbr>图</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-gpt-image-2-5-sunburst-1">基于上一张运动水壶产品图改图：只把瓶身颜色从黑色改成珊瑚橙色。瓶盖颜色、标签文字"HYDRO PRO"的
 位置、字体、大小，以及打光、投影、拍摄角度、背景，全部保持不变。</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-gpt-image-2-5-sunburst-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-gpt-image-2-5-sunburst-1"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
       
@@ -674,58 +674,58 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="mp-two-col">
     <article class="mp-price-col" data-model-price-table data-checked="2026-12-12" data-board="model.price-table">
   <div class="mp-sec-head"><h2 id="price">多少钱</h2></div>
-  <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">规格</th><th scope="col">单价（预估）</th></tr></thead><tbody><tr><th scope="row">图片输出（Token）</th><td>$24.00 / 1M tokens</td></tr><tr><th scope="row">1K 低质量预估</th><td>$0.0047 / 张</td></tr></tbody></table></div>
-  <p class="mp-price-note">APIMart 公开价，预估，核对于 2026-12-12。 <a href="/tools/ai-video-cost-calculator">算一整条片子 →</a></p>
+  <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">规格</th><th scope="col">单价<wbr>（预估）</th></tr></thead><tbody><tr><th scope="row">图片<wbr>输出<wbr>（Token）</th><td>$24.00 / 1M tokens</td></tr><tr><th scope="row">1K 低质量<wbr>预估</th><td>$0.0047 / 张</td></tr></tbody></table></div>
+  <p class="mp-price-note">APIMart 公开<wbr>价，<wbr>预估，<wbr>核对于 2026-12-<wbr>12。 <a href="/tools/ai-video-cost-calculator">算<wbr>一<wbr>整<wbr>条片子 →</a></p>
 </article>
     <div class="mp-caution-col" data-board="model.cautions">
   <p class="mp-caution-head">要注意</p>
-  <ul class="mp-caution-list"><li>几个极端画幅只能出 1K：27:16 / 16:27 / 9:8 / 8:9 这四种比例不支持 2K、4K。</li><li>不是所有比例都能上到最高分辨率：选比例前要留意该比例实际能选的分辨率档位。</li><li>透明背景需要显式声明：不设置 background 参数不会自动给透明底，要透明底必须自己指定 transparent 并搭配 PNG/WebP 格式。</li></ul>
+  <ul class="mp-caution-list"><li>几个<wbr>极端画幅<wbr>只能<wbr>出 1K：<wbr>27<wbr>:<wbr>16 / 16:<wbr>27 / 9:8 / 8:9 这<wbr>四种<wbr>比例不<wbr>支持 2K、<wbr>4K。</li><li>不是<wbr>所有<wbr>比例<wbr>都能<wbr>上到<wbr>最高<wbr>分辨率：<wbr>选比例前<wbr>要<wbr>留意<wbr>该<wbr>比例实际<wbr>能<wbr>选<wbr>的<wbr>分辨<wbr>率<wbr>档位。</li><li>透明<wbr>背景<wbr>需要<wbr>显式<wbr>声明：<wbr>不设置 background 参数<wbr>不会<wbr>自动给<wbr>透明底，<wbr>要透明底<wbr>必须<wbr>自己<wbr>指定 transparent 并搭配 PNG/WebP 格式。</li></ul>
 </div>
   </div>
 </section>
 <section class="mp-sec" aria-labelledby="details" data-board="model.details">
   
   <details class="mp-details-box">
-    <summary><span id="details">详细介绍（完整参数表与使用说明）</span></summary>
+    <summary><span id="details">详细介绍<wbr>（完整<wbr>参数表<wbr>与<wbr>使用<wbr>说明）</span></summary>
     <div class="mp-details-body">
       <div>
-        <p class="spec-head">在 Nomi 里能用的能力</p>
-        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生图</span><span>改图</span></dd></div><div><dt>参考素材</dt><dd><span>参考图 16</span></dd></div><div><dt>清晰度</dt><dd><span>1K</span><span>2K</span><span>4K</span></dd></div><div><dt>画幅</dt><dd><span>自适应</span><span>1:1</span><span>3:2</span><span>2:3</span><span>4:3</span><span>3:4</span><span>16:9</span><span>9:16</span><span>21:9</span><span>27:16</span><span>16:27</span><span>9:8</span><span>8:9</span><span>5:4</span><span>4:5</span><span>2:1</span><span>1:2</span><span>9:21</span><span>3:1</span><span>1:3</span></dd></div><div><dt>哪几家能接</dt><dd><span>Kie.ai</span><span>APIMart</span></dd></div></dl>
-        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+        <p class="spec-head">在 Nomi 里<wbr>能用<wbr>的<wbr>能力</p>
+        <dl class="spec-rows"><div><dt>能<wbr>做</dt><dd><span>文生<wbr>图</span><span><wbr>改图</span></dd></div><div><dt>参考素材</dt><dd><span>参考图 16</span></dd></div><div><dt>清晰度</dt><dd><span>1K</span><span>2K</span><span>4K</span></dd></div><div><dt>画幅</dt><dd><span>自适应</span><span><wbr>1:<wbr>1</span><span>3:<wbr>2</span><span>2:<wbr>3</span><span>4<wbr>:<wbr>3</span><span>3<wbr>:<wbr>4</span><span>16:<wbr>9</span><span>9:<wbr>16</span><span>21:<wbr>9</span><span>27<wbr>:<wbr>16</span><span>16:<wbr>27</span><span>9:8</span><span>8:<wbr>9</span><span>5:<wbr>4</span><span>4:<wbr>5</span><span>2:<wbr>1</span><span>1:<wbr>2</span><span>9:<wbr>21</span><span>3:<wbr>1</span><span>1:<wbr>3</span></dd></div><div><dt>哪<wbr>几家<wbr>能<wbr>接</dt><dd><span>Kie.ai</span><span>APIMart</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已<wbr>接入<wbr>的<wbr>几家<wbr>取<wbr>并集；<wbr>各家<wbr>支持<wbr>的<wbr>清晰度<wbr>和<wbr>参数<wbr>不完全<wbr>一样，<wbr>以软件<wbr>里<wbr>模型框<wbr>显示<wbr>的<wbr>为准。</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="新在哪">新在哪</h2>
+          <h2 id="新在哪">新<wbr>在<wbr>哪</h2>
 <ul>
-<li><strong>2.5 代里的&quot;精修&quot;档</strong>：2026-09-08 上线，官方定位是&quot;生成和改图能力最强的模型&quot;，主打广告成片、量产素材这类要求精细的场景；和更快的 Flare 是并列产品线，不是同一款的高低档。</li>
-<li><strong>质量档位多了两级</strong>：quality 参数新增 xhigh、max（加上原有 low/medium/high/auto 共 6 档），这两档是 2.5 才有，上一代 GPT Image 2 不支持。</li>
-<li><strong>官方把它定位成适合多轮细节编辑</strong>：一次改图最多带 16 张参考图，改完一版接着往下改也不容易跑偏。</li>
-<li><strong>支持蒙版局部重绘</strong>：给一张带透明通道的蒙版图，就能只改指定区域，其余原样保留。</li>
+<li><strong>2.5 代里<wbr>的<wbr>&quot;精<wbr>修&quot;档</strong>：<wbr>2026-09-08 上线，<wbr>官方定位<wbr>是<wbr>&quot;生成<wbr>和<wbr>改图<wbr>能力<wbr>最强<wbr>的<wbr>模型<wbr>&quot;，<wbr>主打广告<wbr>成片、<wbr>量产素材这类<wbr>要求<wbr>精细<wbr>的<wbr>场景；<wbr>和<wbr>更快<wbr>的 Flare 是<wbr>并列<wbr>产品线，<wbr>不是<wbr>同一款<wbr>的<wbr>高低档。</li>
+<li><strong>质量<wbr>档位<wbr>多<wbr>了<wbr>两级</strong>：<wbr>quality 参数新增 xhigh、<wbr>max<wbr>（加上<wbr>原有 low/medium/high/auto 共 6 档），<wbr>这<wbr>两档<wbr>是 2.5 才有，<wbr>上<wbr>一代 GPT Image 2 不<wbr>支持。</li>
+<li><strong>官方把<wbr>它<wbr>定位<wbr>成适合<wbr>多<wbr>轮细节<wbr>编辑</strong>：<wbr>一次<wbr>改图<wbr>最多<wbr>带 16 张<wbr>参考图，<wbr>改完<wbr>一<wbr>版<wbr>接着<wbr>往下<wbr>改<wbr>也不容易<wbr>跑偏。</li>
+<li><strong>支持<wbr>蒙<wbr>版局部重绘</strong>：<wbr>给<wbr>一张<wbr>带透明<wbr>通道<wbr>的<wbr>蒙<wbr>版<wbr>图，<wbr>就能<wbr>只改<wbr>指定<wbr>区域，<wbr>其余<wbr>原样<wbr>保留。</li>
 </ul>
-<h2 id="适合做什么">适合做什么</h2>
+<h2 id="适合做什么">适合<wbr>做<wbr>什么</h2>
 <ul>
-<li>要上线的成片：广告图、正式商品图这类对细节和精度要求高的最终交付物。</li>
-<li>需要反复打磨的多轮改图：先出一版，再一步步调局部细节，风格和构图能稳定保持不跑偏。</li>
-<li>用蒙版做局部替换：比如只换产品图里的某个区域或元素，其余部分保持原样。</li>
+<li>要<wbr>上线<wbr>的<wbr>成片：<wbr>广告图、<wbr>正式<wbr>商品<wbr>图<wbr>这类<wbr>对<wbr>细节<wbr>和<wbr>精度<wbr>要求高<wbr>的<wbr>最终<wbr>交付物。</li>
+<li>需要<wbr>反复<wbr>打磨<wbr>的<wbr>多轮<wbr>改图：<wbr>先出<wbr>一版，<wbr>再一步步<wbr>调局部细节，<wbr>风格<wbr>和<wbr>构图<wbr>能<wbr>稳定<wbr>保持<wbr>不跑偏。</li>
+<li>用<wbr>蒙版<wbr>做<wbr>局部替换：<wbr>比如只<wbr>换<wbr>产品<wbr>图里<wbr>的<wbr>某个<wbr>区域<wbr>或<wbr>元素，<wbr>其余部分<wbr>保持<wbr>原样。</li>
 </ul>
-<h2 id="提示词要点">提示词要点</h2>
+<h2 id="提示词要点">提示<wbr>词<wbr>要点</h2>
 <ul>
-<li><strong>先确认是不是真的需要这一档</strong>：官方指南建议——质量要求高、要精修就用 Sunburst；如果对速度更在意，可以拿同样的输入去 Flare 上试一下，看效果是否也够用。</li>
-<li><strong>改图时把&quot;改哪里&quot;和&quot;要保持的&quot;分开写</strong>：格式建议是&quot;只改 X&quot;，然后单独列出要保持不变的东西——身份、结构、布局、光线、文字标签。</li>
-<li><strong>多轮改图一步步来</strong>：把上一次生成的图当这一次的输入，一次只提一个修改要求，并重复一遍要保持不变的细节。</li>
-<li><strong>用蒙版时把区域和目的说清楚</strong>：哪一块要改、改成什么样，其余区域会原样保留。</li>
-<li><strong>画面里的文字用引号圈起来</strong>：把要出现的文字放进引号，说明位置和字体感觉，生僻词或品牌名可以逐字母拼给它。</li>
-<li><strong>写实感需要明说</strong>：想要照片质感就写 photorealistic，并描述取景、材质、光线细节。</li>
+<li><strong>先<wbr>确认<wbr>是不是<wbr>真的<wbr>需要<wbr>这<wbr>一档</strong>：<wbr>官方指南<wbr>建议——<wbr>质量<wbr>要求<wbr>高、<wbr>要<wbr>精修就用 Sunburst；<wbr>如果<wbr>对<wbr>速度<wbr>更<wbr>在意，<wbr>可以<wbr>拿<wbr>同样<wbr>的<wbr>输入<wbr>去 Flare 上试<wbr>一下，<wbr>看效果<wbr>是否<wbr>也<wbr>够用。</li>
+<li><strong>改图<wbr>时<wbr>把<wbr>&quot;<wbr>改哪里<wbr>&quot;<wbr>和<wbr>&quot;要<wbr>保持<wbr>的<wbr>&quot;分开<wbr>写</strong>：<wbr>格式<wbr>建议<wbr>是<wbr>&quot;只<wbr>改 X&quot;，<wbr>然后<wbr>单独列出要<wbr>保持<wbr>不变<wbr>的<wbr>东西——<wbr>身份、<wbr>结构、<wbr>布局、<wbr>光线、<wbr>文字<wbr>标签。</li>
+<li><strong>多轮<wbr>改图<wbr>一步步来</strong>：<wbr>把<wbr>上<wbr>一次<wbr>生成<wbr>的<wbr>图当<wbr>这<wbr>一次<wbr>的<wbr>输入，<wbr>一次<wbr>只提<wbr>一个<wbr>修改<wbr>要求，<wbr>并<wbr>重复<wbr>一遍<wbr>要<wbr>保持<wbr>不变<wbr>的<wbr>细节。</li>
+<li><strong>用<wbr>蒙<wbr>版<wbr>时<wbr>把<wbr>区域<wbr>和<wbr>目的<wbr>说清楚</strong>：<wbr>哪<wbr>一块<wbr>要<wbr>改、<wbr>改成什么<wbr>样，<wbr>其余区域会<wbr>原样<wbr>保留。</li>
+<li><strong>画面<wbr>里<wbr>的<wbr>文字<wbr>用<wbr>引号<wbr>圈<wbr>起来</strong>：<wbr>把<wbr>要<wbr>出现<wbr>的<wbr>文字<wbr>放进<wbr>引号，<wbr>说明位置<wbr>和<wbr>字体<wbr>感觉，<wbr>生僻词<wbr>或品牌<wbr>名<wbr>可以<wbr>逐字母拼给<wbr>它。</li>
+<li><strong>写实感需要<wbr>明说</strong>：<wbr>想要<wbr>照片<wbr>质感就<wbr>写 photorealistic，<wbr>并<wbr>描述<wbr>取景、<wbr>材质、<wbr>光线<wbr>细节。</li>
 </ul>
 <pre><code class="language-text">基于上一张运动水壶产品图改图：只把瓶身颜色从黑色改成珊瑚橙色。瓶盖颜色、标签文字&quot;HYDRO PRO&quot;的
 位置、字体、大小，以及打光、投影、拍摄角度、背景，全部保持不变。
 </code></pre>
 <h2 id="已知限制">已知限制</h2>
 <ul>
-<li><strong>几个极端画幅只能出 1K</strong>：27:16 / 16:27 / 9:8 / 8:9 这四种比例不支持 2K、4K。</li>
-<li><strong>不是所有比例都能上到最高分辨率</strong>：选比例前要留意该比例实际能选的分辨率档位。</li>
-<li><strong>透明背景需要显式声明</strong>：不设置 background 参数不会自动给透明底，要透明底必须自己指定 transparent 并搭配 PNG/WebP 格式。</li>
+<li><strong>几个<wbr>极端画幅<wbr>只能<wbr>出 1K</strong>：<wbr>27<wbr>:<wbr>16 / 16:<wbr>27 / 9:8 / 8:9 这<wbr>四种<wbr>比例不<wbr>支持 2K、<wbr>4K。</li>
+<li><strong>不是<wbr>所有<wbr>比例<wbr>都能<wbr>上到<wbr>最高<wbr>分辨率</strong>：<wbr>选比例前<wbr>要<wbr>留意<wbr>该<wbr>比例实际<wbr>能<wbr>选<wbr>的<wbr>分辨<wbr>率<wbr>档位。</li>
+<li><strong>透明<wbr>背景<wbr>需要<wbr>显式<wbr>声明</strong>：<wbr>不设置 background 参数<wbr>不会<wbr>自动给<wbr>透明底，<wbr>要透明底<wbr>必须<wbr>自己<wbr>指定 transparent 并搭配 PNG/WebP 格式。</li>
 </ul>
 
         </article>
@@ -737,8 +737,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
   <div class="mp-band-inner">
     <div class="mp-band-copy">
-      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里用 GPT Image 2.5 Sunburst 做一条片子</h2>
-      <p class="mp-band-sub">下载 → 填 APIMart Key → 在画布里选 GPT Image 2.5 Sunburst。开源，不收订阅费。</p>
+      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里<wbr>用 GPT Image 2.5 Sunburst 做<wbr>一条<wbr>片子</h2>
+      <p class="mp-band-sub">下载 → 填 APIMart Key → 在<wbr>画布<wbr>里<wbr>选 GPT Image 2.5 Sunburst。<wbr>开源，<wbr>不收订阅费。</p>
     </div>
     <div class="mp-band-actions">
       <a class="mp-pill is-primary" data-download-nomi href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 macOS 版</a>
@@ -746,10 +746,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst" target="_blank" rel="noreferrer">GPT-Image-2.5 Sunburst 模型文档（OpenAI 官方 API 文档）</a> · <a href="https://developers.openai.com/api/docs/guides/image-prompting" target="_blank" rel="noreferrer">图像提示词指南（OpenAI 官方 API 文档）</a> · <a href="https://docs.kie.ai/market/gpt/gpt-image-2-5-sunburst-text-to-image.md" target="_blank" rel="noreferrer">GPT Image 2.5 Sunburst 文生图接口文档（Kie.ai）</a> · <a href="https://docs.apimart.ai/en/api-reference/images/gpt-image-2.5/generation.md" target="_blank" rel="noreferrer">GPT Image 2.5 接口文档（APIMart，同时覆盖 Flare 和 Sunburst）</a> · <a href="https://apimart.ai/zh/model/gpt-image-2-5-sunburst" target="_blank" rel="noreferrer">APIMart 模型价格页</a> · <a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">AA-Image-T2I v2.1</a> · <a href="https://artificialanalysis.ai/image/leaderboard/editing" target="_blank" rel="noreferrer">AA-Image-Editing v2.1</a> · <a href="https://github.com/ZeroLu/awesome-gpt-image" target="_blank" rel="noreferrer">ZeroLu/awesome-gpt-image</a> · 各作品原帖。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处<wbr>（核对于 2026-12-12）：<a href="https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst" target="_blank" rel="noreferrer"><wbr>GPT-Image-2.5 Sunburst 模型<wbr>文档<wbr>（OpenAI 官方 API 文档）</a> · <a href="https://developers.openai.com/api/docs/guides/image-prompting" target="_blank" rel="noreferrer">图像<wbr>提示<wbr>词<wbr>指南<wbr>（OpenAI 官方 API 文档）</a> · <a href="https://docs.kie.ai/market/gpt/gpt-image-2-5-sunburst-text-to-image.md" target="_blank" rel="noreferrer">GPT Image 2.5 Sunburst 文生<wbr>图<wbr>接口<wbr>文档<wbr>（Kie.ai）</a> · <a href="https://docs.apimart.ai/en/api-reference/images/gpt-image-2.5/generation.md" target="_blank" rel="noreferrer">GPT Image 2.5 接口文档<wbr>（APIMart，<wbr>同时<wbr>覆盖 Flare 和 Sunburst）</a> · <a href="https://apimart.ai/zh/model/gpt-image-2-5-sunburst" target="_blank" rel="noreferrer">APIMart 模型<wbr>价格页</a> · <a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">AA-Image-T2I v2.1</a> · <a href="https://artificialanalysis.ai/image/leaderboard/editing" target="_blank" rel="noreferrer">AA-Image-Editing v2.1</a> · <a href="https://github.com/ZeroLu/awesome-gpt-image" target="_blank" rel="noreferrer">ZeroLu/awesome-gpt-image</a> · 各作品原帖。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
-  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>
+  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费<wbr>下载</a>
   <a class="mp-phone-gh" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
 </div>
 </main>
@@ -759,12 +759,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -776,23 +776,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

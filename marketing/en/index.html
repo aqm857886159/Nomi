@@ -76,7 +76,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -294,7 +294,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 <main id="main">
 <section class="hero" id="top">
   <div class="wrap">
-    <p class="eyebrow">OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS</p>
+    <p class="eyebrow">OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS</p>
     <h1><span class="title-line">Pro-grade AI video canvas.</span><span class="title-line">No subscription.</span></h1>
     <p class="lede">Connect your own relay, API key or local ComfyUI, go from script to finished film in one place, and pay only the model provider you choose.</p>
     <div class="hero-actions">
@@ -306,7 +306,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 </section>
 <section class="film-slot" id="film" aria-label="Film">
   <div class="wrap">
-    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-en.webp" alt="The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop-en.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-en.mp4" aria-label="Watch 90s full film (with sound)"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">Watch 90s full film (with sound)</span></a></div><div class="film-bar" data-film-bar><span class="film-bar-meta">01:30 · Full sound</span><a class="film-direct" href="/assets/video/nomi-promo-en.mp4">Open MP4 directly ↗</a></div>
+    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-en.webp" alt="The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop-en.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-en.mp4" aria-label="Watch 90s full film (with sound)"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">Watch 90s full film (with sound)</span></a></div><div class="film-bar" data-film-bar><span class="film-bar-meta">01:30 · Full sound</span><a class="film-direct" href="/assets/video/nomi-promo-en.mp4">Open MP4 directly ↗</a></div>
   </div>
 </section>
 <section class="block" id="price" aria-labelledby="price-title">
@@ -318,7 +318,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <figure class="shot"><img src="/assets/home-2026-12-07/price-en.webp" alt="Real UI: the cost estimate next to the send button" width="1240" height="1000" loading="lazy" decoding="async" /></figure>
     </div>
     <div><div class="price-table" data-price-table data-checked="2026-12-12">
-  <div class="price-scroll"><table><caption class="visually-hidden">The same models: official price vs APIMart price</caption><thead><tr><th scope="col">Model</th><th scope="col">Official</th><th scope="col">APIMart price</th></tr></thead><tbody><tr><th scope="row">Kling 3.0 · 720p silent<span class="price-unit">per second</span></th><td class="price-official"><s>$0.084</s></td><td class="price-apimart">$0.0672</td></tr><tr><th scope="row">Kling 3.0 · 1080p silent<span class="price-unit">per second</span></th><td class="price-official"><s>$0.112</s></td><td class="price-apimart">$0.0896</td></tr><tr><th scope="row">Nano Banana Pro · 1K / 2K<span class="price-unit">per image</span></th><td class="price-official"><s>$0.134</s></td><td class="price-apimart">$0.1072</td></tr><tr><th scope="row">Nano Banana Pro · 4K<span class="price-unit">per image</span></th><td class="price-official"><s>$0.24</s></td><td class="price-apimart">$0.192</td></tr><tr><th scope="row">GPT Image 2 · image output<span class="price-unit">per 1M tokens</span></th><td class="price-official"><s>$30.00</s></td><td class="price-apimart">$24.00</td></tr></tbody></table></div>
+  <div class="price-scroll"><table><caption class="visually-hidden">The same models: official price vs APIMart price</caption><thead><tr><th scope="col">Model</th><th scope="col">Official</th><th scope="col">APIMart price</th></tr></thead><tbody><tr><th scope="row">Kling 3.0 · 720p silent<span class="price-unit">per second</span></th><td class="price-official"><s>$0.084</s></td><td class="price-apimart">$0.0672</td></tr><tr><th scope="row">Kling 3.0 · 1080p silent<span class="price-unit">per second</span></th><td class="price-official"><s>$0.112</s></td><td class="price-apimart">$0.0896</td></tr><tr><th scope="row">Nano Banana Pro · 1K / 2K<span class="price-unit">per image</span></th><td class="price-official"><s>$0.134</s></td><td class="price-apimart">$0.1072</td></tr><tr><th scope="row">Nano Banana Pro · 4K<span class="price-unit">per image</span></th><td class="price-official"><s>$0.24</s></td><td class="price-apimart">$0.192</td></tr><tr><th scope="row">GPT Image 2 · image output<span class="price-unit">per 1M tokens</span></th><td class="price-official"><s>$30.00</s></td><td class="price-apimart">$24.00</td></tr></tbody></table></div>
   <p class="price-note">APIMart pricing page · 2026-12-12 · official prices checked against vendors’ public pricing; amounts are estimates.</p>
 </div><a class="more-link" href="/en/pricing">See full transparent pricing &amp; sources →</a></div>
   </div>
@@ -333,7 +333,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     <div class="ways">
       <article class="way" id="way-apimart"><h3>Built-in APIMart</h3><p>One key, stored encrypted on your computer.</p><img src="/assets/home-2026-12-07/apimart-en.webp" alt="Real UI: APIMart connected" width="1145" height="125" loading="lazy" decoding="async" /></article>
       <article class="way" id="way-custom"><h3>Relays and custom APIs</h3><p>Any OpenAI-compatible endpoint: add its URL and key to connect.</p><img src="/assets/home-2026-12-07/custom-en.webp" alt="Real UI: local and custom connection options" width="1165" height="545" loading="lazy" decoding="async" /></article>
-      <article class="way" id="way-comfyui"><h3>Local or cloud ComfyUI</h3><p>Import your own workflows, no key needed.</p><a class="repo-box" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer" aria-label="Nomi on GitHub">github.com/aqm857886159/Nomi · AGPL-3.0</a></article>
+      <article class="way" id="way-comfyui"><h3>Local or cloud ComfyUI</h3><p>Import your own workflows, no key needed.</p><a class="repo-box" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer" aria-label="Nomi on GitHub">github.com/aqm857886159/Nomi · AGPL-3.0</a></article>
     </div>
   </div>
 </section>
@@ -347,7 +347,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     <div class="demo-canvas" data-demo-canvas>
     <div class="demo-topbar">
       <div>
-        <p class="demo-eyebrow">INTERACTIVE CANVAS DEMO · ZERO COST</p>
+        <p class="demo-eyebrow">INTERACTIVE CANVAS DEMO · ZERO COST</p>
         <p class="demo-title">Select or drag a shot node to inspect its prompt, switch models, and preview the estimate before running</p>
       </div>
       <button class="button quiet small demo-reset" type="button" data-demo-reset>Reset layout</button>
@@ -356,17 +356,17 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <button class="demo-node active" type="button" data-demo-node data-node-id="shot-1" data-default-model="kling-3-720p" data-duration="5" data-mode="Image to video · 5s" data-prompt="Dusk brick alley, an abandoned little robot leaning by the wall, warm chest light pulsing gently" aria-pressed="true">
         <span class="demo-node-head"><span class="demo-node-tag">Shot 01</span><span class="demo-node-title">Robot in the alley</span></span>
         <img src="/assets/home-2026-12-07/shot-1.webp" alt="Shot 1: Robot in the alley" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-foot">Image to video · 5s</span>
+        <span class="demo-node-foot">Image to video · 5s</span>
       </button>
       <button class="demo-node" type="button" data-demo-node data-node-id="shot-2" data-default-model="nano-banana-pro-2k" data-duration="1" data-mode="Keyframe · 1K/2K" data-prompt="A boy with a backpack crouching down, smiling at the small robot on the ground, soft cinematic backlight" aria-pressed="false">
         <span class="demo-node-head"><span class="demo-node-tag">Shot 02</span><span class="demo-node-title">Boy finds the robot</span></span>
         <img src="/assets/home-2026-12-07/shot-2.webp" alt="Shot 2: Boy finds the robot" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-foot">Keyframe · 1K/2K</span>
+        <span class="demo-node-foot">Keyframe · 1K/2K</span>
       </button>
       <button class="demo-node" type="button" data-demo-node data-node-id="shot-3" data-default-model="kling-3-1080p" data-duration="5" data-mode="Text to video · 5s" data-prompt="Boy carrying the small robot down a leaf-covered cobblestone street at sunset, back view, streetlamps lighting up" aria-pressed="false">
         <span class="demo-node-head"><span class="demo-node-tag">Shot 03</span><span class="demo-node-title">Carrying it home</span></span>
         <img src="/assets/home-2026-12-07/shot-3.webp" alt="Shot 3: Carrying it home" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-foot">Text to video · 5s</span>
+        <span class="demo-node-foot">Text to video · 5s</span>
       </button>
     </div>
     <div class="demo-composer">
@@ -377,9 +377,9 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <div class="demo-bar">
         <label class="demo-field">
           <span class="visually-hidden">Model</span>
-          <select class="demo-select" data-demo-model aria-label="Model"><option value="kling-3-720p" selected>Kling 3.0 · 720p silent</option><option value="kling-3-1080p">Kling 3.0 · 1080p silent</option><option value="nano-banana-pro-2k">Nano Banana Pro · 1K / 2K</option><option value="nano-banana-pro-4k">Nano Banana Pro · 4K</option><option value="gpt-image-2-output">GPT Image 2 · image output</option></select>
+          <select class="demo-select" data-demo-model aria-label="Model"><option value="kling-3-720p" selected>Kling 3.0 · 720p silent</option><option value="kling-3-1080p">Kling 3.0 · 1080p silent</option><option value="nano-banana-pro-2k">Nano Banana Pro · 1K / 2K</option><option value="nano-banana-pro-4k">Nano Banana Pro · 4K</option><option value="gpt-image-2-output">GPT Image 2 · image output</option></select>
         </label>
-        <span class="demo-chip" data-demo-mode>Image to video · 5s</span>
+        <span class="demo-chip" data-demo-mode>Image to video · 5s</span>
         <span class="demo-capsule" data-demo-capsule title="Estimated at APIMart public rate (2026-12-12); actual provider billing applies">Est. shown before run (see 01 / Price)</span>
         <button class="button primary small demo-generate" type="button" data-demo-generate>Generate shot ↑</button>
       </div>
@@ -404,7 +404,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -455,9 +455,9 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <a href="#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="author-dialog" aria-labelledby="author-title">
@@ -466,7 +466,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 </dialog>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -475,7 +475,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

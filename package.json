@@ -362,6 +362,7 @@
     "@xyflow/react": "13.1.0",
     "ajv": "8.20.0",
     "autoprefixer": "^10.5.0",
+    "budoux": "^0.10.5",
     "clsx": "^2.1.1",
     "dependency-cruiser": "18.2.0",
     "diff": "8.0.4",

@@ -3,15 +3,8 @@
   "entries": {
     "/en/docs/mcp/connect-clients.html|1440|span.astro-ukqbcvit|need": "Starlight 上一页/下一页链接的结构是「Next<br>标题」，带强制断行的块 Chromium 不做 balance；来自 Astro 主题组件，不在官网生成器里",
     "/en/docs/mcp/connect-clients.html|390|span.astro-ukqbcvit|need": "Starlight 上一页/下一页链接的结构是「Next<br>标题」，带强制断行的块 Chromium 不做 balance；来自 Astro 主题组件，不在官网生成器里",
-    "/en/docs/mcp/verify-and-troubleshoot.html|390|td.|card": "文档表格的窄栏（390px 下列宽约 5 个字）：列宽由旁边的长列决定，balance 救不了；教程正文不改字",
     "/en/docs/start/first-project.html|1024|span.astro-ukqbcvit|begin": "Starlight 上一页/下一页链接的结构是「Next<br>标题」，带强制断行的块 Chromium 不做 balance；来自 Astro 主题组件，不在官网生成器里",
     "/en/docs/start/first-project.html|1440|span.astro-ukqbcvit|need": "Starlight 上一页/下一页链接的结构是「Next<br>标题」，带强制断行的块 Chromium 不做 balance；来自 Astro 主题组件，不在官网生成器里",
-    "/en/docs/start/first-project.html|390|span.astro-ukqbcvit|need": "Starlight 上一页/下一页链接的结构是「Next<br>标题」，带强制断行的块 Chromium 不做 balance；来自 Astro 主题组件，不在官网生成器里",
-    "/en/skills/director-art-design.html|1024|td.|级）": "技能正文表格的窄栏：「（Arcane 级）」里英文词不可断、列宽由旁边的长列决定，换行规则救不了；技能正文不改字",
-    "/en/skills/director-art-design.html|1440|td.|级）": "技能正文表格的窄栏：「（Arcane 级）」里英文词不可断、列宽由旁边的长列决定，换行规则救不了；技能正文不改字",
-    "/en/skills/director-art-design.html|390|td.|级）": "技能正文表格的窄栏：「（Arcane 级）」里英文词不可断、列宽由旁边的长列决定，换行规则救不了；技能正文不改字",
-    "/skills/director-art-design.html|1024|td.|级）": "技能正文表格的窄栏：「（Arcane 级）」里英文词不可断、列宽由旁边的长列决定，换行规则救不了；技能正文不改字",
-    "/skills/director-art-design.html|1440|td.|级）": "技能正文表格的窄栏：「（Arcane 级）」里英文词不可断、列宽由旁边的长列决定，换行规则救不了；技能正文不改字",
-    "/skills/director-art-design.html|390|td.|级）": "技能正文表格的窄栏：「（Arcane 级）」里英文词不可断、列宽由旁边的长列决定，换行规则救不了；技能正文不改字"
+    "/en/docs/start/first-project.html|390|span.astro-ukqbcvit|need": "Starlight 上一页/下一页链接的结构是「Next<br>标题」，带强制断行的块 Chromium 不做 balance；来自 Astro 主题组件，不在官网生成器里"
   }
 }

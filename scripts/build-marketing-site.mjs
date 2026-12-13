@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { phraseBreakHtml } from './marketing/phrase-breaks.mjs'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
@@ -50,7 +51,7 @@ assertFeaturesParity()
 // 生成物：首页、快速上手、三个库（数据来自 marketing/data/site-data.json），各一中一英，外加官网静态音视频精确字节表。
 // 「官网有哪些页面」只有一份 owner：marketing/pages.mjs 的 sitePages()（站点地图也读它，见 build-marketing-sitemap.mjs）。
 const siteData = loadSiteData()
-const allOutputs = renderSiteOutputs(siteData, runtimeFacts)
+const allOutputs = renderSiteOutputs(siteData, runtimeFacts).map((output) => (output.relativePath.endsWith('.html') && typeof output.contents === 'string' ? { ...output, contents: phraseBreakHtml(output.contents) } : output))
 // 教程站页面（prebuilt）由 build-marketing-docs.mjs 写盘、由 --check 的 docs 构建核对；这里只把它们算进「应有页面」，不重写。
 const liteYtDir = path.join(root, 'node_modules/lite-youtube-embed/src')
 const outputs = [

@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#directing">Directing</a></li><li><span aria-current="page">Cinematography</span></li></ol></nav>
-    <p class="eyebrow">Skills · Directing</p>
+    <p class="eyebrow">Skills · Directing</p>
     <h1 class="display lib-title"><span>Cinematography</span></h1>
     <p class="lede">Choose framing, camera motion and lighting to support a scene.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,214 +555,214 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#两条铁律-先记这个">两条铁律（先记这个）</a></li><li><a href="#景别-心理距离">景别 = 心理距离</a></li><li><a href="#构图规则">构图规则</a></li><li><a href="#运镜的情绪语言">运镜的情绪语言</a></li><li><a href="#视觉叙事-机位即立场">视觉叙事（机位即立场）</a></li><li><a href="#走位-机位-焦点-一条因果链">走位 → 机位 → 焦点：一条因果链</a></li><li><a href="#摄影技法-提示词里的-摄影师语言">摄影技法（提示词里的「摄影师语言」）</a></li><li><a href="#给运镜注入灵魂-三个控制器">给运镜注入灵魂（三个控制器）</a></li><li><a href="#经典复合镜头-速查">经典复合镜头（速查）</a></li><li><a href="#沉浸式-fpv-pov-要点">沉浸式：FPV / POV 要点</a></li><li><a href="#转场-后期为主-但要在-prompt-层预埋">转场（后期为主，但要在 prompt 层预埋）</a></li><li><a href="#别点模型做不到的事-能力边界">别点模型做不到的事（能力边界）</a></li><li><a href="#落进-shot-的-prompt-时">落进 shot 的 prompt 时</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#两条铁律-先记这个">两条<wbr>铁律<wbr>（先<wbr>记<wbr>这个）</a></li><li><a href="#景别-心理距离">景别 = 心理距离</a></li><li><a href="#构图规则">构图<wbr>规则</a></li><li><a href="#运镜的情绪语言">运镜<wbr>的<wbr>情绪<wbr>语言</a></li><li><a href="#视觉叙事-机位即立场">视觉叙事<wbr>（机位<wbr>即立场）</a></li><li><a href="#走位-机位-焦点-一条因果链">走位 → 机位 → 焦点：<wbr>一条<wbr>因果<wbr>链</a></li><li><a href="#摄影技法-提示词里的-摄影师语言">摄影技法<wbr>（提示<wbr>词<wbr>里<wbr>的<wbr>「摄影师<wbr>语言」）</a></li><li><a href="#给运镜注入灵魂-三个控制器">给<wbr>运镜<wbr>注入灵魂<wbr>（三个<wbr>控制器）</a></li><li><a href="#经典复合镜头-速查">经典复合镜头<wbr>（速查）</a></li><li><a href="#沉浸式-fpv-pov-要点">沉浸式：<wbr>FPV / POV 要点</a></li><li><a href="#转场-后期为主-但要在-prompt-层预埋">转场<wbr>（后期为<wbr>主，<wbr>但<wbr>要<wbr>在 prompt 层预埋）</a></li><li><a href="#别点模型做不到的事-能力边界">别点<wbr>模型<wbr>做不到<wbr>的<wbr>事<wbr>（能力边界）</a></li><li><a href="#落进-shot-的-prompt-时">落进 shot 的 prompt 时</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p>这是一份<strong>手艺知识库</strong>：把「导演想让观众感受到什么」翻译成具体的镜头选择，再落成 shot 的 prompt。Nomi 里每个视频 shot 都有一个 <code>prompt</code> 字段，在应用内经 Seedance / 可灵等模型直接生成——所以本文所有「翻译成提示词」指的都是<strong>这段 prompt 该怎么写</strong>，不是导出到别处。拆镜头 / 写 prompt 时通读一遍，要某块细节（打光表、运镜情绪表）时回来查对应小节。</p>
-<h2 id="两条铁律-先记这个">两条铁律（先记这个）</h2>
+      <article class="prose" lang="zh-CN"><p>这<wbr>是<wbr>一份<strong><wbr>手艺<wbr>知识库</strong>：<wbr>把<wbr>「导演想<wbr>让<wbr>观众<wbr>感受到<wbr>什么<wbr>」翻译<wbr>成<wbr>具体<wbr>的<wbr>镜头<wbr>选择，<wbr>再落成 shot 的 prompt。<wbr>Nomi 里<wbr>每个<wbr>视频 shot 都有<wbr>一个 <code>prompt</code> 字段，<wbr>在<wbr>应用<wbr>内经 Seedance / 可灵<wbr>等<wbr>模型<wbr>直接生成——<wbr>所以<wbr>本文<wbr>所有<wbr>「翻译成<wbr>提示<wbr>词<wbr>」指<wbr>的<wbr>都是<strong><wbr>这段 prompt 该<wbr>怎么<wbr>写</strong>，<wbr>不是<wbr>导出<wbr>到<wbr>别处。<wbr>拆镜头 / 写 prompt 时<wbr>通读<wbr>一遍，<wbr>要<wbr>某块<wbr>细节<wbr>（打光表、<wbr>运镜<wbr>情绪表）<wbr>时<wbr>回来<wbr>查<wbr>对应<wbr>小节。</p>
+<h2 id="两条铁律-先记这个">两条<wbr>铁律<wbr>（先<wbr>记<wbr>这个）</h2>
 <ul>
-<li><strong>镜头只为叙事和情绪服务，不为炫技。</strong> 运镜只有两个合法理由：叙事（交代空间 / 引导视线 / 传信息）和表达情绪（把角色心理外化）。想不出这个镜头在讲什么、传什么情绪，就说明它错了。</li>
-<li><strong>不动也是选择。</strong> 运镜的第一招是固定镜头——它让观众关注表演本身，也不破坏精心设计的构图。大部分叙事用「中景 + 平视 + 固定 / 慢推」就够了；特殊镜头是稀缺资源，用在最需要的地方。</li>
+<li><strong>镜头<wbr>只为<wbr>叙事<wbr>和<wbr>情绪<wbr>服务，<wbr>不为<wbr>炫技。</strong> 运镜<wbr>只有<wbr>两个<wbr>合法<wbr>理由：<wbr>叙事<wbr>（交代<wbr>空间 / 引导视线 / 传信息）<wbr>和<wbr>表达<wbr>情绪<wbr>（把<wbr>角色<wbr>心理外化）。<wbr>想不出<wbr>这个<wbr>镜头<wbr>在<wbr>讲<wbr>什么、<wbr>传什么<wbr>情绪，<wbr>就<wbr>说明<wbr>它<wbr>错<wbr>了。</li>
+<li><strong>不动<wbr>也是<wbr>选择。</strong> 运镜<wbr>的<wbr>第一<wbr>招<wbr>是<wbr>固定<wbr>镜头——<wbr>它<wbr>让<wbr>观众关注表演<wbr>本身，<wbr>也不<wbr>破坏<wbr>精心设计<wbr>的<wbr>构图。<wbr>大部分叙事<wbr>用<wbr>「中<wbr>景 + 平视 + 固定 / 慢推」<wbr>就够<wbr>了；<wbr>特殊镜头<wbr>是<wbr>稀缺资源，<wbr>用<wbr>在<wbr>最<wbr>需要<wbr>的<wbr>地方。</li>
 </ul>
 <h2 id="景别-心理距离">景别 = 心理距离</h2>
-<p>景别不是「拍多大」，而是<strong>导演替观众选择的心理距离</strong>：越近＝越亲密 / 越紧张，越远＝越客观 / 越疏离。切换景别＝改变观众与角色的关系。对话默认中景，情绪峰值才上近景 / 特写。</p>
+<p>景别<wbr>不是<wbr>「拍多大」，<wbr>而是<strong><wbr>导演<wbr>替<wbr>观众<wbr>选择<wbr>的<wbr>心理<wbr>距离</strong>：<wbr>越近＝越亲密 / 越紧张，<wbr>越远＝越客观 / 越疏离。<wbr>切换<wbr>景别＝<wbr>改变<wbr>观众<wbr>与<wbr>角色<wbr>的<wbr>关系。<wbr>对话<wbr>默认<wbr>中<wbr>景，<wbr>情绪<wbr>峰值才<wbr>上近景 / 特写。</p>
 <table>
 <thead>
 <tr>
 <th>景别</th>
 <th>画面</th>
-<th>信息功能</th>
+<th>信息<wbr>功能</th>
 <th>情绪</th>
-<th>典型时机</th>
+<th>典型<wbr>时机</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>极远景</td>
-<td>人几乎不可见，环境主导</td>
+<td>人<wbr>几乎<wbr>不可见，<wbr>环境<wbr>主导</td>
 <td>交代世界观 / 规模</td>
-<td>敬畏·孤独·史诗</td>
+<td>敬畏·<wbr>孤独·<wbr>史诗</td>
 <td>开场 / 结尾 / 段落过渡</td>
 </tr>
 <tr>
 <td>远景</td>
-<td>人可见但环境主导</td>
-<td>交代空间关系</td>
-<td>客观·旁观</td>
-<td>新场景首镜 / 动作交代</td>
+<td>人<wbr>可见<wbr>但<wbr>环境<wbr>主导</td>
+<td>交代<wbr>空间<wbr>关系</td>
+<td>客观·<wbr>旁观</td>
+<td>新场景<wbr>首镜 / 动作<wbr>交代</td>
 </tr>
 <tr>
 <td>全景</td>
-<td>人从头到脚完整</td>
-<td>展示形象 + 肢体语言</td>
-<td>中性·靠站姿走姿显性格</td>
-<td>角色出场 / 环境互动</td>
+<td>人<wbr>从头到<wbr>脚完整</td>
+<td>展示<wbr>形象 + 肢体<wbr>语言</td>
+<td>中性·<wbr>靠站姿<wbr>走姿显<wbr>性格</td>
+<td>角色<wbr>出场 / 环境<wbr>互动</td>
 </tr>
 <tr>
-<td>中景</td>
+<td>中<wbr>景</td>
 <td>腰部以上</td>
-<td>对话 / 日常互动</td>
-<td>亲切但保持距离</td>
-<td><strong>对话默认景别</strong></td>
+<td>对话 / 日常<wbr>互动</td>
+<td>亲切<wbr>但<wbr>保持<wbr>距离</td>
+<td><strong>对话<wbr>默认<wbr>景<wbr>别</strong></td>
 </tr>
 <tr>
-<td>中近景</td>
+<td>中<wbr>近景</td>
 <td>胸部以上</td>
 <td>表情 + 部分身体</td>
-<td>开始亲密·关注内心</td>
+<td>开始<wbr>亲密·<wbr>关注内心</td>
 <td>情绪升温</td>
 </tr>
 <tr>
 <td>近景</td>
-<td>面部充满画面</td>
+<td>面部<wbr>充满<wbr>画面</td>
 <td>读细微表情</td>
-<td>亲密·紧张·暴露内心</td>
-<td>情绪峰值 / 重要台词</td>
+<td>亲密·<wbr>紧张·<wbr>暴露内心</td>
+<td>情绪峰值 / 重要<wbr>台词</td>
 </tr>
 <tr>
 <td>极特写</td>
-<td>眼 / 唇 / 手指等细节</td>
+<td>眼 / 唇 / 手指<wbr>等细节</td>
 <td>强调关键细节</td>
-<td>压迫·窥探·不安</td>
-<td>关键物件 / 决定瞬间</td>
+<td>压迫·<wbr>窥探·<wbr>不安</td>
+<td>关键物件 / 决定<wbr>瞬间</td>
 </tr>
 </tbody></table>
-<p><strong>切换节奏</strong>：相邻镜头景别至少跳一级（中景→近景 OK；中景→中近景太近会「跳」）；跳得越大冲击越强（远景→极特写用在高潮）。<strong>景别逐渐收紧＝情绪升温</strong>（把观众拉进内心），<strong>逐渐放开＝情绪释放 / 疏离</strong>（把观众推出喘息）。</p>
-<h2 id="构图规则">构图规则</h2>
+<p><strong>切换<wbr>节奏</strong>：<wbr>相邻镜头<wbr>景别<wbr>至少<wbr>跳<wbr>一级<wbr>（中<wbr>景→近景 OK；<wbr>中<wbr>景→<wbr>中<wbr>近景<wbr>太近会<wbr>「跳」）；<wbr>跳得<wbr>越大冲击<wbr>越强<wbr>（远景→<wbr>极特写用<wbr>在<wbr>高潮）。<strong><wbr>景别<wbr>逐渐<wbr>收紧<wbr>＝情绪升温</strong><wbr>（把<wbr>观众拉进内心），<strong><wbr>逐渐<wbr>放开<wbr>＝情绪释放 / 疏离</strong><wbr>（把<wbr>观众<wbr>推出<wbr>喘息）。</p>
+<h2 id="构图规则">构图<wbr>规则</h2>
 <ul>
-<li><strong>三分法</strong>：主体放横纵三等分的交叉点，别放正中——正中构图＝对称 / 庄重 / 仪式感，或压迫（角色直视镜头）。</li>
-<li><strong>视线空间</strong>：角色朝哪就在哪一侧留空；不留空＝压迫 / 无路可走（可作叙事选择）。</li>
-<li><strong>头部空间</strong>：头顶留白太多＝渺小孤独，太少＝压迫局促，无＝被「压住」。</li>
-<li><strong>深度层次</strong>：前 / 中 / 背景三层构纵深。前后都虚＝主体突出（浅景深）；全清晰＝环境重要（深景深）；前景遮挡＝窥探感。</li>
-<li><strong>对角线</strong>：主体或运动沿对角排列，制造动感与不稳定，武打 / 追逐 / 紧张常用。</li>
-<li><strong>框中框</strong>：用门框 / 窗 / 柱框住主体，强调孤立 / 被困 / 窥探。</li>
+<li><strong>三分法</strong>：<wbr>主体<wbr>放横纵<wbr>三等分<wbr>的<wbr>交叉点，<wbr>别放正中——<wbr>正中<wbr>构图<wbr>＝对称 / 庄重 / 仪式<wbr>感，<wbr>或<wbr>压迫<wbr>（角色<wbr>直视镜头）。</li>
+<li><strong>视线<wbr>空间</strong>：<wbr>角色<wbr>朝哪<wbr>就在<wbr>哪一侧<wbr>留空；<wbr>不留空＝压迫 / 无路可走<wbr>（可作叙事选择）。</li>
+<li><strong>头部<wbr>空间</strong>：<wbr>头顶<wbr>留白<wbr>太多＝渺小<wbr>孤独，<wbr>太少<wbr>＝压迫<wbr>局促，<wbr>无＝<wbr>被<wbr>「压<wbr>住」。</li>
+<li><strong>深度<wbr>层次</strong>：<wbr>前 / 中 / 背景<wbr>三层构纵深。<wbr>前后<wbr>都<wbr>虚＝主体<wbr>突出<wbr>（浅景深）；<wbr>全清晰＝环境<wbr>重要<wbr>（深景深）；<wbr>前景遮挡＝窥探感。</li>
+<li><strong>对角线</strong>：<wbr>主体<wbr>或<wbr>运动<wbr>沿对<wbr>角<wbr>排列，<wbr>制造动<wbr>感<wbr>与<wbr>不<wbr>稳定，<wbr>武打 / 追逐 / 紧张常用。</li>
+<li><strong>框<wbr>中<wbr>框</strong>：<wbr>用门框 / 窗 / 柱框住<wbr>主体，<wbr>强调孤立 / 被<wbr>困 / 窥探。</li>
 </ul>
-<h2 id="运镜的情绪语言">运镜的情绪语言</h2>
-<p>每种运动都有天然情绪倾向。<strong>为某个情绪选运镜，别为运镜找情绪。</strong></p>
+<h2 id="运镜的情绪语言">运镜<wbr>的<wbr>情绪<wbr>语言</h2>
+<p>每种<wbr>运动<wbr>都有<wbr>天然<wbr>情绪<wbr>倾向。<strong><wbr>为<wbr>某个<wbr>情绪<wbr>选运镜，<wbr>别为<wbr>运镜<wbr>找情绪。</strong></p>
 <table>
 <thead>
 <tr>
 <th>运镜</th>
 <th>情绪</th>
-<th>速度 / 方向的差别</th>
+<th>速度 / 方向<wbr>的<wbr>差别</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>推（Push In）</td>
-<td>聚焦·紧张升温·进入内心</td>
-<td>慢推＝渐渐关注；快推＝突然发现 / 震惊</td>
+<td>推<wbr>（Push In）</td>
+<td>聚焦·<wbr>紧张升温·<wbr>进入内心</td>
+<td>慢推＝<wbr>渐渐<wbr>关注；<wbr>快<wbr>推＝<wbr>突然<wbr>发现 / 震惊</td>
 </tr>
 <tr>
-<td>拉（Pull Out）</td>
-<td>揭示·疏离·结束感·孤独</td>
-<td>慢拉＝渐渐离开；快拉＝震撼揭示</td>
+<td>拉<wbr>（Pull Out）</td>
+<td>揭示·<wbr>疏离·<wbr>结束<wbr>感·<wbr>孤独</td>
+<td>慢拉＝<wbr>渐渐<wbr>离开；<wbr>快拉＝震撼<wbr>揭示</td>
 </tr>
 <tr>
-<td>横摇（Pan）</td>
-<td>跟随·环顾·交代空间</td>
-<td>慢摇＝探索；甩镜＝紧急 / 转移注意</td>
+<td>横摇<wbr>（Pan）</td>
+<td>跟随·<wbr>环顾·<wbr>交代<wbr>空间</td>
+<td>慢摇＝探索；<wbr>甩镜＝紧急 / 转移<wbr>注意</td>
 </tr>
 <tr>
-<td>纵摇（Tilt）</td>
+<td>纵摇<wbr>（Tilt）</td>
 <td>—</td>
-<td>上摇＝揭示高度 / 敬畏；下摇＝压迫 / 审视</td>
+<td>上<wbr>摇＝<wbr>揭示<wbr>高度 / 敬畏；<wbr>下摇＝压迫 / 审视</td>
 </tr>
 <tr>
-<td>环绕（Orbit）</td>
-<td>强调·戏剧化·对峙张力</td>
-<td>对话高潮 / 做决定 / 英雄时刻</td>
+<td>环绕<wbr>（Orbit）</td>
+<td>强调·<wbr>戏剧化·<wbr>对峙张力</td>
+<td>对话<wbr>高潮 / 做决定 / 英雄<wbr>时刻</td>
 </tr>
 <tr>
-<td>跟拍（Tracking）</td>
-<td>伴随·沉浸·和角色同行</td>
-<td>背后跟＝进入未知；侧面跟＝并肩</td>
+<td>跟拍<wbr>（Tracking）</td>
+<td>伴随·<wbr>沉浸·<wbr>和<wbr>角色<wbr>同行</td>
+<td>背后<wbr>跟＝进入未知；<wbr>侧面<wbr>跟＝<wbr>并肩</td>
 </tr>
 <tr>
-<td>升降（Crane）</td>
+<td>升降<wbr>（Crane）</td>
 <td>—</td>
-<td>上升＝希望 / 超越；下降＝压迫 / 沉重</td>
+<td>上升＝<wbr>希望 / 超越；<wbr>下降＝压迫 / 沉重</td>
 </tr>
 <tr>
-<td>手持（Handheld）</td>
-<td>真实·紧张·纪录片感·不安</td>
-<td>追逐 / 恐慌 / 私密时刻</td>
+<td>手持<wbr>（Handheld）</td>
+<td>真实·<wbr>紧张·<wbr>纪录片<wbr>感·<wbr>不安</td>
+<td>追逐 / 恐慌 / 私密<wbr>时刻</td>
 </tr>
 <tr>
-<td>固定（Static）</td>
-<td>冷静·客观·庄重·压抑</td>
-<td>审讯 / 对峙 / 被「钉住」</td>
+<td>固定<wbr>（Static）</td>
+<td>冷静·<wbr>客观·<wbr>庄重·<wbr>压抑</td>
+<td>审讯 / 对峙 / 被<wbr>「钉住<wbr>」</td>
 </tr>
 </tbody></table>
-<p><strong>手持三句口诀</strong>：呼吸贴心跳、摇晃随情绪轻重、变焦跟肾上腺素。真正好的运镜让人忘掉运镜——观众沉在故事里，不会想「这运镜好炫」。</p>
-<h2 id="视觉叙事-机位即立场">视觉叙事（机位即立场）</h2>
+<p><strong>手持<wbr>三句口诀</strong>：<wbr>呼吸<wbr>贴心跳、<wbr>摇晃<wbr>随情绪<wbr>轻重、<wbr>变焦<wbr>跟<wbr>肾上腺素。<wbr>真正好的<wbr>运镜<wbr>让人<wbr>忘掉运镜——<wbr>观众沉<wbr>在<wbr>故事<wbr>里，<wbr>不会<wbr>想「<wbr>这<wbr>运镜<wbr>好<wbr>炫」。</p>
+<h2 id="视觉叙事-机位即立场">视觉叙事<wbr>（机位<wbr>即立场）</h2>
 <ul>
-<li><strong>机位角度＝谁在讲</strong>：平视＝平等客观；仰拍＝角色有权力（观众仰望）；俯拍＝角色弱小 / 被审视；主观视角＝观众就是角色（最强沉浸）。</li>
-<li><strong>景别＝权力</strong>：画面里谁大谁主导；权力转移就让景别比例转移（A 变小、B 变大）。</li>
-<li><strong>运动＝决定</strong>：角色做重大决定时镜头要有反应——推近＝决定的重量，拉远＝决定的后果，定住＝让观众消化。最忌角色做了大决定镜头毫无反应。</li>
-<li><strong>切入物件＝这东西重要</strong>：切物件特写用来埋伏笔 / 传信息；<strong>切入后必须在后续回收，否则是无效镜头</strong>。</li>
+<li><strong>机位<wbr>角度＝谁在<wbr>讲</strong>：<wbr>平视＝平等<wbr>客观；<wbr>仰拍＝<wbr>角色<wbr>有<wbr>权力<wbr>（观众仰望）；<wbr>俯拍＝<wbr>角色<wbr>弱小 / 被<wbr>审视；<wbr>主观视角<wbr>＝<wbr>观众<wbr>就是<wbr>角色<wbr>（最强<wbr>沉浸）。</li>
+<li><strong>景别＝<wbr>权力</strong>：<wbr>画面<wbr>里<wbr>谁<wbr>大谁<wbr>主导；<wbr>权力<wbr>转移<wbr>就让<wbr>景别<wbr>比例转移<wbr>（A 变小、<wbr>B 变大）。</li>
+<li><strong>运动<wbr>＝<wbr>决定</strong>：<wbr>角色<wbr>做重大<wbr>决定<wbr>时<wbr>镜头<wbr>要有<wbr>反应——<wbr>推近<wbr>＝<wbr>决定<wbr>的<wbr>重量，<wbr>拉远<wbr>＝<wbr>决定<wbr>的<wbr>后果，<wbr>定住<wbr>＝<wbr>让<wbr>观众<wbr>消化。<wbr>最忌<wbr>角色<wbr>做了<wbr>大决定<wbr>镜头<wbr>毫无<wbr>反应。</li>
+<li><strong>切入物件＝<wbr>这<wbr>东西<wbr>重要</strong>：<wbr>切物件特写用<wbr>来<wbr>埋伏笔 / 传信息；<strong><wbr>切入后<wbr>必须<wbr>在<wbr>后续<wbr>回收，<wbr>否则<wbr>是<wbr>无效<wbr>镜头</strong>。</li>
 </ul>
-<h2 id="走位-机位-焦点-一条因果链">走位 → 机位 → 焦点：一条因果链</h2>
-<p>三者不是独立选择，而是<strong>由叙事意图驱动</strong>的因果链：剧本节拍 → 情绪意图 → 走位（角色怎么动）→ 机位 + 焦点（什么镜头让观众感受到这个情绪）→ 切到下一镜。好编排＝三层同步响应意图；差编排＝三层各自为战，观众不知道该看谁。常见触发：</p>
+<h2 id="走位-机位-焦点-一条因果链">走位 → 机位 → 焦点：<wbr>一条<wbr>因果<wbr>链</h2>
+<p>三者<wbr>不是<wbr>独立<wbr>选择，<wbr>而是<strong><wbr>由叙事意图<wbr>驱动</strong><wbr>的<wbr>因果<wbr>链：<wbr>剧本节拍 → 情绪意图 → 走位<wbr>（角色<wbr>怎么<wbr>动）<wbr>→ 机位 + 焦点<wbr>（什么<wbr>镜头<wbr>让<wbr>观众<wbr>感受到<wbr>这个<wbr>情绪）<wbr>→ 切到<wbr>下<wbr>一镜。<wbr>好编排＝三层<wbr>同步响应意图；<wbr>差编排＝三层各自<wbr>为战，<wbr>观众<wbr>不知道<wbr>该<wbr>看谁。<wbr>常见触发：</p>
 <table>
 <thead>
 <tr>
-<th>走位事件</th>
-<th>机位响应</th>
-<th>焦点响应</th>
+<th>走位<wbr>事件</th>
+<th>机位<wbr>响应</th>
+<th>焦点<wbr>响应</th>
 <th>情绪</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>角色起身</td>
+<td>角色<wbr>起身</td>
 <td>tilt up 跟随上升</td>
 <td>锁定面部</td>
-<td>权力提升·决心</td>
+<td>权力<wbr>提升·<wbr>决心</td>
 </tr>
 <tr>
-<td>角色坐下 / 蹲下</td>
+<td>角色<wbr>坐下 / 蹲下</td>
 <td>tilt down 跟随</td>
 <td>锁定面部</td>
-<td>退让·疲惫·放弃</td>
+<td>退让·<wbr>疲惫·<wbr>放弃</td>
 </tr>
 <tr>
-<td>角色走近镜头</td>
-<td>不动让其「入侵」画面</td>
-<td>景深收浅·背景更虚</td>
-<td>压迫·威胁</td>
+<td>角色<wbr>走近<wbr>镜头</td>
+<td>不动<wbr>让<wbr>其<wbr>「入侵<wbr>」画面</td>
+<td>景深收浅·<wbr>背景<wbr>更虚</td>
+<td>压迫·<wbr>威胁</td>
 </tr>
 <tr>
-<td>角色远离镜头</td>
-<td>不动让其变小</td>
-<td>景深加深·背景渐清</td>
-<td>疏远·孤独</td>
+<td>角色<wbr>远离镜头</td>
+<td>不动<wbr>让<wbr>其<wbr>变小</td>
+<td>景深加深·<wbr>背景渐<wbr>清</td>
+<td>疏远·<wbr>孤独</td>
 </tr>
 <tr>
-<td>角色转身离开</td>
-<td>跟走 or 留原地（叙事决策）</td>
-<td>跟＝焦点跟人；留＝焦点转到被留下的人</td>
-<td>跟＝陪伴；留＝被抛弃</td>
+<td>角色<wbr>转身<wbr>离开</td>
+<td>跟走 or 留原地<wbr>（叙事决策）</td>
+<td>跟＝焦点<wbr>跟人；<wbr>留＝<wbr>焦点<wbr>转到<wbr>被<wbr>留下<wbr>的<wbr>人</td>
+<td>跟＝陪伴；<wbr>留＝<wbr>被<wbr>抛弃</td>
 </tr>
 <tr>
-<td>权力转移</td>
+<td>权力<wbr>转移</td>
 <td>仰拍↔俯拍互换</td>
-<td>rack focus 到新主导者</td>
+<td>rack focus 到<wbr>新主导者</td>
 <td>形势逆转</td>
 </tr>
 <tr>
 <td>沉默降临</td>
-<td>定住或极慢推</td>
-<td>锁定反应者面部</td>
-<td>张力·等待</td>
+<td>定住<wbr>或<wbr>极慢<wbr>推</td>
+<td>锁定<wbr>反应<wbr>者<wbr>面部</td>
+<td>张力·<wbr>等待</td>
 </tr>
 <tr>
-<td>角色做出决定</td>
+<td>角色<wbr>做出<wbr>决定</td>
 <td>推近</td>
-<td>锁定瞳孔</td>
-<td>庄重·不可逆</td>
+<td>锁定<wbr>瞳孔</td>
+<td>庄重·<wbr>不可逆</td>
 </tr>
 </tbody></table>
-<h2 id="摄影技法-提示词里的-摄影师语言">摄影技法（提示词里的「摄影师语言」）</h2>
-<p>AI 不懂 f/1.4、ISO、开尔文值——<strong>必须翻译成视觉效果描述</strong>写进 prompt。</p>
-<h3 id="打光-一盏主光的九种情绪">打光：一盏主光的九种情绪</h3>
-<p>以面部为圆心，主光从逆光到顺光再到顶底，形成九种基础光位，各有情绪「人设」：</p>
+<h2 id="摄影技法-提示词里的-摄影师语言">摄影技法<wbr>（提示<wbr>词<wbr>里<wbr>的<wbr>「摄影师<wbr>语言」）</h2>
+<p>AI 不懂 f/1.4、<wbr>ISO、<wbr>开尔<wbr>文值——<strong><wbr>必须<wbr>翻译<wbr>成视觉<wbr>效果<wbr>描述</strong><wbr>写进 prompt。</p>
+<h3 id="打光-一盏主光的九种情绪">打光：<wbr>一盏<wbr>主光<wbr>的<wbr>九种<wbr>情绪</h3>
+<p>以面部为<wbr>圆心，<wbr>主光<wbr>从<wbr>逆光到<wbr>顺光<wbr>再到<wbr>顶底，<wbr>形成<wbr>九种<wbr>基础<wbr>光位，<wbr>各有<wbr>情绪<wbr>「人<wbr>设」：</p>
 <table>
 <thead>
 <tr>
@@ -773,133 +773,133 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </tr>
 </thead>
 <tbody><tr>
-<td>纯逆光（正后）</td>
-<td>剪影 + 边缘发光</td>
-<td>神秘·英雄·高人 / 大反派</td>
-<td>「逆光勾勒出人物轮廓光边，面部陷入剪影」</td>
+<td>纯逆光<wbr>（正后）</td>
+<td>剪影 + 边缘<wbr>发光</td>
+<td>神秘·<wbr>英雄·<wbr>高人 / 大反派</td>
+<td>「逆光勾勒出<wbr>人物轮廓<wbr>光边，<wbr>面部<wbr>陷入<wbr>剪影」</td>
 </tr>
 <tr>
-<td>纯侧光（90°）</td>
-<td>明暗各半·阴阳脸</td>
-<td>对立·双面性·显瘦</td>
-<td>「侧光将面部劈成明暗两半，鼻梁是分界线」</td>
+<td>纯侧光<wbr>（90°）</td>
+<td>明暗<wbr>各半·<wbr>阴阳<wbr>脸</td>
+<td>对立·<wbr>双面<wbr>性·<wbr>显瘦</td>
+<td>「侧光<wbr>将面部劈成明暗<wbr>两半，<wbr>鼻梁<wbr>是<wbr>分界线<wbr>」</td>
 </tr>
 <tr>
-<td>伦勃朗光（侧前偏上）</td>
-<td>暗面颧骨下倒三角亮斑</td>
-<td>质感·古典·戏剧·肖像</td>
-<td>「光从左上方照来，右脸颊阴影中透出三角形光斑」</td>
+<td>伦勃朗光<wbr>（侧前<wbr>偏上）</td>
+<td>暗面<wbr>颧骨下倒<wbr>三角<wbr>亮斑</td>
+<td>质感·<wbr>古典·<wbr>戏剧·<wbr>肖像</td>
+<td>「光<wbr>从<wbr>左上方<wbr>照来，<wbr>右脸颊<wbr>阴影<wbr>中<wbr>透出<wbr>三角形光<wbr>斑」</td>
 </tr>
 <tr>
-<td>45°侧光（前 45°）</td>
-<td>一侧亮一侧渐变阴影</td>
-<td>立体·自然·<strong>最常用</strong></td>
-<td>「光从左前方 45° 照来，面部右侧柔和阴影」</td>
+<td>45°侧光<wbr>（前 45°）</td>
+<td>一侧<wbr>亮一侧<wbr>渐变阴影</td>
+<td>立体·<wbr>自然·<strong><wbr>最常用</strong></td>
+<td>「光<wbr>从<wbr>左前方 45° 照来，<wbr>面部右侧柔和<wbr>阴影<wbr>」</td>
 </tr>
 <tr>
-<td>蝴蝶光（正前微高）</td>
+<td>蝴蝶光<wbr>（正<wbr>前<wbr>微高）</td>
 <td>鼻下蝴蝶形阴影</td>
-<td>美·优雅·好莱坞黄金年代</td>
-<td>「光从正前微高照来，鼻下投蝴蝶形阴影，颧骨高光」</td>
+<td>美·<wbr>优雅·<wbr>好莱坞黄金<wbr>年代</td>
+<td>「光<wbr>从<wbr>正<wbr>前<wbr>微<wbr>高照来，<wbr>鼻下<wbr>投蝴蝶形阴影，<wbr>颧骨<wbr>高光」</td>
 </tr>
 <tr>
-<td>大顺光（正前）</td>
-<td>均匀明亮·几乎无影</td>
-<td>平淡·安全·梦境入口</td>
-<td>「正面光均匀照亮面部，阴影极淡」</td>
+<td>大顺光<wbr>（正前）</td>
+<td>均匀<wbr>明亮·<wbr>几乎<wbr>无影</td>
+<td>平淡·<wbr>安全·<wbr>梦境入口</td>
+<td>「<wbr>正面光均匀<wbr>照亮面部，<wbr>阴影<wbr>极淡」</td>
 </tr>
 <tr>
-<td>顶光（正上）</td>
-<td>眼窝 / 鼻下 / 下巴深影</td>
-<td>压迫·审讯·教父</td>
-<td>「顶光垂直照下，眼窝下刻深影，鼻子投长影」</td>
+<td>顶光<wbr>（正上）</td>
+<td>眼窝 / 鼻下 / 下巴<wbr>深影</td>
+<td>压迫·<wbr>审讯·<wbr>教父</td>
+<td>「顶光垂直<wbr>照下，<wbr>眼窝<wbr>下刻<wbr>深影，<wbr>鼻子<wbr>投<wbr>长<wbr>影」</td>
 </tr>
 <tr>
-<td>底光（正下）</td>
-<td>阴影上翻·轮廓扭曲</td>
-<td>诡异·恐怖·不自然</td>
-<td>「光从下方照上，阴影向上投射，面部轮廓扭曲」</td>
+<td>底光<wbr>（正下）</td>
+<td>阴影<wbr>上翻·<wbr>轮廓扭曲</td>
+<td>诡异·<wbr>恐怖·<wbr>不自然</td>
+<td>「光<wbr>从<wbr>下方<wbr>照上，<wbr>阴影<wbr>向上<wbr>投射，<wbr>面部轮廓扭曲」</td>
 </tr>
 </tbody></table>
-<p><strong>经典组合光</strong>（主光 + 辅光）：逆光 + 伦勃朗＝有质感的立体感（日常叙事最常用）；侧光 + 顶光＝极度紧张双重压迫（审讯 / 心理崩溃）；逆光 + 移动光＝神秘性感戏剧性（情绪独白）。<strong>光质</strong>：硬光（阴影锐利高对比）＝紧张 / 残酷；柔光（阴影柔和低对比）＝温暖 / 梦幻。<strong>选光逻辑不是「哪个好看」，是「这个场景的情绪需要什么光」。</strong></p>
-<p>场景速配：温馨对话＝柔光 + 暖色 + 45°侧光；审讯对峙＝硬光 + 顶光 + 冷色；英雄时刻＝逆光 + 低角度补光；回忆 / 梦境＝过曝柔光 + 暖色；悬疑恐惧＝单一硬光 + 大面积暗部。</p>
+<p><strong>经典组合光</strong><wbr>（主光 + 辅光）：<wbr>逆光 + 伦勃朗＝<wbr>有<wbr>质感<wbr>的<wbr>立体<wbr>感<wbr>（日常<wbr>叙事<wbr>最常用）；<wbr>侧光 + 顶光＝<wbr>极度紧张<wbr>双重压迫<wbr>（审讯 / 心理崩溃）；<wbr>逆光 + 移动光＝神秘性感戏剧性<wbr>（情绪<wbr>独白）。<strong><wbr>光质</strong>：<wbr>硬光<wbr>（阴影<wbr>锐利<wbr>高<wbr>对比）<wbr>＝紧张 / 残酷；<wbr>柔光<wbr>（阴影<wbr>柔和<wbr>低对比）<wbr>＝温暖 / 梦幻。<strong><wbr>选光<wbr>逻辑<wbr>不是<wbr>「哪个<wbr>好看」，<wbr>是<wbr>「<wbr>这个<wbr>场景<wbr>的<wbr>情绪<wbr>需要<wbr>什么<wbr>光」。</strong></p>
+<p>场景<wbr>速配：<wbr>温馨<wbr>对话＝柔光 + 暖色 + 45°<wbr>侧光；<wbr>审讯<wbr>对峙＝硬光 + 顶光 + 冷色；<wbr>英雄<wbr>时刻<wbr>＝逆光 + 低角度<wbr>补光；<wbr>回忆 / 梦境<wbr>＝过<wbr>曝柔光 + 暖色；<wbr>悬疑恐惧＝单一硬光 + 大面积暗部。</p>
 <h3 id="景深控制">景深控制</h3>
-<p>prompt 里不写光圈，写效果：</p>
+<p>prompt 里<wbr>不写光圈，<wbr>写效果：</p>
 <ul>
-<li><strong>浅景深</strong>：「浅景深，背景柔和虚化为色块，仅主体面部清晰锐利」——聚焦 / 亲密 / 隔离主体（近景 / 特写 / 情感时刻）。</li>
-<li><strong>深景深</strong>：「深景深，从前景到背景全部清晰可见」——客观 / 信息量大（建立镜头 / 展示空间）。</li>
-<li><strong>焦点转移（rack focus）</strong>：「焦点从前景的手（清晰）缓缓转移到背景的人脸（从模糊变清晰）」——注意力引导 / 揭示；写明起止对象和方向（模型可靠度中等）。</li>
-<li><strong>前景虚化</strong>：「前景铁栏杆虚化为模糊竖条纹，透过间隙看到远处清晰的角色」——窥探 / 层次感。</li>
+<li><strong>浅景深</strong>：<wbr>「浅<wbr>景深，<wbr>背景柔和<wbr>虚化<wbr>为<wbr>色块，<wbr>仅<wbr>主体面部清晰<wbr>锐利」——<wbr>聚焦 / 亲密 / 隔离主体<wbr>（近景 / 特写 / 情感<wbr>时刻）。</li>
+<li><strong>深景深</strong>：<wbr>「深景深，<wbr>从<wbr>前景到<wbr>背景<wbr>全部清晰<wbr>可见」——<wbr>客观 / 信息量<wbr>大<wbr>（建立镜头 / 展示<wbr>空间）。</li>
+<li><strong>焦点<wbr>转移<wbr>（rack focus）</strong>：<wbr>「焦点<wbr>从<wbr>前景<wbr>的<wbr>手<wbr>（清晰）<wbr>缓缓转移到<wbr>背景<wbr>的<wbr>人脸<wbr>（从<wbr>模糊<wbr>变<wbr>清晰）<wbr>」——<wbr>注意力<wbr>引导 / 揭示；<wbr>写明起止<wbr>对象<wbr>和<wbr>方向<wbr>（模型<wbr>可靠度<wbr>中等）。</li>
+<li><strong>前景虚化</strong>：<wbr>「前景铁栏杆虚化为<wbr>模糊竖条纹，<wbr>透过<wbr>间隙<wbr>看到<wbr>远处<wbr>清晰<wbr>的<wbr>角色<wbr>」——<wbr>窥探 / 层次<wbr>感。</li>
 </ul>
-<h3 id="色温与光源">色温与光源</h3>
-<p>不写开尔文值，写具体光源和颜色：烛光 / 壁炉＝极暖私密；钨丝灯泡＝暖黄怀旧；黄昏阳光＝金色温暖珍贵；正午阳光＝中性白无处躲藏；阴天散射＝冷白灰沉闷；日光灯管＝冷白偏绿制度化 / 廉价；月光＝冷蓝银孤独；霓虹＝城市赛博；屏幕光＝冷蓝深夜孤独。<strong>混合色温＝冲突感</strong>：如「左侧窗外冷蓝月光 + 右侧桌上暖黄台灯同时照脸，一冷一暖」＝内外两个世界。</p>
-<h3 id="焦距的叙事">焦距的叙事</h3>
-<p>不同焦距改变空间感与心理距离：广角（24–35mm 效果）＝空间夸大、前景变大、纵深拉长（开阔 / 近距离时压迫）；标准（50mm）＝接近人眼、自然真实；中长焦（85mm）＝轻压缩、浅景深、人像柔美（亲密 / 电影感）；长焦（200mm+）＝空间严重压缩、前后景挤扁（窥探 / 疏离 / 窒息）；鱼眼＝极度畸变（不安 / 超现实 / 监控）；微距＝极近放大细节（聚焦 / 不寻常视角）。<strong>同样大小的近景，长焦让角色被环境「夹住」有窒息感，广角让角色突出、鼻子夸大有攻击性。</strong></p>
+<h3 id="色温与光源">色<wbr>温<wbr>与<wbr>光源</h3>
+<p>不写开尔<wbr>文值，<wbr>写具体<wbr>光源<wbr>和<wbr>颜色：<wbr>烛光 / 壁炉＝<wbr>极暖私密；<wbr>钨丝灯泡＝暖黄怀旧；<wbr>黄昏<wbr>阳光<wbr>＝<wbr>金色<wbr>温暖珍贵；<wbr>正午阳光＝中性白无处<wbr>躲藏；<wbr>阴天<wbr>散射<wbr>＝冷白灰沉闷；<wbr>日光灯管<wbr>＝冷白偏绿制度化 / 廉价；<wbr>月光<wbr>＝冷蓝银孤独；<wbr>霓虹＝城市赛博；<wbr>屏幕光<wbr>＝冷蓝深夜孤独。<strong><wbr>混合色<wbr>温＝冲突感</strong>：<wbr>如「<wbr>左侧窗外<wbr>冷蓝月光 + 右侧桌上<wbr>暖黄台灯同时<wbr>照脸，<wbr>一冷<wbr>一暖<wbr>」＝内外<wbr>两个<wbr>世界。</p>
+<h3 id="焦距的叙事">焦距<wbr>的<wbr>叙事</h3>
+<p>不同焦距<wbr>改变<wbr>空间<wbr>感<wbr>与<wbr>心理<wbr>距离：<wbr>广角<wbr>（24–35mm 效果）<wbr>＝<wbr>空间<wbr>夸大、<wbr>前景<wbr>变大、<wbr>纵深拉长<wbr>（开阔 / 近距离<wbr>时<wbr>压迫）；<wbr>标准<wbr>（50mm）<wbr>＝接近<wbr>人<wbr>眼、<wbr>自然<wbr>真实；<wbr>中<wbr>长焦<wbr>（85mm）<wbr>＝轻<wbr>压缩、<wbr>浅景深、<wbr>人像<wbr>柔美<wbr>（亲密 / 电影感）；<wbr>长焦<wbr>（200mm+）<wbr>＝<wbr>空间<wbr>严重压缩、<wbr>前后<wbr>景挤扁<wbr>（窥探 / 疏离 / 窒息）；<wbr>鱼<wbr>眼＝<wbr>极度畸变<wbr>（不安 / 超现实 / 监控）；<wbr>微距<wbr>＝极近<wbr>放大细节<wbr>（聚焦 / 不寻常<wbr>视角）。<strong><wbr>同样<wbr>大小<wbr>的<wbr>近景，<wbr>长焦<wbr>让<wbr>角色<wbr>被<wbr>环境<wbr>「<wbr>夹住<wbr>」有窒息<wbr>感，<wbr>广角<wbr>让<wbr>角色<wbr>突出、<wbr>鼻子<wbr>夸大有<wbr>攻击性。</strong></p>
 <h3 id="曝光">曝光</h3>
-<p>欠曝 / 低调＝神秘 / 压抑 / 危险（「大面积阴影中只有少量光线」）；过曝 / 高调＝梦幻 / 回忆 / 纯净（「亮部溢出，一切笼罩白色柔光」）；剪影＝匿名 / 史诗 / 象征（「逆光将人物变为纯黑剪影，仅边缘一圈光边」）。</p>
-<h2 id="给运镜注入灵魂-三个控制器">给运镜注入灵魂（三个控制器）</h2>
-<p>这三样不是某种运镜类型，而是给<strong>任何</strong>运镜加戏的维度：</p>
+<p>欠曝 / 低调＝神秘 / 压抑 / 危险<wbr>（「<wbr>大面积阴影<wbr>中<wbr>只有<wbr>少量<wbr>光线」）；<wbr>过曝 / 高调＝梦幻 / 回忆 / 纯净<wbr>（「亮部溢出，<wbr>一切<wbr>笼罩<wbr>白色<wbr>柔光」）；<wbr>剪影＝匿名 / 史诗 / 象征<wbr>（「逆光将<wbr>人物<wbr>变为<wbr>纯<wbr>黑<wbr>剪影，<wbr>仅边缘<wbr>一圈<wbr>光边」）。</p>
+<h2 id="给运镜注入灵魂-三个控制器">给<wbr>运镜<wbr>注入灵魂<wbr>（三个<wbr>控制器）</h2>
+<p>这<wbr>三样<wbr>不是<wbr>某种<wbr>运镜<wbr>类型，<wbr>而是<wbr>给<strong><wbr>任何</strong><wbr>运镜<wbr>加戏<wbr>的<wbr>维度：</p>
 <ul>
-<li><strong>加速度曲线</strong>：匀速＝冷静观察；ease-in（缓起）＝渐渐关注 / 进入回忆；ease-out（缓停）＝观察后的定格；爆发-骤停＝震惊 / 觉醒。写法：「以 ease-out 推近面部——起始迅速，最后 0.5 秒缓缓停在瞳孔收缩的瞬间」。</li>
-<li><strong>镜头 × 角色动作的对位</strong>：同步（镜头跟着角色）最安全也最平庸；<strong>对位</strong>（角色前进、镜头后退）＝揭示性；<strong>错位</strong>（角色先动、镜头延迟 0.3s）＝真实的反应时间；<strong>反向</strong>（角色转左、镜头转右）＝失衡 / 命运反向。</li>
-<li><strong>呼吸感收束</strong>：真实手持不是持续抖——「开头 2 秒强震颤，中段稳定在动态平衡，最后 3 秒余震平稳收束」。</li>
+<li><strong>加速度<wbr>曲线</strong>：<wbr>匀速<wbr>＝冷静<wbr>观察；<wbr>ease-in<wbr>（缓起）<wbr>＝<wbr>渐渐<wbr>关注 / 进入<wbr>回忆；<wbr>ease-out<wbr>（缓停）<wbr>＝观察后<wbr>的<wbr>定格；<wbr>爆发-<wbr>骤<wbr>停＝震惊 / 觉醒。<wbr>写法：<wbr>「以 ease-out 推近<wbr>面部——<wbr>起始<wbr>迅速，<wbr>最后 0.5 秒缓缓<wbr>停在<wbr>瞳孔<wbr>收缩<wbr>的<wbr>瞬间<wbr>」。</li>
+<li><strong>镜头 × 角色<wbr>动作<wbr>的<wbr>对位</strong>：<wbr>同步<wbr>（镜头<wbr>跟着<wbr>角色）<wbr>最<wbr>安全<wbr>也<wbr>最平庸；<strong><wbr>对位</strong><wbr>（角色<wbr>前进、<wbr>镜头后退）<wbr>＝<wbr>揭示<wbr>性；<strong><wbr>错位</strong><wbr>（角色<wbr>先动、<wbr>镜头延迟 0.3s）<wbr>＝<wbr>真实<wbr>的<wbr>反应<wbr>时间；<strong><wbr>反向</strong><wbr>（角色<wbr>转左、<wbr>镜头<wbr>转右）<wbr>＝失衡 / 命运<wbr>反向。</li>
+<li><strong>呼吸<wbr>感<wbr>收束</strong>：<wbr>真实<wbr>手持<wbr>不是<wbr>持续抖——<wbr>「开头 2 秒强震颤，<wbr>中段<wbr>稳定<wbr>在<wbr>动态<wbr>平衡，<wbr>最后 3 秒余震平稳收<wbr>束」。</li>
 </ul>
-<h2 id="经典复合镜头-速查">经典复合镜头（速查）</h2>
-<p>每种都是走位 + 机位 + 焦点的固定组合；理解「三层为什么这样配」比记名字重要：</p>
+<h2 id="经典复合镜头-速查">经典复合镜头<wbr>（速查）</h2>
+<p>每种<wbr>都是<wbr>走位 + 机位 + 焦点<wbr>的<wbr>固定<wbr>组合；<wbr>理解<wbr>「<wbr>三层<wbr>为什么<wbr>这样<wbr>配」<wbr>比<wbr>记名字<wbr>重要：</p>
 <ul>
-<li><strong>过肩（OTS）</strong>：前景 A 肩 / 后脑虚焦占 20–30%，焦点在面向镜头的 B。A 肩占比越大越压迫（审讯用「紧迫 OTS」占 35–40%）。</li>
-<li><strong>正反打</strong>：不是单镜是<strong>剪辑模式</strong>——两个 OTS 交替。守 180° 轴线（A 始终在画面同一侧）。切换越快越紧张（争吵每条 1.5–3s）。Nomi 里正 / 反各出一个 shot，靠一致性要点保住位置与光线。</li>
-<li><strong>希区柯克变焦（dolly zoom）</strong>：机位后退同时焦距拉近，主体大小不变而背景急剧膨胀＝眩晕 / 恐惧。模型很难直接做，退而拆两条（正常近景 + 同角度但背景空间感不同）后期过渡。</li>
-<li><strong>鸟瞰 / 虫瞰</strong>：正上方垂直向下＝命运 / 渺小 / 上帝视角；贴地向上仰＝权力 / 威压 / 敬畏。写明「top-down aerial view / 俯拍鸟瞰」「low angle from ground level looking up」，可靠度高。</li>
-<li><strong>建场镜头</strong>：新场景第一镜，远景 + 深景深交代「我们在哪」。<strong>联动规则</strong>：建场后下一镜必须收紧至少两级景别。可靠度最高。</li>
-<li><strong>插入镜头</strong>：切到细节物件 / 局部动作特写（关键道具 / 颤抖的手 / 走动的钟）。极浅景深聚焦、周围全虚。可靠度最高（静物 / 局部是模型强项）。切入必回收。</li>
-<li><strong>反应镜头</strong>：不拍事件、拍看到事件的脸——「不拍爆炸，拍看到爆炸的脸」更有力。微表情模型偏弱，<strong>必须配一个明显辅助动作</strong>（咽口水 / 眨眼 / 深吸气）。</li>
-<li><strong>倒影 / 镜面</strong>：通过镜 / 水 / 玻璃拍角色映像＝自我审视 / 双面性；破碎倒影＝身份崩塌。简单镜面可靠，破碎 / 多重易翻车。</li>
-<li><strong>分屏</strong>：不在单条里做，分别生成各区内容后期合成。</li>
+<li><strong>过<wbr>肩<wbr>（OTS）</strong>：<wbr>前景 A 肩 / 后脑虚焦占 20–<wbr>30%，<wbr>焦点<wbr>在<wbr>面向<wbr>镜头<wbr>的 B。<wbr>A 肩占<wbr>比越<wbr>大越压迫<wbr>（审讯<wbr>用<wbr>「紧迫 OTS」占 35<wbr>–<wbr>40%）。</li>
+<li><strong>正反打</strong>：<wbr>不是<wbr>单镜<wbr>是<strong><wbr>剪辑<wbr>模式</strong>——<wbr>两个 OTS 交替。<wbr>守 180° 轴线<wbr>（A 始终<wbr>在<wbr>画面<wbr>同一侧）。<wbr>切换<wbr>越快越紧张<wbr>（争吵<wbr>每条 1.5–3s）。<wbr>Nomi 里<wbr>正 / 反各出<wbr>一个 shot，<wbr>靠一致性要点<wbr>保住<wbr>位置<wbr>与<wbr>光线。</li>
+<li><strong>希区柯克变焦<wbr>（dolly zoom）</strong>：<wbr>机位<wbr>后退同时<wbr>焦距<wbr>拉近，<wbr>主体<wbr>大小<wbr>不变<wbr>而<wbr>背景急剧<wbr>膨胀＝眩晕 / 恐惧。<wbr>模型<wbr>很难<wbr>直接做，<wbr>退而<wbr>拆<wbr>两条<wbr>（正常近景 + 同角度<wbr>但<wbr>背景<wbr>空间<wbr>感<wbr>不同）<wbr>后期过渡。</li>
+<li><strong>鸟瞰 / 虫瞰</strong>：<wbr>正上方垂直<wbr>向下<wbr>＝命运 / 渺小 / 上帝视角；<wbr>贴<wbr>地<wbr>向上<wbr>仰＝权力 / 威压 / 敬畏。<wbr>写明「top-down aerial view / 俯拍鸟瞰」「low angle from ground level looking up」，<wbr>可靠<wbr>度高。</li>
+<li><strong>建场<wbr>镜头</strong>：<wbr>新场景<wbr>第一镜，<wbr>远景 + 深景深交代「<wbr>我们<wbr>在<wbr>哪」。<strong><wbr>联动<wbr>规则</strong>：<wbr>建场<wbr>后<wbr>下<wbr>一镜<wbr>必须<wbr>收紧<wbr>至少<wbr>两级<wbr>景别。<wbr>可靠度<wbr>最高。</li>
+<li><strong>插入<wbr>镜头</strong>：<wbr>切到<wbr>细节<wbr>物件 / 局部动作特写<wbr>（关键道具 / 颤抖<wbr>的<wbr>手 / 走动<wbr>的<wbr>钟）。<wbr>极浅景深<wbr>聚焦、<wbr>周围<wbr>全虚。<wbr>可靠度<wbr>最高<wbr>（静物 / 局部<wbr>是<wbr>模型<wbr>强项）。<wbr>切入<wbr>必回收。</li>
+<li><strong>反应<wbr>镜头</strong>：<wbr>不拍<wbr>事件、<wbr>拍<wbr>看到<wbr>事件<wbr>的<wbr>脸——<wbr>「不拍爆炸，<wbr>拍<wbr>看到<wbr>爆炸<wbr>的<wbr>脸」<wbr>更<wbr>有力。<wbr>微表情模型<wbr>偏弱，<strong><wbr>必须<wbr>配<wbr>一个<wbr>明显<wbr>辅助动作</strong><wbr>（咽口水 / 眨眼 / 深吸气）。</li>
+<li><strong>倒影 / 镜面</strong>：<wbr>通过<wbr>镜 / 水 / 玻璃拍<wbr>角色<wbr>映像<wbr>＝自我<wbr>审视 / 双面<wbr>性；<wbr>破碎<wbr>倒影＝身份<wbr>崩塌。<wbr>简单<wbr>镜面<wbr>可靠，<wbr>破碎 / 多重易<wbr>翻车。</li>
+<li><strong>分屏</strong>：<wbr>不在<wbr>单条<wbr>里<wbr>做，<wbr>分别生成各区<wbr>内容后期合成。</li>
 </ul>
-<h2 id="沉浸式-fpv-pov-要点">沉浸式：FPV / POV 要点</h2>
-<p>FPV 写好＝最强沉浸，写不好＝晕眩无意义素材。关键几条：</p>
+<h2 id="沉浸式-fpv-pov-要点">沉浸式：<wbr>FPV / POV 要点</h2>
+<p>FPV 写好＝<wbr>最<wbr>强<wbr>沉浸，<wbr>写不好＝晕眩无意义<wbr>素材。<wbr>关键<wbr>几条：</p>
 <ul>
-<li><strong>开头第一句就锁定绑定位置</strong>（眼睛 / 头顶 / 胸前 / 侧颈 / 脚边 / 武器），别让模型猜。「FPV 贴身视角，镜头绑定在角色侧颈，耳廓与肩甲持续占画面左上角」＞「第一人称追着角色跑」（后者会给第三人称跟拍）。</li>
-<li><strong>近距碎片构图</strong>：主体<strong>不要完整展示</strong>，只给近距碎片（手肘 / 发梢 / 爪尖 / 车轮边缘）贴镜头边缘占 10–30%——快速运动中的完整主体最易变形断肢。</li>
-<li><strong>抖动必须绑节奏源</strong>（脚步 / 心跳 / 呼吸 / 撞击），别只写「手持抖动」（会得到像 bug 的高频随机抖）。</li>
-<li><strong>motion parallax</strong>：近物高速放大掠过、中距中速滑动、远景几乎不动＝真实速度感。</li>
-<li><strong>速度节奏切换</strong>：单条内 1–2 次（超高速推进 → 爆点 → 120fps 慢动作看清细节 → 恢复）。</li>
-<li><strong>德式斜角</strong>：整个机位倾斜、地平线不平（3–8° 不安 / 10–20° 失控 / 25°+ 崩溃），写明「向右倾斜约 15 度」。</li>
+<li><strong>开头<wbr>第<wbr>一句<wbr>就<wbr>锁定<wbr>绑定位置</strong><wbr>（眼睛 / 头顶 / 胸前 / 侧颈 / 脚边 / 武器），<wbr>别让<wbr>模型猜。<wbr>「FPV 贴身视角，<wbr>镜头<wbr>绑定<wbr>在<wbr>角色<wbr>侧颈，<wbr>耳廓<wbr>与肩甲持续<wbr>占画面<wbr>左上角」<wbr>＞「<wbr>第一人称追着<wbr>角色<wbr>跑」<wbr>（后者<wbr>会<wbr>给<wbr>第三人称跟拍）。</li>
+<li><strong>近距<wbr>碎片<wbr>构图</strong>：<wbr>主体<strong><wbr>不要<wbr>完整<wbr>展示</strong>，<wbr>只给<wbr>近距<wbr>碎片<wbr>（手肘 / 发梢 / 爪尖 / 车轮边缘）<wbr>贴镜头边缘占 10–<wbr>30%——<wbr>快速<wbr>运动<wbr>中的<wbr>完整<wbr>主体<wbr>最易<wbr>变形断肢。</li>
+<li><strong>抖动<wbr>必须<wbr>绑节奏源</strong><wbr>（脚步 / 心跳 / 呼吸 / 撞击），<wbr>别只写「<wbr>手持抖动」<wbr>（会<wbr>得到<wbr>像 bug 的<wbr>高频<wbr>随机抖）。</li>
+<li><strong>motion parallax</strong>：<wbr>近物<wbr>高速<wbr>放大<wbr>掠过、<wbr>中距<wbr>中<wbr>速<wbr>滑动、<wbr>远景<wbr>几乎不动＝<wbr>真实速度感。</li>
+<li><strong>速度节奏切换</strong>：<wbr>单条内 1–2 次<wbr>（超高速推进 → 爆点 → 120fps 慢动作<wbr>看清细节 → 恢复）。</li>
+<li><strong>德式<wbr>斜角</strong>：<wbr>整个<wbr>机位<wbr>倾斜、<wbr>地平线<wbr>不平<wbr>（3–<wbr>8° 不安 / 10–<wbr>20° 失控 / 25°+ 崩溃），<wbr>写明「<wbr>向右倾斜约 15 度」。</li>
 </ul>
-<h2 id="转场-后期为主-但要在-prompt-层预埋">转场（后期为主，但要在 prompt 层预埋）</h2>
-<p>转场是叙事工具不是酷炫效果——<strong>没有好坏，只有合不合适</strong>。Nomi 每条素材独立生成，转场基本在后期完成，但<strong>相似 / 遮挡</strong>两类高级转场要在两条 shot 的首尾帧预埋对应元素：</p>
+<h2 id="转场-后期为主-但要在-prompt-层预埋">转场<wbr>（后期为<wbr>主，<wbr>但<wbr>要<wbr>在 prompt 层预埋）</h2>
+<p>转场<wbr>是<wbr>叙事工具不是<wbr>酷炫<wbr>效果——<strong><wbr>没有<wbr>好坏，<wbr>只有<wbr>合不<wbr>合适</strong>。<wbr>Nomi 每条<wbr>素材独立生成，<wbr>转场<wbr>基本<wbr>在<wbr>后期<wbr>完成，<wbr>但<strong><wbr>相似 / 遮挡</strong><wbr>两类<wbr>高级<wbr>转场<wbr>要<wbr>在<wbr>两条 shot 的<wbr>首尾<wbr>帧<wbr>预埋<wbr>对应元素：</p>
 <ul>
-<li><strong>硬切</strong>＝默认，对话正反打 / 高潮碎切都用它。</li>
-<li><strong>叠化</strong>＝时间流逝 / 意象叠加（新老角色叠化＝传承）。</li>
-<li><strong>淡入淡出</strong>＝段落开合；闪白＝回忆 / 梦境入口，闪黑＝突发 / 喘息。</li>
-<li><strong>相似转场</strong>（后一镜与前一镜有相似动作 / 形状 / 运镜 / 色彩）：在两条 shot 里设计对应的首尾帧元素匹配，让切换自然。</li>
-<li><strong>遮挡转场</strong>（角色 / 甩镜 / 门框遮断视线瞬间换场）：前一条尾帧贴近遮挡物、后一条首帧从遮挡中展开——伪装「一镜到底」的关键。</li>
-<li><strong>声音先行 / 延迟（J-Cut / L-Cut）</strong>：下一场声音提前进 / 上一场声音延续，后期做，极大提升流畅度。</li>
+<li><strong>硬切</strong>＝<wbr>默认，<wbr>对话<wbr>正反打 / 高潮<wbr>碎切<wbr>都<wbr>用<wbr>它。</li>
+<li><strong>叠<wbr>化</strong>＝<wbr>时间流逝 / 意象叠<wbr>加<wbr>（新老角色<wbr>叠<wbr>化＝传承）。</li>
+<li><strong>淡入淡出</strong>＝段落开合；<wbr>闪白<wbr>＝回忆 / 梦境<wbr>入口，<wbr>闪黑<wbr>＝<wbr>突发 / 喘息。</li>
+<li><strong>相似转场</strong><wbr>（后<wbr>一镜<wbr>与<wbr>前<wbr>一<wbr>镜<wbr>有<wbr>相似动作 / 形状 / 运镜 / 色彩）：<wbr>在<wbr>两条 shot 里<wbr>设计<wbr>对应<wbr>的<wbr>首尾<wbr>帧元素<wbr>匹配，<wbr>让<wbr>切换<wbr>自然。</li>
+<li><strong>遮挡<wbr>转场</strong><wbr>（角色 / 甩镜 / 门框遮断<wbr>视线<wbr>瞬间<wbr>换场）：<wbr>前<wbr>一条尾帧<wbr>贴近遮<wbr>挡物、<wbr>后<wbr>一条<wbr>首帧<wbr>从<wbr>遮挡<wbr>中<wbr>展开——<wbr>伪装「<wbr>一镜<wbr>到底」<wbr>的<wbr>关键。</li>
+<li><strong>声音<wbr>先行 / 延迟<wbr>（J-Cut / L-Cut）</strong>：<wbr>下<wbr>一场<wbr>声音<wbr>提前<wbr>进 / 上<wbr>一场<wbr>声音<wbr>延续，<wbr>后期做，<wbr>极大<wbr>提升<wbr>流畅度。</li>
 </ul>
-<h2 id="别点模型做不到的事-能力边界">别点模型做不到的事（能力边界）</h2>
-<p>写 prompt 前先知道边界——<strong>点它做不到的会让成片更差</strong>：</p>
+<h2 id="别点模型做不到的事-能力边界">别点<wbr>模型<wbr>做不到<wbr>的<wbr>事<wbr>（能力边界）</h2>
+<p>写 prompt 前先<wbr>知道<wbr>边界——<strong><wbr>点<wbr>它<wbr>做不到<wbr>的<wbr>会让<wbr>成片<wbr>更差</strong>：</p>
 <ul>
-<li><strong>擅长（放心写）</strong>：匀速推 / 拉、横摇 / 纵摇（最稳）；跟拍、FPV 贴地推进、指定节奏源的手持震颤、德式斜角、Whip Pan（可靠）。</li>
-<li><strong>容易翻车（改结构绕过，别指望重抽）</strong>：360° 完整环绕（背面时身份漂移→用 180° 半环绕 + 切镜）；垂直螺旋（拆成推 + 升两段）；推 + 摇 + 环绕三连（单条内 ≤2 种运镜）；「镜头穿门进入另一空间」（穿越瞬间易闪烁→改用门框遮挡缝合）；跨 180° 轴线（插中性镜头过渡）。</li>
-<li><strong>单条 15s 运镜变化上限</strong>：对话 / 独白 ≤1 次；一般场景 ≤2 次；动作 / 武打 3–5 次（每段 2–3s）；&gt;5 次拆多条。</li>
-<li><strong>精确文字必乱码</strong>（招牌字 / UI / 书法）：字幕片名一律后期叠，<strong>prompt 不写要渲染的文字</strong>。口型对白同步弱：用侧脸 / 画外 / 不露正脸 + 后期配音。</li>
+<li><strong>擅长<wbr>（放心<wbr>写）</strong>：<wbr>匀速推 / 拉、<wbr>横摇 / 纵摇<wbr>（最<wbr>稳）；<wbr>跟拍、<wbr>FPV 贴<wbr>地<wbr>推进、<wbr>指定<wbr>节奏源<wbr>的<wbr>手持<wbr>震颤、<wbr>德式<wbr>斜角、<wbr>Whip Pan<wbr>（可靠）。</li>
+<li><strong>容易<wbr>翻车<wbr>（改结构<wbr>绕过，<wbr>别指望重抽）</strong>：<wbr>360° 完整环绕<wbr>（背面<wbr>时身份<wbr>漂移→用 180° 半环绕 + 切镜）；<wbr>垂直<wbr>螺旋<wbr>（拆成推 + 升<wbr>两段）；<wbr>推 + 摇 + 环绕<wbr>三连<wbr>（单条内 ≤2 种<wbr>运镜）；<wbr>「镜头<wbr>穿门<wbr>进入<wbr>另一<wbr>空间」<wbr>（穿越<wbr>瞬间易闪烁→<wbr>改用<wbr>门框遮挡缝合）；<wbr>跨 180° 轴线<wbr>（插中性镜头<wbr>过渡）。</li>
+<li><strong>单条 15s 运镜<wbr>变化<wbr>上限</strong>：<wbr>对话 / 独白 ≤1 次；<wbr>一般<wbr>场景 ≤2 次；<wbr>动作 / 武打 3–5 次<wbr>（每段 2–3s）；<wbr>&gt;5 次<wbr>拆多条。</li>
+<li><strong>精确<wbr>文字<wbr>必乱码</strong><wbr>（招牌字 / UI / 书法）：<wbr>字幕片名<wbr>一律<wbr>后期叠，<strong><wbr>prompt 不写要<wbr>渲染<wbr>的<wbr>文字</strong>。<wbr>口型<wbr>对白同步弱：<wbr>用侧脸 / 画外 / 不露正脸 + 后期配音。</li>
 </ul>
 <blockquote>
-<p>这些边界随模型迭代会变——写「XX 做不到」前，先确认当前接入的模型是不是真做不到。</p>
+<p>这些<wbr>边界<wbr>随模型迭代会变——<wbr>写「XX 做不到<wbr>」前，<wbr>先确认当前<wbr>接入<wbr>的<wbr>模型<wbr>是不是<wbr>真做不到。</p>
 </blockquote>
 <h2 id="落进-shot-的-prompt-时">落进 shot 的 prompt 时</h2>
 <ul>
-<li><strong>图片 shot / 首帧图</strong>：只写静态画面——构图 / 景别 / 光线 / 姿态表情 / 环境氛围；<strong>别写运镜、动作演进、转场、台词字幕</strong>（图片模型不认还污染画面）。</li>
-<li><strong>视频 shot</strong>：写运镜 → 动作演进 → 节奏 / 时长感；不复述锚（角色 / 场景）的静态外貌（那由参考图 / 文本锚负责）。</li>
-<li><strong>物理化情绪，别写抽象词</strong>：AI 演不出「愤怒地 / 深情地」，翻成可拍的身体信号——眉 / 颌 / 喉 / 手 / 肩 / 呼吸 / 视线焦点 + 具体动作。「望向 / 背对」写成身体朝向 + 头部方向 + 眼睛焦点。</li>
-<li><strong>忠于剧本，不发明</strong>：天气 / 光线 / 服装 / 陈设剧本写了才写；可用景别 / 运镜 / 构图增强画面，但别新增剧情性的视觉事实。</li>
-<li><strong>守时空连续性</strong>：闪回 / 今昔 / 转行别串身份（三年前医院里是医生、现在便利店里就不是了，别把白大褂错带过来）。跨镜别换脸 / 换景——同角色 / 场景 ≥2 镜靠一致性锚承接，prompt 里不重描外貌；场内状态延续（一旦出现血 / 伤 / 湿身，后续同场镜头继承直到剧本清除）。</li>
+<li><strong>图片 shot / 首帧图</strong>：<wbr>只写静态画面——<wbr>构图 / 景别 / 光线 / 姿态表情 / 环境<wbr>氛围；<strong><wbr>别写<wbr>运镜、<wbr>动作<wbr>演进、<wbr>转场、<wbr>台词<wbr>字幕</strong><wbr>（图片<wbr>模型<wbr>不<wbr>认<wbr>还<wbr>污染画面）。</li>
+<li><strong>视频 shot</strong>：<wbr>写运镜 → 动作演进 → 节奏 / 时<wbr>长感；<wbr>不复述<wbr>锚<wbr>（角色 / 场景）<wbr>的<wbr>静态<wbr>外貌<wbr>（那由<wbr>参考图 / 文本<wbr>锚负责）。</li>
+<li><strong>物理化<wbr>情绪，<wbr>别写<wbr>抽象词</strong>：<wbr>AI 演不出<wbr>「愤怒<wbr>地 / 深情<wbr>地<wbr>」，<wbr>翻成<wbr>可拍的<wbr>身体<wbr>信号——<wbr>眉 / 颌 / 喉 / 手 / 肩 / 呼吸 / 视线焦点 + 具体动作。<wbr>「望向 / 背对<wbr>」写成身体朝向 + 头部方向 + 眼睛<wbr>焦点。</li>
+<li><strong>忠于<wbr>剧本，<wbr>不发明</strong>：<wbr>天气 / 光线 / 服装 / 陈设剧本<wbr>写<wbr>了<wbr>才写；<wbr>可用<wbr>景别 / 运镜 / 构图<wbr>增强<wbr>画面，<wbr>但<wbr>别新增剧情性的<wbr>视觉<wbr>事实。</li>
+<li><strong>守<wbr>时空<wbr>连续<wbr>性</strong>：<wbr>闪回 / 今昔 / 转行<wbr>别串身份<wbr>（三年<wbr>前医院<wbr>里<wbr>是<wbr>医生、<wbr>现在<wbr>便利店<wbr>里<wbr>就不是<wbr>了，<wbr>别把<wbr>白大褂错<wbr>带过来）。<wbr>跨镜<wbr>别换脸 / 换景——<wbr>同角色 / 场景 ≥2 镜靠<wbr>一致性锚承接，<wbr>prompt 里<wbr>不重描<wbr>外貌；<wbr>场内<wbr>状态延续<wbr>（一旦<wbr>出现<wbr>血 / 伤 / 湿身，<wbr>后续<wbr>同场镜头<wbr>继承直到<wbr>剧本<wbr>清除）。</li>
 </ul>
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-cinematography/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-cinematography/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -997,7 +997,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -1020,14 +1020,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/director-cinematography" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/director-cinematography" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -1036,7 +1036,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

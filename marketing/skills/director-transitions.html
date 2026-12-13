@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-skills">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills" aria-current="page">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/skills/director-transitions" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,13 +534,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">创意转场</span></li></ol></nav>
-    <p class="eyebrow">技能库 · 导演</p>
-    <h1 class="display lib-title"><span>创意转场</span></h1>
-    <p class="lede">创意转场方法论。AI 视频逐条生成、帧天然对不齐，硬切会露缝——用遮挡/甩镜/入暗/匹配剪辑/物体擦过镜头等创意转场把相邻两条缝合成一气呵成，同时把转场当叙事工具用（场景切换/时间跳转/角色替换/情绪转折）。Nomi 里设计跨镜衔接、给相邻 shot 写首尾帧提示词时参考。</p>
-    <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能<wbr>库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">创意<wbr>转场</span></li></ol></nav>
+    <p class="eyebrow">技能库 · 导演</p>
+    <h1 class="display lib-title"><span>创意<wbr>转场</span></h1>
+    <p class="lede">创意<wbr>转场<wbr>方法论。<wbr>AI 视频逐条生成、<wbr>帧天然<wbr>对<wbr>不齐，<wbr>硬切<wbr>会<wbr>露缝——<wbr>用<wbr>遮挡/甩镜/入暗/匹配剪辑/物体<wbr>擦过<wbr>镜头<wbr>等<wbr>创意<wbr>转场<wbr>把<wbr>相邻<wbr>两条<wbr>缝<wbr>合成<wbr>一气<wbr>呵成，<wbr>同时<wbr>把<wbr>转场<wbr>当<wbr>叙事工具用<wbr>（场景切换/<wbr>时间<wbr>跳<wbr>转/<wbr>角色<wbr>替换/情绪<wbr>转折）。<wbr>Nomi 里<wbr>设计跨镜<wbr>衔接、<wbr>给<wbr>相邻 shot 写<wbr>首尾帧<wbr>提示<wbr>词<wbr>时<wbr>参考。</p>
+    <ul class="chips hero-chips"><li>适用：<wbr>文字</li><li>许可证：<wbr>AGPL-3.0-only</li></ul>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a>
+      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a>
       <a class="button quiet" href="/quickstart">看快速上手</a>
     </div>
   </div>
@@ -548,214 +548,214 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="block skill-use">
   <div class="wrap">
     <div class="use-grid" aria-label="怎么用">
-      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。</p></div>
-      <div class="use-box"><h2>在其他助手里</h2><p>这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。</p></div>
-    </div><figure class="skill-preview compact-preview"><img src="/assets/library/director-transitions-640.webp" alt="创意转场" width="640" height="360" decoding="async" /><figcaption>示意插画。</figcaption></figure>
+      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要<wbr>时会<wbr>自己<wbr>用；<wbr>也可以<wbr>在 Nomi 左侧「技能<wbr>」里<wbr>点<wbr>开<wbr>它，<wbr>让 Agent 按<wbr>这<wbr>份<wbr>方法来。</p></div>
+      <div class="use-box"><h2>在<wbr>其他<wbr>助手里</h2><p>这<wbr>是<wbr>标准<wbr>的 SKILL.md 技能包。<wbr>把<wbr>整个<wbr>文件<wbr>夹<wbr>放进<wbr>支持<wbr>技能<wbr>的<wbr>助手<wbr>（如 Claude Code、<wbr>Codex）<wbr>的<wbr>技能<wbr>目录<wbr>即可。</p></div>
+    </div><figure class="skill-preview compact-preview"><img src="/assets/library/director-transitions-640.webp" alt="创意转场" width="640" height="360" decoding="async" /><figcaption>示意<wbr>插画。</figcaption></figure>
   </div>
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#为什么必须用创意转场-这是硬约束-不是可选优化">为什么必须用创意转场（这是硬约束，不是可选优化）</a></li><li><a href="#在-nomi-里怎么落地-写进相邻两镜的提示词">在 Nomi 里怎么落地：写进相邻两镜的提示词</a></li><li><a href="#遮挡转场-最可靠的首选手段">遮挡转场 · 最可靠的首选手段</a></li><li><a href="#其他经典转场手法-除遮挡外同样适用于-ai-视频">其他经典转场手法（除遮挡外同样适用于 AI 视频）</a></li><li><a href="#转场作为叙事工具-选哪种-先看叙事需求">转场作为叙事工具（选哪种，先看叙事需求）</a></li><li><a href="#设计原则与注意事项">设计原则与注意事项</a></li><li><a href="#单条时长与拼接的关系">单条时长与拼接的关系</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本<wbr>页<wbr>目录</p><ol><li><a href="#为什么必须用创意转场-这是硬约束-不是可选优化">为什么<wbr>必须<wbr>用<wbr>创意<wbr>转场<wbr>（这<wbr>是<wbr>硬约束，<wbr>不是<wbr>可选优化）</a></li><li><a href="#在-nomi-里怎么落地-写进相邻两镜的提示词">在 Nomi 里<wbr>怎么<wbr>落地：<wbr>写进<wbr>相邻<wbr>两镜<wbr>的<wbr>提示<wbr>词</a></li><li><a href="#遮挡转场-最可靠的首选手段">遮挡转场 · 最可靠的首选手段</a></li><li><a href="#其他经典转场手法-除遮挡外同样适用于-ai-视频">其他<wbr>经典<wbr>转场<wbr>手法<wbr>（除遮挡外<wbr>同样<wbr>适用<wbr>于 AI 视频）</a></li><li><a href="#转场作为叙事工具-选哪种-先看叙事需求">转场<wbr>作为<wbr>叙事工具<wbr>（选<wbr>哪种，<wbr>先看<wbr>叙事<wbr>需求）</a></li><li><a href="#设计原则与注意事项">设计<wbr>原则<wbr>与<wbr>注意事项</a></li><li><a href="#单条时长与拼接的关系">单条<wbr>时<wbr>长<wbr>与<wbr>拼接<wbr>的<wbr>关系</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose"><p>Nomi 里一段成片由多个 shot 拼成，每个 shot 由 Seedance / 可灵等模型<strong>独立生成一小段视频</strong>。相邻两镜怎么接得自然，是每对相邻镜头都要想的常规决策——这份方法论就是它的知识库。</p>
-<h2 id="为什么必须用创意转场-这是硬约束-不是可选优化">为什么必须用创意转场（这是硬约束，不是可选优化）</h2>
-<p>AI 视频生成的现实约束，<strong>不是模型进步就能解决的，而是逐条生成的本质</strong>：</p>
+      <article class="prose"><p>Nomi 里<wbr>一段<wbr>成片<wbr>由多个 shot 拼成，<wbr>每个 shot 由 Seedance / 可灵<wbr>等<wbr>模型<strong><wbr>独立生成一<wbr>小段<wbr>视频</strong>。<wbr>相邻<wbr>两镜<wbr>怎么<wbr>接得<wbr>自然，<wbr>是<wbr>每对<wbr>相邻<wbr>镜头<wbr>都要想<wbr>的<wbr>常规<wbr>决策——<wbr>这<wbr>份方法论<wbr>就是<wbr>它的<wbr>知识库。</p>
+<h2 id="为什么必须用创意转场-这是硬约束-不是可选优化">为什么<wbr>必须<wbr>用<wbr>创意<wbr>转场<wbr>（这<wbr>是<wbr>硬约束，<wbr>不是<wbr>可选优化）</h2>
+<p>AI 视频生成<wbr>的<wbr>现实约束，<strong><wbr>不是<wbr>模型<wbr>进步<wbr>就能<wbr>解决<wbr>的，<wbr>而是<wbr>逐条<wbr>生成<wbr>的<wbr>本质</strong>：</p>
 <ul>
-<li>单条只生成几秒，成片需要多条拼接。</li>
-<li><strong>尾帧对不齐</strong>：上一条结尾常有运动模糊，下一条从头生成，接缝处画面/运动不连续。</li>
-<li><strong>首帧惯性断裂</strong>：即便用上一条的稳定帧当下一条首帧，上条的运动惯性在新条里消失，观众会感知「顿了一下」。</li>
-<li>帧级严丝合缝的对齐在 AI 生成流程里<strong>不可靠</strong>。</li>
+<li>单条<wbr>只生成<wbr>几秒，<wbr>成片<wbr>需要<wbr>多条<wbr>拼接。</li>
+<li><strong>尾帧<wbr>对<wbr>不齐</strong>：<wbr>上<wbr>一条<wbr>结尾常有<wbr>运动<wbr>模糊，<wbr>下<wbr>一条<wbr>从头生成，<wbr>接缝<wbr>处<wbr>画面/<wbr>运动<wbr>不<wbr>连续。</li>
+<li><strong>首帧惯<wbr>性<wbr>断裂</strong>：<wbr>即便<wbr>用<wbr>上<wbr>一条<wbr>的<wbr>稳定<wbr>帧当下<wbr>一条<wbr>首帧，<wbr>上条<wbr>的<wbr>运动<wbr>惯性<wbr>在<wbr>新条<wbr>里<wbr>消失，<wbr>观众会<wbr>感知<wbr>「<wbr>顿了一下<wbr>」。</li>
+<li>帧级严丝<wbr>合缝<wbr>的<wbr>对齐<wbr>在 AI 生成流程里<strong><wbr>不可靠</strong>。</li>
 </ul>
-<p>结论：<strong>跨片段缝合不能指望帧对齐，唯一可靠的手段是创意转场</strong>——在接缝处安排一个「视觉中断」（遮挡/甩镜/过曝/匹配图形），让两条可以完全独立生成，观众也感知不到剪辑点。</p>
-<p>创意转场的三层价值：</p>
+<p>结论：<strong><wbr>跨片段<wbr>缝合<wbr>不能<wbr>指望帧<wbr>对齐，<wbr>唯一<wbr>可靠<wbr>的<wbr>手段<wbr>是<wbr>创意<wbr>转场</strong>——<wbr>在<wbr>接缝<wbr>处<wbr>安排<wbr>一个<wbr>「视觉<wbr>中断」<wbr>（遮挡/甩镜/过<wbr>曝/匹配图形），<wbr>让<wbr>两条<wbr>可以<wbr>完全<wbr>独立生成，<wbr>观众<wbr>也<wbr>感知不到<wbr>剪辑点。</p>
+<p>创意<wbr>转场<wbr>的<wbr>三层<wbr>价值：</p>
 <ol>
-<li><strong>技术层</strong>：不依赖帧对齐，从根源解决剪辑点问题。</li>
-<li><strong>叙事层</strong>：每次转场都能顺手完成场景切换、时间跳转、角色替换、情绪转折。</li>
-<li><strong>视觉层</strong>：观众感受「一气呵成」，视觉冲击力远超硬切。</li>
+<li><strong>技术层</strong>：<wbr>不依赖帧<wbr>对<wbr>齐，<wbr>从<wbr>根源<wbr>解决剪<wbr>辑点<wbr>问题。</li>
+<li><strong>叙事层</strong>：<wbr>每次<wbr>转场<wbr>都能<wbr>顺手<wbr>完成场景<wbr>切换、<wbr>时间<wbr>跳转、<wbr>角色<wbr>替换、<wbr>情绪<wbr>转折。</li>
+<li><strong>视觉层</strong>：<wbr>观众<wbr>感受「<wbr>一气<wbr>呵<wbr>成」，<wbr>视觉<wbr>冲击力<wbr>远超<wbr>硬切。</li>
 </ol>
-<p><strong>转场不是技术补丁，而是创作工具</strong>。好的转场本身就是叙事的一部分。</p>
-<h2 id="在-nomi-里怎么落地-写进相邻两镜的提示词">在 Nomi 里怎么落地：写进相邻两镜的提示词</h2>
-<p>一个创意转场 = <strong>上一镜提示词的结尾</strong>（转场前半段：遮挡物入画 / 推入特写 / 动作起势）+ <strong>下一镜提示词的开头</strong>（转场后半段：遮挡物移开揭示 / 从特写拉出 / 动作完成）。</p>
+<p><strong>转场<wbr>不是<wbr>技术<wbr>补丁，<wbr>而是<wbr>创作<wbr>工具</strong>。<wbr>好的<wbr>转场<wbr>本身<wbr>就是<wbr>叙事<wbr>的<wbr>一部分。</p>
+<h2 id="在-nomi-里怎么落地-写进相邻两镜的提示词">在 Nomi 里<wbr>怎么<wbr>落地：<wbr>写进<wbr>相邻<wbr>两镜<wbr>的<wbr>提示<wbr>词</h2>
+<p>一个<wbr>创意<wbr>转场 = <strong>上<wbr>一镜<wbr>提示<wbr>词<wbr>的<wbr>结尾</strong><wbr>（转场前半段：<wbr>遮挡物入画 / 推入特写 / 动作起势）<wbr>+ <strong>下<wbr>一镜<wbr>提示<wbr>词<wbr>的<wbr>开头</strong><wbr>（转场后半段：<wbr>遮挡物移开<wbr>揭示 / 从特写拉出 / 动作完成）。</p>
 <ul>
-<li>两条<strong>完全独立生成</strong>——这正是创意转场的核心：不依赖帧对齐。</li>
-<li>若两镜走「图片+视频」（先首帧图再生成视频），把转场后半段写进<strong>下一镜的视频提示词开头</strong>（不是首帧图提示词——首帧图只写静态画面）；接缝的连续感由「视觉中断 + 首帧图承接」共同保证。</li>
-<li>遮挡类转场对首尾帧最宽容：接缝那一帧本就是黑/模糊/纯色，两条几乎可以随便接。</li>
+<li>两条<strong><wbr>完全<wbr>独立生成</strong>——<wbr>这<wbr>正是<wbr>创意<wbr>转场<wbr>的<wbr>核心：<wbr>不依赖帧<wbr>对齐。</li>
+<li>若<wbr>两镜<wbr>走「<wbr>图片<wbr>+视频」<wbr>（先<wbr>首帧图<wbr>再生<wbr>成视频），<wbr>把<wbr>转场<wbr>后半段<wbr>写进<strong>下<wbr>一镜<wbr>的<wbr>视频<wbr>提示<wbr>词<wbr>开头</strong><wbr>（不是<wbr>首帧图<wbr>提示<wbr>词——<wbr>首帧图<wbr>只写<wbr>静态画面）；<wbr>接缝<wbr>的<wbr>连续<wbr>感由<wbr>「视觉<wbr>中断 + 首帧图<wbr>承接」<wbr>共同<wbr>保证。</li>
+<li>遮挡类<wbr>转场<wbr>对<wbr>首尾帧<wbr>最<wbr>宽容：<wbr>接缝<wbr>那<wbr>一帧<wbr>本<wbr>就是<wbr>黑/<wbr>模糊/<wbr>纯色，<wbr>两条<wbr>几乎<wbr>可以<wbr>随便<wbr>接。</li>
 </ul>
-<h2 id="遮挡转场-最可靠的首选手段">遮挡转场 · 最可靠的首选手段</h2>
-<p>原理：上一镜结尾安排某物<strong>完全遮挡镜头</strong>，画面被 100% 遮挡的那一帧就是切点；下一镜从遮挡后揭示新画面。观众视觉被自然中断、大脑「眨眼」，对接缝的感知最低。</p>
-<p>为什么遮挡最可靠：</p>
+<h2 id="遮挡转场-最可靠的首选手段">遮挡转场 · 最<wbr>可靠<wbr>的<wbr>首选<wbr>手段</h2>
+<p>原理：<wbr>上<wbr>一镜<wbr>结尾<wbr>安排<wbr>某物<strong><wbr>完全<wbr>遮挡镜头</strong>，<wbr>画面<wbr>被 100% 遮挡<wbr>的<wbr>那<wbr>一帧<wbr>就是<wbr>切点；<wbr>下<wbr>一镜<wbr>从<wbr>遮挡后<wbr>揭示<wbr>新<wbr>画面。<wbr>观众视觉<wbr>被<wbr>自然<wbr>中断、<wbr>大脑「眨眼」，<wbr>对<wbr>接缝<wbr>的<wbr>感知<wbr>最低。</p>
+<p>为什么<wbr>遮挡<wbr>最<wbr>可靠：</p>
 <ul>
-<li><strong>不需要任何帧对齐</strong>——遮挡帧本身就是黑/模糊/纯色，两条可以完全独立生成。</li>
-<li>遮挡物的运动方向天然引导视线，切换后观众注意力已被重新定位。</li>
-<li>通吃所有衔接类型：同场景、跨场景、时间跳转、角色替换。</li>
+<li><strong>不需要<wbr>任何<wbr>帧<wbr>对<wbr>齐</strong>——<wbr>遮挡帧<wbr>本身<wbr>就是<wbr>黑/<wbr>模糊/<wbr>纯色，<wbr>两条<wbr>可以<wbr>完全<wbr>独立生成。</li>
+<li>遮<wbr>挡物<wbr>的<wbr>运动<wbr>方向<wbr>天然<wbr>引导<wbr>视线，<wbr>切换<wbr>后<wbr>观众<wbr>注意力<wbr>已<wbr>被<wbr>重新<wbr>定位。</li>
+<li>通吃<wbr>所有<wbr>衔接<wbr>类型：<wbr>同场景、<wbr>跨场景、<wbr>时间<wbr>跳转、<wbr>角色<wbr>替换。</li>
 </ul>
-<h3 id="遮挡物创意库">遮挡物创意库</h3>
+<h3 id="遮挡物创意库">遮<wbr>挡物<wbr>创意库</h3>
 <table>
 <thead>
 <tr>
 <th>遮挡类型</th>
 <th>具体手法</th>
-<th>适用情境</th>
+<th>适用<wbr>情境</th>
 <th>叙事潜力</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>角色身体</strong></td>
-<td>人物从镜头前走过 / 转身背影填满画面</td>
-<td>跟拍、人群、走廊</td>
-<td>角色替换、视角切换</td>
+<td><strong>角色<wbr>身体</strong></td>
+<td>人物<wbr>从<wbr>镜头前<wbr>走过 / 转身<wbr>背影<wbr>填满画面</td>
+<td>跟拍、<wbr>人群、<wbr>走廊</td>
+<td>角色<wbr>替换、<wbr>视角<wbr>切换</td>
 </tr>
 <tr>
 <td><strong>手 / 物体</strong></td>
-<td>手掌遮镜头、举起物品挡住画面</td>
-<td>主观视角、特写</td>
-<td>情绪转折（握拳→松开是新世界）</td>
+<td>手掌遮<wbr>镜头、<wbr>举起<wbr>物品<wbr>挡住<wbr>画面</td>
+<td>主观<wbr>视角、<wbr>特写</td>
+<td>情绪<wbr>转折<wbr>（握拳→松开<wbr>是<wbr>新世界）</td>
 </tr>
 <tr>
 <td><strong>门 / 舱门</strong></td>
-<td>门关闭 → 重新打开是新空间</td>
-<td>室内空间转换</td>
-<td>场景切换最自然的方式</td>
+<td>门关闭 → 重新<wbr>打开<wbr>是<wbr>新<wbr>空间</td>
+<td>室内<wbr>空间<wbr>转换</td>
+<td>场景切换<wbr>最<wbr>自然<wbr>的<wbr>方式</td>
 </tr>
 <tr>
-<td><strong>建筑结构</strong></td>
-<td>柱子 / 墙角 / 隔板遮挡 + 镜头横移</td>
+<td><strong>建筑<wbr>结构</strong></td>
+<td>柱子 / 墙角 / 隔板<wbr>遮挡 + 镜头横移</td>
 <td>横移跟拍</td>
-<td>同一横移中切换场景 / 时间</td>
+<td>同一横<wbr>移<wbr>中<wbr>切换场景 / 时间</td>
 </tr>
 <tr>
 <td><strong>黑暗 / 阴影</strong></td>
-<td>走进黑暗区域 / 灯灭</td>
-<td>光线变化的场景</td>
-<td>情绪沉降、悬念</td>
+<td>走进<wbr>黑暗<wbr>区域 / 灯灭</td>
+<td>光线<wbr>变化<wbr>的<wbr>场景</td>
+<td>情绪<wbr>沉降、<wbr>悬念</td>
 </tr>
 <tr>
 <td><strong>烟雾 / 粒子</strong></td>
-<td>蒸汽、尘土、雾气、干扰粒子扑向镜头</td>
-<td>街市、工地、深空、爆破</td>
-<td>柔和过渡，兼顾氛围</td>
+<td>蒸汽、<wbr>尘土、<wbr>雾气、<wbr>干扰<wbr>粒子<wbr>扑向<wbr>镜头</td>
+<td>街市、<wbr>工地、<wbr>深空、<wbr>爆破</td>
+<td>柔和<wbr>过渡，<wbr>兼顾<wbr>氛围</td>
 </tr>
 <tr>
 <td><strong>快速甩镜</strong></td>
-<td>急速横摇产生运动模糊</td>
-<td>快节奏、惊吓、转头</td>
-<td>情绪加速、视角急转</td>
+<td>急速<wbr>横摇产生<wbr>运动<wbr>模糊</td>
+<td>快<wbr>节奏、<wbr>惊吓、<wbr>转头</td>
+<td>情绪<wbr>加速、<wbr>视角<wbr>急<wbr>转</td>
 </tr>
 <tr>
-<td><strong>光线过曝</strong></td>
+<td><strong>光线<wbr>过<wbr>曝</strong></td>
 <td>强光直射镜头 → 全白</td>
-<td>开门、窗户、爆炸</td>
-<td>希望、顿悟、场景跳转</td>
+<td>开门、<wbr>窗户、<wbr>爆炸</td>
+<td>希望、<wbr>顿悟、<wbr>场景跳<wbr>转</td>
 </tr>
 <tr>
 <td><strong>后脑 / 肩膀</strong></td>
-<td>摄影机推向角色后脑 / 肩膀 → 移开后是新画面</td>
-<td>对话、回忆、情感</td>
-<td>时间跳转（如《功夫》成年→童年）</td>
+<td>摄影机<wbr>推向<wbr>角色<wbr>后脑 / 肩膀 → 移开后<wbr>是<wbr>新画面</td>
+<td>对话、<wbr>回忆、<wbr>情感</td>
+<td>时间<wbr>跳<wbr>转<wbr>（如<wbr>《功夫》<wbr>成年→童年）</td>
 </tr>
 </tbody></table>
-<h3 id="遮挡转场提示词写法">遮挡转场提示词写法</h3>
-<p><strong>上一镜结尾</strong>（安排遮挡入画）：</p>
+<h3 id="遮挡转场提示词写法">遮挡<wbr>转场<wbr>提示<wbr>词<wbr>写法</h3>
+<p><strong>上<wbr>一镜<wbr>结尾</strong><wbr>（安排<wbr>遮挡入画）：</p>
 <pre><code>…角色A转身，他的后脑和肩膀逐渐填满整个画面，直到镜头被完全遮住。
 </code></pre>
-<p><strong>下一镜开头</strong>（从遮挡后揭示新画面）：</p>
+<p><strong>下<wbr>一镜<wbr>开头</strong><wbr>（从<wbr>遮挡后<wbr>揭示<wbr>新<wbr>画面）：</p>
 <pre><code>镜头从角色A肩膀后方缓缓移开，露出[新场景 / 新时空的画面]。
 </code></pre>
-<p>关键规则：</p>
+<p>关键<wbr>规则：</p>
 <ul>
-<li>遮挡要做到<strong>至少 2-3 帧 100% 被遮挡</strong>，切点就落在这里。</li>
-<li>遮挡物运动方向与镜头运动方向协调（同向最自然）。</li>
-<li>遮挡前后画面亮度尽量接近（亮度差大时接缝加 1-2 帧交叉溶解）。</li>
+<li>遮<wbr>挡要<wbr>做到<strong><wbr>至少 2-3 帧 100% 被<wbr>遮挡</strong>，<wbr>切点<wbr>就<wbr>落在<wbr>这里。</li>
+<li>遮<wbr>挡物<wbr>运动<wbr>方向<wbr>与<wbr>镜头<wbr>运动<wbr>方向<wbr>协调<wbr>（同向<wbr>最<wbr>自然）。</li>
+<li>遮挡前后<wbr>画面<wbr>亮度尽量<wbr>接近<wbr>（亮度<wbr>差大时<wbr>接缝加 1-2 帧交叉溶解）。</li>
 </ul>
-<h2 id="其他经典转场手法-除遮挡外同样适用于-ai-视频">其他经典转场手法（除遮挡外同样适用于 AI 视频）</h2>
-<h3 id="匹配剪辑-match-cut">匹配剪辑（Match Cut）</h3>
-<p>前后两画面在构图、形状或动作上高度相似，视觉惯性带动场景切换。</p>
+<h2 id="其他经典转场手法-除遮挡外同样适用于-ai-视频">其他<wbr>经典<wbr>转场<wbr>手法<wbr>（除遮挡外<wbr>同样<wbr>适用<wbr>于 AI 视频）</h2>
+<h3 id="匹配剪辑-match-cut">匹配剪辑<wbr>（Match Cut）</h3>
+<p>前后<wbr>两画面<wbr>在<wbr>构图、<wbr>形状<wbr>或<wbr>动作<wbr>上<wbr>高度<wbr>相似，<wbr>视觉惯性<wbr>带动场景<wbr>切换。</p>
 <ul>
-<li><strong>形状匹配</strong>：圆形井盖→满月、眼睛→窗户、车轮→时钟。</li>
-<li><strong>动作匹配</strong>：伸手触控→手掌按上另一处、转身→旋转、抛物→落下。</li>
-<li><strong>色彩匹配</strong>：橙色路灯→橙色夕阳、蓝色泳池→蓝色夜空。</li>
+<li><strong>形状<wbr>匹配</strong>：<wbr>圆形井盖<wbr>→满月、<wbr>眼睛<wbr>→<wbr>窗户、<wbr>车轮→<wbr>时钟。</li>
+<li><strong>动作匹配</strong>：<wbr>伸手<wbr>触控→手掌按上<wbr>另一处、<wbr>转身<wbr>→<wbr>旋转、<wbr>抛物<wbr>→落下。</li>
+<li><strong>色彩匹配</strong>：<wbr>橙色<wbr>路灯→<wbr>橙色<wbr>夕阳、<wbr>蓝色<wbr>泳池<wbr>→<wbr>蓝色<wbr>夜空。</li>
 </ul>
-<p>Nomi 实现：<strong>上一镜结尾构图</strong>与<strong>下一镜起始构图</strong>设计成匹配图形，两条独立生成后硬切即可；无遮挡，靠图形相似度骗过眼睛。
-案例：《2001太空漫游》骨头抛向天空 → 匹配切为太空站。</p>
-<h3 id="推进-后退揭示-push-in-pull-out-reveal">推进 / 后退揭示（Push-in / Pull-out Reveal）</h3>
-<p>镜头极速推向细节（眼睛、按钮、纹理）→ 从新场景的同类细节拉出。</p>
+<p>Nomi 实现：<strong><wbr>上<wbr>一镜<wbr>结尾<wbr>构图</strong><wbr>与<strong><wbr>下<wbr>一镜<wbr>起始构图</strong><wbr>设计<wbr>成匹配图形，<wbr>两条<wbr>独立生成后<wbr>硬切<wbr>即可；<wbr>无遮挡，<wbr>靠图形相似度骗过<wbr>眼睛。
+案例：<wbr>《2001太空漫游》<wbr>骨头<wbr>抛向天空 → 匹配切为<wbr>太空站。</p>
+<h3 id="推进-后退揭示-push-in-pull-out-reveal">推进 / 后退揭示<wbr>（Push-in / Pull-out Reveal）</h3>
+<p>镜头<wbr>极速<wbr>推向<wbr>细节<wbr>（眼睛、<wbr>按钮、<wbr>纹理）<wbr>→ 从<wbr>新场景<wbr>的<wbr>同类<wbr>细节<wbr>拉出。</p>
 <ul>
-<li>推入手机屏幕微距 → 拉出时已是另一空间的同类屏幕。</li>
-<li>推入角色瞳孔 → 拉出时角色在不同环境。</li>
+<li>推入<wbr>手机屏幕微距 → 拉出<wbr>时<wbr>已是<wbr>另一<wbr>空间<wbr>的<wbr>同类<wbr>屏幕。</li>
+<li>推入<wbr>角色<wbr>瞳孔 → 拉出<wbr>时<wbr>角色<wbr>在<wbr>不同<wbr>环境。</li>
 </ul>
-<p>Nomi 实现：上一镜以极端特写<strong>结束</strong>，下一镜以极端特写<strong>开始</strong>，中间靠画面相似度衔接。</p>
-<h3 id="视线引导转场">视线引导转场</h3>
-<p>角色看向画面外某个方向 → 下一镜从该方向展开新画面。</p>
+<p>Nomi 实现：<wbr>上<wbr>一镜<wbr>以<wbr>极端特写<strong><wbr>结束</strong>，<wbr>下<wbr>一镜<wbr>以<wbr>极端特写<strong><wbr>开始</strong>，<wbr>中间<wbr>靠<wbr>画面<wbr>相似度<wbr>衔接。</p>
+<h3 id="视线引导转场">视线<wbr>引导<wbr>转场</h3>
+<p>角色<wbr>看向<wbr>画面<wbr>外<wbr>某个<wbr>方向 → 下<wbr>一镜<wbr>从<wbr>该<wbr>方向<wbr>展开<wbr>新<wbr>画面。</p>
 <ul>
-<li>角色抬头望天 → 下一镜是天空 / 远景。</li>
-<li>角色低头看手 → 下一镜是手中物品特写。</li>
+<li>角色<wbr>抬头<wbr>望天 → 下<wbr>一镜<wbr>是<wbr>天空 / 远景。</li>
+<li>角色<wbr>低头<wbr>看手 → 下<wbr>一镜<wbr>是<wbr>手中<wbr>物品<wbr>特写。</li>
 </ul>
-<p>利用观众的视线跟随习惯，转场感知极低。</p>
-<h3 id="动势贯穿-momentum-carry">动势贯穿（Momentum Carry）</h3>
-<p>一个运动动作跨越剪辑点，观众被运动本身吸引而忽略场景变化。</p>
+<p>利用<wbr>观众<wbr>的<wbr>视线<wbr>跟随习惯，<wbr>转场<wbr>感知<wbr>极低。</p>
+<h3 id="动势贯穿-momentum-carry">动势贯穿<wbr>（Momentum Carry）</h3>
+<p>一个<wbr>运动<wbr>动作跨越剪<wbr>辑点，<wbr>观众<wbr>被<wbr>运动<wbr>本身<wbr>吸引<wbr>而<wbr>忽略场景<wbr>变化。</p>
 <ul>
-<li>镜头跟着飞行的物体（球、工具、纸张）→ 物体落地时已是新场景。</li>
-<li>角色快步行走、镜头跟拍 → 走过门框后空间已变。</li>
+<li>镜头<wbr>跟着<wbr>飞行<wbr>的<wbr>物体<wbr>（球、<wbr>工具、<wbr>纸张）<wbr>→ 物体落地<wbr>时已是<wbr>新场景。</li>
+<li>角色<wbr>快步<wbr>行走、<wbr>镜头跟拍 → 走过<wbr>门框后<wbr>空间<wbr>已<wbr>变。</li>
 </ul>
-<p>可与遮挡组合：<strong>动势 + 建筑遮挡 = 最自然的空间转换</strong>。</p>
-<h2 id="转场作为叙事工具-选哪种-先看叙事需求">转场作为叙事工具（选哪种，先看叙事需求）</h2>
-<p>选转场时<strong>优先看叙事价值，其次才是视觉效果</strong>。同一个接缝，用不同转场讲的是不同的事：</p>
+<p>可与<wbr>遮挡<wbr>组合：<strong><wbr>动势 + 建筑遮挡 = 最<wbr>自然<wbr>的<wbr>空间<wbr>转换</strong>。</p>
+<h2 id="转场作为叙事工具-选哪种-先看叙事需求">转场<wbr>作为<wbr>叙事工具<wbr>（选<wbr>哪种，<wbr>先看<wbr>叙事<wbr>需求）</h2>
+<p>选<wbr>转场<wbr>时<strong>优先<wbr>看叙事<wbr>价值，<wbr>其次<wbr>才是<wbr>视觉<wbr>效果</strong>。<wbr>同<wbr>一个<wbr>接缝，<wbr>用<wbr>不同<wbr>转场讲的<wbr>是<wbr>不同<wbr>的<wbr>事：</p>
 <ul>
-<li><strong>场景切换</strong>：门 / 舱门开合、建筑结构遮挡 + 横移、走进烟雾。</li>
-<li><strong>时间跳转</strong>：后脑 / 肩膀遮挡后揭示、走过拐角后光线由昼变夜、匹配剪辑（旧物→新物）。</li>
-<li><strong>角色替换</strong>：身体遮挡（一人走过、镜头后是另一人）、视角切换。</li>
-<li><strong>情绪转折</strong>：手遮镜头（握拳→松开）、走进黑暗 / 灯灭、过曝全白后进入新心境。</li>
+<li><strong>场景<wbr>切换</strong>：<wbr>门 / 舱门<wbr>开合、<wbr>建筑<wbr>结构<wbr>遮挡 + 横移、<wbr>走进<wbr>烟雾。</li>
+<li><strong>时间<wbr>跳<wbr>转</strong>：<wbr>后脑 / 肩膀<wbr>遮挡后<wbr>揭示、<wbr>走过<wbr>拐角<wbr>后<wbr>光线<wbr>由昼<wbr>变夜、<wbr>匹配剪辑<wbr>（旧物→<wbr>新物）。</li>
+<li><strong>角色<wbr>替换</strong>：<wbr>身体<wbr>遮挡<wbr>（一人<wbr>走过、<wbr>镜头<wbr>后<wbr>是<wbr>另一人）、<wbr>视角<wbr>切换。</li>
+<li><strong>情绪<wbr>转折</strong>：<wbr>手遮镜头<wbr>（握拳→松开）、<wbr>走进<wbr>黑暗 / 灯灭、<wbr>过曝全白后<wbr>进入<wbr>新<wbr>心境。</li>
 </ul>
-<p>跨段落（大场次之间）的转场比同场景内相邻镜头的转场更重要，值得多花创意。</p>
-<h2 id="设计原则与注意事项">设计原则与注意事项</h2>
+<p>跨段落<wbr>（大场次<wbr>之间）<wbr>的<wbr>转场<wbr>比<wbr>同场景内<wbr>相邻<wbr>镜头<wbr>的<wbr>转场<wbr>更<wbr>重要，<wbr>值得<wbr>多花<wbr>创意。</p>
+<h2 id="设计原则与注意事项">设计<wbr>原则<wbr>与<wbr>注意事项</h2>
 <ol>
-<li><strong>遮挡是默认首选</strong>——不确定用什么时先想遮挡，因为最不容易出错、对首尾帧最宽容。</li>
-<li><strong>转场服务叙事</strong>——先问「这个接缝要完成什么叙事」（时间跳转？情绪转折？空间切换？），再选手法。</li>
-<li><strong>每个接缝都想一想，但不是都要花式转场</strong>——简单场景硬切无罪，别为炫技而转场；有意识地做决策即可。</li>
-<li><strong>标注要具体</strong>——不要只写「遮挡转场」，要写清遮挡物是什么、运动方向、揭示什么。</li>
-<li><strong>找不到自然遮挡</strong>时，退而求其次用匹配剪辑或视线引导；实在没有好创意就硬切。</li>
+<li><strong>遮挡<wbr>是<wbr>默认<wbr>首<wbr>选</strong>——<wbr>不确定<wbr>用<wbr>什么<wbr>时<wbr>先<wbr>想<wbr>遮挡，<wbr>因为<wbr>最不容易<wbr>出错、<wbr>对<wbr>首尾帧<wbr>最<wbr>宽容。</li>
+<li><strong>转场服务叙事</strong>——<wbr>先<wbr>问「<wbr>这个<wbr>接缝<wbr>要<wbr>完成<wbr>什么<wbr>叙事」<wbr>（时间<wbr>跳<wbr>转？<wbr>情绪<wbr>转折？<wbr>空间<wbr>切换？），<wbr>再选手法。</li>
+<li><strong>每个<wbr>接缝<wbr>都想<wbr>一想，<wbr>但<wbr>不是<wbr>都要<wbr>花式<wbr>转场</strong>——<wbr>简单场景<wbr>硬切无罪，<wbr>别为<wbr>炫技<wbr>而<wbr>转场；<wbr>有意识<wbr>地<wbr>做决策<wbr>即可。</li>
+<li><strong>标注要<wbr>具体</strong>——<wbr>不要<wbr>只写「遮挡<wbr>转场」，<wbr>要写<wbr>清遮<wbr>挡物<wbr>是<wbr>什么、<wbr>运动<wbr>方向、<wbr>揭示<wbr>什么。</li>
+<li><strong>找不到<wbr>自然<wbr>遮挡</strong><wbr>时，<wbr>退而求其次<wbr>用<wbr>匹配剪辑<wbr>或<wbr>视线<wbr>引导；<wbr>实在<wbr>没有<wbr>好<wbr>创意<wbr>就<wbr>硬切。</li>
 </ol>
-<h2 id="单条时长与拼接的关系">单条时长与拼接的关系</h2>
-<p>单条越短画面越稳、越好接。多条短镜 + 创意转场拼成长段落，比硬拉一条长镜更可控：</p>
+<h2 id="单条时长与拼接的关系">单条<wbr>时<wbr>长<wbr>与<wbr>拼接<wbr>的<wbr>关系</h2>
+<p>单条越<wbr>短画面<wbr>越稳、<wbr>越好接。<wbr>多条短镜 + 创意<wbr>转场<wbr>拼成长段落，<wbr>比硬拉<wbr>一条<wbr>长镜<wbr>更<wbr>可控：</p>
 <table>
 <thead>
 <tr>
-<th>时长</th>
-<th>画面一致性</th>
+<th>时<wbr>长</th>
+<th>画面<wbr>一致性</th>
 <th>建议</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>4-8 秒</td>
 <td>高</td>
-<td>安全区，优先</td>
+<td>安全区，<wbr>优先</td>
 </tr>
 <tr>
 <td>8-10 秒</td>
 <td>中高</td>
-<td>简单运镜可用</td>
+<td>简单<wbr>运镜<wbr>可用</td>
 </tr>
 <tr>
 <td>10-12 秒</td>
 <td>中</td>
-<td>谨慎，避免复杂运镜</td>
+<td>谨慎，<wbr>避免复杂运镜</td>
 </tr>
 <tr>
 <td>12-15 秒</td>
-<td>中低</td>
-<td>风险区，可能漂移</td>
+<td>中<wbr>低</td>
+<td>风险区，<wbr>可能<wbr>漂移</td>
 </tr>
 </tbody></table>
-<p>建议单条 8-10 秒，多条 + 创意转场缝成一气呵成的长段落。</p>
+<p>建议<wbr>单条 8-10 秒，<wbr>多条 + 创意<wbr>转场<wbr>缝成<wbr>一气<wbr>呵成<wbr>的<wbr>长段落。</p>
 </article>
       <aside class="attribution" aria-label="出处">
   <dl>
-    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-transitions/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-transitions/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的<wbr>改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
   </dl>
-  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-transitions" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
+  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-transitions" target="_blank" rel="noreferrer">在 GitHub 看<wbr>原文件 ↗</a>
   
 </aside>
     </div>
@@ -763,15 +763,15 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同组<wbr>的<wbr>其他<wbr>技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">视频</p>
   <a class="card-frame" href="/skills/director-3dbox">
     
     <div class="card-body">
-      <h3>3D-BOX 预演</h3>
+      <h3>3D<wbr>-<wbr>BOX 预演</h3>
       
-      <p class="card-text">一句话搭白盒场景、走位和多镜机位，看实测预演、按名字改，满意后把预演当参考视频去出片。</p>
+      <p class="card-text">一句话<wbr>搭白<wbr>盒场景、<wbr>走位<wbr>和<wbr>多镜<wbr>机位，<wbr>看实测<wbr>预演、<wbr>按名字改，<wbr>满意后<wbr>把<wbr>预演<wbr>当<wbr>参考视频去<wbr>出片。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -784,7 +784,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>动作编排</h3>
       
-      <p class="card-text">非对抗性动作场景（跑酷/追逐/攀爬/特技/坠落）的动作编排知识——专业动作词汇、环境交互、动作节奏、FPV 追拍、身体力学约束、怎么把动作精确物理化地描述进视频提示词；Nomi 写动作戏 shot 时参考。</p>
+      <p class="card-text">非<wbr>对抗性动作场景<wbr>（跑酷/追逐/攀<wbr>爬/特技/坠落）<wbr>的<wbr>动作<wbr>编排<wbr>知识——<wbr>专业<wbr>动作<wbr>词汇、<wbr>环境<wbr>交互、<wbr>动作<wbr>节奏、<wbr>FPV 追拍、<wbr>身体<wbr>力学约束、<wbr>怎么<wbr>把<wbr>动作<wbr>精确物理化<wbr>地<wbr>描述<wbr>进视频<wbr>提示<wbr>词；<wbr>Nomi 写动作戏 shot 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -795,9 +795,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-art-design">
     <div class="card-media"><img src="/assets/library/director-art-design-640.webp" alt="服化道设计" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>服化道设计</h3>
+      <h3>服化道<wbr>设计</h3>
       
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。</p>
+      <p class="card-text">服化道——<wbr>设计「<wbr>人物<wbr>设定<wbr>图<wbr>」<wbr>与<wbr>「场景环境<wbr>图<wbr>」<wbr>的<wbr>生图<wbr>提示<wbr>词，<wbr>含顶部<wbr>「风格前<wbr>缀块<wbr>」<wbr>（摄影机/<wbr>胶片/调色<wbr>/画幅等烧<wbr>进<wbr>画面<wbr>的<wbr>统一<wbr>风格）<wbr>+ 生图 avoid<wbr>（多指/<wbr>文字<wbr>水印/穿帮等）<wbr>+ identity DNA<wbr>（角色<wbr>跨图<wbr>一致<wbr>的<wbr>关键特征<wbr>锁定）。<wbr>Nomi 为<wbr>角色<wbr>/场景<wbr>等视觉 anchor<wbr>（`carrier: visual`）<wbr>生成<wbr>参考图、<wbr>写它的<wbr>生图 prompt 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -808,9 +808,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-cinematography">
     <div class="card-media"><img src="/assets/library/director-cinematography-640.webp" alt="镜头语言" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>镜头语言</h3>
+      <h3>镜头<wbr>语言</h3>
       
-      <p class="card-text">镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。</p>
+      <p class="card-text">镜头<wbr>语言<wbr>与<wbr>摄影技法方法论——<wbr>统一景<wbr>别体系/构图<wbr>规则<wbr>/<wbr>运镜<wbr>的<wbr>情绪<wbr>语言/<wbr>打光<wbr>方案/景深控制/色<wbr>温光源/镜头特性，<wbr>以及<wbr>这些<wbr>怎么<wbr>翻译<wbr>成视频<wbr>提示<wbr>词<wbr>该<wbr>怎么<wbr>写。<wbr>Nomi 拆镜头<wbr>或<wbr>写视频 shot 的 prompt 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -821,9 +821,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-consistency">
     <div class="card-media"><img src="/assets/library/director-consistency-640.webp" alt="跨镜一致性" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>跨镜一致性</h3>
+      <h3>跨镜<wbr>一致性</h3>
       
-      <p class="card-text">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。</p>
+      <p class="card-text">治 AI 视频多<wbr>镜头<wbr>「同<wbr>角色<wbr>换脸 / 同道具换形 / 同场景换景」<wbr>三大<wbr>顽疾<wbr>的<wbr>方法论——<wbr>五维<wbr>一致性<wbr>检查、<wbr>参考图<wbr>锚定、<wbr>场内<wbr>状态表、<wbr>段间<wbr>承接。<wbr>Nomi 拆镜头<wbr>与<wbr>跨镜<wbr>生成时<wbr>参考：<wbr>把<wbr>每个<wbr>跨<wbr>镜元素落成画布 anchor 节点<wbr>（角色<wbr>/场景/道具/<wbr>风格），<wbr>镜头<wbr>用 anchorIds 引用、<wbr>系统<wbr>连<wbr>参考边，<wbr>段间<wbr>用<wbr>首尾帧<wbr>承接。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -834,9 +834,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-guzhuang">
     <div class="card-media"><img src="/assets/library/director-guzhuang-640.webp" alt="古装形制" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>古装形制</h3>
+      <h3>古装<wbr>形制</h3>
       
-      <p class="card-text">中国古装题材形制知识——服饰造型(朝代/身份/发冠/妆容/色彩等级)、建筑形制(屋顶等级/开间/斗拱/院落/衙门公堂)、礼仪调度、穿帮自检，以及古装参考图/视频提示词要点(古匾汉字放开、现代穿帮 avoid)；Nomi 做古装短片/微短剧时参考。</p>
+      <p class="card-text">中国<wbr>古<wbr>装题材形制<wbr>知识——<wbr>服饰<wbr>造型<wbr>(朝代/身份/发冠/妆容/色彩<wbr>等级)、<wbr>建筑形制<wbr>(屋顶<wbr>等级/<wbr>开间/斗拱/院落/衙门<wbr>公堂)、<wbr>礼仪<wbr>调度、<wbr>穿帮<wbr>自检，<wbr>以及<wbr>古装<wbr>参考图<wbr>/视频<wbr>提示<wbr>词<wbr>要点<wbr>(古匾<wbr>汉字<wbr>放开、<wbr>现代穿帮 avoid)；<wbr>Nomi 做<wbr>古装<wbr>短片/微短剧时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -847,10 +847,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -860,12 +860,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -877,23 +877,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

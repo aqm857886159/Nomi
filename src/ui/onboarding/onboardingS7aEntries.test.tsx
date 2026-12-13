@@ -38,7 +38,7 @@ function renderWithTheme(node: React.ReactElement): string {
 }
 
 const stripTags = (markup: string): string =>
-  markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim()
+  markup.replace(/<wbr\/>/g, '').replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim()
 
 function installMockWindow(nomiDesktop?: unknown): {
   events: string[]

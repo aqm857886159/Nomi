@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -569,14 +569,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-features">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features" aria-current="page">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -584,7 +584,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/features" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -593,129 +593,129 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero">
   <div class="wrap">
     
-    <p class="eyebrow">功能 · 10 项核心能力</p>
-    <h1 class="display lib-title"><span>一个暗房工作台，</span><em>把一条片子做完。</em></h1>
-    <p class="lede">从文稿、分镜表、画布多版本到时间轴导出 MP4，都在本地项目文件夹里完成。接入你自己的 APIMart、Kie.ai、火山方舟、魔搭社区、即梦会员或本地 ComfyUI，代码开源（AGPL-3.0）。</p>
+    <p class="eyebrow">功能 · 10 项核心能力</p>
+    <h1 class="display lib-title"><span>一个<wbr>暗房<wbr>工作台，</span><em><wbr>把<wbr>一条<wbr>片子<wbr>做完。</em></h1>
+    <p class="lede">从<wbr>文稿、<wbr>分镜表、<wbr>画布多<wbr>版本<wbr>到<wbr>时间<wbr>轴导出 MP4，<wbr>都在<wbr>本地<wbr>项目文件<wbr>夹<wbr>里<wbr>完成。<wbr>接入<wbr>你<wbr>自己<wbr>的 APIMart、<wbr>Kie.ai、<wbr>火山<wbr>方舟、<wbr>魔搭<wbr>社区、<wbr>即梦会员<wbr>或<wbr>本地 ComfyUI，<wbr>代码<wbr>开源<wbr>（AGPL-3.0）。</p>
     
     
   </div>
 </section>
 <section class="block features-body">
   <div class="wrap">
-    <nav class="flow" aria-label="Nomi 的 10 项核心能力索引"><ol><li><a href="#storyboard-table">分镜表</a></li><li><a href="#storyboard-anchors">角色与场景定妆</a></li><li><a href="#canvas-versions">画布多版本</a></li><li><a href="#canvas-list-view">列表视图</a></li><li><a href="#canvas-sample-mode">样片试跑与花费预估</a></li><li><a href="#agent-ask-cards">Agent 提问与确认卡</a></li><li><a href="#agent-permission">Agent 权限控制</a></li><li><a href="#agent-connect-assistant">接入外部助手与 ComfyUI</a></li><li><a href="#assets-mention-reference">素材目录与 @ 引用</a></li><li><a href="#timeline-send-to">时间轴与成片导出</a></li></ol></nav>
+    <nav class="flow" aria-label="Nomi 的 10 项核心能力索引"><ol><li><a href="#storyboard-table">分镜表</a></li><li><a href="#storyboard-anchors">角色<wbr>与场景定<wbr>妆</a></li><li><a href="#canvas-versions">画布多<wbr>版本</a></li><li><a href="#canvas-list-view">列表视图</a></li><li><a href="#canvas-sample-mode">样<wbr>片<wbr>试跑<wbr>与<wbr>花费预估</a></li><li><a href="#agent-ask-cards">Agent 提问<wbr>与<wbr>确认卡</a></li><li><a href="#agent-permission">Agent 权限<wbr>控制</a></li><li><a href="#agent-connect-assistant">接入<wbr>外部助手<wbr>与 ComfyUI</a></li><li><a href="#assets-mention-reference">素材目录<wbr>与 @ 引用</a></li><li><a href="#timeline-send-to">时间<wbr>轴<wbr>与<wbr>成片<wbr>导出</a></li></ol></nav>
     <article class="feature-row" id="storyboard-table">
   <div class="feature-copy">
     <p class="feature-kicker"><span class="kicker-num">01</span> / 分镜表</p>
-    <h2>一镜一行，直接改提示词、模型和时长</h2>
-    <p class="body">把故事拆成结构化分镜表：每镜一行列出画面提示词、首帧缩略图、模型渠道、画幅和时长，不用在十几个节点间来回点开。</p>
-    <ul class="feature-points"><li>同一张表里逐镜微调提示词与参数</li><li>按镜头切换文生、首帧、首尾帧等生成方式</li><li>选中几行直接交给 Agent 或批量发起生成</li></ul>
-    <a class="feature-link" href="/skills">看分镜与导演方法 →</a>
+    <h2>一镜<wbr>一行，<wbr>直接<wbr>改<wbr>提示<wbr>词、<wbr>模型<wbr>和<wbr>时长</h2>
+    <p class="body">把<wbr>故事<wbr>拆成结构<wbr>化分镜表：<wbr>每镜<wbr>一行<wbr>列出画面<wbr>提示<wbr>词、<wbr>首帧缩<wbr>略图、<wbr>模型<wbr>渠道、<wbr>画幅<wbr>和<wbr>时长，<wbr>不用<wbr>在<wbr>十几个<wbr>节点间<wbr>来回点<wbr>开。</p>
+    <ul class="feature-points"><li>同<wbr>一张<wbr>表里<wbr>逐镜微调<wbr>提示<wbr>词<wbr>与<wbr>参数</li><li>按镜头切换<wbr>文生、<wbr>首帧、<wbr>首尾帧<wbr>等生成方式</li><li>选中<wbr>几行<wbr>直接交给 Agent 或<wbr>批量<wbr>发起<wbr>生成</li></ul>
+    <a class="feature-link" href="/skills">看分镜<wbr>与<wbr>导演方法 →</a>
   </div>
   <figure class="feature-shot"><img src="/assets/features-2026-12-07/storyboard-table-zh.webp" alt="一镜一行，直接改提示词、模型和时长" width="1200" height="750" loading="eager" decoding="async" /></figure>
 </article>
 <article class="feature-row flip" id="storyboard-anchors">
   <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">02</span> / 角色与场景定妆</p>
-    <h2>跨镜头锁定角色外貌、服装与场景氛围</h2>
-    <p class="body">开拍前先在分镜表顶部把主角、道具和主要场景定好参考卡；后续镜头引用同一张定妆卡，减少跨镜头的风格和造型跑偏。</p>
-    <ul class="feature-points"><li>人物、场景、道具参考集中放在「跨镜头要一致的」区域</li><li>锁定参考图后可随时展开对比或重拍定妆</li><li>与画布上的参考节点共用同一套项目文件</li></ul>
-    <a class="feature-link" href="/prompts/character">看角色设定提示词 →</a>
+    <p class="feature-kicker"><span class="kicker-num">02</span> / 角色<wbr>与场景定<wbr>妆</p>
+    <h2>跨镜头<wbr>锁定<wbr>角色<wbr>外貌、<wbr>服装<wbr>与<wbr>场景<wbr>氛围</h2>
+    <p class="body">开拍前<wbr>先<wbr>在<wbr>分镜<wbr>表顶部<wbr>把<wbr>主角、<wbr>道具<wbr>和<wbr>主要<wbr>场景定<wbr>好<wbr>参考卡；<wbr>后续<wbr>镜头<wbr>引用<wbr>同<wbr>一张定<wbr>妆卡，<wbr>减少<wbr>跨<wbr>镜头<wbr>的<wbr>风格<wbr>和<wbr>造型<wbr>跑偏。</p>
+    <ul class="feature-points"><li>人物、<wbr>场景、<wbr>道具<wbr>参考集中<wbr>放在<wbr>「跨<wbr>镜头要<wbr>一致<wbr>的<wbr>」区域</li><li>锁定<wbr>参考图<wbr>后<wbr>可随时<wbr>展开<wbr>对比<wbr>或<wbr>重拍定<wbr>妆</li><li>与<wbr>画布<wbr>上<wbr>的<wbr>参考<wbr>节点共用<wbr>同<wbr>一套<wbr>项目文件</li></ul>
+    <a class="feature-link" href="/prompts/character">看角色<wbr>设定<wbr>提示<wbr>词 →</a>
   </div>
   <figure class="feature-shot"><img src="/assets/features-2026-12-07/storyboard-anchors-zh.webp" alt="跨镜头锁定角色外貌、服装与场景氛围" width="1200" height="750" loading="lazy" decoding="async" /></figure>
 </article>
 <article class="feature-row" id="canvas-versions">
   <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">03</span> / 画布多版本</p>
-    <h2>每次重做都留档，同框挑最满意的一版</h2>
-    <p class="body">画布上的每个镜头节点都会保留历次生成结果；不满意再跑一版，不用覆盖旧图，最后选定主版本再往后接视频或进时间轴。</p>
-    <ul class="feature-points"><li>同一节点并排翻看与切换历史版本</li><li>支持在画布上截帧、拆解与单张下载导出</li><li>派生新节点继续做图生视频或首尾帧过渡</li></ul>
-    <a class="feature-link" href="/prompts">看效果提示词库 →</a>
+    <p class="feature-kicker"><span class="kicker-num">03</span> / 画布多<wbr>版本</p>
+    <h2>每次<wbr>重做<wbr>都留档，<wbr>同框挑<wbr>最<wbr>满意<wbr>的<wbr>一版</h2>
+    <p class="body">画布上<wbr>的<wbr>每个<wbr>镜头<wbr>节点<wbr>都会<wbr>保留<wbr>历次<wbr>生成<wbr>结果；<wbr>不满意<wbr>再<wbr>跑<wbr>一版，<wbr>不用<wbr>覆盖<wbr>旧<wbr>图，<wbr>最后<wbr>选定<wbr>主<wbr>版本<wbr>再<wbr>往后<wbr>接视频<wbr>或<wbr>进<wbr>时间轴。</p>
+    <ul class="feature-points"><li>同一节点<wbr>并排<wbr>翻看<wbr>与<wbr>切换<wbr>历史<wbr>版本</li><li>支持<wbr>在<wbr>画布<wbr>上<wbr>截帧、<wbr>拆解<wbr>与<wbr>单张<wbr>下载导出</li><li>派生新<wbr>节点<wbr>继续<wbr>做图<wbr>生视频<wbr>或<wbr>首尾帧<wbr>过渡</li></ul>
+    <a class="feature-link" href="/prompts">看效果<wbr>提示<wbr>词库 →</a>
   </div>
   <figure class="feature-shot"><img src="/assets/features-2026-12-07/canvas-versions-zh.webp" alt="每次重做都留档，同框挑最满意的一版" width="1200" height="496" loading="lazy" decoding="async" /></figure>
 </article>
 <article class="feature-row flip" id="canvas-list-view">
   <div class="feature-copy">
     <p class="feature-kicker"><span class="kicker-num">04</span> / 列表视图</p>
-    <h2>在空间画布和总览列表之间一键切换</h2>
-    <p class="body">镜头少时在画布上连线和调整构图，镜头多到几十个时一键切到列表视图，按序号总览全部画面、提示词与当前选用的模型。</p>
-    <ul class="feature-points"><li>与画布视图共用同一份镜头数据，切换即同步</li><li>点击单张缩略图可放大重生成或微调参数</li><li>顶部直接新建镜头或一键生成全部未完成镜头</li></ul>
+    <h2>在<wbr>空间<wbr>画布<wbr>和<wbr>总览<wbr>列表<wbr>之间<wbr>一键<wbr>切换</h2>
+    <p class="body">镜头少<wbr>时<wbr>在<wbr>画布<wbr>上<wbr>连线<wbr>和<wbr>调整<wbr>构图，<wbr>镜头<wbr>多到<wbr>几十个<wbr>时<wbr>一<wbr>键<wbr>切到<wbr>列表<wbr>视图，<wbr>按序<wbr>号<wbr>总览全部<wbr>画面、<wbr>提示<wbr>词<wbr>与<wbr>当前<wbr>选用<wbr>的<wbr>模型。</p>
+    <ul class="feature-points"><li>与<wbr>画布视图<wbr>共用<wbr>同<wbr>一份<wbr>镜头<wbr>数据，<wbr>切换<wbr>即同步</li><li>点<wbr>击单张<wbr>缩略图<wbr>可放大重生成<wbr>或<wbr>微调<wbr>参数</li><li>顶部直接新建镜头<wbr>或<wbr>一键<wbr>生成全部未完成镜头</li></ul>
     <a class="feature-link" href="/quickstart">看新手教程 →</a>
   </div>
   <figure class="feature-shot"><img src="/assets/features-2026-12-07/canvas-list-view-zh.webp" alt="在空间画布和总览列表之间一键切换" width="1200" height="496" loading="lazy" decoding="async" /></figure>
 </article>
 <article class="feature-row" id="canvas-sample-mode">
   <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">05</span> / 样片试跑与花费预估</p>
-    <h2>先跑样片看构图，再升正片，出图前心里有数</h2>
-    <p class="body">画布输入框支持先选样片模式快速验证构图与运镜，确认合适再切回高清模型出正片；提交前悬浮计费胶囊可按 APIMart 公开价估出单次用量，出完按实际扣费记账。</p>
-    <ul class="feature-points"><li>按 APIMart 公开价在生成前做单次预估，实际以渠道扣费为准</li><li>样片先试构图与节奏，确认后再换高分辨率规格</li><li>画布悬停栏可直接截帧、剪辑或拆解画面</li></ul>
-    <a class="feature-link" href="/models">看支持模型目录 →</a>
+    <p class="feature-kicker"><span class="kicker-num">05</span> / 样<wbr>片<wbr>试跑<wbr>与<wbr>花费预估</p>
+    <h2>先跑样<wbr>片<wbr>看构图，<wbr>再升<wbr>正片，<wbr>出图<wbr>前心里<wbr>有数</h2>
+    <p class="body">画布<wbr>输入框<wbr>支持先选样<wbr>片<wbr>模式<wbr>快速验证构图<wbr>与<wbr>运镜，<wbr>确认<wbr>合适<wbr>再<wbr>切回高清模型出<wbr>正片；<wbr>提交<wbr>前<wbr>悬浮计费<wbr>胶囊可按 APIMart 公开<wbr>价估出<wbr>单次<wbr>用量，<wbr>出完<wbr>按实际扣费<wbr>记账。</p>
+    <ul class="feature-points"><li>按 APIMart 公开<wbr>价<wbr>在<wbr>生成前<wbr>做单次<wbr>预估，<wbr>实际<wbr>以渠道<wbr>扣费<wbr>为<wbr>准</li><li>样<wbr>片<wbr>先试构图<wbr>与<wbr>节奏，<wbr>确认后<wbr>再<wbr>换<wbr>高分辨率规格</li><li>画布悬停栏<wbr>可直接<wbr>截帧、<wbr>剪辑<wbr>或<wbr>拆解<wbr>画面</li></ul>
+    <a class="feature-link" href="/models">看<wbr>支持<wbr>模型<wbr>目录 →</a>
   </div>
   <figure class="feature-shot"><img src="/assets/features-2026-12-07/canvas-sample-mode-zh.webp" alt="先跑样片看构图，再升正片，出图前心里有数" width="1200" height="496" loading="lazy" decoding="async" /></figure>
 </article>
 <article class="feature-row flip" id="agent-ask-cards">
   <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">06</span> / Agent 提问与确认卡</p>
-    <h2>拿不准先问你，计划清楚再动手</h2>
-    <p class="body">Nomi 能读取你当前画布上的镜头、资产和文稿；遇到分支选择或批量生成前，会在右侧面板给出结构化选项与确认卡，而不是盲目乱跑。</p>
-    <ul class="feature-points"><li>读取画布已有镜头，接着拆参考片或检查连线</li><li>可配置自己的推理模型与项目 Skill 提示</li><li>断线或超时支持重连取回上游已完成的任务结果</li></ul>
+    <p class="feature-kicker"><span class="kicker-num">06</span> / Agent 提问<wbr>与<wbr>确认卡</p>
+    <h2>拿<wbr>不准先<wbr>问<wbr>你，<wbr>计划<wbr>清楚<wbr>再动手</h2>
+    <p class="body">Nomi 能读取<wbr>你<wbr>当前<wbr>画布上<wbr>的<wbr>镜头、<wbr>资产<wbr>和<wbr>文稿；<wbr>遇到<wbr>分支<wbr>选择<wbr>或<wbr>批量<wbr>生成前，<wbr>会<wbr>在<wbr>右侧面板<wbr>给<wbr>出<wbr>结构<wbr>化选项<wbr>与<wbr>确认卡，<wbr>而不是<wbr>盲目乱跑。</p>
+    <ul class="feature-points"><li>读<wbr>取画布<wbr>已有<wbr>镜头，<wbr>接着<wbr>拆<wbr>参考片<wbr>或<wbr>检查<wbr>连线</li><li>可配置<wbr>自己<wbr>的<wbr>推理<wbr>模型<wbr>与项目 Skill 提示</li><li>断线<wbr>或<wbr>超时<wbr>支持重连<wbr>取回上游<wbr>已<wbr>完成<wbr>的<wbr>任务<wbr>结果</li></ul>
     <a class="feature-link" href="/skills">看 Agent 导演技能 →</a>
   </div>
   <figure class="feature-shot"><img src="/assets/features-2026-12-07/agent-ask-cards-zh.webp" alt="拿不准先问你，计划清楚再动手" width="1200" height="850" loading="lazy" decoding="async" /></figure>
 </article>
 <article class="feature-row" id="agent-permission">
   <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">07</span> / Agent 权限控制</p>
-    <h2>花钱之前问不问你，两档随时切</h2>
-    <p class="body">在 Agent 面板右下角直接切换自动化边界，把不可逆的生成花费牢牢握在自己手里。</p>
-    <ul class="feature-points"><li>请求批准（默认）：改文案、摆节点这类能撤销的直接做；要生成，或做撤销不了的事，先停下来等你确认。</li><li>直接生成：要生成就直接开跑，不用一次次确认；同一个镜头连续失败、或要做计划外的生成时会停下来问你，随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。撤销不了的操作仍然每次问。</li></ul>
+    <p class="feature-kicker"><span class="kicker-num">07</span> / Agent 权限<wbr>控制</p>
+    <h2>花钱<wbr>之前<wbr>问<wbr>不问<wbr>你，<wbr>两档<wbr>随时<wbr>切</h2>
+    <p class="body">在 Agent 面板<wbr>右下角直接切换<wbr>自动<wbr>化边界，<wbr>把<wbr>不可逆<wbr>的<wbr>生成<wbr>花费牢牢<wbr>握<wbr>在<wbr>自己<wbr>手里。</p>
+    <ul class="feature-points"><li>请求<wbr>批准<wbr>（默认）：<wbr>改<wbr>文案、<wbr>摆节点<wbr>这类能<wbr>撤销<wbr>的<wbr>直接<wbr>做；<wbr>要<wbr>生成，<wbr>或<wbr>做撤销不了<wbr>的<wbr>事，<wbr>先<wbr>停下<wbr>来<wbr>等<wbr>你<wbr>确认。</li><li>直接生成：<wbr>要<wbr>生成<wbr>就<wbr>直接<wbr>开跑，<wbr>不用<wbr>一次<wbr>次<wbr>确认；<wbr>同<wbr>一个<wbr>镜头<wbr>连续<wbr>失败、<wbr>或<wbr>要<wbr>做<wbr>计划外<wbr>的<wbr>生成<wbr>时<wbr>会<wbr>停下<wbr>来<wbr>问<wbr>你，<wbr>随时<wbr>可以<wbr>点<wbr>停止。<wbr>按文稿<wbr>里<wbr>的<wbr>分镜<wbr>方案<wbr>出图，<wbr>仍会<wbr>每批<wbr>问<wbr>一次。<wbr>撤销<wbr>不了<wbr>的<wbr>操作<wbr>仍然<wbr>每次<wbr>问。</li></ul>
     
   </div>
   <figure class="feature-shot"><img src="/assets/features-2026-12-07/agent-permission-zh.webp" alt="花钱之前问不问你，两档随时切" width="1200" height="850" loading="lazy" decoding="async" /></figure>
 </article>
 <article class="feature-row flip" id="agent-connect-assistant">
   <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">08</span> / 接入外部助手与 ComfyUI</p>
-    <h2>接你自己的 Key、中转站、ComfyUI 与外部助手</h2>
-    <p class="body">一个设置窗口统一管理多家生图/生视频渠道：可填入 APIMart、Kie.ai、火山方舟、魔搭社区、即梦会员或任意 OpenAI 兼容接口，也可接入本机/云端 ComfyUI 工作流；还可连接 Claude Code、Codex 在本机驱动画布。</p>
-    <ul class="feature-points"><li>所有 API Key 均在 Nomi 内录入并加密存放在本机配置目录</li><li>直接粘贴 ComfyUI 的 workflow.json / API JSON 解析节点</li><li>外部助手通过 MCP 协作，不读取你电脑里的私钥原文</li></ul>
+    <p class="feature-kicker"><span class="kicker-num">08</span> / 接入<wbr>外部助手<wbr>与 ComfyUI</p>
+    <h2>接<wbr>你<wbr>自己<wbr>的 Key、<wbr>中<wbr>转站、<wbr>ComfyUI 与<wbr>外部助手</h2>
+    <p class="body">一个<wbr>设置<wbr>窗口<wbr>统一管理多<wbr>家<wbr>生图/<wbr>生<wbr>视频渠道：<wbr>可填入 APIMart、<wbr>Kie.ai、<wbr>火山<wbr>方舟、<wbr>魔搭<wbr>社区、<wbr>即梦会员<wbr>或<wbr>任意 OpenAI 兼容<wbr>接口，<wbr>也<wbr>可接入<wbr>本<wbr>机/云端 ComfyUI 工作流；<wbr>还可连接 Claude Code、<wbr>Codex 在<wbr>本机<wbr>驱动<wbr>画布。</p>
+    <ul class="feature-points"><li>所有 API Key 均在 Nomi 内录入<wbr>并加密存放在<wbr>本机<wbr>配置<wbr>目录</li><li>直接粘贴 ComfyUI 的 workflow.json / API JSON 解析节点</li><li>外部助手通过 MCP 协作，<wbr>不读取<wbr>你<wbr>电脑<wbr>里<wbr>的<wbr>私钥<wbr>原文</li></ul>
     <a class="feature-link" href="/docs/mcp/connect-clients">看外部助手接入文档 →</a>
   </div>
   <figure class="feature-shot"><img src="/assets/features-2026-12-07/agent-connect-assistant-zh.webp" alt="接你自己的 Key、中转站、ComfyUI 与外部助手" width="1200" height="919" loading="lazy" decoding="async" /></figure>
 </article>
 <article class="feature-row" id="assets-mention-reference">
   <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">09</span> / 素材目录与 @ 引用</p>
-    <h2>项目资料放进本地文件夹，框里打 @ 就能引用</h2>
-    <p class="body">文稿、目录、素材、流程都在左侧栏对应的项目文件夹里管理；写提示词或跟 Nomi 对话时直接输入 @ 引用参考图、角色卡或已有片段。</p>
-    <ul class="feature-points"><li>不用上传到 Nomi 服务器，素材始终留在本地项目目录</li><li>文稿支持一键拆成分镜或由 Agent 协助修改台词</li><li>跨文稿、分镜表与画布直接调用同一份素材索引</li></ul>
+    <p class="feature-kicker"><span class="kicker-num">09</span> / 素材目录<wbr>与 @ 引用</p>
+    <h2>项目资料<wbr>放进本地<wbr>文件<wbr>夹，<wbr>框里<wbr>打 @ 就能<wbr>引用</h2>
+    <p class="body">文稿、<wbr>目录、<wbr>素材、<wbr>流程<wbr>都在<wbr>左侧<wbr>栏<wbr>对应<wbr>的<wbr>项目<wbr>文件<wbr>夹里<wbr>管理；<wbr>写<wbr>提示<wbr>词<wbr>或<wbr>跟 Nomi 对话<wbr>时直接输入 @ 引用<wbr>参考图、<wbr>角色<wbr>卡<wbr>或<wbr>已有<wbr>片段。</p>
+    <ul class="feature-points"><li>不用<wbr>上传到 Nomi 服务器，<wbr>素材始终留在本地<wbr>项目<wbr>目录</li><li>文稿<wbr>支持<wbr>一键<wbr>拆成分镜<wbr>或<wbr>由 Agent 协助<wbr>修改台词</li><li>跨<wbr>文稿、<wbr>分镜表<wbr>与<wbr>画布直接调<wbr>用<wbr>同<wbr>一份<wbr>素材索引</li></ul>
     <a class="feature-link" href="/quickstart">看快速上手步骤 →</a>
   </div>
   <figure class="feature-shot"><img src="/assets/features-2026-12-07/assets-mention-reference-zh.webp" alt="项目资料放进本地文件夹，框里打 @ 就能引用" width="1200" height="708" loading="lazy" decoding="async" /></figure>
 </article>
 <article class="feature-row flip" id="timeline-send-to">
   <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">10</span> / 时间轴与成片导出</p>
-    <h2>把满意的镜头送进时间轴，预览后直接导出 MP4</h2>
-    <p class="body">选好的图片和视频节点一键排入底部多轨时间轴，补上配乐音量和字幕文字，在预览窗口通看整条片子后直接导出本地 MP4。</p>
-    <ul class="feature-points"><li>支持图片轨、视频轨、配乐音量调节与文字轨</li><li>支持 1080p 等常见画幅与导出分辨率设置</li><li>成片直接输出到项目下的 exports/ 文件夹</li></ul>
-    <a class="feature-link" href="/docs/start/first-project">看第一个项目教程 →</a>
+    <p class="feature-kicker"><span class="kicker-num">10</span> / 时间<wbr>轴<wbr>与<wbr>成片<wbr>导出</p>
+    <h2>把<wbr>满意<wbr>的<wbr>镜头<wbr>送进<wbr>时间轴，<wbr>预览<wbr>后<wbr>直接导出 MP4</h2>
+    <p class="body">选好的<wbr>图片<wbr>和<wbr>视频<wbr>节点<wbr>一键<wbr>排入底部多轨<wbr>时间轴，<wbr>补上<wbr>配乐<wbr>音量<wbr>和<wbr>字幕<wbr>文字，<wbr>在<wbr>预览<wbr>窗口<wbr>通看<wbr>整条<wbr>片子<wbr>后<wbr>直接导出本地 MP4。</p>
+    <ul class="feature-points"><li>支持<wbr>图片轨、<wbr>视频轨、<wbr>配乐音量<wbr>调节<wbr>与<wbr>文字<wbr>轨</li><li>支持 1080p 等常见画幅<wbr>与<wbr>导出分辨率设置</li><li>成片<wbr>直接输出到<wbr>项目下<wbr>的 exports/ 文件<wbr>夹</li></ul>
+    <a class="feature-link" href="/docs/start/first-project">看<wbr>第<wbr>一个<wbr>项目教程 →</a>
   </div>
   <figure class="feature-shot"><img src="/assets/features-2026-12-07/timeline-send-to-zh.webp" alt="把满意的镜头送进时间轴，预览后直接导出 MP4" width="1200" height="687" loading="lazy" decoding="async" /></figure>
 </article>
     <div class="feature-notes">
-      <div><h2>现在还做不到的</h2><ul><li>精确对口型、唇形同步：目前不支持。</li><li>Mac 安装包尚未苹果公证签名：首次打开请右键「打开」，版本更新需重新下载安装。</li></ul></div>
-      <div><h2>项目、文件与 Key 都留在你这里</h2><p>不用注册 Nomi 账号。项目、素材与加密密钥只留在你电脑上；基础匿名诊断在中国大陆默认开启并告知（Agent 对话内容需单独勾选并先在本机脱敏、30 天后删除），需先征询的地区默认询问，随时可在设置里一键关闭。每个项目就是你硬盘上的一个文件夹，代码遵循 AGPL-3.0 协议全部开源。</p></div>
+      <div><h2>现在<wbr>还做<wbr>不到<wbr>的</h2><ul><li>精确<wbr>对<wbr>口型、<wbr>唇形同步：<wbr>目前<wbr>不<wbr>支持。</li><li>Mac 安装包尚未<wbr>苹果<wbr>公证<wbr>签名：<wbr>首次<wbr>打开<wbr>请<wbr>右键「<wbr>打开」，<wbr>版本<wbr>更新<wbr>需重新<wbr>下载<wbr>安装。</li></ul></div>
+      <div><h2>项目、<wbr>文件<wbr>与 Key 都<wbr>留在<wbr>你<wbr>这里</h2><p>不用<wbr>注册 Nomi 账号。<wbr>项目、<wbr>素材与<wbr>加密<wbr>密钥只留在<wbr>你<wbr>电脑<wbr>上；<wbr>基础匿名诊断<wbr>在<wbr>中国<wbr>大陆<wbr>默认开启<wbr>并告知<wbr>（Agent 对话<wbr>内容<wbr>需单独勾选<wbr>并<wbr>先<wbr>在<wbr>本机<wbr>脱敏、<wbr>30 天后<wbr>删除），<wbr>需先<wbr>征询<wbr>的<wbr>地区<wbr>默认询问，<wbr>随时<wbr>可在<wbr>设置<wbr>里<wbr>一键<wbr>关闭。<wbr>每个<wbr>项目<wbr>就是<wbr>你<wbr>硬盘<wbr>上<wbr>的<wbr>一个<wbr>文件<wbr>夹，<wbr>代码<wbr>遵循 AGPL-3.0 协议<wbr>全部<wbr>开源。</p></div>
     </div>
   </div>
 </section>
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -725,12 +725,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -742,23 +742,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

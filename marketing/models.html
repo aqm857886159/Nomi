@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -536,20 +536,20 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><span aria-current="page">模型库</span></li></ol></nav>
     <p class="eyebrow">模型库</p>
-    <h1 class="display lib-title"><span>49 个视频和图片模型，</span><em>一页看清能做什么。</em></h1>
-    <p class="lede">能做哪几种生成、能放几份参考素材、最长多久、哪几家能接——都来自 Nomi 调用模型时用的那份档案，模型更新，这里跟着变。</p>
-    <div class="hero-actions"><a class="button quiet" href="/models/compare">模型横向对比与选型</a></div>
-    <nav class="group-anchors" aria-label="模型库"><a href="#video">视频模型<span>21</span></a><a href="#image">图片模型<span>27</span></a><a href="#audio">音频与音乐模型<span>1</span></a></nav>
+    <h1 class="display lib-title"><span>49 个<wbr>视频<wbr>和<wbr>图片<wbr>模型，</span><em><wbr>一页<wbr>看清能<wbr>做<wbr>什么。</em></h1>
+    <p class="lede">能<wbr>做哪<wbr>几种<wbr>生成、<wbr>能<wbr>放几份<wbr>参考<wbr>素材、<wbr>最长<wbr>多久、<wbr>哪几家<wbr>能<wbr>接——<wbr>都<wbr>来自 Nomi 调用<wbr>模型<wbr>时用<wbr>的<wbr>那份<wbr>档案，<wbr>模型<wbr>更新，<wbr>这里<wbr>跟着变。</p>
+    <div class="hero-actions"><a class="button quiet" href="/models/compare">模型<wbr>横向<wbr>对比<wbr>与<wbr>选型</a></div>
+    <nav class="group-anchors" aria-label="模型库"><a href="#video">视频模型<span>21</span></a><a href="#image">图片<wbr>模型<span><wbr>27</span></a><a href="#audio"><wbr>音频<wbr>与<wbr>音乐<wbr>模型<span>1</span></a></nav>
   </div>
 </section>
 <section class="block" style="padding-block: 16px 8px; border-top: 0;">
   <div class="wrap">
     <div class="compare-banner">
       <div>
-        <strong>不知道选哪款模型做这一镜？</strong>
-        <p>在一页里对比 Seedance 2.5、可灵 3.0、Veo 3.1、Wan 3.0、MAGI-2、HappyWan 与 Nano Banana 3、GPT Image 2.6 的时长、参考上限、公开评测与适用边界。</p>
+        <strong>不知道<wbr>选哪<wbr>款<wbr>模型<wbr>做<wbr>这<wbr>一镜？</strong>
+        <p>在<wbr>一页<wbr>里<wbr>对比 Seedance 2.5、<wbr>可灵 3.0、<wbr>Veo 3.1、<wbr>Wan 3.0、<wbr>MAGI-2、<wbr>HappyWan 与 Nano Banana 3、<wbr>GPT Image 2.6 的<wbr>时长、<wbr>参考<wbr>上限、<wbr>公开<wbr>评测<wbr>与<wbr>适用<wbr>边界。</p>
       </div>
-      <a class="button quiet small" href="/models/compare">打开模型横向对比表 →</a>
+      <a class="button quiet small" href="/models/compare">打开<wbr>模型<wbr>横向<wbr>对比表 →</a>
     </div>
   </div>
 </section>
@@ -557,15 +557,15 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap">
     <div class="section-head"><h2 id="video-title">视频模型</h2><span class="count">21</span></div>
     <div class="card-grid"><article class="lib-card linked">
-  <p class="node-title">快手（可灵 AI）</p>
+  <p class="node-title">快手<wbr>（可灵 AI）</p>
   <a class="card-frame" href="/models/kling-3-0">
     
     <div class="card-body">
       <h3>可灵 3.0</h3>
       
-      <p class="card-text">快手可灵的旗舰视频模型，支持文生/图生视频、多镜头故事板、音画同步生成，画质可选到原生 4K。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li><li>首尾帧</li></ul>
-      <p class="card-meta">3–15 秒 · 4K · 有声音  ·  可接 Kie.ai · APIMart · RunningHub</p>
+      <p class="card-text">快手<wbr>可灵<wbr>的<wbr>旗舰<wbr>视频<wbr>模型，<wbr>支持<wbr>文生/图<wbr>生<wbr>视频、<wbr>多镜头<wbr>故事板、<wbr>音画<wbr>同步<wbr>生成，<wbr>画质<wbr>可选到<wbr>原生 4K。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li><li>首尾帧</li></ul>
+      <p class="card-meta">3–15 秒 · 4K · 有声音 · 可接 Kie.ai · APIMart · RunningHub</p>
     </div>
   </a>
 </article>
@@ -576,35 +576,35 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>MiniMax H3</h3>
       
-      <p class="card-text">MiniMax 的多模态视频模型，图文声像都能当参考，原生立体声，最高 2K，也叫 Hailuo 3。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li><li>多参考</li><li>首尾帧</li></ul>
-      <p class="card-meta">4–15 秒 · 2K · 有声音  ·  可接 Kie.ai · APIMart · MiniMax · Runway Dev</p>
+      <p class="card-text">MiniMax 的<wbr>多模<wbr>态视频<wbr>模型，<wbr>图文<wbr>声<wbr>像<wbr>都能<wbr>当<wbr>参考，<wbr>原生<wbr>立体<wbr>声，<wbr>最高 2K，<wbr>也<wbr>叫 Hailuo 3。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li><li>多<wbr>参考</li><li>首尾帧</li></ul>
+      <p class="card-meta">4–15 秒 · 2K · 有声音 · 可接 Kie.ai · APIMart · MiniMax · Runway Dev</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">字节跳动 Seed</p>
+  <p class="node-title">字节<wbr>跳动 Seed</p>
   <a class="card-frame" href="/models/seedance-2-5">
     
     <div class="card-body">
       <h3>Seedance 2.5</h3>
       
-      <p class="card-text">字节跳动的视频模型，一次生成最长 30 秒、带声音的多镜头片段，一次最多参考 30 张图、10 段视频、10 段音频。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li><li>首尾帧</li><li>多参考</li><li>视频编辑</li></ul>
-      <p class="card-meta">4–30 秒 · 4K · 有声音  ·  可接 Kie.ai · APIMart · 火山方舟 · fal.ai · Runway Dev</p>
+      <p class="card-text">字节<wbr>跳动<wbr>的<wbr>视频<wbr>模型，<wbr>一次<wbr>生成<wbr>最长 30 秒、<wbr>带声音<wbr>的<wbr>多镜头片段，<wbr>一次<wbr>最多<wbr>参考 30 张图、<wbr>10 段<wbr>视频、<wbr>10 段<wbr>音频。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li><li>首尾帧</li><li>多<wbr>参考</li><li>视频编辑</li></ul>
+      <p class="card-meta">4–30 秒 · 4K · 有声音 · 可接 Kie.ai · APIMart · 火山方舟 · fal.ai · Runway Dev</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">阿里巴巴通义万相</p>
+  <p class="node-title">阿里巴巴<wbr>通义<wbr>万相</p>
   <a class="card-frame" href="/models/wan-3-0">
     
     <div class="card-body">
       <h3>Wan 3.0</h3>
       
-      <p class="card-text">阿里通义万相 3.0，原生 30 秒时长，最多 20 个素材参考生成，支持文档和网页解析，自带音效。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li><li>首尾帧</li><li>多参考</li></ul>
-      <p class="card-meta">2–30 秒 · 1080p · 有声音  ·  可接 Kie.ai · APIMart · Runway Dev</p>
+      <p class="card-text">阿里<wbr>通义<wbr>万相 3.0，<wbr>原生 30 秒<wbr>时长，<wbr>最多 20 个<wbr>素材参考生成，<wbr>支持<wbr>文档<wbr>和<wbr>网页<wbr>解析，<wbr>自带<wbr>音效。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li><li>首尾帧</li><li>多<wbr>参考</li></ul>
+      <p class="card-meta">2–30 秒 · 1080p · 有声音 · 可接 Kie.ai · APIMart · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -615,9 +615,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Gemini Omni 1.1 Flash</h3>
       
-      <p class="card-text">谷歌「任意到任意」多模态家族里的视频担当，靠对话生成和编辑视频，在 Gemini App 里接替了 Veo。</p>
-      <ul class="chips"><li>文生视频</li><li>首尾帧</li><li>多参考</li></ul>
-      <p class="card-meta">4K  ·  可接 Kie.ai · fal.ai · Runway Dev</p>
+      <p class="card-text">谷<wbr>歌「<wbr>任意到<wbr>任意<wbr>」多<wbr>模态<wbr>家族里<wbr>的<wbr>视频<wbr>担当，<wbr>靠<wbr>对话<wbr>生成<wbr>和<wbr>编辑<wbr>视频，<wbr>在 Gemini App 里<wbr>接替<wbr>了 Veo。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首尾帧</li><li>多<wbr>参考</li></ul>
+      <p class="card-meta">4K · 可接 Kie.ai · fal.ai · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -628,22 +628,22 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Vidu Q3</h3>
       
-      <p class="card-text">生数科技的视频模型，一次生成最长16秒、声音画面同步的视频，可用最多7张参考图锁定人物和场景一致。</p>
-      <ul class="chips"><li>多参考</li></ul>
-      <p class="card-meta">3–16 秒 · 1080p  ·  可接 APIMart</p>
+      <p class="card-text">生数<wbr>科技<wbr>的<wbr>视频<wbr>模型，<wbr>一次<wbr>生成<wbr>最长16秒、<wbr>声音<wbr>画面<wbr>同步<wbr>的<wbr>视频，<wbr>可用<wbr>最多<wbr>7张<wbr>参考<wbr>图<wbr>锁定<wbr>人物<wbr>和<wbr>场景<wbr>一致。</p>
+      <ul class="chips"><li>多<wbr>参考</li></ul>
+      <p class="card-meta">3–16 秒 · 1080p · 可接 APIMart</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">快手（可灵 AI）</p>
+  <p class="node-title">快手<wbr>（可灵 AI）</p>
   <a class="card-frame" href="/models/kling-3-0-turbo">
     
     <div class="card-body">
       <h3>可灵 3.0 Turbo</h3>
       
-      <p class="card-text">可灵 3.0 系列的加速版，出片更快，支持文生/图生视频，默认不带水印。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li></ul>
-      <p class="card-meta">3–15 秒 · 1080p  ·  可接 APIMart</p>
+      <p class="card-text">可灵 3.0 系列<wbr>的<wbr>加速<wbr>版，<wbr>出片<wbr>更快，<wbr>支持<wbr>文生/图<wbr>生<wbr>视频，<wbr>默认<wbr>不<wbr>带水印。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li></ul>
+      <p class="card-meta">3–15 秒 · 1080p · 可接 APIMart</p>
     </div>
   </a>
 </article>
@@ -654,9 +654,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Grok Imagine 1.5</h3>
       
-      <p class="card-text">xAI 的视频模型，文生视频、图生视频都支持，原生 1080p、最长 15 秒，一次最多带 7 个参考图像或语音。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li></ul>
-      <p class="card-meta">6–30 秒 · 720p  ·  可接 APIMart · Runway Dev</p>
+      <p class="card-text">xAI 的<wbr>视频<wbr>模型，<wbr>文生<wbr>视频、<wbr>图<wbr>生<wbr>视频<wbr>都<wbr>支持，<wbr>原生 1080p、<wbr>最长 15 秒，<wbr>一次<wbr>最多<wbr>带 7 个<wbr>参考<wbr>图像<wbr>或<wbr>语音。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li></ul>
+      <p class="card-meta">6–30 秒 · 720p · 可接 APIMart · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -667,9 +667,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>MiniMax H3-Max</h3>
       
-      <p class="card-text">MiniMax 和 fal.ai 联合推出的 H3 加速版，专注更快出片，支持文生、图生、参考生视频。</p>
-      <ul class="chips"><li>文生视频</li><li>首尾帧</li><li>多参考</li></ul>
-      <p class="card-meta">5–15 秒 · 1080p  ·  可接 APIMart · fal.ai</p>
+      <p class="card-text">MiniMax 和 fal.ai 联合<wbr>推出<wbr>的 H3 加速版，<wbr>专注<wbr>更快<wbr>出片，<wbr>支持<wbr>文生、<wbr>图生、<wbr>参考<wbr>生<wbr>视频。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首尾帧</li><li>多<wbr>参考</li></ul>
+      <p class="card-meta">5–15 秒 · 1080p · 可接 APIMart · fal.ai</p>
     </div>
   </a>
 </article>
@@ -680,8 +680,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Runway Gen-4.5</h3>
       
-      <p class="card-text">Runway 目前的旗舰视频模型，支持文生视频和图生视频，物理效果（液体、碰撞、动量）比上一代更真实。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li></ul>
+      <p class="card-text">Runway 目前<wbr>的<wbr>旗舰<wbr>视频<wbr>模型，<wbr>支持<wbr>文生<wbr>视频<wbr>和<wbr>图<wbr>生<wbr>视频，<wbr>物理<wbr>效果<wbr>（液体、<wbr>碰撞、<wbr>动量）<wbr>比上<wbr>一代<wbr>更<wbr>真实。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li></ul>
       <p class="card-meta">可接 Runway Dev</p>
     </div>
   </a>
@@ -693,35 +693,35 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Runway Gen-4 Turbo</h3>
       
-      <p class="card-text">Runway 更快更轻的视频模型，只支持图生视频——给一张图和一句运动描述，就能快速生成一段视频。</p>
-      <ul class="chips"><li>首帧生视频</li></ul>
+      <p class="card-text">Runway 更快<wbr>更轻<wbr>的<wbr>视频<wbr>模型，<wbr>只支持<wbr>图<wbr>生视频——<wbr>给<wbr>一张<wbr>图<wbr>和<wbr>一句<wbr>运动<wbr>描述，<wbr>就能<wbr>快速生成<wbr>一段<wbr>视频。</p>
+      <ul class="chips"><li>首帧<wbr>生<wbr>视频</li></ul>
       <p class="card-meta">可接 Runway Dev</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">字节跳动 Seed</p>
+  <p class="node-title">字节<wbr>跳动 Seed</p>
   <a class="card-frame" href="/models/seedance-2-0">
     
     <div class="card-body">
       <h3>Seedance 2.0</h3>
       
-      <p class="card-text">字节跳动 Seedance 2.0 视频模型，支持文生、首帧、首尾帧与多参考图音视频对齐，最高输出 15 秒带声片段。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li><li>首尾帧</li><li>多参考</li></ul>
-      <p class="card-meta">4–15 秒 · 4K · 有声音  ·  可接 Kie.ai · APIMart · 火山方舟 · RunningHub</p>
+      <p class="card-text">字节<wbr>跳动 Seedance 2.0 视频<wbr>模型，<wbr>支持<wbr>文生、<wbr>首帧、<wbr>首尾帧<wbr>与<wbr>多<wbr>参考图<wbr>音视频<wbr>对齐，<wbr>最高输出 15 秒<wbr>带<wbr>声<wbr>片段。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li><li>首尾帧</li><li>多<wbr>参考</li></ul>
+      <p class="card-meta">4–15 秒 · 4K · 有声音 · 可接 Kie.ai · APIMart · 火山方舟 · RunningHub</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">阿里云百炼</p>
+  <p class="node-title">阿里<wbr>云百炼</p>
   <a class="card-frame" href="/models/happyhorse-1-1">
     
     <div class="card-body">
       <h3>HappyHorse 1.1</h3>
       
-      <p class="card-text">阿里云百炼出品的 HappyHorse 1.1，一个模型自动识别文生、图生、角色参考三种视频生成方式。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li><li>多参考</li></ul>
-      <p class="card-meta">3–15 秒 · 1080p  ·  可接 APIMart</p>
+      <p class="card-text">阿里<wbr>云百炼<wbr>出品<wbr>的 HappyHorse 1.1，<wbr>一个<wbr>模型<wbr>自动<wbr>识别<wbr>文生、<wbr>图生、<wbr>角色<wbr>参考<wbr>三种<wbr>视频生成方式。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li><li>多<wbr>参考</li></ul>
+      <p class="card-meta">3–15 秒 · 1080p · 可接 APIMart</p>
     </div>
   </a>
 </article>
@@ -732,9 +732,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Veo 3.1</h3>
       
-      <p class="card-text">谷歌 DeepMind 的视频模型，生成时自带同步音效和对白，能用参考图和场景续接把片段接到一分钟以上。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li><li>首尾帧</li></ul>
-      <p class="card-meta">4K · 有声音  ·  可接 APIMart · RunningHub</p>
+      <p class="card-text">谷歌 DeepMind 的<wbr>视频<wbr>模型，<wbr>生成<wbr>时<wbr>自带同步<wbr>音效<wbr>和<wbr>对白，<wbr>能<wbr>用<wbr>参考图<wbr>和<wbr>场景续<wbr>接<wbr>把<wbr>片段<wbr>接到<wbr>一<wbr>分钟<wbr>以上。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li><li>首尾帧</li></ul>
+      <p class="card-meta">4K · 有声音 · 可接 APIMart · RunningHub</p>
     </div>
   </a>
 </article>
@@ -745,9 +745,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Hailuo 2.3</h3>
       
-      <p class="card-text">MiniMax 海螺（Hailuo）2.3，文生/图生视频，内置 15 种运镜指令和提示词自动优化，是 H3 的上一代。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li></ul>
-      <p class="card-meta">1080p  ·  可接 APIMart · RunningHub</p>
+      <p class="card-text">MiniMax 海螺<wbr>（Hailuo）<wbr>2.3，<wbr>文生<wbr>/图<wbr>生<wbr>视频，<wbr>内置 15 种<wbr>运镜<wbr>指令和<wbr>提示<wbr>词<wbr>自动<wbr>优化，<wbr>是 H3 的<wbr>上<wbr>一代。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li></ul>
+      <p class="card-meta">1080p · 可接 APIMart · RunningHub</p>
     </div>
   </a>
 </article>
@@ -758,9 +758,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>MAGI-2</h3>
       
-      <p class="card-text">Sand AI 统一音视频大模型，支持单次 4–30 秒 1080p 连续出片、原生同步声效与首尾帧过渡。</p>
-      <ul class="chips"><li>文生视频</li><li>首尾帧</li><li>多参考</li></ul>
-      <p class="card-meta">4–30 秒 · 有声音  ·  可接 APIMart</p>
+      <p class="card-text">Sand AI 统一<wbr>音<wbr>视频大模型，<wbr>支持<wbr>单次 4–30 秒 1080p 连续<wbr>出片、<wbr>原生<wbr>同步<wbr>声<wbr>效<wbr>与<wbr>首尾帧<wbr>过渡。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首尾帧</li><li>多<wbr>参考</li></ul>
+      <p class="card-meta">4–30 秒 · 有声音 · 可接 APIMart</p>
     </div>
   </a>
 </article>
@@ -771,9 +771,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>HappyWan</h3>
       
-      <p class="card-text">一次出 45 秒、带声音的多镜头视频。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li><li>首尾帧</li><li>多参考</li><li>视频编辑</li></ul>
-      <p class="card-meta">2–45 秒 · 1080p · 有声音  ·  可接 APIMart</p>
+      <p class="card-text">一次<wbr>出 45 秒、<wbr>带声音<wbr>的<wbr>多镜头<wbr>视频。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li><li>首尾帧</li><li>多<wbr>参考</li><li>视频编辑</li></ul>
+      <p class="card-meta">2–45 秒 · 1080p · 有声音 · 可接 APIMart</p>
     </div>
   </a>
 </article>
@@ -784,9 +784,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>HappyWan Prime</h3>
       
-      <p class="card-text">HappyWan 的加速推理档位，保留 2–45 秒时长、1080P 清晰度与 70 份全能参考能力，主打快速出样与分镜迭代。</p>
-      <ul class="chips"><li>文生视频</li><li>首帧生视频</li><li>首尾帧</li><li>多参考</li><li>视频编辑</li></ul>
-      <p class="card-meta">2–45 秒 · 1080p · 有声音  ·  可接 APIMart</p>
+      <p class="card-text">HappyWan 的<wbr>加速<wbr>推理<wbr>档位，<wbr>保留 2–45 秒<wbr>时长、<wbr>1080P 清晰度<wbr>与 70 份全能<wbr>参考<wbr>能力，<wbr>主<wbr>打快速<wbr>出样<wbr>与<wbr>分镜<wbr>迭代。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首帧<wbr>生<wbr>视频</li><li>首尾帧</li><li>多<wbr>参考</li><li>视频编辑</li></ul>
+      <p class="card-meta">2–45 秒 · 1080p · 有声音 · 可接 APIMart</p>
     </div>
   </a>
 </article>
@@ -797,9 +797,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Veo 3.1 Fast</h3>
       
-      <p class="card-text">Google Veo 3.1 Fast 官方渠道，面向快速迭代的 4/6/8 秒高清视频生成，支持 16:9 与 9:16、720p 至 4K 与可选同步声效。</p>
-      <ul class="chips"><li>文生视频</li><li>首尾帧</li></ul>
-      <p class="card-meta">4K · 有声音  ·  可接 APIMart</p>
+      <p class="card-text">Google Veo 3.1 Fast 官方渠道，<wbr>面向<wbr>快速<wbr>迭代<wbr>的 4/6/8 秒<wbr>高清视频生成，<wbr>支持 16:9 与 9:<wbr>16、<wbr>720p 至 4K 与<wbr>可选同步<wbr>声效。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首尾帧</li></ul>
+      <p class="card-meta">4K · 有声音 · 可接 APIMart</p>
     </div>
   </a>
 </article>
@@ -810,9 +810,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Agnes Video 2.5</h3>
       
-      <p class="card-text">Agnes AI 的视频模型，一份接口三种模式：纯文字、首尾帧、多素材参考都能生成，另有更快的 2.5 Flash 版。</p>
-      <ul class="chips"><li>文生视频</li><li>首尾帧</li><li>多参考</li></ul>
-      <p class="card-meta">2K  ·  可接 Agnes AI</p>
+      <p class="card-text">Agnes AI 的<wbr>视频<wbr>模型，<wbr>一份<wbr>接口<wbr>三种<wbr>模式：<wbr>纯<wbr>文字、<wbr>首尾帧、<wbr>多素材参考<wbr>都能<wbr>生成，<wbr>另有<wbr>更快<wbr>的 2.5 Flash 版。</p>
+      <ul class="chips"><li>文生<wbr>视频</li><li>首尾帧</li><li>多<wbr>参考</li></ul>
+      <p class="card-meta">2K · 可接 Agnes AI</p>
     </div>
   </a>
 </article>
@@ -823,8 +823,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Higgsfield DoP</h3>
       
-      <p class="card-text">Higgsfield 出的图生视频模型，主打运镜：选预设就能让一张图动起来，官方给了 50 多种运镜可选。</p>
-      <ul class="chips"><li>首帧生视频</li><li>首尾帧</li></ul>
+      <p class="card-text">Higgsfield 出<wbr>的<wbr>图<wbr>生<wbr>视频<wbr>模型，<wbr>主打<wbr>运镜：<wbr>选预设<wbr>就能让<wbr>一张<wbr>图<wbr>动起来，<wbr>官方给<wbr>了 50 多种<wbr>运镜<wbr>可选。</p>
+      <ul class="chips"><li>首帧<wbr>生<wbr>视频</li><li>首尾帧</li></ul>
       <p class="card-meta">可接 Higgsfield</p>
     </div>
   </a>
@@ -833,7 +833,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block lib-section" id="image" aria-labelledby="image-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="image-title">图片模型</h2><span class="count">27</span></div>
+    <div class="section-head"><h2 id="image-title">图片<wbr>模型</h2><span class="count">27</span></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">OpenAI</p>
   <a class="card-frame" href="/models/gpt-image-2">
@@ -841,9 +841,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>GPT Image 2</h3>
       
-      <p class="card-text">OpenAI 新一代图像模型，生成和改图合一，支持透明底、最高 4K 出图。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
-      <p class="card-meta">4K  ·  可接 Kie.ai · APIMart · RunningHub · Runway Dev</p>
+      <p class="card-text">OpenAI 新一代<wbr>图像<wbr>模型，<wbr>生成<wbr>和<wbr>改图<wbr>合一，<wbr>支持<wbr>透明底、<wbr>最高 4K 出图。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
+      <p class="card-meta">4K · 可接 Kie.ai · APIMart · RunningHub · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -854,22 +854,22 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Nano Banana 2</h3>
       
-      <p class="card-text">谷歌图像模型，Pro 级生成改图效果，Flash 级速度，一次最多带 14 张参考图。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li><li>图生图</li></ul>
-      <p class="card-meta">4K  ·  可接 Kie.ai · APIMart · fal.ai · Runway Dev</p>
+      <p class="card-text">谷歌图像<wbr>模型，<wbr>Pro 级生成<wbr>改图<wbr>效果，<wbr>Flash 级速度，<wbr>一次<wbr>最多<wbr>带 14 张<wbr>参考图。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li><li>图<wbr>生图</li></ul>
+      <p class="card-meta">4K · 可接 Kie.ai · APIMart · fal.ai · Runway Dev</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">字节跳动 Seed</p>
+  <p class="node-title">字节<wbr>跳动 Seed</p>
   <a class="card-frame" href="/models/seedream-5-0-pro">
     
     <div class="card-body">
       <h3>Seedream 5.0 Pro</h3>
       
-      <p class="card-text">字节跳动图片模型的主力版，擅长密集版式和像素级精修，点选/套索/换色/换材质都能做，原生支持十多种语言文字。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
-      <p class="card-meta">2K  ·  可接 Kie.ai · APIMart · 火山方舟 · fal.ai · Runway Dev</p>
+      <p class="card-text">字节<wbr>跳动<wbr>图片<wbr>模型<wbr>的<wbr>主力<wbr>版，<wbr>擅长<wbr>密集<wbr>版式<wbr>和<wbr>像<wbr>素<wbr>级精修，<wbr>点<wbr>选/套<wbr>索/<wbr>换色/换<wbr>材质<wbr>都能<wbr>做，<wbr>原生<wbr>支持<wbr>十多种<wbr>语言<wbr>文字。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
+      <p class="card-meta">2K · 可接 Kie.ai · APIMart · 火山方舟 · fal.ai · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -880,9 +880,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>GPT Image 2.5 Flare</h3>
       
-      <p class="card-text">OpenAI GPT Image 2.5 的快速档，主打日常出图、批量生成和快速试稿。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
-      <p class="card-meta">4K  ·  可接 Kie.ai · APIMart</p>
+      <p class="card-text">OpenAI GPT Image 2.5 的<wbr>快速档，<wbr>主打<wbr>日常<wbr>出图、<wbr>批量<wbr>生成<wbr>和<wbr>快速<wbr>试稿。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
+      <p class="card-meta">4K · 可接 Kie.ai · APIMart</p>
     </div>
   </a>
 </article>
@@ -893,9 +893,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>GPT Image 2.5 Sunburst</h3>
       
-      <p class="card-text">OpenAI GPT Image 2.5 的精修档，主打广告成片和多轮细节编辑。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
-      <p class="card-meta">4K  ·  可接 Kie.ai · APIMart</p>
+      <p class="card-text">OpenAI GPT Image 2.5 的<wbr>精修档，<wbr>主打广告<wbr>成片<wbr>和<wbr>多轮<wbr>细节<wbr>编辑。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
+      <p class="card-meta">4K · 可接 Kie.ai · APIMart</p>
     </div>
   </a>
 </article>
@@ -906,9 +906,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>FLUX.2 Pro</h3>
       
-      <p class="card-text">Black Forest Labs 图片模型旗舰版，最多融合 10 张参考图、4MP 输出，文字排版和品牌一致性是强项。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
-      <p class="card-meta">2K  ·  可接 Kie.ai</p>
+      <p class="card-text">Black Forest Labs 图片<wbr>模型<wbr>旗舰版，<wbr>最多<wbr>融合 10 张<wbr>参考图、<wbr>4MP 输出，<wbr>文字<wbr>排版<wbr>和<wbr>品牌<wbr>一致性<wbr>是<wbr>强项。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
+      <p class="card-meta">2K · 可接 Kie.ai</p>
     </div>
   </a>
 </article>
@@ -919,9 +919,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>GPT Image 2.6 Flare</h3>
       
-      <p class="card-text">OpenAI GPT Image 2.6 速度优先档，支持 1K–4K 输出、16 张参考图与透明背景，适合高速探索构图与日常改图。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
-      <p class="card-meta">4K  ·  可接 APIMart</p>
+      <p class="card-text">OpenAI GPT Image 2.6 速度优先档，<wbr>支持 1K–4K 输出、<wbr>16 张<wbr>参考图<wbr>与<wbr>透明<wbr>背景，<wbr>适合<wbr>高速探索<wbr>构图<wbr>与<wbr>日常<wbr>改图。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
+      <p class="card-meta">4K · 可接 APIMart</p>
     </div>
   </a>
 </article>
@@ -932,9 +932,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>GPT Image 2.6 Sunburst</h3>
       
-      <p class="card-text">OpenAI GPT Image 2.6 旗舰精修档，主打密集商业文字排版、包装细节与最多 16 张参考图的精密局部编辑。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
-      <p class="card-meta">4K  ·  可接 APIMart</p>
+      <p class="card-text">OpenAI GPT Image 2.6 旗舰<wbr>精修档，<wbr>主打密集<wbr>商业<wbr>文字<wbr>排版、<wbr>包装<wbr>细节<wbr>与<wbr>最多 16 张<wbr>参考图<wbr>的<wbr>精密<wbr>局部编辑。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
+      <p class="card-meta">4K · 可接 APIMart</p>
     </div>
   </a>
 </article>
@@ -945,9 +945,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Muse Image</h3>
       
-      <p class="card-text">Meta 出品、经 Runway 提供的图像模型，先规划排版再画，一次能揉合 10 张参考图，还会自己检查修改。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li><li>图生图</li></ul>
-      <p class="card-meta">可接 APIMart · Runway Dev</p>
+      <p class="card-text">Meta 出品、<wbr>经 Runway 提供<wbr>的<wbr>图像<wbr>模型，<wbr>先规划<wbr>排版<wbr>再画，<wbr>一次<wbr>能<wbr>揉合 10 张<wbr>参考图，<wbr>还会<wbr>自己<wbr>检查<wbr>修改。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li><li>图<wbr>生图</li></ul>
+      <p class="card-meta">可接 APIMart · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -958,9 +958,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Gemini 3 Pro 图像</h3>
       
-      <p class="card-text">谷歌 Gemini 3 Pro 图像，也叫 Nano Banana Pro，多轮生成改图效果最好，支持 4K。</p>
-      <ul class="chips"><li>文生图</li><li>图生图</li></ul>
-      <p class="card-meta">4K  ·  可接 APIMart · Runway Dev</p>
+      <p class="card-text">谷歌 Gemini 3 Pro 图像，<wbr>也<wbr>叫 Nano Banana Pro，<wbr>多轮生成<wbr>改图<wbr>效果<wbr>最好，<wbr>支持 4K。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>图<wbr>生图</li></ul>
+      <p class="card-meta">4K · 可接 APIMart · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -971,22 +971,22 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Grok Imagine 图像 2.0</h3>
       
-      <p class="card-text">xAI 的图片模型，把编辑做成一等功能：局部改、智能去背景，最多 5 张参考图合成；官方称生成和编辑均为世界第二。</p>
-      <ul class="chips"><li>文生图</li><li>图生图</li></ul>
-      <p class="card-meta">可接 APIMart · Runway Dev</p>
+      <p class="card-text">xAI 的<wbr>图片<wbr>模型，<wbr>把<wbr>编辑<wbr>做成<wbr>一等<wbr>功能：<wbr>局部改、<wbr>智能<wbr>去<wbr>背景，<wbr>最多 5 张<wbr>参考<wbr>图<wbr>合成；<wbr>官方<wbr>称生成<wbr>和<wbr>编辑<wbr>均为<wbr>世界<wbr>第二。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>图<wbr>生图</li></ul>
+      <p class="card-meta">可接 APIMart · Runway Dev</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">阿里巴巴通义千问</p>
+  <p class="node-title">阿里巴巴<wbr>通义<wbr>千问</p>
   <a class="card-frame" href="/models/qwen-image-3-0">
     
     <div class="card-body">
       <h3>Qwen-Image 3.0</h3>
       
-      <p class="card-text">阿里通义新一代图片模型，主打"能用"而不只是"好看"：约 4500 token 的长提示词、10px 小字都能清楚渲染。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
-      <p class="card-meta">2K  ·  可接 APIMart</p>
+      <p class="card-text">阿里<wbr>通义<wbr>新一代<wbr>图片<wbr>模型，<wbr>主打<wbr>"能<wbr>用"<wbr>而<wbr>不只是<wbr>"好看"：<wbr>约 4500 token 的<wbr>长<wbr>提示<wbr>词、<wbr>10px 小字<wbr>都能<wbr>清楚<wbr>渲染。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
+      <p class="card-meta">2K · 可接 APIMart</p>
     </div>
   </a>
 </article>
@@ -997,8 +997,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Runway Gen-4 Image</h3>
       
-      <p class="card-text">Runway 自家的参考图出图模型，最多传 3 张参考图就能把人物、场景原样"搬"进新画面，不带参考图也能纯文字出图。</p>
-      <ul class="chips"><li>文生图</li><li>图生图</li></ul>
+      <p class="card-text">Runway 自家<wbr>的<wbr>参考<wbr>图<wbr>出图<wbr>模型，<wbr>最多<wbr>传 3 张<wbr>参考图<wbr>就能<wbr>把<wbr>人物、<wbr>场景<wbr>原样<wbr>"搬"进<wbr>新<wbr>画面，<wbr>不带<wbr>参考图<wbr>也能<wbr>纯<wbr>文字<wbr>出图。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>图<wbr>生图</li></ul>
       <p class="card-meta">可接 Runway Dev</p>
     </div>
   </a>
@@ -1010,35 +1010,35 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Nano Banana 2 Lite</h3>
       
-      <p class="card-text">同代最快最省的 Gemini 图像模型，4 秒出图，一次最多带 10 张参考图。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
+      <p class="card-text">同代<wbr>最快<wbr>最省<wbr>的 Gemini 图像<wbr>模型，<wbr>4 秒出图，<wbr>一次<wbr>最多<wbr>带 10 张<wbr>参考图。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
       <p class="card-meta">可接 Kie.ai</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">字节跳动 Seed</p>
+  <p class="node-title">字节<wbr>跳动 Seed</p>
   <a class="card-frame" href="/models/seedream-5-0-lite">
     
     <div class="card-body">
       <h3>Seedream 5.0 Lite</h3>
       
-      <p class="card-text">字节跳动图片模型的轻量版，先推理再画、还能联网查资料，一次最多出 15 张，适合办公场景的信息可视化。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
-      <p class="card-meta">可接 Kie.ai · 火山方舟 · Runway Dev</p>
+      <p class="card-text">字节<wbr>跳动<wbr>图片<wbr>模型<wbr>的<wbr>轻量<wbr>版，<wbr>先推理<wbr>再画、<wbr>还能<wbr>联网<wbr>查<wbr>资料，<wbr>一次<wbr>最多<wbr>出 15 张，<wbr>适合<wbr>办公场景<wbr>的<wbr>信息<wbr>可视化。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
+      <p class="card-meta">可接 Kie.ai · 火山方舟 · Runway Dev</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">阿里巴巴通义实验室</p>
+  <p class="node-title">阿里巴巴通义<wbr>实验室</p>
   <a class="card-frame" href="/models/z-image-turbo">
     
     <div class="card-body">
       <h3>Z-Image Turbo</h3>
       
-      <p class="card-text">阿里通义实验室开源的 6B 图片模型极速版，8 步就出图、消费级显卡能跑，中英文文字渲染准确，开源模型里跑分排第一。</p>
-      <ul class="chips"><li>文生图</li></ul>
-      <p class="card-meta">2K  ·  可接 APIMart · 魔搭社区</p>
+      <p class="card-text">阿里<wbr>通义<wbr>实验室<wbr>开源<wbr>的 6B 图片<wbr>模型<wbr>极速版，<wbr>8 步<wbr>就<wbr>出图、<wbr>消费级显卡能跑，<wbr>中<wbr>英文<wbr>文字渲染<wbr>准确，<wbr>开源<wbr>模型<wbr>里<wbr>跑分<wbr>排<wbr>第一。</p>
+      <ul class="chips"><li>文生<wbr>图</li></ul>
+      <p class="card-meta">2K · 可接 APIMart · 魔搭社区</p>
     </div>
   </a>
 </article>
@@ -1049,8 +1049,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Imagen 4 Fast</h3>
       
-      <p class="card-text">谷歌 Imagen 4 的快速档，专注纯文生图，速度快，适合大批量出图。</p>
-      <ul class="chips"><li>文生图</li></ul>
+      <p class="card-text">谷歌 Imagen 4 的<wbr>快速档，<wbr>专注纯文生<wbr>图，<wbr>速度快，<wbr>适合<wbr>大批量<wbr>出图。</p>
+      <ul class="chips"><li>文生<wbr>图</li></ul>
       <p class="card-meta">可接 Kie.ai</p>
     </div>
   </a>
@@ -1062,8 +1062,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Imagen 4 Ultra</h3>
       
-      <p class="card-text">谷歌 Imagen 4 的高质量档，细节和指令遵循最强，适合对画质要求高的场景。</p>
-      <ul class="chips"><li>文生图</li></ul>
+      <p class="card-text">谷歌 Imagen 4 的<wbr>高质量<wbr>档，<wbr>细节<wbr>和<wbr>指令<wbr>遵循<wbr>最强，<wbr>适合<wbr>对<wbr>画质<wbr>要求高<wbr>的<wbr>场景。</p>
+      <ul class="chips"><li>文生<wbr>图</li></ul>
       <p class="card-meta">可接 Kie.ai</p>
     </div>
   </a>
@@ -1075,22 +1075,22 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Nano Banana 3</h3>
       
-      <p class="card-text">谷歌 DeepMind 图像生成与编辑模型，支持 1K–8K 分辨率、14 张参考图与品牌级精准色值排版控制。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
-      <p class="card-meta">8K  ·  可接 APIMart</p>
+      <p class="card-text">谷歌 DeepMind 图像<wbr>生成<wbr>与<wbr>编辑<wbr>模型，<wbr>支持 1K–8K 分辨率、<wbr>14 张<wbr>参考图<wbr>与品牌级<wbr>精准色<wbr>值<wbr>排版控制。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
+      <p class="card-meta">8K · 可接 APIMart</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">谷歌 DeepMind（APIMart Ext 通道）</p>
+  <p class="node-title">谷歌 DeepMind<wbr>（APIMart Ext 通道）</p>
   <a class="card-frame" href="/models/nano-banana-3-ext">
     
     <div class="card-body">
       <h3>Nano Banana 3 Ext</h3>
       
-      <p class="card-text">Nano Banana 3 的 APIMart Ext 扩展通道，支持 1K–8K 四档清晰度、14 张参考图与按分辨率档结算。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
-      <p class="card-meta">8K  ·  可接 APIMart</p>
+      <p class="card-text">Nano Banana 3 的 APIMart Ext 扩展通道，<wbr>支持 1K–8K 四档清晰度、<wbr>14 张<wbr>参考图<wbr>与<wbr>按分辨率档<wbr>结算。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
+      <p class="card-meta">8K · 可接 APIMart</p>
     </div>
   </a>
 </article>
@@ -1101,34 +1101,34 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Agnes Image 2.1</h3>
       
-      <p class="card-text">Agnes AI 的图片模型，主打信息密度高、构图复杂的画面，档位式分辨率最高到 4K，支持文生图、改图和多图合成。</p>
-      <ul class="chips"><li>文生图</li><li>改图</li></ul>
-      <p class="card-meta">4K  ·  可接 Agnes AI</p>
+      <p class="card-text">Agnes AI 的<wbr>图片<wbr>模型，<wbr>主打<wbr>信息<wbr>密度高、<wbr>构图<wbr>复杂<wbr>的<wbr>画面，<wbr>档位<wbr>式<wbr>分辨<wbr>率<wbr>最高到 4K，<wbr>支持<wbr>文生<wbr>图、<wbr>改图<wbr>和<wbr>多<wbr>图<wbr>合成。</p>
+      <ul class="chips"><li>文生<wbr>图</li><li>改图</li></ul>
+      <p class="card-meta">4K · 可接 Agnes AI</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">阿里巴巴通义实验室</p>
+  <p class="node-title">阿里巴巴通义<wbr>实验室</p>
   <a class="card-frame" href="/models/z-image">
     
     <div class="card-body">
       <h3>Z-Image</h3>
       
-      <p class="card-text">阿里通义实验室开源图片模型基础版，比极速版 Turbo 多花步数换多样性和可微调性，是微调、LoRA 的底座首选。</p>
-      <ul class="chips"><li>文生图</li></ul>
+      <p class="card-text">阿里<wbr>通义<wbr>实验室<wbr>开源<wbr>图片<wbr>模型<wbr>基础版，<wbr>比极速<wbr>版 Turbo 多花步数换<wbr>多样<wbr>性<wbr>和<wbr>可微调性，<wbr>是<wbr>微调、<wbr>LoRA 的<wbr>底座<wbr>首选。</p>
+      <ul class="chips"><li>文生<wbr>图</li></ul>
       <p class="card-meta">可接 魔搭社区</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">阿里巴巴通义千问</p>
+  <p class="node-title">阿里巴巴<wbr>通义<wbr>千问</p>
   <a class="card-frame" href="/models/qwen-image">
     
     <div class="card-body">
       <h3>Qwen-Image</h3>
       
-      <p class="card-text">阿里通义完全开源的图片模型系列，2025 年 8 月首发、持续出新版本，中文文字渲染是招牌能力，权重能直接下载本地跑。</p>
-      <ul class="chips"><li>文生图</li></ul>
+      <p class="card-text">阿里<wbr>通义<wbr>完全<wbr>开源<wbr>的<wbr>图片<wbr>模型<wbr>系列，<wbr>2025 年 8 月<wbr>首发、<wbr>持续<wbr>出新<wbr>版本，<wbr>中文<wbr>文字<wbr>渲染<wbr>是<wbr>招牌<wbr>能力，<wbr>权重能<wbr>直接下载本地<wbr>跑。</p>
+      <ul class="chips"><li>文生<wbr>图</li></ul>
       <p class="card-meta">可接 魔搭社区</p>
     </div>
   </a>
@@ -1140,8 +1140,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>FLUX.2 Klein</h3>
       
-      <p class="card-text">Black Forest Labs 开源图片模型，4 步亚秒出图；官方称 9B 版能比肩体量 5 倍的模型。</p>
-      <ul class="chips"><li>文生图</li></ul>
+      <p class="card-text">Black Forest Labs 开源<wbr>图片<wbr>模型，<wbr>4 步亚秒<wbr>出图；<wbr>官方称 9B 版能<wbr>比肩体量 5 倍<wbr>的<wbr>模型。</p>
+      <ul class="chips"><li>文生<wbr>图</li></ul>
       <p class="card-meta">可接 魔搭社区</p>
     </div>
   </a>
@@ -1153,8 +1153,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>FLUX.1 Krea</h3>
       
-      <p class="card-text">Black Forest Labs 与 Krea 出品，主打真实质感、拒绝"AI 脸"，评测追平 FLUX.1 Pro。</p>
-      <ul class="chips"><li>文生图</li></ul>
+      <p class="card-text">Black Forest Labs 与 Krea 出品，<wbr>主打<wbr>真实<wbr>质感、<wbr>拒绝"<wbr>AI 脸"，<wbr>评测追平 FLUX.1 Pro。</p>
+      <ul class="chips"><li>文生<wbr>图</li></ul>
       <p class="card-meta">可接 魔搭社区</p>
     </div>
   </a>
@@ -1166,9 +1166,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Higgsfield Soul 2</h3>
       
-      <p class="card-text">Higgsfield 自研的时尚人像图片模型，审美直接做进模型里，20 多个精选预设，还能训练专属角色反复复用。</p>
-      <ul class="chips"><li>文生图</li></ul>
-      <p class="card-meta">1080p  ·  可接 Higgsfield</p>
+      <p class="card-text">Higgsfield 自研<wbr>的<wbr>时尚<wbr>人像<wbr>图片<wbr>模型，<wbr>审美<wbr>直接做进<wbr>模型<wbr>里，<wbr>20 多个<wbr>精选<wbr>预设，<wbr>还能<wbr>训练<wbr>专属<wbr>角色<wbr>反复<wbr>复用。</p>
+      <ul class="chips"><li>文生<wbr>图</li></ul>
+      <p class="card-meta">1080p · 可接 Higgsfield</p>
     </div>
   </a>
 </article>
@@ -1179,9 +1179,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Higgsfield Soul Cinema</h3>
       
-      <p class="card-text">Higgsfield Soul 系列里专攻电影感的图片模型，胶片颗粒和氛围光是它的主场，也常被拿来当视频关键帧用。</p>
-      <ul class="chips"><li>文生图</li></ul>
-      <p class="card-meta">1080p  ·  可接 Higgsfield</p>
+      <p class="card-text">Higgsfield Soul 系列<wbr>里<wbr>专攻<wbr>电影感<wbr>的<wbr>图片<wbr>模型，<wbr>胶片<wbr>颗粒<wbr>和<wbr>氛围<wbr>光<wbr>是<wbr>它的<wbr>主场，<wbr>也<wbr>常被<wbr>拿来<wbr>当视频关键<wbr>帧用。</p>
+      <ul class="chips"><li>文生<wbr>图</li></ul>
+      <p class="card-meta">1080p · 可接 Higgsfield</p>
     </div>
   </a>
 </article></div>
@@ -1189,7 +1189,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block lib-section" id="audio" aria-labelledby="audio-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="audio-title">音频与音乐模型</h2><span class="count">1</span></div>
+    <div class="section-head"><h2 id="audio-title">音频<wbr>与<wbr>音乐<wbr>模型</h2><span class="count">1</span></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">Suno</p>
   <a class="card-frame" href="/models/suno-v6">
@@ -1197,7 +1197,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>Suno V6</h3>
       
-      <p class="card-text">Suno V6 音乐生成模型，支持用自然语言描述生成完整歌曲或纯音乐配乐，在 Nomi 里直接落进时间轴音轨。</p>
+      <p class="card-text">Suno V6 音乐生成模型，<wbr>支持<wbr>用<wbr>自然<wbr>语言描述<wbr>生成<wbr>完整<wbr>歌曲<wbr>或<wbr>纯音乐<wbr>配乐，<wbr>在 Nomi 里<wbr>直接<wbr>落进<wbr>时间<wbr>轴<wbr>音轨。</p>
       <ul class="chips"><li>音乐生成</li></ul>
       <p class="card-meta">可接 APIMart</p>
     </div>
@@ -1208,10 +1208,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -1221,12 +1221,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -1238,23 +1238,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

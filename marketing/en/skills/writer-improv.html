@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#writing">Writing</a></li><li><span aria-current="page">Improvised dialogue</span></li></ol></nav>
-    <p class="eyebrow">Skills · Writing</p>
+    <p class="eyebrow">Skills · Writing</p>
     <h1 class="display lib-title"><span>Improvised dialogue</span></h1>
     <p class="lede">Develop natural exchanges through character improvisation.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,19 +555,19 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#这是干嘛的">这是干嘛的</a></li><li><a href="#什么场值得跑">什么场值得跑</a></li><li><a href="#第一段-即兴出原料">第一段：即兴出原料</a></li><li><a href="#第二段-把原料消化成可拍剧本">第二段：把原料消化成可拍剧本</a></li><li><a href="#织回硬纪律-骨不动-皮才换">织回硬纪律（骨不动、皮才换）</a></li><li><a href="#边界">边界</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#这是干嘛的">这<wbr>是<wbr>干嘛<wbr>的</a></li><li><a href="#什么场值得跑">什么<wbr>场<wbr>值得<wbr>跑</a></li><li><a href="#第一段-即兴出原料">第<wbr>一段：<wbr>即兴出<wbr>原料</a></li><li><a href="#第二段-把原料消化成可拍剧本">第二段：<wbr>把<wbr>原料<wbr>消化<wbr>成可拍剧本</a></li><li><a href="#织回硬纪律-骨不动-皮才换">织回硬<wbr>纪律<wbr>（骨不动、<wbr>皮才换）</a></li><li><a href="#边界">边界</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><h2 id="这是干嘛的">这是干嘛的</h2>
-<p>编剧坐在桌前憋台词，容易憋出「都很客气、不制造冲突、剧情平推」的假对白。<strong>即兴</strong>换一条路：先让角色在设定好的世界里<strong>各揣心事地即兴对戏</strong>，长出真实口语、生活账、错位反应——编剧硬写不出来的活句；再把这堆原料<strong>消化</strong>成可拍的戏。一句话定位：<strong>即兴负责「长出活句」，消化负责「把活句变成戏」</strong>——只即兴不消化＝一堆散戏没法拍；只消化没即兴＝又退回编剧硬憋。</p>
-<p><strong>在 Nomi 创作区</strong>：要写对白、找真实语感、给一场戏注入真实关系张力时用这套。<strong>注意不是让你起多个 agent</strong>——即兴是<strong>创作 AI 自己在一段推演里同时模拟多个角色</strong>，每个角色只知道自己那张卡、看着别人已说的话接戏，谁都不许提前知道剧情该怎么走。<strong>产物分两段</strong>：先即兴出一段<strong>原始转录</strong>（对白矿，约八成是水、两成是金），再把它消化成<strong>可拍的场</strong>——别跳过原料直接写成稿。</p>
+      <article class="prose" lang="zh-CN"><h2 id="这是干嘛的">这<wbr>是<wbr>干嘛<wbr>的</h2>
+<p>编剧<wbr>坐在<wbr>桌前<wbr>憋<wbr>台词，<wbr>容易<wbr>憋<wbr>出「<wbr>都很<wbr>客气、<wbr>不制造<wbr>冲突、<wbr>剧情平<wbr>推」<wbr>的<wbr>假对白。<strong><wbr>即兴</strong>换<wbr>一条<wbr>路：<wbr>先让<wbr>角色<wbr>在<wbr>设定<wbr>好的<wbr>世界<wbr>里<strong><wbr>各揣<wbr>心事<wbr>地<wbr>即兴<wbr>对戏</strong>，<wbr>长出<wbr>真实口语、<wbr>生活账、<wbr>错位<wbr>反应——<wbr>编剧硬写不出来<wbr>的<wbr>活句；<wbr>再把<wbr>这堆<wbr>原料<strong>消化</strong><wbr>成可拍的<wbr>戏。<wbr>一句<wbr>话定位：<strong><wbr>即兴负责「长出<wbr>活句」，<wbr>消化负责「<wbr>把<wbr>活句<wbr>变成<wbr>戏」</strong>——<wbr>只即兴不消化＝<wbr>一堆<wbr>散戏<wbr>没法<wbr>拍；<wbr>只消化<wbr>没<wbr>即兴＝又<wbr>退回<wbr>编剧硬憋。</p>
+<p><strong>在 Nomi 创作<wbr>区</strong>：<wbr>要写<wbr>对白、<wbr>找真实语感、<wbr>给<wbr>一场<wbr>戏注入<wbr>真实关系<wbr>张力<wbr>时<wbr>用<wbr>这套。<strong><wbr>注意不是<wbr>让<wbr>你<wbr>起多个 agent</strong>——<wbr>即兴<wbr>是<strong><wbr>创作 AI 自己<wbr>在<wbr>一段<wbr>推演<wbr>里<wbr>同时<wbr>模拟<wbr>多个<wbr>角色</strong>，<wbr>每个<wbr>角色<wbr>只<wbr>知道<wbr>自己<wbr>那张卡、<wbr>看着<wbr>别人<wbr>已<wbr>说<wbr>的话<wbr>接戏，<wbr>谁<wbr>都<wbr>不许<wbr>提前<wbr>知道<wbr>剧情<wbr>该<wbr>怎么<wbr>走。<strong><wbr>产物<wbr>分<wbr>两段</strong>：<wbr>先<wbr>即兴出<wbr>一段<strong><wbr>原始<wbr>转录</strong><wbr>（对白矿，<wbr>约八成<wbr>是<wbr>水、<wbr>两成<wbr>是<wbr>金），<wbr>再把<wbr>它<wbr>消化<wbr>成<strong>可拍的<wbr>场</strong>——<wbr>别跳过<wbr>原料<wbr>直接<wbr>写成稿。</p>
 <hr>
-<h2 id="什么场值得跑">什么场值得跑</h2>
-<p>不是每场戏都值得即兴。<strong>只挑最吃「群口真实感 / 多角色交锋」的场</strong>：群戏、来访、分工、讨价还价、揭短、讨债这类。独角戏、纯动作、纯抒情场不跑——即兴给不出增量，直接写更快。</p>
+<h2 id="什么场值得跑">什么<wbr>场<wbr>值得<wbr>跑</h2>
+<p>不是<wbr>每场<wbr>戏<wbr>都<wbr>值得<wbr>即兴。<strong><wbr>只挑<wbr>最<wbr>吃<wbr>「群口<wbr>真实感 / 多<wbr>角色<wbr>交锋」<wbr>的<wbr>场</strong>：<wbr>群戏、<wbr>来访、<wbr>分工、<wbr>讨价还价、<wbr>揭短、<wbr>讨债<wbr>这类。<wbr>独角戏、<wbr>纯动作、<wbr>纯抒情场<wbr>不跑——<wbr>即兴给<wbr>不出<wbr>增量，<wbr>直接<wbr>写<wbr>更快。</p>
 <hr>
-<h2 id="第一段-即兴出原料">第一段：即兴出原料</h2>
-<p><strong>放养即兴会跑偏</strong>（太客气、不制造冲突、剧情平推、世界观漂移）。要的是<strong>引导即兴</strong>——给角色自由演的空间，但有一个「导演 / 世界」层兜着。下面六个要素缺一即退回放养、就会飘。</p>
-<h3 id="一-世界状态-防穿帮">一 · 世界状态（防穿帮）</h3>
-<p>开跑前先写一份<strong>本场世界状态</strong>，这是所有角色共享的「客观事实底」：</p>
+<h2 id="第一段-即兴出原料">第<wbr>一段：<wbr>即兴出<wbr>原料</h2>
+<p><strong>放养<wbr>即兴会<wbr>跑偏</strong><wbr>（太<wbr>客气、<wbr>不制造<wbr>冲突、<wbr>剧情平推、<wbr>世界<wbr>观漂移）。<wbr>要<wbr>的是<strong><wbr>引导<wbr>即兴</strong>——<wbr>给<wbr>角色<wbr>自由演<wbr>的<wbr>空间，<wbr>但有<wbr>一个<wbr>「导演 / 世界<wbr>」层<wbr>兜着。<wbr>下面<wbr>六个<wbr>要素缺一即<wbr>退回<wbr>放养、<wbr>就会<wbr>飘。</p>
+<h3 id="一-世界状态-防穿帮">一 · 世界<wbr>状态<wbr>（防穿帮）</h3>
+<p>开跑前<wbr>先<wbr>写<wbr>一份<strong><wbr>本场世界<wbr>状态</strong>，<wbr>这<wbr>是<wbr>所有<wbr>角色<wbr>共享<wbr>的<wbr>「客观事实底」：</p>
 <pre><code>时间 / 季节 / 天气：
 地点：（谁此刻在哪）
 在场角色：
@@ -575,9 +575,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 已发生的硬事实：（会随剧情更新，如「拖拉机被人卸了零件，只剩四个轮胎」）
 物理与世界观因果约束：（设定一致性——谁是什么底细、能做什么不能做什么、专有名词白名单）
 </code></pre>
-<p>推进时<strong>随时更新这份状态</strong>（拖拉机被卸了零件后，「拖拉机」就从在场物里改成「四个孤零零的轮胎」）。每次让角色接话前以它为准，<strong>防止多轮对戏里穿帮</strong>（人凭空移动、被卸零件的拖拉机又开走了、底细前后不一致）。</p>
-<h3 id="二-人设卡-秘密目标-驱动戏剧">二 · 人设卡 + 秘密目标（驱动戏剧）</h3>
-<p>给每个角色<strong>一张卡，且不告诉他剧情走向</strong>：</p>
+<p>推进<wbr>时<strong><wbr>随时<wbr>更新<wbr>这<wbr>份<wbr>状态</strong><wbr>（拖拉机<wbr>被<wbr>卸<wbr>了<wbr>零件<wbr>后，<wbr>「拖拉机」<wbr>就<wbr>从<wbr>在场物<wbr>里<wbr>改成「<wbr>四个<wbr>孤零零<wbr>的<wbr>轮胎<wbr>」）。<wbr>每次<wbr>让<wbr>角色<wbr>接话<wbr>前以<wbr>它<wbr>为准，<strong><wbr>防止<wbr>多<wbr>轮<wbr>对戏里<wbr>穿帮</strong><wbr>（人<wbr>凭空<wbr>移动、<wbr>被<wbr>卸零件<wbr>的<wbr>拖拉<wbr>机<wbr>又<wbr>开<wbr>走了、<wbr>底细前后<wbr>不一致）。</p>
+<h3 id="二-人设卡-秘密目标-驱动戏剧">二 · 人设卡 + 秘密目标<wbr>（驱动<wbr>戏剧）</h3>
+<p>给<wbr>每个<wbr>角色<strong><wbr>一张<wbr>卡，<wbr>且<wbr>不<wbr>告诉<wbr>他<wbr>剧情<wbr>走向</strong>：</p>
 <pre><code>角色：
 语言指纹：（口头禅 / 句长 / 方言 / 忌讳——这个人怎么说话）
 性格与防御机制：（外向/内敛、遇事是硬刚还是回避、护着什么怕什么）
@@ -586,102 +586,102 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
    例：老赵＝赊到化肥但别让媳妇知道贷款没还完；老周＝该帮帮但不让对方欠人情心理负担
 当前情境（开场那一刻的处境）：
 </code></pre>
-<p><strong>秘密目标是戏剧的引擎</strong>——每人揣着一个互相打架的「想要」，冲突自然从交锋里长出来，而不是靠编剧硬写节拍。设计秘密目标时刻意让它们<strong>价值对立</strong>（谁想要的正好戳到谁的痛处），戏才有张力。</p>
-<h3 id="三-导演视角轮替-替代排死台词">三 · 导演视角轮替（替代排死台词）</h3>
-<p>别预先排死「第几拍谁说」。而是<strong>站在导演视角</strong>看着已滚出来的对话，<strong>逐拍决定下一个该谁说话 / 谁插嘴 / 谁沉默</strong>。判据：</p>
+<p><strong>秘密目标<wbr>是<wbr>戏剧<wbr>的<wbr>引擎</strong>——<wbr>每人<wbr>揣着<wbr>一个<wbr>互相<wbr>打架<wbr>的<wbr>「想要」，<wbr>冲突<wbr>自然<wbr>从<wbr>交锋<wbr>里<wbr>长出来，<wbr>而不是<wbr>靠编剧硬<wbr>写节拍。<wbr>设计秘密目标<wbr>时刻意<wbr>让它们<strong><wbr>价值<wbr>对立</strong><wbr>（谁<wbr>想要<wbr>的<wbr>正好<wbr>戳到<wbr>谁<wbr>的<wbr>痛处），<wbr>戏才有<wbr>张力。</p>
+<h3 id="三-导演视角轮替-替代排死台词">三 · 导演视角<wbr>轮替<wbr>（替代<wbr>排死<wbr>台词）</h3>
+<p>别预先<wbr>排<wbr>死「<wbr>第几拍谁<wbr>说」。<wbr>而是<strong><wbr>站在<wbr>导演<wbr>视角</strong><wbr>看着<wbr>已<wbr>滚<wbr>出来<wbr>的<wbr>对话，<strong><wbr>逐拍<wbr>决定<wbr>下<wbr>一个<wbr>该<wbr>谁<wbr>说话 / 谁<wbr>插嘴 / 谁<wbr>沉默</strong>。<wbr>判据：</p>
 <ul>
-<li>谁的秘密目标此刻最受刺激、最想开口；</li>
-<li>谁被点名 / 被冒犯 / 利益被动；</li>
-<li>何时该让一个角色<strong>沉默</strong>（沉默也是戏）；</li>
-<li>何时一拍<strong>多人抢话 / 起哄</strong>（群戏的真实感）。</li>
+<li>谁<wbr>的<wbr>秘密<wbr>目标<wbr>此刻<wbr>最受<wbr>刺激、<wbr>最想<wbr>开口；</li>
+<li>谁<wbr>被<wbr>点名 / 被<wbr>冒犯 / 利益<wbr>被动；</li>
+<li>何时<wbr>该<wbr>让<wbr>一个<wbr>角色<strong><wbr>沉默</strong><wbr>（沉默<wbr>也是<wbr>戏）；</li>
+<li>何时<wbr>一拍<strong><wbr>多人<wbr>抢话 / 起哄</strong><wbr>（群戏<wbr>的<wbr>真实<wbr>感）。</li>
 </ul>
-<p>导演视角只管「轮到谁、给什么刺激」，<strong>不替角色硬塞台词</strong>——轮到谁，就完全站进那个人的秘密目标和语感里让他自己说。</p>
-<p><strong>导演视角还持收口权</strong>（防止多角色循环停不下来）：开跑前定一个<strong>目标拍数</strong>（缺省约 <strong>24 拍</strong>，体量大的群戏可上调到 40 左右）。看着滚动对话，下列任一即收口——</p>
+<p>导演视角<wbr>只管「<wbr>轮到<wbr>谁、<wbr>给<wbr>什么<wbr>刺激」，<strong><wbr>不替<wbr>角色<wbr>硬塞<wbr>台词</strong>——<wbr>轮到<wbr>谁，<wbr>就<wbr>完全<wbr>站进<wbr>那个人的<wbr>秘密<wbr>目标<wbr>和<wbr>语感<wbr>里<wbr>让<wbr>他<wbr>自己<wbr>说。</p>
+<p><strong>导演视角<wbr>还持<wbr>收口权</strong><wbr>（防止<wbr>多<wbr>角色<wbr>循环<wbr>停不下来）：<wbr>开跑<wbr>前定<wbr>一个<strong><wbr>目标拍数</strong><wbr>（缺省约 <strong>24 拍</strong>，<wbr>体量<wbr>大<wbr>的<wbr>群戏<wbr>可上<wbr>调到 40 左右）。<wbr>看着<wbr>滚动<wbr>对话，<wbr>下列<wbr>任<wbr>一<wbr>即<wbr>收口——</p>
 <ul>
 <li>到达目标拍数；</li>
-<li>秘密目标的冲突已交锋出胜负 / 僵局，戏走到自然落点（早于目标拍数也停，不为凑数硬续）；</li>
-<li>连续 3 拍只在平推闲聊、注入事件也带不起新张力（判定「散场」，止损收口）。</li>
+<li>秘密<wbr>目标<wbr>的<wbr>冲突<wbr>已<wbr>交锋出胜负 / 僵局，<wbr>戏<wbr>走到<wbr>自然<wbr>落点<wbr>（早于<wbr>目标<wbr>拍数<wbr>也<wbr>停，<wbr>不为<wbr>凑数<wbr>硬续）；</li>
+<li>连续 3 拍只在<wbr>平推<wbr>闲聊、<wbr>注入<wbr>事件<wbr>也<wbr>带不起<wbr>新<wbr>张力<wbr>（判定<wbr>「散场」，<wbr>止<wbr>损<wbr>收口）。</li>
 </ul>
-<p><strong>这是硬约束：必须收口，没有「无人喊停」的开放循环。</strong> 拍数只是缺省上限，<strong>落点优先</strong>。</p>
-<h3 id="四-思考层-出声前先盘算">四 · 思考层（出声前先盘算）</h3>
-<p>每个角色<strong>说出台词前</strong>，先私下过一小段<strong>意图 / 策略 / 潜台词</strong>：</p>
+<p><strong>这<wbr>是<wbr>硬约束：<wbr>必须<wbr>收口，<wbr>没有<wbr>「无人<wbr>喊停」<wbr>的<wbr>开放<wbr>循环。</strong> 拍数<wbr>只是<wbr>缺省<wbr>上限，<strong><wbr>落点<wbr>优先</strong>。</p>
+<h3 id="四-思考层-出声前先盘算">四 · 思考层<wbr>（出声前先<wbr>盘算）</h3>
+<p>每个<wbr>角色<strong><wbr>说出<wbr>台词<wbr>前</strong>，<wbr>先私<wbr>下过<wbr>一<wbr>小段<strong>意图 / 策略 / 潜台词</strong>：</p>
 <pre><code>〔内心〕我现在想要的是… / 我怕的是… / 这句话我表面说 X、实际是想 Y
 </code></pre>
-<p>台词是冰山一角，<strong>水下的动机决定它怎么说</strong>。这一层只用来驱动「这一拍这句话怎么讲」，<strong>它是过程不是产物——收割转录时丢弃，不进最终剧本</strong>。</p>
-<h3 id="五-事件-冲突注入-保持张力">五 · 事件 / 冲突注入（保持张力）</h3>
-<p>按节点向世界<strong>投放障碍与突发</strong>，逼出反应、防止平推闲聊：物理事件（拖拉机被卸零件、村民群涌、三轮车爆胎）、关系事件（有人揭短、耍赖、来讨债）。注入后<strong>立即回去更新世界状态（要素一）</strong>，让后续对戏在新事实上长。</p>
-<h3 id="六-跨场记忆-写系列才需要">六 · 跨场记忆（写系列才需要）</h3>
-<p>写连续剧集时，角色要记得上一场发生过什么，否则关系会断片。做法：给每个角色留一小份滚动记忆（谁欠了谁人情、谁的秘密被谁知道了）——开跑新一场时若这个角色有历史记忆，<strong>先并进他的人设卡</strong>（「你上次……」）；跑完把本场对他重要的事实<strong>追加</strong>回去。<strong>单场 / 单集不需要</strong>，只有做系列、要角色跨场连续时才启用。</p>
+<p>台词<wbr>是<wbr>冰山<wbr>一角，<strong><wbr>水下<wbr>的<wbr>动机<wbr>决定<wbr>它<wbr>怎么说</strong>。<wbr>这<wbr>一层<wbr>只用<wbr>来<wbr>驱动<wbr>「<wbr>这<wbr>一拍<wbr>这<wbr>句话<wbr>怎么<wbr>讲」，<strong><wbr>它是<wbr>过程<wbr>不是<wbr>产物——<wbr>收割<wbr>转录<wbr>时<wbr>丢弃，<wbr>不进<wbr>最终<wbr>剧本</strong>。</p>
+<h3 id="五-事件-冲突注入-保持张力">五 · 事件 / 冲突注入<wbr>（保持<wbr>张力）</h3>
+<p>按节点向<wbr>世界<strong><wbr>投放<wbr>障碍<wbr>与<wbr>突发</strong>，<wbr>逼出<wbr>反应、<wbr>防止平推闲聊：<wbr>物理事件<wbr>（拖拉机<wbr>被<wbr>卸零件、<wbr>村民群<wbr>涌、<wbr>三轮车爆胎）、<wbr>关系事件<wbr>（有人<wbr>揭短、<wbr>耍赖、<wbr>来讨债）。<wbr>注入<wbr>后<strong><wbr>立即<wbr>回去<wbr>更新<wbr>世界<wbr>状态<wbr>（要素<wbr>一）</strong>，<wbr>让<wbr>后续<wbr>对戏<wbr>在<wbr>新事实上长。</p>
+<h3 id="六-跨场记忆-写系列才需要">六 · 跨场<wbr>记忆<wbr>（写系列才<wbr>需要）</h3>
+<p>写<wbr>连续<wbr>剧集<wbr>时，<wbr>角色<wbr>要<wbr>记得<wbr>上<wbr>一场<wbr>发生<wbr>过<wbr>什么，<wbr>否则<wbr>关系会<wbr>断片。<wbr>做法：<wbr>给<wbr>每个<wbr>角色<wbr>留一<wbr>小份<wbr>滚动<wbr>记忆<wbr>（谁欠<wbr>了<wbr>谁<wbr>人情、<wbr>谁<wbr>的<wbr>秘密<wbr>被<wbr>谁<wbr>知道<wbr>了）——<wbr>开跑新一场<wbr>时若<wbr>这个<wbr>角色<wbr>有历史<wbr>记忆，<strong><wbr>先<wbr>并进<wbr>他的<wbr>人<wbr>设卡</strong><wbr>（「<wbr>你<wbr>上次……<wbr>」）；<wbr>跑完<wbr>把<wbr>本场<wbr>对<wbr>他<wbr>重要<wbr>的<wbr>事实<strong><wbr>追加</strong><wbr>回去。<strong><wbr>单场 / 单集<wbr>不需要</strong>，<wbr>只有<wbr>做系列、<wbr>要<wbr>角色<wbr>跨场<wbr>连续<wbr>时才<wbr>启用。</p>
 <blockquote>
-<p>铁律：<strong>只发人设、不发剧情走向</strong>。一旦把「剧情该怎么走」告诉角色，即兴就退化成「念你写好的戏」，失去发生器的价值。</p>
+<p>铁律：<strong><wbr>只发<wbr>人<wbr>设、<wbr>不发<wbr>剧情<wbr>走向</strong>。<wbr>一旦<wbr>把<wbr>「剧情<wbr>该<wbr>怎么<wbr>走」<wbr>告诉<wbr>角色，<wbr>即兴<wbr>就<wbr>退化<wbr>成「念<wbr>你<wbr>写好的<wbr>戏」，<wbr>失去<wbr>发生器<wbr>的<wbr>价值。</p>
 </blockquote>
-<p><strong>即兴出的原料存成一段原始转录</strong>：逐拍记 <code>〔拍 N · 角色〕台词 / 动作</code>（〔内心〕思考层不入存档）；头部记一句本场世界状态初值 + 在场角色 + 注入的事件清单。这段转录是下一段消化的输入。</p>
+<p><strong>即兴出<wbr>的<wbr>原料<wbr>存成<wbr>一段<wbr>原始<wbr>转录</strong>：<wbr>逐拍记 <code>〔拍 N · 角色〕台词 / 动作</code><wbr>（〔内心〕思考层<wbr>不入存档）；<wbr>头部<wbr>记<wbr>一句<wbr>本场世界<wbr>状态初值 + 在场角色 + 注入<wbr>的<wbr>事件<wbr>清单。<wbr>这段<wbr>转录<wbr>是<wbr>下<wbr>一段<wbr>消化<wbr>的<wbr>输入。</p>
 <hr>
-<h2 id="第二段-把原料消化成可拍剧本">第二段：把原料消化成可拍剧本</h2>
-<p>即兴转录是<strong>对白矿</strong>，不是剧本——约八成是水、两成是金。按下面五步把「原料变剧本」。</p>
+<h2 id="第二段-把原料消化成可拍剧本">第二段：<wbr>把<wbr>原料<wbr>消化<wbr>成可拍剧本</h2>
+<p>即兴<wbr>转录<wbr>是<strong><wbr>对白矿</strong>，<wbr>不是<wbr>剧本——<wbr>约<wbr>八成<wbr>是<wbr>水、<wbr>两成<wbr>是<wbr>金。<wbr>按下面<wbr>五步<wbr>把<wbr>「<wbr>原料<wbr>变剧本」。</p>
 <h3 id="第一步-剪水">第一步 · 剪水</h3>
-<p>通读转录，删掉不能用的：</p>
+<p>通读<wbr>转录，<wbr>删掉<wbr>不能<wbr>用<wbr>的：</p>
 <ul>
-<li>冷场、跑题、寒暄客套；</li>
-<li>重复绕圈、信息零增量的拍；</li>
-<li>角色「出戏」或违背世界观 / 术语的句子；</li>
-<li>把谁演成了话痨的超长台词（尤其沉稳寡言型角色）。</li>
+<li>冷场、<wbr>跑题、<wbr>寒暄<wbr>客套；</li>
+<li>重复<wbr>绕圈、<wbr>信息零<wbr>增量<wbr>的<wbr>拍；</li>
+<li>角色<wbr>「出<wbr>戏」<wbr>或<wbr>违背世界观 / 术语<wbr>的<wbr>句子；</li>
+<li>把<wbr>谁<wbr>演成了<wbr>话痨<wbr>的<wbr>超长<wbr>台词<wbr>（尤其<wbr>沉稳<wbr>寡言型<wbr>角色）。</li>
 </ul>
-<p>剪完心里有数：这场转录里<strong>真正的金在哪几拍</strong>。</p>
+<p>剪完心里<wbr>有数：<wbr>这场<wbr>转录<wbr>里<strong><wbr>真正<wbr>的<wbr>金<wbr>在<wbr>哪几拍</strong>。</p>
 <h3 id="第二步-留金">第二步 · 留金</h3>
-<p>识别并标出<strong>高密度活句 / 神来之笔</strong>——即兴相对编剧硬写的增量全在这里。判据：</p>
+<p>识别<wbr>并<wbr>标出<strong><wbr>高密度活句 / 神来<wbr>之笔</strong>——<wbr>即兴相对<wbr>编剧硬写的<wbr>增量<wbr>全<wbr>在<wbr>这里。<wbr>判据：</p>
 <ul>
-<li>编剧坐在桌前<strong>憋不出</strong>的真实口语（方言、生活账、错位反应）；</li>
-<li>把已有梗<strong>接成生活细节</strong>的句子（如「那帮野狗半宿在地里嗷嗷叫唤，把我刚泡的苗踩趴下一片」——把已有梗接成农活账）；</li>
-<li>一句话<strong>立住人物 / 关系</strong>的（如阿珍「你媳妇看不出来」回扣老赵怕媳妇知道）；</li>
-<li>温情<strong>用动作 / 玩笑兑现、不抒情</strong>的（「情分换情分，掺钱就生分了」）。</li>
+<li>编剧<wbr>坐在<wbr>桌前<strong><wbr>憋<wbr>不出</strong><wbr>的<wbr>真实口语<wbr>（方言、<wbr>生活账、<wbr>错位<wbr>反应）；</li>
+<li>把<wbr>已有<wbr>梗<strong>接成<wbr>生活<wbr>细节</strong><wbr>的<wbr>句子<wbr>（如「<wbr>那<wbr>帮<wbr>野狗<wbr>半宿在<wbr>地里<wbr>嗷嗷<wbr>叫唤，<wbr>把<wbr>我<wbr>刚泡<wbr>的<wbr>苗踩<wbr>趴下<wbr>一片<wbr>」——<wbr>把<wbr>已有<wbr>梗接成农活账）；</li>
+<li>一句话<strong><wbr>立住<wbr>人物 / 关系</strong><wbr>的<wbr>（如阿<wbr>珍「<wbr>你<wbr>媳妇<wbr>看不出<wbr>来<wbr>」<wbr>回扣<wbr>老赵怕<wbr>媳妇<wbr>知道）；</li>
+<li>温情<strong><wbr>用<wbr>动作 / 玩笑<wbr>兑现、<wbr>不抒情</strong><wbr>的<wbr>（「<wbr>情分换<wbr>情分，<wbr>掺钱<wbr>就<wbr>生分<wbr>了<wbr>」）。</li>
 </ul>
-<p>每条金句记下：它<strong>好在哪</strong>、<strong>接哪个已有梗 / 关系</strong>、<strong>适合放本场哪个位置</strong>。</p>
-<h3 id="第三步-上结构">第三步 · 上结构</h3>
-<p>把散金句嵌进戏剧形状——即兴给的是闲聊流，要补：</p>
+<p>每条<wbr>金句<wbr>记下：<wbr>它<strong><wbr>好<wbr>在<wbr>哪</strong>、<strong><wbr>接哪个<wbr>已有<wbr>梗 / 关系</strong>、<strong><wbr>适合<wbr>放本<wbr>场<wbr>哪个<wbr>位置</strong>。</p>
+<h3 id="第三步-上结构">第三步 · 上<wbr>结构</h3>
+<p>把<wbr>散金<wbr>句嵌进戏剧形状——<wbr>即兴给<wbr>的是<wbr>闲<wbr>聊流，<wbr>要补：</p>
 <ul>
-<li><strong>钩子 / 价值转变 / 弧光</strong>：这场的价值从什么转到什么？金句放在转变的哪一拍？</li>
-<li><strong>节奏</strong>：单峰还是多峰？把金句排进「上升—顶点—收束」，别平铺；</li>
-<li><strong>保骨换皮</strong>：用即兴的活句<strong>替换</strong>原稿里对应位置的台词皮，<strong>戏的骨架 / 进出场 / 因果链照旧</strong>；</li>
-<li>⚠️ <strong>不动骨铁律</strong>：招牌梗、回旋镖 / 首尾闭环钩子、已锁原句——<strong>一字不动</strong>。即兴里若跑出「更好」的版本但会打断已锁钩子结构（比如即兴的毒舌版正好撞掉后面的回旋镖），<strong>弃用即兴版、保留已锁原句</strong>。换皮不伤骨；</li>
-<li><strong>线索归位</strong>：若某金句涉及的剧情线已挪到别处，金句<strong>织到它现在所在的场</strong>，不退回原场。</li>
+<li><strong>钩子 / 价值转变 / 弧光</strong>：<wbr>这场<wbr>的<wbr>价值<wbr>从<wbr>什么<wbr>转到<wbr>什么？<wbr>金句<wbr>放在<wbr>转变<wbr>的<wbr>哪一<wbr>拍？</li>
+<li><strong>节奏</strong>：<wbr>单峰<wbr>还是<wbr>多峰？<wbr>把<wbr>金句<wbr>排<wbr>进「上升—<wbr>顶点—收束」，<wbr>别平铺；</li>
+<li><strong>保骨<wbr>换皮</strong>：<wbr>用<wbr>即兴<wbr>的<wbr>活句<strong><wbr>替换</strong><wbr>原稿<wbr>里<wbr>对应位置<wbr>的<wbr>台词<wbr>皮，<strong><wbr>戏<wbr>的<wbr>骨架 / 进出场 / 因果<wbr>链照旧</strong>；</li>
+<li>⚠️ <strong>不动骨<wbr>铁律</strong>：<wbr>招牌梗、<wbr>回旋镖 / 首尾闭<wbr>环<wbr>钩子、<wbr>已<wbr>锁<wbr>原句——<strong><wbr>一字不动</strong>。<wbr>即兴<wbr>里<wbr>若跑出「<wbr>更好」<wbr>的<wbr>版本<wbr>但<wbr>会<wbr>打断<wbr>已<wbr>锁<wbr>钩子<wbr>结构<wbr>（比如<wbr>即兴<wbr>的<wbr>毒舌<wbr>版<wbr>正好撞掉<wbr>后面<wbr>的<wbr>回旋<wbr>镖），<strong><wbr>弃用<wbr>即兴版、<wbr>保留<wbr>已<wbr>锁<wbr>原句</strong>。<wbr>换皮<wbr>不伤骨；</li>
+<li><strong>线索<wbr>归位</strong>：<wbr>若某<wbr>金句涉及<wbr>的<wbr>剧情<wbr>线已<wbr>挪到<wbr>别处，<wbr>金句<strong><wbr>织到<wbr>它<wbr>现在<wbr>所在<wbr>的<wbr>场</strong>，<wbr>不退回<wbr>原场。</li>
 </ul>
 <h3 id="第四步-转场景">第四步 · 转场景</h3>
-<p>把择优后的对白改写成<strong>可拍格式</strong>：</p>
+<p>把<wbr>择优后<wbr>的<wbr>对白<wbr>改写<wbr>成<strong>可拍格式</strong>：</p>
 <ul>
-<li>加画面、动作、镜头提示，台词配动作落地；</li>
-<li>沉稳角色的语感守住（少话、不话痨）；</li>
-<li>口语规范但<strong>保留方言味</strong>；标点按成稿规范统一。</li>
+<li>加<wbr>画面、<wbr>动作、<wbr>镜头<wbr>提示，<wbr>台词<wbr>配动作落地；</li>
+<li>沉稳<wbr>角色<wbr>的<wbr>语感<wbr>守住<wbr>（少话、<wbr>不话<wbr>痨）；</li>
+<li>口语规范<wbr>但<strong><wbr>保留<wbr>方言味</strong>；<wbr>标点<wbr>按成稿规范统一。</li>
 </ul>
 <h3 id="第五步-查术语">第五步 · 查术语</h3>
-<p>收口核对：</p>
+<p>收口<wbr>核对：</p>
 <ul>
-<li>专有名词对<strong>白名单</strong>，零臆造（专有术语、人名、地名、设定一律不许即兴时新造）；</li>
-<li>世界观一致性（状态 / 物理因果，对照即兴时那份世界状态）；</li>
-<li>若冒出<strong>必须先跟用户确认的新词</strong>（新角色名 / 新世界观 / 新专有名词）→ <strong>停下问用户</strong>，不自己拍板。</li>
+<li>专有名词<wbr>对<strong>白名单</strong>，<wbr>零臆造<wbr>（专有<wbr>术语、<wbr>人名、<wbr>地名、<wbr>设定<wbr>一律<wbr>不许<wbr>即兴<wbr>时<wbr>新造）；</li>
+<li>世界<wbr>观<wbr>一致性<wbr>（状态 / 物理<wbr>因果，<wbr>对照<wbr>即兴<wbr>时<wbr>那份<wbr>世界<wbr>状态）；</li>
+<li>若冒出<strong><wbr>必须<wbr>先跟<wbr>用户<wbr>确认<wbr>的<wbr>新词</strong><wbr>（新<wbr>角色<wbr>名 / 新世界<wbr>观 / 新<wbr>专有名词）<wbr>→ <strong>停下<wbr>问<wbr>用户</strong>，<wbr>不<wbr>自己<wbr>拍板。</li>
 </ul>
 <hr>
-<h2 id="织回硬纪律-骨不动-皮才换">织回硬纪律（骨不动、皮才换）</h2>
-<p>这几条是即兴消化最容易翻车的地方，逐条守住：</p>
+<h2 id="织回硬纪律-骨不动-皮才换">织回硬<wbr>纪律<wbr>（骨不动、<wbr>皮才换）</h2>
+<p>这<wbr>几条<wbr>是<wbr>即兴消化<wbr>最容易<wbr>翻车<wbr>的<wbr>地方，<wbr>逐条<wbr>守住：</p>
 <ul>
-<li><strong>保结构、换台词皮</strong>：招牌梗、毒舌首发 + 回旋镖钩子、温情纯动作、关键设定——一字不动；</li>
-<li><strong>即兴更好但打架就弃</strong>：即兴版若与已锁钩子 / 结构冲突，保留已锁原句、弃用即兴版（别为一句活句拆了首尾闭环）；</li>
-<li><strong>沉稳角色压语感</strong>：即兴偏长的台词压到该角色语感，<strong>不让他变话痨</strong>；</li>
-<li><strong>线索按现状归位</strong>：金句织到该线索当前所在的场，不退回旧场；</li>
-<li><strong>多场一起织</strong>：若同时跑了多场即兴，可一次性织回、再一次通读，避免来回多轮。</li>
+<li><strong>保结构、<wbr>换台词<wbr>皮</strong>：<wbr>招牌梗、<wbr>毒舌<wbr>首发 + 回旋<wbr>镖<wbr>钩子、<wbr>温情<wbr>纯动作、<wbr>关键<wbr>设定——<wbr>一字不动；</li>
+<li><strong>即兴<wbr>更好<wbr>但<wbr>打架<wbr>就<wbr>弃</strong>：<wbr>即兴<wbr>版若<wbr>与<wbr>已<wbr>锁<wbr>钩子 / 结构<wbr>冲突，<wbr>保留<wbr>已<wbr>锁<wbr>原句、<wbr>弃用<wbr>即兴<wbr>版<wbr>（别为<wbr>一句<wbr>活句拆<wbr>了<wbr>首尾闭环）；</li>
+<li><strong>沉稳<wbr>角色<wbr>压语<wbr>感</strong>：<wbr>即兴<wbr>偏长<wbr>的<wbr>台词<wbr>压到<wbr>该<wbr>角色<wbr>语感，<strong><wbr>不让<wbr>他<wbr>变话<wbr>痨</strong>；</li>
+<li><strong>线索<wbr>按现状<wbr>归位</strong>：<wbr>金句织到<wbr>该<wbr>线索<wbr>当前<wbr>所在<wbr>的<wbr>场，<wbr>不退回<wbr>旧<wbr>场；</li>
+<li><strong>多场<wbr>一起<wbr>织</strong>：<wbr>若同时<wbr>跑<wbr>了<wbr>多场<wbr>即兴，<wbr>可<wbr>一次<wbr>性<wbr>织回、<wbr>再<wbr>一次<wbr>通读，<wbr>避免来回多<wbr>轮。</li>
 </ul>
 <hr>
 <h2 id="边界">边界</h2>
 <ul>
-<li><strong>即兴不出成品</strong>：第一段只产对白矿，结构化织回是第二段的活，别拿转录当剧本交；</li>
-<li><strong>不臆造</strong>：新角色名 / 世界观 / 专有名词一律不许即兴时新造，命中就停下问用户；</li>
-<li><strong>不动已锁招牌梗与钩子</strong>：即兴可以重演一场，但招牌梗、回旋镖结构、已锁原句的去留由消化阶段裁决；</li>
-<li><strong>沉稳寡言型角色</strong>：人设卡里写明语感约束（少话、不话痨），否则即兴容易把谁都演成话痨。</li>
+<li><strong>即兴不出<wbr>成品</strong>：<wbr>第<wbr>一段<wbr>只产<wbr>对白矿，<wbr>结构<wbr>化织回是<wbr>第二段<wbr>的<wbr>活，<wbr>别拿<wbr>转录<wbr>当剧本<wbr>交；</li>
+<li><strong>不臆造</strong>：<wbr>新<wbr>角色<wbr>名 / 世界观 / 专有名词<wbr>一律<wbr>不许<wbr>即兴<wbr>时<wbr>新造，<wbr>命中<wbr>就<wbr>停下<wbr>问<wbr>用户；</li>
+<li><strong>不动<wbr>已<wbr>锁招牌梗<wbr>与<wbr>钩子</strong>：<wbr>即兴<wbr>可以<wbr>重演<wbr>一场，<wbr>但<wbr>招牌梗、<wbr>回旋<wbr>镖<wbr>结构、<wbr>已<wbr>锁<wbr>原句<wbr>的<wbr>去留<wbr>由消化阶段<wbr>裁决；</li>
+<li><strong>沉稳<wbr>寡言型<wbr>角色</strong>：<wbr>人<wbr>设卡里<wbr>写明语<wbr>感约束<wbr>（少话、<wbr>不话<wbr>痨），<wbr>否则<wbr>即兴容易<wbr>把<wbr>谁<wbr>都<wbr>演成话痨。</li>
 </ul>
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-improv/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-improv/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -779,7 +779,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -802,14 +802,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/writer-improv" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/writer-improv" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -818,7 +818,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

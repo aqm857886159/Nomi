@@ -49,6 +49,8 @@
   --sl-line-height: 1.75;
   /* 换行规则的唯一主人（与主站 styles.mjs 的 body 同一条默认，会继承）：别在各选择器上再写 text-wrap */
   text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 /* 与主站 A 稿一致：标题统一用宋体衬线（Noto Serif SC），只有暗色一套，隐藏旧日/夜开关 */

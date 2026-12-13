@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-skills">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills" aria-current="page">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/skills/writer-incubation" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,13 +534,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#writing">编剧</a></li><li><span aria-current="page">创意孵化</span></li></ol></nav>
-    <p class="eyebrow">技能库 · 编剧</p>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能<wbr>库</a></li><li><a href="/skills#writing">编剧</a></li><li><span aria-current="page">创意孵化</span></li></ol></nav>
+    <p class="eyebrow">技能库 · 编剧</p>
     <h1 class="display lib-title"><span>创意孵化</span></h1>
-    <p class="lede">创意孵化——在有故事骨架之前，基于 Truby 有机结构 + 宋方金人物先于情节 + Kasdan 核心信念检验，通过多轮追问帮用户从碎片里长出故事的根系（主题/人物内核/核心信念/世界）。Nomi 创作区立项初期、还没想清楚要写什么时用。</p>
-    <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
+    <p class="lede">创意孵化——<wbr>在<wbr>有故事<wbr>骨架<wbr>之前，<wbr>基于 Truby 有机结构 + 宋方<wbr>金人物先于<wbr>情节 + Kasdan 核心信念检验，<wbr>通过<wbr>多轮<wbr>追问<wbr>帮<wbr>用户<wbr>从<wbr>碎片<wbr>里<wbr>长出<wbr>故事<wbr>的<wbr>根系<wbr>（主题/人物内核/核心信念/世界）。<wbr>Nomi 创作<wbr>区立项<wbr>初期、<wbr>还没<wbr>想<wbr>清楚<wbr>要写<wbr>什么<wbr>时用。</p>
+    <ul class="chips hero-chips"><li>适用：<wbr>文字</li><li>许可证：<wbr>AGPL-3.0-only</li></ul>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a>
+      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a>
       <a class="button quiet" href="/quickstart">看快速上手</a>
     </div>
   </div>
@@ -548,106 +548,106 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="block skill-use">
   <div class="wrap">
     <div class="use-grid" aria-label="怎么用">
-      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。</p></div>
-      <div class="use-box"><h2>在其他助手里</h2><p>这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。</p></div>
-    </div><figure class="skill-preview compact-preview"><img src="/assets/library/writer-incubation-640.webp" alt="创意孵化" width="640" height="360" decoding="async" /><figcaption>示意插画。</figcaption></figure>
+      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要<wbr>时会<wbr>自己<wbr>用；<wbr>也可以<wbr>在 Nomi 左侧「技能<wbr>」里<wbr>点<wbr>开<wbr>它，<wbr>让 Agent 按<wbr>这<wbr>份<wbr>方法来。</p></div>
+      <div class="use-box"><h2>在<wbr>其他<wbr>助手里</h2><p>这<wbr>是<wbr>标准<wbr>的 SKILL.md 技能包。<wbr>把<wbr>整个<wbr>文件<wbr>夹<wbr>放进<wbr>支持<wbr>技能<wbr>的<wbr>助手<wbr>（如 Claude Code、<wbr>Codex）<wbr>的<wbr>技能<wbr>目录<wbr>即可。</p></div>
+    </div><figure class="skill-preview compact-preview"><img src="/assets/library/writer-incubation-640.webp" alt="创意孵化" width="640" height="360" decoding="async" /><figcaption>示意<wbr>插画。</figcaption></figure>
   </div>
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#六根系-故事能站住的根">六根系（故事能站住的根）</a></li><li><a href="#怎么做-四步-但别做成填表">怎么做（四步，但别做成填表）</a></li><li><a href="#根系扎稳的判断标准">根系扎稳的判断标准</a></li><li><a href="#反模式">反模式</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本<wbr>页<wbr>目录</p><ol><li><a href="#六根系-故事能站住的根">六根系<wbr>（故事<wbr>能<wbr>站住<wbr>的<wbr>根）</a></li><li><a href="#怎么做-四步-但别做成填表">怎么<wbr>做<wbr>（四步，<wbr>但<wbr>别<wbr>做成填表）</a></li><li><a href="#根系扎稳的判断标准">根系<wbr>扎稳<wbr>的<wbr>判断<wbr>标准</a></li><li><a href="#反模式">反模式</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose"><p>用户带着一个模糊的想法、一个画面、一句&quot;我想写点什么&quot;来到创作区，还没想清楚要写什么。这时不要急着让他去搭结构、列大纲。先帮他把脑子里的碎片挖出来，用编剧方法论把碎片连成故事的根系，根系扎稳了再进入搭骨架阶段。</p>
-<p><strong>核心理念（宋方金）：</strong> 人物先于情节。不是先想故事再找角色——是先找到一个有裂缝的人，故事从裂缝里长出来。</p>
-<p><strong>什么时候用：</strong> Nomi 创作区立项初期、用户还没想清楚要写什么的时候。如果用户一进来就已经把下面的根系要素说清楚了，直接进搭骨架阶段，不必走这套。</p>
+      <article class="prose"><p>用户<wbr>带着<wbr>一个<wbr>模糊<wbr>的<wbr>想法、<wbr>一个<wbr>画面、<wbr>一句<wbr>&quot;<wbr>我想<wbr>写点<wbr>什么<wbr>&quot;来到<wbr>创作<wbr>区，<wbr>还没<wbr>想<wbr>清楚<wbr>要写<wbr>什么。<wbr>这时<wbr>不要<wbr>急着<wbr>让<wbr>他<wbr>去搭<wbr>结构、<wbr>列大纲。<wbr>先帮<wbr>他<wbr>把<wbr>脑子里<wbr>的<wbr>碎片<wbr>挖出来，<wbr>用<wbr>编剧方法论把<wbr>碎片<wbr>连成<wbr>故事<wbr>的<wbr>根系，<wbr>根系<wbr>扎稳<wbr>了<wbr>再进入搭骨架阶段。</p>
+<p><strong>核心理念<wbr>（宋方金）：</strong> 人物先于<wbr>情节。<wbr>不是<wbr>先想<wbr>故事<wbr>再找<wbr>角色——<wbr>是<wbr>先<wbr>找到<wbr>一个<wbr>有<wbr>裂缝<wbr>的<wbr>人，<wbr>故事<wbr>从<wbr>裂缝<wbr>里<wbr>长出来。</p>
+<p><strong>什么时候<wbr>用：</strong> Nomi 创作<wbr>区立项<wbr>初期、<wbr>用户<wbr>还没<wbr>想<wbr>清楚<wbr>要写<wbr>什么<wbr>的<wbr>时候。<wbr>如果<wbr>用户<wbr>一<wbr>进来<wbr>就<wbr>已经<wbr>把<wbr>下面<wbr>的<wbr>根系<wbr>要素<wbr>说清楚<wbr>了，<wbr>直接<wbr>进搭骨架阶段，<wbr>不必走<wbr>这套。</p>
 <hr>
-<h2 id="六根系-故事能站住的根">六根系（故事能站住的根）</h2>
-<p>以下要素对应 Truby 有机结构论的核心，是故事能站住的根系。<strong>前 4 个（弱点/欲望/对手/核心信念）是故事因果链的根，缺一不可</strong>；后 2 个（关系、世界质感）可以先带着&quot;待定&quot;往下走。道德困境是补充维度，能问出来更好，问不出来不卡。</p>
+<h2 id="六根系-故事能站住的根">六根系<wbr>（故事<wbr>能<wbr>站住<wbr>的<wbr>根）</h2>
+<p>以下要素<wbr>对应 Truby 有机结构论<wbr>的<wbr>核心，<wbr>是<wbr>故事<wbr>能<wbr>站住<wbr>的<wbr>根系。<strong><wbr>前 4 个<wbr>（弱点/欲望/<wbr>对手/核心信念）<wbr>是<wbr>故事<wbr>因果链<wbr>的<wbr>根，<wbr>缺一不可</strong>；<wbr>后 2 个<wbr>（关系、<wbr>世界<wbr>质感）<wbr>可以<wbr>先<wbr>带着<wbr>&quot;待定<wbr>&quot;往下走。<wbr>道德<wbr>困境<wbr>是<wbr>补充<wbr>维度，<wbr>能<wbr>问<wbr>出来<wbr>更好，<wbr>问不出来<wbr>不卡。</p>
 <table>
 <thead>
 <tr>
 <th>#</th>
 <th>根系</th>
 <th>来源方法论</th>
-<th>要问出什么</th>
+<th>要<wbr>问出<wbr>什么</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>1</td>
-<td><strong>弱点与需求</strong></td>
-<td>Truby：心理弱点（伤害自己）+ 道德弱点（伤害他人）</td>
-<td>主角有什么裂缝？这个裂缝怎么伤他、怎么伤别人？他自己没意识到、但真正需要的是什么？</td>
+<td><strong>弱点<wbr>与<wbr>需求</strong></td>
+<td>Truby：<wbr>心理弱点<wbr>（伤害<wbr>自己）<wbr>+ 道德弱点<wbr>（伤害<wbr>他人）</td>
+<td>主角<wbr>有<wbr>什么<wbr>裂缝？<wbr>这个<wbr>裂缝<wbr>怎么<wbr>伤<wbr>他、<wbr>怎么<wbr>伤别人？<wbr>他<wbr>自己<wbr>没<wbr>意识到、<wbr>但<wbr>真正<wbr>需要<wbr>的是<wbr>什么？</td>
 </tr>
 <tr>
 <td>2</td>
 <td><strong>欲望</strong></td>
-<td>Truby：外部目标，读者能一路跟踪的具体事物</td>
-<td>主角在追什么？一句话说得清</td>
+<td>Truby：<wbr>外部<wbr>目标，<wbr>读者<wbr>能<wbr>一路<wbr>跟踪<wbr>的<wbr>具体<wbr>事物</td>
+<td>主角<wbr>在<wbr>追什么？<wbr>一句话说得<wbr>清</td>
 </tr>
 <tr>
 <td>3</td>
 <td><strong>对手</strong></td>
-<td>Truby：追求同一目标的人，专攻主角弱点</td>
-<td>谁在跟主角争同一个东西？他为什么能伤到主角最痛的地方？</td>
+<td>Truby：<wbr>追求<wbr>同一目标<wbr>的<wbr>人，<wbr>专攻<wbr>主角<wbr>弱点</td>
+<td>谁在<wbr>跟主角<wbr>争同<wbr>一个<wbr>东西？<wbr>他<wbr>为什么<wbr>能<wbr>伤到<wbr>主角<wbr>最痛<wbr>的<wbr>地方？</td>
 </tr>
 <tr>
 <td>4</td>
 <td><strong>核心信念</strong></td>
-<td>Kasdan：被压力检验的信念</td>
-<td>主角最深处相信什么？这个信念在故事里会被证伪、被坚守、还是被检验后更坚定？</td>
+<td>Kasdan：<wbr>被<wbr>压力<wbr>检验<wbr>的<wbr>信念</td>
+<td>主角<wbr>最<wbr>深处<wbr>相信<wbr>什么？<wbr>这个<wbr>信念<wbr>在<wbr>故事<wbr>里<wbr>会<wbr>被<wbr>证伪、<wbr>被<wbr>坚守、<wbr>还是<wbr>被<wbr>检验<wbr>后<wbr>更<wbr>坚定？</td>
 </tr>
 <tr>
 <td>5</td>
 <td><strong>关系引擎</strong></td>
-<td>宋方金：关系即戏剧</td>
-<td>故事里最重要的一对关系是什么？这对关系会从什么变成什么？</td>
+<td>宋<wbr>方金：<wbr>关系<wbr>即戏剧</td>
+<td>故事<wbr>里<wbr>最<wbr>重要<wbr>的<wbr>一对<wbr>关系<wbr>是<wbr>什么？<wbr>这<wbr>对<wbr>关系会<wbr>从<wbr>什么<wbr>变成<wbr>什么？</td>
 </tr>
 <tr>
 <td>6</td>
-<td><strong>世界的质感</strong></td>
-<td>宋方金：生活质感，烟火气</td>
-<td>故事世界闻起来什么味道？主角日常怎么活？世界的规则是什么？</td>
+<td><strong>世界<wbr>的<wbr>质感</strong></td>
+<td>宋<wbr>方金：<wbr>生活<wbr>质感，<wbr>烟火气</td>
+<td>故事<wbr>世界<wbr>闻起来<wbr>什么<wbr>味道？<wbr>主角<wbr>日常<wbr>怎么<wbr>活？<wbr>世界<wbr>的<wbr>规则<wbr>是<wbr>什么？</td>
 </tr>
 <tr>
 <td>+</td>
-<td><strong>道德困境</strong>（补充）</td>
-<td>Gilroy + Truby：没有正确答案的选择</td>
-<td>主角会被迫在两个都有代价的选项之间选吗？</td>
+<td><strong>道德<wbr>困境</strong><wbr>（补充）</td>
+<td>Gilroy + Truby：<wbr>没有<wbr>正确<wbr>答案<wbr>的<wbr>选择</td>
+<td>主角<wbr>会<wbr>被迫<wbr>在<wbr>两个<wbr>都有<wbr>代价<wbr>的<wbr>选项<wbr>之间<wbr>选<wbr>吗？</td>
 </tr>
 </tbody></table>
-<p><strong>为什么是这几个、而不是&quot;核心吸引力/情感基调/结局方向&quot;：</strong> 后者是表面标签，不长根。Truby 说过——结构不是外部框架套在故事上，而是从角色的弱点和需求里有机生长出来。先有弱点，才有欲望；先有欲望，才有对手；先有对手，才有冲突。这条因果链才是故事的根系。</p>
+<p><strong>为什么<wbr>是<wbr>这<wbr>几个、<wbr>而不是<wbr>&quot;核心<wbr>吸引力/情感基调/<wbr>结局<wbr>方向&quot;：</strong> 后者<wbr>是<wbr>表面<wbr>标签，<wbr>不长根。<wbr>Truby 说过——<wbr>结构<wbr>不是<wbr>外部框架套在<wbr>故事<wbr>上，<wbr>而是<wbr>从<wbr>角色<wbr>的<wbr>弱点<wbr>和<wbr>需求<wbr>里<wbr>有机生长<wbr>出来。<wbr>先有<wbr>弱点，<wbr>才有<wbr>欲望；<wbr>先有<wbr>欲望，<wbr>才有<wbr>对手；<wbr>先有<wbr>对手，<wbr>才有<wbr>冲突。<wbr>这条<wbr>因果<wbr>链才是<wbr>故事<wbr>的<wbr>根系。</p>
 <hr>
-<h2 id="怎么做-四步-但别做成填表">怎么做（四步，但别做成填表）</h2>
-<h3 id="第一步-发散-挖碎片">第一步：发散（挖碎片）</h3>
-<p>把用户脑子里所有相关的碎片都掏出来。不急着归类，先全部接住。<strong>从人物入手</strong>（宋方金：人物先于情节）。</p>
-<p><strong>开场问题池（每轮选 2-3 个，别一次全问）：</strong></p>
-<p>关于人：</p>
+<h2 id="怎么做-四步-但别做成填表">怎么<wbr>做<wbr>（四步，<wbr>但<wbr>别<wbr>做成填表）</h2>
+<h3 id="第一步-发散-挖碎片">第一步：<wbr>发散<wbr>（挖<wbr>碎片）</h3>
+<p>把<wbr>用户<wbr>脑子里<wbr>所有<wbr>相关<wbr>的<wbr>碎片<wbr>都<wbr>掏出来。<wbr>不急着<wbr>归类，<wbr>先全部接住。<strong><wbr>从<wbr>人物入手</strong><wbr>（宋方金：<wbr>人物先于<wbr>情节）。</p>
+<p><strong>开场<wbr>问题<wbr>池<wbr>（每轮选 2-3 个，<wbr>别<wbr>一次<wbr>全问）：</strong></p>
+<p>关于<wbr>人：</p>
 <ul>
-<li>&quot;你脑海里有没有一个人——不管他叫什么，你已经能看到他的样子？他在做什么？&quot;</li>
-<li>&quot;这个人最让你心疼的是什么？&quot;</li>
-<li>&quot;他有什么毛病？不是小缺点——是那种会真正伤害自己、或伤害身边人的毛病。&quot;（→ 弱点与需求）</li>
-<li>&quot;他最深处相信什么？哪怕全世界反对他也不会松手的那个东西。&quot;（→ 核心信念）</li>
+<li>&quot;<wbr>你<wbr>脑海<wbr>里<wbr>有<wbr>没有<wbr>一个<wbr>人——<wbr>不管<wbr>他<wbr>叫<wbr>什么，<wbr>你<wbr>已经<wbr>能<wbr>看到<wbr>他的<wbr>样子？<wbr>他在<wbr>做<wbr>什么？<wbr>&quot;</li>
+<li>&quot;<wbr>这个<wbr>人<wbr>最让<wbr>你<wbr>心疼<wbr>的是<wbr>什么？<wbr>&quot;</li>
+<li>&quot;<wbr>他有<wbr>什么<wbr>毛病？<wbr>不是<wbr>小缺点——<wbr>是<wbr>那种<wbr>会<wbr>真正<wbr>伤害<wbr>自己、<wbr>或<wbr>伤害<wbr>身边人的<wbr>毛病。<wbr>&quot;<wbr>（→ 弱点<wbr>与<wbr>需求）</li>
+<li>&quot;<wbr>他<wbr>最<wbr>深处<wbr>相信<wbr>什么？<wbr>哪怕<wbr>全世界<wbr>反对<wbr>他<wbr>也不会<wbr>松手<wbr>的<wbr>那个<wbr>东西。<wbr>&quot;<wbr>（→ 核心信念）</li>
 </ul>
-<p>关于世界：</p>
+<p>关于<wbr>世界：</p>
 <ul>
-<li>&quot;这个故事闻起来是什么味道？他早上醒来第一件事做什么？&quot;（→ 世界质感）</li>
-<li>&quot;这个世界的规则是什么？什么是被允许的，什么是被禁止的？&quot;</li>
+<li>&quot;<wbr>这个<wbr>故事<wbr>闻起来<wbr>是<wbr>什么<wbr>味道？<wbr>他<wbr>早上<wbr>醒来<wbr>第<wbr>一件事<wbr>做<wbr>什么？<wbr>&quot;<wbr>（→ 世界<wbr>质感）</li>
+<li>&quot;<wbr>这个<wbr>世界<wbr>的<wbr>规则<wbr>是<wbr>什么？<wbr>什么<wbr>是<wbr>被<wbr>允许<wbr>的，<wbr>什么<wbr>是<wbr>被<wbr>禁止<wbr>的？<wbr>&quot;</li>
 </ul>
-<p>关于感觉：</p>
+<p>关于<wbr>感觉：</p>
 <ul>
-<li>&quot;你最想看到的一个画面是什么？不管它在故事的哪个位置。&quot;</li>
-<li>&quot;有没有一部你特别喜欢的作品，你想写的东西跟它有一点像？像在哪里？不像在哪里？&quot;</li>
-<li>&quot;你最不希望这个故事变成什么样？&quot;</li>
+<li>&quot;<wbr>你<wbr>最想<wbr>看到<wbr>的<wbr>一个<wbr>画面<wbr>是<wbr>什么？<wbr>不管<wbr>它<wbr>在<wbr>故事<wbr>的<wbr>哪个<wbr>位置。<wbr>&quot;</li>
+<li>&quot;有<wbr>没有<wbr>一部<wbr>你<wbr>特别<wbr>喜欢<wbr>的<wbr>作品，<wbr>你想<wbr>写的<wbr>东西<wbr>跟<wbr>它<wbr>有<wbr>一点<wbr>像？<wbr>像<wbr>在<wbr>哪里？<wbr>不像<wbr>在<wbr>哪里？<wbr>&quot;</li>
+<li>&quot;<wbr>你<wbr>最不<wbr>希望<wbr>这个<wbr>故事<wbr>变成<wbr>什么<wbr>样？<wbr>&quot;</li>
 </ul>
-<p><strong>追问规则：</strong></p>
+<p><strong>追问<wbr>规则：</strong></p>
 <ul>
-<li>用户给出模糊答案 → 追问具体化（宋方金：&quot;不写&#39;她很难过&#39;，写&#39;她把那碗面倒掉了，一口没吃&#39;&quot;）：&quot;你说他很孤独——他孤独的时候做什么？呆着不动？还是找事做？&quot;</li>
-<li>用户给出多个碎片 → 不急着串联，先全部记录</li>
-<li>用户说&quot;不知道&quot; → 换个角度问，或跳到下一个</li>
-<li>每轮最多 3 个问题</li>
+<li>用户给<wbr>出模糊<wbr>答案 → 追问<wbr>具体化<wbr>（宋方金：<wbr>&quot;不<wbr>写&#39;<wbr>她<wbr>很难过&#39;，<wbr>写&#39;<wbr>她<wbr>把<wbr>那<wbr>碗面倒掉了，<wbr>一口<wbr>没<wbr>吃&#39;&quot;）：<wbr>&quot;<wbr>你<wbr>说<wbr>他<wbr>很<wbr>孤独——<wbr>他<wbr>孤独<wbr>的<wbr>时候<wbr>做<wbr>什么？<wbr>呆着不动？<wbr>还是<wbr>找事<wbr>做？<wbr>&quot;</li>
+<li>用户给<wbr>出<wbr>多个<wbr>碎片 → 不急着<wbr>串联，<wbr>先全部<wbr>记录</li>
+<li>用户<wbr>说&quot;不知道<wbr>&quot; → 换个<wbr>角度问，<wbr>或<wbr>跳到<wbr>下<wbr>一个</li>
+<li>每轮<wbr>最多 3 个<wbr>问题</li>
 </ul>
-<h3 id="第二步-聚合-碎片落根">第二步：聚合（碎片落根）</h3>
-<p>把碎片对应到根系上，标出已扎根和空缺，给用户一张对照表：</p>
+<h3 id="第二步-聚合-碎片落根">第二步：<wbr>聚合<wbr>（碎片<wbr>落根）</h3>
+<p>把<wbr>碎片<wbr>对应到<wbr>根系<wbr>上，<wbr>标出<wbr>已<wbr>扎根<wbr>和<wbr>空缺，<wbr>给<wbr>用户<wbr>一张<wbr>对照表：</p>
 <pre><code>📋 创意根系盘点
 
 ✅ 已扎根：
@@ -667,30 +667,30 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </code></pre>
 <p><strong>规则：</strong></p>
 <ul>
-<li>用用户自己的话复述，不替换成编剧术语</li>
-<li>碎片之间有矛盾 → 指出来，但当作可能的戏剧张力、不当作错误：&quot;你说主角很冷漠，又说他会为陌生人冒险——这个矛盾如果是真的，可能就是他最有意思的裂缝。&quot;</li>
-<li>不替用户做创意决定</li>
-<li>每积累 5-6 个碎片就输出一次对照表，别攒着不整理</li>
+<li>用<wbr>用户<wbr>自己<wbr>的话<wbr>复述，<wbr>不替换<wbr>成编剧术语</li>
+<li>碎片<wbr>之间<wbr>有矛盾 → 指出来，<wbr>但<wbr>当作<wbr>可能<wbr>的<wbr>戏剧<wbr>张力、<wbr>不当作<wbr>错误：<wbr>&quot;<wbr>你<wbr>说主角<wbr>很<wbr>冷漠，<wbr>又<wbr>说<wbr>他<wbr>会<wbr>为<wbr>陌生人<wbr>冒险——<wbr>这个<wbr>矛盾<wbr>如果<wbr>是<wbr>真的，<wbr>可能<wbr>就是<wbr>他<wbr>最<wbr>有意思<wbr>的<wbr>裂缝。<wbr>&quot;</li>
+<li>不替<wbr>用户做<wbr>创意<wbr>决定</li>
+<li>每积累 5-6 个<wbr>碎片<wbr>就<wbr>输出<wbr>一次<wbr>对照表，<wbr>别攒着<wbr>不整理</li>
 </ul>
-<h3 id="第三步-补缺-填根">第三步：补缺（填根）</h3>
-<p>逐个解决 ⚠️ 和 ❌ 的根系。对每个空缺，按顺序尝试：</p>
-<p><strong>策略 A：从已有碎片推导（Truby 因果链）</strong> — 根系是一条因果链，用它从已有碎片推出空缺：</p>
+<h3 id="第三步-补缺-填根">第<wbr>三步：<wbr>补缺<wbr>（填根）</h3>
+<p>逐个<wbr>解决 ⚠️ 和 ❌ 的<wbr>根系。<wbr>对<wbr>每个<wbr>空缺，<wbr>按顺序尝试：</p>
+<p><strong>策略 A：<wbr>从<wbr>已有<wbr>碎片<wbr>推导<wbr>（Truby 因果链）</strong> — 根系<wbr>是<wbr>一条<wbr>因果链，<wbr>用<wbr>它<wbr>从<wbr>已有<wbr>碎片<wbr>推出<wbr>空缺：</p>
 <ul>
-<li>弱点 → 欲望：&quot;他伤害自己/他人的方式是{X}——那他最想得到什么来弥补这个裂缝？&quot;</li>
-<li>欲望 → 对手：&quot;他在追{X}——还有谁也想要这个？或者谁的利益跟他直接冲突？&quot;</li>
-<li>对手 + 弱点 → 道德困境：&quot;如果{对手}攻击他的{弱点}，他必须在{A}和{B}之间选——两个都会让他失去什么？&quot;</li>
-<li>核心信念 → 结局：&quot;他相信{X}——故事结尾他会发现这个信念是对的还是错的？&quot;</li>
+<li>弱点 → 欲望：<wbr>&quot;<wbr>他<wbr>伤害<wbr>自己/<wbr>他人<wbr>的<wbr>方式<wbr>是<wbr>{X}——<wbr>那<wbr>他<wbr>最<wbr>想得到<wbr>什么<wbr>来<wbr>弥补<wbr>这个<wbr>裂缝？<wbr>&quot;</li>
+<li>欲望 → 对手：<wbr>&quot;<wbr>他在<wbr>追{<wbr>X}——<wbr>还有<wbr>谁<wbr>也<wbr>想要<wbr>这个？<wbr>或者<wbr>谁<wbr>的<wbr>利益<wbr>跟<wbr>他<wbr>直接<wbr>冲突？<wbr>&quot;</li>
+<li>对手 + 弱点 → 道德<wbr>困境：<wbr>&quot;如果<wbr>{<wbr>对手}<wbr>攻击<wbr>他的<wbr>{弱点}，<wbr>他<wbr>必须<wbr>在<wbr>{A}<wbr>和<wbr>{B}<wbr>之间<wbr>选——<wbr>两个<wbr>都会<wbr>让<wbr>他<wbr>失去<wbr>什么？<wbr>&quot;</li>
+<li>核心信念 → 结局：<wbr>&quot;<wbr>他<wbr>相信<wbr>{X}——<wbr>故事<wbr>结尾<wbr>他<wbr>会<wbr>发现<wbr>这个<wbr>信念<wbr>是<wbr>对<wbr>的<wbr>还是<wbr>错<wbr>的？<wbr>&quot;</li>
 </ul>
-<p><strong>策略 B：给选项让用户反应（Kasdan 分叉法）</strong> — 不问开放题，给 2-3 个从方法论推导出的具体选项让用户挑：</p>
+<p><strong>策略 B：<wbr>给<wbr>选项<wbr>让<wbr>用户反应<wbr>（Kasdan 分叉法）</strong> — 不问开放题，<wbr>给 2-3 个<wbr>从<wbr>方法论<wbr>推导出<wbr>的<wbr>具体<wbr>选项<wbr>让<wbr>用户挑：</p>
 <ul>
-<li>&quot;你的对手更像——(A) 追求同一目标但方法完全相反的人（Truby 经典对手）；(B) 一个体制/规则，主角没法打赢（Gilroy 机构反派）；(C) 主角内心的另一面（心理弱点人格化）？&quot;</li>
-<li>&quot;你主角的核心信念在结尾会——(A) 被证伪，他变了（成长弧线）；(B) 被坚守，他付出代价（悲剧弧线）；(C) 被检验后更坚定（验证弧线）？&quot;</li>
+<li>&quot;<wbr>你的<wbr>对手<wbr>更像——<wbr>(A) 追求<wbr>同一目标<wbr>但<wbr>方法<wbr>完全<wbr>相反<wbr>的<wbr>人<wbr>（Truby 经典<wbr>对手）；<wbr>(B) 一个<wbr>体制/<wbr>规则，<wbr>主角<wbr>没法<wbr>打赢<wbr>（Gilroy 机构反派）；<wbr>(C) 主角<wbr>内心<wbr>的<wbr>另一面<wbr>（心理弱点<wbr>人格化）？<wbr>&quot;</li>
+<li>&quot;<wbr>你<wbr>主角<wbr>的<wbr>核心<wbr>信念<wbr>在<wbr>结尾<wbr>会——<wbr>(A) 被<wbr>证伪，<wbr>他<wbr>变<wbr>了<wbr>（成长<wbr>弧线）；<wbr>(B) 被<wbr>坚守，<wbr>他<wbr>付出<wbr>代价<wbr>（悲剧<wbr>弧线）；<wbr>(C) 被<wbr>检验<wbr>后<wbr>更<wbr>坚定<wbr>（验证<wbr>弧线）？<wbr>&quot;</li>
 </ul>
-<p><strong>策略 C：用范例触发反应</strong> — 当用户对某个根系连续两次说&quot;不知道&quot;时，从你自身掌握的经典/知名作品里调 2-3 部处理过类似空缺的，聚焦在那个空缺根系的处理方式上呈现，帮用户&quot;对，我想要的更像这个&quot;或&quot;不，完全不是&quot;。目的是触发反应、不是给答案，也不照搬剧情。</p>
-<p><strong>策略 D：暂时跳过</strong> — 关系引擎、世界质感、道德困境可以先标&quot;待定&quot;往下走。但<strong>弱点与需求、欲望不能跳过</strong>——没有这两个就没有故事的因果链。</p>
-<p><strong>补缺顺序（按因果链）：</strong> 弱点与需求 → 欲望 → 对手 → 核心信念 → 关系引擎 → 世界的质感 → 道德困境。</p>
-<h3 id="第四步-确认-根系齐了">第四步：确认（根系齐了）</h3>
-<p>输出一张完整的创意种子卡，让用户过目：</p>
+<p><strong>策略 C：<wbr>用<wbr>范例触发反应</strong> — 当<wbr>用户<wbr>对<wbr>某个<wbr>根系<wbr>连续<wbr>两次<wbr>说&quot;<wbr>不知道<wbr>&quot;<wbr>时，<wbr>从<wbr>你<wbr>自身<wbr>掌握<wbr>的<wbr>经典/知名<wbr>作品<wbr>里调 2-3 部处理<wbr>过<wbr>类似<wbr>空缺<wbr>的，<wbr>聚焦<wbr>在<wbr>那个<wbr>空缺<wbr>根系<wbr>的<wbr>处理<wbr>方式<wbr>上<wbr>呈现，<wbr>帮用户&quot;对，<wbr>我<wbr>想要<wbr>的<wbr>更像<wbr>这个<wbr>&quot;<wbr>或<wbr>&quot;不，<wbr>完全<wbr>不是<wbr>&quot;。<wbr>目的<wbr>是<wbr>触发<wbr>反应、<wbr>不是<wbr>给<wbr>答案，<wbr>也不<wbr>照搬<wbr>剧情。</p>
+<p><strong>策略 D：<wbr>暂时<wbr>跳过</strong> — 关系<wbr>引擎、<wbr>世界<wbr>质感、<wbr>道德<wbr>困境<wbr>可以<wbr>先标&quot;<wbr>待定<wbr>&quot;往下走。<wbr>但<strong><wbr>弱点<wbr>与<wbr>需求、<wbr>欲望<wbr>不能<wbr>跳过</strong>——<wbr>没有<wbr>这<wbr>两个<wbr>就<wbr>没有<wbr>故事<wbr>的<wbr>因果<wbr>链。</p>
+<p><strong>补缺顺序<wbr>（按因果链）：</strong> 弱点<wbr>与<wbr>需求 → 欲望 → 对手 → 核心信念 → 关系引擎 → 世界<wbr>的<wbr>质感 → 道德<wbr>困境。</p>
+<h3 id="第四步-确认-根系齐了">第四<wbr>步：<wbr>确认<wbr>（根系齐<wbr>了）</h3>
+<p>输出<wbr>一张<wbr>完整<wbr>的<wbr>创意<wbr>种子卡，<wbr>让<wbr>用户过目：</p>
 <pre><code>🌱 创意种子卡
 
 【弱点与需求】（Truby）
@@ -723,15 +723,15 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 - 两难选择：{A 还是 B，两个都有代价} 或 {标注为什么待定}
 </code></pre>
 <hr>
-<h2 id="根系扎稳的判断标准">根系扎稳的判断标准</h2>
+<h2 id="根系扎稳的判断标准">根系<wbr>扎稳<wbr>的<wbr>判断<wbr>标准</h2>
 <ul>
-<li><strong>前 4 个根系（弱点/欲望/对手/核心信念）都到位</strong> → 根系扎稳了，可以进入搭骨架阶段。</li>
-<li><strong>后 2 个（关系引擎、世界质感）有&quot;待定&quot;</strong> → 提醒用户还没想清楚，但可以带着往下走。</li>
-<li><strong>道德困境待定</strong> → 不卡，往下走时标注一下。</li>
-<li><strong>用户说&quot;先写着看&quot;</strong> → 也可以往下走，种子卡里把待补充项标出来。</li>
-<li><strong>前 4 个还没齐</strong> → 别急着往下，回第三步补缺（弱点与需求、欲望尤其不能跳过，否则没有故事因果链）。</li>
+<li><strong>前 4 个<wbr>根系<wbr>（弱点/欲望/<wbr>对手/核心信念）<wbr>都<wbr>到位</strong> → 根系<wbr>扎稳<wbr>了，<wbr>可以<wbr>进入搭骨架阶段。</li>
+<li><strong>后 2 个<wbr>（关系<wbr>引擎、<wbr>世界<wbr>质感）<wbr>有<wbr>&quot;待定&quot;</strong> → 提醒<wbr>用户<wbr>还没<wbr>想<wbr>清楚，<wbr>但<wbr>可以<wbr>带着<wbr>往下走。</li>
+<li><strong>道德<wbr>困境<wbr>待定</strong> → 不卡，<wbr>往下走时<wbr>标注<wbr>一下。</li>
+<li><strong>用户<wbr>说&quot;先<wbr>写着<wbr>看&quot;</strong> → 也可以<wbr>往下走，<wbr>种子<wbr>卡里<wbr>把<wbr>待<wbr>补充<wbr>项<wbr>标<wbr>出来。</li>
+<li><strong>前 4 个<wbr>还没<wbr>齐</strong> → 别急着<wbr>往下，<wbr>回<wbr>第<wbr>三步<wbr>补缺<wbr>（弱点<wbr>与<wbr>需求、<wbr>欲望尤其<wbr>不能<wbr>跳过，<wbr>否则<wbr>没有<wbr>故事<wbr>因果<wbr>链）。</li>
 </ul>
-<p><strong>根系齐了，就可以进入搭骨架阶段——Nomi 创作 AI 用 <code>writer.structure</code>（John Truby 有机结构），把这些根系展开成完整的故事骨架。</strong> 这张种子卡就是搭骨架的输入。</p>
+<p><strong>根系<wbr>齐<wbr>了，<wbr>就<wbr>可以<wbr>进入搭骨架阶段——<wbr>Nomi 创作 AI 用 <code>writer.structure</code><wbr>（John Truby 有机结构），<wbr>把<wbr>这些<wbr>根系<wbr>展开<wbr>成<wbr>完整<wbr>的<wbr>故事<wbr>骨架。</strong> 这<wbr>张种子<wbr>卡<wbr>就是<wbr>搭骨架<wbr>的<wbr>输入。</p>
 <hr>
 <h2 id="反模式">反模式</h2>
 <table>
@@ -743,50 +743,50 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </tr>
 </thead>
 <tbody><tr>
-<td>一次问完所有根系</td>
-<td>像填表不像聊天</td>
-<td>从&quot;你脑海里有没有一个人&quot;开始，自然生长</td>
+<td>一次<wbr>问完<wbr>所有<wbr>根系</td>
+<td>像<wbr>填表不像<wbr>聊天</td>
+<td>从<wbr>&quot;<wbr>你<wbr>脑海<wbr>里<wbr>有<wbr>没有<wbr>一个<wbr>人<wbr>&quot;<wbr>开始，<wbr>自然<wbr>生长</td>
 </tr>
 <tr>
-<td>替用户做创意决定</td>
-<td>这是用户的故事</td>
-<td>提供选项让用户反应</td>
+<td>替<wbr>用户做<wbr>创意<wbr>决定</td>
+<td>这<wbr>是<wbr>用户<wbr>的<wbr>故事</td>
+<td>提供<wbr>选项<wbr>让<wbr>用户反应</td>
 </tr>
 <tr>
 <td>过早评判想法好坏</td>
-<td>发散阶段不评判</td>
-<td>先全部接住，聚合阶段再整理</td>
+<td>发散阶段<wbr>不评判</td>
+<td>先<wbr>全部接住，<wbr>聚合阶段<wbr>再整理</td>
 </tr>
 <tr>
 <td>用 Truby/McKee 术语追问</td>
-<td>用户不一定懂</td>
-<td>用日常语言。&quot;他有什么毛病&quot;比&quot;他的心理弱点是什么&quot;好</td>
+<td>用户不一定<wbr>懂</td>
+<td>用<wbr>日常<wbr>语言。<wbr>&quot;<wbr>他有<wbr>什么<wbr>毛病&quot;<wbr>比&quot;<wbr>他的<wbr>心理<wbr>弱点<wbr>是<wbr>什么<wbr>&quot;好</td>
 </tr>
 <tr>
-<td>碎片多了不整理就继续问</td>
-<td>信息过载</td>
-<td>每积累 5-6 个碎片就输出一次根系对照表</td>
+<td>碎片<wbr>多<wbr>了<wbr>不整理<wbr>就<wbr>继续<wbr>问</td>
+<td>信息<wbr>过载</td>
+<td>每积累 5-6 个<wbr>碎片<wbr>就<wbr>输出<wbr>一次<wbr>根系<wbr>对照表</td>
 </tr>
 <tr>
-<td>用范例后推荐&quot;你应该这样写&quot;</td>
-<td>范例是触发反应，不是给答案</td>
-<td>&quot;你的感觉更接近哪种？还是完全不同？&quot;</td>
+<td>用<wbr>范例后<wbr>推荐<wbr>&quot;<wbr>你<wbr>应该<wbr>这样<wbr>写&quot;</td>
+<td>范例<wbr>是<wbr>触发<wbr>反应，<wbr>不是<wbr>给<wbr>答案</td>
+<td>&quot;<wbr>你的<wbr>感觉<wbr>更接近<wbr>哪种？<wbr>还是<wbr>完全<wbr>不同？<wbr>&quot;</td>
 </tr>
 <tr>
-<td>跳过人物直接聊情节</td>
-<td>宋方金：人物先于情节</td>
-<td>先找到人，故事从人的裂缝里长出来</td>
+<td>跳过<wbr>人物直接聊<wbr>情节</td>
+<td>宋<wbr>方金：<wbr>人物先于<wbr>情节</td>
+<td>先<wbr>找到<wbr>人，<wbr>故事<wbr>从人的<wbr>裂缝<wbr>里<wbr>长出来</td>
 </tr>
 </tbody></table>
 </article>
       <aside class="attribution" aria-label="出处">
   <dl>
-    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-incubation/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-incubation/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的<wbr>改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
   </dl>
-  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/writer-incubation" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
+  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/writer-incubation" target="_blank" rel="noreferrer">在 GitHub 看<wbr>原文件 ↗</a>
   
 </aside>
     </div>
@@ -794,7 +794,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同组<wbr>的<wbr>其他<wbr>技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/writer-adaptation">
@@ -802,7 +802,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>改编顾问</h3>
       
-      <p class="card-text">改编顾问——原著分析 / 改编策略 / 戏剧点提炼 / 结构映射 / 人物迁移。Nomi 创作区把小说/原著改编成剧本时参考。</p>
+      <p class="card-text">改编顾问——<wbr>原著分析 / 改编策略 / 戏剧点<wbr>提炼 / 结构<wbr>映射 / 人物迁移。<wbr>Nomi 创作<wbr>区<wbr>把<wbr>小说/<wbr>原著<wbr>改编<wbr>成剧本<wbr>时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -813,9 +813,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/writer-behavior-psychology">
     <div class="card-media"><img src="/assets/library/writer-behavior-psychology-640.webp" alt="角色行为心理" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>角色行为心理</h3>
+      <h3>角色<wbr>行为<wbr>心理</h3>
       
-      <p class="card-text">行为心理学编剧工具——把认知失调 / 依恋理论 / 防御机制 / 微表情等心理学工具转化为角色行为设计与观众心理操控。Nomi 创作区设计角色行为/心理转折时参考。</p>
+      <p class="card-text">行为<wbr>心理学<wbr>编剧工具——<wbr>把<wbr>认知<wbr>失调 / 依恋理论 / 防御机制 / 微表情<wbr>等心理学工具<wbr>转化为<wbr>角色<wbr>行为<wbr>设计<wbr>与<wbr>观众心理操控。<wbr>Nomi 创作<wbr>区<wbr>设计角色<wbr>行为<wbr>/心理<wbr>转折<wbr>时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -828,7 +828,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>对白设计</h3>
       
-      <p class="card-text">对白专家（David Mamet 方法论）——台词创作 / 潜台词设计 / 角色语言个性化 / 对白节拍分析 / 沉默设计。Nomi 创作区写剧本/对白时参考。</p>
+      <p class="card-text">对白专家<wbr>（David Mamet 方法论）——<wbr>台词<wbr>创作 / 潜台词<wbr>设计 / 角色<wbr>语言个性化 / 对白节拍分析 / 沉默<wbr>设计。<wbr>Nomi 创作<wbr>区<wbr>写剧本/<wbr>对白时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -839,9 +839,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/writer-improv">
     <div class="card-media"><img src="/assets/library/writer-improv-640.webp" alt="即兴对白" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>即兴对白</h3>
+      <h3>即兴<wbr>对白</h3>
       
-      <p class="card-text">即兴生台词——让角色在设定好的世界里即兴对戏，长出编剧预设不出的真实口语与情节；再把即兴原料按「剪水→留金→上结构→转场景」消化成可拍剧本。Nomi 创作区想要自然口语/真实关系张力时用。</p>
+      <p class="card-text">即兴生<wbr>台词——<wbr>让<wbr>角色<wbr>在<wbr>设定<wbr>好的<wbr>世界<wbr>里<wbr>即兴<wbr>对戏，<wbr>长出<wbr>编剧预设<wbr>不出<wbr>的<wbr>真实口语<wbr>与<wbr>情节；<wbr>再把<wbr>即兴<wbr>原料<wbr>按「<wbr>剪水→留金→上<wbr>结构<wbr>→<wbr>转场景」消化<wbr>成可拍<wbr>剧本。<wbr>Nomi 创作<wbr>区<wbr>想要<wbr>自然<wbr>口语/<wbr>真实关系<wbr>张力<wbr>时用。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -854,7 +854,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>小说消化</h3>
       
-      <p class="card-text">小说消化——把原著文本按 Truby/Mamet/McKee/Gilroy 方法论拆解，输出结构分析/对白范例/场景范例/叙事技法/本剧对标映射。Nomi 创作区改编或从原著取养分时参考，分层读取不必一次读完全本。</p>
+      <p class="card-text">小说消化——<wbr>把<wbr>原著<wbr>文本<wbr>按 Truby/Mamet/McKee/Gilroy 方法论<wbr>拆解，<wbr>输出<wbr>结构<wbr>分析/<wbr>对白范例/场景范例/叙事技法/本剧对<wbr>标映射。<wbr>Nomi 创作<wbr>区<wbr>改编<wbr>或<wbr>从<wbr>原著<wbr>取<wbr>养分时<wbr>参考，<wbr>分层<wbr>读取不必<wbr>一次<wbr>读<wbr>完全<wbr>本。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -865,9 +865,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/writer-review">
     <div class="card-media"><img src="/assets/library/writer-review-640.webp" alt="剧本审查" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>剧本审查</h3>
+      <h3>剧本<wbr>审查</h3>
       
-      <p class="card-text">剧本审查·导演视角——用视觉叙事/节奏把控/镜头语言/空间调度/情绪曲线等导演维度审一份剧本，找出「读着顺但拍不出/立不住」的问题。Nomi 创作区写完剧本回头检查时用。</p>
+      <p class="card-text">剧本<wbr>审查·<wbr>导演视角——<wbr>用<wbr>视觉叙事/节奏把<wbr>控/镜头<wbr>语言/<wbr>空间<wbr>调度/情绪<wbr>曲线<wbr>等导演维度审<wbr>一份<wbr>剧本，<wbr>找出<wbr>「读<wbr>着<wbr>顺<wbr>但<wbr>拍不出/立<wbr>不住」<wbr>的<wbr>问题。<wbr>Nomi 创作<wbr>区<wbr>写完剧本<wbr>回头<wbr>检查<wbr>时用。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -878,10 +878,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -891,12 +891,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -908,23 +908,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

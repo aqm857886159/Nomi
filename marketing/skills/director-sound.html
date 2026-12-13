@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-skills">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills" aria-current="page">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/skills/director-sound" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,13 +534,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">声音设计</span></li></ol></nav>
-    <p class="eyebrow">技能库 · 导演</p>
-    <h1 class="display lib-title"><span>声音设计</span></h1>
-    <p class="lede">声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，仅供叙事规划与后期剪辑参考；⚠️视频生成提示词不含音频，这些内容不写进 shot 的 prompt，是给 Nomi 时间轴后期配音/配乐用的。</p>
-    <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能<wbr>库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">声音<wbr>设计</span></li></ol></nav>
+    <p class="eyebrow">技能库 · 导演</p>
+    <h1 class="display lib-title"><span>声音<wbr>设计</span></h1>
+    <p class="lede">声音<wbr>设计<wbr>知识——<wbr>环境音/音效/配乐情绪/沉默<wbr>设计/<wbr>听觉<wbr>记号<wbr>（leitmotif）<wbr>/<wbr>声画<wbr>对位，<wbr>仅供<wbr>叙事<wbr>规划<wbr>与<wbr>后期剪辑<wbr>参考；<wbr>⚠️视频生成<wbr>提示<wbr>词<wbr>不含<wbr>音频，<wbr>这些<wbr>内容不写进 shot 的 prompt，<wbr>是<wbr>给 Nomi 时间<wbr>轴后期配音/配乐用<wbr>的。</p>
+    <ul class="chips hero-chips"><li>适用：<wbr>文字</li><li>许可证：<wbr>AGPL-3.0-only</li></ul>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a>
+      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a>
       <a class="button quiet" href="/quickstart">看快速上手</a>
     </div>
   </div>
@@ -548,32 +548,32 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="block skill-use">
   <div class="wrap">
     <div class="use-grid" aria-label="怎么用">
-      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。</p></div>
-      <div class="use-box"><h2>在其他助手里</h2><p>这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。</p></div>
-    </div><figure class="skill-preview compact-preview"><img src="/assets/library/director-sound-640.webp" alt="声音设计" width="640" height="360" decoding="async" /><figcaption>示意插画。</figcaption></figure>
+      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要<wbr>时会<wbr>自己<wbr>用；<wbr>也可以<wbr>在 Nomi 左侧「技能<wbr>」里<wbr>点<wbr>开<wbr>它，<wbr>让 Agent 按<wbr>这<wbr>份<wbr>方法来。</p></div>
+      <div class="use-box"><h2>在<wbr>其他<wbr>助手里</h2><p>这<wbr>是<wbr>标准<wbr>的 SKILL.md 技能包。<wbr>把<wbr>整个<wbr>文件<wbr>夹<wbr>放进<wbr>支持<wbr>技能<wbr>的<wbr>助手<wbr>（如 Claude Code、<wbr>Codex）<wbr>的<wbr>技能<wbr>目录<wbr>即可。</p></div>
+    </div><figure class="skill-preview compact-preview"><img src="/assets/library/director-sound-640.webp" alt="声音设计" width="640" height="360" decoding="async" /><figcaption>示意<wbr>插画。</figcaption></figure>
   </div>
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#先读这一条-这套知识不写进视频提示词">先读这一条：这套知识不写进视频提示词</a></li><li><a href="#角色声音标签">角色声音标签</a></li><li><a href="#环境音层次设计">环境音层次设计</a></li><li><a href="#场景声音签名">场景声音签名</a></li><li><a href="#听觉记号-sound-motif-leitmotif">听觉记号（Sound Motif / Leitmotif）</a></li><li><a href="#配乐-bgm-情绪">配乐（BGM）情绪</a></li><li><a href="#声画同步">声画同步</a></li><li><a href="#后期配音描述-给-nomi-时间轴音频轨用-不写进生成提示词">后期配音描述（给 Nomi 时间轴音频轨用，不写进生成提示词）</a></li><li><a href="#一句话收束">一句话收束</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本<wbr>页<wbr>目录</p><ol><li><a href="#先读这一条-这套知识不写进视频提示词">先读<wbr>这<wbr>一条：<wbr>这套<wbr>知识不<wbr>写进视频<wbr>提示<wbr>词</a></li><li><a href="#角色声音标签">角色<wbr>声音<wbr>标签</a></li><li><a href="#环境音层次设计">环境<wbr>音<wbr>层次<wbr>设计</a></li><li><a href="#场景声音签名">场景声音<wbr>签名</a></li><li><a href="#听觉记号-sound-motif-leitmotif">听觉<wbr>记号<wbr>（Sound Motif / Leitmotif）</a></li><li><a href="#配乐-bgm-情绪">配乐<wbr>（BGM）<wbr>情绪</a></li><li><a href="#声画同步">声画同步</a></li><li><a href="#后期配音描述-给-nomi-时间轴音频轨用-不写进生成提示词">后期配音<wbr>描述<wbr>（给 Nomi 时间<wbr>轴音频<wbr>轨用，<wbr>不写进生成<wbr>提示<wbr>词）</a></li><li><a href="#一句话收束">一句话<wbr>收束</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose"><h2 id="先读这一条-这套知识不写进视频提示词">先读这一条：这套知识不写进视频提示词</h2>
-<p>视频生成模型的提示词<strong>不含音频</strong>——环境音、音效、配乐、台词都不在画面模型的能力范围里，写进去要么被忽略、要么污染画面。<strong>所以这个技能的产出绝不写进 shot 的 prompt。</strong></p>
-<p>它服务两个阶段：</p>
+      <article class="prose"><h2 id="先读这一条-这套知识不写进视频提示词">先读<wbr>这<wbr>一条：<wbr>这套<wbr>知识不<wbr>写进视频<wbr>提示<wbr>词</h2>
+<p>视频生成<wbr>模型<wbr>的<wbr>提示<wbr>词<strong><wbr>不含音频</strong>——<wbr>环境音、<wbr>音效、<wbr>配乐、<wbr>台词<wbr>都不<wbr>在<wbr>画面<wbr>模型<wbr>的<wbr>能力<wbr>范围<wbr>里，<wbr>写进去<wbr>要么<wbr>被<wbr>忽略、<wbr>要么<wbr>污染<wbr>画面。<strong><wbr>所以<wbr>这个<wbr>技能<wbr>的<wbr>产出<wbr>绝不<wbr>写进 shot 的 prompt。</strong></p>
+<p>它<wbr>服务<wbr>两个<wbr>阶段：</p>
 <ul>
-<li><strong>叙事规划阶段</strong>：给角色建声音标签、给场景设声音签名、规划听觉记号，作为一层薄薄的「听觉设计意图」跟着分镜走。它是规划时的参考，不是要塞进任何生成字段。</li>
-<li><strong>Nomi 时间轴后期阶段</strong>：等画面生成好、进了 Nomi 时间轴，用于<strong>音频轨的后期配音 / 音效 / 配乐规划</strong>——按这套方法给每段画面配底层环境声、中层间歇声、前层动作音效，选配 BGM 情绪曲线。</li>
+<li><strong>叙事规划阶段</strong>：<wbr>给<wbr>角色<wbr>建声音<wbr>标签、<wbr>给<wbr>场景设声音<wbr>签名、<wbr>规划<wbr>听觉<wbr>记号，<wbr>作为<wbr>一层<wbr>薄薄的<wbr>「听觉<wbr>设计意图<wbr>」<wbr>跟着<wbr>分镜<wbr>走。<wbr>它是<wbr>规划时<wbr>的<wbr>参考，<wbr>不是<wbr>要<wbr>塞进<wbr>任何<wbr>生成字段。</li>
+<li><strong>Nomi 时间<wbr>轴后期阶段</strong>：<wbr>等画面<wbr>生成好、<wbr>进了 Nomi 时间轴，<wbr>用于<strong><wbr>音频轨<wbr>的<wbr>后期<wbr>配音 / 音效 / 配乐<wbr>规划</strong>——<wbr>按<wbr>这套<wbr>方法<wbr>给<wbr>每段<wbr>画面<wbr>配底层环境声、<wbr>中层间歇声、<wbr>前层动作音效，<wbr>选配 BGM 情绪<wbr>曲线。</li>
 </ul>
-<p>核心理念：<strong>观众闭上眼睛也应该能「听出」这是哪个场景、谁在说话、现在是什么情绪。</strong> 声音不是画面的附属品，是独立的叙事层。</p>
-<h2 id="角色声音标签">角色声音标签</h2>
-<p>给每个主要角色一套声音标签，作为规划参考、后期配音时照它统一。四个维度：</p>
+<p>核心理念：<strong><wbr>观众闭上<wbr>眼睛<wbr>也<wbr>应该<wbr>能<wbr>「听出」<wbr>这<wbr>是<wbr>哪个<wbr>场景、<wbr>谁在<wbr>说话、<wbr>现在<wbr>是<wbr>什么<wbr>情绪。</strong> 声音<wbr>不是<wbr>画面<wbr>的<wbr>附属品，<wbr>是<wbr>独立<wbr>的<wbr>叙事层。</p>
+<h2 id="角色声音标签">角色<wbr>声音<wbr>标签</h2>
+<p>给<wbr>每个<wbr>主要<wbr>角色<wbr>一套<wbr>声音<wbr>标签，<wbr>作为<wbr>规划<wbr>参考、<wbr>后期<wbr>配音<wbr>时照<wbr>它<wbr>统一。<wbr>四个<wbr>维度：</p>
 <ol>
-<li><strong>说话节奏</strong> — 语速（快/中/慢/极慢）；停顿习惯（频繁停顿/流利不停/关键词前停顿）；句长（短句 ≤5 字 / 中句 / 一口气长句）。</li>
-<li><strong>声线特征</strong> — 音高（低沉/中等/偏高）；质感（沙哑/清亮/鼻音重/气声）；力度（轻声/正常/有力/压着嗓子）。</li>
-<li><strong>情绪表达方式</strong> — 外放型（生气会吼、开心笑出声）/ 内收型（生气压低音量、开心只语调微升）/ 极端内收（任何情绪几乎不改变声线）。</li>
-<li><strong>标志性声音习惯</strong> — 说话前清嗓、句尾叹气、思考时「嗯」的鼻音等。小习惯给角色「声音辨识度」。</li>
+<li><strong>说话<wbr>节奏</strong> — 语速<wbr>（快/<wbr>中/慢/<wbr>极慢）；<wbr>停顿习惯<wbr>（频繁<wbr>停顿/流利<wbr>不停/关键词<wbr>前<wbr>停顿）；<wbr>句长<wbr>（短句 ≤5 字 / 中句 / 一口气<wbr>长句）。</li>
+<li><strong>声线特征</strong> — 音高<wbr>（低沉/<wbr>中等/偏高）；<wbr>质感<wbr>（沙哑/<wbr>清亮/鼻音重/气声）；<wbr>力度<wbr>（轻声/<wbr>正常/有力/压着<wbr>嗓子）。</li>
+<li><strong>情绪<wbr>表达方式</strong> — 外放型<wbr>（生气<wbr>会<wbr>吼、<wbr>开心笑出声）<wbr>/ 内<wbr>收型<wbr>（生气压低音量、<wbr>开心只语调微升）/ 极端内<wbr>收<wbr>（任何<wbr>情绪<wbr>几乎<wbr>不<wbr>改变<wbr>声<wbr>线）。</li>
+<li><strong>标志性<wbr>声音<wbr>习惯</strong> — 说话<wbr>前<wbr>清嗓、<wbr>句尾<wbr>叹气、<wbr>思考<wbr>时<wbr>「<wbr>嗯」<wbr>的<wbr>鼻音<wbr>等。<wbr>小习惯<wbr>给<wbr>角色<wbr>「声音<wbr>辨识度」。</li>
 </ol>
-<p>记录格式示例（全片保持一致）：</p>
+<p>记录格式示例<wbr>（全片<wbr>保持<wbr>一致）：</p>
 <table>
 <thead>
 <tr>
@@ -581,85 +581,85 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <th>语速</th>
 <th>句长</th>
 <th>声线</th>
-<th>情绪表达</th>
+<th>情绪<wbr>表达</th>
 <th>标志习惯</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>角色A</td>
-<td>中偏快</td>
+<td>角色<wbr>A</td>
+<td>中<wbr>偏快</td>
 <td>短句</td>
-<td>平板单调</td>
-<td>极端内收</td>
-<td>说完话后沉默·语气几乎无起伏</td>
+<td>平板<wbr>单调</td>
+<td>极端内<wbr>收</td>
+<td>说完话<wbr>后沉默·<wbr>语气<wbr>几乎<wbr>无起伏</td>
 </tr>
 <tr>
-<td>角色B</td>
+<td>角色<wbr>B</td>
 <td>慢</td>
 <td>≤5 字</td>
 <td>低沉厚重</td>
-<td>内收</td>
+<td>内<wbr>收</td>
 <td>句尾带鼻音哼声</td>
 </tr>
 </tbody></table>
-<h2 id="环境音层次设计">环境音层次设计</h2>
-<p>每个场景的声音由三层构成，从远到近：</p>
-<p><strong>底层（Ambience / Room Tone）</strong> — 持续不变的背景声，定义「这是什么空间」，同一场景全程一致。例：</p>
+<h2 id="环境音层次设计">环境<wbr>音<wbr>层次<wbr>设计</h2>
+<p>每个<wbr>场景<wbr>的<wbr>声音<wbr>由<wbr>三层<wbr>构成，<wbr>从<wbr>远到<wbr>近：</p>
+<p><strong>底层<wbr>（Ambience / Room Tone）</strong> — 持续<wbr>不变<wbr>的<wbr>背景<wbr>声，<wbr>定义<wbr>「<wbr>这<wbr>是<wbr>什么<wbr>空间」，<wbr>同一场景全程<wbr>一致。<wbr>例：</p>
 <ul>
-<li>走廊：引擎/管线低频嗡鸣 + 远处液冷循环声</li>
-<li>舰桥/机房：多终端低频电子嗡声 + 空调系统低鸣</li>
-<li>静室/卧室：远处设备极弱低鸣 + 空气循环微弱气流声</li>
-<li>户外空旷 / 深空：接近或完全寂静——寂静本身就是空间的声音签名</li>
+<li>走廊：<wbr>引擎/<wbr>管线<wbr>低频嗡鸣 + 远处<wbr>液冷循环声</li>
+<li>舰桥/<wbr>机房：<wbr>多终端<wbr>低频<wbr>电子嗡声 + 空调系统<wbr>低鸣</li>
+<li>静室/卧室：<wbr>远处<wbr>设备<wbr>极弱<wbr>低鸣 + 空气循环微弱气流声</li>
+<li>户外空旷 / 深空：<wbr>接近<wbr>或<wbr>完全<wbr>寂静——<wbr>寂静<wbr>本身<wbr>就是<wbr>空间<wbr>的<wbr>声音<wbr>签名</li>
 </ul>
-<p><strong>中层（Specific Sounds）</strong> — 间歇出现，增加真实感：广播通知、远处脚步、门的开合、杯子落桌、设备蜂鸣。</p>
-<p><strong>前层（Foreground / Action Sounds）</strong> — 角色动作产生、与画面动作精确同步：脚步声（不同材质地面声音不同）、呼吸声（平静/急促/屏气）、操作声（按钮/触屏/翻页/拉杆）。</p>
-<h2 id="场景声音签名">场景声音签名</h2>
-<p>给每个场景定义一个声音签名——一听就知道「到了这里」。在角色第一次进入该场景时建立，后续每次回到都保持一致：</p>
+<p><strong>中层<wbr>（Specific Sounds）</strong> — 间歇<wbr>出现，<wbr>增加<wbr>真实感：<wbr>广播<wbr>通知、<wbr>远处<wbr>脚步、<wbr>门<wbr>的<wbr>开合、<wbr>杯子<wbr>落桌、<wbr>设备<wbr>蜂鸣。</p>
+<p><strong>前层<wbr>（Foreground / Action Sounds）</strong> — 角色<wbr>动作<wbr>产生、<wbr>与画面<wbr>动作<wbr>精确<wbr>同步：<wbr>脚步<wbr>声<wbr>（不同<wbr>材质<wbr>地面<wbr>声音<wbr>不同）、<wbr>呼吸<wbr>声<wbr>（平静/急促/屏气）、<wbr>操作声<wbr>（按钮/触屏/翻页/拉杆）。</p>
+<h2 id="场景声音签名">场景声音<wbr>签名</h2>
+<p>给<wbr>每个<wbr>场景定义<wbr>一个<wbr>声音<wbr>签名——<wbr>一听<wbr>就<wbr>知道<wbr>「到了<wbr>这里<wbr>」。<wbr>在<wbr>角色<wbr>第一次<wbr>进入<wbr>该<wbr>场景<wbr>时<wbr>建立，<wbr>后续<wbr>每次<wbr>回到<wbr>都<wbr>保持<wbr>一致：</p>
 <table>
 <thead>
 <tr>
 <th>场景</th>
 <th>底层</th>
 <th>特征音</th>
-<th>情绪感受</th>
+<th>情绪<wbr>感受</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>舰桥/机房</td>
-<td>引擎低鸣 + 终端嗡声</td>
-<td>键盘敲击、投影嗞嗞声</td>
-<td>冷静有序的技术空间</td>
+<td>引擎<wbr>低鸣 + 终端嗡声</td>
+<td>键盘<wbr>敲击、<wbr>投影<wbr>嗞嗞声</td>
+<td>冷静<wbr>有序<wbr>的<wbr>技术<wbr>空间</td>
 </tr>
 <tr>
 <td>医护/维生区</td>
 <td>循环泵脉冲 + 密封吱呀</td>
-<td>偶尔气泡上升、辅助设备嘶嘶</td>
-<td>令人不安的安静·机械维生感</td>
+<td>偶尔气泡<wbr>上升、<wbr>辅助<wbr>设备<wbr>嘶嘶</td>
+<td>令人<wbr>不安<wbr>的<wbr>安静·<wbr>机械维生<wbr>感</td>
 </tr>
 <tr>
-<td>主角独处的房间</td>
-<td>远处低鸣</td>
+<td>主角<wbr>独处的<wbr>房间</td>
+<td>远处<wbr>低鸣</td>
 <td>空气循环微弱气流</td>
-<td>独处的安全感·极简</td>
+<td>独处的<wbr>安全<wbr>感·<wbr>极简</td>
 </tr>
 </tbody></table>
-<h2 id="听觉记号-sound-motif-leitmotif">听觉记号（Sound Motif / Leitmotif）</h2>
-<p>一个反复出现的声音元素，每次出现承载不同含义——和视觉母题（反复出现的物件）是同一逻辑。</p>
-<p><strong>设计原则</strong>：</p>
+<h2 id="听觉记号-sound-motif-leitmotif">听觉<wbr>记号<wbr>（Sound Motif / Leitmotif）</h2>
+<p>一个<wbr>反复<wbr>出现<wbr>的<wbr>声音<wbr>元素，<wbr>每次<wbr>出现<wbr>承载<wbr>不同含义——<wbr>和<wbr>视觉<wbr>母题<wbr>（反复<wbr>出现<wbr>的<wbr>物件）<wbr>是<wbr>同一逻辑。</p>
+<p><strong>设计<wbr>原则</strong>：</p>
 <ul>
-<li>一部作品 2-3 个听觉记号就够，太多失去辨识度。</li>
-<li>首次出现要足够清晰，让观众「记住」这个声音。</li>
-<li>后续出现可变形（速度变化、混响变化、叠加其他声音）。</li>
-<li>最后一次出现应有「回收」感——回到最初形态，或彻底变形。</li>
+<li>一部<wbr>作品 2-3 个<wbr>听觉<wbr>记号<wbr>就够，<wbr>太多<wbr>失去<wbr>辨识度。</li>
+<li>首次<wbr>出现<wbr>要<wbr>足够<wbr>清晰，<wbr>让<wbr>观众「记住<wbr>」<wbr>这个<wbr>声音。</li>
+<li>后续<wbr>出现<wbr>可变形<wbr>（速度<wbr>变化、<wbr>混响<wbr>变化、<wbr>叠<wbr>加<wbr>其他<wbr>声音）。</li>
+<li>最后<wbr>一次<wbr>出现<wbr>应有<wbr>「回收<wbr>」<wbr>感——<wbr>回到<wbr>最初<wbr>形态，<wbr>或<wbr>彻底<wbr>变形。</li>
 </ul>
 <p><strong>示例</strong>：</p>
 <ul>
-<li>某段引擎启动声：第一次 = 任务开始；中段 = 逃离；结尾 = 归途。</li>
-<li>某段循环水声：初到 = 陌生不适；适应期 = 平静背景；危机期 = 戛然而止。</li>
+<li>某段<wbr>引擎<wbr>启动声：<wbr>第一次 = 任务<wbr>开始；<wbr>中段 = 逃离；<wbr>结尾 = 归途。</li>
+<li>某段<wbr>循环水声：<wbr>初到 = 陌生<wbr>不适；<wbr>适应<wbr>期 = 平静<wbr>背景；<wbr>危机期 = 戛然而止。</li>
 </ul>
-<p><strong>硬规则</strong>：听觉记号限定在<strong>声效层</strong>（环境声/机械声/自然声/角色签名声），<strong>不包括音乐旋律</strong>——旋律属于后期配乐工序。</p>
-<h2 id="配乐-bgm-情绪">配乐（BGM）情绪</h2>
-<p>BGM 是后期独立工序，<strong>不在任何视频生成环节</strong>。规划时只需给出情绪曲线（哪段紧张、哪段舒缓、哪段留白），到 Nomi 时间轴后期按曲线选配或整段留白：</p>
+<p><strong>硬<wbr>规则</strong>：<wbr>听觉<wbr>记号<wbr>限定<wbr>在<strong><wbr>声效层</strong><wbr>（环境<wbr>声/机械<wbr>声/自然<wbr>声/角色<wbr>签名声），<strong><wbr>不包括<wbr>音乐<wbr>旋律</strong>——<wbr>旋律<wbr>属于<wbr>后期<wbr>配乐<wbr>工序。</p>
+<h2 id="配乐-bgm-情绪">配乐<wbr>（BGM）<wbr>情绪</h2>
+<p>BGM 是<wbr>后期<wbr>独立<wbr>工序，<strong><wbr>不在<wbr>任何<wbr>视频生成环节</strong>。<wbr>规划<wbr>时<wbr>只需<wbr>给<wbr>出情绪<wbr>曲线<wbr>（哪段<wbr>紧张、<wbr>哪段<wbr>舒缓、<wbr>哪段<wbr>留白），<wbr>到 Nomi 时间<wbr>轴后期<wbr>按<wbr>曲线<wbr>选配<wbr>或<wbr>整段<wbr>留白：</p>
 <table>
 <thead>
 <tr>
@@ -670,34 +670,34 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </thead>
 <tbody><tr>
 <td>开场/铺垫</td>
-<td>克制、留白</td>
-<td>少量氛围垫底，或纯环境声无 BGM</td>
+<td>克制、<wbr>留白</td>
+<td>少量<wbr>氛围<wbr>垫底，<wbr>或<wbr>纯环境声<wbr>无 BGM</td>
 </tr>
 <tr>
 <td>推进/悬疑</td>
-<td>低频脉动、渐强</td>
-<td>持续低音 + 逐渐加密的节奏</td>
+<td>低频<wbr>脉动、<wbr>渐<wbr>强</td>
+<td>持续<wbr>低音 + 逐渐<wbr>加密<wbr>的<wbr>节奏</td>
 </tr>
 <tr>
 <td>高潮/爆发</td>
-<td>满配、强节奏</td>
-<td>打击乐/弦乐齐上，与硬同步音效叠</td>
+<td>满配、<wbr>强节奏</td>
+<td>打击乐/弦乐齐上，<wbr>与<wbr>硬同步<wbr>音效叠</td>
 </tr>
 <tr>
 <td>收尾/落点</td>
-<td>回收主题、渐弱</td>
-<td>呼应开场动机，留一段安静收束</td>
+<td>回收<wbr>主题、<wbr>渐<wbr>弱</td>
+<td>呼应<wbr>开场<wbr>动机，<wbr>留一段<wbr>安静<wbr>收束</td>
 </tr>
 </tbody></table>
 <h2 id="声画同步">声画同步</h2>
 <ul>
-<li><strong>硬同步（Hard Sync）</strong> — 声音与动作精确对齐（拳到的瞬间听到撞击）。用于动作、打击、爆炸、门的开合、物体碰撞。</li>
-<li><strong>软同步（Soft Sync）</strong> — 情绪上匹配、不精确到帧。用于环境音随场景渐变、音乐跟随情绪起伏。</li>
-<li><strong>反向同步（Counter Sync）</strong> — 声音与画面情绪相反（画面暴力但声音安静，或画面安静但声音紧张）。制造不安、讽刺、超现实感——极强的叙事工具，慎用。</li>
+<li><strong>硬同步<wbr>（Hard Sync）</strong> — 声音<wbr>与<wbr>动作<wbr>精确<wbr>对<wbr>齐<wbr>（拳到<wbr>的<wbr>瞬间<wbr>听到<wbr>撞击）。<wbr>用于<wbr>动作、<wbr>打击、<wbr>爆炸、<wbr>门<wbr>的<wbr>开合、<wbr>物体<wbr>碰撞。</li>
+<li><strong>软同步<wbr>（Soft Sync）</strong> — 情绪<wbr>上<wbr>匹配、<wbr>不精确<wbr>到帧。<wbr>用于<wbr>环境<wbr>音<wbr>随场景<wbr>渐变、<wbr>音乐<wbr>跟随情绪<wbr>起伏。</li>
+<li><strong>反向<wbr>同步<wbr>（Counter Sync）</strong> — 声音<wbr>与<wbr>画面<wbr>情绪<wbr>相反<wbr>（画面<wbr>暴力<wbr>但<wbr>声音<wbr>安静，<wbr>或<wbr>画面<wbr>安静<wbr>但<wbr>声音<wbr>紧张）。<wbr>制造<wbr>不安、<wbr>讽刺、<wbr>超现实感——<wbr>极强<wbr>的<wbr>叙事<wbr>工具，<wbr>慎用。</li>
 </ul>
-<p><strong>沉默的使用</strong>：突然的寂静比任何声音都更有力量。用在震惊、顿悟、死亡、时间凝固。原则：寂静之前必须有声音（有对比才有效果），持续一般不超过 2-3 秒。</p>
-<h2 id="后期配音描述-给-nomi-时间轴音频轨用-不写进生成提示词">后期配音描述（给 Nomi 时间轴音频轨用，不写进生成提示词）</h2>
-<p>进了 Nomi 时间轴后，按三层给每段画面写配音说明：</p>
+<p><strong>沉默<wbr>的<wbr>使用</strong>：<wbr>突然<wbr>的<wbr>寂静<wbr>比<wbr>任何<wbr>声音<wbr>都<wbr>更有<wbr>力量。<wbr>用<wbr>在<wbr>震惊、<wbr>顿悟、<wbr>死亡、<wbr>时间<wbr>凝固。<wbr>原则：<wbr>寂静<wbr>之前<wbr>必须<wbr>有声音<wbr>（有<wbr>对比才有<wbr>效果），<wbr>持续<wbr>一般<wbr>不超过 2-3 秒。</p>
+<h2 id="后期配音描述-给-nomi-时间轴音频轨用-不写进生成提示词">后期配音<wbr>描述<wbr>（给 Nomi 时间<wbr>轴音频<wbr>轨用，<wbr>不写进生成<wbr>提示<wbr>词）</h2>
+<p>进<wbr>了 Nomi 时间<wbr>轴后，<wbr>按<wbr>三层给<wbr>每段<wbr>画面<wbr>写配音<wbr>说明：</p>
 <pre><code>底层：[场景声音签名的底层描述]
 环境：[中层间歇声音]
 动作音效：[前层动作声音，与画面动作对应]
@@ -707,22 +707,22 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 环境：远处偶尔传来门开合的沉闷声，走廊尽头有人说话的模糊回响。
 动作音效：角色A靴子踩金属地板的均匀脚步声——每步间隔约一秒。
 </code></pre>
-<h2 id="一句话收束">一句话收束</h2>
+<h2 id="一句话收束">一句话<wbr>收束</h2>
 <ul>
-<li>声音标签 / 场景签名 / 听觉记号都是<strong>规划参考 + 后期指导</strong>，全片保持一致，<strong>不进视频提示词</strong>。</li>
-<li>场景签名在首次出现该场景时建立；听觉记号与视觉母题并列规划。</li>
-<li>BGM 是后期独立工序，规划只给情绪曲线，落地在 Nomi 时间轴的音频轨。</li>
-<li>AI 视频生成对声音控制力有限——精确的声音设计更多是给 Nomi 后期的指导。</li>
+<li>声音<wbr>标签 / 场景签名 / 听觉<wbr>记号<wbr>都是<strong><wbr>规划<wbr>参考 + 后期<wbr>指导</strong>，<wbr>全片<wbr>保持<wbr>一致，<strong><wbr>不进视频<wbr>提示<wbr>词</strong>。</li>
+<li>场景签名<wbr>在<wbr>首次<wbr>出现<wbr>该<wbr>场景<wbr>时<wbr>建立；<wbr>听觉<wbr>记号<wbr>与<wbr>视觉<wbr>母题<wbr>并列<wbr>规划。</li>
+<li>BGM 是<wbr>后期<wbr>独立<wbr>工序，<wbr>规划<wbr>只<wbr>给<wbr>情绪<wbr>曲线，<wbr>落地<wbr>在 Nomi 时间轴<wbr>的<wbr>音频轨。</li>
+<li>AI 视频生成<wbr>对<wbr>声音<wbr>控制力<wbr>有限——<wbr>精确<wbr>的<wbr>声音<wbr>设计<wbr>更多<wbr>是<wbr>给 Nomi 后期<wbr>的<wbr>指导。</li>
 </ul>
 </article>
       <aside class="attribution" aria-label="出处">
   <dl>
-    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-sound/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-sound/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的<wbr>改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
   </dl>
-  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-sound" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
+  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-sound" target="_blank" rel="noreferrer">在 GitHub 看<wbr>原文件 ↗</a>
   
 </aside>
     </div>
@@ -730,15 +730,15 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同组<wbr>的<wbr>其他<wbr>技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">视频</p>
   <a class="card-frame" href="/skills/director-3dbox">
     
     <div class="card-body">
-      <h3>3D-BOX 预演</h3>
+      <h3>3D<wbr>-<wbr>BOX 预演</h3>
       
-      <p class="card-text">一句话搭白盒场景、走位和多镜机位，看实测预演、按名字改，满意后把预演当参考视频去出片。</p>
+      <p class="card-text">一句话<wbr>搭白<wbr>盒场景、<wbr>走位<wbr>和<wbr>多镜<wbr>机位，<wbr>看实测<wbr>预演、<wbr>按名字改，<wbr>满意后<wbr>把<wbr>预演<wbr>当<wbr>参考视频去<wbr>出片。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -751,7 +751,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>动作编排</h3>
       
-      <p class="card-text">非对抗性动作场景（跑酷/追逐/攀爬/特技/坠落）的动作编排知识——专业动作词汇、环境交互、动作节奏、FPV 追拍、身体力学约束、怎么把动作精确物理化地描述进视频提示词；Nomi 写动作戏 shot 时参考。</p>
+      <p class="card-text">非<wbr>对抗性动作场景<wbr>（跑酷/追逐/攀<wbr>爬/特技/坠落）<wbr>的<wbr>动作<wbr>编排<wbr>知识——<wbr>专业<wbr>动作<wbr>词汇、<wbr>环境<wbr>交互、<wbr>动作<wbr>节奏、<wbr>FPV 追拍、<wbr>身体<wbr>力学约束、<wbr>怎么<wbr>把<wbr>动作<wbr>精确物理化<wbr>地<wbr>描述<wbr>进视频<wbr>提示<wbr>词；<wbr>Nomi 写动作戏 shot 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -762,9 +762,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-art-design">
     <div class="card-media"><img src="/assets/library/director-art-design-640.webp" alt="服化道设计" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>服化道设计</h3>
+      <h3>服化道<wbr>设计</h3>
       
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。</p>
+      <p class="card-text">服化道——<wbr>设计「<wbr>人物<wbr>设定<wbr>图<wbr>」<wbr>与<wbr>「场景环境<wbr>图<wbr>」<wbr>的<wbr>生图<wbr>提示<wbr>词，<wbr>含顶部<wbr>「风格前<wbr>缀块<wbr>」<wbr>（摄影机/<wbr>胶片/调色<wbr>/画幅等烧<wbr>进<wbr>画面<wbr>的<wbr>统一<wbr>风格）<wbr>+ 生图 avoid<wbr>（多指/<wbr>文字<wbr>水印/穿帮等）<wbr>+ identity DNA<wbr>（角色<wbr>跨图<wbr>一致<wbr>的<wbr>关键特征<wbr>锁定）。<wbr>Nomi 为<wbr>角色<wbr>/场景<wbr>等视觉 anchor<wbr>（`carrier: visual`）<wbr>生成<wbr>参考图、<wbr>写它的<wbr>生图 prompt 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -775,9 +775,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-cinematography">
     <div class="card-media"><img src="/assets/library/director-cinematography-640.webp" alt="镜头语言" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>镜头语言</h3>
+      <h3>镜头<wbr>语言</h3>
       
-      <p class="card-text">镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。</p>
+      <p class="card-text">镜头<wbr>语言<wbr>与<wbr>摄影技法方法论——<wbr>统一景<wbr>别体系/构图<wbr>规则<wbr>/<wbr>运镜<wbr>的<wbr>情绪<wbr>语言/<wbr>打光<wbr>方案/景深控制/色<wbr>温光源/镜头特性，<wbr>以及<wbr>这些<wbr>怎么<wbr>翻译<wbr>成视频<wbr>提示<wbr>词<wbr>该<wbr>怎么<wbr>写。<wbr>Nomi 拆镜头<wbr>或<wbr>写视频 shot 的 prompt 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -788,9 +788,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-consistency">
     <div class="card-media"><img src="/assets/library/director-consistency-640.webp" alt="跨镜一致性" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>跨镜一致性</h3>
+      <h3>跨镜<wbr>一致性</h3>
       
-      <p class="card-text">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。</p>
+      <p class="card-text">治 AI 视频多<wbr>镜头<wbr>「同<wbr>角色<wbr>换脸 / 同道具换形 / 同场景换景」<wbr>三大<wbr>顽疾<wbr>的<wbr>方法论——<wbr>五维<wbr>一致性<wbr>检查、<wbr>参考图<wbr>锚定、<wbr>场内<wbr>状态表、<wbr>段间<wbr>承接。<wbr>Nomi 拆镜头<wbr>与<wbr>跨镜<wbr>生成时<wbr>参考：<wbr>把<wbr>每个<wbr>跨<wbr>镜元素落成画布 anchor 节点<wbr>（角色<wbr>/场景/道具/<wbr>风格），<wbr>镜头<wbr>用 anchorIds 引用、<wbr>系统<wbr>连<wbr>参考边，<wbr>段间<wbr>用<wbr>首尾帧<wbr>承接。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -801,9 +801,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-guzhuang">
     <div class="card-media"><img src="/assets/library/director-guzhuang-640.webp" alt="古装形制" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>古装形制</h3>
+      <h3>古装<wbr>形制</h3>
       
-      <p class="card-text">中国古装题材形制知识——服饰造型(朝代/身份/发冠/妆容/色彩等级)、建筑形制(屋顶等级/开间/斗拱/院落/衙门公堂)、礼仪调度、穿帮自检，以及古装参考图/视频提示词要点(古匾汉字放开、现代穿帮 avoid)；Nomi 做古装短片/微短剧时参考。</p>
+      <p class="card-text">中国<wbr>古<wbr>装题材形制<wbr>知识——<wbr>服饰<wbr>造型<wbr>(朝代/身份/发冠/妆容/色彩<wbr>等级)、<wbr>建筑形制<wbr>(屋顶<wbr>等级/<wbr>开间/斗拱/院落/衙门<wbr>公堂)、<wbr>礼仪<wbr>调度、<wbr>穿帮<wbr>自检，<wbr>以及<wbr>古装<wbr>参考图<wbr>/视频<wbr>提示<wbr>词<wbr>要点<wbr>(古匾<wbr>汉字<wbr>放开、<wbr>现代穿帮 avoid)；<wbr>Nomi 做<wbr>古装<wbr>短片/微短剧时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -814,10 +814,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -827,12 +827,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -844,23 +844,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

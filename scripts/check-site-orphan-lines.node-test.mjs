@@ -4,6 +4,9 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { probeOrphanLines } from './lib/orphanLineProbe.mjs'
+import { midWordHits } from './lib/phraseBreakJudge.mjs'
+import { phraseBoundaries } from '../electron/shared/phraseBoundaries.mjs'
+import { phraseBreakHtml } from './marketing/phrase-breaks.mjs'
 import { applyAllowlist, isListedOnly, measureSite } from './check-site-orphan-lines.mjs'
 
 const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../marketing')
@@ -46,4 +49,69 @@ test('正例 2：同一句话、同一宽度，balance 之后不红；一段本�
 
 test('白名单：没有对应违例的条目判过期', () => {
   assert.deepEqual(applyAllowlist([], { 'a|1|p.x|y': '理由理由理由理由理由理由' }).stale, ['a|1|p.x|y'])
+})
+
+// 词中间断行（第 2 轮）：修复前 balance 在中文每个字之间都能断，把「中断」「导演台」拆到两行。
+async function probeBreaks(html, width, fixed) {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    const body = fixed ? phraseBreakHtml(html) : html
+    const style = `margin:0;width:${width}px;text-wrap:balance;${fixed ? 'word-break:keep-all;overflow-wrap:break-word' : ''}`
+    await page.setContent(`<body style="margin:0;font:13px/20px 'PingFang SC','Noto Sans CJK SC',sans-serif"><div style="${style}">${body}</div></body>`)
+    return midWordHits(await page.evaluate(probeOrphanLines, 'breaks'))
+  } finally {
+    await browser.close()
+  }
+}
+const UPDATE = '<p>还有任务在跑，现在重启会中断它们。退出 Nomi 时会自动装好。</p>'
+const LINKED = '<p>把全景 / 泼溅节点连到导演台节点，它们会出现在这里</p>'
+const HOME = '<p>填上地址和 Key 就能接。</p>'
+
+test('词边界：「中断」「节点」「导演台」「火山方舟」不是断点（BudouX 与 ICU 词典取交集）', () => {
+  const cuts = (text) => [...phraseBoundaries(text)].map((k) => `${text.slice(0, k)}|${text.slice(k)}`)
+  assert.ok(!cuts('现在重启会中断它们').some((cut) => /中\|断/.test(cut)))
+  assert.ok(!cuts('连到导演台节点').some((cut) => /导演\|台|节\|点|导\|演/.test(cut)))
+  assert.ok(!cuts('火山方舟可接').some((cut) => /火山\|方舟|火\|山/.test(cut)))
+})
+
+test('反例 3：更新提醒那句、导演台那句，不处理时 balance 把词拆开 → 红', async () => {
+  assert.ok((await probeBreaks(UPDATE, 220, false)).length >= 1, '更新提醒句修复前应当量出断词')
+  assert.ok((await probeBreaks(LINKED, 200, false)).length >= 1, '导演台句修复前应当量出断词')
+})
+
+test('正例 3：同两句经生成阶段处理（<wbr> + keep-all），不断词；首页「填上地址和 Key 就能接」始终绿', async () => {
+  for (const width of [160, 200, 220, 260, 300]) {
+    assert.deepEqual(await probeBreaks(UPDATE, width, true), [], `更新提醒句 ${width}px`)
+    assert.deepEqual(await probeBreaks(LINKED, width, true), [], `导演台句 ${width}px`)
+    assert.deepEqual(await probeBreaks(HOME, width, true), [], `首页句 ${width}px`)
+  }
+})
+
+test('「·」元数据行：只能在分隔符处断行，项内不拆（模型卡「可接 Kie.ai」「火山方舟」「Volcano Engine Ark」）', async () => {
+  const row = '<p>5–15 秒 · 4K · 有声音 · 可接 Kie.ai · 火山方舟 · Volcano Engine Ark</p>'
+  for (const width of [120, 160, 200]) {
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage()
+      await page.setContent(`<body style="margin:0;font:13px/20px 'PingFang SC',sans-serif"><div style="width:${width}px;text-wrap:balance;word-break:keep-all;overflow-wrap:break-word">${phraseBreakHtml(row)}</div></body>`)
+      const lines = await page.evaluate(() => {
+        const node = document.querySelector('p').firstChild
+        const out = []
+        let last = null
+        let cur = ''
+        const range = document.createRange()
+        for (let i = 0; i < node.length; i += 1) {
+          range.setStart(node, i); range.setEnd(node, i + 1)
+          const top = Math.round(range.getBoundingClientRect().top)
+          if (last !== null && top !== last) { out.push(cur); cur = '' }
+          last = top; cur += node.data[i]
+        }
+        return [...out, cur]
+      })
+      for (const item of ['可接\u00a0Kie.ai', '火山方舟', 'Volcano\u00a0Engine\u00a0Ark']) assert.ok(lines.some((line) => line.includes(item)), `${width}px：「${item}」被拆开：${JSON.stringify(lines)}`)
+    } finally {
+      await browser.close()
+    }
+  }
 })

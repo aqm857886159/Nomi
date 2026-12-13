@@ -10,6 +10,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import React, { type JSX } from 'react'
+import { PhraseText } from '../../../../../../design'
 import { useTranslation } from 'react-i18next'
 import { hostedAssetUrl, importWorkbenchLocalAssetFile } from '../../../../../api/assetUploadApi'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../../../../project/projectCanvasReadSurface'
@@ -381,7 +382,7 @@ export function AssetsTab(): JSX.Element {
       <div className="min-h-0 flex-1 overflow-auto px-2 py-1">
         <div className="mb-1">
           <FolderHeader label={t('director.assets.folder.linked')} folded={!q && folded.has('linked')} onToggle={() => toggleFold('linked')} actions={<IconLink size={12} stroke={2} className="text-nomi-ink-40" />} />
-          {q || !folded.has('linked') ? (linkedVisible.length ? linkedVisible.map(renderLinked) : <div className="py-1 pl-6 text-micro text-nomi-ink-40">{t('director.assets.linkedEmpty')}</div>) : null}
+          {q || !folded.has('linked') ? (linkedVisible.length ? linkedVisible.map(renderLinked) : <div className="py-1 pl-6 text-micro text-nomi-ink-40"><PhraseText>{t('director.assets.linkedEmpty')}</PhraseText></div>) : null}
         </div>
         {uploadsVisible ? (
           <div className="mb-1" {...dropProps(null)}>

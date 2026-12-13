@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -513,14 +513,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -528,7 +528,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models/imagen-4-ultra" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -538,83 +538,83 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-hero" data-board="model.hero">
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
-      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片模型</a></li><li><span aria-current="page">Imagen 4 Ultra</span></li></ol></nav>
-      <p class="mp-maker-line">图片 · 谷歌 DeepMind · 2025-08-15</p>
+      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片<wbr>模型</a></li><li><span aria-current="page">Imagen 4 Ultra</span></li></ol></nav>
+      <p class="mp-maker-line">图片 · 谷歌 DeepMind · 2025-08-15</p>
     </div>
     <h1 class="mp-h1">Imagen 4 Ultra</h1>
-    <p class="mp-lede">Imagen 4 的高质量档，细节和指令遵循最强，适合对画质要求高的场景。</p>
+    <p class="mp-lede">Imagen 4 的<wbr>高质量<wbr>档，<wbr>细节<wbr>和<wbr>指令<wbr>遵循<wbr>最强，<wbr>适合<wbr>对<wbr>画质<wbr>要求高<wbr>的<wbr>场景。</p>
     
     <div class="mp-actions" data-board="model.hero-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
+      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费<wbr>下载 Nomi</a>
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
-      <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
+      <a class="mp-pill is-quiet" href="#prompts">抄<wbr>一条<wbr>提示<wbr>词</a>
     </div>
-    <p class="mp-hero-note">用你自己的 Kie.ai Key，Nomi 不加价</p>
+    <p class="mp-hero-note">用<wbr>你<wbr>自己<wbr>的 Kie.ai Key，<wbr>Nomi 不加价</p>
   </div>
   <figure class="mp-herofig" data-board="model.hero-work">
-  <div class="mp-player-box is-hero" data-official-player="youtube"><lite-youtube videoid="UB8XU2kE-VE" playlabel="播放: Google Gemini’s Imagen Ultra 4 Blew My Mind. Posters, Business Ads &amp; Storybooks for work in Minutes!" params="rel=0"></lite-youtube><span class="mp-yt-badge is-hero" aria-hidden="true">YouTube · 2.9 万播放</span></div>
+  <div class="mp-player-box is-hero" data-official-player="youtube"><lite-youtube videoid="UB8XU2kE-VE" playlabel="播放: Google Gemini’s Imagen Ultra 4 Blew My Mind. Posters, Business Ads &amp; Storybooks for work in Minutes!" params="rel=0"></lite-youtube><span class="mp-yt-badge is-hero" aria-hidden="true">YouTube · 2.9 万播放</span></div>
   <figcaption class="mp-herocap">
     <span class="mp-work-title">Google Gemini’s Imagen Ultra 4 Blew My Mind. Posters, Business Ads &amp; Storybooks for work in Minutes!</span>
-    <span class="mp-work-meta">Joshua Cleopas · 2.9 万播放 · 08-29 · <a href="https://www.youtube.com/watch?v=UB8XU2kE-VE" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
+    <span class="mp-work-meta">Joshua Cleopas · 2.9 万播放 · 08-29 · <a href="https://www.youtube.com/watch?v=UB8XU2kE-VE" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
   </figcaption>
 </figure>
 </section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家的作品</a><a href="#prompts">提示词</a><a href="#details">详细介绍</a></nav>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家<wbr>的<wbr>作品</a><a href="#prompts"><wbr>提示<wbr>词</a><a href="#details"><wbr>详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
-  <div class="mp-sec-head"><h2 id="cases">大家用它做了什么</h2></div>
+  <div class="mp-sec-head"><h2 id="cases">大家<wbr>用<wbr>它<wbr>做了<wbr>什么</h2></div>
   <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="Azwg982tpvM" playlabel="播放: Google Imagen 4 – Stunning AI Images IN SECONDS! Full Test vs Midjourney &amp; ChatGPT Image Generator" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Google Imagen 4 – Stunning AI Images IN SECONDS! Full Test vs Midjourney &amp; ChatGPT Image Generator</p>
-  <p class="mp-work-meta">Critical Creator · 1.2 万播放 · 05-26 · <a href="https://www.youtube.com/watch?v=Azwg982tpvM" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Critical Creator · 1.2 万播放 · 05-26 · <a href="https://www.youtube.com/watch?v=Azwg982tpvM" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="_-FgcOdzivg" playlabel="播放: Google Imagen 4: Crea imágenes Impresionantes con IA en segundos" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Google Imagen 4: Crea imágenes Impresionantes con IA en segundos</p>
-  <p class="mp-work-meta">DropCoding · 6,186 播放 · 05-24 · <a href="https://www.youtube.com/watch?v=_-FgcOdzivg" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">DropCoding · 6,186 播放 · 05-24 · <a href="https://www.youtube.com/watch?v=_-FgcOdzivg" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="nhGY81AI5Vw" playlabel="播放: Imagen 4: Google&#39;s Latest AI Image Generation Model" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Imagen 4: Google's Latest AI Image Generation Model</p>
-  <p class="mp-work-meta">Excelerator · 5,562 播放 · 05-27 · <a href="https://www.youtube.com/watch?v=nhGY81AI5Vw" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Excelerator · 5,562 播放 · 05-27 · <a href="https://www.youtube.com/watch?v=nhGY81AI5Vw" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="sgsPTid7ARY" playlabel="播放: How to Create CRISP Images with Imagen 4 for FREE with Your Google Account" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">How to Create CRISP Images with Imagen 4 for FREE with Your Google Account</p>
-  <p class="mp-work-meta">AsapGuide · 4,869 播放 · 10-25 · <a href="https://www.youtube.com/watch?v=sgsPTid7ARY" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">AsapGuide · 4,869 播放 · 10-25 · <a href="https://www.youtube.com/watch?v=sgsPTid7ARY" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="eaRvOTKIYdo" playlabel="播放: Google Imagen 4: Lo MEJOR en Generación de Imágenes con IA (Ejemplos Reales)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Google Imagen 4: Lo MEJOR en Generación de Imágenes con IA (Ejemplos Reales)</p>
-  <p class="mp-work-meta">David Zamora · 4,436 播放 · 05-25 · <a href="https://www.youtube.com/watch?v=eaRvOTKIYdo" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">David Zamora · 4,436 播放 · 05-25 · <a href="https://www.youtube.com/watch?v=eaRvOTKIYdo" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="ORvFgLCZjzk" playlabel="播放: أقوى نموذج صور من جوجل نزل مجانًا Imagen 4 Ultra … وبيقدّم نتائج خيالية!" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">أقوى نموذج صور من جوجل نزل مجانًا Imagen 4 Ultra … وبيقدّم نتائج خيالية!</p>
-  <p class="mp-work-meta">كل يوم موقع جديد · 2,092 播放 · 06-26 · <a href="https://www.youtube.com/watch?v=ORvFgLCZjzk" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">كل يوم موقع جديد · 2,092 播放 · 06-26 · <a href="https://www.youtube.com/watch?v=ORvFgLCZjzk" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="_nCQs0P_ZwE" playlabel="播放: Google AI: Imagen 4 vs Imagen 3 Showdown on Whisk" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Google AI: Imagen 4 vs Imagen 3 Showdown on Whisk</p>
-  <p class="mp-work-meta">Desire · 724 播放 · 06-03 · <a href="https://www.youtube.com/watch?v=_nCQs0P_ZwE" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Desire · 724 播放 · 06-03 · <a href="https://www.youtube.com/watch?v=_nCQs0P_ZwE" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article></div>
   
-  <p class="mp-sec-foot">作品归原作者，在页面里用各平台官方播放器直接播，Nomi 不转存；热度读于 2026-12-12。所在网络打不开某个平台时，那一格显示原帖文字和链接。</p>
+  <p class="mp-sec-foot">作品<wbr>归原作者，<wbr>在<wbr>页面<wbr>里<wbr>用<wbr>各平台官方播放器直接播，<wbr>Nomi 不转存；<wbr>热度读于 2026-12-<wbr>12。<wbr>所在<wbr>网络<wbr>打不开<wbr>某个<wbr>平台<wbr>时，<wbr>那一格<wbr>显示<wbr>原帖<wbr>文字<wbr>和<wbr>链接。</p>
 </section>
 <section class="mp-sec" aria-labelledby="prompts" data-board="model.prompts">
   
   <div class="mp-two-col">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
-      <ul class="mp-tips-list"><li><span class="mp-tip-lead">按"主体 + 场景 + 风格"三段来写</span><span class="mp-tip-desc">先说清楚画面里是什么、放在什么背景/环境里，再说想要的艺术风格。</span></li><li><span class="mp-tip-lead">质量加分词可以多用一点</span><span class="mp-tip-desc">既然选了 Ultra，"高质量""4K""HDR""专业摄影"这类词能更好发挥它的强项。</span></li><li><span class="mp-tip-lead">摄影相关的词直接写进去</span><span class="mp-tip-desc">景别、光线方向、镜头类型（微距/广角/35mm）、背景虚化都能直接指定。</span></li><li><span class="mp-tip-lead">排除项直接说排除什么</span><span class="mp-tip-desc">比如"排除：墙面、边框"，而不是"不要墙面"。</span></li><li><span class="mp-tip-lead">图里的文字控制在 25 个字符以内</span><span class="mp-tip-desc">字数太多容易画不清楚。</span></li></ul>
+      <div class="mp-sec-head"><h2 id="prompts">提示<wbr>词<wbr>怎么<wbr>写</h2></div>
+      <ul class="mp-tips-list"><li><span class="mp-tip-lead">按"主体 + 场景 + 风格"<wbr>三段<wbr>来写</span><span class="mp-tip-desc">先<wbr>说清楚<wbr>画面<wbr>里<wbr>是<wbr>什么、<wbr>放在<wbr>什么<wbr>背景/环境<wbr>里，<wbr>再说<wbr>想要<wbr>的<wbr>艺术<wbr>风格。</span></li><li><span class="mp-tip-lead">质量<wbr>加分词<wbr>可以<wbr>多用<wbr>一点</span><span class="mp-tip-desc"><wbr>既然选<wbr>了 Ultra，<wbr>"高质量<wbr>""4K""HDR""<wbr>专业<wbr>摄影"<wbr>这类词<wbr>能<wbr>更好<wbr>发挥<wbr>它的<wbr>强项。</span></li><li><span class="mp-tip-lead">摄影<wbr>相关<wbr>的<wbr>词直接<wbr>写进去</span><span class="mp-tip-desc"><wbr>景别、<wbr>光线<wbr>方向、<wbr>镜头<wbr>类型<wbr>（微距/广角/35mm）、<wbr>背景<wbr>虚化<wbr>都能<wbr>直接<wbr>指定。</span></li><li><span class="mp-tip-lead">排除项直接<wbr>说<wbr>排除<wbr>什么</span><span class="mp-tip-desc"><wbr>比如"<wbr>排除：<wbr>墙面、<wbr>边框"，<wbr>而不是<wbr>"不要<wbr>墙面"。</span></li><li><span class="mp-tip-lead">图<wbr>里<wbr>的<wbr>文字<wbr>控制<wbr>在 25 个<wbr>字符<wbr>以内</span><span class="mp-tip-desc">字数<wbr>太多<wbr>容易画<wbr>不清楚。</span></li></ul>
     </div>
     <div class="mp-col-stack">
       <div class="mp-prompt-card">
-  <p class="mp-prompt-title">可直接套用的提示词模板 <span class="mp-prompt-meta">· 文生图</span></p>
+  <p class="mp-prompt-title">可直接套用<wbr>的<wbr>提示<wbr>词模板 <span class="mp-prompt-meta">· 文生<wbr>图</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-imagen-4-ultra-1">一款机械腕表的产品摄影，高质量，4K，HDR，专业摄影棚打光，冷色调戏剧性光线，微距镜头，
 突出表盘齿轮细节，背景虚化。1:1。排除：人物、手、文字。</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-imagen-4-ultra-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-imagen-4-ultra-1"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
       
@@ -623,51 +623,51 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="mp-sec" aria-labelledby="cautions"><div class="mp-caution-col is-standalone" data-board="model.cautions">
   <div class="mp-sec-head"><h2 id="cautions">要注意</h2></div>
-  <ul class="mp-caution-list"><li>纯文生图，不支持改图：接口里没有参考图/输入图字段，不能拿一张已有的图去编辑或参考。</li><li>图里的文字建议不超过 25 个字符：官方指南建议控制在这个长度以内，太长容易画不清楚。</li><li>速度不是它的强项：官方把它定位成质量优先的档位，追求出图速度、大批量任务的场景更适合用 Fast 档。</li></ul>
+  <ul class="mp-caution-list"><li>纯文生<wbr>图，<wbr>不<wbr>支持<wbr>改图：<wbr>接口<wbr>里<wbr>没有<wbr>参考<wbr>图/输入<wbr>图<wbr>字段，<wbr>不能<wbr>拿<wbr>一张<wbr>已有<wbr>的<wbr>图去<wbr>编辑<wbr>或<wbr>参考。</li><li>图<wbr>里<wbr>的<wbr>文字<wbr>建议<wbr>不超过 25 个<wbr>字符：<wbr>官方指南<wbr>建议<wbr>控制<wbr>在<wbr>这个<wbr>长度<wbr>以内，<wbr>太长容易画<wbr>不清楚。</li><li>速度<wbr>不是<wbr>它的<wbr>强项：<wbr>官方把<wbr>它<wbr>定位<wbr>成质量<wbr>优先<wbr>的<wbr>档位，<wbr>追求<wbr>出图<wbr>速度、<wbr>大批量<wbr>任务<wbr>的<wbr>场景<wbr>更<wbr>适合<wbr>用 Fast 档。</li></ul>
 </div></section>
 <section class="mp-sec" aria-labelledby="details" data-board="model.details">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <details class="mp-details-box">
-    <summary><span id="details">详细介绍（完整参数表与使用说明）</span></summary>
+    <summary><span id="details">详细介绍<wbr>（完整<wbr>参数表<wbr>与<wbr>使用<wbr>说明）</span></summary>
     <div class="mp-details-body">
       <div>
-        <p class="spec-head">在 Nomi 里能用的能力</p>
-        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生图</span></dd></div><div><dt>画幅</dt><dd><span>自适应</span><span>1:1</span><span>16:9</span><span>9:16</span><span>3:4</span><span>4:3</span></dd></div><div><dt>哪几家能接</dt><dd><span>Kie.ai</span></dd></div></dl>
-        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+        <p class="spec-head">在 Nomi 里<wbr>能用<wbr>的<wbr>能力</p>
+        <dl class="spec-rows"><div><dt>能<wbr>做</dt><dd><span>文生<wbr>图</span></dd></div><div><dt>画幅</dt><dd><span>自适应</span><span><wbr>1:<wbr>1</span><span>16:<wbr>9</span><span>9:<wbr>16</span><span>3:<wbr>4</span><span>4:<wbr>3</span></dd></div><div><dt>哪<wbr>几家<wbr>能<wbr>接</dt><dd><span>Kie.ai</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已<wbr>接入<wbr>的<wbr>几家<wbr>取<wbr>并集；<wbr>各家<wbr>支持<wbr>的<wbr>清晰度<wbr>和<wbr>参数<wbr>不完全<wbr>一样，<wbr>以软件<wbr>里<wbr>模型框<wbr>显示<wbr>的<wbr>为准。</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="新在哪">新在哪</h2>
+          <h2 id="新在哪">新<wbr>在<wbr>哪</h2>
 <ul>
-<li><strong>Imagen 4 系列里的&quot;高质量&quot;档</strong>：2025-08-15 随 Imagen 4 全系正式开放一起上线，官方定位是细节和指令遵循能力最强的一档，为高要求场景设计。</li>
-<li><strong>分辨率、文字渲染都比上一代 Imagen 3 有提升</strong>：支持到 2K 分辨率，文字渲染有明显改善。</li>
-<li><strong>官方点名推荐它做进阶场景</strong>：Vertex AI 文档写默认建议先用 Gemini 生图，画质、质感、品牌 / logo / 版式这类进阶需求再选 Imagen 4 Ultra。</li>
-<li><strong>比例覆盖社交、广告、电视等常见场景</strong>：1:1、16:9、9:16、3:4、4:3 五种比例，默认 1:1。</li>
+<li><strong>Imagen 4 系列里<wbr>的<wbr>&quot;高<wbr>质量<wbr>&quot;档</strong>：<wbr>2025-08-15 随 Imagen 4 全系<wbr>正式<wbr>开放<wbr>一起<wbr>上线，<wbr>官方定位<wbr>是<wbr>细节<wbr>和<wbr>指令<wbr>遵循能力<wbr>最强<wbr>的<wbr>一档，<wbr>为高<wbr>要求场景<wbr>设计。</li>
+<li><strong>分辨率、<wbr>文字<wbr>渲染<wbr>都<wbr>比上<wbr>一代 Imagen 3 有<wbr>提升</strong>：<wbr>支持到 2K 分辨率，<wbr>文字<wbr>渲染有<wbr>明显<wbr>改善。</li>
+<li><strong>官方点名推荐<wbr>它<wbr>做进<wbr>阶场景</strong>：<wbr>Vertex AI 文档<wbr>写默认<wbr>建议<wbr>先用 Gemini 生图，<wbr>画质、<wbr>质感、<wbr>品牌 / logo / 版式<wbr>这类进阶<wbr>需求<wbr>再选 Imagen 4 Ultra。</li>
+<li><strong>比例覆盖<wbr>社交、<wbr>广告、<wbr>电视<wbr>等常见场景</strong>：<wbr>1:1、<wbr>16<wbr>:9、<wbr>9:<wbr>16、<wbr>3:<wbr>4、<wbr>4:<wbr>3 五种<wbr>比例，<wbr>默认 1:1。</li>
 </ul>
-<h2 id="适合做什么">适合做什么</h2>
+<h2 id="适合做什么">适合<wbr>做<wbr>什么</h2>
 <ul>
-<li>对画质、细节、指令遵循程度要求最高的场景：官方明确把它推荐给这类&quot;进阶用例&quot;。</li>
-<li>品牌视觉、Logo、版式设计这类静态、构图规整、容不得瑕疵的素材。</li>
-<li>需要精确文字排版的场景（比如海报标语），但文字长度不宜太长。</li>
+<li>对<wbr>画质、<wbr>细节、<wbr>指令<wbr>遵循程度<wbr>要求<wbr>最高<wbr>的<wbr>场景：<wbr>官方明确<wbr>把<wbr>它<wbr>推荐<wbr>给<wbr>这类&quot;进阶用例&quot;。</li>
+<li>品牌<wbr>视觉、<wbr>Logo、<wbr>版式<wbr>设计<wbr>这类<wbr>静态、<wbr>构图<wbr>规整、<wbr>容不得<wbr>瑕疵<wbr>的<wbr>素材。</li>
+<li>需要<wbr>精确<wbr>文字<wbr>排版<wbr>的<wbr>场景<wbr>（比如海报<wbr>标语），<wbr>但<wbr>文字<wbr>长度<wbr>不宜<wbr>太长。</li>
 </ul>
-<h2 id="提示词要点">提示词要点</h2>
+<h2 id="提示词要点">提示<wbr>词<wbr>要点</h2>
 <ul>
-<li><strong>按&quot;主体 + 场景 + 风格&quot;三段来写</strong>：先说清楚画面里是什么、放在什么背景/环境里，再说想要的艺术风格。</li>
-<li><strong>质量加分词可以多用一点</strong>：既然选了 Ultra，&quot;高质量&quot;&quot;4K&quot;&quot;HDR&quot;&quot;专业摄影&quot;这类词能更好发挥它的强项。</li>
-<li><strong>摄影相关的词直接写进去</strong>：景别、光线方向、镜头类型（微距/广角/35mm）、背景虚化都能直接指定。</li>
-<li><strong>排除项直接说排除什么</strong>：比如&quot;排除：墙面、边框&quot;，而不是&quot;不要墙面&quot;。</li>
-<li><strong>图里的文字控制在 25 个字符以内</strong>：字数太多容易画不清楚。</li>
-<li><strong>想要某种画风就具体点名</strong>：点到具体艺术流派（印象派、文艺复兴、波普艺术）比笼统形容词更稳定。</li>
+<li><strong>按&quot;主体 + 场景 + 风格&quot;<wbr>三段<wbr>来<wbr>写</strong>：<wbr>先<wbr>说清楚<wbr>画面<wbr>里<wbr>是<wbr>什么、<wbr>放在<wbr>什么<wbr>背景/环境<wbr>里，<wbr>再说<wbr>想要<wbr>的<wbr>艺术<wbr>风格。</li>
+<li><strong>质量<wbr>加分词<wbr>可以<wbr>多用<wbr>一点</strong>：<wbr>既然选<wbr>了 Ultra，<wbr>&quot;高质量<wbr>&quot;&quot;4K&quot;&quot;HDR&quot;&quot;<wbr>专业<wbr>摄影&quot;<wbr>这类词<wbr>能<wbr>更好<wbr>发挥<wbr>它的<wbr>强项。</li>
+<li><strong>摄影<wbr>相关<wbr>的<wbr>词直接<wbr>写<wbr>进去</strong>：<wbr>景别、<wbr>光线<wbr>方向、<wbr>镜头<wbr>类型<wbr>（微距/广角/35mm）、<wbr>背景<wbr>虚化<wbr>都能<wbr>直接<wbr>指定。</li>
+<li><strong>排除项直接<wbr>说<wbr>排除<wbr>什么</strong>：<wbr>比如&quot;<wbr>排除：<wbr>墙面、<wbr>边框&quot;，<wbr>而不是<wbr>&quot;不要<wbr>墙面&quot;。</li>
+<li><strong>图<wbr>里<wbr>的<wbr>文字<wbr>控制<wbr>在 25 个<wbr>字符<wbr>以内</strong>：<wbr>字数<wbr>太多<wbr>容易画<wbr>不清楚。</li>
+<li><strong>想要<wbr>某种<wbr>画风<wbr>就<wbr>具体<wbr>点<wbr>名</strong>：<wbr>点到<wbr>具体<wbr>艺术流派<wbr>（印象派、<wbr>文艺<wbr>复兴、<wbr>波普艺术）<wbr>比笼统形容词<wbr>更<wbr>稳定。</li>
 </ul>
 <pre><code class="language-text">一款机械腕表的产品摄影，高质量，4K，HDR，专业摄影棚打光，冷色调戏剧性光线，微距镜头，
 突出表盘齿轮细节，背景虚化。1:1。排除：人物、手、文字。
 </code></pre>
 <h2 id="已知限制">已知限制</h2>
 <ul>
-<li><strong>纯文生图，不支持改图</strong>：接口里没有参考图/输入图字段，不能拿一张已有的图去编辑或参考。</li>
-<li><strong>图里的文字建议不超过 25 个字符</strong>：官方指南建议控制在这个长度以内，太长容易画不清楚。</li>
-<li><strong>速度不是它的强项</strong>：官方把它定位成质量优先的档位，追求出图速度、大批量任务的场景更适合用 Fast 档。</li>
+<li><strong>纯文生<wbr>图，<wbr>不<wbr>支持<wbr>改图</strong>：<wbr>接口<wbr>里<wbr>没有<wbr>参考<wbr>图/输入<wbr>图<wbr>字段，<wbr>不能<wbr>拿<wbr>一张<wbr>已有<wbr>的<wbr>图去<wbr>编辑<wbr>或<wbr>参考。</li>
+<li><strong>图<wbr>里<wbr>的<wbr>文字<wbr>建议<wbr>不超过 25 个<wbr>字符</strong>：<wbr>官方指南<wbr>建议<wbr>控制<wbr>在<wbr>这个<wbr>长度<wbr>以内，<wbr>太长容易画<wbr>不清楚。</li>
+<li><strong>速度<wbr>不是<wbr>它的<wbr>强项</strong>：<wbr>官方把<wbr>它<wbr>定位<wbr>成质量<wbr>优先<wbr>的<wbr>档位，<wbr>追求<wbr>出图<wbr>速度、<wbr>大批量<wbr>任务<wbr>的<wbr>场景<wbr>更<wbr>适合<wbr>用 Fast 档。</li>
 </ul>
 
         </article>
@@ -679,8 +679,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
   <div class="mp-band-inner">
     <div class="mp-band-copy">
-      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里用 Imagen 4 Ultra 做一条片子</h2>
-      <p class="mp-band-sub">下载 → 填 Kie.ai Key → 在画布里选 Imagen 4 Ultra。开源，不收订阅费。</p>
+      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里<wbr>用 Imagen 4 Ultra 做一条<wbr>片子</h2>
+      <p class="mp-band-sub">下载 → 填 Kie.ai Key → 在<wbr>画布<wbr>里<wbr>选 Imagen 4 Ultra。<wbr>开源，<wbr>不收订阅费。</p>
     </div>
     <div class="mp-band-actions">
       <a class="mp-pill is-primary" data-download-nomi href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 macOS 版</a>
@@ -688,10 +688,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://developers.googleblog.com/announcing-imagen-4-fast-and-imagen-4-family-generally-available-in-the-gemini-api/" target="_blank" rel="noreferrer">官方公告：Imagen 4 Fast 上线 + Imagen 4 全系正式开放（Google Developers Blog，2025-08-15）</a> · <a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/overview" target="_blank" rel="noreferrer">Imagen 4 概览（Google Cloud Vertex AI 官方文档）</a> · <a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/generate-images" target="_blank" rel="noreferrer">Imagen 生成图像参数文档（Google Cloud Vertex AI 官方文档）</a> · <a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/img-gen-prompt-guide" target="_blank" rel="noreferrer">Imagen 提示词与图像属性指南（Google Cloud Vertex AI 官方文档）</a> · <a href="https://docs.kie.ai/market/google/imagen4-ultra.md" target="_blank" rel="noreferrer">Imagen 4 Ultra 接口文档（Kie.ai）</a> · 各作品原帖。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处<wbr>（核对于 2026-12-12）：<a href="https://developers.googleblog.com/announcing-imagen-4-fast-and-imagen-4-family-generally-available-in-the-gemini-api/" target="_blank" rel="noreferrer"><wbr>官方<wbr>公告：<wbr>Imagen 4 Fast 上线 + Imagen 4 全系<wbr>正式<wbr>开放<wbr>（Google Developers Blog，<wbr>2025-08-15）</a> · <a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/overview" target="_blank" rel="noreferrer">Imagen 4 概览<wbr>（Google Cloud Vertex AI 官方文档）</a> · <a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/generate-images" target="_blank" rel="noreferrer">Imagen 生成图像<wbr>参数<wbr>文档<wbr>（Google Cloud Vertex AI 官方文档）</a> · <a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/img-gen-prompt-guide" target="_blank" rel="noreferrer">Imagen 提示<wbr>词<wbr>与<wbr>图像<wbr>属性<wbr>指南<wbr>（Google Cloud Vertex AI 官方文档）</a> · <a href="https://docs.kie.ai/market/google/imagen4-ultra.md" target="_blank" rel="noreferrer">Imagen 4 Ultra 接口文档<wbr>（Kie.ai）</a> · 各作品原帖。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
-  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>
+  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费<wbr>下载</a>
   <a class="mp-phone-gh" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
 </div>
 </main>
@@ -701,12 +701,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -718,23 +718,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

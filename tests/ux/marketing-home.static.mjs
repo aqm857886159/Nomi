@@ -15,7 +15,7 @@ import { serifSubset } from '../../scripts/marketing/shell.mjs'
 // 下载直链、macOS 安全放行、无 JS 兜底、语言偏好、SEO、二维码与 README 同图这些功能/安全断言沿用旧版，不许放松。
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8')
+const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8').replaceAll('<wbr>', '').replaceAll('\u00a0', ' ') // <wbr> 是词边界断点、NBSP 是「·」行里不让断的空格：都不是内容差异
 const expect = (value, message) => {
   if (!value) throw new Error(`MARKETING HOME FAIL: ${message}`)
 }

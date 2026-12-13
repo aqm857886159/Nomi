@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#writing">Writing</a></li><li><span aria-current="page">Novel analysis</span></li></ol></nav>
-    <p class="eyebrow">Skills · Writing</p>
+    <p class="eyebrow">Skills · Writing</p>
     <h1 class="display lib-title"><span>Novel analysis</span></h1>
     <p class="lede">Analyze source structure, dialogue and scenes for adaptation.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,166 +555,166 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-四位方法论坐标-拆解时用哪把尺">一、四位方法论坐标（拆解时用哪把尺）</a></li><li><a href="#二-消化流程-三层-由粗到精">二、消化流程（三层，由粗到精）</a></li><li><a href="#三-输出模板-五类">三、输出模板（五类）</a></li><li><a href="#四-特殊情况">四、特殊情况</a></li><li><a href="#在-nomi-创作区怎么用">在 Nomi 创作区怎么用</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-四位方法论坐标-拆解时用哪把尺">一、<wbr>四位<wbr>方法论<wbr>坐标<wbr>（拆解<wbr>时<wbr>用<wbr>哪把<wbr>尺）</a></li><li><a href="#二-消化流程-三层-由粗到精">二、<wbr>消化流程<wbr>（三层，<wbr>由粗到<wbr>精）</a></li><li><a href="#三-输出模板-五类">三、<wbr>输出模板<wbr>（五类）</a></li><li><a href="#四-特殊情况">四、<wbr>特殊情况</a></li><li><a href="#在-nomi-创作区怎么用">在 Nomi 创作<wbr>区<wbr>怎么<wbr>用</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p>Nomi 创作区要改编一本原著、或想从某本小说取养分喂给正在写的故事时，用这套方法把原文拆成<strong>可直接引用的技术分析</strong>——不是读后感，是按编剧方法论标准拆出来的结构 / 对白 / 场景 / 叙事技法素材。</p>
-<p><strong>核心理念：</strong> 读原著不为复述剧情，为<strong>偷技法</strong>。每读一段都问「这一步作者是怎么做到的、我能怎么用」。产出五类分析，写故事/剧本时对着它偷。</p>
-<p><strong>分层读取原则：</strong> 长篇不必一次读完。先骨架扫描全书（每块只提一句话 + 结构功能），标出值得精读的段落；再回头只精读那些段落。省注意力、也省 token。</p>
+      <article class="prose" lang="zh-CN"><p>Nomi 创作<wbr>区要<wbr>改编<wbr>一本<wbr>原著、<wbr>或<wbr>想<wbr>从<wbr>某本<wbr>小说取<wbr>养分喂给<wbr>正在<wbr>写的<wbr>故事<wbr>时，<wbr>用<wbr>这套<wbr>方法<wbr>把<wbr>原文<wbr>拆<wbr>成<strong>可直接<wbr>引用<wbr>的<wbr>技术<wbr>分析</strong>——<wbr>不是<wbr>读后<wbr>感，<wbr>是<wbr>按编剧方法论<wbr>标准拆<wbr>出来<wbr>的<wbr>结构 / 对白 / 场景 / 叙事技法<wbr>素材。</p>
+<p><strong>核心理念：</strong> 读<wbr>原著<wbr>不为<wbr>复述<wbr>剧情，<wbr>为<strong>偷<wbr>技法</strong>。<wbr>每读<wbr>一段<wbr>都<wbr>问「<wbr>这一步<wbr>作者<wbr>是<wbr>怎么<wbr>做到<wbr>的、<wbr>我能<wbr>怎么<wbr>用」。<wbr>产出<wbr>五类<wbr>分析，<wbr>写故事/剧本<wbr>时<wbr>对着<wbr>它<wbr>偷。</p>
+<p><strong>分层<wbr>读取<wbr>原则：</strong> 长篇<wbr>不必<wbr>一次<wbr>读完。<wbr>先骨架扫描全书<wbr>（每块<wbr>只提<wbr>一句话 + 结构<wbr>功能），<wbr>标出<wbr>值得<wbr>精读<wbr>的<wbr>段落；<wbr>再<wbr>回头<wbr>只<wbr>精读<wbr>那些<wbr>段落。<wbr>省注意力、<wbr>也省 token。</p>
 <hr>
-<h2 id="一-四位方法论坐标-拆解时用哪把尺">一、四位方法论坐标（拆解时用哪把尺）</h2>
-<p>四家各管一个维度，拆一段原文时叠着用：</p>
+<h2 id="一-四位方法论坐标-拆解时用哪把尺">一、<wbr>四位<wbr>方法论<wbr>坐标<wbr>（拆解<wbr>时<wbr>用<wbr>哪把<wbr>尺）</h2>
+<p>四家<wbr>各管<wbr>一个<wbr>维度，<wbr>拆一段<wbr>原文<wbr>时<wbr>叠<wbr>着用：</p>
 <table>
 <thead>
 <tr>
 <th>方法论</th>
-<th>管什么</th>
-<th>拆解时问的问题</th>
+<th>管<wbr>什么</th>
+<th>拆解<wbr>时问<wbr>的<wbr>问题</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>Truby</strong>（22 步）</td>
-<td>结构骨架</td>
-<td>这一步对应 22 步的哪一步？弱点/需求/欲望/对手怎么咬合？</td>
+<td><strong>Truby</strong><wbr>（22 步）</td>
+<td>结构<wbr>骨架</td>
+<td>这一步<wbr>对应 22 步<wbr>的<wbr>哪一步？<wbr>弱点/<wbr>需求/欲望/<wbr>对手<wbr>怎么<wbr>咬合？</td>
 </tr>
 <tr>
-<td><strong>McKee</strong>（价值转变）</td>
-<td>场景的情感力学</td>
-<td>进入时是什么价值状态 → 离开时变成什么？转变的层级（矛盾/相反/否定之否定）？</td>
+<td><strong>McKee</strong>（价值<wbr>转变）</td>
+<td>场景<wbr>的<wbr>情感<wbr>力学</td>
+<td>进入<wbr>时<wbr>是<wbr>什么<wbr>价值状态 → 离开<wbr>时<wbr>变成<wbr>什么？<wbr>转变<wbr>的<wbr>层级<wbr>（矛盾/相反/<wbr>否定<wbr>之<wbr>否定）？</td>
 </tr>
 <tr>
-<td><strong>Mamet</strong>（台词即动作）</td>
+<td><strong>Mamet</strong><wbr>（台词<wbr>即动作）</td>
 <td>对白</td>
-<td>每句台词的「动作」是什么？角色想得到什么？策略怎么升级？</td>
+<td>每句<wbr>台词<wbr>的<wbr>「动作」<wbr>是<wbr>什么？<wbr>角色<wbr>想得到<wbr>什么？<wbr>策略<wbr>怎么<wbr>升级？</td>
 </tr>
 <tr>
-<td><strong>Gilroy / Kasdan</strong>（潜台词与克制）</td>
-<td>叙事与对白的深层</td>
-<td>表层说什么 vs 深层说什么？作者藏了什么信息、什么时候揭？</td>
+<td><strong>Gilroy / Kasdan</strong><wbr>（潜台词<wbr>与克制）</td>
+<td>叙事<wbr>与<wbr>对白<wbr>的<wbr>深层</td>
+<td>表层<wbr>说<wbr>什么 vs 深层<wbr>说<wbr>什么？<wbr>作者<wbr>藏<wbr>了<wbr>什么<wbr>信息、<wbr>什么时候<wbr>揭？</td>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="二-消化流程-三层-由粗到精">二、消化流程（三层，由粗到精）</h2>
-<h3 id="第一层-骨架扫描-覆盖全书">第一层：骨架扫描（覆盖全书）</h3>
-<p>按章节/段落逐块读，每块只提一行，掌握全书结构、标出精读点：</p>
+<h2 id="二-消化流程-三层-由粗到精">二、<wbr>消化流程<wbr>（三层，<wbr>由粗到<wbr>精）</h2>
+<h3 id="第一层-骨架扫描-覆盖全书">第<wbr>一层：<wbr>骨架扫描<wbr>（覆盖全书）</h3>
+<p>按<wbr>章节/段落<wbr>逐块读，<wbr>每块<wbr>只提<wbr>一行，<wbr>掌握<wbr>全书<wbr>结构、<wbr>标出<wbr>精读<wbr>点：</p>
 <pre><code>章节/段落号 | 一句话概括 | 结构功能 | 值得精读？ | 原因
 </code></pre>
-<p><strong>结构功能</strong>从这里选：</p>
+<p><strong>结构<wbr>功能</strong><wbr>从<wbr>这里<wbr>选：</p>
 <ul>
-<li>开场锚定 / 日常世界建置</li>
-<li>激励事件 / 第一转折</li>
+<li>开场<wbr>锚定 / 日常<wbr>世界<wbr>建置</li>
+<li>激励事件 / 第一<wbr>转折</li>
 <li>上升动作 / 冲突升级</li>
-<li>中点反转</li>
-<li>危机 / 至暗时刻</li>
+<li>中<wbr>点反转</li>
+<li>危机 / 至暗<wbr>时刻</li>
 <li>高潮</li>
 <li>新常态 / 尾声</li>
-<li>支线（B/C Plot）</li>
+<li>支线<wbr>（B/C Plot）</li>
 <li>呼吸段落</li>
 </ul>
-<p><strong>标「值得精读」的标准：</strong></p>
+<p><strong>标「<wbr>值得<wbr>精读」<wbr>的<wbr>标准：</strong></p>
 <ul>
-<li>对白密度高且质量好的段落</li>
-<li>沉默 / 无对白却承载重情感的段落</li>
-<li>结构关键转折（激励事件、中点、高潮）</li>
-<li>与手头这个故事某个场景有直接对标价值的段落</li>
-<li>叙事手法特别的段落（时间跳切、视角切换、物件叙事等）</li>
+<li>对白密度高且<wbr>质量<wbr>好的<wbr>段落</li>
+<li>沉默 / 无对白却<wbr>承载<wbr>重情感<wbr>的<wbr>段落</li>
+<li>结构<wbr>关键<wbr>转折<wbr>（激励<wbr>事件、<wbr>中点、<wbr>高潮）</li>
+<li>与<wbr>手头<wbr>这个<wbr>故事<wbr>某个<wbr>场景<wbr>有<wbr>直接<wbr>对<wbr>标价值<wbr>的<wbr>段落</li>
+<li>叙事手法<wbr>特别<wbr>的<wbr>段落<wbr>（时间<wbr>跳切、<wbr>视角<wbr>切换、<wbr>物件<wbr>叙事等）</li>
 </ul>
-<p>这一层的产出只是内部骨架表，用来指导第二层，不必落成正式输出。</p>
-<h3 id="第二层-定向精读-只读标记段落">第二层：定向精读（只读标记段落）</h3>
-<p>回到标记的段落逐个精读，按四个维度提取素材：</p>
-<p><strong>A. 结构素材</strong></p>
+<p>这<wbr>一层<wbr>的<wbr>产出<wbr>只是<wbr>内部骨架表，<wbr>用来<wbr>指导<wbr>第二层，<wbr>不必落成正式<wbr>输出。</p>
+<h3 id="第二层-定向精读-只读标记段落">第二层：<wbr>定向<wbr>精读<wbr>（只读<wbr>标记段落）</h3>
+<p>回到<wbr>标记<wbr>的<wbr>段落<wbr>逐个<wbr>精读，<wbr>按<wbr>四<wbr>个<wbr>维度<wbr>提取<wbr>素材：</p>
+<p><strong>A. 结构<wbr>素材</strong></p>
 <ul>
-<li>这段对应 Truby 22 步的哪一步？</li>
-<li>McKee 价值转变：进入什么价值状态 → 离开什么状态？层级？</li>
-<li>鸿沟：角色行动的期望结果 vs 实际结果？</li>
-<li>这个转折怎么准备的（伏笔/铺垫埋在哪里）？</li>
+<li>这段<wbr>对应 Truby 22 步<wbr>的<wbr>哪一步？</li>
+<li>McKee 价值<wbr>转变：<wbr>进入<wbr>什么<wbr>价值状态 → 离开<wbr>什么<wbr>状态？<wbr>层级？</li>
+<li>鸿沟：<wbr>角色<wbr>行动<wbr>的<wbr>期望<wbr>结果 vs 实际<wbr>结果？</li>
+<li>这个<wbr>转折怎么<wbr>准备<wbr>的<wbr>（伏<wbr>笔/铺垫埋<wbr>在<wbr>哪里）？</li>
 </ul>
 <p><strong>B. 对白素材</strong></p>
 <ul>
-<li>完整引用原文对白（保留上下文动作描写）</li>
-<li>Mamet 动作链：每句台词的「动作」是什么 → 策略怎么升级</li>
-<li>Kasdan 潜台词：表层含义 vs 深层含义，潜台词是什么</li>
-<li>语言指纹：遮住名字能猜出谁说的吗？靠什么猜</li>
-<li>沉默分析：段落里若有关键沉默，它承载了什么</li>
+<li>完整引用<wbr>原文<wbr>对白<wbr>（保留<wbr>上下文动作描写）</li>
+<li>Mamet 动作链：<wbr>每句<wbr>台词<wbr>的<wbr>「动作」<wbr>是<wbr>什么 → 策略怎么<wbr>升级</li>
+<li>Kasdan 潜台词：<wbr>表层<wbr>含义 vs 深层<wbr>含义，<wbr>潜台词<wbr>是<wbr>什么</li>
+<li>语言指纹：<wbr>遮住<wbr>名字能<wbr>猜出<wbr>谁<wbr>说的<wbr>吗？<wbr>靠<wbr>什么<wbr>猜</li>
+<li>沉默<wbr>分析：<wbr>段落里<wbr>若有<wbr>关键<wbr>沉默，<wbr>它<wbr>承载<wbr>了<wbr>什么</li>
 </ul>
 <p><strong>C. 场景素材</strong></p>
 <ul>
-<li>判定场景类型（对照下面 7 类）：<ul>
-<li><code>confrontation</code> 对峙 / <code>silence_breakdown</code> 沉默崩溃 / <code>silent</code> 无言场景 / <code>death</code> 死亡 / <code>reunion</code> 重逢 / <code>ghost_flashback</code> 幽灵闪回 / <code>ensemble_unseen</code> 群像暗场</li>
+<li>判定<wbr>场景类型<wbr>（对照下面 7 类）：<ul>
+<li><code>confrontation</code> 对峙 / <code>silence_breakdown</code> 沉默崩溃 / <code>silent</code> 无言场景 / <code>death</code> 死亡 / <code>reunion</code> 重逢 / <code>ghost_flashback</code> 幽灵闪回 / <code>ensemble_unseen</code> 群像<wbr>暗场</li>
 </ul>
 </li>
-<li>若现有 7 类不覆盖，单独标注为新类型</li>
-<li>按类型抽结构：<code>confrontation</code> 按「对峙双方 / 价值观 A vs B / 反转结构」；<code>silence</code>/<code>death</code> 等按「情感承载与节奏」</li>
+<li>若现有 7 类不覆盖，<wbr>单独<wbr>标注为<wbr>新<wbr>类型</li>
+<li>按类型抽<wbr>结构：<code>confrontation</code> 按「<wbr>对峙双方 / 价值观 A vs B / 反转结构」；<code>silence</code>/<code>death</code> 等按「情感承载<wbr>与<wbr>节奏」</li>
 </ul>
 <p><strong>D. 叙事技法素材</strong></p>
 <ul>
-<li>物件叙事：哪些物件承载了情感/主题？怎么做到的？</li>
-<li>节奏控制：这段快慢节奏怎么设计的？</li>
-<li>视角选择：为什么用这个视角？换一个会怎样？</li>
-<li>信息控制：作者在这段藏了什么？什么时候揭示的？</li>
-<li>时间处理：有没有时间跳切、闪回、压缩/膨胀？</li>
+<li>物件<wbr>叙事：<wbr>哪些<wbr>物件<wbr>承载<wbr>了<wbr>情感/<wbr>主题？<wbr>怎么<wbr>做到<wbr>的？</li>
+<li>节奏控制：<wbr>这段<wbr>快慢节奏<wbr>怎么<wbr>设计<wbr>的？</li>
+<li>视角<wbr>选择：<wbr>为什么<wbr>用<wbr>这个<wbr>视角？<wbr>换<wbr>一个<wbr>会<wbr>怎样？</li>
+<li>信息<wbr>控制：<wbr>作者<wbr>在<wbr>这段<wbr>藏<wbr>了<wbr>什么？<wbr>什么时候<wbr>揭示<wbr>的？</li>
+<li>时间<wbr>处理：<wbr>有<wbr>没有<wbr>时间<wbr>跳切、<wbr>闪回、<wbr>压缩/膨胀？</li>
 </ul>
-<h3 id="第三层-合成输出">第三层：合成输出</h3>
-<p>把第二层素材合成为下面五类标准化分析。</p>
+<h3 id="第三层-合成输出">第三层：<wbr>合成输出</h3>
+<p>把<wbr>第二<wbr>层<wbr>素材合<wbr>成为<wbr>下面<wbr>五类<wbr>标准化分析。</p>
 <hr>
-<h2 id="三-输出模板-五类">三、输出模板（五类）</h2>
-<h3 id="结构拆解">结构拆解</h3>
+<h2 id="三-输出模板-五类">三、<wbr>输出模板<wbr>（五类）</h2>
+<h3 id="结构拆解">结构<wbr>拆解</h3>
 <ul>
-<li><strong>抬头</strong>：作者 / 类型 / 篇幅 + 一句话核心（这本书用一句话说是什么）。</li>
+<li><strong>抬头</strong>：<wbr>作者 / 类型 / 篇幅 + 一句话<wbr>核心<wbr>（这<wbr>本书用<wbr>一句话说<wbr>是<wbr>什么）。</li>
 <li><strong>Truby 22 步映射</strong>表：<code>步骤 | 书中对应 | 位置（章节） | 执行质量评注</code>。</li>
-<li><strong>McKee 价值主轴</strong>：全书核心价值转变，从 {A} → {B}（层级：矛盾 / 相反 / 否定之否定）。</li>
-<li><strong>关键转折清单</strong>表：<code>转折点 | 位置 | 价值转变 | 鸿沟（期望 vs 实际）</code>——至少列激励事件 / 中点反转 / 高潮。</li>
-<li><strong>伏笔 / 回扣登记</strong>表：<code>伏笔 | 埋入位置 | 回扣位置 | 回扣方式</code>。</li>
+<li><strong>McKee 价值<wbr>主轴</strong>：<wbr>全书核心价值<wbr>转变，<wbr>从 {A} → {B}<wbr>（层级：<wbr>矛盾 / 相反 / 否定<wbr>之<wbr>否定）。</li>
+<li><strong>关键<wbr>转折<wbr>清单</strong>表：<code>转折点 | 位置 | 价值转变 | 鸿沟（期望 vs 实际）</code>——<wbr>至少<wbr>列<wbr>激励事件 / 中<wbr>点反转 / 高潮。</li>
+<li><strong>伏笔 / 回扣<wbr>登记</strong>表：<code>伏笔 | 埋入位置 | 回扣位置 | 回扣方式</code>。</li>
 </ul>
 <h3 id="对白范例">对白范例</h3>
-<p>每段一个条目，按质量排序、最好的在前：</p>
+<p>每段<wbr>一个<wbr>条目，<wbr>按质量<wbr>排序、<wbr>最好的<wbr>在前：</p>
 <ul>
-<li><strong>位置</strong>：第 X 章 / 上下文一句话。<strong>对白类型</strong>：对峙 / 试探 / 告别 / 沉默交锋 / 信息博弈…</li>
-<li><strong>原文</strong>：完整引用，保留上下文动作描写。</li>
-<li><strong>分析四点</strong>：Mamet 动作链（每句的动作 → 策略怎么升级）｜ Kasdan 潜台词（表层 → 深层）｜ 语言指纹（遮住名字怎么猜出谁说的）｜ 沉默（若有，承载了什么）。</li>
-<li><strong>取材启示</strong>：这段技法能用在手头故事的哪里、怎么用。</li>
+<li><strong>位置</strong>：<wbr>第 X 章 / 上下文<wbr>一句话。<strong><wbr>对白类型</strong>：<wbr>对峙 / 试探 / 告别 / 沉默<wbr>交锋 / 信息<wbr>博弈…</li>
+<li><strong>原文</strong>：<wbr>完整<wbr>引用，<wbr>保留<wbr>上下文动作描写。</li>
+<li><strong>分析<wbr>四<wbr>点</strong>：<wbr>Mamet 动作链<wbr>（每句<wbr>的<wbr>动作 → 策略怎么<wbr>升级）<wbr>｜ Kasdan 潜台词<wbr>（表层 → 深层）<wbr>｜ 语言指纹<wbr>（遮住<wbr>名字<wbr>怎么<wbr>猜出谁<wbr>说的）<wbr>｜ 沉默<wbr>（若有，<wbr>承载<wbr>了<wbr>什么）。</li>
+<li><strong>取材<wbr>启示</strong>：<wbr>这段<wbr>技法能<wbr>用<wbr>在<wbr>手头<wbr>故事<wbr>的<wbr>哪里、<wbr>怎么<wbr>用。</li>
 </ul>
 <h3 id="场景范例">场景范例</h3>
-<p>按上方 7 个场景类型归类，新类型单列。每个场景抽：</p>
+<p>按上方 7 个<wbr>场景类型<wbr>归类，<wbr>新类型<wbr>单列。<wbr>每个<wbr>场景抽：</p>
 <ul>
-<li><strong>位置 / 对峙双方 / 价值观 A vs B</strong>（非对峙类改抽情感承载与节奏）。</li>
-<li><strong>结构</strong>：开场状态 → 中段反转 → 收场。</li>
-<li><strong>学什么</strong>：3 条可迁移的做法。</li>
+<li><strong>位置 / 对峙双方 / 价值观 A vs B</strong><wbr>（非<wbr>对峙类<wbr>改抽情感承载<wbr>与<wbr>节奏）。</li>
+<li><strong>结构</strong>：<wbr>开场状态 → 中段反转 → 收场。</li>
+<li><strong>学<wbr>什么</strong>：<wbr>3 条<wbr>可迁移<wbr>的<wbr>做法。</li>
 </ul>
 <h3 id="叙事技法">叙事技法</h3>
-<p>五个维度各一节，每节先给全书模式、再给最好的一处范例：</p>
+<p>五个<wbr>维度各一节，<wbr>每节<wbr>先给<wbr>全书<wbr>模式、<wbr>再给<wbr>最好的<wbr>一处<wbr>范例：</p>
 <ul>
 <li><strong>物件叙事</strong>表：<code>物件 | 出现位置 | 承载的情感/主题 | 手法</code>。</li>
-<li><strong>节奏控制</strong>：全书节奏模式 + 最好的快慢切换段落。</li>
-<li><strong>视角策略</strong>：全书视角选择 + 视角切换的关键时刻。</li>
-<li><strong>信息控制</strong>：最好的信息隐藏 / 揭示。</li>
-<li><strong>时间处理</strong>：时间跳切 / 闪回 / 压缩膨胀的使用。</li>
-<li><strong>沉默设计</strong>：全书最好的沉默时刻。</li>
+<li><strong>节奏控制</strong>：<wbr>全书节奏模式 + 最好的<wbr>快慢<wbr>切换段落。</li>
+<li><strong>视角<wbr>策略</strong>：<wbr>全书视角选择 + 视角<wbr>切换<wbr>的<wbr>关键时刻。</li>
+<li><strong>信息<wbr>控制</strong>：<wbr>最好的<wbr>信息<wbr>隐藏 / 揭示。</li>
+<li><strong>时间<wbr>处理</strong>：<wbr>时间<wbr>跳切 / 闪回 / 压缩<wbr>膨胀<wbr>的<wbr>使用。</li>
+<li><strong>沉默<wbr>设计</strong>：<wbr>全书<wbr>最好的<wbr>沉默<wbr>时刻。</li>
 </ul>
-<h3 id="本剧对标映射">本剧对标映射</h3>
-<p>写故事/剧本时最直接的一张表——把原著技法逐项映射到手头作品的对应位置。四张对标表：</p>
+<h3 id="本剧对标映射">本剧对<wbr>标映射</h3>
+<p>写故事/剧本<wbr>时<wbr>最<wbr>直接<wbr>的<wbr>一张<wbr>表——<wbr>把<wbr>原著<wbr>技法逐项映射到<wbr>手头<wbr>作品<wbr>的<wbr>对应位置。<wbr>四张<wbr>对<wbr>标表：</p>
 <ul>
-<li><strong>结构对标</strong>：<code>本书段落 | 技法 | → 本剧位置 | 可以怎么用</code></li>
-<li><strong>对白对标</strong>：<code>本书对白 | 技法 | → 本剧角色/场景 | 可以怎么用</code></li>
-<li><strong>叙事技法对标</strong>：<code>技法 | 本书怎么用的 | → 本剧怎么用</code></li>
-<li><strong>场景类型对标</strong>：<code>场景类型 | 本书范例 | → 本剧对应位置</code></li>
+<li><strong>结构<wbr>对<wbr>标</strong>：<code>本书段落 | 技法 | → 本剧位置 | 可以怎么用</code></li>
+<li><strong>对白<wbr>对<wbr>标</strong>：<code>本书对白 | 技法 | → 本剧角色/场景 | 可以怎么用</code></li>
+<li><strong>叙事技法<wbr>对<wbr>标</strong>：<code>技法 | 本书怎么用的 | → 本剧怎么用</code></li>
+<li><strong>场景类型<wbr>对标</strong>：<code>场景类型 | 本书范例 | → 本剧对应位置</code></li>
 </ul>
 <hr>
-<h2 id="四-特殊情况">四、特殊情况</h2>
-<p><strong>理论类作品（如《千面英雄》）：</strong> 跳过对白与场景提取，改为——结构拆解写核心理论框架 + 引用的神话/故事原文；叙事技法写理论中的叙事原则；对标映射写理论框架与本剧的映射。</p>
-<p><strong>超长作品（超 15 万字）：</strong> 第一层骨架扫描仍覆盖全本；第二层精读控制在 10–15 段以内，优先精读对当前创作阶段最有用的段落。</p>
-<p><strong>多卷作品（如《基地》系列、《三体》三部曲）：</strong> 每卷单独消化、各出五类分析，最后再做一份跨卷汇总。</p>
+<h2 id="四-特殊情况">四、<wbr>特殊情况</h2>
+<p><strong>理论类<wbr>作品<wbr>（如<wbr>《千面<wbr>英雄》）：</strong> 跳过<wbr>对白<wbr>与<wbr>场景<wbr>提取，<wbr>改为——<wbr>结构<wbr>拆解写核心理论框架 + 引用<wbr>的<wbr>神话<wbr>/故事<wbr>原文；<wbr>叙事<wbr>技法<wbr>写理论<wbr>中的<wbr>叙事<wbr>原则；<wbr>对<wbr>标映射写理论框架<wbr>与<wbr>本剧<wbr>的<wbr>映射。</p>
+<p><strong>超长<wbr>作品<wbr>（超 15 万字）：</strong> 第<wbr>一层<wbr>骨架扫描<wbr>仍覆盖全本；<wbr>第二<wbr>层<wbr>精读控制<wbr>在 10–15 段<wbr>以内，<wbr>优先<wbr>精读<wbr>对<wbr>当前<wbr>创作<wbr>阶段<wbr>最有用<wbr>的<wbr>段落。</p>
+<p><strong>多<wbr>卷<wbr>作品<wbr>（如<wbr>《基地》<wbr>系列、<wbr>《三体》<wbr>三部曲）：</strong> 每卷<wbr>单独<wbr>消化、<wbr>各出<wbr>五类<wbr>分析，<wbr>最后<wbr>再做<wbr>一份<wbr>跨卷汇总。</p>
 <hr>
-<h2 id="在-nomi-创作区怎么用">在 Nomi 创作区怎么用</h2>
+<h2 id="在-nomi-创作区怎么用">在 Nomi 创作<wbr>区<wbr>怎么<wbr>用</h2>
 <ul>
-<li><strong>要改编一本原著时</strong> — 先跑第一层骨架扫描，用「结构拆解」把全书的 Truby 骨架 + 关键转折摸清，作为改编大纲的地基；再对着「场景范例」挑最值得保留/放大的场景。</li>
-<li><strong>手头故事卡在某处时</strong> — 找一本同类型强作，只精读与你卡点对标的段落，用「本剧对标映射」把它的技法直接落到你的对应场景/角色上。</li>
-<li><strong>想给对白提质时</strong> — 精读原著对白范例，看 Mamet 动作链与 Kasdan 潜台词怎么运作，把语言指纹和策略升级的做法搬到自己角色身上（与 <code>writer.dialogue</code> 配合用）。</li>
-<li><strong>想学叙事技法时</strong> — 只读「叙事技法」维度，把物件叙事、信息控制、时间处理、沉默设计当成可复用的工具箱，写新场景时点着用。</li>
+<li><strong>要<wbr>改编<wbr>一本<wbr>原著<wbr>时</strong> — 先跑<wbr>第<wbr>一层<wbr>骨架扫描，<wbr>用「<wbr>结构<wbr>拆解」<wbr>把<wbr>全书<wbr>的 Truby 骨架 + 关键<wbr>转折<wbr>摸清，<wbr>作为<wbr>改编<wbr>大纲<wbr>的<wbr>地基；<wbr>再<wbr>对着<wbr>「场景范例」挑<wbr>最<wbr>值得<wbr>保留/<wbr>放大<wbr>的<wbr>场景。</li>
+<li><strong>手头<wbr>故事<wbr>卡<wbr>在<wbr>某处<wbr>时</strong> — 找一本<wbr>同类型<wbr>强作，<wbr>只<wbr>精读<wbr>与<wbr>你<wbr>卡点<wbr>对标<wbr>的<wbr>段落，<wbr>用<wbr>「<wbr>本剧对<wbr>标映射」<wbr>把<wbr>它的<wbr>技法<wbr>直接<wbr>落到<wbr>你的<wbr>对应场景/<wbr>角色<wbr>上。</li>
+<li><strong>想<wbr>给<wbr>对白<wbr>提质<wbr>时</strong> — 精读<wbr>原著<wbr>对白范例，<wbr>看 Mamet 动作链<wbr>与 Kasdan 潜台词<wbr>怎么<wbr>运作，<wbr>把<wbr>语言<wbr>指纹<wbr>和<wbr>策略<wbr>升级<wbr>的<wbr>做法<wbr>搬到<wbr>自己<wbr>角色<wbr>身上<wbr>（与 <code>writer.dialogue</code> 配合用）。</li>
+<li><strong>想学叙事<wbr>技法<wbr>时</strong> — 只读「叙事技法」维度，<wbr>把物件<wbr>叙事、<wbr>信息<wbr>控制、<wbr>时间<wbr>处理、<wbr>沉默<wbr>设计当成可<wbr>复用<wbr>的<wbr>工具箱，<wbr>写新<wbr>场景<wbr>时<wbr>点<wbr>着用。</li>
 </ul>
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-novel-digester/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-novel-digester/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -812,7 +812,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -835,14 +835,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/writer-novel-digester" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/writer-novel-digester" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -851,7 +851,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

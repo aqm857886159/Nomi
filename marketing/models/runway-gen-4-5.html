@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -513,14 +513,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -528,7 +528,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models/runway-gen-4-5" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -539,94 +539,94 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
       <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#video">视频模型</a></li><li><span aria-current="page">Runway Gen-4.5</span></li></ol></nav>
-      <p class="mp-maker-line">视频 · Runway · 2025-12-01</p>
+      <p class="mp-maker-line">视频 · Runway · 2025-12-01</p>
     </div>
     <h1 class="mp-h1">Runway Gen-4.5</h1>
-    <p class="mp-lede">支持文生视频和图生视频，物理效果（液体、碰撞、动量）比上一代更真实。</p>
-    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">10 秒</span><span class="mp-stat-lbl">最长一条</span></div><div class="mp-stat"><span class="mp-stat-val">1 张</span><span class="mp-stat-lbl">最多参考图</span></div></div>
+    <p class="mp-lede">支持<wbr>文生<wbr>视频<wbr>和<wbr>图<wbr>生<wbr>视频，<wbr>物理<wbr>效果<wbr>（液体、<wbr>碰撞、<wbr>动量）<wbr>比上<wbr>一代<wbr>更<wbr>真实。</p>
+    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">10 秒</span><span class="mp-stat-lbl"><wbr>最长<wbr>一条</span></div><div class="mp-stat"><span class="mp-stat-val">1 张</span><span class="mp-stat-lbl"><wbr>最多<wbr>参考图</span></div></div>
     <div class="mp-actions" data-board="model.hero-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
+      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费<wbr>下载 Nomi</a>
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
-      <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
+      <a class="mp-pill is-quiet" href="#prompts">抄<wbr>一条<wbr>提示<wbr>词</a>
     </div>
-    <p class="mp-hero-note">用你自己的 Runway Dev Key，Nomi 不加价</p>
+    <p class="mp-hero-note">用<wbr>你<wbr>自己<wbr>的 Runway Dev Key，<wbr>Nomi 不加价</p>
   </div>
   <figure class="mp-herofig" data-board="model.hero-work">
   <div class="mp-player-box is-hero" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1guzDBoEtq&amp;autoplay=0" title="Runway 4.5实测对比" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   <figcaption class="mp-herocap">
-    <span class="mp-work-title">Runway 4.5实测对比</span>
-    <span class="mp-work-meta">云桥网络 · 9,610 播放 · 01-25 · <a href="https://www.bilibili.com/video/BV1guzDBoEtq" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
+    <span class="mp-work-title">Runway 4.5实测<wbr>对比</span>
+    <span class="mp-work-meta">云桥网络 · 9,610 播放 · 01-25 · <a href="https://www.bilibili.com/video/BV1guzDBoEtq" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
   </figcaption>
 </figure>
 </section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家的作品</a><a href="#prompts">提示词</a><a href="#details">详细介绍</a></nav>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家<wbr>的<wbr>作品</a><a href="#prompts"><wbr>提示<wbr>词</a><a href="#details"><wbr>详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
-  <div class="mp-sec-head"><h2 id="cases">大家用它做了什么</h2></div>
+  <div class="mp-sec-head"><h2 id="cases">大家<wbr>用<wbr>它<wbr>做了<wbr>什么</h2></div>
   <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1fwzFBbEJf&amp;autoplay=0" title="Runway Gen 4.5 图生视频震撼登场" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">Runway Gen 4.5 图生视频震撼登场</p>
-  <p class="mp-work-meta">云桥网络 · 2,727 播放 · 01-22 · <a href="https://www.bilibili.com/video/BV1fwzFBbEJf" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">Runway Gen 4.5 图<wbr>生视频震撼登场</p>
+  <p class="mp-work-meta">云桥网络 · 2,727 播放 · 01-22 · <a href="https://www.bilibili.com/video/BV1fwzFBbEJf" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1A3zkBWExz&amp;autoplay=0" title="可灵 2.6 和 Runway Gen-4.5 动画对比测试" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">可灵 2.6 和 Runway Gen-4.5 动画对比测试</p>
-  <p class="mp-work-meta">陈平之的清晨 · 1,932 播放 · 01-24 · <a href="https://www.bilibili.com/video/BV1A3zkBWExz" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">可灵 2.6 和 Runway Gen-4.5 动画<wbr>对比测试</p>
+  <p class="mp-work-meta">陈平之的清晨 · 1,932 播放 · 01-24 · <a href="https://www.bilibili.com/video/BV1A3zkBWExz" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="AwKSrJFvdps" playlabel="播放: Introducing Gen-4.5 Image to Video | Runway" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Introducing Gen-4.5 Image to Video | Runway</p>
-  <p class="mp-work-meta">Runway · 59.5 万播放 · 01-21 · <a href="https://www.youtube.com/watch?v=AwKSrJFvdps" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Runway · 59.5 万播放 · 01-21 · <a href="https://www.youtube.com/watch?v=AwKSrJFvdps" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="UBtAKAX87pA" playlabel="播放: Runway Gen 4.5 - Your Story, Your World - Video to Video, Native Audio, Multi Angle Shots [4K]" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Runway Gen 4.5 - Your Story, Your World - Video to Video, Native Audio, Multi Angle Shots [4K]</p>
-  <p class="mp-work-meta">Deluxe Nomad · 49.5 万播放 · 01-09 · <a href="https://www.youtube.com/watch?v=UBtAKAX87pA" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Deluxe Nomad · 49.5 万播放 · 01-09 · <a href="https://www.youtube.com/watch?v=UBtAKAX87pA" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="ei2PsDpPbB4" playlabel="播放: Introducing Gen-4.5 | Runway" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Introducing Gen-4.5 | Runway</p>
-  <p class="mp-work-meta">Runway · 12.6 万播放 · 12-01 · <a href="https://www.youtube.com/watch?v=ei2PsDpPbB4" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Runway · 12.6 万播放 · 12-01 · <a href="https://www.youtube.com/watch?v=ei2PsDpPbB4" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="w_kKWDyPZnI" playlabel="播放: Runway Gen 4.5 - Tutorial &amp; How to Use in 5 MINUTES! [ 2026 ]" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Runway Gen 4.5 - Tutorial &amp; How to Use in 5 MINUTES! [ 2026 ]</p>
-  <p class="mp-work-meta">Skills Factory · 7.3 万播放 · 01-19 · <a href="https://www.youtube.com/watch?v=w_kKWDyPZnI" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Skills Factory · 7.3 万播放 · 01-19 · <a href="https://www.youtube.com/watch?v=w_kKWDyPZnI" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="Rj_o3vXZmZU" playlabel="播放: Runway 4.5 vs Kling 2.6: Who Wins? (AI Video Review)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Runway 4.5 vs Kling 2.6: Who Wins? (AI Video Review)</p>
-  <p class="mp-work-meta">Curious Refuge · 6.0 万播放 · 01-23 · <a href="https://www.youtube.com/watch?v=Rj_o3vXZmZU" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Curious Refuge · 6.0 万播放 · 01-23 · <a href="https://www.youtube.com/watch?v=Rj_o3vXZmZU" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="D9iTe6tbNXU" playlabel="播放: Runway Gen 4.5 Image To Video is HERE (and it&#39;s GOOD!)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Runway Gen 4.5 Image To Video is HERE (and it's GOOD!)</p>
-  <p class="mp-work-meta">Theoretically Media · 4.5 万播放 · 01-21 · <a href="https://www.youtube.com/watch?v=D9iTe6tbNXU" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Theoretically Media · 4.5 万播放 · 01-21 · <a href="https://www.youtube.com/watch?v=D9iTe6tbNXU" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="yFrpM_paa7s" playlabel="播放: Creating Cinematic Universes with Gen-4.5 + Nano Banana Pro | Runway Academy" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Creating Cinematic Universes with Gen-4.5 + Nano Banana Pro | Runway Academy</p>
-  <p class="mp-work-meta">Runway · 1.8 万播放 · 01-23 · <a href="https://www.youtube.com/watch?v=yFrpM_paa7s" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Runway · 1.8 万播放 · 01-23 · <a href="https://www.youtube.com/watch?v=yFrpM_paa7s" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article></div>
   
-  <p class="mp-sec-foot">作品归原作者，在页面里用各平台官方播放器直接播，Nomi 不转存；热度读于 2026-12-12。所在网络打不开某个平台时，那一格显示原帖文字和链接。</p>
+  <p class="mp-sec-foot">作品<wbr>归原作者，<wbr>在<wbr>页面<wbr>里<wbr>用<wbr>各平台官方播放器直接播，<wbr>Nomi 不转存；<wbr>热度读于 2026-12-<wbr>12。<wbr>所在<wbr>网络<wbr>打不开<wbr>某个<wbr>平台<wbr>时，<wbr>那一格<wbr>显示<wbr>原帖<wbr>文字<wbr>和<wbr>链接。</p>
 </section>
 <section class="mp-sec" aria-labelledby="prompts" data-board="model.prompts">
   
   <div class="mp-two-col">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
-      <ul class="mp-tips-list"><li><span class="mp-tip-lead">文生视频要把画面和动作都写清楚</span><span class="mp-tip-desc">官方建议同时描述主体外观、环境、光线、构图、风格，以及主体动作、环境里的运动、运镜方式。</span></li><li><span class="mp-tip-lead">图生视频只管动作</span><span class="mp-tip-desc">图片已经给了构图和风格，提示词专注写「接下来应该发生什么」就够了。</span></li><li><span class="mp-tip-lead">推荐的句式结构</span><span class="mp-tip-desc">「[运镜方式] 镜头，[主体] 在 [环境] 里 [动作]，[补充描述]」。</span></li><li><span class="mp-tip-lead">摄影机运动写具体</span><span class="mp-tip-desc">官方建议明确写运镜编排、场景构图细节、事件发生的精确时间点，而不是笼统地说「电影感」。</span></li><li><span class="mp-tip-lead">正向措辞、别堆太满</span><span class="mp-tip-desc">直接说想要什么，不说不想要什么；提示词也别写成一大段又长又复杂的话，反而会限制模型发挥。</span></li></ul>
+      <div class="mp-sec-head"><h2 id="prompts">提示<wbr>词<wbr>怎么<wbr>写</h2></div>
+      <ul class="mp-tips-list"><li><span class="mp-tip-lead">文生<wbr>视频要<wbr>把<wbr>画面<wbr>和<wbr>动作<wbr>都<wbr>写清楚</span><span class="mp-tip-desc"><wbr>官方建议<wbr>同时<wbr>描述<wbr>主体<wbr>外观、<wbr>环境、<wbr>光线、<wbr>构图、<wbr>风格，<wbr>以及<wbr>主体<wbr>动作、<wbr>环境<wbr>里<wbr>的<wbr>运动、<wbr>运镜<wbr>方式。</span></li><li><span class="mp-tip-lead">图<wbr>生视频只管动作</span><span class="mp-tip-desc"><wbr>图片<wbr>已经<wbr>给<wbr>了<wbr>构图<wbr>和<wbr>风格，<wbr>提示<wbr>词<wbr>专注写「<wbr>接下来<wbr>应该<wbr>发生<wbr>什么<wbr>」<wbr>就够<wbr>了。</span></li><li><span class="mp-tip-lead">推荐<wbr>的<wbr>句式<wbr>结构</span><span class="mp-tip-desc"><wbr>「[运镜<wbr>方式] 镜头，<wbr>[主体] 在 [环境] 里 [动作]，<wbr>[补充<wbr>描述]」。</span></li><li><span class="mp-tip-lead">摄影机<wbr>运动<wbr>写具体</span><span class="mp-tip-desc">官方建议<wbr>明确<wbr>写运镜<wbr>编排、<wbr>场景构图<wbr>细节、<wbr>事件<wbr>发生<wbr>的<wbr>精确<wbr>时间<wbr>点，<wbr>而不是<wbr>笼统<wbr>地<wbr>说「<wbr>电影<wbr>感」。</span></li><li><span class="mp-tip-lead">正向<wbr>措辞、<wbr>别堆<wbr>太满</span><span class="mp-tip-desc">直接<wbr>说<wbr>想要<wbr>什么，<wbr>不说不想要<wbr>什么；<wbr>提示<wbr>词<wbr>也<wbr>别写成一大段<wbr>又<wbr>长<wbr>又<wbr>复杂<wbr>的话，<wbr>反而会限制模型<wbr>发挥。</span></li></ul>
     </div>
     <div class="mp-col-stack">
       <div class="mp-prompt-card">
-  <p class="mp-prompt-title">可直接套用的提示词模板 <span class="mp-prompt-meta">· 文生视频</span></p>
+  <p class="mp-prompt-title">可直接套用<wbr>的<wbr>提示<wbr>词模板 <span class="mp-prompt-meta">· 文生<wbr>视频</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-runway-gen-4-5-1">中景镜头，缓慢向左横移。一位女人站在雨中的玻璃幕墙前，穿着米色风衣。
 雨水顺着玻璃流下，她转身望向街道，风衣下摆被风吹起。
 先是她低头看手表，然后抬头张望，最后转身走向镜头。
 镜头运动连贯，没有切镜。</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-runway-gen-4-5-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-runway-gen-4-5-1"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
       
@@ -635,42 +635,42 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="mp-sec" aria-labelledby="cautions"><div class="mp-caution-col is-standalone" data-board="model.cautions">
   <div class="mp-sec-head"><h2 id="cautions">要注意</h2></div>
-  <ul class="mp-caution-list"><li>官方自己承认的三个短板：因果关系有时会前后颠倒（结果先于原因出现）、物体会突然消失或凭空出现、动作成功率被夸大（该失败的动作也往往成功了）。</li><li>关键帧、video-to-video 这些玩法还没跟上：官方帮助文档写的是「即将推出」，现在只有文生视频和图生视频能用。</li><li>分辨率封顶 720p：官方文档标的输出规格是 720p，帧率 24fps 或 25fps，单次时长 2–10 秒。如果只需要图生视频、想要更快更轻量的方案，Runway 也有 Gen-4 Turbo。</li></ul>
+  <ul class="mp-caution-list"><li>官方<wbr>自己<wbr>承认<wbr>的<wbr>三个<wbr>短板：<wbr>因果<wbr>关系有时会<wbr>前后颠倒<wbr>（结果<wbr>先于<wbr>原因<wbr>出现）、<wbr>物体<wbr>会<wbr>突然<wbr>消失<wbr>或<wbr>凭空<wbr>出现、<wbr>动作<wbr>成功<wbr>率<wbr>被<wbr>夸大<wbr>（该<wbr>失败<wbr>的<wbr>动作<wbr>也<wbr>往往<wbr>成功<wbr>了）。</li><li>关键帧、<wbr>video-to-video 这些<wbr>玩法<wbr>还没<wbr>跟上：<wbr>官方<wbr>帮助文档写的<wbr>是<wbr>「即将<wbr>推出」，<wbr>现在<wbr>只有<wbr>文生<wbr>视频<wbr>和<wbr>图<wbr>生<wbr>视频<wbr>能<wbr>用。</li><li>分辨<wbr>率封顶 720p：<wbr>官方<wbr>文<wbr>档标<wbr>的<wbr>输出<wbr>规格<wbr>是 720p，<wbr>帧率 24fps 或 25fps，<wbr>单次<wbr>时长 2–10 秒。<wbr>如果<wbr>只需要<wbr>图<wbr>生<wbr>视频、<wbr>想要<wbr>更快<wbr>更<wbr>轻量的<wbr>方案，<wbr>Runway 也有 Gen-4 Turbo。</li></ul>
 </div></section>
 <section class="mp-sec" aria-labelledby="details" data-board="model.details">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <details class="mp-details-box">
-    <summary><span id="details">详细介绍（完整参数表与使用说明）</span></summary>
+    <summary><span id="details">详细介绍<wbr>（完整<wbr>参数表<wbr>与<wbr>使用<wbr>说明）</span></summary>
     <div class="mp-details-body">
       <div>
-        <p class="spec-head">在 Nomi 里能用的能力</p>
-        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生视频</span><span>首帧生视频</span></dd></div><div><dt>参考素材</dt><dd><span>参考图 1</span></dd></div><div><dt>时长</dt><dd><span>2 秒</span><span>3 秒</span><span>4 秒</span><span>5 秒</span><span>6 秒</span><span>7 秒</span><span>8 秒</span><span>9 秒</span><span>10 秒</span></dd></div><div><dt>画幅</dt><dd><span>6 种固定像素尺寸</span></dd></div><div><dt>哪几家能接</dt><dd><span>Runway Dev</span></dd></div></dl>
-        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+        <p class="spec-head">在 Nomi 里<wbr>能用<wbr>的<wbr>能力</p>
+        <dl class="spec-rows"><div><dt>能<wbr>做</dt><dd><span>文生<wbr>视频</span><span><wbr>首帧<wbr>生<wbr>视频</span></dd></div><div><dt>参考素材</dt><dd><span>参考图 1</span></dd></div><div><dt>时<wbr>长</dt><dd><span>2 秒</span><span>3 秒</span><span>4 秒</span><span>5 秒</span><span>6 秒</span><span>7 秒</span><span>8 秒</span><span>9 秒</span><span>10 秒</span></dd></div><div><dt>画幅</dt><dd><span>6 种<wbr>固定<wbr>像<wbr>素尺寸</span></dd></div><div><dt>哪<wbr>几家<wbr>能<wbr>接</dt><dd><span>Runway Dev</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已<wbr>接入<wbr>的<wbr>几家<wbr>取<wbr>并集；<wbr>各家<wbr>支持<wbr>的<wbr>清晰度<wbr>和<wbr>参数<wbr>不完全<wbr>一样，<wbr>以软件<wbr>里<wbr>模型框<wbr>显示<wbr>的<wbr>为准。</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="新在哪">新在哪</h2>
+          <h2 id="新在哪">新<wbr>在<wbr>哪</h2>
 <ul>
-<li><strong>第一次能直接打字生成视频</strong>：在这之前，Gen-4 系列（标准版和 Turbo）都得先给一张图才能生成，Gen-4.5 是这代里第一个支持纯文生视频的，图生视频当然也还在。</li>
-<li><strong>物理效果更真实</strong>：官方说物体运动时的重量感、动量、力道更符合物理规律，液体也有正确的流动动态。</li>
-<li><strong>细节不再跳变</strong>：长镜头里头发丝、材质纹理这些细节，在运动和时间推移中还能保持一致，不会忽然变样。</li>
-<li><strong>跑分拿了第一</strong>：Runway 官方称，在 Artificial Analysis 的文生视频竞技场（Video Arena）上，Gen-4.5 以 1247 分排第一，排在 Google Veo 3（1226 分）、可灵 2.5（1225 分）、OpenAI Sora 2 Pro（1206 分）前面（2025 年 12 月发布时的数据，之后榜单可能有变化）。</li>
+<li><strong>第一次<wbr>能<wbr>直接<wbr>打字生成视频</strong>：<wbr>在<wbr>这<wbr>之前，<wbr>Gen-4 系列<wbr>（标准版<wbr>和 Turbo）<wbr>都<wbr>得<wbr>先给<wbr>一张<wbr>图<wbr>才能<wbr>生成，<wbr>Gen-4.5 是<wbr>这代<wbr>里<wbr>第<wbr>一个<wbr>支持<wbr>纯文生<wbr>视频<wbr>的，<wbr>图<wbr>生视频<wbr>当然<wbr>也<wbr>还在。</li>
+<li><strong>物理<wbr>效果<wbr>更<wbr>真实</strong>：<wbr>官方<wbr>说物体<wbr>运动<wbr>时<wbr>的<wbr>重量<wbr>感、<wbr>动量、<wbr>力道<wbr>更符合物理<wbr>规律，<wbr>液体<wbr>也有<wbr>正确<wbr>的<wbr>流动<wbr>动态。</li>
+<li><strong>细节<wbr>不再<wbr>跳变</strong>：<wbr>长镜头<wbr>里<wbr>头发丝、<wbr>材质纹理<wbr>这些<wbr>细节，<wbr>在<wbr>运动<wbr>和<wbr>时间<wbr>推移<wbr>中<wbr>还能<wbr>保持<wbr>一致，<wbr>不会<wbr>忽然<wbr>变样。</li>
+<li><strong>跑分拿<wbr>了<wbr>第一</strong>：<wbr>Runway 官方称，<wbr>在 Artificial Analysis 的<wbr>文生<wbr>视频<wbr>竞技场<wbr>（Video Arena）<wbr>上，<wbr>Gen-4.5 以 1247 分排<wbr>第一，<wbr>排在 Google Veo 3<wbr>（1226 分）、<wbr>可灵 2.5<wbr>（1225 分）、<wbr>OpenAI Sora 2 Pro<wbr>（1206 分）<wbr>前面<wbr>（2025 年 12 月<wbr>发布时<wbr>的<wbr>数据，<wbr>之后<wbr>榜单<wbr>可能<wbr>有变化）。</li>
 </ul>
-<h2 id="适合做什么">适合做什么</h2>
+<h2 id="适合做什么">适合<wbr>做<wbr>什么</h2>
 <ul>
-<li>需要液体、碰撞、动量这些物理效果看起来真实可信的镜头，比如水花飞溅、玻璃碎裂、物体互相撞击。</li>
-<li>镜头拉得比较长、需要头发丝和材质细节全程保持稳定、不能跳变的片子。</li>
-<li>想先用一句话直接出一版视频，再挑一帧接着做图生视频往下延展的工作流。</li>
+<li>需要<wbr>液体、<wbr>碰撞、<wbr>动量<wbr>这些<wbr>物理<wbr>效果<wbr>看起来<wbr>真实<wbr>可信<wbr>的<wbr>镜头，<wbr>比如水<wbr>花<wbr>飞溅、<wbr>玻璃<wbr>碎裂、<wbr>物体互相<wbr>撞击。</li>
+<li>镜头<wbr>拉得<wbr>比较长、<wbr>需要<wbr>头发丝<wbr>和<wbr>材质<wbr>细节<wbr>全程<wbr>保持<wbr>稳定、<wbr>不能<wbr>跳变的<wbr>片子。</li>
+<li>想<wbr>先用<wbr>一句话<wbr>直接<wbr>出<wbr>一<wbr>版<wbr>视频，<wbr>再挑<wbr>一帧<wbr>接着<wbr>做图<wbr>生视频<wbr>往下<wbr>延展<wbr>的<wbr>工作<wbr>流。</li>
 </ul>
-<h2 id="提示词要点">提示词要点</h2>
+<h2 id="提示词要点">提示<wbr>词<wbr>要点</h2>
 <ul>
-<li><strong>文生视频要把画面和动作都写清楚</strong>：官方建议同时描述主体外观、环境、光线、构图、风格，以及主体动作、环境里的运动、运镜方式。</li>
-<li><strong>图生视频只管动作</strong>：图片已经给了构图和风格，提示词专注写「接下来应该发生什么」就够了。</li>
-<li><strong>推荐的句式结构</strong>：「[运镜方式] 镜头，[主体] 在 [环境] 里 [动作]，[补充描述]」。</li>
-<li><strong>摄影机运动写具体</strong>：官方建议明确写运镜编排、场景构图细节、事件发生的精确时间点，而不是笼统地说「电影感」。</li>
-<li><strong>正向措辞、别堆太满</strong>：直接说想要什么，不说不想要什么；提示词也别写成一大段又长又复杂的话，反而会限制模型发挥。</li>
-<li><strong>多个动作按顺序写</strong>：用「先……然后……」或者具体时间点来控制先后顺序，比如「0–3 秒做什么，3–6 秒做什么」。</li>
+<li><strong>文生<wbr>视频要<wbr>把<wbr>画面<wbr>和<wbr>动作<wbr>都<wbr>写<wbr>清楚</strong>：<wbr>官方<wbr>建议<wbr>同时<wbr>描述<wbr>主体<wbr>外观、<wbr>环境、<wbr>光线、<wbr>构图、<wbr>风格，<wbr>以及<wbr>主体<wbr>动作、<wbr>环境<wbr>里<wbr>的<wbr>运动、<wbr>运镜<wbr>方式。</li>
+<li><strong>图<wbr>生视频只管动作</strong>：<wbr>图片<wbr>已经<wbr>给<wbr>了<wbr>构图<wbr>和<wbr>风格，<wbr>提示<wbr>词<wbr>专注写「<wbr>接下来<wbr>应该<wbr>发生<wbr>什么<wbr>」<wbr>就够<wbr>了。</li>
+<li><strong>推荐<wbr>的<wbr>句式<wbr>结构</strong>：<wbr>「[运镜<wbr>方式] 镜头，<wbr>[主体] 在 [环境] 里 [动作]，<wbr>[补充<wbr>描述]」。</li>
+<li><strong>摄影机<wbr>运动<wbr>写<wbr>具体</strong>：<wbr>官方建议<wbr>明确<wbr>写运镜<wbr>编排、<wbr>场景构图<wbr>细节、<wbr>事件<wbr>发生<wbr>的<wbr>精确<wbr>时间<wbr>点，<wbr>而不是<wbr>笼统<wbr>地<wbr>说「<wbr>电影<wbr>感」。</li>
+<li><strong>正向<wbr>措辞、<wbr>别堆<wbr>太满</strong>：<wbr>直接<wbr>说<wbr>想要<wbr>什么，<wbr>不说不想要<wbr>什么；<wbr>提示<wbr>词<wbr>也<wbr>别写成一大段<wbr>又<wbr>长<wbr>又<wbr>复杂<wbr>的话，<wbr>反而会限制模型<wbr>发挥。</li>
+<li><strong>多个<wbr>动作<wbr>按顺序写</strong>：<wbr>用「先……<wbr>然后……」<wbr>或者<wbr>具体<wbr>时间<wbr>点<wbr>来<wbr>控制先后顺序，<wbr>比如「0–3 秒<wbr>做<wbr>什么，<wbr>3–<wbr>6 秒做<wbr>什么<wbr>」。</li>
 </ul>
 <pre><code class="language-text">中景镜头，缓慢向左横移。一位女人站在雨中的玻璃幕墙前，穿着米色风衣。
 雨水顺着玻璃流下，她转身望向街道，风衣下摆被风吹起。
@@ -679,9 +679,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </code></pre>
 <h2 id="已知限制">已知限制</h2>
 <ul>
-<li><strong>官方自己承认的三个短板</strong>：因果关系有时会前后颠倒（结果先于原因出现）、物体会突然消失或凭空出现、动作成功率被夸大（该失败的动作也往往成功了）。</li>
-<li><strong>关键帧、video-to-video 这些玩法还没跟上</strong>：官方帮助文档写的是「即将推出」，现在只有文生视频和图生视频能用。</li>
-<li><strong>分辨率封顶 720p</strong>：官方文档标的输出规格是 720p，帧率 24fps 或 25fps，单次时长 2–10 秒。如果只需要图生视频、想要更快更轻量的方案，Runway 也有 Gen-4 Turbo。</li>
+<li><strong>官方<wbr>自己<wbr>承认<wbr>的<wbr>三个<wbr>短板</strong>：<wbr>因果<wbr>关系有时会<wbr>前后颠倒<wbr>（结果<wbr>先于<wbr>原因<wbr>出现）、<wbr>物体<wbr>会<wbr>突然<wbr>消失<wbr>或<wbr>凭空<wbr>出现、<wbr>动作<wbr>成功<wbr>率<wbr>被<wbr>夸大<wbr>（该<wbr>失败<wbr>的<wbr>动作<wbr>也<wbr>往往<wbr>成功<wbr>了）。</li>
+<li><strong>关键帧、<wbr>video-to-video 这些<wbr>玩法<wbr>还没<wbr>跟上</strong>：<wbr>官方<wbr>帮助文档写的<wbr>是<wbr>「即将<wbr>推出」，<wbr>现在<wbr>只有<wbr>文生<wbr>视频<wbr>和<wbr>图<wbr>生<wbr>视频<wbr>能<wbr>用。</li>
+<li><strong>分辨<wbr>率封顶 720p</strong>：<wbr>官方<wbr>文<wbr>档标<wbr>的<wbr>输出<wbr>规格<wbr>是 720p，<wbr>帧率 24fps 或 25fps，<wbr>单次<wbr>时长 2–10 秒。<wbr>如果<wbr>只需要<wbr>图<wbr>生<wbr>视频、<wbr>想要<wbr>更快<wbr>更<wbr>轻量的<wbr>方案，<wbr>Runway 也有 Gen-4 Turbo。</li>
 </ul>
 
         </article>
@@ -693,8 +693,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
   <div class="mp-band-inner">
     <div class="mp-band-copy">
-      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里用 Runway Gen-4.5 做一条片子</h2>
-      <p class="mp-band-sub">下载 → 填 Runway Dev Key → 在画布里选 Runway Gen-4.5。开源，不收订阅费。</p>
+      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里<wbr>用 Runway Gen-4.5 做<wbr>一条<wbr>片子</h2>
+      <p class="mp-band-sub">下载 → 填 Runway Dev Key → 在<wbr>画布<wbr>里<wbr>选 Runway Gen-4.5。<wbr>开源，<wbr>不收订阅费。</p>
     </div>
     <div class="mp-band-actions">
       <a class="mp-pill is-primary" data-download-nomi href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 macOS 版</a>
@@ -702,10 +702,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://runway.com/research/introducing-runway-gen-4.5" target="_blank" rel="noreferrer">Introducing Runway Gen-4.5（Runway Research 官方公告，2025-12-01）</a> · <a href="https://help.runwayml.com/hc/en-us/articles/46974685288467-Creating-with-Gen-4-5" target="_blank" rel="noreferrer">Creating with Gen-4.5（Runway 官方帮助中心）</a> · <a href="https://academy.runwayml.com/guides/prompting-guide" target="_blank" rel="noreferrer">Prompting Guide（Runway Academy 官方提示词指南）</a> · <a href="https://dev.runwayml.com/models/catalog" target="_blank" rel="noreferrer">Models Catalog（Runway Dev 官方开发者文档）</a> · <a href="https://github.com/minea-review/awesome-runway-gen-4" target="_blank" rel="noreferrer">minea-review/awesome-runway-gen-4</a> · 各作品原帖。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处<wbr>（核对于 2026-12-12）：<a href="https://runway.com/research/introducing-runway-gen-4.5" target="_blank" rel="noreferrer"><wbr>Introducing Runway Gen-4.5<wbr>（Runway Research 官方<wbr>公告，<wbr>2025-12-01）</a> · <a href="https://help.runwayml.com/hc/en-us/articles/46974685288467-Creating-with-Gen-4-5" target="_blank" rel="noreferrer">Creating with Gen-4.5<wbr>（Runway 官方<wbr>帮助<wbr>中心）</a> · <a href="https://academy.runwayml.com/guides/prompting-guide" target="_blank" rel="noreferrer">Prompting Guide<wbr>（Runway Academy 官方<wbr>提示<wbr>词<wbr>指南）</a> · <a href="https://dev.runwayml.com/models/catalog" target="_blank" rel="noreferrer">Models Catalog<wbr>（Runway Dev 官方开发<wbr>者<wbr>文档）</a> · <a href="https://github.com/minea-review/awesome-runway-gen-4" target="_blank" rel="noreferrer">minea-review/awesome-runway-gen-4</a> · 各作品原帖。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
-  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>
+  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费<wbr>下载</a>
   <a class="mp-phone-gh" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
 </div>
 </main>
@@ -715,12 +715,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -732,23 +732,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models/compare" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,123 +534,123 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><span aria-current="page">模型对比</span></li></ol></nav>
-    <p class="eyebrow">模型选型与横向对比 · 2026-12</p>
-    <h1 class="display lib-title"><span>把主流视频和图片模型，</span><em>放在同一张表里选。</em></h1>
-    <p class="lede">所有参数直接读自 Nomi 真实模型档案，公开评测严格标注排行榜版本与日期。同一部片子里，不同镜头本来就可以混用最合适的那一款。</p>
-    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">下载 Nomi 免费版</a><a class="button quiet" href="/models">浏览全部模型库</a><a class="button quiet" href="/pricing">看参考价透明页</a></div>
-    <nav class="group-anchors" aria-label="模型选型与横向对比 · 2026-12"><a href="#picks">按场景快速选</a><a href="#video-matrix">视频模型对比</a><a href="#image-matrix">图片模型对比</a><a href="#compare-faq">选型问答</a></nav>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><span aria-current="page">模型<wbr>对比</span></li></ol></nav>
+    <p class="eyebrow">模型选型与横向对比 · 2026-12</p>
+    <h1 class="display lib-title"><span>把<wbr>主流<wbr>视频<wbr>和<wbr>图片<wbr>模型，</span><em><wbr>放在<wbr>同一张<wbr>表<wbr>里<wbr>选。</em></h1>
+    <p class="lede">所有<wbr>参数<wbr>直接读自 Nomi 真实模型<wbr>档案，<wbr>公开<wbr>评测<wbr>严格标注<wbr>排行榜<wbr>版本<wbr>与<wbr>日期。<wbr>同一部<wbr>片子<wbr>里，<wbr>不同镜头<wbr>本来<wbr>就<wbr>可以<wbr>混用<wbr>最<wbr>合适<wbr>的<wbr>那一款。</p>
+    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">下载 Nomi 免费<wbr>版</a><a class="button quiet" href="/models">浏览全部模型库</a><a class="button quiet" href="/pricing"><wbr>看<wbr>参考价透明<wbr>页</a></div>
+    <nav class="group-anchors" aria-label="模型选型与横向对比 · 2026-12"><a href="#picks">按场景快速<wbr>选</a><a href="#video-matrix">视频模型<wbr>对比</a><a href="#image-matrix"><wbr>图片<wbr>模型<wbr>对比</a><a href="#compare-faq">选型<wbr>问答</a></nav>
   </div>
 </section>
 <section class="block lib-section" id="picks" aria-labelledby="picks-title">
   <div class="wrap">
     <p class="spec-head">01 / 按任务快速选型</p>
-    <h2 id="picks-title">先定这一镜要解决什么问题</h2>
-    <p class="model-cta-note">用你自己的 API Key 直连多家供应商（Nomi 不加价、不订阅），在画布里把不同模型生成的镜头并排对比。</p>
+    <h2 id="picks-title">先定<wbr>这<wbr>一镜<wbr>要<wbr>解决<wbr>什么<wbr>问题</h2>
+    <p class="model-cta-note">用<wbr>你<wbr>自己<wbr>的 API Key 直连多<wbr>家<wbr>供应商<wbr>（Nomi 不加价、<wbr>不订阅），<wbr>在<wbr>画布<wbr>里<wbr>把<wbr>不同<wbr>模型<wbr>生成<wbr>的<wbr>镜头<wbr>并排<wbr>对比。</p>
     <div class="compare-picks"><a class="compare-pick" href="/models/happywan">
-  <p class="compare-pick-tag">最长连续成片</p>
-  <h3>HappyWan（最长 45 秒）</h3>
-  <p>70 份多模态参考（50 图 + 10 视频 + 10 音频）与 Higgsfield Arena 盲测榜首，适合 30–45 秒多段故事一次成型。</p>
+  <p class="compare-pick-tag">最长<wbr>连续<wbr>成片</p>
+  <h3>HappyWan<wbr>（最长 45 秒）</h3>
+  <p>70 份多<wbr>模态<wbr>参考<wbr>（50 图 + 10 视频 + 10 音频）<wbr>与 Higgsfield Arena 盲测榜首，<wbr>适合 30<wbr>–<wbr>45 秒多段<wbr>故事<wbr>一次<wbr>成型。</p>
   <span class="compare-pick-open">看模型详解 →</span>
 </a>
 <a class="compare-pick" href="/models/seedance-2-5">
-  <p class="compare-pick-tag">重参考商业短片</p>
-  <h3>Seedance 2.5（50 份参考）</h3>
-  <p>30 张图 + 10 段视频 + 10 段音频参考，原生 4K 与分段括号音画语法，5 家渠道可接。</p>
+  <p class="compare-pick-tag">重参考<wbr>商业<wbr>短片</p>
+  <h3>Seedance 2.5<wbr>（50 份<wbr>参考）</h3>
+  <p>30 张图 + 10 段视频 + 10 段音频<wbr>参考，<wbr>原生 4K 与分段括号<wbr>音画<wbr>语法，<wbr>5 家<wbr>渠道<wbr>可接。</p>
   <span class="compare-pick-open">看模型详解 →</span>
 </a>
 <a class="compare-pick" href="/models/kling-3-0">
-  <p class="compare-pick-tag">多镜头与原生 4K</p>
-  <h3>可灵 3.0（原生 4K / 60fps）</h3>
-  <p>单次 3–15 秒内排多镜头故事板并支持多语种口型同步，是 AA-Video v2.1 的 1,000 Elo 基准锚点。</p>
+  <p class="compare-pick-tag">多<wbr>镜头<wbr>与<wbr>原生 4K</p>
+  <h3>可灵 3.0<wbr>（原生 4K / 60fps）</h3>
+  <p>单次 3–<wbr>15 秒内<wbr>排多<wbr>镜头<wbr>故事板<wbr>并<wbr>支持多<wbr>语种<wbr>口型<wbr>同步，<wbr>是 AA-Video v2.1 的 1,000 Elo 基准<wbr>锚点。</p>
   <span class="compare-pick-open">看模型详解 →</span>
 </a>
 <a class="compare-pick" href="/models/veo-3-1">
-  <p class="compare-pick-tag">竖屏广告与皮肤光影</p>
-  <h3>Veo 3.1（Ingredients 3 图参考）</h3>
-  <p>原生 9:16 竖屏、48kHz 立体声与写实自然光，适合把 Nano Banana 产出的物料直接做成 4–8 秒短片。</p>
+  <p class="compare-pick-tag">竖屏广告<wbr>与<wbr>皮肤光影</p>
+  <h3>Veo 3.1<wbr>（Ingredients 3 图<wbr>参考）</h3>
+  <p>原生 9:<wbr>16 竖屏、<wbr>48kHz 立体<wbr>声<wbr>与<wbr>写实自然光，<wbr>适合<wbr>把 Nano Banana 产出<wbr>的<wbr>物料<wbr>直接做成 4–8 秒<wbr>短片。</p>
   <span class="compare-pick-open">看模型详解 →</span>
 </a>
 <a class="compare-pick" href="/models/nano-banana-3">
-  <p class="compare-pick-tag">8K 放大与分层设计</p>
-  <h3>Nano Banana 3（直出 8K）</h3>
-  <p>在 AA 文生图与 Higgsfield 图片盲测均居前列，支持 14 张参考图与 8K 放大，适合电商抠图、品牌视觉与印刷级物料。</p>
+  <p class="compare-pick-tag">8K 放大<wbr>与<wbr>分层<wbr>设计</p>
+  <h3>Nano Banana 3<wbr>（直出 8K）</h3>
+  <p>在 AA 文生<wbr>图<wbr>与 Higgsfield 图片<wbr>盲测均居<wbr>前列，<wbr>支持 14 张<wbr>参考图<wbr>与 8K 放大，<wbr>适合<wbr>电<wbr>商<wbr>抠图、<wbr>品牌视觉<wbr>与<wbr>印刷<wbr>级物料。</p>
   <span class="compare-pick-open">看模型详解 →</span>
 </a>
 <a class="compare-pick" href="/models/gpt-image-2-6-sunburst">
-  <p class="compare-pick-tag">文字排版与生图旗舰</p>
-  <h3>GPT Image 2.6 Sunburst（旗舰精修）</h3>
-  <p>在 AA 文生图盲测领跑，复杂排版、商品包装与 16 张参考多轮改图最稳；草稿阶段可先用 Flare 档。</p>
+  <p class="compare-pick-tag">文字<wbr>排版<wbr>与<wbr>生图<wbr>旗舰</p>
+  <h3>GPT Image 2.6 Sunburst<wbr>（旗舰<wbr>精修）</h3>
+  <p>在 AA 文生<wbr>图<wbr>盲测<wbr>领跑，<wbr>复杂<wbr>排版、<wbr>商品<wbr>包装<wbr>与 16 张<wbr>参考多轮<wbr>改图<wbr>最稳；<wbr>草稿<wbr>阶段可先用 Flare 档。</p>
   <span class="compare-pick-open">看模型详解 →</span>
 </a></div>
   </div>
 </section>
 <section class="block lib-section" id="video-matrix" aria-labelledby="video-matrix-title">
   <div class="wrap">
-    <p class="spec-head">02 / 视频模型横向对比</p>
-    <h2 id="video-matrix-title">7 款主流视频模型规格与公开评测</h2>
+    <p class="spec-head">02 / 视频模型<wbr>横向<wbr>对比</p>
+    <h2 id="video-matrix-title">7 款主流视频模型<wbr>规格<wbr>与<wbr>公开<wbr>评测</h2>
     <div class="compare-table-wrap">
       <table class="compare-matrix">
-        <thead><tr><th scope="col">模型</th><th scope="col">单次时长</th><th scope="col">最高清晰度</th><th scope="col">Nomi 参考上限</th><th scope="col">原生声音</th><th scope="col">公开评测快照</th><th scope="col">最适合 / 真实局限</th><th scope="col">可接渠道</th></tr></thead>
-        <tbody><tr><th scope="row"><a href="/models/happywan">HappyWan</a><span class="compare-tier">45s 超长叙事 / 70 参考</span></th><td>2–45 秒</td><td>1080p</td><td>参考图 50 · 参考视频 10 · 参考音频 10</td><td>支持</td><td>Higgsfield Video Arena #1（1,201.7 Elo，胜率 68.04%）；AA-Video-T2V v2.1 / AA-Video-I2V v2.1 暂无收录（2026-12-12 核）</td><td>优势：最长 45 秒单次成片、50 图 + 10 视频 + 10 音频参考；注意：长镜头需分段写时间码防跳切，最高 1080P 无原生 4K</td><td>APIMart</td></tr>
-<tr><th scope="row"><a href="/models/wan-3-0">Wan 3.0</a><span class="compare-tier">旗舰 30s 音画同步</span></th><td>2–30 秒</td><td>1080p</td><td>参考图 10 · 参考视频 5 · 参考音频 5</td><td>支持</td><td>AA-Video-T2V v2.1 #3（1,170 ± 11 Elo）；AA-Video-Editing v1.2 #1（1,217 ± 9 Elo）；AA-Video-I2V v2.1 #17（1,110 ± 12 Elo）（2026-12-12 核）</td><td>优势：2–30 秒稳健音画与 20 份全能参考；注意：最高 1080p / 30fps（无原生 4K），标准 1080p 排队较慢可先用 720p 或 Prime 档</td><td>Kie.ai · APIMart · Runway Dev</td></tr>
-<tr><th scope="row"><a href="/models/minimax-h3">MiniMax H3</a><span class="compare-tier">2K 重绘 / 招牌文字</span></th><td>4–15 秒</td><td>2K</td><td>参考图 9 · 参考视频 3 · 参考音频 3</td><td>支持</td><td>AA-Video-T2V v2.1 #5（1,162 ± 11 Elo）；AA-Video-I2V v2.1 #8（1,135 ± 12 Elo）；AA-Video-Editing v1.2 #6（1,149 ± 9 Elo）（2026-12-12 核）</td><td>优势：2K 上下文内重生成保留小字招牌与细腻纹理；注意：单次最长 15 秒，Nomi 中仅 APIMart 通道开启原生立体声</td><td>Kie.ai · APIMart · MiniMax · Runway Dev</td></tr>
-<tr><th scope="row"><a href="/models/seedance-2-5">Seedance 2.5</a><span class="compare-tier">旗舰 4K / 50 全能参考</span></th><td>4–30 秒</td><td>4K</td><td>参考图 30 · 参考视频 10 · 参考音频 10</td><td>支持</td><td>AA-Video-I2V v2.1 #3（1,156 ± 13 Elo）；AA-Video-T2V v2.1 #7（1,150 ± 11 Elo）；AA-Video-Editing v1.2 #3（1,169 ± 10 Elo）（2026-12-12 核）</td><td>优势：30 图 + 10 视频 + 10 音频参考与原生 4K，支持 480p 样片试拍；注意：首尾帧模式与全能参考互斥</td><td>Kie.ai · APIMart · 火山方舟 · fal.ai · Runway Dev</td></tr>
-<tr><th scope="row"><a href="/models/magi-2">MAGI-2</a><span class="compare-tier">1080p 连续长镜头</span></th><td>4–30 秒</td><td>1080p</td><td>参考图 10 · 参考视频 5 · 参考音频 5</td><td>支持</td><td>AA-Video-I2V v2.1 #2（1,158 ± 13 Elo）；AA-Video-T2V v2.1 #12（1,147 ± 12 Elo）；Higgsfield Video Arena #4（1,036 Elo，胜率 50.18%）（2026-12-12 核）</td><td>优势：4–30 秒单遍 1080p 音画同出与首尾帧过渡极稳；注意：APIMart 通道当前未开放 edit/extend，图生不收 21:9</td><td>APIMart</td></tr>
-<tr><th scope="row"><a href="/models/kling-3-0">可灵 3.0</a><span class="compare-tier">多镜头 / 原生 4K 锚点</span></th><td>3–15 秒</td><td>4K</td><td>参考图 2</td><td>支持</td><td>AA-Video-T2V v2.1 #30（1,000 Elo 基准锚点）；AA-Video-I2V v2.1 #31（1,000 Elo 基准锚点）（2026-12-12 核）</td><td>优势：单次 3–15 秒内排多镜头切换并支持原生 4K 与多语种音画同步；注意：单次上限 15 秒，Nomi 参考图上限 2 张</td><td>Kie.ai · APIMart · RunningHub</td></tr>
-<tr><th scope="row"><a href="/models/veo-3-1">Veo 3.1</a><span class="compare-tier">Ingredients 竖屏写实</span></th><td>8 秒</td><td>4K</td><td>参考图 3</td><td>支持</td><td>AA-Video-T2V v2.1 #33（963 ± 12 Elo）；AA-Video-I2V v2.1 #34（950 ± 13 Elo）（2026-12-12 核）</td><td>优势：3 图 Ingredients 保持角色/产品一致、原生 9:16 与 48kHz 立体声；注意：单次最长 8 秒且需单动作单运镜</td><td>APIMart · RunningHub</td></tr></tbody>
+        <thead><tr><th scope="col">模型</th><th scope="col">单次<wbr>时长</th><th scope="col">最高<wbr>清晰度</th><th scope="col">Nomi 参考<wbr>上限</th><th scope="col">原生<wbr>声音</th><th scope="col">公开<wbr>评<wbr>测快照</th><th scope="col">最<wbr>适合 / 真实局限</th><th scope="col">可接渠道</th></tr></thead>
+        <tbody><tr><th scope="row"><a href="/models/happywan">HappyWan</a><span class="compare-tier">45s 超长叙事 / 70 参考</span></th><td>2–45 秒</td><td>1080p</td><td>参考图 50 · 参考视频 10 · 参考音频 10</td><td>支持</td><td>Higgsfield Video Arena #1<wbr>（1,201.7 Elo，<wbr>胜率 68.04%）；<wbr>AA-Video-T2V v2.1 / AA-Video-I2V v2.1 暂无<wbr>收录<wbr>（2026-12-12 核）</td><td>优势：<wbr>最长 45 秒<wbr>单次<wbr>成片、<wbr>50 图 + 10 视频 + 10 音频<wbr>参考；<wbr>注意：<wbr>长镜头<wbr>需分段<wbr>写<wbr>时间<wbr>码防<wbr>跳切，<wbr>最高 1080P 无原生 4K</td><td>APIMart</td></tr>
+<tr><th scope="row"><a href="/models/wan-3-0">Wan 3.0</a><span class="compare-tier">旗舰 30s 音画<wbr>同步</span></th><td>2–30 秒</td><td>1080p</td><td>参考图 10 · 参考视频 5 · 参考音频 5</td><td>支持</td><td>AA-Video-T2V v2.1 #3<wbr>（1,170 ± 11 Elo）；<wbr>AA-Video-Editing v1.2 #1<wbr>（1,217 ± 9 Elo）；<wbr>AA-Video-I2V v2.1 #17<wbr>（1,110 ± 12 Elo）<wbr>（2026-12-12 核）</td><td>优势：<wbr>2–30 秒稳健<wbr>音画<wbr>与 20 份全能<wbr>参考；<wbr>注意：<wbr>最高 1080p / 30fps<wbr>（无原生 4K），<wbr>标准 1080p 排队较慢可先用 720p 或 Prime 档</td><td>Kie.ai · APIMart · Runway Dev</td></tr>
+<tr><th scope="row"><a href="/models/minimax-h3">MiniMax H3</a><span class="compare-tier">2K 重绘 / 招牌<wbr>文字</span></th><td>4–15 秒</td><td>2K</td><td>参考图 9 · 参考视频 3 · 参考音频 3</td><td>支持</td><td>AA-Video-T2V v2.1 #5<wbr>（1,162 ± 11 Elo）；<wbr>AA-Video-I2V v2.1 #8<wbr>（1,135 ± 12 Elo）；<wbr>AA-Video-Editing v1.2 #6<wbr>（1,149 ± 9 Elo）<wbr>（2026-12-12 核）</td><td>优势：<wbr>2K 上下文内<wbr>重生成<wbr>保留<wbr>小字招牌<wbr>与<wbr>细腻<wbr>纹理；<wbr>注意：<wbr>单次<wbr>最长 15 秒，<wbr>Nomi 中仅 APIMart 通道<wbr>开启<wbr>原生<wbr>立体<wbr>声</td><td>Kie.ai · APIMart · MiniMax · Runway Dev</td></tr>
+<tr><th scope="row"><a href="/models/seedance-2-5">Seedance 2.5</a><span class="compare-tier">旗舰 4K / 50 全能<wbr>参考</span></th><td>4–30 秒</td><td>4K</td><td>参考图 30 · 参考视频 10 · 参考音频 10</td><td>支持</td><td>AA-Video-I2V v2.1 #3<wbr>（1,156 ± 13 Elo）；<wbr>AA-Video-T2V v2.1 #7<wbr>（1,150 ± 11 Elo）；<wbr>AA-Video-Editing v1.2 #3<wbr>（1,169 ± 10 Elo）<wbr>（2026-12-12 核）</td><td>优势：<wbr>30 图 + 10 视频 + 10 音频<wbr>参考<wbr>与<wbr>原生 4K，<wbr>支持 480p 样<wbr>片<wbr>试拍；<wbr>注意：<wbr>首尾帧<wbr>模式<wbr>与<wbr>全能<wbr>参考互斥</td><td>Kie.ai · APIMart · 火山方舟 · fal.ai · Runway Dev</td></tr>
+<tr><th scope="row"><a href="/models/magi-2">MAGI-2</a><span class="compare-tier">1080p 连续<wbr>长镜头</span></th><td>4–30 秒</td><td>1080p</td><td>参考图 10 · 参考视频 5 · 参考音频 5</td><td>支持</td><td>AA-Video-I2V v2.1 #2<wbr>（1,158 ± 13 Elo）；<wbr>AA-Video-T2V v2.1 #12<wbr>（1,147 ± 12 Elo）；<wbr>Higgsfield Video Arena #4<wbr>（1,036 Elo，<wbr>胜率 50.18%）<wbr>（2026-12-12 核）</td><td>优势：<wbr>4–30 秒单遍 1080p 音画同出<wbr>与<wbr>首尾帧<wbr>过渡极稳；<wbr>注意：<wbr>APIMart 通道<wbr>当前<wbr>未开放 edit/extend，<wbr>图生不收 21:<wbr>9</td><td>APIMart</td></tr>
+<tr><th scope="row"><a href="/models/kling-3-0">可灵 3.0</a><span class="compare-tier"><wbr>多镜头 / 原生 4K 锚点</span></th><td>3–<wbr>15 秒</td><td>4K</td><td>参考图 2</td><td>支持</td><td>AA-Video-T2V v2.1 #30<wbr>（1,000 Elo 基准锚点）；<wbr>AA-Video-I2V v2.1 #31<wbr>（1,000 Elo 基准锚点）<wbr>（2026-12-12 核）</td><td>优势：<wbr>单次 3–<wbr>15 秒内<wbr>排多镜头<wbr>切换<wbr>并<wbr>支持<wbr>原生 4K 与多<wbr>语种<wbr>音画<wbr>同步；<wbr>注意：<wbr>单次<wbr>上限 15 秒，<wbr>Nomi 参考图<wbr>上限 2 张</td><td>Kie.ai · APIMart · RunningHub</td></tr>
+<tr><th scope="row"><a href="/models/veo-3-1">Veo 3.1</a><span class="compare-tier">Ingredients 竖屏<wbr>写实</span></th><td>8 秒</td><td>4K</td><td>参考图 3</td><td>支持</td><td>AA-Video-T2V v2.1 #33<wbr>（963 ± 12 Elo）；<wbr>AA-Video-I2V v2.1 #34<wbr>（950 ± 13 Elo）<wbr>（2026-12-12 核）</td><td>优势：<wbr>3 图 Ingredients 保持<wbr>角色/<wbr>产品<wbr>一致、<wbr>原生 9:<wbr>16 与 48kHz 立体声；<wbr>注意：<wbr>单次<wbr>最长 8 秒且<wbr>需单动作单运镜</td><td>APIMart · RunningHub</td></tr></tbody>
       </table>
     </div>
-    <p class="compare-note">注：Artificial Analysis Video Arena v2.1 以可灵 3.0 1080p 为 1,000 Elo 锚点；Higgsfield Video Arena 采用独立盲测榜单，不同榜单分数不可直接跨榜相减。</p>
+    <p class="compare-note">注：<wbr>Artificial Analysis Video Arena v2.1 以可灵 3.0 1080p 为 1,000 Elo 锚点；<wbr>Higgsfield Video Arena 采用<wbr>独立盲测榜单，<wbr>不同<wbr>榜单分数<wbr>不可直接<wbr>跨榜<wbr>相减。</p>
   </div>
 </section>
 <section class="block lib-section" id="image-matrix" aria-labelledby="image-matrix-title">
   <div class="wrap">
-    <p class="spec-head">03 / 图片模型横向对比</p>
-    <h2 id="image-matrix-title">6 款主流图片模型规格与公开评测</h2>
+    <p class="spec-head">03 / 图片<wbr>模型<wbr>横向<wbr>对比</p>
+    <h2 id="image-matrix-title">6 款主流<wbr>图片<wbr>模型<wbr>规格<wbr>与<wbr>公开<wbr>评测</h2>
     <div class="compare-table-wrap">
       <table class="compare-matrix">
-        <thead><tr><th scope="col">模型</th><th scope="col">最高清晰度</th><th scope="col">参考图上限</th><th scope="col">画幅与特性</th><th scope="col">公开评测快照</th><th scope="col">最适合 / 真实局限</th><th scope="col">可接渠道</th></tr></thead>
-        <tbody><tr><th scope="row"><a href="/models/gpt-image-2-6-sunburst">GPT Image 2.6 Sunburst</a><span class="compare-tier">旗舰精修 / 复杂排版</span></th><td>4K</td><td>16</td><td>15 档画幅 + 自适应；6 档质量（含 xhigh/max）与透明背景</td><td>AA-Image-T2I v2.1 #1（1,266 ± 13 Elo）；AA-Image-Editing v2.1 #2（1,211 ± 13 Elo）；Higgsfield Image Arena #5（980.6 Elo，胜率 49.80%）（2026-12-12 核）</td><td>优势：文生图与密集文字排版精度榜首，16 图改图稳；注意：高档位推理更慢且成本明显高于 Nano Banana 系列</td><td>APIMart</td></tr>
-<tr><th scope="row"><a href="/models/gpt-image-2-6-flare">GPT Image 2.6 Flare</a><span class="compare-tier">高速探索 / 批量试稿</span></th><td>4K</td><td>16</td><td>同 2.6 架构 15 档画幅 + 透明底；官方推荐日常试稿默认档</td><td>AA-Image-T2I v2.1 #2（1,228 ± 11 Elo）；AA-Image-Editing v2.1 #3（1,207 ± 12 Elo）；Higgsfield Image Arena #6（974.9 Elo，胜率 47.99%）（2026-12-12 核）</td><td>优势：速度显著快于 Sunburst 且排名紧随其后；注意：复杂多段小字与精细终稿仍建议切回 Sunburst</td><td>APIMart</td></tr>
-<tr><th scope="row"><a href="/models/nano-banana-3">Nano Banana 3</a><span class="compare-tier">8K 放大 / 品牌色透明底</span></th><td>8K</td><td>14</td><td>支持 1K–8K 直出、1:4 / 4:1 / 1:8 / 8:1 极端横幅比例与提示词透明底</td><td>AA-Image-T2I v2.1 #5（1,212 ± 14 Elo）；AA-Image-Editing v2.1 #5（1,189 ± 14 Elo）；Higgsfield Image Arena #2（1,050.6 Elo，胜率 57.22%）（2026-12-12 核）</td><td>优势：性价比极高且支持 8K、精确 HEX 与 14 图参考；注意：Nomi 内置通道暂未单独拆出图层/SVG 开关，提示词勿写 checkerboard</td><td>APIMart</td></tr>
-<tr><th scope="row"><a href="/models/nano-banana-2">Nano Banana 2</a><span class="compare-tier">多渠道快出 / 71 尺寸</span></th><td>4K</td><td>14</td><td>71 种画幅与固定像素尺寸、14 张参考、4 家渠道高可用</td><td>AA-Image-T2I v2.1 #16（1,145 ± 10 Elo）；AA-Image-Editing v2.1 #21（1,127 ± 11 Elo）（2026-12-12 核）</td><td>优势：四家供应商随时切换不易拥堵，适合日常广告与信息图；注意：最高 4K，无 8K 放大能力</td><td>Kie.ai · APIMart · fal.ai · Runway Dev</td></tr>
-<tr><th scope="row"><a href="/models/seedream-5-0-pro">Seedream 5.0 Pro</a><span class="compare-tier">图层分离 / 东方审美</span></th><td>2K</td><td>10</td><td>支持文生图、改图与图层分离，1K / 1.5K / 2K 多渠道接入</td><td>AA-Image-T2I v2.1 #25（1,102 ± 10 Elo）；AA-Image-Editing v2.1 #17（1,136 ± 12 Elo）；Higgsfield Image Arena #3（1,013 Elo，胜率 53.36%）（2026-12-12 核）</td><td>优势：5 家渠道覆盖广且支持图层分离；注意：最高 2K 分辨率，超高清印刷需配合放大或 Nano Banana 3</td><td>Kie.ai · APIMart · 火山方舟 · fal.ai · Runway Dev</td></tr>
-<tr><th scope="row"><a href="/models/flux-2-pro">FLUX.2 Pro</a><span class="compare-tier">电影写实光影</span></th><td>2K</td><td>8</td><td>1K / 2K 真实摄影质感与 8 张参考图锁定</td><td>AA-Image-T2I v2.1 #55（1,002 ± 10 Elo）；AA-Image-Editing v2.1 #54（1,008 ± 14 Elo）（2026-12-12 核）</td><td>优势：人物皮肤与自然光学质感稳重，适合电影关键帧；注意：仅 Kie.ai 接入且最高 2K、长段英文外复杂文字较弱</td><td>Kie.ai</td></tr></tbody>
+        <thead><tr><th scope="col">模型</th><th scope="col">最高<wbr>清晰度</th><th scope="col">参考图<wbr>上限</th><th scope="col">画幅<wbr>与特性</th><th scope="col">公开<wbr>评<wbr>测快照</th><th scope="col">最<wbr>适合 / 真实局限</th><th scope="col">可接渠道</th></tr></thead>
+        <tbody><tr><th scope="row"><a href="/models/gpt-image-2-6-sunburst">GPT Image 2.6 Sunburst</a><span class="compare-tier">旗舰<wbr>精修 / 复杂<wbr>排版</span></th><td>4K</td><td>16</td><td>15 档画幅 + 自适应；<wbr>6 档质量<wbr>（含 xhigh/max）<wbr>与<wbr>透明<wbr>背景</td><td>AA-Image-T2I v2.1 #1<wbr>（1,266 ± 13 Elo）；<wbr>AA-Image-Editing v2.1 #2<wbr>（1,211 ± 13 Elo）；<wbr>Higgsfield Image Arena #5<wbr>（980.6 Elo，<wbr>胜率 49.80%）<wbr>（2026-12-12 核）</td><td>优势：<wbr>文生<wbr>图<wbr>与<wbr>密集<wbr>文字<wbr>排版<wbr>精度<wbr>榜首，<wbr>16 图<wbr>改图<wbr>稳；<wbr>注意：<wbr>高档位<wbr>推理<wbr>更慢且<wbr>成本<wbr>明显<wbr>高于 Nano Banana 系列</td><td>APIMart</td></tr>
+<tr><th scope="row"><a href="/models/gpt-image-2-6-flare">GPT Image 2.6 Flare</a><span class="compare-tier">高速探索 / 批量<wbr>试稿</span></th><td>4K</td><td>16</td><td>同 2.6 架构 15 档画幅 + 透明底；<wbr>官方<wbr>推荐<wbr>日常<wbr>试稿<wbr>默认档</td><td>AA-Image-T2I v2.1 #2<wbr>（1,228 ± 11 Elo）；<wbr>AA-Image-Editing v2.1 #3<wbr>（1,207 ± 12 Elo）；<wbr>Higgsfield Image Arena #6<wbr>（974.9 Elo，<wbr>胜率 47.99%）<wbr>（2026-12-12 核）</td><td>优势：<wbr>速度显著快于 Sunburst 且<wbr>排名紧随其后；<wbr>注意：<wbr>复杂多段<wbr>小字<wbr>与<wbr>精细<wbr>终稿<wbr>仍建议切回 Sunburst</td><td>APIMart</td></tr>
+<tr><th scope="row"><a href="/models/nano-banana-3">Nano Banana 3</a><span class="compare-tier">8K 放大 / 品牌色<wbr>透明底</span></th><td>8K</td><td>14</td><td>支持 1K–8K 直出、<wbr>1:4 / 4:1 / 1:8 / 8:1 极端横幅<wbr>比例与<wbr>提示<wbr>词<wbr>透明底</td><td>AA-Image-T2I v2.1 #5<wbr>（1,212 ± 14 Elo）；<wbr>AA-Image-Editing v2.1 #5<wbr>（1,189 ± 14 Elo）；<wbr>Higgsfield Image Arena #2<wbr>（1,050.6 Elo，<wbr>胜率 57.22%）<wbr>（2026-12-12 核）</td><td>优势：<wbr>性价<wbr>比<wbr>极高且<wbr>支持 8K、<wbr>精确 HEX 与 14 图<wbr>参考；<wbr>注意：<wbr>Nomi 内置通道<wbr>暂未<wbr>单独拆出<wbr>图<wbr>层/SVG 开关，<wbr>提示<wbr>词勿写 checkerboard</td><td>APIMart</td></tr>
+<tr><th scope="row"><a href="/models/nano-banana-2">Nano Banana 2</a><span class="compare-tier">多渠道快出 / 71 尺寸</span></th><td>4K</td><td>14</td><td>71 种<wbr>画幅<wbr>与<wbr>固定<wbr>像<wbr>素<wbr>尺寸、<wbr>14 张<wbr>参考、<wbr>4 家<wbr>渠道<wbr>高可用</td><td>AA-Image-T2I v2.1 #16<wbr>（1,145 ± 10 Elo）；<wbr>AA-Image-Editing v2.1 #21<wbr>（1,127 ± 11 Elo）<wbr>（2026-12-12 核）</td><td>优势：<wbr>四家<wbr>供应<wbr>商<wbr>随时<wbr>切换<wbr>不易<wbr>拥堵，<wbr>适合<wbr>日常<wbr>广告<wbr>与<wbr>信息<wbr>图；<wbr>注意：<wbr>最高 4K，<wbr>无 8K 放大能力</td><td>Kie.ai · APIMart · fal.ai · Runway Dev</td></tr>
+<tr><th scope="row"><a href="/models/seedream-5-0-pro">Seedream 5.0 Pro</a><span class="compare-tier">图<wbr>层分离 / 东方<wbr>审美</span></th><td>2K</td><td>10</td><td>支持<wbr>文生<wbr>图、<wbr>改图<wbr>与<wbr>图<wbr>层<wbr>分离，<wbr>1K / 1.5K / 2K 多渠道<wbr>接入</td><td>AA-Image-T2I v2.1 #25<wbr>（1,102 ± 10 Elo）；<wbr>AA-Image-Editing v2.1 #17<wbr>（1,136 ± 12 Elo）；<wbr>Higgsfield Image Arena #3<wbr>（1,013 Elo，<wbr>胜率 53.36%）<wbr>（2026-12-12 核）</td><td>优势：<wbr>5 家<wbr>渠道<wbr>覆盖广且<wbr>支持<wbr>图<wbr>层分离；<wbr>注意：<wbr>最高 2K 分辨率，<wbr>超高清印刷需<wbr>配合<wbr>放大<wbr>或 Nano Banana 3</td><td>Kie.ai · APIMart · 火山方舟 · fal.ai · Runway Dev</td></tr>
+<tr><th scope="row"><a href="/models/flux-2-pro">FLUX.2 Pro</a><span class="compare-tier"><wbr>电影<wbr>写实光影</span></th><td>2K</td><td>8</td><td>1K / 2K 真实摄影质感与 8 张<wbr>参考<wbr>图<wbr>锁定</td><td>AA-Image-T2I v2.1 #55<wbr>（1,002 ± 10 Elo）；<wbr>AA-Image-Editing v2.1 #54<wbr>（1,008 ± 14 Elo）<wbr>（2026-12-12 核）</td><td>优势：<wbr>人物皮肤<wbr>与<wbr>自然<wbr>光学质<wbr>感<wbr>稳重，<wbr>适合<wbr>电影关键帧；<wbr>注意：<wbr>仅 Kie.ai 接入<wbr>且<wbr>最高 2K、<wbr>长段<wbr>英文<wbr>外<wbr>复杂<wbr>文字<wbr>较弱</td><td>Kie.ai</td></tr></tbody>
       </table>
     </div>
-    <p class="compare-note">注：公开评测引自 Artificial Analysis Image T2I / Editing v2.1（2026-12 快照）；Nomi 内置各模型参数与参考上限以右侧可接渠道档案为准。</p>
+    <p class="compare-note">注：<wbr>公开<wbr>评测引自 Artificial Analysis Image T2I / Editing v2.1<wbr>（2026-12 快照）；<wbr>Nomi 内置各模型<wbr>参数<wbr>与<wbr>参考<wbr>上限<wbr>以右侧可接渠道<wbr>档案<wbr>为准。</p>
   </div>
 </section>
 <section class="block lib-section" id="compare-faq" aria-labelledby="compare-faq-title">
   <div class="wrap prose-wrap">
-    <p class="spec-head">04 / 选型常见问题</p>
-    <h2 id="compare-faq-title">多模型混用与通道选择常见疑问</h2>
+    <p class="spec-head">04 / 选型<wbr>常见问题</p>
+    <h2 id="compare-faq-title">多<wbr>模型<wbr>混用<wbr>与<wbr>通道<wbr>选择常见疑问</h2>
     <div class="compare-faq-list"><details class="faq-item">
-  <summary>同一部片子里可以同时用可灵、Seedance 2.5、Veo 3.1 和 Nano Banana 3 吗？</summary>
-  <p>可以。在 Nomi 的分镜表和生成画布里，每个镜头和节点都独立绑定模型与供应商。常见工作流是先用 Nano Banana 3 或 GPT Image 2.6 Sunburst 定下角色和场景关键帧，再分别交给 Seedance 2.5、可灵 3.0 或 HappyWan 生成视频。</p>
+  <summary>同<wbr>一部<wbr>片子<wbr>里<wbr>可以<wbr>同时<wbr>用<wbr>可灵、<wbr>Seedance 2.5、<wbr>Veo 3.1 和 Nano Banana 3 吗？</summary>
+  <p>可以。<wbr>在 Nomi 的<wbr>分镜<wbr>表<wbr>和<wbr>生成画布里，<wbr>每个<wbr>镜头<wbr>和<wbr>节点<wbr>都<wbr>独立<wbr>绑定<wbr>模型<wbr>与<wbr>供应商。<wbr>常见工作<wbr>流是<wbr>先用 Nano Banana 3 或 GPT Image 2.6 Sunburst 定下<wbr>角色<wbr>和<wbr>场景<wbr>关键帧，<wbr>再分别<wbr>交给 Seedance 2.5、<wbr>可灵 3.0 或 HappyWan 生成视频。</p>
 </details>
 <details class="faq-item">
-  <summary>为什么不同榜单里的 Elo 分数不能直接拿来相减？</summary>
-  <p>Artificial Analysis（例如 AA-Video v2.1、AA-Image v2.1）会定期重新锚定基准分数，Higgsfield Video Arena 也使用独立的盲测样本池。因此阅读横向对比时必须连同排行榜名称、版本号和快照日期一起看。</p>
+  <summary>为什么<wbr>不同榜单里<wbr>的 Elo 分数<wbr>不能<wbr>直接<wbr>拿来<wbr>相减？</summary>
+  <p>Artificial Analysis<wbr>（例如 AA-Video v2.1、<wbr>AA-Image v2.1）<wbr>会定期<wbr>重新<wbr>锚定<wbr>基准分数，<wbr>Higgsfield Video Arena 也<wbr>使用<wbr>独立<wbr>的<wbr>盲测样本池。<wbr>因此<wbr>阅读<wbr>横向<wbr>对比<wbr>时<wbr>必须<wbr>连同<wbr>排行榜<wbr>名称、<wbr>版本<wbr>号<wbr>和<wbr>快照<wbr>日期<wbr>一起<wbr>看。</p>
 </details>
 <details class="faq-item">
-  <summary>HappyWan 还没有 Artificial Analysis 官方分数，怎么判断适不适合我的项目？</summary>
-  <p>截至 2026-12-12，HappyWan 暂未进入 AA-Video v2.1 公开榜，但在 Higgsfield Video Arena 以内部代号 Black Falcon 位居榜首（具体分数见上方对比矩阵）。你可以先在 Nomi 中用 HappyWan Prime 480P 跑低成本小样验证动态和音画效果，再切到 1080P 成片。</p>
+  <summary>HappyWan 还<wbr>没有 Artificial Analysis 官方<wbr>分数，<wbr>怎么<wbr>判断适不<wbr>适合<wbr>我的<wbr>项目？</summary>
+  <p>截至 2026-12-<wbr>12，<wbr>HappyWan 暂未进入 AA-Video v2.1 公开<wbr>榜，<wbr>但在 Higgsfield Video Arena 以内部代号 Black Falcon 位居榜首<wbr>（具体分数见上方<wbr>对比矩阵）。<wbr>你<wbr>可以<wbr>先<wbr>在 Nomi 中<wbr>用 HappyWan Prime 480P 跑低成本<wbr>小样<wbr>验证动态<wbr>和音画<wbr>效果，<wbr>再切到 1080P 成片。</p>
 </details>
 <details class="faq-item">
-  <summary>如何在 Nomi 里查这些模型的通道参考价？</summary>
-  <p>Nomi 软件自身不收订阅费也不加价，模型调用费用直付给所选渠道；已核实公开价格的模型会在模型详情页与价格透明页展示截至 2026-12-12 的公开预估表，并在画布发送键旁实时显示预估用量。</p>
+  <summary>如何<wbr>在 Nomi 里<wbr>查<wbr>这些<wbr>模型<wbr>的<wbr>通道<wbr>参考价？</summary>
+  <p>Nomi 软件<wbr>自身不收订阅费<wbr>也不<wbr>加价，<wbr>模型<wbr>调用<wbr>费用<wbr>直付给<wbr>所选渠道；<wbr>已<wbr>核实公开<wbr>价格<wbr>的<wbr>模型<wbr>会<wbr>在<wbr>模型<wbr>详情页<wbr>与<wbr>价格透明页<wbr>展示<wbr>截至 2026-12-12 的<wbr>公开<wbr>预估表，<wbr>并<wbr>在<wbr>画布<wbr>发送<wbr>键<wbr>旁实时<wbr>显示<wbr>预估<wbr>用量。</p>
 </details></div>
   </div>
 </section>
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -660,12 +660,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -677,23 +677,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

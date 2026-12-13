@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-skills">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills" aria-current="page">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/skills/director-consistency" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,13 +534,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">跨镜一致性</span></li></ol></nav>
-    <p class="eyebrow">技能库 · 导演</p>
-    <h1 class="display lib-title"><span>跨镜一致性</span></h1>
-    <p class="lede">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。</p>
-    <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能<wbr>库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">跨镜<wbr>一致性</span></li></ol></nav>
+    <p class="eyebrow">技能库 · 导演</p>
+    <h1 class="display lib-title"><span>跨镜<wbr>一致性</span></h1>
+    <p class="lede">治 AI 视频多<wbr>镜头<wbr>「同<wbr>角色<wbr>换脸 / 同道具换形 / 同场景换景」<wbr>三大<wbr>顽疾<wbr>的<wbr>方法论——<wbr>五维<wbr>一致性<wbr>检查、<wbr>参考图<wbr>锚定、<wbr>场内<wbr>状态表、<wbr>段间<wbr>承接。<wbr>Nomi 拆镜头<wbr>与<wbr>跨镜<wbr>生成时<wbr>参考：<wbr>把<wbr>每个<wbr>跨<wbr>镜元素落成画布 anchor 节点<wbr>（角色<wbr>/场景/道具/<wbr>风格），<wbr>镜头<wbr>用 anchorIds 引用、<wbr>系统<wbr>连<wbr>参考边，<wbr>段间<wbr>用<wbr>首尾帧<wbr>承接。</p>
+    <ul class="chips hero-chips"><li>适用：<wbr>文字</li><li>许可证：<wbr>AGPL-3.0-only</li></ul>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a>
+      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a>
       <a class="button quiet" href="/quickstart">看快速上手</a>
     </div>
   </div>
@@ -548,111 +548,111 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="block skill-use">
   <div class="wrap">
     <div class="use-grid" aria-label="怎么用">
-      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。</p></div>
-      <div class="use-box"><h2>在其他助手里</h2><p>这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。</p></div>
-    </div><figure class="skill-preview compact-preview"><img src="/assets/library/director-consistency-640.webp" alt="跨镜一致性" width="640" height="360" decoding="async" /><figcaption>示意插画。</figcaption></figure>
+      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要<wbr>时会<wbr>自己<wbr>用；<wbr>也可以<wbr>在 Nomi 左侧「技能<wbr>」里<wbr>点<wbr>开<wbr>它，<wbr>让 Agent 按<wbr>这<wbr>份<wbr>方法来。</p></div>
+      <div class="use-box"><h2>在<wbr>其他<wbr>助手里</h2><p>这<wbr>是<wbr>标准<wbr>的 SKILL.md 技能包。<wbr>把<wbr>整个<wbr>文件<wbr>夹<wbr>放进<wbr>支持<wbr>技能<wbr>的<wbr>助手<wbr>（如 Claude Code、<wbr>Codex）<wbr>的<wbr>技能<wbr>目录<wbr>即可。</p></div>
+    </div><figure class="skill-preview compact-preview"><img src="/assets/library/director-consistency-640.webp" alt="跨镜一致性" width="640" height="360" decoding="async" /><figcaption>示意<wbr>插画。</figcaption></figure>
   </div>
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-一致性的五个维度">一、一致性的五个维度</a></li><li><a href="#二-三级锚定体系">二、三级锚定体系</a></li><li><a href="#三-场内状态表-state-table">三、场内状态表 (State Table)</a></li><li><a href="#四-段与段的承接检查">四、段与段的承接检查</a></li><li><a href="#五-常见一致性陷阱与规避">五、常见一致性陷阱与规避</a></li><li><a href="#六-拆镜头-审镜头时的一致性核对清单">六、拆镜头 / 审镜头时的一致性核对清单</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本<wbr>页<wbr>目录</p><ol><li><a href="#一-一致性的五个维度">一、<wbr>一致性<wbr>的<wbr>五个<wbr>维度</a></li><li><a href="#二-三级锚定体系">二、<wbr>三级<wbr>锚定<wbr>体系</a></li><li><a href="#三-场内状态表-state-table">三、<wbr>场内<wbr>状态表 (State Table)</a></li><li><a href="#四-段与段的承接检查">四、<wbr>段<wbr>与段<wbr>的<wbr>承接<wbr>检查</a></li><li><a href="#五-常见一致性陷阱与规避">五、<wbr>常见<wbr>一致性陷阱<wbr>与<wbr>规避</a></li><li><a href="#六-拆镜头-审镜头时的一致性核对清单">六、<wbr>拆镜头 / 审镜头时<wbr>的<wbr>一致性核对<wbr>清单</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose"><p>AI 视频生成的头号敌人不是「画面不好看」，而是<strong>同一个人看起来不像同一个人</strong>。多镜头、多段的片子若不解决一致性，观众看两三镜就出戏。本文不发明技术，而是把业界已验证的一致性手段整理成拆镜头与生成时的强制动作。</p>
-<p><strong>在 Nomi 里落地的方式</strong>：凡是「跨镜头要保持一致」的东西，都建成画布上的 <strong>anchor 节点</strong>（<code>kind</code>：<code>character</code> 角色 / <code>scene</code> 场景 / <code>prop</code> 道具 / <code>style</code> 风格）。视觉锚（<code>carrier: visual</code>）会先生成一张参考图锁住长相；文本锚（<code>carrier: text</code>）把特征词拼进每个引用它的镜头。镜头用 <code>anchorIds</code> 引用哪些锚，系统据此给视觉锚<strong>连参考边</strong>、把文本锚描述拼进 prompt。所以下文凡说「@引用某素材」，在 Nomi 里就是<strong>在该镜的 <code>anchorIds</code> 里点名那个 anchor</strong>，不是把提示词复制到外部工具。</p>
+      <article class="prose"><p>AI 视频生成<wbr>的<wbr>头号敌人<wbr>不是<wbr>「画面<wbr>不好<wbr>看」，<wbr>而是<strong><wbr>同一个人<wbr>看起来<wbr>不像<wbr>同一个人</strong>。<wbr>多<wbr>镜头、<wbr>多段<wbr>的<wbr>片子<wbr>若不解决<wbr>一致性，<wbr>观众<wbr>看<wbr>两三<wbr>镜<wbr>就<wbr>出戏。<wbr>本文不<wbr>发明<wbr>技术，<wbr>而是<wbr>把业界<wbr>已<wbr>验证<wbr>的<wbr>一致性手段<wbr>整理成拆镜头<wbr>与<wbr>生成时<wbr>的<wbr>强制<wbr>动作。</p>
+<p><strong>在 Nomi 里<wbr>落地<wbr>的<wbr>方式</strong>：<wbr>凡是<wbr>「跨镜头要<wbr>保持<wbr>一致」<wbr>的<wbr>东西，<wbr>都<wbr>建成画布上<wbr>的 <strong>anchor 节点</strong><wbr>（<code>kind</code>：<code>character</code> 角色 / <code>scene</code> 场景 / <code>prop</code> 道具 / <code>style</code> 风格）。<wbr>视觉锚<wbr>（<code>carrier: visual</code>）<wbr>会<wbr>先生<wbr>成<wbr>一张<wbr>参考<wbr>图<wbr>锁<wbr>住<wbr>长相；<wbr>文本<wbr>锚<wbr>（<code>carrier: text</code>）<wbr>把特征<wbr>词<wbr>拼进<wbr>每个<wbr>引用<wbr>它的<wbr>镜头。<wbr>镜头<wbr>用 <code>anchorIds</code> 引用<wbr>哪些<wbr>锚，<wbr>系统据此<wbr>给<wbr>视觉锚<strong>连<wbr>参考边</strong>、<wbr>把<wbr>文本<wbr>锚描述<wbr>拼进 prompt。<wbr>所以下<wbr>文凡<wbr>说「@引用<wbr>某素材」，<wbr>在 Nomi 里<wbr>就是<strong><wbr>在<wbr>该镜<wbr>的 <code>anchorIds</code> 里<wbr>点<wbr>名<wbr>那个 anchor</strong>，<wbr>不是<wbr>把<wbr>提示<wbr>词<wbr>复制到<wbr>外部<wbr>工具。</p>
 <hr>
-<h2 id="一-一致性的五个维度">一、一致性的五个维度</h2>
-<p>每个镜头产出前，逐维度自检——哪一维会漂移，就为它建/引用对应的锚：</p>
+<h2 id="一-一致性的五个维度">一、<wbr>一致性<wbr>的<wbr>五个<wbr>维度</h2>
+<p>每个<wbr>镜头<wbr>产出前，<wbr>逐维度自检——<wbr>哪一维<wbr>会<wbr>漂移，<wbr>就<wbr>为<wbr>它<wbr>建/<wbr>引用<wbr>对应<wbr>的<wbr>锚：</p>
 <table>
 <thead>
 <tr>
 <th>维度</th>
 <th>盯什么</th>
-<th>失控表现</th>
-<th>在 Nomi 的锚定手段</th>
+<th>失控<wbr>表现</th>
+<th>在 Nomi 的<wbr>锚定<wbr>手段</th>
 </tr>
 </thead>
 <tbody><tr>
 <td><strong>角色</strong></td>
-<td>脸、身材、发型、肤色、瞳色</td>
-<td>换脸、身高忽高忽低</td>
-<td><code>character</code> 视觉锚（参考图含面部特写 + 三视图）+ 镜头 <code>anchorIds</code> 引用</td>
+<td>脸、<wbr>身材、<wbr>发型、<wbr>肤色、<wbr>瞳色</td>
+<td>换脸、<wbr>身高忽高忽低</td>
+<td><code>character</code> 视觉锚<wbr>（参考图<wbr>含面部特写 + 三视图）<wbr>+ 镜头 <code>anchorIds</code> 引用</td>
 </tr>
 <tr>
 <td><strong>服化</strong></td>
-<td>服装版型、配色、质地、饰品、武器</td>
-<td>同场戏换衣、纽扣数变化</td>
-<td>视觉锚定妆图锁版型 + 文本锚补服装色卡/关键细节词</td>
+<td>服装<wbr>版型、<wbr>配色、<wbr>质地、<wbr>饰品、<wbr>武器</td>
+<td>同场戏<wbr>换衣、<wbr>纽扣<wbr>数<wbr>变化</td>
+<td>视觉<wbr>锚定<wbr>妆图<wbr>锁<wbr>版型 + 文本<wbr>锚补服装色<wbr>卡/关键细节<wbr>词</td>
 </tr>
 <tr>
 <td><strong>道具</strong></td>
-<td>关键道具的造型、材质、铭文</td>
-<td>道具外形每镜不同、设备换型</td>
-<td><code>prop</code> 视觉锚（多角度 + 材质特写 + 比例参照）+ <code>anchorIds</code> 引用</td>
+<td>关键<wbr>道具<wbr>的<wbr>造型、<wbr>材质、<wbr>铭文</td>
+<td>道具外形<wbr>每镜<wbr>不同、<wbr>设备<wbr>换型</td>
+<td><code>prop</code> 视觉锚<wbr>（多角度 + 材质特写 + 比例<wbr>参照）<wbr>+ <code>anchorIds</code> 引用</td>
 </tr>
 <tr>
 <td><strong>场景</strong></td>
-<td>空间布局、光源位置、装饰细节</td>
-<td>同一房间家具搬家、窗户消失</td>
-<td><code>scene</code> 视觉锚（空场景全景 + 光位）+ 镜头复述主光方向</td>
+<td>空间<wbr>布局、<wbr>光源位置、<wbr>装饰<wbr>细节</td>
+<td>同一<wbr>房间<wbr>家具<wbr>搬家、<wbr>窗户<wbr>消失</td>
+<td><code>scene</code> 视觉锚<wbr>（空场景全景 + 光位）<wbr>+ 镜头<wbr>复述<wbr>主光<wbr>方向</td>
 </tr>
 <tr>
 <td><strong>时序</strong></td>
-<td>同场戏内动作连续性、伤痕、服装残损</td>
-<td>上一镜干净下一镜染血（或反之）</td>
-<td>场内状态表（见 §三），锚管不了「同一场内的状态推进」</td>
+<td>同场戏<wbr>内<wbr>动作<wbr>连续<wbr>性、<wbr>伤痕、<wbr>服装残<wbr>损</td>
+<td>上<wbr>一镜<wbr>干净下<wbr>一镜<wbr>染血<wbr>（或<wbr>反之）</td>
+<td>场内<wbr>状态表<wbr>（见 §三），<wbr>锚管不了<wbr>「同一场内的<wbr>状态<wbr>推进<wbr>」</td>
 </tr>
 </tbody></table>
-<p>前四维靠<strong>锚</strong>（跨镜「这一个特定实例」保持不变），第五维靠<strong>状态表</strong>（同场景内状态只增不倒退）——两套机制互补，别混用。</p>
+<p>前<wbr>四维靠<strong>锚</strong><wbr>（跨镜「<wbr>这<wbr>一个<wbr>特定<wbr>实例」<wbr>保持<wbr>不变），<wbr>第五<wbr>维<wbr>靠<strong>状态表</strong><wbr>（同场景<wbr>内<wbr>状态只<wbr>增不倒退）——<wbr>两套<wbr>机制<wbr>互补，<wbr>别混用。</p>
 <hr>
-<h2 id="二-三级锚定体系">二、三级锚定体系</h2>
-<p>一致性靠三层由强到弱的绑定，越靠上越硬：</p>
-<h3 id="level-1-参考图锚定-源头">Level 1 · 参考图锚定（源头）</h3>
-<p>主要角色、关键道具、固定场景都建成<strong>视觉锚</strong>，让系统先生成一张参考图作为「唯一真相」。参考图质量直接决定后面所有镜头的下限，所以定妆/定景描述要中性、干净：</p>
+<h2 id="二-三级锚定体系">二、<wbr>三级<wbr>锚定<wbr>体系</h2>
+<p>一致性靠三层由强到<wbr>弱<wbr>的<wbr>绑定，<wbr>越靠上越硬：</p>
+<h3 id="level-1-参考图锚定-源头">Level 1 · 参考图<wbr>锚定<wbr>（源头）</h3>
+<p>主要<wbr>角色、<wbr>关键<wbr>道具、<wbr>固定<wbr>场景<wbr>都<wbr>建成<strong>视觉锚</strong>，<wbr>让<wbr>系统<wbr>先生<wbr>成<wbr>一张<wbr>参考<wbr>图<wbr>作为<wbr>「唯一<wbr>真相」。<wbr>参考<wbr>图<wbr>质量<wbr>直接<wbr>决定<wbr>后面<wbr>所有<wbr>镜头<wbr>的<wbr>下限，<wbr>所以定<wbr>妆/定<wbr>景<wbr>描述<wbr>要<wbr>中性、<wbr>干净：</p>
 <ul>
-<li><strong>角色</strong>：<code>面部特写 + 全身三视图（正/侧/背） + 干净背景</code>，全身中性站姿、不带剧情动作、光影不过强。</li>
-<li><strong>道具</strong>：<code>多角度（至少 3 个视角） + 材质特写 + 比例参照</code>（放一只手或常见物体作尺度）。</li>
-<li><strong>场景</strong>：<code>空场景全景 + 关键光位</code>，不带人物、不带剧情。</li>
+<li><strong>角色</strong>：<code>面部特写 + 全身三视图（正/侧/背） + 干净背景</code>，<wbr>全身<wbr>中性<wbr>站姿、<wbr>不带剧情动作、<wbr>光影<wbr>不过强。</li>
+<li><strong>道具</strong>：<code>多角度（至少 3 个视角） + 材质特写 + 比例参照</code><wbr>（放一只<wbr>手<wbr>或<wbr>常见物体作尺度）。</li>
+<li><strong>场景</strong>：<code>空场景全景 + 关键光位</code>，<wbr>不带<wbr>人物、<wbr>不带<wbr>剧情。</li>
 </ul>
 <blockquote>
-<p><strong>一元素一锚，不要合成</strong>：人物、场景、道具各自独立建锚、各自独立参考图，<strong>绝不把人物和场景塞进同一张参考图</strong>——合成会同时拉低场景和人物的 identity 精度。这正是 Nomi「每个跨镜元素一个 anchor 节点」的设计初衷：系统会把多张参考图分别喂给生成，不需要、也不要你手动拼成一张。</p>
+<p><strong>一元素<wbr>一锚，<wbr>不要<wbr>合成</strong>：<wbr>人物、<wbr>场景、<wbr>道具各自<wbr>独立<wbr>建锚、<wbr>各自<wbr>独立<wbr>参考图，<strong><wbr>绝不<wbr>把<wbr>人物<wbr>和<wbr>场景<wbr>塞进同<wbr>一张<wbr>参考图</strong>——<wbr>合成会<wbr>同时拉<wbr>低场景<wbr>和<wbr>人物<wbr>的 identity 精度。<wbr>这<wbr>正是 Nomi「<wbr>每个<wbr>跨<wbr>镜元素<wbr>一个 anchor 节点」<wbr>的<wbr>设计<wbr>初衷：<wbr>系统会<wbr>把<wbr>多张<wbr>参考<wbr>图<wbr>分别<wbr>喂给<wbr>生成，<wbr>不需要、<wbr>也不要<wbr>你<wbr>手动<wbr>拼成<wbr>一张。</p>
 </blockquote>
-<h3 id="level-2-anchor-引用-镜头层">Level 2 · anchor 引用（镜头层）</h3>
-<p>镜头<strong>只引用锚，不在 prompt 里重描锚的静态外貌</strong>。外貌交给参考图/文本锚，镜头 prompt 只写这一镜独有的运镜与动作：</p>
+<h3 id="level-2-anchor-引用-镜头层">Level 2 · anchor 引用<wbr>（镜头层）</h3>
+<p>镜头<strong><wbr>只引用<wbr>锚，<wbr>不在 prompt 里<wbr>重描锚<wbr>的<wbr>静态<wbr>外貌</strong>。<wbr>外貌<wbr>交给<wbr>参考<wbr>图/文本<wbr>锚，<wbr>镜头 prompt 只写<wbr>这<wbr>一镜<wbr>独有<wbr>的<wbr>运镜<wbr>与<wbr>动作：</p>
 <ul>
-<li>良例：<code>anchorIds: [角色A, 指挥舱]</code>；prompt =「角色A背部直挺，右手食指缓慢从面板抬起后放下」。</li>
-<li>劣例：不引用锚，prompt 里从头描述「一个穿制服的男人在飞船舱桥中……」→ 每镜重描 = 每镜重掷骰子 = 必漂移。</li>
+<li>良例：<code>anchorIds: [角色A, 指挥舱]</code>；<wbr>prompt =「<wbr>角色<wbr>A背部直挺，<wbr>右手<wbr>食指缓慢<wbr>从<wbr>面板<wbr>抬起<wbr>后<wbr>放下」。</li>
+<li>劣例：<wbr>不引用锚，<wbr>prompt 里<wbr>从头<wbr>描述<wbr>「<wbr>一个<wbr>穿制服<wbr>的<wbr>男人<wbr>在<wbr>飞船<wbr>舱桥中……<wbr>」→ 每镜重描 = 每镜<wbr>重掷骰子 = 必漂移。</li>
 </ul>
-<p><strong>硬规则</strong>：出现在某镜里的每个角色 / 所在场景 / 用到的道具 / 整片风格，都要列进这一镜的 <code>anchorIds</code>；只出现一次的一次性元素（群演、路过的物件）<strong>不建锚</strong>，直接写进那一镜 prompt。</p>
-<h3 id="level-3-段间承接-handoff">Level 3 · 段间承接（handoff）</h3>
-<p>段与段之间（一场戏拆成多个连续镜头，或一整段接下一段）的视觉连续性，靠<strong>首尾帧承接</strong>：上一镜的尾帧状态（角色位置/朝向/姿态/环境/光位）明确传给下一镜的起点。Nomi 里对应「用上一镜产物做下一镜的首帧（<code>first_frame</code>）」或在下一镜 prompt 里显式承接尾帧状态。承接分三级：</p>
+<p><strong>硬<wbr>规则</strong>：<wbr>出现<wbr>在<wbr>某镜里<wbr>的<wbr>每个<wbr>角色 / 所在<wbr>场景 / 用到<wbr>的<wbr>道具 / 整片<wbr>风格，<wbr>都要<wbr>列进<wbr>这<wbr>一镜<wbr>的 <code>anchorIds</code>；<wbr>只<wbr>出现<wbr>一次<wbr>的<wbr>一次<wbr>性元素<wbr>（群演、<wbr>路过<wbr>的<wbr>物件）<strong><wbr>不建锚</strong>，<wbr>直接<wbr>写进<wbr>那一镜 prompt。</p>
+<h3 id="level-3-段间承接-handoff">Level 3 · 段间承接<wbr>（handoff）</h3>
+<p>段<wbr>与段<wbr>之间<wbr>（一场<wbr>戏拆成<wbr>多个<wbr>连续<wbr>镜头，<wbr>或<wbr>一<wbr>整段<wbr>接下一段）<wbr>的<wbr>视觉<wbr>连续<wbr>性，<wbr>靠<strong>首尾帧<wbr>承接</strong>：<wbr>上<wbr>一镜<wbr>的<wbr>尾帧<wbr>状态<wbr>（角色<wbr>位置/朝向/姿态/环境/<wbr>光位）<wbr>明确<wbr>传给<wbr>下<wbr>一镜<wbr>的<wbr>起点。<wbr>Nomi 里<wbr>对应「用<wbr>上<wbr>一镜<wbr>产物<wbr>做下<wbr>一镜<wbr>的<wbr>首帧<wbr>（<code>first_frame</code>）<wbr>」<wbr>或<wbr>在<wbr>下<wbr>一镜 prompt 里<wbr>显式<wbr>承接尾帧<wbr>状态。<wbr>承接<wbr>分<wbr>三级：</p>
 <table>
 <thead>
 <tr>
 <th>级别</th>
 <th>何时用</th>
-<th>怎么接</th>
+<th>怎么<wbr>接</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>L1 强锚定</strong>（同场景跨镜）</td>
-<td>尾帧和下一镜起点必须严格一致</td>
-<td>下一镜用上一镜尾帧做首帧，或 prompt 明确承接「角色位置/朝向/姿态/环境」</td>
+<td><strong>L1 强锚定</strong><wbr>（同场景跨镜）</td>
+<td>尾帧<wbr>和<wbr>下一<wbr>镜<wbr>起点<wbr>必须<wbr>严格<wbr>一致</td>
+<td>下<wbr>一镜<wbr>用<wbr>上<wbr>一镜<wbr>尾帧<wbr>做<wbr>首帧，<wbr>或 prompt 明确<wbr>承接「<wbr>角色<wbr>位置/朝向/姿态/环境」</td>
 </tr>
 <tr>
-<td><strong>L2 软锚定</strong>（换场景但情绪连续）</td>
-<td>位置不必对齐，但色调/光位/角色朝向要匹配</td>
-<td>下一镜 prompt 保持「同色调 + 同主光方向 + 朝向匹配」</td>
+<td><strong>L2 软锚定</strong><wbr>（换场景<wbr>但<wbr>情绪<wbr>连续）</td>
+<td>位置不必对<wbr>齐，<wbr>但色调/光位/角色<wbr>朝向<wbr>要<wbr>匹配</td>
+<td>下<wbr>一镜 prompt 保持<wbr>「同色调 + 同主光<wbr>方向 + 朝向<wbr>匹配」</td>
 </tr>
 <tr>
-<td><strong>L3 硬切</strong>（叙事跳转/时间跳跃/蒙太奇）</td>
-<td>视觉不需连续</td>
-<td>下一镜独立起帧，连续性交后期剪辑</td>
+<td><strong>L3 硬切</strong><wbr>（叙事跳<wbr>转/<wbr>时间<wbr>跳跃/蒙太奇）</td>
+<td>视觉<wbr>不需<wbr>连续</td>
+<td>下<wbr>一镜<wbr>独立起帧，<wbr>连续<wbr>性交后期剪辑</td>
 </tr>
 </tbody></table>
-<p>判断口诀：<strong>同一场戏内的相邻镜头默认 L1</strong>（拆条只为绕过单条时长上限，画面本应无缝）；<strong>换地点但情绪不断用 L2</strong>；<strong>闪回/跳时间/蒙太奇用 L3</strong>。</p>
+<p>判断口诀：<strong><wbr>同一场<wbr>戏内的<wbr>相邻<wbr>镜头<wbr>默认 L1</strong><wbr>（拆条只为<wbr>绕过<wbr>单条<wbr>时<wbr>长<wbr>上限，<wbr>画面<wbr>本应无缝）；<strong><wbr>换<wbr>地点<wbr>但<wbr>情绪<wbr>不断用 L2</strong>；<strong><wbr>闪回/跳<wbr>时间/蒙太奇用 L3</strong>。</p>
 <hr>
-<h2 id="三-场内状态表-state-table">三、场内状态表 (State Table)</h2>
-<p>同一场戏内的连续性问题（染血、服装残损、伤痕、手持道具的有无）靠<strong>状态表</strong>管理——它管的是「同一场景里随剧情推进的状态变化」，是锚管不到的那一维。编写多镜头场戏前，先列一张表把每镜的关键状态钉死：</p>
+<h2 id="三-场内状态表-state-table">三、<wbr>场内<wbr>状态表 (State Table)</h2>
+<p>同一场<wbr>戏内的<wbr>连续<wbr>性<wbr>问题<wbr>（染血、<wbr>服装<wbr>残损、<wbr>伤痕、<wbr>手持<wbr>道具<wbr>的<wbr>有无）<wbr>靠<strong>状态表</strong>管理——<wbr>它<wbr>管<wbr>的是<wbr>「同一场景<wbr>里<wbr>随剧情<wbr>推进<wbr>的<wbr>状态<wbr>变化」，<wbr>是<wbr>锚管<wbr>不到<wbr>的<wbr>那一维。<wbr>编写多镜头场<wbr>戏前，<wbr>先列<wbr>一张<wbr>表把<wbr>每镜<wbr>的<wbr>关键<wbr>状态<wbr>钉死：</p>
 <pre><code>## 指挥舱对峙 · 状态表
 | 镜号 | 角色A 状态          | 角色B 状态        | 关键道具     |
 |------|--------------------|------------------|-------------|
@@ -661,79 +661,79 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 | 镜14 | 右颊划伤            | 后退一步          | 控制台裂纹   |
 | 镜15 | 右颊划伤 + 衣领扯开 | 倒地              | 控制台裂纹   |
 </code></pre>
-<p><strong>硬规则（状态只进不退）</strong>：一旦某镜出现血 / 伤 / 衣破 / 湿身，<strong>后续所有同场镜头的 prompt 必须继承该状态</strong>，直到场景结束或剧本明确有清洗/换装动作。倒回「干净」= 穿帮。</p>
+<p><strong>硬规则<wbr>（状态<wbr>只进不退）</strong>：<wbr>一旦<wbr>某镜<wbr>出现<wbr>血 / 伤 / 衣破 / 湿身，<strong><wbr>后续<wbr>所有<wbr>同场<wbr>镜头<wbr>的 prompt 必须<wbr>继承<wbr>该<wbr>状态</strong>，<wbr>直到<wbr>场景<wbr>结束<wbr>或<wbr>剧本<wbr>明确<wbr>有<wbr>清洗/<wbr>换<wbr>装动作。<wbr>倒回「<wbr>干净」= 穿帮。</p>
 <hr>
-<h2 id="四-段与段的承接检查">四、段与段的承接检查</h2>
-<p>一段接下一段（尤其角色/道具/场景跨段复用）时，过一遍承接：</p>
+<h2 id="四-段与段的承接检查">四、<wbr>段<wbr>与段<wbr>的<wbr>承接<wbr>检查</h2>
+<p>一段<wbr>接下一段<wbr>（尤其<wbr>角色/道具/场景跨段<wbr>复用）<wbr>时，<wbr>过<wbr>一遍<wbr>承接：</p>
 <ol>
-<li><strong>末状态对齐</strong>：下一段首镜的角色状态（伤痕/服装/情绪残留）要接上一段末镜的状态，除非剧情明确跳了时间。</li>
-<li><strong>道具延续</strong>：跨段出现的同一道具（飞船、关键物件）<strong>复用同一个 anchor</strong>，不要为它重新建锚、重新生成参考图。</li>
-<li><strong>场景复用</strong>：跨段复用的场景<strong>沿用原来那个 <code>scene</code> 锚</strong>，不重新生成参考图——重生成 = 家具搬家。</li>
-<li><strong>重大外观变化才拆锚</strong>：只有「少年↔成年 / 伤前↔伤后 / 彻底换装」这种<strong>认不出是同一个</strong>的变化，才把同一角色拆成两个锚并在 <code>description</code> 写清差异；普通情绪/小动作变化不拆锚。</li>
+<li><strong>末状态<wbr>对<wbr>齐</strong>：<wbr>下<wbr>一段<wbr>首镜<wbr>的<wbr>角色<wbr>状态<wbr>（伤痕/服装/情绪残留）<wbr>要<wbr>接上<wbr>一段<wbr>末镜<wbr>的<wbr>状态，<wbr>除非<wbr>剧情明确<wbr>跳了<wbr>时间。</li>
+<li><strong>道具<wbr>延续</strong>：<wbr>跨段<wbr>出现<wbr>的<wbr>同一<wbr>道具<wbr>（飞船、<wbr>关键物件）<strong><wbr>复<wbr>用<wbr>同<wbr>一个 anchor</strong>，<wbr>不要<wbr>为<wbr>它<wbr>重新<wbr>建锚、<wbr>重新<wbr>生成<wbr>参考图。</li>
+<li><strong>场景<wbr>复用</strong>：<wbr>跨段<wbr>复用<wbr>的<wbr>场景<strong><wbr>沿用<wbr>原来<wbr>那个 <code>scene</code> 锚</strong>，<wbr>不重新<wbr>生成<wbr>参考图——<wbr>重生成 = 家具<wbr>搬家。</li>
+<li><strong>重大外观变化<wbr>才<wbr>拆锚</strong>：<wbr>只有<wbr>「少年↔成年 / 伤前↔伤后 / 彻底<wbr>换<wbr>装」<wbr>这种<strong><wbr>认不出<wbr>是<wbr>同<wbr>一个</strong><wbr>的<wbr>变化，<wbr>才<wbr>把<wbr>同一<wbr>角色<wbr>拆成<wbr>两个<wbr>锚<wbr>并<wbr>在 <code>description</code> 写清差异；<wbr>普通情绪/<wbr>小动作<wbr>变化<wbr>不拆锚。</li>
 </ol>
 <hr>
-<h2 id="五-常见一致性陷阱与规避">五、常见一致性陷阱与规避</h2>
-<p>这些是 AI 生成的系统性弱点，属<strong>硬约束</strong>——重掷骰子基本无用，必须靠「换画面结构」绕过，别指望多抽几次能好：</p>
+<h2 id="五-常见一致性陷阱与规避">五、<wbr>常见<wbr>一致性陷阱<wbr>与<wbr>规避</h2>
+<p>这些<wbr>是 AI 生成<wbr>的<wbr>系统<wbr>性<wbr>弱点，<wbr>属<strong>硬约束</strong>——<wbr>重掷骰子<wbr>基本<wbr>无用，<wbr>必须<wbr>靠「<wbr>换<wbr>画面<wbr>结构<wbr>」<wbr>绕过，<wbr>别指望多<wbr>抽<wbr>几次<wbr>能<wbr>好：</p>
 <table>
 <thead>
 <tr>
 <th>陷阱</th>
-<th>典型表现</th>
+<th>典型<wbr>表现</th>
 <th>规避</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>群演脸</strong></td>
-<td>同一群演相邻镜头脸变了</td>
-<td>群演/一次性配角不建锚，用去个性化描述（戴头盔/背影/远景），避免特写</td>
+<td><strong>群<wbr>演脸</strong></td>
+<td>同一群<wbr>演相邻镜头<wbr>脸变<wbr>了</td>
+<td>群<wbr>演/<wbr>一次<wbr>性配角<wbr>不<wbr>建锚，<wbr>用<wbr>去个性化<wbr>描述<wbr>（戴头盔/<wbr>背影/远景），<wbr>避免特写</td>
 </tr>
 <tr>
 <td><strong>手部</strong></td>
-<td>AI 普遍画不好手，多指/缺指</td>
-<td>握物/操作镜头避免手部特写；非给不可时用参考图明确指法</td>
+<td>AI 普遍画<wbr>不好手，<wbr>多指/缺指</td>
+<td>握物/操作镜头<wbr>避免手<wbr>部特写；<wbr>非给<wbr>不可<wbr>时<wbr>用<wbr>参考<wbr>图<wbr>明确<wbr>指法</td>
 </tr>
 <tr>
-<td><strong>文字/铭文</strong></td>
-<td>招牌字、飞船编号、徽章文字反复变且乱码</td>
-<td>prompt <strong>不写要渲染的文字</strong>；用图形符号代替字母，片名/字幕一律后期叠</td>
+<td><strong>文字/<wbr>铭文</strong></td>
+<td>招牌字、<wbr>飞船<wbr>编号、<wbr>徽章<wbr>文字<wbr>反复<wbr>变且<wbr>乱码</td>
+<td>prompt <strong>不写要<wbr>渲染<wbr>的<wbr>文字</strong>；<wbr>用<wbr>图形符号<wbr>代替字母，<wbr>片名/字幕<wbr>一律<wbr>后期叠</td>
 </tr>
 <tr>
 <td><strong>比例漂移</strong></td>
-<td>同一物体（飞船/建筑）尺寸在不同镜头不一致</td>
-<td>与参照物同框（人、标准箱体），禁止纯空镜比例；关键道具用比例参照建锚</td>
+<td>同一物体<wbr>（飞船/建筑）<wbr>尺寸<wbr>在<wbr>不同<wbr>镜头<wbr>不一致</td>
+<td>与<wbr>参照物<wbr>同框<wbr>（人、<wbr>标准<wbr>箱体），<wbr>禁止<wbr>纯<wbr>空镜<wbr>比例；<wbr>关键<wbr>道具用<wbr>比例<wbr>参照建锚</td>
 </tr>
 <tr>
-<td><strong>光位变异</strong></td>
-<td>同场戏光源方向乱跳</td>
-<td>场景锚参考图标注光位，<strong>每一镜 prompt 复述主光方向</strong></td>
+<td><strong>光位<wbr>变异</strong></td>
+<td>同场<wbr>戏光源方向乱跳</td>
+<td>场景锚<wbr>参考图<wbr>标注<wbr>光位，<strong><wbr>每一镜 prompt 复述<wbr>主光<wbr>方向</strong></td>
 </tr>
 <tr>
-<td><strong>口型对白</strong></td>
-<td>正脸对白口型对不上</td>
-<td>侧脸 / 画外音 / 不露正脸，配音交后期</td>
+<td><strong>口型<wbr>对白</strong></td>
+<td>正脸<wbr>对白口型<wbr>对<wbr>不上</td>
+<td>侧脸 / 画外音 / 不露<wbr>正脸，<wbr>配音<wbr>交后期</td>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="六-拆镜头-审镜头时的一致性核对清单">六、拆镜头 / 审镜头时的一致性核对清单</h2>
-<p>拆完镜头、或复核一份分镜方案时，逐条打勾：</p>
+<h2 id="六-拆镜头-审镜头时的一致性核对清单">六、<wbr>拆镜头 / 审镜头时<wbr>的<wbr>一致性核对<wbr>清单</h2>
+<p>拆完镜头、<wbr>或<wbr>复核<wbr>一份<wbr>分镜<wbr>方案<wbr>时，<wbr>逐条<wbr>打勾：</p>
 <ul>
-<li><input disabled="" type="checkbox"> 出现在某镜里的角色 / 场景 / 道具 / 全片风格，是否都进了这一镜的 <code>anchorIds</code>？（漏引用 = 漏锚 = 会漂）</li>
-<li><input disabled="" type="checkbox"> 镜头 prompt 里有没有<strong>重复描述锚的静态外貌</strong>？（应交参考图/文本锚，prompt 只写运镜+动作）</li>
-<li><input disabled="" type="checkbox"> 同一个人是否只建了<strong>一个</strong>角色锚？（别名/职称/「他」都归并成一个，别一人两锚）</li>
-<li><input disabled="" type="checkbox"> 同场戏内的状态（伤/血/衣破/湿身）是否与状态表一致、只进不退？</li>
-<li><input disabled="" type="checkbox"> 相邻/跨段镜头的承接级别（L1/L2/L3）是否想清楚，L1 是否用尾帧做了首帧或 prompt 承接？</li>
-<li><input disabled="" type="checkbox"> 有没有踩 §五 的硬约束（手部/文字/比例/光位/口型），并已用画面结构规避？</li>
+<li><input disabled="" type="checkbox"> 出现<wbr>在<wbr>某镜<wbr>里<wbr>的<wbr>角色 / 场景 / 道具 / 全片<wbr>风格，<wbr>是否<wbr>都<wbr>进<wbr>了<wbr>这<wbr>一镜<wbr>的 <code>anchorIds</code>？<wbr>（漏引用 = 漏锚 = 会<wbr>漂）</li>
+<li><input disabled="" type="checkbox"> 镜头 prompt 里<wbr>有<wbr>没有<strong><wbr>重复<wbr>描述锚<wbr>的<wbr>静态<wbr>外貌</strong>？<wbr>（应<wbr>交<wbr>参考图/文本<wbr>锚，<wbr>prompt 只写运镜<wbr>+动作）</li>
+<li><input disabled="" type="checkbox"> 同一个人<wbr>是否<wbr>只建<wbr>了<strong><wbr>一个</strong><wbr>角色<wbr>锚？<wbr>（别名/职称/「<wbr>他<wbr>」<wbr>都<wbr>归<wbr>并<wbr>成<wbr>一个，<wbr>别<wbr>一人<wbr>两锚）</li>
+<li><input disabled="" type="checkbox"> 同场<wbr>戏内的<wbr>状态<wbr>（伤/血/衣破/<wbr>湿身）<wbr>是否<wbr>与<wbr>状态表<wbr>一致、<wbr>只进不退？</li>
+<li><input disabled="" type="checkbox"> 相邻/跨段<wbr>镜头<wbr>的<wbr>承接<wbr>级别<wbr>（L1/L2/L3）<wbr>是否<wbr>想<wbr>清楚，<wbr>L1 是否<wbr>用<wbr>尾帧<wbr>做了<wbr>首帧<wbr>或 prompt 承接？</li>
+<li><input disabled="" type="checkbox"> 有<wbr>没有<wbr>踩 §五 的<wbr>硬约束<wbr>（手部/<wbr>文字/<wbr>比例/光位/口型），<wbr>并<wbr>已<wbr>用<wbr>画面<wbr>结构<wbr>规避？</li>
 </ul>
-<p>任一未满足就回去改——一致性是拆镜头阶段一次性想清楚的事，等生成出来才发现漂移，返工成本高得多。</p>
+<p>任<wbr>一<wbr>未<wbr>满足<wbr>就<wbr>回去<wbr>改——<wbr>一致性<wbr>是<wbr>拆镜头<wbr>阶段<wbr>一次<wbr>性想<wbr>清楚<wbr>的<wbr>事，<wbr>等生成出来<wbr>才<wbr>发现<wbr>漂移，<wbr>返工<wbr>成本<wbr>高得多。</p>
 </article>
       <aside class="attribution" aria-label="出处">
   <dl>
-    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-consistency/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-consistency/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的<wbr>改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
   </dl>
-  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-consistency" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
+  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-consistency" target="_blank" rel="noreferrer">在 GitHub 看<wbr>原文件 ↗</a>
   
 </aside>
     </div>
@@ -741,15 +741,15 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同组<wbr>的<wbr>其他<wbr>技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">视频</p>
   <a class="card-frame" href="/skills/director-3dbox">
     
     <div class="card-body">
-      <h3>3D-BOX 预演</h3>
+      <h3>3D<wbr>-<wbr>BOX 预演</h3>
       
-      <p class="card-text">一句话搭白盒场景、走位和多镜机位，看实测预演、按名字改，满意后把预演当参考视频去出片。</p>
+      <p class="card-text">一句话<wbr>搭白<wbr>盒场景、<wbr>走位<wbr>和<wbr>多镜<wbr>机位，<wbr>看实测<wbr>预演、<wbr>按名字改，<wbr>满意后<wbr>把<wbr>预演<wbr>当<wbr>参考视频去<wbr>出片。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -762,7 +762,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>动作编排</h3>
       
-      <p class="card-text">非对抗性动作场景（跑酷/追逐/攀爬/特技/坠落）的动作编排知识——专业动作词汇、环境交互、动作节奏、FPV 追拍、身体力学约束、怎么把动作精确物理化地描述进视频提示词；Nomi 写动作戏 shot 时参考。</p>
+      <p class="card-text">非<wbr>对抗性动作场景<wbr>（跑酷/追逐/攀<wbr>爬/特技/坠落）<wbr>的<wbr>动作<wbr>编排<wbr>知识——<wbr>专业<wbr>动作<wbr>词汇、<wbr>环境<wbr>交互、<wbr>动作<wbr>节奏、<wbr>FPV 追拍、<wbr>身体<wbr>力学约束、<wbr>怎么<wbr>把<wbr>动作<wbr>精确物理化<wbr>地<wbr>描述<wbr>进视频<wbr>提示<wbr>词；<wbr>Nomi 写动作戏 shot 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -773,9 +773,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-art-design">
     <div class="card-media"><img src="/assets/library/director-art-design-640.webp" alt="服化道设计" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>服化道设计</h3>
+      <h3>服化道<wbr>设计</h3>
       
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。</p>
+      <p class="card-text">服化道——<wbr>设计「<wbr>人物<wbr>设定<wbr>图<wbr>」<wbr>与<wbr>「场景环境<wbr>图<wbr>」<wbr>的<wbr>生图<wbr>提示<wbr>词，<wbr>含顶部<wbr>「风格前<wbr>缀块<wbr>」<wbr>（摄影机/<wbr>胶片/调色<wbr>/画幅等烧<wbr>进<wbr>画面<wbr>的<wbr>统一<wbr>风格）<wbr>+ 生图 avoid<wbr>（多指/<wbr>文字<wbr>水印/穿帮等）<wbr>+ identity DNA<wbr>（角色<wbr>跨图<wbr>一致<wbr>的<wbr>关键特征<wbr>锁定）。<wbr>Nomi 为<wbr>角色<wbr>/场景<wbr>等视觉 anchor<wbr>（`carrier: visual`）<wbr>生成<wbr>参考图、<wbr>写它的<wbr>生图 prompt 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -786,9 +786,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-cinematography">
     <div class="card-media"><img src="/assets/library/director-cinematography-640.webp" alt="镜头语言" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>镜头语言</h3>
+      <h3>镜头<wbr>语言</h3>
       
-      <p class="card-text">镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。</p>
+      <p class="card-text">镜头<wbr>语言<wbr>与<wbr>摄影技法方法论——<wbr>统一景<wbr>别体系/构图<wbr>规则<wbr>/<wbr>运镜<wbr>的<wbr>情绪<wbr>语言/<wbr>打光<wbr>方案/景深控制/色<wbr>温光源/镜头特性，<wbr>以及<wbr>这些<wbr>怎么<wbr>翻译<wbr>成视频<wbr>提示<wbr>词<wbr>该<wbr>怎么<wbr>写。<wbr>Nomi 拆镜头<wbr>或<wbr>写视频 shot 的 prompt 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -799,9 +799,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-guzhuang">
     <div class="card-media"><img src="/assets/library/director-guzhuang-640.webp" alt="古装形制" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>古装形制</h3>
+      <h3>古装<wbr>形制</h3>
       
-      <p class="card-text">中国古装题材形制知识——服饰造型(朝代/身份/发冠/妆容/色彩等级)、建筑形制(屋顶等级/开间/斗拱/院落/衙门公堂)、礼仪调度、穿帮自检，以及古装参考图/视频提示词要点(古匾汉字放开、现代穿帮 avoid)；Nomi 做古装短片/微短剧时参考。</p>
+      <p class="card-text">中国<wbr>古<wbr>装题材形制<wbr>知识——<wbr>服饰<wbr>造型<wbr>(朝代/身份/发冠/妆容/色彩<wbr>等级)、<wbr>建筑形制<wbr>(屋顶<wbr>等级/<wbr>开间/斗拱/院落/衙门<wbr>公堂)、<wbr>礼仪<wbr>调度、<wbr>穿帮<wbr>自检，<wbr>以及<wbr>古装<wbr>参考图<wbr>/视频<wbr>提示<wbr>词<wbr>要点<wbr>(古匾<wbr>汉字<wbr>放开、<wbr>现代穿帮 avoid)；<wbr>Nomi 做<wbr>古装<wbr>短片/微短剧时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -812,9 +812,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-keyframe-review">
     <div class="card-media"><img src="/assets/library/director-keyframe-review-640.webp" alt="参考图审查" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>参考图审查</h3>
+      <h3>参考图<wbr>审查</h3>
       
-      <p class="card-text">参考图（角色/场景设定图）的 Go/No-Go 审图清单——逐项检查 + 判定规则 + 反馈模板，帮用户快速识别设定图是否合格、不合格时怎么反馈调整重抽；Nomi 生成参考图后审核时用。</p>
+      <p class="card-text">参考图<wbr>（角色<wbr>/场景<wbr>设定<wbr>图）<wbr>的 Go/No-Go 审图<wbr>清单——<wbr>逐项检查 + 判定<wbr>规则 + 反馈<wbr>模板，<wbr>帮用户快速<wbr>识别<wbr>设定<wbr>图<wbr>是否<wbr>合格、<wbr>不合格<wbr>时<wbr>怎么<wbr>反馈调整重抽；<wbr>Nomi 生成<wbr>参考图<wbr>后<wbr>审核<wbr>时用。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -825,10 +825,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -838,12 +838,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -855,23 +855,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

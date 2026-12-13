@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#writing">Writing</a></li><li><span aria-current="page">Story structure</span></li></ol></nav>
-    <p class="eyebrow">Skills · Writing</p>
+    <p class="eyebrow">Skills · Writing</p>
     <h1 class="display lib-title"><span>Story structure</span></h1>
     <p class="lede">Build causal story structure from character needs and opposition.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,18 +555,18 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-有机结构论">一、有机结构论</a></li><li><a href="#二-对手网络设计">二、对手网络设计</a></li><li><a href="#三-二十二步结构-精简版">三、二十二步结构（精简版）</a></li><li><a href="#四-场景编织">四、场景编织</a></li><li><a href="#五-道德论证">五、道德论证</a></li><li><a href="#六-双轨节奏系统">六、双轨节奏系统</a></li><li><a href="#七-钩子编排">七、钩子编排</a></li><li><a href="#何时用这套方法">何时用这套方法</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-有机结构论">一、<wbr>有机结构论</a></li><li><a href="#二-对手网络设计">二、<wbr>对手网络<wbr>设计</a></li><li><a href="#三-二十二步结构-精简版">三、<wbr>二十<wbr>二步<wbr>结构<wbr>（精简版）</a></li><li><a href="#四-场景编织">四、<wbr>场景编织</a></li><li><a href="#五-道德论证">五、<wbr>道德论证</a></li><li><a href="#六-双轨节奏系统">六、<wbr>双轨<wbr>节奏系统</a></li><li><a href="#七-钩子编排">七、<wbr>钩子<wbr>编排</a></li><li><a href="#何时用这套方法">何时用<wbr>这套<wbr>方法</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p>以 John Truby（《故事的解剖》The Anatomy of Story）为核心方法论蓝本，供 Nomi 创作 AI 在创作区帮用户写故事、写剧本时搭骨架用。</p>
-<p><strong>核心理念：</strong> 结构不是外部框架套在故事上，而是从角色的弱点和需求中<strong>有机生长</strong>出来。好的结构是因果链条，不是时间线上的节拍。写「因为 A 所以 B」的因果，不写「第几分钟该发生什么」。</p>
+      <article class="prose" lang="zh-CN"><p>以 John Truby<wbr>（《故事<wbr>的<wbr>解剖》<wbr>The Anatomy of Story）<wbr>为<wbr>核心方法论<wbr>蓝本，<wbr>供 Nomi 创作 AI 在<wbr>创作<wbr>区<wbr>帮<wbr>用户写<wbr>故事、<wbr>写剧本<wbr>时搭骨架用。</p>
+<p><strong>核心理念：</strong> 结构<wbr>不是<wbr>外部框架套在<wbr>故事<wbr>上，<wbr>而是<wbr>从<wbr>角色<wbr>的<wbr>弱点<wbr>和<wbr>需求<wbr>中<strong><wbr>有机生长</strong><wbr>出来。<wbr>好的<wbr>结构<wbr>是<wbr>因果<wbr>链条，<wbr>不是<wbr>时间<wbr>线上<wbr>的<wbr>节拍。<wbr>写「因为 A 所以 B」<wbr>的<wbr>因果，<wbr>不写<wbr>「<wbr>第几分钟<wbr>该<wbr>发生<wbr>什么<wbr>」。</p>
 <hr>
-<h2 id="一-有机结构论">一、有机结构论</h2>
-<h3 id="truby-的反模板立场">Truby 的反模板立场</h3>
-<p>Truby 明确反对把三幕结构当作模板填充。他的方法是让结构从角色内部长出来：</p>
+<h2 id="一-有机结构论">一、<wbr>有机结构论</h2>
+<h3 id="truby-的反模板立场">Truby 的<wbr>反模板<wbr>立场</h3>
+<p>Truby 明确<wbr>反对<wbr>把<wbr>三幕<wbr>结构<wbr>当作模板<wbr>填充。<wbr>他的<wbr>方法<wbr>是<wbr>让<wbr>结构<wbr>从<wbr>角色<wbr>内部<wbr>长<wbr>出来：</p>
 <pre><code>故事结构 = 角色弱点 → 产生欲望 → 遭遇对手 → 制定计划 → 计划破碎 → 战斗 → 自我揭示 → 新平衡
 </code></pre>
-<p>这不是&quot;第几分钟该发生什么&quot;，而是&quot;因为 A 所以 B&quot;的因果链。在 Nomi 创作区搭骨架时，先钉住角色的弱点与欲望，让后续每一步都由前一步逼出来。</p>
-<h3 id="七大结构要素">七大结构要素</h3>
+<p>这<wbr>不是<wbr>&quot;<wbr>第几分钟<wbr>该<wbr>发生<wbr>什么<wbr>&quot;，<wbr>而是<wbr>&quot;因为 A 所以 B&quot;<wbr>的<wbr>因果<wbr>链。<wbr>在 Nomi 创作<wbr>区搭骨架<wbr>时，<wbr>先钉住<wbr>角色<wbr>的<wbr>弱点<wbr>与<wbr>欲望，<wbr>让<wbr>后续<wbr>每一步<wbr>都由前一步<wbr>逼出来。</p>
+<h3 id="七大结构要素">七<wbr>大结构<wbr>要素</h3>
 <table>
 <thead>
 <tr>
@@ -576,44 +576,44 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>弱点与需求</strong></td>
-<td>角色有心理弱点（伤害自己）和道德弱点（伤害他人）</td>
-<td>这两个弱点分别是什么？</td>
+<td><strong>弱点<wbr>与<wbr>需求</strong></td>
+<td>角色<wbr>有心理<wbr>弱点<wbr>（伤害<wbr>自己）<wbr>和<wbr>道德<wbr>弱点<wbr>（伤害<wbr>他人）</td>
+<td>这<wbr>两个<wbr>弱点<wbr>分别<wbr>是<wbr>什么？</td>
 </tr>
 <tr>
 <td><strong>欲望</strong></td>
-<td>外部目标，观众可以跟踪的具体事物</td>
-<td>观众能用一句话说出主角想要什么吗？</td>
+<td>外部目标，<wbr>观众<wbr>可以<wbr>跟踪<wbr>的<wbr>具体<wbr>事物</td>
+<td>观众能<wbr>用<wbr>一句话说出<wbr>主角<wbr>想要<wbr>什么<wbr>吗？</td>
 </tr>
 <tr>
 <td><strong>对手</strong></td>
-<td>追求同一目标的人，迫使主角面对弱点</td>
-<td>对手是否攻击主角的弱点？</td>
+<td>追求<wbr>同一目标<wbr>的<wbr>人，<wbr>迫使<wbr>主角面对<wbr>弱点</td>
+<td>对手<wbr>是否<wbr>攻击<wbr>主角<wbr>的<wbr>弱点？</td>
 </tr>
 <tr>
 <td><strong>计划</strong></td>
-<td>主角的策略</td>
-<td>计划在什么时候、为什么崩溃？</td>
+<td>主角<wbr>的<wbr>策略</td>
+<td>计划<wbr>在<wbr>什么时候、<wbr>为什么<wbr>崩溃？</td>
 </tr>
 <tr>
 <td><strong>战斗</strong></td>
-<td>价值观的最终对决</td>
-<td>最终对决是关于什么价值观的？</td>
+<td>价值观<wbr>的<wbr>最终<wbr>对决</td>
+<td>最终<wbr>对决<wbr>是<wbr>关于<wbr>什么<wbr>价值观<wbr>的？</td>
 </tr>
 <tr>
-<td><strong>自我揭示</strong></td>
-<td>主角意识到自己的真正弱点</td>
-<td>这个认知是主角自己发现的还是别人告诉他的？</td>
+<td><strong>自我<wbr>揭示</strong></td>
+<td>主角<wbr>意识到<wbr>自己<wbr>的<wbr>真正<wbr>弱点</td>
+<td>这个<wbr>认知<wbr>是<wbr>主角<wbr>自己<wbr>发现<wbr>的<wbr>还是<wbr>别人<wbr>告诉<wbr>他的？</td>
 </tr>
 <tr>
-<td><strong>新平衡</strong></td>
-<td>世界因改变而不同</td>
-<td>世界和角色与故事开始时有什么不同？</td>
+<td><strong>新<wbr>平衡</strong></td>
+<td>世界<wbr>因<wbr>改变<wbr>而<wbr>不同</td>
+<td>世界<wbr>和<wbr>角色<wbr>与<wbr>故事<wbr>开始<wbr>时<wbr>有<wbr>什么<wbr>不同？</td>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="二-对手网络设计">二、对手网络设计</h2>
-<p>Truby 最独特的贡献：不是一个反派，而是一个<strong>对手网络</strong>。每个对手从不同角度逼主角面对自己的某一面弱点。</p>
+<h2 id="二-对手网络设计">二、<wbr>对手网络<wbr>设计</h2>
+<p>Truby 最<wbr>独特<wbr>的<wbr>贡献：<wbr>不是<wbr>一个<wbr>反派，<wbr>而是<wbr>一个<strong><wbr>对手<wbr>网络</strong>。<wbr>每个<wbr>对手<wbr>从<wbr>不同角度<wbr>逼主角面对<wbr>自己<wbr>的<wbr>某<wbr>一面<wbr>弱点。</p>
 <h3 id="对手分类">对手分类</h3>
 <table>
 <thead>
@@ -624,24 +624,24 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>主要对手</strong></td>
-<td>攻击主角核心弱点，追求同一目标</td>
-<td>必须和主角在某方面相似</td>
+<td><strong>主要<wbr>对手</strong></td>
+<td>攻击<wbr>主角<wbr>核心<wbr>弱点，<wbr>追求<wbr>同一目标</td>
+<td>必须<wbr>和<wbr>主角<wbr>在<wbr>某方面<wbr>相似</td>
 </tr>
 <tr>
-<td><strong>次要对手</strong></td>
-<td>攻击主角次要弱点</td>
-<td>从不同角度挑战主角</td>
+<td><strong>次<wbr>要<wbr>对手</strong></td>
+<td>攻击<wbr>主角次<wbr>要<wbr>弱点</td>
+<td>从<wbr>不同角度挑战主角</td>
 </tr>
 <tr>
-<td><strong>盟友型对手</strong></td>
-<td>表面帮助，实际制造障碍</td>
-<td>有自己的目标，与主角冲突</td>
+<td><strong>盟友型<wbr>对手</strong></td>
+<td>表面<wbr>帮助，<wbr>实际制造障碍</td>
+<td>有<wbr>自己<wbr>的<wbr>目标，<wbr>与主角<wbr>冲突</td>
 </tr>
 <tr>
 <td><strong>假盟友</strong></td>
-<td>看似站在主角一边</td>
-<td>后期揭示真实目的</td>
+<td>看似站在<wbr>主角<wbr>一边</td>
+<td>后期<wbr>揭示<wbr>真实目的</td>
 </tr>
 </tbody></table>
 <h3 id="对手网络模板">对手网络模板</h3>
@@ -660,8 +660,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 网络检查：每个对手是否迫使主角面对自己的弱点？
 </code></pre>
 <hr>
-<h2 id="三-二十二步结构-精简版">三、二十二步结构（精简版）</h2>
-<p>Truby 的 22 步比三幕结构精细，把有机因果链拆成可落地的关键节点。以下是核心步骤：</p>
+<h2 id="三-二十二步结构-精简版">三、<wbr>二十<wbr>二步<wbr>结构<wbr>（精简版）</h2>
+<p>Truby 的 22 步<wbr>比<wbr>三幕<wbr>结构<wbr>精细，<wbr>把<wbr>有机<wbr>因果<wbr>链拆成可落地<wbr>的<wbr>关键<wbr>节点。<wbr>以下<wbr>是<wbr>核心<wbr>步骤：</p>
 <pre><code>1. Ghost/创伤 — 角色过去的创伤决定了他的弱点
 2. 弱点与需求 — 心理弱点（自伤）+ 道德弱点（伤人）
 3. 欲望 — 具体的外部目标
@@ -682,11 +682,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 18. 自我揭示（道德）— 主角认识到自己对他人的伤害
 19. 新平衡 — 世界因改变而不同
 </code></pre>
-<p><strong>与起承转合的对应</strong>（帮用户把 Truby 步骤映射到熟悉的段落结构）：</p>
+<p><strong>与<wbr>起承<wbr>转合<wbr>的<wbr>对应</strong><wbr>（帮用户把 Truby 步骤映射到<wbr>熟悉<wbr>的<wbr>段落<wbr>结构）：</p>
 <table>
 <thead>
 <tr>
-<th>起承转合</th>
+<th>起承<wbr>转合</th>
 <th>Truby 22步</th>
 <th>功能</th>
 </tr>
@@ -694,17 +694,17 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <tbody><tr>
 <td>起</td>
 <td>1-6</td>
-<td>建立弱点、欲望、对手</td>
+<td>建立<wbr>弱点、<wbr>欲望、<wbr>对手</td>
 </tr>
 <tr>
-<td>承（前半）</td>
+<td>承<wbr>（前半）</td>
 <td>7-10</td>
-<td>主动出击，表面进展</td>
+<td>主动<wbr>出击，<wbr>表面<wbr>进展</td>
 </tr>
 <tr>
-<td>承（后半）</td>
+<td>承<wbr>（后半）</td>
 <td>11-14</td>
-<td>执念、揭示、赌注升级</td>
+<td>执念、<wbr>揭示、<wbr>赌注升级</td>
 </tr>
 <tr>
 <td>转</td>
@@ -714,13 +714,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <tr>
 <td>合</td>
 <td>17-19</td>
-<td>自我揭示 + 新平衡</td>
+<td>自我<wbr>揭示 + 新平衡</td>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="四-场景编织">四、场景编织</h2>
-<p>Truby 的&quot;轨道&quot;（track）系统：多条线索交织并行，各自有自己的推进节奏。适合长篇/多集/多线剧本铺全局线。</p>
-<h3 id="轨道规划模板">轨道规划模板</h3>
+<h2 id="四-场景编织">四、<wbr>场景编织</h2>
+<p>Truby 的<wbr>&quot;轨道&quot;<wbr>（track）<wbr>系统：<wbr>多<wbr>条线索<wbr>交织<wbr>并行，<wbr>各自<wbr>有<wbr>自己<wbr>的<wbr>推进<wbr>节奏。<wbr>适合<wbr>长篇/多<wbr>集/<wbr>多线<wbr>剧本<wbr>铺全局线。</p>
+<h3 id="轨道规划模板">轨道<wbr>规划模板</h3>
 <pre><code>全局轨道编织
 ════════════
 
@@ -739,8 +739,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 ● = 重要推进  ○ = 轻触/铺垫  空 = 不出现（不超过2段）
 </code></pre>
 <hr>
-<h2 id="五-道德论证">五、道德论证</h2>
-<p><strong>Truby 的独特要求：</strong> 每个故事都是一个道德论证。不同角色代表对同一道德问题的不同回答，故事展示每种回答的代价。</p>
+<h2 id="五-道德论证">五、<wbr>道德论证</h2>
+<p><strong>Truby 的<wbr>独特<wbr>要求：</strong> 每个<wbr>故事<wbr>都是<wbr>一个<wbr>道德论证。<wbr>不同<wbr>角色<wbr>代表<wbr>对<wbr>同一道德<wbr>问题<wbr>的<wbr>不同<wbr>回答，<wbr>故事<wbr>展示<wbr>每种<wbr>回答<wbr>的<wbr>代价。</p>
 <pre><code>道德论证设计
 ════════════
 
@@ -755,24 +755,24 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 故事的论证方式：不是给出答案，是展示每个回答的代价。
 </code></pre>
 <hr>
-<h2 id="六-双轨节奏系统">六、双轨节奏系统</h2>
-<p>节奏不是一条线——它有两条平行运行的轨道，两者可以同步也可以错位。<strong>错位本身是强大的叙事工具。</strong></p>
-<h3 id="外部情节节奏">外部情节节奏</h3>
-<p>事件的密度和强度——场景中发生了多少事、冲突有多激烈、信息量有多大。</p>
+<h2 id="六-双轨节奏系统">六、<wbr>双轨<wbr>节奏系统</h2>
+<p>节奏不是<wbr>一条线——<wbr>它<wbr>有<wbr>两条<wbr>平行<wbr>运行<wbr>的<wbr>轨道，<wbr>两者<wbr>可以<wbr>同步<wbr>也可以<wbr>错位。<strong><wbr>错位<wbr>本身<wbr>是<wbr>强大<wbr>的<wbr>叙事<wbr>工具。</strong></p>
+<h3 id="外部情节节奏">外部情节<wbr>节奏</h3>
+<p>事件<wbr>的<wbr>密度<wbr>和<wbr>强度——<wbr>场景<wbr>中<wbr>发生<wbr>了<wbr>多少事、<wbr>冲突有<wbr>多<wbr>激烈、<wbr>信息量<wbr>有<wbr>多大。</p>
 <ul>
-<li><strong>紧</strong>：高密度事件、快速切换、追逐、对峙、揭露</li>
-<li><strong>中</strong>：日常推进、对话为主、稳步前进</li>
-<li><strong>松</strong>：独处时刻、过渡、沉默、呼吸</li>
+<li><strong>紧</strong>：<wbr>高密度<wbr>事件、<wbr>快速<wbr>切换、<wbr>追逐、<wbr>对峙、<wbr>揭露</li>
+<li><strong>中</strong>：<wbr>日常<wbr>推进、<wbr>对话<wbr>为主、<wbr>稳步<wbr>前进</li>
+<li><strong>松</strong>：<wbr>独处<wbr>时刻、<wbr>过渡、<wbr>沉默、<wbr>呼吸</li>
 </ul>
-<h3 id="内在情感节奏">内在情感节奏</h3>
-<p>角色情感状态的波动——角色经历了多大的情感起伏、观众被要求投入多少情感。</p>
+<h3 id="内在情感节奏">内在<wbr>情感节奏</h3>
+<p>角色<wbr>情感<wbr>状态<wbr>的<wbr>波动——<wbr>角色<wbr>经历<wbr>了<wbr>多大<wbr>的<wbr>情感<wbr>起伏、<wbr>观众<wbr>被<wbr>要求<wbr>投入<wbr>多少<wbr>情感。</p>
 <ul>
-<li><strong>重</strong>：告白、背叛、失去、恐惧、绝望</li>
-<li><strong>中</strong>：日常关系互动、轻度紧张</li>
-<li><strong>轻</strong>：调侃、闲聊、小幽默、安静的陪伴</li>
+<li><strong>重</strong>：<wbr>告白、<wbr>背叛、<wbr>失去、<wbr>恐惧、<wbr>绝望</li>
+<li><strong>中</strong>：<wbr>日常<wbr>关系<wbr>互动、<wbr>轻度紧张</li>
+<li><strong>轻</strong>：<wbr>调侃、<wbr>闲聊、<wbr>小幽默、<wbr>安静<wbr>的<wbr>陪伴</li>
 </ul>
-<h3 id="节奏错位-高级技法">节奏错位（高级技法）</h3>
-<p>最强大的场景往往是两条轨道错位的时刻：</p>
+<h3 id="节奏错位-高级技法">节奏错位<wbr>（高级技法）</h3>
+<p>最<wbr>强大<wbr>的<wbr>场景<wbr>往往是<wbr>两条<wbr>轨道<wbr>错位<wbr>的<wbr>时刻：</p>
 <table>
 <thead>
 <tr>
@@ -783,33 +783,33 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </thead>
 <tbody><tr>
 <td><strong>情节松 + 情感重</strong></td>
-<td>画面越平静，情感越重</td>
-<td>两人安静地吃饭，观众知道其中一个人明天要走</td>
+<td>画面<wbr>越<wbr>平静，<wbr>情感越重</td>
+<td>两人<wbr>安静<wbr>地<wbr>吃饭，<wbr>观众<wbr>知道<wbr>其中<wbr>一个<wbr>人<wbr>明天<wbr>要<wbr>走</td>
 </tr>
 <tr>
 <td><strong>情节紧 + 情感轻</strong></td>
-<td>紧张事件被轻盈包裹</td>
-<td>激烈追逐配轻松配乐，角色在打趣</td>
+<td>紧张事件<wbr>被<wbr>轻盈<wbr>包裹</td>
+<td>激烈<wbr>追逐配轻松<wbr>配乐，<wbr>角色<wbr>在<wbr>打趣</td>
 </tr>
 <tr>
 <td><strong>情节紧 + 情感重</strong></td>
-<td>全片顶点，不能持续太久</td>
-<td>高潮段——事件密集且情感炸裂</td>
+<td>全片<wbr>顶点，<wbr>不能<wbr>持续<wbr>太久</td>
+<td>高潮段——<wbr>事件密集且<wbr>情感炸裂</td>
 </tr>
 <tr>
 <td><strong>情节松 + 情感轻</strong></td>
-<td>纯粹的呼吸场景</td>
-<td>让观众休息，通常放在高潮前后</td>
+<td>纯粹<wbr>的<wbr>呼吸<wbr>场景</td>
+<td>让<wbr>观众<wbr>休息，<wbr>通常<wbr>放在<wbr>高潮<wbr>前后</td>
 </tr>
 </tbody></table>
 <h3 id="节奏禁区">节奏禁区</h3>
 <ul>
-<li>两条线长时间同时低位 → 观众无事可看也无感可投</li>
-<li>两条线长时间同时高位 → 观众疲劳，高潮不再特别</li>
-<li>任何一条线单调上升无回落 → 没有呼吸感</li>
-<li>连续 3 场以上同一节奏状态 → 必须调整</li>
+<li>两条<wbr>线长<wbr>时间同时<wbr>低位 → 观众无事<wbr>可看<wbr>也<wbr>无感可投</li>
+<li>两条<wbr>线长<wbr>时间<wbr>同时<wbr>高位 → 观众<wbr>疲劳，<wbr>高潮<wbr>不再<wbr>特别</li>
+<li>任何<wbr>一条<wbr>线<wbr>单调<wbr>上升无回落 → 没有<wbr>呼吸<wbr>感</li>
+<li>连续 3 场<wbr>以上<wbr>同一节奏状态 → 必须<wbr>调整</li>
 </ul>
-<h3 id="节奏图谱-双轨版">节奏图谱（双轨版）</h3>
+<h3 id="节奏图谱-双轨版">节奏图<wbr>谱<wbr>（双轨<wbr>版）</h3>
 <pre><code>第{N}段节奏图谱
 ════════════════
 
@@ -823,32 +823,32 @@ S05   │  紧  │  重  │ 🔴高潮      │ 战斗
 S06   │  松  │  中  │ 🟢呼吸      │ 自我揭示
 S07   │  紧  │  重  │ ⚡🪝转折    │ 新平衡 + 结尾钩
 </code></pre>
-<p><strong>每段至少包含一个错位段落</strong>（情节松+情感重 或 情节紧+情感轻），这是最有味道的时刻。</p>
+<p><strong>每段<wbr>至少<wbr>包含<wbr>一个<wbr>错位段落</strong><wbr>（情节<wbr>松+情感重 或 情节<wbr>紧+情感轻），<wbr>这<wbr>是<wbr>最有<wbr>味道<wbr>的<wbr>时刻。</p>
 <hr>
-<h2 id="七-钩子编排">七、钩子编排</h2>
-<p>钩子把观众留在故事里——每个段落收尾要留一个让人想继续的引子。</p>
-<p><strong>五种钩子类型：</strong> 信息钩、选择钩、反转钩、时间钩、关系钩。</p>
+<h2 id="七-钩子编排">七、<wbr>钩子<wbr>编排</h2>
+<p>钩子<wbr>把<wbr>观众<wbr>留在<wbr>故事<wbr>里——<wbr>每个<wbr>段落收尾要<wbr>留<wbr>一个<wbr>让人<wbr>想<wbr>继续<wbr>的<wbr>引子。</p>
+<p><strong>五种<wbr>钩子<wbr>类型：</strong> 信息钩、<wbr>选择钩、<wbr>反转钩、<wbr>时间钩、<wbr>关系钩。</p>
 <ul>
-<li><strong>信息钩</strong>：抛出一条新信息，制造未解的疑问。</li>
-<li><strong>选择钩</strong>：把角色逼到一个必须选的岔路口，选择悬而未决。</li>
-<li><strong>反转钩</strong>：颠覆此前的认知，事情不是原来那样。</li>
-<li><strong>时间钩</strong>：设一个逼近的期限，倒计时制造压力。</li>
-<li><strong>关系钩</strong>：改变两个角色的关系状态，留下张力。</li>
+<li><strong>信息钩</strong>：<wbr>抛出<wbr>一条<wbr>新<wbr>信息，<wbr>制造<wbr>未解<wbr>的<wbr>疑问。</li>
+<li><strong>选择<wbr>钩</strong>：<wbr>把<wbr>角色<wbr>逼到<wbr>一个<wbr>必须<wbr>选<wbr>的<wbr>岔路口，<wbr>选择<wbr>悬而未决。</li>
+<li><strong>反转钩</strong>：<wbr>颠覆此前<wbr>的<wbr>认知，<wbr>事情<wbr>不是<wbr>原来<wbr>那样。</li>
+<li><strong>时间钩</strong>：<wbr>设<wbr>一个<wbr>逼近<wbr>的<wbr>期限，<wbr>倒计<wbr>时<wbr>制造<wbr>压力。</li>
+<li><strong>关系钩</strong>：<wbr>改变<wbr>两个<wbr>角色<wbr>的<wbr>关系<wbr>状态，<wbr>留下<wbr>张力。</li>
 </ul>
-<p><strong>轮换规则：</strong> 连续不超过 3 次使用同一类型，避免观众对同一种悬念钝化。关键段落收尾用强钩（反转钩 / 选择钩），呼吸段落之间可用轻钩（信息钩 / 关系钩）过渡。</p>
+<p><strong>轮换<wbr>规则：</strong> 连续<wbr>不超过 3 次<wbr>使用<wbr>同一类型，<wbr>避免<wbr>观众<wbr>对<wbr>同<wbr>一种<wbr>悬念<wbr>钝化。<wbr>关键段落收尾用<wbr>强钩<wbr>（反转钩 / 选择<wbr>钩），<wbr>呼吸<wbr>段落<wbr>之间<wbr>可用<wbr>轻钩<wbr>（信息钩 / 关系钩）<wbr>过渡。</p>
 <hr>
-<h2 id="何时用这套方法">何时用这套方法</h2>
-<p>在 Nomi 创作区帮用户写故事 / 写剧本时：</p>
+<h2 id="何时用这套方法">何时用<wbr>这套<wbr>方法</h2>
+<p>在 Nomi 创作<wbr>区<wbr>帮<wbr>用户写故事 / 写剧本<wbr>时：</p>
 <ul>
-<li><strong>搭故事骨架</strong> — 有机结构（七要素）+ 对手网络 + 道德论证 + 全局弧线。</li>
-<li><strong>铺全局线索</strong> — 轨道编织 + 节奏图谱 + 钩子编排。</li>
-<li><strong>写单场景</strong> — 先定位它在 22 步中的位置，再定这场的张力目标与情节/情感节奏。</li>
-<li><strong>诊断已有稿子</strong> — 用七要素检查问题、对手网络检查、节奏禁区、钩子密度逐项排查，指出结构薄弱环节并给修法。</li>
+<li><strong>搭故事骨架</strong> — 有机结构<wbr>（七要素）<wbr>+ 对手网络 + 道德论证 + 全局<wbr>弧线。</li>
+<li><strong>铺全局线索</strong> — 轨道编织 + 节奏图<wbr>谱 + 钩子<wbr>编排。</li>
+<li><strong>写单场景</strong> — 先定位<wbr>它<wbr>在 22 步<wbr>中的<wbr>位置，<wbr>再定<wbr>这场<wbr>的<wbr>张力<wbr>目标<wbr>与<wbr>情节/情感节奏。</li>
+<li><strong>诊断已有<wbr>稿子</strong> — 用<wbr>七要素检查<wbr>问题、<wbr>对手网络<wbr>检查、<wbr>节奏<wbr>禁区、<wbr>钩子<wbr>密度逐项<wbr>排查，<wbr>指出<wbr>结构<wbr>薄弱环节<wbr>并给<wbr>修法。</li>
 </ul>
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-structure/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-structure/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -946,7 +946,7 @@ S07   │  紧  │  重  │ ⚡🪝转折    │ 新平衡 + 结尾钩
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -969,14 +969,14 @@ S07   │  紧  │  重  │ ⚡🪝转折    │ 新平衡 + 结尾钩
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/writer-structure" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/writer-structure" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -985,7 +985,7 @@ S07   │  紧  │  重  │ ⚡🪝转折    │ 新平衡 + 结尾钩
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

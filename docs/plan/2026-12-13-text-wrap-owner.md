@@ -52,3 +52,13 @@
 ## ★9 验收与回滚
 - 验收：`node --test scripts/check-site-orphan-lines.node-test.mjs`（反例：MiniMax H3 页关掉规则红、用户那句 300px 红；正例：规则开着不红、排得好的段落不红）；`node scripts/check-site-orphan-lines.mjs`；`NOMI_DESIGN_LAB_SCREEN=<屏> npx playwright test -c tests/ux/design-lab/playwright.orphan-lines.config.mjs`（CI 在 `check:design-lab` 里跑全部）。
 - 回滚：删根上两条声明（应用 body、官网 body）即回到修前；门岗会立刻红，需同时删门岗。
+
+## 第 2 轮补充：只在词边界断行（协调验收：balance 把词拆进两行）
+- 要做成什么：中文、英文都只在词或短语的边界断行，在这个前提下再求均衡、没有孤字。第 1 轮只查「末行太短」，查不出「断在词中间」（更新提醒的「中｜断」、导演台的「导演｜台」、模型卡的「可｜接」「火山｜方舟」）。
+- 同一件事谁做得最好：Google BudouX（Apache-2.0，简体中文模型，Chrome / Material 官方在用）做短语切分；平台自带的 `Intl.Segmenter('zh')` 是 ICU 词典。实测两家各有错：BudouX 把「中断」「节点」「列表」切成两半，ICU 把「重启」「装好」切碎。**取交集**（两家都同意才算断点）后，9 组验收原句里的词都不再被拆。`word-break: auto-phrase` 在当前 Chromium 对中文不生效（实测等同没开），不能用。不自写分词。
+- 唯一主人：`electron/shared/phraseBoundaries.mjs`（官网生成、App 的 `PhraseText`、换行量具三处同一份，「生成时说能断的」与「量具认的词边界」不会分叉）。
+- 官网：生成阶段给每个块的文字（行内 `<strong>` `<a>` 不切断上下文）在词边界插 `<wbr>`（`scripts/marketing/phrase-breaks.mjs`，运行时零成本，复制不带多余字符），`body` 加 `word-break: keep-all; overflow-wrap: break-word`（不用 `anywhere`：它会把表格最小宽度压成一个字）。不碰 script / style / pre / code / title / textarea / 属性。
+- 「·」分隔的元数据行：每一项内部空格换不换行空格、「·」贴前一项末尾，只剩分隔符后能断（结构上做不出「可｜接」）；标题里的「 · 」不算元数据。
+- App：`PhraseText`（`src/design/phraseText.tsx`）只接在提示类文字：`DesignEmptyState` 说明（全部空态）、更新弹窗的任务提示、导演台资产空提示、节点失败卡提示。可编辑区一律不用（输入的是用户的原字；`<wbr>` 本身不是字符，复制不带东西）。不全局遍历 DOM。
+- 量具：`probeOrphanLines('breaks')` 交出每个多行中文块的渲染文字与断点偏移，node 侧 `scripts/lib/phraseBreakJudge.mjs` 判断断点是否落在词边界（空白旁的断点合法；带 `<br>` 的块不判；行内 `<code>` 用占位符，与生成阶段一致）。表格单元格（列宽由表格定）与「·」行里完整的一项另列、不判红。
+- 删旧：官网白名单从 12 条减到 5 条（只剩 Starlight 分页）；不再有按单元格写的白名单。

@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -513,14 +513,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -528,7 +528,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models/magi-2" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -539,101 +539,101 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
       <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#video">视频模型</a></li><li><span aria-current="page">MAGI-2</span></li></ol></nav>
-      <p class="mp-maker-line">视频 · Sand AI · 2026-11-24</p>
+      <p class="mp-maker-line">视频 · Sand AI · 2026-11-24</p>
     </div>
     <h1 class="mp-h1">MAGI-2</h1>
-    <p class="mp-lede">支持单次 4–30 秒 1080p 连续出片、原生同步声效与首尾帧过渡。AA 图生视频榜第 2。</p>
-    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat" data-hero-price-stat><span class="mp-stat-val">$0.80</span><span class="mp-stat-lbl">10 秒 1080P 预估</span></div><div class="mp-stat"><span class="mp-stat-val">30 秒</span><span class="mp-stat-lbl">最长一条</span></div><div class="mp-stat"><span class="mp-stat-val">20 份</span><span class="mp-stat-lbl">最多参考素材</span></div></div>
+    <p class="mp-lede">支持<wbr>单次 4–30 秒 1080p 连续<wbr>出片、<wbr>原生<wbr>同步<wbr>声<wbr>效<wbr>与<wbr>首尾帧<wbr>过渡。<wbr>AA 图<wbr>生视频榜<wbr>第 2。</p>
+    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat" data-hero-price-stat><span class="mp-stat-val">$0.80</span><span class="mp-stat-lbl">10 秒 1080P 预估</span></div><div class="mp-stat"><span class="mp-stat-val">30 秒</span><span class="mp-stat-lbl"><wbr>最长<wbr>一条</span></div><div class="mp-stat"><span class="mp-stat-val">20 份</span><span class="mp-stat-lbl"><wbr>最多<wbr>参考素材</span></div></div>
     <div class="mp-actions" data-board="model.hero-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
+      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费<wbr>下载 Nomi</a>
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
-      <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
+      <a class="mp-pill is-quiet" href="#prompts">抄<wbr>一条<wbr>提示<wbr>词</a>
     </div>
-    <p class="mp-hero-note">用你自己的 APIMart Key，Nomi 不加价 · 价格为公开价预估 · 核对于 2026-12-12</p>
+    <p class="mp-hero-note">用你自己的 APIMart Key，Nomi 不加价 · 价格为公开价预估 · 核对于 2026-12-12</p>
   </div>
   <figure class="mp-herofig" data-board="model.hero-work">
   <div class="mp-player-box is-hero" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV13Q1yzLEQ5&amp;autoplay=0" title="MAGI2实测：1080P每秒5毛钱成本· 这次能否撼动 Seedance2.5 的 T0 地位？" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   <figcaption class="mp-herocap">
-    <span class="mp-work-title">MAGI2实测：1080P每秒5毛钱成本· 这次能否撼动 Seedance2.5 的 T0 地位？</span>
-    <span class="mp-work-meta">AI小王子Jay · 1.0 万播放 · 11-29 · <a href="https://www.bilibili.com/video/BV13Q1yzLEQ5" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
+    <span class="mp-work-title">MAGI2实测：<wbr>1080P<wbr>每秒<wbr>5毛钱<wbr>成本· 这次<wbr>能否撼动 Seedance2.5 的 T0 地位？</span>
+    <span class="mp-work-meta">AI小王子Jay · 1.0 万播放 · 11-29 · <a href="https://www.bilibili.com/video/BV13Q1yzLEQ5" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
   </figcaption>
 </figure>
 </section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家的作品</a><a href="#scores">分数和价钱</a><a href="#prompts">提示词</a><a href="#price">多少钱</a><a href="#faq">常见问题</a><a href="#details">详细介绍</a></nav>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家<wbr>的<wbr>作品</a><a href="#scores"><wbr>分数<wbr>和<wbr>价钱</a><a href="#prompts"><wbr>提示<wbr>词</a><a href="#price"><wbr>多少钱</a><a href="#faq">常见问题</a><a href="#details"><wbr>详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
-  <div class="mp-sec-head"><h2 id="cases">大家用它做了什么</h2></div>
+  <div class="mp-sec-head"><h2 id="cases">大家<wbr>用<wbr>它<wbr>做了<wbr>什么</h2></div>
   <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1fgyyzJE49&amp;autoplay=0" title="AI视频模型黑马Magi2深度实测" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">AI视频模型黑马Magi2深度实测</p>
-  <p class="mp-work-meta">李一帆AIGC · 6,660 播放 · 11-25 · <a href="https://www.bilibili.com/video/BV1fgyyzJE49" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">AI视频模型<wbr>黑马Magi2深度实测</p>
+  <p class="mp-work-meta">李一帆AIGC · 6,660 播放 · 11-25 · <a href="https://www.bilibili.com/video/BV1fgyyzJE49" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="3kuatVUk0tw" playlabel="播放: AI Video Is Basically Free Now (MAGI-2 vs Seedance 2.5)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">AI Video Is Basically Free Now (MAGI-2 vs Seedance 2.5)</p>
-  <p class="mp-work-meta">Rourke · 22.9 万播放 · 11-25 · <a href="https://www.youtube.com/watch?v=3kuatVUk0tw" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Rourke · 22.9 万播放 · 11-25 · <a href="https://www.youtube.com/watch?v=3kuatVUk0tw" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="NSYrO2UG780" playlabel="播放: 역대급 AI영상 툴 등장⚡MAGI-2 등장! 시댄스보다 70% 싸다고?" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">역대급 AI영상 툴 등장⚡MAGI-2 등장! 시댄스보다 70% 싸다고?</p>
-  <p class="mp-work-meta">AI 아스트라 AI Astra · 7.8 万播放 · 11-26 · <a href="https://www.youtube.com/watch?v=NSYrO2UG780" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">AI 아스트라 AI Astra · 7.8 万播放 · 11-26 · <a href="https://www.youtube.com/watch?v=NSYrO2UG780" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="8qUUlV53KyQ" playlabel="播放: MAGI-2 vs Seedance 2.5: Is AI Video Actually Cheap Now? (13 tests)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">MAGI-2 vs Seedance 2.5: Is AI Video Actually Cheap Now? (13 tests)</p>
-  <p class="mp-work-meta">Dani Builds · 6.4 万播放 · 11-26 · <a href="https://www.youtube.com/watch?v=8qUUlV53KyQ" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Dani Builds · 6.4 万播放 · 11-26 · <a href="https://www.youtube.com/watch?v=8qUUlV53KyQ" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="lOeeEeTlGQE" playlabel="播放: I Tested MAGI-2 so You Don&#39;t Have to..." params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">I Tested MAGI-2 so You Don't Have to...</p>
-  <p class="mp-work-meta">Joseph Martin · 4.3 万播放 · 11-25 · <a href="https://www.youtube.com/watch?v=lOeeEeTlGQE" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Joseph Martin · 4.3 万播放 · 11-25 · <a href="https://www.youtube.com/watch?v=lOeeEeTlGQE" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="WNUfCMaKJuc" playlabel="播放: MAGI-2 Just Became the NEW Best AI Video Generator!" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">MAGI-2 Just Became the NEW Best AI Video Generator!</p>
-  <p class="mp-work-meta">Youri van Hofwegen · 4.1 万播放 · 11-29 · <a href="https://www.youtube.com/watch?v=WNUfCMaKJuc" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Youri van Hofwegen · 4.1 万播放 · 11-29 · <a href="https://www.youtube.com/watch?v=WNUfCMaKJuc" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="in5bRvId5BM" playlabel="播放: MAGI-2: A 480B Frontier Video Generation Model | Official Trailer | Sand.ai" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">MAGI-2: A 480B Frontier Video Generation Model | Official Trailer | Sand.ai</p>
-  <p class="mp-work-meta">MAGI · 4,470 播放 · 11-24 · <a href="https://www.youtube.com/watch?v=in5bRvId5BM" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">MAGI · 4,470 播放 · 11-24 · <a href="https://www.youtube.com/watch?v=in5bRvId5BM" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article></div>
   <div class="mp-wall-grid mp-wall-x" data-works-x-grid><div class="mp-x-embed" data-official-embed="x"><blockquote class="twitter-tweet" data-theme="dark" data-dnt="true"><p>Introducing MAGI-2 by , exclusively on Turn text, images, video and audio into up to 30 seconds of 1080p video with sound.</p>&mdash; MAGI (@magiai_hq) <a href="https://x.com/magiai_hq/status/2125290721003680155" target="_blank" rel="noreferrer">2026-11-24</a></blockquote></div>
 <div class="mp-x-embed" data-official-embed="x"><blockquote class="twitter-tweet" data-theme="dark" data-dnt="true"><p>Missed the bus. Didn't miss class. ☁️ Made with Magi-2 Prompt : 9:16 VERTICAL. 20 SECONDS. ONE CONTINUOUS TAKE — NO CUTS AT ALL. No speech. NO MUSIC ANYWHERE IN THIS FILM — real recorded sound only. READ THIS FIRST — THIS IS ONE SINGLE UNBROKEN SHOT FROM 0.0 TO 20.0s: the…</p>&mdash; Anditiariz (@anditiarizki) <a href="https://x.com/anditiarizki/status/2130973300994211891" target="_blank" rel="noreferrer">2026-12-10</a></blockquote></div></div>
-  <p class="mp-sec-foot">作品归原作者，在页面里用各平台官方播放器直接播，Nomi 不转存；热度读于 2026-12-12。所在网络打不开某个平台时，那一格显示原帖文字和链接。</p>
+  <p class="mp-sec-foot">作品<wbr>归原作者，<wbr>在<wbr>页面<wbr>里<wbr>用<wbr>各平台官方播放器直接播，<wbr>Nomi 不转存；<wbr>热度读于 2026-12-<wbr>12。<wbr>所在<wbr>网络<wbr>打不开<wbr>某个<wbr>平台<wbr>时，<wbr>那一格<wbr>显示<wbr>原帖<wbr>文字<wbr>和<wbr>链接。</p>
 </section>
 <section class="mp-sec" aria-labelledby="scores" data-model-scores-price data-checked="2026-12-12" data-board="model.scores">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="mp-sec-head">
-    <h2 id="scores">分数和价钱</h2>
-    <a class="mp-sec-more" href="/models/compare#video-matrix">全部视频模型对比 →</a>
+    <h2 id="scores">分数<wbr>和<wbr>价钱</h2>
+    <a class="mp-sec-more" href="/models/compare#video-matrix">全部视频模型<wbr>对比 →</a>
   </div>
   <div class="mp-charts-grid">
     <figure class="mp-chart-card" data-benchmark-chart="aa-video-i2v">
   <figcaption class="mp-chart-cap">
-    <span class="mp-chart-title">AA 图生视频榜 · 前 8</span>
-    <span class="mp-chart-sub">当前模型第 2（共 43 款参评模型）</span>
+    <span class="mp-chart-title">AA 图生视频榜 · 前 8</span>
+    <span class="mp-chart-sub">当前<wbr>模型<wbr>第 2<wbr>（共 43 款<wbr>参评<wbr>模型）</span>
   </figcaption>
   <div class="c-wide"><svg viewBox="0 0 600 297" role="img" aria-labelledby="rk-aa-video-i2v-600" class="mp-svg"><title id="rk-aa-video-i2v-600">AA 图生视频榜分数和 95% 置信区间</title><line x1="162.0" y1="12" x2="162.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="162.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="290.0" y1="12" x2="290.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="290.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1150</text><line x1="418.0" y1="12" x2="418.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="418.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="546.0" y1="12" x2="546.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="546.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1250</text><g data-rank="1" data-elo="1172"><text x="150" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Kung Fu Santa Pre…</text><line x1="310.5" y1="28.0" x2="382.2" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="346.3" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Kung Fu Santa Preview 1,172 (1,158–1,186)</title></circle><text x="390.2" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,172</text></g><g data-rank="2" data-elo="1158" data-current-model="true"><text x="150" y="63.8" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">MAGI-2</text><line x1="277.2" y1="59.8" x2="343.8" y2="59.8" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="310.5" cy="59.8" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>MAGI-2 1,158 (1,145–1,171)</title></circle><text x="351.8" y="63.8" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,158</text></g><g data-rank="3" data-elo="1156"><text x="150" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5</text><line x1="272.1" y1="91.6" x2="338.6" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="305.4" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Dreamina Seedance 2.5 1,156 (1,143–1,169)</title></circle><text x="346.6" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,156</text></g><g data-rank="4" data-elo="1148"><text x="150" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Utopai X</text><line x1="254.2" y1="123.4" x2="315.6" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="284.9" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Utopai X 1,148 (1,136–1,160)</title></circle><text x="323.6" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,148</text></g><g data-rank="5" data-elo="1141"><text x="150" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Boreal-H3</text><line x1="231.1" y1="155.2" x2="302.8" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="267.0" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Boreal-H3 1,141 (1,127–1,155)</title></circle><text x="310.8" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,141</text></g><g data-rank="6" data-elo="1139"><text x="150" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.0</text><line x1="231.1" y1="187.0" x2="292.6" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="261.8" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Dreamina Seedance 2.0 1,139 (1,127–1,151)</title></circle><text x="300.6" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,139</text></g><g data-rank="7" data-elo="1137"><text x="150" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Kling 4.0</text><line x1="220.9" y1="218.8" x2="292.6" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="256.7" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Kling 4.0 1,137 (1,123–1,151)</title></circle><text x="300.6" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,137</text></g><g data-rank="8" data-elo="1135"><text x="150" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">MiniMax H3</text><line x1="220.9" y1="250.6" x2="282.3" y2="250.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="251.6" cy="250.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3 (768p) 1,135 (1,123–1,147)</title></circle><text x="290.3" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,135</text></g></svg></div>
   <div class="c-narrow"><svg viewBox="0 0 360 297" role="img" aria-labelledby="rk-aa-video-i2v-360" class="mp-svg"><title id="rk-aa-video-i2v-360">AA 图生视频榜分数和 95% 置信区间</title><line x1="142.0" y1="12" x2="142.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="142.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="198.7" y1="12" x2="198.7" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="198.7" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1150</text><line x1="255.3" y1="12" x2="255.3" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="255.3" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="312.0" y1="12" x2="312.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="312.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1250</text><g data-rank="1" data-elo="1172"><text x="132" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Kung Fu Santa …</text><line x1="207.7" y1="28.0" x2="239.5" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="223.6" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Kung Fu Santa Preview 1,172 (1,158–1,186)</title></circle><text x="247.5" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,172</text></g><g data-rank="2" data-elo="1158" data-current-model="true"><text x="132" y="63.8" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">MAGI-2</text><line x1="193.0" y1="59.8" x2="222.5" y2="59.8" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="207.7" cy="59.8" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>MAGI-2 1,158 (1,145–1,171)</title></circle><text x="230.5" y="63.8" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,158</text></g><g data-rank="3" data-elo="1156"><text x="132" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5</text><line x1="190.7" y1="91.6" x2="220.2" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="205.5" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Dreamina Seedance 2.5 1,156 (1,143–1,169)</title></circle><text x="228.2" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,156</text></g><g data-rank="4" data-elo="1148"><text x="132" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Utopai X</text><line x1="182.8" y1="123.4" x2="210.0" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="196.4" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Utopai X 1,148 (1,136–1,160)</title></circle><text x="218.0" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,148</text></g><g data-rank="5" data-elo="1141"><text x="132" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Boreal-H3</text><line x1="172.6" y1="155.2" x2="204.3" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="188.5" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Boreal-H3 1,141 (1,127–1,155)</title></circle><text x="212.3" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,141</text></g><g data-rank="6" data-elo="1139"><text x="132" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.0</text><line x1="172.6" y1="187.0" x2="199.8" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="186.2" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Dreamina Seedance 2.0 1,139 (1,127–1,151)</title></circle><text x="207.8" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,139</text></g><g data-rank="7" data-elo="1137"><text x="132" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Kling 4.0</text><line x1="168.1" y1="218.8" x2="199.8" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="183.9" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Kling 4.0 1,137 (1,123–1,151)</title></circle><text x="207.8" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,137</text></g><g data-rank="8" data-elo="1135"><text x="132" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">MiniMax H3</text><line x1="168.1" y1="250.6" x2="195.3" y2="250.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="181.7" cy="250.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3 (768p) 1,135 (1,123–1,147)</title></circle><text x="203.3" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,135</text></g></svg></div>
-  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 6,870 样本 · 读于 2026-12-12</p>
+  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 6,870 样本 · 读于 2026-12-12</p>
 </figure>
     <figure class="mp-chart-card" data-price-scatter="aa-video-i2v">
   <figcaption class="mp-chart-cap">
-    <span class="mp-chart-title">价钱和分数</span>
-    <span class="mp-chart-sub">10 秒 1080P 预估价 · AA 图生视频榜</span>
+    <span class="mp-chart-title">价钱<wbr>和<wbr>分数</span>
+    <span class="mp-chart-sub">10 秒 1080P 预估价 · AA 图生视频榜</span>
   </figcaption>
-  <div class="c-wide"><svg viewBox="0 0 600 300" role="img" aria-labelledby="sc-aa-video-i2v-600" class="mp-svg"><title id="sc-aa-video-i2v-600">10 秒 1080P 预估价钱和盲测分数散点图</title><line x1="52" y1="260.0" x2="576" y2="260.0" stroke="#24231f" stroke-width="1"/><text x="44" y="264.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1000</text><line x1="52" y1="204.5" x2="576" y2="204.5" stroke="#24231f" stroke-width="1"/><text x="44" y="208.5" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1050</text><line x1="52" y1="149.0" x2="576" y2="149.0" stroke="#24231f" stroke-width="1"/><text x="44" y="153.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1100</text><line x1="52" y1="93.5" x2="576" y2="93.5" stroke="#24231f" stroke-width="1"/><text x="44" y="97.5" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1150</text><line x1="52" y1="38.0" x2="576" y2="38.0" stroke="#24231f" stroke-width="1"/><text x="44" y="42.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1200</text><text x="52.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$0</text><text x="139.3" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$1</text><text x="226.7" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$2</text><text x="314.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$3</text><text x="401.3" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$4</text><text x="488.7" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$5</text><text x="576.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$6</text><text x="62" y="23" fill="#8e897f" font-size="13" font-family="Inter, sans-serif">↖ 又好又便宜</text><g data-scatter-slug="seedance-2-5"><circle cx="518.9" cy="86.8" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.5 $5.35 · 1,156</title></circle><text x="507.9" y="90.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5 · $5.35</text></g><g data-scatter-slug="seedance-2-0"><circle cx="361.5" cy="105.7" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.0 $3.54 · 1,139</title></circle><text x="372.5" y="109.7" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Seedance 2.0 · $3.54</text></g><g data-scatter-slug="minimax-h3-max"><circle cx="163.8" cy="132.4" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3-Max $1.28 · 1,115</title></circle><text x="174.8" y="122.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MiniMax H3-Max · $1.28</text></g><g data-scatter-slug="wan-3-0"><circle cx="166.8" cy="137.9" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 $1.31 · 1,110</title></circle><text x="177.8" y="141.9" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Wan 3.0 · $1.31</text></g><g data-scatter-slug="grok-imagine-1-5"><circle cx="259.4" cy="210.1" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Grok Imagine 1.5 $2.38 · 1,045</title></circle><text x="270.4" y="214.1" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Grok Imagine 1.5 · $2.38</text></g><g data-scatter-slug="magi-2"><circle cx="121.9" cy="84.6" r="7" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>MAGI-2 $0.80 · 1,158</title></circle><text x="132.9" y="88.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">MAGI-2 · $0.80</text></g></svg></div>
-  <div class="c-narrow"><svg viewBox="0 0 360 280" role="img" aria-labelledby="sc-aa-video-i2v-360" class="mp-svg"><title id="sc-aa-video-i2v-360">10 秒 1080P 预估价钱和盲测分数散点图</title><line x1="52" y1="240.0" x2="336" y2="240.0" stroke="#24231f" stroke-width="1"/><text x="44" y="244.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1000</text><line x1="52" y1="189.5" x2="336" y2="189.5" stroke="#24231f" stroke-width="1"/><text x="44" y="193.5" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1050</text><line x1="52" y1="139.0" x2="336" y2="139.0" stroke="#24231f" stroke-width="1"/><text x="44" y="143.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1100</text><line x1="52" y1="88.5" x2="336" y2="88.5" stroke="#24231f" stroke-width="1"/><text x="44" y="92.5" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1150</text><line x1="52" y1="38.0" x2="336" y2="38.0" stroke="#24231f" stroke-width="1"/><text x="44" y="42.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1200</text><text x="52.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$0</text><text x="99.3" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$1</text><text x="146.7" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$2</text><text x="194.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$3</text><text x="241.3" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$4</text><text x="288.7" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$5</text><text x="336.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$6</text><text x="62" y="23" fill="#8e897f" font-size="14" font-family="Inter, sans-serif">↖ 又好又便宜</text><g data-scatter-slug="seedance-2-5"><circle cx="305.0" cy="82.4" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.5 $5.35 · 1,156</title></circle><text x="294.0" y="59.4" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5 · $5.35</text></g><g data-scatter-slug="seedance-2-0"><circle cx="219.7" cy="99.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.0 $3.54 · 1,139</title></circle><text x="208.7" y="103.6" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.0 · $3.54</text></g><g data-scatter-slug="minimax-h3-max"><circle cx="112.6" cy="123.9" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3-Max $1.28 · 1,115</title></circle><text x="123.6" y="127.9" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MiniMax H3-Max · $1.28</text></g><g data-scatter-slug="wan-3-0"><circle cx="114.2" cy="128.9" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 $1.31 · 1,110</title></circle><text x="125.2" y="145.9" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Wan 3.0 · $1.31</text></g><g data-scatter-slug="grok-imagine-1-5"><circle cx="164.4" cy="194.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Grok Imagine 1.5 $2.38 · 1,045</title></circle><text x="164.4" y="183.6" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="middle" font-family="Inter, sans-serif">Grok Imagine 1.5 · $2.38</text></g><g data-scatter-slug="magi-2"><circle cx="89.9" cy="80.4" r="7" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>MAGI-2 $0.80 · 1,158</title></circle><text x="100.9" y="84.4" fill="#f2efe8" font-size="14" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">MAGI-2 · $0.80</text></g></svg></div>
-  <p class="mp-chart-foot" data-scores-price-note>只画已核实 1080P 价的模型 · 10 秒 1080P 预估价 · 核对于 2026-12-12</p>
+  <div class="c-wide"><svg viewBox="0 0 600 300" role="img" aria-labelledby="sc-aa-video-i2v-600" class="mp-svg"><title id="sc-aa-video-i2v-600">10 秒 1080P 预估价钱和盲测分数散点图</title><line x1="52" y1="260.0" x2="576" y2="260.0" stroke="#24231f" stroke-width="1"/><text x="44" y="264.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1000</text><line x1="52" y1="204.5" x2="576" y2="204.5" stroke="#24231f" stroke-width="1"/><text x="44" y="208.5" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1050</text><line x1="52" y1="149.0" x2="576" y2="149.0" stroke="#24231f" stroke-width="1"/><text x="44" y="153.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1100</text><line x1="52" y1="93.5" x2="576" y2="93.5" stroke="#24231f" stroke-width="1"/><text x="44" y="97.5" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1150</text><line x1="52" y1="38.0" x2="576" y2="38.0" stroke="#24231f" stroke-width="1"/><text x="44" y="42.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1200</text><text x="52.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$0</text><text x="139.3" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$1</text><text x="226.7" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$2</text><text x="314.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$3</text><text x="401.3" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$4</text><text x="488.7" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$5</text><text x="576.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$6</text><text x="62" y="23" fill="#8e897f" font-size="13" font-family="Inter, sans-serif">↖ 又好又<wbr>便宜</text><g data-scatter-slug="seedance-2-5"><circle cx="518.9" cy="86.8" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.5 $5.35 · 1,156</title></circle><text x="507.9" y="90.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5 · $5.35</text></g><g data-scatter-slug="seedance-2-0"><circle cx="361.5" cy="105.7" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.0 $3.54 · 1,139</title></circle><text x="372.5" y="109.7" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Seedance 2.0 · $3.54</text></g><g data-scatter-slug="minimax-h3-max"><circle cx="163.8" cy="132.4" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3-Max $1.28 · 1,115</title></circle><text x="174.8" y="122.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MiniMax H3-Max · $1.28</text></g><g data-scatter-slug="wan-3-0"><circle cx="166.8" cy="137.9" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 $1.31 · 1,110</title></circle><text x="177.8" y="141.9" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Wan 3.0 · $1.31</text></g><g data-scatter-slug="grok-imagine-1-5"><circle cx="259.4" cy="210.1" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Grok Imagine 1.5 $2.38 · 1,045</title></circle><text x="270.4" y="214.1" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Grok Imagine 1.5 · $2.38</text></g><g data-scatter-slug="magi-2"><circle cx="121.9" cy="84.6" r="7" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>MAGI-2 $0.80 · 1,158</title></circle><text x="132.9" y="88.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">MAGI-2 · $0.80</text></g></svg></div>
+  <div class="c-narrow"><svg viewBox="0 0 360 280" role="img" aria-labelledby="sc-aa-video-i2v-360" class="mp-svg"><title id="sc-aa-video-i2v-360">10 秒 1080P 预估价钱和盲测分数散点图</title><line x1="52" y1="240.0" x2="336" y2="240.0" stroke="#24231f" stroke-width="1"/><text x="44" y="244.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1000</text><line x1="52" y1="189.5" x2="336" y2="189.5" stroke="#24231f" stroke-width="1"/><text x="44" y="193.5" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1050</text><line x1="52" y1="139.0" x2="336" y2="139.0" stroke="#24231f" stroke-width="1"/><text x="44" y="143.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1100</text><line x1="52" y1="88.5" x2="336" y2="88.5" stroke="#24231f" stroke-width="1"/><text x="44" y="92.5" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1150</text><line x1="52" y1="38.0" x2="336" y2="38.0" stroke="#24231f" stroke-width="1"/><text x="44" y="42.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1200</text><text x="52.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$0</text><text x="99.3" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$1</text><text x="146.7" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$2</text><text x="194.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$3</text><text x="241.3" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$4</text><text x="288.7" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$5</text><text x="336.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$6</text><text x="62" y="23" fill="#8e897f" font-size="14" font-family="Inter, sans-serif">↖ 又好又<wbr>便宜</text><g data-scatter-slug="seedance-2-5"><circle cx="305.0" cy="82.4" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.5 $5.35 · 1,156</title></circle><text x="294.0" y="59.4" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5 · $5.35</text></g><g data-scatter-slug="seedance-2-0"><circle cx="219.7" cy="99.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.0 $3.54 · 1,139</title></circle><text x="208.7" y="103.6" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.0 · $3.54</text></g><g data-scatter-slug="minimax-h3-max"><circle cx="112.6" cy="123.9" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3-Max $1.28 · 1,115</title></circle><text x="123.6" y="127.9" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MiniMax H3-Max · $1.28</text></g><g data-scatter-slug="wan-3-0"><circle cx="114.2" cy="128.9" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 $1.31 · 1,110</title></circle><text x="125.2" y="145.9" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Wan 3.0 · $1.31</text></g><g data-scatter-slug="grok-imagine-1-5"><circle cx="164.4" cy="194.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Grok Imagine 1.5 $2.38 · 1,045</title></circle><text x="164.4" y="183.6" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="middle" font-family="Inter, sans-serif">Grok Imagine 1.5 · $2.38</text></g><g data-scatter-slug="magi-2"><circle cx="89.9" cy="80.4" r="7" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>MAGI-2 $0.80 · 1,158</title></circle><text x="100.9" y="84.4" fill="#f2efe8" font-size="14" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">MAGI-2 · $0.80</text></g></svg></div>
+  <p class="mp-chart-foot" data-scores-price-note>只画已核实 1080P 价的模型 · 10 秒 1080P 预估价 · 核对于 2026-12-12</p>
 </figure>
   </div>
   <details class="mp-details-box" data-board="model.compare-details">
-    <summary>看对比表：MAGI-2 · Seedance 2.5 · MiniMax H3</summary>
+    <summary>看对比表：MAGI-2 · Seedance 2.5 · MiniMax H3</summary>
     <div class="mp-details-body">
       <div class="mp-table-wrap">
         <table class="mp-table mp-compare-table">
           <thead><tr><td></td><th scope="col" class="is-cur-head">MAGI-2</th><th scope="col"><a href="/models/seedance-2-5">Seedance 2.5</a></th><th scope="col"><a href="/models/minimax-h3">MiniMax H3</a></th></tr></thead>
-          <tbody><tr><th scope="row">10 秒 · 1080P 预估</th><td class="is-cur is-best">$0.80</td><td>$5.35</td><td>未核实</td></tr><tr><th scope="row">AA 图生视频榜</th><td class="is-cur is-best">第 2 · 1,158</td><td>第 3 · 1,156</td><td>第 8 · 1,135</td></tr><tr><th scope="row">AA 文生视频榜</th><td class="is-cur">第 12 · 1,147</td><td>第 7 · 1,150</td><td class="is-best">第 5 · 1,162</td></tr><tr><th scope="row">Higgsfield 视频盲测总榜</th><td class="is-cur">第 4 · 1,036</td><td class="is-best">第 2 · 1,142</td><td>第 8 · 811</td></tr><tr><th scope="row">最长一条</th><td class="is-cur is-best">30 秒</td><td class="is-best">30 秒</td><td>15 秒</td></tr><tr><th scope="row">最多参考</th><td class="is-cur">20 份</td><td class="is-best">50 份</td><td>15 份</td></tr><tr><th scope="row">最高清晰度</th><td class="is-cur">1080P</td><td class="is-best">4K</td><td>2K</td></tr></tbody>
+          <tbody><tr><th scope="row">10 秒 · 1080P 预估</th><td class="is-cur is-best">$0.80</td><td>$5.35</td><td>未核实</td></tr><tr><th scope="row">AA 图<wbr>生视频榜</th><td class="is-cur is-best">第 2 · 1,158</td><td>第 3 · 1,156</td><td>第 8 · 1,135</td></tr><tr><th scope="row">AA 文生<wbr>视频榜</th><td class="is-cur">第 12 · 1,147</td><td>第 7 · 1,150</td><td class="is-best">第 5 · 1,162</td></tr><tr><th scope="row">Higgsfield 视频盲测<wbr>总榜</th><td class="is-cur">第 4 · 1,036</td><td class="is-best">第 2 · 1,142</td><td>第 8 · 811</td></tr><tr><th scope="row">最长<wbr>一条</th><td class="is-cur is-best">30 秒</td><td class="is-best">30 秒</td><td>15 秒</td></tr><tr><th scope="row">最多<wbr>参考</th><td class="is-cur">20 份</td><td class="is-best">50 份</td><td>15 份</td></tr><tr><th scope="row">最高<wbr>清晰度</th><td class="is-cur">1080P</td><td class="is-best">4K</td><td>2K</td></tr></tbody>
         </table>
       </div>
       
@@ -644,35 +644,35 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   
   <div class="mp-two-col">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
-      <ul class="mp-tips-list"><li><span class="mp-tip-lead">时间码分段写动作</span><span class="mp-tip-desc">按 <code>00:00</code>、<code>00:08</code>、<code>00:18</code> 列出节奏节点，单镜只给一种主运镜。</span></li><li><span class="mp-tip-lead">先跑 4–6 秒低成本短试</span><span class="mp-tip-desc">确认物理动作与构图后再拉长到 20–30 秒。</span></li><li><span class="mp-tip-lead">明确排除背景配乐</span><span class="mp-tip-desc">不想要自动铺底音乐时务必写上 <code>no background music</code>。</span></li></ul>
+      <div class="mp-sec-head"><h2 id="prompts">提示<wbr>词<wbr>怎么<wbr>写</h2></div>
+      <ul class="mp-tips-list"><li><span class="mp-tip-lead">时间<wbr>码分段<wbr>写动作</span><span class="mp-tip-desc">按 <code>00:00</code>、<code>00:08</code>、<code>00:18</code> 列出节奏<wbr>节点，<wbr>单镜<wbr>只给<wbr>一种<wbr>主运镜。</span></li><li><span class="mp-tip-lead">先跑 4–6 秒低成本<wbr>短试</span><span class="mp-tip-desc">确认物理动作<wbr>与<wbr>构图<wbr>后<wbr>再<wbr>拉长到 20–30 秒。</span></li><li><span class="mp-tip-lead">明确<wbr>排除背景配乐</span><span class="mp-tip-desc"><wbr>不想要<wbr>自动<wbr>铺底<wbr>音乐<wbr>时务必写<wbr>上 <code>no background music</code>。</span></li></ul>
     </div>
     <div class="mp-col-stack">
       <div class="mp-prompt-card">
-  <p class="mp-prompt-title">25 秒赛博夜市单镜头长拍 <span class="mp-prompt-meta">· 文生视频 · 16:9 · 25 秒 · 1080p · 开启声音</span></p>
+  <p class="mp-prompt-title">25 秒赛<wbr>博夜市单镜头长拍 <span class="mp-prompt-meta">· 文生视频 · 16:9 · 25 秒 · 1080p · 开启声音</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-magi-2-1">A 25-second continuous long take inside a dimly lit, rain-streaked cyberpunk ramen shop. Subject: A weary detective in a worn tan trench coat seated at a wooden counter. Action timeline: At 00:00, he stares down at a steaming bowl of noodles; at 00:08, he lifts a ceramic spoon, takes a slow sip, and sighs quietly; at 00:18, he turns his head slowly toward the neon-lit window as a patrol siren passes outside. Camera: Medium close-up, 50mm lens, slow lateral dolly track right holding steady framing. Lighting: Moody neon magenta and cyan rim light mixed with warm overhead tungsten. Sound: Soft bubbling broth, clinking ceramic spoon, heavy rain on glass, distant siren rising and fading, no background music.</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-magi-2-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-magi-2-1"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
       <details class="mp-details-box">
-  <summary>再看 2 条提示词</summary>
+  <summary>再看 2 条<wbr>提示<wbr>词</summary>
   <div class="mp-details-body mp-more-prompts">
     <div class="mp-prompt-card">
-  <p class="mp-prompt-title">物理驱动炭火铁灯特写 <span class="mp-prompt-meta">· 文生视频 · 16:9 · 6 秒 · 1080p · 开启声音</span></p>
+  <p class="mp-prompt-title">物理<wbr>驱动<wbr>炭火铁灯特写 <span class="mp-prompt-meta">· 文生视频 · 16:9 · 6 秒 · 1080p · 开启声音</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-magi-2-2">Medium shot on a dark volcanic beach at dusk. A blackened iron lantern resting on wet sand slowly heats from within; glowing orange embers crawl outward across the metal seams, sending thin ribbons of white smoke and tiny sparks rising into the sea breeze. Camera: Locked-off tripod, slight shallow depth of field. Sound: Crackling embers, low ocean surf, wind hiss, no music.</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-magi-2-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-magi-2-2"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
 <div class="mp-prompt-card">
-  <p class="mp-prompt-title">首尾帧定格产品微距变焦 <span class="mp-prompt-meta">· 图生视频（首尾帧）· auto · 8 秒 · 开启声音</span></p>
+  <p class="mp-prompt-title">首尾帧定格<wbr>产品<wbr>微距<wbr>变焦 <span class="mp-prompt-meta">· 图生视频（首尾帧）· auto · 8 秒 · 开启声音</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-magi-2-3">Cinematic macro product shot transitioning smoothly from the first frame to the ending frame. From 00:00 to 00:04, cold studio water mist drifts across the dark glass bottle; at 00:05, crisp morning sunbeams sweep across the label typography and droplets condense along the neck. Camera: Slow locked-off dolly push-in. Sound: Subtle glass water droplet chime, quiet studio room tone, no background music.</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-magi-2-3"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-magi-2-3"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
   </div>
@@ -685,59 +685,59 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <article class="mp-price-col" data-model-price-table data-checked="2026-12-12" data-board="model.price-table">
   <div class="mp-sec-head"><h2 id="price">多少钱</h2></div>
   <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">清晰度</th><th scope="col">每秒</th><th scope="col">10 秒</th><th scope="col">30 秒</th></tr></thead><tbody><tr><th scope="row">1080P</th><td>$0.08</td><td>$0.80</td><td>$2.40</td></tr></tbody></table></div>
-  <p class="mp-price-note">APIMart 公开价，预估，核对于 2026-12-12。 <a href="/tools/ai-video-cost-calculator">算一整条片子 →</a></p>
+  <p class="mp-price-note">APIMart 公开<wbr>价，<wbr>预估，<wbr>核对于 2026-12-<wbr>12。 <a href="/tools/ai-video-cost-calculator">算<wbr>一<wbr>整<wbr>条片子 →</a></p>
 </article>
     <div class="mp-caution-col" data-board="model.cautions">
   <p class="mp-caution-head">要注意</p>
-  <ul class="mp-caution-list"><li>APIMart 通道目前未开放视频编辑（edit）与视频续写（extend），且仅支持 1080p 输出清晰度</li><li>图生视频模式不接受 21:9 画幅（21:9 仅限纯文生视频；图生请选 auto / 16:9 / 9:16 / 1:1 / 4:3 / 3:4）</li><li>不按时间码分段或写多套相互冲突的运镜指令，20–30 秒长镜容易在后半段发生道具漂移；未写明「no background music」时模型常自带配乐</li></ul>
+  <ul class="mp-caution-list"><li>APIMart 通道<wbr>目前<wbr>未开放视频编辑<wbr>（edit）<wbr>与<wbr>视频续<wbr>写<wbr>（extend），<wbr>且<wbr>仅<wbr>支持 1080p 输出<wbr>清晰度</li><li>图<wbr>生视频模式<wbr>不接受 21:9 画幅<wbr>（21:9 仅<wbr>限<wbr>纯文生<wbr>视频；<wbr>图生<wbr>请<wbr>选 auto / 16:9 / 9:<wbr>16 / 1:1 / 4:3 / 3:<wbr>4）</li><li>不按<wbr>时间<wbr>码<wbr>分段<wbr>或<wbr>写<wbr>多套<wbr>相互冲突<wbr>的<wbr>运镜<wbr>指令，<wbr>20–30 秒长镜容易<wbr>在<wbr>后半段<wbr>发生<wbr>道具漂移；<wbr>未写明「no background music」<wbr>时<wbr>模型常<wbr>自带配乐</li></ul>
 </div>
   </div>
 </section>
 <section class="mp-sec" aria-labelledby="faq" data-board="model.faq">
   <div class="mp-sec-head"><h2 id="faq">常见问题</h2></div>
-  <div class="mp-faq-grid"><details class="mp-faq-item"><summary>MAGI-2 单次最长能生成多少秒、什么清晰度？</summary><p>单次连续生成支持 4 到 30 秒，固定输出原生 1080p / 25fps（Nomi 通道默认即 1080p，无需单独再选分辨率）。</p></details>
-<details class="mp-faq-item"><summary>为什么只写了音效要求，MAGI-2 还是加上了背景配乐？</summary><p>MAGI-2 采用统一的 480B MoE 音视频联合骨干网络，声音与画面同遍生成；如果只需要纯粹环境声或台词，请在提示词末尾明确加上「no background music」。</p></details>
-<details class="mp-faq-item"><summary>怎么避免 20–30 秒长镜头出现人物或道具漂移？</summary><p>使用 00:00、00:08 等明确时间码分段推进动作，每次生成只保留一种单一明确的摄影机运动，并先用 4–6 秒跑通测试再拉长到 25–30 秒。</p></details>
-<details class="mp-faq-item"><summary>Nomi 里的 MAGI-2 支持多图/多视频参考和 21:9 图生吗？</summary><p>Nomi 已为 MAGI-2 开放文生视频（含 21:9）、首尾帧图生视频（支持 auto、16:9、9:16、1:1、4:3、3:4，不支持 21:9）以及全能参考模式（最多 10 张参考图、5 段参考视频与 5 段参考音频，支持 21:9），并开放提示词增强、种子与审核开关；APIMart 通道目前未开放 edit 与 extend 模式。</p></details></div>
+  <div class="mp-faq-grid"><details class="mp-faq-item"><summary>MAGI-2 单次<wbr>最长能<wbr>生成<wbr>多少秒、<wbr>什么<wbr>清晰度？</summary><p>单次<wbr>连续<wbr>生成支持 4 到 30 秒，<wbr>固定<wbr>输出<wbr>原生 1080p / 25fps<wbr>（Nomi 通道<wbr>默认即 1080p，<wbr>无需<wbr>单独<wbr>再<wbr>选分辨率）。</p></details>
+<details class="mp-faq-item"><summary>为什么<wbr>只写<wbr>了<wbr>音效<wbr>要求，<wbr>MAGI-2 还是<wbr>加上<wbr>了<wbr>背景<wbr>配乐？</summary><p>MAGI-2 采用<wbr>统一<wbr>的 480B MoE 音<wbr>视频联合<wbr>骨干网络，<wbr>声音<wbr>与<wbr>画面<wbr>同遍生成；<wbr>如果<wbr>只需要<wbr>纯粹环境声<wbr>或<wbr>台词，<wbr>请在<wbr>提示<wbr>词末尾明确加上<wbr>「no background music」。</p></details>
+<details class="mp-faq-item"><summary>怎么<wbr>避免 20–30 秒长镜头<wbr>出现<wbr>人物<wbr>或<wbr>道具漂移？</summary><p>使用 00:<wbr>00、<wbr>00<wbr>:08 等<wbr>明确<wbr>时间<wbr>码分段<wbr>推进<wbr>动作，<wbr>每次<wbr>生成只<wbr>保留<wbr>一种<wbr>单一<wbr>明确<wbr>的<wbr>摄影<wbr>机<wbr>运动，<wbr>并<wbr>先用 4–6 秒跑通测试<wbr>再<wbr>拉长到 25–30 秒。</p></details>
+<details class="mp-faq-item"><summary>Nomi 里<wbr>的 MAGI-2 支持<wbr>多图/多<wbr>视频<wbr>参考<wbr>和 21:9 图<wbr>生<wbr>吗？</summary><p>Nomi 已为 MAGI-2 开放文生<wbr>视频<wbr>（含 21:<wbr>9）、<wbr>首尾帧<wbr>图<wbr>生视频<wbr>（支持 auto、<wbr>16<wbr>:9、<wbr>9:<wbr>16、<wbr>1:1、<wbr>4:3、<wbr>3:<wbr>4，<wbr>不支持 21:9）<wbr>以及<wbr>全能<wbr>参考<wbr>模式<wbr>（最多 10 张<wbr>参考图、<wbr>5 段<wbr>参考视频<wbr>与 5 段<wbr>参考音频，<wbr>支持 21:<wbr>9），<wbr>并<wbr>开放<wbr>提示<wbr>词<wbr>增强、<wbr>种子<wbr>与<wbr>审核<wbr>开关；<wbr>APIMart 通道<wbr>目前<wbr>未开放 edit 与 extend 模式。</p></details></div>
 </section>
 <section class="mp-sec" aria-labelledby="details" data-board="model.details">
   
   <details class="mp-details-box">
-    <summary><span id="details">详细介绍（完整参数表与使用说明）</span></summary>
+    <summary><span id="details">详细介绍<wbr>（完整<wbr>参数表<wbr>与<wbr>使用<wbr>说明）</span></summary>
     <div class="mp-details-body">
       <div>
-        <p class="spec-head">在 Nomi 里能用的能力</p>
-        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生视频</span><span>首尾帧</span><span>多参考</span></dd></div><div><dt>参考素材</dt><dd><span>参考图 10</span><span>参考视频 5</span><span>参考音频 5</span></dd></div><div><dt>时长</dt><dd><span>4–30 秒</span></dd></div><div><dt>画幅</dt><dd><span>自适应</span><span>16:9</span><span>9:16</span><span>1:1</span><span>4:3</span><span>3:4</span><span>21:9</span></dd></div><div><dt>声音</dt><dd><span>可以同时生成声音</span></dd></div><div><dt>哪几家能接</dt><dd><span>APIMart</span></dd></div></dl>
-        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+        <p class="spec-head">在 Nomi 里<wbr>能用<wbr>的<wbr>能力</p>
+        <dl class="spec-rows"><div><dt>能<wbr>做</dt><dd><span>文生<wbr>视频</span><span><wbr>首尾帧</span><span><wbr>多<wbr>参考</span></dd></div><div><dt>参考素材</dt><dd><span>参考图 10</span><span><wbr>参考视频 5</span><span><wbr>参考音频 5</span></dd></div><div><dt>时<wbr>长</dt><dd><span>4–30 秒</span></dd></div><div><dt>画幅</dt><dd><span>自适应</span><span><wbr>16:<wbr>9</span><span>9:<wbr>16</span><span>1:<wbr>1</span><span>4:<wbr>3</span><span>3<wbr>:<wbr>4</span><span>21:<wbr>9</span></dd></div><div><dt>声音</dt><dd><span>可以<wbr>同时生成声音</span></dd></div><div><dt>哪<wbr>几家<wbr>能<wbr>接</dt><dd><span>APIMart</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已<wbr>接入<wbr>的<wbr>几家<wbr>取<wbr>并集；<wbr>各家<wbr>支持<wbr>的<wbr>清晰度<wbr>和<wbr>参数<wbr>不完全<wbr>一样，<wbr>以软件<wbr>里<wbr>模型框<wbr>显示<wbr>的<wbr>为准。</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
-          <div><h3>什么时候优先选它</h3><ul><li>15–30 秒单遍连续长镜头叙事，需要同步拟音、环境声底与人物情绪节奏</li><li>基于首帧或首尾两张关键帧的平滑过渡、光影演变与物理驱动变换镜头</li><li>追求 1080p / 25fps 细粒度画质与清晰物体动态连续性的广告特写</li></ul></div>
-          <h2 id="新在哪">新在哪</h2>
+          <div><h3>什么时候<wbr>优先选<wbr>它</h3><ul><li>15–30 秒单遍<wbr>连续<wbr>长镜头<wbr>叙事，<wbr>需要<wbr>同步<wbr>拟音、<wbr>环境<wbr>声底<wbr>与<wbr>人物情绪节奏</li><li>基于<wbr>首帧<wbr>或<wbr>首尾<wbr>两张<wbr>关键帧<wbr>的<wbr>平滑<wbr>过渡、<wbr>光影演变<wbr>与<wbr>物理<wbr>驱动<wbr>变换<wbr>镜头</li><li>追求 1080p / 25fps 细粒度<wbr>画质<wbr>与<wbr>清晰<wbr>物体<wbr>动态<wbr>连续<wbr>性的<wbr>广告<wbr>特写</li></ul></div>
+          <h2 id="新在哪">新<wbr>在<wbr>哪</h2>
 <ul>
-<li><strong>480B 统一音视频 MoE 架构</strong>：Sand AI 于 2026 年 11 月 24 日发布，将画面、对白口型、拟音 SFX 与环境声底收进同一个骨干模型一次联合解码。</li>
-<li><strong>单次 4–30 秒原生 1080p / 25fps</strong>：不需要分段拼接即可拍出 30 秒完整叙事镜头，并保持文字、人脸和暗部颗粒的细粒度稳定。</li>
-<li><strong>首尾帧稳健过渡</strong>：在 AA-Video-I2V v2.1 榜单排名 #1（1,158 ± 13 Elo），配合关键帧首尾约束时镜头衔接非常自然。</li>
+<li><strong>480B 统一<wbr>音<wbr>视频 MoE 架构</strong>：<wbr>Sand AI 于 2026 年 11 月 24 日<wbr>发布，<wbr>将<wbr>画面、<wbr>对白口型、<wbr>拟音 SFX 与<wbr>环境<wbr>声<wbr>底收进<wbr>同<wbr>一个<wbr>骨干<wbr>模型<wbr>一次<wbr>联合<wbr>解码。</li>
+<li><strong>单次 4–30 秒原生 1080p / 25fps</strong>：<wbr>不需要<wbr>分段<wbr>拼接<wbr>即可拍出 30 秒完整叙事<wbr>镜头，<wbr>并<wbr>保持<wbr>文字、<wbr>人脸<wbr>和<wbr>暗部<wbr>颗粒<wbr>的<wbr>细粒度<wbr>稳定。</li>
+<li><strong>首尾帧<wbr>稳健<wbr>过渡</strong>：<wbr>在 AA-Video-I2V v2.1 榜单排名 #1<wbr>（1,158 ± 13 Elo），<wbr>配合关键帧<wbr>首尾约束<wbr>时<wbr>镜头<wbr>衔接<wbr>非常<wbr>自然。</li>
 </ul>
-<h2 id="适合做什么">适合做什么</h2>
+<h2 id="适合做什么">适合<wbr>做<wbr>什么</h2>
 <ul>
-<li>需要 15–30 秒连贯调度、细腻光影演变与真实拟音的电影长镜头片段。</li>
-<li>已有高定稿关键帧（如 Nano Banana 3 出图），想通过首尾帧驱动一段受控运镜与光影变化的商业镜头。</li>
-<li>广告微距特写与强物理逻辑渐变画面。</li>
+<li>需要 15–30 秒连贯<wbr>调度、<wbr>细腻光影演变<wbr>与<wbr>真实<wbr>拟音<wbr>的<wbr>电影<wbr>长镜头<wbr>片段。</li>
+<li>已有<wbr>高定稿关键帧<wbr>（如 Nano Banana 3 出图），<wbr>想<wbr>通过<wbr>首尾帧<wbr>驱动<wbr>一段<wbr>受控运镜<wbr>与<wbr>光影<wbr>变化<wbr>的<wbr>商业<wbr>镜头。</li>
+<li>广告<wbr>微距特写<wbr>与<wbr>强物理逻辑渐变<wbr>画面。</li>
 </ul>
-<h2 id="提示词要点">提示词要点</h2>
+<h2 id="提示词要点">提示<wbr>词<wbr>要点</h2>
 <ul>
-<li><strong>时间码分段写动作</strong>：按 <code>00:00</code>、<code>00:08</code>、<code>00:18</code> 列出节奏节点，单镜只给一种主运镜。</li>
-<li><strong>先跑 4–6 秒低成本短试</strong>：确认物理动作与构图后再拉长到 20–30 秒。</li>
-<li><strong>明确排除背景配乐</strong>：不想要自动铺底音乐时务必写上 <code>no background music</code>。</li>
+<li><strong>时间<wbr>码分段<wbr>写动作</strong>：<wbr>按 <code>00:00</code>、<code>00:08</code>、<code>00:18</code> 列出节奏<wbr>节点，<wbr>单镜<wbr>只给<wbr>一种<wbr>主运镜。</li>
+<li><strong>先跑 4–6 秒低成本<wbr>短试</strong>：<wbr>确认物理动作<wbr>与<wbr>构图<wbr>后<wbr>再<wbr>拉长到 20–30 秒。</li>
+<li><strong>明确<wbr>排除背景<wbr>配乐</strong>：<wbr>不想要<wbr>自动<wbr>铺底<wbr>音乐<wbr>时务必写<wbr>上 <code>no background music</code>。</li>
 </ul>
 <pre><code class="language-text">Cinematic product commercial, macro close-up on wet dark slate. Action timeline: From 00:00 to 00:04, a matte black espresso cup sits still while faint steam rises; at 00:05, warm golden morning sunlight cuts diagonally across the rim. Camera: Locked-off macro shot with a slow rack focus onto the rising steam. Sound: Soft ceramic warmth, quiet room tone, no background music.
 </code></pre>
 <h2 id="已知限制">已知限制</h2>
 <ul>
-<li>Nomi 内置 <code>magi-2</code> 通道已覆盖文生视频、首尾帧图生视频与全能参考（最多 10 图 + 5 视频 + 5 音频），并提供 <code>enhance_prompt</code>（默认不强切 SandBase）、<code>seed</code> 与 <code>nsfw_check</code>；APIMart 通道目前未开放视频编辑（<code>edit</code>）与视频续写（<code>extend</code>）。</li>
-<li>图生视频模式不支持 <code>21:9</code> 画幅；输出固定为 <code>1080p</code>，不支持 <code>4K</code> 输出。</li>
-<li>极高速剧烈动作或未分段的长镜仍可能出现时空连续性撕裂。</li>
+<li>Nomi 内置 <code>magi-2</code> 通道<wbr>已<wbr>覆盖文生<wbr>视频、<wbr>首尾帧<wbr>图<wbr>生视频<wbr>与<wbr>全能<wbr>参考<wbr>（最多 10 图 + 5 视频 + 5 音频），<wbr>并<wbr>提供 <code>enhance_prompt</code><wbr>（默认不<wbr>强切 SandBase）、<code>seed</code> 与 <code>nsfw_check</code>；<wbr>APIMart 通道<wbr>目前<wbr>未开放视频编辑<wbr>（<code>edit</code>）<wbr>与<wbr>视频续<wbr>写<wbr>（<code>extend</code>）。</li>
+<li>图<wbr>生视频模式<wbr>不支持 <code>21:9</code> 画幅；<wbr>输出<wbr>固定<wbr>为 <code>1080p</code>，<wbr>不支持 <code>4K</code> 输出。</li>
+<li>极<wbr>高速剧烈动作<wbr>或<wbr>未分段<wbr>的<wbr>长镜<wbr>仍<wbr>可能<wbr>出现<wbr>时空<wbr>连续<wbr>性<wbr>撕裂。</li>
 </ul>
 
         </article>
@@ -749,8 +749,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
   <div class="mp-band-inner">
     <div class="mp-band-copy">
-      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里用 MAGI-2 做一条片子</h2>
-      <p class="mp-band-sub">下载 → 填 APIMart Key → 在画布里选 MAGI-2。开源，不收订阅费。</p>
+      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里<wbr>用 MAGI-2 做<wbr>一条<wbr>片子</h2>
+      <p class="mp-band-sub">下载 → 填 APIMart Key → 在<wbr>画布<wbr>里<wbr>选 MAGI-2。<wbr>开源，<wbr>不收订阅费。</p>
     </div>
     <div class="mp-band-actions">
       <a class="mp-pill is-primary" data-download-nomi href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 macOS 版</a>
@@ -758,10 +758,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://sand.ai/blog/magi-2/" target="_blank" rel="noreferrer">Sand AI 官方发布博客（MAGI-2，2026-11-24）</a> · <a href="https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md" target="_blank" rel="noreferrer">MAGI-2 接口文档（APIMart，2026-12-12 核）</a> · <a href="https://artificialanalysis.ai/video/leaderboard/text-to-video" target="_blank" rel="noreferrer">Artificial Analysis Video Text-to-Video 排行榜</a> · <a href="https://artificialanalysis.ai/video/leaderboard/image-to-video" target="_blank" rel="noreferrer">Artificial Analysis Video Image-to-Video 排行榜</a> · <a href="https://higgsfield.ai/arena/video" target="_blank" rel="noreferrer">Higgsfield Video Arena 排行榜</a> · <a href="https://apimart.ai/zh/model/magi-2" target="_blank" rel="noreferrer">APIMart 模型价格页</a> · <a href="https://github.com/RaphaelAI-OpenLab/awesome-magi-2-prompts" target="_blank" rel="noreferrer">RaphaelAI-OpenLab/awesome-magi-2-prompts</a> · 各作品原帖。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处<wbr>（核对于 2026-12-12）：<a href="https://sand.ai/blog/magi-2/" target="_blank" rel="noreferrer"><wbr>Sand AI 官方发布<wbr>博客<wbr>（MAGI-2，2026-11-24）</a> · <a href="https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md" target="_blank" rel="noreferrer">MAGI-2 接口文档<wbr>（APIMart，<wbr>2026-12-12 核）</a> · <a href="https://artificialanalysis.ai/video/leaderboard/text-to-video" target="_blank" rel="noreferrer">Artificial Analysis Video Text-to-Video 排行榜</a> · <a href="https://artificialanalysis.ai/video/leaderboard/image-to-video" target="_blank" rel="noreferrer">Artificial Analysis Video Image-to-Video 排行榜</a> · <a href="https://higgsfield.ai/arena/video" target="_blank" rel="noreferrer">Higgsfield Video Arena 排行榜</a> · <a href="https://apimart.ai/zh/model/magi-2" target="_blank" rel="noreferrer">APIMart 模型<wbr>价格页</a> · <a href="https://github.com/RaphaelAI-OpenLab/awesome-magi-2-prompts" target="_blank" rel="noreferrer">RaphaelAI-OpenLab/awesome-magi-2-prompts</a> · 各作品原帖。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
-  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>
+  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费<wbr>下载</a>
   <a class="mp-phone-gh" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
 </div>
 </main>
@@ -771,12 +771,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -788,23 +788,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

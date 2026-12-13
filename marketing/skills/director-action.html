@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-skills">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills" aria-current="page">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/skills/director-action" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,13 +534,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">动作编排</span></li></ol></nav>
-    <p class="eyebrow">技能库 · 导演</p>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能<wbr>库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">动作编排</span></li></ol></nav>
+    <p class="eyebrow">技能库 · 导演</p>
     <h1 class="display lib-title"><span>动作编排</span></h1>
-    <p class="lede">非对抗性动作场景（跑酷/追逐/攀爬/特技/坠落）的动作编排知识——专业动作词汇、环境交互、动作节奏、FPV 追拍、身体力学约束、怎么把动作精确物理化地描述进视频提示词；Nomi 写动作戏 shot 时参考。</p>
-    <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
+    <p class="lede">非<wbr>对抗性动作场景<wbr>（跑酷/追逐/攀<wbr>爬/特技/坠落）<wbr>的<wbr>动作<wbr>编排<wbr>知识——<wbr>专业<wbr>动作<wbr>词汇、<wbr>环境<wbr>交互、<wbr>动作<wbr>节奏、<wbr>FPV 追拍、<wbr>身体<wbr>力学约束、<wbr>怎么<wbr>把<wbr>动作<wbr>精确物理化<wbr>地<wbr>描述<wbr>进视频<wbr>提示<wbr>词；<wbr>Nomi 写动作戏 shot 时<wbr>参考。</p>
+    <ul class="chips hero-chips"><li>适用：<wbr>文字</li><li>许可证：<wbr>AGPL-3.0-only</li></ul>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a>
+      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a>
       <a class="button quiet" href="/quickstart">看快速上手</a>
     </div>
   </div>
@@ -548,86 +548,86 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="block skill-use">
   <div class="wrap">
     <div class="use-grid" aria-label="怎么用">
-      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。</p></div>
-      <div class="use-box"><h2>在其他助手里</h2><p>这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。</p></div>
-    </div><figure class="skill-preview compact-preview"><img src="/assets/library/director-action-640.webp" alt="动作编排" width="640" height="360" decoding="async" /><figcaption>示意插画。</figcaption></figure>
+      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要<wbr>时会<wbr>自己<wbr>用；<wbr>也可以<wbr>在 Nomi 左侧「技能<wbr>」里<wbr>点<wbr>开<wbr>它，<wbr>让 Agent 按<wbr>这<wbr>份<wbr>方法来。</p></div>
+      <div class="use-box"><h2>在<wbr>其他<wbr>助手里</h2><p>这<wbr>是<wbr>标准<wbr>的 SKILL.md 技能包。<wbr>把<wbr>整个<wbr>文件<wbr>夹<wbr>放进<wbr>支持<wbr>技能<wbr>的<wbr>助手<wbr>（如 Claude Code、<wbr>Codex）<wbr>的<wbr>技能<wbr>目录<wbr>即可。</p></div>
+    </div><figure class="skill-preview compact-preview"><img src="/assets/library/director-action-640.webp" alt="动作编排" width="640" height="360" decoding="async" /><figcaption>示意<wbr>插画。</figcaption></figure>
   </div>
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#核心理念-ai-演不出抽象动作名">核心理念：AI 演不出抽象动作名</a></li><li><a href="#动作词汇表-把笼统词换成有身体力学的具体动作">动作词汇表（把笼统词换成有身体力学的具体动作）</a></li><li><a href="#环境交互-建筑元素-可用动作">环境交互：建筑元素 → 可用动作</a></li><li><a href="#动作节奏-把动作组织成有张力的序列">动作节奏（把动作组织成有张力的序列）</a></li><li><a href="#fpv-追拍-镜头与被追者的关系">FPV 追拍（镜头与被追者的关系）</a></li><li><a href="#身体力学约束-物理硬底线-超出必须交代">身体力学约束（物理硬底线，超出必须交代）</a></li><li><a href="#写给视频模型的额外注意-i2v-能力边界">写给视频模型的额外注意（i2v 能力边界）</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本<wbr>页<wbr>目录</p><ol><li><a href="#核心理念-ai-演不出抽象动作名">核心理念：<wbr>AI 演不出<wbr>抽象动作名</a></li><li><a href="#动作词汇表-把笼统词换成有身体力学的具体动作">动作词汇表<wbr>（把<wbr>笼统<wbr>词<wbr>换<wbr>成有身体<wbr>力学<wbr>的<wbr>具体<wbr>动作）</a></li><li><a href="#环境交互-建筑元素-可用动作">环境<wbr>交互：<wbr>建筑元素 → 可用<wbr>动作</a></li><li><a href="#动作节奏-把动作组织成有张力的序列">动作节奏<wbr>（把<wbr>动作<wbr>组织成有<wbr>张力<wbr>的<wbr>序列）</a></li><li><a href="#fpv-追拍-镜头与被追者的关系">FPV 追拍<wbr>（镜头<wbr>与<wbr>被<wbr>追者<wbr>的<wbr>关系）</a></li><li><a href="#身体力学约束-物理硬底线-超出必须交代">身体力学约束<wbr>（物理<wbr>硬<wbr>底线，<wbr>超出<wbr>必须<wbr>交代）</a></li><li><a href="#写给视频模型的额外注意-i2v-能力边界">写给<wbr>视频<wbr>模型<wbr>的<wbr>额外<wbr>注意<wbr>（i2v 能力边界）</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose"><p>这是一份<strong>方法论知识库</strong>，供你在为 Nomi 的动作戏镜头写 <code>shot.prompt</code>（视频分镜）时参考。产出经应用内 Seedance / 可灵等视频模型生成——<strong>不是外部工具，不定义提示词框架</strong>（时长/运镜/结构以故事板规划的方法论为准，本文只补「动作本身怎么写清楚」）。</p>
-<p>覆盖<strong>非对抗性动作序列</strong>：一个人跑、跳、翻、爬、坠落、被追。对抗性武打/格斗不在范围内（遇到就按物理动作直接描述）。</p>
-<h2 id="核心理念-ai-演不出抽象动作名">核心理念：AI 演不出抽象动作名</h2>
-<p>视频模型看不懂「帅气地翻过去」「敏捷地逃跑」这类抽象动作名——它只会给你一段软塌塌、没有身体力学的模糊运动。<strong>动作必须拆成可拍的物理动作序列</strong>：有名字、有出力方向、有身体部位、有落点。</p>
-<p>三条纲领：</p>
+      <article class="prose"><p>这<wbr>是<wbr>一份<strong><wbr>方法论<wbr>知识库</strong>，<wbr>供<wbr>你在<wbr>为 Nomi 的<wbr>动作<wbr>戏镜头写 <code>shot.prompt</code><wbr>（视频分镜）<wbr>时<wbr>参考。<wbr>产出<wbr>经应用<wbr>内 Seedance / 可灵<wbr>等<wbr>视频模型<wbr>生成——<strong><wbr>不是<wbr>外部<wbr>工具，<wbr>不定义<wbr>提示<wbr>词<wbr>框架</strong><wbr>（时<wbr>长/<wbr>运镜/<wbr>结构<wbr>以<wbr>故事板<wbr>规划<wbr>的<wbr>方法论<wbr>为准，<wbr>本文<wbr>只补「动作<wbr>本身<wbr>怎么<wbr>写清楚」）。</p>
+<p>覆盖<strong>非<wbr>对抗性动作序列</strong>：<wbr>一个<wbr>人<wbr>跑、<wbr>跳、<wbr>翻、<wbr>爬、<wbr>坠落、<wbr>被追。<wbr>对抗性武打/格斗不在<wbr>范围<wbr>内<wbr>（遇到<wbr>就<wbr>按物理动作直接<wbr>描述）。</p>
+<h2 id="核心理念-ai-演不出抽象动作名">核心理念：<wbr>AI 演不出<wbr>抽象动作名</h2>
+<p>视频模型<wbr>看<wbr>不懂<wbr>「<wbr>帅气<wbr>地<wbr>翻<wbr>过去<wbr>」「敏捷<wbr>地<wbr>逃跑」<wbr>这类抽象动作名——<wbr>它<wbr>只会<wbr>给<wbr>你<wbr>一段<wbr>软塌塌、<wbr>没有<wbr>身体<wbr>力学<wbr>的<wbr>模糊<wbr>运动。<strong><wbr>动作<wbr>必须<wbr>拆成<wbr>可拍的<wbr>物理<wbr>动作序列</strong>：<wbr>有<wbr>名字、<wbr>有出力<wbr>方向、<wbr>有身体<wbr>部位、<wbr>有落点。</p>
+<p>三条<wbr>纲领：</p>
 <ol>
-<li><strong>物理化描述</strong>——用具体身体力学替代笼统词（「跳过去」→「双脚起跳，脚趾扣住窗台边缘，膝盖深屈吸震」）；超出物理约束的设计必须交代成「超人/非人」或给剧情内解释，否则观众出戏。</li>
-<li><strong>流线连续</strong>——动量不断流：每个动作的出力喂入下一个动作的入力，暂停 = 断流；<strong>环境决定用什么动作</strong>，不是反过来。</li>
-<li><strong>节奏成波 + 升级</strong>——序列像海浪，蓄力-高潮-呼吸成弧，每一波峰值更高；危险/筹码/代价在时间轴上持续加码。</li>
+<li><strong>物理化<wbr>描述</strong>——<wbr>用<wbr>具体身体力学替代笼统词<wbr>（「跳过去<wbr>」→「双脚起跳，<wbr>脚趾<wbr>扣住<wbr>窗台<wbr>边缘，<wbr>膝盖<wbr>深屈吸<wbr>震」）；<wbr>超出物理约束<wbr>的<wbr>设计<wbr>必须<wbr>交代<wbr>成「<wbr>超人/非人」<wbr>或<wbr>给<wbr>剧情内<wbr>解释，<wbr>否则<wbr>观众<wbr>出戏。</li>
+<li><strong>流线<wbr>连续</strong>——<wbr>动量<wbr>不断<wbr>流：<wbr>每个<wbr>动作<wbr>的<wbr>出力<wbr>喂入下<wbr>一个<wbr>动作<wbr>的<wbr>入力，<wbr>暂停 = 断流；<strong><wbr>环境<wbr>决定<wbr>用<wbr>什么<wbr>动作</strong>，<wbr>不是<wbr>反过来。</li>
+<li><strong>节奏成波 + 升级</strong>——<wbr>序列<wbr>像<wbr>海浪，<wbr>蓄力<wbr>-高潮-呼吸<wbr>成弧，<wbr>每一<wbr>波<wbr>峰值<wbr>更高；<wbr>危险/筹码/代价<wbr>在<wbr>时间<wbr>轴<wbr>上<wbr>持续<wbr>加码。</li>
 </ol>
-<h2 id="动作词汇表-把笼统词换成有身体力学的具体动作">动作词汇表（把笼统词换成有身体力学的具体动作）</h2>
-<p>写 prompt 时不写「跳/跑/翻/爬」，而是从下表取一个具体动作 + 它的视觉特征，落成可拍的一句。</p>
-<p><strong>地面移动</strong>：跑酷步伐（连续跳跃式冲刺，每步瞄准落点）｜受身落地（前脚掌落地、膝髋深屈吸震、无声着地）｜肩滚翻（肩到对侧髋的对角线滚翻卸力）｜四足移动（手脚交替低姿爬行）｜猫式平衡（窄面上双臂展开缓慢精确移动）。</p>
-<p><strong>跳跃与精准着地</strong>：定点跳（双脚起跳、脚趾扣住边缘、膝盖吸震）｜跨越跳（全速飞越间隙、空中身体伸展、双腿前收准备着地）｜鹤立落地（单脚落窄点、另一腿后伸平衡）｜猫扑（跳向墙面、双脚先触墙、双手抓顶缘悬挂）｜踢墙跳（单脚蹬墙改变方向）。</p>
-<p><strong>翻越（Vault）</strong>：安全翻（一手撑同侧脚踩上跨过）｜速度翻（全速一手撑侧向飞过）｜懒人翻（侧向一手撑摆双腿横过）｜猴子翻（双手前撑、臀高抬、双腿从臂间穿过，蛙跳式）｜冲刺翻（脚先过、再双手撑推，脚先头后）｜弹跳翻（双脚踩顶、腿部弹射向上）。</p>
-<p><strong>墙面技术</strong>：垂直跑墙（冲刺后墙面跑 2-3 步、双手抓顶缘）｜水平跑墙（脚踩墙身体倾斜横向奔跑）｜攀上（从悬挂姿态拉身翻上墙顶）｜墙上后空翻（跑墙到峰值蹬离后空翻）｜爆发抓跳（从悬挂爆发向上抓更高把手）。</p>
-<p><strong>杆件/栏杆</strong>：摆荡释放（杆上摆荡、动量峰值释放飞向下一目标）｜穿杆（脚先/俯冲穿过横杆下间隙）｜引体翻上（引体过渡为撑体，一体动作从杆下升到杆上）｜栏杆定点（跳跃后精准落窄栏杆）｜栏杆滑行（沿栏杆表面滑行）。</p>
-<p><strong>空翻旋转</strong>（自由跑扩展）：后/前/侧空翻｜前冲后空翻（前向移动同时后翻的弧线轨迹）｜螺旋翻（后空翻 + 360° 扭转）｜蝴蝶踢（身体侧倾、双腿头顶水平扫过）。</p>
-<h2 id="环境交互-建筑元素-可用动作">环境交互：建筑元素 → 可用动作</h2>
-<p>先看这镜有什么障碍，再从对应动作里选——<strong>环境决定技术</strong>：</p>
+<h2 id="动作词汇表-把笼统词换成有身体力学的具体动作">动作词汇表<wbr>（把<wbr>笼统<wbr>词<wbr>换<wbr>成有身体<wbr>力学<wbr>的<wbr>具体<wbr>动作）</h2>
+<p>写 prompt 时不写「跳/跑/翻/<wbr>爬」，<wbr>而是<wbr>从<wbr>下表取<wbr>一个<wbr>具体动作 + 它的<wbr>视觉<wbr>特征，<wbr>落成<wbr>可拍的<wbr>一句。</p>
+<p><strong>地面<wbr>移动</strong>：<wbr>跑酷步伐<wbr>（连续<wbr>跳跃式<wbr>冲刺，<wbr>每步<wbr>瞄准<wbr>落点）<wbr>｜受身落地<wbr>（前脚掌落地、<wbr>膝髋深屈吸震、<wbr>无声着地）<wbr>｜肩滚翻<wbr>（肩到<wbr>对<wbr>侧髋<wbr>的<wbr>对角线<wbr>滚翻卸力）<wbr>｜<wbr>四足<wbr>移动<wbr>（手脚<wbr>交替<wbr>低姿<wbr>爬行）<wbr>｜<wbr>猫<wbr>式<wbr>平衡<wbr>（窄面上<wbr>双臂<wbr>展开<wbr>缓慢<wbr>精确<wbr>移动）。</p>
+<p><strong>跳跃与<wbr>精准着地</strong>：<wbr>定点<wbr>跳<wbr>（双脚<wbr>起跳、<wbr>脚趾扣住<wbr>边缘、<wbr>膝盖吸震）<wbr>｜跨越跳<wbr>（全速飞越<wbr>间隙、<wbr>空中<wbr>身体<wbr>伸展、<wbr>双腿前<wbr>收<wbr>准备着地）<wbr>｜鹤立落地<wbr>（单脚<wbr>落<wbr>窄点、<wbr>另一<wbr>腿<wbr>后伸平衡）<wbr>｜<wbr>猫扑<wbr>（跳向<wbr>墙面、<wbr>双脚<wbr>先<wbr>触墙、<wbr>双手<wbr>抓顶缘悬挂）<wbr>｜踢墙跳<wbr>（单脚<wbr>蹬墙<wbr>改变<wbr>方向）。</p>
+<p><strong>翻越<wbr>（Vault）</strong>：<wbr>安全翻<wbr>（一手<wbr>撑同侧脚踩上<wbr>跨过）<wbr>｜速度翻<wbr>（全速<wbr>一手<wbr>撑侧向<wbr>飞过）<wbr>｜懒人<wbr>翻<wbr>（侧向<wbr>一手<wbr>撑摆双<wbr>腿<wbr>横过）<wbr>｜<wbr>猴子<wbr>翻<wbr>（双手<wbr>前撑、<wbr>臀高抬、<wbr>双腿<wbr>从<wbr>臂间<wbr>穿过，<wbr>蛙跳式）<wbr>｜冲刺翻<wbr>（脚<wbr>先过、<wbr>再双手撑推，<wbr>脚先<wbr>头后）<wbr>｜弹<wbr>跳翻<wbr>（双脚<wbr>踩顶、<wbr>腿部弹<wbr>射向上）。</p>
+<p><strong>墙面<wbr>技术</strong>：<wbr>垂直<wbr>跑墙<wbr>（冲刺后<wbr>墙面<wbr>跑 2-3 步、<wbr>双手<wbr>抓顶缘）<wbr>｜水平跑墙<wbr>（脚踩<wbr>墙身体<wbr>倾斜横向<wbr>奔跑）<wbr>｜攀上<wbr>（从<wbr>悬挂姿态拉身翻<wbr>上<wbr>墙顶）<wbr>｜墙上<wbr>后<wbr>空翻<wbr>（跑墙到<wbr>峰值蹬离后<wbr>空翻）<wbr>｜爆发<wbr>抓跳<wbr>（从<wbr>悬挂爆发向上<wbr>抓更高把手）。</p>
+<p><strong>杆件/栏杆</strong>：<wbr>摆荡<wbr>释放<wbr>（杆上<wbr>摆荡、<wbr>动量<wbr>峰值释放飞向下<wbr>一目标）<wbr>｜穿杆<wbr>（脚先/俯冲<wbr>穿过<wbr>横杆<wbr>下间隙）<wbr>｜引体翻上<wbr>（引体过渡为<wbr>撑体，<wbr>一体<wbr>动作<wbr>从<wbr>杆下<wbr>升到<wbr>杆上）<wbr>｜栏杆定点<wbr>（跳跃后<wbr>精准<wbr>落窄栏杆）<wbr>｜栏杆滑行<wbr>（沿栏杆<wbr>表面<wbr>滑行）。</p>
+<p><strong>空翻旋转</strong><wbr>（自由<wbr>跑扩展）：<wbr>后/前/侧空翻｜<wbr>前冲后<wbr>空翻<wbr>（前向<wbr>移动同时<wbr>后翻<wbr>的<wbr>弧线<wbr>轨迹）<wbr>｜螺旋翻<wbr>（后空翻 + 360° 扭转）<wbr>｜蝴蝶踢<wbr>（身体<wbr>侧倾、<wbr>双腿<wbr>头顶<wbr>水平扫过）。</p>
+<h2 id="环境交互-建筑元素-可用动作">环境<wbr>交互：<wbr>建筑元素 → 可用<wbr>动作</h2>
+<p>先看<wbr>这<wbr>镜<wbr>有<wbr>什么<wbr>障碍，<wbr>再<wbr>从<wbr>对应动作<wbr>里<wbr>选——<strong><wbr>环境<wbr>决定<wbr>技术</strong>：</p>
 <ul>
-<li><strong>低墙（腰到胸高）</strong>：速度翻/猴子翻/冲刺翻/懒人翻/安全翻/弹跳翻。</li>
-<li><strong>高墙（&gt;2m）</strong>：垂直跑墙上墙抓缘 → 攀上翻顶；或猫扑到悬挂 → 攀上；踢墙跳改向。</li>
-<li><strong>楼间/平台间隙</strong>：跨越跳（全速飞跃）/定点跳（短距精准）/猫扑（远端太高够不到顶时抓缘）；大落差着地必接肩滚翻卸力。</li>
-<li><strong>栏杆/横杆</strong>：摆荡释放/穿杆/引体翻上/栏杆定点/栏杆滑行。</li>
-<li><strong>垂直墙面 / 窄巷</strong>：踢墙跳/双踢墙跳之字上升/墙上后空翻；窄巷可烟囱攀爬（背靠一墙、脚蹬对墙）。</li>
+<li><strong>低墙<wbr>（腰到<wbr>胸高）</strong>：<wbr>速度翻/<wbr>猴子<wbr>翻/<wbr>冲刺翻/<wbr>懒人<wbr>翻/<wbr>安全翻/弹<wbr>跳翻。</li>
+<li><strong>高墙<wbr>（&gt;2m）</strong>：<wbr>垂直<wbr>跑墙上<wbr>墙抓缘 → 攀上<wbr>翻顶；<wbr>或<wbr>猫<wbr>扑到<wbr>悬挂 → 攀上；<wbr>踢墙跳<wbr>改向。</li>
+<li><strong>楼间/平台间隙</strong>：<wbr>跨越跳<wbr>（全速飞跃）<wbr>/定点<wbr>跳<wbr>（短距<wbr>精准）<wbr>/<wbr>猫<wbr>扑<wbr>（远端<wbr>太高够<wbr>不到<wbr>顶时<wbr>抓缘）；<wbr>大落差着地<wbr>必接<wbr>肩滚翻<wbr>卸力。</li>
+<li><strong>栏杆/横杆</strong>：<wbr>摆荡<wbr>释放/<wbr>穿杆/引体翻上<wbr>/栏杆定点/栏杆<wbr>滑行。</li>
+<li><strong>垂直<wbr>墙面 / 窄巷</strong>：<wbr>踢墙跳/双踢墙跳<wbr>之<wbr>字<wbr>上升/墙上<wbr>后<wbr>空翻；<wbr>窄巷<wbr>可烟囱攀爬<wbr>（背靠<wbr>一墙、<wbr>脚蹬<wbr>对<wbr>墙）。</li>
 </ul>
-<p><strong>常用流线</strong>（3-5 动作串成连贯段，写进一镜或跨几镜）：楼顶追逐 = 冲刺→跨越跳→肩滚翻→跑酷步伐→速度翻；巷道逃脱 = 冲刺→垂直跑墙→攀上→冲刺翻过女儿墙→下落→肩滚翻；伤痕挣扎 = 跨越跳（差点没够）→单臂抓缘→艰难攀上→跛行→勉强速度翻。<strong>自然接续</strong>：翻越落地（前向动量）接跑酷步伐；下落落地（下向动量）必接肩滚翻卸力；猫扑悬挂接攀上/踢墙跳离墙。</p>
-<h2 id="动作节奏-把动作组织成有张力的序列">动作节奏（把动作组织成有张力的序列）</h2>
+<p><strong>常用<wbr>流线</strong><wbr>（3-<wbr>5 动作串成连贯段，<wbr>写进<wbr>一镜<wbr>或<wbr>跨几镜）：<wbr>楼顶追逐 = 冲刺→跨越跳→肩滚翻→<wbr>跑<wbr>酷步伐→速度翻；<wbr>巷道<wbr>逃脱 = 冲刺→垂直<wbr>跑墙→攀上<wbr>→冲刺翻过<wbr>女儿<wbr>墙→<wbr>下落→肩滚翻；<wbr>伤痕挣扎 = 跨越跳<wbr>（差点<wbr>没够）<wbr>→单臂<wbr>抓缘→艰难攀上→跛行→勉强速度翻。<strong><wbr>自然<wbr>接续</strong>：<wbr>翻越落地<wbr>（前<wbr>向<wbr>动量）<wbr>接<wbr>跑<wbr>酷步伐；<wbr>下落落地<wbr>（下<wbr>向<wbr>动量）<wbr>必接<wbr>肩滚翻卸力；<wbr>猫扑悬挂接攀上/踢墙跳离墙。</p>
+<h2 id="动作节奏-把动作组织成有张力的序列">动作节奏<wbr>（把<wbr>动作<wbr>组织成有<wbr>张力<wbr>的<wbr>序列）</h2>
 <ul>
-<li><strong>变速（Speed Ramp）</strong>：冲击瞬间/决策点/峰值危险/技术展示处<strong>减速</strong>看清物理细节；过渡移动/重复动作/动量积累处<strong>加速</strong>制造推力。写进 prompt 就是描述这一拍是「加速三步蹬地」还是「慢动作起跳、身体脱离楼沿」。</li>
-<li><strong>呼吸（Breath）</strong>：高速段之间插 0.5-2s 微暂停（反应特写/大冲击前的静止「尖叫前的吸气」/远景重建空间），让观众喘息、重新定位。</li>
-<li><strong>升级（Escalation）</strong>：五条轴上持续加码——环境危险（地面→楼顶→真空跨越）/个人筹码（为任务→为生存）/身体代价（生龙活虎→负伤挣扎）/选项收窄（多条逃路→死角）/对手能力。常见错误是每拍同强度 = 没有方向感。</li>
-<li><strong>三的法则</strong>：给角色三件事——第一次相对顺利（建立方法）、第二次出错（引入复杂度）、第三次要创造性即兴 + 最大筹码。</li>
-<li><strong>值得慢放的瞬间</strong>：首次重大撞击/优势翻转那一击/致命一击/出乎意料的技巧/环境破坏。连击只慢放第一下、标准位移不慢放。</li>
+<li><strong>变速<wbr>（Speed Ramp）</strong>：<wbr>冲击<wbr>瞬间/决策点/峰值<wbr>危险/技术<wbr>展示<wbr>处<strong>减速</strong><wbr>看清物理细节；<wbr>过渡移动/重复动作/动量<wbr>积累处<strong>加速</strong>制造<wbr>推力。<wbr>写进 prompt 就是<wbr>描述<wbr>这<wbr>一拍<wbr>是<wbr>「加速<wbr>三步蹬<wbr>地<wbr>」<wbr>还是<wbr>「慢动作起跳、<wbr>身体<wbr>脱离楼<wbr>沿」。</li>
+<li><strong>呼吸<wbr>（Breath）</strong>：<wbr>高速段<wbr>之间<wbr>插 0.5-2s 微暂停<wbr>（反应特写/大<wbr>冲击前<wbr>的<wbr>静止<wbr>「<wbr>尖叫<wbr>前<wbr>的<wbr>吸气<wbr>」/远景重建<wbr>空间），<wbr>让<wbr>观众<wbr>喘息、<wbr>重新<wbr>定位。</li>
+<li><strong>升级<wbr>（Escalation）</strong>：<wbr>五条轴<wbr>上<wbr>持续<wbr>加码——<wbr>环境<wbr>危险<wbr>（地面<wbr>→楼顶→<wbr>真空跨越）<wbr>/个人<wbr>筹码<wbr>（为<wbr>任务<wbr>→为<wbr>生存）<wbr>/身体<wbr>代价<wbr>（生龙活虎→负伤挣扎）<wbr>/选项<wbr>收窄<wbr>（多条<wbr>逃路<wbr>→死角）<wbr>/<wbr>对手能力。<wbr>常见错误<wbr>是<wbr>每拍<wbr>同强度 = 没有<wbr>方向<wbr>感。</li>
+<li><strong>三<wbr>的<wbr>法则</strong>：<wbr>给<wbr>角色<wbr>三<wbr>件事——<wbr>第一次<wbr>相对<wbr>顺利<wbr>（建立方法）、<wbr>第二次<wbr>出错<wbr>（引入复杂度）、<wbr>第三次<wbr>要<wbr>创造性<wbr>即兴 + 最大筹码。</li>
+<li><strong>值得<wbr>慢放<wbr>的<wbr>瞬间</strong>：<wbr>首次<wbr>重大<wbr>撞击/优势翻<wbr>转那一击/致命<wbr>一击<wbr>/出乎意料<wbr>的<wbr>技巧/<wbr>环境<wbr>破坏。<wbr>连击<wbr>只慢<wbr>放<wbr>第一下、<wbr>标准位移不慢放。</li>
 </ul>
-<h2 id="fpv-追拍-镜头与被追者的关系">FPV 追拍（镜头与被追者的关系）</h2>
-<p>追拍是动作戏的常见镜头语言，写 prompt 时点明镜头与主体的位置关系：</p>
+<h2 id="fpv-追拍-镜头与被追者的关系">FPV 追拍<wbr>（镜头<wbr>与<wbr>被<wbr>追者<wbr>的<wbr>关系）</h2>
+<p>追拍<wbr>是<wbr>动作戏<wbr>的<wbr>常见镜头<wbr>语言，<wbr>写 prompt 时<wbr>点<wbr>明镜头<wbr>与<wbr>主体<wbr>的<wbr>位置<wbr>关系：</p>
 <ul>
-<li><strong>位置</strong>：背后追踪（你是追猎者，最常见）｜前方反向（你在被追，展示面部恐惧/决心/疲惫）｜侧面并行（强调奔跑姿态）｜上方俯瞰（揭示路线与前方障碍）｜不可能角度（穿间隙/从腿下/窗洞穿越，超现实沉浸）。</li>
-<li><strong>距离定情绪</strong>：超近 0.5-1m = 恐慌无处可逃；近 1-3m = 标准动作追逐张力；中 3-8m = 语境与投入兼顾；远 8-15m = 渺小脆弱。</li>
-<li><strong>速度关系</strong>：速度匹配（主体钉在画面、世界移动，持续张力）｜镜头追近（威胁升级、不可避免感）｜镜头落后（主体拉开距离、逃脱感）｜镜头飞过（超越主体、揭示前方）。</li>
-<li><strong>第一人称 POV</strong> 描述法：在动作链里点明「胸前高度 POV、画面下沿可见角色背部局部（披风下摆/发尾/肩胛）」，把视角锚成第一人称追拍。</li>
-<li><strong>一镜到底</strong>：视频模型生成不出真正的一镜到底——拆成多镜，每镜<strong>结尾</strong>安排自然遮挡物（楼角/披风/柱子/蒸汽）完全盖满画面，下一镜<strong>开头</strong>从遮挡后揭示新画面，靠首尾帧承接、后期在遮挡帧硬切，观众感知为连续运动。</li>
+<li><strong>位置</strong>：<wbr>背后<wbr>追踪<wbr>（你是<wbr>追猎者，<wbr>最常见）<wbr>｜前方反向<wbr>（你在<wbr>被<wbr>追，<wbr>展示<wbr>面部恐惧/决心/疲惫）<wbr>｜<wbr>侧面<wbr>并行<wbr>（强调奔跑姿态）<wbr>｜上方俯瞰<wbr>（揭示<wbr>路线<wbr>与<wbr>前方障碍）<wbr>｜不可能<wbr>角度<wbr>（穿间隙/<wbr>从<wbr>腿下/窗洞<wbr>穿越，<wbr>超现实沉浸）。</li>
+<li><strong>距离定<wbr>情绪</strong>：<wbr>超近 0.5-1m = 恐慌无处可逃；<wbr>近 1-3m = 标准动作追逐张力；<wbr>中 3-<wbr>8m = 语境<wbr>与<wbr>投入<wbr>兼顾；<wbr>远 8-15m = 渺小<wbr>脆弱。</li>
+<li><strong>速度关系</strong>：<wbr>速度匹配<wbr>（主体<wbr>钉在<wbr>画面、<wbr>世界<wbr>移动，<wbr>持续<wbr>张力）<wbr>｜镜头<wbr>追近<wbr>（威胁<wbr>升级、<wbr>不可避免感）<wbr>｜镜头<wbr>落后<wbr>（主体拉开<wbr>距离、<wbr>逃脱感）<wbr>｜镜头<wbr>飞过<wbr>（超越<wbr>主体、<wbr>揭示<wbr>前方）。</li>
+<li><strong>第一人称 POV</strong> 描述<wbr>法：<wbr>在<wbr>动作链里<wbr>点<wbr>明「<wbr>胸前<wbr>高度 POV、<wbr>画面<wbr>下沿可见<wbr>角色<wbr>背部局部<wbr>（披风下<wbr>摆/<wbr>发尾/肩胛）<wbr>」，<wbr>把<wbr>视角<wbr>锚<wbr>成<wbr>第一人称追拍。</li>
+<li><strong>一镜<wbr>到底</strong>：<wbr>视频模型生成不出<wbr>真正<wbr>的<wbr>一镜<wbr>到底——<wbr>拆成多镜，<wbr>每镜<strong><wbr>结尾</strong><wbr>安排<wbr>自然<wbr>遮挡物<wbr>（楼角/披风/<wbr>柱子/蒸汽）<wbr>完全<wbr>盖满<wbr>画面，<wbr>下<wbr>一镜<strong><wbr>开头</strong><wbr>从<wbr>遮挡后<wbr>揭示<wbr>新<wbr>画面，<wbr>靠首尾帧<wbr>承接、<wbr>后期<wbr>在<wbr>遮挡帧<wbr>硬切，<wbr>观众<wbr>感知为<wbr>连续<wbr>运动。</li>
 </ul>
-<h2 id="身体力学约束-物理硬底线-超出必须交代">身体力学约束（物理硬底线，超出必须交代）</h2>
-<p>违反这些观众会出戏；要突破就明确写成「超人/非人」或给剧情内解释。</p>
+<h2 id="身体力学约束-物理硬底线-超出必须交代">身体力学约束<wbr>（物理<wbr>硬<wbr>底线，<wbr>超出<wbr>必须<wbr>交代）</h2>
+<p>违反<wbr>这些<wbr>观众会<wbr>出戏；<wbr>要<wbr>突破<wbr>就明确<wbr>写成「<wbr>超人/非人」<wbr>或<wbr>给<wbr>剧情内<wbr>解释。</p>
 <ul>
-<li><strong>跳跃距离</strong>：跑酷定点跳普通人 1.0-1.5m、训练者 2.0-2.5m、极限约 2.76m；助跑跳远训练者 5-7m。最佳起跳角 20-30°（不是 45°），水平速度比角度更重要；从高处往低处跳能多出 2-4m 水平距离。</li>
-<li><strong>跑墙</strong>：最大高度增益约 1.5 倍立定垂直跳，接触墙面 0.5-1.5s（2-3 步），接近角 30-60°；关键是<strong>先离地再触墙</strong>，水平动量靠向下蹬踏转成向上。</li>
-<li><strong>着地</strong>：0.6-1.0m 前脚掌屈膝精准着地；1.8m 以上<strong>必须</strong>肩滚翻卸力；安全最大着地高度约 3m，更高只限专业练习者。落差大不写卸力 = 假。</li>
-<li><strong>负重</strong>：每加 5kg 装备跳跃距离减 5-10%、冲击等比增加。叙事上重装角色用蛮力型移动（撞穿/翻越）、轻装角色用流畅型跑酷——这本身就是角色对比。</li>
-<li><strong>速度</strong>：普通人冲刺约 6.3 m/s、运动员 8-10 m/s；含障碍的跑酷比平地慢 30-50%（每个障碍都要减速-技术-再加速）。</li>
-<li><strong>体力四阶段衰减</strong>（按叙事节拍触发，不按时钟）：<strong>巅峰</strong>（流畅高效、路线最优）→ <strong>裂痕</strong>（经历 2-3 障碍后落地略重、可闻喘息、微停顿变长）→ <strong>退化</strong>（受伤后踉跄、选更简单路线、翻越从猴翻降级为安全翻、开始手滑踩偏）→ <strong>意志力</strong>（最后一搏、放弃技术直接硬爬硬跳）。阶段转换本身就是戏剧时刻（第一次踉跄 = 观众意识到他快撑不住）；可肾上腺素短暂回升再跌更深；追赶者也要编排衰减，否则悬念失真。短追逐只走「巅峰→裂痕」，长追逐走完四阶段。</li>
+<li><strong>跳跃距离</strong>：<wbr>跑<wbr>酷定点<wbr>跳普通人 1.0-<wbr>1.5m、<wbr>训练者 2.0-2.5m、<wbr>极限约 2.76m；<wbr>助跑<wbr>跳远训练者 5-<wbr>7m。<wbr>最佳起跳角 20-<wbr>30<wbr>°<wbr>（不是 45°），<wbr>水平速度<wbr>比角度<wbr>更<wbr>重要；<wbr>从<wbr>高处往<wbr>低处<wbr>跳能<wbr>多出 2-4m 水平距离。</li>
+<li><strong>跑墙</strong>：<wbr>最大<wbr>高度<wbr>增益约 1.5 倍<wbr>立定<wbr>垂直跳，<wbr>接触<wbr>墙面 0.5-<wbr>1.5s<wbr>（2-3 步），<wbr>接近<wbr>角 30<wbr>-<wbr>60°；<wbr>关键<wbr>是<strong><wbr>先离地<wbr>再<wbr>触墙</strong>，<wbr>水平动量<wbr>靠向下蹬踏<wbr>转成向上。</li>
+<li><strong>着地</strong>：<wbr>0.6-<wbr>1.0m 前脚掌屈膝<wbr>精准着地；<wbr>1.8m 以上<strong><wbr>必须</strong><wbr>肩滚翻卸力；<wbr>安全<wbr>最大着地<wbr>高度约 3m，<wbr>更高<wbr>只限<wbr>专业<wbr>练习者。<wbr>落差大不写卸力 = 假。</li>
+<li><strong>负重</strong>：<wbr>每加 5kg 装备<wbr>跳跃距离减 5-<wbr>10%、<wbr>冲击<wbr>等比<wbr>增加。<wbr>叙事<wbr>上<wbr>重装<wbr>角色<wbr>用<wbr>蛮力型<wbr>移动<wbr>（撞穿/<wbr>翻越）、<wbr>轻装<wbr>角色<wbr>用<wbr>流畅型<wbr>跑酷——<wbr>这<wbr>本身<wbr>就是<wbr>角色<wbr>对比。</li>
+<li><strong>速度</strong>：<wbr>普通人<wbr>冲刺约 6.3 m/s、<wbr>运动员 8-10 m/s；<wbr>含障碍<wbr>的<wbr>跑酷<wbr>比平地<wbr>慢 30<wbr>-<wbr>50%<wbr>（每个<wbr>障碍<wbr>都要<wbr>减速-技术-<wbr>再加速）。</li>
+<li><strong>体力<wbr>四阶段<wbr>衰减</strong><wbr>（按叙事节拍触发，<wbr>不按<wbr>时钟）：<strong><wbr>巅峰</strong><wbr>（流畅<wbr>高效、<wbr>路线<wbr>最优）<wbr>→ <strong>裂痕</strong><wbr>（经历 2-3 障碍后落地<wbr>略重、<wbr>可闻<wbr>喘息、<wbr>微停顿变长）<wbr>→ <strong>退化</strong><wbr>（受伤后<wbr>踉跄、<wbr>选更<wbr>简单<wbr>路线、<wbr>翻越<wbr>从<wbr>猴翻<wbr>降级为<wbr>安全翻、<wbr>开始<wbr>手滑踩偏）<wbr>→ <strong>意志力</strong><wbr>（最后<wbr>一搏、<wbr>放弃<wbr>技术直接硬<wbr>爬硬跳）。<wbr>阶段<wbr>转换<wbr>本身<wbr>就是<wbr>戏剧<wbr>时刻<wbr>（第一次<wbr>踉跄 = 观众<wbr>意识到<wbr>他<wbr>快撑不住）；<wbr>可肾上腺素<wbr>短暂回升<wbr>再<wbr>跌<wbr>更深；<wbr>追赶者<wbr>也要<wbr>编排<wbr>衰减，<wbr>否则<wbr>悬念失真。<wbr>短追逐只<wbr>走「巅峰→裂痕」，<wbr>长追逐<wbr>走完<wbr>四<wbr>阶段。</li>
 </ul>
-<h2 id="写给视频模型的额外注意-i2v-能力边界">写给视频模型的额外注意（i2v 能力边界）</h2>
+<h2 id="写给视频模型的额外注意-i2v-能力边界">写给<wbr>视频<wbr>模型<wbr>的<wbr>额外<wbr>注意<wbr>（i2v 能力边界）</h2>
 <ul>
-<li><strong>表现好</strong>：走/跑/舞蹈/简单动作、慢到中速镜头运动、短片段、物理合理的单一运动。</li>
-<li><strong>容易翻车</strong>：快速动作偶发伪影、复杂物理（跑+抓物+镜头跟随同时）、多元素交互、遮挡关系、长片段时间一致性、参考图没展示的表面（从正面照推背面）。命中这些就简化动作、拆片段、或用道具特写单独锁。</li>
-<li><strong>每镜一个主要动作节拍</strong>——单次翻越/单次跳跃/单次镜头运动，别把一长串动作硬塞进一镜被压成糊。先用首帧图锁住角色姿态/光照/构图，视频只添加运动。</li>
-<li>动作中拼接最宽容（运动掩盖片段间的细微不一致）；在冲击瞬间、方向变化、遮挡时刻切镜。</li>
+<li><strong>表现<wbr>好</strong>：<wbr>走/<wbr>跑/舞蹈/简单<wbr>动作、<wbr>慢到<wbr>中<wbr>速镜头<wbr>运动、<wbr>短片段、<wbr>物理<wbr>合理<wbr>的<wbr>单一<wbr>运动。</li>
+<li><strong>容易<wbr>翻车</strong>：<wbr>快速动作偶发<wbr>伪影、<wbr>复杂物理<wbr>（跑+<wbr>抓物+镜头<wbr>跟随同时）、<wbr>多元素<wbr>交互、<wbr>遮挡<wbr>关系、<wbr>长片段<wbr>时间<wbr>一致性、<wbr>参考图<wbr>没<wbr>展示<wbr>的<wbr>表面<wbr>（从<wbr>正面照推<wbr>背面）。<wbr>命中<wbr>这些<wbr>就<wbr>简化<wbr>动作、<wbr>拆片段、<wbr>或<wbr>用<wbr>道具特写单独锁。</li>
+<li><strong>每镜<wbr>一个<wbr>主要<wbr>动作节拍</strong>——<wbr>单次<wbr>翻越/单次<wbr>跳跃/单次<wbr>镜头<wbr>运动，<wbr>别把<wbr>一长<wbr>串动作硬塞进<wbr>一<wbr>镜<wbr>被<wbr>压成糊。<wbr>先用<wbr>首帧图<wbr>锁住<wbr>角色<wbr>姿态/光照/<wbr>构图，<wbr>视频<wbr>只添加<wbr>运动。</li>
+<li>动作<wbr>中<wbr>拼接<wbr>最<wbr>宽容<wbr>（运动<wbr>掩盖片段间<wbr>的<wbr>细微<wbr>不一致）；<wbr>在<wbr>冲击<wbr>瞬间、<wbr>方向<wbr>变化、<wbr>遮挡<wbr>时刻<wbr>切镜。</li>
 </ul>
 </article>
       <aside class="attribution" aria-label="出处">
   <dl>
-    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-action/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-action/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的<wbr>改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
   </dl>
-  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-action" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
+  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-action" target="_blank" rel="noreferrer">在 GitHub 看<wbr>原文件 ↗</a>
   
 </aside>
     </div>
@@ -635,15 +635,15 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同组<wbr>的<wbr>其他<wbr>技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">视频</p>
   <a class="card-frame" href="/skills/director-3dbox">
     
     <div class="card-body">
-      <h3>3D-BOX 预演</h3>
+      <h3>3D<wbr>-<wbr>BOX 预演</h3>
       
-      <p class="card-text">一句话搭白盒场景、走位和多镜机位，看实测预演、按名字改，满意后把预演当参考视频去出片。</p>
+      <p class="card-text">一句话<wbr>搭白<wbr>盒场景、<wbr>走位<wbr>和<wbr>多镜<wbr>机位，<wbr>看实测<wbr>预演、<wbr>按名字改，<wbr>满意后<wbr>把<wbr>预演<wbr>当<wbr>参考视频去<wbr>出片。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -654,9 +654,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-art-design">
     <div class="card-media"><img src="/assets/library/director-art-design-640.webp" alt="服化道设计" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>服化道设计</h3>
+      <h3>服化道<wbr>设计</h3>
       
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。</p>
+      <p class="card-text">服化道——<wbr>设计「<wbr>人物<wbr>设定<wbr>图<wbr>」<wbr>与<wbr>「场景环境<wbr>图<wbr>」<wbr>的<wbr>生图<wbr>提示<wbr>词，<wbr>含顶部<wbr>「风格前<wbr>缀块<wbr>」<wbr>（摄影机/<wbr>胶片/调色<wbr>/画幅等烧<wbr>进<wbr>画面<wbr>的<wbr>统一<wbr>风格）<wbr>+ 生图 avoid<wbr>（多指/<wbr>文字<wbr>水印/穿帮等）<wbr>+ identity DNA<wbr>（角色<wbr>跨图<wbr>一致<wbr>的<wbr>关键特征<wbr>锁定）。<wbr>Nomi 为<wbr>角色<wbr>/场景<wbr>等视觉 anchor<wbr>（`carrier: visual`）<wbr>生成<wbr>参考图、<wbr>写它的<wbr>生图 prompt 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -667,9 +667,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-cinematography">
     <div class="card-media"><img src="/assets/library/director-cinematography-640.webp" alt="镜头语言" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>镜头语言</h3>
+      <h3>镜头<wbr>语言</h3>
       
-      <p class="card-text">镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。</p>
+      <p class="card-text">镜头<wbr>语言<wbr>与<wbr>摄影技法方法论——<wbr>统一景<wbr>别体系/构图<wbr>规则<wbr>/<wbr>运镜<wbr>的<wbr>情绪<wbr>语言/<wbr>打光<wbr>方案/景深控制/色<wbr>温光源/镜头特性，<wbr>以及<wbr>这些<wbr>怎么<wbr>翻译<wbr>成视频<wbr>提示<wbr>词<wbr>该<wbr>怎么<wbr>写。<wbr>Nomi 拆镜头<wbr>或<wbr>写视频 shot 的 prompt 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -680,9 +680,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-consistency">
     <div class="card-media"><img src="/assets/library/director-consistency-640.webp" alt="跨镜一致性" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>跨镜一致性</h3>
+      <h3>跨镜<wbr>一致性</h3>
       
-      <p class="card-text">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。</p>
+      <p class="card-text">治 AI 视频多<wbr>镜头<wbr>「同<wbr>角色<wbr>换脸 / 同道具换形 / 同场景换景」<wbr>三大<wbr>顽疾<wbr>的<wbr>方法论——<wbr>五维<wbr>一致性<wbr>检查、<wbr>参考图<wbr>锚定、<wbr>场内<wbr>状态表、<wbr>段间<wbr>承接。<wbr>Nomi 拆镜头<wbr>与<wbr>跨镜<wbr>生成时<wbr>参考：<wbr>把<wbr>每个<wbr>跨<wbr>镜元素落成画布 anchor 节点<wbr>（角色<wbr>/场景/道具/<wbr>风格），<wbr>镜头<wbr>用 anchorIds 引用、<wbr>系统<wbr>连<wbr>参考边，<wbr>段间<wbr>用<wbr>首尾帧<wbr>承接。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -693,9 +693,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-guzhuang">
     <div class="card-media"><img src="/assets/library/director-guzhuang-640.webp" alt="古装形制" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>古装形制</h3>
+      <h3>古装<wbr>形制</h3>
       
-      <p class="card-text">中国古装题材形制知识——服饰造型(朝代/身份/发冠/妆容/色彩等级)、建筑形制(屋顶等级/开间/斗拱/院落/衙门公堂)、礼仪调度、穿帮自检，以及古装参考图/视频提示词要点(古匾汉字放开、现代穿帮 avoid)；Nomi 做古装短片/微短剧时参考。</p>
+      <p class="card-text">中国<wbr>古<wbr>装题材形制<wbr>知识——<wbr>服饰<wbr>造型<wbr>(朝代/身份/发冠/妆容/色彩<wbr>等级)、<wbr>建筑形制<wbr>(屋顶<wbr>等级/<wbr>开间/斗拱/院落/衙门<wbr>公堂)、<wbr>礼仪<wbr>调度、<wbr>穿帮<wbr>自检，<wbr>以及<wbr>古装<wbr>参考图<wbr>/视频<wbr>提示<wbr>词<wbr>要点<wbr>(古匾<wbr>汉字<wbr>放开、<wbr>现代穿帮 avoid)；<wbr>Nomi 做<wbr>古装<wbr>短片/微短剧时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -706,9 +706,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-keyframe-review">
     <div class="card-media"><img src="/assets/library/director-keyframe-review-640.webp" alt="参考图审查" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>参考图审查</h3>
+      <h3>参考图<wbr>审查</h3>
       
-      <p class="card-text">参考图（角色/场景设定图）的 Go/No-Go 审图清单——逐项检查 + 判定规则 + 反馈模板，帮用户快速识别设定图是否合格、不合格时怎么反馈调整重抽；Nomi 生成参考图后审核时用。</p>
+      <p class="card-text">参考图<wbr>（角色<wbr>/场景<wbr>设定<wbr>图）<wbr>的 Go/No-Go 审图<wbr>清单——<wbr>逐项检查 + 判定<wbr>规则 + 反馈<wbr>模板，<wbr>帮用户快速<wbr>识别<wbr>设定<wbr>图<wbr>是否<wbr>合格、<wbr>不合格<wbr>时<wbr>怎么<wbr>反馈调整重抽；<wbr>Nomi 生成<wbr>参考图<wbr>后<wbr>审核<wbr>时用。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -719,10 +719,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -732,12 +732,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -749,23 +749,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

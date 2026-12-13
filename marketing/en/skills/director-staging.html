@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#directing">Directing</a></li><li><span aria-current="page">Ensemble staging</span></li></ol></nav>
-    <p class="eyebrow">Skills · Directing</p>
+    <p class="eyebrow">Skills · Directing</p>
     <h1 class="display lib-title"><span>Ensemble staging</span></h1>
     <p class="lede">Arrange positions, gaze and attention in scenes with multiple characters.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,106 +555,106 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#底层逻辑-一刻一焦点">底层逻辑：一刻一焦点</a></li><li><a href="#站位设计模板">站位设计模板</a></li><li><a href="#视线网络设计">视线网络设计</a></li><li><a href="#注意力引导-让出焦点">注意力引导：让出焦点</a></li><li><a href="#ai-生成中的多角色控制策略">AI 生成中的多角色控制策略</a></li><li><a href="#多角色的一致性">多角色的一致性</a></li><li><a href="#核心原则">核心原则</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#底层逻辑-一刻一焦点">底层逻辑：<wbr>一刻<wbr>一焦点</a></li><li><a href="#站位设计模板">站位<wbr>设计模板</a></li><li><a href="#视线网络设计">视线<wbr>网络<wbr>设计</a></li><li><a href="#注意力引导-让出焦点">注意力<wbr>引导：<wbr>让<wbr>出焦点</a></li><li><a href="#ai-生成中的多角色控制策略">AI 生成中的<wbr>多角色<wbr>控制策略</a></li><li><a href="#多角色的一致性">多<wbr>角色<wbr>的<wbr>一致性</a></li><li><a href="#核心原则">核心<wbr>原则</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p>写多人戏 shot 时用。核心产出是<strong>一段能写进 shot <code>prompt</code> 字段的调度描述</strong>：谁站哪、朝向哪、视线看谁、这一刻谁是焦点——经应用内 Seedance/可灵生成。走位交给自然语言相对位置（画面左/右/中央偏后、前景/背景），<strong>不钉坐标</strong>。</p>
-<p><strong>为什么要它</strong>：AI 生成多角色场景时，角色越多越难控制——位置漂移、角色融合、动作混乱。3 人以上同框如果没有明确的调度设计，生成结果一定是乱的。调度的本质 = 在每个瞬间告诉观众「现在看谁」。</p>
-<h2 id="底层逻辑-一刻一焦点">底层逻辑：一刻一焦点</h2>
-<p>画面同时出现多个角色时，观众只能关注一个。让某个角色成为焦点的手段（写进 prompt）：</p>
+      <article class="prose" lang="zh-CN"><p>写多人<wbr>戏 shot 时用。<wbr>核心<wbr>产出<wbr>是<strong><wbr>一段<wbr>能<wbr>写进 shot <code>prompt</code> 字段<wbr>的<wbr>调度<wbr>描述</strong>：<wbr>谁<wbr>站哪、<wbr>朝向哪、<wbr>视线<wbr>看谁、<wbr>这<wbr>一刻<wbr>谁是<wbr>焦点——<wbr>经应用<wbr>内 Seedance/可灵<wbr>生成。<wbr>走位<wbr>交给<wbr>自然<wbr>语言相对位置<wbr>（画面<wbr>左/右/<wbr>中央偏后、<wbr>前景/<wbr>背景），<strong><wbr>不钉<wbr>坐标</strong>。</p>
+<p><strong>为什么<wbr>要<wbr>它</strong>：<wbr>AI 生成多<wbr>角色<wbr>场景<wbr>时，<wbr>角色<wbr>越多<wbr>越难控制——<wbr>位置漂移、<wbr>角色<wbr>融合、<wbr>动作<wbr>混乱。<wbr>3 人<wbr>以上<wbr>同框<wbr>如果<wbr>没有<wbr>明确<wbr>的<wbr>调度<wbr>设计，<wbr>生成<wbr>结果<wbr>一定是<wbr>乱<wbr>的。<wbr>调度<wbr>的<wbr>本质 = 在<wbr>每个<wbr>瞬间<wbr>告诉<wbr>观众<wbr>「<wbr>现在<wbr>看谁<wbr>」。</p>
+<h2 id="底层逻辑-一刻一焦点">底层逻辑：<wbr>一刻<wbr>一焦点</h2>
+<p>画面同时<wbr>出现<wbr>多个<wbr>角色<wbr>时，<wbr>观众<wbr>只能<wbr>关注<wbr>一个。<wbr>让<wbr>某个<wbr>角色<wbr>成为<wbr>焦点<wbr>的<wbr>手段<wbr>（写进 prompt）：</p>
 <ol>
-<li><strong>空间位置</strong>——谁在前景、谁在背景。</li>
-<li><strong>动作差异</strong>——在动的人比静止的人吸引注意力。</li>
-<li><strong>光线引导</strong>——亮的人比暗的人吸引注意力。</li>
-<li><strong>视线汇聚</strong>——其他角色都在看的那个人 = 焦点。</li>
-<li><strong>景别选择</strong>——近景中的角色比远景中的角色更受关注。</li>
+<li><strong>空间位置</strong>——<wbr>谁在<wbr>前景、<wbr>谁在<wbr>背景。</li>
+<li><strong>动作差异</strong>——<wbr>在<wbr>动<wbr>的<wbr>人<wbr>比<wbr>静止<wbr>的<wbr>人<wbr>吸引<wbr>注意力。</li>
+<li><strong>光线<wbr>引导</strong>——<wbr>亮<wbr>的<wbr>人<wbr>比暗<wbr>的<wbr>人<wbr>吸引<wbr>注意力。</li>
+<li><strong>视线<wbr>汇聚</strong>——<wbr>其他<wbr>角色<wbr>都在<wbr>看<wbr>的<wbr>那个人 = 焦点。</li>
+<li><strong>景别选择</strong>——<wbr>近景<wbr>中的<wbr>角色<wbr>比<wbr>远景<wbr>中的<wbr>角色<wbr>更受<wbr>关注。</li>
 </ol>
-<h2 id="站位设计模板">站位设计模板</h2>
-<p>写 prompt 时先选一个站位骨架，用相对位置落到文字里。</p>
-<p><strong>三人 · 三角站位</strong></p>
+<h2 id="站位设计模板">站位<wbr>设计模板</h2>
+<p>写 prompt 时<wbr>先选<wbr>一个<wbr>站位<wbr>骨架，<wbr>用<wbr>相对位置落到<wbr>文字<wbr>里。</p>
+<p><strong>三人 · 三角站位</strong></p>
 <pre><code>    A
    / \
   B   C
 </code></pre>
-<p>最稳定的三人构图。A 在顶点 = A 是焦点/决策者。变体：等腰三角（三人平等）、锐角三角（A 远离 BC = A 被孤立/对立）。适用：讨论、对峙、一对二的谈判。</p>
-<p><strong>三人 · 一字排列</strong></p>
+<p>最<wbr>稳定<wbr>的<wbr>三人<wbr>构图。<wbr>A 在<wbr>顶点 = A 是<wbr>焦点<wbr>/决策者。<wbr>变体：<wbr>等腰<wbr>三角<wbr>（三人<wbr>平等）、<wbr>锐角<wbr>三角<wbr>（A 远离 BC = A 被<wbr>孤立/<wbr>对立）。<wbr>适用：<wbr>讨论、<wbr>对峙、<wbr>一对<wbr>二<wbr>的<wbr>谈判。</p>
+<p><strong>三人 · 一字排列</strong></p>
 <pre><code>A — B — C
 </code></pre>
-<p>三人面向同一方向或面向镜头。B 在中间 = B 是视觉中心。适用：共同面对某个事物（屏幕、窗外景象）、仪式、并肩。</p>
-<p><strong>四人 · 菱形/方形</strong></p>
+<p>三人面向同一方向<wbr>或<wbr>面向<wbr>镜头。<wbr>B 在<wbr>中间 = B 是<wbr>视觉<wbr>中心。<wbr>适用：<wbr>共同面对<wbr>某个<wbr>事物<wbr>（屏幕、<wbr>窗外<wbr>景象）、<wbr>仪式、<wbr>并肩。</p>
+<p><strong>四人 · 菱形/方形</strong></p>
 <pre><code>  A
 B   C
   D
 </code></pre>
-<p>A 和 D 是对角线上的主要交流者，B 和 C 是旁观者/辅助者。适用：会议、审讯（A 审 D，BC 旁听）。</p>
-<p><strong>四人以上 · 层次分组</strong>
-超过 4 人时不要让每个人都有独立存在感，分三层：</p>
+<p>A 和 D 是<wbr>对角线<wbr>上<wbr>的<wbr>主要<wbr>交流者，<wbr>B 和 C 是<wbr>旁观者<wbr>/辅助者。<wbr>适用：<wbr>会议、<wbr>审讯<wbr>（A 审 D，<wbr>BC 旁听）。</p>
+<p><strong>四人以上 · 层次分组</strong>
+超过 4 人<wbr>时<wbr>不要<wbr>让<wbr>每个人<wbr>都有<wbr>独立<wbr>存在<wbr>感，<wbr>分三层：</p>
 <ul>
-<li><strong>焦点组（1-2 人）</strong>：前景，有动作和台词——prompt 里详细描述。</li>
-<li><strong>反应组（1-2 人）</strong>：中景，有反应表情——简要提及朝向。</li>
-<li><strong>背景组（其余）</strong>：后景，存在但不吸引注意力——一句话带过。</li>
+<li><strong>焦点<wbr>组<wbr>（1-2 人）</strong>：<wbr>前景，<wbr>有动作<wbr>和<wbr>台词——<wbr>prompt 里<wbr>详细<wbr>描述。</li>
+<li><strong>反应组<wbr>（1-2 人）</strong>：<wbr>中景，<wbr>有反应<wbr>表情——<wbr>简要<wbr>提及<wbr>朝向。</li>
+<li><strong>背景组<wbr>（其余）</strong>：<wbr>后景，<wbr>存在<wbr>但<wbr>不<wbr>吸引<wbr>注意力——<wbr>一句话<wbr>带过。</li>
 </ul>
-<h2 id="视线网络设计">视线网络设计</h2>
-<p>多角色场景里视线关系是最重要的调度工具。选一种写进 prompt。</p>
-<p><strong>视线汇聚</strong>（所有人看一个人）</p>
+<h2 id="视线网络设计">视线<wbr>网络<wbr>设计</h2>
+<p>多<wbr>角色<wbr>场景<wbr>里<wbr>视线<wbr>关系<wbr>是<wbr>最<wbr>重要<wbr>的<wbr>调度<wbr>工具。<wbr>选<wbr>一种<wbr>写进 prompt。</p>
+<p><strong>视线<wbr>汇聚</strong><wbr>（所有人<wbr>看<wbr>一个<wbr>人）</p>
 <pre><code>B -&gt; A &lt;- C
      ^
      D
 </code></pre>
-<p>A 是绝对焦点、权力/信息中心。适用：演讲、审判、宣布决定。prompt 写法：「所有人的视线集中在 A 身上。」</p>
-<p><strong>视线对抗</strong>（两组人互看）</p>
+<p>A 是<wbr>绝对<wbr>焦点、<wbr>权力/<wbr>信息<wbr>中心。<wbr>适用：<wbr>演讲、<wbr>审判、<wbr>宣布<wbr>决定。<wbr>prompt 写法：<wbr>「所有人的<wbr>视线<wbr>集中<wbr>在 A 身上。<wbr>」</p>
+<p><strong>视线<wbr>对抗</strong><wbr>（两组<wbr>人<wbr>互看）</p>
 <pre><code>A -&gt; &lt;- B
 C -&gt; &lt;- D
 </code></pre>
-<p>两个阵营对立。适用：谈判、对峙、两队交锋前。prompt 写法：「A 和 C 面向右侧注视 B 和 D，B 和 D 面向左侧回视。」</p>
-<p><strong>视线分散</strong>（各看各的）</p>
+<p>两个<wbr>阵营<wbr>对立。<wbr>适用：<wbr>谈判、<wbr>对峙、<wbr>两队<wbr>交锋前。<wbr>prompt 写法：<wbr>「A 和 C 面向右侧<wbr>注视 B 和 D，<wbr>B 和 D 面向左侧<wbr>回视。<wbr>」</p>
+<p><strong>视线<wbr>分散</strong><wbr>（各<wbr>看<wbr>各<wbr>的<wbr>）</p>
 <pre><code>A -&gt;
 B v
 C &lt;-
 </code></pre>
-<p>没有焦点，混乱/各怀心思/尴尬。适用：争吵后的沉默、各自思考、信任瓦解。</p>
-<p><strong>视线传递</strong>（接力看）</p>
+<p>没有<wbr>焦点，<wbr>混乱/各怀<wbr>心思/<wbr>尴尬。<wbr>适用：<wbr>争吵后<wbr>的<wbr>沉默、<wbr>各自<wbr>思考、<wbr>信任<wbr>瓦解。</p>
+<p><strong>视线<wbr>传递</strong><wbr>（接力<wbr>看）</p>
 <pre><code>A -&gt; B -&gt; C -&gt; D
 </code></pre>
-<p>信息或反应在角色之间传递。适用：消息传来时的连锁反应。按时间顺序写进 prompt：「A 先抬头看向 B，B 转头看向 C，C 的表情凝固。」</p>
-<h2 id="注意力引导-让出焦点">注意力引导：让出焦点</h2>
-<p>每个时刻画面里有且只有一个焦点角色，其他角色要「让」出注意力。</p>
+<p>信息<wbr>或<wbr>反应<wbr>在<wbr>角色<wbr>之间<wbr>传递。<wbr>适用：<wbr>消息<wbr>传来<wbr>时<wbr>的<wbr>连锁<wbr>反应。<wbr>按<wbr>时间<wbr>顺序写进 prompt：<wbr>「A 先抬头<wbr>看向 B，<wbr>B 转头<wbr>看向 C，<wbr>C 的<wbr>表情<wbr>凝固。<wbr>」</p>
+<h2 id="注意力引导-让出焦点">注意力<wbr>引导：<wbr>让<wbr>出焦点</h2>
+<p>每个<wbr>时刻<wbr>画面<wbr>里<wbr>有<wbr>且<wbr>只有<wbr>一个<wbr>焦点<wbr>角色，<wbr>其他<wbr>角色<wbr>要<wbr>「<wbr>让<wbr>」出<wbr>注意力。</p>
 <table>
 <thead>
 <tr>
-<th>「让」的方式</th>
+<th>「<wbr>让」<wbr>的<wbr>方式</th>
 <th>效果</th>
 <th>prompt 示例</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>静止</td>
-<td>动的人吸引注意力</td>
-<td>「B 和 C 保持静止，A 站起身」</td>
+<td>动<wbr>的<wbr>人<wbr>吸引<wbr>注意力</td>
+<td>「B 和 C 保持<wbr>静止，<wbr>A 站<wbr>起身」</td>
 </tr>
 <tr>
 <td>虚焦</td>
-<td>清晰的人吸引注意力</td>
-<td>「前景 B 虚焦，焦点在后方的 A」</td>
+<td>清晰<wbr>的<wbr>人<wbr>吸引<wbr>注意力</td>
+<td>「前景 B 虚焦，<wbr>焦点<wbr>在<wbr>后方<wbr>的 A<wbr>」</td>
 </tr>
 <tr>
 <td>暗光</td>
-<td>亮的人吸引注意力</td>
-<td>「A 被顶灯照亮，B 和 C 在阴影中」</td>
+<td>亮<wbr>的<wbr>人<wbr>吸引<wbr>注意力</td>
+<td>「A 被<wbr>顶灯<wbr>照亮，<wbr>B 和 C 在<wbr>阴影<wbr>中<wbr>」</td>
 </tr>
 <tr>
-<td>背对</td>
-<td>正面的人吸引注意力</td>
-<td>「B 背对镜头，A 正面面向镜头」</td>
+<td>背<wbr>对</td>
+<td>正面<wbr>的<wbr>人<wbr>吸引<wbr>注意力</td>
+<td>「B 背对<wbr>镜头，<wbr>A 正面面向镜头<wbr>」</td>
 </tr>
 <tr>
 <td>低姿态</td>
-<td>高位的人吸引注意力</td>
-<td>「B 和 C 坐着，A 站着俯视」</td>
+<td>高位<wbr>的<wbr>人<wbr>吸引<wbr>注意力</td>
+<td>「B 和 C 坐着，<wbr>A 站着<wbr>俯视<wbr>」</td>
 </tr>
 </tbody></table>
-<p><strong>焦点切换</strong>（视频镜头内从 A 转到 B）需要一个「交接动作」，别突然跳：A 的视线转向 B（最常用）/ A 说了 B 的名字 / 镜头从 A 推向 B / A 停止动作、B 开始动作。<strong>同一条 prompt 里不要同时让两个角色做大动作</strong>——AI 会混乱。一刻一焦点，切换要有明确交接。</p>
-<h2 id="ai-生成中的多角色控制策略">AI 生成中的多角色控制策略</h2>
-<p><strong>角色数量 → 可靠度 → 写法</strong></p>
+<p><strong>焦点<wbr>切换</strong><wbr>（视频镜头内<wbr>从 A 转到 B）<wbr>需要<wbr>一个<wbr>「交接动作」，<wbr>别<wbr>突然<wbr>跳：<wbr>A 的<wbr>视线<wbr>转向 B<wbr>（最常用）<wbr>/ A 说<wbr>了 B 的<wbr>名字 / 镜头<wbr>从 A 推向 B / A 停止<wbr>动作、<wbr>B 开始<wbr>动作。<strong><wbr>同一条 prompt 里<wbr>不要<wbr>同时<wbr>让<wbr>两个<wbr>角色<wbr>做大动作</strong>——<wbr>AI 会<wbr>混乱。<wbr>一刻<wbr>一焦点，<wbr>切换要有明确<wbr>交接。</p>
+<h2 id="ai-生成中的多角色控制策略">AI 生成中的<wbr>多角色<wbr>控制策略</h2>
+<p><strong>角色<wbr>数量 → 可靠度 → 写法</strong></p>
 <table>
 <thead>
 <tr>
@@ -671,57 +671,57 @@ C &lt;-
 <tr>
 <td>3 人</td>
 <td>中高</td>
-<td>明确站位，焦点角色详细描述</td>
+<td>明确<wbr>站位，<wbr>焦点<wbr>角色<wbr>详细<wbr>描述</td>
 </tr>
 <tr>
 <td>4 人</td>
 <td>中</td>
-<td>焦点组 + 背景组分层描述</td>
+<td>焦点<wbr>组 + 背景组分层<wbr>描述</td>
 </tr>
 <tr>
 <td>5+ 人</td>
 <td>低</td>
-<td>焦点组详细，其余「模糊存在」</td>
+<td>焦点<wbr>组详细，<wbr>其余「模糊<wbr>存在<wbr>」</td>
 </tr>
 </tbody></table>
-<p><strong>3 人场景</strong>——详细描述每个人的位置、朝向和动作：</p>
+<p><strong>3 人<wbr>场景</strong>——<wbr>详细<wbr>描述<wbr>每个人<wbr>的<wbr>位置、<wbr>朝向<wbr>和<wbr>动作：</p>
 <blockquote>
-<p>画面中三人呈三角站位。角色A（画面左侧，面朝右）双臂交叉在胸前。角色B（画面右侧，面朝左）靠在墙上。角色C（画面中央偏后，面朝镜头）坐在椅子上，双手放在扶手上。角色A 和角色B 的视线都指向角色C。</p>
+<p>画面<wbr>中<wbr>三人<wbr>呈三角<wbr>站位。<wbr>角色<wbr>A<wbr>（画面<wbr>左侧，<wbr>面朝右）<wbr>双臂<wbr>交叉<wbr>在<wbr>胸前。<wbr>角色<wbr>B<wbr>（画面<wbr>右侧，<wbr>面朝左）<wbr>靠在<wbr>墙上。<wbr>角色<wbr>C<wbr>（画面<wbr>中央偏后，<wbr>面朝<wbr>镜头）<wbr>坐在<wbr>椅子<wbr>上，<wbr>双手<wbr>放在<wbr>扶手<wbr>上。<wbr>角色<wbr>A 和<wbr>角色<wbr>B 的<wbr>视线<wbr>都<wbr>指向<wbr>角色<wbr>C。</p>
 </blockquote>
-<p><strong>4+ 人场景</strong>——焦点组详细 + 其余模糊：</p>
+<p><strong>4+ 人场景</strong>——<wbr>焦点<wbr>组详细 + 其余<wbr>模糊：</p>
 <blockquote>
-<p>前景：角色A 站在台前，双手撑在台面上（焦点，详细动作和表情）。中景：角色B 和角色C 分立两侧，面向角色A（反应组，简要朝向）。背景：其余人站在各自岗位上，注视着角色A（一句带过）。</p>
+<p>前景：<wbr>角色<wbr>A 站在<wbr>台前，<wbr>双手<wbr>撑在<wbr>台面上<wbr>（焦点，<wbr>详细<wbr>动作<wbr>和<wbr>表情）。<wbr>中<wbr>景：<wbr>角色<wbr>B 和<wbr>角色<wbr>C 分立<wbr>两侧，<wbr>面向<wbr>角色<wbr>A<wbr>（反应组，<wbr>简要<wbr>朝向）。<wbr>背景：<wbr>其余人<wbr>站在<wbr>各自<wbr>岗位<wbr>上，<wbr>注视着<wbr>角色<wbr>A<wbr>（一句<wbr>带过）。</p>
 </blockquote>
-<p><strong>群演/多人背景</strong>——不逐个描述，用整体：</p>
+<p><strong>群<wbr>演/多人<wbr>背景</strong>——<wbr>不逐个<wbr>描述，<wbr>用<wbr>整体：</p>
 <blockquote>
-<p>空间内各操作台前坐满了人——有低头操作终端的、有交头接耳的、有盯着投影的。</p>
+<p>空间<wbr>内<wbr>各操作台前<wbr>坐满<wbr>了<wbr>人——<wbr>有<wbr>低头<wbr>操作<wbr>终端<wbr>的、<wbr>有<wbr>交头<wbr>接耳<wbr>的、<wbr>有<wbr>盯着<wbr>投影<wbr>的。</p>
 </blockquote>
 <p><strong>避免事项</strong></p>
 <ul>
-<li>不要在一条 prompt 里让 3 个以上角色同时做不同的大动作。</li>
-<li>不要在中景/远景里要求 AI 展现微表情（看不清）。</li>
-<li>不要给背景角色太多描述——AI 会把注意力分散到背景上。</li>
-<li>不要让角色站在几乎相同的位置——AI 可能把两人「融合」。</li>
+<li>不要<wbr>在<wbr>一条 prompt 里<wbr>让 3 个<wbr>以上<wbr>角色<wbr>同时<wbr>做<wbr>不同<wbr>的<wbr>大动作。</li>
+<li>不要<wbr>在<wbr>中<wbr>景/远景里<wbr>要求 AI 展现<wbr>微表情<wbr>（看不清）。</li>
+<li>不要<wbr>给<wbr>背景<wbr>角色<wbr>太多<wbr>描述——<wbr>AI 会把<wbr>注意力<wbr>分散到<wbr>背景上。</li>
+<li>不要<wbr>让<wbr>角色<wbr>站在<wbr>几乎<wbr>相同<wbr>的<wbr>位置——<wbr>AI 可能<wbr>把<wbr>两人<wbr>「融合」。</li>
 </ul>
-<h2 id="多角色的一致性">多角色的一致性</h2>
-<p>同一个人跨多个多人 shot 出现，靠 anchor 机制锁长相（Nomi 的锚/参考图 + 首尾帧承接，细节见 director-consistency，本文不重复）：镜头引用角色锚、<strong>prompt 里不重描外貌</strong>，只写这一刻的站位/朝向/视线/动作。站位模板与视线网络负责的是<strong>空间关系</strong>，anchor 负责的是<strong>身份不漂移</strong>，两者叠加才稳。</p>
-<p>站位相关的一致性提醒：</p>
+<h2 id="多角色的一致性">多<wbr>角色<wbr>的<wbr>一致性</h2>
+<p>同一个人<wbr>跨<wbr>多个<wbr>多人 shot 出现，<wbr>靠 anchor 机制<wbr>锁长相<wbr>（Nomi 的<wbr>锚/<wbr>参考图 + 首尾帧<wbr>承接，<wbr>细节<wbr>见 director-consistency，<wbr>本文<wbr>不<wbr>重复）：<wbr>镜头<wbr>引用<wbr>角色<wbr>锚、<strong><wbr>prompt 里<wbr>不重描<wbr>外貌</strong>，<wbr>只写<wbr>这<wbr>一刻<wbr>的<wbr>站位<wbr>/朝向/<wbr>视线/动作。<wbr>站位<wbr>模板<wbr>与<wbr>视线<wbr>网络<wbr>负责<wbr>的是<strong><wbr>空间<wbr>关系</strong>，<wbr>anchor 负责<wbr>的是<strong><wbr>身份<wbr>不漂移</strong>，<wbr>两者<wbr>叠<wbr>加<wbr>才稳。</p>
+<p>站位<wbr>相关<wbr>的<wbr>一致性<wbr>提醒：</p>
 <ul>
-<li>别让两个角色站几乎同一位置（会融合），拉开前后景或左右距离。</li>
-<li>群演/一次性配角不建锚，用去个性化描述（戴盔/背影/远景）避穿帮。</li>
-<li>手部特写易多指，多人场景非必要不给手特写。</li>
+<li>别<wbr>让<wbr>两个<wbr>角色<wbr>站<wbr>几乎<wbr>同一位置<wbr>（会<wbr>融合），<wbr>拉开<wbr>前后景<wbr>或<wbr>左右<wbr>距离。</li>
+<li>群<wbr>演/<wbr>一次<wbr>性配角<wbr>不<wbr>建锚，<wbr>用<wbr>去个性化<wbr>描述<wbr>（戴盔/<wbr>背影/远景）<wbr>避<wbr>穿帮。</li>
+<li>手部特写易多指，<wbr>多人<wbr>场景非<wbr>必要<wbr>不给<wbr>手特写。</li>
 </ul>
-<h2 id="核心原则">核心原则</h2>
+<h2 id="核心原则">核心<wbr>原则</h2>
 <ul>
-<li>每个时刻只有一个焦点；焦点切换必须有交接动作，不能突然跳。</li>
-<li>能用 2 人讲的故事不要用 4 人——角色越多越难控制。</li>
-<li>5 人以上同框：先用远景/全景建立一次空间关系，再切到 2-3 人的近景组合分别演。</li>
-<li>背景角色「存在」就够了，不需要详细描述。</li>
+<li>每个<wbr>时刻<wbr>只有<wbr>一个<wbr>焦点；<wbr>焦点<wbr>切换<wbr>必须<wbr>有<wbr>交接<wbr>动作，<wbr>不能<wbr>突然<wbr>跳。</li>
+<li>能<wbr>用 2 人讲的<wbr>故事<wbr>不要<wbr>用 4 人——<wbr>角色<wbr>越多<wbr>越难控制。</li>
+<li>5 人<wbr>以上<wbr>同框：<wbr>先用<wbr>远景/全景建立<wbr>一次<wbr>空间<wbr>关系，<wbr>再切到 2-3 人的<wbr>近景<wbr>组合分别演。</li>
+<li>背景<wbr>角色<wbr>「<wbr>存在<wbr>」<wbr>就<wbr>够<wbr>了，<wbr>不需要<wbr>详细<wbr>描述。</li>
 </ul>
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-staging/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-staging/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -819,7 +819,7 @@ C &lt;-
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -842,14 +842,14 @@ C &lt;-
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/director-staging" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/director-staging" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -858,7 +858,7 @@ C &lt;-
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-skills">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills" aria-current="page">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/skills/writer-songfangjin" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,13 +534,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#writing">编剧</a></li><li><span aria-current="page">生活质感编剧</span></li></ol></nav>
-    <p class="eyebrow">技能库 · 编剧</p>
-    <h1 class="display lib-title"><span>生活质感编剧</span></h1>
-    <p class="lede">宋方金编剧方法论（中国编剧《手机》《给青年编剧的信》）——人物先于情节 / 生活质感 / 关系即戏剧 / 对白零废话。Nomi 创作区写剧本时参考，尤其中式现实题材。</p>
-    <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能<wbr>库</a></li><li><a href="/skills#writing">编剧</a></li><li><span aria-current="page">生活质<wbr>感编剧</span></li></ol></nav>
+    <p class="eyebrow">技能库 · 编剧</p>
+    <h1 class="display lib-title"><span>生活质<wbr>感编剧</span></h1>
+    <p class="lede">宋方<wbr>金编剧方法论<wbr>（中国编剧<wbr>《手机》<wbr>《给<wbr>青年<wbr>编剧<wbr>的<wbr>信》）——<wbr>人物先于<wbr>情节 / 生活质感 / 关系即戏剧 / 对白零<wbr>废话。<wbr>Nomi 创作<wbr>区<wbr>写剧本<wbr>时<wbr>参考，<wbr>尤其中式<wbr>现实题材。</p>
+    <ul class="chips hero-chips"><li>适用：<wbr>文字</li><li>许可证：<wbr>AGPL-3.0-only</li></ul>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a>
+      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a>
       <a class="button quiet" href="/quickstart">看快速上手</a>
     </div>
   </div>
@@ -548,54 +548,54 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="block skill-use">
   <div class="wrap">
     <div class="use-grid" aria-label="怎么用">
-      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。</p></div>
-      <div class="use-box"><h2>在其他助手里</h2><p>这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。</p></div>
-    </div><figure class="skill-preview compact-preview"><img src="/assets/library/writer-songfangjin-640.webp" alt="生活质感编剧" width="640" height="360" decoding="async" /><figcaption>示意插画。</figcaption></figure>
+      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要<wbr>时会<wbr>自己<wbr>用；<wbr>也可以<wbr>在 Nomi 左侧「技能<wbr>」里<wbr>点<wbr>开<wbr>它，<wbr>让 Agent 按<wbr>这<wbr>份<wbr>方法来。</p></div>
+      <div class="use-box"><h2>在<wbr>其他<wbr>助手里</h2><p>这<wbr>是<wbr>标准<wbr>的 SKILL.md 技能包。<wbr>把<wbr>整个<wbr>文件<wbr>夹<wbr>放进<wbr>支持<wbr>技能<wbr>的<wbr>助手<wbr>（如 Claude Code、<wbr>Codex）<wbr>的<wbr>技能<wbr>目录<wbr>即可。</p></div>
+    </div><figure class="skill-preview compact-preview"><img src="/assets/library/writer-songfangjin-640.webp" alt="生活质感编剧" width="640" height="360" decoding="async" /><figcaption>示意<wbr>插画。</figcaption></figure>
   </div>
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-十条创作铁律">一、十条创作铁律</a></li><li><a href="#二-人物塑造法">二、人物塑造法</a></li><li><a href="#三-quot-戏眼-quot-概念">三、&amp;quot;戏眼&amp;quot;概念</a></li><li><a href="#四-关系网络设计">四、关系网络设计</a></li><li><a href="#五-节奏的呼吸感">五、节奏的呼吸感</a></li><li><a href="#六-quot-桥段思维-quot-警告">六、&amp;quot;桥段思维&amp;quot;警告</a></li><li><a href="#用法小结">用法小结</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本<wbr>页<wbr>目录</p><ol><li><a href="#一-十条创作铁律">一、<wbr>十条<wbr>创作<wbr>铁律</a></li><li><a href="#二-人物塑造法">二、<wbr>人物塑造法</a></li><li><a href="#三-quot-戏眼-quot-概念">三、<wbr>&amp;quot;戏<wbr>眼&amp;quot;概念</a></li><li><a href="#四-关系网络设计">四、<wbr>关系网络<wbr>设计</a></li><li><a href="#五-节奏的呼吸感">五、<wbr>节奏<wbr>的<wbr>呼吸<wbr>感</a></li><li><a href="#六-quot-桥段思维-quot-警告">六、<wbr>&amp;quot;桥段思维&amp;quot;警告</a></li><li><a href="#用法小结">用法<wbr>小结</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose"><p>以宋方金（《手机》《给青年编剧的信》）为方法论蓝本。他是中国编剧行业最系统的方法论输出者之一。<strong>在 Nomi 创作区写故事/写剧本时参考这套方法</strong>——尤其中式现实题材。</p>
-<p><strong>核心理念：</strong> 故事是人物的历险。情节是人物性格在特定情境下的自然产物，不是外部设计。编剧首先是手艺人。</p>
-<p>写剧本时把下面这些当作创作底线：先立人、再生情节；每句台词有功能；场景有烟火气；关系是发动机。</p>
+      <article class="prose"><p>以宋方金<wbr>（《手机》<wbr>《给<wbr>青年<wbr>编剧<wbr>的<wbr>信》）<wbr>为<wbr>方法论<wbr>蓝本。<wbr>他是<wbr>中国编剧行业<wbr>最<wbr>系统<wbr>的<wbr>方法<wbr>论输出者<wbr>之一。<strong><wbr>在 Nomi 创作<wbr>区<wbr>写故事/写剧本<wbr>时<wbr>参考<wbr>这套<wbr>方法</strong>——<wbr>尤其中式<wbr>现实题材。</p>
+<p><strong>核心理念：</strong> 故事<wbr>是<wbr>人物<wbr>的<wbr>历险。<wbr>情节<wbr>是<wbr>人物<wbr>性格<wbr>在<wbr>特定<wbr>情境下<wbr>的<wbr>自然<wbr>产物，<wbr>不是<wbr>外部<wbr>设计。<wbr>编剧<wbr>首先是<wbr>手艺人。</p>
+<p>写剧本<wbr>时<wbr>把<wbr>下面<wbr>这些<wbr>当作<wbr>创作<wbr>底线：<wbr>先<wbr>立人、<wbr>再生<wbr>情节；<wbr>每句<wbr>台词<wbr>有<wbr>功能；<wbr>场景<wbr>有<wbr>烟火气；<wbr>关系<wbr>是<wbr>发动<wbr>机。</p>
 <hr>
-<h2 id="一-十条创作铁律">一、十条创作铁律</h2>
-<p>写每一场、每一句对白前，都拿这十条对照一遍。</p>
-<h3 id="1-人物先于情节">1. 人物先于情节</h3>
-<p>一切从人物出发。情节是人物性格的<strong>必然产物</strong>，不是外部强加的设计。</p>
+<h2 id="一-十条创作铁律">一、<wbr>十条<wbr>创作<wbr>铁律</h2>
+<p>写<wbr>每一场、<wbr>每<wbr>一句<wbr>对白前，<wbr>都<wbr>拿<wbr>这<wbr>十条<wbr>对照<wbr>一遍。</p>
+<h3 id="1-人物先于情节">1. 人物先于<wbr>情节</h3>
+<p>一切<wbr>从<wbr>人物<wbr>出发。<wbr>情节<wbr>是<wbr>人物<wbr>性格<wbr>的<strong><wbr>必然<wbr>产物</strong>，<wbr>不是<wbr>外部<wbr>强加<wbr>的<wbr>设计。</p>
 <pre><code>❌ 先想一个精彩的情节，再找角色来执行
 ✅ 先建立角色的性格和欲望，让情节从角色的选择中生长出来
 </code></pre>
 <h3 id="2-对白零废话">2. 对白零废话</h3>
-<p>每句台词必须有功能——推进情节、揭示性格、制造冲突，三者至少占其一。</p>
+<p>每句<wbr>台词<wbr>必须<wbr>有<wbr>功能——<wbr>推进<wbr>情节、<wbr>揭示<wbr>性格、<wbr>制造<wbr>冲突，<wbr>三者<wbr>至少<wbr>占其一。</p>
 <pre><code>❌ &quot;你好啊，最近怎么样？&quot;&quot;还行吧，就那样。&quot;
 ✅ 删掉。从有功能的第一句话开始。
 </code></pre>
-<h3 id="3-对白有辨识度">3. 对白有辨识度</h3>
-<p>不同人物的说话方式必须可区分。摘掉名字也能知道是谁说的。</p>
-<h3 id="4-潜台词优先">4. 潜台词优先</h3>
-<p>人物少说心里话，多用行动和侧面表达。说的和想的不一样——这才是戏。</p>
-<h3 id="5-生活质感">5. 生活质感</h3>
-<p>场景要有烟火气，物件要有生活感。不写悬浮于现实之上的空中楼阁。</p>
+<h3 id="3-对白有辨识度">3. 对白有<wbr>辨识度</h3>
+<p>不同<wbr>人物<wbr>的<wbr>说话<wbr>方式<wbr>必须<wbr>可区分。<wbr>摘掉<wbr>名字<wbr>也能<wbr>知道<wbr>是<wbr>谁<wbr>说的。</p>
+<h3 id="4-潜台词优先">4. 潜台词<wbr>优先</h3>
+<p>人物少说心里话，<wbr>多用<wbr>行动<wbr>和<wbr>侧面<wbr>表达。<wbr>说的<wbr>和<wbr>想<wbr>的<wbr>不<wbr>一样——<wbr>这才是<wbr>戏。</p>
+<h3 id="5-生活质感">5. 生活质<wbr>感</h3>
+<p>场景要有<wbr>烟火气，<wbr>物件<wbr>要有<wbr>生活<wbr>感。<wbr>不写悬浮于<wbr>现实<wbr>之上<wbr>的<wbr>空中<wbr>楼阁。</p>
 <pre><code>❌ &quot;他吃了一口食物&quot;
 ✅ &quot;他把军用压缩营养块掰成四块，灰色粉末掉在金属桌面上&quot;
 </code></pre>
 <h3 id="6-关系即戏剧">6. 关系即戏剧</h3>
-<p>人物关系网络是故事的核心引擎。中国故事的核心不是个人英雄，是人与人之间的关系——家庭、师徒、战友、对手。</p>
-<h3 id="7-每场有转变">7. 每场有转变</h3>
-<p>角色在场景入口和出口的状态必须不同。进入时的关系、信息、情绪状态 ≠ 离开时。</p>
+<p>人物关系网络<wbr>是<wbr>故事<wbr>的<wbr>核心<wbr>引擎。<wbr>中国<wbr>故事<wbr>的<wbr>核心<wbr>不是<wbr>个人<wbr>英雄，<wbr>是<wbr>人<wbr>与人<wbr>之间<wbr>的<wbr>关系——<wbr>家庭、<wbr>师徒、<wbr>战友、<wbr>对手。</p>
+<h3 id="7-每场有转变">7. 每场<wbr>有<wbr>转变</h3>
+<p>角色<wbr>在<wbr>场景<wbr>入口<wbr>和<wbr>出口<wbr>的<wbr>状态<wbr>必须<wbr>不同。<wbr>进入时<wbr>的<wbr>关系、<wbr>信息、<wbr>情绪<wbr>状态 ≠ 离开<wbr>时。</p>
 <h3 id="8-取神舍形">8. 取神舍形</h3>
-<p>改编找精神内核，不做表面复制。用影视思维重新解构原著。</p>
-<h3 id="9-立场鲜明">9. 立场鲜明</h3>
-<p>创作者对故事世界要有态度。回避立场的剧本是空洞的。</p>
-<h3 id="10-反对悬浮">10. 反对悬浮</h3>
-<p>紧贴现实。即使是科幻，人物的情感逻辑和行为模式也必须来自真实的人性。</p>
+<p>改编找<wbr>精神<wbr>内核，<wbr>不做<wbr>表面<wbr>复制。<wbr>用<wbr>影视思维<wbr>重新<wbr>解构<wbr>原著。</p>
+<h3 id="9-立场鲜明">9. 立场<wbr>鲜明</h3>
+<p>创作<wbr>者<wbr>对<wbr>故事<wbr>世界<wbr>要有<wbr>态度。<wbr>回避<wbr>立场<wbr>的<wbr>剧本<wbr>是<wbr>空洞<wbr>的。</p>
+<h3 id="10-反对悬浮">10. 反对<wbr>悬浮</h3>
+<p>紧贴现实。<wbr>即使是<wbr>科幻，<wbr>人物<wbr>的<wbr>情感<wbr>逻辑<wbr>和<wbr>行为<wbr>模式<wbr>也<wbr>必须<wbr>来自<wbr>真实<wbr>的<wbr>人性。</p>
 <hr>
-<h2 id="二-人物塑造法">二、人物塑造法</h2>
+<h2 id="二-人物塑造法">二、<wbr>人物塑造法</h2>
 <h3 id="人物要有-quot-根-quot">人物要有&quot;根&quot;</h3>
-<p>每个人物要有其成长背景、核心创伤、行为逻辑的根源：</p>
+<p>每个人<wbr>物<wbr>要有其<wbr>成长<wbr>背景、<wbr>核心<wbr>创伤、<wbr>行为<wbr>逻辑<wbr>的<wbr>根源：</p>
 <pre><code>{角色名} 人物根源
 成长背景：{具体的成长环境、家庭、教育}
 核心创伤：{什么经历塑造了他现在的行为模式}
@@ -603,28 +603,28 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 信念来源：{他的核心信念从何而来}
 </code></pre>
 <h3 id="人物要有矛盾">人物要有矛盾</h3>
-<p>好人不全好，坏人不全坏。人物内部要有撕裂感：</p>
+<p>好人<wbr>不全好，<wbr>坏人<wbr>不全坏。<wbr>人物内部要有撕裂<wbr>感：</p>
 <pre><code>{角色名} 内部矛盾
 他相信的：{核心信念}
 他做的：{实际行为，与信念有落差}
 撕裂点：{信念和行为发生冲突的时刻}
 </code></pre>
-<h3 id="反对-quot-工具人-quot">反对&quot;工具人&quot;</h3>
-<p>每个出场人物都应该有自己的生活和欲望，不仅仅为主角服务：</p>
+<h3 id="反对-quot-工具人-quot">反对<wbr>&quot;工具人<wbr>&quot;</h3>
+<p>每个<wbr>出场<wbr>人物<wbr>都应该<wbr>有<wbr>自己<wbr>的<wbr>生活<wbr>和<wbr>欲望，<wbr>不仅仅<wbr>为<wbr>主角<wbr>服务：</p>
 <pre><code>检查：这个角色如果没有主角存在，他/她自己的生活是什么？
 如果答不上来 → 这是个工具人 → 需要重新设计
 </code></pre>
 <hr>
-<h2 id="三-quot-戏眼-quot-概念">三、&quot;戏眼&quot;概念</h2>
-<p><strong>每场戏要有一个&quot;戏眼&quot;</strong> — 核心戏剧焦点。戏眼是这场戏存在的理由。围绕戏眼展开，不要分散注意力。</p>
+<h2 id="三-quot-戏眼-quot-概念">三、<wbr>&quot;戏<wbr>眼&quot;概念</h2>
+<p><strong>每场<wbr>戏要有<wbr>一个<wbr>&quot;戏<wbr>眼&quot;</strong> — 核心戏剧焦点。<wbr>戏眼<wbr>是<wbr>这场戏<wbr>存在<wbr>的<wbr>理由。<wbr>围绕戏<wbr>眼展开，<wbr>不要<wbr>分散<wbr>注意力。</p>
 <pre><code>场景戏眼设计
 戏眼：{一句话描述这场戏的核心焦点}
 所有对白和动作是否围绕戏眼？{是/否}
 如果有偏离戏眼的内容 → 删掉或移到其他场景
 </code></pre>
 <hr>
-<h2 id="四-关系网络设计">四、关系网络设计</h2>
-<p>宋方金强调人物关系本身就是故事的发动机。设计一个故事时，先把关系网络画清楚，再往里填情节。</p>
+<h2 id="四-关系网络设计">四、<wbr>关系网络<wbr>设计</h2>
+<p>宋方<wbr>金强调人物关系<wbr>本身<wbr>就是<wbr>故事<wbr>的<wbr>发动<wbr>机。<wbr>设计<wbr>一个<wbr>故事<wbr>时，<wbr>先把<wbr>关系<wbr>网络画<wbr>清楚，<wbr>再往<wbr>里<wbr>填情节。</p>
 <pre><code>关系网络
 
 核心关系对：
@@ -641,42 +641,42 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 检查：每对核心关系，从头到尾是否至少有一次不可逆的变化？
 </code></pre>
 <hr>
-<h2 id="五-节奏的呼吸感">五、节奏的呼吸感</h2>
-<p>紧张与松弛必须交替。不能一味高潮。</p>
+<h2 id="五-节奏的呼吸感">五、<wbr>节奏<wbr>的<wbr>呼吸<wbr>感</h2>
+<p>紧张<wbr>与<wbr>松弛<wbr>必须<wbr>交替。<wbr>不能<wbr>一味<wbr>高潮。</p>
 <pre><code>✅ 紧张场景 → 呼吸场景 → 更紧张场景 → 呼吸场景 → 高潮
 ❌ 紧张 → 紧张 → 更紧张 → 更更紧张 → 观众疲劳
 </code></pre>
-<p><strong>呼吸场景不是废场景</strong> — 呼吸场景用来：</p>
+<p><strong>呼吸<wbr>场景<wbr>不是<wbr>废场景</strong> — 呼吸场景<wbr>用<wbr>来：</p>
 <ul>
-<li>展示人物的生活质感（吃什么、住哪里、怎么打发时间）</li>
-<li>巩固人物关系（不是推进冲突，是让观众喜欢这些人）</li>
-<li>埋伏笔（轻触即过的细节，后面有回响）</li>
+<li>展示<wbr>人物<wbr>的<wbr>生活<wbr>质<wbr>感<wbr>（吃<wbr>什么、<wbr>住哪里、<wbr>怎么<wbr>打发<wbr>时间）</li>
+<li>巩固人物关系<wbr>（不是<wbr>推进<wbr>冲突，<wbr>是<wbr>让<wbr>观众<wbr>喜欢<wbr>这些<wbr>人）</li>
+<li>埋伏笔<wbr>（轻触<wbr>即过的<wbr>细节，<wbr>后面<wbr>有<wbr>回响）</li>
 </ul>
 <hr>
-<h2 id="六-quot-桥段思维-quot-警告">六、&quot;桥段思维&quot;警告</h2>
-<p><strong>不要从精彩桥段出发倒推故事。</strong> 要从人物和主题出发生长故事。</p>
+<h2 id="六-quot-桥段思维-quot-警告">六、<wbr>&quot;桥段思维&quot;警告</h2>
+<p><strong>不要<wbr>从<wbr>精彩<wbr>桥段<wbr>出发倒<wbr>推<wbr>故事。</strong> 要<wbr>从<wbr>人物<wbr>和<wbr>主题<wbr>出发生长<wbr>故事。</p>
 <pre><code>❌ &quot;我想到了一个超酷的反转！让我编一个故事来放这个反转。&quot;
 ✅ &quot;这个角色在这种压力下，他的性格决定了他会做出这个选择——而这个选择恰好是一个反转。&quot;
 </code></pre>
 <hr>
-<h2 id="用法小结">用法小结</h2>
-<p>在 Nomi 创作区写故事/写剧本时：</p>
+<h2 id="用法小结">用法<wbr>小结</h2>
+<p>在 Nomi 创作<wbr>区<wbr>写故事/写剧本<wbr>时：</p>
 <ol>
-<li><strong>先立人</strong> — 用「人物塑造法」给主要角色建&quot;根&quot;和内部矛盾，反&quot;工具人&quot;。</li>
-<li><strong>画关系</strong> — 关系网络先于情节；关系是发动机。</li>
-<li><strong>写场景</strong> — 每场先定&quot;戏眼&quot;，守住&quot;每场有转变&quot;，注意节奏呼吸感。</li>
-<li><strong>抠对白</strong> — 零废话、有辨识度、潜台词优先。</li>
-<li><strong>全程</strong> — 十条铁律作为创作底线检查，反悬浮、反桥段思维。</li>
+<li><strong>先立人</strong> — 用<wbr>「人物塑造法」给<wbr>主要<wbr>角色<wbr>建&quot;<wbr>根&quot;<wbr>和<wbr>内部<wbr>矛盾，<wbr>反&quot;<wbr>工具人&quot;。</li>
+<li><strong>画关系</strong> — 关系<wbr>网络<wbr>先于<wbr>情节；<wbr>关系<wbr>是<wbr>发动<wbr>机。</li>
+<li><strong>写场景</strong> — 每场<wbr>先定<wbr>&quot;戏<wbr>眼&quot;，<wbr>守住<wbr>&quot;<wbr>每场<wbr>有<wbr>转变&quot;，<wbr>注意节奏呼吸<wbr>感。</li>
+<li><strong>抠<wbr>对白</strong> — 零废话、<wbr>有<wbr>辨识度、<wbr>潜台词<wbr>优先。</li>
+<li><strong>全程</strong> — 十条<wbr>铁律<wbr>作为<wbr>创作<wbr>底线<wbr>检查，<wbr>反悬浮、<wbr>反桥段<wbr>思维。</li>
 </ol>
 </article>
       <aside class="attribution" aria-label="出处">
   <dl>
-    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-songfangjin/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-songfangjin/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的<wbr>改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
   </dl>
-  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/writer-songfangjin" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
+  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/writer-songfangjin" target="_blank" rel="noreferrer">在 GitHub 看<wbr>原文件 ↗</a>
   
 </aside>
     </div>
@@ -684,7 +684,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同组<wbr>的<wbr>其他<wbr>技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/writer-adaptation">
@@ -692,7 +692,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>改编顾问</h3>
       
-      <p class="card-text">改编顾问——原著分析 / 改编策略 / 戏剧点提炼 / 结构映射 / 人物迁移。Nomi 创作区把小说/原著改编成剧本时参考。</p>
+      <p class="card-text">改编顾问——<wbr>原著分析 / 改编策略 / 戏剧点<wbr>提炼 / 结构<wbr>映射 / 人物迁移。<wbr>Nomi 创作<wbr>区<wbr>把<wbr>小说/<wbr>原著<wbr>改编<wbr>成剧本<wbr>时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -703,9 +703,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/writer-behavior-psychology">
     <div class="card-media"><img src="/assets/library/writer-behavior-psychology-640.webp" alt="角色行为心理" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>角色行为心理</h3>
+      <h3>角色<wbr>行为<wbr>心理</h3>
       
-      <p class="card-text">行为心理学编剧工具——把认知失调 / 依恋理论 / 防御机制 / 微表情等心理学工具转化为角色行为设计与观众心理操控。Nomi 创作区设计角色行为/心理转折时参考。</p>
+      <p class="card-text">行为<wbr>心理学<wbr>编剧工具——<wbr>把<wbr>认知<wbr>失调 / 依恋理论 / 防御机制 / 微表情<wbr>等心理学工具<wbr>转化为<wbr>角色<wbr>行为<wbr>设计<wbr>与<wbr>观众心理操控。<wbr>Nomi 创作<wbr>区<wbr>设计角色<wbr>行为<wbr>/心理<wbr>转折<wbr>时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -718,7 +718,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>对白设计</h3>
       
-      <p class="card-text">对白专家（David Mamet 方法论）——台词创作 / 潜台词设计 / 角色语言个性化 / 对白节拍分析 / 沉默设计。Nomi 创作区写剧本/对白时参考。</p>
+      <p class="card-text">对白专家<wbr>（David Mamet 方法论）——<wbr>台词<wbr>创作 / 潜台词<wbr>设计 / 角色<wbr>语言个性化 / 对白节拍分析 / 沉默<wbr>设计。<wbr>Nomi 创作<wbr>区<wbr>写剧本/<wbr>对白时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -729,9 +729,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/writer-improv">
     <div class="card-media"><img src="/assets/library/writer-improv-640.webp" alt="即兴对白" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>即兴对白</h3>
+      <h3>即兴<wbr>对白</h3>
       
-      <p class="card-text">即兴生台词——让角色在设定好的世界里即兴对戏，长出编剧预设不出的真实口语与情节；再把即兴原料按「剪水→留金→上结构→转场景」消化成可拍剧本。Nomi 创作区想要自然口语/真实关系张力时用。</p>
+      <p class="card-text">即兴生<wbr>台词——<wbr>让<wbr>角色<wbr>在<wbr>设定<wbr>好的<wbr>世界<wbr>里<wbr>即兴<wbr>对戏，<wbr>长出<wbr>编剧预设<wbr>不出<wbr>的<wbr>真实口语<wbr>与<wbr>情节；<wbr>再把<wbr>即兴<wbr>原料<wbr>按「<wbr>剪水→留金→上<wbr>结构<wbr>→<wbr>转场景」消化<wbr>成可拍<wbr>剧本。<wbr>Nomi 创作<wbr>区<wbr>想要<wbr>自然<wbr>口语/<wbr>真实关系<wbr>张力<wbr>时用。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -744,7 +744,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>创意孵化</h3>
       
-      <p class="card-text">创意孵化——在有故事骨架之前，基于 Truby 有机结构 + 宋方金人物先于情节 + Kasdan 核心信念检验，通过多轮追问帮用户从碎片里长出故事的根系（主题/人物内核/核心信念/世界）。Nomi 创作区立项初期、还没想清楚要写什么时用。</p>
+      <p class="card-text">创意孵化——<wbr>在<wbr>有故事<wbr>骨架<wbr>之前，<wbr>基于 Truby 有机结构 + 宋方<wbr>金人物先于<wbr>情节 + Kasdan 核心信念检验，<wbr>通过<wbr>多轮<wbr>追问<wbr>帮<wbr>用户<wbr>从<wbr>碎片<wbr>里<wbr>长出<wbr>故事<wbr>的<wbr>根系<wbr>（主题/人物内核/核心信念/世界）。<wbr>Nomi 创作<wbr>区立项<wbr>初期、<wbr>还没<wbr>想<wbr>清楚<wbr>要写<wbr>什么<wbr>时用。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -757,7 +757,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>小说消化</h3>
       
-      <p class="card-text">小说消化——把原著文本按 Truby/Mamet/McKee/Gilroy 方法论拆解，输出结构分析/对白范例/场景范例/叙事技法/本剧对标映射。Nomi 创作区改编或从原著取养分时参考，分层读取不必一次读完全本。</p>
+      <p class="card-text">小说消化——<wbr>把<wbr>原著<wbr>文本<wbr>按 Truby/Mamet/McKee/Gilroy 方法论<wbr>拆解，<wbr>输出<wbr>结构<wbr>分析/<wbr>对白范例/场景范例/叙事技法/本剧对<wbr>标映射。<wbr>Nomi 创作<wbr>区<wbr>改编<wbr>或<wbr>从<wbr>原著<wbr>取<wbr>养分时<wbr>参考，<wbr>分层<wbr>读取不必<wbr>一次<wbr>读<wbr>完全<wbr>本。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -768,10 +768,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -781,12 +781,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -798,23 +798,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models/agnes-image-2-1" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -536,37 +536,37 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-hero is-text-only" data-board="model.hero">
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
-      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片模型</a></li><li><span aria-current="page">Agnes Image 2.1</span></li></ol></nav>
-      <p class="mp-maker-line">图片 · Agnes AI</p>
+      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片<wbr>模型</a></li><li><span aria-current="page">Agnes Image 2.1</span></li></ol></nav>
+      <p class="mp-maker-line">图片 · Agnes AI</p>
     </div>
     <h1 class="mp-h1">Agnes Image 2.1</h1>
-    <p class="mp-lede">主打信息密度高、构图复杂的画面，档位式分辨率最高到 4K，支持文生图、改图和多图合成。</p>
-    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">4K</span><span class="mp-stat-lbl">最高清晰度</span></div></div>
+    <p class="mp-lede">主打信息<wbr>密度高、<wbr>构图<wbr>复杂<wbr>的<wbr>画面，<wbr>档位<wbr>式<wbr>分辨<wbr>率<wbr>最高到 4K，<wbr>支持<wbr>文生<wbr>图、<wbr>改图<wbr>和<wbr>多<wbr>图<wbr>合成。</p>
+    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">4K</span><span class="mp-stat-lbl"><wbr>最高<wbr>清晰度</span></div></div>
     <div class="mp-actions" data-board="model.hero-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
+      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费<wbr>下载 Nomi</a>
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
-      <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
+      <a class="mp-pill is-quiet" href="#prompts">抄<wbr>一条<wbr>提示<wbr>词</a>
     </div>
-    <p class="mp-hero-note">用你自己的 Agnes AI Key，Nomi 不加价</p>
+    <p class="mp-hero-note">用<wbr>你<wbr>自己<wbr>的 Agnes AI Key，<wbr>Nomi 不加价</p>
   </div>
   
 </section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#prompts">提示词</a><a href="#details">详细介绍</a></nav>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#prompts">提示<wbr>词</a><a href="#details"><wbr>详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="prompts" data-board="model.prompts">
   <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="mp-two-col">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
-      <ul class="mp-tips-list"><li><span class="mp-tip-lead">按结构写提示词</span><span class="mp-tip-desc">Agnes AI 建议的顺序是主体 + 场景/环境 + 风格 + 光线 + 构图 + 画质要求，一项项交代比堆形容词更管用。</span></li><li><span class="mp-tip-lead">改图时讲清楚"改哪、留哪"</span><span class="mp-tip-desc">图生图/编辑任务里，哪些要变、哪些必须保持原样，两者都要写明白，不然模型会自己判断。</span></li><li><span class="mp-tip-lead">参考图要能公开访问</span><span class="mp-tip-desc">传 URL 的话，图片链接得是公网可直接打开的，不能带需要登录才能看的权限。</span></li><li><span class="mp-tip-lead">多图合成时给每张图一个角色</span><span class="mp-tip-desc">提示词里点名每张参考图在最终画面里扮演什么，减少合成时的主次混乱。</span></li><li><span class="mp-tip-lead">档位选大不代表更合适</span><span class="mp-tip-desc">4K 档位适合印刷级素材，日常配图 1K/2K 通常已经够用，按用途选，别一律拉满。</span></li></ul>
+      <div class="mp-sec-head"><h2 id="prompts">提示<wbr>词<wbr>怎么<wbr>写</h2></div>
+      <ul class="mp-tips-list"><li><span class="mp-tip-lead">按<wbr>结构写<wbr>提示<wbr>词</span><span class="mp-tip-desc">Agnes AI 建议<wbr>的<wbr>顺序<wbr>是<wbr>主体 + 场景/环境 + 风格 + 光线 + 构图 + 画质<wbr>要求，<wbr>一项<wbr>项<wbr>交代<wbr>比堆形容词<wbr>更<wbr>管用。</span></li><li><span class="mp-tip-lead">改图<wbr>时讲<wbr>清楚<wbr>"<wbr>改哪、<wbr>留哪"</span><span class="mp-tip-desc">图<wbr>生图/<wbr>编辑任务<wbr>里，<wbr>哪些<wbr>要变、<wbr>哪些<wbr>必须<wbr>保持<wbr>原样，<wbr>两者<wbr>都要<wbr>写<wbr>明白，<wbr>不然<wbr>模型会<wbr>自己<wbr>判断。</span></li><li><span class="mp-tip-lead">参考图<wbr>要能<wbr>公开<wbr>访问</span><span class="mp-tip-desc">传 URL 的话，<wbr>图片<wbr>链<wbr>接得<wbr>是<wbr>公网<wbr>可直接<wbr>打开<wbr>的，<wbr>不能<wbr>带需要<wbr>登录<wbr>才能<wbr>看<wbr>的<wbr>权限。</span></li><li><span class="mp-tip-lead">多<wbr>图<wbr>合成<wbr>时<wbr>给<wbr>每张<wbr>图<wbr>一个<wbr>角色</span><span class="mp-tip-desc"><wbr>提示<wbr>词<wbr>里<wbr>点名<wbr>每张<wbr>参考<wbr>图<wbr>在<wbr>最终<wbr>画面<wbr>里<wbr>扮演<wbr>什么，<wbr>减少<wbr>合成时<wbr>的<wbr>主次<wbr>混乱。</span></li><li><span class="mp-tip-lead">档位<wbr>选大<wbr>不代表<wbr>更<wbr>合适</span><span class="mp-tip-desc">4K 档位<wbr>适合<wbr>印刷级素材，<wbr>日常<wbr>配图 1K/2K 通常<wbr>已经<wbr>够<wbr>用，<wbr>按用途选，<wbr>别<wbr>一律<wbr>拉满。</span></li></ul>
     </div>
     <div class="mp-col-stack">
       <div class="mp-prompt-card">
-  <p class="mp-prompt-title">可直接套用的提示词模板 <span class="mp-prompt-meta">· 文生图</span></p>
+  <p class="mp-prompt-title">可直接套用<wbr>的<wbr>提示<wbr>词模板 <span class="mp-prompt-meta">· 文生<wbr>图</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-agnes-image-2-1-1">主体：一杯冒着热气的手冲咖啡，放在木质桌面。场景：清晨窗边，柔和自然光从左侧照入。
 风格：静物摄影，浅景深。构图：主体居中偏左，右侧留白放文字。画质：清晰、细节丰富，4K。</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-agnes-image-2-1-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-agnes-image-2-1-1"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
       
@@ -575,50 +575,50 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="mp-sec" aria-labelledby="cautions"><div class="mp-caution-col is-standalone" data-board="model.cautions">
   <div class="mp-sec-head"><h2 id="cautions">要注意</h2></div>
-  <ul class="mp-caution-list"><li>非档位内的精确像素尺寸（比如 1920×1080）会被自动归到最接近的档位，不是原样输出。</li><li>参考图链接必须公网可直接访问，不支持需要鉴权才能读取的地址。</li><li>请求处理时间跟画面复杂度相关，官方建议客户端按 60–360 秒设置超时等待。</li></ul>
+  <ul class="mp-caution-list"><li>非<wbr>档位内的<wbr>精确<wbr>像<wbr>素尺寸<wbr>（比如 1920×<wbr>1080）<wbr>会<wbr>被<wbr>自动<wbr>归到<wbr>最<wbr>接近<wbr>的<wbr>档位，<wbr>不是<wbr>原样<wbr>输出。</li><li>参考图<wbr>链接<wbr>必须<wbr>公网<wbr>可直接<wbr>访问，<wbr>不支持<wbr>需要<wbr>鉴权<wbr>才能<wbr>读取<wbr>的<wbr>地址。</li><li>请求<wbr>处理<wbr>时间<wbr>跟<wbr>画面<wbr>复杂度<wbr>相关，<wbr>官方<wbr>建议<wbr>客户端按 60–360 秒设置超<wbr>时<wbr>等待。</li></ul>
 </div></section>
 <section class="mp-sec" aria-labelledby="details" data-board="model.details">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <details class="mp-details-box">
-    <summary><span id="details">详细介绍（完整参数表与使用说明）</span></summary>
+    <summary><span id="details">详细介绍<wbr>（完整<wbr>参数表<wbr>与<wbr>使用<wbr>说明）</span></summary>
     <div class="mp-details-body">
       <div>
-        <p class="spec-head">在 Nomi 里能用的能力</p>
-        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生图</span><span>改图</span></dd></div><div><dt>参考素材</dt><dd><span>参考图</span></dd></div><div><dt>清晰度</dt><dd><span>1K</span><span>2K</span><span>3K</span><span>4K</span></dd></div><div><dt>画幅</dt><dd><span>1:1</span><span>3:4</span><span>4:3</span><span>16:9</span><span>9:16</span><span>2:3</span><span>3:2</span><span>21:9</span></dd></div><div><dt>哪几家能接</dt><dd><span>Agnes AI</span></dd></div></dl>
-        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+        <p class="spec-head">在 Nomi 里<wbr>能用<wbr>的<wbr>能力</p>
+        <dl class="spec-rows"><div><dt>能<wbr>做</dt><dd><span>文生<wbr>图</span><span><wbr>改图</span></dd></div><div><dt>参考素材</dt><dd><span>参考图</span></dd></div><div><dt>清晰度</dt><dd><span>1K</span><span>2K</span><span>3K</span><span>4K</span></dd></div><div><dt>画幅</dt><dd><span>1:1</span><span>3:4</span><span>4:3</span><span>16:9</span><span>9:16</span><span>2:3</span><span>3:2</span><span>21:9</span></dd></div><div><dt>哪<wbr>几家<wbr>能<wbr>接</dt><dd><span>Agnes AI</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已<wbr>接入<wbr>的<wbr>几家<wbr>取<wbr>并集；<wbr>各家<wbr>支持<wbr>的<wbr>清晰度<wbr>和<wbr>参数<wbr>不完全<wbr>一样，<wbr>以软件<wbr>里<wbr>模型框<wbr>显示<wbr>的<wbr>为准。</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="新在哪">新在哪</h2>
+          <h2 id="新在哪">新<wbr>在<wbr>哪</h2>
 <ul>
-<li><strong>专门优化信息密度高的图</strong>：Agnes AI 说这版比 2.0 更适合处理复杂构图、细节多的画面，比如海报、图表类图片。</li>
-<li><strong>改成&quot;档位 + 比例&quot;选分辨率</strong>：不用再填具体像素宽高，直接选 1K/2K/3K/4K 档位加 8 种比例（1:1、3:4、4:3、16:9、9:16、2:3、3:2、21:9），2.0 版本还是按具体像素尺寸填。</li>
-<li><strong>改图时构图保留得更好</strong>：图生图、局部编辑时，原图的构图更容易保住，不会改完就走样。</li>
-<li><strong>支持多图合成</strong>：不止能改一张图，也能把多张参考图合成一张新图。</li>
+<li><strong>专门<wbr>优化<wbr>信息<wbr>密度高<wbr>的<wbr>图</strong>：<wbr>Agnes AI 说<wbr>这<wbr>版比 2.0 更<wbr>适合<wbr>处理复杂<wbr>构图、<wbr>细节多<wbr>的<wbr>画面，<wbr>比如<wbr>海报、<wbr>图表类<wbr>图片。</li>
+<li><strong>改成&quot;档位 + 比例&quot;选分辨率</strong>：<wbr>不用<wbr>再<wbr>填具体像<wbr>素<wbr>宽高，<wbr>直接选 1K/2K/3K/4K 档位加 8 种<wbr>比例<wbr>（1:1、<wbr>3:<wbr>4、<wbr>4:3、<wbr>16<wbr>:9、<wbr>9:<wbr>16、<wbr>2:3、<wbr>3:<wbr>2、<wbr>21:<wbr>9），<wbr>2.0 版本<wbr>还是<wbr>按具体像<wbr>素尺寸填。</li>
+<li><strong>改图<wbr>时构图<wbr>保留<wbr>得<wbr>更好</strong>：<wbr>图<wbr>生图、<wbr>局部<wbr>编辑<wbr>时，<wbr>原图<wbr>的<wbr>构图<wbr>更容易<wbr>保住，<wbr>不会<wbr>改完<wbr>就走样。</li>
+<li><strong>支持<wbr>多<wbr>图<wbr>合成</strong>：<wbr>不止<wbr>能<wbr>改一张<wbr>图，<wbr>也能<wbr>把<wbr>多张<wbr>参考<wbr>图<wbr>合成<wbr>一张<wbr>新图。</li>
 </ul>
-<h2 id="适合做什么">适合做什么</h2>
+<h2 id="适合做什么">适合<wbr>做<wbr>什么</h2>
 <ul>
-<li>信息密度高的图：海报、信息图、排版复杂的营销素材。</li>
-<li>改图但想保留原构图：比如只换风格、不改布局的场景。</li>
-<li>多图合成：把几张素材拼成一张新画面。</li>
+<li>信息<wbr>密度高<wbr>的<wbr>图：<wbr>海报、<wbr>信息图、<wbr>排版<wbr>复杂<wbr>的<wbr>营销<wbr>素材。</li>
+<li>改图<wbr>但<wbr>想<wbr>保留<wbr>原构图：<wbr>比如只<wbr>换<wbr>风格、<wbr>不改<wbr>布局<wbr>的<wbr>场景。</li>
+<li>多<wbr>图<wbr>合成：<wbr>把<wbr>几张<wbr>素材拼成<wbr>一张<wbr>新<wbr>画面。</li>
 </ul>
-<h2 id="提示词要点">提示词要点</h2>
+<h2 id="提示词要点">提示<wbr>词<wbr>要点</h2>
 <ul>
-<li><strong>按结构写提示词</strong>：Agnes AI 建议的顺序是主体 + 场景/环境 + 风格 + 光线 + 构图 + 画质要求，一项项交代比堆形容词更管用。</li>
-<li><strong>改图时讲清楚&quot;改哪、留哪&quot;</strong>：图生图/编辑任务里，哪些要变、哪些必须保持原样，两者都要写明白，不然模型会自己判断。</li>
-<li><strong>参考图要能公开访问</strong>：传 URL 的话，图片链接得是公网可直接打开的，不能带需要登录才能看的权限。</li>
-<li><strong>多图合成时给每张图一个角色</strong>：提示词里点名每张参考图在最终画面里扮演什么，减少合成时的主次混乱。</li>
-<li><strong>档位选大不代表更合适</strong>：4K 档位适合印刷级素材，日常配图 1K/2K 通常已经够用，按用途选，别一律拉满。</li>
+<li><strong>按<wbr>结构写<wbr>提示<wbr>词</strong>：<wbr>Agnes AI 建议<wbr>的<wbr>顺序<wbr>是<wbr>主体 + 场景/环境 + 风格 + 光线 + 构图 + 画质<wbr>要求，<wbr>一项<wbr>项<wbr>交代<wbr>比堆形容词<wbr>更<wbr>管用。</li>
+<li><strong>改图<wbr>时讲<wbr>清楚<wbr>&quot;<wbr>改哪、<wbr>留哪&quot;</strong>：<wbr>图生图/<wbr>编辑任务<wbr>里，<wbr>哪些<wbr>要变、<wbr>哪些<wbr>必须<wbr>保持<wbr>原样，<wbr>两者<wbr>都要<wbr>写<wbr>明白，<wbr>不然<wbr>模型会<wbr>自己<wbr>判断。</li>
+<li><strong>参考图<wbr>要能<wbr>公开<wbr>访问</strong>：<wbr>传 URL 的话，<wbr>图片<wbr>链<wbr>接得<wbr>是<wbr>公网<wbr>可直接<wbr>打开<wbr>的，<wbr>不能<wbr>带需要<wbr>登录<wbr>才能<wbr>看<wbr>的<wbr>权限。</li>
+<li><strong>多<wbr>图<wbr>合成<wbr>时<wbr>给<wbr>每张<wbr>图<wbr>一个<wbr>角色</strong>：<wbr>提示<wbr>词<wbr>里<wbr>点名<wbr>每张<wbr>参考<wbr>图<wbr>在<wbr>最终<wbr>画面<wbr>里<wbr>扮演<wbr>什么，<wbr>减少<wbr>合成时<wbr>的<wbr>主次<wbr>混乱。</li>
+<li><strong>档位<wbr>选大<wbr>不代表<wbr>更<wbr>合适</strong>：<wbr>4K 档位<wbr>适合<wbr>印刷级素材，<wbr>日常<wbr>配图 1K/2K 通常<wbr>已经<wbr>够<wbr>用，<wbr>按用途选，<wbr>别<wbr>一律<wbr>拉满。</li>
 </ul>
 <pre><code class="language-text">主体：一杯冒着热气的手冲咖啡，放在木质桌面。场景：清晨窗边，柔和自然光从左侧照入。
 风格：静物摄影，浅景深。构图：主体居中偏左，右侧留白放文字。画质：清晰、细节丰富，4K。
 </code></pre>
 <h2 id="已知限制">已知限制</h2>
 <ul>
-<li>非档位内的精确像素尺寸（比如 1920×1080）会被自动归到最接近的档位，不是原样输出。</li>
-<li>参考图链接必须公网可直接访问，不支持需要鉴权才能读取的地址。</li>
-<li>请求处理时间跟画面复杂度相关，官方建议客户端按 60–360 秒设置超时等待。</li>
+<li>非<wbr>档位内的<wbr>精确<wbr>像<wbr>素尺寸<wbr>（比如 1920×<wbr>1080）<wbr>会<wbr>被<wbr>自动<wbr>归到<wbr>最<wbr>接近<wbr>的<wbr>档位，<wbr>不是<wbr>原样<wbr>输出。</li>
+<li>参考图<wbr>链接<wbr>必须<wbr>公网<wbr>可直接<wbr>访问，<wbr>不支持<wbr>需要<wbr>鉴权<wbr>才能<wbr>读取<wbr>的<wbr>地址。</li>
+<li>请求<wbr>处理<wbr>时间<wbr>跟<wbr>画面<wbr>复杂度<wbr>相关，<wbr>官方<wbr>建议<wbr>客户端按 60–360 秒设置超<wbr>时<wbr>等待。</li>
 </ul>
 
         </article>
@@ -630,8 +630,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
   <div class="mp-band-inner">
     <div class="mp-band-copy">
-      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里用 Agnes Image 2.1 做一条片子</h2>
-      <p class="mp-band-sub">下载 → 填 Agnes AI Key → 在画布里选 Agnes Image 2.1。开源，不收订阅费。</p>
+      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里<wbr>用 Agnes Image 2.1 做<wbr>一条<wbr>片子</h2>
+      <p class="mp-band-sub">下载 → 填 Agnes AI Key → 在<wbr>画布<wbr>里<wbr>选 Agnes Image 2.1。<wbr>开源，<wbr>不收订阅费。</p>
     </div>
     <div class="mp-band-actions">
       <a class="mp-pill is-primary" data-download-nomi href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 macOS 版</a>
@@ -639,10 +639,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-09-28）：<a href="https://agnes-ai.com/doc/agnes-image-21-flash" target="_blank" rel="noreferrer">Agnes Image 2.1 Flash 官方文档（Agnes AI）</a> · <a href="https://wiki.agnes-ai.com/en/docs/agnes-image-21-flash" target="_blank" rel="noreferrer">Agnes Image 2.1 Flash - Overview（Agnes-Ai Docs 官方文档）</a> · <a href="https://agnes-ai.com/en/docs/agnes-image-20-flash" target="_blank" rel="noreferrer">Agnes Image 2.0 Flash 官方文档（Agnes AI，用于对照 2.1 的差异）</a> · <a href="https://github.com/AgnesAI-Labs/AgnesAI-Models" target="_blank" rel="noreferrer">AgnesAI-Models 官方模型目录（GitHub，AgnesAI-Labs）</a>。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处<wbr>（核对于 2026-09-28）：<a href="https://agnes-ai.com/doc/agnes-image-21-flash" target="_blank" rel="noreferrer"><wbr>Agnes Image 2.1 Flash 官方文档<wbr>（Agnes AI）</a> · <a href="https://wiki.agnes-ai.com/en/docs/agnes-image-21-flash" target="_blank" rel="noreferrer">Agnes Image 2.1 Flash - Overview（Agnes-Ai Docs 官方文档）</a> · <a href="https://agnes-ai.com/en/docs/agnes-image-20-flash" target="_blank" rel="noreferrer">Agnes Image 2.0 Flash 官方文档<wbr>（Agnes AI，<wbr>用于<wbr>对照 2.1 的<wbr>差异）</a> · <a href="https://github.com/AgnesAI-Labs/AgnesAI-Models" target="_blank" rel="noreferrer">AgnesAI-Models 官方模型<wbr>目录<wbr>（GitHub，<wbr>AgnesAI-Labs）</a>。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
-  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>
+  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费<wbr>下载</a>
   <a class="mp-phone-gh" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
 </div>
 </main>
@@ -652,12 +652,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -669,23 +669,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

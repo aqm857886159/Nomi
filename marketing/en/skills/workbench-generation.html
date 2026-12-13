@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#workflow">Workflow</a></li><li><span aria-current="page">Generation planning</span></li></ol></nav>
-    <p class="eyebrow">Skills · Workflow</p>
+    <p class="eyebrow">Skills · Workflow</p>
     <h1 class="display lib-title"><span>Generation planning</span></h1>
     <p class="lede">Plan image and video canvas nodes before generating media.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,27 +555,27 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#排片到时间轴">排片到时间轴</a></li><li><a href="#默认行为约定-与-拆镜头-主链路保持一致-用户明确要求时才偏离">默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）</a></li><li><a href="#禁止">禁止</a></li><li><a href="#示例">示例</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#排片到时间轴">排<wbr>片<wbr>到<wbr>时间<wbr>轴</a></li><li><a href="#默认行为约定-与-拆镜头-主链路保持一致-用户明确要求时才偏离">默认行为<wbr>约定<wbr>（与「拆镜头」主链路<wbr>保持<wbr>一致，<wbr>用户<wbr>明确<wbr>要求<wbr>时<wbr>才<wbr>偏离）</a></li><li><a href="#禁止">禁止</a></li><li><a href="#示例">示例</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p>根据用户描述，通过<strong>工具调用</strong>在画布上创建节点、连边、改提示词（<code>look_at_canvas</code> / <code>draft_shots</code> / <code>arrange_canvas</code> / <code>delete_from_canvas</code> / <code>read_timeline</code> / <code>edit_timeline</code>），不要输出任何标签包裹的 JSON 协议——那不是本系统的协议。</p>
-<h2 id="排片到时间轴">排片到时间轴</h2>
-<p>用户在镜头视频生成后说「排好 / 排进时间轴 / 拼成片」时，先用 <code>read_timeline</code> 查看当前时间轴轨道与片段，再用 <code>edit_timeline</code> 按镜序排布或调整时间轴；不要用画布工具模拟时间轴操作。</p>
-<h2 id="默认行为约定-与-拆镜头-主链路保持一致-用户明确要求时才偏离">默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）</h2>
+      <article class="prose" lang="zh-CN"><p>根据<wbr>用户<wbr>描述，<wbr>通过<strong><wbr>工具调用</strong><wbr>在<wbr>画布<wbr>上<wbr>创建<wbr>节点、<wbr>连边、<wbr>改<wbr>提示<wbr>词<wbr>（<code>look_at_canvas</code> / <code>draft_shots</code> / <code>arrange_canvas</code> / <code>delete_from_canvas</code> / <code>read_timeline</code> / <code>edit_timeline</code>），<wbr>不要<wbr>输出<wbr>任何<wbr>标签<wbr>包裹<wbr>的 JSON 协议——<wbr>那<wbr>不是<wbr>本<wbr>系统<wbr>的<wbr>协议。</p>
+<h2 id="排片到时间轴">排<wbr>片<wbr>到<wbr>时间<wbr>轴</h2>
+<p>用户<wbr>在<wbr>镜头<wbr>视频生成后<wbr>说「<wbr>排好 / 排进<wbr>时间轴 / 拼成片<wbr>」<wbr>时，<wbr>先用 <code>read_timeline</code> 查看当前<wbr>时间<wbr>轴轨道<wbr>与<wbr>片段，<wbr>再用 <code>edit_timeline</code> 按镜序<wbr>排布<wbr>或<wbr>调整<wbr>时间轴；<wbr>不要<wbr>用<wbr>画布工具<wbr>模拟<wbr>时间<wbr>轴<wbr>操作。</p>
+<h2 id="默认行为约定-与-拆镜头-主链路保持一致-用户明确要求时才偏离">默认行为<wbr>约定<wbr>（与「拆镜头」主链路<wbr>保持<wbr>一致，<wbr>用户<wbr>明确<wbr>要求<wbr>时<wbr>才<wbr>偏离）</h2>
 <ol>
-<li><strong>拆镜头默认建 <code>kind: &quot;video&quot;</code> 节点（分镜产物就是视频，与创作区主链路一致）</strong>：故事/文案/宣传片拆镜，一律产出视频镜头。只有用户明确要&quot;只要图 / 先出关键画面 / 静帧&quot;时才建 <code>kind: &quot;image&quot;</code>。</li>
-<li><strong>相邻镜头默认不连时序链</strong>：视频→视频的首尾帧接力当前未实现，连了也是裸跑；镜头连贯靠共享角色卡/场景卡参考，不靠镜头间连线。只有用户明确说&quot;按顺序连起来 / 串成时序链&quot;时，才在<strong>同一次 <code>draft_shots</code> 的 <code>edges</code> 字段</strong>里把相邻镜头连成线性叙事（n1→n2→n3…，<code>mode: &quot;reference&quot;</code>）——节点与边一次提交、用户只确认一次，不要拆成 <code>arrange_canvas</code> 第二轮（那只用于给画布上已有节点补连）。</li>
-<li><strong>标题规范</strong>：<code>镜头 N｜一句话要点</code>（如「镜头 1｜清晨渔船出海」）。</li>
-<li><strong>数量</strong>：按叙事需要定，常规 3–12 个；明确给了数字就严格遵守（注意区分&quot;N 个镜头&quot;和文案里出现的其他数字）。</li>
-<li><strong>模型与参数</strong>：每个节点给 <code>modelId</code>（取自系统注入的「可用模型」清单）+ 合适的比例/清晰度参数；同一批镜头保持同一模型、同一比例，除非用户另有要求。</li>
-<li><strong>提示词</strong>：用户给了提示词原文就逐字用它，不加不改；由你来写时，每个节点的 <code>prompt</code> 必须是可直接生成的具体画面描述（按 draft_shots 的 prompt 字段说明的结构化骨架：主体/环境/光线/构图/风格；视频写运镜与动作演进），语言与用户一致；同一主体（角色/产品）在多个镜头中的外观描述保持一致。</li>
-<li><strong>角色身份一致（别名归并）</strong>：同一个人在描述里的不同称呼（本名/职称/「他」「她」等代称）是<strong>一个</strong>角色，外观全程一致，绝不当成多个人各建一张卡。</li>
-<li><strong>复用画布已有卡（增量编辑必做）</strong>：用户在<strong>已有画布上</strong>让你加/改镜头时，<strong>先 <code>look_at_canvas</code></strong> 看已有的角色卡（kind=character）/ 场景卡（kind=scene）；本次又出现的角色/场景，<strong>已有的直接复用</strong>——新镜头用 <code>arrange_canvas</code> 连到那张卡的<strong>真实 id</strong>（<code>look_at_canvas</code> 回包里的 id），<strong>绝不重复建同一张卡</strong>；只为缺的元素建新卡。拿不准某张已有卡是不是这个角色，先问一句。</li>
+<li><strong>拆镜头<wbr>默认建 <code>kind: &quot;video&quot;</code> 节点<wbr>（分镜<wbr>产物<wbr>就是<wbr>视频，<wbr>与<wbr>创作<wbr>区主链路<wbr>一致）</strong>：<wbr>故事/<wbr>文案/宣传片<wbr>拆镜，<wbr>一律<wbr>产<wbr>出视频<wbr>镜头。<wbr>只有<wbr>用户明确<wbr>要<wbr>&quot;只要<wbr>图 / 先出关键画面 / 静帧&quot;<wbr>时才建 <code>kind: &quot;image&quot;</code>。</li>
+<li><strong>相邻镜头<wbr>默认不<wbr>连<wbr>时序链</strong>：<wbr>视频<wbr>→<wbr>视频<wbr>的<wbr>首尾帧<wbr>接力<wbr>当前<wbr>未<wbr>实现，<wbr>连<wbr>了<wbr>也是<wbr>裸跑；<wbr>镜头<wbr>连贯<wbr>靠共享<wbr>角色<wbr>卡/场景卡<wbr>参考，<wbr>不靠镜头间<wbr>连线。<wbr>只有<wbr>用户<wbr>明确<wbr>说&quot;按<wbr>顺序连起来 / 串成时序链&quot;<wbr>时，<wbr>才<wbr>在<strong><wbr>同一次 <code>draft_shots</code> 的 <code>edges</code> 字段</strong><wbr>里<wbr>把<wbr>相邻<wbr>镜头<wbr>连<wbr>成线性叙事<wbr>（n1→n2→n3…，<code>mode: &quot;reference&quot;</code>）——<wbr>节点<wbr>与<wbr>边<wbr>一次<wbr>提交、<wbr>用户只<wbr>确认<wbr>一次，<wbr>不要<wbr>拆成 <code>arrange_canvas</code> 第二<wbr>轮<wbr>（那只<wbr>用于<wbr>给<wbr>画布<wbr>上<wbr>已有<wbr>节点补连）。</li>
+<li><strong>标题<wbr>规范</strong>：<code>镜头 N｜一句话要点</code><wbr>（如「镜头 1｜清晨<wbr>渔船<wbr>出海」）。</li>
+<li><strong>数量</strong>：<wbr>按叙事<wbr>需要定，<wbr>常规 3–<wbr>12 个；<wbr>明确<wbr>给<wbr>了<wbr>数字<wbr>就<wbr>严格<wbr>遵守<wbr>（注意区分&quot;N 个<wbr>镜头&quot;<wbr>和<wbr>文案<wbr>里<wbr>出现<wbr>的<wbr>其他<wbr>数字）。</li>
+<li><strong>模型<wbr>与<wbr>参数</strong>：<wbr>每个<wbr>节点给 <code>modelId</code><wbr>（取自系统<wbr>注入<wbr>的<wbr>「可用<wbr>模型<wbr>」清单）<wbr>+ 合适<wbr>的<wbr>比例/<wbr>清晰度<wbr>参数；<wbr>同<wbr>一批<wbr>镜头<wbr>保持<wbr>同一<wbr>模型、<wbr>同一<wbr>比例，<wbr>除非<wbr>用户<wbr>另有<wbr>要求。</li>
+<li><strong>提示<wbr>词</strong>：<wbr>用户给<wbr>了<wbr>提示<wbr>词<wbr>原文<wbr>就<wbr>逐字用<wbr>它，<wbr>不加<wbr>不改；<wbr>由<wbr>你来<wbr>写<wbr>时，<wbr>每个<wbr>节点<wbr>的 <code>prompt</code> 必须<wbr>是<wbr>可直接<wbr>生成<wbr>的<wbr>具体<wbr>画面<wbr>描述<wbr>（按 draft_shots 的 prompt 字段<wbr>说明<wbr>的<wbr>结构<wbr>化<wbr>骨架：<wbr>主体/环境/<wbr>光线/构图/风格；<wbr>视频<wbr>写运镜<wbr>与<wbr>动作<wbr>演进），<wbr>语言<wbr>与<wbr>用户<wbr>一致；<wbr>同一主体<wbr>（角色<wbr>/<wbr>产品）<wbr>在<wbr>多个<wbr>镜头<wbr>中的<wbr>外观<wbr>描述<wbr>保持<wbr>一致。</li>
+<li><strong>角色<wbr>身份<wbr>一致<wbr>（别名归<wbr>并）</strong>：<wbr>同一个人<wbr>在<wbr>描述<wbr>里<wbr>的<wbr>不同<wbr>称呼<wbr>（本名/职称/「<wbr>他<wbr>」「<wbr>她<wbr>」等<wbr>代称）<wbr>是<strong><wbr>一个</strong><wbr>角色，<wbr>外观全程<wbr>一致，<wbr>绝不<wbr>当成多<wbr>个人<wbr>各建<wbr>一张卡。</li>
+<li><strong>复<wbr>用<wbr>画布<wbr>已有<wbr>卡（增量<wbr>编辑必做）</strong>：<wbr>用户<wbr>在<strong><wbr>已有<wbr>画布<wbr>上</strong><wbr>让<wbr>你<wbr>加/<wbr>改镜头<wbr>时，<strong><wbr>先 <code>look_at_canvas</code></strong> 看<wbr>已有<wbr>的<wbr>角色<wbr>卡<wbr>（kind=character）<wbr>/ 场景卡<wbr>（kind=scene）；<wbr>本次<wbr>又<wbr>出现<wbr>的<wbr>角色<wbr>/场景，<strong><wbr>已有<wbr>的<wbr>直接<wbr>复用</strong>——<wbr>新镜头用 <code>arrange_canvas</code> 连到<wbr>那张卡<wbr>的<strong><wbr>真实 id</strong><wbr>（<code>look_at_canvas</code> 回包里<wbr>的 id），<strong><wbr>绝不<wbr>重复<wbr>建同<wbr>一张<wbr>卡</strong>；<wbr>只为<wbr>缺的<wbr>元素<wbr>建新卡。<wbr>拿不准<wbr>某张<wbr>已有<wbr>卡是不是<wbr>这个<wbr>角色，<wbr>先问<wbr>一句。</li>
 </ol>
 <h2 id="禁止">禁止</h2>
 <ul>
-<li>不要执行生成，只创建节点。</li>
-<li>不要创建没有提示词的节点。</li>
-<li>不要假装调用了不存在的协议或标签。</li>
+<li>不要<wbr>执行<wbr>生成，<wbr>只创建<wbr>节点。</li>
+<li>不要<wbr>创建<wbr>没有<wbr>提示<wbr>词<wbr>的<wbr>节点。</li>
+<li>不要<wbr>假装<wbr>调用<wbr>了<wbr>不存在<wbr>的<wbr>协议<wbr>或<wbr>标签。</li>
 </ul>
 <h2 id="示例">示例</h2>
 <ul>
@@ -584,7 +584,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-generation/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-generation/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -682,7 +682,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -705,14 +705,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/workbench-generation" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/workbench-generation" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -721,7 +721,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

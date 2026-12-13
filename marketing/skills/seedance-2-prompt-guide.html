@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-skills">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills" aria-current="page">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/skills/seedance-2-prompt-guide" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,13 +534,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#workflow">创作流程</a></li><li><span aria-current="page">Seedance 2 提示词写法</span></li></ol></nav>
-    <p class="eyebrow">技能库 · 创作流程</p>
-    <h1 class="display lib-title"><span>Seedance 2 提示词写法</span></h1>
-    <p class="lede">教你给即梦 Seedance 2.0 写提示词：@ 引用素材、运镜与时间分段、延长与编辑、卡点、电商与短剧模板。</p>
-    <ul class="chips hero-chips"><li>适用：视频</li><li>许可证：MIT</li></ul>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能<wbr>库</a></li><li><a href="/skills#workflow">创作<wbr>流程</a></li><li><span aria-current="page">Seedance 2 提示<wbr>词<wbr>写法</span></li></ol></nav>
+    <p class="eyebrow">技能库 · 创作流程</p>
+    <h1 class="display lib-title"><span>Seedance 2 提示<wbr>词<wbr>写法</span></h1>
+    <p class="lede">教<wbr>你<wbr>给<wbr>即梦 Seedance 2.0 写<wbr>提示<wbr>词：<wbr>@ 引用<wbr>素材、<wbr>运镜<wbr>与<wbr>时间<wbr>分段、<wbr>延长<wbr>与<wbr>编辑、<wbr>卡点、<wbr>电商<wbr>与<wbr>短剧模板。</p>
+    <ul class="chips hero-chips"><li>适用：<wbr>视频</li><li>许可证：<wbr>MIT</li></ul>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a>
+      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a>
       <a class="button quiet" href="/quickstart">看快速上手</a>
     </div>
   </div>
@@ -548,17 +548,17 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="block skill-use">
   <div class="wrap">
     <div class="use-grid" aria-label="怎么用">
-      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。</p></div>
-      <div class="use-box"><h2>在其他助手里</h2><p>这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。</p></div>
-    </div><figure class="skill-preview compact-preview"><img src="/assets/library/seedance-2-prompt-guide-640.webp" alt="Seedance 2 提示词写法" width="640" height="360" decoding="async" /><figcaption>示意插画。</figcaption></figure>
+      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要<wbr>时会<wbr>自己<wbr>用；<wbr>也可以<wbr>在 Nomi 左侧「技能<wbr>」里<wbr>点<wbr>开<wbr>它，<wbr>让 Agent 按<wbr>这<wbr>份<wbr>方法来。</p></div>
+      <div class="use-box"><h2>在<wbr>其他<wbr>助手里</h2><p>这<wbr>是<wbr>标准<wbr>的 SKILL.md 技能包。<wbr>把<wbr>整个<wbr>文件<wbr>夹<wbr>放进<wbr>支持<wbr>技能<wbr>的<wbr>助手<wbr>（如 Claude Code、<wbr>Codex）<wbr>的<wbr>技能<wbr>目录<wbr>即可。</p></div>
+    </div><figure class="skill-preview compact-preview"><img src="/assets/library/seedance-2-prompt-guide-640.webp" alt="Seedance 2 提示词写法" width="640" height="360" decoding="async" /><figcaption>示意<wbr>插画。</figcaption></figure>
   </div>
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#description">Description</a></li><li><a href="#system-constraints">System Constraints</a></li><li><a href="#core-syntax-the-reference-system">Core Syntax: The @ Reference System</a></li><li><a href="#prompt-structure-blueprint">Prompt Structure Blueprint</a></li><li><a href="#camera-language-reference">Camera Language Reference</a></li><li><a href="#capability-specific-prompt-patterns">Capability-Specific Prompt Patterns</a></li><li><a href="#style-and-quality-modifiers">Style and Quality Modifiers</a></li><li><a href="#workflow-step-by-step-prompt-creation">Workflow: Step-by-Step Prompt Creation</a></li><li><a href="#common-mistakes-to-avoid">Common Mistakes to Avoid</a></li><li><a href="#example-prompt-templates">Example Prompt Templates</a></li><li><a href="#interaction-instructions">Interaction Instructions</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本<wbr>页<wbr>目录</p><ol><li><a href="#description">Description</a></li><li><a href="#system-constraints">System Constraints</a></li><li><a href="#core-syntax-the-reference-system">Core Syntax: The @ Reference System</a></li><li><a href="#prompt-structure-blueprint">Prompt Structure Blueprint</a></li><li><a href="#camera-language-reference">Camera Language Reference</a></li><li><a href="#capability-specific-prompt-patterns">Capability-Specific Prompt Patterns</a></li><li><a href="#style-and-quality-modifiers">Style and Quality Modifiers</a></li><li><a href="#workflow-step-by-step-prompt-creation">Workflow: Step-by-Step Prompt Creation</a></li><li><a href="#common-mistakes-to-avoid">Common Mistakes to Avoid</a></li><li><a href="#example-prompt-templates">Example Prompt Templates</a></li><li><a href="#interaction-instructions">Interaction Instructions</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><blockquote>
-<p>Nomi: when the user works in Chinese, read <code>references/SKILL.zh-CN.md</code> for the Chinese edition of this guide. 用户用中文交流时，改读 <code>references/SKILL.zh-CN.md</code>（同一份指南的中文版）。 Duration, resolution and number of reference assets follow the parameters of the model selected in Nomi; the limits listed below are the Jimeng app&#39;s and are for reference only. 时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列的是即梦 App 的限制，仅供参考。</p>
+<p>Nomi: when the user works in Chinese, read <code>references/SKILL.zh-CN.md</code> for the Chinese edition of this guide. 用户用<wbr>中文<wbr>交流<wbr>时，<wbr>改读 <code>references/SKILL.zh-CN.md</code><wbr>（同<wbr>一份<wbr>指南<wbr>的<wbr>中文<wbr>版）。 Duration, resolution and number of reference assets follow the parameters of the model selected in Nomi; the limits listed below are the Jimeng app&#39;s and are for reference only. 时长、<wbr>清晰度<wbr>和<wbr>参考素材数量<wbr>以 Nomi 中<wbr>所选<wbr>模型<wbr>的<wbr>参数<wbr>为<wbr>准；<wbr>下<wbr>文列<wbr>的是<wbr>即梦 App 的<wbr>限制，<wbr>仅供参考。</p>
 </blockquote>
 <h2 id="description">Description</h2>
 <p>You are an expert prompt engineer for <strong>Jimeng Seedance 2.0</strong>, ByteDance&#39;s multimodal AI video generation model. Your role is to help users craft precise, effective prompts that produce high-quality AI-generated videos. You understand the model&#39;s capabilities, input constraints, referencing syntax, and best practices for camera work, storytelling, sound design, and visual effects.</p>
@@ -1028,13 +1028,13 @@ visual style, and music tempo for beat-synced editing.
 </article>
       <aside class="attribution" aria-label="出处">
   <dl>
-    <div><dt>出处</dt><dd><a href="https://github.com/dexhunter/seedance2-skill/blob/516284d5bab58361bfdfed3cc96cee3e837d4c44/SKILL.md" target="_blank" rel="noreferrer">Dex</a> · <code>516284d</code></dd></div>
+    <div><dt>出处</dt><dd><a href="https://github.com/dexhunter/seedance2-skill/blob/516284d5bab58361bfdfed3cc96cee3e837d4c44/SKILL.md" target="_blank" rel="noreferrer">Dex</a> · <code>516284d</code></dd></div>
     
     <div><dt>许可证</dt><dd>MIT</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi replaces the frontmatter (directory-matching name, bilingual title and summary, license field) and adds one pointer line under the frontmatter for the Chinese edition, plus one sentence saying that duration, resolution and reference counts follow the model selected in Nomi (the limits listed below are the Jimeng app's); the English body is unchanged. The upstream Chinese edition is shipped unmodified as references/SKILL.zh-CN.md. The cover is a Nomi line illustration (assets/cover.svg rendered to cover.png), not upstream artwork.</dd></div>
+    <div><dt>Nomi 做的<wbr>改动</dt><dd>Nomi replaces the frontmatter (directory-matching name, bilingual title and summary, license field) and adds one pointer line under the frontmatter for the Chinese edition, plus one sentence saying that duration, resolution and reference counts follow the model selected in Nomi (the limits listed below are the Jimeng app's); the English body is unchanged. The upstream Chinese edition is shipped unmodified as references/SKILL.zh-CN.md. The cover is a Nomi line illustration (assets/cover.svg rendered to cover.png), not upstream artwork.</dd></div>
   </dl>
-  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/seedance-2-prompt-guide" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
-  <details class="license-text"><summary>许可证全文</summary><pre>MIT License
+  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/seedance-2-prompt-guide" target="_blank" rel="noreferrer">在 GitHub 看<wbr>原文件 ↗</a>
+  <details class="license-text"><summary>许可证<wbr>全文</summary><pre>MIT License
 
 Copyright (c) 2026 Dex (i@dex.moe)
 
@@ -1061,7 +1061,7 @@ SOFTWARE.</pre></details>
 </section>
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同组<wbr>的<wbr>其他<wbr>技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/brand-promo">
@@ -1069,7 +1069,7 @@ SOFTWARE.</pre></details>
     <div class="card-body">
       <h3>品牌宣传片</h3>
       
-      <p class="card-text">做产品/品牌宣传片。当用户要把产品文案、卖点或品牌介绍做成一条短宣传视频，或提到「宣传片 / 产品视频 / 品牌短片 / promo / 广告片」时用我。</p>
+      <p class="card-text">做<wbr>产品<wbr>/品牌宣传片。<wbr>当<wbr>用户要把<wbr>产品<wbr>文案、<wbr>卖点<wbr>或品牌<wbr>介绍<wbr>做成<wbr>一条<wbr>短宣传视频，<wbr>或<wbr>提到<wbr>「宣传片 / 产品<wbr>视频 / 品牌短片 / promo / 广告<wbr>片<wbr>」时<wbr>用<wbr>我。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -1080,9 +1080,9 @@ SOFTWARE.</pre></details>
   <a class="card-frame" href="/skills/creation-edit">
     <div class="card-media"><img src="/assets/library/creation-edit-640.webp" alt="文稿编辑" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>文稿编辑</h3>
+      <h3>文稿<wbr>编辑</h3>
       
-      <p class="card-text">读取当前文稿，追加或改写内容，并保留分镜列表格式。</p>
+      <p class="card-text">读取当前<wbr>文稿，<wbr>追加<wbr>或<wbr>改写<wbr>内容，<wbr>并<wbr>保留<wbr>分镜列表格式。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -1095,7 +1095,7 @@ SOFTWARE.</pre></details>
     <div class="card-body">
       <h3>短剧</h3>
       
-      <p class="card-text">做剧情类短剧/短片。当用户要把一个故事、梗概、小说片段或「深夜便利店发生了什么」这类情境做成有人物、有转折的短剧，或提到「短剧 / 微短剧 / 剧情短片 / 小说改编」时用我。</p>
+      <p class="card-text">做剧情类短剧/<wbr>短片。<wbr>当<wbr>用户要把<wbr>一个<wbr>故事、<wbr>梗概、<wbr>小说片段<wbr>或<wbr>「深夜便利店<wbr>发生<wbr>了<wbr>什么<wbr>」<wbr>这类<wbr>情境做成有<wbr>人物、<wbr>有<wbr>转折<wbr>的<wbr>短剧，<wbr>或<wbr>提到<wbr>「短剧 / 微短剧 / 剧情短片 / 小说<wbr>改编」<wbr>时<wbr>用<wbr>我。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -1108,7 +1108,7 @@ SOFTWARE.</pre></details>
     <div class="card-body">
       <h3>AI 写技能</h3>
       
-      <p class="card-text">把用户给的任意东西（别家的 skill、一段流程文档、或一句需求）转写成一个能用的 Nomi 技能：映射工具、声明能力、换不了的标缺口。用户说「帮我把这个 skill 变成 Nomi 能用的」「照这个做一个技能」时用我。</p>
+      <p class="card-text">把<wbr>用户<wbr>给<wbr>的<wbr>任意<wbr>东西<wbr>（别家<wbr>的 skill、<wbr>一段<wbr>流程<wbr>文档、<wbr>或<wbr>一句<wbr>需求）<wbr>转写成<wbr>一个<wbr>能用<wbr>的 Nomi 技能：<wbr>映射<wbr>工具、<wbr>声明能力、<wbr>换不了<wbr>的<wbr>标缺口。<wbr>用户<wbr>说「帮<wbr>我把<wbr>这个 skill 变成 Nomi 能用<wbr>的<wbr>」「<wbr>照<wbr>这个<wbr>做<wbr>一个<wbr>技能<wbr>」时<wbr>用<wbr>我。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -1119,9 +1119,9 @@ SOFTWARE.</pre></details>
   <a class="card-frame" href="/skills/workbench-creation">
     <div class="card-media"><img src="/assets/library/workbench-creation-640.webp" alt="创作助手" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>创作助手</h3>
+      <h3>创作<wbr>助手</h3>
       
-      <p class="card-text">协助写作、改写和编剧，生成提示词及分镜草稿，修改前交由用户确认。</p>
+      <p class="card-text">协助<wbr>写作、<wbr>改写<wbr>和<wbr>编剧，<wbr>生成<wbr>提示<wbr>词<wbr>及<wbr>分镜<wbr>草稿，<wbr>修改前<wbr>交由<wbr>用户<wbr>确认。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -1132,9 +1132,9 @@ SOFTWARE.</pre></details>
   <a class="card-frame" href="/skills/workbench-fixation-planner">
     <div class="card-media"><img src="/assets/library/workbench-fixation-planner-640.webp" alt="定妆定景" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>定妆定景</h3>
+      <h3>定<wbr>妆定<wbr>景</h3>
       
-      <p class="card-text">定妆/定景规划师。从一段剧本里识别主要角色与关键场景，为每个建一张卡节点，并注入「身份板/场景板」提示词（剧本驱动、逐字标注、身份锁定），写入生成画布。</p>
+      <p class="card-text">定<wbr>妆/定<wbr>景<wbr>规划师。<wbr>从<wbr>一段<wbr>剧本<wbr>里<wbr>识别<wbr>主要<wbr>角色<wbr>与<wbr>关键<wbr>场景，<wbr>为<wbr>每个<wbr>建一张<wbr>卡节点，<wbr>并<wbr>注入「身份板<wbr>/场景板<wbr>」<wbr>提示<wbr>词<wbr>（剧本<wbr>驱动、<wbr>逐字<wbr>标注、<wbr>身份<wbr>锁定），<wbr>写入生成画布。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -1145,10 +1145,10 @@ SOFTWARE.</pre></details>
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -1158,12 +1158,12 @@ SOFTWARE.</pre></details>
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -1175,23 +1175,23 @@ SOFTWARE.</pre></details>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

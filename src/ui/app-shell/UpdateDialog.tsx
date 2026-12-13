@@ -26,6 +26,7 @@ import {
   DesignProgress,
   ICON_TIERS,
   NomiLogoMark,
+  PhraseText,
   useOverlayEscape,
   WorkbenchButton,
 } from '../../design'
@@ -105,7 +106,7 @@ function DigestGroups({ digest }: { digest: LocaleDigest }): JSX.Element | null 
                   className="shrink-0 text-nomi-accent"
                   aria-hidden="true"
                 />
-                <span className="min-w-0 break-words">{group.heading}</span>
+                <span className="min-w-0 break-words"><PhraseText>{group.heading}</PhraseText></span>
               </h3>
             ) : null}
             {group.items.length ? (
@@ -113,7 +114,7 @@ function DigestGroups({ digest }: { digest: LocaleDigest }): JSX.Element | null 
                 {group.items.map((item) => (
                   <li key={item} className="flex items-start gap-2 text-body-sm leading-snug text-nomi-ink-80">
                     <span className="mt-[0.5em] size-1 shrink-0 rounded-full bg-nomi-ink-40" aria-hidden="true" />
-                    <span className="min-w-0 break-words">{item}</span>
+                    <span className="min-w-0 break-words"><PhraseText>{item}</PhraseText></span>
                   </li>
                 ))}
               </ul>
@@ -394,7 +395,7 @@ export function UpdateDialogCard({
               aria-hidden="true"
             />
             <p className="m-0 min-w-0 leading-relaxed">
-              {runningTasks > 0 ? t('updateReminder.dialog.running', { count: runningTasks }) : t('updateReminder.dialog.runningUnknown')}
+              <PhraseText>{runningTasks > 0 ? t('updateReminder.dialog.running', { count: runningTasks }) : t('updateReminder.dialog.runningUnknown')}</PhraseText>
             </p>
           </div>
         ) : null}

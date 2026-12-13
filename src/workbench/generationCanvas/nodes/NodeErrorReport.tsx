@@ -11,7 +11,7 @@ import { MODEL_ACCESS_ENTRY } from '../../../../electron/shared/contracts/modelA
 import { useTranslation } from 'react-i18next'
 import { IconClockSearch, IconListCheck, IconListDetails, IconRefresh, IconReplace, IconSettings, IconWand, IconX } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
-import { NomiOverflowRow, TooltipProvider, WorkbenchButton, type NomiOverflowRowGroup } from '../../../design'
+import { NomiOverflowRow, PhraseText, TooltipProvider, WorkbenchButton, type NomiOverflowRowGroup } from '../../../design'
 import { isKnownVendor } from '../../../config/knownVendors'
 import { notifyModelOptionsRefresh } from '../../../config/modelCatalogCache'
 import { getDesktopBridge } from '../../../desktop/bridge'
@@ -361,7 +361,7 @@ export function NodeErrorReport({
       <div className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'mt-2 min-h-0 flex-1 overflow-y-auto')}>
         {hint || customCallTarget ? (
           <p className="select-text cursor-text text-caption leading-relaxed text-nomi-ink-60">
-            {hint}
+            {hint ? <PhraseText>{hint}</PhraseText> : null}
             {customCallTarget ? (
               <button
                 type="button"

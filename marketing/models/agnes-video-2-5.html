@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -513,14 +513,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -528,7 +528,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models/agnes-video-2-5" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -539,53 +539,53 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
       <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#video">视频模型</a></li><li><span aria-current="page">Agnes Video 2.5</span></li></ol></nav>
-      <p class="mp-maker-line">视频 · Agnes AI</p>
+      <p class="mp-maker-line">视频 · Agnes AI</p>
     </div>
     <h1 class="mp-h1">Agnes Video 2.5</h1>
-    <p class="mp-lede">一份接口三种模式：纯文字、首尾帧、多素材参考都能生成，另有更快的 2.5 Flash 版。</p>
-    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">12 秒</span><span class="mp-stat-lbl">最长一条</span></div><div class="mp-stat"><span class="mp-stat-val">2K</span><span class="mp-stat-lbl">最高清晰度</span></div></div>
+    <p class="mp-lede">一份<wbr>接口<wbr>三种<wbr>模式：<wbr>纯<wbr>文字、<wbr>首尾帧、<wbr>多素材参考<wbr>都能<wbr>生成，<wbr>另有<wbr>更快<wbr>的 2.5 Flash 版。</p>
+    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">12 秒</span><span class="mp-stat-lbl"><wbr>最长<wbr>一条</span></div><div class="mp-stat"><span class="mp-stat-val">2K</span><span class="mp-stat-lbl"><wbr>最高<wbr>清晰度</span></div></div>
     <div class="mp-actions" data-board="model.hero-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
+      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费<wbr>下载 Nomi</a>
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
-      <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
+      <a class="mp-pill is-quiet" href="#prompts">抄<wbr>一条<wbr>提示<wbr>词</a>
     </div>
-    <p class="mp-hero-note">用你自己的 Agnes AI Key，Nomi 不加价</p>
+    <p class="mp-hero-note">用<wbr>你<wbr>自己<wbr>的 Agnes AI Key，<wbr>Nomi 不加价</p>
   </div>
   <figure class="mp-herofig" data-board="model.hero-work">
   <div class="mp-player-box is-hero" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1kQt365E9t&amp;autoplay=0" title="Top级视频AI免费了！Agnes Video 2.5 实测：从剧本到成片全流程0成本" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   <figcaption class="mp-herocap">
-    <span class="mp-work-title">Top级视频AI免费了！Agnes Video 2.5 实测：从剧本到成片全流程0成本</span>
-    <span class="mp-work-meta">-与AI同行- · 487 播放 · 09-02 · <a href="https://www.bilibili.com/video/BV1kQt365E9t" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
+    <span class="mp-work-title">Top<wbr>级视频AI<wbr>免费<wbr>了！<wbr>Agnes Video 2.5 实测：<wbr>从<wbr>剧本<wbr>到<wbr>成片<wbr>全流程0成本</span>
+    <span class="mp-work-meta">-与AI同行- · 487 播放 · 09-02 · <a href="https://www.bilibili.com/video/BV1kQt365E9t" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
   </figcaption>
 </figure>
 </section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家的作品</a><a href="#prompts">提示词</a><a href="#details">详细介绍</a></nav>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家<wbr>的<wbr>作品</a><a href="#prompts"><wbr>提示<wbr>词</a><a href="#details"><wbr>详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
-  <div class="mp-sec-head"><h2 id="cases">大家用它做了什么</h2></div>
+  <div class="mp-sec-head"><h2 id="cases">大家<wbr>用<wbr>它<wbr>做了<wbr>什么</h2></div>
   <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="DWaqN5sNjwk" playlabel="播放: Agnes Video 2.5 Flash Is Here" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Agnes Video 2.5 Flash Is Here</p>
-  <p class="mp-work-meta">Pavo AI · 2,356 播放 · 08-27 · <a href="https://www.youtube.com/watch?v=DWaqN5sNjwk" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Pavo AI · 2,356 播放 · 08-27 · <a href="https://www.youtube.com/watch?v=DWaqN5sNjwk" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article></div>
   
-  <p class="mp-sec-foot">作品归原作者，在页面里用各平台官方播放器直接播，Nomi 不转存；热度读于 2026-12-12。所在网络打不开某个平台时，那一格显示原帖文字和链接。</p>
+  <p class="mp-sec-foot">作品<wbr>归原作者，<wbr>在<wbr>页面<wbr>里<wbr>用<wbr>各平台官方播放器直接播，<wbr>Nomi 不转存；<wbr>热度读于 2026-12-<wbr>12。<wbr>所在<wbr>网络<wbr>打不开<wbr>某个<wbr>平台<wbr>时，<wbr>那一格<wbr>显示<wbr>原帖<wbr>文字<wbr>和<wbr>链接。</p>
 </section>
 <section class="mp-sec" aria-labelledby="prompts" data-board="model.prompts">
   
   <div class="mp-two-col">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
-      <ul class="mp-tips-list"><li><span class="mp-tip-lead">按顺序交代六件事</span><span class="mp-tip-desc">Agnes AI 建议的顺序是主体/场景 → 动作/变化 → 镜头语言 → 视觉风格 → 声音/节奏 → 需要保持一致的地方。</span></li><li><span class="mp-tip-lead">参考模式下用占位符点名素材</span><span class="mp-tip-desc">提示词里用 <code>&lt;Picture N&gt;</code>、<code>&lt;Audio N&gt;</code>、<code>&lt;Video N&gt;</code> 分别指代第几张图/第几段音频/第几段视频，说清楚每个素材具体管什么。</span></li><li><span class="mp-tip-lead">时长按秒数字符串传</span><span class="mp-tip-desc">范围是 4–12 秒（字符串形式，比如 "8"），不填默认 5 秒。</span></li><li><span class="mp-tip-lead">模式之间不能混用字段</span><span class="mp-tip-desc">text 模式不能带首尾帧或参考素材，keyframe 模式不能再加参考图/音/视频，三选一，字段传错会直接报错。</span></li><li><span class="mp-tip-lead">一次只出一版</span><span class="mp-tip-desc">张数参数固定是 1，想要多个版本就多发几次请求，而不是一次要一批。</span></li></ul>
+      <div class="mp-sec-head"><h2 id="prompts">提示<wbr>词<wbr>怎么<wbr>写</h2></div>
+      <ul class="mp-tips-list"><li><span class="mp-tip-lead">按顺序交代六<wbr>件事</span><span class="mp-tip-desc">Agnes AI 建议<wbr>的<wbr>顺序<wbr>是<wbr>主体/场景 → 动作/变化 → 镜头<wbr>语言 → 视觉风格 → 声音/节奏 → 需要<wbr>保持<wbr>一致<wbr>的<wbr>地方。</span></li><li><span class="mp-tip-lead">参考模式<wbr>下用<wbr>占位<wbr>符点<wbr>名素材</span><span class="mp-tip-desc">提示<wbr>词<wbr>里<wbr>用 <code>&lt;Picture N&gt;</code>、<code>&lt;Audio N&gt;</code>、<code>&lt;Video N&gt;</code> 分别<wbr>指代<wbr>第几张<wbr>图/<wbr>第<wbr>几段<wbr>音频/<wbr>第<wbr>几段<wbr>视频，<wbr>说清楚<wbr>每个<wbr>素材具体<wbr>管<wbr>什么。</span></li><li><span class="mp-tip-lead">时<wbr>长按<wbr>秒<wbr>数字符串传</span><span class="mp-tip-desc">范围是 4–12 秒<wbr>（字符串<wbr>形式，<wbr>比如 "8"），<wbr>不填<wbr>默认 5 秒。</span></li><li><span class="mp-tip-lead">模式<wbr>之间<wbr>不能<wbr>混用<wbr>字段</span><span class="mp-tip-desc">text 模式<wbr>不能<wbr>带首尾帧<wbr>或<wbr>参考<wbr>素材，<wbr>keyframe 模式<wbr>不能<wbr>再加<wbr>参考图/音/视频，<wbr>三选<wbr>一，<wbr>字段<wbr>传错<wbr>会<wbr>直接<wbr>报错。</span></li><li><span class="mp-tip-lead">一次<wbr>只出<wbr>一版</span><span class="mp-tip-desc"><wbr>张数<wbr>参数<wbr>固定<wbr>是 1，<wbr>想要<wbr>多个<wbr>版本<wbr>就<wbr>多<wbr>发<wbr>几次<wbr>请求，<wbr>而不是<wbr>一次<wbr>要<wbr>一批。</span></li></ul>
     </div>
     <div class="mp-col-stack">
       <div class="mp-prompt-card">
-  <p class="mp-prompt-title">可直接套用的提示词模板 <span class="mp-prompt-meta">· 文生视频</span></p>
+  <p class="mp-prompt-title">可直接套用<wbr>的<wbr>提示<wbr>词模板 <span class="mp-prompt-meta">· 文生<wbr>视频</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-agnes-video-2-5-1">镜头语言：手持跟拍，缓慢推进。主体/场景：一位骑手在雨夜城市街道穿行，霓虹灯反光在积水路面上。
 动作/变化：从远景骑入，逐渐拉近到侧脸特写。视觉风格：赛博朋克色调，高对比度。
 声音/节奏：引擎低鸣与雨声，鼓点式的背景节奏。保持：整段色调统一，不要出现镜头抖动过度的画面。</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-agnes-video-2-5-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-agnes-video-2-5-1"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
       
@@ -594,41 +594,41 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="mp-sec" aria-labelledby="cautions"><div class="mp-caution-col is-standalone" data-board="model.cautions">
   <div class="mp-sec-head"><h2 id="cautions">要注意</h2></div>
-  <ul class="mp-caution-list"><li>text / keyframe / reference 三种模式的字段互斥，同一次请求不能混用（比如 keyframe 模式不能再加参考图）。</li><li>一次生成只能出 1 个版本（n 固定为 1），没有批量出片的张数控制。</li><li>时长固定在 4–12 秒区间，超出范围会被拒绝；更快的 2.5 Flash 版本只支持 720P、不接受视频参考，其余能力和 2.5 一致。</li></ul>
+  <ul class="mp-caution-list"><li>text / keyframe / reference 三种<wbr>模式<wbr>的<wbr>字段<wbr>互斥，<wbr>同一次<wbr>请求<wbr>不能<wbr>混用<wbr>（比如 keyframe 模式<wbr>不能<wbr>再加<wbr>参考图）。</li><li>一次<wbr>生成<wbr>只能<wbr>出 1 个<wbr>版本<wbr>（n 固定为 1），<wbr>没有<wbr>批量<wbr>出片<wbr>的<wbr>张数<wbr>控制。</li><li>时<wbr>长<wbr>固定<wbr>在 4–12 秒<wbr>区间，<wbr>超出<wbr>范围<wbr>会<wbr>被<wbr>拒绝；<wbr>更快<wbr>的 2.5 Flash 版本<wbr>只<wbr>支持 720P、<wbr>不接受<wbr>视频<wbr>参考，<wbr>其余<wbr>能力<wbr>和 2.5 一致。</li></ul>
 </div></section>
 <section class="mp-sec" aria-labelledby="details" data-board="model.details">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <details class="mp-details-box">
-    <summary><span id="details">详细介绍（完整参数表与使用说明）</span></summary>
+    <summary><span id="details">详细介绍<wbr>（完整<wbr>参数表<wbr>与<wbr>使用<wbr>说明）</span></summary>
     <div class="mp-details-body">
       <div>
-        <p class="spec-head">在 Nomi 里能用的能力</p>
-        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生视频</span><span>首尾帧</span><span>多参考</span></dd></div><div><dt>参考素材</dt><dd><span>参考图</span><span>参考视频</span><span>参考音频</span></dd></div><div><dt>时长</dt><dd><span>4 秒</span><span>5 秒</span><span>6 秒</span><span>7 秒</span><span>8 秒</span><span>9 秒</span><span>10 秒</span><span>11 秒</span><span>12 秒</span></dd></div><div><dt>清晰度</dt><dd><span>720p</span><span>960p</span><span>2K</span></dd></div><div><dt>画幅</dt><dd><span>21:9</span><span>16:9</span><span>4:3</span><span>1:1</span><span>3:4</span><span>9:16</span></dd></div><div><dt>哪几家能接</dt><dd><span>Agnes AI</span></dd></div></dl>
-        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+        <p class="spec-head">在 Nomi 里<wbr>能用<wbr>的<wbr>能力</p>
+        <dl class="spec-rows"><div><dt>能<wbr>做</dt><dd><span>文生<wbr>视频</span><span><wbr>首尾帧</span><span><wbr>多<wbr>参考</span></dd></div><div><dt>参考素材</dt><dd><span>参考图</span><span><wbr>参考视频</span><span><wbr>参考音频</span></dd></div><div><dt>时<wbr>长</dt><dd><span>4 秒</span><span>5 秒</span><span>6 秒</span><span>7 秒</span><span>8 秒</span><span>9 秒</span><span>10 秒</span><span>11 秒</span><span>12 秒</span></dd></div><div><dt>清晰度</dt><dd><span>720p</span><span>960p</span><span>2K</span></dd></div><div><dt>画幅</dt><dd><span>21:9</span><span>16:9</span><span>4:3</span><span>1:1</span><span>3:4</span><span>9:16</span></dd></div><div><dt>哪<wbr>几家<wbr>能<wbr>接</dt><dd><span>Agnes AI</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已<wbr>接入<wbr>的<wbr>几家<wbr>取<wbr>并集；<wbr>各家<wbr>支持<wbr>的<wbr>清晰度<wbr>和<wbr>参数<wbr>不完全<wbr>一样，<wbr>以软件<wbr>里<wbr>模型框<wbr>显示<wbr>的<wbr>为准。</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="新在哪">新在哪</h2>
+          <h2 id="新在哪">新<wbr>在<wbr>哪</h2>
 <ul>
-<li><strong>三种生成模式收进一份接口</strong>：纯文字（text）、首尾帧关键帧（keyframe）、图/音/视频多参考（reference）三选一，不用切换不同产品。</li>
-<li><strong>参考素材类型更全</strong>：一次最多带 8 张图、1 段 2–12 秒的视频、3 段音频，可以分别当内容、风格、节奏或运镜的参考。</li>
-<li><strong>首尾帧单独成一种模式</strong>：只给首帧、只给尾帧，或者首尾帧一起给，专门控制画面的开头和结尾构图。</li>
-<li><strong>画幅选择更多</strong>：21:9、16:9、4:3、1:1、3:4、9:16 六种比例，横屏、竖屏、方图都能直接出；清晰度也分了好几档（Nomi 里能选哪几档见上面的能力表）。</li>
+<li><strong>三种<wbr>生成模式<wbr>收进<wbr>一份<wbr>接口</strong>：<wbr>纯<wbr>文字<wbr>（text）、<wbr>首尾帧<wbr>关键帧<wbr>（keyframe）、<wbr>图/音/视频多<wbr>参考<wbr>（reference）<wbr>三选一，<wbr>不用<wbr>切换<wbr>不同<wbr>产品。</li>
+<li><strong>参考素材类型<wbr>更全</strong>：<wbr>一次<wbr>最多<wbr>带 8 张图、<wbr>1 段 2–12 秒<wbr>的<wbr>视频、<wbr>3 段<wbr>音频，<wbr>可以<wbr>分别<wbr>当<wbr>内容、<wbr>风格、<wbr>节奏<wbr>或<wbr>运镜<wbr>的<wbr>参考。</li>
+<li><strong>首尾帧<wbr>单独成<wbr>一种<wbr>模式</strong>：<wbr>只给<wbr>首帧、<wbr>只给<wbr>尾帧，<wbr>或者<wbr>首尾帧<wbr>一起<wbr>给，<wbr>专门<wbr>控制<wbr>画面<wbr>的<wbr>开头<wbr>和<wbr>结尾<wbr>构图。</li>
+<li><strong>画幅选择<wbr>更多</strong>：<wbr>21:9、<wbr>16<wbr>:9、<wbr>4:3、<wbr>1:1、<wbr>3:<wbr>4、<wbr>9:<wbr>16 六种<wbr>比例，<wbr>横屏、<wbr>竖屏、<wbr>方图<wbr>都能<wbr>直接出；<wbr>清晰度<wbr>也<wbr>分<wbr>了<wbr>好几档<wbr>（Nomi 里<wbr>能<wbr>选哪<wbr>几档见<wbr>上面<wbr>的<wbr>能力<wbr>表）。</li>
 </ul>
-<h2 id="适合做什么">适合做什么</h2>
+<h2 id="适合做什么">适合<wbr>做<wbr>什么</h2>
 <ul>
-<li>从一句话直接生成有主体运动、镜头运动的短视频。</li>
-<li>用首尾帧控制一段视频&quot;从哪开始、到哪结束&quot;，中间过程交给模型补。</li>
-<li>用已有图片/音频/视频当参考，延续画面风格、节奏或运镜，而不是从零生成。</li>
+<li>从<wbr>一句话<wbr>直接<wbr>生成有<wbr>主体<wbr>运动、<wbr>镜头<wbr>运动<wbr>的<wbr>短视频。</li>
+<li>用<wbr>首尾帧<wbr>控制<wbr>一段<wbr>视频&quot;<wbr>从<wbr>哪<wbr>开始、<wbr>到<wbr>哪结束<wbr>&quot;，<wbr>中间<wbr>过程交给<wbr>模型补。</li>
+<li>用<wbr>已有<wbr>图片/音频/视频当<wbr>参考，<wbr>延续<wbr>画面<wbr>风格、<wbr>节奏<wbr>或<wbr>运镜，<wbr>而不是<wbr>从<wbr>零生成。</li>
 </ul>
-<h2 id="提示词要点">提示词要点</h2>
+<h2 id="提示词要点">提示<wbr>词<wbr>要点</h2>
 <ul>
-<li><strong>按顺序交代六件事</strong>：Agnes AI 建议的顺序是主体/场景 → 动作/变化 → 镜头语言 → 视觉风格 → 声音/节奏 → 需要保持一致的地方。</li>
-<li><strong>参考模式下用占位符点名素材</strong>：提示词里用 <code>&lt;Picture N&gt;</code>、<code>&lt;Audio N&gt;</code>、<code>&lt;Video N&gt;</code> 分别指代第几张图/第几段音频/第几段视频，说清楚每个素材具体管什么。</li>
-<li><strong>时长按秒数字符串传</strong>：范围是 4–12 秒（字符串形式，比如 &quot;8&quot;），不填默认 5 秒。</li>
-<li><strong>模式之间不能混用字段</strong>：text 模式不能带首尾帧或参考素材，keyframe 模式不能再加参考图/音/视频，三选一，字段传错会直接报错。</li>
-<li><strong>一次只出一版</strong>：张数参数固定是 1，想要多个版本就多发几次请求，而不是一次要一批。</li>
+<li><strong>按顺序交代六<wbr>件事</strong>：<wbr>Agnes AI 建议<wbr>的<wbr>顺序<wbr>是<wbr>主体/场景 → 动作/变化 → 镜头<wbr>语言 → 视觉风格 → 声音/节奏 → 需要<wbr>保持<wbr>一致<wbr>的<wbr>地方。</li>
+<li><strong>参考模式<wbr>下用<wbr>占位<wbr>符点<wbr>名素材</strong>：<wbr>提示<wbr>词<wbr>里<wbr>用 <code>&lt;Picture N&gt;</code>、<code>&lt;Audio N&gt;</code>、<code>&lt;Video N&gt;</code> 分别<wbr>指代<wbr>第几张<wbr>图/<wbr>第<wbr>几段<wbr>音频/<wbr>第<wbr>几段<wbr>视频，<wbr>说清楚<wbr>每个<wbr>素材具体<wbr>管<wbr>什么。</li>
+<li><strong>时<wbr>长按<wbr>秒<wbr>数字符<wbr>串传</strong>：<wbr>范围<wbr>是 4–12 秒<wbr>（字符串<wbr>形式，<wbr>比如 &quot;8&quot;），<wbr>不填<wbr>默认 5 秒。</li>
+<li><strong>模式<wbr>之间<wbr>不能<wbr>混用<wbr>字段</strong>：<wbr>text 模式<wbr>不能<wbr>带首尾帧<wbr>或<wbr>参考<wbr>素材，<wbr>keyframe 模式<wbr>不能<wbr>再加<wbr>参考图/音/视频，<wbr>三选<wbr>一，<wbr>字段<wbr>传错<wbr>会<wbr>直接<wbr>报错。</li>
+<li><strong>一次<wbr>只出<wbr>一版</strong>：<wbr>张数<wbr>参数<wbr>固定<wbr>是 1，<wbr>想要<wbr>多个<wbr>版本<wbr>就<wbr>多<wbr>发<wbr>几次<wbr>请求，<wbr>而不是<wbr>一次<wbr>要<wbr>一批。</li>
 </ul>
 <pre><code class="language-text">镜头语言：手持跟拍，缓慢推进。主体/场景：一位骑手在雨夜城市街道穿行，霓虹灯反光在积水路面上。
 动作/变化：从远景骑入，逐渐拉近到侧脸特写。视觉风格：赛博朋克色调，高对比度。
@@ -636,9 +636,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </code></pre>
 <h2 id="已知限制">已知限制</h2>
 <ul>
-<li>text / keyframe / reference 三种模式的字段互斥，同一次请求不能混用（比如 keyframe 模式不能再加参考图）。</li>
-<li>一次生成只能出 1 个版本（<code>n</code> 固定为 1），没有批量出片的张数控制。</li>
-<li>时长固定在 4–12 秒区间，超出范围会被拒绝；更快的 2.5 Flash 版本只支持 720P、不接受视频参考，其余能力和 2.5 一致。</li>
+<li>text / keyframe / reference 三种<wbr>模式<wbr>的<wbr>字段<wbr>互斥，<wbr>同一次<wbr>请求<wbr>不能<wbr>混用<wbr>（比如 keyframe 模式<wbr>不能<wbr>再加<wbr>参考图）。</li>
+<li>一次<wbr>生成<wbr>只能<wbr>出 1 个<wbr>版本<wbr>（<code>n</code> 固定为 1），<wbr>没有<wbr>批量<wbr>出片<wbr>的<wbr>张数<wbr>控制。</li>
+<li>时<wbr>长<wbr>固定<wbr>在 4–12 秒<wbr>区间，<wbr>超出<wbr>范围<wbr>会<wbr>被<wbr>拒绝；<wbr>更快<wbr>的 2.5 Flash 版本<wbr>只<wbr>支持 720P、<wbr>不接受<wbr>视频<wbr>参考，<wbr>其余<wbr>能力<wbr>和 2.5 一致。</li>
 </ul>
 
         </article>
@@ -650,8 +650,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
   <div class="mp-band-inner">
     <div class="mp-band-copy">
-      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里用 Agnes Video 2.5 做一条片子</h2>
-      <p class="mp-band-sub">下载 → 填 Agnes AI Key → 在画布里选 Agnes Video 2.5。开源，不收订阅费。</p>
+      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里<wbr>用 Agnes Video 2.5 做<wbr>一条<wbr>片子</h2>
+      <p class="mp-band-sub">下载 → 填 Agnes AI Key → 在<wbr>画布<wbr>里<wbr>选 Agnes Video 2.5。<wbr>开源，<wbr>不收订阅费。</p>
     </div>
     <div class="mp-band-actions">
       <a class="mp-pill is-primary" data-download-nomi href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 macOS 版</a>
@@ -659,10 +659,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://wiki.agnes-ai.com/en/docs/agnes-video-25" target="_blank" rel="noreferrer">Agnes Video 2.5 - Agnes-Ai Docs（Agnes AI 官方文档）</a> · <a href="https://wiki.agnes-ai.com/en/docs/agnes-video-25-flash" target="_blank" rel="noreferrer">Agnes Video 2.5 Flash - Agnes-Ai Docs（Agnes AI 官方文档）</a> · <a href="https://github.com/AgnesAI-Labs/AgnesAI-Models" target="_blank" rel="noreferrer">AgnesAI-Models 官方模型目录（GitHub，AgnesAI-Labs）</a> · 各作品原帖。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处<wbr>（核对于 2026-12-12）：<a href="https://wiki.agnes-ai.com/en/docs/agnes-video-25" target="_blank" rel="noreferrer"><wbr>Agnes Video 2.5 - Agnes-Ai Docs<wbr>（Agnes AI 官方文档）</a> · <a href="https://wiki.agnes-ai.com/en/docs/agnes-video-25-flash" target="_blank" rel="noreferrer">Agnes Video 2.5 Flash - Agnes-Ai Docs<wbr>（Agnes AI 官方文档）</a> · <a href="https://github.com/AgnesAI-Labs/AgnesAI-Models" target="_blank" rel="noreferrer">AgnesAI-Models 官方模型<wbr>目录<wbr>（GitHub，<wbr>AgnesAI-Labs）</a> · 各作品原帖。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
-  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>
+  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费<wbr>下载</a>
   <a class="mp-phone-gh" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
 </div>
 </main>
@@ -672,12 +672,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -689,23 +689,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

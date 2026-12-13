@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -565,7 +565,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Kuaishou's flagship Kling video model, with multi-shot storyboarding, synchronized audio-video generation, element references, and native 4K output.</p>
       <ul class="chips"><li>Text to video</li><li>First frame to video</li><li>First and last frame</li></ul>
-      <p class="card-meta">3–15 s · 4K · with sound  ·  Via Kie.ai · APIMart · RunningHub</p>
+      <p class="card-meta">3–15 s · 4K · with sound · Via Kie.ai · APIMart · RunningHub</p>
     </div>
   </a>
 </article>
@@ -578,7 +578,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">MiniMax's multimodal video model — text, images, video and audio can all be references, with native stereo sound and up to 2K output. Also known as Hailuo 3.</p>
       <ul class="chips"><li>Text to video</li><li>First frame to video</li><li>Multi-reference</li><li>First and last frame</li></ul>
-      <p class="card-meta">4–15 s · 2K · with sound  ·  Via Kie.ai · APIMart · MiniMax · Runway Dev</p>
+      <p class="card-meta">4–15 s · 2K · with sound · Via Kie.ai · APIMart · MiniMax · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -591,7 +591,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">ByteDance’s video model that generates multi-shot clips of up to 30 seconds with sound, taking up to 30 reference images, 10 videos and 10 audio clips at once.</p>
       <ul class="chips"><li>Text to video</li><li>First frame to video</li><li>First and last frame</li><li>Multi-reference</li><li>Video editing</li></ul>
-      <p class="card-meta">4–30 s · 4K · with sound  ·  Via Kie.ai · APIMart · Volcano Engine Ark · fal.ai · Runway Dev</p>
+      <p class="card-meta">4–30 s · 4K · with sound · Via Kie.ai · APIMart · Volcano Engine Ark · fal.ai · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -604,7 +604,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Alibaba's Wan 3.0, with native 30-second duration, up to 20 reference assets, document and webpage parsing, and built-in audio.</p>
       <ul class="chips"><li>Text to video</li><li>First frame to video</li><li>First and last frame</li><li>Multi-reference</li></ul>
-      <p class="card-meta">2–30 s · 1080p · with sound  ·  Via Kie.ai · APIMart · Runway Dev</p>
+      <p class="card-meta">2–30 s · 1080p · with sound · Via Kie.ai · APIMart · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -617,7 +617,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Google's video-focused entry in its any-to-any multimodal family, built for conversational video creation and editing, and now the model that replaces Veo inside the Gemini app.</p>
       <ul class="chips"><li>Text to video</li><li>First and last frame</li><li>Multi-reference</li></ul>
-      <p class="card-meta">4K  ·  Via Kie.ai · fal.ai · Runway Dev</p>
+      <p class="card-meta">4K · Via Kie.ai · fal.ai · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -630,7 +630,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">ShengShu Technology's video model that generates up to 16 seconds of native audio-synced video, with reference-to-video to keep characters and scenes consistent.</p>
       <ul class="chips"><li>Multi-reference</li></ul>
-      <p class="card-meta">3–16 s · 1080p  ·  Via APIMart</p>
+      <p class="card-meta">3–16 s · 1080p · Via APIMart</p>
     </div>
   </a>
 </article>
@@ -643,7 +643,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">The faster variant in Kuaishou's Kling 3.0 series, for text- and image-to-video generation with no watermark by default.</p>
       <ul class="chips"><li>Text to video</li><li>First frame to video</li></ul>
-      <p class="card-meta">3–15 s · 1080p  ·  Via APIMart</p>
+      <p class="card-meta">3–15 s · 1080p · Via APIMart</p>
     </div>
   </a>
 </article>
@@ -656,7 +656,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">xAI's video model that turns text or a starting image into clips up to 15 seconds, now with native 1080p and up to seven image or voice references.</p>
       <ul class="chips"><li>Text to video</li><li>First frame to video</li></ul>
-      <p class="card-meta">6–30 s · 720p  ·  Via APIMart · Runway Dev</p>
+      <p class="card-meta">6–30 s · 720p · Via APIMart · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -669,7 +669,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">The speed-optimized variant of MiniMax H3, jointly released by MiniMax and fal.ai, for faster text-, image-, and reference-to-video generation.</p>
       <ul class="chips"><li>Text to video</li><li>First and last frame</li><li>Multi-reference</li></ul>
-      <p class="card-meta">5–15 s · 1080p  ·  Via APIMart · fal.ai</p>
+      <p class="card-meta">5–15 s · 1080p · Via APIMart · fal.ai</p>
     </div>
   </a>
 </article>
@@ -708,7 +708,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">ByteDance’s multi-reference video model supporting text, first-frame, first-and-last-frame, and up to 15-second synced clips.</p>
       <ul class="chips"><li>Text to video</li><li>First frame to video</li><li>First and last frame</li><li>Multi-reference</li></ul>
-      <p class="card-meta">4–15 s · 4K · with sound  ·  Via Kie.ai · APIMart · Volcano Engine Ark · RunningHub</p>
+      <p class="card-meta">4–15 s · 4K · with sound · Via Kie.ai · APIMart · Volcano Engine Ark · RunningHub</p>
     </div>
   </a>
 </article>
@@ -721,7 +721,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">HappyHorse 1.1 from Alibaba Cloud Bailian, one model that auto-routes between text-to-video, image-to-video, and character reference.</p>
       <ul class="chips"><li>Text to video</li><li>First frame to video</li><li>Multi-reference</li></ul>
-      <p class="card-meta">3–15 s · 1080p  ·  Via APIMart</p>
+      <p class="card-meta">3–15 s · 1080p · Via APIMart</p>
     </div>
   </a>
 </article>
@@ -734,7 +734,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Google DeepMind’s video model with native synchronized sound and dialogue, able to chain reference-image-driven clips into scenes over a minute long.</p>
       <ul class="chips"><li>Text to video</li><li>First frame to video</li><li>First and last frame</li></ul>
-      <p class="card-meta">4K · with sound  ·  Via APIMart · RunningHub</p>
+      <p class="card-meta">4K · with sound · Via APIMart · RunningHub</p>
     </div>
   </a>
 </article>
@@ -747,7 +747,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">MiniMax's Hailuo 2.3, for text- and image-to-video with 15 built-in camera-move commands and automatic prompt optimization — the generation before H3.</p>
       <ul class="chips"><li>Text to video</li><li>First frame to video</li></ul>
-      <p class="card-meta">1080p  ·  Via APIMart · RunningHub</p>
+      <p class="card-meta">1080p · Via APIMart · RunningHub</p>
     </div>
   </a>
 </article>
@@ -760,7 +760,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Sand AI’s unified 480B MoE audio-video model generating 4–30 s continuous 1080p clips with synchronized foley, ambience, and first/last frame control.</p>
       <ul class="chips"><li>Text to video</li><li>First and last frame</li><li>Multi-reference</li></ul>
-      <p class="card-meta">4–30 s · with sound  ·  Via APIMart</p>
+      <p class="card-meta">4–30 s · with sound · Via APIMart</p>
     </div>
   </a>
 </article>
@@ -773,7 +773,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Up to 45 seconds of multi-shot video with sound in one pass.</p>
       <ul class="chips"><li>Text to video</li><li>First frame to video</li><li>First and last frame</li><li>Multi-reference</li><li>Video editing</li></ul>
-      <p class="card-meta">2–45 s · 1080p · with sound  ·  Via APIMart</p>
+      <p class="card-meta">2–45 s · 1080p · with sound · Via APIMart</p>
     </div>
   </a>
 </article>
@@ -786,7 +786,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Speed-accelerated tier of HappyWan keeping the full 2–45 s range, 1080P output, and 70 multimodal reference limits for rapid iteration.</p>
       <ul class="chips"><li>Text to video</li><li>First frame to video</li><li>First and last frame</li><li>Multi-reference</li><li>Video editing</li></ul>
-      <p class="card-meta">2–45 s · 1080p · with sound  ·  Via APIMart</p>
+      <p class="card-meta">2–45 s · 1080p · with sound · Via APIMart</p>
     </div>
   </a>
 </article>
@@ -799,7 +799,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Google’s high-speed Veo 3.1 Fast channel for 4s, 6s, or 8s clips in 16:9 or 9:16, 720p to 4K, with toggleable sound.</p>
       <ul class="chips"><li>Text to video</li><li>First and last frame</li></ul>
-      <p class="card-meta">4K · with sound  ·  Via APIMart</p>
+      <p class="card-meta">4K · with sound · Via APIMart</p>
     </div>
   </a>
 </article>
@@ -812,7 +812,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Agnes AI's video model with three modes behind one endpoint — text-only, first/last-frame keyframing, and multi-reference from images, audio or video — plus a faster 2.5 Flash variant.</p>
       <ul class="chips"><li>Text to video</li><li>First and last frame</li><li>Multi-reference</li></ul>
-      <p class="card-meta">2K  ·  Via Agnes AI</p>
+      <p class="card-meta">2K · Via Agnes AI</p>
     </div>
   </a>
 </article>
@@ -843,7 +843,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">OpenAI's image model for generation and editing in one, with transparent backgrounds and resolution up to 4K.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li></ul>
-      <p class="card-meta">4K  ·  Via Kie.ai · APIMart · RunningHub · Runway Dev</p>
+      <p class="card-meta">4K · Via Kie.ai · APIMart · RunningHub · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -856,7 +856,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Google's image model with Pro-level generation and editing at Flash speed, taking up to 14 reference images.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li><li>Image to image</li></ul>
-      <p class="card-meta">4K  ·  Via Kie.ai · APIMart · fal.ai · Runway Dev</p>
+      <p class="card-meta">4K · Via Kie.ai · APIMart · fal.ai · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -869,7 +869,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">ByteDance's flagship image model for dense layouts and pixel-level retouching, with click/lasso/recolor editing and native rendering in a dozen-plus languages.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li></ul>
-      <p class="card-meta">2K  ·  Via Kie.ai · APIMart · Volcano Engine Ark · fal.ai · Runway Dev</p>
+      <p class="card-meta">2K · Via Kie.ai · APIMart · Volcano Engine Ark · fal.ai · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -882,7 +882,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">OpenAI's fast tier of GPT Image 2.5, built for everyday generation, batch work and quick drafts.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li></ul>
-      <p class="card-meta">4K  ·  Via Kie.ai · APIMart</p>
+      <p class="card-meta">4K · Via Kie.ai · APIMart</p>
     </div>
   </a>
 </article>
@@ -895,7 +895,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">OpenAI's most capable GPT Image 2.5 tier, built for editing precision on production and ad work.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li></ul>
-      <p class="card-meta">4K  ·  Via Kie.ai · APIMart</p>
+      <p class="card-meta">4K · Via Kie.ai · APIMart</p>
     </div>
   </a>
 </article>
@@ -908,7 +908,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Black Forest Labs' flagship image model, fusing up to 10 reference images at up to 4MP output, with a strong edge in typography and brand-consistent visuals.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li></ul>
-      <p class="card-meta">2K  ·  Via Kie.ai</p>
+      <p class="card-meta">2K · Via Kie.ai</p>
     </div>
   </a>
 </article>
@@ -921,7 +921,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">OpenAI’s speed-optimized GPT Image 2.6 tier with 1K–4K output, alpha background control, and up to 16 reference images.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li></ul>
-      <p class="card-meta">4K  ·  Via APIMart</p>
+      <p class="card-meta">4K · Via APIMart</p>
     </div>
   </a>
 </article>
@@ -934,7 +934,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">OpenAI’s flagship precision GPT Image 2.6 tier built for dense commercial typography, packaging layouts, and 16-reference editing.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li></ul>
-      <p class="card-meta">4K  ·  Via APIMart</p>
+      <p class="card-meta">4K · Via APIMart</p>
     </div>
   </a>
 </article>
@@ -947,7 +947,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Meta's image model, served through Runway's API — it plans the full layout before drawing, blends up to 10 reference images, and revises its own output.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li><li>Image to image</li></ul>
-      <p class="card-meta">Via APIMart · Runway Dev</p>
+      <p class="card-meta">Via APIMart · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -960,7 +960,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Google's Gemini 3 Pro Image, also known as Nano Banana Pro — its best model for complex, multi-turn editing, up to 4K.</p>
       <ul class="chips"><li>Text to image</li><li>Image to image</li></ul>
-      <p class="card-meta">4K  ·  Via APIMart · Runway Dev</p>
+      <p class="card-meta">4K · Via APIMart · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -973,7 +973,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">xAI's image model treating editing as a first-class feature — targeted region edits, background removal, up to 5 reference images, and a claimed #2 ranking.</p>
       <ul class="chips"><li>Text to image</li><li>Image to image</li></ul>
-      <p class="card-meta">Via APIMart · Runway Dev</p>
+      <p class="card-meta">Via APIMart · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -986,7 +986,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Alibaba Qwen's newest image model, built for usefulness over looks — it takes prompts up to roughly 4.5k tokens and renders text as small as 10px clearly.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li></ul>
-      <p class="card-meta">2K  ·  Via APIMart</p>
+      <p class="card-meta">2K · Via APIMart</p>
     </div>
   </a>
 </article>
@@ -1025,7 +1025,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">ByteDance's lighter image model that reasons before drawing and can search the web, generating up to 15 images per request for office and visualization work.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li></ul>
-      <p class="card-meta">Via Kie.ai · Volcano Engine Ark · Runway Dev</p>
+      <p class="card-meta">Via Kie.ai · Volcano Engine Ark · Runway Dev</p>
     </div>
   </a>
 </article>
@@ -1038,7 +1038,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Alibaba Tongyi Lab's 6B open-weight speed model that generates in 8 steps on consumer GPUs, with accurate bilingual text and the top open-source score on Artificial Analysis.</p>
       <ul class="chips"><li>Text to image</li></ul>
-      <p class="card-meta">2K  ·  Via APIMart · ModelScope</p>
+      <p class="card-meta">2K · Via APIMart · ModelScope</p>
     </div>
   </a>
 </article>
@@ -1077,7 +1077,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Google DeepMind’s precision image generation and editing model with 1K–8K output, 14 reference images, and exact HEX color/font control.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li></ul>
-      <p class="card-meta">8K  ·  Via APIMart</p>
+      <p class="card-meta">8K · Via APIMart</p>
     </div>
   </a>
 </article>
@@ -1090,7 +1090,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">APIMart’s Ext route for Nano Banana 3, offering 1K–8K resolutions, 14 aspect ratios, and 14 reference images with tier-based settlement.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li></ul>
-      <p class="card-meta">8K  ·  Via APIMart</p>
+      <p class="card-meta">8K · Via APIMart</p>
     </div>
   </a>
 </article>
@@ -1103,7 +1103,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Agnes AI's image model tuned for dense, complex compositions, with tiered resolution up to 4K and support for text-to-image, editing and multi-image composition.</p>
       <ul class="chips"><li>Text to image</li><li>Image editing</li></ul>
-      <p class="card-meta">4K  ·  Via Agnes AI</p>
+      <p class="card-meta">4K · Via Agnes AI</p>
     </div>
   </a>
 </article>
@@ -1168,7 +1168,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Higgsfield's in-house fashion-portrait model with taste built into the model itself, 20+ curated presets, and a trainable, reusable character identity.</p>
       <ul class="chips"><li>Text to image</li></ul>
-      <p class="card-meta">1080p  ·  Via Higgsfield</p>
+      <p class="card-meta">1080p · Via Higgsfield</p>
     </div>
   </a>
 </article>
@@ -1181,7 +1181,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       
       <p class="card-text">Higgsfield's Soul-family model built specifically for film-still visuals — natural grain and mood lighting, often used as a video keyframe.</p>
       <ul class="chips"><li>Text to image</li></ul>
-      <p class="card-meta">1080p  ·  Via Higgsfield</p>
+      <p class="card-meta">1080p · Via Higgsfield</p>
     </div>
   </a>
 </article></div>
@@ -1209,7 +1209,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -1232,14 +1232,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/models" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/models" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -1248,7 +1248,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

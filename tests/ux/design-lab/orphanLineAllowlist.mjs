@@ -11,5 +11,4 @@ export function loadOrphanAllowlist() {
   return new Set(Object.keys(entries))
 }
 
-/** 量具列出但不判红的两类：短标签（布局问题）、超过 6 行的长块（Chromium 的 balance 管不到）。 */
-export const isListedOnly = (hit) => hit.shortLabel || hit.longBlock
+export { isListedOnly } from '../../../scripts/lib/orphanLineProbe.mjs'

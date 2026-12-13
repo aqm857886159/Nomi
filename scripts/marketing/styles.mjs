@@ -4,6 +4,7 @@
 // 换行规则的唯一主人：下面 body 上那一条 `text-wrap: balance`（会继承，全站文字自动带上）。
 // 不用 pretty：Chromium 的 pretty 对中文只避免末行剩 1 个字，剩 2 个字照样出现（12-13 实测：不加 70 处、全 pretty 41、全 balance 16）；
 // 超过 6 行的段落 Chromium 自动退回普通换行。别在各个选择器上再单独写 text-wrap。
+// 中文只在词边界断行：body 的 `word-break: keep-all`（CJK 只在空格 / 标点 / <wbr> 处断）+ 生成阶段在词边界插的 <wbr>（phrase-breaks.mjs，词边界来自 electron/shared/phraseBoundaries.mjs）。
 /** 全站共用：设计 token、排版、按钮、页头、页脚、下载选项、弹窗、页底下载条。 */
 export const baseCss = `
 :root {
@@ -35,7 +36,7 @@ export const baseCss = `
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }

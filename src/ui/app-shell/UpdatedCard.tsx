@@ -3,7 +3,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconCircleCheck, IconX } from '@tabler/icons-react'
-import { ICON_TIERS, WorkbenchIconButton } from '../../design'
+import { ICON_TIERS, PhraseText, WorkbenchIconButton } from '../../design'
 import { cn } from '../../utils/cn'
 import { buildReleaseNotesUrl, deriveUpdatedCard } from '../../../electron/shared/updateReminder'
 import { LIBRARY_STRIP_SURFACE } from './HotfixBanner'
@@ -37,7 +37,7 @@ export function UpdatedCardView({ fromVersion, toVersion, headline, items, telem
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-body-sm font-semibold text-nomi-ink">{title}</span>
-          {headline ? <span className="text-body-sm text-nomi-ink-60">{headline}</span> : null}
+          {headline ? <span className="text-body-sm text-nomi-ink-60"><PhraseText>{headline}</PhraseText></span> : null}
         </div>
         {items.length ? (
           <ul className="m-0 mt-2 flex list-none flex-wrap gap-1.5 p-0">
@@ -52,7 +52,7 @@ export function UpdatedCardView({ fromVersion, toVersion, headline, items, telem
                   className="shrink-0 text-nomi-ink-40"
                   aria-hidden="true"
                 />
-                <span className="min-w-0 break-words">{item}</span>
+                <span className="min-w-0 break-words"><PhraseText>{item}</PhraseText></span>
               </li>
             ))}
           </ul>
@@ -68,7 +68,7 @@ export function UpdatedCardView({ fromVersion, toVersion, headline, items, telem
             <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
               {telemetryFixes.map((fix) => (
                 <li key={fix} className="text-caption leading-5 text-nomi-ink-80">
-                  {fix}
+                  <PhraseText>{fix}</PhraseText>
                 </li>
               ))}
             </ul>

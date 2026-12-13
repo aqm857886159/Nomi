@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -511,14 +511,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-skills">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills" aria-current="page">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -526,7 +526,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/skills/director-keyframe-review" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -534,13 +534,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="lib-hero skill-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">参考图审查</span></li></ol></nav>
-    <p class="eyebrow">技能库 · 导演</p>
-    <h1 class="display lib-title"><span>参考图审查</span></h1>
-    <p class="lede">参考图（角色/场景设定图）的 Go/No-Go 审图清单——逐项检查 + 判定规则 + 反馈模板，帮用户快速识别设定图是否合格、不合格时怎么反馈调整重抽；Nomi 生成参考图后审核时用。</p>
-    <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能<wbr>库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">参考图<wbr>审查</span></li></ol></nav>
+    <p class="eyebrow">技能库 · 导演</p>
+    <h1 class="display lib-title"><span>参考图<wbr>审查</span></h1>
+    <p class="lede">参考图<wbr>（角色<wbr>/场景<wbr>设定<wbr>图）<wbr>的 Go/No-Go 审图<wbr>清单——<wbr>逐项检查 + 判定<wbr>规则 + 反馈<wbr>模板，<wbr>帮用户快速<wbr>识别<wbr>设定<wbr>图<wbr>是否<wbr>合格、<wbr>不合格<wbr>时<wbr>怎么<wbr>反馈调整重抽；<wbr>Nomi 生成<wbr>参考图<wbr>后<wbr>审核<wbr>时用。</p>
+    <ul class="chips hero-chips"><li>适用：<wbr>文字</li><li>许可证：<wbr>AGPL-3.0-only</li></ul>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a>
+      <a class="button primary" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a>
       <a class="button quiet" href="/quickstart">看快速上手</a>
     </div>
   </div>
@@ -548,17 +548,17 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="block skill-use">
   <div class="wrap">
     <div class="use-grid" aria-label="怎么用">
-      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。</p></div>
-      <div class="use-box"><h2>在其他助手里</h2><p>这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。</p></div>
-    </div><figure class="skill-preview compact-preview"><img src="/assets/library/director-keyframe-review-640.webp" alt="参考图审查" width="640" height="360" decoding="async" /><figcaption>示意插画。</figcaption></figure>
+      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要<wbr>时会<wbr>自己<wbr>用；<wbr>也可以<wbr>在 Nomi 左侧「技能<wbr>」里<wbr>点<wbr>开<wbr>它，<wbr>让 Agent 按<wbr>这<wbr>份<wbr>方法来。</p></div>
+      <div class="use-box"><h2>在<wbr>其他<wbr>助手里</h2><p>这<wbr>是<wbr>标准<wbr>的 SKILL.md 技能包。<wbr>把<wbr>整个<wbr>文件<wbr>夹<wbr>放进<wbr>支持<wbr>技能<wbr>的<wbr>助手<wbr>（如 Claude Code、<wbr>Codex）<wbr>的<wbr>技能<wbr>目录<wbr>即可。</p></div>
+    </div><figure class="skill-preview compact-preview"><img src="/assets/library/director-keyframe-review-640.webp" alt="参考图审查" width="640" height="360" decoding="async" /><figcaption>示意<wbr>插画。</figcaption></figure>
   </div>
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#1-通用审图清单-每张参考图都过">§1 通用审图清单（每张参考图都过）</a></li><li><a href="#2-注意事项-必检">§2 注意事项（必检）</a></li><li><a href="#3-go-no-go-判定规则">§3 Go / No-Go 判定规则</a></li><li><a href="#4-判定经验-实战累积">§4 判定经验（实战累积）</a></li><li><a href="#5-反馈模板-no-go-时用">§5 反馈模板（No-Go 时用）</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本<wbr>页<wbr>目录</p><ol><li><a href="#1-通用审图清单-每张参考图都过">§1 通用<wbr>审图<wbr>清单<wbr>（每张<wbr>参考图<wbr>都过）</a></li><li><a href="#2-注意事项-必检">§2 注意事项<wbr>（必检）</a></li><li><a href="#3-go-no-go-判定规则">§3 Go / No-Go 判定<wbr>规则</a></li><li><a href="#4-判定经验-实战累积">§4 判定<wbr>经验<wbr>（实战累积）</a></li><li><a href="#5-反馈模板-no-go-时用">§5 反馈模板<wbr>（No-Go 时用）</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose"><p>在 Nomi 里，<strong>参考图 = 画布上 visual anchor 节点生成出来的图</strong>（角色定妆图 / 场景设定图 / 关键道具图）。它是后续生成的一致性锚：审核通过就用它当锚生成视频；不合格就调这个 anchor 的生图 prompt 重新生成。</p>
-<p>本清单就是这个「审图 Go/No-Go」节点：每张参考图生成出来后，对照清单逐项审查，判定 <strong>Go（锁定为锚）</strong> 还是 <strong>No-Go（调 prompt 重抽）</strong>。用不着追求玄学，逐项打勾即可。</p>
+      <article class="prose"><p>在 Nomi 里，<strong><wbr>参考图 = 画布上 visual anchor 节点生成<wbr>出来<wbr>的<wbr>图</strong><wbr>（角色<wbr>定妆图 / 场景<wbr>设定图 / 关键道具图）。<wbr>它是<wbr>后续<wbr>生成<wbr>的<wbr>一致性锚：<wbr>审核<wbr>通过<wbr>就用<wbr>它<wbr>当锚生成视频；<wbr>不合格<wbr>就调<wbr>这个 anchor 的<wbr>生图 prompt 重新<wbr>生成。</p>
+<p>本<wbr>清单<wbr>就是<wbr>这个<wbr>「审图 Go/No-Go」<wbr>节点：<wbr>每张<wbr>参考<wbr>图<wbr>生成出来<wbr>后，<wbr>对照<wbr>清单<wbr>逐项<wbr>审查，<wbr>判定 <strong>Go<wbr>（锁定<wbr>为锚）</strong> 还是 <strong>No-Go<wbr>（调 prompt 重抽）</strong>。<wbr>用不着<wbr>追求<wbr>玄学，<wbr>逐项<wbr>打勾即可。</p>
 <pre><code>画布上的 visual anchor 生成参考图
         │
         ▼
@@ -574,115 +574,115 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
         └───────┘（回到本清单重审）
 </code></pre>
 <hr>
-<h2 id="1-通用审图清单-每张参考图都过">§1 通用审图清单（每张参考图都过）</h2>
+<h2 id="1-通用审图清单-每张参考图都过">§1 通用<wbr>审图<wbr>清单<wbr>（每张<wbr>参考图<wbr>都过）</h2>
 <blockquote>
-<p>对照基准：这个 anchor 自己的定妆/定景描述（它的生图 prompt），以及本片统一的色调/光源/画风约定。</p>
+<p>对照基准：<wbr>这个 anchor 自己<wbr>的<wbr>定妆<wbr>/定<wbr>景<wbr>描述<wbr>（它的<wbr>生图 prompt），<wbr>以及<wbr>本片<wbr>统一<wbr>的<wbr>色调/光源/画<wbr>风约定。</p>
 </blockquote>
-<h3 id="1-1-角色一致性-identity-角色锚">1.1 角色一致性（identity）— 角色锚</h3>
+<h3 id="1-1-角色一致性-identity-角色锚">1.1 角色<wbr>一致性<wbr>（identity）— 角色<wbr>锚</h3>
 <ul>
-<li><input disabled="" type="checkbox"> <strong>面部特征</strong>：五官比例、眼睛颜色、发色发型、肤色是否符合角色设定？</li>
-<li><input disabled="" type="checkbox"> <strong>服装</strong>：主要服装（款式、颜色、材质）是否符合设定？</li>
-<li><input disabled="" type="checkbox"> <strong>体型</strong>：身高、肩宽、比例是否符合角色年龄/性别设定？</li>
-<li><input disabled="" type="checkbox"> <strong>标志性特征</strong>（如有）：疤痕、纹身、配饰、特殊标记等位置是否正确？</li>
-<li><input disabled="" type="checkbox"> <strong>年龄段</strong>：儿童/青年/中年/老年区分是否准确？</li>
+<li><input disabled="" type="checkbox"> <strong>面部特征</strong>：<wbr>五官<wbr>比例、<wbr>眼睛<wbr>颜色、<wbr>发色<wbr>发型、<wbr>肤色<wbr>是否<wbr>符合<wbr>角色<wbr>设定？</li>
+<li><input disabled="" type="checkbox"> <strong>服装</strong>：<wbr>主要<wbr>服装<wbr>（款式、<wbr>颜色、<wbr>材质）<wbr>是否<wbr>符合<wbr>设定？</li>
+<li><input disabled="" type="checkbox"> <strong>体型</strong>：<wbr>身高、<wbr>肩宽、<wbr>比例<wbr>是否<wbr>符合角色<wbr>年龄/<wbr>性别<wbr>设定？</li>
+<li><input disabled="" type="checkbox"> <strong>标志性特征</strong><wbr>（如有）：<wbr>疤痕、<wbr>纹身、<wbr>配饰、<wbr>特殊标记等位置<wbr>是否<wbr>正确？</li>
+<li><input disabled="" type="checkbox"> <strong>年龄段</strong>：<wbr>儿童/<wbr>青年/<wbr>中<wbr>年/老年<wbr>区分是否<wbr>准确？</li>
 </ul>
-<p><strong>致命问题</strong>（直接 No-Go）：</p>
+<p><strong>致命问题</strong><wbr>（直接 No-Go）：</p>
 <ul>
-<li>面部明显跑偏（成了别人的脸）</li>
-<li>年龄段错（把中年画成青年等）</li>
+<li>面部明显<wbr>跑偏<wbr>（成了<wbr>别人<wbr>的<wbr>脸）</li>
+<li>年龄段错<wbr>（把<wbr>中<wbr>年画<wbr>成青年等）</li>
 </ul>
 <h3 id="1-2-构图-景别-朝向">1.2 构图 · 景别 · 朝向</h3>
 <ul>
-<li><input disabled="" type="checkbox"> <strong>景别</strong>：全景/中景/近景/特写与 prompt 一致？（定妆图通常要求全身或半身，能看清整体）</li>
-<li><input disabled="" type="checkbox"> <strong>角色朝向 / 姿态</strong>：正面 / 侧脸 3/4 / 中性站姿等与 prompt 一致？（角色锚建议中性站姿，不带剧情动作，便于当锚复用）</li>
-<li><input disabled="" type="checkbox"> <strong>画幅 / 分辨率</strong>：符合本片统一规格？</li>
-<li><input disabled="" type="checkbox"> <strong>角色占画面比例 / 位置</strong>：与 prompt 描述一致，主体清晰可辨？</li>
+<li><input disabled="" type="checkbox"> <strong>景别</strong>：<wbr>全景/<wbr>中<wbr>景/近景/特写<wbr>与 prompt 一致？<wbr>（定<wbr>妆图<wbr>通常<wbr>要求<wbr>全身<wbr>或<wbr>半身，<wbr>能<wbr>看清整体）</li>
+<li><input disabled="" type="checkbox"> <strong>角色<wbr>朝向 / 姿态</strong>：<wbr>正面 / 侧脸 3/4 / 中性站<wbr>姿等<wbr>与 prompt 一致？<wbr>（角色<wbr>锚<wbr>建议<wbr>中性<wbr>站姿，<wbr>不带<wbr>剧情动作，<wbr>便于<wbr>当锚<wbr>复用）</li>
+<li><input disabled="" type="checkbox"> <strong>画幅 / 分辨率</strong>：<wbr>符合<wbr>本片<wbr>统一<wbr>规格？</li>
+<li><input disabled="" type="checkbox"> <strong>角色<wbr>占画面<wbr>比例 / 位置</strong>：<wbr>与 prompt 描述<wbr>一致，<wbr>主体<wbr>清晰<wbr>可辨？</li>
 </ul>
-<h3 id="1-3-光影-按本片统一的光源-配色约定">1.3 光影（按本片统一的光源/配色约定）</h3>
+<h3 id="1-3-光影-按本片统一的光源-配色约定">1.3 光影<wbr>（按<wbr>本片<wbr>统一<wbr>的<wbr>光源/<wbr>配色<wbr>约定）</h3>
 <ul>
-<li><input disabled="" type="checkbox"> <strong>主光源方向</strong>：从左/右/顶/底/逆光射入，与 prompt / 本片约定一致？</li>
-<li><input disabled="" type="checkbox"> <strong>光色色温</strong>：冷蓝 / 暖橙 / 中性，与本片该场景约定一致？</li>
-<li><input disabled="" type="checkbox"> <strong>对比度</strong>：与本片整体风格一致（不过硬也不过平）？</li>
-<li><input disabled="" type="checkbox"> <strong>阴影方向</strong>：与主光源方向物理一致（光从左来，右脸就该偏暗）？</li>
-<li><input disabled="" type="checkbox"> <strong>光位不过强 / 不穿帮</strong>：定妆图光影不宜过强压过主体；若本片约定单光源，核对无多灯穿帮；若本片本就是多光源/高调布光，则以本片约定为准，<strong>不强加单光源</strong>。</li>
+<li><input disabled="" type="checkbox"> <strong>主光源<wbr>方向</strong>：<wbr>从<wbr>左/<wbr>右/顶/底/逆光<wbr>射入，<wbr>与 prompt / 本片<wbr>约定<wbr>一致？</li>
+<li><input disabled="" type="checkbox"> <strong>光色色<wbr>温</strong>：<wbr>冷蓝 / 暖橙 / 中性，<wbr>与<wbr>本片<wbr>该<wbr>场景约定<wbr>一致？</li>
+<li><input disabled="" type="checkbox"> <strong>对比度</strong>：<wbr>与<wbr>本片<wbr>整体<wbr>风格<wbr>一致<wbr>（不过<wbr>硬<wbr>也<wbr>不过<wbr>平）？</li>
+<li><input disabled="" type="checkbox"> <strong>阴影<wbr>方向</strong>：<wbr>与<wbr>主光源方向<wbr>物理<wbr>一致<wbr>（光<wbr>从<wbr>左来，<wbr>右脸<wbr>就<wbr>该<wbr>偏暗）？</li>
+<li><input disabled="" type="checkbox"> <strong>光位<wbr>不过<wbr>强 / 不穿帮</strong>：<wbr>定妆<wbr>图<wbr>光影<wbr>不宜过强压过<wbr>主体；<wbr>若本片<wbr>约定<wbr>单光源，<wbr>核对<wbr>无多<wbr>灯<wbr>穿帮；<wbr>若本片<wbr>本<wbr>就是<wbr>多光源/<wbr>高调<wbr>布光，<wbr>则<wbr>以<wbr>本片<wbr>约定<wbr>为准，<strong><wbr>不强加<wbr>单光源</strong>。</li>
 </ul>
 <p><strong>常见翻车</strong>：</p>
 <ul>
-<li>光位与本片约定不符（左右脸都是高光、光位不明）</li>
-<li>光色与 prompt 不符（写了冷蓝却出暖调）</li>
-<li>阴影方向违背物理（光从左来但右脸也暗）</li>
+<li>光位<wbr>与<wbr>本片<wbr>约定<wbr>不符<wbr>（左右脸<wbr>都是<wbr>高光、<wbr>光位<wbr>不明）</li>
+<li>光色<wbr>与 prompt 不符<wbr>（写<wbr>了<wbr>冷蓝<wbr>却<wbr>出暖调）</li>
+<li>阴影<wbr>方向<wbr>违背物理<wbr>（光<wbr>从<wbr>左来<wbr>但<wbr>右脸<wbr>也<wbr>暗）</li>
 </ul>
 <h3 id="1-4-道具-环境-场景锚-道具锚">1.4 道具 · 环境 — 场景锚 / 道具锚</h3>
 <ul>
-<li><input disabled="" type="checkbox"> <strong>空间结构</strong>：场景的主要结构、布局与 prompt 一致？（场景锚建议空场景，不带人物，便于当锚复用）</li>
-<li><input disabled="" type="checkbox"> <strong>陈设 / 关键道具</strong>：关键陈设、道具的位置与状态（如屏幕暗屏/亮屏、指示灯颜色）与 prompt 一致？</li>
-<li><input disabled="" type="checkbox"> <strong>时间感</strong>：白天/夜晚/黄昏等时间氛围与 prompt 一致？</li>
-<li><input disabled="" type="checkbox"> <strong>背景干净</strong>：无多余杂物、无喧宾夺主的元素干扰主体？</li>
+<li><input disabled="" type="checkbox"> <strong>空间<wbr>结构</strong>：<wbr>场景<wbr>的<wbr>主要<wbr>结构、<wbr>布局与 prompt 一致？<wbr>（场景锚建议<wbr>空场景，<wbr>不带<wbr>人物，<wbr>便于<wbr>当锚<wbr>复用）</li>
+<li><input disabled="" type="checkbox"> <strong>陈设 / 关键<wbr>道具</strong>：<wbr>关键<wbr>陈设、<wbr>道具<wbr>的<wbr>位置<wbr>与<wbr>状态<wbr>（如屏幕暗屏/<wbr>亮屏、<wbr>指示<wbr>灯<wbr>颜色）<wbr>与 prompt 一致？</li>
+<li><input disabled="" type="checkbox"> <strong>时间<wbr>感</strong>：<wbr>白天/夜晚/黄昏<wbr>等<wbr>时间<wbr>氛围<wbr>与 prompt 一致？</li>
+<li><input disabled="" type="checkbox"> <strong>背景<wbr>干净</strong>：<wbr>无多余<wbr>杂物、<wbr>无喧宾夺主<wbr>的<wbr>元素<wbr>干扰<wbr>主体？</li>
 </ul>
-<h3 id="1-5-跨镜一致性-多张参考图属同一段-同一场景时">1.5 跨镜一致性（多张参考图属同一段 / 同一场景时）</h3>
-<p>对照已锁定的上一张参考图：</p>
+<h3 id="1-5-跨镜一致性-多张参考图属同一段-同一场景时">1.5 跨镜<wbr>一致性<wbr>（多张<wbr>参考图<wbr>属同<wbr>一段 / 同一场景时）</h3>
+<p>对照已<wbr>锁定<wbr>的<wbr>上<wbr>一张<wbr>参考图：</p>
 <ul>
-<li><input disabled="" type="checkbox"> <strong>场景延续</strong>：同一场景内，墙面/地板/陈设/道具位置是否一致？</li>
-<li><input disabled="" type="checkbox"> <strong>光影延续</strong>：主光源色温/位置是否保持？</li>
-<li><input disabled="" type="checkbox"> <strong>角色状态延续</strong>：同一时间线内角色服装/状态是否一致？</li>
-<li><input disabled="" type="checkbox"> <strong>色调延续</strong>：整体色彩基调是否统一？</li>
+<li><input disabled="" type="checkbox"> <strong>场景<wbr>延续</strong>：<wbr>同一场景内，<wbr>墙面/<wbr>地板/陈设/道具位置<wbr>是否<wbr>一致？</li>
+<li><input disabled="" type="checkbox"> <strong>光影<wbr>延续</strong>：<wbr>主光源色<wbr>温/位置<wbr>是否<wbr>保持？</li>
+<li><input disabled="" type="checkbox"> <strong>角色<wbr>状态<wbr>延续</strong>：<wbr>同一<wbr>时间线<wbr>内<wbr>角色<wbr>服装/<wbr>状态<wbr>是否<wbr>一致？</li>
+<li><input disabled="" type="checkbox"> <strong>色调延续</strong>：<wbr>整体<wbr>色彩基调<wbr>是否<wbr>统一？</li>
 </ul>
 <h3 id="1-6-ai-常见画崩">1.6 AI 常见画崩</h3>
 <ul>
-<li><input disabled="" type="checkbox"> <strong>手部解剖</strong>：5 指正确？没有多指/少指/畸形/错位？手腕比例正常？</li>
-<li><input disabled="" type="checkbox"> <strong>脚部解剖</strong>：5 趾正确（如裸足出镜）？</li>
-<li><input disabled="" type="checkbox"> <strong>面部左右对称</strong>：眼睛大小、眉毛位置、嘴角对称（除非 prompt 要求非对称表情）？</li>
-<li><input disabled="" type="checkbox"> <strong>眼睛</strong>：瞳孔清晰、眼白不呆滞、反光正常？（特殊瞳孔要求别被误画成恐怖效果）</li>
-<li><input disabled="" type="checkbox"> <strong>肢体穿模</strong>：手臂穿过身体 / 腿部交叉异常？</li>
-<li><input disabled="" type="checkbox"> <strong>头发物理</strong>：静态图里发型自然，不飘起异常？</li>
-<li><input disabled="" type="checkbox"> <strong>文字 / Logo / UI 漏出</strong>：画面是否混入可读文字、品牌 Logo、界面 overlay？</li>
+<li><input disabled="" type="checkbox"> <strong>手部解剖</strong>：<wbr>5 指<wbr>正确？<wbr>没有<wbr>多指/少<wbr>指/畸形/<wbr>错位？<wbr>手腕<wbr>比例<wbr>正常？</li>
+<li><input disabled="" type="checkbox"> <strong>脚部<wbr>解剖</strong>：<wbr>5 趾<wbr>正确<wbr>（如裸足出镜）？</li>
+<li><input disabled="" type="checkbox"> <strong>面部<wbr>左右<wbr>对称</strong>：<wbr>眼睛<wbr>大小、<wbr>眉毛位置、<wbr>嘴角<wbr>对称<wbr>（除非 prompt 要求<wbr>非<wbr>对称表情）？</li>
+<li><input disabled="" type="checkbox"> <strong>眼睛</strong>：<wbr>瞳孔<wbr>清晰、<wbr>眼白<wbr>不呆滞、<wbr>反光<wbr>正常？<wbr>（特殊瞳孔<wbr>要求<wbr>别被<wbr>误画<wbr>成恐怖<wbr>效果）</li>
+<li><input disabled="" type="checkbox"> <strong>肢体<wbr>穿模</strong>：<wbr>手臂<wbr>穿过身体 / 腿部<wbr>交叉<wbr>异常？</li>
+<li><input disabled="" type="checkbox"> <strong>头发物理</strong>：<wbr>静态图<wbr>里<wbr>发型<wbr>自然，<wbr>不<wbr>飘起<wbr>异常？</li>
+<li><input disabled="" type="checkbox"> <strong>文字 / Logo / UI 漏出</strong>：<wbr>画面<wbr>是否<wbr>混入<wbr>可读<wbr>文字、<wbr>品牌 Logo、<wbr>界面 overlay？</li>
 </ul>
-<p><strong>致命问题</strong>（直接 No-Go）：</p>
+<p><strong>致命问题</strong><wbr>（直接 No-Go）：</p>
 <ul>
-<li>手指数量不对</li>
-<li>画面混入可读文字 / 品牌 Logo</li>
+<li>手指<wbr>数量<wbr>不对</li>
+<li>画面<wbr>混入<wbr>可读<wbr>文字 / 品牌 Logo</li>
 </ul>
 <hr>
-<h2 id="2-注意事项-必检">§2 注意事项（必检）</h2>
+<h2 id="2-注意事项-必检">§2 注意事项<wbr>（必检）</h2>
 <ul>
-<li><input disabled="" type="checkbox"> 无真人脸识别风险（&quot;神似某真人&quot;）</li>
+<li><input disabled="" type="checkbox"> 无真人<wbr>脸<wbr>识别<wbr>风险<wbr>（&quot;神似某<wbr>真人&quot;）</li>
 <li><input disabled="" type="checkbox"> 无品牌 Logo</li>
 <li><input disabled="" type="checkbox"> 无真实政治符号 / 敏感宗教符号</li>
-<li><input disabled="" type="checkbox"> 画面无可读文字（中文 / 英文 / 符号都算）；屏幕等内容是抽象图形，不是可读数据</li>
+<li><input disabled="" type="checkbox"> 画面<wbr>无可读<wbr>文字<wbr>（中文 / 英文 / 符号<wbr>都算）；<wbr>屏幕<wbr>等内容<wbr>是<wbr>抽象<wbr>图形，<wbr>不是<wbr>可读数据</li>
 </ul>
 <hr>
-<h2 id="3-go-no-go-判定规则">§3 Go / No-Go 判定规则</h2>
-<h3 id="go-通过-锁定为锚">Go（通过 · 锁定为锚）</h3>
-<p>同时满足：</p>
+<h2 id="3-go-no-go-判定规则">§3 Go / No-Go 判定<wbr>规则</h2>
+<h3 id="go-通过-锁定为锚">Go<wbr>（通过 · 锁定<wbr>为锚）</h3>
+<p>同时<wbr>满足：</p>
 <ul>
-<li>§1 通用清单全部打勾（致命问题零容忍）</li>
-<li>§2 注意事项全部打勾</li>
+<li>§1 通用<wbr>清单<wbr>全部<wbr>打勾<wbr>（致命问题<wbr>零容忍）</li>
+<li>§2 注意事项全部<wbr>打勾</li>
 </ul>
-<p><strong>Go 之后</strong>：这张参考图就是可用的锚——保留它，后续引用这个 anchor 的镜头直接用它生成视频；它也可作为图生视频的首帧 / 尾帧使用。</p>
-<h3 id="no-go-不通过-调-prompt-重抽">No-Go（不通过 · 调 prompt 重抽）</h3>
-<p>任一致命问题命中，或累积 3+ 个非致命问题。</p>
+<p><strong>Go 之后</strong>：<wbr>这张<wbr>参考图<wbr>就是<wbr>可用<wbr>的<wbr>锚——<wbr>保留<wbr>它，<wbr>后续<wbr>引用<wbr>这个 anchor 的<wbr>镜头<wbr>直接用<wbr>它<wbr>生成视频；<wbr>它<wbr>也<wbr>可作为<wbr>图<wbr>生<wbr>视频<wbr>的<wbr>首帧 / 尾帧<wbr>使用。</p>
+<h3 id="no-go-不通过-调-prompt-重抽">No-Go<wbr>（不通过 · 调 prompt 重抽）</h3>
+<p>任<wbr>一<wbr>致命问题<wbr>命中，<wbr>或<wbr>累积 3+ 个<wbr>非致命问题。</p>
 <p><strong>No-Go 之后</strong>：</p>
 <ol>
-<li>记录失败的 check 项（哪些没打勾 + 具体描述）。</li>
-<li><strong>调这个 anchor 的生图 prompt</strong>（改写描述 / 加负面约束 / 换参考），见 §5。</li>
-<li>用新 prompt 重新生成这张参考图。</li>
-<li>回到本清单重审。</li>
+<li>记录<wbr>失败<wbr>的 check 项<wbr>（哪些<wbr>没打勾 + 具体<wbr>描述）。</li>
+<li><strong>调<wbr>这个 anchor 的<wbr>生图 prompt</strong><wbr>（改写<wbr>描述 / 加负面约束 / 换<wbr>参考），<wbr>见 §5。</li>
+<li>用<wbr>新 prompt 重新<wbr>生成<wbr>这<wbr>张<wbr>参考图。</li>
+<li>回到<wbr>本<wbr>清单<wbr>重审。</li>
 </ol>
-<p><strong>重抽技巧</strong>（改 anchor 的生图 prompt，不必大动方案）：</p>
+<p><strong>重抽技巧</strong><wbr>（改 anchor 的<wbr>生图 prompt，<wbr>不必<wbr>大<wbr>动<wbr>方案）：</p>
 <ul>
 <li>手部问题 → 追加 <code>avoid hand deformation, avoid extra finger count, anatomy correct hands</code></li>
-<li>文字漏出 → 追加 <code>avoid text, no English, no Chinese, avoid any readable words</code></li>
-<li>多光源（本片本应单光源时）→ 追加 <code>avoid multi-light studio, single light source only</code></li>
-<li>identity 跑偏 → 强化角色描述权重 / 重新给定妆参考 / 换 seed 多抽 1-2 次</li>
-<li>单个 seed 不行 → 多试几个 seed（连试 1-2 次仍失败，回头改描述本身）</li>
+<li>文字<wbr>漏出 → 追加 <code>avoid text, no English, no Chinese, avoid any readable words</code></li>
+<li>多光源<wbr>（本片<wbr>本应单光源时）<wbr>→ 追加 <code>avoid multi-light studio, single light source only</code></li>
+<li>identity 跑偏 → 强化<wbr>角色<wbr>描述<wbr>权重 / 重新<wbr>给定<wbr>妆<wbr>参考 / 换 seed 多抽 1-2 次</li>
+<li>单个 seed 不行 → 多试<wbr>几个 seed<wbr>（连试 1-2 次<wbr>仍失败，<wbr>回头<wbr>改描述<wbr>本身）</li>
 </ul>
 <hr>
-<h2 id="4-判定经验-实战累积">§4 判定经验（实战累积）</h2>
-<p>这里记本片反复翻车的角色 / 场景 / 道具，以及对应解法，供后续少踩坑。</p>
-<p>（跑通后开始累积）</p>
+<h2 id="4-判定经验-实战累积">§4 判定<wbr>经验<wbr>（实战累积）</h2>
+<p>这里<wbr>记本片<wbr>反复<wbr>翻车<wbr>的<wbr>角色 / 场景 / 道具，<wbr>以及<wbr>对应解法，<wbr>供后续<wbr>少<wbr>踩坑。</p>
+<p>（跑通后<wbr>开始<wbr>累积）</p>
 <hr>
-<h2 id="5-反馈模板-no-go-时用">§5 反馈模板（No-Go 时用）</h2>
-<p>不合格时，按这个模板把问题讲清楚，据此去改 anchor 的生图 prompt：</p>
+<h2 id="5-反馈模板-no-go-时用">§5 反馈模板<wbr>（No-Go 时用）</h2>
+<p>不合格<wbr>时，<wbr>按<wbr>这个<wbr>模板<wbr>把<wbr>问题<wbr>讲<wbr>清楚，<wbr>据此去<wbr>改 anchor 的<wbr>生图 prompt：</p>
 <pre><code>## 〈参考图·对象名〉No-Go 反馈
 
 **失败的 check 项**：
@@ -701,12 +701,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </article>
       <aside class="attribution" aria-label="出处">
   <dl>
-    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-keyframe-review/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-keyframe-review/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的<wbr>改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
   </dl>
-  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-keyframe-review" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
+  <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-keyframe-review" target="_blank" rel="noreferrer">在 GitHub 看<wbr>原文件 ↗</a>
   
 </aside>
     </div>
@@ -714,15 +714,15 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block lib-section" aria-labelledby="related-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
+    <div class="section-head"><h2 id="related-title">同组<wbr>的<wbr>其他<wbr>技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">视频</p>
   <a class="card-frame" href="/skills/director-3dbox">
     
     <div class="card-body">
-      <h3>3D-BOX 预演</h3>
+      <h3>3D<wbr>-<wbr>BOX 预演</h3>
       
-      <p class="card-text">一句话搭白盒场景、走位和多镜机位，看实测预演、按名字改，满意后把预演当参考视频去出片。</p>
+      <p class="card-text">一句话<wbr>搭白<wbr>盒场景、<wbr>走位<wbr>和<wbr>多镜<wbr>机位，<wbr>看实测<wbr>预演、<wbr>按名字改，<wbr>满意后<wbr>把<wbr>预演<wbr>当<wbr>参考视频去<wbr>出片。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -735,7 +735,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="card-body">
       <h3>动作编排</h3>
       
-      <p class="card-text">非对抗性动作场景（跑酷/追逐/攀爬/特技/坠落）的动作编排知识——专业动作词汇、环境交互、动作节奏、FPV 追拍、身体力学约束、怎么把动作精确物理化地描述进视频提示词；Nomi 写动作戏 shot 时参考。</p>
+      <p class="card-text">非<wbr>对抗性动作场景<wbr>（跑酷/追逐/攀<wbr>爬/特技/坠落）<wbr>的<wbr>动作<wbr>编排<wbr>知识——<wbr>专业<wbr>动作<wbr>词汇、<wbr>环境<wbr>交互、<wbr>动作<wbr>节奏、<wbr>FPV 追拍、<wbr>身体<wbr>力学约束、<wbr>怎么<wbr>把<wbr>动作<wbr>精确物理化<wbr>地<wbr>描述<wbr>进视频<wbr>提示<wbr>词；<wbr>Nomi 写动作戏 shot 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -746,9 +746,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-art-design">
     <div class="card-media"><img src="/assets/library/director-art-design-640.webp" alt="服化道设计" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>服化道设计</h3>
+      <h3>服化道<wbr>设计</h3>
       
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。</p>
+      <p class="card-text">服化道——<wbr>设计「<wbr>人物<wbr>设定<wbr>图<wbr>」<wbr>与<wbr>「场景环境<wbr>图<wbr>」<wbr>的<wbr>生图<wbr>提示<wbr>词，<wbr>含顶部<wbr>「风格前<wbr>缀块<wbr>」<wbr>（摄影机/<wbr>胶片/调色<wbr>/画幅等烧<wbr>进<wbr>画面<wbr>的<wbr>统一<wbr>风格）<wbr>+ 生图 avoid<wbr>（多指/<wbr>文字<wbr>水印/穿帮等）<wbr>+ identity DNA<wbr>（角色<wbr>跨图<wbr>一致<wbr>的<wbr>关键特征<wbr>锁定）。<wbr>Nomi 为<wbr>角色<wbr>/场景<wbr>等视觉 anchor<wbr>（`carrier: visual`）<wbr>生成<wbr>参考图、<wbr>写它的<wbr>生图 prompt 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -759,9 +759,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-cinematography">
     <div class="card-media"><img src="/assets/library/director-cinematography-640.webp" alt="镜头语言" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>镜头语言</h3>
+      <h3>镜头<wbr>语言</h3>
       
-      <p class="card-text">镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。</p>
+      <p class="card-text">镜头<wbr>语言<wbr>与<wbr>摄影技法方法论——<wbr>统一景<wbr>别体系/构图<wbr>规则<wbr>/<wbr>运镜<wbr>的<wbr>情绪<wbr>语言/<wbr>打光<wbr>方案/景深控制/色<wbr>温光源/镜头特性，<wbr>以及<wbr>这些<wbr>怎么<wbr>翻译<wbr>成视频<wbr>提示<wbr>词<wbr>该<wbr>怎么<wbr>写。<wbr>Nomi 拆镜头<wbr>或<wbr>写视频 shot 的 prompt 时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -772,9 +772,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-consistency">
     <div class="card-media"><img src="/assets/library/director-consistency-640.webp" alt="跨镜一致性" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>跨镜一致性</h3>
+      <h3>跨镜<wbr>一致性</h3>
       
-      <p class="card-text">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。</p>
+      <p class="card-text">治 AI 视频多<wbr>镜头<wbr>「同<wbr>角色<wbr>换脸 / 同道具换形 / 同场景换景」<wbr>三大<wbr>顽疾<wbr>的<wbr>方法论——<wbr>五维<wbr>一致性<wbr>检查、<wbr>参考图<wbr>锚定、<wbr>场内<wbr>状态表、<wbr>段间<wbr>承接。<wbr>Nomi 拆镜头<wbr>与<wbr>跨镜<wbr>生成时<wbr>参考：<wbr>把<wbr>每个<wbr>跨<wbr>镜元素落成画布 anchor 节点<wbr>（角色<wbr>/场景/道具/<wbr>风格），<wbr>镜头<wbr>用 anchorIds 引用、<wbr>系统<wbr>连<wbr>参考边，<wbr>段间<wbr>用<wbr>首尾帧<wbr>承接。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -785,9 +785,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <a class="card-frame" href="/skills/director-guzhuang">
     <div class="card-media"><img src="/assets/library/director-guzhuang-640.webp" alt="古装形制" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>古装形制</h3>
+      <h3>古装<wbr>形制</h3>
       
-      <p class="card-text">中国古装题材形制知识——服饰造型(朝代/身份/发冠/妆容/色彩等级)、建筑形制(屋顶等级/开间/斗拱/院落/衙门公堂)、礼仪调度、穿帮自检，以及古装参考图/视频提示词要点(古匾汉字放开、现代穿帮 avoid)；Nomi 做古装短片/微短剧时参考。</p>
+      <p class="card-text">中国<wbr>古<wbr>装题材形制<wbr>知识——<wbr>服饰<wbr>造型<wbr>(朝代/身份/发冠/妆容/色彩<wbr>等级)、<wbr>建筑形制<wbr>(屋顶<wbr>等级/<wbr>开间/斗拱/院落/衙门<wbr>公堂)、<wbr>礼仪<wbr>调度、<wbr>穿帮<wbr>自检，<wbr>以及<wbr>古装<wbr>参考图<wbr>/视频<wbr>提示<wbr>词<wbr>要点<wbr>(古匾<wbr>汉字<wbr>放开、<wbr>现代穿帮 avoid)；<wbr>Nomi 做<wbr>古装<wbr>短片/微短剧时<wbr>参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -798,10 +798,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="download-band">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 </main>
@@ -811,12 +811,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -828,23 +828,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

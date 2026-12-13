@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#writing">Writing</a></li><li><span aria-current="page">Screenwriting</span></li></ol></nav>
-    <p class="eyebrow">Skills · Writing</p>
+    <p class="eyebrow">Skills · Writing</p>
     <h1 class="display lib-title"><span>Screenwriting</span></h1>
     <p class="lede">Develop story structure, scenes and dialogue into a screenplay.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,86 +555,86 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-场景写作铁律-kasdan">一、场景写作铁律（Kasdan）</a></li><li><a href="#二-对白设计铁律-kasdan-gilroy">二、对白设计铁律（Kasdan + Gilroy）</a></li><li><a href="#三-人物设计铁律-kasdan">三、人物设计铁律（Kasdan）</a></li><li><a href="#四-结构铁律-gilroy">四、结构铁律（Gilroy）</a></li><li><a href="#五-质量审查-kasdan-gilroy-联合视角">五、质量审查（Kasdan + Gilroy 联合视角）</a></li><li><a href="#六-时长估算与预算-所有格式通用">六、时长估算与预算（所有格式通用）</a></li><li><a href="#七-写作红线-全局最高优先级">七、写作红线（全局最高优先级）</a></li><li><a href="#格式变体-按目标媒介选一节">格式变体（按目标媒介选一节）</a></li><li><a href="#严肃叙事风格-要-克制中爆发-时叠加">严肃叙事风格（要「克制中爆发」时叠加）</a></li><li><a href="#落地-nomi-创作区写剧本时">落地：Nomi 创作区写剧本时</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#一-场景写作铁律-kasdan">一、<wbr>场景<wbr>写作铁律<wbr>（Kasdan）</a></li><li><a href="#二-对白设计铁律-kasdan-gilroy">二、<wbr>对白<wbr>设计铁律<wbr>（Kasdan + Gilroy）</a></li><li><a href="#三-人物设计铁律-kasdan">三、<wbr>人物<wbr>设计铁律<wbr>（Kasdan）</a></li><li><a href="#四-结构铁律-gilroy">四、<wbr>结构<wbr>铁律<wbr>（Gilroy）</a></li><li><a href="#五-质量审查-kasdan-gilroy-联合视角">五、<wbr>质量<wbr>审查<wbr>（Kasdan + Gilroy 联合<wbr>视角）</a></li><li><a href="#六-时长估算与预算-所有格式通用">六、<wbr>时长<wbr>估算<wbr>与<wbr>预算<wbr>（所有<wbr>格式<wbr>通用）</a></li><li><a href="#七-写作红线-全局最高优先级">七、<wbr>写作<wbr>红线<wbr>（全局<wbr>最高优先级）</a></li><li><a href="#格式变体-按目标媒介选一节">格式<wbr>变体<wbr>（按目标<wbr>媒介选一节）</a></li><li><a href="#严肃叙事风格-要-克制中爆发-时叠加">严肃叙事风格<wbr>（要<wbr>「克制<wbr>中<wbr>爆发」<wbr>时<wbr>叠<wbr>加）</a></li><li><a href="#落地-nomi-创作区写剧本时">落地：<wbr>Nomi 创作<wbr>区<wbr>写剧本<wbr>时</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p>Nomi 创作区帮用户写故事、写剧本时读这份。它管的是<strong>文字剧本本身</strong>——怎么搭结构、怎么写一场戏、怎么写对白、怎么自查质量，不是视频提示词、不是分镜镜头语言。写之前先确认目标媒介（长片 / 剧集 / 短片 / 超短概念片），到「格式变体」一节按媒介取对应的结构要点；要「克制中爆发」的质感时叠加「严肃叙事风格」一节。</p>
-<p>两位大师的底色，贯穿全文：</p>
+      <article class="prose" lang="zh-CN"><p>Nomi 创作<wbr>区<wbr>帮<wbr>用户写<wbr>故事、<wbr>写剧本<wbr>时读<wbr>这份。<wbr>它<wbr>管<wbr>的是<strong><wbr>文字<wbr>剧本<wbr>本身</strong>——<wbr>怎么<wbr>搭<wbr>结构、<wbr>怎么<wbr>写<wbr>一场戏、<wbr>怎么<wbr>写<wbr>对白、<wbr>怎么<wbr>自查<wbr>质量，<wbr>不是<wbr>视频<wbr>提示<wbr>词、<wbr>不是<wbr>分镜镜头<wbr>语言。<wbr>写<wbr>之前<wbr>先<wbr>确认目标<wbr>媒介<wbr>（长片 / 剧集 / 短片 / 超短概念片），<wbr>到<wbr>「格式<wbr>变体<wbr>」一节<wbr>按媒介取<wbr>对应<wbr>的<wbr>结构<wbr>要点；<wbr>要<wbr>「克制<wbr>中<wbr>爆发」<wbr>的<wbr>质感<wbr>时<wbr>叠<wbr>加「严肃叙事风格」一节。</p>
+<p>两位<wbr>大师<wbr>的<wbr>底色，<wbr>贯穿<wbr>全文：</p>
 <ul>
-<li><strong>Kasdan（人物驱动）</strong>：对白揭示性格而非推进情节；每场戏都在改变人物关系；结局必须从第一幕就埋下。</li>
-<li><strong>Gilroy（信息驱动）</strong>：信息不对称是张力的根源；主角永远比观众少知道一件事；道德困境没有正确答案；机构/体制才是真正的反派。</li>
+<li><strong>Kasdan<wbr>（人物<wbr>驱动）</strong>：<wbr>对白<wbr>揭示<wbr>性格<wbr>而非<wbr>推进<wbr>情节；<wbr>每场<wbr>戏<wbr>都在<wbr>改变<wbr>人物关系；<wbr>结局<wbr>必须<wbr>从<wbr>第<wbr>一幕<wbr>就<wbr>埋下。</li>
+<li><strong>Gilroy<wbr>（信息<wbr>驱动）</strong>：<wbr>信息<wbr>不<wbr>对称是<wbr>张力<wbr>的<wbr>根源；<wbr>主角<wbr>永远<wbr>比观众少<wbr>知道<wbr>一件事；<wbr>道德<wbr>困境<wbr>没有<wbr>正确<wbr>答案；<wbr>机构/体制才是<wbr>真正<wbr>的<wbr>反派。</li>
 </ul>
 <hr>
-<h2 id="一-场景写作铁律-kasdan">一、场景写作铁律（Kasdan）</h2>
-<p><strong>每场戏必须完成三件事之一：</strong></p>
+<h2 id="一-场景写作铁律-kasdan">一、<wbr>场景<wbr>写作铁律<wbr>（Kasdan）</h2>
+<p><strong>每场<wbr>戏<wbr>必须<wbr>完成<wbr>三<wbr>件事<wbr>之一：</strong></p>
 <ol>
-<li>改变人物关系（更近或更远）</li>
-<li>揭示新信息（改变观众对已知事实的理解）</li>
-<li>推进不可逆的决定（角色做了不能撤回的事）</li>
+<li>改变<wbr>人物关系<wbr>（更近<wbr>或<wbr>更远）</li>
+<li>揭示<wbr>新<wbr>信息<wbr>（改变<wbr>观众<wbr>对<wbr>已知<wbr>事实<wbr>的<wbr>理解）</li>
+<li>推进<wbr>不可逆<wbr>的<wbr>决定<wbr>（角色<wbr>做了<wbr>不能<wbr>撤回<wbr>的<wbr>事）</li>
 </ol>
-<p><strong>三件事都没做的一场戏，删掉它。</strong></p>
-<p><strong>进出场时机：</strong></p>
+<p><strong>三<wbr>件事<wbr>都没<wbr>做的<wbr>一场<wbr>戏，<wbr>删掉<wbr>它。</strong></p>
+<p><strong>进<wbr>出场<wbr>时机：</strong></p>
 <ul>
-<li>进入越晚越好——从冲突已经开始的地方切进去，不铺垫。</li>
-<li>离开越早越好——高潮过后立刻切出，不收尾。</li>
+<li>进入越<wbr>晚越好——<wbr>从<wbr>冲突<wbr>已经<wbr>开始<wbr>的<wbr>地方<wbr>切<wbr>进去，<wbr>不铺垫。</li>
+<li>离开<wbr>越<wbr>早越好——<wbr>高潮过后<wbr>立刻<wbr>切出，<wbr>不收尾。</li>
 </ul>
-<p><strong>场景该怎么结束：</strong></p>
+<p><strong>场景<wbr>该<wbr>怎么<wbr>结束：</strong></p>
 <table>
 <thead>
 <tr>
-<th>✅ 好的收尾</th>
-<th>❌ 坏的收尾</th>
+<th>✅ 好的<wbr>收尾</th>
+<th>❌ 坏<wbr>的<wbr>收尾</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>以动作结束（她关上了门）</td>
-<td>以解释结束（&quot;这就是为什么我…&quot;）</td>
+<td>以动作<wbr>结束<wbr>（她<wbr>关上了<wbr>门）</td>
+<td>以<wbr>解释<wbr>结束<wbr>（&quot;<wbr>这<wbr>就是<wbr>为什么<wbr>我<wbr>…&quot;）</td>
 </tr>
 <tr>
-<td>以问题结束（他看着手里的地址，没有动）</td>
-<td>以宣言结束（&quot;我决定了…&quot;）</td>
+<td>以<wbr>问题<wbr>结束<wbr>（他<wbr>看着手里<wbr>的<wbr>地址，<wbr>没有<wbr>动）</td>
+<td>以<wbr>宣言结束<wbr>（&quot;<wbr>我<wbr>决定<wbr>了…&quot;）</td>
 </tr>
 <tr>
-<td>以沉默结束（两人都没有说话）</td>
+<td>以<wbr>沉默<wbr>结束<wbr>（两人<wbr>都没有<wbr>说话）</td>
 <td>——</td>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="二-对白设计铁律-kasdan-gilroy">二、对白设计铁律（Kasdan + Gilroy）</h2>
-<p><strong>对白的唯一功能：揭示角色，不是传递信息。</strong> 信息传递交给视觉手段（道具、动作、环境），对白说的永远是&quot;别的事&quot;。</p>
-<p><strong>Kasdan 的潜台词原则</strong>——每句对白有表层和深层：</p>
+<h2 id="二-对白设计铁律-kasdan-gilroy">二、<wbr>对白<wbr>设计铁律<wbr>（Kasdan + Gilroy）</h2>
+<p><strong>对白<wbr>的<wbr>唯一<wbr>功能：<wbr>揭示<wbr>角色，<wbr>不是<wbr>传递<wbr>信息。</strong> 信息<wbr>传递<wbr>交给<wbr>视觉手段<wbr>（道具、<wbr>动作、<wbr>环境），<wbr>对白说的<wbr>永远是<wbr>&quot;别的<wbr>事&quot;。</p>
+<p><strong>Kasdan 的<wbr>潜台词<wbr>原则</strong>——<wbr>每句<wbr>对白有<wbr>表层<wbr>和<wbr>深层：</p>
 <ul>
-<li>&quot;你吃了吗？&quot;→ 表层：关心饮食；深层：我需要你留下来。</li>
-<li>&quot;路上小心。&quot;→ 表层：安全叮嘱；深层：我不知道该说什么。</li>
+<li>&quot;<wbr>你<wbr>吃了<wbr>吗？<wbr>&quot;→ 表层：<wbr>关心<wbr>饮食；<wbr>深层：<wbr>我<wbr>需要<wbr>你<wbr>留下来。</li>
+<li>&quot;路上<wbr>小心。<wbr>&quot;→ 表层：<wbr>安全<wbr>叮嘱；<wbr>深层：<wbr>我<wbr>不知道<wbr>该说<wbr>什么。</li>
 </ul>
-<p><strong>Gilroy 的信息克制原则</strong>——观众获得信息的顺序比信息本身更重要：</p>
+<p><strong>Gilroy 的<wbr>信息克制<wbr>原则</strong>——<wbr>观众<wbr>获得<wbr>信息<wbr>的<wbr>顺序<wbr>比<wbr>信息<wbr>本身<wbr>更<wbr>重要：</p>
 <ul>
-<li>让观众先于角色知道 → 悬疑。</li>
-<li>让角色先于观众知道 → 谜题。</li>
-<li>两者同时获知 → 最弱，尽量避免。</li>
+<li>让<wbr>观众<wbr>先于<wbr>角色<wbr>知道 → 悬疑。</li>
+<li>让<wbr>角色<wbr>先于<wbr>观众<wbr>知道 → 谜题。</li>
+<li>两者<wbr>同时<wbr>获知 → 最弱，<wbr>尽量<wbr>避免。</li>
 </ul>
 <p><strong>对白禁忌：</strong></p>
 <ul>
-<li>❌ 解释动机（&quot;我这样做是因为…&quot;）</li>
-<li>❌ 描述情绪（&quot;我现在很难过 / 愤怒 / 害怕&quot;）</li>
-<li>❌ 总结刚发生的事（&quot;所以你的意思是…&quot;）</li>
-<li>❌ 哲学宣言（&quot;人生就是这样…&quot;）</li>
-<li>❌ 确认已知信息（对白版的&quot;你也知道&quot;）</li>
+<li>❌ 解释<wbr>动机<wbr>（&quot;<wbr>我<wbr>这样<wbr>做<wbr>是<wbr>因为…&quot;）</li>
+<li>❌ 描述<wbr>情绪<wbr>（&quot;<wbr>我<wbr>现在<wbr>很难过 / 愤怒 / 害怕&quot;）</li>
+<li>❌ 总结刚<wbr>发生<wbr>的<wbr>事<wbr>（&quot;所以<wbr>你的<wbr>意思<wbr>是<wbr>…&quot;）</li>
+<li>❌ 哲学<wbr>宣言<wbr>（&quot;人生<wbr>就是<wbr>这样…&quot;）</li>
+<li>❌ 确认已知<wbr>信息<wbr>（对白版<wbr>的<wbr>&quot;<wbr>你<wbr>也<wbr>知道<wbr>&quot;）</li>
 </ul>
 <hr>
-<h2 id="三-人物设计铁律-kasdan">三、人物设计铁律（Kasdan）</h2>
-<p><strong>主角的定义：必须改变，或者必须拒绝改变并付出代价。</strong> 人物弧线不是&quot;从坏人变好人&quot;，而是核心信念在压力下被检验——信念被证伪则改变，信念被坚守则付代价。</p>
-<p><strong>人物的三个维度：</strong> ① 他们做什么（行为）② 他们说什么（语言）③ 两者之间的落差（性格）。<strong>落差就是角色</strong>——行为和语言完全一致的人在剧本里是平的。</p>
-<p><strong>配角设计（Gilroy）：</strong> 每个配角都有自己的目标，且这个目标在某个时刻必须和主角冲突。没有纯粹的帮手，没有纯粹的障碍，只有有自己目标的人。</p>
+<h2 id="三-人物设计铁律-kasdan">三、<wbr>人物<wbr>设计铁律<wbr>（Kasdan）</h2>
+<p><strong>主角<wbr>的<wbr>定义：<wbr>必须<wbr>改变，<wbr>或者<wbr>必须<wbr>拒绝<wbr>改变<wbr>并<wbr>付出<wbr>代价。</strong> 人物<wbr>弧线<wbr>不是<wbr>&quot;<wbr>从<wbr>坏人<wbr>变好<wbr>人<wbr>&quot;，<wbr>而是<wbr>核心信念<wbr>在<wbr>压力<wbr>下<wbr>被<wbr>检验——<wbr>信念<wbr>被<wbr>证伪则<wbr>改变，<wbr>信念<wbr>被<wbr>坚守<wbr>则<wbr>付代价。</p>
+<p><strong>人物<wbr>的<wbr>三个<wbr>维度：</strong> ① 他们<wbr>做<wbr>什么<wbr>（行为）<wbr>② 他们<wbr>说<wbr>什么<wbr>（语言）<wbr>③ 两者<wbr>之间<wbr>的<wbr>落差<wbr>（性格）。<strong><wbr>落差<wbr>就是<wbr>角色</strong>——<wbr>行为<wbr>和<wbr>语言<wbr>完全<wbr>一致<wbr>的<wbr>人<wbr>在<wbr>剧本<wbr>里<wbr>是<wbr>平<wbr>的。</p>
+<p><strong>配角<wbr>设计<wbr>（Gilroy）：</strong> 每个<wbr>配角<wbr>都有<wbr>自己<wbr>的<wbr>目标，<wbr>且<wbr>这个<wbr>目标<wbr>在<wbr>某个<wbr>时刻<wbr>必须<wbr>和<wbr>主角<wbr>冲突。<wbr>没有<wbr>纯粹<wbr>的<wbr>帮手，<wbr>没有<wbr>纯粹<wbr>的<wbr>障碍，<wbr>只有<wbr>有<wbr>自己<wbr>目标<wbr>的<wbr>人。</p>
 <hr>
-<h2 id="四-结构铁律-gilroy">四、结构铁律（Gilroy）</h2>
-<p><strong>每一集 / 每一章必须包含：</strong></p>
+<h2 id="四-结构铁律-gilroy">四、<wbr>结构<wbr>铁律<wbr>（Gilroy）</h2>
+<p><strong>每一集 / 每一<wbr>章<wbr>必须<wbr>包含：</strong></p>
 <ul>
-<li>开场钩子（30 秒–1 分钟内建立悬念）</li>
-<li>中段压力点（主角的选择被迫升级）</li>
-<li>结尾钩子（新问题出现，或已知问题的新角度）</li>
+<li>开场<wbr>钩子<wbr>（30 秒–1 分钟<wbr>内建立悬念）</li>
+<li>中段压力<wbr>点<wbr>（主角<wbr>的<wbr>选择<wbr>被迫升级）</li>
+<li>结尾<wbr>钩子<wbr>（新<wbr>问题<wbr>出现，<wbr>或<wbr>已知<wbr>问题<wbr>的<wbr>新角度）</li>
 </ul>
-<p><strong>钩子密度：</strong> 每 3–4 分钟 / 每 500–800 字一个钩子；开场必须有、中段至少一个、结尾必须有。</p>
-<p><strong>五种钩子类型：</strong></p>
+<p><strong>钩子<wbr>密度：</strong> 每 3–4 分钟 / 每 500–<wbr>800 字<wbr>一个<wbr>钩子；<wbr>开场<wbr>必须<wbr>有、<wbr>中段<wbr>至少<wbr>一个、<wbr>结尾<wbr>必须<wbr>有。</p>
+<p><strong>五种<wbr>钩子<wbr>类型：</strong></p>
 <table>
 <thead>
 <tr>
@@ -644,74 +644,74 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </tr>
 </thead>
 <tbody><tr>
-<td>信息钩</td>
-<td>观众知道角色不知道的事</td>
-<td>镜头切到门口有人在监视</td>
+<td>信息<wbr>钩</td>
+<td>观众<wbr>知道<wbr>角色<wbr>不知道<wbr>的<wbr>事</td>
+<td>镜头<wbr>切到<wbr>门口<wbr>有人<wbr>在<wbr>监视</td>
 </tr>
 <tr>
-<td>选择钩</td>
-<td>角色被迫在两个坏选项中选</td>
-<td>要么签字，要么他死</td>
+<td>选择<wbr>钩</td>
+<td>角色<wbr>被迫<wbr>在<wbr>两个<wbr>坏选项<wbr>中选</td>
+<td>要么<wbr>签字，<wbr>要么<wbr>他<wbr>死</td>
 </tr>
 <tr>
 <td>反转钩</td>
-<td>已知信息被重新解释</td>
-<td>原来他一直知道</td>
+<td>已知<wbr>信息<wbr>被<wbr>重新<wbr>解释</td>
+<td>原来<wbr>他<wbr>一直<wbr>知道</td>
 </tr>
 <tr>
-<td>时间钩</td>
-<td>倒计时或截止日期</td>
-<td>三小时后引擎失效</td>
+<td>时间<wbr>钩</td>
+<td>倒计时<wbr>或<wbr>截止<wbr>日期</td>
+<td>三小时<wbr>后<wbr>引擎失效</td>
 </tr>
 <tr>
 <td>关系钩</td>
-<td>两人关系发生不可逆变化</td>
-<td>她关上门，没有回头</td>
+<td>两人<wbr>关系<wbr>发生<wbr>不可逆<wbr>变化</td>
+<td>她<wbr>关<wbr>上门，<wbr>没有<wbr>回头</td>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="五-质量审查-kasdan-gilroy-联合视角">五、质量审查（Kasdan + Gilroy 联合视角）</h2>
-<p>对每集 / 每章的完成稿逐条过。</p>
+<h2 id="五-质量审查-kasdan-gilroy-联合视角">五、<wbr>质量<wbr>审查<wbr>（Kasdan + Gilroy 联合<wbr>视角）</h2>
+<p>对<wbr>每集 / 每章<wbr>的<wbr>完成<wbr>稿逐条过。</p>
 <p><strong>Kasdan 维度：</strong></p>
 <ul>
-<li><input disabled="" type="checkbox"> 每场戏都在改变人物关系或揭示新信息？</li>
-<li><input disabled="" type="checkbox"> 对白有潜台词，不是直接说出情绪？</li>
-<li><input disabled="" type="checkbox"> 主角有明确的核心信念，并在本段受到检验？</li>
-<li><input disabled="" type="checkbox"> 结尾和开头在主题上形成呼应？</li>
+<li><input disabled="" type="checkbox"> 每场戏<wbr>都在<wbr>改变<wbr>人物关系<wbr>或<wbr>揭示<wbr>新<wbr>信息？</li>
+<li><input disabled="" type="checkbox"> 对白有<wbr>潜<wbr>台词，<wbr>不是<wbr>直接<wbr>说出<wbr>情绪？</li>
+<li><input disabled="" type="checkbox"> 主角<wbr>有<wbr>明确<wbr>的<wbr>核心<wbr>信念，<wbr>并<wbr>在<wbr>本段<wbr>受到<wbr>检验？</li>
+<li><input disabled="" type="checkbox"> 结尾<wbr>和<wbr>开头<wbr>在<wbr>主题<wbr>上<wbr>形成呼应？</li>
 </ul>
 <p><strong>Gilroy 维度：</strong></p>
 <ul>
-<li><input disabled="" type="checkbox"> 信息分配制造了张力（观众和角色的信息不对称）？</li>
-<li><input disabled="" type="checkbox"> 道德困境没有正确答案？</li>
-<li><input disabled="" type="checkbox"> 机构 / 体制 / 规则在阻碍主角（不只是个人对立）？</li>
-<li><input disabled="" type="checkbox"> 钩子密度达标（每 3–4 分钟一个）？</li>
+<li><input disabled="" type="checkbox"> 信息<wbr>分配制造<wbr>了<wbr>张力<wbr>（观众<wbr>和<wbr>角色<wbr>的<wbr>信息<wbr>不<wbr>对称）？</li>
+<li><input disabled="" type="checkbox"> 道德<wbr>困境<wbr>没有<wbr>正确<wbr>答案？</li>
+<li><input disabled="" type="checkbox"> 机构 / 体制 / 规则<wbr>在<wbr>阻碍<wbr>主角<wbr>（不只是<wbr>个人<wbr>对立）？</li>
+<li><input disabled="" type="checkbox"> 钩子<wbr>密度达标<wbr>（每 3–4 分钟<wbr>一个）？</li>
 </ul>
-<p><strong>四个自评维度</strong>（各自独立打分，用来定位薄弱环节）：场景效率（每场戏都有功能）、对白质量（潜台词、个性化、不说废话）、信息张力（信息分配制造悬念）、钩子密度（开场 / 中段 / 结尾都有钩子）。</p>
+<p><strong>四个<wbr>自评维度</strong><wbr>（各自<wbr>独立<wbr>打分，<wbr>用<wbr>来定位<wbr>薄弱环节）：<wbr>场景效率<wbr>（每场戏<wbr>都有<wbr>功能）、<wbr>对白质量<wbr>（潜<wbr>台词、<wbr>个性化、<wbr>不说<wbr>废话）、<wbr>信息<wbr>张力<wbr>（信息<wbr>分配制造悬念）、<wbr>钩子<wbr>密度<wbr>（开场 / 中段 / 结尾<wbr>都有<wbr>钩子）。</p>
 <hr>
-<h2 id="六-时长估算与预算-所有格式通用">六、时长估算与预算（所有格式通用）</h2>
-<p><strong>每场戏都标注预估时长</strong>——时长不只是&quot;这场多长&quot;，更是&quot;这场在全片节奏里占多大比重&quot;。</p>
-<p><strong>估算方法：</strong></p>
+<h2 id="六-时长估算与预算-所有格式通用">六、<wbr>时长<wbr>估算<wbr>与<wbr>预算<wbr>（所有<wbr>格式<wbr>通用）</h2>
+<p><strong>每场戏<wbr>都<wbr>标注预估<wbr>时<wbr>长</strong>——<wbr>时<wbr>长不只是<wbr>&quot;<wbr>这<wbr>场多<wbr>长&quot;，<wbr>更是<wbr>&quot;<wbr>这<wbr>场<wbr>在<wbr>全片<wbr>节奏里<wbr>占多大<wbr>比重&quot;。</p>
+<p><strong>估算<wbr>方法：</strong></p>
 <ul>
-<li>纯对话场景：中文约 200–250 字对白+动作 ≈ 1 分钟。</li>
-<li>动作 / 蒙太奇：按画面数量（每个独立画面约 3–5 秒）。</li>
-<li>沉默 / 情绪场景：容易低估——角色站着不动在成片里可能要 10–15 秒。</li>
-<li>转场 / 过渡：每次 2–5 秒，别忘计入。</li>
+<li>纯<wbr>对话<wbr>场景：<wbr>中文约 200–<wbr>250 字<wbr>对白+动作 ≈ 1 分钟。</li>
+<li>动作 / 蒙太奇：<wbr>按画面数量<wbr>（每个<wbr>独立<wbr>画面约 3–5 秒）。</li>
+<li>沉默 / 情绪场景：<wbr>容易<wbr>低估——<wbr>角色<wbr>站着不动<wbr>在<wbr>成片里<wbr>可能<wbr>要 10–15 秒。</li>
+<li>转场 / 过渡：<wbr>每次 2–5 秒，<wbr>别<wbr>忘<wbr>计入。</li>
 </ul>
-<p>场景标注格式示例：<code>【场景3：医院走廊 / 夜 / 荧光灯嗡嗡响】（约1分30秒）情节节奏：中 | 情感节奏：重</code>。</p>
-<p><strong>全片时长预算（参考比例）：</strong></p>
+<p>场景标注格式<wbr>示例：<code>【场景3：医院走廊 / 夜 / 荧光灯嗡嗡响】（约1分30秒）情节节奏：中 | 情感节奏：重</code>。</p>
+<p><strong>全片<wbr>时长预算<wbr>（参考<wbr>比例）：</strong></p>
 <table>
 <thead>
 <tr>
 <th>格式</th>
 <th>建置</th>
 <th>发展前半</th>
-<th>发展后半</th>
+<th>发展后<wbr>半</th>
 <th>高潮</th>
 <th>结局</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>短片（8分钟）</td>
+<td>短片<wbr>（8<wbr>分钟）</td>
 <td>1.5分</td>
 <td>2分</td>
 <td>2分</td>
@@ -719,15 +719,15 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <td>1分</td>
 </tr>
 <tr>
-<td>长片（100分钟）</td>
+<td>长片<wbr>（100<wbr>分钟）</td>
 <td>25分</td>
-<td>30分</td>
+<td>30<wbr>分</td>
 <td>25分</td>
 <td>15分</td>
 <td>5分</td>
 </tr>
 <tr>
-<td>剧集单集（25分钟）</td>
+<td>剧集单集<wbr>（25<wbr>分钟）</td>
 <td>4分</td>
 <td>10分</td>
 <td>6分</td>
@@ -735,115 +735,115 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <td>2分</td>
 </tr>
 <tr>
-<td>短剧单集（3分钟）</td>
+<td>短剧单集<wbr>（3分钟）</td>
 <td>20秒</td>
 <td>70秒</td>
 <td>40秒</td>
-<td>30秒</td>
+<td>30<wbr>秒</td>
 <td>20秒</td>
 </tr>
 </tbody></table>
-<p><strong>时长诊断清单：</strong> 高潮段时长够不够（太短会被压缩）？建置是不是太长（观众等太久才进正题）？有没有连续超 3 分钟的单一情绪段落？两个高情感场景之间有没有呼吸空间？全片最长的单场戏有没有理由占那么多时长？</p>
+<p><strong>时<wbr>长诊断<wbr>清单：</strong> 高潮段<wbr>时<wbr>长够<wbr>不够<wbr>（太短会<wbr>被<wbr>压缩）？<wbr>建置<wbr>是不是<wbr>太长<wbr>（观众<wbr>等太久才<wbr>进<wbr>正题）？<wbr>有<wbr>没有<wbr>连续<wbr>超 3 分钟<wbr>的<wbr>单一<wbr>情绪段落？<wbr>两个<wbr>高情感场景<wbr>之间<wbr>有<wbr>没有<wbr>呼吸<wbr>空间？<wbr>全片<wbr>最长<wbr>的<wbr>单场<wbr>戏有<wbr>没有<wbr>理由<wbr>占<wbr>那么<wbr>多<wbr>时<wbr>长？</p>
 <hr>
-<h2 id="七-写作红线-全局最高优先级">七、写作红线（全局最高优先级）</h2>
-<p><strong>绝对不要：</strong></p>
+<h2 id="七-写作红线-全局最高优先级">七、<wbr>写作<wbr>红线<wbr>（全局<wbr>最高优先级）</h2>
+<p><strong>绝对<wbr>不要：</strong></p>
 <ul>
-<li>写心理描写（&quot;他意识到&quot;&quot;她领会到&quot;&quot;内心涌起&quot;）。</li>
-<li>写括号暗示（&quot;（其实是在掩饰紧张）&quot;）。</li>
-<li>角色用台词解释设定或主题。</li>
-<li>说教片段、强行催泪、煽情独白。</li>
-<li>过度比喻、类比、书面化的 AI 腔台词。</li>
-<li>写任何无法被摄影机拍到的内容。</li>
+<li>写心理描写<wbr>（&quot;<wbr>他<wbr>意识到<wbr>&quot;&quot;<wbr>她<wbr>领会到<wbr>&quot;&quot;内心<wbr>涌起&quot;）。</li>
+<li>写括号<wbr>暗示<wbr>（&quot;<wbr>（其实是<wbr>在<wbr>掩饰<wbr>紧张）<wbr>&quot;）。</li>
+<li>角色<wbr>用<wbr>台词<wbr>解释<wbr>设定<wbr>或<wbr>主题。</li>
+<li>说教片段、<wbr>强行<wbr>催泪、<wbr>煽情<wbr>独白。</li>
+<li>过度<wbr>比喻、<wbr>类比、<wbr>书面化<wbr>的 AI 腔台词。</li>
+<li>写<wbr>任何<wbr>无法<wbr>被<wbr>摄影<wbr>机<wbr>拍到<wbr>的<wbr>内容。</li>
 </ul>
-<p><strong>必须做到：</strong> 台词口语化像真人说话；用动作代替解释（动作即潜台词）；对话像冰山只露一角；一切从视听角度出发。</p>
-<p><strong>输出前自检：</strong> 所有内容输出前内部过一遍这条红线，发现违反先改再出。</p>
+<p><strong>必须<wbr>做到：</strong> 台词口语化像<wbr>真人<wbr>说话；<wbr>用<wbr>动作代替<wbr>解释<wbr>（动作即潜<wbr>台词）；<wbr>对话<wbr>像<wbr>冰山只露<wbr>一角；<wbr>一切<wbr>从<wbr>视听角度<wbr>出发。</p>
+<p><strong>输出前<wbr>自检：</strong> 所有<wbr>内容输出前内部过<wbr>一遍<wbr>这<wbr>条<wbr>红线，<wbr>发现<wbr>违反<wbr>先<wbr>改<wbr>再出。</p>
 <hr>
-<h2 id="格式变体-按目标媒介选一节">格式变体（按目标媒介选一节）</h2>
-<p>写之前先定媒介，取对应结构要点。基础方法论（一~七节）对所有格式都成立，本节只补各格式独有的结构。</p>
-<h3 id="变体-a-概念超短片-1-3-分钟">变体 A：概念超短片（1–3 分钟）</h3>
-<p>纯粹的 idea delivery——用一个高概念在 1–3 分钟内击中观众，武器是概念锐度 + 视听冲击而非故事。角色是功能性载体（可无角色），通常没有弧光（若有只是一瞬间的认知翻转），世界观 5 秒内让观众理解，零废镜头。分两条路径，先确认走哪条：</p>
-<p><strong>What-If 型</strong>（假设一个反常识前提，展示后果）。好的 What-If 是现实的放大镜，把真实存在却被忽视的社会机制 / 人性弱点放大到不可忽视。五种概念组合法：① <strong>概念嫁接</strong>（A 的机制 + B 的场景，如&quot;斩杀线 + AI 打分&quot;）② <strong>时空错置</strong>（把人 / 技术 / 制度放到不属于的时代，如&quot;钢铁侠 + 90 年代下岗潮&quot;）③ <strong>隐喻具象化</strong>（把抽象焦虑变成能拍的物理规则，如&quot;内卷 → 灯必须比邻居亮，不够就断电&quot;）④ <strong>反转并置</strong>（两个表面相似本质矛盾的事物共存）⑤ <strong>规则反转</strong>（把现实规则取反推演后果）。五种结构可选：经典三段式（呈现→推演→翻转）/ 递进崩塌式（规则不断升级到崩溃）/ 双线并置式 / 循环 Loop 式 / 倒叙揭示式。检验：组合有没有 1+1&gt;2？5 秒能懂规则？指向真实社会情绪？有推演空间和翻转潜力？</p>
-<p><strong>How-to-Tell 型</strong>（不改&quot;讲什么&quot;，改&quot;怎么讲&quot;，形式即内容）。五种创意法：① <strong>视角置换</strong>（用不可能的视角，如子弹视角讲战争）② <strong>形式模拟</strong>（用说明书 / 游戏攻略 / APP 界面重新包装，如用搜索历史讲一段心理历程）③ <strong>时间手术</strong>（加速 / 减速 / 倒放 / 循环 / 跳跃）④ <strong>尺度跳跃</strong>（极大与极小之间跳）⑤ <strong>规则限制</strong>（给叙事加规则，如全片只用一个固定镜位）。节奏：形式建立（前 20–30 秒，让人&quot;哦？这样讲？&quot;）→ 形式深入（中段 60–120 秒，升级 / 变异而非重复）→ 形式与内容交汇（最后 15–30 秒，形式本身完成翻转）。检验：去掉形式用常规方式讲，内容还有没有冲击力？没有就换形式。</p>
-<p>超短陷阱：概念需要大量解释就换概念或降级；推演只是重复而非递进；翻转是硬转（跟前面没逻辑关系）；试图塞进完整弧光；用了太多视听手法（聚焦 1–2 种用到极致）。</p>
-<h3 id="变体-b-叙事短片-5-10-分钟">变体 B：叙事短片（5–10 分钟）</h3>
-<p><strong>只允许一个&quot;单一核心事件&quot;</strong>——不能有支线、不分散焦点，所有场景服务同一个戏剧动作（追求目标→遭遇阻碍→做出选择）。1–2 个主角，完整 Want / Need / Arc；世界观 30 秒内让观众理解；信息密度高；除非用户特别要求，设定放在现实主义背景。人物用简版：<strong>Want</strong>（外部目标）+ <strong>Need</strong>（未意识到的灵魂缺口）+ <strong>Arc</strong>（A→B 不可逆变化）+ <strong>矛盾特征</strong>（外在 vs 内在，至少一层）。人物太平时借长片 Ghost/Lie/Flaw 思考——不展开，只暗示&quot;行为背后有个不被说出的原因&quot;，一个细节就够。</p>
-<p>四段式结构：</p>
+<h2 id="格式变体-按目标媒介选一节">格式<wbr>变体<wbr>（按目标<wbr>媒介选一节）</h2>
+<p>写<wbr>之前<wbr>先定<wbr>媒介，<wbr>取<wbr>对应结构<wbr>要点。<wbr>基础方法论<wbr>（一~<wbr>七节）<wbr>对<wbr>所有<wbr>格式<wbr>都<wbr>成立，<wbr>本节<wbr>只补各格式<wbr>独有<wbr>的<wbr>结构。</p>
+<h3 id="变体-a-概念超短片-1-3-分钟">变体 A：<wbr>概念<wbr>超短片<wbr>（1–3 分钟）</h3>
+<p>纯粹<wbr>的 idea delivery——<wbr>用<wbr>一个<wbr>高概念<wbr>在 1–3 分钟<wbr>内击中<wbr>观众，<wbr>武器<wbr>是<wbr>概念锐度 + 视听<wbr>冲击<wbr>而<wbr>非<wbr>故事。<wbr>角色<wbr>是<wbr>功能性载体<wbr>（可无角色），<wbr>通常<wbr>没有<wbr>弧光<wbr>（若有<wbr>只是<wbr>一瞬间<wbr>的<wbr>认知<wbr>翻转），<wbr>世界<wbr>观 5 秒内<wbr>让<wbr>观众<wbr>理解，<wbr>零废<wbr>镜头。<wbr>分两条路径，<wbr>先确认<wbr>走<wbr>哪条：</p>
+<p><strong>What-If 型</strong><wbr>（假设<wbr>一个<wbr>反常识前提，<wbr>展示<wbr>后果）。<wbr>好的 What-If 是<wbr>现实<wbr>的<wbr>放大镜，<wbr>把<wbr>真实<wbr>存在<wbr>却<wbr>被<wbr>忽视<wbr>的<wbr>社会<wbr>机制 / 人性<wbr>弱点<wbr>放大到<wbr>不可<wbr>忽视。<wbr>五种<wbr>概念<wbr>组合法：<wbr>① <strong>概念嫁接</strong><wbr>（A 的<wbr>机制 + B 的<wbr>场景，<wbr>如&quot;<wbr>斩杀线 + AI 打分&quot;）<wbr>② <strong>时空错置</strong><wbr>（把人 / 技术 / 制度<wbr>放到<wbr>不属于<wbr>的<wbr>时代，<wbr>如&quot;<wbr>钢铁侠 + 90 年代下岗潮&quot;）<wbr>③ <strong>隐喻具象化</strong><wbr>（把<wbr>抽象<wbr>焦虑<wbr>变成<wbr>能拍的<wbr>物理<wbr>规则，<wbr>如&quot;<wbr>内卷 → 灯<wbr>必须<wbr>比邻居亮，<wbr>不够<wbr>就<wbr>断电&quot;）<wbr>④ <strong>反转<wbr>并置</strong><wbr>（两个<wbr>表面<wbr>相似<wbr>本质<wbr>矛盾<wbr>的<wbr>事物<wbr>共存）<wbr>⑤ <strong>规则<wbr>反转</strong><wbr>（把<wbr>现实<wbr>规则<wbr>取反推演<wbr>后果）。<wbr>五种<wbr>结构<wbr>可选：<wbr>经典<wbr>三段式<wbr>（呈现→推演<wbr>→翻转）<wbr>/ 递进崩塌式<wbr>（规则<wbr>不断<wbr>升级到<wbr>崩溃）<wbr>/ 双线<wbr>并置式 / 循环 Loop 式 / 倒叙<wbr>揭示式。<wbr>检验：<wbr>组合有<wbr>没有 1+1&gt;2？<wbr>5 秒<wbr>能<wbr>懂规则？<wbr>指向<wbr>真实社会<wbr>情绪？<wbr>有<wbr>推演<wbr>空间<wbr>和<wbr>翻转<wbr>潜力？</p>
+<p><strong>How-to-Tell 型</strong><wbr>（不改&quot;<wbr>讲<wbr>什么<wbr>&quot;，<wbr>改&quot;<wbr>怎么<wbr>讲&quot;，<wbr>形式<wbr>即内容）。<wbr>五种<wbr>创意法：<wbr>① <strong>视角置换</strong><wbr>（用<wbr>不可能<wbr>的<wbr>视角，<wbr>如子弹<wbr>视角讲战争）<wbr>② <strong>形式<wbr>模拟</strong><wbr>（用<wbr>说明书 / 游戏攻略 / APP 界面<wbr>重新<wbr>包装，<wbr>如用<wbr>搜索<wbr>历史讲<wbr>一段<wbr>心理历程）<wbr>③ <strong>时间<wbr>手术</strong><wbr>（加速 / 减速 / 倒放 / 循环 / 跳跃）<wbr>④ <strong>尺度跳跃</strong><wbr>（极大<wbr>与<wbr>极小<wbr>之间<wbr>跳）<wbr>⑤ <strong>规则<wbr>限制</strong><wbr>（给<wbr>叙事加<wbr>规则，<wbr>如全<wbr>片<wbr>只用<wbr>一个<wbr>固定<wbr>镜位）。<wbr>节奏：<wbr>形式<wbr>建立<wbr>（前 20–30 秒，<wbr>让人<wbr>&quot;哦？<wbr>这样<wbr>讲？<wbr>&quot;）<wbr>→ 形式<wbr>深入<wbr>（中段 60–120 秒，<wbr>升级 / 变异<wbr>而<wbr>非重复）<wbr>→ 形式<wbr>与内容<wbr>交汇<wbr>（最后 15–30 秒，<wbr>形式<wbr>本身完成翻转）。<wbr>检验：<wbr>去掉<wbr>形式<wbr>用常规方式<wbr>讲，<wbr>内容<wbr>还有<wbr>没有<wbr>冲击力？<wbr>没有<wbr>就换<wbr>形式。</p>
+<p>超短陷阱：<wbr>概念<wbr>需要<wbr>大量<wbr>解释<wbr>就<wbr>换<wbr>概念<wbr>或<wbr>降级；<wbr>推演<wbr>只是<wbr>重复<wbr>而<wbr>非递进；<wbr>翻转<wbr>是<wbr>硬转<wbr>（跟前面<wbr>没<wbr>逻辑关系）；<wbr>试图<wbr>塞进<wbr>完整<wbr>弧光；<wbr>用<wbr>了<wbr>太多<wbr>视<wbr>听手法<wbr>（聚焦 1–2 种<wbr>用到<wbr>极致）。</p>
+<h3 id="变体-b-叙事短片-5-10-分钟">变体 B：<wbr>叙事<wbr>短片<wbr>（5–10 分钟）</h3>
+<p><strong>只允许<wbr>一个<wbr>&quot;单一核心事件&quot;</strong>——<wbr>不能<wbr>有<wbr>支线、<wbr>不分散<wbr>焦点，<wbr>所有<wbr>场景服务同<wbr>一个<wbr>戏剧动作<wbr>（追求<wbr>目标→遭遇阻碍→做出选择）。<wbr>1–2 个<wbr>主角，<wbr>完整 Want / Need / Arc；<wbr>世界<wbr>观 30 秒内<wbr>让<wbr>观众<wbr>理解；<wbr>信息<wbr>密度高；<wbr>除非<wbr>用户特别<wbr>要求，<wbr>设定<wbr>放在<wbr>现实<wbr>主义<wbr>背景。<wbr>人物用<wbr>简版：<strong><wbr>Want</strong><wbr>（外部目标）<wbr>+ <strong>Need</strong><wbr>（未<wbr>意识到<wbr>的<wbr>灵魂<wbr>缺口）<wbr>+ <strong>Arc</strong><wbr>（A→B 不可逆<wbr>变化）<wbr>+ <strong>矛盾特征</strong><wbr>（外在 vs 内在，<wbr>至少<wbr>一层）。<wbr>人物<wbr>太平时借<wbr>长片 Ghost/Lie/Flaw 思考——<wbr>不展开，<wbr>只暗示<wbr>&quot;行为<wbr>背后<wbr>有<wbr>个<wbr>不被<wbr>说出<wbr>的<wbr>原因<wbr>&quot;，<wbr>一个<wbr>细节<wbr>就够。</p>
+<p>四段<wbr>式<wbr>结构：</p>
 <pre><code>第一幕 起因（约15%）：开场钩子（前15秒画面/动作）→ 建置（常态）→ 激励事件（打破平衡）
 第二幕 发展（约40%）：障碍1 → 障碍2（不可省略，须与障碍1不同质）→ 中点（伪胜利/伪失败）与一切尽失
 第三幕 高潮（约25%）：最终对决（动作顶点）→ 关键选择与故事反转
 第四幕 结局（约20%）：新常态（弧光完成，用一个画面让观众自己感受，不解释角色学到了什么）
 </code></pre>
-<p><strong>开场：前 15 秒决定生死</strong>，第一个画面就含信息或悬念——最有效的短片开场是一个&quot;不太对&quot;的日常画面（看起来正常，某个细节让人起疑）。伏笔缩小版：一个第 1 分钟不经意出现的物件在第 8 分钟成为关键，短时间内冲击力反而更大（观众还记得）。</p>
-<h3 id="变体-c-电影长片-75-120-分钟">变体 C：电影长片（75–120 分钟）</h3>
-<p>长片是马拉松不是冲刺——要安静场景让观众消化情绪；讲一段旅程（一系列递进考验）而非单一事件；潜台词还藏在<strong>场景序列</strong>里（两个场景的并置本身就是潜台词）；节奏要有&quot;呼吸感&quot;、张弛交替。</p>
-<p><strong>人物深度</strong>在 Want / Need / Arc 上加三层：<strong>Ghost</strong>（前史创伤，可只通过反应暗示）→ <strong>Lie</strong>（因 Ghost 形成的错误信念，驱动 Want）→ <strong>Flaw</strong>（Lie 在行为上的外化）。完整弧光链：Ghost → Lie → Flaw → Want（错误追求）→ 一系列考验 → 面对 Need → 关键选择（坚持 Lie 还是拥抱 Need）→ 新常态。</p>
-<p><strong>结构选型</strong>（按题材选一种，不确定默认 Story Circle）：</p>
+<p><strong>开场：<wbr>前 15 秒<wbr>决定<wbr>生死</strong>，<wbr>第<wbr>一个<wbr>画面<wbr>就<wbr>含<wbr>信息<wbr>或<wbr>悬念——<wbr>最<wbr>有效<wbr>的<wbr>短片<wbr>开场<wbr>是<wbr>一个<wbr>&quot;不太<wbr>对&quot;<wbr>的<wbr>日常<wbr>画面<wbr>（看起来<wbr>正常，<wbr>某个<wbr>细节<wbr>让人<wbr>起疑）。<wbr>伏笔缩小<wbr>版：<wbr>一个<wbr>第 1 分钟<wbr>不经意<wbr>出现<wbr>的<wbr>物件<wbr>在<wbr>第 8 分钟<wbr>成为<wbr>关键，<wbr>短时间内<wbr>冲击<wbr>力反而<wbr>更大<wbr>（观众<wbr>还<wbr>记得）。</p>
+<h3 id="变体-c-电影长片-75-120-分钟">变体 C：<wbr>电影<wbr>长片<wbr>（75–120 分钟）</h3>
+<p>长片<wbr>是<wbr>马拉松<wbr>不是<wbr>冲刺——<wbr>要<wbr>安静<wbr>场景<wbr>让<wbr>观众消化情绪；<wbr>讲一段<wbr>旅程<wbr>（一系列递进考验）<wbr>而<wbr>非单一事件；<wbr>潜台词<wbr>还藏<wbr>在<strong><wbr>场景<wbr>序列</strong><wbr>里<wbr>（两个<wbr>场景<wbr>的<wbr>并置<wbr>本身<wbr>就是<wbr>潜台词）；<wbr>节奏要有&quot;呼吸<wbr>感&quot;、<wbr>张弛<wbr>交替。</p>
+<p><strong>人物深度</strong><wbr>在 Want / Need / Arc 上加<wbr>三层：<strong><wbr>Ghost</strong><wbr>（前史<wbr>创伤，<wbr>可只<wbr>通过<wbr>反应<wbr>暗示）<wbr>→ <strong>Lie</strong>（因 Ghost 形成<wbr>的<wbr>错误<wbr>信念，<wbr>驱动 Want）<wbr>→ <strong>Flaw</strong><wbr>（Lie 在<wbr>行为<wbr>上<wbr>的<wbr>外化）。<wbr>完整<wbr>弧光链：<wbr>Ghost → Lie → Flaw → Want<wbr>（错误<wbr>追求）<wbr>→ 一系列考验 → 面对 Need → 关键选择<wbr>（坚持 Lie 还是<wbr>拥抱 Need）<wbr>→ 新常态。</p>
+<p><strong>结构<wbr>选型</strong><wbr>（按题材选<wbr>一种，<wbr>不确定<wbr>默认 Story Circle）：</p>
 <table>
 <thead>
 <tr>
 <th>题材 / 意图</th>
-<th>推荐结构</th>
+<th>推荐<wbr>结构</th>
 <th>原因</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>商业类型片</td>
+<td>商业<wbr>类型<wbr>片</td>
 <td>Save the Cat 15 节拍</td>
-<td>节拍精确到分钟，严格节奏控制</td>
+<td>节拍精确到<wbr>分钟，<wbr>严格<wbr>节奏控制</td>
 </tr>
 <tr>
-<td>成长 / 冒险 / 变形记</td>
+<td>成长 / 冒险 / 变形<wbr>记</td>
 <td>Dan Harmon Story Circle</td>
-<td>八步圆环天然贴合&quot;离家→历险→回归&quot;</td>
+<td>八步<wbr>圆环<wbr>天然<wbr>贴合&quot;<wbr>离家<wbr>→<wbr>历险→回归<wbr>&quot;</td>
 </tr>
 <tr>
-<td>角色复杂、主题先行</td>
-<td>McKee 故事原理</td>
-<td>以价值转变为核心，深度戏剧</td>
+<td>角色<wbr>复杂、<wbr>主题<wbr>先行</td>
+<td>McKee 故事<wbr>原理</td>
+<td>以价值<wbr>转变为<wbr>核心，<wbr>深度<wbr>戏剧</td>
 </tr>
 <tr>
-<td>角色驱动文艺片</td>
-<td>内在节拍表</td>
-<td>节拍是内心转变而非外部事件</td>
+<td>角色<wbr>驱动<wbr>文艺<wbr>片</td>
+<td>内在<wbr>节拍表</td>
+<td>节拍是<wbr>内心<wbr>转变<wbr>而<wbr>非外部事件</td>
 </tr>
 </tbody></table>
 <ul>
-<li><strong>Save the Cat 15 节拍</strong>（第一幕约 25 分：Opening Image → Theme Stated → Set-Up → Catalyst → Debate；二幕前半：Break into Two → B Story → Fun and Games → Midpoint；二幕后半：Bad Guys Close In → All Is Lost → Dark Night of the Soul；三幕：Break into Three → Finale → Final Image 与开场对照）。</li>
-<li><strong>Story Circle 八步</strong>：YOU（舒适区）→ NEED（欲望）→ GO（进入不熟悉处境·不可逆）→ SEARCH（挣扎）→ FIND（得到想要的）→ TAKE（付出代价·圆环底部）→ RETURN（回到熟悉处境）→ CHANGE（已改变）。前四步与后四步互为镜像。</li>
-<li><strong>McKee 故事原理</strong>：控制性理念（全片一句话主题：[价值]+[原因]）→ 每场景价值必须翻转 → 鸿沟（期望 vs 实际，层层加深）→ 激励事件 → 进展纠葛 → 危机选择（不可逆两难）→ 高潮（选择的行动化）→ 结局（控制性理念被证实或证伪）。</li>
-<li><strong>内在节拍表</strong>（角色驱动、不靠强情节）：常态与裂缝 → 扰动 → 游走与回避 → 对峙 → 选择或接受 → 余震（结局不是答案是新问题）。可叠&quot;质感&quot;变体：是枝裕和式（日常流·极慢建置）/ 王家卫式（情绪流·因果让位情绪）/ 小津式（静物流·固定低机位·枕镜头）/ Linklater 式（对话流·对话即故事）/ 奉俊昊式（类型杂交·商业骨架 + 社会批判，前后半可换类型）。</li>
+<li><strong>Save the Cat 15 节拍</strong><wbr>（第一幕约 25 分：<wbr>Opening Image → Theme Stated → Set-Up → Catalyst → Debate；<wbr>二幕<wbr>前半：<wbr>Break into Two → B Story → Fun and Games → Midpoint；<wbr>二幕后<wbr>半：<wbr>Bad Guys Close In → All Is Lost → Dark Night of the Soul；<wbr>三幕：<wbr>Break into Three → Finale → Final Image 与<wbr>开场<wbr>对照）。</li>
+<li><strong>Story Circle 八步</strong>：<wbr>YOU<wbr>（舒适区）<wbr>→ NEED<wbr>（欲望）<wbr>→ GO<wbr>（进入<wbr>不熟悉<wbr>处境·<wbr>不可逆）<wbr>→ SEARCH<wbr>（挣扎）<wbr>→ FIND<wbr>（得到<wbr>想要<wbr>的）<wbr>→ TAKE<wbr>（付出<wbr>代价·<wbr>圆环底部）<wbr>→ RETURN<wbr>（回到<wbr>熟悉<wbr>处境）<wbr>→ CHANGE<wbr>（已<wbr>改变）。<wbr>前<wbr>四步<wbr>与<wbr>后<wbr>四步<wbr>互为<wbr>镜像。</li>
+<li><strong>McKee 故事<wbr>原理</strong>：<wbr>控制性理念<wbr>（全片<wbr>一句话<wbr>主题：<wbr>[价值]<wbr>+[原因]）<wbr>→ 每场景价值<wbr>必须<wbr>翻转 → 鸿沟<wbr>（期望 vs 实际，<wbr>层层<wbr>加深）<wbr>→ 激励事件 → 进展纠葛 → 危机选择<wbr>（不可逆<wbr>两难）<wbr>→ 高潮<wbr>（选择<wbr>的<wbr>行动<wbr>化）<wbr>→ 结局<wbr>（控制性理念<wbr>被<wbr>证实<wbr>或<wbr>证伪）。</li>
+<li><strong>内在<wbr>节拍表</strong><wbr>（角色<wbr>驱动、<wbr>不靠<wbr>强情节）：<wbr>常态<wbr>与<wbr>裂缝 → 扰动 → 游走<wbr>与<wbr>回避 → 对峙 → 选择<wbr>或<wbr>接受 → 余震<wbr>（结局<wbr>不是<wbr>答案<wbr>是<wbr>新问题）。<wbr>可叠<wbr>&quot;质<wbr>感&quot;<wbr>变体：<wbr>是枝裕和<wbr>式<wbr>（日常流·<wbr>极慢建置）<wbr>/ 王家<wbr>卫式<wbr>（情绪流·<wbr>因果<wbr>让<wbr>位<wbr>情绪）<wbr>/ 小津式<wbr>（静物流·<wbr>固定<wbr>低机位·<wbr>枕镜头）<wbr>/ Linklater 式<wbr>（对话流·<wbr>对话<wbr>即故事）/ 奉俊昊式<wbr>（类型<wbr>杂交·<wbr>商业<wbr>骨架 + 社会<wbr>批判，<wbr>前后<wbr>半<wbr>可换<wbr>类型）。</li>
 </ul>
-<p><strong>Subplot 交织</strong>：A Plot（主角外在旅程）/ B Plot（一段关系，承载主题论点）/ C Plot（可选，节奏调剂）。A/B 在 Midpoint 交汇，B 线进展映照 A 线，所有线最终服务主角弧光。<strong>伏笔系统</strong>：道具 / 台词 / 行为 / 结构四类伏笔，长片至少 3–5 对，埋下不刻意（首次出现有合理表面理由），每个必须回扣。<strong>暗线</strong>：先定终点再反推暗示密度，每个暗示都有表面含义（第一遍看是表面，第二遍是暗线），长片 1–2 条。<strong>世界观分层</strong>：表层规则（前 30 分展示）→ 运行逻辑（二幕）→ 底层真相（高潮揭示），全靠角色行动和发现，不靠旁白字幕。<strong>次要角色</strong>每个有台词的都要有功能（镜像 / 催化 / 主题 / 节奏），没功能的合并或删。</p>
-<p>长片陷阱：二幕松垮（Midpoint 要够强）/ 弧光太线性（至少一次伪变化后回退）/ B Story 脱节 / 高潮只是&quot;更大的打斗&quot;（应是内心选择的外化）/ 世界观一次性倾倒 / 伏笔太刻意 / 全片节奏单调 / 情节情感始终同步（制造错位）。</p>
-<h3 id="变体-d-多集剧集-连续性-预算管理">变体 D：多集剧集（连续性 + 预算管理）</h3>
-<p>单集本身仍用短片 / 长片的结构方法；本变体补<strong>长线管理</strong>——连续性、弧光预算、信息释放、集间节奏。</p>
-<p><strong>连续性四张追踪表</strong>（每写完一集立即更新，开写新集前先查阅；发现冲突优先改新集不改定稿）：① 角色状态（本集结束状态 / 关键变化 / 下集需延续的点）② 暗线进度（当前进度 / 本集推进 / 下次推进在哪集；暗线不能每集都推，否则不&quot;暗&quot;，整季 1–3 条有明确起终点）③ 埋种 / 回调登记（种子 / 埋入集 / 计划回调集 / 已回调？）④ 已公开信息清单（信息 / 公开集 / 谁知道 / 谁不知道）。伏笔密度：每集至少 1 个集内伏笔，每 3 集至少 1 个短程回扣，整季 2–3 个长程伏笔 + 至少 1 个季度伏笔（首两集埋、季终回扣）。</p>
-<p><strong>弧光预算</strong>（规划每集的&quot;变化额度&quot;，防前面变太大后面无处可去）：前 25% 集数累计进度 ≤15%；40%–60% 位置至少 1 次伪变化后回退；65%–85% 是加速区变化量最大；不是每集都要有弧光事件。</p>
-<p><strong>世界观信息释放时间表</strong>：表层规则（前 10–15%，直接展示）→ 表层细节（15–30%）→ 运行逻辑（40–55%，角色调查/发现）→ 逻辑延伸（55–75%，对话中泄露）→ 底层真相（最后 20%，高潮揭示）→ 伏笔回扣（最后 1–2 集）。每层释放前铺垫 1–2 集，同集最多释放一个新层，释放时必须改变观众对已知信息的理解。</p>
-<p><strong>集间节奏</strong>：每集选一个主导情绪（建置 / 轻快 / 紧张 / 呼吸 / 转折 / 压力 / 崩塌 / 至暗 / 反击 / 高潮）。波浪原则：不连续 3 集以上同一基调；紧张 / 压力集后至少 1 集呼吸或轻快；崩塌与至暗可连续（构成低谷）但前后要有对比；呼吸集不是废集，用来深化关系、推进 B Plot。参考模板：前 10% 建置 → 20–30% 第一次紧张 → 30–40% 呼吸 → 40–50% 转折（中段大事件）→ 60–70% 压力 → 75–85% 崩塌 / 至暗 → 85–95% 反击 → 最后 5–10% 高潮 + 落幕。</p>
-<p>剧集陷阱：跳过分集大纲直接写单集（必须先拉通全季）/ 为季度弧线牺牲单集精彩度（每集拆出来都要好看）/ 弧光预算失控 / 连续性错误（开写前查表）/ 集末钩子过于强行 / 同时运行的 Subplot 超过 3 条 / 伏笔埋了忘回扣（用登记表逐条审计）。</p>
+<p><strong>Subplot 交织</strong>：<wbr>A Plot<wbr>（主角<wbr>外在<wbr>旅程）/ B Plot<wbr>（一段<wbr>关系，<wbr>承载<wbr>主题<wbr>论点）<wbr>/ C Plot<wbr>（可选，<wbr>节奏调剂）。<wbr>A/B 在 Midpoint 交汇，<wbr>B 线进展映照 A 线，<wbr>所有<wbr>线<wbr>最终服务主角<wbr>弧光。<strong><wbr>伏笔<wbr>系统</strong>：<wbr>道具 / 台词 / 行为 / 结构<wbr>四类<wbr>伏笔，<wbr>长片<wbr>至少 3–5 对，<wbr>埋下<wbr>不刻意<wbr>（首次<wbr>出现<wbr>有<wbr>合理<wbr>表面<wbr>理由），<wbr>每个<wbr>必须<wbr>回扣。<strong><wbr>暗线</strong>：<wbr>先定<wbr>终点<wbr>再反推<wbr>暗示<wbr>密度，<wbr>每个<wbr>暗示<wbr>都有<wbr>表面<wbr>含义<wbr>（第<wbr>一遍<wbr>看<wbr>是<wbr>表面，<wbr>第二<wbr>遍<wbr>是<wbr>暗线），<wbr>长片 1–2 条。<strong><wbr>世界<wbr>观分层</strong>：<wbr>表层<wbr>规则<wbr>（前 30 分展示）<wbr>→ 运行<wbr>逻辑<wbr>（二幕）<wbr>→ 底层<wbr>真相<wbr>（高潮<wbr>揭示），<wbr>全靠角色<wbr>行动<wbr>和<wbr>发现，<wbr>不靠<wbr>旁白字幕。<strong><wbr>次<wbr>要<wbr>角色</strong><wbr>每个<wbr>有<wbr>台词<wbr>的<wbr>都要<wbr>有<wbr>功能<wbr>（镜像 / 催化 / 主题 / 节奏），<wbr>没<wbr>功能<wbr>的<wbr>合并<wbr>或<wbr>删。</p>
+<p>长片<wbr>陷阱：<wbr>二幕<wbr>松垮<wbr>（Midpoint 要够强）<wbr>/ 弧光<wbr>太线性<wbr>（至少<wbr>一次<wbr>伪变化<wbr>后<wbr>回退）<wbr>/ B Story 脱节 / 高潮<wbr>只是<wbr>&quot;<wbr>更大<wbr>的<wbr>打斗<wbr>&quot;<wbr>（应<wbr>是<wbr>内心<wbr>选择<wbr>的<wbr>外化）<wbr>/ 世界<wbr>观<wbr>一次<wbr>性倾倒 / 伏笔<wbr>太刻意 / 全片<wbr>节奏单调 / 情节<wbr>情感始终同步<wbr>（制造<wbr>错位）。</p>
+<h3 id="变体-d-多集剧集-连续性-预算管理">变体 D：<wbr>多集剧集<wbr>（连续<wbr>性 + 预算<wbr>管理）</h3>
+<p>单集<wbr>本身<wbr>仍用<wbr>短片 / 长片<wbr>的<wbr>结构<wbr>方法；<wbr>本<wbr>变体<wbr>补<strong>长线<wbr>管理</strong>——<wbr>连续<wbr>性、<wbr>弧光<wbr>预算、<wbr>信息<wbr>释放、<wbr>集间<wbr>节奏。</p>
+<p><strong>连续<wbr>性<wbr>四张<wbr>追踪<wbr>表</strong><wbr>（每写<wbr>完<wbr>一集<wbr>立即<wbr>更新，<wbr>开写<wbr>新<wbr>集前<wbr>先<wbr>查阅；<wbr>发现<wbr>冲突优先<wbr>改新<wbr>集不改定稿）：<wbr>① 角色<wbr>状态<wbr>（本集<wbr>结束<wbr>状态 / 关键变化 / 下集需<wbr>延续<wbr>的<wbr>点）<wbr>② 暗线<wbr>进度<wbr>（当前进度 / 本集推进 / 下次<wbr>推进<wbr>在<wbr>哪集；<wbr>暗线<wbr>不能<wbr>每集<wbr>都<wbr>推，<wbr>否则<wbr>不&quot;<wbr>暗&quot;，<wbr>整季 1–3 条<wbr>有<wbr>明确<wbr>起终点）<wbr>③ 埋种 / 回调<wbr>登记<wbr>（种子 / 埋入集 / 计划<wbr>回调集 / 已<wbr>回调？）<wbr>④ 已<wbr>公开<wbr>信息<wbr>清单<wbr>（信息 / 公开<wbr>集 / 谁<wbr>知道 / 谁<wbr>不知道）。<wbr>伏笔<wbr>密度：<wbr>每集<wbr>至少 1 个<wbr>集内<wbr>伏笔，<wbr>每 3 集至少 1 个<wbr>短程<wbr>回扣，<wbr>整季 2–3 个<wbr>长程<wbr>伏笔 + 至少 1 个<wbr>季度<wbr>伏笔<wbr>（首<wbr>两集<wbr>埋、<wbr>季终<wbr>回扣）。</p>
+<p><strong>弧光<wbr>预算</strong><wbr>（规划<wbr>每集<wbr>的<wbr>&quot;变化<wbr>额度&quot;，<wbr>防前面<wbr>变太大后面<wbr>无处可去）：<wbr>前 25% 集数<wbr>累计进度 ≤15%；<wbr>40%–60% 位置至少 1 次<wbr>伪变化<wbr>后<wbr>回退；<wbr>65%–<wbr>85% 是<wbr>加速区变化量<wbr>最大；<wbr>不是<wbr>每集<wbr>都要<wbr>有<wbr>弧光<wbr>事件。</p>
+<p><strong>世界<wbr>观信息<wbr>释放<wbr>时间表</strong>：<wbr>表层<wbr>规则<wbr>（前 10–<wbr>15%，<wbr>直接<wbr>展示）<wbr>→ 表层<wbr>细节<wbr>（15–30%）<wbr>→ 运行<wbr>逻辑<wbr>（40–<wbr>55%，<wbr>角色<wbr>调查/<wbr>发现）<wbr>→ 逻辑延伸<wbr>（55–<wbr>75%，<wbr>对话<wbr>中<wbr>泄露）<wbr>→ 底层<wbr>真相<wbr>（最后 20%，<wbr>高潮<wbr>揭示）<wbr>→ 伏笔回扣<wbr>（最后 1–2 集）。<wbr>每层<wbr>释放前<wbr>铺垫 1–2 集，<wbr>同集<wbr>最多<wbr>释放<wbr>一个<wbr>新层，<wbr>释放<wbr>时<wbr>必须<wbr>改变<wbr>观众<wbr>对<wbr>已知<wbr>信息<wbr>的<wbr>理解。</p>
+<p><strong>集间<wbr>节奏</strong>：<wbr>每集<wbr>选<wbr>一个<wbr>主导<wbr>情绪<wbr>（建置 / 轻快 / 紧张 / 呼吸 / 转折 / 压力 / 崩塌 / 至暗 / 反击 / 高潮）。<wbr>波浪<wbr>原则：<wbr>不连续 3 集以上<wbr>同一基调；<wbr>紧张 / 压力<wbr>集后<wbr>至少 1 集呼吸<wbr>或<wbr>轻快；<wbr>崩塌<wbr>与<wbr>至暗可连续<wbr>（构成<wbr>低谷）<wbr>但<wbr>前后<wbr>要有<wbr>对比；<wbr>呼吸<wbr>集不是<wbr>废集，<wbr>用来<wbr>深化<wbr>关系、<wbr>推进 B Plot。<wbr>参考<wbr>模板：<wbr>前 10% 建置 → 20–<wbr>30<wbr>% 第一次<wbr>紧张 → 30<wbr>–<wbr>40% 呼吸 → 40–<wbr>50% 转折<wbr>（中段<wbr>大事件）<wbr>→ 60–70% 压力 → 75–85% 崩塌 / 至暗 → 85–<wbr>95% 反击 → 最后 5–10% 高潮 + 落幕。</p>
+<p>剧集陷阱：<wbr>跳过分集<wbr>大纲直接<wbr>写单集<wbr>（必须<wbr>先拉通全季）/ 为<wbr>季度<wbr>弧线<wbr>牺牲单集<wbr>精彩度<wbr>（每集<wbr>拆<wbr>出来<wbr>都要<wbr>好看）<wbr>/ 弧光<wbr>预算失控 / 连续<wbr>性错误<wbr>（开写<wbr>前查表）<wbr>/ 集末<wbr>钩子<wbr>过于<wbr>强行 / 同时<wbr>运行<wbr>的 Subplot 超过 3 条 / 伏笔埋了<wbr>忘回扣<wbr>（用<wbr>登记表逐条<wbr>审计）。</p>
 <hr>
-<h2 id="严肃叙事风格-要-克制中爆发-时叠加">严肃叙事风格（要「克制中爆发」时叠加）</h2>
-<p>适用于科幻剧、现实主义戏剧、历史题材等需要&quot;克制中的爆发&quot;质感的剧本。核心哲学：<strong>&quot;观众比角色先感受到。&quot;</strong> 不告诉观众角色的情绪，让观众自己先于角色感受到——角色还在压抑时，观众已经替他难过了。这就是张力来源。</p>
-<p><strong>六条铁律：</strong></p>
+<h2 id="严肃叙事风格-要-克制中爆发-时叠加">严肃叙事风格<wbr>（要<wbr>「克制<wbr>中<wbr>爆发」<wbr>时<wbr>叠<wbr>加）</h2>
+<p>适用<wbr>于<wbr>科幻剧、<wbr>现实主义<wbr>戏剧、<wbr>历史题材等<wbr>需要<wbr>&quot;克制<wbr>中的<wbr>爆发<wbr>&quot;<wbr>质感<wbr>的<wbr>剧本。<wbr>核心<wbr>哲学：<strong><wbr>&quot;观众<wbr>比<wbr>角色<wbr>先<wbr>感受到。<wbr>&quot;</strong> 不<wbr>告诉<wbr>观众<wbr>角色<wbr>的<wbr>情绪，<wbr>让<wbr>观众<wbr>自己<wbr>先于<wbr>角色<wbr>感受到——<wbr>角色<wbr>还在<wbr>压抑<wbr>时，<wbr>观众<wbr>已经<wbr>替<wbr>他<wbr>难过<wbr>了。<wbr>这<wbr>就是<wbr>张力<wbr>来源。</p>
+<p><strong>六条<wbr>铁律：</strong></p>
 <ol>
-<li><strong>永远不写内心活动</strong>——写她做了什么，不写她想了什么。（❌&quot;她想到了母亲。&quot; ✅&quot;她的手在&#39;退伍&#39;两个字上停了一下。&quot;）</li>
-<li><strong>永远不解释动作的含义</strong>——动作自己会说话。（❌&quot;她没有回头，因为她知道回头就会留下来。&quot; ✅&quot;她没有回头。&quot;）</li>
-<li><strong>用物体代替情感词</strong>——找到情绪的物理载体。（❌&quot;他很愤怒但在压抑。&quot; ✅&quot;他把文件放下。没有摔。&quot;）</li>
-<li><strong>让沉默做功</strong>——不解释沉默包含什么。（❌&quot;这段沉默里包含了很多说不出口的话。&quot; ✅&quot;沉默。&quot;）</li>
-<li><strong>细节必须具体</strong>——有材质 / 颜色 / 声音 / 气味。（❌&quot;一种食物&quot; ✅&quot;军用压缩营养块，灰色，方形，化学蛋白质的味道&quot;）</li>
-<li><strong>结尾必须开放</strong>——不给情绪一个出口。（❌&quot;他意识到，一切都结束了。&quot; ✅&quot;他把灯关了。&quot;）</li>
+<li><strong>永远<wbr>不写内心<wbr>活动</strong>——<wbr>写<wbr>她<wbr>做了<wbr>什么，<wbr>不写<wbr>她想<wbr>了<wbr>什么。<wbr>（❌&quot;<wbr>她想到了<wbr>母亲。<wbr>&quot; ✅&quot;<wbr>她的<wbr>手<wbr>在<wbr>&#39;退伍<wbr>&#39;<wbr>两个<wbr>字上<wbr>停了<wbr>一下。<wbr>&quot;）</li>
+<li><strong>永远<wbr>不<wbr>解释<wbr>动作<wbr>的<wbr>含义</strong>——<wbr>动作<wbr>自己<wbr>会<wbr>说话。<wbr>（❌&quot;<wbr>她<wbr>没有<wbr>回头，<wbr>因为<wbr>她<wbr>知道<wbr>回头<wbr>就会<wbr>留下来。<wbr>&quot; ✅&quot;<wbr>她<wbr>没有<wbr>回头。<wbr>&quot;）</li>
+<li><strong>用<wbr>物体<wbr>代替情感词</strong>——<wbr>找到<wbr>情绪<wbr>的<wbr>物理<wbr>载体。<wbr>（❌&quot;<wbr>他<wbr>很<wbr>愤怒<wbr>但在<wbr>压抑。<wbr>&quot; ✅&quot;<wbr>他<wbr>把<wbr>文件<wbr>放下。<wbr>没有<wbr>摔。<wbr>&quot;）</li>
+<li><strong>让<wbr>沉默<wbr>做功</strong>——<wbr>不解释<wbr>沉默<wbr>包含<wbr>什么。<wbr>（❌&quot;<wbr>这段<wbr>沉默<wbr>里<wbr>包含<wbr>了<wbr>很多<wbr>说不出口<wbr>的话。<wbr>&quot; ✅&quot;沉默。<wbr>&quot;）</li>
+<li><strong>细节<wbr>必须<wbr>具体</strong>——<wbr>有<wbr>材质 / 颜色 / 声音 / 气味。<wbr>（❌&quot;<wbr>一种<wbr>食物&quot; ✅&quot;军用<wbr>压缩<wbr>营养块，<wbr>灰色，<wbr>方形，<wbr>化学<wbr>蛋白质<wbr>的<wbr>味道<wbr>&quot;）</li>
+<li><strong>结尾<wbr>必须<wbr>开放</strong>——<wbr>不给<wbr>情绪<wbr>一个<wbr>出口。<wbr>（❌&quot;<wbr>他<wbr>意识到，<wbr>一切都<wbr>结束<wbr>了。<wbr>&quot; ✅&quot;<wbr>他<wbr>把<wbr>灯关了。<wbr>&quot;）</li>
 </ol>
-<p><strong>对白：</strong> 极简，每句话都在负重；少说，没说出来的比说出来的更重；除非闲聊本身是掩盖，否则不写闲聊；沉默比台词多。拒绝&quot;剧本腔&quot;（❌&quot;我们必须团结，只有在一起才能对抗这一切。&quot; ✅&quot;第一波不是赢。是让他们把主力投进来。&quot;）。信息分层：角色说 A，其实在说 B。</p>
-<p><strong>节奏——情绪延迟（本风格的招牌手法）：</strong> 不在情绪的发生时刻写情绪，写情绪的<strong>后果</strong>。（❌&quot;她听到消息，悲痛欲绝。&quot;｜✅&quot;三天后，她还是把那个联系方式留在手机里，没有删。&quot;）严肃叙事的高潮不是爆炸，是一个细节——最重要的时刻节奏应变慢：用更多空间描写一个动作，让时间在那一刻拉伸，观众此刻才意识到这件事有多重。</p>
-<p><strong>环境：</strong> 每个空间都说明角色的处境或心理，拒绝装饰性描写（美丽的星空、壮观的战场），一个具体的声音 / 气味 / 光线胜过一段全景描写。（❌&quot;战场一片废墟&quot; ✅&quot;有一艘驱逐舰的舰桥还没有完全沉下去，灯还亮着。&quot;）</p>
+<p><strong>对白：</strong> 极简，<wbr>每句话<wbr>都在<wbr>负重；<wbr>少说，<wbr>没说<wbr>出来<wbr>的<wbr>比说<wbr>出来<wbr>的<wbr>更重；<wbr>除非<wbr>闲聊<wbr>本身<wbr>是<wbr>掩盖，<wbr>否则<wbr>不写闲聊；<wbr>沉默<wbr>比<wbr>台词多。<wbr>拒绝&quot;<wbr>剧本<wbr>腔&quot;<wbr>（❌&quot;<wbr>我们<wbr>必须<wbr>团结，<wbr>只有<wbr>在一起<wbr>才能<wbr>对抗<wbr>这<wbr>一切。<wbr>&quot; ✅&quot;<wbr>第一<wbr>波<wbr>不是<wbr>赢。<wbr>是<wbr>让<wbr>他们<wbr>把<wbr>主力<wbr>投进来。<wbr>&quot;）。<wbr>信息<wbr>分层：<wbr>角色<wbr>说 A，<wbr>其实<wbr>在<wbr>说 B。</p>
+<p><strong>节奏——<wbr>情绪延迟<wbr>（本<wbr>风格<wbr>的<wbr>招牌<wbr>手法）：</strong> 不在<wbr>情绪<wbr>的<wbr>发生<wbr>时刻<wbr>写<wbr>情绪，<wbr>写情绪<wbr>的<strong><wbr>后果</strong>。<wbr>（❌&quot;<wbr>她<wbr>听到<wbr>消息，<wbr>悲痛<wbr>欲绝。<wbr>&quot;｜✅&quot;<wbr>三天<wbr>后，<wbr>她<wbr>还是<wbr>把<wbr>那个<wbr>联系<wbr>方式<wbr>留在<wbr>手机<wbr>里，<wbr>没有<wbr>删。<wbr>&quot;）<wbr>严肃<wbr>叙事<wbr>的<wbr>高潮<wbr>不是<wbr>爆炸，<wbr>是<wbr>一个<wbr>细节——<wbr>最<wbr>重要<wbr>的<wbr>时刻<wbr>节奏应变慢：<wbr>用<wbr>更多<wbr>空间<wbr>描写<wbr>一个<wbr>动作，<wbr>让<wbr>时间<wbr>在<wbr>那<wbr>一刻<wbr>拉伸，<wbr>观众<wbr>此刻<wbr>才<wbr>意识到<wbr>这<wbr>件事<wbr>有<wbr>多重。</p>
+<p><strong>环境：</strong> 每个<wbr>空间<wbr>都<wbr>说明<wbr>角色<wbr>的<wbr>处境<wbr>或<wbr>心理，<wbr>拒绝装饰<wbr>性描写<wbr>（美丽<wbr>的<wbr>星空、<wbr>壮观<wbr>的<wbr>战场），<wbr>一个<wbr>具体<wbr>的<wbr>声音 / 气味 / 光线<wbr>胜过<wbr>一段<wbr>全景描写。<wbr>（❌&quot;<wbr>战场<wbr>一片<wbr>废墟&quot; ✅&quot;有<wbr>一艘<wbr>驱逐舰<wbr>的<wbr>舰桥<wbr>还<wbr>没有<wbr>完全<wbr>沉下去，<wbr>灯<wbr>还<wbr>亮<wbr>着。<wbr>&quot;）</p>
 <hr>
-<h2 id="落地-nomi-创作区写剧本时">落地：Nomi 创作区写剧本时</h2>
-<p>定媒介 → 从「格式变体」取结构（要克制质感就叠「严肃叙事风格」）→ 搭骨架、逐场写，全程守场景/对白/人物三条铁律（一~三节）+ 每场标时长（六节）+ 写作红线（七节）→ 完成稿过第五节 Kasdan + Gilroy 双维度审查（剧集另用变体 D 四张追踪表维护连续性）→ 输出前再过一遍写作红线，违反先改再出。</p>
+<h2 id="落地-nomi-创作区写剧本时">落地：<wbr>Nomi 创作<wbr>区<wbr>写剧本<wbr>时</h2>
+<p>定<wbr>媒介 → 从<wbr>「格式<wbr>变体<wbr>」取<wbr>结构<wbr>（要克制质感<wbr>就<wbr>叠<wbr>「严肃叙事风格」）<wbr>→ 搭骨架、<wbr>逐场写，<wbr>全程<wbr>守场景/<wbr>对白/<wbr>人物三条<wbr>铁律<wbr>（一~<wbr>三节）<wbr>+ 每场标<wbr>时<wbr>长<wbr>（六节）<wbr>+ 写作<wbr>红线<wbr>（七节）<wbr>→ 完成稿过<wbr>第五节 Kasdan + Gilroy 双维度审查<wbr>（剧集<wbr>另用<wbr>变体 D 四张<wbr>追踪<wbr>表维护<wbr>连续<wbr>性）<wbr>→ 输出前<wbr>再过<wbr>一遍<wbr>写作<wbr>红线，<wbr>违反<wbr>先<wbr>改<wbr>再出。</p>
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-screenwriter/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/writer-screenwriter/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -941,7 +941,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -964,14 +964,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/writer-screenwriter" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/writer-screenwriter" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -980,7 +980,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

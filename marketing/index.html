@@ -76,7 +76,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -271,14 +271,14 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 </style>
 </head>
 <body class="page-home">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -286,7 +286,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -294,46 +294,46 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 <main id="main">
 <section class="hero" id="top">
   <div class="wrap">
-    <p class="eyebrow">OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS</p>
-    <h1><span class="title-line">不收订阅费的</span><span class="title-line">商业级 AI 视频画布</span></h1>
-    <p class="lede">接你自己的中转站、API Key 或本地 ComfyUI，从剧本到成片一站做完，钱只付给你选的模型渠道。</p>
+    <p class="eyebrow">OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS</p>
+    <h1><span class="title-line">不收订阅费<wbr>的</span><span class="title-line"><wbr>商业<wbr>级 AI 视频画布</span></h1>
+    <p class="lede">接<wbr>你<wbr>自己<wbr>的<wbr>中<wbr>转站、<wbr>API Key 或本地 ComfyUI，<wbr>从<wbr>剧本<wbr>到<wbr>成片<wbr>一站<wbr>做完，<wbr>钱只<wbr>付给<wbr>你<wbr>选<wbr>的<wbr>模型<wbr>渠道。</p>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <a class="button quiet" data-github-hero href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">在 GitHub 看源码</a>
     </div>
-    <p class="mac-download-note">macOS 安装包暂未签名或公证，首次打开可能被系统拦截。 <a href="#download-options" data-open-dialog="download-dialog">查看安全打开方法</a></p>
+    <p class="mac-download-note">macOS 安装包暂未签名<wbr>或<wbr>公证，<wbr>首次<wbr>打开<wbr>可能<wbr>被<wbr>系统<wbr>拦截。 <a href="#download-options" data-open-dialog="download-dialog">查看安全<wbr>打开方法</a></p>
   </div>
 </section>
 <section class="film-slot" id="film" aria-label="宣传片">
   <div class="wrap">
-    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-zh.webp" alt="Nomi 宣传片结尾画面：平台级的做片流程，APIMart 已连接，发送前显示这一镜的约价" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-zh.mp4" aria-label="观看 90 秒完整宣传片（有声）"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">观看 90 秒完整宣传片（有声）</span></a></div><div class="film-bar" data-film-bar><span class="film-bar-meta">01:30 · 有声完整版</span><a class="film-direct" href="/assets/video/nomi-promo-zh.mp4">直接播放 MP4 ↗</a></div>
+    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-zh.webp" alt="Nomi 宣传片结尾画面：平台级的做片流程，APIMart 已连接，发送前显示这一镜的约价" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-zh.mp4" aria-label="观看 90 秒完整宣传片（有声）"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">观看 90 秒完整宣传片<wbr>（有声）</span></a></div><div class="film-bar" data-film-bar><span class="film-bar-meta">01:30 · 有声完整版</span><a class="film-direct" href="/assets/video/nomi-promo-zh.mp4">直接播放 MP4 ↗</a></div>
   </div>
 </section>
 <section class="block" id="price" aria-labelledby="price-title">
   <div class="wrap split">
     <div class="stack">
       <p class="section-label">01 / 价格</p>
-      <h2 id="price-title"><span class="title-line">同样的模型，</span><span class="title-line">价格更低。</span></h2>
-      <p class="body">内置 APIMart，一把 Key 接通主流视频、图片和音乐模型。每一镜点之前，就知道大概花多少。</p>
+      <h2 id="price-title"><span class="title-line">同样<wbr>的<wbr>模型，</span><span class="title-line"><wbr>价格<wbr>更低。</span></h2>
+      <p class="body">内置 APIMart，<wbr>一把 Key 接通主流<wbr>视频、<wbr>图片<wbr>和<wbr>音乐<wbr>模型。<wbr>每一<wbr>镜<wbr>点<wbr>之前，<wbr>就<wbr>知道<wbr>大概花<wbr>多少。</p>
       <figure class="shot"><img src="/assets/home-2026-12-07/price-zh.webp" alt="真实界面：发送键旁的约价与说明" width="1240" height="1000" loading="lazy" decoding="async" /></figure>
     </div>
     <div><div class="price-table" data-price-table data-checked="2026-12-12">
-  <div class="price-scroll"><table><caption class="visually-hidden">同样的模型，官方价与 APIMart 价对照</caption><thead><tr><th scope="col">模型</th><th scope="col">官方价</th><th scope="col">APIMart 价</th></tr></thead><tbody><tr><th scope="row">可灵 3.0 · 720p 无声<span class="price-unit">每秒</span></th><td class="price-official"><s>$0.084</s></td><td class="price-apimart">$0.0672</td></tr><tr><th scope="row">可灵 3.0 · 1080p 无声<span class="price-unit">每秒</span></th><td class="price-official"><s>$0.112</s></td><td class="price-apimart">$0.0896</td></tr><tr><th scope="row">Nano Banana Pro · 1K / 2K<span class="price-unit">每张</span></th><td class="price-official"><s>$0.134</s></td><td class="price-apimart">$0.1072</td></tr><tr><th scope="row">Nano Banana Pro · 4K<span class="price-unit">每张</span></th><td class="price-official"><s>$0.24</s></td><td class="price-apimart">$0.192</td></tr><tr><th scope="row">GPT Image 2 · 图片输出<span class="price-unit">每百万 token</span></th><td class="price-official"><s>$30.00</s></td><td class="price-apimart">$24.00</td></tr></tbody></table></div>
-  <p class="price-note">APIMart 价格页 · 2026-12-12 · 官方价已对照厂商公开价；金额为预估。</p>
-</div><a class="more-link" href="/pricing">查看完整价格透明页与出处 →</a></div>
+  <div class="price-scroll"><table><caption class="visually-hidden">同样<wbr>的<wbr>模型，<wbr>官方价<wbr>与 APIMart 价对照</caption><thead><tr><th scope="col">模型</th><th scope="col">官方价</th><th scope="col">APIMart 价</th></tr></thead><tbody><tr><th scope="row">可灵 3.0 · 720p 无声<span class="price-unit">每秒</span></th><td class="price-official"><s>$0.084</s></td><td class="price-apimart">$0.0672</td></tr><tr><th scope="row">可灵 3.0 · 1080p 无声<span class="price-unit">每秒</span></th><td class="price-official"><s>$0.112</s></td><td class="price-apimart">$0.0896</td></tr><tr><th scope="row">Nano Banana Pro · 1K / 2K<span class="price-unit">每张</span></th><td class="price-official"><s>$0.134</s></td><td class="price-apimart">$0.1072</td></tr><tr><th scope="row">Nano Banana Pro · 4K<span class="price-unit">每张</span></th><td class="price-official"><s>$0.24</s></td><td class="price-apimart">$0.192</td></tr><tr><th scope="row">GPT Image 2 · 图片输出<span class="price-unit">每百万 token</span></th><td class="price-official"><s>$30.00</s></td><td class="price-apimart">$24.00</td></tr></tbody></table></div>
+  <p class="price-note">APIMart 价格页 · 2026-12-12 · 官方价已对照厂商公开价；金额为预估。</p>
+</div><a class="more-link" href="/pricing">查看<wbr>完整<wbr>价格透明<wbr>页<wbr>与<wbr>出处 →</a></div>
   </div>
 </section>
 <section class="block" id="open" aria-labelledby="open-title">
   <div class="wrap">
     <div class="stack section-head">
-      <p class="section-label">02 / 是你的</p>
-      <h2 id="open-title"><span class="title-line">不收订阅费。</span><span class="title-line">钱，直接付给模型。</span></h2>
-      <p class="body">用你自己的 Key、中转站，或本地 ComfyUI。开源，想接什么接什么；项目和成片都在你自己的硬盘上。</p>
+      <p class="section-label">02 / 是<wbr>你的</p>
+      <h2 id="open-title"><span class="title-line">不收订阅费。</span><span class="title-line"><wbr>钱，<wbr>直接<wbr>付<wbr>给<wbr>模型。</span></h2>
+      <p class="body">用<wbr>你<wbr>自己<wbr>的 Key、<wbr>中<wbr>转站，<wbr>或本地 ComfyUI。<wbr>开源，<wbr>想<wbr>接<wbr>什么<wbr>接<wbr>什么；<wbr>项目<wbr>和<wbr>成片<wbr>都在<wbr>你<wbr>自己<wbr>的<wbr>硬盘<wbr>上。</p>
     </div>
     <div class="ways">
-      <article class="way" id="way-apimart"><h3>内置 APIMart</h3><p>一把 Key，Key 加密存在你的电脑上。</p><img src="/assets/home-2026-12-07/apimart-zh.webp" alt="真实界面：APIMart 已连接" width="1145" height="125" loading="lazy" decoding="async" /></article>
-      <article class="way" id="way-custom"><h3>中转站与自定义 API</h3><p>任意 OpenAI 兼容地址，填上地址和 Key 就能接。</p><img src="/assets/home-2026-12-07/custom-zh.webp" alt="真实界面：本机与自定义接入方式" width="1165" height="545" loading="lazy" decoding="async" /></article>
-      <article class="way" id="way-comfyui"><h3>本地或云端 ComfyUI</h3><p>导入你自己的工作流，无需 key。</p><a class="repo-box" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer" aria-label="Nomi 的 GitHub 仓库">github.com/aqm857886159/Nomi · AGPL-3.0</a></article>
+      <article class="way" id="way-apimart"><h3>内置 APIMart</h3><p>一把 Key，<wbr>Key 加密<wbr>存在<wbr>你的<wbr>电脑<wbr>上。</p><img src="/assets/home-2026-12-07/apimart-zh.webp" alt="真实界面：APIMart 已连接" width="1145" height="125" loading="lazy" decoding="async" /></article>
+      <article class="way" id="way-custom"><h3>中<wbr>转站<wbr>与<wbr>自定义 API</h3><p>任意 OpenAI 兼容<wbr>地址，<wbr>填上<wbr>地址<wbr>和 Key 就能接。</p><img src="/assets/home-2026-12-07/custom-zh.webp" alt="真实界面：本机与自定义接入方式" width="1165" height="545" loading="lazy" decoding="async" /></article>
+      <article class="way" id="way-comfyui"><h3>本地<wbr>或<wbr>云端 ComfyUI</h3><p>导入<wbr>你<wbr>自己<wbr>的<wbr>工作<wbr>流，<wbr>无需 key。</p><a class="repo-box" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer" aria-label="Nomi 的 GitHub 仓库">github.com/aqm857886159/Nomi · AGPL-3.0</a></article>
     </div>
   </div>
 </section>
@@ -341,57 +341,57 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   <div class="wrap">
     <div class="stack section-head">
       <p class="section-label">03 / 好用</p>
-      <h2 id="features-title"><span class="title-line">一个故事，</span><span class="title-line">拆成一镜一镜。</span></h2>
-      <p class="body">文稿、分镜、画布、时间轴，一个窗口里做完，导出 MP4。</p>
+      <h2 id="features-title"><span class="title-line">一个<wbr>故事，</span><span class="title-line"><wbr>拆成<wbr>一镜<wbr>一镜。</span></h2>
+      <p class="body">文稿、<wbr>分镜、<wbr>画布、<wbr>时间轴，<wbr>一个<wbr>窗口<wbr>里<wbr>做完，<wbr>导出 MP4。</p>
     </div>
     <div class="demo-canvas" data-demo-canvas>
     <div class="demo-topbar">
       <div>
-        <p class="demo-eyebrow">交互画布演示 · 零花费预览</p>
-        <p class="demo-title">点选或拖动镜头节点，看提示词、选模型、点前先看预估花费</p>
+        <p class="demo-eyebrow">交互画布演示 · 零花费预览</p>
+        <p class="demo-title">点选<wbr>或<wbr>拖动<wbr>镜头<wbr>节点，<wbr>看<wbr>提示<wbr>词、<wbr>选模型、<wbr>点前先看预估<wbr>花费</p>
       </div>
       <button class="button quiet small demo-reset" type="button" data-demo-reset>重置位置</button>
     </div>
     <div class="demo-stage" data-demo-stage>
       <button class="demo-node active" type="button" data-demo-node data-node-id="shot-1" data-default-model="kling-3-720p" data-duration="5" data-mode="图生视频 · 5s" data-prompt="黄昏老街砖墙边，被遗弃的小机器人坐在地上，胸口指示灯微微闪烁，暖色逆光" aria-pressed="true">
-        <span class="demo-node-head"><span class="demo-node-tag">镜 01</span><span class="demo-node-title">废墟里的小机器人</span></span>
+        <span class="demo-node-head"><span class="demo-node-tag">镜 01</span><span class="demo-node-title">废墟里<wbr>的<wbr>小<wbr>机器人</span></span>
         <img src="/assets/home-2026-12-07/shot-1.webp" alt="镜头 1：废墟里的小机器人" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-foot">图生视频 · 5s</span>
+        <span class="demo-node-foot">图生视频 · 5s</span>
       </button>
       <button class="demo-node" type="button" data-demo-node data-node-id="shot-2" data-default-model="nano-banana-pro-2k" data-duration="1" data-mode="关键帧 · 1K/2K" data-prompt="背着双肩包的小男孩蹲下来，惊喜地看着地面上的小机器人，电影级柔光" aria-pressed="false">
-        <span class="demo-node-head"><span class="demo-node-tag">镜 02</span><span class="demo-node-title">男孩发现机器人</span></span>
+        <span class="demo-node-head"><span class="demo-node-tag">镜 02</span><span class="demo-node-title"><wbr>男孩<wbr>发现<wbr>机器人</span></span>
         <img src="/assets/home-2026-12-07/shot-2.webp" alt="镜头 2：男孩发现机器人" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-foot">关键帧 · 1K/2K</span>
+        <span class="demo-node-foot">关键帧 · 1K/2K</span>
       </button>
       <button class="demo-node" type="button" data-demo-node data-node-id="shot-3" data-default-model="kling-3-1080p" data-duration="5" data-mode="文生视频 · 5s" data-prompt="男孩抱着小机器人走过落叶铺满的石板路，背影，路灯亮起" aria-pressed="false">
-        <span class="demo-node-head"><span class="demo-node-tag">镜 03</span><span class="demo-node-title">带它回家</span></span>
+        <span class="demo-node-head"><span class="demo-node-tag">镜 03</span><span class="demo-node-title"><wbr>带<wbr>它<wbr>回家</span></span>
         <img src="/assets/home-2026-12-07/shot-3.webp" alt="镜头 3：带它回家" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-foot">文生视频 · 5s</span>
+        <span class="demo-node-foot">文生视频 · 5s</span>
       </button>
     </div>
     <div class="demo-composer">
       <div class="demo-prompt-wrap">
-        <span class="demo-prompt-label">镜头提示词</span>
-        <p class="demo-prompt" data-demo-prompt>黄昏老街砖墙边，被遗弃的小机器人坐在地上，胸口指示灯微微闪烁，暖色逆光</p>
+        <span class="demo-prompt-label">镜头<wbr>提示<wbr>词</span>
+        <p class="demo-prompt" data-demo-prompt>黄昏<wbr>老街砖<wbr>墙边，<wbr>被<wbr>遗弃<wbr>的<wbr>小<wbr>机器人<wbr>坐在<wbr>地上，<wbr>胸口<wbr>指示<wbr>灯<wbr>微微<wbr>闪烁，<wbr>暖色<wbr>逆光</p>
       </div>
       <div class="demo-bar">
         <label class="demo-field">
           <span class="visually-hidden">模型选择</span>
-          <select class="demo-select" data-demo-model aria-label="模型选择"><option value="kling-3-720p" selected>可灵 3.0 · 720p 无声</option><option value="kling-3-1080p">可灵 3.0 · 1080p 无声</option><option value="nano-banana-pro-2k">Nano Banana Pro · 1K / 2K</option><option value="nano-banana-pro-4k">Nano Banana Pro · 4K</option><option value="gpt-image-2-output">GPT Image 2 · 图片输出</option></select>
+          <select class="demo-select" data-demo-model aria-label="模型选择"><option value="kling-3-720p" selected>可灵 3.0 · 720p 无声</option><option value="kling-3-1080p">可灵 3.0 · 1080p 无声</option><option value="nano-banana-pro-2k">Nano Banana Pro · 1K / 2K</option><option value="nano-banana-pro-4k">Nano Banana Pro · 4K</option><option value="gpt-image-2-output">GPT Image 2 · 图片输出</option></select>
         </label>
-        <span class="demo-chip" data-demo-mode>图生视频 · 5s</span>
-        <span class="demo-capsule" data-demo-capsule title="按 APIMart 公开价估（2026-12-12），不代表最终扣费">点前显示预估（见 01 / 价格）</span>
-        <button class="button primary small demo-generate" type="button" data-demo-generate>生成这一镜 ↑</button>
+        <span class="demo-chip" data-demo-mode>图生视频 · 5s</span>
+        <span class="demo-capsule" data-demo-capsule title="按 APIMart 公开价估（2026-12-12），不代表最终扣费">点前<wbr>显示<wbr>预估<wbr>（见 01 / 价格）</span>
+        <button class="button primary small demo-generate" type="button" data-demo-generate>生成<wbr>这<wbr>一镜 ↑</button>
       </div>
-      <p class="demo-capsule-note">按 APIMart 公开价估（2026-12-12），不代表最终扣费</p>
+      <p class="demo-capsule-note">按 APIMart 公开<wbr>价估<wbr>（2026-12-12），<wbr>不代表<wbr>最终<wbr>扣费</p>
       <div class="demo-open-nomi" data-demo-open-nomi hidden>
         <div>
-          <strong>在 Nomi 中打开这个项目</strong>
-          <p>官网仅做零花费结构演示，不代扣费、不存账号。安装桌面端后，用你自己的 Key、中转站或本地 ComfyUI 一键生成，成片留在你自己的硬盘。</p>
+          <strong>在 Nomi 中<wbr>打开<wbr>这个<wbr>项目</strong>
+          <p>官<wbr>网仅<wbr>做零<wbr>花费<wbr>结构<wbr>演示，<wbr>不代<wbr>扣费、<wbr>不存<wbr>账号。<wbr>安装<wbr>桌面<wbr>端后，<wbr>用<wbr>你<wbr>自己<wbr>的 Key、<wbr>中<wbr>转站<wbr>或<wbr>本地 ComfyUI 一键<wbr>生成，<wbr>成片<wbr>留在<wbr>你<wbr>自己<wbr>的<wbr>硬盘。</p>
         </div>
         <div class="demo-open-actions">
-          <a class="button primary small" data-download-nomi href="#download-options">在 Nomi 中打开</a>
-          <a class="button quiet small" href="/quickstart">4 步快速上手</a>
+          <a class="button primary small" data-download-nomi href="#download-options">在 Nomi 中<wbr>打开</a>
+          <a class="button quiet small" href="/quickstart">4 步快速<wbr>上手</a>
         </div>
       </div>
     </div>
@@ -403,10 +403,10 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 <section class="download-band" id="download">
   <div class="wrap download-band-inner">
     <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+      <h2>不收订阅费<wbr>的<wbr>商业<wbr>级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+    <a class="button primary" data-download-nomi href="#download-options">免费<wbr>下载</a>
   </div>
 </section>
 <section class="block" id="community" aria-labelledby="community-title">
@@ -414,25 +414,25 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     <div class="community-grid">
       <div class="stack">
         <p class="section-label">社区</p>
-        <h2 id="community-title">不收订阅费、开源本地优先的 AI 视频画布。</h2>
-        <p class="body">Nomi 是一个人起头的开源项目，更新很快。遇到问题直接说，大家都会碰到的会并进主线；想一起做或接新模型，欢迎来。</p>
+        <h2 id="community-title">不收订阅费、<wbr>开源本地<wbr>优先<wbr>的 AI 视频画布。</h2>
+        <p class="body">Nomi 是<wbr>一个<wbr>人<wbr>起头<wbr>的<wbr>开源<wbr>项目，<wbr>更新<wbr>很快。<wbr>遇到<wbr>问题<wbr>直接说，<wbr>大家<wbr>都会<wbr>碰到<wbr>的<wbr>会<wbr>并进<wbr>主线；<wbr>想<wbr>一起<wbr>做<wbr>或<wbr>接新<wbr>模型，<wbr>欢迎来。</p>
       </div>
       <div class="qr-row">
-        <figure class="qr" id="community-qr"><img src="/assets/group-wechat-2026-12-17.jpg" alt="Nomi 用户群微信二维码" width="720" height="1074" loading="lazy" decoding="async" /><figcaption>扫码进用户群</figcaption></figure>
-        <figure class="qr"><img src="/assets/qingyang-wechat.jpg" alt="Nomi 维护者微信二维码" width="888" height="1131" loading="lazy" decoding="async" /><figcaption>群码过期加维护者 TZ857886159</figcaption></figure>
+        <figure class="qr" id="community-qr"><img src="/assets/group-wechat-2026-12-17.jpg" alt="Nomi 用户群微信二维码" width="720" height="1074" loading="lazy" decoding="async" /><figcaption>扫<wbr>码进<wbr>用户群</figcaption></figure>
+        <figure class="qr"><img src="/assets/qingyang-wechat.jpg" alt="Nomi 维护者微信二维码" width="888" height="1131" loading="lazy" decoding="async" /><figcaption>群<wbr>码过期加维护者 TZ857886159</figcaption></figure>
       </div>
     </div>
     <div class="link-row">
       <a class="button quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
-      <a class="button quiet" href="https://github.com/aqm857886159/Nomi/discussions" target="_blank" rel="noreferrer">讨论区</a>
+      <a class="button quiet" href="https://github.com/aqm857886159/Nomi/discussions" target="_blank" rel="noreferrer">讨论<wbr>区</a>
       <a class="button quiet" href="https://github.com/aqm857886159/Nomi/issues" target="_blank" rel="noreferrer">报问题</a>
       <a class="button quiet" href="https://www.bilibili.com/video/BV1Lf8b6nEjf/" target="_blank" rel="noreferrer">B 站</a>
     </div>
     <div class="teams">
-      <div><h3>团队要把 Nomi 放进真实生产流程？</h3><p>定制开发、系统集成、AGPL 合规部署、长期迭代。</p></div>
+      <div><h3>团队要把 Nomi 放进<wbr>真实生产流程？</h3><p>定制<wbr>开发、<wbr>系统<wbr>集成、<wbr>AGPL 合<wbr>规部署、<wbr>长期<wbr>迭代。</p></div>
       <div class="link-row">
-        <button class="button quiet" type="button" data-open-dialog="author-dialog">添加维护者微信</button>
-        <a class="button quiet" href="https://github.com/aqm857886159/Nomi/issues/new?template=business_inquiry.yml" target="_blank" rel="noreferrer">提交项目需求</a>
+        <button class="button quiet" type="button" data-open-dialog="author-dialog">添加维护<wbr>者<wbr>微信</button>
+        <a class="button quiet" href="https://github.com/aqm857886159/Nomi/issues/new?template=business_inquiry.yml" target="_blank" rel="noreferrer">提交项目<wbr>需求</a>
       </div>
     </div>
   </div>
@@ -444,12 +444,12 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="#community" data-board="topbar.community-in-footer">社区</a>
@@ -461,27 +461,27 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   </div>
 </footer>
 <dialog id="author-dialog" aria-labelledby="author-title">
-  <div class="dialog-head"><strong id="author-title">添加维护者微信</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body qr-content"><img src="/assets/qingyang-wechat.jpg" alt="添加维护者微信" width="888" height="1131" loading="lazy" decoding="async" /><p>微信号：TZ857886159。请简单说明项目、当前流程和最想解决的问题。</p></div>
+  <div class="dialog-head"><strong id="author-title">添加维护<wbr>者<wbr>微信</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body qr-content"><img src="/assets/qingyang-wechat.jpg" alt="添加维护者微信" width="888" height="1131" loading="lazy" decoding="async" /><p>微信号：<wbr>TZ857886159。<wbr>请<wbr>简单<wbr>说明项目、<wbr>当前<wbr>流程<wbr>和<wbr>最想<wbr>解决<wbr>的<wbr>问题。</p></div>
 </dialog>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

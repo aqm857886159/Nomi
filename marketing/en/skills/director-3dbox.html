@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#directing">Directing</a></li><li><span aria-current="page">3D-BOX previs</span></li></ol></nav>
-    <p class="eyebrow">Skills · Directing</p>
+    <p class="eyebrow">Skills · Directing</p>
     <h1 class="display lib-title"><span>3D-BOX previs</span></h1>
     <p class="lede">Block a gray-box scene with actors and cameras from one sentence, check the measured preview, revise by name, then use it as the reference video.</p>
     <ul class="chips hero-chips"><li>Works with: video</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,42 +555,42 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#工作流">工作流</a></li><li><a href="#计划怎么写">计划怎么写</a></li><li><a href="#三份范例-场景都不取自评测题库">三份范例（场景都不取自评测题库）</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#工作流">工作<wbr>流</a></li><li><a href="#计划怎么写">计划<wbr>怎么<wbr>写</a></li><li><a href="#三份范例-场景都不取自评测题库">三份<wbr>范例<wbr>（场景<wbr>都不取自评测题库）</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p>用户想先看「这场戏怎么站、怎么拍」再出片时用：他描述一场戏、一组镜头，或者对已有预演说「第二镜改成特写」。
-计划只写意图（谁在哪、做什么、每一镜怎么框怎么动），坐标和机位都由 Nomi 的编译器算，再由测量模块把每一镜实测出来。
-镜头语言（景别、角度、运镜的情绪含义）参考 <code>director-cinematography</code> 技能，这里不重复。</p>
-<h2 id="工作流">工作流</h2>
+      <article class="prose" lang="zh-CN"><p>用户想<wbr>先看「<wbr>这<wbr>场戏<wbr>怎么<wbr>站、<wbr>怎么<wbr>拍」<wbr>再出片<wbr>时用：<wbr>他<wbr>描述<wbr>一场戏、<wbr>一组<wbr>镜头，<wbr>或者<wbr>对<wbr>已有<wbr>预演<wbr>说「<wbr>第二镜<wbr>改成特写」。
+计划<wbr>只写意图<wbr>（谁在<wbr>哪、<wbr>做<wbr>什么、<wbr>每一<wbr>镜<wbr>怎么<wbr>框<wbr>怎么<wbr>动），<wbr>坐标<wbr>和<wbr>机位<wbr>都由 Nomi 的<wbr>编译<wbr>器算，<wbr>再由<wbr>测量<wbr>模块<wbr>把<wbr>每一<wbr>镜实测<wbr>出来。
+镜头<wbr>语言<wbr>（景别、<wbr>角度、<wbr>运镜<wbr>的<wbr>情绪<wbr>含义）<wbr>参考 <code>director-cinematography</code> 技能，<wbr>这里<wbr>不重复。</p>
+<h2 id="工作流">工作<wbr>流</h2>
 <ol>
-<li><strong>先看画布</strong>：用 look_at_canvas 找到要做预演的那一镜（视频镜头节点）。画布上已经有 3D-BOX 节点时，记下它那一行的 revision、镜头名和角色名——之后改它就用这些名字。</li>
-<li><strong>第一次搭</strong>：用 stage_shot 交一份完整的导演计划。要给某一镜做预演，就把那一镜的节点 id 放进 target；用户只是想先看看，就不给 target，做一个独立预演。</li>
-<li><strong>对照实测</strong>：结果里有每一个 cut 的实测景别和运镜、问题清单、规范化后的完整计划。逐镜和用户的原话对照；对不上的（景别量出来不对、主体出画、穿模）按名字改，<strong>最多再改两三轮</strong>，然后如实告诉用户哪里已经对上、哪里还差。</li>
-<li><strong>请用户看预演</strong>：用一句话讲清每一镜实测是什么（例如「第 1 镜全景固定，第 2 镜特写推近」），并说出动作库里没有、会写进提示词交给视频模型去演的细节动作。</li>
-<li><strong>聊着改</strong>：用户要改哪里，就只交改动的那几处，用上一次结果里的 revision；不要把整份计划重写一遍。结果说没有变化时，直接告诉用户「已经是这样了」。用户发消息时如果带着一条「director.shot」上下文（他在导演台里选中了某一镜），没说改哪一镜就是改那一镜：用那条上下文里的导演节点、修订号和镜头名。
-用户在精修里亲手调过的东西默认保留。结果里 reorderedOverrides 不为空，说明这次改动直接改到了他手调过的地方、那几处手调已按新指令重算——要一条条告诉他（例如「第 2 镜的机位你手调过，已按特写重算；说撤销就能回到你调的样子」）。changedEntities 是没被点名、但跟着变了的东西（例如挪了一个人，拍他的机位跟着重算），简短说一句即可，上面的手调照样保留。</li>
-<li><strong>撤销</strong>：用户说撤销、改回去，就用 undo 撤掉上一次 stage_shot 结果里的那个 changeId。</li>
-<li><strong>出片</strong>：用户明确说「就用这个出片」之后，交给生成环节（generate）。预演还在渲染或者渲染失败时，先把原因告诉用户，等预演好了（look_at_canvas 那一行显示 ready）再来；失败的预演请用户在节点上点「重试预演」，太长的就把计划缩短。</li>
-<li><strong>让预演真正进到这一镜的草稿里</strong>：预演好了以后，look_at_canvas 那一行会给出 <code>previewAssetId</code>。生成环节拒绝并说「草稿没有用上预演」时，用 draft_shots 改这一镜（同一个 operationId 和 shotId）：把这个素材 id 放进 references，模式换成这个模型能收参考视频的那个（用 list_models 查），只改这两件，提示词别动；改完再交给生成环节。</li>
+<li><strong>先看画布</strong>：<wbr>用 look_at_canvas 找到<wbr>要做<wbr>预演<wbr>的<wbr>那一<wbr>镜<wbr>（视频镜头<wbr>节点）。<wbr>画布<wbr>上<wbr>已经有 3D<wbr>-<wbr>BOX 节点<wbr>时，<wbr>记下<wbr>它<wbr>那一行<wbr>的 revision、<wbr>镜头<wbr>名和<wbr>角色<wbr>名——<wbr>之后<wbr>改<wbr>它<wbr>就用<wbr>这些<wbr>名字。</li>
+<li><strong>第一次<wbr>搭</strong>：<wbr>用 stage_shot 交一份<wbr>完整<wbr>的<wbr>导演<wbr>计划。<wbr>要<wbr>给<wbr>某一镜<wbr>做预演，<wbr>就把<wbr>那一镜<wbr>的<wbr>节点 id 放进 target；<wbr>用户<wbr>只是<wbr>想先<wbr>看看，<wbr>就不给 target，<wbr>做<wbr>一个<wbr>独立<wbr>预演。</li>
+<li><strong>对照实<wbr>测</strong>：<wbr>结果<wbr>里<wbr>有<wbr>每<wbr>一个 cut 的<wbr>实测<wbr>景别<wbr>和<wbr>运镜、<wbr>问题<wbr>清单、<wbr>规范<wbr>化后<wbr>的<wbr>完整<wbr>计划。<wbr>逐镜<wbr>和<wbr>用户<wbr>的<wbr>原话<wbr>对照；<wbr>对<wbr>不上<wbr>的<wbr>（景<wbr>别量<wbr>出来<wbr>不对、<wbr>主体<wbr>出画、<wbr>穿模）<wbr>按<wbr>名字改，<strong><wbr>最多<wbr>再<wbr>改<wbr>两<wbr>三轮</strong>，<wbr>然后<wbr>如实<wbr>告诉<wbr>用户哪里<wbr>已经<wbr>对上、<wbr>哪里<wbr>还差。</li>
+<li><strong>请<wbr>用户<wbr>看<wbr>预演</strong>：<wbr>用<wbr>一句话<wbr>讲清<wbr>每一<wbr>镜实测<wbr>是<wbr>什么<wbr>（例如「<wbr>第 1 镜全景<wbr>固定，<wbr>第 2 镜特写推近<wbr>」），<wbr>并<wbr>说出动作库里<wbr>没有、<wbr>会<wbr>写进<wbr>提示<wbr>词<wbr>交给<wbr>视频<wbr>模型<wbr>去演<wbr>的<wbr>细节<wbr>动作。</li>
+<li><strong>聊<wbr>着<wbr>改</strong>：<wbr>用户要<wbr>改哪里，<wbr>就<wbr>只<wbr>交<wbr>改动<wbr>的<wbr>那几处，<wbr>用<wbr>上<wbr>一次<wbr>结果<wbr>里<wbr>的 revision；<wbr>不要<wbr>把<wbr>整<wbr>份<wbr>计划<wbr>重写<wbr>一遍。<wbr>结果<wbr>说<wbr>没有<wbr>变化<wbr>时，<wbr>直接<wbr>告诉<wbr>用户「<wbr>已经<wbr>是<wbr>这样<wbr>了」。<wbr>用户<wbr>发<wbr>消息<wbr>时<wbr>如果<wbr>带着<wbr>一条<wbr>「director.shot」上下文<wbr>（他在<wbr>导演台<wbr>里<wbr>选中<wbr>了<wbr>某一镜），<wbr>没说<wbr>改哪一镜<wbr>就是<wbr>改那一镜：<wbr>用<wbr>那<wbr>条<wbr>上下文里<wbr>的<wbr>导演<wbr>节点、<wbr>修订号<wbr>和<wbr>镜头名。
+用户<wbr>在<wbr>精修里<wbr>亲手<wbr>调过的<wbr>东西<wbr>默认<wbr>保留。<wbr>结果<wbr>里 reorderedOverrides 不为<wbr>空，<wbr>说明<wbr>这次<wbr>改动<wbr>直接<wbr>改到了<wbr>他<wbr>手<wbr>调过的<wbr>地方、<wbr>那几处<wbr>手调已<wbr>按新<wbr>指令<wbr>重算——<wbr>要<wbr>一条<wbr>条<wbr>告诉<wbr>他<wbr>（例如「<wbr>第 2 镜<wbr>的<wbr>机位<wbr>你<wbr>手调过，<wbr>已<wbr>按特写重算；<wbr>说撤销<wbr>就能<wbr>回到<wbr>你<wbr>调<wbr>的<wbr>样子<wbr>」）。<wbr>changedEntities 是<wbr>没被<wbr>点名、<wbr>但<wbr>跟着<wbr>变<wbr>了<wbr>的<wbr>东西<wbr>（例如挪<wbr>了一个人，<wbr>拍<wbr>他的<wbr>机位<wbr>跟着<wbr>重算），<wbr>简短<wbr>说<wbr>一句<wbr>即可，<wbr>上面<wbr>的<wbr>手调<wbr>照样<wbr>保留。</li>
+<li><strong>撤销</strong>：<wbr>用户<wbr>说<wbr>撤销、<wbr>改回去，<wbr>就用 undo 撤掉上<wbr>一次 stage_shot 结果<wbr>里<wbr>的<wbr>那个 changeId。</li>
+<li><strong>出片</strong>：<wbr>用户明确<wbr>说「<wbr>就用<wbr>这个<wbr>出片<wbr>」<wbr>之后，<wbr>交给<wbr>生成环节<wbr>（generate）。<wbr>预演<wbr>还在<wbr>渲染<wbr>或者<wbr>渲染<wbr>失败<wbr>时，<wbr>先把<wbr>原因<wbr>告诉<wbr>用户，<wbr>等预演好了<wbr>（look_at_canvas 那一行<wbr>显示 ready）<wbr>再来；<wbr>失败<wbr>的<wbr>预演<wbr>请<wbr>用户<wbr>在<wbr>节点<wbr>上<wbr>点<wbr>「重试预演」，<wbr>太长<wbr>的<wbr>就把<wbr>计划<wbr>缩短。</li>
+<li><strong>让<wbr>预演<wbr>真正<wbr>进到<wbr>这<wbr>一镜<wbr>的<wbr>草稿<wbr>里</strong>：<wbr>预演<wbr>好了<wbr>以后，<wbr>look_at_canvas 那一行<wbr>会<wbr>给<wbr>出 <code>previewAssetId</code>。<wbr>生成环节<wbr>拒绝<wbr>并<wbr>说「草稿<wbr>没有<wbr>用<wbr>上<wbr>预演<wbr>」<wbr>时，<wbr>用 draft_shots 改这<wbr>一镜<wbr>（同<wbr>一个 operationId 和 shotId）：<wbr>把<wbr>这个<wbr>素材 id 放进 references，<wbr>模式<wbr>换成<wbr>这个<wbr>模型<wbr>能<wbr>收参考<wbr>视频<wbr>的<wbr>那个<wbr>（用 list_models 查），<wbr>只改<wbr>这<wbr>两件，<wbr>提示<wbr>词<wbr>别动；<wbr>改完<wbr>再<wbr>交给<wbr>生成环节。</li>
 </ol>
-<h2 id="计划怎么写">计划怎么写</h2>
+<h2 id="计划怎么写">计划<wbr>怎么<wbr>写</h2>
 <ul>
-<li>用户提到的人、车、物、地点，原词抄进角色描述、场景标签或场景件，起一个看得懂的英文名字当 id（「图书管理员」→ librarian），之后所有地方都用这个名字。</li>
-<li>镜头按时间排，窗口用秒，首尾相接；只有镜头要从上一镜的结尾接着走时才用连续转场。</li>
-<li>两人对话的正反打，全场保持在轴线的同一侧；过肩镜头写清是越过谁的肩。</li>
-<li>每一镜只要一个主要运镜；用户没要求运动就用固定机位，不要为了「有动感」加运镜。</li>
-<li>预演最长 10 秒；一场戏更长时，拆成两段预演分别挂到两个镜头上。</li>
+<li>用户<wbr>提到<wbr>的<wbr>人、<wbr>车、<wbr>物、<wbr>地点，<wbr>原词<wbr>抄进<wbr>角色<wbr>描述、<wbr>场景<wbr>标签<wbr>或<wbr>场景件，<wbr>起<wbr>一个<wbr>看得懂<wbr>的<wbr>英文<wbr>名字当 id<wbr>（「图书管理员」→ librarian），<wbr>之后<wbr>所有<wbr>地方<wbr>都<wbr>用<wbr>这个<wbr>名字。</li>
+<li>镜头<wbr>按<wbr>时间排，<wbr>窗口<wbr>用秒，<wbr>首尾<wbr>相接；<wbr>只有<wbr>镜头<wbr>要<wbr>从<wbr>上<wbr>一镜<wbr>的<wbr>结尾<wbr>接着<wbr>走时<wbr>才用<wbr>连续<wbr>转场。</li>
+<li>两人<wbr>对话<wbr>的<wbr>正反打，<wbr>全场<wbr>保持<wbr>在<wbr>轴线<wbr>的<wbr>同一侧；<wbr>过肩镜头<wbr>写清是<wbr>越过谁<wbr>的<wbr>肩。</li>
+<li>每一镜<wbr>只要<wbr>一个<wbr>主要<wbr>运镜；<wbr>用户没<wbr>要求<wbr>运动<wbr>就用<wbr>固定<wbr>机位，<wbr>不要<wbr>为了<wbr>「<wbr>有<wbr>动<wbr>感」加<wbr>运镜。</li>
+<li>预演<wbr>最长 10 秒；<wbr>一场<wbr>戏<wbr>更<wbr>长<wbr>时，<wbr>拆成<wbr>两段<wbr>预演<wbr>分别<wbr>挂到<wbr>两个<wbr>镜头<wbr>上。</li>
 </ul>
-<h2 id="三份范例-场景都不取自评测题库">三份范例（场景都不取自评测题库）</h2>
-<p><strong>图书馆还书</strong>：「图书管理员把书递给学生，正反打，最后慢慢推近学生。」
-场景选 room，标签写「图书馆」；两个角色 librarian、student，学生站在管理员面前；三镜——0–3 秒全景固定交代两人，3–6 秒越过学生肩膀拍管理员中景，6–9 秒越过管理员肩膀拍学生、慢速推近。</p>
-<p><strong>洗车店</strong>：「工人绕着一辆车擦车窗，镜头低机位跟着他横移。」
-场景选 street，标签写「洗车店」；角色 worker（人）和 car（车辆，停在路面锚点上）；走位是工人绕车走；两镜——0–4 秒低机位全景跟着工人横移，4–7 秒中近景固定拍他擦车窗。</p>
-<p><strong>公交站</strong>：「老人在站台等车，公交车进站停下，先全景再给老人中景。」
-场景选 street，标签写「公交站」；角色 old_man（人）和 bus（车辆，沿路面驶入后停下）；两镜——0–4 秒远景固定看公交进站，4–8 秒中景固定拍老人抬头看车。</p>
+<h2 id="三份范例-场景都不取自评测题库">三份<wbr>范例<wbr>（场景<wbr>都不取自评测题库）</h2>
+<p><strong>图书馆<wbr>还书</strong>：<wbr>「图书管理员<wbr>把<wbr>书递<wbr>给<wbr>学生，<wbr>正反打，<wbr>最后<wbr>慢慢<wbr>推近<wbr>学生。<wbr>」
+场景选 room，<wbr>标签<wbr>写「图书馆」；<wbr>两个<wbr>角色 librarian、<wbr>student，<wbr>学生<wbr>站在<wbr>管理<wbr>员<wbr>面前；<wbr>三镜——<wbr>0–3 秒全景<wbr>固定<wbr>交代<wbr>两人，<wbr>3–<wbr>6 秒越过<wbr>学生<wbr>肩膀<wbr>拍管理员<wbr>中景，<wbr>6–9 秒越过<wbr>管理员<wbr>肩膀<wbr>拍<wbr>学生、<wbr>慢速<wbr>推近。</p>
+<p><strong>洗<wbr>车店</strong>：<wbr>「工人<wbr>绕着<wbr>一辆车<wbr>擦车窗，<wbr>镜头<wbr>低机位<wbr>跟着<wbr>他<wbr>横移。<wbr>」
+场景选 street，<wbr>标签<wbr>写「<wbr>洗车店」；<wbr>角色 worker<wbr>（人）<wbr>和 car<wbr>（车辆，<wbr>停在<wbr>路面<wbr>锚点<wbr>上）；<wbr>走位<wbr>是<wbr>工人<wbr>绕车<wbr>走；<wbr>两镜——<wbr>0–4 秒低机位<wbr>全景<wbr>跟着<wbr>工人<wbr>横移，<wbr>4–7 秒中<wbr>近景<wbr>固定<wbr>拍<wbr>他<wbr>擦车窗。</p>
+<p><strong>公交<wbr>站</strong>：<wbr>「老人<wbr>在<wbr>站台<wbr>等车，<wbr>公交<wbr>车进<wbr>站<wbr>停下，<wbr>先全景<wbr>再给<wbr>老人<wbr>中景。<wbr>」
+场景选 street，<wbr>标签<wbr>写「公交<wbr>站」；<wbr>角色 old_man<wbr>（人）<wbr>和 bus<wbr>（车辆，<wbr>沿路面<wbr>驶入后<wbr>停下）；<wbr>两镜——<wbr>0–4 秒远景<wbr>固定<wbr>看<wbr>公交<wbr>进站，<wbr>4–8 秒<wbr>中<wbr>景<wbr>固定<wbr>拍老人<wbr>抬头<wbr>看车。</p>
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/a6e067250e1bd8494cceaa16663f0fcaad399ebd/docs/plan/2026-10-04-director-3dbox-phase3.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>a6e0672</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/a6e067250e1bd8494cceaa16663f0fcaad399ebd/docs/plan/2026-10-04-director-3dbox-phase3.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>a6e0672</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi writes this workflow from section 9 of the 3D-BOX phase-3 plan.</dd></div>
@@ -688,7 +688,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -711,14 +711,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/director-3dbox" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/director-3dbox" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -727,7 +727,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

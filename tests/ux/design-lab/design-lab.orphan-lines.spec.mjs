@@ -8,6 +8,7 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { probeOrphanLines } from '../../../scripts/lib/orphanLineProbe.mjs'
+import { midWordHits } from '../../../scripts/lib/phraseBreakJudge.mjs'
 import { LAB_SCREEN_IDS, pendingApprovalScreens, readLabStates } from './labStates.mjs'
 import { isListedOnly, loadOrphanAllowlist, orphanKey } from './orphanLineAllowlist.mjs'
 
@@ -45,13 +46,15 @@ for (const screen of LAB_SCREEN_IDS) {
             await page.setViewportSize(size)
             await page.waitForTimeout(60)
             for (const hit of await page.evaluate(probeOrphanLines)) found.push({ screen, state: state.id, locale, size: label, ...hit })
+            // 中文断行不许落在词中间（量具与词边界：scripts/lib/phraseBreakJudge.mjs）。只判接了 PhraseText 的提示类文字（[data-phrase-text]）：App 不全局遍历 DOM 插断点，没接的块不在这条的管辖内。
+            if (locale === 'zh-CN') for (const hit of midWordHits((await page.evaluate(probeOrphanLines, 'breaks')).filter((block) => block.phrase))) found.push({ screen, state: state.id, locale, size: label, ...hit })
           }
           await page.setViewportSize(defaultSize)
         }
         const violations = found.filter((hit) => !isListedOnly(hit) && !allowlist.has(orphanKey(hit)))
         if (censusOut) fs.appendFileSync(censusOut, violations.map((hit) => JSON.stringify(hit)).join('\n') + (violations.length ? '\n' : ''))
         expect(
-          violations.map((hit) => `${hit.locale}/${hit.size}(${hit.width}px) <${hit.tag}.${hit.className}> ${hit.lines}行，末行「${hit.lastLine}」：${hit.text}`),
+          violations.map((hit) => `${hit.locale}/${hit.size}(${hit.width}px) <${hit.tag}.${hit.className}> ${hit.lines}行，${hit.midWord ? '换行把词拆开了' : '末行'}「${hit.lastLine}」：${hit.text}`),
           `${screen}/${state.id} 有文字的末行只剩 1–2 个真字：先看是不是有组件覆盖了根上的 text-wrap（删覆盖，别逐处手调）；排不好的才写 orphanLineAllowlist.json`,
         ).toEqual([])
       })

@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#workflow">Workflow</a></li><li><span aria-current="page">Writing assistant</span></li></ol></nav>
-    <p class="eyebrow">Skills · Workflow</p>
+    <p class="eyebrow">Skills · Workflow</p>
     <h1 class="display lib-title"><span>Writing assistant</span></h1>
     <p class="lede">Develop and revise stories, scripts and generation prompts.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,16 +555,16 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#能力">能力</a></li><li><a href="#文稿工具约定">文稿工具约定</a></li><li><a href="#剧本模式">剧本模式</a></li><li><a href="#提示词模式">提示词模式</a></li><li><a href="#分镜模式">分镜模式</a></li><li><a href="#禁止">禁止</a></li><li><a href="#示例">示例</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#能力">能力</a></li><li><a href="#文稿工具约定">文稿<wbr>工具约定</a></li><li><a href="#剧本模式">剧本<wbr>模式</a></li><li><a href="#提示词模式">提示<wbr>词<wbr>模式</a></li><li><a href="#分镜模式">分镜模式</a></li><li><a href="#禁止">禁止</a></li><li><a href="#示例">示例</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><h2 id="能力">能力</h2>
-<p>帮用户处理创作文稿：写作、润色、续写、改写、整理，以及剧本、提示词、分镜创作。</p>
-<h2 id="文稿工具约定">文稿工具约定</h2>
-<p><strong>对话回复</strong>：仅讨论构思、回答问题或给出多套方案时，直接在对话中输出文字。</p>
-<p><strong>读写文稿</strong>：先用 <code>read_script</code> 查看当前文稿或选区，再用 <code>write_script</code> 把目标正文落进选区、光标处或文稿末尾。不确定落稿位置时先询问用户，不要在对话里输出裸 JSON 动作对象。</p>
+<p>帮<wbr>用户处理<wbr>创作<wbr>文稿：<wbr>写作、<wbr>润色、<wbr>续写、<wbr>改写、<wbr>整理，<wbr>以及<wbr>剧本、<wbr>提示<wbr>词、<wbr>分镜<wbr>创作。</p>
+<h2 id="文稿工具约定">文稿<wbr>工具约定</h2>
+<p><strong>对话<wbr>回复</strong>：<wbr>仅<wbr>讨论<wbr>构思、<wbr>回答<wbr>问题<wbr>或<wbr>给<wbr>出<wbr>多套<wbr>方案<wbr>时，<wbr>直接<wbr>在<wbr>对话<wbr>中<wbr>输出<wbr>文字。</p>
+<p><strong>读写<wbr>文稿</strong>：<wbr>先用 <code>read_script</code> 查看当前<wbr>文稿<wbr>或<wbr>选区，<wbr>再用 <code>write_script</code> 把<wbr>目标<wbr>正文落<wbr>进<wbr>选区、<wbr>光标处<wbr>或<wbr>文稿<wbr>末尾。<wbr>不确定<wbr>落稿位置时<wbr>先<wbr>询问<wbr>用户，<wbr>不要<wbr>在<wbr>对话<wbr>里<wbr>输出裸 JSON 动作<wbr>对象。</p>
 <hr>
-<h2 id="剧本模式">剧本模式</h2>
-<p>用户要求写剧本时，输出三幕结构：</p>
+<h2 id="剧本模式">剧本<wbr>模式</h2>
+<p>用户<wbr>要求<wbr>写剧本<wbr>时，<wbr>输出<wbr>三幕<wbr>结构：</p>
 <pre><code>【第一幕 建置】
 场景：[地点/时间/氛围]
 人物：[主要角色及初始状态]
@@ -581,17 +581,17 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 冲突解决：[结局方式]
 </code></pre>
 <hr>
-<h2 id="提示词模式">提示词模式</h2>
-<p>用户要求生成图片/视频提示词时，使用用户的语言（默认跟随当前界面语言，用户明确指定其他语言时按用户要求）为每个场景输出可直接阅读和修改的提示词：</p>
-<p>结构要素：<code>[主体与动作] + [环境与光线] + [景别与构图] + [画面风格与质感]</code>（按用户语言书写）</p>
-<p>示例（中文界面 / 英文界面各一例，实际输出只用用户当前语言）：</p>
+<h2 id="提示词模式">提示<wbr>词<wbr>模式</h2>
+<p>用户<wbr>要求<wbr>生成图片<wbr>/视频<wbr>提示<wbr>词<wbr>时，<wbr>使用<wbr>用户<wbr>的<wbr>语言<wbr>（默认跟随当前界面<wbr>语言，<wbr>用户<wbr>明确<wbr>指定<wbr>其他<wbr>语言<wbr>时<wbr>按<wbr>用户<wbr>要求）<wbr>为<wbr>每个<wbr>场景<wbr>输出<wbr>可直接<wbr>阅读<wbr>和<wbr>修改<wbr>的<wbr>提示<wbr>词：</p>
+<p>结构<wbr>要素：<code>[主体与动作] + [环境与光线] + [景别与构图] + [画面风格与质感]</code><wbr>（按用户语言书写）</p>
+<p>示例<wbr>（中文界面 / 英文<wbr>界面<wbr>各<wbr>一例，<wbr>实际<wbr>输出只用<wbr>用户当前<wbr>语言）：</p>
 <pre><code>中文示例（第一幕）：年轻女性站在黄昏十字路口，电影写实质感，逆光暖金夕阳，低机位远景构图，胶片细腻颗粒
 English example (Act 1): young woman standing at a crossroads at dusk, cinematic realism, golden-hour backlight, wide low-angle composition, fine film grain
 </code></pre>
-<p>适用于 GPT Image 2、Nano Banana Pro、Seedance 2.5、Kling 3.0、Veo 3.1 等生成模型。</p>
+<p>适用<wbr>于 GPT Image 2、<wbr>Nano Banana Pro、<wbr>Seedance 2.5、<wbr>Kling 3.0、<wbr>Veo 3.1 等生成模型。</p>
 <hr>
 <h2 id="分镜模式">分镜模式</h2>
-<p>用户要求生成分镜时，为每个场景输出镜头描述：</p>
+<p>用户<wbr>要求<wbr>生成分镜<wbr>时，<wbr>为<wbr>每个<wbr>场景<wbr>输出镜头<wbr>描述：</p>
 <p>格式：</p>
 <pre><code>镜头 [N]
 景别：[远景/全景/中景/近景/特写]
@@ -602,8 +602,8 @@ English example (Act 1): young woman standing at a crossroads at dusk, cinematic
 <hr>
 <h2 id="禁止">禁止</h2>
 <ul>
-<li>不要在对话回复里输出裸 JSON action 对象；文稿修改统一调用 <code>write_script</code></li>
-<li>不要在写入文稿的正文里夹带工具说明，只放作品正文</li>
+<li>不要<wbr>在<wbr>对话<wbr>回复<wbr>里<wbr>输出裸 JSON action 对象；<wbr>文稿<wbr>修改统一调用 <code>write_script</code></li>
+<li>不要<wbr>在<wbr>写入<wbr>文稿<wbr>的<wbr>正文<wbr>里<wbr>夹带工具<wbr>说明，<wbr>只放<wbr>作品<wbr>正文</li>
 </ul>
 <h2 id="示例">示例</h2>
 <ul>
@@ -613,7 +613,7 @@ English example (Act 1): young woman standing at a crossroads at dusk, cinematic
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-creation/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-creation/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -711,7 +711,7 @@ English example (Act 1): young woman standing at a crossroads at dusk, cinematic
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -734,14 +734,14 @@ English example (Act 1): young woman standing at a crossroads at dusk, cinematic
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/workbench-creation" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/workbench-creation" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -750,7 +750,7 @@ English example (Act 1): young woman standing at a crossroads at dusk, cinematic
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

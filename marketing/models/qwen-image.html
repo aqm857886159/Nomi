@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -513,14 +513,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -528,7 +528,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models/qwen-image" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -538,93 +538,93 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-hero" data-board="model.hero">
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
-      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片模型</a></li><li><span aria-current="page">Qwen-Image</span></li></ol></nav>
-      <p class="mp-maker-line">图片 · 阿里巴巴通义千问 · 2025-08-04</p>
+      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片<wbr>模型</a></li><li><span aria-current="page">Qwen-Image</span></li></ol></nav>
+      <p class="mp-maker-line">图片 · 阿里巴巴通义千问 · 2025-08-04</p>
     </div>
     <h1 class="mp-h1">Qwen-Image</h1>
-    <p class="mp-lede">完全开源的图片模型系列，2025 年 8 月首发、持续出新版本，中文文字渲染是招牌能力，权重能直接下载本地跑。</p>
-    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">第 83</span><span class="mp-stat-lbl">AA 文生图榜</span></div></div>
+    <p class="mp-lede">完全<wbr>开源<wbr>的<wbr>图片<wbr>模型<wbr>系列，<wbr>2025 年 8 月<wbr>首发、<wbr>持续<wbr>出新<wbr>版本，<wbr>中文<wbr>文字<wbr>渲染<wbr>是<wbr>招牌<wbr>能力，<wbr>权重能<wbr>直接下载本地<wbr>跑。</p>
+    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">第 83</span><span class="mp-stat-lbl">AA 文生<wbr>图<wbr>榜</span></div></div>
     <div class="mp-actions" data-board="model.hero-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
+      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费<wbr>下载 Nomi</a>
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
-      <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
+      <a class="mp-pill is-quiet" href="#prompts">抄<wbr>一条<wbr>提示<wbr>词</a>
     </div>
-    <p class="mp-hero-note">用你自己的 魔搭社区 Key，Nomi 不加价</p>
+    <p class="mp-hero-note">用<wbr>你<wbr>自己<wbr>的 魔搭社区 Key，<wbr>Nomi 不加价</p>
   </div>
   <figure class="mp-herofig" data-board="model.hero-work">
   <div class="mp-player-box is-hero" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1AuigB9E5t&amp;autoplay=0" title="既生瑜何生亮。Z-image Vs Qwen image 2512" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   <figcaption class="mp-herocap">
-    <span class="mp-work-title">既生瑜何生亮。Z-image Vs Qwen image 2512</span>
-    <span class="mp-work-meta">AIwood爱屋研究室 · 4.8 万播放 · 12-31 · <a href="https://www.bilibili.com/video/BV1AuigB9E5t" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
+    <span class="mp-work-title">既生<wbr>瑜何<wbr>生亮。<wbr>Z-<wbr>image Vs Qwen image 2512</span>
+    <span class="mp-work-meta">AIwood爱屋研究室 · 4.8 万播放 · 12-31 · <a href="https://www.bilibili.com/video/BV1AuigB9E5t" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
   </figcaption>
 </figure>
 </section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家的作品</a><a href="#scores">分数</a><a href="#prompts">提示词</a><a href="#details">详细介绍</a></nav>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家<wbr>的<wbr>作品</a><a href="#scores"><wbr>分数</a><a href="#prompts"><wbr>提示<wbr>词</a><a href="#details"><wbr>详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
-  <div class="mp-sec-head"><h2 id="cases">大家用它做了什么</h2></div>
+  <div class="mp-sec-head"><h2 id="cases">大家<wbr>用<wbr>它<wbr>做了<wbr>什么</h2></div>
   <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1D9vZBNEC4&amp;autoplay=0" title="Z-Image 遇到对手了！Qwen-Image-2512 正式开源：本地无限生图，效果更逼真！" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">Z-Image 遇到对手了！Qwen-Image-2512 正式开源：本地无限生图，效果更逼真！</p>
-  <p class="mp-work-meta">零度解说 · 4.4 万播放 · 01-02 · <a href="https://www.bilibili.com/video/BV1D9vZBNEC4" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">Z-Image 遇到<wbr>对手<wbr>了！<wbr>Qwen-Image-2512 正式<wbr>开源：<wbr>本地<wbr>无限<wbr>生图，<wbr>效果<wbr>更逼真！</p>
+  <p class="mp-work-meta">零度解说 · 4.4 万播放 · 01-02 · <a href="https://www.bilibili.com/video/BV1D9vZBNEC4" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1oxr1B4EXN&amp;autoplay=0" title="千问2512生图-正确打开方式 Qwen2512" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">千问2512生图-正确打开方式 Qwen2512</p>
-  <p class="mp-work-meta">黑鹤001 · 4.2 万播放 · 01-17 · <a href="https://www.bilibili.com/video/BV1oxr1B4EXN" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">千问<wbr>2512生<wbr>图<wbr>-<wbr>正确<wbr>打开方式 Qwen2512</p>
+  <p class="mp-work-meta">黑鹤001 · 4.2 万播放 · 01-17 · <a href="https://www.bilibili.com/video/BV1oxr1B4EXN" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1mqigBeEkA&amp;autoplay=0" title="Qwen-Image-2512 正式开源发布！" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">Qwen-Image-2512 正式开源发布！</p>
-  <p class="mp-work-meta">千问AI平台 · 3.1 万播放 · 12-31 · <a href="https://www.bilibili.com/video/BV1mqigBeEkA" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">Qwen-Image-2512 正式<wbr>开源<wbr>发布！</p>
+  <p class="mp-work-meta">千问AI平台 · 3.1 万播放 · 12-31 · <a href="https://www.bilibili.com/video/BV1mqigBeEkA" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1ABvRBUE9y&amp;autoplay=0" title="「ComfyUI」Qwen-image-2512 超强多合一工作流、文生图、洗图、局部重绘、完美扩图" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">「ComfyUI」Qwen-image-2512 超强多合一工作流、文生图、洗图、局部重绘、完美扩图</p>
-  <p class="mp-work-meta">YZ_金鱼 · 2.3 万播放 · 01-02 · <a href="https://www.bilibili.com/video/BV1ABvRBUE9y" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">「ComfyUI」Qwen-image-2512 超强<wbr>多<wbr>合一工作流、<wbr>文生<wbr>图、<wbr>洗图、<wbr>局部<wbr>重绘、<wbr>完美扩<wbr>图</p>
+  <p class="mp-work-meta">YZ_金鱼 · 2.3 万播放 · 01-02 · <a href="https://www.bilibili.com/video/BV1ABvRBUE9y" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="SBaK616nP6Q" playlabel="播放: Qwen Image-2512 First Test – The BEST Open Source Image Model!" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Qwen Image-2512 First Test – The BEST Open Source Image Model!</p>
-  <p class="mp-work-meta">Bijan Bowen · 2.0 万播放 · 12-31 · <a href="https://www.youtube.com/watch?v=SBaK616nP6Q" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Bijan Bowen · 2.0 万播放 · 12-31 · <a href="https://www.youtube.com/watch?v=SBaK616nP6Q" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="p8XIzrRHsD4" playlabel="播放: Qwen Image Layered (New Image Editing Model from Alibaba) - ComfyUI Workflow" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Qwen Image Layered (New Image Editing Model from Alibaba) - ComfyUI Workflow</p>
-  <p class="mp-work-meta">Sudo AI · 2,600 播放 · 12-20 · <a href="https://www.youtube.com/watch?v=p8XIzrRHsD4" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Sudo AI · 2,600 播放 · 12-20 · <a href="https://www.youtube.com/watch?v=p8XIzrRHsD4" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="dswTkHL-iqQ" playlabel="播放: Qwen Image 2512 Review | FREE AI Image Generator (UNLIMITED)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Qwen Image 2512 Review | FREE AI Image Generator (UNLIMITED)</p>
-  <p class="mp-work-meta">AI Discovery · 1,588 播放 · 01-04 · <a href="https://www.youtube.com/watch?v=dswTkHL-iqQ" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">AI Discovery · 1,588 播放 · 01-04 · <a href="https://www.youtube.com/watch?v=dswTkHL-iqQ" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article></div>
   
-  <p class="mp-sec-foot">作品归原作者，在页面里用各平台官方播放器直接播，Nomi 不转存；热度读于 2026-12-12。所在网络打不开某个平台时，那一格显示原帖文字和链接。</p>
+  <p class="mp-sec-foot">作品<wbr>归原作者，<wbr>在<wbr>页面<wbr>里<wbr>用<wbr>各平台官方播放器直接播，<wbr>Nomi 不转存；<wbr>热度读于 2026-12-<wbr>12。<wbr>所在<wbr>网络<wbr>打不开<wbr>某个<wbr>平台<wbr>时，<wbr>那一格<wbr>显示<wbr>原帖<wbr>文字<wbr>和<wbr>链接。</p>
 </section>
 <section class="mp-sec" aria-labelledby="scores" data-board="model.scores">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="mp-sec-head">
     <h2 id="scores">分数</h2>
-    <a class="mp-sec-more" href="/models/compare#image-matrix">全部图片模型对比 →</a>
+    <a class="mp-sec-more" href="/models/compare#image-matrix">全部<wbr>图片<wbr>模型<wbr>对比 →</a>
   </div>
   <div class="mp-charts-grid">
     <figure class="mp-chart-card" data-benchmark-chart="aa-image-t2i">
   <figcaption class="mp-chart-cap">
-    <span class="mp-chart-title">AA 文生图榜</span>
-    <span class="mp-chart-sub">当前模型第 83（共 87 款参评模型）</span>
+    <span class="mp-chart-title">AA 文生<wbr>图<wbr>榜</span>
+    <span class="mp-chart-sub">当前<wbr>模型<wbr>第 83<wbr>（共 87 款<wbr>参评<wbr>模型）</span>
   </figcaption>
   <div class="c-wide"><svg viewBox="0 0 600 297" role="img" aria-labelledby="rk-aa-image-t2i-600" class="mp-svg"><title id="rk-aa-image-t2i-600">AA 文生图榜分数和 95% 置信区间</title><line x1="162.0" y1="12" x2="162.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="162.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">800</text><line x1="238.8" y1="12" x2="238.8" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="238.8" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">900</text><line x1="315.6" y1="12" x2="315.6" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="315.6" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1000</text><line x1="392.4" y1="12" x2="392.4" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="392.4" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="469.2" y1="12" x2="469.2" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="469.2" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="546.0" y1="12" x2="546.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="546.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1300</text><g data-rank="1" data-elo="1266"><text x="150" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#1 GPT Image 2.6 …</text><line x1="509.9" y1="28.0" x2="529.9" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="519.9" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Sunburst (max) 1,266 (1,253–1,279)</title></circle><text x="537.9" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,266</text></g><g data-rank="2" data-elo="1228"><text x="150" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#2 GPT Image 2.6 …</text><line x1="482.3" y1="59.8" x2="499.2" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="490.7" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Flare (max) 1,228 (1,217–1,239)</title></circle><text x="507.2" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,228</text></g><g data-rank="3" data-elo="1227"><text x="150" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#3 GPT Image 2.5 …</text><line x1="482.3" y1="91.6" x2="497.6" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="489.9" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Sunburst (max) 1,227 (1,217–1,237)</title></circle><text x="505.6" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,227</text></g><g data-rank="4" data-elo="1213"><text x="150" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#4 GPT Image 2.5 …</text><line x1="471.5" y1="123.4" x2="486.9" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="479.2" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Flare (max) 1,213 (1,203–1,223)</title></circle><text x="494.9" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,213</text></g><g data-rank="5" data-elo="1212"><text x="150" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#5 Nano Banana 3</text><line x1="467.7" y1="155.2" x2="489.2" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="478.4" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 3 1,212 (1,198–1,226)</title></circle><text x="497.2" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,212</text></g><g data-rank="6" data-elo="1206"><text x="150" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#6 MAI-Image-2.7</text><line x1="464.6" y1="187.0" x2="483.0" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="473.8" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7 1,206 (1,194–1,218)</title></circle><text x="491.0" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,206</text></g><g data-rank="82" data-elo="914"><text x="150" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#82 P-Image-Ideog…</text><line x1="239.6" y1="218.8" x2="259.5" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="249.6" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>P-Image-Ideogram (Very Low) 914 (901–927)</title></circle><text x="267.5" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">914</text></g><g data-rank="83" data-elo="911" data-current-model="true"><text x="150" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">#83 Qwen Image</text><line x1="235.7" y1="250.6" x2="258.8" y2="250.6" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="247.2" cy="250.6" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>Qwen Image 911 (896–926)</title></circle><text x="266.8" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">911</text></g></svg></div>
   <div class="c-narrow"><svg viewBox="0 0 360 297" role="img" aria-labelledby="rk-aa-image-t2i-360" class="mp-svg"><title id="rk-aa-image-t2i-360">AA 文生图榜分数和 95% 置信区间</title><line x1="142.0" y1="12" x2="142.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="142.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">800</text><line x1="176.0" y1="12" x2="176.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="176.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">900</text><line x1="210.0" y1="12" x2="210.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="210.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1000</text><line x1="244.0" y1="12" x2="244.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="244.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="278.0" y1="12" x2="278.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="278.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="312.0" y1="12" x2="312.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="312.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1300</text><g data-rank="1" data-elo="1266"><text x="132" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#1 GPT Image 2…</text><line x1="296.0" y1="28.0" x2="304.9" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="300.4" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Sunburst (max) 1,266 (1,253–1,279)</title></circle><text x="312.9" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,266</text></g><g data-rank="2" data-elo="1228"><text x="132" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#2 GPT Image 2…</text><line x1="283.8" y1="59.8" x2="291.3" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="287.5" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Flare (max) 1,228 (1,217–1,239)</title></circle><text x="299.3" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,228</text></g><g data-rank="3" data-elo="1227"><text x="132" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#3 GPT Image 2…</text><line x1="283.8" y1="91.6" x2="290.6" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="287.2" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Sunburst (max) 1,227 (1,217–1,237)</title></circle><text x="298.6" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,227</text></g><g data-rank="4" data-elo="1213"><text x="132" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#4 GPT Image 2…</text><line x1="279.0" y1="123.4" x2="285.8" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="282.4" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Flare (max) 1,213 (1,203–1,223)</title></circle><text x="293.8" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,213</text></g><g data-rank="5" data-elo="1212"><text x="132" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#5 Nano Banana…</text><line x1="277.3" y1="155.2" x2="286.8" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="282.1" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 3 1,212 (1,198–1,226)</title></circle><text x="294.8" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,212</text></g><g data-rank="6" data-elo="1206"><text x="132" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#6 MAI-Image-2…</text><line x1="276.0" y1="187.0" x2="284.1" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="280.0" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7 1,206 (1,194–1,218)</title></circle><text x="292.1" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,206</text></g><g data-rank="82" data-elo="914"><text x="132" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#82 P-Image-Id…</text><line x1="176.3" y1="218.8" x2="185.2" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="180.8" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>P-Image-Ideogram (Very Low) 914 (901–927)</title></circle><text x="193.2" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">914</text></g><g data-rank="83" data-elo="911" data-current-model="true"><text x="132" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">#83 Qwen Image</text><line x1="174.6" y1="250.6" x2="184.8" y2="250.6" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="179.7" cy="250.6" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>Qwen Image 911 (896–926)</title></circle><text x="192.8" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">911</text></g></svg></div>
-  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 3,620 样本 · 读于 2026-12-12</p>
+  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 3,620 样本 · 读于 2026-12-12</p>
 </figure>
     
   </div>
   <details class="mp-details-box" data-board="model.compare-details">
-    <summary>看对比表：Qwen-Image · FLUX.2 Pro · Seedream 5.0 Lite</summary>
+    <summary>看对比表：Qwen-Image · FLUX.2 Pro · Seedream 5.0 Lite</summary>
     <div class="mp-details-body">
       <div class="mp-table-wrap">
         <table class="mp-table mp-compare-table">
           <thead><tr><td></td><th scope="col" class="is-cur-head">Qwen-Image</th><th scope="col"><a href="/models/flux-2-pro">FLUX.2 Pro</a></th><th scope="col"><a href="/models/seedream-5-0-lite">Seedream 5.0 Lite</a></th></tr></thead>
-          <tbody><tr><th scope="row">AA 文生图榜</th><td class="is-cur">第 83 · 911</td><td>第 55 · 1,002</td><td class="is-best">第 51 · 1,017</td></tr><tr><th scope="row">最多参考</th><td class="is-cur">—</td><td>8 张</td><td class="is-best">14 张</td></tr><tr><th scope="row">最高清晰度</th><td class="is-cur">—</td><td class="is-best">2K</td><td>—</td></tr></tbody>
+          <tbody><tr><th scope="row">AA 文生<wbr>图<wbr>榜</th><td class="is-cur">第 83 · 911</td><td>第 55 · 1,002</td><td class="is-best">第 51 · 1,017</td></tr><tr><th scope="row">最多<wbr>参考</th><td class="is-cur">—</td><td>8 张</td><td class="is-best">14 张</td></tr><tr><th scope="row">最高<wbr>清晰度</th><td class="is-cur">—</td><td class="is-best">2K</td><td>—</td></tr></tbody>
         </table>
       </div>
       
@@ -635,19 +635,19 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   
   <div class="mp-two-col">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
-      <ul class="mp-tips-list"><li><span class="mp-tip-lead">正向提示词后面加质量词</span><span class="mp-tip-desc">官方推荐英文加"Ultra HD, 4K, cinematic composition"，中文加"超清，4K，电影级构图"。</span></li><li><span class="mp-tip-lead">负向提示词认真写</span><span class="mp-tip-desc">官方给出的参考示例包含"低分辨率，低画质，肢体畸形，手指畸形，画面过饱和"这类具体描述，直接照着改比空着强。</span></li><li><span class="mp-tip-lead">改图任务善用提示词重写</span><span class="mp-tip-desc">官方建议改图时用 Prompt Enhancement Tool 重写指令，能明显提升编辑稳定性。</span></li><li><span class="mp-tip-lead">想要图里出现指定文字，就把文字原文写进提示词</span><span class="mp-tip-desc">这是它最擅长的能力之一，写清楚比留白效果好。</span></li></ul>
+      <div class="mp-sec-head"><h2 id="prompts">提示<wbr>词<wbr>怎么<wbr>写</h2></div>
+      <ul class="mp-tips-list"><li><span class="mp-tip-lead">正向<wbr>提示<wbr>词<wbr>后面<wbr>加质量<wbr>词</span><span class="mp-tip-desc"><wbr>官方<wbr>推荐<wbr>英文<wbr>加<wbr>"Ultra HD, 4K, cinematic composition"，<wbr>中文加<wbr>"<wbr>超清，<wbr>4K，<wbr>电影<wbr>级构图"。</span></li><li><span class="mp-tip-lead">负向<wbr>提示<wbr>词<wbr>认真<wbr>写</span><span class="mp-tip-desc">官方<wbr>给<wbr>出<wbr>的<wbr>参考示例<wbr>包含"<wbr>低分辨率，<wbr>低画质，<wbr>肢体<wbr>畸形，<wbr>手指<wbr>畸形，<wbr>画面<wbr>过饱和<wbr>"<wbr>这类具体<wbr>描述，<wbr>直接<wbr>照着<wbr>改比<wbr>空着<wbr>强。</span></li><li><span class="mp-tip-lead">改图<wbr>任务<wbr>善用<wbr>提示<wbr>词重写</span><span class="mp-tip-desc">官方<wbr>建议<wbr>改图<wbr>时用 Prompt Enhancement Tool 重写<wbr>指令，<wbr>能<wbr>明显<wbr>提升<wbr>编辑<wbr>稳定<wbr>性。</span></li><li><span class="mp-tip-lead">想要<wbr>图<wbr>里<wbr>出现<wbr>指定<wbr>文字，<wbr>就把<wbr>文字<wbr>原文<wbr>写进<wbr>提示<wbr>词</span><span class="mp-tip-desc"><wbr>这<wbr>是<wbr>它<wbr>最<wbr>擅长<wbr>的<wbr>能力<wbr>之一，<wbr>写清楚<wbr>比<wbr>留白<wbr>效果好。</span></li></ul>
     </div>
     <div class="mp-col-stack">
       <div class="mp-prompt-card">
-  <p class="mp-prompt-title">可直接套用的提示词模板 <span class="mp-prompt-meta">· 文生图</span></p>
+  <p class="mp-prompt-title">可直接套用<wbr>的<wbr>提示<wbr>词模板 <span class="mp-prompt-meta">· 文生<wbr>图</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-qwen-image-1">一张现代简约风格的书店海报，主视觉是一摞打开的书和一杯咖啡，暖黄色调，
 标题文字为"深夜书店 · 24 小时营业"，副标题"一杯咖啡，一本书，一个安静的夜晚"，
 超清，4K，电影级构图。
 负向提示词：低分辨率，低画质，文字模糊，扭曲，画面过饱和。</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-qwen-image-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-qwen-image-1"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
       
@@ -656,40 +656,40 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="mp-sec" aria-labelledby="cautions"><div class="mp-caution-col is-standalone" data-board="model.cautions">
   <div class="mp-sec-head"><h2 id="cautions">要注意</h2></div>
-  <ul class="mp-caution-list"><li>和更新的 Qwen-Image 3.0 不是同一条产品线：3.0 目前没有公开权重信息，只能通过官方或接入商 API 使用；这条开源线（包括 Nomi 接入的 2512 版本)可以直接下载权重本地部署，两者是并行的两个产品，不是简单的新旧版本替代关系。</li><li>官方在 2025-08-19 承认过一次"performance misalignments"（效果偏差），需要更新到最新 diffusers 版本才能达到预期效果。</li><li>20B 参数对本地硬件要求不低，这也是官方持续推出加速方案（如社区的 LightX2V 蒸馏方案）的原因。</li></ul>
+  <ul class="mp-caution-list"><li>和<wbr>更新<wbr>的 Qwen-Image 3.0 不是<wbr>同<wbr>一条<wbr>产品<wbr>线：<wbr>3.0 目前<wbr>没有<wbr>公开<wbr>权重信息，<wbr>只能<wbr>通过<wbr>官方<wbr>或<wbr>接入<wbr>商 API 使用；<wbr>这<wbr>条开<wbr>源线<wbr>（包括 Nomi 接入<wbr>的 2512 版本<wbr>)<wbr>可以<wbr>直接下载权<wbr>重本地<wbr>部署，<wbr>两者<wbr>是<wbr>并行<wbr>的<wbr>两个<wbr>产品，<wbr>不是<wbr>简单<wbr>的<wbr>新旧<wbr>版本<wbr>替代关系。</li><li>官方<wbr>在 2025-08-19 承认过<wbr>一次<wbr>"performance misalignments"<wbr>（效果<wbr>偏差），<wbr>需要<wbr>更新<wbr>到<wbr>最新 diffusers 版本<wbr>才能<wbr>达到<wbr>预期<wbr>效果。</li><li>20B 参数<wbr>对本地<wbr>硬件<wbr>要求<wbr>不低，<wbr>这<wbr>也是<wbr>官方持续<wbr>推出<wbr>加速<wbr>方案<wbr>（如社区<wbr>的 LightX2V 蒸馏<wbr>方案）<wbr>的<wbr>原因。</li></ul>
 </div></section>
 <section class="mp-sec" aria-labelledby="details" data-board="model.details">
   
   <details class="mp-details-box">
-    <summary><span id="details">详细介绍（完整参数表与使用说明）</span></summary>
+    <summary><span id="details">详细介绍<wbr>（完整<wbr>参数表<wbr>与<wbr>使用<wbr>说明）</span></summary>
     <div class="mp-details-body">
       <div>
-        <p class="spec-head">在 Nomi 里能用的能力</p>
-        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生图</span></dd></div><div><dt>哪几家能接</dt><dd><span>魔搭社区</span></dd></div></dl>
-        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+        <p class="spec-head">在 Nomi 里<wbr>能用<wbr>的<wbr>能力</p>
+        <dl class="spec-rows"><div><dt>能<wbr>做</dt><dd><span>文生<wbr>图</span></dd></div><div><dt>哪<wbr>几家<wbr>能<wbr>接</dt><dd><span>魔搭社区</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已<wbr>接入<wbr>的<wbr>几家<wbr>取<wbr>并集；<wbr>各家<wbr>支持<wbr>的<wbr>清晰度<wbr>和<wbr>参数<wbr>不完全<wbr>一样，<wbr>以软件<wbr>里<wbr>模型框<wbr>显示<wbr>的<wbr>为准。</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="新在哪">新在哪</h2>
+          <h2 id="新在哪">新<wbr>在<wbr>哪</h2>
 <ul>
-<li><strong>20B 参数的开源图像基座模型</strong>：2025 年 8 月首发即以复杂文字渲染惊艳，尤其是中文文字渲染的准确度。</li>
-<li><strong>持续出&quot;日期版&quot;更新</strong>：不是发布完就不管了，2512（2025 年 12 月）版本明显改善了人像真实感和材质细节，减少&quot;一眼 AI 感&quot;。</li>
-<li><strong>配套 Edit 系列同步进化</strong>：Qwen-Image-Edit 从最初版本一路更新到 Edit-2511，多图输入、人物一致性都在变强。</li>
-<li><strong>Apache 2.0 完全开源</strong>：权重和代码都能直接下载，支持免费商用、微调、本地部署——Nomi 通过魔搭社区接入的正是这条开源线（当前对应 2025-12-31 发布的 Qwen-Image-2512 权重）。</li>
+<li><strong>20B 参数<wbr>的<wbr>开源<wbr>图像<wbr>基座<wbr>模型</strong>：<wbr>2025 年 8 月<wbr>首<wbr>发即<wbr>以复杂<wbr>文字<wbr>渲染惊艳，<wbr>尤其是<wbr>中文<wbr>文字<wbr>渲染<wbr>的<wbr>准确度。</li>
+<li><strong>持续<wbr>出&quot;日期<wbr>版&quot;<wbr>更新</strong>：<wbr>不是<wbr>发布<wbr>完就<wbr>不管<wbr>了，<wbr>2512<wbr>（2025 年 12 月）<wbr>版本<wbr>明显<wbr>改善<wbr>了<wbr>人像<wbr>真实感<wbr>和<wbr>材质<wbr>细节，<wbr>减少<wbr>&quot;一眼 AI 感&quot;。</li>
+<li><strong>配套 Edit 系列<wbr>同步<wbr>进化</strong>：<wbr>Qwen-Image-Edit 从<wbr>最初<wbr>版本<wbr>一路<wbr>更新<wbr>到 Edit-<wbr>2511，<wbr>多图<wbr>输入、<wbr>人物<wbr>一致性<wbr>都在<wbr>变强。</li>
+<li><strong>Apache 2.0 完全<wbr>开源</strong>：<wbr>权重<wbr>和<wbr>代码<wbr>都能<wbr>直接下载，<wbr>支持<wbr>免费<wbr>商用、<wbr>微调、<wbr>本地<wbr>部署——<wbr>Nomi 通过<wbr>魔搭社区<wbr>接入<wbr>的<wbr>正是<wbr>这条开<wbr>源线<wbr>（当前<wbr>对应 2025-12-31 发布<wbr>的 Qwen-Image-2512 权重）。</li>
 </ul>
-<h2 id="适合做什么">适合做什么</h2>
+<h2 id="适合做什么">适合<wbr>做<wbr>什么</h2>
 <ul>
-<li>需要本地部署、免费商用的开源图像模型，不想依赖云端 API Key。</li>
-<li>中文文字渲染要求高的海报、封面、UI 场景。</li>
-<li>想基于开源底座自己微调、接 LoRA 的开发者和爱好者。</li>
+<li>需要本地<wbr>部署、<wbr>免费<wbr>商用<wbr>的<wbr>开源<wbr>图像<wbr>模型，<wbr>不想<wbr>依赖云端 API Key。</li>
+<li>中文<wbr>文字<wbr>渲染<wbr>要求高<wbr>的<wbr>海报、<wbr>封面、<wbr>UI 场景。</li>
+<li>想<wbr>基于<wbr>开源<wbr>底座<wbr>自己<wbr>微调、<wbr>接 LoRA 的<wbr>开发<wbr>者<wbr>和<wbr>爱好者。</li>
 </ul>
-<h2 id="提示词要点">提示词要点</h2>
+<h2 id="提示词要点">提示<wbr>词<wbr>要点</h2>
 <ul>
-<li><strong>正向提示词后面加质量词</strong>：官方推荐英文加&quot;Ultra HD, 4K, cinematic composition&quot;，中文加&quot;超清，4K，电影级构图&quot;。</li>
-<li><strong>负向提示词认真写</strong>：官方给出的参考示例包含&quot;低分辨率，低画质，肢体畸形，手指畸形，画面过饱和&quot;这类具体描述，直接照着改比空着强。</li>
-<li><strong>改图任务善用提示词重写</strong>：官方建议改图时用 Prompt Enhancement Tool 重写指令，能明显提升编辑稳定性。</li>
-<li><strong>想要图里出现指定文字，就把文字原文写进提示词</strong>：这是它最擅长的能力之一，写清楚比留白效果好。</li>
+<li><strong>正向<wbr>提示<wbr>词<wbr>后面<wbr>加质量<wbr>词</strong>：<wbr>官方<wbr>推荐<wbr>英文<wbr>加<wbr>&quot;Ultra HD, 4K, cinematic composition&quot;，<wbr>中文加<wbr>&quot;<wbr>超清，<wbr>4K，<wbr>电影<wbr>级构图&quot;。</li>
+<li><strong>负向<wbr>提示<wbr>词<wbr>认真<wbr>写</strong>：<wbr>官方<wbr>给<wbr>出<wbr>的<wbr>参考示例<wbr>包含&quot;<wbr>低分辨率，<wbr>低画质，<wbr>肢体<wbr>畸形，<wbr>手指<wbr>畸形，<wbr>画面<wbr>过饱和<wbr>&quot;<wbr>这类具体<wbr>描述，<wbr>直接<wbr>照着<wbr>改比<wbr>空着<wbr>强。</li>
+<li><strong>改图<wbr>任务<wbr>善用<wbr>提示<wbr>词<wbr>重写</strong>：<wbr>官方<wbr>建议<wbr>改图<wbr>时用 Prompt Enhancement Tool 重写<wbr>指令，<wbr>能<wbr>明显<wbr>提升<wbr>编辑<wbr>稳定<wbr>性。</li>
+<li><strong>想要<wbr>图<wbr>里<wbr>出现<wbr>指定<wbr>文字，<wbr>就把<wbr>文字<wbr>原文<wbr>写进<wbr>提示<wbr>词</strong>：<wbr>这<wbr>是<wbr>它<wbr>最<wbr>擅长<wbr>的<wbr>能力<wbr>之一，<wbr>写清楚<wbr>比<wbr>留白<wbr>效果好。</li>
 </ul>
 <pre><code class="language-text">一张现代简约风格的书店海报，主视觉是一摞打开的书和一杯咖啡，暖黄色调，
 标题文字为&quot;深夜书店 · 24 小时营业&quot;，副标题&quot;一杯咖啡，一本书，一个安静的夜晚&quot;，
@@ -698,9 +698,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </code></pre>
 <h2 id="已知限制">已知限制</h2>
 <ul>
-<li>和更新的 Qwen-Image 3.0 不是同一条产品线：3.0 目前没有公开权重信息，只能通过官方或接入商 API 使用；这条开源线（包括 Nomi 接入的 2512 版本)可以直接下载权重本地部署，两者是并行的两个产品，不是简单的新旧版本替代关系。</li>
-<li>官方在 2025-08-19 承认过一次&quot;performance misalignments&quot;（效果偏差），需要更新到最新 diffusers 版本才能达到预期效果。</li>
-<li>20B 参数对本地硬件要求不低，这也是官方持续推出加速方案（如社区的 LightX2V 蒸馏方案）的原因。</li>
+<li>和<wbr>更新<wbr>的 Qwen-Image 3.0 不是<wbr>同<wbr>一条<wbr>产品<wbr>线：<wbr>3.0 目前<wbr>没有<wbr>公开<wbr>权重信息，<wbr>只能<wbr>通过<wbr>官方<wbr>或<wbr>接入<wbr>商 API 使用；<wbr>这<wbr>条开<wbr>源线<wbr>（包括 Nomi 接入<wbr>的 2512 版本<wbr>)<wbr>可以<wbr>直接下载权<wbr>重本地<wbr>部署，<wbr>两者<wbr>是<wbr>并行<wbr>的<wbr>两个<wbr>产品，<wbr>不是<wbr>简单<wbr>的<wbr>新旧<wbr>版本<wbr>替代关系。</li>
+<li>官方<wbr>在 2025-08-19 承认过<wbr>一次<wbr>&quot;performance misalignments&quot;<wbr>（效果<wbr>偏差），<wbr>需要<wbr>更新<wbr>到<wbr>最新 diffusers 版本<wbr>才能<wbr>达到<wbr>预期<wbr>效果。</li>
+<li>20B 参数<wbr>对本地<wbr>硬件<wbr>要求<wbr>不低，<wbr>这<wbr>也是<wbr>官方持续<wbr>推出<wbr>加速<wbr>方案<wbr>（如社区<wbr>的 LightX2V 蒸馏<wbr>方案）<wbr>的<wbr>原因。</li>
 </ul>
 
         </article>
@@ -712,8 +712,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
   <div class="mp-band-inner">
     <div class="mp-band-copy">
-      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里用 Qwen-Image 做一条片子</h2>
-      <p class="mp-band-sub">下载 → 填 魔搭社区 Key → 在画布里选 Qwen-Image。开源，不收订阅费。</p>
+      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里<wbr>用 Qwen-Image 做一条<wbr>片子</h2>
+      <p class="mp-band-sub">下载 → 填 魔搭社区 Key → 在<wbr>画布<wbr>里<wbr>选 Qwen-Image。<wbr>开源，<wbr>不收订阅费。</p>
     </div>
     <div class="mp-band-actions">
       <a class="mp-pill is-primary" data-download-nomi href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 macOS 版</a>
@@ -721,10 +721,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://github.com/QwenLM/Qwen-Image" target="_blank" rel="noreferrer">QwenLM/Qwen-Image 官方仓库（GitHub README，含完整版本记录）</a> · <a href="https://qwenlm.github.io/blog/qwen-image/" target="_blank" rel="noreferrer">Qwen-Image 发布博客（Qwen 官方博客）</a> · <a href="https://huggingface.co/Qwen/Qwen-Image-2512" target="_blank" rel="noreferrer">Qwen-Image-2512 模型卡（Hugging Face，2025-12-31 更新）</a> · <a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">AA-Image-T2I v2.1</a> · 各作品原帖。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处<wbr>（核对于 2026-12-12）：<a href="https://github.com/QwenLM/Qwen-Image" target="_blank" rel="noreferrer"><wbr>QwenLM/Qwen-Image 官方仓库<wbr>（GitHub README，<wbr>含<wbr>完整<wbr>版本<wbr>记录）</a> · <a href="https://qwenlm.github.io/blog/qwen-image/" target="_blank" rel="noreferrer">Qwen-Image 发布<wbr>博客<wbr>（Qwen 官方博客）</a> · <a href="https://huggingface.co/Qwen/Qwen-Image-2512" target="_blank" rel="noreferrer">Qwen-Image-2512 模型卡<wbr>（Hugging Face，<wbr>2025-12-31 更新）</a> · <a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">AA-Image-T2I v2.1</a> · 各作品原帖。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
-  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>
+  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费<wbr>下载</a>
   <a class="mp-phone-gh" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
 </div>
 </main>
@@ -734,12 +734,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -751,23 +751,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

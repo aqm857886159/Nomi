@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -535,7 +535,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/skills">Skills</a></li><li><a href="/en/skills#directing">Directing</a></li><li><span aria-current="page">Art direction</span></li></ol></nav>
-    <p class="eyebrow">Skills · Directing</p>
+    <p class="eyebrow">Skills · Directing</p>
     <h1 class="display lib-title"><span>Art direction</span></h1>
     <p class="lede">Design consistent character, costume, prop and environment references.</p>
     <ul class="chips hero-chips"><li>Works with: text</li><li>License: AGPL-3.0-only</li></ul>
@@ -555,16 +555,16 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#铁律-每张参考图顶部都带-风格前缀块">铁律：每张参考图顶部都带「风格前缀块」</a></li><li><a href="#风格前缀预设库-选一个当基线">风格前缀预设库（选一个当基线）</a></li><li><a href="#人物设定图-结构-identity-dna">人物设定图：结构 + identity DNA</a></li><li><a href="#场景环境图-宫格-全景定位">场景环境图：宫格 + 全景定位</a></li><li><a href="#提示词写法原则">提示词写法原则</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#铁律-每张参考图顶部都带-风格前缀块">铁律：<wbr>每张<wbr>参考<wbr>图<wbr>顶部<wbr>都<wbr>带「<wbr>风格前<wbr>缀块<wbr>」</a></li><li><a href="#风格前缀预设库-选一个当基线">风格前<wbr>缀预设库<wbr>（选<wbr>一个<wbr>当基线）</a></li><li><a href="#人物设定图-结构-identity-dna">人物<wbr>设定<wbr>图：<wbr>结构 + identity DNA</a></li><li><a href="#场景环境图-宫格-全景定位">场景环境图：<wbr>宫格 + 全景定位</a></li><li><a href="#提示词写法原则">提示<wbr>词<wbr>写法<wbr>原则</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p>把「跨镜头要一致的角色 / 场景 / 道具」画成一张<strong>参考图</strong>——它长什么样、穿什么、在什么空间里。这张图是后续所有视频镜头的<strong>视觉地基</strong>：视频用图生视频（i2v），画面风格与长相都从参考图继承。</p>
-<p><strong>在 Nomi 里这对应画布上的「视觉 anchor 节点」</strong>（<code>carrier: visual</code> 的 <code>character</code> / <code>scene</code> / <code>prop</code>）：系统会用你写的这段 prompt，经<strong>应用内文生图模型</strong>生成一张参考图，锁住这个元素的样子；之后引用它的镜头连一条参考边，长相就不漂移。</p>
+      <article class="prose" lang="zh-CN"><p>把<wbr>「跨<wbr>镜头要<wbr>一致<wbr>的<wbr>角色 / 场景 / 道具<wbr>」画<wbr>成<wbr>一张<strong><wbr>参考图</strong>——<wbr>它<wbr>长什么样、<wbr>穿<wbr>什么、<wbr>在<wbr>什么<wbr>空间<wbr>里。<wbr>这<wbr>张<wbr>图<wbr>是<wbr>后续<wbr>所有<wbr>视频<wbr>镜头<wbr>的<strong><wbr>视觉<wbr>地基</strong>：<wbr>视频用<wbr>图<wbr>生视频<wbr>（i2v），<wbr>画面<wbr>风格<wbr>与<wbr>长相<wbr>都<wbr>从<wbr>参考图<wbr>继承。</p>
+<p><strong>在 Nomi 里<wbr>这<wbr>对应画布上<wbr>的<wbr>「视觉 anchor 节点」</strong><wbr>（<code>carrier: visual</code> 的 <code>character</code> / <code>scene</code> / <code>prop</code>）：<wbr>系统会<wbr>用<wbr>你<wbr>写的<wbr>这段 prompt，<wbr>经<strong>应用<wbr>内文生<wbr>图<wbr>模型</strong><wbr>生成<wbr>一张<wbr>参考图，<wbr>锁住<wbr>这个<wbr>元素<wbr>的<wbr>样子；<wbr>之后<wbr>引用<wbr>它的<wbr>镜头<wbr>连<wbr>一条<wbr>参考边，<wbr>长相<wbr>就不漂移。</p>
 <blockquote>
-<p><strong>本技能只管「生图阶段」。</strong> 视频 shot 的 prompt <strong>不写</strong>风格前缀、<strong>不写</strong> avoid——那些从参考图继承。风格与画面基调只在这里（生图）一次性烧进画面。</p>
+<p><strong>本<wbr>技能<wbr>只管<wbr>「生<wbr>图<wbr>阶段」。</strong> 视频 shot 的 prompt <strong>不写</strong>风格<wbr>前缀、<strong><wbr>不写</strong> avoid——<wbr>那些<wbr>从<wbr>参考图<wbr>继承。<wbr>风格<wbr>与<wbr>画面<wbr>基调只在<wbr>这里<wbr>（生图）<wbr>一次<wbr>性烧<wbr>进<wbr>画面。</p>
 </blockquote>
-<h2 id="铁律-每张参考图顶部都带-风格前缀块">铁律：每张参考图顶部都带「风格前缀块」</h2>
-<p>这是本技能最核心的产出。每张人物 / 场景生图 prompt 的<strong>最顶部</strong>，先放一个英文「风格前缀块」，再接使用用户语言书写的叙事正文。风格前缀块 = 两部分（可选第三部分）：</p>
-<p><strong>① 风格前缀（英文）</strong>——把「用什么摄影机 / 什么胶片 / 什么调色 / 什么画幅」压成一串词，烧进画面。人物版与场景版分开写。选定一套后整片统一，别一张一个样。常用基线（真人写实，按项目替换机型/镜头/调色/色温）：</p>
+<h2 id="铁律-每张参考图顶部都带-风格前缀块">铁律：<wbr>每张<wbr>参考<wbr>图<wbr>顶部<wbr>都<wbr>带「<wbr>风格前<wbr>缀块<wbr>」</h2>
+<p>这<wbr>是<wbr>本技能<wbr>最<wbr>核心<wbr>的<wbr>产出。<wbr>每张<wbr>人物 / 场景生图 prompt 的<strong><wbr>最顶部</strong>，<wbr>先放<wbr>一个<wbr>英文<wbr>「<wbr>风格前<wbr>缀块」，<wbr>再接<wbr>使用<wbr>用户<wbr>语言书写<wbr>的<wbr>叙事<wbr>正文。<wbr>风格前<wbr>缀块 = 两部分<wbr>（可选<wbr>第三<wbr>部分）：</p>
+<p><strong>① 风格前<wbr>缀<wbr>（英文）</strong>——<wbr>把<wbr>「用<wbr>什么<wbr>摄影机 / 什么<wbr>胶片 / 什么<wbr>调色 / 什么<wbr>画幅」压成<wbr>一串词，<wbr>烧进<wbr>画面。<wbr>人物<wbr>版<wbr>与<wbr>场景<wbr>版分开写。<wbr>选定<wbr>一套<wbr>后<wbr>整片<wbr>统一，<wbr>别<wbr>一张<wbr>一个<wbr>样。<wbr>常用<wbr>基线<wbr>（真人<wbr>写实，<wbr>按项目替换<wbr>机型/镜头/<wbr>调色<wbr>/色<wbr>温）：</p>
 <pre><code># 人物版
 photorealistic cinematic portrait, shot on ARRI ALEXA, prime lens, natural motivated lighting,
 true-to-life skin texture with subsurface detail, film grain, shallow depth of field, color-graded cinematic look.
@@ -573,110 +573,110 @@ true-to-life skin texture with subsurface detail, film grain, shallow depth of f
 photorealistic cinematic environment, shot on ARRI ALEXA, anamorphic lens, natural light with practical sources,
 atmospheric depth, film grain, restrained color grading, true-to-life material textures.
 </code></pre>
-<p><strong>② 生图 avoid（英文）</strong>——图像生成专属负面约束，防多指 / 水印 / 穿帮。基线：</p>
+<p><strong>② 生图 avoid<wbr>（英文）</strong>——<wbr>图像<wbr>生成专属<wbr>负面约束，<wbr>防多<wbr>指 / 水印 / 穿帮。<wbr>基线：</p>
 <pre><code>avoid text overlays, avoid HUD elements, avoid watermark, avoid extra fingers, avoid deformed hands, avoid distorted face.
 </code></pre>
-<p>按元素特性追加（如某题材的视觉禁忌）。</p>
-<p><strong>③ 光影效果层（可选）</strong>——某张图需要一个具体光效（如泳池图要「水下丁达尔光柱」）时，把该光效的英文短语追加在风格前缀之后、叙事正文之前，且<strong>只叠在用到它的那张图</strong>上，不全局乱叠。</p>
-<p><strong>组装顺序</strong>：<code>[风格前缀] + [可选光效短语] + [用户语言的叙事正文]</code>。示例（人物参考图顶部）：</p>
+<p>按元素特性<wbr>追加<wbr>（如某题材<wbr>的<wbr>视觉<wbr>禁忌）。</p>
+<p><strong>③ 光影<wbr>效果<wbr>层<wbr>（可选）</strong>——<wbr>某张<wbr>图<wbr>需要<wbr>一个<wbr>具体光效<wbr>（如泳池<wbr>图<wbr>要<wbr>「水下丁达尔光<wbr>柱」）<wbr>时，<wbr>把<wbr>该<wbr>光效<wbr>的<wbr>英文<wbr>短<wbr>语追加<wbr>在<wbr>风格<wbr>前缀<wbr>之后、<wbr>叙事<wbr>正文<wbr>之前，<wbr>且<strong><wbr>只叠在<wbr>用到<wbr>它的<wbr>那张<wbr>图</strong><wbr>上，<wbr>不全局乱叠。</p>
+<p><strong>组装<wbr>顺序</strong>：<code>[风格前缀] + [可选光效短语] + [用户语言的叙事正文]</code>。<wbr>示例<wbr>（人物<wbr>参考图<wbr>顶部）：</p>
 <pre><code>photorealistic cinematic portrait, shot on ARRI ALEXA, prime lens, natural motivated lighting,
 true-to-life skin texture with subsurface detail, film grain, shallow depth of field, color-graded cinematic look.
 avoid text overlays, avoid HUD elements, avoid watermark, avoid extra fingers, avoid deformed hands.
 
 &lt;下面按用户的语言接叙事式角色设定：整体定位 / 面部 / 体型 / 服装 / 配饰 / 气质……&gt;
 </code></pre>
-<h2 id="风格前缀预设库-选一个当基线">风格前缀预设库（选一个当基线）</h2>
-<p>不想从零写风格前缀时，从下面挑一套压缩前缀当项目基线（人物用人物版、场景用场景版）。<strong>预设可跨风格混用</strong>——真人项目拍空镜可叠「3A 游戏 CG」的景观质感，漫剧的环境背景也能借。</p>
+<h2 id="风格前缀预设库-选一个当基线">风格前<wbr>缀预设库<wbr>（选<wbr>一个<wbr>当基线）</h2>
+<p>不想<wbr>从<wbr>零写<wbr>风格前<wbr>缀<wbr>时，<wbr>从<wbr>下面<wbr>挑<wbr>一套<wbr>压缩前<wbr>缀当项目<wbr>基线<wbr>（人物用<wbr>人物版、<wbr>场景<wbr>用<wbr>场景<wbr>版）。<strong><wbr>预设<wbr>可跨风格<wbr>混用</strong>——<wbr>真人<wbr>项目拍空镜<wbr>可叠<wbr>「3A 游戏 CG」<wbr>的<wbr>景观<wbr>质感，<wbr>漫剧<wbr>的<wbr>环境<wbr>背景<wbr>也能借。</p>
 <table>
 <thead>
 <tr>
 <th>风格</th>
 <th>一句话</th>
-<th>人物版压缩前缀</th>
-<th>场景版压缩前缀</th>
+<th>人物<wbr>版压缩前缀</th>
+<th>场景<wbr>版压缩前缀</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>真人写实</strong>（默认）</td>
-<td>真实摄影机实拍质感，电影感、自然光、胶片颗粒</td>
+<td><strong>真人<wbr>写实</strong><wbr>（默认）</td>
+<td>真实摄影<wbr>机实<wbr>拍质感，<wbr>电影<wbr>感、<wbr>自然光、<wbr>胶片<wbr>颗粒</td>
 <td><code>photorealistic cinematic portrait, shot on ARRI ALEXA, prime lens, natural motivated lighting, true-to-life skin texture with subsurface detail, film grain, shallow depth of field, color-graded cinematic look.</code></td>
 <td><code>photorealistic cinematic environment, shot on ARRI ALEXA, anamorphic lens, natural light with practical sources, atmospheric depth, film grain, restrained color grading, true-to-life material textures.</code></td>
 </tr>
 <tr>
-<td><strong>3A 游戏 CG</strong>（UE5 级）</td>
-<td>虚幻 5 级超写实，&quot;比真实更好看&quot;</td>
+<td><strong>3A 游戏 CG</strong><wbr>（UE5 级）</td>
+<td>虚幻 5 级超<wbr>写实，<wbr>&quot;比<wbr>真实<wbr>更好<wbr>看&quot;</td>
 <td><code>3A game CG character rendering, Unreal Engine 5 visual fidelity, subsurface skin scattering, detailed hair strands with translucent highlights, fabric micro-texture visible, cinematic rim lighting, HDR, clean sharp focus.</code></td>
 <td><code>3A game CG rendering, Unreal Engine 5 visual fidelity, cinematic volumetric lighting, HDR imaging, sharp hyper-detailed textures, clean vibrant saturated colors, atmospheric perspective, clear directional light with long shadows.</code></td>
 </tr>
 <tr>
 <td><strong>皮克斯 3D</strong></td>
-<td>圆润温暖、表情夸张、一眼想亲近</td>
+<td>圆润<wbr>温暖、<wbr>表情<wbr>夸张、<wbr>一眼<wbr>想<wbr>亲近</td>
 <td><code>Pixar 3D animation style, soft rounded character design, oversized expressive eyes, warm cinematic lighting, smooth subsurface skin shading, vibrant saturated color palette, shallow depth of field, emotional facial expression.</code></td>
 <td><code>Pixar 3D animation style environment, warm golden hour lighting, rich saturated colors, soft ambient occlusion, detailed miniature-like textures, inviting atmosphere, gentle volumetric haze, cinematic depth of field.</code></td>
 </tr>
 <tr>
 <td><strong>迪士尼 3D</strong></td>
-<td>比皮克斯更&quot;魔法感&quot;，更强光效、更梦幻</td>
+<td>比皮克斯<wbr>更&quot;魔法<wbr>感&quot;，<wbr>更<wbr>强光效、<wbr>更梦幻</td>
 <td><code>Disney 3D animation style, magical cinematic lighting with visible light rays, dramatic color palette with warm-cool contrast, expressive character animation, detailed hair dynamics, enchanted atmosphere with subtle sparkle particles.</code></td>
-<td>同左（角色 / 场景共用一套，按需拆）</td>
+<td>同左<wbr>（角色 / 场景<wbr>共用<wbr>一套，<wbr>按需拆）</td>
 </tr>
 <tr>
-<td><strong>国漫</strong>（仙侠/玄幻）</td>
-<td>东方水墨意境 + CG 精度并存</td>
+<td><strong>国漫</strong><wbr>（仙侠/玄幻）</td>
+<td>东方<wbr>水墨意境 + CG 精度<wbr>并存</td>
 <td><code>Chinese fantasy animation (仙侠国漫), East Asian features with intense gaze, flowing long hair, layered Chinese robes (汉服) with jade ornaments, calligraphic chi-energy trails, jade-green / celestial-gold / cinnabar-red palette.</code></td>
 <td><code>Chinese animation style (guoman), ink wash painting influence with modern 3D CG, traditional Chinese architecture (飞檐斗拱), ethereal cloud and mist, jade-toned palette with gold accents, dramatic 天光 rim light.</code></td>
 </tr>
 <tr>
 <td><strong>新海诚</strong></td>
-<td>现实场景 + 超饱和光影 + 情绪化天空</td>
+<td>现实场景 + 超饱和<wbr>光影 + 情绪化天空</td>
 <td><code>Makoto Shinkai anime style, stylized character over hyper-detailed background, soft anime facial features, emotional atmospheric lighting.</code></td>
 <td><code>Makoto Shinkai anime style, hyper-detailed realistic backgrounds, ultra-vivid saturated sky with dramatic clouds, golden hour lens flare, rain and light particles, reflective wet surfaces.</code></td>
 </tr>
 <tr>
 <td><strong>赛璐璞 TV 动画</strong></td>
-<td>经典日漫平涂色块 + 清晰描边</td>
+<td>经典<wbr>日漫平涂色块 + 清晰<wbr>描边</td>
 <td><code>Japanese cel-shaded anime style, clean black outlines, flat color fills with hard-edge shadow cuts, limited palette, bright even lighting, expressive simplified features.</code></td>
-<td>同左（限背景细节、平涂色块）</td>
+<td>同左<wbr>（限<wbr>背景<wbr>细节、<wbr>平涂色块）</td>
 </tr>
 <tr>
-<td><strong>厚涂电影动画</strong>（Arcane 级）</td>
-<td>每帧像油画，笔触可见、色彩厚重</td>
+<td><strong>厚涂<wbr>电影<wbr>动画</strong><wbr>（Arcane 级）</td>
+<td>每帧<wbr>像<wbr>油画，<wbr>笔触<wbr>可见、<wbr>色彩厚重</td>
 <td><code>Arcane/Fortiche thick-paint 3D CG style, visible brush stroke textures, rich painterly color, dramatic chiaroscuro lighting, realistic proportions, oil-painting-like blending on skin.</code></td>
-<td>同左（环境同样厚涂笔触 + 大气分层）</td>
+<td>同左<wbr>（环境<wbr>同样<wbr>厚<wbr>涂笔触 + 大气<wbr>分层）</td>
 </tr>
 <tr>
 <td><strong>韩漫/Webtoon</strong></td>
-<td>柔和渐变、精致五官、梦幻光效（竖屏首选）</td>
+<td>柔和<wbr>渐变、<wbr>精致<wbr>五官、<wbr>梦幻<wbr>光效<wbr>（竖屏<wbr>首选）</td>
 <td><code>Korean webtoon (manhwa) style, soft gradient shading without hard shadow edges, refined beautiful features, luminous skin with soft bloom, pastel palette with vivid accents, romantic atmospheric lighting.</code></td>
 <td><code>Korean webtoon (manhwa) style, clean minimal soft-focus backgrounds, watercolor-wash environments, dreamy diffused light with soft bloom, pastel palette.</code></td>
 </tr>
 <tr>
-<td><strong>爱死机</strong>（LDR 级 CG）</td>
-<td>同 3A 级精度但更暗更粗粝更成人向</td>
+<td><strong>爱死机</strong><wbr>（LDR 级 CG）</td>
+<td>同 3A 级<wbr>精度<wbr>但<wbr>更暗<wbr>更<wbr>粗粝<wbr>更<wbr>成人<wbr>向</td>
 <td><code>Love Death and Robots CG, photorealistic with gritty industrial texture, pore-level skin with sweat and dirt, noir lighting with deep shadows, desaturated palette with one vivid accent, anamorphic lens.</code></td>
 <td><code>Love Death and Robots CG environment, industrial dystopian setting with rust / spalling / peeling paint, volumetric particulate haze, practical light sources only, teal shadows / amber highlights, oil-sheen wet surfaces.</code></td>
 </tr>
 </tbody></table>
-<p><strong>预设没命中</strong>：向用户要「一部代表作 / 导演 / 流派名 + 一张参考图」，按 7 维逐维提炼一套新前缀（① 摄影机/镜头 ② 构图 ③ 光影 ④ 色彩/调色 ⑤ 质感/介质 ⑥ 氛围/母题 ⑦ 运动/节奏），产出人物版 + 场景版压缩前缀，即成新基线。</p>
-<h2 id="人物设定图-结构-identity-dna">人物设定图：结构 + identity DNA</h2>
-<p><strong>出图布局（硬约束）</strong>：一张图，<strong>左半边面部特写，右半边全身正面 / 侧面 / 背面三视图</strong>，白色干净背景，角色设定图风格。正文开头写清这个布局，否则模型不知道要出三视图。</p>
-<p><strong>正文分层写</strong>（用用户的语言写完整叙事，不堆关键词）：整体定位 → 面部细节（五官/眼神/疤痕/发型）→ 体型身高 → 服装（面料/剪裁/功能性/使用痕迹）→ 配饰/鞋子 → 整体气质与站姿。</p>
-<p><strong>identity DNA（跨图一致的根基）</strong>：为每个角色提炼一组<strong>不可变的视觉锚点</strong>——五官结构、发型、体型、标志性服饰/道具。这组特征是后续视频「不换脸」的根，写设定图时必须钉死、且在任何变体里保留不变部分。</p>
-<p><strong>设定图保持中性</strong>：表情近中性、站姿静止对称，<strong>具体表演留给视频镜头</strong>——这张图只定「他长什么样」，不定「他在干什么」。</p>
-<p><strong>变体处理</strong>：同一角色换装 / 老化 / 受伤 → 复用 identity DNA 的不变部分，只写与原版的差异（在 Nomi 里可另建一个 anchor 或在描述里标清关联）。</p>
-<p><strong>例外·非人/面部不可动角色</strong>（机器人、面具人、玩偶、无五官）：脸演不了，「表情留给镜头」不适用。改为给一个<strong>可切换情绪载体</strong>（LED 表情屏 / 可换面板 / 体态），每种情绪出一张<strong>独立表情变体图</strong>，并注明<strong>静帧显示、无动态过渡</strong>，防视频模型自行动画化。情绪靠运镜 + 体态 + 当前表情图承载。</p>
-<p><strong>人物正文示例（写实科幻·船员）</strong>：</p>
+<p><strong>预设<wbr>没<wbr>命中</strong>：<wbr>向<wbr>用户要<wbr>「<wbr>一部<wbr>代表作 / 导演 / 流派名 + 一张<wbr>参考<wbr>图」，<wbr>按 7 维逐维<wbr>提炼<wbr>一套<wbr>新前缀<wbr>（① 摄影机/镜头 ② 构图 ③ 光影 ④ 色彩/调色 ⑤ 质感/<wbr>介质 ⑥ 氛围/母题 ⑦ 运动/节奏），<wbr>产出<wbr>人物<wbr>版 + 场景<wbr>版压缩<wbr>前缀，<wbr>即成新<wbr>基线。</p>
+<h2 id="人物设定图-结构-identity-dna">人物<wbr>设定<wbr>图：<wbr>结构 + identity DNA</h2>
+<p><strong>出图<wbr>布局<wbr>（硬约束）</strong>：<wbr>一张<wbr>图，<strong><wbr>左<wbr>半边面部特写，<wbr>右半边<wbr>全身<wbr>正面 / 侧面 / 背面<wbr>三视图</strong>，<wbr>白色<wbr>干净<wbr>背景，<wbr>角色<wbr>设定<wbr>图<wbr>风格。<wbr>正文开头<wbr>写清<wbr>这个<wbr>布局，<wbr>否则<wbr>模型<wbr>不知道<wbr>要<wbr>出<wbr>三<wbr>视图。</p>
+<p><strong>正文分<wbr>层<wbr>写</strong><wbr>（用<wbr>用户<wbr>的<wbr>语言<wbr>写<wbr>完整<wbr>叙事，<wbr>不堆关键词）：<wbr>整体定位 → 面部细节<wbr>（五官/<wbr>眼神/疤痕/<wbr>发型）<wbr>→ 体型身高 → 服装<wbr>（面料/剪裁/功能性/<wbr>使用<wbr>痕迹）<wbr>→ 配饰/<wbr>鞋子 → 整体气质<wbr>与<wbr>站姿。</p>
+<p><strong>identity DNA<wbr>（跨图<wbr>一致<wbr>的<wbr>根基）</strong>：<wbr>为<wbr>每个<wbr>角色<wbr>提炼<wbr>一组<strong><wbr>不可变的<wbr>视觉<wbr>锚点</strong>——<wbr>五官<wbr>结构、<wbr>发型、<wbr>体型、<wbr>标志<wbr>性服饰/<wbr>道具。<wbr>这<wbr>组特征<wbr>是<wbr>后续<wbr>视频「不换<wbr>脸」<wbr>的<wbr>根，<wbr>写设定<wbr>图<wbr>时<wbr>必须<wbr>钉死、<wbr>且<wbr>在<wbr>任何<wbr>变体<wbr>里<wbr>保留<wbr>不变部分。</p>
+<p><strong>设定<wbr>图<wbr>保持<wbr>中性</strong>：<wbr>表情近<wbr>中性、<wbr>站姿静止<wbr>对称，<strong><wbr>具体<wbr>表演<wbr>留给<wbr>视频<wbr>镜头</strong>——<wbr>这张<wbr>图<wbr>只定<wbr>「<wbr>他<wbr>长什么<wbr>样<wbr>」，<wbr>不定<wbr>「<wbr>他在<wbr>干什么<wbr>」。</p>
+<p><strong>变体<wbr>处理</strong>：<wbr>同一角色<wbr>换装 / 老化 / 受伤 → 复用 identity DNA 的<wbr>不变<wbr>部分，<wbr>只写<wbr>与<wbr>原版<wbr>的<wbr>差异<wbr>（在 Nomi 里<wbr>可<wbr>另建<wbr>一个 anchor 或<wbr>在<wbr>描述<wbr>里<wbr>标清关联）。</p>
+<p><strong>例外·<wbr>非人<wbr>/面部不可动<wbr>角色</strong><wbr>（机器人、<wbr>面具人、<wbr>玩偶、<wbr>无五官）：<wbr>脸演<wbr>不了，<wbr>「表情<wbr>留给<wbr>镜头<wbr>」不<wbr>适用。<wbr>改为<wbr>给<wbr>一个<strong><wbr>可切换情绪<wbr>载体</strong><wbr>（LED 表情屏 / 可换面板 / 体态），<wbr>每种<wbr>情绪<wbr>出<wbr>一张<strong><wbr>独立<wbr>表情<wbr>变体<wbr>图</strong>，<wbr>并<wbr>注明<strong>静<wbr>帧<wbr>显示、<wbr>无动态过渡</strong>，<wbr>防视频模型<wbr>自行<wbr>动画化。<wbr>情绪<wbr>靠运镜 + 体态 + 当前<wbr>表情<wbr>图<wbr>承载。</p>
+<p><strong>人物正文示例<wbr>（写实科幻·<wbr>船员）</strong>：</p>
 <blockquote>
-<p>角色设定图，白色干净背景。画面左半部分是面部特写，右半部分是全身正面、侧面和背面三个角度的设定图，水平排列。</p>
-<p>这是一位三十多岁的男性，面部表情近乎空白。面容清秀但毫无表情，仿佛面部肌肉已忘记如何微笑。眼睛深棕色，视线平直，瞳孔焦距总对着远处。前额有一条不明显的手术疤痕，从发际线延伸到太阳穴。深色短发，干净整齐。</p>
-<p>身高约一米八，体型偏瘦但肌肉线条清晰——长期太空任务维持的功能性体能。深灰色连体船员制服，面料哑光耐磨，胸前小型任务徽章，袖口领口有生物监测条带纹路。腰间挂小型数据终端，脚穿磁力靴。左手腕内侧一个与皮肤齐平的神经接口端口。无任何装饰性配饰。</p>
-<p>整体气质是情绪被极度抽离的人——不冷漠，而是超脱的冷静。站姿完全对称静止，无任何无意识小动作，像一座精密校准过的仪器。</p>
+<p>角色<wbr>设定图，<wbr>白色<wbr>干净<wbr>背景。<wbr>画面<wbr>左<wbr>半部分<wbr>是<wbr>面部特写，<wbr>右半部分<wbr>是<wbr>全身<wbr>正面、<wbr>侧面<wbr>和<wbr>背面<wbr>三个<wbr>角度<wbr>的<wbr>设定<wbr>图，<wbr>水平<wbr>排列。</p>
+<p>这<wbr>是<wbr>一位<wbr>三十多岁<wbr>的<wbr>男性，<wbr>面部<wbr>表情近乎<wbr>空白。<wbr>面容<wbr>清秀<wbr>但<wbr>毫无<wbr>表情，<wbr>仿佛<wbr>面部肌肉已<wbr>忘记如何<wbr>微笑。<wbr>眼睛<wbr>深棕色，<wbr>视线<wbr>平直，<wbr>瞳孔<wbr>焦距<wbr>总<wbr>对着<wbr>远处。<wbr>前额<wbr>有<wbr>一条<wbr>不明显<wbr>的<wbr>手术<wbr>疤痕，<wbr>从<wbr>发际线<wbr>延伸到<wbr>太阳穴。<wbr>深色<wbr>短发，<wbr>干净<wbr>整齐。</p>
+<p>身高约<wbr>一米八，<wbr>体型<wbr>偏瘦<wbr>但<wbr>肌肉线条<wbr>清晰——<wbr>长期<wbr>太空任务<wbr>维持<wbr>的<wbr>功能<wbr>性<wbr>体能。<wbr>深灰色<wbr>连体<wbr>船员<wbr>制服，<wbr>面料<wbr>哑光耐磨，<wbr>胸前<wbr>小型任务<wbr>徽章，<wbr>袖口<wbr>领口有<wbr>生物<wbr>监测条<wbr>带<wbr>纹路。<wbr>腰间<wbr>挂<wbr>小型数据<wbr>终端，<wbr>脚穿<wbr>磁力靴。<wbr>左手腕内侧<wbr>一个<wbr>与皮肤<wbr>齐平<wbr>的<wbr>神经<wbr>接口<wbr>端口。<wbr>无<wbr>任何<wbr>装饰<wbr>性<wbr>配饰。</p>
+<p>整体气质<wbr>是<wbr>情绪<wbr>被<wbr>极度<wbr>抽离<wbr>的<wbr>人——<wbr>不冷漠，<wbr>而是<wbr>超脱<wbr>的<wbr>冷静。<wbr>站姿<wbr>完全<wbr>对称静止，<wbr>无<wbr>任何<wbr>无意识<wbr>小<wbr>动作，<wbr>像<wbr>一座<wbr>精密<wbr>校准过的<wbr>仪器。</p>
 </blockquote>
-<h2 id="场景环境图-宫格-全景定位">场景环境图：宫格 + 全景定位</h2>
-<p><strong>出图布局（宫格）</strong>：把所有场景排成<strong>一张宫格图</strong>，每格一个场景（主视角），风格统一、光影逻辑自洽。格数按场景数选：≤9 → 3×3，10–12 → 3×4，13–16 → 4×4，不满格留空。开头先写「请生成一张 N×M 宫格布局的电影场景环境图像，每格一个独立场景，所有格子保持视觉风格统一」，再给「视觉规范（整体风格/色彩基调/材质质感）」+ 逐格拆解。</p>
-<p><strong>每格正文分层</strong>：地点类型与空间布局 → 时间 → 光源 → 色调 → 关键道具 → 空间纵深 → 氛围。所有格子共用同一套色彩恒量，别一格一个色。</p>
-<p><strong>多角度场景图·全景定位法则</strong>：一个场景要多个视角时（不同景别 / dolly-pan-track 改机位 / 高频复用），主视角必须是<strong>全景定位图</strong>（establishing master）——选最能交代整体空间的最宽机位，一帧锁住布局/陈设/立柱间距/光位/比例。其余角度都是这张全景的「向内推近 / 改机位 / 反打」派生，<strong>不另起炉灶重描空间</strong>。在 Nomi 里的做法：先出全景 anchor 参考图、审过，再把它作为参考图喂入去出各角度变体，保证同一空间不漂移。反例（禁止）：每个角度各写一段互不相干的独立空间描述 → AI 把同一场景画成几个不同房间。</p>
-<p><strong>场景类型骨架</strong>（中性，按剧本填光影/色彩）：</p>
+<h2 id="场景环境图-宫格-全景定位">场景环境图：<wbr>宫格 + 全景定位</h2>
+<p><strong>出图<wbr>布局<wbr>（宫格）</strong>：<wbr>把<wbr>所有<wbr>场景<wbr>排成<strong><wbr>一张<wbr>宫格图</strong>，<wbr>每格<wbr>一个<wbr>场景<wbr>（主视角），<wbr>风格<wbr>统一、<wbr>光影逻辑自洽。<wbr>格数<wbr>按场景数选：<wbr>≤9 → 3×3，10–12 → 3×4，13–<wbr>16 → 4×4，<wbr>不满格<wbr>留空。<wbr>开头<wbr>先<wbr>写「<wbr>请<wbr>生成<wbr>一张 N×M 宫格<wbr>布局<wbr>的<wbr>电影<wbr>场景环境<wbr>图像，<wbr>每格<wbr>一个<wbr>独立场景，<wbr>所有<wbr>格子<wbr>保持<wbr>视觉风格统一」，<wbr>再给<wbr>「视觉规范<wbr>（整体<wbr>风格/<wbr>色彩基调/<wbr>材<wbr>质质感）<wbr>」+ 逐格拆解。</p>
+<p><strong>每格<wbr>正文分<wbr>层</strong>：<wbr>地点类型<wbr>与<wbr>空间<wbr>布局 → 时间 → 光源 → 色调 → 关键道具 → 空间纵深 → 氛围。<wbr>所有<wbr>格子<wbr>共用<wbr>同<wbr>一套<wbr>色彩恒量，<wbr>别<wbr>一格<wbr>一个<wbr>色。</p>
+<p><strong>多<wbr>角度场景图·<wbr>全景定位<wbr>法则</strong>：<wbr>一个<wbr>场景<wbr>要<wbr>多个<wbr>视角<wbr>时<wbr>（不同景别 / dolly-pan-track 改机位 / 高频复用），<wbr>主视角<wbr>必须<wbr>是<strong><wbr>全景定位图</strong><wbr>（establishing master）——<wbr>选<wbr>最能<wbr>交代<wbr>整体<wbr>空间<wbr>的<wbr>最宽<wbr>机位，<wbr>一帧<wbr>锁住<wbr>布局/陈设/立柱间距/光位/<wbr>比例。<wbr>其余<wbr>角度<wbr>都是<wbr>这张<wbr>全景<wbr>的<wbr>「向<wbr>内推近 / 改机位 / 反打」<wbr>派生，<strong><wbr>不<wbr>另起炉灶重描<wbr>空间</strong>。<wbr>在 Nomi 里<wbr>的<wbr>做法：<wbr>先出全景 anchor 参考图、<wbr>审过，<wbr>再把<wbr>它<wbr>作为<wbr>参考图<wbr>喂入去<wbr>出各角度<wbr>变体，<wbr>保证<wbr>同一<wbr>空间<wbr>不<wbr>漂移。<wbr>反例<wbr>（禁止）：<wbr>每个<wbr>角度<wbr>各写<wbr>一段<wbr>互不相干<wbr>的<wbr>独立<wbr>空间<wbr>描述 → AI 把<wbr>同一场景画<wbr>成<wbr>几个<wbr>不同<wbr>房间。</p>
+<p><strong>场景类型骨架</strong><wbr>（中性，<wbr>按剧本<wbr>填光影/<wbr>色彩）：</p>
 <table>
 <thead>
 <tr>
@@ -687,52 +687,52 @@ avoid text overlays, avoid HUD elements, avoid watermark, avoid extra fingers, a
 </tr>
 </thead>
 <tbody><tr>
-<td>室内-生活空间</td>
-<td>自然光 + 实用光源</td>
+<td>室内-<wbr>生活<wbr>空间</td>
+<td>自然光 + 实用<wbr>光源</td>
 <td>按项目调性</td>
-<td>家具·个人物品·窗</td>
+<td>家具·<wbr>个人<wbr>物品·<wbr>窗</td>
 </tr>
 <tr>
-<td>室内-功能空间</td>
-<td>单光源·深影</td>
-<td>冷调为主</td>
-<td>设备·面板·指示灯</td>
+<td>室内-<wbr>功能<wbr>空间</td>
+<td>单光源·<wbr>深影</td>
+<td>冷调为<wbr>主</td>
+<td>设备·<wbr>面板·<wbr>指示<wbr>灯</td>
 </tr>
 <tr>
-<td>室外-城市</td>
-<td>环境光污染</td>
-<td>冷暖混合</td>
-<td>建筑·车流·广告</td>
+<td>室外-<wbr>城市</td>
+<td>环境光<wbr>污染</td>
+<td>冷暖<wbr>混合</td>
+<td>建筑·<wbr>车流·<wbr>广告</td>
 </tr>
 <tr>
-<td>太空-舱内</td>
+<td>太空-舱<wbr>内</td>
 <td>人造单光源</td>
 <td>冷蓝 + 深黑</td>
-<td>舱壁·终端·舷窗</td>
+<td>舱壁·<wbr>终端·<wbr>舷窗</td>
 </tr>
 <tr>
 <td>太空-外景</td>
 <td>天体反射光</td>
 <td>深黑 + 点光</td>
-<td>行星·星场·结构</td>
+<td>行星·<wbr>星场·<wbr>结构</td>
 </tr>
 </tbody></table>
-<p><strong>场景正文示例（深空科幻·一格）</strong>：</p>
+<p><strong>场景正文示例<wbr>（深空科幻·<wbr>一格）</strong>：</p>
 <blockquote>
-<p>格1——【星舰走廊】视角：星舰内部主走廊，深空航行中。走廊截面呈六边形，金属舱壁上排列着规则的液冷管线和数据线缆，管线内流动的冷却液发出淡蓝色微光。地板是防滑金属栅格，每隔三米一盏嵌入式 LED 照明条，冷白色光在走廊中形成明暗交替的节奏。尽头一道厚重气密舱门，状态灯亮绿。整体色调冷蓝灰与金属银。重点：走廊纵深透视、LED 明暗节奏、液冷管线淡蓝微光。</p>
+<p>格1——<wbr>【星舰<wbr>走廊<wbr>】视角：<wbr>星舰内部主<wbr>走廊，<wbr>深空<wbr>航行<wbr>中。<wbr>走廊<wbr>截面<wbr>呈六边形，<wbr>金属<wbr>舱壁上<wbr>排列<wbr>着<wbr>规则<wbr>的<wbr>液冷<wbr>管线<wbr>和<wbr>数据线缆，<wbr>管线<wbr>内<wbr>流动<wbr>的<wbr>冷却<wbr>液发出<wbr>淡蓝色<wbr>微光。<wbr>地板<wbr>是<wbr>防滑金属<wbr>栅格，<wbr>每隔<wbr>三米<wbr>一盏<wbr>嵌入式 LED 照明条，<wbr>冷白色<wbr>光<wbr>在<wbr>走廊<wbr>中<wbr>形成明暗<wbr>交替<wbr>的<wbr>节奏。<wbr>尽头<wbr>一道<wbr>厚重气<wbr>密舱门，<wbr>状态<wbr>灯<wbr>亮绿。<wbr>整体色调冷蓝灰<wbr>与<wbr>金属银。<wbr>重点：<wbr>走廊<wbr>纵深<wbr>透视、<wbr>LED 明暗<wbr>节奏、<wbr>液冷<wbr>管线淡蓝<wbr>微光。</p>
 </blockquote>
-<h2 id="提示词写法原则">提示词写法原则</h2>
+<h2 id="提示词写法原则">提示<wbr>词<wbr>写法<wbr>原则</h2>
 <ul>
-<li><strong>语言</strong>：顶部风格前缀块 + 生图 avoid 可保留英文摄影与负面短语；下面的画面/人物/场景叙事正文统一遵循宿主提示词语言规则（使用用户的语言书写完整叙事段落）。</li>
-<li><strong>叙事优先，不堆关键词</strong>：写「冷蓝的光打在他脸上，勾勒出深刻的阴影」，不写「冷蓝色调, 戏剧性光影」。</li>
-<li><strong>摄影术语融入语境</strong>：写效果不写术语——「85mm 人像镜头，背景柔和虚化，主体跃然而出」，不写「85mm, 浅景深」。</li>
-<li><strong>情绪物理化</strong>：不写「戏剧性/紧张」，写具体视觉表现——「顶光在眼窝下刻出深影，疲惫扑面而来」。</li>
-<li><strong>全部具体到可视化程度</strong>，避免抽象词；风格统一，不擅自混入其它风格。</li>
+<li><strong>语言</strong>：<wbr>顶部风格前<wbr>缀块 + 生图 avoid 可<wbr>保留<wbr>英文<wbr>摄影<wbr>与<wbr>负面<wbr>短语；<wbr>下面<wbr>的<wbr>画面<wbr>/人物/场景叙事<wbr>正文统一<wbr>遵循宿主<wbr>提示<wbr>词<wbr>语言规则<wbr>（使用<wbr>用户<wbr>的<wbr>语言<wbr>书写<wbr>完整叙事段落）。</li>
+<li><strong>叙事优先，<wbr>不堆关键词</strong>：<wbr>写「<wbr>冷蓝<wbr>的<wbr>光打<wbr>在<wbr>他<wbr>脸上，<wbr>勾勒<wbr>出<wbr>深刻<wbr>的<wbr>阴影<wbr>」，<wbr>不写<wbr>「冷蓝色<wbr>调, 戏剧性<wbr>光影」。</li>
+<li><strong>摄影术语融入<wbr>语境</strong>：<wbr>写效果<wbr>不写术语——<wbr>「85mm 人像<wbr>镜头，<wbr>背景柔和<wbr>虚化，<wbr>主体<wbr>跃然而<wbr>出」，<wbr>不写「85mm, 浅景深」。</li>
+<li><strong>情绪物理化</strong>：<wbr>不写「戏剧性/紧张」，<wbr>写具体视觉<wbr>表现——<wbr>「顶光<wbr>在<wbr>眼窝<wbr>下刻<wbr>出<wbr>深影，<wbr>疲惫<wbr>扑面而来」。</li>
+<li><strong>全部具体到<wbr>可视<wbr>化程度</strong>，<wbr>避免抽象词；<wbr>风格<wbr>统一，<wbr>不擅自<wbr>混入其它<wbr>风格。</li>
 </ul>
 </article>
       <aside class="attribution" aria-label="Source">
   <dl>
-    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-art-design/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-art-design/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
     <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
@@ -830,7 +830,7 @@ avoid text overlays, avoid HUD elements, avoid watermark, avoid extra fingers, a
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
+      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
@@ -853,14 +853,14 @@ avoid text overlays, avoid HUD elements, avoid watermark, avoid extra fingers, a
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
-    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
-    <a href="/skills/director-art-design" data-locale-choice="zh-CN">简体中文</a>
+    <a href="/skills/director-art-design" data-locale-choice="zh-CN">简体<wbr>中文</a>
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -869,7 +869,7 @@ avoid text overlays, avoid HUD elements, avoid watermark, avoid extra fingers, a
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>

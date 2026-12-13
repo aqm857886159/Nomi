@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -513,14 +513,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models" aria-current="page">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -528,7 +528,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/models/z-image-turbo" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -538,98 +538,98 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-hero" data-model-hero-price data-checked="2026-12-12" data-board="model.hero">
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
-      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片模型</a></li><li><span aria-current="page">Z-Image Turbo</span></li></ol></nav>
-      <p class="mp-maker-line">图片 · 阿里巴巴通义实验室 · 2025-11-26</p>
+      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片<wbr>模型</a></li><li><span aria-current="page">Z-Image Turbo</span></li></ol></nav>
+      <p class="mp-maker-line">图片 · 阿里巴巴通义实验室 · 2025-11-26</p>
     </div>
     <h1 class="mp-h1">Z-Image Turbo</h1>
-    <p class="mp-lede">开源的 6B 图片模型极速版，8 步就出图、消费级显卡能跑，中英文文字渲染准确，开源模型里跑分排第一。</p>
-    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">第 80</span><span class="mp-stat-lbl">AA 文生图榜</span></div><div class="mp-stat"><span class="mp-stat-val">2K</span><span class="mp-stat-lbl">最高清晰度</span></div><div class="mp-stat" data-hero-price-stat><span class="mp-stat-val">$0.01</span><span class="mp-stat-lbl">单张公开价预估</span></div></div>
+    <p class="mp-lede">开源<wbr>的 6B 图片<wbr>模型<wbr>极速版，<wbr>8 步<wbr>就<wbr>出图、<wbr>消费级显卡能跑，<wbr>中<wbr>英文<wbr>文字渲染<wbr>准确，<wbr>开源<wbr>模型<wbr>里<wbr>跑分<wbr>排<wbr>第一。</p>
+    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">第 80</span><span class="mp-stat-lbl">AA 文生<wbr>图<wbr>榜</span></div><div class="mp-stat"><span class="mp-stat-val">2K</span><span class="mp-stat-lbl"><wbr>最高<wbr>清晰度</span></div><div class="mp-stat" data-hero-price-stat><span class="mp-stat-val">$0.01</span><span class="mp-stat-lbl">单张<wbr>公开<wbr>价预估</span></div></div>
     <div class="mp-actions" data-board="model.hero-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
+      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费<wbr>下载 Nomi</a>
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
-      <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
+      <a class="mp-pill is-quiet" href="#prompts">抄<wbr>一条<wbr>提示<wbr>词</a>
     </div>
-    <p class="mp-hero-note">用你自己的 APIMart Key，Nomi 不加价 · 价格为公开价预估 · 核对于 2026-12-12</p>
+    <p class="mp-hero-note">用你自己的 APIMart Key，Nomi 不加价 · 价格为公开价预估 · 核对于 2026-12-12</p>
   </div>
   <figure class="mp-herofig" data-board="model.hero-work">
   <div class="mp-player-box is-hero" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV15Um7B8EXa&amp;autoplay=0" title="Z-Image-Turbo百科全书：二十分钟了解这个最适合新手入门的生图模型" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   <figcaption class="mp-herocap">
-    <span class="mp-work-title">Z-Image-Turbo百科全书：二十分钟了解这个最适合新手入门的生图模型</span>
-    <span class="mp-work-meta">黎黎原上咩 · 8.2 万播放 · 12-20 · <a href="https://www.bilibili.com/video/BV15Um7B8EXa" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
+    <span class="mp-work-title">Z-Image-Turbo百科全书：<wbr>二十<wbr>分钟<wbr>了解<wbr>这个<wbr>最<wbr>适合<wbr>新手入门<wbr>的<wbr>生图<wbr>模型</span>
+    <span class="mp-work-meta">黎黎原上咩 · 8.2 万播放 · 12-20 · <a href="https://www.bilibili.com/video/BV15Um7B8EXa" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
   </figcaption>
 </figure>
 </section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家的作品</a><a href="#scores">分数</a><a href="#prompts">提示词</a><a href="#price">多少钱</a><a href="#details">详细介绍</a></nav>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家<wbr>的<wbr>作品</a><a href="#scores"><wbr>分数</a><a href="#prompts"><wbr>提示<wbr>词</a><a href="#price"><wbr>多少钱</a><a href="#details">详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
-  <div class="mp-sec-head"><h2 id="cases">大家用它做了什么</h2></div>
+  <div class="mp-sec-head"><h2 id="cases">大家<wbr>用<wbr>它<wbr>做了<wbr>什么</h2></div>
   <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV15XSuBkEmb&amp;autoplay=0" title="Z-Image-Turbo,文生图,图生图,8G显存可用,Qwen3-vl自动提示词,支持50系,批量任务队列,基于Comfyui" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">Z-Image-Turbo,文生图,图生图,8G显存可用,Qwen3-vl自动提示词,支持50系,批量任务队列,基于Comfyui</p>
-  <p class="mp-work-meta">刘悦的技术博客 · 6.3 万播放 · 11-27 · <a href="https://www.bilibili.com/video/BV15XSuBkEmb" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">Z-Image-Turbo,文生<wbr>图<wbr>,图<wbr>生图,8G显<wbr>存<wbr>可用<wbr>,Qwen3-<wbr>vl<wbr>自动<wbr>提示<wbr>词,<wbr>支持<wbr>50系<wbr>,<wbr>批量<wbr>任务<wbr>队列,基于<wbr>Comfyui</p>
+  <p class="mp-work-meta">刘悦的技术博客 · 6.3 万播放 · 11-27 · <a href="https://www.bilibili.com/video/BV15XSuBkEmb" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1gc22BwEqp&amp;autoplay=0" title="Z-Image Turbo 高清无损放大唯一真神" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">Z-Image Turbo 高清无损放大唯一真神</p>
-  <p class="mp-work-meta">Smile-ii · 5.0 万播放 · 12-09 · <a href="https://www.bilibili.com/video/BV1gc22BwEqp" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-title">Z-Image Turbo 高清无损<wbr>放大唯一<wbr>真神</p>
+  <p class="mp-work-meta">Smile-ii · 5.0 万播放 · 12-09 · <a href="https://www.bilibili.com/video/BV1gc22BwEqp" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="Kmve1_jiDpQ" playlabel="播放: How to Train a Z-Image-Turbo LoRA with AI Toolkit" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">How to Train a Z-Image-Turbo LoRA with AI Toolkit</p>
-  <p class="mp-work-meta">Ostris AI · 15.7 万播放 · 11-29 · <a href="https://www.youtube.com/watch?v=Kmve1_jiDpQ" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Ostris AI · 15.7 万播放 · 11-29 · <a href="https://www.youtube.com/watch?v=Kmve1_jiDpQ" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="4afOL5qtggw" playlabel="播放: Image-to-Image with Z Image Turbo (Beginner Friendly)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Image-to-Image with Z Image Turbo (Beginner Friendly)</p>
-  <p class="mp-work-meta">Prompting Pixels · 13.8 万播放 · 12-10 · <a href="https://www.youtube.com/watch?v=4afOL5qtggw" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Prompting Pixels · 13.8 万播放 · 12-10 · <a href="https://www.youtube.com/watch?v=4afOL5qtggw" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="DYzHAX15QL4" playlabel="播放: ComfyUI Tutorial Series Ep 72: Z-Image Turbo Workflows, ControlNet Essentials &amp; LoRA Training" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">ComfyUI Tutorial Series Ep 72: Z-Image Turbo Workflows, ControlNet Essentials &amp; LoRA Training</p>
-  <p class="mp-work-meta">pixaroma · 10.5 万播放 · 12-10 · <a href="https://www.youtube.com/watch?v=DYzHAX15QL4" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">pixaroma · 10.5 万播放 · 12-10 · <a href="https://www.youtube.com/watch?v=DYzHAX15QL4" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="DmkTuA9fNQg" playlabel="播放: Z Image Turbo ComfyUI Workflow: Auto Prompt, Lora, GGUF, Upscale, Color Fix" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Z Image Turbo ComfyUI Workflow: Auto Prompt, Lora, GGUF, Upscale, Color Fix</p>
-  <p class="mp-work-meta">ComfyUI Workflow Blog · 3.9 万播放 · 12-01 · <a href="https://www.youtube.com/watch?v=DmkTuA9fNQg" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">ComfyUI Workflow Blog · 3.9 万播放 · 12-01 · <a href="https://www.youtube.com/watch?v=DmkTuA9fNQg" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="HvaEsnyOfSw" playlabel="播放: Z-Image Turbo in ComfyUI - Local and Cloud" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Z-Image Turbo in ComfyUI - Local and Cloud</p>
-  <p class="mp-work-meta">ComfyUI · 3.7 万播放 · 11-29 · <a href="https://www.youtube.com/watch?v=HvaEsnyOfSw" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">ComfyUI · 3.7 万播放 · 11-29 · <a href="https://www.youtube.com/watch?v=HvaEsnyOfSw" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article>
 <article class="mp-work-card">
   <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="0AHIltRW1Ak" playlabel="播放: Z-Image-Turbo - Great Image Quality at Amazing Speeds in ComfyUI!" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
   <p class="mp-work-title">Z-Image-Turbo - Great Image Quality at Amazing Speeds in ComfyUI!</p>
-  <p class="mp-work-meta">Nerdy Rodent · 3.6 万播放 · 11-30 · <a href="https://www.youtube.com/watch?v=0AHIltRW1Ak" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
+  <p class="mp-work-meta">Nerdy Rodent · 3.6 万播放 · 11-30 · <a href="https://www.youtube.com/watch?v=0AHIltRW1Ak" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
 </article></div>
   <div class="mp-wall-grid mp-wall-x" data-works-x-grid><div class="mp-x-embed" data-official-embed="x"><blockquote class="twitter-tweet" data-theme="dark" data-dnt="true"><p>Nano Banana Pro can’t create images like this (part 3). Z-Image-Turbo can. 🚀 Missing summer? 🌅 Prompt 👇</p>&mdash; DANJI (@DanjiTosaka) <a href="https://x.com/DanjiTosaka/status/2027109853580419405" target="_blank" rel="noreferrer">2026-02-26</a></blockquote></div></div>
-  <p class="mp-sec-foot">作品归原作者，在页面里用各平台官方播放器直接播，Nomi 不转存；热度读于 2026-12-12。所在网络打不开某个平台时，那一格显示原帖文字和链接。</p>
+  <p class="mp-sec-foot">作品<wbr>归原作者，<wbr>在<wbr>页面<wbr>里<wbr>用<wbr>各平台官方播放器直接播，<wbr>Nomi 不转存；<wbr>热度读于 2026-12-<wbr>12。<wbr>所在<wbr>网络<wbr>打不开<wbr>某个<wbr>平台<wbr>时，<wbr>那一格<wbr>显示<wbr>原帖<wbr>文字<wbr>和<wbr>链接。</p>
 </section>
 <section class="mp-sec" aria-labelledby="scores" data-board="model.scores">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="mp-sec-head">
     <h2 id="scores">分数</h2>
-    <a class="mp-sec-more" href="/models/compare#image-matrix">全部图片模型对比 →</a>
+    <a class="mp-sec-more" href="/models/compare#image-matrix">全部<wbr>图片<wbr>模型<wbr>对比 →</a>
   </div>
   <div class="mp-charts-grid">
     <figure class="mp-chart-card" data-benchmark-chart="aa-image-t2i">
   <figcaption class="mp-chart-cap">
-    <span class="mp-chart-title">AA 文生图榜</span>
-    <span class="mp-chart-sub">当前模型第 80（共 87 款参评模型）</span>
+    <span class="mp-chart-title">AA 文生<wbr>图<wbr>榜</span>
+    <span class="mp-chart-sub">当前<wbr>模型<wbr>第 80<wbr>（共 87 款<wbr>参评<wbr>模型）</span>
   </figcaption>
   <div class="c-wide"><svg viewBox="0 0 600 297" role="img" aria-labelledby="rk-aa-image-t2i-600" class="mp-svg"><title id="rk-aa-image-t2i-600">AA 文生图榜分数和 95% 置信区间</title><line x1="162.0" y1="12" x2="162.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="162.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">900</text><line x1="258.0" y1="12" x2="258.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="258.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1000</text><line x1="354.0" y1="12" x2="354.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="354.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="450.0" y1="12" x2="450.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="450.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="546.0" y1="12" x2="546.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="546.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1300</text><g data-rank="1" data-elo="1266"><text x="150" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#1 GPT Image 2.6 …</text><line x1="500.9" y1="28.0" x2="525.8" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="513.4" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Sunburst (max) 1,266 (1,253–1,279)</title></circle><text x="533.8" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,266</text></g><g data-rank="2" data-elo="1228"><text x="150" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#2 GPT Image 2.6 …</text><line x1="466.3" y1="59.8" x2="487.4" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="476.9" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Flare (max) 1,228 (1,217–1,239)</title></circle><text x="495.4" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,228</text></g><g data-rank="3" data-elo="1227"><text x="150" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#3 GPT Image 2.5 …</text><line x1="466.3" y1="91.6" x2="485.5" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="475.9" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Sunburst (max) 1,227 (1,217–1,237)</title></circle><text x="493.5" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,227</text></g><g data-rank="4" data-elo="1213"><text x="150" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#4 GPT Image 2.5 …</text><line x1="452.9" y1="123.4" x2="472.1" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="462.5" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Flare (max) 1,213 (1,203–1,223)</title></circle><text x="480.1" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,213</text></g><g data-rank="5" data-elo="1212"><text x="150" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#5 Nano Banana 3</text><line x1="448.1" y1="155.2" x2="475.0" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="461.5" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 3 1,212 (1,198–1,226)</title></circle><text x="483.0" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,212</text></g><g data-rank="6" data-elo="1206"><text x="150" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#6 MAI-Image-2.7</text><line x1="444.2" y1="187.0" x2="467.3" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="455.8" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7 1,206 (1,194–1,218)</title></circle><text x="475.3" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,206</text></g><g data-rank="79" data-elo="947"><text x="150" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#79 Recraft V4.1 …</text><line x1="196.6" y1="218.8" x2="217.7" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="207.1" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Recraft V4.1 Flash 947 (936–958)</title></circle><text x="225.7" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">947</text></g><g data-rank="80" data-elo="935" data-current-model="true"><text x="150" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">#80 Z-Image Turbo</text><line x1="186.0" y1="250.6" x2="205.2" y2="250.6" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="195.6" cy="250.6" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>Z-Image Turbo 935 (925–945)</title></circle><text x="213.2" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">935</text></g></svg></div>
   <div class="c-narrow"><svg viewBox="0 0 360 297" role="img" aria-labelledby="rk-aa-image-t2i-360" class="mp-svg"><title id="rk-aa-image-t2i-360">AA 文生图榜分数和 95% 置信区间</title><line x1="142.0" y1="12" x2="142.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="142.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">900</text><line x1="184.5" y1="12" x2="184.5" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="184.5" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1000</text><line x1="227.0" y1="12" x2="227.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="227.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="269.5" y1="12" x2="269.5" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="269.5" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="312.0" y1="12" x2="312.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="312.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1300</text><g data-rank="1" data-elo="1266"><text x="132" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#1 GPT Image 2…</text><line x1="292.0" y1="28.0" x2="303.1" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="297.6" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Sunburst (max) 1,266 (1,253–1,279)</title></circle><text x="311.1" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,266</text></g><g data-rank="2" data-elo="1228"><text x="132" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#2 GPT Image 2…</text><line x1="276.7" y1="59.8" x2="286.1" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="281.4" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.6 Flare (max) 1,228 (1,217–1,239)</title></circle><text x="294.1" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,228</text></g><g data-rank="3" data-elo="1227"><text x="132" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#3 GPT Image 2…</text><line x1="276.7" y1="91.6" x2="285.2" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="281.0" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Sunburst (max) 1,227 (1,217–1,237)</title></circle><text x="293.2" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,227</text></g><g data-rank="4" data-elo="1213"><text x="132" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#4 GPT Image 2…</text><line x1="270.8" y1="123.4" x2="279.3" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="275.0" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>GPT Image 2.5 Flare (max) 1,213 (1,203–1,223)</title></circle><text x="287.3" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,213</text></g><g data-rank="5" data-elo="1212"><text x="132" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#5 Nano Banana…</text><line x1="268.6" y1="155.2" x2="280.5" y2="155.2" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="274.6" cy="155.2" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Nano Banana 3 1,212 (1,198–1,226)</title></circle><text x="288.5" y="159.2" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,212</text></g><g data-rank="6" data-elo="1206"><text x="132" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#6 MAI-Image-2…</text><line x1="266.9" y1="187.0" x2="277.1" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="272.1" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAI-Image-2.7 1,206 (1,194–1,218)</title></circle><text x="285.1" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,206</text></g><g data-rank="79" data-elo="947"><text x="132" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">#79 Recraft V4…</text><line x1="157.3" y1="218.8" x2="166.7" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="162.0" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Recraft V4.1 Flash 947 (936–958)</title></circle><text x="174.7" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">947</text></g><g data-rank="80" data-elo="935" data-current-model="true"><text x="132" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">#80 Z-Image Tu…</text><line x1="152.6" y1="250.6" x2="161.1" y2="250.6" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="156.9" cy="250.6" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>Z-Image Turbo 935 (925–945)</title></circle><text x="169.1" y="254.6" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">935</text></g></svg></div>
-  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 9,449 样本 · 读于 2026-12-12</p>
+  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 9,449 样本 · 读于 2026-12-12</p>
 </figure>
     
   </div>
   <details class="mp-details-box" data-board="model.compare-details">
-    <summary>看对比表：Z-Image Turbo · FLUX.2 Pro · Seedream 5.0 Lite</summary>
+    <summary>看对比表：Z-Image Turbo · FLUX.2 Pro · Seedream 5.0 Lite</summary>
     <div class="mp-details-body">
       <div class="mp-table-wrap">
         <table class="mp-table mp-compare-table">
           <thead><tr><td></td><th scope="col" class="is-cur-head">Z-Image Turbo</th><th scope="col"><a href="/models/flux-2-pro">FLUX.2 Pro</a></th><th scope="col"><a href="/models/seedream-5-0-lite">Seedream 5.0 Lite</a></th></tr></thead>
-          <tbody><tr><th scope="row">AA 文生图榜</th><td class="is-cur">第 80 · 935</td><td>第 55 · 1,002</td><td class="is-best">第 51 · 1,017</td></tr><tr><th scope="row">最多参考</th><td class="is-cur">—</td><td>8 张</td><td class="is-best">14 张</td></tr><tr><th scope="row">最高清晰度</th><td class="is-cur is-best">2K</td><td class="is-best">2K</td><td>—</td></tr></tbody>
+          <tbody><tr><th scope="row">AA 文生<wbr>图<wbr>榜</th><td class="is-cur">第 80 · 935</td><td>第 55 · 1,002</td><td class="is-best">第 51 · 1,017</td></tr><tr><th scope="row">最多<wbr>参考</th><td class="is-cur">—</td><td>8 张</td><td class="is-best">14 张</td></tr><tr><th scope="row">最高<wbr>清晰度</th><td class="is-cur is-best">2K</td><td class="is-best">2K</td><td>—</td></tr></tbody>
         </table>
       </div>
       
@@ -640,18 +640,18 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   
   <div class="mp-two-col">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
-      <ul class="mp-tips-list"><li><span class="mp-tip-lead">描述要具体，别怕长</span><span class="mp-tip-desc">官方展示素材里，细节描述越具体，出图效果越稳定。</span></li><li><span class="mp-tip-lead">双语文字直接写进提示词</span><span class="mp-tip-desc">要出现的中文或英文文字原样写进去，这是它的强项。</span></li><li><span class="mp-tip-lead">风格关键词要点名</span><span class="mp-tip-desc">想要照片感就写摄影相关描述，想要二次元/插画就明确风格词，官方展示覆盖了从写实到二次元的多种风格。</span></li><li><span class="mp-tip-lead">精细控制负面元素建议换成基础版</span><span class="mp-tip-desc">Turbo 走的是 CFG-free 蒸馏路线，负向提示词效果有限，想要精细排除某些元素效果不如基础版 Z-Image。</span></li></ul>
+      <div class="mp-sec-head"><h2 id="prompts">提示<wbr>词<wbr>怎么<wbr>写</h2></div>
+      <ul class="mp-tips-list"><li><span class="mp-tip-lead">描述<wbr>要<wbr>具体，<wbr>别怕<wbr>长</span><span class="mp-tip-desc">官方<wbr>展示<wbr>素材里，<wbr>细节<wbr>描述<wbr>越<wbr>具体，<wbr>出图<wbr>效果<wbr>越<wbr>稳定。</span></li><li><span class="mp-tip-lead">双语<wbr>文字<wbr>直接<wbr>写进<wbr>提示<wbr>词</span><span class="mp-tip-desc"><wbr>要<wbr>出现<wbr>的<wbr>中文<wbr>或<wbr>英文<wbr>文字<wbr>原样<wbr>写进去，<wbr>这<wbr>是<wbr>它的<wbr>强项。</span></li><li><span class="mp-tip-lead">风格关键词<wbr>要点名</span><span class="mp-tip-desc">想要<wbr>照片<wbr>感就<wbr>写<wbr>摄影相关<wbr>描述，<wbr>想要<wbr>二次元/<wbr>插画<wbr>就<wbr>明确<wbr>风格词，<wbr>官方<wbr>展示<wbr>覆盖<wbr>了<wbr>从<wbr>写实到<wbr>二次元<wbr>的<wbr>多种<wbr>风格。</span></li><li><span class="mp-tip-lead">精细<wbr>控制<wbr>负面元素<wbr>建议<wbr>换成基础<wbr>版</span><span class="mp-tip-desc">Turbo 走<wbr>的是 CFG-free 蒸馏<wbr>路线，<wbr>负向<wbr>提示<wbr>词<wbr>效果<wbr>有限，<wbr>想要<wbr>精细<wbr>排除<wbr>某些<wbr>元素<wbr>效果<wbr>不如<wbr>基础<wbr>版 Z-Image。</span></li></ul>
     </div>
     <div class="mp-col-stack">
       <div class="mp-prompt-card">
-  <p class="mp-prompt-title">可直接套用的提示词模板 <span class="mp-prompt-meta">· 文生图</span></p>
+  <p class="mp-prompt-title">可直接套用<wbr>的<wbr>提示<wbr>词模板 <span class="mp-prompt-meta">· 文生<wbr>图</span></p>
   <pre class="mp-prompt-code prompt-text" id="prompt-z-image-turbo-1">一张赛博朋克风格的城市夜景海报，霓虹灯招牌上的文字写着"未来市集"，
 雨后湿润的街道反射着彩色灯光，画面中央站着一个撑伞的人影，
 整体色调是紫蓝色和粉色的高对比，插画风格，细节丰富。</pre>
   <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="prompt-z-image-turbo-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+    <button class="mp-btn-copy" type="button" data-copy="prompt-z-image-turbo-1"><span class="copy-idle">复制</span><span class="copy-done"><wbr>已<wbr>复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里<wbr>打开</a>
   </div>
 </div>
       
@@ -662,47 +662,47 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="mp-two-col">
     <article class="mp-price-col" data-model-price-table data-checked="2026-12-12" data-board="model.price-table">
   <div class="mp-sec-head"><h2 id="price">多少钱</h2></div>
-  <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">规格</th><th scope="col">单价（预估）</th></tr></thead><tbody><tr><th scope="row">标准生成 1K/2K</th><td>$0.01 / 张</td></tr><tr><th scope="row">开启提示词扩展 1K/2K</th><td>$0.02 / 张</td></tr></tbody></table></div>
-  <p class="mp-price-note">APIMart 公开价，预估，核对于 2026-12-12。 <a href="/tools/ai-video-cost-calculator">算一整条片子 →</a></p>
+  <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">规格</th><th scope="col">单价<wbr>（预估）</th></tr></thead><tbody><tr><th scope="row">标准生成 1K/2K</th><td>$0.01 / 张</td></tr><tr><th scope="row">开启<wbr>提示<wbr>词扩展 1K/2K</th><td>$0.02 / 张</td></tr></tbody></table></div>
+  <p class="mp-price-note">APIMart 公开<wbr>价，<wbr>预估，<wbr>核对于 2026-12-<wbr>12。 <a href="/tools/ai-video-cost-calculator">算<wbr>一<wbr>整<wbr>条片子 →</a></p>
 </article>
     <div class="mp-caution-col" data-board="model.cautions">
   <p class="mp-caution-head">要注意</p>
-  <ul class="mp-caution-list"><li>为了速度牺牲了多样性和可微调性：官方模型库表格把 Turbo 的 Fine-Tunability 标为"N/A"（不适合微调），同一提示词的出图变化也比基础版小。</li><li>改图能力是独立的 Z-Image-Edit 变体，Turbo 本身主要面向文生图。</li><li>Turbo 走 CFG-free 路线，guidance scale 固定为 0，负向提示词的控制力不如基础版 Z-Image。</li></ul>
+  <ul class="mp-caution-list"><li>为了<wbr>速度<wbr>牺牲<wbr>了<wbr>多样<wbr>性<wbr>和<wbr>可微调性：<wbr>官方<wbr>模型库表格<wbr>把 Turbo 的 Fine-Tunability 标为<wbr>"N/A"<wbr>（不适合<wbr>微调），<wbr>同一<wbr>提示<wbr>词<wbr>的<wbr>出图<wbr>变化<wbr>也<wbr>比基础<wbr>版小。</li><li>改图<wbr>能力<wbr>是<wbr>独立<wbr>的 Z-Image-Edit 变体，<wbr>Turbo 本身主要面向<wbr>文生<wbr>图。</li><li>Turbo 走 CFG-free 路线，<wbr>guidance scale 固定为 0，<wbr>负向<wbr>提示<wbr>词<wbr>的<wbr>控制力<wbr>不如基础<wbr>版 Z-Image。</li></ul>
 </div>
   </div>
 </section>
 <section class="mp-sec" aria-labelledby="details" data-board="model.details">
   
   <details class="mp-details-box">
-    <summary><span id="details">详细介绍（完整参数表与使用说明）</span></summary>
+    <summary><span id="details">详细介绍<wbr>（完整<wbr>参数表<wbr>与<wbr>使用<wbr>说明）</span></summary>
     <div class="mp-details-body">
       <div>
-        <p class="spec-head">在 Nomi 里能用的能力</p>
-        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生图</span></dd></div><div><dt>清晰度</dt><dd><span>1K</span><span>2K</span></dd></div><div><dt>画幅</dt><dd><span>1:1</span><span>4:3</span><span>3:4</span><span>16:9</span><span>9:16</span><span>3:2</span><span>2:3</span></dd></div><div><dt>哪几家能接</dt><dd><span>APIMart</span><span>魔搭社区</span></dd></div></dl>
-        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+        <p class="spec-head">在 Nomi 里<wbr>能用<wbr>的<wbr>能力</p>
+        <dl class="spec-rows"><div><dt>能<wbr>做</dt><dd><span>文生<wbr>图</span></dd></div><div><dt>清晰度</dt><dd><span>1K</span><span>2K</span></dd></div><div><dt>画幅</dt><dd><span>1:1</span><span>4:3</span><span>3:4</span><span>16:9</span><span>9:16</span><span>3:2</span><span>2:3</span></dd></div><div><dt>哪<wbr>几家<wbr>能<wbr>接</dt><dd><span>APIMart</span><span>魔搭社区</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已<wbr>接入<wbr>的<wbr>几家<wbr>取<wbr>并集；<wbr>各家<wbr>支持<wbr>的<wbr>清晰度<wbr>和<wbr>参数<wbr>不完全<wbr>一样，<wbr>以软件<wbr>里<wbr>模型框<wbr>显示<wbr>的<wbr>为准。</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
           
-          <h2 id="新在哪">新在哪</h2>
+          <h2 id="新在哪">新<wbr>在<wbr>哪</h2>
 <ul>
-<li><strong>6B 参数、8 步就出图</strong>：蒸馏到极致速度，企业级 H800 显卡上是亚秒级推理，消费级 16GB 显存也能跑得动。</li>
-<li><strong>中英文双语文字渲染准确</strong>：文字渲染是开源图像模型的老大难问题，官方展示里这块明显改善。</li>
-<li><strong>跑分成绩亮眼</strong>：根据 Z-Image 官方仓库 2025-12-08 的更新，在 Artificial Analysis 文生图榜单上综合排名第 8，是开源模型里的第一名。</li>
-<li><strong>Single-Stream DiT 架构</strong>：文本、视觉语义 token、图像 VAE token 拼成一条序列处理，参数效率比双流架构更高。</li>
+<li><strong>6B 参数、<wbr>8 步<wbr>就<wbr>出图</strong>：<wbr>蒸馏到<wbr>极致<wbr>速度，<wbr>企业<wbr>级 H800 显卡上<wbr>是<wbr>亚<wbr>秒级<wbr>推理，<wbr>消费级 16GB 显存<wbr>也能<wbr>跑得动。</li>
+<li><strong>中<wbr>英文<wbr>双<wbr>语<wbr>文字渲染<wbr>准确</strong>：<wbr>文字<wbr>渲染<wbr>是<wbr>开源<wbr>图像<wbr>模型<wbr>的<wbr>老大<wbr>难<wbr>问题，<wbr>官方<wbr>展示<wbr>里<wbr>这块<wbr>明显<wbr>改善。</li>
+<li><strong>跑分成绩亮眼</strong>：<wbr>根据 Z-Image 官方仓库 2025-12-08 的<wbr>更新，<wbr>在 Artificial Analysis 文生<wbr>图<wbr>榜单<wbr>上<wbr>综合<wbr>排名<wbr>第 8，<wbr>是<wbr>开源<wbr>模型里<wbr>的<wbr>第一<wbr>名。</li>
+<li><strong>Single-Stream DiT 架构</strong>：<wbr>文本、<wbr>视觉语义 token、<wbr>图像 VAE token 拼成<wbr>一条<wbr>序列<wbr>处理，<wbr>参数<wbr>效率<wbr>比双流<wbr>架构<wbr>更高。</li>
 </ul>
-<h2 id="适合做什么">适合做什么</h2>
+<h2 id="适合做什么">适合<wbr>做<wbr>什么</h2>
 <ul>
-<li>想要接近顶尖效果、但要求出图快、部署成本低的交互式产品。</li>
-<li>消费级显卡（16GB 显存内）本地部署的场景。</li>
-<li>中英文文字混排的海报、社交媒体配图。</li>
+<li>想要<wbr>接近顶尖<wbr>效果、<wbr>但<wbr>要求<wbr>出<wbr>图快、<wbr>部署<wbr>成本<wbr>低<wbr>的<wbr>交互<wbr>式<wbr>产品。</li>
+<li>消费级显卡<wbr>（16GB 显存内）<wbr>本地<wbr>部署<wbr>的<wbr>场景。</li>
+<li>中<wbr>英文<wbr>文字<wbr>混排<wbr>的<wbr>海报、<wbr>社交<wbr>媒体<wbr>配图。</li>
 </ul>
-<h2 id="提示词要点">提示词要点</h2>
+<h2 id="提示词要点">提示<wbr>词<wbr>要点</h2>
 <ul>
-<li><strong>描述要具体，别怕长</strong>：官方展示素材里，细节描述越具体，出图效果越稳定。</li>
-<li><strong>双语文字直接写进提示词</strong>：要出现的中文或英文文字原样写进去，这是它的强项。</li>
-<li><strong>风格关键词要点名</strong>：想要照片感就写摄影相关描述，想要二次元/插画就明确风格词，官方展示覆盖了从写实到二次元的多种风格。</li>
-<li><strong>精细控制负面元素建议换成基础版</strong>：Turbo 走的是 CFG-free 蒸馏路线，负向提示词效果有限，想要精细排除某些元素效果不如基础版 Z-Image。</li>
+<li><strong>描述<wbr>要<wbr>具体，<wbr>别怕<wbr>长</strong>：<wbr>官方<wbr>展示<wbr>素材里，<wbr>细节<wbr>描述<wbr>越<wbr>具体，<wbr>出图<wbr>效果<wbr>越<wbr>稳定。</li>
+<li><strong>双语<wbr>文字<wbr>直接<wbr>写进<wbr>提示<wbr>词</strong>：<wbr>要<wbr>出现<wbr>的<wbr>中文<wbr>或<wbr>英文<wbr>文字<wbr>原样<wbr>写进去，<wbr>这<wbr>是<wbr>它的<wbr>强项。</li>
+<li><strong>风格关键词<wbr>要点名</strong>：<wbr>想要<wbr>照片<wbr>感就<wbr>写<wbr>摄影相关<wbr>描述，<wbr>想要<wbr>二次元/<wbr>插画<wbr>就<wbr>明确<wbr>风格词，<wbr>官方<wbr>展示<wbr>覆盖<wbr>了<wbr>从<wbr>写实到<wbr>二次元<wbr>的<wbr>多种<wbr>风格。</li>
+<li><strong>精细<wbr>控制<wbr>负面元素<wbr>建议<wbr>换成基础<wbr>版</strong>：<wbr>Turbo 走<wbr>的是 CFG-free 蒸馏<wbr>路线，<wbr>负向<wbr>提示<wbr>词<wbr>效果<wbr>有限，<wbr>想要<wbr>精细<wbr>排除<wbr>某些<wbr>元素<wbr>效果<wbr>不如<wbr>基础<wbr>版 Z-Image。</li>
 </ul>
 <pre><code class="language-text">一张赛博朋克风格的城市夜景海报，霓虹灯招牌上的文字写着&quot;未来市集&quot;，
 雨后湿润的街道反射着彩色灯光，画面中央站着一个撑伞的人影，
@@ -710,9 +710,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </code></pre>
 <h2 id="已知限制">已知限制</h2>
 <ul>
-<li>为了速度牺牲了多样性和可微调性：官方模型库表格把 Turbo 的 Fine-Tunability 标为&quot;N/A&quot;（不适合微调），同一提示词的出图变化也比基础版小。</li>
-<li>改图能力是独立的 Z-Image-Edit 变体，Turbo 本身主要面向文生图。</li>
-<li>Turbo 走 CFG-free 路线，guidance scale 固定为 0，负向提示词的控制力不如基础版 Z-Image。</li>
+<li>为了<wbr>速度<wbr>牺牲<wbr>了<wbr>多样<wbr>性<wbr>和<wbr>可微调性：<wbr>官方<wbr>模型库表格<wbr>把 Turbo 的 Fine-Tunability 标为<wbr>&quot;N/A&quot;<wbr>（不适合<wbr>微调），<wbr>同一<wbr>提示<wbr>词<wbr>的<wbr>出图<wbr>变化<wbr>也<wbr>比基础<wbr>版小。</li>
+<li>改图<wbr>能力<wbr>是<wbr>独立<wbr>的 Z-Image-Edit 变体，<wbr>Turbo 本身主要面向<wbr>文生<wbr>图。</li>
+<li>Turbo 走 CFG-free 路线，<wbr>guidance scale 固定为 0，<wbr>负向<wbr>提示<wbr>词<wbr>的<wbr>控制力<wbr>不如基础<wbr>版 Z-Image。</li>
 </ul>
 
         </article>
@@ -724,8 +724,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
   <div class="mp-band-inner">
     <div class="mp-band-copy">
-      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里用 Z-Image Turbo 做一条片子</h2>
-      <p class="mp-band-sub">下载 → 填 APIMart Key → 在画布里选 Z-Image Turbo。开源，不收订阅费。</p>
+      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里<wbr>用 Z-Image Turbo 做<wbr>一条<wbr>片子</h2>
+      <p class="mp-band-sub">下载 → 填 APIMart Key → 在<wbr>画布<wbr>里<wbr>选 Z-Image Turbo。<wbr>开源，<wbr>不收订阅费。</p>
     </div>
     <div class="mp-band-actions">
       <a class="mp-pill is-primary" data-download-nomi href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 macOS 版</a>
@@ -733,10 +733,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://github.com/Tongyi-MAI/Z-Image" target="_blank" rel="noreferrer">Tongyi-MAI/Z-Image 官方仓库（GitHub README，含版本记录）</a> · <a href="https://huggingface.co/Tongyi-MAI/Z-Image-Turbo" target="_blank" rel="noreferrer">Tongyi-MAI/Z-Image-Turbo 模型卡（Hugging Face）</a> · <a href="https://apimart.ai/zh/model/z-image-turbo" target="_blank" rel="noreferrer">APIMart 模型价格页</a> · <a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">AA-Image-T2I v2.1</a> · <a href="https://github.com/tiktomato/awesome-z-image-prompts" target="_blank" rel="noreferrer">tiktomato/awesome-z-image-prompts</a> · 各作品原帖。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处<wbr>（核对于 2026-12-12）：<a href="https://github.com/Tongyi-MAI/Z-Image" target="_blank" rel="noreferrer"><wbr>Tongyi-MAI/Z-Image 官方仓库<wbr>（GitHub README，<wbr>含<wbr>版本<wbr>记录）</a> · <a href="https://huggingface.co/Tongyi-MAI/Z-Image-Turbo" target="_blank" rel="noreferrer">Tongyi-MAI/Z-Image-Turbo 模型卡<wbr>（Hugging Face）</a> · <a href="https://apimart.ai/zh/model/z-image-turbo" target="_blank" rel="noreferrer">APIMart 模型<wbr>价格页</a> · <a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">AA-Image-T2I v2.1</a> · <a href="https://github.com/tiktomato/awesome-z-image-prompts" target="_blank" rel="noreferrer">tiktomato/awesome-z-image-prompts</a> · 各作品原帖。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
-  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>
+  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费<wbr>下载</a>
   <a class="mp-phone-gh" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
 </div>
 </main>
@@ -746,12 +746,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -763,23 +763,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

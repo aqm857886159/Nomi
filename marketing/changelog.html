@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -580,14 +580,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </style>
 </head>
 <body class="page-changelog">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
@@ -595,7 +595,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/changelog" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -603,13 +603,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <main id="main">
 <section class="cl-hero">
   <div class="wrap">
-    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><span aria-current="page">更新日志</span></li></ol></nav>
-    <h1 class="display cl-title" data-board="changelog.hero">每一版改了什么。</h1>
-    <p class="lede">写给创作者看的说明：改了哪里、为什么改、老用户升级后哪里不一样。装好 Nomi 后，有新版会在应用里提示。</p>
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><span aria-current="page">更新<wbr>日志</span></li></ol></nav>
+    <h1 class="display cl-title" data-board="changelog.hero">每一<wbr>版<wbr>改了<wbr>什么。</h1>
+    <p class="lede">写给<wbr>创作<wbr>者<wbr>看<wbr>的<wbr>说明：<wbr>改了<wbr>哪里、<wbr>为什么<wbr>改、<wbr>老用户<wbr>升级后哪里<wbr>不<wbr>一样。<wbr>装好 Nomi 后，<wbr>有新版会<wbr>在<wbr>应用<wbr>里<wbr>提示。</p>
     <div class="cl-layout">
       <nav class="cl-index" aria-label="版本导航" data-board="changelog.version-index">
         <a class="cl-index-link is-current" href="#release-v0-25-0">v0.25.0</a><a class="cl-index-link" href="#release-v0-24-1">v0.24.1</a><a class="cl-index-link" href="#release-v0-24-0">v0.24.0</a><a class="cl-index-link" href="#release-v0-23-2">v0.23.2</a><a class="cl-index-link" href="#release-v0-23-1">v0.23.1</a><a class="cl-index-link" href="#release-v0-23-0">v0.23.0</a><a class="cl-index-link" href="#release-v0-22-5">v0.22.5</a><a class="cl-index-link" href="#release-v0-22-4">v0.22.4</a>
-        <a class="cl-index-more" href="#earlier-releases">更早 29 个版本 →</a>
+        <a class="cl-index-more" href="#earlier-releases">更早 29 个<wbr>版本 →</a>
       </nav>
       <div class="cl-feed" data-board="changelog.cards">
         <article class="cl-card" id="release-v0-25-0" data-board="changelog.latest-card">
@@ -618,11 +618,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <time class="cl-date" datetime="2026-12-11">2026-12-11</time>
     <span class="cl-badge" data-board="changelog.latest-badge">最新</span>
   </div>
-  <h2>一个账户几步接好模型，发送键先看约价，画布能拍样片和拆图层</h2>
-  <ul class="cl-points"><li><span class="cl-point-head">一个 APIMart 账户几步接通全套模型</span>：第一次打开还没有项目和模型时，项目库首屏直接给出接入主卡。</li><li><span class="cl-point-head">样片模式</span>：视频模型菜单在 Seedance 2.5 下方新增「Seedance 2.5（样片模式）」，先花少量积分出一条 480p 样片看动作和构图。</li><li><span class="cl-point-head">付费确认拆成对话里的镜头行与输入框上方一条确认栏</span>：Agent 起草好一批镜头请你确认时，镜头在对话里一行一个排开（超过 4 个折成「还有 N 个镜头」），点哪一行就定位到画布那张卡、悬停高亮对应节点、行尾可单独移掉。</li><li><span class="cl-point-head">44px 顶栏配 36px 右侧动作组，48/38px 六姿态 Nomi 形象同屏唯一且画布默认右侧停靠</span>：全应用顶栏升至 44px（macOS 红绿灯垂直居中），右侧「任务中心、浏览器、设置」收进统一的 36px 纸面动作组，最右紧邻 36×36px 线性侧栏开关。</li></ul>
+  <h2>一个<wbr>账户<wbr>几步<wbr>接好<wbr>模型，<wbr>发送<wbr>键先看约价，<wbr>画布能<wbr>拍样<wbr>片<wbr>和<wbr>拆图<wbr>层</h2>
+  <ul class="cl-points"><li><span class="cl-point-head">一个 APIMart 账户<wbr>几步<wbr>接通<wbr>全套<wbr>模型</span>：<wbr>第一次<wbr>打开<wbr>还<wbr>没有<wbr>项目<wbr>和<wbr>模型<wbr>时，<wbr>项目库<wbr>首屏直接给<wbr>出<wbr>接入主卡。</li><li><span class="cl-point-head">样<wbr>片<wbr>模式</span>：<wbr>视频模型菜单<wbr>在 Seedance 2.5 下方新增「Seedance 2.5<wbr>（样<wbr>片<wbr>模式）<wbr>」，<wbr>先<wbr>花少量<wbr>积分出<wbr>一条 480p 样<wbr>片<wbr>看动作<wbr>和<wbr>构图。</li><li><span class="cl-point-head">付费<wbr>确认拆<wbr>成<wbr>对话里<wbr>的<wbr>镜头<wbr>行<wbr>与<wbr>输入框上方<wbr>一条<wbr>确认栏</span>：<wbr>Agent 起草好<wbr>一批<wbr>镜头<wbr>请<wbr>你<wbr>确认<wbr>时，<wbr>镜头<wbr>在<wbr>对话<wbr>里<wbr>一行<wbr>一个<wbr>排开<wbr>（超过 4 个<wbr>折成「<wbr>还有 N 个<wbr>镜头<wbr>」），<wbr>点哪一行<wbr>就定位<wbr>到<wbr>画布<wbr>那张卡、<wbr>悬停<wbr>高亮<wbr>对应节点、<wbr>行尾<wbr>可单独<wbr>移掉。</li><li><span class="cl-point-head">44px 顶栏配 36px 右侧动作组，<wbr>48/38px 六姿态 Nomi 形象<wbr>同屏唯一<wbr>且<wbr>画布<wbr>默认右侧<wbr>停靠</span>：<wbr>全应用<wbr>顶栏升至 44px<wbr>（macOS 红绿灯垂直居中），<wbr>右侧「任务<wbr>中心、<wbr>浏览器、<wbr>设置」<wbr>收进<wbr>统一<wbr>的 36px 纸面动作组，<wbr>最右紧邻 36<wbr>×<wbr>36px 线性侧栏<wbr>开关。</li></ul>
   <div class="cl-card-links" data-board="changelog.card-links">
-    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.25.0.md" target="_blank" rel="noreferrer">看这一版完整说明 →</a>
-    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.25.0" target="_blank" rel="noreferrer">GitHub 发布页 ↗</a>
+    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.25.0.md" target="_blank" rel="noreferrer">看<wbr>这<wbr>一<wbr>版<wbr>完整<wbr>说明 →</a>
+    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.25.0" target="_blank" rel="noreferrer">GitHub 发布<wbr>页 ↗</a>
   </div>
 </article>
 <article class="cl-card" id="release-v0-24-1">
@@ -631,11 +631,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <time class="cl-date" datetime="2026-11-06">2026-11-06</time>
     
   </div>
-  <h2>生成出错不再卡死，保存、安装和卡顿一起修</h2>
-  <ul class="cl-points"><li><span class="cl-point-head">批量生成出错不再锁死整张表</span>：一批里有几镜结果不明（报错了，或者服务商的回复在路上丢了）时，以前整张表卡在「生成中」，重启也不行。</li><li><span class="cl-point-head">中转站的视频模型接得上</span>：让 Agent 照文档接入的中转视频模型，参数、需要几张图、请求发到哪，一次登记完整，不用再手动设置；服务商已经收下的视频，能直接取回成品文件。</li><li><span class="cl-point-head">项目不再一直存不上</span>：新建还没起名的人物卡、清空人物名字、把整片画幅切回「默认」，以前会让整个项目反复保存失败。现在这些都能正常保存；真的存不上时，会说清是没有权限、文件被别的程序占用、磁盘满了，还是别的原因。</li><li><span class="cl-point-head">大画布缩小后不再缺图</span>：缩到很小、一屏几十张图时，图片不再轮流消失，编组底色也不会整块不画。</li></ul>
+  <h2>生成出错<wbr>不再<wbr>卡死，<wbr>保存、<wbr>安装<wbr>和<wbr>卡顿<wbr>一起<wbr>修</h2>
+  <ul class="cl-points"><li><span class="cl-point-head">批量<wbr>生成出错<wbr>不再<wbr>锁死整张表</span>：<wbr>一批<wbr>里<wbr>有<wbr>几镜<wbr>结果<wbr>不明<wbr>（报错<wbr>了，<wbr>或者<wbr>服务<wbr>商<wbr>的<wbr>回复<wbr>在<wbr>路上<wbr>丢<wbr>了）<wbr>时，<wbr>以前<wbr>整张表卡<wbr>在<wbr>「生成<wbr>中<wbr>」，<wbr>重启<wbr>也不行。</li><li><span class="cl-point-head">中<wbr>转站<wbr>的<wbr>视频<wbr>模型<wbr>接得<wbr>上</span>：<wbr>让 Agent 照文档<wbr>接入<wbr>的<wbr>中<wbr>转视频<wbr>模型，<wbr>参数、<wbr>需要<wbr>几张<wbr>图、<wbr>请求<wbr>发到<wbr>哪，<wbr>一次<wbr>登记<wbr>完整，<wbr>不用<wbr>再<wbr>手动<wbr>设置；<wbr>服务<wbr>商<wbr>已经<wbr>收下<wbr>的<wbr>视频，<wbr>能<wbr>直接<wbr>取回<wbr>成品<wbr>文件。</li><li><span class="cl-point-head">项目不再<wbr>一直<wbr>存不上</span>：<wbr>新建<wbr>还没<wbr>起名<wbr>的<wbr>人物卡、<wbr>清空<wbr>人物<wbr>名字、<wbr>把<wbr>整片<wbr>画幅切回「<wbr>默认」，<wbr>以前<wbr>会<wbr>让<wbr>整个<wbr>项目反复<wbr>保存<wbr>失败。<wbr>现在<wbr>这些<wbr>都能<wbr>正常<wbr>保存；<wbr>真的<wbr>存不上<wbr>时，<wbr>会说<wbr>清是<wbr>没有<wbr>权限、<wbr>文件<wbr>被<wbr>别的<wbr>程序<wbr>占用、<wbr>磁盘满了，<wbr>还是<wbr>别的<wbr>原因。</li><li><span class="cl-point-head">大画布缩小后<wbr>不再<wbr>缺图</span>：<wbr>缩到<wbr>很小、<wbr>一屏<wbr>几十张<wbr>图<wbr>时，<wbr>图片<wbr>不再<wbr>轮流<wbr>消失，<wbr>编组<wbr>底色<wbr>也不会<wbr>整块<wbr>不画。</li></ul>
   <div class="cl-card-links" data-board="changelog.card-links">
-    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.24.1.md" target="_blank" rel="noreferrer">看这一版完整说明 →</a>
-    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.24.1" target="_blank" rel="noreferrer">GitHub 发布页 ↗</a>
+    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.24.1.md" target="_blank" rel="noreferrer">看<wbr>这<wbr>一<wbr>版<wbr>完整<wbr>说明 →</a>
+    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.24.1" target="_blank" rel="noreferrer">GitHub 发布<wbr>页 ↗</a>
   </div>
 </article>
 <article class="cl-card" id="release-v0-24-0">
@@ -644,11 +644,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <time class="cl-date" datetime="2026-10-29">2026-10-29</time>
     
   </div>
-  <h2>界面换新，画布上能直接剪视频、改图、看历史版本</h2>
-  <ul class="cl-points"><li><span class="cl-point-head">顶栏合成一条</span>：左边是「项目名 ▾」，里面有最近项目、回项目库、新建项目、重命名；正中切换「创作 / 生成 / 预览」；右边是「任务」、浏览器和设置。</li><li><span class="cl-point-head">就地看历史版本</span>：节点出过 2 版以上，图片右上角有一个数字角标。点它，各版本在节点旁铺成宫格；鼠标移到某一版上，可以「设为主图」、下载或删除。设为主图可以按 Ctrl/⌘+Z 撤回。</li><li><span class="cl-point-head">权限只剩两档</span>：「请求批准」是默认档：能撤销的事直接做，要生成先停下来等你确认。「直接生成」：要生成就直接开跑；同一镜连续失败，或要做计划外的生成时，会停下来问你。从「请求批准」切到「直接生成」要先确认一次。</li><li><span class="cl-point-head">320 镜的分镜方案约半秒打开</span>：从点开到能编辑，约 14.6 秒 → 约 0.5 秒。</li></ul>
+  <h2>界面<wbr>换新，<wbr>画布<wbr>上能<wbr>直接<wbr>剪<wbr>视频、<wbr>改图、<wbr>看历史<wbr>版本</h2>
+  <ul class="cl-points"><li><span class="cl-point-head">顶栏合成<wbr>一条</span>：<wbr>左边<wbr>是<wbr>「项目名 ▾」，<wbr>里面<wbr>有<wbr>最近<wbr>项目、<wbr>回项目库、<wbr>新建项目、<wbr>重命名；<wbr>正中<wbr>切换<wbr>「<wbr>创作 / 生成 / 预览」；<wbr>右边<wbr>是<wbr>「任务」、<wbr>浏览器<wbr>和<wbr>设置。</li><li><span class="cl-point-head">就<wbr>地<wbr>看历史<wbr>版本</span>：<wbr>节点出过 2 版以上，<wbr>图片<wbr>右上角<wbr>有<wbr>一个<wbr>数字<wbr>角标。<wbr>点<wbr>它，<wbr>各<wbr>版本<wbr>在<wbr>节点<wbr>旁铺成宫格；<wbr>鼠标<wbr>移到<wbr>某一<wbr>版<wbr>上，<wbr>可以<wbr>「设为<wbr>主图<wbr>」、<wbr>下载<wbr>或<wbr>删除。<wbr>设为<wbr>主图<wbr>可以<wbr>按 Ctrl/⌘+Z 撤回。</li><li><span class="cl-point-head">权限<wbr>只剩<wbr>两档</span>：<wbr>「<wbr>请求<wbr>批准」<wbr>是<wbr>默认档：<wbr>能<wbr>撤销<wbr>的<wbr>事<wbr>直接做，<wbr>要生成先<wbr>停下<wbr>来<wbr>等<wbr>你<wbr>确认。<wbr>「直接生成」：<wbr>要<wbr>生成<wbr>就<wbr>直接<wbr>开跑；<wbr>同一镜<wbr>连续<wbr>失败，<wbr>或<wbr>要<wbr>做<wbr>计划外<wbr>的<wbr>生成<wbr>时，<wbr>会<wbr>停下<wbr>来<wbr>问<wbr>你。<wbr>从<wbr>「<wbr>请求<wbr>批准<wbr>」切到<wbr>「直接生成」要<wbr>先<wbr>确认<wbr>一次。</li><li><span class="cl-point-head">320 镜<wbr>的<wbr>分镜<wbr>方案约<wbr>半秒<wbr>打开</span>：<wbr>从<wbr>点<wbr>开到<wbr>能<wbr>编辑，<wbr>约 14.6 秒 → 约 0.5 秒。</li></ul>
   <div class="cl-card-links" data-board="changelog.card-links">
-    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.24.0.md" target="_blank" rel="noreferrer">看这一版完整说明 →</a>
-    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.24.0" target="_blank" rel="noreferrer">GitHub 发布页 ↗</a>
+    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.24.0.md" target="_blank" rel="noreferrer">看<wbr>这<wbr>一<wbr>版<wbr>完整<wbr>说明 →</a>
+    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.24.0" target="_blank" rel="noreferrer">GitHub 发布<wbr>页 ↗</a>
   </div>
 </article>
 <article class="cl-card" id="release-v0-23-2">
@@ -657,11 +657,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <time class="cl-date" datetime="2026-10-18">2026-10-18</time>
     
   </div>
-  <h2>做好的视频能取回了，Agent 生成视频更稳</h2>
-  <ul class="cl-points"><li><span class="cl-point-head">做好的视频能取回了</span>：以前视频在服务商那边已经出片，Nomi 却停在「任务可能已在上游完成」，点重新拉取也没用。现在会正确读到结果、落到节点上，不会再把提示里带回来的参考图当成结果。</li><li><span class="cl-point-head">取不回时说清卡在哪一步</span>：查询失败、服务商说法对不上、拿到的文件类型不对，现在都会写明是哪一步出的问题和最后一次的原话，不再只给一句笼统的话。</li><li><span class="cl-point-head">「重新取回」只查结果，不会再扣一次钱</span>：它只去问服务商要已经做好的结果，不会重新提交任务。</li><li><span class="cl-point-head">文件类型不对不会混进素材</span>：存进项目前会按这个任务该出的类型（图片或视频）核对一遍，对不上就不收。</li></ul>
+  <h2>做好<wbr>的<wbr>视频<wbr>能<wbr>取回<wbr>了，<wbr>Agent 生成视频<wbr>更<wbr>稳</h2>
+  <ul class="cl-points"><li><span class="cl-point-head">做好<wbr>的<wbr>视频<wbr>能<wbr>取回<wbr>了</span>：<wbr>以前<wbr>视频<wbr>在<wbr>服务<wbr>商<wbr>那边<wbr>已经<wbr>出片，<wbr>Nomi 却<wbr>停在<wbr>「任务<wbr>可能<wbr>已<wbr>在<wbr>上游完成」，<wbr>点<wbr>重新<wbr>拉取<wbr>也没用。<wbr>现在<wbr>会<wbr>正确读到<wbr>结果、<wbr>落到<wbr>节点<wbr>上，<wbr>不会<wbr>再把<wbr>提示<wbr>里<wbr>带回来<wbr>的<wbr>参考<wbr>图<wbr>当成<wbr>结果。</li><li><span class="cl-point-head">取<wbr>不回时<wbr>说<wbr>清卡<wbr>在<wbr>哪一步</span>：<wbr>查询<wbr>失败、<wbr>服务<wbr>商<wbr>说法<wbr>对<wbr>不上、<wbr>拿到<wbr>的<wbr>文件<wbr>类型<wbr>不对，<wbr>现在<wbr>都会<wbr>写明<wbr>是<wbr>哪一步<wbr>出<wbr>的<wbr>问题<wbr>和<wbr>最后<wbr>一次<wbr>的<wbr>原话，<wbr>不再<wbr>只给<wbr>一句<wbr>笼统<wbr>的话。</li><li><span class="cl-point-head">「<wbr>重新<wbr>取回」<wbr>只查<wbr>结果，<wbr>不会<wbr>再<wbr>扣<wbr>一次<wbr>钱</span>：<wbr>它<wbr>只去<wbr>问服务<wbr>商要<wbr>已经<wbr>做好<wbr>的<wbr>结果，<wbr>不会<wbr>重新<wbr>提交<wbr>任务。</li><li><span class="cl-point-head">文件<wbr>类型<wbr>不对<wbr>不会<wbr>混进<wbr>素材</span>：<wbr>存进项目前<wbr>会<wbr>按<wbr>这个<wbr>任务<wbr>该<wbr>出<wbr>的<wbr>类型<wbr>（图片<wbr>或<wbr>视频）<wbr>核对<wbr>一遍，<wbr>对<wbr>不上<wbr>就不收。</li></ul>
   <div class="cl-card-links" data-board="changelog.card-links">
-    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.23.2.md" target="_blank" rel="noreferrer">看这一版完整说明 →</a>
-    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.23.2" target="_blank" rel="noreferrer">GitHub 发布页 ↗</a>
+    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.23.2.md" target="_blank" rel="noreferrer">看<wbr>这<wbr>一<wbr>版<wbr>完整<wbr>说明 →</a>
+    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.23.2" target="_blank" rel="noreferrer">GitHub 发布<wbr>页 ↗</a>
   </div>
 </article>
 <article class="cl-card" id="release-v0-23-1">
@@ -670,11 +670,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <time class="cl-date" datetime="2026-10-08">2026-10-08</time>
     
   </div>
-  <h2>Mac 升级与退出热修</h2>
-  <ul class="cl-points"><li><span class="cl-point-head">安装更新后项目打不开</span>：点「安装更新」时，如果退出过程被打断，之前可能出现「项目恢复失败」，之后所有项目都进不去。</li><li><span class="cl-point-head">旧版 Agent 记录拖住项目</span>：从 0.22.5 升上来后，某些项目里的旧格式 Agent 回执以前会让整个项目打不开。现在会自动迁移旧格式；确实读不出的那一份会移到隔离位置，项目照常打开。</li><li><span class="cl-point-head">点「退出」没反应</span>：以前有后台任务没及时停下时，点退出（包括 Dock 和菜单栏）会被吞掉，只能强制退出。现在退出最多等几秒，超时就直接结束。</li></ul>
+  <h2>Mac 升级<wbr>与<wbr>退出<wbr>热<wbr>修</h2>
+  <ul class="cl-points"><li><span class="cl-point-head">安装<wbr>更新<wbr>后项目<wbr>打不开</span>：<wbr>点「<wbr>安装<wbr>更新<wbr>」<wbr>时，<wbr>如果<wbr>退出<wbr>过程<wbr>被打断，<wbr>之前<wbr>可能<wbr>出现<wbr>「项目恢复<wbr>失败」，<wbr>之后<wbr>所有<wbr>项目<wbr>都<wbr>进<wbr>不去。</li><li><span class="cl-point-head">旧版 Agent 记录<wbr>拖住<wbr>项目</span>：<wbr>从 0.22.5 升上来<wbr>后，<wbr>某些<wbr>项目里<wbr>的<wbr>旧格式 Agent 回执<wbr>以前<wbr>会<wbr>让<wbr>整个<wbr>项目<wbr>打不开。<wbr>现在<wbr>会<wbr>自动迁移<wbr>旧<wbr>格式；<wbr>确实<wbr>读<wbr>不出<wbr>的<wbr>那<wbr>一份<wbr>会<wbr>移到<wbr>隔离位置，<wbr>项目<wbr>照常<wbr>打开。</li><li><span class="cl-point-head">点<wbr>「<wbr>退出<wbr>」没<wbr>反应</span>：<wbr>以前<wbr>有<wbr>后台<wbr>任务<wbr>没<wbr>及时<wbr>停下<wbr>时，<wbr>点<wbr>退出<wbr>（包括 Dock 和<wbr>菜单栏）<wbr>会<wbr>被<wbr>吞掉，<wbr>只能<wbr>强制<wbr>退出。<wbr>现在<wbr>退出<wbr>最多<wbr>等<wbr>几秒，<wbr>超时<wbr>就<wbr>直接<wbr>结束。</li></ul>
   <div class="cl-card-links" data-board="changelog.card-links">
-    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.23.1.md" target="_blank" rel="noreferrer">看这一版完整说明 →</a>
-    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.23.1" target="_blank" rel="noreferrer">GitHub 发布页 ↗</a>
+    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.23.1.md" target="_blank" rel="noreferrer">看<wbr>这<wbr>一<wbr>版<wbr>完整<wbr>说明 →</a>
+    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.23.1" target="_blank" rel="noreferrer">GitHub 发布<wbr>页 ↗</a>
   </div>
 </article>
 <article class="cl-card" id="release-v0-23-0">
@@ -683,11 +683,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <time class="cl-date" datetime="2026-10-03">2026-10-03</time>
     
   </div>
-  <h2>逐张确认，说到做到</h2>
-  <ul class="cl-points"><li><span class="cl-point-head">每张单独决定</span>：Agent 一次要生成几张时，确认卡上每张都可以选「生成这张」或「去掉这张」，也可以一键「生成剩下 N 张」。底部写「N 张 · 合计」。</li><li>请求发出去以后连接断了，不再自动重发。 这时 Nomi 不知道服务商有没有收下，节点上会写「这一镜可能已被服务商收下，结果没法确认」，请你先去服务商后台看一眼。确认没有这一笔，再点「我核对过了，重新生成」。</li><li>APIMart 改成国内接口地址后，带参考图生成时，参考图也会走你填的地址。 以前参考图上传固定走国际域名，不翻墙就传不上去，带参考图的生成会失败。</li><li>画布上单点生成时，切到别的项目再切回来，节点还显示「生成中」。 以前这时节点会显示成空闲，底栏还会冒出「生成全部」，点下去会再提交一次。</li></ul>
+  <h2>逐张<wbr>确认，<wbr>说到<wbr>做到</h2>
+  <ul class="cl-points"><li><span class="cl-point-head">每张<wbr>单独<wbr>决定</span>：<wbr>Agent 一次<wbr>要<wbr>生成<wbr>几张<wbr>时，<wbr>确认卡<wbr>上<wbr>每张<wbr>都可以<wbr>选「<wbr>生成<wbr>这<wbr>张」<wbr>或<wbr>「去掉<wbr>这<wbr>张」，<wbr>也可以<wbr>一键<wbr>「生成剩下 N 张」。<wbr>底部<wbr>写「N 张 · 合计」。</li><li>请求<wbr>发出<wbr>去<wbr>以后<wbr>连接断<wbr>了，<wbr>不再<wbr>自动<wbr>重发。 这时 Nomi 不知道<wbr>服务<wbr>商有<wbr>没有<wbr>收下，<wbr>节点<wbr>上<wbr>会<wbr>写「<wbr>这<wbr>一镜<wbr>可能<wbr>已<wbr>被<wbr>服务<wbr>商<wbr>收下，<wbr>结果<wbr>没法<wbr>确认」，<wbr>请<wbr>你<wbr>先去<wbr>服务<wbr>商后台<wbr>看<wbr>一眼。<wbr>确认<wbr>没有<wbr>这<wbr>一笔，<wbr>再点<wbr>「<wbr>我<wbr>核对<wbr>过<wbr>了，<wbr>重新<wbr>生成」。</li><li>APIMart 改成国内<wbr>接口<wbr>地址<wbr>后，<wbr>带<wbr>参考图<wbr>生成<wbr>时，<wbr>参考图<wbr>也会<wbr>走<wbr>你<wbr>填<wbr>的<wbr>地址。 以前<wbr>参考图<wbr>上传<wbr>固定<wbr>走国际<wbr>域名，<wbr>不翻墙<wbr>就<wbr>传不上去，<wbr>带参考图<wbr>的<wbr>生成<wbr>会<wbr>失败。</li><li>画布上<wbr>单点<wbr>生成<wbr>时，<wbr>切到<wbr>别的<wbr>项目<wbr>再<wbr>切<wbr>回来，<wbr>节点<wbr>还<wbr>显示<wbr>「生成<wbr>中」。 以前<wbr>这时<wbr>节点会<wbr>显示<wbr>成空闲，<wbr>底栏<wbr>还会<wbr>冒出「生成全部」，<wbr>点<wbr>下去<wbr>会<wbr>再<wbr>提交<wbr>一次。</li></ul>
   <div class="cl-card-links" data-board="changelog.card-links">
-    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.23.0.md" target="_blank" rel="noreferrer">看这一版完整说明 →</a>
-    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.23.0" target="_blank" rel="noreferrer">GitHub 发布页 ↗</a>
+    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.23.0.md" target="_blank" rel="noreferrer">看<wbr>这<wbr>一<wbr>版<wbr>完整<wbr>说明 →</a>
+    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.23.0" target="_blank" rel="noreferrer">GitHub 发布<wbr>页 ↗</a>
   </div>
 </article>
 <article class="cl-card" id="release-v0-22-5">
@@ -696,11 +696,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <time class="cl-date" datetime="2026-09-30">2026-09-30</time>
     
   </div>
-  <h2>APIMart 可以改成国内接口地址</h2>
-  <ul class="cl-points"><li><span class="cl-point-head">APIMart 改不了接口地址</span>：新电脑上把 APIMart 改成国内地址时，保存会报一句英文错误，不会翻墙的用户就用不了。</li><li><span class="cl-point-head">做过「自检」之后 Agent 生成不了</span>：在 APIMart 下手动加过模型、点过「继续验证 → 自检」的话，画布能出图，让 Agent 生成却一直提示「这一步没成」。现在自己加的那个模型只影响它自己，Agent 和画布一样能用。</li></ul>
+  <h2>APIMart 可以<wbr>改成国内<wbr>接口<wbr>地址</h2>
+  <ul class="cl-points"><li><span class="cl-point-head">APIMart 改不了<wbr>接口<wbr>地址</span>：<wbr>新<wbr>电脑上<wbr>把 APIMart 改成国内<wbr>地址<wbr>时，<wbr>保存<wbr>会<wbr>报<wbr>一句<wbr>英文<wbr>错误，<wbr>不会<wbr>翻墙<wbr>的<wbr>用户<wbr>就用<wbr>不了。</li><li><span class="cl-point-head">做过<wbr>「自检」之后 Agent 生成不了</span>：<wbr>在 APIMart 下手动<wbr>加过<wbr>模型、<wbr>点过<wbr>「<wbr>继续<wbr>验证 → 自检」<wbr>的话，<wbr>画布能<wbr>出图，<wbr>让 Agent 生成却<wbr>一直<wbr>提示<wbr>「<wbr>这<wbr>一步<wbr>没<wbr>成」。<wbr>现在<wbr>自己<wbr>加<wbr>的<wbr>那个<wbr>模型<wbr>只影响<wbr>它<wbr>自己，<wbr>Agent 和<wbr>画布<wbr>一样<wbr>能用。</li></ul>
   <div class="cl-card-links" data-board="changelog.card-links">
-    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.22.5.md" target="_blank" rel="noreferrer">看这一版完整说明 →</a>
-    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.22.5" target="_blank" rel="noreferrer">GitHub 发布页 ↗</a>
+    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.22.5.md" target="_blank" rel="noreferrer">看<wbr>这<wbr>一<wbr>版<wbr>完整<wbr>说明 →</a>
+    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.22.5" target="_blank" rel="noreferrer">GitHub 发布<wbr>页 ↗</a>
   </div>
 </article>
 <article class="cl-card" id="release-v0-22-4">
@@ -709,106 +709,106 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <time class="cl-date" datetime="2026-09-28">2026-09-28</time>
     
   </div>
-  <h2>APIMart 出图落地与连接修复</h2>
-  <ul class="cl-points"><li><span class="cl-point-head">生成好的图片、视频拉不回本地</span>：部分 APIMart 模型（例如 Seedream）的异步结果，把图片或视频地址直接给成一个字符串；旧逻辑只认「地址是一个数组」这一种形态，于是取不到地址，节点一直停在「正在存到电脑上」。</li><li><span class="cl-point-head">「连不上服务商」</span>：在和 APIMart 建立加密连接的阶段，网络偶尔会把连接重置（ECONNRESET），表现为「连不上服务商，请求没发到服务商」。</li><li><span class="cl-point-head">画布卡片上的多余小字</span>：删掉了卡片上「画布改的：…」这类没有行动价值的提示；分镜表里对画布改动的采纳 / 丢弃按钮保留。</li></ul>
+  <h2>APIMart 出图落地<wbr>与<wbr>连接<wbr>修复</h2>
+  <ul class="cl-points"><li><span class="cl-point-head">生成好的<wbr>图片、<wbr>视频拉不<wbr>回本地</span>：<wbr>部分 APIMart 模型<wbr>（例如 Seedream）<wbr>的<wbr>异步<wbr>结果，<wbr>把<wbr>图片<wbr>或<wbr>视频<wbr>地址<wbr>直接<wbr>给<wbr>成<wbr>一个<wbr>字符串；<wbr>旧<wbr>逻辑只认「<wbr>地址<wbr>是<wbr>一个<wbr>数组」<wbr>这<wbr>一种<wbr>形态，<wbr>于是<wbr>取不到<wbr>地址，<wbr>节点<wbr>一直<wbr>停在<wbr>「正在<wbr>存到<wbr>电脑<wbr>上<wbr>」。</li><li><span class="cl-point-head">「<wbr>连不上<wbr>服务<wbr>商」</span>：<wbr>在<wbr>和 APIMart 建立加密<wbr>连接<wbr>的<wbr>阶段，<wbr>网络<wbr>偶尔<wbr>会<wbr>把<wbr>连接<wbr>重置<wbr>（ECONNRESET），<wbr>表现<wbr>为<wbr>「<wbr>连不上<wbr>服务<wbr>商，<wbr>请求<wbr>没<wbr>发到<wbr>服务<wbr>商」。</li><li><span class="cl-point-head">画布<wbr>卡片<wbr>上<wbr>的<wbr>多余<wbr>小字</span>：<wbr>删掉<wbr>了<wbr>卡片<wbr>上<wbr>「画布<wbr>改<wbr>的：…」<wbr>这类<wbr>没有<wbr>行动<wbr>价值<wbr>的<wbr>提示；<wbr>分镜表里<wbr>对画布<wbr>改动<wbr>的<wbr>采纳 / 丢弃<wbr>按钮<wbr>保留。</li></ul>
   <div class="cl-card-links" data-board="changelog.card-links">
-    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.22.4.md" target="_blank" rel="noreferrer">看这一版完整说明 →</a>
-    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.22.4" target="_blank" rel="noreferrer">GitHub 发布页 ↗</a>
+    <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.22.4.md" target="_blank" rel="noreferrer">看<wbr>这<wbr>一<wbr>版<wbr>完整<wbr>说明 →</a>
+    <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.22.4" target="_blank" rel="noreferrer">GitHub 发布<wbr>页 ↗</a>
   </div>
 </article>
         <section class="cl-archive" id="earlier-releases" aria-labelledby="earlier-releases-title" data-board="changelog.earlier-archive">
   <div class="cl-archive-head">
-    <h2 id="earlier-releases-title">更早 29 个版本</h2>
-    <p>点击版本号查看该版完整发版说明，或直达 GitHub 发布页下载对应安装包。</p>
+    <h2 id="earlier-releases-title">更早 29 个<wbr>版本</h2>
+    <p>点<wbr>击<wbr>版本<wbr>号<wbr>查看<wbr>该<wbr>版<wbr>完整<wbr>发版<wbr>说明，<wbr>或<wbr>直达 GitHub 发布<wbr>页下载<wbr>对应安装包。</p>
   </div>
   <ol class="cl-archive-list"><li class="cl-archive-row" id="release-v0-22-3">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.22.3</span>
         <time class="cl-date" datetime="2026-09-27">2026-09-27</time>
-        <span class="cl-archive-title">参考图与画布比例修复</span>
+        <span class="cl-archive-title">参考图<wbr>与画布<wbr>比例<wbr>修复</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.22.3.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.22.3.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.22.3" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-22-2">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.22.2</span>
         <time class="cl-date" datetime="2026-09-27">2026-09-27</time>
-        <span class="cl-archive-title">修好 Agent 长任务时界面卡死</span>
+        <span class="cl-archive-title">修好 Agent 长任务<wbr>时<wbr>界面<wbr>卡死</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.22.2.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.22.2.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.22.2" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-22-1">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.22.1</span>
         <time class="cl-date" datetime="2026-09-26">2026-09-26</time>
-        <span class="cl-archive-title">会干活的 Agent，你当导演，模型随便接</span>
+        <span class="cl-archive-title">会<wbr>干活<wbr>的 Agent，<wbr>你<wbr>当<wbr>导演，<wbr>模型<wbr>随便<wbr>接</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.22.1.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.22.1.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.22.1" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-22-0">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.22.0</span>
         <time class="cl-date" datetime="2026-09-24">2026-09-24</time>
-        <span class="cl-archive-title">画布、分镜与 Agent 制作链收口</span>
+        <span class="cl-archive-title">画布、<wbr>分镜<wbr>与 Agent 制作链<wbr>收口</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.22.0.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.22.0.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.22.0" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-21-0">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.21.0</span>
         <time class="cl-date" datetime="2026-08-26">2026-08-26</time>
-        <span class="cl-archive-title">v0.21.0 把 Nomi 从“在画布上调用一次模型”继续推进为一套可控制、可暂停、可返工的 AI 视频制作流程。</span>
+        <span class="cl-archive-title">v0.21.0 把 Nomi 从<wbr>“在<wbr>画布<wbr>上<wbr>调用<wbr>一次<wbr>模型”<wbr>继续<wbr>推进<wbr>为<wbr>一套<wbr>可控制、<wbr>可暂停、<wbr>可返工<wbr>的 AI 视频制作流程。</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.21.0.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.21.0.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.21.0" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-20-1">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.20.1</span>
         <time class="cl-date" datetime="2026-08-21">2026-08-21</time>
-        <span class="cl-archive-title">v0.20.1 是一次以真实用户反馈为入口的稳定性与生产链收口版本，基线为 2026-08-21 的 origin/main。</span>
+        <span class="cl-archive-title">v0.20.1 是<wbr>一次<wbr>以<wbr>真实<wbr>用户反馈<wbr>为<wbr>入口<wbr>的<wbr>稳定<wbr>性<wbr>与<wbr>生产链<wbr>收口<wbr>版本，<wbr>基线为 2026-08-21 的 origin/main。</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.20.1.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.20.1.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.20.1" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-20-0">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.20.0</span>
         <time class="cl-date" datetime="2026-08-17">2026-08-17</time>
-        <span class="cl-archive-title">v0.20.0 把 Nomi 从“单次生成工具”继续推进成可恢复、可验收的 AI 视频生产工作台。这一版包含 v0.19.0 之后的 185 个提交。</span>
+        <span class="cl-archive-title">v0.20.0 把 Nomi 从<wbr>“单次<wbr>生成工具”<wbr>继续<wbr>推进<wbr>成可<wbr>恢复、<wbr>可验收<wbr>的 AI 视频生产工作台。<wbr>这<wbr>一<wbr>版<wbr>包含 v0.19.0 之后<wbr>的 185 个<wbr>提交。</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.20.0.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.20.0.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.20.0" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-16-6">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.16.6</span>
-        <time class="cl-date" datetime="2026-07-12">2026-07-12</time>
-        <span class="cl-archive-title">应用内浏览器 + 全局素材盒</span>
+        <time class="cl-date" datetime="2026-07-12">2026-07<wbr>-12</time>
+        <span class="cl-archive-title">应用<wbr>内浏览器 + 全局素材盒</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.16.6.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.16.6.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.16.6" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-16-4">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.16.4</span>
-        <time class="cl-date" datetime="2026-07-11">2026-07-11</time>
-        <span class="cl-archive-title">网页素材捕捞 + 假人姿势人眼级校准</span>
+        <time class="cl-date" datetime="2026-07-11">2026-07<wbr>-11</time>
+        <span class="cl-archive-title">网页素材捕捞 + 假人<wbr>姿势人<wbr>眼级<wbr>校准</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.16.4.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.16.4.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.16.4" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-16-3">
@@ -818,7 +818,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
         <span class="cl-archive-title">Patch release: honest, immediate errors for Jimeng (Dreamina) CLI video generation, an Agnes image-to-video fix, a…</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.16.3.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.16.3.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.16.3" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-16-2">
@@ -828,7 +828,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
         <span class="cl-archive-title">Patch release that makes image-to-image (reference-based) generation actually honor your source images.</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.16.2.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.16.2.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.16.2" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-16-1">
@@ -838,47 +838,47 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
         <span class="cl-archive-title">Patch release focused on making the 3D director reference workflow more reliable.</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.16.1.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.16.1.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.16.1" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-10-0">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.10.0</span>
         <time class="cl-date" datetime="2026-06-14">2026-06-14</time>
-        <span class="cl-archive-title">剧本到分镜的主链路 + Agent 大升级</span>
+        <span class="cl-archive-title">剧本<wbr>到<wbr>分镜<wbr>的<wbr>主链<wbr>路 + Agent 大升级</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.10.0.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.10.0.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.10.0" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-9-2">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.9.2</span>
         <time class="cl-date" datetime="2026-06-04">2026-06-04</time>
-        <span class="cl-archive-title">修文本生成"没找到对象"</span>
+        <span class="cl-archive-title">修文本<wbr>生成"<wbr>没找到<wbr>对象"</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.9.2.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.9.2.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.9.2" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-9-1">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.9.1</span>
         <time class="cl-date" datetime="2026-06-04">2026-06-04</time>
-        <span class="cl-archive-title">修音频导出（打包 ffprobe）</span>
+        <span class="cl-archive-title">修音<wbr>频<wbr>导出<wbr>（打包 ffprobe）</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.9.1.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.9.1.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.9.1" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-9-0">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.9.0</span>
         <time class="cl-date" datetime="2026-06-04">2026-06-04</time>
-        <span class="cl-archive-title">时间轴交互重做 + 音频导出</span>
+        <span class="cl-archive-title">时间<wbr>轴<wbr>交互重做 + 音频导出</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.9.0.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.9.0.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.9.0" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-8-0">
@@ -888,7 +888,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
         <span class="cl-archive-title">Onboarding Agent + Model Catalog v2</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.8.0.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.8.0.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.8.0" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-7-9">
@@ -898,57 +898,57 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
         <span class="cl-archive-title">去掉编辑器 focus 边框</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.9.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.9.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.7.9" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-7-8">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.7.8</span>
         <time class="cl-date" datetime="2026-05-27">2026-05-27</time>
-        <span class="cl-archive-title">修复创作编辑器的黄色 focus 框</span>
+        <span class="cl-archive-title">修复<wbr>创作<wbr>编辑器<wbr>的<wbr>黄色 focus 框</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.8.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.8.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.7.8" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-7-7">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.7.7</span>
         <time class="cl-date" datetime="2026-05-27">2026-05-27</time>
-        <span class="cl-archive-title">标题判优显示 + 不再被 hash 文件名糊脸</span>
+        <span class="cl-archive-title">标题<wbr>判优显示 + 不再<wbr>被 hash 文件<wbr>名糊脸</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.7.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.7.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.7.7" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-7-6">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.7.6</span>
         <time class="cl-date" datetime="2026-05-27">2026-05-27</time>
-        <span class="cl-archive-title">外部 review 安全加固（SSRF 防护 + 保存失败通知）</span>
+        <span class="cl-archive-title">外部 review 安全加固<wbr>（SSRF 防护 + 保存<wbr>失败通知）</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.6.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.6.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.7.6" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-7-5">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.7.5</span>
         <time class="cl-date" datetime="2026-05-27">2026-05-27</time>
-        <span class="cl-archive-title">UX 审计修复（新手 onboarding + power user 快捷键）</span>
+        <span class="cl-archive-title">UX 审计<wbr>修复<wbr>（新手 onboarding + power user 快捷键）</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.5.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.5.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.7.5" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-7-4">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.7.4</span>
         <time class="cl-date" datetime="2026-05-27">2026-05-27</time>
-        <span class="cl-archive-title">HTML5 拖拽到时间轴修复</span>
+        <span class="cl-archive-title">HTML5 拖拽到<wbr>时间<wbr>轴<wbr>修复</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.4.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.4.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.7.4" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-7-3">
@@ -958,57 +958,57 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
         <span class="cl-archive-title">4 个 UX bug 修复</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.3.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.3.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.7.3" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-7-2">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.7.2</span>
         <time class="cl-date" datetime="2026-05-27">2026-05-27</time>
-        <span class="cl-archive-title">性能修复（去除 O(n²) selector + 订阅粒度收敛 + 卡片 memo）</span>
+        <span class="cl-archive-title">性能<wbr>修复<wbr>（去除 O(n²) selector + 订阅粒度收敛 + 卡片 memo）</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.2.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.2.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.7.2" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-7-1">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.7.1</span>
         <time class="cl-date" datetime="2026-05-27">2026-05-27</time>
-        <span class="cl-archive-title">卡片可生成 + 可上传 + 媒体轨道抽象 + 性能优化</span>
+        <span class="cl-archive-title">卡片<wbr>可生成 + 可上传 + 媒体轨道<wbr>抽象 + 性能<wbr>优化</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.1.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.1.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.7.1" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-7-0">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.7.0</span>
-        <time class="cl-date" datetime="2026-05-25">2026-05-25</time>
-        <span class="cl-archive-title">4 类卡片分化（基于设计系统）</span>
+        <time class="cl-date" datetime="2026-05-25">2026-05-<wbr>25</time>
+        <span class="cl-archive-title">4 类卡片<wbr>分化<wbr>（基于<wbr>设计系统）</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.0.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.7.0.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.7.0" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-6-1">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.6.1</span>
-        <time class="cl-date" datetime="2026-05-25">2026-05-25</time>
+        <time class="cl-date" datetime="2026-05-25">2026-05-<wbr>25</time>
         <span class="cl-archive-title">Composer 真正 flex-内嵌</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.6.1.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.6.1.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.6.1" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li><li class="cl-archive-row" id="release-v0-6-0">
       <div class="cl-archive-main">
         <span class="cl-ver">v0.6.0</span>
-        <time class="cl-date" datetime="2026-05-25">2026-05-25</time>
-        <span class="cl-archive-title">Phase E.2 完成版</span>
+        <time class="cl-date" datetime="2026-05-25">2026-05-<wbr>25</time>
+        <span class="cl-archive-title">Phase E.2 完成<wbr>版</span>
       </div>
       <div class="cl-archive-links">
-        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.6.0.md" target="_blank" rel="noreferrer">完整说明 →</a>
+        <a href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.6.0.md" target="_blank" rel="noreferrer">完整<wbr>说明 →</a>
         <a href="https://github.com/aqm857886159/Nomi/releases/tag/v0.6.0" target="_blank" rel="noreferrer">GitHub ↗</a>
       </div>
     </li></ol>
@@ -1024,12 +1024,12 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -1041,23 +1041,23 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}

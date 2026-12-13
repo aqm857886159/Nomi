@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -188,14 +188,14 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 </style>
 </head>
 <body class="page-quickstart">
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">跳到<wbr>主要<wbr>内容</a>
 <header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
     <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
     <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/pricing">价格</a>
       <a href="/quickstart" aria-current="page">上手</a>
@@ -203,7 +203,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/quickstart" data-locale-choice="en" aria-label="切换到英文">EN</a>
-      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费<wbr>下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
     </div>
   </nav>
@@ -212,81 +212,81 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 <section class="qs-hero">
   <div class="wrap">
     <p class="eyebrow">快速上手</p>
-    <h1 class="display"><span>从下载，</span> <em>到第一个镜头。</em></h1>
-    <p class="lede">四步。唯一要准备的是一个模型供应商的 Key——没有的话，第二步告诉你去哪拿。</p>
+    <h1 class="display"><span>从<wbr>下载，</span> <em>到<wbr>第<wbr>一个<wbr>镜头。</em></h1>
+    <p class="lede">四步。<wbr>唯一<wbr>要<wbr>准备<wbr>的是<wbr>一个<wbr>模型<wbr>供应商<wbr>的 Key——<wbr>没有<wbr>的话，<wbr>第二<wbr>步<wbr>告诉<wbr>你<wbr>去<wbr>哪拿。</p>
   </div>
 </section>
 <section class="block qs-steps">
   <div class="wrap">
     <ol class="steps"><li class="step" id="step-install">
       <div>
-        <p class="step-label">下载安装</p>
-        <h2>下载对应你电脑的安装包</h2>
-        <p>安装包暂时没有做签名，第一次打开系统会拦一下，照下面做就行。</p>
+        <p class="step-label">下载<wbr>安装</p>
+        <h2>下载<wbr>对应<wbr>你<wbr>电脑<wbr>的<wbr>安装<wbr>包</h2>
+        <p>安装<wbr>包暂时<wbr>没有<wbr>做签名，<wbr>第一次<wbr>打开<wbr>系统会<wbr>拦<wbr>一下，<wbr>照<wbr>下面做<wbr>就<wbr>行。</p>
       </div>
-      <div><p class="latest"><span data-latest-version>v0.25.0</span></p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><p class="tip">macOS：第一次打开被拦时，到「系统设置 → 隐私与安全性」点「仍要打开」。Windows：提示风险时点「更多信息 → 仍要运行」。</p></div>
+      <div><p class="latest"><span data-latest-version>v0.25.0</span></p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><p class="tip">macOS：<wbr>第一次<wbr>打开<wbr>被<wbr>拦<wbr>时，<wbr>到<wbr>「系统设置 → 隐私<wbr>与<wbr>安全<wbr>性<wbr>」点<wbr>「<wbr>仍要<wbr>打开」。<wbr>Windows：<wbr>提示<wbr>风险<wbr>时<wbr>点<wbr>「<wbr>更多<wbr>信息 → 仍要<wbr>运行」。</p></div>
     </li>
 <li class="step" id="step-connect">
       <div>
         <p class="step-label">接模型</p>
-        <h2>接一个模型，贴一个 Key</h2>
-        <p>打开「设置 → 模型」，选 APIMart 或 Kie.ai，贴上在它们官网拿到的 Key，常用的图片、视频、对话模型就都能用了。也可以接你自己的中转站或本地 ComfyUI；不想自己弄，点「用 AI 帮我接入」交给 Claude Code 或 Codex。</p>
+        <h2>接<wbr>一个<wbr>模型，<wbr>贴<wbr>一个 Key</h2>
+        <p>打开<wbr>「设置 → 模型」，<wbr>选 APIMart 或 Kie.ai，<wbr>贴上<wbr>在<wbr>它们<wbr>官网<wbr>拿到<wbr>的 Key，<wbr>常用<wbr>的<wbr>图片、<wbr>视频、<wbr>对话<wbr>模型<wbr>就<wbr>都能<wbr>用<wbr>了。<wbr>也可以<wbr>接<wbr>你<wbr>自己<wbr>的<wbr>中<wbr>转站<wbr>或<wbr>本地 ComfyUI；<wbr>不想<wbr>自己<wbr>弄，<wbr>点「用 AI 帮<wbr>我<wbr>接入<wbr>」交给 Claude Code 或 Codex。</p>
       </div>
       <div class="shot"><img src="/assets/promo-0.22/still-newmodel.webp" alt="设置里的「用 AI 帮我接入」卡片" width="1920" height="1080" loading="lazy" decoding="async" /></div>
     </li>
 <li class="step" id="step-ask">
       <div>
         <p class="step-label">跟 Agent 说</p>
-        <h2>说你想拍什么</h2>
-        <p>新建项目，在右边的 Agent 面板里用大白话说：拍什么、几个镜头、大概多长。请求批准（默认）：改文案、摆节点这类能撤销的直接做；要生成，或做撤销不了的事，先停下来等你确认。直接生成：要生成就直接开跑，不用一次次确认；同一个镜头连续失败、或要做计划外的生成时会停下来问你，随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。撤销不了的操作仍然每次问。</p>
+        <h2>说<wbr>你想拍<wbr>什么</h2>
+        <p>新建项目，<wbr>在<wbr>右边<wbr>的 Agent 面板<wbr>里<wbr>用<wbr>大白话说：<wbr>拍<wbr>什么、<wbr>几个<wbr>镜头、<wbr>大概<wbr>多长。<wbr>请求<wbr>批准<wbr>（默认）：<wbr>改<wbr>文案、<wbr>摆节点<wbr>这类能<wbr>撤销<wbr>的<wbr>直接<wbr>做；<wbr>要<wbr>生成，<wbr>或<wbr>做撤销不了<wbr>的<wbr>事，<wbr>先<wbr>停下<wbr>来<wbr>等<wbr>你<wbr>确认。<wbr>直接<wbr>生成：<wbr>要<wbr>生成<wbr>就<wbr>直接<wbr>开跑，<wbr>不用<wbr>一次<wbr>次<wbr>确认；<wbr>同<wbr>一个<wbr>镜头<wbr>连续<wbr>失败、<wbr>或<wbr>要<wbr>做<wbr>计划外<wbr>的<wbr>生成<wbr>时<wbr>会<wbr>停下<wbr>来<wbr>问<wbr>你，<wbr>随时<wbr>可以<wbr>点<wbr>停止。<wbr>按文稿<wbr>里<wbr>的<wbr>分镜<wbr>方案<wbr>出图，<wbr>仍会<wbr>每批<wbr>问<wbr>一次。<wbr>撤销<wbr>不了<wbr>的<wbr>操作<wbr>仍然<wbr>每次<wbr>问。</p>
       </div>
       <div class="shot"><img src="/assets/promo-0.22/still-agent.webp" alt="Agent 在画布上出了四张关键帧" width="1920" height="1080" loading="lazy" decoding="async" /></div>
     </li>
 <li class="step" id="step-export">
       <div>
-        <p class="step-label">挑片导出</p>
-        <h2>挑满意的版本，排好，导出</h2>
-        <p>不满意的镜头在分镜表里改提示词、换模型、再生成一版；角色要统一就锁一张参考卡。排好时间轴，导出 MP4。</p>
+        <p class="step-label">挑片<wbr>导出</p>
+        <h2>挑<wbr>满意<wbr>的<wbr>版本，<wbr>排好，<wbr>导出</h2>
+        <p>不<wbr>满意<wbr>的<wbr>镜头<wbr>在<wbr>分镜<wbr>表里<wbr>改<wbr>提示<wbr>词、<wbr>换模型、<wbr>再生<wbr>成<wbr>一<wbr>版；<wbr>角色<wbr>要<wbr>统一<wbr>就<wbr>锁<wbr>一张<wbr>参考卡。<wbr>排好<wbr>时间轴，<wbr>导出 MP4。</p>
       </div>
       <div class="shot"><img src="/assets/promo-0.22/still-storyboard.webp" alt="分镜表里四个镜头都已出片" width="1920" height="1080" loading="lazy" decoding="async" /></div>
     </li></ol>
-    <div class="block-head faq-head" id="routes"><h2>我想做 X，走哪条路</h2></div>
+    <div class="block-head faq-head" id="routes"><h2>我想做 X，<wbr>走哪<wbr>条路</h2></div>
     <div class="routes"><article class="route" id="route-same-face">
-      <h3>让同一个人在每个镜头里长一样</h3>
-      <p>给角色锁一张参考卡。分镜表里用到它的镜头都会带上这张参考，模型就知道是同一个人。</p>
-      <a href="/prompts/character">角色设定提示词 →</a>
+      <h3>让<wbr>同一个人<wbr>在<wbr>每个<wbr>镜头<wbr>里<wbr>长<wbr>一样</h3>
+      <p>给<wbr>角色<wbr>锁<wbr>一张<wbr>参考卡。<wbr>分镜表<wbr>里<wbr>用到<wbr>它的<wbr>镜头<wbr>都会<wbr>带上<wbr>这张<wbr>参考，<wbr>模型<wbr>就<wbr>知道<wbr>是<wbr>同一个人。</p>
+      <a href="/prompts/character">角色<wbr>设定<wbr>提示<wbr>词 →</a>
     </article>
 <article class="route" id="route-blocking">
-      <h3>比较同一个镜头的多个版本</h3>
-      <p>在生成画布里对同一节点重做多次，历次版本并排保留；选定满意的那一版再往后接视频或进时间轴。</p>
-      <a href="/features#canvas-versions">画布多版本 →</a>
+      <h3>比较同<wbr>一个<wbr>镜头<wbr>的<wbr>多个<wbr>版本</h3>
+      <p>在<wbr>生成画布里<wbr>对<wbr>同一节点重做<wbr>多次，<wbr>历次<wbr>版本<wbr>并排<wbr>保留；<wbr>选定<wbr>满意<wbr>的<wbr>那一<wbr>版<wbr>再<wbr>往后<wbr>接视频<wbr>或<wbr>进<wbr>时间轴。</p>
+      <a href="/features#canvas-versions">画布多<wbr>版本 →</a>
     </article>
 <article class="route" id="route-camera">
-      <h3>让镜头动起来</h3>
-      <p>在提示词库的「运镜」里挑一种写法（推、拉、摇、跟、环绕……），套到镜头上，或者抄进提示词里。</p>
-      <a href="/prompts/camera">运镜提示词 →</a>
+      <h3>让<wbr>镜头<wbr>动起来</h3>
+      <p>在<wbr>提示<wbr>词库<wbr>的<wbr>「运<wbr>镜」<wbr>里<wbr>挑<wbr>一种<wbr>写法<wbr>（推、<wbr>拉、<wbr>摇、<wbr>跟、<wbr>环绕……），<wbr>套到<wbr>镜头<wbr>上，<wbr>或者<wbr>抄进<wbr>提示<wbr>词<wbr>里。</p>
+      <a href="/prompts/camera">运镜<wbr>提示<wbr>词 →</a>
     </article>
 <article class="route" id="route-pick-model">
-      <h3>不知道用哪个模型</h3>
-      <p>先看模型库：每个模型能做哪几种生成、能放几份参考、最长多久、哪几家能接，都列在一页上。</p>
+      <h3>不知道<wbr>用<wbr>哪个<wbr>模型</h3>
+      <p>先看模型库：<wbr>每个<wbr>模型能<wbr>做哪<wbr>几种<wbr>生成、<wbr>能<wbr>放几份<wbr>参考、<wbr>最长<wbr>多久、<wbr>哪几家<wbr>能<wbr>接，<wbr>都<wbr>列<wbr>在<wbr>一页<wbr>上。</p>
       <a href="/models">模型库 →</a>
     </article>
 <article class="route" id="route-sound">
-      <h3>加字幕、配乐</h3>
-      <p>切到「预览」，在时间轴下方点「+ 字幕」「+ 配乐」，排好后导出 MP4。</p>
+      <h3>加<wbr>字幕、<wbr>配乐</h3>
+      <p>切到<wbr>「预<wbr>览」，<wbr>在<wbr>时间<wbr>轴下方点<wbr>「+ 字幕」「+ 配乐」，<wbr>排好<wbr>后导出 MP4。</p>
       
     </article>
 <article class="route" id="route-lip-sync">
-      <h3>精确对口型</h3>
-      <p>暂时不支持。需要对口型的镜头，先用别的工具做好再导进来。</p>
+      <h3>精确<wbr>对<wbr>口型</h3>
+      <p>暂时<wbr>不<wbr>支持。<wbr>需要<wbr>对<wbr>口型<wbr>的<wbr>镜头，<wbr>先用<wbr>别的<wbr>工具<wbr>做好<wbr>再<wbr>导<wbr>进来。</p>
       
     </article></div>
-    <div class="block-head faq-head" id="stuck"><h2>卡住了看这里</h2></div>
-    <div class="faq"><details id="stuck-no-generate"><summary>接了模型，却生成不了</summary><p>看模型框里这个模型有没有标「不可用」和原因：多半是 Key 没贴对，或者这一家还没给你开通这个模型。换一家能接的，或按提示去供应商后台开通。</p></details><details id="stuck-faces-differ"><summary>每个镜头的脸都不一样</summary><p>检查镜头有没有连上角色参考卡。没连，模型就不知道是谁；连上后重新生成那几个镜头。</p></details><details id="stuck-agent-stops"><summary>Agent 做到一半停了</summary><p>长任务中途它会停下来让你确认，尤其是要花钱的时候。看一眼它问的是什么，回一句「继续」就行。</p></details></div>
+    <div class="block-head faq-head" id="stuck"><h2>卡住<wbr>了<wbr>看<wbr>这里</h2></div>
+    <div class="faq"><details id="stuck-no-generate"><summary>接了<wbr>模型，<wbr>却生成不了</summary><p>看模型框里<wbr>这个<wbr>模型<wbr>有<wbr>没有<wbr>标「<wbr>不可<wbr>用<wbr>」<wbr>和<wbr>原因：<wbr>多半是 Key 没<wbr>贴对，<wbr>或者<wbr>这<wbr>一家<wbr>还没给<wbr>你<wbr>开通<wbr>这个<wbr>模型。<wbr>换<wbr>一家<wbr>能<wbr>接<wbr>的，<wbr>或<wbr>按<wbr>提示<wbr>去<wbr>供应商<wbr>后台<wbr>开通。</p></details><details id="stuck-faces-differ"><summary>每个<wbr>镜头<wbr>的<wbr>脸<wbr>都不<wbr>一样</summary><p>检查镜头<wbr>有<wbr>没有<wbr>连上<wbr>角色<wbr>参考卡。<wbr>没连，<wbr>模型<wbr>就<wbr>不知道<wbr>是<wbr>谁；<wbr>连上<wbr>后<wbr>重新<wbr>生成<wbr>那几个<wbr>镜头。</p></details><details id="stuck-agent-stops"><summary>Agent 做到<wbr>一半<wbr>停了</summary><p>长任务<wbr>中途<wbr>它<wbr>会<wbr>停下<wbr>来<wbr>让<wbr>你<wbr>确认，<wbr>尤其是<wbr>要<wbr>花钱<wbr>的<wbr>时候。<wbr>看一眼<wbr>它<wbr>问<wbr>的是<wbr>什么，<wbr>回<wbr>一句<wbr>「<wbr>继续」<wbr>就行。</p></details></div>
     <div class="block-head faq-head"><h2>常见问题</h2></div>
-    <div class="faq"><details><summary>要花多少钱？</summary><p>Nomi 本身免费。生成的费用按你接的那家供应商的价格，直接由你和它结算；接免费模型（比如魔搭社区的部分模型）或本地 ComfyUI 就不花钱。</p></details><details><summary>没有独立显卡能用吗？</summary><p>能。默认走云端 API，普通笔记本就够。本地 ComfyUI 是可选的，想省钱、有显卡再接。</p></details><details><summary>我的素材会被上传吗？</summary><p>项目都存在你自己的电脑上。只有在调用外部模型时，才把完成这一次生成必需的内容发给你配置的那家供应商。</p></details><details><summary>Agent 能直接给我出成片吗？</summary><p>它能从一句话做到人物、关键帧、视频，再排进时间轴；最后一步导出目前要你自己点一下。长任务中途它可能会停下来确认，回一句「继续」就行。</p></details></div>
-    <div class="block-head faq-head"><h2>接着看</h2></div>
-    <div class="next-links"><a class="button quiet" href="/features">全部功能</a><a class="button quiet" href="/models">模型库</a><a class="button quiet" href="/prompts">提示词库</a><a class="button quiet" href="/skills">技能库</a><a class="button quiet" href="https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md" target="_blank" rel="noreferrer">MCP 指南 ↗</a></div>
+    <div class="faq"><details><summary>要花多少钱？</summary><p>Nomi 本身<wbr>免费。<wbr>生成<wbr>的<wbr>费用<wbr>按<wbr>你<wbr>接<wbr>的<wbr>那<wbr>家<wbr>供应商<wbr>的<wbr>价格，<wbr>直接<wbr>由你<wbr>和<wbr>它<wbr>结算；<wbr>接<wbr>免费<wbr>模型<wbr>（比如魔搭<wbr>社区<wbr>的<wbr>部分<wbr>模型）<wbr>或<wbr>本地 ComfyUI 就不花钱。</p></details><details><summary>没有<wbr>独立显<wbr>卡能<wbr>用<wbr>吗？</summary><p>能。<wbr>默认<wbr>走云端 API，<wbr>普通笔记本<wbr>就够。<wbr>本地 ComfyUI 是<wbr>可选<wbr>的，<wbr>想<wbr>省钱、<wbr>有显卡<wbr>再接。</p></details><details><summary>我的<wbr>素材会<wbr>被<wbr>上传<wbr>吗？</summary><p>项目<wbr>都<wbr>存在<wbr>你<wbr>自己<wbr>的<wbr>电脑<wbr>上。<wbr>只有<wbr>在<wbr>调用<wbr>外部<wbr>模型<wbr>时，<wbr>才<wbr>把<wbr>完成<wbr>这<wbr>一次<wbr>生成<wbr>必需<wbr>的<wbr>内容<wbr>发给<wbr>你<wbr>配置<wbr>的<wbr>那<wbr>家<wbr>供应商。</p></details><details><summary>Agent 能<wbr>直接<wbr>给<wbr>我<wbr>出<wbr>成片<wbr>吗？</summary><p>它<wbr>能<wbr>从<wbr>一句话<wbr>做到<wbr>人物、<wbr>关键帧、<wbr>视频，<wbr>再<wbr>排进<wbr>时间轴；<wbr>最后<wbr>一步<wbr>导出<wbr>目前<wbr>要<wbr>你<wbr>自己<wbr>点<wbr>一下。<wbr>长任务<wbr>中途<wbr>它<wbr>可能<wbr>会<wbr>停下<wbr>来<wbr>确认，<wbr>回<wbr>一句<wbr>「<wbr>继续」<wbr>就行。</p></details></div>
+    <div class="block-head faq-head"><h2>接着<wbr>看</h2></div>
+    <div class="next-links"><a class="button quiet" href="/features">全部功能</a><a class="button quiet" href="/models"><wbr>模型库</a><a class="button quiet" href="/prompts"><wbr>提示<wbr>词<wbr>库</a><a class="button quiet" href="/skills">技能<wbr>库</a><a class="button quiet" href="https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md" target="_blank" rel="noreferrer">MCP 指南 ↗</a></div>
   </div>
 </section>
 </main>
@@ -296,12 +296,12 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     <nav class="footer-links" aria-label="站内导航">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
-      <a href="/prompts">提示词</a>
+      <a href="/prompts">提示<wbr>词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
-      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
-      <a href="/changelog">更新日志</a>
+      <a href="/tools/ai-video-cost-calculator">成本<wbr>计算器</a>
+      <a href="/changelog">更新<wbr>日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
       <a href="/#community" data-board="topbar.community-in-footer">社区</a>
@@ -313,23 +313,23 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <div class="dialog-head"><strong id="download-title">选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
-  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
-  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
-  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择<wbr>适合<wbr>这<wbr>台<wbr>电脑<wbr>的<wbr>版本</h2><p>能<wbr>识别<wbr>系统<wbr>时<wbr>会<wbr>直接下载；<wbr>无法<wbr>可靠判断 Mac 芯片<wbr>时，<wbr>请<wbr>选择<wbr>对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong><wbr>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次<wbr>打开</strong>
+  <p>当前 macOS 安装包未<wbr>使用 Apple Developer ID 签名，<wbr>也<wbr>未经过 Apple 公证。<wbr>请只<wbr>使用<wbr>本页<wbr>或 Nomi GitHub 官方<wbr>仓库<wbr>的<wbr>下载<wbr>链接。</p>
+  <ol><li>下载<wbr>对应<wbr>的 DMG，<wbr>双击<wbr>打开，<wbr>把 Nomi 拖到<wbr>“应用<wbr>程序”<wbr>上。</li><li>从<wbr>“应用<wbr>程序”<wbr>打开 Nomi。<wbr>第一次<wbr>会<wbr>被<wbr>系统<wbr>拦下：<wbr>关掉<wbr>提示，<wbr>不要<wbr>点<wbr>“移到<wbr>废纸篓”。</li><li>打开<wbr>“系统设置” → “隐私<wbr>与<wbr>安全性”，<wbr>往下<wbr>找到<wbr>“安全性”，<wbr>在 Nomi 那条<wbr>提示<wbr>旁点<wbr>“仍要<wbr>打开”<wbr>并确认<wbr>（macOS 12 在<wbr>“系统偏好设置” → “安全<wbr>性<wbr>与<wbr>隐私” → “通用”<wbr>里）。</li></ol>
+  <p>仅<wbr>当 macOS 提示 Nomi<wbr>“已<wbr>损坏”<wbr>时：<wbr>先<wbr>确认<wbr>安装<wbr>包<wbr>来自<wbr>上述<wbr>官方<wbr>链接，<wbr>再<wbr>打开<wbr>“终端”<wbr>运行：</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+  <p class="mac-install-safety">不需要、<wbr>也不要<wbr>全局关闭 Gatekeeper。</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}
