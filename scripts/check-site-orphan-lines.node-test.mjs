@@ -21,7 +21,7 @@ test('正例 1：同一页带着换行规则，没有短末行（不误红）', 
   assert.deepEqual(hits.map((hit) => `${hit.page}@${hit.width} ${hit.lastLine}`), [])
 })
 
-const SENTENCE = '写下故事、脚本或镜头想法。选中一段可拆成镜头，或创建图片、视频节点。要拆整篇，点右上「拆成镜头」。'
+const SENTENCE = '先写下故事、脚本或镜头想法。选中一段可拆成镜头，或创建图片、视频节点。要拆整篇，点右上「拆成镜头」。'
 async function probeSentence(textWrap, width, html = SENTENCE) {
   const browser = await chromium.launch()
   try {
