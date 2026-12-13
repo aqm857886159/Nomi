@@ -53,6 +53,16 @@ describe('dispatchAndEnrich — dispatch 后恰好一次富化（单元）', () 
     expect(out._nomiThumbnail).toBeTruthy()
   })
 
+  it.each(['nomi_operation_read', 'nomi_start_generation'])('adds one bounded local JPEG on completed %s', async method => {
+    const url = 'nomi-local://production-preview/p1/r1/a1/thumb.jpg?preview=T'
+    const result = { executionState: 'succeeded', operation: { assets: [{ type: 'image', url }] } }
+    const out = await dispatchAndEnrich(method, {}, fakeCtx, async () => result) as { _nomiThumbnail: { data: string; mimeType: string } }
+    expect(out._nomiThumbnail.mimeType).toBe('image/jpeg')
+    expect(out._nomiThumbnail.data.length).toBeLessThanOrEqual(64 * 1024)
+    const pending = { ...result, executionState: 'submitted' }
+    expect(await dispatchAndEnrich(method, {}, fakeCtx, async () => pending)).toBe(pending)
+  })
+
   it('非 artifact 方法原样透传', async () => {
     const dispatchFn = vi.fn(async () => ({ projects: [] }))
     const out = await dispatchAndEnrich('project.list', {}, fakeCtx, dispatchFn)

@@ -115,6 +115,67 @@ describe('本机 HTTP 直连 · HTTP 这一层的边界', () => {
     await openSession('codex')
     expect(server.sessionCount()).toBeLessThanOrEqual(2)
   })
+
+  it('满载驱逐绝不掐断在途工具调用：全部会话都在忙时回 503，初始化失败也立即清理 nomi', async () => {
+    let releaseBusy: (() => void) | undefined
+    let markBusy!: () => void
+    const busyEntered = new Promise<void>((resolve) => { markBusy = resolve })
+    let closedFailedInit = 0
+    const busyServer = await startMcpHttpServer({
+      port: 0,
+      maxSessions: 1,
+      sessionFor: (id) => {
+        const nomi = createNomiMcpServer(createTestMcpHost({
+          invoke: async () => new Promise((resolve) => {
+            releaseBusy = () => resolve({ projects: [] })
+            markBusy()
+          }),
+          isAppOpen: () => true,
+          getAuthenticatedClient: () => id.connection.authenticatedClient,
+        }))
+        nomi.onClose(() => { closedFailedInit += 1 })
+        return nomi
+      },
+    })
+    try {
+      const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...identity('codex') }
+      // Missing Accept: text/event-stream causes StreamableHTTPServerTransport to reject initialize (406)
+      // before onsessioninitialized fires -> must close nomi cleanly (no listener leak).
+      const badInit = await fetch(busyServer.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...identity('codex') },
+        body: initializeBody(1),
+      })
+      await badInit.text()
+      expect(badInit.status).toBe(406)
+      expect(busyServer.sessionCount()).toBe(0)
+      expect(closedFailedInit).toBe(1)
+
+      // Open valid session and start an in-flight tool call.
+      const init = await fetch(busyServer.url, { method: 'POST', headers, body: initializeBody(2) })
+      await init.text()
+      const sid = init.headers.get('mcp-session-id') ?? ''
+      const sessionHeaders = { ...headers, 'mcp-session-id': sid, 'mcp-protocol-version': '2025-11-25' }
+      await (await fetch(busyServer.url, { method: 'POST', headers: sessionHeaders, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).text()
+
+      const inFlight = fetch(busyServer.url, {
+        method: 'POST', headers: sessionHeaders,
+        body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'nomi_read', arguments: { target: 'projects' } } }),
+      })
+      await busyEntered
+
+      // A second client cannot evict the busy session; server replies 503 cleanly.
+      const overflow = await fetch(busyServer.url, { method: 'POST', headers, body: initializeBody(4) })
+      expect(overflow.status).toBe(503)
+      expect(busyServer.sessionCount()).toBe(1)
+
+      releaseBusy!()
+      const finished = await inFlight
+      expect(finished.status).toBe(200)
+    } finally {
+      await busyServer.close()
+    }
+  })
 })
 
 // 设计卡中途表「宿主断线但没发 DELETE」那一行的自动化证据：规范规定断线不等于取消，所以正在等确认的调用
@@ -208,6 +269,9 @@ describe('端口与地址', () => {
   })
 
   it('端点文件：写进 capability 目录，转发口据此找地址；只清自己写的', () => {
+    fs.writeFileSync(path.join(capabilityDir, 'instance.json'), JSON.stringify({
+      version: 2, pid: process.pid, port: 12346, token: 'fixture', projectsRoot: capabilityDir, heartbeatAt: Date.now(),
+    }))
     writeMcpHttpEndpoint(12345)
     expect(readMcpHttpEndpoint()).toEqual({ url: 'http://127.0.0.1:12345/mcp', port: 12345, pid: process.pid })
     // 转发口只认「端口 = 稳定端口、端点文件记的正是它、写它的进程还活着」；配置里的地址改成别的端口就不认。

@@ -30,7 +30,7 @@ const SUPPORTED_FORMATS = new Set(["date-time", "time", "date", "duration", "ema
 // https://ajv.js.org/security.html#content-security-policy
 
 /** Standards whitelist: generation and inventory ratchet import this exact function. */
-export function collectStandardSchemaFailures(json: JsonSchemaObject, pointer: string, out: string[]): void {
+export function collectStandardSchemaFailures(json: JsonSchemaObject, pointer: string, out: string[], profile: "internal" | "mcp" = "internal"): void {
   if (!isObject(json)) { out.push(`${pointer || "(root)"} model parameters require an object schema`); return; }
   try {
     JSON.stringify(json, (_key, value: unknown) => {
@@ -42,12 +42,21 @@ export function collectStandardSchemaFailures(json: JsonSchemaObject, pointer: s
   if (!schemaValidator(json)) {
     for (const error of schemaValidator.errors ?? []) out.push(`${pointer || "(root)"}${error.instancePath} ${error.message}`);
   }
+  // JSON Schema 2020-12 §10.2.2. MCP clients can validate conditional keys
+  // beside the object signature. Model providers keep the common subset.
+  if (profile === "mcp" && json.$ref) out.push("MCP root $ref hides the tool signature from clients");
   const schemaNodes = new Set<unknown>();
   const referenceTargets: Array<{ target: unknown; at: string }> = [];
   const visit = (node: unknown, at: string): void => {
     if (!isObject(node)) return;
     schemaNodes.add(node);
     for (const key of Object.keys(node)) {
+      if (profile === "mcp" && ["if", "then", "else"].includes(key)) {
+        if (!isObject(node[key])) out.push(`${at}/${key} requires a schema object`);
+        if (!node.if || !node.then) out.push(`${at} requires both if and then`);
+        visit(node[key], `${at}/${key}`);
+        continue;
+      }
       if (!SUPPORTED_SCHEMA_KEYWORDS.has(key)) out.push(`${at || "(root)"}/${key} outside the common model schema profile (${OPENAI_SCHEMAS})`);
     }
     if (Array.isArray(node.enum) && node.enum.length === 0) out.push(`${at}/enum requires at least one documented choice`);

@@ -108,13 +108,13 @@ async function main() {
     settleMs: 500,
   })
   try {
-    // 系统会把过远的坐标夹到它允许的最小值（Windows 上约 -16384），所以按「和任何一块屏幕都不相交」判，不按具体数字判。
+    // macOS 会把窗口夹回可见区域。_quietWalk 在此平台使用全透明、鼠标穿透并禁止抢焦点。
     const placement = await nomi.app.evaluate(({ BrowserWindow, screen }) => {
       const displays = screen.getAllDisplays().map((display) => display.bounds)
       const intersects = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-      return BrowserWindow.getAllWindows().map((win) => ({ bounds: win.getBounds(), onScreen: displays.some((display) => intersects(win.getBounds(), display)) }))
+      return BrowserWindow.getAllWindows().map((win) => ({ bounds: win.getBounds(), invisible: process.platform === 'darwin' && win.getOpacity() === 0 && !win.isFocused(), onScreen: displays.some((display) => intersects(win.getBounds(), display)) }))
     })
-    check(placement.length > 0 && placement.every((item) => !item.onScreen), `Nomi 的窗口都不在任何一块屏幕上（${JSON.stringify(placement.map((item) => item.bounds))}），不打扰正在用电脑的人`)
+    check(placement.length > 0 && placement.every((item) => !item.onScreen || item.invisible), `Nomi 的窗口都在屏外或全透明且未抢焦点（${JSON.stringify(placement.map((item) => item.bounds))}），不打扰正在用电脑的人`)
     const endpoint = await waitForFile(path.join(capabilityDir, 'mcp-http.json'), 60_000)
     check(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/.test(endpoint.url), `Nomi 只在 127.0.0.1 上开了 MCP 端点（${endpoint.url}）`)
 
@@ -146,6 +146,7 @@ async function main() {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
       NOMI_CAPABILITY_DIR: capabilityDir,
+      NOMI_PROJECTS_DIR: nomi.projectsDir,
       NOMI_MCP_HTTP_URL: `http://127.0.0.1:${port}/mcp`,
       NOMI_MCP_HTTP_PORT: String(port),
       NOMI_MCP_CLIENT: 'claude',

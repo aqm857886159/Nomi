@@ -1,0 +1,29 @@
+{
+  "name": "MCP tool effect annotations",
+  "subject": "mcp.tool-effects",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "shared",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+    "symbol": "mcpAnnotationsFor"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "mcpAnnotationsFor"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/capabilityCore/mcpCapabilityProjection.ts",
+    "electron/shared/agentCapabilities/paidBoundary.ts",
+    "electron/capabilityCore/mcpToolCatalog.ts",
+    "electron/capabilityCore/mcpProjectSessionTool.ts",
+    "electron/capabilityCore/mcpGenerationToolCatalog.ts"
+  ],
+  "since": "2026-12-13",
+  "notes": "Derive the SDK hints from capability effects. Handwritten transports declare their own effect using the same constants. A hint cannot authorize a request."
+}

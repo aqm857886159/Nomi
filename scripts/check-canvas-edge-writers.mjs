@@ -25,7 +25,7 @@ export const EDGE_WRITERS = {
   'src/workbench/generationCanvas/store/generationCanvasStore.ts': { why: '剪切 / 释放项目只删边；粘贴的新边走 appendAdmittedEdges', mustCall: ['appendAdmittedEdges('] },
   'electron/capabilityCore/canvasGraph.ts': { why: 'headless（MCP）写图的连线：push 之前 validateReferenceEdge', mustCall: ['validateReferenceEdge('] },
   'electron/shared/canvas/externalCanvasWrite.ts': { why: '外部整图写回（渲染层 store 与盘上写共用）：外部新增 / 改了端点的边过 admitNewEdges，只有明确标成放回的边免查', mustCall: ['admitNewEdges('] },
-  'electron/capabilityCore/dispatcher.ts': { why: 'MCP 删除后撤销 = 放回原来就有的边：明确走 restoredEdgeIds（恢复语义，与 UI restoreGraph 一致）', mustCall: ['restoredEdgeIds'] },
+  'electron/capabilityCore/dispatcherCanvas.ts': { why: 'MCP 删除后撤销 = 放回原来就有的边：明确走 restoredEdgeIds（恢复语义，与 UI restoreGraph 一致）', mustCall: ['restoredEdgeIds'] },
   'src/workbench/generationCanvas/events/canvasEventReducer.ts': { why: '事件重放 = 投影已记录的事实，不是新建边', mustCall: [] },
   'src/workbench/generationCanvas/agent/canvasWriteTarget.ts': { why: '把快照投影成写入目标证据（只读拷贝，不写画布）', mustCall: [] },
   'src/workbench/generationCanvas/agent/storyboardPlan.ts': { why: '分镜方案的计划边（clientId 边），不是画布 edges；落画布时由 connect_nodes 工具过闸', mustCall: [] },
@@ -43,7 +43,7 @@ const APPEND_ALLOWED = new Set([
   'src/workbench/generationCanvas/store/canvasEdgeWrite.ts',
   'src/workbench/generationCanvas/store/canvasDocumentCommit.ts',
   'electron/capabilityCore/canvasGraph.ts',
-  'electron/capabilityCore/dispatcher.ts', // MCP 撤销删除：放回原有边（restoredEdgeIds）
+  'electron/capabilityCore/dispatcherCanvas.ts', // MCP 撤销删除：放回原有边（restoredEdgeIds）
   'src/workbench/generationCanvas/events/canvasEventReducer.ts', // 事件重放
 ])
 
