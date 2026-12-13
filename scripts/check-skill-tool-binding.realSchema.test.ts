@@ -43,12 +43,11 @@ describe('技能字段名 ↔ 真模型面 schema', () => {
     }
   })
 
-  it('每份声明了工具的技能：至少有一个声明的工具在注册表里有模型面（对账的前提不是空的）', () => {
-    for (const entry of fs.readdirSync(path.join(__dirname, '..', 'skills'))) {
-      const file = skillPath(entry)
-      if (!fs.existsSync(file)) continue
-      const declared = declaredToolsOf(fs.readFileSync(file, 'utf8'))
-      if (declared.length > 0) expect(facesOf(declared).size, entry).toBeGreaterThan(0)
+  it('点名的这几份技能：声明了工具，且至少有一个工具在注册表里有模型面（对账的前提不是空的；全部技能由门岗本体扫）', () => {
+    for (const name of ['workbench-storyboard-planner', 'workbench-generation']) {
+      const declared = declaredToolsOf(readSkill(name))
+      expect(declared.length, name).toBeGreaterThan(0)
+      expect(facesOf(declared).size, name).toBeGreaterThan(0)
     }
   })
 })
