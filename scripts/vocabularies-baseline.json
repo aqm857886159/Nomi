@@ -300,12 +300,13 @@
     {
       "members": [
         "available",
+        "cancelled",
         "failed",
         "running",
         "succeeded",
         "unknown"
       ],
-      "reason": "NomiDraftState.status 是 MCP widget 聚合结果的合法 view model：running、succeeded、failed、available、unknown 描述外部宿主此刻应展示的面板结论，由 ProductionRun、artifact 或 generation result 经 buildNomiRunFromProjection/buildNomiDraftFromGenerate 映射，不是持久任务状态。",
+      "reason": "NomiDraftState.status 是 MCP widget 聚合结果的合法 view model：running、succeeded、cancelled、failed、available、unknown 描述外部宿主此刻应展示的面板结论，由 ProductionRun、artifact 或 generation result 经 buildNomiRunFromProjection/buildNomiDraftFromGenerate 映射，不是持久任务状态。",
       "site": "electron/capabilityCore/mcpAppWidget.ts::type:NomiDraftState/property:status/type-union"
     },
     {

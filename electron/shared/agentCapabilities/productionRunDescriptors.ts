@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { ARTIFACT_REVIEW_DECISIONS } from "./productionRun";
 
-const runId = z.string().trim().min(1).max(160).describe("The run id returned by start_production_run.");
-const artifactId = z.string().trim().min(1).max(160).describe("The artifact id from the run projection.");
+const runId = z.string().trim().min(1).max(160).describe("Run ID.");
+const artifactId = z.string().trim().min(1).max(160).describe("Artifact ID.");
 
 // 说明书（描述/何时用/何时不用）**不住这里**：唯一 owner 是 `verbs/productionVerbs.ts`；这里只剩名字与 schema。
 const descriptors = {
@@ -14,8 +14,8 @@ const descriptors = {
     name: "subscribe_production_run",
     parameters: z.object({
       runId,
-      afterCursor: z.number().int().nonnegative().optional().describe("Last consumed event cursor; default 0."),
-      waitMs: z.number().int().min(0).max(25_000).optional().describe("Optional bounded wait for new progress."),
+      afterCursor: z.number().int().nonnegative().optional().describe("Last cursor; default 0."),
+      waitMs: z.number().int().min(0).max(25_000).optional().describe("Bounded wait ms."),
     }).strict(),
   },
   read_production_artifact: {
@@ -29,8 +29,8 @@ const descriptors = {
   start_production_run: {
     name: "start_production_run",
     parameters: z.object({
-      goal: z.string().trim().min(1).max(2_000).describe("What the finished piece should achieve; do not force the user into a schema."),
-      playbook: z.string().trim().min(1).max(160).optional().describe("Optional registered playbook name; omit to use the default."),
+      goal: z.string().trim().min(1).max(2_000).describe("Target outcome."),
+      playbook: z.string().trim().min(1).max(160).optional().describe("Playbook name."),
       playbookVersion: z.string().trim().min(1).max(64).optional(),
       audience: z.string().trim().min(1).max(500).optional(),
       channel: z.string().trim().min(1).max(200).optional(),

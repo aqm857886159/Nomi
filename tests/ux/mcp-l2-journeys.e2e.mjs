@@ -567,7 +567,7 @@ try {
   const c10SessionData = resultTextJson(c10Session)
   const c10Lease = c10SessionData.leaseHandle || resultData(c10Session).leaseHandle
   const c10RunResult = await call(c10Client, 'nomi_run_start', {
-    projectId: c10ProjectId,
+    projectId: c10ProjectId, leaseHandle: c10Lease,
     playbook: 'brand.promo',
     brief: { goal: '验证断连回收，不提交供应商任务' },
   })

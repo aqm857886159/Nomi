@@ -1,0 +1,25 @@
+{
+  "name": "MCP primary skill discovery",
+  "subject": "mcp.skill-discovery",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "main",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+    "symbol": "buildSkillResources"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "symbol": "buildSkillResources"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/capabilityCore/mcpProtocol.ts"
+  ],
+  "since": "2026-12-13",
+  "notes": "Only primary entries belong in resources/list. Versioned package files are addressed via the SDK resource template."
+}
