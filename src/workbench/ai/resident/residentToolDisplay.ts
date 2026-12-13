@@ -254,6 +254,7 @@ const VERB_DISPLAY = {
   draft_shots: { name: 'agentResident.toolShotsDraft', summary: 'agentResident.toolShotsDraftSummary' },
   cancel_job: { name: 'agentResident.toolJobCancel', summary: 'agentResident.toolJobCancelSummary' },
   export_video: { name: 'agentResident.toolExport', summary: 'agentResident.toolExportSummary' },
+  preview_timeline: { name: 'agentResident.toolTimelinePreview', summary: 'agentResident.toolTimelinePreviewSummary' },
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 
 /** 只有一个动词的契约：契约 id 与动词说同一句话（审批卡 / 工具条可能拿契约 id 来问）。 */
@@ -269,7 +270,7 @@ function verbDisplay(name: string): (typeof VERB_DISPLAY)[keyof typeof VERB_DISP
  * edit_timeline（调整时间线 + 细节）、undo（按 changeId 分撤画布 / 撤时间线）、generate（准备生成 + 模型 / 参数）。
  * 新动词不在这里也不在表里、却和别人共用一个契约桶，就是继承别人的话——测试会红。
  */
-export const BUCKET_NATIVE_VERBS = ['edit_timeline', 'undo', 'generate'] as const
+export const BUCKET_NATIVE_VERBS = ['read_timeline', 'edit_timeline', 'undo', 'generate'] as const
 
 /** 测试用：有自己说法的动词名（确切登记 + 桶内原生）。 */
 export const REGISTERED_VERB_DISPLAY_NAMES: readonly string[] = [...Object.keys(VERB_DISPLAY), ...BUCKET_NATIVE_VERBS]
@@ -470,34 +471,19 @@ export function proposalForTool(t: Translate, name: string, rawArgs?: unknown): 
   const shots = Array.isArray(record.shots) ? record.shots.map(asRecord).filter((shot): shot is Record<string, unknown> => Boolean(shot)) : []
   const candidate = asRecord(record.candidate)
   const patch = asRecord(record.patch)
+  const trimmed = (obj: Record<string, unknown> | null | undefined, key: string) =>
+    typeof obj?.[key] === 'string' ? obj[key].trim() : ''
   const prompts = [
-    typeof record.prompt === 'string' ? record.prompt.trim() : '',
-    typeof record.text === 'string' ? record.text.trim() : '',
-    typeof record.scriptText === 'string' ? record.scriptText.trim() : '',
-    typeof patch?.prompt === 'string' ? patch.prompt.trim() : '',
-    typeof candidate?.prompt === 'string' ? candidate.prompt.trim() : '',
-    ...nodes.map((node) => typeof node.prompt === 'string' ? node.prompt.trim() : ''),
-    ...shots.map((shot) => typeof shot.prompt === 'string' ? shot.prompt.trim() : ''),
-    ...shots.map((shot) => asRecord(shot.candidate)).map((shotCandidate) => typeof shotCandidate?.prompt === 'string' ? shotCandidate.prompt.trim() : ''),
+    trimmed(record, 'prompt'), trimmed(record, 'text'), trimmed(record, 'scriptText'),
+    trimmed(patch, 'prompt'), trimmed(candidate, 'prompt'),
+    ...nodes.map((node) => trimmed(node, 'prompt')),
+    ...shots.map((shot) => trimmed(shot, 'prompt')),
+    ...shots.map((shot) => trimmed(asRecord(shot.candidate), 'prompt')),
   ].filter(Boolean)
   const models = [
-    typeof record.model === 'string' ? record.model.trim() : '',
-    typeof record.modelKey === 'string' ? record.modelKey.trim() : '',
-    typeof record.modelId === 'string' ? record.modelId.trim() : '',
-    typeof record.variantId === 'string' ? record.variantId.trim() : '',
-    typeof patch?.model === 'string' ? patch.model.trim() : '',
-    typeof patch?.modelKey === 'string' ? patch.modelKey.trim() : '',
-    typeof patch?.modelId === 'string' ? patch.modelId.trim() : '',
-    typeof patch?.variantId === 'string' ? patch.variantId.trim() : '',
-    typeof candidate?.model === 'string' ? candidate.model.trim() : '',
-    typeof candidate?.modelKey === 'string' ? candidate.modelKey.trim() : '',
-    typeof candidate?.modelId === 'string' ? candidate.modelId.trim() : '',
-    typeof candidate?.variantId === 'string' ? candidate.variantId.trim() : '',
-    ...nodes.map((node) => typeof node.modelKey === 'string' ? node.modelKey.trim() : ''),
-    ...shots.map((shot) => typeof shot.modelId === 'string' ? shot.modelId.trim() : ''),
-    ...shots.map((shot) => typeof shot.variantId === 'string' ? shot.variantId.trim() : ''),
-    ...shots.map((shot) => { const shotCandidate = asRecord(shot.candidate); return typeof shotCandidate?.modelId === 'string' ? shotCandidate.modelId.trim() : '' }),
-    ...shots.map((shot) => { const shotCandidate = asRecord(shot.candidate); return typeof shotCandidate?.variantId === 'string' ? shotCandidate.variantId.trim() : '' }),
+    ...['model', 'modelKey', 'modelId', 'variantId'].flatMap((k) => [trimmed(record, k), trimmed(patch, k), trimmed(candidate, k)]),
+    ...nodes.map((node) => trimmed(node, 'modelKey')),
+    ...shots.flatMap((shot) => [trimmed(shot, 'modelId'), trimmed(shot, 'variantId'), trimmed(asRecord(shot.candidate), 'modelId'), trimmed(asRecord(shot.candidate), 'variantId')]),
   ].filter(Boolean)
   const parameterParts = [
     readableParameterSummary(t, record, true),

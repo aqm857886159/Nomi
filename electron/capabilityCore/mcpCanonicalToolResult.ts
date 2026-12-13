@@ -13,20 +13,21 @@ class CapabilityOutputInvalidError extends Error {
 }
 
 export type CanonicalMcpToolResult<Output = unknown> = {
-  content: Array<{ type: "text"; text: string }>;
+  content: [{ type: "text"; text: string }, ...Array<{ type: "image"; mimeType: string; data: string }>];
   structuredContent: Output;
 };
 
 /** Parse once before constructing either wire representation, so they cannot diverge or accept raw legacy data. */
-export function buildCanonicalMcpToolResult<Output>(
+export function buildCanonicalMcpToolResult<Output, Metadata = Output>(
   schema: ZodType<Output>,
   result: unknown,
-): CanonicalMcpToolResult<Output> {
+  project?: (value: Output) => { metadata: Metadata; images?: Array<{ type: "image"; mimeType: string; data: string }> },
+): CanonicalMcpToolResult<Metadata | Output> {
   const parsed = schema.safeParse(result);
   if (!parsed.success) throw new CapabilityOutputInvalidError();
-  const canonical = parsed.data;
+  const { metadata: canonical, images = [] } = project ? project(parsed.data) : { metadata: parsed.data };
   return {
-    content: [{ type: "text", text: JSON.stringify(canonical, null, 2) }],
+    content: [{ type: "text", text: JSON.stringify(canonical, null, 2) }, ...images],
     structuredContent: canonical,
   };
 }

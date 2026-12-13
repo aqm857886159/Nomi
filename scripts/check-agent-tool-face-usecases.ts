@@ -1,6 +1,6 @@
 // 门岗 T10（设计正本 §8.2）：题库里 `firstTool` 覆盖全部内部面动词，题库里出现的动词必须存在。
 //
-// 「20 个动词」不靠正则扫源码数——从注册表投影 `modelFacingToolSpecs("internal")` 取真实发布的名单，
+// 内部动词名单不靠正则扫源码数——从注册表投影 `modelFacingToolSpecs("internal")` 取真实发布的名单，
 // 与题库 `canonicalVerbs` 逐个对账。多一个、少一个、名字不同都红；没有任何跳过分支。
 import fs from "node:fs";
 import path from "node:path";
@@ -25,9 +25,9 @@ const expected = new Set(manifest.canonicalVerbs);
 const errors: string[] = [];
 
 if (manifest.schemaVersion !== 1) errors.push("schemaVersion must be 1");
-// 22 = 设计正本的 20 个动词 + 2026-09-21 的通用反问 `ask_user` + 2026-10-08 的 `write_node_text`（文本节点正文）。这个数手写而不是从
+// 23 = 设计正本的 20 个动词 + ask_user + write_node_text + preview_timeline。这个数手写而不是从
 // 投影数出来，理由与 `check-model-face-frozen.mjs` 里那个一样：动它就等于一次签名。
-if (published.length !== 22) errors.push(`internal profile publishes ${published.length} verbs, the design says 22: ${published.join(", ")}`);
+if (published.length !== 23) errors.push(`internal profile publishes ${published.length} verbs, the design says 23: ${published.join(", ")}`);
 if (new Set(published).size !== published.length) errors.push("internal profile publishes a duplicate name");
 for (const verb of expected) if (!declared.has(verb)) errors.push(`manifest verb is not published on the internal profile: ${verb}`);
 for (const verb of declared) if (!expected.has(verb)) errors.push(`published verb missing from manifest: ${verb}`);

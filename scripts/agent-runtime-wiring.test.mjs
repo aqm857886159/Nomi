@@ -29,7 +29,7 @@ const reachable = (entry) => resolveReachable(pkg.scripts, entry)
 describe('private pi build and test wiring', () => {
   test('pins the verified SDK graph, keeps Nomi Zod, and has no second model-call stack (ai / @ai-sdk/*)', () => {
     for (const name of ['pi-agent-core', 'pi-ai', 'pi-coding-agent', 'pi-schema']) {
-      expect(pkg.dependencies[`@earendil-works/${name}`]).toBe('1.7.0')
+      expect(pkg.dependencies[`@earendil-works/${name}`]).toBe('1.10.0')
     }
     const expectedPiOverrides = [
       '@earendil-works/pi-agent-core',
@@ -44,7 +44,7 @@ describe('private pi build and test wiring', () => {
     expect(Object.keys(pkg.pnpm.overrides ?? {}).filter((name) => name.startsWith('@earendil-works/')).sort())
       .toEqual(expectedPiOverrides)
     for (const name of expectedPiOverrides) {
-      expect(pkg.pnpm.overrides?.[name]).toBe('1.7.0')
+      expect(pkg.pnpm.overrides?.[name]).toBe('1.10.0')
     }
     expect(pkg.dependencies.typebox).toBeUndefined()
     expect(pkg.devDependencies.typebox).toBe('1.3.7')

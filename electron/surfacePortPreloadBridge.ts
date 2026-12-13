@@ -222,6 +222,12 @@ export function createCanvasReadSurfacePreloadBridge(
   events?: SurfaceReadEvents,
 ): CanvasReadSurfaceBridge {
   const captureOperations = CANVAS_AND_DIRECTOR_WRITE_CAPTURE_OPERATIONS;
+  const subscribeCancellation = (signal: AbortSignal) => (cancel: () => void) => {
+    const onAbort = () => cancel();
+    if (signal.aborted) cancel();
+    else signal.addEventListener("abort", onAbort, { once: true });
+    return () => signal.removeEventListener("abort", onAbort);
+  };
   const runCancellable = (
     request: Readonly<{ requestId: string; binding: SurfacePortBindingWire }>,
     run: (signal: AbortSignal) => unknown | Promise<unknown>,
@@ -432,17 +438,13 @@ export function createCanvasReadSurfacePreloadBridge(
       return events.subscribe(SURFACE_TIMELINE_READ_REQUEST_CHANNEL, (payload) => {
         const request = timelineReadRequest(payload);
         if (!request) return;
-        let result: unknown | Promise<unknown>;
-        try {
-          result = handler({
-            binding: request.binding,
-            input: request.input,
-            target: request.target,
-            preconditions: request.preconditions,
-          });
-        } catch (error) {
-          result = Promise.reject(error);
-        }
+        const result = runCancellable(request, (signal) => handler({
+          binding: request.binding,
+          input: request.input,
+          target: request.target,
+          preconditions: request.preconditions,
+          onCancel: subscribeCancellation(signal),
+        }));
         void Promise.resolve(result).then(
           (value) => events.send(SURFACE_TIMELINE_READ_REPLY_CHANNEL, {
             requestId: request.requestId,
@@ -496,12 +498,7 @@ export function createCanvasReadSurfacePreloadBridge(
           input: request.input,
           target: request.target,
           preconditions: request.preconditions,
-          onCancel: (cancel) => {
-            const onAbort = () => cancel();
-            if (signal.aborted) onAbort();
-            else signal.addEventListener("abort", onAbort, { once: true });
-            return () => signal.removeEventListener("abort", onAbort);
-          },
+          onCancel: subscribeCancellation(signal),
         }));
         void Promise.resolve(result).then(
           (value) => events.send(SURFACE_ASSET_READ_REPLY_CHANNEL, {
