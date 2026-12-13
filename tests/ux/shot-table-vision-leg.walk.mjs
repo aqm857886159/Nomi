@@ -3,7 +3,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 走生产构建（先 `pnpm run build`），隔离资料目录，窗口在屏幕外不抢焦点。
 //
 // 断言（用户看得见的事实）：
-//   ① 顶上一行说清「N 镜没读出：<供应商原话>」，且是原话（不是泛泛的「没读出」）；
+//   ① 顶上摘要行按错误分类显示本地化人话（N 镜没读出：<分类原因> + 建议文案），原始服务商报错收进「技术详情」折叠区，展开后可见原话、收起后隐藏（PR #1839 Slice 3）；
 //   ② 没读出的那几行，状态列也写着原话；读出来的那行没有；
 //   ③ 选中表后下方拆解栏有「读图模型」选择，默认「自动选择」（换模型的入口；2026-10-18 从表内底栏挪出）。
 // 用法：node tests/ux/shot-table-vision-leg.walk.mjs [--locale en] [--scheme dark]
@@ -12,18 +12,22 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { launchNomiApp } from './_launchApp.mjs'
-import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
+import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasFitView } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag); return index > 0 ? process.argv[index + 1] : fallback }
 const locale = argValue('--locale', 'zh-CN')
 const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
 const zhOrEn = (zh, en) => (locale === 'en' ? en : zh)
-const evidence = makeTempDir('nomi-shot-table-vision-evidence-')
+const evidence = process.env.EVIDENCE_DIR
+  ? assertOutsideRepo(process.env.EVIDENCE_DIR)
+  : makeTempDir('nomi-shot-table-vision-evidence-')
+fs.mkdirSync(evidence, { recursive: true })
 process.env.EVIDENCE_DIR = evidence
 const { buildWorld } = tsxRequire('../world/index.ts', import.meta.url)
 const visionModel = 'Vision Fixture'
@@ -94,11 +98,29 @@ try {
   const node = win.locator('[data-testid="shot-table-node"]').first()
   await node.waitFor()
 
-  await task('01-summary-line-says-the-provider-words', async () => {
+  await task('01-summary-line-shows-localized-reason-and-discloses-provider-words', async () => {
     const summary = node.locator('[data-testid="shot-table-vision-failure-summary"]')
-    await expect(summary).toBeVisible()
-    await expect(summary).toContainText('rate limit')
-    await expect(summary).toContainText('2')
+    const expectedReason = uiText(locale, 'generationCommon.observability.error.quota.reason')
+    const expectedTitle = uiTextWith(locale, 'shotTable.visionFailedSummary', { count: 2, reason: expectedReason })
+    const expectedHint = uiText(locale, 'generationCommon.observability.error.quota.hint')
+    await expectVisible(summary, '顶上读图失败摘要行可见')
+    await expect(summary).toContainText(expectedTitle)
+    await expect(summary).toContainText(expectedHint)
+    await expect(summary).not.toContainText(REASON)
+    const copyBtn = summary.getByRole('button', { name: uiText(locale, 'generationCommon.error.copyDetails'), exact: true })
+    const techBtn = summary.getByRole('button', { name: uiText(locale, 'generationCommon.error.technicalDetails'), exact: true })
+    await expectVisible(copyBtn, '摘要行显示复制详情按钮')
+    await expectVisible(techBtn, '摘要行显示技术详情按钮')
+    await expect(techBtn).toHaveAttribute('aria-expanded', 'false')
+    await clickOrFail(techBtn, '展开读图失败摘要的技术详情')
+    await expect(techBtn).toHaveAttribute('aria-expanded', 'true')
+    const detailsBlock = summary.locator('pre').first()
+    const detailsProof = await proveProbe(detailsBlock, '展开技术详情后可见原始服务商错误块')
+    await expect(detailsBlock).toContainText(REASON)
+    await clickOrFail(techBtn, '收起读图失败摘要的技术详情')
+    await expect(techBtn).toHaveAttribute('aria-expanded', 'false')
+    await expectAbsent(detailsBlock, { provenBy: detailsProof, message: '收起后原始服务商错误块消失' })
+    await expect(summary).not.toContainText(REASON)
   })
   await task('02-failed-rows-carry-reason-and-ok-row-does-not', async () => {
     const reasons = node.locator('[data-testid="shot-table-row-failure-reason"]')
