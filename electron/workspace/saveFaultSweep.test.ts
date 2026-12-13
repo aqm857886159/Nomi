@@ -42,7 +42,7 @@ const nativePromises = {
 // These are requested sleep milliseconds, not elapsed time or a renderer long task.
 const SAVE_DEBT_JSON = String.raw`{
   "sleep": {},
-  "largeJson": { "stringify": 12, "parse": 14 }
+  "largeJson": { "stringify": 2, "parse": 4 }
 }`;
 const KNOWN_DEBT = JSON.parse(SAVE_DEBT_JSON) as {
   sleep: Record<string, { maxMs: number; source: string }>;

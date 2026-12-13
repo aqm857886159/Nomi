@@ -4,7 +4,6 @@ import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import { beginCanvasEventSession, captureCanvasEventCursor, onAfterCanvasGesture } from '../generationCanvas/events/canvasEventEmitter'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { logRendererWarn } from '../../desktop/rendererLog'
 import type { WorkbenchProjectPayload, WorkbenchProjectRecordV1 } from './projectRecordSchema'
 import type { ProjectHydrationGuard } from './projectCanvasReadSurface'
 import { listPersistedAssetDeletions } from '../assets/pendingAssetDeletions'
@@ -184,6 +183,7 @@ type QueuedWorkbenchProjectSave = {
   projectId: string
   payload: WorkbenchProjectPayload
   previousRecord?: WorkbenchProjectRecordV1 | null
+  useLatestReceipt?: boolean
 }
 
 const PROJECT_SAVE_DEBOUNCE_MS = 700
@@ -219,11 +219,12 @@ function createProjectSaveQueue(input: {
           const cursor = next.cursor()
           if (typeof cursor === 'number') {
             next.payload.generationCanvasLastSeq = cursor
-          } else if (next.previousRecord === undefined) {
+          } else if (!next.useLatestReceipt && next.previousRecord === undefined) {
             next.payload.generationCanvasLastSeq = await cursor
           }
-          const saved = next.previousRecord !== undefined
-            ? await input.saveProject(next.projectId, next.payload, { previousRecord: next.previousRecord })
+          const previousRecord = next.useLatestReceipt ? (input.receipt.savedRecord ?? null) : next.previousRecord
+          const saved = previousRecord !== undefined
+            ? await input.saveProject(next.projectId, next.payload, { previousRecord })
             : await input.saveProject(next.projectId, next.payload)
           input.receipt.savedRecord = saved
           failed = false
@@ -309,16 +310,10 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
       saveTimer = null
     }
     saveScheduled = false
-    const previousRecord = receipt.savedRecord ?? null
-    // 页面卸载/重载（pagehide/beforeunload）不会等 microtask 回来再发 IPC：
-    // 已知上一版记录时跳过异步读盘预检，在事件同步栈内直接发出 save IPC。
-    if (saveQueue.hasPending()) {
-      const saveProjectId = ownedSave.projectId
-      const cursor = ownedSave.cursor()
-      if (typeof cursor === 'number') ownedSave.payload.generationCanvasLastSeq = cursor
-      void options.saveProject(saveProjectId, ownedSave.payload, { previousRecord }).catch((error) => logRendererWarn('workbench-sync-save-flush-failed', { projectId: saveProjectId }, error))
-    }
-    saveQueue.enqueue({ ...ownedSave, previousRecord })
+    // 页面卸载/重载（pagehide/beforeunload）统一经 saveQueue 排队发 IPC：
+    // 无在途写时 drain() 在事件同步栈内直接调用 saveProject；有在途写时等前写落盘并取最新
+    // receipt.savedRecord 接续下发，失败经 onSaveError 报出，避免双发竞态与吞错。
+    saveQueue.enqueue({ ...ownedSave, useLatestReceipt: true })
   }
   const saveIfReady = () => {
     // The restored stores can receive edits while React is still opening the Agent lane.

@@ -1,0 +1,27 @@
+{
+  "name": "工作区清单与备份的单次字节序列化与原子落盘事务",
+  "subject": "workspace.manifest-transaction",
+  "lifecycle": "project-data",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/workspace/workspaceManifestTransaction.ts",
+    "symbol": "serializeTransactionJson"
+  },
+  "write_api": [
+    {
+      "path": "electron/workspace/workspaceManifestTransaction.ts",
+      "symbol": "serializeTransactionJson"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/workspace/saveFaultSweep.test.ts",
+  "allowed_consumers": [
+    "electron/workspace/workspaceManifest.ts",
+    "electron/workspace/workspaceRepository.ts"
+  ],
+  "since": "2026-12-12",
+  "notes": "合同 docs/fixes/2026-12-12-autosave-playhead-perf.root-cause.json：serializeTransactionJson 在同一份 UTF-8 Buffer 上一次完成 JSON 序列化、严格 parse 校验与 SHA-256 计算，并经 writeJsonBytesAtomicAsync 原子落盘，消除 rename 后的重复读回与克隆。"
+}
