@@ -1,7 +1,7 @@
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { TIMELINE_DIFF_ENTRY_LIMIT } from '../../../../electron/shared/agentCapabilities/timelineRead'
+import { TIMELINE_DIFF_ENTRY_LIMIT, timelineReadResultSchema } from '../../../../electron/shared/agentCapabilities/timelineRead'
 import { timelineWriteResultSchema } from '../../../../electron/shared/agentCapabilities/timelineWrite'
 import type { TimelineState } from '../timelineTypes'
 import { createDefaultTimeline } from '../timelineMath'
@@ -80,6 +80,30 @@ describe('canonical Timeline capability target', () => {
     })
   })
 
+  it.each(['add', 'time'] as const)('lands overlapping text %s exactly as previewed', (action) => {
+    const existing = { id: 'fixed', text: 'Stay', style: 'caption' as const, startFrame: 0, endFrame: 20 }
+    const moving = { ...existing, id: 'new', startFrame: 40, endFrame: 50 }
+    const base = { ...fixture(), textClips: action === 'add' ? [existing] : [existing, moving] }
+    useWorkbenchStore.setState({ timeline: base })
+    const baseRevision = timelineRevision(base)
+    const range = { startFrame: 10, endFrame: 20 }
+    const plan = {
+      planId: 'overlap', summary: 'Place text', baseRevision,
+      operations: [action === 'add'
+        ? { kind: 'text' as const, action, ...moving, ...range }
+        : { kind: 'text' as const, action, clipId: moving.id, ...range }],
+    }
+    const preview = executeTimelineReadTarget({ ...plan, operation: 'propose_edit_plan' })
+    expect(useWorkbenchStore.getState().timeline).toEqual(base)
+    const landed = executeTimelineWriteTarget({
+      ...approval, input: { ...plan, operation: 'apply_edit_plan' },
+      target: { kind: 'timeline', clipIds: [moving.id] }, preconditions: { timeline: { revision: baseRevision } },
+    })
+    expect(landed).toMatchObject({ ok: true, applied: true, revision: preview.revision })
+    expect(preview.preview).toMatchObject({ textClips: [existing, { ...moving, startFrame: 20, endFrame: 30 }] })
+    expect(executeTimelineReadTarget({ operation: 'read_timeline' })).toMatchObject(preview.preview as object)
+  })
+
   it.each([
     ['transition', (_revision: string) => ({ kind: 'transition' as const, action: 'set' as const, fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve' as const, durationFrames: 6 }), 'clip-a'],
     ['text', (_revision: string) => ({ kind: 'text' as const, action: 'add' as const, id: 'caption-1', text: 'X', style: 'caption' as const, startFrame: 0, endFrame: 12 }), 'caption-1'],
@@ -100,6 +124,43 @@ describe('canonical Timeline capability target', () => {
     expect(executeTimelineWriteTarget({ input: { ...plan, operations: [{ kind: 'remove' as const, clipId: 'clip-a' }] }, target: { kind: 'timeline', clipIds: ['clip-a'] }, preconditions: { timeline: { revision: baseRevision } }, ...approval })).toMatchObject({ ok: false, code: 'plan_id_conflict' })
     useWorkbenchStore.getState().moveTimelineClip('clip-b', 72)
     expect(executeTimelineWriteTarget({ input: { operation: 'undo_timeline_edit', undoToken: first.undoToken, expectedRevision: first.revision }, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: first.revision } }, ...approval })).toMatchObject({ ok: false, code: 'undo_stale_revision' })
+  })
+
+  it('projects effective layout and framing in full, range and proposed reads without pinning defaults', () => {
+    const base = fixture()
+    base.textClips = [{ id: 'c', style: 'caption', text: 'Caption', startFrame: 0, endFrame: 20, fontFamily: 'old CSS stack' }]
+    useWorkbenchStore.setState({ timeline: base })
+    const full = executeTimelineReadTarget({ operation: 'read_timeline' })
+    const range = executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 0, endFrame: 20 })
+    for (const read of [full, range]) {
+      expect(timelineReadResultSchema.parse(read)).toMatchObject({
+        tracks: expect.arrayContaining([expect.objectContaining({
+          type: 'video', clips: expect.arrayContaining([expect.objectContaining({
+            id: 'clip-a', framing: { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 },
+          })]),
+        })]),
+        textClips: [{ position: { x: 0.5, y: 0.86 }, scale: 1, fontFamily: 'default' }],
+      })
+    }
+    const proposal = executeTimelineReadTarget({
+      operation: 'propose_edit_plan', planId: 'style', summary: 'Center title', baseRevision: timelineRevision(base),
+      operations: [
+        { kind: 'text', action: 'style', clipId: 'c', style: 'title' },
+        { kind: 'text', action: 'layout', clipId: 'c', scale: 2, fontFamily: 'yuanti' },
+        { kind: 'clip-framing', clipId: 'clip-a', framing: { fit: 'cover', offsetY: -0.3 } },
+      ],
+    })
+    expect(timelineReadResultSchema.parse(proposal)).toMatchObject({
+      ok: true, preview: {
+        textClips: [{ style: 'title', position: { x: 0.5, y: 0.5 }, scale: 2, fontFamily: 'yuanti' }],
+        tracks: expect.arrayContaining([expect.objectContaining({
+          type: 'video', clips: expect.arrayContaining([expect.objectContaining({
+            id: 'clip-a', framing: { fit: 'cover', scale: 1, offsetX: 0, offsetY: -0.3 },
+          })]),
+        })]),
+      },
+    })
+    expect(useWorkbenchStore.getState().timeline.textClips[0]).not.toHaveProperty('position')
   })
 
   it('projects reads without paths or state mutation', () => {
