@@ -393,7 +393,7 @@
   ],
   "door_reduction": {
     "before": 47,
-    "after": 51,
+    "after": 50,
     "why_not": "Four single-shot callers now share one preference resolver, reducing direct storage readers from five to two including the reactive panel. Both use the same model filter and retirement policy. The queue and per-request PDF reset require separate calls at their respective lifetimes."
   },
   "generality_proof": "Eliminating availableModels from renderer laneClient.say(), converting canvasSelection locators from O(N^2) to O(N), and sharing LANE_COMPOSER_CONTEXT_LIMITS / MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES between capture and main validation eliminates >256KB IPC cliffs regardless of vendor count, model count, or bulk canvas/storyboard selections while keeping explicit diagnostics on invalid payloads. Carrying structured failure objects out of useAgentPanelV4Actions and TaskCardData prevents localized lane/task errors from being re-parsed as Chinese prose by describeSurfaceFailure in V4ErrorBar. Sequencing catalog reloads and unifying encodeModelIdentity in useAgentPanelV4Data prevents retired/deleted/disabled preferences from ever reaching send(). Gating preview.local.response on status >= 400 inside handleNomiLocalRequest's single respond() wrapper suppresses healthy 200/206 asset traffic while preserving 4xx/5xx diagnostics. All compaction phases use the same text projection and separate stream. A single admission queue holds model mutations until acceptance. Every single-shot reader delegates reconciliation. The wire budget counts escaped UTF-8, and terminal state belongs to the initiating drive, stream or draft ID.",
