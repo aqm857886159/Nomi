@@ -250,9 +250,9 @@ Les montants ci-dessous sont des estimations lues sur la [page tarifaire d'APIMa
 Les utilisateurs de WeChat peuvent scanner pour rejoindre le groupe d'utilisateurs (à gauche). Si le code du groupe a expiré, ajoutez le mainteneur (à droite) via **TZ857886159**.
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="QR code WeChat du groupe d'utilisateurs Nomi" width="220" /></a>
+  <a href="marketing/assets/community/group-qr.png"><img src="marketing/assets/community/group-qr.png" alt="QR code WeChat du groupe d'utilisateurs Nomi" width="200" /></a>
   &nbsp;&nbsp;
-  <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="QR code WeChat du mainteneur Nomi" width="180" /></a>
+  <a href="marketing/assets/community/maintainer-qr.png"><img src="marketing/assets/community/maintainer-qr.png" alt="QR code WeChat du mainteneur Nomi" width="200" /></a>
 </p>
 
 Un bug ? Le code est ouvert — envoyez l'erreur et le [prompt de correction d'issue](docs/guide/codex-issue-fix-prompt-en.md) à Claude Code ou Codex, qui pourra souvent la corriger pour vous. Si le problème touche tout le monde, dites-le-nous pour qu'il entre dans la branche principale.

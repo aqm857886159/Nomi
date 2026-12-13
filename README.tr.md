@@ -250,9 +250,9 @@ Aşağıdaki tutarlar 2026-12-07 tarihinde [APIMart fiyatlandırma sayfasından]
 WeChat kullanıcıları kullanıcı grubuna katılmak için soldaki kodu tarayabilir. Grup kodunun süresi dolmuşsa sağdaki kodu veya **TZ857886159** kimliğini kullanarak geliştiriciyi ekleyin.
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="Nomi kullanıcı grubu WeChat QR" width="220" /></a>
+  <a href="marketing/assets/community/group-qr.png"><img src="marketing/assets/community/group-qr.png" alt="Nomi kullanıcı grubu WeChat QR" width="200" /></a>
   &nbsp;&nbsp;
-  <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="Nomi geliştiricisi WeChat QR" width="180" /></a>
+  <a href="marketing/assets/community/maintainer-qr.png"><img src="marketing/assets/community/maintainer-qr.png" alt="Nomi geliştiricisi WeChat QR" width="200" /></a>
 </p>
 
 Bir hatayla mı karşılaştınız? Kod açıktır — hatayı ve [hata düzeltme istemini](docs/guide/codex-issue-fix-prompt-en.md) Claude Code veya Codex'e gönderin; çoğu zaman sizin için yamalayabilir. Herkesin karşılaştığı sorunları bize bildirin, ana dala ekleyelim.

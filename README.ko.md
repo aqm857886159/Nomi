@@ -250,9 +250,9 @@ node scripts/nomi.mjs canvas read <projectId>
 WeChat 사용자는 왼쪽 QR 코드를 스캔해 사용자 그룹에 참여할 수 있습니다. 그룹 코드가 만료된 경우 오른쪽 메인테이너를 **TZ857886159**로 추가하세요.
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="Nomi 사용자 그룹 WeChat QR 코드" width="220" /></a>
+  <a href="marketing/assets/community/group-qr.png"><img src="marketing/assets/community/group-qr.png" alt="Nomi 사용자 그룹 WeChat QR 코드" width="200" /></a>
   &nbsp;&nbsp;
-  <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="Nomi 메인테이너 WeChat QR 코드" width="180" /></a>
+  <a href="marketing/assets/community/maintainer-qr.png"><img src="marketing/assets/community/maintainer-qr.png" alt="Nomi 메인테이너 WeChat QR 코드" width="200" /></a>
 </p>
 
 버그를 발견했나요? 코드는 공개되어 있습니다 — 오류 메시지와 [이슈 수정 프롬프트](docs/guide/codex-issue-fix-prompt-en.md)를 Claude Code 또는 Codex에 보내면 많은 경우 자동으로 패치를 만들어 줍니다. 모두가 겪는 문제라면 알려주세요. 메인라인에 반영합니다.

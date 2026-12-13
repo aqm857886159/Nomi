@@ -250,9 +250,9 @@ Os valores abaixo são estimativas lidas na [página de preços da APIMart](http
 Usuários do WeChat podem escanear para entrar no grupo de usuários (à esquerda). Se o código do grupo tiver expirado, adicione o mantenedor (à direita) em **TZ857886159**.
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="QR Code do WeChat do grupo de usuários do Nomi" width="220" /></a>
+  <a href="marketing/assets/community/group-qr.png"><img src="marketing/assets/community/group-qr.png" alt="QR Code do WeChat do grupo de usuários do Nomi" width="200" /></a>
   &nbsp;&nbsp;
-  <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="QR Code do WeChat do mantenedor do Nomi" width="180" /></a>
+  <a href="marketing/assets/community/maintainer-qr.png"><img src="marketing/assets/community/maintainer-qr.png" alt="QR Code do WeChat do mantenedor do Nomi" width="200" /></a>
 </p>
 
 Encontrou um bug? O código é aberto — envie o erro e o [prompt de correção de issues](docs/guide/codex-issue-fix-prompt-en.md) para o Claude Code ou Codex, e ele frequentemente consegue corrigi-lo para você. Qualquer problema que afete todos, conte para nós para entrar na linha principal.
