@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 
 import { APIMART_TEXT_MODELS } from '../../electron/catalog/apimartTexts.ts'
 import { APIMART_VENDOR_SEED } from '../../electron/catalog/apimartVendor.ts'
+import { RETIRED_MODELS } from '../../electron/shared/modelRetirement.ts'
 import { paidWalkAllowlist } from './_paidNetwork.mjs'
 import {
   APIMART_TEXT_MODEL_KEYS, ENV_KEY_ALLOW_CATALOG, ENV_KEY_VAR, REDACTED, assertNoSecretOnDisk, assertUsableEnvKey, envKeyOf,
@@ -126,10 +127,9 @@ describe('登记表和产品代码对得上', () => {
   })
 
   test('走查脚本不点名已退役的 APIMart 文本模型：退役了在这里红，不等跑付费才发现', () => {
-    const seed = fs.readFileSync(new URL('../../electron/catalog/seedBuiltins.ts', import.meta.url), 'utf8')
-    const listed = seed.match(/RETIRED_APIMART_TEXT_MODEL_KEYS = Object\.freeze\(\[([^\]]*)\]\)/)
-    expect(listed).not.toBeNull()
-    const retired = [...listed[1].matchAll(/["']([^"']+)['"]/g)].map((match) => match[1])
+    const retired = RETIRED_MODELS
+      .filter((row) => row.vendorKey === 'apimart' && row.kind === 'text')
+      .map((row) => row.modelKey)
     expect(retired).toContain('deepseek-v3.2')
     // 故意种退役模型、用来测「退役的会被清掉」的走查：这里点名退役 key 是对的。
     const SEEDS_RETIRED_ON_PURPOSE = new Set(['model-selection-real.e2e.mjs'])

@@ -10,6 +10,7 @@ import {
 } from "./modelListProbe";
 import { normalizeProviderKind, readCatalog } from "../../catalog/catalogStore";
 import { connectionAuthSpec } from "../../catalog/vendorAuthSpec";
+import { defaultVendorAuthTypeForProviderKind } from "../../shared/catalog/vendorAuth";
 import type { VendorAuthSpec } from "../requestPipeline";
 import { priceQueryFromRequest } from "./vendorPriceRequest";
 import { readPublicPriceListing, readVendorPricePreview } from "./vendorPricePreview";
@@ -33,7 +34,7 @@ import { registerAntigravityIpc } from "../antigravityIpc";
  * 重测一条已存在的连接 → 用它声明的那份（方案词只住在那里，向导上没有填它的格子）。
  */
 function savedConnectionAuth(baseUrl: string, kind: AiSdkProviderKind): VendorAuthSpec {
-  return connectionAuthSpec({ baseUrl, authType: kind === "anthropic" ? "x-api-key" : "bearer" });
+  return connectionAuthSpec({ baseUrl, authType: defaultVendorAuthTypeForProviderKind(kind) });
 }
 
 function providerClassFromEndpoint(baseUrl: string): ModelClass {

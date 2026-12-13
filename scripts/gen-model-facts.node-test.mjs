@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
+import {
+  GENERATED_BUILTINS_FILE_REL,
+  GENERATED_FILE_REL,
+  buildUpstreamTextFacts,
+  generateModelFactsOutputs,
+  main,
+  resolveTextModelFact,
+} from './gen-model-facts.mjs'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+test('P2 现案反例：生成文件被篡改或缺失时 --check 必须报红', async (t) => {
+  const tmp = makeTempDir('gen-model-facts-drift-')
+  t.after(() => cleanupTestTemp(tmp))
+  const expected = await generateModelFactsOutputs(repoRoot)
+
+  // 复制必需只读输入源（指向仓库里的真实 node_modules/@earendil-works/pi-ai 与 electron/catalog）
+  fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(tmp, 'node_modules'))
+  fs.mkdirSync(path.join(tmp, 'electron'), { recursive: true })
+  fs.symlinkSync(path.join(repoRoot, 'electron/catalog'), path.join(tmp, 'electron/catalog'))
+  fs.mkdirSync(path.join(tmp, 'electron/shared'), { recursive: true })
+
+  // 1) 缺失生成文件 → 必红
+  assert.equal(await main(['--check'], tmp), 1)
+
+  // 2) 写入精确生成结果 → 必绿
+  for (const [rel, content] of Object.entries(expected)) {
+    fs.writeFileSync(path.join(tmp, rel), content, 'utf8')
+  }
+  assert.equal(await main(['--check'], tmp), 0)
+
+  // 3) 手改 modelFacts.generated.ts（模拟未重生成 / 漂移）→ 必红
+  fs.writeFileSync(path.join(tmp, GENERATED_FILE_REL), `${expected[GENERATED_FILE_REL]}\n// hand-edited\n`, 'utf8')
+  assert.equal(await main(['--check'], tmp), 1)
+
+  // 4) 还原 modelFacts、篡改 activeBuiltinCatalog.generated.ts → 必红
+  fs.writeFileSync(path.join(tmp, GENERATED_FILE_REL), expected[GENERATED_FILE_REL], 'utf8')
+  fs.writeFileSync(
+    path.join(tmp, GENERATED_BUILTINS_FILE_REL),
+    expected[GENERATED_BUILTINS_FILE_REL].replace('gpt-6-astra', 'gpt-6-stale'),
+    'utf8',
+  )
+  assert.equal(await main(['--check'], tmp), 1)
+})
+
+test('P2 历史旧案反例（#1787 / DeepSeek V4 Pro 缺 off）：declareReasoning=true 但无显式 offToken 必须拒绝', () => {
+  const missingOff = resolveTextModelFact(
+    'deepseek-v4-pro',
+    { file: 'deepseek.json', api: 'openai-completions', declareReasoning: true },
+    { id: 'deepseek-v4-pro', api: 'openai-completions', reasoning: true, thinkingLevelMap: { minimal: null, high: 'high', max: 'max' }, input: ['text'] },
+  )
+  assert.equal(missingOff.fact, null)
+  assert.ok(missingOff.errors.some((e) => e.includes('explicit offToken')))
+
+  const noMap = resolveTextModelFact(
+    'minimax-m3',
+    { file: 'minimax.json', api: 'anthropic-messages', id: 'MiniMax-M3', declareReasoning: true },
+    { id: 'MiniMax-M3', api: 'anthropic-messages', reasoning: true, input: ['text', 'image'] },
+  )
+  assert.equal(noMap.fact, null)
+  assert.ok(noMap.errors.some((e) => e.includes('thinkingLevelMap')))
+})
+
+test('P2 反例：relayOverrides 缺实测证据、缺日期、含非法档位或 offToken 冲突全部拦截', () => {
+  const piRow = {
+    id: 'deepseek-v4-pro',
+    api: 'openai-completions',
+    reasoning: true,
+    thinkingLevelMap: { minimal: null, low: null, medium: null, high: 'high', max: 'max' },
+    input: ['text'],
+  }
+
+  const noEvidence = resolveTextModelFact(
+    'deepseek-v4-pro',
+    { file: 'deepseek.json', api: 'openai-completions', declareReasoning: true, relayOverrides: { checkedAt: '2026-12-13', offToken: 'none' } },
+    piRow,
+  )
+  assert.ok(noEvidence.errors.some((e) => e.includes('evidence')))
+
+  const badDate = resolveTextModelFact(
+    'deepseek-v4-pro',
+    { file: 'deepseek.json', api: 'openai-completions', declareReasoning: true, relayOverrides: { evidence: 'paid probe 2026-12-13', checkedAt: '12-13', offToken: 'none' } },
+    piRow,
+  )
+  assert.ok(badDate.errors.some((e) => e.includes('checkedAt')))
+
+  const conflictOff = resolveTextModelFact(
+    'deepseek-v4-pro',
+    {
+      file: 'deepseek.json',
+      api: 'openai-completions',
+      declareReasoning: true,
+      relayOverrides: {
+        evidence: 'paid probe verified off=none',
+        checkedAt: '2026-12-13',
+        offToken: 'none',
+        thinkingLevelMap: { off: null },
+      },
+    },
+    piRow,
+  )
+  assert.ok(conflictOff.errors.some((e) => e.includes('conflicts')))
+})
+
+test('P2 合法正例：附带实测证据的 relayOverrides 可合法覆盖中转差异并推导 reasoningLevels/capabilityFlags', () => {
+  const { facts, errors } = buildUpstreamTextFacts({
+    ownerMap: {
+      schemaVersion: 1,
+      models: {
+        'deepseek-v4-pro': {
+          file: 'deepseek.json',
+          api: 'openai-completions',
+          declareReasoning: true,
+          relayOverrides: {
+            evidence: '2026-12-13 paid loopback verified off=none disables thinking tokens',
+            checkedAt: '2026-12-13',
+            offToken: 'none',
+            inputModalities: ['text', 'pdf'],
+          },
+        },
+      },
+    },
+    readPiRow: () => ({
+      id: 'deepseek-v4-pro',
+      api: 'openai-completions',
+      reasoning: true,
+      thinkingLevelMap: { minimal: null, low: null, medium: null, high: 'high', max: 'max' },
+      input: ['text'],
+      contextWindow: 1_000_000,
+      maxTokens: 384_000,
+    }),
+  })
+  assert.deepEqual(errors, [])
+  const row = facts['deepseek-v4-pro']
+  assert.equal(row.offToken, 'none')
+  assert.equal(row.canTurnOffThinking, true)
+  assert.deepEqual(row.reasoningLevels, ['off', 'high', 'max'])
+  assert.deepEqual(row.inputModalities, ['text', 'pdf'])
+  assert.deepEqual(row.capabilityFlags, ['reasoning', 'turn_off_thinking', 'input_text', 'input_pdf'])
+  assert.equal(row.relayOverrides.checkedAt, '2026-12-13')
+})
+
+test('真仓校验：当前仓库生成文件与上游 pi-ai@1.10.0、piOwnerMap.json、curated 种子完全一致', async () => {
+  assert.equal(await main(['--check'], repoRoot), 0)
+})

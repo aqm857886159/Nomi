@@ -333,8 +333,8 @@ describe('current brains and old catalog compatibility', () => {
     }
     expect(selectTextModelCandidates(state, undefined, false, availability)[0]?.model.modelKey).toBe('deepseek-v4-pro');
     for (const row of before.models) {
-      // 下架表里的行按设计被摘（换成谁见表）；其余每个身份连同用户字段原样留。
-      if (retiredModelFor(row.vendorKey, row.modelKey)) {
+      // 下架表里 disposition === 'prune' 的行按设计被摘（换成谁见表）；其余每个身份连同用户字段原样留。
+      if (retiredModelFor(row.vendorKey, row.modelKey)?.disposition === 'prune') {
         expect(state.models.find(next => next.vendorKey === row.vendorKey && next.modelKey === row.modelKey)).toBeUndefined();
         continue;
       }
