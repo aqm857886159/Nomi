@@ -9,7 +9,7 @@
 //
 // kind：'text'（文生视频）| 'image'（图生视频）| 'firstLast'（首尾帧）| 'reference'（全能参考）。
 // 档案自带的方式名归不进这四类的行，按档案原名显示——用 pickModeByName。
-import { clickOrFail } from './_assert.mjs'
+import { clickOrFail, expect } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
 
@@ -33,42 +33,63 @@ export async function readModeCell(composer, locale) {
   return (await cell.count()) ? ((await cell.textContent()) ?? '').trim() : null
 }
 
-const VISIBLE_OPTION = '[data-nomi-select-dropdown] [role="option"]:visible'
+const ANY_DROPDOWN = '[data-nomi-select-dropdown]'
 
-/** 打开方式格，返回菜单每一行（只看露在屏上的那份下拉）。打不开就红。 */
-export async function openModeMenu(win, composer, locale) {
+async function openModeDropdown(win, composer, locale) {
   const cell = modeCell(composer, locale)
   await bringButtonIntoReach(win, cell, '底栏方式格')
   await clickOrFail(cell, '底栏方式格')
-  await win.locator(VISIBLE_OPTION).first().waitFor({ state: 'visible' })
-  return win.evaluate(() => [...document.querySelectorAll('[data-nomi-select-dropdown] [role="option"]')]
-    .filter((el) => el.getBoundingClientRect().width > 0)
-    .map((el) => {
-      const check = el.querySelector('svg.tabler-icon-check')?.closest('span')
-      return {
-        name: el.querySelector('[data-nomi-select-option-label]')?.textContent?.trim() ?? '',
-        description: el.querySelector('[data-nomi-select-option-description]')?.textContent?.trim() ?? '',
-        disabled: el.hasAttribute('data-combobox-disabled') || el.getAttribute('aria-disabled') === 'true',
-        checked: Boolean(check) && !check.classList.contains('invisible'),
-        icon: Boolean(el.querySelector('svg.tabler-icon:not(.tabler-icon-check)')),
-      }
-    }))
+  await expect(cell, '底栏方式格点击后未展开菜单').toHaveAttribute('aria-controls', /.+/)
+  const listId = await cell.getAttribute('aria-controls')
+  if (!listId) throw new Error('底栏方式格展开后缺少 aria-controls')
+  const listbox = win.locator(`[id="${listId}"]`)
+  const dropdown = win.locator(ANY_DROPDOWN).filter({ has: listbox }).first()
+  await expect(dropdown, '方式菜单弹出层未出现').toBeVisible()
+  await expect(listbox.locator('[role="option"]:visible').first(), '方式菜单选项未出现').toBeVisible()
+  return { listId, dropdown, listbox }
+}
+
+function readModeRows(win, listId) {
+  return win.evaluate((id) => {
+    const root = document.getElementById(id)
+    if (!root) return []
+    return [...root.querySelectorAll('[role="option"]')]
+      .filter((el) => el.getBoundingClientRect().width > 0)
+      .map((el) => {
+        const check = el.querySelector('svg.tabler-icon-check')?.closest('span')
+        return {
+          name: el.querySelector('[data-nomi-select-option-label]')?.textContent?.trim() ?? '',
+          description: el.querySelector('[data-nomi-select-option-description]')?.textContent?.trim() ?? '',
+          disabled: el.hasAttribute('data-combobox-disabled') || el.getAttribute('aria-disabled') === 'true',
+          checked: Boolean(check) && !check.classList.contains('invisible'),
+          icon: Boolean(el.querySelector('svg.tabler-icon:not(.tabler-icon-check)')),
+        }
+      })
+  }, listId)
+}
+
+/** 打开方式格，返回菜单每一行（只读这次点开的那份下拉）。打不开就红。 */
+export async function openModeMenu(win, composer, locale) {
+  const { listId } = await openModeDropdown(win, composer, locale)
+  return readModeRows(win, listId)
 }
 
 export async function closeModeMenu(win) {
   await win.keyboard.press('Escape')
-  await win.locator(VISIBLE_OPTION).first().waitFor({ state: 'hidden' }).catch(() => {})
+  await expect(win.locator(`${ANY_DROPDOWN}:visible`)).toHaveCount(0).catch(() => {})
 }
 
 /** 打开方式格并点名字正好是 label 的那一行（置灰的行点不动 → 红）。返回点之前读到的全部行。 */
 export async function pickModeByName(win, composer, locale, label) {
-  const rows = await openModeMenu(win, composer, locale)
+  const { listId, dropdown, listbox } = await openModeDropdown(win, composer, locale)
+  const rows = await readModeRows(win, listId)
   const row = rows.find((candidate) => candidate.name === label)
   if (!row) throw new Error(`方式菜单里没有「${label}」：${JSON.stringify(rows.map((r) => r.name))}`)
   if (row.disabled) throw new Error(`方式菜单里「${label}」是置灰的：${row.description}`)
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const option = win.locator(VISIBLE_OPTION).filter({ has: win.locator('[data-nomi-select-option-label]', { hasText: new RegExp(`^${escaped}$`) }) }).first()
+  const option = listbox.locator('[role="option"]:visible').filter({ has: win.locator('[data-nomi-select-option-label]', { hasText: new RegExp(`^${escaped}$`) }) }).first()
   await clickOrFail(option, `方式菜单「${label}」`)
+  await expect(dropdown, `点完方式菜单「${label}」后弹出层未收起`).toBeHidden()
   return rows
 }
 

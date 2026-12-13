@@ -1,4 +1,6 @@
+import { previewTimelinePlan } from './timelinePlanPreview'
 import type { TimelineOperation } from '../kernel/timelineKernel'
+import type { zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
 import type { TimelineState } from '../timelineTypes'
 import { timelineSeconds, timelineTimecodePrecise } from '../timelineTimecode'
 
@@ -43,9 +45,53 @@ function audioFragments(operation: Extract<TimelineOperation, { kind: 'clip-audi
   return parts
 }
 
-function sentence(operation: TimelineOperation, timeline: TimelineState, t: PlanTranslate): string {
+function percent(value: number): string {
+  return Math.round(value * 10000) / 100 + '%'
+}
+
+function layoutFragments(operation: Extract<TimelineOperation, { kind: 'text'; action: 'add' | 'layout' }>, t: PlanTranslate): string[] {
+  const { position, scale, fontFamily } = operation
+  const parts: string[] = []
+  if (position) parts.push(t('timelineEditor.agentPlan.position', { x: percent(position.x), y: percent(position.y) }))
+  if (scale !== undefined) parts.push(t('timelineEditor.agentPlan.scale', { scale: percent(scale) }))
+  if (fontFamily) {
+    const fontKey: `timelinePreview.textStyle.fonts.${keyof typeof zhTimelinePreview.textStyle.fonts}` = `timelinePreview.textStyle.fonts.${fontFamily}`
+    parts.push(t(fontKey))
+  }
+  return parts
+}
+
+function textSentence(
+  operation: Extract<TimelineOperation, { kind: 'text' }>,
+  preview: TimelineState,
+  fps: number,
+  clip: (id: string) => string,
+  t: PlanTranslate,
+): string {
+  const key = (suffix: string): string => `timelineEditor.agentPlan.${suffix}`
+  switch (operation.action) {
+    case 'add': {
+      const placed = preview.textClips.find(item => item.id === operation.id) ?? operation
+      const add = t(key('textAdd'), { text: operation.text, time: timecode(placed.startFrame, fps), style: t(key(`textStyle_${operation.style}`)) })
+      return [add, ...layoutFragments(operation, t)].join(' · ')
+    }
+    case 'edit': return t(key('textEdit'), { clip: clip(operation.clipId), text: operation.text })
+    case 'style': return t(key('textStyle'), { clip: clip(operation.clipId), style: t(key(`textStyle_${operation.style}`)) })
+    case 'time': {
+      const placed = preview.textClips.find(item => item.id === operation.clipId) ?? operation
+      return t(key('textTime'), { clip: clip(operation.clipId), start: timecode(placed.startFrame, fps), end: timecode(placed.endFrame, fps) })
+    }
+    case 'layout': return t(key('textLayout'), { clip: clip(operation.clipId), changes: layoutFragments(operation, t).join(' · ') })
+    case 'remove': return t(key('textRemove'), { clip: clip(operation.clipId) })
+  }
+}
+
+function sentence(operation: TimelineOperation, timeline: TimelineState, preview: TimelineState, t: PlanTranslate): string {
   const fps = timeline.fps
-  const clip = (clipId: string): string => timelineClipLabel(timeline, clipId)
+  const clip = (clipId: string): string => {
+    const label = timelineClipLabel(timeline, clipId)
+    return label === clipId ? timelineClipLabel(preview, clipId) : label
+  }
   const key = (suffix: string): string => `timelineEditor.agentPlan.${suffix}`
   switch (operation.kind) {
     case 'move':
@@ -72,14 +118,16 @@ function sentence(operation: TimelineOperation, timeline: TimelineState, t: Plan
             type: t(`timelineEditor.transition.types.${operation.type ?? 'cut'}`),
             seconds: seconds(operation.durationFrames ?? 0, fps),
           })
-    case 'text':
-      if (operation.action === 'add') return t(key('textAdd'), { text: operation.text, time: timecode(operation.startFrame, fps) })
-      if (operation.action === 'edit') return t(key('textEdit'), { clip: clip(operation.clipId), text: operation.text })
-      if (operation.action === 'style') {
-        const styleKey = operation.style === 'caption' ? 'timelineEditor.agentPlan.textStyle_caption' : 'timelineEditor.agentPlan.textStyle_title'
-        return t(key('textStyle'), { clip: clip(operation.clipId), style: t(styleKey) })
-      }
-      return t(key('textTime'), { clip: clip(operation.clipId), start: timecode(operation.startFrame, fps), end: timecode(operation.endFrame, fps) })
+    case 'text': return textSentence(operation, preview, fps, clip, t)
+    case 'clip-framing': {
+      const { fit, scale, offsetX, offsetY } = operation.framing
+      const parts: string[] = []
+      if (fit) parts.push(t(fit === 'cover' ? 'timelinePreview.cover' : 'timelinePreview.contain'))
+      if (scale !== undefined) parts.push(t(key('scale'), { scale: percent(scale) }))
+      if (offsetX !== undefined) parts.push(t(key('offsetX'), { offset: percent(offsetX) }))
+      if (offsetY !== undefined) parts.push(t(key('offsetY'), { offset: percent(offsetY) }))
+      return t(key('framing'), { clip: clip(operation.clipId), changes: parts.join(' · ') })
+    }
     case 'clip-audio':
       return t(key('audio'), { clip: clip(operation.clipId), changes: audioFragments(operation, fps, t).join(' · ') })
   }
@@ -90,5 +138,7 @@ export function timelinePlanLines(
   timeline: TimelineState,
   t: PlanTranslate,
 ): TimelinePlanLine[] {
-  return operations.map((operation) => ({ text: sentence(operation, timeline, t), technical: JSON.stringify(operation) }))
+  const placesText = operations.some(op => op.kind === 'text' && (op.action === 'add' || op.action === 'time'))
+  const preview = placesText ? previewTimelinePlan(timeline, operations) ?? timeline : timeline
+  return operations.map((operation) => ({ text: sentence(operation, timeline, preview, t), technical: JSON.stringify(operation) }))
 }
