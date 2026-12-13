@@ -13,6 +13,7 @@ import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridge
 import React, { type JSX } from 'react'
 
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import type { McpInfo } from '../../desktop/mcpBridgeTypes'
 import type { IntegrationStage } from '../../../electron/shared/integrationContract'
 import { ASSISTANT_CLIENT_LABEL, type AssistantClientKey } from './assistantActivationState'
@@ -93,8 +94,9 @@ export function AiAssistedOnboardingSection({ connections = [], runs = [] }: { c
               : { sessionId: external.sessionId, host: external.ownerClientId as LiveSession['host'] }
           ))
         })
-        .catch(() => {
+        .catch((error) => {
           // 老 preload / 桥异常：不显进度，也不谎报失败。
+          logRendererWarn('onboarding-handoff-list-failed', undefined, error)
         })
     }
     reload()

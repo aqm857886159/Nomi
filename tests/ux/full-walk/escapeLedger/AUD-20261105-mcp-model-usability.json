@@ -10,14 +10,19 @@
     "Choose a usable model from the external AI model list."
   ],
   "fullWalkJourneys": [],
-  "status": "candidate",
-  "manualReview": "pending",
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "fixedInPr": 1423,
   "evidence": [
     "docs/plan/2026-11-05-mcp-model-usability.md",
     "docs/fixes/2026-11-05-mcp-model-usability.root-cause.json",
-    "electron/capabilityCore/mcpToolResults.test.ts"
+    "electron/capabilityCore/mcpToolResults.test.ts",
+    "2026-12-13 origin/main (f6068df88) 结账复核：PR #1423（68219ce0c、d02c310d0）已合入，electron/capabilityCore/mcpToolResults.test.ts 实跑全绿"
   ],
-  "completionCommits": [],
+  "completionCommits": [
+    "68219ce0c",
+    "d02c310d0"
+  ],
   "classCheck": {
     "kind": "matrix",
     "file": "electron/capabilityCore/mcpToolResults.test.ts"

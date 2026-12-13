@@ -52,6 +52,26 @@
       "reason": "编辑器和磁盘使用同一个时间轴事务判定，撤销都要匹配项目、最后一次修改的凭据和当前版本。"
     },
     {
+      "contract": "docs/fixes/2026-10-25-filesize-gate-formatted-lines.root-cause.json",
+      "path": "scripts/file-size-baseline.json",
+      "symbol": "entries",
+      "anchor": {
+        "path": "scripts/check-file-sizes.mjs",
+        "symbol": "checkFileSizes"
+      },
+      "reason": "2026-12-13 Meta-Rules Wave A 按 P1 同提交删除共享静态基线 scripts/file-size-baseline.json，单文件体积棘轮改由 scripts/check-file-sizes.mjs#checkFileSizes 直接以 git merge-base 源码实时核算。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-07-relay-catalog-listing-is-not-liveness.root-cause.json",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "RETIRED_APIMART_TEXT_MODEL_KEYS",
+      "anchor": {
+        "path": "electron/shared/modelRetirement.ts",
+        "symbol": "RETIRED_MODELS"
+      },
+      "reason": "2026-12-13 Arch Wave W0-B 将 seedBuiltins.ts 的历史 APIMart 文本退役表 RETIRED_APIMART_TEXT_MODEL_KEYS 并入唯一退役表 electron/shared/modelRetirement.ts#RETIRED_MODELS（disposition: keep_unlisted），老装机仅落 unlisted 旁注且不覆写用户启用态的不变量原样保留。"
+    },
+    {
       "contract": "docs/fixes/2026-09-04-workbench-skill-picker.root-cause.json",
       "path": "electron/skills/skillStore.ts",
       "symbol": "isSkillSelectableInWorkbench",

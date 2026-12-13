@@ -17,6 +17,7 @@ import { NodeStreamableHTTPServerTransport, localhostHostValidation, localhostOr
 import { DEFAULT_MAX_REQUEST_BODY_SIZE, isInitializeRequest, type JSONRPCMessage } from '@modelcontextprotocol/server'
 
 import { createMcpConnectionContext, McpConnectionAuthenticationError, type McpConnectionContext } from './mcpConnectionContext'
+import { ignoreExpectedError } from '../shared/expectedError'
 import { MCP_HTTP_CLIENT_HEADER, MCP_HTTP_CLIENT_PROOF_HEADER, MCP_HTTP_PATH, MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { createLoopbackGenerationConfirmation, callMcpLoopbackRpc } from './mcpLoopbackRpcCall'
 import { createNomiMcpServer, MCP_REQUEST_SIGNAL, mcpUnauthenticatedResponse, SUPPORTED_PROTOCOL_VERSIONS, type McpInvokeOptions, type NomiMcpServer } from './mcpProtocol'
@@ -102,7 +103,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
       const oldest = evictable[0]
       if (!oldest) return false
       sessions.delete(oldest[0])
-      await oldest[1].nomi.close().catch(() => undefined)
+      await oldest[1].nomi.close().catch((error) => ignoreExpectedError('mcp-http-evicted-session-close-best-effort', error))
     }
     return true
   }
@@ -198,7 +199,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
         close: async () => {
           const open = [...sessions.values()]
           sessions.clear()
-          await Promise.all(open.map((session) => session.nomi.close().catch(() => {})))
+          await Promise.all(open.map((session) => session.nomi.close().catch((error) => ignoreExpectedError('mcp-http-server-close-session-best-effort', error))))
           await new Promise<void>((done) => {
             server.close(() => done())
             server.closeAllConnections()

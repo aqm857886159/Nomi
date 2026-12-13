@@ -1,5 +1,6 @@
 import React from 'react'
-import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
+import { logRendererWarn } from '../../desktop/rendererLog'
+import type { TimelineClip } from '../timeline/timelineTypes'
 import { resolveVideoClipMediaTimeSeconds } from '../player/timelinePlayback'
 import { resolvePreviewMediaVolume } from '../../../electron/shared/timeline/clipAudio'
 
@@ -48,7 +49,7 @@ export function usePreviewBgmPlayback(
     const audio = audioRef.current
     if (!audio || !audioClip?.url) return
     if (playing) {
-      void audio.play().catch(() => { /* autoplay/解码失败：静默，不阻断画面 */ })
+      void audio.play().catch((error) => logRendererWarn('preview-bgm-play-failed', undefined, error))
       return
     }
     if (!audio.paused) {

@@ -15,6 +15,8 @@ import {
 } from '@modelcontextprotocol/server'
 
 import { McpConnectionAuthenticationError } from './mcpConnectionContext'
+import { ignoreExpectedError } from '../shared/expectedError'
+const ignoreMcpError = (error: unknown) => ignoreExpectedError('mcp-protocol-best-effort', error)
 import { NOMI_LIVE_DRAFT_UI_URI, MCP_APP_MIME_TYPE, buildNomiRunFromProjection } from './mcpAppWidget'
 import { buildSkillResources } from './mcpPassiveDiscovery'
 import type { SkillSummaryFrame } from './mcpSkillResources'
@@ -226,7 +228,7 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     if (clientHost() === 'external' && rawName) host.onClientDetected?.(rawName)
   }
   const unsubscribeCatalogChanges = subscribeMcpToolCatalogChanges(() => {
-    if (server.getClientCapabilities() !== undefined) void server.sendToolListChanged().catch(() => {})
+    if (server.getClientCapabilities() !== undefined) void server.sendToolListChanged().catch(ignoreMcpError)
   })
   // 画布方案确认的会话级信任：随这条连接存活，连接断即亡（见 mcpPlanTrust.ts）。
   const planTrust = createPlanTrustStore()
@@ -307,7 +309,7 @@ export function createNomiMcpServer(host: Required<McpHost>) {
       || (tool.name === 'nomi_operation_gate' && args.phase === 'request')
       || (tool.name === 'nomi_read' && args.target === 'operation' && !!args.waitMs)
     const progress = createProgressReporter({
-      send: (notification) => { void ctx.mcpReq.notify(notification as Parameters<typeof ctx.mcpReq.notify>[0]).catch(() => {}) },
+      send: (notification) => { void ctx.mcpReq.notify(notification as Parameters<typeof ctx.mcpReq.notify>[0]).catch(ignoreMcpError) },
       progressToken: isLongTool && (typeof rawToken === 'string' || typeof rawToken === 'number') ? rawToken : undefined,
       startMessage: buildProgressStartMessage(tool.name, args, locale()) ?? undefined,
       locale: locale(),
@@ -380,7 +382,7 @@ export function createMcpProtocol(transport: McpTransport) {
       return inFlightAtClose
     },
     dispose(): void {
-      void connected.then(() => nomi.close()).catch(() => {})
+      void connected.then(() => nomi.close()).catch(ignoreMcpError)
     },
   }
 }

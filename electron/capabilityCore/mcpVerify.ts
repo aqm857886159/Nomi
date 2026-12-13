@@ -10,6 +10,7 @@
 //
 // 与 mcpVerifyHttp.ts 共用官方 @modelcontextprotocol/client（Client + StdioClientTransport），按需加载不进冷启动路径。
 import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
+import { logWarn } from '../logging/logger'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -173,7 +174,7 @@ export async function verifyMcp(client?: string, options?: { timeoutMs?: number 
     }
     return fail('handshake-failed', stale, stderr ? `${message} ${stderr}`.trim() : message)
   } finally {
-    try { await probe.close() } catch { /* 子进程可能已自行退出，关不掉不影响结论 */ }
+    try { await probe.close() } catch (error) { logWarn('mcp', 'mcp-verify-probe-close-failed', undefined, error) }
   }
 }
 

@@ -1,0 +1,26 @@
+{
+  "name": "画布节点生成记录（Provenance）弹窗宿主",
+  "subject": "canvas.provenance-panel",
+  "lifecycle": "live-interaction",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/nodes/ProvenancePanel.tsx",
+    "symbol": "ProvenancePanel"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/ProvenancePanel.tsx",
+      "symbol": "ProvenancePanel"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx"
+  ],
+  "parity_test": "src/workbench/generationCanvas/nodes/ProvenancePanel.test.tsx",
+  "since": "2026-12-13",
+  "notes": "节点生成记录只读弹层唯一宿主，关闭态返回 null，打开态经 DesignModal Portal 到 document.body，不直接写内联 fixed inset-0。"
+}

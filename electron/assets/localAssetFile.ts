@@ -2,6 +2,7 @@
 // R1 用:把本地素材(nomi-local://)读成字节,或 POST 到 vendor 上传端点。
 import fs from "node:fs";
 import { appFetch } from "../appFetch";
+import { logWarn } from "../logging/logger";
 import { resolveProjectRelativePath } from "../projects/repository";
 import { resolveContentType } from "./mediaTypes";
 import { VendorRequestError, categorizeVendorFailure } from "../vendor/vendorHttp";
@@ -197,7 +198,7 @@ export async function postWithUploadRetry(
       if (error instanceof NonRetryableUploadError) throw error.original;
       // 连接级错误（fetch 抛、无 HTTP 响应）= 代理瞬态（127.0.0.1 reset/timeout 等）→ 可重试；
       // 给调用方一个自愈钩子（vendor 主域被墙 → 探测官方备用域），下次 attempt 的 thunk 即换线。
-      if (opts.onNetworkError) await opts.onNetworkError(error).catch(() => {});
+      if (opts.onNetworkError) await opts.onNetworkError(error).catch((hookError) => logWarn("assets", "asset-upload-network-hook-failed", undefined, hookError));
       lastError = error instanceof Error ? error : new Error(String(error));
     }
     if (attempt < maxAttempts) await delay(baseDelay * attempt); // 线性退避

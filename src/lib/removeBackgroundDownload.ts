@@ -7,6 +7,8 @@
 // 所以把 worker 里的 fetch 包一层：只管镜像根下面的请求，边读边数字节、记最后一次收到字节的时间；
 // 下载中超过 `stallMs` 没收到一个字节，就把在途请求全部中止，并把这次失败标成「卡住」。
 
+import { ignoreExpectedError } from '../../electron/shared/expectedError'
+
 export type DownloadProgress = Readonly<{ received: number; total: number }>
 
 export type DownloadFailure = 'download-stalled' | 'download-failed'
@@ -52,8 +54,9 @@ export function createDownloadTracker(options: {
       const manifest = await response.clone().json() as Record<string, { size?: number }>
       const sum = resourceKeys.reduce((acc, key) => acc + (Number(manifest[key]?.size) || 0), 0)
       if (sum > 0) total = sum
-    } catch {
+    } catch (error) {
       // 清单读不出来不影响下载本身（@imgly 自己会因为清单坏了报错）；只是这一次没有总进度。
+      ignoreExpectedError('remove-background-manifest-unreadable', error)
     }
   }
 

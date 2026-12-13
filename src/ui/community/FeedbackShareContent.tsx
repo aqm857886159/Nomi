@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconArrowLeft, IconCheck, IconChevronRight, IconCopy, IconExternalLink } from '@tabler/icons-react'
 import { DesignButton, ICON_TIERS } from '../../design'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { buildShareMessage, NOMI_COMMUNITY_LINKS } from './communityLinks'
 import { FeedbackReportCard } from './FeedbackReportCard'
 import { type FeedbackOpenRequest } from './feedbackTypes'
@@ -100,8 +101,9 @@ export function FeedbackShareContent({
       await navigator.clipboard.writeText(shareMessage)
       setShareCopied(true)
       window.setTimeout(() => setShareCopied(false), 1600)
-    } catch {
+    } catch (error) {
       // Clipboard permissions are optional; the message stays visible for manual copy.
+      logRendererWarn('feedback-share-clipboard-copy-failed', undefined, error)
     }
   }, [shareMessage])
 

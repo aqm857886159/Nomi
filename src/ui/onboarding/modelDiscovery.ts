@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { DesktopExistingConnectionSummary } from '../../desktop/onboardingBridgeTypes'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { projectDomainProblem, type NomiProblemIdentity, type ModelListFailureKind } from '../../../electron/shared/observability/errorTaxonomy'
 import type { PickerModel } from './ModelPickerScreen'
 
@@ -92,7 +93,10 @@ export async function runModelDiscovery({ load, guessKinds, existing, previous, 
   let kinds: Record<string, string> = {}
   const newIds = remoteIds.filter(id => !savedKinds.has(id))
   if (newIds.length && guessKinds) {
-    try { kinds = (await guessKinds({ ids: newIds })).kinds || {} } catch { /* Kind inference is optional. */ }
+    try { kinds = (await guessKinds({ ids: newIds })).kinds || {} } catch (error) {
+      /* Kind inference is optional. */
+      logRendererWarn('model-kind-guess-failed', { count: newIds.length }, error)
+    }
   }
   if (!isCurrent()) return undefined
   return {

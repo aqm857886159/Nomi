@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createSingleFlightCache } from "../../shared/boundedCache";
+import { ignoreExpectedError } from "../../shared/expectedError";
 import { readCatalog } from "../../catalog/catalogStore";
 import { decryptApiKeyRecord } from "../../catalog/secrets";
 import type { CatalogState, Vendor } from "../../catalog/types";
@@ -198,7 +199,7 @@ async function readAuthenticatedDiscountedPrice(
         signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) {
-        await response.body?.cancel().catch(() => {});
+        await response.body?.cancel().catch((error) => ignoreExpectedError("vendorPricePreview:body-cancel", error));
         return null;
       }
       const body = await response.json().catch(() => null);
