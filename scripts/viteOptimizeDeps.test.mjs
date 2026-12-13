@@ -13,6 +13,9 @@ describe('Vite dependency pre-bundling', () => {
     expect(config).toMatch(/include:\s*\[[\s\S]*['"]react-i18next['"]/)
     expect(entry).toContain("import 'i18next';")
     expect(entry).toContain("import 'react-i18next';")
+    // @xyflow/react 13 起内部依赖 CJS 的 react-compiler-runtime；noDiscovery 下不预打包会让 Vite dev/实验室卡死在导出名 'c' 缺失。
+    expect(config).toMatch(/include:\s*\[[\s\S]*['"]@xyflow\/react['"]/)
+    expect(entry).toContain("import '@xyflow/react';")
   })
 
   // 2026-10-09（#1136 外壳重设计）：新依赖 react-rnd 的 ESM 入口再 import 纯 CJS 的 react-draggable，
@@ -40,7 +43,7 @@ describe('Vite dependency pre-bundling', () => {
     const KNOWN_OK_RAW_IN_DEV = new Set([
       '@fontsource-variable/fraunces', '@fontsource-variable/inter', '@imgly/background-removal', '@mantine/hooks',
       '@radix-ui/react-dropdown-menu', '@radix-ui/react-focus-scope', '@radix-ui/react-tooltip', '@sparkjsdev/spark',
-      '@streamdown/cjk', '@streamdown/code', '@tabler/icons-react', '@tiptap/pm', '@xyflow/react', 'fflate',
+      '@streamdown/cjk', '@streamdown/code', '@tabler/icons-react', '@tiptap/pm', 'fflate',
       'immer', 'js-yaml', 'marked', 'onnxruntime-web', 'perfect-freehand', 'react-resizable-panels',
       // 纯 SVG 资源包（没有 JS、没有 CJS，只被 `import url from '…/icons/x.svg'` 当成 URL 用）：没有东西可预打包。
       '@lobehub/icons-static-svg',

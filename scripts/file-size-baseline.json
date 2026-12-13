@@ -91,8 +91,8 @@
     },
     "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx": {
       "kind": "frozen",
-      "max": 979,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 992（2026-11-28 底部工具条收口至 Overlays 互斥分支） → 979（2026-12-06 S3-2 删除拖动双轨位置草稿按实测收紧）",
+      "max": 968,
+      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 992（2026-11-28 底部工具条收口至 Overlays 互斥分支） → 979（2026-12-06 S3-2 删除拖动双轨位置草稿按实测收紧） → 968（2026-12-13 @xyflow/react v13 升级顺带移出 dispatchCanvasFlowNodesChange 按实测收紧）",
       "topDeclarations": [
         {
           "name": "GenerationCanvasReactFlowInner",

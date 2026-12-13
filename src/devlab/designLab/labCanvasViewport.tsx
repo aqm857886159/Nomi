@@ -1,5 +1,5 @@
 import React, { type JSX } from 'react'
-import { ReactFlowProvider, useStoreApi } from '@xyflow/react'
+import { ReactFlowProvider, useReactFlowStoreApi } from '@xyflow/react'
 import { NodeOutsideRowsViewport } from '../../workbench/generationCanvas/nodes/NodeLabelRow'
 
 /**
@@ -18,10 +18,10 @@ export function LabCanvasViewport({ zoom = 1, children }: { zoom?: number; child
 }
 
 function LabCanvasZoom({ zoom }: { zoom: number }): null {
-  const store = useStoreApi()
+  const { viewportStore } = useReactFlowStoreApi()
   React.useLayoutEffect(() => {
-    store.setState({ transform: [0, 0, zoom] })
-  }, [store, zoom])
+    viewportStore.setState({ transform: [0, 0, zoom] })
+  }, [viewportStore, zoom])
   return null
 }
 
