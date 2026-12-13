@@ -1,0 +1,132 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-12-timeline-text-plan-placement",
+  "problem_type": "Timeline plans diverge from placement at commit",
+  "symptom": "Approving an overlapping caption add or retime rolls back the reviewed edit.",
+  "direct_cause": "Kernel sorting retained overlapping text. Store normalization moved it and the receipt revision no longer matched.",
+  "class_root": "The earlier placement contract covered manual writes and hydration but missed the batch kernel.",
+  "affected_population": [
+    "Creators editing a populated text track via the assistant or MCP"
+  ],
+  "scope_paths": [
+    "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+    "src/workbench/timeline/agent/timelinePlanPreview.ts",
+    "src/workbench/timeline/kernel/timelineKernel.ts"
+  ],
+  "entry_points": [
+    "Timeline proposal, review bands, apply and replay",
+    "Single edit transactions"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Timeline frame geometry, approval and store normalization are local product rules.",
+  "invariants": [
+    "When adding or retiming text, preserve its duration and all other spans. The preview revision must land unchanged."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/timeline/kernel/timelineKernel.ts",
+    "tests": [
+      "src/workbench/timeline/agent/timelineCapabilityTarget.test.ts",
+      "src/workbench/timeline/agent/timelinePlanPreview.test.ts",
+      "src/workbench/timeline/kernel/timelineKernel.test.ts",
+      "electron/shared/agentCapabilities/timelineRead.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-26",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+      "symbol": "applyTimelineOperations"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/agent/timelinePlanPreview.ts",
+      "symbol": "applyTimelineOperations"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "applyTimelineOperations"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 3,
+    "why_not": "The surface adapter owns receipts, the overlay owns read-only bands and the single-operation API serves editor writes. All delegate to one kernel."
+  },
+  "generality_proof": "Both range actions place against every other text span before the next operation. Store placement is then idempotent.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "applyText",
+      "responsibility": "Place both kinds of text ranges using the same nearestLegalStart as manual editing and persistence."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+      "entry_point": "previewPlan",
+      "disposition": "enforced",
+      "evidence": "The proposal uses validateOnly on the same transaction as applyPlan."
+    },
+    {
+      "path": "src/workbench/timeline/agent/timelinePlanPreview.ts",
+      "entry_point": "timelinePlanPreviewBands",
+      "disposition": "enforced",
+      "evidence": "The overlay and human summary consume previewTimelinePlan, which calls applyTimelineOperations in validateOnly mode."
+    }
+  ],
+  "recurrence_of": "2026-09-05-timeline-placement-strategy",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any plan targeting a busy text interval could reproduce this failure.",
+    "same_class_scan": [
+      "door-map applyTimelineOperations found proposal, apply, overlay and the single-edit adapter.",
+      "Searching nearestLegalStart found manual add, move and normalizeTimeline but no kernel text call."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/timeline/kernel/timelineKernel.ts",
+    "invariant": "Every accepted text add and retime creates a legal span before revision calculation.",
+    "failure_mode": "Invalid durations fail before placement. Valid collisions resolve before preview and apply.",
+    "exception_policy": "none",
+    "strategy": "Place the target against other text via nearestLegalStart once in the shared transaction, retaining independent commit verification.",
+    "artifacts": [
+      "src/workbench/timeline/kernel/timelineKernel.ts",
+      "src/workbench/timeline/agent/timelinePlanPreview.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/timeline/agent/timelineCapabilityTarget.test.ts",
+    "src/workbench/timeline/agent/timelinePlanPreview.test.ts",
+    "src/workbench/timeline/kernel/timelineKernel.test.ts",
+    "electron/shared/agentCapabilities/timelineRead.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/timeline/agent/timelineCapabilityTarget.test.ts",
+    "src/workbench/timeline/agent/timelinePlanPreview.test.ts",
+    "src/workbench/timeline/kernel/timelineKernel.test.ts",
+    "electron/shared/agentCapabilities/timelineRead.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/timeline/kernel/timelineKernel.ts",
+      "src/workbench/timeline/agent/timelinePlanPreview.ts"
+    ],
+    "rationale": "Removed unplaced text range writes and the duplicate preview operation allowlist."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No dependency controls caption placement on the project timeline.",
+    "exit_criteria": []
+  },
+  "migration": "Stored shape unchanged. Missing positions retain style presets and old font strings resolve through the font catalog.",
+  "residual_risks": [
+    "Live model selection is outside loopback tests. Reopen if either overlap test rolls back on recheck."
+  ]
+}
