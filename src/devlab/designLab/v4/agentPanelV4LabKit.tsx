@@ -25,6 +25,7 @@ import type {
 import type { V4FlowItem } from '../../../workbench/ai/v4/AgentPanelV4Panel'
 import type { V4CommandRow, V4ModelRow } from '../../../workbench/ai/v4/AgentPanelV4Composer'
 import { reasoningRow } from '../../../workbench/ai/v4/agentPanelV4ModelRows'
+import { catalogModelBrandIcon, chatModelBrandIcon } from '../../../config/modelFamilyIcons'
 import type { LaneViewModelLabels } from '../../../workbench/ai/lane/laneViewModel'
 import { providerFailureText } from '../../../workbench/ai/lane/laneCommandFailure'
 
@@ -556,28 +557,74 @@ function buildFixtures(t: TFunction) {
   const reasoning = reasoningRow({ supportedLevels: ['low', 'medium', 'high', 'xhigh', 'max'], level: 'high', canTurnOff: false }, undefined, t)
   const modelRows: readonly V4ModelRow[] = [
     {
+      kind: 'chat',
       slot: t('agentPanelV4.modelChat'),
       group: 'agent',
       name: t('agentPanelV4.chatModel'),
       selectedValue: 'chat',
-      options: [{ value: 'chat', label: t('agentPanelV4.chatModel') }],
+      options: [
+        {
+          value: 'chat',
+          label: t('agentPanelV4.chatModel'),
+          icon: chatModelBrandIcon({ label: t('agentPanelV4.chatModel'), modelKey: 'gpt-6-astra' }),
+          description: `APIMart · ${t('agentPanelV4.modelCapabilityVision')}`,
+        },
+        {
+          value: 'claude',
+          label: 'Claude Sonnet 5.5',
+          icon: chatModelBrandIcon({ label: 'Claude Sonnet 5.5', modelKey: 'claude-sonnet-5-5' }),
+          description: `APIMart · ${t('agentPanelV4.modelCapabilityVision')}`,
+        },
+        {
+          value: 'deepseek',
+          label: 'DeepSeek V4 Pro',
+          icon: chatModelBrandIcon({ label: 'DeepSeek V4 Pro', modelKey: 'deepseek-v4-pro' }),
+          description: 'APIMart',
+        },
+      ],
     },
     ...(reasoning ? [reasoning] : []),
     {
+      kind: 'image',
       slot: t('agentPanelV4.imageDefault'),
       group: 'generation',
       name: t('agentPanelV4.imageModel'),
       cost: t('agentPanelV4.imagePrice'),
       selectedValue: 'image',
-      options: [{ value: '', label: t('agentPanelV4.modelAuto') }, { value: 'image', label: t('agentPanelV4.imageModel') }],
+      options: [
+        {
+          value: '',
+          label: t('agentPanelV4.modelAuto'),
+          description: t('agentPanelV4.modelAutoCurrent', { model: t('agentPanelV4.imageModel') }),
+        },
+        {
+          value: 'image',
+          label: t('agentPanelV4.imageModel'),
+          icon: catalogModelBrandIcon({ label: t('agentPanelV4.imageModel'), modelKey: 'gemini-nano-banana-2.1' }),
+          trailing: t('agentPanelV4.imagePrice'),
+        },
+      ],
     },
     {
+      kind: 'video',
       slot: t('agentPanelV4.videoDefault'),
       group: 'generation',
       name: t('agentPanelV4.videoModel'),
       cost: t('agentPanelV4.videoPrice'),
       selectedValue: 'video',
-      options: [{ value: '', label: t('agentPanelV4.modelAuto') }, { value: 'video', label: t('agentPanelV4.videoModel') }],
+      options: [
+        {
+          value: '',
+          label: t('agentPanelV4.modelAuto'),
+          description: t('agentPanelV4.modelAutoCurrent', { model: t('agentPanelV4.videoModel') }),
+        },
+        {
+          value: 'video',
+          label: t('agentPanelV4.videoModel'),
+          icon: catalogModelBrandIcon({ label: t('agentPanelV4.videoModel'), modelKey: 'kling-v4' }),
+          trailing: t('agentPanelV4.videoPrice'),
+        },
+      ],
     },
   ]
 

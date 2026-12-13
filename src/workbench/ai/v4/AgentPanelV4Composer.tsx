@@ -30,11 +30,22 @@ import { mentionUrlsInOrder } from '../../assets/promptMentions'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
-import { HoverCard, HoverCardContent, HoverCardTrigger, Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, NomiSelect, PhraseText, type NomiSelectOption } from '../../../design'
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  PhraseText,
+  TooltipTrigger,
+  type NomiIdentityIconSource,
+} from '../../../design'
 import {
   IconArrowUp,
   IconBooks,
   IconBulb,
+  IconCheck,
   IconChevronDown,
   IconChevronRight,
   IconPackage,
@@ -43,16 +54,14 @@ import {
 } from './AgentPanelV4Icons'
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
 import { V4ModelTrigger } from './AgentPanelV4ModelTrigger'
-import { compactModelLabel } from './agentPanelV4ModelLabel'
 import { approvalPolicyForTier, maxComposerHeight, rowsFromContentHeight, useComposerHeight, shouldSubmitComposer } from './agentPanelV4Logic'
 import type { ComposerMode, ComposerPopover, PermissionTier, V4ComposerReference } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER, PERMISSION_TIERS } from './agentPanelV4Types'
 
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
+export { V4ModelPopover, type V4ModelRow } from './AgentPanelV4ModelPopover'
 
 const COMPOSER_INPUT_ATTRIBUTES = { 'data-v4-control': 'input', role: 'textbox', 'aria-multiline': 'true' }
-/** 模型菜单每行下拉上的名字最宽多少（触发器自己的上限在 AgentPanelV4ModelTrigger）。 */
-const MODEL_SELECT_WIDTH = 164
 
 function ComposerChip({ chip, removeLabel }: { chip: V4ComposerReference; removeLabel: string }): JSX.Element {
   const isLibraryChip = chip.kind === 'skill' || chip.kind === 'prompt'
@@ -119,6 +128,8 @@ export type AgentPanelV4ComposerProps = {
   onAddReference?: () => void
   /** 模型钮上显示的文字。没选模型时由调用方给「去选模型」一类的实话，不写死型号。 */
   modelLabel?: string
+  /** 当前对话模型的单色品牌标（16px，来自 modelFamilyIcons.ts 单一真源）。 */
+  modelIcon?: NomiIdentityIconSource
   /** 当前对话的推理档位与模型支持列表（由 pi `getSupportedThinkingLevels` 单源导出）；只读，钮上带「· 档」用。 */
   thinking?: LaneThinking
   /** 当前打开的弹层；一次只开一个（定稿）。 */
@@ -165,6 +176,7 @@ export function AgentPanelV4Composer({
   onAddFile,
   onAddReference,
   modelLabel,
+  modelIcon,
   thinking,
   openPopover = null,
   onTogglePopover,
@@ -237,7 +249,7 @@ export function AgentPanelV4Composer({
       {/* 弹层挂在 composer 上沿：它必须能盖出框外，所以这一层不能 `overflow-hidden`。
           内部滚动由 textarea 自己的 `overflow-y-auto` 管，两者不冲突。 */}
       {popover ? (
-        <div className="absolute bottom-full left-0 z-30 mb-1.5" data-v4-popover-anchor="true">
+        <div className="absolute bottom-full left-0 z-30 mb-1.5 max-w-full" data-v4-popover-anchor="true">
           {popover}
         </div>
       ) : null}
@@ -308,7 +320,7 @@ export function AgentPanelV4Composer({
           <IconPlus size={16} />
         </button>
 
-        <V4ModelTrigger modelLabel={modelLabel} thinking={thinking} open={openPopover === 'model'} onToggle={() => onTogglePopover?.('model')} />
+        <V4ModelTrigger modelLabel={modelLabel} modelIcon={modelIcon} thinking={thinking} open={openPopover === 'model'} onToggle={() => onTogglePopover?.('model')} />
         {/* 面板窄到只剩图标时悬停出字：和顶栏「导出 MP4」只留图标时同一个设计系统提示（不用原生 title）。 */}
         <TooltipProvider delayDuration={250} disableHoverableContent>
           <Tooltip>
@@ -398,115 +410,6 @@ export function AgentPanelV4Composer({
       </V4Row>
       </div>
     </form>
-  )
-}
-
-export type V4ModelRow = Readonly<{
-  /** 行首那个小标签：「对话」「推理」「图片默认」…… */
-  slot: string
-  /**
-   * 这一行管谁：`agent` = Agent 自己怎么想（对话模型、推理档位）；`generation` = 它生成图片 / 视频时默认用谁
-   * （和设置 › AI 策略同一份）。两组之间一条细线（AgentModelThinking 板 agent.model-menu.reasoning-row）。
-   */
-  group: 'agent' | 'generation'
-  /** 下拉最上面那一句共用提示（推理行：「越高想得越久，难题更稳」），不是选项。 */
-  heading?: string
-  /** 这一行实现的拍板元素（走查按它认行，不按有没有 heading 猜）。 */
-  board?: 'agent.model-menu.reasoning-row'
-  /** 当前生效的模型名（没设默认时是「自动选」这类实话）。 */
-  name: string
-  /** 预计单价。目录没写价就没有——不印 `≈¥0.00`。 */
-  cost?: string
-  /**
-   * 行尾的下拉：这一类可以换成谁（供应商已去重）。
-   *
-   * 定稿每行**一个**下拉，因为这一行就是一个决定。此前生产版把整个文本模型目录摊成 N 行、
-   * 一个下拉都没有——那既不是这个形状，也把「选型」这件事整个推回给了用户。
-   */
-  options?: readonly NomiSelectOption[]
-  selectedValue?: string
-  onChange?: (value: string) => void
-  /** 这一类目录里一个可用模型都没有时的实话。有它就不画一个按不动的空下拉。 */
-  empty?: string
-}>
-
-/**
- * 模型弹层：四行一个层，替换现役「去选文本模型 / 去模型库添加」两级冗余。每行带**预计单价**。
- *
- * 行数由**数据**决定，不由这里写死：一类没有可用模型就不出这一行（`rows` 里本来就没有它）。
- * 定稿画的是四行；今天仓库里能真正落到某处的默认只有对话 / 图片 / 视频三类——
- * 音频没有任何一个「默认模型」的家（`GENERATION_DEFAULT_TASK_KINDS` 只有图/视频四个 taskKind），
- * 画一个存不下去的下拉比少画一行更糟。
- */
-export function V4ModelPopover({
-  rows,
-  onOpenLibrary,
-  onOpenAssisted,
-}: {
-  rows: readonly V4ModelRow[]
-  onOpenLibrary?: () => void
-  onOpenAssisted?: () => void
-}): JSX.Element {
-  const { t } = useTranslation()
-  // 一张三列的格子（标签 | 下拉 | 单价），每行用 subgrid 共用列宽：标签列取最宽那个标签，四行的下拉左缘对齐。
-  // 底部那行动作放在格子外面：它跨满三列时，Chrome 会把它的宽度算进最后一列（中间列下限是 0），整层白宽出 60px。
-  return (
-    <aside
-      className="w-max max-w-full overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper shadow-nomi-md"
-      data-v4-popover="model"
-      data-board="agent.model-menu.grid"
-    >
-      <div className="grid grid-cols-[max-content_minmax(0,auto)_max-content]">
-      {rows.map((row, index) => (
-        <React.Fragment key={row.slot}>
-          {index > 0 && rows[index - 1]?.group !== row.group ? <div className="col-span-full mx-2.5 my-1 h-px bg-nomi-line-soft" aria-hidden="true" data-v4-model-divider="true" /> : null}
-          <V4Row as="div"
-            className="col-span-full grid min-h-9 grid-cols-subgrid gap-x-2.5 px-2.5 text-left text-caption text-nomi-ink"
-            data-v4-model-row={row.slot}
-            data-v4-model-group={row.group}
-            data-board={row.board}
-          >
-            <span className="text-micro text-nomi-ink-60">{row.slot}</span>
-            <span className="min-w-0">
-              {row.options?.length ? (
-                <NomiSelect
-                  size="xs"
-                  value={row.selectedValue ?? ''}
-                  options={row.options.map(option => ({ ...option, label: compactModelLabel(option.label) }))}
-                  onChange={(value) => row.onChange?.(value)}
-                  ariaLabel={row.slot}
-                  title={row.name}
-                  heading={row.heading}
-                  triggerMaxWidth={MODEL_SELECT_WIDTH}
-                />
-              ) : <span className="text-micro text-nomi-ink-40">{row.empty || row.name}</span>}
-            </span>
-            {row.cost ? <span className="text-micro text-nomi-ink-40">{row.cost}</span> : null}
-          </V4Row>
-        </React.Fragment>
-      ))}
-      </div>
-      <div className="flex items-center gap-3 border-t border-nomi-line-soft px-2.5 py-2 text-caption">
-        <button
-          type="button"
-          onClick={onOpenLibrary}
-          data-v4-model-connect="true"
-          className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left font-medium text-nomi-ink-80 hover:text-nomi-ink"
-        >
-          <span>{t('agentPanelV4.modelLibrary')}</span>
-          <IconChevronRight size={12} />
-        </button>
-        <button
-          type="button"
-          onClick={onOpenAssisted ?? onOpenLibrary}
-          data-v4-model-assisted="true"
-          title={t('onboardingProviders.assistedOnboarding.title')}
-          className="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-nomi-ink-60 hover:text-nomi-ink"
-        >
-          {t('agentPanelV4.modelAssisted')}
-        </button>
-      </div>
-    </aside>
   )
 }
 
@@ -600,43 +503,48 @@ export function V4PermissionPopover({
   const { t } = useTranslation()
   return (
     <aside
-      className="w-[300px] overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper p-2.5 shadow-nomi-md"
+      className="w-[300px] max-w-full overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper p-2 shadow-nomi-md"
       data-v4-popover="permission"
     >
       <div role="radiogroup" className="flex flex-col gap-0.5" aria-label={t('agentPanelV4.permissionGroup')}>
-        {PERMISSION_TIERS.map((tier) => (
-          <V4Row as="button"
-            type="button"
-            role="radio"
-            aria-checked={tier === permission}
-            key={tier}
-            data-tier={tier}
-            data-active={tier === permission ? 'true' : undefined}
-            onClick={() => onSelect?.(tier)}
-            className={cn(
-              'flex w-full flex-col items-start gap-0.5 rounded-nomi-sm px-2.5 py-2 text-left',
-              tier === permission ? 'bg-nomi-ink-05' : 'hover:bg-nomi-ink-05',
-            )}
-          >
-            <span className={cn('text-caption text-nomi-ink', tier === permission ? 'font-semibold' : undefined)}>
-              {t(`agentPanelV4.permission.${tier}`)}
-            </span>
-            <span data-v4-permission-why={tier} className="text-micro leading-relaxed text-nomi-ink-60">
-              <PhraseText>{t(`agentPanelV4.permissionWhy.${tier}`)}</PhraseText>
-            </span>
-          </V4Row>
-        ))}
+        {PERMISSION_TIERS.map((tier) => {
+          const active = tier === permission
+          return (
+            <V4Row as="button"
+              type="button"
+              role="radio"
+              aria-checked={active}
+              key={tier}
+              data-tier={tier}
+              data-active={active ? 'true' : undefined}
+              onClick={() => onSelect?.(tier)}
+              className={cn(
+                'flex w-full cursor-pointer items-start gap-2 rounded-nomi-sm border-0 px-2.5 py-2 text-left transition-colors',
+                active ? 'bg-nomi-accent-soft' : 'bg-transparent hover:bg-nomi-ink-05',
+              )}
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className={cn('text-caption text-nomi-ink', active ? 'font-semibold' : 'font-medium')}>
+                  {t(`agentPanelV4.permission.${tier}`)}
+                </span>
+                <span data-v4-permission-why={tier} className="text-micro leading-relaxed text-nomi-ink-60">
+                  <PhraseText>{t(`agentPanelV4.permissionWhy.${tier}`)}</PhraseText>
+                </span>
+              </span>
+              {active ? <IconCheck size={16} stroke={2} className="mt-0.5 shrink-0 text-nomi-accent" aria-hidden="true" /> : null}
+            </V4Row>
+          )
+        })}
       </div>
       {onEditSystemPrompt ? (
         <V4Row as="button"
           type="button"
           onClick={onEditSystemPrompt}
           data-v4-control="system-prompt"
-          className="-mx-2.5 -mb-2.5 mt-2.5 w-[calc(100%+20px)] border-t border-nomi-line-soft px-2.5 py-2 text-left text-caption text-nomi-ink-60 hover:bg-nomi-ink-05"
+          className="-mx-2 -mb-2 mt-2 w-[calc(100%+16px)] cursor-pointer border-0 border-t border-nomi-line-soft bg-transparent px-2.5 py-2 text-left text-caption text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink"
         >
-          <span>{t('agentPanelV4.systemPrompt')}</span>
-
-          <IconChevronRight size={12} />
+          <span className="flex-1">{t('agentPanelV4.systemPrompt')}</span>
+          <IconChevronRight size={13} stroke={1.8} />
         </V4Row>
       ) : null}
     </aside>

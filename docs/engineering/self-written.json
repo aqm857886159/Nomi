@@ -566,6 +566,10 @@
       "reason": "输入栏模型钮：按我们目录的模型名 + lane 投影的推理档位读作「模型 · 档」（D-1205-reasoning-in-model-button）；省略只用 CSS 现成的 text-overflow，不自写测量"
     },
     {
+      "path": "src/workbench/ai/v4/AgentPanelV4ModelPopover*",
+      "reason": "Agent 输入栏模型切换弹层（Option M1，从 AgentPanelV4Composer.tsx 拆出）：把 Nomi 目录的对话模型、推理档位与图片/视频默认自动选模型合在一张 328px 分签弹层里，底层搜索与图标全部复用既有 DesignSearchInput / NomiIdentityIcon / modelFamilyIcons（先查别人见 docs/plan/2026-12-13-ui-agent-model-m1-and-inline-error.md）"
+    },
+    {
       "path": "src/workbench/ai/v4/agentPanelV4ModelLabel*",
       "reason": "模型钮上那串字的领域规则：目录标签去供应商后缀、按家族名 / 版本型号拆（同一家族靠后半截分彼此）、档位可见判定与档名整键"
     },

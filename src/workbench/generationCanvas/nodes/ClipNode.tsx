@@ -18,6 +18,7 @@ import {
   appendClipNodeSource,
   clipNodeSourceFromAsset,
   readClipNodeMeta,
+  useClipUpstreamMedia,
   type ClipNodeSource,
 } from './clipNodeModel'
 import { getNodeSizeBounds, resolveNodeVisualSize } from './nodeSizing'
@@ -65,7 +66,6 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   }, [node.id])
 
   const { t } = useTranslation()
-  const canvasNodes = useGenerationCanvasStore((state) => state.nodes)
   const updateNode = useGenerationCanvasStore((state) => state.updateNode)
   const addDerivedOutput = useGenerationCanvasStore((state) => state.addDerivedOutput)
   const selectNode = useGenerationCanvasStore((state) => state.selectNode)
@@ -77,10 +77,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   // 这里读错一格，卡内时间轴的拖/裁就会按错误的屏幕像素→帧换算走位。
   const canvasZoom = useCanvasLiveZoom()
   const isMultiSelectActive = useGenerationCanvasStore((state) => selected && state.selectedNodeIds.length > 1)
-  const upstreamMedia = useGenerationCanvasStore((state) => state.edges
-    .filter((edge) => edge.target === node.id)
-    .map((edge) => state.nodes.find((candidate) => candidate.id === edge.source))
-    .filter((candidate): candidate is GenerationCanvasNode => Boolean(candidate?.result?.url && (candidate.result.type === 'image' || candidate.result.type === 'video'))))
+  const upstreamMedia = useClipUpstreamMedia(node.id)
   const [pickerOpen, setPickerOpen] = React.useState(false)
   const [playing, setPlaying] = React.useState(false)
   const [exporting, setExporting] = React.useState<ClipNodeExportAction | null>(null)
@@ -425,6 +422,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
           await getDesktopBridge()?.exports.showInFolder({ projectId, relativePath: revealed.relativePath }).catch(() => undefined)
         }
       } else {
+        const canvasNodes = useGenerationCanvasStore.getState().nodes
         for (const { task, relativePath } of completed) {
           const existing = canvasNodes.find((candidate) => (
             candidate.kind === 'video'

@@ -38,6 +38,7 @@ export const zhLibraries = {
       send: '放上画布',
       copyAria: '复制提示词',
       copied: '已复制',
+      copyFailed: '没复制成，请再试一次',
     },
     composer: {
       required: '提示词不能为空',
@@ -212,6 +213,7 @@ export const enLibraries = {
       send: 'Add to canvas',
       copyAria: 'Copy prompt',
       copied: 'Copied',
+      copyFailed: "Couldn't copy. Try again.",
     },
     composer: {
       required: 'Prompt cannot be empty',

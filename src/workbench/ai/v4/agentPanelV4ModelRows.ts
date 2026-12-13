@@ -1,31 +1,50 @@
 import { orderByVendorPreference } from '../../../../electron/shared/contracts/vendorPreference'
-// composer 模型弹层的**行数据**。纯 derive，可单测。
+// composer 模型弹层的**数据投影**（纯 derive，可单测）。
 //
-// 2026-09-06 打包版实测：弹层里是 17 行，每一行的行首标签都写着「对话」，行尾一个下拉都没有。
-// 那不是拍板的那个弹层——现在是**三行**「对话 / 图片默认 / 视频默认」，
-// 每行一个当前模型 + 价格 + 一个下拉，一句话说清它的用处：「每类一个默认，Agent 帮你生成时用它」。
-// 17 行同名标签同时还有另一个后果：`key={row.slot}` 全撞。
-//
-// 拍板时是四行，第四行「音频默认」2026-09-07 由用户删掉：仓库里没有音频生成能力
-// （`GENERATION_DEFAULT_TASK_KINDS` 只有图/视频的 taskKind，也没有 audio 生成节点或解析器），
-// 画一行永远空着的槽是在承诺一个不存在的能力。等音频生成落地了再加回来。
-//
-// 为什么是「每类一行」而不是「每个模型一行」：用户在这一刻要决定的是**这一类活儿交给谁**，
-// 不是从 17 个型号里挑一个。把目录整个摊开等于把「选型」这件事推回给用户，
-// 而弹层本来就该替他把这件事收成三四个决定。
-//
-// 供应商去重也在这一层：同一个模型经三家中转接进来，目录里是三行，但对用户是**一个**模型。
-// 摊三行只会逼他去比三个他分不清的供应商名（PR #535 已经在设置页把这条做过一遍）。
+// 2026-12-13 用户拍板 Option M1：弹层收成单层 328px 分签面板（对话 / 图片默认 / 视频默认），
+// 品牌图标、推理深度内联胶囊与能力行描述全部同源派生，零嵌套下拉：
+//   · 品牌标统一来自 `src/config/modelFamilyIcons.ts`（`chatModelBrandIcon` / `catalogModelBrandIcon`）；
+//   · 图片 / 视频默认选项与设置 › AI 策略共用 `buildDefaultModelOptions` + `resolveCatalogAutoGenerationModel`；
+//   · 同名对话模型按 `orderedVendorKeys` 供应商去重，保留目录原序。
 import type { AgentPanelV4Data } from './useAgentPanelV4Data'
 import type { V4ModelRow } from './AgentPanelV4Composer'
 import { buildDefaultModelOptions } from '../../settings/defaultGenerationModelOptions'
-import { encodeModelIdentity } from '../assistantModelIdentity'
+import { resolveCatalogAutoGenerationModel } from '../../../config/autoGenerationModel'
+import { chatModelBrandIcon } from '../../../config/modelFamilyIcons'
+import type { NomiIdentityIconSource, NomiSelectOption } from '../../../design'
+import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
+import { encodeModelIdentity, labelForModel } from '../assistantModelIdentity'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
-import { labelForModel } from '../assistantModelIdentity'
 import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
 import { THINKING_LEVEL_KEYS } from './agentPanelV4ModelLabel'
 
-export type AgentModelChoice = Readonly<{ value: string; label: string; trailing?: string }>
+export type AgentModelChoice = Readonly<{
+  value: string
+  label: string
+  icon?: NomiIdentityIconSource
+  description?: string
+  trailing?: string
+}>
+
+function supportsVisionInput(meta: unknown): boolean {
+  return Boolean(meta && typeof meta === 'object' && (meta as { supportsImageInput?: unknown }).supportsImageInput === true)
+}
+
+/** 触发器与菜单共用的对话模型品牌标（未选模型时返回 undefined）。 */
+export function selectedChatModelIcon(
+  model: ModelCatalogModelDto | undefined,
+  modelLabel?: string,
+): NomiIdentityIconSource | undefined {
+  if (!model) return undefined
+  return chatModelBrandIcon({
+    label: modelLabel || translateModelDisplayText(model.labelZh || model.modelKey),
+    vendorKey: model.vendorKey,
+    modelKey: model.modelKey,
+    modelAlias: model.modelAlias,
+    meta: model.meta,
+    modelNameSource: model.modelNameSource,
+  })
+}
 
 /**
  * 同名模型跨供应商折成一行，留下**偏好序里最靠前**的那一家。
@@ -55,22 +74,40 @@ export function chatModelChoices(
   orderedVendorKeys: readonly string[],
   encode: (model: ModelCatalogModelDto) => string,
   creditsLabel: (cost: number) => string,
+  visionLabel?: string,
 ): readonly AgentModelChoice[] {
   const deduped = dedupeByModelKey(models, orderedVendorKeys)
-  return Object.freeze(deduped.map((model) => ({
-    value: encode(model),
-    label: labelForModel(model, [...models], vendorNames),
-    // 价格只在目录真的写了才给。`pricing.cost` 是**积分**，不是编出来的 ≈¥/张。
-    ...(model.pricing?.enabled && model.pricing.cost > 0 ? { trailing: creditsLabel(model.pricing.cost) } : {}),
-  })))
+  return Object.freeze(deduped.map((model) => {
+    const label = labelForModel(model, [...models], vendorNames)
+    const vendorName = vendorNames[model.vendorKey] ? translateModelDisplayText(vendorNames[model.vendorKey]!) : undefined
+    const hints = [
+      ...(vendorName ? [vendorName] : []),
+      ...(visionLabel && supportsVisionInput(model.meta) ? [visionLabel] : []),
+    ]
+    const description = hints.length > 0 ? hints.join(' · ') : undefined
+    return {
+      value: encode(model),
+      label,
+      icon: chatModelBrandIcon({
+        label,
+        vendorKey: model.vendorKey,
+        modelKey: model.modelKey,
+        modelAlias: model.modelAlias,
+        meta: model.meta,
+        modelNameSource: model.modelNameSource,
+      }),
+      ...(description ? { description } : {}),
+      // 价格只在目录真的写了才给。`pricing.cost` 是**积分**，不是编出来的 ≈¥/张。
+      ...(model.pricing?.enabled && model.pricing.cost > 0 ? { trailing: creditsLabel(model.pricing.cost) } : {}),
+    }
+  }))
 }
 
 /**
- * 「推理」那一行（2026-12-05 用户拍板方案 A：档位并进模型菜单，D-1205-reasoning-in-model-button）。
+ * 「推理」那一行（2026-12-05 拍板方案 A，2026-12-13 升级为 M1 对话分签内联分段胶囊）。
  *
  * 档位表由模型决定（lane 投影 `thinking.supportedLevels`，照 pi 的取档规则在 `laneThinkingStart.mts` 收成一处）：
- * 有几档出几档；只有一档（不支持）就**没有这一行**，不画一个点不动的灰下拉。
- * 每档只写档名，五句近义说明换成下拉顶上一句共用提示（设计系统 §1.5.2-5：一种性质只说一次）。
+ * 有几档出几档；只有一档（不支持）就**没有这一行**，不画一个点不动的灰控件。
  */
 export function reasoningRow(
   thinking: AgentPanelV4Data['thinking'] | undefined,
@@ -80,6 +117,7 @@ export function reasoningRow(
   if (!thinking || thinking.supportedLevels.length < 2) return undefined
   const label = (level: LaneThinkingLevel): string => t(THINKING_LEVEL_KEYS[level])
   return {
+    kind: 'reasoning',
     slot: t('agentPanelV4.modelReasoning'),
     group: 'agent',
     board: 'agent.model-menu.reasoning-row',
@@ -100,24 +138,34 @@ export function buildV4ModelRows(
   t: (key: string, options?: Record<string, unknown>) => string,
   onThinkingChange?: (level: LaneThinkingLevel) => void,
 ): readonly V4ModelRow[] {
-  const generationOptions = buildDefaultModelOptions(data.generationModels, key => data.vendors[key] ?? key, t('agentPanelV4.modelAuto'))
+  const vendorNameOf = (key: string): string => data.vendors[key] ?? key
+  const creditsLabel = (cost: number): string => t('agentPanelV4.modelCredits', { cost })
+  const generationOptions = buildDefaultModelOptions(data.generationModels, vendorNameOf, t('agentPanelV4.modelAuto'))
   const rows: V4ModelRow[] = []
   const chatChoices = chatModelChoices(
     data.models,
     data.vendors,
     data.orderedVendorKeys,
     encodeModelIdentity,
-    (cost) => t('agentPanelV4.modelCredits', { cost }),
+    creditsLabel,
+    t('agentPanelV4.modelCapabilityVision'),
   )
   const selectedChat = data.selectedModel ? encodeModelIdentity(data.selectedModel) : ''
   rows.push({
+    kind: 'chat',
     slot: t('agentPanelV4.modelChat'),
     group: 'agent',
     name: data.modelLabel,
     cost: chatChoices.find(choice => choice.value === selectedChat)?.trailing,
     ...(chatChoices.length
       ? {
-          options: chatChoices.map(choice => ({ value: choice.value, label: choice.label, ...(choice.trailing ? { trailing: choice.trailing } : {}) })),
+          options: chatChoices.map(choice => ({
+            value: choice.value,
+            label: choice.label,
+            ...(choice.icon ? { icon: choice.icon } : {}),
+            ...(choice.description ? { description: choice.description } : {}),
+            ...(choice.trailing ? { trailing: choice.trailing } : {}),
+          })),
           selectedValue: selectedChat,
           onChange: (value: string) => {
             const model = data.models.find(candidate => encodeModelIdentity(candidate) === value)
@@ -132,14 +180,39 @@ export function buildV4ModelRows(
     [t('agentPanelV4.imageDefault'), 'image', 'text_to_image'],
     [t('agentPanelV4.videoDefault'), 'video', 'text_to_video'],
   ] as const) {
-    const options = generationOptions.optionsByKind[taskKind]
+    const autoResolved = resolveCatalogAutoGenerationModel({
+      models: data.generationModels,
+      vendorNameOf,
+      mediaKind,
+      orderedVendorKeys: data.orderedVendorKeys,
+    })
+    const rawOptions = generationOptions.optionsByKind[taskKind]
+    const options: NomiSelectOption[] = rawOptions.map((option) => {
+      if (option.value === '') {
+        return {
+          ...option,
+          description: autoResolved
+            ? t('agentPanelV4.modelAutoCurrent', { model: autoResolved.displayName })
+            : t('agentPanelV4.modelAutoHint'),
+        }
+      }
+      const identity = generationOptions.decode(option.value)
+      const matched = identity
+        ? data.generationModels.find(model => model.vendorKey === identity.vendorKey && model.modelKey === identity.modelKey)
+        : undefined
+      const trailing = matched?.pricing?.enabled && matched.pricing.cost > 0
+        ? creditsLabel(matched.pricing.cost)
+        : undefined
+      return trailing ? { ...option, trailing } : option
+    })
     const current = data.generationDefaults[mediaKind]
     const selectedValue = current ? generationOptions.encode(current) : ''
     const selectedModel = data.generationModels.find(model => model.vendorKey === current?.vendorKey && model.modelKey === current?.modelKey)
     const cost = selectedModel?.pricing?.enabled && selectedModel.pricing.cost > 0
-      ? t('agentPanelV4.modelCredits', { cost: selectedModel.pricing.cost }) : undefined
+      ? creditsLabel(selectedModel.pricing.cost) : undefined
     const label = options.find(option => option.value === selectedValue)?.label
     rows.push({
+      kind: mediaKind,
       slot,
       group: 'generation',
       cost,
