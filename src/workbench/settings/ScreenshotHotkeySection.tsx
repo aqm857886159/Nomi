@@ -45,13 +45,13 @@ export function ScreenshotHotkeySection(): JSX.Element {
       .catch(() => notify({
         identity: 'settings:screenshot-hotkey',
         reason: 'set-failed',
-        message: t('taskCenter.actionFailed'),
+        message: t(status?.enabled === enabled ? 'settings.general.screenshotKeyChangeFailed' : enabled ? 'settings.general.screenshotEnableFailed' : 'settings.general.screenshotDisableFailed'),
         type: 'error',
         level: 'inline',
         present: setApplyError,
       }))
       .finally(() => setBusy(false))
-  }, [t])
+  }, [t, status?.enabled])
 
   const enabled = status?.enabled ?? false
   const accelerator = status?.accelerator ?? ACCELERATORS[0] ?? 'Alt+Shift+Q'

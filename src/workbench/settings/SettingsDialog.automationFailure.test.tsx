@@ -46,7 +46,7 @@ describe('SettingsDialog 自动化权限开关失败', () => {
     const before = input.checked
     await click(input)
     expect(input.checked).toBe(before)
-    expect(document.querySelector('[data-automation-policy-error]')?.textContent).toBe(i18n.t('taskCenter.actionFailed'))
+    expect(document.querySelector('[data-automation-policy-error]')?.textContent).toBe(i18n.t('settings.ai.policyWriteFailed'))
   })
 
   it('写成功：开关到新值，不出失败说明', async () => {

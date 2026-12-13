@@ -41,7 +41,7 @@ export function useAutomationPolicyWrite(
         for (const key of Object.keys(patch)) restored[key] = before[key]
         latest.current = restored as AutomationPolicySettings
         setPolicy(latest.current)
-        notify({ identity: 'settings:automation-policy', reason: 'write-failed', message: t('taskCenter.actionFailed'), type: 'error', level: 'inline', present: setError })
+        notify({ identity: 'settings:automation-policy', reason: 'write-failed', message: t('settings.ai.policyWriteFailed'), type: 'error', level: 'inline', present: setError })
       })
   }, [loaded, setPolicy, t])
   return { update, error }

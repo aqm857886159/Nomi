@@ -109,7 +109,7 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
     const write = navigator.clipboard?.writeText(prompt.prompt)
     const fail = () => {
       setCopied(false)
-      notify({ identity: `prompt-preview:${prompt.id}`, reason: 'copy-failed', message: t('taskCenter.actionFailed'), type: 'error', level: 'inline', present: setCopyError })
+      notify({ identity: `prompt-preview:${prompt.id}`, reason: 'copy-failed', message: t('libraries.prompt.preview.copyFailed'), type: 'error', level: 'inline', present: setCopyError })
     }
     if (!write) { fail(); return }
     write.then(() => { setCopyError(null); setCopied(true) }, fail)

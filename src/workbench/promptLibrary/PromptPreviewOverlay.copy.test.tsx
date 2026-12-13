@@ -42,7 +42,7 @@ describe('PromptPreviewOverlay 复制', () => {
     const button = await mount(async () => { throw new Error('denied') })
     await click(button)
     expect(button.getAttribute('aria-label')).not.toBe(i18n.t('libraries.prompt.preview.copied'))
-    expect(document.querySelector('[data-prompt-detail-copy-error]')?.textContent).toBe(i18n.t('taskCenter.actionFailed'))
+    expect(document.querySelector('[data-prompt-detail-copy-error]')?.textContent).toBe(i18n.t('libraries.prompt.preview.copyFailed'))
   })
 
   it('没有剪贴板能力：同样说失败', async () => {

@@ -41,7 +41,7 @@ describe('ScreenshotHotkeySection 设置失败', () => {
     const input = await toggle()
     expect(input.checked).toBe(false)
     const alert = container.querySelector('[data-screenshot-warning="set-failed"]')
-    expect(alert?.textContent).toBe(i18n.t('taskCenter.actionFailed'))
+    expect(alert?.textContent).toBe(i18n.t('settings.general.screenshotEnableFailed'))
   })
 
   it('设置成功：开关到新值，不出失败说明', async () => {
