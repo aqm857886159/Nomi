@@ -4,6 +4,7 @@ import { stripInternalEnrichFields } from "./mcpResultEnrich";
 import type { ProgressReporter } from "./mcpProgress";
 import type { GenerationGateChallengeProjection, GenerationGateConfirmation } from "./mcpProtocol";
 import { generationDenialOutcome } from "./mcpGateConfirmation";
+import { buildToolErrorOutcome } from "./mcpToolErrorResults";
 
 export type SemanticGenerationFlowDependencies = {
   progress?: ProgressReporter;
@@ -20,23 +21,39 @@ export async function waitForOperation(
   deps: Pick<SemanticGenerationFlowDependencies, "invoke" | "progress">, signal?: AbortSignal,
 ): Promise<unknown> {
   if (typeof waitMs !== "number" || waitMs <= 0 || isOperationTerminal(initial)) return initial;
-  const { projectId, leaseHandle, operationId } = params;
+  const initRecord = initial && typeof initial === "object" && !Array.isArray(initial)
+    ? (initial as Record<string, unknown>) : {};
+  const initOp = initRecord.operation && typeof initRecord.operation === "object" && !Array.isArray(initRecord.operation)
+    ? (initRecord.operation as Record<string, unknown>) : {};
+  const projectId = params.projectId ?? initRecord.projectId ?? initOp.projectId;
+  const leaseHandle = params.leaseHandle ?? initRecord.leaseHandle;
+  const operationId = params.operationId ?? initRecord.operationId ?? initOp.operationId;
   const bound = Math.min(waitMs, 30_000);
   signal?.throwIfAborted();
   const stop = new AbortController();
   const combined = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
   const timeout = Symbol("wait elapsed");
   const deadline = delay(bound, timeout, { signal: combined });
+  // Prevent Node 22 unhandled rejection if aborted before Promise.race attaches a handler.
+  void deadline.catch(() => undefined);
   let latest = initial;
   try {
     while (!isOperationTerminal(latest)) {
       combined.throwIfAborted();
       deps.progress?.emit([operationId, operationState(latest)].filter(Boolean).join(" · "));
       if (await Promise.race([deadline, delay(Math.min(750, Math.ceil(bound / 2)), undefined, { signal: combined })]) === timeout) break;
-      const read = deps.invoke("nomi_operation_read", { projectId, leaseHandle, operationId }, combined);
-      const observed = await Promise.race([deadline, read]);
-      if (observed === timeout) break;
-      latest = observed;
+      try {
+        const read = deps.invoke("nomi_operation_read", { projectId, leaseHandle, operationId }, combined);
+        void read.catch(() => undefined);
+        const observed = await Promise.race([deadline, read]);
+        if (observed === timeout) break;
+        latest = observed;
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        // Never discard an already-submitted operationId/receipt on a transient observation blip:
+        // returning latest prevents agents from mistaking a read failure for a failed submit and double-charging.
+        break;
+      }
     }
     return latest;
   } finally {
@@ -81,15 +98,35 @@ export async function handleSemanticGenerationGate(
     receiptId: confirmation.receiptId,
     receiptToken: confirmation.receiptToken,
   }, signal);
+  const upgradedLeaseHandle = approved && typeof (approved as Record<string, unknown>).leaseHandle === "string"
+    ? (approved as Record<string, unknown>).leaseHandle as string
+    : undefined;
   const startParams = {
     ...built,
-    leaseHandle: approved && typeof (approved as Record<string, unknown>).leaseHandle === "string"
-      ? (approved as Record<string, unknown>).leaseHandle
-      : built.leaseHandle,
+    leaseHandle: upgradedLeaseHandle ?? built.leaseHandle,
     receiptId: confirmation.receiptId,
     receiptToken: confirmation.receiptToken,
   };
-  const initial = await deps.invoke("nomi_start_generation", startParams, signal);
+  let initial: unknown;
+  try {
+    initial = await deps.invoke("nomi_start_generation", startParams, signal);
+  } catch (error) {
+    // Receipt was already consumed by nomi_decide_generation_gate; return the upgraded
+    // generation:submit lease and operationId so the caller can reconcile/execute without re-approving.
+    const err = buildToolErrorOutcome(toolName, error, deps.locale());
+    const outcome: Record<string, unknown> = {
+      ...err.outcome,
+      ...(typeof built.operationId === "string" && built.operationId ? { operationId: built.operationId } : {}),
+      ...(upgradedLeaseHandle ? { leaseHandle: upgradedLeaseHandle } : {}),
+      nextAction: "reconcile_or_execute",
+    };
+    deps.reply(id, {
+      content: [{ type: "text", text: err.text }],
+      isError: true,
+      structuredContent: { nomiOutcome: outcome },
+    });
+    return;
+  }
   const started = await waitForOperation(initial, startParams, args.waitMs, deps, signal);
   // Return the signed challenge's public display projection for journey/audit consumers, but never the
   // opaque handoff token. This lets a client verify that a multi-shot approval covered the same reference

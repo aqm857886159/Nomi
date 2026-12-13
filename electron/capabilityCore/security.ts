@@ -162,7 +162,7 @@ export function signCodexWrites(): string | null {
 
 export function verifiedCodexWrites(client: AuthenticatedMcpClient | null | undefined): boolean {
   const proof = process.env[CODEX_WRITES_PROOF_ENV]
-  return client === 'codex' && process.env.NOMI_MCP_STDIO === '1' && !!proof && matchesProof(proof, signCodexWrites())
+  return client === 'codex' && !!proof && matchesProof(proof, signCodexWrites())
 }
 
 function clientProof(context: string): string | null {

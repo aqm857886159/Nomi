@@ -75,7 +75,9 @@ let applyQueue: Promise<void> = Promise.resolve();
 let requestedGeneration = 0;
 // Local RPC / configured private services always bypass public proxy settings,
 // including before boot or when those settings could not be applied.
-const privateDispatcher = new Agent();
+// Disable undici's 300s default header/body timeouts so bounded RPC AbortSignals and
+// human confirmation waits govern loopback lifetime rather than getting cut at 300s.
+const privateDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
 function isPrivateTarget(target: unknown): boolean {
   if (typeof target !== 'string' && !(target instanceof URL)) return false;

@@ -45,11 +45,17 @@ type McpLoopbackRpcCallInput = Readonly<{
  */
 const WAITS_FOR_A_PERSON = new Set(['nomi_confirm_generation_gate'])
 
-let personDispatcher: Promise<unknown> | undefined
-/** 只给「等人」那一跳用的连接池：不限等待时长。按需加载，启动器平时不多背 undici。 */
-function waitForPersonDispatcher(): Promise<unknown> {
-  personDispatcher ??= import('undici').then(({ Agent }) => new Agent({ headersTimeout: 0, bodyTimeout: 0 }))
-  return personDispatcher
+let sharedLoopbackDispatcher: Promise<unknown> | undefined
+/** 本机回环连接池：禁掉 undici 默认 300s headers/body 超时，由本模块的显式 timer / signal 统一裁决时长。 */
+function loopbackDispatcher(): Promise<unknown> {
+  sharedLoopbackDispatcher ??= import('undici').then(({ Agent }) => new Agent({ headersTimeout: 0, bodyTimeout: 0 }))
+  return sharedLoopbackDispatcher
+}
+
+function isUndiciTimeoutError(error: unknown): boolean {
+  const cause = error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined
+  const code = cause?.code ?? (error as { code?: unknown } | null)?.code
+  return code === 'UND_ERR_HEADERS_TIMEOUT' || code === 'UND_ERR_BODY_TIMEOUT'
 }
 
 export async function callMcpLoopbackRpc(input: McpLoopbackRpcCallInput): Promise<unknown> {
@@ -65,7 +71,7 @@ export async function callMcpLoopbackRpc(input: McpLoopbackRpcCallInput): Promis
   const timer = waitsForPerson ? undefined : setTimeout(() => controller.abort(), timeoutMs)
   let response: Response
   try {
-    const dispatcher = waitsForPerson ? await waitForPersonDispatcher() : undefined
+    const dispatcher = await loopbackDispatcher()
     response = await input.fetchImpl(`http://127.0.0.1:${input.instance.port}/rpc`, {
       ...createMcpLoopbackRpcRequest({
         token: input.instance.token,
@@ -82,7 +88,7 @@ export async function callMcpLoopbackRpc(input: McpLoopbackRpcCallInput): Promis
     } as RequestInit)
   } catch (error) {
     if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new Error('MCP request cancelled')
-    if (error instanceof Error && error.name === 'AbortError') {
+    if (error instanceof Error && (error.name === 'AbortError' || isUndiciTimeoutError(error))) {
       throw new Error(mcpRpcTimeoutMessage(timeoutMs), { cause: error })
     }
     if (error instanceof Error && !outboundRequestWasNeverWritten(error)) {
@@ -148,5 +154,28 @@ export function createLoopbackGenerationConfirmation(deps: {
         : undefined
       return pending ? gateVerdict(await pending) : { confirmed: false }
     },
+  }
+}
+
+/**
+ * Electron stdio 宿主（mcpStdioServer）的客户端确认校验入口：
+ * GUI 开着 → 回环交给 GUI 主进程验证并铸收据；GUI 关着（headless）→ 直接用本进程权威验证并铸收据，
+ * 避免 headless 下用户点了确认仍被 `rpcIfOpen === undefined` 永久锁死。
+ */
+export function createStdioClientGateVerifier(deps: Readonly<{
+  hasLiveGui: () => boolean
+  verifyViaLoopback: (challenge: GateChallenge, answer: ClientAnswer) => Promise<GateVerdict>
+  verifyInProcess: (input: { challengeToken: string; authenticatedClient: string; answer?: ClientAnswer }) => Promise<GateVerdict>
+  authenticatedClient: () => string | null
+}>) {
+  return async (challenge: GateChallenge, answer: unknown): Promise<GateVerdict> => {
+    const typedAnswer = answer && typeof answer === 'object' ? (answer as ClientAnswer) : undefined
+    if (deps.hasLiveGui()) return deps.verifyViaLoopback(challenge, typedAnswer)
+    const challengeToken = challenge.handoff && typeof challenge.handoff.challengeToken === 'string'
+      ? challenge.handoff.challengeToken
+      : ''
+    const client = deps.authenticatedClient()
+    if (!challengeToken || !client) return { confirmed: false }
+    return deps.verifyInProcess({ challengeToken, authenticatedClient: client, answer: typedAnswer })
   }
 }

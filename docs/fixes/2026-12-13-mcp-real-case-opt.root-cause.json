@@ -26,7 +26,21 @@
     "electron/capabilityCore/mcpAppWidget.ts",
     "electron/capabilityCore/mcpResultEnrichLive.ts",
     "electron/capabilityCore/mcpToolResults.ts",
+    "electron/capabilityCore/mcpToolResultsFormat.ts",
+    "electron/capabilityCore/mcpToolResultsRunRead.ts",
+    "electron/capabilityCore/mcpToolResultsRunActions.ts",
     "electron/capabilityCore/mcpToolResultsModelList.ts",
+    "electron/capabilityCore/dispatcherProduction.ts",
+    "electron/capabilityCore/dispatcherCanvas.ts",
+    "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+    "electron/capabilityCore/mcpProtocolResources.ts",
+    "electron/capabilityCore/mcpCustomProfiles.ts",
+    "electron/capabilityCore/mcpConfig.ts",
+    "electron/capabilityCore/mcpLoopbackRpcCall.ts",
+    "electron/capabilityCore/mcpHttpForwarder.ts",
+    "electron/capabilityCore/mcpHttpServer.ts",
+    "electron/capabilityCore/rpcServer.ts",
+    "electron/systemProxy.ts",
     "electron/capabilityCore/generationGateProjections.ts",
     "electron/capabilityCore/dispatcherParams.ts",
     "electron/capabilityCore/dispatcherProjectSession.ts",
@@ -141,7 +155,7 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
       "symbol": "delegatedLocalApproval"
     },
     {
@@ -151,7 +165,7 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "path": "electron/capabilityCore/mcpProtocolResources.ts",
       "symbol": "skillResourceUri"
     },
     {
@@ -216,7 +230,7 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
       "symbol": "handleSemanticGenerationGate"
     },
     {
@@ -231,8 +245,58 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/dispatcher.ts",
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
       "symbol": "optionalText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcherCanvas.ts",
+      "symbol": "dispatchCanvasWrite"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpCustomProfiles.ts",
+      "symbol": "listCustomMcpProfiles"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "listCustomMcpProfiles"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpLoopbackRpcCall.ts",
+      "symbol": "callMcpLoopbackRpc"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+      "symbol": "loopbackAgent"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "symbol": "startMcpHttpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "symbol": "startRpcServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/systemProxy.ts",
+      "symbol": "privateDispatcher"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsFormat.ts",
+      "symbol": "trustLabel"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunActions.ts",
+      "symbol": "RUN_STATUS_HINT"
     },
     {
       "kind": "write",
@@ -311,12 +375,12 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
       "symbol": "elicitCreativeGateDecision"
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
       "symbol": "waitForOperation"
     },
     {
@@ -346,7 +410,7 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
       "symbol": "landingHint"
     },
     {
@@ -381,7 +445,7 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/dispatcher.ts",
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
       "symbol": "isAnchorCheckpointGate"
     },
     {
@@ -396,7 +460,7 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
       "symbol": "localConfirmationRefusal"
     },
     {
@@ -406,7 +470,7 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
       "symbol": "isAnchorCheckpointGate"
     },
     {
@@ -421,17 +485,17 @@
     },
     {
       "kind": "read",
-      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
       "symbol": "stopReasonOf"
     },
     {
       "kind": "read",
-      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
       "symbol": "stalledDraftHint"
     },
     {
       "kind": "read",
-      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
       "symbol": "landingHint"
     },
     {
@@ -441,12 +505,12 @@
     },
     {
       "kind": "read",
-      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
       "symbol": "STOP_REASON_HINT"
     },
     {
       "kind": "read",
-      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
       "symbol": "RUN_STATUS_HINT"
     },
     {
@@ -462,8 +526,8 @@
   ],
   "door_reduction": {
     "before": 23,
-    "after": 73,
-    "why_not": "The M1–M7 inventory had 23 entries. The expanded scope includes approval, Run brakes, host trust, observation and output readers. Counts reflect a broader inventory, not new approval paths. Only the Run authority issues policy receipts. Both challenge sources share one decision, and all wait paths share one leased read."
+    "after": 83,
+    "why_not": "The M1–M7 inventory had 23 entries. The expanded scope includes approval, Run brakes, host trust, observation and output readers, plus decomposed helper modules. Counts reflect a broader inventory and modular decomposition, not new approval paths. Only the Run authority issues policy receipts. Both challenge sources share one decision, and all wait paths share one leased read."
   },
   "generality_proof": "Both launcher variants use one protocol catalog. Requiring effects and preserving complete schema facts covers future aliases, not only the reported calls.",
   "shared_boundaries": [

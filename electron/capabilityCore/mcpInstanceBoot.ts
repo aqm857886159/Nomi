@@ -144,11 +144,13 @@ let lastSpawnAt = 0
 let spawnsSinceLive = 0
 let failedExitsSinceLive = 0
 let circuitError: Error | undefined
+let circuitOpenedAt = 0
 
 // 退出中的实例（广告已清、进程还拖着）最多等这么久；超过算失联，不再白等 60s。
 const EXITING_WAIT_MS = 15_000
-// 连续这么多次「拉起即非零退出」（从未 match）→ 判定启动失败，不再重试。
+// 连续这么多次「拉起即非零退出」（从未 match）→ 熔断冷却；冷却后可重新探测，不永久锁死。
 const MAX_FAILED_EXITS = 3
+const CIRCUIT_COOLDOWN_MS = 30_000
 const RESPAWN_BACKOFF_MS = [0, 1_000, 2_000]
 
 function bootedAlive(app: BootedApp | null): boolean {
@@ -181,6 +183,7 @@ function spawnNomi(): BootedApp {
     if (booted !== app || app.sawLive || (code === 0 && !signal)) return
     failedExitsSinceLive += 1
     if (failedExitsSinceLive >= MAX_FAILED_EXITS) {
+      circuitOpenedAt = Date.now()
       circuitError = startupError(
         `Nomi 连续 ${MAX_FAILED_EXITS} 次启动失败。请手动打开 Nomi 后重试。`,
         `Nomi failed to start after ${MAX_FAILED_EXITS} attempts. Open Nomi manually and retry.`,
@@ -194,19 +197,34 @@ function spawnNomi(): BootedApp {
   return app
 }
 
+function resetBootCircuit(): void {
+  circuitError = undefined
+  circuitOpenedAt = 0
+  spawnsSinceLive = 0
+  failedExitsSinceLive = 0
+}
+
 /**
  * 没有活广告时：我拉起的子进程不在跑 → 重新拉起（间隔退避，避免输掉单实例竞争的兄弟进程被空转重拉）。
  * 同步判定 + 模块级状态 = 同一 launcher 内并发调用天然单飞。返回 void；启动失败直接抛人话。
  */
-function respawnIfNeeded(): void {
+function respawnIfNeeded(spawnsInCall: { count: number }): void {
   if (bootedAlive(booted)) return
-  if (circuitError) throw circuitError
-  // A clean exit may mean another helper won the startup race. Wait for its
-  // advert but never spawn more than three workers while no library is live.
-  if (spawnsSinceLive >= MAX_FAILED_EXITS) return
-  const wait = RESPAWN_BACKOFF_MS[spawnsSinceLive]
+  if (circuitError) {
+    if (Date.now() - circuitOpenedAt < CIRCUIT_COOLDOWN_MS) throw circuitError
+    resetBootCircuit()
+  }
+  // A clean exit (code 0, no signal) means another helper may have won the single-instance race.
+  // Never permanently lock out future ensureLiveInstance() calls after clean exits once backoff elapses.
+  if (spawnsSinceLive >= MAX_FAILED_EXITS) {
+    if (failedExitsSinceLive > 0 || spawnsInCall.count >= MAX_FAILED_EXITS) return
+    if (Date.now() - lastSpawnAt < RESPAWN_BACKOFF_MS[RESPAWN_BACKOFF_MS.length - 1]) return
+    spawnsSinceLive = 0
+  }
+  const wait = RESPAWN_BACKOFF_MS[Math.min(spawnsSinceLive, RESPAWN_BACKOFF_MS.length - 1)]
   if (Date.now() - lastSpawnAt < wait) return
   spawnNomi()
+  spawnsInCall.count += 1
 }
 
 export function pinnedMcpLocale(): DesktopLocale | undefined {
@@ -259,7 +277,15 @@ export function resolveLauncherLocale(
   }
 }
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const delay = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) => {
+  if (signal?.aborted) { resolve(); return }
+  const onAbort = () => { clearTimeout(timer); resolve() }
+  const timer = setTimeout(() => {
+    signal?.removeEventListener('abort', onAbort)
+    resolve()
+  }, ms)
+  signal?.addEventListener('abort', onAbort, { once: true })
+})
 
 /**
  * 找到可连实例，或按 verdict 快速失败/冷启：
@@ -282,6 +308,7 @@ export async function ensureLiveInstance(
   let exitingSince = 0
   let readySince = 0
   let attempted = false
+  const spawnsInCall = { count: 0 }
   for (;;) {
     if (signal?.aborted) throw aborted()
     const verdict = readAdvertVerdict(library)
@@ -292,7 +319,7 @@ export async function ensureLiveInstance(
       if (!ready(verdict.instance)) {
         readySince ||= Date.now()
         if (Date.now() >= Math.min(deadline, readySince + FAST_FAIL_BUDGET_MS)) throw startupError('Nomi 的 HTTP 服务未就绪，请重启 Nomi 后重试。', 'The Nomi HTTP service is unavailable. Restart Nomi and retry.')
-        await delay(200)
+        await delay(200, signal)
         continue
       }
       if (booted) {
@@ -300,9 +327,7 @@ export async function ensureLiveInstance(
         booted.stderr = ''
         booted.failure = ''
       }
-      circuitError = undefined
-      spawnsSinceLive = 0
-      failedExitsSinceLive = 0
+      resetBootCircuit()
       return verdict.instance
     }
     readySince = 0
@@ -319,9 +344,9 @@ export async function ensureLiveInstance(
       }
     } else {
       exitingSince = 0
-      respawnIfNeeded()
+      respawnIfNeeded(spawnsInCall)
     }
-    await delay(200)
+    await delay(200, signal)
   }
   if (bootedAlive(booted)) {
     throw startupError('Nomi 在 60 秒内未就绪，请稍后重试。', 'Nomi did not become ready within 60 seconds. Retry later.', booted?.stderr)

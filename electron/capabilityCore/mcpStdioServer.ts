@@ -41,11 +41,11 @@ import { installCatalogRowLookup } from './modelSpecRead'
 import type { McpConnectionContext } from './mcpConnectionContext'
 import { createMcpStdioProjectSessionRouter } from './mcpStdioProjectSessionRouter'
 import { createProductionMcpStdioProjectSessionBinding } from './mcpStdioProjectSessionBinding'
-import { callMcpLoopbackRpc, createLoopbackGenerationConfirmation } from './mcpLoopbackRpcCall'
+import { callMcpLoopbackRpc, createLoopbackGenerationConfirmation, createStdioClientGateVerifier } from './mcpLoopbackRpcCall'
 import { createHeadlessCanvasReadExecutionRuntime, type CanvasReadExecutionRuntime } from './canvasReadExecutionRuntime'
 import { createMcpCanvasReadTransportAdapter } from './canvasReadTransportAdapters'
 import type { VerifiedProjectSessionBinding } from './projectSessionRuntime'
-import { createRunOwnedGenerationGateAuthority } from './runOwnedGenerationGateAuthority'
+import { createRunOwnedGenerationGateAuthority, createGenerationGateAnswers, type ClientGateAnswer } from './runOwnedGenerationGateAuthority'
 import { startSemanticMultiShotBatch } from './mcpSemanticBatchStart'
 import { refuseLandingWithoutRenderer } from '../productionRun/landingProjectAccess'
 import { recordDetectedMcpClient } from './mcpDetectedClients'
@@ -214,7 +214,7 @@ export async function startMcpStdioServer(authorities: McpStdioServerOptions = {
   installIntegrationSessionRuntime()
   // MCP URL 模式 elicitation 的一次性凭据页（headless 时这就是密钥的唯一入口）。自成一个严格 CSP 的
   // 回环 listener，不蹭预览服务器那套跨源放行的头（见 credentialElicitationServer.ts）。
-  await startCredentialElicitationServer()
+  const credentialServer = await startCredentialElicitationServer()
   // 关键：stdout 是 JSON-RPC 通道，任何杂质都会毁帧。我们自己的日志已经统一走 logging/logger
   //（落盘 + stderr 镜像，不碰 stdout）；这里改写 console.* 是给**第三方依赖**留的闸——
   //（Chromium 自身日志本就走 stderr），stdout 只出 JSON-RPC。
@@ -315,6 +315,32 @@ export async function startMcpStdioServer(authorities: McpStdioServerOptions = {
     },
     authenticatedClient: () => projectSession().connection.authenticatedClient,
   })
+  const inProcessGateAnswers = authorities.approvalReceiptAuthority && approvalReceiptAuthority
+    ? createGenerationGateAnswers({
+        receipts: approvalReceiptAuthority,
+        requestRendererDecision: async () => ({ confirmed: false }),
+        rendererTargetIdentity: () => null,
+      })
+    : null
+  const verifyInProcessGate = async (input: { challengeToken: string; authenticatedClient: string; answer?: ClientGateAnswer }) => {
+    if (inProcessGateAnswers) {
+      return inProcessGateAnswers.answerFromClient({
+        challengeToken: input.challengeToken,
+        client: input.authenticatedClient,
+        answer: input.answer,
+      })
+    }
+    if (defaultAuthorities.verifyClientGenerationGateInMain) {
+      return (await defaultAuthorities.verifyClientGenerationGateInMain(input)) as { confirmed: boolean; receiptId?: string; receiptToken?: string }
+    }
+    return { confirmed: false }
+  }
+  const verifyClientGenerationConfirmation = createStdioClientGateVerifier({
+    hasLiveGui: () => Boolean(readLiveInstance(currentLibrary())),
+    verifyViaLoopback: generationConfirmation.verifyClientGenerationConfirmation,
+    verifyInProcess: verifyInProcessGate,
+    authenticatedClient: () => projectSession().connection.authenticatedClient,
+  })
   const mcp = createNomiMcpServer({
     invoke: invokeRequest,
     // This protocol instance is itself a live Nomi host. Its direct route does
@@ -323,9 +349,9 @@ export async function startMcpStdioServer(authorities: McpStdioServerOptions = {
     isAppOpen: () => Boolean(readLiveInstance(currentLibrary())),
     getAuthenticatedClient: () => projectSession().connection.authenticatedClient,
     onClientDetected: (name) => { recordDetectedMcpClient(name) },
-    // 两条付费确认经回环 RPC 交给 GUI 主进程（弹兜底卡 / 验证客户端同意并铸收据）；实现三个装配点共用一份。
+    // GUI 开着时回环交主进程；headless 无窗口时用本进程权威验证客户端确认并铸收据。
     confirmGenerationInNomi: generationConfirmation.confirmGenerationInNomi,
-    verifyClientGenerationConfirmation: generationConfirmation.verifyClientGenerationConfirmation,
+    verifyClientGenerationConfirmation,
     getLocale: () => pinnedMcpLocale() ?? getDesktopLocale(),
   })
 
@@ -335,7 +361,7 @@ export async function startMcpStdioServer(authorities: McpStdioServerOptions = {
   mcp.server.onerror = (error) => logWarn('mcp', MCP_TRANSPORT_ERROR_EVENT, { message: error.message })
   mcp.onClose((inFlightAtClose) => {
     if (inFlightAtClose > 0) logWarn('mcp', MCP_CANCELLED_IN_FLIGHT_EVENT, { count: inFlightAtClose })
-    void previewServer.close().finally(() => requestQuit())
+    void Promise.allSettled([previewServer.close(), credentialServer.close()]).finally(() => requestQuit())
   })
   await mcp.connect(new StdioServerTransport())
 }

@@ -207,4 +207,46 @@ describe('bounded operation reads', () => {
     await expect(waiting).rejects.toMatchObject({ name: 'AbortError' })
     expect(deps.invokeSpy).not.toHaveBeenCalled()
   })
+
+  it('returns latest submitted state instead of throwing when a follow-up poll fails transiently', async () => {
+    const invoke = vi.fn(async () => {
+      throw new Error('temporary loopback hiccup')
+    })
+    const initial = { projectId: 'proj-1', operationId: 'op-paid-1', leaseHandle: 'lease-1', state: 'submitted' }
+    const result = await waitForOperation(initial, {}, 500, { invoke })
+    expect(result).toBe(initial)
+    expect(invoke).toHaveBeenCalledWith(
+      'nomi_operation_read',
+      { projectId: 'proj-1', leaseHandle: 'lease-1', operationId: 'op-paid-1' },
+      expect.anything(),
+    )
+  })
+
+  it('preserves the upgraded leaseHandle and operationId if nomi_start_generation fails after gate decision', async () => {
+    const invoke = vi.fn<SemanticGenerationFlowDependencies['invoke']>(async (method) => {
+      if (method === 'nomi_request_generation_gate') return challenge
+      if (method === 'nomi_decide_generation_gate') return { operationId: 'op-1', leaseHandle: 'lease-upgraded-submit' }
+      throw new Error('transient start timeout')
+    })
+    const deps = dependencies({ invoke })
+
+    await handleSemanticGenerationGate(
+      'call-start-err',
+      'nomi_operation_gate',
+      { phase: 'request' },
+      { operationId: 'op-1', leaseHandle: 'lease-gate' },
+      deps,
+    )
+
+    expect(deps.reply).toHaveBeenCalledWith('call-start-err', expect.objectContaining({
+      isError: true,
+      structuredContent: {
+        nomiOutcome: expect.objectContaining({
+          operationId: 'op-1',
+          leaseHandle: 'lease-upgraded-submit',
+          nextAction: 'reconcile_or_execute',
+        }),
+      },
+    }))
+  })
 })

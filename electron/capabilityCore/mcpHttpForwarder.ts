@@ -12,7 +12,13 @@ import { MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, verifyMcpClient } from './securit
 const client = String(process.env[MCP_CLIENT_ENV] || '').trim()
 const proof = String(process.env[MCP_CLIENT_PROOF_ENV] || '').trim()
 const target = configuredForwarderUrl()
-const send = forwarderFetch(client, proof, fetch)
+let forwarderDispatcher: Promise<unknown> | undefined
+const loopbackAgent = () => (
+  forwarderDispatcher ??= import('undici').then(({ Agent }) => new Agent({ headersTimeout: 0, bodyTimeout: 0 }))
+)
+const send = forwarderFetch(client, proof, async (input, init) => (
+  fetch(input, { ...init, dispatcher: await loopbackAgent() } as RequestInit)
+))
 const ready = () => liveForwarderUrl() !== null
 
 const upstream = new StreamableHTTPClientTransport(new URL(target ?? mcpHttpUrl(MCP_HTTP_DEFAULT_PORT)), {

@@ -604,4 +604,21 @@ describe('operation and model choices', () => {
     for (const waitMs of [-1, 30001, 0.5]) expect(validateToolArguments(name, schema, { ...args, waitMs })).not.toBeNull()
     if (name === 'nomi_operation_gate') expect(validateToolArguments(name, schema, { ...args, phase: 'decide', waitMs: 100 })).not.toBeNull()
   })
+
+  it('never leaks internal Agent lane tool names in projected MCP error outcomes', () => {
+    const codes = [
+      'timeline_plan_invalid',
+      'move_overlap',
+      'clip_not_found',
+      'text_clip_not_found',
+      'undo_stale_revision',
+      'skill_invalid',
+    ]
+    for (const locale of ['zh-CN', 'en'] as const) {
+      for (const code of codes) {
+        const rendered = JSON.stringify(buildToolErrorOutcome('nomi_timeline_edit', Object.assign(new Error(code), { code }), locale))
+        expect(rendered, `${code} (${locale})`).not.toMatch(/\b(?:read_timeline|save_skill|list_models)\b/)
+      }
+    }
+  })
 })

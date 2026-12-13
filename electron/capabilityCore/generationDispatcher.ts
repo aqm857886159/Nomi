@@ -194,15 +194,17 @@ function applyGenerationPolicy(result: unknown, ctx: DispatchContext, projectId:
   const handoff = result.handoff
   if (!handoff || typeof handoff !== 'object' || !('challengeToken' in handoff)
     || typeof handoff.challengeToken !== 'string' || !handoff.challengeToken || !ctx.origin || !isTrustedGenerationHost(ctx)) return result
+  let readFailed = false
   const readRunSafely = (id: string) => {
     try { return ctx.productionRuns.readFull(projectId, id) }
-    catch { return undefined }
+    catch { readFailed = true; return undefined }
   }
   const decision = spendDecisionByPolicy(ctx.approvalPolicy?.(), () => {
     const run = typeof operationId === 'string' ? readRunSafely(operationId) : undefined
     return run && withHandedOverAttempts(run, readRunSafely)
   })
-  if (!decision.decided) return result
+  // Fail closed: if reading the Run threw an I/O or parse error, never auto-approve paid generation.
+  if (readFailed || !decision.decided) return result
   const { receipt, token } = approveGateByPolicy(authority, handoff.challengeToken, {
     policyMode: 'project', policySurface: `mcp:${ctx.origin.host}`,
   })

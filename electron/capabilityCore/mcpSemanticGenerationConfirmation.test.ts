@@ -99,7 +99,7 @@ type ConfirmationSurface = "client" | "nomi";
  * `whileCardOpen` runs after the challenge was sealed and the receipt minted, before the decide step —
  * the window in which a real confirmation card sits on screen.
  */
-async function semanticGateJourney(options: { direct?: boolean; trusted?: boolean; brake?: "paused" | "out-of-plan" | "retry-limit"; surface?: ConfirmationSurface; whileCardOpen?: (state: { bumpProjectRevision: () => void; cancelOperation: () => Promise<unknown> }) => unknown } = {}) {
+async function semanticGateJourney(options: { direct?: boolean; trusted?: boolean; brake?: "paused" | "out-of-plan" | "retry-limit" | "read-error"; surface?: ConfirmationSurface; whileCardOpen?: (state: { bumpProjectRevision: () => void; cancelOperation: () => Promise<unknown> }) => unknown } = {}) {
   const surface = options.surface ?? "client";
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-semantic-confirmation-"));
   roots.push(root);
@@ -178,6 +178,7 @@ async function semanticGateJourney(options: { direct?: boolean; trusted?: boolea
     }), readEvents: vi.fn(), readArtifactProjection: vi.fn(), readFull: (projectId: string, id: string) => {
       const run = owner.readFull(projectId, id);
       if (!options.brake) return run;
+      if (options.brake === "read-error") throw new Error("simulated run read EIO");
       if (options.brake === "paused") return { ...run, status: "paused" };
       const shots = [{ shotId: "first" }, { shotId: "added", included: options.brake === "out-of-plan" }];
       const jobs = [1, 2, 3].slice(0, options.brake === "retry-limit" ? 3 : 1).map(attempt => ({
@@ -275,7 +276,7 @@ describe("semantic MCP one-confirmation journey", () => {
     expect(JSON.stringify(gate.result)).not.toMatch(/handoff|receiptToken|challengeToken/);
   });
 
-  it.each([{ direct: false }, { direct: true, trusted: false }, ...(["paused", "out-of-plan", "retry-limit"] as const).map(brake => ({ direct: true, brake }))])
+  it.each([{ direct: false }, { direct: true, trusted: false }, ...(["paused", "out-of-plan", "retry-limit", "read-error"] as const).map(brake => ({ direct: true, brake }))])
     ("asks once when delegation is unavailable %j", async (options) => {
       const { elicited, start, transport } = await semanticGateJourney(options);
       expect(elicited).toHaveBeenCalledTimes(1);

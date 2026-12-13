@@ -18,9 +18,12 @@ import {
 type Ctx = { locale: ResultLocale }
 const L = (ctx: Ctx, zh: string, en: string): string => (ctx.locale === 'en' ? en : zh)
 
-// GUI RPC may carry prose from the internal lane. Project the verb only at the external exit.
+// GUI RPC may carry prose from the internal lane. Project internal verb names at the external exit.
 function externalCopy(text: string): string {
-  return text.replace(/\blist_models\b/g, MCP_READ_TOOL_NAME + ' (target="models")')
+  return text
+    .replace(/\blist_models\b/g, MCP_READ_TOOL_NAME + ' (target="models")')
+    .replace(/\bread_timeline\b/g, MCP_READ_TOOL_NAME + ' (target="timeline")')
+    .replace(/\bsave_skill\b/g, 'skill save')
 }
 
 const OPEN_NEW_PROJECT_SESSION = 'Open a new project session and retry'
@@ -48,14 +51,14 @@ const MCP_PROJECTION_COPY = {
   timeline_plan_invalid: {
     zhLine: '时间轴编辑计划里有一项参数或操作对不上，没有执行。',
     enLine: 'The timeline edit plan contains invalid operations, so nothing was applied.',
-    zhSteps: ['先调用 read_timeline 核对当前片段与 revision，再修正计划重试'],
-    enSteps: ['Call read_timeline to check current clips and revision, then fix the plan and retry'],
+    zhSteps: ['先调用 nomi_read (target="timeline") 核对当前片段与 revision，再修正计划重试'],
+    enSteps: ['Call nomi_read (target="timeline") to check current clips and revision, then fix the plan and retry'],
   },
   move_overlap: {
     zhLine: '移动后的片段会和同一轨道上的其他片段重叠，这一步没有执行。',
     enLine: 'Moving that clip would overlap another clip on the same track, so nothing was changed.',
-    zhSteps: ['调用 read_timeline 查看同轨片段起止帧，避开重叠区间后重试'],
-    enSteps: ['Call read_timeline to inspect clip ranges and retry with a non-overlapping startFrame'],
+    zhSteps: ['调用 nomi_read (target="timeline") 查看同轨片段起止帧，避开重叠区间后重试'],
+    enSteps: ['Call nomi_read (target="timeline") to inspect clip ranges and retry with a non-overlapping startFrame'],
   },
   stale_revision: {
     zhLine: '时间轴或目标内容在这期间已经更新，版本已过期，这一步没有执行。',
@@ -66,19 +69,19 @@ const MCP_PROJECTION_COPY = {
   clip_not_found: {
     zhLine: '时间轴上找不到要改的那段片段，这一步没有执行。',
     enLine: 'The requested clip was not found on the timeline, so nothing was changed.',
-    zhSteps: ['先调用 read_timeline 核对最新 clipId，再重试'],
-    enSteps: ['Call read_timeline to fetch valid clipIds and retry'],
+    zhSteps: ['先调用 nomi_read (target="timeline") 核对最新 clipId，再重试'],
+    enSteps: ['Call nomi_read (target="timeline") to fetch valid clipIds and retry'],
   },
   text_clip_not_found: {
     zhLine: '时间轴上找不到对应的字幕片段，这一步没有执行。',
     enLine: 'The requested text clip was not found on the timeline, so nothing was changed.',
-    zhSteps: ['先调用 read_timeline 核对最新字幕片段 id，再重试'],
-    enSteps: ['Call read_timeline to list current text clip ids and retry'],
+    zhSteps: ['先调用 nomi_read (target="timeline") 核对最新字幕片段 id，再重试'],
+    enSteps: ['Call nomi_read (target="timeline") to list current text clip ids and retry'],
   },
   undo_stale_revision: {
     zhLine: '那次改动之后时间轴又被改过，不能按旧版本自动撤销。',
     enLine: 'The timeline changed after that edit, so it cannot be undone at the old revision.',
-    zhSteps: ['调用 read_timeline 查看当前状态并告知用户'],
+    zhSteps: ['调用 nomi_read (target="timeline") 查看当前状态并告知用户'],
     enSteps: ['Read the current timeline state and inform the user'],
   },
   undo_token_invalid: {
@@ -109,7 +112,7 @@ const MCP_PROJECTION_COPY = {
     zhLine: '技能文件的格式或前置信息校验没通过，没有保存。',
     enLine: 'The skill package failed SKILL.md validation and was not saved.',
     zhSteps: ['按错误提示修正 SKILL.md frontmatter 后重新保存'],
-    enSteps: ['Fix the SKILL.md frontmatter errors and call save_skill again'],
+    enSteps: ['Fix the SKILL.md frontmatter errors and retry saving the skill'],
   },
   tool_retry_stopped: {
     zhLine: '同一步连续失败已达上限，这一轮先停在这里，这一步没有执行。',

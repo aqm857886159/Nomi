@@ -117,7 +117,7 @@ describe('generic project-session route', () => {
       properties: {
         projectSelectionHandle: {
           type: 'string',
-          description: 'nomi_read target=projects 每行给的短 id，原样传回；不要自己拼。\nmaxLength=200.',
+          description: 'From nomi_read target=projects. Copy exactly.\nmaxLength=200.',
         },
         bootstrap: {
           type: 'object',

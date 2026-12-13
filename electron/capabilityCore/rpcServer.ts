@@ -99,20 +99,28 @@ function recordMcpToolCall(res: http.ServerResponse, client: string | null, tool
 
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
-    let body = ''
+    const chunks: Buffer[] = []
     let size = 0
+    let tooLarge = false
     const LIMIT = 8 * 1024 * 1024 // 8MB 上限，防内存炸
-    req.on('data', (chunk) => {
-      size += chunk.length
+    req.on('data', (chunk: Buffer | string) => {
+      if (tooLarge) return
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      size += buf.length
       if (size > LIMIT) {
+        tooLarge = true
+        chunks.length = 0
         reject(new RpcError('请求体过大', 413, { code: 'capability_input_invalid' }))
-        req.destroy()
         return
       }
-      body += chunk
+      chunks.push(buf)
     })
-    req.on('end', () => resolve(body))
-    req.on('error', reject)
+    req.on('end', () => {
+      if (!tooLarge) resolve(Buffer.concat(chunks).toString('utf8'))
+    })
+    req.on('error', (error) => {
+      if (!tooLarge) reject(error)
+    })
   })
 }
 
@@ -165,7 +173,11 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
       const send = (status: number, payload: unknown) => {
         if (res.destroyed || res.writableEnded) return
         const body = JSON.stringify(payload)
-        res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) })
+        res.writeHead(status, {
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(body),
+          ...(status === 413 ? { connection: 'close' } : {}),
+        })
         res.end(body)
       }
       try {
