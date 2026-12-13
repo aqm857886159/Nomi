@@ -2795,6 +2795,31 @@
       "revisitWhen": "生成框改为标准舞台停靠层或 React Flow 原生支持混合屏幕像素锚点外接盒取景时，删除本适配并迁回内置 fitView。"
     },
     {
+      "id": "remote-tristate-contracts",
+      "capability": "跨主进程与渲染层共享的严格异步三态区分联合（RemoteState / CollectionRemoteState / NonEmptyReadonlyArray / assertNever），在类型层区分冷启动未知、加载中、失败保留旧值、主进程确认空目录与非空就绪",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-13-arch-w0a-remote-tristate.md",
+      "paths": [
+        "electron/shared/contracts/remoteState.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "TanStack Query / SWR 异步状态对象：默认将成功空数组与错误状态用平行布尔位表达，无法在不引入运行时库进 Electron 主进程契约层的前提下用非空元组与 EmptyCatalogReason 区分确认空与锁钥/IPC 失败",
+          "source": "https://tkdodo.eu/blog/type-safe-react-query"
+        },
+        {
+          "name": "TypeScript 官方 Narrowing 判别联合与 never 穷举检查：直接采用官方标准语言原语（41 行零依赖类型文件），无需额外第三方状态库",
+          "source": "https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking"
+        },
+        {
+          "name": "React 官方 useSyncExternalStore：用于承载渲染层单一外部 store，不重复造订阅机制",
+          "source": "https://react.dev/reference/react/useSyncExternalStore"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：Nomi 的模型目录与隐私同意跨 Electron IPC 传输，需要把「主进程健康度确认空（catalog_empty / kind_empty / no_matching_mode）」「钥匙串锁住或 IPC 失败保留 stale」「冷启动未知」作为零运行时依赖的共享契约类型，任何第三方前端请求库都不能直接放进 electron/shared/contracts/ 且不包含 Nomi 的目录确认空领域原因。",
+      "revisitWhen": "若未来 W1-B 跨进程引入统一 IpcResult 与远端状态标准包并原生覆盖非空元组与确认空原因时，合并进该共享契约包。"
+    },
+    {
       "id": "video-transcript-asset-cache",
       "capability": "按源文件身份（contentHash 或 file:size:mtimeNs:path）落盘持久化视频语音转写片段，并在不同项目 fps 下直接重投影帧区间而不重跑付费 ASR",
       "status": "justified",

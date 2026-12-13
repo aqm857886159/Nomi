@@ -39,7 +39,7 @@ export function renderRow(shot, option, extra = {}) {
 }
 export function renderParameters(target, meta, renderedControls) {
   return renderToStaticMarkup(React.createElement(HeadlessMantineProvider, null, React.createElement(InlineParameterBar, {
-    modelOptions: [target.row.option], selectedModelOption: target.row.option, modelCatalogStatus: { message: '' },
+    modelOptions: [target.row.option], selectedModelOption: target.row.option, modelCatalogStatus: { status: 'ready', message: '' },
     renderedControls, archetype: target.row.archetype, meta, onModelChange: () => {}, onCatalogControlChange: () => {}, onParameterControlChange: () => {},
   })))
 }

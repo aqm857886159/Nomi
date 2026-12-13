@@ -1,4 +1,5 @@
 import React from 'react'
+import { subscribeCatalogStore } from '../../config/modelCatalogCache'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { getTextBrain } from '../api/promptLibraryApi'
 
@@ -23,9 +24,8 @@ export function useHasTextModel(): { hasTextModel: boolean | null; refresh: () =
   }, [])
   React.useEffect(() => {
     refresh()
-    // 模型目录变更（OnboardingDrawer.refresh 广播）→ 立即重查，状态条/弱入口当场翻面
-    window.addEventListener('nomi-model-catalog-changed', refresh)
-    return () => window.removeEventListener('nomi-model-catalog-changed', refresh)
+    // 订阅单一目录仓：主进程 commitCatalogChange 推送或刷新时立即重查文本大脑，状态条/弱入口当场翻面
+    return subscribeCatalogStore(refresh)
   }, [refresh])
   return { hasTextModel, refresh }
 }
