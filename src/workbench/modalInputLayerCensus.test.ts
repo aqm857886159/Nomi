@@ -97,7 +97,6 @@ const LAYER_HOSTS: Readonly<Record<string, 'window' | 'canvas-cell'>> = {
   'src/workbench/generationCanvas/components/ScreenshotCropOverlay.tsx': 'canvas-cell',
   'src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx': 'canvas-cell',
   'src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx': 'canvas-cell',
-  'src/workbench/generationCanvas/nodes/ProvenancePanel.tsx': 'window',
   'src/workbench/onboarding/JourneyTourController.tsx': 'window',
   'src/workbench/promptLibrary/PromptPreviewOverlay.tsx': 'window',
   'src/workbench/timeline/TimelineShortcutsDialog.tsx': 'window',
