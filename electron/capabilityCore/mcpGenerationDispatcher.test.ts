@@ -81,7 +81,7 @@ function makeProjectSession(
   }
 }
 
-function makeApprovalReceipt() {
+function makeApprovalChallenge() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-dispatch-receipt-'))
   tempDirs.push(dir)
   const authority = createApprovalReceiptAuthority({
@@ -109,6 +109,11 @@ function makeApprovalReceipt() {
     pricingSnapshotHash: 'price-1',
     reservationPreview: { currency: 'CNY', maximum: 5 },
   })
+  return { authority, challenge }
+}
+
+function makeApprovalReceipt() {
+  const { authority, challenge } = makeApprovalChallenge()
   const gesture = authority.createMainProcessGestureAttestation(challenge.token, {
     webContentsId: 10,
     frameId: 2,
@@ -116,7 +121,7 @@ function makeApprovalReceipt() {
     decision: 'accept',
   })
   const minted = authority.mintReceipt(challenge.token, gesture)
-  return { authority, receiptId: minted.receipt.receiptId, token: minted.token }
+  return { authority, challengeToken: challenge.token, receiptId: minted.receipt.receiptId, token: minted.token }
 }
 
 afterEach(() => {
@@ -521,4 +526,22 @@ describe('generation.single-shot dispatcher policy boundary', () => {
       expect(error).toMatchObject({ code: 'lease_required', capability: 'create' })
     }
   })
+})
+
+it.each(['root', 'handover', 'readable'])('direct policy uses the full Run history (%s)', async mode => {
+  const projectSession = makeProjectSession(makeAuthority())
+  const { leaseHandle, projectId } = await projectSession.authority.open({ bootstrap: { mode: 'current_project' } }, connection)
+  const { authority, challenge: { token: challengeToken } } = makeApprovalChallenge()
+  const challenge = { handoff: { challengeToken } }
+  const readFull = vi.fn((_project: string, id: string) => {
+    if (mode === 'root' || (mode === 'handover' && id === 'canvas')) throw new Error('history unavailable')
+    if (id === 'canvas') return { jobs: [] }
+    return { jobs: [], generationPlan: { presentations: [{ handOvers: [{ canvasRunId: 'canvas', shotId: 's' }] }] } }
+  })
+  const { ctx } = context({ projectSession, productionRuns: { readFull }, approvalReceiptAuthority: authority,
+    origin: { host: 'codex' }, trustedHosts: () => ['codex'], approvalPolicy: () => ({ mode: 'direct' }), requestGenerationGate: async () => challenge })
+  const result = await dispatch('nomi_request_generation_gate', { projectId, leaseHandle, operationId: 'run-1' }, ctx as never)
+  expect(readFull).toHaveBeenCalledTimes(mode === 'root' ? 1 : 2)
+  if (mode === 'readable') expect(result).toMatchObject({ handoff: { decidedBy: 'policy:full_auto', receiptToken: expect.any(String) } })
+  else expect(result).toBe(challenge)
 })

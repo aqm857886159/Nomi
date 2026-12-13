@@ -17,22 +17,32 @@ import {
   PROJECT_SESSION_ONLY_METHODS,
 } from './localProjectSessionTransportPolicy'
 
-const DISPATCHER = new URL('./dispatcher.ts', import.meta.url)
+const DISPATCHER_MODULES = [
+  new URL('./dispatcher.ts', import.meta.url),
+  new URL('./dispatcherProduction.ts', import.meta.url),
+]
 
 type DispatcherCase = { method: string; body: string }
 
 /** dispatcher 的 switch 分支是字面量 case（无反射、无按名字查表），所以可以机械枚举。 */
 function readDispatcherCases(): DispatcherCase[] {
-  const lines = fs.readFileSync(DISPATCHER, 'utf8').split('\n')
-  const heads: { index: number; method: string }[] = []
-  lines.forEach((line, index) => {
-    const matched = /^ {4}case '([^']+)':/.exec(line)
-    if (matched) heads.push({ index, method: matched[1] })
-  })
-  return heads.map((head, position) => ({
-    method: head.method,
-    body: lines.slice(head.index, heads[position + 1]?.index ?? lines.length).join('\n'),
-  }))
+  const collected: DispatcherCase[] = []
+  for (const moduleUrl of DISPATCHER_MODULES) {
+    const lines = fs.readFileSync(moduleUrl, 'utf8').split('\n')
+    const heads: { index: number; method: string }[] = []
+    lines.forEach((line, index) => {
+      const matched = /^ {4}case '([^']+)':/.exec(line)
+      if (matched) heads.push({ index, method: matched[1] })
+    })
+    for (let position = 0; position < heads.length; position += 1) {
+      const head = heads[position]
+      collected.push({
+        method: head.method,
+        body: lines.slice(head.index, heads[position + 1]?.index ?? lines.length).join('\n'),
+      })
+    }
+  }
+  return collected
 }
 
 describe('dispatcher 路由闭包（名单外不许 fail-open）', () => {
@@ -80,4 +90,8 @@ describe('dispatcher 路由闭包（名单外不许 fail-open）', () => {
       expect(methods).not.toContain(legacy)
     }
   })
+})
+
+it('keeps retired layout methods out of project-session policy', () => {
+  expect([...PROJECT_SESSION_ONLY_METHODS].filter(method => method.startsWith('layout.'))).toEqual([])
 })
