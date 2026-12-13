@@ -20,7 +20,7 @@ import { useDockCollapsed } from '../generation/useDockCollapsed'
  */
 export default function TimelineMiniPreview(): JSX.Element | null {
   const { t } = useTranslation()
-  const playheadFrame = useWorkbenchStore((state) => state.timeline.playheadFrame)
+  const playheadFrame = useWorkbenchStore((state) => state.timelinePlayheadFrame)
   const fps = useWorkbenchStore((state) => state.timeline.fps)
   // 默认收起成小签、点开一次就记住（偏好的唯一 owner：generation/dockCollapsePrefs.ts）。
   const [collapsed, setCollapsedPersist] = useDockCollapsed('timelineMiniPreview')

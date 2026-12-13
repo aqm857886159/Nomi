@@ -43,7 +43,6 @@
     "generate",
     "list_models",
     "make_artifact",
-    "read_skill",
     "save_skill",
     "stage_shot",
     "undo",

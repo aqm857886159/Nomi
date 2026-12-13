@@ -513,3 +513,37 @@ export function setTimelineScale(timeline: TimelineState, scale: number): Timeli
     scale: clampTimelineScale(scale),
   }
 }
+
+function formatRulerLabel(frame: number, fps: number): string {
+  const totalSeconds = Math.floor(frame / fps)
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
+
+function resolveTimelineRulerStep(fps: number, scale: number): number {
+  const pixelsPerSecond = frameToPixel(fps, scale)
+  if (pixelsPerSecond < 36) return fps * 10
+  if (pixelsPerSecond < 72) return fps * 5
+  if (pixelsPerSecond < 132) return fps * 2
+  return fps
+}
+
+export function resolveTimelineRulerEndFrame(params: {
+  durationFrame: number
+  playheadFrame: number
+  fps: number
+}): number {
+  const fps = Math.max(1, params.fps)
+  return Math.max(fps * 10, params.durationFrame, params.playheadFrame)
+}
+
+export function buildTimelineRulerTicks(endFrame: number, fps: number, scale: number): Array<{ frame: number; label: string }> {
+  const maxFrame = Math.max(0, endFrame)
+  const step = resolveTimelineRulerStep(fps, scale)
+  const ticks: Array<{ frame: number; label: string }> = []
+  for (let frame = 0; frame <= maxFrame && ticks.length < 360; frame += step) {
+    ticks.push({ frame, label: formatRulerLabel(frame, fps) })
+  }
+  return ticks
+}

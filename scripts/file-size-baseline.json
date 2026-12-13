@@ -184,25 +184,6 @@
         }
       ]
     },
-    "src/workbench/ai/resident/residentToolDisplay.ts": {
-      "kind": "frozen",
-      "max": 818,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 818（#1893 抽取 trimmed 复用收紧基线）",
-      "topDeclarations": [
-        {
-          "name": "readableToolDetailRows",
-          "lines": 134
-        },
-        {
-          "name": "readableToolSummary",
-          "lines": 132
-        },
-        {
-          "name": "proposalForTool",
-          "lines": 102
-        }
-      ]
-    },
     "src/workbench/assets/AssetLibraryPanel.tsx": {
       "kind": "frozen",
       "max": 837,

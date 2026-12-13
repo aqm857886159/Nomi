@@ -3,6 +3,7 @@
 // 夹具直接照 2026-09-06 打包版那次真实使用：用户让 Agent 从原稿重拆 10 镜，
 // 「创建或修改镜头卡」连续失败 6 次，中间夹着模型的三段自我纠正，最后它放弃工具改口。
 import { describe, expect, it } from 'vitest'
+import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import type { ToolReceipt, V4FlowItem, V4ToolStatus } from './agentPanelV4Types'
 
@@ -348,4 +349,32 @@ it('keeps the trailing process live across an emitted task card while the turn i
     { kind: 'assistant', text: '已写入 8 个分镜。', status: 'complete' },
   ], t, undefined, false).find(item => item.kind === 'process')
   expect(settledProcess).toMatchObject({ kind: 'process', running: false })
+})
+
+it('forces running=false on historical and crashed turns when projection.running is false, and carries structured failure on error rows', () => {
+  const crashed: V4FlowItem[] = [
+    { kind: 'user', text: '历史轮' },
+    { kind: 'thinking', label: '思考中', meta: '', streaming: true },
+    tool('edit_timeline', 'input-available'),
+    { kind: 'error', reason: zhAgentPanelV4.capErrSurfaceAuthoritySummary, failure: { code: 'surface_authority_denied', recoveryAction: 'feedback', targetSurface: 'preview' } },
+    { kind: 'user', text: '新一轮' },
+    { kind: 'thinking', label: '思考中', meta: '', streaming: true },
+    tool('read_timeline', 'input-available'),
+  ]
+  const settledCollapsed = collapseV4Flow(crashed, t, undefined, false)
+  const settledProcesses = settledCollapsed.filter(item => item.kind === 'process')
+  expect(settledProcesses.every(proc => proc.kind === 'process' && proc.running === false)).toBe(true)
+
+  const liveCollapsed = collapseV4Flow(crashed, t, undefined, true)
+  const liveProcesses = liveCollapsed.filter(item => item.kind === 'process')
+  expect(liveProcesses).toHaveLength(2)
+  expect(liveProcesses[0]).toMatchObject({ kind: 'process', running: false })
+  expect(liveProcesses[1]).toMatchObject({ kind: 'process', running: true })
+
+  const errorItem = liveCollapsed.find(item => item.kind === 'error')
+  expect(errorItem).toMatchObject({
+    kind: 'error',
+    reason: zhAgentPanelV4.capErrSurfaceAuthoritySummary,
+    failure: { code: 'surface_authority_denied', recoveryAction: 'feedback', targetSurface: 'preview' },
+  })
 })

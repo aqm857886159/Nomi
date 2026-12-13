@@ -79,7 +79,7 @@ export function collapseV4Flow(
   flow: readonly V4FlowItem[],
   t: Translate,
   timing?: { turns: readonly { turnId: string; createdAt: string; updatedAt: string }[]; liveTurnId?: string; elapsedSeconds: number },
-  live = false,
+  live?: boolean,
 ): readonly V4FlowItem[] {
   const out: V4FlowItem[] = []
   let lastUserIndex = -1
@@ -96,14 +96,17 @@ export function collapseV4Flow(
     if (!receipts.length) { out.push(...stretch); index = end; continue }
     const last = receipts[receipts.length - 1]!
     const turn = timing?.turns.find(entry => entry.turnId === last.turnId)
-    const inLiveTail = live && index > lastUserIndex
+    const inLiveTail = live === true && index > lastUserIndex
       && !flow.slice(end).some(item => item.kind === 'assistant' && item.status !== 'streaming')
     const running = turn
       ? timing?.liveTurnId === turn.turnId
-      : inLiveTail
-        || receipts.some(receipt => receipt.status === 'input-streaming' || receipt.status === 'input-available')
-        || stretch.some(item => item.kind === 'thinking' ? item.streaming === true
-          : item.kind === 'assistant' && item.status === 'streaming')
+      : live === false
+        ? false
+        : inLiveTail
+          || ((live === undefined || index > lastUserIndex)
+            && (receipts.some(receipt => receipt.status === 'input-streaming' || receipt.status === 'input-available')
+              || stretch.some(item => item.kind === 'thinking' ? item.streaming === true
+                : item.kind === 'assistant' && item.status === 'streaming')))
     const work = stretch.filter(item => item.kind !== 'assistant')
     // Thinking is one process-level disclosure, never a receipt between tools.
     // Keep original receipt indices for actions; merging thoughts must not reindex tools.
@@ -150,9 +153,10 @@ export function collapseV4Flow(
       // 先问「这一行有没有**没解决**的失败」，再问「说得出原因吗」。反过来会让一组里
       // 那条已经被后继解决掉的失败原因（行上印着的那句）在回合中途又变出一条红条。
       const reason = owned.length > 0 ? (spoken || owned[0]!.summary) : undefined
+      const failure = owned[0]?.failure
       // **没有原因就不挂这一条**：行尾已经写着「失败」，再挂一条只复述行标签的红条
       // （「停止任务」）等于把一个动作名说成一个原因——一句没有行动价值的话（R2）。
-      if (reason) withErrors.push({ item: { kind: 'error', reason }, index: detail.index })
+      if (reason) withErrors.push({ item: { kind: 'error', reason, ...(failure ? { failure } : {}) }, index: detail.index })
     }
     // 回合中说重试（2026-09-21 用户拍板②）：摘要一句「第 N 次尝试」，展开才见那句灰字。
     const attempt = running && retried.length > 0 ? retried.length + 1 : 0

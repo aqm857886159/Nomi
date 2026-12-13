@@ -6,6 +6,13 @@ import { matchFirstVisualAspect } from '../preview/previewAspectRatios'
 
 export const readWorkbenchTimeline = () => useWorkbenchStore.getState().timeline
 
+export const readWorkbenchTimelineSnapshot = (): TimelineState => {
+  const state = useWorkbenchStore.getState()
+  return state.timeline.playheadFrame === state.timelinePlayheadFrame
+    ? state.timeline
+    : { ...state.timeline, playheadFrame: state.timelinePlayheadFrame }
+}
+
 // The checkpoint belongs to one apply attempt, including when a store
 // subscriber synchronously starts another edit during post-write verification.
 export function createWorkbenchAdoptionPorts(): AdoptionApplyPorts {

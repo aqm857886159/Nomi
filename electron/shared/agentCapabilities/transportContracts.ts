@@ -14,6 +14,7 @@ import type { MediaImportRejection } from '../contracts/mediaImportPolicy'
 import type { ZodTypeAny } from 'zod'
 import type { ToolInputIssue } from '../agentLane/toolInputIssues'
 import type { GenerationProblem } from '../generationProblem'
+import type { CapabilityDiagnosticEntry } from './capabilityErrorProjection'
 
 export interface RuntimeToolDescriptor {
   name: string
@@ -44,7 +45,9 @@ export type RuntimeToolDecision =
     /** 准入层拒绝的字段事实（`toolInputIssues` 那一份清单）：lane 把它挂进失败信封，面板和熔断都读它。 */
     issues?: readonly ToolInputIssue[]
     /** 生成起草期被拒的闭合原因（`generationProblem.ts`）：lane 把它挂进失败信封，面板按它说原因，遥测记它。 */
-    problem?: GenerationProblem }
+    problem?: GenerationProblem
+    /** Domain-level structured diagnostics (e.g. timeline move_overlap / stale_revision / clip_not_found). */
+    diagnostics?: readonly CapabilityDiagnosticEntry[] }
 
 export interface RuntimeToolCallRecord extends RuntimeToolCall {
   status: 'ok' | 'denied' | 'cancelled' | 'error'

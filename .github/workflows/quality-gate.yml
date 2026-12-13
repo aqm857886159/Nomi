@@ -178,6 +178,8 @@ jobs:
         run: node --test docs/fixes/docs-autosync.node-test.mjs
       - name: Simulated shallow deploy rebuild
         run: node scripts/site/check-shallow-site-build.mjs --if-needed
+      - name: Retired page 301 baseline check
+        run: node scripts/site/check-retired-page-redirects.mjs --if-needed
 
   # 从 Contracts 里拆出来的并行作业：同一份门岗清单（package.json 的 gates:contracts）里最慢的一道
   # （check:claude-hooks-real-entry，钩子真入口测试整份，约 8 分钟）单独跑，Contracts 用 --except 跳过它。

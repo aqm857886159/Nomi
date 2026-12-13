@@ -556,9 +556,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap skill-layout">
     <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#排片到时间轴">排片到时间轴</a></li><li><a href="#默认行为约定-与-拆镜头-主链路保持一致-用户明确要求时才偏离">默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）</a></li><li><a href="#禁止">禁止</a></li><li><a href="#示例">示例</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose"><p>根据用户描述，通过<strong>工具调用</strong>在画布上创建节点、连边、改提示词。工具的详细 schema 由系统注入（draft_shots / arrange_canvas / draft_shots / delete_from_canvas / look_at_canvas / （排时间轴：无对应动词，交给用户）），不要输出任何标签包裹的 JSON 协议——那不是本系统的协议。</p>
+      <article class="prose"><p>根据用户描述，通过<strong>工具调用</strong>在画布上创建节点、连边、改提示词（<code>look_at_canvas</code> / <code>draft_shots</code> / <code>arrange_canvas</code> / <code>delete_from_canvas</code> / <code>read_timeline</code> / <code>edit_timeline</code>），不要输出任何标签包裹的 JSON 协议——那不是本系统的协议。</p>
 <h2 id="排片到时间轴">排片到时间轴</h2>
-<p>没有对应的动词。用户在镜头视频生成后说「排好 / 排进时间轴 / 拼成片」时，告诉他这一步由他在时间轴面板里自己完成，你不要尝试用画布工具模拟。</p>
+<p>用户在镜头视频生成后说「排好 / 排进时间轴 / 拼成片」时，先用 <code>read_timeline</code> 查看当前时间轴轨道与片段，再用 <code>edit_timeline</code> 按镜序排布或调整时间轴；不要用画布工具模拟时间轴操作。</p>
 <h2 id="默认行为约定-与-拆镜头-主链路保持一致-用户明确要求时才偏离">默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）</h2>
 <ol>
 <li><strong>拆镜头默认建 <code>kind: &quot;video&quot;</code> 节点（分镜产物就是视频，与创作区主链路一致）</strong>：故事/文案/宣传片拆镜，一律产出视频镜头。只有用户明确要&quot;只要图 / 先出关键画面 / 静帧&quot;时才建 <code>kind: &quot;image&quot;</code>。</li>
@@ -638,38 +638,38 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </article>
 <article class="lib-card linked">
   <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/model-integration">
-    <div class="card-media"><img src="/assets/library/model-integration-640.webp" alt="模型接入" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>模型接入</h3>
-      
-      <p class="card-text">按已验证的接入流程连接 HTTP 模型或 ComfyUI 工作流。</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/release-media-pack">
-    <div class="card-media"><img src="/assets/library/release-media-pack-640.webp" alt="发版素材包" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>发版素材包</h3>
-      
-      <p class="card-text">为 Nomi 桌面端发版制作故事先行的双语宣传片、更新图文与发布文案，并把版本事实、TikHub 样片研究、Nomi 生成和本地后期串成可回溯的素材包。</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/skill-author">
     <div class="card-media"><img src="/assets/library/skill-author-640.webp" alt="AI 写技能" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
       <h3>AI 写技能</h3>
       
       <p class="card-text">把用户给的任意东西（别家的 skill、一段流程文档、或一句需求）转写成一个能用的 Nomi 技能：映射工具、声明能力、换不了的标缺口。用户说「帮我把这个 skill 变成 Nomi 能用的」「照这个做一个技能」时用我。</p>
+      
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">文字</p>
+  <a class="card-frame" href="/skills/workbench-creation">
+    <div class="card-media"><img src="/assets/library/workbench-creation-640.webp" alt="创作助手" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>创作助手</h3>
+      
+      <p class="card-text">协助写作、改写和编剧，生成提示词及分镜草稿，修改前交由用户确认。</p>
+      
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">文字</p>
+  <a class="card-frame" href="/skills/workbench-fixation-planner">
+    <div class="card-media"><img src="/assets/library/workbench-fixation-planner-640.webp" alt="定妆定景" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>定妆定景</h3>
+      
+      <p class="card-text">定妆/定景规划师。从一段剧本里识别主要角色与关键场景，为每个建一张卡节点，并注入「身份板/场景板」提示词（剧本驱动、逐字标注、身份锁定），写入生成画布。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>

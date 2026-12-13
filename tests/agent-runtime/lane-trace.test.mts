@@ -195,11 +195,10 @@ test('onTurnCompleted reports retryCount=0 on first-try success, recovers after 
     // Turn 3: transient 429 on attempt 1, auto-retry succeeds on attempt 2 -> result: 'success', retryCount >= 1, breakerTripped: false
     { type: 'error', status: 429, message: 'rate limit exceeded' },
     { type: 'text', text: 'Recovered on retry.' },
-    // Turn 4: 4 consecutive invalid calls to hit the actual retry-wall stop -> breakerTripped: true, result: 'failure', faultCategory: 'tool_refused'
+    // Turn 4: 2 identical invalid calls + 1 stopped call (or 5 progressive + 1) to hit the actual retry-wall stop -> breakerTripped: true, result: 'failure'
     { type: 'tool', calls: [{ id: 'bad-1', name: 'write_script', arguments: { bad: 1 } }] },
-    { type: 'tool', calls: [{ id: 'bad-2', name: 'write_script', arguments: { bad: 2 } }] },
-    { type: 'tool', calls: [{ id: 'bad-3', name: 'write_script', arguments: { bad: 3 } }] },
-    { type: 'tool', calls: [{ id: 'bad-4', name: 'write_script', arguments: { bad: 4 } }] },
+    { type: 'tool', calls: [{ id: 'bad-2', name: 'write_script', arguments: { bad: 1 } }] },
+    { type: 'tool', calls: [{ id: 'bad-3', name: 'write_script', arguments: { bad: 1 } }] },
     { type: 'text', text: 'Unreachable.' },
   ]);
   const lane = await fixture.openLane({
@@ -237,7 +236,7 @@ test('onTurnCompleted reports retryCount=0 on first-try success, recovers after 
   assert.equal(trajectories[1].retryCount, 3);
   assert.ok(trajectories[1].tools.some(tool => tool.issues?.some(path => path.includes('bad'))));
   assert.equal(trajectories[3].stopped, true);
-  assert.ok((completed[3].retryCount as number) >= 3);
+  assert.ok((completed[3].retryCount as number) >= 2);
 });
 
 test('history-only owner can open and rebuild the trace without opening the native session twice', async t => {

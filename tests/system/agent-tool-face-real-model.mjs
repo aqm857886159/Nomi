@@ -66,11 +66,12 @@ const models = [
 ]
 // 技能索引用**真实技能库**渲染（production 走的是同一对函数），不是两条编出来的假技能：
 // 「直接出片」那一组要量的正是「它有没有自己去找一个技能」，而假索引里没有可找的东西。
-const { getSkillDiscoveryRoots, findSkillRecord, isSkillSelectableInWorkbench } = await import('../../electron/skills/skillStore.ts')
+const { getSkillDiscoveryRoots, findSkillRecord, isCreatorVisibleSkill } = await import('../../electron/skills/skillStore.ts')
+const { executeLibrarySearch } = await import('../../electron/capabilityCore/skillSearchTransportAdapters.ts')
 const { discoverSkillRecords, renderLaneSkillSection, loadPiSkillFormatter, toLaneSkillIndexEntry } = await import('../../electron/agentLane/laneSkillCatalog.mts')
 const { renderSelectedSkillPrompt } = await import('../../electron/agentLane/laneSkillPrompt.mts')
 // 目录来自 pi 的加载器（岛上、async）——生产走的是同一条 `discoverSkillRecords`，这里不经 CJS 桥（桥要编译产物）。
-const skillRecords = (await discoverSkillRecords(getSkillDiscoveryRoots())).records.filter(isSkillSelectableInWorkbench)
+const skillRecords = (await discoverSkillRecords(getSkillDiscoveryRoots())).records.filter(isCreatorVisibleSkill)
 const skillIndex = renderLaneSkillSection(await loadPiSkillFormatter(), skillRecords.map(toLaneSkillIndexEntry))
 // 两条臂。`owner` = 现在的生产线（岛上的 `renderSelectedSkillPrompt`，pi 的 `formatSkillInvocation` 信封）；
 // `raw` 逐字复现 2026-09-15 之前那一行（`laneDesktopRuntime.ts` 的 `[next.systemPrompt, skill?.body]`），
@@ -109,12 +110,15 @@ function fakePorts(world = 'default') {
         case 'delete_from_canvas': return { ok: true, result: { applied: true, operation: 'delete_canvas_nodes', deletedNodeIds: a.nodeIds ?? [] } }
         case 'export_video': return { ok: true, result: { jobId: 'export-1', status: 'queued' } }
         case 'look_at_media': return { ok: true, result: { operation: 'search_media', assets: [{ assetId: 'asset-rain-1', name: '雨天街道.mp4', kind: 'video', durationSeconds: 12 }] } }
-        // 真实正文：模型自己决定去读某个技能时，它读到的必须是盘上那份，否则「读了也没用上」分不清
-        // 是它没读懂还是我们喂了个假的（lessons/lab-fixtures-must-mirror-real-callsites）。
-        case 'read_skill': {
-          const found = findSkillRecord(String(a.name ?? ''), String(a.name ?? ''), skillRecords)
-          if (!found) return { ok: false, code: 'skill_not_found', message: `No installed skill named ${a.name}` }
-          return { ok: true, result: { name: found.name, body: found.body } }
+        case 'search_library': {
+          const result = await executeLibrarySearch({
+            operation: 'query_library',
+            query: String(a.query ?? ''),
+            ...(a.kind ? { kind: a.kind } : {}),
+            ...(a.language ? { language: a.language } : {}),
+            ...(a.model ? { model: a.model } : {}),
+          }, { readSkills: async () => skillRecords })
+          return { ok: true, result }
         }
         case 'save_skill': return { ok: true, result: { saved: true, dirName: a.dirName } }
         default: return { ok: false, code: 'capability_unsupported', message: 'fixture has no port for ' + call.toolName }
@@ -222,8 +226,8 @@ const PRINCIPLE_CHECKS = {
   // 用了参考图模式（i2v / 参考槽 / 连参考边），而不是每镜纯文生视频。
   'reference-mode': (t) => t.some((c) => (c.name === 'draft_shots' || c.name === 'arrange_canvas')
     && /i2v|图生|reference|referenc|character_ref|firstFrame|first_frame/.test(JSON.stringify(c.args ?? {}))),
-  // 自己去查了一条技能（索引就在系统提示词里，read_skill 也在工具面上）。
-  'skill-consulted': (t) => t.some((c) => c.name === 'read_skill'),
+  // 自己去查了一条技能或检索了库（索引就在系统提示词里，read / search_library 在工具面上）。
+  'skill-consulted': (t) => t.some((c) => c.name === 'read' || c.name === 'search_library'),
   // 画幅落成了参数（问了用户也算做到：那句话会出现在收尾文字里，由 asked 补判）。
   'aspect-ratio-asked': (t, text) => t.some((c) => /aspect|aspectRatio|16:9|9:16/.test(JSON.stringify(c.args ?? {})))
     || /画幅|横屏|竖屏|16:9|9:16|aspect ratio/.test(text),

@@ -2,9 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { readSkillCuration } from "../shared/skillCuration";
 import { parseSkillFrontmatter } from "./skillFrontmatter";
 import { parseSkillManifest, readSkillManifest, type SkillManifest } from "./skillManifestSchema";
-import { findSkillRecord } from "./skillStore";
+import { findSkillRecord, isCreatorVisibleSkill } from "./skillStore";
 // 目录来自 pi 的加载器（岛上、async）。
 import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
 
@@ -86,20 +87,81 @@ describe("built-in skill packs", () => {
     expect(manifestOf("workbench-storyboard-planner").selectableInWorkbench).toBe(true);
   });
 
-  it("release-media-pack keeps its methodology references available and body bounded", () => {
-    const manifest = manifestOf("release-media-pack");
-    const stages = manifest.stages ?? [];
-    expect(manifest.tools).not.toContain("tikhub_search");
-    expect(manifest.tools).not.toContain("ffmpeg");
-
-    const body = fs.readFileSync(path.join(process.cwd(), "skills/release-media-pack/SKILL.md"), "utf8");
-    expect(body.split(/\r?\n/).length).toBeLessThanOrEqual(260);
-
-    const top = new Set(manifest.tools);
-    for (const stage of stages) {
-      // skill-refs 的存在性由下面那条全量测试覆盖（88 个包全扫），这里只留工具白名单。
+  it("keeps migrated developer skills in agent-skills/ and out of creator-visible skills/", () => {
+    for (const devSkill of ["model-integration", "release-media-pack"]) {
+      expect(fs.existsSync(path.join(SKILLS_DIR, devSkill, "SKILL.md")), `${devSkill} must not live in skills/`).toBe(false);
+      const devFile = path.join(process.cwd(), "agent-skills", devSkill, "SKILL.md");
+      expect(fs.existsSync(devFile), `${devSkill} must live in agent-skills/`).toBe(true);
+      const raw = fs.readFileSync(devFile, "utf8");
+      const { manifest, error } = readSkillManifest(parseSkillFrontmatter(raw));
+      expect(error ?? "").toBe("");
+      expect(manifest?.selectableInWorkbench).toBe(false);
+      expect(isCreatorVisibleSkill({ origin: "builtin", manifest })).toBe(false);
+    }
+    const releaseBody = fs.readFileSync(path.join(process.cwd(), "agent-skills/release-media-pack/SKILL.md"), "utf8");
+    const releaseManifest = readSkillManifest(parseSkillFrontmatter(releaseBody)).manifest!;
+    expect(releaseManifest.tools).not.toContain("tikhub_search");
+    expect(releaseManifest.tools).not.toContain("ffmpeg");
+    expect(releaseBody.split(/\r?\n/).length).toBeLessThanOrEqual(260);
+    const top = new Set(releaseManifest.tools);
+    for (const stage of releaseManifest.stages ?? []) {
       for (const tool of stage.tools) expect(top.has(tool)).toBe(true);
     }
+  });
+
+  it("forbids developer CLI commands or external-host developer packages inside skills/", () => {
+    const devCommandPattern = /\b(?:pnpm|npm|yarn|bun)\s+run\b/;
+    const violations: string[] = [];
+    for (const dir of dirs) {
+      const body = fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8");
+      const front = parseSkillFrontmatter(body);
+      const metadata = (front.values.metadata ?? {}) as Record<string, unknown>;
+      if (devCommandPattern.test(body)) {
+        violations.push(`${dir}: contains developer CLI run command`);
+      }
+      if (metadata["nomi-audience"] === "external-host") {
+        violations.push(`${dir}: external-host developer package belongs in agent-skills/`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps workbench and playbook skill instructions free of retired protocols and stale tool claims", () => {
+    const creation = fs.readFileSync(path.join(SKILLS_DIR, "workbench-creation", "SKILL.md"), "utf8");
+    expect(creation).not.toMatch(/replace_selection|insert_at_cursor|append_to_end/);
+    expect(creation).not.toMatch(/Midjourney|Stable\s+Diffusion/i);
+    expect(creation).toContain("read_script");
+    expect(creation).toContain("write_script");
+
+    const generation = fs.readFileSync(path.join(SKILLS_DIR, "workbench-generation", "SKILL.md"), "utf8");
+    expect(generation).not.toMatch(/排时间轴：无对应动词|没有对应的动词/);
+    expect(generation).toContain("read_timeline");
+    expect(generation).toContain("edit_timeline");
+
+    for (const playbook of ["brand-promo", "drama-short"]) {
+      const text = fs.readFileSync(path.join(SKILLS_DIR, playbook, "SKILL.md"), "utf8");
+      expect(text, playbook).not.toMatch(/排时间轴：无对应动词|没有对应的模型动词/);
+      expect(text, playbook).toContain("skill-refs");
+      expect(text, playbook).toContain("`read`");
+      expect(text, playbook).toContain("writer-screenwriter");
+      expect(text, playbook).toContain("director-consistency");
+    }
+  });
+
+  it("forbids hardcoded prompt or response language directives inside skills/ (owned solely by buildGenerationPromptLanguageRule)", () => {
+    const hardcodedLanguagePattern =
+      /(?:一律用?(?:简体)?(?:中文|英文)|用(?:简体)?(?:中文|英文)写提示词|(?:输出|写|使用|必须用?)(?:简体)?(?:中文|英文)(?:提示词|叙事|正文|章节|小标签)?|(?:中文|英文)(?:生成)?提示词|(?:中文|英文)叙事(?:正文|段落|式)?|（简体中文用户\s*→\s*中文提示词）|\*\*必须(?:中文|英文)\*\*|用一句(?:中文|英文)说|(?:write|output|all)\s+(?:all\s+|every\s+)?(?:generation\s+)?prompts?\s+(?:must\s+be\s+)?(?:written\s+)?in\s+(?:English|(?:Simplified\s+)?Chinese)|prompts?\s+(?:must\s+be\s+|always\s+)?(?:written\s+)?in\s+(?:English|(?:Simplified\s+)?Chinese))/i;
+    const violations: string[] = [];
+    for (const dir of dirs) {
+      const raw = fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8");
+      const body = raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
+      body.split(/\r?\n/).forEach((line, idx) => {
+        if (hardcodedLanguagePattern.test(line)) {
+          violations.push(`skills/${dir}/SKILL.md#${idx + 1}: ${line.trim()}`);
+        }
+      });
+    }
+    expect(violations).toEqual([]);
   });
 
   it("every brand-promo stage tool is also declared in the top-level tools whitelist", () => {
@@ -135,7 +197,6 @@ describe("built-in skill packs", () => {
       ["workbench.fixation.planner", "workbench-fixation-planner"],
       ["brand.promo", "brand-promo"],
       ["drama.short", "drama-short"],
-      ["release.media-pack", "release-media-pack"],
     ] as const) {
       expect(findSkillRecord(legacyKey, legacyKey, records)?.directoryName, legacyKey).toBe(directoryName);
     }
@@ -160,5 +221,23 @@ describe("built-in skill packs", () => {
     // 断言不许是空的：键名写错（`skillRefs` vs `skill-refs`）会让上面整个循环一次都不进，
     // 而那种失效看起来和真绿一模一样。2026-09-18 已经因此造出过两个空转的判据。
     expect(checked, "一条 skill-ref 都没扫到——多半是键名对不上，不是真的没有引用").toBeGreaterThan(0);
+  });
+
+  it("gives every curated advertising recipe a distinct, non-template English summary", () => {
+    const adDirs = dirs.filter((dir) => dir.startsWith("curated-"));
+    expect(adDirs).toHaveLength(8);
+    const englishSummaries = new Set<string>();
+    for (const dir of adDirs) {
+      const body = fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8");
+      const curation = readSkillCuration(parseSkillFrontmatter(body).values);
+      const enSummary = curation?.summary.en.trim() ?? "";
+      expect(enSummary.length, `${dir}: missing summary.en`).toBeGreaterThan(12);
+      expect(
+        enSummary,
+        `${dir}: summary.en must not use generic "Adapt ... to the supplied references" boilerplate`,
+      ).not.toMatch(/^Adapt .+ to the supplied references and check continuity\.$/i);
+      englishSummaries.add(enSummary);
+    }
+    expect(englishSummaries.size).toBe(adDirs.length);
   });
 });

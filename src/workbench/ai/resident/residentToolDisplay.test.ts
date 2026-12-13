@@ -222,4 +222,27 @@ describe('resident tool display projection', () => {
     expect(readableToolSummary(translate, 'nomi_start_generation', args)).not.toContain('sk-secret-value')
   })
 
+  it('never renders toolParameterHidden noise for known timeline, undo, and skill parameter keys', () => {
+    const timelineDetailRows = readableToolDetailRows(translate, 'apply_edit_plan', {
+      planId: 'plan-1',
+      baseRevision: 'rev-1',
+      summary: 'Move clip A',
+      operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 24 }],
+      durationSec: 4,
+    })
+    const undoRows = readableToolDetailRows(translate, 'undo', {
+      changeId: 'timeline:v1:receipt-1',
+      expectedRevision: 'rev-2',
+    })
+    const skillRows = readableToolDetailRows(translate, 'create_skill', {
+      dirName: 'my-skill',
+      skillMarkdown: '---\nname: test\n---\n',
+    })
+    for (const rows of [timelineDetailRows, undoRows, skillRows]) {
+      const joined = rows.map(row => `${row.label}:${row.value}`).join('\n')
+      expect(joined).not.toContain('toolParameterHidden')
+    }
+    expect(timelineDetailRows.map(r => r.value).join('\n')).toContain('agentResident.toolParameterDuration: 4')
+  })
+
 })

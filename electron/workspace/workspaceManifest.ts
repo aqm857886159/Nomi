@@ -57,6 +57,7 @@ export type WorkspaceManifestMutationContext = {
   readProjectJsonWithEmbeddedMediaSlimming: (filePath: string) => unknown | null;
   replaceBackup: (record: WorkspaceProjectRecordV2 | Record<string, unknown>) => WorkspaceProjectRecordV2;
   replace: (next: WorkspaceProjectRecordV2 | Record<string, unknown>) => WorkspaceProjectRecordV2;
+  manifestContentHash: () => string | null;
 };
 
 export type WorkspaceManifestMutationOptions = {
@@ -203,32 +204,12 @@ function manifestIdentity(record: Record<string, unknown> | null): ManifestIdent
   };
 }
 
-function cloneJson<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function cloneJsonPreservingUndefined<T>(value: T): T {
-  if (Array.isArray(value)) {
-    return value.map((item) => cloneJsonPreservingUndefined(item)) as T;
-  }
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, cloneJsonPreservingUndefined(item)]),
-    ) as T;
-  }
-  return value;
-}
-
 function deepFreezeJson<T>(value: T): T {
   if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
   for (const child of Object.values(value as Record<string, unknown>)) {
     deepFreezeJson(child);
   }
   return Object.freeze(value);
-}
-
-function frozenJsonClone<T>(value: T): T {
-  return deepFreezeJson(cloneJson(value));
 }
 
 function sameCompleteIdentity(
@@ -360,8 +341,10 @@ function createMutationContext(
   );
   const baselineIdentity = assertManifestBackupPair(rawMainBaseline, backupBaseline);
   const mainBaseline = localizeManifestState(transaction, rawMainBaseline, options);
-  const mainRawBaseline = mainBaseline ? cloneJson(mainBaseline.raw) : null;
-  const backupRawBaseline = backupBaseline ? cloneJson(backupBaseline.raw) : null;
+  const mainRawBaseline = mainBaseline ? deepFreezeJson(mainBaseline.raw) : null;
+  const backupRawBaseline = backupBaseline ? deepFreezeJson(backupBaseline.raw) : null;
+  const frozenCurrent = mainBaseline ? deepFreezeJson(mainBaseline.record) : null;
+  const frozenBackup = backupBaseline ? deepFreezeJson(backupBaseline.record) : null;
   const expectedProjectId = mainBaseline?.record.id ?? backupBaseline?.record.id ?? null;
   let stagedBackupIdentity: ManifestIdentity | null = null;
   let manifestReplaced = false;
@@ -395,10 +378,10 @@ function createMutationContext(
 
   return {
     canonicalRootPath: transaction.canonicalRootPath,
-    current: mainBaseline ? frozenJsonClone(mainBaseline.record) : null,
-    currentRaw: mainRawBaseline ? frozenJsonClone(mainRawBaseline) : null,
-    currentBackup: backupBaseline ? frozenJsonClone(backupBaseline.record) : null,
-    currentBackupRaw: backupRawBaseline ? frozenJsonClone(backupRawBaseline) : null,
+    current: frozenCurrent,
+    currentRaw: mainRawBaseline,
+    currentBackup: frozenBackup,
+    currentBackupRaw: backupRawBaseline,
     readProjectJsonWithEmbeddedMediaSlimming(filePath) {
       return readProjectJsonInTransaction(transaction, filePath);
     },
@@ -406,11 +389,10 @@ function createMutationContext(
       if (backupReplaced) throw new Error("Workspace manifest transaction may replace the backup only once");
       const inputRecord = toProjectRecordObject(record);
       if (!inputRecord) throw new Error("Workspace project backup must be an object");
-      const rawRecord = cloneJsonPreservingUndefined(inputRecord);
-      assertProjectId(normalizeWorkspaceProjectRecord(rawRecord), "backup");
+      assertProjectId(normalizeWorkspaceProjectRecord(inputRecord), "backup");
       const identity = effectiveIdentity();
-      assertCandidateIdentity(rawRecord, identity, "backup");
-      const saved = persistValidated(workspaceProjectBackupFile(transaction.canonicalRootPath), rawRecord, "backup", identity);
+      assertCandidateIdentity(inputRecord, identity, "backup");
+      const saved = persistValidated(workspaceProjectBackupFile(transaction.canonicalRootPath), inputRecord, "backup", identity);
       stagedBackupIdentity = saved.identity;
       backupReplaced = true;
       return saved.record;
@@ -419,7 +401,7 @@ function createMutationContext(
       if (manifestReplaced) throw new Error("Workspace manifest transaction may replace the manifest only once");
       const nextRaw = toProjectRecordObject(next);
       if (!nextRaw) throw new Error("Workspace manifest must be an object");
-      let merged = { ...(mainRawBaseline ?? {}), ...cloneJsonPreservingUndefined(nextRaw) };
+      let merged = { ...(mainRawBaseline ?? {}), ...nextRaw };
       const authoritativeIdentity = effectiveIdentity();
       if (
         authoritativeIdentity.state === "complete" &&
@@ -446,6 +428,9 @@ function createMutationContext(
       const saved = persistValidated(transaction.manifestPath, persistedValue, "manifest", authoritativeIdentity);
       manifestReplaced = true;
       return saved.record;
+    },
+    manifestContentHash() {
+      return transaction.writtenContentHash(transaction.manifestPath);
     },
   };
 }

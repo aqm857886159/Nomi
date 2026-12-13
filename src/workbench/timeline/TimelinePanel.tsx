@@ -22,11 +22,11 @@ import { computeTimelineDuration, resolveTimelineFitScale } from '../../../elect
 import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
 import { TimelineSecondaryAddRow } from './TimelineSecondaryAddRow'
-import { frameToPixel, pixelToFrame, TIMELINE_MIN_SCALE, TIMELINE_MAX_SCALE } from './timelineEdit'
+import { frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame, buildTimelineRulerTicks, TIMELINE_MIN_SCALE, TIMELINE_MAX_SCALE } from './timelineEdit'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
-import { dispatchTimelineShortcut, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey } from './timelineShortcuts'
+import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey } from './timelineShortcuts'
 import { shortcutSurfaceMayHandle } from '../shortcutSurface'
 import { groupTimelineTransitionFeedbackByTrack } from '../../../electron/shared/timeline/timelineVisualFeedback'
 import { TimelineContextMenu, type TimelineContextTarget } from './TimelineContextMenu'
@@ -35,40 +35,6 @@ import { openTimelineTransitionPicker } from './openTransitionPicker'
 import { ControlGroup } from '../preview/PreviewControlBar'
 
 const WHEEL_ZOOM_FACTOR = 1.24
-
-function formatRulerLabel(frame: number, fps: number): string {
-  const totalSeconds = Math.floor(frame / fps)
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return `${minutes}:${String(seconds).padStart(2, '0')}`
-}
-
-function resolveTimelineRulerStep(fps: number, scale: number): number {
-  const pixelsPerSecond = frameToPixel(fps, scale)
-  if (pixelsPerSecond < 36) return fps * 10
-  if (pixelsPerSecond < 72) return fps * 5
-  if (pixelsPerSecond < 132) return fps * 2
-  return fps
-}
-
-function resolveTimelineRulerEndFrame(params: {
-  durationFrame: number
-  playheadFrame: number
-  fps: number
-}): number {
-  const fps = Math.max(1, params.fps)
-  return Math.max(fps * 10, params.durationFrame, params.playheadFrame)
-}
-
-function buildTimelineRulerTicks(endFrame: number, fps: number, scale: number): Array<{ frame: number; label: string }> {
-  const maxFrame = Math.max(0, endFrame)
-  const step = resolveTimelineRulerStep(fps, scale)
-  const ticks: Array<{ frame: number; label: string }> = []
-  for (let frame = 0; frame <= maxFrame && ticks.length < 360; frame += step) {
-    ticks.push({ frame, label: formatRulerLabel(frame, fps) })
-  }
-  return ticks
-}
 
 type TimelinePanelProps = {
   density?: 'compact' | 'full'
@@ -83,6 +49,59 @@ type TimelinePanelProps = {
    * 只能靠画布底部把手，用户真机反馈「时间轴无法向下缩」。
    */
   onCollapse?: () => void
+}
+
+function TimelinePlayheadOverlay({
+  scale,
+  hoverFrame,
+  onBeginScrub,
+}: {
+  scale: number
+  hoverFrame: number | null
+  onBeginScrub: (event: React.PointerEvent<HTMLElement>) => void
+}): JSX.Element {
+  const { t } = useTranslation()
+  const playheadFrame = useWorkbenchStore((state) => state.timelinePlayheadFrame)
+  return (
+    <>
+      {/* hover 幽灵播放头：半透明预告线，点击即落此处（真播放头由下方实线表达） */}
+      {hoverFrame != null && Math.abs(hoverFrame - playheadFrame) > 0 ? (
+        <div
+          className={cn(
+            'workbench-timeline__ghost-playhead',
+            'absolute top-0 bottom-0 left-[var(--workbench-timeline-label-width)] z-[5]',
+            'w-px bg-[var(--workbench-accent)] opacity-35 pointer-events-none',
+          )}
+          style={{ transform: `translateX(${frameToPixel(hoverFrame, scale)}px)` }}
+          aria-hidden="true"
+        />
+      ) : null}
+      {/* 播放头：竖线不拦事件；顶部把手可拖 scrub */}
+      <div
+        className={cn(
+          'workbench-timeline__playhead',
+          'absolute top-0 bottom-0 left-[var(--workbench-timeline-label-width)] z-[6]',
+          'w-px bg-[var(--workbench-accent)] shadow-[0_0_0_1px_var(--workbench-accent-soft)]',
+          'pointer-events-none',
+        )}
+        style={{ transform: `translateX(${frameToPixel(playheadFrame, scale)}px)` }}
+        aria-hidden="true"
+      >
+        <button
+          type="button"
+          className={cn(
+            'workbench-timeline__playhead-handle',
+            'absolute -top-px left-1/2 -translate-x-1/2 w-[11px] h-[11px] p-0',
+            'rounded-nomi-sm border-[1.5px] border-[var(--nomi-paper)] bg-[var(--workbench-accent)]',
+            'shadow-[0_1px_2px_oklch(0_0_0/0.2)] cursor-ew-resize pointer-events-auto touch-none',
+          )}
+          aria-label={t('timelineEditor.dragPlayhead')}
+          title={t('timelineEditor.dragPlayhead')}
+          onPointerDown={onBeginScrub}
+        />
+      </div>
+    </>
+  )
 }
 
 const CLIP_TOOL_CLASS =
@@ -152,13 +171,17 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
     () => groupTimelineTransitionFeedbackByTrack(timeline.tracks, timeline.transitions),
     [timeline.tracks, timeline.transitions],
   )
+  const rulerPlayheadExtension = useWorkbenchStore((state) => {
+    const minEnd = Math.max(Math.max(1, state.timeline.fps) * 10, computeTimelineDuration(state.timeline))
+    return state.timelinePlayheadFrame > minEnd ? state.timelinePlayheadFrame : 0
+  })
   const rulerEndFrame = React.useMemo(
     () => resolveTimelineRulerEndFrame({
       durationFrame,
-      playheadFrame: timeline.playheadFrame,
+      playheadFrame: rulerPlayheadExtension,
       fps: timeline.fps,
     }),
-    [durationFrame, timeline.fps, timeline.playheadFrame],
+    [durationFrame, rulerPlayheadExtension, timeline.fps],
   )
   const rulerTicks = React.useMemo(
     () => buildTimelineRulerTicks(rulerEndFrame, timeline.fps, timeline.scale),
@@ -199,34 +222,24 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         hasPrimaryClip: Boolean(primaryClipId),
         hasSelectedTextClip: Boolean(selectedTextClipId),
         splitMode,
-      }, (action) => {
-        switch (action.type) {
-          case 'exit-split-mode': setTimelineSplitMode(false); break
-          case 'nudge-playhead': setTimelinePlayhead(timeline.playheadFrame + action.delta); break
-          case 'remove-text-selection': if (selectedTextClipId) removeTimelineTextClip(selectedTextClipId); break
-          case 'remove-selection': removeSelectedTimelineClips(); break
-          case 'split-primary': if (primaryClipId) splitTimelineClip(primaryClipId, timeline.playheadFrame); break
-          case 'duplicate-primary': if (primaryClipId) duplicateTimelineClip(primaryClipId); break
-          case 'nudge-primary': if (primaryClipId) nudgeTimelineClip(primaryClipId, action.delta); break
-          case 'toggle-snap': setSnapEnabled((enabled) => !enabled); break
-          case 'zoom':
-            setTimelineZoom(action.direction === 'fit'
-              ? resolveTimelineFitScale(durationFrame, contentViewportWidth)
-              : action.direction === 'in' ? timeline.scale * 1.25 : timeline.scale / 1.25)
-            break
-          case 'ripple-remove': if (primaryClipId) useWorkbenchStore.getState().removeTimelineClips([primaryClipId], true); break
-          case 'remove-left': {
-            const track = timeline.tracks.find((item) => item.clips.some((clip) => clip.id === primaryClipId))
-            useWorkbenchStore.getState().removeTimelineClips((track?.clips ?? []).filter((clip) => clip.endFrame <= timeline.playheadFrame).map((clip) => clip.id), true)
-            break
-          }
-          case 'remove-right': {
-            const track = timeline.tracks.find((item) => item.clips.some((clip) => clip.id === primaryClipId))
-            useWorkbenchStore.getState().removeTimelineClips((track?.clips ?? []).filter((clip) => clip.startFrame >= timeline.playheadFrame).map((clip) => clip.id), true)
-            break
-          }
-        }
-      }, panelRef.current)
+      }, (action) => executeTimelinePanelShortcutAction(action, {
+        primaryClipId,
+        selectedTextClipId,
+        scale: timeline.scale,
+        fitScale: resolveTimelineFitScale(durationFrame, contentViewportWidth),
+        playheadFrame: useWorkbenchStore.getState().timelinePlayheadFrame,
+        tracks: timeline.tracks,
+        setTimelineSplitMode,
+        setTimelinePlayhead,
+        removeTimelineTextClip,
+        removeSelectedTimelineClips,
+        splitTimelineClip,
+        duplicateTimelineClip,
+        nudgeTimelineClip,
+        toggleSnap: () => setSnapEnabled((enabled) => !enabled),
+        setTimelineZoom,
+        removeTimelineClips: useWorkbenchStore.getState().removeTimelineClips,
+      }), panelRef.current)
     }
     const unregisterHistory = registerTimelineHistoryShortcut(() => panelRef.current, undoTimeline, redoTimeline)
     window.addEventListener('keydown', onKeyDown)
@@ -251,7 +264,6 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
     durationFrame,
     timeline.scale,
     timeline.tracks,
-    timeline.playheadFrame,
   ])
 
   const rulerContentRef = React.useRef<HTMLDivElement | null>(null)
@@ -386,7 +398,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
       )} role="toolbar" aria-label={t('timelineEditor.toolbarLabel')} data-timeline-toolbar-row="true">
         <div className="workbench-timeline__clip-tools flex-none">
         <ControlGroup label={t('timelineEditor.toolbar.thisSegment')} tone="clip" disabled={!hasSelection} disabledReason={t('timelineEditor.clipToolsHint')}>
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.split')} title={t('timelineEditor.context.splitShortcut')} icon={<IconScissors size={14} />} disabled={!primaryClipId} onClick={() => primaryClipId && splitTimelineClip(primaryClipId, timeline.playheadFrame)} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.split')} title={t('timelineEditor.context.splitShortcut')} icon={<IconScissors size={14} />} disabled={!primaryClipId} onClick={() => primaryClipId && splitTimelineClip(primaryClipId, useWorkbenchStore.getState().timelinePlayheadFrame)} />
           <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.duplicate')} title={t('timelineEditor.context.duplicateShortcut')} icon={<IconCopy size={14} />} disabled={!primaryClipId} onClick={() => duplicateTimelineClip(primaryClipId)} />
           <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.delete')} title={t('timelineEditor.context.deleteShortcut')} icon={<IconTrash size={14} />} disabled={!hasSelection} onClick={() => removeSelectedTimelineClips()} />
         </ControlGroup>
@@ -533,42 +545,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
             )}>{snapGuide.label}</span>
           </div>
         ) : null}
-        {/* hover 幽灵播放头：半透明预告线，点击即落此处（真播放头由下方实线表达） */}
-        {hoverFrame != null && Math.abs(hoverFrame - timeline.playheadFrame) > 0 ? (
-          <div
-            className={cn(
-              'workbench-timeline__ghost-playhead',
-              'absolute top-0 bottom-0 left-[var(--workbench-timeline-label-width)] z-[5]',
-              'w-px bg-[var(--workbench-accent)] opacity-35 pointer-events-none',
-            )}
-            style={{ transform: `translateX(${frameToPixel(hoverFrame, timeline.scale)}px)` }}
-            aria-hidden="true"
-          />
-        ) : null}
-        {/* 播放头：竖线不拦事件；顶部把手可拖 scrub */}
-        <div
-          className={cn(
-            'workbench-timeline__playhead',
-            'absolute top-0 bottom-0 left-[var(--workbench-timeline-label-width)] z-[6]',
-            'w-px bg-[var(--workbench-accent)] shadow-[0_0_0_1px_var(--workbench-accent-soft)]',
-            'pointer-events-none',
-          )}
-          style={{ transform: `translateX(${frameToPixel(timeline.playheadFrame, timeline.scale)}px)` }}
-          aria-hidden="true"
-        >
-          <button
-            type="button"
-            className={cn(
-              'workbench-timeline__playhead-handle',
-              'absolute -top-px left-1/2 -translate-x-1/2 w-[11px] h-[11px] p-0',
-              'rounded-nomi-sm border-[1.5px] border-[var(--nomi-paper)] bg-[var(--workbench-accent)]',
-              'shadow-[0_1px_2px_oklch(0_0_0/0.2)] cursor-ew-resize pointer-events-auto touch-none',
-            )}
-            aria-label={t('timelineEditor.dragPlayhead')}
-            title={t('timelineEditor.dragPlayhead')}
-            onPointerDown={beginScrub}
-          />
-        </div>
+        <TimelinePlayheadOverlay scale={timeline.scale} hoverFrame={hoverFrame} onBeginScrub={beginScrub} />
         {/* 主次分层(方案 B)：画面(图/视频)主轨;配乐/字幕降副轨,空时收成「+配乐/+字幕」窄条。 */}
         {timeline.tracks.filter((t) => t.type !== 'audio').map((track) => (
           <TimelineTrack key={track.id} track={track} transitionFeedback={transitionFeedbackByTrack.get(track.id)} variant="primary" />

@@ -5,7 +5,7 @@ import { prepareTimelineWrite, readTimelineCapability } from '../../../../electr
 import { timelineRevision } from '../../../../electron/shared/timeline/kernel/timelineKernel'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
-import { createWorkbenchAdoptionPorts, readWorkbenchTimeline } from '../../adoption/adoptionStorePorts'
+import { createWorkbenchAdoptionPorts, readWorkbenchTimeline, readWorkbenchTimelineSnapshot } from '../../adoption/adoptionStorePorts'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposalUndo'
 
@@ -46,7 +46,8 @@ function assertExecutionCurrent(request: TimelineWriteTargetExecution): void {
 }
 
 export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' }>): JsonRecord {
-  return readTimelineCapability(input, readWorkbenchTimeline())
+  const timeline = input.operation === 'read_timeline' ? readWorkbenchTimelineSnapshot() : readWorkbenchTimeline()
+  return readTimelineCapability(input, timeline)
 }
 
 export function executeTimelineWriteTarget(request: TimelineWriteTargetExecution): TimelineWriteResult {

@@ -565,7 +565,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <p><code>draft_shots</code> 的 shots 必填：一次调用给出整组镜头 <code>{ shots: [ {...}, {...} ] }</code>，每一镜：</p>
 <ul>
 <li><strong><code>title</code></strong>：镜头标题（用户给定标题、角色名保持原文；未给定时按回复语言起简洁标题）。</li>
-<li><strong><code>prompt</code></strong>：可直接生成的画面/动作提示词（简体中文用户 → 中文提示词）。</li>
+<li><strong><code>prompt</code></strong>：可直接生成的画面/动作提示词（使用用户的语言，遵循宿主提示词语言规则）。</li>
 <li><strong><code>taskKind</code></strong>：<code>text_to_image</code>（静帧）或 <code>text_to_video</code>（有时长与运镜的镜头）；视频镜给 <code>durationSec</code>。</li>
 <li><strong><code>role: &quot;anchor&quot;</code></strong>：跨镜头要保持一致的东西（角色/场景/道具/风格）作为<strong>锚镜</strong>先建，分类、载体与作用范围放在 <code>storyboard</code>；镜头用 <code>storyboard.anchorIds</code> 绑定宿主返回的真实锚 ID。</li>
 <li><strong><code>modelId</code> / <code>modeId</code> / <code>parameters</code></strong>：用户已指定模型或清晰度时才填（从 <code>list_models</code> 取准确值）。</li>
@@ -838,38 +838,38 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </article>
 <article class="lib-card linked">
   <p class="node-title">text</p>
-  <a class="card-frame" href="/en/skills/model-integration">
-    <div class="card-media"><img src="/assets/library/model-integration-640.webp" alt="Model integration" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>Model integration</h3>
-      
-      <p class="card-text">Connect and verify HTTP models or ComfyUI workflows.</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">text</p>
-  <a class="card-frame" href="/en/skills/release-media-pack">
-    <div class="card-media"><img src="/assets/library/release-media-pack-640.webp" alt="Release media pack" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>Release media pack</h3>
-      
-      <p class="card-text">Prepare bilingual launch films, graphics and release copy.</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">text</p>
   <a class="card-frame" href="/en/skills/skill-author">
     <div class="card-media"><img src="/assets/library/skill-author-640.webp" alt="Skill author" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
       <h3>Skill author</h3>
       
       <p class="card-text">Turn an existing workflow or request into a usable Nomi skill.</p>
+      
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">text</p>
+  <a class="card-frame" href="/en/skills/workbench-creation">
+    <div class="card-media"><img src="/assets/library/workbench-creation-640.webp" alt="Writing assistant" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>Writing assistant</h3>
+      
+      <p class="card-text">Develop and revise stories, scripts and generation prompts.</p>
+      
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">text</p>
+  <a class="card-frame" href="/en/skills/workbench-fixation-planner">
+    <div class="card-media"><img src="/assets/library/workbench-fixation-planner-640.webp" alt="Character and scene planning" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>Character and scene planning</h3>
+      
+      <p class="card-text">Identify story characters and locations and plan consistent reference images.</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
