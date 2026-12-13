@@ -12,7 +12,7 @@
  */
 import React from 'react'
 import * as THREE from 'three'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useDirectorStoreApi } from '../../DirectorEditorContext'
 import type { DirectorObject, DirectorRig, Vec3 } from '../../model/directorTypes'
 import type { DirectorStoreState } from '../../model/directorStore'
@@ -101,6 +101,7 @@ export function useCharacterRig({
   mountBaseY: number
 }): CharacterRigApi {
   const store = useDirectorStoreApi()
+  const invalidate = useThree((state) => state.invalidate)
   // 姿态管线前半段的上下文（骨索引 / 基名索引 / bind / rest 骨盆 / basePose）：挂载时建一次，每帧经 poseCharacterFrame 跑
   const poseContext = React.useMemo(() => createCharacterPoseContext(root), [root])
   const boneIndex = poseContext.boneIndex
@@ -111,8 +112,14 @@ export function useCharacterRig({
   const groundFixRef = React.useRef<{ root: THREE.Object3D; offset: number } | null>(null)
 
   React.useEffect(() => {
-    void preloadPoseClips()
-  }, [])
+    let active = true
+    void preloadPoseClips().then(() => {
+      if (active) invalidate()
+    })
+    return () => {
+      active = false
+    }
+  }, [invalidate])
 
   const semantic = React.useCallback((bone: Parameters<typeof findSemanticBone>[2]) => findSemanticBone(boneIndex, rig, bone), [boneIndex, rig])
 
