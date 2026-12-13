@@ -11,7 +11,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import { zhAgentResident } from '../../../i18n/locales/agentResident'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
+import { zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import { zhLibraries } from '../../../i18n/locales/libraries'
+import { projectDomainProblem } from '../../../../electron/shared/observability/errorTaxonomy'
 import { V4Intervention, V4Queue, V4TaskCard } from './AgentPanelV4Cards'
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
@@ -895,5 +897,28 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
     }
     const markup = html(el(V4ToolReceipt, { receipt, statusLabel: '已完成' }))
     expect(markup).toContain(`title="${longSummary}"`)
+  })
+
+  it('preserves localized task failure summary on V4TaskCard without collapsing into unknown generation failure', () => {
+    const localized = zhAgentPanelV4.capErrSurfaceAuthoritySummary
+    const markup = html(el(V4TaskCard, {
+      task: {
+        title: 'x',
+        action: 'video',
+        status: 'failed',
+        error: localized,
+        errorLocalizedReason: localized,
+        errorRaw: 'lane_task_failed: upstream_timeout',
+        errorIdentity: projectDomainProblem('lane', 'agent_lane_execute_failed'),
+        errorAction: zhAgentPanelV4.retry,
+      },
+      labels: taskLabels,
+      onErrorAction: () => undefined,
+    }))
+    expect(markup).toContain('data-v4-block="errorbar"')
+    expect(markup).toContain(localized)
+    expect(markup).not.toContain(
+      zhAgentPanelV4.errorTurnFailed.replace('{{reason}}', zhGenerationCommon.observability.error.unknown.reason),
+    )
   })
 })

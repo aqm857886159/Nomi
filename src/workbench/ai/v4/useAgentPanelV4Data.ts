@@ -143,8 +143,12 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   const [vendors, setVendors] = React.useState<Readonly<Record<string, string>>>({})
   const [selectedModelId, setSelectedModelId] = React.useState(() => {
     const pref = getAssistantModelPref()
-    return pref ? `${pref.vendorKey}:${pref.modelKey}` : ''
+    return pref ? encodeModelIdentity(pref) : ''
   })
+  const reloadSeqRef = React.useRef(0)
+  const mountedRef = React.useRef(true)
+  const modelsRef = React.useRef<readonly ModelCatalogModelDto[]>([])
+  const modelsLoadedRef = React.useRef(false)
   const [skills, setSkills] = React.useState<readonly SkillListItemDto[]>([])
   const skillLabel = React.useCallback((key: string) => skillLabelForKey(skills, key, i18n.language), [skills, i18n.language])
   const [generationModels, setGenerationModels] = React.useState<readonly ModelCatalogModelDto[]>([])
@@ -160,8 +164,24 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     void loadGenerationModelDefaults().catch(() => undefined)
   }, [])
 
+  const reconcileStoredPref = React.useCallback((usable: readonly ModelCatalogModelDto[]) => {
+    const currentPref = getAssistantModelPref()
+    const reconciled = reconcileAssistantModelPref(currentPref, usable)
+    if (reconciled.kind === 'clear') {
+      // 目录里已经没有这个模型（也没有登记过的后继）：清掉偏好，别让钮上继续显示一个按不动的名字。
+      if (currentPref !== null) setAssistantModelPref(null)
+      setSelectedModelId('')
+    } else {
+      // 已下架且后继可用：偏好改写成后继，钮上看得到换成了谁。
+      if (reconciled.kind === 'rewrite') {
+        setAssistantModelPref({ vendorKey: reconciled.model.vendorKey, modelKey: reconciled.model.modelKey })
+      }
+      setSelectedModelId(encodeModelIdentity(reconciled.model))
+    }
+  }, [])
+
   const reloadModels = React.useCallback(() => {
-    let alive = true
+    const seq = ++reloadSeqRef.current
     void Promise.all([
       listWorkbenchModelCatalogVendors(),
       listWorkbenchModelCatalogModels({ kind: 'text', enabled: true }),
@@ -169,43 +189,44 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
       listWorkbenchModelCatalogModels({ kind: 'video', enabled: true }),
     ])
       .then(([vendorRows, modelRows, imageRows, videoRows]: [ModelCatalogVendorDto[], ModelCatalogModelDto[], ModelCatalogModelDto[], ModelCatalogModelDto[]]) => {
-        if (!alive) return
+        if (!mountedRef.current || reloadSeqRef.current !== seq) return
         setGenerationModels(Object.freeze([...imageRows, ...videoRows]))
         const usable = filterUsableAssistantTextModels(modelRows)
+        modelsRef.current = usable
+        modelsLoadedRef.current = true
         setModels(usable)
         setVendors(Object.fromEntries(vendorRows.map((row) => [row.key, row.name])))
-        const reconciled = reconcileAssistantModelPref(getAssistantModelPref(), usable)
-        if (reconciled.kind === 'clear') {
-          // 目录里已经没有这个模型（也没有登记过的后继）：清掉偏好，别让钮上继续显示一个按不动的名字。
-          setAssistantModelPref(null)
-          setSelectedModelId('')
-        } else {
-          // 已下架且后继可用：偏好改写成后继，钮上看得到换成了谁。
-          if (reconciled.kind === 'rewrite') setAssistantModelPref({ vendorKey: reconciled.model.vendorKey, modelKey: reconciled.model.modelKey })
-          setSelectedModelId(encodeModelIdentity(reconciled.model))
-        }
+        reconcileStoredPref(usable)
       })
       .catch(() => {
         // 读失败保留上一份模型列表：清空会让模型钮变成一个空壳，看起来像「模型没了」，
         // 而真相是「这一次没读到」（2026-09-21 同形横扫，配置不许静默消失）。
-        if (!alive) return
+        if (!mountedRef.current || reloadSeqRef.current !== seq) return
       })
     return () => {
-      alive = false
+      if (reloadSeqRef.current === seq) reloadSeqRef.current += 1
     }
-  }, [])
+  }, [reconcileStoredPref])
 
   React.useEffect(() => {
+    mountedRef.current = true
     const cancel = reloadModels()
     const onChange = (): void => {
       reloadModels()
     }
+    const onPrefChange = (): void => {
+      if (!modelsLoadedRef.current) return
+      reconcileStoredPref(modelsRef.current)
+    }
     window.addEventListener('nomi-model-catalog-changed', onChange)
+    window.addEventListener('nomi:assistant-model-changed', onPrefChange)
     return () => {
+      mountedRef.current = false
       cancel?.()
       window.removeEventListener('nomi-model-catalog-changed', onChange)
+      window.removeEventListener('nomi:assistant-model-changed', onPrefChange)
     }
-  }, [reloadModels])
+  }, [reconcileStoredPref, reloadModels])
 
   const reloadSkills = React.useCallback(() => {
     listWorkbenchSkills()

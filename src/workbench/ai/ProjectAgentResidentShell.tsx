@@ -17,8 +17,6 @@ import { enterCanvasPickMode } from '../generationCanvas/store/canvasPickMode'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import React, { type JSX } from 'react'
 import type { NomiEditorOwner } from '../common/useNomiRichTextEditor'
-import { openFeedbackFor } from '../../ui/community/FeedbackButton'
-import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { useTranslation } from 'react-i18next'
 import { DesignModal } from '../../design'
 import { SystemPromptSection } from './systemPrompt/SystemPromptSection'
@@ -31,7 +29,6 @@ import { focusEditorAtEnd, requestResidentComposerFocus, useResidentComposerFocu
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
 import { useTimelinePlanPreview } from './resident/timelineAgentSurface'
 import type { ResidentSurface } from './resident/residentShellDisplay'
-import { projectDomainProblem } from '../../../electron/shared/observability/errorTaxonomy'
 import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
@@ -44,8 +41,8 @@ import { AgentPanelV4FocusTag } from './v4/AgentPanelV4FocusTag'
 import { useDirectorPatchNotices } from './v4/useDirectorPatchNotices'
 import { useShotFocusTag } from '../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag'
 import { useAgentPanelV4Data } from './v4/useAgentPanelV4Data'
-import { useAgentPanelV4Actions } from './v4/useAgentPanelV4Actions'
-import { LaneCommandFailure, laneFailureText } from './lane/laneCommandFailure'
+import { openAgentPanelFeedback, projectActionFailure, useAgentPanelV4Actions } from './v4/useAgentPanelV4Actions'
+import { LaneCommandFailure } from './lane/laneCommandFailure'
 import { AgentPanelV4SpendCardBody } from './v4/AgentPanelV4SpendCardBody'
 import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
 import { useAgentPanelAutoMode } from './v4/useAgentPanelAutoMode'
@@ -118,11 +115,11 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const data = useAgentPanelV4Data()
   const { hasTextModel } = useHasTextModel()
   const actions = useAgentPanelV4Actions(surface, data)
-  const connectionFailure = data.connectionFailure
-  const connectionError = connectionFailure && !connectionFailure.ok
-    ? laneFailureText(new LaneCommandFailure(connectionFailure.code, connectionFailure.diagnostic), t)
+  const connectionFailure = data.connectionFailure && !data.connectionFailure.ok
+    ? projectActionFailure(new LaneCommandFailure(data.connectionFailure.code, data.connectionFailure.diagnostic), t)
     : null
-  const panelError = connectionError || actions.error
+  const panelFailure = connectionFailure ?? actions.failure
+  const panelError = panelFailure?.localizedReason ?? ''
   const recoveredDrafts = useWorkbenchStore(state => state.projectAgentRecoveredDrafts)
   const admitting = useWorkbenchStore(state => Boolean(state.projectAgentAdmissionId))
   const conversation = laneConversationOf(data.snapshot)
@@ -535,13 +532,17 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       {timelinePlanPreviewPortal}
       {attachmentInput}
       {referenceError ? <div role="alert" className="px-3 py-1 text-caption text-workbench-danger">{referenceError}</div> : null}
-      {panelError ? (
+      {panelFailure ? (
         <div className="shrink-0 px-3 pt-1 text-micro text-workbench-danger" role="alert" data-agent-error="true">
-          <V4ErrorBar reason={panelError} localizedReason={connectionError || undefined}
-            raw={connectionFailure && !connectionFailure.ok ? connectionFailure.code : panelError}
-            identity={connectionFailure && !connectionFailure.ok ? projectDomainProblem('lane', connectionFailure.code) : undefined}
-            action={connectionError ? t('agentPanelV4.reconnect') : t('agentPanelV4.retry')}
-            onAction={connectionError ? () => { void actions.reconnect() } : () => { actions.clearError(); requestResidentComposerFocus() }} />
+          <V4ErrorBar
+            reason={panelFailure.localizedReason}
+            localizedReason={panelFailure.localizedReason}
+            raw={panelFailure.raw}
+            identity={panelFailure.identity}
+            action={connectionFailure ? t('agentPanelV4.reconnect') : t('agentPanelV4.retry')}
+            onAction={connectionFailure ? () => { void actions.reconnect() } : () => { actions.clearError(); requestResidentComposerFocus() }}
+            onFeedback={(problem, summary) => openAgentPanelFeedback(summary, problem, data.snapshot.active.lane)}
+          />
         </div>
       ) : null}
       <AgentPanelV4Panel
@@ -596,22 +597,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           // 反馈这一侧不再翻一次码，也不做第六张码表（src/ui/community/feedbackSummary.ts）。
           // 项目身份在**点下去那一刻**由唯一签发口给出（withProjectAction），不是去读「当前项目」——
           // 主进程侧那种读法 2026-09-17 起已清零。没有打开项目时就不带（清单里写明轨迹缺席的 why）。
-          onFeedback: (_index, reason, problem, turnId) => {
-            const request = {
-              intent: 'problem' as const,
-              surface: 'agent' as const,
-              stage: 'generation' as const,
-              summary: reason,
-              errorKind: problem.code,
-              problem,
-              turnId,
-              laneName: data.snapshot.active.lane,
-            }
-            withProjectAction(
-              (project) => openFeedbackFor({ ...request, projectId: project.binding.projectId }),
-              () => openFeedbackFor(request),
-            )
-          },
+          onFeedback: (_index, reason, problem, turnId) => openAgentPanelFeedback(reason, problem, data.snapshot.active.lane, turnId),
         }}
         slotHandlers={slotHandlers}
         queueHandlers={queueHandlers}

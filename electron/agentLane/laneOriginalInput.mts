@@ -43,15 +43,16 @@ export function replayLaneInput(entry: LaneEntry, current: LaneComposerContext, 
   const previous = isLaneInputMessage(recorded) ? recorded.context : undefined;
   const originalText = laneOriginalText(entry);
   if (originalText === undefined) throw new Error('agent_lane_input_reference_invalid');
+  const { availableModels: _legacyAvailableModels, ...restPrevious } = previous ?? {};
   return {
     role: 'nomi.input',
     timestamp: Date.now(),
     content: current.continueFromEntryId ? text : originalText,
     context: {
-      ...previous,
+      ...restPrevious,
       approvalPolicy: current.approvalPolicy,
       model: current.model,
-      availableModels: current.availableModels,
+      ...(current.availableModels !== undefined ? { availableModels: current.availableModels } : {}),
       admissionSurface: current.target?.kind,
       displayText: current.continueFromEntryId ? text : previous?.displayText,
       retryFromEntryId: entry.id,

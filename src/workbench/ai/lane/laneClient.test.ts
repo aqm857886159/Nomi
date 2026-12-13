@@ -65,14 +65,14 @@ describe('laneClient', () => {
       expect(failures).toEqual(['agent_lane_disposed', null])
     } finally { unsubscribe(); client.dispose() }
   })
-  it('returns only the safe code when automatic reopen fails with provider diagnostics', async () => {
+  it('preserves the diagnostic alongside the safe code when automatic reopen fails', async () => {
     const { bridge, push } = fakeBridge()
     bridge.send = vi.fn().mockResolvedValueOnce({ ok: true, workspaceId: 'old' })
-      .mockResolvedValueOnce({ ok: false, code: 'agent_lane_model_unconfigured', diagnostic: 'secret-provider-token /private/project' })
+      .mockResolvedValueOnce({ ok: false, code: 'agent_lane_model_unconfigured', diagnostic: 'schema_invalid:systemPrompt' })
     const client = createLaneClient(bridge)
     await client.open({ projectId: 'a', immutableProjectUuid: 'uuid-a', projectGeneration: 1 })
     push({ ...workspace(projection('history')), closed: true })
-    expect(await client.prompt('new input')).toEqual({ ok: false, code: 'agent_lane_model_unconfigured', diagnostic: '' })
+    expect(await client.prompt('new input')).toEqual({ ok: false, code: 'agent_lane_model_unconfigured', diagnostic: 'schema_invalid:systemPrompt' })
   })
 
   it('does not borrow B authority when A command waits for its opening promise', async () => {
