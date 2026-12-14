@@ -181,24 +181,40 @@ it("takes one byte observation per snapshot, without cloning the catalog or repr
   const store = await import("./catalogStore");
   store.ensureBuiltinModelSeeds();
   store.upsertModelCatalogVendorApiKey("apimart", { apiKey: "sk-fixture" });
-  const read = vi.spyOn(fs, "readFileSync");
-  const clone = vi.spyOn(globalThis, "structuredClone");
-  try {
-    const first = store.getModelCatalogSnapshot();
-    const decrypts = keychain.decrypts;
-    const second = store.getModelCatalogSnapshot();
-    expect(first.models.length).toBeGreaterThan(0);
-    expect(second).toEqual(first);
-    expect(second.vendors.find((v) => v.key === "apimart")?.hasApiKey).toBe(true);
-    expect(read.mock.calls.filter(([file]) => file === catalogFile())).toHaveLength(2);
-    expect(clone.mock.calls.filter(([value]) => value && typeof value === "object" && "apiKeysByVendor" in value)).toHaveLength(0);
-    expect(keychain.decrypts).toBe(decrypts);
-    first.models[0]!.labelZh = "changed";
-    expect(second.models[0]!.labelZh).not.toBe("changed");
-  } finally {
-    read.mockRestore();
-    clone.mockRestore();
-  }
+  const before = store.__catalogReadStatsForTests();
+  const first = store.getModelCatalogSnapshot();
+  const decrypts = keychain.decrypts;
+  const second = store.getModelCatalogSnapshot();
+  const after = store.__catalogReadStatsForTests();
+  expect(first.models.length).toBeGreaterThan(0);
+  expect(second).toEqual(first);
+  expect(second.vendors.find((v) => v.key === "apimart")?.hasApiKey).toBe(true);
+  expect(after.byteReads - before.byteReads).toBe(2);
+  expect(after.parses - before.parses).toBe(1);
+  expect(after.clones - before.clones).toBe(0);
+  expect(keychain.decrypts).toBe(decrypts);
+  first.models[0]!.labelZh = "changed";
+  expect(second.models[0]!.labelZh).not.toBe("changed");
+});
+
+it("positive control: increments byteReads, parses, and clones when readCatalog clones state or file bytes change", async () => {
+  const store = await import("./catalogStore");
+  store.ensureBuiltinModelSeeds();
+  store.getModelCatalogSnapshot();
+  const beforeClone = store.__catalogReadStatsForTests();
+  store.readCatalog();
+  const afterClone = store.__catalogReadStatsForTests();
+  expect(afterClone.byteReads - beforeClone.byteReads).toBe(1);
+  expect(afterClone.parses - beforeClone.parses).toBe(0);
+  expect(afterClone.clones - beforeClone.clones).toBe(1);
+
+  const onDisk = JSON.parse(fs.readFileSync(catalogFile(), "utf8"));
+  onDisk.vendors[0].name = `${onDisk.vendors[0].name} edited`;
+  fs.writeFileSync(catalogFile(), JSON.stringify(onDisk), "utf8");
+  store.getModelCatalogSnapshot();
+  const afterMiss = store.__catalogReadStatsForTests();
+  expect(afterMiss.byteReads - afterClone.byteReads).toBe(1);
+  expect(afterMiss.parses - afterClone.parses).toBe(1);
 });
 
 it("retries only failed ciphertexts, including a locked header, across edits and unlock", async () => {

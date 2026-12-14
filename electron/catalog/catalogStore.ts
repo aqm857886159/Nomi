@@ -63,8 +63,11 @@ function defaultCatalog(): CatalogState {
 // 冻结的缓存本体，供纯读接口（列表）——300 KB 的目录每次整份深拷贝再过滤，一次同步 IPC 仍要约 4 ms（二轮实测）。
 // 缓存本体深冻结：哪个读口的调用方误改了它，严格模式下当场抛，而不是静默污染下一次读。
 let catalogReadCache: { path: string; bytes: string; state: CatalogState } | null = null;
+const catalogReadStats = { byteReads: 0, parses: 0, clones: 0 };
+export const __catalogReadStatsForTests = () => ({ ...catalogReadStats });
 
 export function readCatalog(): CatalogState {
+  catalogReadStats.clones += 1;
   return structuredClone(readCatalogShared());
 }
 
@@ -98,12 +101,14 @@ const probeKey: secrets.KeyStatusProbe = (key) =>
 
 function readCatalogShared(): Readonly<CatalogState> {
   const cachePath = file.catalogPath();
+  catalogReadStats.byteReads += 1;
   const bytes = file.readCatalogFileBytes();
   if (credentials.path !== cachePath || bytes === null) credentials = { path: cachePath, keys: new Set(), network: new Map() };
   if (bytes !== null && catalogReadCache?.path === cachePath && catalogReadCache.bytes === bytes && !config.configReadFailure(cachePath)) {
     return catalogReadCache.state;
   }
   catalogReadCache = null;
+  catalogReadStats.parses += 1;
   const outcome = catalogFromBytes(bytes, cachePath);
   if (outcome.status === "missing") {
     const initial = defaultCatalog();
@@ -357,12 +362,7 @@ function applyVendorUpsert(state: CatalogState, payload: unknown): Vendor {
     incomingMeta = raw.meta !== undefined ? raw.meta : existing?.meta;
   }
   if (!hasIncomingCustomConfig && custom.hasLegacyCustomConfigField(existing) && raw.meta !== undefined) {
-    incomingMeta = isJsonRecord(raw.meta)
-      ? {
-          ...raw.meta,
-          customConfig: existingMeta?.customConfig,
-        }
-      : { customConfig: existingMeta?.customConfig };
+    incomingMeta = { ...(isJsonRecord(raw.meta) && raw.meta), customConfig: existingMeta?.customConfig };
   }
   // Credential-bearing network config is encrypted into ApiKeyRecord; omitted fields migrate legacy plaintext.
   const networkIncoming = networkConfig.resolveNetworkConfigForWrite(raw, incomingMeta, existing, state.apiKeysByVendor[key]);
