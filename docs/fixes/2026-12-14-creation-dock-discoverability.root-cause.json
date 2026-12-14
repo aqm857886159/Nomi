@@ -1,0 +1,391 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-creation-dock-discoverability",
+  "problem_type": "docked-agent-resize-and-float-discoverability",
+  "symptom": "创作工作区右侧停靠 Nomi 面板左缘悬停时仅有极弱灰条变化，用户难以发现左缘可拖宽；尝试直接拖动停靠面板头部时既不会移动面板，也没有提示可拖左缘调宽或切换为浮窗。",
+  "direct_cause": "AssistantPane.tsx 中 [data-assistant-resize] 悬停态仅从 bg-nomi-ink-20 微调到 group-hover:bg-nomi-ink-30 且无高亮导轨或 title 提示；ShellAgentHost.tsx 与 AgentPanelV4Panel.tsx 在 dock 形态下未传入 dragHandleClassName 也未监听头部拖动尝试并给出一次性引导提示。",
+  "class_root": "停靠式右侧面板的调宽与形态切换可发现性未在共享宿主层（AssistantPane 与 ShellAgentHost/AgentPanelHeaderSlotContext/AgentPanelV4Panel）形成统一交互契约：停靠边界缺乏高对比悬停视觉反馈，停靠头部未拦截无交互控件区域的拖拽尝试并统一受控一次性提示状态。",
+  "affected_population": [
+    "在创作、分镜、生成、预览等停靠右侧面板形态下试图拖动 Nomi 面板头部或调整面板宽度的全部桌面用户（zh-CN 与 en 界面、明暗双主题）"
+  ],
+  "scope_paths": [
+    "src/workbench/AssistantPane.tsx",
+    "src/ui/app-shell/shell/agentPanelHeaderSlot.ts",
+    "src/ui/app-shell/shell/ShellAgentHost.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+    "src/i18n/locales/appShell.ts"
+  ],
+  "entry_points": [
+    "src/workbench/AssistantPane.tsx#AssistantPane",
+    "src/ui/app-shell/shell/ShellAgentHost.tsx#ShellAgentHost",
+    "src/workbench/ai/v4/AgentPanelV4Panel.tsx#AgentPanelV4Panel"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "属于 Nomi 本地外壳三形态（dock / float / collapsed）与停靠栏交互可发现性设计，状态与渲染完全由仓库内部 ShellAgentHost、AgentPanelV4Panel 与 AssistantPane 控制，不依赖外部协议。",
+  "invariants": [
+    "全部工作区的右侧停靠栏共用 AssistantPane.tsx 的 [data-assistant-resize] 唯一分隔把手；悬停、键盘聚焦与拖拽时统一以 src/design token（bg-nomi-accent / bg-nomi-accent/40 / cursor-col-resize）高亮整条左边缘与握把并带 title 提示。",
+    "停靠头部拖动手势检测与一次性提示门控由 ShellAgentHost 与 AgentPanelV4Panel 经 AgentPanelHeaderSlotContext 唯一承载：仅在 form === 'dock' 且主键按下头部非交互控件区域并移动 >= 4px 时触发一次中英 i18n 轻提示（appShell.agent.dockDragHint），触发后立即持久化 DOCK_HEADER_DRAG_HINT_SEEN_KEY，后续拖动尝试、切换形态再停靠或重挂宿主均不再重复弹出。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+    "tests": [
+      "src/workbench/AssistantPane.test.tsx",
+      "src/ui/app-shell/shell/ShellAgentHost.dockDragHint.dom.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-14",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+      "symbol": "AgentPanelV4PanelProps"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+      "symbol": "AgentPanelV4Panel"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/v4/agentPanelV4LabKit.tsx",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/v4/b2cFormFixtures.tsx",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/v4/b2cFormFixtures.tsx",
+      "symbol": "AgentPanelV4Panel"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/v4/laneDrivenFixtures.ts",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/v4/states/01-vocabulary.tsx",
+      "symbol": "V4FlowRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/v4/states/03-flow.tsx",
+      "symbol": "AgentPanelV4Panel"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/appShell.ts",
+      "symbol": "zhAppShell"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhAppShell"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enAppShell"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/agentFormProbe.testkit.ts",
+      "symbol": "AgentPanelHeaderSlotContext"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/agentFormProbe.testkit.ts",
+      "symbol": "ShellAgentHost"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/agentPanelHeaderSlot.ts",
+      "symbol": "AgentPanelHeaderSlotMenuItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/agentPanelHeaderSlot.ts",
+      "symbol": "AgentPanelDockDragHint"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/agentPanelHeaderSlot.ts",
+      "symbol": "AgentPanelHeaderSlot"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/agentPanelHeaderSlot.ts",
+      "symbol": "DOCK_HEADER_DRAG_HINT_SEEN_KEY"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "symbol": "AgentPanelHeaderSlot"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "symbol": "AgentPanelHeaderSlotContext"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/lane/laneTaskCandidateActions.ts",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/lane/laneViewModel.ts",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "symbol": "V4InterventionHandlers"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "symbol": "AgentPanelV4Panel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/agentPanelV4Collapse.ts",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "V4FlowHandlers"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "V4InterventionHandlers"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "V4QueueHandlers"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "V4FlowRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "AgentPanelV4PanelProps"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "AgentPanelHeaderSlotContext"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "AGENT_HEADER_COMPACT_WIDTH"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "AgentPanelHeaderSlot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/agentPanelV4Types.ts",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/useAgentPanelV4Data.ts",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/useDirectorPatchNotices.ts",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/useLogUnclassifiedProviderFailures.ts",
+      "symbol": "V4FlowItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/CreationWorkspace.tsx",
+      "symbol": "AssistantPane"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardWorkspace.tsx",
+      "symbol": "AssistantPane"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generation/GenerationWorkspace.tsx",
+      "symbol": "AssistantPane"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "AssistantPane"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/WorkbenchShell.tsx",
+      "symbol": "ShellAgentHost"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "symbol": "hasSeenDockDragHint"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "symbol": "markDockDragHintSeen"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "useDockedHeaderDragAttempt"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/AssistantPane.tsx",
+      "symbol": "AssistantPane"
+    }
+  ],
+  "door_reduction": {
+    "before": 45,
+    "after": 49,
+    "why_not": "49 扇门由 scripts/door-map.mjs 全仓扫描五个改动生产文件的全部导出符号（含 ProjectAgentResidentShell.tsx、设计实验室、四个工作区对 AssistantPane 的消费、AssistantPane 自身定义边界及外壳与面板协议）得出，均为正交读取/消费边界（仅新增 DOCK_HEADER_DRAG_HINT_SEEN_KEY 一处持久键），无重复实现可合并。"
+  },
+  "generality_proof": "经 scripts/door-map.mjs 扫描 src 与 electron 全仓：所有停靠式右侧面板均挂载同一个 AssistantPane 组件，所有 Agent 三形态与头部插槽均由 ShellAgentHost 经 AgentPanelHeaderSlotContext 唯一分发至 AgentPanelV4Panel，因此左缘悬停高亮与停靠头部一次性拖曳轻提示对创作/分镜/生成/预览全部停靠场景统一生效。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/AssistantPane.tsx",
+      "symbol": "AssistantPane",
+      "responsibility": "唯一渲染停靠栏左缘分隔把手 [data-assistant-resize]，统一提供悬停/聚焦/拖拽时的设计 token 高亮导轨与 cursor-col-resize。"
+    },
+    {
+      "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "symbol": "ShellAgentHost",
+      "responsibility": "唯一管理 Agent 三形态与一次性头部拖动提示状态（DOCK_HEADER_DRAG_HINT_SEEN_KEY + 会话防重 ref），仅在 dock 形态向头部插槽暴露 onDockedHeaderDragAttempt 与 dockDragHint。"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "AgentPanelV4Panel",
+      "responsibility": "唯一渲染面板头部与轻提示条 [data-agent-dock-drag-hint]，在读取头部插槽后绑定手势，保持历史分页逻辑独立于插槽。"
+    },
+    {
+      "path": "src/ui/app-shell/shell/agentPanelHeaderSlot.ts",
+      "symbol": "useDockedHeaderDragAttempt",
+      "responsibility": "在停靠头部元素上捕获指针，排除交互控件，仅同一指针移动达到 4px 时报告拖动。松开、取消或丢失捕获后停止跟踪，不注册全局监听。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/creation/CreationWorkspace.tsx",
+      "entry_point": "CreationWorkspace#AssistantPane",
+      "disposition": "enforced",
+      "evidence": "直接复用 AssistantPane 与全局 ShellAgentHost，共享左缘高亮与头部一次性提示。"
+    },
+    {
+      "path": "src/workbench/generation/GenerationWorkspace.tsx",
+      "entry_point": "GenerationWorkspace#AssistantPane",
+      "disposition": "enforced",
+      "evidence": "生成工作区停靠模式同样通过 AssistantPane 与 ShellAgentHost 接入，共享同一边界。"
+    },
+    {
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "entry_point": "PreviewWorkspace#AssistantPane",
+      "disposition": "enforced",
+      "evidence": "预览工作区停靠模式同样通过 AssistantPane 与 ShellAgentHost 接入，共享同一边界。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/StoryboardWorkspace.tsx",
+      "entry_point": "StoryboardWorkspace#AssistantPane",
+      "disposition": "enforced",
+      "evidence": "分镜工作区停靠模式同样通过 AssistantPane 与 ShellAgentHost 接入，共享同一边界。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "只要停靠右侧栏继续存在四个工作区消费点与多形态切换（dock / float / collapsed），若未在共享插槽与唯一 AssistantPane 边界统一约束悬停反馈和单次提示状态，任意工作区或重复拖动均会再次出现静默无反馈或提示反复骚扰。",
+    "same_class_scan": [
+      "grep -rn AssistantPane src/：全仓仅 4 个工作区（CreationWorkspace / StoryboardWorkspace / GenerationWorkspace / PreviewWorkspace）渲染同一 AssistantPane 组件，无平行实现。",
+      "grep -rn AgentPanelHeaderSlotContext src/：全仓仅 ShellAgentHost 提供、AgentPanelV4Panel 消费，float 形态走 react-rnd dragHandleClassName，dock 形态走 onDockedHeaderDragAttempt。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+    "invariant": "AssistantPane 统一承载所有工作区的停靠左缘调宽把手；ShellAgentHost 经 AgentPanelHeaderSlotContext 统一在 dock 形态挂载一次性拖动提示门控（float 形态不注入该回调），确保状态切换与跨页共享同一防重边界。",
+    "failure_mode": "在 dock 形态拖动头部非控件区域 >= 4px 时，仅首轮展示 [data-agent-dock-drag-hint] 并写入已读标记，后续拖动或切换形态后再拖动均不会再次触发；[data-assistant-resize] 始终渲染设计 token 悬停导轨与 cursor-col-resize。",
+    "exception_policy": "none",
+    "strategy": "在唯一停靠分隔组件 AssistantPane.tsx 中为 [data-assistant-resize] 增加 token-only 悬停高亮导轨与 title；在 ShellAgentHost.tsx 与 AgentPanelV4Panel.tsx 通过共享插槽协议统一管理停靠态头部拖拽识别与一次性引导提示。",
+    "artifacts": [
+      "src/workbench/AssistantPane.tsx",
+      "src/ui/app-shell/shell/agentPanelHeaderSlot.ts",
+      "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "src/i18n/locales/appShell.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/AssistantPane.test.tsx",
+    "src/ui/app-shell/shell/ShellAgentHost.dockDragHint.dom.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/AssistantPane.test.tsx",
+    "src/ui/app-shell/shell/ShellAgentHost.dockDragHint.dom.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "本次在既有唯一 AssistantPane 与 ShellAgentHost/AgentPanelV4Panel 边界上增强视觉反馈与一次性引导提示，未新增或遗留平行路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "本次仅使用仓库既有 React、Tailwind token 与 i18n 基础设施，不引入或受限于第三方依赖。",
+    "exit_criteria": []
+  },
+  "migration": "纯界面交互与机器本地提示已读标志（DOCK_HEADER_DRAG_HINT_SEEN_KEY）懒写入，不修改项目存档或既有布局配置，老用户升级后零迁移成本且首次尝试拖动停靠头部时可见提示一次。",
+  "residual_risks": [
+    "待合并后通过 CI 与独立验收复核全量走查及跨平台渲染效果；已在本机完成单测、DOM 集成测试、类型检查、设计与国际化门岗及真实 Electron 窗口中英文实拍核验。"
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "停靠右缘悬停高亮与头部首次拖动轻提示仅涉组件交互反馈及本地单次已读标志，不涉及 Agent 上下文拼装或过期读取。"
+  }
+}

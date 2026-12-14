@@ -13,6 +13,7 @@
  * 不留并行版（P1）。**别再把编辑态加回来**——同一件事两个长得不一样的界面正是要治的病。
  * 角色/参数互斥规则的单一真相源在 comfyuiWorkflowBinding.ts，两条路共用同一份。
  */
+import i18n from '../../i18n'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconFileImport, IconWand, IconAlertTriangle, IconMovie, IconPhoto, IconPlus, IconTrash, IconX } from '@tabler/icons-react'
@@ -74,7 +75,7 @@ function buildUnknownComboShapeIssueUrl(item: { classType: string; inputKey: str
     stage: 'model',
     errorKind: `comfyui-combo-shape:${item.classType}.${item.inputKey}`,
     fields: {
-      what_happened: `ComfyUI 节点 \`${item.classType}\` 的输入 \`${item.inputKey}\` 用了 Nomi 没见过的 combo 格式，无法核对/烤下拉。`,
+      what_happened: i18n.t('onboardingProviders.comfyWorkflow.comboShapeIssue', { classType: item.classType, inputKey: item.inputKey }),
       extra: `\`\`\`json\n${specJson}\n\`\`\``,
     },
   })

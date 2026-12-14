@@ -23,7 +23,10 @@ const harness = vi.hoisted(() => ({
   toolbar: null as null | Record<string, unknown>,
 }))
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
 vi.mock('../../../../ui/notificationPolicy', () => ({ notify: () => {} }))
 vi.mock('../../adapters/persistNodeImage', () => ({ persistNodeImageFile: vi.fn() }))
 vi.mock('../../adapters/assetImportAdapter', () => ({ isProjectImportCancellation: () => false }))
