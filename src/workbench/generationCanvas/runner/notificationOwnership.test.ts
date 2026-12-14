@@ -8,7 +8,7 @@ import { useSpendConfirmStore } from '../spend/spendConfirm'
 import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
 import { clearHistory } from '../events/canvasPatchHistory'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
-import { planOfWaves } from './generationScopeTestPlans'
+import { planOfWaves } from './generationScopeTestPlans.testkit'
 
 const mocks = vi.hoisted(() => ({ reveal: vi.fn(async () => true), consent: vi.fn() }))
 vi.mock('../../api/taskApi', () => ({ consentCanvasShots: mocks.consent, withdrawCanvasShots: vi.fn(), releaseCanvasShotRun: vi.fn(async () => undefined) }))

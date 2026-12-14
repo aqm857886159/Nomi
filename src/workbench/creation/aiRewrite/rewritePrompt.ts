@@ -1,6 +1,7 @@
 import type { SkillListItemDto } from '../../api/skillApi'
 import { getCreationAiMode, modeAllowsWriteTools } from '../creationAiModes'
 import type { RewriteSkillRef } from './rewriteSession'
+import { modelText } from '../../ai/systemPrompt/modelText'
 
 /**
  * 「怎么改」的模型面文字：常用改法的一句话要求、写作 Skill 怎么挂、整条提示词怎么拼。
@@ -63,10 +64,10 @@ export function buildRewritePrompt(input: {
   const modeConvention = mode && modeAllowsWriteTools(mode) && !mode.dedicatedJob ? mode.prompt : ''
   return [
     '你是写作编辑。只改写下面「原文」这一段，不要动它之外的任何内容。',
-    modeConvention ? `当前文稿的写作约定（只作文体与格式参考，本次任务以「要求」为准）：\n${modeConvention}` : '',
-    input.skill?.body ? `按下面这份写作方法来改：\n"""\n${input.skill.body.slice(0, MAX_SKILL_BODY)}\n"""` : '',
-    `要求：${input.instruction.trim() || REWRITE_PRESET_INSTRUCTIONS.rewrite}`,
-    `原文：\n"""\n${input.original}\n"""`,
+    modeConvention ? modelText`当前文稿的写作约定（只作文体与格式参考，本次任务以「要求」为准）：\n${modeConvention}` : '',
+    input.skill?.body ? modelText`按下面这份写作方法来改：\n"""\n${input.skill.body.slice(0, MAX_SKILL_BODY)}\n"""` : '',
+    modelText`要求：${input.instruction.trim() || REWRITE_PRESET_INSTRUCTIONS.rewrite}`,
+    modelText`原文：\n"""\n${input.original}\n"""`,
     '只输出改写后的这一段文字本身：不要解释、不要加引号或标题；保持原文的语言（要求是翻译时除外）和原有的格式记号（如行首的「△ 」）；原文有几个段落，就还输出几个段落。',
   ].filter(Boolean).join('\n\n')
 }

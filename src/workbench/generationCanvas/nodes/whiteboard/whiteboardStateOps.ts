@@ -1,4 +1,5 @@
 import { captureSceneTransforms, restoreSceneTransforms } from './whiteboardCanvasTypes'
+import i18n from '../../../../i18n'
 import { getCanvasObjectRenderBounds } from './whiteboardCanvasGeometry'
 import type { CanvasAsset, LayerItem } from './lib/canvas'
 import type { CanvasObjectTarget } from './WhiteboardLeaferCanvas'
@@ -98,7 +99,7 @@ export function groupTargetsIntoLayer(state: WhiteboardState, targets: CanvasObj
     ),
     {
       id: groupLayerId,
-      name: `组合 ${state.layers.filter((layer) => layer.id.startsWith('group-layer')).length + 1}`,
+      name: i18n.t('generationCommon.whiteboard.groupLayerName', { n: state.layers.filter((layer) => layer.id.startsWith('group-layer')).length + 1 }),
       visible: true,
       locked: false,
       opacity: 1,

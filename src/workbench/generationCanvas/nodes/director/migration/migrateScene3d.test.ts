@@ -98,8 +98,8 @@ describe('migrateScene3DState', () => {
     expect(cam2.lookAtType).toBe('object')
     expect(cam2.lookAtObjectId).toBe('hero')
     expect(project.exportRatio).toBe('21:9')
-    expect(report.dropped.some((line) => line.includes('2.39:1'))).toBe(true)
-    expect(report.dropped.some((line) => line.includes('手持抖动'))).toBe(true)
+    expect(report.dropped.some((item) => item.code === 'aspect-2.39-to-21:9')).toBe(true)
+    expect(report.dropped.some((item) => item.code === 'camera-shake')).toBe(true)
   })
 
   it('轨迹绑定按 30fps 烘成路标：机位带变焦 fov 从 40 到 20，主角沿路走且朝向切线', () => {
@@ -142,7 +142,7 @@ describe('migrateScene3DState', () => {
     expect(scene.panoramaConfig.url).toBe('nomi-local://pano.jpg')
     expect(scene.panoramaConfig.radius).toBe(60)
     expect(scene.panoramaConfig.rotationY).toBeCloseTo(0.5 / DEG, 1)
-    expect(report.dropped.some((line) => line.includes('编辑相机'))).toBe(true)
+    expect(report.dropped.some((item) => item.code === 'editor-camera-pose')).toBe(true)
     expect(report.objects).toBeGreaterThan(10)
   })
 

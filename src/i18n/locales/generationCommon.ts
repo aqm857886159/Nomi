@@ -1101,6 +1101,7 @@ export const zhGenerationCommon = {
     },
   },
   whiteboard: {
+    groupLayerName: '组合 {{n}}',
     operationInProgress: '当前操作完成后即可保存',
     text: '文字',
     materials: '素材',
@@ -1563,6 +1564,8 @@ export const zhGenerationCommon = {
     missingHint: '数据仍保留。重新启用插件后，这个节点会恢复。',
     restoreHint: '原始节点与连线未删除',
     readOnly: '只读画布',
+    defaultName_one: '流程 · {{count}} 个节点',
+    defaultName_other: '流程 · {{count}} 个节点',
   },
   production: {
     // 锚点卡上的角色前缀:嗅 prompt 得到规范 key,显示名在这里(源串在 anchorCheckpointView 只作匹配用)。
@@ -1943,6 +1946,32 @@ export const zhGenerationCommon = {
   },
   clipboard: {
     downloading: '下载中',
+    pasteOverLimit: '超过 8 个，已忽略 {{skipped}} 个',
+    importFailed_one: '{{count}} 个媒体导入失败',
+    importFailed_other: '{{count}} 个媒体导入失败',
+    webMediaDownloadFailed: '网页媒体下载失败：该站点可能禁止跨域请求或开启防盗链。请先下载到本地，再复制或拖入画布。',
+  },
+  // 生成 / 导入 / 采纳路径上抛给创作者看的失败原因（逐字沿用原中文；英文界面走对应英文）。
+  runner: {
+    unsupportedNodeKind: '暂不支持「{{kind}}」类型节点的生成',
+    upstreamFailed: '上游「{{title}}」本批生成失败,本节点未执行',
+    relayFrameFailed: '视频接力抽帧失败：{{reason}}',
+    relayNoExtractor: '视频接力失败：当前环境不支持抽帧（需桌面端）',
+    relayNoLastFrame: '视频接力失败：未能从源视频取到尾帧',
+    videoNodeNeedsUpstream: '视频节点缺少上游真实图片或视频资产 URL。请先生成或选择首帧/参考图后再生成视频。',
+    providerDisconnectedNoModel: '供应商「{{vendor}}」已断开，且该节点未记录模型。请重新连接，或在该节点上改选已连接供应商的模型。',
+    noProviderForModel: '当前没有已连接的供应商提供「{{brand}}」模型。请重新连接原供应商，或在该节点上改选一个已连接供应商的模型。',
+    catalogResolveFailed: '模型目录解析失败：{{reason}}',
+    catalogMissingVendorKey: '模型目录缺少 vendorKey：{{modelKey}}',
+    blobUrlNotPersistable: '本地项目记录包含不可持久化图片地址：{{id}}',
+  },
+  adoption: {
+    missingTrack: '采纳落点指向不存在的轨道：{{track}}',
+    duplicateClipId: '采纳会产生重复 clip id：{{id}}',
+    invalidDuration: '采纳落点时长非法：{{id}}（{{start}}→{{end}}）',
+    overlap: '采纳落点在「{{track}}」轨上与既有片段重叠',
+    verifyMissing: '采纳写入后校验失败：{{count}} 个片段没落到轴上',
+    verifyIncomplete: '采纳写入后校验失败：时间轴内容未完整落定',
   },
 } as const
 
@@ -3005,6 +3034,7 @@ export const enGenerationCommon = {
     },
   },
   whiteboard: {
+    groupLayerName: 'Group {{n}}',
     operationInProgress: 'Finish the current operation before saving',
     text: 'Text',
     materials: 'Materials',
@@ -3465,6 +3495,8 @@ export const enGenerationCommon = {
     missingHint: 'Your data is kept. Re-enable the plugin to restore this node.',
     restoreHint: 'Original node and connections kept',
     readOnly: 'Read-only canvas',
+    defaultName_one: 'Workflow · {{count}} node',
+    defaultName_other: 'Workflow · {{count}} nodes',
   },
   production: {
     anchorRole: {
@@ -3849,5 +3881,30 @@ export const enGenerationCommon = {
   },
   clipboard: {
     downloading: 'Downloading',
+    pasteOverLimit: 'More than 8 items — {{skipped}} ignored',
+    importFailed_one: '{{count}} media item failed to import',
+    importFailed_other: '{{count}} media items failed to import',
+    webMediaDownloadFailed: 'Web media download failed: the site may block cross-origin requests or hotlinking. Download it locally first, then copy or drag it into the canvas.',
+  },
+  runner: {
+    unsupportedNodeKind: 'Generation isn\'t supported for "{{kind}}" nodes yet',
+    upstreamFailed: 'Upstream "{{title}}" failed in this batch, so this node was not run',
+    relayFrameFailed: 'Couldn\'t extract the last frame for video relay: {{reason}}',
+    relayNoExtractor: 'Video relay failed: frame extraction isn\'t available here (needs the desktop app)',
+    relayNoLastFrame: 'Video relay failed: couldn\'t get the last frame from the source video',
+    videoNodeNeedsUpstream: 'This video node has no upstream image or video asset URL. Generate or pick a first frame or reference image first, then generate the video.',
+    providerDisconnectedNoModel: 'The provider "{{vendor}}" is disconnected and this node has no model recorded. Reconnect it, or pick a model from a connected provider on this node.',
+    noProviderForModel: 'No connected provider offers the "{{brand}}" model. Reconnect the original provider, or pick a model from a connected provider on this node.',
+    catalogResolveFailed: 'Couldn\'t load the model catalog: {{reason}}',
+    catalogMissingVendorKey: 'The model catalog entry is missing a vendorKey: {{modelKey}}',
+    blobUrlNotPersistable: 'The local project record contains an image address that can\'t be saved: {{id}}',
+  },
+  adoption: {
+    missingTrack: 'The adoption target points to a track that doesn\'t exist: {{track}}',
+    duplicateClipId: 'Adopting would create a duplicate clip id: {{id}}',
+    invalidDuration: 'The adoption target has an invalid duration: {{id}} ({{start}}→{{end}})',
+    overlap: 'The adoption target overlaps an existing clip on the "{{track}}" track',
+    verifyMissing: 'Adoption check failed after writing: {{count}} clip(s) did not land on the timeline',
+    verifyIncomplete: 'Adoption check failed after writing: the timeline content did not settle completely',
   },
 } satisfies TranslationShape<typeof zhGenerationCommon>

@@ -110,8 +110,8 @@ for (const locale of ['zh-CN', 'en']) {
   expect(/\b2026-\d{2}-\d{2}\b/.test(sources), `${tag} model page sources line shows when it was last checked`)
   expect(model.includes('id="in-nomi"') && model.includes('data-download-nomi'), `${tag} model page leads to the download`)
 
-  const happywan = read(`${prefix}/models/happywan.html`)
-  expect(happywan.includes('data-board="model.hero-work"') && happywan.includes('data-board="model.works-wall"'), `${tag} happywan renders hero work and community works wall`)
+  const h3 = read(`${prefix}/models/minimax-h3.html`)
+  expect(h3.includes('data-board="model.works-wall"') && /<video muted loop playsinline preload="none"/.test(h3) && !h3.includes('<iframe'), `${tag} minimax-h3 renders the self-hosted works wall and no third-party player`)
 
   // ---- 效果页：每条都有复制按钮，复制的目标在页面上真有；MIT 来源带署名、许可证和全文 ----
   const effect = pageOf(locale, SAMPLE.effect)
