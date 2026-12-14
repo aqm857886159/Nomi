@@ -63,6 +63,7 @@ import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchety
 import { effectiveModeParams } from '../../../../electron/shared/modelArchetypes/modeParams'
 import { SAMPLE_FINAL_MODE_ID } from '../../../../electron/shared/videoCapabilities/sampleMode'
 import { isTerminalTaskStatus } from '../../../../electron/shared/taskStatus'
+import { modelText } from '../../ai/systemPrompt/modelText'
 
 // 重导出：实现已拆到 catalogTaskResolve（节点→vendor/model/kind 选择）与
 // catalogTaskResultParse（raw/asset/failure/provenance 解析），但 catalogTaskActions
@@ -399,7 +400,7 @@ export function buildCatalogTaskRequest(
   // 但写实重渲染，别照搬灰模 3D 外观（评测发现 image_edit 直喂会出 CGI 感）。只对图像生成加。
   const renderedPrompt =
     references.stagingComposition && (kind === 'text_to_image' || kind === 'image_edit')
-      ? `${prompt}\n\n（构图参考仅用于确定人物站位、各自姿势和镜头机位；请据此完全写实地重新渲染人物与场景——真实皮肤/衣物/光影，不要保留参考图里灰色人偶或 3D 渲染的外观。）`
+      ? modelText`${prompt}\n\n（构图参考仅用于确定人物站位、各自姿势和镜头机位；请据此完全写实地重新渲染人物与场景——真实皮肤/衣物/光影，不要保留参考图里灰色人偶或 3D 渲染的外观。）`
       : prompt
   // Production QA targeted retries carry a short, machine-authored correction directive.
   // Keep it out of the node's durable prompt (the original remains inspectable) and append it

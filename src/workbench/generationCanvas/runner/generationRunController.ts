@@ -145,10 +145,10 @@ export async function runGenerationNode(
   if (!sample && !runnable(initialNode, { nodes: initialState.nodes, edges: initialState.edges })) {
     throw new Error(
       initialNode.kind === 'video'
-        ? '视频节点缺少上游真实图片或视频资产 URL。请先生成或选择首帧/参考图后再生成视频。'
+        ? i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
         : getGenerationNodeExecutionKind(initialNode.kind) === 'model3d'
           ? i18n.t('generationCommon.composer.model3dReferenceRequired')
-          : `暂不支持「${initialNode.kind}」类型节点的生成`,
+          : i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: initialNode.kind }),
     )
   }
 

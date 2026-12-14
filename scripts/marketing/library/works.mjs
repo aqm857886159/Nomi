@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { CLIPS_DIR, orderClips, readClipsDoc } from './clips.mjs'
 import { loadSiteData, modelEditorial } from './data.mjs'
 
 export const WORKS_DIR = new URL('../../../marketing/content/works/', import.meta.url)
@@ -174,7 +175,7 @@ export function rankWorksForLocale(rawWorks, locale = 'zh-CN') {
     return primaryMetric(b) - primaryMetric(a)
   })
 
-  return eligible.slice(0, 10).map((work) => ({
+  return eligible.map((work) => ({
     ...work,
     heatLabel: formatWorkHeat(work, locale),
     platformLabel: formatWorkPlatformLabel(work.platform, locale),
@@ -227,29 +228,23 @@ export function resolveFactOwner(slug, options = {}) {
   return { ownerSlug, ownerName, borrowed }
 }
 
-export function selectWorksForLocale(slug, locale = 'zh-CN', worksDir = WORKS_DIR) {
+export function selectWorksForLocale(slug, locale = 'zh-CN', worksDir = WORKS_DIR, clipsDir = CLIPS_DIR) {
   const { ownerSlug, ownerName, borrowed } = resolveFactOwner(slug, { locale, worksDir })
   const doc = ownerSlug ? readRawWorksDoc(ownerSlug, worksDir) : null
-  if (!doc || !Array.isArray(doc.works)) {
-    return {
-      items: [],
-      hero: null,
-      wallMedia: [],
-      wallX: [],
-      vias: [],
-      checkedAt: null,
-      collection: null,
-      ownerSlug,
-      ownerName,
-      borrowed,
-    }
-  }
+  const empty = { items: [], clips: [], vias: [], checkedAt: null, collection: null, ownerSlug, ownerName, borrowed }
+  if (!doc || !Array.isArray(doc.works)) return empty
 
   const items = rankWorksForLocale(doc.works, locale)
-  const hero = items[0] ?? null
-  const rest = items.slice(1, 10)
-  const wallMedia = rest.filter((w) => w.platform !== 'x')
-  const wallX = rest.filter((w) => w.platform === 'x')
+
+  // 作品墙只放转存成功的片段：清单（clips/<owner>.json）里的条目按原帖地址接回作者、平台、播放量。
+  const clipsDoc = readClipsDoc(ownerSlug, clipsDir)
+  const byUrl = new Map(items.map((w) => [w.url, w]))
+  const clips = orderClips(
+    (clipsDoc?.clips ?? []).flatMap((clip) => {
+      const work = byUrl.get(clip.workUrl)
+      return work ? [{ clip, work }] : []
+    }),
+  )
 
   const viaMap = new Map()
   if (doc.collection?.name && doc.collection?.url) {
@@ -267,16 +262,5 @@ export function selectWorksForLocale(slug, locale = 'zh-CN', worksDir = WORKS_DI
     .sort()
   const checkedAt = checkedDates.at(-1) ?? null
 
-  return {
-    items,
-    hero,
-    wallMedia,
-    wallX,
-    vias: [...viaMap.values()],
-    checkedAt,
-    collection: doc.collection ?? null,
-    ownerSlug,
-    ownerName,
-    borrowed,
-  }
+  return { items, clips, vias: clips.length ? [...viaMap.values()] : [], checkedAt, collection: doc.collection ?? null, ownerSlug, ownerName, borrowed }
 }

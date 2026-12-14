@@ -61,6 +61,8 @@ export const zhAssetLibrary = {
   localImportUnavailable: '当前运行环境不支持从剪贴板导入素材',
   importFailed: '素材导入失败，请重试',
   audioImportFailed: '音频导入失败，请重试',
+  dragCount_one: '{{count}} 个素材',
+  dragCount_other: '{{count}} 个素材',
   pasteLink: {
     title: '贴分享链接',
     message: '粘贴抖音或 TikTok 的分享链接（含口令也行），解析出无水印视频后落进素材库。',
@@ -275,6 +277,8 @@ export const enAssetLibrary = {
   localImportUnavailable: 'Importing from the clipboard is unavailable in this environment',
   importFailed: 'Asset import failed. Try again.',
   audioImportFailed: 'Audio import failed. Try again.',
+  dragCount_one: '{{count}} asset',
+  dragCount_other: '{{count}} assets',
   pasteLink: {
     title: 'Paste a share link',
     message: 'Paste a Douyin or TikTok share link (share text works too). The watermark-free video lands in your asset library.',

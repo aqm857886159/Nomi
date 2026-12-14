@@ -17,6 +17,7 @@ import { referenceAssetKindForNode, SLOT_ACCEPTS, preferredSlotKinds, type Refer
 import { DECLARED_ONLY_LAYOUT, genericReferenceLayout, nodeReferenceArm, type ReferenceLayout } from './nodeReferenceLayout'
 import { sortEdgesByOrder } from '../model/graphOps'
 import { asUrl, findNodeResultUrl } from './referenceUrl'
+import { ARRAY_REFERENCE_SLOT_FIELD_PREFIX } from '../agent/reconcile'
 import { isImageUploadSlot, listPlacementInputs, placeUploadedImages } from '../nodes/controls/referenceList'
 
 export type ReferenceFillOrigin =
@@ -299,14 +300,14 @@ export function findOrphanArrayReferences(
           // 标 edge 来源 → 必有真实边（构造性应恒真；脏快照则如实报）。
           const hasEdge = edgeList.some((e) => e.source === (fill.origin as { sourceNodeId: string }).sourceNodeId && e.target === node.id)
           if (!hasEdge) {
-            out.push({ where: `「${node.title || node.id}」`, field: `数组参考槽 ${slot.label}`, expected: '有对应已提交边', actual: '显示出边参考但无边' })
+            out.push({ where: `「${node.title || node.id}」`, field: `${ARRAY_REFERENCE_SLOT_FIELD_PREFIX}${slot.label}`, expected: '有对应已提交边', actual: '显示出边参考但无边' })
           }
           continue
         }
         // 标 upload 来源、但 URL 其实是画布内某节点的产物 → 本该建边的孤儿（meta-only 残留）。
         const sourceId = fill.url ? sourceByUrl.get(fill.url) : undefined
         if (sourceId && sourceId !== node.id) {
-          out.push({ where: `「${node.title || node.id}」`, field: `数组参考槽 ${slot.label}`, expected: '画布内来源应建成有序边', actual: 'meta-only 残留（无边有图）' })
+          out.push({ where: `「${node.title || node.id}」`, field: `${ARRAY_REFERENCE_SLOT_FIELD_PREFIX}${slot.label}`, expected: '画布内来源应建成有序边', actual: 'meta-only 残留（无边有图）' })
         }
       }
     }

@@ -36,6 +36,7 @@ import type { MediaDimensions } from '../generationCanvas/nodes/nodeSizing'
 import type { HeldNodeOutcome } from '../generationCanvas/store/nodeRunOutcome'
 import { findAnchorNode, findShotNode } from '../creation/storyboard/exec/storyboardNodeBinding'
 import { stableShotId, type PlanAnchor, type PlanShot } from '../generationCanvas/agent/storyboardPlan'
+import { modelText } from '../ai/systemPrompt/modelText'
 
 /**
  * 没出片的一镜此刻在节点上该挂的运行状态（主进程 `MaterializeShotGenerationWire` 的渲染半，判定在主进程那一份）。
@@ -381,7 +382,7 @@ export function attachShotResult(payload: AttachShotResultPayload): AttachShotRe
   const url = typeof result.url === 'string' ? result.url : ''
   // 只对**有 url 的媒体结果**强制本地协议（文本结果无 url，直接放行）。
   if (url && !url.startsWith('nomi-local://')) {
-    throw new Error(`production.attach-shot-result 拒绝非本地 result.url（必须 nomi-local://，原始 CDN 存 providerUrl）：${url.slice(0, 80)}`)
+    throw new Error(modelText`production.attach-shot-result 拒绝非本地 result.url（必须 nomi-local://，原始 CDN 存 providerUrl）：${url.slice(0, 80)}`)
   }
   interruptPendingCanvasWrite()
   const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)

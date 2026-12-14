@@ -26,13 +26,7 @@ import {
   renderPriceAndCautionsSection,
   renderPromptsSection,
 } from './model-detail-sections.mjs'
-import {
-  liteYoutubeHeadTags,
-  phonebarObserverJs,
-  renderHeroWorkFigure,
-  renderWorksWallSection,
-  xEmbedObserverJs,
-} from './model-embeds.mjs'
+import { phonebarObserverJs, renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
 import { libraryCss } from './styles.mjs'
 import { selectWorksForLocale } from './works.mjs'
 
@@ -204,7 +198,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
 }
 
 export function renderModelDetail(locale, runtimeFacts, data, model, options = {}) {
-  const { worksDir, pricingMap = MODEL_PRICING_BY_SLUG } = options
+  const { worksDir, clipsDir, pricingMap = MODEL_PRICING_BY_SLUG } = options
   const isZh = locale === 'zh-CN'
   const content = contentByLocale[locale]
   const copy = copyFor(locale)
@@ -220,7 +214,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     { name, path: libraryPaths.model(model.slug) },
   ]
 
-  const worksSelection = selectWorksForLocale(model.slug, locale, worksDir)
+  const worksSelection = selectWorksForLocale(model.slug, locale, worksDir, clipsDir)
   const resolvedEvaluations = resolveModelEvaluations(editorial.evaluation, model.slug, { locale, worksDir })
   const mdSections = extractMarkdownSections(editorial.body)
   const { html: articleHtml } = renderMarkdown(editorial.body)
@@ -247,8 +241,8 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
       : `Bring your own ${keyLabel}; Nomi adds no markup`
   }
 
-  const heroFigureHtml = renderHeroWorkFigure(worksSelection.hero, locale)
-  const worksWallHtml = renderWorksWallSection(worksSelection, locale)
+  const works = renderWorksZone(worksSelection, locale)
+  const worksWallHtml = works.html
   const scoresHtml = renderScoresSection({
     model,
     editorial,
@@ -286,7 +280,6 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   })
 
   const tocItems = []
-  if (worksWallHtml) tocItems.push({ id: 'cases', label: isZh ? '大家的作品' : 'Community work' })
   if (scoresHtml) {
     const scoresHasPrice = scoresHtml.includes('data-model-scores-price')
     tocItems.push({
@@ -309,14 +302,18 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   const heroPriceAttrs = hasHeroPrice ? ` data-model-hero-price data-checked="${PRICE_CHECKED}"` : ''
   const heroLede = formatHeroLede(editorial, resolvedEvaluations, locale)
 
-  const heroHtml = `<section class="mp-hero${heroFigureHtml ? '' : ' is-text-only'}"${heroPriceAttrs} data-board="model.hero">
-  <div class="mp-hero-left" data-board="model.hero-copy">
+  // 首屏三种形态：没有片段 = 只有文字；1 条 = 文字左、片子右；2 条及以上 = 文字带（左模型名，右数字和按钮）+ 下方作品网格
+  const heroMode = { none: 'is-text-only', single: 'is-single', wall: 'is-band' }[works.mode]
+  const heroHtml = `<section class="mp-hero ${heroMode}"${heroPriceAttrs} data-board="model.hero">
+  <div class="mp-hero-copy" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
       ${renderBreadcrumbs(crumbs, locale)}
       <p class="mp-maker-line">${escapeText(makerParts.join(' · '))}</p>
     </div>
     <h1 class="mp-h1">${escapeText(name)}</h1>
     <p class="mp-lede">${escapeText(heroLede)}</p>
+  </div>
+  <div class="mp-hero-aside">
     ${statsHtml}
     <div class="mp-actions" data-board="model.hero-actions">
       <a class="mp-pill is-primary" data-download-nomi href="#download-options">${isZh ? '免费下载 Nomi' : 'Download Nomi free'}</a>
@@ -325,8 +322,9 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     </div>
     <p class="mp-hero-note">${escapeText(heroNote)}</p>
   </div>
-  ${heroFigureHtml}
+  ${works.mode === 'single' ? worksWallHtml : ''}
 </section>`
+  const topHtml = `<div class="mp-top">\n${[heroHtml, works.mode === 'wall' ? worksWallHtml : ''].filter(Boolean).join('\n')}\n</div>`
 
   const bottomBandHtml = renderBottomBandAndSources({
     model,
@@ -341,14 +339,11 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   })
 
   const main = `<div class="mp-shell">
-${[heroHtml, tocHtml, worksWallHtml, scoresHtml, promptsHtml, priceSectionHtml, faqHtml, detailsHtml].filter(Boolean).join('\n')}
+${[topHtml, tocHtml, scoresHtml, promptsHtml, priceSectionHtml, faqHtml, detailsHtml].filter(Boolean).join('\n')}
 </div>
 ${bottomBandHtml}`
 
-  const hasYoutube = worksSelection.items.some((w) => w.platform === 'youtube')
-  const hasX = worksSelection.items.some((w) => w.platform === 'x')
-  const extraHead = hasYoutube ? liteYoutubeHeadTags() : ''
-  const extraScripts = [phonebarObserverJs(), ...(hasX ? [xEmbedObserverJs()] : [])]
+  const extraScripts = [phonebarObserverJs(), ...(works.mode === 'none' ? [] : [worksWallClientJs()])]
 
   const canonical = `${runtimeFacts.siteUrl}${path}`
   const article = {
@@ -392,7 +387,6 @@ ${bottomBandHtml}`
     css: libraryCss(),
     main,
     alternateHref: localizedPath(otherLocale(locale), libraryPaths.model(model.slug)),
-    extraHead,
     extraScripts,
   })
 }

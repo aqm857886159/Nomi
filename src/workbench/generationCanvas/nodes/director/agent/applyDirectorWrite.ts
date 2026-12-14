@@ -33,6 +33,7 @@ import { summarizeDirectorShots } from '../model/directorShotSummaries'
 import type { DirectorProject } from '../model/directorTypes'
 import { DIRECTOR_COMPILED_SCENE_ID, fingerprintDirectorProject, overlayDirectorProject, readDirectorCompiledBase, type DirectorCompiledBase } from '../model/planOverrides'
 import { readDirectorPatchNotes, recordDirectorPatchNote, type DirectorPatchNotes } from '../model/directorPatchNotes'
+import { modelText } from '../../../../ai/systemPrompt/modelText'
 
 type Issue = { kind: string; message: string; time?: number; ref?: string }
 type Cut = { shot: string | null; start: number; end: number; shotSize: string | null; move: string }
@@ -88,7 +89,7 @@ function missingActionNotes(plan: DirectorPlan, issues: readonly DirectorCompile
     if (issue.kind !== 'missing_asset' || !issue.actorId || !issue.assetId) continue
     const actor = plan.actors.find((candidate) => candidate.id === issue.actorId)
     const action = plan.blocking.find((item) => item.actor === issue.actorId && item.action === issue.assetId)
-    const window = action ? `${action.window[0]}–${action.window[1]} 秒` : ''
+    const window = action ? modelText`${action.window[0]}–${action.window[1]} 秒` : ''
     const note = `${actor?.desc ?? issue.actorId}${window ? ` ${window}` : ''}：${issue.assetId.replace(/_/g, ' ')}`
     if (!notes.includes(note)) notes.push(note)
   }

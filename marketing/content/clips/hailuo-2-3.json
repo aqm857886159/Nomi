@@ -1,0 +1,35 @@
+{
+  "slug": "hailuo-2-3",
+  "clips": [
+    {
+      "id": "bili-bv1lkybbpexj-93",
+      "workUrl": "https://www.bilibili.com/video/BV1LkybBpEXJ",
+      "start": 93.5,
+      "end": 101.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 1976085,
+      "sha256": "fbd924f06899405a44793cc73027ece812ca4d31f38ced81eb80baf10acd3a90",
+      "posterSha256": "4a6b4a7660d54281356135d43c05bc0f825bc71eb459b251afac8c5ec2a3a6a0",
+      "previewBytes": 220709,
+      "previewSha256": "a242092bad6ce58e2273bca7e055867364500f8122c0220f8c8d7c53279ef07d",
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
+    }
+  ]
+}

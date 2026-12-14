@@ -163,7 +163,7 @@ it('B2: retrying a failed card while its batch is paused does not resubmit it wh
 })
 
 import { generationFailureActions } from '../../observability/generationFailureActions'
-import { planOfWaves } from './generationScopeTestPlans'
+import { planOfWaves } from './generationScopeTestPlans.testkit'
 it.each(['success', 'error', 'unknown'] as const)('in-flight refusal: the original late %s outcome clears or replaces the refusal card', async ending => {
   await session.open('project-a')
   const node = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'Original task' })
