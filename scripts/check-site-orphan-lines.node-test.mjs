@@ -4,7 +4,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { isListedOnly, probeOrphanLines, UNBALANCED_TEXT_SELECTOR } from './lib/orphanLineProbe.mjs'
-import { applyAllowlist, judgeAllowlistGrowth, measureSite, validateAllowlist } from './check-site-orphan-lines.mjs'
+import { applyAllowlist, judgeAllowlistGrowth, loadAllowlist, measureSite, orphanKey, validateAllowlist } from './check-site-orphan-lines.mjs'
 
 const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../marketing')
 const real = (hits) => hits.filter((hit) => !isListedOnly(hit))
@@ -62,18 +62,63 @@ test('流式中的模型输出不量（名单 src/design/unbalancedText.json）�
   }, /不平衡」名单/)
 })
 
-test('白名单：没有对应违例的条目判过期', () => {
-  assert.deepEqual(applyAllowlist([], { 'a|1|p.x|y': '理由理由理由理由理由理由' }).stale, ['a|1|p.x|y'])
+const WHY = '文档表格的窄栏：列宽由旁边的长列决定，换行规则救不了'
+const CELL = { page: '/skills/a.html', width: 1440, tag: 'td', className: '', lastLine: '级）' }
+
+test('白名单键：只取页面、宽度和标签.类名，空类名也保留点号', () => {
+  assert.equal(orphanKey(CELL), '/skills/a.html|1440|td.')
+  assert.equal(orphanKey({ ...CELL, tag: 'th', className: 'x' }), '/skills/a.html|1440|th.x')
 })
 
-const WHY = '文档表格的窄栏：列宽由旁边的长列决定，换行规则救不了'
+test('白名单：没有对应违例的条目判过期', () => {
+  assert.deepEqual(applyAllowlist([], { '/skills/a.html|1440|td.': WHY }).stale, ['/skills/a.html|1440|td.'])
+})
+
+test('白名单：表格改末行、多个单元格共用同一个键，均不误报违例或过期', () => {
+  const heading = { ...CELL, tag: 'th', className: 'x', lastLine: 'card' }
+  const entries = { '/skills/a.html|1440|td.': WHY, '/skills/a.html|1440|th.x': WHY }
+  const edited = [{ ...CELL, lastLine: '版）' }, { ...heading, lastLine: 'edit' }]
+  for (const hits of [[CELL, heading], edited, [CELL, heading, ...edited]]) {
+    assert.deepEqual(applyAllowlist(hits, entries), { violations: [], stale: [] })
+  }
+})
+
+test('白名单：正文、列表和不同页面、宽度、标签或类名的单元格逐条判红，同键违例也不合并', () => {
+  const leaks = [
+    { ...CELL, tag: 'p' },
+    { ...CELL, tag: 'li' },
+    { ...CELL, page: '/en/skills/a.html' },
+    { ...CELL, width: 390 },
+    { ...CELL, tag: 'th' },
+    { ...CELL, className: 'x' },
+    { ...CELL, className: 'x', lastLine: '字' },
+  ]
+  assert.deepEqual(applyAllowlist([CELL, ...leaks], { '/skills/a.html|1440|td.': WHY }), { violations: leaks, stale: [] })
+})
+
 test('反例 3：「全部写进白名单」走不通——正文段落、列表项进白名单就红', () => {
-  assert.throws(() => validateAllowlist({ '/models/minimax-h3.html|390|p.|头」。': WHY }), /只收表格单元格/)
-  assert.throws(() => validateAllowlist({ '/skills/a.html|1440|li.|的。': WHY }), /只收表格单元格/)
+  assert.throws(() => validateAllowlist({ '/models/minimax-h3.html|390|p.': WHY }), /只收表格单元格/)
+  assert.throws(() => validateAllowlist({ '/skills/a.html|1440|li.': WHY }), /只收表格单元格/)
+})
+
+test('白名单：拒绝带末行的旧键、缺段或格式错误的键和过短的理由', () => {
+  for (const key of [
+    '/skills/a.html|1440|td.|级）', '/docs/b.html|390|th.x|card', '/docs/b.html|390|th.x|',
+    '|390|td.', '/a.html||td.', '/a.html|390px|td.', '/a.html|0|td.', '/a.html|390', '/a.html|390|td',
+  ]) {
+    assert.throws(() => validateAllowlist({ [key]: WHY }), /键格式/, key)
+  }
+  assert.throws(() => validateAllowlist({ '/a.html|390|td.': '太短' }), /缺理由/)
 })
 
 test('正例 3：表格单元格带理由可以进白名单', () => {
-  assert.doesNotThrow(() => validateAllowlist({ '/skills/a.html|1440|td.|级）': WHY, '/docs/b.html|390|th.x|card': WHY }))
+  assert.doesNotThrow(() => validateAllowlist({ '/skills/a.html|1440|td.': WHY, '/docs/b.html|390|th.x': WHY }))
+})
+
+test('官网真实白名单：迁移后保留七个不同的三段键', () => {
+  const keys = Object.keys(loadAllowlist())
+  assert.equal(keys.length, 7)
+  for (const key of keys) assert.equal(key.split('|').length, 3, key)
 })
 
 test('白名单只减不增：比 merge-base 多一条就红；持平、减少、首发不红；拿不到 merge-base 且非空就红', () => {
