@@ -35,7 +35,7 @@ fs.writeFileSync(path.join(projDir, 'assets', 'imported', 'good.png'), Buffer.fr
 const RED_DOT = `nomi-local://asset/${projectId}/assets/imported/good.png`
 const videoFileName = 'drone-reference.mp4'
 const videoFilePath = path.join(projDir, 'assets', 'imported', videoFileName)
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const encodedVideo = spawnSync(ffmpegPath, [
   '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=320x180:rate=12',
   '-c:v', 'libx264', '-pix_fmt', 'yuv420p', videoFilePath,

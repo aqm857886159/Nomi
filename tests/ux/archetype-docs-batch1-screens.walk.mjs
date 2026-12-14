@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expect, expectHidden, expectVisible, screenshotSettled } from './_assert.mjs'
 import { closeModeMenu, modeName, openModeMenu, pickModeByName, readModeCell } from './_modeMenu.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -72,7 +72,7 @@ let win
 function writeSourceVideo(directory) {
   fs.mkdirSync(directory, { recursive: true })
   const target = path.join(directory, 'source.mp4')
-  if (!fs.existsSync(target)) execFileSync(ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=1280x720:r=24:d=5', '-pix_fmt', 'yuv420p', '-y', target], { stdio: 'pipe' })
+  if (!fs.existsSync(target)) execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=1280x720:r=24:d=5', '-pix_fmt', 'yuv420p', '-y', target], { stdio: 'pipe' })
   return target
 }
 

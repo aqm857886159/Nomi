@@ -19,7 +19,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { expect, expectHittable, expectOverlayReachable, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { findCanvasBlankPoint, findNodeHitPoint, CANVAS_STAGE_SELECTOR } from './_canvasHit.mjs'
@@ -43,7 +43,7 @@ const fixture = createCanvasPerformanceFixture({ projectsDir: path.join(temp, 'p
 const mediaDir = path.join(fixture.projectRoot, 'assets', 'imported')
 fs.mkdirSync(mediaDir, { recursive: true })
 const frame = path.join(mediaDir, 'frame.png')
-execFileSync(ffmpeg.path, ['-y', '-ss', '00:00:05', '-i', assets.get('video-4k-hevc-10bit').file, '-frames:v', '1', frame], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-ss', '00:00:05', '-i', assets.get('video-4k-hevc-10bit').file, '-frames:v', '1', frame], { stdio: 'pipe' })
 if (fs.statSync(frame).size < assets.get('image-4k-png').spec.minBytes) throw new Error('抽帧过小，多半黑帧')
 const frameUrl = `nomi-local://asset/${PROJECT_ID}/assets/imported/frame.png`
 const frameResult = { id: 'frame-r1', type: 'image', url: frameUrl, thumbnailUrl: frameUrl, createdAt: 1 }

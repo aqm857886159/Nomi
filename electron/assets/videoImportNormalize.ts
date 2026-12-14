@@ -35,11 +35,9 @@ import { playableVideoCodecs } from "./videoPlaybackSupport";
 const PLAYABLE_CONTAINER_EXTS = new Set(["mp4", "m4v", "mov", "webm", "ogg", "ogv"]);
 const PLAYABLE_AUDIO_CODECS = new Set(["aac", "mp3", "opus", "vorbis", "flac"]);
 
-// 只换容器时，哪些流能原样进 MP4、进去以后 Chromium 还放得了（2026-10-27，打包 ffmpeg 的 MP4 封装器实测 + 源码）：
+// 只换容器时，哪些流能原样进 MP4、进去以后 Chromium 还放得了：
 // · 视频：VP8 进不了 MP4（封装器直接拒）；H.264 / HEVC / VP9 / AV1 能进，前提是本机能放这个 codec。
-// · 音频：FLAC 进 MP4 要 `-strict -2`；Vorbis 换得进，但 Chromium 的 MP4 路径不保证认；
-//   Opus 在 macOS arm64 包（ffmpeg 4.4）里放行，在 Windows / Linux / Intel Mac 包（ffmpeg 4.1，movenc.c 的 mov_init）
-//   里同样要 `-strict -2`——Windows 恰是最常需要转码的平台，所以按保守的转 AAC（音频转码只花几秒）。
+// · 音频：为保证 Chromium 跨平台播放 MP4，只原样拷贝 AAC 和 MP3，Opus 等其他音轨统一转 AAC。
 // 不在集合里的：视频走整段重编码，音频转 AAC。不加 profile / 像素格式判据。
 const MP4_COPY_VIDEO_CODECS = new Set(["h264", "hevc", "vp9", "av1"]);
 const MP4_COPY_AUDIO_CODECS = new Set(["aac", "mp3"]);

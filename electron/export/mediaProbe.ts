@@ -35,7 +35,7 @@ export type BoundedProcessOptions = {
   /**
    * stderr 超过 maxStderrBytes 时怎么办。
    * · 省略 / `limit`：当成失控，杀掉（`output_limit`）。探测、解码校验这类短命令的护栏，行为不变。
-   * · `tail`：长跑进程的 stderr 是进度流，量随时长线性涨（打包 ffmpeg 4.4 的 `-progress` 约 470 字节/秒，
+   * · `tail`：长跑进程的 stderr 是进度流，量随时长线性涨（ffmpeg-static b6.1.1 的 `-progress` 若按 470 字节/秒算，
    *   128 KB 撑不过 5 分钟）。只留最后 maxStderrBytes 字节做错误信息，**不因输出量杀进程**；
    *   进度照常交给解析器，超时、取消、stdout 上限照旧。
    */

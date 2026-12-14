@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
 import { collapseAgentPanel } from './_shell.mjs'
@@ -155,7 +155,7 @@ export async function runTextTaskEntries(win, { report, snap, protocol = 'openai
 export function makeTwoShotVideo(dir) {
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, 'two-shots.mp4')
-  execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', 'color=c=red:s=320x180:d=2', '-f', 'lavfi', '-i', 'color=c=blue:s=320x180:d=2',
+  execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'color=c=red:s=320x180:d=2', '-f', 'lavfi', '-i', 'color=c=blue:s=320x180:d=2',
     '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]', '-pix_fmt', 'yuv420p', file], { stdio: 'pipe' })
   return file
 }

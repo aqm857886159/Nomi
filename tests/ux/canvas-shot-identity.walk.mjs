@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect } from './_assert.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
@@ -19,8 +19,8 @@ const assetsDir = path.join(projectRoot, 'assets/generated')
 const output = path.resolve('tests/ux/shots/canvas-shot-identity')
 for (const directory of [assetsDir, path.join(projectRoot, '.nomi'), output]) fs.mkdirSync(directory, { recursive: true })
 const media = requireRealMediaAssets(['video-4k-hevc-10bit']).assets.get('video-4k-hevc-10bit')
-execFileSync(ffmpeg.path, ['-y', '-ss', '00:00:05', '-i', media.file, '-frames:v', '1', '-vf', 'scale=960:540', path.join(assetsDir, 'frame.png')], { stdio: 'pipe' })
-execFileSync(ffmpeg.path, ['-y', '-ss', '00:00:05', '-i', media.file, '-t', '2', '-an', '-vf', 'scale=960:540', '-c:v', 'libx264', path.join(assetsDir, 'video.mp4')], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-ss', '00:00:05', '-i', media.file, '-frames:v', '1', '-vf', 'scale=960:540', path.join(assetsDir, 'frame.png')], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-ss', '00:00:05', '-i', media.file, '-t', '2', '-an', '-vf', 'scale=960:540', '-c:v', 'libx264', path.join(assetsDir, 'video.mp4')], { stdio: 'pipe' })
 const node = (id, kind, x, y, meta = {}) => ({ id, kind, title: id, categoryId: 'shots', shotIndex: 1,
   position: { x, y }, size: { width: 280, height: 220 }, status: 'success', meta,
   result: { id: `${id}-result`, type: kind, url: `nomi-local://asset/${projectId}/assets/generated/${kind === 'video' ? 'video.mp4' : 'frame.png'}`, createdAt: 1 },

@@ -22,7 +22,7 @@ for (const directory of [userDataDir, settingsDir, projectsDir, capabilityDir]) 
   fs.mkdirSync(directory, { recursive: true })
 }
 
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 
 function encodeStill(output, color, boxColor, boxX) {
   const filter = `color=c=${color}:s=640x360,drawbox=x=${boxX}:y=70:w=180:h=220:color=${boxColor}:t=fill`

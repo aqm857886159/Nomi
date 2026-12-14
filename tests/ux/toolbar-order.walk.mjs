@@ -40,7 +40,7 @@ fs.writeFileSync(path.join(genDir, 'img.svg'), IMAGE_SVG)
 const IMAGE_URL = `nomi-local://asset/${encodeURIComponent(projectId)}/assets/generated/img.svg`
 
 // 视频夹具（真 h264 mp4）
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const mp4Path = path.join(genDir, 'clip.mp4')
 const enc = spawnSync(ffmpegPath, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=320x240:rate=12', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4Path], { timeout: 120_000 })
 if (enc.status !== 0) throw new Error('mp4 夹具失败')
