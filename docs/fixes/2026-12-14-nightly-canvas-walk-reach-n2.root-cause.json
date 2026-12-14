@@ -1,0 +1,140 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-nightly-canvas-walk-reach-n2",
+  "problem_type": "夜间画布走查在点击前未确认控件可达，切屏时遗漏视图选项和新手引导",
+  "symptom": "参考图添加被时间轴拦截，文本正文被 Agent 面板遮挡，参数栏或导演台入口可能点不到。功能地图从视图选项切到素材页时，素材抽屉未能保持打开。",
+  "direct_cause": "参考图步骤对已可见的单节点也执行全览，放大后添加按钮落到时间轴上。其余步骤直接点击尚未移入可操作区域的目标。goto 清场遗漏视图选项和早先启动的新手引导，后者会在后续导航期间自动切换工作区。",
+  "class_root": "走查编排把节点已落盘或控件已挂载当作鼠标能点到目标的依据，漏用了现有的边缘提示、命中检测和浮层关闭入口。",
+  "affected_population": [
+    "运行这些画布走查、演练和共用步骤的维护者，尤其是单节点全览、连续加卡或跨功能导航时。"
+  ],
+  "scope_paths": [
+    "tests/ux/_referenceDeadLinkSteps.mjs",
+    "tests/ux/archetype-batch1-samples.walk.mjs",
+    "tests/ux/director-electron.walk.mjs",
+    "tests/ux/_textTasksSteps.mjs",
+    "tests/ux/_shell.mjs"
+  ],
+  "entry_points": [
+    "添加参考图并生成，第二轮增加节点后再次生成。",
+    "从节点打开参数面板或进入导演台，新增文本节点后输入正文。",
+    "功能地图先启动 tour，再经 apimart-connect、creation、view-options 进入 assets。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "画布裁剪、边缘提示、节点选中和切屏清场均由仓内组件与走查助手定义。",
+  "invariants": [
+    "可见的新参考节点保留当前视角。节点不可见时优先点击边缘提示，无提示才全览，视口稳定后按需选中。",
+    "添加参考图、生成、打开参数面板和进入导演台前检查实际按钮命中，仍须完成原有点击和结果断言。",
+    "添加文本节点前收起 Agent 面板，必要时平移画布，实际点击正文并写入文本。",
+    "切换功能前结束仍在运行的引导，关闭已打开的视图选项。未打开时不触发开关，进入素材页仍须验证抽屉可见。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "tests/ux",
+    "tests": [
+      "tests/ux/reference-dead-link.walk.mjs",
+      "tests/ux/reference-dead-link-real.rehearsal.walk.mjs",
+      "tests/ux/archetype-batch1-samples.walk.mjs",
+      "tests/ux/director-electron.walk.mjs",
+      "tests/ux/text-tasks-pi-ai.rehearsal.walk.mjs",
+      "tests/ux/verify-features.walk.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "useCanvasEditingFit"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "symbol": "useCanvasEditingFit"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+      "symbol": "revealEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlow.css",
+      "symbol": "generation-canvas-react-flow"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_generateReach.mjs",
+      "symbol": "bringButtonIntoReach"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_canvasHit.mjs",
+      "symbol": "panCanvasUntilInside"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_referenceDeadLinkSteps.mjs",
+      "symbol": "runReferenceDeadLinkJourney"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/archetype-batch1-samples.walk.mjs",
+      "symbol": "panelText"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/director-electron.walk.mjs",
+      "symbol": "openButton"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_textTasksSteps.mjs",
+      "symbol": "addTextNode"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_shell.mjs",
+      "symbol": "dismissBlockingSurfaces"
+    }
+  ],
+  "door_reduction": {
+    "before": 11,
+    "after": 11,
+    "why_not": "画布宿主、取景钩子、视口计算与裁剪样式各有职责。走查沿用按钮命中和平移助手，四条业务路径各自验证不同结果，切屏统一清场。本次仅适配测试，生产入口零增删，保留 #1914 的 overflow: clip !important 和原视口移动约定。"
+  },
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "one_off",
+    "reason": "一次性修正这批脚本预设的全览、直接点击和切屏顺序。用户入口不执行这些测试步骤，已有走查助手可复用。手动全览后的同卡遮挡另行跟踪。",
+    "same_class_scan": [
+      "检索 runReferenceDeadLinkJourney 和 addReferenceNode，核实本机走查、演练及付费脚本共用步骤，A、B 两轮都经过 generateOnce。",
+      "对照 archetype-batch1-samples 的 send 与 panelText，核对 director-node-open 和 _generateReach.mjs 对按钮中心命中、全览和平移的处理。",
+      "检索 addTextNode 与 runTextTaskEntries，扩写和选区改写共用正文入口，提示词翻译前已有收起 Agent 面板的步骤。",
+      "只用 closeCanvasViewOptions 时，单独执行 view-options → assets 通过，完整功能地图两次停在 assets，截图显示引导仍在自动播放。对照 verifyFeatures.mjs、fullcheck/explore.mjs 的 endTour 和 journeyTourStore.ts 的工作区切换，在 dismissBlockingSurfaces 中补齐退出引导步骤。"
+    ]
+  },
+  "regression_tests": [
+    "tests/ux/reference-dead-link.walk.mjs",
+    "tests/ux/reference-dead-link-real.rehearsal.walk.mjs",
+    "tests/ux/archetype-batch1-samples.walk.mjs",
+    "tests/ux/director-electron.walk.mjs",
+    "tests/ux/text-tasks-pi-ai.rehearsal.walk.mjs",
+    "tests/ux/verify-features.walk.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "在原走查步骤内替换点击前的准备动作，无生产路径退役。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "复用仓内走查助手，未变更第三方依赖或版本。",
+    "exit_criteria": []
+  },
+  "migration": "仅测试走查脚本与门岗合同调整，不改变生产逻辑，无需数据或配置迁移。",
+  "residual_risks": [
+    "本地未验证 Linux 和 Windows CI 全量夜间走查。2027-01-13 复查六条走查的 CI 结果，同类失败再现则重开调查。",
+    "第 6b 项 comfy-workflow-feedback.walk.mjs 中 WorkflowGraphCanvas 菜单自行卸载，以及手动 Fit 后同卡生成框遮挡恢复（useSelectionComposerPan），均另由生产 PR 跟踪，本次测试改动不涵盖这两项。"
+  ]
+}
