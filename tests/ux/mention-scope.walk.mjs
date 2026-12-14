@@ -38,7 +38,7 @@ async function snap(win, name) {
 }
 
 // 两张真图当素材（不同颜色，肉眼能分辨谁是谁）
-const FF = require('@ffmpeg-installer/ffmpeg').path
+const FF = require('ffmpeg-static')
 const pics = []
 for (const [name, color] of [['ref-red', 'red'], ['ref-blue', 'blue']]) {
   const out = path.join(tmpDir, `${name}.png`)

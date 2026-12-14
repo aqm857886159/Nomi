@@ -20,13 +20,13 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //     缺素材即红，不退回合成素材。
 //
 // 用法：
-//   export NOMI_REAL_MEDIA_DIR="/Users/aoqimin/Desktop/视频/"
+//   export NOMI_REAL_MEDIA_DIR="$HOME/Desktop/视频/"
 //   pnpm run build && node tests/ux/canvas-drop-at-cursor.walk.mjs [zh-CN|en] [label]
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { expect, screenshotSettled } from './_assert.mjs'
 import { CANVAS_PANE_SELECTOR, CANVAS_STAGE_SELECTOR, CANVAS_VIEWPORT_TOLERANCE, followArrivalHint } from './_canvasHit.mjs'
@@ -48,7 +48,7 @@ const derivedSpec = assets.get('image-4k-png').spec
 const mediaTmp = makeTempDir('canvas-drop-at-cursor-media-')
 const frames = [['frame-a.png', '00:00:05'], ['frame-b.png', '00:00:40']].map(([name, at]) => {
   const file = path.join(mediaTmp, name)
-  execFileSync(ffmpeg.path, ['-y', '-ss', at, '-i', sourceVideo, '-frames:v', '1', file], { stdio: 'pipe' })
+  execFileSync(ffmpegPath, ['-y', '-ss', at, '-i', sourceVideo, '-frames:v', '1', file], { stdio: 'pipe' })
   const bytes = fs.statSync(file).size
   if (bytes < derivedSpec.minBytes) {
     throw new Error(`抽出来的帧 ${name} 只有 ${bytes} 字节，登记表 image-4k-png 要求 ≥${derivedSpec.minBytes}——多半抽到黑帧`)

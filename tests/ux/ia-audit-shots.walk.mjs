@@ -35,7 +35,7 @@ const note = (name, detail = '') => { results.push({ name, detail }); console.lo
 // —— 夹具：一张真 png + 一段真 mp4，喂给「最近项目 / 画布 / 时间轴」，全程零额度 ——
 // ESM 里没有 require：Node 24 见到 `require` + top-level await 会以 ERR_AMBIGUOUS_MODULE_SYNTAX
 // 直接拒绝加载整个文件（这条走查因此在本机一行都跑不起来）。createRequire 是 .mjs 里的正解。
-const ffmpegPath = createRequire(import.meta.url)('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = createRequire(import.meta.url)('ffmpeg-static')
 function ff(args, label) {
   const run = spawnSync(ffmpegPath, ['-v', 'error', '-y', ...args], { timeout: 120_000 })
   if (run.status !== 0) throw new Error(`${label} 夹具编码失败: ${run.stderr?.toString().slice(-400)}`)

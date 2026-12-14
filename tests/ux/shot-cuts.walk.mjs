@@ -35,7 +35,7 @@ async function snap(win, name, clip) {
 
 // ── 造一段有 3 个硬切的测试视频（每段 2s，共 8s）
 const FIXTURE = path.join(tmpDir, 'shot-cuts-fixture.mp4')
-const FF = require('@ffmpeg-installer/ffmpeg').path
+const FF = require('ffmpeg-static')
 await new Promise((resolve, reject) => {
   const child = spawn(FF, [
     '-y', '-hide_banner', '-loglevel', 'error',

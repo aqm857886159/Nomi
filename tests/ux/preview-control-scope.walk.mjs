@@ -28,7 +28,7 @@ const projectsDir = path.join(root, 'projects')
 fs.mkdirSync(settingsDir, { recursive: true })
 fs.mkdirSync(projectsDir, { recursive: true })
 
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const stills = ['0x2E6E6B', '0xE8A33D'].map((color, i) => {
   const out = path.join(root, `still-${i}.png`)
   const run = spawnSync(ffmpegPath, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${color}:s=640x360`, '-frames:v', '1', out])

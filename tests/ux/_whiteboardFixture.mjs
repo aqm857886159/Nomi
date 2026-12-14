@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 
@@ -37,7 +37,7 @@ export function buildInlineWhiteboardProject({ repoMedia = false, frames = 1, le
   const sources = Array.from({ length: frames }, (_, index) => {
     const name = index === 0 ? 'photograph.png' : `photograph-${index}.png`
     const file = path.join(assetsDir, name)
-    execFileSync(ffmpeg.path, ['-y', '-ss', String(seconds[index % seconds.length]), '-i', assets.get(mediaId).file, '-frames:v', '1', file], { stdio: 'pipe' })
+    execFileSync(ffmpegPath, ['-y', '-ss', String(seconds[index % seconds.length]), '-i', assets.get(mediaId).file, '-frames:v', '1', file], { stdio: 'pipe' })
     const result = { id: index === 0 ? 'original' : `frame-${index}`, type: 'image', url: `nomi-local://asset/${projectId}/assets/imported/${name}`, createdAt: 1 }
     return { file, result }
   })

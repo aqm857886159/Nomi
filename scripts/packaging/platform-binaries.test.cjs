@@ -2,7 +2,11 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { auditPackagedMedia } = require('./audit-packaged-media.cjs')
+const { auditPackagedMedia, inspectFfmpegBinaryCompliance } = require('./audit-packaged-media.cjs')
+/* eslint-disable @typescript-eslint/no-require-imports -- Share the ESM temp helper and executable pins with the CommonJS audit. */
+const { cleanupTestTemp, makeTempDir } = require('../_test-temp.mjs')
+const { FFMPEG_STATIC_BINARIES } = require('../ensure-ffmpeg-binary.mjs')
+/* eslint-enable @typescript-eslint/no-require-imports */
 const { binaryFormat, isForeignBinary, packageSupportsTarget } = require('./native-binaries.cjs')
 const { prunePlatformBinaries, targetPackageName } = require('./platform-binaries.cjs')
 
@@ -32,7 +36,7 @@ function writeElf(filePath, machine) {
   fs.writeFileSync(filePath, header)
 }
 
-/** 真实的平台子包都在 package.json 里声明 os/cpu（@ffmpeg-installer/win32-x64 就是 os:[win32] cpu:[x64]）。 */
+/** 真实的平台子包都在 package.json 里声明 os/cpu（@ffprobe-installer/win32-x64 就是 os:[win32] cpu:[x64]）。 */
 function writePlatformPackage(familyPath, packageName) {
   const [platform, cpu] = packageName.split('-')
   const packagePath = path.join(familyPath, packageName)
@@ -42,15 +46,69 @@ function writePlatformPackage(familyPath, packageName) {
 }
 
 function writeTargetBinaries(rootPath, packageName, writers) {
-  for (const family of ['ffmpeg', 'ffprobe']) {
-    const packagePath = writePlatformPackage(path.join(rootPath, `@${family}-installer`), packageName)
-    writers[family](path.join(packagePath, packageName.startsWith('win32-') ? `${family}.exe` : family))
-  }
+  const ffmpeg = path.join(rootPath, 'ffmpeg-static')
+  fs.mkdirSync(ffmpeg, { recursive: true })
+  const ffprobe = writePlatformPackage(path.join(rootPath, '@ffprobe-installer'), packageName)
+  const suffix = packageName.startsWith('win32-') ? '.exe' : ''
+  writers.ffmpeg(path.join(ffmpeg, `ffmpeg${suffix}`))
+  writers.ffprobe(path.join(ffprobe, `ffprobe${suffix}`))
 }
 
 assert.equal(targetPackageName('darwin', 3), 'darwin-arm64')
 assert.equal(targetPackageName('win32', 'x64'), 'win32-x64')
 assert.throws(() => targetPackageName('darwin', 'universal'), /Unsupported packaged media target/)
+
+// A matching header and byte count must not bypass SHA-256, even on a host that cannot run the target.
+for (const [target, writeHeader] of [
+  ['win32-x64', (file) => writePe(file, 0x8664)],
+  ['darwin-x64', (file) => writeMachO(file, 0x01000007)],
+  ['darwin-arm64', (file) => writeMachO(file, 0x0100000c)],
+]) {
+  const [platform, arch] = target.split('-')
+  if (process.platform === 'win32' && platform === 'darwin') continue // Windows lacks the Mach-O executable bit.
+  const dir = makeTempDir('nomi-packaging-digest-')
+  try {
+    writeTargetBinaries(dir, target, { ffmpeg: writeHeader, ffprobe: writeHeader })
+    const { exeName, bytes } = FFMPEG_STATIC_BINARIES[target]
+    const executable = path.join(dir, 'ffmpeg-static', exeName)
+    fs.truncateSync(executable, bytes)
+    assert.throws(() => auditPackagedMedia(dir, platform, arch), /SHA-256/i, target)
+    assert.equal(fs.statSync(executable).size, bytes, 'audit must leave the rejected binary intact')
+  } finally {
+    cleanupTestTemp(dir)
+  }
+}
+
+// Exercise the same subprocess checks as the audit without downloading any platform binaries.
+if (process.platform !== 'win32') {
+  const dir = makeTempDir('nomi-packaging-ffmpeg-')
+  const executable = path.join(dir, 'ffmpeg')
+  const inspect = () => inspectFfmpegBinaryCompliance(executable, { expectedVersion: '6.1.1' })
+  function writeStub({ version = '6.1.1-tessus', flags = '--enable-gpl --enable-version3', license = 'GPL v3', status = 0 } = {}) {
+    fs.writeFileSync(executable, `#!/bin/sh
+case "$1" in
+  -version) echo 'ffmpeg version ${version}' ;;
+  -buildconf) echo '${flags}' >&2 ;;
+  -L) echo '${license}' >&2; exit ${status} ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 })
+  }
+  try {
+    writeStub()
+    assert.doesNotThrow(inspect)
+    writeStub({ version: '6.0' })
+    assert.throws(inspect, /version.*6\.1\.1/i)
+    writeStub({ flags: '--enable-nonfree' })
+    assert.throws(inspect, /--enable-nonfree/i)
+    writeStub({ license: 'Therefore it is not legally redistributable.' })
+    assert.throws(inspect, /not legally redistributable/i)
+    writeStub({ status: 2 })
+    assert.throws(inspect, /-L.*2/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
 
 // ── 判据本身 ──
 assert.equal(packageSupportsTarget({ os: ['win32'], cpu: ['x64'] }, 'win32', 'x64'), true)
@@ -73,10 +131,8 @@ assert.equal(isForeignBinary({ format: 'elf', archs: ['x64'] }, 'win32', 'x64'),
 
 // ── ffmpeg / ffprobe：按 os/cpu 删掉别的平台子包，只剩目标 ──
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-packaging-test-'))
-for (const family of ['ffmpeg', 'ffprobe']) {
-  const familyPath = path.join(root, `@${family}-installer`)
-  fs.mkdirSync(familyPath, { recursive: true })
-  for (const packageName of ['darwin-x64', 'linux-x64', 'win32-x64']) writePlatformPackage(familyPath, packageName)
+for (const packageName of ['darwin-x64', 'linux-x64', 'win32-x64']) {
+  writePlatformPackage(path.join(root, '@ffprobe-installer'), packageName)
 }
 writeTargetBinaries(root, 'darwin-arm64', {
   ffmpeg: (filePath) => writeMachO(filePath, 0x0100000c),
@@ -85,10 +141,9 @@ writeTargetBinaries(root, 'darwin-arm64', {
 
 const result = prunePlatformBinaries(root, 'darwin', 3)
 assert.equal(result.target, 'darwin-arm64')
-assert.equal(result.removed.length, 6)
-assert.ok(fs.existsSync(path.join(root, '@ffmpeg-installer', 'darwin-arm64')))
+assert.equal(result.removed.length, 3)
+assert.ok(fs.existsSync(path.join(root, 'ffmpeg-static', 'ffmpeg')))
 assert.ok(fs.existsSync(path.join(root, '@ffprobe-installer', 'darwin-arm64')))
-assert.ok(!fs.existsSync(path.join(root, '@ffmpeg-installer', 'win32-x64')))
 assert.ok(!fs.existsSync(path.join(root, '@ffprobe-installer', 'linux-x64')))
 // macOS 目标的审计要看文件的 x 位；Windows 的文件系统表达不了 x 位（chmod 只管只读），
 // 这几条在 Windows 上天然跑不成立——不是被测代码的问题。CI 的 contracts 跑在 Linux 上，照常全验。
@@ -99,13 +154,20 @@ if (process.platform === 'win32') {
   assert.equal(audit.target, 'darwin-arm64')
   assert.deepEqual(
     audit.families.ffmpeg.map(({ packageName }) => packageName),
-    ['darwin-arm64'],
+    ['ffmpeg-static'],
   )
   assert.deepEqual(
     audit.families.ffprobe.map(({ packageName }) => packageName),
     ['darwin-arm64'],
   )
   assert.equal(audit.families.ffmpeg[0].executable.format, 'mach-o')
+
+  const ffmpegPath = path.join(root, 'ffmpeg-static', 'ffmpeg')
+  writeMachO(ffmpegPath, 0x01000007)
+  assert.throws(() => auditPackagedMedia(root, 'darwin', 3), /Mach-O architecture does not match arm64/)
+  writeMachO(ffmpegPath, 0x0100000c, false)
+  assert.throws(() => auditPackagedMedia(root, 'darwin', 3), /Mach-O binary is not executable/)
+  writeMachO(ffmpegPath, 0x0100000c)
 
   fs.rmSync(path.join(root, '@ffprobe-installer', 'darwin-arm64'), { recursive: true, force: true })
   assert.throws(
@@ -128,7 +190,15 @@ writeTargetBinaries(windowsRoot, 'win32-x64', {
 })
 const windowsAudit = auditPackagedMedia(windowsRoot, 'win32', 'x64')
 assert.equal(windowsAudit.families.ffprobe[0].executable.format, 'pe')
-writePe(path.join(windowsRoot, '@ffmpeg-installer', 'win32-x64', 'ffmpeg.exe'), 0xaa64)
+assert.equal(windowsAudit.families.ffmpeg[0].executable.format, 'pe')
+const legacy = path.join(windowsRoot, '@ffmpeg-installer')
+fs.mkdirSync(legacy)
+assert.throws(() => auditPackagedMedia(windowsRoot, 'win32', 'x64'), /Legacy @ffmpeg-installer/)
+fs.rmdirSync(legacy)
+const windowsFfmpeg = path.join(windowsRoot, 'ffmpeg-static', 'ffmpeg.exe')
+fs.rmSync(windowsFfmpeg)
+assert.throws(() => auditPackagedMedia(windowsRoot, 'win32', 'x64'), /required executable is missing/)
+writePe(windowsFfmpeg, 0xaa64)
 assert.throws(() => auditPackagedMedia(windowsRoot, 'win32', 'x64'), /PE architecture does not match x64/)
 fs.rmSync(windowsRoot, { recursive: true, force: true })
 

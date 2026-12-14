@@ -780,7 +780,7 @@ await section('6-exit', async () => {
 if (!flag('no-panorama')) {
   await section('7-panorama', async () => {
     await closeDirectorIfOpen()
-    const ffmpeg = nodeRequire('@ffmpeg-installer/ffmpeg').path
+    const ffmpeg = nodeRequire('ffmpeg-static')
     const png = path.join(outDir, 'panorama-fixture.png')
     const made = spawnSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=2048x1024:rate=1', '-frames:v', '1', png], { timeout: 120_000 })
     if (made.status !== 0) throw new Error(`全景夹具编码失败：${made.stderr?.toString().slice(-300)}`)

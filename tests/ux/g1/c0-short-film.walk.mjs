@@ -5,7 +5,7 @@ import { realNomiProfile } from '../_realProfile.mjs'
 // C0: one UI journey, with either synthetic or budgeted real provider dispatch.
 import fs from 'node:fs'
 import { BUDGET_CNY } from './c0-real-budget.mjs'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import ffprobe from '@ffprobe-installer/ffprobe'
 import path from 'node:path'
 import os from 'node:os'
@@ -284,10 +284,10 @@ try {
     expect(probe.streams.some((s) => s.codec_type === 'audio')).toBe(true)
     expect(Number(probe.format.duration)).toBeGreaterThanOrEqual(60)
     expect(Number(probe.format.duration)).toBeLessThanOrEqual(120)
-    execFileSync(ffmpeg.path, ['-v', 'error', '-xerror', '-i', exportPath, '-f', 'null', '-'], { stdio: 'pipe' })
+    execFileSync(ffmpegPath, ['-v', 'error', '-xerror', '-i', exportPath, '-f', 'null', '-'], { stdio: 'pipe' })
     report.export = { path: exportPath, sha256: hash(exportPath), bytes: fs.statSync(exportPath).size, probe }
     for (const [name, at] of [['first', 0], ['middle', 32], ['last', 63]]) {
-      execFileSync(ffmpeg.path, ['-v', 'error', '-ss', String(at), '-i', exportPath, '-frames:v', '1', path.join(attemptDir, `${name}.png`)], { stdio: 'pipe' })
+      execFileSync(ffmpegPath, ['-v', 'error', '-ss', String(at), '-i', exportPath, '-frames:v', '1', path.join(attemptDir, `${name}.png`)], { stdio: 'pipe' })
     }
   })
   await step('07', '冷重启检查资产和时间轴', '同一项目八个资产和八段剪辑均保留；完整看片仍须人眼签收', async () => {

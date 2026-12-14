@@ -29,7 +29,7 @@ export const LAYER_SPLIT_FIXTURE = [
 function mediaFixture() {
   const root = makeTempDir('nomi-mcp-l2-media-')
   const videoPath = path.join(root, 'fixture.mp4')
-  execFileSync(require('@ffmpeg-installer/ffmpeg').path, [
+  execFileSync(require('ffmpeg-static'), [
     '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=teal:s=64x64:d=1',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', videoPath,
   ])

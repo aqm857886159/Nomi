@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expectVisible } from './_assert.mjs'
 import { SPEND_DIALOG, assertPaidBuildReady } from './_paidRun.mjs'
 import { createRuntimeWalk, openCanvas } from './agent-runtime-walk-support.mjs'
@@ -94,7 +94,7 @@ try {
 
   const assetDir = path.join(projectRoot, 'assets', 'imported')
   fs.mkdirSync(assetDir, { recursive: true })
-  execFileSync(ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=832x480:r=1', '-frames:v', '1', '-y', path.join(assetDir, 'first.png')], { stdio: 'pipe' })
+  execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=832x480:r=1', '-frames:v', '1', '-y', path.join(assetDir, 'first.png')], { stdio: 'pipe' })
   const frame = await store(({ url }) => {
     const state = window.__nomiCanvasStore.getState()
     const id = state.addNode({ kind: 'image', title: 'first.png', prompt: '', position: { x: -520, y: 0 }, meta: { imageWidth: 832, imageHeight: 480 } }).id

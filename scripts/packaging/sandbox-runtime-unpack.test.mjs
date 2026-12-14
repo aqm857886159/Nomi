@@ -32,7 +32,7 @@
 //
 // pnpm 布局里 `node_modules/@anthropic-ai/sandbox-runtime` 是**符号链接**，真文件躺在
 // `node_modules/.pnpm/@anthropic-ai+sandbox-runtime@<version>/node_modules/...`。
-// ffmpeg 那两条（`node_modules/@ffmpeg-installer/**` + `node_modules/.pnpm/@ffmpeg-installer+*/**`）
+// ffmpeg 那两条（`node_modules/ffmpeg-static/**` + `node_modules/.pnpm/ffmpeg-static@*/**`）
 // 是同一个理由，本测试把这条成对关系也断言住。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -103,6 +103,14 @@ const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'),
 const patterns = manifest.build.asarUnpack ?? []
 const matchers = patterns.map((pattern) => ({ pattern, test: globToRegExp(pattern) }))
 const matched = (candidate) => matchers.some((matcher) => matcher.test.test(candidate))
+
+it('ffmpeg-static executables and notices are unpacked in both layouts', () => {
+  for (const root of ['node_modules/ffmpeg-static', 'node_modules/.pnpm/ffmpeg-static@5.3.0/node_modules/ffmpeg-static']) {
+    for (const file of ['ffmpeg', 'ffmpeg.exe', 'ffmpeg.LICENSE', 'ffmpeg.exe.README']) {
+      expect(matched(`${root}/${file}`)).toBe(true)
+    }
+  }
+})
 
 describe('沙箱运行时的 vendor 二进制必须解包到 asar 外面', () => {
   it('包真的装着——测试自己先证明它在看真东西', () => {
