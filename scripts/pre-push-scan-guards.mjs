@@ -227,6 +227,7 @@ export const NOT_SOURCE_SCANS = Object.freeze({
   'tests/ux/feel-policy.test.mjs': '测 feel-nightly 的收集函数：喂 makeTempDir 建的夹具目录',
   'tests/ux/uiDriverOptions.test.mjs': '测常驻驱动启动参数：readdirSync 只拷一份点名的旧项目库夹具进 makeTempDir 建的临时根；electron-build-artifacts 是经 _launchApp 间接 import 进来的，测试里不调用',
   'evals/t-text/t-text.node-test.mjs': '测 T-text Tier 1 消融夹具：arms.mjs 的 globSync 只收集沙箱夹具共用的 A0 指令与 hooks 列表，check-board-parity.mjs 经 scorers -> pr-body-criteria 间接引入且 checkDesignCard 不调用其 readdirSync，不对仓库源码做全集断言',
+  'scripts/check-renderer-bundle-packages.test.mjs': '测渲染包组成门岗：喂测试自建的 sourcemap 对象（修前修后真实字节数），readBuildMaps 的 readdirSync 只读构建产物 dist，测试不调用、不遍历仓库源码；对真构建的判定在 CI 核心冒烟（empty 格）',
   'evals/t-text/tier2.node-test.mjs': '测 T-text Tier 2 演练与双熔断：同 t-text.node-test 经 arms.mjs 与 scorers.mjs 间接命中，只在临时沙箱夹具上判分，不对仓库源码做全集断言（单跑约 47s）',
 })
 
