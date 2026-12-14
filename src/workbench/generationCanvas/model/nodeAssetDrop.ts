@@ -6,13 +6,12 @@ import { mediaKindFromExtension } from '../../../../electron/assets/mediaTypes'
 import { isImageLikeGenerationNodeKind, isVideoLikeGenerationNodeKind } from './generationNodeKinds'
 import {
   type ArchetypeArraySlot,
-  type ArchetypeMode,
   archetypeModeArraySlots,
   collectModeInputs,
   effectiveArchetypeModeWithUpload,
   type ModeGraph,
 } from '../nodes/controls/archetypeMeta'
-import { resolveModelArchetype, variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
+import { genericReferenceLayout, nodeReferenceArm, type ReferenceLayout } from '../runner/nodeReferenceLayout'
 import { isImageUploadSlot, REFERENCE_LIST_KEY } from '../nodes/controls/referenceList'
 import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 
@@ -61,22 +60,12 @@ const DROP_KINDS: readonly AssetDropKind[] = ['image', 'video', 'audio']
 
 type NodeLike = Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>
 
-function archetypeOfNode(node: NodeLike) {
-  const m = (node.meta || {}) as Record<string, unknown>
-  return resolveModelArchetype({
-    modelKey: typeof m.modelKey === 'string' ? m.modelKey : undefined,
-    modelAlias: typeof m.modelAlias === 'string' ? m.modelAlias : undefined,
-    vendorKey: typeof m.modelVendor === 'string' ? m.modelVendor : typeof m.vendor === 'string' ? m.vendor : null,
-    meta: m,
-  }, { variant: variantRecordedInMeta(m, m.modelKey) })
-}
-
 /**
  * 摆法里收上传图的那一格（首帧 / 尾帧 / 参考图都算）：图片都住节点那一份有序参考列表（REFERENCE_LIST_KEY），
  * 按摆法落回首帧、尾帧或参考图。只有首帧 / 尾帧格的摆法（图生视频、首尾帧）也收得下一张上传图——
  * 以前只认 image_ref 格，往图生视频档案的文生节点拖一张图会被说「放不下」。
  */
-function imageListSlot(layout: ArchetypeMode): ArchetypeArraySlot | null {
+function imageListSlot(layout: ReferenceLayout): ArchetypeArraySlot | null {
   const own = archetypeModeArraySlots(layout).find((slot) => slot.accept === 'image')
   if (own) return own
   const frame = layout.slots.find((slot) => isImageUploadSlot(slot.kind))
@@ -88,13 +77,20 @@ export type NodeReferenceAddPlan = { slot: ArchetypeArraySlot | null; fits: bool
 
 /**
  * 「再放一件 kind 进这个节点」的唯一判据——落格（addAssetUrlToNode）、生成框「+」给哪几类（addableReferenceKinds）、
- * 收不收拖放都问它。方式按「放进去之后的输入」现算（effectiveArchetypeModeWithUpload → modeForInputs），不读存着的方式。
- * 无档案 → null（内置家之内供应商无关；自定义中转不套档案，vendor 门在 resolveModelArchetype）。
+ * 收不收拖放、@ 都问它。哪一臂问 nodeReferenceArm（唯一主人）：
+ * - 认得档案：方式按「放进去之后的输入」现算（effectiveArchetypeModeWithUpload → modeForInputs），不读存着的方式；
+ * - 没档案（没选模型 / 自定义中转）：通用列表格，不设上限，总放得下；
+ * - ComfyUI：只认工作流声明的参数槽 → null（列表格不收）。
  */
 export function planNodeReferenceAdd(node: NodeLike, graph: ModeGraph, kind: AssetDropKind): NodeReferenceAddPlan | null {
-  const archetype = archetypeOfNode(node)
-  if (!archetype) return null
-  const after = effectiveArchetypeModeWithUpload(archetype, node, graph, kind)
+  const arm = nodeReferenceArm(node.meta)
+  if (arm.kind === 'declared-only') return null
+  if (arm.kind === 'generic') {
+    const layout = genericReferenceLayout(node.kind)
+    const slot = kind === 'image' ? imageListSlot(layout) : archetypeModeArraySlots(layout).find((candidate) => candidate.accept === kind) ?? null
+    return { slot, fits: true }
+  }
+  const after = effectiveArchetypeModeWithUpload(arm.archetype, node, graph, kind)
   const slot = kind === 'image' ? imageListSlot(after.mode) : archetypeModeArraySlots(after.mode).find((candidate) => candidate.accept === kind) ?? null
   const fits = after.status === 'ok' && after.taken === collectModeInputs(node, graph).inputs.length + 1
   return { slot, fits }
@@ -109,7 +105,7 @@ export function addableReferenceKinds(node: NodeLike, graph: ModeGraph): AssetDr
 }
 
 /**
- * 把一件 kind 放进这个节点之后，它落哪一格（无档案 / 那个摆法没有对口的格 → []）。不给 kind 就合并三种的格
+ * 把一件 kind 放进这个节点之后，它落哪一格（ComfyUI / 那个摆法没有对口的格 → []）。不给 kind 就合并三种的格
  * （「这个节点收不收拖放」用）。判据同 planNodeReferenceAdd。
  */
 export function resolveNodeArraySlots(
