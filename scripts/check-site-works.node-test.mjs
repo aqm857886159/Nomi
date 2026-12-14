@@ -258,7 +258,8 @@ test('clips curation: a clip without curation (old case) is red; a fully-none on
     for (const key of ['ip', 'music', 'sexual', 'ui', 'celeb', 'weak']) {
       assert.ok(run({ ...base, curation: { ...GOOD_CURATION, [key]: 'hit' } }).some((m) => m.includes(`「${key}」命中`)), `${key}=hit must be red`)
     }
-    const { music: _omitted, ...partial } = GOOD_CURATION
+    const partial = { ...GOOD_CURATION }
+    delete partial.music
     assert.ok(run({ ...base, curation: partial }).some((m) => /curation\.music/.test(m)), 'missing category must be red')
   } finally {
     cleanupTestTemp(root)
