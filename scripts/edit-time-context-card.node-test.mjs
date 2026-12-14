@@ -191,3 +191,31 @@ test('工作树、分支、HEAD 和每一类登记变化都隔离，损坏缓存
   fs.writeFileSync(indexCachePath(dir), 'incomplete')
   assert.equal(readEditTimeIndexCache(dir), null)
 })
+
+test('按需读缓存与冷建选材一致，工作树中尚未提交的引用变动在下次预热更新', () => {
+  const { dir, put } = fixture()
+  const targetRel = 'src/主人.ts'
+  put(targetRel, 'export const fact = 1')
+  put('src/读者.ts', 'import { fact } from "./主人"; console.log(fact)')
+  put('docs/fixes/2026-09-01-case.root-cause.json', { scope_paths: [targetRel], class_root: '同一事实有两个主人' })
+  const fresh = ensureEditTimeIndexCache(dir)
+  const cached = readEditTimeIndexCache(dir)
+  for (const field of ['contracts', 'byContract', 'byConcept', 'readers', 'neighbours', 'stamps']) {
+    assert.deepEqual(JSON.parse(JSON.stringify(cached[field])), JSON.parse(JSON.stringify(fresh[field])))
+  }
+  const render = index => buildEditTimeContextCard({ root: dir, targetRel, exists: true, index })
+  assert.equal(render(fresh), render(cached))
+  assert.match(render(cached), /读者.ts/)
+  put('src/读者.ts', 'export const other = 1')
+  assert.doesNotMatch(render(cached), /读者.ts/)
+  assert.equal(ensureEditTimeIndexCache(dir).readers[targetRel], undefined)
+})
+
+test('最短主人锚点本身超预算时静默，不能截半个符号', () => {
+  const { put, card } = fixture()
+  const file = 'src/主人.ts'
+  const symbol = '变量'.repeat(500)
+  put(file, 'export const ' + symbol + ' = 1')
+  put('docs/fixes/2026-01-02-long.root-cause.json', { shared_boundaries: [{ path: file, symbol }] })
+  assert.equal(card(file), '')
+})

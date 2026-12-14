@@ -89,7 +89,7 @@ function revision(root) {
 export function indexCachePath(root, fingerprint = computeInputFingerprint(root)) {
   const head = revision(root)
   const id = hash(JSON.stringify([path.resolve(root), head, fingerprint]))
-  return path.join(root, '.claude/cache', 'edit-time-v2-' + id + '.json')
+  return path.join(root, '.claude/cache', 'edit-time-v3-' + id + '.jsonl')
 }
 
 const locations = rows => list(rows).map(({ path: file, symbol, kind }) =>
@@ -163,18 +163,65 @@ export function buildEditTimeIndex(root = process.cwd(), { light = false, target
   }
 }
 
+// JSON Lines. The header locates contracts and source records by byte offset.
+// Keep the public index shape identical while only decoding the records actually selected.
+const perFile = ['byConcept', 'byContract', 'readers', 'neighbours', 'stamps', 'declarations']
+function encodeIndex(index) {
+  const core = { ...index }
+  const rows = []
+  let bytes = 0
+  function append(value) {
+    const line = JSON.stringify(value) + '\n'
+    const offset = bytes
+    bytes += Buffer.byteLength(line)
+    rows.push(line)
+    return offset
+  }
+  const contracts = index.contracts.map(append)
+  delete core.contracts
+  const columns = perFile.filter(key => index[key])
+  const files = Object.create(null)
+  for (const key of columns) delete core[key]
+  for (const file of new Set(columns.flatMap(key => Object.keys(index[key])))) {
+    files[file] = append(columns.map(key => index[key][file]))
+  }
+  return JSON.stringify({ core, columns, files, contracts, bytes }) + '\n' + rows.join('')
+}
+
+function decodeIndex(buffer) {
+  const start = buffer.indexOf(10) + 1
+  const { core, columns, files, contracts, bytes } = JSON.parse(buffer.toString('utf8', 0, start))
+  if (buffer.length !== start + bytes || !Array.isArray(core.concepts) || !columns.includes('byContract')) return null
+  const read = offset => JSON.parse(buffer.toString('utf8', start + offset, buffer.indexOf(10, start + offset)))
+  const records = new Map()
+  const record = offset => {
+    if (!records.has(offset)) records.set(offset, read(offset))
+    return records.get(offset)
+  }
+  const lookup = (keys, load) => new Proxy(keys, {
+    ownKeys(target) {
+      if (Array.isArray(target)) return Reflect.ownKeys(target)
+      return Object.keys(target).filter(name => load(record(target[name])) !== undefined)
+    },
+    get(target, key) {
+      const offset = target[key]
+      if (!Object.hasOwn(target, key) || key === 'length') return offset
+      return load(record(offset))
+    },
+  })
+  core.contracts = lookup(contracts, row => row)
+  columns.forEach((key, i) => { core[key] = lookup(files, row => row[i] ?? undefined) })
+  return core
+}
+
 export function readEditTimeIndexCache(root, file = indexCachePath(root)) {
-  return safe(() => {
-    const index = JSON.parse(fs.readFileSync(file, 'utf8'))
-    return index.byConcept && index.byContract && Array.isArray(index.contracts)
-      && Array.isArray(index.concepts) && Array.isArray(index.routes) ? index : null
-  }, null)
+  return safe(() => decodeIndex(fs.readFileSync(file)), null)
 }
 
 export function writeEditTimeIndexCache(root, index, file = indexCachePath(root)) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const tmp = file + '.' + process.pid
-  fs.writeFileSync(tmp, JSON.stringify(index))
+  fs.writeFileSync(tmp, encodeIndex(index))
   fs.renameSync(tmp, file)
   return index
 }
@@ -182,7 +229,11 @@ export function writeEditTimeIndexCache(root, index, file = indexCachePath(root)
 export function ensureEditTimeIndexCache(root, options) {
   const file = indexCachePath(root)
   const hit = readEditTimeIndexCache(root, file)
-  if (hit?.stamps && JSON.stringify(hit.stamps) === JSON.stringify(sourceStamps(root))) return hit
+  if (hit?.stamps) {
+    const current = sourceStamps(root)
+    if (Object.keys(current).length === Object.keys(hit.stamps).length
+      && Object.entries(current).every(([name, stamp]) => hit.stamps[name] === stamp)) return hit
+  }
   const index = buildEditTimeIndex(root, options)
   if (file === indexCachePath(root)) writeEditTimeIndexCache(root, index, file)
   return index
