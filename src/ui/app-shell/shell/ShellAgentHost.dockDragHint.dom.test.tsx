@@ -227,9 +227,11 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
     flushSync(() => pointerOn(window, 'pointermove', { clientX: 900, clientY: 140, buttons: 1 }))
     expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
 
-    // 3) Storage write failure: setItem throws -> in-memory fallback still prevents a 2nd trigger across remount.
-    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('QuotaExceededError')
+    // 3) Storage write failure: setItem throws for hint key -> in-memory fallback still prevents a 2nd trigger across remount.
+    const origSetItem = Storage.prototype.setItem
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === DOCK_HEADER_DRAG_HINT_SEEN_KEY) throw new Error('QuotaExceededError')
+      return origSetItem.call(this, key, value)
     })
     try {
       dragHeader(header, { x: 1020, y: 68 }, { x: 900, y: 140 })
