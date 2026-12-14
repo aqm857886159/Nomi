@@ -43,4 +43,34 @@ describe('T4 automatic trajectory', () => {
     expect(isTrajectorySubmissionProps({ ...output, messages: { ...output.messages, input: 'x'.repeat(TURN_TEXT_LIMIT) } })).toBe(false)
     expect(isTrajectorySubmissionProps({ ...output, attachments: [{ type: 'image', sizeBucket: '<1MiB', bytes: [45] }] })).toBe(false)
   })
+
+  describe('closed error kind, refusal code, issue kinds and skill id (2026-12-13)', () => {
+    const failed: TrajectoryTurnInput = { ...turn, status: 'failed', errors: ['output-truncated', 'model-timeout:idle'],
+      skillKey: 'workbench.storyboard.planner',
+      tools: [{ ...turn.tools[0]!, issueKinds: ['unknown_field', 'too_few'], refusalCode: 'unknown_model' }] }
+    const builtin = ['workbench-storyboard-planner', 'brand-promo']
+
+    it('carries only closed words: error kinds, issue kinds, refusal code, built-in skill id', () => {
+      const output = projectTrajectorySubmission(failed, false, [], builtin)
+      expect(isTrajectorySubmissionProps(output)).toBe(true)
+      expect(output).toMatchObject({ outcome: 'error', errorKinds: ['output-truncated', 'model-timeout:idle'],
+        skill: 'workbench-storyboard-planner',
+        steps: [{ issueKinds: ['unknown_field', 'too_few'], refusal: 'unknown_model' }] })
+    })
+
+    it('counterexample 3: an error kind outside the closed vocabulary fails the upload shape, not only the projection', () => {
+      const output = projectTrajectorySubmission(failed, false, [], builtin)
+      expect(isTrajectorySubmissionProps({ ...output, errorKinds: ['HTTP 502 from https://x.example'] })).toBe(false)
+      expect(isTrajectorySubmissionProps({ ...output, errorKinds: ['output-truncated'] })).toBe(true)
+      expect(isTrajectorySubmissionProps({ ...output, steps: [{ ...output.steps[0], issueKinds: ['made up'] }] })).toBe(false)
+      expect(isTrajectorySubmissionProps({ ...output, steps: [{ ...output.steps[0], refusal: 'a girl in the rain' }] })).toBe(false)
+    })
+
+    it('counterexample 4: a user skill never leaves by name; it is written as custom', () => {
+      const user = projectTrajectorySubmission({ ...failed, skillKey: 'my-secret-client-pitch' }, false, [], builtin)
+      expect(user.skill).toBe('custom')
+      expect(JSON.stringify(user)).not.toContain('my-secret-client-pitch')
+      expect(projectTrajectorySubmission({ ...failed, skillKey: undefined }, false, [], builtin)).not.toHaveProperty('skill')
+    })
+  })
 })
