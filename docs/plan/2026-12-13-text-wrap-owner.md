@@ -38,7 +38,8 @@
 `text-wrap` 会继承，主人就是根上的一条默认值：
 - 应用：`tailwind.config.ts` 的 workbenchBasePlugin `addBase` 里 `body` 那条 `text-wrap: balance`；同处一条例外 `textarea, pre, code, [contenteditable]` 写 `text-wrap-style: auto`，只关平衡，保持普通换行（编辑中的文字边打边整段重排、等宽块拉匀都不对）。不写简写 `text-wrap: wrap`：简写会连「换不换行」一起改，nowrap / 截断父级里的行内 `<code>` 会折成多行。
 - 官网：`scripts/marketing/styles.mjs` 的 `body`；教程站（Starlight）在 `marketing-docs/src/styles/nomi.css` 的 `:root`。
-- 量具：`scripts/lib/orphanLineProbe.mjs`（唯一一份）。官网门岗 `scripts/check-site-orphan-lines.mjs`（并进 `check:site`），应用门岗 `tests/ux/design-lab/design-lab.orphan-lines.spec.mjs`（设计实验室每格，中英 × 默认 / 最窄）。
+- 量具：`scripts/lib/orphanLineProbe.mjs`（唯一一份，「只列表不判红」的两类 `isListedOnly` 也在这里）。官网门岗 `scripts/check-site-orphan-lines.mjs`（并进 `check:site`），应用门岗 `tests/ux/design-lab/design-lab.orphan-lines.spec.mjs`（设计实验室每格，中英 × 默认 / 最窄）。
+- 白名单：实验室没有（应用里没有换行规则救不了的结构，排不好就改文案或容器）。官网只收表格单元格（td / th），列宽由整张表的布局定；别的标签写进去门岗直接红，「全部写进白名单」走不通。现有 7 条全是技能 / 教程正文表格的窄栏。
 - 同 commit 删掉的旧写法：`nomiTheme.ts` Mantine headings 的 `textWrap`、`ProjectLibraryPage.tsx` 的 `[text-wrap:pretty]`、`styles.mjs` 三处与 `changelog-page.mjs` 一处按选择器写的 balance、`nomi.css` 标题上的 balance。
 
 ## ★3 源头无错与单源演进
@@ -55,7 +56,7 @@
 `balance` 对 ≤6 行的块做多次试排，节点标签是画布上 ×N 的文字。改前改后各跑一次画布性能场景，结果见 PR 正文；超预算就把画布节点标签排除（在节点标签上设 `text-wrap: wrap`）并写明。
 
 ## ★9 验收与回滚
-- 验收：`node --test scripts/check-site-orphan-lines.node-test.mjs`（反例：MiniMax H3 页关掉规则红、用户那句 300px 红；正例：规则开着不红、排得好的段落不红）；`node scripts/check-site-orphan-lines.mjs`；`NOMI_DESIGN_LAB_SCREEN=<屏> npx playwright test -c tests/ux/design-lab/playwright.orphan-lines.config.mjs`（CI 在 `check:design-lab` 里跑全部）。
+- 验收：`node --test scripts/check-site-orphan-lines.node-test.mjs`（反例：MiniMax H3 页关掉规则红、用户那句 300px 红、正文段落进白名单红；正例：规则开着不红、排得好的段落不红、表格单元格带理由能进白名单）；`node scripts/check-site-orphan-lines.mjs`；`NOMI_DESIGN_LAB_SCREEN=<屏> npx playwright test -c tests/ux/design-lab/playwright.orphan-lines.config.mjs`（CI 在 `check:design-lab` 里跑全部）。
 - 回滚：删根上两条声明（应用 body、官网 body）即回到修前；门岗会立刻红，需同时删门岗。
 
 ## 第 2 轮补充（移至第 2 步，本 PR 不落）：只在词边界断行（协调验收：balance 把词拆进两行）

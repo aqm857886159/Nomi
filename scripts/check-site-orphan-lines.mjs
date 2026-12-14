@@ -2,9 +2,10 @@
 // 官网短末行门岗（2026-12-13）：构建好的每一页（中英）在 1440 / 1024 / 390 三种宽度下，
 // 任何一段文字的最后一行都不许只剩 1–2 个真字（量具与判据：scripts/lib/orphanLineProbe.mjs）。
 //
-// 修法归官网生成器的基础样式（scripts/marketing/styles.mjs 的 baseCss：正文 `text-wrap: pretty`、
-// 短文本 `balance`），不逐页逐处手调。排不好的写进 `scripts/marketing/orphan-lines-allowlist.json`（带理由，只减不增；
-// 条目指不到当前的违例也判红，防止清单过期留着）。
+// 修法归官网生成器的基础样式（scripts/marketing/styles.mjs 的 body `text-wrap: balance`；教程站在 marketing-docs 的 nomi.css），
+// 不逐页逐处手调。白名单 `scripts/marketing/orphan-lines-allowlist.json` 只收表格单元格（td / th）：列宽由整张表的布局定，
+// 换行规则救不了；别的标签写进去门岗直接红（「全部写进白名单」这条路走不通）。条目必须带理由，指不到当前违例的也判红；
+// 条数只减不增（比 merge-base 上那份多就红）：有人在 td 上覆盖掉 text-wrap 再把整片表格写进来，也过不去。
 //
 // 外部请求（Google 字体等）一律拦掉：页面用本机后备字，后备字已按网页字的字宽缩放（styles.mjs 的 size-adjust），
 // 这样同一份构建在哪台机器上量都一样，不因为网络好坏时红时绿。
@@ -13,7 +14,8 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
-import { probeOrphanLines } from './lib/orphanLineProbe.mjs'
+import { isListedOnly, probeOrphanLines } from './lib/orphanLineProbe.mjs'
+import { readJsonAtRevision, resolveMergeBase } from './lib/walkthroughBaselineGuard.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const SITE_ORPHAN_WIDTHS = Object.freeze([1440, 1024, 390])
@@ -42,9 +44,6 @@ export function startStaticServer(siteDir) {
   })
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, origin: `http://127.0.0.1:${server.address().port}` })))
 }
-
-/** 量具列出但不判红的两类：短标签（布局问题）、超过 6 行的长块（Chromium 的 balance 管不到）。 */
-export const isListedOnly = (hit) => hit.shortLabel || hit.longBlock
 
 export const orphanKey = (hit) => `${hit.page}|${hit.width}|${hit.tag}.${hit.className}|${hit.lastLine}`
 
@@ -76,9 +75,40 @@ export async function measureSite({ siteDir, pages, widths = SITE_ORPHAN_WIDTHS,
   return found.sort((a, b) => orphanKey(a).localeCompare(orphanKey(b)))
 }
 
-export function loadAllowlist(file = path.join(repoRoot, 'scripts/marketing/orphan-lines-allowlist.json')) {
-  const { entries } = JSON.parse(fs.readFileSync(file, 'utf8'))
-  for (const [key, why] of Object.entries(entries)) if (typeof why !== 'string' || why.trim().length < 12) throw new Error(`短末行白名单条目缺理由：${key}`)
+const ALLOWLIST_FILE = 'scripts/marketing/orphan-lines-allowlist.json'
+
+/**
+ * 只减不增（同 #1136 的基线棘轮，git 读法复用 walkthroughBaselineGuard）：条目数不许多于 merge-base 上那份。
+ * `before` 为 undefined = merge-base 上还没有这份清单（首发），只受「只收表格单元格」约束；为 null = 拿不到 merge-base，
+ * 清单非空就红（fail-closed，同 judgeBaseUnavailable）。
+ */
+export function judgeAllowlistGrowth(now, before) {
+  if (before === undefined) return []
+  if (before === null) return now > 0 ? [`拿不到 merge-base，核对不了短末行白名单只减不增（现有 ${now} 条）：先 git fetch origin main 再跑`] : []
+  return now > before ? [`短末行白名单从 ${before} 条加到 ${now} 条（只减不增）：先修根因，别往清单里加`] : []
+}
+
+function allowlistCountAtMergeBase() {
+  const base = resolveMergeBase(repoRoot)
+  if (!base) return null
+  const atBase = readJsonAtRevision(repoRoot, base, ALLOWLIST_FILE)
+  return atBase ? Object.keys(atBase.entries ?? {}).length : undefined
+}
+
+/** 白名单能收的只有表格单元格：键的第三段是「标签.类名」。 */
+const ALLOWLIST_TAGS = new Set(['td', 'th'])
+
+export function loadAllowlist(file = path.join(repoRoot, ALLOWLIST_FILE)) {
+  return validateAllowlist(JSON.parse(fs.readFileSync(file, 'utf8')).entries)
+}
+
+/** 条目缺理由、或不是表格单元格：抛错（门岗红）。 */
+export function validateAllowlist(entries) {
+  for (const [key, why] of Object.entries(entries)) {
+    if (typeof why !== 'string' || why.trim().length < 12) throw new Error(`短末行白名单条目缺理由：${key}`)
+    const tag = (key.split('|')[2] ?? '').split('.')[0]
+    if (!ALLOWLIST_TAGS.has(tag)) throw new Error(`短末行白名单只收表格单元格（td / th），这条是 <${tag}>：${key}。修根因（styles.mjs 的 text-wrap 或页面结构），不进白名单`)
+  }
   return entries
 }
 
@@ -96,11 +126,14 @@ async function main() {
   const pages = listSitePages(siteDir)
   const found = await measureSite({ siteDir, pages })
   const listedOnly = found.filter(isListedOnly)
-  const { violations, stale } = applyAllowlist(found.filter((hit) => !isListedOnly(hit)), loadAllowlist())
+  const entries = loadAllowlist()
+  const { violations, stale } = applyAllowlist(found.filter((hit) => !isListedOnly(hit)), entries)
+  const growth = judgeAllowlistGrowth(Object.keys(entries).length, allowlistCountAtMergeBase())
   if (listedOnly.length) console.log(`  · 另列、不判红：${listedOnly.length} 处（短标签在窄格子里折行 ${listedOnly.filter((hit) => hit.shortLabel).length}，布局问题；超过 6 行的长块 ${listedOnly.filter((hit) => hit.longBlock && !hit.shortLabel).length}，引擎不平衡）`)
   for (const hit of violations) console.error(`  ✗ ${hit.page} @${hit.width}px <${hit.tag}.${hit.className}> ${hit.lines}行，末行「${hit.lastLine}」：${hit.text}`)
   for (const key of stale) console.error(`  ✗ 白名单条目已经没有对应违例，删掉它：${key}`)
-  if (violations.length || stale.length) {
+  for (const line of growth) console.error(`  ✗ ${line}`)
+  if (violations.length || stale.length || growth.length) {
     console.error(`\n❌ 官网短末行：${violations.length} 处违例、${stale.length} 条过期白名单。修法在 scripts/marketing/styles.mjs 的基础样式（text-wrap），不逐处手调。`)
     return 1
   }

@@ -3,13 +3,12 @@
 //
 // 「基线待拍板」的屏也照量：孤字与像素基线无关，没拍板的图更不该带着丑换行。
 // 修法归换行的唯一主人（tailwind.config.ts workbenchBasePlugin 里 body 的 text-wrap），不在这里放行、也不逐处手调。
-// 实在排不好的写进 `orphanLineAllowlist.json`（带理由，只减不增，条目指不到当前的违例就红）。
+// 实验室没有白名单：应用里没有官网表格窄栏那种换行规则救不了的结构，排不好就改文案或容器（「全部放行」这条路不存在）。
 // 为什么与视觉基线分开跑：本机「与 merge-base 比」那一道只认像素错误，混进非像素断言会让它整道失效（localRelative.mjs）。
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { probeOrphanLines } from '../../../scripts/lib/orphanLineProbe.mjs'
+import { isListedOnly, probeOrphanLines } from '../../../scripts/lib/orphanLineProbe.mjs'
 import { LAB_SCREEN_IDS, pendingApprovalScreens, readLabStates } from './labStates.mjs'
-import { isListedOnly, loadOrphanAllowlist, orphanKey } from './orphanLineAllowlist.mjs'
 
 // 与视觉基线同一套 GPU 后端：导演台等 WebGL 格用软件着色会卡住页面、等不到就绪（design-lab.visual.spec.mjs 同款）。
 if (process.platform === 'darwin') test.use({ launchOptions: { args: ['--use-angle=metal'] } })
@@ -20,7 +19,6 @@ const censusOut = process.env.NOMI_ORPHAN_CENSUS_OUT
 // 基线待拍板的屏没人逐格验过，个别格连就绪旗都升不起来（例：host-config 的「点了以后再说」）：
 // 那种格记为「没量到」而不是红——红留给已拍板的屏，那里升不起旗就是真坏。
 const pending = pendingApprovalScreens()
-const allowlist = loadOrphanAllowlist()
 // 普查「修前」用：把整页 text-wrap-style 压回普通换行（只动换行方式，不碰 white-space 的 nowrap/截断），复现没有换行规则时的样子（门岗正常跑不设它）。
 const neutralize = process.env.NOMI_ORPHAN_NEUTRALIZE === '1'
 
@@ -48,11 +46,11 @@ for (const screen of LAB_SCREEN_IDS) {
           }
           await page.setViewportSize(defaultSize)
         }
-        const violations = found.filter((hit) => !isListedOnly(hit) && !allowlist.has(orphanKey(hit)))
+        const violations = found.filter((hit) => !isListedOnly(hit))
         if (censusOut) fs.appendFileSync(censusOut, violations.map((hit) => JSON.stringify(hit)).join('\n') + (violations.length ? '\n' : ''))
         expect(
           violations.map((hit) => `${hit.locale}/${hit.size}(${hit.width}px) <${hit.tag}.${hit.className}> ${hit.lines}行，末行「${hit.lastLine}」：${hit.text}`),
-          `${screen}/${state.id} 有文字的末行只剩 1–2 个真字：先看是不是有组件覆盖了根上的 text-wrap（删覆盖，别逐处手调）；排不好的才写 orphanLineAllowlist.json`,
+          `${screen}/${state.id} 有文字的末行只剩 1–2 个真字：先看是不是有组件覆盖了根上的 text-wrap（删覆盖，别逐处手调）；还不行就改文案或容器（实验室没有白名单）`,
         ).toEqual([])
       })
     }

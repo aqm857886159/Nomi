@@ -6,7 +6,7 @@
 //
 // 返回项带 shortLabel（整段 ≤3 个英文词或 ≤6 个中文真字的短标签）与 longBlock（>6 行），调用方只列表、不判红。
 // 用在两处：官网构建后的页面（`scripts/check-site-orphan-lines.mjs`，三种宽度）与设计实验室每格
-// （`tests/ux/design-lab/orphanLines.census.mjs`，中英 × 默认 / 最窄）。
+// （`tests/ux/design-lab/design-lab.orphan-lines.spec.mjs`，中英 × 默认 / 最窄）。
 // 不量：PRE / CODE / KBD、可编辑区、读屏专用的 1px 块、line-clamp 截断的块（可见部分以省略号收尾）、输入框里的字。
 // `probeOrphanLines` 会被 `page.evaluate` 序列化进浏览器，所以必须自包含：不许引用模块里的任何别的名字。
 
@@ -83,3 +83,6 @@ export function probeOrphanLines() {
   }
   return out
 }
+
+/** 量具列出但不判红的两类：短标签（布局问题）、超过 6 行的长块（Chromium 的 balance 管不到）。官网与实验室两道门岗共用这一处。 */
+export const isListedOnly = (hit) => hit.shortLabel || hit.longBlock

@@ -3,8 +3,8 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { probeOrphanLines } from './lib/orphanLineProbe.mjs'
-import { applyAllowlist, isListedOnly, measureSite } from './check-site-orphan-lines.mjs'
+import { isListedOnly, probeOrphanLines } from './lib/orphanLineProbe.mjs'
+import { applyAllowlist, judgeAllowlistGrowth, measureSite, validateAllowlist } from './check-site-orphan-lines.mjs'
 
 const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../marketing')
 const real = (hits) => hits.filter((hit) => !isListedOnly(hit))
@@ -46,4 +46,23 @@ test('正例 2：同一句话、同一宽度，balance 之后不红；一段本�
 
 test('白名单：没有对应违例的条目判过期', () => {
   assert.deepEqual(applyAllowlist([], { 'a|1|p.x|y': '理由理由理由理由理由理由' }).stale, ['a|1|p.x|y'])
+})
+
+const WHY = '文档表格的窄栏：列宽由旁边的长列决定，换行规则救不了'
+test('反例 3：「全部写进白名单」走不通——正文段落、列表项进白名单就红', () => {
+  assert.throws(() => validateAllowlist({ '/models/minimax-h3.html|390|p.|头」。': WHY }), /只收表格单元格/)
+  assert.throws(() => validateAllowlist({ '/skills/a.html|1440|li.|的。': WHY }), /只收表格单元格/)
+})
+
+test('正例 3：表格单元格带理由可以进白名单', () => {
+  assert.doesNotThrow(() => validateAllowlist({ '/skills/a.html|1440|td.|级）': WHY, '/docs/b.html|390|th.x|card': WHY }))
+})
+
+test('白名单只减不增：比 merge-base 多一条就红；持平、减少、首发不红；拿不到 merge-base 且非空就红', () => {
+  assert.equal(judgeAllowlistGrowth(8, 7).length, 1)
+  assert.deepEqual(judgeAllowlistGrowth(7, 7), [])
+  assert.deepEqual(judgeAllowlistGrowth(3, 7), [])
+  assert.deepEqual(judgeAllowlistGrowth(7, undefined), [])
+  assert.equal(judgeAllowlistGrowth(7, null).length, 1)
+  assert.deepEqual(judgeAllowlistGrowth(0, null), [])
 })

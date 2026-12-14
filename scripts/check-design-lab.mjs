@@ -126,7 +126,7 @@ async function runOrphanStage() {
     child.on('close', (code) => resolve(code ?? 1))
   })
   stageClock.end()
-  if (exit !== 0) console.error('❌ 有文字的最后一行只剩 1–2 个真字：看上面每条的屏 / 状态 / 末行；根上 text-wrap 被覆盖了就删覆盖，否则按 tests/ux/design-lab/orphanLineAllowlist.json 的格式写理由。')
+  if (exit !== 0) console.error('❌ 有文字的最后一行只剩 1–2 个真字：看上面每条的屏 / 状态 / 末行；根上 text-wrap 被覆盖了就删覆盖，否则改文案或容器（实验室没有白名单）。')
   return exit
 }
 
