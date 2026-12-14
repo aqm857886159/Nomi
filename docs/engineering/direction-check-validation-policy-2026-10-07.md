@@ -21,7 +21,7 @@ owner 分散在主进程、渲染层和 generationCanvas 子树；新增写口�
 
 ## 4. 靶子独立性检查
 
-失败测试和修复均位于 validation-policy 这条交付线；没有独立评测 oracle 可替代。`scripts/validation-policy.node-test.mjs:494` 直接从概念登记读取 owner / write_api，并断言 `canvas === 'full'`，是该规则的最小特征测试。
+失败测试和修复均位于 validation-policy 这条交付线；没有独立评测 oracle 可替代。`scripts/validation-policy.node-test.mjs` 中「画布显示相关概念」用例验证 `scripts/validation-policy.mjs#classifyValidationPolicy`。它直接从概念登记读取 owner / write_api，并断言 `canvas === 'full'`，是该规则的最小特征测试。
 
 ## 5. P0：现成方案
 

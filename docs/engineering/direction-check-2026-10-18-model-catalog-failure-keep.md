@@ -28,7 +28,7 @@
 |---|---|
 | P1 新增的读目录 hook / 调用点继续在 catch 里清空 | `catalogReadFailureIsVisible.test.ts` 的扫描范围里没有它 |
 | P2 刷新事件（保存模型 / 切供应商）后碰上一次读失败，生成框整排选项消失 | 本 PR 的 `tests/ux/model-catalog-keep-on-failure.walk.mjs`（修前红、修后绿） |
-| P3 `preloadModelOptions` 的 6 个调用点里，静默 `catch { return [] }` 的（`useAgentPanelSpendConfirm.ts:170`、`useBatchPlanCost.ts:31`）在读失败时仍当「没有模型」 | `node scripts/door-map.mjs preloadModelOptions` |
+| P3 当时六个预加载调用点中，useAgentPanelSpendConfirm 和 useBatchPlanCost 可能将读失败误作空目录。前者已移除，现有 `src/workbench/generationCanvas/components/useBatchPlanCost.ts#useBatchPlanCost` 对无法解析的费用标未知 | 从 `src/config/modelCatalogCache.ts#preloadModelOptions` 反查调用点，检查失败与空目录是否分开处理 |
 
 ## 4. 靶子独立性检查
 

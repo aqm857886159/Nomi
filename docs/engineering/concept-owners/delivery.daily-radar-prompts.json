@@ -1,0 +1,27 @@
+{
+  "name": "每日开会话雷达提示与分诊依据清单",
+  "subject": "delivery.daily-radar-prompts",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/daily-radar-session.mjs",
+    "symbol": "RADARS"
+  },
+  "write_api": [
+    {
+      "path": "scripts/daily-radar-session.mjs",
+      "symbol": "RADARS"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/daily-radar-session.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/check-hook-behavior.mjs",
+    "scripts/claude-hooks/daily-radar.sh"
+  ],
+  "since": "2026-12-14",
+  "notes": "合同 docs/fixes/2026-12-14-ai-context-phase1a-hook-pointers.root-cause.json：SessionStart 每日雷达清单与供应商模型分诊提示（指向活文档 docs/engineering/daily-radars.md，不含历史计划文件指针）由 RADARS 单源维护，check-hook-behavior.mjs 复用同一清单做离线验证。"
+}

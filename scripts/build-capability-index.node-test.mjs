@@ -3,8 +3,8 @@
 //
 // 最要紧的一条是「没登记就列不出来」的红绿对照：用 laneContextFit 的真实场景——在 electron/agentLane/ 新建一个
 // 裁剪上下文的文件——证明清单里能看到 pi 的 context-compaction；把这条登记拿掉，清单里就没有了。
-// 补登记之前这条断言是红的，这就是它的价值（见 docs/research/2026-10-01-ai-collaboration-rules/report.md §3 缺的那张清单）。
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -158,7 +158,7 @@ describe('跨层架构与设计系统', () => {
     assert.match(text, /组件.*src\/design\//)
   })
 
-  test('路径表中的入口、合同和验证文件均存在，文档锚点定位到非空行', () => {
+  test('路径表中的入口、合同和验证文件均存在，文档锚点指向真实声明', () => {
     const paths = new Set()
     for (const { scope, pointer } of real.architecture) {
       assert.ok(!paths.has(scope), scope)
@@ -174,7 +174,6 @@ describe('跨层架构与设计系统', () => {
   })
 
   test('从现行地图选最具体的子系统，列出合同和验证入口，锚点与文件都可达', () => {
-    const map = fs.readFileSync(path.join(root, 'docs/ARCHITECTURE-NOW.md'), 'utf8').split('\n')
     for (const [targetRel, subsystem, owner] of [
       ['src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx', '3D 导演台工作区', 'mobileBridgeIpc.ts'],
       ['src/workbench/generationCanvas/new.tsx', '生成画布与项目保存', 'projectsIpc.ts'],
@@ -186,14 +185,79 @@ describe('跨层架构与设计系统', () => {
       ['scripts/test-focused.mjs', '测试路由', 'test-routing.json'],
     ]) {
       const result = buildCapabilityIndex({ ...real, targetRel })
-      const line = result.text.split('\n').find(s => s.includes('ARCHITECTURE-NOW.md:'))
+      const [line] = result.text.split('\n')
+      assert.ok(line.startsWith('跨层架构 → docs/ARCHITECTURE-NOW.md · '))
       assert.ok(line?.includes(subsystem) && line.includes(owner), targetRel + ' → ' + line)
       assert.match(line, /IPC.*合同.*验证.*test\./)
-      assert.ok(map[Number(line.match(/\.md:(\d+)/)[1]) - 1].includes(subsystem))
       assert.ok(result.bytes <= DEFAULT_MAX_BYTES)
     }
     const near = buildCapabilityIndex({ ...real, targetRel: 'electron/telemetryFake/x.ts' })
     assert.doesNotMatch(near.text, /O-loop/)
+  })
+
+  test('仅五个样本有完整调用链，直接命中的链优先，其余保持表序', () => {
+    assert.equal(DEFAULT_MAX_BYTES, 2500)
+    const samples = [
+      ['electron/agentLane/laneDesktopRuntime.ts', 'Agent 会话', ['createDesktopLaneDependencies', 'registerAgentLaneIpc']],
+      ['electron/shared/agentCapabilities/modelFacingToolRegistry.ts', '工具与 MCP', ['MODEL_FACING_TOOL_SPECS', 'createLoopbackMcpHttpSession', 'startMcpStdioServer']],
+      ['electron/director/mobileBridgeIpc.ts', '3D 导演台工作区', ['registerDirectorMobileIpc', 'createDirectorEditorPersistence']],
+      ['electron/shared/modelArchetypes/entry.ts', '模型档案', ['archetypeAndExplicitModeFor', 'installGuiResolveNarrowIpc']],
+      ['src/workbench/timeline/clipAudio.ts', '时间轴与预览', ['clipAudioGainAtFrame', 'WorkbenchShell', 'applyTimelineOperations']],
+    ]
+    const rows = new Map(real.architecture.map(row => [row.name, row]))
+    assert.equal(rows.size, 13)
+    for (const [targetRel, name, symbols] of samples) {
+      const { text, bytes } = buildCapabilityIndex({ ...real, targetRel })
+      const [pointer, heading, ...lines] = text.split('\n')
+      assert.ok(pointer.includes(name), pointer)
+      assert.equal(heading, '入口 → 注册点')
+      const chains = rows.get(name).wiringChains
+      assert.equal(chains.length, symbols.length)
+      for (const [i, symbol] of symbols.entries()) {
+        assert.ok(lines[i].includes('#' + symbol), lines[i])
+        assert.ok(chains.includes(lines[i]))
+        assert.doesNotMatch(lines[i], /[`<>]/)
+      }
+      assert.equal(bytes, Buffer.byteLength(text))
+      assert.ok(bytes <= DEFAULT_MAX_BYTES)
+      rows.delete(name)
+    }
+    for (const { scope, wiringChains } of rows.values()) {
+      assert.deepEqual(wiringChains, [])
+      assert.doesNotMatch(buildCapabilityIndex({ ...real, targetRel: scope }).text, /入口 → 注册点/)
+    }
+  })
+
+  test('小预算只展示整条链或稳定文档指针，不留下空标题或半个符号', () => {
+    const targetRel = 'electron/agentLane/laneDesktopRuntime.ts'
+    const doc = 'docs/ARCHITECTURE-NOW.md'
+    const minimal = '跨层架构 → ' + doc + ' · Agent 会话'
+    const chain = 'electron/main.ts#registerIpc → electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies'
+    const one = minimal + '\n入口 → 注册点\n' + chain
+    const render = (maxBytes) => {
+      const { text } = buildCapabilityIndex({ ...real, targetRel, maxBytes })
+      assert.ok(Buffer.byteLength(text) <= maxBytes)
+      return text
+    }
+    assert.equal(render(Buffer.byteLength(doc) - 1), '')
+    assert.equal(render(Buffer.byteLength(doc)), doc)
+    assert.equal(render(Buffer.byteLength(one) - 1), minimal)
+    assert.equal(render(Buffer.byteLength(one)), one)
+    const { pointer } = real.architecture.find(row => row.name === 'Agent 会话')
+    const full = pointer + '\n入口 → 注册点\n' + chain
+    assert.equal(render(Buffer.byteLength(full)), full)
+    const director = buildCapabilityIndex({
+      ...real, targetRel: 'src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx', maxBytes: 240,
+    })
+    assert.equal(director.text, '跨层架构 → ' + doc + ' · 3D 导演台工作区')
+  })
+
+  test('命令行输出含末尾换行也在字节上限内', () => {
+    const output = execFileSync(process.execPath, [
+      path.join(root, 'scripts/build-capability-index.mjs'), '--path', 'electron/shared/agentCapabilities/askUser.ts',
+    ], { stdio: ['ignore', 'pipe', 'pipe'] })
+    assert.match(output.toString(), /入口 → 注册点\n/)
+    assert.ok(output.byteLength <= DEFAULT_MAX_BYTES)
   })
 
   test('长路径与很小的预算也不超限，优先保留跨层入口', () => {

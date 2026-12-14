@@ -1,7 +1,7 @@
 # Nomi 设计系统（v2）
 
 日期：2026-06-21（v2 补全：真实色值 + Logo 解剖 + 调用点地图 + 漂移诚实标注）· 2026-09-07 重审（真相源统一 + §14.2 漂移清单重跑 + 动效 token 拆分）
-覆盖代码版本：v0.21.0（上一次重审覆盖 v0.10.x，中间 11 个 minor 未重跑）
+重审范围以当日记录为准。应用与依赖版本见 `package.json`。
 维护责任：任何新视觉元素都先来这里查；找不到再走 §9 新增协议。
 
 > 这份文档是 Nomi 视觉与组件的**单一真相源**。任何新设计（组件、卡片、图标、动效、空状态、toast 等）都必须先查这里——能复用就复用，不能复用走 §9 流程登记后再做。
@@ -16,6 +16,8 @@
 ---
 
 ## 0. 怎么用这份文档
+
+检查命令、参数与运行档位见 [工程命令表](../engineering/commands.md)（`docs/engineering/commands.md`）。
 
 ### 设计阶段（开始画图前）
 
@@ -55,7 +57,7 @@
 | 角色 | 文件 | 前缀 | 你该怎么用 |
 |---|---|---|---|
 | **① 运行时真源** | `tailwind.config.ts` 的 `workbenchBasePlugin` addBase（光块 `:root` + 暗块 `:root[data-mantine-color-scheme="dark"]`）| `--nomi-*` / `--workbench-*` | ✅ **新增/修改 token 先改这里。** `index.html` 只 `<link>` `public/tailwind.generated.css`，而它由这段 addBase 编译而来——不改这里 = 运行时看不到 |
-| **② 规范镜像（同步义务，不是死文件）** | `src/theme/nomi-tokens.css` | `--nomi-*` | ✅ **改完 ① 必须同步这里。** 它不被任何 import，但有两个真实职责：(a) 喂 `scripts/inject-mockup-tokens.mjs`——样张 HTML 直接 `<link>` 它取真实色值，不同步 = 样张与真机失真；(b) `scripts/colorMixHue.test.mjs:106-125` 逐 token 比对两处定义，漂了当场红 |
+| **② 规范镜像（同步义务，不是死文件）** | `src/theme/nomi-tokens.css` | `--nomi-*` | ✅ **改完 ① 必须同步这里。** 它不被任何 import，但有两个真实职责：(a) 喂 `scripts/inject-mockup-tokens.mjs`——样张 HTML 直接 `<link>` 它取真实色值，不同步 = 样张与真机失真；(b) `scripts/colorMixHue.test.mjs#defsFor` 提供运行时定义，测试逐项核对明暗模式的镜像，漂了当场红 |
 | ③ 遗留并行命名 ⚠️ | `tailwind.config.ts` 里的 legacy 块（原 `src/styles/globals.css` 已删）| `--tc-*` / `--handle-color-*` | ❌ **不要用、不要加。** 早期暗色主题残留，全仓 0 个 `var()` 消费点，清理见 §14.1 |
 
 **铁律：加 token = 两处同改（`tailwind.config.ts` → `nomi-tokens.css`）。** ① 决定用户看到什么，② 决定样张和门岗看到什么；只改一处的两种失败模式都栽过——「改了没生效」（只改 ②）和「样张/测试各说各话」（只改 ①）。
@@ -262,7 +264,7 @@ Script → Generate → Edit → Preview → Export
 > 错的只有「界面承诺可点、实际什么都不做」这层契约。同类在本仓**至少第 5 次**
 > （3D 空态启动器 / 连线参考图 / 死的 + 图标 / 确认落画布…）。
 
-### C1 可点即有效，否则禁用并说明为什么 —— `pnpm run check:controls` 拦
+### C1 可点即有效，否则禁用并说明为什么 —— `check:controls` 拦
 
 任何控件，只要它的 handler 里有**目标守卫**（拿不到目标就不做事），就**必须**同时：
 ① 守卫为假时 `disabled`；② 用 `title` 说清「为什么现在点不了」。
@@ -393,7 +395,7 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 > 而是**这条规则从来没写下来**：于是每个面自己发明一套措辞，同一个「取消」在三个面上
 > 分别叫「不要」「算了」「取消」，用户每换一个面就要重新读一遍。
 >
-> 门岗 `pnpm run check:controls` 与 `pnpm run check:icon-semantics` 落其中可机器判定的四条；
+> 门岗 `check:controls` 与 `check:icon-semantics` 落其中可机器判定的四条；
 > 「一屏是不是只有一个主动作」是构图判断，样张阶段由人看。
 
 ### 1.8.1 六条规则（2026-09-10 用户拍板）
@@ -447,7 +449,7 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 | ✅ 正例 | 为什么对 |
 |---|---|
 | 付费卡：一组指向元素 + 一行只读摘要；动作行 `取消 · 生成 3 段`（有段已交出去时主按钮说 `生成剩下 2 段`；「不生成 ×」长在每个指向元素上，悬停 / 聚焦时露出；2026-10-25 方案一）| 一张卡一颗确认：主按钮自己说清这一下管几段，数量不在页脚重复出现|
-| 时间轴工具条：分割 / 复制 / 删除 / 撤销 / 重做全是 icon，名字在 hover（`TimelinePanel.tsx:349`）| 五个动作都有公认图形（规则 2 左栏），写字只会把工具条撑长 |
+| 时间轴工具条：分割 / 复制 / 删除 / 撤销 / 重做全是 icon，名字在 hover（`src/workbench/timeline/TimelinePanel.tsx#TimelinePanel`）| 五个动作都有公认图形（规则 2 左栏），写字只会把工具条撑长 |
 | 弹窗右上角 `×` 只负责关窗口；决定栏里有文字「取消」+ 主动作（§1.9） | 规则 4：否定动作两种画法各管一件事，用户学一次 |
 
 | ❌ 反例 | 错在哪 | 该怎么做 |
@@ -480,9 +482,9 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 
 ## 1.10 桌面创作表面构造纪律（强制 · Issue #1762 类根因收敛）
 
-> 起因（Issue #1762）：单靠静态代码扫描拦不住运行时渲染后的几何失调、打字跳高、浮条超载与浮层叠压。以下 6 条桌面创作表面构造规则同时作为**设计前置契约**与**自动化运行时标尺**，逐条绑定到通用几何探测器 [`tests/ux/_feel.mjs`](../../tests/ux/_feel.mjs) 与真实种子点击走查 [`tests/ux/ux-audit-sweep.walk.mjs`](../../tests/ux/ux-audit-sweep.walk.mjs)（`pnpm run ux:sweep`）。
+> 起因（Issue #1762）：单靠静态代码扫描拦不住运行时渲染后的几何失调、打字跳高、浮条超载与浮层叠压。以下 6 条桌面创作表面构造规则同时作为**设计前置契约**与**自动化运行时标尺**，逐条绑定到通用几何探测器 [`tests/ux/_feel.mjs`](../../tests/ux/_feel.mjs) 与真实种子点击走查 [`tests/ux/ux-audit-sweep.walk.mjs`](../../tests/ux/ux-audit-sweep.walk.mjs)（`ux:sweep`）。
 
-| 构造规则 | 硬约束（源头防呆判据） | 自动量具映射（`_feel.mjs` / `pnpm run ux:sweep`） |
+| 构造规则 | 硬约束（源头防呆判据） | 自动量具映射（`_feel.mjs` / `ux:sweep`） |
 |---|---|---|
 | **1. Single Size Tier Per Bar**<br>单条同阶尺寸 | 同一水平工具栏（`height <= 56px`）内，非主提交按钮的高度极差 `<= 4px`、主图标最大边极差 `<= 3px`、圆角档位（`sharp`/`sm`/`lg`/`pill`）不超过 2 档；同一条内的下拉触发器交互与弹层角色一致；面板顶栏与底栏控件阶梯对齐。 | `_feel.mjs`: `toolbar-geometry-drift`<br>`ux:sweep`: `agent-bar-tier-mismatch`, `toolbar-dropdown-role-mismatch` |
 | **2. Zero Layout Jump on Input/Tab**<br>输入与切页零跳变 | 生成框打下首字（建议行切换）、切换模式或切换对话框页签（如设置 6 页签 800×600 外框）时，外框高度与提交按钮 Y 坐标跳变 `Δ === 0px`；固定壳内主滚动区 `scrollHeight <= clientHeight * 1.6`。 | `_feel.mjs`: `dialog-scroll-bloat`<br>`ux:sweep`: `composer-typing-height-jump`, `settings-shell-drift` |
@@ -491,9 +493,7 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 | **5. Proportional Empty-State Scale**<br>空态比例协调 | 画布空节点（图片 / 视频 / 声音）占位内容簇须与画框尺寸成比例（内容包围盒面积占比 `>= 6%`），禁止大画框中央缩成一团微字，也禁止空节点头顶挂无字孤立浮条。 | `ux:sweep`: `empty-state-scale-imbalance`, `detached-orphan-button` |
 | **6. Single-Truth-Source State Projection**<br>状态投影单一真源 | 同一失败 / 进度 / 参考图角色在同屏只许说同一句话：节点顶部状态胶囊与内联错误卡共享唯一分类结论（禁止上方写具体审核拒绝原因、下方兜底报「未知错误 / 重试」），模式切换与参考槽标签同源同步。 | `_feel.mjs`: `duplicate-nearby-header`, `duplicate-action-bar`, `duplicate-persona-stage`<br>`ux:sweep`: `error-state-contradiction` |
 
-**运行与门禁档位**：
-- 默认遥测/审计档：`pnpm run ux:sweep` —— 启动隔离 Electron（`1680×1050` · `zh-CN` · 预埋真实 PNG 产物、空/连线/失败节点与任务记录），逐面点击、打字、展开菜单并在仓库外 `artifacts/ux-sweep/<timestamp>/`（或 `UX_SWEEP_OUT`）产出 `report.json`、`report.md`、`contact-sheet.html` 与单张全景诊断图 `contact-sheet.png`，默认退出码 `0`（不阻断存量修复前的常规流水线）。
-- 严格阻断档：`pnpm run ux:sweep -- --strict` —— 检出任一 `high` 级人因缺陷或运行期 `pageerror` / `404` 即以退出码 `1` 失败，供收敛批次合入后锁死零回归。
+审计档保留截图和报告。严格档遇到高严重度缺陷、运行时异常或 404 时阻断，执行方式见 [工程命令表](../engineering/commands.md)。
 
 ---
 
@@ -526,7 +526,7 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 顶栏取 Mantine 默认 100，整条顶栏画在开屏上面、「跳过」被压住点不到——此前 10-09（#1136）文稿右键菜单 `fixed z-50` 沉到抽屉下面、
 09-07 画布浮层 `z-[9999]` 压过花钱确认卡，是同一类的前两次。
 
-**门岗（`pnpm run check:tokens` 第 9 类，规则与自证见 `scripts/lib/overlayZScan.mjs`、`scripts/overlayZScan.test.mjs`）**：
+**门岗（`check:tokens` 第 9 类，规则与自证见 `scripts/lib/overlayZScan.mjs`、`scripts/overlayZScan.test.mjs`）**：
 视口级层（`position: fixed`）的层级只许走这份刻度，不管写的是多大的数字；任何 ≥ 地板（100）的手写数字层级也不许——
 ≥ 地板就是要压过外壳，已经是全局层。五种写法全覆盖：className 的 `z-[N]` / Tailwind 默认的 `z-10…z-50`、行内 `zIndex: N`
 （含 `el.style.zIndex = N`）、`zIndex={N}` 属性、命名常量 `FOO_Z_INDEX = N`、CSS 的 `z-index: N`。地板以下、不是 `fixed` 的数字
@@ -820,7 +820,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 | `DesignBadge` | 紧凑状态/分类标签（`radius='sm'`），收**封闭 5 色 tone 词表**（neutral/info/success/warning/danger），不透传裸 `color` | 1 个生产文件（`GenerationListParts.tsx` 的 `ListStatusTag`）；画布侧仍有 4 份手写徽章待迁（`NodeQueuedBadge` / `NodeDeconstructionBadge` / `TechnicalReviewBadge` / `ShotMountBadges`）|
 | `StatusBadge` | 同一套 tone 词表，`radius='md'` + `size='sm'` + 字距，用于凭据/状态胶囊 | 1 个生产文件（`ModelSettingsHome.tsx`）。与 `DesignBadge` 共用 tone 词表，新增徽章二选一、不手写裸色胶囊 |
 | `DesignProgress` | 进度条 | 5 个文件（含任务中心 `TaskCenterPanel`）|
-| `DesignEmptyState` | 面板级空态（居中 icon + 标题 + 说明 + 可选行动）。`density='panel'`(py-20) / `'inline'`(py-12) | 11 个文件（库页/面板族 + `TaskCenterPanel` + `GenerationListParts`）。⚠️ **画布节点族没收口**：`nodes/render/NodeEmptyState.tsx`（+ `CardCommon.tsx:55` 的 `EmptyStateLauncher`）、`NodeDeconstructionPanel.tsx:326`、`components/CanvasEmptyState.tsx` 三份并行——它们在 ~180px 卡片里排版且本身可点，是另一个形态，要合并得先定形态。仅用于面板级居中空态；列表行/popover 的 `text-micro` 一行内联提示不归它 |
+| `DesignEmptyState` | 面板级居中空态（图标、标题、说明和可选行动），`density='panel'` 用 py-20，`inline` 用 py-12 | `src/design/emptyState.tsx#DesignEmptyState` 面向面板。可点击的紧凑节点空态见 `src/workbench/generationCanvas/nodes/render/CardCommon.tsx#EmptyStateLauncher`。旧 NodeDeconstructionPanel 已移除。列表行和浮层的单行提示独立。 |
 
 > 2026-09-07 删除：`DesignAlert`（生产 0 调用，且透传裸 Mantine `color` 绕过 tone 词表）。
 
@@ -830,7 +830,11 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 **没有 `DesignSelect`**（旧文列过，它从不存在）——选择器用 `NomiSelect`（27 个文件在用）。
 2026-09-07 删除 `DesignFileInput`：生产 0 调用，而全仓 13 处文件选择走的是「隐藏 `<input type="file">` + 自己的按钮」，与 Mantine 的可见文本框不是同一形态。
 
-**`DesignSearchInput`**（`design/searchInput.tsx`）：搜索框（搜索图标 + pill 描边 + accent 聚焦光环），**7 个文件已收口**；另有 3 处更小的内嵌过滤框（`ModelEnableEditor.tsx:92` / `ComfyuiTemplateLibrary.tsx:144` / `AssetPicker.tsx:79`）尚未收口——它们比 `size='sm'` 还矮，要收得先加一档更紧凑的 size。`size='sm'`(h-[30px] 紧凑面板)/`'md'`(h-9 宽松页)；宽度经 className 给。（注：Mantine 的 `DesignTextInput` 没有搜索图标，不适合做搜索框——用这个。`tc-*` 残留钩子已于 2026-09-07 全数删除，只留走查锚点 `tc-action-card`。）
+**`DesignSearchInput`**（`src/design/searchInput.tsx#DesignSearchInput`）提供搜索图标、pill 描边和 accent 聚焦光环。
+紧凑面板用 `sm`（30px），宽松页用 `md`（h-9），宽度由 className 控制。DesignTextInput 不带搜索图标。
+更小的内嵌过滤框见 `src/ui/onboarding/ModelEnableEditor.tsx#ModelEnableEditor`、
+`src/ui/onboarding/ComfyuiTemplateLibrary.tsx#ComfyuiTemplateLibrary` 与
+`src/workbench/assets/AssetPicker.tsx#AssetPicker`。统一前需先覆盖更紧凑的尺寸。
 
 **画布上的紧凑表单**：直接用 `<textarea>` + `<input>` + Tailwind token 类，不用 Mantine——节点 composer 就是这么做的。
 
@@ -907,20 +911,20 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 
 #### 3.9.2 调用点地图（「logo 在哪里调用」——做新东西照这些抄）
 
-| 组件 | 真实调用点（file:line）|
+| 组件 | 声明或调用点（file#symbol） |
 |---|---|
-| `NomiBrand` | 顶栏 [NomiAppBar.tsx:81](src/ui/app-shell/NomiAppBar.tsx:81)、开屏标版 [SplashIntro.tsx:382](src/workbench/onboarding/SplashIntro.tsx:382) |
-| `NomiLogoMark` | 关于弹层 [AboutNomiPopover.tsx:83](src/ui/app-shell/AboutNomiPopover.tsx:83)、项目库标题 [ProjectLibraryPage.tsx:85](src/workbench/library/ProjectLibraryPage.tsx:85)、助手发言头 [AssistantMessageView.tsx:20](src/workbench/ai/AssistantMessageView.tsx:20)、画布助手 [CanvasAssistantPanel.tsx:603](src/workbench/generationCanvas/components/CanvasAssistantPanel.tsx:603)、创作 AI 面板 [CreationAiPanel.tsx:402](src/workbench/creation/CreationAiPanel.tsx:402)、提示词优化按钮 [NodePromptOptimizer.tsx:109](src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx:109) |
-| `NomiWordmark` | 项目库标题、助手身份行、关于弹层、提示词库 [PromptLibraryPanel.tsx:100](src/workbench/promptLibrary/PromptLibraryPanel.tsx:100)（字标唯一真相源，已全仓收口）|
-| `NomiAILabel` | 画布助手头 [CanvasAssistantPanel.tsx:558](src/workbench/generationCanvas/components/CanvasAssistantPanel.tsx:558)（suffix 生成）、创作区头 [CreationWorkspace.tsx:53](src/workbench/creation/CreationWorkspace.tsx:53)（suffix 创作）|
-| `NomiLoadingMark` | 路由加载、画布/壳加载、节点生成中 [CardCommon.tsx:134](src/workbench/generationCanvas/nodes/render/CardCommon.tsx:134)、附件上传、导出忙、AssetPicker、按钮 loading 态（`actions.tsx` 内置）等 10+ 处 |
-| `NomiStepper` | 顶栏 [NomiAppBar.tsx:173](src/ui/app-shell/NomiAppBar.tsx:173)（唯一处）|
+| `NomiBrand` | 完整签名见 `src/design/identity.tsx#NomiBrand`。旧 NomiAppBar 和 SplashIntro 已移除。 |
+| `NomiLogoMark` | `src/ui/app-shell/shell/ShellTopBar.tsx#ShellTopBar`、`src/workbench/settings/AboutSection.tsx#AboutSection`、`src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx#NodePromptOptimizer`。旧 AboutNomiPopover、AssistantMessageView 与画布、创作独立助手面板已移除。 |
+| `NomiWordmark` | `src/design/identity.tsx#NomiWordmark`。现行用例见 `src/workbench/ai/v4/AgentPanelV4Panel.tsx#AgentPanelV4Panel` 和设置中的关于页。 |
+| `NomiAILabel` | `src/design/identity.tsx#NomiAILabel` 提供 suffix。历史分区助手标题不再作为调用示例。 |
+| `NomiLoadingMark` | `src/design/identity.tsx#NomiLoadingMark`。按钮加载见 `src/design/actions.tsx#WorkbenchButton`。 |
+| `NomiStepper` | 顶栏切换见 `src/ui/app-shell/shell/ShellTopBar.tsx#ShellTopBar`。 |
 
 #### 3.9.3 App 图标 / favicon（打包层，非组件）
 
 | 文件 | 用途 |
 |---|---|
-| [public/nomi-logo.svg](public/nomi-logo.svg) | 浏览器 favicon（[index.html:6](index.html:6) `<link rel="icon">`）+ 营销用。512×512，**fill `#2e2c2a` 是硬编码 hex**（≈ ink 但未对齐 token，§14 漂移）|
+| [public/nomi-logo.svg](../../public/nomi-logo.svg) | 浏览器 favicon（[index.html](../../index.html) `<link rel="icon">`）+ 营销用。512×512，**fill `#2e2c2a` 是硬编码 hex**（≈ ink 但未对齐 token，§14 漂移）|
 | `build/icon.png` / `build/icon.ico` / `release/.icon-icns/icon.icns` | Electron 打包后的应用图标（dock/任务栏/安装包）|
 
 > 改 logo 视觉时这几个文件 + `identity.tsx` 的 mark 路径**必须一起改**，否则 app 图标和 in-app logo 会不一致。
@@ -931,7 +935,7 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 
 ---
 
-## 4. 工作区专属组件（v0.6 增）
+## 4. 工作区专属组件
 
 ### 4.1 节点框外标签行
 
@@ -1046,7 +1050,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | 行为 | 三入口（点击 `openFilePicker` / 拖拽蒙层 / 粘贴图片）经 `useComposerAttachments`；上传走 `importWorkbenchLocalAssetFile`→`nomi-local://`；30MB 上限 |
 
 何时用：助手类 composer（创作助手 / 画布助手）需要附文件时。
-何时不用：生成节点的参考图槽 → 用画布既有的 asset-slot（`NodeParameterControls`），不复用本组件。
+何时不用：生成节点的参考图槽 → 用画布既有的参考图槽（`NodeParameterControls`），不复用本组件。
 
 ---
 
@@ -1319,7 +1323,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | prop | "道具" | `IconBox` | BaseGenerationNode |
 | audio | "声音" | `IconChartBar` | BaseGenerationNode（占位，audio kind 待补）|
 
-**遗留差距（v0.6.x 未做）**：
+**重审时记录的差距**：
 - 角色 / 场景 / 道具 / 声音 节点的**专属卡片样式**（spec 原本提出 5 个独立 render 组件，被识别为 over-engineering 简化合并到 BaseGenerationNode 同一渲染）
 - 这 4 类节点目前视觉上跟分镜几乎一样
 - → 这是下一个工作：基于本设计系统重做 4 个非分镜分类的卡片视觉
@@ -1510,49 +1514,41 @@ CSS 不会报错、不会回退到默认值，而是**静默作废整条声明**
 
 ### 14.2 组件级（用户可见面 vs 文档不一致 · 2026-06-21 建表，**2026-09-07 逐条重跑**）
 
-> 重跑口径：按**内容**去代码里找（行号会漂，别按行号找），三类处置——已修的从表里删、还在的更新到当前 `file:line`、变形/搬家的改描述。
+> 重跑口径：按**内容**去代码里找（行号会漂，别按行号找），三类处置——已修的从表里删、仍存在的绑定到现行文件和符号、变形/搬家的改描述。
 > 2026-06-21 那批 17 条里 **13 条已修**；2026-09-07 新增的 3 条「文档主张与代码现实背离」（D1 浮层 / D2 空态 / D3 README）**已于同日 D 档刀 0 修完，按 §13 维护纪律从表里删除**——修法不是把主张变成现实，而是**把注释改成真话 + 写清该往哪收**（`src/design/AnchoredPopover.tsx` / `emptyState.tsx` / `README.md`）。同批还改真了另外两条同类的（`NomiSelect.tsx` 的「全仓统一…别散落原生 select」实有 6 处原生 `<select>`；`searchInput.tsx` 的「全仓统一搜索框」实有 3 处手写没收口）。
 
-**当前最该收口的 1 件事：** 那 8 处手写 `getBoundingClientRect()+createPortal` 的浮层（清单在 `AnchoredPopover.tsx` 注释里），归属 D 档刀 1/刀 3。
+**当次重审的优先项** 那 8 处手写 `getBoundingClientRect()+createPortal` 的浮层（清单在 `AnchoredPopover.tsx` 注释里），归属 D 档刀 1/刀 3。
 
 **完整漂移清单**（2026-09-07 复核，刀 0 后）：
 
 | # | 面 | 位置（已复核）| 现状 → 对齐 |
 |---|---|---|---|
-| C1 | canvas | 11 文件 21 处：`nodes/NodeDeconstructionBadge.tsx:52,70`、`nodes/DeconstructionShotRow.tsx`(`stroke={2.2}`)、`nodes/Scene3DEditor.tsx:376`、`nodes/whiteboard/{WhiteboardToolbarControls,WhiteboardDrawingTool,WhiteboardLibraryPanel}.tsx`、`components/{CollapsedGroupCard,SelectionPromptSaveController}.tsx`、`reactFlow/GenerationCanvasReactFlowNodes.tsx:372`、`spend/{ProductionContractSummary,SpendConfirmDialog}.tsx` | 图标 `stroke` 2 / 2.2 / 1.7 三个档外值 → 收敛到 §6 规定档（1.5 / 1.6 / 1.8）。白板工具栏那一族（`stroke={1.7}` ×9）是最集中的一块，可整片改 |
+| C1 | canvas | 当时在 11 个文件发现 21 处档外描边，涉及拆镜、旧 3D 编辑器、白板、分组、提示词、节点和费用确认。NodeDeconstructionBadge 和 Scene3DEditor 已移除。现行节点入口见 `src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx#GenerationFlowNodeView` | 当时的 stroke 2 / 2.2 / 1.7 是历史样本。现行档位以 §6 和 `src/design/iconTiers.ts#ICON_TIERS` 为准。 |
 
-**2026-09-07 判定已修、从表里删除的 16 条**（凭据同步留档，免得下次重新怀疑）：
+**2026-09-07 重审归档**。以下按当时问题合并记录，代码入口供复查。
 
-| 原条目 | 凭什么判定已修 |
+| 原问题 | 复查依据 |
 |---|---|
-| D1 `AnchoredPopover.tsx:7,20`「全站唯一」+「P1 一律用它」| 刀 0 改成诚实描述：列出实有的四套定位机制、逐处点名那 8 个手写文件、写明「② Radix 不收、③ Modal 不收、④ 收」的收口方向；那句管不住 8 个反例的 P1 已删 |
-| D2 `emptyState.tsx:5-6`「已收口各面板手写空态」| 刀 0 改成「已收口库页/面板族 9 个消费者；画布节点族 3 份并行结构没收口」，并写清为什么（节点空态在 ~180px 卡片里、本身是可点投放区，形态不同）|
-| D3 `README.md` 推销 `PanelCard`/`InlinePanel`/`DesignSelect` | 刀 0 整篇重写为「按 `index.ts` 真实导出 + 逐件采纳现状」；§3.1 也已注明这一族现在是空的 |
-| `AboutNomiPopover.tsx:15-26` 自造 `PRIMARY_BTN`/`GHOST_BTN` | 该文件已不存在；继任者 `src/workbench/settings/AboutSection.tsx:4` 直接 `import { WorkbenchButton }`，5 处按钮全走它；全仓 grep `PRIMARY_BTN|GHOST_BTN` 零命中 |
-| `AboutNomiPopover.tsx:151` 手拼进度条 | 同上文件已删；`AboutSection.tsx:187` 用 `<DesignProgress value={...} size="sm" />` |
-| `OnboardingChecklist.tsx:226` 手拼进度条 | `src/workbench/onboarding/OnboardingChecklist.tsx:25` import、`:256` `<DesignProgress … size="xs" />` |
-| `OnboardingChecklist.tsx:271` 手写主操作 pill | 该面板现在只剩 4 个 `<button>`（`:206` 触发器、`:243` 折叠、`:303`/`:317` 页脚文字链），全部是 token 化的 ghost 写法（`rounded-nomi-sm` + `text-nomi-*`），已无手写实心 pill |
-| `ProjectLibraryPage.tsx:200` 手写 inline `<svg>` 放大镜 | `src/workbench/library/ProjectLibraryPage.tsx` 全文 grep `<svg` 零命中 |
-| `ProjectLibraryPage.tsx:266,284` `hover:text-white`/`bg-white` | 同文件 grep `text-white|bg-white` 零命中 |
-| sidebar `CategoryItem/NodeItem/GroupItem` 的 `rounded-md` + `text-nomi-ink-70` | **全仓** grep `rounded-md` = 0、`text-nomi-ink-70` = 0（不只 sidebar，整个 `src/` 都清干净了）|
-| `CategoryTree.tsx:349` 右键菜单 `rounded-md`/`shadow-lg` | 现 `src/workbench/sidebar/CategoryTree.tsx:359`：`rounded-nomi-sm … shadow-workbench-pop`，已 token 化 |
-| `StoryboardPlanCard.tsx:39` 手写状态徽章 | 该组件已不存在（`src/` 内只剩 `CreationWorkspace.structure.test.ts` 里的一个字符串引用）|
-| `CreationAiPanel.tsx:467` `font-[Fraunces,Inter,serif]` | 该组件已不存在；且**全仓** grep `font-[Fraunces` 零命中 |
-| `CreationAiPanel.tsx:568` `text-xs` | 同上，承载文件已删 |
-| `AssistantTimeline.tsx:140` `font-[Fraunces,Inter,serif]` | 该文件已不存在，全仓零引用；`font-[Fraunces` 全仓零命中 |
-| `SelectionGeneratePopover.tsx:146` `rounded-lg`(8px) | `src/workbench/creation/SelectionGeneratePopover.tsx:155` 现为 `rounded-nomi-lg`，全文无 `rounded-lg` |
-| `NoTextModelRecoveryCard.tsx:93-119` 手写 pill ×2 + `:104` 自造 `IconLoader2` spinner | `src/workbench/ai/NoTextModelRecoveryCard.tsx:15` import `WorkbenchButton`，`:105`/`:117` 两颗按钮都走它；全文 grep `IconLoader2|animate-spin` 零命中 |
-| `TimelinePreview.tsx:667` Mantine 默认蓝 `--mantine-color-blue-5` | **全仓** grep `mantine-color-blue` 零命中 |
-| `TimelinePreview.tsx:557` 播放图标 `stroke={2}` | `src/workbench/preview/TimelinePreview.tsx` 全文 grep `stroke={2}` 零命中 |
+| D1 浮层声明覆盖所有场景 | `src/design/AnchoredPopover.tsx#AnchoredPopover` 当时区分四类定位，Radix 与 Modal 独立，手写浮层另行收敛。 |
+| D2 面板与可点击节点空态混淆 | `src/design/emptyState.tsx#DesignEmptyState` 管面板。节点空态在紧凑卡片内兼作投放区。 |
+| D3 README 推荐未导出组件 | 以 `src/design/index.ts` 的实际导出和 §3.1 为准。 |
+| AboutNomiPopover 自定义按钮和进度条 | 旧弹层已删。`src/workbench/settings/AboutSection.tsx#AboutSection` 现用 DesignButton 和 NomiLoadingMark。 |
+| 引导清单手写进度条和主操作 | `src/workbench/onboarding/OnboardingChecklist.tsx#OnboardingChecklistSection` 使用 DesignProgress 和 DesignButton。 |
+| 项目库手绘放大镜与硬编码白色 | 当次复核已清，现查 `src/workbench/library/ProjectLibraryPage.tsx#ProjectLibraryPage`。 |
+| 侧栏分类、节点、分组和右键菜单圆角与阴影 | 当次复核已改用 token。分类树菜单共用 `src/workbench/sidebar/CategoryTree.tsx#SIDEBAR_MENU_SKIN`。 |
+| 旧分镜状态徽章、助手手写字体及字号 | StoryboardPlanCard、CreationAiPanel、AssistantTimeline 已移除。 |
+| 选区浮层通用圆角 | `src/workbench/creation/SelectionGeneratePopover.tsx#SelectionGeneratePopover` 使用 rounded-nomi-lg。 |
+| 缺模型提示自制按钮与加载圈 | `src/workbench/ai/NoTextModelRecoveryCard.tsx#NoTextModelRecoveryCard` 使用 WorkbenchButton。 |
+| 预览默认蓝和播放图标描边 | 当次复核已清，现查 `src/workbench/preview/TimelinePreview.tsx#TimelinePreview`。 |
 
 ---
 
 ## 13. 维护
 
-- 本文档版本 **v2.3**（真实色值 + Logo 解剖/调用点地图 + §0.5 真相源全景 + §14 漂移诚实标注 + §3 逐件采纳现状），对应代码 **v0.21.0**
+- 本文档版本 **v2.3**（真实色值 + Logo 解剖/调用点地图 + §0.5 真相源全景 + §14 漂移诚实标注 + §3 逐件采纳现状）。产品版本查 `package.json`
 - **v2.2（2026-09-07）状态色收口**：四语义（danger/warning/success/info）× 四档（base/-ink/-soft/-edge）落地候选 C，见 §2.1.2b；`--workbench-success/danger/warning` 三族从 iOS hex 改为 ① 层别名（§14.1 S5 因此清掉）；新增 Mantine 色板重映射 + `DesignBadge` 封闭 tone 词表（§2.1.2c）。同日修两处规格错误：`-soft`/`-edge` 从「base 的 alpha」改为色阶上独立的一档（alpha 版浅底 L≈0.92 发灰），`info` 从近重复的独立蓝收成 `accent` 的别名
 - **v2.3（2026-09-07）D 档刀 0「说真话」**：删 6 件生产零调用组件（`DesignPagination` / `DesignTable` / `DesignPageShell` / `DesignDrawer` / `DesignAlert` / `DesignFileInput`）及其实验室格与基线；删 20 个全仓零 CSS 定义的 `tc-*` 钩子类（只留走查锚点 `tc-action-card`）；§3.1/3.3/3.4/3.5 的组件索引改成真实清单 + 逐件采纳现状，§3.6–3.8 整族删除；§14.2 的 D1/D2/D3 三条随修完删表。`DesignBadge` / `StatusBadge` 零调用但**保留**（画布侧 5 份手写徽章待迁），保留理由写进源码
-- **重审记录**：v0.10.x（2026-06-21 建表）→ **v0.21.0（2026-09-07 重审）**：统一 §0.5 真相源（删掉 §14.1 里那段与它相反的「更正」）、§14.2 漂移清单逐条重跑（17 条中 13 条判已修删除、1 条更新、新增 3 条文档主张与现实背离）、§2.7 动效拆成 duration + ease 两个 token。中间 11 个 minor 未重跑，是这次删掉 13 条的原因
+- **重审记录**：2026-06-21 建表，**2026-09-07 重审**：统一 §0.5 真相源（删掉 §14.1 里那段与它相反的「更正」）、§14.2 漂移清单逐条重跑（17 条中 13 条判已修删除、1 条更新、新增 3 条文档主张与现实背离）、§2.7 动效拆成 duration + ease 两个 token。中间 11 个 minor 未重跑，是这次删掉 13 条的原因
 - **下次重审的触发条件**：跨 ≥5 个 minor，或任一次 §14.2 条目数反向增长
 - 每次新增 §4 / §5 entry 时 bump 一次小版本
 - 重大重构（如颜色系统重设、清理 §14.1 暗色层）bump 主版本（v3）

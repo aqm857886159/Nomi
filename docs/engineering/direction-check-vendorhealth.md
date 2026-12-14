@@ -8,7 +8,7 @@
 
 | 提交 / bug | 直接原因 | 类 |
 |---|---|---|
-| `tests/ux/vendor-baseurl-discoverability.walk.mjs:81-96` 与 `tests/ux/provider-model-discovery.walk.mjs:101-118` 保存凭据后立即 reload | `upsertVendorApiKey` 是异步 IPC，夹具未 `await`；写入与 reload 竞态，relay 最终留下禁用空凭据 | 走查夹具生命周期失配 |
+| `tests/ux/vendor-baseurl-discoverability.walk.mjs#seeded` 与 `tests/ux/provider-model-discovery.walk.mjs#start` 两条走查曾在保存凭据后立即 reload | `upsertVendorApiKey` 是异步 IPC，夹具未 `await`；写入与 reload 竞态，relay 最终留下禁用空凭据 | 走查夹具生命周期失配 |
 | 加 `await` 的临时复现 | 当前凭据验证请求使用默认 Bearer，未满足夹具要求的 Authorization 覆盖头，验证阶段先失败 | 夹具未按当前验证门注册自定义中转 |
 | `vendorHealth` 生产路径 | 已有 `failureKind` 分类：有效模型列表 → `reachable`，全 404/405 或无法解析列表 → `unsupported`，鉴权 / 网络 / 上游失败 → `unreachable` | 未发现产品分类回归 |
 

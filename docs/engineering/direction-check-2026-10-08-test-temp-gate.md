@@ -45,7 +45,7 @@
 ### 1. 归类
 | 问题 | 直接原因 | 类 |
 |---|---|---|
-| 推送前钩子并发跑两个门岗，`check-ipc-sender-binding` 误报「electron/main.ts:411」，单跑却绿 | 其自测原地改写 `electron/main.ts` 再写回，另一个进程读到被改坏的瞬间 | 测试写被跟踪文件 |
+| 推送前钩子并发跑两个门岗，`check-ipc-sender-binding` 误报 `electron/main.ts#registerIpc` 中的发送方校验，单跑却绿 | 其自测原地改写 `electron/main.ts` 再写回，另一个进程读到被改坏的瞬间。现由 `scripts/check-ipc-sender-binding.test.mjs#fixtureRoot` 隔离副本 | 测试写被跟踪文件 |
 | `check-source-nul-bytes.test.ts` 往仓内写探针 | 门岗扫的就是仓库 | 同类，但只新建不入库文件，登记例外 |
 | `parameterReachability.test.mjs` 写 `artifacts/` 覆盖表 | 证据产物 | 同类，gitignore 目录，登记例外 |
 | 早上的 `gate-mutation-harness` 原地改生产文件 | 同上 | 同类（已先修） |

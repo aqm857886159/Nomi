@@ -1,7 +1,8 @@
 # Nomi 工程纪律 — 详细规则（L2 · 触发才查）
 
 > `CLAUDE.md`（常驻）只放原则和少数规则；本文件存**触发某条规则后才查的细节**。
-> 规则正本是 [`engineering/rules.json`](engineering/rules.json)（可读视图 [`engineering/rules.md`](engineering/rules.md)）：每条规则的旧号写在 `aliases` 里，`pnpm run check:rule-aliases` 保证任何 `R<数字>` 引用都解析得到。改规则只改 `rules.json`，再 `node scripts/gen-rules-view.mjs`。
+> 本页保留触发条件、判据和责任归属。命令与参数统一查 [工程命令表](engineering/commands.md)（`docs/engineering/commands.md`）。
+> 规则正本是 [`engineering/rules.json`](engineering/rules.json)（可读视图 [`engineering/rules.md`](engineering/rules.md)）：每条规则的旧号写在 `aliases` 里，`check:rule-aliases` 保证任何 `R<数字>` 引用都解析得到。改规则只改 `rules.json`，再用 `scripts/gen-rules-view.mjs` 生成视图。
 > 改触发清单同步 `scripts/claude-hooks/self-check.sh`（真相源；`.claude/` 下那份由 `pnpm install` 装）。
 > 2026-10-02 瘦身：删了 R3 / R4 / R7 / R25 / 画新面块等被设计卡 [`engineering/design-card.md`](engineering/design-card.md) 与独立验收取代的内容；有真实教训的段落搬到 [`lessons/framework-and-external-contract-lessons.md`](lessons/framework-and-external-contract-lessons.md)，其余靠 git 历史找回。
 
@@ -62,7 +63,7 @@
 
 **触发**：引入 / 接入 / 升级任何框架 SDK 运行时，**或用它一个此前没用过的层**。动手前在 `docs/research/` 或 `docs/plan/` 出三份交付物，每格带 `file:line` 或文档 URL：
 
-1. **四列表**：它提供 / 我们用了 / 我们另写了 / 我们拆散了。派工 brief 必须附这张表。结论翻译成 `docs/engineering/framework-boundaries.json` 的规则，跑 `pnpm run check:framework-boundary`；存量按债登记（绑收敛方案和到期日，到期不清零就红）。
+1. **四列表**：它提供 / 我们用了 / 我们另写了 / 我们拆散了。派工 brief 必须附这张表。结论翻译成 `docs/engineering/framework-boundaries.json` 的规则，跑 `check:framework-boundary`；存量按债登记（绑收敛方案和到期日，到期不清零就红）。
 2. **参考实现逐层对照**（`docs/research/<日期>-<框架>-reference-implementation-conformance.md`，模板 `docs/research/TEMPLATE-reference-conformance.md`）：框架自带的参考实现按九层（工具 / 转录渲染 / 会话 / 上下文 / 模型与花费 / 控制流 / 扩展 API / 观测与测试 / 安全）逐层摆在我们旁边，每层判「一致 / 有意不同（理由须是领域约束）/ 没想到」；全是「一致」说明抄了，全是「有意不同」说明没看。「没想到」清单是实施阶段的前置门。
 3. **framework-surface 逐字段裁决**：框架公开的每个字段都有一条裁决：`derived` / `constant`（值 + 领域约束理由）/ `unused` / `upstream-default` / `debt`（到期日 + owner）。字段由机器从 `.d.ts` 抽，`check:framework-surface` 校验；抽到 0 个字段也红。门岗和抽取器框架无关。
 
@@ -78,15 +79,15 @@
 3. 用户确认后才实现；确认后的生产代码就是那张实验室屏，不再另起一套复刻实现。
 4. 实现后做**整张对账表**：样张每个区域各占一行，状态只能是「一致」「差异 + 原因」或「推迟到某阶段」，不许只挑几条；实验室屏的 `data-mockup-region` 每个都必须有对应行。截图并排比，每处差异当场补齐或说明暂缓原因。样张是验收合同，不是参考图。
 5. 任何新功能 / 新对象，讲它在用户旅程哪一步出现、在界面哪几处露出、怎么被用到时，出一张可视路径图，别让用户靠文字拼。
-6. 设计落地 = 规范驱动 + computed style 核对：改完跑 `tests/ux/design-fidelity.e2e.mjs`；加自定义 Tailwind token 同步进 `cn()` 的 `extendTailwindMerge`。新验收合同必须登记 `labScreen`（屏、状态、宿主、生产组件、`data-mockup-region` 对账表），并跑 `pnpm run check:mockup-contracts`。
+6. 设计落地 = 规范驱动 + computed style 核对：改完跑 `tests/ux/design-fidelity.e2e.mjs`；加自定义 Tailwind token 同步进 `cn()` 的 `extendTailwindMerge`。新验收合同必须登记 `labScreen`（屏、状态、宿主、生产组件、`data-mockup-region` 对账表），并跑 `check:mockup-contracts`。
 
 ## R9 模块化 + 防巨壳（含旧 R12）
 
-写码前先想清楚分层：这块逻辑该放哪一层（UI / 状态 / 领域 / runtime / 持久化）、新东西和现有内核的边界、会不会引入第二份真相源（→ R1）。单个非测试 `.ts` / `.tsx` 文件硬上限 800 行，存量巨壳列白名单并记录基线行数、棘轮只减不增；门岗 `pnpm run check:filesize`。
+写码前先想清楚分层：这块逻辑该放哪一层（UI / 状态 / 领域 / runtime / 持久化）、新东西和现有内核的边界、会不会引入第二份真相源（→ R1）。单个非测试 `.ts` / `.tsx` 文件硬上限 800 行，存量巨壳列白名单并记录基线行数、棘轮只减不增；门岗 `check:filesize`。
 
 ## R11 交付与状态（含旧 R19）
 
-**推送**：完成一个有意义、验证通过的改动就自己 commit + push，不等用户催。开始前在独立 sibling worktree 的任务分支跑 `pnpm run delivery:preflight`（一次有超时的非交互 fetch，拒绝受保护分支、脏工作树和未含最新远端基线的分支）。验证档位按 R22；连续小修先本地收敛，定向验证通过后只推一次。一个逻辑改动一个 commit，message 写做了什么 + 为什么 + 验证结果。例外先问：改动未验证、破坏性操作（删历史 / force push / 发版 tag）、用户说先别提交、混入多个不相关改动。
+**推送**：完成一个有意义、验证通过的改动就自己 commit + push，不等用户催。开始前在独立 sibling worktree 的任务分支跑 `delivery:preflight`（一次有超时的非交互 fetch，拒绝受保护分支、脏工作树和未含最新远端基线的分支）。验证档位按 R22；连续小修先本地收敛，定向验证通过后只推一次。一个逻辑改动一个 commit，message 写做了什么 + 为什么 + 验证结果。例外先问：改动未验证、破坏性操作（删历史 / force push / 发版 tag）、用户说先别提交、混入多个不相关改动。
 
 **状态词只有四档**（把侧分支里的实现状态误报成「用户拿得到的解决状态」是这条的起因）：
 
@@ -95,7 +96,7 @@
 3. **已合入、待验证**：目标分支包含提交，但目标分支门禁或真实用户任务未通过。只能称「已合入」。
 4. **已解决**：修复在用户指定的远端目标分支，且该分支上必需门禁与真实用户任务都通过。
 
-**机械证据**：报「已解决」前拿到 merge commit SHA，在该提交上跑 `pnpm run delivery:verify-merged -- --expected-sha <sha>`（要求 HEAD、远端目标分支、expected SHA 完全一致，记录 commit / tree 两种身份）。身份检查失败就降级状态；禁止用 REST compare、commit message 重放或低层 Git 对象合成伪造远端身份；未推送提交不得被引用为团队现状；删分支前逐提交审计；完成报告同时给目标分支、远端 commit、验证结果；用户要求验收后再合入的，只能报「待验收修复」。
+**机械证据**：报「已解决」前拿到 merge commit SHA，在该提交上跑 `delivery:verify-merged`（要求 HEAD、远端目标分支、expected SHA 完全一致，记录 commit / tree 两种身份）。身份检查失败就降级状态；禁止用 REST compare、commit message 重放或低层 Git 对象合成伪造远端身份；未推送提交不得被引用为团队现状；删分支前逐提交审计；完成报告同时给目标分支、远端 commit、验证结果；用户要求验收后再合入的，只能报「待验收修复」。
 
 ## R13 完成标准（= P3 · 含旧 R16 / R30 / R32）
 
@@ -140,7 +141,7 @@ P3「全绿不等于完成」的量化门。三档触发：
 
 **旅程是创作目标不是功能探索**，格式「我有 [输入]，我想得到 [输出]，成功标准是 [可验证结果]」。标准旅程 J1 产品宣传视频、J2 故事到漫画短片、J3 新用户 30 秒上手、J4 参考图驱动生成、J5 修改旧节点并导出；发布前全过一遍。
 
-**工具栈**：`tests/ux/ui.mjs`（常驻交互式驱动，验证首选，用法见 `.agents/skills/verify-nomi/SKILL.md`：默认隔离、安静，`--locale` / `--theme` / `--size` / `--data <夹具名>`；`doctor` 自检，`goto <功能名>` 走到功能（清单见技能的 `features/`），截图落仓库外，用完 `down`；要真实资料 `NOMI_WALK_FOREGROUND_OK=1 … up --real-profile`）；`tests/ux/walkthrough.mjs`（一次性走查）；`tests/ux/smoke.e2e.mjs`（`pnpm run test:e2e`）。一次性走查的 finally 必须 `app.close()` 竞速 8s 后 SIGKILL，迭代结束 `pnpm run kill:zombies`。
+**工具栈**：`tests/ux/ui.mjs`（常驻交互式驱动，验证首选，用法见 `.agents/skills/verify-nomi/SKILL.md`：默认隔离、安静，`--locale` / `--theme` / `--size` / `--data <夹具名>`；`doctor` 自检，`goto <功能名>` 走到功能（清单见技能的 `features/`），截图落仓库外，用完 `down`；要真实资料 `NOMI_WALK_FOREGROUND_OK=1 … up --real-profile`）；`tests/ux/walkthrough.mjs`（一次性走查）；`tests/ux/smoke.e2e.mjs`（`test:e2e`）。一次性走查的 finally 必须 `app.close()` 竞速 8s 后 SIGKILL，迭代结束 `kill:zombies`。
 
 **Agent 数字**：任何 Agent / 工具定义 / 工具契约 / 系统提示词 / 模型档案改动，PR 正文写两个数：**工具写对率**（模型产出的参数通过运行时校验并成功执行的比例，零额度回放夹具逐工具计数，落点 `tests/agent-tools/<toolName>.case.json`）与**回合成功率**（真实用户任务从提问到可用产物无需人接手的比例，小额真实模型定期跑）。**红线：外观绿不等于接好了**——设计实验室基线只证长相，走查截图只证界面在，都不证明按下去会发生事。采集方法见 doctrine §二.2、§二.6。
 
@@ -152,7 +153,7 @@ P3「全绿不等于完成」的量化门。三档触发：
 2. 默认 `zh-CN`，仅支持 `zh-CN` 与 `en`，不按系统语言切换；用户选择持久化并同步 `document.documentElement.lang`。
 3. 两种语言同一个改动内补齐，同名 key 结构一致；插值用命名参数，不拼接可翻译句子。
 4. 不翻译用户内容、模型原始输出、AI / 系统提示词、协议字段、事件名、官方名称、路径与日志诊断。
-5. `pnpm run check:i18n` 是零遗留门岗（JSX、常见可见对象字段、Electron 原生界面）；协议 / 提示词 / 稳定元数据只用脚本内带原因的窄豁免，不允许用基线接受国际化债务。`check:i18n-key-refs` 静态提取 `src/` 全部翻译引用，对照 `resources.ts` 真实合并键树，解析不到就红。
+5. `check:i18n` 是零遗留门岗（JSX、常见可见对象字段、Electron 原生界面）；协议 / 提示词 / 稳定元数据只用脚本内带原因的窄豁免，不允许用基线接受国际化债务。`check:i18n-key-refs` 静态提取 `src/` 全部翻译引用，对照 `resources.ts` 真实合并键树，解析不到就红。
 6. 验收：`zh-CN` 与 `en` 各走查一次并验证刷新后语言保持；全 App 双语扫查见 `tests/ux/i18n-sweep.walk.mjs`。
 
 ## R17 防线建在最早能拦住的那层（含旧 R18 / R26 / R28 · 棘轮门岗族）
@@ -167,7 +168,7 @@ P3「全绿不等于完成」的量化门。三档触发：
 4. 门岗红了先读它红在哪条判据，别改预算或抬基线挤 PR。
 5. 被忽略的门岗等于不存在：误报多的门岗要改判据或自动修，别让人习惯性跳过。
 
-**成员**：重活 `check:heavy-path` ｜测试等待 `check:test-waits`（硬零）｜分层边界 `check:boundaries` ｜`check:tokens` ｜`check:vocabularies` ｜`check:i18n`（硬零）｜`check:framework-boundary` / `check:framework-surface` ｜`check:real-media-fixture` ｜`check:concept-owners`（警告档）。
+棘轮检查的执行入口见 [工程命令表](engineering/commands.md)。测试等待和国际化要求零遗留，概念登记为警告档。
 
 **重活门岗（旧 R17.1，用户体感「卡死」的一族）** `scripts/check-heavy-path.mjs` + `scripts/heavy-path-baseline.json`，每条规则各自棘轮：`sync-image-encode`（`toDataURL()` 同步编码冻界面，改用 `convertToBlob()` / `toBlob()`）；`base64-into-store`（base64 进 store 被深拷贝 / 撤销日志 / IPC / 每次保存全量序列化，改用 `persistNodeImageBlob()` 落盘换 `nomi-local://`）；`duplicate-node-size-bounds`（在 `nodeSizing` 外重声明尺寸常量，布局与渲染错位，尺寸只有一个真相源）；`node-stream-into-response`（Node 流交给 undici，大视频拖进度条抛 `ERR_INVALID_STATE`，改用 `createOwnedFileStream()`）；`unguarded-fsync`（`electron/durability.ts` 之外直接 `fs.fsyncSync`，CI 磁盘队列深时才红，文件 fd 用 `fsyncIfDurable(fd)`；判据是「有没有过闸」不是「在哪个文件」，基线为 0）。`stripComments()` 必须逐行等高，否则 `file:line` 点开是别处。加新规则：修完 bug → 判断通用 → 全仓实扫 → 加进 `RULES`（hint 必须给替代写法）→ `--update-baseline`。
 
@@ -177,7 +178,7 @@ P3「全绿不等于完成」的量化门。三档触发：
 
 ## RW 方向检查（旧 R21.2「重写判据」升级，试用到 2026-10-15）
 
-**触发**（任一即先写类根因复盘；用户看得到的坏结果同一次修进产品）：① 同一文件或同一概念目录，14 天内第 3 个 fix 提交；② 出现 revert 一个 fix 的提交；③ 修复因评测分数下降被回滚；④ 同一条线派第 3 轮及以上修补（交接单 / 任务书里的「第 N 轮」同样算）；⑤ 要加第三个特例分支。①② 由 `node scripts/fix-churn.mjs` 计算（目录只认「概念大小」：fix 碰过的不同源码文件 ≤6 个，忙碌大目录不整体算，否则回测里几乎每个 fix 都命中）；③④⑤ 靠人工和任务书检查。
+**触发**（任一即先写类根因复盘；用户看得到的坏结果同一次修进产品）：① 同一文件或同一概念目录，14 天内第 3 个 fix 提交；② 出现 revert 一个 fix 的提交；③ 修复因评测分数下降被回滚；④ 同一条线派第 3 轮及以上修补（交接单 / 任务书里的「第 N 轮」同样算）；⑤ 要加第三个特例分支。①② 由 `scripts/fix-churn.mjs` 计算（目录只认「概念大小」：fix 碰过的不同源码文件 ≤6 个，忙碌大目录不整体算，否则回测里几乎每个 fix 都命中）；③④⑤ 靠人工和任务书检查。
 
 **动作**：先写特征测试钉住现状，再做「类根因复盘」一页（模板 [`direction-check-template.md`](engineering/direction-check-template.md)：归类表、为什么一直冒、不改结构的 2–3 个可验证预测、靶子独立性检查、P0 现成方案、补 / 重写 / 删对比 + 推荐、用户要权衡的核心）。用户看得到的坏结果（主按钮被换成别的动作、能力被收掉、走查只改点击才绿）同一次修进产品，不停下只改测试；只有沿原方向再加特例才交用户拍板。选重写时范围限一个模块，同一次提交删掉旧的（P1）。根因合同可带 `rewrite_decision: { decision, characterization_test }`，写了就必须成立。
 
@@ -185,11 +186,11 @@ P3「全绿不等于完成」的量化门。三档触发：
 
 ## P2 修复走根因流程（旧 R21 / R21.1 / R21.3）
 
-**触发**：所有 bug、回归、CI / 平台失败、flaky、性能 / 安全问题和评审发现，不按目录或改动大小豁免。方法只住在 `.agents/skills/root-cause-remediation/SKILL.md`。可复发 / 高风险 / 逃逸 bug 在改代码前提交 schema-v3 `docs/fixes/*.root-cause.json`；`pnpm run check:root-cause-contracts` **只对 schema 不合法阻断，其余降为警告**，合同强制由合并前扫描（`scripts/merge-preflight.mjs`）查修的是逃逸 bug 的情形；「第二次修同一类问题」目前**暂未检查**，靠协调会话人工。v3 新增 `recurrence_check_on`（默认合并日 + 30 天）与 `detected_by`（user / post-release / walkthrough / ci / review）：新合同属 recurring、高风险或逃逸 bug（`detected_by` 为 user 或 post-release）时两项必填，老合同按日期前缀豁免。
+**触发**：所有 bug、回归、CI / 平台失败、flaky、性能 / 安全问题和评审发现，不按目录或改动大小豁免。方法只住在 `.agents/skills/root-cause-remediation/SKILL.md`。可复发 / 高风险 / 逃逸 bug 在改代码前提交 schema-v3 `docs/fixes/*.root-cause.json`；`check:root-cause-contracts` **只对 schema 不合法阻断，其余降为警告**，合同强制由合并前扫描（`scripts/merge-preflight.mjs`）查修的是逃逸 bug 的情形；「第二次修同一类问题」目前**暂未检查**，靠协调会话人工。v3 新增 `recurrence_check_on`（默认合并日 + 30 天）与 `detected_by`（user / post-release / walkthrough / ci / review）：新合同属 recurring、高风险或逃逸 bug（`detected_by` 为 user 或 post-release）时两项必填，老合同按日期前缀豁免。
 
 **第三个问题（`invariant_owner_layer`，2026-09-07 起）**：这条不变量从此归哪层管、那一层有没有测试？填 `layer`（确实没人管填 `none`）、`tests`、`structural_ticket`（`none` 或无测试时必填且必须存在）。填 `none` 是诚实答案，代价是一份结构工单。
 
-**先数门（`doors`，2026-09-11 起）**：不变量碰到的那份状态一共有几扇入口？连着三簇 bug 都是「不变量只在一扇门上实现，另一个入口绕过去」。合同带 `doors` 与 `door_reduction { before, after, why_not }`；**门表用脚本生成不手写**：`node scripts/door-map.mjs <符号或文件>`（TS compiler API，约 1 秒）。门的身份 = 文件 + 符号，不含行号；合同检查自己调 door-map 核对（path 存在、符号对得上、`after` 等于 `doors.length`、`before ≥ 2` 而没减时 `why_not` 必填、改动里属 `scope_paths` 的生产文件 ⊆ 门表）。允许不减、不允许无声地不减；只数直接调用点不做传递闭包。派工侧：复发类修复先派数门工人，任务书引用门表（编排手册）。
+**先数门（`doors`，2026-09-11 起）**：不变量碰到的那份状态一共有几扇入口？连着三簇 bug 都是「不变量只在一扇门上实现，另一个入口绕过去」。合同带 `doors` 与 `door_reduction { before, after, why_not }`；**门表用脚本生成不手写**：用 `scripts/door-map.mjs` 传入符号或受支持的源码文件。门的身份 = 文件 + 符号，不含行号；合同检查自己调 door-map 核对（path 存在、符号对得上、`after` 等于 `doors.length`、`before ≥ 2` 而没减时 `why_not` 必填、改动里属 `scope_paths` 的生产文件 ⊆ 门表）。允许不减、不允许无声地不减；只数直接调用点不做传递闭包。派工侧：复发类修复先派数门工人，任务书引用门表（编排手册）。
 
 ## R22 验证分层与测试预算
 
@@ -205,9 +206,9 @@ P3「全绿不等于完成」的量化门。三档触发：
 | performance | React Flow viewport、节点媒体渲染 / 调度、性能基准自身 | 独立性能预算，`pass:false` 必须非零退出 |
 | package | 依赖 / 构建配置、Electron main / preload identity、release 边界 | macOS build、目录打包、codesign |
 
-权威实现是 `scripts/validation-policy.mjs`（**认不出的路径默认跑全量**）；`scripts/select-quality-gate-profile.mjs` 只从 Git diff / 事件取输入，CI workflow 与本机 `pnpm run gates` 只消费输出。**必须保留的测试**：凭据不出主进程、SSRF / 重定向 / 私网边界、认证与发布状态机、幂等 / 并发 / 取消、崩溃恢复与升级持久化、迁移与 unknown reconcile、媒体验真、真实入口 round-trip、安装包身份与签名。可 focused 的是同目录 sibling test 与 import graph 的 related tests；可简化的是重复 fixture / helper，先证行为覆盖等价再合并，不用删测试换速度。没有真实资源记 `unverified`。一个逻辑批次完成后跑一次定向验证再统一推送，只有测试基础设施自身、删除 / 重命名、无法分类或手动 release 才跑显式全维度。
+权威实现是 `scripts/validation-policy.mjs`（**认不出的路径默认跑全量**）；`scripts/select-quality-gate-profile.mjs` 只从 Git diff / 事件取输入，CI workflow 与本机 `gates` 只消费输出。**必须保留的测试**：凭据不出主进程、SSRF / 重定向 / 私网边界、认证与发布状态机、幂等 / 并发 / 取消、崩溃恢复与升级持久化、迁移与 unknown reconcile、媒体验真、真实入口 round-trip、安装包身份与签名。可 focused 的是同目录 sibling test 与 import graph 的 related tests；可简化的是重复 fixture / helper，先证行为覆盖等价再合并，不用删测试换速度。没有真实资源记 `unverified`。一个逻辑批次完成后跑一次定向验证再统一推送，只有测试基础设施自身、删除 / 重命名、无法分类或手动 release 才跑显式全维度。
 
-**分支定性先算 merge-base**：评审、对账或打捞任何分支前先 `git merge-base origin/main <branch>`，真实 authored delta = `MB..branch`；两点视图里的大片删除第一假设是「main 在分支落后期间前进了」。最终交付在真实 merged-main SHA 上跑 `pnpm run delivery:verify-merged`，等待该 exact SHA 的 `Quality Gate` 与 `Mac Package` check run，不本地跑第三遍。
+**分支定性先算 merge-base**：评审、对账或打捞任何分支前先 `git merge-base origin/main <branch>`，真实 authored delta = `MB..branch`；两点视图里的大片删除第一假设是「main 在分支落后期间前进了」。最终交付按 R11 在真实 merged-main SHA 上取收据，等待该 exact SHA 的 `Quality Gate` 与 `Mac Package` check run，不本地跑第三遍。
 
 ## R27 多智能体编排
 

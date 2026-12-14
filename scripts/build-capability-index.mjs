@@ -102,15 +102,30 @@ const architectureMap = 'docs/ARCHITECTURE-NOW.md'
 function loadArchitecture(root) {
   const lines = fs.readFileSync(path.join(root, architectureMap), 'utf8').split(/\r?\n/)
   const routes = []
-  for (const [index, line] of lines.entries()) {
+  for (const line of lines) {
     // 只有跨层表以仓库路径开头。目录保留末尾斜杠，文件只接受精确匹配。
     if (!/^\|\s*[\w-]+\//.test(line)) continue
-    const [paths, name, ipc, contract, test] = line.split('|').slice(1).map(cell => cell.trim())
-    if (!name || !ipc || !contract || !test) throw new Error(`${architectureMap}:${index + 1} 跨层索引缺列`)
-    const pointer = `跨层架构 → ${architectureMap}:${index + 1} · ${name} · IPC/边界 ${ipc} · 合同 ${contract} · 验证 ${test}`
-    for (const scope of paths.split(/\s+/)) routes.push({ scope, pointer })
+    const [paths, name, ipc, contract, test, wiring = ''] = line.split('|').slice(1).map(cell => cell.trim())
+    if (!name || !ipc || !contract || !test) throw new Error(`${architectureMap} 跨层索引缺列：${paths}`)
+    const wiringChains = wiring.split('<br>').map(chain => chain.replaceAll('`', '').trim()).filter(chain => chain && chain !== '—')
+    const title = `跨层架构 → ${architectureMap} · ${name}`
+    const pointer = `${title} · IPC/边界 ${ipc} · 合同 ${contract} · 验证 ${test}`
+    for (const scope of paths.split(/\s+/)) routes.push({ scope, name, ipc, contract, test, wiringChains, title, pointer })
   }
   return routes.sort((a, b) => b.scope.length - a.scope.length)
+}
+
+// 先为架构入口留出预算。按完整链取舍，排序只操作副本，其他查询仍按原表顺序。
+function architectureBlock(route, target, maxBytes) {
+  if (!route) return ''
+  const { pointer, title, wiringChains = [] } = route
+  if (!wiringChains.length) return pointer
+  const matches = chain => chain.split(' → ').some(anchor => anchor.startsWith(`${target}#`))
+  const chains = [...wiringChains].sort((a, b) => Number(matches(b)) - Number(matches(a)))
+  const withWiring = header => `${header}\n入口 → 注册点\n${chains.join('\n')}`
+  while (chains.length > 1 && Buffer.byteLength(withWiring(pointer)) > maxBytes) chains.pop()
+  const full = withWiring(pointer)
+  return Buffer.byteLength(full) <= maxBytes ? full : withWiring(title)
 }
 
 export function buildCapabilityIndex({
@@ -126,6 +141,7 @@ export function buildCapabilityIndex({
 } = {}) {
   const target = norm(targetRel)
   const route = architecture.find(({ scope }) => scope.endsWith('/') ? target.startsWith(scope) : target === scope)
+  const architectureText = architectureBlock(route, target, maxBytes)
   const topicText = String(topic || '').trim()
   const hood = target ? neighbourhoodOf(target) : ''
   const isProductTarget = /^(?:src|electron)\//.test(target)
@@ -206,13 +222,13 @@ export function buildCapabilityIndex({
 
   const render = () => {
     const shown = shownDirect.length + shownConcepts.length + shownFrameworks.length
-    const blocks = route ? [route.pointer] : []
+    const blocks = architectureText ? [architectureText] : []
     if (shownDirect.length) blocks.push(`直接关联本文件的唯一主人 / 边界：\n${shownDirect.join('\n')}`)
     if (shownFrameworks.length) blocks.push(`依赖框架已经提供：\n${shownFrameworks.join('\n')}`)
     if (shownConcepts.length) blocks.push(`${hood ? `本仓库同目录（${hood}）已有 owner` : `匹配主题「${topicText}」的已有 owner`}：\n${shownConcepts.join('\n')}`)
     if (shownGeneric.length) blocks.push(`通用能力现成库 / 唯一主人（别在业务文件重搓）：\n${shownGeneric.join('\n')}`)
     if (shownDependencies.length) blocks.push(`package.json 可复用生产依赖（含前端已装库）：${shownDependencies.join('、')}`)
-    if (total > shown) blocks.push(`…另有 ${total - shown} 条没列出（node scripts/build-capability-index.mjs ${target || `--topic ${topicText}`}）`)
+    if (shown > 0 && total > shown) blocks.push(`…另有 ${total - shown} 条没列出（node scripts/build-capability-index.mjs ${target || `--topic ${topicText}`}）`)
     return blocks.join('\n')
   }
 
@@ -228,8 +244,10 @@ export function buildCapabilityIndex({
     else shownDirect = shownDirect.slice(0, -1)
     text = render()
   }
-  // 极小预算连省略提示都放不下时，保留能完整显示的架构入口。
-  if (Buffer.byteLength(text) > maxBytes) text = route && Buffer.byteLength(route.pointer) <= maxBytes ? route.pointer : ''
+  // 最小完整链也放不下时，只给定位指针，不让次要提示挤占这段空间。
+  if (Buffer.byteLength(text) > maxBytes) {
+    text = route ? [route.title, architectureMap].find(item => Buffer.byteLength(item) <= maxBytes) ?? '' : ''
+  }
   return {
     text,
     bytes: Buffer.byteLength(text, 'utf8'),
@@ -300,7 +318,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error('用法：node scripts/build-capability-index.mjs [--path <文件路径>] [--topic <关键词>]')
     process.exit(1)
   }
-  const result = buildCapabilityIndex({ ...loadRegistries(root), targetRel, topic })
+  // console.log 还会写入一个换行字节。
+  const result = buildCapabilityIndex({ ...loadRegistries(root), targetRel, topic, maxBytes: DEFAULT_MAX_BYTES - 1 })
   console.log(result.text)
   console.error(`[capability-index] ${result.bytes} 字节 · 直接主人 ${result.directOwners} · 框架能力 ${result.frameworkCapabilities} · 同目录 owner ${result.concepts} · 通用速查 ${result.genericHints} · 依赖名 ${result.dependencies} · 共命中 ${result.total}`)
 }

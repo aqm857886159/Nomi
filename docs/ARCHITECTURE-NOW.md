@@ -1,29 +1,29 @@
 # 现在真正跑的是什么
 
 > 状态：🚧 长期维护
-> 最后核对：2026-12-12 · 代码基线 `origin/main@9b5f715cd`
+> 最后核对：2026-12-14 · 代码基线 `origin/main@8593b30ac`
 
 先从目标文件找到跨层入口，再沿下表的代码锚点核实。旧方案、历史合同和未合入的 PR 都不能证明今天的运行路径。查在途改动用 `gh pr list --state open --limit 50`。
 
 ## 跨层架构索引
 
-`scripts/build-capability-index.mjs` 直接读取此表。首列用空格分隔仓库相对路径，目录以 `/` 结尾，最长匹配优先。IPC 列注明跨进程边界，纯本地逻辑无需新增 IPC。末列给出第一条可运行的验证入口。
+`scripts/build-capability-index.mjs` 直接读取此表。首列用空格分隔仓库相对路径，目录以 `/` 结尾，最长匹配优先。IPC 列注明跨进程边界，纯本地逻辑无需新增 IPC。验证列给出第一条可运行的验证入口。末列仅列五个子系统的代表性调用链，空缺用「—」标记。
 
-| 目标路径 | 子系统 | IPC / 边界 | 合同 | 验证 |
-|---|---|---|---|---|
-| electron/agentLane/ electron/shared/agentLane/ src/workbench/ai/ | Agent 会话 | electron/agentLane/laneIpc.ts | electron/shared/agentLane/laneDesktopContracts.ts | electron/agentLane/laneIpc.test.ts |
-| electron/capabilityCore/ electron/shared/agentCapabilities/ | 工具与 MCP | electron/capabilityCore/mcpProtocol.ts | electron/shared/agentCapabilities/modelFacingToolRegistry.ts | electron/capabilityCore/mcpProtocol.test.ts |
-| electron/ai/ electron/textTaskRunner.ts electron/agentLane/laneModelCall.mts electron/shared/agentLane/modelCallPort.ts | 文本调用 | electron/ai/textStreamIpc.ts | electron/shared/agentLane/modelCallPort.ts | electron/textTaskRunner.test.ts |
-| electron/settings/telemetryIpc.ts electron/telemetry/ electron/shared/contracts/telemetry.ts electron/shared/contracts/trajectorySubmission.ts infra/feedback-worker/ scripts/intake-radar.mjs scripts/lib/intake-radar/ | O-loop 遥测 | electron/settings/telemetryIpc.ts | electron/shared/contracts/trajectorySubmission.ts | scripts/intake-radar.node-test.mjs |
-| src/design/ src/vendor/tablerIcons.ts src/vendor/tablerIcons.d.ts | UI 设计系统 | 渲染层本地 | src/design/iconTiers.ts | src/design/iconTiers.test.ts |
-| src/workbench/generationCanvas/ electron/projects/ | 生成画布与项目保存 | electron/projects/projectsIpc.ts | electron/shared/contracts/projectSaveFailure.ts | electron/projects/projectsIpc.test.ts |
-| src/workbench/generationCanvas/nodes/director/ electron/director/ electron/shared/contracts/directorMobileBridge.ts | 3D 导演台工作区 | electron/director/mobileBridgeIpc.ts | electron/shared/contracts/directorMobileBridge.ts | src/workbench/generationCanvas/nodes/director/directorEditorPersistence.test.ts |
-| electron/shared/modelArchetypes/ electron/shared/videoCapabilities/ electron/capabilityCore/generationResolveIpc.ts src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts | 模型档案 | electron/capabilityCore/generationResolveIpc.ts | electron/shared/modelArchetypes/entry.ts | electron/shared/modelArchetypes/archetypeSingleEntry.structure.test.ts |
-| electron/integrationCertification/ electron/localRuntime/ electron/shared/integrationContract.ts | 模型接入 | electron/integrationCertification/integrationSessionIpc.ts | electron/shared/integrationContract.ts | electron/integrationCertification/integrationSession.test.ts |
-| src/workbench/timeline/ src/workbench/preview/ src/workbench/adoption/ | 时间轴与预览 | 项目保存 electron/projects/projectsIpc.ts | src/workbench/timeline/kernel/timelineKernel.ts | src/workbench/timeline/kernel/timelineKernel.test.ts |
-| electron/export/ electron/shared/contracts/exportTypes.ts src/workbench/timeline/agent/exportToolCall.ts | 导出 | electron/export/exportJobIpc.ts | electron/shared/contracts/exportTypes.ts | electron/export/ffmpegFiltergraph.test.ts |
-| electron/productionRun/ electron/shared/contracts/productionRunTypes.ts | 制作流程 | electron/productionRun/productionRunIpc.ts | electron/shared/contracts/productionRunTypes.ts | electron/productionRun/productionRunState.test.ts |
-| docs/engineering/test-routing.json scripts/test-focused.mjs scripts/pr-judgement-lib.mjs scripts/check-pr-judgement.mjs | 测试路由 | 本地与 CI | docs/engineering/test-routing.json | scripts/test-focused.node-test.mjs |
+| 目标路径 | 子系统 | IPC / 边界 | 合同 | 验证 | 入口 → 注册点 |
+|---|---|---|---|---|---|
+| electron/agentLane/ electron/shared/agentLane/ src/workbench/ai/ | Agent 会话 | electron/agentLane/laneIpc.ts | electron/shared/agentLane/laneDesktopContracts.ts | electron/agentLane/laneIpc.test.ts | `electron/main.ts#registerIpc` → `electron/agentLane/laneIpc.ts#registerAgentLaneIpc` <br> `electron/main.ts#registerIpc` → `electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies` |
+| electron/capabilityCore/ electron/shared/agentCapabilities/ | 工具与 MCP | electron/capabilityCore/mcpProtocol.ts | electron/shared/agentCapabilities/modelFacingToolRegistry.ts | electron/capabilityCore/mcpProtocol.test.ts | `electron/capabilityCore/mcpHttpServer.ts#createLoopbackMcpHttpSession` → `electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer` <br> `electron/capabilityCore/mcpStdioServer.ts#startMcpStdioServer` → `electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer` <br> `electron/shared/agentCapabilities/modelFacingToolRegistry.ts#MODEL_FACING_TOOL_SPECS` → `electron/shared/agentCapabilities/modelFacingToolRegistry.ts#collectSpecs` |
+| electron/ai/ electron/textTaskRunner.ts electron/agentLane/laneModelCall.mts electron/shared/agentLane/modelCallPort.ts | 文本调用 | electron/ai/textStreamIpc.ts | electron/shared/agentLane/modelCallPort.ts | electron/textTaskRunner.test.ts | — |
+| electron/settings/telemetryIpc.ts electron/telemetry/ electron/shared/contracts/telemetry.ts electron/shared/contracts/trajectorySubmission.ts infra/feedback-worker/ scripts/intake-radar.mjs scripts/lib/intake-radar/ | O-loop 遥测 | electron/settings/telemetryIpc.ts | electron/shared/contracts/trajectorySubmission.ts | scripts/intake-radar.node-test.mjs | — |
+| src/design/ src/vendor/tablerIcons.ts src/vendor/tablerIcons.d.ts | UI 设计系统 | 渲染层本地 | src/design/iconTiers.ts | src/design/iconTiers.test.ts | — |
+| src/workbench/generationCanvas/ electron/projects/ | 生成画布与项目保存 | electron/projects/projectsIpc.ts | electron/shared/contracts/projectSaveFailure.ts | electron/projects/projectsIpc.test.ts | — |
+| src/workbench/generationCanvas/nodes/director/ electron/director/ electron/shared/contracts/directorMobileBridge.ts | 3D 导演台工作区 | electron/director/mobileBridgeIpc.ts | electron/shared/contracts/directorMobileBridge.ts | src/workbench/generationCanvas/nodes/director/directorEditorPersistence.test.ts | `src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx#DirectorEditor` → `src/workbench/generationCanvas/nodes/director/directorEditorPersistence.ts#createDirectorEditorPersistence` <br> `electron/main.ts#registerIpc` → `electron/director/mobileBridgeIpc.ts#registerDirectorMobileIpc` |
+| electron/shared/modelArchetypes/ electron/shared/videoCapabilities/ electron/capabilityCore/generationResolveIpc.ts src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts | 模型档案 | electron/capabilityCore/generationResolveIpc.ts | electron/shared/modelArchetypes/entry.ts | electron/shared/modelArchetypes/archetypeSingleEntry.structure.test.ts | `electron/capabilityCore/generationResolveIpc.ts#installGuiResolveNarrowIpc` → `electron/capabilityCore/generationResolveIpc.ts#registerGenerationResolveIpc` <br> `electron/capabilityCore/mcpGenerationVideoResolve.ts#archetypeAndExplicitModeFor` → `electron/shared/modelArchetypes/index.ts#resolveModelArchetype` → `electron/shared/modelArchetypes/entry.ts#resolveModelArchetype` |
+| electron/integrationCertification/ electron/localRuntime/ electron/shared/integrationContract.ts | 模型接入 | electron/integrationCertification/integrationSessionIpc.ts | electron/shared/integrationContract.ts | electron/integrationCertification/integrationSession.test.ts | — |
+| src/workbench/timeline/ src/workbench/preview/ src/workbench/adoption/ | 时间轴与预览 | 项目保存 electron/projects/projectsIpc.ts | src/workbench/timeline/kernel/timelineKernel.ts | src/workbench/timeline/kernel/timelineKernel.test.ts | `src/workbench/WorkbenchShell.tsx#WorkbenchShell` → `src/workbench/preview/PreviewWorkspace.tsx#PreviewWorkspace` <br> `src/workbench/timeline/agent/timelineCapabilityTarget.ts#applyPlan` → `src/workbench/timeline/kernel/timelineKernel.ts#applyTimelineOperations` <br> `src/workbench/preview/previewStageSnapshot.ts#buildPreviewStageRenderKey` → `src/workbench/timeline/clipAudio.ts#clipAudioGainAtFrame` |
+| electron/export/ electron/shared/contracts/exportTypes.ts src/workbench/timeline/agent/exportToolCall.ts | 导出 | electron/export/exportJobIpc.ts | electron/shared/contracts/exportTypes.ts | electron/export/ffmpegFiltergraph.test.ts | — |
+| electron/productionRun/ electron/shared/contracts/productionRunTypes.ts | 制作流程 | electron/productionRun/productionRunIpc.ts | electron/shared/contracts/productionRunTypes.ts | electron/productionRun/productionRunState.test.ts | — |
+| docs/engineering/test-routing.json scripts/test-focused.mjs scripts/pr-judgement-lib.mjs scripts/check-pr-judgement.mjs | 测试路由 | 本地与 CI | docs/engineering/test-routing.json | scripts/test-focused.node-test.mjs | — |
 
 ## 子系统现状
 

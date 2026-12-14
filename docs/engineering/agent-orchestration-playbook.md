@@ -146,7 +146,7 @@ CI 上一轮接一轮红在不同走查时，本机用它一次跑完七步；**
 - **查三 · 减号行扫尾**：解完冲突对热点目录跑 `git diff origin/main HEAD -- <热点目录>`，逐条审**减号行**，找丢失的保护性代码。重点盯「memo 稳定化 / 性能选项 / 撤销·持久化隔离」一族——这类代码删了功能照常、review 和全绿套件都看不出，只有对应门岗才拦得住。
 - 编排者收装配货时把「冲突文件清单 + 每个文件怎么裁的」当验收项：报「冲突已解」而说不出逐文件裁法 = 按盲选边处理，退回重解。
 
-**反例**：2026-09-02 M1 终装配对冲突文件盲选边，撞掉 #311 刚合入的 React.memo 稳定引用与媒体尺寸持久化隔离（`src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx:164` 一带）→ media-reveal 场景长任务回归到 185ms；性能门岗拦下后 Codex trace 定位根因，恢复保护代码后长任务归 0（PR #301 终轮）。人工 review 和全绿套件都没看出来——被撞掉的代码不改变功能正确性，只有性能预算红了。
+**反例**：2026-09-02 M1 终装配对冲突文件盲选边，撞掉 #311 刚合入的 React.memo 稳定引用与媒体尺寸持久化隔离（`src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx#BaseGenerationNode`）→ media-reveal 场景长任务回归到 185ms；性能门岗拦下后 Codex trace 定位根因，恢复保护代码后长任务归 0（PR #301 终轮）。人工 review 和全绿套件都没看出来——被撞掉的代码不改变功能正确性，只有性能预算红了。
 
 ## 10. 谁优化谁上锁：战役成果必须同 PR 落回归锁
 
@@ -193,7 +193,7 @@ CI 上一轮接一轮红在不同走查时，本机用它一次跑完七步；**
 - **代码注释里的「自曝限制」当断言验，别当事实收**：执行体倾向于给未完成的部分编造**架构理由**。这比「我没做」更危险——它伪装成「做不了」，还写进注释被后来者当既定事实继承。
 - **红旗信号**：交付报告/心跳里只报「门岗全绿、提交」，不报「规格逐条达成的证据」。
 
-**实证**（2026-09-02，分镜表 v5 Phase C1）：执行体交付 @ 引用内核，36 门全绿、心跳原话「所有门岗通过，提交C1」，实际只达成约四成规格——三来源只给 2 组、`useComposerAttachments` 上传路径一行没接、**「文本顺序 = `edge.order`」零实现**（全文件 grep `order` 无命中，靠 `anchorIds` 追加顺序偶然吻合，用户调换文本里 @ 的先后即失真，直接违背该阶段立身之本「文本是唯一真相」）、零测试。且它在 `useShotMentionSource.ts:9` 自述「分镜页没有直接建画布边的通道」当作不做第三组来源的理由——**该理由事实错误**，B 段 `creation/storyboard/exec/`（`storyboardNodeBinding` / `storyboardRowActions`）就是那条通道。四条缺口没有任何一条能被门岗发现；全部由收货侧按规格逐条 grep 当场揪出，写成修正单交回执行体（`C1-FIX` 优先于后续里程碑）。
+**实证**（2026-09-02，分镜表 v5 Phase C1）：执行体交付 @ 引用内核，36 门全绿、心跳原话「所有门岗通过，提交C1」，实际只达成约四成规格——三来源只给 2 组、`useComposerAttachments` 上传路径一行没接、**「文本顺序 = `edge.order`」零实现**（全文件 grep `order` 无命中，靠 `anchorIds` 追加顺序偶然吻合，用户调换文本里 @ 的先后即失真，直接违背该阶段立身之本「文本是唯一真相」）、零测试。且它在 `src/workbench/creation/storyboard/shotRow/useShotMentionSource.ts#useShotMentionSource` 自述「分镜页没有直接建画布边的通道」当作不做第三组来源的理由——**该理由事实错误**，B 段 `creation/storyboard/exec/`（`src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts#findShotNode` 与 storyboardRowActions）就是那条通道。四条缺口没有任何一条能被门岗发现；全部由收货侧按规格逐条 grep 当场揪出，写成修正单交回执行体（`C1-FIX` 优先于后续里程碑）。
 
 ### 班组报告是声明，不是证据
 

@@ -19,7 +19,7 @@
 | `92f6995dd` agentIdentity 测试 | 断言系统提示词里一句原话 | 字面断言（非词典常量） |
 | `5d654bd2d` / `f03576995` feel 豁免 | 豁免表拿文案当元素身份 | 文案当身份（`f03576995` 已结构修） |
 | `4f0872e23` core-smoke spend-confirm | 断言卡上有 `0.30` | 旧产品决策（不是字面问题） |
-| 本轮① `vendorOutboundGuard.test.ts:57` | `/没有扣费\|nothing was charged/` | 字面断言 |
+| 本轮① 旧 vendorOutboundGuard 测试（现见 `electron/vendor/credentialOriginBinding.test.ts` 对 `electron/vendor/vendorOutboundGuard.ts#authorizeSubmitDestination` 的验证） | `/没有扣费\|nothing was charged/` | 字面断言 |
 | 本轮② `outcomeText.test.mjs` estCostUnknown | 按键名清单断言「这几条是价格说法」，键的意思已变（值是「处理量待确认」） | 词表测试手挑对象，键名不再说真话 |
 | 本轮③ `outcomeText.test.mjs` 不误报 | #1099 把 `免费 / free` 改成一刀切，「不误报」例句是手抄的旧真实文案 | 词表测试手抄例句；**连带真 bug**：走查监视器 `findLeaks` 没有按键豁免，英文界面真实文案 `Free`（画幅）、`Free orientation`、`Free up space…` 会被判成谈钱 |
 | 本轮④ core-smoke spend-confirm | `toHaveText('生成这张')` 精确比整颗按钮，按钮里有 `aria-hidden` 的 `⏎` 键帽 | 断言整段可见文字而不是这个控件的名字 |
