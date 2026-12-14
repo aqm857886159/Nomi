@@ -1,0 +1,404 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-w1-creator-friction-e-a-d-wincopy",
+  "problem_type": "Creator feedback and boundary decisions lost in projection in W1 (#1920): W1-A, W1-D, and W1-WinCopy.",
+  "symptom": "Expanded node error details displaced compact card actions, group timeline placement was disabled without a reason, and credential storage copy/errors named a macOS-only keychain on Windows. The UI driver clicked a preceding hint paragraph instead of the details toggle button.",
+  "direct_cause": "TechnicalDetailsBlock was rendered outside the node scrolling body. Group toolbar and context menu read a boolean that discarded planFrameTimelineUnits skip reasons. Storage copy and secrets.ts errors assumed macOS Keychain. ui-driver.mjs matched the first text node.",
+  "class_root": "At projection time the domain owner's structured facts were discarded. Consumers inferred behavior from layout siblings, booleans, OS-specific phrasing, or raw DOM order instead of sharing a single owner boundary.",
+  "affected_population": [
+    "Creators recovering compact node failures, grouping nodes for timeline placement, or configuring API credentials in Chinese and English across macOS and Windows",
+    "Windows walkthroughs interacting with compact cards"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+    "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+    "src/workbench/generationCanvas/model/frameTimelinePlan.ts",
+    "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+    "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+    "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+    "src/workbench/generationCanvas/components/FrameContextMenu.tsx",
+    "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx",
+    "src/i18n/locales/timelineEditor.ts",
+    "src/i18n/locales/settings.ts",
+    "src/i18n/locales/apimartVerification.ts",
+    "electron/catalog/secrets.ts",
+    "tests/ux/ui-driver.mjs",
+    "tests/ux/uiDriverLocators.mjs"
+  ],
+  "entry_points": [
+    "Compact failure and recoverable canvas node cards, group toolbar and frame context menu, onboarding, settings and credential writers",
+    "UI driver text click target selection"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi defines node disclosure hosts, frame timeline eligibility reasons, localized storage copy, and UI walkthrough locators. No third-party API or safeStorage encryption behavior changes.",
+  "invariants": [
+    "At 240x180, both NodeErrorReport and NodeRecoverableReport expand and collapse TechnicalDetailsBlock inside NODE_SCROLL_REGION_CLASS_NAME while footer actions remain outside and unobstructed. Bare-text driver clicks prefer visible interactive controls over prose hints.",
+    "Both CanvasGroupToolbar and FrameContextMenu enable timeline placement whenever at least one unit qualifies, even with skipped non-video members. When none qualify, both surfaces display the same planner-derived reason in zh-CN and en.",
+    "Unavailable safeStorage still fails closed without exposing plaintext and keeps the onboarding retry regex match, while displayed copy and error text remain platform-neutral with no macOS-only keychain wording."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/catalog/secrets.ts",
+    "tests": [
+      "electron/catalog/secretsFailClosed.test.ts",
+      "src/i18n/locales/secureStorageCopy.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-28",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/catalog/customConfigStore.ts",
+      "symbol": "isSafeStorageAvailable"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/secrets.ts",
+      "symbol": "isSafeStorageAvailable"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasFrame/states/01-frame.tsx",
+      "symbol": "FrameContextMenu"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasFrame/states/01-frame.tsx",
+      "symbol": "canSendToTimeline"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasGroupHeader/canvasGroupHeaderLabKit.tsx",
+      "symbol": "CanvasGroupToolbar"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasGroupHeader/canvasGroupHeaderLabKit.tsx",
+      "symbol": "canSendToTimeline"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasGrouping/canvasGroupingLabKit.tsx",
+      "symbol": "CanvasGroupToolbar"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasGrouping/canvasGroupingLabKit.tsx",
+      "symbol": "canSendToTimeline"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/apimartVerification.ts",
+      "symbol": "zhApimartVerification"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/modelSetup.ts",
+      "symbol": "zhApimartVerification"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/modelSetup.ts",
+      "symbol": "enApimartVerification"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/timelineEditor.ts",
+      "symbol": "zhTimelineEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhSettings"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhTimelineEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enSettings"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enTimelineEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+      "symbol": "planFrameTimelineUnits"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+      "symbol": "frameTimelineDisabledKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx",
+      "symbol": "CanvasGroupToolbar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+      "symbol": "canSendToTimeline"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+      "symbol": "timelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/FrameContextMenu.tsx",
+      "symbol": "canSendToTimeline"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/FrameContextMenu.tsx",
+      "symbol": "timelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+      "symbol": "frameTimelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+      "symbol": "timelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+      "symbol": "frameTimelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+      "symbol": "timelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/frameTimelinePlan.ts",
+      "symbol": "FrameTimelinePlan"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "TechnicalDetailsToggle"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "TechnicalDetailsBlock"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "symbol": "TechnicalDetailsBlock"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "symbol": "TechnicalDetailsToggle"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx",
+      "symbol": "FrameContextMenu"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx",
+      "symbol": "canSendToTimeline"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx",
+      "symbol": "timelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/observability/ErrorDetailsDisclosure.tsx",
+      "symbol": "TechnicalDetailsToggle"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/observability/ErrorDetailsDisclosure.tsx",
+      "symbol": "TechnicalDetailsBlock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/catalogStore.ts",
+      "symbol": "makeApiKeyRecordFromPlain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customConfigStore.ts",
+      "symbol": "encryptCustomSecretValue"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/networkConfigStore.ts",
+      "symbol": "encryptCustomSecretValue"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+      "symbol": "sendFrameToTimeline"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/settings.ts",
+      "symbol": "enSettings"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/settings.ts",
+      "symbol": "zhSettings"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/uiDriverLocators.mjs",
+      "symbol": "controls"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/ui-driver.mjs",
+      "symbol": "clickTarget"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/ui-driver.mjs",
+      "symbol": "locate"
+    }
+  ],
+  "door_reduction": {
+    "before": 38,
+    "after": 46,
+    "why_not": "Separate card hosts, group toolbar and context menu gestures, locale resources, and credential writers remain distinct UI/store entry points while sharing single decision owners (frameTimelineDisabledKind/Reason, TechnicalDetailsBlock inside NODE_SCROLL_REGION_CLASS_NAME, and secrets.ts)."
+  },
+  "generality_proof": "Both failure report types share the existing scroll host and action separation. Both group surfaces derive disabled state and localized reason from the same frame timeline planner. Platform-neutral storage copy and error messages cover settings, verification, and credential encryption while preserving the onboarding recovery matcher.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "NodeErrorReport",
+      "responsibility": "Keep expanded TechnicalDetailsBlock inside NODE_SCROLL_REGION_CLASS_NAME."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "symbol": "NodeRecoverableReport",
+      "responsibility": "Use the same scroll body and footer action separation for recoverable failures."
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/frameTimelinePlan.ts",
+      "symbol": "frameTimelineDisabledKind",
+      "responsibility": "Classify timeline placement units and skip reasons together."
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+      "symbol": "frameTimelineDisabledReason",
+      "responsibility": "Translate one placement plan into localized disabled feedback for toolbar, menu, and actions."
+    },
+    {
+      "path": "electron/catalog/secrets.ts",
+      "symbol": "makeApiKeyRecordFromPlain",
+      "responsibility": "Report secure storage failure without OS assumptions or plaintext leakage."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "entry_point": "NodeRecoverableReport",
+      "disposition": "enforced",
+      "evidence": "Matches NodeErrorReport by placing TechnicalDetailsBlock inside NODE_SCROLL_REGION_CLASS_NAME."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+      "entry_point": "useCanvasGroupToolbar",
+      "disposition": "enforced",
+      "evidence": "Derives disabled reason from reactive membership and node results via frameTimelineDisabledReason."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+      "entry_point": "openFrameMenu",
+      "disposition": "enforced",
+      "evidence": "Carries the same planner-derived timelineDisabledReason through the canvas overlay to FrameContextMenu."
+    },
+    {
+      "path": "electron/catalog/secrets.ts",
+      "entry_point": "encryptCustomSecretValue",
+      "disposition": "enforced",
+      "evidence": "Custom config encryption reports the same platform-neutral secure storage boundary."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every compact failed node, ineligible group, and Windows credential failure can repeat this. Existing group parity tests covered generation eligibility but not timeline placement; compact report tests did not check scroll placement; locale tests did not guard against macOS-only keychain copy.",
+    "same_class_scan": [
+      "Searched TechnicalDetailsBlock, frameHasTimelineUnits, and canSendToTimeline across both report hosts, toolbar projection, and React Flow overlay props.",
+      "Searched keychain and 钥匙串 across settings, verification, and credential encryption error builders; checked useApimartVerification retry detection and locale registration (catalogStore.ts left untouched for parallel W1-C branch).",
+      "Reviewed groupGenerateDoors.parity.test.tsx so group timeline disabled reasons follow the same single-owner tooltip-wrapper pattern without colliding with forbidden generationCommon.ts.",
+      "Door generation: node scripts/door-map.mjs over src and electron, plus mapDoors over tests/ux/ui-driver.mjs and uiDriverLocators.mjs."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/catalog/secrets.ts",
+    "invariant": "Group availability and explanation derive from one placement plan; both disclosure hosts render details inside the scroll body; credential storage errors and copy stay platform-neutral while retaining the shared retry signal.",
+    "failure_mode": "An eligible frame unit cannot yield a disabled reason; expanded details cannot push compact footer actions out of bounds; unavailable credential storage still fails closed.",
+    "exception_policy": "none",
+    "strategy": "Remove the standalone boolean frameHasTimelineUnits route and out-of-body TechnicalDetailsBlock siblings. Guard platform-neutral storage wording, scroll placement, group timeline disabled reasons, and UI driver target priority with regression tests.",
+    "artifacts": [
+      "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "src/workbench/generationCanvas/model/frameTimelinePlan.ts",
+      "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+      "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+      "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+      "electron/catalog/secrets.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.technicalDetails.test.tsx",
+    "src/workbench/generationCanvas/components/groupTimelineDisabledReason.test.tsx",
+    "src/i18n/locales/secureStorageCopy.test.ts",
+    "electron/catalog/secretsFailClosed.test.ts",
+    "tests/ux/uiDriverLocators.test.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.technicalDetails.test.tsx",
+    "src/workbench/generationCanvas/components/groupTimelineDisabledReason.test.tsx",
+    "src/i18n/locales/secureStorageCopy.test.ts",
+    "electron/catalog/secretsFailClosed.test.ts",
+    "tests/ux/uiDriverLocators.test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+      "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+      "src/workbench/generationCanvas/components/useCanvasFrameActions.ts"
+    ],
+    "rationale": "Removed out-of-body TechnicalDetailsBlock siblings and boolean-only frameHasTimelineUnits eligibility. Existing compact actions and valid timeline placement behavior remain intact."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "These projection boundaries belong to Nomi. Installed Electron safeStorage, React Flow, and Vitest contracts remain unchanged.",
+    "exit_criteria": []
+  },
+  "migration": "No project or catalog schema change. Existing translation keys and onboarding safeStorage error matching remain backward compatible.",
+  "residual_risks": [
+    "Physical Windows Electron rendering and real OS credential manager prompts are not exercised on a macOS build host; macOS Electron walk verification covers DOM layout, interaction, and zh/en copy rendering."
+  ]
+}

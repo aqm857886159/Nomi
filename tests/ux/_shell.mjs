@@ -173,7 +173,7 @@ export async function closeSettings(win, label = 'close settings') {
 
 /**
  * 退出所有阻塞导航的弹层与平级接入页（verifyFeatures.mjs 的 goto 切屏前用）。
- * 必须严格按 z-index 自顶向下关闭：花钱确认卡 → 设置弹窗 → APIMart 整窗接入页，
+ * 必须严格按 z-index 自顶向下关闭：花钱确认卡 → 设置弹窗 → APIMart 整窗接入页 → 新手引导 → 画布视图选项，
  * 避免设置弹窗还盖在 APIMart 接入页之上时就去点底层 `[data-apimart-back]` 被遮罩拦截。
  */
 export async function dismissBlockingSurfaces(win, label = 'dismiss blocking surfaces') {
@@ -188,6 +188,19 @@ export async function dismissBlockingSurfaces(win, label = 'dismiss blocking sur
     await clickOrFail(win.locator('[data-apimart-back]'), `${label}（退出 APIMart 接入页）`)
     await expect(apimart, `${label}：点了返回，APIMart 接入页还在`).toBeHidden()
   }
+  // goto tour 的自动播放会继续切换工作区，在下一屏打开素材抽屉后又将它收起。
+  const tour = win.locator(TOUR_SURFACE).first()
+  if (await tour.isVisible().catch(() => false)) {
+    const finale = win.locator('[data-journey-tour="finale"]')
+    if (!(await finale.isVisible())) {
+      const skip = new RegExp(`^(${alternatives(['onboardingProviders.journey.skip', 'onboarding.skip'])})$`)
+      await clickOrFail(tour.getByRole('button', { name: skip }), `${label}（跳过引导）`)
+    }
+    const browse = new RegExp(`^(${alternatives(['onboardingProviders.journey.browseFirst'])})$`)
+    await clickOrFail(finale.getByRole('button', { name: browse }), `${label}（结束引导）`)
+    await expect(tour).toBeHidden()
+  }
+  await closeCanvasViewOptions(win)
 }
 
 /** 打开设置里的模型区：点顶栏齿轮、再点设置弹窗里的「模型」页签。 */

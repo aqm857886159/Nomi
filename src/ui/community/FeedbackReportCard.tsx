@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconClock } from '@tabler/icons-react'
-import { DesignButton, DesignCheckbox, DesignTextInput } from '../../design'
+import { DesignButton, DesignCheckbox, DesignTextarea } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { cn } from '../../utils/cn'
 import { snapshotPerfSummary } from '../../workbench/observability/perfCollector'
@@ -14,8 +14,7 @@ import { FEEDBACK_MANIFEST_ITEMS, type FeedbackOccurrence, type FeedbackReportRe
 // 一键反馈的那张面（样张 B，用户 09-15 已拍板）。**四个失败面共用这一份**：
 // Agent 报错卡 / 生成失败节点 / 导入被拒 / 模型验证失败。
 //
-// 最要紧的一条形状约束是用户原话：「一键反馈里的东西大部分不能让用户填」。
-// 所以这张卡上只有**一个**可填位（一行留言，可空）和**一个**决定（带不带内容）。
+// 这张卡上只有**一个**可填位（多行留言，可空）和**一个**决定（带不带内容）。
 // 摘要、日志、模型目录、工具轨迹全由机器自己凑；那句人话由调用处所在域的错误码 owner
 // 派生好了传进来（见 `feedbackSummary.ts` 的说明，这里不做第六张码表）。
 //
@@ -289,11 +288,13 @@ export function FeedbackReportCard({
         />
       ) : null}
 
-      <DesignTextInput
+      <DesignTextarea
         data-feedback-note
         placeholder={t('feedbackReport.notePlaceholder')}
         value={note}
         onChange={(event) => setNote(event.currentTarget.value)}
+        minRows={3}
+        maxRows={8}
         maxLength={1000}
       />
 

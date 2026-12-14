@@ -31,7 +31,7 @@ import { backToLibrary, canvasFitViewButton, openRailDrawer, switchWorkspace } f
 import { uiText } from './full-walk/invariants.mjs'
 
 const require = createRequire(import.meta.url)
-const FFMPEG = require('@ffmpeg-installer/ffmpeg').path
+const FFMPEG = require('ffmpeg-static')
 
 const locale = process.argv.includes('--locale') ? process.argv[process.argv.indexOf('--locale') + 1] : 'zh-CN'
 // 两个页签的名字按键从词典取（不抄文案）。

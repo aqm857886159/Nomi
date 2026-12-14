@@ -60,6 +60,24 @@ type ComfyuiWorkflowSettingsPageProps = {
   onVerificationRequested?: () => void
 }
 
+type LoadedWorkflowDraft = { owner: string; text: string; bindingSignature: string }
+
+function shouldKeepLoadedWorkflowDraft(
+  loaded: LoadedWorkflowDraft | null,
+  owner: string,
+  draft: { text: string } | null,
+  bindingSignature: string,
+  dirty: boolean,
+): boolean {
+  return Boolean(
+    loaded
+    && loaded.owner === owner
+    && draft
+    && loaded.text === draft.text
+    && (dirty || loaded.bindingSignature === bindingSignature),
+  )
+}
+
 export function ComfyuiWorkflowSettingsPage({
   vendorKey: initialVendorKey,
   initialModelKey,
@@ -80,6 +98,9 @@ export function ComfyuiWorkflowSettingsPage({
   const [uiWorkflowText, setUiWorkflowText] = React.useState('')
   const [name, setName] = React.useState('')
   const [dirty, setDirty] = React.useState(false)
+  const dirtyRef = React.useRef(dirty)
+  dirtyRef.current = dirty
+  const loadedDraftRef = React.useRef<LoadedWorkflowDraft | null>(null)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
   const feedbackOwner = `${vendorKey}/${selectedModelKey ?? ''}`
   const error = errors[feedbackOwner] ?? ''
@@ -150,36 +171,55 @@ export function ComfyuiWorkflowSettingsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workflowKeys, catalog.ready])
 
-  // 选中的工作流 → 读原始 JSON → 分析出候选 → 回填已存绑定。
-  //
-  // ⚠️ deps 只认「选了谁 / 哪台 / 工作流清单变没变」，**绝不能挂 draftOf/labelOf 这类回调身份**：
-  // 它们每次探测、对账、保存后重查都是新引用，挂上去等于「目录一刷新就重置编辑器」——
-  // 走查实锤：点完「运行测试」（内部先保存 → 触发重查），用户刚打的提示词和填的参数值被当场清空，
-  // 看起来像输入丢了。workflowKeys 只在真的增删工作流时才变，那时重置才是对的。
+  // 目录重查期间保留上次成功加载的草稿。重新就绪后先比对归属、正文和绑定，再决定是否回填。
   const draftOf = catalog.draftOf
   const labelOf = catalog.labelOf
   React.useEffect(() => {
     if (!catalog.ready) return
-    if (!selectedModelKey) { setAnalysis(null); setBinding(null); setGraphText(''); setUiWorkflowText(''); setName(''); return }
+    if (!selectedModelKey) {
+      loadedDraftRef.current = null
+      setAnalysis(null)
+      setBinding(null)
+      setGraphText('')
+      setUiWorkflowText('')
+      setName('')
+      return
+    }
     const draft = draftOf(selectedModelKey)
+    const bindingSignature = JSON.stringify(draft?.binding ?? null)
+    if (shouldKeepLoadedWorkflowDraft(loadedDraftRef.current, feedbackOwner, draft, bindingSignature, dirtyRef.current)) return
     setError('')
     setDirty(false)
     setPreviewValues({})
     setName(labelOf(selectedModelKey))
-    if (!draft) { setAnalysis(null); setBinding(null); setGraphText(''); setError(t('comfyuiWorkflowPage.errors.noDraft')); return }
+    if (!draft) {
+      loadedDraftRef.current = null
+      setAnalysis(null)
+      setBinding(null)
+      setGraphText('')
+      setError(t('comfyuiWorkflowPage.errors.noDraft'))
+      return
+    }
     setGraphText(draft.text)
     setUiWorkflowText(draft.uiWorkflowText ?? '')
     const result = getDesktopBridge()?.modelCatalog?.analyzeComfyWorkflow?.(draft.text)
-    if (!result) { setAnalysis(null); setBinding(null); setError(t('comfyuiWorkflowPage.errors.unsupported')); return }
-    if (!result.ok) { setAnalysis(null); setBinding(null); setError(t('comfyuiWorkflowPage.errors.analyzeFailed', { error: result.error })); return }
+    if (!result || !result.ok) {
+      loadedDraftRef.current = null
+      setAnalysis(null)
+      setBinding(null)
+      setError(result
+        ? t('comfyuiWorkflowPage.errors.analyzeFailed', { error: result.error })
+        : t('comfyuiWorkflowPage.errors.unsupported'))
+      return
+    }
     const parsed = result.analysis as WorkflowAnalysis
     setAnalysis(parsed)
     // 老导入没存绑定 → 回落到自动识别的建议（总比空绑定强，用户看到的是「猜的」而不是「空的」）。
     setBinding(normalizeBinding(draft.binding ?? parsed.suggested))
-  // draftOf/labelOf 故意不进 deps（见上方注释）：它们每次重查都换身份，会把用户正在编辑的内容冲掉。
-  // workflowKeys 变时这一轮渲染里的 draftOf 已是最新的，闭包取到的就是新数据，不会读到旧目录。
+    loadedDraftRef.current = { owner: feedbackOwner, text: draft.text, bindingSignature }
+  // draftOf/labelOf 随目录重查换引用，只在选中项、清单或就绪状态变化时读取最新值。
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedModelKey, vendorKey, workflowKeys, catalog.ready, t])
+  }, [selectedModelKey, vendorKey, feedbackOwner, workflowKeys, catalog.ready, t])
 
   // 原始 JSON → 图。**必须容错**：草稿是落库的用户数据，手改坏过的、老版本存的半形态都可能进来，
   // 一个 throw 就是整页白屏（buildWorkflowGraphView 内部对畸形节点已经是逐个跳过，不会炸）。
@@ -500,6 +540,7 @@ export function ComfyuiWorkflowSettingsPage({
 
             <WorkflowGraphCanvas
               view={view}
+              workflowKey={feedbackOwner}
               roleChoicesFor={roleChoicesFor}
               fieldChoicesFor={fieldChoicesFor}
               onPickRole={onPickRole}

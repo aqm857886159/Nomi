@@ -44,7 +44,7 @@ function assert(cond, label) {
 const importedDir = path.join(projectRoot, 'assets', 'imported')
 fs.mkdirSync(importedDir, { recursive: true })
 const stalePath = path.join(importedDir, 'stale-import.avi')
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const encode = spawnSync(
   ffmpegPath,
   ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=320x240:rate=12',

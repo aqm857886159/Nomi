@@ -17,6 +17,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { canonicalEvidenceUrl } from '../../scripts/walkthrough-url-shape.cjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
+import { CANVAS_ARRIVAL_HINT_SELECTOR, findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { bringButtonIntoReach } from './_generateReach.mjs'
 import { canvasFitView, collapseAgentPanel } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openCanvas, readProject } from './agent-runtime-walk-support.mjs'
@@ -137,12 +139,25 @@ async function addReferenceNode({ win, projectId, projectRoot, prompt }) {
   const fresh = async () => (await nodesOnDisk()).find((node) => !before.has(node.id) && node.kind === 'image')
   await expect.poll(async () => Boolean(await fresh()), { message: '新图片节点落盘', timeout: stationTimeout() }).toBe(true)
   const nodeId = (await fresh()).id
-  const node = win.locator(`[data-node-id="${nodeId}"]`)
-  // 画布不渲染视口外的节点，节点一多新节点就可能落在外面：先缩放到全部可见。
-  await canvasFitView(win, '缩放到新节点可见')
-  await node.click({ position: { x: 8, y: 8 } })
+  const nodeSelector = `[data-node-id="${nodeId}"]`
+  const node = win.locator(nodeSelector)
+  // 单节点全览会让时间轴挡住参考图入口，卡片可见时保留当前视角。
+  if ((await node.count()) === 0 || !(await node.isVisible().catch(() => false))) {
+    const hint = win.locator(CANVAS_ARRIVAL_HINT_SELECTOR).first()
+    if (await hint.isVisible().catch(() => false)) await hint.click()
+    else await canvasFitView(win, '缩放到新节点可见')
+    await waitForCanvasViewportSettled(win)
+  }
+  const addTile = node.locator('[data-asset-add-tile]').first()
+  if ((await addTile.count()) === 0) {
+    const point = await findNodeHitPoint(win, { nodeSelector })
+    if (point) await win.mouse.click(point.x, point.y)
+    else await node.click({ position: { x: 8, y: 8 } })
+    await expectVisible(addTile, '选中图片节点后显示参考图添加入口')
+  }
   await node.locator('[contenteditable="true"]').last().fill(prompt)
-  await node.locator('[data-asset-add-tile]').first().click()
+  await bringButtonIntoReach(win, addTile, '参考图添加')
+  await addTile.click()
   await win.locator('[data-testid="asset-picker"]').first().locator('input[type="file"]').setInputFiles(REFERENCE_IMAGE)
   // 上传的图是一个新的上游节点，连线指到这个节点上（参考走连线，目标节点自己不存图片地址）。
   const referenceUrl = async () => {
@@ -163,7 +178,9 @@ async function addReferenceNode({ win, projectId, projectRoot, prompt }) {
 /** 点节点上的 ↑，有确认框就点确认；等这一次提交走到结局（成功 / 失败 / 可找回），返回最后一条运行记录。 */
 export async function generateOnce({ win, reference }) {
   const previous = new Set(((await reference.readNode()).runs ?? []).map((run) => run.id))
-  await reference.node.locator('[data-bar-segment="generate"]').click()
+  const generate = reference.node.locator('[data-bar-segment="generate"]').first()
+  await bringButtonIntoReach(win, generate, '参考节点生成')
+  await generate.click()
   const dialog = win.locator('[data-spend-confirm-dialog]')
   if (await dialog.first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 1 }) }).then(() => true).catch(() => false)) {
     await dialog.locator('[data-spend-confirm-action="confirm"]').click()

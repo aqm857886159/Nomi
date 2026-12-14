@@ -1,4 +1,6 @@
-import React from 'react'
+// @vitest-environment jsdom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ComposerSendButton } from './ComposerSendButton'
@@ -27,6 +29,7 @@ describe('ComposerSendButton 让法', () => {
     ]) {
       const html = render(node)
       expect(render(node, false)).toBe(html)
+      expect(html).toMatch(/<button\b[^>]*data-composer-action="generate"/)
       expect(html).not.toContain('data-state')
     }
     expect(render(<ComposerSendButton {...props} />)).toContain('>生成<svg')
@@ -37,6 +40,7 @@ describe('ComposerSendButton 让法', () => {
     expect(html).toContain('aria-label="生成第 3 镜"')
     expect(html).not.toMatch(/>生成</)
     expect(html).toContain('data-icon-only=""')
+    expect(html).toMatch(/<button\b[^>]*data-composer-action="generate"/)
     expect(html).toContain('data-state="closed"')
   })
 
@@ -49,9 +53,65 @@ describe('ComposerSendButton 让法', () => {
 describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.hover）', () => {
   const round = { ariaLabel: '生成这一格', onClick: () => undefined }
   const priced = { credits: '19.5', description: '这次约 19.5 积分（$1.95）。' }
+  const unitOptions = [
+    { unit: 'credits' as const, label: '积分', formatted: '19.5' },
+    { unit: 'cny' as const, label: '人民币', formatted: '¥13.09' },
+    { unit: 'usd' as const, label: '美元', formatted: '$1.95' },
+  ]
   /** 去掉标签后剩下的字：键面上创作者读得到的全部文字。 */
   const visibleText = (html: string): string => html.replace(/<[^>]*>/g, '')
   const svgClasses = (html: string): string[] => [...html.matchAll(/<svg[^>]*class="([^"]*)"/g)].map(m => m[1])
+
+  it('估价更新、单位切换、提示开合和忙态共用同一颗生成钮', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    try {
+      await act(() => root.render(<ComposerSendButton {...round} />))
+      const selector = 'button[data-composer-action="generate"]'
+      const buttonElBefore = host.querySelector<HTMLButtonElement>(selector)
+      expect(buttonElBefore).toBeInstanceOf(HTMLButtonElement)
+      const parent = buttonElBefore?.parentElement
+      expect(parent).toBeInstanceOf(HTMLSpanElement)
+      const checkIdentity = (): void => {
+        const buttonElAfter = host.querySelector(selector)
+        expect(buttonElAfter).toBe(buttonElBefore)
+        expect(buttonElAfter?.parentElement).toBe(parent)
+      }
+      const rerender = async (node: React.ReactElement): Promise<void> => {
+        await act(() => root.render(node))
+        checkIdentity()
+      }
+
+      await rerender(<ComposerSendButton {...round} cost={{ description: '暂时估不出' }} />)
+      expect(parent?.hasAttribute('data-send-cost-trigger')).toBe(true)
+      await rerender(<ComposerSendButton {...round} cost={{
+        ...priced, unit: 'credits', unitOptions, unitMenuHeading: '预计', onUnitChange: () => undefined,
+      }} />)
+      expect(parent?.hasAttribute('data-send-cost-group')).toBe(true)
+      expect(host.querySelectorAll(selector)).toHaveLength(1)
+      await rerender(<ComposerSendButton {...round} cost={priced} />)
+      expect(parent?.hasAttribute('data-send-cost-group')).toBe(false)
+      expect(buttonElBefore?.textContent).toBe('19.5')
+      await act(() => buttonElBefore?.focus())
+      expect(parent?.hasAttribute('aria-describedby')).toBe(true)
+      checkIdentity()
+      await act(() => buttonElBefore?.blur())
+      expect(parent?.hasAttribute('aria-describedby')).toBe(false)
+      checkIdentity()
+      await rerender(<ComposerSendButton {...round} busy cost={priced} />)
+      expect(buttonElBefore?.textContent).toBe('···')
+      await rerender(<ComposerSendButton {...round} title="缺提示词" disabled />)
+      expect(parent?.title).toBe('缺提示词')
+      expect(parent?.hasAttribute('data-send-cost-trigger')).toBe(false)
+      expect(parent?.hasAttribute('data-state')).toBe(false)
+      expect(parent?.hasAttribute('aria-describedby')).toBe(false)
+    } finally {
+      await act(() => root.unmount())
+      host.remove()
+      vi.unstubAllGlobals()
+    }
+  })
 
   it('有价：一颗钮里只有硬币图标、积分数、↑；悬停那一句进读屏描述，不再挂原生 title', () => {
     const html = render(<ComposerSendButton {...round} title="生成" cost={priced} />)
@@ -100,11 +160,6 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
   })
 
   it('带单位切换：左侧为独立真触发器按钮（积分含硬币、人民币/美元不含硬币、带 data-[state=open]:bg-nomi-ink-20 且不覆盖全局焦点环），右侧为独立 ↑ 发送钮', () => {
-    const unitOptions = [
-      { unit: 'credits' as const, label: '积分', formatted: '19.5' },
-      { unit: 'cny' as const, label: '人民币', formatted: '¥13.09' },
-      { unit: 'usd' as const, label: '美元', formatted: '$1.95' },
-    ]
     const creditsHtml = render(
       <ComposerSendButton
         {...round}
@@ -162,6 +217,7 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     expect(html).toContain('text-nomi-warning-ink')
     expect(html).not.toMatch(/text-nomi-warning(?!-ink)/)
     expect(html).toContain('data-send-cost-action="top-up"')
+    expect(html).not.toContain('data-composer-action="generate"')
     expect(html).toContain('data-bar-segment="generate"')
     expect(visibleText(html)).toBe('还差 7.6 积分去充值')
     expect(svgClasses(html)).toHaveLength(1)

@@ -16,7 +16,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 const sampleRoot = path.join(repoRoot, 'artifacts', 'nomi-agentic-draft-film-2026-08-21')

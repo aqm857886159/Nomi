@@ -6,7 +6,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import ffprobe from '@ffprobe-installer/ffprobe'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, screenshotSettled } from './_assert.mjs'
@@ -26,7 +26,7 @@ for (const dir of [userDataDir, settingsDir, projectsDir]) fs.mkdirSync(dir, { r
 
 // Deterministic, valid H.264 MP4 returned by the loopback endpoint. It is not a fake URL:
 // ffprobe and Chromium must both decode these bytes.
-execFileSync(ffmpeg.path, [
+execFileSync(ffmpegPath, [
   '-y', '-f', 'lavfi', '-i', 'color=c=0x274060:s=640x360:r=24', '-t', '2',
   '-pix_fmt', 'yuv420p', '-movflags', '+faststart', fixtureVideo,
 ], { stdio: 'ignore' })

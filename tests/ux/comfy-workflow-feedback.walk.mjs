@@ -15,6 +15,7 @@ import { uiText } from './full-walk/invariants.mjs'
 import { zoomWorkflowFixtures, walkWorkflowZoom, verifySavedWorkflowZoom } from './_comfyWorkflowZoom.mjs'
 import { walkWorkflowMacGestures, verifySavedMacGestures } from './_comfyWorkflowMacGestures.mjs'
 import { openModelSettings } from './_shell.mjs'
+import { bringButtonIntoReach } from './_generateReach.mjs'
 
 const require = createRequire(import.meta.url)
 const { buildImportedWorkflow, buildComfyImportModelMapping } = tsxRequire('../../electron/catalog/comfyuiWorkflowImport.ts', import.meta.url)
@@ -25,7 +26,7 @@ const projectsDir = path.join(root, 'projects')
 for (const dir of [shotsDir, settingsDir, projectsDir]) fs.mkdirSync(dir, { recursive: true })
 console.log(`Evidence: ${root}`)
 const videoPath = path.join(root, 'fixture.mp4')
-const ffmpeg = spawnSync(require('@ffmpeg-installer/ffmpeg').path, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x64:r=24', '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', videoPath])
+const ffmpeg = spawnSync(require('ffmpeg-static'), ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x64:r=24', '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', videoPath])
 if (ffmpeg.status !== 0) throw new Error(`Video fixture failed: ${ffmpeg.error ?? ffmpeg.stderr}`)
 const videoBytes = fs.readFileSync(videoPath)
 
@@ -197,11 +198,13 @@ try {
   await expect(settings).toBeHidden()
   const modelPicker = win.getByRole('button', { name: '模型', exact: true })
   if (/自动/.test(await modelPicker.innerText())) {
-    await modelPicker.scrollIntoViewIfNeeded()
+    await bringButtonIntoReach(win, modelPicker, '模型选择按钮')
     await clickOrFail(modelPicker, '打开模型选择切换回视频工作流 · 参数验收')
     await clickOrFail(win.getByRole('option').getByText('视频工作流 · 参数验收', { exact: true }), '选中视频工作流 · 参数验收')
   }
-  await clickOrFail(win.getByRole('button', { name: '生成参数', exact: true }), '打开工作流参数')
+  const paramsButton = win.getByRole('button', { name: '生成参数', exact: true })
+  await bringButtonIntoReach(win, paramsButton, '生成参数')
+  await clickOrFail(paramsButton, '打开工作流参数')
   const panel = win.getByRole('group', { name: '生成参数面板', exact: true })
   await expect(panel).toBeVisible()
   await snap('01-parameters-dark')
@@ -235,7 +238,8 @@ try {
   await search.fill('')
   await win.keyboard.press('Escape')
   await expect(panel).toBeHidden()
-  await clickOrFail(win.getByRole('button', { name: '生成参数', exact: true }), '重新打开参数')
+  await bringButtonIntoReach(win, paramsButton, '生成参数')
+  await clickOrFail(paramsButton, '重新打开参数')
   await expect(unetGroup.getByRole('radio', { name: names.at(-1), exact: true })).toHaveAttribute('aria-checked', 'true')
   const shortOptions = panel.getByRole('radiogroup', { name: '精度', exact: true })
   await expect(shortOptions).toBeVisible()
@@ -250,7 +254,9 @@ try {
   await openProject()
   await verifySavedMacGestures(win, snap)
   await verifySavedWorkflowZoom(win, snap)
-  await clickOrFail(win.getByRole('button', { name: '生成参数', exact: true }), '冷启动后查看保存结果')
+  const coldParamsButton = win.getByRole('button', { name: '生成参数', exact: true })
+  await bringButtonIntoReach(win, coldParamsButton, '生成参数')
+  await clickOrFail(coldParamsButton, '冷启动后查看保存结果')
   const reopenedPanel = win.getByRole('group', { name: '生成参数面板', exact: true })
   const reopenedUnetList = reopenedPanel.locator('[data-parameter-option-list="true"]').first()
   const reopenedUnetGroup = reopenedUnetList.getByRole('radiogroup', { name: 'UNet加载器', exact: true })
@@ -262,7 +268,9 @@ try {
   submitted = undefined
   historyHits = 0
   viewHits = 0
-  await clickOrFail(win.getByRole('button', { name: '生成素材', exact: true }), '真实 UI 发起请求到隔离 HTTP 服务')
+  const generateButton = win.getByRole('button', { name: '生成素材', exact: true })
+  await bringButtonIntoReach(win, generateButton, '生成素材')
+  await clickOrFail(generateButton, '真实 UI 发起请求到隔离 HTTP 服务')
   await expect.poll(() => submitted, { timeout: 15_000 }).toBeTruthy()
   expect(submitted.prompt['2'].inputs).toMatchObject({ unet_name: names.at(-1), weight_dtype: 'fp8' })
   expect(submitted.prompt['5'].inputs.filename_prefix).toBe('test-edited')

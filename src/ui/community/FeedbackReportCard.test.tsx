@@ -8,6 +8,7 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DesignTextareaProps } from '../../design'
 import { createReactTestRenderer, type TestHostNode } from '../../workbench/ai/v4/testReactRenderer'
 import { enFeedbackReport, zhFeedbackReport } from '../../i18n/locales/feedbackReport'
 import {
@@ -49,7 +50,9 @@ vi.mock('../../design', () => ({
   DesignCheckbox: ({ label, description, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label?: React.ReactNode; description?: React.ReactNode }) => (
     <label><input type="checkbox" {...props} />{label}{description}</label>
   ),
-  DesignTextInput: ({ value }: { value?: string }) => <input value={value} readOnly />,
+  DesignTextarea: ({ minRows, maxRows, autosize = true, ...props }: DesignTextareaProps) => (
+    <textarea {...props} data-min-rows={minRows} data-max-rows={maxRows} data-autosize={autosize} />
+  ),
 }))
 vi.mock('../../workbench/observability/perfCollector', () => ({ snapshotPerfSummary: () => seen.perf }))
 
@@ -171,6 +174,15 @@ describe('FeedbackReportCard', () => {
     renderer.close()
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it('留言框沿用自动增高，限制在 3 到 8 行、最多 1000 字', async () => {
+    await mount(PLAIN_REQUEST)
+    expect(find('data-feedback-note')).toMatchObject({ minRows: 3, maxRows: 8, maxLength: 1000 })
+    expect(find('data-feedback-note')?.autosize).toBeUndefined()
+    const field = hosts.find((host) => 'data-feedback-note' in (host.props as AnyProps))
+    expect(field?.type).toBe('textarea')
+    expect(field?.props).toMatchObject({ 'data-autosize': true, 'data-min-rows': 3, 'data-max-rows': 8, maxLength: 1000 })
   })
 
   describe('发送后用户看到什么', () => {

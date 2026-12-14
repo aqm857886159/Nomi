@@ -374,10 +374,12 @@ export function NodeErrorReport({
             ) : null}
           </p>
         ) : null}
-
+        {showRaw ? (
+          <div className={hint || customCallTarget ? 'mt-2' : undefined}>
+            <TechnicalDetailsBlock raw={report.raw} quote={report.providerMessage} />
+          </div>
+        ) : null}
       </div>
-
-      {showRaw ? <TechnicalDetailsBlock raw={report.raw} quote={report.providerMessage} /> : null}
 
       {/* 主动作按类型走（narrate 的 ACTION_BY_KIND）：确定性失败给「换个模型/去模型接入」，
           偶发失败才给「重试」。以前一律红「重试」，和「重试还会是同样结果」的文案自相矛盾。

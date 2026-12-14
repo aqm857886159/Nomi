@@ -26,6 +26,13 @@ export type GraphGeometry = {
   height: number
 }
 
+/** 绑定和文案更新只改变卡片内容，节点位置与连线决定是否需要重新适应。 */
+export function workflowTopologyKey(view: Pick<GraphView, 'nodes' | 'edges' | 'columnCount' | 'rowCount'>): string {
+  const nodes = view.nodes.map((node) => `${node.nodeId}:${node.column}:${node.row}`).sort()
+  const edges = view.edges.map((edge) => `${edge.from}->${edge.to}`).sort()
+  return JSON.stringify([view.columnCount, view.rowCount, nodes, edges])
+}
+
 function nodeX(column: number): number {
   return PADDING + column * (NODE_WIDTH + COLUMN_GAP)
 }

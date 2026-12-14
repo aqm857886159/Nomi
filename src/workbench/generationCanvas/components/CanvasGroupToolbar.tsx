@@ -36,6 +36,7 @@ export type CanvasGroupToolbarProps = {
   /** 「生成整组」置灰时说清为什么（C1 / C4）；可生成时不给。 */
   generateDisabledReason?: string
   canSendToTimeline: boolean
+  timelineDisabledReason?: string
   canDownload: boolean
   onGenerate: () => void
   onSendToTimeline: () => void
@@ -72,6 +73,7 @@ export function CanvasGroupToolbar({
   canGenerate,
   generateDisabledReason,
   canSendToTimeline,
+  timelineDisabledReason,
   canDownload,
   onGenerate,
   onSendToTimeline,
@@ -199,13 +201,19 @@ export function CanvasGroupToolbar({
           onClick={onGenerate}
         />
       </span>
-      <ToolbarButton
-        icon={<IconTimeline {...iconProps} />}
-        label={t('generationCommon.canvas.group.toolbarTimeline')}
-        title={t('generationCommon.canvas.group.toolbarTimeline')}
-        disabled={!canSendToTimeline}
-        onClick={onSendToTimeline}
-      />
+      <span
+        title={canSendToTimeline ? undefined : (timelineDisabledReason ?? t('generationCommon.canvas.group.timelineEmpty'))}
+        className="contents"
+        data-group-timeline-reason={canSendToTimeline ? undefined : 'true'}
+      >
+        <ToolbarButton
+          icon={<IconTimeline {...iconProps} />}
+          label={t('generationCommon.canvas.group.toolbarTimeline')}
+          title={canSendToTimeline ? t('generationCommon.canvas.group.toolbarTimeline') : undefined}
+          disabled={!canSendToTimeline}
+          onClick={onSendToTimeline}
+        />
+      </span>
       <ToolbarIconButton
         icon={<IconDownload {...iconProps} />}
         title={t('generationCommon.canvas.group.toolbarDownload')}

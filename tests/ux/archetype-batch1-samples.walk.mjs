@@ -15,7 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expect, expectHidden, expectVisible, screenshotSettled } from './_assert.mjs'
 import { SPEND_DIALOG, assertPaidBuildReady } from './_paidRun.mjs'
 import { createRuntimeWalk, openCanvas } from './agent-runtime-walk-support.mjs'
@@ -75,7 +75,9 @@ async function readSendTooltip(button) {
 
 /** 开参数面板，截一张、读面板文字，收起。 */
 async function panelText(id, round, name) {
-  await clickOrFail(composerOf(id).locator('[data-parameter-summary]').first(), `${round}：${name} 打开参数面板`)
+  const summary = composerOf(id).locator('[data-parameter-summary]').first()
+  await bringButtonIntoReach(win, summary, `${round}：${name} 参数栏`)
+  await clickOrFail(summary, `${round}：${name} 打开参数面板`)
   await expectVisible(panel(), `${round}：${name} 参数面板出现`)
   await sleep(300)
   const file = await shot(round, name)
@@ -124,7 +126,7 @@ async function probeMainProcess(payload) {
 function makeAssets(projectRoot) {
   const dir = path.join(projectRoot, 'assets', 'imported')
   fs.mkdirSync(dir, { recursive: true })
-  const run = (args) => execFileSync(ffmpeg.path, ['-hide_banner', '-loglevel', 'error', ...args], { stdio: 'pipe' })
+  const run = (args) => execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', ...args], { stdio: 'pipe' })
   run(['-f', 'lavfi', '-i', 'testsrc=s=1024x1024:r=1', '-frames:v', '1', '-y', path.join(dir, 'ref.png')])
   run(['-f', 'lavfi', '-i', 'testsrc=s=1280x720:r=24:d=5', '-pix_fmt', 'yuv420p', '-y', path.join(dir, 'ref.mp4')])
   run(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=3', '-y', path.join(dir, 'voice.wav')])
