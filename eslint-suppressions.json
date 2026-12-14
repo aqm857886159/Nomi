@@ -584,11 +584,6 @@
       "count": 1
     }
   },
-  "scripts/check-root-cause-contracts.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/check-self-written.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -816,7 +811,7 @@
   },
   "scripts/new-root-cause-contract.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "scripts/package-build-stamp.mjs": {

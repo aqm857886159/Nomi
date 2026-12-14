@@ -11,6 +11,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { verifyBuild } from '../../scripts/package-build-stamp.mjs'
+import { clickTarget } from './uiDriverLocators.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { UI_DIR } from './uiDir.mjs'
 import { archiveAndCleanupTempRoot, archiveDriverEvidence } from './uiDriverArchive.mjs'
@@ -231,7 +232,9 @@ async function click(spec) {
     await w.mouse.click(x, y)
     return 'clicked xy ' + x + ',' + y
   }
-  await locate(w, spec).first().click({ timeout: stationTimeout() })
+  const timeout = stationTimeout()
+  const locator = await clickTarget(w, spec, locate(w, spec).first(), timeout)
+  await locator.click({ timeout })
   return 'clicked: ' + spec
 }
 function locate(w, spec) {

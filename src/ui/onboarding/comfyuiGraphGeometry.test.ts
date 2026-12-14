@@ -11,6 +11,7 @@ import {
   MIN_ZOOM,
   NODE_HEIGHT,
   NODE_WIDTH,
+  workflowTopologyKey,
   zoomGraphAtPoint,
 } from './comfyuiGraphGeometry'
 
@@ -24,6 +25,41 @@ const GRAPH: GraphInput = {
 
 const geometry = () => buildGraphGeometry(buildWorkflowGraphView(GRAPH, {}))
 const at = (id: string) => geometry().nodes.find((n) => n.nodeId === id)!
+
+describe('workflowTopologyKey', () => {
+  const view = buildWorkflowGraphView(GRAPH, {})
+  const key = workflowTopologyKey(view)
+  const [node, ...rest] = view.nodes
+  const [edge, ...others] = view.edges
+
+  it('ignores binding, labels, array order and object identity', () => {
+    const edited = buildWorkflowGraphView(GRAPH, {
+      promptNodeId: '110',
+      params: [{ nodeId: '200', inputKey: 'image' }],
+    })
+    expect(workflowTopologyKey(edited)).toBe(key)
+    expect(workflowTopologyKey({
+      ...edited,
+      nodes: edited.nodes.map((n) => ({ ...n, title: 'new', classType: 'Custom' })).reverse(),
+      edges: edited.edges.map((e) => ({ ...e })).reverse(),
+    })).toBe(key)
+  })
+
+  it.each<[string, Partial<typeof view>]>([
+    ['added node', { nodes: [...view.nodes, { ...node, nodeId: '401' }] }],
+    ['removed node', { nodes: rest }],
+    ['renamed node', { nodes: [{ ...node, nodeId: '123:4' }, ...rest] }],
+    ['node column', { nodes: [{ ...node, column: node.column + 1 }, ...rest] }],
+    ['node row', { nodes: [{ ...node, row: node.row + 1 }, ...rest] }],
+    ['added edge', { edges: [...view.edges, { from: '110', to: '300' }] }],
+    ['removed edge', { edges: others }],
+    ['changed edge', { edges: [{ from: edge.to, to: edge.from }, ...others] }],
+    ['column count', { columnCount: view.columnCount + 1 }],
+    ['row count', { rowCount: view.rowCount + 1 }],
+  ])('distinguishes %s', (_, change) => {
+    expect(workflowTopologyKey({ ...view, ...change })).not.toBe(key)
+  })
+})
 
 describe('节点图几何', () => {
   it('列号 → x 单调递增，消费者永远在生产者右边', () => {

@@ -1,12 +1,14 @@
 import type { NodeGroup } from './generationCanvasTypes'
 
 /**
- * 画布上「此刻被选中的那一个编组」——编组「+」拉环出不出现的唯一判据。
+ * 返回当前选中的编组，供框选中态、编组工具条和取消编组操作使用。
+ * 选中唯一现存成员也算选中编组。连线把手归属由 projectGroupConnectionPorts 决定：
+ * 展开框只有一个成员时由成员独占「+」，至少两个成员的展开框和折叠卡使用编组端口。
  *
  * 两种选中法，对应编组的两种样子：
  * - 空框 / 折叠编组卡：框本身就是选区（`selectedFrameId`，Delete 删的就是它，见 useCanvasFrameActions）。
  * - 有成员的展开框：点框 = 选中它的全部成员（useCanvasSelectionDrag.handleGroupFramePointerDown），
- *   所以「选区恰好等于某个编组的全部成员」就是选中了这个编组。多选了成员之外的卡、或只选了一部分成员，
+ *   所以选区恰好等于某个编组的全部现存成员时就选中了这个编组。多选了成员之外的卡、或只选了一部分成员，
  *   都不算——那一刻用户在搬 / 删一批卡，不是在拿这一组起线。
  */
 export function resolveSelectedGroupId(input: {

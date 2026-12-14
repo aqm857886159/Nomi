@@ -1,0 +1,16 @@
+{
+  "since": "2026-12-15",
+  "kinds": [
+    "stale-context",
+    "runtime-stale",
+    "multi-source-drift",
+    "not-context-related"
+  ],
+  "labels": {
+    "stale-context": "过期上下文致错",
+    "runtime-stale": "运行时状态陈旧",
+    "multi-source-drift": "多源漂移",
+    "not-context-related": "未涉及上下文"
+  },
+  "layers": ["A", "B", "C", "D", "E", "F"]
+}

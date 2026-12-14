@@ -1,0 +1,155 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-feedback-multiline-input",
+  "problem_type": "Optional feedback editors must preserve the structure of a multi-step report.",
+  "symptom": "Long notes scroll their beginning out of view horizontally in zh-CN and en. Pasting steps into the note field loses line breaks.",
+  "direct_cause": "DesignTextInput creates a single-line input that strips newlines before React receives the value.",
+  "class_root": "The design table in docs/plan/2026-11-01-feedback-delivery.md specified optionality and length but chose a single-line control. FeedbackReportCard.test.tsx invoked onChange directly, so it bypassed native value normalization. Both walkthroughs selected only inputs.",
+  "affected_population": [
+    "Creators adding context in Settings, a failure dialog or the root error screen in either locale."
+  ],
+  "scope_paths": [
+    "src/ui/community/FeedbackReportCard.tsx"
+  ],
+  "entry_points": [
+    "Settings > About, failure reports, root errors and the consent previews share FeedbackReportCard."
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://v8.mantine.dev/core/textarea/",
+      "checked_at": "2026-12-14",
+      "purpose": "Verify autosize with minimum and maximum row limits in Mantine 8.3.18."
+    }
+  ],
+  "invariants": [
+    "Creators can review and send steps on separate lines, or send without a note. The note grows from three to eight rows and accepts up to 1000 characters.",
+    "Internal newlines survive editing and reach feedback.send. The existing trim of outer whitespace is unchanged."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/ui/community/FeedbackReportCard.tsx",
+    "tests": [
+      "src/ui/community/FeedbackReportCard.test.tsx",
+      "src/ui/community/FeedbackReportCard.dom.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-14",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/v4/states/08-consent.tsx",
+      "symbol": "FeedbackReportCard"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/community/FeedbackReportCard.tsx",
+      "symbol": "FeedbackSendAction"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/community/FeedbackShareContent.tsx",
+      "symbol": "FeedbackReportCard"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/community/FeedbackShareHost.tsx",
+      "symbol": "FeedbackReportCard"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/ErrorBoundary.tsx",
+      "symbol": "FeedbackReportCard"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "The file-level door map adds the card's FeedbackSendAction for inline and framed submission to the four FeedbackReportCard consumers. Settings embeds the card, failure dialogs supply a frame, root errors work outside the shell and Design Lab previews both contexts. All share the same editor."
+  },
+  "generality_proof": "The hosts provide context and placement only. The card owns the native field, controlled note state and submission in both languages. Widening an input still loses line breaks, and removing the note loses context. The existing DesignTextarea supports both editing and bounded growth.",
+  "shared_boundaries": [
+    {
+      "path": "src/ui/community/FeedbackReportCard.tsx",
+      "symbol": "FeedbackReportCard",
+      "responsibility": "Render the sole optional note field and pass its nonblank value to feedback.send."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/ui/community/FeedbackShareContent.tsx",
+      "entry_point": "FeedbackShareContent",
+      "disposition": "enforced",
+      "evidence": "AboutSection mounts FeedbackShareContent, whose report page renders the shared card inline."
+    },
+    {
+      "path": "src/ui/community/FeedbackShareHost.tsx",
+      "entry_point": "FeedbackShareHost",
+      "disposition": "enforced",
+      "evidence": "NomiStudioApp mounts the failure dialog host. Its frame places the card and binds the decision bar to the card's send action."
+    },
+    {
+      "path": "src/ui/ErrorBoundary.tsx",
+      "entry_point": "RootErrorBoundary",
+      "disposition": "enforced",
+      "evidence": "The fallback renders the same card with the error summary when feedback is opened."
+    },
+    {
+      "path": "src/devlab/designLab/v4/states/08-consent.tsx",
+      "entry_point": "V4_CONSENT_STATES",
+      "disposition": "enforced",
+      "evidence": "Both consent previews instantiate the production card."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every multi-line paste or long report reaches the same native control, independent of origin and language.",
+    "same_class_scan": [
+      "door-map.mjs FeedbackReportCard and the file-level map located four consumers and the internal action type.",
+      "Searching data-feedback-note and feedbackReport.notePlaceholder found one editor and the feedback-delivery and feedback-share-center selectors.",
+      "Traced note through FeedbackReportRequest to prepareFeedbackReport in electron/feedback/feedbackReport.ts. The payload already accepts a string and caps it at 1000 characters."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/ui/community/FeedbackReportCard.tsx",
+    "invariant": "One autosizing DesignTextarea owns note entry for all hosts, with row bounds 3 and 8 and maxLength 1000.",
+    "failure_mode": "No host can select a single-line note control through the card API. A native textarea preserves line breaks before onChange runs.",
+    "exception_policy": "none",
+    "strategy": "Replace the only single-line editor. Check the real DOM against a single-line counterexample, bounded growth and the sent payload in both locales. On the review date, rerun both test suites and scan both walk selectors. Reopen if any note uses an input or loses internal newlines.",
+    "artifacts": [
+      "src/ui/community/FeedbackReportCard.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/ui/community/FeedbackReportCard.test.tsx",
+    "src/ui/community/FeedbackReportCard.dom.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/ui/community/FeedbackReportCard.test.tsx",
+    "src/ui/community/FeedbackReportCard.dom.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/ui/community/FeedbackReportCard.tsx",
+      "tests/ux/feedback-delivery.walk.mjs",
+      "tests/ux/feedback-share-center.walk.mjs"
+    ],
+    "rationale": "Removed the single-line note rendering and both input-only walkthrough selectors."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The application chose the wrong field. The installed Mantine 8.3.18 and src/design/forms.tsx already provide bounded autosizing.",
+    "exit_criteria": []
+  },
+  "migration": "Notes are local form state. Existing reports and queued payloads keep the same optional string field. Both walkthroughs now locate a textarea.",
+  "residual_risks": [
+    "Windows and Linux remain unverified locally. Remote CI runs for both platforms are pending after push.",
+    "After pnpm run build, tests/ux/feedback-delivery.walk.mjs and tests/ux/feedback-share-center.walk.mjs both passed locally in Electron on macOS in zh-CN and en. The delivery walkthrough covered the expanded manifest layout at the 700x720 minimum window size (cardHeight: 520).",
+    "Live ui.mjs inspection in the 1280x800 light theme on macOS confirmed that the TEXTAREA grew from 67px (3 rows) to 103px (5 lines) in both locales. At both heights, scrollWidth === clientWidth === 548."
+  ]
+}

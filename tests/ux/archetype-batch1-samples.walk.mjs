@@ -75,7 +75,9 @@ async function readSendTooltip(button) {
 
 /** 开参数面板，截一张、读面板文字，收起。 */
 async function panelText(id, round, name) {
-  await clickOrFail(composerOf(id).locator('[data-parameter-summary]').first(), `${round}：${name} 打开参数面板`)
+  const summary = composerOf(id).locator('[data-parameter-summary]').first()
+  await bringButtonIntoReach(win, summary, `${round}：${name} 参数栏`)
+  await clickOrFail(summary, `${round}：${name} 打开参数面板`)
   await expectVisible(panel(), `${round}：${name} 参数面板出现`)
   await sleep(300)
   const file = await shot(round, name)
