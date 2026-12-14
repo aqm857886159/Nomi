@@ -13,17 +13,3 @@ export async function clickTarget(page, spec, first, timeout) {
   const partial = visible.filter({ hasText: new RegExp(escaped) }).first()
   return await partial.isVisible() ? partial : first
 }
-
-// Injected into PROBE_SRC. Scan descendants only on addition, never the whole mutation target.
-export function loadingHit(node, rec, added = false) {
-  if (!(node instanceof Element)) return
-  const progress = '[data-generation-waiting],[data-process-progress],[role="progressbar"]'
-  function inspect(element) {
-    const cls = element.getAttribute('class') || ''
-    if (/skeleton|shimmer|animate-pulse/i.test(cls)) rec.sawSkeleton = true
-    if (/spinner|loading|loader|animate-spin/i.test(cls)) rec.sawSpinner = true
-    if (element.matches(progress) || /progress/i.test(cls)) rec.sawProgress = true
-  }
-  inspect(node)
-  if (added) node.querySelectorAll(progress + ',[class]').forEach(inspect)
-}

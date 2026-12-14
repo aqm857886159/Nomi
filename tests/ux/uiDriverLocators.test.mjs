@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import { zhGenerationCommon } from '../../src/i18n/locales/generationCommon'
-import { clickTarget, loadingHit } from './uiDriverLocators.mjs'
+import { clickTarget } from './uiDriverLocators.mjs'
 
 const label = zhGenerationCommon.error.technicalDetails
 const hint = zhGenerationCommon.observability.error.unknown.detailHint
@@ -36,26 +36,5 @@ describe('driver click targets', () => {
   })
   it.each(['css:p', `aria:${label}`, `role:button=${label}`])('leaves explicit locator %s alone', async spec => {
     expect((await resolve(spec, `<button>${label}</button>`)).tagName).toBe('P')
-  })
-})
-
-describe('latency probe on newly mounted DOM', () => {
-  it.each(['data-generation-waiting', 'data-process-progress', 'role="progressbar"', 'class="progress-bar"'])('detects direct and wrapped %s', marker => {
-    const wrapper = document.createElement('div')
-    wrapper.innerHTML = `<section><span ${marker}></span></section>`
-    for (const node of [wrapper.querySelector('span'), wrapper]) {
-      const rec = { sawProgress: false }
-      loadingHit(node, rec, true)
-      expect(rec.sawProgress).toBe(true)
-    }
-  })
-  it('scans class markers on added descendants without counting unrelated siblings of a mutation', () => {
-    const wrapper = document.createElement('div')
-    wrapper.innerHTML = '<div class="skeleton"></div><svg class="animate-spin"></svg>'
-    const rec = {}
-    loadingHit(wrapper, rec, false)
-    expect(rec).toEqual({})
-    loadingHit(wrapper, rec, true)
-    expect(rec).toEqual({ sawSpinner: true, sawSkeleton: true })
   })
 })

@@ -1,13 +1,13 @@
 {
   "schema_version": 3,
   "id": "2026-12-13-w1-creator-friction-e-a-d-wincopy",
-  "problem_type": "Creator feedback and boundary decisions lost in projection in W1 (#1920): W1-A (+ loadingHit), W1-D, and W1-WinCopy.",
-  "symptom": "Expanded node error details displaced compact card actions, group timeline placement was disabled without a reason, and credential storage copy/errors named a macOS-only keychain on Windows. The UI driver clicked a preceding hint paragraph instead of the details toggle button and missed waiting surfaces.",
-  "direct_cause": "TechnicalDetailsBlock was rendered outside the node scrolling body. Group toolbar and context menu read a boolean that discarded planFrameTimelineUnits skip reasons. Storage copy and secrets.ts errors assumed macOS Keychain. ui-driver.mjs matched the first text node and checked shallow loading classes only.",
+  "problem_type": "Creator feedback and boundary decisions lost in projection in W1 (#1920): W1-A, W1-D, and W1-WinCopy.",
+  "symptom": "Expanded node error details displaced compact card actions, group timeline placement was disabled without a reason, and credential storage copy/errors named a macOS-only keychain on Windows. The UI driver clicked a preceding hint paragraph instead of the details toggle button.",
+  "direct_cause": "TechnicalDetailsBlock was rendered outside the node scrolling body. Group toolbar and context menu read a boolean that discarded planFrameTimelineUnits skip reasons. Storage copy and secrets.ts errors assumed macOS Keychain. ui-driver.mjs matched the first text node.",
   "class_root": "At projection time the domain owner's structured facts were discarded. Consumers inferred behavior from layout siblings, booleans, OS-specific phrasing, or raw DOM order instead of sharing a single owner boundary.",
   "affected_population": [
     "Creators recovering compact node failures, grouping nodes for timeline placement, or configuring API credentials in Chinese and English across macOS and Windows",
-    "Windows walkthroughs interacting with compact cards and asynchronous generation surfaces"
+    "Windows walkthroughs interacting with compact cards"
   ],
   "scope_paths": [
     "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
@@ -28,12 +28,12 @@
   ],
   "entry_points": [
     "Compact failure and recoverable canvas node cards, group toolbar and frame context menu, onboarding, settings and credential writers",
-    "UI driver text click target selection and generation latency/progress probes"
+    "UI driver text click target selection"
   ],
   "external_sources": [],
   "internal_only_reason": "Nomi defines node disclosure hosts, frame timeline eligibility reasons, localized storage copy, and UI walkthrough locators. No third-party API or safeStorage encryption behavior changes.",
   "invariants": [
-    "At 240x180, both NodeErrorReport and NodeRecoverableReport expand and collapse TechnicalDetailsBlock inside NODE_SCROLL_REGION_CLASS_NAME while footer actions remain outside and unobstructed. Bare-text driver clicks prefer visible interactive controls over prose hints, and loadingHit detects [data-generation-waiting], [data-process-progress], and [role=progressbar] including newly added subtrees.",
+    "At 240x180, both NodeErrorReport and NodeRecoverableReport expand and collapse TechnicalDetailsBlock inside NODE_SCROLL_REGION_CLASS_NAME while footer actions remain outside and unobstructed. Bare-text driver clicks prefer visible interactive controls over prose hints.",
     "Both CanvasGroupToolbar and FrameContextMenu enable timeline placement whenever at least one unit qualifies, even with skipped non-video members. When none qualify, both surfaces display the same planner-derived reason in zh-CN and en.",
     "Unavailable safeStorage still fails closed without exposing plaintext and keeps the onboarding retry regex match, while displayed copy and error text remain platform-neutral with no macOS-only keychain wording."
   ],
@@ -264,16 +264,6 @@
     },
     {
       "kind": "read",
-      "path": "tests/ux/ui-driver.mjs",
-      "symbol": "loadingHit"
-    },
-    {
-      "kind": "read",
-      "path": "tests/ux/ui-driver.mjs",
-      "symbol": "PROBE_SRC"
-    },
-    {
-      "kind": "read",
       "path": "tests/ux/uiDriverLocators.mjs",
       "symbol": "controls"
     },
@@ -289,8 +279,8 @@
     }
   ],
   "door_reduction": {
-    "before": 40,
-    "after": 48,
+    "before": 38,
+    "after": 46,
     "why_not": "Separate card hosts, group toolbar and context menu gestures, locale resources, and credential writers remain distinct UI/store entry points while sharing single decision owners (frameTimelineDisabledKind/Reason, TechnicalDetailsBlock inside NODE_SCROLL_REGION_CLASS_NAME, and secrets.ts)."
   },
   "generality_proof": "Both failure report types share the existing scroll host and action separation. Both group surfaces derive disabled state and localized reason from the same frame timeline planner. Platform-neutral storage copy and error messages cover settings, verification, and credential encryption while preserving the onboarding recovery matcher.",

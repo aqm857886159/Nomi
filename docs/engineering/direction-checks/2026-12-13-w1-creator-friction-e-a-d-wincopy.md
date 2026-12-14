@@ -1,8 +1,8 @@
-# 方向检查：W1 (`#1920`) 创作者边界投影断层（A + `loadingHit` / D / WinCopy）
+# 方向检查：W1 (`#1920`) 创作者边界投影断层（A / D / WinCopy）
 
-> 范围说明：按第二十一轮裁决，原 W1-E 已彻底拆出并归入视频重构第 1 步第一片（`Composition` 唯一画幅真源）；本分支零改动任何 W1-E / 预览画幅 / 分镜画幅文件，仅交付 **W1-A（含 `loadingHit`）+ W1-D + W1-WinCopy**。
+> 范围说明：按第二十一轮裁决，原 W1-E 已彻底拆出并归入视频重构第 1 步第一片（`Composition` 唯一画幅真源）；本分支零改动任何 W1-E / 预览画幅 / 分镜画幅文件，仅交付 **W1-A（含 `clickTarget`）+ W1-D + W1-WinCopy**。
 
-**这一处的全图在哪**：表外（本次覆盖三处跨表面边界投影：节点失败卡滚动宿 `src/workbench/generationCanvas/nodes/NodeErrorReport.tsx` 与 `NodeRecoverableReport.tsx`、编组进时间轴资格投影 `src/workbench/generationCanvas/model/frameTimelinePlan.ts` 与 `agent/sendFrameToTimeline.ts`、凭据存储文案与错误边界 `electron/catalog/secrets.ts` 与 i18n，以及走查驱动定位/等待态识别 `tests/ux/ui-driver.mjs`）。
+**这一处的全图在哪**：表外（本次覆盖三处跨表面边界投影：节点失败卡滚动宿 `src/workbench/generationCanvas/nodes/NodeErrorReport.tsx` 与 `NodeRecoverableReport.tsx`、编组进时间轴资格投影 `src/workbench/generationCanvas/model/frameTimelinePlan.ts` 与 `agent/sendFrameToTimeline.ts`、凭据存储文案与错误边界 `electron/catalog/secrets.ts` 与 i18n，以及走查驱动点击定位 `tests/ux/ui-driver.mjs`）。
 
 ### 0. 一句话根因
 
@@ -12,7 +12,7 @@
 
 | 提交 / bug | 直接原因 | 类 |
 |---|---|---|
-| W1-A（`技术详情 >` 未展开 & 紧凑卡挤坏） | `<TechnicalDetailsBlock>` 放在 `NODE_SCROLL_REGION_CLASS_NAME` 外挤压底部按钮；`ui-driver.mjs` 纯文字点击命中前序 `<p>` 提示，`loadingHit` 漏识别 `[data-generation-waiting]` 与新增子树 | 宿主边界错位 + 驱动靶子误命中（铁律 ⑫ 点了=以为的） |
+| W1-A（`技术详情 >` 未展开 & 紧凑卡挤坏） | `<TechnicalDetailsBlock>` 放在 `NODE_SCROLL_REGION_CLASS_NAME` 外挤压底部按钮；`ui-driver.mjs` 纯文字点击命中前序 `<p>` 提示 | 宿主边界错位 + 驱动靶子误命中（铁律 ⑫ 点了=以为的） |
 | W1-D（组工具栏 `进时间轴` 静默禁用） | `useCanvasGroupToolbar` 只读布尔 `frameHasTimelineUnits`，丢弃 `planFrameTimelineUnits().skipped`，按钮无原因包裹层 | 阻塞转嫁代价未说明（铁律 ⑫ 点了=以为的 / 原则 4） |
 | W1-WinCopy（Windows 泄露「系统钥匙串」） | `settings.ts` / `apimartVerification.ts` / `secrets.ts` 硬编码 macOS 专属术语而非平台中立「本机安全存储」 | 跨平台文案假设单一 OS |
 
@@ -38,14 +38,14 @@
 
 ### 4. 靶子独立性检查
 
-- W1 (`#1920`) 证据由独立 Windows 审计线产出；本次同时发现并修正测试驱动本身靶子缺陷：`tests/ux/ui-driver.mjs` 纯文字点击命中 `<p>` 提示而非 `<button>`，以及 `loadingHit` 漏掉 `[data-generation-waiting]` 与新增子树后代。
+- W1 (`#1920`) 证据由独立 Windows 审计线产出；本次同时发现并修正测试驱动本身靶子缺陷：`tests/ux/ui-driver.mjs` 纯文字点击命中 `<p>` 提示而非 `<button>`。
 - 生产侧 `NodeErrorReport.tsx`、`NodeRecoverableReport.tsx`、`frameTimelinePlan.ts`、`sendFrameToTimeline.ts`、`secrets.ts` 均按真实产品根因修复，未绕过或弱化任何既有测试（`groupGenerateDoors.parity.test.tsx`、`ApimartConnectPage.test.tsx`、`nodeInnerScrollNoWheel.test.ts` 原样全绿）。
 
 ### 5. 这一整块归谁（P0）
 
-这一整块：创作者在画布编组排片资格、失败卡技术详情滚动宿、凭据安全存储提示与走查驱动点击/等待态识别四处的边界投影
-归谁：Nomi 领域唯一主人——排片规划与置灰原因 `src/workbench/generationCanvas/model/frameTimelinePlan.ts:38` (`frameTimelineDisabledKind`) 与 `src/workbench/generationCanvas/agent/sendFrameToTimeline.ts:46` (`frameTimelineDisabledReason`)；错误详情块 `src/workbench/observability/ErrorDetailsDisclosure.tsx:13` (`TechnicalDetailsBlock`)；凭据加密边界 `electron/catalog/secrets.ts:67` (`makeApiKeyRecordFromPlain`)；走查定位器 `tests/ux/uiDriverLocators.mjs:1` (`clickTarget`)
-我们哪里绕开了它：`NodeErrorReport.tsx:380` 与 `NodeRecoverableReport.tsx:84` 把 `TechnicalDetailsBlock` 渲染在 `NODE_SCROLL_REGION_CLASS_NAME` 滚动容器外部；`useCanvasGroupToolbar.ts:52` 与 `useCanvasFrameActions.ts:99` 只调用布尔 `frameHasTimelineUnits` 丢弃了 `skipped` 原因；`settings.ts`、`apimartVerification.ts`、`secrets.ts` 硬编码 macOS「系统钥匙串」；`tests/ux/ui-driver.mjs` 纯文字点击未优先匹配交互控件且 `loadingHit` 未覆盖 `[data-generation-waiting]`。
+这一整块：画布编组进时间轴的资格、失败卡技术详情的滚动区域、凭据安全存储提示和走查驱动的点击目标选择。
+归谁：编组排片由 `src/workbench/generationCanvas/model/frameTimelinePlan.ts:38`（`frameTimelineDisabledKind`）判定，`src/workbench/generationCanvas/agent/sendFrameToTimeline.ts:44`（`frameTimelineDisabledReason`）提供禁用原因。错误详情由 `src/workbench/observability/ErrorDetailsDisclosure.tsx:13`（`TechnicalDetailsBlock`）展示。凭据加密由 `electron/catalog/secrets.ts:67`（`makeApiKeyRecordFromPlain`）负责。走查点击目标由 `tests/ux/uiDriverLocators.mjs:3`（`clickTarget`）选择。
+我们哪里绕开了它：`src/workbench/generationCanvas/nodes/NodeErrorReport.tsx:379` 与 `src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx:82` 原先把 `TechnicalDetailsBlock` 放在 `NODE_SCROLL_REGION_CLASS_NAME` 滚动容器外。`src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts:46` 与 `src/workbench/generationCanvas/components/useCanvasFrameActions.ts:93` 原先只读 `frameHasTimelineUnits` 布尔值，丢失了 `skipped` 原因。`src/i18n/locales/settings.ts:20`、`src/i18n/locales/apimartVerification.ts:32` 和 `electron/catalog/secrets.ts:75` 原先硬编码 macOS「系统钥匙串」。`tests/ux/ui-driver.mjs:298` 原先按文字点击时未优先匹配交互控件。
 
 ### 6. 三条路对比表 + 推荐
 
@@ -64,4 +64,4 @@
 - `src/workbench/generationCanvas/nodes/NodeErrorReport.technicalDetails.test.tsx`（新增：`NodeErrorReport` 与 `NodeRecoverableReport` 240×180 紧凑卡滚动区内展开且底部按钮留在滚动区外）
 - `src/workbench/generationCanvas/components/groupGenerateDoors.parity.test.tsx` 与 `groupTimelineDisabledReason.test.tsx`（既有生成门一致性 + 新增工具条与右键菜单进时间轴禁用原因四态双语一致）
 - `src/i18n/locales/secureStorageCopy.test.ts`、`electron/catalog/secretsFailClosed.test.ts`、`src/ui/onboarding/ApimartConnectPage.test.tsx`（跨平台安全存储文案、fail-closed 与 onboarding 识别正则）
-- `tests/ux/uiDriverLocators.test.mjs`、`tests/ux/uiDriverOptions.test.mjs`（驱动交互点击优先与等待态子树探测）
+- `tests/ux/uiDriverLocators.test.mjs`、`tests/ux/uiDriverOptions.test.mjs`（驱动优先点击交互控件）
