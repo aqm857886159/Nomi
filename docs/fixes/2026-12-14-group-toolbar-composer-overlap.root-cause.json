@@ -226,6 +226,6 @@
   "migration": "Placement is transient. Existing groups and callers keep the same IDs and numeric count arguments. No stored data changes.",
   "residual_risks": [
     "If no clear span fits the stage, the toolbar can extend outside it to keep the prompt clear.",
-    "Deferred mounting, live resize timing and both rendered languages still require desktop verification. The dependency-free worktree cannot run the Vitest suites."
+    "Live resize timing, multi-member expanded groups, and extreme zoom sweeps rely on Vitest property suites and desktop single-member verification in both languages; timeline-expanded collision avoidance was verified by DOM readback in Chinese."
   ]
 }
