@@ -286,14 +286,18 @@ try {
       const tipBox = await tip.boundingBox()
       const maxTipWidth = locale === 'en' ? 540 : 460
       assert(tipBox && tipBox.width <= maxTipWidth, `CNY tooltip width ${tipBox?.width}px exceeds ceiling ${maxTipWidth}px`)
+      const priceListDate = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart.asOf
+      const asOfSentence = uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', {
+        date: new Date(`${priceListDate}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }),
+      })
       assert.equal(
         cnyTip.visibleText,
-        uiTextWith(locale, 'generationCommon.composer.sendCost.estimateCny', {
+        `${uiTextWith(locale, 'generationCommon.composer.sendCost.estimateCny', {
           cny: cnyPure,
           value: '1.95',
           date: FX_DATE,
           pair: ratePair,
-        }),
+        })} ${asOfSentence}`,
       )
       assert(cnyTip.visibleText.includes(FX_DATE), `CNY tooltip includes rate date: ${cnyTip.visibleText}`)
       assert.deepEqual(badBreaks(cnyTip.lines), [], `CNY tooltip breaks cleanly at sentence boundaries: ${JSON.stringify(cnyTip.lines)}`)

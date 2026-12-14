@@ -134,6 +134,12 @@ describe("quoteFinalRequest (by the final request body)", () => {
     expect(quoteFinalRequest(t2v, catalog)).toBeNull();
     expect(quoteFinalRequest({ ...t2v, vendorKey: "kie" }, seeded())).toBeNull();
   });
+  it("an official APIMart request the price list cannot cover (custom transform) is unknown/not-listed, not silence", () => {
+    const catalog = seeded();
+    const mapping = catalog.mappings.find((m) => m.vendorKey === "apimart" && m.modelKey === "doubao-seedance-2.5" && m.taskKind === "text_to_video" && m.create)!;
+    mapping.create!.request_transform = "custom-price-changing-operation";
+    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "unknown", reason: "not-listed" });
+  });
   it("is deterministic offline: no network call is made", () => {
     const original = globalThis.fetch;
     globalThis.fetch = (() => { throw new Error("network used"); }) as typeof fetch;

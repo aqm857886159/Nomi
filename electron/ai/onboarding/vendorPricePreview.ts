@@ -126,7 +126,12 @@ function officialSnapshot(vendorKey: string, catalog: CatalogState, file = snaps
  */
 export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogState, file = snapshotFile): VendorPricePreview | null {
   const final = renderFinalPriceRequest(payload, catalog);
-  if (!final) return null;
+  if (!final) {
+    // 官方 APIMart 连接上、这次请求价目覆盖不了（自定义调用 / 走流程型映射 / 映射被关）：说「价目里没有」；
+    // 中转站 / 别家连接不是这家价目的事，什么都不说。
+    const official = builtinVendorKeyOfKey(payload?.vendorKey) === "apimart" ? officialSnapshot(payload.vendorKey, catalog, file) : null;
+    return official ? { kind: "unknown", reason: "not-listed", asOf: official.asOf } : null;
+  }
   if (!("reason" in final) && final.model.pricing?.enabled) {
     // 用户在目录里填了价：用户填的优先。参数 = 最终请求体里的标量（和封印按 specKey 命中同一套规则）。
     const price = deriveShotPrice({
