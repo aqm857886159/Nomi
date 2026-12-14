@@ -37,7 +37,7 @@
 ## 4. 靶子独立性检查
 
 - 尺子（预算与分片）和修法是同一条线写的；但判据「941 格全跑、注入孤字必红、`--shard` 各片测试数之和等于不分片总数」取自 Playwright 自己的 `--list` 与 spec 的断言，不是我们推算的。
-- 没有「修对了反而掉分」的先例。孤字判据（`scripts/lib/orphanLineProbe.mjs`、`phraseBreakJudge.mjs`、白名单）一字未动。
+- 没有「修对了反而掉分」的先例。孤字判据（`scripts/lib/orphanLineProbe.mjs`、白名单）一字未动（#1931 当时还带着按词断行的判据；从 main 单独合短末行这一步不带它，按词断行是第 2 步）。
 
 ## 5. 这一整块归谁（P0）
 

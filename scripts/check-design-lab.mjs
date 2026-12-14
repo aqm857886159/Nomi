@@ -63,7 +63,7 @@ const SKIP_VISUAL = process.argv.includes('--structure-only')
 // 判据一字未动，只是少跑两块；完整版仍是 pnpm run check:design-lab（CI）。
 const MIRRORS_ONLY = process.argv.includes('--mirrors-only')
 // CI 矩阵用（2026-12-14，docs/engineering/direction-checks/2026-12-14-design-lab-per-state-check-budget.md）：
-// `--lane visual` 只跑结构检查 + 像素基线；`--lane orphan` 只跑逐格短末行 / 词中断行，可带 `--shard i/n`（Playwright 原生分片，按格切）。
+// `--lane visual` 只跑结构检查 + 像素基线；`--lane orphan` 只跑逐格短末行，可带 `--shard i/n`（Playwright 原生分片，按格切）。
 // 不带 `--lane` 与今天一样两道都跑（本机、gates 全量档、package.json 的 check:design-lab）。判据一字未动，只是分机器跑。
 const laneIndex = process.argv.indexOf('--lane')
 const LANE = laneIndex >= 0 ? process.argv[laneIndex + 1] : 'all'
@@ -108,7 +108,7 @@ const finish = (code = 0) => {
   process.exit(code)
 }
 
-// 短末行 / 词中断行（逐格；判据在 scripts/lib/orphanLineProbe.mjs，spec 在 design-lab.orphan-lines.spec.mjs）。
+// 短末行（逐格；判据在 scripts/lib/orphanLineProbe.mjs，spec 在 design-lab.orphan-lines.spec.mjs）。
 // 不比像素，所以单独一份 spec / 配置，免得它的失败被说成「视觉基线不符」。
 async function runOrphanStage() {
   const label = SHARD ? `短末行（逐格，分片 ${SHARD}）` : '短末行（逐格）'
@@ -126,7 +126,7 @@ async function runOrphanStage() {
     child.on('close', (code) => resolve(code ?? 1))
   })
   stageClock.end()
-  if (exit !== 0) console.error('❌ 有文字的最后一行只剩 1–2 个真字，或中文断行落在词中间：看上面每条的屏 / 状态 / 末行；根上 text-wrap 被覆盖了就删覆盖，否则按 tests/ux/design-lab/orphanLineAllowlist.json 的格式写理由。')
+  if (exit !== 0) console.error('❌ 有文字的最后一行只剩 1–2 个真字：看上面每条的屏 / 状态 / 末行；根上 text-wrap 被覆盖了就删覆盖，否则按 tests/ux/design-lab/orphanLineAllowlist.json 的格式写理由。')
   return exit
 }
 
