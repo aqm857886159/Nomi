@@ -414,7 +414,7 @@ describe('classifyGenerationError — 已知分类', () => {
   })
 
   it('剪贴板网页媒体下载失败时优先提示下载到本地', () => {
-    const r = classifyGenerationError('网页媒体下载失败：该站点可能禁止跨域请求或开启防盗链。请先下载到本地，再复制或拖入画布。')
+    const r = classifyGenerationError(i18n.t('generationCommon.clipboard.webMediaDownloadFailed'))
     expect(r.reason).toBe('网页媒体下载失败')
     expect(r.hint).toMatch(/下载到本地/)
     expect(r.hint).toMatch(/防盗链/)
