@@ -64,14 +64,6 @@ test('a verbatim prompt block may contain a price the image model should draw; t
   assert.ok(findPriceMentions(pageText(prose)).length >= 1)
 })
 
-test('a verbatim creator work title or X official blockquote may mention a filmmaker budget; the same text in prose may not', () => {
-  const workCard =
-    '<main><p class="mp-work-title">I Made Another $400 Short Film Using Seedance 2.0</p><div class="mp-x-embed" data-official-embed="x"><blockquote class="twitter-tweet" data-theme="dark" data-dnt="true"><p>Owner of a $5 million card</p></blockquote></div></main>'
-  assert.deepEqual(findPriceMentions(pageText(workCard)), [])
-  const prose = '<main><p>I Made Another $400 Short Film Using Seedance 2.0</p></main>'
-  assert.ok(findPriceMentions(pageText(prose)).length >= 1)
-})
-
 test('titles and meta descriptions are scanned too, scripts and JSON-LD are not', () => {
   const html = '<html><head><title>Kling 3.0 from $9 a month</title><meta name="description" content="99 元起" /><script type="application/ld+json">{"price":"$5"}</script></head><body><p>ok</p><script>var cost = "$5"</script></body></html>'
   const found = findPriceMentions(pageText(html)).map((mention) => mention.match)

@@ -54,17 +54,8 @@ assertFeaturesParity()
 const siteData = loadSiteData()
 const allOutputs = renderSiteOutputs(siteData, runtimeFacts)
 // 教程站页面（prebuilt）由 build-marketing-docs.mjs 写盘、由 --check 的 docs 构建核对；这里只把它们算进「应有页面」，不重写。
-const liteYtDir = path.join(root, 'node_modules/lite-youtube-embed/src')
 const outputs = [
   ...allOutputs.filter(({ prebuilt }) => !prebuilt),
-  {
-    relativePath: 'marketing/assets/vendor/lite-yt-embed-0.4.0.css',
-    contents: fs.readFileSync(path.join(liteYtDir, 'lite-yt-embed.css'), 'utf8'),
-  },
-  {
-    relativePath: 'marketing/assets/vendor/lite-yt-embed-0.4.0.js',
-    contents: fs.readFileSync(path.join(liteYtDir, 'lite-yt-embed.js'), 'utf8'),
-  },
   { relativePath: 'marketing/llms.txt', contents: renderLlmsTxt(siteData, runtimeFacts) },
   { relativePath: 'marketing/llms-full.txt', contents: renderLlmsFullTxt(siteData, runtimeFacts) },
   // worker 的 /community/qr.png 读它判断回哪张码：过期时刻与路径只从 content.mjs 的 groupQr 来，worker 不抄日期。
