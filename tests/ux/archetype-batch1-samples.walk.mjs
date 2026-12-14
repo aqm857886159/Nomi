@@ -191,7 +191,11 @@ async function runRound({ locale, lang, scheme }) {
     const file = await shot(round, '01-h3max-audio-only')
     const problems = []
     if (!disabled) problems.push('只连声音时 ↑ 没有置灰')
-    const expectedLines = [disabledReason, uiText(locale, 'generationCommon.composer.sendCost.priceUnknown')]
+    // 官方 APIMart 连接上价目覆盖不了的请求：悬停先说为什么点不了，再说价目里没有 + 价目日期（painted 一句一行）。
+    const priceListDate = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart.asOf
+    const asOfSentence = uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', { date: new Date(`${priceListDate}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
+    const unknownLines = `${uiText(locale, 'generationCommon.composer.sendCost.unknown.notListed')} ${asOfSentence}`.split(/(?<=[。.])\s*/).filter(Boolean)
+    const expectedLines = [disabledReason, ...unknownLines]
     if (tooltip !== expectedLines.join('\n')) {
       problems.push(`悬停应按顺序各显示一次：${JSON.stringify(expectedLines)}；实际：${JSON.stringify(tooltip)}`)
     }

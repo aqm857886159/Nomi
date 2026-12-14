@@ -412,12 +412,13 @@ for (const run of RUNS) {
       // ★9-6：算不出价——不印数、不印 0；读屏那句证明约价真跑过（不是没算）。
       await expectAbsent(hd.locator('[data-sample-cost]'), { provenBy: await proveProbe(hd, '「出高清」钮在'), message: 'board:SampleMode/sample.hd-no-price：不印数' })
       assert(!/\d/.test(await hd.innerText()), 'board:SampleMode/sample.hd-no-price：钮上没有数字（也没有 0）')
-      await expect(hd, 'board:SampleMode/sample.hd-no-price：悬停 / 读屏说估不出').toHaveAttribute('aria-description', uiText(locale, 'generationCommon.composer.sendCost.priceUnknown'))
-      await expectAbsent(selectedNodeComposer(win).locator('[data-send-cost]'), {
-        provenBy: await proveProbe(sendKey, '出完样片后生成框里的发送键在'),
-        message: 'board:SampleMode/sample.send-price：出完样片后发送键也不印数',
-      })
-      await expect(sendKey, 'board:SampleMode/sample.send-price：发送键读屏也说估不出（约价真跑过）').toHaveAttribute('aria-description', uiText(locale, 'generationCommon.composer.sendCost.priceUnknown'))
+      // 价读入仓快照：样片这一行（480P × 5 秒）发送键印真价；出高清钮这一帧没有价（不印数、不印 0，也没有悬停句）。
+      await expect(hd, 'board:SampleMode/sample.hd-no-price：出高清钮不说价').not.toHaveAttribute('aria-description', /.+/)
+      const snapshotRows = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
+      const sampleCredits = String(Math.round(snapshotRows.models['seedance-2.5'].usdPerUnit['480p'] * 5 * 10 * 100) / 100)
+      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits)
+      const sampleAsOf = uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', { date: new Date(`${snapshotRows.asOf}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
+      assert((await sendKey.getAttribute('aria-description'))?.endsWith(sampleAsOf), 'board:SampleMode/sample.send-price：发送键读屏带价目日期')
       await expectFont(chip, 'caption', 'board:SampleMode/sample.expiry-chip')
       await expectFont(hd, 'caption', 'board:SampleMode/sample.hd-button')
       await expectNotTruncated(chip, 'board:SampleMode/sample.expiry-chip')
