@@ -13,7 +13,7 @@ import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { BRAIN, VIDEO } from './_agentVideoPaid.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
-import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, chooseAssistantModel, createRuntimeWalk, hasToolResult, openCanvas, sendCanvas, readProject } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, chooseAssistantModel, createRuntimeWalk, hasToolResult, openCanvas, sendCanvas } from './agent-runtime-walk-support.mjs'
 
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 const IMAGE = { vendorKey: 'apimart', modelKey: 'gpt-image-2' }
@@ -46,7 +46,7 @@ try {
   await win.evaluate(() => window.localStorage.setItem('__nomiE2E', '1'))
   await win.reload({ waitUntil: 'domcontentloaded' })
   await paid.lockToAuthorizedModels(win)
-  const { projectId, projectRoot } = await walk.newProject()
+  await walk.newProject()
   await openCanvas(win)
   await chooseAssistantModel(win, paid.label(BRAIN.vendorKey, BRAIN.modelKey), CANVAS_PANEL)
   await sendCanvas(win, ASK)
