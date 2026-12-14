@@ -7,17 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
-vi.mock('react-i18next', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-i18next')>()
-  return {
-    ...actual,
-    useTranslation: () => ({
-      t: (key: string, params?: Record<string, unknown>) =>
-        params ? `${key}:${JSON.stringify(params)}` : key,
-    }),
-  }
-})
+const translation = vi.hoisted(() => ({
+  t: (key: string, params?: Record<string, unknown>) => params ? `${key}:${JSON.stringify(params)}` : key,
+}))
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-i18next')>(),
+  useTranslation: () => translation,
+}))
 
+import * as transitions from '../timeline/timelineTransition'
+import { buildPreviewStageRenderKey } from './previewStageSnapshot'
+import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelinePreview'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createDefaultTimeline, resolveActiveClipsAtFrame } from '../timeline/timelineMath'
 import { createTimelineHistory } from '../history/historyMiddleware'
@@ -28,7 +28,7 @@ import { PreviewStagePlayer } from './PreviewWorkspace'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 import { usePreviewBgmPlayback } from './usePreviewBgmPlayback'
 import { resolveTimelineFrameFromMediaTime } from '../player/timelinePlayback'
-import { createMediaPlayheadSyncTracker, syncMediaElementPlayhead } from './previewMediaSync'
+import { createMediaPlayheadSyncTracker, createPreviewVideoMediaClockBridge, syncMediaElementPlayhead } from './previewMediaSync'
 
 const PLAYBACK_SYNC_CONCEPT_REGISTRY = JSON.parse(
   fs.readFileSync(path.resolve(process.cwd(), 'docs/engineering/concept-owners/preview.media-clock-sync.json'), 'utf8'),
@@ -167,6 +167,7 @@ function instrumentMediaElement(media: HTMLMediaElement, initial: {
 }
 
 function makeTimeline(clips: {
+  image?: TimelineClip[]
   video?: TimelineClip[]
   audio?: TimelineClip[]
   textClips?: TimelineState['textClips']
@@ -177,9 +178,7 @@ function makeTimeline(clips: {
     fps: 30,
     playheadFrame: 0,
     tracks: base.tracks.map((track) => {
-      if (track.type === 'video' && clips.video) return { ...track, clips: clips.video }
-      if (track.type === 'audio' && clips.audio) return { ...track, clips: clips.audio }
-      return track
+      return { ...track, clips: clips[track.type] ?? track.clips }
     }),
     textClips: clips.textClips ?? [],
   }
@@ -187,6 +186,7 @@ function makeTimeline(clips: {
 
 describe('preview iGPU playback clock sync and render isolation', () => {
   let host: HTMLDivElement
+  let stageRoot: ReturnType<typeof createRoot> | undefined
 
   beforeEach(() => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve())
@@ -208,6 +208,8 @@ describe('preview iGPU playback clock sync and render isolation', () => {
   })
 
   afterEach(() => {
+    act(() => stageRoot?.unmount())
+    stageRoot = undefined
     document.body.innerHTML = ''
     vi.restoreAllMocks()
   })
@@ -373,49 +375,144 @@ describe('preview iGPU playback clock sync and render isolation', () => {
     })
   })
 
-  it('defers non-zero clip seek onto loadedmetadata when switching to a trimmed clip with readyState === 0', () => {
-    const clipA = makeVideoClip({ id: 'clip-a', url: 'nomi-local://a.mp4', startFrame: 0, endFrame: 90, offsetStartFrame: 0 })
-    const clipB = makeVideoClip({ id: 'clip-b', url: 'nomi-local://b.mp4', startFrame: 90, endFrame: 180, offsetStartFrame: 30 })
-    const videoEl = document.createElement('video')
-    const videoSpy = instrumentMediaElement(videoEl, { currentTime: 0, readyState: 4, paused: false })
-
-    function Harness({ clip, frame }: { clip: TimelineClip; frame: number }) {
-      const videoRef = React.useRef<HTMLVideoElement | null>(videoEl)
-      usePreviewVideoPlayheadSync(videoRef, {
-        videoClip: clip,
-        videoUrl: clip.url!,
-        playheadFrame: frame,
-        fps: 30,
-        playing: true,
-        seekEpoch: 0,
-      })
-      return null
-    }
-
+  function mountPlaying(timeline: TimelineState, timelinePlayheadFrame = 0) {
+    vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+    useWorkbenchStore.setState({ timeline, timelinePlayheadFrame, timelinePlaying: true })
     const root = createRoot(host)
-    act(() => {
-      root.render(<Harness clip={clipA} frame={0} />)
-    })
+    act(() => root.render(<PreviewStagePlayer timeline={timeline} aspectRatio="16:9" />))
+    stageRoot = root
+  }
 
-    // Switch to Clip B while Chromium has not loaded metadata yet (readyState === 0).
-    videoSpy.setReadyState(0)
-    videoSpy.currentTimeWrites.length = 0
-    act(() => {
-      root.render(<Harness clip={clipB} frame={90} />)
-    })
-    expect(videoSpy.currentTimeWrites).toEqual([1])
+  const tick = (frame: number) => act(() => useWorkbenchStore.getState().setTimelinePlayhead(frame, 'playback'))
 
-    // Simulate Chromium ignoring the readyState=0 write (currentTime reset to 0) then firing loadedmetadata.
-    videoSpy.setRawCurrentTime(0)
-    videoSpy.setReadyState(1)
-    act(() => {
-      videoEl.dispatchEvent(new Event('loadedmetadata'))
-    })
-    expect(videoSpy.currentTimeWrites).toEqual([1, 1])
+  it('plays a trimmed cut only after metadata confirms the seek and cancels stale starts', () => {
+    const a = makeVideoClip({ endFrame: 90 })
+    const b = makeVideoClip({ id: 'b', url: 'nomi-local://b.mp4', startFrame: 90, offsetStartFrame: 30 })
+    const c = makeVideoClip({ id: 'c', url: 'nomi-local://c.mp4', startFrame: 300, endFrame: 390, offsetStartFrame: 60 })
+    mountPlaying(makeTimeline({ video: [a, b, c] }))
+    const video = host.querySelector('video')!
+    const spy = instrumentMediaElement(video, { readyState: 0 })
+    tick(90)
+    expect(spy.currentTimeWrites).toEqual([1])
+    expect(video.play).not.toHaveBeenCalled()
+    spy.setRawCurrentTime(0)
+    spy.setReadyState(1)
+    const positions: number[] = []
+    vi.mocked(video.play).mockImplementation(async () => { positions.push(video.currentTime) })
+    act(() => { video.dispatchEvent(new Event('loadedmetadata')) })
+    expect(spy.currentTimeWrites).toEqual([1, 1])
+    expect(positions).toEqual([1])
+    spy.setReadyState(0)
+    act(() => useWorkbenchStore.getState().setTimelinePlayhead(135))
+    tick(300)
+    spy.setReadyState(1)
+    act(() => { video.dispatchEvent(new Event('loadedmetadata')) })
+    expect(positions).toEqual([1, 2])
+    spy.setReadyState(0)
+    act(() => useWorkbenchStore.getState().setTimelinePlayhead(120))
+    act(() => useWorkbenchStore.getState().setTimelinePlaying(false))
+    act(() => { video.dispatchEvent(new Event('loadedmetadata')) })
+    act(() => useWorkbenchStore.getState().setTimelinePlaying(true))
+    act(() => stageRoot?.unmount())
+    stageRoot = undefined
+    video.dispatchEvent(new Event('loadedmetadata'))
+    expect(positions).toEqual([1, 2])
+  })
 
-    act(() => {
-      root.unmount()
-    })
+  it.each(['video', 'audio'] as const)('skips only seamless %s cuts and advances the bridge', (kind) => {
+    const media = document.createElement(kind)
+    const spy = instrumentMediaElement(media, { currentTime: 0.5 })
+    const bridge = kind === 'video' ? createPreviewVideoMediaClockBridge() : undefined
+    const tracker = createMediaPlayheadSyncTracker()
+    const clip = (startFrame: number, offsetStartFrame: number) =>
+      (kind === 'video' ? makeVideoClip : makeAudioClip)({ id: String(startFrame), startFrame, endFrame: startFrame + 30, offsetStartFrame })
+    const sync = (clip: TimelineClip, seekEpoch = 0, mediaUrl = clip.url!) =>
+      syncMediaElementPlayhead({ media, clip, mediaUrl, playheadFrame: clip.startFrame, fps: 30, playing: true, tracker, seekEpoch, bridge })
+    sync(clip(0, 15))
+    sync(clip(30, 45))
+    expect(spy.currentTimeWrites).toEqual([])
+    expect(tracker.clip?.id).toBe('30')
+    if (bridge) expect(bridge.appliedClipKey).toBe(tracker.clipKey)
+    sync(clip(60, 75), 1)
+    sync(clip(90, 120), 1)
+    sync(clip(121, 150), 1)
+    sync(clip(151, 180), 1, 'other')
+    expect(spy.currentTimeWrites).toEqual([2.5, 4, 5, 6])
+  })
+
+  it('caches only the current playback interval and skips empty transition resolution', () => {
+    const timeline = makeTimeline({ video: [makeVideoClip({ endFrame: 30 })] })
+    const readTracks = vi.fn(() => timeline.tracks)
+    const watched = { ...timeline, get tracks() { return readTracks() } }
+    const resolve = vi.spyOn(transitions, 'resolveTimelineTransitionsAtFrame')
+    const key = (playheadFrame: number, playing = true) =>
+      buildPreviewStageRenderKey({ timeline: watched, playheadFrame, playing, seekEpoch: 0 })
+    const first = key(0)
+    expect(readTracks).toHaveBeenCalled()
+    readTracks.mockClear()
+    expect(key(29)).toBe(first)
+    expect(key(3, false)).toBe('paused|0|3')
+    expect(readTracks).not.toHaveBeenCalled()
+    expect(key(30)).not.toBe(first)
+    expect(key(29)).toBe(first)
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('ramps main video and BGM gain in both directions without stage renders', () => {
+    const audio = { fadeInFrames: 12, fadeOutFrames: 12 }
+    const render = vi.spyOn(previewMediaFraming, 'framingToMediaStyle')
+    mountPlaying(makeTimeline({ video: [makeVideoClip({ audio })], audio: [makeAudioClip({ audio })] }))
+    const media = [...host.querySelectorAll<HTMLMediaElement>('video,audio')]
+    expect(media.map(m => m.volume)).toEqual([0, 0])
+    render.mockClear()
+    for (const [frame, gain] of [[3, 0.25], [12, 1], [294, 0.5]]) {
+      tick(frame)
+      expect(media.map(m => m.volume)).toEqual([gain, gain])
+    }
+    expect(render).not.toHaveBeenCalled()
+    const toggle = () => act(() => host.querySelector<HTMLButtonElement>('button[aria-label^="timelinePreview."][aria-label$="mute"]')!.click())
+    toggle()
+    expect(media.map(m => m.volume)).toEqual([0, 0])
+    toggle()
+    expect(media.map(m => m.volume)).toEqual([0.5, 0.5])
+  })
+
+  it.each(['fade', 'dissolve'] as const)('animates %s without renders and scrubs exactly when paused', (type) => {
+    const kind = type === 'fade' ? 'video' : 'image'
+    const from = makeVideoClip({ type: kind, endFrame: 30 })
+    const to = makeVideoClip({ type: kind, id: 'to', startFrame: 30, audio: { fadeInFrames: 12 } })
+    const timeline = makeTimeline({ [kind]: [from, to] })
+    timeline.transitions = [{ type, fromClipId: from.id, toClipId: to.id, durationFrames: 12 }]
+    const render = vi.spyOn(previewMediaFraming, 'framingToMediaStyle')
+    mountPlaying(timeline, 29)
+    tick(30)
+    const layer = host.querySelector<HTMLElement>('[data-transition-type]')!
+    expect(layer.dataset.transitionType).toBe(type)
+    expect(layer.querySelectorAll(kind === 'video' ? 'video' : 'img')).toHaveLength(2)
+    const check = (frame: number) => {
+      const [expected] = transitions.resolveTimelineTransitionsAtFrame(timeline, frame)
+      expect(layer.dataset.transitionProgress).toBe(expected.progress.toFixed(3))
+      expect([...layer.children].map(child => Number((child as HTMLElement).style.opacity)))
+        .toEqual([expected.outgoingOpacity, expected.incomingOpacity])
+      if (kind === 'video') expect(layer.querySelectorAll('video')[1].volume).toBe(expected.progress)
+    }
+    render.mockClear()
+    const resolve = vi.spyOn(transitions, 'resolveTimelineTransitionsAtFrame')
+    for (const frame of [33, 36, 39]) {
+      resolve.mockClear()
+      tick(frame)
+      expect(resolve).not.toHaveBeenCalled()
+      check(frame)
+    }
+    expect(render).not.toHaveBeenCalled()
+    act(() => useWorkbenchStore.getState().setTimelinePlaying(false))
+    for (const frame of [36, 37, 36]) {
+      act(() => useWorkbenchStore.getState().setTimelinePlayhead(frame))
+      check(frame)
+    }
+    act(() => useWorkbenchStore.getState().setTimelinePlaying(true))
+    tick(42)
+    expect(host.contains(layer)).toBe(false)
   })
 
   it('isolates PreviewTimecode updates so PreviewStagePlayer skips per-frame re-renders and avoids redundant video.volume writes', () => {
@@ -445,6 +542,8 @@ describe('preview iGPU playback clock sync and render isolation', () => {
     })
 
     const framingSpy = vi.spyOn(previewMediaFraming, 'framingToMediaStyle')
+    const t = vi.spyOn(translation, 't')
+    const calls = (key: string) => t.mock.calls.filter(([name]) => name === key).length
 
     const root = createRoot(host)
     try {
@@ -464,12 +563,14 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       // Advance 60 playback frames inside the same clip before the text clip starts (frames 1..60):
       // PreviewStagePlayer / TimelinePreview MUST NOT re-render (0 extra TimelinePreview renders),
       // while the isolated PreviewTimecode leaf updates to 2.0s!
-      act(() => {
-        for (let frame = 1; frame <= 60; frame += 1) {
-          useWorkbenchStore.getState().setTimelinePlayhead(frame, 'playback')
-        }
-      })
-
+      const controls = calls('timelinePreview.controls')
+      const timecode = host.querySelector<HTMLElement>('.tabular-nums')!
+      const width = timecode.style.width
+      for (let frame = 3; frame <= 60; frame += 3) tick(frame)
+      expect(calls('timelinePreview.timeSummary')).toBe(1)
+      expect(timecode.classList.contains('[contain:strict]')).toBe(true)
+      expect(width).toContain('ch')
+      expect(timecode.style.width).toBe(width)
       expect(framingSpy.mock.calls.length).toBe(framingCallsAfterMount)
       expect(videoSpy.volumeWrites).toEqual([])
       expect(videoSpy.mutedWrites).toEqual([])
@@ -488,6 +589,22 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       expect(videoSpy.volumeWrites).toEqual([])
       expect(videoSpy.mutedWrites).toEqual([])
       expect(videoSpy.currentTimeWrites).toEqual([])
+      expect(calls('timelinePreview.controls')).toBe(controls)
+      tick(150)
+      expect(host.textContent).not.toContain('Hello')
+      const longer = makeTimeline({ video: [makeVideoClip({ endFrame: 600 })] })
+      act(() => root.render(<PreviewStagePlayer timeline={longer} aspectRatio="16:9" />))
+      expect(calls('timelinePreview.timeSummary')).toBe(2)
+      expect(timecode.textContent).toContain('"total":"20.0"')
+      t.mockRestore()
+      for (const locale of [zhTimelinePreview, enTimelinePreview]) {
+        const localized = vi.spyOn(translation, 't').mockImplementation((key, params) =>
+          key === 'timelinePreview.timeSummary' ? locale.timeSummary.replace('{{current}}', String(params?.current)).replace('{{total}}', String(params?.total)) : key)
+        tick(useWorkbenchStore.getState().timelinePlayheadFrame + 3)
+        expect(localized).toHaveBeenCalledTimes(1)
+        expect(timecode.textContent).toBe(locale === zhTimelinePreview ? '5.1s / 20.0s' : '5.2s / 20.0s')
+        localized.mockRestore()
+      }
     } finally {
       act(() => {
         root.unmount()

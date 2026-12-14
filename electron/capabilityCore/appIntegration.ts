@@ -108,17 +108,16 @@ export async function resumeProductionBatch(input: { projectId: string; runId: s
   return resumeProductionBatchHook(input)
 }
 
-/** 组装本实例的 v2 广告：projectsRoot 取自 getProjectLocationState（与 runtimePaths 同源），心跳戳 = now。 */
-function buildAdvert(port: number, token: string, projectsRoot: string): InstanceAdvertisement {
-  const now = Date.now()
+/** 组装本实例的 v2 广告：projectsRoot 取自 getProjectLocationState（与 runtimePaths 同源），startedAt 在启服时铸一次、心跳只刷 heartbeatAt。 */
+function buildAdvert(port: number, token: string, projectsRoot: string, startedAt: number): InstanceAdvertisement {
   return {
     version: 2,
     pid: process.pid,
     port,
     token,
-    startedAt: now,
+    startedAt,
     projectsRoot,
-    heartbeatAt: now,
+    heartbeatAt: Date.now(),
     appVersion: typeof app.getVersion === 'function' ? app.getVersion() : '',
   }
 }
@@ -523,14 +522,15 @@ export async function startCapabilityCore(
     }
     handle = server
     const location = getProjectLocationState()
+    const startedAt = Date.now()
     advertisedLibrary = { projectsRoot: location.path, isDefault: location.source === 'default' }
-    writeInstanceAdvertisement(buildAdvert(handle.port, token, location.path), advertisedLibrary.isDefault)
+    writeInstanceAdvertisement(buildAdvert(handle.port, token, location.path, startedAt), advertisedLibrary.isDefault)
     // 心跳：周期重写广告（刷新 heartbeatAt），让 launcher 能把「活着但卡死/挂起」的 wedged 实例与健康实例分开，
     // 从而快速失败而非盲等 60s。unref 让它不拖住进程退出。
     heartbeatTimer = setInterval(() => {
       try {
         if (!handle) return
-        writeInstanceAdvertisement(buildAdvert(handle.port, token, location.path), advertisedLibrary!.isDefault)
+        writeInstanceAdvertisement(buildAdvert(handle.port, token, location.path, startedAt), advertisedLibrary!.isDefault)
       } catch {
         /* 心跳写失败不致命：读者的 pid 存活校验兜底 */
       }

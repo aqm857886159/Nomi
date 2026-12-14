@@ -247,12 +247,10 @@ Die Beträge unten sind Schätzungen, abgelesen am 2026-12-07 von [APIMarts Prei
 - Fehler und Funktionswünsche: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - Release Notes und kurze Demos: [Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat-Nutzer können den Code scannen, um der Nutzergruppe beizutreten (links). Falls der Gruppencode abgelaufen ist, füge den Maintainer (rechts) unter **TZ857886159** hinzu.
+Scannen, um der WeChat-Nutzergruppe beizutreten (läuft der Gruppencode ab, zeigt das Bild stattdessen den Maintainer — füge **TZ857886159** hinzu, er zieht dich in die Gruppe).
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="WeChat-QR-Code der Nomi-Nutzergruppe" width="220" /></a>
-  &nbsp;&nbsp;
-  <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="WeChat-QR-Code des Nomi-Maintainers" width="180" /></a>
+  <img src="https://nomiaqm.com/community/qr.png" alt="WeChat-QR-Code der Nomi-Nutzergruppe" width="200" />
 </p>
 
 Einen Fehler gefunden? Der Code ist offen — sende den Fehler und den [Issue-Fix-Prompt](docs/guide/codex-issue-fix-prompt-en.md) an Claude Code oder Codex, der ihn oft direkt für dich patchen kann. Alles, worauf alle stoßen, sag uns bitte, dann kommt es in den Mainline.

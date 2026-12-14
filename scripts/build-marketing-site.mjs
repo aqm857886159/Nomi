@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
+import { expiryInstant, groupQrExpiredForBuild } from './marketing/community-qr.mjs'
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
 import { listHtmlFiles } from './marketing/html-scan.mjs'
@@ -17,8 +18,9 @@ const siteDir = path.join(root, 'marketing')
 const mediaSizesPath = 'worker/mediaAssetSizes.ts'
 const MEDIA_EXTENSIONS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.ogv', '.mp3', '.m4a', '.aac', '.wav', '.ogg', '.oga', '.flac'])
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-const runtimeFacts = Object.freeze({ ...shared, version: packageJson.version })
 const checkOnly = process.argv.includes('--check')
+// 群码到期：写盘时按当天（北京时间）直接输出过期态；--check 沿用已提交的状态，日期不会让无关 PR 变红。
+const runtimeFacts = Object.freeze({ ...shared, version: packageJson.version, groupQrExpired: groupQrExpiredForBuild(shared.groupQr.expires, { check: checkOnly }) })
 
 function collectMediaSizes(dir = siteDir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -65,6 +67,11 @@ const outputs = [
   },
   { relativePath: 'marketing/llms.txt', contents: renderLlmsTxt(siteData, runtimeFacts) },
   { relativePath: 'marketing/llms-full.txt', contents: renderLlmsFullTxt(siteData, runtimeFacts) },
+  // worker 的 /community/qr.png 读它判断回哪张码：过期时刻与路径只从 content.mjs 的 groupQr 来，worker 不抄日期。
+  {
+    relativePath: 'marketing/assets/community/current.json',
+    contents: `${JSON.stringify({ expires: shared.groupQr.expires, expiresAt: expiryInstant(shared.groupQr.expires), group: shared.groupQr.src, author: shared.authorQr }, null, 2)}\n`,
+  },
   { relativePath: mediaSizesPath, contents: renderMediaSizesModule() },
 ]
 

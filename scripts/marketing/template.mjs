@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { formatExpiry, fillTemplate, versionedAsset } from './community-qr.mjs'
 import { contentByLocale, homeShot } from './content.mjs'
 import { renderDownloadBand } from './library/common.mjs'
 import { buildMetadata } from './metadata.mjs'
@@ -179,7 +180,21 @@ function renderFlow(content, locale) {
 </section>`
 }
 
-function renderCommunity(content, shared) {
+// 两张码卡同尺寸（码 176px、白底）；群码过期后只剩维护者码卡放大。过期态只有一个标记 data-expired：
+// 构建时已过期就直接输出它（且不带群码卡），没过期则由页面脚本在到期当天 00:00（北京时间）置上，样式同一套。
+function renderQrRow(c, shared, locale) {
+  const expired = shared.groupQrExpired ?? false
+  const { src, expires } = shared.groupQr
+  const date = formatExpiry(expires, locale)
+  const img = (source, alt) => `<img src="${escapeAttr(versionedAsset(source))}" alt="${escapeAttr(alt)}" width="176" height="176" loading="lazy" decoding="async" />`
+  const groupCard = expired ? '' : `
+        <figure class="qr-card" id="community-qr" data-group-qr data-expires="${escapeAttr(expires)}">${img(src, c.groupAlt)}<figcaption><strong>${escapeText(c.groupTitle)}</strong><span>${escapeText(c.groupScan)}</span><span>${escapeText(fillTemplate(c.groupValid, { date }))}</span></figcaption></figure>`
+  return `<div class="qr-row" data-community-qr data-expired="${expired}">${groupCard}
+        <figure class="qr-card" data-author-qr>${img(shared.authorQr, c.authorAlt)}<figcaption class="qr-live"><strong>${escapeText(c.authorTitle)}</strong><span>${escapeText(shared.wechatId)}</span><span>${escapeText(c.authorAdd)}</span></figcaption><figcaption class="qr-lapsed"><strong>${escapeText(c.expiredTitle)}</strong><span>${escapeText(fillTemplate(c.expiredSub, { wechatId: shared.wechatId }))}</span></figcaption></figure>
+      </div>`
+}
+
+function renderCommunity(content, shared, locale) {
   const c = content.community
   return `<section class="block" id="community" aria-labelledby="community-title">
   <div class="wrap">
@@ -189,10 +204,7 @@ function renderCommunity(content, shared) {
         <h2 id="community-title">${escapeText(c.title)}</h2>
         <p class="body">${escapeText(c.description)}</p>
       </div>
-      <div class="qr-row">
-        <figure class="qr" id="community-qr"><img src="${escapeAttr(shared.groupQr)}" alt="${escapeAttr(c.groupAlt)}" width="720" height="1074" loading="lazy" decoding="async" /><figcaption>${escapeText(c.groupCaption)}</figcaption></figure>
-        <figure class="qr"><img src="${escapeAttr(shared.authorQr)}" alt="${escapeAttr(c.authorAlt)}" width="888" height="1131" loading="lazy" decoding="async" /><figcaption>${escapeText(c.authorCaption)}</figcaption></figure>
-      </div>
+      ${renderQrRow(c, shared, locale)}
     </div>
     <div class="link-row">
       <a class="button quiet" href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>GitHub</a>
@@ -203,7 +215,7 @@ function renderCommunity(content, shared) {
     <div class="teams">
       <div><h3>${escapeText(c.teamsTitle)}</h3><p>${escapeText(c.teamsDescription)}</p></div>
       <div class="link-row">
-        <button class="button quiet" type="button" data-open-dialog="author-dialog">${escapeText(c.wechat)}</button>
+        <span class="teams-wechat">${escapeText(fillTemplate(c.teamsWechat, { wechatId: shared.wechatId }))}</span>
         <a class="button quiet" href="${escapeAttr(shared.businessUrl)}" ${externalAttrs}>${escapeText(c.submit)}</a>
       </div>
     </div>
@@ -295,7 +307,7 @@ function renderPage(locale, runtimeFacts, pageKey) {
         renderYours(content, runtimeFacts, locale),
         renderFlow(content, locale),
         renderDownloadBand(locale, { id: 'download' }),
-        renderCommunity(content, runtimeFacts),
+        renderCommunity(content, runtimeFacts, locale),
       ].join('\n')
     : renderQuickstartMain(content, runtimeFacts, runtimeFacts.version)
   return renderDocument({

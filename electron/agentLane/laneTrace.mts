@@ -233,12 +233,16 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
         const userContent = input?.type === 'message' && input.message.role === 'user' ? input.message.content : undefined;
         const inline = Array.isArray(userContent) ? userContent.flatMap(part =>
           part.type === 'image' ? [{ contentType: part.mimeType, sizeBytes: Buffer.byteLength(part.data, 'base64') }] : []) : [];
-        settled.submit({ ...turn, attachments: inline, retryCount: run.retryCount, stopped: run.stopped, tools: turn.tools.map(tool => {
+        const skillKey = input?.type === 'message' && isLaneInputMessage(input.message) ? input.message.context.skillKey : undefined;
+        settled.submit({ ...turn, attachments: inline, retryCount: run.retryCount, stopped: run.stopped, ...(skillKey ? { skillKey } : {}), tools: turn.tools.map(tool => {
           const result = resultByCall.get(tool.toolCallId);
+          const failure = laneToolFailureOf(result?.details);
           return { ...tool,
             resultSummary: result?.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n'),
-            issues: laneToolFailureOf(result?.details)?.issues?.map(issue => issue.path)
+            issues: failure?.issues?.map(issue => issue.path)
               ?? run.tools.find(item => item.toolCallId === tool.toolCallId)?.issues,
+            issueKinds: failure?.issues?.flatMap(issue => issue.kind ? [issue.kind] : []),
+            refusalCode: failure?.problem?.code,
           };
         }) }, attachments ?? []);
       }

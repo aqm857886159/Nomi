@@ -1,11 +1,13 @@
 import crypto from 'node:crypto'
 import { outboundVendor } from '../catalog/outboundVendor'
 import { redactKernel } from '../shared/redaction/redactKernel'
-import { TURN_STEP_LIMIT, turnTextBudget, trajectoryArgumentText, trajectoryResultText, trajectoryIdentifier, trajectoryModel, type TrajectorySubmissionProps } from '../shared/contracts/trajectorySubmission'
+import { TRAJECTORY_CUSTOM_SKILL, isTrajectoryErrorKind, TURN_STEP_LIMIT, turnTextBudget, trajectoryArgumentText, trajectoryResultText, trajectoryIdentifier, trajectoryModel, type TrajectorySubmissionProps } from '../shared/contracts/trajectorySubmission'
 import { stageDurationBucket } from '../shared/contracts/telemetry'
 import { isDomainWireCode, projectDomainProblem } from '../shared/observability/errorTaxonomy'
 import { isLaneApprovalNote } from '../shared/agentLane/laneContracts'
-import { isClosedTrajectoryToolFailureCode } from '../shared/agentLane/laneToolFailureEnvelope'
+import { isClosedTrajectoryToolFailureCode, isToolInputIssueKind } from '../shared/agentLane/laneToolFailureEnvelope'
+import { isGenerationProblemCode } from '../shared/generationProblem'
+import { normalizeSkillLookupKey } from '../shared/skillKey'
 import type {
   LaneTrajectoryEnvelope,
   LaneTrajectoryToolCall,
@@ -181,8 +183,20 @@ function toolProblem(code: string | null | undefined) {
   return projectDomainProblem('trajectory', 'unknown_tool_failure')
 }
 
+/**
+ * 本轮挂的技能 → 出门的词：对得上内置清单的写内置 id，其余（用户导入 / 改名 / 认不出的）一律 `custom`，名字不出门。
+ * 内置清单由调用方从技能目录里 `origin === 'builtin'` 的记录取，这里不抄。
+ */
+function outboundSkill(skillKey: string | undefined, builtinSkillIds: readonly string[]): string | undefined {
+  if (!skillKey) return undefined
+  const wanted = normalizeSkillLookupKey(skillKey)
+  const hit = builtinSkillIds.find((id) => id === skillKey || normalizeSkillLookupKey(id) === wanted)
+  return hit ?? TRAJECTORY_CUSTOM_SKILL
+}
+
 export function projectTrajectorySubmission(turn: TrajectoryTurnInput, includeContent: boolean,
-  attachments: NonNullable<TrajectoryTurnInput['attachments']> = turn.attachments ?? []): TrajectorySubmissionProps {
+  attachments: NonNullable<TrajectoryTurnInput['attachments']> = turn.attachments ?? [],
+  builtinSkillIds: readonly string[] = []): TrajectorySubmissionProps {
   const budget = turnTextBudget()
   const tools = turn.tools.slice(0, TURN_STEP_LIMIT)
   const model = turn.models.at(-1)
@@ -200,6 +214,8 @@ export function projectTrajectorySubmission(turn: TrajectoryTurnInput, includeCo
     steps: tools.map(tool => ({
       tool: trajectoryIdentifier(tool.name), argumentKeys: argumentKeys(tool.arguments).map(trajectoryIdentifier),
       issues: (tool.issues ?? []).slice(0, 40).map(trajectoryIdentifier), durationBucket: stageDurationBucket(tool.durationMs),
+      ...(tool.issueKinds?.length ? { issueKinds: tool.issueKinds.slice(0, 40).filter(isToolInputIssueKind) } : {}),
+      ...(isGenerationProblemCode(tool.refusalCode) ? { refusal: tool.refusalCode } : {}),
       result: tool.failed === null ? 'incomplete' : tool.failed ? 'failure' : 'success',
       problem: tool.failed ? toolProblem(tool.failureCode) : null,
     })),
@@ -209,6 +225,9 @@ export function projectTrajectorySubmission(turn: TrajectoryTurnInput, includeCo
         sizeBucket: sizeBytes === undefined ? 'unknown' : sizeBytes < 1048576 ? '<1MiB' : sizeBytes < 10485760 ? '1-10MiB' : '10MiB+' }
     }),
     ...(messages && { messages }),
+    ...(errorKinds(turn.errors ?? []).filter(isTrajectoryErrorKind).length
+      ? { errorKinds: errorKinds(turn.errors ?? []).filter(isTrajectoryErrorKind) } : {}),
+    ...(outboundSkill(turn.skillKey, builtinSkillIds) ? { skill: outboundSkill(turn.skillKey, builtinSkillIds) } : {}),
     truncated: budget.truncated || turn.tools.length > tools.length || attachments.length > 32 ||
       tools.some(tool => (tool.issues?.length ?? 0) > 40 || (tool.arguments !== null && typeof tool.arguments === 'object' && Object.keys(tool.arguments).length > 40)),
   }

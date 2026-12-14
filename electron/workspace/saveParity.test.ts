@@ -28,7 +28,12 @@ type Fault = Readonly<{
   holdMs: number;
 }>;
 
+const realSetImmediate = globalThis.setImmediate.bind(globalThis);
+const realSetTimeout = globalThis.setTimeout.bind(globalThis);
+const realClearTimeout = globalThis.clearTimeout.bind(globalThis);
+const realNowMs = (): number => Number(process.hrtime.bigint() / 1_000_000n);
 const native = {
+  open: fs.open.bind(fs),
   readFile: fs.readFile.bind(fs),
   rename: fs.rename.bind(fs),
   writeFile: fs.writeFile.bind(fs),
@@ -65,6 +70,74 @@ function listFiles(root: string): string[] {
   };
   walk(root);
   return out.sort();
+}
+
+async function settleWithFakeTimers<T>(
+  pending: Promise<T>,
+  options: Readonly<{ tickMs?: number; maxRealMs?: number; maxFakeTicks?: number }> = {},
+): Promise<T> {
+  const tickMs = options.tickMs ?? 10;
+  const maxRealMs = options.maxRealMs ?? 15_000;
+  const maxFakeTicks = options.maxFakeTicks ?? 16_384;
+  let settled = false;
+  let wakeOnSettle: (() => void) | null = null;
+  const tracked = pending.then(
+    (value) => {
+      settled = true;
+      wakeOnSettle?.();
+      return value;
+    },
+    (reason: unknown) => {
+      settled = true;
+      wakeOnSettle?.();
+      throw reason;
+    },
+  );
+  tracked.catch(() => undefined);
+
+  const yieldToRealIo = (): Promise<void> =>
+    new Promise<void>((resolve) => {
+      if (settled) {
+        resolve();
+        return;
+      }
+      let done = false;
+      const finish = (): void => {
+        if (done) return;
+        done = true;
+        realClearTimeout(timer);
+        if (wakeOnSettle === finish) wakeOnSettle = null;
+        resolve();
+      };
+      const timer = realSetTimeout(finish, 1);
+      wakeOnSettle = finish;
+    });
+
+  const startedRealMs = realNowMs();
+  let fakeTicks = 0;
+  while (!settled) {
+    await new Promise<void>((resolve) => realSetImmediate(resolve));
+    await new Promise<void>((resolve) => realSetImmediate(resolve));
+    if (settled) break;
+    const elapsedRealMs = realNowMs() - startedRealMs;
+    if (elapsedRealMs >= maxRealMs) {
+      throw new Error(
+        `saveParity fake-timer pump timed out after ${elapsedRealMs}ms real time (fake ticks: ${fakeTicks}, pending fake timers: ${vi.getTimerCount()})`,
+      );
+    }
+    if (vi.getTimerCount() > 0) {
+      fakeTicks += 1;
+      if (fakeTicks > maxFakeTicks) {
+        throw new Error(
+          `saveParity fake-timer pump exceeded ${maxFakeTicks} fake ticks (pending fake timers: ${vi.getTimerCount()})`,
+        );
+      }
+      await vi.advanceTimersByTimeAsync(tickMs);
+    } else {
+      await yieldToRealIo();
+    }
+  }
+  return tracked;
 }
 
 async function runSave(fault?: Fault) {
@@ -172,20 +245,12 @@ async function runSave(fault?: Fault) {
 
   let error: unknown;
   let saved: unknown;
-  let settled = false;
   const startedAt = Date.now();
   const pending = saveWorkspaceProject(created.id, { payload: { text: "after" } }, deps).then(
-    (value) => { saved = value; settled = true; },
-    (reason: unknown) => { error = reason; settled = true; },
+    (value) => { saved = value; },
+    (reason: unknown) => { error = reason; },
   );
-  for (let turn = 0; !settled && turn < 4096; turn += 1) {
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    if (!settled && vi.getTimerCount() > 0) {
-      await vi.advanceTimersByTimeAsync(10);
-    }
-  }
-  await pending;
+  await settleWithFakeTimers(pending);
   const elapsedMs = Date.now() - startedAt;
   active = false;
   vi.restoreAllMocks();
@@ -957,5 +1022,51 @@ describe("保存对外行为对照（和 origin/main 录下的指纹逐字相同
         },
       }
     `);
+  });
+});
+
+describe("假时钟驱动面对真实 libuv I/O 延迟不死锁且有超时护栏", () => {
+  it("真实 fs.open 延迟超过旧 4096 轮自旋窗口时，清单改名 300ms 退避仍确定性通过且指纹一致", async () => {
+    let delayedOnce = false;
+    vi.spyOn(fs, "open").mockImplementation(((...args: unknown[]) => {
+      const target = String(args[0] ?? "");
+      const cb = args[args.length - 1];
+      if (!delayedOnce && target.includes(".project.json.") && typeof cb === "function") {
+        delayedOnce = true;
+        return (native.open as (...inner: unknown[]) => unknown)(
+          ...args.slice(0, -1),
+          (...cbArgs: unknown[]) => {
+            realSetTimeout(() => (cb as (...inner: unknown[]) => void)(...cbArgs), 250);
+          },
+        );
+      }
+      return (native.open as (...inner: unknown[]) => unknown)(...args);
+    }) as typeof fs.open);
+
+    const result = await runSave({ operation: "rename", file: "project.json", code: "EPERM", holdMs: 300 });
+    expect(delayedOnce).toBe(true);
+    expect(result.error).toBeNull();
+    expect(result.revision).toBe(1);
+    expect(result.baseline).toEqual({ revision: 1, hashMatchesManifest: true });
+    expect(result.injectedAt).toEqual(["rename project.json", "rename project.json", "rename project.json"]);
+    expect(result.syncWait).toEqual({ sleeps: [], totalMs: 0, elapsedMs: 300 });
+  });
+
+  it("未落定的异步操作触发明确超时错误，不静默挂死到 vitest testTimeout", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    await expect(settleWithFakeTimers(new Promise<void>(() => undefined), { maxRealMs: 50 })).rejects.toThrow(
+      /saveParity fake-timer pump timed out/i,
+    );
+  });
+
+  it("无限假时钟循环触发明确 tick 上限错误，不静默挂死", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    const loop = (): void => {
+      setTimeout(loop, 10);
+    };
+    loop();
+    await expect(settleWithFakeTimers(new Promise<void>(() => undefined), { maxFakeTicks: 10 })).rejects.toThrow(
+      /exceeded 10 fake ticks/i,
+    );
   });
 });

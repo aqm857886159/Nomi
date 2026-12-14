@@ -247,12 +247,10 @@ node scripts/nomi.mjs canvas read <projectId>
 - バグ報告と機能リクエスト：[GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - リリースノートと短いデモ：[Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat をお使いの方は、左の QR コードをスキャンしてユーザーグループに参加できます。グループの QR コードが期限切れの場合は、右のメンテナーを **TZ857886159** で追加してください。
+QR コードをスキャンして WeChat のユーザーグループに参加できます（グループの QR コードが期限切れの間はメンテナーの QR コードが表示されます。**TZ857886159** を追加するとグループに招待します）。
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="Nomi ユーザーグループの WeChat QR コード" width="220" /></a>
-  &nbsp;&nbsp;
-  <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="Nomi メンテナーの WeChat QR コード" width="180" /></a>
+  <img src="https://nomiaqm.com/community/qr.png" alt="Nomi ユーザーグループの WeChat QR コード" width="200" />
 </p>
 
 バグに遭遇しましたか？ コードは公開されています — エラーと[issue 修正用プロンプト](docs/guide/codex-issue-fix-prompt-en.md)を Claude Code か Codex に送れば、多くの場合は自動でパッチを作ってくれます。みんなが遭遇する問題はぜひお知らせください。メインラインに取り込みます。

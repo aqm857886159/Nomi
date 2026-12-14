@@ -5,7 +5,8 @@
 // 不是我编的样例——判据只有对着真事故红过，才算接住了它。
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findFalseFieldValues, findEffectRestatements, declaredToolsOf, objectShapeOf } from './skill-tool-binding-lib.mjs'
+import { z } from 'zod'
+import { findFalseFieldValues, findEffectRestatements, findUnknownFieldNames, declaredToolsOf, objectShapeOf, faceTreeOf, retiredNamesOf, stringLiteralLines } from './skill-tool-binding-lib.mjs'
 
 // 真相视图由调用方注入，正如生产里由 `resolveCapabilityAlias()` 派生。
 const effects = new Map([['draft_shots', 'reversible_write'], ['look_at_canvas', 'read'], ['generate', 'reversible_write']])
@@ -105,4 +106,73 @@ test('取字段要剥壳：superRefine 包一层之后 `.shape` 就没了（第�
   assert.deepEqual(objectShapeOf(refined), bare.shape, 'superRefine 包过也要拿得到字段')
   assert.deepEqual(objectShapeOf(optionalRefined), bare.shape, '叠两层也要拿得到')
   assert.equal(objectShapeOf({ _def: {} }), undefined, '真没有字段表就老实返回 undefined')
+})
+
+// ── 第六类：字段名（2026-12-13，轨迹 a0065655：技能教 `keyframe.modelKey`，模型面只收 `model`，8 条 issue）──────────
+//
+// 假 schema 的形状逐字取自真的那一份：宿主面关键帧有 modelKey/modelVendor/params，
+// 模型面把它们去掉、只留 `model`，而且整段包在 `z.lazy` 里（旧的剥壳链读不进 lazy，判据会对事故那一段空转）。
+const hostKeyframe = z.object({ enabled: z.boolean().optional(), prompt: z.string().optional(), modelKey: z.string().optional(),
+  modelVendor: z.string().optional(), modeId: z.string().optional(), params: z.record(z.unknown()).optional() })
+const hostFace = z.object({ shots: z.array(z.object({ modelId: z.string().optional(), storyboard: z.object({ keyframe: hostKeyframe }) })) })
+const modelFace = z.object({ shots: z.array(z.object({
+  model: z.string().optional(), modeId: z.string().optional(), parameters: z.record(z.unknown()).optional(),
+  storyboard: z.lazy(() => z.object({ keyframe: z.object({ enabled: z.boolean().optional(), prompt: z.string().optional(),
+    modeId: z.string().optional(), model: z.string().optional() }).strict().optional() }).strict()).optional(),
+}).strict()) }).strict()
+const faces = new Map([['draft_shots', faceTreeOf(modelFace)]])
+const retired = retiredNamesOf([faceTreeOf(hostFace)], [...faces.values()])
+const names = (text) => findUnknownFieldNames(text, faces, retired).map((hit) => `${hit.why}:${hit.name}`)
+
+test('字段名 · 剥壳要读进 z.lazy：事故那一段 storyboard.keyframe 必须在树里', () => {
+  const tree = faceTreeOf(modelFace)
+  const keyframe = tree.keys.get('shots').keys.get('storyboard').keys.get('keyframe')
+  assert.deepEqual([...keyframe.keys.keys()].sort(), ['enabled', 'modeId', 'model', 'prompt'])
+})
+
+test('字段名 · 退役词 = 宿主面有、模型面没有（从 schema 取，不抄名单）', () => {
+  assert.deepEqual([...retired].sort(), ['modelId', 'modelKey', 'modelVendor', 'params'])
+})
+
+test('字段名 · 阳性（旧案点路径）：`storyboard.keyframe.modelKey` 与不带前缀的 `keyframe.modelKey` 都红', () => {
+  assert.deepEqual(names('- `storyboard.keyframe.modelKey` 选图片模型。').filter((n) => n.startsWith('path:')), ['path:storyboard.keyframe.modelKey'])
+  assert.deepEqual(names('- `keyframe.modelKey` 选图片模型。').filter((n) => n.startsWith('path:')), ['path:keyframe.modelKey'])
+})
+
+test('字段名 · 阳性（旧案裸词）：每镜 `modelId`，正文里的驼峰长词也算', () => {
+  assert.deepEqual(names('- `modelId` 从可用模型清单选图片模型。'), ['retired:modelId'])
+  assert.deepEqual(names('从可用目录取准确 modelId，并填 parameters。'), ['retired:modelId'])
+})
+
+test('字段名 · 阳性（旧案花括号形状）：`{ enabled: true, prompt, modelKey?, modelVendor?, params? }`', () => {
+  assert.deepEqual(names('- `{ enabled: true, prompt, modelKey?, modelVendor?, modeId?, params? }`').sort(),
+    ['retired:modelKey', 'retired:modelVendor', 'retired:params'])
+})
+
+test('字段名 · 阳性（围栏里的 JSON 示例键）', () => {
+  assert.deepEqual(names('```json\n{"shots":[{"modelId":"x"}]}\n```'), ['retired:modelId'])
+})
+
+test('字段名 · 阳性：「`工具` 的 `字段` 字段」点名的字段必须是该工具模型面里的键', () => {
+  assert.deepEqual(names('在同一次 `draft_shots` 的 `edges` 字段里连线'), ['named:edges'])
+  assert.deepEqual(names('在同一次 `draft_shots` 的 `shots` 字段里写'), [])
+})
+
+test('字段名 · 阴性（正例）：模型面的名字、说明性的词、点路径里的开放对象都不红', () => {
+  assert.deepEqual(names('- `storyboard.keyframe.model` 选图片模型；每镜的 `model` 选视频模型。'), [])
+  assert.deepEqual(names('`{ enabled: true, prompt, model?, modeId? }`'), [])
+  assert.deepEqual(names('`parameters.duration` 与 `shots.length`、`shots[].model` 都是合法写法'), [])
+  assert.deepEqual(names('不传顶层 `index`；不要引用 `image-1`；`negative_prompt` 是模型参数名。'), [])
+})
+
+test('字段名 · 阴性：别的 schema 的花括号形状不误伤（`{kind, family?}` 没有驼峰退役词佐证）', () => {
+  const withKind = retiredNamesOf([faceTreeOf(z.object({ kind: z.string(), mode: z.string() }))], [faceTreeOf(z.object({ other: z.string() }))])
+  assert.deepEqual(findUnknownFieldNames('`model-prefs` 只写 `{kind, family?}`，`mode` 另说', faces, withKind), [])
+})
+
+test('字段名 · 手写模型面文字：字符串字面量里的退役词红，注释里的不红', async () => {
+  const { default: ts } = await import('typescript')
+  const source = 'const a = "Name a modelId exactly as list_models gives it"\n// modelKey in a comment is not model-facing\nconst b = `x ${1} modelVendor`\n'
+  const hits = stringLiteralLines(ts, 'x.ts', source).flatMap((piece) => findUnknownFieldNames(piece.text, faces, retired).map((hit) => `${piece.line}:${hit.name}`))
+  assert.deepEqual(hits, ['1:modelId', '3:modelVendor'])
 })

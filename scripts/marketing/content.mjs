@@ -19,8 +19,9 @@ export const shared = Object.freeze({
   licenseName: 'AGPL-3.0-only',
   licenseUrl: 'https://www.gnu.org/licenses/agpl-3.0.html',
   wechatId: 'TZ857886159',
-  groupQr: '/assets/group-wechat-2026-12-17.jpg',
-  authorQr: '/assets/qingyang-wechat.jpg',
+  // 换群码只做两件事：把用户发来的微信截图跑 scripts/marketing/crop-community-qr.mjs 裁成 group-qr.png，再改这个日期。
+  groupQr: Object.freeze({ src: '/assets/community/group-qr.png', expires: '2026-12-17' }),
+  authorQr: '/assets/community/maintainer-qr.png',
   quickstartUrl: '/quickstart',
   mcpGuideUrl: 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md',
   // 首屏宣传片位：文件到了才出播放键 / 循环底片，没到只放海报，页面不缺东西、不报 404。
@@ -167,11 +168,16 @@ const zhCN = {
     bilibili: 'B 站',
     authorAlt: 'Nomi 维护者微信二维码',
     groupAlt: 'Nomi 用户群微信二维码',
-    groupCaption: '扫码进用户群',
-    authorCaption: '群码过期加维护者 TZ857886159',
+    groupTitle: 'Nomi 用户群',
+    groupScan: '微信扫码',
+    groupValid: '{date}前有效',
+    authorTitle: '维护者微信',
+    authorAdd: '加好友可拉你进群',
+    expiredTitle: '加维护者进群',
+    expiredSub: '群码更新中 · {wechatId}',
+    teamsWechat: '微信 {wechatId}',
     teamsTitle: '团队要把 Nomi 放进真实生产流程？',
     teamsDescription: '定制开发、系统集成、AGPL 合规部署、长期迭代。',
-    wechat: '添加维护者微信',
     submit: '提交项目需求',
   },
   footer: {
@@ -259,8 +265,6 @@ const zhCN = {
   a11y: {
     skip: '跳到主要内容',
     close: '关闭',
-    authorTitle: '添加维护者微信',
-    authorCopy: '微信号：TZ857886159。请简单说明项目、当前流程和最想解决的问题。',
   },
 }
 
@@ -386,11 +390,16 @@ const english = {
     bilibili: 'Bilibili',
     authorAlt: 'WeChat QR code for the Nomi maintainer',
     groupAlt: 'WeChat QR code for the Nomi user group',
-    groupCaption: 'WeChat user group',
-    authorCaption: 'Group code expired? Add TZ857886159',
+    groupTitle: 'Nomi user group',
+    groupScan: 'Scan with WeChat',
+    groupValid: 'Valid until {date}',
+    authorTitle: 'Maintainer on WeChat',
+    authorAdd: 'Add as a friend to be invited',
+    expiredTitle: 'Add the maintainer to join',
+    expiredSub: 'Group code refreshing · {wechatId}',
+    teamsWechat: 'WeChat {wechatId}',
     teamsTitle: 'Putting Nomi into a real production workflow?',
     teamsDescription: 'Custom builds, integrations, AGPL-compliant deployment, and ongoing iteration.',
-    wechat: 'Maintainer WeChat',
     submit: 'Submit a project brief',
   },
   footer: {
@@ -478,8 +487,6 @@ const english = {
   a11y: {
     skip: 'Skip to main content',
     close: 'Close',
-    authorTitle: 'Maintainer WeChat',
-    authorCopy: 'WeChat ID: TZ857886159. Include a short description of the project, your current workflow, and what you most want to solve.',
   },
 }
 
