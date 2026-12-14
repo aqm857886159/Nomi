@@ -17,7 +17,7 @@ import { fitPreviewStageSize } from './previewStageLayout'
 import OverlaySelectionBox from './OverlaySelectionBox'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import { buildClipPlaybackSyncKey, findClipByType as findClip } from '../player/timelinePlayback'
-import { usePreviewBgmPlayback } from './usePreviewBgmPlayback'
+import { usePreviewBgmPlayback, usePreviewMediaAudio } from './usePreviewBgmPlayback'
 import { PREVIEW_RATIOS } from './previewAspectRatios'
 import { exportTimelineToMp4, isExportCancelledError, type ExportTimelineToMp4Options } from '../export/exportApi'
 import { markChecklistStep } from '../onboarding/onboardingState'
@@ -28,11 +28,10 @@ import { isProjectOpen, withProjectAction } from '../project/projectCanvasReadSu
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { resolveTimelineClipPlaybackUrl } from '../timeline/timelinePlaybackUrl'
-import { syncMediaElementAudio, type PreviewVideoMediaClockBridge } from './previewMediaSync'
+import type { PreviewVideoMediaClockBridge } from './previewMediaSync'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
 import { TimelineTransitionLayer } from './TimelineTransitionLayer'
-import { resolvePreviewMediaVolume } from '../timeline/clipAudio'
 import { recordVideoPlaybackState } from '../../media/videoPlaybackTelemetry'
 import {
   PREVIEW_EXPORT_EVENT,
@@ -83,6 +82,10 @@ export default function TimelinePreview({
   // P2 播放器手感：音量/静音（clip 本就带音频，之前播放器读不到）+ 全屏（看成片整体）。
   const [volume, setVolume] = React.useState(1)
   const [muted, setMuted] = React.useState(false)
+  const onVolumeChange = React.useCallback((next: number) => {
+    setVolume(next)
+    setMuted(next === 0)
+  }, [])
   const [isFullscreen, setIsFullscreen] = React.useState(false)
   const addTimelineTextClip = useWorkbenchStore((state) => state.addTimelineTextClip)
   const updateTimelineTextClip = useWorkbenchStore((state) => state.updateTimelineTextClip)
@@ -104,7 +107,7 @@ export default function TimelinePreview({
   const imageClip = findClip(activeClips, 'image')
   const audioClip = findClip(activeClips, 'audio')
   const activeTransitions = React.useMemo(
-    () => resolveTimelineTransitionsAtFrame(timeline, playheadFrame),
+    () => timeline.transitions?.length ? resolveTimelineTransitionsAtFrame(timeline, playheadFrame) : [],
     [playheadFrame, timeline],
   )
   const imageTransition = findTimelineTransitionForClipType(activeTransitions, 'image')
@@ -160,6 +163,18 @@ export default function TimelinePreview({
     }
   }, [mediaClockRef, activeVideoClip, videoClipKey, hasVideoTransition])
 
+  const syncPlayback = React.useCallback((video: HTMLMediaElement) => {
+    if (playing) {
+      setPlaybackError('')
+      void video.play().catch((error: unknown) => {
+        const message = error instanceof Error && error.message ? error.message : 'video play failed'
+        setPlaybackError(message)
+        setTimelinePlaying(false)
+      })
+    } else if (!video.paused) video.pause()
+  }, [playing, setTimelinePlaying])
+
+  usePreviewMediaAudio(videoRef, activeVideoClip, activeVideoPlaybackUrl, { playing, playheadFrame, volume, muted })
   usePreviewVideoPlayheadSync(videoRef, {
     videoClip: activeVideoClip,
     videoUrl: activeVideoPlaybackUrl,
@@ -168,14 +183,8 @@ export default function TimelinePreview({
     playing,
     seekEpoch,
     mediaClockRef,
+    syncPlayback,
   })
-
-  // 音量/静音应用到 <video>（仅当计算值与当前 DOM 属性存在真实差异时才写入，避免逐帧抖动）。
-  React.useEffect(() => {
-    const video = videoRef.current
-    if (!video) return
-    syncMediaElementAudio(video, resolvePreviewMediaVolume(activeVideoClip, playheadFrame, volume, muted), muted)
-  }, [activeVideoPlaybackUrl, activeVideoClip, playheadFrame, volume, muted])
 
   // 配乐 <audio> 播放（playhead 同步 + 播放/暂停 + 音量静音）抽到 hook（R9）。
   const { audioRef, audioUrl } = usePreviewBgmPlayback(audioClip, { playing, playheadFrame, fps, volume, muted, seekEpoch })
@@ -188,10 +197,9 @@ export default function TimelinePreview({
   }, [])
 
   const stepFrame = React.useCallback((delta: number) => {
-    const liveFrame = useWorkbenchStore.getState().timelinePlayheadFrame
-    const baseFrame = typeof liveFrame === 'number' && Number.isFinite(liveFrame) ? liveFrame : playheadFrame
+    const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
     setTimelinePlayhead(Math.max(0, Math.min(totalFrames, baseFrame + delta)))
-  }, [playheadFrame, setTimelinePlayhead, totalFrames])
+  }, [setTimelinePlayhead, totalFrames])
 
   const toggleFullscreen = React.useCallback(() => {
     const el = stageRef.current
@@ -199,27 +207,6 @@ export default function TimelinePreview({
     if (document.fullscreenElement) void document.exitFullscreen()
     else void el.requestFullscreen?.()
   }, [])
-
-  React.useEffect(() => {
-    const video = videoRef.current
-    if (!video || !activeVideoClip || !activeVideoPlaybackUrl) return
-    if (playing) {
-      setPlaybackError('')
-      void video.play().catch((error: unknown) => {
-        const message = error instanceof Error && error.message ? error.message : 'video play failed'
-        setPlaybackError(message)
-        setTimelinePlaying(false)
-      })
-      return
-    }
-    if (!video.paused) {
-      try {
-        video.pause()
-      } catch {
-        // jsdom does not implement media controls; browsers do.
-      }
-    }
-  }, [playing, setTimelinePlaying, videoClipKey, activeVideoClip, activeVideoPlaybackUrl, hasVideoTransition])
 
   React.useEffect(() => {
     setPlaybackError('')
@@ -257,13 +244,12 @@ export default function TimelinePreview({
   }, [activeRatio.height, activeRatio.width])
 
   const addText = React.useCallback((style: 'caption' | 'title') => {
-    const liveFrame = useWorkbenchStore.getState().timelinePlayheadFrame
-    const baseFrame = typeof liveFrame === 'number' && Number.isFinite(liveFrame) ? liveFrame : playheadFrame
+    const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
     const id = addTimelineTextClip(style, baseFrame)
     setEditingTextId(id)
     setEditingDraft('')
     setTextMenuOpen(false)
-  }, [addTimelineTextClip, playheadFrame])
+  }, [addTimelineTextClip])
 
   // 文字预设菜单：点外部关闭
   useFloatingOutsideDismiss({
@@ -353,17 +339,13 @@ export default function TimelinePreview({
   // 预览页的唯一导出入口是应用顶栏右上那颗「导出 MP4」（合同 §2.2）；事件桥让 transport 与导出实现解耦。
 
   const togglePlayback = React.useCallback(() => {
-    const durationFrame = computeTimelineDuration(timeline)
-    if (durationFrame <= 0) return
-    const liveFrame = useWorkbenchStore.getState().timelinePlayheadFrame
-    const baseFrame = typeof liveFrame === 'number' && Number.isFinite(liveFrame) ? liveFrame : playheadFrame
-    if (baseFrame >= durationFrame) {
+    if (totalFrames <= 0) return
+    const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
+    if (baseFrame >= totalFrames) {
       setTimelinePlayhead(0)
     }
     setTimelinePlaying(!playing)
-    // computeTimelineDuration 同时计入 tracks 与 textClips（片尾标题卡也撑时长），
-    // 故依赖整个 timeline，否则改完文字轨后这个回调仍用旧时长判定空/越界。
-  }, [playheadFrame, playing, setTimelinePlayhead, setTimelinePlaying, timeline])
+  }, [playing, setTimelinePlayhead, setTimelinePlaying, totalFrames])
 
   const beginDrag = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     // 拖的是「舞台上看得见的那一段」，不是「当前选中的那一段」——否则会出现
@@ -482,6 +464,7 @@ export default function TimelinePreview({
         {imageTransition ? (
           <TimelineTransitionLayer
             resolved={imageTransition}
+            playing={playing}
             playheadFrame={playheadFrame}
             fps={fps}
             seekEpoch={seekEpoch}
@@ -675,7 +658,7 @@ export default function TimelinePreview({
         muted={muted}
         onMutedChange={setMuted}
         volume={volume}
-        onVolumeChange={(next) => { setVolume(next); setMuted(next === 0) }}
+        onVolumeChange={onVolumeChange}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
         textMenuRef={textMenuRef}
