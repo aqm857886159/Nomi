@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CANVAS_MAX_ZOOM } from '../model/canvasFitBounds'
-import { fitEditingBounds, composerSelectionPan, revealEditor, selectionRevealMode } from './selectionComposerViewport'
+import { editingBoundsFitInView, fitEditingBounds, composerSelectionPan, revealEditor, selectionRevealMode } from './selectionComposerViewport'
 
 const view = { left: 64, top: 20, width: 750, height: 580 }
 const node = { x: 400, y: 100, width: 340, height: 340 }
@@ -22,6 +22,32 @@ describe('canvas editing footprint', () => {
     expect(center - 300).toBeGreaterThanOrEqual(view.left)
     expect(center + 300).toBeLessThanOrEqual(view.left + view.width)
     expect(y + (node.y + node.height + composer.gap) * zoom + 220).toBeLessThanOrEqual(view.top + view.height)
+  })
+
+  it('centers multi-node bounds and shifts only as far as the top-left composer requires', () => {
+    const bounds = { x: 80, y: 80, width: 1200, height: 600 }
+    const selected = { ...node, x: 80, y: 80 }
+    const editor = { node: selected, composer }
+    const available = { left: 0, top: 0, width: 900, height: 700 }
+    const centered = fitEditingBounds(bounds, available, editor, 0.3)
+    expect(centered.x + (bounds.x + bounds.width / 2) * centered.zoom).toBeCloseTo(available.width / 2)
+
+    const { x, zoom } = fitEditingBounds(bounds, available, editor)
+    const center = x + (selected.x + selected.width / 2) * zoom
+    expect(center - composer.width / 2).toBeCloseTo(available.left)
+    expect(x + (bounds.x + bounds.width) * zoom).toBeLessThanOrEqual(available.width)
+  })
+
+  it('fits a single card and a medium canvas at minimum zoom but rejects the 76-node overview with its editor', () => {
+    const selected = { ...node, x: 80, y: 80 }
+    const editor = { node: selected, composer }
+    const available = { left: 0, top: 0, width: 900, height: 797 }
+    const medium = { x: 80, y: 80, width: 1200, height: 600 }
+    const overview = { x: 80, y: 80, width: 3744, height: 3340 }
+    expect(editingBoundsFitInView(selected, available, editor)).toBe(true)
+    expect(editingBoundsFitInView(medium, available, editor)).toBe(true)
+    expect(editingBoundsFitInView(overview, available, null)).toBe(true)
+    expect(editingBoundsFitInView(overview, available, editor)).toBe(false)
   })
 
   it.each<readonly [number, number, string]>([

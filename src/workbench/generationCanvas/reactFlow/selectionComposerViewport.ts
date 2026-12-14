@@ -65,6 +65,11 @@ function editingFootprint(bounds: CanvasFitRect, zoom: number, editor: Editor | 
   return { left, top, width: right - left, height: bottom - top }
 }
 
+export function editingBoundsFitInView(bounds: CanvasFitRect, view: FocusViewRect, editor: Editor | null): boolean {
+  const rect = editingFootprint(bounds, CANVAS_MIN_ZOOM, editor, true)
+  return rect.width <= view.width && rect.height <= view.height
+}
+
 export function fitEditingBounds(bounds: CanvasFitRect, view: FocusViewRect, editor: Editor | null, maxZoom = CANVAS_FOCUS_MAX_ZOOM) {
   const width = Math.max(editor?.composer.width ?? 1, view.width - 2 * CANVAS_FOCUS_PADDING)
   const height = Math.max(1, view.height - 2 * CANVAS_FOCUS_PADDING)
@@ -83,9 +88,18 @@ export function fitEditingBounds(bounds: CanvasFitRect, view: FocusViewRect, edi
     zoom = low
     content = editingFootprint(bounds, zoom, editor, true)
   }
+  const boundsLeft = bounds.x * zoom
+  const boundsWidth = bounds.width * zoom
+  let x = view.left + (view.width - boundsWidth) / 2 - boundsLeft
+  if (content.width <= view.width) {
+    if (x + content.left < view.left) x = view.left - content.left
+    else if (x + content.left + content.width > view.left + view.width) {
+      x = view.left + view.width - (content.left + content.width)
+    }
+  }
   const spareHeight = view.height - content.height
   return {
-    zoom, x: view.left + (view.width - content.width) / 2 - content.left,
+    zoom, x,
     y: view.top + Math.min(spareHeight, spareHeight / 2) - content.top,
   }
 }
