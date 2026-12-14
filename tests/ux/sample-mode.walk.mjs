@@ -8,7 +8,7 @@
 // 各站（NOMI_SAMPLE_WALK_STATIONS=menu,sample,hd,second,plain,expiry 只跑点名的；后面的站依赖前面的样片）：
 //   menu    ★9-1 菜单「Seedance 2.5」下一行就是样片行、说明原文、图标同一枚；生成框模型格写全名；清晰度只有 480p。
 //   sample  ★9-2 / ★9-6 出样片（1 次 POST，draft:true + 480p）→ 节点下方一行「样片 · 剩 2 天」+「出高清」；
-//           算不出价：钮上不印数、不印 0，读屏说明是「暂时估不出这次用量」。几何：行在节点框下、生成框上。字号按 token。
+//           发送键印样片这一行（480p）的真价；出高清钮印「价未知」，读屏说 token 原因 + 价目日期（1080p 成片按 token 结算）。几何：行在节点框下、生成框上。字号按 token。
 //   hd      ★9-3 点「出高清」不弹框，替身只收 1 次 POST，键集合恰为 {model, draft_task_id, resolution}；
 //           在路上：样片照常可见、下方写「高清生成中」；落地进第 2 版「高清版」，角标 2，第 1 版还在；切回第 1 版那一行回来。
 //   recovery  480p 与 1080p 各在受理后重启同一项目，取回原单，POST 增量各 1。
@@ -54,11 +54,11 @@ const STATIONS = ['menu', 'sample', 'hd', 'second', 'plain', 'narrow', 'expiry',
 const LONG_SHOT_NAME = { 'zh-CN': '雨后清晨的海边栈道上少女缓缓转身回望远处灯塔慢推近景特写', en: 'Rainy dawn on the seaside boardwalk, the girl slowly turns back toward the distant lighthouse' }
 const MIN_NODE_WIDTH = 240
 const ONLY = new Set((process.env.NOMI_SAMPLE_WALK_STATIONS || STATIONS.join(',')).split(',').map((s) => s.trim()).filter(Boolean))
-// 价读入仓快照（和主进程同一份）：样片按父行 480p × 5 秒、出高清按 1080p × 5 秒的积分。
+// 价读入仓快照（和主进程同一份）：样片按父行 480p × 5 秒的积分；出高清不在此（token 结算）。
 const snapshotRows = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
 const creditsFor = (tier) => String(Math.round(snapshotRows.models['seedance-2.5'].usdPerUnit[tier] * 5 * 10 * 100) / 100)
 const sampleCredits = creditsFor('480p')
-const hdCredits = creditsFor('1080p')
+// 出高清（样片转成片）官方 Billing：「Settlement uses the corresponding token unit price」→ 价目主人读请求体里的 draft_task_id，印「价未知 · 按 token」。
 const OUT = process.env.NOMI_SAMPLE_WALK_OUT ? path.resolve(process.env.NOMI_SAMPLE_WALK_OUT) : makeTempDir('nomi-sample-walk-', { retain: true })
 fs.mkdirSync(OUT, { recursive: true })
 
@@ -412,10 +412,12 @@ for (const run of RUNS) {
       await expect(chip).toHaveAttribute('data-sample-expiry', 'days')
       await expect(chip).not.toHaveAttribute('data-sample-expiry-warning', 'true')
       const hd = row.locator('[data-sample-make-final]').first()
-      await expect(hd, 'board:SampleMode/sample.hd-button').toHaveText(`${uiText(locale, 'generationCommon.sample.makeFinal')}${hdCredits}`)
+      await expect(hd, 'board:SampleMode/sample.hd-button').toHaveText(`${uiText(locale, 'generationCommon.sample.makeFinal')}${uiText(locale, 'generationCommon.composer.sendCost.unknownPill')}`)
       await expect(hd).toHaveAttribute('aria-label', uiTextWith(locale, 'generationCommon.sample.makeFinalAria', { resolution: '1080p' }))
-      // 价读入仓快照：出高清钮印父行 1080p × 5 秒的真价（和发送键同一个价目主人），不印 0。
-      await expect(hd.locator('[data-sample-cost="credits"]'), 'board:SampleMode/sample.hd-price：出高清钮印真价').toHaveText(hdCredits)
+      // 出高清钮不印数：1080p 成片按 token 结算（价目主人从请求体里的 draft_task_id 读出），读屏说原因 + 价目日期。
+      await expect(hd.locator('[data-sample-cost="credits"]'), 'board:SampleMode/sample.hd-price：出高清钮印「价未知」').toHaveText(uiText(locale, 'generationCommon.composer.sendCost.unknownPill'))
+      const hdDescription = (await hd.getAttribute('aria-description')) ?? ''
+      assert(hdDescription.startsWith(uiText(locale, 'generationCommon.composer.sendCost.unknown.token')) && hdDescription.endsWith(sampleAsOf), `board:SampleMode/sample.hd-price：读屏说 token 原因并带价目日期，实际「${hdDescription}」`)
       // 价读入仓快照：样片这一行（480P × 5 秒）发送键印真价；出高清钮这一帧没有价（不印数、不印 0，也没有悬停句）。
       await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits)
       assert((await sendKey.getAttribute('aria-description'))?.endsWith(sampleAsOf), 'board:SampleMode/sample.send-price：发送键读屏带价目日期')
@@ -781,7 +783,7 @@ for (const run of RUNS) {
       const assertSampleReady = async () => {
         await expect(row()).toHaveAttribute('data-sample-state', 'ready', { timeout: LONG })
         await expect(row().locator('[data-sample-expiry]')).toHaveText(uiTextWith(locale, 'generationCommon.sample.expiry.days', { count: 2 }))
-        await expect(final()).toHaveText(`${uiText(locale, 'generationCommon.sample.makeFinal')}${hdCredits}`)
+        await expect(final()).toHaveText(`${uiText(locale, 'generationCommon.sample.makeFinal')}${uiText(locale, 'generationCommon.composer.sendCost.unknownPill')}`)
       }
       const interrupt = async (taskId, landed) => {
         // 先证任务号已进项目存盘、查询尚在 processing，再关掉整个宿主。相同节点的上一版无法满足这个判据。

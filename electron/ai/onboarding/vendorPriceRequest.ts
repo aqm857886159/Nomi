@@ -44,7 +44,7 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   source_task_id: 'MiniMax-H3-Regeneration 的重生成来源任务，按来源任务计费，约价不会处理',
   background: '图片只有 auto 才不改价（priceQueryFromRequest 里单独放行），其余值会改价',
   draft: '样片 / 出高清按父行约价（sampleBillingRequest 先换成父行的 480p / 1080p），直接带这个键的请求体不报价',
-  draft_task_id: '样片 / 出高清按父行约价（sampleBillingRequest 先换成父行的 480p / 1080p），直接带这个键的请求体不报价',
+  draft_task_id: '样片转成片：官方 Billing 写明按 token 单价结算（priceQueryFromFinalRequest 单独认这个键，给 token 原因），不进约价查询',
   thinking_level: '推理思考档位影响 reasoning tokens 用量，按实际 token 结算（gemini-nano-banana-3 Billing）',
   media_resolution: '参考图细节档位决定每张输入图 token 数（70/280/1120/2240，gemini-nano-banana-3 Billing）',
   google_search: '谷歌联网检索按次单独计费（gemini-nano-banana-3 Billing）',
@@ -140,6 +140,8 @@ export function renderFinalPriceRequest(payload: VendorPriceRequest, catalog: Ca
 export function priceQueryFromFinalRequest(final: FinalPriceRequest): PriceQueryOutcome {
   const { vendorKey, builtinVendor, kind, model, request, body } = final
   // 只有「会进查询」或「核过不改价」的键放行；没登记的键（含 unquotable / unclassified）价目里没有对应项。
+  // 样片转成片（请求体带样片号）：官方 Billing「Settlement uses the corresponding token unit price」，用量出完才知道。
+  if (typeof body.draft_task_id === 'string' && body.draft_task_id.trim()) return { reason: 'token' }
   const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(body.model as string, key))
     || PRICE_MEDIA_INPUT_KEYS.has(key)
     || (key === 'background' && kind === 'image' && body.background === 'auto')

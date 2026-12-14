@@ -37,3 +37,4 @@
 | 删掉设置页单价行 | 创作者看不到每个型号单价，丢功能 |
 ### 复查
 14 天后（2026-12-29）再数 `electron/ai/onboarding/` 的 fix 数，目标 ≤ 1；量具 `node scripts/fix-churn.mjs electron/ai/onboarding/modelSettingsUsage.ts`。未达则重开、升档。
+自写登记 send-cost-public-estimate：现在换不了现成方案——价目是 APIMart 自家目录加按镜头花钱的语义（P0 领域约束），没有通用库做「按最终请求体读带日期快照」；这一刀把它收成唯一主人，不再新增并行路径；复查日同上（2026-12-29），仍 ≥2 个 fix 就重评登记。

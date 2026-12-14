@@ -35,9 +35,9 @@ export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
   },
   {
     id: 'sc-c-unknown',
-    name: '算不出：钮上只剩 ↑，不印数、不印 0（悬停「暂时估不出这次用量」）',
+    name: '价未知：钮上印「价未知」+ ↑，不印 0（悬停说原因「按 token 计费」+ 价目日期）',
     source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
-    render: stage({ ...SEEDANCE, quote: null }),
+    render: stage({ ...SEEDANCE, quote: { kind: 'unknown', reason: 'token', asOf: '2026-12-14' } }),
   },
   {
     id: 'sc-g-loading',
