@@ -87,81 +87,6 @@
     "after": 8,
     "why_not": "计数与拼接拒收正文、配置与执行重试、收据分组与面板分派各有职责，两种错误组件分别呈现不同层级的失败。本次只修正走查，无生产入口增删。"
   },
-  "generality_proof": "用同参和异参分别验证停止与分组，对照过程内错误与回合终止，并以转录、面板和夹具记录交叉核对。提前拦下所有调用、隐藏失败行或少发一次请求都会使相应断言失败。",
-  "shared_boundaries": [
-    {
-      "path": "electron/agentLane/laneRepeatedFailure.mts",
-      "symbol": "createLaneRepeatedFailureTracker",
-      "responsibility": "按工具及 stableArgsKey 记录失败，同参两次或渐进五次触发停止提示。"
-    },
-    {
-      "path": "electron/agentLane/laneToolInputBoundary.mts",
-      "symbol": "createLaneToolInputBoundary",
-      "responsibility": "拒收时传入原始参数，在刚触发熔断的那次拒收正文末尾附上原因。"
-    },
-    {
-      "path": "electron/agentLane/laneHost.mts",
-      "symbol": "LANE_RETRY_POLICY",
-      "responsibility": "向回合驱动提供启用状态、三次重试上限和一秒基础延迟。"
-    },
-    {
-      "path": "electron/agentLane/laneHostDrive.mts",
-      "symbol": "createLaneHostDrive",
-      "responsibility": "可重试错误在预算内发布重试状态，耗尽后结束回合并发布失败终态。"
-    },
-    {
-      "path": "src/workbench/ai/v4/agentPanelV4Collapse.ts",
-      "symbol": "collapseV4Flow",
-      "responsibility": "按动作和标签合并相邻收据，将尚未解决的失败放入对应过程明细。"
-    },
-    {
-      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
-      "symbol": "V4FlowRowImpl",
-      "responsibility": "依据 inProcess 为未恢复的错误选择工具失败行或整轮错误条。"
-    },
-    {
-      "path": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
-      "symbol": "V4ToolFailureRow",
-      "responsibility": "在过程明细内渲染 tool-error。"
-    },
-    {
-      "path": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
-      "symbol": "V4ErrorBar",
-      "responsibility": "为整轮失败渲染 errorbar。"
-    }
-  ],
-  "same_class_entry_points": [
-    {
-      "path": "tests/ux/agent-tool-failure-boundary.walk.mjs",
-      "entry_point": "STOP_LINE",
-      "disposition": "enforced",
-      "evidence": "核对两次字段提示和第二次的停止正文，保留旧版本回放分支。"
-    },
-    {
-      "path": "tests/ux/agent-v4-retry-storm.walk.mjs",
-      "entry_point": "BROKEN_ATTEMPTS",
-      "disposition": "enforced",
-      "evidence": "按顺序核对三段不同的截断 JSON 和三条失败收据。"
-    },
-    {
-      "path": "tests/ux/agent-panel-form.walk.mjs",
-      "entry_point": "TOOL_ERROR",
-      "disposition": "enforced",
-      "evidence": "在失败过程内部定位工具失败行。"
-    },
-    {
-      "path": "tests/ux/agent-process-tone.walk.mjs",
-      "entry_point": "measureDisclosureHierarchy",
-      "disposition": "enforced",
-      "evidence": "普通收据与展开的 Markdown 两处都按相同范围排除告警。"
-    },
-    {
-      "path": "tests/ux/agent-ui-exception-states-runtime.walk.mjs",
-      "entry_point": "errorAsk",
-      "disposition": "enforced",
-      "evidence": "用四个一次性期望覆盖首次请求和重试，再等面板落定。"
-    }
-  ],
   "recurrence_of": null,
   "recurrence": {
     "classification": "one_off",
@@ -173,13 +98,6 @@
     ]
   },
   "regression_tests": [
-    "tests/ux/agent-tool-failure-boundary.walk.mjs",
-    "tests/ux/agent-v4-retry-storm.walk.mjs",
-    "tests/ux/agent-panel-form.walk.mjs",
-    "tests/ux/agent-process-tone.walk.mjs",
-    "tests/ux/agent-ui-exception-states-runtime.walk.mjs"
-  ],
-  "class_regression_tests": [
     "tests/ux/agent-tool-failure-boundary.walk.mjs",
     "tests/ux/agent-v4-retry-storm.walk.mjs",
     "tests/ux/agent-panel-form.walk.mjs",
@@ -198,8 +116,8 @@
   },
   "migration": "仅改测试，无存量项目、会话、模型或设置需要迁移。",
   "residual_risks": [
-    "五条真实 Electron 走查待重型验证环境执行。中英文截图、明暗主题层级、四次 502 的实际请求记录及夹具清洁性尚未实测。",
-    "check:root-cause-contracts 待重型验证环境运行。入口符号已按源码核对，未运行 door-map 或合同检查。",
+    "在本地 macOS Electron 构建上，agent-tool-failure-boundary、agent-v4-retry-storm、agent-panel-form、agent-process-tone、agent-ui-exception-states-runtime 五条走查均通过，退出码均为 0，夹具收到的意外请求均为 0。check:root-cause-contracts 和 check:concept-owners 均已通过。",
+    "尚未在 #1904 之前的构建上运行 TOOLFAIL_REPLAY=before 对照回放，也尚未在 CI 的 Linux 和 Windows 环境中完成全量夜间走查。pnpm run gates:contracts 即将运行，结果待验证。",
     "2027-01-13 复查五条走查的 CI 记录，若再次出现同类契约偏差，重开调查。"
   ]
 }
