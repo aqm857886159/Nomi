@@ -1,0 +1,122 @@
+{
+  "label": "main",
+  "repo": "<仓库根>",
+  "op": "detect",
+  "reps": 3,
+  "platform": "win32-x64",
+  "electron": "43.4.1",
+  "node": "24.18.1",
+  "ffmpegPath": "<随包 ffmpeg>",
+  "ffmpegVersionFirstLine": "ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers",
+  "ffmpegSha256": "c8abc49e7be62dde8e12972af373959e0076a7b8dc8040eb45978e0608f8781e",
+  "ffmpegBytes": 64458752,
+  "buildStamp": {
+    "version": 2,
+    "tree": "e669df79c293bf8c1d58b51d9cb57996eccc9b30"
+  },
+  "fixtures": {
+    "clipA.mp4": {
+      "bytes": 14225268,
+      "sha256": "250d96e08de229074153de71e3c8ccce9ee059f7e84ada2e93c68d949e418891"
+    },
+    "clipB.mp4": {
+      "bytes": 16488724,
+      "sha256": "ae619cc261845de27744fe89be8a904f1a04baae4d532a8ee19eba70188b2440"
+    },
+    "hevc10.mp4": {
+      "bytes": 6713301,
+      "sha256": "c64521a8d01fda23b7327d359be86b3cbc51e71a8e2612aa142601ff64bbdf72"
+    },
+    "cuts8.mp4": {
+      "bytes": 6616559,
+      "sha256": "55a255be3322a251f74caab4c3d1f42fccf81e21092ff26bd0eb27ce6731ca1d"
+    }
+  },
+  "rows": [
+    {
+      "op": "detect",
+      "rep": 1,
+      "ok": true,
+      "ms": 887,
+      "cuts": 7,
+      "cutSeconds": [
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14
+      ],
+      "durationSeconds": 16,
+      "hasSheet": true,
+      "coverage": {
+        "detectedCuts": 7,
+        "keptCuts": 7,
+        "appliedThreshold": 0.1,
+        "capped": false,
+        "coveredSeconds": 14,
+        "durationSeconds": 16
+      }
+    },
+    {
+      "op": "detect",
+      "rep": 2,
+      "ok": true,
+      "ms": 880,
+      "cuts": 7,
+      "cutSeconds": [
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14
+      ],
+      "durationSeconds": 16,
+      "hasSheet": true,
+      "coverage": {
+        "detectedCuts": 7,
+        "keptCuts": 7,
+        "appliedThreshold": 0.1,
+        "capped": false,
+        "coveredSeconds": 14,
+        "durationSeconds": 16
+      }
+    },
+    {
+      "op": "detect",
+      "rep": 3,
+      "ok": true,
+      "ms": 893,
+      "cuts": 7,
+      "cutSeconds": [
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14
+      ],
+      "durationSeconds": 16,
+      "hasSheet": true,
+      "coverage": {
+        "detectedCuts": 7,
+        "keptCuts": 7,
+        "appliedThreshold": 0.1,
+        "capped": false,
+        "coveredSeconds": 14,
+        "durationSeconds": 16
+      }
+    }
+  ],
+  "summary": {
+    "ok": 3,
+    "failed": 0,
+    "medianMs": 887,
+    "minMs": 880,
+    "maxMs": 893
+  }
+}
