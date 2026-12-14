@@ -9,7 +9,7 @@ import {
 } from './storyboardPromptCompiler'
 import { planDefaultAspect, resolveKeyframeParams, resolveShotParams } from './storyboardShotScope'
 
-import { LEGACY_OMITTED_SHOT_KIND, type PlanAnchorKind, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
+import { LEGACY_OMITTED_SHOT_KIND, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { anchorKindToNodeKind } from '../../../../electron/shared/visualAnchorKind'
 export type { PlanAnchorKind, PlanAnchorCarrier, StoryboardPromptSkeletonSegment, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'

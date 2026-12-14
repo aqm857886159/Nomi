@@ -21,7 +21,6 @@ import { createProductionGenerationSubmission } from "../productionRun/productio
 import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";
 import { createProductionRunRepository } from "../productionRun/productionRunRepository";
 import { createMultiShotBatchScheduler } from "../productionRun/multiShotBatchScheduler";
-import { currentAnchorCheckpointGate } from "../productionRun/anchorCheckpoint";
 import { landingThatBinds } from "../productionRun/landFirstTestUtils";
 import { withFixedCatalog } from "./generationFixedCatalog.testkit";
 
@@ -133,11 +132,6 @@ function loopbackProvider(origin: string, submits: string[]): GenerationProvider
   };
 }
 
-/** A video shot whose candidate references the REUSED anchor asset (跨镜身份继承自复用锚). */
-function reuseShotCandidate(id: string, prompt: string, references: PlanAssetReference[] = [REUSED_ANCHOR_ASSET]) {
-  return { candidateId: `cand-${id}`, revision: 1, moduleId: "generation.single-shot", providerId: "apimart", modelId: "video-model", mode: "image-to-video", prompt, parameters: {}, references };
-}
-
 /** A shot for the "新生成锚" contrast form (anchor = a real role:"anchor" image shot that DOES generate). */
 function freshShotCandidate(id: string, prompt: string, role: "anchor" | "shot") {
   const modelId = role === "anchor" ? "image-model" : "video-model";
@@ -208,24 +202,6 @@ function harness(vendorOrigin: string, submits: string[]) {
   });
   const generationAuthority = createRunOwnedGenerationGateAuthority({ owner: owner as never, operations, planning: issueGenerationPlanningForTest(handler), receipts, now });
   return { root, repository, handler, buildScheduler, generationAuthority, receipts };
-}
-
-async function approveGenerationGate(
-  generationAuthority: ReturnType<typeof createRunOwnedGenerationGateAuthority>,
-  receipts: ReturnType<typeof createApprovalReceiptAuthority>,
-  operationId: string,
-  challengeToken: string,
-) {
-  const gesture = receipts.createMainProcessGestureAttestation(challengeToken, {
-    webContentsId: 1,
-    frameId: 0,
-    origin: "app://nomi",
-    decision: "accept",
-  });
-  const minted = receipts.mintReceipt(challengeToken, gesture);
-  const decided = await generationAuthority.authorizeGeneration({ params: { operationId }, lease, receipt: minted.receipt });
-  receipts.consumeReceipt(minted.token);
-  return decided;
 }
 
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); clock = NOW_BASE; });
