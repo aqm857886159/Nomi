@@ -1,0 +1,95 @@
+{
+  "slug": "muse-image",
+  "clips": [
+    {
+      "id": "yt-n7xsjn7xpz4-0",
+      "workUrl": "https://www.youtube.com/watch?v=N7xsJN7Xpz4",
+      "start": 0,
+      "end": 8,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 360
+      },
+      "width": 640,
+      "height": 360,
+      "bytes": 524047,
+      "sha256": "a587b6652ec931813d19ece8549f11685964844a6cb334cee3580edd79ab0f20",
+      "posterSha256": "f7453a0cb88775f5f7f9acea138b3aeb2a1a4c9cc214f1eb7caf0afcce34de38",
+      "previewBytes": 281742,
+      "previewSha256": "395c7e6233782f1511a32fcf3642a7dd62c7b32397bfeaca79f3b118415c9d85",
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
+    },
+    {
+      "id": "yt-n7xsjn7xpz4-12",
+      "workUrl": "https://www.youtube.com/watch?v=N7xsJN7Xpz4",
+      "start": 12,
+      "end": 20,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 360
+      },
+      "width": 640,
+      "height": 360,
+      "bytes": 195736,
+      "sha256": "8829f827a30920e34650953fd37625631e370f11b6e765f03a30c8ae57aac6e3",
+      "posterSha256": "1aebf1b69ba19a1069a8917140646ae3f4a381092beb9603a0e332bf74ae03dc",
+      "previewBytes": 143055,
+      "previewSha256": "e3b4e42c8be3e9c916126de72f4751f3c4cee265256449b286c5f56792028dbe",
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
+    },
+    {
+      "id": "yt-oo-6o2fbasg-58",
+      "workUrl": "https://www.youtube.com/watch?v=oo-6o2FBaSg",
+      "start": 58,
+      "end": 66,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 932998,
+      "sha256": "80067cfe6150cb4a635c28544cddc1f1e77f63a17f6c06587310e8c592961987",
+      "posterSha256": "1206e8998c2001adbd7598abd18e557af0fb4106c8f4f0e80b1f8b1d589dcdac",
+      "previewBytes": 210533,
+      "previewSha256": "5bcedf04a2a9a90f2166dbe2962001454fa4de1313f99a3caf6a37e7f1771d67",
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
+    }
+  ]
+}
