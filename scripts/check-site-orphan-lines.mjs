@@ -8,7 +8,7 @@
 // 条数只减不增（比 merge-base 上那份多就红）：有人在 td 上覆盖掉 text-wrap 再把整片表格写进来，也过不去。
 //
 // 外部请求（Google 字体等）一律拦掉：页面用本机后备字，后备字已按网页字的字宽缩放（styles.mjs 的 size-adjust），
-// 这样同一份构建在哪台机器上量都一样，不因为网络好坏时红时绿。
+// 这样网络好坏不会影响测量，本机字体差异仍可能改变断行。
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -45,7 +45,8 @@ export function startStaticServer(siteDir) {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, origin: `http://127.0.0.1:${server.address().port}` })))
 }
 
-export const orphanKey = (hit) => `${hit.page}|${hit.width}|${hit.tag}.${hit.className}|${hit.lastLine}`
+// 同页同宽下，标签和类名相同的单元格共用一个键。末行文字只用于排序和诊断。
+export const orphanKey = (hit) => `${hit.page}|${hit.width}|${hit.tag}.${hit.className}`
 
 /**
  * 量一组页面。`css` 可以注入额外样式（反例测试用它把 text-wrap 关掉）。
@@ -80,7 +81,7 @@ export async function measureSite({ siteDir, pages, widths = SITE_ORPHAN_WIDTHS,
     server.close()
   }
   return {
-    found: found.sort((a, b) => orphanKey(a).localeCompare(orphanKey(b))),
+    found: found.sort((a, b) => orphanKey(a).localeCompare(orphanKey(b)) || String(a.lastLine).localeCompare(String(b.lastLine))),
     overflows: overflows.sort((a, b) => `${a.page}|${a.width}`.localeCompare(`${b.page}|${b.width}`)),
   }
 }
@@ -112,11 +113,13 @@ export function loadAllowlist(file = path.join(repoRoot, ALLOWLIST_FILE)) {
   return validateAllowlist(JSON.parse(fs.readFileSync(file, 'utf8')).entries)
 }
 
-/** 条目缺理由、或不是表格单元格：抛错（门岗红）。 */
+/** 键只收三段，类名可空但点号必填。旧键多出的末行一律拒绝。 */
 export function validateAllowlist(entries) {
   for (const [key, why] of Object.entries(entries)) {
     if (typeof why !== 'string' || why.trim().length < 12) throw new Error(`短末行白名单条目缺理由：${key}`)
-    const tag = (key.split('|')[2] ?? '').split('.')[0]
+    const match = key.match(/^\/[^|\s]+\|[1-9]\d*\|([a-z][a-z0-9]*)\.[^|\r\n]*$/)
+    if (!match) throw new Error(`短末行白名单键格式应为 页面|宽度|标签.类名：${key}`)
+    const tag = match[1]
     if (!ALLOWLIST_TAGS.has(tag)) throw new Error(`短末行白名单只收表格单元格（td / th），这条是 <${tag}>：${key}。修根因（styles.mjs 的 text-wrap 或页面结构），不进白名单`)
   }
   return entries
