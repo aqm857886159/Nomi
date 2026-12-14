@@ -1,0 +1,31 @@
+{
+  "id": "AUD-20261105-mcp-model-usability",
+  "since": "2026-11-05",
+  "source": "External AI model-list review and draft #1388.",
+  "category": "claims-and-outcomes",
+  "problem": "The result text and count recommend configured models even when the same row says usable=false.",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [
+    "Choose a usable model from the external AI model list."
+  ],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "fixedInPr": 1423,
+  "evidence": [
+    "docs/plan/2026-11-05-mcp-model-usability.md",
+    "docs/fixes/2026-11-05-mcp-model-usability.root-cause.json",
+    "electron/capabilityCore/mcpToolResults.test.ts",
+    "2026-12-13 origin/main (f6068df88) 结账复核：PR #1423（68219ce0c、d02c310d0）已合入，electron/capabilityCore/mcpToolResults.test.ts 实跑全绿"
+  ],
+  "completionCommits": [
+    "68219ce0c",
+    "d02c310d0"
+  ],
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/capabilityCore/mcpToolResults.test.ts"
+  },
+  "rootCauseContract": "docs/fixes/2026-11-05-mcp-model-usability.root-cause.json"
+}

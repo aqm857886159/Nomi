@@ -1,0 +1,39 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/pagefind/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/en/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/demo.mp4
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/assets/video/*
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/docs-media/*
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/assets/social-preview-zh.jpg
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/assets/social-preview-en.jpg
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, must-revalidate

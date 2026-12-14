@@ -1,0 +1,500 @@
+{
+  "board": "Director3dbox",
+  "approvedOn": "2026-10-04",
+  "stage": "built",
+  "scope": "3D-BOX 成为唯一的导演台（用户 10-16「我觉得可以打开给大家用吧」；同日「为什么要切回旧导演台？」→ 开关与旧导演台同一个 PR 删除，不留切回入口）的样张对账：元素清单 + 旧导演台功能普查。普查 22 项由 src/workbench/generationCanvas/nodes/director/directorFunctionCensus.test.ts 逐项钉住。in-progress = 现役已在、待独立验收线 V-3dbox 真机走查补 board: 断言；missing = 现役没有，排到打开后。",
+  "userDecision": {
+    "quote": "我觉得可以打开给大家用吧 因为本身这部分也是提升用户价值的",
+    "date": "2026-10-16"
+  },
+  "source": "source/Director3dbox.json",
+  "decisions": [
+    {
+      "id": "D1",
+      "text": "导演台常驻 Host 的两类提示（站位图接不上目标镜头；运镜小片 / 预演挂到目标镜头）是行为修复的直接结果：用现有通知组件（notify 后台档 +「定位节点」），不出样张，在本板认领。不套 pure-bugfix，因为加了文案。",
+      "appliesTo": [
+        "notice.staging-attach",
+        "notice.camera-move-attach"
+      ],
+      "source": "协调 10-24 定，同 #1300 先例（I-director-fixes 第 2 轮任务书 §4）。文案是协调按行为定的，非用户逐字。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "layout.docked",
+      "label": "导演台占画布区，右侧 Agent 面板可见（布局 A）",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "note": "唯一的导演台就是这样（DirectorEditor 外壳右缘让出 Agent 面板宽）；仍是挂在 body 上的 fixed 覆盖层。窄窗 728 见 d3-switch-narrow-*。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "topbar.back-title",
+      "label": "顶栏左：‹ 返回画布 + 工程名 · 镜头 N",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "selected",
+        "long-text",
+        "narrow",
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空工程显示「导演台」；选中镜头时跟第一个选中的那一镜。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "topbar.mode",
+      "label": "顶栏中：导演 / 精修 切换",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "selected",
+        "zh-en",
+        "dark"
+      ],
+      "note": "默认「导演」（DirectorEditor.tsx:180）。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "topbar.history",
+      "label": "顶栏右：撤销 / 重做",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "disabled",
+        "zh-en",
+        "dark"
+      ],
+      "note": "差异：样张提示「每次 AI 修改 = 一步」；现役编辑器里的撤销只撤手改（导演 store 自己的栈），AI 的修改由 Agent「撤销」或退出后画布 ⌘Z 回退；外部写入重载时编辑器栈清空（directorStore.ts:385-386），撤不过 AI 的改动。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "topbar.produce",
+      "label": "顶栏右：主按钮「出成片」",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "disabled",
+        "loading",
+        "error",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "note": "S5 接线（选项 A：只准备不花钱）：状态 = 可点 / 预演渲染中 / 重试预演 / 超长置灰 / 没有镜头置灰，判据住 directorPreviewState；点了挂预演并回画布选中视频镜头。实验室 d3-produce-*。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "topbar.produce-menu",
+      "label": "主按钮旁 ▾：只导出预演 MP4 / 截图 / 打开产出",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "disabled",
+        "zh-en",
+        "dark"
+      ],
+      "note": "▾ = 截图 + 产出浮层正文（录制 MP4 与已有产出，与精修顶栏同一份 OutputsMenuBody）。实验室 d3-produce-menu-*。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "viewport.scene",
+      "label": "视口：白模场景 + 网格 + 角色名牌（编辑辅助物收起）",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "empty",
+        "loading",
+        "narrow",
+        "dark"
+      ],
+      "note": "差异：俯视全景里两人名牌上下压在一起（黑衣侍卫 / 青衣女子），样张里分开。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "viewport.camera-markers",
+      "label": "视口：编号机位 1–N、选中镜头高亮、走位虚线",
+      "anchor": "未定",
+      "status": "missing",
+      "states": [
+        "selected",
+        "hover",
+        "dark"
+      ],
+      "note": "3a 对账第 6 行推迟到 3c，3c 没做。导演视图现在看不到机位和走位线。",
+      "owner": "打开后再做（D-3dbox 切片）"
+    },
+    {
+      "id": "viewport.identity-color",
+      "label": "视口：角色按身份配色、主体与布景明暗分开",
+      "anchor": "未定",
+      "status": "missing",
+      "states": [
+        "dark"
+      ],
+      "note": "3a 对账第 10/11 行：要编译器写颜色（盲评与预览同一 owner）。编译器是热点，先方向检查。",
+      "owner": "打开后再做（D-3dbox S6）"
+    },
+    {
+      "id": "viewport.pip",
+      "label": "视口左下预览小窗：▷ 镜头 N · 景别 · 运镜 + 画幅；空态「还没有机位 / 节目预览」",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "empty",
+        "loading",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "note": "10-04 拍板放左下、显示正在播哪一镜。▷ 是指示不是按钮（播放只留播放行一个入口）。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "shotstrip.head",
+      "label": "镜头条头：▷ 播放 + 时间 +「景别和运镜是实测值」",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "empty",
+        "zh-en",
+        "dark"
+      ],
+      "note": "空工程：「还没有可播放的镜头，先让 Agent 搭一段预演」。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "shotstrip.card",
+      "label": "镜头卡：序号 · 实测时间窗 / 实测景别 · 运镜 / 第三行说明",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "selected",
+        "hover",
+        "long-text",
+        "narrow",
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "差异：第三行读的是工程里的动作片段（「青衣女子走路 · 黑衣侍卫待机」），样张是计划语义（「侍卫横步挡门 · 女子藏信」）；窄卡英文截断（悬停看全名）。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "shotstrip.issue-chip",
+      "label": "镜头卡上的问题徽标（「已修：出画 → 拉近」）",
+      "anchor": "未定",
+      "status": "missing",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "note": "3a 对账第 25 行推迟 3b，3b 没做；问题清单只在 stage_shot 结果里给模型看。",
+      "owner": "打开后再做（D-3dbox 切片）"
+    },
+    {
+      "id": "shotstrip.playhead",
+      "label": "播放指针穿过当前卡",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "dark"
+      ],
+      "note": "",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "shotstrip.select",
+      "label": "点卡跳到该镜开头；Ctrl 加选多镜",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "selected",
+        "zh-en"
+      ],
+      "note": "见 d3-focus-3 / d3-focus-4。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "agent.focus-tag",
+      "label": "Agent 输入框上的「正在改：镜头 N」标签（七态）",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "selected",
+        "empty",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "note": "10-06 画布拍板七态，实验室 d3-focus-* 逐态对账过（#1002）。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "agent.tool-trace",
+      "label": "对话里的 stage_shot 过程与检查结果",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "loading",
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "note": "差异：样张画了两行工具卡（提交导演计划 / 检查出画→拉近）；现役 Agent 面板统一折叠成「用了 1 个工具 ›」，点开看详情。按 Agent 面板设计系统，不为导演台另做一种。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "agent.composer",
+      "label": "在右侧 Agent 面板里说话搭场景、改某一镜（同一个会话，退出导演台也在）",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "note": "差异：样张面板头写「同一个会话 · 退出导演台也在」，现役面板头是工作台统一头部，不加这句。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "empty.examples",
+      "label": "空态给 3 个示例句（一句话就能搭预演）",
+      "anchor": "未定",
+      "status": "missing",
+      "states": [
+        "empty",
+        "zh-en",
+        "dark"
+      ],
+      "note": "样张卡点①写的去处，标「未做」。现役导演台空态只有一句提示，Agent 空态是通用建议（拆参考片 / 检查画布），不是 3D-BOX 示例。",
+      "owner": "待拍板：打开前要不要补"
+    },
+    {
+      "id": "mode.refine",
+      "label": "精修：今天整套专业工具原样（#991「选中才出」）",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "selected",
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "note": "精修面：整套专业工具原样（#991「选中才出」）；旧导演台底部「描述场景…」AI 胶囊随旧导演台删除。实验室 director-refine 屏 d3a-* 全套。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "switch.legacy",
+      "label": "切回旧导演台的入口（默认开 3D-BOX，用户可退回旧导演台：全屏 + 底部「描述场景…」）",
+      "anchor": "未定",
+      "status": "dropped",
+      "states": [
+        "selected",
+        "zh-en",
+        "dark"
+      ],
+      "note": "用户 10-16 否决切回入口（协调转达）。样张提交 fe164fc0b、fc38574cb 已用 06324c56b 撤回；开关与旧导演台在切换 PR 里删除。",
+      "userDecision": {
+        "quote": "为什么要切回旧导演台？功能完全一致、还优化了交互，它为什么要去切换呢？",
+        "date": "2026-10-16"
+      }
+    },
+    {
+      "id": "external.mcp-face",
+      "label": "对外 MCP 面不变：nomi_canvas_edit 的摆位参考 / 运镜参考照旧",
+      "anchor": "未定",
+      "status": "in-progress",
+      "states": [
+        "zh-en"
+      ],
+      "note": "对外 MCP 的工具与参数 schema 不变（electron/capabilityCore/director3dboxToolFace.test.ts）；这两个操作建出的导演节点在唯一的 3D-BOX 导演台里打开（directorFunctionCensus.test.ts 真跑建节点）。director.write 仅内部。",
+      "owner": "feat/director-3dbox-switch"
+    },
+    {
+      "id": "notice.staging-attach",
+      "label": "站位参考图接不上目标镜头时的后台提示：目标模型只吃文字 / 写边没落下，各一句，都说清图留在了画布上；带「定位节点」，点了画布对准并选中那张站位图",
+      "change": "keep",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:Director3dbox/notice.staging-attach"],
+      "states": [
+        "error",
+        "zh-en"
+      ],
+      "copy": {
+        "director.agent.stagingTextOnly": {
+          "zh-CN": "这个镜头的模型不接参考图，站位图没连上，留在了画布上；换个接参考图的模型再连",
+          "en": "This shot's model takes no reference images, so the staging image was not connected and stays on the canvas. Switch to a model that accepts reference images, then connect it."
+        },
+        "director.agent.stagingNotConnected": {
+          "zh-CN": "站位图没能连上目标镜头，留在了画布上",
+          "en": "The staging image could not be connected to the target shot and stays on the canvas."
+        },
+        "generationCommon.node.locateNode": {
+          "zh-CN": "定位节点",
+          "en": "Locate node"
+        }
+      },
+      "note": "2026-10-24 走查 ⑤ 的行为修复：站位图接不上目标镜头时，以前写边被写边总闸静默拒掉，Agent 回执还说「已连到镜头」；现在不留假边，图留在画布上，后台提示说清原因。沿用现有通知组件（notify 后台档），不出样张：两句文案是行为修复的直接结果（说真话）。协调 10-24 定在本板认领（同 #1300 口径）。出口：agent/hostNotice.ts 的 notifyHostOutcome，第 2 轮起两个 Host 共用。「只吃文字」那句：走查 director-electron ④a（提示带「定位节点」，点了画布对准并选中那张站位图）。「写边没落下」那句（判据说能接、总闸另有裁决）走查造不出来，由单测 agent/stagingAttach.test.ts 钉住。板上原文 = 产品词典（copy 的键就是词典键），directorFunctionCensus.test.ts 逐字核对。"
+    },
+    {
+      "id": "notice.camera-move-attach",
+      "label": "运镜参考小片 / 3D-BOX 预演挂到目标镜头时的后台提示：目标不是视频镜头 / 为注入参考视频切到全能参考 / 参考视频槽被用户的片占满 / 模型不接参考视频只能写成文字，各一句；带「定位节点」，点了画布对准并选中目标镜头",
+      "change": "keep",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:Director3dbox/notice.camera-move-attach"],
+      "states": [
+        "error",
+        "zh-en"
+      ],
+      "copy": {
+        "director.agent.videoTargetRequired": {
+          "zh-CN": "运镜参考只能喂给视频镜头节点，已跳过（目标不是视频节点）",
+          "en": "Camera movement references can only be attached to video shot nodes. The target was skipped."
+        },
+        "director.agent.switchedToOmni": {
+          "zh-CN": "已切换到全能参考模式以注入运镜参考视频（该模式无首/尾帧，原首帧不再生效）",
+          "en": "Switched to omni-reference mode to attach the camera movement video. This mode has no first/last-frame slots, so the previous first frame no longer applies."
+        },
+        "director.agent.previewReferenceFull": {
+          "zh-CN": "这个模型的参考视频槽已被你的片占满，运镜参考没法再加一条，只能靠文字描述，精度会低",
+          "en": "The reference-video slots of this model are full of your own clips, so the camera movement reference cannot be added. It is described in text only and will be less precise."
+        },
+        "director.agent.previewPromptOnly": {
+          "zh-CN": "这个模型不接参考视频，运镜只能靠文字描述，精度会低",
+          "en": "This model takes no reference video, so camera movement is described in text only and will be less precise."
+        },
+        "generationCommon.node.locateNode": {
+          "zh-CN": "定位节点",
+          "en": "Locate node"
+        }
+      },
+      "note": "四句文案原样沿用词典，第 2 轮没有新文案；改的是出口。CameraMoveCaptureHost 以前调旧 toast()：只说一句、没有去处，用户不知道说的是哪个镜头。现在和站位提示同一个出口 agent/hostNotice.ts 的 notifyHostOutcome（notify 后台档 +「定位节点」；同一个镜头的提示只留最新一条）。Host 自己 toast / notify / 发定位事件，agent/attachDoors.guard.test.ts 就红。协调 10-24 定在本板认领（同 #1300 口径），不出样张。走查：director-electron ③b（运镜小片的目标是图片节点 → 提示「运镜参考只能喂给视频镜头节点…」+「定位节点」，点了画布对准并选中那个节点，目标不被改）。其余三句什么情形给，由挂接核单测 agent/attachCameraMoveToTarget.test.ts、attachCameraMoveToTarget.reference.test.ts 钉住。板上原文 = 产品词典（copy 的键就是词典键），directorFunctionCensus.test.ts 逐字核对。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "退出 / 返回画布（含退出确认 + 自动保存）",
+      "before": "旧导演台顶栏 ‹",
+      "after": "topbar.back-title"
+    },
+    {
+      "function": "打开导演台默认进入全套编辑器 → 默认进导演视图，「精修」一键进全套编辑器",
+      "before": "旧导演台",
+      "after": "topbar.mode"
+    },
+    {
+      "function": "导演台盖住整个窗口（全屏覆盖层）→ 改为占画布区、右侧 Agent 面板可见（布局 A）",
+      "before": "旧导演台",
+      "after": "layout.docked"
+    },
+    {
+      "function": "场景 ▾：图层切换 / 新建图层 / 对象大纲（隐藏、锁定、删除）/ 场景设置",
+      "before": "精修顶栏「▤ 图层名 ▾」",
+      "after": "mode.refine"
+    },
+    {
+      "function": "工具：选择 / 移动 / 旋转 / 缩放（快捷键 Esc、1–3，两个视图都有效）",
+      "before": "精修顶栏工具簇",
+      "after": "mode.refine"
+    },
+    {
+      "function": "画线 / 逐点路标（快捷键 4、5）",
+      "before": "精修属性卡头",
+      "after": "mode.refine"
+    },
+    {
+      "function": "＋ 添加：男 / 女角色、群众（行列间距与动作）、机位、灯光、方块、全景导入、资产库",
+      "before": "精修顶栏 ＋",
+      "after": "mode.refine"
+    },
+    {
+      "function": "视图 ▾：重置视角（快捷键 0）、显示模式、骨骼显示、角色名牌、画幅比例 / 分辨率 / 三分线、偏好、帮助",
+      "before": "精修顶栏「视图 ▾」",
+      "after": "mode.refine"
+    },
+    {
+      "function": "撤销 / 重做（⌘Z / ⌘⇧Z）",
+      "before": "精修顶栏",
+      "after": "topbar.history"
+    },
+    {
+      "function": "截图（⌘⇧P）",
+      "before": "精修顶栏截图钮 / 快捷键",
+      "after": "mode.refine"
+    },
+    {
+      "function": "产出：录制 MP4、截图与视频列表、删除、发送到画布",
+      "before": "精修右上「产出」菜单",
+      "after": "mode.refine"
+    },
+    {
+      "function": "选中才出的属性卡：角色基础 / 姿态 / 骨骼（IK / FK）、机位、灯、物体、片段、路标",
+      "before": "精修右侧属性卡",
+      "after": "mode.refine"
+    },
+    {
+      "function": "小窗：机位下拉、焦距 / FOV、进入视角、拖动、选中机位小窗跟随",
+      "before": "精修小窗",
+      "after": "mode.refine"
+    },
+    {
+      "function": "关键帧时间轴：播放 / 停 / 帧号 / 自动帧 / 吸附 / 倍速 / 缩放 / 适配 / 加关键帧 / 加轨道 / 轨道行操作 / 折叠 / 剪切拆分",
+      "before": "精修底部时间轴",
+      "after": "mode.refine"
+    },
+    {
+      "function": "播放 / 暂停（空格）",
+      "before": "时间轴 / 快捷键",
+      "after": "shotstrip.head"
+    },
+    {
+      "function": "其余快捷键（键位表共 32 个动作，model/hotkeys.ts；挂在编辑器层 EditorBody，两个视图都在）",
+      "before": "全局",
+      "after": "mode.refine"
+    },
+    {
+      "function": "手机虚拟相机（连接对话框）",
+      "before": "精修",
+      "after": "mode.refine"
+    },
+    {
+      "function": "设置 / 帮助对话框",
+      "before": "视图 ▾",
+      "after": "mode.refine"
+    },
+    {
+      "function": "视口底部「描述场景…」AI 搭场景胶囊（AiSceneBar）——随旧导演台删除，去处 = 右侧 Agent 面板（stage_shot / director.write 一句话搭场景，10-03 样张删除表）",
+      "before": "旧导演台视口底部（开关关才有）",
+      "after": "agent.composer"
+    },
+    {
+      "function": "Agent 旧 stage_shot：给镜头挂一张灰模摆位参考图 / 一段运镜参考小片 → 内部 stage_shot 换成 director.write（计划 / 补丁 + 预演）",
+      "before": "右侧 Agent（canvas.write 的两个操作）",
+      "after": "agent.composer"
+    },
+    {
+      "function": "已有工程里的旧「摆位参考 / 运镜参考」导演节点：照常打开、已出的参考图 / 小片照常在",
+      "before": "画布上的导演节点",
+      "after": "viewport.scene"
+    },
+    {
+      "function": "对外 MCP 工具 nomi_canvas_edit 的 create_staging_reference / create_camera_move（外部 Agent 给镜头挂摆位 / 运镜参考）",
+      "before": "外部 Agent（Claude Code / Codex 等）经 MCP",
+      "after": "external.mcp-face"
+    }
+  ]
+}

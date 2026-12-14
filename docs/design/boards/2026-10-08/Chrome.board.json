@@ -1,0 +1,264 @@
+{
+  "board": "Chrome",
+  "approvedOn": "2026-10-08",
+  "stage": "explored",
+  "source": "preview/Chrome.html",
+  "elements": [
+    {
+      "id": "topbar.project-title",
+      "label": "项目名（顶栏）",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里找不到字样「雨夜来信」，初判缺；待真 App 核"
+    },
+    {
+      "id": "topbar.phase-switch",
+      "label": "阶段切换（三种窗宽）",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "I-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "已知在做（I-shell）：板上这一块产品还没到位"
+    },
+    {
+      "id": "topbar.phase-counters",
+      "label": "阶段进度与时长",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「5/6」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.view-switch",
+      "label": "视图 画布/列表",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「画布」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.tasks",
+      "label": "任务（带计数）",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「任务」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.browser",
+      "label": "浏览器",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「浏览器」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.update",
+      "label": "新版本（窄窗口收成带点图标）",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「新版本」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.settings",
+      "label": "设置",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「设置」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "leftrail.docs",
+      "label": "左栏 文稿",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「文稿」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "leftrail.catalog",
+      "label": "左栏 目录",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「目录」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "leftrail.assets",
+      "label": "左栏 素材（抽屉入口）",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「素材」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "leftrail.flow",
+      "label": "左栏 流程",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「流程」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "leftrail.collapse-toggle",
+      "label": "左栏收起后展开按钮",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「展开左栏」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "assets-drawer.search",
+      "label": "素材抽屉 搜索",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「搜索素材」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "assets-drawer.filters",
+      "label": "素材抽屉 类型筛选",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「全部」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "assets-drawer.import",
+      "label": "素材抽屉 导入",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「导入」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "assets-drawer.items",
+      "label": "素材抽屉 条目与镜头",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「林薇·定妆」，初判缺；待真 App 核"
+    },
+    {
+      "id": "agent.orb",
+      "label": "Agent 小球四态（空闲/处理中/出错/等你确认）",
+      "anchor": "未定",
+      "status": "dropped",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「打开NomiAg」，初判缺；待真 App 核 改 dropped：2026-11-22 NomiEntryTopbar 板（docs/design/boards/2026-11-22-nomi-entry-topbar/）用户拍板「全部收进顶栏」，内容区右下的小球整个删掉。收起后叫回 Nomi 的入口改在顶栏最右（NomiEntryTopbar 的 nomi-entry）。",
+      "userDecision": {
+        "quote": "全部收进顶栏",
+        "date": "2026-11-22"
+      }
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "顶栏：窄窗口收起新版本",
+      "before": "窄窗口顶栏",
+      "after": "topbar.update"
+    },
+    {
+      "function": "左栏：素材抽屉",
+      "before": "左栏素材抽屉",
+      "after": "leftrail.assets"
+    },
+    {
+      "function": "Agent 小球状态",
+      "before": "Agent 小球四态",
+      "after": "agent.orb"
+    }
+  ]
+}

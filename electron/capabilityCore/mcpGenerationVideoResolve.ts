@@ -1,0 +1,408 @@
+// 能力核 · 视频模型解析纯函数（从 mcpGenerationTools.ts 抽出，守 800 行门岗 R9）。
+//
+// 这份文件把「一份 PlanCandidate ↔ 目录里的视频模型档案」的解析逻辑集中成一处：按 provider/model(+variant)
+// 定位视频候选、归一 candidate 的 modelKey/variantId、把模式参数投影成 ParameterField schema、判模型有无参考图
+// 槽 / candidate 带不带角色参考 / 时长估计。全是纯函数（吃 candidate + 候选快照，零副作用、零 provider 调用），
+// preview/gate/多镜密封都靠它当单一真相源。mcpGenerationTools.ts 与 mcpGenerationMultiShot.ts 单向 import。
+
+import { refuseArgument, refuseGeneration } from "./transportFailure";
+import { ContractCompilationError, type ExecutionContractCompileOptions, type PlanCandidate } from "./executionContract";
+import type { ParameterField } from "./moduleManifest";
+import type { ResolvedModule } from "./moduleRegistry";
+import { archetypeCompileOptions, catalogRowFor, parameterFieldForControl } from "./modelAdmissionSchema";
+import type {
+  VideoGenerationRecommendationInput,
+  VideoModelCandidate,
+} from "../shared/videoCapabilities/recommendation";
+import { effectiveVideoModes, videoVariantIdsOf } from "../shared/videoCapabilities/recommendation";
+import { canonicalArchetypeVariantId, resolveArchetypeVariant } from "../shared/modelArchetypes/variantResolution";
+import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
+import type { ArchetypeMode } from "../shared/videoCapabilities/types";
+import { validateModeConstraints } from "../shared/videoCapabilities/crossFieldConstraints";
+import { modeForInputs, modesInTask, slotCountsForMode, statedMode } from "../shared/modelArchetypes/modeForInputs";
+import { effectiveModeParams } from "../shared/modelArchetypes/modeParams";
+import { resolveModelArchetype, type ModelArchetype } from "../shared/modelArchetypes";
+import { referenceDemandsForCandidate, type ReferenceDemand } from "../shared/canvas/edgeAdmission";
+import { modeInputRefusal } from "../catalog/modeInputRefusal";
+import { projectSemanticAspectRatio } from "./semanticAspectRatio";
+import { admitAuthoredDuration, admitAuthoredDurationWithAdjustment, type DraftParameterAdjustment } from "./generationAuthoredDuration";
+import { paramSeconds } from "../shared/videoCapabilities/paramValue";
+
+const CAMERA_INTENTS = new Set<NonNullable<VideoGenerationRecommendationInput["cameraIntent"]>>([
+  "locked", "pan", "tilt", "dolly", "orbit", "handheld", "path",
+]);
+
+// 本文件是 `GENERATION_PLANNING_HINT_KEYS` 的唯一消费者：那张表列的就是下面
+// `videoRecommendationInput` 从 `candidate.parameters` 里读走、且绝不上 wire 的那几个键。
+// 两边的耦合由 `parameterAdmission.class.test.ts` **按行为**核（逐个键喂进去、看它有没有被读走），
+// 不靠一个把常量再导出一遍的别名——那种断言比较的是它自己，永远绿。
+
+export function videoRecommendationInput(candidate: PlanCandidate): VideoGenerationRecommendationInput | null {
+  if (candidate.references.some((reference) => !reference.kind)) return null;
+  const parameters = candidate.parameters;
+  const durationSeconds = paramSeconds(parameters);
+  // `aspectRatio` 是语义载体键（写入口翻译之前，定模式那一步读得到它），之后读到的就是真实键。
+  const aspectRatio = typeof parameters.aspectRatio === "string"
+    ? parameters.aspectRatio
+    : typeof parameters.aspect_ratio === "string" ? parameters.aspect_ratio
+      : typeof parameters.size === "string" ? parameters.size : undefined;
+  const quality = parameters.quality === "draft" || parameters.quality === "balanced" || parameters.quality === "final"
+    ? parameters.quality
+    : undefined;
+  const cameraIntent = typeof parameters.cameraIntent === "string" && CAMERA_INTENTS.has(parameters.cameraIntent as NonNullable<VideoGenerationRecommendationInput["cameraIntent"]>)
+    ? parameters.cameraIntent as NonNullable<VideoGenerationRecommendationInput["cameraIntent"]>
+    : undefined;
+  const goals: NonNullable<VideoGenerationRecommendationInput["goals"]> = {
+    ...(typeof parameters.preserveCharacter === "boolean" ? { preserveCharacter: parameters.preserveCharacter } : {}),
+    ...(typeof parameters.preserveTransition === "boolean" ? { preserveTransition: parameters.preserveTransition } : {}),
+    ...(typeof parameters.useReferenceAudio === "boolean" ? { useReferenceAudio: parameters.useReferenceAudio } : {}),
+    ...(typeof parameters.generate_audio === "boolean" ? { generateAudio: parameters.generate_audio } : {}),
+    ...(durationSeconds === undefined ? {} : { durationSeconds }),
+    ...(aspectRatio === undefined ? {} : { aspectRatio }),
+    ...(quality === undefined ? {} : { quality }),
+  };
+  return {
+    prompt: candidate.prompt,
+    references: candidate.references.map((reference) => ({ kind: reference.kind!, role: reference.role })),
+    ...(cameraIntent === undefined ? {} : { cameraIntent }),
+    ...(typeof parameters.preferredFamily === "string" ? { preferredFamily: parameters.preferredFamily } : {}),
+    ...(Object.keys(goals).length === 0 ? {} : { goals }),
+  };
+}
+
+const normalizedModelIdentity = (value: string): string => value.trim().toLowerCase();
+
+/**
+ * P4 S2: a shot's duration estimate in seconds from its selected parameters, or undefined when it
+ * cannot be honestly estimated (plan §9: "估不出的诚实标未知"). Reads the same duration keys the
+ * recommendation input reads (duration / durationSeconds), so the estimate matches the sealed request.
+ */
+export function shotDurationSeconds(candidate: Pick<PlanCandidate, "parameters">): number | undefined {
+  const seconds = paramSeconds(candidate.parameters);
+  return seconds !== undefined && seconds >= 0 ? seconds : undefined;
+}
+
+/**
+ * P4 S2: whether the selected video model exposes a reference-image channel (a mode slot that accepts
+ * image references). Used to flag the "该模型认不了脸" degradation for character shots on models with
+ * no image-reference slot. When the model is not a known video candidate we cannot prove absence, so we
+ * assume support (no false degradation warning).
+ */
+const IMAGE_REFERENCE_SLOT_KINDS = new Set(["image_ref", "first_frame", "last_frame"]);
+
+export function modelSupportsReferenceImage(candidate: PlanCandidate, candidates: readonly VideoModelCandidate[] | undefined): boolean {
+  const selected = candidates ? videoCandidateForPlan(candidate, candidates) : null;
+  if (!selected) return true;
+  return effectiveVideoModes(selected.videoCandidate).some((mode) => mode.slots.some((slot) => IMAGE_REFERENCE_SLOT_KINDS.has(slot.kind)));
+}
+
+/** P4 S2: whether the candidate carries a character reference (role=character), i.e. a face to preserve. */
+export function candidateHasCharacterReference(candidate: PlanCandidate): boolean {
+  return candidate.references.some((reference) => reference.role === "character");
+}
+
+/**
+ * Keep recommendations anchored to the model the user currently selected in
+ * the GUI/MCP plan. The catalog may contain aliases for a model family, so an
+ * exact catalog key wins before falling back to source-declared identifiers.
+ * If the selected model is not in the catalog yet (for example, a provider
+ * fixture or a newly configured adapter), preserve the existing cross-catalog
+ * fallback rather than making preview unusable.
+ */
+export function candidatesForCurrentVideoModel(
+  candidate: PlanCandidate,
+  candidates: readonly VideoModelCandidate[],
+): readonly VideoModelCandidate[] {
+  const providerCandidates = candidates.filter((item) => normalizedModelIdentity(item.provider) === normalizedModelIdentity(candidate.providerId));
+  const modelId = normalizedModelIdentity(candidate.modelId);
+  const variantsFor = (item: VideoModelCandidate) => item.archetype.variants ?? [];
+  const variantForModelId = (item: VideoModelCandidate) => variantsFor(item).find((variant) =>
+    normalizedModelIdentity(variant.modelKey) === modelId
+      || (variant.identifierPatterns ?? []).some((identity) => normalizedModelIdentity(identity) === modelId),
+  );
+  const exactMatches = providerCandidates.filter((item) => normalizedModelIdentity(item.modelKey) === modelId || Boolean(variantForModelId(item)));
+  const aliasMatches = providerCandidates.filter((item) => item.archetype.identifierPatterns
+    .some((identity) => normalizedModelIdentity(identity) === modelId)
+    || variantsFor(item).some((variant) => (variant.identifierPatterns ?? [])
+      .some((identity) => normalizedModelIdentity(identity) === modelId)));
+  const scoped = exactMatches.length > 0 ? exactMatches : aliasMatches;
+  // 找行（上面）可以看模型名是不是这个档案的某个身份；**选哪个变体**只问唯一 owner。
+  const selectedVariantId = (item: VideoModelCandidate): string | undefined =>
+    resolveArchetypeVariant(item.archetype, { variantId: candidate.variantId, modelId: candidate.modelId })?.id;
+  if (scoped.length > 0) return scoped.map((item) => ({ ...item, ...(selectedVariantId(item) ? { variantId: selectedVariantId(item) } : {}) }));
+  return providerCandidates.length > 0 ? providerCandidates : candidates;
+}
+
+export function videoCandidateForPlan(candidate: PlanCandidate, candidates: readonly VideoModelCandidate[]): { candidate: PlanCandidate; videoCandidate: VideoModelCandidate } | null {
+  const provider = normalizedModelIdentity(candidate.providerId);
+  const modelId = normalizedModelIdentity(candidate.modelId);
+  const source = candidates.find((item) => normalizedModelIdentity(item.provider) === provider && (
+    normalizedModelIdentity(item.modelKey) === modelId
+      || (item.archetype.variants ?? []).some((variant) => normalizedModelIdentity(variant.modelKey) === modelId
+        || (variant.identifierPatterns ?? []).some((identity) => normalizedModelIdentity(identity) === modelId))
+  ));
+  if (!source) return null;
+  const requested = typeof candidate.variantId === "string" ? candidate.variantId.trim() : "";
+  if (requested && !canonicalArchetypeVariantId(source.archetype, requested)) {
+    // 旧实现只说「Unknown video variant: X」——模型读完仍然不知道该填什么，于是下一轮换个名字再猜。
+    // 拒绝必须自带出路（合法变体清单），与参数值层同一条纪律（`ParameterRejection`）。
+    const allowedVariantIds = videoVariantIdsOf(source.archetype);
+    throw new ContractCompilationError(
+      `变体 ${requested} 不属于 ${candidate.providerId}/${candidate.modelId}。`
+      + `该模型的变体：${allowedVariantIds.length ? allowedVariantIds.join("、") : "（这个模型没有变体，请不要传 variantId）"}。`,
+      { code: "unknown_variant", path: "variantId", allowedVariantIds },
+      { code: "parameter_not_allowed", field: "variantId", allowed: allowedVariantIds, detail: "unknown variant" },
+    );
+  }
+  // 付费卡与画布问的是同一个函数、同一组输入（variantId + 模型名）。以前这里拿目录模型名反推，
+  // 而 `doubao-seedance-2.0` 就是 standard 的 key——卡上写 Fast，派出去是 standard（2026-09-26）。
+  const variantId = resolveArchetypeVariant(source.archetype, { variantId: requested, modelId: candidate.modelId })?.id;
+  // 身份永远是（供应商, 这家目录里的一行）。档案的基础行 key 只用来把旧的变体串折叠回**这家目录里确实有**的那一行；
+  // 这家目录里没有它（共享档案写的是别家的名字）就保留原行——以前直接取 catalogModelKey，把 Runway 的 wan3 改写成 KIE 的
+  // wan/3-0-video（R-runway-wan3）。型号名本身按供应商作用域解析（source.archetype 已经由 modelNameSource 收窄过）。
+  const declaredBase = source.archetype.catalogModelKey?.trim() ?? "";
+  const baseIsThisVendorsRow = Boolean(declaredBase) && candidates.some((item) => normalizedModelIdentity(item.provider) === provider
+    && normalizedModelIdentity(item.modelKey) === normalizedModelIdentity(declaredBase));
+  const baseModelId = baseIsThisVendorsRow ? declaredBase : source.modelKey;
+  return {
+    candidate: { ...candidate, modelId: baseModelId, ...(variantId ? { variantId } : {}) },
+    videoCandidate: { ...source, ...(variantId ? { variantId } : {}) },
+  };
+}
+
+/**
+ * 这一份候选按哪种方式发——**问方式主人**（`modeForInputs`），这里不另判（2026-11-17 删掉了按桶筛、取推荐首项、退档案默认的那一份）。
+ *  · 说明白了 `modeId`：查表（`statedMode`），不是这个模型的方式 → `mode_not_in_model`；起草写入口紧接着在
+ *    `normalizeAuthoredCandidate` 里经唯一判据 `validateModeConstraints` 核必填参考槽，喂不饱当场以 `mode_input_missing` 拒收
+ *    （铁律 ⑩「说的 = 摆的」：画布 0 输入会把多模模型退化成文生视频，不再假装「缺图照收与画布同一状态」）；
+ *  · `mode` 本身就是这个档案的某个方式 id（老草稿的写法）：同样查表；
+ *  · 否则 `mode` 是任务桶（未显式写 `modeId`）：在这一桶里按这次真放进来的参考选（`modeForInputs` + `task`，桶由 `modeTransportFor` 三级判）。
+ *    桶里一个方式都没有 → `mode_not_in_model`；放了参考却没有方式收得下（`inputsNotAccepted`）→ 拒并列出这一桶的方式——不偷偷按文生发；
+ *    纯图生空占位（`needsInput`，未显式写 `modeId`）照实留位，由草稿回执首行显式标出缺口并在发送前由 `taskParams.ts` 兜底。
+ */
+function videoModeForCandidate(candidate: PlanCandidate, videoCandidate: VideoModelCandidate): ArchetypeMode {
+  const archetype = { ...videoCandidate.archetype, modes: effectiveVideoModes(videoCandidate) };
+  const model = `${candidate.providerId}/${candidate.modelId}`;
+  const requestedModeId = typeof candidate.modeId === "string" ? candidate.modeId.trim() : "";
+  if (requestedModeId) {
+    const stated = statedMode(archetype, requestedModeId);
+    if (!stated) {
+      refuseGeneration({ code: "mode_not_in_model", field: "modeId", model, value: requestedModeId, allowed: archetype.modes.map((item) => item.id) });
+    }
+    return stated;
+  }
+  const byId = statedMode(archetype, candidate.mode);
+  if (byId) return byId;
+  const task = { kind: candidate.mode, vendor: videoCandidate.provider };
+  const bucket = modesInTask(archetype, task);
+  if (bucket.length === 0) {
+    refuseGeneration({ code: "mode_not_in_model", field: "taskKind", model, value: candidate.mode,
+      allowed: archetype.modes.map((item) => {
+        const transport = modeTransportFor(item, archetype, videoCandidate.provider);
+        return transport ? `${item.id} (${transport})` : item.id;
+      }) });
+  }
+  const choice = modeForInputs(archetype, referenceDemandsForCandidate(candidate.references), null, { task });
+  if (choice.status === "inputsNotAccepted") {
+    refuseArgument(`No ${candidate.mode} mode on ${model} takes these references; its ${candidate.mode} modes are: ${bucket.map((item) => item.id).join(", ")}. Set modeId to one of them with references it takes, or drop the references.`,
+      { field: "references", allowed: bucket.map((item) => item.id) });
+  }
+  return choice.mode;
+}
+
+export function normalizeVideoCandidate(candidate: PlanCandidate, candidates: readonly VideoModelCandidate[] | undefined): PlanCandidate {
+  const selected = candidates ? videoCandidateForPlan(candidate, candidates) : null;
+  if (!selected) return candidate;
+  const mode = videoModeForCandidate(selected.candidate, selected.videoCandidate);
+  return {
+    ...selected.candidate,
+    // Transport bucket comes from the one helper (vendor specialization > mode > archetype):
+    // the same model identity is a single kie endpoint but a distinct Runway image endpoint.
+    // Falls back to the plan's own declared mode when the archetype declares no transport.
+    mode: modeTransportFor(mode, selected.videoCandidate.archetype, selected.videoCandidate.provider)
+      ?? selected.candidate.mode,
+    modeId: mode.id,
+  };
+}
+
+/**
+ * 编译执行契约时该带的那两样：这个模型此刻的参数表，以及它声明过的变体清单。
+ * 三个编译点（单镜 preview / 单镜 gate_request / 多镜 seal）共用这一处，
+ * 免得「preview 核了变体、gate 没核」这种两道闸不一致。
+ */
+export function videoCompileOptions(
+  candidate: PlanCandidate,
+  candidates: readonly VideoModelCandidate[] | undefined,
+): ExecutionContractCompileOptions {
+  // 一次解析出这个候选对应的视频档案，参数表与变体清单都从它来。
+  // 认不出（image/audio/3D、或尚未接入的视频模型）→ 交给通用档案判据，它对全部 kind 成立。
+  // 2026-09-22 之前这里直接 `return {}`，于是 95% 的模型落进准入层的「没有声明就放行」分支。
+  const selected = candidates ? videoCandidateForPlan(candidate, candidates) : null;
+  if (!selected) return archetypeCompileOptions(candidate, catalogRowFor(candidate.providerId, candidate.modelId));
+  return {
+    parameterSchema: Object.fromEntries(
+      videoModeForCandidate(selected.candidate, selected.videoCandidate).params
+        .map((control) => [control.key, parameterFieldForControl(control)]),
+    ),
+    allowedVariantIds: videoVariantIdsOf(selected.videoCandidate.archetype),
+  };
+}
+
+type ParameterSchemaRegistry = { resolve(input: { moduleId: string; providerId: string; modelId: string; mode: string }): ResolvedModule };
+
+/**
+ * 这个候选**此刻接受**的参数表：档案投影优先（视频按所选模式、其余按通用档案判据），否则 registry 那份。
+ * 与准入层（`admitPlanCandidate` 的 `options.parameterSchema ?? module.parameterSchema`）同一个次序；
+ * 清残留与语义翻译都读这一份，不各答一次。解析不出来 → undefined（交给准入层报它自己的错）。
+ */
+export function acceptedParameterSchema(
+  candidate: PlanCandidate,
+  registry: ParameterSchemaRegistry,
+  candidates: readonly VideoModelCandidate[] | undefined,
+): Record<string, ParameterField> | undefined {
+  try {
+    return videoCompileOptions(candidate, candidates).parameterSchema
+      ?? registry.resolve({
+        moduleId: candidate.moduleId, providerId: candidate.providerId,
+        modelId: candidate.modelId, mode: candidate.mode,
+      }).parameterSchema;
+  } catch {
+    return undefined;
+  }
+}
+
+type AuthoredCandidateAdmissionOptions = {
+  /** 同批次分镜通过 `storyboard.anchorIds` 传入的锚点产出需求（非 text 锚点才计入参考输入）。 */
+  extraReferenceDemands?: readonly ReferenceDemand[];
+  /** 是否在本次归一中校验显式 `modeId` 的必填参考槽；默认按入参候选是否显式写了 `modeId` 判定。 */
+  enforceExplicitModeInputs?: boolean;
+  /** 时长等参数在合法边界上发生确定性吸附时回调，装进工具回执 `adjustments` 供 Agent 诚实告知用户。 */
+  noteAdjustment?: (adjustment: DraftParameterAdjustment) => void;
+};
+
+/** 认出候选此刻的档案与显式方式（视频走视频候选特化，其余图像/音频/3D 走通用档案入口）。 */
+function archetypeAndExplicitModeFor(
+  candidate: PlanCandidate,
+  candidates: readonly VideoModelCandidate[] | undefined,
+): { archetype: ModelArchetype; mode: ArchetypeMode } | null {
+  const modeId = typeof candidate.modeId === "string" ? candidate.modeId.trim() : "";
+  if (!modeId) return null;
+  const selected = candidates ? videoCandidateForPlan(candidate, candidates) : null;
+  if (selected) {
+    const archetype: ModelArchetype = { ...selected.videoCandidate.archetype, modes: effectiveVideoModes(selected.videoCandidate) };
+    const mode = statedMode(archetype, modeId);
+    return mode ? { archetype, mode } : null;
+  }
+  const row = catalogRowFor(candidate.providerId, candidate.modelId);
+  const archetype = resolveModelArchetype({
+    modelKey: candidate.modelId,
+    modelAlias: row?.modelAlias ?? null,
+    vendorKey: candidate.providerId,
+    meta: row?.meta,
+  }, { variant: { variantId: candidate.variantId, modelId: candidate.modelId } });
+  const mode = archetype ? statedMode(archetype, modeId) : undefined;
+  return archetype && mode ? { archetype, mode } : null;
+}
+
+/**
+ * 显式写了吃图/吃参考 `modeId` 的起草准入：唯一判据只问 `validateModeConstraints`（与发送口同一套规则，不另写第二份）。
+ * 喂不饱必填参考槽时当场以 `mode_input_missing` 拒收，不落脏草稿、不放空壳到画布。
+ */
+export function admitExplicitModeInputs(
+  candidate: PlanCandidate,
+  candidates: readonly VideoModelCandidate[] | undefined,
+  extraReferenceDemands: readonly ReferenceDemand[] = [],
+): void {
+  const resolved = archetypeAndExplicitModeFor(candidate, candidates);
+  if (!resolved) return;
+  const { archetype, mode } = resolved;
+  const demands = [...referenceDemandsForCandidate(candidate.references), ...extraReferenceDemands];
+  const counts = slotCountsForMode(mode, demands);
+  const { params: effective } = effectiveModeParams({
+    archetype,
+    variantId: candidate.variantId,
+    modeId: mode.id,
+    stored: candidate.parameters,
+  });
+  const violation = validateModeConstraints(mode, effective, counts);
+  if (!violation || (violation.kind !== "slotMissing" && violation.kind !== "companionMissing" && violation.kind !== "optionNeedsSlot")) {
+    return;
+  }
+  const refusal = modeInputRefusal(archetype, mode, counts, violation);
+  const slot = mode.slots.find((item) => item.kind === violation.slot);
+  const slotLabel = slot?.label ? `${slot.label} (${violation.slot})` : violation.slot;
+  const detail = `${refusal.message} [mode_input_missing: mode "${mode.id}" requires ${slotLabel}, got ${candidate.references.length} reference(s). Call look_at_media (or look_at_canvas) to get the asset ids and pass them in shots[].references, or omit modeId for text generation.]`;
+  throw new ContractCompilationError(
+    detail,
+    { code: "mode_input_missing", path: "references", ...(slot && slot.min > 0 ? { min: slot.min } : {}) },
+    { code: "parameter_not_allowed", field: "references", detail },
+  );
+}
+
+/**
+ * **调用方写下的候选**落盘前的那一道归一（多镜 create / 单镜 create / 改草稿三扇写入口共用）：
+ * 先按目录定模式（`normalizeVideoCandidate`），再按这个模式的参数表把语义比例翻成真实键
+ * （`projectSemanticAspectRatio`，翻不了当场拒）。翻译必须在模式定下之后——同一个模型的不同模式，
+ * 比例键与选项可以不一样（Nano Banana 2 的 kie 变体叫 `aspect_ratio`、apimart 变体叫 `size`）。
+ * 落盘的候选里只剩真实键，付费卡、画布落地、派发读到的就是同一个值。
+ * 时长同一处核（`admitAuthoredDuration`）：这个模式不收时长、或不在它的档里，当场拒并说出合法值——
+ * 不留到封印那一刻，也不让画布节点自己回落到档案默认（铁律 ⑩ 首跑的两类静默）。
+ * 显式 `modeId` 的必填参考槽也在同一处经 `validateModeConstraints` 核（`admitExplicitModeInputs`）。
+ */
+export function normalizeAuthoredCandidate(
+  candidate: PlanCandidate,
+  registry: ParameterSchemaRegistry,
+  candidates: readonly VideoModelCandidate[] | undefined,
+  /** 改草稿时这一镜原有的参数（只用来判像素档的「同一档」，见 `projectSemanticAspectRatio`）。 */
+  tierReference?: Readonly<Record<string, unknown>>,
+  options?: AuthoredCandidateAdmissionOptions,
+): PlanCandidate {
+  const explicitModeId = typeof candidate.modeId === "string" && candidate.modeId.trim() !== "";
+  const normalized = normalizeVideoCandidate(candidate, candidates);
+  const accepted = acceptedParameterSchema(normalized, registry, candidates);
+  // 目录里认不出这个模型 / 模式：这里不替它编一句「没有比例」——紧接着的身份准入（`admitShotIdentity` /
+  // `admitPlanCandidate`）会说出真正的原因；语义键原样留着，到不了线缆（编合同时是未知参数，当场拒）。
+  let authored = normalized;
+  if (accepted) {
+    const ratioProjected = projectSemanticAspectRatio(normalized, accepted, tierReference);
+    if (options?.noteAdjustment) {
+      const durationResult = admitAuthoredDurationWithAdjustment(ratioProjected, accepted);
+      authored = durationResult.candidate;
+      if (durationResult.adjustment) options.noteAdjustment(durationResult.adjustment);
+    } else {
+      authored = admitAuthoredDuration(ratioProjected, accepted);
+    }
+  }
+  if (options?.enforceExplicitModeInputs ?? explicitModeId) {
+    admitExplicitModeInputs(authored, candidates, options?.extraReferenceDemands);
+  }
+  return authored;
+}
+
+/**
+ * 去掉候选身上这个模型不接受的参数，返回**新候选**与被清掉的键。
+ *
+ * 不原地改：候选常常来自冻结的持久化对象（preview 读的就是），就地写会当场 TypeError；
+ * 而且「读一份、得一份」比「读一份、它变了」好推理。
+ *
+ * 用在两处、都不是拒绝：换模型那一刻的残留清理，以及 preview 读到的**存量**残留。
+ * 调用方这一次点名的参数不走这里——那一档在 plan 里当场判、错了就拒。
+ */
+export function stripParametersNotAccepted(
+  candidate: PlanCandidate,
+  registry: ParameterSchemaRegistry,
+  candidates: readonly VideoModelCandidate[] | undefined,
+): { candidate: PlanCandidate; cleared: string[] } {
+  // 「哪些键合法」读的就是准入层那一份——清理与校验不许各答一次。解析不出来 → 什么都不清。
+  const accepted = acceptedParameterSchema(candidate, registry, candidates);
+  if (!accepted || Object.keys(accepted).length === 0) return { candidate, cleared: [] };
+  const cleared = Object.keys(candidate.parameters).filter((key) => !(key in accepted)).sort();
+  if (cleared.length === 0) return { candidate, cleared };
+  return {
+    candidate: {
+      ...candidate,
+      parameters: Object.fromEntries(Object.entries(candidate.parameters).filter(([key]) => !cleared.includes(key))),
+    },
+    cleared,
+  };
+}

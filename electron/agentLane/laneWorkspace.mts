@@ -1,0 +1,314 @@
+import { awaitWithAbortSignal, createLaneInputAdmission } from './laneInputAdmission.mjs';
+// Agent lane · 一个项目的多条对话（方案 §2.2 G2「多线程 = 多 lane」）
+//
+// 一条对话 = 一条 pi `SessionManager` v3 会话，住在 `<project>/.nomi/agent-sessions/--nomi-lane-<名字>--/` 下。
+//   · 列表 = `listLaneSessions`（只读每个文件的表头，不读转录）
+//   · 新建 = `openLaneSession`（`SessionManager.create`）
+//   · 删除 = `deleteLaneSession`
+// 项目只另存当前选择的 laneName/sessionId 指针；恢复时必须重新对上盘上的真实会话列表。
+import type {
+  LaneCommand, LaneCommandOutcome, LaneHandle, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
+} from '../shared/agentLane/laneContracts.js';
+import { openLaneHistory } from './laneHistory.mjs';
+import { deleteLaneSession, listLaneSessions, openLaneSession } from './laneSession.mjs';
+import type { OpenLaneOptions } from './laneRuntimePort.js';
+import type { PendingSpendRead } from '../shared/contracts/pendingSpendConfirm.js';
+import { readLaneWorkspaceSelection, writeLaneWorkspaceSelection } from './laneWorkspaceSelection.js';
+
+/** 打开一个项目的对话工作区。冷开只读路径零落盘；首次激活模型或显式新建/切换对话时才落盘。 */
+export type LaneWorkspaceOptions = Omit<OpenLaneOptions, 'sessionId' | 'model'> & {
+  model?: OpenLaneOptions['model'];
+  /** 冷开项目时只读预览模型推理档位（零落盘、不要求凭据先解密）。 */
+  modelPreview?: OpenLaneOptions['model'];
+  /** 显式新建对话（尚未配置模型）时落盘该空会话。 */
+  persistSession?: boolean;
+  /** 项目级的待决出价（付费卡）。工作区每次发布时现读一次，摊进投影；它不属于任何一条 lane。 */
+  spend?: () => PendingSpendRead;
+};
+
+/** 换 lane 时怎么造那条 lane 的宿主。测试用它注入一个假宿主；生产恒 `openLane`。 */
+export type LaneOpener = (options: LaneWorkspaceOptions) => Promise<LaneHandle>;
+
+const DEFAULT_LANE = 'main';
+
+export async function openLaneWorkspace(
+  options: LaneWorkspaceOptions,
+  openOne: LaneOpener = async (next) => next.model
+    ? (await import('./laneHost.mjs')).openLane({ ...next, model: next.model })
+    : openLaneHistory(next),
+): Promise<LaneWorkspaceHandle> {
+  const inputs = createLaneInputAdmission();
+  const listeners = new Set<(projection: LaneWorkspaceProjection) => void>();
+  let closed = false;
+  let structuralPending = 0;
+  let laneChangePending = 0;
+  let structure = Promise.resolve();
+  let diskLanes: readonly LaneSummary[] = await readLanes();
+  let selection = readLaneWorkspaceSelection(options.projectDir);
+  const selected = diskLanes.find((lane) => lane.laneName === selection?.laneName && lane.sessionId === selection.sessionId);
+  const explicit = options.laneName === undefined ? undefined : diskLanes.find((lane) => lane.laneName === options.laneName);
+  if (options.laneName !== undefined && diskLanes.length && !explicit) {
+    throw new Error('agent_lane_conversation_missing');
+  }
+  const initialLane = explicit?.laneName ?? selected?.laneName ?? diskLanes[0]?.laneName ?? options.laneName ?? DEFAULT_LANE;
+  const openedAt = Date.now();
+  let active: LaneHandle = await openOne({ ...options, laneName: initialLane });
+  let ephemeralSummary: LaneSummary | undefined;
+  try {
+    if (options.model || options.persistSession) rememberSelection();
+    diskLanes = await readLanes();
+    if (!diskLanes.some((lane) => lane.laneName === active.laneName && lane.sessionId === active.sessionId)) {
+      ephemeralSummary = {
+        laneName: active.laneName,
+        sessionId: active.sessionId,
+        createdAt: openedAt,
+        updatedAt: openedAt,
+      };
+    }
+  } catch (error) {
+    await active.close();
+    throw error;
+  }
+  let lanes: readonly LaneSummary[] = composeLanes();
+  let projection: LaneWorkspaceProjection = withSpend({ lanes, active: active.projection() });
+  let unsubscribeActive = active.subscribe(() => publish());
+
+  function composeLanes(): readonly LaneSummary[] {
+    if (!ephemeralSummary || diskLanes.some((lane) => lane.laneName === ephemeralSummary!.laneName)) {
+      return diskLanes;
+    }
+    return [ephemeralSummary, ...diskLanes];
+  }
+
+  function rememberSelection(): void {
+    if (selection?.laneName === active.laneName && selection.sessionId === active.sessionId) return;
+    const next = { laneName: active.laneName, sessionId: active.sessionId };
+    writeLaneWorkspaceSelection(options.projectDir, next);
+    selection = next;
+  }
+
+  function withSpend(next: LaneWorkspaceProjection): LaneWorkspaceProjection {
+    return options.spend ? { ...next, spend: options.spend() } : next;
+  }
+
+  function publish(): void {
+    if (closed || structuralPending) return;
+    projection = withSpend({ lanes, active: active.projection() });
+    for (const listener of listeners) listener(projection);
+  }
+
+  function publishClosed(): void {
+    if (projection.closed) return;
+    closed = true;
+    unsubscribeActive();
+    const snapshot = active.projection();
+    const parts = snapshot.parts.map((part) => {
+      if (part.kind === 'tool-call') return { ...part, running: false };
+      if (part.kind === 'assistant-text' && part.streaming) return { ...part, streaming: false, interrupted: true as const };
+      if (part.kind === 'thinking') return { ...part, streaming: false };
+      return part;
+    });
+    projection = {
+      lanes,
+      closed: true,
+      active: {
+        ...snapshot,
+        parts,
+        running: false,
+        pending: undefined,
+        awaitingDecisionToolCallIds: undefined,
+        retry: undefined,
+        queues: [],
+      },
+    };
+    try {
+      for (const listener of listeners) listener(projection);
+    } finally {
+      listeners.clear();
+    }
+  }
+
+  function assertOpen(): void {
+    if (closed) throw new Error('agent_lane_disposed');
+  }
+
+  async function settleStructure(): Promise<void> {
+    for (let step = 0; structuralPending && !laneChangePending && step < 8; step += 1) {
+      const awaited = structure;
+      await awaited;
+      if (structure === awaited) break;
+    }
+  }
+
+  async function awaitReady(): Promise<void> {
+    assertOpen();
+    if (laneChangePending) throw new Error('agent_lane_workspace_stale');
+    if (structuralPending) await settleStructure();
+    assertOpen();
+    if (laneChangePending) throw new Error('agent_lane_workspace_stale');
+    if (structuralPending) throw new Error('agent_lane_opening');
+  }
+
+  function changeStructure(change: () => Promise<void>, changesLane = false): Promise<void> {
+    if (closed) return Promise.reject(new Error('agent_lane_disposed'));
+    structuralPending += 1;
+    if (changesLane) laneChangePending += 1;
+    const next = structure.then(async () => { assertOpen(); await change(); }).finally(() => {
+      structuralPending -= 1;
+      if (changesLane) laneChangePending -= 1;
+      publish();
+    });
+    structure = next.catch(() => undefined);
+    return next;
+  }
+
+  async function readLanes(): Promise<readonly LaneSummary[]> {
+    const summaries = await listLaneSessions(options.projectDir);
+    return summaries.map((summary) => ({
+      laneName: summary.laneName,
+      sessionId: summary.sessionId,
+      createdAt: summary.createdAt,
+      updatedAt: summary.updatedAt,
+    }));
+  }
+
+  async function switchTo(laneName: string, nextOptions = options, persistOptions?: { createLane?: boolean }): Promise<void> {
+    unsubscribeActive();
+    try {
+      const priorEphemeral = ephemeralSummary;
+      const priorLevel = priorEphemeral?.laneName === laneName ? active.chosenThinkingLevel?.() : undefined;
+      await active.close();
+      assertOpen();
+      const createSessionId = priorEphemeral?.laneName === laneName ? priorEphemeral.sessionId : undefined;
+      const openInput: LaneWorkspaceOptions = {
+        ...nextOptions,
+        laneName,
+        ...(createSessionId ? { createSessionId } : {}),
+        ...(persistOptions?.createLane ? { persistSession: true } : {}),
+      };
+      const opened = await openOne(openInput);
+      if (closed) { await opened.close(); assertOpen(); }
+      if (priorEphemeral && priorEphemeral.laneName !== laneName && (nextOptions.model || persistOptions?.createLane)) {
+        const seeded = await openLaneSession({
+          projectDir: nextOptions.projectDir,
+          laneName: priorEphemeral.laneName,
+          createSessionId: priorEphemeral.sessionId,
+        });
+        await seeded.release();
+        ephemeralSummary = undefined;
+      }
+      active = opened;
+      const { createSessionId: _consumedId, persistSession: _consumedPersist, ...storedOptions } = nextOptions;
+      options = storedOptions;
+      if (priorLevel && active.projection().thinking.supportedLevels.includes(priorLevel) && active.projection().thinking.level !== priorLevel) {
+        await active.execute({ kind: 'thinking-level', level: priorLevel });
+      }
+      diskLanes = await readLanes();
+      if (diskLanes.some((lane) => lane.laneName === active.laneName && lane.sessionId === active.sessionId)) {
+        if (ephemeralSummary?.laneName === active.laneName) ephemeralSummary = undefined;
+      }
+      rememberSelection();
+      lanes = composeLanes();
+      unsubscribeActive = active.subscribe(() => publish());
+    } catch (error) {
+      publishClosed();
+      await active.close();
+      throw error;
+    }
+  }
+
+  async function handleLaneCommand(command: Extract<LaneCommand, { laneName: string }>): Promise<void> {
+    if (command.kind === 'lane-create') {
+      if (lanes.some((lane) => lane.laneName === command.laneName)) {
+        throw new Error('agent_lane_conversation_exists');
+      }
+      await switchTo(command.laneName, options, { createLane: true });
+      return;
+    }
+    if (command.kind === 'lane-select') {
+      if (command.laneName === active.laneName) return;
+      if (!lanes.some((lane) => lane.laneName === command.laneName)) {
+        throw new Error('agent_lane_conversation_missing');
+      }
+      await switchTo(command.laneName);
+      return;
+    }
+    if (command.laneName === active.laneName) {
+      throw new Error('agent_lane_conversation_in_use');
+    }
+    if (ephemeralSummary?.laneName === command.laneName) {
+      ephemeralSummary = undefined;
+      lanes = composeLanes();
+      return;
+    }
+    if (!(await deleteLaneSession(options.projectDir, command.laneName))) {
+      throw new Error('agent_lane_conversation_missing');
+    }
+    diskLanes = await readLanes();
+    lanes = composeLanes();
+  }
+
+  let closing: Promise<void> | undefined;
+  return {
+    captureInputSignal: () => { assertOpen(); return inputs.capture(); },
+    configureModel: (model) => changeStructure(async () => {
+      if (active.projection().running) throw new Error('agent_lane_busy_running');
+      await switchTo(active.laneName, { ...options, model, modelPreview: model });
+    }),
+    previewModel: (modelPreview) => {
+      options = { ...options, modelPreview };
+      if (!closed && !structuralPending) {
+        active.previewModel?.(modelPreview);
+        publish();
+      }
+    },
+    receiptAuthority: (proposalId) => closed || structuralPending ? undefined : active.receiptAuthority(proposalId),
+    projection: () => projection,
+    subscribe: (listener) => {
+      assertOpen();
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    execute: async (command: LaneCommand, executionOptions): Promise<LaneCommandOutcome> => {
+      if (command.kind === 'lane-select' || command.kind === 'lane-create' || command.kind === 'lane-delete') {
+        await changeStructure(() => handleLaneCommand(command), true);
+        return {};
+      }
+      const expected = executionOptions?.expectedConversation;
+      if (command.kind === 'abort') {
+        if (expected && (expected.laneName !== active.laneName || expected.sessionId !== active.sessionId)) {
+          throw new Error('agent_lane_workspace_stale');
+        }
+        inputs.cancel();
+      }
+      const admission = command.kind === 'prompt' || command.kind === 'steer' || command.kind === 'follow-up'
+        ? inputs.capture(executionOptions?.admissionSignal)
+        : undefined;
+      if (admission) await awaitWithAbortSignal(awaitReady(), admission);
+      else await awaitReady();
+      if (expected && (expected.laneName !== active.laneName || expected.sessionId !== active.sessionId)) {
+        throw new Error('agent_lane_workspace_stale');
+      }
+      admission?.throwIfAborted();
+      const outcome = await active.execute(command, {
+        ...executionOptions,
+        ...(admission ? { admissionSignal: admission } : {}),
+      });
+      publish();
+      return outcome;
+    },
+    appendTaskNote: async (note) => { await awaitReady(); await active.appendTaskNote(note); },
+    refreshTasks: () => { if (!closed && !structuralPending) active.refreshTasks(); },
+    refreshSpend: () => publish(),
+    close: () => {
+      if (closing) return closing;
+      inputs.cancel();
+      closing = Promise.resolve().then(async () => {
+        await structure;
+        await active.close();
+      });
+      publishClosed();
+      return closing;
+    },
+  };
+}

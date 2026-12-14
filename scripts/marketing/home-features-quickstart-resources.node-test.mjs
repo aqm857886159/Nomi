@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import { renderFeatures } from './features.mjs'
+import { renderHomepage, renderQuickstart } from './template.mjs'
+import { contentByLocale, homeShot, shared } from './content.mjs'
+import { tagAttributes } from './html-scan.mjs'
+import { serifSubset } from './shell.mjs'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const runtimeFacts = { ...shared, version: '0.24.1' }
+
+/** 官网页面资源加载矩阵清单（语言 × 页面 × 是否首页）。 */
+const PAGE_MATRIX = [
+  { locale: 'zh-CN', file: 'marketing/index.html', isHome: true, render: () => renderHomepage('zh-CN', runtimeFacts) },
+  { locale: 'en', file: 'marketing/en/index.html', isHome: true, render: () => renderHomepage('en', runtimeFacts) },
+  { locale: 'zh-CN', file: 'marketing/features.html', isHome: false, render: () => renderFeatures('zh-CN', runtimeFacts) },
+  { locale: 'en', file: 'marketing/en/features.html', isHome: false, render: () => renderFeatures('en', runtimeFacts) },
+  { locale: 'zh-CN', file: 'marketing/quickstart.html', isHome: false, render: () => renderQuickstart('zh-CN', runtimeFacts) },
+  { locale: 'en', file: 'marketing/en/quickstart.html', isHome: false, render: () => renderQuickstart('en', runtimeFacts) },
+]
+
+const fontStylesheets = (html) => tagAttributes(html.replace(/<noscript>[\s\S]*?<\/noscript>/g, ''), 'link')
+  .filter((link) => link.rel === 'stylesheet' && link.href.startsWith('https://fonts.googleapis.com/css2'))
+
+// 2026-12-07 A 稿（D-1207-site-style-a）：每页两条字体请求（衬线标题字 text= 子集 + 正文字），都不挡首屏；
+// 首页首屏最大的图是宣传片位的海报，<head> 预加载的就是它。
+test('zh-CN and en home, features and quickstart pages load their intended fonts and media', () => {
+  for (const row of PAGE_MATRIX) {
+    assert.ok(contentByLocale[row.locale], `locale ${row.locale} registered in catalog`)
+    const html = fs.readFileSync(path.join(repoRoot, row.file), 'utf8')
+    assert.equal(row.render().includes('media="print" onload="this.media=\'all\'"'), true, `${row.file}: the renderer emits async fonts`)
+
+    const fonts = fontStylesheets(html)
+    assert.equal(fonts.length, 2, `${row.file}: serif subset + UI fonts`)
+    for (const font of fonts) {
+      assert.equal(font.media, 'print', `${row.file}: ${font.href} does not block first paint`)
+      assert.match(font.onload ?? '', /this\.media='all'/)
+      assert.ok(html.includes(`<noscript><link rel="stylesheet" href="${font.href.replaceAll('&', '&amp;')}" /></noscript>`), `${row.file}: no-JS twin for ${font.href}`)
+      assert.match(font.href, /display=swap/)
+    }
+    const subset = new URL(fonts.find((font) => font.href.includes('Noto+Serif+SC')).href).searchParams.get('text')
+    assert.ok(subset.length > 0)
+    for (const char of serifSubset(html)) assert.ok(subset.includes(char), `${row.file}: serif subset misses 「${char}」`)
+    for (const family of ['Noto Serif SC', 'Inter']) {
+      const fallback = `"${family} Fallback"`
+      const face = html.match(/@font-face\s*\{[^}]+\}/g)?.find((rule) => rule.includes(fallback))
+      assert.ok(face?.includes('size-adjust:'), `${row.file}: ${fallback} has metric overrides`)
+      assert.ok(html.includes(`"${family}", ${fallback}`), `${row.file}: ${fallback} in font stack`)
+    }
+
+    const imagePreloads = tagAttributes(html, 'link').filter((link) => link.rel === 'preload' && link.as === 'image')
+    if (row.isHome) {
+      const poster = homeShot('poster', row.locale)
+      assert.deepEqual(imagePreloads.map((link) => link.href), [poster.src], row.file)
+      const posterImg = tagAttributes(html, 'img').find((img) => img.src === poster.src)
+      assert.equal(posterImg?.fetchpriority, 'high', `${row.file}: the poster is the high-priority image`)
+      assert.equal(posterImg?.loading, undefined, `${row.file}: the poster is not lazy`)
+      assert.ok(fs.statSync(path.join(repoRoot, 'marketing', poster.src)).isFile())
+      assert.equal(tagAttributes(html, 'video').filter((video) => video.class === 'segment').length, 0, `${row.file}: retired segments are gone`)
+    } else {
+      assert.equal(imagePreloads.length, 0, row.file)
+    }
+
+    assert.equal(/(?:src|poster)="\/assets\/promo-0\.22\/still-[^"]+\.jpg"/.test(html), false, `${row.file}: no rendered JPEG stills`)
+    for (const [, stillPath] of html.matchAll(/\/assets\/promo-0\.22\/(still-[^"']+\.webp)/g)) {
+      assert.ok(fs.existsSync(path.join(repoRoot, 'marketing/assets/promo-0.22', stillPath)), `${row.file}: missing ${stillPath}`)
+    }
+
+    for (const [imgTag] of html.matchAll(/<img\b[^>]*>/g)) {
+      assert.match(imgTag, /\bwidth="\d+"/, `${row.file}: <img> missing width: ${imgTag}`)
+      assert.match(imgTag, /\bheight="\d+"/, `${row.file}: <img> missing height: ${imgTag}`)
+      if (imgTag.includes('/assets/community/') || imgTag.includes('/assets/home-2026-12-07/') && !imgTag.includes('fetchpriority="high"')) {
+        assert.match(imgTag, /\bloading="lazy"/, `${row.file}: below-the-fold <img> should lazy-load: ${imgTag}`)
+        assert.match(imgTag, /\bdecoding="async"/, `${row.file}: below-the-fold <img> should decode async: ${imgTag}`)
+      } else if (imgTag.includes('/assets/promo-0.22/still-')) {
+        assert.match(imgTag, /\bloading="(?:lazy|eager)"/, `${row.file}: still <img> should declare loading: ${imgTag}`)
+        assert.match(imgTag, /\bdecoding="async"/, `${row.file}: still <img> should decode async: ${imgTag}`)
+      }
+    }
+  }
+})
+
+// 宣传片位：片子文件进了仓库才出播放键 / 循环底片；没进就只放海报（不出指向不存在文件的链接）。
+test('the film slot only offers the promo film and loop once those files exist', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    const missing = renderHomepage(locale, { ...runtimeFacts, siteFileExists: () => false })
+    assert.ok(!missing.includes('<a class="film-play"') && !missing.includes('<video class="film-loop"') && !missing.includes('VideoObject'), `${locale}: nothing but the poster while the films are missing`)
+    assert.ok(missing.includes(`<div class="film-frame" data-film-frame><img src="${homeShot('poster', locale).src}"`), `${locale}: the poster is always there`)
+
+    const present = renderHomepage(locale, { ...runtimeFacts, siteFileExists: () => true })
+    const loop = tagAttributes(present, 'video').find((video) => video.class === 'film-loop')
+    assert.equal(loop?.src, shared.promoLoop[locale], `${locale}: the localized muted loop appears once it exists`)
+    assert.equal(loop?.preload, 'none', `${locale}: the loop waits for the page to finish loading`)
+    assert.match(present.match(/<video class="film-loop"[^>]*>/)[0], /\smuted\s+loop\s+playsinline\s/, `${locale}: the loop is muted, loops and plays inline`)
+    const film = shared.promoFilm[locale]
+    const play = tagAttributes(present, 'a').find((link) => link.class === 'film-play')
+    assert.equal(play?.href, film, `${locale}: the play control links this locale’s film (without JS it is a plain link)`)
+    const direct = tagAttributes(present, 'a').find((link) => link.class === 'film-direct')
+    assert.equal(direct?.href, film, `${locale}: the direct film link points to this locale’s 90s MP4`)
+    assert.ok(present.includes('"@type":"VideoObject"') && present.includes('"duration":"PT1M30S"'), `${locale}: homepage structured data includes VideoObject with PT1M30S duration`)
+  }
+})

@@ -1,0 +1,41 @@
+{
+  "at": 1796515200000,
+  "prompts": [
+    {
+      "title": "Raccoon Wedding",
+      "prompt": "Two raccoons getting married on a ring doorbell camera.",
+      "mediaUrl": "",
+      "mediaType": "video",
+      "id": "sora2-viral-19",
+      "promptType": "video",
+      "origin": "public",
+      "source": "Sora 2",
+      "sourceId": "sora2-viral",
+      "sourceUrl": "https://github.com/zhangchenchen/awesome_sora2_prompt"
+    },
+    {
+      "title": "Reality photo",
+      "prompt": "Turn this drawings into reality photo",
+      "mediaUrl": "https://cdn.imgedify.com/imgedify/images/1744757087017-6ggznod0ypl.jpeg",
+      "mediaType": "image",
+      "id": "imgedify-gpt4o-26",
+      "promptType": "image",
+      "origin": "public",
+      "source": "GPT-4o 图像",
+      "sourceId": "imgedify-gpt4o",
+      "sourceUrl": "https://github.com/ImgEdify/Awesome-GPT4o-Image-Prompts"
+    },
+    {
+      "title": "Dancing Kangaroo",
+      "prompt": "A cartoon kangaroo disco dances.",
+      "mediaUrl": "https://cdn.openai.com/sora/videos/dancing-kangaroo.mp4",
+      "mediaType": "video",
+      "id": "sora-official-13",
+      "promptType": "video",
+      "origin": "public",
+      "source": "Sora 官方",
+      "sourceId": "sora-official",
+      "sourceUrl": "https://github.com/hr98w/awesome-sora-prompts"
+    }
+  ]
+}

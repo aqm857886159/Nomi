@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>报错的说法</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:oklch(0.45 0.13 250)}a:hover{color:oklch(0.38 0.13 250)}
+</style>
+</helmet>
+<div style="width: 1360px; height: 560px; box-sizing: border-box; padding: 40px; background: oklch(0.985 0.003 90); font-family: Inter, 'Noto Sans SC', sans-serif; color: oklch(0.22 0.01 80); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 32px;">
+
+  <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0;">
+    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80);">沿用 · 节点错误卡现在的样子（不改）</div>
+    <img src="/_blob/99bc951e1c9ab330b6a1896b97425c97" alt="现在的节点错误卡" style="width: 100%; border-radius: 12px; border: 1px solid oklch(0.91 0.004 80); display: block;">
+    <p style="margin: 0; font-size: 12px; line-height: 1.6; color: oklch(0.50 0.01 80);">这一套就是标准：人话说清发生了什么和下一步，一个主按钮，「复制详情 · 反馈问题」，技术详情收起。其余 6 处报错面都换成这个共享组件，不另画。</p>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0;">
+    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80);">改后 · Agent 报错条（F-E-2）</div>
+    <div style="background: oklch(1 0 0); border: 1px solid oklch(0.91 0.004 80); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+      <div style="font-size: 12px; line-height: 1.55; color: oklch(0.32 0.01 80); padding: 0 4px;">帮我把第 3 镜改成黄昏，再出一张。</div>
+      <div style="background: oklch(0.955 0.021 25); border: 1px solid oklch(0.895 0.052 25); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 13px; font-weight: 600; color: oklch(0.45 0.13 25);">这一轮没跑完：模型的接口地址找不到</div>
+        <div style="font-size: 12px; line-height: 1.55; color: oklch(0.32 0.01 80);">多半是接入地址填错了。去设置里核对地址，或换一个模型再发。没有花钱。</div>
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+          <button type="button" style="height: 28px; padding: 0 12px; border-radius: 8px; border: 0; background: oklch(0.45 0.13 25); color: oklch(1 0 0); font: 500 12px Inter, 'Noto Sans SC', sans-serif;">去设置核对</button>
+          <a href="#copy" style="font-size: 12px; color: oklch(0.50 0.01 80); text-decoration: none;">复制详情</a>
+          <a href="#report" style="font-size: 12px; color: oklch(0.50 0.01 80); text-decoration: none;">反馈问题</a>
+          <a href="#details" style="font-size: 12px; color: oklch(0.50 0.01 80); text-decoration: none; margin-left: auto;">技术详情 ›</a>
+        </div>
+      </div>
+    </div>
+    <p style="margin: 0; font-size: 12px; line-height: 1.6; color: oklch(0.50 0.01 80);">改前：报错条只有一行原始报错（英文模板或接口原话）。改后两句人话来自分类器，「没有花钱」只在账本确认零扣费时出现。</p>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0;">
+    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80);">改后 · 拉不到模型列表（F-E-3）</div>
+    <div style="background: oklch(1 0 0); border: 1px solid oklch(0.91 0.004 80); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px;">
+      <div style="display: flex; flex-direction: column; gap: 4px;">
+        <div style="font-size: 13px; font-weight: 600;">拿不到这家的模型列表</div>
+        <div style="font-size: 12px; line-height: 1.55; color: oklch(0.32 0.01 80);">这家的列表接口没有回应。可以直接填模型 ID 接着用，或稍后重试。</div>
+      </div>
+      <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px;">
+        <input type="text" placeholder="模型 ID，例如 gpt-image-2" aria-label="模型 ID" style="height: 32px; border-radius: 8px; border: 1px solid oklch(0.91 0.004 80); padding: 0 10px; font: 400 12px Inter, 'Noto Sans SC', sans-serif; min-width: 0;">
+        <button type="button" style="height: 32px; padding: 0 12px; border-radius: 8px; border: 0; background: oklch(0.22 0.01 80); color: oklch(1 0 0); font: 500 12px Inter, 'Noto Sans SC', sans-serif;">添加</button>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <a href="#retry" style="font-size: 12px; text-decoration: none;">重试</a>
+        <a href="#report" style="font-size: 12px; color: oklch(0.50 0.01 80); text-decoration: none;">反馈问题</a>
+        <a href="#details" style="font-size: 12px; color: oklch(0.50 0.01 80); text-decoration: none; margin-left: auto;">技术详情 ›</a>
+      </div>
+    </div>
+    <p style="margin: 0; font-size: 12px; line-height: 1.6; color: oklch(0.50 0.01 80);">改前：直接显示接口的英文报错模板。改后人话在上，原文收进「技术详情」，手填 ID 让人能接着用，不是死路。</p>
+  </section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":560}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,351 @@
+<!doctype html>
+<!-- exploration: Batch U-1 design board source for UxU1AgentTopbar (zh/en × light/dark) -->
+<html lang="zh-CN" data-mantine-color-scheme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>UxU1AgentTopbar · Exploration Artboards</title>
+  <style>
+    :root {
+      --chrome: #f3f3f1;
+      --paper: #ffffff;
+      --surface: #f7f7f5;
+      --ink: #171717;
+      --ink-80: #333333;
+      --ink-60: #666666;
+      --ink-40: #969696;
+      --ink-10: rgba(23, 23, 23, 0.08);
+      --ink-05: rgba(23, 23, 23, 0.045);
+      --line: rgba(23, 23, 23, 0.11);
+      --line-soft: rgba(23, 23, 23, 0.07);
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.11);
+      --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.05);
+      --logo-ground: #171717;
+    }
+    html[data-mantine-color-scheme="dark"] {
+      --chrome: #121315;
+      --paper: #1a1c20;
+      --surface: #22252b;
+      --ink: #f2f3f5;
+      --ink-80: #d8dbe0;
+      --ink-60: #9aa0aa;
+      --ink-40: #6b7280;
+      --ink-10: rgba(255, 255, 255, 0.10);
+      --ink-05: rgba(255, 255, 255, 0.06);
+      --line: rgba(255, 255, 255, 0.12);
+      --line-soft: rgba(255, 255, 255, 0.08);
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.16);
+      --shadow-lg: 0 18px 42px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.3);
+      --logo-ground: #2a2d34;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 1440px;
+      height: 900px;
+      overflow: hidden;
+      background: var(--chrome);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", sans-serif;
+      font-size: 13px;
+    }
+    .topbar {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px 0 76px;
+      position: relative;
+      background: var(--chrome);
+    }
+    .left-cluster, .right-cluster { display: flex; align-items: center; gap: 4px; }
+    .brand-mark {
+      width: 20px; height: 20px; border-radius: 5px;
+      background: var(--ink); color: var(--paper);
+      display: grid; place-items: center; font-weight: 700; font-size: 12px;
+    }
+    .proj-btn {
+      height: 32px; padding: 0 8px; border-radius: 6px;
+      display: inline-flex; align-items: center; gap: 4px;
+      font-weight: 500; color: var(--ink);
+    }
+    .stepper {
+      position: absolute; left: 50%; transform: translateX(-50%);
+      height: 32px; padding: 2px; border-radius: 999px;
+      background: var(--ink-10); display: inline-flex; align-items: center; gap: 2px;
+    }
+    .step {
+      height: 28px; padding: 0 12px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 6px; color: var(--ink-60);
+    }
+    .step.active { background: var(--paper); color: var(--ink); font-weight: 500; }
+    .bar-btn-32 {
+      width: 32px; height: 32px; border-radius: 6px;
+      display: grid; place-items: center; color: var(--ink-60); position: relative;
+    }
+    .bar-btn-32.active { background: var(--ink-10); color: var(--ink); }
+    .workspace {
+      height: 860px; padding: 0 8px 8px 8px;
+      display: grid; grid-template-columns: 52px minmax(0, 1fr) 390px; gap: 8px;
+    }
+    .workspace.full-canvas { grid-template-columns: 52px minmax(0, 1fr); }
+    .rail {
+      background: var(--chrome); display: flex; flex-direction: column;
+      align-items: center; padding-top: 8px; gap: 6px;
+    }
+    .rail-dot { width: 36px; height: 36px; border-radius: 8px; background: var(--ink-05); }
+    .canvas-stage {
+      background: var(--paper); border: 1px solid var(--line-soft);
+      border-radius: 12px; position: relative; overflow: hidden; padding: 28px;
+    }
+    .node-card {
+      width: 220px; height: 150px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--surface);
+      padding: 12px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .right-stack { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+    .task-panel {
+      width: 390px; border-radius: 12px; border: 1px solid var(--line);
+      background: var(--paper); box-shadow: var(--shadow-lg); overflow: hidden;
+    }
+    .task-header {
+      height: 36px; padding: 0 12px; border-bottom: 1px solid var(--line-soft);
+      display: flex; align-items: center; justify-content: space-between; font-weight: 600;
+    }
+    .task-row {
+      padding: 6px 12px; display: flex; align-items: center; gap: 10px;
+      border-bottom: 1px solid var(--line-soft); font-size: 12px;
+    }
+    .thumb { width: 40px; height: 24px; border-radius: 4px; background: var(--ink-10); flex-shrink: 0; }
+    .agent-panel {
+      flex: 1; min-height: 0; border-radius: 12px; border: 1px solid var(--line-soft);
+      background: var(--paper); display: flex; flex-direction: column; overflow: hidden;
+    }
+    .agent-float {
+      position: absolute; right: 16px; bottom: 16px; width: 384px; height: 520px;
+      border-radius: 12px; border: 1px solid var(--line);
+      background: var(--paper); box-shadow: var(--shadow-lg);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .agent-header {
+      height: 40px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--line-soft);
+      display: flex; align-items: center; gap: 8px; font-weight: 600;
+    }
+    .nomi-face-28 {
+      width: 28px; height: 28px; border-radius: 7px; background: var(--logo-ground);
+      position: relative; flex-shrink: 0;
+    }
+    .nomi-face-28::before, .nomi-face-28::after {
+      content: ""; position: absolute; top: 9px; width: 4px; height: 9px;
+      border-radius: 2px; background: #ffffff;
+    }
+    .nomi-face-28::before { left: 8px; }
+    .nomi-face-28::after { right: 8px; }
+    .hdr-actions { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+    .btn-28 {
+      width: 28px; height: 28px; border-radius: 6px;
+      display: inline-grid; place-items: center; color: var(--ink-60);
+    }
+    .flow { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 10px; color: var(--ink-80); line-height: 1.5; }
+    .bubble-user {
+      align-self: flex-end; max-width: 82%; padding: 8px 12px;
+      border-radius: 10px; background: var(--ink-05); color: var(--ink);
+    }
+    .meta-strip {
+      padding: 0 12px 4px; display: flex; justify-content: flex-end;
+      font-size: 11px; color: var(--ink-40);
+    }
+    .composer-wrap { padding: 0 10px 10px; position: relative; }
+    .composer {
+      border-radius: 10px; border: 1px solid var(--line); background: var(--paper);
+      display: flex; flex-direction: column;
+    }
+    .composer-input { min-height: 42px; padding: 10px 12px 6px; color: var(--ink-40); }
+    .composer-bar {
+      height: 36px; padding: 0 6px 6px; display: flex; align-items: center; gap: 4px;
+    }
+    .chip-28 {
+      height: 28px; padding: 0 7px; border-radius: 6px;
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 12px; color: var(--ink-80);
+    }
+    .chip-28.thinking-on { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+    .send-28 {
+      width: 28px; height: 28px; border-radius: 999px;
+      background: var(--ink); color: var(--paper); display: grid; place-items: center;
+    }
+    .thinking-menu {
+      position: absolute; left: 96px; bottom: 96px; width: 210px;
+      border-radius: 10px; border: 1px solid var(--line); background: var(--paper);
+      box-shadow: var(--shadow-lg); padding: 6px; display: flex; flex-direction: column; gap: 2px;
+    }
+    .thinking-opt {
+      padding: 6px 8px; border-radius: 6px; font-size: 12px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .thinking-opt.selected { background: var(--ink-05); font-weight: 600; }
+    svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .bar-btn-32 svg { width: 18px; height: 18px; }
+    .chev { width: 14px; height: 14px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="left-cluster">
+      <span class="brand-mark">N</span>
+      <span class="proj-btn"><span id="t-proj">雨夜霓虹短片</span> ▾</span>
+    </div>
+    <nav class="stepper">
+      <span class="step" id="t-s1">创作</span>
+      <span class="step active"><span id="t-s2">生成</span> <small style="opacity:.6">5/6</small></span>
+      <span class="step"><span id="t-s3">预览</span> <small style="opacity:.6">0:26</small></span>
+    </nav>
+    <div class="right-cluster" role="toolbar" data-board="topbar.right-actions-32">
+      <span class="bar-btn-32 active" title="Task">
+        <svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M5 6v.01M5 12v.01M5 18v.01"/></svg>
+      </span>
+      <span class="bar-btn-32" title="Browser">
+        <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 8h16M8 4v4"/></svg>
+      </span>
+      <span class="bar-btn-32" title="Settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </span>
+      <span class="bar-btn-32 active" title="Nomi">
+        <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M15 4v16M9 10l2 2-2 2"/></svg>
+      </span>
+    </div>
+  </header>
+
+  <main class="workspace" id="workspace-root" data-board="agent.dock-default">
+    <aside class="rail">
+      <div class="rail-dot"></div>
+      <div class="rail-dot"></div>
+      <div class="rail-dot"></div>
+    </aside>
+
+    <section class="canvas-stage" id="canvas-stage">
+      <div style="display:grid;grid-template-columns:repeat(3,220px);gap:24px;">
+        <div class="node-card"><strong id="n1">镜头 01 · 雨巷霓虹</strong><span style="color:var(--ink-60);font-size:12px" id="n1s">已完成 · 16:9</span></div>
+        <div class="node-card"><strong id="n2">镜头 02 · 伞下回眸</strong><span style="color:var(--ink-60);font-size:12px" id="n2s">生成中 · 68%</span></div>
+        <div class="node-card"><strong id="n3">镜头 03 · 霓虹倒影</strong><span style="color:var(--ink-60);font-size:12px" id="n3s">待生成 · 视频</span></div>
+      </div>
+
+      <section class="agent-float" id="float-window" data-board="agent.float.clean-chrome" style="display:none">
+        <header class="agent-header" id="float-header">
+          <span class="nomi-face-28"></span>
+          <span>Nomi</span>
+          <div class="hdr-actions">
+            <span class="btn-28"><svg viewBox="0 0 24 24"><path d="M12 8v4l2 2"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg></span>
+            <span class="btn-28"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M15 4v16"/></svg></span>
+            <span class="btn-28"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M15 4v16M9 10l2 2-2 2"/></svg></span>
+          </div>
+        </header>
+        <div class="flow">
+          <div class="bubble-user" id="f-u1">帮我把第 2 镜的运镜改成缓慢推近特写，保留霓虹反光。</div>
+          <div id="f-a1">已读取镜头 02 参数，开启高档推理规划运镜衔接与光影一致性。</div>
+        </div>
+        <div class="meta-strip"><span>18.4K / 200K · 9%</span></div>
+        <div class="composer-wrap">
+          <div class="thinking-menu" id="thinking-popover">
+            <div class="thinking-opt"><span id="th-off">关闭</span><span style="color:var(--ink-40)">Off</span></div>
+            <div class="thinking-opt"><span id="th-low">低</span><span style="color:var(--ink-40)">Low</span></div>
+            <div class="thinking-opt"><span id="th-med">中</span><span style="color:var(--ink-40)">Med</span></div>
+            <div class="thinking-opt selected"><span id="th-high">高</span><span>✓</span></div>
+          </div>
+          <div class="composer">
+            <div class="composer-input" id="f-ph">说说你想改哪里，或输入 / 调出技能…</div>
+            <div class="composer-bar" id="float-composer-bar">
+              <span class="btn-28"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+              <span class="chip-28"><span>GPT-6 Astra</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+              <span class="chip-28 thinking-on" id="float-thinking"><svg viewBox="0 0 24 24"><path d="M15.5 13a3.5 3.5 0 0 0 -3.5 3.5v1a3.5 3.5 0 0 0 7 0v-1.8"/><path d="M8.5 13a3.5 3.5 0 0 1 3.5 3.5v1a3.5 3.5 0 0 1 -7 0v-1.8"/><path d="M17.5 16a3.5 3.5 0 0 0 0 -7h-.5"/><path d="M19 9.3v-2.8a3.5 3.5 0 0 0 -7 0"/><path d="M6.5 16a3.5 3.5 0 0 1 0 -7h.5"/><path d="M5 9.3v-2.8a3.5 3.5 0 0 1 7 0v10"/></svg><span id="f-th-label">高</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+              <span style="width:1px;height:14px;background:var(--line)"></span>
+              <span class="chip-28"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/></svg><span>Skill</span></span>
+              <span style="flex:1"></span>
+              <span class="chip-28"><span id="f-perm">请求批准</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+              <span class="send-28"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <div class="right-stack" id="dock-stack">
+      <div class="task-panel" data-board="task-center.compact-non-overlap">
+        <div class="task-header"><span id="t-task-title">任务中心</span><span class="btn-28">✕</span></div>
+        <div class="task-row"><span class="thumb"></span><div style="flex:1"><div id="tr1">镜头 02 · 伞下回眸</div><div style="color:var(--ink-60)" id="tr1s">生成中 · 68%</div></div><span style="color:var(--ink-60)" id="tr1a">中断</span></div>
+        <div class="task-row"><span class="thumb"></span><div style="flex:1"><div id="tr2">镜头 01 · 雨巷霓虹</div><div style="color:var(--ink-60)" id="tr2s">已完成 · 消耗 12 积分</div></div></div>
+      </div>
+
+      <section class="agent-panel">
+        <header class="agent-header" data-board="agent.header.crisp-single-tier">
+          <span class="nomi-face-28"></span>
+          <span>Nomi</span>
+          <div class="hdr-actions">
+            <span class="btn-28"><svg viewBox="0 0 24 24"><path d="M12 8v4l2 2"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg></span>
+            <span class="btn-28"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="6" height="5" rx="1"/></svg></span>
+            <span class="btn-28"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M15 4v16M9 10l2 2-2 2"/></svg></span>
+          </div>
+        </header>
+        <div class="flow">
+          <div class="bubble-user" id="d-u1">根据剧本拆出 3 个雨夜镜头并排到画布右侧。</div>
+          <div id="d-a1">已为你生成 3 个分镜节点；面板停靠在右侧，画布节点完整展开不遮挡，上方任务中心自动留出 8px 间距。</div>
+        </div>
+        <div class="meta-strip"><span>12.1K / 200K · 6%</span></div>
+        <div class="composer-wrap">
+          <div class="composer">
+            <div class="composer-input" id="d-ph">说说你想改哪里，或输入 / 调出技能…</div>
+            <div class="composer-bar" data-board="agent.composer.single-tier">
+              <span class="btn-28"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+              <span class="chip-28"><span>DeepSeek V4 Pro</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+              <span class="chip-28 thinking-on" data-board="agent.composer.thinking"><svg viewBox="0 0 24 24"><path d="M15.5 13a3.5 3.5 0 0 0 -3.5 3.5v1a3.5 3.5 0 0 0 7 0v-1.8"/><path d="M8.5 13a3.5 3.5 0 0 1 3.5 3.5v1a3.5 3.5 0 0 1 -7 0v-1.8"/><path d="M17.5 16a3.5 3.5 0 0 0 0 -7h-.5"/><path d="M19 9.3v-2.8a3.5 3.5 0 0 0 -7 0"/><path d="M6.5 16a3.5 3.5 0 0 1 0 -7h.5"/><path d="M5 9.3v-2.8a3.5 3.5 0 0 1 7 0v10"/></svg><span id="d-th-label">推理 · 中</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+              <span style="width:1px;height:14px;background:var(--line)"></span>
+              <span class="chip-28"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/></svg><span>Skill</span></span>
+              <span style="flex:1"></span>
+              <span class="chip-28"><span id="d-perm">请求批准</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+              <span class="send-28"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const params = new URLSearchParams(location.search)
+    const artboard = params.get('artboard') || '01-dock-task-light-zh'
+    const isDark = artboard.includes('dark')
+    const isEn = artboard.endsWith('-en')
+    const isFloat = artboard.includes('float')
+    document.documentElement.lang = isEn ? 'en' : 'zh-CN'
+    document.documentElement.setAttribute('data-mantine-color-scheme', isDark ? 'dark' : 'light')
+    if (isFloat) {
+      document.getElementById('workspace-root').classList.add('full-canvas')
+      document.getElementById('dock-stack').style.display = 'none'
+      document.getElementById('float-window').style.display = 'flex'
+    }
+    if (isEn) {
+      const en = {
+        't-proj': 'Rainy Neon Short', 't-s1': 'Write', 't-s2': 'Generate', 't-s3': 'Preview',
+        'n1': 'Shot 01 · Rainy Alley', 'n1s': 'Completed · 16:9',
+        'n2': 'Shot 02 · Umbrella Turn', 'n2s': 'Generating · 68%',
+        'n3': 'Shot 03 · Neon Reflection', 'n3s': 'Idle · Video',
+        't-task-title': 'Tasks', 'tr1': 'Shot 02 · Umbrella Turn', 'tr1s': 'Running · 68%', 'tr1a': 'Stop',
+        'tr2': 'Shot 01 · Rainy Alley', 'tr2s': 'Done · 12 credits',
+        'd-u1': 'Break down 3 rainy night shots from script onto the canvas.',
+        'd-a1': 'Created 3 shot nodes. Docked right column pushes canvas cleanly while yielding 8px below Tasks.',
+        'd-ph': 'Describe changes, or type / for skills…', 'd-th-label': 'Think · Med', 'd-perm': 'Ask first',
+        'f-u1': 'Push in slowly on Shot 02 while keeping neon reflections.',
+        'f-a1': 'Loaded Shot 02 parameters with High reasoning effort enabled for camera motion continuity.',
+        'f-ph': 'Describe changes, or type / for skills…', 'f-th-label': 'High', 'f-perm': 'Ask first',
+        'th-off': 'Off', 'th-low': 'Low', 'th-med': 'Medium', 'th-high': 'High',
+      }
+      for (const [id, text] of Object.entries(en)) {
+        const el = document.getElementById(id)
+        if (el) el.textContent = text
+      }
+    }
+  </script>
+</body>
+</html>

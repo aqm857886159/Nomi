@@ -1,0 +1,24 @@
+{
+  "id": "USER-20261201-frame-reference-mode-switch",
+  "since": "2026-12-01",
+  "source": "Nomi #1762 图 04：全能参考仍显示首帧、连线角色与 @ 不同步。",
+  "category": "parameter-contract",
+  "problem": "明确选择全能参考时只更新偏好，已有帧线仍强制首尾帧并拦下引用。旧测试使用普通参考边。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "fixedInPr": 1764,
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-01-frame-reference-mode-switch.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/generationCanvas/store/canvasFrameReferenceMode.test.ts"
+  },
+  "evidence": [
+    "src/workbench/generationCanvas/store/canvasFrameReferenceMode.test.ts",
+    "tests/ux/frame-reference-mode.walk.mjs"
+  ],
+  "completionCommits": ["14b2b382f3427888313c711985bfb33ca4f8df13"]
+}

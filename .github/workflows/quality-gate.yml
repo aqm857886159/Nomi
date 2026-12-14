@@ -1,0 +1,738 @@
+name: Quality Gate
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  # Merge queue builds run required checks on the speculative merge result;
+  # without this trigger a queued PR waits forever for checks that never start.
+  merge_group:
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: Reachable vocabulary baseline for a manual current-HEAD recovery run
+        required: false
+        default: origin/main
+        type: string
+      validation_mode:
+        description: Manual runs are always full; keep this explicit for auditability
+        required: false
+        default: full
+        type: choice
+        options:
+          - full
+
+# PR 按 PR 号分组：PR 里 github.sha 每次推送都变，按 sha 分组就不会取消旧班、会堆积；按 PR 号才对。
+# 其余事件（push / merge_group / workflow_dispatch）按 commit SHA 分组。
+#
+# 为什么不能回落到 github.ref：main 的 ref 恒为 refs/heads/main，按它分组会让每个新 merge 取消上一个
+# merge 还在跑的班。实测 2026-09-02 10:51–10:55 连续四班里三班被取消；被取消的班留不下任何证据，
+# delivery:verify-merged 因此在那些 merge SHA 上发不出 exact-SHA 收据（它正确拒绝把 cancelled 当成功）。
+# 没有任何作者能规避——取消你的是下一个 merge。故每个 commit 各跑各的。
+#
+# 这里刻意不用 `event_name == 'push' && github.sha || github.ref` 那套三元惯用法：它依赖「&& 右侧必须
+# 是真值」这个隐式前提，写错一次就静默回落到错误分支。github.sha 在上述每种事件下都有定义且唯一，
+# 两段式就够，少一个能出错的地方。
+concurrency:
+  group: quality-gate-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  # 正文侧门岗现取 PR 正文（见 contracts job 的 env 注释）。只读，够用。
+  pull-requests: read
+
+jobs:
+  scope:
+    name: Validation Scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NOMI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || '' }}
+      NOMI_HEAD_SHA: ${{ github.sha }}
+    outputs:
+      core_smoke: ${{ steps.profile.outputs.core_smoke }}
+      unit: ${{ steps.profile.outputs.unit }}
+      desktop: ${{ steps.profile.outputs.desktop }}
+      journeys: ${{ steps.profile.outputs.journeys }}
+      spend_walks: ${{ steps.profile.outputs.spend_walks }}
+      disclosure_walks: ${{ steps.profile.outputs.disclosure_walks }}
+      canvas: ${{ steps.profile.outputs.canvas }}
+      performance: ${{ steps.profile.outputs.performance }}
+      package: ${{ steps.profile.outputs.package }}
+      visual: ${{ steps.profile.outputs.visual }}
+      release: ${{ steps.profile.outputs.release }}
+      fail_closed: ${{ steps.profile.outputs.fail_closed }}
+      reason: ${{ steps.profile.outputs.reason }}
+      changed_count: ${{ steps.profile.outputs.changed_count }}
+    steps:
+      # An empty runner cannot import repository code yet. The workflow test
+      # executes this bootstrap and checks its Git classifier against transientRetry.mjs.
+      - name: Fetch validation commits with bounded retries
+        id: checkout
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process'
+          import { setTimeout as sleep } from 'node:timers/promises'
+
+          const DEFAULT_ATTEMPTS = 3
+          const DEFAULT_BASE_DELAY_MS = 1000
+          function isTransientGitFetchError(error) {
+            if (error.code === 'ETIMEDOUT') return true
+            if (error.signal) return false
+            const stderr = String(error.stderr ?? '')
+            if (/(?:HTTP(?:\/\d(?:\.\d)?)? |returned error: )4\d\d\b|authentication failed|permission denied|repository not found|couldn.t find remote ref|not our ref|bad object|certificate problem/iu.test(stderr)) return false
+            return /failed to connect|couldn.t connect to server|timed out|connection reset|connection refused|network is unreachable|recv failure|TLS handshake timeout|TLS connection was non-properly terminated|could not resolve host|temporary failure in name resolution|(?:HTTP(?:\/\d(?:\.\d)?)? |returned error: )5\d\d\b|RPC failed|remote end hung up unexpectedly|early EOF/iu.test(stderr)
+          }
+
+          const { GITHUB_TOKEN: token, GITHUB_SERVER_URL: server, GITHUB_REPOSITORY: repository,
+            NOMI_HEAD_SHA: head, NOMI_BASE_SHA: base, ...env } = process.env
+          const sha = /^[0-9a-f]{40}$/u
+          const commits = [...new Set([head, base].filter((value) => value && value !== '0'.repeat(40)))]
+          if (!commits.includes(head) || !commits.every((value) => sha.test(value))) {
+            throw new Error('Validation Scope received an invalid commit SHA')
+          }
+
+          const options = { stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, GIT_LFS_SKIP_SMUDGE: '1' } }
+          const fetchEnv = {
+            ...options.env,
+            GIT_TERMINAL_PROMPT: '0',
+            GIT_CONFIG_COUNT: '1',
+            GIT_CONFIG_KEY_0: `http.${server}/.extraheader`,
+            GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`,
+          }
+
+          execFileSync('git', ['init', '--quiet'], options)
+          for (let attempt = 1; ; attempt += 1) {
+            try {
+              execFileSync('git', ['fetch', '--depth=1', '--no-tags', '--no-recurse-submodules',
+                `${server}/${repository}.git`, ...commits], { ...options, env: fetchEnv, timeout: 150_000, killSignal: 'SIGKILL' })
+              break
+            } catch (error) {
+              // Never print raw Git output or the child-process error. Either can contain credentials or annotations.
+              if (!isTransientGitFetchError(error)) {
+                throw new Error('Validation Scope git fetch failed permanently (check access and the requested SHAs)')
+              }
+              if (attempt === DEFAULT_ATTEMPTS) {
+                throw new Error(`Validation Scope git fetch 尝试 ${attempt} 次后仍失败（网络瞬断）`)
+              }
+              console.log(`[transient-retry] git fetch attempt ${attempt}/${DEFAULT_ATTEMPTS} failed (transient network error)`)
+              await sleep(DEFAULT_BASE_DELAY_MS * 2 ** (attempt - 1))
+            }
+          }
+          execFileSync('git', ['checkout', '--quiet', '--detach', head], options)
+          NODE
+      - name: Select fail-closed validation profile
+        id: profile
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          NOMI_VALIDATION_MODE: ${{ inputs.validation_mode || '' }}
+        run: node scripts/select-quality-gate-profile.mjs
+
+  contracts:
+    name: Contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VOCAB_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      ROOT_CAUSE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      # 正文侧判据（check:prior-art R27）不再读 `github.event.pull_request.body`。
+      # 那是 **push 那一刻**的正文快照：推完再把方案链接补进正文，正在跑的这轮仍判「没引用」，
+      # 只能空提交重推换一轮 40 分钟（2026-09-17 PR #804 就栽在正文比 push 晚 19 秒）。
+      # 现在正文由 scripts/lib/prBody.mjs 用 gh **现取**，所以改完正文重跑这个 job 就能变绿。
+      # 取不到正文 = 红（不是跳过）：一个拿不到证据的门岗只能报它真拿到的那个结论。
+      # 2026-11-07 起这里的 check:pr-judgement 只判推送档（--stage=push）：独立验收报告、账本 fixed 这类推送后才有的项
+      # 由 .github/workflows/pr-body.yml 的「PR Body」检查判，正文一改它自动重判，不用再为正文重跑这个 job。
+      # 正文不进命令行（外人可写的文本，进命令行就是注入通道）——脚本用 execFile 直连 gh。
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NOMI_PR_NUMBER: ${{ github.event.pull_request.number }}
+      GITHUB_EVENT_NAME: ${{ github.event_name }}
+      PRIOR_ART_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      DOOR_MAP_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
+      - name: External download cache contract
+        run: node --test scripts/ci-external-download-cache.node-test.mjs
+      - name: Static contracts, lint, and types
+        run: pnpm run test:system:contracts
+      - name: Autosync publication regression
+        run: node --test docs/fixes/docs-autosync.node-test.mjs
+      - name: Simulated shallow deploy rebuild
+        run: node scripts/site/check-shallow-site-build.mjs --if-needed
+      - name: Retired page 301 baseline check
+        run: node scripts/site/check-retired-page-redirects.mjs --if-needed
+
+  # 从 Contracts 里拆出来的并行作业：同一份门岗清单（package.json 的 gates:contracts）里最慢的一道
+  # （check:claude-hooks-real-entry，钩子真入口测试整份，约 8 分钟）单独跑，Contracts 用 --except 跳过它。
+  # 一道门都没少：profiles 里 --except / --only 成对，check:gates-chain 核对；本机 pnpm run gates 仍是全量。
+  # 它和 Contracts 一样每个 PR 必跑（没有 if / needs），也在 Quality Gate 的必过名单里。
+  contracts-hooks:
+    name: Contracts (hook entrypoints)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VOCAB_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      ROOT_CAUSE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NOMI_PR_NUMBER: ${{ github.event.pull_request.number }}
+      GITHUB_EVENT_NAME: ${{ github.event_name }}
+      PRIOR_ART_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      DOOR_MAP_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Hook entrypoint contracts
+        run: pnpm run test:system:contracts-hooks
+
+  unit:
+    name: Unit
+    needs: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    # 2026-10-09：full 档按 vitest 原生 `--shard` 分 3 片并行（实测此前单机 16.3 分钟，其中 vitest 7.6 分钟）。
+    # vitest 按文件路径哈希把测试文件无重叠无遗漏地分到各片（脚本侧证据见 PR 正文）；focused 档只有一片，照旧。
+    # 非 vitest 的 node:test 套件（agent-runtime 等）不属于 vitest 的分片，固定放在第 1 片。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.scope.outputs.unit == 'full' && '[1,2,3]' || '[1]') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          builder: 'true'
+          playwright: 'true'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium for browser integration tests
+        run: bash scripts/ci-install-chromium.sh
+        timeout-minutes: 15
+      - name: Unit tests (full lane, vitest shard)
+        if: needs.scope.outputs.unit == 'full'
+        run: pnpm run test:unit:shard --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      # 2026-11-14：vitest 第 1 片最慢（中位 12.8 分），node:test 套件（约 3 分）改跟最短的第 3 片；仍然恰好跑一次。
+      - name: Agent runtime and node:test suites (full lane, shard 3)
+        if: needs.scope.outputs.unit == 'full' && matrix.shard == 3
+        run: pnpm run test:node-suites
+      - name: Changed and related tests (fast lane)
+        if: needs.scope.outputs.unit == 'focused'
+        env:
+          NOMI_CHANGED_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || 'origin/main' }}
+          NOMI_CHANGED_HEAD: ${{ github.sha }}
+        run: pnpm run test:system:focused
+
+  # 2026-09-02 拆班：此前 smoke/journeys/canvas-full/perf 全串在这一个 job 里（实测 ~22.5 分钟，
+  # 整条 PR 轮的关键路径）。现在按风险面拆成三个并行 job：本 job 只留 smoke + journeys + canvas
+  # critical（~5 分钟），canvas full 走 canvas-acceptance 两片 matrix，perf 走 canvas-performance。
+  # 覆盖一条不少：canvas=='full' 时 full 套件本就是 critical 的超集，由 canvas-acceptance 全量跑。
+  desktop-linux:
+    name: E2E Walkthroughs (Linux)
+    needs: scope
+    if: >-
+      needs.scope.outputs.desktop == 'true' ||
+      needs.scope.outputs.journeys == 'true' ||
+      needs.scope.outputs.canvas == 'critical'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # 2026-10-09：按 4 片并行（实测此前单机串行 38.9 分钟）；2026-11-14 改 5 片，装箱数据按 11-13 的实测更新（最慢一片 20.3 → 约 15 分钟）。每片跑哪些走查、哪些普查格由
+    # scripts/lib/e2eShardPlan.mjs 按历史耗时装箱，这里不写死；每个步骤只靠 `Plan shard` 的输出决定跑不跑。
+    # 每片各自 build（~65 秒，与 Canvas Acceptance 同写法）：共享 artifact 要多一个串行上游 job，墙钟更长。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          playwright: 'true'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Plan shard
+        id: plan
+        run: node scripts/e2e-shards.mjs --shard ${{ matrix.shard }}/${{ strategy.job-total }} --github-output
+      - name: Build selected desktop surfaces once
+        run: pnpm run build
+      - name: Install Chromium for browser mechanism tests
+        run: bash scripts/ci-install-chromium.sh
+        timeout-minutes: 15
+      # 七步一律 continue-on-error + 末尾汇总（2026-09-18）。此前它们是串行 fail-fast：
+      # 第一条走查红了，后面六条根本不跑，于是**每轮 CI 只能学到一件事**——
+      # PR #804 连着三轮，每轮红的都是另一条不同的走查，三轮 ≈ 两小时只为收集三条信息。
+      # 判据不变（任一条红 = job 红，由末尾那步执行），变的只是「一次收齐几条」。
+      # 时长不涨：步数、并行度、跑的命令一个没动；红的时候反而是一轮拿到全部发现。
+      # 单步的 `if:` 保留——没选中的面照常 skipped，汇总把 skipped 与 failure 分开报。
+      - name: Browser feel mechanism
+        id: feel
+        continue-on-error: true
+        if: contains(steps.plan.outputs.units, '|feel|')
+        run: pnpm run test:feel:mechanism
+      # 弹层几何普查：格子按分片计划摊到每一片（计划里的单位是格，不是步骤）。
+      - name: Popup geometry census
+        id: census
+        continue-on-error: true
+        run: pnpm run test:popup-geometry -- --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+      - name: Electron smoke
+        id: smoke
+        continue-on-error: true
+        if: needs.scope.outputs.desktop == 'true' && contains(steps.plan.outputs.units, '|smoke|')
+        run: xvfb-run -a pnpm run test:e2e
+      - name: CI-safe user journeys
+        id: journeys
+        continue-on-error: true
+        if: needs.scope.outputs.journeys == 'true' && contains(steps.plan.outputs.units, '|journeys|')
+        run: xvfb-run -a pnpm run test:journeys
+      - name: MCP L1 handshake journey
+        id: mcp-journey
+        continue-on-error: true
+        if: needs.scope.outputs.journeys == 'true' && contains(steps.plan.outputs.units, '|mcp-journey|')
+        run: xvfb-run -a pnpm run test:mcp-journey
+      - name: MCP elicitation-first journey
+        id: mcp-elicitation
+        continue-on-error: true
+        if: needs.scope.outputs.journeys == 'true' && contains(steps.plan.outputs.units, '|mcp-elicitation|')
+        run: xvfb-run -a pnpm run test:mcp-elicitation
+      - name: Real user loopback journey gate
+        id: real-user-journeys
+        continue-on-error: true
+        if: needs.scope.outputs.journeys == 'true' && contains(steps.plan.outputs.units, '|real-user-journeys|')
+        run: xvfb-run -a pnpm run test:real-user-journeys:ci
+      # 金路径（2026-09-18 接进 CI）：Agent 拆镜 → 草稿落画布 + 分镜表 → 表里选镜 → Agent 改一镜 → 生成 → 冷重启。
+      # 它从 09-15 改成 draft_shots 起就没在任何工作流里跑过（package.json 之外零引用）——改完又是一条没人跑的走查。
+      - name: Golden path (Agent storyboard lands on canvas)
+        if: needs.scope.outputs.journeys == 'true' && contains(steps.plan.outputs.units, '|golden|')
+        run: xvfb-run -a pnpm run test:golden
+      - name: Telemetry and update reminder walkthroughs
+        if: needs.scope.outputs.disclosure_walks == 'true' && contains(steps.plan.outputs.units, '|smoke|')
+        env:
+          EVIDENCE_DIR: ${{ runner.temp }}/disclosure-walks
+        run: |
+          walks=$(node scripts/validation-policy.mjs --print-disclosure-walks)
+          test -n "$walks"
+          failed=0
+          while IFS= read -r walk; do
+            timeout 600 xvfb-run -a node "$walk" || failed=1
+          done <<< "$walks"
+          exit "$failed"
+      # The routing table owns both the walk list and the blocking subset.
+      - name: Spending path walkthroughs (blocking subset)
+        if: needs.scope.outputs.spend_walks == 'true' && contains(steps.plan.outputs.units, '|spend-walks|')
+        run: |
+          set -o pipefail
+          mkdir -p outputs/spend-walks
+          failed=0
+          while IFS= read -r walk; do
+            [ -n "$walk" ] || continue
+            name=$(basename "$walk" .walk.mjs)
+            echo "[spend-walk] $walk"
+            if ! timeout 600 xvfb-run -a node "$walk" 2>&1 | tee "outputs/spend-walks/$name.log"; then
+              failed=1
+            fi
+          done < <(node scripts/validation-policy.mjs --print-spend-walks blocking)
+          test "$failed" = 0
+      - name: Critical canvas acceptance
+        id: canvas-critical
+        continue-on-error: true
+        if: needs.scope.outputs.canvas == 'critical' && contains(steps.plan.outputs.units, '|canvas-critical|')
+        run: xvfb-run -a pnpm run test:canvas:critical
+
+      # 这一步才是 job 的结论。`continue-on-error` 只改 conclusion，不改 outcome——
+      # 所以判据读 outcome，而且必须 fail-closed：认识的三种是 success/skipped/failure，
+      # 出现第四种（cancelled 之类）一律当红，别让一个没见过的字符串变成静默放行。
+      - name: E2E chain summary
+        if: always()
+        env:
+          CHAIN_LABEL: E2E 走查链（分片 ${{ matrix.shard }}/${{ strategy.job-total }}）
+          CHAIN: >-
+            feel:${{ steps.feel.outcome }}
+            census:${{ steps.census.outcome }}
+            smoke:${{ steps.smoke.outcome }}
+            journeys:${{ steps.journeys.outcome }}
+            mcp-journey:${{ steps.mcp-journey.outcome }}
+            mcp-elicitation:${{ steps.mcp-elicitation.outcome }}
+            real-user-journeys:${{ steps.real-user-journeys.outcome }}
+            canvas-critical:${{ steps.canvas-critical.outcome }}
+        run: node scripts/summarize-e2e-chain.mjs
+
+      # 走查证据（截图 + output.jsonl）。win-gate.yml 一直有这步，本 job 却没有——
+      # 结果是 ubuntu 这边走查一红就只剩一行「✗ 某某检查」，几何类失败隔着 CI 根本判不了因
+      # （2026-08-26 实际卡在这：只知道 withinStage=false，拿不到矩形数就没法定位）。
+      - name: Upload walkthrough evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-walkthrough-evidence-${{ matrix.shard }}
+          path: |
+            artifacts/feel/**
+            evals/runs/**/screenshots/**
+            evals/runs/**/output.jsonl
+            outputs/canvas-acceptance/**
+            outputs/canvas-smoke/**
+            outputs/canvas-card-stack-20260827/**
+            ${{ runner.temp }}/disclosure-walks/**
+            tests/ux/shots/update-reminder-host/**
+            tests/system/runs/**/report.md
+            tests/system/runs/**/summary.json
+            tests/system/runs/**/*-real-user-journeys/**
+            tests/ux/shots/canvas-drag-pan-gestures/**
+            tests/ux/shots/group-ports/**
+            tests/ux/shots/react-flow-read-only/**
+            tests/ux/perf-results/canvas-*.json
+          # 分片后有的片没分到会产生证据的走查（比如只有普查），warn 会在 CI 注解里留一条无关警告。
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload spending walkthrough evidence
+        if: always() && needs.scope.outputs.spend_walks == 'true' && contains(steps.plan.outputs.units, '|spend-walks|')
+        uses: actions/upload-artifact@v7
+        with:
+          name: spend-walk-evidence
+          path: outputs/spend-walks/**
+          if-no-files-found: warn
+          retention-days: 7
+
+  # full 功能走查 13 个场景按实测耗时装箱成两片并行跑（分桶清单在 tests/ux/canvas-real-suite.mjs
+  # 的 FULL_CANVAS_SHARDS，漏分/重分/幽灵场景会让两片当场 fail-closed 抛错，场景不可能被静默漏跑）。
+  canvas-acceptance:
+    name: Canvas Acceptance (Linux)
+    needs: scope
+    if: needs.scope.outputs.canvas == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build selected desktop surfaces once
+        run: pnpm run build
+      - name: Full functional canvas acceptance
+        run: xvfb-run -a pnpm run test:canvas:acceptance -- --shard ${{ matrix.shard }}/2
+      - name: Upload walkthrough evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: canvas-acceptance-evidence-${{ matrix.shard }}
+          path: |
+            artifacts/feel/**
+            evals/runs/**/screenshots/**
+            evals/runs/**/output.jsonl
+            outputs/canvas-acceptance/**
+            outputs/canvas-smoke/**
+            outputs/canvas-card-stack-20260827/**
+            tests/system/runs/**/report.md
+            tests/system/runs/**/summary.json
+            tests/ux/shots/canvas-drag-pan-gestures/**
+            tests/ux/shots/group-ports/**
+            tests/ux/shots/react-flow-read-only/**
+            tests/ux/perf-results/canvas-*.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  # perf 预算单场景实测 ~763s，是全流水线最长的一根；独立成 job 后它只拖自己，
+  # 不再把 smoke/journeys/canvas 走查压在同一根串行棒上。预算与校准（仪器）一字未动。
+  # 2026-11-14：两个场景（门岗 / 版本宫格）彼此独立，按场景分两片并行（清单在 tests/ux/canvas-real-suite.mjs 的
+  # PERFORMANCE_CANVAS_SHARDS，漏分 / 重分让两片启动即 fail-closed）；两片都在 Quality Gate 的必过名单里（matrix 的 job 结果是整体结论）。
+  canvas-performance:
+    name: Canvas Performance (Linux)
+    needs: scope
+    if: needs.scope.outputs.performance == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build selected desktop surfaces once
+        run: pnpm run build
+      - name: Canvas performance budget
+        # 量具要窗口真在屏幕上（声明了前台）；CI 的虚拟屏上没有人在用电脑，显式放行
+        env:
+          NOMI_WALK_FOREGROUND_OK: '1'
+        run: xvfb-run -a pnpm run test:canvas:performance -- --shard ${{ matrix.shard }}/2
+      - name: Upload walkthrough evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: canvas-performance-evidence-${{ matrix.shard }}
+          path: |
+            artifacts/feel/**
+            evals/runs/**/screenshots/**
+            evals/runs/**/output.jsonl
+            outputs/canvas-acceptance/**
+            outputs/canvas-smoke/**
+            outputs/canvas-card-stack-20260827/**
+            tests/system/runs/**/report.md
+            tests/system/runs/**/summary.json
+            tests/ux/shots/canvas-drag-pan-gestures/**
+            tests/ux/shots/group-ports/**
+            tests/ux/shots/react-flow-read-only/**
+            tests/ux/perf-results/canvas-*.json
+          if-no-files-found: warn
+          retention-days: 7
+  # 核心流程冒烟（2026-09-22 用户拍板，docs/plan/2026-09-22-core-flow-smoke-three-defenses.md）：
+  # 除纯文档外每个 PR、每次 main push 都跑，分类器不许降档。两种夹具各一片：
+  # empty = 空白起点；used = 用过的项目（24 张真实卡、编组 + 空编组框、时间轴展开、Agent 面板开着、1280×800）。
+  # 场景清单唯一 owner：tests/ux/core-smoke/scenarios.mjs；夹具清单与 check 名派生自 scripts/validation-policy.mjs。
+  # 合后 delivery:verify-merged 要这两份 check 在该 merge SHA 上是 success 才发收据。
+  core-smoke:
+    name: Core Flow Smoke (${{ matrix.fixture }})
+    needs: scope
+    if: needs.scope.outputs.core_smoke == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # used 这一格**照跑、照传证据，但不阻断**（2026-09-22 用户拍板）：实测同一份代码连跑 5 次
+    # 只有 1 次全绿，三种失败都出自还没修的小窗布局问题（T-CV-19 / T-CV-20 / T-QA-21），
+    # 证据在 docs/evidence/2026-09-22-core-smoke-negative-control/。continue-on-error 只改 conclusion、
+    # 不改 outcome，所以 used 红了这格仍然亮红给人看，只是不拉垮 needs.core-smoke.result。
+    # 阻断名单的唯一 owner 是 scripts/validation-policy.mjs 的 CORE_SMOKE_BLOCKING_FIXTURES，
+    # check-quality-gate-workflow 钉死这里与它逐字一致；升阻断只改那一处。
+    continue-on-error: ${{ matrix.fixture != 'empty' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [empty, used]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build selected desktop surfaces once
+        run: pnpm run build
+      - name: Core flow smoke
+        run: xvfb-run -a pnpm run test:core-smoke -- --fixture ${{ matrix.fixture }}
+      # 画布跟手结构断言（2026-09-25 用户拍板：每个非纯文档 PR 都跑，docs/plan/2026-09-25-canvas-follow-hand.md「守住」第 1 条）。
+      # 判的是计数不是毫秒（空闲 <video> = 0、同时在播 ≤ 1、悬停离开不留播放器、打字 / 新建节点别的节点重渲 0、
+      # 叠放拖出不粘、方向键能挪），Linux 软件渲染上也判得准。它自带 76 节点真实素材画布、与冒烟夹具无关，
+      # 所以只在阻断的 empty 那一格跑、复用上面同一次构建（约 +2 分钟，不另起 runner、不重装依赖）。
+      - name: Canvas follow-hand structural
+        if: matrix.fixture == 'empty'
+        run: xvfb-run -a node tests/ux/canvas-follow-hand.perf.mjs --structural
+      - name: Upload walkthrough evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: core-smoke-evidence-${{ matrix.fixture }}
+          path: |
+            artifacts/feel/**
+            outputs/core-smoke/**
+            tests/ux/shots/node-params-and-version-pill/**
+            tests/ux/shots/canvas-drag-pan-gestures/**
+            tests/ux/shots/canvas-follow-hand/**
+          if-no-files-found: warn
+          retention-days: 7
+
+  mac-package:
+    name: Mac Package
+    needs: scope
+    if: needs.scope.outputs.package == 'true'
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          builder: 'true'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
+      - name: Build
+        run: pnpm run build
+      - name: Package macOS app
+        run: pnpm run dist:mac:dir
+      - name: Verify macOS signature
+        run: codesign --verify --deep --strict --verbose=4 release/mac-arm64/Nomi.app
+
+  # 设计实验室截图的唯一比对与录制机器（2026-10-18，docs/plan/2026-10-18-design-lab-macos-ci.md）。
+  # 固定 macos-26，不用 macos-latest：GitHub 换默认镜像时系统字体会变，整片基线跟着红。
+  # 红了把 test-results（每格 -actual/-expected/-diff）与本机身份 runner.json 打包上传，
+  # 本地 `pnpm run design-lab:accept -- --run <运行号>` 取回；工作流本身不写仓库。
+  design-lab-macos:
+    name: Design Lab (macOS)
+    needs: scope
+    if: needs.scope.outputs.visual == 'true'
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          playwright: 'true'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: bash scripts/ci-install-chromium.sh
+      - name: Design lab visual baselines
+        # 保持 1 个 worker 串行。2026-11-14 在这台 3 核机器上试过 2 个 worker：180 条从 16.9 分变成 19.8 分，另有 3 条截图等待超时假红。要更快得分到两台机器或换平台，不是同机并发。
+        run: pnpm run check:design-lab
+      - name: Upload design lab evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: design-lab-evidence
+          path: |
+            test-results/**
+            outputs/design-lab/runner.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  quality:
+    name: Quality Gate
+    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Audit CI annotations
+        id: ci-hygiene
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-annotation-hygiene.mjs
+      - name: Upload CI hygiene evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-hygiene-evidence
+          path: outputs/ci-hygiene/ci-annotations.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Require every validation surface
+        if: ${{ always() }}
+        run: |
+          test "${{ steps.ci-hygiene.outcome }}" = "success"
+          test "${{ needs.scope.result }}" = "success"
+          test "${{ needs.contracts.result }}" = "success"
+          test "${{ needs['contracts-hooks'].result }}" = "success"
+          test "${{ needs.unit.result }}" = "success"
+          # 核心冒烟：只有纯文档才允许 skipped；其余（含分类器没给出结论）一律要求 success。
+          # 非阻断的 used 带 continue-on-error，它红时 conclusion 仍是 success，
+          # 所以下面这一行实际判的是**阻断档（empty）过没过**——这正是要的语义。
+          if [ "${{ needs.scope.outputs.core_smoke }}" = "false" ]; then
+            test "${{ needs.scope.outputs.reason }}" = "docs_only"
+            test "${{ needs['core-smoke'].result }}" = "skipped"
+          else
+            test "${{ needs['core-smoke'].result }}" = "success"
+          fi
+          if [ "${{ needs.scope.outputs.desktop }}" = "true" ] || \
+             [ "${{ needs.scope.outputs.journeys }}" = "true" ] || \
+             [ "${{ needs.scope.outputs.canvas }}" = "critical" ]; then
+            test "${{ needs['desktop-linux'].result }}" = "success"
+          fi
+          if [ "${{ needs.scope.outputs.canvas }}" = "full" ]; then
+            test "${{ needs['canvas-acceptance'].result }}" = "success"
+          fi
+          if [ "${{ needs.scope.outputs.performance }}" = "true" ]; then
+            test "${{ needs['canvas-performance'].result }}" = "success"
+          fi
+          if [ "${{ needs.scope.outputs.package }}" = "true" ]; then
+            test "${{ needs['mac-package'].result }}" = "success"
+          fi
+          if [ "${{ needs.scope.outputs.visual }}" = "true" ]; then
+            test "${{ needs['design-lab-macos'].result }}" = "success"
+          fi

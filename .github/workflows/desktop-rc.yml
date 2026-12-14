@@ -1,0 +1,306 @@
+name: Desktop Release Candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Release branch or commit to validate and package
+        required: true
+        default: main
+      version:
+        description: Version without the v prefix, for example 0.20.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-rc-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+      - name: Verify workflow ref matches dispatched commit
+        env:
+          WORKFLOW_REF: ${{ inputs.ref }}
+          WORKFLOW_SHA: ${{ github.sha }}
+          TRIGGER_REF: ${{ github.ref }}
+          TRIGGER_EVENT: ${{ github.event_name }}
+        run: node scripts/verify-workflow-ref.mjs
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - id: source
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          builder: 'true'
+          playwright: 'true'
+      - run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
+      - name: Install Chromium for release validation browser tests
+        run: bash scripts/ci-install-chromium.sh
+        timeout-minutes: 15
+      - name: Validate version
+        run: node scripts/release-contract.mjs validate-version --root . --version "$RELEASE_VERSION"
+      - name: Repository gates
+        run: pnpm run gates
+      - name: Electron smoke journeys
+        run: xvfb-run -a pnpm run test:e2e
+      - name: Real user journey suite
+        run: xvfb-run -a pnpm run test:journeys
+      # 一次收齐所有 release-critical 失败，再统一修复。不要恢复成一个 set -e 长链：
+      # Clip 红了也必须继续拿到 MCP 和性能证据；这些 Electron 旅程仍然串行，避免
+      # userData/端口/临时素材互相污染。末尾 summary 才是 validate 的结论。
+      - name: Clip editing journey
+        id: clip
+        continue-on-error: true
+        timeout-minutes: 20
+        run: xvfb-run -a node tests/ux/clip-node-editing.walk.mjs
+      - name: Production MCP journey
+        id: production-mcp
+        continue-on-error: true
+        timeout-minutes: 20
+        run: xvfb-run -a node tests/ux/production-mcp-journey.e2e.mjs
+      - name: MCP journey suite
+        id: mcp-journey
+        continue-on-error: true
+        timeout-minutes: 20
+        run: xvfb-run -a pnpm run test:mcp-journey
+      - name: MCP elicitation journey
+        id: mcp-elicitation
+        continue-on-error: true
+        timeout-minutes: 20
+        run: xvfb-run -a pnpm run test:mcp-elicitation
+      - name: Canvas performance RC journey
+        id: canvas-performance
+        continue-on-error: true
+        timeout-minutes: 20
+        # 量具要窗口真在屏幕上（声明了前台）；CI 的虚拟屏上没有人在用电脑，显式放行
+        env:
+          NOMI_WALK_FOREGROUND_OK: '1'
+        run: xvfb-run -a node tests/ux/canvas-performance-benchmark.e2e.mjs rc --scale S --runs 1 --warmup 0 --scenario media-reveal,media-error,video-hover,reload-heavy
+      - name: Release-critical journey summary
+        if: always()
+        env:
+          CHAIN_LABEL: Release-critical feature journeys
+          CHAIN: >-
+            clip:${{ steps.clip.outcome }}
+            production-mcp:${{ steps.production-mcp.outcome }}
+            mcp-journey:${{ steps.mcp-journey.outcome }}
+            mcp-elicitation:${{ steps.mcp-elicitation.outcome }}
+            canvas-performance:${{ steps.canvas-performance.outcome }}
+        run: node scripts/summarize-e2e-chain.mjs
+      - name: Upload release-critical evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-critical-evidence
+          path: |
+            outputs/**
+            tests/ux/shots/**
+            evals/**
+            /tmp/nomi-*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  macos:
+    needs: validate
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          builder: 'true'
+      - run: pnpm install --frozen-lockfile --force
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
+      # 反馈回路的出厂配置（W-01）。烤进 dist-electron/intake-config.json，随 app.asar 出厂。
+      # 令牌是**发布令牌**不是密钥：它随包发出去、解包就能拿到；接收端只能写不能读/列/删。
+      - name: Build with the shipped feedback intake configured
+        env:
+          NOMI_INTAKE_ENDPOINT: ${{ secrets.NOMI_INTAKE_ENDPOINT }}
+          NOMI_INTAKE_TOKEN: ${{ secrets.NOMI_INTAKE_TOKEN }}
+        run: pnpm run build
+      - name: Package both macOS architectures without publishing
+        run: pnpm exec electron-builder --mac --publish never
+      - name: Verify the shipped feedback intake configuration
+        run: |
+          node scripts/check-packaged-intake.mjs release/mac-arm64/Nomi.app
+          node scripts/check-packaged-intake.mjs release/mac/Nomi.app
+      - name: Verify packaged MCP on Apple Silicon
+        run: node tests/ux/packaged-mcp-smoke.e2e.mjs release/mac-arm64/Nomi.app
+      # 包体审计（docs/plan/2026-09-28-release-audit.md §3 A）：大小超预算、多出一个 npm 包或语言包、
+      # 禁带文件（source map / 测试夹具 / .env / 别的平台二进制）、运行时闭包断了（装机版 Cannot find module）、
+      # ffmpeg/ffprobe 平台目标不对——任一条让本作业红（原 Verify packaged media targets 已并进来）。
+      # 放在 MCP 冒烟之后，超预算时冒烟证据照样留下；两个架构都审完再定结论，报告总会上传。
+      - name: Audit both macOS packages against their budgets
+        run: |
+          status=0
+          node scripts/audit-package.mjs release/mac-arm64/Nomi.app --installer release/Nomi-mac-arm64.dmg --installer release/Nomi-mac-arm64.zip --report release/package-audit-darwin-arm64.json || status=1
+          node scripts/audit-package.mjs release/mac/Nomi.app --installer release/Nomi-mac-x64.dmg --installer release/Nomi-mac-x64.zip --report release/package-audit-darwin-x64.json || status=1
+          exit "$status"
+      - name: Upload the macOS package audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-audit-macos
+          path: release/package-audit-*.json
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc-macos
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.blockmap
+            release/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 30
+
+  windows:
+    needs: validate
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Enable Git long paths on Windows
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          builder: 'true'
+      - run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
+      # 反馈回路的出厂配置（W-01）。烤进 dist-electron/intake-config.json，随 app.asar 出厂。
+      # 令牌是**发布令牌**不是密钥：它随包发出去、解包就能拿到；接收端只能写不能读/列/删。
+      - name: Build with the shipped feedback intake configured
+        env:
+          NOMI_INTAKE_ENDPOINT: ${{ secrets.NOMI_INTAKE_ENDPOINT }}
+          NOMI_INTAKE_TOKEN: ${{ secrets.NOMI_INTAKE_TOKEN }}
+        run: pnpm run build
+      - name: Package Windows without publishing
+        run: pnpm exec electron-builder --win nsis --x64 --publish never
+      - name: Verify the shipped feedback intake configuration
+        run: node scripts/check-packaged-intake.mjs release/win-unpacked
+      - name: Verify packaged MCP on Windows
+        run: node tests/ux/packaged-mcp-smoke.e2e.mjs release/win-unpacked/Nomi.exe
+      # 包体审计：判据同 macOS 作业那一步（原 Verify packaged media target 已并进来）。
+      - name: Audit the Windows package against its budget
+        run: node scripts/audit-package.mjs release/win-unpacked --installer release/Nomi-win-x64.exe --report release/package-audit-win32-x64.json
+      - name: Upload the Windows package audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-audit-windows
+          path: release/package-audit-*.json
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc-windows
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          retention-days: 30
+
+  # 发版硬门：Windows 安装器真装、真升级、真卸载（v0.24.0 → 本提交、本提交 → 本提交、卸载，三处用户数据都在；
+  # 设计卡 docs/plan/2026-10-29-installer-keep-user-files.md）。它红了 finalize 不跑、本次运行不是 success，
+  # desktop-release.yml 就不晋级。不等 validate：它要一个多小时，和 validate 并行；测的是同一个提交（github.sha，
+  # validate 的第一步核过 inputs.ref 就是它），自己按被测版本号另打一个安装包（工作流里加 -installer-test 后缀），
+  # 和 windows 作业上传的候选包同一份源码、同一套打包配置。
+  windows-installer:
+    uses: ./.github/workflows/win-installer.yml
+
+  finalize:
+    needs: [validate, macos, windows, windows-installer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      REPOSITORY: ${{ github.repository }}
+      RC_SHA: ${{ needs.validate.outputs.sha }}
+      RC_RUN_ID: ${{ github.run_id }}
+      RC_RUN_ATTEMPT: ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc-macos
+          path: release-rc/artifacts/macos
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc-windows
+          path: release-rc/artifacts/windows
+      - name: Validate the complete platform asset set
+        run: >-
+          node scripts/release-contract.mjs prepare-assets
+          --input release-rc/artifacts
+          --output release-rc/preflight
+          --version "$RELEASE_VERSION"
+      - name: Write immutable RC manifest after packaging
+        run: >-
+          node scripts/release-contract.mjs write-manifest
+          --output release-rc/release-manifest.json
+          --repository "$REPOSITORY"
+          --sha "$RC_SHA"
+          --version "$RELEASE_VERSION"
+          --run-id "$RC_RUN_ID"
+          --run-attempt "$RC_RUN_ATTEMPT"
+          --artifacts release-rc/artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc-metadata
+          path: release-rc/release-manifest.json
+          if-no-files-found: error
+          retention-days: 30

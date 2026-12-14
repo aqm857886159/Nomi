@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>反馈这个问题</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:oklch(0.45 0.13 250)}a:hover{color:oklch(0.38 0.13 250)}
+</style>
+</helmet>
+<div style="width: 1000px; height: 480px; box-sizing: border-box; padding: 40px; background: oklch(0.985 0.003 90); font-family: Inter, 'Noto Sans SC', sans-serif; color: oklch(0.22 0.01 80); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px;">
+
+  <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0;">
+    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80);">改前 · 现在的样子</div>
+    <img src="/_blob/fec1f4db7e46a9bad758e4164a8a1e3d" alt="现在的反馈卡" style="width: 100%; border-radius: 12px; border: 1px solid oklch(0.91 0.004 80); display: block;">
+    <p style="margin: 0; font-size: 12px; line-height: 1.6; color: oklch(0.50 0.01 80);">现在只能附「最近几轮各取开头一小段」，看不全出错那一轮。</p>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0;">
+    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80);">改后 · 只改勾选这一行</div>
+    <div style="background: oklch(1 0 0); border: 1px solid oklch(0.91 0.004 80); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px;">
+      <div style="font-size: 13px; font-weight: 600;">反馈这个问题</div>
+      <div style="font-size: 13px; line-height: 1.5;">模型验证失败：接口地址返回 404 · 01:09 · gpt-5.5</div>
+      <div style="font-size: 12px; color: oklch(0.50 0.01 80);">附带 日志 · 模型目录 · 工具轨迹 <a href="#view" style="text-decoration: none;">查看</a></div>
+      <label style="display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.5;">
+        <input type="checkbox" style="margin: 2px 0 0 0; width: 14px; height: 14px; flex: none;">
+        <span style="display: flex; flex-direction: column; gap: 2px;"><span>附上这次对话</span><span style="color: oklch(0.50 0.01 80);">上传前在本机去掉 Key、邮箱、手机号；不附图片、视频和文件</span></span>
+      </label>
+      <input type="text" placeholder="补一句（可不填）" aria-label="补一句" style="height: 34px; border-radius: 8px; border: 1px solid oklch(0.91 0.004 80); padding: 0 12px; font: 400 12px Inter, 'Noto Sans SC', sans-serif;">
+      <div>
+        <button type="button" style="height: 30px; padding: 0 14px; border-radius: 8px; border: 0; background: oklch(0.22 0.01 80); color: oklch(1 0 0); font: 500 12px Inter, 'Noto Sans SC', sans-serif;">发送</button>
+      </div>
+    </div>
+    <p style="margin: 0; font-size: 12px; line-height: 1.6; color: oklch(0.50 0.01 80);">默认不勾，不管设置里的「Agent 对话内容」开没开：这是用户主动报一次问题，单独问。勾了只附出错这一次的对话。English: “Include this conversation” / “Keys, emails and phone numbers are removed on this computer first; no images, video or files”.</p>
+  </section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-01-frame-reference-mode-switch",
+  "problem_type": "Explicit model-mode choice cannot transfer the roles of existing inputs",
+  "symptom": "Seedance 2.5 frame inputs stay labeled as frames after selecting omni; reference mentions are rejected.",
+  "direct_cause": "The mode gesture wrote only a preference while the resolver and mention admission kept reading explicit frame edges.",
+  "class_root": "The menu tested the graph before a role-changing gesture, and did not own an atomic transition of the preference and frame edges.",
+  "affected_population": [
+    "Video archetypes supporting frame and reference modes on canvases with explicit frame edges."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/nodes/controls/frameReferenceMode.ts",
+    "src/workbench/generationCanvas/store/canvasFrameReferenceMode.ts",
+    "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+    "src/workbench/generationCanvas/nodes/controls/modeMenuModel.ts",
+    "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
+    "src/workbench/generationCanvas/store/canvasGraphActions.ts",
+    "src/workbench/generationCanvas/events/canvasWriteBoundary.ts",
+    "src/i18n/locales/generationCommon.ts",
+    "src/workbench/generationCanvas/events/canvasEventReducer.ts"
+  ],
+  "entry_points": [
+    "Video composer mode selection",
+    "Current-reference mention and catalog task assembly"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Mode choice, reference edge roles and canvas undo are application-owned contracts.",
+  "invariants": [
+    "An explicit lossless conversion preserves node identities and ordered images through selection, mention, send, undo and reopen.",
+    "Incompatible inputs leave the entire editing document intact."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/nodes/controls/frameReferenceMode.ts",
+    "tests": [
+      "src/workbench/generationCanvas/store/canvasFrameReferenceMode.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2026-12-31",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "symbol": "buildModeSwitchMeta"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/quickActions/deriveFromNode.ts",
+      "symbol": "buildModeSwitchMeta"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "The composer changes existing inputs while the layer split shortcut prepares a newly created node; both share the same human preference writer."
+  },
+  "generality_proof": "The transition reads declared input slots and evaluates the new graph with the same mode resolver used to send a task, without checking a vendor or model name.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/frameReferenceMode.ts",
+      "symbol": "frameReferenceMode",
+      "responsibility": "Decide whether explicit image frame edges can be converted losslessly and preserve their semantic order."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasFrameReferenceMode.ts",
+      "symbol": "createFrameReferenceModeAction",
+      "responsibility": "Commit the accepted edge roles and node preference as one reversible canvas gesture."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "entry_point": "handleModeSwitch",
+      "disposition": "enforced",
+      "evidence": "Existing video composer mode selection uses the transition before committing its preference."
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/canvasReferenceConnection.ts",
+      "entry_point": "resolveMentionReference",
+      "disposition": "not-affected",
+      "evidence": "A mention itself must continue protecting real frame edges; accepted manual conversions leave ordinary reference edges for this existing path."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any graph whose explicitly wired frame semantics survive a switch suffers the same disagreement.",
+    "same_class_scan": [
+      "Scanned useNodeMentionSource, modeMenuModel, buildModeSwitchMeta, firstFrameTaggedSlot, resolveGenerationReferences and frame-specific graph fixtures.",
+      "The nine-state test selected first/last from generic references, while the mention fixture started in omni. Neither crossed persisted explicit frame roles through menu, picker and transport."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/nodes/controls/frameReferenceMode.ts",
+    "invariant": "Mode selection plans the same edge roles the store writes and the slot and request readers consume.",
+    "failure_mode": "An incompatible conversion leaves the mode and graph intact and the user can close the menu.",
+    "exception_policy": "none",
+    "strategy": "Evaluate capacity using the shared archetype resolver after converting roles and commit the accepted change as one edit.",
+    "artifacts": [
+      "src/workbench/generationCanvas/nodes/controls/frameReferenceMode.ts",
+      "src/workbench/generationCanvas/store/canvasFrameReferenceMode.ts",
+      "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "src/workbench/generationCanvas/nodes/controls/modeMenuModel.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/store/canvasFrameReferenceMode.test.ts",
+    "tests/ux/frame-reference-mode.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/store/canvasFrameReferenceMode.test.ts",
+    "tests/ux/frame-reference-mode.walk.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Existing slot, mention, and transport readers remain the sole consumers of committed graph state."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "All affected rules, gestures and persistence belong to Nomi.",
+    "exit_criteria": []
+  },
+  "migration": "Opening a stored project performs no conversion. Only the explicit mode gesture changes existing edge roles.",
+  "residual_risks": [
+    "The isolated APIMart walk records wire bytes at a local fixture. Real upstream generation and billing are not exercised."
+  ]
+}

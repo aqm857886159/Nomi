@@ -1,0 +1,180 @@
+{
+  "slug": "nano-banana-2",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/ZizheRuan/awesome-nanobanana2",
+    "count": null,
+    "license": "Apache-2.0",
+    "name": "ZizheRuan/awesome-nanobanana2"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Nano Banana 2",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Nano Banana 2 实测",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Nano Banana 2\" review OR showcase",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome nano banana 2",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV13yP5zWEMT",
+      "author": "秋芝2046",
+      "authorIsMaker": false,
+      "readBack": "又变强了！Nano Banana 2究极强大玩法～【免费渠道合集】",
+      "usesModelEvidence": "又变强了！Nano Banana 2究极强大玩法",
+      "publishedAt": "2026-03-02",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 363716,
+        "likes": 6079
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=5tt0ZEGRK58",
+      "author": "AI2Play",
+      "authorIsMaker": false,
+      "readBack": "Nano Banana 2 in Google Flow: Full Tutorial for Beginners",
+      "usesModelEvidence": "Nano Banana 2 in Google Flow: Full Tutorial for Beginners",
+      "publishedAt": "2026-03-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 155957,
+        "likes": 2994
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1aJAjzsE4j",
+      "author": "阿绿学姐",
+      "authorIsMaker": false,
+      "readBack": "【准确+省钱】Nano Banana 2 专业实用技巧",
+      "usesModelEvidence": "【准确+省钱】Nano Banana 2 专业实用技巧",
+      "publishedAt": "2026-03-20",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 131922,
+        "likes": 2824
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=ZPAjfp_j4HM",
+      "author": "Dan Kieft",
+      "authorIsMaker": false,
+      "readBack": "How To Use Nano Banana 2 Better Than 99% of People",
+      "usesModelEvidence": "How To Use Nano Banana 2 Better Than 99% of People",
+      "publishedAt": "2026-03-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 93672,
+        "likes": null
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1tHA2zvEMB",
+      "author": "神烦老狗",
+      "authorIsMaker": false,
+      "readBack": "「首发实测」谷歌又变天了！Nano Banana 2首测：它学会了先思考，再画图？",
+      "usesModelEvidence": "Nano Banana 2首测：它学会了先思考，再画图？",
+      "publishedAt": "2026-02-27",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 60989,
+        "likes": 1191
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=seTDT8Rxryc",
+      "author": "Tech With Tim",
+      "authorIsMaker": false,
+      "readBack": "Claude Code + Nano Banana 2 = This Changes Everything",
+      "usesModelEvidence": "Claude Code + Nano Banana 2 = This Changes Everything",
+      "publishedAt": "2026-05-03",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 58064,
+        "likes": 738
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=nikIxHM_AQY",
+      "author": "Teacher's Tech",
+      "authorIsMaker": false,
+      "readBack": "The New Gemini Image Generator is Insane (Nano Banana 2)",
+      "usesModelEvidence": "The New Gemini Image Generator is Insane (Nano Banana 2)",
+      "publishedAt": "2026-02-27",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 26622,
+        "likes": 410
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=nhaO6wPcYQY",
+      "author": "AI Master",
+      "authorIsMaker": false,
+      "readBack": "NEW Nano Banana 2 Update EXPLAINED: How to Use Google's Fastest AI Image Model",
+      "usesModelEvidence": "NEW Nano Banana 2 Update EXPLAINED",
+      "publishedAt": "2026-03-02",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 23518,
+        "likes": 407
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/alex_prompter/status/1994226363692171267",
+      "author": "Alex Prompter (@alex_prompter)",
+      "authorIsMaker": false,
+      "readBack": "nano banana prompt: { \"subject\": { \"description\": \"A young woman sitting on yoga mat, wiping sweat with towel, holding water bottle\", \"mirror_rules\": \"N/A - direct gym photo\", \"age\": \"late 20s\", \"expression\": \"accomplished, slight breathlessness, confident…",
+      "publishedAt": "2025-11-28",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in ZizheRuan/awesome-nanobanana2 (nano-banana-2 showcase): nano banana prompt: { \"subject\": { \"description\": \"A young woman sitting on yoga mat, wiping sweat with towel, holding w",
+      "via": {
+        "name": "ZizheRuan/awesome-nanobanana2",
+        "url": "https://github.com/ZizheRuan/awesome-nanobanana2"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/VibeMarketer_/status/1993757724564189225",
+      "author": "J.B. (@VibeMarketer_)",
+      "authorIsMaker": false,
+      "readBack": "nano banana pro prompt: Recreate this ad concept using my product instead of theirs. Keep the same mood, lighting, composition, and overall vibe. Remove all competitor branding. Replace the product with the one from my uploaded image and adapt all background elements, props,…",
+      "publishedAt": "2025-11-26",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in ZizheRuan/awesome-nanobanana2 (nano-banana-2 showcase): nano banana pro prompt: Recreate this ad concept using my product instead of theirs. Keep the same mood, lighting, compo",
+      "via": {
+        "name": "ZizheRuan/awesome-nanobanana2",
+        "url": "https://github.com/ZizheRuan/awesome-nanobanana2"
+      }
+    }
+  ]
+}

@@ -1,0 +1,450 @@
+import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+// 核心流程冒烟（2026-09-22 用户拍板，docs/plan/2026-09-22-core-flow-smoke-three-defenses.md）：
+// **除了纯文档，一律跑**，两种夹具各一遍。它不跟任何路径模式挂钩——09-22 那次回归坏在共享的 CSS 开关上，
+// 画布套件因为「没改到 generationCanvas」被分类器跳过，核心流程三件事全坏、CI 全绿。
+// 夹具清单的唯一 owner 在这里（CI matrix、合后收据要的 check 名都从它派生，check-quality-gate-workflow 钉死）。
+export const CORE_SMOKE_FIXTURES = Object.freeze(['empty', 'used'])
+// 阻断门只有 empty（2026-09-22 用户拍板）。used 照跑、照传证据，但**不判**：
+// 实测同一份代码连跑 5 次只有 1 次全绿，三种失败都出自还没修的小窗布局问题
+// （批量栏压住缩放条 / 托盘贴边被 clamp / toast 盖住弹窗钮），
+// 证据见 docs/evidence/2026-09-22-core-smoke-negative-control/。把一条 5 次绿 1 次的检查
+// 装成必过门 + 合后收据的 success-only，等于把假红制度化，这正是本防线要根除的东西。
+// **升阻断的条件**：那三条布局 bug 修完，且 used 连跑 5 次全绿——届时把 'used' 加进下面这行即可，
+// CI 的 continue-on-error 与合后收据都从它派生，不必再改别处。
+export const CORE_SMOKE_BLOCKING_FIXTURES = Object.freeze(['empty'])
+export const CORE_SMOKE_ADVISORY_FIXTURES = Object.freeze(CORE_SMOKE_FIXTURES.filter((f) => !CORE_SMOKE_BLOCKING_FIXTURES.includes(f)))
+export const coreSmokeCheckName = (fixture) => `Core Flow Smoke (${fixture})`
+export const CORE_SMOKE_CHECK_NAMES = Object.freeze(CORE_SMOKE_FIXTURES.map(coreSmokeCheckName))
+export const CORE_SMOKE_BLOCKING_CHECK_NAMES = Object.freeze(CORE_SMOKE_BLOCKING_FIXTURES.map(coreSmokeCheckName))
+export const CORE_SMOKE_ADVISORY_CHECK_NAMES = Object.freeze(CORE_SMOKE_ADVISORY_FIXTURES.map(coreSmokeCheckName))
+
+const FULL_POLICY = Object.freeze({
+  coreSmoke: true,
+  unit: 'full',
+  desktop: true,
+  journeys: true,
+  spendWalks: true,
+  disclosureWalks: true,
+  canvas: 'full',
+  performance: true,
+  package: true,
+  visual: true,
+})
+
+// Validation infrastructure changes exercise the gate itself. They still run
+// the full functional lanes, but performance and packaging are separate risk
+// surfaces and must not turn runner variance into an unrelated merge blocker.
+const VALIDATION_INFRASTRUCTURE_POLICY = Object.freeze({
+  coreSmoke: true,
+  unit: 'full',
+  desktop: true,
+  journeys: true,
+  spendWalks: false,
+  disclosureWalks: false,
+  canvas: 'full',
+  performance: false,
+  package: false,
+  visual: false,
+})
+
+const VALIDATION_INFRASTRUCTURE_PATTERNS = [
+  /^\.github\/(?:actions|workflows)\//,
+  /^scripts\/(?:validation-policy|select-quality-gate-profile|check-quality-gate-workflow|real-user-test-gates|test-system|test-focused|check-test-waits|git-delivery|canvas-performance-verdict|eval-journey|check-board-parity|check-error-registries|.*walkthrough)(?:\.|$)/,
+  /^tests\/system(?:\/|$)/,
+  // 核心冒烟的清单 / 夹具 / 跑法：改它等于改每个 PR 都要过的那道闸。
+  /^tests\/ux\/core-smoke\//,
+  /^tests\/ux\/(?:canvas-real-suite|canvas-performance-(?:benchmark|verdict))(?:\.|$)/,
+  // 走查的**共享 harness**（下划线前缀那一族：_launchApp / _assert / _canvasHit / _feel …）。
+  // 它们是所有 Electron 走查的启动器、断言库和命中判据——改一行等于改全部走查的地基，
+  // 可此前没有任何 pattern 认领它们，会被判成 isolated_change 走 focused（2026-09-12 补，
+  // 判据与先红后绿的证据见 scripts/run-gates-tests.node-test.mjs）。下划线前缀是判据的一部分：
+  // 具名走查脚本（tests/ux/smoke.e2e.mjs 等）只是单个场景，不该把整台机器拖进全量。
+  /^tests\/ux\/_[^/]+\.(?:mjs|cjs|js|ts|mts)$/,
+  /^(?:eslint|playwright|vitest)\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
+]
+
+// 纯文档判据（docs_only）的唯一 owner。docs/ 与 marketing/ 是整棵子树；根目录另有三族
+// 不进桌面端打包产物、也不需要起 Electron 核心冒烟的文件：README*（含 README.zh-CN.md）、
+// 以及根目录的 AGENTS.md / CLAUDE.md。注意：它们仍会被多条单测直接读取以核对公开口径与契约
+//（如 nomiMcpProductionRuns.test.ts 读 README.md / docs/guide/capability-core-cli-mcp.md /
+// docs/integrate-with-your-agent.md、telemetryClaims.test.ts 读 README*.md、
+// gen-agents-md.node-test.mjs 读 CLAUDE.md），因此 docs_only 仍保留 unit: 'focused'，
+// 由 scripts/test-focused.mjs 按字面仓库相对路径选中读这些文档的单测。
+// 后两个此前不在名单里，于是「只改一份 Agent 说明」的 PR 被判成 isolated_change 而不是 docs_only，
+// 两格核心冒烟在纯文档 diff 上照跑（2026-09-22 #843 实测）。**只认根目录**：src/**/CLAUDE.md
+// 那二十来份贴着代码住，继续走 fail-safe 的常规判定，不在本条放宽范围内。
+// 根目录其余 .md（CHANGELOG / CLA / Design / CODEX-REPORT / MARKET-RESEARCH）性质相同但
+// 本次不放宽——漏判只是多跑一遍冒烟（安全方向），加进来才需要逐个论证没有门岗挂着它们。
+const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUDE\.md$)/
+
+// 认得出的路径（2026-10-02，复盘 fixes 行 52、133：新路径悄悄落进「孤立改动 → focused」而漏跑该跑的档）。
+// 默认值反过来：**认不出的路径一律跑全量**，再按事故顺序逐个加性质测试；认得出 = 下面这几类里的某一类。
+// 往这里加一类之前先问「这类路径的改动真的只会影响同目录 sibling 测试吗」，不确定就别加。
+const RECOGNIZED_ROOT_PATTERNS = [
+  /^(?:src|electron|scripts|tests|evals|skills|agent-skills|public|assets|infra|worker|workers|experiments|artifacts|\.claude|\.agents|\.codex|\.superpowers|\.design-sync)\//,
+  /^(?:index|design-lab|director-lab)\.html$/,
+  /^[^/]+\.md$/,
+  /^(?:LICENSE|\.gitignore|\.gitattributes|\.prettierignore|\.prettierrc\.json|\.mcp\.json)$/,
+]
+
+const PACKAGE_PATTERNS = [
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmrc)$/,
+  /^electron-builder(?:\.[^/]+)?\.(?:cjs|js|json|ya?ml)$/,
+  /^vite\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
+  /^tsconfig[^/]*\.json$/,
+  /^electron\/(?:main|preload|runtimePaths|mainProcessLifecycle)\.(?:ts|tsx|js|mjs|cjs)$/,
+  /^scripts\/(?:electron-install-identity|release-contract)(?:\.|$)/,
+  // The packaged MCP smoke (dist:mac:dir) asserts the packaged server's behaviour and tool
+  // surface. The truth sources of that surface — capability-core (catalog/collapse/stdio
+  // server/launcher) and the harness tool-surface manifest — must select the package lane on
+  // the PR path, or a surface change rides the fast path green and burns the next main push
+  // (2026-09-02: surface-16-collapse escaped exactly this way; see docs/fixes/
+  // 2026-09-02-packaged-mcp-smoke-stale-catalog-anchor.root-cause.json).
+  /^electron\/capabilityCore\//,
+  /^electron\/shared\/agentCapabilities\/(?:verbDeclarations\.ts$|verbs\/)/,
+  // The smoke instrument itself: editing the packaged smoke must re-run the packaged smoke
+  // (same rule as PERFORMANCE_INSTRUMENT_PATTERNS — instrument edits re-run the instrument).
+  /^tests\/ux\/packaged-mcp-smoke/,
+]
+
+const JOURNEY_PATTERNS = [
+  /^(?:tests\/agent-runtime|evals\/model-integration)(?:\/|$)/,
+  /^skills\/model-integration(?:\/|$)/,
+  // The resident Agent shell is the shared UI entry point for real user journeys;
+  // keep this boundary explicit instead of relying on the filename's `Agent` token.
+  /^src\/workbench\/ai\/ProjectAgentResidentShell\.(?:ts|tsx)$/i,
+  // Two Agent-panel walks registered in REAL_USER_TEST_MANIFEST on 2026-09-24, and the display owners
+  // they guard: `resident/` decides which pending call is a timeline plan (a hand-copied tool-name
+  // list there rotted for ten days after the 2026-09-14 verb rename), `skillDisplay.ts` owns a
+  // skill's on-screen name. Neither path name carries the `agent`/`model` token matched below.
+  /^src\/workbench\/ai\/resident\//,
+  /^src\/workbench\/skillLibrary\/skillDisplay\.ts$/,
+  /^tests\/ux\/agent-(?:real-user-conversation|transcript-merge)\.walk\.mjs$/,
+  /^electron\/(?:ai|catalog|comfyui|providerAdapter|vendor)(?:\/|$)/,
+  /^electron\/runtime(?:\.|\/)/,
+  /^src\/.*(?:agent|bridge|credential|model|provider|catalog|comfyui|network|security|generationCanvas\/runner).*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i,
+  /^electron\/capabilityCore\/mcp.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i,
+  /^tests\/ux\/mcp-(?:l1-handshake|journey).*\.(?:mjs|js|ts)$/i,
+  /^tests\/ux\/(?:resident-composer-receipt-fix|storyboard-agent-canonical-patch|production-mcp-journey|golden-path)\.(?:e2e\.)?mjs$/i,
+]
+
+// Paid-path safety walks are loopback/Electron walks (the *.paid.mjs files are
+// deliberately excluded). Keep this registration beside the policy data so a
+// change to a spending surface selects the same Linux journey lane that runs
+// these checks in quality-gate.yml.
+const ROUTING_URL = new URL('../docs/engineering/test-routing.json', import.meta.url)
+const ROUTING = JSON.parse(fs.readFileSync(ROUTING_URL, 'utf8'))
+const SPEND_EVIDENCE = ROUTING.categories.spend.evidence.find((entry) => entry.id === 'spend-walks')
+if (!SPEND_EVIDENCE?.walks?.length) throw new Error('test-routing.json must define spend-walks')
+export const SPEND_WALKS = Object.freeze(SPEND_EVIDENCE.walks.map((walk) => Object.freeze({ ...walk })))
+export const SPEND_WALK_FILES = Object.freeze(SPEND_WALKS.map((walk) => walk.path))
+export const SPEND_BLOCKING_WALKS = Object.freeze(SPEND_WALKS.filter((walk) => walk.blocking))
+function walkSourceMatcher(category) {
+  const rules = ROUTING.pathRules.filter((rule) => rule.category === category).map((rule) => ({
+    pattern: new RegExp(rule.pattern, 'i'),
+    scope: rule.scope ? new RegExp(rule.scope, 'i') : null,
+  }))
+  return (path) => rules.some(({ pattern, scope }) => (!scope || scope.test(path)) && pattern.test(path))
+}
+const matchesSpend = walkSourceMatcher('spend')
+const matchesDisclosure = walkSourceMatcher('disclosure')
+const disclosure = ROUTING.categories.disclosure.evidence.find((entry) => entry.id === 'disclosure-walks')
+const disclosurePaths = disclosure.walks.filter((walk) => walk.blocking).map((walk) => walk.path)
+if (!disclosurePaths.length) throw new Error('test-routing.json must define blocking disclosure-walks')
+
+export function isSpendSourcePath(path) {
+  return matchesSpend(normalizePath(path))
+}
+export const SPEND_WALK_PATHS = new Set(SPEND_WALK_FILES)
+
+// 视觉道（2026-10-18）：设计实验室截图在 CI 的 macOS 机器上比对（Design Lab (macOS)）。
+// 实验室舞台挂的是生产组件，src/ 下任何文件（含 .ts 的布局 / 文案 / store）都可能改变一格的样子，
+// 所以按整个 src/ 认领，不去猜哪些 .ts「不影响外观」；再加上实验室自己的页面、注册表、基线与门岗。
+// 视觉门岗自己的文件也在这里，并且在「验证基础设施跳过」之前判（同 PERFORMANCE_INSTRUMENT）：
+// 改门岗的 PR 必须真的跑一次门岗。
+const VISUAL_PATTERNS = [
+  /^src\//,
+  /^(?:tailwind\.config\.ts|postcss\.config\.js|design-lab\.html)$/,
+  /^tests\/ux\/design-lab\//,
+  /^scripts\/(?:check-design-lab|design-lab-accept)\.mjs$/,
+]
+
+// 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。
+export const SITE_REBUILD_PATTERNS = Object.freeze([
+  /^marketing(?:-docs)?\//,
+  /^scripts\/(?:site|marketing|covers|seo)\//,
+  /^scripts\/(?:build-marketing-(?:docs|site|sitemap)|check-site[^/]*)(?:\.|$)/,
+  /^skills\//,
+  /^docs\/release-notes\//,
+  /^electron\/(?:catalog|promptLibrary)\//,
+  /^electron\/agentLane\/laneSkillCatalog\.mts$/,
+  /^electron\/shared\/modelArchetypes\//,
+  /^src\/config\/model(?:Identity|OptionMappers)\.ts$/,
+  /^public\//,
+  /^worker\//,
+  /^(?:wrangler\.json|package\.json|pnpm-lock\.yaml)$/,
+  /^\.github\/workflows\/(?:site-data-sync|quality-gate)\.yml$/,
+  /^scripts\/validation-policy(?:\.|$)/,
+])
+
+export function shouldRunSiteDeployRebuild(changedFiles, options = {}) {
+  const files = normalizeEntries(changedFiles)
+  const eventName = options.eventName || 'pull_request'
+  const requestedMode = options.requestedMode || ''
+  if (requestedMode === 'full' || eventName === 'workflow_dispatch' || files.length === 0) return true
+  if (files.some(({ path }) => matchesAny(path, SITE_REBUILD_PATTERNS))) return true
+  const policy = classifyValidationPolicy(files, options)
+  if (policy.failClosed && !files.every(({ path }) => matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS))) return true
+  return false
+}
+
+const DESKTOP_PATTERNS = [/^src\/desktop\/bridge\.(?:ts|tsx|js|jsx)$/]
+
+// 「谁决定画布上显示什么」——改它们等于改画布上用户看得见的状态，必须跑 full 画布验收
+// （canvas-landing / canvas-reconcile / batch-production 只在 full 档里）。
+// 来历：#934 改了制作镜头占位的状态判定、#940 / #937 也碰了这一类，只拿到 critical，
+// S5 回归就这样进了 main（画布显示归属那次回归）。清单对着 docs/engineering/concept-owners/ 里
+// 画布显示相关概念的 owner 与写口列的（production.shot-phase / shot-jobs / shot-generation-ownership /
+// run-stop-reason / run-lifecycle-settle / node-run-record），再加画布子树里产出显示的目录。
+// generationCanvas 的每个子目录必须在 scripts/validation-policy.node-test.mjs 里表态
+// （产出显示 → 这里；只管手势 / 样式 → critical），新目录没表态测试就红——
+// 不再靠「想起来再补一个文件名」。
+const CANVAS_DISPLAY_OWNER_PATTERNS = [
+  // 主进程 / 共享层：一镜的阶段、批次成员、认领、停下原因、节点状态
+  /^electron\/shared\/(?:productionShot[^/]*|productionRunStop|decideShotClaim|generationShotEnvelope)(?:\.|$)/,
+  /^electron\/shared\/canvas\//,
+  // 主进程画布落地投影与 Run 状态机（谁写节点运行记录、谁收尾）
+  /^electron\/productionRun\/(?:canvasLandingHost|canvasShotClaim|multiShotCanvasLanding|productionRunCanvasLandingReducer|productionRunLifecycle|productionRunState|productionRunReducer|productionRunProjections|batchScheduleDerivation|batchSchedulerKick|multiShotBatchScheduler)(?:\.|$)/,
+  // 渲染层：落地投影写入点与制作侧的镜头认领 / 动作
+  /^src\/workbench\/capability\/multiShotCanvasLanding(?:\.|$)/,
+  /^src\/workbench\/production\/(?:ProductionCanvasLandingHost|productionCanvasLandingStore|productionShotOwnership|productionShotActions|reportDetachedShotNodes|watchDeletedProductionNodes)(?:\.|$)/,
+  // 画布子树里产出显示的目录（reactFlow 另有自己的 full 规则）
+  /^src\/workbench\/generationCanvas\/(?:nodes|spend|store|runner|model|agent|events|adapters|quickActions)\//,
+  /^src\/workbench\/generationCanvas\/[^/]+\.(?:ts|tsx)$/,
+]
+
+const CANVAS_PATTERNS = [
+  ...CANVAS_DISPLAY_OWNER_PATTERNS,
+  /^src\/workbench\/generationCanvas(?:\/|$)/,
+  /^src\/workbench\/settings\/CanvasGestureSection\.tsx$/,
+  /^src\/utils\/canvasGesturePreference(?:\.test)?\.ts$/,
+  /^tests\/ux\/.*(?:canvas|react-flow|group-(?:ports|baseline|reference)|selection-toolbar).*(?:\.mjs|\.js|\.ts)$/,
+]
+
+const FULL_CANVAS_PATTERNS = [
+  ...CANVAS_DISPLAY_OWNER_PATTERNS,
+  /^src\/workbench\/generationCanvas\/reactFlow(?:\/|$)/,
+  /^tests\/ux\/(?:canvas-real-suite|react-flow|canvas-drag-pan|group-ports|canvas-shortcuts|canvas-node-context|canvas-context-menu|canvas-batch|canvas-magnetic-handle|canvas-open-fit|selection-toolbar|group-baseline|group-reference).*/,
+]
+
+const PERFORMANCE_PATTERNS = [
+  /^src\/workbench\/generationCanvas\/reactFlow(?:\/|$)/,
+  /^src\/workbench\/generationCanvas\/nodes\/(?:DeferredNodeMedia|deferredNodeMediaQueue|renderRegistry|BaseGenerationNode|ClipNode(?:Preview)?|NodeVideoPlaybackGuard|useNodeVideoHoverPreview|nodeSizing|versionCards)(?:\.|\/)/,
+  /^tests\/ux\/(?:canvas-performance|fixtures\/canvas-performance).*/,
+  // 真实素材登记表与它的执行层（R13「四件真实」第④件，2026-09-14）。改登记表 = 改这条 lane 的输入：
+  // 素材换一份、覆盖面动一类，画布与性能两条腿量到的东西就变了，必须当场重量一次，不能等下一个 PR。
+  /^tests\/ux\/real-media-fixtures(?:\.|$)/,
+  /^tests\/ux\/fixtures\/realMedia\.mjs$/,
+]
+
+// Files that define the performance gate's own instrument: the benchmark that
+// holds PERFORMANCE_BUDGETS and the platform calibration, the verdict applier,
+// and this policy (which decides whether the perf lane runs at all). Editing the
+// instrument must re-run the instrument on main code so a budget/calibration
+// change is validated against a known baseline before it can merge — otherwise a
+// mis-tuned ceiling ships unverified. These override the general validation-
+// infrastructure carve-out (which normally suppresses the perf lane to keep
+// runner variance from blocking unrelated infra changes).
+const PERFORMANCE_INSTRUMENT_PATTERNS = [
+  /^tests\/ux\/canvas-performance-benchmark(?:\.|$)/,
+  /^scripts\/(?:canvas-performance-verdict|validation-policy)(?:\.|$)/,
+]
+
+function normalizePath(file) {
+  return String(file || '')
+    .replaceAll('\\', '/')
+    .replace(/^\.\//, '')
+}
+
+function normalizeEntries(changedFiles) {
+  return changedFiles.map((entry) =>
+    typeof entry === 'string'
+      ? { status: 'M', path: normalizePath(entry) }
+      : { status: String(entry.status || 'M'), path: normalizePath(entry.path) },
+  )
+}
+
+function matchesAny(path, patterns) {
+  return patterns.some((pattern) => pattern.test(path))
+}
+
+// 每条 lane 只许往上抬、不许被后面的文件压回去：分档是「整个 diff 里风险最高的那个文件」决定的，
+// 与文件在 diff 里的先后无关。canvas 是唯一的多档 lane（none < critical < full），
+// 2026-09-22 之前它是直接赋值——reactFlow/ 文件先抬到 full，排在后面的普通画布文件又把它写回 critical，
+// PR #833（改了 reactFlow 把手层级）因此跳过了 Canvas Acceptance，回归在 main 上才被下一个 PR 撞出来。
+const CANVAS_LEVELS = Object.freeze(['none', 'critical', 'full'])
+
+function raiseCanvas(policy, level) {
+  if (CANVAS_LEVELS.indexOf(level) > CANVAS_LEVELS.indexOf(policy.canvas)) policy.canvas = level
+}
+
+function failClosed(files, reason, { release = false } = {}) {
+  return {
+    ...FULL_POLICY,
+    release,
+    failClosed: true,
+    reason,
+    reasons: [reason],
+    files,
+  }
+}
+
+export function classifyValidationPolicy(changedFiles, options = {}) {
+  const files = normalizeEntries(changedFiles)
+  const eventName = options.eventName || 'pull_request'
+  const requestedMode = options.requestedMode || ''
+
+  if (requestedMode === 'full') return failClosed(files, 'explicit_full_validation', { release: true })
+  if (eventName === 'workflow_dispatch') {
+    return failClosed(files, 'workflow_dispatch_release_boundary', { release: true })
+  }
+  if (files.length === 0) return failClosed(files, 'empty_diff_fail_closed')
+  // Prove the whole diff is documentation before exempting deletion uncertainty.
+  // Image extensions alone cannot distinguish docs from shipped/test assets;
+  // renames retain fail-closed because an entry may omit the source path.
+  const docsOnly = files.every(({ path, status }) =>
+    /^(?:A|M|D)$/.test(status) && DOCS_ONLY_PATTERN.test(path),
+  )
+  const validationInfrastructure = files.filter((entry) =>
+    matchesAny(entry.path, VALIDATION_INFRASTRUCTURE_PATTERNS),
+  )
+  const ambiguousStructuralChange = files.find(
+    (entry) =>
+      (entry.status.startsWith('D') || entry.status.startsWith('R')) &&
+      !docsOnly &&
+      !matchesAny(entry.path, VALIDATION_INFRASTRUCTURE_PATTERNS),
+  )
+  if (ambiguousStructuralChange) {
+    return failClosed(files, 'deletion_or_rename_fail_closed')
+  }
+  if (!docsOnly) {
+    const unrecognized = files.find((entry) =>
+      !DOCS_ONLY_PATTERN.test(entry.path)
+      && !matchesAny(entry.path, RECOGNIZED_ROOT_PATTERNS)
+      && !matchesAny(entry.path, VALIDATION_INFRASTRUCTURE_PATTERNS)
+      && !matchesAny(entry.path, PACKAGE_PATTERNS))
+    if (unrecognized) return failClosed(files, `unrecognized_path_fail_closed:${unrecognized.path}`)
+  }
+  const policy = validationInfrastructure.length > 0
+    ? {
+        ...VALIDATION_INFRASTRUCTURE_POLICY,
+        release: false,
+        failClosed: true,
+        reason: `validation_infrastructure:${validationInfrastructure[0].path}`,
+        reasons: [`validation_infrastructure:${validationInfrastructure[0].path}`],
+        files,
+      }
+    : {
+        coreSmoke: !docsOnly,
+        unit: 'focused',
+        desktop: false,
+        journeys: false,
+        spendWalks: false,
+        disclosureWalks: false,
+        canvas: 'none',
+        performance: false,
+        package: false,
+        visual: false,
+        release: false,
+        failClosed: false,
+        reason: docsOnly ? 'docs_only' : 'isolated_change',
+        reasons: [],
+        files,
+      }
+
+  for (const { path } of files) {
+    if (matchesAny(path, PERFORMANCE_INSTRUMENT_PATTERNS)) {
+      policy.unit = 'full'
+      policy.desktop = true
+      raiseCanvas(policy, 'full')
+      policy.performance = true
+      policy.reasons.push(`performance-instrument:${path}`)
+    }
+    // 视觉道是并行的一条，不进 reasons：reason 取 reasons[0]，下游（核心冒烟的 docs_only 判据等）读它，
+    // 普通 src 改动的 reason 仍应是 isolated_change。
+    if (matchesAny(path, VISUAL_PATTERNS)) policy.visual = true
+    if (matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS)) continue
+    if (path.startsWith('electron/')) {
+      policy.unit = 'full'
+      policy.desktop = true
+      policy.reasons.push(`electron:${path}`)
+    }
+    if (matchesAny(path, JOURNEY_PATTERNS)) {
+      policy.unit = 'full'
+      policy.journeys = true
+      policy.reasons.push(`journey:${path}`)
+    }
+    if (matchesDisclosure(path) || disclosurePaths.includes(path)) {
+      policy.desktop = true
+      policy.disclosureWalks = true
+      policy.reasons.push(`disclosure:${path}`)
+    }
+    if (isSpendSourcePath(path) || SPEND_WALK_PATHS.has(path)) {
+      policy.unit = 'full'
+      policy.journeys = true
+      policy.spendWalks = true
+      policy.reasons.push(`spend-journey:${path}`)
+    }
+    if (matchesAny(path, DESKTOP_PATTERNS)) {
+      policy.unit = 'full'
+      policy.desktop = true
+      policy.reasons.push(`desktop:${path}`)
+    }
+    if (matchesAny(path, CANVAS_PATTERNS)) {
+      policy.unit = 'full'
+      raiseCanvas(policy, matchesAny(path, FULL_CANVAS_PATTERNS) ? 'full' : 'critical')
+      policy.reasons.push(`canvas:${path}`)
+    }
+    if (matchesAny(path, PERFORMANCE_PATTERNS)) {
+      policy.unit = 'full'
+      policy.desktop = true
+      raiseCanvas(policy, 'full')
+      policy.performance = true
+      policy.reasons.push(`performance:${path}`)
+    }
+    if (matchesAny(path, PACKAGE_PATTERNS)) {
+      policy.unit = 'full'
+      policy.desktop = true
+      policy.package = true
+      policy.reasons.push(`package:${path}`)
+    }
+  }
+
+  policy.reasons = [...new Set(policy.reasons)]
+  if (policy.reasons.length > 0) policy.reason = policy.reasons[0]
+  return policy
+}
+
+export const VALIDATION_POLICY_OUTPUTS = Object.freeze([
+  'coreSmoke',
+  'unit',
+  'desktop',
+  'journeys',
+  'spendWalks',
+  'disclosureWalks',
+  'canvas',
+  'performance',
+  'package',
+  'visual',
+  'release',
+  'failClosed',
+])
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const mode = process.argv[2] || 'all'
+  if (mode === '--print-disclosure-walks') process.stdout.write(disclosurePaths.join('\n') + '\n')
+  const walks = mode === '--print-spend-walks' ? (process.argv[3] === 'blocking' ? SPEND_BLOCKING_WALKS : SPEND_WALKS) : []
+  if (mode === '--print-spend-walks') process.stdout.write(walks.map((walk) => walk.path).join('\n') + (walks.length ? '\n' : ''))
+}

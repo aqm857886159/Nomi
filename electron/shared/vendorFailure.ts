@@ -1,0 +1,194 @@
+// 供应商失败的结构化事实：错误类、状态码→类别查表、穿 IPC 的编码（唯一一处）。
+//
+// 2026-10-27 从 vendor/vendorHttp.ts 原样搬来：这几样只描述「失败长什么样」，不碰网络。留在 vendorHttp 里，
+// 想读它的模块就得把整条 HTTP 传输（目录、代理、出站守卫……）一起 import 进来。pi 那座 NodeNext 岛装配
+// provider 时，要按同一张表给 Agent 的失败编码（laneModelProvider → runtimeVendorError.modelCallFailure），
+// 一拖进 vendorHttp 就把整个运行时编进岛里，岛编译当场红（logging/diskSafeFailure.ts 早先就为同一个原因抄过一份类别表）。
+// vendorHttp 照旧把这几个名字转出去，已有的 import 不用改；会被编进岛里的轻模块直接从这里引。
+import type { ProviderAnswer } from "../outboundDispatchEvidence";
+
+export type VendorErrorCategory = "auth" | "balance" | "quota" | "input" | "server" | "network" | "timeout" | "unknown";
+
+export type VendorErrorStructured = {
+  vendorKey: string;
+  method: string;
+  url: string;
+  httpStatus?: number;
+  logicalCode?: number | string;
+  /**
+   * 失败那句话,截 256(防日志爆炸,§4.3)。只有服务商回了话(带 httpStatus / logicalCode)时它才是上游原话；连不上 / 超时 /
+   * 本机拒发 / 跳转被拒 / 请求头守卫 / 响应超限这几支装的是本机的话。认「是不是服务商说的」看那两个字段，不看本字段
+   * (渲染层 classifyError.vendorAnswered、audioTaskRunner、relayNativeWireUpgrade 都这么认)。
+   */
+  upstreamMsg: string;
+  /**
+   * 上游**自己给的错误码**（`model_not_found` 这一类字符串标识；没有就不写）。状态码只说「请求有问题」，
+   * 这个码才是它说的原因——渲染层分类优先读它（classifyError 的 UPSTREAM_CODE_KINDS），不靠 400 猜「参数不对」。
+   */
+  upstreamCode?: string;
+  /**
+   * 查表分类,不是猜:先认上游自己给的余额一族标识（`error.code` / `error.type`，见 `BALANCE_IDENTIFIERS`）→ balance；
+   * 再按状态码:401/403→auth,402→balance,429→quota,400/422→input,5xx→server。
+   */
+  category: VendorErrorCategory;
+  retryable: boolean;
+  reasonCode?: "response_timeout";
+};
+
+export class VendorRequestError extends Error {
+  readonly structured: VendorErrorStructured;
+  declare readonly cause?: unknown;
+  /** 只在**收到了响应**时才有：「提交有没有被受理」由 `outboundDispatchEvidence.providerExplicitlyRejected` 读它判。 */
+  readonly providerAnswer?: ProviderAnswer;
+  constructor(message: string, structured: VendorErrorStructured, providerAnswer?: ProviderAnswer, options?: { cause?: unknown }) {
+    super(message);
+    // 与原生 `new Error(msg, { cause })` 同形（非枚举）；app 工程的 lib 还没有 ErrorOptions 类型，所以手挂。
+    if (options?.cause !== undefined) Object.defineProperty(this, "cause", { value: options.cause, enumerable: false, writable: true, configurable: true });
+    this.name = "VendorRequestError";
+    this.structured = structured;
+    if (providerAnswer) this.providerAnswer = providerAnswer;
+  }
+}
+
+/**
+ * Electron IPC 的 promise rejection 只保留 message 字符串(自定义字段全丢)。
+ * structured 经 base64 标记嵌进 message 穿过 IPC，generationFailureWire.ts 解析时复用本常量。
+ */
+export const VENDOR_ERROR_IPC_MARKER = "NOMI_VENDOR_ERR_B64::";
+
+export function encodeVendorErrorMessage(error: VendorRequestError): string {
+  return encodeStructuredErrorMessage(error.structured, error.message);
+}
+
+/** Reuse the established IPC marker for non-provider structured task errors. */
+export function encodeStructuredErrorMessage(structured: Record<string, unknown>, message: string): string {
+  const b64 = Buffer.from(JSON.stringify(structured), "utf8").toString("base64");
+  return `${VENDOR_ERROR_IPC_MARKER}${b64}:: ${message}`;
+}
+
+/**
+ * 上游自己说「钱不够 / 额度用完 / 花费到顶」的标识（`error.code` 或 `error.type` 里的那个词）。认到就是 balance、不可重试，
+ * **先于状态码**：同一件事各家用的状态码不一样（one-api / new-api 回 403，OpenAI 回 429，APIMart / Anthropic 回 402），
+ * 按状态码猜会把它说成「Key 无效」或「稍等重试」。只收各家公开源码 / 文档里写明的词，出处逐条在下面；不按供应商分支。
+ */
+const BALANCE_IDENTIFIERS: ReadonlySet<string> = new Set([
+  // one-api `relay/controller/helper.go:76-77`、new-api `relaykit/types/error.go:89`：403 + 用户余额不够预扣
+  "insufficient_user_quota",
+  // one-api `relay/controller/helper.go:91`、new-api `relaykit/types/error.go:90`：403 + 令牌额度不够预扣
+  "pre_consume_token_quota_failed",
+  // OpenAI 错误码页（developers.openai.com/api/docs/guides/error-codes，2026-11-22）：账单 / 额度一族的 `error.type`，
+  // 原话「Retrying billing, spend, or quota errors won't restore API access」；同页的四个 `error.code` 也在这里
+  "insufficient_quota",
+  "credit_balance_exhausted",
+  "organization_spend_limit_exceeded",
+  "project_spend_limit_exceeded",
+  "organization_usage_limit_exceeded",
+  // OpenAI 旧形状（社区帖实录：400 `invalid_request_error`「Billing hard limit has been reached」）
+  "billing_hard_limit_reached",
+  // APIMart 文本接口 402 文档：`error.type: payment_required`
+  "payment_required",
+  // Anthropic 错误表（platform.claude.com/docs/en/api/errors）：402 `billing_error`
+  "billing_error",
+]);
+
+const AUTH_IDENTIFIERS: ReadonlySet<string> = new Set([
+  "authentication_error",
+  "permission_error",
+  "invalid_api_key",
+  "unauthorized",
+  "forbidden",
+]);
+
+const QUOTA_IDENTIFIERS: ReadonlySet<string> = new Set([
+  "rate_limit_error",
+  "rate_limit_exceeded",
+  "slow_down",
+  "too_many_requests",
+]);
+
+const SERVER_IDENTIFIERS: ReadonlySet<string> = new Set([
+  "server_error",
+  "api_error",
+  "overloaded_error",
+  "upstream_error",
+  "internal_error",
+  "service_unavailable",
+]);
+
+const INPUT_IDENTIFIERS: ReadonlySet<string> = new Set([
+  "invalid_request_error",
+  "not_found_error",
+  "request_too_large",
+  "invalid_prompt",
+  "context_length_exceeded",
+  "model_context_window_exceeded",
+  "string_above_max_length",
+  "invalid_value",
+  "unknown_parameter",
+  "missing_required_parameter",
+  "unsupported_value",
+  "unsupported_parameter",
+  "content_filter",
+  "model_not_found",
+]);
+
+function matchesIdentifiers(
+  fields: { readonly code?: string; readonly type?: string },
+  table: ReadonlySet<string>,
+): boolean {
+  return [fields.code, fields.type].some((identifier) => identifier !== undefined && table.has(identifier));
+}
+
+/**
+ * 失败 → 类别（三扇门共用这一张表：vendorHttp 的媒体请求、runtimeVendorError 的模型调用、localAssetFile 的上传）。
+ * `fields` 是上游响应体里它自己给的标识（`pickUpstreamCode` / `pickUpstreamType`）；认不出就按状态码查（数字逻辑码与 HTTP 状态同表）。
+ */
+export function categorizeVendorFailure(
+  httpStatus?: number,
+  logicalCode?: number | string,
+  fields: { readonly code?: string; readonly type?: string } = {},
+): { category: VendorErrorCategory; retryable: boolean } {
+  if (matchesIdentifiers(fields, BALANCE_IDENTIFIERS)) return { category: "balance", retryable: false };
+  if (matchesIdentifiers(fields, AUTH_IDENTIFIERS)) return { category: "auth", retryable: false };
+  if (matchesIdentifiers(fields, QUOTA_IDENTIFIERS)) return { category: "quota", retryable: true };
+  if (matchesIdentifiers(fields, SERVER_IDENTIFIERS)) return { category: "server", retryable: true };
+  const code = typeof httpStatus === "number" ? httpStatus : typeof logicalCode === "number" ? logicalCode : Number(logicalCode);
+  if (Number.isFinite(code)) {
+    if (code === 401 || code === 403) return { category: "auth", retryable: false };
+    if (code === 402) return { category: "balance", retryable: false };
+    if (code === 429) return { category: "quota", retryable: true };
+    if (code === 400 || code === 422) return { category: "input", retryable: false };
+    // 厂商业务码（≥1000，非 HTTP 状态码，如 RunningHub 1014/1007/1001）：是应用级拒绝（鉴权档/缺参/路径），
+    // 重试无意义 → 非 retryable。放在 ≥500 之前，免被误判成「服务端可重试」白白重试几次。
+    if (typeof httpStatus !== "number" && code >= 1000) return { category: "input", retryable: false };
+    if (code >= 500) return { category: "server", retryable: true };
+  }
+  if (matchesIdentifiers(fields, INPUT_IDENTIFIERS)) return { category: "input", retryable: false };
+  if (!Number.isFinite(code)) {
+    if (httpStatus === undefined && (logicalCode === undefined || logicalCode === "")) {
+      return { category: "network", retryable: true };
+    }
+    return { category: "unknown", retryable: false };
+  }
+  return { category: "unknown", retryable: false };
+}
+
+/**
+ * 沿 cause 链找供应商在答复里说的话与码（`VendorRequestError.structured`）。提交失败时最外层常是包过一层的错
+ * （目录引擎的 `CatalogGenerationProviderError`），真正的上游原话与码在 cause 上；没有结构化载荷就用最外层的 message。
+ * 只做"读"：谁来判这句话是什么意思（例如 `isReferenceFetchRefusal`）是调用方的事。
+ */
+export function upstreamFailureOf(error: unknown): { code?: string; text: string } {
+  let node: unknown = error;
+  for (let depth = 0; depth < 6 && node !== null && typeof node === "object"; depth += 1) {
+    const structured = (node as { structured?: unknown }).structured;
+    if (structured !== null && typeof structured === "object") {
+      const { upstreamMsg, upstreamCode } = structured as { upstreamMsg?: unknown; upstreamCode?: unknown };
+      if (typeof upstreamMsg === "string" && upstreamMsg) {
+        return { text: upstreamMsg, ...(typeof upstreamCode === "string" && upstreamCode ? { code: upstreamCode } : {}) };
+      }
+    }
+    node = (node as { cause?: unknown }).cause;
+  }
+  return { text: error instanceof Error ? error.message : String(error ?? "") };
+}

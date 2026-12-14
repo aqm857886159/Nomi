@@ -1,0 +1,306 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-08-pr0-restart-retrieval-display-from-run",
+  "problem_type": "节点可找回显示旁路与运行记录正本分离导致重启续查翻回旧红卡",
+  "symptom": "在 0.25 真付费抽检 run-retrieval-recovery-real.paid.mjs 中，老项目错误卡点击「去重新取回」并解封重开 Nomi 后，节点未显示「正在拉取」也未在等待窗口内落地，反而一直挂着旧红卡。",
+  "direct_cause": "reopenRecoverableNode 此前调用不带 runId 的 setNodeStatus(id, 'recoverable', node.error)，synchronizeCanvasOpenRuns 调用只改 node.status 的 setNodeRecoveryPresentation 且 CanvasOpenRunEntry 未携带 runRecordId 与 startedAt；当重启续查按 runId 写入 running 或触发 projectNodeDisplay 重算时，runs[0].status 仍为 error，立刻把展示翻回旧红卡。此外付费走查仅给 120s 而非上游出图预算。",
+  "class_root": "缺少「recoverable 状态只能由运行记录表达、节点显示必须由唯一投影从 runs 计算」的结构约束，以及跨进程开项同步未随身携带 runRecordId 与 startedAt。",
+  "affected_population": [
+    "已付费且持有 taskId 的画布节点在错误卡点「去重新取回」后重启 Nomi 自动续查的创作者",
+    "点生成后未及写盘即重启、依赖主进程 canvasOpenRuns 恢复节点运行态的画布用户"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/appIntegrationCanvasShot.ts",
+    "electron/productionRun/canvasShotRunIndex.ts",
+    "electron/shared/canvas/canvasResendDecide.ts",
+    "src/desktop/bridge.ts",
+    "src/workbench/api/taskApi.ts",
+    "src/workbench/generationCanvas/events/canvasWriteBoundary.ts",
+    "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+    "src/workbench/generationCanvas/store/canvasRunActions.ts",
+    "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts",
+    "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
+    "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+    "src/workbench/production/ProductionCanvasLandingHost.tsx",
+    "src/workbench/production/releaseUnknownSubmission.ts"
+  ],
+  "entry_points": [
+    "错误卡「去重新取回」按钮 → reopenRecoverableNode → applyRunOutcome('retrieval-reopened') → 重启后 ProductionCanvasLandingHost → resumeRecoverableProjectTasks → recoverNodeResult。",
+    "开项 / 被拒 / 再发判定时同步主进程占用 → readCanvasOpenRuns → synchronizeCanvasOpenRuns → applyRunOutcome('host-open-run')。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "画布节点运行记录、写边界分层与跨进程 Run 索引均为 Nomi 仓内契约。",
+  "invariants": [
+    "可找回状态只能写在运行记录上，节点展示一律通过 projectNodeDisplay 从运行记录重算；有记录的节点写不出不带号且脱离记录的 recoverable。",
+    "主进程 readCanvasOpenRuns 返回的每条 CanvasOpenRunEntry 携带自身 runRecordId 与 startedAt，渲染层按号落入对应运行记录。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+    "tests": [
+      "src/workbench/generationCanvas/runner/retrievalReopenDisplay.test.ts",
+      "src/workbench/generationCanvas/runner/generationOpenRuns.test.ts",
+      "src/workbench/generationCanvas/runner/shotResultOwnership.test.ts",
+      "src/workbench/generationCanvas/runner/multiResultOwnership.test.ts",
+      "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts",
+      "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+      "src/workbench/production/ProductionCanvasLandingHost.projectScope.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-22",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "readCanvasOpenRuns"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "CanvasOpenRunEntry"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasResendDecision.ts",
+      "symbol": "CanvasOpenRunEntry"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/canvasResendDecide.ts",
+      "symbol": "CanvasOpenRunEntry"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "CanvasOpenRunEntry"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "CanvasOpenRunEntry"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/events/canvasWriteBoundary.ts",
+      "symbol": "CanvasRunActions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/events/canvasWriteBoundary.ts",
+      "symbol": "RunStateWriters"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "symbol": "CanvasRunActions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
+      "symbol": "CanvasRunActions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/production/releaseUnknownSubmission.ts",
+      "symbol": "CanvasOpenRunEntry"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "canvasRunRecordIdOf"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotRunApi.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/api/canvasResendDecideTestUtils.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "reopenRecoverableNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "synchronizeCanvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "symbol": "projectNodeDisplay"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts",
+      "symbol": "convergeStuckMidFlightNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts",
+      "symbol": "projectNodeDisplay"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts",
+      "symbol": "retrievalReopenedPatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "projectNodeDisplay"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "retrievalReopenedPatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "hostOpenRunPatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "symbol": "synchronizeCanvasOpenRuns"
+    }
+  ],
+  "door_reduction": {
+    "before": 31,
+    "after": 30,
+    "why_not": "物理删除了 setNodeRecoveryPresentation（原只改显示的写门）并把全部写入口收敛到 nodeRunOutcomePatch；其余 30 扇分别对应类型声明跨层传递、错误卡、装载收敛、控制器、着陆宿主与主进程读口各自的生命周期入口，均只读写同一套 runs 记录与 projectNodeDisplay 投影。"
+  },
+  "generality_proof": "删除 setNodeRecoveryPresentation 并用 RunStateWriters 编译期闭集锁死写口后，所有运行态写入必经 nodeRunOutcomePatch；其中 statusPatch 拒绝为已有全结束记录的节点写无号 recoverable，只有 retrieval-reopened 与 host-open-run 可按 runId 恢复/落账并由 projectNodeDisplay 投影显示。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "nodeRunOutcomePatch",
+      "responsibility": "统一处理 retrieval-reopened、host-open-run、statusPatch 与 projectNodeDisplay，保证运行记录与节点展示单一真实来源。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/events/canvasWriteBoundary.ts",
+      "symbol": "CANVAS_ACTION_LAYERS",
+      "responsibility": "通过 RunStateWriters 类型闭集阻止新增绕开 nodeRunOutcome 的运行态展示写口。"
+    },
+    {
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "readCanvasOpenRuns",
+      "responsibility": "从主进程 Run 索引反查 runRecordId 与 startedAt 并随 CanvasOpenRunEntry 传给渲染层。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "entry_point": "reopenRecoverableNode",
+      "disposition": "enforced",
+      "evidence": "改为派发 { kind: 'retrieval-reopened', runId: run.id }，翻正对应运行记录并投影可找回状态。"
+    },
+    {
+      "path": "src/workbench/production/releaseUnknownSubmission.ts",
+      "entry_point": "synchronizeCanvasOpenRuns",
+      "disposition": "enforced",
+      "evidence": "改按 entry.runRecordId 派发 { kind: 'host-open-run', ... }，不再调用已删除的只改显示动作。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts",
+      "entry_point": "convergeStuckMidFlightNode",
+      "disposition": "enforced",
+      "evidence": "装载收口时通过 convergeRecoverableDisplay 共用 retrievalReopenedPatch 与 projectNodeDisplay 消化旧版只改显示的存盘。"
+    }
+  ],
+  "recurrence_of": "2026-11-02-generation-lock-exit",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "只要存在不写 runs 的展示层动作或未随身携带 runRecordId 的同步负载，任何新触发点或重开自动续查都会再次出现记录与界面状态撕裂。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs reopenRecoverableNode synchronizeCanvasOpenRuns retrievalReopenedPatch hostOpenRunPatch projectNodeDisplay convergeStuckMidFlightNode readCanvasOpenRuns 扫描 3281 个非测试文件。",
+      "全仓检索 setNodeRecoveryPresentation、'recoverable' 与 synchronizeCanvasOpenRuns，确认无第二处只改显示不改记录的入口。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/generationCanvas/events/canvasWriteBoundary.ts",
+    "invariant": "运行态展示只能从 runs 投影，fact:run 动作集合在类型层闭集锁定且 statusPatch 拒绝无号 recoverable 旁路。",
+    "failure_mode": "新增绕开 nodeRunOutcome 的 fact:run 动作会在 tsc 编译失败；无号 recoverable 落入 projectNodeDisplay 重算。",
+    "exception_policy": "none",
+    "strategy": "删除 setNodeRecoveryPresentation 旁路并在 RunStateWriters 锁死写边界，同时在 nodeRunOutcome.ts 与 canvasSnapshotNormalizer.ts 共用唯一投影与翻正补丁。",
+    "artifacts": [
+      "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "src/workbench/generationCanvas/events/canvasWriteBoundary.ts",
+      "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/runner/retrievalReopenDisplay.test.ts",
+    "src/workbench/generationCanvas/runner/generationOpenRuns.test.ts",
+    "src/workbench/generationCanvas/runner/shotResultOwnership.test.ts",
+    "src/workbench/generationCanvas/runner/multiResultOwnership.test.ts",
+    "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts",
+    "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+    "src/workbench/production/ProductionCanvasLandingHost.projectScope.test.tsx",
+    "src/workbench/creation/storyboard/exec/storyboardBatchOwnership.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/runner/retrievalReopenDisplay.test.ts",
+    "src/workbench/generationCanvas/runner/generationOpenRuns.test.ts",
+    "src/workbench/generationCanvas/runner/shotResultOwnership.test.ts",
+    "src/workbench/generationCanvas/runner/multiResultOwnership.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "src/workbench/generationCanvas/store/canvasStoreTypes.ts"
+    ],
+    "rationale": "从 canvasStoreTypes 与 canvasRunActions 删除只改显示的 setNodeRecoveryPresentation 写门，并在 canvasSnapshotNormalizer 装载时把历史遗留的只改显示存盘翻正进 runs。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "该不变量完全属于仓内 Electron/React 运行状态模型与持久化收敛逻辑，不涉及第三方库版本行为。",
+    "exit_criteria": []
+  },
+  "migration": "旧版本在 project.json 留下的「node.status === 'recoverable' 且 runs[0] 仍为 error（带 taskId）」会在装载时经 convergeStuckMidFlightNode 自动翻正进 runs[0]；主进程旧版运行无记录时由 readCanvasOpenRuns 补回 runRecordId 与 startedAt。",
+  "residual_risks": [
+    "真付费在线复验（NOMI_SPEND_OK=1 node tests/ux/run-retrieval-recovery-real.paid.mjs）由协调线在本 PR 合入或建包后执行。",
+    "#1121 夜跑 RUN-RECOVER 组 52/53/55 按协调分工在本 PR 合入后独立复验与收口。"
+  ]
+}

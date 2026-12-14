@@ -1,0 +1,33 @@
+{
+  "name": "点外面就收起：在哪个事件、哪个阶段听",
+  "subject": "ui.outside-press-dismiss",
+  "lifecycle": "live-interaction",
+  "authority_kind": "gateway",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/design/overlayLayers.ts",
+    "symbol": "useFloatingOutsideDismiss"
+  },
+  "write_api": [
+    {
+      "path": "src/design/overlayLayers.ts",
+      "symbol": "useFloatingOutsideDismiss"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/design/AnchoredPopover.tsx",
+    "src/ui/app-shell/shell/ShellRail.tsx",
+    "src/workbench/taskCenter/TaskCenterPanel.tsx",
+    "src/ui/browser/popover/NomiBrowserAssetPopover.tsx",
+    "src/ui/browser/dialog/NomiBrowserDialog.tsx",
+    "src/workbench/assets/AssetLibraryPanel.tsx",
+    "src/workbench/preview/EditingLayoutMenu.tsx",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/generationCanvas/components/useCanvasFrameActions.ts"
+  ],
+  "since": "2026-10-23",
+  "notes": "2026-11-24 第⑤刀（plan docs/plan/2026-11-24-floating-ui-outside-press.md）：全部 9 个消费者迁到 @floating-ui/react（useFloating + useDismiss，经 src/design/overlayLayers.ts 的 useFloatingOutsideDismiss 统一挂载），同提交删除手写 src/design/outsidePress.ts。useDismiss 固定 outsidePressEvent='pointerdown' 且 capture.outsidePress=true，在画布 d3-zoom mousedown stopImmediatePropagation 之前收起；结构测试 src/design/outsidePress.structure.test.ts 与真浏览器特征测试 src/design/floatingDismiss.characterization.test.tsx 守住不变量。"
+}

@@ -1,0 +1,44 @@
+# 旧的一页手册 2026-09-28 退役，内容并进 /quickstart（方案 docs/plan/2026-09-28-site-libraries-seo.md §5.6/§12）。
+# Cloudflare Pages 在静态文件之前读这份文件；两条都写，覆盖旧的干净地址与旧的 .html 直链。
+/handbook.html  /quickstart  301
+/handbook       /quickstart  301
+/models/gemini-nano-banana-3      /models/nano-banana-3      301
+/en/models/gemini-nano-banana-3   /en/models/nano-banana-3   301
+/models/gemini-nano-banana-3-ext  /models/nano-banana-3-ext  301
+/en/models/gemini-nano-banana-3-ext /en/models/nano-banana-3-ext 301
+
+# 2026-12-13 技能库收口：7 个重复 curated-* 跳转到对应效果分类页，8 个广告单条配方跳转到 /prompts/advertising，2 个开发侧技能跳转到 /skills。
+/skills/curated-cross-view                 /prompts/composition  301
+/en/skills/curated-cross-view              /en/prompts/composition  301
+/skills/curated-expression-reference       /prompts/character  301
+/en/skills/curated-expression-reference    /en/prompts/character  301
+/skills/curated-expression-sheet           /prompts/character  301
+/en/skills/curated-expression-sheet        /en/prompts/character  301
+/skills/curated-film-storyboard            /prompts/storyboard  301
+/en/skills/curated-film-storyboard         /en/prompts/storyboard  301
+/skills/curated-multi-view                 /prompts/character  301
+/en/skills/curated-multi-view              /en/prompts/character  301
+/skills/curated-outpaint                   /prompts/editing  301
+/en/skills/curated-outpaint                /en/prompts/editing  301
+/skills/curated-restore-image              /prompts/editing  301
+/en/skills/curated-restore-image           /en/prompts/editing  301
+/skills/curated-candle-mood                /prompts/advertising  301
+/en/skills/curated-candle-mood             /en/prompts/advertising  301
+/skills/curated-coffee-pour                /prompts/advertising  301
+/en/skills/curated-coffee-pour             /en/prompts/advertising  301
+/skills/curated-eyewear-light              /prompts/advertising  301
+/en/skills/curated-eyewear-light           /en/prompts/advertising  301
+/skills/curated-product-before-after       /prompts/advertising  301
+/en/skills/curated-product-before-after    /en/prompts/advertising  301
+/skills/curated-product-condensation       /prompts/advertising  301
+/en/skills/curated-product-condensation    /en/prompts/advertising  301
+/skills/curated-product-exploded-view      /prompts/advertising  301
+/en/skills/curated-product-exploded-view   /en/prompts/advertising  301
+/skills/curated-product-turntable          /prompts/advertising  301
+/en/skills/curated-product-turntable       /en/prompts/advertising  301
+/skills/curated-product-unboxing           /prompts/advertising  301
+/en/skills/curated-product-unboxing        /en/prompts/advertising  301
+/skills/model-integration                  /skills  301
+/en/skills/model-integration               /en/skills  301
+/skills/release-media-pack                 /skills  301
+/en/skills/release-media-pack              /en/skills  301

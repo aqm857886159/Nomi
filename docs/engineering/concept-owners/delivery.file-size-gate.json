@@ -1,0 +1,23 @@
+{
+  "name": "单文件体积门岗：基于 git merge-base 源码现算的格式化代码行棘轮",
+  "subject": "delivery.file-size-gate",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/check-file-sizes.mjs",
+    "symbol": "checkFileSizes"
+  },
+  "write_api": [
+    {
+      "path": "scripts/check-file-sizes.mjs",
+      "symbol": "checkFileSizes"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-10-25",
+  "notes": "合同 docs/fixes/2026-12-13-meta-rules-wave-a.root-cause.json（取代 2026-10-25 静态 JSON 基线）：checkFileSizes 按仓库 Prettier 归一化后统计代码行（650 黄牌点名最大顶层声明，800 红牌），受检目录 SCAN_DIRS=['src','electron','scripts'] 固化在脚本内；基线由 git merge-base HEAD origin/main（主干提交回退 HEAD~1，--find-renames 识别改名）源码现算，物理删除共享 scripts/file-size-baseline.json，存量超线文件只减不增且瘦身合并后自动锁紧。package.json 的 check:filesize、推送前快检与 CI Contracts 共用这一个入口。"
+}

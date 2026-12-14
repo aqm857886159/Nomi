@@ -1,0 +1,253 @@
+{
+  "$comment": "真实素材登记表（R13「四件真实」第④件，2026-09-14）。素材本身不进仓库（1.38 GB），这里只记规格、来源与覆盖面。门岗：pnpm run check:real-media-fixture 2026-09-17：目录上提一层到「视频/」，因为本地转写要登记的中文 / 中英混口播素材与原来那条 4K 片子是兄弟目录关系；relativePath 随之带上子目录。",
+  "mediaEnvVar": "NOMI_REAL_MEDIA_DIR",
+  "localDefaultDir": "/Users/aoqimin/Desktop/视频/",
+  "assets": [
+    {
+      "id": "video-4k-hevc-10bit",
+      "kind": "video",
+      "relativePath": "9月12日(1)/9月12日(1).mov",
+      "spec": {
+        "codec": "hevc",
+        "bitDepth": 10,
+        "width": 3840,
+        "height": 2160,
+        "bytes": 1380939031
+      },
+      "source": "用户 2026-09-12 真机拍摄；素材不进仓库，本机在 localDefaultDir",
+      "whyThisOne": "10-bit HEVC 走与 H.264 不同的解码路径（很多机器没有硬解、退软解）；1.38 GB 逼出流式读取与首帧成本。合成夹具那条（1280×720 / 2 秒 / crf 35）在这两件事上都接近零成本"
+    },
+    {
+      "id": "image-4k-png",
+      "kind": "image",
+      "relativePath": "8月9日(1).png",
+      "spec": {
+        "format": "png",
+        "width": 3840,
+        "height": 2160,
+        "minBytes": 8388608
+      },
+      "source": "用户本机真实 4K PNG；素材不进仓库，本机在 localDefaultDir",
+      "whyThisOne": "真实照片熵高，压缩率与解码成本比合成色块 PNG 高两个数量级；testsrc2 + drawbox 出来的平坦色块解码几乎免费"
+    },
+    {
+      "id": "video-ai-shot-640x360",
+      "kind": "video",
+      "repoPath": "tests/ux/fixtures/real-shot-640x360.mp4",
+      "spec": {
+        "codec": "h264",
+        "bitDepth": 8,
+        "width": 640,
+        "height": 360,
+        "bytes": 134406
+      },
+      "source": "真 AI 生成镜头（雨衣人物持手电走进仓库），2026-09-06 随 e3951cd41 进公开仓库，editing-real-user-pass / video-depth-real-task 走查一直拿它当真实素材",
+      "whyThisOne": "唯一一件 CI 上也在的真实素材：核心冒烟每个非文档 PR 都跑，而本机素材库（1.38 GB、含用户私人拍摄）不能进公开仓库。它是真实镜头的熵与编码（非合成色块），守的是「浮层看得见点得到」，不承担 4K 解码成本——那条归 canvas-performance 腿"
+    },
+    {
+      "id": "image-ai-shot-frame-png",
+      "kind": "image",
+      "derivedFrom": {
+        "assetId": "video-ai-shot-640x360",
+        "how": "ffmpeg -ss <秒> -frames:v 1 抽帧，PNG 无损，落到测试自己的项目目录（tests/ux/core-smoke/fixture.mjs）"
+      },
+      "spec": {
+        "format": "png",
+        "width": 640,
+        "height": 360,
+        "minBytes": 200000
+      },
+      "whyThisOne": "多版本结果卡要的是「看得出是两张不同的真实画面」的图：同一镜头不同时刻的帧熵高、彼此不同；实测每帧 26–31 万字节，黑帧或解码失败会远小于下限"
+    },
+    {
+      "id": "video-canvas-follow-hand-1080p15",
+      "kind": "video",
+      "repoPath": "tests/ux/fixtures/canvas-follow-hand-1080p15.mp4",
+      "derivedFrom": {
+        "repoPaths": [
+          "docs/audit/2026-08-20-l3-f1-full-journey/09-video-1787217122828.mp4",
+          "docs/audit/2026-08-20-l3-f1-full-journey/10-video-1787217281621.mp4",
+          "docs/audit/2026-08-20-l3-f1-full-journey/11-video-1787217484917.mp4"
+        ],
+        "how": "ffmpeg -i 09.mp4 -i 10.mp4 -i 11.mp4 -filter_complex \"[0:v][0:a][1:v][1:a][2:v][2:a]concat=n=3:v=1:a=1[v][a];[v]crop=720:405:0:(ih-405)/2,scale=1920:1080:flags=lanczos,setsar=1[vo]\" -map \"[vo]\" -map \"[a]\" -t 15 -c:v libx264 -profile:v high -pix_fmt yuv420p -preset medium -crf 23 -g 48 -r 24 -c:a aac -b:a 128k -movflags +faststart canvas-follow-hand-1080p15.mp4（三段各 5.09 秒、720×1280 真实生成镜头拼成 15 秒，居中裁 16:9 再放大到 1080p）"
+      },
+      "spec": {
+        "codec": "h264",
+        "bitDepth": 8,
+        "width": 1920,
+        "height": 1080,
+        "bytes": 6135884,
+        "durationSeconds": 15,
+        "audioCodec": "aac"
+      },
+      "source": "同仓库 docs/audit/2026-08-20-l3-f1-full-journey 里三段真实 AI 生成镜头（便利店夜班店员 / 雨夜书店门口），2026-09-25 画布跟手量具离线转码后入库；规格由 ffprobe 实测（h264 High 1920×1080 yuv420p 24fps，15.000 秒，6,135,884 字节，AAC 44.1kHz 立体声）",
+      "whyThisOne": "画布性能要的是「用户那块画布」：30 多个 15 秒 1080p 生成视频节点同时在屏上。解码与内存成本随分辨率和时长走，640×360 那件（video-ai-shot-640x360）承担不了；本机 4K 素材库不能进公开仓库、CI 上也没有。这件是真实镜头的熵与编码、1080p、15 秒、约 3.3 Mbps，32 个节点各一份硬链接即可复现 GPU 进程 1.3–2.0 GB 的那种压力，体积只有 6 MB，CI 每个非文档 PR 都能带着跑"
+    },
+    {
+      "id": "speech-zh-mixed-hevc",
+      "kind": "video",
+      "relativePath": "9月12日(1)/9月12日(1).mov",
+      "spec": {
+        "codec": "hevc",
+        "bitDepth": 10,
+        "width": 3840,
+        "height": 2160,
+        "bytes": 1380939031,
+        "audioCodec": "aac",
+        "durationSeconds": 527
+      },
+      "source": "与 video-4k-hevc-10bit 同一条片子（本机 localDefaultDir 下），这里按**语音**维度再登记一次：8 分 47 秒中英混口播，旁边有作者自己的逐字稿 9月12日(1).txt 可当参考答案",
+      "whyThisOne": "转写要考的是「中文里夹英文术语」这件事——这段里 web coding / API key / Pro 版这类词与普通话连着说，正是本地小模型最容易听岔的地方（实测 small 档把 web coding 听成「外部 coding」）。合成 TTS 素材永远不会出现这种口音与术语混用"
+    },
+    {
+      "id": "speech-zh-only-hevc",
+      "kind": "video",
+      "relativePath": "8月12日.mov",
+      "spec": {
+        "codec": "hevc",
+        "bitDepth": 8,
+        "width": 1980,
+        "height": 1080,
+        "bytes": 175405597,
+        "audioCodec": "aac",
+        "durationSeconds": 547
+      },
+      "source": "用户 2026-08-12 真机录屏口播；素材不进仓库，本机在 localDefaultDir",
+      "whyThisOne": "纯中文长口播（9 分钟），用来验分段接缝：一条要切成两段以上的音轨，接缝处那句话有没有被腰斩或重复，只有真实连续语流看得出来"
+    },
+    {
+      "id": "shot-cut-aug12-hevc",
+      "kind": "video",
+      "relativePath": "8月12日.mov",
+      "spec": {
+        "codec": "hevc",
+        "width": 1980,
+        "height": 1080,
+        "bytes": 175405597,
+        "durationSeconds": 547.202,
+        "fps": 30,
+        "bFrames": 2,
+        "frameCount": 16414,
+        "rawDetectedCuts": 390,
+        "dedupedCuts": 320,
+        "keptCuts": 120
+      },
+      "source": "用户 2026-08-12 真机录屏；素材不进仓库，本机在 localDefaultDir",
+      "whyThisOne": "HEVC 长片含 B 帧重排，约 547 秒；随附 ffmpeg 实测原始切点 390、两帧去重后 320、按分数封顶 120，直接覆盖 shot-cut 的真实上限路径"
+    },
+    {
+      "id": "video-fastcut-derived",
+      "kind": "video",
+      "derivedFrom": {
+        "assetId": "speech-zh-only-hevc",
+        "how": "按时间跳着截 175 段各 0.40 秒（scale=480:-2, fps=30），首尾相接成一条 70 秒的片子——每个接缝就是一次真实硬切。落测试自己的 tmp（按源文件身份缓存），不写用户素材目录、不进仓库。实现在 electron/video/shotCutSheetAlignment.realMedia.test.ts 的 deriveFastCutClip()"
+      },
+      "spec": {
+        "format": "mp4",
+        "width": 480,
+        "height": 262,
+        "fps": 30,
+        "durationSeconds": 70,
+        "minDetectedCuts": 121
+      },
+      "whyThisOne": "保留短间隔接缝的 H.264 回归样本，画面来自真实录制；原片的 HEVC / B 帧重排另由 shot-cut-aug12-hevc 覆盖。测试要求派生片去重后仍超过 120 刀，并有打印分数恰好等于封顶阈值的帧。派生过程使用生产 resolver 的随附二进制，缓存身份包含源文件与二进制身份"
+    }
+  ],
+  "coverage": [
+    {
+      "class": "canvas-performance",
+      "test": "tests/ux/canvas-follow-hand.perf.mjs",
+      "assets": [
+        "video-canvas-follow-hand-1080p15"
+      ],
+      "status": "live",
+      "why": "画布跟手量具（docs/plan/2026-09-25-canvas-follow-hand.md）：32 个真实 15 秒 1080p 视频节点 + docs/audit 里真实生成的图 + 文本，共 76 个节点、缩放到全部在屏上，真实鼠标键盘做九个动作。快速档（--structural）判计数不判毫秒：空闲 <video> = 0、同时在播 ≤ 1、悬停离开不留播放器、打字 / 新建节点别的节点重渲 0、叠放拖出不粘；每个非纯文档 PR 都在 Core Flow Smoke (empty) 那一格跑。素材从本登记表取，缺了即红。**旧基准 canvas-performance-benchmark.e2e.mjs 仍用合成夹具**（合成构造在 scripts/real-media-fixture-baseline.json 里冻结、只减不增），它不再承担这一类的真实素材覆盖"
+    },
+    {
+      "class": "import",
+      "test": "tests/ux/real-media-import.walk.mjs",
+      "assets": [
+        "video-4k-hevc-10bit",
+        "image-4k-png"
+      ],
+      "status": "live",
+      "why": "画布文件选择器、素材库上传、系统拖放均用登记的 4K 视频/PNG，MCP nomi_asset_import 用登记 4K PNG 走真实 stdio 导入；每格都核对画布节点、可解码预览和项目落盘。1.38GB HEVC 的 MCP 长路径超出本次走查时限，列入残余风险。"
+    },
+    {
+      "class": "export",
+      "test": "tests/ux/real-media-export-overlay-cost.probe.mjs",
+      "assets": [
+        "video-4k-hevc-10bit"
+      ],
+      "status": "live",
+      "why": "导出那条链上唯一会随内容规模爆炸的东西是文字叠加层：每条字幕都是一个全画幅 RGBA 输入。2026-09-21 用真实素材量到 60 条字幕把 107 秒的导出拖成 75 分钟、内存 1.01→6.71 GB 且零报错。合成素材证不了这件事——lavfi 色块的解码成本接近零，主链太便宜，叠加层那条链涨多少都被淹掉；这条腿喂的是真 4K 10-bit HEVC，叠加 PNG 也是从它的真帧派生的"
+    },
+    {
+      "class": "walkthrough",
+      "test": "evals/journeys/j4-reference.mjs",
+      "assets": [
+        "video-4k-hevc-10bit",
+        "image-4k-png"
+      ],
+      "status": "live",
+      "why": "J4/J5 旅程改用登记 4K PNG/HEVC 素材，真实冷开时间写入 .nomi/real-media-cold-open.json 并作为里程碑证据；生成仍由零花费评测路径保护。"
+    },
+    {
+      "class": "asset-conformance",
+      "test": "tests/ux/real-media-fixtures.probe.mjs",
+      "assets": [
+        "video-4k-hevc-10bit",
+        "image-4k-png"
+      ],
+      "status": "live",
+      "why": "登记表里的 codec / 位深 / 分辨率 / 字节数不许是从文档抄来的数字——这条腿用 ffprobe 实测并与登记表逐格对账，对不上就红"
+    },
+    {
+      "class": "transcription",
+      "test": "scripts/local-speech-live-check.ts",
+      "assets": [
+        "speech-zh-mixed-hevc",
+        "speech-zh-only-hevc"
+      ],
+      "status": "live",
+      "why": "本地转写整条链（下引擎 → 校验 → 解包 → 起 sidecar → 分段 → 合并）只有喂真实连续语流才证得了；合成 TTS 没有口音、没有中英混说、没有自然停顿，接缝与幻觉这两类问题在它上面永远不出现"
+    },
+    {
+      "class": "walkthrough-agent-tools",
+      "test": "tests/ux/agent-storyboard-real-model.walk.mjs",
+      "assets": [
+        "video-4k-hevc-10bit",
+        "image-4k-png"
+      ],
+      "status": "live",
+      "why": "「用户照文稿让 Agent 出分镜」这条整机走查里，参考图是从登记素材抽的 4K 帧、经**素材库的文件选择器**真导入的。它证的是别的腿证不了的那半件事：Agent 说「用我素材库那张图当参考」时，那张图真的走过导入链路、真的有 assetId、真的能被 look_at_media 读到。合成占位图在这条路上永远不会暴露参考图那一族缺陷（2026-09-18 之前带参考图的分镜 100% 失败，正是这一段）。**注意它不覆盖 walkthrough 那条债**：那条说的是 J4/J5 的冷开成本与 S 规模素材，这里只有一张图。"
+    },
+    {
+      "class": "shot-cut-coverage",
+      "test": "electron/video/shotCutSheetAlignment.realMedia.test.ts",
+      "assets": [
+        "speech-zh-only-hevc",
+        "video-fastcut-derived",
+        "shot-cut-aug12-hevc"
+      ],
+      "status": "live",
+      "why": "联系表「第 i 格 = 第 i 刀」这条只有真 ffmpeg 才证得了：第一版单测全绿、合成夹具零发现，而真实素材上 120 刀里 21 刀指向错误格子（JS 只看得到 scene_score 的 6 位打印值，ffmpeg 的 gt() 比内部 double，恰好等于阈值那一帧两边判断相反）。这条测试不看中间量，只逐格比对『格子里的画面 vs 原片在该刀时间戳上的帧』（16x12 灰度平均绝对差，同帧 ≤2.4 / 错帧普遍 >20）。实测：按 pts 点名 0/120 错；退回按分数重筛 90/120 错。**本机腿**：CI runner 上没有这份素材，该文件已按 `*.realMedia.test.ts` 约定排除在默认 vitest 车道之外（vitest.config.ts 的 REAL_MEDIA_TESTS），用 `pnpm run test:real-media` 跑——缺素材时照样硬红，不 skip"
+    },
+    {
+      "class": "core-smoke",
+      "test": "tests/ux/core-smoke/fixture.mjs",
+      "assets": [
+        "video-ai-shot-640x360",
+        "image-ai-shot-frame-png"
+      ],
+      "status": "live",
+      "why": "核心流程冒烟（每个非文档 PR + main push 都跑，空项目 / 用过的项目两遍）。卡上的结果、多版本 history、时间轴 clip 全部指向这件真实镜头及其抽帧；缺文件即红，不退回合成素材"
+    }
+  ],
+  "requiredClasses": [
+    "canvas-performance",
+    "import",
+    "export",
+    "walkthrough"
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "lane": "main",
+  "model": {
+    "provider": "nomi-lane",
+    "modelId": "chosen-model"
+  },
+  "parts": [
+    {
+      "sequence": 0,
+      "entryId": "native-entry-2",
+      "entrySeq": 2,
+      "contentIndex": 0,
+      "kind": "user",
+      "text": "Append one paragraph to the document."
+    },
+    {
+      "sequence": 1,
+      "entrySeq": 3,
+      "contentIndex": 0,
+      "entryId": "native-entry-3",
+      "kind": "tool-call",
+      "toolCallId": "call-read",
+      "toolName": "read_script",
+      "args": {},
+      "running": false
+    },
+    {
+      "sequence": 2,
+      "entryId": "native-entry-4",
+      "entrySeq": 4,
+      "contentIndex": 0,
+      "kind": "tool-result",
+      "toolCallId": "call-read",
+      "toolName": "read_script",
+      "text": "The opening scene.",
+      "isError": false
+    },
+    {
+      "sequence": 3,
+      "entrySeq": 5,
+      "contentIndex": 0,
+      "entryId": "native-entry-5",
+      "kind": "tool-call",
+      "toolCallId": "call-write",
+      "toolName": "write_script",
+      "args": {
+        "where": "end",
+        "content": "\n\nAnd then the door opened."
+      },
+      "running": false
+    },
+    {
+      "sequence": 4,
+      "entryId": "native-entry-6",
+      "entrySeq": 6,
+      "contentIndex": 0,
+      "kind": "tool-result",
+      "toolCallId": "call-write",
+      "toolName": "write_script",
+      "text": "Applied append to the document. New revision 1.\nUser sees: The document now contains the new text (append); the user can undo it with Cmd+Z.",
+      "isError": false,
+      "nextAction": {
+        "kind": "none",
+        "userSees": "The document now contains the new text (append); the user can undo it with Cmd+Z."
+      }
+    },
+    {
+      "sequence": 5,
+      "entrySeq": 7,
+      "contentIndex": 0,
+      "entryId": "native-entry-7",
+      "kind": "assistant-text",
+      "text": "I read the document and appended one paragraph.",
+      "streaming": false,
+      "retryInputEntryId": "native-entry-2"
+    }
+  ],
+  "running": false,
+  "queues": [],
+  "usage": {
+    "inputTokens": 30,
+    "outputTokens": 12,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "totalTokens": 42,
+    "cost": {
+      "state": "unknown",
+      "reason": "model-has-no-pricing"
+    },
+    "contextTokens": {
+      "state": "known",
+      "value": 10
+    },
+    "reasoningTokens": {
+      "state": "not-applicable",
+      "reason": "model-has-no-reasoning"
+    }
+  },
+  "thinking": {
+    "supportedLevels": [
+      "off"
+    ],
+    "level": "off",
+    "canTurnOff": true
+  },
+  "history": {
+    "hasMore": false,
+    "before": "native-entry-1"
+  }
+}

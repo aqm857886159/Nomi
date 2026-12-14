@@ -1,0 +1,42 @@
+{
+  "_comment": [
+    "分层边界棘轮基线（R21）：只减不增。",
+    "规则住 .dependency-cruiser.mjs；本文件冻结存量违规的具体身份（非裸数字）。",
+    "src-no-import-electron / electron-no-import-src / src-no-import-scripts 身份 = \"from -> to\"。",
+    "no-new-static-circular 身份 = 成员模块去重排序（前缀），值是人可读的环路径。",
+    "修掉一条违规必须同步删这里对应一行；新增违规当场报红，不许追加到本文件。"
+  ],
+  "src-no-import-electron": [
+    "src/desktop/bridge.ts -> electron/export/exportJobManager.ts",
+    "src/desktop/bridge.ts -> electron/workspace/workspaceFileIndex.ts",
+    "src/desktop/modelCatalogBridgeTypes.ts -> electron/catalog/types.ts",
+    "src/desktop/onboardingBridgeTypes.ts -> electron/integrationCertification/types.ts",
+    "src/desktop/productionRunBridgeTypes.ts -> electron/productionRun/productionRunService.ts",
+    "src/ui/onboarding/ModelCapabilitySummary.tsx -> electron/catalog/types.ts",
+    "src/ui/onboarding/ModelSettingsWorkspacePages.tsx -> electron/catalog/types.ts",
+    "src/ui/onboarding/customCallTestFixture.ts -> electron/catalog/types.ts",
+    "src/ui/onboarding/modelCapabilityProjection.ts -> electron/catalog/types.ts",
+    "src/ui/onboarding/useOnboardingDrawerCatalog.ts -> electron/catalog/types.ts",
+    "src/workbench/assets/assetTypes.ts -> electron/workspace/workspaceFileIndex.ts",
+    "src/workbench/assets/importAudioToLibrary.ts -> electron/assets/mediaTypes.ts",
+    "src/workbench/export/exportTypes.ts -> electron/export/exportTypes.ts",
+    "src/workbench/generationCanvas/model/nodeAssetDrop.ts -> electron/assets/mediaTypes.ts",
+    "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts -> electron/catalog/referenceReachability.ts",
+    "src/workbench/generationCanvas/nodes/controls/useChannelCreateBody.ts -> electron/catalog/types.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts -> electron/catalog/parameterReferenceContract.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.ts -> electron/catalog/comfyuiWorkflowTaskContract.ts",
+    "src/workbench/generationCanvas/runner/referenceUrl.ts -> electron/catalog/assetValueScheme.ts",
+    "src/workbench/generationCanvas/spend/MultiShotContractSummary.tsx -> electron/productionRun/shotPricing.ts",
+    "src/workbench/generationCanvas/spend/productionContractView.ts -> electron/productionRun/productionPolicyReadiness.ts",
+    "src/workbench/generationCanvas/spend/productionContractView.ts -> electron/productionRun/shotPricing.ts",
+    "src/workbench/timeline/agent/exportToolCall.ts -> electron/export/exportJobManager.ts",
+    "src/workbench/timeline/agent/exportToolCall.ts -> electron/export/exportTypes.ts",
+    "src/workbench/workspace/useWorkspaceFiles.ts -> electron/workspace/workspaceFileIndex.ts"
+  ],
+  "no-new-static-circular": {
+    "electron/runtime.ts | electron/tasks/taskResultQuery.ts": "electron/runtime.ts -> electron/tasks/taskResultQuery.ts -> electron/runtime.ts",
+    "electron/runtime.ts | electron/textTaskRunner.ts": "electron/runtime.ts -> electron/textTaskRunner.ts -> electron/runtime.ts",
+    "src/ui/onboarding/AddComfyuiInstanceButton.tsx | src/ui/onboarding/ComfyuiLocalCard.tsx | src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx | src/ui/onboarding/workflowPage/WorkflowSidebar.tsx": "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx -> src/ui/onboarding/workflowPage/WorkflowSidebar.tsx -> src/ui/onboarding/AddComfyuiInstanceButton.tsx -> src/ui/onboarding/ComfyuiLocalCard.tsx -> src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+    "src/ui/onboarding/ComfyuiLocalCard.tsx | src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx | src/ui/onboarding/workflowPage/useWorkflowCatalog.ts": "src/ui/onboarding/ComfyuiLocalCard.tsx -> src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx -> src/ui/onboarding/workflowPage/useWorkflowCatalog.ts -> src/ui/onboarding/ComfyuiLocalCard.tsx"
+  }
+}

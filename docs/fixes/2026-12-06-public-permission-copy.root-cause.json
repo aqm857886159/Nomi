@@ -1,0 +1,165 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-public-permission-copy",
+  "problem_type": "Public documentation drifts from the permission selector",
+  "symptom": "Nine READMEs and both onboarding sites promised three permission levels and incorrect spending confirmations.",
+  "direct_cause": "Public writers maintained their own lists of permission modes after the selector changed.",
+  "class_root": "Neither the site generators nor the public-text checks consumed the owner of the vocabulary.",
+  "affected_population": [
+    "Creators choosing an Agent permission from public onboarding material"
+  ],
+  "scope_paths": [
+    "src/i18n/locales/agentPanelV4.ts",
+    "scripts/check-retired-ui-terms.mjs",
+    "scripts/marketing/agent-permissions.mjs",
+    "scripts/marketing/content.mjs",
+    "scripts/marketing/features.mjs"
+  ],
+  "entry_points": [
+    "README onboarding, marketing feature and quickstart pages, Starlight introductory guides"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Permission behavior and labels are defined by the Nomi Agent panel and approval policy.",
+  "invariants": [
+    "Generated guides use the same permission copy as the selector.",
+    "Retired terms remain readable in design history but cannot appear in public text."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/check-retired-ui-terms.mjs",
+    "tests": [
+      "scripts/check-retired-ui-terms.node-test.mjs"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2026-12-20",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/marketing/agent-permissions.mjs",
+      "symbol": "zhAgentPanelV4"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/agent-permissions.mjs",
+      "symbol": "zhIrreversibleApproval"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/agent-permissions.mjs",
+      "symbol": "enAgentPanelV4"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/agent-permissions.mjs",
+      "symbol": "enIrreversibleApproval"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/content.mjs",
+      "symbol": "agentPermissions"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/features.mjs",
+      "symbol": "agentPermissions"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/agentPanelV4.ts",
+      "symbol": "zhIrreversibleApproval"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/agentPanelV4.ts",
+      "symbol": "enIrreversibleApproval"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhAgentPanelV4"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enAgentPanelV4"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 10,
+    "why_not": "The app needs both languages; the marketing and docs sites now also read the same locale objects and confirmation clauses."
+  },
+  "generality_proof": "All public text is checked against the glossary independently of language and all generated permission descriptions are projected from the UI locale.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/marketing/agent-permissions.mjs",
+      "symbol": "agentPermissions",
+      "responsibility": "Project the UI permission names and descriptions for marketing and MDX."
+    },
+    {
+      "path": "scripts/check-retired-ui-terms.mjs",
+      "symbol": "retiredTerms",
+      "responsibility": "Read the glossary table and report retired terms in public files."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "README.md",
+      "entry_point": "Agent section",
+      "disposition": "enforced",
+      "evidence": "Root READMEs are scanned by the glossary gate."
+    },
+    {
+      "path": "scripts/marketing/features.mjs",
+      "entry_point": "autonomy feature",
+      "disposition": "enforced",
+      "evidence": "The feature reads the shared permission projection."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any subsequent selector rename could leave a public author describing a removed option.",
+    "same_class_scan": [
+      "Found retired terms in nine README files and both languages of the quickstart and start guides.",
+      "Found an English feature paraphrase promising confirmation for every paid generation."
+    ]
+  },
+  "prevention": {
+    "kind": "static-gate",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "GitHub renders independent translated Markdown documents which cannot import application locale modules.",
+    "enforcement_path": "scripts/check-retired-ui-terms.mjs",
+    "invariant": "Public text contains none of the terms retired in the glossary.",
+    "failure_mode": "A public match or unreadable retirement table exits nonzero with a diagnostic.",
+    "exception_policy": "none",
+    "strategy": "Generate both sites from locale copy; scan authored and generated public documents at the CI boundary.",
+    "artifacts": [
+      "scripts/check-retired-ui-terms.mjs",
+      "scripts/marketing/agent-permissions.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/check-retired-ui-terms.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/check-retired-ui-terms.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/marketing/features.mjs",
+      "scripts/marketing/content.mjs"
+    ],
+    "rationale": "Replaced both marketing writers’ independent permission lists."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The repository Node runtime can already import the canonical TypeScript module.",
+    "exit_criteria": []
+  },
+  "migration": "Regenerate the static pages and search index; no project data or stored permission settings change.",
+  "residual_risks": [
+    "The text gate cannot read pixels in promotional screenshots."
+  ]
+}

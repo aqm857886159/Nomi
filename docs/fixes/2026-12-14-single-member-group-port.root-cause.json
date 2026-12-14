@@ -1,0 +1,172 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-single-member-group-port",
+  "problem_type": "Multiple connection handle owners for one canvas selection",
+  "symptom": "The C1 walkthrough showed four magnetic handles on a selected image inside an expanded one-member frame. A standalone image showed one on each side.",
+  "direct_cause": "Selecting the only member also selected its group. The projection added a synthetic image port for every selected nonempty frame, while the adapter marked the member as the primary selection. Both views rendered rings.",
+  "class_root": "The expanded port projection treated group selection as sufficient evidence for a separate connection source. The earlier selection and affordance tests checked individual nodes without counting owners across the projected selection.",
+  "affected_population": [
+    "Creators selecting a sole remaining member in an expanded frame, including frames with stale member IDs and cards with only one usable side."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.ts",
+    "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.ts"
+  ],
+  "entry_points": [
+    "Select the only card in an expanded frame or select all its members through the frame.",
+    "Select a collapsed group card whose members are hidden."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi defines group membership, projected port identity and the usable sides of each card. React Flow renders the supplied nodes and handles.",
+  "invariants": [
+    "Selecting all existing members still selects the group, including when only one member exists. Frame selection, the group toolbar and ungrouping retain the group ID.",
+    "An expanded frame with one existing member has no group port. Its selected card alone owns the magnetic handles on its usable sides.",
+    "A selected expanded frame with at least two members has one group port with two rings. The members retain dots on usable sides.",
+    "Collapsed cards retain their proxy even with one member. Only the selected proxy shows rings."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.ts",
+    "tests": [
+      "src/workbench/generationCanvas/model/selectedGroup.test.ts",
+      "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.test.ts",
+      "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/nodeSizing.ts",
+      "symbol": "readGroupPort"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "resolveSelectedGroupId"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowAdapter.ts",
+      "symbol": "readGroupPort"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx",
+      "symbol": "readGroupPort"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx",
+      "symbol": "resolveGenerationFlowConnectionAffordance"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.ts",
+      "symbol": "readGroupPort"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "projectGroupConnectionPorts"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.ts",
+      "symbol": "withGroupPort"
+    }
+  ],
+  "door_reduction": {
+    "before": 8,
+    "after": 8,
+    "why_not": "Group port projection still writes via withGroupPort in groupConnectionPorts.ts and reads via readGroupPort across sizing, adapter, node view, and visual contract, while the canvas resolves group selection and calls projectGroupConnectionPorts. The singleton duplicate route is eliminated inside the existing projectGroupConnectionPorts writer."
+  },
+  "generality_proof": "Every expanded frame reaches projectGroupConnectionPorts with the member count resolved by getCanvasGroupBoxes. Using this count covers newly drawn frames, removed members and stale IDs across card kinds. Excluding the redundant node before adaptation leaves one owner for both rendering and connection gestures.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.ts",
+      "symbol": "projectGroupConnectionPorts",
+      "responsibility": "Project a selected expanded frame port only for two or more existing members and preserve collapsed proxies."
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.ts",
+      "symbol": "resolveGenerationFlowConnectionAffordance",
+      "responsibility": "Apply card-specific side rules to the primary member and selection state to each group port."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/model/selectedGroup.ts",
+      "entry_point": "resolveSelectedGroupId",
+      "disposition": "not-affected",
+      "evidence": "The selector still matches the exact set of existing members, including a singleton. Its documentation distinguishes group identity from port ownership."
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "entry_point": "flowProjectionNodes",
+      "disposition": "enforced",
+      "evidence": "The canvas passes the selected group ID and expanded boxes to the shared projection before building the node lookup and viewport."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/generationCanvasGeometry.ts",
+      "entry_point": "getCanvasGroupBoxes",
+      "disposition": "enforced",
+      "evidence": "The projected memberCount uses resolved members in the current category. A missing second ID cannot enable a group port."
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/canvasCardStackModel.ts",
+      "entry_point": "projectCollapsedGroups",
+      "disposition": "not-affected",
+      "evidence": "The collapsed projection hides members and supplies a proxy in edgeNodeById. The separate cards branch keeps that proxy regardless of the expanded frame threshold."
+    }
+  ],
+  "recurrence_of": "2026-09-24-group-connection-rings",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "The group ring implementation can create a competing owner whenever an expanded group is created with one member or shrinks to one.",
+    "same_class_scan": [
+      "Searched src, tests, scripts and grouping decisions for projectGroupConnectionPorts, withGroupPort and resolveSelectedGroupId. Both port constructors live in groupConnectionPorts.ts.",
+      "Traced projectOneFlowNode and GenerationFlowNodeView for primary selection and checked the collapsed proxy expectations in tests/ux/canvas-card-stack.walk.mjs.",
+      "Recheck the full projection on the review date. Expect one magnetic owner, two rings for images, one for assets or clips and two for selected multi-member or collapsed groups. Reopen if ownership or counts diverge."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.ts",
+    "invariant": "A selected expanded group can supply a synthetic connection node only when at least two members exist.",
+    "failure_mode": "With one member the expanded box cannot reach withGroupPort, so the adapter and renderer receive only the original card for that selection.",
+    "exception_policy": "none",
+    "strategy": "Remove the singleton route from expanded port construction. Preserve group selection and the independent collapsed proxy route.",
+    "artifacts": [
+      "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/model/selectedGroup.test.ts",
+    "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.test.ts",
+    "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/model/selectedGroup.test.ts",
+    "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.test.ts",
+    "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.ts"
+    ],
+    "rationale": "Removed the positive-count condition that admitted single-member frames to synthetic port construction."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The change concerns application-owned projection logic and requires no dependency change.",
+    "exit_criteria": []
+  },
+  "migration": "Group ports are transient. Existing frames use their resolved membership on the next projection with no stored data changes.",
+  "residual_risks": [
+    "Vitest RED-to-GREEN (4 failed -> 6/6 passed in groupConnectionPorts.test.tsx; 4 files 65/65 passed) verified; post-fix Electron real-window verification of 1-member group handles, toolbar, and Cmd+Shift+G ungroup remains unverified in this PR (baseline symptom was reproduced in the read-only desktop window)."
+  ]
+}

@@ -1,0 +1,203 @@
+{
+  "board": "EmptyStates",
+  "approvedOn": "2026-10-08",
+  "stage": "explored",
+  "source": "preview/EmptyStates.html",
+  "elements": [
+    {
+      "id": "empty.node.image",
+      "label": "空节点 图片（四种入口）",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "empty.node.video",
+      "label": "空节点 视频（三种入口）",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "empty.node.text",
+      "label": "空节点 文本（加工预设）",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "empty.node.clip",
+      "label": "空节点 剪辑",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "canvas.empty.hint",
+      "label": "空画布 提示「这里还没有画面」",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "canvas.empty.starter-row",
+      "label": "空画布起步行 图片 视频 声音 文字 剪辑 导入 更多",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "canvas.empty.drop-hint",
+      "label": "空画布 拖拽提示",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "canvas.add-menu.trigger",
+      "label": "加节点「+」",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "canvas.add-menu.space-group",
+      "label": "「+」里的空间组 导演台/3D/全景/白板",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "canvas.add-menu.common",
+      "label": "「+」里的常驻节点 图片…导入文件",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "empty.node.contextual-guidance",
+      "label": "浏览/多选只显示类型图标，单选展开原指导",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["guidance.group.icon-only"],
+      "states": [
+        "empty",
+        "selected",
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "2026-10-11 approved amendment; all prior type/status/action candidates remain in the single-selected state. Source and production checklist: docs/design/boards/2026-10-11/ContextualEmptyNodes.board.json"
+    },
+    {
+      "id": "empty.node.type-mark",
+      "label": "未选中类型图标 24px / 圆底 48px，外部名称保留",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["guidance.kind.image"],
+      "states": [
+        "empty",
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "用户 2026-10-12 反馈 Icon 太小；沿用系统标记放大一档。"
+    },
+    {
+      "id": "empty.node.activation",
+      "label": "上传/画板首次点击先选择，原入口继续可用",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["guidance.whiteboard.activation"],
+      "states": [
+        "empty",
+        "selected",
+        "disabled",
+        "zh-en",
+        "dark"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "空节点：试试",
+      "before": "空节点「试试」入口",
+      "after": "empty.node.text"
+    },
+    {
+      "function": "加节点菜单",
+      "before": "「+」菜单",
+      "after": "canvas.add-menu.common"
+    },
+    {
+      "function": "上下文收口前的完整节点引导与配方",
+      "before": "所有普通空卡常驻类型/说明/动作",
+      "after": "empty.node.contextual-guidance"
+    },
+    {
+      "function": "空卡上传与画板打开",
+      "before": "整卡 label/launcher 直接激活",
+      "after": "empty.node.activation"
+    }
+  ]
+}

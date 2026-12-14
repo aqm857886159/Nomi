@@ -1,0 +1,124 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-05-nomi-entry-native-button-props",
+  "problem_type": "Component-only copy forwarded to a native shell button",
+  "symptom": "The nightly remove-background walk finished producing a transparent PNG but failed its renderer-console assertion on capsuleText.",
+  "direct_cause": "NomiEntryButton accepts capsuleText and included it in the rest object spread onto button.",
+  "class_root": "The shared toggle stopped rendering capsule copy in #1773, but treated this remaining component input as a native attribute.",
+  "affected_population": [
+    "Project top bars, design previews and the form probe rendering NomiEntryButton in any locale"
+  ],
+  "scope_paths": [
+    "src/ui/app-shell/shell/ShellNomiEntry.tsx"
+  ],
+  "entry_points": [
+    "NomiEntrySlot in the top bar",
+    "NomiEntryPreview in the design lab",
+    "agent form probe"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The approved NomiEntryTopbar D7 handoff determines ownership of the copy. The installed React renderer reproduces attribute forwarding locally.",
+  "invariants": [
+    "Only the floating capsule displays its status copy. Passing capsuleText to the top-bar component never adds a native attribute; button title and onClick still reach the DOM."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/ui/app-shell/shell/ShellNomiEntry.tsx",
+    "tests": [
+      "src/ui/app-shell/shell/NomiEntryButton.dom.test.tsx"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-19",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/agentFormProbe.testkit.ts",
+      "symbol": "NomiEntryButton"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/ShellNomiEntry.tsx",
+      "symbol": "NomiEntryButton"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/ShellTopBar.tsx",
+      "symbol": "NomiEntryButton"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 3,
+    "why_not": "The live shell, the design preview and the isolated form probe serve distinct contexts and already render the same button."
+  },
+  "generality_proof": "Every call site renders the same forwardRef component. Its parameter binding removes capsuleText before native attributes are forwarded, independently of state, locale and width.",
+  "shared_boundaries": [
+    {
+      "path": "src/ui/app-shell/shell/ShellNomiEntry.tsx",
+      "symbol": "NomiEntryButton",
+      "responsibility": "Separate toggle inputs from native button props before forwarding."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/ui/app-shell/shell/agentFormProbe.testkit.ts",
+      "entry_point": "agentFormProbe",
+      "disposition": "enforced",
+      "evidence": "React.createElement passes capsuleText from the probe entry to the shared button."
+    },
+    {
+      "path": "src/ui/app-shell/shell/ShellNomiEntry.tsx",
+      "entry_point": "NomiEntryPreview",
+      "disposition": "enforced",
+      "evidence": "Preview supplies capsuleText as well as a native title to the shared button."
+    },
+    {
+      "path": "src/ui/app-shell/shell/ShellTopBar.tsx",
+      "entry_point": "NomiEntrySlot",
+      "disposition": "enforced",
+      "evidence": "Live top bar supplies capsuleText and onClick to the same component inside BarTooltip."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every render from each of three entry points could recreate the same invalid DOM attribute.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs NomiEntryButton identified three reader files.",
+      "rg capsuleText src traced the view projection through the live shell, preview and probe. ShellAgentHost renders entry.statusText as capsule content."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/ui/app-shell/shell/ShellNomiEntry.tsx",
+    "invariant": "capsuleText is excluded by construction from the object spread onto the native toggle.",
+    "failure_mode": "Object rest excludes keys already bound in the component parameter list for every caller.",
+    "exception_policy": "none",
+    "strategy": "Consume the component-only prop in the existing shared button before spreading native attributes.",
+    "artifacts": [
+      "src/ui/app-shell/shell/ShellNomiEntry.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/ui/app-shell/shell/NomiEntryButton.dom.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/ui/app-shell/shell/NomiEntryButton.dom.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "One shared DOM host serves all entry points; the native spread remains necessary for button attributes and handlers."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Prop ownership is controlled by this component and does not require a React upgrade.",
+    "exit_criteria": []
+  },
+  "migration": "The change affects DOM rendering only; stored projects, settings and the component call signature are preserved.",
+  "residual_risks": [
+    "The coordinator must replay the four Electron walks on a rebuilt app, including both narrow-window locale/theme rounds."
+  ]
+}

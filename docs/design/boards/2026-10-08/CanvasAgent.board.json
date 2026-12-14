@@ -1,0 +1,575 @@
+{
+  "board": "CanvasAgent",
+  "approvedOn": "2026-10-08",
+  "stage": "explored",
+  "source": "preview/CanvasAgent.html",
+  "elements": [
+    {
+      "id": "topbar.project-title",
+      "label": "项目名（顶栏）",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里找不到字样「雨夜来信」，初判缺；待真 App 核"
+    },
+    {
+      "id": "topbar.phase-switch",
+      "label": "阶段切换",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "I-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "已知在做（I-shell）：板上这一块产品还没到位"
+    },
+    {
+      "id": "topbar.phase-counters",
+      "label": "阶段进度与时长",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「5/6」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.view-switch",
+      "label": "视图 画布/列表",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「视图」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.tasks",
+      "label": "任务",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「任务」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.browser",
+      "label": "浏览器",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「浏览器」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.update",
+      "label": "新版本",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「新版本」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.settings",
+      "label": "设置",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「设置」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.resources",
+      "label": "左栏 资源",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「资源」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.docs",
+      "label": "左栏 文稿",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「文稿」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.catalog",
+      "label": "左栏 目录",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「目录」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.assets",
+      "label": "左栏 素材",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「素材」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.flow",
+      "label": "左栏 流程",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「流程」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.skill",
+      "label": "左栏 Skill",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「Skill」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.prompts",
+      "label": "左栏 提示词",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「提示词」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.collapse",
+      "label": "收起左栏",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「收起左栏」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "group.header.title-inside",
+      "label": "分组框头：框内左上组名与计数",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-groupheader",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "分组框头未做：框内左上组名与计数、框内右上「生成全部」；框外「● ≋ 组 1 ⊜ ⋯」标签应删"
+    },
+    {
+      "id": "group.header.generate-all",
+      "label": "分组框头：框内右上「生成全部」",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-groupheader",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "分组框头未做：框内左上组名与计数、框内右上「生成全部」；框外「● ≋ 组 1 ⊜ ⋯」标签应删"
+    },
+    {
+      "id": "canvas.node.shot-01",
+      "label": "镜头节点 镜 01",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「镜01」，初判缺；待真 App 核"
+    },
+    {
+      "id": "canvas.node.shot-02",
+      "label": "镜头节点 镜 02",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「镜02」，初判缺；待真 App 核"
+    },
+    {
+      "id": "canvas.node.shot-03",
+      "label": "镜头节点 镜 03",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「镜03」，初判缺；待真 App 核"
+    },
+    {
+      "id": "canvas.node.shot-04-empty",
+      "label": "空镜头节点 镜 04（等你确认）",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "产品代码里找不到字样「镜04」，初判缺；待真 App 核"
+    },
+    {
+      "id": "canvas.node.shot-05",
+      "label": "镜头节点 镜 05",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「镜05」，初判缺；待真 App 核"
+    },
+    {
+      "id": "canvas.node.shot-06",
+      "label": "镜头节点 镜 06",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「镜06」，初判缺；待真 App 核"
+    },
+    {
+      "id": "canvas.zoom.fit",
+      "label": "缩放簇 适应画布",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "I-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "已知在做（I-shell）：板上这一块产品还没到位"
+    },
+    {
+      "id": "canvas.nodebar.image",
+      "label": "底部节点条 图片",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "I-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "已知在做（I-shell）：板上这一块产品还没到位"
+    },
+    {
+      "id": "canvas.nodebar.video",
+      "label": "底部节点条 视频",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "I-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "已知在做（I-shell）：板上这一块产品还没到位"
+    },
+    {
+      "id": "canvas.nodebar.sound",
+      "label": "底部节点条 声音",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "I-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "已知在做（I-shell）：板上这一块产品还没到位"
+    },
+    {
+      "id": "canvas.nodebar.text",
+      "label": "底部节点条 文字",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "I-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "已知在做（I-shell）：板上这一块产品还没到位"
+    },
+    {
+      "id": "canvas.nodebar.clip",
+      "label": "底部节点条 剪辑",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "I-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "已知在做（I-shell）：板上这一块产品还没到位"
+    },
+    {
+      "id": "canvas.nodebar.import",
+      "label": "底部节点条 导入文件",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "I-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "已知在做（I-shell）：板上这一块产品还没到位"
+    },
+    {
+      "id": "canvas.nodebar.more",
+      "label": "底部节点条 更多节点",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "I-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "已知在做（I-shell）：板上这一块产品还没到位"
+    },
+    {
+      "id": "agent.float.header",
+      "label": "Agent 浮窗 标题与身份",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「NomiAgen」，初判缺；待真 App 核"
+    },
+    {
+      "id": "agent.float.history",
+      "label": "Agent 浮窗 历史对话",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「历史对话」，初判缺；待真 App 核"
+    },
+    {
+      "id": "agent.float.form",
+      "label": "Agent 浮窗 形态",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「Agent形态」，初判缺；待真 App 核 2026-11-22 起形态切换第一项是「收起」（入口在顶栏，NomiEntryTopbar 板 panel.form-switch），不再是「缩成小球」。"
+    },
+    {
+      "id": "agent.float.transcript",
+      "label": "Agent 浮窗 对话记录",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "note": "产品代码里找不到字样「镜04车道也出一」，初判缺；待真 App 核"
+    },
+    {
+      "id": "agent.float.confirm-card",
+      "label": "Agent 浮窗 生成确认卡",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「生成这1张？」，初判缺；待真 App 核"
+    },
+    {
+      "id": "agent.float.composer.input",
+      "label": "Agent 浮窗 输入框",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "note": "产品代码里找不到字样「继续告诉Nomi」，初判缺；待真 App 核"
+    },
+    {
+      "id": "agent.float.composer.add",
+      "label": "Agent 浮窗 添加",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「添加」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "agent.float.composer.model",
+      "label": "Agent 浮窗 选择模型",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「选择模型」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "agent.float.composer.auto",
+      "label": "Agent 浮窗 自动改",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「自动改」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "agent.float.composer.send",
+      "label": "Agent 浮窗 发送",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「发送」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "timeline.strip",
+      "label": "时间轴窄条",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「时间轴」，待真 App 核并补走查断言（下一刀）"
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "Agent 浮窗：确认生成",
+      "before": "生成确认卡",
+      "after": "agent.float.confirm-card"
+    },
+    {
+      "function": "Agent 浮窗：形态切换",
+      "before": "小球/浮窗/停靠切换",
+      "after": "agent.float.form"
+    }
+  ]
+}

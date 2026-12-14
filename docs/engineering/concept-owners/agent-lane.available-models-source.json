@@ -1,0 +1,26 @@
+{
+  "name": "桌面 Agent 主进程可用模型清单单一读源（目录与供应商偏好缓存）",
+  "subject": "agent-lane.available-models-source",
+  "lifecycle": "projection",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/agentLane/laneDesktopAvailableModels.ts",
+    "symbol": "readLaneAvailableModels"
+  },
+  "write_api": [
+    {
+      "path": "electron/agentLane/laneDesktopAvailableModels.ts",
+      "symbol": "readLaneAvailableModels"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/agentLane/laneDesktopAvailableModels.test.ts",
+  "allowed_consumers": [
+    "electron/agentLane/laneDesktopRuntime.ts"
+  ],
+  "since": "2026-12-13",
+  "notes": "合同 docs/fixes/2026-12-13-agent-ipc-models-and-error-masking.root-cause.json：主进程直接由 agentModelEntriesFromCatalog(readCatalog())（滤 row.availability.usable）+ readVendorPreferenceSettings().orderedVendorKeys 派生并按 catalogRevisionToken() 与偏好顺序缓存可用模型清单，彻底消除渲染层 263KB availableModels IPC 回传溢出与 pi JSONL 膨胀。"
+}

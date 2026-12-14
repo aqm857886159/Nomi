@@ -1,0 +1,120 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-01-node-composer-first-input-geometry",
+  "problem_type": "An editor's optional start actions controlled its geometry while the creator was typing",
+  "symptom": "Issue #1762: the first character moved the footer up 30 px in image, video and audio nodes, and clearing the prompt moved it down again.",
+  "direct_cause": "useNodeEffectChips conditionally unmounted the entire 24 px recommendation row. The flex gap to the next sibling disappeared with it.",
+  "class_root": "The lifetime of an input's optional commands also owned the lifetime of a layout slot in its active editor.",
+  "affected_population": [
+    "Canvas and list users editing generation composers that offer prompt presets; ordinary image, video and audio nodes reproduce the transition."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+    "src/workbench/generationCanvas/nodes/NodeEffectRecommendations.tsx"
+  ],
+  "entry_points": [
+    "NodeGenerationComposer renders useNodeEffectChips recommendations for preset-capable media nodes both on canvas and in the list detail surface."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The pre-existing empty-only shortcut design and the composer layout budget are specific to the Nomi editor.",
+  "invariants": [
+    "Typing the first or next character and deleting the last one retains the card height, width, footer offset and editor focus. Only an empty draft offers selectable starter commands."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/nodes/NodeEffectRecommendations.tsx",
+    "tests": [
+      "tests/ux/composer-first-input-geometry.walk.mjs"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2026-12-15",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+      "symbol": "NodeEffectRecommendations"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeEffectRecommendations.tsx",
+      "symbol": "useLayoutEffect"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "The hook owns command contents. The layout effect observes the resulting strip to keep clipped commands outside the focus order."
+  },
+  "generality_proof": "All enabled hosts share the same slot. The draft only supplies or removes its children; no media-kind-specific height compensation is required.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeEffectRecommendations.tsx",
+      "symbol": "NodeEffectRecommendations",
+      "responsibility": "Keep the starter row in layout regardless of whether it contains any commands."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+      "symbol": "useNodeEffectChips",
+      "responsibility": "Expose the same slot across input states while removing unnecessary commands from the DOM."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+      "entry_point": "useNodeEffectChips",
+      "disposition": "enforced",
+      "evidence": "Returns the shared recommendation slot for empty and populated drafts; empty draft state only controls button contents."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
+      "entry_point": "TextNodeComposer",
+      "disposition": "not-affected",
+      "evidence": "Text processing does not render the media starter recommendation row."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every prompt edit crossing the empty-draft boundary previously changed the dimensions in three media kinds.",
+    "same_class_scan": [
+      "door-map NodeEffectRecommendations yields one reader. Existing skill-library-cards walk checks presence, and _composerFixedFooter checks separate states for clipped controls; neither compares the same card across successive real keystrokes.",
+      "The 2026-09-10-skillui-composer-input contract covers budgets within a snapshot; this escape concerns the first-character transition even when space is ample."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+    "invariant": "Draft emptiness never unmounts the shared layout slot.",
+    "failure_mode": "Commands disappear from DOM and focus order, while the layout-sized strip survives the transition.",
+    "exception_policy": "none",
+    "strategy": "Separate command content from slot lifetime at their one shared producer; preserve the existing narrow-window clipping and shrink budget.",
+    "artifacts": [
+      "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+      "src/workbench/generationCanvas/nodes/NodeEffectRecommendations.tsx"
+    ]
+  },
+  "regression_tests": [
+    "tests/ux/composer-first-input-geometry.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "tests/ux/composer-first-input-geometry.walk.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx"
+    ],
+    "rationale": "Remove the draft-dependent branch that unmounted the recommendation slot."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "CSS flex layout and conditional React children already support this invariant.",
+    "exit_criteria": []
+  },
+  "migration": "Persisted prompts, model configuration and preset records need no migration. Empty and existing populated drafts share the same rendering path.",
+  "residual_risks": [
+    "The regression measures short edits; deliberate expansion of a multi-line prompt may change the card height by design."
+  ]
+}

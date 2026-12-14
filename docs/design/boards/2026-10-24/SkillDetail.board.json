@@ -1,0 +1,347 @@
+{
+  "board": "SkillDetail",
+  "approvedOn": "2026-10-24",
+  "stage": "built",
+  "approval": {
+    "quote": "技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。",
+    "date": "2026-10-24",
+    "source": "用户原话（协调转述）",
+    "canvas": "https://claude.ai/artifact/A7vtfvcPzy8zCWJUdrJn9y",
+    "canvasVersion": "第 48 版拍板；第 50 版只修对齐（右上两颗图标、新抽屉描边），第 51 版只改便签措辞，第 52 版只把源码里的素材编号改写成整段素材路径（画面不变）；内容同第 48 版"
+  },
+  "visualReview": "用户 2026-10-24 在 Claude Design 画布「技能库与提示词库排版改版（0.24 探索）」第 48 版上把 10 个问题全按默认定（https://claude.ai/artifact/A7vtfvcPzy8zCWJUdrJn9y，私有，只有仓库主人能开）。",
+  "designCard": "docs/plan/2026-10-23-skill-prompt-library-layout.md",
+  "sourceBoundary": "板源 = Claude Design 画布第 52 版里「修后」画板的原样副本（source/*.dc.html；第 52 版与用户 10-24 拍板的第 48 版内容一致，只修了右上两颗图标与新抽屉描边的对齐，并把源码里的素材编号改写成整段素材路径、画面不变）+ 画布索引公开版（source/canvas.json：只留修后画板；带产品名的先例便签与私有待办编号去掉，先例见设计卡 ★0 与本清单 priorArt）。preview/<板>.html 是把这些画板用画布运行时渲染后去壳拼成的静态页：每格样式加前缀隔离，图片去掉 src（画布素材不进仓库），抽屉板去掉外壳真截图、详情板去掉背景里压暗的库页；preview/<画板>.webp 是同一渲染的截图（1440×900，WebP 质量 90）。「修前」画板（现役真截图）不进清单，只作旧功能普查的 before 依据。",
+  "designIntent": "技能详情：头部封面 + 名字 + 简介 + 来源 / 许可 / 作者；正文是技能文件原文；底栏只有「导出」图标和「放进对话」主按钮（我的技能另有删除在最左）。",
+  "artboards": [
+    "SkillDetail",
+    "SkillDetail-En-Dark"
+  ],
+  "priorArt": [
+    {
+      "url": "https://docs.openwebui.com/features/workspace/",
+      "takeaway": "一款开源 AI 对话界面的工作区把 Prompts 和 Skills 做成两个页签、两份清单：Prompts 是用「/」插进输入框的模板，Skills 是教模型「怎么做」的说明、按需加载。",
+      "decisionImpact": "确认了：按「用的时候干什么」分家，技能库只放方法、提示词库只放要填进去的话；「/」可以同时指向两边（与 10 月拍板⑤一致）。"
+    },
+    {
+      "url": "https://code.claude.com/docs/en/skills",
+      "takeaway": "一款 AI 编程工具 2026-01 把斜杠命令并进技能：两种东西用户意图相同，就不该让用户学两套。",
+      "decisionImpact": "改了：效果的家按「用的那一刻想干嘛」定（填进节点），不按文件格式定 → 效果归提示词库（Q1）；技能和提示词意图不同，不合库（Q2 分开）。"
+    },
+    {
+      "url": "https://www.nngroup.com/articles/horizontal-scrolling/",
+      "takeaway": "桌面用户很少发现横向滚动里的内容，关键导航别放横滚。",
+      "decisionImpact": "改了：14 个「来源」标签那一长排（抽屉里横滚、滚动条还藏起来）删掉，并进一列有名字的分类。"
+    },
+    {
+      "url": "https://www.nngroup.com/articles/accordions-on-desktop/",
+      "takeaway": "用户需要看大部分内容时，手风琴每段都要点开，交互成本高。",
+      "decisionImpact": "改了：首页不再整组折成一行字，每组露一行真卡片 +「全部 N ›」；选中某组或搜索时全部摊开（Q3）。"
+    },
+    {
+      "url": "https://www.smashingmagazine.com/2023/08/designing-accessible-text-over-images-part1/",
+      "takeaway": "图上压字要靠遮罩 / 色条 / 模糊压住杂乱背景，并保证对比度；字要放在图里安静的地方。",
+      "decisionImpact": "改了，且更彻底：封面是真实产物，没有「安静的地方」，所以卡片封面上不压任何字和角标，标题和元信息放到封面下方。"
+    },
+    {
+      "url": "https://www.sarasoueidan.com/newsletter/issue-2025-10-31/",
+      "takeaway": "暗色里给图片降亮度，会让图里的字更难认，悬停恢复是补救。",
+      "decisionImpact": "改了：降亮度对线稿插画不够，暗色里「示意插画」封面换成暗纸底 + 浅线（插画里没有字，反相不伤可读）；真实产物照片 / 视频不动（Q8）。"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "Q1",
+      "text": "效果住提示词库：44 个效果按组出现在提示词库「内置」里，技能库不再出现效果；数据仍是 SKILL.md，不复制。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q2",
+      "text": "两个库分开（照 10-08 外壳拍板），不合成一个库两个页签。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q3",
+      "text": "两个库首页每组露一行真卡片 +「全部 N ›」，选中分类 / 搜索时全部摊开；Agent「/」和节点弹层照旧折叠。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q4",
+      "text": "技能详情的「用到节点」删掉；技能详情主按钮改为「放进对话」。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q5",
+      "text": "技能卡改「小封面 + 名字 + 两行简介」条卡（宽页 3 列、抽屉 1 列）。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q6",
+      "text": "「我的」从顶上的分段钮改成左侧分类第一项；没有我的东西时首页不出现「我的」一组。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q7",
+      "text": "主按钮叫法：技能「放进对话」、提示词「放上画布」。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q8",
+      "text": "暗色下示意插画封面换成暗纸底 + 浅线；真实产物照片 / 视频不动。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q9",
+      "text": "「放上画布」统一成总是新建对应类型节点 + 带参考图 + 选中它；往已有节点加只走节点自己的「提示词预设」。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q10",
+      "text": "我的提示词卡的编辑 / 删除放在卡片标题行，悬停或键盘聚焦时露出。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    }
+  ],
+  "elements": [
+    {
+      "id": "skill-detail.dialog",
+      "label": "技能详情弹窗（只关详情，不关库）",
+      "change": "changed",
+      "states": [
+        "long-text",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:SkillDetail/skill-detail.dialog"]
+    },
+    {
+      "id": "skill-detail.cover",
+      "label": "头部封面 192×120（视频自动播放静音循环；没封面用中性包图标）",
+      "change": "changed",
+      "states": [
+        "empty",
+        "error",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "note": "封面是图片，抽取不成候选；看同名截图。",
+      "assertions": ["board:SkillDetail/skill-detail.cover"]
+    },
+    {
+      "id": "skill-detail.title",
+      "label": "名字（大标题）",
+      "change": "changed",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:SkillDetail/skill-detail.title"]
+    },
+    {
+      "id": "skill-detail.summary",
+      "label": "简介",
+      "change": "changed",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:SkillDetail/skill-detail.summary"]
+    },
+    {
+      "id": "skill-detail.meta",
+      "label": "标题下一行：分组 · 内置 / 我的 · 来源 ↗ · 许可 · 作者",
+      "change": "changed",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:SkillDetail/skill-detail.meta"]
+    },
+    {
+      "id": "skill-detail.close",
+      "label": "右上 ×（点背景、Esc 也关）",
+      "change": "keep",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:SkillDetail/skill-detail.close"]
+    },
+    {
+      "id": "skill-detail.body",
+      "label": "正文：技能文件原文（去掉 frontmatter 和与标题重复的首段）；技能文件只有中文时英文界面也显示中文原文",
+      "change": "keep",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:SkillDetail/skill-detail.body"]
+    },
+    {
+      "id": "skill-detail.invalid-notice",
+      "label": "包有问题：正文顶红字，主按钮禁用并说原因",
+      "change": "changed",
+      "states": [
+        "error",
+        "disabled",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "note": "样张不画这一态。",
+      "assertions": ["board:SkillDetail/skill-detail.invalid-notice"]
+    },
+    {
+      "id": "skill-detail.export",
+      "label": "导出（底栏图标钮）",
+      "change": "changed",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:SkillDetail/skill-detail.export"]
+    },
+    {
+      "id": "skill-detail.delete",
+      "label": "删除（只我的技能，底栏最左，撤销能完整还原）",
+      "change": "changed",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "note": "样张画的是内置技能，没有这颗。",
+      "assertions": ["board:SkillDetail/skill-detail.delete"]
+    },
+    {
+      "id": "skill-detail.add-to-chat",
+      "label": "主按钮「放进对话」（原「引用到 Agent」，挂成技能芯片、切到创作，行为不变）",
+      "change": "changed",
+      "states": [
+        "hover",
+        "disabled",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:SkillDetail/skill-detail.add-to-chat"],
+      "note": "项目库页上没开项目时禁用并说原因（真机 J-01：芯片漏进下一个新建的项目）；包有问题时禁用并说「修好之前不能放进对话」。"
+    },
+    {
+      "id": "skill-detail.use-in-node",
+      "label": "技能详情「用到节点」（把整篇 SKILL.md 正文塞进节点提示词）",
+      "change": "remove",
+      "states": [
+        "zh-en"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。",
+        "date": "2026-10-24"
+      },
+      "note": "Q4：删；想用到节点跟 Nomi 说一句。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "S-13",
+      "function": "媒体（封面或视频）",
+      "before": "技能详情·左侧：有封面显示封面，没有就是包图标",
+      "after": "skill-detail.cover",
+      "afterNote": "详情头部封面"
+    },
+    {
+      "censusId": "S-14",
+      "function": "引用到 Agent（这就是任务书说的「用在创作区」）",
+      "before": "技能详情·底部：技能：挂成 Agent 输入框的技能芯片，切到创作模式，记一次「最近用过」。提示词：挂成提示词芯片，样式和技能芯片一样（X-07）",
+      "after": "skill-detail.add-to-chat",
+      "afterNote": "改叫「放进对话」，行为不变（Q7）"
+    },
+    {
+      "censusId": "S-15",
+      "function": "用到节点",
+      "before": "技能详情·底部：选中了图片或视频节点：把正文（去掉 frontmatter）追加到它的提示词末尾；没选中：新建一个图片节点放正文（技能固定建图片节点）。可撤销",
+      "after": "skill-detail.use-in-node",
+      "afterNote": "删（Q4）"
+    },
+    {
+      "censusId": "S-16",
+      "function": "导出技能",
+      "before": "技能详情·底部：下载 `<目录名>.nomiskill.json`",
+      "after": "skill-detail.export",
+      "afterNote": "详情底栏图标"
+    },
+    {
+      "censusId": "S-17",
+      "function": "删除技能（只限「我的技能」）",
+      "before": "技能详情·底部：立即删除，弹撤销 toast；撤销 = 用删除前抓的快照重新导入（目录名冲突自动避让）",
+      "after": "skill-detail.delete",
+      "afterNote": "详情底栏最左（只我的）"
+    },
+    {
+      "censusId": "S-18",
+      "function": "关闭详情",
+      "before": "技能详情·左上：只关详情，库不关",
+      "after": "skill-detail.close",
+      "afterNote": "不变"
+    },
+    {
+      "censusId": "S-19",
+      "function": "来源、许可、作者",
+      "before": "技能详情·标题下：许可缺省显示「未声明许可」",
+      "after": "skill-detail.meta",
+      "afterNote": "详情标题下一行"
+    },
+    {
+      "censusId": "S-20",
+      "function": "Markdown 正文",
+      "before": "技能详情·正文：去掉 frontmatter，以及和标题、描述重复的首段",
+      "after": "skill-detail.body",
+      "afterNote": "详情正文（技能文件原文）"
+    },
+    {
+      "censusId": "S-21",
+      "function": "包有问题的提示",
+      "before": "技能详情·顶部：红字提示（role=alert），「引用到 Agent」「用到节点」禁用",
+      "after": "skill-detail.invalid-notice",
+      "afterNote": "正文顶红字 + 主按钮禁用说原因"
+    }
+  ]
+}

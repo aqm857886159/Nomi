@@ -1,0 +1,306 @@
+import { createTimelineHistory } from '../history/historyMiddleware'
+import { describe, expect, it, beforeEach } from 'vitest'
+import { createDefaultTimeline } from '../timeline/timelineMath'
+import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
+import { applyAdoption, buildAdoptedTimeline } from './adoptionApply'
+import { adoptGenerationNode } from './adoptGenerationNode'
+import { adoptStoryboardBatch } from './adoptStoryboardBatch'
+import { getAdoptionProposal, listAdoptionProposals, lookupAdoptionProposal, registerAdoptionProposal, resetAdoptionRegistry } from './adoptionProposalRegistry'
+import { timelineRevisionOf } from './adoptionProposalKey'
+import { createWorkbenchAdoptionPorts } from './adoptionStorePorts'
+import { useWorkbenchStore } from '../workbenchStore'
+import type { AdoptionPlacement, AdoptionProposalKey } from './adoptionTypes'
+import { timelineRevision } from '../timeline/kernel/timelineKernel'
+
+function clip(id: string, startFrame: number, frameCount = 24): TimelineClip {
+  return {
+    id,
+    type: 'video',
+    sourceNodeId: `node-${id}`,
+    label: id,
+    startFrame,
+    endFrame: startFrame + frameCount,
+    frameCount,
+    offsetStartFrame: 0,
+    offsetEndFrame: 0,
+    url: `https://example.test/${id}.mp4`,
+  }
+}
+
+function placement(id: string, startFrame: number): AdoptionPlacement {
+  return { clip: clip(id, startFrame), trackType: 'video', startFrame }
+}
+
+function key(overrides: Partial<AdoptionProposalKey> = {}): AdoptionProposalKey {
+  return {
+    runId: 'run-1',
+    contractHash: 'contract-1',
+    artifactId: 'artifact-1',
+    artifactVersion: '1',
+    baseRevision: 'base-1',
+    destination: 'timeline:video@append',
+    ...overrides,
+  }
+}
+
+describe('P5 E1 adoption bridge', () => {
+  beforeEach(() => resetAdoptionRegistry())
+
+  it('retains 200 proposals in registration order and refreshes only on registration', () => {
+    const register = (index: number) => registerAdoptionProposal(key({ artifactId: String(index) }), 'applied')
+    const first = register(0)
+    const second = register(1)
+    for (let index = 2; index < 200; index += 1) register(index)
+    expect(getAdoptionProposal(second.keyId)).toBe(second)
+    const updated = register(0)
+    const latest = register(200)
+    const proposals = listAdoptionProposals()
+    expect(proposals).toHaveLength(200)
+    expect(proposals).not.toContain(second)
+    expect(proposals).not.toContain(first)
+    expect(proposals.slice(-2)).toEqual([updated, latest])
+    resetAdoptionRegistry()
+    expect(listAdoptionProposals()).toEqual([])
+  })
+
+  it('builds an ordered batch without mutating the base timeline', () => {
+    const base = createDefaultTimeline()
+    const next = buildAdoptedTimeline(base, [placement('a', 0), placement('b', 24)])
+
+    expect(base.tracks.find((track) => track.type === 'video')?.clips).toHaveLength(0)
+    expect(next.tracks.find((track) => track.type === 'video')?.clips.map((item) => item.id)).toEqual(['a', 'b'])
+  })
+
+  it('applies a whole batch with one commit, so one undo restores the old state', () => {
+    const base = createDefaultTimeline()
+    let live = base
+    let commits = 0
+    const result = applyAdoption({
+      readTimeline: () => live,
+      commitTimeline: (next) => { commits += 1; live = next },
+      restoreTimeline: (old) => { live = old; return true },
+    }, [placement('a', 0), placement('b', 24)])
+
+    expect(result.ok).toBe(true)
+    expect(commits).toBe(1)
+    expect(live.tracks.find((track) => track.type === 'video')?.clips).toHaveLength(2)
+  })
+
+  it('compensates a failed apply, and reports needs_recovery when compensation fails', () => {
+    const base = createDefaultTimeline()
+    let restoreCalls = 0
+    const recovered = applyAdoption({
+      readTimeline: () => base,
+      commitTimeline: () => { throw new Error('commit interrupted') },
+      restoreTimeline: () => { restoreCalls += 1; return true },
+    }, [placement('a', 0)])
+    expect(recovered).toMatchObject({ ok: false, recovered: true })
+    expect(restoreCalls).toBe(1)
+
+    const unrecovered = applyAdoption({
+      readTimeline: () => base,
+      commitTimeline: () => { throw new Error('commit interrupted') },
+      restoreTimeline: () => false,
+    }, [placement('a', 0)])
+    expect(unrecovered).toMatchObject({ ok: false, recovered: false })
+  })
+
+  it('returns the original proposal for an exact retry, stale for an external revision, and attention for a new asset version', () => {
+    const original = registerAdoptionProposal(key(), 'applied', { clipIds: ['clip-a'], placedCount: 1 })
+    const base = createDefaultTimeline()
+    const landed = { ...base, tracks: base.tracks.map((track) => track.type === 'video' ? { ...track, clips: [clip('clip-a', 0)] } : track) }
+    expect(lookupAdoptionProposal(key(), landed)).toEqual({ kind: 'replay', proposal: original })
+    expect(lookupAdoptionProposal(key(), base)).toEqual({ kind: 'fresh' })
+    expect(lookupAdoptionProposal(key({ baseRevision: 'base-2' }), landed)).toMatchObject({ kind: 'stale', proposal: original })
+    expect(lookupAdoptionProposal(key({ artifactVersion: '2' }), landed)).toMatchObject({ kind: 'needs_attention', proposal: original })
+  })
+
+  it('uses the same full-content revision as Agent timeline plans', () => {
+    const base = createDefaultTimeline()
+    const withClip = {
+      ...base,
+      tracks: base.tracks.map((track) => track.type === 'video' ? { ...track, clips: [clip('a', 0)] } : track),
+    }
+    const changedSourceWindow = {
+      ...withClip,
+      tracks: withClip.tracks.map((track) => track.type === 'video'
+        ? { ...track, clips: track.clips.map((item) => ({ ...item, offsetStartFrame: 1 })) }
+        : track),
+    }
+    expect(timelineRevisionOf(withClip)).toBe(timelineRevision(withClip))
+    expect(timelineRevisionOf(changedSourceWindow)).not.toBe(timelineRevisionOf(withClip))
+  })
+
+  it('rejects a same-track overlap as one failed transaction', () => {
+    const base = createDefaultTimeline()
+    const withExisting: TimelineState = {
+      ...base,
+      tracks: base.tracks.map((track) => track.type === 'video' ? { ...track, clips: [clip('existing', 0)] } : track),
+    }
+    expect(() => buildAdoptedTimeline(withExisting, [placement('new', 12)])).toThrow(/重叠/)
+  })
+
+  it('replays a landed single artifact at the identical append slot', async () => {
+    let live = createDefaultTimeline()
+    const node = {
+      id: 'node-single', kind: 'image', title: '单产物', status: 'success',
+      position: { x: 0, y: 0 }, result: { id: 'artifact-single', type: 'image', url: 'data:image/svg+xml,ok', createdAt: 1 },
+    } as never
+    const ports = {
+      readTimeline: () => live,
+      commitTimeline: (next: TimelineState) => { live = next },
+      restoreTimeline: (old: TimelineState) => { live = old; return true },
+    }
+    const first = await adoptGenerationNode(node, { placement: { kind: 'append' }, ports })
+    const replay = await adoptGenerationNode(node, { placement: { kind: 'append' }, ports })
+    expect(first.status).toBe('applied')
+    expect(replay).toMatchObject({ status: 'applied', replayed: true })
+  })
+
+  // 回归：采纳 → 撤销 → 再采纳同一个落点。撤销把轴还原成采纳前的原样（baseRevision 与第一次完全相同），
+  // 全等键仍在登记处里是 applied；若只看键就当重放，用户会看到「已在时间轴上」而轴上什么都没有。
+  it('adopts again after the first adoption was undone instead of replaying a vanished clip', async () => {
+    const before = createDefaultTimeline()
+    let live = before
+    const node = {
+      id: 'node-single', kind: 'image', title: '单产物', status: 'success',
+      position: { x: 0, y: 0 }, result: { id: 'artifact-single', type: 'image', url: 'data:image/svg+xml,ok', createdAt: 1 },
+    } as never
+    const ports = {
+      readTimeline: () => live,
+      commitTimeline: (next: TimelineState) => { live = next },
+      restoreTimeline: (old: TimelineState) => { live = old; return true },
+    }
+    for (const placement of [{ kind: 'frame', startFrame: 75 }, { kind: 'append' }] as const) {
+      live = before
+      const first = await adoptGenerationNode(node, { placement, ports })
+      expect(first).toMatchObject({ status: 'applied', replayed: false })
+      live = before // undo
+      const again = await adoptGenerationNode(node, { placement, ports })
+      expect(again).toMatchObject({ status: 'applied', replayed: false })
+      expect(live.tracks.flatMap((track) => track.clips)).toHaveLength(1)
+    }
+  })
+
+  // 回归：贴尾采纳过一次、轴又被外部编辑之后，用户**再点一次**是一次全新的合法意图
+  // （他要的就是第二份）。append 落点必须带上真实解析出的 startFrame，否则这次会被
+  // 误判成前一次意图的 stale 重放，用户撞上「时间轴已变化，请重新加入」的死胡同——
+  // 重点一次仍然 stale（baseRevision 又变了），他没有任何出路。
+  it('adopts a legitimate second copy after an external edit instead of dead-ending on stale', async () => {
+    let live = createDefaultTimeline()
+    const node = {
+      id: 'node-single', kind: 'image', title: '单产物', status: 'success',
+      position: { x: 0, y: 0 }, result: { id: 'artifact-single', type: 'image', url: 'data:image/svg+xml,ok', createdAt: 1 },
+    } as never
+    const ports = {
+      readTimeline: () => live,
+      commitTimeline: (next: TimelineState) => { live = next },
+      restoreTimeline: (old: TimelineState) => { live = old; return true },
+    }
+    const first = await adoptGenerationNode(node, { placement: { kind: 'append' }, ports })
+    expect(first.status).toBe('applied')
+
+    // 外部编辑：往视频轨末尾放一段别的东西（轴的 revision 因此改变）。
+    live = {
+      ...live,
+      tracks: live.tracks.map((track) => track.type === 'video' ? { ...track, clips: [clip('external', 600)] } : track),
+    }
+    const second = await adoptGenerationNode(node, { placement: { kind: 'append' }, ports })
+    expect(second.status).toBe('applied')
+    expect(second).toMatchObject({ replayed: false })
+  })
+
+  // 回归：补偿必须把**撤销栈也**放回去。commitTimeline 已经压了一层 base 并清空 redo，
+  // 只还原 timeline 会在栈里留一条幽灵记录——用户下一次 Cmd+Z 撤到的是「和现在一模一样的轴」，
+  // 看起来就是撤销键坏了；同时被清掉的 redo 历史再也回不来。
+  it('restores the undo and redo stacks when a failed apply is compensated', () => {
+    const base = createDefaultTimeline()
+    const earlier: TimelineState = { ...base, fps: 25 }
+    const redoEntry: TimelineState = { ...base, fps: 30 }
+    useWorkbenchStore.setState({
+      timeline: base,
+      timelineHistory: createTimelineHistory(),
+    })
+
+    useWorkbenchStore.getState().timelineHistory.temporal.setState({ pastStates: [{ value: earlier }], futureStates: [{ value: redoEntry }] })
+
+    // 让写入后的校验失败（reducer 静默吞掉片段）→ 走 compensation 分支。
+    const workbenchAdoptionPorts = createWorkbenchAdoptionPorts()
+    const failing = {
+      ...workbenchAdoptionPorts,
+      readTimeline: () => useWorkbenchStore.getState().timeline,
+      commitTimeline: (_next: TimelineState, old: TimelineState) => {
+        workbenchAdoptionPorts.commitTimeline({ ...old }, old)
+      },
+    }
+    const result = applyAdoption(failing, [placement('ghost', 0)])
+    expect(result.ok).toBe(false)
+
+    const after = useWorkbenchStore.getState()
+    expect(after.timelineHistory.entries.pastStates.map(entry => entry.value)).toEqual([earlier])
+    expect(after.timelineHistory.entries.futureStates.map(entry => entry.value)).toEqual([redoEntry])
+  })
+
+  it('adopts a storyboard batch in supplied shot order as one proposal', async () => {
+    let live = createDefaultTimeline()
+    const nodes = [0, 1].map((index) => ({
+      id: `batch-node-${index}`, kind: 'image', title: `镜头 ${index + 1}`, status: 'success', shotIndex: index + 1,
+      position: { x: 0, y: 0 }, result: { id: `batch-artifact-${index}`, type: 'image', url: `data:image/svg+xml,${index}`, createdAt: index + 1 },
+    })) as never
+    const ports = {
+      readTimeline: () => live,
+      commitTimeline: (next: TimelineState) => { live = next },
+      restoreTimeline: (old: TimelineState) => { live = old; return true },
+    }
+    const units = [
+      { nodeId: 'batch-node-0', shotIndex: 1, role: 'still' as const },
+      { nodeId: 'batch-node-1', shotIndex: 2, role: 'still' as const },
+    ]
+    const first = await adoptStoryboardBatch({ units, startFrame: 0, readNodes: () => nodes, ports })
+    expect(first).toMatchObject({ status: 'applied', replayed: false })
+    expect(first.placedItems?.map((item) => item.startFrame)).toEqual([0, 90])
+    expect(first.status === 'applied' ? first.proposal.placedCount : 0).toBe(2)
+    const replay = await adoptStoryboardBatch({ units, startFrame: 0, readNodes: () => nodes, ports })
+    expect(replay).toMatchObject({ status: 'applied', replayed: true })
+  })
+
+  it('emits timeline.adopted only on newly landed clips and skips idempotent replays', async () => {
+    const tracked: unknown[] = []
+    const previousWindow = (globalThis as { window?: unknown }).window
+    ;(globalThis as { window?: unknown }).window = {
+      nomiDesktop: {
+        telemetry: {
+          track: (payload: unknown) => {
+            tracked.push(payload)
+            return Promise.resolve({ queued: true })
+          },
+        },
+      },
+    }
+    try {
+      let live = createDefaultTimeline()
+      const ports = {
+        readTimeline: () => live,
+        commitTimeline: (next: TimelineState) => { live = next },
+        restoreTimeline: (old: TimelineState) => { live = old; return true },
+      }
+      const editNode = {
+        id: 'telemetry-edit-node',
+        kind: 'image',
+        title: '精修镜',
+        status: 'success',
+        position: { x: 0, y: 0 },
+        result: { id: 'artifact-edit-1', type: 'image', taskKind: 'image_edit', url: 'data:image/svg+xml,1', createdAt: 10 },
+      } as never
+      const first = await adoptGenerationNode(editNode, { placement: { kind: 'append' }, source: 'agent', ports })
+      const second = await adoptGenerationNode(editNode, { placement: { kind: 'append' }, source: 'agent', ports })
+      expect(first).toMatchObject({ status: 'applied', replayed: false })
+      expect(second).toMatchObject({ status: 'applied', replayed: true })
+      expect(tracked).toEqual([
+        { eventName: 'timeline.adopted', props: { capability: 'image-edit', source: 'agent' } },
+      ])
+    } finally {
+      ;(globalThis as { window?: unknown }).window = previousWindow
+    }
+  })
+})

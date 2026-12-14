@@ -1,0 +1,13 @@
+{
+  "name": "nomi",
+  "compatibility_date": "2026-05-04",
+  "main": "./worker/index.ts",
+  "assets": {
+    "directory": "./marketing",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/*.mp4", "/*.webm", "/clips/*", "/community/qr.png"]
+  },
+  "r2_buckets": [{ "binding": "CLIPS", "bucket_name": "nomi-site-clips" }]
+}

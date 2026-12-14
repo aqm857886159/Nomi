@@ -1,0 +1,43 @@
+{
+  "name": "聊天里的指向元素（代表一个画布节点：长得和节点一样、点了去节点）",
+  "subject": "chat.node-pointer",
+  "lifecycle": "live-interaction",
+  "authority_kind": "projection",
+  "trust_domain": "renderer",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/ai/pointer/nodePointerFace.ts",
+    "symbol": "nodePointerFace"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/ai/pointer/nodePointerFace.ts",
+      "symbol": "nodePointerFace"
+    },
+    {
+      "path": "src/workbench/ai/pointer/nodePointerStore.ts",
+      "symbol": "useNodePointerStore"
+    },
+    {
+      "path": "src/workbench/ai/pointer/revealNodeFromChat.ts",
+      "symbol": "revealNodeFromChat"
+    },
+    {
+      "path": "src/workbench/ai/pointer/revealNodeFromChat.ts",
+      "symbol": "returnToChat"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/ai/pointer/NodePointer.test.tsx",
+  "allowed_consumers": [
+    "src/workbench/ai/pointer/NodePointer.tsx",
+    "src/devlab/designLab/nodePointer/nodePointerLabKit.tsx",
+    "src/workbench/ai/v4/useAgentPanelSpendCard.ts",
+    "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+    "src/workbench/ai/pointer/NodePointerReturnDock.tsx",
+    "src/workbench/ai/pointer/NodePointerGroup.tsx"
+  ],
+  "since": "2026-10-23",
+  "notes": "一个东西一个家（设计系统 §1.0）的聊天端：指向元素不存节点的数据，只订自己那一个节点，脸的判序照 BaseGenerationNode 叠层（nodePointerFace），小标 / 状态条 / 等待面 / 镜号都挂节点自己的那几个组件（productionShotCorner、GenerationStatusBar、GenerationWaitingSurface、NodeShotLabel）。「已删除」只认宿主显式给的 removed（节点不在、或画布没载入完 → 中性占位，板 D4）。点击定位只走现役对焦（viewNodeInCanvas → FOCUS_GENERATION_NODE_EVENT，#1277 算式），窄窗口先收成小球再派对焦（agentFormStore.setForm），「回到对话」放回原形态。P1 / P2 是同一个零件的三种密度（card / row / chip）。第②步只在设计实验室；第③步起聊天卡宿主（付费卡、完成收据……）挂它。NodePointer 板全部 19 个元素。 2026-10-24 D2 第③步：付费卡（AgentPanelV4SpendCardBody：单段 side 版式 / 多段组指向 + 「不生成 ×」）与完成收据（GenerationReceiptPointers）挂它；卡上那一行摘要读 nodePointerSummaryFacts，和指向元素自己那一行同一个算法；卡上指向元素点了也走 revealNodeFromChat。 2026-10-25：「回到对话」第②步只挂在设计实验室，真画布上没有家（点了指向、对话收成小球之后只剩点小球一条路，Esc 也回不去）——生成页画布那一格挂 NodePointerReturnDock：只在 returnTo 属于这一页且对话是小球时摆出来，底部正中、压在现量的底部停靠区上面；对话没经「回到对话」就回来了（点小球）→ 清掉那一枚。"
+}

@@ -1,0 +1,162 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-node-model-identity-parity",
+  "problem_type": "Different consumers of the same saved node choose different catalog identities.",
+  "symptom": "A saved Seedance video node resolves for catalog dispatch but has no archetype for edge admission and no mode in the reference resolver.",
+  "direct_cause": "Edge admission requires modelKey and the upload-list decision only reads modelVendor and vendor. Catalog dispatch also recognizes the earlier image and video fields.",
+  "class_root": "Each consumer could choose its own subset and priority of the persisted identity fields.",
+  "affected_population": [
+    "Creators reopening nodes with legacy fields or switching models on nodes that still carry an older selection."
+  ],
+  "scope_paths": [
+    "electron/shared/canvas/edgeAdmission.ts",
+    "electron/shared/contracts/parameterReferenceContract.ts",
+    "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+    "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+    "src/workbench/generationCanvas/nodes/layerSplitComposerState.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+    "src/workbench/generationCanvas/runner/generationReferenceResolver.ts",
+    "src/workbench/generationCanvas/spend/spendConfirm.ts"
+  ],
+  "entry_points": [
+    "Canvas edge admission and reference resolution",
+    "Node model chip, price preview and paid catalog submission"
+  ],
+  "internal_only_reason": "Saved node metadata, catalog identity and credit grants are Nomi contracts.",
+  "invariants": [
+    "Every consumer resolves the same catalog address before choosing an archetype, looking up pricing, or building the submitted request."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/contracts/parameterReferenceContract.ts",
+    "tests": [
+      "electron/ai/onboarding/pricePreviewMatchesSubmittedWire.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-20",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/edgeAdmission.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/contracts/parameterReferenceContract.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/parameterReferenceSlots.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationReferenceResolver.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/spendConfirm.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/layerSplitComposerState.ts",
+      "symbol": "archetypeForNode"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 9,
+    "why_not": "Existing consumers at distinct stages now read the shared projection in place of their local field lists."
+  },
+  "generality_proof": "The persisted selection is read before each projection. Catalog model keys and vendor-specific wire model IDs retain their separate meanings.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/contracts/parameterReferenceContract.ts",
+      "symbol": "parameterReferenceModelIdentity",
+      "responsibility": "Resolve a saved node's catalog model and vendor, including legacy fields."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/shared/canvas/edgeAdmission.ts",
+      "entry_point": "archetypeForNode",
+      "disposition": "enforced",
+      "evidence": "Edge admission and reference resolution use the archetype of the selected catalog address."
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "entry_point": "selectedModelKey",
+      "disposition": "enforced",
+      "evidence": "The request builder passes the same selected address to price preview and runtime submission."
+    }
+  ],
+  "recurrence_of": "2026-10-27-first-gate-full-model-identity",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Independent identity readers can disagree on every node saved before the canonical fields existed and every node retaining stale legacy fields.",
+    "same_class_scan": [
+      "door-map parameterReferenceModelIdentity originally found two consumers.",
+      "Searched edgeAdmission, runner and spend for modelKey, modelAlias and legacy image/video vendor fields. Spend confirmation also duplicated the vendor lookup."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/contracts/parameterReferenceContract.ts",
+    "invariant": "A persisted identity has one precedence order across node controls, edge checks, cost previews and generation.",
+    "failure_mode": "A stale legacy field cannot override a populated canonical field in any of these projections.",
+    "exception_policy": "none",
+    "strategy": "Delegate node identity extraction to the parameter-reference contract and carry the resulting address through request construction.",
+    "artifacts": [
+      "electron/shared/canvas/edgeAdmission.ts",
+      "electron/shared/contracts/parameterReferenceContract.ts",
+      "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+      "src/workbench/generationCanvas/nodes/layerSplitComposerState.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "src/workbench/generationCanvas/runner/generationReferenceResolver.ts",
+      "src/workbench/generationCanvas/spend/spendConfirm.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/ai/onboarding/pricePreviewMatchesSubmittedWire.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/ai/onboarding/pricePreviewMatchesSubmittedWire.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/runner/catalogTaskResolve.ts"
+    ],
+    "rationale": "Deleted the local model and vendor field precedence functions."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "All identity and pricing boundaries are internal.",
+    "exit_criteria": []
+  },
+  "migration": "Existing nodes are read in place without rewriting saved projects.",
+  "residual_risks": [
+    "The parity test observes the submitted HTTP body and catalog credit admission using fixture transport. Provider invoice settlement is outside this contract."
+  ]
+}

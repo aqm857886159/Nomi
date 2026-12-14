@@ -1,0 +1,136 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-05-creation-empty-starter-pointer-pass-through",
+  "problem_type": "Empty-state cue overlay inside interactive editor container re-enables pointer events and embeds misleading action button",
+  "symptom": "Clicking the center of an empty Creation document (.tiptap[contenteditable=\"true\"]) fails to focus the editor and times out across 10 Playwright walkthroughs (including agent-permission-two-tiers-paid.rehearsal, open-writes-nothing, and creation-editor-mount) because [data-board=\"u3.creation.empty-starter\"] renders an inner pointer-events-auto card with a misleading '拆成镜头 / To shots' button directly over the editor center.",
+  "direct_cause": "Commit e6e27a59d (#1767 Batch U-3) added [data-board=\"u3.creation.empty-starter\"] inside .workbench-editor__scroll with an inner pointer-events-auto container and an interactive WorkbenchButton labeled t('creationAi.editor.splitDocument') whose onClick only called editor?.commands.focus().",
+  "class_root": "Decorative empty-state cue layers positioned above live interactive editing or stage surfaces re-enabled pointer hit-testing (pointer-events-auto / interactive child controls) instead of remaining strictly pass-through (pointer-events-none) so the underlying native surface exclusively owns hit-testing and focus.",
+  "affected_population": [
+    "All creators and Agent/UI walkthroughs clicking into an empty Creation document in Nomi Studio across zh-CN and en locales and wide/narrow window widths."
+  ],
+  "scope_paths": [
+    "src/workbench/creation/WorkbenchEditor.tsx"
+  ],
+  "entry_points": [
+    "Creation workspace source document editor (CreationWorkspace -> WorkbenchEditor) and Design Lab creation rewrite stage (CreationAiRewriteStage -> WorkbenchEditor)."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The empty-starter overlay markup, pointer-event ownership, and UxU3CrossPage board anchor inside WorkbenchEditor are internal Nomi UI contracts.",
+  "invariants": [
+    "When isBlankCreationDoc(editor) is true (zero children or a single empty paragraph), [data-board=\"u3.creation.empty-starter\"] renders the centered placeholder cue strictly as a non-interactive pass-through subtree (pointer-events-none across root and all descendants, zero interactive buttons/links/inputs) and does not stretch .workbench-editor__scroll height; any non-paragraph or non-empty block content (such as <hr>, empty <table>, or empty <pre> codeBlock) immediately unmounts the empty-starter cue.",
+    "Empty or non-text documents never render an active splitDocument ('拆成镜头 / To shots') CTA; the toolbar [data-document-storyboard] button remains the sole owner of document-to-shots splitting and stays disabled until non-empty text exists.",
+    "The underlying .tiptap[contenteditable=\"true\"] surface keeps its 680px reading measure while receiving pointer hit-testing and focus across the entire .workbench-editor__scroll content area (including left and right gutters outside 680px, while ignoring native scrollbar clicks and preserving drag-selections that start inside .tiptap); once content is entered, [data-board=\"u3.creation.empty-starter\"] unmounts."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/creation/WorkbenchEditor.tsx",
+    "tests": [
+      "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-04",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/devlab/designLab/creationAiRewrite/SelectionActionsStage.tsx",
+      "symbol": "useNomiRichTextEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "useNomiRichTextEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "symbol": "useNomiRichTextEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx",
+      "symbol": "WorkbenchEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/CreationWorkspace.tsx",
+      "symbol": "WorkbenchEditor"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "WorkbenchEditor, TextDocumentNode, and SelectionActionsStage are the three distinct surfaces mounting the shared useNomiRichTextEditor kernel (Creation document, canvas text node, and Design Lab selection stage), while CreationWorkspace and CreationAiRewriteStage are the production and Design Lab hosts of WorkbenchEditor."
+  },
+  "generality_proof": "Both production CreationWorkspace and Design Lab CreationAiRewriteStage mount the single WorkbenchEditor component; deleting the interactive overlay route inside WorkbenchEditor and asserting pass-through structure across both u3.creation.empty-starter and sibling u3.preview.empty-stage prevents empty-state cue hit-test interception across all hosts.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "WorkbenchEditor",
+      "responsibility": "Single host of the Creation rich-text scroll viewport, toolbar splitDocument action, and pass-through empty-starter visual cue."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/creation/CreationWorkspace.tsx",
+      "entry_point": "CreationWorkspace",
+      "disposition": "enforced",
+      "evidence": "Mounts WorkbenchEditor directly as the source document surface, inheriting the pass-through u3.creation.empty-starter invariant."
+    },
+    {
+      "path": "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx",
+      "entry_point": "CreationAiRewriteStage",
+      "disposition": "enforced",
+      "evidence": "Mounts the same WorkbenchEditor component in Design Lab."
+    },
+    {
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "entry_point": "TimelinePreview",
+      "disposition": "not-affected",
+      "evidence": "Independently verified sibling U-3 empty-stage cue [data-board=\"u3.preview.empty-stage\"]: renders pure static span text inside the empty backdrop with zero pointer-events-auto classes or interactive buttons."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any absolute-positioned empty-state cue added over an interactive editor or stage surface blocks native pointer hit-testing whenever an inner wrapper re-enables pointer-events-auto or embeds interactive buttons.",
+    "same_class_scan": [
+      "Enumerated all WorkbenchEditor hosts via node scripts/door-map.mjs src/workbench/creation/WorkbenchEditor.tsx.",
+      "Scanned sibling U-3 empty-state cues in src/workbench/preview/TimelinePreview.tsx ([data-board=\"u3.preview.empty-stage\"]) and shared Tiptap placeholder rules in src/workbench/assets/tiptapPlaceholderClasses.ts."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/creation/WorkbenchEditor.tsx",
+    "invariant": "[data-board=\"u3.creation.empty-starter\"] is a pure pointer-events-none visual cue containing zero interactive controls or pointer-events-auto descendants.",
+    "failure_mode": "With the interactive overlay wrapper and empty-state button physically deleted, clicks anywhere in the empty editor pass directly to .tiptap[contenteditable=\"true\"], and empty documents cannot render an enabled splitDocument action.",
+    "exception_policy": "none",
+    "strategy": "Physically delete the divergent pointer-events-auto inner wrapper and misleading splitDocument WorkbenchButton inside u3.creation.empty-starter in WorkbenchEditor.tsx so native Tiptap hit-testing and the single toolbar [data-document-storyboard] button remain the sole interactive routes.",
+    "artifacts": [
+      "src/workbench/creation/WorkbenchEditor.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/creation/WorkbenchEditor.tsx"
+    ],
+    "rationale": "Removed the inner pointer-events-auto container and duplicate/misleading splitDocument WorkbenchButton inside u3.creation.empty-starter."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Pure internal React/Tailwind DOM structure and pointer-events ownership fix with zero third-party dependency changes.",
+    "exit_criteria": []
+  },
+  "migration": "Stateless UI rendering fix; existing and newly created projects with empty or populated documents require zero data migration.",
+  "residual_risks": [
+    "JSDOM does not execute Chromium layout hit-testing (elementFromPoint), so real pointer click-to-focus on .tiptap is additionally verified in live Electron walkthroughs (creation-editor-mount, open-writes-nothing, agent-permission-two-tiers-paid.rehearsal)."
+  ]
+}

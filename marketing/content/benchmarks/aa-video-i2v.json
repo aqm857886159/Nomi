@@ -1,0 +1,654 @@
+{
+  "id": "aa-video-i2v",
+  "kind": "video",
+  "url": "https://artificialanalysis.ai/video/leaderboard/image-to-video",
+  "checkedAt": "2026-12-12",
+  "totalModels": 43,
+  "rows": [
+    {
+      "rank": 1,
+      "rankRange": [
+        1,
+        2
+      ],
+      "model": "Kung Fu Santa Preview",
+      "creator": "Kung Fu Santa",
+      "slug": null,
+      "elo": 1172,
+      "ci": 14,
+      "ciLow": 1158,
+      "ciHigh": 1186,
+      "votes": 5138
+    },
+    {
+      "rank": 2,
+      "rankRange": [
+        1,
+        4
+      ],
+      "model": "MAGI-2",
+      "creator": "Sand.ai",
+      "slug": "magi-2",
+      "elo": 1158,
+      "ci": 13,
+      "ciLow": 1145,
+      "ciHigh": 1171,
+      "votes": 6870
+    },
+    {
+      "rank": 3,
+      "rankRange": [
+        2,
+        4
+      ],
+      "model": "Dreamina Seedance 2.5",
+      "creator": "ByteDance Seed",
+      "slug": "seedance-2-5",
+      "elo": 1156,
+      "ci": 13,
+      "ciLow": 1143,
+      "ciHigh": 1169,
+      "votes": 8411
+    },
+    {
+      "rank": 4,
+      "rankRange": [
+        3,
+        6
+      ],
+      "model": "Utopai X",
+      "creator": "Utopai Studios",
+      "slug": null,
+      "elo": 1148,
+      "ci": 12,
+      "ciLow": 1136,
+      "ciHigh": 1160,
+      "votes": 8706
+    },
+    {
+      "rank": 5,
+      "rankRange": [
+        4,
+        9
+      ],
+      "model": "Boreal-H3",
+      "creator": "Creatify",
+      "slug": null,
+      "elo": 1141,
+      "ci": 14,
+      "ciLow": 1127,
+      "ciHigh": 1155,
+      "votes": 4597
+    },
+    {
+      "rank": 6,
+      "rankRange": [
+        4,
+        9
+      ],
+      "model": "Dreamina Seedance 2.0",
+      "creator": "ByteDance Seed",
+      "slug": "seedance-2-0",
+      "elo": 1139,
+      "ci": 12,
+      "ciLow": 1127,
+      "ciHigh": 1151,
+      "votes": 8467
+    },
+    {
+      "rank": 7,
+      "rankRange": [
+        4,
+        10
+      ],
+      "model": "Kling 4.0",
+      "creator": "KlingAI",
+      "slug": null,
+      "elo": 1137,
+      "ci": 14,
+      "ciLow": 1123,
+      "ciHigh": 1151,
+      "votes": 4630
+    },
+    {
+      "rank": 8,
+      "rankRange": [
+        5,
+        10
+      ],
+      "model": "MiniMax H3 (768p)",
+      "creator": "MiniMax",
+      "slug": "minimax-h3",
+      "elo": 1135,
+      "ci": 12,
+      "ciLow": 1123,
+      "ciHigh": 1147,
+      "votes": 8332
+    },
+    {
+      "rank": 9,
+      "rankRange": [
+        7,
+        14
+      ],
+      "model": "Dreamina Seedance 2.5 Flash (720p)",
+      "creator": "ByteDance Seed",
+      "slug": null,
+      "elo": 1126,
+      "ci": 14,
+      "ciLow": 1112,
+      "ciHigh": 1140,
+      "votes": 4387
+    },
+    {
+      "rank": 10,
+      "rankRange": [
+        8,
+        14
+      ],
+      "model": "HeyGen Video 1",
+      "creator": "HeyGen",
+      "slug": null,
+      "elo": 1126,
+      "ci": 12,
+      "ciLow": 1114,
+      "ciHigh": 1138,
+      "votes": 8361
+    },
+    {
+      "rank": 11,
+      "rankRange": [
+        8,
+        14
+      ],
+      "model": "HiDream-O1-Video-1.1",
+      "creator": "HiDream",
+      "slug": null,
+      "elo": 1125,
+      "ci": 13,
+      "ciLow": 1112,
+      "ciHigh": 1138,
+      "votes": 6273
+    },
+    {
+      "rank": 12,
+      "rankRange": [
+        9,
+        15
+      ],
+      "model": "Hyperflow H3",
+      "creator": "Video Rebirth",
+      "slug": null,
+      "elo": 1121,
+      "ci": 12,
+      "ciLow": 1109,
+      "ciHigh": 1133,
+      "votes": 8562
+    },
+    {
+      "rank": 13,
+      "rankRange": [
+        9,
+        16
+      ],
+      "model": "SkyReels V4",
+      "creator": "Skywork AI",
+      "slug": null,
+      "elo": 1121,
+      "ci": 13,
+      "ciLow": 1108,
+      "ciHigh": 1134,
+      "votes": 6828
+    },
+    {
+      "rank": 14,
+      "rankRange": [
+        11,
+        17
+      ],
+      "model": "P-Video-2-Pro",
+      "creator": "Pruna AI",
+      "slug": null,
+      "elo": 1115,
+      "ci": 13,
+      "ciLow": 1102,
+      "ciHigh": 1128,
+      "votes": 6170
+    },
+    {
+      "rank": 15,
+      "rankRange": [
+        11,
+        17
+      ],
+      "model": "MiniMax H3 Max",
+      "creator": "Fal",
+      "slug": "minimax-h3-max",
+      "elo": 1115,
+      "ci": 12,
+      "ciLow": 1103,
+      "ciHigh": 1127,
+      "votes": 8449
+    },
+    {
+      "rank": 16,
+      "rankRange": [
+        12,
+        18
+      ],
+      "model": "Pika H3 Flex",
+      "creator": "Pika Art",
+      "slug": null,
+      "elo": 1111,
+      "ci": 13,
+      "ciLow": 1098,
+      "ciHigh": 1124,
+      "votes": 6318
+    },
+    {
+      "rank": 17,
+      "rankRange": [
+        13,
+        18
+      ],
+      "model": "Wan 3.0",
+      "creator": "Alibaba",
+      "slug": "wan-3-0",
+      "elo": 1110,
+      "ci": 12,
+      "ciLow": 1098,
+      "ciHigh": 1122,
+      "votes": 8509
+    },
+    {
+      "rank": 18,
+      "rankRange": [
+        17,
+        19
+      ],
+      "model": "HiDream-O1-Video-1.0",
+      "creator": "HiDream",
+      "slug": null,
+      "elo": 1101,
+      "ci": 12,
+      "ciLow": 1089,
+      "ciHigh": 1113,
+      "votes": 8679
+    },
+    {
+      "rank": 19,
+      "rankRange": [
+        17,
+        19
+      ],
+      "model": "Agnes-Video-2.5",
+      "creator": "Sapiens AI",
+      "slug": null,
+      "elo": 1098,
+      "ci": 13,
+      "ciLow": 1085,
+      "ciHigh": 1111,
+      "votes": 6071
+    },
+    {
+      "rank": 20,
+      "rankRange": [
+        20,
+        20
+      ],
+      "model": "Gemini Omni Flash 1.2",
+      "creator": "Google",
+      "slug": null,
+      "elo": 1081,
+      "ci": 13,
+      "ciLow": 1068,
+      "ciHigh": 1094,
+      "votes": 6758
+    },
+    {
+      "rank": 21,
+      "rankRange": [
+        20,
+        23
+      ],
+      "model": "Vivix W1.2",
+      "creator": "Vivix",
+      "slug": null,
+      "elo": 1074,
+      "ci": 15,
+      "ciLow": 1059,
+      "ciHigh": 1089,
+      "votes": 3637
+    },
+    {
+      "rank": 22,
+      "rankRange": [
+        21,
+        22
+      ],
+      "model": "FLUX 3",
+      "creator": "Black Forest Labs",
+      "slug": null,
+      "elo": 1067,
+      "ci": 12,
+      "ciLow": 1055,
+      "ciHigh": 1079,
+      "votes": 8577
+    },
+    {
+      "rank": 23,
+      "rankRange": [
+        21,
+        22
+      ],
+      "model": "FLUX 3 Max",
+      "creator": "Fal",
+      "slug": null,
+      "elo": 1064,
+      "ci": 12,
+      "ciLow": 1052,
+      "ciHigh": 1076,
+      "votes": 8528
+    },
+    {
+      "rank": 24,
+      "rankRange": [
+        23,
+        25
+      ],
+      "model": "PixVerse V6 Max",
+      "creator": "PixVerse",
+      "slug": null,
+      "elo": 1050,
+      "ci": 14,
+      "ciLow": 1036,
+      "ciHigh": 1064,
+      "votes": 4560
+    },
+    {
+      "rank": 25,
+      "rankRange": [
+        23,
+        26
+      ],
+      "model": "Grok Imagine Video 1.5",
+      "creator": "SpaceXAI",
+      "slug": "grok-imagine-1-5",
+      "elo": 1045,
+      "ci": 12,
+      "ciLow": 1033,
+      "ciHigh": 1057,
+      "votes": 8517
+    },
+    {
+      "rank": 26,
+      "rankRange": [
+        23,
+        26
+      ],
+      "model": "Gemini Omni Flash 1.1",
+      "creator": "Google",
+      "slug": "gemini-omni-1-1-flash",
+      "elo": 1043,
+      "ci": 12,
+      "ciLow": 1031,
+      "ciHigh": 1055,
+      "votes": 8386
+    },
+    {
+      "rank": 27,
+      "rankRange": [
+        25,
+        27
+      ],
+      "model": "HappyHorse-1.1",
+      "creator": "Alibaba-ATH",
+      "slug": "happyhorse-1-1",
+      "elo": 1034,
+      "ci": 12,
+      "ciLow": 1022,
+      "ciHigh": 1046,
+      "votes": 8501
+    },
+    {
+      "rank": 28,
+      "rankRange": [
+        26,
+        27
+      ],
+      "model": "Vidu Q4 Preview",
+      "creator": "Vidu",
+      "slug": null,
+      "elo": 1027,
+      "ci": 12,
+      "ciLow": 1015,
+      "ciHigh": 1039,
+      "votes": 7299
+    },
+    {
+      "rank": 29,
+      "rankRange": [
+        28,
+        29
+      ],
+      "model": "HappyHorse-1.0",
+      "creator": "Alibaba-ATH",
+      "slug": null,
+      "elo": 1013,
+      "ci": 13,
+      "ciLow": 1000,
+      "ciHigh": 1026,
+      "votes": 6505
+    },
+    {
+      "rank": 30,
+      "rankRange": [
+        28,
+        31
+      ],
+      "model": "Kling 3.0 Omni 1080p (Pro)",
+      "creator": "KlingAI",
+      "slug": null,
+      "elo": 1002,
+      "ci": 13,
+      "ciLow": 989,
+      "ciHigh": 1015,
+      "votes": 6623
+    },
+    {
+      "rank": 31,
+      "rankRange": [
+        28,
+        31
+      ],
+      "model": "Kling 3.0 1080p (Pro)",
+      "creator": "KlingAI",
+      "slug": "kling-3-0",
+      "elo": 1000,
+      "anchor": true,
+      "ciLow": 1000,
+      "ciHigh": 1000,
+      "votes": 6647
+    },
+    {
+      "rank": 32,
+      "rankRange": [
+        29,
+        31
+      ],
+      "model": "Grok Imagine Video 1.5 Lite",
+      "creator": "SpaceXAI",
+      "slug": null,
+      "elo": 991,
+      "ci": 13,
+      "ciLow": 978,
+      "ciHigh": 1004,
+      "votes": 6604
+    },
+    {
+      "rank": 33,
+      "rankRange": [
+        32,
+        32
+      ],
+      "model": "MAGI-2 Preview",
+      "creator": "Sand.ai",
+      "slug": null,
+      "elo": 965,
+      "ci": 14,
+      "ciLow": 951,
+      "ciHigh": 979,
+      "votes": 5767
+    },
+    {
+      "rank": 34,
+      "rankRange": [
+        33,
+        33
+      ],
+      "model": "Veo 3.1",
+      "creator": "Google",
+      "slug": "veo-3-1",
+      "elo": 950,
+      "ci": 13,
+      "ciLow": 937,
+      "ciHigh": 963,
+      "votes": 6662
+    },
+    {
+      "rank": 35,
+      "rankRange": [
+        34,
+        37
+      ],
+      "model": "Veo 3.1 Lite",
+      "creator": "Google",
+      "slug": null,
+      "elo": 935,
+      "ci": 13,
+      "ciLow": 922,
+      "ciHigh": 948,
+      "votes": 6455
+    },
+    {
+      "rank": 36,
+      "rankRange": [
+        34,
+        37
+      ],
+      "model": "Veo 3.1 Fast",
+      "creator": "Google",
+      "slug": "veo3-1-fast-official",
+      "elo": 931,
+      "ci": 13,
+      "ciLow": 918,
+      "ciHigh": 944,
+      "votes": 6523
+    },
+    {
+      "rank": 37,
+      "rankRange": [
+        34,
+        38
+      ],
+      "model": "PixVerse V6",
+      "creator": "PixVerse",
+      "slug": null,
+      "elo": 931,
+      "ci": 15,
+      "ciLow": 916,
+      "ciHigh": 946,
+      "votes": 4450
+    },
+    {
+      "rank": 38,
+      "rankRange": [
+        34,
+        38
+      ],
+      "model": "Vidu Q3 Pro",
+      "creator": "Vidu",
+      "slug": null,
+      "elo": 926,
+      "ci": 13,
+      "ciLow": 913,
+      "ciHigh": 939,
+      "votes": 6505
+    },
+    {
+      "rank": 39,
+      "rankRange": [
+        37,
+        39
+      ],
+      "model": "LTX-2.5 Fast",
+      "creator": "Lightricks",
+      "slug": null,
+      "elo": 915,
+      "ci": 13,
+      "ciLow": 902,
+      "ciHigh": 928,
+      "votes": 6569
+    },
+    {
+      "rank": 40,
+      "rankRange": [
+        37,
+        39
+      ],
+      "model": "LTX-2.5 Pro",
+      "creator": "Lightricks",
+      "slug": null,
+      "elo": 913,
+      "ci": 13,
+      "ciLow": 900,
+      "ciHigh": 926,
+      "votes": 6685
+    },
+    {
+      "rank": 41,
+      "rankRange": [
+        40,
+        40
+      ],
+      "model": "Vidu Q3 Turbo",
+      "creator": "Vidu",
+      "slug": null,
+      "elo": 895,
+      "ci": 14,
+      "ciLow": 881,
+      "ciHigh": 909,
+      "votes": 6529
+    },
+    {
+      "rank": 42,
+      "rankRange": [
+        41,
+        42
+      ],
+      "model": "LTX-2.3 Pro",
+      "creator": "Lightricks",
+      "slug": null,
+      "elo": 835,
+      "ci": 14,
+      "ciLow": 821,
+      "ciHigh": 849,
+      "votes": 6695
+    },
+    {
+      "rank": 43,
+      "rankRange": [
+        41,
+        42
+      ],
+      "model": "LTX-2.3 Fast",
+      "creator": "Lightricks",
+      "slug": null,
+      "elo": 826,
+      "ci": 14,
+      "ciLow": 812,
+      "ciHigh": 840,
+      "votes": 6703
+    }
+  ]
+}

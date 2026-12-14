@@ -1,0 +1,1009 @@
+[
+  {
+    "source": "skills/brand-promo/assets/cover.png",
+    "sourceHash": "db980b3a0691cd82",
+    "files": {
+      "640": "/assets/library/brand-promo-640.webp",
+      "1280": "/assets/library/brand-promo-1280.webp"
+    },
+    "artworkHash": "580ac6296977da5d",
+    "fileHashes": {
+      "640": "94894463c91addff",
+      "1280": "474f1309911a8293"
+    }
+  },
+  {
+    "source": "skills/creation-edit/assets/cover.png",
+    "sourceHash": "cd14ab8b0f17aa2b",
+    "files": {
+      "640": "/assets/library/creation-edit-640.webp",
+      "1280": "/assets/library/creation-edit-1280.webp"
+    },
+    "artworkHash": "26bf7b66c8f10751",
+    "fileHashes": {
+      "640": "7b065b6248e9fd12",
+      "1280": "fc96c945f42f0370"
+    }
+  },
+  {
+    "source": "skills/curated-candle-mood/assets/cover.png",
+    "sourceHash": "39194505091ccd01",
+    "files": {
+      "640": "/assets/library/curated-candle-mood-640.webp",
+      "1280": "/assets/library/curated-candle-mood-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-coffee-pour/assets/cover.png",
+    "sourceHash": "df23bc608e72f9f1",
+    "files": {
+      "640": "/assets/library/curated-coffee-pour-640.webp",
+      "1280": "/assets/library/curated-coffee-pour-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-eyewear-light/assets/cover.png",
+    "sourceHash": "8f8821e66ada69ca",
+    "files": {
+      "640": "/assets/library/curated-eyewear-light-640.webp",
+      "1280": "/assets/library/curated-eyewear-light-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-product-before-after/assets/cover.png",
+    "sourceHash": "73a08d499a7d5545",
+    "files": {
+      "640": "/assets/library/curated-product-before-after-640.webp",
+      "1280": "/assets/library/curated-product-before-after-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-product-condensation/assets/cover.png",
+    "sourceHash": "1a9e4dcc8708dd9b",
+    "files": {
+      "640": "/assets/library/curated-product-condensation-640.webp",
+      "1280": "/assets/library/curated-product-condensation-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-product-exploded-view/assets/cover.png",
+    "sourceHash": "25844be0c71e3929",
+    "files": {
+      "640": "/assets/library/curated-product-exploded-view-640.webp",
+      "1280": "/assets/library/curated-product-exploded-view-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-product-turntable/assets/cover.png",
+    "sourceHash": "f6179b9438c41d84",
+    "files": {
+      "640": "/assets/library/curated-product-turntable-640.webp",
+      "1280": "/assets/library/curated-product-turntable-1280.webp"
+    }
+  },
+  {
+    "source": "skills/curated-product-unboxing/assets/cover.png",
+    "sourceHash": "5da3d9b6aa073d53",
+    "files": {
+      "640": "/assets/library/curated-product-unboxing-640.webp",
+      "1280": "/assets/library/curated-product-unboxing-1280.webp"
+    }
+  },
+  {
+    "source": "skills/director-action/assets/cover.png",
+    "sourceHash": "273c73618436ebb2",
+    "files": {
+      "640": "/assets/library/director-action-640.webp",
+      "1280": "/assets/library/director-action-1280.webp"
+    },
+    "artworkHash": "7a73e45790581bae",
+    "fileHashes": {
+      "640": "e5786911ec7e0470",
+      "1280": "ea957167966bf1f7"
+    }
+  },
+  {
+    "source": "skills/director-art-design/assets/cover.png",
+    "sourceHash": "843b6956e918bf0d",
+    "files": {
+      "640": "/assets/library/director-art-design-640.webp",
+      "1280": "/assets/library/director-art-design-1280.webp"
+    },
+    "artworkHash": "66b51dd8a046d0bf",
+    "fileHashes": {
+      "640": "73e30a41c02ace92",
+      "1280": "080221a4dd59ea0d"
+    }
+  },
+  {
+    "source": "skills/director-cinematography/assets/cover.png",
+    "sourceHash": "6ad63699656156c8",
+    "files": {
+      "640": "/assets/library/director-cinematography-640.webp",
+      "1280": "/assets/library/director-cinematography-1280.webp"
+    },
+    "artworkHash": "b1636fa11a8cba87",
+    "fileHashes": {
+      "640": "9ca00b1152abeb86",
+      "1280": "8b9aaafd71f1c71f"
+    }
+  },
+  {
+    "source": "skills/director-consistency/assets/cover.png",
+    "sourceHash": "370c2f70b8fcfb12",
+    "files": {
+      "640": "/assets/library/director-consistency-640.webp",
+      "1280": "/assets/library/director-consistency-1280.webp"
+    },
+    "artworkHash": "5e87ecbf668f630d",
+    "fileHashes": {
+      "640": "1172d3d22d7c5c2a",
+      "1280": "1230344d10da8b33"
+    }
+  },
+  {
+    "source": "skills/director-guzhuang/assets/cover.png",
+    "sourceHash": "54985ce1bff5e398",
+    "files": {
+      "640": "/assets/library/director-guzhuang-640.webp",
+      "1280": "/assets/library/director-guzhuang-1280.webp"
+    },
+    "artworkHash": "141abb3ae39c7cae",
+    "fileHashes": {
+      "640": "050026bee25116f1",
+      "1280": "03efa06be432e4bc"
+    }
+  },
+  {
+    "source": "skills/director-keyframe-review/assets/cover.png",
+    "sourceHash": "7d9762016aafc991",
+    "files": {
+      "640": "/assets/library/director-keyframe-review-640.webp",
+      "1280": "/assets/library/director-keyframe-review-1280.webp"
+    },
+    "artworkHash": "8dc176d347b3feb8",
+    "fileHashes": {
+      "640": "a56e79c811823e1e",
+      "1280": "1d27039db67e81b6"
+    }
+  },
+  {
+    "source": "skills/director-performance/assets/cover.png",
+    "sourceHash": "f56a76d13221f1a7",
+    "files": {
+      "640": "/assets/library/director-performance-640.webp",
+      "1280": "/assets/library/director-performance-1280.webp"
+    },
+    "artworkHash": "2074ade956bf0459",
+    "fileHashes": {
+      "640": "89d4e9a6c6f81020",
+      "1280": "87a61824f3eef67f"
+    }
+  },
+  {
+    "source": "skills/director-shot-translation/assets/cover.png",
+    "sourceHash": "30c83e0109be1bce",
+    "files": {
+      "640": "/assets/library/director-shot-translation-640.webp",
+      "1280": "/assets/library/director-shot-translation-1280.webp"
+    },
+    "artworkHash": "8e5b7fe16b2c10e0",
+    "fileHashes": {
+      "640": "8a983fb07746ce69",
+      "1280": "d6f04c58c33411e9"
+    }
+  },
+  {
+    "source": "skills/director-sound/assets/cover.png",
+    "sourceHash": "84d31b3090b3fc5c",
+    "files": {
+      "640": "/assets/library/director-sound-640.webp",
+      "1280": "/assets/library/director-sound-1280.webp"
+    },
+    "artworkHash": "500539b0a983ef75",
+    "fileHashes": {
+      "640": "f9069d023b193b05",
+      "1280": "afd148aeb6a718b2"
+    }
+  },
+  {
+    "source": "skills/director-staging/assets/cover.png",
+    "sourceHash": "e05ed3598337e7be",
+    "files": {
+      "640": "/assets/library/director-staging-640.webp",
+      "1280": "/assets/library/director-staging-1280.webp"
+    },
+    "artworkHash": "90ffba52f7327183",
+    "fileHashes": {
+      "640": "448f9916298274fc",
+      "1280": "bf7645fd7644dd19"
+    }
+  },
+  {
+    "source": "skills/director-style-otomo-wright/assets/cover.png",
+    "sourceHash": "0f6b1c9058c5dc9f",
+    "files": {
+      "640": "/assets/library/director-style-otomo-wright-640.webp",
+      "1280": "/assets/library/director-style-otomo-wright-1280.webp"
+    },
+    "artworkHash": "c6b11deb764a4344",
+    "fileHashes": {
+      "640": "496274a047451822",
+      "1280": "4c7b7d8c445218f3"
+    }
+  },
+  {
+    "source": "skills/director-transitions/assets/cover.png",
+    "sourceHash": "a7f4e2fdc020ea91",
+    "files": {
+      "640": "/assets/library/director-transitions-640.webp",
+      "1280": "/assets/library/director-transitions-1280.webp"
+    },
+    "artworkHash": "3402d4aa2f914f89",
+    "fileHashes": {
+      "640": "5e5051e9e60ab6ca",
+      "1280": "867ab42aea704f4c"
+    }
+  },
+  {
+    "source": "skills/drama-short/assets/cover.png",
+    "sourceHash": "b027c15688a96d02",
+    "files": {
+      "640": "/assets/library/drama-short-640.webp",
+      "1280": "/assets/library/drama-short-1280.webp"
+    },
+    "artworkHash": "13784fca437d87b2",
+    "fileHashes": {
+      "640": "9db5b7fbdd5f1da2",
+      "1280": "3ef0b0037339b6ec"
+    }
+  },
+  {
+    "source": "skills/effect-camera-01/assets/cover.png",
+    "sourceHash": "fa60911c85c0a5b7",
+    "files": {
+      "640": "/assets/library/effect-camera-01-640.webp",
+      "1280": "/assets/library/effect-camera-01-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-02/assets/cover.png",
+    "sourceHash": "3577a761a2737df3",
+    "files": {
+      "640": "/assets/library/effect-camera-02-640.webp",
+      "1280": "/assets/library/effect-camera-02-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-03/assets/cover.png",
+    "sourceHash": "d82e32cf6953d8c2",
+    "files": {
+      "640": "/assets/library/effect-camera-03-640.webp",
+      "1280": "/assets/library/effect-camera-03-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-04/assets/cover.png",
+    "sourceHash": "92b46041840db097",
+    "files": {
+      "640": "/assets/library/effect-camera-04-640.webp",
+      "1280": "/assets/library/effect-camera-04-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-05/assets/cover.png",
+    "sourceHash": "2bb7be816620c193",
+    "files": {
+      "640": "/assets/library/effect-camera-05-640.webp",
+      "1280": "/assets/library/effect-camera-05-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-06/assets/cover.png",
+    "sourceHash": "8f7ff4cbd2e06be8",
+    "files": {
+      "640": "/assets/library/effect-camera-06-640.webp",
+      "1280": "/assets/library/effect-camera-06-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-07/assets/cover.png",
+    "sourceHash": "365cdf565de7ba6f",
+    "files": {
+      "640": "/assets/library/effect-camera-07-640.webp",
+      "1280": "/assets/library/effect-camera-07-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-08/assets/cover.png",
+    "sourceHash": "2d557cdbe3c79041",
+    "files": {
+      "640": "/assets/library/effect-camera-08-640.webp",
+      "1280": "/assets/library/effect-camera-08-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-09/assets/cover.png",
+    "sourceHash": "b028fc9002fc5442",
+    "files": {
+      "640": "/assets/library/effect-camera-09-640.webp",
+      "1280": "/assets/library/effect-camera-09-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-10/assets/cover.png",
+    "sourceHash": "e5bc022ba2c1063e",
+    "files": {
+      "640": "/assets/library/effect-camera-10-640.webp",
+      "1280": "/assets/library/effect-camera-10-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-11/assets/cover.png",
+    "sourceHash": "464af749835a6f3f",
+    "files": {
+      "640": "/assets/library/effect-camera-11-640.webp",
+      "1280": "/assets/library/effect-camera-11-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-12/assets/cover.png",
+    "sourceHash": "7235f447beeddbf7",
+    "files": {
+      "640": "/assets/library/effect-camera-12-640.webp",
+      "1280": "/assets/library/effect-camera-12-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-13/assets/cover.png",
+    "sourceHash": "c65c7a4bf65cb5a4",
+    "files": {
+      "640": "/assets/library/effect-camera-13-640.webp",
+      "1280": "/assets/library/effect-camera-13-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-14/assets/cover.png",
+    "sourceHash": "4060c8288ffd0884",
+    "files": {
+      "640": "/assets/library/effect-camera-14-640.webp",
+      "1280": "/assets/library/effect-camera-14-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-15/assets/cover.png",
+    "sourceHash": "fdde8db8e3de9022",
+    "files": {
+      "640": "/assets/library/effect-camera-15-640.webp",
+      "1280": "/assets/library/effect-camera-15-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-16/assets/cover.png",
+    "sourceHash": "ef07f448e878c0ef",
+    "files": {
+      "640": "/assets/library/effect-camera-16-640.webp",
+      "1280": "/assets/library/effect-camera-16-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-17/assets/cover.png",
+    "sourceHash": "d20c8cb5acf12f16",
+    "files": {
+      "640": "/assets/library/effect-camera-17-640.webp",
+      "1280": "/assets/library/effect-camera-17-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-18/assets/cover.png",
+    "sourceHash": "98b3e7e3ace9dd92",
+    "files": {
+      "640": "/assets/library/effect-camera-18-640.webp",
+      "1280": "/assets/library/effect-camera-18-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-19/assets/cover.png",
+    "sourceHash": "6a2cb0d6b722183c",
+    "files": {
+      "640": "/assets/library/effect-camera-19-640.webp",
+      "1280": "/assets/library/effect-camera-19-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-20/assets/cover.png",
+    "sourceHash": "ad7fb558fd471e2b",
+    "files": {
+      "640": "/assets/library/effect-camera-20-640.webp",
+      "1280": "/assets/library/effect-camera-20-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-21/assets/cover.png",
+    "sourceHash": "b08e0a9c0a13bed5",
+    "files": {
+      "640": "/assets/library/effect-camera-21-640.webp",
+      "1280": "/assets/library/effect-camera-21-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-22/assets/cover.png",
+    "sourceHash": "4502bd8e21261c6f",
+    "files": {
+      "640": "/assets/library/effect-camera-22-640.webp",
+      "1280": "/assets/library/effect-camera-22-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-23/assets/cover.png",
+    "sourceHash": "963c423563cf661a",
+    "files": {
+      "640": "/assets/library/effect-camera-23-640.webp",
+      "1280": "/assets/library/effect-camera-23-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-24/assets/cover.png",
+    "sourceHash": "03d1e77057c66588",
+    "files": {
+      "640": "/assets/library/effect-camera-24-640.webp",
+      "1280": "/assets/library/effect-camera-24-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-25/assets/cover.png",
+    "sourceHash": "28072d7cdd1f8c14",
+    "files": {
+      "640": "/assets/library/effect-camera-25-640.webp",
+      "1280": "/assets/library/effect-camera-25-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-26/assets/cover.png",
+    "sourceHash": "d48757f7089e1cf3",
+    "files": {
+      "640": "/assets/library/effect-camera-26-640.webp",
+      "1280": "/assets/library/effect-camera-26-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-27/assets/cover.png",
+    "sourceHash": "0a8ec226a60bbe2d",
+    "files": {
+      "640": "/assets/library/effect-camera-27-640.webp",
+      "1280": "/assets/library/effect-camera-27-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-28/assets/cover.png",
+    "sourceHash": "57fe56c469aa6d78",
+    "files": {
+      "640": "/assets/library/effect-camera-28-640.webp",
+      "1280": "/assets/library/effect-camera-28-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-29/assets/cover.png",
+    "sourceHash": "3acc144eb05495e6",
+    "files": {
+      "640": "/assets/library/effect-camera-29-640.webp",
+      "1280": "/assets/library/effect-camera-29-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-camera-30/assets/cover.png",
+    "sourceHash": "29a3928e60074f2c",
+    "files": {
+      "640": "/assets/library/effect-camera-30-640.webp",
+      "1280": "/assets/library/effect-camera-30-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-character-three-view/assets/cover.png",
+    "sourceHash": "a53bc4683f832362",
+    "files": {
+      "640": "/assets/library/effect-character-three-view-640.webp",
+      "1280": "/assets/library/effect-character-three-view-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-expression-grid/assets/cover.png",
+    "sourceHash": "7b2d424c8bd49e83",
+    "files": {
+      "640": "/assets/library/effect-expression-grid-640.webp",
+      "1280": "/assets/library/effect-expression-grid-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-fill-outpaint/assets/cover.png",
+    "sourceHash": "aedbd0fa6b5c6db5",
+    "files": {
+      "640": "/assets/library/effect-fill-outpaint-640.webp",
+      "1280": "/assets/library/effect-fill-outpaint-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-multi-angle-grid/assets/cover.png",
+    "sourceHash": "449055d2214bc1ef",
+    "files": {
+      "640": "/assets/library/effect-multi-angle-grid-640.webp",
+      "1280": "/assets/library/effect-multi-angle-grid-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-natural-texture/assets/cover.png",
+    "sourceHash": "5d0b0836167bd6ee",
+    "files": {
+      "640": "/assets/library/effect-natural-texture-640.webp",
+      "1280": "/assets/library/effect-natural-texture-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-next-moment/assets/cover.png",
+    "sourceHash": "0a4ba1c4471bab19",
+    "files": {
+      "640": "/assets/library/effect-next-moment-640.webp",
+      "1280": "/assets/library/effect-next-moment-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-object-six-view/assets/cover.png",
+    "sourceHash": "ddb32668e3f2099e",
+    "files": {
+      "640": "/assets/library/effect-object-six-view-640.webp",
+      "1280": "/assets/library/effect-object-six-view-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-overhead-view/assets/cover.png",
+    "sourceHash": "036388ee58009d25",
+    "files": {
+      "640": "/assets/library/effect-overhead-view-640.webp",
+      "1280": "/assets/library/effect-overhead-view-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-prev-moment/assets/cover.png",
+    "sourceHash": "47e96329884b9806",
+    "files": {
+      "640": "/assets/library/effect-prev-moment-640.webp",
+      "1280": "/assets/library/effect-prev-moment-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-restore-drawing/assets/cover.png",
+    "sourceHash": "fb4461dfb875616e",
+    "files": {
+      "640": "/assets/library/effect-restore-drawing-640.webp",
+      "1280": "/assets/library/effect-restore-drawing-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-scene-three-view/assets/cover.png",
+    "sourceHash": "75070aabc1ed8bde",
+    "files": {
+      "640": "/assets/library/effect-scene-three-view-640.webp",
+      "1280": "/assets/library/effect-scene-three-view-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-story-four-panel/assets/cover.png",
+    "sourceHash": "5eb946c73f295b24",
+    "files": {
+      "640": "/assets/library/effect-story-four-panel-640.webp",
+      "1280": "/assets/library/effect-story-four-panel-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-storyboard-panels/assets/cover.png",
+    "sourceHash": "4259826af325dc25",
+    "files": {
+      "640": "/assets/library/effect-storyboard-panels-640.webp",
+      "1280": "/assets/library/effect-storyboard-panels-1280.webp"
+    }
+  },
+  {
+    "source": "skills/effect-transfer-expression/assets/cover.png",
+    "sourceHash": "5c43804c7140d991",
+    "files": {
+      "640": "/assets/library/effect-transfer-expression-640.webp",
+      "1280": "/assets/library/effect-transfer-expression-1280.webp"
+    }
+  },
+  {
+    "source": "skills/seedance-2-prompt-guide/assets/cover.png",
+    "sourceHash": "26e44f7a27d46d92",
+    "files": {
+      "640": "/assets/library/seedance-2-prompt-guide-640.webp",
+      "1280": "/assets/library/seedance-2-prompt-guide-1280.webp"
+    },
+    "artworkHash": "7ccd8f262592af02",
+    "fileHashes": {
+      "640": "2fc496281f2e4f47",
+      "1280": "3d7cdbcdb4fcb99d"
+    }
+  },
+  {
+    "source": "skills/skill-author/assets/cover.png",
+    "sourceHash": "98e964c2613a752f",
+    "files": {
+      "640": "/assets/library/skill-author-640.webp",
+      "1280": "/assets/library/skill-author-1280.webp"
+    },
+    "artworkHash": "77d030cc4c7a0a91",
+    "fileHashes": {
+      "640": "b496cdc7df657197",
+      "1280": "2b3dcaf7cb0019e5"
+    }
+  },
+  {
+    "source": "skills/workbench-creation/assets/cover.png",
+    "sourceHash": "0a97e4782fac75c2",
+    "files": {
+      "640": "/assets/library/workbench-creation-640.webp",
+      "1280": "/assets/library/workbench-creation-1280.webp"
+    },
+    "artworkHash": "8a1b3b1903376011",
+    "fileHashes": {
+      "640": "08f17b997f8752cc",
+      "1280": "8b02975c40942fae"
+    }
+  },
+  {
+    "source": "skills/workbench-fixation-planner/assets/cover.png",
+    "sourceHash": "b8083f6ce93ee588",
+    "files": {
+      "640": "/assets/library/workbench-fixation-planner-640.webp",
+      "1280": "/assets/library/workbench-fixation-planner-1280.webp"
+    },
+    "artworkHash": "70f3d6962ee65f78",
+    "fileHashes": {
+      "640": "bd7de82d17620ee2",
+      "1280": "6c7e37fe5dd8b2fc"
+    }
+  },
+  {
+    "source": "skills/workbench-generation/assets/cover.png",
+    "sourceHash": "0d54d932935cd28d",
+    "files": {
+      "640": "/assets/library/workbench-generation-640.webp",
+      "1280": "/assets/library/workbench-generation-1280.webp"
+    },
+    "artworkHash": "513aaf8941bddf21",
+    "fileHashes": {
+      "640": "b6a57f9b8d93d69d",
+      "1280": "b7f1e751cd900dd1"
+    }
+  },
+  {
+    "source": "skills/workbench-storyboard-planner/assets/cover.png",
+    "sourceHash": "9a1f04044b527cb5",
+    "files": {
+      "640": "/assets/library/workbench-storyboard-planner-640.webp",
+      "1280": "/assets/library/workbench-storyboard-planner-1280.webp"
+    },
+    "artworkHash": "91dab63dc0228fa0",
+    "fileHashes": {
+      "640": "a8756c240910a260",
+      "1280": "21383ce701873170"
+    }
+  },
+  {
+    "source": "skills/writer-adaptation/assets/cover.png",
+    "sourceHash": "4f9fcf38233a56b1",
+    "files": {
+      "640": "/assets/library/writer-adaptation-640.webp",
+      "1280": "/assets/library/writer-adaptation-1280.webp"
+    },
+    "artworkHash": "b2916ca1590ac58f",
+    "fileHashes": {
+      "640": "398765c8ab5ede9c",
+      "1280": "af5be6d7d45f7af3"
+    }
+  },
+  {
+    "source": "skills/writer-behavior-psychology/assets/cover.png",
+    "sourceHash": "f7989e4ed9a48924",
+    "files": {
+      "640": "/assets/library/writer-behavior-psychology-640.webp",
+      "1280": "/assets/library/writer-behavior-psychology-1280.webp"
+    },
+    "artworkHash": "21308ac087fc65c0",
+    "fileHashes": {
+      "640": "fbc63c40772c86eb",
+      "1280": "67452bb8aaa9dd59"
+    }
+  },
+  {
+    "source": "skills/writer-dialogue/assets/cover.png",
+    "sourceHash": "3e0d52f827d85293",
+    "files": {
+      "640": "/assets/library/writer-dialogue-640.webp",
+      "1280": "/assets/library/writer-dialogue-1280.webp"
+    },
+    "artworkHash": "27d1c14930e91315",
+    "fileHashes": {
+      "640": "da4f5a9dc6472804",
+      "1280": "dd8cd865d5b4e216"
+    }
+  },
+  {
+    "source": "skills/writer-improv/assets/cover.png",
+    "sourceHash": "a4b588144c9ca680",
+    "files": {
+      "640": "/assets/library/writer-improv-640.webp",
+      "1280": "/assets/library/writer-improv-1280.webp"
+    },
+    "artworkHash": "2344e1b2f8934772",
+    "fileHashes": {
+      "640": "16f2630bcfb5be1c",
+      "1280": "580869c5040a6437"
+    }
+  },
+  {
+    "source": "skills/writer-incubation/assets/cover.png",
+    "sourceHash": "2e3150ffc5872c52",
+    "files": {
+      "640": "/assets/library/writer-incubation-640.webp",
+      "1280": "/assets/library/writer-incubation-1280.webp"
+    },
+    "artworkHash": "f352708c5578b22e",
+    "fileHashes": {
+      "640": "02999a5dd2d2a64e",
+      "1280": "21b45e22514754f2"
+    }
+  },
+  {
+    "source": "skills/writer-novel-digester/assets/cover.png",
+    "sourceHash": "31f87fc958bde1a9",
+    "files": {
+      "640": "/assets/library/writer-novel-digester-640.webp",
+      "1280": "/assets/library/writer-novel-digester-1280.webp"
+    },
+    "artworkHash": "6a96322047aa90dc",
+    "fileHashes": {
+      "640": "b418e3eed0206698",
+      "1280": "5f9c00ea9a1dea4a"
+    }
+  },
+  {
+    "source": "skills/writer-review/assets/cover.png",
+    "sourceHash": "bff368bcfbba4e78",
+    "files": {
+      "640": "/assets/library/writer-review-640.webp",
+      "1280": "/assets/library/writer-review-1280.webp"
+    },
+    "artworkHash": "25f1a1d62462d3a1",
+    "fileHashes": {
+      "640": "dcdd5d2fd2ac9a3c",
+      "1280": "745eef54b3c94eec"
+    }
+  },
+  {
+    "source": "skills/writer-screenwriter/assets/cover.png",
+    "sourceHash": "724f1d35d5b2d35d",
+    "files": {
+      "640": "/assets/library/writer-screenwriter-640.webp",
+      "1280": "/assets/library/writer-screenwriter-1280.webp"
+    },
+    "artworkHash": "dbb617e23199a294",
+    "fileHashes": {
+      "640": "8c66da2d2dada6fa",
+      "1280": "30e8c6994a4bf955"
+    }
+  },
+  {
+    "source": "skills/writer-songfangjin/assets/cover.png",
+    "sourceHash": "ad5cbd49cf3b8f7e",
+    "files": {
+      "640": "/assets/library/writer-songfangjin-640.webp",
+      "1280": "/assets/library/writer-songfangjin-1280.webp"
+    },
+    "artworkHash": "1bbc0d6e58fa6a91",
+    "fileHashes": {
+      "640": "da86f23becf75a66",
+      "1280": "89b236e2fb353b6c"
+    }
+  },
+  {
+    "source": "skills/writer-structure/assets/cover.png",
+    "sourceHash": "c0e35e0fa43c35b8",
+    "files": {
+      "640": "/assets/library/writer-structure-640.webp",
+      "1280": "/assets/library/writer-structure-1280.webp"
+    },
+    "artworkHash": "b04a19d1443f5192",
+    "fileHashes": {
+      "640": "68fc8bfc3cf5118f",
+      "1280": "e891113b10ae715d"
+    }
+  },
+  {
+    "source": "skills/writer-style-schrader/assets/cover.png",
+    "sourceHash": "f87072ba3b2e02bd",
+    "files": {
+      "640": "/assets/library/writer-style-schrader-640.webp",
+      "1280": "/assets/library/writer-style-schrader-1280.webp"
+    },
+    "artworkHash": "fbfcb81a9074416d",
+    "fileHashes": {
+      "640": "bcf657e963d1391c",
+      "1280": "1fb66736b468dd08"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-joy-1.webp",
+    "sourceHash": "35a9ad5b8ec19030",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-joy-1-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-joy-2.webp",
+    "sourceHash": "7bb5bdef7bd853c9",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-joy-2-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-joy-3.webp",
+    "sourceHash": "ced9b43d3692604f",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-joy-3-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-joy-4.webp",
+    "sourceHash": "bbc2404fc2fd9b5e",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-joy-4-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-joy-5.webp",
+    "sourceHash": "3aba11a3c2bffd76",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-joy-5-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-anger-1.webp",
+    "sourceHash": "91f9c60e8ec0004f",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-anger-1-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-anger-2.webp",
+    "sourceHash": "96a2b7def3daeb75",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-anger-2-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-anger-3.webp",
+    "sourceHash": "cc4dc29e7e0d4f49",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-anger-3-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-anger-4.webp",
+    "sourceHash": "538e0c5533c960e1",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-anger-4-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-anger-5.webp",
+    "sourceHash": "210b0f82774957fe",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-anger-5-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-sad-1.webp",
+    "sourceHash": "b13a026ef08576ed",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-sad-1-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-sad-2.webp",
+    "sourceHash": "ba8d5507dad99689",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-sad-2-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-sad-3.webp",
+    "sourceHash": "8cbd96618c7feaa1",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-sad-3-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-sad-4.webp",
+    "sourceHash": "b59c5eb69a7612a4",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-sad-4-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-sad-5.webp",
+    "sourceHash": "b59a2bc16c52e34b",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-sad-5-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-surprise-1.webp",
+    "sourceHash": "c9624b8c8dfb2b19",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-surprise-1-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-surprise-2.webp",
+    "sourceHash": "a9ee091458609d72",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-surprise-2-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-surprise-3.webp",
+    "sourceHash": "cb51d8e91124dc77",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-surprise-3-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-surprise-4.webp",
+    "sourceHash": "aed2b00112377946",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-surprise-4-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-surprise-5.webp",
+    "sourceHash": "ffcfcb099c74cb8a",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-surprise-5-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-fear-1.webp",
+    "sourceHash": "6fb183a9184091b8",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-fear-1-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-fear-2.webp",
+    "sourceHash": "c2653e36825ea77e",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-fear-2-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-fear-3.webp",
+    "sourceHash": "f3ae9de3376879c5",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-fear-3-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-fear-4.webp",
+    "sourceHash": "f0a4a377c421a626",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-fear-4-640.webp"
+    }
+  },
+  {
+    "source": "public/prompt-media/expressions/builtin-expr-fear-5.webp",
+    "sourceHash": "6b4667e09e87b1d5",
+    "files": {
+      "640": "/assets/library/expression-builtin-expr-fear-5-640.webp"
+    }
+  }
+]

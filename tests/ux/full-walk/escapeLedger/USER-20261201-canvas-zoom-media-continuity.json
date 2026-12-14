@@ -1,0 +1,23 @@
+{
+  "id": "USER-20261201-canvas-zoom-media-continuity",
+  "since": "2026-12-01",
+  "source": "Nomi #1762 用户报告，以及隔离 Electron 密集画布滚轮缩放实测",
+  "category": "interaction-semantics",
+  "problem": "缩放跨过 40% 细节档时，画布内已就绪的同一张图暂时消失，轮廓仍在。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "fixedInPr": 1764,
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-01-canvas-zoom-media-continuity.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "tests/ux/canvas-zoom-media-continuity.walk.mjs"
+  },
+  "evidence": [
+    "主干 65dbbe648 上反复跨越轻量/完整两个渲染档位。精确匹配同一节点 ID 和同一图片 URL；322 个 rAF 样本中有 6 个不可见，节点始终在视口内。"
+  ],
+  "completionCommits": ["ed5cab857b1ea886faa58e037d0977527272b1bb"]
+}

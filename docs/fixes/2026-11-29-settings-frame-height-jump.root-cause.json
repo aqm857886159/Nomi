@@ -1,0 +1,163 @@
+{
+  "schema_version": 3,
+  "id": "2026-11-29-settings-frame-height-jump",
+  "problem_type": "settings-dialog-frame-height-jump-and-inconsistent-surface-grammar",
+  "symptom": "Switching between Settings tabs and subpages caused the Settings dialog height to jump abruptly between 360px and 560px (up to ±200px jumps), while several settings surfaces diverged in layout grammar, chevron alignment, missing built-in vendor entry points, missing text category in ModelBoxOrderSection, and placeholder Tabler icons standing in for external assistant brands.",
+  "direct_cause": "Commit 12f6d8483 replaced the fixed-height SettingsDialog frame with min-h-[360px] max-h-[560px] plus dynamic viewport yOffset recalculation to satisfy ModelSurfaces/settings.frame-height, and tests/ux/t6a-model-settings.walk.mjs asserted b.height > a.height, locking the frame-jump behavior into CI.",
+  "class_root": "SettingsDialog lacked a single immutable fixed-frame layout contract (fixed 800x600 outer box with flex-none header and flex-1 min-h-0 overflow-y-auto body) and shared settings row/group primitives, allowing individual tabs and subpages to resize the outer dialog frame and drift into ad-hoc layouts.",
+  "affected_population": [
+    "All Nomi desktop users opening Settings and switching between General, Models, AI Policy, Automation & Permissions, File, About, and nested subpages (Other Connection Ways, More Built-in Platforms, Model Box Order, Usage & Prices)"
+  ],
+  "scope_paths": [
+    "src/workbench/settings/SettingsDialog.tsx",
+    "src/workbench/settings/SettingsPrimitives.tsx",
+    "src/config/assistantIcons.ts",
+    "src/ui/onboarding/ModelSettingsHome.tsx",
+    "src/ui/onboarding/ModelAccountCard.tsx",
+    "src/ui/onboarding/ModelSettingsWorkspacePages.tsx",
+    "src/ui/onboarding/OnboardingDrawer.tsx",
+    "src/workbench/settings/AiModelsSection.tsx",
+    "src/workbench/settings/DefaultGenerationModelsSection.tsx",
+    "src/workbench/settings/ModelBoxOrderSection.tsx",
+    "src/workbench/settings/AutomationPermissionsSection.tsx",
+    "src/workbench/settings/ProjectLocationSection.tsx",
+    "src/workbench/settings/AboutSection.tsx"
+  ],
+  "entry_points": [
+    "SettingsDialog in NomiStudioApp, DirectorEditor, and Design Lab 04-dialogs",
+    "useSettingsDialogController deep links (nomi-open-settings, nomi-open-model-catalog)"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The settings dialog frame geometry, tab order, and shared settings primitives are internal Nomi UI architecture contracts governed by SettingsRedesign.board.json and nomi-design-system.md.",
+  "invariants": [
+    "SettingsDialog outer frame is permanently locked to fixed dimensions w-[min(800px,calc(100vw-32px))] h-[min(600px,calc(100svh-48px))] with data-settings-frame=\"fixed\" and zero dynamic yOffset or content-fit min/max height jumping.",
+    "Switching across all 6 Settings tabs (general, models, ai, automation, file, about) and all nested subpages maintains Δheight === 0px and equal width.",
+    "All Settings sections compose shared SettingsPageHeader, SettingsGroup, and SettingsRow primitives with Tier C text-first rows and Tier A official brand logos for real external entities."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/settings/SettingsDialog.tsx",
+    "tests": [
+      "src/workbench/settings/settingsDialogStructure.test.ts",
+      "tests/ux/t6a-model-settings.walk.mjs"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2026-12-29",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/primitivesSurfaces/states/04-dialogs.tsx",
+      "symbol": "SettingsDialog"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx",
+      "symbol": "SettingsDialog"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "SettingsDialog"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/SettingsDialog.tsx",
+      "symbol": "SettingsTab"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/SettingsDialog.tsx",
+      "symbol": "SettingsInitialSection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/useSettingsDialogController.ts",
+      "symbol": "SettingsTab"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/useSettingsDialogController.ts",
+      "symbol": "SettingsInitialSection"
+    }
+  ],
+  "door_reduction": {
+    "before": 7,
+    "after": 7,
+    "why_not": "All 7 read doors are legitimate consumers of the single SettingsDialog host and its tab/section contract (NomiStudioApp, DirectorEditor, Design Lab 04-dialogs, SettingsDialog itself, and useSettingsDialogController). The fix eliminates the content-fit sizing path inside the single SettingsDialog host so every consumer automatically inherits the fixed 800x600 frame."
+  },
+  "generality_proof": "Every settings entry point (top bar, deep links, director editor, design lab) renders through the single SettingsDialog shell. Deleting min-h-[360px] max-h-[560px] and yOffset from SettingsDialog and locking data-settings-frame=\"fixed\" makes outer frame height jumping structurally impossible across all tabs and subpages.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/settings/SettingsPrimitives.tsx",
+      "symbol": "SettingsPageHeader",
+      "responsibility": "Shared fixed-height 56px flex-none header primitive paired with SettingsDialog's fixed 800x600 outer frame and flex-1 min-h-0 scrollable body."
+    },
+    {
+      "path": "src/workbench/settings/SettingsPrimitives.tsx",
+      "symbol": "SettingsRow",
+      "responsibility": "Shared SettingsPageHeader, SettingsGroup, and SettingsRow primitives guaranteeing justify-between trailing alignment, Tier C text-first default rows, and optional Tier A official logo slot."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "entry_point": "SettingsDialog",
+      "disposition": "enforced",
+      "evidence": "Main workbench settings entry mounts SettingsDialog directly and inherits the fixed 800x600 frame."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx",
+      "entry_point": "SettingsDialog",
+      "disposition": "enforced",
+      "evidence": "Director editor settings entry mounts SettingsDialog directly and inherits the fixed 800x600 frame."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any tab or subpage with different content height previously caused the outer dialog frame to jump, and a reverse E2E assertion in t6a-model-settings.walk.mjs actively enforced the jumping behavior.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs src/workbench/settings/SettingsDialog.tsx confirmed all 3 UI mounts go through SettingsDialog.",
+      "Inspected all 6 tabs (general, models, ai, automation, file, about) and nested subpages (otherWays, moreBuiltin, usage, model-box) for outer height dependence and non-shared row layouts."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/settings/SettingsDialog.tsx",
+    "invariant": "SettingsDialog unconditionally renders data-settings-frame=\"fixed\" with fixed 800x600 clamped dimensions and internal flex-1 min-h-0 overflow-y-auto scrolling; no content-fit height mode or yOffset dynamic jump path exists.",
+    "failure_mode": "Content-fit frame jumping is physically deleted from SettingsDialog, and both unit structure tests and t6a-model-settings.walk.mjs fail if height differs across tabs or subpages.",
+    "exception_policy": "none",
+    "strategy": "Deleted min-h-[360px] max-h-[560px], SETTINGS_FRAME_MAX_HEIGHT, and yOffset from SettingsDialog.tsx, replaced ModelSurfaces/settings.frame-height with dropped status superseded by SettingsRedesign/settings.fixed-frame, and flipped t6a-model-settings.walk.mjs to enforce strict Δheight === 0px.",
+    "artifacts": [
+      "src/workbench/settings/SettingsDialog.tsx",
+      "src/workbench/settings/SettingsPrimitives.tsx",
+      "tests/ux/t6a-model-settings.walk.mjs"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/settings/settingsDialogStructure.test.ts",
+    "tests/ux/t6a-model-settings.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/settings/settingsDialogStructure.test.ts",
+    "tests/ux/t6a-model-settings.walk.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/settings/SettingsDialog.tsx"
+    ],
+    "rationale": "Removed the content-fit min-h-[360px] max-h-[560px] and yOffset frame-jumping layout path from SettingsDialog.tsx and dropped ModelSurfaces/settings.frame-height in the same commit."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Frame height locking and shared settings primitives are internal React/Tailwind layout contracts independent of third-party dependency versions.",
+    "exit_criteria": []
+  },
+  "migration": "No user data migration required. All existing SettingsTab IDs, deep links (nomi-open-settings, nomi-open-model-catalog), and persisted preferences remain 100% compatible.",
+  "residual_risks": [
+    "Design Lab visual baseline snapshots for the settings screen require post-CI design-lab:accept on the calibrated macOS runner once CI generates fresh snapshots."
+  ]
+}

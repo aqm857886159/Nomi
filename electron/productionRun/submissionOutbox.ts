@@ -1,0 +1,508 @@
+import { deterministicMediaLandingFailure, withPaidReceiptWriter, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
+import { dedupeSubmission } from "../submissionLedger";
+import { answeredSubmissionFailure, providerExplicitlyRejected, type NotDispatchedReason } from "../outboundDispatchEvidence";
+import { observeGenerationSubmission } from "../tasks/generationSettlement";
+import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
+import { authorizeSubmission } from "./approvalPolicy";
+import { ProductionRunRevisionConflictError, type ProductionRunRepository } from "./productionRunRepository";
+import type { ProductionRunIntentLog } from "./productionRunIntentLog";
+import type { ProductionRunLock, ProductionRunLockLease } from "./productionRunLock";
+import { OUTPUT_RETRIEVAL_FAILED, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
+
+/**
+ * 「这次提交确定没离开本机」——判据只在 `outboundDispatchEvidence.observeSubmissionHandoffs`，这里只是它的带类型结论。
+ * `code` / `reason` 穿 IPC（`taskIpcGuard` 把带 code + reason 的错误编成结构化标记），渲染层按它说「没发出去」和为什么，
+ * 不靠猜文案。`reason` 区分在本机被拦（`never_reached_network`）和连不上（`connect_failed`）：前者重发一次也一样，不自动重发。
+ */
+export class SubmissionNotDispatchedError extends Error {
+  readonly code = "submission_not_sent" as const;
+  readonly reason: NotDispatchedReason;
+
+  constructor(message: string, reason: NotDispatchedReason) {
+    super(message);
+    this.name = "SubmissionNotDispatchedError";
+    this.reason = reason;
+  }
+}
+
+export class SubmissionReceiptUnknownError extends Error {
+  constructor(message = "Provider submission receipt is unknown; reconciliation is required") {
+    // 机器码标记让渲染层按「结果未知」说话，而不是按原始网络报错字面归成「连不上服务商 / 请求没发到」。
+    super(matchNomiErrorCode(message) === "submission-unknown" ? message : tagNomiError("submission-unknown", message));
+    this.name = "SubmissionReceiptUnknownError";
+  }
+}
+
+export class SubmissionReconciliationRequiredError extends Error {
+  constructor(message = "Submission reconciliation is required before another provider call") {
+    super(message);
+    this.name = "SubmissionReconciliationRequiredError";
+  }
+}
+
+export class SubmissionAuthorizationError extends Error {
+  constructor(reason: string) {
+    super(`Production submission is not authorized: ${reason}`);
+    this.name = "SubmissionAuthorizationError";
+  }
+}
+
+export type SubmissionOutboxRequest = {
+  projectId: string;
+  runId: string;
+  jobId: string;
+  approvalId: string;
+  planHash: string;
+  costCeiling: number | null;
+  currency: string;
+  /** 要和预留一起、在交给供应商之前落盘的命令（这次执行的绑定）。 */
+  leadingCommands?: ReadonlyArray<Omit<RunCommand, "expectedRevision">>;
+  /** 供应商受理之后、和「已受理」同一次落盘的收尾命令（计划记成已交、单镜 Run 记成进行中），按受理前那一刻的 Run 算。 */
+  acceptedCommands?: (run: ProductionRun) => ReadonlyArray<Omit<RunCommand, "expectedRevision">>;
+};
+
+export type ProviderDispatchInput = {
+  run: ProductionRun;
+  job: ProductionJob;
+  idempotencyKey: string;
+  /** `null` = 目录算不出价。绝不是 0 元。 */
+  costCeiling: number | null;
+};
+
+export type ProviderDispatchResult = {
+  providerTaskId: string;
+};
+
+export type SubmissionOutboxDependencies = {
+  repository: ProductionRunRepository;
+  dispatch: (input: ProviderDispatchInput) => Promise<ProviderDispatchResult>;
+  /** Optional Run-owned durable claim. Legacy callers without it retain their existing behavior. */
+  intentLog?: ProductionRunIntentLog;
+  /** Optional cross-process fencing lease. The durable claim carries its epoch. */
+  lock?: ProductionRunLock;
+  /** Reuse an already-held Run lock; prevents nested acquisition in one-shot orchestration. */
+  lockLease?: ProductionRunLockLease;
+  now?: () => string;
+  /**
+   * 派发准入闸：在这次尝试的**第一笔耐久写**（预算预留 / 提交意向）之前调用，拿到的是还没落盘的 Run 与 job。
+   * 抛错 = 这一镜这次不提交：什么都没写，job 原样停在原状态，没有要释放或对账的东西。
+   * 生产里由提交出口（`productionGenerationSubmission`）自己接上镜头认领闸（画布接手 / 删节点 / 急停），装配方换不掉。
+   */
+  beforeDispatch?: (input: ProviderDispatchInput) => void | Promise<void>;
+  persistAcceptance?: (receipt: PaidSubmissionReceipt, input: ProviderDispatchInput) => void;
+  afterDispatch?: (result: ProviderDispatchResult, input: ProviderDispatchInput) => void | Promise<void>;
+  /** Callers with a durable cross-call retry budget can keep retries there instead. */
+  safeRetryLimit?: 0 | 1;
+};
+
+export type SubmissionOutboxResult = ProviderDispatchResult & {
+  run: ProductionRun;
+};
+
+/**
+ * 交的那一下没拿到受理号时，这次提交落在哪一档——**封闭的**四档，出口按档逐个落盘（加一档，每个 switch 都得表态，编译器拦）。
+ * 判据全在 `outboundDispatchEvidence.ts`（证据 owner）；拿不出证据的一律 `unknown`：
+ *   · `not_dispatched`：一个字节都没写出去——供应商那边什么都没发生；
+ *   · `provider_rejected`：供应商当场明确拒绝、没有任务号——没受理；
+ *   · `result_landing_failed`：供应商答了、结果就在回答里，Nomi 本机把它落地失败（落地门挂的正证据）——答过了、可能已扣，不是未知；
+ *   · `unknown`：其余——可能已被收下、结果不明。
+ */
+export type SubmissionFailureOutcome = "not_dispatched" | "provider_rejected" | "result_landing_failed" | "unknown";
+
+/** `anyAttemptMayHaveReached`：这一次之前有没有哪一次尝试可能已被收下——最不确定的那一次说了算（见 submitOnce）。 */
+export function submissionFailureOutcome(error: unknown, anyAttemptMayHaveReached: boolean): SubmissionFailureOutcome {
+  if (error instanceof SubmissionNotDispatchedError) return "not_dispatched";
+  if (anyAttemptMayHaveReached) return "unknown";
+  // 答过了先于「拒绝」判：落地失败那一刻供应商已经给了结果，取片时碰上的 4xx 不是对这次提交的拒绝。
+  if (answeredSubmissionFailure(error)) return "result_landing_failed";
+  if (providerExplicitlyRejected(error)) return "provider_rejected";
+  return "unknown";
+}
+
+function requiredRun(repository: ProductionRunRepository, projectId: string, runId: string): ProductionRun {
+  const run = repository.read(projectId, runId);
+  if (!run) throw new Error(`Production run not found: ${runId}`);
+  return run;
+}
+
+function requiredJob(run: ProductionRun, jobId: string): ProductionJob {
+  const job = run.jobs.find((value) => value.jobId === jobId);
+  if (!job) throw new Error(`Production job not found: ${jobId}`);
+  return job;
+}
+
+function isRevisionConflict(error: unknown): boolean {
+  return error instanceof ProductionRunRevisionConflictError
+    || (error instanceof Error && error.name === "ProductionRunRevisionConflictError");
+}
+
+export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
+  const now = deps.now ?? (() => new Date().toISOString());
+  const inflight = new Map();
+
+  function jobCommand(
+    request: SubmissionOutboxRequest,
+    suffix: string,
+    status: ProductionJob["status"],
+    patch: Partial<ProductionJob> = {},
+  ): ProductionRun {
+    const run = requiredRun(deps.repository, request.projectId, request.runId);
+    return deps.repository.execute(request.projectId, request.runId, {
+      commandId: `${request.runId}:${request.jobId}:${requiredJob(run, request.jobId).attempt}:${suffix}`,
+      expectedRevision: run.revision,
+      type: "job.status",
+      payload: { jobId: request.jobId, status, patch },
+      issuedAt: now(),
+    }).run;
+  }
+
+  function budgetCommand(request: SubmissionOutboxRequest, suffix: string, entry: Record<string, unknown>): ProductionRun {
+    const run = requiredRun(deps.repository, request.projectId, request.runId);
+    return deps.repository.execute(request.projectId, request.runId, {
+      commandId: `${request.runId}:${request.jobId}:${requiredJob(run, request.jobId).attempt}:budget:${suffix}`,
+      expectedRevision: run.revision,
+      type: "budget.entry",
+      payload: { entry },
+      issuedAt: now(),
+    }).run;
+  }
+
+  function markSubmissionUnknown(request: SubmissionOutboxRequest): ProductionRun {
+    let run = requiredRun(deps.repository, request.projectId, request.runId);
+    const job = requiredJob(run, request.jobId);
+    if (job.status === "submitting" || job.status === "submit_intent_persisted") run = jobCommand(request, "submission-unknown", "submission_unknown");
+    const reservationId = `${request.runId}:${request.jobId}:${job.attempt}`;
+    const ledger = deps.repository.readBudgetLedger(request.projectId, request.runId);
+    if (ledger.reservations[reservationId]?.status === "reserved") {
+      run = budgetCommand(request, "mark-unsettled", {
+        billingEntryId: `${reservationId}:mark-unsettled`,
+        kind: "mark_unsettled",
+        reservationId,
+        occurredAt: now(),
+      });
+    }
+    return run;
+  }
+
+  /**
+   * 「供应商当场明确拒绝了这次提交」——和「没写出去」同属**确定**态：对方亲口说了不收，没有任务号，
+   * 所以预留 provider-safe 地释放、job 落确定的 `needs_attention`（errorCode `provider_rejected`），可以正常重来，
+   * 不交给人去供应商核对（2026-10-05 用户拍板，F3）。判据只在 `outboundDispatchEvidence.providerExplicitlyRejected`。
+   */
+  function markProviderRejected(request: SubmissionOutboxRequest, reason: string): ProductionRun {
+    let run = requiredRun(deps.repository, request.projectId, request.runId);
+    const job = requiredJob(run, request.jobId);
+    if (job.status === "submitting" || job.status === "submit_intent_persisted") {
+      run = jobCommand(request, "provider-rejected", "needs_attention", {
+        errorCode: "provider_rejected",
+        errorMessage: reason.slice(0, 512),
+      });
+    }
+    const reservationId = `${request.runId}:${request.jobId}:${job.attempt}`;
+    const ledger = deps.repository.readBudgetLedger(request.projectId, request.runId);
+    if (ledger.reservations[reservationId]?.status === "reserved") {
+      run = budgetCommand(request, "release-provider-rejected", {
+        billingEntryId: `${reservationId}:release-provider-rejected`,
+        kind: "release",
+        reservationId,
+        providerSafe: true,
+        occurredAt: now(),
+      });
+    }
+    return run;
+  }
+
+  /**
+   * 「供应商答了、结果就在回答里，Nomi 本机把它落地失败」——确定态（2026-10-28，同步供应商：创建请求的回答就是结果）。
+   * 与引擎 B 的取回失败同一状态 / 码（`needs_attention` + `output_retrieval_failed`）、同一记账：预留照旧 `reserved`
+   * （答过了、可能已扣——不释放，也不挂成 `unsettled` 交人核对）。错误原话是落地错误自己的（第一个码就是真原因）。
+   * job 上没有任务号：同步结果没有可再查的任务，`jobAwaitsRetrieval` 不成立、不给「重新取回」；这一镜落「失败」，可以再点。
+   */
+  function markResultLandingFailed(
+    request: SubmissionOutboxRequest,
+    reason: string,
+    options?: { clearSyntheticTaskId?: boolean },
+  ): ProductionRun {
+    let run = requiredRun(deps.repository, request.projectId, request.runId);
+    const job = requiredJob(run, request.jobId);
+    if (job.status === "submitting" || job.status === "submit_intent_persisted" || job.status === "provider_accepted") {
+      run = jobCommand(request, "result-landing-failed", "needs_attention", {
+        errorCode: OUTPUT_RETRIEVAL_FAILED,
+        errorMessage: reason.slice(0, 512),
+        ...(options?.clearSyntheticTaskId ? { providerTaskId: "" } : {}),
+      });
+    }
+    return run;
+  }
+
+  /**
+   * 「这次提交**一个字节都没写出去**」——确定态，不是未知态。
+   *
+   * 与 `markSubmissionUnknown` 的区别就是这条轴上的全部意义：unknown 说的是
+   * 「供应商可能已经收下并开始扣费」，所以它把预留改成 `unsettled`（钱悬着）、
+   * 把这一镜交给人工对账；而这里说的是「供应商那边什么都没发生」，
+   * 所以预留可以 **provider-safe 地释放**（钱一分没花），job 落在 `needs_attention`
+   * 这个**确定**的失败态上——它可以被正常重试路径重新授权，不需要任何人去供应商核对。
+   *
+   * 判据不在这里：它由 `outboundDispatchEvidence.ts` 一个人答，而且拿不出证据就算 unknown。
+   */
+  function markNotDispatched(request: SubmissionOutboxRequest, reason: string): ProductionRun {
+    let run = requiredRun(deps.repository, request.projectId, request.runId);
+    const job = requiredJob(run, request.jobId);
+    if (job.status === "submitting" || job.status === "submit_intent_persisted") {
+      run = jobCommand(request, "not-dispatched", "needs_attention", {
+        errorCode: "provider_not_reached",
+        errorMessage: reason,
+      });
+    }
+    const reservationId = `${request.runId}:${request.jobId}:${job.attempt}`;
+    const ledger = deps.repository.readBudgetLedger(request.projectId, request.runId);
+    if (ledger.reservations[reservationId]?.status === "reserved") {
+      run = budgetCommand(request, "release-not-dispatched", {
+        billingEntryId: `${reservationId}:release-not-dispatched`,
+        kind: "release",
+        reservationId,
+        providerSafe: true,
+        occurredAt: now(),
+      });
+    }
+    return run;
+  }
+
+  async function submitOnce(
+    request: SubmissionOutboxRequest,
+    fencingEpoch = 0,
+    assertOwned: () => void = () => undefined,
+  ): Promise<SubmissionOutboxResult> {
+    let run = requiredRun(deps.repository, request.projectId, request.runId);
+    const job = requiredJob(run, request.jobId);
+    if (job.status === "provider_accepted" && job.providerTaskId) {
+      return { providerTaskId: job.providerTaskId, run };
+    }
+    if (["submission_unknown", "reconciling", "needs_attention", "cancel_requested"].includes(job.status)) {
+      throw new SubmissionReconciliationRequiredError();
+    }
+    if (job.status === "submitting" || job.status === "submit_intent_persisted") {
+      markSubmissionUnknown(request);
+      throw new SubmissionReconciliationRequiredError();
+    }
+    if (job.status !== "authorized") {
+      throw new Error(`Production job cannot be submitted from status: ${job.status}`);
+    }
+
+    const intentKey = `${request.runId}:${request.jobId}:${job.attempt}`;
+    const committedIntent = deps.intentLog?.list().find((intent) => intent.key === intentKey && intent.status === "committed");
+    if (committedIntent) {
+      markSubmissionUnknown(request);
+      throw new SubmissionReconciliationRequiredError();
+    }
+
+    const approval = deps.repository.readApprovals(request.projectId, request.runId)
+      .find((value) => value.approvalId === request.approvalId);
+    if (!approval) throw new SubmissionAuthorizationError("approval-not-found");
+    const authorization = authorizeSubmission({
+      approval,
+      job,
+      policy: run.policy,
+      now: now(),
+      planHash: request.planHash,
+      originHost: run.origin.host,
+      estimatedCost: request.costCeiling,
+      currency: request.currency,
+      runId: request.runId,
+    });
+    if (!authorization.ok) throw new SubmissionAuthorizationError(authorization.reason);
+    // 2026-09-21：`costCeiling === null`（目录算不出价）不再是拒绝的理由。它当初存在是因为
+    // 账本只收金额，未知只能落成 0 —— 那才是真正要防的事。现在预留自己带「未知」这一档
+    // （`amount: null`），于是「不当 0」和「能生成」同时成立，这道拒绝没有剩余的合法用途。
+    // 已知价那条硬上限由 `authorizeSubmission` + 账本 reserve 原样守着。
+
+    // 准入闸排在**第一笔耐久写之前**：它看到的是这一镜还没被写成「提交中」的真实状态，一拒就什么都没写。
+    // 以前它排在 submit_intent_persisted 之后，看到的永远是「制作已经在提交」（认领判据里的 in_flight），
+    // 于是从来拒不了：急停之后同一轮里剩下的镜照样派发扣费（2026-09-29 #921 真额度验收）。
+    await deps.beforeDispatch?.({ run, job, idempotencyKey: intentKey, costCeiling: request.costCeiling });
+
+    // 预留 → 提交意向 → 提交中：三条命令、同样的命令号、同样的先后，**一次落盘**（发动机收敛第一刀第 3 步的性能尾巴；
+    // 以前是三次完整落盘）。顺序与崩溃语义不变：这一批要么整体在盘上、要么整体不在，都发生在交给供应商之前。
+    const reservationId = `${request.runId}:${request.jobId}:${job.attempt}`;
+    const ledger = deps.repository.readBudgetLedger(request.projectId, request.runId);
+    const commandPrefix = `${request.runId}:${request.jobId}:${job.attempt}`;
+    // 准入闸是异步的：落这一批之前重读一次（别的写手可能刚落了一条，修订号以盘上为准）。
+    run = requiredRun(deps.repository, request.projectId, request.runId);
+    const current = requiredJob(run, request.jobId);
+    const issuedAt = now();
+    const preDispatch: Array<Omit<RunCommand, "expectedRevision">> = [...(request.leadingCommands ?? [])];
+    if (!ledger.reservations[reservationId]) {
+      preDispatch.push({ commandId: `${commandPrefix}:budget:reserve`, type: "budget.entry", issuedAt, payload: { entry: {
+        billingEntryId: `${reservationId}:reserve`,
+        kind: "reserve",
+        reservationId,
+        jobId: request.jobId,
+        amount: request.costCeiling,
+        occurredAt: issuedAt,
+      } } });
+    }
+    if (current.status === "authorized") {
+      preDispatch.push({ commandId: `${commandPrefix}:submit-intent`, type: "job.status", issuedAt, payload: { jobId: request.jobId, status: "submit_intent_persisted", patch: {} } });
+    }
+    preDispatch.push({ commandId: `${commandPrefix}:submitting`, type: "job.status", issuedAt, payload: { jobId: request.jobId, status: "submitting", patch: {} } });
+    run = deps.repository.executeBatch(request.projectId, request.runId, run.revision, preDispatch).at(-1)!.run;
+    let acceptedId: string | undefined;
+    function recordAcceptance(taskId: string): void {
+      if (acceptedId === taskId) {
+        assertOwned();
+        const current = requiredRun(deps.repository, request.projectId, request.runId);
+        if (requiredJob(current, request.jobId).status === "provider_accepted") run = current;
+        return;
+      }
+      if (acceptedId || !taskId.trim()) throw new Error("Conflicting submission receipt");
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        assertOwned();
+        const accepting = requiredRun(deps.repository, request.projectId, request.runId);
+        const acceptingJob = requiredJob(accepting, request.jobId);
+        if (acceptingJob.status === "provider_accepted") {
+          if (acceptingJob.providerTaskId && acceptingJob.providerTaskId !== taskId) {
+            throw new Error("Conflicting submission receipt");
+          }
+          if (acceptingJob.providerTaskId === taskId) {
+            const trailing = request.acceptedCommands?.(accepting) ?? [];
+            if (trailing.length > 0) {
+              try {
+                run = deps.repository.executeBatch(request.projectId, request.runId, accepting.revision, trailing).at(-1)!.run;
+              } catch (error) {
+                if (attempt === 0 && isRevisionConflict(error)) continue;
+                throw error;
+              }
+            } else {
+              run = accepting;
+            }
+            acceptedId = taskId;
+            return;
+          }
+        }
+        try {
+          // 已受理 + 收尾一次落盘（发动机收敛第一刀第 3 步的性能尾巴：受理之后原来是三次整份落盘）。
+          const accepted = deps.repository.executeBatch(request.projectId, request.runId, accepting.revision, [{
+            commandId: `${request.runId}:${request.jobId}:${acceptingJob.attempt}:provider-accepted`,
+            type: "job.status",
+            payload: { jobId: request.jobId, status: "provider_accepted", patch: { providerTaskId: taskId } },
+            issuedAt: now(),
+          }, ...(request.acceptedCommands?.(accepting) ?? [])]);
+          run = accepted.at(-1)!.run;
+          acceptedId = taskId;
+          return;
+        } catch (error) {
+          if (attempt === 0 && isRevisionConflict(error)) continue;
+          throw error;
+        }
+      }
+    }
+    const dispatchInput: ProviderDispatchInput = {
+      run,
+      job: requiredJob(run, request.jobId),
+      idempotencyKey: intentKey,
+      costCeiling: request.costCeiling,
+    };
+
+    const submitIntent = deps.intentLog?.prepare({
+      runId: request.runId,
+      kind: "provider.submit",
+      key: intentKey,
+      payload: {
+        projectId: request.projectId,
+        runId: request.runId,
+        jobId: request.jobId,
+        attempt: dispatchInput.job.attempt,
+        provider: dispatchInput.job.provider,
+        model: dispatchInput.job.model,
+        idempotencyKey: dispatchInput.idempotencyKey,
+      },
+      fencingEpoch,
+    });
+    if (submitIntent) deps.intentLog!.commit(submitIntent.intentId, { fencingEpoch });
+
+    return observeGenerationSubmission(async () => {
+      let durableId: string | undefined;
+      let durableHasRemoteTask = false;
+      const dispatch = () => withPaidReceiptWriter((receipt) => {
+        if (durableId || !deps.persistAcceptance) return;
+        deps.persistAcceptance(receipt, dispatchInput);
+        durableId = receipt.taskId;
+        durableHasRemoteTask = Boolean(receipt.remoteTaskId);
+        recordAcceptance(durableId);
+      }, () => deps.dispatch(dispatchInput));
+
+      let response: ProviderDispatchResult;
+      try {
+        try {
+          response = await dispatch();
+        } catch (error) {
+          if (durableId || !(error instanceof SubmissionNotDispatchedError) || error.reason !== "connect_failed" || deps.safeRetryLimit === 0) throw error;
+          response = await dispatch();
+        }
+        if (durableId) response = { ...response, providerTaskId: durableId };
+        if (!response.providerTaskId.trim()) throw new Error("Provider returned an empty task id");
+        await deps.afterDispatch?.(response, dispatchInput);
+        recordAcceptance(response.providerTaskId);
+        return { ...response, run };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const outcome = submissionFailureOutcome(error, false);
+        // 同步供应商先落盘受理收据（防崩溃/网络中断时重复下单）后，若本机解码/类型校验确定性失败，
+        // 同一份响应再轮询一万次仍是同一个错，不能因已有 durableId 吞错并返回 queued；
+        // 暂时性下载中断（非 GeneratedMediaValidationError）仍走下方 durableId 恢复路，保住零重扣。
+        const deterministicLanding = outcome === "result_landing_failed" && deterministicMediaLandingFailure(error) !== null;
+        if (!deterministicLanding) {
+          if (durableId) {
+            recordAcceptance(durableId);
+            return { providerTaskId: durableId, run };
+          }
+          assertOwned();
+          const recovered = requiredRun(deps.repository, request.projectId, request.runId);
+          const recoveredJob = requiredJob(recovered, request.jobId);
+          if (recoveredJob.status === "provider_accepted" && recoveredJob.providerTaskId) {
+            return { providerTaskId: recoveredJob.providerTaskId, run: recovered };
+          }
+        }
+        // 按封闭的结局逐档落盘（`submissionFailureOutcome`）。确定的三档原样抛回原错误（渲染层读它自己的码）；
+        // 只有拿不出证据的那一档才交人核对。历史：能证明没写出去的失败以前也被 catch-all 记成「可能已受理」，一次根本没发生过的
+        // 提交把这一镜冻在人工对账里（2026-09-18）；供应商答了、本机落地失败也曾掉进同一个兜底（2026-10-28 pb07）。
+        switch (outcome) {
+          case "not_dispatched":
+            markNotDispatched(request, message);
+            throw error;
+          case "provider_rejected":
+            markProviderRejected(request, message);
+            throw error;
+          case "result_landing_failed":
+            markResultLandingFailed(request, message, { clearSyntheticTaskId: Boolean(durableId && !durableHasRemoteTask) });
+            throw error;
+          case "unknown":
+            markSubmissionUnknown(request);
+            throw new SubmissionReceiptUnknownError(error instanceof Error ? error.message : undefined);
+          default: {
+            // 编译期穷举：新加一档不在上面处理，typecheck 就红。运行期走不到；万一走到，按最不确定的「结果未知」落（不释放、不放行）。
+            const unhandled: never = outcome;
+            markSubmissionUnknown(request);
+            throw new SubmissionReceiptUnknownError(`${message} (unhandled submission outcome: ${String(unhandled)})`);
+          }
+        }
+      }
+    }, { taskIdOf: (result) => result.providerTaskId });
+  }
+
+  function submit(request: SubmissionOutboxRequest): Promise<SubmissionOutboxResult> {
+    const key = `${request.projectId}:${request.runId}:${request.jobId}`;
+    // 交的整段（落「提交中」→ 派发 → 受理 / 未知）登记在本宿主仓库上：恢复门凭它不把同一宿主手上还在交的这一笔判成结果未知。
+    const execute = () => deps.repository.trackSubmission(request.projectId, request.runId, async () => deps.lockLease
+      ? (deps.lock?.assertOwned(deps.lockLease), submitOnce(request, deps.lockLease.fencingEpoch, () => deps.lock?.assertOwned(deps.lockLease!)))
+      : deps.lock
+        ? deps.lock.withLock((lease) => submitOnce(request, lease.fencingEpoch, () => deps.lock!.assertOwned(lease)))
+        : submitOnce(request));
+    return dedupeSubmission(inflight, key, execute, { ttlMs: 0 });
+  }
+
+  return { submit };
+}
+
+export type SubmissionOutbox = ReturnType<typeof createSubmissionOutbox>;

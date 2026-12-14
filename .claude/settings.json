@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/self-check.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 提示型 hook 缺失（本次不阻断，但你少了一层提醒）：scripts/claude-hooks/self-check.sh（分支停在没有它的旧提交？先并上 origin/main）\" >&2; exit 1; }; exec bash \"$h\"'"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/pre-push-check.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 拦截型 hook 缺失，fail-closed 拒绝本次调用：scripts/claude-hooks/pre-push-check.sh（分支停在没有它的旧提交？先并上 origin/main 再重试）\" >&2; exit 2; }; exec bash \"$h\"'"
+          },
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/commit-bypass-check.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 拦截型 hook 缺失，fail-closed 拒绝本次调用：scripts/claude-hooks/commit-bypass-check.sh（分支停在没有它的旧提交？先并上 origin/main 再重试）\" >&2; exit 2; }; exec bash \"$h\"'"
+          },
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/secret-guard.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 拦截型 hook 缺失，fail-closed 拒绝本次调用：scripts/claude-hooks/secret-guard.sh（分支停在没有它的旧提交？先并上 origin/main 再重试）\" >&2; exit 2; }; exec bash \"$h\"'"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/stack-currency-check.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 提示型 hook 缺失（本次不阻断，但你少了一层提醒）：scripts/claude-hooks/stack-currency-check.sh（分支停在没有它的旧提交？先并上 origin/main）\" >&2; exit 1; }; exec bash \"$h\"'"
+          },
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/model-doc-check.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 提示型 hook 缺失（本次不阻断，但你少了一层提醒）：scripts/claude-hooks/model-doc-check.sh（分支停在没有它的旧提交？先并上 origin/main）\" >&2; exit 1; }; exec bash \"$h\"'"
+          },
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/edit-time-reminder.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 提示型 hook 缺失（本次不阻断，但你少了一层提醒）：scripts/claude-hooks/edit-time-reminder.sh（分支停在没有它的旧提交？先并上 origin/main）\" >&2; exit 1; }; exec bash \"$h\"'"
+          }
+        ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/dispatch-brief-gate.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 提示型 hook 缺失（本次不阻断，但你少了一层提醒）：scripts/claude-hooks/dispatch-brief-gate.sh（分支停在没有它的旧提交？先并上 origin/main）\" >&2; exit 1; }; exec bash \"$h\"'"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/completion-check.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 提示型 hook 缺失（本次不阻断，但你少了一层提醒）：scripts/claude-hooks/completion-check.sh（分支停在没有它的旧提交？先并上 origin/main）\" >&2; exit 1; }; exec bash \"$h\"'"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/handoff-write.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 提示型 hook 缺失（本次不阻断，但你少了一层提醒）：scripts/claude-hooks/handoff-write.sh（分支停在没有它的旧提交？先并上 origin/main）\" >&2; exit 1; }; exec bash \"$h\"'"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/handoff-read.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 提示型 hook 缺失（本次不阻断，但你少了一层提醒）：scripts/claude-hooks/handoff-read.sh（分支停在没有它的旧提交？先并上 origin/main）\" >&2; exit 1; }; exec bash \"$h\"'"
+          },
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/daily-radar.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 提示型 hook 缺失（本次不阻断，但你少了一层提醒）：scripts/claude-hooks/daily-radar.sh（分支停在没有它的旧提交？先并上 origin/main）\" >&2; exit 1; }; exec bash \"$h\"'",
+            "timeout": 150
+          },
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/eng-metrics-line.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 提示型 hook 缺失（本次不阻断，但你少了一层提醒）：scripts/claude-hooks/eng-metrics-line.sh（分支停在没有它的旧提交？先并上 origin/main）\" >&2; exit 1; }; exec bash \"$h\"'",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "^(permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'h=\"$CLAUDE_PROJECT_DIR/scripts/claude-hooks/attention-cue.sh\"; [ -f \"$h\" ] || { echo \"[nomi-hooks] 提示型 hook 缺失（本次不阻断，但你少了一层提醒）：scripts/claude-hooks/attention-cue.sh（分支停在没有它的旧提交？先并上 origin/main）\" >&2; exit 1; }; exec bash \"$h\"'",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

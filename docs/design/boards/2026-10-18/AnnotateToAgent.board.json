@@ -1,0 +1,889 @@
+{
+  "board": "AnnotateToAgent",
+  "approvedOn": "2026-10-18",
+  "stage": "explored",
+  "draft": "2026-10-21 设计准备线起草；同日 Q-1 – Q-6 已定；2026-10-22 按用户要求改成「分离 + 接入」结构：已有组件原样用（reusedComponents 指向它们的板，不进候选），新增 Δ1–Δ6 只画组件级 5 格（Δ6 只改字）。stage 仍是 explored；`pending: true` 只剩 A3b 一项。",
+  "approval": "docs/design/proposals/2026-10-18/README.md「分组和状态」第 3 组原文：「标注 → Agent 极简版（M） | M1–M8（A3a–A3j 是对照） | 评论模式、线程、意见列表 | 已按推荐拍板 | 三点：底栏放「评论」、节点浮条去掉「提意见」、列表分未解决 / 已解决两档」（README 注明以用户 10-18 晚到 10-19 说的为准；本线没有找到用户逐字原话，以 README 记录为准）。 2026-10-22 用户追加（协调会话转述，逐字）：「问题在于能不能把这个原来这些东西和你现在最新的设计做分离，然后做接入呢？为什么要重新的去做这个设计？」「可以。画布撤掉 8 张整屏，换成 5 格组件级新增稿（旁边放现有组件真实截图对照），清单和设计卡改成接入结构，整屏效果用设计实验室拼。」",
+  "approvalUpdates": [
+    {
+      "date": "2026-10-21",
+      "by": "用户（协调会话转述，逐字照抄）",
+      "decides": [
+        "Q-2",
+        "Q-4"
+      ],
+      "quote": "两处按推荐：新版本照旧自动变主图，放弃=回到上一版；请求批准时，改已有节点就在原节点上出「待生成」草稿版，说「用这些做新的」才建草稿节点。接着推设计文档、补样张。"
+    },
+    {
+      "date": "2026-10-21",
+      "by": "协调会话决定（实现细节或用户当天已表态）",
+      "decides": [
+        "Q-1",
+        "Q-3",
+        "Q-5",
+        "Q-6"
+      ],
+      "quote": "Q-1 依据用户当天原话「如果说请求批准的话，那就是说你给我创建好那个节点，然后看一下你是怎么改的，提示词或者东西得写好，然后我再确认。如果不请求批准的话，那就直接去做」"
+    },
+    {
+      "date": "2026-10-22",
+      "by": "用户（协调会话转述，逐字照抄）",
+      "decides": [
+        "structure"
+      ],
+      "quote": "问题在于能不能把这个原来这些东西和你现在最新的设计做分离，然后做接入呢？为什么要重新的去做这个设计？ / 可以。画布撤掉 8 张整屏，换成 5 格组件级新增稿（旁边放现有组件真实截图对照），清单和设计卡改成接入结构，整屏效果用设计实验室拼。"
+    }
+  ],
+  "sourceBoundary": "第 3 组（M1–M8 拍板、A3a–A3j 对照）的板源是 docs/design/proposals/2026-10-18/（preview/*.png、各格 .dc.html、canvas.json）。select-to-iterate 的新增 Δ1–Δ5 的板源是 docs/design/boards/2026-10-21/select-to-iterate/source/（canvas.json + Main.dc.html〔Δ1〕、D2-version-draft.dc.html、D3-confirm-target.dc.html、D4-over-limit.dc.html、D5-draft-node.dc.html，每格左边是现有组件真实截图、右边是新增；对照截图副本在 source/assets/，来源见同目录 README）；Δ6 只改字不画。画布上原来的 8 张整屏（S1–S6、暗色、英文）已撤，不收。整屏效果下一步在设计实验室用生产组件拼。预览图待补：缺本地渲染器（见 README）。设计卡：docs/plan/2026-10-21-select-to-iterate.md。",
+  "designIntent": "意见挂在**某个节点的某一版**上：点底栏「评论」进评论模式，在图上点一下钉点或拖一下框区域、写一句就发给 Nomi；回复与结果留在这条意见的线程里。请求批准档先在原节点上摆出写好提示词的「第 N 版 · 待生成」草稿给人看、确认才生成；直接生成档直接出新版。新版落地即主图（沿用 2026-09-28 版本卡规则），线程里「放弃」= 回到上一版。另一个入口：画布上选中节点，左侧 Agent 输入框出现选区 chip，发送即确认对象。意见列表只分未解决 / 已解决。 2026-10-22 起按「分离 + 接入」：已有组件原样用，新增只在已有组件里加一种 chip、一种版本格、确认卡的一行、chip 区的一行、草稿节点外观，以及线程按钮改字。",
+  "decisions": [
+    {
+      "id": "M-1",
+      "text": "全局入口只在画布底部加节点条最右加一颗「评论」，节点浮条不加「提意见」。",
+      "appliesTo": [
+        "bottombar.comment",
+        "nodebar.comment-button",
+        "whiteboard.comment-tab"
+      ],
+      "source": "README 第 3 组拍板记录：「底栏放「评论」、节点浮条去掉「提意见」」"
+    },
+    {
+      "id": "M-2",
+      "text": "意见列表只分两档：未解决 / 已解决（A3c 的全部 / 待回复 / 待确认 / 已解决四档不要）。",
+      "appliesTo": [
+        "comments.list",
+        "comments.list.four-tabs"
+      ],
+      "source": "README 第 3 组拍板记录：「列表分未解决 / 已解决两档」"
+    },
+    {
+      "id": "Q-1",
+      "text": "A3e 的「请求批准」分流并进 M3 线程：请求批准档先给推荐提示词（可编辑、预填选项）并在原节点上摆出草稿版，确认才生成；直接生成档直接出结果，线程里原图 / 结果对比。M 风格样张由协调会话补画。",
+      "appliesTo": [
+        "thread.ask-first-draft",
+        "thread.direct-compare"
+      ],
+      "source": "协调会话 2026-10-21 决定，依据用户当天原话：「如果说请求批准的话，那就是说你给我创建好那个节点，然后看一下你是怎么改的，提示词或者东西得写好，然后我再确认。如果不请求批准的话，那就直接去做」"
+    },
+    {
+      "id": "Q-2",
+      "text": "Agent 出的新版本沿用 2026-09-28 版本卡规则「新生成的版本自动变主图」（docs/plan/2026-09-28-version-cards.md:49）；线程「放弃」= 主图回到上一版并在线程里写明，被放弃的那一版留在版本卡里（删除仍是版本卡上单独、可撤销的动作，本线默认，协调会话可改）；「接受」= 意见标为已解决。M3 / A3e / A3f 原画的「第 N 版（候选）」「接受后才设为主图」作废。",
+      "appliesTo": [
+        "thread.accept-discard",
+        "thread.discard-revert",
+        "thread.direct-compare",
+        "thread.candidate-label"
+      ],
+      "source": "用户 2026-10-21（协调会话转述）：「两处按推荐：新版本照旧自动变主图，放弃=回到上一版；请求批准时，改已有节点就在原节点上出「待生成」草稿版，说「用这些做新的」才建草稿节点。接着推设计文档、补样张。」"
+    },
+    {
+      "id": "Q-3",
+      "text": "A3d 发送前预览、A3f 已解决可重新打开、A3g 草稿与重试、A3h 目标失效四组状态沿用，长相改 M 风格，由协调会话补画。",
+      "appliesTo": [
+        "comment.before-send-preview",
+        "comments.resolved-reopen",
+        "comments.draft-retry",
+        "comments.target-gone"
+      ],
+      "source": "协调会话 2026-10-21 决定"
+    },
+    {
+      "id": "Q-4",
+      "text": "请求批准档改已有节点：Agent 在原节点上出一版「第 N 版 · 待生成」草稿（提示词写好、看得出和上一版哪里不同），确认才在这一位生成；只有用户说「用这些做新的」才建草稿节点（连线标明来源）。A3e 左格「建节点」按钮的字面随之改，文案由样张定。",
+      "appliesTo": [
+        "node.version-draft-slot",
+        "node.draft-node",
+        "thread.ask-first-draft"
+      ],
+      "source": "用户 2026-10-21（协调会话转述）：「两处按推荐：新版本照旧自动变主图，放弃=回到上一版；请求批准时，改已有节点就在原节点上出「待生成」草稿版，说「用这些做新的」才建草稿节点。接着推设计文档、补样张。」"
+    },
+    {
+      "id": "Q-5",
+      "text": "评论模式的钉点 / 框区域只是标位置，不是蒙版；生成默认在成品图上微调（Q-8，2026-10-23 起取代原「整图重出」），仍不保证只改圈内；真·局部重绘（蒙版）属于第二版。线程里保留提示，改为「这次会在这张图上按圈的意思改，圈外也可能有细微变化」。",
+      "appliesTo": [
+        "comment.pin",
+        "comment.box",
+        "thread.outside-may-change-note"
+      ],
+      "source": "协调会话 2026-10-21 决定（用户 10-21 默认 3 把「圈区域局部改」放第二版）"
+    },
+    {
+      "id": "Q-6",
+      "text": "选区批量上限暂定 12 个；超出时 chip 只露前几个 +「还有 N 个」，黄色提示行「已选 15 个 · 一次最多改 12 个」+「只留前 12 个」，发送置灰（2026-10-22 画布 Δ4）。这个数要用真实项目复核。静默截断（formatAgentContextSnapshot）由另一条修复线在独立分支修。",
+      "appliesTo": [
+        "agent.selection-chip.over-limit"
+      ],
+      "source": "协调会话 2026-10-21 决定"
+    },
+    {
+      "id": "Q-7",
+      "text": "待定：A3b 的「画一笔」「选中图上已有的字或笔迹」在 M2（点一下 / 拖一下）之外是否保留；画一笔目前由线程里的「圈一下」承担。",
+      "appliesTo": [
+        "comment.place.stroke-and-select-existing"
+      ],
+      "source": "README 第 3 组三点拍板未覆盖",
+      "pending": true
+    },
+    {
+      "id": "S-1",
+      "text": "「分离 + 接入」：已有组件原样用（reusedComponents），画布只画组件级新增 Δ1–Δ5，Δ6 只改字；整屏效果由设计实验室用生产组件拼。",
+      "appliesTo": [
+        "agent.selection-chip",
+        "node.version-draft-slot",
+        "spendcard.target-line",
+        "agent.selection-chip.over-limit",
+        "node.draft-node",
+        "thread.discard-revert"
+      ],
+      "source": "用户 2026-10-22（协调会话转述）：「问题在于能不能把这个原来这些东西和你现在最新的设计做分离，然后做接入呢？为什么要重新的去做这个设计？」「可以。画布撤掉 8 张整屏，换成 5 格组件级新增稿（旁边放现有组件真实截图对照），清单和设计卡改成接入结构，整屏效果用设计实验室拼。」"
+    },
+    {
+      "id": "Q-8",
+      "text": "改法按意图自动选：①按原参考重来＝回到节点自己的生成框，原参考 / 参考元素 / 模型 / 参数原样带上，Agent 只改写提示词，走节点自己的生成；②在成品图上微调＝当前版作底图 + 原参考一起带上 + 一句修改。圈选评论默认 ②；选中说一句由 Agent 按说法判（整体性改动 → ①，点名局部 → ②）；「第 N 版 · 待生成」草稿上写明「基于第 N 版改」/「按原参考重新生成」，确认前一键切换；模型不支持改图（或参考槽放不下底图 + 原参考）就走 ① 并说明原因。",
+      "source": "用户 2026-10-23 原话：「按意图自动选：圈选评论默认在成品图上微调（带上原参考），选中说一句由 Agent 按说法判断；草稿上写明用哪种，可一键切换；模型不支持改图就按原参考重来并说明。写进设计卡。」"
+    }
+  ],
+  "priorArt": [
+    {
+      "url": "https://docs.flora.ai/editor/fauna",
+      "takeaway": "Flora 的 Fauna：选中的节点自动进下一条消息的上下文，未选中的用 @ 引用；单条最多 15 个节点；Assist 模式先列出要跑的节点和预估用量、批准才跑，Auto 模式直接跑。",
+      "decisionImpact": "确认了：选区 chip 自动进输入框、发送即确认；Assist / Auto 两档与请求批准 / 直接生成同构（Q-1）。改了：批量要有明示上限（Q-6，暂定 12）。"
+    },
+    {
+      "url": "https://code.claude.com/docs/en/vs-code",
+      "takeaway": "Claude Code 的 VS Code 扩展：编辑器选区自动出现在输入框，页脚显示选了几行，× 可取消，换选区后指示器回来。",
+      "decisionImpact": "确认了：选区 chip 跟着选区实时变、× 只管这一次、显示数量；发出前对象看得见（A3d「本次意见」、线程头的节点名 · 第 N 版）。改了：发出去的消息里也要留下对象。"
+    },
+    {
+      "url": "https://www.lovart.ai/docs",
+      "takeaway": "Lovart 的 Mark 模式：在图上做标记自动进输入框，单次最多 10 个 mark；用户在 Trustpilot 抱怨改错后重来要再扣一次。",
+      "decisionImpact": "确认了：评论模式钉点 / 框区域（M2）有先例；改了：请求批准档先在原节点上摆出草稿版、报价卡逐个写明改哪几个，确认才生成（Q-4）。"
+    },
+    {
+      "url": "https://tldraw.dev/blog/agents-cant-point",
+      "takeaway": "tldraw「Agents can't point」：聊天里的「这个 / 这里」对 Agent 不可靠，主张把指代锚定到画布上的具体形状。",
+      "decisionImpact": "确认了：意见与选区 chip 都绑定到节点 + 当时那一版（+ 点 / 框坐标），不靠 Agent 从一句话里猜对象；A3h 目标失效时保留意见、不改绑到看起来相近的东西。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "bottombar.comment",
+      "label": "画布底部加节点条最右，分隔线后一颗「评论」气泡钮（悬停提示「评论」；开着时是按下态）",
+      "cells": [
+        "M1-bottom-bar",
+        "M2-comment-mode",
+        "M7-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "hover",
+        "selected",
+        "zh-en",
+        "dark",
+        "narrow"
+      ]
+    },
+    {
+      "id": "nodebar.comment-button",
+      "label": "A3a：节点浮条上多一颗「提意见」钮",
+      "cells": [
+        "A3a-enter",
+        "A3j-dark",
+        "M6-node-bar"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "节点浮条去掉「提意见」（README 第 3 组拍板记录）",
+        "date": "2026-10-19"
+      },
+      "states": [
+        "hover",
+        "dark"
+      ]
+    },
+    {
+      "id": "whiteboard.comment-tab",
+      "label": "A3a 备选：白板里「编辑图片 / 提意见」两个页签切换",
+      "cells": [
+        "A3a-enter",
+        "A3j-dark"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "底栏放「评论」（README 第 3 组拍板记录；入口改在底栏，白板不另开意见页签）",
+        "date": "2026-10-19"
+      },
+      "states": [
+        "selected",
+        "dark"
+      ]
+    },
+    {
+      "id": "comment.cursor-bubble",
+      "label": "评论模式：光标在节点图上变成黑底气泡",
+      "cells": [
+        "M2-comment-mode",
+        "M7-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "hover",
+        "dark"
+      ]
+    },
+    {
+      "id": "comment.pin",
+      "label": "点一下：在图上钉一个带编号的蓝点，旁边一行输入「写一句意见」+ ↑ 圆钮（只标位置，生成仍是整图重出，Q-5）",
+      "cells": [
+        "M2-comment-mode",
+        "M7-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "empty",
+        "selected",
+        "long-text",
+        "narrow",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "comment.box",
+      "label": "拖一下：在图上框一块区域（蓝框 + 右上编号），框下一行输入 + ↑（只标位置，Q-5）",
+      "cells": [
+        "M2-comment-mode",
+        "M7-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "empty",
+        "selected",
+        "long-text",
+        "narrow",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "comment.place.stroke-and-select-existing",
+      "label": "A3b：画一笔圈出位置；选中图上已有的字或笔迹再写一句",
+      "cells": [
+        "A3b-place",
+        "A3i-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "协调会话（Q-7 待问用户：M2 只画了点一下 / 拖一下；画一笔改由线程里的「圈一下」承担，选已有笔迹是否保留未表态）",
+      "pending": true,
+      "states": [
+        "selected",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "comment.before-send-preview",
+      "label": "A3d（Q-3 沿用，改 M 风格）：发送前「本次意见 N 条」——节点名 · 第 N 版、意见原文、原图 / 带笔迹两张预览、「已自动保存」、一颗「发给 Nomi」；发出后 Agent 面板里只放一条引用（编号 + 节点名 · 第 N 版），回复在意见线程里",
+      "cells": [
+        "A3d-before-send"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，排 0.25；M 风格样张由协调会话补）",
+      "states": [
+        "empty",
+        "loading",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "thread.header",
+      "label": "线程头：编号圆点 + 节点名 · 第 N 版 + 右上 ✕",
+      "cells": [
+        "M3-thread",
+        "M8-dark",
+        "M7-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "thread.user-comment",
+      "label": "线程里用户那句意见（原文，不改写）",
+      "cells": [
+        "M3-thread",
+        "M8-dark",
+        "M7-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "thread.circle-it",
+      "label": "线程里的「圈一下」文字钮：打开这张图的白板补圈",
+      "cells": [
+        "M3-thread",
+        "M4-circle-it",
+        "M7-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "circle.whiteboard-min",
+      "label": "圈一下的白板：只留画笔、撤销、完成三颗（复用现有白板，原图不改）",
+      "cells": [
+        "M4-circle-it"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "selected",
+        "dark"
+      ]
+    },
+    {
+      "id": "circle.back-to-thread",
+      "label": "画完回到线程：带圈的缩略图 + 意见原文 + 输入框",
+      "cells": [
+        "M4-circle-it"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "thread.nomi-reply",
+      "label": "Nomi 回复一行（「改好了，看看这版。」）+ 结果缩略图",
+      "cells": [
+        "M3-thread",
+        "M8-dark",
+        "M7-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "loading",
+        "error",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "thread.accept-discard",
+      "label": "结果下两颗：「回到第 N 版」（文字，Δ6 改字，原画「放弃」）/「接受」（黑底主按钮，在右）。Q-2：新版落地已是主图；「接受」= 这条意见标为已解决",
+      "cells": [
+        "M3-thread",
+        "M8-dark",
+        "M7-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "select-to-iterate 实现线（待派）",
+      "states": [
+        "hover",
+        "disabled",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "thread.discard-revert",
+      "label": "Δ6 只改字：M3 线程「放弃」→「回到第 N 版」（不画）；点了 = 主图切回上一版（走现有设主图 owner，可撤销），线程写一行「已回到第 3 版，第 4 版还在版本里」；被放弃的那一版留在版本卡里；节点原来为空（这是第 1 版）时不显示这颗钮",
+      "cells": [
+        "docs/design/proposals/2026-10-18/preview/M3-thread.png"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "select-to-iterate 实现线（待派）",
+      "note": "改字不出样张。",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "delta": "Δ6",
+      "change": "copy-only",
+      "hostComponent": "M3 线程（未实现）；src/workbench/generationCanvas/store/canvasNodeActions.ts:235（setNodeMainResultPatch）",
+      "plannedAssertion": "board:AnnotateToAgent/thread.discard-revert"
+    },
+    {
+      "id": "thread.candidate-label",
+      "label": "A3e / A3f：新版标「第 3 版（候选）」、接受后才「已设为主图」",
+      "cells": [
+        "A3e-nomi-reply",
+        "A3f-resolved",
+        "A3i-english"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "两处按推荐：新版本照旧自动变主图，放弃=回到上一版；请求批准时，改已有节点就在原节点上出「待生成」草稿版，说「用这些做新的」才建草稿节点。接着推设计文档、补样张。",
+        "date": "2026-10-21"
+      },
+      "states": [
+        "zh-en"
+      ]
+    },
+    {
+      "id": "thread.composer",
+      "label": "线程底部「写一句意见」输入框 + ↑ 圆钮（在同一条意见里接着说）",
+      "cells": [
+        "M3-thread",
+        "M4-circle-it",
+        "M8-dark",
+        "M7-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "empty",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "thread.ask-first-draft",
+      "label": "A3e 左（请求批准档，Q-1 并进 M3）：Nomi 复述看到了什么 + 「推荐提示词」框（可编辑）+ 预填选项 chip + 「复制提示词」+ 主按钮；主按钮不再是「建节点」，而是在原节点上出「第 N 版 · 待生成」草稿（Q-4），文案由样张定",
+      "cells": [
+        "A3e-nomi-reply",
+        "A3i-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "select-to-iterate 实现线（待派）",
+      "states": [
+        "empty",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "thread.outside-may-change-note",
+      "label": "线程里那行灰字：「当前模型不能只改圈内，会按圈的意思重新生成，圈外也可能变。」",
+      "cells": [
+        "A3e-nomi-reply",
+        "A3i-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "select-to-iterate 实现线（待派）",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "thread.direct-compare",
+      "label": "A3e 右（直接生成档，Q-1 并进 M3）：结果在线程里，原图 / 结果滑块对比 + 「图片节点 · 镜头 03 · 第 3 版」（Q-2：已是主图，不写「候选」）+「在画布看」+「再改一次」+ 放弃 / 接受",
+      "cells": [
+        "A3e-nomi-reply",
+        "A3i-english"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "select-to-iterate 实现线（待派）",
+      "states": [
+        "loading",
+        "error",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "node.version-draft-slot",
+      "label": "Δ2 版本卡多一个状态「第 N 版 · 待生成」：虚线框 + 「待生成」签 + 提示词改动的词浅蓝底，落在现有「生成中」那一格；在确认卡上按生成后 → 现有「生成中」→ 现有「第 N 版 ✓ 主图」（自动变主图）；确认卡上去掉这一项 = 格子消失",
+      "cells": [
+        "docs/design/boards/2026-10-21/select-to-iterate/source/D2-version-draft.dc.html"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "select-to-iterate 实现线（待派）",
+      "note": "草稿是 Run 上的草稿投影，不写进节点 history。",
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "selected",
+        "hover",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "delta": "Δ2",
+      "change": "new-state",
+      "hostComponent": "src/workbench/generationCanvas/nodes/versionCards/versionGridLayout.ts:41（versionGridItems）；src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.tsx:272-286；草稿态 deriveProductionShotState",
+      "plannedAssertion": "board:AnnotateToAgent/node.version-draft-slot"
+    },
+    {
+      "id": "node.draft-node",
+      "label": "Δ5 「用这些做新的」草稿节点：真实节点样式（标题在卡外上方、两侧连接点），虚线卡 + 类型图标 +「视频 · 5 秒」+「待生成」签，虚线连回参考节点；原节点不动",
+      "cells": [
+        "docs/design/boards/2026-10-21/select-to-iterate/source/D5-draft-node.dc.html"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "select-to-iterate 实现线（待派）",
+      "note": "样张已在 select-to-iterate/source/ 补画。",
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "selected",
+        "zh-en",
+        "dark"
+      ],
+      "delta": "Δ5",
+      "change": "new-state",
+      "hostComponent": "src/workbench/capability/multiShotCanvasLanding.ts:300（Agent 草稿落画布）；src/workbench/generationCanvas/nodes/ProductionShotPlaceholder.tsx:80-95（等你确认 / 还没生成小标）",
+      "plannedAssertion": "board:AnnotateToAgent/node.draft-node"
+    },
+    {
+      "id": "spendcard.target-line",
+      "delta": "Δ3",
+      "change": "new-row",
+      "label": "Δ3 D2 确认卡在参考图下多一行：「改这一张 · 第 2 版 → 第 3 版」/「新建 1 个视频 · 参考 林夏、雨夜站台」；提示词里改动的词浅蓝底；D2 多段每行带「第 N 版」",
+      "cells": [
+        "docs/design/boards/2026-10-21/select-to-iterate/source/D3-confirm-target.dc.html",
+        "docs/design/proposals/2026-10-18/preview/D2b-single.png",
+        "docs/design/proposals/2026-10-18/preview/D2d-multi.png"
+      ],
+      "hostComponent": "D2 精简确认卡（未实现，依赖它先落地）；现役投影 src/workbench/ai/v4/agentPanelSpendCard.ts（projectSpendCard / spendCardPage）",
+      "plannedAssertion": "board:AnnotateToAgent/spendcard.target-line",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "select-to-iterate 实现线（待派）",
+      "states": [
+        "selected",
+        "long-text",
+        "narrow",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "agent.selection-chip",
+      "label": "Δ1 输入框 chip 多一种「选中的节点」：18px 缩略图 + 「镜头 03」+ 浅色「第 2 版」+ ×，选中即出现、灰色引用、× = 这次不带（不改画布选中）、发送即确认；发出后气泡里保留「镜头 03 · 第 2 版」",
+      "cells": [
+        "docs/design/boards/2026-10-21/select-to-iterate/source/Main.dc.html",
+        "docs/design/mockups/2026-09-06-agent-panel-v4/preview/preview-FlowGeneration.png"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "select-to-iterate 实现线（待派）",
+      "note": "error = 节点被删（黄色虚线「已删除」）；D-1117-selection-chip-wins：芯片显示什么就发什么，不再标已变更。选中即 chip 的交互 2026-09-06 V4 生成流程板已画，本元素只补新种类的长相。 × = 在时间轴 / 画布上取消选中这一项，素材不删。",
+      "states": [
+        "empty",
+        "selected",
+        "hover",
+        "error",
+        "long-text",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "delta": "Δ1",
+      "change": "new-kind",
+      "hostComponent": "src/workbench/ai/v4/agentPanelV4Types.ts:96（V4ChipKind）；src/workbench/ai/v4/useAgentPanelV4Data.ts:313-331；src/workbench/ai/v4/AgentPanelV4Composer.tsx:49-80；src/workbench/ai/v4/AgentPanelV4Message.tsx:54",
+      "plannedAssertion": "board:AnnotateToAgent/agent.selection-chip"
+    },
+    {
+      "id": "agent.selection-chip.over-limit",
+      "label": "Δ4 选区超过 12 个：chip 只露前 3 个 +「还有 12 个」；黄色提示行「已选 15 个 · 一次最多改 12 个」+「只留前 12 个」；发送置灰（说得出原因）",
+      "cells": [
+        "docs/design/boards/2026-10-21/select-to-iterate/source/D4-over-limit.dc.html"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "select-to-iterate 实现线（待派）",
+      "states": [
+        "disabled",
+        "long-text",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "delta": "Δ4",
+      "change": "new-row",
+      "hostComponent": "Δ1 的 chip 区；src/workbench/ai/v4/AgentPanelV4Composer.tsx:182（canSend）",
+      "plannedAssertion": "board:AnnotateToAgent/agent.selection-chip.over-limit"
+    },
+    {
+      "id": "comments.toggle",
+      "label": "画布右上「意见 N」胶囊：打开意见列表",
+      "cells": [
+        "M5-comment-list",
+        "A3c-global-list"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "empty",
+        "hover",
+        "selected",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "comments.list",
+      "label": "意见列表浮层：标题「意见」+ ✕；「未解决 / 已解决」两档；每行编号、意见文字、节点缩略图 + 节点名；点一条回到原处",
+      "cells": [
+        "M5-comment-list"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "states": [
+        "empty",
+        "selected",
+        "hover",
+        "long-text",
+        "narrow",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "comments.list.four-tabs",
+      "label": "A3c：列表四档筛选（全部 / 待回复 / 待确认 / 已解决）+ 行尾状态签",
+      "cells": [
+        "A3c-global-list",
+        "A3f-resolved",
+        "A3g-draft-retry",
+        "A3h-target-gone"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "列表分未解决 / 已解决两档（README 第 3 组拍板记录）",
+        "date": "2026-10-19"
+      },
+      "states": [
+        "selected",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "comments.markers-on-node",
+      "label": "节点图上的意见编号圆点 / 圈（同一编号在列表、线程、图上一致）",
+      "cells": [
+        "M5-comment-list",
+        "M3-thread",
+        "A3c-global-list"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，用户 10-21 定排 0.25，见 README / #1267；实现线未开）",
+      "note": "M5 画的选中节点是蓝色描边；2026-10-10 用户拍板「蓝色描边不需要，都删掉」（nomi-design-system.md「描边颜色」），实现按现行选中样式，不照画蓝框。",
+      "states": [
+        "selected",
+        "hover",
+        "dark"
+      ]
+    },
+    {
+      "id": "comments.resolved-reopen",
+      "label": "A3f（Q-3 沿用，改 M 风格）：已解决的意见打开后历史回复和结果都在（「你接受了结果 · 时间」），可「重新打开」",
+      "cells": [
+        "A3f-resolved"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，排 0.25；M 风格样张由协调会话补）",
+      "states": [
+        "selected",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "comments.draft-retry",
+      "label": "A3g（Q-3 沿用，改 M 风格）：没发出去的意见是草稿、退出再回来还在；发送失败写「没发出去，还没开始生成」+ 重试；重试是同一次发送、不会重复生成",
+      "cells": [
+        "A3g-draft-retry"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，排 0.25；M 风格样张由协调会话补）",
+      "states": [
+        "loading",
+        "error",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "comments.target-gone",
+      "label": "A3h（Q-3 沿用，改 M 风格）：原版本被删 / 节点被删 / 版次对不上时意见保留并标出来；给「看发送时的图」「选新目标…」「移除这条意见」「看第 2 版」「改绑到第 3 版」，不悄悄改绑",
+      "cells": [
+        "A3h-target-gone"
+      ],
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "I-AnnotateToAgent（第 3 块，排 0.25；M 风格样张由协调会话补）",
+      "states": [
+        "error",
+        "long-text",
+        "zh-en"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "BAR-01",
+      "function": "画布底部加节点条：图片 / 视频 / 声音 / 文字 / 剪辑 / 导入 / 更多（7 颗）",
+      "before": "底栏 7 颗（真截图 real-zh-light-01）",
+      "after": "bottombar.comment",
+      "disposition": "kept：原 7 颗位置不变，「评论」加在最右的分隔线后"
+    },
+    {
+      "censusId": "NODEBAR-01",
+      "function": "图片节点浮条（锁定已由 2026-11-17 的决定撤掉）：锁定、复制、多机位九宫格▾、抠图、改图▾、宫格▾、画板、全屏、下载、信息、加到时间轴",
+      "before": "NodeFloatingToolbar（真截图 real-zh-light-02 / lab-zh-light-selected-node-quick-toolbar）",
+      "after": "nodebar.comment-button",
+      "disposition": "kept：浮条一颗不动，也不加「提意见」"
+    },
+    {
+      "censusId": "WB-01",
+      "function": "画板（图片节点就地编辑 / 白板，#1189）：选择、画笔、橡皮、文字、撤销 / 重做、导入、素材库、图层、画板尺寸、完成",
+      "before": "InlineWhiteboard + WhiteboardEditingToolbar",
+      "after": "circle.whiteboard-min",
+      "disposition": "kept：「编辑图片」仍是完整白板；线程里的「圈一下」复用同一块白板、只露画笔 / 撤销 / 完成，原图不改"
+    },
+    {
+      "censusId": "VER-01",
+      "function": "版本卡：右上数字角标、原地铺开、悬停设为主图 / 下载 / 删除、生成中占位「新的一版会落在这里」、新版自动变主图",
+      "before": "NodeVersionCards（lab-zh-light-version-cards-open-hover / -new-version-pending）",
+      "after": "node.version-draft-slot",
+      "disposition": "kept + 加一态：版本卡与「新版自动变主图」规则不动（Q-2）；请求批准档多一种格「第 N 版 · 待生成」（Δ2，Q-4）；线程「回到第 N 版」（Δ6）走同一个设主图 owner"
+    },
+    {
+      "censusId": "AGENT-01",
+      "function": "Agent 面板：用户气泡里的附件 / 技能 chip、输入框的 @ 引用与画布点选参考钮、时间轴片段 chip、3D-BOX「正在改：镜头 N」标签",
+      "before": "V4UserBubble、AgentPanelV4Composer（lab-zh-light-sent-bubble-with-file-chip / lab-zh-light-composer-chips-file-skill-clip）",
+      "after": "agent.selection-chip",
+      "disposition": "kept：原有 chip、@、参考钮、焦点标签都不动；画布选区 chip 排在附件之后，选区 chip 的 × 只管这一次、不清画布选中"
+    },
+    {
+      "censusId": "AGENT-02",
+      "function": "分镜表「交给 Agent 改」：选中镜头挂成 Agent 引用（今天输入框里看不见）",
+      "before": "StoryboardPlanEditor.tsx:476-488（projectAgentReferences）",
+      "after": "agent.selection-chip",
+      "disposition": "changed：在输入框里显示成同一种选区 chip（设计卡 G-3）"
+    },
+    {
+      "censusId": "AGENT-03",
+      "function": "评论发出后 Agent 面板里的那条引用（编号 + 节点名 · 第 N 版）",
+      "before": "新增（A3d 右格）",
+      "after": "comment.before-send-preview",
+      "disposition": "added：回复在意见线程里，面板里只放引用"
+    },
+    {
+      "censusId": "SPEND-01",
+      "function": "Agent 付费确认卡（今天的报价卡；0.24 D2 精简版待实现）",
+      "before": "现役付费卡（before/lab-zh-light-spend-card-*）；D2b / D2d 样张",
+      "after": "spendcard.target-line",
+      "disposition": "kept + 加一行：卡原样用（D2），只在参考图下加「改谁 / 新建什么」一行、多段每行带版本号（Δ3）"
+    },
+    {
+      "censusId": "NODE-01",
+      "function": "Agent 草稿落画布的占位节点（等你确认 / 还没生成 / 已去掉 / 排队中 / 已停）",
+      "before": "ProductionShotPlaceholder（付费卡① / P4 S5）",
+      "after": "node.draft-node",
+      "disposition": "kept + 新外观：「用这些做新的」的草稿节点沿用同一条落画布路径与小标，只加虚线卡、类型图标与连回参考的虚线（Δ5）"
+    }
+  ],
+  "reusedComponents": [
+    {
+      "component": "Agent 面板 8 种积木（用户气泡、助手文本、一行收据、任务卡、介入槽、队列行、收起坞、输入框）",
+      "source": "docs/design/2026-09-06-agent-panel-v4.md；docs/design/mockups/2026-09-06-agent-panel-v4/preview/",
+      "code": "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+    },
+    {
+      "component": "选中节点 → 输入框自动带 chip、气泡带 chip（交互）",
+      "source": "docs/design/mockups/2026-09-06-agent-panel-v4/preview/preview-FlowGeneration.png；docs/design/2026-09-06-agent-panel-v4.md:16",
+      "code": "未实现（设计卡 G-2）"
+    },
+    {
+      "component": "现有 chip（file / skill / clip）与 3D-BOX 焦点标签",
+      "source": "设计实验室 v4-composer-reference",
+      "code": "src/workbench/ai/v4/agentPanelV4Types.ts:96；src/workbench/ai/v4/AgentPanelV4Composer.tsx:49-80"
+    },
+    {
+      "component": "D2 确认卡（D2b / D2c / D2d / D2e / D2f）",
+      "source": "docs/design/proposals/2026-10-18/README.md 第 1 组；preview/D2b-single.png、D2d-multi.png",
+      "code": "未实现；现役 src/workbench/ai/v4/agentPanelSpendCard.ts"
+    },
+    {
+      "component": "M1–M5 评论模式、M3 意见线程",
+      "source": "本板（第 3 组）",
+      "code": "未实现"
+    },
+    {
+      "component": "版本卡（生成中、第 N 版、✓ 主图、设为主图 / 下载 / 删除，新版自动变主图）",
+      "source": "docs/plan/2026-09-28-version-cards.md",
+      "code": "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.tsx:272-286；src/workbench/generationCanvas/model/nodeResultLifecycle.ts:104-118"
+    },
+    {
+      "component": "选中工具条「已选 N 个」",
+      "source": "真截图 before/real-*-03-multiselect-3-no-chip.png",
+      "code": "src/workbench/generationCanvas/components/CanvasSelectionToolbar.tsx:21"
+    },
+    {
+      "component": "Agent 草稿落画布的占位节点与小标",
+      "source": "付费卡① / P4 S5",
+      "code": "src/workbench/generationCanvas/nodes/ProductionShotPlaceholder.tsx:80-95；src/workbench/capability/multiShotCanvasLanding.ts:300"
+    },
+    {
+      "component": "权限两档、提醒条、刹车",
+      "source": "docs/design/boards/2026-10-16/AgentPermissionTiers.board.json",
+      "code": "electron/shared/agentCapabilities/directGenerationBrakes.ts"
+    },
+    {
+      "component": "节点生成框（B3）",
+      "source": "docs/design/boards/2026-10-18/ComposerB3.board.json",
+      "code": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx"
+    }
+  ]
+}

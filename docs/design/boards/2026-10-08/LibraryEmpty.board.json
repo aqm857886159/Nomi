@@ -1,0 +1,193 @@
+{
+  "board": "LibraryEmpty",
+  "approvedOn": "2026-10-08",
+  "stage": "explored",
+  "source": "preview/LibraryEmpty.html",
+  "elements": [
+    {
+      "id": "library.tabs",
+      "label": "页签 项目 · Skill · 提示词",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "动态内容或无固定文字，待真 App 核"
+    },
+    {
+      "id": "libraryempty.title",
+      "label": "第一次打开 开始一个项目",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "libraryempty.subtitle",
+      "label": "第一次打开 副标题",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "libraryempty.card-new",
+      "label": "动作卡 新建空白项目",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "libraryempty.card-open",
+      "label": "动作卡 打开已有文件夹",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "libraryempty.card-tour",
+      "label": "动作卡 看一遍怎么做",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "library.assistant-banner",
+      "label": "创作助手未连接模型提示",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text",
+        "empty"
+      ],
+      "note": "产品代码里找不到字样「创作助手还没连接」，初判缺；待真 App 核"
+    },
+    {
+      "id": "library.assistant-connect",
+      "label": "连接模型",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "产品代码里有字样「连接模型」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "libraryempty.drop-hint",
+      "label": "拖入文件夹提示",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1164",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "空节点排版在做（#1164）"
+    },
+    {
+      "id": "topbar.tasks",
+      "label": "任务",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "empty"
+      ],
+      "note": "产品代码里有字样「任务」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.browser",
+      "label": "浏览器",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "empty"
+      ],
+      "note": "产品代码里有字样「浏览器」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.settings",
+      "label": "设置",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "empty"
+      ],
+      "note": "产品代码里有字样「设置」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "library.title",
+      "label": "项目库 页头",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "产品代码里有字样「项目库」，待真 App 核并补走查断言（下一刀）"
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "项目库空态：新建空白项目",
+      "before": "空态「新建空白项目」",
+      "after": "libraryempty.card-new"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "name": "反馈与自动遥测的 Agent 轨迹出站投影",
+  "subject": "feedback.outbound-trajectory",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "main",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/telemetry/trajectoryProjection.ts",
+    "symbol": "projectTrajectoryTurn"
+  },
+  "write_api": [
+    {
+      "path": "electron/telemetry/trajectoryProjection.ts",
+      "symbol": "projectTrajectoryTurn"
+    },
+    {
+      "path": "electron/telemetry/trajectoryProjection.ts",
+      "symbol": "projectLaneTrajectory"
+    },
+    {
+      "path": "electron/telemetry/trajectoryProjection.ts",
+      "symbol": "projectTrajectorySubmission"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/telemetry/trajectoryProjection.test.ts",
+  "allowed_consumers": [
+    "electron/feedback/feedbackReport.ts",
+    "electron/telemetry/recordLaneTrajectory.ts"
+  ],
+  "since": "2026-11-28",
+  "notes": "反馈附件使用 projectLaneTrajectory。自动上报一回合只走 projectTrajectorySubmission，内容字段由授权决定，客户端与 Worker 共用 trajectorySubmission.ts 的闭合校验和 redactKernel。"
+}

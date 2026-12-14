@@ -1,0 +1,124 @@
+import { canvasLocalArtifactReceipt } from "./canvasShotRunApi";
+import fs from "node:fs";
+import type { DirectorPreviewSpendBlockReason } from "../shared/director/directorPreviewStatus";
+import os from "node:os";
+import path from "node:path";
+
+// 画布付费口（appIntegrationCanvasShot）的测试装配：真仓库、真 Run 服务、真收据机构、真提交出口、真派发闸；
+// 只有画布那台的传输（runtime.runTask(…, RUN_APPROVED_ADMISSION) / fetchTaskResult）换成进程内的假供应商。
+// 单节点 ↑、批量卡、双扣地图的端到端测试共用这一份，免得每份测试各搭一套、各漏一处真实边界。
+
+import { createApprovalReceiptAuthority } from "./approvalReceipt";
+import { createCanvasShotRuns, type CanvasConsentShot, type CanvasShotRequest } from "./appIntegrationCanvasShot";
+import { createCanvasTransportProvider, type CanvasTaskResult, type CanvasTransport } from "./canvasTransportProvider";
+import { createProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
+import { createProductionRunRepository } from "../productionRun/productionRunRepository";
+import { createProductionRunService } from "../productionRun/productionRunService";
+import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
+import type { CanvasShotSettledNotice } from "../shared/canvas/canvasShotSettled";
+import type { ProductionRun } from "../productionRun/productionRunTypes";
+
+export const CANVAS_TEST_PROJECT = "project-1";
+
+export type CanvasTestVendor = {
+  executes: Array<{ vendor: string; request: CanvasShotRequest }>;
+  fetches: string[];
+  answer: (call: number) => Promise<CanvasTaskResult>;
+  poll: (taskId: string, call: number) => CanvasTaskResult;
+};
+
+export function canvasTestRequest(nodeId: string, prompt = "a red cube", extras: Record<string, unknown> = {}): CanvasShotRequest {
+  return { kind: "text_to_image", prompt, extras: { nodeId, projectId: CANVAS_TEST_PROJECT, modelKey: "img-model", idempotencyKey: "k", ...extras } };
+}
+
+export function setupCanvasShots(options: {
+  previewBlock?: DirectorPreviewSpendBlockReason | "unrecognized" | null;
+  root?: string;
+  vendorKey?: string;
+  repository?: ReturnType<typeof createProductionRunRepository>;
+  now?: () => string;
+  observe?: (submission: unknown, projectId: string, runId: string) => void;
+  /** 换掉画布那台的传输（缺省 = 进程内假供应商）。「没发出去」矩阵用它接真的 vendorHttp → appFetch。 */
+  transport?: CanvasTransport;
+  /**
+   * 让画布那台声明「提交幂等」（生产恒为 false）。只给反例用：证明「答了、本机没落下」哪怕碰上声明了幂等、
+   * 正文像连接层错误，也不自动重发；对照组证明真的连接层失败在声明幂等时确实会重发一次。
+   */
+  submitIdempotency?: boolean;
+  /** 摇渲染层（交给观察者的那一笔收尾了）。缺省 = 接住；抛错 = 没有窗口 / 渲染层没接住。 */
+  notifySettled?: (notice: CanvasShotSettledNotice) => Promise<unknown>;
+  readProject?: () => WorkspaceProjectRecordV2 | null;
+} = {}) {
+  const root = options.root ?? fs.mkdtempSync(path.join(os.tmpdir(), "nomi-canvas-shot-"));
+  const imagePath = path.join(root, "assets", "out.png");
+  fs.mkdirSync(path.dirname(imagePath), { recursive: true });
+  fs.writeFileSync(imagePath, "png-bytes");
+  const asset = { type: "image", url: `nomi-local://asset/${CANVAS_TEST_PROJECT}/assets/out.png` };
+  const vendor: CanvasTestVendor = {
+    executes: [], fetches: [],
+    answer: async () => ({ id: `task-sync-${vendor.executes.length}`, kind: "text_to_image", status: "succeeded", assets: [asset], raw: {} }),
+    poll: (taskId) => ({ id: taskId, kind: "text_to_image", status: "succeeded", assets: [asset], raw: {} }),
+  };
+  const transport: CanvasTransport = {
+    execute: async (payload, execOptions) => {
+      await execOptions?.beforeSend?.();
+      vendor.executes.push(structuredClone(payload) as CanvasTestVendor["executes"][number]);
+      return vendor.answer(vendor.executes.length);
+    },
+    fetchResult: async (payload) => { vendor.fetches.push(String(payload.taskId)); return { result: vendor.poll(String(payload.taskId), vendor.fetches.length) }; },
+  };
+  const repository = options.repository ?? createProductionRunRepository({ projectDirResolver: (id) => (id === CANVAS_TEST_PROJECT ? root : null), ...(options.now ? { now: options.now } : {}) });
+  const receipts = createApprovalReceiptAuthority({ filePath: path.join(root, "receipts.json"), macKey: "k", storeMacKey: "s", keyId: "v1", ...(options.now ? { now: options.now } : {}) });
+  // 和生产一样：Run 的每一次耐久变化都经仓库 execute 的事件旁路，画布这台跟着它摇渲染层。
+  let followRunChange: (run: ProductionRun) => void = () => undefined;
+  const service = createProductionRunService({
+    repository, projectRootResolver: () => root, requestRenderer: async () => { throw new Error("no renderer"); },
+    onEvents: (_events, run) => followRunChange(run),
+    approvalReceiptAuthority: receipts, projectRevisionResolver: () => 0,
+  });
+  const vendorKey = options.vendorKey ?? "acme";
+  const canvasProvider = createCanvasTransportProvider(vendorKey, options.transport ?? transport);
+  const providers = [options.submitIdempotency ? { ...canvasProvider, capabilities: { ...canvasProvider.capabilities, submitIdempotency: true } } : canvasProvider];
+  const observed: Array<[string, string]> = [];
+  const previewCalls: string[] = [];
+  const settled: CanvasShotSettledNotice[] = [];
+  const runs = createCanvasShotRuns({
+    service,
+    readProject: options.readProject ?? (() => ({ id: CANVAS_TEST_PROJECT, immutableProjectUuid: "uuid-1", projectGeneration: 1, revision: 3 }) as unknown as WorkspaceProjectRecordV2),
+    resolveProjectRoot: () => root,
+    receipts,
+    providers: () => providers,
+    buildSubmission: (input) => createProductionGenerationSubmission({
+      repository: service.repository, projectRoot: input.projectRoot, immutableProjectUuid: input.immutableProjectUuid, projectGeneration: input.projectGeneration,
+      intentMacKey: "intent-key", providers: input.providers,
+      materializeOutput: async ({ projectId, providerTaskId, output, outputIndex }) => canvasLocalArtifactReceipt({ projectId, projectRoot: root, providerTaskId, output, outputIndex })!,
+      ...(options.now ? { now: options.now } : {}),
+    }),
+    previewBlock: async (_projectId, nodeId) => { previewCalls.push(nodeId); return options.previewBlock ?? null; },
+    quote: () => ({ known: false }),
+    observe: (submission, projectId, runId) => { observed.push([projectId, runId]); options.observe?.(submission, projectId, runId); },
+    notifySettled: async (notice) => { settled.push(notice); await options.notifySettled?.(notice); },
+    ...(options.now ? { now: options.now } : {}),
+  });
+  followRunChange = runs.followRunChange;
+  const gesture = { webContentsId: 7, frameId: 1, origin: "app://nomi" };
+  /** 单节点 ↑ 或批量卡上轮到的那一镜：渲染层「交」。 */
+  const submit = (nodeId: string, runRecordId: string, prompt?: string, extras?: Record<string, unknown>) => runs.submit({
+    projectId: CANVAS_TEST_PROJECT, nodeId, runRecordId, vendor: vendorKey, request: canvasTestRequest(nodeId, prompt, extras), gesture, senderId: 7,
+  });
+  /** 批量卡上点了确认：卡上列出的这几个节点各开一份出价。 */
+  const consent = (shots: Array<Pick<CanvasConsentShot, "nodeId" | "runRecordId">>, senderId = 7) => runs.consent({
+    projectId: CANVAS_TEST_PROJECT, senderId,
+    shots: shots.map((shot) => ({ ...shot, vendor: vendorKey, modelKey: "img-model", kind: "image" })),
+  });
+  const withdraw = (runRecordIds: string[], by: "removed" | "user_closed" | "stopped") => runs.withdraw({ projectId: CANVAS_TEST_PROJECT, runRecordIds, by });
+  /** 这一下点击来自哪个窗口（节点 ↑、批量卡、付费卡交给画布的那几镜都是同一个渲染层窗口）。 */
+  const senderId = 7;
+  /** 人在节点上说「再发一次」：主进程判定要问，回决定号（号绑死这一刻这个节点没收尾的那几笔）。 */
+  const resendDecisionFor = (nodeId: string, fromSender = senderId): string => {
+    const decision = runs.resend.decideResend({ projectId: CANVAS_TEST_PROJECT, nodeId, resend: true, initiator: "user", senderId: fromSender });
+    if (decision.action !== "ask") throw new Error(`expected an ask decision, got ${decision.action}`);
+    return decision.decisionId;
+  };
+  return { root, repository, service, runs, vendor, observed, settled, previewCalls, submit, consent, withdraw, receipts, gesture, senderId, resendDecisionFor };
+}

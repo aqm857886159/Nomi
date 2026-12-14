@@ -1,0 +1,96 @@
+{
+  "name": "出价/待决身份",
+  "subject": "spend.pending-identity",
+  "lifecycle": "spend-authority",
+  "authority_kind": "schema",
+  "trust_domain": "shared",
+  "fact_kind": "value-object",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/contracts/pendingSpendConfirm.ts",
+    "symbol": "PendingSpendConfirm"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/contracts/pendingSpendConfirm.ts",
+      "symbol": "PendingSpendConfirm"
+    },
+    {
+      "path": "electron/productionRun/productionPendingSpend.ts",
+      "symbol": "projectPendingSpendConfirm"
+    },
+    {
+      "path": "electron/productionRun/productionPendingSpend.ts",
+      "symbol": "assertPendingSpendIdentity"
+    },
+    {
+      "path": "scripts/spend-token-doors.mjs",
+      "symbol": "SPEND_TOKEN_DOORS"
+    },
+    {
+      "path": "electron/shared/contracts/pendingSpendConfirm.ts",
+      "symbol": "PendingSpendHandOverInput"
+    }
+  ],
+  "forbidden_derivations": [
+    {
+      "symbol": "prepareSpendQuote",
+      "kind": "reference",
+      "why": "按 quoteId 出价——与 operationId 竞争「这一笔」身份的旧路；画布已迁走（第一刀第 3–4 步），只剩登记的附属付费口例外（到期 2026-12-15）"
+    },
+    {
+      "symbol": "takeSpendQuote",
+      "kind": "reference",
+      "why": "按 quoteId 取回报价——同一条旧路，只剩登记的附属付费口例外（到期 2026-12-15）"
+    },
+    {
+      "symbol": "mintSpendGrant",
+      "kind": "reference",
+      "why": "按 nodeId + quoteId 铸花钱令牌——同一条旧路，画布已不铸；只剩登记的附属付费口例外（到期 2026-12-15）"
+    },
+    {
+      "symbol": "assertAndConsumeQuotedSpend",
+      "kind": "reference",
+      "why": "按令牌核销——同一条旧路，只剩登记的附属付费口例外经 TOKEN_ADMISSION 走（到期 2026-12-15）"
+    }
+  ],
+  "parity_test": "electron/spendTokenDoors.census.test.ts",
+  "allowed_consumers": [
+    "electron/productionRun/productionPendingSpend.ts",
+    "electron/spendQuote.ts",
+    "electron/spendGrant.ts",
+    "electron/capabilityCore/appIntegrationSpendConfirm.ts",
+    "electron/capabilityCore/pendingSpendReferences.ts",
+    "src/workbench/ai/v4/agentPanelSpendCard.ts",
+    "electron/spendConfirmGrant.ts",
+    "electron/tasks/taskIpcHandlers.ts",
+    "electron/tasks/taskSpend.ts",
+    "electron/integrationCertification/integrationSession.ts",
+    "electron/integrationCertification/integrationSessionRuntimeInstall.ts",
+    "electron/capabilityCore/modelOnboarding/tryModel.ts",
+    "electron/catalog/directKeyCredential.ts",
+    "electron/parity/generationParityTestUtils.ts",
+    "src/ui/onboarding/workflowPage/runTestGeneration.ts",
+    "src/workbench/ai/v4/useAgentPanelSpendCard.ts",
+    "src/devlab/designLab/spendCard/spendCardLabKit.tsx"
+  ],
+  "exception_deadlines": [
+    {
+      "id": "legacy-spend-ports",
+      "due": "2026-12-15",
+      "paths": [
+        "electron/capabilityCore/modelOnboarding/tryModel.ts",
+        "electron/catalog/directKeyCredential.ts",
+        "electron/integrationCertification/integrationSession.ts",
+        "electron/integrationCertification/integrationSessionRuntimeInstall.ts",
+        "electron/spendConfirmGrant.ts",
+        "electron/spendGrant.ts",
+        "electron/spendQuote.ts",
+        "electron/tasks/taskSpend.ts"
+      ],
+      "reason": "附属付费口迁进 Run 是 0.25 的活（盘点刀 A3），0.24 只改登记。"
+    }
+  ],
+  "since": "2026-09-22",
+  "notes": "「这一笔」的身份只有 ProductionRun 的 operationId（projectId + operationId）；仍走令牌的附属付费口不在这里抄：哪些门、令牌从哪来，以 SPEND_TOKEN_DOORS 登记表为准，到期日与原因以本文件的 exception_deadlines 为准。 卡上确认尝试的身份是 quoteId 与 handOverRevision。宿主投影从这次出价的逐镜交接记录数读版本，只有交接动作核这个版本。"
+}

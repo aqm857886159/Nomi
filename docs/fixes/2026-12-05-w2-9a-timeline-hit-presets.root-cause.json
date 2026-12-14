@@ -1,0 +1,201 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-05-w2-9a-timeline-hit-presets",
+  "problem_type": "Unselected node hover timeline handle DOM occlusion and prompt-presets popover boundary + thumbnail resampling regressions (R256-04, R256-09)",
+  "symptom": "1) Unselected video nodes keep an opacity-0 pointer-events-none [data-toolbar-action='add-to-timeline'] handle mounted under <header data-node-label-row='true'>, causing pointer interception; 2) Node prompt presets popover opens downward (side='bottom') clipping against the bottom timeline/viewport and downscaling 1672x941 skill covers 30x into broken dots.",
+  "direct_cause": "1) BaseGenerationNode unconditionally mounted NodeHoverTimelineHandle at bottom-full overlapping NodeLabelRow; 2) NodeEffectChips passed side='bottom' without stage boundaryRect while LibraryPicker rendered 1672x941 bundled covers at 56x35 without bounded thumbnail resampling.",
+  "class_root": "Missing shared enforcement across conditional hover-handle mounting/layout reservation and stage-bounded popover + protocol thumbnail serving.",
+  "affected_population": [
+    "All unselected BaseGenerationNode and LightweightGenerationNode cards with timeline adoption eligibility",
+    "All node prompt presets popovers and bundled skill-preview thumbnails in LibraryPicker"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+    "src/workbench/generationCanvas/nodes/NodeLabelRow.tsx",
+    "src/workbench/generationCanvas/components/LightweightGenerationNode.tsx",
+    "src/workbench/generation/workspaceBottomDocks.ts",
+    "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+    "src/workbench/generationCanvas/nodes/whiteboard/WhiteboardEditingToolbar.tsx",
+    "src/workbench/library/LibraryPicker.tsx",
+    "src/workbench/skillLibrary/SkillMedia.tsx",
+    "electron/protocol/localProtocol.ts"
+  ],
+  "entry_points": [
+    "Unselected canvas node hover timeline handle (BaseGenerationNode / LightweightGenerationNode / NodeLabelRow)",
+    "Composer prompt presets popover and skill-preview local protocol (NodeEffectChips / LibraryPicker / SkillMedia / handleNomiLocalRequest)"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The canvas node hover timeline handle geometry, UxU3CrossPage board specification, and nomi-local://skill-preview protocol are internal to Nomi.",
+  "invariants": [
+    "Unselected, unhovered, unfocused BaseGenerationNode and LightweightGenerationNode cards never mount an invisible pointer-events-none NodeHoverTimelineHandle in DOM; when hovered or focus-within, NodeLabelRow yields right-11 so header and handle never collide.",
+    "NodeEffectChips opens with side='top' and shares resolveCanvasStagePopoverBoundary with WhiteboardEditingToolbar so popovers respect the live stage and bottom docks.",
+    "LibraryPicker row thumbnails request ?w=112 on nomi-local://skill-preview/ images, which handleNomiLocalRequest resizes synchronously on cache miss via Electron nativeImage best-quality resampling (bounded to 64..640 width and an 8MB LRU cache) while leaving full-size previews untouched."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/protocol/localProtocol.ts",
+    "tests": [
+      "electron/protocol/localProtocol.test.ts",
+      "src/workbench/generationCanvas/nodes/BaseGenerationNodeHoverHandle.test.tsx",
+      "src/workbench/generationCanvas/nodes/NodeEffectChips.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-31",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/LightweightGenerationNode.tsx",
+      "symbol": "LightweightGenerationNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "symbol": "BaseGenerationNodeImpl"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeLabelRow.tsx",
+      "symbol": "NodeLabelRow"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generation/workspaceBottomDocks.ts",
+      "symbol": "resolveCanvasStagePopoverBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+      "symbol": "resolveCanvasStagePopoverBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/whiteboard/WhiteboardEditingToolbar.tsx",
+      "symbol": "resolveCanvasStagePopoverBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/LibraryPicker.tsx",
+      "symbol": "SkillMedia"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/skillLibrary/SkillMedia.tsx",
+      "symbol": "SkillMedia"
+    },
+    {
+      "kind": "write",
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "handleNomiLocalRequest"
+    }
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 9,
+    "why_not": "The 9 entries cover every modified production boundary across R256-04 and R256-09 (hover timeline handle hosts and label row, shared stage/dock popover boundary callers, and skill-preview thumbnail callers/protocol); both node hosts share NodeLabelRow/NodeHoverTimelineHandle, both stage popovers share resolveCanvasStagePopoverBoundary, and all skill-preview thumbnails route through handleNomiLocalRequest."
+  },
+  "generality_proof": "Conditional hover/focus mounting + NodeLabelRow right-11 reservation eliminates unhovered handle occlusion on all full and lightweight node kinds; shared resolveCanvasStagePopoverBoundary and ?w=112 protocol resampling fix every stage popover and bundled skill-preview row thumbnail.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "symbol": "BaseGenerationNodeImpl",
+      "responsibility": "Mounts NodeHoverTimelineHandle only when hovered or focus-within and coordinates NodeLabelRow right reservation."
+    },
+    {
+      "path": "src/workbench/generation/workspaceBottomDocks.ts",
+      "symbol": "resolveCanvasStagePopoverBoundary",
+      "responsibility": "Shared stage and bottom-dock collision boundary for canvas popovers."
+    },
+    {
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "handleNomiLocalRequest",
+      "responsibility": "Serves cached nativeImage-resampled thumbnails for nomi-local://skill-preview requests with ?w=."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "entry_point": "BaseGenerationNodeImpl",
+      "disposition": "enforced",
+      "evidence": "Tracks hovered and focusedWithin state, mounts NodeHoverTimelineHandle only when active, and passes reserveTimelineHandle to NodeLabelRow."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/LightweightGenerationNode.tsx",
+      "entry_point": "LightweightGenerationNode",
+      "disposition": "enforced",
+      "evidence": "Applies the same conditional hover handle mounting and NodeLabelRow reserveTimelineHandle layout."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+      "entry_point": "useNodeEffectChips",
+      "disposition": "enforced",
+      "evidence": "Opens AnchoredPopover with side='top' and shared resolveCanvasStagePopoverBoundary."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/whiteboard/WhiteboardEditingToolbar.tsx",
+      "entry_point": "WhiteboardEditingToolbar",
+      "disposition": "enforced",
+      "evidence": "Reuses shared resolveCanvasStagePopoverBoundary without duplicating dock collision math."
+    },
+    {
+      "path": "src/workbench/library/LibraryPicker.tsx",
+      "entry_point": "LibraryPicker",
+      "disposition": "enforced",
+      "evidence": "Passes thumbnailWidth={112} to SkillMedia for 56px list rows."
+    },
+    {
+      "path": "src/workbench/skillLibrary/SkillMedia.tsx",
+      "entry_point": "SkillMedia",
+      "disposition": "enforced",
+      "evidence": "Appends ?w=thumbnailWidth for nomi-local://skill-preview/ thumbnails while leaving full-size previews untouched."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any unselected BaseGenerationNode/LightweightGenerationNode card and any oversized bundled skill-preview cover in LibraryPicker reproduces these failures.",
+    "same_class_scan": [
+      "Audited all NodeHoverTimelineHandle and NodeLabelRow hosts across BaseGenerationNode and LightweightGenerationNode.",
+      "Audited all SkillMedia and AnchoredPopover boundaryRect callers across src/."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/protocol/localProtocol.ts",
+    "invariant": "Unhovered nodes never mount a hidden timeline handle; stage popovers share resolveCanvasStagePopoverBoundary; small skill-preview rows request ?w=112 from handleNomiLocalRequest.",
+    "failure_mode": "Unhovered DOM queries never hit a ghost handle; invalid ?w= parameters are ignored and cache-miss thumbnails decode synchronously via nativeImage with an 8MB LRU cache.",
+    "exception_policy": "none",
+    "strategy": "Eliminate unconditional unhovered handle mounting, duplicate popover boundary calculation, and unresized 30x thumbnail rendering at their single shared boundaries.",
+    "artifacts": [
+      "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "src/workbench/generation/workspaceBottomDocks.ts",
+      "src/workbench/skillLibrary/SkillMedia.tsx",
+      "electron/protocol/localProtocol.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/nodes/BaseGenerationNodeHoverHandle.test.tsx",
+    "src/workbench/generationCanvas/nodes/NodeEffectChips.test.tsx",
+    "electron/protocol/localProtocol.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/nodes/BaseGenerationNodeHoverHandle.test.tsx",
+    "src/workbench/generationCanvas/nodes/NodeEffectChips.test.tsx",
+    "electron/protocol/localProtocol.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Replaced unconditional unhovered handle mounting and downward popover alignment in place without parallel fallbacks."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses existing Electron nativeImage, lru-cache, and workspaceBottomDocks primitives with no new third-party dependencies.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted user project schema changes; fixes operate on runtime DOM mounting, popover geometry, and protocol thumbnail serving.",
+  "residual_risks": [
+    "Electron nativeImage thumbnail resampling runs synchronously on cache miss in main process for bundled skill-preview PNGs (bounded to ?w=64..640 and 8MB LRU cache) and is verified in live Electron while mocked in Node unit tests."
+  ]
+}

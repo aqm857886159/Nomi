@@ -1,0 +1,35 @@
+{
+  "schema_version": 3,
+  "id": "range-end",
+  "problem_type": "Frame interval boundary",
+  "symptom": "Export drops the last frame.",
+  "direct_cause": "The exclusive end was decremented.",
+  "class_root": "An inclusive offset was used for an exclusive bound.",
+  "migration": "Frame intervals on disk already store duration; their representation is unchanged.",
+  "affected_population": [
+    "Clips with positive duration"
+  ],
+  "scope_paths": [
+    "src/range.mjs"
+  ],
+  "entry_points": [
+    "endFrame"
+  ],
+  "invariants": [
+    "end - start equals duration"
+  ],
+  "regression_tests": [
+    "src/range.test.mjs"
+  ],
+  "residual_risks": [
+    "The fixture covers integer frame offsets."
+  ],
+  "recurrence": {
+    "classification": "one_off",
+    "reason": "The miniature repo has one arithmetic conversion.",
+    "same_class_scan": [
+      "Enumerated source files and located only endFrame."
+    ]
+  },
+  "internal_only_reason": "The fixture defines its own frame interval."
+}

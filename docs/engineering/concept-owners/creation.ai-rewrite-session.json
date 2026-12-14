@@ -1,0 +1,30 @@
+{
+  "name": "文稿内 AI 改写会话",
+  "subject": "creation.ai-rewrite-session",
+  "lifecycle": "session",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/creation/aiRewrite/rewriteSession.ts",
+    "symbol": "rewriteSessionKey"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/creation/aiRewrite/rewriteSession.ts",
+      "symbol": "rewriteSessionKey"
+    },
+    {
+      "path": "src/workbench/creation/aiRewrite/rewriteController.ts",
+      "symbol": "createRewriteController"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/creation/aiRewrite/aiRewrite.test.ts",
+  "allowed_consumers": [
+    "src/workbench/creation/aiRewrite/AiRewriteBar.tsx"
+  ],
+  "since": "2026-12-07",
+  "notes": "ProseMirror 插件保存当前文稿选区、结果与失败原文。控制器按会话身份写入，重试清掉上次的错误。"
+}

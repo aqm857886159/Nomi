@@ -1,0 +1,22 @@
+{
+  "release": "v0.24.1",
+  "recordedFrom": "21beebc789803925e2540d1eb4bd3e6255790673",
+  "pendingCount": 6,
+  "eventNames": [
+    "app.started",
+    "generation.completed",
+    "generation.completed",
+    "export.completed",
+    "update.action",
+    "perf.session.summary"
+  ],
+  "queuedFeedback": {
+    "file": "intake-queue-feedback.json",
+    "producer": "v0.24.1 buildFeedbackReport → enqueueIntake",
+    "content": "synthetic generation failure; empty diagnostics sources"
+  },
+  "upgradeInputs": {
+    "events/upgrade.jsonl": "Synthetic 0.25.0 and 0.25.1 R2 event batches. Line 2 is deliberately truncated. JSONL is a snapshot export, not the desktop outbox format.",
+    "trajectories/projected.json": "Synthetic R2 trajectory record using the OTel turn projection."
+  }
+}

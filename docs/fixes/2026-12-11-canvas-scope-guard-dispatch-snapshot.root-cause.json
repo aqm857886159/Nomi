@@ -1,0 +1,201 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-11-canvas-scope-guard-dispatch-snapshot",
+  "problem_type": "canvas generation scope guard stale-disk baseline race",
+  "symptom": "Generating a freshly materialized or freshly synced storyboard/Agent shot is falsely refused with generation_reference_scope_changed when renderer debounced autosave flushes project.json during reference upload (storyboard-table-exec shot 8 fails before vendor POST).",
+  "direct_cause": "createCanvasScopeGuard in electron/capabilityCore/canvasShotHandover.ts reads disk project.json at dispatch start as initialNodeSnapshot, getting __missing__ or pre-sync node fields; when debounced autosave later writes the already-dispatched node state to project.json before beforeSend, the guard sees a mismatch and aborts.",
+  "class_root": "Dispatch-time generation scope was re-derived from lagging disk persistence in the main process instead of carried from the live renderer store via a shared canonical snapshot core.",
+  "affected_population": [
+    "Creators clicking Generate or Rerun on freshly materialized or freshly synced storyboard rows",
+    "Batch storyboard / canvas generation waves materializing shot nodes immediately before dispatch",
+    "Agent D2 handover dispatches whose reference upload overlaps debounced autosave"
+  ],
+  "scope_paths": [
+    "electron/shared/canvas/canvasNodeScopeSnapshot.ts",
+    "electron/capabilityCore/canvasShotHandover.ts",
+    "electron/capabilityCore/appIntegrationCanvasShot.ts",
+    "electron/tasks/taskIpcHandlers.ts",
+    "src/desktop/bridge.ts",
+    "src/workbench/api/taskApi.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "src/workbench/generationCanvas/runner/generationNodeExecutor.ts",
+    "src/workbench/generationCanvas/runner/generationRunController.ts"
+  ],
+  "entry_points": [
+    "src/workbench/generationCanvas/runner/generationRunController.ts runGenerationNode",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts canvasRunSubmitter",
+    "electron/tasks/taskIpcHandlers.ts nomi:tasks:canvas-submit",
+    "electron/capabilityCore/appIntegrationCanvasShot.ts createCanvasShotRuns dispatch",
+    "electron/capabilityCore/canvasShotHandover.ts createCanvasScopeGuard"
+  ],
+  "internal_only_reason": "This is an internal cross-process invariant between Nomi renderer Zustand store, debounced project.json persistence, and the main-process beforeSend scope guard; no external library or provider spec governs it.",
+  "invariants": [
+    "Every canvas paid dispatch carries its dispatch-time semantic node+edges scope snapshot computed by electron/shared/canvas/canvasNodeScopeSnapshot.ts.",
+    "Debounced autosave landing the already-dispatched node state (newly materialized or newly synced) during reference upload never triggers generation_reference_scope_changed.",
+    "A fast upload completing before debounced autosave lands never triggers generation_reference_scope_changed.",
+    "Any real post-dispatch scope mutation persisted to project.json (swapped reference image, edited prompt, changed incoming edge, model/parameter edit, or deleted synced node) still aborts before vendor POST with generation_reference_scope_changed."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/canvas/canvasNodeScopeSnapshot.ts",
+    "tests": [
+      "electron/shared/canvas/canvasNodeScopeSnapshot.test.ts",
+      "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+      "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-25",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/canvasNodeScopeSnapshot.ts",
+      "symbol": "semanticCanvasNodeSnapshotFromGraph"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "createCanvasScopeGuard"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "createCanvasScopeGuard"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "withCanvasScopeGuard"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "submitCanvasShot"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "canvasSubmit"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "canvasSubmit"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "CatalogTaskActionOptions"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "submitCanvasShotRun"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationNodeExecutor.ts",
+      "symbol": "generationNodeExecutor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "semanticCanvasNodeSnapshotFromGraph"
+    }
+  ],
+  "door_reduction": {
+    "before": 11,
+    "after": 11,
+    "why_not": "These entries form one linear single-channel pipeline across process boundaries (generationRunController -> generationNodeExecutor -> catalogTaskActions -> taskApi -> bridge -> taskIpcHandlers -> appIntegrationCanvasShot -> canvasShotHandover) sharing one canonical snapshot core (electron/shared/canvas/canvasNodeScopeSnapshot.ts); none are duplicate rules."
+  },
+  "generality_proof": "All canvas paid generation paths (single-node click, storyboard row generate/rerun/fresh-ref rerun, canvas/storyboard batch, and Agent D2 spend-card handover) funnel through generationRunController -> catalogTaskActions -> submitCanvasShotRun -> nomi:tasks:canvas-submit -> appIntegrationCanvasShot -> createCanvasScopeGuard. Carrying the canonical semantic snapshot produced by electron/shared/canvas/canvasNodeScopeSnapshot.ts through this single pipe ensures disk lag cannot masquerade as a user scope edit for any entry point, while real user mutations still mismatch both the dispatched snapshot and pre-flush disk baseline and fail closed.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/canvas/canvasNodeScopeSnapshot.ts",
+      "symbol": "semanticCanvasNodeSnapshotFromGraph",
+      "responsibility": "Single cross-process pure function computing the JSON-roundtrip-invariant semantic scope snapshot of a canvas node and its incoming edges while stripping Nomi UI runtime stamps."
+    },
+    {
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "createCanvasScopeGuard",
+      "responsibility": "Enforce beforeSend scope stability against the carried dispatched snapshot (and unchanged pre-flush disk baseline) and fail closed with generation_reference_scope_changed on any real post-dispatch drift."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "entry_point": "runGenerationNode",
+      "disposition": "enforced",
+      "evidence": "Single renderer dispatch controller for single-node click, storyboard row actions, batch waves, and Agent D2 handover; captures semanticCanvasNodeSnapshotFromGraph(state, id) from the authoritative store graph and passes it on canvasRun.scopeSnapshot."
+    },
+    {
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "entry_point": "createCanvasShotRuns.dispatch",
+      "disposition": "enforced",
+      "evidence": "Single main-process paid canvas dispatch boundary; forwards input.scopeSnapshot into withCanvasScopeGuard."
+    },
+    {
+      "path": "electron/capabilityCore/generationReferenceScope.ts",
+      "entry_point": "createGenerationReferenceScopeGuard",
+      "disposition": "not-affected",
+      "evidence": "ProductionRun-level reference upload guard operates on authoritative main-process ProductionRun repository state and project lease identity, not lagging renderer canvas autosave."
+    }
+  ],
+  "recurrence_of": "2026-10-25-agent-reference-upload-scope",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any renderer-side canvas creation or synchronization (storyboard materialize, row projection sync, batch placement, Agent handover) updates Zustand state before debounced autosave writes project.json, so any main-process guard reading disk at dispatch start hits the same stale-baseline race across all entries and machines.",
+    "same_class_scan": [
+      "git grep -n createCanvasScopeGuard|withCanvasScopeGuard|generation_reference_scope_changed",
+      "node scripts/door-map.mjs createCanvasScopeGuard && node scripts/door-map.mjs withCanvasScopeGuard && node scripts/door-map.mjs submitCanvasShot",
+      "git grep -n submitCanvasShotRun|canvasSubmit|canvasRun src/ electron/",
+      "Checked generationRunController, catalogTaskActions, productionHandOverShotsOp, storyboardRowActions, and generationReferenceScope."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/canvas/canvasNodeScopeSnapshot.ts",
+    "invariant": "Renderer dispatch and main-process beforeSend guard compute node semantic scope through the single shared pure function semanticCanvasNodeSnapshotFromGraph / readCanvasNodeScopeFromRecord, and dispatch carries its initial snapshot into createCanvasScopeGuard.",
+    "failure_mode": "Any real post-dispatch scope drift persisted before vendor POST fails closed with generation_reference_scope_changed; autosave convergence to the dispatched snapshot or an unchanged pre-flush disk baseline never causes a false refusal.",
+    "exception_policy": "none",
+    "strategy": "Replace main-process-only disk-baseline re-derivation with a cross-process shared-core snapshot carried at dispatch entrance so lagging autosave cannot be misclassified as post-dispatch user mutation.",
+    "artifacts": [
+      "electron/shared/canvas/canvasNodeScopeSnapshot.ts",
+      "electron/capabilityCore/canvasShotHandover.ts",
+      "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "electron/tasks/taskIpcHandlers.ts",
+      "src/workbench/api/taskApi.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "src/workbench/generationCanvas/runner/generationRunController.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/shared/canvas/canvasNodeScopeSnapshot.test.ts",
+    "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+    "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/shared/canvas/canvasNodeScopeSnapshot.test.ts",
+    "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+    "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/canvasShotHandover.ts"
+    ],
+    "rationale": "Deleted the local __missing__ sentinel and main-process-only disk-baseline re-derivation inside canvasShotHandover.ts in favor of the shared cross-process snapshot core."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No third-party dependency owns canvas scope snapshotting or beforeSend guarding.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted schema change. Optional scopeSnapshot field on IPC payload is backward-compatible with direct main-process test callers while all production renderer dispatches always supply it.",
+  "residual_risks": [
+    "If a user edits a reference image in the renderer store without blurring and the entire reference upload completes faster than the 600ms debounced autosave window, disk project.json has not yet received the edit by beforeSend.",
+    "Real paid provider verification (spend-paid-sample) is not executed on this repair line per coordination policy (no NOMI_SPEND_OK / no *.paid.mjs)."
+  ]
+}

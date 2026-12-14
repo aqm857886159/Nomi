@@ -1,0 +1,414 @@
+import { parameterReferenceModelIdentity } from '../../../../electron/shared/contracts/parameterReferenceContract'
+import type { GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
+import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { declareStoreLifetime } from '../../project/storeLifetime'
+import { DEFAULT_CANVAS_BATCH_CONCURRENCY } from '../components/canvasProductionScope'
+import { isComfyuiVendorKey } from '../model/comfyuiVendor'
+import { create } from 'zustand'
+import type { ProductionContractView } from './productionContractView'
+import type { AnchorCheckpointCardModel } from './anchorCheckpointView'
+import i18n from '../../../i18n'
+import { getDesktopBridge } from '../../../desktop/bridge'
+import type { PlanRow } from '../../shared/PlanRows'
+import type { SendCostUnit } from './sendCostUnitStore'
+export type { PlanRow }
+
+type GenerationEtaBucket = {
+  key: string
+  vendorKey: string
+  modelKey: string
+  kind: 'image' | 'video' | 'audio' | 'model3d' | 'text'
+  sampleCount: number
+  p50Seconds: number
+  p90Seconds: number
+}
+
+export function generationCostContextForNode(
+  node: { meta?: Record<string, unknown> | null } | undefined,
+  /** 发起确认那一刻签发的项目（它的历史耗时统计）；null = 不属于任何项目，只给冷启动估计。 */
+  projectId: string | null,
+): GenerationCostContext {
+  const meta = node?.meta || {}
+  const { vendorKey, modelKey } = parameterReferenceModelIdentity(meta)
+  const recipeAlias = typeof meta.modelAlias === 'string' ? meta.modelAlias.trim() : ''
+  return {
+    vendorKey: vendorKey || undefined,
+    // generationEtaStats indexes the recipe identity from provenance, where modelAlias wins.
+    // Keep the confirmation card on that same identity or known history silently becomes cold start.
+    modelKey: recipeAlias || modelKey || undefined,
+    ...(projectId ? { projectId } : {}),
+  }
+}
+
+export function generationCostContextForNodes(
+  nodes: readonly ({ meta?: Record<string, unknown> | null } | undefined)[],
+  projectId: string | null,
+): GenerationCostContext {
+  const contexts = nodes.map((node) => generationCostContextForNode(node, projectId))
+  const vendorKeys = new Set(contexts.map((context) => context.vendorKey).filter(Boolean))
+  const modelKeys = new Set(contexts.map((context) => context.modelKey).filter(Boolean))
+  return vendorKeys.size === 1 && modelKeys.size === 1
+    ? { concurrency: DEFAULT_CANVAS_BATCH_CONCURRENCY, vendorKey: [...vendorKeys][0], modelKey: [...modelKeys][0], projectId: contexts.find((context) => context.projectId)?.projectId }
+    : { concurrency: DEFAULT_CANVAS_BATCH_CONCURRENCY }
+}
+
+/** 节点 kind → 付费预估用的产物口径，喂给 describeGenerationCost 报对名词与时长。 */
+export function spendCostKind(kind: GenerationNodeKind): Exclude<GenerationCostKind, 'mixed'> {
+  const exec = getGenerationNodeExecutionKind(kind)
+  // model3d 同为一等产物口径——落回 'image' 会让花钱确认卡把 3D 生成说成「1 张画面」（同族 kind 边界漏 3D）。
+  return exec === 'text' || exec === 'video' || exec === 'audio' || exec === 'model3d' ? exec : 'image'
+}
+
+/** 一批节点的产物口径：全同则取该类，混合则 'mixed'，喂给 describeGenerationCost 报对名词。 */
+export function spendCostKindForNodes(ids: string[]): GenerationCostKind {
+  const nodes = useGenerationCanvasStore.getState().nodes
+  const kinds = new Set(
+    ids
+      .map((id) => nodes.find((n) => n.id === id))
+      .filter((n): n is GenerationCanvasNode => Boolean(n))
+      .map((n) => spendCostKind(n.kind)),
+  )
+  if (kinds.size === 1) return [...kinds][0]
+  return kinds.size === 0 ? 'image' : 'mixed'
+}
+
+/** Every media execution has a recoverable Run, including local ComfyUI queues. */
+export function generationNodeLedger(node: GenerationCanvasNode | undefined): 'run' | undefined {
+  if (!node || getGenerationNodeExecutionKind(node.kind) === 'text') return undefined
+  return 'run'
+}
+
+
+
+
+
+// 付费生成确认（渲染层单一收口）。
+// 方案：docs/plan/2026-06-21-spend-confirmation-gate.md；发动机收敛第一刀（2026-10-05）之后，批准住在制作流程的 Run 里：
+// 单节点 ↑ 那一下点击由主进程铸手势收据批；批量卡点了确认，卡上每一镜在主进程各开一份出价（consentCanvasShots）。
+// 这张卡只回答「他同意没有」，不再向主进程要报价、也不再铸令牌。Agent 发起的一律走这张卡（initiator: 'agent' 必问）。
+
+export type SpendConfirmRequest = {
+  title: string
+  message: string
+  confirmLabel?: string
+  cancelLabel?: string
+  /** 来源：'agent' = 外部 AI 助手（MCP）驱动，换机器人图标 + 副标。缺省按用户直发（金币图标）。 */
+  source?: 'user' | 'agent'
+  /**
+   * 确认门类别（Phase B·分步确认门 surfacing）——决定图标/语气，UI 单一收口不另造并行卡（P1，见 §3.5）：
+   * - 'generation'（缺省）= 生成门：要花额度出镜头，金币/机器人图标。
+   * - 'reference'         = 参考图门：要花额度出参考图（定妆/场景卡），相机图标。
+   * - 'plan'              = 方案门：AI 要往画布落一套节点方案（免费、可撤），分镜图标。
+   */
+  kind?: 'generation' | 'reference' | 'plan' | 'contract' | 'anchorCheckpoint'
+  /** Durable production summary shown inside the existing confirmation shell. */
+  contract?: ProductionContractView
+  /**
+   * P4 §3.2 形象确认卡（anchor_checkpoint 门·免费质量门）：定妆照就绪、等真人过目后开拍镜头批。
+   * 与花钱确认卡同一条对话框轨道（P1 一功能一个家），kind:'anchorCheckpoint' 时渲染 AnchorCheckpointCard。
+   * 只读模型（哪些定妆照/缩略图/名称/新拍还是复用）由 buildAnchorCheckpointCard 从 Run 投影，卡不自己翻 run。
+   */
+  anchorCheckpoint?: AnchorCheckpointCardModel
+  /**
+   * 「重拍选中的」：点它 = 不确认（不 decide approved），把选中的 shotId 沿确认链回传（沿用
+   * onOpenPolicySettings 的「请求对象带回调」模式，不改 boolean 契约）。view 层据此 decide rejected +
+   * 对选中锚走 S6 返工链。为空则卡不进选中态（无重拍能力）。
+   */
+  onRework?: (shotIds: string[]) => void
+  /**
+   * B1 方向门候选（仅 kind:'plan' 的创意方向门）：显示单选行（默认选第一个），确认时把选中的 key
+   * 经 onDirectionDecision 回传。为空则方向门退回普通「批准/取消」文案（LLM 关着没拟出候选的兜底）。
+   */
+  directionCandidates?: Array<{ key: string; title: string; oneLiner: string }>
+  /** B1：方向门确认时回传选中候选 key（沿用 onOpenPolicySettings 的「请求对象带回调」模式，不改 boolean 契约）。 */
+  onDirectionDecision?: (choiceKey: string | null) => void
+  /** Recovery for an incomplete contract policy. Closing through this action is not a rejection. */
+  onOpenPolicySettings?: () => void
+  /**
+   * P4 S3a 多镜确认卡「先试拍第 1 镜」（T3 拍板）：点它 = 不确认、不铸 grant，把「试拍」信号沿确认链回传
+   * （沿用 onOpenPolicySettings 的「请求对象带回调」模式，不改 boolean 契约）。缩到首镜 + 重封存 + 重发 gate = S4。
+   */
+  onTrialFirst?: () => void
+  /**
+   * P4 S3a 多镜确认卡「返回修改」：卡是只读决策面，改内容的家只有计划编辑器（一功能一个家）。
+   * 点它 = 不确认、把「回去改」信号回传（S3a 边界：回传即可，跳转计划编辑器 = 后续切片）。
+   */
+  onBackToEdit?: () => void
+  /** 明细行（节点 / 模型 / 预估），让用户一眼看懂谁要花钱、花在哪。 */
+  details?: Array<{ label: string; value: string }>
+  /** 主按钮上印的价（金币 + 积分数，钱只印在按钮上、正文不写）。估不出 = 不带，按钮只写字，不印数、不写 0。 */
+  confirmCredits?: string
+  /** 主按钮上那个价的单位（同发送键的显示单位）；积分才带硬币。缺省 = 积分。 */
+  confirmCostUnit?: SendCostUnit
+  /** Optional checklist for a batch whose entries are not materialized yet. */
+  planRows?: readonly PlanRow[]
+  /** Receives the user's checklist edits before the batch is materialized. */
+  onPlanToggle?: (row: PlanRow, checked: boolean) => void
+}
+
+type Pending = SpendConfirmRequest & { resolve: (ok: boolean) => void }
+
+export type SpendConfirmState = {
+  /** 当前显示的确认（队首）。null = 无待确认。对话框只读这一个。 */
+  pending: Pending | null
+  /**
+   * B4：等待中的确认队列（队首之外的排队者）。根治「单槽覆盖」——
+   * 两个审批同时来时后者不再冲掉前者的 resolve，而是排队，前一个决议后自动出下一个。
+   * FIFO：先到先显。
+   */
+  queue: Pending[]
+  /** 弹确认；resolve true/false。要不要弹由调用方先过 spendConfirmationRequirement。已有在显 → 入队等候（不覆盖）。 */
+  requestConfirm: (req: SpendConfirmRequest) => Promise<boolean>
+  /** 对话框按钮回调：ok=确认。决议队首后自动晋升下一个。 */
+  resolvePending: (ok: boolean) => void
+  /**
+   * 清单行的勾选：显示的状态只来自队首那一份行数据（受控框），调用方的 onPlanToggle 只是观察者。
+   * 锁住的行不翻转。所有带清单的确认（画布组框 / 列表分区头 / 分镜批量）共用这一个口。
+   */
+  togglePlanRow: (row: PlanRow, checked: boolean) => void
+}
+
+export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
+  pending: null,
+  queue: [],
+  requestConfirm: (req) => {
+    return new Promise<boolean>((resolve) => {
+      const entry = { ...req, resolve }
+      // 队首空着就直接显；否则排队（根治：绝不覆盖已在等待的 resolve）。
+      if (get().pending) set((state) => ({ queue: [...state.queue, entry] }))
+      else set({ pending: entry })
+    })
+  },
+  resolvePending: (ok) => {
+    const p = get().pending
+    // 先决议当前队首，再从队列晋升下一个到显示位（空则 null）。
+    set((state) => {
+      const [next, ...rest] = state.queue
+      return {
+        pending: next ?? null,
+        queue: rest,
+      }
+    })
+    p?.resolve(ok)
+  },
+  togglePlanRow: (row, checked) => {
+    const p = get().pending
+    if (!p?.planRows || row.disabled) return
+    set({ pending: { ...p, planRows: p.planRows.map((candidate) => (candidate === row || (row.id !== undefined && candidate.id === row.id) ? { ...candidate, checked } : candidate)) } })
+    p.onPlanToggle?.(row, checked)
+  },
+}))
+
+/**
+ * 这批节点跑起来**花不花额度**——本地 ComfyUI 跑在用户自己的显卡上，一分钱不花。
+ *
+ * 真机走查抓到的：给本地 ComfyUI 点生成，弹的卡上写着「会消耗模型额度」。这既是**假话**，
+ * 又白挡一次点击——ComfyUI 用户一天点几十次生成，这一下下全是白费的摩擦。
+ * 付费确认卡的存在意义是「别让人意外花钱」；不花钱就没有要防的东西。
+ */
+export function generationSpendsCredits(nodes: Array<{ meta?: Record<string, unknown> | null } | undefined>): boolean {
+  const vendors = nodes
+    .map((node) => parameterReferenceModelIdentity(node?.meta ?? undefined).vendorKey)
+    .filter(Boolean)
+  // 一个供应商都认不出 → 保守当付费（宁可多问一次，不可偷偷花钱）。
+  if (vendors.length === 0) return true
+  return !vendors.every((v) => isComfyuiVendorKey(v))
+}
+
+/** 谁发起的这一下生成：用户自己在画布 / 分镜表上点的，还是 Agent（含外部 MCP）替他发起的。 */
+export type SpendInitiator = 'user' | 'agent'
+
+/**
+ * 「这一下要不要弹付费确认」的**唯一判据**（2026-09-25 用户拍板：单个节点生成不弹窗）。
+ *
+ * 为什么是这几条、别的都不问：确认卡的存在意义是「别让人意外花钱」。用户自己点一个节点的 ↑ / 分镜表的
+ * 「生成镜 N」，就是他本人要这一张，再弹一张卡让他再点一次，是每天几十次的白摩擦。剩下的都是「意外」的来源：
+ *   - Agent / 外部 MCP 发起：人不一定在看，钱这一步必须人点头；
+ *   - 一下跑 ≥2 个（×N、多选、批量、先补参考再生成）：点一次花好几份，数目要人看一眼；
+ * **不看金额**（2026-09-26 用户拍板「先把价格这个维度隐藏掉，等后续官方上线再说」）：现在所有模型都走中转、
+ * 各家价格不一，Nomi 不计算价格，内置目录里的生成模型一条价都没有——拿金额当判据只会是永远不生效的死判据，
+ * 「拿不到报价就问」也会变成每次都问。等有了官方模型供应、价格可算时再重新设计。
+ *
+ * 纯函数、调用方只报事实（谁发起、跑几个），不在入口上各判各的——
+ * Ctrl+Enter 单选、重试、分镜行生成、结果卡重新生成走的是不同函数，但都落到这一个判据上。
+ */
+export function spendConfirmationRequirement(input: {
+  initiator: SpendInitiator
+  runCount: number
+}): boolean {
+  return input.initiator === 'agent' || input.runCount > 1
+}
+
+/**
+ * 付费确认（不花额度就直接放行，不弹卡；判据见 `spendConfirmationRequirement`）。返回 false = 用户取消。
+ * 卡上不印金额（2026-09-26 用户拍板：官方额度上线前隐藏价格维度）；批准与记账在制作流程的 Run 里。
+ */
+export async function confirmGenerationSpend(
+  nodes: Array<{ meta?: Record<string, unknown> | null } | undefined>,
+  opts: { title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
+): Promise<boolean> {
+  if (!generationSpendsCredits(nodes)) return true
+  const required = spendConfirmationRequirement({
+    initiator: opts.initiator,
+    runCount: nodes.length,
+  })
+  if (!required) return true
+  return useSpendConfirmStore.getState().requestConfirm({
+    title: opts.title,
+    message: opts.message,
+    ...(opts.confirmLabel ? { confirmLabel: opts.confirmLabel } : {}),
+    ...(opts.planRows?.length ? { planRows: opts.planRows, ...(opts.onPlanToggle ? { onPlanToggle: opts.onPlanToggle } : {}) } : {}),
+  })
+}
+
+/**
+ * 分镜方案整批生成的确认卡（文稿方案的「生成未生成的 N 镜」，用户自己点的与 Agent 的 `generate` 同一张）。
+ *
+ * 为什么它住在这里、不让调用方自己弹框：「这一笔问不问用户」只有这个模块回答（概念 `spend.confirmation-requirement`）。
+ * 2026-10-16 真付费验收发现分镜批量那一处直接调 `requestConfirm`，绕过了 owner——于是「直接生成」档对它
+ * 完全不起作用，而且没有任何东西会红。现在的行为原样保留：这张卡**每一批都问**，因为它同时是勾选清单
+ * （用户在卡上挑这一批跑哪几镜），不只是一道花钱闸；两档下都照旧问一次（已知限制，结构解见
+ * docs/plan/2026-10-16-manuscript-plan-own-run.md）。返回 false = 用户取消。
+ */
+export async function confirmStoryboardPlanBatch(opts: {
+  title: string
+  confirmLabel: string
+  cancelLabel: string
+  planRows: readonly PlanRow[]
+  onPlanToggle: (row: PlanRow, checked: boolean) => void
+}): Promise<boolean> {
+  return useSpendConfirmStore.getState().requestConfirm({
+    title: opts.title,
+    message: '',
+    kind: 'generation',
+    confirmLabel: opts.confirmLabel,
+    cancelLabel: opts.cancelLabel,
+    planRows: opts.planRows,
+    onPlanToggle: opts.onPlanToggle,
+  })
+}
+
+/** Explicitly resending an unfinished request always requires the existing spend card. */
+export async function confirmGenerationResend(input: {
+  resultUnknown: boolean
+  kind: string
+  /**
+   * 同一条样片第二次出高清（第一次不问）：同一张「再发一次」卡，只换文案、主按钮印 1080p 价（估不出不印数）。
+   * 板 SampleMode：sample.confirm-second-hd。
+   */
+  secondSampleFinal?: { resolution: string; credits?: string; unit?: SendCostUnit }
+}): Promise<boolean> {
+  if (input.secondSampleFinal) {
+    const { resolution, credits, unit } = input.secondSampleFinal
+    return useSpendConfirmStore.getState().requestConfirm({
+      kind: 'generation',
+      title: i18n.t('generationCommon.sample.secondFinal.title', { resolution }),
+      message: i18n.t('generationCommon.sample.secondFinal.message', { resolution }),
+      confirmLabel: i18n.t('generationCommon.sample.secondFinal.confirm'),
+      cancelLabel: i18n.t('common.cancel'),
+      ...(credits ? { confirmCredits: credits, ...(unit ? { confirmCostUnit: unit } : {}) } : {}),
+    })
+  }
+  const kind = input.kind === 'image' || input.kind === 'video' ? input.kind : 'other'
+  return useSpendConfirmStore.getState().requestConfirm({
+    kind: 'generation',
+    title: kind === 'image' ? i18n.t('generationCommon.spend.resend.title.image') : kind === 'video' ? i18n.t('generationCommon.spend.resend.title.video') : i18n.t('generationCommon.spend.resend.title.other'),
+    message: input.resultUnknown ? i18n.t('generationCommon.spend.resend.unknown') : i18n.t('generationCommon.spend.resend.waiting'),
+    confirmLabel: i18n.t('generationCommon.observability.action.releaseRegenerate.main'),
+    cancelLabel: i18n.t('common.cancel'),
+  })
+}
+
+export type GenerationCostKind = 'text' | 'image' | 'video' | 'audio' | 'model3d' | 'mixed'
+
+export type GenerationCostContext = {
+  vendorKey?: string
+  modelKey?: string
+  projectId?: string
+  concurrency?: number
+  waveSizes?: readonly number[]
+  etaStats?: readonly GenerationEtaBucket[]
+}
+
+const etaStatsCache = new Map<string, { readAt: number; stats: readonly GenerationEtaBucket[] }>()
+const COLD_START_SECONDS: Record<Exclude<GenerationCostKind, 'text' | 'mixed'>, readonly [number, number]> = {
+  image: [30, 180],
+  video: [300, 1200],
+  audio: [30, 300],
+  model3d: [120, 900],
+}
+
+/**
+ * 付费确认卡要的历史耗时：发卡之前异步取好，塞进 context.etaStats，卡出现时数字已经在上面（不先出卡再跳数）。
+ * 以前是在下面 historicalEta 里同步问主进程（sendSync）：生成结果落地时主进程正忙，点「生成」的那一下渲染层就跟着冻住。
+ * 取不到（通道被拒）照旧当没有历史、给冷启动估计，且不记缓存；回了但没有 stats（ok:false、没有桥）记成空历史——和同步版逐项相同。
+ */
+export async function withGenerationEtaStats(context: GenerationCostContext): Promise<GenerationCostContext> {
+  const projectId = context.projectId
+  if (context.etaStats || !projectId || !context.vendorKey || !context.modelKey) return context
+  const cached = etaStatsCache.get(projectId)
+  if (cached && Date.now() - cached.readAt < 10_000) return { ...context, etaStats: cached.stats }
+  let stats: readonly GenerationEtaBucket[]
+  try {
+    const readEtaStats = getDesktopBridge()?.events?.generationEtaStats
+    if (readEtaStats) {
+      const reply = await readEtaStats(projectId)
+      if (Array.isArray(reply?.stats)) {
+        stats = reply.stats as GenerationEtaBucket[]
+        etaStatsCache.set(projectId, { readAt: Date.now(), stats })
+      } else {
+        stats = []
+      }
+    } else {
+      stats = []
+    }
+  } catch {
+    stats = []
+  }
+  return { ...context, etaStats: stats }
+}
+
+function historicalEta(context: GenerationCostContext | undefined, kind: GenerationCostKind): GenerationEtaBucket | undefined {
+  if (!context?.vendorKey || !context.modelKey || kind === 'text' || kind === 'mixed') return undefined
+  return context.etaStats?.find((item) => item.vendorKey === context.vendorKey && item.modelKey === context.modelKey && item.kind === kind)
+}
+
+function etaMinutes(count: number, kind: GenerationCostKind, context?: GenerationCostContext): string {
+  const concurrency = Math.max(1, context?.concurrency ?? 1)
+  const batches = (context?.waveSizes ?? [count]).reduce((sum, size) => sum + Math.ceil(size / concurrency), 0)
+  const sample = historicalEta(context, kind)
+  const [lowSeconds, highSeconds] = sample
+    ? [sample.p50Seconds * batches, sample.p90Seconds * batches]
+    : kind === 'text' || kind === 'mixed' ? [0, 0] : COLD_START_SECONDS[kind].map((seconds) => seconds * batches) as [number, number]
+  const low = Math.max(1, Math.round(lowSeconds / 60))
+  const high = Math.max(low, Math.round(highSeconds / 60))
+  return low === high ? String(low) : `${low}–${high}`
+}
+
+/** 件数 + 额度提示；文本耗时无可靠估计，不沿用媒体的固定时长。 */
+export function describeGenerationCost(count: number, kind: GenerationCostKind = 'image', context?: GenerationCostContext): string {
+  if (kind === 'text') return i18n.t('generationCommon.spend.cost.text', { count })
+  const minutes = etaMinutes(count, kind, context)
+  const unit = i18n.t(`generationCommon.spend.cost.units.${kind}`, { count })
+  return i18n.t('generationCommon.spend.cost.media', { count, unit, minutes })
+}
+
+
+/**
+ * C1 寿命声明：付费待确认队列（审计 §9 点名「最值得先做真机的一条，涉钱」）。
+ *
+ * **释放不能只是置空**：`pending`/`queue` 里挂着还没 resolve 的 Promise 回调——
+ * 直接 `setState({ pending: null })` 会让等它的那次生成**永远等下去**（一个不会返回的
+ * await，任务卡就此停在「等待确认」）。所以这里逐个 `resolve(false)`：
+ * 离开项目 = 没有人会去答这张卡了，那就是「不确认」。
+ */
+export const spendConfirmStoreLifetime = declareStoreLifetime({
+  store: 'useSpendConfirmStore',
+  fields: { pending: 'project', queue: 'project' },
+  releaseProject: () => {
+    const { pending, queue } = useSpendConfirmStore.getState()
+    useSpendConfirmStore.setState({ pending: null, queue: [] })
+    for (const entry of [pending, ...queue]) entry?.resolve(false)
+  },
+})

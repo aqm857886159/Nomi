@@ -1,0 +1,504 @@
+{
+  "board": "ModeBar",
+  "approvedOn": "2026-11-12",
+  "stage": "built",
+  "visualReview": "用户 2026-11-12 看过探索稿 A–J（11 张）后点头，边界稿 K1–K5 同日「按推荐做」，另一条线独立核对过一遍（9 处已改）。改掉 10-18 ComposerB3 的三条拍板：方式放在参数面板里 / 永远没有「文生视频」/ 「未用到」淡格；用户知情并同意。",
+  "sourceBoundary": "板源 = Claude Design 画布「底栏：模型｜方式｜参数」探索稿 A–J（source/ 下每格一个 .dc.html，canvas.json 为画布布局与备注）。preview/ModeBar.html 是把这些格展开成的静态拼页；preview/*.png 是拍板时看的图。源里的品牌图标是占位圆（图标库不在仓库里），以 PNG 为准。边界稿 K1–K5 用户 2026-11-12「按推荐做」后收进本板，canvas.json 里的边界备注一并保留；K6（模型菜单排满）属下一刀，不收。",
+  "designIntent": "底栏三格「模型｜方式｜参数」，方式格写的就是这次真发的方式；方式由唯一 owner modeForInputs 按「模型有哪些方式 + 放了哪些输入 + 人手偏好」现算：没放输入 = 文生视频，放了输入默认取放得下全部的那种，手选只在放得下时生效，放多了自动改并说一句，减少不跳回，删光回文生视频，模型放不下就留在收得最多的那种、多出的淡显「不会发」、照样能发。图片节点没有方式格。叫法统一：文生视频 / 图生视频 / 首尾帧 / 全能参考。",
+  "decisions": [
+    {
+      "id": "D1",
+      "text": "方式回到底栏做成一格下拉（10-18 放进参数面板的决定作废）",
+      "appliesTo": [
+        "bar.mode",
+        "mode.menu",
+        "params.panel"
+      ],
+      "source": "用户 2026-11-12「是不是应该放回来呢？让他确认和理解」"
+    },
+    {
+      "id": "D2",
+      "text": "有「文生视频」这个选项，没放输入时方式格写的就是它（10-18「永远没有文生视频」作废）",
+      "appliesTo": [
+        "bar.mode",
+        "mode.menu"
+      ],
+      "source": "用户 2026-11-12「按照他的思路改…他已经是成熟产品了」"
+    },
+    {
+      "id": "D3",
+      "text": "「未用到」淡格只在模型自己放不下时留着，写「不会发」；其余情况自动换方式并在行尾说一句",
+      "appliesTo": [
+        "ref.tile.not-sent",
+        "ref.tail.switched",
+        "ref.tail.model-limit"
+      ],
+      "source": "用户 2026-11-12 点头探索稿 D / J"
+    },
+    {
+      "id": "D4",
+      "text": "菜单每行下面一句说明（要什么、上限多少；置灰的写为什么），图标用 Tabler 成套",
+      "appliesTo": [
+        "mode.menu"
+      ],
+      "source": "用户 2026-11-12「学一下 libtv 的交互，下面写一些描述…其余按你的做」「跟这些成熟的产品做对齐…包括 Icon」"
+    },
+    {
+      "id": "D6",
+      "text": "边界四条：行尾那句话整句不折、放不下换到图下面一行并钉在滚动区外；淡图不逐张写字；按类型报数；底栏挤时只退参数一格（比例 → 有声 → 清晰度 → 时长）；方式菜单说明最多两行",
+      "appliesTo": [
+        "ref.tail.count",
+        "ref.tail.kind-count",
+        "ref.tile.not-sent",
+        "ref.tail.model-limit",
+        "bar.params",
+        "mode.menu"
+      ],
+      "source": "用户 2026-11-12「按推荐做」（边界稿 K1–K5）"
+    },
+    {
+      "id": "D5",
+      "text": "模型菜单加品牌图标和说明、「变体」并进模型菜单——下一刀",
+      "appliesTo": [
+        "model.menu",
+        "bar.model.brand-icon"
+      ],
+      "source": "用户 2026-11-12 点头探索稿 G；协调排为下一刀"
+    }
+  ],
+  "elements": [
+    {
+      "id": "composer.shell",
+      "label": "生成框外壳（节点内嵌的输入框，圆角卡片）",
+      "change": "kept",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "assertions": ["board:ModeBar/composer.shell"],
+      "anchor": "未定"
+    },
+    {
+      "id": "composer.prompt",
+      "label": "提示词区（占位字 / 正文）",
+      "change": "kept",
+      "status": "implemented",
+      "states": [
+        "empty",
+        "zh-en",
+        "dark"
+      ],
+      "assertions": ["board:ModeBar/composer.prompt"],
+      "anchor": "未定"
+    },
+    {
+      "id": "ref.add",
+      "label": "参考入口：画布点选 + 添加（上传 / 素材库）两颗方块",
+      "change": "kept",
+      "status": "implemented",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "assertions": ["board:ModeBar/ref.add"],
+      "anchor": "未定"
+    },
+    {
+      "id": "ref.tiles",
+      "label": "参考那一行：缩略图格；首尾帧方式下首帧 / 尾帧两格带标签和对调钮",
+      "change": "kept",
+      "status": "implemented",
+      "states": [
+        "empty",
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "assertions": ["board:ModeBar/ref.tiles"],
+      "note": "换模型时图跟着走；按 modeForInputs 现算的方式摆格",
+      "anchor": "未定"
+    },
+    {
+      "id": "ref.tile.not-sent",
+      "label": "J / K3 · 模型自己放不下时多出的图只变淡，不逐张写字",
+      "change": "changed",
+      "status": "implemented",
+      "states": [
+        "disabled",
+        "hover",
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "assertions": ["board:ModeBar/ref.tile.not-sent"],
+      "note": "data-reference-unused；悬停写「名字 · 不会发」；旧工程里以前藏着的图也用这一格，悬停写「没在用，点一下用上」，点一下用上",
+      "anchor": "未定"
+    },
+    {
+      "id": "ref.tail.count",
+      "label": "行尾「参考图 N 张」；整句不折，放不下整句掉到图下面一行、靠右，钉在滚动区外（K1 / K2）",
+      "change": "kept",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "assertions": ["board:ModeBar/ref.tail.count"],
+      "anchor": "未定"
+    },
+    {
+      "id": "ref.tail.kind-count",
+      "label": "K1 · 放了两种以上输入时行尾按类型报数「图 30 · 视频 10 · 音频 10」，每种都满再加「，都放满了」",
+      "change": "new",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "assertions": ["board:ModeBar/ref.tail.kind-count"],
+      "anchor": "未定"
+    },
+    {
+      "id": "ref.tail.switched",
+      "label": "D · 行尾「放了 N 张，已改成 全能参考」（手选的方式放不下时自动改，说一句）",
+      "change": "new",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "assertions": ["board:ModeBar/ref.tail.switched"],
+      "anchor": "未定"
+    },
+    {
+      "id": "ref.tail.model-limit",
+      "label": "J / K3 · 行尾「可灵 4.0 最多用 2 张，第 3 张不会发 / 其余 28 张不会发」",
+      "change": "new",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "assertions": ["board:ModeBar/ref.tail.model-limit"],
+      "anchor": "未定"
+    },
+    {
+      "id": "image.tail.edit",
+      "label": "H · 图片节点放了图：行尾「参考图 N 张 · 按图改」",
+      "change": "changed",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "assertions": ["board:ModeBar/image.tail.edit"],
+      "anchor": "未定"
+    },
+    {
+      "id": "bar.model",
+      "label": "底栏第一格：模型名 + 下拉箭头（点开模型菜单）",
+      "change": "kept",
+      "status": "implemented",
+      "states": [
+        "hover",
+        "selected",
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "assertions": ["board:ModeBar/bar.model"],
+      "anchor": "未定"
+    },
+    {
+      "id": "bar.model.brand-icon",
+      "label": "G · 底栏模型格里的品牌图标",
+      "change": "new",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "userDecision": {
+        "quote": "下一刀模型菜单做（样张 K6，用户 2026-11-12 已批）",
+        "date": "2026-11-12"
+      },
+      "assertions": ["board:ModeBar/bar.model.brand-icon"],
+      "implementedBy": "品牌图标 + 能力描述 + 变体并进菜单（tests/ux/model-menu-icons.walk.mjs，zh/en × 明/暗）"
+    },
+    {
+      "id": "bar.mode",
+      "label": "底栏第二格：方式（图标 + 名字 + 下拉箭头）；写的 = 这次真发的；只有一种方式时不出",
+      "change": "new",
+      "status": "implemented",
+      "states": [
+        "empty",
+        "selected",
+        "zh-en",
+        "dark"
+      ],
+      "assertions": ["board:ModeBar/bar.mode"],
+      "anchor": "未定"
+    },
+    {
+      "id": "mode.menu",
+      "label": "方式菜单：小标题「生成方式」；每行图标 + 名字 + 一句说明，当前行打勾；放不下的置灰并写原因；只列这个模型真有的方式；最宽 340，说明最多两行不截断（K5）",
+      "change": "new",
+      "status": "implemented",
+      "states": [
+        "selected",
+        "disabled",
+        "hover",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "assertions": ["board:ModeBar/mode.menu"],
+      "anchor": "未定"
+    },
+    {
+      "id": "bar.params",
+      "label": "底栏第三格：参数摘要（比例 · 清晰度 · 时长），点开参数面板；挤的时候先退这一格、整值地退：比例 → 有声 → 清晰度 → 时长留到最后；只剩时长还放不下，才让模型名末尾省略（title 写全名）（K4）",
+      "change": "kept",
+      "status": "implemented",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "assertions": ["board:ModeBar/bar.params"],
+      "anchor": "未定"
+    },
+    {
+      "id": "params.panel",
+      "label": "C · 参数面板：只放这个模型、这种方式用得上的参数，没有「生成方式」",
+      "change": "changed",
+      "status": "implemented",
+      "states": [
+        "selected",
+        "zh-en",
+        "dark"
+      ],
+      "assertions": ["board:ModeBar/params.panel"],
+      "anchor": "未定"
+    },
+    {
+      "id": "bar.tools",
+      "label": "底栏右侧三颗：提示词预设 / 翻译 / 用 Nomi 优化",
+      "change": "kept",
+      "status": "implemented",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "assertions": ["board:ModeBar/bar.tools"],
+      "anchor": "未定"
+    },
+    {
+      "id": "bar.send",
+      "label": "↑ 生成钮（J 里照样能点）",
+      "change": "kept",
+      "status": "implemented",
+      "states": [
+        "disabled",
+        "hover",
+        "loading",
+        "zh-en",
+        "dark"
+      ],
+      "assertions": ["board:ModeBar/bar.send"],
+      "anchor": "未定"
+    },
+    {
+      "id": "model.menu",
+      "label": "G · 模型菜单：每行品牌图标 + 名字 + 一句说明，右边走哪家；「变体」并进菜单各占一行",
+      "change": "new",
+      "status": "implemented",
+      "states": [
+        "selected",
+        "hover",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "userDecision": {
+        "quote": "下一刀模型菜单做（样张 K6，用户 2026-11-12 已批）",
+        "date": "2026-11-12"
+      },
+      "assertions": ["board:ModeBar/model.menu"],
+      "implementedBy": "品牌图标 + 能力描述 + 变体并进菜单（tests/ux/model-menu-icons.walk.mjs，zh/en × 明/暗）"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "K1 · 参考那一行（图数最多）（样张 K1-max-count）",
+      "max": "Seedance 2.5 全能参考：图 30 + 视频 10 + 音频 10 = 50 格",
+      "source": "electron/shared/modelArchetypes 里 seedance-2.5 档案的参考槽上限",
+      "layout": "图折行，最多露 3 行多一点（max-h-40），再多在区内滚；行尾那句话在滚动区外、钉住不跟着滚",
+      "board": "ModeBar",
+      "element": "ref.tail.kind-count"
+    },
+    {
+      "where": "K2 · 行尾那句话（最长）（样张 K2-note-wraps-whole）",
+      "max": "「放了 50 张，已改成 全能参考」/「4 images added, switched to Reference」",
+      "source": "assetLibrary.refRow.switched 的中英文案 × 最大张数",
+      "layout": "整句不折（nowrap、不缩）；和图放得下一行就在行尾，放不下整句换到图下面一行、靠右",
+      "board": "ModeBar",
+      "element": "ref.tail.switched"
+    },
+    {
+      "where": "K3 · 模型放不下时的淡图（样张 K3-model-limit-max）",
+      "max": "30 张换到只收 2 张的可灵 4.0：28 张淡图",
+      "source": "可灵 4.0 档案的图生视频上限 + 参考行上限 30",
+      "layout": "淡图只变淡、不逐张写字；行尾一句「其余 28 张不会发」",
+      "board": "ModeBar",
+      "element": "ref.tile.not-sent"
+    },
+    {
+      "where": "K4 · 底栏（最窄 560 宽的生成框）（样张 K4-bar-longest）",
+      "max": "中文「Seedance 2.0 Fast + 全能参考 + 21:9 · 1080p · 15s」，英文「Seedance 2.0 Fast + First & last frame」",
+      "source": "NODE_COMPOSER_WIDTH = 560；最长模型名 / 方式名 / 参数值来自模型目录与 i18n",
+      "layout": "永远一行；让法顺序：① 参数那一格整值地退（比例 → 有声 → 清晰度 → 时长留到最后）→ ② 退到只剩时长还放不下，才让模型名末尾省略（title 写全名）；品牌图标 / 方式 / 右边四颗永远不缩；「变体」格已并进模型菜单、底栏不再有它（2026-11-12 协调拍板，依据原则第 4 条「名字和影响花钱的最后让」）",
+      "board": "ModeBar",
+      "element": "bar.params"
+    },
+    {
+      "where": "K5 · 方式菜单的说明（最长）（样张 K5-menu-longest-line）",
+      "max": "放满 50 个输入时的置灰原因（中文约 30 字、英文约 60 字母）",
+      "source": "modeMenuModel 的说明文案 × 最大输入数",
+      "layout": "菜单最宽 340；说明最多两行、不截断、折行不留单个字（text-wrap: balance）",
+      "board": "ModeBar",
+      "element": "mode.menu"
+    },
+    {
+      "where": "K6 · 模型菜单（行数最多 / 名字最长 / 描述最长 / 两家供应商并存）（样张 K6）",
+      "max": "默认显示 18 行视频模型（含变体各占一行）+ 默认收起的「更多」；最长名「Gemini Omni 1.2 Flash Ext」；最长描述三项（中文约 22 字、英文约 48 字母）；菜单里 ≥2 家供应商时非默认供应商的行带供应商名",
+      "source": "src/config/modelBoxDefaults.ts 的默认顺序 / 收起名单 + APIMart 目录行 + modelCapabilityLine 的最多 3 项",
+      "layout": "行高固定、名字与描述各单行省略（title 写全）；描述最多 3 项；超出默认行数的进「更多」；最后一行「隐藏模型 N」去设置页的模型顺序；供应商名只在 ≥2 家且该行不是默认家时出现（一条通用规则，组件里不写供应商名）",
+      "board": "ModeBar",
+      "element": "model.menu"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "MB-01",
+      "function": "参数面板「生成方式」分段（参考 / 首帧 / 首尾帧）",
+      "before": "参数面板顶部分段，没有文生视频",
+      "after": "bar.mode",
+      "landing": "drawn",
+      "afterNote": "挪到底栏方式格，多了文生视频"
+    },
+    {
+      "censusId": "MB-02",
+      "function": "「参考」旁 ⓘ 上限提示",
+      "before": "悬停才看到「此模型最多：…」",
+      "after": "mode.menu",
+      "landing": "drawn",
+      "afterNote": "并进方式菜单每行下面那句说明"
+    },
+    {
+      "censusId": "MB-03",
+      "function": "行尾歧义提示「要当首尾帧用？改成首尾帧 ×」",
+      "before": "参考方式放 1–2 张时行尾问一句",
+      "after": "bar.mode",
+      "landing": "drawn",
+      "afterNote": "删；方式就在底栏上，一眼能看到、一下能改"
+    },
+    {
+      "censusId": "MB-04",
+      "function": "首帧格、尾帧格、对调钮",
+      "before": "首尾帧方式下两格带标签",
+      "after": "ref.tiles",
+      "landing": "drawn",
+      "afterNote": "留，样子不变"
+    },
+    {
+      "censusId": "MB-05",
+      "function": "「未用到」淡格",
+      "before": "首尾帧方式下多出的参考淡显「未用到」",
+      "after": "ref.tile.not-sent",
+      "landing": "drawn",
+      "afterNote": "只剩模型放不下这一种，写「不会发」"
+    },
+    {
+      "censusId": "MB-06",
+      "function": "行尾「首尾帧用不到，切回参考还在」",
+      "before": "首尾帧方式下行尾小字",
+      "after": "ref.tail.switched",
+      "landing": "drawn",
+      "afterNote": "删，换成「放了 N 张，已改成全能参考」"
+    },
+    {
+      "censusId": "MB-07",
+      "function": "行尾「参考图 N 张」",
+      "before": "行尾报数",
+      "after": "ref.tail.count",
+      "landing": "drawn",
+      "afterNote": "留；图片节点加「· 按图改」（image.tail.edit）"
+    },
+    {
+      "censusId": "MB-08",
+      "function": "底栏「变体」一格",
+      "before": "模型格右边单独一颗",
+      "after": "model.menu",
+      "landing": "drawn",
+      "afterNote": "并进模型菜单，下一刀"
+    },
+    {
+      "censusId": "MB-09",
+      "function": "生成钮灰着时的悬停原因",
+      "before": "悬停说为什么不能发",
+      "after": "bar.send",
+      "landing": "not-drawn",
+      "afterNote": "留，样子不变；少了「方式要图却没图」这一种（现在选不出这种状态）"
+    },
+    {
+      "censusId": "MB-10",
+      "function": "空节点快捷入口「首帧生视频 · 首尾帧生视频 · 文字生视频」",
+      "before": "空节点上三个入口",
+      "after": "bar.mode",
+      "landing": "not-drawn",
+      "afterNote": "留，样子不变，叫法统一成「图生视频 · 首尾帧 · 文生视频」"
+    },
+    {
+      "censusId": "MB-11",
+      "function": "换模型时图跟着走",
+      "before": "换模型参考一张不丢",
+      "after": "ref.tiles",
+      "landing": "drawn",
+      "afterNote": "留；新模型没有原来的方式时按规则改到放得下的那种"
+    }
+  ],
+  "priorArt": [
+    {
+      "url": "https://www.liblib.tv",
+      "takeaway": "LibTV（登录实测 37 个视频模型、25 个图片模型）：底栏「模型｜方式｜参数」，方式是一格下拉，每个模型 2–8 种；放不下的置灰并报数；手选首尾帧后连到第 3 张自动换全能参考，删回不跳回，删光回文生；图片节点没有方式这一格；方式菜单顶上有小标题、图标成套",
+      "decisionImpact": "照做底栏三格、置灰、自动换、减少不跳回、图片节点无方式格、菜单小标题；没照搬：说明一直显示（不用悬停），置灰原因直接写在行里；不学它没图也能选图生视频"
+    },
+    {
+      "url": "https://kling.ai/quickstart/ai-video-start-end-frames",
+      "takeaway": "可灵：首尾帧是图生视频里的「Add End Frame」，图生视频带可选尾帧，不单列首尾帧",
+      "decisionImpact": "菜单只列模型真有的方式（F：可灵只有文生视频、图生视频两行）"
+    },
+    {
+      "url": "https://support.google.com/flow/answer/16353334",
+      "takeaway": "Google Flow：默认文字生成，要用帧得手选",
+      "decisionImpact": "手选保留，但只在放得下全部输入时生效"
+    },
+    {
+      "url": "https://docs.lumalabs.ai/docs/video-generation",
+      "takeaway": "Luma：文生 / 图生同一个端点，只看有没有 keyframes",
+      "decisionImpact": "发哪种由输入决定：没放输入就是文生视频，放了就不是"
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-approved-first-frame-aspect",
+  "problem_type": "Machine-derived inputs invalidate their own authorization.",
+  "symptom": "A square first frame lands but its video stops with generation_input_changed.",
+  "direct_cause": "The seed updates a video parameter while dispatch compares the video to the default captured before the first frame existed.",
+  "class_root": "The approval snapshot treats derived defaults as authored inputs and forgets the relationship to the approved run that supplies the default.",
+  "affected_population": [
+    "Creators approving a first frame and video together with a model supporting the new aspect."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+    "src/workbench/generationCanvas/store/canvasConnectDerivations.ts"
+  ],
+  "entry_points": [
+    "Storyboard handover",
+    "Batch confirmation",
+    "Single-node approval"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Canvas ownership, authorization and seeding are Nomi contracts.",
+  "invariants": [
+    "A video can consume the model-supported default produced by its approved first-frame run.",
+    "Explicit edits, other parameter changes and substituted results still invalidate the batch."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+    "tests": [
+      "src/workbench/generationCanvas/store/canvasConnectVideoAspect.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-20",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/productionHandOverShotsOp.ts",
+      "symbol": "captureApprovedGenerationInputs"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/productionHandOverShotsOp.ts",
+      "symbol": "captureApprovedGenerationInputs"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "captureApprovedGenerationInputs"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "captureApprovedGenerationInputs"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasConnectDerivations.ts",
+      "symbol": "seedTargetVideoAspect"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "connectedVideoAspectMeta"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasConnectDerivations.ts",
+      "symbol": "connectedVideoAspectMeta"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 7,
+    "why_not": "Handover carries and captures the verifier, batch preview and node execution capture their approvals, the canvas applies the seed and dispatch verifies the captured inputs."
+  },
+  "generality_proof": "Both storyboard and batch submissions replay the production aspect rule with the model, approvals and frame recorded for that project.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "captureApprovedGenerationInputs",
+      "responsibility": "Verify editable generation inputs for every approved wave."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasConnectDerivations.ts",
+      "symbol": "connectedVideoAspectMeta",
+      "responsibility": "Project the aspect default used by landing and verification."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/capability/productionHandOverShotsOp.ts",
+      "entry_point": "captureApprovedGenerationInputs",
+      "disposition": "enforced",
+      "evidence": "Storyboard handover captures and sends the shared verifier."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "entry_point": "captureApprovedGenerationInputs",
+      "disposition": "enforced",
+      "evidence": "The batch card captures this verifier at confirmation."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any approved wave whose result dimensions change the video default can reproduce the failure.",
+    "same_class_scan": [
+      "door-map captureApprovedGenerationInputs identified storyboard and batch capture.",
+      "Reviewed reseedChangedFirstFrames and videoAspectSeedPatch against canvas.video-aspect-default.json."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+    "invariant": "Only the approved run result contributes a derived aspect to the comparison.",
+    "failure_mode": "A token mismatch or substituted result prevents submission.",
+    "exception_policy": "none",
+    "strategy": "Replay the canvas default projection on frozen inputs with the verified result as its only new dependency.",
+    "artifacts": [
+      "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "src/workbench/generationCanvas/store/canvasConnectDerivations.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/store/canvasConnectVideoAspect.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/store/canvasConnectVideoAspect.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Replace the comparison at the existing dispatch boundary. All public callers still use their same entry points."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The application owns approvals, run identities and canvas defaults.",
+    "exit_criteria": []
+  },
+  "migration": "Existing explicit markers and missing markers retain their meanings. The verifier is recreated per approval.",
+  "residual_risks": [
+    "Unit coverage uses the canvas and a seeded catalog. Remote providers are outside that verification."
+  ]
+}

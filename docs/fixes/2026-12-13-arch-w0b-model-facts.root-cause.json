@@ -1,0 +1,290 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-arch-w0b-model-facts",
+  "problem_type": "hand-copied-upstream-model-facts-split-retirement-and-auth-availability-drift",
+  "symptom": "内置文本模型推理档位表从 pi-ai 手抄进 apimartTexts.ts，PI_OWNER 藏在测试文件里；内置模型退役清单分裂为 electron/shared/modelRetirement.ts 与 seedBuiltins.ts 两张表，后继 ID 缺少编译期校验且 textBrainResolver#unavailableReason 在模型已摘除时把启用供应商误报成 vendor_disabled；VendorAuthType 在 11 处重复声明且 onboardingAuth.ts 已漂移漏掉 query；tryModel.ts:173 绕过 deriveModelAvailability 直接判 apiKeysByVendor 导致免鉴权本地模型试跑被拒且无法区分停用/锁定/旧明文凭据。",
+  "direct_cause": "缺少从 @earendil-works/pi-ai 与 curated 种子自动生成模型事实的构建管线与门岗，缺少退役后继的现役内置模型编译期类型约束与按模态迁移门测，缺少 VendorAuthType 单一跨进程导出与编码期禁止重复字面量的 ESLint 规则，以及 tryModel.ts 直接读取裸 apiKeysByVendor 字段而非调用 catalogModelAvailability。",
+  "class_root": "上游模型能力事实、下架后继闭包、供应商认证枚举与模型可用性判定未在源头收成单一编译期/生成真源，使非法后继、手抄档位表、认证枚举漂移与试跑可用性分叉得以通过编译与评审。",
+  "affected_population": [
+    "在 Agent 面板使用内置文本模型切换推理档位的所有桌面创作者",
+    "从旧版本目录升级且保存了已下架文本或媒体模型偏好的老用户",
+    "接入或试跑自定义 / 免鉴权本地模型与 query 鉴权供应商的创作者与 MCP 宿主"
+  ],
+  "scope_paths": [
+    "electron/catalog/piOwnerMap.json",
+    "electron/shared/modelFacts.generated.ts",
+    "electron/shared/activeBuiltinCatalog.generated.ts",
+    "electron/shared/modelRetirement.ts",
+    "electron/shared/catalog/vendorAuth.ts",
+    "electron/shared/contracts/modelAccessCapabilities.ts",
+    "electron/shared/agentLane/laneContracts.ts",
+    "electron/shared/agentLane/laneModelConfig.ts",
+    "electron/agentLane/laneModelProvider.mts",
+    "electron/ai/textBrainResolver.ts",
+    "electron/ai/onboarding/catalogReconciliation.ts",
+    "electron/ai/onboarding/onboardingIpc.ts",
+    "electron/catalog/apimartTexts.ts",
+    "electron/catalog/builtinOwnedFields.ts",
+    "electron/catalog/modelDeclaration.ts",
+    "electron/catalog/seedBuiltins.ts",
+    "electron/catalog/types.ts",
+    "electron/catalog/validateCandidateCredential.ts",
+    "electron/capabilityCore/modelOnboarding/tryModel.ts",
+    "electron/integrationCertification/credentialElicitationRuntime.ts",
+    "electron/integrationCertification/httpConnector.ts",
+    "electron/integrationCertification/httpModelDiscovery.ts",
+    "electron/integrationCertification/integrationSession.ts",
+    "electron/providerAdapter/existingConnection.ts",
+    "electron/providerAdapter/ipc.ts",
+    "electron/providerAdapter/liveHarness.ts",
+    "electron/providerAdapter/types.ts",
+    "electron/providerAdapter/validator.ts",
+    "src/api/desktopClient.ts",
+    "src/desktop/onboardingBridgeTypes.ts",
+    "src/ui/onboarding/onboardingAuth.ts",
+    "src/workbench/api/modelCatalogApi.ts",
+    "src/devlab/designLab/v4/states/02-composer.tsx",
+    "scripts/gen-model-facts.mjs",
+    "scripts/eslint-rules/model-facts-single-source.mjs",
+    "scripts/model-status-one-home.mjs",
+    "scripts/pre-push-contracts.mjs",
+    "eslint.config.mjs",
+    "package.json",
+    "docs/engineering/concept-owners/catalog.model-availability.json"
+  ],
+  "entry_points": [
+    "scripts/gen-model-facts.mjs#generateModelFactsSource",
+    "electron/shared/modelFacts.generated.ts#UPSTREAM_TEXT_MODEL_FACTS",
+    "electron/shared/modelFacts.generated.ts#declaredTextModelMeta",
+    "electron/shared/modelRetirement.ts#RETIRED_MODELS",
+    "electron/shared/modelRetirement.ts#retiredModelFor",
+    "electron/ai/textBrainResolver.ts#selectTextModelCandidates",
+    "electron/shared/catalog/vendorAuth.ts#normalizeVendorAuthType",
+    "electron/capabilityCore/modelOnboarding/tryModel.ts#tryModel"
+  ],
+  "external_sources": [
+    {
+      "kind": "source-code",
+      "url": "https://github.com/earendil-works/pi",
+      "checked_at": "2026-12-13",
+      "purpose": "核对 @earendil-works/pi-ai@1.10.0 导出的 MODEL_THINKING_LEVELS、THINKING_LEVELS、MODEL_INPUT_MODALITIES、getSupportedThinkingLevels 与 providers/data/*.json 出品方表，作为 modelFacts.generated.ts 的上游生成真源。"
+    }
+  ],
+  "invariants": [
+    "electron/shared/modelFacts.generated.ts 由 scripts/gen-model-facts.mjs 从 @earendil-works/pi-ai@1.10.0、electron/catalog/piOwnerMap.json（含必填实测证据的 relayOverrides）及 applyBuiltinSeeds 确定性生成，check:model-facts 接入 gates:contracts 与推送前门岗；ESLint 禁止非生成生产文件手写 thinkingLevelMap 对象或重复思考档位数组。",
+    "所有内置退役模型（含 prune 与 keep_unlisted 两档处置）统一声明在 electron/shared/modelRetirement.ts 的唯一 RETIRED_MODELS 表中，TypeScript 编译期强制每条目的 successor 必须为现役同类内置模型或显式 null；文本与媒体下架迁移覆盖后继可用、后继停用/无 Key、无后继三态，textBrainResolver#unavailableReason 不再把已摘除模型谎报成 vendor_disabled。",
+    "VendorAuthType 唯一字面量真源保留在 electron/shared/contracts/modelAccessCapabilities.ts 并由 electron/shared/catalog/vendorAuth.ts 统一转出及提供规范化/默认助手，electron/ 与 src/ 零重复声明（修复 onboardingAuth.ts 漏 query）；tryModel 统一经 catalogModelAvailability（deriveModelAvailability）判定可用性并纳入 model-status-one-home 普查守卫。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/modelFacts.generated.ts",
+    "tests": [
+      "scripts/gen-model-facts.node-test.mjs",
+      "scripts/eslint-rules/model-facts-single-source.node-test.mjs",
+      "electron/catalog/piReasoningParity.test.ts",
+      "electron/catalog/modelRetirement.test.ts",
+      "electron/ai/textBrainResolver.test.ts",
+      "src/workbench/settings/retiredMediaModelMigration.test.tsx",
+      "electron/shared/catalog/vendorAuth.test.ts",
+      "electron/capabilityCore/modelOnboarding/tryModelAvailability.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-10",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/ai/textBrainResolver.ts",
+      "symbol": "retiredModelFor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/assistantModelIdentity.ts",
+      "symbol": "retiredModelFor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/retiredModelChip.ts",
+      "symbol": "retiredModelFor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/sameCapabilityAlternative.ts",
+      "symbol": "retiredModelFor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/settings/DefaultGenerationModelsSection.tsx",
+      "symbol": "retiredModelFor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/catalogModelAvailability.ts",
+      "symbol": "deriveModelAvailability"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "catalogModelAvailability"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/contracts/modelAccessCapabilities.ts",
+      "symbol": "VENDOR_AUTH_TYPES"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/catalog/vendorAuth.ts",
+      "symbol": "VENDOR_AUTH_TYPES"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneContracts.ts",
+      "symbol": "GENERATED_THINKING_LEVELS"
+    }
+  ],
+  "door_reduction": {
+    "before": 24,
+    "after": 10,
+    "why_not": "已物理删除 seedBuiltins.ts 的第二张退役表（RETIRED_APIMART_TEXT_MODEL_KEYS）、apimartTexts.ts 的手抄 ASTRA_SOL_META、tryModel.ts 的独立 apiKeysByVendor 判据以及 11 处重复 VendorAuthType 字面量声明；保留的 10 扇门分别为单一退役表在文本/助手/画布芯片/失败卡/默认设置五个正交消费面的读入口、单一可用性主绑定与 tryModel 消费口、单一认证枚举真源及其共享门面、以及单一生成思考档位在 lane 契约层的导出，职责正交不可再合并。"
+  },
+  "generality_proof": "经全仓 git grep 与 door-map 核对：全部内置文本模型推理事实与思考档位统一生成自 electron/shared/modelFacts.generated.ts（check:model-facts 守漂移、ESLint 禁手写）；全部退役内置模型统一收进 electron/shared/modelRetirement.ts 并由生成现役表在 tsc 编译期约束后继；全部认证枚举与规范化统一收敛至 electron/shared/catalog/vendorAuth.ts（唯一字面量在 modelAccessCapabilities.ts，ESLint 禁外部重复）；tryModel 统一经 catalogModelAvailability 走 deriveModelAvailability。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/modelFacts.generated.ts",
+      "symbol": "UPSTREAM_TEXT_MODEL_FACTS",
+      "responsibility": "由 scripts/gen-model-facts.mjs 从 @earendil-works/pi-ai、piOwnerMap.json 与 applyBuiltinSeeds 确定性生成的唯一模型事实、思考档位与现役内置模型类型真源。"
+    },
+    {
+      "path": "electron/shared/modelRetirement.ts",
+      "symbol": "RETIRED_MODELS",
+      "responsibility": "唯一内置模型下架与后继登记表（覆盖 prune 与 keep_unlisted），在 TypeScript 编译期强制每条后继指向现役同类内置模型或显式 null。"
+    },
+    {
+      "path": "electron/shared/catalog/vendorAuth.ts",
+      "symbol": "normalizeVendorAuthType",
+      "responsibility": "跨 electron/ 与 src/ 的唯一 VendorAuthType 导出与规范化/默认鉴权边界（复用 modelAccessCapabilities.ts 的唯一 VENDOR_AUTH_TYPES 真源）。"
+    },
+    {
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "tryModel",
+      "responsibility": "模型试跑前经 catalogModelAvailability（deriveModelAvailability）统一判定供应商、模型、发布资格与凭据可用性，不再维护第二套 apiKeysByVendor 判据。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/catalog/apimartTexts.ts",
+      "entry_point": "APIMART_TEXT_MODELS",
+      "disposition": "enforced",
+      "evidence": "删除手写 ASTRA_SOL_META，改用 declaredTextModelMeta 从 modelFacts.generated.ts 读取生成事实。"
+    },
+    {
+      "path": "electron/shared/agentLane/laneContracts.ts",
+      "entry_point": "LANE_THINKING_LEVELS",
+      "disposition": "enforced",
+      "evidence": "删除手抄 7 档思考字面量数组，直接复用 GENERATED_THINKING_LEVELS 与 ThinkingLevel。"
+    },
+    {
+      "path": "electron/catalog/seedBuiltins.ts",
+      "entry_point": "applyBuiltinSeeds",
+      "disposition": "enforced",
+      "evidence": "删除 RETIRED_APIMART_TEXT_MODEL_KEYS，统一从 RETIRED_MODELS 按 disposition（prune vs keep_unlisted）执行退役迁移。"
+    },
+    {
+      "path": "electron/ai/textBrainResolver.ts",
+      "entry_point": "unavailableReason",
+      "disposition": "enforced",
+      "evidence": "修复缺失已摘除模型时误报 vendor_disabled 的缺陷，改为如实沿注册后继报告真实不可用原因或 model_missing。"
+    },
+    {
+      "path": "src/ui/onboarding/onboardingAuth.ts",
+      "entry_point": "OnboardingAuth",
+      "disposition": "enforced",
+      "evidence": "改用统一 VendorAuthType 恢复缺失的 query 认证类型，消除 11 处副本中最先发生的漂移。"
+    },
+    {
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "entry_point": "tryModel",
+      "disposition": "enforced",
+      "evidence": "用 catalogModelAvailability 替代裸 !catalog.apiKeysByVendor[vendorKey]?.apiKey 检查，免鉴权本地模型可正常试跑，其余不可用状态返回精确指引。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "entry_point": "readAuthenticatedDiscountedPrice",
+      "disposition": "not-affected",
+      "evidence": "保留 #1905 的 /api/pricing/model 规格投影边界不变，不以生成端 archetype 覆盖定价查询参数。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每当上游 @earendil-works/pi-ai 升级、新增或下架内置模型、扩展供应商认证方式或接入新试跑入口时，手抄档位表、分裂退役表、重复认证联合与旁路凭据判定都会再次漂移（200-PR 复盘已实证 14 个 G 类返工 PR）。",
+    "same_class_scan": [
+      "git grep 'thinkingLevelMap|LANE_THINKING_LEVELS' -- electron src：所有生产声明与 lane 契约均已收口至 modelFacts.generated.ts。",
+      "git grep 'RETIRED_APIMART_TEXT_MODEL_KEYS|RETIRED_MODELS|retiredModelFor' -- electron src：分裂退役表已删除，全部 8 处生产消费者读唯一 RETIRED_MODELS。",
+      "git grep 'x-api-key' -- electron src：全部 11 处重复 VendorAuthType 联合/数组/分支已收敛至 electron/shared/catalog/vendorAuth.ts（真源在 modelAccessCapabilities.ts）。",
+      "git grep 'apiKeysByVendor' -- electron/capabilityCore/modelOnboarding/：tryModel.ts 已改为经 catalogModelAvailability 走唯一可用性主人 deriveModelAvailability。"
+    ]
+  },
+  "prevention": {
+    "kind": "type-system",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "electron/shared/modelFacts.generated.ts",
+    "invariant": "上游文本模型事实与现役内置模型类型表由脚本确定性生成并由 check:model-facts 门岗守卫，退役后继在 TypeScript 编译期被 ActiveBuiltinModelRefForKind<K> | null 锁死，ESLint 规则 model-facts-single-source 禁止生产源码手写 thinkingLevelMap / 思考档位数组 / 重复 VendorAuthType，tryModel 接入 model-status-one-home 单一可用性守卫。",
+    "failure_mode": "手改生成文件或升级 pi-ai 未重生成时 check:model-facts 报红；退役后继指向不存在/已退役/跨类模型或省略 successor 时 tsc 编译报错；手写 thinkingLevelMap 或重复 VendorAuthType 时 ESLint 报红；tryModel 绕过 deriveModelAvailability 时 model-status-one-home 报红。",
+    "exception_policy": "none",
+    "strategy": "以代码生成 + 判别联合类型 + 单一共享边界 + 模块化 ESLint AST 规则在源头消灭四类漂移路径，并同提交删除全部旧副本。",
+    "artifacts": [
+      "electron/catalog/piOwnerMap.json",
+      "electron/shared/modelFacts.generated.ts",
+      "electron/shared/activeBuiltinCatalog.generated.ts",
+      "electron/shared/modelRetirement.ts",
+      "electron/shared/catalog/vendorAuth.ts",
+      "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "scripts/gen-model-facts.mjs",
+      "scripts/eslint-rules/model-facts-single-source.mjs",
+      "scripts/model-status-one-home.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/gen-model-facts.node-test.mjs",
+    "scripts/eslint-rules/model-facts-single-source.node-test.mjs",
+    "electron/catalog/piReasoningParity.test.ts",
+    "electron/catalog/modelRetirement.test.ts",
+    "electron/ai/textBrainResolver.test.ts",
+    "src/workbench/settings/retiredMediaModelMigration.test.tsx",
+    "electron/shared/catalog/vendorAuth.test.ts",
+    "electron/capabilityCore/modelOnboarding/tryModelAvailability.test.ts",
+    "src/ui/onboarding/onboardingAuth.test.ts"
+  ],
+  "class_regression_tests": [
+    "scripts/gen-model-facts.node-test.mjs",
+    "scripts/eslint-rules/model-facts-single-source.node-test.mjs",
+    "electron/catalog/piReasoningParity.test.ts",
+    "electron/catalog/modelRetirement.test.ts",
+    "electron/ai/textBrainResolver.test.ts",
+    "src/workbench/settings/retiredMediaModelMigration.test.tsx",
+    "electron/shared/catalog/vendorAuth.test.ts",
+    "electron/capabilityCore/modelOnboarding/tryModelAvailability.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/catalog/apimartTexts.ts",
+      "electron/catalog/seedBuiltins.ts",
+      "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "src/ui/onboarding/onboardingAuth.ts"
+    ],
+    "rationale": "同提交物理删除 apimartTexts.ts 的手写 ASTRA_SOL_META、seedBuiltins.ts 的第二张退役表 RETIRED_APIMART_TEXT_MODEL_KEYS、tryModel.ts 的独立 apiKeysByVendor 检查以及 11 处重复 VendorAuthType 声明（含 onboardingAuth.ts 漂移副本）。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "@earendil-works/pi-ai 已在 #1901 升至 1.10.0 并合入 origin/main，本次仅消费已装版本的公开 schema 与 provider 数据文件生成静态事实，不新增或升级第三方依赖。",
+    "exit_criteria": []
+  },
+  "migration": "持久化格式零变更：RETIRED_MODELS 中 3 条历史 APIMart 文本退役模型沿用 disposition: keep_unlisted（老装机仍仅落 unlisted: true + legacy 旁注，保留用户启用态）；其余 11 条沿用 disposition: prune（摘行与 seed- 路由，不动用户自建路由）；已下架文本偏好在后继可用时落到后继，不可用时报告真实原因。",
+  "residual_risks": [
+    "未验证：尚未做付费低/高对照的 16 行内置对话模型本次仍保持 declareReasoning: false，待后续按 2026-12-05 设计卡第 2 步逐行实测后开启。",
+    "未验证：Windows 平台运行与真付费端到端未在本切片重跑（不涉及平台路径逻辑变更与新收费入口）。"
+  ]
+}

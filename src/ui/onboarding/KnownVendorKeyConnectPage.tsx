@@ -1,0 +1,240 @@
+import React, { type JSX } from 'react'
+import { IconCheck, IconExternalLink } from '@tabler/icons-react'
+import { useTranslation } from 'react-i18next'
+
+import type { KnownVendor } from '../../config/knownVendors'
+import { DesignButton, VendorLogoImage } from '../../design'
+import { getDesktopBridge } from '../../desktop/bridge'
+import { cn } from '../../utils/cn'
+import { ModelChipGroups, type ChipModel } from './ModelChipGroups'
+import { groupModelsByKind } from './modelChipGrouping'
+import { ModelSettingsPageSurface } from './ModelSettingsPageSurface'
+import { VendorBaseUrlField } from './VendorBaseUrlField'
+import { KnownVendorCredentialForm } from './KnownVendorCredentialForm'
+import { resolveCredentialStored } from './credentialPresentation'
+
+type Props = {
+  directory: KnownVendor
+  vendorName: string
+  /** 这家现在的接口地址。填 key 之前就要能改：主域被墙的用户得先换线路，key 才验得出去（2026-09-29）。 */
+  baseUrl?: string
+  /**
+   * 这家**已经预置好**的模型清单（含请求适配），未接入时也是真数据——
+   * 页面必须把它摊开给用户看，而不是只报一个数字（2026-09-14 修：此前只传 `.length`，
+   * 于是「已有预置地址、模型和请求适配」这句话在界面上从来没有对应的列表）。
+   */
+  models: readonly ChipModel[]
+  /**
+   * 该供应商已有保存的 key。传 true 时跳过 key 录入步骤，直接显示「已保存」——
+   * 避免用户在 availableKnown 点击卡片后看到一个要他重填 key 的表单。
+   */
+  hasApiKey?: boolean
+  /** Persisted material for display; unlike hasApiKey this does not imply usable or enabled. */
+  credentialMaterialSaved?: boolean
+  /**
+   * 该供应商的预置模型**此刻**已经在可用列表里（凭据 enabled → vendor 未被 de-publish，
+   * 见 electron/catalog/credentialPublication.ts：凭据停用必然连带 vendor 停用，
+   * 故「vendor.enabled && hasApiKey」就是「模型已发布」的同一个判据，不是第二份真相）。
+   * 有 key、有请求格式、没手动关就到这个状态（D-1117-delete-verification：没有「验证」这一步）。
+   */
+  curatedModelsPublished?: boolean
+  onBack: () => void
+  onSaved: () => void
+}
+
+export function KnownVendorKeyConnectPage(props: Props): JSX.Element {
+  return <VendorConnection key={props.directory.vendorKey} {...props} />
+}
+
+function VendorConnection({
+  directory,
+  vendorName,
+  baseUrl = '',
+  models,
+  hasApiKey = false,
+  credentialMaterialSaved = false,
+  curatedModelsPublished = false,
+  onBack,
+  onSaved,
+}: Props): JSX.Element {
+  const { t } = useTranslation()
+  // 数字和列表同源：都从这一份 models 派生，不再各传各的（数字真、列表空正是老 bug 的形状）。
+  const modelCount = models.length
+  const kindGroups = React.useMemo(() => groupModelsByKind([...models]), [models])
+  const [allGroupsOpen, setAllGroupsOpen] = React.useState(false)
+  // 默认只摊开第一组（多数供应商第一组就是他家主力 kind），其余收在一次点击后面——
+  // 33 个 chip 一次全铺会把下面的 Key 输入框挤出首屏。
+  const visibleModels = allGroupsOpen ? [...models] : [...(kindGroups[0]?.models ?? [])]
+  const hiddenModelCount = modelCount - visibleModels.length
+  const formId = React.useId()
+  const [busy, setBusy] = React.useState(false)
+  // 「存没存」只问存储事实（props = 目录里的凭据；savedHere = 本页刚存成的，等目录刷新）；
+  // 「更换密钥」只是视图模式，不是存储事实——替换被拒后旧 key 仍在，提示不能跟着表单走。
+  const [savedHere, setSavedHere] = React.useState(false)
+  const [replacing, setReplacing] = React.useState(false)
+  const stored = resolveCredentialStored({ credentialMaterialSaved, hasApiKey, savedHere })
+  const saved = stored && !replacing
+  const [error, setError] = React.useState('')
+  // 保存只做一件事：存 key。明确 401 / 403 的 key 主进程不存、旧 key 留着（错误从 catch 出来）；
+  // 其余一律存下，模型有请求格式就能用（D-1117-delete-verification）。
+  const savedCopy = curatedModelsPublished
+    ? { titleKey: 'onboardingProviders.keyOnly.publishedTitle', hintKey: 'onboardingProviders.keyOnly.publishedHint' } as const
+    : { titleKey: 'onboardingProviders.keyOnly.savedTitle', hintKey: 'onboardingProviders.keyOnly.savedHint' } as const
+
+  const save = React.useCallback(async (apiKey: string) => {
+    const catalog = getDesktopBridge()?.modelCatalog
+    if (!catalog) {
+      setError(t('onboardingProviders.keyOnly.unavailable'))
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await catalog.upsertVendorApiKey(directory.vendorKey, { apiKey, enabled: false })
+      setSavedHere(true)
+      setReplacing(false)
+      onSaved()
+    } catch (reason) {
+      setError(t('onboardingProviders.keyOnly.saveFailed', {
+        message: reason instanceof Error ? reason.message : String(reason),
+      }))
+    } finally {
+      setBusy(false)
+    }
+  }, [directory.vendorKey, onSaved, t])
+
+  const openRegistration = React.useCallback(() => {
+    if (directory.promo) window.open(directory.promo.url, '_blank', 'noopener')
+  }, [directory.promo])
+
+  return (
+    <ModelSettingsPageSurface
+      page="platformConnect"
+      title={(
+        <div className="min-w-0">
+          <h2 className="truncate text-body font-semibold text-nomi-ink">
+            {t('onboardingProviders.keyOnly.title', { name: vendorName })}
+          </h2>
+          <p className="truncate text-micro text-nomi-ink-40">{directory.credentialFields ? directory.tagline : t('onboardingProviders.keyOnly.subtitle')}</p>
+        </div>
+      )}
+      backLabel={t('common.back')}
+      onBack={onBack}
+    >
+      <div className="mx-auto w-full max-w-[520px]" data-key-only-vendor={directory.vendorKey}>
+        <div className="flex items-center gap-3 py-1">
+          <span className={cn(
+            'grid size-10 shrink-0 place-items-center overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-paper',
+            !directory.logo && 'bg-nomi-ink-05 text-caption font-semibold text-nomi-ink-60',
+          )}>
+            {directory.logo ? <VendorLogoImage src={directory.logo} className="size-full" /> : directory.glyph}
+          </span>
+          <div className="min-w-0">
+            <div className="text-body-sm font-semibold text-nomi-ink">{vendorName}</div>
+            <div className="mt-1 text-caption leading-relaxed text-nomi-ink-40">
+              {modelCount > 0
+                ? t('onboardingProviders.keyOnly.catalogManaged', { count: modelCount })
+                : t('onboardingProviders.keyOnly.catalogManagedNoModels')}
+            </div>
+          </div>
+        </div>
+
+        {modelCount > 0 ? (
+          <div className="mt-4 flex flex-col gap-3" data-key-only-models>
+            <ModelChipGroups models={visibleModels} connected={false} />
+            {/* 只给「展开」不给「收起」：摊开之后再收回去对用户没有价值，而 ModelChipGroups 自己
+                还有一条「更多」（放出旧目录模型）——两条纯文字链堆在一起只会互相打架。 */}
+            {!allGroupsOpen && hiddenModelCount > 0 ? (
+              <button
+                type="button"
+                data-key-only-models-toggle
+                onClick={() => setAllGroupsOpen(true)}
+                className="self-start text-caption text-nomi-ink-60 hover:text-nomi-accent"
+              >
+                {t('onboardingProviders.keyOnly.showAllModels')}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="mt-5" data-platform-key-only>
+          {/* 地址行与已接入卡片共用同一份实现（VendorBaseUrlField），存法也是同一个入口。 */}
+          {baseUrl ? (
+            <div className="mb-4">
+              <VendorBaseUrlField vendorKey={directory.vendorKey} vendorName={vendorName} baseUrl={baseUrl} disabled={busy} onSaved={onSaved} />
+            </div>
+          ) : null}
+          <KnownVendorCredentialForm
+            key={saved ? 'stored' : 'draft'}
+            id={formId}
+            layout="page"
+            directory={directory}
+            vendorName={vendorName}
+            locked={saved}
+            busy={busy}
+            onSave={save}
+            saveError={error}
+            onEdit={() => setError('')}
+          />
+          {/* 「这台机器上到底存没存住这把 key」——**从 `saved` 派生**，不是给失败态另写一条文案分支
+              （2026-09-17，W-17）。失败时用户读到的是一句错误话，而界面上没有任何地方回答
+              他真正在问的那件事：那把 key 进去了没有。 */}
+          <p className="mt-1 text-caption text-nomi-ink-40" data-vendor-key-stored={stored ? 'yes' : 'no'}>
+            {t(stored ? 'onboardingProviders.keyOnly.storedYes' : 'onboardingProviders.keyOnly.storedNo', { name: vendorName })}
+          </p>
+          <p className="mt-3 text-caption leading-relaxed text-nomi-ink-40">
+            {directory.credentialHint ?? t('onboardingProviders.keyOnly.managedHint')}
+          </p>
+          {directory.promo ? (
+            <button
+              type="button"
+              onClick={openRegistration}
+              className="mt-2 inline-flex items-center gap-1 text-caption text-nomi-ink-60 hover:text-nomi-accent"
+            >
+              {directory.promo.ctaLabel}
+              <IconExternalLink size={13} stroke={1.7} aria-hidden="true" />
+            </button>
+          ) : null}
+          {!saved ? (
+            <div className="mt-5">
+              <div className="flex flex-wrap justify-end gap-2">
+                <DesignButton variant="light" onClick={onBack}>{t('common.back')}</DesignButton>
+                <DesignButton variant="filled" loading={busy} type="submit" form={formId}>
+                  {t('onboardingProviders.keyOnly.save')}
+                </DesignButton>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {saved ? (
+          <div className="mt-5" data-key-only-success role="status">
+            <div className="flex items-start gap-3 rounded-nomi-sm bg-nomi-ink-05 p-3">
+              <span className="grid size-7 shrink-0 place-items-center rounded-nomi-sm bg-nomi-accent-soft text-nomi-accent">
+                <IconCheck size={16} stroke={2} aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-body-sm font-semibold text-nomi-ink">
+                  {t(savedCopy.titleKey, { name: vendorName })}
+                </div>
+                <p className="mt-1 text-caption leading-relaxed text-nomi-ink-60">
+                  {t(savedCopy.hintKey, { count: modelCount })}
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-2">
+              {/* 已有 key 的情况提供「更换密钥」出口，让用户不被困在此页 */}
+              <button
+                type="button"
+                onClick={() => setReplacing(true)}
+                className="text-caption text-nomi-ink-40 hover:text-nomi-ink-60"
+              >
+                {t('onboardingProviders.keyOnly.replaceKey')}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </ModelSettingsPageSurface>
+  )
+}

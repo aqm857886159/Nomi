@@ -1,0 +1,693 @@
+import crypto from "node:crypto";
+import type { CompilerLanguageModel } from "./compiler";
+import type { OperationLedger } from "../integrationCertification/operationLedger";
+import type { PromotionJournal } from "../integrationCertification/promotionJournal";
+import {
+  AdapterPromotionRecoveryRequiredError,
+  AdapterReconciliationRequiredError,
+  ProviderAdapterCertificationCoordinator,
+  type CertificationStartCheckpoint,
+} from "../integrationCertification/providerAdapterCoordinator";
+import { certificationModeOperationKey } from "../integrationCertification/modeIdentity";
+import { resolveHostVendorKey } from "../catalog/connectionVendorKey";
+import type { BillingModelKind, Model, Vendor } from "../catalog/types";
+import { AdapterNeedsAiError, compileProviderAdapter } from "./compiler";
+import type { DiscoveredDocs } from "./docsDiscovery";
+import { resolveProviderDocs } from "./providedDocs";
+import {
+  connectionFingerprint,
+  isTerminalAdapterStage,
+  ProviderAdapterStore,
+  recoverableAdapterRuns,
+} from "./store";
+import type {
+  AdapterAuthType,
+  ProviderAdapterCertificationInput,
+  ProviderAdapterCompilation,
+  ProviderAdapterCompileFailure,
+  ProviderAdapterDraft,
+  ProviderAdapterRegisterInput,
+  ProviderAdapterRegistration,
+  ProviderAdapterRun,
+} from "./types";
+import { verifyAdapterMode, type AdapterVerificationResult } from "./verifier";
+import { redactAdapterSecrets } from "./redaction";
+import { defaultCatalog, type LoadedConnection, type ProviderAdapterCatalogPort } from "./serviceCatalog";
+import {
+  AdapterWaitError,
+  awaitAdapterStep,
+  deadlineExpired,
+  deadlineFrom,
+  PROVIDER_ADAPTER_BATCH_TIMEOUT_MS,
+} from "./serviceLifecycle";
+import {
+  compileErrorBanner,
+  completedModelCount,
+} from "./serviceFallback";
+import { discoverAndCompileMediaModels, prepareRunCompilation } from "./serviceCompilation";
+import { normalizeProviderAdapterInput, registerProviderConnection } from "./registration";
+import {
+  activeRunsSupersededBy,
+  adapterRunLineageRoot,
+  buildTerminalFailureRun,
+  latestRunInLineage,
+  planAdapterPromotionFinal,
+  staleAdapterRun,
+  type ModeResultWithModel,
+} from "./serviceRunLifecycle";
+import { defaultResolveLanguageModels } from "./serviceLanguageModels";
+import {
+  createTerminalMachinery,
+  neverThrows,
+  writeAdapterTerminalFailure,
+  type TerminalReaper,
+  type TerminalWriteGuarantee,
+} from "./terminalGuarantee";
+import { logError } from "../logging/logger";
+import {
+  initialVerificationState,
+  modeResultFromVerification,
+  persistedModeResult,
+} from "./serviceVerificationResults";
+
+export { adapterModelMetadataForPromotion } from "./promotionMeta";
+export { prioritizeCompilerCandidates } from "./compilerCandidatePriority";
+export { defaultCatalog } from "./serviceCatalog";
+export type { ProviderAdapterCatalogPort } from "./serviceCatalog";
+
+export type ProviderAdapterStartInput = ProviderAdapterCertificationInput;
+export type { ProviderAdapterRegisterInput, ProviderAdapterRegistration } from "./types";
+
+export type ProviderAdapterServiceDependencies = {
+  catalog: ProviderAdapterCatalogPort;
+  schedule?: (runId: string) => void;
+  discover: (input: { baseUrl: string; modelKeys: readonly string[]; providedDocs?: string; proxyUrl?: string; signal?: AbortSignal }) => Promise<DiscoveredDocs>;
+  resolveLanguageModels: (connection: LoadedConnection) => readonly CompilerLanguageModel[];
+  compile: (input: {
+    languageModels: readonly CompilerLanguageModel[];
+    providerBaseUrl: string;
+    authType: AdapterAuthType;
+    selectedModels: Array<{ modelKey: string; label: string; kind: BillingModelKind }>;
+    docs: DiscoveredDocs["sources"];
+    signal?: AbortSignal;
+  }) => Promise<ProviderAdapterCompilation>;
+  /**
+   * 一条模式的格式完整性检查（零网络）。凭据自检随 D-1117-delete-verification 删了。
+   * 2026-09-11：**自动修复（repair）整族删了**——它存在的唯一理由是「付费验证失败了再花钱试一次」，
+   * 而付费验证本身已经不在了。修不动的说明卡如实回报，由驱动 Agent 拿真实错误重新 propose。
+   */
+  verify: (input: {
+    vendor: Vendor;
+    model: Model;
+    apiKey: string;
+    mode: ProviderAdapterDraft["models"][number]["modes"][number];
+    signal?: AbortSignal;
+  }) => Promise<AdapterVerificationResult>;
+  operationLedger?: OperationLedger;
+  promotionJournal?: PromotionJournal;
+  now: () => string;
+  id: () => string;
+  batchTimeoutMs?: number;
+  discoverTimeoutMs?: number;
+  compileTimeoutMs?: number;
+  verifyTimeoutMs?: number;
+  canonicalStartWaitMs?: number;
+  certificationCheckpoint?: (checkpoint: CertificationStartCheckpoint) => void | Promise<void>;
+  terminalWriteBackoffMs?: readonly number[]; // 以下四项只给测试注入
+  terminalWriteTimer?: (callback: () => void, ms: number) => unknown;
+  reaperIntervalMs?: number;
+  terminalErrorJournalPath?: string;
+};
+
+const defaultDependencies: ProviderAdapterServiceDependencies = {
+  catalog: defaultCatalog,
+  discover: (input) => resolveProviderDocs(input),
+  resolveLanguageModels: defaultResolveLanguageModels,
+  compile: (input) => compileProviderAdapter(input),
+  verify: (input) => verifyAdapterMode(input),
+  now: () => new Date().toISOString(),
+  id: () => `adapter-run-${crypto.randomUUID()}`,
+  batchTimeoutMs: PROVIDER_ADAPTER_BATCH_TIMEOUT_MS,
+  discoverTimeoutMs: 45_000,
+  compileTimeoutMs: 120_000,
+  verifyTimeoutMs: 30_000,
+};
+
+export class ProviderAdapterService {
+  private readonly dependencies: ProviderAdapterServiceDependencies;
+  private readonly active = new Map<string, Promise<void>>();
+  private readonly controllers = new Map<string, AbortController>();
+  private readonly certification: ProviderAdapterCertificationCoordinator;
+  /** 终态保证 + deadline 看门狗；不变量说明见 terminalGuarantee.ts 顶部。 */
+  private readonly terminal: TerminalWriteGuarantee;
+  private readonly reaper: TerminalReaper;
+
+  constructor(
+    private readonly store = new ProviderAdapterStore(),
+    dependencies: Partial<ProviderAdapterServiceDependencies> = {},
+  ) {
+    this.dependencies = { ...defaultDependencies, ...dependencies };
+    this.certification = new ProviderAdapterCertificationCoordinator(
+      this.store,
+      this.dependencies.catalog,
+      this.dependencies.now,
+      {
+        operationLedger: dependencies.operationLedger,
+        promotionJournal: dependencies.promotionJournal,
+        canonicalStartWaitMs: dependencies.canonicalStartWaitMs,
+      },
+    );
+    const machinery = createTerminalMachinery({
+      write: (runId, stage, message) => { writeAdapterTerminalFailure({ store: this.store, id: runId, stage, message, redact: redactAdapterSecrets,
+        catalogFail: (run) => this.dependencies.catalog.fail(run), now: this.dependencies.now, buildRun: (input) => buildTerminalFailureRun(input as Parameters<typeof buildTerminalFailureRun>[0]) }); },
+      read: (runId) => this.store.getRun(runId),
+      activeRuns: () => this.store.listRuns({ activeOnly: true, limit: 200 }),
+      forceTimeout: (runId, message) => { this.finishTerminal(runId, "timed_out", message); },
+      now: this.dependencies.now,
+      abort: (runId) => this.controllers.get(runId)?.abort(),
+      log: (entry) => neverThrows(() => logError("onboarding", "adapter-terminal-write-abandoned", new Error(entry.writeError), { runId: entry.runId, stage: entry.stage })),
+      options: this.dependencies,
+    });
+    this.terminal = machinery.guarantee;
+    this.reaper = machinery.reaper;
+  }
+
+  stopWatchdog(): void { this.reaper.stop(); this.terminal.dispose(); }
+  awaitTerminalWrites(): Promise<void> { return this.terminal.flush(); } // 测试用：等重试链落定
+  sweepExpiredRuns(): string[] { return this.reaper.sweep(); }
+
+  register(rawInput: ProviderAdapterRegisterInput): ProviderAdapterRegistration {
+    return registerProviderConnection({
+      rawInput,
+      catalog: this.dependencies.catalog,
+      now: this.dependencies.now,
+    });
+  }
+
+  async start(rawInput: ProviderAdapterStartInput): Promise<ProviderAdapterRun> {
+    const input = normalizeProviderAdapterInput(rawInput, "verify");
+    // #831：这里只解析到「这一族的 root」，和 registration.ts 同一支。落在哪条兄弟连接上
+    // 由目录写入层决定 —— 身份判据只许有一个 owner，而它必须是读得到目录的那一层。
+    // （验证流程手里本来就有 catalogVendorKey：连接是先保存、后验证的。）
+    const vendorKey = resolveHostVendorKey({
+      baseUrl: input.baseUrl,
+      catalogVendorKey: input.catalogVendorKey,
+    });
+    const id = this.dependencies.id();
+    const prepared = await this.certification.prepareStart(input, id, vendorKey);
+    if (prepared.duplicate) return prepared.duplicate;
+    const timestamp = this.dependencies.now();
+    if (!prepared.operation) throw new Error("Certification start reservation is missing");
+    const { run, staged } = await this.certification.completePreparedStart({
+      connection: input,
+      operation: prepared.operation,
+      sourceVendorKey: vendorKey,
+      connectionFingerprint: connectionFingerprint({
+        baseUrl: input.baseUrl,
+        authType: input.authType,
+        apiKey: input.apiKey,
+        selectedModelKeys: input.models.map((model) => model.modelKey),
+        headers: input.headers,
+        proxyUrl: input.proxyUrl,
+      }),
+      deadlineAt: deadlineFrom(timestamp, this.dependencies.batchTimeoutMs ?? PROVIDER_ADAPTER_BATCH_TIMEOUT_MS),
+      checkpoint: this.dependencies.certificationCheckpoint,
+    });
+    // 用户交的文档 / 外部编译好的说明卡跟着 run 落盘（边表，不进 run DTO）。
+    // 必须在 schedule 之前写：process() 一开跑就会去读它。
+    const externalInput = { ...(input.docs ? { docs: input.docs } : {}), ...(input.adapterDraft ? { draft: input.adapterDraft } : {}) };
+    if (Object.keys(externalInput).length > 0) this.store.setRunInput({ runId: run.id, ...externalInput, updatedAt: timestamp });
+    this.supersedeActiveLineageRuns(
+      run.id,
+      staged.lineageRootVendorKey,
+      new Set(staged.supersededVendorKeys),
+      timestamp,
+    );
+    this.schedule(run.id);
+    return run;
+  }
+
+  // Pure pass-through delegators to store/certification (grouped tightly).
+  getRun(id: string): ProviderAdapterRun | undefined {
+    return this.store.getRun(id);
+  }
+  certificationChildRunRef(id: string) {
+    return this.certification.childRunRef(id);
+  }
+  certificationSourceVendorKey(id: string) {
+    return this.certification.sourceVendorKey(id);
+  }
+  latestRun(vendorKey: string): ProviderAdapterRun | undefined {
+    return this.store.latestRun(vendorKey);
+  }
+  listRuns(options: { vendorKey?: string; activeOnly?: boolean; limit?: number } = {}): ProviderAdapterRun[] {
+    return this.store.listRuns(options);
+  }
+  cancel(id: string): ProviderAdapterRun | undefined {
+    const current = this.store.getRun(id);
+    if (!current || isTerminalAdapterStage(current.stage)) return current;
+    if (!this.certification.cancelBeforeRemoteSettlement(id)) {
+      this.controllers.get(id)?.abort();
+      return this.store.getRun(id);
+    }
+    this.finishTerminal(id, "cancelled", "Adapter verification cancelled by user");
+    return this.store.getRun(id);
+  }
+  resumeInterrupted(): void {
+    this.terminal.compensate(); this.reaper.start(); // 先补偿上次没写成的终态，再开看门狗
+    this.certification.recoverPreparedStarts();
+    try {
+      this.certification.replayPromotions();
+    } catch (error) {
+      if (!(error instanceof AdapterPromotionRecoveryRequiredError)) throw error;
+    }
+    for (const run of recoverableAdapterRuns(this.store.snapshot().runs)) {
+      if (run.recovery?.reasonCode === "promotion_commit_unknown") continue;
+      // 没有对账能力了（自检不提交任何东西，也就不会有「不知道有没有落地」的远端任务）。
+      // 本次改动之前落盘、仍停在 submitting/unknown 的历史 run 由 resumeDisposition 判成 wait，
+      // 停在那里等人处理，而不是被我们再花一次钱去重试。
+      if (this.certification.resumeDisposition(run, false) === "wait") continue;
+      const deadlineAt = run.deadlineAt || deadlineFrom(run.createdAt, this.dependencies.batchTimeoutMs ?? PROVIDER_ADAPTER_BATCH_TIMEOUT_MS);
+      if (deadlineExpired(deadlineAt, this.dependencies.now())) {
+        this.finishTerminal(run.id, "timed_out", "Adapter run deadline expired before it could resume");
+        continue;
+      }
+      this.schedule(run.id);
+    }
+  }
+
+  async executeRun(id: string): Promise<void> {
+    const existing = this.active.get(id);
+    if (existing) return existing;
+    const controller = new AbortController();
+    this.controllers.set(id, controller);
+    // 以前是 fire-and-forget：`process()` 里的失败处理自己抛出时（终态写拿不到文件锁）
+    // 没人接，run 永久停在 `certifying`。失败路径必须与主路径等强，所以这里必须兜住。
+    const work = this.process(id)
+      .catch((error: unknown) => {
+        neverThrows(() => logError("onboarding", "adapter-run-execution-crashed", error, { runId: id }));
+        void this.terminal.settle(
+          id,
+          "failed",
+          redactAdapterSecrets(error instanceof Error ? error.message : String(error)),
+        );
+      })
+      .finally(() => {
+        this.active.delete(id);
+        if (this.controllers.get(id) === controller) this.controllers.delete(id);
+      });
+    this.active.set(id, work);
+    return work;
+  }
+
+  private schedule(id: string): void {
+    if (this.dependencies.schedule) this.dependencies.schedule(id);
+    else queueMicrotask(() => void this.executeRun(id));
+  }
+
+  private async process(id: string): Promise<void> {
+    let initial = this.store.getRun(id);
+    if (!initial || isTerminalAdapterStage(initial.stage)) return;
+    if (!initial.deadlineAt) {
+      initial = this.store.updateRun(id, (current) => ({
+        ...current,
+        deadlineAt: deadlineFrom(current.createdAt, this.dependencies.batchTimeoutMs ?? PROVIDER_ADAPTER_BATCH_TIMEOUT_MS),
+      }));
+    }
+    if (deadlineExpired(initial.deadlineAt, this.dependencies.now())) {
+      this.finishTerminal(id, "timed_out", "Adapter run deadline expired before execution");
+      return;
+    }
+    if (this.markStaleIfSuperseded(initial)) return;
+    try {
+      const connection = await this.dependencies.catalog.load(initial.vendorKey, initial.selectedModelKeys);
+      if (!connection) {
+        this.finishTerminal(id, "failed", "Provider credentials or selected models are no longer available");
+        return;
+      }
+      const fingerprint = connectionFingerprint({
+        baseUrl: String(connection.vendor.baseUrlHint || ""),
+        authType: connection.vendor.authType || "bearer",
+        apiKey: connection.apiKey,
+        selectedModelKeys: initial.selectedModelKeys,
+        headers: connection.headers,
+        proxyUrl: connection.vendor.network?.proxyUrl,
+      });
+      if (fingerprint !== initial.connectionFingerprint) {
+        const staleAt = this.dependencies.now();
+        const stale: ProviderAdapterRun = {
+          ...initial,
+          stage: "stale",
+          error: "Provider connection changed before verification completed",
+          currentModelKey: undefined,
+          stageStartedAt: staleAt,
+          lastProgressAt: staleAt,
+          updatedAt: staleAt,
+        };
+        this.dependencies.catalog.fail(stale);
+        this.store.upsertRun(stale);
+        return;
+      }
+
+      // 用哪张卡（交来的卡 → 私网主机内置模板 → 抓文档编译）只在 prepareRunCompilation 里决定。
+      // 分级（2026-08-12）：只有「Nomi 不知道接法」的媒体模型才值得查文档 + AI 编译。
+      // 文本的接法全行业已统一到 OpenAI /v1/chat/completions，文本模型跑起来也不读编译出来的草稿——
+      // 旧行为：全部无差别走完整流程，两个 DeepSeek 文本模型烧掉 132 秒后判死。
+      const runInput = this.store.getRunInput(id);
+      const compilation = await prepareRunCompilation({
+        connection,
+        runInput,
+        compileMedia: async (mediaModels) => {
+          const languageModels = this.dependencies.resolveLanguageModels(connection);
+          const compiled = await discoverAndCompileMediaModels({
+            connection,
+            models: mediaModels,
+            ...(runInput?.docs ? { providedDocs: runInput.docs } : {}),
+            languageModels,
+            discover: this.dependencies.discover,
+            discoverTimeoutMs: this.dependencies.discoverTimeoutMs ?? 45_000,
+            onStage: (stage, modelKey) => this.setStage(id, stage, modelKey),
+            onDocs: (found) => this.updateRunIfActive(id, (run) => ({
+              ...run,
+              sourceUrls: found.sources.map((source) => source.url),
+              lastProgressAt: this.dependencies.now(),
+              updatedAt: this.dependencies.now(),
+            })),
+            runStep: (label, timeoutMs, work) => this.awaitStep(id, label, timeoutMs, work),
+            compileOne: (model, found) => this.awaitStep(
+              id,
+              `Adapter compilation for ${model.modelKey}`,
+              this.dependencies.compileTimeoutMs ?? 120_000,
+              (signal) => this.dependencies.compile({
+                languageModels,
+                providerBaseUrl: String(connection.vendor.baseUrlHint || ""),
+                authType: (connection.vendor.authType || "bearer") as AdapterAuthType,
+                selectedModels: [{ modelKey: model.modelKey, label: model.labelZh, kind: model.kind }],
+                docs: found.sources,
+                signal,
+              }),
+            ),
+          });
+          return compiled.compilation;
+        },
+      });
+      const candidate: ProviderAdapterDraft = compilation.draft;
+      // 一次自检，没有第二轮。**自动修复整族删了**（2026-09-11 用户拍板「删掉所有会花用户钱的
+      // 自动逻辑」）：它的机制是「失败 → 叫 AI 重写说明卡 → 再发一次真实生成 → 全量回归」，
+      // 最坏 3 轮 × 2 模式 = 6 次付费出图，而它修的正是我们自己按 kind 写死的那份配方。
+      // 根因治在配方层（transportDelivery.ts 的声明式交付形状），不靠事后花钱重试（P2）。
+      const verification = await this.verifyDraft(id, connection, candidate, 1, compilation.failures);
+      const results = verification.results;
+      const deadlineReached = Boolean(verification.deadlineError);
+      const repairError = verification.deadlineError;
+      const compileError = compileErrorBanner(compilation.failures);
+      await this.promoteFinal(
+        id,
+        candidate,
+        results,
+        [compileError, repairError].filter(Boolean).join("; ") || undefined,
+        deadlineReached,
+      );
+    } catch (error) {
+      if (error instanceof AdapterWaitError) {
+        if (error.reason === "cancelled" || error.reason === "terminal") return;
+        this.finishTerminal(id, "timed_out", error.message);
+      } else if (error instanceof AdapterReconciliationRequiredError || error instanceof AdapterPromotionRecoveryRequiredError) {
+        // The durable ledger is the authority. Keep the candidate staged and wait
+        // for an explicit remote reconciliation; never turn uncertainty into retry.
+        return;
+      } else if (error instanceof AdapterNeedsAiError) this.finishTerminal(id, "needs_ai", error.message);
+      else this.finishTerminal(id, "failed", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private async verifyDraft(
+    id: string,
+    connection: LoadedConnection,
+    draft: ProviderAdapterDraft,
+    attempt: number,
+    compileFailures: readonly ProviderAdapterCompileFailure[] = [],
+  ): Promise<{ results: ModeResultWithModel[]; deadlineError?: string }> {
+    const initial = initialVerificationState({ connection, draft, compileFailures, attempt });
+    const testingAt = this.dependencies.now();
+    this.updateRunIfActive(id, (run) => ({
+      ...run,
+      stage: "testing",
+      currentModelKey: undefined,
+      models: initial.models,
+      completedCount: completedModelCount(initial.models),
+      totalCount: connection.models.length,
+      stageStartedAt: testingAt,
+      lastProgressAt: testingAt,
+      updatedAt: testingAt,
+    }));
+    const results = initial.results;
+    let deadlineError: string | undefined;
+    for (const candidateModel of draft.models) {
+      const model = connection.models.find((item) => item.modelKey === candidateModel.modelKey);
+      if (!model) throw new Error(`Selected model disappeared during verification: ${candidateModel.modelKey}`);
+      for (const mode of candidateModel.modes) {
+        this.updateRunIfActive(id, (run) => ({
+          ...run,
+          currentModelKey: candidateModel.modelKey,
+          models: run.models.map((item) =>
+            item.modelKey === candidateModel.modelKey
+              ? {
+                  ...item,
+                  modes: item.modes.map((state) =>
+                    state.taskKind === mode.taskKind ? { ...state, state: "testing" } : state,
+                  ),
+                }
+              : item,
+          ),
+          lastProgressAt: this.dependencies.now(),
+          updatedAt: this.dependencies.now(),
+        }));
+        let verified: AdapterVerificationResult;
+        try {
+          const operationKey = certificationModeOperationKey(candidateModel.modelKey, mode.taskKind, attempt);
+          verified = await this.certification.executeSubmission({
+            runId: id,
+            operationKey,
+            modelKey: candidateModel.modelKey,
+            taskKind: mode.taskKind,
+            attempt,
+            beforeSubmit: () => {
+              const beforeCreate = this.store.getRun(id);
+              if (!beforeCreate || isTerminalAdapterStage(beforeCreate.stage)) {
+                throw new AdapterWaitError("terminal", "Model verification", "Model verification ignored because the run is terminal");
+              }
+              if (deadlineExpired(beforeCreate.deadlineAt, this.dependencies.now())) {
+                throw new AdapterWaitError(
+                  "deadline",
+                  "Model verification",
+                  "Model verification stopped because the adapter run deadline was reached",
+                );
+              }
+            },
+            execute: () => this.awaitStep(id, "Model self-check", this.dependencies.verifyTimeoutMs ?? 30_000, (signal) =>
+              this.dependencies.verify({ vendor: connection.vendor, model, apiKey: connection.apiKey, mode, signal }),
+            ),
+            reuse: (operation) => {
+              const persisted = this.store.getRun(id)?.models
+                .find((item) => item.modelKey === candidateModel.modelKey)?.modes
+                .find((item) => item.taskKind === mode.taskKind);
+              return operation.settledResult?.ok === false || persisted?.state === "failed"
+                ? {
+                    ok: false as const,
+                    taskKind: mode.taskKind,
+                    stage: "contract" as const,
+                    error: persisted?.error || "Provider self-check failed",
+                    errorCategory: persisted?.errorCategory || operation.settledResult?.errorCategory,
+                    httpStatus: persisted?.httpStatus,
+                    selfCheckReason: persisted?.selfCheckReason || ("endpoint_unreachable" as const),
+                    submissionState: "settled" as const,
+                  }
+                : {
+                    ok: true as const,
+                    taskKind: mode.taskKind,
+                    submissionState: "settled" as const,
+                  };
+            },
+            // 自检不向上游提交任何东西（见上面 2026-09-11 拍板注释），所以自检本身超时
+            // 不可能留下一个「不知道有没有落地」的远端任务——executeSubmission 已删掉
+            // 「execute 超时就判 uncertain → reconciling」的分支（2026-09-22，isUncertainError
+            // 选项本身也删了，唯一调用者一直恒 false，是死代码）。这里的 AdapterWaitError
+            // 原样往上抛，走下面 catch 的 deadline 分支即可。
+          });
+        } catch (error) {
+          if (error instanceof AdapterReconciliationRequiredError) throw error;
+          if (!(error instanceof AdapterWaitError)) throw error;
+          if (error.reason === "cancelled" || error.reason === "terminal") throw error;
+          if (error.reason === "deadline") deadlineError = error.message;
+          verified = {
+            ok: false,
+            taskKind: mode.taskKind,
+            stage: "contract",
+            error: error.message,
+            errorCategory: "network",
+            selfCheckReason: "endpoint_unreachable",
+          };
+        }
+        const modeResult = modeResultFromVerification({
+          modelKey: candidateModel.modelKey,
+          attempt,
+          verifiedAt: this.dependencies.now(),
+          verification: verified,
+        });
+        results.push(modeResult);
+        const persisted = persistedModeResult(modeResult);
+        this.updateRunIfActive(id, (run) => {
+          const models = run.models.map((item) =>
+            item.modelKey === candidateModel.modelKey
+              ? { ...item, modes: item.modes.map((state) => (state.taskKind === mode.taskKind ? persisted : state)) }
+              : item);
+          const progressAt = this.dependencies.now();
+          return {
+            ...run,
+            models,
+            completedCount: completedModelCount(models),
+            lastProgressAt: progressAt,
+            updatedAt: progressAt,
+          };
+        });
+      }
+    }
+    return { results, ...(deadlineError ? { deadlineError } : {}) };
+  }
+
+  private async promoteFinal(
+    id: string,
+    draft: ProviderAdapterDraft,
+    results: ModeResultWithModel[],
+    repairError?: string,
+    deadlineReached = false,
+  ): Promise<void> {
+    const current = this.store.getRun(id);
+    if (!current || isTerminalAdapterStage(current.stage) || this.markStaleIfSuperseded(current)) return;
+    const { verifiedModes, revision, completedRun } = planAdapterPromotionFinal({
+      current,
+      draft,
+      results,
+      repairError,
+      deadlineReached,
+      completedAt: this.dependencies.now(),
+    });
+    // A zero-pass run has no publishable contract. Cleanup is the durable result;
+    // only persist the terminal run after catalog cleanup succeeds.
+    if (verifiedModes.length === 0) {
+      this.dependencies.catalog.fail(completedRun);
+      this.store.upsertRun(completedRun);
+      this.certification.finishWithoutPromotion(completedRun);
+      return;
+    }
+    this.certification.commitPromotion({
+      current,
+      completedRun,
+      draft,
+      revision,
+      verifiedModes,
+    });
+  }
+
+  private setStage(
+    id: string,
+    stage: ProviderAdapterRun["stage"],
+    currentModelKey?: string,
+    extra: Partial<Pick<ProviderAdapterRun, "repairAttempt">> = {},
+  ): void {
+    const stageStartedAt = this.dependencies.now();
+    this.updateRunIfActive(id, (run) => ({
+      ...run,
+      ...extra,
+      stage,
+      currentModelKey,
+      stageStartedAt,
+      lastProgressAt: stageStartedAt,
+      updatedAt: stageStartedAt,
+    }));
+  }
+
+  /** 终态化的唯一入口；写不进去时由 terminal guarantee 退避重试 + 旁路日志兜底。 */
+  private finishTerminal(id: string, stage: ProviderAdapterRun["stage"], message: string): void {
+    void this.terminal.settle(id, stage, message);
+  }
+
+  private updateRunIfActive(
+    id: string,
+    update: (current: ProviderAdapterRun) => ProviderAdapterRun,
+  ): ProviderAdapterRun | undefined {
+    const current = this.store.getRun(id);
+    if (!current || isTerminalAdapterStage(current.stage)) return current;
+    return this.store.updateRun(id, (fresh) => isTerminalAdapterStage(fresh.stage) ? fresh : update(fresh));
+  }
+
+  private async awaitStep<T>(
+    id: string,
+    step: string,
+    timeoutMs: number,
+    operation: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    const run = this.store.getRun(id);
+    if (!run || isTerminalAdapterStage(run.stage)) {
+      throw new AdapterWaitError("terminal", step, `${step} ignored because the run is already terminal`);
+    }
+    const controller = this.controllers.get(id);
+    if (!controller) throw new AdapterWaitError("terminal", step, `${step} has no active execution`);
+    const result = await awaitAdapterStep({
+      signal: controller.signal,
+      deadlineAt: run.deadlineAt,
+      now: this.dependencies.now(),
+      timeoutMs,
+      step,
+      operation,
+    });
+    const latest = this.store.getRun(id);
+    if (!latest || isTerminalAdapterStage(latest.stage)) {
+      throw new AdapterWaitError("terminal", step, `${step} finished after the run became terminal`);
+    }
+    return result;
+  }
+
+  private markStaleIfSuperseded(run: ProviderAdapterRun): boolean {
+    if (isTerminalAdapterStage(run.stage)) return true;
+    const lineageRoot = adapterRunLineageRoot(run);
+    const latest = latestRunInLineage(this.store.snapshot().runs, lineageRoot);
+    if (!latest || latest.id === run.id) return false;
+    const staleAt = this.dependencies.now();
+    const stale = staleAdapterRun(run, staleAt, "A newer verification run replaced this result");
+    this.dependencies.catalog.fail(stale);
+    this.store.upsertRun(stale);
+    this.controllers.get(run.id)?.abort();
+    return true;
+  }
+
+  private supersedeActiveLineageRuns(
+    nextRunId: string,
+    lineageRootVendorKey: string,
+    supersededVendorKeys: ReadonlySet<string>,
+    staleAt: string,
+  ): void {
+    const superseded = activeRunsSupersededBy({
+      runs: this.store.snapshot().runs,
+      nextRunId,
+      lineageRootVendorKey,
+      supersededVendorKeys,
+    });
+    for (const current of superseded) {
+      const stale = staleAdapterRun(current, staleAt, "A newer verification run replaced this result");
+      // stage() removes superseded candidate rows atomically; fail() is an
+      // idempotent lifecycle acknowledgement for alternate catalog ports.
+      this.dependencies.catalog.fail(stale);
+      this.store.upsertRun(stale);
+      this.controllers.get(current.id)?.abort();
+    }
+  }
+}
+
+let singleton: ProviderAdapterService | null = null;
+
+export function getProviderAdapterService(): ProviderAdapterService {
+  singleton ||= new ProviderAdapterService();
+  return singleton;
+}

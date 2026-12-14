@@ -1,0 +1,205 @@
+# Dependencies
+# 不带斜杠：并行 worktree 按 CLAUDE.md 用 `ln -s` 复用主仓依赖，那是符号链接不是目录，
+# `node_modules/` 匹配不上，会以 untracked 冒出来等着被误提交。
+node_modules
+.pnpm-store/
+.npm-cache/
+
+# Build output
+dist/
+dist-electron/
+dist-local/
+release/
+.tmp/
+.turbo/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+public/tailwind.generated.css
+src/styles/tailwind.generated.css
+
+# Environment and local secrets
+.env
+.env.*
+
+# Runtime data
+project-data/
+.data/
+**/.data/
+.agents/
+# .claude/ 整体不进 git（handoff / violations.log / skills / 本机 settings.local.json 都是本机数据），
+# 唯独 settings.json 例外：它是 Claude Code 官方约定里**该提交**的「共享项目设置」
+# （https://code.claude.com/docs/en/settings：Shared project = .claude/settings.json，
+# 「In a git repository, commit it so teammates get it」；个人覆盖走 .claude/settings.local.json）。
+# 提交它 = 三闸 hook 随 checkout 就存在，不再依赖谁跑过 pnpm install（2026-09-07）。
+.claude/*
+!.claude/settings.json
+!.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/root-cause-remediation/
+!.agents/skills/root-cause-remediation/SKILL.md
+!.agents/skills/verify-nomi/
+.tapcanvas/
+artifacts/
+orchestration/
+
+# OS / editor
+.DS_Store
+*.log
+*.out
+*.err
+.vscode/
+
+# Temporary release and design work
+temp-web-design-skill/
+nomi-landing/
+landing-page-*.html
+
+.tmp
+dist-electron
+
+# Onboarding lab — local secrets + per-trial outputs
+.secrets/
+docs/onboarding-trials/20*/
+
+# UX 走查截图产物（规则13）—— 不入库
+tests/ux/shots/
+# 全功能走查的汇总报告（run.mjs 跑出来的产物；结论贴进 PR / 发版说明，报告本身不入库）
+tests/ux/full-walk/reports/
+# Playwright MCP 的 console 日志落点（探针跑完会留一堆，不入库）
+.playwright-mcp/
+tests/ux/__shots__/
+tests/ux/_stagingshot/
+tests/ux/_marketing/
+tests/system/runs/
+.scene3d-ux-lab/
+.scene3d-panorama-lab/
+.scene3d-stamp-lab/
+.scene3d-keyframe-lab/
+.scene3d-safeframe-lab/
+.viewfinder-marker-lab/
+.onboarding-demo-lab/
+.video-playback-heal-lab/
+.library-cover-walk-lab/
+.project-asset-healthcheck-lab/
+.toolbar-order-lab/
+.text-error-lab/
+# nomi-local 协议走查/压测的 fixture 与产出（里面躺着 ~500MB 的 mp4，一次 `git add -A` 就能进库）
+.local-protocol-seek-walk/
+.local-protocol-abort-stress/
+
+# 3D 预设动作校准台的本地输出（pose-lab）
+.pose-lab/
+.pose-lab-vite.log
+
+# 浏览器自动化测试 profile 缓存（含 Service Worker 缓存里的第三方 key，绝不入库）
+.independent-retest/
+
+.tmp/
+
+# 下载量可视化看板：派生产物（pnpm stats:html 按需生成），数据每次都变故不提交
+docs/stats/dashboard.html
+
+# 快照数据分支（stats-data）的本地/CI checkout：数据住那条分支，不住源码树
+.stats-data/
+
+# 本机跑评测/走查/调研攒下的媒体产物。2026-09-02 实测主仓这一坨 966MB / 793 个文件
+# （platform-research 234M · research-20260824-agent-workbench 341M · promo-runs 180M ·
+# reference-libTV 158M · generated-clips-review 3M · release-0.19.0-screenshots 156K），
+# 此前**完全没被忽略**——任何一次 `git add -A` 都会把近 1GB 二进制永久写进这个公开仓库的历史，
+# 且不可逆。产物随时可重跑，源不在这里。
+outputs/
+
+# @imgly 抠图模型的运行时缓存（首次调用 removeBackgroundBlob 时从 CDN 拉，见
+# tests/ux/remove-background.walk.mjs）。54MB 的内容寻址分片，不是源码，不进 git。
+public/remove-background/
+
+# 交付账本：本地视图（pnpm run gen:ledger 按需生成）。
+# 不提交的原因是它含全局聚合量（现役欠账 N / 按月分桶 / 合计篇数）——两个分支各加一篇方案文档、
+# 各自重生成，两边门岗都绿；合并时计数行两边都是 30→31，git 无冲突地取 31，而真值是 32。
+# 即：人工解冲突在原理上解不出正确结果，必须重跑生成器，而 GitHub 合并按钮永远不会重跑。
+# 实测代价：08-25 起约 25 个纯「追平 main 后重生成」commit，并让合并潮期的 main 反复变红。
+# 每轮的欠账提醒改由 L0 hook 跑 --brief 现算。
+# 根因合同：docs/fixes/2026-09-02-unmergeable-generated-artifact.root-cause.json
+docs/DELIVERY-LEDGER.md
+
+# ── Feedback Radar 用户私有数据（微信聊天记录/评论/昵称/db_key）· 安全系统见 docs/security/ ──
+# whitelist 模式：docs/feedback/ 默认全部 ignore，只放行模板与说明（防"一不留神"新数据文件进 git）
+docs/feedback/*
+!docs/feedback/sources.example.json
+!docs/feedback/README.md
+# 微信取钥产物 / WeLive 配置 / 数据库文件——任何位置都不许进 git
+**/welive.yaml
+**/welive.yml
+**/all_keys.json
+**/keys.json
+**/wechat_keys.json
+**/wechat-export/
+*.db
+
+# R13 走查截图产物（scripts/*-walkthrough.mjs 输出，纯本地证据，不进 git）
+# 通用模式覆盖所有 .{name}-walk/ 输出目录；不合模式的特例单列
+.*-walk/
+.comfyui-real-user-journey/
+.failure-walk-ok/
+.model-panel-shot/
+.custom-call-recon/
+.model-home-mockup-review/
+.settings-original-main-baseline/
+
+# Python 运行副产物（decrypt_wechat.py 等被 import/执行时生成，绝不入库）
+__pycache__/
+*.pyc
+
+# 走查产出的截图（可随时重跑生成，别进库）
+docs/design/mockups/2026-08-20-grid-split-freeze/
+
+# design-sync (component library sync) — staged scripts, build output, machine state
+.ds-sync/
+ds-bundle/
+.design-sync/.cache/
+.design-sync/learnings/
+# 由 .design-sync/support/build-css.mjs 生成（~620KB 的样式压平产物）：
+# 生成脚本进库、产物不进库。改了样式源码后重跑那个脚本即可。
+.design-sync/support/styles.generated.css
+
+# Codex/agent 盘上现场文件——只住 worktree，不进树（09-06 曾经由 #524 漏进 main）
+.codex-heartbeat
+CODEX-REPORT.md
+
+# Claude Design 画布的打包产物（2.4MB：编辑器+内容打在一起）。
+# 画布的**源**在 docs/design/<date>-*-canvas/（.dc.html + canvas.json），改动从源重新生成。
+.design-work/
+/*-LAST.md
+/*-RULINGS.md
+.workbuddy/
+
+# Agent 的 scratchpad 只住 worktree，不进树：走查/矩阵脚本默认把中间产物写进仓库根
+# scratchpad/（见 tests/ux/media-import-matrix.walk.mjs:31），2026-09-14 因此把 13 个证据文件
+# 连截图一起提进了仓库根。要留档的证据放 docs/evidence/<日期>-<主题>/，不是 scratchpad。
+/scratchpad/
+
+# wrangler dev 的本地状态（miniflare 的 sqlite、打包临时文件）：根目录的 wrangler.json 在这里跑 dev 就会生成，
+# 2026-09-27 修官网 Range 时被 git add -A 一起提进过树。infra/feedback-worker/.gitignore 同理。
+/.wrangler/
+
+# PR 正文草稿（协调会话 / 子线写给 gh pr create 用，永不入库；10-07 被误提交进 main 一次）
+.tmp-pr-body.md
+# 走查失败截图写 .tmp/，不进证据目录；万一误写进来也不让它被提交。
+docs/evidence/**/FAIL-*.png
+
+# Astro 教程站（marketing-docs）
+.astro/
+
+# 夜跑工作流的输出（走查日志 / 结果表 / 汇总）。构建戳的源码身份用 `git add -A` 算，未忽略的输出目录会在
+# build 之后让身份漂移，把整夜走查拦在 assertFreshBuild（10-22：335 条挂 292）。工作流新增输出目录必须在这里登记，
+# scripts/nightly-workflow-outputs.node-test.mjs 会核。
+/nightly-walks/
+/nightly-results/
+/nightly-summary.md
+
+# Claude Design 运行时，拍板源只引用、不入库
+docs/design/boards/**/source/support.js

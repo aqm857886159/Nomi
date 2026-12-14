@@ -1,0 +1,541 @@
+{
+  "board": "ListDetail",
+  "approvedOn": "2026-10-08",
+  "stage": "explored",
+  "source": "preview/ListDetail.html",
+  "elements": [
+    {
+      "id": "topbar.project-title",
+      "label": "项目名（顶栏）",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里找不到字样「雨夜来信」，初判缺；待真 App 核"
+    },
+    {
+      "id": "topbar.phase-switch",
+      "label": "阶段切换",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "I-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "已知在做（I-shell）：板上这一块产品还没到位"
+    },
+    {
+      "id": "topbar.phase-counters",
+      "label": "阶段进度与时长",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「5/6」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.view-switch",
+      "label": "视图 画布/列表",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「视图」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.tasks",
+      "label": "任务",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「任务」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.browser",
+      "label": "浏览器",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「浏览器」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.update",
+      "label": "新版本",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「新版本」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.settings",
+      "label": "设置",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「设置」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.resources",
+      "label": "左栏 资源",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「资源」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.docs",
+      "label": "左栏 文稿",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「文稿」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.catalog",
+      "label": "左栏 目录",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「目录」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.assets",
+      "label": "左栏 素材",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「素材」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.flow",
+      "label": "左栏 流程",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「流程」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.skill",
+      "label": "左栏 Skill",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「Skill」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.prompts",
+      "label": "左栏 提示词",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「提示词」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "rail.collapse",
+      "label": "收起左栏",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「收起左栏」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "detail.list.title",
+      "label": "镜头列表 标题与计数",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.list.row-01",
+      "label": "镜头列表行 镜 01",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.list.row-02",
+      "label": "镜头列表行 镜 02",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.list.row-03",
+      "label": "镜头列表行 镜 03",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.list.row-04",
+      "label": "镜头列表行 镜 04（未生成）",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.list.row-05",
+      "label": "镜头列表行 镜 05",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.list.row-06",
+      "label": "镜头列表行 镜 06",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.list.back",
+      "label": "回到列表",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.list.row-selected",
+      "label": "列表当前选中行 镜 03",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.header.title",
+      "label": "详情标题 镜 03 与状态",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.open-in-canvas",
+      "label": "在画布里看",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.more",
+      "label": "详情「更多」",
+      "anchor": "[data-board=\"detail.more\"]",
+      "component": "src/workbench/generationCanvas/nodes/NodeDetailActionsMenu.tsx",
+      "status": "implemented",
+      "owner": "impl-view-parity",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "对齐 A1 拍板板 ListDetailA1：顶栏右侧 `⋯` 收拢全屏查看、下载原图、生成记录、复制为变体与定稿（IconLock）"
+    },
+    {
+      "id": "detail.stage-surface",
+      "label": "大详情同源节点舞台（清爽居中预览、画面下一行无外框创作动作、可编辑正文、真音频与转写 SRT、失败/可找回恢复）",
+      "anchor": "[data-board=\"detail.stage-surface\"]",
+      "component": "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx",
+      "status": "implemented",
+      "owner": "impl-view-parity",
+      "states": [
+        "zh-en",
+        "dark",
+        "error"
+      ],
+      "note": "对齐 A1 拍板板 ListDetailA1：抽出坐标无关 NodeStageSurface 与底部 600px 生成框居中同轴对齐"
+    },
+    {
+      "id": "detail.version.prev",
+      "label": "版本 上一版",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.version.label",
+      "label": "版本 第 2 版 · 共 2 版",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.version.next",
+      "label": "版本 下一版",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.prompt",
+      "label": "大详情 提示词输入框",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.ref-image",
+      "label": "大详情 参考图（怀表）",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.first-frame-tag",
+      "label": "大详情 首帧标签",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.add-ref",
+      "label": "大详情 加参考",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.model",
+      "label": "大详情 模型",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.params",
+      "label": "大详情 比例·分辨率·时长",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "detail.generate",
+      "label": "大详情「生成」主按钮",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "#1128",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "列表 / 列表详情在做（#1128）"
+    },
+    {
+      "id": "agent.orb",
+      "label": "Agent 小球（打开 Nomi Agent）",
+      "anchor": "未定",
+      "status": "dropped",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「打开NomiAg」，初判缺；待真 App 核 改 dropped：2026-11-22 NomiEntryTopbar 板（docs/design/boards/2026-11-22-nomi-entry-topbar/）用户拍板「全部收进顶栏」，内容区右下的小球整个删掉。收起后叫回 Nomi 的入口改在顶栏最右（NomiEntryTopbar 的 nomi-entry）。",
+      "userDecision": {
+        "quote": "全部收进顶栏",
+        "date": "2026-11-22"
+      }
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "列表详情：回到列表",
+      "before": "列表详情的回到列表",
+      "after": "detail.list.back"
+    },
+    {
+      "function": "列表详情：版本切换",
+      "before": "版本上一版 / 下一版",
+      "after": "detail.version.prev"
+    },
+    {
+      "function": "列表详情：生成",
+      "before": "大详情生成按钮",
+      "after": "detail.generate"
+    }
+  ]
+}

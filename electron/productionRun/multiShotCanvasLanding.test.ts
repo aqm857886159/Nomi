@@ -1,0 +1,305 @@
+import { describe, expect, it, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+import { buildMaterializeShotsPayload, canvasLandingOperationId, landCanvasForRun, materializeShotsSignature } from './multiShotCanvasLanding'
+import type { ProductionRun, ProductionJob, ProductionGenerationShot, ProductionArtifact } from './productionRunTypes'
+
+// P4 S5 — 从 Run 投影出 materialize-shots 载荷（确认即落只投占位；打开项目补齐带上已完成 result）。
+
+const NOW = '2026-08-25T00:00:00.000Z'
+
+function shot(shotId: string, extra: Partial<ProductionGenerationShot> = {}): ProductionGenerationShot {
+  return {
+    shotId,
+    candidate: { candidateId: shotId, revision: 1, moduleId: 'm', providerId: 'apimart', modelId: 'video', mode: 't2v', prompt: `画面 ${shotId}`, parameters: {}, references: [] },
+    updatedAt: NOW, ...extra,
+  }
+}
+
+function run(shots: ProductionGenerationShot[], jobs: ProductionJob[] = [], artifacts: ProductionArtifact[] = []): ProductionRun {
+  return {
+    schemaVersion: 1, runId: 'run-1', projectId: 'proj-1', revision: 1, status: 'running', stageId: 'generate',
+    playbook: { name: 'generation.single-shot', version: '1.0.0' }, origin: { host: 'semantic-mcp' },
+    policy: { trustedHosts: [], allowedProviders: [], allowedModels: [], maxSpend: null, maxAttemptsPerJob: 1, minimizeUploads: true },
+    budget: { currency: 'CNY', authorized: 100, reserved: 0, actual: 0, unsettled: 0, unknownInFlight: 0 }, planVersion: 1, snapshotCursor: 0,
+    stages: [], gates: [], jobs, artifacts,
+    generationPlan: { operationId: 'run-1', state: 'submitted', candidate: shots[0].candidate, shots, updatedAt: NOW },
+    createdAt: NOW, updatedAt: NOW, brief: { goal: '雨夜便利店' },
+  }
+}
+
+describe('buildMaterializeShotsPayload', () => {
+  it('投影完整草稿，included 仅决定付费批次；未生成时无 result', () => {
+    const r = run([
+      shot('a1', { role: 'anchor' }),
+      shot('s1', { role: 'shot' }),
+      shot('s2', { role: 'shot', included: false }), // 未纳入当前批次，草稿仍可见
+    ])
+    const payload = buildMaterializeShotsPayload(r, { projectRoot: '/tmp/x', planName: '雨夜便利店' })
+    expect(payload).not.toBeNull()
+    expect(payload!.shots.map((s) => s.shotId)).toEqual(['a1', 's1', 's2'])
+    expect(payload!.shots.every((s) => s.results === undefined)).toBe(true)
+    expect(payload!.materializationOperationId).toBe(canvasLandingOperationId('run-1'))
+    expect(payload!.planName).toBe('雨夜便利店')
+    // 组名由渲染层按 i18n 拼；主进程不再发任何面向用户的文案（英文用户不该看到中文组名）。
+    expect(payload).not.toHaveProperty('groupName')
+    // anchor → image kind + referenceSheet 语义（role）；镜 → video。
+    expect(payload!.shots.find((s) => s.shotId === 'a1')?.kind).toBe('image')
+    expect(payload!.shots.find((s) => s.shotId === 's1')?.kind).toBe('video')
+  })
+
+  it('已完成镜（ready + 本地 artifact）带上 nomi-local:// result（补齐回填）', () => {
+    // createArtifactProjection 会 resolveOwnedArtifactFile 校验文件真实存在（拒越界/符号链接）→ 写真文件。
+    const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-s5-landing-'))
+    const rel = '.nomi/runs/run-1/shot-s1.mp4'
+    fs.mkdirSync(path.dirname(path.join(projectRoot, rel)), { recursive: true })
+    fs.writeFileSync(path.join(projectRoot, rel), 'fake-mp4')
+    const jobs: ProductionJob[] = [{ jobId: 'job-s1', stageId: 'generate', status: 'ready', attempt: 1, provider: 'apimart', model: 'video', idempotencyKey: 'k', metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW }]
+    const artifacts: ProductionArtifact[] = [{ artifactId: 'art-1', stageId: 'generate', jobId: 'job-s1', kind: 'video', status: 'ready', version: 1, projectRelativePath: rel, width: 1920, height: 1080, createdAt: NOW }]
+    const r = run([shot('s1', { role: 'shot' })], jobs, artifacts)
+    const payload = buildMaterializeShotsPayload(r, { projectRoot })
+    const s1 = payload!.shots.find((s) => s.shotId === 's1')
+    expect(s1?.results?.[0]?.url.startsWith('nomi-local://')).toBe(true)
+    expect(s1?.results?.[0]?.type).toBe('video')
+    expect(s1?.mediaDimensions).toEqual({ width: 1920, height: 1080 })
+    fs.rmSync(projectRoot, { recursive: true, force: true })
+  })
+
+  it('单镜 semantic plan 没有 shots[] 时仍投影一个真实图片占位', () => {
+    expect(buildMaterializeShotsPayload(run([shot('s1', { included: false })]), { projectRoot: '/tmp/x' })?.shots).toHaveLength(1)
+    const catCandidate = { ...shot('cat').candidate, mode: 'text_to_image', prompt: '一只可爱的橘色小猫头像' }
+    const noShots = run([shot('cat', { candidate: catCandidate })])
+    noShots.generationPlan = { ...noShots.generationPlan!, shots: undefined }
+    const payload = buildMaterializeShotsPayload(noShots, { projectRoot: '/tmp/x' })
+    expect(payload?.shots).toHaveLength(1)
+    expect(payload?.shots[0]).toMatchObject({ shotId: 'cat', kind: 'image', title: '一只可爱的橘色小猫头像' })
+  })
+
+  // 2026-09-22 下午用户拍板：报价卡上的 × **只收回这一次出价**（「节点和草稿都留着」）。
+  // 计划回到 `draft` / 未 present（`cardHidden`），所以落地这一侧一个字不变——占位照旧在画布上，
+  // 用户说一句「还是生成吧」就能对同一份草稿重新出价。
+  //
+  // 当天上午那一版把 × 落成 `cancelled + cancelReason:"declined"`，并在这里加了一条「不投影」。
+  // 它在 33 镜的计划上说不通：卡上只摆 3 镜，× 终结整份计划，另外 30 个占位成了孤儿。已随裁决删。
+  it('× 收回出价之后计划回到未 present 的 draft：占位照旧投影，一个不少', () => {
+    const multi = run([shot('s1'), shot('s2')])
+    multi.generationPlan = { ...multi.generationPlan!, state: 'draft', presentations: [{ shotIds: ['s1', 's2'], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: 'user_closed' } }] }
+    expect(buildMaterializeShotsPayload(multi, { projectRoot: '/tmp/x' })?.shots).toHaveLength(2)
+    const single = run([shot('cat')])
+    single.generationPlan = { ...single.generationPlan!, shots: undefined, state: 'draft', presentations: [{ shotIds: ['cat'], openedAt: NOW, fromGate: 0, closed: { at: NOW, by: 'user_closed' } }] }
+    expect(buildMaterializeShotsPayload(single, { projectRoot: '/tmp/x' })?.shots).toHaveLength(1)
+  })
+
+  it('阳性对照：真终态（用户删了这份草稿）照旧投影——落地不看 cancelled，那一格由别处管', () => {
+    const cancelled = run([shot('s1')])
+    cancelled.generationPlan = { ...cancelled.generationPlan!, state: 'cancelled' }
+    expect(buildMaterializeShotsPayload(cancelled, { projectRoot: '/tmp/x' })?.shots).toHaveLength(1)
+  })
+
+  it('单镜默认 job 没有 shot metadata 时仍把已物化结果带回同一个占位', () => {
+    const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-s5-single-landing-'))
+    const rel = '.nomi/runs/run-1/single.png'
+    fs.mkdirSync(path.dirname(path.join(projectRoot, rel)), { recursive: true })
+    fs.writeFileSync(path.join(projectRoot, rel), 'fake-png')
+    const catCandidate = { ...shot('cat').candidate, mode: 'text_to_image', prompt: '一只可爱的橘色小猫头像' }
+    const single = run([shot('cat', { candidate: catCandidate })])
+    single.generationPlan = { ...single.generationPlan!, shots: undefined }
+    single.jobs = [{ jobId: 'job-single', stageId: 'generate', status: 'ready', attempt: 1, provider: 'apimart', model: 'image', idempotencyKey: 'k', createdAt: NOW, updatedAt: NOW }]
+    single.artifacts = [{ artifactId: 'art-single', stageId: 'generate', jobId: 'job-single', kind: 'image', status: 'ready', version: 1, projectRelativePath: rel, createdAt: NOW }]
+
+    const payload = buildMaterializeShotsPayload(single, { projectRoot })
+    expect(payload?.shots[0]?.shotId).toBe('cat')
+    expect(payload?.shots[0]?.results?.[0]?.url.startsWith('nomi-local://')).toBe(true)
+    fs.rmSync(projectRoot, { recursive: true, force: true })
+  })
+})
+
+// 2026-09-25 用户报：Agent 付费卡建出的视频镜头一直转圈，视频其实早就出好了。
+// 根因之一是「一镜在生成中」有两个 owner：节点自己的运行记录（普通生成）与渲染层另轮询的 Run 快照（制作）。
+// 现在制作的运行状态也由这条投影写进节点的运行记录——投影必须把每一镜的真实段带过去。
+describe('落地线带上参考（D2 第③步：发出读节点，参考必须落到节点上）', () => {
+  const pinned = (assetId: string, role?: 'reference' | 'first_frame') => ({ assetId, contentHash: `h-${assetId}`, version: 1, kind: 'image' as const, ...(role ? { role } : {}) })
+  const withRefs = run([shot('s1', { candidate: { ...shot('s1').candidate, references: [pinned('a1', 'first_frame'), pinned('gone'), pinned('a2')] } })])
+
+  it('宿主解析得出的参考按原顺序过线，只带地址 / 种类 / 用途，身份不过线', () => {
+    const resolve = vi.fn((_projectId: string, reference: { assetId: string }) => (reference.assetId === 'gone' ? undefined : `nomi-local://asset/proj-1/${reference.assetId}.png`))
+    const payload = buildMaterializeShotsPayload(withRefs, { projectRoot: null, resolveReferenceUrl: resolve })
+    expect(payload!.shots[0]!.candidate!.references).toEqual([
+      { url: 'nomi-local://asset/proj-1/a1.png', kind: 'image', role: 'first_frame' },
+      { url: 'nomi-local://asset/proj-1/a2.png', kind: 'image' },
+    ])
+    expect(resolve).toHaveBeenCalledWith('proj-1', expect.objectContaining({ assetId: 'a1' }))
+    expect(JSON.stringify(payload)).not.toContain('h-a1')
+  })
+
+  it('解析口抛错（钉住的版本对不上）只丢那一条，不让整份落地失败', () => {
+    const payload = buildMaterializeShotsPayload(withRefs, { projectRoot: null, resolveReferenceUrl: (_projectId, reference) => {
+      if (reference.assetId === 'a2') throw new Error('storyboard_reference_asset_unavailable')
+      return `u-${reference.assetId}`
+    } })
+    expect(payload!.shots[0]!.candidate!.references?.map((reference) => reference.url)).toEqual(['u-a1', 'u-gone'])
+  })
+
+  it('没给解析口 → 参考一条都不过线（不猜地址）', () => {
+    expect(buildMaterializeShotsPayload(withRefs, { projectRoot: null })!.shots[0]!.candidate).not.toHaveProperty('references')
+  })
+})
+
+describe('buildMaterializeShotsPayload projects each shot\'s run state onto its node', () => {
+  const job = (shotId: string, status: ProductionJob['status'], extra: Partial<ProductionJob> = {}): ProductionJob => ({
+    jobId: `job-${shotId}`, stageId: 'generate', status, attempt: 1, provider: 'apimart', model: 'video', idempotencyKey: `k-${shotId}`,
+    metadata: { shotId }, createdAt: NOW, updatedAt: NOW, ...extra,
+  })
+
+  it('供应商受理后还在等结论的镜 → running（节点显示普通生成那张等待画面，不是另一套）', () => {
+    const payload = buildMaterializeShotsPayload(run([shot('s1'), shot('s2')], [job('s1', 'polling')]), { projectRoot: null })
+    const s1 = payload!.shots.find((s) => s.shotId === 's1')
+    expect(s1?.generation).toEqual({ state: 'running', runRecordId: 'production-job-s1', startedAt: Date.parse(NOW) })
+    // 还没派发的镜不是「生成中」（禁假进度）。
+    expect(payload!.shots.find((s) => s.shotId === 's2')?.generation).toEqual({ state: 'ended' })
+  })
+
+  it('供应商拒了的镜 → failed（带人话原因，节点显示普通生成那张失败卡）；批次停下时没开拍的镜 → ended（已停小标另管）', () => {
+    // 「为什么停」只读 Run 在停下那一刻记下的事实（run.stop），不再由某个 job 的错因码决定。
+    const halted = { ...run([shot('s1'), shot('s2')], [
+      job('s1', 'needs_attention', { errorCode: 'provider_task_failed', errorMessage: '供应商拒绝了这次生成' }),
+      job('s2', 'authorized'),
+    ]), status: 'needs_attention' as const, stop: { reason: 'consent_expired' as const, at: NOW } }
+    const payload = buildMaterializeShotsPayload(halted, { projectRoot: null })
+    expect(payload!.shots.find((s) => s.shotId === 's1')?.generation)
+      .toEqual({ state: 'failed', runRecordId: 'production-job-s1', startedAt: Date.parse(NOW), message: '供应商拒绝了这次生成' })
+    expect(payload!.shots.find((s) => s.shotId === 's2')?.generation).toEqual({ state: 'ended' })
+  })
+
+  it('出片落盘的镜 → 带 result、不带 generation；result 用素材库的永久地址，不是 5 分钟过期的签名预览链', () => {
+    const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-landing-asset-url-'))
+    const rel = 'assets/generated/materialized/video-abc.mp4'
+    const poster = 'assets/generated/materialized/video-abc-poster.png'
+    fs.mkdirSync(path.dirname(path.join(projectRoot, rel)), { recursive: true })
+    fs.writeFileSync(path.join(projectRoot, rel), 'fake-mp4')
+    fs.writeFileSync(path.join(projectRoot, poster), 'fake-png')
+    try {
+      const artifacts: ProductionArtifact[] = [{ artifactId: 'art-1', stageId: 'generate', jobId: 'job-s1', kind: 'video', status: 'ready', version: 1, projectRelativePath: rel, thumbnailRelativePath: poster, width: 1600, height: 900, createdAt: NOW }]
+      const payload = buildMaterializeShotsPayload(run([shot('s1')], [job('s1', 'ready')], artifacts), { projectRoot })
+      const s1 = payload!.shots[0]
+      expect(s1.generation).toBeUndefined()
+      expect(s1.results?.[0]).toEqual({
+        id: 'production-job-s1', type: 'video',
+        // 视频节点的 url 是**视频本身**，封面走 thumbnailUrl（以前两者都指向封面，而且 5 分钟后失效）。
+        url: `nomi-local://asset/proj-1/${rel}`,
+        thumbnailUrl: `nomi-local://asset/proj-1/${poster}`,
+        createdAt: Date.parse(NOW),
+      })
+      expect(s1.mediaDimensions).toEqual({ width: 1600, height: 900 })
+    } finally {
+      fs.rmSync(projectRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('单镜计划（没有 shots[]）同一条规则：受理后 → running', () => {
+    const single = run([shot('cat')], [job('ignored', 'polling', { metadata: {} })])
+    single.generationPlan = { ...single.generationPlan!, candidate: shot('cat').candidate, shots: undefined }
+    const payload = buildMaterializeShotsPayload(single, { projectRoot: null })
+    expect(payload!.shots[0].generation).toMatchObject({ state: 'running', runRecordId: 'production-job-ignored' })
+  })
+
+  // 一次出 N 张（张数 1–4）：这一镜那笔作业账上有几份产物，投给画布的就有几份，按落账顺序，都挂这笔作业的运行记录号。
+  // 以前这里 `find` 第一份：付 N 张、画布上只落 1 张。设计卡 docs/plan/2026-11-09-multi-result-landing.md ★9 第 3 条。
+  it.each([1, 2, 4])('一镜 %i 份产物：results 有 N 份（号由运行记录号派生、第 k 份加 -k），运行记录号 = 这笔作业的，同一份账投两次一模一样', (count) => {
+    const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-landing-multi-'))
+    try {
+      const artifacts: ProductionArtifact[] = Array.from({ length: count }, (_, index) => {
+        const rel = `assets/generated/materialized/image-${index + 1}.png`
+        fs.mkdirSync(path.dirname(path.join(projectRoot, rel)), { recursive: true })
+        fs.writeFileSync(path.join(projectRoot, rel), `png-${index + 1}`)
+        return { artifactId: `art-${index + 1}`, stageId: 'generate', jobId: 'job-s1', kind: 'image', status: 'ready', version: 1, projectRelativePath: rel, createdAt: NOW }
+      })
+      const project = () => buildMaterializeShotsPayload(run([shot('s1')], [job('s1', 'ready')], artifacts), { projectRoot })!.shots[0]!
+      const s1 = project()
+      expect(s1.generation).toBeUndefined()
+      expect(s1.runRecordId).toBe('production-job-s1')
+      expect(s1.results?.map((result) => result.id)).toEqual(Array.from({ length: count }, (_, index) => index === 0 ? 'production-job-s1' : `production-job-s1-${index + 1}`))
+      expect(s1.results?.map((result) => result.url)).toEqual(Array.from({ length: count }, (_, index) => `nomi-local://asset/proj-1/assets/generated/materialized/image-${index + 1}.png`))
+      expect(project()).toEqual(s1)
+    } finally {
+      fs.rmSync(projectRoot, { recursive: true, force: true })
+    }
+  })
+
+  // 「这一镜在不在画布上」只有画布文档说了算；Run 的 canvasDetached 只是一次上报留下的记录，它可能是错的
+  // （S1-5：切项目被误报成删除）或过时的（删了又 ⌘Z 撤回来）。所以记了 detached 的镜**照样投影，但只许动已有节点**：
+  // 节点真的不在 → 渲染层什么都不建（撤销事实优先，不复活）；节点还在 → 它拿到真实状态 / 结果，并回报绑定把记录纠正过来。
+  it('用户删掉的镜（canvasDetached）只投影成「只动已有节点」：补齐 / 跟随都不把它复活，节点还在则对上真实状态', () => {
+    const payload = buildMaterializeShotsPayload(run([shot('s1'), shot('s2', { canvasDetached: true })]), { projectRoot: null })
+    expect(payload!.shots.map((s) => [s.shotId, s.existingOnly ?? false])).toEqual([['s1', false], ['s2', true]])
+    const allDetached = buildMaterializeShotsPayload(run([shot('s1', { canvasDetached: true })]), { projectRoot: null })
+    expect(allDetached!.shots.map((s) => [s.shotId, s.existingOnly])).toEqual([['s1', true]])
+  })
+
+  it('reported case (S1-5): 被误记 detached 的镜，供应商出完图、job 已 adopted —— 投影带上结果，节点还在就落得下', () => {
+    const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-s15-detached-result-'))
+    const rel = 'assets/generated/materialized/fixture.jpg'
+    fs.mkdirSync(path.dirname(path.join(projectRoot, rel)), { recursive: true })
+    fs.writeFileSync(path.join(projectRoot, rel), 'fake-jpg')
+    try {
+      const jobs: ProductionJob[] = [{ jobId: 'job-s1', stageId: 'generate', status: 'adopted', attempt: 1, provider: 'apimart', model: 'image', idempotencyKey: 'k', metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW }]
+      const artifacts: ProductionArtifact[] = [{ artifactId: 'art-1', stageId: 'generate', jobId: 'job-s1', kind: 'image', status: 'ready', version: 1, projectRelativePath: rel, createdAt: NOW }]
+      const stuck = { ...run([shot('s1', { canvasDetached: true })], jobs, artifacts), status: 'needs_attention' as const }
+      const s1 = buildMaterializeShotsPayload(stuck, { projectRoot })!.shots[0]
+      expect(s1).toMatchObject({ shotId: 's1', existingOnly: true })
+      expect(s1.results?.[0]?.url).toBe(`nomi-local://asset/proj-1/${rel}`)
+    } finally {
+      fs.rmSync(projectRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('class: 单镜计划（没有 shots[]）被记 detached 也同一条规则——投影它的候选，只动已有节点', () => {
+    const single = run([shot('cat')])
+    single.generationPlan = { ...single.generationPlan!, shots: undefined, canvasDetached: true }
+    const payload = buildMaterializeShotsPayload(single, { projectRoot: null })
+    expect(payload!.shots.map((s) => [s.shotId, s.existingOnly])).toEqual([['cat', true]])
+  })
+
+  it('指纹只看「绑到哪 / 结果是哪个 / 运行态」：同一份状态重投影指纹不变，状态一变指纹就变', () => {
+    const polling = buildMaterializeShotsPayload(run([shot('s1')], [job('s1', 'polling')]), { projectRoot: null })!
+    const pollingAgain = buildMaterializeShotsPayload(run([shot('s1')], [job('s1', 'polling', { lastPollAt: '2026-08-25T00:05:00.000Z' })]), { projectRoot: null })!
+    const failed = buildMaterializeShotsPayload(run([shot('s1')], [job('s1', 'needs_attention', { errorCode: 'provider_task_failed' })]), { projectRoot: null })!
+    expect(materializeShotsSignature(pollingAgain)).toBe(materializeShotsSignature(polling))
+    expect(materializeShotsSignature(failed)).not.toBe(materializeShotsSignature(polling))
+  })
+})
+
+describe('landCanvasForRun lifecycle guard', () => {
+  it('does not touch the renderer when an observer has become stale', async () => {
+    const requestRenderer = vi.fn()
+    const bindShotNodes = vi.fn()
+    const result = await landCanvasForRun(run([shot('s1')]), {
+      requestRenderer,
+      bindShotNodes,
+      projectRoot: null,
+      isCurrent: () => false,
+    })
+    expect(result).toBe(false)
+    expect(requestRenderer).not.toHaveBeenCalled()
+    expect(bindShotNodes).not.toHaveBeenCalled()
+  })
+
+  it('does not persist a stale node binding after the renderer response', async () => {
+    let current = true
+    const requestRenderer = vi.fn(async () => {
+      current = false
+      return { bindings: [{ shotId: 's1', nodeId: 'node-1' }] }
+    })
+    const bindShotNodes = vi.fn()
+    const result = await landCanvasForRun(run([shot('s1')]), {
+      requestRenderer,
+      bindShotNodes,
+      projectRoot: null,
+      isCurrent: () => current,
+    })
+    expect(result).toBe(false)
+    expect(bindShotNodes).not.toHaveBeenCalled()
+  })
+})

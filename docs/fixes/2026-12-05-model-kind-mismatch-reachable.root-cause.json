@@ -1,0 +1,124 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-05-model-kind-mismatch-reachable",
+  "problem_type": "画布用目录可用性覆盖主进程的模型行诊断",
+  "symptom": "图像节点选定的模型后来改登记为文本，点生成只提示检查模型设置，卡片缺少改成图像并重试。",
+  "direct_cause": "b43624e31 将全部类型的查找只用于识别整行退役。启用的同键或同别名行会阻止退役放行，即使按节点类型看不到它的唯一原因是类型错配。",
+  "class_root": "画布把当前类型下查不到可用项等同于连接不可用；原对拍把执行侧已经识别出的类型错配也约定为渲染层拦截。",
+  "affected_population": [
+    "目录类型变化前保存过显式模型身份的节点，包括旧项目和同一会话内继续使用的图像节点。"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.ts"
+  ],
+  "entry_points": [
+    "画布节点生成 → runCatalogGenerationTaskWithFeedback → 目录预检 → 主进程 runTask → findExecutableModel。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "供应商选择、目录启停、退役和一键修复的优先级由 Nomi 目录与分镜运行语义定义。",
+  "invariants": [
+    "只要启用且凭据可用的同供应商模型仅登记类型不符，就要按原身份到主进程诊断，出站次数为零。",
+    "行已退役的旧节点保留其退役卡；停用或缺凭据的存量行保留渲染侧配置恢复路。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+    "tests": [
+      "electron/catalog/retiredRowParity.test.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-19",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "resolveExecutableNodeFromCatalog"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "catalogKindForNode"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "任务入口负责提交与回执，目录解析器负责按节点所需类型读取登记行；两者各归其职责，同一解析结果供后续提交。"
+  },
+  "generality_proof": "所有走画布目录预检的节点都通过同一解析器；登记类型与节点的目录类型来自目录与节点定义。对拍用落盘目录核对键和别名，同一供方下适用于不同类型组合。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "resolveExecutableNodeFromCatalog",
+      "responsibility": "对已选身份决定刷新声明、提示配置或原样交给执行侧。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "entry_point": "runCatalogGenerationTaskWithFeedback",
+      "disposition": "enforced",
+      "evidence": "door-map 查到的唯一生产调用；任何后续请求都使用解析后的节点身份。"
+    },
+    {
+      "path": "electron/catalog/executableModel.ts",
+      "entry_point": "findExecutableModel",
+      "disposition": "not-affected",
+      "evidence": "执行侧已区分退役、停用和错配。真实落盘对拍在画布拦截时仍能读出类型错配。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "entry_point": "kindFixTarget",
+      "disposition": "not-affected",
+      "evidence": "读取分类结果的 requested 类型、modelKey 和节点供应商，已能构造修复动作。"
+    }
+  ],
+  "recurrence_of": "2026-09-29-retired-model-card-reachable",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次已选模型的目录登记与节点类型分离都会命中，键与别名各有红测。",
+    "same_class_scan": [
+      "door-map resolveExecutableNodeFromCatalog 只有 catalogTaskActions 的共享任务入口。",
+      "核对 runTask 与 findExecutableModel 的顺序、classifyGenerationError 的投影及 NodeErrorReport 对修复目标的读取。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+    "invariant": "诊断交给登记状态的主人，目录预检保持节点身份。",
+    "failure_mode": "主进程在形成供应商请求前拒绝错配；缺凭据或停用行从预检直接进入已有设置动作。",
+    "exception_policy": "none",
+    "strategy": "移除错配行通往 providerDisconnected 的路径；发送前以同一目录记录和身份路由，不在界面重建错误签名。",
+    "artifacts": [
+      "src/workbench/generationCanvas/runner/catalogTaskResolve.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/catalog/retiredRowParity.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
+    "tests/ux/model-kind-misguess.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "electron/catalog/retiredRowParity.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/runner/catalogTaskResolve.ts"
+    ],
+    "rationale": "合同要求在原预检处替换仅退役可放行的判断；同一签名与恢复动作继续由原主人提供。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "失效来自仓内目录与执行层契约，Electron safeStorage 和现有走查工具足以验证。",
+    "exit_criteria": []
+  },
+  "migration": "无需改写项目或目录；旧节点仍按保存的供应商与 modelKey 或别名解析。",
+  "residual_risks": [
+    "走查在错误卡处结束；按钮后续成功生成涉及供应商调用，超出本次零出站验收。"
+  ]
+}

@@ -1,0 +1,2904 @@
+{
+  "_comment": [
+    "自写登记表（P0「只写我们独有的」，2026-10-01）。Nomi 自己写的只有领域本身；领域目录之外新增一个模块，就是在自写一项通用能力——必须登记在这里，理由只认领域约束。",
+    "门岗 pnpm run check:self-written：diff（merge-base..HEAD）里在 src/、electron/ 新增的代码文件，不在 domainRoots、也没被任何 entry 认领就报。enforceFrom 之前只出警告，之后阻断合并。",
+    "存量不追溯：门岗只看**新增**文件，下面没覆盖到的老文件不会红；但同目录再长新文件，就要登记（这正是它要咬的事——#945 的 laneContextFit 就是在这种目录里新长出来的）。",
+    "status：justified = 合理自写（revisitWhen 写重新评估的触发条件）；to-replace = 已确认要换成现成的，必须绑 plan；under-review = 还没结论，必须有 reviewBy 日期。",
+    "entries 里改任何一项、或扩大 domainRoots，PR 正文必须引用带出处的查证（check:prior-art 管这一条）。周期审计（R14）固定复查 to-replace / under-review / revisitBy 到期的项。",
+    "领域目录是**概念级**的（分镜、制作流程、画布节点与落地、时间轴、素材、供应商适配与目录、按镜头花钱语义……），一个顶层目录里领域与通用混在一起的，只列领域那几个子目录或文件前缀；domainRoots[].exclude 在该目录内挖掉通用文件；genericZones（hooks、utils、lib、common、ipc，以及文件名带 Cache / Poll / Retry / Queue / Storage / Prefs / Equal / Debounce / Throttle 的）**覆盖一切领域目录**——新文件要登记。",
+    "首批登记取自 docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md 的「问 3」，加上仓库里明显的自写通用能力。"
+  ],
+  "enforceFrom": "2026-10-08",
+  "domainRoots": [
+    {
+      "path": "electron/productionRun/",
+      "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
+    },
+    {
+      "path": "electron/capabilityCore/canvas*",
+      "reason": "画布领域的读写能力：节点工厂、版式、画布图、读写面端口与传输适配"
+    },
+    {
+      "path": "electron/capabilityCore/anchor*",
+      "reason": "锚点圣经：分镜一致性的领域模型"
+    },
+    {
+      "path": "electron/capabilityCore/document*",
+      "reason": "文稿领域的读写面与传输适配"
+    },
+    {
+      "path": "electron/capabilityCore/generation*",
+      "reason": "生成的领域面：派发、报价与花钱判决、计划补丁、输出落地、恢复投影、默认模型"
+    },
+    {
+      "path": "electron/capabilityCore/semanticAspectRatio*",
+      "reason": "镜头参数语义：用户说的画面比例落到所选模式的哪个参数键、哪一档（含像素档按同档挑），翻不了就拒——按镜头花钱的领域规则；名字与格式照 Vercel AI SDK 的 aspectRatio，翻译按档案写（docs/plan/2026-10-05-agent-aspect-ratio-semantic.md「先查别人」）"
+    },
+    {
+      "path": "electron/capabilityCore/apimartGeneration*",
+      "reason": "APIMart 供应商的生成适配（只有我们接的这家才有）"
+    },
+    {
+      "path": "electron/capabilityCore/appIntegration*",
+      "reason": "App 集成：把制作流程与付费确认接给 Agent / MCP 的领域胶合"
+    },
+    {
+      "path": "electron/capabilityCore/approvalReceipt*",
+      "reason": "审批回执：按领域动作记账与撤销"
+    },
+    {
+      "path": "electron/capabilityCore/projectAgent*",
+      "reason": "Agent 对项目的提案回执与文稿回执：写入可撤销的领域语义"
+    },
+    {
+      "path": "electron/capabilityCore/production*",
+      "reason": "制作流程在能力核里的参考图与信任授权"
+    },
+    {
+      "path": "electron/capabilityCore/shot*",
+      "reason": "镜头领域：镜头语言、顺序、校验"
+    },
+    {
+      "path": "electron/capabilityCore/spendDecision*",
+      "reason": "按镜头花钱的决定与等待"
+    },
+    {
+      "path": "electron/capabilityCore/policySpend*",
+      "reason": "花钱判决：审批档位 × 金额语义"
+    },
+    {
+      "path": "electron/capabilityCore/pendingSpend*",
+      "reason": "待确认付费的参考素材"
+    },
+    {
+      "path": "electron/capabilityCore/timeline*",
+      "reason": "时间轴领域的传输适配"
+    },
+    {
+      "path": "electron/capabilityCore/skill*TransportAdapters*",
+      "reason": "技能库读写的传输适配"
+    },
+    {
+      "path": "electron/capabilityCore/transcriptRead*",
+      "reason": "语音转写只读与检索能力的传输适配（transcript.read 统一契约在 Agent Lane 与 MCP 之间共享唯一执行核心；先查别人见 docs/plan/2026-12-13-e-edit-slice2b-transcript.md ★0）"
+    },
+    {
+      "path": "electron/capabilityCore/nodeKind*",
+      "reason": "画布节点种类的领域词表"
+    },
+    {
+      "path": "electron/capabilityCore/semanticGeneration*",
+      "reason": "语义化生成候选：从用户意图到可提交的生成"
+    },
+    {
+      "path": "electron/capabilityCore/usableVideoModel*",
+      "reason": "可用视频模型候选：按真实可用性筛"
+    },
+    {
+      "path": "electron/capabilityCore/runOwnedGeneration*",
+      "reason": "制作流程拥有的生成闸权威"
+    },
+    {
+      "path": "electron/capabilityCore/resident*",
+      "reason": "常驻生成面的装配与生命周期"
+    },
+    {
+      "path": "electron/capabilityCore/model*",
+      "reason": "模型接入的领域面：准入 schema、接入流程、规格读取"
+    },
+    {
+      "path": "electron/capabilityCore/verifiedCapability*",
+      "reason": "已验证能力的调用：领域能力的受控调用"
+    },
+    {
+      "path": "electron/capabilityCore/module*",
+      "reason": "能力模块清单与注册"
+    },
+    {
+      "path": "electron/capabilityCore/executionContract*",
+      "reason": "能力执行契约：每个领域能力的效果类、超时预算与审批语义声明"
+    },
+    {
+      "path": "electron/capabilityCore/phase4Surface*",
+      "reason": "阶段 4 画布 / 文稿 / 时间轴面的传输适配"
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolResults*",
+      "reason": "MCP 工具结果的内容：一次制作发出了哪几镜、停在哪、没发的还能不能继续、进度起步那一句——按镜头花钱的领域事实（协议与传输另在 mcp* 自写登记里）"
+    },
+    {
+      "path": "electron/capabilityCore/assetImport*",
+      "reason": "素材领域的导入路由：capability / MCP 的 asset.import 落到唯一的本地导入写路 importLocalFile（项目会话、导入请求的中止与转码收尾）；素材是 Nomi 的领域本身。从 dispatcher.ts 体外移出（体积冻结上限），不是新能力"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherCanvas.ts",
+      "reason": "画布领域写路与撤销栈（从 dispatcher.ts 拆出控体积，无新能力，属于 Nomi 画布领域本身）"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "reason": "制作任务（Production Run）领域派发、租约核验与锚点门控（从 dispatcher.ts 拆出控体积，属于 Nomi 制作领域本身）"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherProjectSession.ts",
+      "reason": "项目会话租约与可信宿主判定的领域派发（从 dispatcher.ts 拆出控体积，属于 Nomi 项目领域本身）"
+    },
+    {
+      "path": "electron/capabilityCore/mcpCreativeGate.ts",
+      "reason": "制作任务创意审批门（Anchor / Checkpoint Gate）的 Nomi 领域确认路由（从 mcpProtocol.ts 拆出控体积）"
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "reason": "制作与生成操作结果及产物媒体投影的单一领域真源（供 MCP 工具结果与 MCP Apps Live Draft 卡片共用）"
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "reason": "Nomi 领域工具的审批门控与操作等待派发（从 mcpProtocol.ts 拆出控体积，非通用协议实现）"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/",
+      "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+    },
+    {
+      "path": "electron/shared/videoCapabilities/",
+      "reason": "视频生成能力的领域词表与契约"
+    },
+    {
+      "path": "electron/shared/imageCapabilities/",
+      "reason": "图像生成能力的领域词表与契约"
+    },
+    {
+      "path": "electron/shared/audioCapabilities/",
+      "reason": "音频生成能力的领域词表与契约"
+    },
+    {
+      "path": "electron/shared/modelArchetypes/",
+      "reason": "模型档案：生成模型的参数 / 模式声明槽"
+    },
+    {
+      "path": "electron/shared/generationLowering/",
+      "reason": "生成参考的降级：用户在所选档案模式里给的首帧 / 尾帧 / 参考素材落进这个模型请求体的哪个键——读模型档案的模式声明，画布、Agent / MCP、制作流程三条路共用这一个函数；按镜头花钱的请求形状，Nomi 独有（先查别人：Vercel AI SDK 的 ImageModelV3CallOptions 只收通用意图、翻成线上字段归各供应商适配器，MLIR 方言转换给的是「一份声明 + 一处 lowering」的形状，都没有「档案模式 → 这条 body 的键」这一步可接；根因合同 docs/fixes/2026-11-08-generation-reference-lowering.root-cause.json）"
+    },
+    {
+      "path": "electron/shared/storyboard/",
+      "reason": "分镜：镜头表、编译与出站的领域规则"
+    },
+    {
+      "path": "electron/shared/canvas/",
+      "reason": "画布节点状态、镜头顺序与时间的领域规则"
+    },
+    {
+      "path": "electron/shared/assets/",
+      "reason": "素材声明与引用的跨进程契约"
+    },
+    {
+      "path": "electron/shared/localSpeech/",
+      "reason": "本地转写的跨进程契约"
+    },
+    {
+      "path": "electron/shared/production*",
+      "reason": "制作流程的镜头阶段、批次成员、停下原因、命令 id"
+    },
+    {
+      "path": "electron/shared/contracts/browserPromptExtraction*",
+      "reason": "浏览器提取提示词的跨进程契约：主进程那扇门的请求与回话形状、付费卡上「读哪个页面的哪张图」两行的编码——按次花钱卡上的领域事实"
+    },
+    {
+      "path": "electron/shared/contracts/modelTrialSpend*",
+      "reason": "模型试跑的跨进程契约：上一笔结果不确定时开新单，主进程和付费卡共读的那个 intent——这一笔可能多扣一次，是按次花钱卡上的领域事实，和上一行同形（通用幂等的查证见 docs/plan/2026-10-30-try-model-intent-lock.md ★0）"
+    },
+    {
+      "path": "electron/shared/contracts/canvasHandOver*",
+      "reason": "交给画布的跨进程契约（D2 一台发动机）：付费卡上按「生成」的那几镜从制作流程交给画布单节点提交，主进程与渲染层那一问的 op 名与回话形状——按镜头花钱的领域语义"
+    },
+    {
+      "path": "electron/shared/contracts/projectLocation*",
+      "reason": "项目位置被拒的跨进程身份：位置在 Nomi 自己的目录里（安装目录 / 应用数据与设置根 / 系统临时目录）、打开的是另一个还在的项目文件夹的副本（带原项目名与原文件夹）——主进程各入口拒绝、渲染层项目库报错文案共读，项目目录生命周期的领域语义（「项目在哪」收敛单，2026-10-29）；放中立契约层与 projectDeleteIntent 同理：IPC 只带回错误信息文本，两边要认同一个名字；通用的 invoke 失败读法仍只有 contracts/ipcInvokeFailure 一份"
+    },
+    {
+      "path": "electron/shared/contracts/productionRunTypes*",
+      "reason": "ProductionRun 跨主进程与渲染层的领域共享契约与信任档位归一（SM-2 从 productionRun/ 迁入中立契约层）"
+    },
+    {
+      "path": "electron/shared/contracts/automationPolicyContract*",
+      "reason": "自动化权限设置的跨进程默认拒绝契约与归一回读（SM-2 从 settings/ 迁入中立契约层）"
+    },
+    {
+      "path": "electron/shared/contracts/parameterReferenceContract*",
+      "reason": "生成参数参考槽位与 ComfyUI 参考契约读取及模型身份解析（SM-2 从 catalog/ 迁入中立契约层）"
+    },
+    {
+      "path": "electron/shared/contracts/taskStatus*",
+      "reason": "任务四态与终态判据的跨进程单一真源词表（SM-2 收敛 TASK_STATUSES）"
+    },
+    {
+      "path": "electron/shared/contracts/providerAdapterContract*",
+      "reason": "供应商适配运行阶段与终态阶段词表的跨进程单一真源（SM-2 收敛 TERMINAL_RUN_STAGES）"
+    },
+    {
+      "path": "electron/shared/contracts/browserCaptureError*",
+      "reason": "内置浏览器媒体采集错误码的跨进程单一契约（SM-2 将 browserCaptureSource 与 browserAssetPopoverUtils 重复正则收口至同一入口）"
+    },
+    {
+      "path": "electron/shared/decideShotClaim*",
+      "reason": "镜头认领：一镜在生成的唯一判决"
+    },
+    {
+      "path": "electron/shared/generation*",
+      "reason": "生成模块 id 与镜头信封"
+    },
+    {
+      "path": "electron/shared/aspectRatio*",
+      "reason": "画面比例判据：什么值算比例、什么控件是比例控件、要的比例落哪一档；宿主准入与画布参数面板共读这一份（同上方案「先查别人」）"
+    },
+    {
+      "path": "electron/shared/projectAgentProposalReceipt*",
+      "reason": "提案回执的跨进程契约"
+    },
+    {
+      "path": "electron/shared/projectBinding*",
+      "reason": "项目绑定：对话与创作项目的归属"
+    },
+    {
+      "path": "electron/shared/projectDeleteIntent*",
+      "reason": "项目删除意图：用户在确认框里确认的是「从项目库移除」还是「删除文件」，主进程只照它执行——项目目录生命周期的领域语义（V-plibrary2，2026-10-22）；放中立契约层是因为渲染层确认框和主进程删除口共读这一份"
+    },
+    {
+      "path": "electron/shared/model*",
+      "reason": "模型发布、可用性与上下文窗口目录"
+    },
+    {
+      "path": "electron/shared/vendor*",
+      "reason": "供应商身份与字段丢失提示的领域规则"
+    },
+    {
+      "path": "electron/shared/catalog/",
+      "reason": "模型目录与供应商鉴权的跨进程共享领域契约（Arch Wave W0-B：统一收口 VendorAuthType 与协议默认推导，复用 modelAccessCapabilities.ts 唯一字面量真源；先查别人见 docs/plan/2026-12-13-arch-w0b-model-facts.md ★0）"
+    },
+    {
+      "path": "electron/shared/builtinVendorIdentity*",
+      "reason": "内置供应商身份：我们策展过的那批供应商的稳定标识"
+    },
+    {
+      "path": "electron/shared/providerAdapterContract*",
+      "reason": "供应商适配契约：各家生成供应商 API 差异的统一声明"
+    },
+    {
+      "path": "electron/shared/integrationContract*",
+      "reason": "接入契约：用户接入新供应商 / 模型时的领域声明"
+    },
+    {
+      "path": "electron/shared/customCapabilityContract*",
+      "reason": "自定义能力契约：用户自接模型暴露为生成能力的声明"
+    },
+    {
+      "path": "electron/shared/capability*",
+      "reason": "能力定向与模式清单"
+    },
+    {
+      "path": "electron/shared/skill*",
+      "reason": "技能提供、导入与策展契约"
+    },
+    {
+      "path": "electron/shared/textModelCapabilities*",
+      "reason": "文本模型能力声明"
+    },
+    {
+      "path": "electron/shared/agentContextSnapshot*",
+      "reason": "Agent 看到的画布 / 选中快照"
+    },
+    {
+      "path": "electron/shared/surfacePortBinding*",
+      "reason": "画布面端口绑定：Agent 写画布时目标画布的身份与权限"
+    },
+    {
+      "path": "electron/shared/onboardingDemoAssets*",
+      "reason": "演示素材清单：首次使用时的示例项目素材"
+    },
+    {
+      "path": "electron/catalog/",
+      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物",
+      "exclude": [
+        "electron/catalog/*FileAccess*",
+        "electron/catalog/*Commit*"
+      ]
+    },
+    {
+      "path": "electron/providerAdapter/",
+      "reason": "各家生成供应商 API 的差异适配"
+    },
+    {
+      "path": "electron/integrationCertification/",
+      "reason": "接入认证：证明某供应商 / 模型真能按我们的契约生成"
+    },
+    {
+      "path": "electron/vendor/cost*",
+      "reason": "供应商调用的成本记账"
+    },
+    {
+      "path": "electron/vendor/provenance*",
+      "reason": "生成产物的来源记录"
+    },
+    {
+      "path": "electron/vendor/vendorOutboundGuard*",
+      "reason": "付费取片的出站守卫：必须证明连的是供应商，拒绝要说明「没计费」"
+    },
+    {
+      "path": "electron/vendor/vendorBaseFallback*",
+      "reason": "供应商地址的回落规则"
+    },
+    {
+      "path": "electron/tasks/",
+      "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败",
+      "exclude": [
+        "electron/tasks/taskCache*",
+        "electron/tasks/taskIpc*"
+      ]
+    },
+    {
+      "path": "electron/comfyui/",
+      "reason": "本地 ComfyUI 生成后端的适配与进度"
+    },
+    {
+      "path": "electron/export/",
+      "reason": "时间轴导出成片：领域的最终产物"
+    },
+    {
+      "path": "electron/assets/",
+      "reason": "项目素材库：导入、本地化、解码判定、素材声明与引用",
+      "exclude": [
+        "electron/assets/download*",
+        "electron/assets/scratch*",
+        "electron/assets/storageCapacity*",
+        "electron/assets/localFileCopy*",
+        "electron/assets/nativeFileBridge*",
+        "electron/assets/clipboardFilePaths*"
+      ]
+    },
+    {
+      "path": "electron/video/",
+      "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
+    },
+    {
+      "path": "electron/director/",
+      "reason": "导演台与运镜：移动端桥与镜头语言"
+    },
+    {
+      "path": "electron/shared/director/",
+      "reason": "3D-BOX 导演计划（schema、词表、按名字寻址的补丁与修订号、写法指导）：Nomi 独有的导演领域对象，渲染端编译器与主进程工具面共用（P2 从 src 搬来）"
+    },
+    {
+      "path": "electron/workspace/",
+      "reason": "项目工作区：项目身份、清单、迁移的盘上形态",
+      "exclude": [
+        "electron/workspace/workspaceManifestLock*",
+        "electron/workspace/workspaceManifestTransaction*",
+        "electron/workspace/workspaceSync*",
+        "electron/workspace/workspaceFileIndex*",
+        "electron/workspace/workspaceFileDelete*"
+      ]
+    },
+    {
+      "path": "electron/projects/",
+      "reason": "项目库：目录、最近项目与项目身份"
+    },
+    {
+      "path": "electron/promptLibrary/",
+      "reason": "创作提示词库：用户沉淀的提示词与模板"
+    },
+    {
+      "path": "electron/review/",
+      "reason": "成片 / 镜头评审与技术检查"
+    },
+    {
+      "path": "electron/skills/",
+      "reason": "创作技能库的存取（格式本身用标准 SKILL.md，发现与解析交给 pi）"
+    },
+    {
+      "path": "electron/parity/",
+      "reason": "生成入口一致性账：每个能发出供应商请求的入口都有裁决"
+    },
+    {
+      "path": "electron/onboarding/",
+      "reason": "首次使用引导与演示素材"
+    },
+    {
+      "path": "electron/localSpeech/",
+      "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
+    },
+    {
+      "path": "electron/localRuntime/",
+      "reason": "本地 AI 运行时的探测与描述，只对我们接的这几类本地后端有意义"
+    },
+    {
+      "path": "electron/events/generationEtaStats*",
+      "reason": "生成耗时统计：领域的预计等待"
+    },
+    {
+      "path": "electron/events/vendorCallTrace*",
+      "reason": "供应商调用的领域追踪"
+    },
+    {
+      "path": "electron/events/agentChatTrace*",
+      "reason": "Agent 回合的领域追踪"
+    },
+    {
+      "path": "electron/settings/agentApprovalPolicy*",
+      "reason": "Agent 审批档位设置"
+    },
+    {
+      "path": "electron/settings/generationModelDefaults*",
+      "reason": "各生成任务的默认模型设置"
+    },
+    {
+      "path": "electron/settings/vendorPreference*",
+      "reason": "供应商偏好设置：用户对各家供应商的启用与排序偏好"
+    },
+    {
+      "path": "electron/settings/modelBoxPreference*",
+      "reason": "模型框偏好设置：画布模型下拉框的展示偏好"
+    },
+    {
+      "path": "electron/settings/automationPolicy*",
+      "reason": "自动化权限设置：外部 Agent 能对项目做什么的授权"
+    },
+    {
+      "path": "electron/settings/systemPrompts*",
+      "reason": "系统提示词设置：用户对 Agent 创作风格的自定义"
+    },
+    {
+      "path": "electron/settings/canvasMenuPreference*",
+      "reason": "画布菜单偏好设置"
+    },
+    {
+      "path": "electron/browser/media/",
+      "reason": "内置浏览器里面向创作的媒体采集"
+    },
+    {
+      "path": "electron/browser/captureNaming*",
+      "reason": "采集素材的命名规则"
+    },
+    {
+      "path": "electron/browser/prompt/",
+      "reason": "内置浏览器里「把一张图写成提示词」：每次读图前问人、按这一次调用铸令牌——按次花钱的领域语义（问人与铸令牌走现成的 confirmSpendAndMintGrant，不自写）"
+    },
+    {
+      "path": "src/workbench/ai/lane/",
+      "reason": "Agent 对话投影的渲染层：视图模型、回执撤销、任务候选动作、失败话术——把 lane 的快照画成面板"
+    },
+    {
+      "path": "src/workbench/ai/pointer/",
+      "reason": "聊天里的指向元素（2026-10-23 D2 P1）：代表一个画布节点、长得和节点一样、点了定位过去——一个东西一个家的聊天端，所有聊天卡共用"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelSpendCard*",
+      "reason": "付费卡的领域投影（D2）：出价 × 那几镜节点的事实 → 标题、一行只读摘要、主按钮、说明行"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4SpendCard*",
+      "reason": "付费卡的卡体（D2 SpendCardQ1 板）：指向元素 + 一行只读摘要 + 说明行——按镜头花钱的领域呈现，卡上每个字都从那几镜节点现读"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4SpendBar*",
+      "reason": "付费确认条（SpendAskSplit 板）：独立的付费确认槽组件，承接所有 kind === 'spend' 的花钱确认（共同参数、进度、失败、md 档取消/生成按钮）——按镜头花钱的领域呈现"
+    },
+    {
+      "path": "src/workbench/ai/v4/spendCard*",
+      "reason": "付费卡上说「没成」的那几句：卡上那一下动作本身没做成、交给画布的某一镜没发出去——只认 Nomi 自己的语义码，只说发没发出去和下一步"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4AskCard*",
+      "reason": "Agent 提问卡：用户必须亲口答的一步"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelV4AskModel*",
+      "reason": "提问卡的选项与答案模型"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelV4Question*",
+      "reason": "提问卡的问题模型"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Receipt*",
+      "reason": "写入回执卡：可撤销的画布 / 文稿写入记录"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Consent*",
+      "reason": "「帮 Nomi 变好」首次询问卡：隐私同意的产品界面"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4SandboxNotice*",
+      "reason": "命令沙箱状态提示：Nomi 的执行安全语义"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelV4SandboxReason*",
+      "reason": "沙箱不可用的原因归类"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelV4Intervention*",
+      "reason": "介入卡：Agent 需要用户介入的统一槽位"
+    },
+    {
+      "path": "src/workbench/ai/v4/missingInterventionCard*",
+      "reason": "介入卡缺失时的诚实呈现"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4SlotShell*",
+      "reason": "介入卡的外壳：统一槽位的边框与动作区"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Cards*",
+      "reason": "面板里的领域卡片：任务卡、候选卡"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Context*",
+      "reason": "面板里的上下文标签：当前选中的画布 / 镜头 / 文稿"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4AutoMode*",
+      "reason": "Agent 审批档位（请求批准 / 直接生成）的界面"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelV4ModelRows*",
+      "reason": "模型下拉里按我们目录呈现的模型行"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4ModelTrigger*",
+      "reason": "输入栏模型钮：按我们目录的模型名 + lane 投影的推理档位读作「模型 · 档」（D-1205-reasoning-in-model-button）；省略只用 CSS 现成的 text-overflow，不自写测量"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4ModelPopover*",
+      "reason": "Agent 输入栏模型切换弹层（Option M1，从 AgentPanelV4Composer.tsx 拆出）：把 Nomi 目录的对话模型、推理档位与图片/视频默认自动选模型合在一张 328px 分签弹层里，底层搜索与图标全部复用既有 DesignSearchInput / NomiIdentityIcon / modelFamilyIcons（先查别人见 docs/plan/2026-12-13-ui-agent-model-m1-and-inline-error.md）"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelV4ModelLabel*",
+      "reason": "模型钮上那串字的领域规则：目录标签去供应商后缀、按家族名 / 版本型号拆（同一家族靠后半截分彼此）、档位可见判定与档名整键"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelV4ToolOutput*",
+      "reason": "领域工具输出的面板呈现"
+    },
+    {
+      "path": "src/workbench/ai/systemPrompt/",
+      "reason": "用户对 Agent 创作风格的系统提示词自定义"
+    },
+    {
+      "path": "src/workbench/ai/resident/",
+      "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈",
+      "exclude": [
+        "src/workbench/ai/resident/*Scroll*"
+      ]
+    },
+    {
+      "path": "src/workbench/ai/composer/composerAttachmentTypes*",
+      "reason": "附件作为项目素材声明的类型"
+    },
+    {
+      "path": "src/workbench/ai/agent*",
+      "reason": "Agent 回合的领域状态：意图、循环模式、会话键、回合生命周期、用量、失败诊断"
+    },
+    {
+      "path": "src/workbench/ai/assistant*",
+      "reason": "Agent 使用的模型身份与偏好"
+    },
+    {
+      "path": "src/workbench/ai/projectAgent*",
+      "reason": "项目级 Agent 的附件与草稿恢复"
+    },
+    {
+      "path": "src/workbench/ai/resident*",
+      "reason": "常驻 Agent 的活动状态"
+    },
+    {
+      "path": "src/workbench/ai/NoTextModel*",
+      "reason": "没有可用文本模型时的恢复卡"
+    },
+    {
+      "path": "src/workbench/ai/ProjectAgentResidentShell*",
+      "reason": "常驻 Agent 外壳：把项目、画布与对话接在一起"
+    },
+    {
+      "path": "src/workbench/ai/workbenchAiTypes*",
+      "reason": "Agent 面板的领域类型"
+    },
+    {
+      "path": "electron/connectors/tikhub*",
+      "reason": "TikHub 数据源接入：拆解参考片与自媒体来源，只有我们接的这家才有"
+    },
+    {
+      "path": "electron/connectors/referenceSearch*",
+      "reason": "参考片搜索：创作向的参考素材检索"
+    },
+    {
+      "path": "electron/connectors/connectorDefinition*",
+      "reason": "数据源连接器的声明"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/",
+      "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/",
+      "reason": "画布节点与连线的领域模型"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/",
+      "reason": "画布上的花钱确认：报价卡、锚点检查"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/",
+      "reason": "画布节点的生成执行：提交、轮询、失败归属"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/",
+      "reason": "画布节点的状态仓"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/",
+      "reason": "Agent 对画布的读写落地"
+    },
+    {
+      "path": "src/workbench/generationCanvas/fixation/",
+      "reason": "画布节点的固定与回放"
+    },
+    {
+      "path": "src/workbench/generationCanvas/videoDepth/",
+      "reason": "视频深度节点：生成画布上的深度估计节点与结果呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/quickActions/",
+      "reason": "节点快捷动作：从一个画布节点一键派生下游节点（连参考、引用效果库条目、沿用模型、按镜头花钱走唯一派发口）——画布节点与按镜头花钱语义，Nomi 独有"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/",
+      "reason": "画布上的业务组件：批量计划、到达提示等"
+    },
+    {
+      "path": "src/workbench/generationCanvas/events/",
+      "reason": "画布事件（撤销日志与写边界是通用能力，单独登记为 entries.canvas-undo-journal-write-boundary）"
+    },
+    {
+      "path": "src/workbench/production/",
+      "reason": "制作流程的界面与状态：Run、镜头认领、落地宿主"
+    },
+    {
+      "path": "src/workbench/capability/",
+      "reason": "能力落地到画布 / 分镜的渲染层写入点"
+    },
+    {
+      "path": "src/workbench/creation/",
+      "reason": "创作：文稿与分镜的编辑与编译"
+    },
+    {
+      "path": "src/workbench/timeline/",
+      "reason": "时间轴：片段、播放与编辑"
+    },
+    {
+      "path": "src/workbench/player/",
+      "reason": "时间轴播放时钟：多轨片段的统一播放时间线"
+    },
+    {
+      "path": "src/workbench/preview/",
+      "reason": "成片预览：时间轴合成结果的预览界面"
+    },
+    {
+      "path": "src/workbench/export/",
+      "reason": "导出成片的界面：格式、范围与进度，领域的最终产物"
+    },
+    {
+      "path": "src/workbench/assets/",
+      "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
+    },
+    {
+      "path": "src/workbench/library/",
+      "reason": "项目库与工作流库界面"
+    },
+    {
+      "path": "src/workbench/project/",
+      "reason": "项目：分类、封面、备份、创建流程"
+    },
+    {
+      "path": "src/workbench/adoption/",
+      "reason": "采纳生成结果与分镜批次进画布"
+    },
+    {
+      "path": "src/workbench/generation/",
+      "reason": "生成相关的界面状态"
+    },
+    {
+      "path": "src/workbench/taskCenter/",
+      "reason": "任务中心：制作与生成任务的总览"
+    },
+    {
+      "path": "src/workbench/promptLibrary/",
+      "reason": "提示词库界面：用户沉淀的提示词与模板的使用面"
+    },
+    {
+      "path": "src/workbench/skillLibrary/",
+      "reason": "技能库界面：创作技能的启用、导入与选择"
+    },
+    {
+      "path": "src/workbench/onboarding/",
+      "reason": "首次使用引导界面"
+    },
+    {
+      "path": "src/workbench/settings/",
+      "reason": "设置页的各分区界面"
+    },
+    {
+      "path": "src/workbench/observability/",
+      "reason": "失败话术：错误归类、叙述与按镜头认领文案"
+    },
+    {
+      "path": "src/workbench/sidebar/",
+      "reason": "素材 / 分组侧栏"
+    },
+    {
+      "path": "src/workbench/explorer/",
+      "reason": "项目文件侧栏：项目内文稿与素材文件的导航"
+    },
+    {
+      "path": "src/ui/onboarding/",
+      "reason": "产品引导页面：首次使用的旅程与示例"
+    },
+    {
+      "path": "src/ui/community/",
+      "reason": "社区页面：Nomi 社区与反馈入口的产品界面"
+    },
+    {
+      "path": "src/ui/browser/",
+      "reason": "内置浏览器的界面"
+    },
+    {
+      "path": "src/ui/app-shell/",
+      "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
+    },
+    {
+      "path": "src/i18n/locales/",
+      "reason": "界面文案本身（zh-CN / en）"
+    },
+    {
+      "path": "src/config/knownVendors*",
+      "reason": "已知供应商清单：我们策展的供应商名称、图标与默认地址"
+    },
+    {
+      "path": "src/config/modelBoxDefaults*",
+      "reason": "模型菜单的默认顺序与默认收起：按 APIMart 目录行的线上型号名排的一张展示数据，只描述我们接入的这份模型目录，别的项目没有这张表，也就没有现成的可接"
+    },
+    {
+      "path": "src/config/modelCapabilityLine*",
+      "reason": "模型菜单每行那句能力描述：从我们自己的模型档案（输入方式、最高清晰度、最长时长）算出，档案是 Nomi 独有的领域数据"
+    },
+    {
+      "path": "src/config/modelFamilyIcons*",
+      "reason": "模型档案的家族到品牌图标的对照：键是我们档案的 family，图本身取自现成的 Lobe Icons 图标库，这里只写我们档案到图的对应"
+    },
+    {
+      "path": "src/config/assistantIcons*",
+      "reason": "外部 AI 助手、MCP 与本机运行时的官方品牌图标对照：键是 Nomi 设置域的助手 / 运行时标识，图本身取自现成的 @lobehub/icons-static-svg 图标库，这里只写映射"
+    },
+    {
+      "path": "src/config/modelBoxPreference*",
+      "reason": "模型框偏好：画布模型下拉框的展示偏好（渲染层）"
+    },
+    {
+      "path": "src/config/autoGenerationModel*",
+      "reason": "「自动」档推荐梯队表与本机可用模型解析（AutoModel 板 SG-1 / auto.name-is-what-runs）：按 Nomi 接入的模型档案、跨供应商身份、供应商偏好序与连败避让算出实际执行的生成模型，纯 Nomi 领域规则（查证见 docs/plan/2026-11-28-s-g-auto-model-explicit.md ★0）"
+    },
+    {
+      "path": "src/config/models*",
+      "reason": "模型选项的领域配置"
+    },
+    {
+      "path": "src/devlab/",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "electron/ai/onboarding/catalogReconciliation.ts",
+      "reason": "已有健康探测中保留的 Nomi 目录对账：把供应商清单与本地加密凭据、连接开关及模型生命期对齐，不再判断健康或可用性；沿用 modelListProbe 拉清单，非另造网络框架。查证见 docs/plan/2026-11-17-unverified-usable.md 的先查别人。"
+    }
+  ],
+  "genericZones": [
+    {
+      "path": "**/hooks/",
+      "reason": "通用 hooks 子树：轮询、订阅、节流等不分领域，新文件要登记"
+    },
+    {
+      "path": "**/use[A-Z]*.ts",
+      "reason": "React hook 文件：通用机制，不因落在领域目录而豁免"
+    },
+    {
+      "path": "**/use[A-Z]*.tsx",
+      "reason": "React hook 文件：通用机制，不因落在领域目录而豁免"
+    },
+    {
+      "path": "**/utils/",
+      "reason": "工具函数子树"
+    },
+    {
+      "path": "**/lib/",
+      "reason": "通用库子树"
+    },
+    {
+      "path": "**/common/",
+      "reason": "通用组件子树"
+    },
+    {
+      "path": "**/ipc/",
+      "reason": "IPC 管道子树"
+    },
+    {
+      "path": "**/*Equal*.ts",
+      "reason": "深比较 / 结构共享：fast-deep-equal、immer 之类现成：文件名本身说明这是通用机制，不因落在领域目录而豁免"
+    },
+    {
+      "path": "**/*Equal*.tsx",
+      "reason": "深比较 / 结构共享：fast-deep-equal、immer 之类现成：同上"
+    },
+    {
+      "path": "**/*Cache*.ts",
+      "reason": "缓存机制：文件名本身说明这是通用机制，不因落在领域目录而豁免"
+    },
+    {
+      "path": "**/*Cache*.tsx",
+      "reason": "缓存机制：同上"
+    },
+    {
+      "path": "**/*Poll*.ts",
+      "reason": "轮询机制：文件名本身说明这是通用机制，不因落在领域目录而豁免"
+    },
+    {
+      "path": "**/*Poll*.tsx",
+      "reason": "轮询机制：同上"
+    },
+    {
+      "path": "**/*Retry*.ts",
+      "reason": "重试机制（pi 的 RetryPolicy 等现成）：文件名本身说明这是通用机制，不因落在领域目录而豁免"
+    },
+    {
+      "path": "**/*Retry*.tsx",
+      "reason": "重试机制（pi 的 RetryPolicy 等现成）：同上"
+    },
+    {
+      "path": "**/*Queue*.ts",
+      "reason": "队列机制：文件名本身说明这是通用机制，不因落在领域目录而豁免"
+    },
+    {
+      "path": "**/*Queue*.tsx",
+      "reason": "队列机制：同上"
+    },
+    {
+      "path": "**/*Debounce*.ts",
+      "reason": "防抖：文件名本身说明这是通用机制，不因落在领域目录而豁免"
+    },
+    {
+      "path": "**/*Debounce*.tsx",
+      "reason": "防抖：同上"
+    },
+    {
+      "path": "**/*Throttle*.ts",
+      "reason": "节流：文件名本身说明这是通用机制，不因落在领域目录而豁免"
+    },
+    {
+      "path": "**/*Throttle*.tsx",
+      "reason": "节流：同上"
+    },
+    {
+      "path": "**/*Storage*.ts",
+      "reason": "存储机制：文件名本身说明这是通用机制，不因落在领域目录而豁免"
+    },
+    {
+      "path": "**/*Storage*.tsx",
+      "reason": "存储机制：同上"
+    },
+    {
+      "path": "**/*Prefs*.ts",
+      "reason": "偏好持久化（localStorage / 文件的读写封装）：文件名本身说明这是通用机制，不因落在领域目录而豁免"
+    },
+    {
+      "path": "**/*Prefs*.tsx",
+      "reason": "偏好持久化（localStorage / 文件的读写封装）：同上"
+    }
+  ],
+  "entries": [
+    {
+      "id": "expected-error-boundary",
+      "capability": "跨进程预期异常显式忽略边界（纯 Node / Web Worker / 流取消与清理控制流）：与生产静默空 catch ESLint 门岗配套的 0 依赖中性辅助函数",
+      "status": "justified",
+      "paths": [
+        "electron/shared/expectedError.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "ESLint no-restricted-syntax 与行内 eslint-disable 注释",
+          "source": "https://eslint.org/docs/latest/rules/no-restricted-syntax"
+        },
+        {
+          "name": "Nomi 主进程 logWarn / 渲染层 logRendererWarn（依赖 Electron / 渲染层桥，纯 Node MCP 启动器与 Web Worker 不可直接引入）",
+          "source": "electron/logging/logger.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：Nomi 生产代码启用 silent-empty-catch ESLint 规则且禁止用行内 eslint-disable 或扩大 eslint-suppressions.json 绕过；而纯 Node 入口（mcpNodeLauncher/mcpProtocol）、Web Worker（removeBackgroundDownload）与流取消（boundedResponse）无法引入 Electron logger，又需要显式标注原因标签以区分「预期清理」与「真实失败」。这是一个 4 行零依赖的仓库内部契约符号，没有对应外部库。",
+      "revisitWhen": "若未来跨进程统一日志层提供纯 Node / Worker 零依赖无副作用出口时合并替换"
+    },
+    {
+      "id": "workbench-session-history",
+      "capability": "时间轴和剪辑布局的会话历史、回执授权及快捷键归属",
+      "status": "justified",
+      "paths": [
+        "src/workbench/history/historyMiddleware.ts",
+        "src/workbench/history/timelineAndLayoutHistory.test.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "zundo temporal（记录、限额、撤销、重做）",
+          "source": "node_modules/zundo/dist/index.js"
+        },
+        {
+          "name": "immer patches（正反补丁不负责项目寿命与回执授权）",
+          "source": "node_modules/immer/src/immer.ts"
+        },
+        {
+          "name": "shortcutSurface.ts（沿用已有宿主和模态输入归属）",
+          "source": "src/workbench/shortcutSurface.ts"
+        }
+      ],
+      "whyNotIntegrated": "zundo temporal 负责两份限额历史。Nomi 在项目会话结束时更换历史实例，按时间轴顶条和 revision 授权 Agent 回执，并在同屏时间轴、布局和画布间按用户活动目标分派 ⌘Z。",
+      "revisitWhen": "项目会话、采纳补偿或 Agent 回执协议改变时，与 zundo 的新版本对照。"
+    },
+    {
+      "id": "file-lease-lock",
+      "capability": "工作区清单事务与生产运行栅栏需要的可核验文件所有权：原盘上协议、同步检查、同步盘恢复与持有者交接",
+      "status": "justified",
+      "paths": [
+        "electron/shared/fileLeaseLock.ts",
+        "electron/workspace/workspaceManifestLock.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "proper-lockfile 4.1.2",
+          "source": "https://github.com/moxystudio/node-proper-lockfile/blob/v4.1.2/README.md#compromised"
+        },
+        {
+          "name": "Node exclusive open and rename primitives",
+          "source": "https://nodejs.org/api/fs.html#file-system-flags"
+        }
+      ],
+      "whyNotIntegrated": "工作区需要与已发布桌面版本用同一份目录 owner.json 协调写入，以已验证的死 PID 及恢复隔离防止双写。生产运行需要原盘上 JSON 字段、显式 owner token 及发布时写栅栏。单用 mtime 的锁库无法执行这两个盘上协议。",
+      "revisitWhen": "支持现有记录、同步盘隔离和 fencing token 的库可通过工作区锁、租约与生产运行故障矩阵，或旧版本互操作需求结束。"
+    },
+    {
+      "id": "lane-approval-gate",
+      "capability": "工具调用审批闸：执行当轮生成暂停，在 before_tool 里停下等用户，四个动作、七种结局，关窗 / 切项目 / 按停止统一收尾",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneApprovalGate.ts",
+        "electron/agentLane/laneAskUserTool.ts",
+        "electron/agentLane/laneNativeApproval.ts",
+        "electron/agentLane/turnGenerationHold.ts",
+        "electron/shared/agentLane/laneApproval.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi-agent-core 的 AgentOptions.beforeToolCall 钩子（只有钩子，没有对话框）",
+          "source": "node_modules/@earendil-works/pi-agent-core/dist/agent.d.ts:16"
+        },
+        {
+          "name": "pi RPC 的 extension_ui_request / response（属于 CLI AgentSession 栈，底层 Agent 不提供）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/rpc.md:1184"
+        },
+        {
+          "name": "pi 九层对照「控制流」「扩展 API」两层的逐项结论",
+          "source": "docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：花钱与写画布必须由用户批准，且批准有七种结局（确认 / 拒绝 / 改口 / 停止 / 关窗 / 重启…）要给用户不同的话；pi 的确认只有 yes / no / 取消，底层 Agent 层没有对话框。形状（按 id 匹配、阻塞到回复、取消是一等结局）已经照 pi 的协议抄了。当前回合要求暂停生成时，Nomi 在审批前禁止单镜和批量生成，草稿编辑照常进行。",
+      "revisitWhen": "pi-agent-core 提供带结局枚举的待决确认原语时；或付费卡并进投影落地后复查是否还有第二份「等」。"
+    },
+    {
+      "id": "lane-provider-watchdog",
+      "capability": "供应商流的首字节 / 空闲看门狗，以及把中文供应商报文归一成 pi 重试判据认得的标记",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneProviderGuard.mts",
+        "electron/agentLane/laneStreamObserver.mts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi-ai 的 timeoutMs 透传与 CLI 的 httpIdleTimeoutMs（库路径不装 dispatcher）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/settings.md:176"
+        },
+        {
+          "name": "pi 的 RetryPolicy（只有三个数，没有分类器钩子，判据是英文正则）",
+          "source": "node_modules/@earendil-works/pi-ai/dist/utils/retry.d.ts:8"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：中转供应商的错误是中文、状态码混用（500 + 余额不足），而重试等于再花一次真钱；pi 的重试判据没有钩子，只能改输入文本，这是它留给宿主的唯一口子。看门狗部分是否能被 pi-ai 的 timeoutMs 透传替掉一半，尚未做 spike。",
+      "revisitWhen": "做完「pi-ai timeoutMs 透传能否替掉首字节 / 空闲看门狗」的半天 spike 后；或 pi 给重试加分类器钩子时",
+      "revisitBy": "2026-11-15"
+    },
+    {
+      "id": "model-call-boundary",
+      "capability": "「调一次模型」接 pi-ai 的 Nomi 边界：唯一调用入口（文本任务 / 编译器 / lane 一次性提问共用）、CJS→ESM 桥与有意图时预热、失败留证（去密钥）、远程图按出站授权本机取回",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneModelCall.mts",
+        "electron/shared/agentLane/modelCallPort.ts",
+        "src/workbench/api/textActionIntent.ts",
+        "electron/ai/modelCallBridge.ts",
+        "electron/ai/modelCallFetch.ts",
+        "electron/ai/modelImageInput.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi-ai 的 Models.streamSimple（一次调用本身：协议、SSE 解析、可打断重试都用它，不自写）",
+          "source": "node_modules/@earendil-works/pi-ai/dist/models.d.ts:141"
+        },
+        {
+          "name": "pi-ai 的 provider 重试（retryProviderRequest，认 Retry-After、可打断）",
+          "source": "node_modules/@earendil-works/pi-ai/dist/utils/provider-retry.js:75"
+        },
+        {
+          "name": "pi-ai 的错误展示格式 formatProviderError（\"<status>: <body>\"，只是展示串，没有结构化事实）",
+          "source": "node_modules/@earendil-works/pi-ai/dist/utils/error-body.js:111"
+        },
+        {
+          "name": "pi-ai 的图片入参 ImageContent（只收 base64，不取 URL）",
+          "source": "node_modules/@earendil-works/pi-ai/dist/types.d.ts:251"
+        },
+        {
+          "name": "pi-ai 的子路径导出（createModels / createProvider / InMemoryCredentialStore 只在入口 index 导出，冷装约 2s，无法按需只装用得到的部分）",
+          "source": "node_modules/@earendil-works/pi-ai/package.json"
+        }
+      ],
+      "whyNotIntegrated": "不是自写一份调用栈（调用、协议、重试全是 pi-ai 的），是 Nomi 独有约束的接入面：主进程是 CommonJS 而 pi 只发 ESM（桥）；凭据目录、出站授权（取图必须过 hardenedFetch 的每跳授权）、IPC 契约与按状态码分类的错误表是 Nomi 的（pi 只给展示串，日志不许带密钥）；pi 入口冷装约 2s，首个可见反馈的预算要求预热。",
+      "revisitWhen": "主进程改成 ESM（桥可删）；或 pi-ai 提供结构化的 HTTP 失败事实 / 按需的子路径导出（留证与预热可删）；或 pi 的图片入参接受 URL"
+    },
+    {
+      "id": "lane-repeated-failure",
+      "capability": "同一个工具连着撞同一堵墙的计数与止损",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneRepeatedFailure.mts",
+        "electron/agentLane/laneTurnBudget.mts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 的循环停止条件（四条路，没有「连续同错」）",
+          "source": "node_modules/@earendil-works/pi-agent-core/dist/agent-loop.js:78"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：模型读不懂中文供应商报错时会把同一次付费调用原样连发六次，每次都是真钱；pi 假设错误正文足够可行动，没有这条规则。",
+      "revisitWhen": "pi 提供 shouldStopAfterTurn 之外的连续失败止损原语时"
+    },
+    {
+      "id": "lane-tool-input-boundary",
+      "capability": "工具入参失败的唯一边界：@earendil-works/pi-schema / Zod / 准入三种报错归一成一份字段清单，给模型的正文（哪个字段、该填什么、一个对的例子）与面板信封同出一处，pi 的立即失败接进连续同错止损",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneToolInputBoundary.mts",
+        "electron/shared/agentLane/toolInputIssues.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi-ai 的 validateToolArguments（在用：判通不通过只用这一把尺子；它只抛一段文本，并把收到的参数回显）",
+          "source": "node_modules/@earendil-works/pi-ai/dist/utils/validation.js:18"
+        },
+        {
+          "name": "pi-agent-core 的 prepareToolCall：prepareArguments / 校验抛错与 beforeToolCall 拦截都成立即结果、跳过 afterToolCall",
+          "source": "node_modules/@earendil-works/pi-agent-core/dist/agent-loop.js:390"
+        },
+        {
+          "name": "@earendil-works/pi-schema 的结构化错误（在用：compile({ formats, coerce: true }).parse() 的 ValidationError[]，彻底替换旧 TypeBox 双轨）",
+          "source": "node_modules/@earendil-works/pi-schema/dist/validator.d.ts:36"
+        },
+        {
+          "name": "Vercel AI SDK repairToolCall / InvalidToolInputError（框架只抛结构化错误，修复与话术由应用自写）",
+          "source": "https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling"
+        },
+        {
+          "name": "MCP SEP-1303：入参校验失败作为工具执行错误回到模型上下文（确认拒收照旧当工具结果回给模型）",
+          "source": "https://modelcontextprotocol.io/seps/1303-input-validation-errors-as-tool-execution-errors.md"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：第三种报错来源是按镜头的模型参数准入（这个模型收哪些参数、哪一档），错一次再发就可能重付一次生成的钱；pi-schema 只管 JSON Schema 形状，准入层与契约层的说法、计数规则（同错三次就停、用户一句话清零）和面板 zh / en 信封是我们的。判通不通过与结构化错误全部复用 pi-ai / pi-schema 同一把尺子，这里只写归一与说法。",
+      "revisitWhen": "pi-ai 的 validateToolArguments 直接携带 ValidationError[] 抛出，且立即结果也经过 afterToolCall 时"
+    },
+    {
+      "id": "lane-tool-surface",
+      "capability": "能力契约 → pi 工具面：模型可见 schema 的唯一生成点、三条描述通道的渲染、延迟工具组、动词传输",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneTools.mts",
+        "electron/agentLane/laneToolSchema.mts",
+        "electron/agentLane/laneToolGroups.mts",
+        "electron/agentLane/lanePromptSections.ts",
+        "electron/agentLane/laneToolCatalog.ts",
+        "electron/agentLane/laneVerbTransport.ts",
+        "electron/agentLane/laneCanvasTools.ts",
+        "electron/agentLane/laneDocumentTools.ts",
+        "electron/agentLane/laneTimelineTools.ts",
+        "electron/agentLane/laneModelRead.mts",
+        "electron/agentLane/laneDesktopTools.ts",
+        "electron/agentLane/laneExtendedTools.ts",
+        "electron/agentLane/laneExtendedDesktopPorts.ts",
+        "electron/agentLane/laneNativeAssembly.mts",
+        "electron/agentLane/laneNativeDesktop.mts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 的工具定义（description / promptSnippet / promptGuidelines / prepareArguments / addedToolNames，在用）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/sdk.md:579"
+        },
+        {
+          "name": "pi 九层对照「工具」层的逐项结论",
+          "source": "docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md"
+        }
+      ],
+      "whyNotIntegrated": "这是对 pi 工具形状的适配，不是第二份工具系统：领域能力契约（画布 / 分镜 / 时间轴 / 生成的动词、效果类、超时预算、审批语义）是我们的，pi 只负责工具的激活、校验与执行。",
+      "revisitWhen": "pi 的工具定义新增我们另写了一份的字段（例如内建超时预算、效果类）时，用 framework-surface 门岗逐字段裁决"
+    },
+    {
+      "id": "lane-coding-tools",
+      "capability": "pi 自带 coding 工具的接入：路径包容、bash 的 OS 沙箱策略与 Windows PowerShell 策略接线",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneCodingTools.mts",
+        "electron/agentLane/laneCodingPaths.mts",
+        "electron/agentLane/laneCodingSandbox.mts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 的 7 个跨平台 coding 工具定义与 BashOperations 插槽（在用，一个执行器都不自研）",
+          "source": "electron/agentLane/laneCodingTools.mts:1"
+        },
+        {
+          "name": "pi 的 sandbox 示例（@anthropic-ai/sandbox-runtime，同一个包在用）",
+          "source": "electron/agentLane/laneCodingSandbox.mts:1"
+        },
+        {
+          "name": "pi 1.7.0 的 createPowerShellToolDefinition 与 createLocalPowerShellOperations（已在 win32 接线并强制确认）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/tools/powershell.d.ts:1"
+        }
+      ],
+      "whyNotIntegrated": "只出策略不出执行：沙箱 allowWrite 从项目根 derive、不读用户可编辑配置（领域约束：用户是创作者，可编辑的沙箱配置等于留后门）；Windows 下已接入原生 PowerShell 工具并因不经过 bash OS 沙箱而统一走确认闸。",
+      "revisitWhen": "@anthropic-ai/sandbox-runtime 或 pi 原生支持 Windows PowerShell 进程级沙箱包裹时，将 powershell 并入免逐次强制确认通道"
+    },
+    {
+      "id": "lane-session-io",
+      "capability": "会话落盘与历史读：pi 1.7.0 SessionManager v3 之上的 0600 权限、单持有者互斥、v4→v3 无损迁移、分页与输入还原",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneSession.mts",
+        "electron/agentLane/laneSessionV4Migration.mts",
+        "electron/agentLane/laneFileSystem.mts",
+        "electron/agentLane/laneHistory.mts",
+        "electron/agentLane/laneHistoryPage.mts",
+        "electron/agentLane/laneOriginalInput.mts",
+        "electron/agentLane/laneInputIntent.mts",
+        "electron/agentLane/laneInputAdmission.mts",
+        "electron/agentLane/laneInputPreparation.ts",
+        "electron/agentLane/laneContinuation.mts",
+        "electron/agentLane/laneRestoredInput.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 1.7.0 的 SessionManager v3 / buildSessionProjection / appendContextEdit（在用）",
+          "source": "electron/agentLane/laneSession.mts:13"
+        },
+        {
+          "name": "pi 会话文件不指定 mode（世界可读）且不包含 0.85.1 实验 harness v4 分支迁回 v3",
+          "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
+        }
+      ],
+      "whyNotIntegrated": "适配层，不是第二份持久化：会话里是用户的原稿正文，所以文件 0600 / 目录 0700 由我们收紧（领域约束：隐私承诺），且老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3。",
+      "revisitWhen": "pi 的 SessionManager 默认写 0600 文件权限且存量 v4 迁移窗口结束时"
+    },
+    {
+      "id": "lane-workspace",
+      "capability": "一个项目多条对话（多 lane）与项目级选择",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneWorkspace.mts",
+        "electron/agentLane/laneWorkspaceSelection.ts",
+        "electron/agentLane/laneProjectSession.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 的 /tree /fork /clone 与按 cwd 的会话目录（会话元数据没有项目选择）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/sessions.md:69"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：对话按创作项目绑定，不按 cwd；用户要一边改第三场戏、一边另起一条问片种怎么排。会话列表仍归 pi 的 repo，我们只记项目级选择。",
+      "revisitWhen": "pi 的会话元数据支持项目归属时"
+    },
+    {
+      "id": "lane-skills",
+      "capability": "技能目录的投影与策略、选中技能的提示词注入、CJS 侧加载接缝",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneSkillCatalog.mts",
+        "electron/agentLane/laneSkillPrompt.mts",
+        "electron/agentLane/laneNativeLoader.cts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 的 loadSourcedSkills / formatSkillInvocation（在用，发现与解析全交给 pi）",
+          "source": "electron/agentLane/laneSkillCatalog.mts:14"
+        }
+      ],
+      "whyNotIntegrated": "只做投影与策略（哪些技能对创作者可见、选中技能怎么进提示词），发现与解析不自写；pi 包是 ESM-only，CJS 侧只能经动态 import 接缝。",
+      "revisitWhen": "pi 的技能策略（可见性、按项目启停）有公开接口时"
+    },
+    {
+      "id": "lane-legacy-migration",
+      "capability": "旧版本转录 → pi 会话的一次性迁移",
+      "status": "to-replace",
+      "plan": "docs/plan/2026-09-07-agent-runtime-rebuild.md",
+      "paths": [
+        "electron/agentLane/laneLegacyFiles.ts",
+        "electron/agentLane/laneLegacyImportLane.mts",
+        "electron/agentLane/laneLegacyImportPlan.mts",
+        "electron/agentLane/laneLegacyIntegrity.mts",
+        "electron/agentLane/laneLegacyMigration.mts",
+        "electron/agentLane/laneLegacyPriorArchive.mts",
+        "electron/agentLane/laneLegacySources.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 没有旧格式迁移的需要，也没有导入旧转录的接口",
+          "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：用户有旧版本落下的对话历史，不能丢。这是一次性代码，迁移窗口结束后整体删除，登记成待替换（实为待删）以免被当成长期自写。",
+      "revisitWhen": "旧转录迁移窗口结束（旧版本用户基本升完）后整体删除 laneLegacy*"
+    },
+    {
+      "id": "lane-trace",
+      "capability": "pi 条目的可重建视图：耗时记录、位置脱敏、回执权威关联",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneTrace.mts",
+        "electron/agentLane/laneTraceRecorder.mts",
+        "electron/agentLane/laneTraceRedaction.mts",
+        "electron/agentLane/laneReceiptAuthority.mts",
+        "electron/agentLane/laneReceiptCommands.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 的 custom entry（耐久事实走它，在用）",
+          "source": "electron/agentLane/laneTrace.mts:1"
+        },
+        {
+          "name": "pi 的遥测 span 契约（默认关，不是运行日志）",
+          "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
+        }
+      ],
+      "whyNotIntegrated": "视图不是第二个写者：原始 pi 消息仍是唯一文本权威；脱敏与回执关联是领域约束（隐私承诺、画布写入回执与撤销）。",
+      "revisitWhen": "pi 提供转录脱敏或回执关联原语时"
+    },
+    {
+      "id": "lane-host-seams",
+      "capability": "lane 宿主与进程接缝：宿主生命周期、IPC、命令编解码、ESM 动态加载端口、单次调用、一条对话此刻用哪一档（取档）",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneHost.mts",
+        "electron/agentLane/laneHostDrive.mts",
+        "electron/agentLane/laneHostRecovery.mts",
+        "electron/shared/agentLane/laneSnapshotTypes.ts",
+        "electron/agentLane/laneRuntimePort.ts",
+        "electron/agentLane/laneIpc.ts",
+        "electron/agentLane/laneCommandCodec.ts",
+        "electron/agentLane/laneSingleShot.mts",
+        "electron/agentLane/laneThinkingStart.mts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 的 createAgentSession / AgentSessionRuntime（官方嵌入入口，我们走更底层的 AgentHarness）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/sdk.md:44"
+        },
+        {
+          "name": "pi --mode rpc 子进程集成",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/sdk.md:1150"
+        },
+        {
+          "name": "pi 新会话 / 恢复会话取档（存过用存的、没存过用默认档、再夹档；只在 createAgentSession 里，未导出）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/sdk.js:121"
+        }
+      ],
+      "whyNotIntegrated": "pi 包是 ESM-only，Electron 主进程只能动态 import；宿主只做三件事（lane 生命周期、把 Nomi 的闸挂到 before_tool / after_tool、投影推送）。AgentSession / RPC 两条官方路都会多一台状态机或一个进程，与「进程内耐久」冲突——但「进程内 AgentSession 能否承载」尚未评估（见 pi 九层对照的开放问题）。 取档：pi 只在 createAgentSession 里有这条规则、没导出，laneThinkingStart.mts 照它写几行，夹档与可选档仍直接调 pi-ai（复盘 docs/engineering/direction-checks/2026-12-05-agent-thinking-level-start.md）。",
+      "revisitWhen": "评估完「进程内 AgentSession 能否承载 lane」之后；或 pi 的 CLI 开始使用 AgentHarness 时",
+      "revisitBy": "2026-11-30"
+    },
+    {
+      "id": "lane-context-config",
+      "capability": "压缩设置换算与摘要指令、模型 provider 装配、桌面领域端口的适配",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneContextBudget.mts",
+        "electron/agentLane/laneModelContext.ts",
+        "electron/agentLane/laneModelProvider.mts",
+        "electron/agentLane/laneDesktopAvailableModels.ts",
+        "electron/agentLane/laneDesktopModelDefaults.ts",
+        "electron/agentLane/laneDesktopRuntime.ts",
+        "electron/agentLane/laneDesktopInput.ts",
+        "electron/agentLane/laneDesktopAttachments.ts",
+        "electron/agentLane/laneDesktopTasks.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 的 compact() 与 CompactionSettings（在用，只出配置与领域摘要指令）",
+          "source": "electron/agentLane/laneContextBudget.mts:1"
+        },
+        {
+          "name": "pi 的 createProvider / ModelCost / calculateCost（在用）",
+          "source": "electron/agentLane/laneModelProvider.mts:81"
+        },
+        {
+          "name": "pi 的默认模型设置（只有驱动 LLM 一种，没有生成模型默认）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/settings.md:30"
+        }
+      ],
+      "whyNotIntegrated": "都是配置与适配：压缩摘要提示词要保留节点 id、modelKey / modeId（pi 的六节摘要为写代码调）；provider 装配把目录单价换成 pi 的 ModelCost；桌面端口把领域事实（默认生成模型、附件声明、任务状态）交给 lane。",
+      "revisitWhen": "pi 的压缩提示词可按领域注入字段，或提供附件 / 默认模型的宿主原语时"
+    },
+    {
+      "id": "telemetry-pipeline",
+      "capability": "用量事件、Agent 轨迹与一键反馈报告的出站管线：白名单事件、同意合同、发件箱、自建接收端",
+      "status": "justified",
+      "paths": [
+        "electron/telemetry/",
+        "electron/shared/redaction/",
+        "electron/shared/observability/errorTaxonomy.ts",
+        "electron/shared/observability/errorTaxonomyDomains.ts",
+        "electron/shared/contracts/perfTelemetry.ts",
+        "electron/shared/contracts/taskSettlement.ts",
+        "electron/shared/contracts/trajectorySubmission.ts",
+        "electron/shared/observability/exportFailure.ts",
+        "electron/tasks/generationSettlement.ts",
+        "electron/settings/telemetryIpc.ts",
+        "src/workbench/api/generationTelemetry.ts",
+        "electron/feedback/",
+        "infra/feedback-worker/"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Sentry / PostHog / Aptabase 等第三方 SDK（方案四列表里逐个比过）",
+          "source": "infra/feedback-worker/src/worker.mjs:3"
+        },
+        {
+          "name": "OpenTelemetry error.type 等通行字段（字段命名已对齐，未引入 SDK）",
+          "source": "docs/plan/2026-10-01-generation-result-reasons.md"
+        },
+        {
+          "name": "浏览器标准 Event Timing（INP 同口径）与 Long Animation Frames：采集直接用，没有自写剖析器；分档表与告知范围版本是我们的领域约束",
+          "source": "src/workbench/observability/perfCollector.ts:1"
+        },
+        {
+          "name": "Sentry JS 离线传输：失败入队、翻倍退避、封顶 1 小时；一键反馈的退避照它的做法，传输绑在它自己的信封格式上，没有引入（docs/plan/2026-11-01-feedback-delivery.md「先查别人」）",
+          "source": "https://github.com/getsentry/sentry-javascript/blob/develop/packages/core/src/transports/offline.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：对用户的承诺是「数据只去我们的端点」。第三方 SDK 的代价不是钱，是这句承诺无法自证——只要它在进程里，「不收别的」就只能靠对方文档。传输自建，白名单 / 同意合同 / 脱敏沿用仓库里已有的一套。",
+      "revisitWhen": "出现可在进程内审计、且字段白名单由我们强制的开源遥测 SDK 时；或隐私承诺的表述改变时"
+    },
+    {
+      "id": "validation-policy",
+      "capability": "一个 diff 要跑哪些验证（单测 / 桌面 / 旅程 / 画布 critical·full / 性能 / 打包）的分类器",
+      "status": "justified",
+      "paths": [
+        "scripts/validation-policy.mjs",
+        "scripts/select-quality-gate-profile.mjs",
+        "scripts/test-focused.mjs"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "dorny/paths-filter（按事件查询 PR 文件或用 Git 找改动，可产出路径过滤结果）",
+          "source": "https://github.com/dorny/paths-filter"
+        },
+        {
+          "name": "Nx affected（按依赖图而不是路径正则决定受影响面）",
+          "source": "https://nx.dev/docs/features/ci-features/affected"
+        },
+        {
+          "name": "分类器为什么按概念表对照而不是补文件名",
+          "source": "docs/audit/2026-10-01-scripts-validation-judgement-structure-review.md"
+        },
+        {
+          "name": "Git 两端 name-status diff（供给文件与增删改名状态，现已接入）",
+          "source": "https://git-scm.com/docs/git-diff"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：改动 Nomi 的付费入口时要选中对应免费回环走查，画布按已登记的概念依赖选择 critical 或 full；改名丢失来源归属时全量验证。CI、本机 gates 和合后收据必须读同一结论。paths-filter 提供 GitHub Actions 路径匹配，Nx 提供项目依赖计算，接入后仍需这份跨入口的领域规则。文件状态与路径由 Git 提供。",
+      "revisitWhen": "有现成组件能以同一份概念和走查清单在本机、CI、合后收据三处复现现有车道矩阵时重评"
+    },
+    {
+      "id": "full-walk-monitor",
+      "capability": "全功能走查的九条铁律监视器（跑完整旅程，每一步收尾核对铁律）",
+      "status": "justified",
+      "paths": [
+        "tests/ux/full-walk/"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Playwright Test 的 reporter 与 fixtures 机制（运行器在用，监视器规则无现成的）",
+          "source": "https://playwright.dev/docs/test-reporters"
+        },
+        {
+          "name": "监视器的纪律：违反不中断剧本、证据只从真相源读",
+          "source": "tests/ux/full-walk/monitor.mjs:1"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：九条铁律是 Nomi 的产品不变量（批准范围 = 派发范围、界面不露内部 id、付费卡图 / 视频一致……），没有通用测试框架自带；运行器与浏览器自动化已经是 Playwright，自写的只有规则与判据。",
+      "revisitWhen": "监视器规则能以 Playwright 自定义 matcher / reporter 的形式表达而不损失「违反不中断」语义时"
+    },
+    {
+      "id": "verify-resident-driver",
+      "capability": "常驻验证驱动：隔离起一只 Nomi 窗口常驻，按功能名 goto、看 / 点 / 填 / 截图 / 只读探针，证据落仓库外（各线验证的默认工具，配 .agents/skills/verify-nomi/ 技能与功能地图）",
+      "status": "justified",
+      "paths": [
+        "tests/ux/ui-driver.mjs",
+        "tests/ux/ui.mjs",
+        "tests/ux/uiDir.mjs",
+        "tests/ux/uiDriverOptions.mjs",
+        "tests/ux/uiDriverLab.mjs",
+        "tests/ux/verifyFeatures.mjs"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Microsoft playwright-cli（仓库自带的 playwright 1.60 里，attach --cdp 接已开着的浏览器，snapshot / 按编号 click / fill / screenshot / detach）：2026-11-15 实测能接 Nomi 隔离窗口、不抢前台、开项目后仍接得上，但一次快照字数是自写 snap 的 2.2–2.6 倍（项目库 2006 vs 763，创作页 7817 vs 3593），判据「快照不比 snap 长」不过，看 / 点 / 填暂留自写",
+          "source": "https://github.com/microsoft/playwright-cli"
+        },
+        {
+          "name": "Playwright 的 Electron 启动器与 Page API：启动、定位、点击、截图本来就用它，自写的只是常驻进程 + 文件 IPC 这层壳",
+          "source": "https://playwright.dev/docs/api/class-electron"
+        },
+        {
+          "name": "pstack create-verification-skill：每个项目一份验证技能（起 / 自检 / 驱动 / 取证 / 清理 / 助手）+ 功能地图，技能与地图照它的形状写",
+          "source": "https://github.com/cursor/plugins"
+        }
+      ],
+      "whyNotIntegrated": "通用部分（启动、定位、点击、截图、快照）全交给 Playwright；自写的通用壳只有常驻进程 + 文件 IPC + 参数解析（playwright-cli 能替这一层，卡在快照长度）。领域部分是 verifyFeatures.mjs 的功能名 → 到达步骤（经 _shell.mjs 等外壳出口）、隔离资料与老用户夹具的起法、doctor 读的构建戳与外壳位置——这些是 Nomi 外壳与数据布局独有的。",
+      "revisitWhen": "playwright-cli 的 snapshot 能按可交互元素裁剪到不长于 snap（或支持 depth / 过滤参数）时，删掉自写的 snap / click / fill，驱动只留 goto / doctor / 起停"
+    },
+    {
+      "id": "walk-network-allowlist",
+      "capability": "走查出网放行名单的判定（精确 origin 含端口 + 通配域名只放 443/80），走查网络闸四层与产品测试网闸共用的唯一正本",
+      "status": "justified",
+      "paths": [
+        "electron/shared/walkAllowlist.cjs"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Chromium URL 匹配模式（webRequest filter / match patterns）：只管 Chromium 一层，管不到 Node 的 fetch / http / socket",
+          "source": "https://www.electronjs.org/docs/latest/api/web-request"
+        },
+        {
+          "name": "为什么是一个文件而不是各层各写：评审 B1 就是各写造成的（连接层少判端口）",
+          "source": "docs/engineering/direction-checks/2026-10-10-walk-network-allowlist.md"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：付费走查的放行语义由「授权供应商的 API 基址 + 成品下载域名」决定，要在 Node 的 fetch / http(s) / 连接层与 Chromium 同时执行同一个答案；现成匹配器只覆盖其中一层。判定只有 30 行，不值得再引入依赖。",
+      "revisitWhen": "走查改为统一走一层代理（例如 Chromium 与 Node 都指向同一个本地出口代理）时，名单可以挪到代理里"
+    },
+    {
+      "id": "mcp-protocol",
+      "capability": "MCP 接入装配（14 路径实查口径：6 个已走官方 SDK v2、7 个 Nomi 独有胶合/宿主配置、1 个暂留转发桥 mcpHttpBridge.ts；mcpVerify.ts stdio 探针亦已改用官方 SDK Client + StdioClientTransport）",
+      "status": "to-replace",
+      "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
+      "paths": [
+        "electron/capabilityCore/mcpInputValidationDetails.ts",
+        "electron/capabilityCore/mcpProtocol.ts",
+        "electron/capabilityCore/mcpStdioServer.ts",
+        "electron/capabilityCore/mcpNodeLauncher.ts",
+        "electron/capabilityCore/mcpInstanceBoot.ts",
+        "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
+        "electron/capabilityCore/mcpHttpServer.ts",
+        "electron/capabilityCore/mcpHttpBridge.ts",
+        "electron/capabilityCore/mcpHttpForwarder.ts",
+        "electron/capabilityCore/mcpHttpDesktop.ts",
+        "electron/capabilityCore/mcpHttpEndpoint.ts",
+        "electron/capabilityCore/mcpHostMigration.ts",
+        "electron/capabilityCore/hostConfigWrite.ts",
+        "electron/capabilityCore/mcpHostEntries.ts",
+        "electron/capabilityCore/mcpVerifyHttp.ts",
+        "electron/capabilityCore/mcpHttpListenState.ts",
+        "electron/capabilityCore/mcpCustomProfiles.ts",
+        "electron/capabilityCore/mcpProtocolResources.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "官方 MCP TypeScript SDK v2（@modelcontextprotocol/server 2.3.0、@modelcontextprotocol/client 2.3.0、@modelcontextprotocol/node 2.1.1：Server、StdioServerTransport、Client、StdioClientTransport、StreamableHTTPClientTransport、NodeStreamableHTTPServerTransport、fromJsonSchema）",
+          "source": "https://ts.sdk.modelcontextprotocol.io/v2/"
+        },
+        {
+          "name": "SDK 低层 Server 手动列工具（目录是活的、标题按语言现算时的官方用法）",
+          "source": "https://ts.sdk.modelcontextprotocol.io/v2/advanced/low-level-server.md"
+        },
+        {
+          "name": "各宿主官方 MCP 配置文档（Claude Code / Codex / Cursor / WorkBuddy：只有手改文件或各自 CLI，没有「第三方应用往里写一条并保证备份与恢复」的库）",
+          "source": "https://code.claude.com/docs/en/mcp"
+        },
+        {
+          "name": "Codex MCP 配置（TOML url + http_headers；官方 CLI 在 GUI 里 PATH / 登录态不稳）",
+          "source": "https://learn.chatgpt.com/docs/extend/mcp?surface=cli"
+        },
+        {
+          "name": "proper-lockfile 4.1.2（mkdir 锁 + 定时刷 mtime；README「Compromised」一节自述不能发现「锁被删后他人重新拿到」，失效只在异步定时器里报，没有同步的「我还持有吗」）",
+          "source": "https://github.com/moxystudio/node-proper-lockfile#compromised"
+        },
+        {
+          "name": "平台独占打开 / 文件锁：Node fs.constants 不暴露 UV_FS_O_EXLOCK（本机 Node 22 只有 UV_FS_O_FILEMAP），flock/LockFileEx 要 fs-ext / os-lock 这类原生模块",
+          "source": "https://nodejs.org/api/fs.html#fs-constants"
+        },
+        {
+          "name": "mcp-remote 0.15.1（2026-10-14，MIT；stdio-only 宿主接远端 Streamable HTTP 的社区标准代理，支持 --header / --header-file）——可替代转发口 mcpHttpBridge / mcpHttpForwarder；会话 404 重握手、同端口重启、错误文案区分未实测，评估见 docs/fixes/2026-10-18-mcp-bridge-direction-check.md",
+          "source": "https://github.com/geelen/mcp-remote"
+        }
+      ],
+      "whyNotIntegrated": "2026-11-23 实查校准（修正此前将 14 个文件统算成手写协议层的口径）：（1）6 个文件已直接走官方 MCP TypeScript SDK v2（f6c57c182 起）：mcpProtocol.ts（@modelcontextprotocol/server）、mcpStdioServer.ts（@modelcontextprotocol/server/stdio）、mcpNodeLauncher.ts（@modelcontextprotocol/server/stdio）、mcpHttpServer.ts（@modelcontextprotocol/node + server）、mcpHttpForwarder.ts（@modelcontextprotocol/client + server/stdio）、mcpVerifyHttp.ts（@modelcontextprotocol/client）；原名单外真正残留的手写 stdio JSON-RPC 客户端探针 mcpVerify.ts 亦已同刀换为 @modelcontextprotocol/client（Client + StdioClientTransport），删去手写 spawn/分帧/拼帧。（2）7 个文件属 Nomi 独有领域与宿主接入胶合，非 MCP 协议层：mcpTransportSchemaFromZod.ts（Zod v3 契约压平为模型兼容超集，SDK 只认 Zod v4 且字节必变）、mcpHttpDesktop.ts（桌面生命周期拉起本机 HTTP）、mcpHttpEndpoint.ts（固定回环地址与 PID 存活防凭据外泄）、mcpHttpListenState.ts（端口冲突 UI 状态）、mcpHostMigration.ts（外部宿主配置迁移与回滚）、mcpHostEntries.ts（各宿主 JSON/TOML 条目解析与所有权分类）、hostConfigWrite.ts（复用 productionRunLock 的同步原子写盘门；不接 proper-lockfile/平台锁原因见 alternativesChecked）。（3）仅剩 1 个手写传输转发桥 mcpHttpBridge.ts 暂留：它在 SDK Transport / StreamableHTTPClientTransport 之上实现协商版本透传、404 会话失效重握手、保活探活与 4 类故障文案；待社区代理 mcp-remote 实测通过或 Claude Desktop 原生支持 Streamable HTTP 后连同旧 stdio 启动器一起退役。另注：mcpAppWidget.ts（SEP-1865 UI 卡片）与 mcpElicitation.ts（2025-11-25 确认形态）不在本条目 14 路径内、本刀不动。",
+      "revisitWhen": "2026-12-13 MCP Real-Case Opt（Wave 1+2）与 Relaunch Race 修复针对 mcpHttpForwarder.ts（无界回环分发与冷启同步）、mcpHttpServer.ts（活跃会话驱逐保护与初始化失败清理）、mcpInputValidationDetails.ts（完整枚举/字段诊断投影）、mcpStdioServer.ts（无头客户端收据验签与凭据收尾）、mcpInstanceBoot.ts（回环就绪探测 / nomi_get_locale 准入 / 共享 runWithLiveInstance）与 mcpHttpEndpoint.ts（原子写盘）做 P0 缺陷修复，并从 mcpConfig.ts / mcpProtocol.ts 拆出 mcpCustomProfiles.ts / mcpProtocolResources.ts 控体积（未新增协议层实现）；待 mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役，且两个旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts）按 2026-11-16 方向检查收口后，本条改为 justified 并仅保留 Nomi 领域胶合路径"
+    },
+    {
+      "id": "network-stack",
+      "capability": "代理 / SOCKS / 系统代理探测与硬化 fetch（地址判据只剩「抓来的文字进模型」的入口）",
+      "status": "under-review",
+      "reviewBy": "2027-01-12",
+      "renewed": [
+        {
+          "on": "2026-12-13",
+          "from": "2026-11-30",
+          "reason": "Meta-Rules Wave A 仅清理 3 处既有异步空 catch 为 logWarn/ignoreExpectedError，未改代理或出站策略架构；网络栈评估延至 2027-01-12 完成"
+        }
+      ],
+      "paths": [
+        "electron/proxySettings.ts",
+        "electron/systemProxy.ts",
+        "electron/socksDispatcher.ts",
+        "electron/proxyIpc.ts",
+        "electron/proxyProbe.ts",
+        "electron/hardenedFetch.ts",
+        "electron/appFetch.ts",
+        "electron/networkHostPolicy.ts",
+        "electron/networkOutboundPolicy.ts",
+        "electron/providerNetwork.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "undici ProxyAgent（HTTP 代理 dispatcher）",
+          "source": "https://undici.nodejs.org/#/docs/api/ProxyAgent"
+        },
+        {
+          "name": "socks-proxy-agent（SOCKS 代理）",
+          "source": "https://www.npmjs.com/package/socks-proxy-agent"
+        },
+        {
+          "name": "Electron session.setProxy（Chromium 侧代理配置）",
+          "source": "https://www.electronjs.org/docs/latest/api/session#sessetproxyconfig"
+        }
+      ],
+      "whyNotIntegrated": "尚未下结论。2026-11-13 生成的提交 / 取回 / 下载已不再按目的地地址判（docs/engineering/direction-checks/2026-11-13-outbound-address-layer-delete.md），那层「付费取片的出站策略」整层删掉；按地址判只剩 Agent 读文档、接入向导抓文档这两类「抓来的文字会进模型」的入口（hardenedFetch textEntersModelContext，去留待定）。密钥两条（只去保存时确认的 origin、遇跳转即停）在凭据绑定与 credentialRedirectPolicy，不属这一条。代理 / SOCKS 的 dispatcher 本身看起来有现成的。评估方向：代理层接现成库。",
+      "revisitWhen": "出评估结论；评估前这里不得新增网络栈文件"
+    },
+    {
+      "id": "retry-policy-adapter",
+      "capability": "异步重试与有界轮询退避",
+      "status": "justified",
+      "paths": [
+        "electron/shared/retryPolicy.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "p-retry 4.6.2（CommonJS，直接驱动重试）",
+          "source": "https://raw.githubusercontent.com/sindresorhus/p-retry/v4.6.2/index.js"
+        },
+        {
+          "name": "Node.js timers（可取消、可移除事件循环引用）",
+          "source": "https://nodejs.org/api/timers.html"
+        },
+        {
+          "name": "AWS 指数退避与抖动",
+          "source": "https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/"
+        }
+      ],
+      "whyNotIntegrated": "执行直接交给 p-retry。适配只桥接可控 sleep、观察剩余时间截断和跨 tick 领域调度器读取间隔，保留业务错误及其取消语义。",
+      "revisitWhen": "主进程改用 ESM，且新版 p-retry 能保持可注入的时钟、末次观察和跨 tick 调度行为时，跑完整特征测试并删除可由库存 API 承担的桥接。"
+    },
+    {
+      "id": "bounded-cache-adapter",
+      "capability": "跨端有界内存缓存与同键请求复用",
+      "status": "justified",
+      "paths": [
+        "electron/shared/boundedCache.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "lru-cache 10.4.3（直接承担容量与淘汰）",
+          "source": "https://github.com/isaacs/node-lru-cache/tree/v10.4.3"
+        },
+        {
+          "name": "SWR cache provider（React 查询作用域）",
+          "source": "https://swr.vercel.app/docs/advanced/cache"
+        },
+        {
+          "name": "SWR deduplication（同查询键去重）",
+          "source": "https://swr.vercel.app/docs/advanced/performance#deduplication"
+        }
+      ],
+      "whyNotIntegrated": "底层直接使用 lru-cache。适配仅收口 Nomi 的跨端缓存入口，保留 FIFO 更新、墙钟 TTL、从发出请求起合流及失败释放同键的行为。渲染查询已有 SWR，终态遥测上下文按任务身份存取。",
+      "revisitWhen": "跨端运行时可升级到直接覆盖 FIFO 原位更新和现有墙钟期限的库版本，或领域不再需要这些行为时，跑特征测试并删除对应桥接。"
+    },
+    {
+      "id": "durable-json",
+      "capability": "原子写 JSON 与 fsync 屏障最小桥接",
+      "status": "justified",
+      "paths": [
+        "electron/jsonFile.ts",
+        "electron/durability.ts",
+        "electron/sharingRetry.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "atomically 2.1.1（直接承担整份 JSON 的同目录暂存、流写满校验、fsync 与异步定时器退避重试）",
+          "source": "https://www.npmjs.com/package/atomically"
+        },
+        {
+          "name": "write-file-atomic（临时文件 + rename，npm 通用；改名遇 Windows 占用不退避重试）",
+          "source": "https://www.npmjs.com/package/write-file-atomic"
+        },
+        {
+          "name": "graceful-fs（Windows 上 rename 遇 EPERM / EACCES 定时器退避，但只在目标不存在时；导出改名是覆盖旧成品）",
+          "source": "https://github.com/isaacs/node-graceful-fs"
+        },
+        {
+          "name": "pi 的 publishFileAtomically 与 FileSystem.renameFile 语义（lane 侧已注入）",
+          "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
+        }
+      ],
+      "whyNotIntegrated": "整份 JSON 的同目录暂存、写入、fsync 与异步共享冲突重试直接交给 atomically 2.1.1（主线程零 Atomics.wait，项目保存热路径与 async 调用方全走异步 writeFile / readFile）。最小桥接只保留 atomically 不管的领域边界：durability.ts 全仓唯一的生产/测试 fsync 开关与目录落盘屏障（fsyncDirectoryIfDurable），以及 sharingRetry.ts 对已有成品文件/目录覆盖改名、删除与硬链接的共享冲突退避策略。",
+      "revisitWhen": "待上游库同时提供可注入全局 fsync 测试开关、目录级落盘屏障与已有成品文件覆盖改名退避时，跑完整保存故障矩阵并删掉对应桥接。"
+    },
+    {
+      "id": "logging-and-crash",
+      "capability": "主进程运行日志、脱敏与崩溃日志",
+      "status": "justified",
+      "paths": [
+        "electron/logging/",
+        "electron/crashLog.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "electron-log（主进程 / 渲染进程日志、文件轮转）",
+          "source": "https://www.npmjs.com/package/electron-log"
+        },
+        {
+          "name": "Electron crashReporter",
+          "source": "https://www.electronjs.org/docs/latest/api/crash-reporter"
+        }
+      ],
+      "whyNotIntegrated": "electron/crashLog.ts 已使用 Electron crashReporter，并与通用日志共用 createLogFileSink。原生崩溃前的最后一条面包屑须同步落盘，运行日志按日期清理，两个出口均先执行 Nomi 的字段白名单和共享脱敏核。electron-log 的大小轮转无法直接满足这些约束，逐项评估见 docs/plan/2026-09-06-logging-and-diagnostics-bundle.md。",
+      "revisitWhen": "候选文件传输器能在同一写口实现同步崩溃面包屑和按天清理时，用 logFiles 与崩溃日志用例对照验证。"
+    },
+    {
+      "id": "ipc-invoke-failure-text",
+      "capability": "Electron IPC 失败的唯一结构化契约读法：结构化通道返回 `IpcResult` / `StructuredIpcFailure`，异常拒绝通道优先解码结构化错误码（`IpcResult` / `StructuredIpcFailure` / `NomiErrorCode`）并经单一边界兜底拆解 Electron `Error invoking remote method '<通道>': <主进程错误 toString()>`；以及落盘出口认「代码里定义的类名」的形状",
+      "status": "justified",
+      "revisitBy": "2027-02-28",
+      "paths": [
+        "electron/shared/contracts/ipcInvokeFailure.ts",
+        "electron/shared/contracts/ipcResult.ts",
+        "electron/shared/contracts/projectSaveFailure.ts",
+        "electron/shared/contracts/browserCaptureError.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Electron 自身：ipcMain.handle 抛出的错只把 message 送回渲染层，不传类与自定义字段",
+          "source": "https://github.com/electron/electron/blob/main/docs/api/ipc-main.md"
+        },
+        {
+          "name": "Electron contextBridge：跨世界的 Error 只拷 message、自定义属性丢，preload 里补结构也过不来",
+          "source": "https://github.com/electron/electron/blob/main/docs/api/context-bridge.md"
+        },
+        {
+          "name": "electron-trpc：主进程错误转成 TRPCError、渲染层拿到 TRPCClientError（结构完整，但要把 IPC 整体迁到 tRPC 路由）",
+          "source": "https://github.com/jsonnull/electron-trpc"
+        },
+        {
+          "name": "electron-better-ipc + serialize-error：handle 返回序列化后的错误对象（同样要改写每一个 handle 与 invoke）",
+          "source": "https://github.com/sindresorhus/electron-better-ipc"
+        }
+      ],
+      "whyNotIntegrated": "2026-11-28（SM-2 实查结清）：Electron 运行时约束决定单靠库或 preload 无法透传异常字段——`ipcMain.handle` 抛错只把 `error.toString()` 送回渲染层，且 `contextBridge.exposeInMainWorld` 跨隔离世界传递 `Error` 时同样剥掉 `.name`、`.code` 与自定义属性（`ipc-main.md` `#24427`、`context-bridge.md` `#25596`）。已明确界定双层边界：① 显式业务返回通道（如项目保存、隔离区写入）走普通对象 `IpcResult<T, E>`（`ipcResult.ts` + `unwrapIpcResult`，不经过 Error 克隆）；② 浏览器捕捞码 `[nomi-capture:<code>]` 收进 `contracts/browserCaptureError.ts` 经统一出口解包；③ 其余通用 `invoke` 拒绝通道（6 个 preload 文件 221 处调用）全部由 `contracts/ipcInvokeFailure.ts` 唯一入口承担（`readStructuredIpcFailure` 优先读 `StructuredIpcFailure` / `IpcResult` / `NomiErrorCode`，再回退唯一 `ENVELOPE` 解析，渲染层零散手拆正则已全部清除，详见 `docs/audit/2026-10-24-ipc-error-class-name-direction.md`）。",
+      "revisitWhen": "Electron `ipcMain.handle` / `contextBridge` 原生支持结构化 Error 字段透传，或规划把剩余全部 `ipcMain.handle` 通道整体迁往 `IpcResult` / RPC 框架时再评估移除 `ENVELOPE` 文本兜底"
+    },
+    {
+      "id": "gate-family",
+      "capability": "仓库门岗族：现役 90 道 gates:contracts 门岗与 5 道链外 check:* 脚本（SM-gates A/B1/B2 已退役 14 道独立扫描器并迁入 tsc / ESLint / dependency-cruiser / Vitest）",
+      "status": "justified",
+      "renewed": [
+        {
+          "on": "2026-10-31",
+          "from": "2026-10-31",
+          "reason": "门岗账本已出（docs/audit/2026-10-01-gate-ledger.md），保留 / 合并 / 降级 / 删除清单还没交用户逐项拍板，排在当前发版之后；拍板前下不了结论。只能续这一次，到期前必须出结论。"
+        }
+      ],
+      "paths": [
+        "scripts/check-*.mjs",
+        "scripts/run-gates-contracts.mjs"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "eslint 自定义规则 / eslint-plugin-boundaries（谁能 import 谁）",
+          "source": "https://github.com/javierbrea/eslint-plugin-boundaries"
+        },
+        {
+          "name": "dependency-cruiser（依赖图规则）",
+          "source": "https://github.com/sverweij/dependency-cruiser"
+        },
+        {
+          "name": "knip（未用导出 / 依赖）",
+          "source": "https://knip.dev"
+        },
+        {
+          "name": "门岗账本：每道门岗红过几次、真问题 / 纸面 / 误报各占多少",
+          "source": "docs/audit/2026-10-01-gate-ledger.md"
+        }
+      ],
+      "whyNotIntegrated": "规则内容是 Nomi 自己的领域合同（交付、花钱、数据安全、设计系统），自写理由成立；检查引擎按用户 10-22 批的方向（docs/audit/2026-10-22-gate-family-direction.md）逐步换成现成工具（TypeScript / ESLint / dependency-cruiser / node:test）。替换进度由门岗退役线 SM-gates 的 B1–B3 批次和 12-06 新开的 T-text 线（规则转门岗 + 消融）驱动，不再靠本登记到期来催。协调 12-06 复评（2026-11-30 到期复评结论：justified）。",
+      "revisitWhen": "SM-gates B1–B3 或 T-text 线退役 / 换引擎一批门岗之后；之后每次周期审计重跑门岗账本"
+    },
+    {
+      "id": "design-system",
+      "capability": "Nomi 设计系统：token-only 的组件封装、浮层、选择器、分段控件与光 / 暗主题翻转",
+      "status": "justified",
+      "paths": [
+        "src/design/Nomi*",
+        "src/design/iconTiers.ts",
+        "src/design/motion.ts",
+        "src/theme/"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Mantine（已在用的基础组件库，设计系统是它之上的 token 层）",
+          "source": "package.json:1"
+        },
+        {
+          "name": "Radix UI Primitives（无样式的可访问性原语）",
+          "source": "https://www.radix-ui.com/primitives"
+        },
+        {
+          "name": "设计系统规范：token-only、禁止任意 px / hex / 默认色板",
+          "source": "docs/design/nomi-design-system.md:1"
+        },
+        {
+          "name": "Tabler Icons 自带的 size / stroke 属性（默认 24 / 2，落成 SVG 表现属性）：图标四档只是这两个值的取值表加容器类，图标本身照用 Tabler，不另造图标组件",
+          "source": "node_modules/@tabler/icons-react/dist/esm/createReactComponent.mjs:13"
+        },
+        {
+          "name": "shadcn/ui Button：按钮自己的类定子图标尺寸（[&_svg]:size-4），调用处不传——iconTiers 的容器类照这个做法，只是档位值是 Nomi 的",
+          "source": "https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/new-york-v4/ui/button.tsx"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：产品的视觉识别与密度优先的规范是 Nomi 自己的（token 翻转、天黑自动暗、一致的控件层级）；基础交互原语已经用 Mantine，不自写。这里自写的只有品牌层（登记只覆盖 Nomi 前缀的品牌组件与主题，加上图标四档和动效六档——取值是 Nomi 拍板的视觉规范，不是通用能力）。新增的通用交互组件（例如又一个浮层）仍应先看 Mantine / Radix 有没有。",
+      "revisitWhen": "0.24 S6：Tailwind 4 与 AI Elements 评估时，一并评估设计系统与它们的冲突与可替换部分",
+      "revisitBy": "2026-12-31"
+    },
+    {
+      "id": "self-written-gate",
+      "capability": "自写登记门岗本身（diff 里新增模块有没有被领域目录或登记表认领）",
+      "status": "justified",
+      "paths": [
+        "scripts/check-self-written.mjs",
+        "scripts/self-written-lib.mjs"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "eslint-plugin-boundaries（管 import 方向，不管新增模块有没有人负责）",
+          "source": "https://github.com/javierbrea/eslint-plugin-boundaries"
+        },
+        {
+          "name": "dependency-cruiser（依赖图规则，同上）",
+          "source": "https://github.com/sverweij/dependency-cruiser"
+        },
+        {
+          "name": "已有的 check:boundaries / check:concept-owners（管边界与概念写口，不管通用能力登记）",
+          "source": "scripts/check-boundaries.mjs:1"
+        }
+      ],
+      "whyNotIntegrated": "没有现成工具回答「这次 diff 新增的模块，是领域代码、还是登记过的通用能力、还是没人认领」。判据是 Nomi 的领域目录清单，本质上是登记表读取加 git diff，不是通用能力。",
+      "revisitWhen": "出现能读自定义「模块归属清单」并对 diff 新增文件做归属断言的现成门岗时"
+    },
+    {
+      "id": "generate-outcome-receipt",
+      "capability": "generate 回执：把宿主给的逐镜结局（在生成 / 发出前就失败 / 用户去掉 / 画布接手 / 没决定 + 原因）读成给模型的那句话",
+      "status": "to-replace",
+      "plan": "docs/research/2026-09-29-agent-message-layer-conformance/report.md",
+      "paths": [
+        "electron/shared/agentLane/generateOutcomeReceipt.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "AI SDK 工具的 toModelOutput：同一个工具 part 的 output 改写成给模型看的那份",
+          "source": "docs/research/2026-09-29-agent-message-layer-conformance/report.md:249"
+        },
+        {
+          "name": "pi 的 tool_result 钩子：可以改工具结果（中间件式串联）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/extensions.md:842"
+        }
+      ],
+      "whyNotIntegrated": "回执说的事实（这一次出价里每一镜的结局）是按镜头花钱的领域事实，住在宿主（generationPresentationOutcome），这里只渲染；把值映射成模型看的文字是通用机制。lane 跑在 pi 上、不装 AI SDK 运行时（框架中立，0.24 B / C1 之前不换），toModelOutput 今天没有宿主可挂；pi 的 tool_result 能改结果，但回执要的是「工具等到卡关掉、再按宿主的值说话」，那一跳在 before_tool 的等待里，不在结果钩子上。",
+      "revisitWhen": "C1（一次工具调用一条 part，字段对齐 AI SDK ToolUIPart）落地时并进那条 part 的 toModelOutput"
+    },
+    {
+      "id": "vitest-flaky-annotation",
+      "capability": "把重试后才通过的测试变成 PR 检查结果里的 warning 注解（疑似不稳定）",
+      "status": "justified",
+      "paths": [
+        "scripts/vitest-flaky-reporter.mjs"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "vitest 自带 github-actions reporter（flaky 只进 Job Summary，不出注解；判据 diagnostic().flaky 我们直接复用）",
+          "source": "https://vitest.dev/guide/reporters#github-actions-reporter"
+        },
+        {
+          "name": "vitest 自带 json reporter（要再写脚本读结果、还得多一步 CI，比 reporter 更重）",
+          "source": "https://vitest.dev/guide/reporters#json-reporter"
+        },
+        {
+          "name": "vitest TestCase.diagnostic() 的 flaky / retryCount 字段（我们的判据来源，不自己判定）",
+          "source": "https://vitest.dev/api/advanced/test-case#diagnostic"
+        }
+      ],
+      "whyNotIntegrated": "现成能力只把 flaky 写进 Job Summary，没人读；合并前要用 gh api 读 check-run 注解。这份 reporter 只做格式转换（flaky → ::warning），不自己判定什么是 flaky。",
+      "revisitWhen": "vitest 的 github-actions reporter 提供 flaky 注解开关时，删掉这份 reporter"
+    },
+    {
+      "id": "director-refine-panel-hooks",
+      "capability": "导演台精修两颗小 hook：按需面板（场景设置卡、资产库抽屉）按 Esc 收起并遵守导演台的 Esc 归属链；切视口工具的唯一写法，顶栏工具簇与属性卡头的画线 / 逐点共用",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/director/panels/context/useDismissOnEscape.ts",
+        "src/workbench/generationCanvas/nodes/director/panels/viewport/useDirectorToolChange.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "@mantine/hooks 的 useHotkeys（只给「按了 Esc 就回调」，不懂导演台「浮层 → 按需面板 → 选中 → 机位视角 → 退出」这条让路链；监听挂在 document.documentElement，绕过画布的隐藏面输入边界）",
+          "source": "https://mantine.dev/hooks/use-hotkeys/"
+        },
+        {
+          "name": "导演台 Popover 原语自己的 Esc 处理：只管浮层，按需面板不是浮层",
+          "source": "src/workbench/generationCanvas/nodes/director/panels/Popover.tsx"
+        },
+        {
+          "name": "在 ViewportToolbar 与属性卡头各写一遍 setTransformMode / setDrawMode（两份工具切换规则会漂）",
+          "source": "src/workbench/generationCanvas/nodes/director/panels/viewport/ViewportToolbar.tsx"
+        }
+      ],
+      "whyNotIntegrated": "Esc 那颗是导演台 Esc 归属协议（DirectorEditor 见到 data-nomi-escape-layer 就让路）里「按需面板」这一层；工具切换那颗是创建模式 / 画路径模式 / gizmo 三者互斥的领域规则。都只有导演台用。",
+      "revisitWhen": "导演台 Esc 归属改由统一的分层快捷键作用域承担时，删掉 useDismissOnEscape"
+    },
+    {
+      "id": "director-shot-focus-and-patch-notices",
+      "capability": "3D-BOX 3c 在 Agent 面板上的两样领域呈现：「正在改：镜头 N」标签（导演台选中的计划镜头随消息一起走），和「这次改动覆盖了你在镜头 N 的手调，可撤销」（哪一笔补丁丢了哪些手调）。三颗薄 hook 只把导演台选择 / 计划 meta 接到面板，一个标签组件按获批画布落地",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/director/useDirectorShotFocus.ts",
+        "src/workbench/generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag.ts",
+        "src/workbench/ai/v4/AgentPanelV4FocusTag.tsx",
+        "src/workbench/ai/v4/useDirectorPatchNotices.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "面板已有的引用 chip（V4Chip：文件 / 技能 / 片段附件）：是随消息发走的附件，不是「这一刻选中的是哪一镜」的活上下文，也不会随导演台取消选择消失",
+          "source": "src/workbench/ai/v4/agentPanelV4Types.ts"
+        },
+        {
+          "name": "行尾「撤销」用的收据授权 host-note：直接复用它认回那一笔（toolCallId ↔ 提议 id），不另存第二份身份",
+          "source": "src/workbench/ai/lane/laneReceiptUndo.ts"
+        },
+        {
+          "name": "让模型在回复里复述被覆盖的手调（stage_shot 写法指导）：真实测试 ④ 里 DeepSeek 一句没提，不能当唯一出口",
+          "source": "electron/shared/director/directorPlanGuidelines.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：镜头焦点来自导演台的计划镜头选择，覆盖提示来自导演计划的手改覆盖层（按稳定 id 的手调差）；两者都是 3D-BOX 独有的事实，文件以 use 开头只因为是 React hook，里面没有通用能力。",
+      "revisitWhen": "Agent 面板有了统一的「宿主提示」槽或统一的上下文标签时，把这两样并进去；或 3D-BOX 开关到期（2026-11-15）随开关一起复查"
+    },
+    {
+      "id": "canvas-group-toolbar-actions",
+      "capability": "画布编组工具条的领域动作装配：把当前组的生成、时间轴、排列、颜色、解组与下载接到各自已有 owner",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React Flow 的节点工具条 / group node API：只提供节点手势和投影，不拥有 Nomi 的按组生成、时间轴与下载动作",
+          "source": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx"
+        },
+        {
+          "name": "现有 NodeFloatingToolbar 与 ToolbarActionMenu：复用按钮、菜单和 token 原语，不再自写通用工具条控件",
+          "source": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：组动作要同时知道 NodeGroup 成员、按镜头生成资格、时间轴兼容性和本地结果下载目标；这些事实只在 Nomi 画布 owner 里存在。hook 只做领域数据装配，具体按钮和菜单全部复用现有设计系统原语。",
+      "revisitWhen": "组动作 owner 收敛为统一的 canvas command registry，并能从注册表按组上下文生成同一份动作模型时，删除此 hook 并迁移到该 registry"
+    },
+    {
+      "id": "remove-background-download",
+      "capability": "抠图模型首次下载：只从自有镜像拉、按字节出一条总进度、60 秒没收到字节判卡住并中止、失败分原因",
+      "status": "justified",
+      "paths": [
+        "src/lib/removeBackgroundDownload.ts",
+        "src/lib/removeBackgroundModelSource.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "@imgly/background-removal 的 progress 回调：按资源各报、每个 chunk 下完才报一次，没有超时",
+          "source": "node_modules/@imgly/background-removal/dist/index.mjs（loadAsBlob）"
+        },
+        {
+          "name": "@imgly 的 fetchArgs：只能传 RequestInit，传不进按字节的进度和「多久没字节」的判定",
+          "source": "https://github.com/imgly/background-removal-js"
+        },
+        {
+          "name": "AbortSignal.timeout：总时长超时，大文件慢网会误杀；要的是「多久没进展」",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/timeout_static"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：第一次点抠图要当场下 56MB，用户判断「卡住没有」只靠这一条进度和这一句话；现成的只有按资源的整块进度和总时长超时，前者在慢网下几十秒不动，后者会把还在慢慢下的误杀。代码只包一层 fetch 计字节，下载本身仍是 @imgly 自己做。",
+      "revisitWhen": "@imgly 提供按字节进度与无进展超时时；或抠图模型改成随包 / 主进程下载时"
+    },
+    {
+      "id": "canvas-undo-journal-write-boundary",
+      "capability": "Canvas paid-result retention and document write boundary",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/events/canvasPatchHistory.ts",
+        "src/workbench/generationCanvas/events/canvasDocumentPatches.ts",
+        "src/workbench/generationCanvas/events/canvasWriteBoundary.ts",
+        "src/workbench/generationCanvas/store/canvasDocumentCommit.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Yjs UndoManager 的 trackedOrigins（只撤指定来源的事务）",
+          "source": "https://github.com/yjs/docs/blob/main/api/undo-manager.md"
+        },
+        {
+          "name": "tldraw editor.run(fn, { history: 'ignore' }) 与 document / session / presence 记录分域",
+          "source": "https://github.com/tldraw/tldraw/blob/main/apps/docs/content/sdk-features/store.mdx"
+        },
+        {
+          "name": "Immer produceWithPatches 的反向补丁（服务端改的字段不被撤回）",
+          "source": "https://github.com/immerjs/immer/blob/main/website/docs/patches.mdx"
+        },
+        {
+          "name": "zundo 的 partialize（撤销只记一部分状态）",
+          "source": "https://github.com/charkour/zundo"
+        },
+        {
+          "name": "逐项结论",
+          "source": "docs/plan/2026-10-07-canvas-landing-direction-check.md"
+        }
+      ],
+      "whyNotIntegrated": "Immer owns the reversible patches. Nomi owns paid-result container retention, run facts and the canvas write boundary.",
+      "revisitWhen": "Reassess when a library owns both landed run outcomes and the paid node container lifetime."
+    },
+    {
+      "id": "nomi-quit-teardown-boundary",
+      "capability": "Nomi main-process quit teardown boundary: coordinate cancellable quit intent with capability-core, Agent lane, and export cleanup under a hard async budget",
+      "status": "justified",
+      "paths": [
+        "electron/quitTeardown.ts",
+        "electron/quitTeardownLog.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Electron app before-quit / will-quit lifecycle events",
+          "source": "https://www.electronjs.org/docs/latest/api/app"
+        },
+        {
+          "name": "Electron app.quit / app.exit process termination APIs",
+          "source": "https://www.electronjs.org/docs/latest/api/app#appexitexitcode"
+        },
+        {
+          "name": "Node.js timers for a bounded Promise race",
+          "source": "https://nodejs.org/api/timers.html"
+        }
+      ],
+      "whyNotIntegrated": "Domain constraint: Electron exposes lifecycle events and termination APIs, but it does not know Nomi capability-core, Agent lane IPC, or background export owners, nor can it coordinate the required order of cancellable window confirmation, irreversible will-quit cleanup, and timeout-bounded exit. This module composes the existing Electron and Node mechanisms without reimplementing IPC, window confirmation, or a timer library; the Nomi-specific invariants are live capabilities after a cancelled close and guaranteed termination after cleanup timeout.",
+      "revisitWhen": "When Electron provides a unified async teardown coordinator that can express these Nomi owners and continue termination after a cleanup timeout, remove this boundary and use that mechanism."
+    },
+    {
+      "id": "nomi-shutdown-project-flush",
+      "capability": "OS shutdown / logout: ask each open window to silently write its pending project changes inside the unattended-exit budget, with a per-window receipt",
+      "status": "justified",
+      "paths": [
+        "electron/shutdownProjectFlush.ts",
+        "electron/quitOwnerMain.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Electron query-session-end / session-end / powerMonitor shutdown events (timing only)",
+          "source": "https://www.electronjs.org/docs/latest/api/power-monitor#event-shutdown-linux-macos"
+        },
+        {
+          "name": "Windows WM_QUERYENDSESSION (very short grace, no UI)",
+          "source": "https://learn.microsoft.com/en-us/windows/win32/shutdown/wm-queryendsession"
+        },
+        {
+          "name": "VS Code lifecycle service: registered shutdown participants with deadlines (the pattern reused here)",
+          "source": "https://github.com/microsoft/vscode/blob/main/src/vs/platform/lifecycle/electron-main/lifecycleMainService.ts"
+        }
+      ],
+      "whyNotIntegrated": "Domain constraint: the unsaved state is Nomi project data held in the renderer save queue (canvas, storyboard, timeline) and the only writer is the Nomi main-process project store. Electron and the OS give only the timing; no library knows which renderer has owed project writes or how to flush them in order. The module only requests the existing save path and waits for a receipt; it adds no write logic and registers into the single quit owner.",
+      "revisitWhen": "When Electron offers a built-in renderer-flush-before-exit primitive, or when the project save path moves out of the renderer queue."
+    },
+    {
+      "id": "storyboard-plan-rows-renderer",
+      "capability": "Storyboard and paid-generation confirmation plan rows: checked scope, grouped detail, and optional technical disclosure",
+      "status": "justified",
+      "paths": [
+        "src/workbench/shared/PlanRows.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "AgentPanelV4Cards plan renderer",
+          "source": "src/workbench/ai/v4/AgentPanelV4Cards.tsx"
+        },
+        {
+          "name": "Mantine list and checkbox primitives",
+          "source": "node_modules/@mantine/core"
+        }
+      ],
+      "whyNotIntegrated": "Domain constraint: the storyboard batch confirmation and paid-generation card share one plan-row contract with checked dispatch scope, grouped shot and reference rows, and technical disclosure; the existing AgentPanelV4 renderer owns a different intervention data shape and cannot receive the storyboard row identity or toggle callback without coupling the approval surfaces.",
+      "revisitWhen": "When the shared approval-card contract exposes one plan-row renderer with row identity and toggle ownership for both AgentPanelV4 and spend confirmation, replace this adapter with that renderer."
+    },
+    {
+      "id": "project-agent-preparing-deadline",
+      "capability": "Shared deadline for paid project-agent decisions and proposal receipts",
+      "status": "justified",
+      "paths": [
+        "electron/shared/projectAgentPreparingDeadline.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Existing proposal receipt deadline (reused, extracted without changing its formula)",
+          "source": "electron/capabilityCore/projectAgentProposalReceiptStore.ts"
+        },
+        {
+          "name": "Existing model write timeout declaration (reused as the deadline budget)",
+          "source": "electron/shared/agentCapabilities/verbDeclaration.ts"
+        }
+      ],
+      "whyNotIntegrated": "Domain constraint: paid pending presentations and durable proposal receipts must share the model-write budget plus its receipt grace period. This module only extracts that existing Nomi constant into a browser-safe owner; it implements no timer, retry or persistence mechanism.",
+      "revisitWhen": "When the paid presentation and proposal receipt lifecycle no longer share a model-write budget, review their deadline ownership together."
+    },
+    {
+      "id": "main-window-chrome",
+      "capability": "主窗口外框参数（Windows titleBarOverlay / macOS hiddenInset 红绿灯位）与原生窗口按钮配色的受信 IPC",
+      "status": "justified",
+      "paths": [
+        "electron/mainWindowChrome.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Electron 原生自定义标题栏（titleBarStyle hidden + titleBarOverlay / hiddenInset + trafficLightPosition）——直接接入，窗口按钮、拖动、双击最大化、Snap 都交给它",
+          "source": "https://www.electronjs.org/docs/latest/tutorial/custom-title-bar"
+        },
+        {
+          "name": "custom-electron-titlebar（npm）：用 DOM 自绘按钮，丢掉 Win11 Snap 菜单，正是本次要删的旧做法",
+          "source": "https://github.com/AlexTorresDev/custom-electron-titlebar"
+        }
+      ],
+      "whyNotIntegrated": "不是自写能力：窗口按钮全部是 Electron 原生的。这个文件只做 Nomi 外壳拍板稿（10-08 Chrome 板）要求的两件领域决定——40px 合一顶栏的高度 / 红绿灯位，以及按钮底色跟 Nomi 自己的光暗主题 token（渲染层算出 hex 经受信 IPC 交给主进程）；Electron 不知道 Nomi 的主题。",
+      "revisitWhen": "Electron 提供跟随页面 CSS 变量的 titleBarOverlay 配色，或外壳不再用合一顶栏时。"
+    },
+    {
+      "id": "update-reminder-state",
+      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出时安装的排空项与「有没有活」判忙、跨重启记忆（横幅 ✕、已更新卡、上次没装上）、发版说明摘要、显示用小钩子",
+      "status": "justified",
+      "paths": [
+        "electron/shared/updateReminder.ts",
+        "electron/shared/releaseNotesDigest.ts",
+        "electron/update/updateHub.ts",
+        "electron/update/installOnQuit.ts",
+        "electron/update/updateBusyGate.ts",
+        "electron/update/updateReminderStore.ts",
+        "electron/update/installGate.ts",
+        "src/ui/app-shell/useRunningTaskCount.ts",
+        "src/ui/app-shell/useUpdateLocale.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "electron-updater 6.8.9 提供检查 / 下载 / install(isSilent) / fullChangelog / 缓存包校验，全部直接使用；它的公开面只有事件与开关（autoDownload、autoInstallOnAppQuit、fullChangelog），没有：热修横幅的「已 ✕ 记忆」、更新后「已更新到 x」卡、跨进程「同意过但没装上」的待装记录（DownloadedUpdateHelper 只缓存安装包文件，不记用户同意与安装是否完成）、给界面用的状态快照",
+          "source": "node_modules/electron-updater/out/AppUpdater.d.ts:36,52,196"
+        },
+        {
+          "name": "electron-updater 缓存辅助类只负责安装包文件缓存与校验",
+          "source": "node_modules/electron-updater/out/DownloadedUpdateHelper.d.ts"
+        },
+        {
+          "name": "electron-updater 自带的退出即装（autoInstallOnAppQuit）在库内部订阅 quit 事件，绕开 Nomi 的退出唯一 owner，也无法按在途工作拦截，所以关掉、改走 owner 排空项",
+          "source": "node_modules/electron-updater/out/BaseUpdater.js:69-90"
+        },
+        {
+          "name": "parse5：发版说明 HTML 摘要用它解析，不手写正则状态机",
+          "source": "node_modules/parse5/package.json"
+        },
+        {
+          "name": "zustand：渲染层状态存储用仓库已有的，不另起",
+          "source": "src/ui/app-shell/updateStore.ts"
+        },
+        {
+          "name": "VS Code / Obsidian / Slack / Linear 的更新提示做法（只借产品形态，没有可复用的开源组件）",
+          "source": "docs/plan/2026-10-08-update-reminder.md"
+        }
+      ],
+      "whyNotIntegrated": "Domain constraint: 「有没有活」要按镜头 / 制作流程 Run / 导出 / 画布排队节点这些 Nomi 独有的在途工作判断，不能打断用户按镜头付费的生成；退出时安装必须挂在 Nomi 的退出唯一 owner 上。横幅 ✕ 记忆、已更新卡、跨进程待装记录是产品层的提醒记忆，electron-updater 没有这些能力（见 alternativesChecked 首条），所以才自写；更新检查、下载、安装、缓存校验本身没有自写。",
+      "revisitWhen": "electron-updater 提供按外部在途工作阻止安装的钩子，或 Nomi 的在途工作判断收敛成单一服务后，重新评估 updateBusyGate 与 installOnQuit。"
+    },
+    {
+      "id": "timeline-pointer-session",
+      "capability": "时间轴 / 剪辑节点里一次按住指针手势的生命周期：capture、move / up、Esc，松手提交、任何打断回滚；以及节点内手势的屏幕像素↔设计像素换算、命中宽度、准入",
+      "status": "justified",
+      "paths": [
+        "src/workbench/timeline/timelineGesture.ts",
+        "src/workbench/generationCanvas/nodes/clipNodeGestureModel.ts",
+        "src/workbench/generationCanvas/nodes/clipNodeEdgeScroll.ts",
+        "src/workbench/generationCanvas/nodes/clipNodeDrop.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "@use-gesture/react useDrag（pointercancel 与松手同走 pointerUp，会把半截拖动当提交；不处理 blur / lostpointercapture / Esc）",
+          "source": "node_modules/.pnpm/@use-gesture+core@10.3.1/node_modules/@use-gesture/core/dist/actions-fe213e88.esm.js:714"
+        },
+        {
+          "name": "画布已有打断租约 beginCanvasDragging（复用：打断监听不再写第二份）",
+          "source": "src/workbench/generationCanvas/components/canvasDraggingFlag.ts:185"
+        },
+        {
+          "name": "dnd-kit（拖放与排序，不管帧、手柄与播放头；留给素材拖进时间轴的第二片评估）",
+          "source": "https://github.com/clauderic/dnd-kit"
+        }
+      ],
+      "whyNotIntegrated": "Domain constraint: 时间轴编辑是「松手才落盘、任何打断必须回到拖之前」（对接时间轴撤销栈：弹回栈顶且不留 redo），而 use-gesture 把取消当松手；要用它得在外面再包一层补 blur / lostpointercapture / Esc 并把 cancel 与 release 分开，不比这 ~80 行短。命中宽度与层叠规则服务片段 / 裁剪手柄 / 播放头三种时间轴对象，换算又依赖画布缩放，只能放在剪辑节点这一侧。打断监听本身没有自写，复用画布租约。",
+      "revisitWhen": "use-gesture（或 dnd-kit）提供区分 release / cancel 并覆盖 blur、lostpointercapture、Esc 的会话原语时；或预览区 OverlaySelectionBox / TimelinePreview 的拖动也迁入同一会话、需要把它抽成通用手势层时"
+    },
+    {
+      "id": "spend-card-host-hook",
+      "capability": "Agent 面板付费卡的接线 hook（D2 SpendCardQ1）：出价（对话投影推来）× 那几镜节点的现读事实 → 卡的投影；主按钮那一下（交给画布 / 定位到节点）与「取消 / 先不发了」各自的在飞标记；按过「生成」的那几镜（卡关时闪）",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/v4/useAgentPanelSpendCard.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React 19 useActionState（仓库 react ^19.3）：多次 dispatch 按顺序排队执行（「React queues and executes multiple calls to dispatchAction sequentially」）——「取消」会排在在飞的「生成」后面",
+          "source": "https://react.dev/reference/react/useActionState"
+        },
+        {
+          "name": "React 19 useTransition / async Actions：多个进行中的 Transition 合成一批（「If there are multiple ongoing Transitions, React currently batches them together」），isPending 一直亮到全部结束——停下的那一下分不出自己的进度",
+          "source": "https://react.dev/reference/react/useTransition"
+        },
+        {
+          "name": "XState v5 + @xstate/react useMachine：被删的登记 spend-card-action-arbiter 留的复查条件是「卡的界面态要做时评估 XState」——评估结论：D2 之后发出 / 停下 / 出结果都是主进程交接账与画布节点自己的事实，机器里再存一份就是第二份事实；卡上只剩两个在飞标记和一份「按过的镜」",
+          "source": "https://stately.ai/docs/xstate-react"
+        },
+        {
+          "name": "TanStack Query useMutation：每个 mutation 各有 isPending，但这两下的结果不从返回值读、从对话投影推回来，等于在渲染层再记一份状态；仓库没有这个依赖（只有 @tanstack/react-virtual）",
+          "source": "https://tanstack.com/query/latest/docs/framework/react/reference/useMutation"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：按镜头花钱的刹车不能排队——「取消 / 先不发了」任何时候都要越过在飞的「生成」立刻送到宿主（useActionState 顺序排队、async Transition 把并发的 pending 并成一份，正好反着）；卡上的发出 / 停下 / 出结果是主进程交接账与画布节点自己的事实，这里不存第二份（XState、useMutation 都会在渲染层再长一份）。hook 里剩下的是这张卡的领域投影接线：哪几镜、哪几个节点、本机预检、素材托管披露、卡关时闪哪几镜。",
+      "revisitWhen": "卡上又长出不来自交接账 / 节点的纯界面态（两个以上互斥态加转移）时评估 XState；或 React 让并发 Action 各有各的 pending（useTransition 那条 currently batches 的限制取消）时，把两个在飞标记换成 Actions"
+    },
+    {
+      "id": "inflight-probe-registry",
+      "capability": "模块级后台任务表的「还有几件没落定」探针登记表：单例（导出任务表等）登记 count / settle，测试共享 setup 每个用例后核，残留就收尾并让泄漏的用例红",
+      "status": "justified",
+      "paths": [
+        "electron/inflightProbe.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Vitest detectAsyncLeaks（4.1 起）：在测试文件结束时报泄漏的异步资源（句柄 / promise），不按用例、也看不见已经落进单例 Map 里的「planning」任务行——泄漏的不是句柄，是领域状态",
+          "source": "node_modules/vitest/dist/chunks/reporters.d.CtLUhkkA.d.ts（detectAsyncLeaks）"
+        },
+        {
+          "name": "Node process.getActiveResourcesInfo()：只列 libuv 句柄与定时器，同样看不到内存里的任务表",
+          "source": "https://nodejs.org/api/process.html#processgetactiveresourcesinfo"
+        },
+        {
+          "name": "Vitest setupFiles + afterEach（接入：核对点就是它，本表只负责让单例自报）",
+          "source": "https://vitest.dev/config/#setupfiles"
+        }
+      ],
+      "whyNotIntegrated": "Domain constraint: 「没落定」是 Nomi 导出任务表的领域语义（同一项目同时只允许一个导出，queued / planning / encoding 都算在途），只有单例自己知道；测试框架只能看句柄与 promise。登记表本身 20 行（globalThis 上一张 Map），核对用 vitest 现成的 setupFiles + afterEach。",
+      "revisitWhen": "Vitest 提供按用例的「自定义在途资源」钩子，或导出任务表改成按项目实例化、不再是模块级单例时"
+    },
+    {
+      "id": "ipc-inflight-request-stop",
+      "capability": "主进程在途 IPC 长请求的停止边界：按「发送方:requestId」登记，渲染层撤回 / 发起窗口销毁 / 项目会话复核失败 / 退出收摊（drain：立刻中止、此后不接新请求、等收尾做完才兑现）汇成交给干活那一层的同一个 AbortSignal，停下回 null（补预览、视频拆解、本地素材导入共用）",
+      "status": "justified",
+      "paths": [
+        "electron/ipcRequestRegistry.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Electron ipcRenderer.invoke：只有通道与结构化克隆的参数，没有取消机制，AbortSignal 过不了 IPC——取消只能是第二条按请求号寻址的通道",
+          "source": "https://www.electronjs.org/docs/latest/api/ipc-renderer#ipcrendererinvokechannel-args"
+        },
+        {
+          "name": "Node / WHATWG AbortController 与 AbortSignal（接入：信号本身就是它，abort、throwIfAborted、spawn 的 signal 选项都不自写）",
+          "source": "https://nodejs.org/api/globals.html#class-abortcontroller"
+        },
+        {
+          "name": "Electron webContents 的 destroyed 事件（接入：发起窗口没了就停）",
+          "source": "https://www.electronjs.org/docs/latest/api/web-contents#event-destroyed"
+        },
+        {
+          "name": "LSP / vscode-jsonrpc 的 $/cancelRequest：带取消协议的 JSON-RPC，要把主窗口整条 ipcMain.handle 传输换成 JSON-RPC 连接",
+          "source": "https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#cancelRequest"
+        },
+        {
+          "name": "仓库先例：文本流按 streamId 撤（不校验发起窗口，谁拿到号都能撤）",
+          "source": "electron/ai/textStreamIpc.ts:118"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：「停」在 Nomi 里除了渲染层撤回，还要认两样框架不知道的事——项目会话（切项目 / 关项目 = 停，由发起时 projectInteractionCapture 签发的断言周期复核）与发起窗口（只有发起那个窗口撤得动自己的请求，多窗口下不串）。本模块只把现成的 AbortController、webContents 的 destroyed 事件、registerQuitDrain 接到一起（约 60 行），不重写 IPC 传输、不自造信号；换成 JSON-RPC 的 $/cancelRequest 等于把主窗口整条 ipcMain.handle 传输换掉，代价远大于这 60 行。",
+      "revisitWhen": "Electron 的 invoke 原生支持取消（AbortSignal 或带取消的 MessagePort 请求），或主窗口 IPC 整体换到带取消协议的 RPC 层时，删掉本模块；视频拆解迁进制作 Run（Run 自己持有停止）时，把拆解这一家迁出"
+    },
+    {
+      "id": "docs-site-glue",
+      "capability": "教程站接入胶水：把 Astro Starlight 的产物搬进官网目录、去掉站内链接的 .html、写页面清单并入 sitePages",
+      "status": "justified",
+      "paths": [
+        "scripts/build-marketing-docs.mjs",
+        "scripts/marketing/docs-site.mjs"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Astro Starlight（接入：侧边栏、页内目录、Pagefind 搜索、提示框、步骤、代码复制、hreflang 都用它自带的，不自写）",
+          "source": "https://starlight.astro.build/"
+        },
+        {
+          "name": "沿用自写的官网页面生成器再写一套文档页（侧边栏、搜索、提示框都要自写，等于第二个生成器）",
+          "source": "docs/plan/2026-10-10-docs-site.md"
+        },
+        {
+          "name": "Starlight 的 build.format: directory（站内链接天然无 .html，但产物是 docs/x/index.html，Cloudflare 的 auto-trailing-slash 会把 /docs/x 301 到 /docs/x/，和官网无结尾斜杠的规范地址冲突）",
+          "source": "https://docs.astro.build/en/reference/configuration-reference/#buildformat"
+        }
+      ],
+      "whyNotIntegrated": "Domain constraint: 只有胶水，没有通用能力在自写——框架本身全部接入；这两个文件只做官网独有的三件事：产物落进官网既有的目录与干净地址规范、页面清单并进 sitePages 这个唯一 owner（sitemap / hreflang / 门岗一视同仁）、孤儿清理不误删。没有现成工具认识官网的 sitePages。",
+      "revisitWhen": "Starlight 提供无 .html 的 file 格式链接，或官网整体迁到 Astro 时，胶水可以删"
+    },
+    {
+      "id": "canvas-source-video-session-hooks",
+      "capability": "原视频卡共享会话的React消费接口和播放器时钟投影",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/useNodeVideoSession.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "现有NodeVideoPlaybackGuard保持唯一播放器挂载与播放权；复用其播放器，而不引入第二个通用播放器",
+          "source": "src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.tsx"
+        },
+        {
+          "name": "现有useFilmstrip复用缓存与缩略图并发，时钟不能用其异步胶片状态替代",
+          "source": "src/media/useFilmstrip.ts"
+        },
+        {
+          "name": "NodeVideoSessionProvider使用React context/ref作为每个来源的会话边界；订阅原生HTMLVideoElement事件，无自写事件总线",
+          "source": "src/workbench/generationCanvas/nodes/NodeVideoSession.tsx"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：同一原视频节点的相机、剪辑条与顶部提交要共享精确播放头和只读能力；播放时间更新必须停留在原卡局部，不能通过画布store驱动其他节点。该hook只把现有播放器与React会话接给这些领域控制面，没有新增播放器、队列或缓存实现。",
+      "revisitWhen": "生产原卡播放器拥有可直接复用的局部时钟订阅接口时，删除useNodeVideoClock并改用该接口；每源会话消费仍归节点session。"
+    },
+    {
+      "id": "canvas-chrome-occlusion",
+      "capability": "画布外框控件（加节点条、缩放簇）被节点生成框压住的那一块自动裁掉，让生成框在视觉和命中上都盖在外框控件之上（用户 2026-10-10 验收规则：生成框是正在操作的东西，任何画布外框控件不得盖住它）。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/components/useCanvasChromeOcclusion.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "调 z-index：生成框在 React Flow 渲染层（z-4）的层叠上下文里，节点视口自带 transform 又是一层，生成框对外只有「渲染层」这一个层级；加节点条 / 缩放簇是舞台的直接子元素，生成框写多大 z 都盖不过。实测定位（走查 elementFromPoint）也证实。",
+          "source": "node_modules/@xyflow/react/dist/style.css（.react-flow__renderer z-index:4、.react-flow__viewport transform）；src/workbench/generationCanvas/reactFlow/canvasLayerOrder.ts 里 chromeDock 的说明"
+        },
+        {
+          "name": "把生成框 portal 出节点层、单独渲染在舞台级图层：能让层级值真正生效，但生成框是 59 个走查 / 单测按「在节点 DOM 里」定位的（.generation-canvas-v2-node__composer），位置要改成按屏幕坐标换算，TipTap 编辑器还要保持挂载不丢输入，blast radius 太大，这一刀不走。",
+          "source": "tests/ux、src 内对 generation-canvas-v2-node__composer / data-composer-host 的引用共 59 个文件（git grep）"
+        },
+        {
+          "name": "CSS clip-path 本身是浏览器标准能力，已直接用，没有再造裁剪；自写的只有「量生成框与控件的相交矩形」这一小段几何。",
+          "source": "https://developer.mozilla.org/docs/Web/CSS/clip-path"
+        }
+      ],
+      "whyNotIntegrated": "Domain constraint：生成框与外框控件的相交关系只有画布自己知道（哪个节点被选中、生成框此刻的屏幕矩形、控件是否上抬），通用的 z-index / 层叠机制在 React Flow 的层叠上下文边界处做不到；没有现成库做「画布外框控件让位于节点浮层」这件事。量的时机用浏览器现成的 MutationObserver / ResizeObserver 触发、合并到一帧（createFrameCoalescer 十几行），选中变化、视口平移缩放、节点被挪、生成框挂卸与变大小才量一次，静止时不读布局。",
+      "revisitWhen": "生成框挪出节点层单独渲染后删除（2026-11-15 复查一次：画布层级表合入、生成框能直接用层级值盖住外框控件时，删 canvasLayerOrder 里 chromeDock 的说明）"
+    },
+    {
+      "id": "canvas-layer-order",
+      "capability": "画布叠层 z 值表：分组框体、框头、节点层、选中节点、生成框、工具条的先后顺序（唯一 owner）",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/reactFlow/canvasLayerOrder.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React Flow 官方 zIndex / ViewportPortal（框架只给层叠上下文，没有跨 ViewportPortal 与节点层的统一 z 接口）",
+          "source": "node_modules/@xyflow/react/dist/style.css（.react-flow__viewport z-index 2、.react-flow__nodes 无 z、.react-flow__viewport-portal 无 z）"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：分组框头、框体、节点层与生成框的先后顺序是 Nomi 画布的约定（框头不压节点的生成框，选中节点在节点层内抬起），框架只给出层叠上下文，不知道谁压谁。表本身只是几十个数字，不含通用逻辑。",
+      "revisitWhen": "React Flow 提供跨 ViewportPortal 的统一 z 管理接口时复查"
+    },
+    {
+      "id": "whiteboard-canvas-document-adapter",
+      "capability": "单一 Leafer 场景与 Nomi 可编辑白板文档的领域适配：提交/恢复 offsets、assetTransforms、flips，并把截图和局部键盘动作接回同一 editor lease。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/whiteboard/useWhiteboardCanvasDocument.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "已有 Leafer UI/editor/export 2.1.7 继续拥有绘制、对象操作与导出；适配层调用现有 App/export API，不新造渲染器。",
+          "source": "src/workbench/generationCanvas/nodes/whiteboard/WhiteboardLeaferCanvas.tsx"
+        },
+        {
+          "name": "已有 Mantine useStateHistory 继续拥有撤销/重做；适配层只在动作完成时提交 Nomi SceneTransforms。",
+          "source": "src/workbench/generationCanvas/nodes/whiteboard/WhiteboardDrawingTool.tsx"
+        },
+        {
+          "name": "现有 captureSceneTransforms / restoreSceneTransforms 是唯一领域映射；React useRef/useImperativeHandle 管会话句柄，不新造 store、事件系统或通用序列化库。",
+          "source": "src/workbench/generationCanvas/nodes/whiteboard/whiteboardCanvasTypes.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：Nomi 项目文件、历史版本快照和素材引用只存 WhiteboardState，而 Leafer 运行时交互修改三种引擎映射。现成绘图库不知道 Nomi 版本身份、历史文档与节点 frame 的独立几何，必须有这一份薄适配把动作完成后的领域状态交给既有文档 writer；不替代 Leafer、Mantine 或 React Flow。只豁免这一精确文件，不扩大 hooks/领域目录范围。",
+      "revisitWhen": "Leafer 场景可直接无损导入/导出 Nomi WhiteboardState 且保持资产引用、分组/文本变换、版本恢复和节点 frame 独立时，删除这份映射适配；通用生命周期仍优先用框架。"
+    },
+    {
+      "id": "whiteboard-frame-size-commit",
+      "capability": "画板画框尺寸 → 画板文档尺寸的唯一提交口：分清「画板自己请求宿主改画框」（打开、比例、尺寸框、撤销 / 重做）和「创作者拖框」，拖框停稳 250ms 后重读画框与文档，只提交那一刻的真值。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/whiteboard/useWhiteboardFrameSize.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Mantine 8.3.18 useDebouncedCallback：防抖、cancel、卸载时撤掉都直接用它，不手写计时器（原来 WhiteboardDrawingTool 里手写的 commitTimer 已在本 PR 删掉）。",
+          "source": "node_modules/@mantine/hooks/esm/use-debounced-callback/use-debounced-callback.mjs:5"
+        },
+        {
+          "name": "Mantine useResizeObserver / useElementSize：自己造 ref，尺寸经 requestAnimationFrame 合并后进 state，下一帧才读得到；这里画框 ref 来自宿主，而且每次观察当下就要和 settle 登记的等待尺寸对账，路过的中间尺寸不能先落进 state。观察直接用浏览器标准 ResizeObserver。",
+          "source": "node_modules/@mantine/hooks/esm/use-resize-observer/use-resize-observer.mjs:14"
+        },
+        {
+          "name": "React Flow NodeResizer 的 onResize / onResizeEnd：住在所有节点共用的外壳里，只覆盖拖把手；画板自己的四扇门经宿主 fit 改画框，不经过把手，外壳本单也不改。",
+          "source": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx:282"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：画框是画布节点，画板文档尺寸是 Nomi WhiteboardState 的 canvasDimensions；「这一次画框变了，是画板自己请求的 fit 还是创作者拖框」只有画板知道（settle 登记的等待尺寸、打开时定下的缩放）。通用部分全用现成的（浏览器 ResizeObserver、Mantine useDebouncedCallback），本文件只做这份领域判定和提交前重读真值。只豁免这一精确文件，不扩大 hooks / 领域目录范围。",
+      "revisitWhen": "画板文档尺寸不再跟着画框走（例如画框只做视图缩放、尺寸只由比例和尺寸框决定），或节点外壳把「拖把手结束」交给节点自己处理时，删掉这份判定，改在拖完那一下提交。"
+    },
+    {
+      "id": "agent-inline-reference-admission",
+      "capability": "常驻 Agent 的句中媒体引用：把共享 PromptEditor 的原件缩略图与现有项目附件准入、会话寿命和 canonical claim 对齐",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/resident/useAgentReferenceMentions.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "现有 PromptEditor / AssetMentionSuggestion：已接入 TipTap 与共享 mention 原子，继续作为唯一编辑器与 @ 候选交互",
+          "source": "src/workbench/assets/PromptEditor.tsx"
+        },
+        {
+          "name": "现有 mapped bookmark 插入 owner：已接入 ProseMirror 映射，异步原件准入期间仍保留指令内插入位置，没有自写光标映射",
+          "source": "src/workbench/assets/insertAssetMentionWhenReady.ts"
+        },
+        {
+          "name": "现有 useComposerAttachments / projectAgentAttachments：已接入项目动作绑定、原件导入、去重与 canonical claim，继续作为唯一附件 owner",
+          "source": "src/workbench/ai/composer/useComposerAttachments.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：Nomi 的节点来源 resultId、项目原件 claim 与指令句中引用必须一一对应；删除最后一处引用才释放附件，项目/会话切换及在途准入不得把原件插入另一个草稿。编辑、@ 弹层、光标映射、文件导入和身份校验已全部复用现有 owner；该 hook 只连接这些 Nomi 领域身份与寿命，没有新增通用编辑器、上传器、选择器或参考 store。方案查证：docs/plan/2026-10-12-reference-entry.md。",
+      "revisitWhen": "现有项目附件 owner 原生拥有句中引用的准入/删除/会话寿命接口时，把本 hook 的接线收回该 owner 并删除此登记；不得并存第二套引用身份。"
+    },
+    {
+      "id": "mcp-client-usage-status",
+      "capability": "AI 助手连接卡的「谁在用 Nomi」：主进程内存里按助手记工具调用与握手（账本）、把变化推给设置卡、卡上的订阅读取，以及工具展示名（中英）",
+      "status": "justified",
+      "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
+      "paths": [
+        "electron/capabilityCore/mcpUsageRegistry.ts",
+        "electron/capabilityCore/mcpUsageIpc.ts",
+        "electron/shared/mcpToolDisplayTitles.ts",
+        "src/ui/onboarding/useMcpUsage.ts",
+        "src/devlab/designLab/hostConfig/useLabLocale.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "官方 MCP SDK v2：Server 只给协议层事件（initialize / tools/call 回调），不记「哪个助手、哪个工具、几次、在途」，也没有跨传输的账本；而且三条传输里两条跑在别的进程，主进程内存只能由主进程自己记",
+          "source": "https://ts.sdk.modelcontextprotocol.io/v2/"
+        },
+        {
+          "name": "Electron ipcMain / webContents.send：平台自带的推送，已直接使用（不自写通道，只写节流）",
+          "source": "https://www.electronjs.org/docs/latest/api/web-contents#contentssendchannel-args"
+        },
+        {
+          "name": "相对时间（刚刚 / N 小时前）：平台自带 Intl.RelativeTimeFormat，已直接使用，没有自写格式化",
+          "source": "https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：「这个助手这次运行里用了哪个 Nomi 工具、几次、还有几个没跑完」是 Nomi 工具面的事实，只有 Nomi 的工具目录与回环 RPC 边界知道；通用的部分（推送、相对时间、协议）都已接现成能力，自写的只剩一本几十行的账与一张展示名表。",
+      "revisitWhen": "MCP SDK 提供跨传输的会话 / 调用观测钩子，或要把使用情况持久化成审计账时（审计走收据，不走这本账）"
+    },
+    {
+      "id": "modal-input-layer",
+      "capability": "模态输入层：宿主登记「我开着、盖住哪一块」，工作区输入边界读它决定让路；一个带范围的小栈（打开、关闭、谁在最上面、某元素有没有被盖住）",
+      "status": "justified",
+      "paths": [
+        "src/design/modalInputLayer.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "HTML inert / <dialog>.showModal()：只管命中测试、选择和焦点，Electron 43 实测 window 级键盘、paste、指针监听照样收到，拦不住工作区快捷键",
+          "source": "https://html.spec.whatwg.org/multipage/interaction.html"
+        },
+        {
+          "name": "Radix DismissableLayer / FocusScope：内部用一个栈记录最高层，只取这个形状；它们是传递依赖、不是公开原语，Mantine Modal 不往里登记，也不管全局按键",
+          "source": "https://github.com/radix-ui/primitives/tree/main/packages/react/dismissable-layer"
+        },
+        {
+          "name": "Mantine Modal：每个开着的 Modal 只在 window 捕获期管自己的 Esc，没有「现在有没有 Modal 开着」的读接口，手写模态也不经过它",
+          "source": "https://mantine.dev/core/modal/"
+        },
+        {
+          "name": "tldraw 的 editor.menus（hasAnyOpenMenus / addOpenMenu）：同样是宿主登记、快捷键读状态，但它是编辑器内部状态，不能单独拿来用",
+          "source": "https://raw.githubusercontent.com/tldraw/tldraw/main/packages/tldraw/src/lib/ui/hooks/useKeyboardShortcuts.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：工作区面（画布、时间轴、列表、预览）的全局快捷键要按「谁盖住了谁」让路，灯箱只盖画布那一格、旁边时间轴还能用，现成的浮层库只有整窗和焦点两种概念；约 30 行，不加依赖。",
+      "revisitWhen": "浮层统一换到一个公开了「当前开着的层」读接口、且能表达局部覆盖的库时，删除本文件"
+    },
+    {
+      "id": "rich-text-action-button",
+      "capability": "富文本格式钮的画法：设计系统 Tooltip 名字、aria-pressed + 设计系统 §5.5 Pressed 底色、mousedown 不抢编辑器焦点；创作区顶栏、选区浮条、画布文本节点格式条三个壳共用",
+      "status": "justified",
+      "paths": [
+        "src/workbench/common/RichTextActionButton.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Tiptap UI Components（MarkButton 等）：用 Tiptap CLI 以模板形式拷进项目（npx @tiptap/cli add mark-button，2026-10-23 经 Context7 核对）、自带一套样式原语，不走我们的 token-only 设计系统；格式状态的订阅我们已直接用 Tiptap 官方 useEditorState",
+          "source": "https://tiptap.dev/docs/ui-components/components/mark-button"
+        },
+        {
+          "name": "Radix Tooltip：已直接使用（src/design/tooltip.tsx），本组件只把它和按钮拼在一起",
+          "source": "https://www.radix-ui.com/primitives/docs/components/tooltip"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：格式钮要同时服从 Nomi 设计系统的按下态与 Tooltip 规范，并在三处 Nomi 独有的编辑表面（创作文稿、选区生成浮条、画布文本节点）保住编辑器选区；通用部分（Tooltip、编辑器状态订阅）都已接现成能力，自写的只剩一颗按钮的组合。",
+      "revisitWhen": "设计系统出了通用的「带提示的开关图标钮」原语时，改用它并删掉本文件"
+    },
+    {
+      "id": "hover-overlays-skin",
+      "capability": "悬停出现的两种东西在设计系统里的那一份：墨色提示按句分行（每句一行、句子里不折；切句交给 Intl.Segmenter，自写的只有一条「句末标点后跟空白、或中文句末标点才算说完」的过滤）；纸色悬停卡（Radix HoverCard 换肤，样子写死、调用方传不进类名）",
+      "status": "justified",
+      "paths": [
+        "src/design/tooltipLines.ts",
+        "src/design/hoverCard.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Intl.Segmenter（granularity: sentence）：已直接用来切句；ICU 会把「take3.Final.mp4」这类紧贴字母的点也当句末，所以只在后面跟着空白的边界换行",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter"
+        },
+        {
+          "name": "Radix Tooltip：开合、定位、碰边、读屏都用它（src/design/tooltip.tsx），最宽到窗口可用宽用它给的 --radix-tooltip-content-available-width",
+          "source": "https://www.radix-ui.com/primitives/docs/components/tooltip"
+        },
+        {
+          "name": "Radix HoverCard：带画面、能滚的预览直接用它（openDelay / closeDelay / side / 碰边翻面 / 鼠标移进卡里不收），不在读屏里放隐藏副本",
+          "source": "https://www.radix-ui.com/primitives/docs/components/hover-card"
+        },
+        {
+          "name": "CSS text-wrap: balance / pretty：只调每行长短，不认句子边界，做不出「一句一行」",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/CSS/text-wrap"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：通用部分（开合、定位、碰边、读屏、切句）都接现成能力；自写的只剩 Nomi 设计系统的样子（token-only，「一句一行」是 D-1121-tooltip-multiline-shared 的拍板）和一条去掉 ICU 误判句末的过滤，约价提示里的「$0.195」「take3.Final.mp4」要靠它不断开。",
+      "revisitWhen": "CSS 出了按句子换行的能力、或 Intl.Segmenter 不再把紧贴字母的点当句末时，删掉 tooltipLines.ts 的过滤；悬停浮层整体换库时 hoverCard.tsx 跟着换"
+    },
+    {
+      "id": "test-temp-owner-reclaim",
+      "capability": "测试 / 走查 / 门岗的系统临时目录按「创建者进程号」归属并回收：目录名 nomi-<前缀>-p<进程号>-<随机>，创建者被 SIGKILL 后由下一个进程第一次分配、或杀它的 runner（等整棵进程树没了）按进程是否存活回收。脚本侧（scripts/_test-temp.mjs 管系统临时目录里的测试 / 走查目录，同文件的 terminateAndReclaim 是杀后回收的唯一口子（2026-12-05 从 scripts/pre-push-contracts.mjs 搬回））与产品侧（electron/assets/scratchCleanup.ts 管用户项目根下的上传暂存）各一份——登记为什么是两份、各管哪边",
+      "status": "justified",
+      "paths": [
+        "scripts/_test-temp.mjs",
+        "electron/assets/scratchCleanup.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Node fs.mkdtemp + process.on('exit')（原做法）：'SIGKILL' cannot have a listener installed，被杀时退出钩子不跑——10-24 到 10-28 漏 10 份、约 8.6G",
+          "source": "https://nodejs.org/api/process.html#signal-events"
+        },
+        {
+          "name": "npm tmp 的 setGracefulCleanup：只在进程退出时清理，没有按创建者死活回收（README 没谈被信号杀死）",
+          "source": "https://github.com/raszi/node-tmp#graceful-cleanup"
+        },
+        {
+          "name": "pytest tmp_path 的保留策略：按次数留最近 3 份（我们这里 3 份 = 2.5G），不看创建者死活",
+          "source": "https://docs.pytest.org/en/stable/how-to/tmp_path.html#temporary-directory-location-and-retention"
+        },
+        {
+          "name": "systemd tmpfiles.d 的 Age：按年龄清理，天级，管不了一次门岗超时漏的 0.85G",
+          "source": "https://www.freedesktop.org/software/systemd/man/latest/tmpfiles.d.html#Age"
+        },
+        {
+          "name": "仓库内已有的同形实现（产品侧，TypeScript，依赖 retryOnSharingViolation 与日志）：目录名带进程号 + process.kill(pid, 0) 判存活",
+          "source": "electron/assets/scratchCleanup.ts:24"
+        }
+      ],
+      "whyNotIntegrated": "没有现成库提供「目录名带创建者进程号 + 按进程存活回收 + 杀进程的一方等整棵树没了再收」这一整套：上面四条要么只在进程退出时清理，要么按次数 / 年龄猜，而杀这些进程的正是我们自己的门岗 runner（SIGKILL 整组）。为什么是两份而不是一份：scripts/_test-temp.mjs 是纯 node 直接跑的零依赖 .mjs（被构建链用到——scripts/package-build-stamp.mjs，并被 scripts/electron-build.test.mjs 单文件拷进夹具），没有 TS 加载器，不能 import TypeScript 产品代码；产品代码也不许 import scripts/；两边共同的只有一个存活判断（process.kill(pid, 0)）加一个目录名形状，十来行。共用要么动 electron/ 的结构（本单不碰，也是任务书的停点），要么新造一个需要构建步骤的跨运行时模块，代价远大于重复。各管一边：scratchCleanup.ts 管用户项目根下的 .nomi-upload-p<pid>-xxxxxx（别的活进程的按年龄兜底、有 liveStaging 保护本进程在用的）；_test-temp.mjs 管系统临时目录里的 <前缀>-p<pid>-xxxxxx（共享目录，所以多一道 uid 校验、lstat 不跟符号链接，且不按年龄——活进程的永远不动）。脚本侧另有三份存活判断（scripts/vitest-fair-share.mjs:44、scripts/lib/nomiClient.mjs:44、scripts/git-delivery.mjs:480），同样因为零依赖不合并，合并是另一刀。",
+      "revisitWhen": "脚本侧能直接 import 一份编译后的产品模块、或两边有了共用的零依赖跨运行时模块时，合并成一份并删掉重复的存活判断；或 vitest 运行根 / evals / 视频原生导入暂存也接进同一套归属后复查两份是否还都需要"
+    },
+    {
+      "id": "stall-timeline-monitor",
+      "capability": "卡顿时间线：把主进程停顿、窗口无响应、渲染层长帧归因到 Nomi 的「所在页 / 有没有生成在跑 / 节点数档位」，写进本机一份活过重启的文件，供诊断包导出",
+      "status": "justified",
+      "paths": [
+        "electron/diagnostics/stallMonitor.ts",
+        "electron/diagnostics/stallTimeline.ts",
+        "electron/diagnostics/diagnosticsFacts.ts",
+        "electron/shared/contracts/stallTimeline.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Node perf_hooks.monitorEventLoopDelay（直方图本身用它，不自写）",
+          "source": "https://nodejs.org/api/perf_hooks.html"
+        },
+        {
+          "name": "Electron BrowserWindow 的 unresponsive / responsive 事件与 app.getAppMetrics（现成事件，直接用）",
+          "source": "https://www.electronjs.org/docs/latest/api/browser-window"
+        },
+        {
+          "name": "VS Code 扩展宿主无响应排查：发现无响应就留一份证据让用户随报告带上",
+          "source": "https://github.com/microsoft/vscode/wiki/Explain-extension-causes-high-cpu-load"
+        },
+        {
+          "name": "本仓 logging/logFiles.ts 的 createLogFileSink（滚动落盘直接复用，不另写）",
+          "source": "electron/logging/logFiles.ts"
+        }
+      ],
+      "whyNotIntegrated": "自写的只有领域归因，不是通用能力：停顿要挂到 Nomi 的页面、生成状态和节点数档位上，这些只有 Nomi 的渲染层知道；行形状是封闭枚举（路径 / 提示词没有位置可进），用来守住「不含内容」的承诺。直方图用 Node 标准接口、滚动用仓内唯一的日志写手，都不自写。",
+      "revisitWhen": "出现可直接接入的、带产品场景归因且只落本机的主进程卡顿记录方案时重新评估"
+    },
+    {
+      "id": "nomi-entry-view-hook",
+      "capability": "顶栏 Nomi 入口的数据那一层：常驻 Agent 的角标投影（合并状态、脸状态、待确认数、未读数）+ 这一页面板开没开 + 顶栏够不够宽 → 入口长相（脸 / 胶囊 / 角标 / 点）、胶囊那句、悬停与读屏那句，以及点一下开 / 收面板",
+      "status": "justified",
+      "paths": [
+        "src/ui/app-shell/shell/useNomiEntry.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "zustand 选择器：订阅直接用仓库已有的 useResidentActivityStore 与形态仓的 useShownForm，不另写订阅 / 比较机制",
+          "source": "src/workbench/ai/residentActivity.ts"
+        },
+        {
+          "name": "react-i18next useTranslation：几句话按键从词典取、带插值，不自写文案拼接",
+          "source": "node_modules/react-i18next/index.d.ts"
+        },
+        {
+          "name": "Radix Tooltip：悬停那句由顶栏外层 BarTooltip 照常显示，这里只给字，不自写悬停浮层",
+          "source": "src/design/tooltip.tsx"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：这里没有通用机制，只有 Nomi 的 Agent 入口规则——脸不算待确认、胶囊只在待确认且放得下且面板没开时出、未读不含待确认那几条、角标封顶 9+，全部来自 2026-11-22 NomiEntryTopbar 板拍板（docs/plan/2026-11-22-nomi-entry-topbar.md）；纯规则在 nomiEntryLook.ts，本文件只把现成的 zustand 仓与 i18n 接到这套规则上。顶栏、设计实验室、形态探针共用这一份，不各算各的。",
+      "revisitWhen": "顶栏出现第二个要按 Agent 状态变长相的入口（那时把入口数据层并成共用的一份），或常驻 Agent 的角标投影换成别的状态来源时"
+    },
+    {
+      "id": "variant-axis-live-of-row-hook",
+      "capability": "模型菜单每一行（不是选中那一行）的「变体轴起不起作用」：逐家供应商、逐个模式按那条渠道自己的线缆问同一把判据，写死型号的渠道那几行不长出变体行",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/controls/useVariantAxisLiveOf.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "沿用 useChannelCreateBody 里「只看当前选中节点」的 currentAxisLive：别的行漏判，Runway 这类型号写死的渠道会误长出变体行（本 PR 修的就是这个）",
+          "source": "src/workbench/generationCanvas/nodes/controls/useChannelCreateBody.ts"
+        },
+        {
+          "name": "React 的 useCallback / useMemo：只负责让函数身份随映射表变而不随每次渲染变，判据本身没有通用库可接",
+          "source": "https://react.dev/reference/react/useCallback"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：「变体轴是否起作用」取决于我们自己的模型档案和各供应商渠道的线缆（modeTransportFor / readModeChannelBody），这套判据只有 Nomi 有；hook 只是把同一把判据 archetypeVariantAxisIsLive 按菜单行逐个问，没有现成库懂这些线缆。",
+      "revisitWhen": "菜单变体行的判断并进档案本身（档案直接声明每家渠道的变体轴）时，删掉这个 hook"
+    },
+    {
+      "id": "send-cost-public-estimate",
+      "capability": "画布节点发送键上的约价：把节点这次发送的最终请求投影成公开价询价、读 APIMart 公开价目、按格式化一处印成积分数和悬停那一句；算不出就不印数",
+      "status": "justified",
+      "plan": "docs/plan/2026-11-17-cost-step1-estimate.md",
+      "paths": [
+        "electron/ai/onboarding/vendorPricePreview.ts",
+        "electron/ai/onboarding/vendorPriceRequest.ts",
+        "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+        "src/workbench/generationCanvas/spend/useSendCost.ts",
+        "src/workbench/generationCanvas/spend/sendCostFormat.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "既有目录请求构造：priceQueryFromRequest 复用 selectTaskMapping、applyHeadlessParamDefaults、buildProfileHttpRequest，只从真实请求投影价格规格，不另建一份型号 / 参数目录",
+          "source": "electron/ai/onboarding/vendorPriceRequest.ts:1"
+        },
+        {
+          "name": "既有网络出口 appFetch：公开价 GET 走同一个出口（代理、重定向策略一致），不另写 HTTP 传输",
+          "source": "electron/appFetch.ts"
+        },
+        {
+          "name": "React 生命周期与现有货币格式化：防抖 / 失序用 React.useEffect；美元显示复用 formatMoney 的 Intl.NumberFormat，积分数用 Number.toLocaleString，不自建状态库或格式器",
+          "source": "src/workbench/ai/v4/formatMoney.ts:16"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：只有 Nomi 的节点、参考关系、变体映射和最终出站请求能决定这次镜头的公开价是否可估（带参考、自定义模板、价目没写附加费时必须判未知）。网络、HTTP 模板、React 生命周期和货币格式化都复用现有实现；这几个模块只把这些领域事实接起来，不拥有第二份目录、凭据或付费授权。",
+      "revisitWhen": "既有请求构造器直接提供同形的只读报价投影，或公开价读取迁入统一的模型连接领域 owner 时，合并这些适配并删掉重复入口；任何时候都不得用估价结果替代生成授权。"
+    },
+    {
+      "id": "send-cost-account-balance",
+      "capability": "发送键旁余额不足提醒的主进程余额读取：从内置供应商档案声明读取官方 /v1/balance（仅官方域名、Bearer 凭据走既有解密与出站目的地授权、失败与无限额度 -1 均退回不拦截发送），与公开价目预览彻底解耦",
+      "status": "justified",
+      "plan": "docs/plan/2026-11-17-cost-step1-estimate.md",
+      "paths": [
+        "electron/ai/onboarding/vendorAccountBalance.ts",
+        "src/workbench/generationCanvas/spend/useVendorBalance.ts",
+        "src/workbench/generationCanvas/spend/useSendCostLowBalance.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用既有出站授权与备用域名回落：直接调用 authorizeSubmitDestination、findIllegalHeader、fetchVendorWithBaseFallback 与 decryptApiKeyRecord，不另写 HTTP 传输或凭据读写",
+          "source": "electron/vendor/vendorHttp.ts"
+        },
+        {
+          "name": "不合进公开价目读取 vendorPricePreview：公开价必须零凭据 GET；账户余额必须带 Bearer 且仅发往官方域名，架构测试明确禁止公开价链出现账户/余额依赖",
+          "source": "electron/ai/onboarding/vendorPricePreview.ts:1"
+        },
+        {
+          "name": "供应商档案声明驱动：端点路径与充值链接声明在 builtinVendorSeeds / apimartVendor，未声明余额能力的供应商直接返回 null，不在调用处硬编码 URL",
+          "source": "electron/catalog/apimartVendor.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：把主进程保存的 APIMart 凭据、官方域名白名单与 Nomi 按镜约价对比，输出「还差 N 积分 + 去充值」状态，且余额未知/过期/无限(-1)必须退回正常发送键；传输、重试、凭据解密和目的地授权全部复用既有模块。",
+      "revisitWhen": "未来若建立统一的供应商账户中心（覆盖额度、账单与余额订阅），将此只读查询并入该唯一 owner 并删掉独立文件。"
+    },
+    {
+      "id": "param-value-door-eslint-rule",
+      "capability": "ESLint 小规则 param-value-door/no-reparse：画布、分镜、助手与发送这几块目录里，不许再对参数袋里的时长或控件档位值自己写一份 typeof / Number / parseFloat / 一元 + / 字符串化比较，规整只走 electron/shared/videoCapabilities/paramValue.ts 的门",
+      "status": "justified",
+      "paths": [
+        "scripts/param-value-door-rule.mjs"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "typescript-eslint no-unnecessary-type-conversion：只拦「值已经是目标类型还去转」，要类型化 lint（仓库没开）；参数袋读出来是 unknown，它不认为转换多余，拦不住",
+          "source": "https://typescript-eslint.io/rules/no-unnecessary-type-conversion/"
+        },
+        {
+          "name": "ESLint 内置 no-restricted-syntax 加选择器（仓库现有的守都是这种）：选择器只认语法形状，认不出「这个变量来自参数袋」，要么全仓误伤、要么漏掉换个变量名的写法",
+          "source": "https://eslint.org/docs/latest/rules/no-restricted-syntax"
+        },
+        {
+          "name": "Zod coerce：解析本身已经交给它（paramValue.ts 的门里用），但它管不了「门外别处又自己转一次」",
+          "source": "https://zod.dev/api?id=coercion"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：要判的是「这个变量是不是从模型参数袋（parameters / params / meta 等袋上读时长、按控件键下标读）或控件档位里来的原值」，这是我们参数袋的领域形状，通用规则没有这个概念；规则本体用 ESLint 标准的 create(context) 接口写，只做这一个判断。",
+      "revisitWhen": "仓库开了类型化 lint 且参数袋改成品牌类型（门外拿不到 unknown 原值）时，删掉这条规则改用类型系统守"
+    },
+    {
+      "id": "composer-bar-yield-measurement",
+      "capability": "生成底栏文字尺子与按重要性清单挑样子",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+        "src/workbench/generationCanvas/nodes/composerBarYield.ts",
+        "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "rc-overflow / React Spectrum ActionGroup / Primer UnderlineNav / pretext",
+          "source": "docs/plan/2026-11-17-bar-yield-measure-drawn.md#先查别人"
+        },
+        {
+          "name": "Fluent UI @fluentui/priority-overflow",
+          "source": "docs/engineering/direction-checks/2026-11-21-bar-yield-r3.md#5-p0哪些是我们独有的现成方案有哪些"
+        }
+      ],
+      "whyNotIntegrated": "按领域裁决的重要性顺序，多控件多样子；列表溢出组件（Fluent priority-overflow、rc-overflow 等）展开到第一个放不下就停，不跳过放不下的去补放得下的，也不表达摘要整值、方式字、生成字。只自写约 10 行的清单挑法，字体排版与尺寸观察用浏览器。",
+      "revisitWhen": "外框校准一个月改两次以上，或增加另一种让位形状时回到方向复盘。2026-11-24复查。"
+    },
+    {
+      "id": "apimart-onboarding-balance",
+      "capability": "接入页和画布发送侧按官方来源展示账户资金，接入页单列这把 Key 的额度并恢复创作者的草稿",
+      "status": "justified",
+      "plan": "docs/plan/2026-11-24-t5-onboarding-s6.md",
+      "paths": [
+        "electron/ai/onboarding/vendorAccountBalance.ts",
+        "electron/shared/contracts/vendorAccountBalance.ts",
+        "src/ui/onboarding/useApimartVerification.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "APIMart 账户资金协议，直接读取官方数据",
+          "source": "https://docs.apimart.ai/en/api-reference/account/user-balance"
+        },
+        {
+          "name": "APIMart Key 额度协议，单独读取不限额标记和余额",
+          "source": "https://docs.apimart.ai/en/api-reference/account/token-balance"
+        },
+        {
+          "name": "沿用带凭据请求的官方 origin 校验及现有镜像传输",
+          "source": "electron/vendor/vendorBaseFallback.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：两份官方结果在 Nomi 中控制不同动作。只有账户确认为零才停在充值卡；Key 额度用于单行提示。保存凭据、回到原节点草稿与发送侧余额快照共享同一账户来源。",
+      "revisitWhen": "供应商账户合同或 Nomi 接入流程取消这两个独立信号时，合并或删除对应投影。"
+    },
+    {
+      "id": "model-settings-usage-receipts",
+      "capability": "设置页按连接汇总本机成功生成的次数和积分，单独展示目录型号的公开参考单价",
+      "status": "justified",
+      "plan": "docs/plan/2026-11-24-t6a-settings-models-and-policy.md",
+      "paths": [
+        "electron/ai/onboarding/modelSettingsUsage.ts",
+        "src/ui/onboarding/useModelUsage.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用逐项目事件流及运行身份配对，不读整份工程也不新增账本",
+          "source": "electron/events/eventLogRepository.ts"
+        },
+        {
+          "name": "参考单价走既有报价查询，保留产品媒介、尺寸与时长语义",
+          "source": "electron/ai/onboarding/vendorPricePreview.ts"
+        },
+        {
+          "name": "异步状态和离开页面后的清理使用 React effect",
+          "source": "src/ui/onboarding/useModelUsage.ts:8"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：按项目和 runId 配对 Nomi 的请求与成功终态，同时区分缺少积分回执、真实零与未知。账户卡和明细页必须共用同一组时间窗及缺失值语义。",
+      "revisitWhen": "本机回执仓库直接提供按连接和时间窗汇总的积分读面时，删除该聚合器并迁入仓库。"
+    },
+    {
+      "id": "canvas-selection-composer-viewport",
+      "capability": "画布首进自动取景与单选节点生成框越界平滑入画：把画布坐标的节点主体/标题/浮条与屏幕像素反缩放的固定宽 ComposerAnchor、四周停靠栏合成为单一编辑占地",
+      "status": "justified",
+      "plan": "docs/plan/2026-11-24-ux-simple-canvas-ux1.md",
+      "paths": [
+        "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+        "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React Flow getNodesBounds / fitView：已用于读取含虚拟化节点的画布外接框，但其只计算画布坐标节点矩形，不知道 scale(1/zoom) 固定屏幕像素宽的节点下方 ComposerAnchor 与外框停靠遮挡",
+          "source": "https://reactflow.dev/api-reference/utils/get-nodes-bounds"
+        },
+        {
+          "name": "现有 focusViewportRecovery：复用其区分屏幕像素遮挡（左栏/时间轴/停靠 Agent）与画布单位的坐标约定，不另造第二套舞台空地读取",
+          "source": "src/workbench/generationCanvas/reactFlow/focusViewportRecovery.ts"
+        },
+        {
+          "name": "现有 useReactFlowViewportAnimation：平滑视口平移与手动交互中断直接委托既有视口动画协调器，不自写帧循环动画",
+          "source": "src/workbench/generationCanvas/reactFlow/useReactFlowViewportAnimation.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：用户 2026-09-25 与 2026-11-24 拍板要求生成框以固定屏幕像素宽度钉在节点正下方（反画布缩放）、单选越界时只平移画布不变形生成框，且首进与派生需同时容纳框外标题浮条与下方生成框；没有任何通用图库认识这套混合坐标系的节点外挂生成框。",
+      "revisitWhen": "生成框改为标准舞台停靠层或 React Flow 原生支持混合屏幕像素锚点外接盒取景时，删除本适配并迁回内置 fitView。"
+    },
+    {
+      "id": "remote-tristate-contracts",
+      "capability": "跨主进程与渲染层共享的严格异步三态区分联合（RemoteState / CollectionRemoteState / NonEmptyReadonlyArray / assertNever），在类型层区分冷启动未知、加载中、失败保留旧值、主进程确认空目录与非空就绪",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-13-arch-w0a-remote-tristate.md",
+      "paths": [
+        "electron/shared/contracts/remoteState.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "TanStack Query / SWR 异步状态对象：默认将成功空数组与错误状态用平行布尔位表达，无法在不引入运行时库进 Electron 主进程契约层的前提下用非空元组与 EmptyCatalogReason 区分确认空与锁钥/IPC 失败",
+          "source": "https://tkdodo.eu/blog/type-safe-react-query"
+        },
+        {
+          "name": "TypeScript 官方 Narrowing 判别联合与 never 穷举检查：直接采用官方标准语言原语（41 行零依赖类型文件），无需额外第三方状态库",
+          "source": "https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking"
+        },
+        {
+          "name": "React 官方 useSyncExternalStore：用于承载渲染层单一外部 store，不重复造订阅机制",
+          "source": "https://react.dev/reference/react/useSyncExternalStore"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：Nomi 的模型目录与隐私同意跨 Electron IPC 传输，需要把「主进程健康度确认空（catalog_empty / kind_empty / no_matching_mode）」「钥匙串锁住或 IPC 失败保留 stale」「冷启动未知」作为零运行时依赖的共享契约类型，任何第三方前端请求库都不能直接放进 electron/shared/contracts/ 且不包含 Nomi 的目录确认空领域原因。",
+      "revisitWhen": "若未来 W1-B 跨进程引入统一 IpcResult 与远端状态标准包并原生覆盖非空元组与确认空原因时，合并进该共享契约包。"
+    },
+    {
+      "id": "video-transcript-asset-cache",
+      "capability": "按源文件身份（contentHash 或 file:size:mtimeNs:path）落盘持久化视频语音转写片段，并在不同项目 fps 下直接重投影帧区间而不重跑付费 ASR",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-13-e-edit-slice2b-transcript.md",
+      "paths": [
+        "electron/video/transcriptCache.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用 Nomi 现有原子写盘与路径校验基础设施（writeJsonFileAtomic / readJsonFileIfExists / assertProjectPathInsideRoot / ProjectAssetStore）",
+          "source": "electron/jsonFile.ts"
+        },
+        {
+          "name": "复用 Nomi 现有帧率解析与视频切分语义（resolveProjectTranscriptFps 与 shotTimeline TranscriptSegment）",
+          "source": "electron/video/shotTimeline.ts"
+        },
+        {
+          "name": "参考 Descript / Premiere Pro 按源文件身份绑定秒级转写并在时间轴帧率下重投影的设计（方案文档 ★0）",
+          "source": "docs/plan/2026-12-13-e-edit-slice2b-transcript.md"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：通用 KV/HTTP 缓存不认识 Nomi 项目目录隔离边界（必须落在 .nomi/cache/transcripts/、严禁写入 assets/ 污染素材库）、不表达无音轨 no_audio / 无时间戳文本 partial / 未转写 untranscribed 诚实状态，也不负责源文件变更失效与按项目帧率 secondsToFrame 重投影；底层原子落盘、路径越界防线与状态词表已全数复用既有基础设施与单一状态 schema。",
+      "revisitWhen": "项目工程包将所有源媒体派生分析结果统一迁入 SQLite/工程清单索引存储时，合入该统一存储层并删除本模块。"
+    },
+    {
+      "id": "single-shot-model-pref-heal",
+      "capability": "单发文本入口与常驻面板共用可用对话模型偏好自愈，模型下架或停用时自动续任可用默认模型",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-13-agent-ipc-models-and-error-masking.md",
+      "paths": [
+        "src/workbench/ai/resolveUsableAssistantModelPref.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "沿用常驻面板自身目录加载与偏好对账模型列表的形态",
+          "source": "src/workbench/ai/v4/useAgentPanelV4Data.ts"
+        },
+        {
+          "name": "沿用主进程模型目录单一读源与可用性标记",
+          "source": "electron/catalog/catalogStore.ts"
+        },
+        {
+          "name": "对照 pi 的单一默认驱动模型偏好（没有按目录上下架续任与双端分离持久化约束）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/settings.md:30"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：Nomi 同时维护对话文本模型偏好与图片/视频默认生成模型目录；通用设置库不认识 assistantModelPref 下架或停用后的自动续任规则与单发入口静音切换，必须由 1 份薄适配收口全部 4 处单发调用。",
+      "revisitWhen": "主进程将文本模型偏好对账与自动续任下沉为统一目录读口时，删除渲染层该解析器。"
+    }
+  ]
+}

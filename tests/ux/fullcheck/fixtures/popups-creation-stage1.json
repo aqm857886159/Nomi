@@ -1,0 +1,326 @@
+{
+ "source": "第一段 new-user 世界 explore.jsonl（run1/new-user）创作页（creation）第一层的每一项：标签、角色、坐标照抄，名字换成占位 pNN（不留界面文字）；opened = 第一段点它真开出了新弹层（菜单 / 对话框 / 列表）。",
+ "screen": "creation",
+ "items": [
+  {
+   "tag": "button",
+   "role": "",
+   "x": 191,
+   "y": 22,
+   "aria": "p01",
+   "clicked": true,
+   "opened": true,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 498,
+   "y": 22,
+   "aria": "p02",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 550,
+   "y": 22,
+   "aria": "p03",
+   "clicked": false,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 602,
+   "y": 22,
+   "aria": "p04",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 963,
+   "y": 22,
+   "aria": "p05",
+   "clicked": true,
+   "opened": true,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 997,
+   "y": 22,
+   "aria": "p06",
+   "clicked": false,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 1031,
+   "y": 22,
+   "aria": "p07",
+   "clicked": true,
+   "opened": true,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 1074,
+   "y": 22,
+   "aria": "p08",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 30,
+   "y": 74,
+   "aria": "p09",
+   "clicked": true,
+   "opened": true,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 30,
+   "y": 126,
+   "aria": "p10",
+   "clicked": true,
+   "opened": true,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 30,
+   "y": 178,
+   "aria": "p11",
+   "clicked": true,
+   "opened": true,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 30,
+   "y": 230,
+   "aria": "p12",
+   "clicked": true,
+   "opened": true,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 30,
+   "y": 295,
+   "aria": "p13",
+   "clicked": true,
+   "opened": true,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 30,
+   "y": 347,
+   "aria": "p14",
+   "clicked": true,
+   "opened": true,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 30,
+   "y": 696,
+   "aria": "p15",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 81,
+   "y": 68,
+   "aria": "p16",
+   "clicked": true,
+   "opened": true,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 174,
+   "y": 68,
+   "aria": "p17",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 208,
+   "y": 68,
+   "aria": "p18",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 242,
+   "y": 68,
+   "aria": "p19",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 276,
+   "y": 68,
+   "aria": "p20",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 323,
+   "y": 68,
+   "aria": "p21",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 357,
+   "y": 68,
+   "aria": "p22",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 391,
+   "y": 68,
+   "aria": "p23",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 425,
+   "y": 68,
+   "aria": "p24",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 472,
+   "y": 68,
+   "aria": "p25",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 634,
+   "y": 68,
+   "aria": "p26",
+   "clicked": true,
+   "opened": true,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 953,
+   "y": 68,
+   "aria": "p27",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 987,
+   "y": 68,
+   "aria": "p28",
+   "clicked": true,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 1043,
+   "y": 68,
+   "aria": "p29",
+   "clicked": false,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "div",
+   "role": "",
+   "x": 550,
+   "y": 402,
+   "aria": "p30",
+   "clicked": false,
+   "opened": false,
+   "reached": false
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 550,
+   "y": 398,
+   "aria": "p31",
+   "clicked": false,
+   "opened": false,
+   "reached": true
+  },
+  {
+   "tag": "button",
+   "role": "",
+   "x": 675,
+   "y": 665,
+   "aria": "p32",
+   "clicked": true,
+   "opened": true,
+   "reached": true
+  }
+ ]
+}

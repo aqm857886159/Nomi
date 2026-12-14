@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "byTaskKind": {
+    "text_to_image": {
+      "vendorKey": "apimart",
+      "modelKey": "doubao-seedream-4.5"
+    },
+    "image_edit": {
+      "vendorKey": "apimart",
+      "modelKey": "gpt-image-2"
+    },
+    "text_to_video": {
+      "vendorKey": "apimart",
+      "modelKey": "kling-v3"
+    },
+    "image_to_video": {
+      "vendorKey": "apimart",
+      "modelKey": "veo3.1-fast"
+    }
+  }
+}

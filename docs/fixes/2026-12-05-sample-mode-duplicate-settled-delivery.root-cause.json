@@ -1,0 +1,206 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-05-sample-mode-duplicate-settled-delivery",
+  "problem_type": "同一运行终态的重复投递覆盖创作者的版本选择",
+  "symptom": "Nightly 47500583980 的 sample-mode 在重开取回高清、切回第 1 版后，两种语言下的样片行均消失。",
+  "direct_cause": "重开后观察者的铃仍处于交接状态，渲染层瞬态查询触发的同步 Run 写入也会摇铃。结果归并再次将已落版本设为主图。",
+  "class_root": "结算写入的通知归属与查询归属脱节，运行记录也缺少独立于可删除版本列表的多产物接收记录。",
+  "affected_population": [
+    "重开未完单镜任务并切换或删除版本的创作者",
+    "同一运行分批交付多件媒体产物的画布节点"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/appIntegrationCanvasShot.ts",
+    "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+    "src/workbench/generationCanvas/model/generationCanvasTypes.ts",
+    "src/workbench/generationCanvas/model/generationCanvasSchema.ts",
+    "src/workbench/generationCanvas/store/canvasRunActions.ts",
+    "src/workbench/generationCanvas/store/canvasDocumentCommit.ts",
+    "src/workbench/generationCanvas/runner/runProjectDelivery.ts"
+  ],
+  "entry_points": [
+    "recoverOrphans 交给观察者后窗口自动续查",
+    "前台节点收结果、后台项目盘上收结果、恢复节点时重放结局"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "通知归属、运行记录和主图版本均由本仓库控制，供应商只返回任务观测值。",
+  "invariants": [
+    "窗口亲自写入终态时收到零条重复铃声；观察者独自收尾仍能通知。",
+    "同一运行的每个可识别产物最多落地一次，切版或删除后重放不产生任何节点补丁。",
+    "同一运行的不同产物与新运行仍可推进版本。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+    "tests": [
+      "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+      "src/workbench/generationCanvas/store/nodeRunOutcome.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-04",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "followRunChange"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotTestUtils.ts",
+      "symbol": "followRunChange"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/canvasLandingHost.ts",
+      "symbol": "followRunChange"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "followRunChange"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotRunApi.ts",
+      "symbol": "followRunChange"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotTestUtils.ts",
+      "symbol": "followRunChange"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/trimVideoToNode.ts",
+      "symbol": "nodeRunOutcomePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "nodeRunOutcomePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/textActions.ts",
+      "symbol": "nodeRunOutcomePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasDocumentCommit.ts",
+      "symbol": "nodeRunOutcomePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "symbol": "nodeRunOutcomePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "nodeRunOutcomePatch"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/generationCanvasSchema.ts",
+      "symbol": "generationNodeRunRecordSchema"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/generationCanvasTypes.ts",
+      "symbol": "GenerationNodeRunRecord"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "GenerationNodeRunRecord"
+    }
+  ],
+  "door_reduction": {
+    "before": 15,
+    "after": 15,
+    "why_not": "仓库事件在主进程转发并由测试装配复现，外部观察和主动查询都有独立用途。前台、盘上、撤销恢复、剪辑和文本各有调用场景，共用一个归并函数；模型与 Schema 分别承载运行时解析和静态类型。"
+  },
+  "generality_proof": "主动查询在同步仓库回调前认领通知。归并根据成功运行与产物身份裁定空补丁，独立于窗口、媒体类型及当前主图。",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "createCanvasShotRuns",
+      "responsibility": "canvas.shot-run 主动查询写终态前收回铃，未收尾交回观察者。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "deliverRunOutcome",
+      "responsibility": "canvas.run-outcome-delivery 将带运行号的结局送到原项目，内存和盘上均使用 resultPatch 的一次性归并裁决。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "reapplyLandedOutcomes",
+      "responsibility": "canvas.run-outcome-delivery 重放节点结局也使用 nodeRunOutcomePatch，复用 resultPatch 对同一运行、同一份产物的裁决。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "entry_point": "addNodeResult",
+      "disposition": "enforced",
+      "evidence": "前台使用同一归并；空补丁不推进修订或发节点事件。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "entry_point": "deliverToOriginalProject",
+      "disposition": "enforced",
+      "evidence": "项目关闭时盘上归并也走 nodeRunOutcomePatch；空补丁在 applyCanvasNodePatch 前返回。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任一窗口重开后的交接与终态回包都可交错；单图和多图的迟到投递同样可覆盖用户的后续操作。",
+    "same_class_scan": [
+      "door-map nodeRunOutcomePatch 核对 store、盘上与恢复入口。",
+      "door-map followRunChange 核对服务仓库写入同步转发与测试通知装配。",
+      "核对 productionGenerationSubmission.poll 的失败写入和 materialize 的 ready 写入；观察者和渲染层均使用这两个入口。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+    "invariant": "一个成功运行已接收的产物不再生成版本补丁，不同身份仍可落地。",
+    "failure_mode": "重放直接返回空补丁，内存和盘上写入口都跳过持久化。",
+    "exception_policy": "none",
+    "strategy": "让交接者负责铃声归属，把已收的产物身份随运行记录持久化，全部结果投递共用同一归并裁决。",
+    "artifacts": [
+      "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "src/workbench/generationCanvas/model/generationCanvasTypes.ts",
+      "src/workbench/generationCanvas/model/generationCanvasSchema.ts",
+      "src/workbench/generationCanvas/store/canvasRunActions.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+    "src/workbench/generationCanvas/store/nodeRunOutcome.test.ts",
+    "src/workbench/generationCanvas/store/canvasPatchHistory.characterization.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+    "src/workbench/generationCanvas/store/nodeRunOutcome.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "原有投递入口全部有独立用途，在现有唯一归并边界替换了对重复产物的处理。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "故障来自本地运行与版本状态的归属，无第三方生命周期变更。",
+    "exit_criteria": []
+  },
+  "migration": "resultIds 可选。无此字段的成功记录用原 resultId 及现存历史识别重放；继续交付时保留原 resultId 并记录新增身份。",
+  "residual_risks": [
+    "旧版多图记录若在升级前已删除非末张，且历史与运行均无该身份，无法追溯。",
+    "中英文 Electron sample-mode 全程走查由独立验收线完成。"
+  ]
+}

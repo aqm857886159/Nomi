@@ -1,0 +1,1638 @@
+{
+  "_comment": [
+    "框架边界登记表（R29）。每个框架回答一句话：「它已经提供了什么，仓库里出现什么就说明我们又自己写了一份」。",
+    "2026-09-08 #646：旧宿主与旧运行时删除，pi 债归零；at 已逐项验证无删除路径，旧 scope 保留以拦截重新引入。",
+    "门岗 = pnpm run check:framework-boundary（scripts/check-framework-boundary.mjs），债基线 = scripts/framework-boundary-baseline.json。",
+    "登记一个新框架的顺序：先出四列表（它提供 / 我们用了 / 我们另写了 / 我们拆散了，每格 file:line 或文档 URL）→",
+    "把「我们另写了」那一列翻译成这里的 forbidden 规则 → 跑 --update-baseline 把存量登记成债 → 给每条债绑方案和到期日。",
+    "provides/evidence 不是注释，是门岗校验的必填项：没有可复核出处的规则，等于没做过研究。",
+    "2026-09-07：五条 scope 都加了 electron/agentLane/（阶段 1 垂直切片的新目录）。加在写第一行代码之前，",
+    "不是写完再补——否则门岗只能证明「今天的存量」，证明不了「新目录里再长一份自研版本会当场红」（R28）。"
+  ],
+  "capabilityInventory": {
+    "_comment": [
+      "哪些在用的依赖必须有框架登记或债登记（2026-09-07 加；check:framework-boundary 逐个核）。",
+      "2026-10-02：原先由 gen-dependency-capabilities 机器抽取能力词表（check:dependency-capabilities，零红）已删，",
+      "这里只保留「在用的包清单」这一半。加一个包 = 往这个数组里加一行。"
+    ],
+    "packages": [
+      "@earendil-works/pi-coding-agent",
+      "@earendil-works/pi-agent-core",
+      "@earendil-works/pi-ai",
+      "@earendil-works/pi-schema",
+      "@xyflow/react",
+      "ai",
+      "@mantine/core",
+      "@anthropic-ai/sandbox-runtime",
+      "use-stick-to-bottom",
+      "@modelcontextprotocol/server"
+    ]
+  },
+  "advisory": {
+    "_comment": [
+      "启发式一条（2026-09-07 加，**先 advisory 不阻断**）：新增/改动文件的文件名或导出符号命中",
+      "下面的能力词，且该文件不在豁免登记里 → 出 warning。它抓的是 forbidden 正则抓不到的那半边：",
+      "换个符号名重写一份框架已有的能力。正则认的是具体写法，词表认的是**这件事本身**。",
+      "为什么先不阻断：这类启发式的死因是误报——一道天天红的门岗等于不存在（R17）。",
+      "先跑一周量误报率，按 promotion 里写死的条件再决定升不升红。",
+      "⚠️ 下面的 promotion.reviewDue 已过期且 2026-09-15 那次续期**刻意没改它**：它不阻断任何门岗，改日期只会把一次到期的复盘变成备忘录。这条复盘本身没做，是笔明账。"
+    ],
+    "watchWords": ["session", "retry", "steer", "steering", "parent", "compaction", "harness", "transcript", "persistence", "resume"],
+    "exemptions": "scripts/framework-boundary-advisory-exemptions.json",
+    "promotion": {
+      "reviewDue": "2026-09-14",
+      "criteria": [
+        "一周内累计 warning 中，真阳性（确实是重造了框架能力）占比 ≥ 50%",
+        "豁免登记条目 ≤ 8 条，且每条都写得出「为什么这个词在这里不是重造」",
+        "两条都满足 → 把 advisory 改成 exit 1，并把当时的存量写进 scripts/framework-boundary-baseline.json 同款棘轮基线；",
+        "任一条不满足 → 先收窄 watchWords（删掉误报最多的那个词），再观察一周，不许直接放弃这条"
+      ]
+    }
+  },
+  "referenceConformanceAdvisory": {
+    "_comment": [
+      "上游对齐（2026-09-07 加，**advisory 不阻断**）：登记的 upstreamVersion 落后于 node_modules 里",
+      "实装的版本 → warning。为什么不直接红：上游发一个补丁版不等于参考实现变了，一道天天红的",
+      "门岗等于不存在（R17）。为什么也不能不管：参考实现对照是有时效的——框架自己重构了一层，",
+      "我们那张表就还停在旧的分层上，而它读起来和新的一模一样。",
+      "升红条件写在 promotion 里，到期由 R14 周期审计接手复核，不靠谁记得。"
+    ],
+    "promotion": {
+      "reviewDue": "2026-11-07",
+      "criteria": [
+        "两条同时满足才升红：① 所有登记框架都已交出参考实现对照（referenceConformanceDebt 清空）；② 复核期内出现过至少一次「上游发版确实改了分层」的真阳性",
+        "满足 → 把 minor 及以上的版本落后改成 exit 1，patch 版落后仍只出 warning",
+        "不满足 → 保持 advisory，并在下一次周期审计重定 reviewDue，不许静默取消这条"
+      ]
+    }
+  },
+  "referenceConformanceDebt": [
+    {
+      "_comment": "参考实现逐层对照的**债**（R29 第二份必交物）。登记的是欠账不是豁免：每条绑一个到期日，到期不交门岗就红。清掉一条 = 从这里删一行并在框架条目上写 referenceConformance。id = 框架 id 或 capabilityInventory 里的包名。",
+      "id": "xyflow-react",
+      "doc": "docs/research/2026-10-07-xyflow-reference-implementation-conformance.md",
+      "due": "2026-12-15",
+      "plan": "docs/plan/2026-10-01-tech-stack-line-0.24.md",
+      "why": "生成画布的交互内核（R23 单内核）。React Flow 官方 examples 是同一套 API 的参考实现，我们的画布已经在 sub-flows、受控视口、节点类型注册这些层上各走了自己的路（2026-09-07 已就 sub-flows 单独查过一轮，见 docs/research/2026-09-07-react-flow-subflows-vs-frame.md），但九层从没并排摆过。id 从包名 @xyflow/react 改成框架 id xyflow-react：PR #550 把它从「只在 capabilityInventory 里的包」升成了登记框架，债要挂在框架 id 上才认得出（同一笔债，没有新增）。 2026-10-01 顺延：技术栈线推到 0.24，本笔跟 S7（画布内核对照），新到期日 2026-12-15，见 plan 字段。"
+    },
+    {
+      "id": "ai",
+      "doc": "docs/research/2026-10-07-vercel-ai-sdk-reference-implementation-conformance.md",
+      "due": "2026-12-31",
+      "plan": "docs/plan/2026-10-01-tech-stack-line-0.24.md",
+      "why": "Vercel AI SDK 是模型调用与流式转录那条线的底座，AI Elements demo 是它的参考实现。工具、转录渲染、控制流三层我们各写了一份宿主侧的版本，没有对照过它的分层。 2026-10-01 顺延：技术栈线推到 0.24，本笔跟 S5（AI SDK 主版本裁决），新到期日 2026-11-30，见 plan 字段。 2026-12-01 顺延：原定 2026-11-30 到期，因 S4（两台发动机收敛）尚未合入且当前聚焦 v0.25.0 体验收敛（Issue #1762），S5（AI SDK 主版本裁决）与 S6（@mantine/core / Tailwind 4 / AI Elements 评估）合并至 post-v0.25.0 窗口一并处理，新到期日 2026-12-31。"
+    },
+    {
+      "id": "@mantine/core",
+      "doc": "docs/research/2026-10-31-mantine-reference-implementation-conformance.md",
+      "due": "2026-12-31",
+      "plan": "docs/plan/2026-10-01-tech-stack-line-0.24.md",
+      "why": "组件层。排在最后是因为它离「重造框架能力」最远（我们的设计系统是 token-only 自持的，D2 意义上的护城河在别处），但扩展 API 与安全两层仍值得并排看一次，尤其是 Mantine 官方 demo 怎么处理受控/非受控与可访问性。 2026-10-01 顺延：技术栈线推到 0.24，本笔跟 S6（Tailwind 4 与 AI Elements 评估），新到期日 2026-12-31，见 plan 字段。"
+    },
+    {
+      "id": "mcp-server",
+      "doc": "docs/research/2026-12-12-mcp-server-reference-conformance.md",
+      "due": "2026-12-31",
+      "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
+      "why": "2026-10-05 已按 docs/plan/2026-10-05-mcp-official-sdk.md 接入 @modelcontextprotocol/server@2.3.0（Server / StdioServerTransport / NodeStreamableHTTPServerTransport / Elicitation / Server Instructions），但尚未把 9 层逐层对照表与 2.5.0 新能力（无状态 Streamable HTTP、SEP-2640 Skills）独立落盘对照，记账并在到期前收口。"
+    }
+  ],
+  "frameworks": [
+    {
+      "id": "whisper-cpp",
+      "packages": ["whisper.cpp"],
+      "version": "OpenWhispr-0.0.10",
+      "fourColumnTable": "docs/plan/2026-09-17-local-transcription.md",
+      "referenceConformance": {
+        "verifiedAt": "2026-09-17",
+        "upstreamVersion": "OpenWhispr-0.0.10",
+        "doc": "docs/plan/2026-09-17-local-transcription.md"
+      },
+      "capabilities": [{
+        "id": "multilingual-sidecar",
+        "provides": "whisper-server provides multilingual ASR and automatic language detection via multipart /inference; Nomi owns verified installation and video task orchestration only.",
+        "evidence": "https://github.com/ggml-org/whisper.cpp/blob/master/examples/server/README.md; https://github.com/OpenWhispr/openwhispr/blob/main/scripts/download-whisper-cpp.js",
+        "scope": ["electron/localSpeech/", "electron/shared/localSpeech/"],
+        "forbidden": [
+          { "id": "no-english-only-weights", "pattern": "ggml-[a-z0-9-]+\\.en(?:[.-])", "why": "English-only weights cannot satisfy the multilingual invariant; use the engine's multilingual models." },
+          { "id": "no-second-engine", "pattern": "(?:faster-whisper|sherpa-onnx|whisper-rs)", "why": "The approved single whisper.cpp engine already owns inference; a second engine splits execution and supply-chain ownership." }
+        ]
+      }]
+    },
+    {
+      "id": "pi",
+      "packages": [
+        "@earendil-works/pi-coding-agent",
+        "@earendil-works/pi-agent-core",
+        "@earendil-works/pi-ai",
+        "@earendil-works/pi-schema"
+      ],
+      "version": "1.10.0",
+      "fourColumnTable": "docs/plan/2026-09-07-agent-runtime-rebuild.md",
+      "historyContextConformance": "docs/research/2026-09-19-pi-history-read-side/prior-art.md",
+      "referenceConformance": {"doc": "docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md", "upstreamVersion": "1.7.0", "verifiedAt": "2026-11-28", "note": "逐层对照核在 1.7.0 上；2026-12-12 升到 1.10.0 时只做了 1.7.0→1.10.0 的上游差异审计（agent-core / schema / 工具与压缩源码零差异，仅 pi-ai 目录与重试规则有改动），九层逐层对照未在 1.10.0 上重跑，待下次复核后同改 verifiedAt 与 upstreamVersion。参考实现 = pi coding agent 1.7.0（Agent + SessionManager v3 + pi-schema + coding tools 含 Windows PowerShell + @google/genai@3.6.1 自定义 fetch）。九层全在、未裁剪；已同提交删掉 laneSupersededReads、TypeBox 工具校验双轨、BomTolerantExecutionEnv 与 6 参 adaptPiTool 胶水。"},
+      "why": "2026-09-06 #546 架构评审：接入时只接了最底层的 agent loop，pi 已提供的会话持久化、有序转录、重试、价格与 steer/followUp 各被我们重写了一份，而且更差。这张表把那次评审的结论钉成机器判据。",
+      "surface": {
+        "why": "2026-09-07 真实事故：electron/agentLane/laneTools.mts 给所有 lane 工具硬写 executionMode:'sequential'，而 pi 的 AgentTool.executionMode 逐工具可选；同一个对象字面量里 replay 已经改成从 mutates 派生。四列表与逐层对照都看的是「层」，看不见「字段」，所以两份都没拦住。",
+        "scope": ["electron/agentLane/"],
+        "sources": [
+          {
+            "package": "@earendil-works/pi-agent-core",
+            "dtsPath": "node_modules/@earendil-works/pi-agent-core/dist/types.d.ts",
+            "types": [
+              {
+                "name": "AgentTool",
+                "why": "每个 Nomi lane 工具都要造一个这个形状（laneTools.mts）。这是本门岗的起因：这个类型的字段是「逐工具可选」的，而我们对所有工具写同一份就会静默吞掉并行读或安全重放。",
+                "declaredIn": ["node_modules/@earendil-works/"],
+                "anchors": [
+                  {
+                    "kind": "typeAnnotation",
+                    "name": "AgentTool"
+                  }
+                ],
+                "fields": {
+                  "label": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneTools.mts:173"
+                  },
+                  "prepareArguments": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneTools.mts:180"
+                  },
+                  "outputSchema": {
+                    "verdict": "unused",
+                    "why": "outputSchema 对应 structuredContent（给模型之外的程序调用方读，不进模型上下文）。Nomi lane 工具通过 LaneToolOutcome 已将模型正文（content）与界面收据（details / nextAction）分离，再挂一份 outputSchema 会把同一份结果契约维护两遍。"
+                  },
+                  "replay": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneTools.mts:178"
+                  },
+                  "executionMode": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneTools.mts:177"
+                  },
+                  "name": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneTools.mts:172"
+                  },
+                  "description": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneTools.mts:174"
+                  },
+                  "parameters": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneTools.mts:175"
+                  },
+                  "constrainedSampling": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneTools.mts:176"
+                  },
+                  "execute": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneTools.mts:182"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "package": "@earendil-works/pi-agent-core",
+            "dtsPath": "node_modules/@earendil-works/pi-agent-core/dist/agent.d.ts",
+            "types": [
+              {
+                "name": "AgentOptions",
+                "why": "pi 1.7.0 Agent 的完整运行装配面：初始状态、流式驱动、请求前注入、工具前后钩子、回合结束判停、steer/followUp 排队模式与身份头全在这张表上。",
+                "declaredIn": ["node_modules/@earendil-works/"],
+                "anchors": [
+                  {
+                    "kind": "typeAnnotation",
+                    "name": "AgentOptions"
+                  }
+                ],
+                "fields": {
+                  "initialState": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneHostDrive.mts:333"
+                  },
+                  "convertToLlm": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneHostDrive.mts:346"
+                  },
+                  "transformContext": {
+                    "verdict": "unused",
+                    "why": "上下文投影与旧读折叠统一由 SessionManager v3 的 buildSessionProjection / appendContextEdit 持久维护，并在 prepareRequest 注入；再挂 transformContext 会造出不落盘的第二套上下文裁剪。"
+                  },
+                  "streamFn": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneHostDrive.mts:340"
+                  },
+                  "getApiKey": {
+                    "verdict": "unused",
+                    "why": "供应商凭据由 Nomi 加密存储经 createNomiProvider 的 InMemoryCredentialStore 与 auth.apiKey.resolve 统一提供，不在 Agent 层开第二条取密钥通道。"
+                  },
+                  "onPayload": {
+                    "verdict": "unused",
+                    "why": "出站报文改写唯一收敛在 createNomiProvider 的 requestOptions.onPayload（laneModelProvider.mts:304），那里是唯一知道供应商协议差异的地方；在 Agent 层再挂一份会造出第二个改写点。"
+                  },
+                  "onResponse": {
+                    "verdict": "unused",
+                    "why": "HTTP 状态与响应头观测统一由 createNomiProvider 的 observeModelFetch 在传输层记录并脱敏，不在 Agent 层重复挂钩。"
+                  },
+                  "onProviderStreamEvent": {
+                    "verdict": "unused",
+                    "why": "流式首字节与空闲超时看门狗统一由 guardProviderStreams 在 ProviderStreams 层包裹，不耦合适配器私有的原始流事件。"
+                  },
+                  "beforeToolCall": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneHostDrive.mts:415"
+                  },
+                  "afterToolCall": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneHostDrive.mts:419"
+                  },
+                  "finishTurn": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneHostDrive.mts:417"
+                  },
+                  "prepareRequest": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneHostDrive.mts:372"
+                  },
+                  "prepareNextTurn": {
+                    "verdict": "unused",
+                    "why": "已挂载带已完成回合上下文的 prepareNextTurnWithContext（laneHostDrive.mts:395），无需再同时挂无上下文旧口 prepareNextTurn。"
+                  },
+                  "prepareNextTurnWithContext": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneHostDrive.mts:395"
+                  },
+                  "steeringMode": {
+                    "verdict": "constant",
+                    "value": "'one-at-a-time'",
+                    "reason": "创作是可撤销的：一条指令要对应一轮、一次可单独看见也可单独撤销的改动。默认 'all' 会把用户连打的多句一次性注入同一轮，效果搅进同一批改动里无法逐句撤回。"
+                  },
+                  "followUpMode": {
+                    "verdict": "constant",
+                    "value": "'one-at-a-time'",
+                    "reason": "同 steeringMode：这两颗是同一件事的两半（这一步之前插队 vs 整轮跑干之后再说），一半写死一半用默认会让排队指令批量灌进同一轮，用户仍撤不动其中一句。"
+                  },
+                  "sessionId": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneHostDrive.mts:341"
+                  },
+                  "thinkingBudgets": {
+                    "verdict": "unused",
+                    "why": "思考档位映射由模型档案经 Model.thinkingLevelMap 声明（P4：能力按模型身份声明），不在会话级硬塞 token 预算覆盖。"
+                  },
+                  "transport": {
+                    "verdict": "upstream-default",
+                    "default": "'sse'",
+                    "why": "SSE 流式传输才能经过自定义 fetch 接受 Nomi 的逐跳出站鉴权与首字节看门狗；WebSocket 传输不走 fetch。"
+                  },
+                  "maxRetryDelayMs": {
+                    "verdict": "upstream-default",
+                    "default": "60000",
+                    "why": "pi-ai 默认 60s 上限拒绝服务端超长 Retry-After 阻塞，把重试等待交回宿主可见的退避循环（LANE_RETRY_POLICY）。"
+                  },
+                  "toolExecution": {
+                    "verdict": "constant",
+                    "value": "'sequential'",
+                    "reason": "花钱与写盘的工具串行执行是审批闸的前提：beforeToolCall 逐次问用户这一步允不允许，并行执行会让两条待批调用同时挂在同一个人面前且互相篡改文稿状态。"
+                  },
+                  "identity": {
+                    "verdict": "constant",
+                    "value": "{ attribution: null }",
+                    "reason": "桌面工作台用用户自己的 API Key 直连供应商；置空 attribution 禁止向用户付费请求注入第三方 CLI 归属头（HTTP-Referer: pi.dev）。"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "package": "@earendil-works/pi-coding-agent",
+            "dtsPath": "node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/compaction.d.ts",
+            "types": [
+              {
+                "name": "CompactionSettings",
+                "why": "pi-coding-agent 原生上下文压缩的阈值契约（laneContextBudget.mts）：reserveTokens 与 keepRecentTokens 直接决定长创作对话何时摘要与保留多少近期上下文。",
+                "declaredIn": ["node_modules/@earendil-works/"],
+                "anchors": [
+                  {
+                    "kind": "typeAnnotation",
+                    "name": "CompactionSettings"
+                  }
+                ],
+                "fields": {
+                  "enabled": {
+                    "verdict": "constant",
+                    "value": "true",
+                    "reason": "长创作会话跨数十轮分镜与画布读写，关掉原生压缩会让单次请求超上下文窗口硬挂或静默暴涨单轮 token 花费。"
+                  },
+                  "reserveTokens": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneContextBudget.mts:82"
+                  },
+                  "keepRecentTokens": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneContextBudget.mts:83"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "package": "@earendil-works/pi-ai",
+            "dtsPath": "node_modules/@earendil-works/pi-ai/dist/index.d.ts",
+            "types": [
+              {
+                "name": "Model",
+                "why": "createNomiProvider 每次都要造一个 Model<Api>（electron/agentLane/laneModelProvider.mts:229）。cost / contextWindow / reasoning 这三格直接决定 pi 的记账、压缩阈值与思考档位——写死一个值就等于把这三件事从 Nomi 的模型档案里摘下来。",
+                "anchors": [
+                  {
+                    "kind": "typeAnnotation",
+                    "name": "Model"
+                  }
+                ],
+                "fields": {
+                  "type": {
+                    "verdict": "upstream-default",
+                    "default": "'chat'",
+                    "why": "pi-ai 对省略 type 的 Model 默认视为 chat 模型（types.d.ts:680）；图片与视频生成在 Nomi 走画布节点与生成账本专属链路，不混入对话流。"
+                  },
+                  "id": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneModelProvider.mts:230"
+                  },
+                  "name": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneModelProvider.mts:230"
+                  },
+                  "api": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneModelProvider.mts:231"
+                  },
+                  "provider": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneModelProvider.mts:230"
+                  },
+                  "baseUrl": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneModelProvider.mts:231"
+                  },
+                  "reasoning": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneModelProvider.mts:231"
+                  },
+                  "thinkingLevelMap": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneModelProvider.mts:236"
+                  },
+                  "promptCache": {
+                    "verdict": "unused",
+                    "why": "promptCache 仅描述上游模型目录的缓存 TTL 元数据；Nomi 请求级缓存控制由 cacheRetention 与 sessionId 驱动，不在自定义模型描述上虚构 TTL。"
+                  },
+                  "rank": {
+                    "verdict": "unused",
+                    "why": "rank 是 pi-ai 模型目录里给上游模型选择器排序用的元数据；Nomi 的模型排序与选择全在模型档案与设置页，这条通道只接已选定的单个模型，不需要也不应在自定义 Model 上再挂一份排序来源。"
+                  },
+                  "label": {
+                    "verdict": "unused",
+                    "why": "label 是 pi-ai 模型目录给上游选择器显示的展示名；Nomi 的模型显示名来自自己的模型档案，Model.name 已承载必要标识，不再造第二个展示来源。"
+                  },
+                  "input": {
+                    "verdict": "constant",
+                    "value": "['text', 'image']",
+                    "reason": "这条通道只接文本与图片（PDF 经 nativePdfPayload 在支持协议的 onPayload 按标记注入）：音视频大产物在 Nomi 走生成画布产物链，不塞进转录重放。"
+                  },
+                  "inputLimits": {
+                    "verdict": "unused",
+                    "why": "附件体积、数量与图片尺寸上限在 Nomi 桌面入参准入层（mediaImportPolicy / laneDesktopAttachments）前置拦截并给出双语报错，不在 provider 层静默裁图。"
+                  },
+                  "cost": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneModelProvider.mts:239"
+                  },
+                  "contextWindow": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneModelProvider.mts:242"
+                  },
+                  "maxTokens": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneModelProvider.mts:242"
+                  },
+                  "samplingParams": {
+                    "verdict": "unused",
+                    "why": "采样参数由 Nomi 的任务参数决定并在 onPayload 写进报文（laneModelProvider.mts:315 起的 temperature 等），那里是唯一知道「这次任务要多稳」的地方；在模型档案上再挂一份会让同一个参数有两个来源。"
+                  },
+                  "samplingParamsByThinkingLevel": {
+                    "verdict": "unused",
+                    "why": "同 samplingParams：按档采样覆盖统一在 Nomi 模型档案与 onPayload 单点收口，不在 Model 描述层再叠第二份来源。"
+                  },
+                  "headers": {
+                    "verdict": "unused",
+                    "why": "请求头在 createNomiProvider 里按 authType 组装并做了 null 抑制（laneModelProvider.mts:289-295）——那是安全边界（keyless 服务器不许带 Authorization）。模型档案上再开一个 headers 口子会绕过那段抑制。"
+                  },
+                  "compat": {
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneModelProvider.mts:238"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "capabilities": [
+        {
+          "id": "session-persistence",
+          "provides": "SessionManager v3 owns append-only JSONL persistence, parentId branch trees, compaction/context_edit projection, and version migration; UI page caches never feed model context.",
+          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/core/session-manager.d.ts `export declare class SessionManager` / `buildSessionProjection` / `appendContextEdit`",
+          "scope": ["electron/agentLane/"],
+          "forbidden": [
+            {
+              "id": "opt-out-of-session-store",
+              "pattern": "SessionManager\\.inMemory\\(",
+              "why": "选 inMemory 就等于放弃 pi 的落盘与恢复语义，宿主必须自己补一套持久化——那套是 2026-09-06 评审里「更差的自研版本」的源头。"
+            },
+            {
+              "id": "private-session-snapshot-envelope",
+              "pattern": "(?<![!=]==\\s*[\"'])nomi\\.pi-work-context",
+              "why": "自研快照信封（版本锁 + sha256）在复刻 SessionManager 已有的会话序列化与版本迁移，pi 升版时要我们自己跟。阶段 4 的只读格式比较不定义新信封，允许 ===/!== 检查旧格式；信封声明、常量与 writer 仍阻断。"
+            }
+          ]
+        },
+        {
+          "id": "retry-policy",
+          "provides": "RetryPolicy + isRetryableAssistantError + retryDelayMs：模型请求的重试判定与指数退避，由 LANE_RETRY_POLICY 与 provider 重试驱动",
+          "evidence": "@earendil-works/pi-ai@1.7.0 dist/utils/retry.d.ts `RetryPolicy` / `retryDelayMs` / `isRetryableAssistantError`；pi-coding-agent@1.7.0 dist/core/compaction/compaction.d.ts:107 `completeSummarization(..., retry?: RetryPolicy)`",
+          "scope": ["electron/agentLane/"],
+          "forbidden": [
+            {
+              "id": "retry-disabled-wholesale",
+              "pattern": "retry:\\s*\\{\\s*enabled:\\s*false",
+              "why": "整条关掉 pi 的重试后，瞬时 5xx/超时的韧性只能由宿主自己补，而宿主那层没有 provider 级退避与错误分类。"
+            },
+            {
+              "id": "max-retries-zero",
+              "pattern": "maxRetries:\\s*0",
+              "why": "把 provider 重试压到 0 是同一件事的第二处开关；两处都在，说明宿主整条重试路径都自持，pi 的策略被架空。"
+            }
+          ]
+        },
+        {
+          "id": "context-compaction",
+          "provides": "自动压缩 compaction（reserveTokens / keepRecentTokens）+ appendContextEdit：超阈值时用 prepareCompaction + compact 摘要旧消息、保留尾巴、落可回放条目；重复读经 appendContextEdit 原生替换模型投影",
+          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/core/compaction/compaction.d.ts:55 `estimateProjectedContextTokens` / :59 `shouldCompact` / :135 `prepareCompaction` / :144 `compact`；我们的唯一设置入口 electron/agentLane/laneContextBudget.mts `laneCompactionSettings`",
+          "scope": ["electron/agentLane/"],
+          "forbidden": [
+            {
+              "id": "compaction-disabled",
+              "pattern": "compaction:\\s*\\{\\s*enabled:\\s*false",
+              "why": "关掉 pi 的压缩后，长对话的上下文只能由宿主自己裁剪——那正是 laneContextFit 那份自写件（写了又删）重新长出来的地方。"
+            },
+            {
+              "id": "hand-rolled-context-trimming",
+              "pattern": "fitContextToBudget|elideOldToolResults|pruneToolResults|trimContextToBudget|foldSupersededReadResults",
+              "why": "自己裁剪每次请求的消息视图，等于第二个压缩器：失去 pi 的切点规则、摘要、context_edit 投影和可回放的 compaction 条目。"
+            }
+          ]
+        },
+        {
+          "id": "steering",
+          "provides": "Agent.steer() / followUp()：把用户的新指令按流式状态排进当前回合或下一回合",
+          "evidence": "@earendil-works/pi-agent-core@1.7.0 dist/agent.d.ts:97 `steer(message)` / :99 `followUp(message)`",
+          "scope": ["electron/agentLane/"],
+          "forbidden": [
+            {
+              "id": "host-owned-steering-queue",
+              "pattern": "steering:\\s*new Map\\(",
+              "why": "宿主自建一张 turnId→指令 的表，等于把 pi 的排队语义搬到外面重写；pi 的「流式中 steer、非流式 followUp」区分在这里丢失。"
+            },
+            {
+              "id": "host-owned-steering-prompt-fold",
+              "pattern": "steeredExecutionPrompt",
+              "why": "把修正指令拼进下一次 prompt 文本，是 steer 的字符串化仿制品：模型看到的是一段追加文字，不是一条被正确插队的用户消息。"
+            }
+          ]
+        },
+        {
+          "id": "resource-loading",
+          "provides": "DefaultResourceLoader & loadSkillsFromDir：扩展 / skills / prompts / themes / AGENTS 文件的发现、加载与系统提示词装配",
+          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/core/resource-loader.d.ts `DefaultResourceLoader`；dist/core/skills.d.ts `loadSkillsFromDir`",
+          "scope": ["electron/agentLane/"],
+          "forbidden": [
+            {
+              "id": "hand-rolled-resource-loader",
+              "pattern": "createNomiResourceLoader",
+              "why": "手写一个全空的 ResourceLoader 是刻意的隔离决定（沙箱不许从磁盘拿指令），但它同时让我们失去 pi 后续在这一层加的一切；边界要被看见，不能默默漂。"
+            },
+            {
+              "id": "private-skill-resource-catalog",
+              "pattern": "createNomiSkillResourceCatalog|getNomiSkillRoots",
+              "why": "自研 skill 发现与目录装配，与 DefaultResourceLoader.getSkills() 同职责；两份发现逻辑迟早对同一目录给出不同答案。"
+            },
+            {
+              "id": "private-skill-directory-walk",
+              "pattern": "discoverSkillRecordsFromRoots|createLaneInstalledSkills",
+              "why": "发现只能来自 pi 的 loadSkillsFromDir（laneSkillCatalog.mts）；投影、受众、内容寻址、软链纪律才是我们的活。"
+            }
+          ]
+        },
+        {
+          "id": "ordered-transcript",
+          "provides": "Agent.subscribe + SessionManager branch entries own ordered runtime and persisted transcript state; projectLaneSnapshot reduces neutral LaneSnapshot without re-ordering.",
+          "evidence": "@earendil-works/pi-agent-core@1.7.0 dist/agent.d.ts:83 `subscribe`；@earendil-works/pi-coding-agent@1.7.0 dist/core/session-manager.d.ts `getBranch`",
+          "scope": ["electron/agentLane/", "electron/shared/agentLane/"],
+          "forbidden": [
+            {
+              "id": "flatten-text-deltas-into-one-string",
+              "pattern": "assistantMessageEvent\\.type === 'text_delta'",
+              "why": "把 text_delta 拼成一条扁平字符串，就丢掉了 pi 已经保序的分段结构；UI 想还原「思考→工具→文本」的顺序时只能再猜一次。"
+            }
+          ]
+        },
+        {
+          "id": "coding-tools",
+          "provides": "pi 自带 8 个 coding 工具定义（read/grep/find/ls/edit/write/bash 及 Windows powershell）与它们的 operations 插槽、BashSpawnHook、输出截断、promptSnippet/promptGuidelines。工具的执行、schema、渲染全部由 pi 提供；宿主只出范围、沙箱、审批三样策略。",
+          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/index.d.ts `createBashToolDefinition / createPowerShellToolDefinition / createReadToolDefinition / createEditToolDefinition / createWriteToolDefinition / createGrepToolDefinition / createFindToolDefinition / createLsToolDefinition`",
+          "scope": [
+            "electron/agentLane/"
+          ],
+          "forbidden": [
+            {
+              "id": "own-shell-executor",
+              "pattern": "execSync\\(|spawnSync\\(",
+              "why": "自己写一份命令执行器就绕开了 pi 的截断、超时、中止与 operations 插槽——而沙箱正是挂在那个插槽上的。绕开它等于命令跑在沙箱外面，且没有任何东西会报错。"
+            },
+            {
+              "id": "own-file-tool-schema",
+              "pattern": "name:\\s*.(read|write|edit|grep|find|ls|bash|powershell).\\s*,[\\s\\S]{0,300}?schema:\\s*z\\.",
+              "why": "把 pi 的工具翻译成 zod 的 LaneToolSpec 再翻回 JSON Schema，就是把它重写了一遍：上游改了描述或参数，我们这份静默漂移，而漂移的症状是模型少知道一件事、没人会发现。"
+            }
+          ]
+        },
+        {
+          "id": "skill-prompt-format",
+          "provides": "pi 出 formatSkillsForPrompt：把技能列表渲染成 Agent Skills 标准的 <available_skills> 段（XML 转义、disableModelInvocation 过滤、相对路径解析说明与 read 取正文指令）。",
+          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/index.d.ts `export { formatSkillsForPrompt, … }`；dist/core/skills.d.ts `formatSkillsForPrompt`",
+          "scope": [
+            "electron/agentLane/"
+          ],
+          "forbidden": [
+            {
+              "id": "own-available-skills-xml",
+              "pattern": "<available_skills>",
+              "why": "手拼这段 XML 就是把 pi 的渲染重写一遍：转义漏一个 & 会让整段提示词在模型眼里断掉，而漏掉 disableModelInvocation 过滤会把用户明确藏起来的技能送进模型。渲染只能来自 formatSkillsForPrompt；映射与解锁判断才是我们的活。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xyflow-react",
+      "packages": ["@xyflow/react"],
+      "version": "13.1.0",
+      "fourColumnTable": "docs/research/2026-09-07-react-flow-subflows-vs-frame.md",
+      "why": "2026-09-07 R29 边界检查：React Flow 12 的 sub-flows 我们一层都没接。两件核心语义（extent:'parent' 禁止成员出框、expandParent 父追着子长大）与 Nomi 的框语义正面相反，故不是重造而是刻意不用；相交计算与手势归属两处原本绕开了内核公共 API（真·自研债），已在 PR #550 返工改回公共 API。",
+      "surface": {
+        "why": "第二条登记，用来证明这道门岗与框架无关：判据里没有一个 pi 的符号，换成一个 React 组件的 props 面照样跑。选它还因为它同族——生成画布那个 <ReactFlow> 上有一整排写死的字面量开关。",
+        "scope": ["src/workbench/generationCanvas/"],
+        "sources": [
+          {
+            "package": "@xyflow/react",
+            "dtsPath": "node_modules/@xyflow/react/dist/index.d.ts",
+            "types": [
+              {
+                "name": "ReactFlowProps",
+                "why": "生产画布唯一的内核入口（R23：只允许 React Flow 一个交互/变换内核）。这排 props 就是「这次拖动归谁」「哪些键能删节点」的全部声明面，写死一颗就等于把一条产品判据钉在代码里而没人复核。",
+                "declaredIn": ["node_modules/@xyflow/react/", "node_modules/@xyflow/system/"],
+                "anchors": [
+                  {
+                    "kind": "jsxElement",
+                    "name": "ReactFlow"
+                  }
+                ],
+                "fields": {
+                  "nodes": {
+                    "verdict": "unused",
+                    "why": "边是**受控投影**（edges={flowEdges} 由 Zustand 派生）。这一格是让内核自己持有边的入口，给了它就有了第二个真相源（R23：Zustand 是业务与持久化真相源）。"
+                  },
+                  "edges": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:169"
+                  },
+                  "defaultNodes": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:168"
+                  },
+                  "defaultEdges": {
+                    "verdict": "unused",
+                    "why": "边是**受控投影**（edges={flowEdges} 由 Zustand 派生）。这一格是让内核自己持有边的入口，给了它就有了第二个真相源（R23：Zustand 是业务与持久化真相源）。"
+                  },
+                  "defaultEdgeOptions": {
+                    "verdict": "unused",
+                    "why": "边是**受控投影**（edges={flowEdges} 由 Zustand 派生）。这一格是让内核自己持有边的入口，给了它就有了第二个真相源（R23：Zustand 是业务与持久化真相源）。"
+                  },
+                  "onNodeClick": {
+                    "verdict": "unused",
+                    "why": "节点是 Nomi 的自定义组件（nodeTypes → GenerationCanvasReactFlowNodes.tsx），点击与悬停的产品动作全写在节点组件内部。再从内核这层接一遍同样的指针事件，就会有两处各判一次「这次点击算什么」。"
+                  },
+                  "onNodeDoubleClick": {
+                    "verdict": "unused",
+                    "why": "节点是 Nomi 的自定义组件（nodeTypes → GenerationCanvasReactFlowNodes.tsx），点击与悬停的产品动作全写在节点组件内部。再从内核这层接一遍同样的指针事件，就会有两处各判一次「这次点击算什么」。"
+                  },
+                  "onNodeMouseEnter": {
+                    "verdict": "unused",
+                    "why": "节点是 Nomi 的自定义组件（nodeTypes → GenerationCanvasReactFlowNodes.tsx），点击与悬停的产品动作全写在节点组件内部。再从内核这层接一遍同样的指针事件，就会有两处各判一次「这次点击算什么」。"
+                  },
+                  "onNodeMouseMove": {
+                    "verdict": "unused",
+                    "why": "节点是 Nomi 的自定义组件（nodeTypes → GenerationCanvasReactFlowNodes.tsx），点击与悬停的产品动作全写在节点组件内部。再从内核这层接一遍同样的指针事件，就会有两处各判一次「这次点击算什么」。"
+                  },
+                  "onNodeMouseLeave": {
+                    "verdict": "unused",
+                    "why": "节点是 Nomi 的自定义组件（nodeTypes → GenerationCanvasReactFlowNodes.tsx），点击与悬停的产品动作全写在节点组件内部。再从内核这层接一遍同样的指针事件，就会有两处各判一次「这次点击算什么」。"
+                  },
+                  "onNodeContextMenu": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:197"
+                  },
+                  "onNodeDragStart": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:191"
+                  },
+                  "onNodeDrag": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:192"
+                  },
+                  "onNodeDragStop": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:193"
+                  },
+                  "onEdgeClick": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:195"
+                  },
+                  "onEdgeContextMenu": {
+                    "verdict": "unused",
+                    "why": "边同样是自定义组件（edgeTypes），线缆上的按钮、模式菜单与 aria 标签都在那里（GenerationCanvasReactFlowNodes.tsx:309 起）。内核这层的指针回调是同一件事的第二个入口。"
+                  },
+                  "onEdgeMouseEnter": {
+                    "verdict": "unused",
+                    "why": "边同样是自定义组件（edgeTypes），线缆上的按钮、模式菜单与 aria 标签都在那里（GenerationCanvasReactFlowNodes.tsx:309 起）。内核这层的指针回调是同一件事的第二个入口。"
+                  },
+                  "onEdgeMouseMove": {
+                    "verdict": "unused",
+                    "why": "边同样是自定义组件（edgeTypes），线缆上的按钮、模式菜单与 aria 标签都在那里（GenerationCanvasReactFlowNodes.tsx:309 起）。内核这层的指针回调是同一件事的第二个入口。"
+                  },
+                  "onEdgeMouseLeave": {
+                    "verdict": "unused",
+                    "why": "边同样是自定义组件（edgeTypes），线缆上的按钮、模式菜单与 aria 标签都在那里（GenerationCanvasReactFlowNodes.tsx:309 起）。内核这层的指针回调是同一件事的第二个入口。"
+                  },
+                  "onEdgeDoubleClick": {
+                    "verdict": "unused",
+                    "why": "边同样是自定义组件（edgeTypes），线缆上的按钮、模式菜单与 aria 标签都在那里（GenerationCanvasReactFlowNodes.tsx:309 起）。内核这层的指针回调是同一件事的第二个入口。"
+                  },
+                  "onReconnect": {
+                    "verdict": "unused",
+                    "why": "线缆端点不可拖改：一条边表示「上游产物 → 下游参考槽」的语义绑定，拖端点等于改语义。要改就重新连一次（onConnect），产品里没有「拖端点」这个动作。"
+                  },
+                  "onReconnectStart": {
+                    "verdict": "unused",
+                    "why": "线缆端点不可拖改：一条边表示「上游产物 → 下游参考槽」的语义绑定，拖端点等于改语义。要改就重新连一次（onConnect），产品里没有「拖端点」这个动作。"
+                  },
+                  "onReconnectEnd": {
+                    "verdict": "unused",
+                    "why": "线缆端点不可拖改：一条边表示「上游产物 → 下游参考槽」的语义绑定，拖端点等于改语义。要改就重新连一次（onConnect），产品里没有「拖端点」这个动作。"
+                  },
+                  "onNodesChange": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:190"
+                  },
+                  "onEdgesChange": {
+                    "verdict": "unused",
+                    "why": "边是**受控投影**（edges={flowEdges} 由 Zustand 派生）。这一格是让内核自己持有边的入口，给了它就有了第二个真相源（R23：Zustand 是业务与持久化真相源）。"
+                  },
+                  "onNodesDelete": {
+                    "verdict": "unused",
+                    "why": "删除走 Nomi 自己的命令（带撤销栈与产物清理）。deleteKeyCode 已置 null 把内核那条删除路整条关掉，所以这一族回调恒不触发。"
+                  },
+                  "onEdgesDelete": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:196"
+                  },
+                  "onDelete": {
+                    "verdict": "unused",
+                    "why": "删除走 Nomi 自己的命令（带撤销栈与产物清理）。deleteKeyCode 已置 null 把内核那条删除路整条关掉，所以这一族回调恒不触发。"
+                  },
+                  "onSelectionDragStart": {
+                    "verdict": "unused",
+                    "why": "选中集的真相源在 Zustand，选中变化只经 onNodesChange 一条路回写。再接一份内核的选中事件就是同一语义两份定义（R14.1）；框选只用到 onSelectionEnd（收框那一下要落 Zustand）。"
+                  },
+                  "onSelectionDrag": {
+                    "verdict": "unused",
+                    "why": "选中集的真相源在 Zustand，选中变化只经 onNodesChange 一条路回写。再接一份内核的选中事件就是同一语义两份定义（R14.1）；框选只用到 onSelectionEnd（收框那一下要落 Zustand）。"
+                  },
+                  "onSelectionDragStop": {
+                    "verdict": "unused",
+                    "why": "选中集的真相源在 Zustand，选中变化只经 onNodesChange 一条路回写。再接一份内核的选中事件就是同一语义两份定义（R14.1）；框选只用到 onSelectionEnd（收框那一下要落 Zustand）。"
+                  },
+                  "onSelectionStart": {
+                    "verdict": "unused",
+                    "why": "选中集的真相源在 Zustand，选中变化只经 onNodesChange 一条路回写。再接一份内核的选中事件就是同一语义两份定义（R14.1）；框选只用到 onSelectionEnd（收框那一下要落 Zustand）。"
+                  },
+                  "onSelectionEnd": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:194"
+                  },
+                  "onSelectionContextMenu": {
+                    "verdict": "unused",
+                    "why": "选中集的真相源在 Zustand，选中变化只经 onNodesChange 一条路回写。再接一份内核的选中事件就是同一语义两份定义（R14.1）；框选只用到 onSelectionEnd（收框那一下要落 Zustand）。"
+                  },
+                  "onConnect": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:200"
+                  },
+                  "onConnectStart": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:201"
+                  },
+                  "onConnectEnd": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:202"
+                  },
+                  "onClickConnectStart": {
+                    "verdict": "unused",
+                    "why": "connectOnClick 已关（不做「点一下起连、再点一下落连」），这一族恒不触发。"
+                  },
+                  "onClickConnectEnd": {
+                    "verdict": "unused",
+                    "why": "connectOnClick 已关（不做「点一下起连、再点一下落连」），这一族恒不触发。"
+                  },
+                  "onInit": {
+                    "verdict": "unused",
+                    "why": "实例句柄在 <ReactFlow> 内部由 useReactFlow() 取（CanvasNodeProjectionSync、视口同步都住在里面）；往外抛一份会让画布外面也能改内核状态。"
+                  },
+                  "onMove": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:206"
+                  },
+                  "onMoveStart": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:203"
+                  },
+                  "onMoveEnd": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:210"
+                  },
+                  "onSelectionChange": {
+                    "verdict": "unused",
+                    "why": "选中集的真相源在 Zustand，选中变化只经 onNodesChange 一条路回写。再接一份内核的选中事件就是同一语义两份定义（R14.1）；框选只用到 onSelectionEnd（收框那一下要落 Zustand）。"
+                  },
+                  "onPaneScroll": {
+                    "verdict": "unused",
+                    "why": "空白区只有两个产品动作：点一下收起选中（onPaneClick）、右键出菜单（onPaneContextMenu）。滚动与悬停没有对应动作。"
+                  },
+                  "onPaneClick": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:199"
+                  },
+                  "onPaneContextMenu": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:198"
+                  },
+                  "onPaneMouseEnter": {
+                    "verdict": "unused",
+                    "why": "空白区只有两个产品动作：点一下收起选中（onPaneClick）、右键出菜单（onPaneContextMenu）。滚动与悬停没有对应动作。"
+                  },
+                  "onPaneMouseMove": {
+                    "verdict": "unused",
+                    "why": "空白区只有两个产品动作：点一下收起选中（onPaneClick）、右键出菜单（onPaneContextMenu）。滚动与悬停没有对应动作。"
+                  },
+                  "onPaneMouseLeave": {
+                    "verdict": "unused",
+                    "why": "空白区只有两个产品动作：点一下收起选中（onPaneClick）、右键出菜单（onPaneContextMenu）。滚动与悬停没有对应动作。"
+                  },
+                  "paneDragThreshold": {
+                    "verdict": "upstream-default",
+                    "default": "1",
+                    "why": "画布上没有一条产品判据要求覆盖它。覆盖之前得先有判据——没有判据就写值，等于把偏好钉进代码（R29：偏好不是理由）。"
+                  },
+                  "onBeforeDelete": {
+                    "verdict": "unused",
+                    "why": "删除走 Nomi 自己的命令（带撤销栈与产物清理）。deleteKeyCode 已置 null 把内核那条删除路整条关掉，所以这一族回调恒不触发。"
+                  },
+                  "nodeTypes": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:170"
+                  },
+                  "edgeTypes": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:171"
+                  },
+                  "connectionLineType": {
+                    "verdict": "unused",
+                    "why": "画布样式只走设计 token 与组件 className（R10：全局/内联样式只可减不可增）。从内核 props 传内联样式会开出第二条样式源。"
+                  },
+                  "connectionLineStyle": {
+                    "verdict": "unused",
+                    "why": "画布样式只走设计 token 与组件 className（R10：全局/内联样式只可减不可增）。从内核 props 传内联样式会开出第二条样式源。"
+                  },
+                  "connectionLineComponent": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:201",
+                    "why": "React Flow owns the connection geometry; CanvasBatchConnectionLine renders the selected-node count through the official preview component extension."
+                  },
+                  "connectionLineContainerStyle": {
+                    "verdict": "unused",
+                    "why": "画布样式只走设计 token 与组件 className（R10：全局/内联样式只可减不可增）。从内核 props 传内联样式会开出第二条样式源。"
+                  },
+                  "connectionMode": {
+                    "verdict": "upstream-default",
+                    "default": "'strict'",
+                    "why": "strict = 只能从 source 连到 target。Nomi 的线缆本来就有方向（产物 → 参考槽），松开方向就会连出语义上不成立的边。"
+                  },
+                  "deleteKeyCode": {
+                    "verdict": "constant",
+                    "value": "null",
+                    "reason": "把内核的删除路整条关掉。删除必须走 Nomi 的命令（撤销栈 + 产物文件清理）——内核删完节点，磁盘上的产物还在，撤销也回不来。"
+                  },
+                  "selectionKeyCode": {
+                    "verdict": "constant",
+                    "value": "\"Shift\"",
+                    "reason": "Shift = 框选。默认就是 Shift，这里显式写出来是因为它和下一行 multiSelectionKeyCode 必须是同一个键：两个键不同的话，用户按住 Shift 拖出的框选不会把命中的节点加进已有选中。"
+                  },
+                  "selectionOnDrag": {
+                    "verdict": "unused",
+                    "why": "选中集的真相源在 Zustand，选中变化只经 onNodesChange 一条路回写。再接一份内核的选中事件就是同一语义两份定义（R14.1）；框选只用到 onSelectionEnd（收框那一下要落 Zustand）。"
+                  },
+                  "selectionMode": {"verdict": "derived", "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:198", "reason": "SelectionMode.Partial＝扫到即选，是 docs/plan/2026-06-14-canvas-smoothness-ABC.md §B2 拍板的框选语义（旧内核做 AABB 相交）。内核默认 Full 要求整张卡完全落进框内，用户得把框拉得比卡还大。", "why": "迁移时漏传、2026-09-11 回填①补回；值是 @xyflow/react 的枚举成员，机器扫出来算动态赋值。"},
+                  "panActivationKeyCode": {
+                    "verdict": "upstream-default",
+                    "default": "'Space'",
+                    "why": "空格平移由 useGenerationCanvasReactFlowPointer 的辅助平移接管；内核这颗保持默认，两者对同一个键的语义一致，没有重绑需求。"
+                  },
+                  "multiSelectionKeyCode": {
+                    "verdict": "constant",
+                    "value": "\"Shift\"",
+                    "reason": "见上：与 selectionKeyCode 同键是「框选即加选」的前提，两格是一条判据的两半，不能各自默认。"
+                  },
+                  "zoomActivationKeyCode": {
+                    "verdict": "upstream-default",
+                    "default": "\"Meta\" for macOS, \"Control\" for other systems",
+                    "why": "画布上没有一条产品判据要求覆盖它。覆盖之前得先有判据——没有判据就写值，等于把偏好钉进代码（R29：偏好不是理由）。"
+                  },
+                  "snapToGrid": {
+                    "verdict": "unused",
+                    "why": "对齐由 Nomi 自己的编组/框语义决定（成员对齐到框，不是对齐到栅格）；开栅格吸附会和框的几何打架。"
+                  },
+                  "snapGrid": {
+                    "verdict": "unused",
+                    "why": "snapToGrid 没开，这一格没有生效路径。"
+                  },
+                  "onlyRenderVisibleElements": {
+                    "verdict": "constant",
+                    "value": "true",
+                    "reason": "只渲染视口内的节点。生成画布的节点带图片/视频缩略图，全量渲染在几百个节点时会把首帧拖垮——这是画布性能战役量过的那条（拖图 49.3→12.9ms 那一轮的同族措施）。"
+                  },
+                  "nodesDraggable": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:177"
+                  },
+                  "autoPanOnNodeFocus": {
+                    "verdict": "upstream-default",
+                    "default": "true",
+                    "why": "键盘聚焦到屏幕外的节点时自动把它带进视野，是无障碍的默认行为，没有理由关。"
+                  },
+                  "nodesConnectable": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:178"
+                  },
+                  "nodesFocusable": {
+                    "verdict": "upstream-default",
+                    "default": "true",
+                    "why": "键盘可达是无障碍基线，关掉它等于把画布从键盘上摘下来。"
+                  },
+                  "nodeOrigin": {
+                    "verdict": "upstream-default",
+                    "default": "[0, 0]",
+                    "why": "节点坐标以左上角为原点，和主进程的 canvasNodeLayout 绝对坐标契约同一套（R29 §4.3）。改原点等于改那条跨进程契约。"
+                  },
+                  "edgesFocusable": {
+                    "verdict": "upstream-default",
+                    "default": "true",
+                    "why": "同 nodesFocusable。"
+                  },
+                  "edgesReconnectable": {
+                    "verdict": "unused",
+                    "why": "线缆端点不可拖改：一条边表示「上游产物 → 下游参考槽」的语义绑定，拖端点等于改语义。要改就重新连一次（onConnect），产品里没有「拖端点」这个动作。"
+                  },
+                  "elementsSelectable": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:179"
+                  },
+                  "selectNodesOnDrag": {
+                    "verdict": "unused",
+                    "why": "选中集的真相源在 Zustand，选中变化只经 onNodesChange 一条路回写。再接一份内核的选中事件就是同一语义两份定义（R14.1）；框选只用到 onSelectionEnd（收框那一下要落 Zustand）。"
+                  },
+                  "panOnDrag": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:181"
+                  },
+                  "minZoom": {
+                    "verdict": "derived",
+                    "reason": "创作画布需在既定 20–300% 范围查看节点概览与细节；表节点低于 40% 展示卡片，所有缩放入口必须保持同一范围。",
+                    "why": "Existing shared canvas range is passed to React Flow kernel, fit and slider; no independent zoom clamp.",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:181"
+                  },
+                  "maxZoom": {
+                    "verdict": "derived",
+                    "reason": "创作画布需在既定 20–300% 范围查看节点概览与细节；表节点低于 40% 展示卡片，所有缩放入口必须保持同一范围。",
+                    "why": "Existing shared canvas range is passed to React Flow kernel, fit and slider; no independent zoom clamp.",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:181"
+                  },
+                  "viewport": {
+                    "verdict": "unused",
+                    "why": "视口走非受控 + defaultViewport：受控视口要求每一帧都由外部回写，而拖动热路径上多一次 React 往返正是画布性能战役压掉的那部分开销。分类视口的记忆由 onMoveEnd 落 Zustand（GenerationCanvasReactFlowViewport.tsx 的 rememberCategoryViewport）。"
+                  },
+                  "defaultViewport": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:172"
+                  },
+                  "onViewportChange": {
+                    "verdict": "unused",
+                    "why": "同上：视口变化只在 onMoveEnd 落一次，逐帧回调会把拖动帧时间还回去。"
+                  },
+                  "translateExtent": {
+                    "verdict": "unused",
+                    "why": "同 nodeExtent：无限画布不设平移边界。"
+                  },
+                  "preventScrolling": {
+                    "verdict": "upstream-default",
+                    "default": "true",
+                    "why": "画布内滚轮归画布，不冒泡去滚外面的工作台——这是「画布是一块独立空间」的前提。"
+                  },
+                  "nodeExtent": {
+                    "verdict": "unused",
+                    "why": "画布是无限的：节点可以拖到任何地方，超出部分靠自动平移与「回到内容」按钮找回来。给 extent 等于给画布加一堵看不见的墙。"
+                  },
+                  "defaultMarkerColor": {
+                    "verdict": "unused",
+                    "why": "画布样式只走设计 token 与组件 className（R10：全局/内联样式只可减不可增）。从内核 props 传内联样式会开出第二条样式源。"
+                  },
+                  "zoomOnScroll": {"verdict": "derived", "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:203", "why": "按「画布手势」二选一设置（#832，2026-07-31 用户拍板）派生：src/workbench/generationCanvas/reactFlow/canvasViewportGestureProps.ts 把 resolveWheelIntent 的真值表翻译成这颗开关。"},
+                  "zoomOnPinch": {
+                    "verdict": "upstream-default",
+                    "default": "true",
+                    "why": "触控板捏合缩放，同上。"
+                  },
+                  "panOnScroll": {"verdict": "derived", "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:204", "why": "与 zoomOnScroll 互斥，由同一档设置在 src/workbench/generationCanvas/reactFlow/canvasViewportGestureProps.ts 一处派生——两颗分开写迟早漂成「既缩放又平移」。"},
+                  "panOnScrollSpeed": {"verdict": "derived", "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:206", "reason": "1 = 1:1 跟手，与旧内核 `scheduleOffset({ x: offsetRef.current.x - panX … })` 等价；内核默认 0.5 让同样的两指滑动只走一半路程，与旧画布并排一试就不跟手。", "why": "和 panOnScroll 同一处交出（src/workbench/generationCanvas/reactFlow/canvasViewportGestureProps.ts）：速度跟着开关走。"},
+                  "panOnScrollMode": {"verdict": "derived", "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:205", "reason": "Free（自由方向）：限制成单轴会把触控板的斜向滑动折成一根轴，用户读到的是「画布卡住了」。", "why": "和 panOnScroll 同一处交出（src/workbench/generationCanvas/reactFlow/canvasViewportGestureProps.ts），开关开了模式却留在别处是这类配置最常见的漂移。"},
+                  "zoomOnDoubleClick": {"verdict": "constant", "value": "false", "reason": "旧画布没有「双击空白」这个手势，双击在本产品里是卡内进编辑态的起手式；内核默认 true 会让一次误触突然放大一档，并与卡内双击抢同一下输入。", "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:200"},
+                  "reconnectRadius": {
+                    "verdict": "unused",
+                    "why": "线缆端点不可拖改：一条边表示「上游产物 → 下游参考槽」的语义绑定，拖端点等于改语义。要改就重新连一次（onConnect），产品里没有「拖端点」这个动作。"
+                  },
+                  "noDragClassName": {
+                    "verdict": "upstream-default",
+                    "default": "\"nodrag\"",
+                    "why": "内核默认类名已经够用；改名只会让所有引用它的自定义组件跟着改，收益为零。"
+                  },
+                  "noWheelClassName": {
+                    "verdict": "upstream-default",
+                    "default": "\"nowheel\"",
+                    "why": "同 noDragClassName。"
+                  },
+                  "noPanClassName": {
+                    "verdict": "constant",
+                    "value": "\"generation-canvas-react-flow__no-pan\"",
+                    "reason": "把类名收进 Nomi 自己的命名空间，让「这块区域不平移」在样式表里可搜；默认的 'nopan' 是全局裸名，和第三方组件撞名时静默失效。"
+                  },
+                  "fitView": {
+                    "verdict": "constant",
+                    "value": "false",
+                    "reason": "打开画布恢复的是**该分类上次的视口**（rememberCategoryViewport），不是「装下全部」。fitView 会在首帧覆盖掉恢复出来的视口，用户回到画布看到的位置就和离开时不一样。"
+                  },
+                  "fitViewOptions": {
+                    "verdict": "unused",
+                    "why": "fitView 已关（画布打开时恢复的是该分类上次的视口，不是「装下全部」），这一格没有生效路径。"
+                  },
+                  "connectOnClick": {
+                    "verdict": "constant",
+                    "value": "false",
+                    "reason": "连线只有「拖」一种手势。点一下起连、再点一下落连会和「点空白收起选中」抢同一次点击，用户点到画布上就莫名开始连线。"
+                  },
+                  "attributionPosition": {
+                    "verdict": "unused",
+                    "why": "画布样式只走设计 token 与组件 className（R10：全局/内联样式只可减不可增）。从内核 props 传内联样式会开出第二条样式源。"
+                  },
+                  "proOptions": {
+                    "verdict": "constant",
+                    "value": "{ hideAttribution: true }",
+                    "reason": "隐藏 React Flow 的署名角标。这是 xyflow 许可证允许的做法（MIT + 可选署名），角标会盖住画布右下角的产物操作区。"
+                  },
+                  "elevateNodesOnSelect": {
+                    "verdict": "constant",
+                    "value": "false",
+                    "reason": "关掉内核的「选中即提层」。Nomi 的层级由产物链决定（框 < 节点 < 折叠卡片），选中不该改层——改了之后选中一个节点，它会跳到另一个节点前面，用户看到的是画布自己动了。"
+                  },
+                  "elevateEdgesOnSelect": {
+                    "verdict": "upstream-default",
+                    "default": "false",
+                    "why": "边的层级由自定义 edgeTypes 与画布分层决定；让内核在选中时改 z-index 会和 zIndexMode 的分层打架。"
+                  },
+                  "disableKeyboardA11y": {
+                    "verdict": "upstream-default",
+                    "default": "false",
+                    "why": "这颗是「把键盘无障碍整条关掉」的总开关，永远不开。"
+                  },
+                  "autoPanOnNodeDrag": {
+                    "verdict": "upstream-default",
+                    "default": "true",
+                    "why": "拖节点到边缘时画布跟着走，是 2026-09-05 那轮 autoPan 走查确认要保留的行为。"
+                  },
+                  "autoPanOnConnect": {
+                    "verdict": "constant",
+                    "value": "false",
+                    "reason": "关掉连线时的自动平移。拖着线走到边缘就自动跑，会让用户丢失对「我要连到哪」的空间感；需要连远处时先平移再连。"
+                  },
+                  "autoPanOnSelection": {
+                    "verdict": "upstream-default",
+                    "default": "true",
+                    "why": "框选拖到边缘时同上。"
+                  },
+                  "autoPanSpeed": {
+                    "verdict": "upstream-default",
+                    "default": "15",
+                    "why": "画布上没有一条产品判据要求覆盖它。覆盖之前得先有判据——没有判据就写值，等于把偏好钉进代码（R29：偏好不是理由）。"
+                  },
+                  "connectionRadius": {
+                    "verdict": "upstream-default",
+                    "default": "20",
+                    "why": "连线吸附半径；Nomi 的槽位命中判据在自定义组件里（中心点判据），内核这颗只影响拖到接近时的吸附手感，没有量过就不该改。"
+                  },
+                  "onError": {
+                    "verdict": "debt",
+                    "due": "2026-12-15",
+                    "owner": "阶段 · 画布可观测性",
+                    "why": "内核的错误（缺 nodeType、边指向不存在的节点等）现在全落进浏览器 console，没有一条进 Nomi 的日志体系——2026-09-06 盘点的结论正是「无统一落盘日志」。这一格该接，先记债。 2026-09-22 重定到期日 09-21 → 10-15：这一格要的是画布可观测性那条线的落点（内核错误接进哪套日志），阶段还没开工；它一到期就把每个 PR 的 Contracts 打红，所以只挪日期、不动判据，owner 未变。 2026-10-01 重定到期日 10-15 → 12-15：技术栈线推到 0.24，这一格跟 S7（画布内核对照），见 docs/plan/2026-10-01-tech-stack-line-0.24.md；判据一字未改，owner 未变。"
+                  },
+                  "isValidConnection": {
+                    "verdict": "unused",
+                    "why": "连线合法性由 Nomi 自己判（槽位类型 × 产物类型），判定点在 onConnect 与槽位组件里；在内核这层再判一次会出现「内核说不行但产品说行」的分叉。"
+                  },
+                  "nodeDragThreshold": {
+                    "verdict": "upstream-default",
+                    "default": "1",
+                    "why": "1px 起判拖动。框工具就绪时整条拖动已经由 nodesDraggable={false} 交回给框（GenerationCanvasReactFlowViewport.tsx），不靠调阈值分手势——R29 §6.2 说过：手势归属要声明式地说，不靠阈值猜。"
+                  },
+                  "connectionDragThreshold": {
+                    "verdict": "upstream-default",
+                    "default": "1",
+                    "why": "同 nodeDragThreshold。"
+                  },
+                  "width": {
+                    "verdict": "unused",
+                    "why": "尺寸由容器 CSS 决定（画布铺满工作台），传死数字会让它不跟随窗口。"
+                  },
+                  "height": {
+                    "verdict": "unused",
+                    "why": "同 width。"
+                  },
+                  "forceColorMode": {
+                    "verdict": "debt",
+                    "due": "2026-12-15",
+                    "owner": "画布交互 · 光暗双模式",
+                    "why": "Nomi 是光/暗双模式（token 翻转），内核这颗恒为默认 'light'——它决定 React Flow 自己那部分 DOM 上的 .dark 类。现在看不出问题是因为内核那部分几乎全被自定义组件盖住了，但「盖住」不是判据。要么接上主题，要么证明它一格都不影响，两件都还没做。 2026-09-15 重定到期日 09-14 → 09-22：这一格要的是设计面裁决（光暗双模式要不要交给内核那部分 DOM），不是工程实现；合并列车期间不替设计面下裁决。它一到期就把每个 PR 的 Contracts 打红，所以只挪日期、不动判据。 2026-09-22 重定到期日 09-22 → 10-15：设计面裁决仍未下，判据一字未改，owner 未变。 2026-10-01 重定到期日 10-15 → 12-15：技术栈线推到 0.24，这一格跟 S7（画布内核对照），见 docs/plan/2026-10-01-tech-stack-line-0.24.md；判据一字未改，owner 未变。"
+                  },
+                  "debug": {
+                    "verdict": "upstream-default",
+                    "default": "false",
+                    "why": "内核调试输出恒关：诊断信息要进 Nomi 的日志体系（见 onError 那条债），不是往 console 里洒。"
+                  },
+                  "ariaLabelConfig": {
+                    "verdict": "debt",
+                    "due": "2026-12-15",
+                    "owner": "i18n · 内核自带无障碍文案",
+                    "why": "React Flow 自带的 a11y 文案（节点/边的 aria-label、键盘操作说明）是英文常量，而 R15 要求所有用户可见文字走 i18n。自定义组件那部分我们已经用 t() 了（GenerationCanvasReactFlowNodes.tsx:309 起），内核这部分没有——这是 check:i18n 扫不到的一块（它扫的是我们的源码）。 2026-09-15 重定到期日 09-14 → 09-22：这一格要的是 i18n 面裁决（内核自带 a11y 文案归谁、要不要整体替换），不是工程实现；合并列车期间不替 i18n 面下裁决。只挪日期、不动判据。 2026-09-22 重定到期日 09-22 → 10-15：i18n 面裁决仍未下，判据一字未改，owner 未变。 2026-10-01 重定到期日 10-15 → 12-15：技术栈线推到 0.24，这一格跟 S7（画布内核对照），见 docs/plan/2026-10-01-tech-stack-line-0.24.md；判据一字未改，owner 未变。"
+                  },
+                  "zIndexMode": {
+                    "verdict": "upstream-default",
+                    "default": "'basic'",
+                    "why": "basic = 内核只做最基本的层级排序，剩下的交给我们自己的分层（ViewportPortal 里的框投影层、折叠卡片层）。改成更聪明的模式会和那几层争层级。"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "capabilities": [
+        {
+          "id": "subflow-parenting",
+          "provides": "parentId + extent:'parent' + expandParent + ParentLookup：节点父子、拖父动子、边界约束、父自动扩张",
+          "evidence": "@xyflow/system@1.0.2 dist/index.d.ts:109-120（parentId/extent/expandParent）、:227（ParentLookup）；https://reactflow.dev/learn/layouting/sub-flows",
+          "scope": ["src/workbench/generationCanvas/reactFlow/", "src/workbench/generationCanvas/components/"],
+          "justifiedOwnImplementation": {
+            "reason": "extent:'parent' 与「拖出框=退组」正面冲突（它 clamp 位置，成员根本拖不出去）；expandParent 逐字就是 2026-09-06 实拍里那条 bug——框追着跑掉的成员长大。原生三件里两件必须关掉，第三件「拖父动子」我们的 moveGroupNodes 还额外带 categoryId 过滤，原生父子不认识 Nomi 的分类。所以这不是重造轮子，是这个轮子朝相反方向转。",
+            "ours": [
+              "src/workbench/generationCanvas/model/generationCanvasTypes.ts:188 NodeGroup.nodeIds（成员名单）",
+              "src/workbench/generationCanvas/store/canvasGraphActions.ts:392 moveGroupNodes（拖父动子 + 分类过滤）",
+              "src/workbench/generationCanvas/model/canvasFrameBounds.ts:68 unionFrameBounds（只长不缩，替 expandParent）"
+            ],
+            "reviewBy": "2027-01-15",
+            "reevaluateWhen": "出现「嵌套框」需求时重新评估 A 方案（改造成原生父子）——那是原生父子唯一能白拿收益的场景。"
+          },
+          "forbidden": [
+            {
+              "id": "half-migrated-native-parenting",
+              "pattern": "\\bparentId\\b",
+              "why": "投影层一旦写 parentId，成员 position 就从绝对坐标变成相对坐标，会穿透到主进程 canvasNodeLayout / canvasNodeFactory 的绝对坐标契约（R29 §4.3），而主进程根本看不见 React Flow。要迁必须整条迁（含 applyExternalGraph 边界的双向转换与契约测试）并改本登记，半迁比不迁危险得多。"
+            },
+            {
+              "id": "extent-parent-cages-members",
+              "pattern": "extent:\\s*['\"]parent['\"]",
+              "why": "extent:'parent' 会把成员 clamp 在框内——用户拖不出去，而「拖出框 = 退组」正是这一档要修的那条 bug 的修法。开了它，框就从「空间」退化成「牢笼」。"
+            }
+          ]
+        },
+        {
+          "id": "node-intersection",
+          "provides": "getIntersectingNodes / isNodeIntersecting / getInternalNode：基于内核 nodeLookup 的绝对坐标（拖动中逐帧更新）+ measured 真实渲染尺寸做命中计算",
+          "evidence": "@xyflow/react@13.1.0 dist/index.d.ts:1422（getIntersectingNodes）、:1435（isNodeIntersecting）、:1364（getInternalNode）；@xyflow/system@1.0.2 dist/index.d.ts:143-149（InternalNodeBase.measured / internals.positionAbsolute）",
+          "scope": ["src/workbench/generationCanvas/components/"],
+          "forbidden": [
+            {
+              "id": "hand-rolled-node-rect-for-hit-testing",
+              "pattern": "getCanvasNodeVisualSize\\([^)]*\\)[\\s\\S]{0,200}?(contains|intersect|Overlap)",
+              "why": "从 Zustand 重算节点矩形做命中判定，用的是**声明**尺寸而非内核 measured 尺寸——判定线与用户看到的边会分叉（R14.1 同一语义两份定义），表现为「明明拖进去了却没入组」，是最难跟用户解释的一类 bug。中心点判据是我们的产品判据（Figma/Miro 同款），可以保留；矩形必须来自内核。"
+            }
+          ]
+        },
+        {
+          "id": "gesture-ownership",
+          "provides": "panOnDrag / selectionOnDrag / nodesDraggable / nodeDragThreshold：声明式地把一次拖动判给谁",
+          "evidence": "@xyflow/react@13.1.0 dist/index.d.ts:899（panOnDrag）、:789（selectionOnDrag）、:838（nodesDraggable）、:1123（nodeDragThreshold）",
+          "scope": ["src/workbench/generationCanvas/"],
+          "forbidden": [
+            {
+              "id": "capture-phase-gesture-theft",
+              "pattern": "onPointerDownCapture[\\s\\S]{0,400}?stopPropagation",
+              "why": "在 capture 阶段抢 React Flow 的 pointerdown，内核不知道自己被停用，onMoveStart/onMove/onMoveEnd 与新手势各活各的；框架改事件绑定阶段时会**静默**失效（画不出框，没有任何报错）。用 panOnDrag={false} / nodesDraggable={false} 明说（R28：能让框架自己拦的，别留给偷袭）。"
+            }
+          ]
+        },
+        {
+          "id": "internal-store-lookups",
+          "provides": "nodeLookup / parentLookup 由 adoptUserNodes + updateAbsolutePositions 维护，是内核私有面",
+          "evidence": "@xyflow/system@1.0.2 dist/index.d.ts:1540（updateAbsolutePositions）、:1555（adoptUserNodes）、:226-227（NodeLookup / ParentLookup）",
+          "scope": ["src/workbench/generationCanvas/reactFlow/"],
+          "forbidden": [
+            {
+              "id": "write-internal-parent-lookup",
+              "pattern": "setState\\(\\{[^}]*parentLookup",
+              "why": "手改内核的 parentLookup 走的是私有面，升版无兼容承诺；而且我们并不使用它的父子语义，只是在写它的索引。2026-09-07 已证其为死路径（投影从不产 parentId）并删除，这条规则防的是它长回来。"
+            },
+            {
+              "id": "write-internal-node-lookup",
+              "pattern": "setState\\(\\{[^}]*nodeLookup",
+              "why": "拖动热路径直接改内核的 nodeLookup（并把 hasDefaultNodes 置 false），是画布性能战役压帧时间时留下的私有面写入：React Flow 升版改这两处内部形状不会有任何编译错误，只会在拖动时静默错位。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "anthropic-sandbox-runtime",
+      "packages": [
+        "@anthropic-ai/sandbox-runtime"
+      ],
+      "version": "0.0.75",
+      "fourColumnTable": "docs/research/2026-09-07-pi-coding-tools-layer.md",
+      "why": "2026-09-07 用户拍板：「沙箱机制它肯定有设计，权限设计里肯定有，直接把它抄过来应该就够了」。pi 自带的 sandbox 示例用的就是这个包（examples/extensions/sandbox/index.ts），所以 OS 级沙箱不自研——我们只出策略（allowWrite / denyRead / allowedDomains），一行 seatbelt/bwrap 参数都不写。",
+      "referenceConformance": {
+        "doc": "docs/research/2026-09-07-pi-coding-tools-layer.md",
+        "upstreamVersion": "0.0.75",
+        "verifiedAt": "2026-09-07",
+        "layers": [
+          "工具",
+          "控制流",
+          "观测与测试",
+          "安全"
+        ],
+        "note": "参考实现 = pi 自带的 sandbox 示例（examples/extensions/sandbox/index.ts，它 pin 的是 0.0.26）与 sandbox-runtime 0.0.75 的公共面。九层里裁掉转录渲染/会话/上下文/模型与花费/扩展 API 五层：那个包不碰它们（裁剪写死在 layers，不是省略）。逐层对照见文档 §3。"
+      },
+      "capabilities": [
+        {
+          "id": "os-level-sandbox",
+          "provides": "OS 级文件系统与网络围栏：macOS sandbox-exec、Linux bubblewrap、Windows（alpha）srt-win + WFP。SandboxManager.initialize / wrapWithSandbox / reset 是全部公共面。",
+          "evidence": "@anthropic-ai/sandbox-runtime@0.0.75 dist/index.d.ts:1 `export { SandboxManager }`；dist/sandbox/sandbox-manager.d.ts:36-80 `ISandboxManager`；README §Platform Support（macOS sandbox-exec / Linux bubblewrap / Windows alpha）",
+          "scope": [
+            "electron/agentLane/"
+          ],
+          "forbidden": [
+            {
+              "id": "hand-rolled-os-sandbox-profile",
+              "pattern": "sandbox-exec|\\bbwrap\\b|seatbelt",
+              "why": "手写 SBPL / bwrap 参数就是把这个包重做一遍，而它的难点全在我们看不见的地方（代理端口、violation 归因、嵌套沙箱、Linux 的 userns 限制）。自研版本第一次失效的样子是「沙箱起来了但什么都没挡住」。"
+            },
+            {
+              "id": "own-egress-proxy",
+              "pattern": "socks5|mitm[-_]?ca",
+              "why": "出网过滤是这个包用 SOCKS/HTTP 代理 + MITM CA 实现的；另起一个代理不但重复，两个代理还会互相打架，症状是网络时通时不通。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "use-stick-to-bottom",
+      "packages": [
+        "use-stick-to-bottom"
+      ],
+      "version": "1.1.6",
+      "fourColumnTable": "docs/plan/2026-11-09-agent-conversation-stick-to-bottom.md",
+      "why": "Agent 对话流的「跟到底」：按内容高度跟、人往上翻就松开、离底不远重新贴上。自写的按条目数跟随在切换对话和流式长字时跟丢（2026-11-08 用户反馈），换成聊天界面通用的这一套。",
+      "referenceConformance": {
+        "doc": "docs/plan/2026-11-09-agent-conversation-stick-to-bottom.md",
+        "upstreamVersion": "1.1.6",
+        "verifiedAt": "2026-11-09",
+        "layers": [
+          "转录渲染",
+          "观测与测试"
+        ],
+        "note": "对照 AI SDK Elements 的 Conversation（同一个库包成的聊天流组件）；只用 hook，滚动层和行容器是我们自己的 div。"
+      },
+      "capabilities": [
+        {
+          "id": "stick-to-bottom",
+          "provides": "useStickToBottom(): ResizeObserver 盯内容层高度，贴着底时内容长高就滚到底；滚轮向上 / 往上滚 / 选字时松开；离底 70px 内重新贴上；scrollToBottom() / stopScroll() / isAtBottom",
+          "evidence": "https://github.com/samdenty/use-stick-to-bottom/blob/main/src/useStickToBottom.ts; node_modules/use-stick-to-bottom/dist/useStickToBottom.js:41",
+          "scope": [
+            "src/workbench/ai/v4/",
+            "src/workbench/ai/resident/"
+          ],
+          "forbidden": [
+            {
+              "id": "hand-rolled-follow-bottom",
+              "pattern": "scrollTop\\s*=\\s*[A-Za-z_.?]*scrollHeight|scrollTo\\(\\{\\s*top:\\s*[A-Za-z_.?]*scrollHeight",
+              "why": "把 scrollTop 直接设成 scrollHeight 就是再写一份跟到底：它只在写的那一刻对，内容之后长高（流式吐字、图片晚到、卡片展开）就跟丢，也分不清人是不是正往上翻着读。要回到底调库的 scrollToBottom()。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "streamdown",
+      "packages": [
+        "streamdown",
+        "@streamdown/code",
+        "@streamdown/cjk"
+      ],
+      "version": "2.6.0",
+      "fourColumnTable": "docs/plan/2026-09-09-b2e-streamdown.md",
+      "why": "One Markdown kernel for all model prose; remove duplicate code extraction and lifecycle renderers.",
+      "referenceConformance": {
+        "doc": "docs/plan/2026-09-09-b2e-streamdown.md",
+        "upstreamVersion": "2.6.0",
+        "verifiedAt": "2026-09-09",
+        "layers": [
+          "控制流",
+          "观测与测试"
+        ],
+        "note": "Official Message rendering and code/cjk plugins; agent execution layers remain outside renderer."
+      },
+      "capabilities": [
+        {
+          "id": "markdown-kernel",
+          "provides": "GFM, streaming blocks, CJK and source-owned code highlighting/copy",
+          "evidence": "https://github.com/vercel/streamdown; node_modules/streamdown/dist/index.d.ts:526",
+          "scope": [
+            "src/workbench/common/",
+            "src/workbench/ai/v4/",
+            "src/workbench/promptLibrary/"
+          ],
+          "forbidden": [
+            {
+              "id": "duplicate-markdown-parser",
+              "pattern": "(?:from|import)\\s*[\"'](?:react-markdown|remark-gfm)[\"']|function AgentV4Code",
+              "why": "Rendering and source extraction belong to Streamdown."
+            }
+          ]
+        }
+      ],
+      "surface": {
+        "scope": [
+          "src/workbench/common/"
+        ],
+        "sources": [
+          {
+            "package": "streamdown",
+            "dtsPath": "node_modules/streamdown/dist/index.d.ts",
+            "types": [
+              {
+                "name": "StreamdownProps",
+                "why": "Public renderer props including inherited Options are version drift contract.",
+                "declaredIn": [
+                  "streamdown/"
+                ],
+                "anchors": [
+                  {
+                    "kind": "jsxElement",
+                    "name": "Streamdown"
+                  }
+                ],
+                "fields": {
+                  "allowElement": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "allowedElements": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "children": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "components": {
+                    "verdict": "derived",
+                    "at": "src/workbench/common/NomiMarkdown.tsx:99"
+                  },
+                  "disallowedElements": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "rehypePlugins": {
+                    "verdict": "unused",
+                    "why": "Use upstream raw/sanitize/harden pipeline without replacing it."
+                  },
+                  "remarkPlugins": {
+                    "verdict": "unused",
+                    "why": "Use upstream GFM and installed CJK plugin without replacing it."
+                  },
+                  "remarkRehypeOptions": {
+                    "verdict": "derived",
+                    "at": "src/workbench/common/NomiMarkdown.tsx:101"
+                  },
+                  "skipHtml": {
+                    "verdict": "constant",
+                    "value": "true",
+                    "reason": "Model prose must not introduce executable or raw HTML UI."
+                  },
+                  "unwrapDisallowed": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "urlTransform": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "mode": {
+                    "verdict": "constant",
+                    "value": "\"streaming\"",
+                    "reason": "All lifecycle states keep the same block parser and footnote semantics."
+                  },
+                  "dir": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "BlockComponent": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "parseMarkdownIntoBlocksFn": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "parseIncompleteMarkdown": {
+                    "verdict": "constant",
+                    "value": "true",
+                    "reason": "Prevent streaming headings, emphasis, and inline backticks from flashing raw unfinished markup."
+                  },
+                  "normalizeHtmlIndentation": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "className": {
+                    "verdict": "constant",
+                    "value": "\"space-y-1 [&_[data-streamdown=code-block]]:my-2 [&_[data-streamdown=code-block]]:round…",
+                    "reason": "Nomi token skin and Tailwind3-compatible overflow utilities."
+                  },
+                  "shikiTheme": {
+                    "verdict": "unused",
+                    "why": "Theme is configured on code plugin once using Nomi tokens."
+                  },
+                  "mermaid": {
+                    "verdict": "unused",
+                    "why": "09-06 explicitly excludes Mermaid."
+                  },
+                  "codeBlockMaxHeight": {
+                    "verdict": "constant",
+                    "value": "0",
+                    "reason": "Answers including code never fold under C25/B2a."
+                  },
+                  "controls": {
+                    "verdict": "derived",
+                    "at": "src/workbench/common/NomiMarkdown.tsx:99"
+                  },
+                  "isAnimating": {
+                    "verdict": "derived",
+                    "at": "src/workbench/common/NomiMarkdown.tsx:100"
+                  },
+                  "tableMaxHeight": {
+                    "verdict": "constant",
+                    "value": "0",
+                    "reason": "Answers including tables never fold under C25/B2a."
+                  },
+                  "animated": {
+                    "verdict": "unused",
+                    "why": "No extra word animation; streaming state and caret suffice."
+                  },
+                  "caret": {
+                    "verdict": "constant",
+                    "value": "\"block\"",
+                    "reason": "The approved streaming cursor is a block; kernel owns its position."
+                  },
+                  "plugins": {
+                    "verdict": "derived",
+                    "at": "src/workbench/common/NomiMarkdown.tsx:99"
+                  },
+                  "remend": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "linkSafety": {
+                    "verdict": "unused",
+                    "why": "Custom link adapter delegates HTTP links to the existing Electron boundary; internal anchors stay in document."
+                  },
+                  "allowedTags": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "literalTagContent": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "translations": {
+                    "verdict": "derived",
+                    "at": "src/workbench/common/NomiMarkdown.tsx:103"
+                  },
+                  "icons": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "prefix": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "lineNumbers": {
+                    "verdict": "constant",
+                    "value": "false",
+                    "reason": "Narrow conversation code is source prose, not an editor with gutters."
+                  },
+                  "onAnimationStart": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  },
+                  "onAnimationEnd": {
+                    "verdict": "unused",
+                    "why": "No domain override: retain upstream behavior; no new custom rendering pipeline."
+                  }
+                }
+              },
+              {
+                "name": "PluginConfig",
+                "why": "Every plugin slot is explicitly chosen; math/Mermaid cannot appear through a hidden parallel renderer.",
+                "declaredIn": [
+                  "streamdown/"
+                ],
+                "anchors": [
+                  {
+                    "kind": "typeAnnotation",
+                    "name": "PluginConfig"
+                  }
+                ],
+                "fields": {
+                  "code": {
+                    "verdict": "derived",
+                    "at": "src/workbench/common/NomiMarkdown.tsx:81"
+                  },
+                  "cjk": {
+                    "verdict": "derived",
+                    "at": "src/workbench/common/NomiMarkdown.tsx:81"
+                  },
+                  "math": {
+                    "verdict": "unused",
+                    "why": "09-06 product decision excludes math."
+                  },
+                  "mermaid": {
+                    "verdict": "unused",
+                    "why": "09-06 product decision excludes Mermaid."
+                  },
+                  "renderers": {
+                    "verdict": "unused",
+                    "why": "No custom language renderer; preserve source-owned code path."
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "package": "@streamdown/code",
+            "dtsPath": "node_modules/@streamdown/code/dist/index.d.ts",
+            "types": [
+              {
+                "name": "createCodePlugin",
+                "kind": "callParameter",
+                "why": "Public code plugin options are mapped to Nomi tokens; language/tokenization/cache remain upstream.",
+                "declaredIn": [
+                  "@streamdown/code/"
+                ],
+                "anchors": [
+                  {
+                    "kind": "callArgument",
+                    "name": "createCodePlugin"
+                  }
+                ],
+                "fields": {
+                  "themes": {
+                    "verdict": "derived",
+                    "at": "src/workbench/common/NomiMarkdown.tsx:81"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "mcp-server",
+      "packages": [
+        "@modelcontextprotocol/server"
+      ],
+      "version": "2.3.0",
+      "fourColumnTable": "docs/plan/2026-10-05-mcp-official-sdk.md",
+      "why": "2026-10-05 MCP 协议重做（docs/plan/2026-10-05-mcp-official-sdk.md）：协议握手、版本协商、JSON-RPC 路由/分帧、StdioServerTransport / StreamableHTTPServerTransport、Server Instructions 与 Elicitation 均归官方 TypeScript SDK（@modelcontextprotocol/server@2.3.0）；Skills (SEP-2640) 等 2.5.0+ 新能力记入升级债与 prior-art-candidates.json。Nomi 只写工具目录投影、审批闸与领域投影，禁止在 mcpProtocol.ts / mcpHttpServer.ts 之外手写原始 JSON-RPC 分帧；除边界正则外，跨文件底层协议导出限制以 TS 边界与 mcpProtocol.ts 唯一宿主为准。",
+      "capabilities": [
+        {
+          "id": "protocol-and-jsonrpc-framing",
+          "provides": "Server / McpServer (@modelcontextprotocol/server) owns JSON-RPC 2.0 handshake, capability/version negotiation, request routing, id correlation, cancellation, and ServerOptions.instructions; raw custom JSON-RPC framing is forbidden outside mcpProtocol.ts / mcpHttpServer.ts.",
+          "evidence": "https://modelcontextprotocol.io/specification; @modelcontextprotocol/server@2.3.0 dist/index.d.cts (Server, McpServer, ServerOptions.instructions); electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer; electron/capabilityCore/mcpHttpServer.ts#startMcpHttpServer",
+          "scope": [
+            "electron/capabilityCore/"
+          ],
+          "forbidden": [
+            {
+              "id": "raw-custom-jsonrpc-framing",
+              "pattern": "(?:Content-Length:|createInterface\\([^)]*stdin|mcpStdioLine|mcpArgValidation|mcpRequestRegistry|JSON\\.stringify\\(\\{\\s*jsonrpc)",
+              "why": "在 mcpProtocol.ts / mcpHttpServer.ts 之外手写原始 JSON-RPC 分帧、Content-Length 解析或自研请求账本，会绕过 SDK Server / Transport 的版本协商、取消传播与读缓冲上限。"
+            },
+            {
+              "id": "hand-rolled-jsonrpc-method-dispatch",
+              "pattern": "case\\s+['\"](?:initialize|tools/list|tools/call|resources/list|resources/read|prompts/list|prompts/get)['\"]\\s*:",
+              "why": "手写 JSON-RPC 方法 switch 路由是在重写 SDK Server.setRequestHandler / McpServer；会丢失规范参数校验、capabilities 协商与请求上下文关联。"
+            }
+          ]
+        },
+        {
+          "id": "stdio-and-streamable-http-transports",
+          "provides": "StdioServerTransport (@modelcontextprotocol/server/stdio), StreamableHTTPServerTransport / NodeStreamableHTTPServerTransport (@modelcontextprotocol/node), and createMcpHandler own transport framing and localhost Host/Origin validation.",
+          "evidence": "https://modelcontextprotocol.io/specification/2025-11-25/basic/transports; @modelcontextprotocol/server@2.3.0 dist/stdio.d.cts (StdioServerTransport); @modelcontextprotocol/server@2.3.0 dist/index.d.cts (ServerOptions, createMcpHandler, validateHostHeader, validateOriginHeader)",
+          "scope": [
+            "electron/capabilityCore/"
+          ],
+          "forbidden": [
+            {
+              "id": "raw-stdio-line-reader",
+              "pattern": "process\\.stdin\\.on\\(\\s*['\"]data['\"]",
+              "why": "直接监听 process.stdin data 事件手拼行缓冲是在重写 StdioServerTransport；会失去 10 MiB 读缓冲保护、非 JSON 行容忍与断连中止。"
+            },
+            {
+              "id": "raw-http-sse-mcp-transport",
+              "pattern": "text/event-stream[\\s\\S]{0,120}?jsonrpc",
+              "why": "手写 HTTP SSE MCP 传输是在重写 StreamableHTTPServerTransport / NodeStreamableHTTPServerTransport；会漏掉 sessionId、协议版本头与 Host/Origin DNS 重绑定校验。"
+            }
+          ]
+        },
+        {
+          "id": "elicitation-and-server-instructions",
+          "provides": "Official MCP Elicitation (elicitation/create form & URL modes) and ServerOptions.instructions standardize HITL prompts and server guidance across clients.",
+          "evidence": "https://modelcontextprotocol.io/specification; @modelcontextprotocol/server@2.3.0 dist/index.d.cts (ElicitRequestParams, ServerOptions.instructions); electron/capabilityCore/mcpElicitation.ts#createElicitationClient",
+          "scope": [
+            "electron/capabilityCore/"
+          ],
+          "forbidden": [
+            {
+              "id": "custom-mcp-elicitation-method",
+              "pattern": "sendServerRequest\\(\\s*['\"](?!elicitation/create)[^'\"]+['\"]",
+              "why": "服务端向客户端发起确认或表单交互必须走官方 elicitation/create（form / url 模式），自造私有服务端请求会导致标准 MCP 客户端静默拒收。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

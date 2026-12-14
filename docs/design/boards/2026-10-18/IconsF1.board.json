@@ -1,0 +1,116 @@
+{
+  "board": "IconsF1",
+  "approvedOn": "2026-10-18",
+  "stage": "built",
+  "visualReview": "用户已按 F1 四档推荐拍板；本轮只把字号和线宽落进产品，样张中的布局和参数区不搬。",
+  "sourceBoundary": "板源是 docs/design/boards/2026-10-18/preview/IconsF1.html（四格拼页，亮 / 暗预览同源）；",
+  "designIntent": "四档统一：角标 13/1.8、工具 16/2、条 18/1.8、空态 24/1.5。只改图标字号和线宽；布局、按钮点击区、参数区沿用 main 真组件。",
+  "decisions": [
+    {
+      "id": "D1",
+      "text": "节点浮条、顶栏图标、生成框参考入口统一为条档 18/1.8。",
+      "appliesTo": [
+        "node.toolbar",
+        "topbar",
+        "composer.bar.reference"
+      ],
+      "source": "用户 2026-10-18 F1 推荐拍板"
+    },
+    {
+      "id": "D2",
+      "text": "工作区工具、播放器、生成箭头和 N 标统一为工具档 16/2。",
+      "appliesTo": [
+        "node.player",
+        "composer.bar.tools",
+        "composer.bar.generate"
+      ],
+      "source": "用户 2026-10-18 F1 推荐拍板"
+    },
+    {
+      "id": "D3",
+      "text": "项目名下拉、导出、节点窄条和生成框箭头角标统一为角标档 13/1.8。",
+      "appliesTo": [
+        "topbar.project",
+        "topbar.export",
+        "empty.compact",
+        "composer.bar.chevron"
+      ],
+      "source": "用户 2026-10-18 F1 推荐拍板"
+    },
+    {
+      "id": "D4",
+      "text": "节点大 / 中空态统一为空态档 24/1.5。",
+      "appliesTo": [
+        "empty.full"
+      ],
+      "source": "用户 2026-10-18 F1 推荐拍板"
+    }
+  ],
+  "elements": [
+    {
+      "id": "node.toolbar",
+      "label": "F1a 节点浮条与媒体控件",
+      "change": "restyle",
+      "anchor": "未定",
+      "status": "implemented",
+      "states": [
+        "empty",
+        "selected",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "note": "条档 18 / 1.8；播放器控件保持工具档 16 / 2。",
+      "assertions": ["board:IconsF1/node.toolbar"]
+    },
+    {
+      "id": "composer.bar",
+      "label": "F1b 生成框底栏",
+      "change": "restyle",
+      "anchor": "未定",
+      "status": "implemented",
+      "states": [
+        "empty",
+        "selected",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "note": "参考入口条档 18 / 1.8；箭头角标 13 / 1.8；工具和生成箭头 16 / 2。",
+      "assertions": ["board:IconsF1/composer.bar"]
+    },
+    {
+      "id": "topbar",
+      "label": "F1c 顶栏",
+      "change": "restyle",
+      "anchor": "未定",
+      "status": "implemented",
+      "states": [
+        "empty",
+        "selected",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "note": "顶栏图标条档 18 / 1.8；项目名下拉和导出图标角标档 13 / 1.8。",
+      "assertions": ["board:IconsF1/topbar"]
+    },
+    {
+      "id": "empty.states",
+      "label": "F1d 空态图标",
+      "change": "restyle",
+      "anchor": "未定",
+      "status": "implemented",
+      "states": [
+        "empty",
+        "selected",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "note": "大 / 中空态空态档 24 / 1.5；窄条角标档 13 / 1.8。",
+      "assertions": ["board:IconsF1/empty.states"]
+    }
+  ],
+  "functionCensus": []
+}

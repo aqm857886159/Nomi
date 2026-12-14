@@ -1,0 +1,122 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-related-mjs-named-imports",
+  "problem_type": "Pre-push truncation drops JavaScript consumers of changed TypeScript exports",
+  "symptom": "#1826 Unit (3) stopped collecting library-delete-copy.test.mjs at line 158.",
+  "direct_cause": "The suite imported a moved trash-reason list from its former module.",
+  "class_root": "The capped selector ranked direct MJS imports with path mentions while the test typecheck excluded MJS suites.",
+  "affected_population": [
+    "Contributors changing TypeScript exports consumed by Vitest or node:test MJS suites on large branches."
+  ],
+  "scope_paths": [
+    "scripts/pre-push-related-tests.mjs"
+  ],
+  "entry_points": [
+    "Pre-push runRelatedGate selects once for the Vitest and node:test runners."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The cap, test lanes and path conventions are local repository decisions. The selector uses the already installed TypeScript parser.",
+  "invariants": [
+    "Changed tests retain first priority. Eligible MJS suites with relative named imports from a changed TypeScript module get the remaining slots before filename and text matches."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/pre-push-related-tests.mjs",
+    "tests": [
+      "scripts/pre-push-related-tests.test.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-20",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/pre-push-contracts.mjs",
+      "symbol": "relatedTests"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/pre-push-contracts.node-test.mjs",
+      "symbol": "relatedTests"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/pre-push-related-tests.test.mjs",
+      "symbol": "relatedTests"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/pre-push-structure.node-test.mjs",
+      "symbol": "relatedTests"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 4,
+    "why_not": "The pre-push dispatcher is the only runtime caller. The other three entries exercise integration, selection under truncation and existing structural contracts."
+  },
+  "generality_proof": "Rank existing candidates from their parsed import declarations and resolved module paths before splitting them by runner. The module name, imported symbol and suite directory are unrestricted.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/pre-push-related-tests.mjs",
+      "symbol": "relatedTests",
+      "responsibility": "Prioritize and cap eligible suites once for both test runners."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "tests/ux/library-delete-copy.test.mjs",
+      "entry_point": "Vitest collection",
+      "disposition": "enforced",
+      "evidence": "The extensionless named import from projectDeleteIntent made the suite a candidate before the 40-file cutoff."
+    },
+    {
+      "path": "scripts/pre-push-related-tests.test.mjs",
+      "entry_point": "node:test selection",
+      "disposition": "enforced",
+      "evidence": "The capped fixture also requires an aliased named import in a .node-test.mjs file to survive."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any sufficiently broad branch can exhaust the local budget before a JavaScript consumer of a changed TypeScript module runs.",
+    "same_class_scan": [
+      "Replayed runRelatedGate with its real exclusions: 40 kept, 339 truncated on #1826.",
+      "Audited the test typecheck include list and relatedTests selection of both *.test.mjs and *.node-test.mjs."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/pre-push-related-tests.mjs",
+    "invariant": "An incidental text match cannot consume a slot ahead of an eligible direct MJS named importer of a changed TypeScript module.",
+    "failure_mode": "The selected suite runs on its existing runner, which reports the real collection or test failure.",
+    "exception_policy": "none",
+    "strategy": "Apply import priority at the common cutoff before distributing files to runners.",
+    "artifacts": [
+      "scripts/pre-push-related-tests.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/pre-push-related-tests.test.mjs",
+    "tests/ux/library-delete-copy.test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/pre-push-related-tests.test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "The existing bounded selector remains the sole pre-push entry point."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "This changes local ordering and reuses the existing TypeScript parser without changing dependencies.",
+    "exit_criteria": []
+  },
+  "migration": "Only local pre-push selection and a test import change. No product data migration is required.",
+  "residual_risks": [
+    "The 40-file and 75-second budgets remain. Changed tests and higher-priority candidates can still exhaust the file budget. Browser suites and transitive dependencies retain their existing CI coverage."
+  ]
+}

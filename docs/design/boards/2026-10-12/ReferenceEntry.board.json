@@ -1,0 +1,161 @@
+{
+  "board": "ReferenceEntry",
+  "approvedOn": "2026-10-12",
+  "visualReview": "User confirmed final equal square icon frames and requested PR: ok 实现好了 提交pr上去",
+  "stage": "built",
+  "sourceBoundary": "Production DOM excerpts from actual macOS development Electron; no second UI implementation. Existing declared-slot array/first/last/source add controls are retained and covered by AssetReference.test.ts, not all live model journeys. Same-row frame geometry (every dashed frame in the row shares top edge and height within 1px, zh/en, all generation modes) is guarded by tests/ux/reference-row-alignment.test.mjs.",
+  "elements": [
+    {
+      "id": "agent.entry",
+      "label": "Agent · 原小鼠标",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:ReferenceEntry/agent.creation.direct"],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "selected",
+        "disabled",
+        "hover",
+        "narrow",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "agent.inline",
+      "label": "Agent · 句中引用",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:ReferenceEntry/agent.at.search"],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "selected",
+        "disabled",
+        "hover",
+        "narrow",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "node.image.entry",
+      "label": "image · 原参考入口",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:ReferenceEntry/node.image.direct"],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "selected",
+        "disabled",
+        "hover",
+        "narrow",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "node.video.entry",
+      "label": "video · 原参考入口",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:ReferenceEntry/node.video.direct"],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "selected",
+        "disabled",
+        "hover",
+        "narrow",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "node.text.entry",
+      "label": "text · 原参考入口",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:ReferenceEntry/node.text.connected"],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "selected",
+        "disabled",
+        "hover",
+        "narrow",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "agent.at",
+      "label": "Agent · @ 素材候选（英文暗色）",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:ReferenceEntry/agent.at.search"],
+      "states": [
+        "empty",
+        "loading",
+        "error",
+        "selected",
+        "disabled",
+        "hover",
+        "narrow",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "原小鼠标立即点选，共用 canvasPickMode",
+      "before": "左输入画布点选 owner",
+      "after": "agent.entry"
+    },
+    {
+      "function": "原素材选择器 +、文本上游连线",
+      "before": "addAssetInput",
+      "after": "node.text.entry"
+    },
+    {
+      "function": "@、原件 claim 和原件 bytes",
+      "before": "PromptEditor / useComposerAttachments",
+      "after": "agent.inline"
+    },
+    {
+      "function": "原素材候选池",
+      "before": "useAssetPool",
+      "after": "agent.at"
+    }
+  ],
+  "stateEvidence": {
+    "runtime": "empty / selected / narrow / long-text / zh-en / dark, genuine JPG/MP4 and loopback payload; see docs/evidence/2026-10-12-reference-entry/acceptance.md",
+    "unit": "loading / error / disabled and declared-slot capacity: useComposerAttachments.behavior.test.tsx, AssetReference.test.ts",
+    "unverified": "hover visual, every native model-slot state in actual Electron, Windows, paid providers, packaged app"
+  },
+  "userScope": {
+    "quote": "我核心是让你做这个鼠标的icon和这些交互，你不要自己瞎带东西。",
+    "agent": "保留鼠标icon就行",
+    "removed": [
+      "重复 header +",
+      "新目标标签",
+      "上方 ready 媒体条",
+      "先搜索再点选流程"
+    ],
+    "node": "同排两个原样式 56px 虚线方框：鼠标 icon 直接画布点选；原 + 保持素材选择与槽容量语义。"
+  }
+}

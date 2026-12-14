@@ -1,0 +1,147 @@
+{
+  "modelKey": "doubao-seedream-5-0-pro",
+  "fetchedAt": "2026-11-08",
+  "modes": {
+    "t2i": {
+      "why": "文生图不带参考",
+      "referenceKeys": {},
+      "noReference": {
+        "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+        "fetchedAt": "2026-11-08",
+        "quote": "Supports text-to-image, single-image-to-image, and multi-reference image-to-image (up to 10 reference images)",
+        "evidenceLevel": "text-only-example",
+        "interpretation": "Pure text intent only; image/reference inputs may select another mode on the same endpoint.",
+        "evidence": [
+          {
+            "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+            "fetchedAt": "2026-11-08",
+            "quote": "{\n  \"model\": \"seedream-5-0-pro\",\n  \"prompt\": \"Cyberpunk city night scene, neon reflections on wet streets\",\n  \"resolution\": \"2K\",\n  \"size\": \"2:1\",\n  \"output_format\": \"png\"\n}"
+          }
+        ]
+      }
+    },
+    "edit": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+          "fetchedAt": "2026-11-08",
+          "quote": "Reference image URL list for single / multi-reference image-to-image, up to 10"
+        }
+      }
+    },
+    "layers": {
+      "why": "图层分离：一张图拆成底图 + 最多 16 张透明图层（层数不能选）",
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 1,
+          "min": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+          "fetchedAt": "2026-11-26",
+          "quote": "Exactly one PNG or JPEG image is required."
+        }
+      },
+      "discriminators": [
+        {
+          "key": "layer_decomposition",
+          "values": [
+            "true"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+          "fetchedAt": "2026-11-26",
+          "quote": "Whether to decompose the image into layers."
+        },
+        {
+          "key": "size",
+          "values": [
+            "1K",
+            "1.5K",
+            "2K",
+            "auto"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+          "fetchedAt": "2026-11-26",
+          "quote": "`size` accepts only `1K`, `1.5K`, `2K`, or `auto` and defaults to `auto`."
+        }
+      ],
+      "unverified": "No paid call covered 5.0 Pro layer decomposition; the page does not say whether resolution / background / watermark are ignored with it."
+    }
+  },
+  "scope": "background transparency and layer_decomposition input constraints are not exercised by this matrix; no claim of complete conditional input coverage.",
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "Image generation model name",
+      "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+      "fetchedAt": "2026-11-08"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "Whether to run content moderation before submitting the image task.",
+      "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+      "fetchedAt": "2026-11-08"
+    },
+    {
+      "name": "prompt",
+      "quote": "Text description for image generation",
+      "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+      "fetchedAt": "2026-11-08"
+    },
+    {
+      "name": "resolution",
+      "quote": "Resolution tier (lowercase accepted).",
+      "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+      "fetchedAt": "2026-11-08"
+    },
+    {
+      "name": "size",
+      "quote": "A tier keyword, aspect ratio, `auto`, or **exact pixel dimensions**.",
+      "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+      "fetchedAt": "2026-11-08"
+    },
+    {
+      "name": "background",
+      "quote": "Output background mode:",
+      "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+      "fetchedAt": "2026-11-08"
+    },
+    {
+      "name": "layer_decomposition",
+      "quote": "Whether to decompose the image into layers.",
+      "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+      "fetchedAt": "2026-11-08"
+    },
+    {
+      "name": "optimize_prompt_options",
+      "quote": "Prompt optimization mode:",
+      "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+      "fetchedAt": "2026-11-08"
+    },
+    {
+      "name": "n",
+      "quote": "Number of images to generate.",
+      "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+      "fetchedAt": "2026-11-08"
+    },
+    {
+      "name": "image_urls",
+      "quote": "Reference image URL list for single / multi-reference image-to-image, **up to 10**",
+      "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+      "fetchedAt": "2026-11-08"
+    },
+    {
+      "name": "output_format",
+      "quote": "Output image format",
+      "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+      "fetchedAt": "2026-11-08"
+    },
+    {
+      "name": "watermark",
+      "quote": "Whether to add an \"AI generated\" watermark at the bottom-right",
+      "source": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation",
+      "fetchedAt": "2026-11-08"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "name": "Agent 面板写侧命令失败的结构化投影（保留本地化原因、诊断串与问题身份）",
+  "subject": "agent-panel.action-failure-projection",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "value-object",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/ai/v4/useAgentPanelV4Actions.ts",
+    "symbol": "projectActionFailure"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/ai/v4/useAgentPanelV4Actions.ts",
+      "symbol": "projectActionFailure"
+    },
+    {
+      "path": "src/workbench/ai/lane/laneClient.ts",
+      "symbol": "createLaneClient"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/ai/ProjectAgentResidentShell.errorBar.test.tsx",
+  "allowed_consumers": [
+    "src/workbench/ai/ProjectAgentResidentShell.tsx"
+  ],
+  "since": "2026-12-13",
+  "notes": "合同 docs/fixes/2026-12-13-agent-ipc-models-and-error-masking.root-cause.json：useAgentPanelV4Actions 捕获 LaneCommandFailure 或普通错误时统一由 projectActionFailure 产出结构化 { localizedReason, raw, identity }，与 ProjectAgentResidentShell 顶部 V4ErrorBar 及带 projectId 的反馈入口衔接，避免本地化中文被 describeSurfaceFailure 洗成 generation.unknown / 生成失败。 自动重开失败时，客户端把原诊断串连同错误码交给同一投影。"
+}

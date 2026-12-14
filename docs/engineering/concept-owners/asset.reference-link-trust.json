@@ -1,0 +1,27 @@
+{
+  "name": "这次参考素材发服务商的临时链接，还是用本机文件上传换新链接",
+  "subject": "asset.reference-link-trust",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/catalog/assetLocalization.ts",
+    "symbol": "localizeAssetsForVendor"
+  },
+  "write_api": [
+    {
+      "path": "electron/catalog/assetLocalization.ts",
+      "symbol": "localizeAssetsForVendor"
+    },
+    {
+      "path": "electron/catalog/assetLocalization.ts",
+      "symbol": "referenceNeedsUpload"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-11-01",
+  "notes": "#1586 RW-2：当次探测和该媒体的可用通道决定是否交付原链。明确失效走上传；匿名探测被拒且有非匿名通道时走该通道。做片返工和首次发送使用同一判据。"
+}

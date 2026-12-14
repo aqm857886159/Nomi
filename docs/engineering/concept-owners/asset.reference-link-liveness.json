@@ -1,0 +1,23 @@
+{
+  "name": "当前参考链接的匿名媒体探测结果",
+  "subject": "asset.reference-link-liveness",
+  "lifecycle": "provider-observation",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/assets/providerMediaFetch.ts",
+    "symbol": "probeProviderLink"
+  },
+  "write_api": [
+    {
+      "path": "electron/assets/providerMediaFetch.ts",
+      "symbol": "probeProviderLink"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-11-01",
+  "notes": "GET + Range 经 hardenedFetch；报告媒体、明确失效、匿名请求被拒或结果未知。拒绝探测的事实只短时缓存，与实际请求的上传通道及设置无关。"
+}

@@ -1,0 +1,2449 @@
+{
+  "schema_version": 3,
+  "id": "2026-11-28-task-center-durable-apimart-v2",
+  "change_kind": "corrective",
+  "problem_type": "任务中心仅读纯内存队列导致关窗与切项目失忆，且轮询、结算、样片过期与发单估价未直连供应商原生全字段契约",
+  "symptom": "关闭软件重开或切换项目后再打开任务中心，面板历史与结算积分全部丢失；存在远端在途任务的节点重开项目后停留在待找回状态不自动续查；生成轮询缺少服务端真实进度百分比、真实扣费积分、远端链接精确过期时间及两字母语言码，发单前估价未优先读取官方 APIMart 账户折后真实价格。",
+  "direct_cause": "1) taskCenterEntries.ts 仅读取会话级内存 generationQueueStore.entries，未与持久化 node.runs[] 合流去重，也未按当前 projectId 过滤内存队列；2) ProductionCanvasLandingHost.tsx 打开项目时仅调用 synchronizeCanvasOpenRuns 标记可找回，未对具备远端 taskId 的 recoverable 节点触发后台只读续查；3) apimartVendor.ts / apimartAudios.ts / apimartTexts.ts 与 taskResultReading.ts 未映射 progress / credits_cost / cost / actual_time / estimated_time / expires_at 及两字母 language=zh|en，终态缺账单时未按需补查 /v1/logs/requests/{id}，vendorPricePreview.ts 仅读公开标价未查询带鉴权缓存的 /v1/pricing/model。",
+  "class_root": "已提交生成任务的生命周期与结算事实缺少以持久化 node.runs[] 为单一正本向任务中心合流投影并自动后台续查的共享边界，且上游供应商原生遥测、账单结算、远端过期时间与账户折后估价未在统一传输/结果归一核内建模。",
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-28",
+  "invariant_owner_layer": {
+    "layer": "src/workbench/taskCenter/taskCenterEntries.ts",
+    "tests": [
+      "src/workbench/taskCenter/taskCenterEntries.test.ts",
+      "src/workbench/taskCenter/taskCenterOldUser.upgrade.test.ts",
+      "electron/tasks/apimartNativeTaskFields.test.ts",
+      "electron/ai/onboarding/vendorPricePreview.test.ts"
+    ]
+  },
+  "affected_population": [
+    "关闭 Nomi 重开或在多个项目之间切换后查看任务中心运行历史与扣费记录的所有桌面端创作者",
+    "使用 APIMart 官方接口发起图片、视频、样片与音频异步生成并依赖真实进度、账户折后估价、失败 0 积分退款账单及样片精确过期提示的用户"
+  ],
+  "scope_paths": [
+    "electron/ai/onboarding/vendorPricePreview.ts",
+    "electron/catalog/apimartAudios.ts",
+    "electron/catalog/apimartTexts.ts",
+    "electron/catalog/apimartVendor.ts",
+    "electron/catalog/builtinVendorSeeds.ts",
+    "electron/catalog/profileHttpRequest.ts",
+    "electron/productionRun/productionGenerationSubmission.ts",
+    "electron/runtime.ts",
+    "electron/tasks/responseParsing.ts",
+    "electron/tasks/taskResultReading.ts",
+    "electron/vendor/cost.ts",
+    "src/workbench/generationCanvas/model/sampleFacts.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+    "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+    "src/workbench/production/ProductionCanvasLandingHost.tsx",
+    "src/workbench/taskCenter/TaskCenterButton.tsx",
+    "src/workbench/taskCenter/TaskCenterPanel.tsx",
+    "src/workbench/taskCenter/TaskCenterRow.tsx",
+    "src/workbench/taskCenter/taskCenterEntries.ts",
+    "src/workbench/taskCenter/taskCenterHelpers.ts",
+    "src/workbench/taskCenter/taskCenterProjection.ts"
+  ],
+  "entry_points": [
+    "src/workbench/taskCenter/taskCenterEntries.ts#buildTaskCenterView（任务中心内存波次队列与持久化 node.runs[] 合流投影唯一入口）",
+    "src/workbench/production/ProductionCanvasLandingHost.tsx#ProductionCanvasLandingHost（打开项目同步运行态后自动触发 resumeRecoverableProjectTasks 后台单飞续查）",
+    "electron/tasks/taskResultReading.ts#readTaskResponse & electron/vendor/cost.ts#readApimartRequestLogSettlement（上游原生进度、积分账单、远端过期时间归一与终态按需日志补查）",
+    "electron/ai/onboarding/vendorPricePreview.ts#readVendorPricePreview（官方源站带鉴权与内存单飞缓存的 /v1/pricing/model 折后真价预览，平滑回退公开标价）"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/tasks/get-task-status",
+      "checked_at": "2026-11-28",
+      "purpose": "核实 GET /v1/tasks/{task_id}?language=zh|en 仅接受两字母语言码，以及 data.progress、cost、credits_cost、actual_time、estimated_time 与 result.*.expires_at 字段契约"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/logs/get-request-logs",
+      "checked_at": "2026-11-28",
+      "purpose": "核实 GET /v1/logs/requests/{id} 支持传入异步 task_id 查询 consume/error 结算日志，失败退款后 cost_credits 为 0 且零余额可查"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/pricing/get-model-pricing",
+      "checked_at": "2026-11-28",
+      "purpose": "核实 GET /v1/pricing/model 支持 Bearer 鉴权按账户等级返回折后 total_usd（积分 = total_usd * 10）及 60 rpm 限流约束"
+    }
+  ],
+  "invariants": [
+    "任务中心对未发网 queued 条目继续提供免费取消，对所有已发网生成运行统一以当前项目持久化的 node.runs[] 为正本合流去重，关窗重开或切项目后完整保留历史、实扣积分与样片剩余有效期。",
+    "打开项目发现节点处于 recoverable 且具备真实远端 taskId（排除 submission-unknown 与 needs_reconcile）时，自动经单飞 recoverNodeResult 只读轮询续查，零新增 POST 提交、零重传参考图。",
+    "APIMart 任务查询只附带两字母 language=zh|en；终态统一持久化 settledCredits 与 remoteExpiresAt（缺 credits_cost 时官方源站最多按需补查一次 /v1/logs/requests/{id}，404 静默忽略）；样片过期判定优先采用真实 remoteExpiresAt。",
+    "发单前估价仅在官方受信 APIMart 源站且已启用 safeStorage 加密 Key 时查询 /v1/pricing/model（按 key 指纹 + origin + 规范化参数做 5 分钟单飞缓存），未配 Key、瞬断或自定义中转地址一律回退公开标价且绝不向非官方源站发送凭据。"
+  ],
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "readPublicPriceListing"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "readVendorPricePreview"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "readPublicPriceListing"
+    },
+    {
+      "kind": "read",
+      "path": "electron/audio/synchronousAudioResponse.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/audioTaskRunner.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "symbol": "ExpectedMediaKind"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "symbol": "readTaskResponse"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "ProfileRequestBody"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "buildProfileHttpRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "readProviderStatusWord"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "ProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "SubmissionReconciliationRequiredError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationRunObservation.ts",
+      "symbol": "createProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationDomain.ts",
+      "symbol": "createProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationOutputMaterializer.ts",
+      "symbol": "buildProfileHttpRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationOutputMaterializer.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationSingleShot.ts",
+      "symbol": "SubmissionReceiptUnknownError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/agnesImages.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/agnesVendor.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/agnesVideos.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/antigravityCatalog.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/antigravityCreatePreflight.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartAudios.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartAudios.ts",
+      "symbol": "ApimartAudioModel"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartImages.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartImages.ts",
+      "symbol": "APIMART_CREATE_TASK_ID_PATH"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartImages.ts",
+      "symbol": "APIMART_IMAGE_QUERY_OP"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartImages.ts",
+      "symbol": "APIMART_STATUS_MAPPING"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartModelHealth.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartModelHealth.ts",
+      "symbol": "APIMART_AUDIO_MODELS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartTexts.ts",
+      "symbol": "ApimartTextEvidence"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartTexts.ts",
+      "symbol": "ApimartTextModel"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartTexts.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartTexts.ts",
+      "symbol": "APIMART_CREATE_TASK_ID_PATH"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartTexts.ts",
+      "symbol": "ApimartTextMapping"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartTexts.ts",
+      "symbol": "APIMART_STATUS_MAPPING"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartVendor.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartVideos.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartVideos.ts",
+      "symbol": "APIMART_CREATE_TASK_ID_PATH"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartVideos.ts",
+      "symbol": "APIMART_VIDEO_QUERY_OP"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartVideos.ts",
+      "symbol": "APIMART_STATUS_MAPPING"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/assetIngestionRegistry.ts",
+      "symbol": "APIMART_VENDOR_SEED"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/assetLocalization.ts",
+      "symbol": "APIMART_VENDOR_SEED"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/builtinOwnedFields.ts",
+      "symbol": "BUILTIN_VENDOR_SEEDS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/builtinVendorSeeds.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/builtinVendorSeeds.ts",
+      "symbol": "CredentialMode"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/builtinVendorSeeds.ts",
+      "symbol": "ProbeDeclaration"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/builtinVendorSeeds.ts",
+      "symbol": "KeyValidationStrategy"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/builtinVendorSeeds.ts",
+      "symbol": "VendorSeed"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/builtinVendorSeeds.ts",
+      "symbol": "APIMART_VENDOR_SEED"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/builtinVendorSeeds.ts",
+      "symbol": "BUILTIN_VENDOR_SEEDS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/catalogCommit.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/catalogStore.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/codexImages.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/comfyuiLocal.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/comfyuiWorkflowImport.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/credentialProbePolicy.ts",
+      "symbol": "VendorSeed"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "readTaskResponse"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/declaredProviderRegistration.ts",
+      "symbol": "VendorSeed"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/dreaminaImages.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/dreaminaVideos.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/elevenlabs.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/falOfficial.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/higgsfieldModels.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/higgsfieldVendor.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/imageRouteFallback.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieGeminiOmni11.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieGptImage2.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieHappyhorse.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieImages2026.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieKling.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieMiniMaxH3.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieNanoBanana.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieSeedance.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieSeedance25.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieSeedream.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieSunoAudio.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/kieWan30.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/legacyMappingMigration.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/localSpeech.ts",
+      "symbol": "VendorSeed"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/localSpeech.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/meshyOfficial.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/minimaxOfficial.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/modelscopeImages.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/modelscopeVendor.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/multipartOperation.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/nativeWireProfiles.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/newapiTransport.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/processOperation.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/profileHttpRequest.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/profileHttpRequest.ts",
+      "symbol": "ProfileRequestBody"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/profileHttpRequest.ts",
+      "symbol": "ProfileRequestProvenanceError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/profileHttpRequest.ts",
+      "symbol": "ProfileTransport"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/runninghub3d.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/runninghubImages.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/runninghubVideos.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/runwayImage.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/runwayOfficial.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/runwayShared.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "APIMART_TEXT_MODELS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "APIMART_AUDIO_MODELS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "APIMART_TEXT_MAPPINGS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "APIMART_VENDOR_SEED"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "VendorSeed"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "BUILTIN_VENDOR_SEEDS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/transportDelivery.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/types.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/volcengineAudios.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/volcengineImages.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/volcengineVideos.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/events/vendorCallTrace.ts",
+      "symbol": "ProviderCostActual"
+    },
+    {
+      "kind": "read",
+      "path": "electron/feedback/feedbackCatalog.ts",
+      "symbol": "BUILTIN_VENDOR_SEEDS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/localRuntime/localTextVendorSeed.ts",
+      "symbol": "VendorSeed"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/generationSubmission.ts",
+      "symbol": "SubmissionReceiptUnknownError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "ProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "GenerationMaterializationUnsupportedError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "GenerationOutputRetrievalFailedError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/paidSubmissionReceipt.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/paidSubmissionReceipt.ts",
+      "symbol": "readTaskResponse"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationMaterialization.ts",
+      "symbol": "GenerationMaterializationError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationSubmissionStartInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "ProductionGenerationSubmissionDependencies"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationSubmissionResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationSubmissionDispatchInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "SubmissionReconciliationRequiredError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationSubmissionPollResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationSubmissionMaterializeResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationMaterializationError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationMaterializationUnsupportedError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationOutputRetrievalFailedError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "createProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotGenerationObserver.ts",
+      "symbol": "ProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotGenerationObserver.ts",
+      "symbol": "GenerationSubmissionStartInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotGenerationObserver.ts",
+      "symbol": "GenerationSubmissionMaterializeResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotGenerationObserver.ts",
+      "symbol": "GenerationSubmissionPollResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotProductionStart.ts",
+      "symbol": "ProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotProductionStart.ts",
+      "symbol": "GenerationSubmissionResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "SubmissionReconciliationRequiredError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "SubmissionReceiptUnknownError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/providerAdapter/builtinOpenAiCompatibleDraft.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/providerAdapter/types.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/providerAdapter/validator.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/runtime.ts",
+      "symbol": "TaskTelemetryFields"
+    },
+    {
+      "kind": "read",
+      "path": "electron/runtime.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/runtime.ts",
+      "symbol": "ProviderCostActual"
+    },
+    {
+      "kind": "read",
+      "path": "electron/runtime.ts",
+      "symbol": "readTaskResponse"
+    },
+    {
+      "kind": "read",
+      "path": "electron/runtime.ts",
+      "symbol": "readApimartRequestLogSettlement"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/acceptedTaskResult.ts",
+      "symbol": "readTaskResponse"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/responseParsing.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskResultQuery.ts",
+      "symbol": "readTaskResponse"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskResultReading.ts",
+      "symbol": "TaskTelemetryFields"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskResultReading.ts",
+      "symbol": "ResultReadRule"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskResultReading.ts",
+      "symbol": "ExpectedMediaKind"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskResultReading.ts",
+      "symbol": "TaskResponseReading"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskResultReading.ts",
+      "symbol": "readTaskTelemetry"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskResultReading.ts",
+      "symbol": "findResultUrlByGenericRule"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskResultReading.ts",
+      "symbol": "readTaskResponse"
+    },
+    {
+      "kind": "read",
+      "path": "electron/vendor/cost.ts",
+      "symbol": "ProviderCostActual"
+    },
+    {
+      "kind": "read",
+      "path": "electron/vendor/provenance.ts",
+      "symbol": "ProviderCostActual"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/catalogLiveness/states/01-listing.tsx",
+      "symbol": "APIMART_TEXT_MODELS"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/processFeedback/processFeedbackLabKit.tsx",
+      "symbol": "TaskRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/ShellTopBar.tsx",
+      "symbol": "TaskCenterButton"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/WorkflowSidebar.tsx",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "GenerationApprovalGuards"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "GenerationConfirmationGuards"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "DeferredNodeMaterialization"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/adapters/modelOptionsAdapter.ts",
+      "symbol": "resolveTaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "GenerationConfirmationGuards"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "SampleFacts"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "SampleFinalRun"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "SampleRowFacts"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "SampleFinalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "SampleExpiry"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "SAMPLE_EXPIRY_WARNING_MS"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+      "symbol": "readStringArray"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "symbol": "SampleRowFacts"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "symbol": "SampleExpiry"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "symbol": "SampleFacts"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/audioActions.ts",
+      "symbol": "CatalogTaskRunOptions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/audioActions.ts",
+      "symbol": "GenerationNodeResults"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "readStringArray"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "CatalogTaskActionOptions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "resolveTaskArchetype"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "resolveTaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "CatalogTaskRunOptions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "resolvePollIntervalMs"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "resolvePollBudget"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "GenerationNodeResults"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "resolveExecutableNodeFromCatalog"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "CatalogTaskActionOptions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "resolveTaskArchetype"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "symbol": "TaskSettlementMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "symbol": "GenerationNodeResults"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationNodeExecutor.ts",
+      "symbol": "CatalogTaskActionOptions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationNodeExecutor.ts",
+      "symbol": "GenerationNodeResults"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "classifyGenerationError"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "GenerationApprovalGuards"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "SampleFinalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "RunGenerationNodeOptions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "canRunGenerationNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "generationNodeInputsReady"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "resolveTaskArchetype"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "readTaskSettlementErrorMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "RunGenerationNodesBatchOptions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "DeferredNodeMaterialization"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "GenerationConfirmationGuards"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunWaves.ts",
+      "symbol": "RunGenerationNodesBatchOptions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/imageActions.ts",
+      "symbol": "CatalogTaskRunOptions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/imageActions.ts",
+      "symbol": "buildCatalogTaskRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/imageActions.ts",
+      "symbol": "GenerationNodeResults"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/landTaskResults.ts",
+      "symbol": "GenerationNodeResults"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/model3dActions.ts",
+      "symbol": "CatalogTaskRunOptions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/model3dActions.ts",
+      "symbol": "GenerationNodeResults"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/promptRequirement.ts",
+      "symbol": "resolveTaskArchetype"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "resolveTaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "readTaskSettlementErrorMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/textActions.ts",
+      "symbol": "CatalogTaskRunOptions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/textActions.ts",
+      "symbol": "GenerationNodeResults"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/videoActions.ts",
+      "symbol": "CatalogTaskRunOptions"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/videoActions.ts",
+      "symbol": "buildCatalogTaskRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/videoActions.ts",
+      "symbol": "GenerationNodeResults"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "symbol": "SampleFacts"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/useSendCost.ts",
+      "symbol": "SampleFacts"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "ProductionCanvasLandingHost"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/observability/classifyError.ts",
+      "symbol": "GenerationErrorReport"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/production/productionRunView.ts",
+      "symbol": "TaskCenterGroup"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/exportJobTaskAction.ts",
+      "symbol": "ExportJobTaskCenterProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/exportJobTaskCenter.ts",
+      "symbol": "ExportJobTaskCenterProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/productionRunTaskCenter.ts",
+      "symbol": "TaskCenterGroup"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/productionRunTaskCenter.ts",
+      "symbol": "ProductionRunTaskCenterProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/retryFailedRows.ts",
+      "symbol": "SampleFinalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/retryFailedRows.ts",
+      "symbol": "TaskCenterProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "resolveTaskButtonTone"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "TaskCenterPanel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "GenerationTaskCenterProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "TaskCenterRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "TaskCenterSummary"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "TaskCancelKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "TaskCenterGroup"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "TaskCenterProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "SampleExpiry"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "TaskCenterView"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "resolveRunningCancelKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "TASK_CENTER_GROUPS"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "TaskCenterProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "TaskCenterGroup"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "TaskCenterRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "TaskRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "TASK_CENTER_GROUPS"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "buildTaskCenterView"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterRow.tsx",
+      "symbol": "sampleExpiry"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterProjection.ts",
+      "symbol": "TASK_CENTER_GROUPS"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterProjection.ts",
+      "symbol": "TaskCenterGroup"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterProjection.ts",
+      "symbol": "TaskCenterOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterProjection.ts",
+      "symbol": "TaskCancelKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterProjection.ts",
+      "symbol": "SampleExpiry"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterProjection.ts",
+      "symbol": "SampleFinalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterProjection.ts",
+      "symbol": "GenerationTaskCenterProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterProjection.ts",
+      "symbol": "ProductionRunTaskCenterProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterProjection.ts",
+      "symbol": "ExportJobTaskCenterProjection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorAccountBalance.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "publicPriceFor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "publicPriceGap"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "buildProfileHttpRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/audio/synchronousAudioResponse.ts",
+      "symbol": "buildProfileHttpRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/audioTaskRunner.ts",
+      "symbol": "buildProfileHttpRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/audioTaskRunner.ts",
+      "symbol": "templateContext"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "symbol": "mediaKindOf"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "symbol": "expectedMediaKind"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "symbol": "requestEchoUrls"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "isBuiltinDirectKeyVendor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "builtinVendorScopeMatches"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "buildProfileHttpRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "profileBodySnapshot"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "transformProfileBodySync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "sendProfileJson"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "expectedMediaKind"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "requestEchoUrls"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotTestUtils.ts",
+      "symbol": "createProductionGenerationSubmission"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDomain.ts",
+      "symbol": "createProductionGenerationSubmission"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationProviderBootstrap.ts",
+      "symbol": "isBuiltinDirectKeyVendor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationProviderBootstrap.ts",
+      "symbol": "builtinVendorScopeMatches"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProgress.ts",
+      "symbol": "formatElapsed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/dispatch.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/apimartTexts.ts",
+      "symbol": "apimartTextPricingApi"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/builtinOwnedFields.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/builtinVendorSeeds.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/builtinVendorSeeds.ts",
+      "symbol": "isLocalSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/catalogCommit.ts",
+      "symbol": "builtinVendorKeyForHostname"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/catalogCommit.ts",
+      "symbol": "buildProfileHttpRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/catalogCommit.ts",
+      "symbol": "buildProfileTaskResult"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/catalogModelAvailability.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/certificationOwnership.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/comfyuiWorkflowBindingNormalize.ts",
+      "symbol": "mediaKindOf"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/credentialProbePolicy.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "expectedMediaKind"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "requestEchoUrls"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/declaredProviderRegistration.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/directKeyCredential.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/multipartOperation.ts",
+      "symbol": "templateContext"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/multipartOperation.ts",
+      "symbol": "buildProfileHttpRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/outboundVendor.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/outboundVendor.ts",
+      "symbol": "isLocalSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/profileHttpRequest.ts",
+      "symbol": "templateContext"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/profileHttpRequest.ts",
+      "symbol": "buildProfileHttpRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/vendorFieldLossRepair.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/feedback/feedbackCatalog.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/localRuntime/localAiExternalProbe.ts",
+      "symbol": "uniqueStrings"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/paidSubmissionReceipt.ts",
+      "symbol": "expectedMediaKind"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "addressedGenerationAttempt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "templateContext"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "buildProfileHttpRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "transformProfileBody"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "sendProfileJson"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "expectedMediaKind"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "requestEchoUrls"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "extractProviderCostActual"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "validateProfileRequestBeforeSpend"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "buildProfileTaskResult"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "sendNoMappingImageFallback"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/acceptedTaskResult.ts",
+      "symbol": "buildProfileTaskResult"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/acceptedTaskResult.ts",
+      "symbol": "expectedMediaKind"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskResultQuery.ts",
+      "symbol": "buildProfileTaskResult"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskResultQuery.ts",
+      "symbol": "expectedMediaKind"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskResultQuery.ts",
+      "symbol": "extractProviderCostActual"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskResultReading.ts",
+      "symbol": "mediaKindOf"
+    },
+    {
+      "kind": "write",
+      "path": "electron/telemetry/agentToolFailureTelemetry.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/telemetry/agentToolFailureTelemetry.ts",
+      "symbol": "isLocalSeed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/vendor/cost.ts",
+      "symbol": "builtinVendorSeed"
+    },
+    {
+      "kind": "write",
+      "path": "src/config/modelCatalogMeta.ts",
+      "symbol": "asFiniteNumber"
+    },
+    {
+      "kind": "write",
+      "path": "src/config/modelCatalogMeta.ts",
+      "symbol": "asTrimmedString"
+    },
+    {
+      "kind": "write",
+      "path": "src/devlab/designLab/processFeedback/processFeedbackLabKit.tsx",
+      "symbol": "buildTaskCenterView"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/browser/prompt/browserPromptExtraction.ts",
+      "symbol": "asTrimmedString"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/browser/prompt/browserPromptExtractionRunner.ts",
+      "symbol": "classifyGenerationError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/lane/laneCommandFailure.ts",
+      "symbol": "classifyGenerationError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "classifyGenerationError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "landObservedCanvasRun"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/productionHandOverShotsOp.ts",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/productionHandOverShotsOp.ts",
+      "symbol": "selectedVendor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "regenerateNodeInPlace"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "symbol": "recoverNodeResult"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "selectedVendor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "classifyGenerationError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "isSampleFinalResult"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "sampleFactsOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "failedSampleFinalOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "sampleFinalRunOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "sampleRowOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "sampleByTaskId"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "sampleExpiry"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "symbol": "sampleRowOwnsProgress"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/composerRun.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "reopenRecoverableNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "recoverNodeResult"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "dismissRecoverableNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeGeneratingOverlay.tsx",
+      "symbol": "sampleRowOwnsProgress"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "symbol": "canRunGenerationNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "symbol": "unmetReferenceDependencyForNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "symbol": "classifyGenerationError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/nodeRecoveryNotice.ts",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/nodeRecoveryNotice.ts",
+      "symbol": "selectedVendor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "symbol": "sampleRowOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "symbol": "sampleExpiry"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "symbol": "classifyGenerationError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts",
+      "symbol": "classifyGenerationError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/versionCards/nodeVersionEntries.ts",
+      "symbol": "isSampleFinalResult"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/audioActions.ts",
+      "symbol": "runCatalogGenerationTask"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "isSlowLaneBackend"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "uniqueStrings"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "asTrimmedString"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "selectedVendor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "asFiniteNumber"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "nextPollDelayMs"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "isRateLimitedPollError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "buildCatalogTaskRequest"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "normalizeCatalogTaskResults"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "asTrimmedString"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "selectedVendor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "symbol": "asTrimmedString"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "symbol": "asFiniteNumber"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "sampleByTaskId"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "dispatchedAttempt"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "sampleFinalExecutionNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "classifyGenerationError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "runGenerationNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "failedSampleFinalOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "finalsMadeFrom"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "generationNodeInputsReady"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "unmetReferenceDependencyForNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunWaves.ts",
+      "symbol": "runGenerationNodesBatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/imageActions.ts",
+      "symbol": "runCatalogGenerationTask"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/landTaskResults.ts",
+      "symbol": "normalizeCatalogTaskResults"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/model3dActions.ts",
+      "symbol": "runCatalogGenerationTask"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "asTrimmedString"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "selectedVendor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "recoverNodeResult"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "selectedVendor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/textActions.ts",
+      "symbol": "runCatalogGenerationTask"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/textActions.ts",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/textActions.ts",
+      "symbol": "selectedVendor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/videoActions.ts",
+      "symbol": "runCatalogGenerationTask"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "symbol": "buildCatalogTaskRequest"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "failedSampleFinalOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/observability/generationFeedback.ts",
+      "symbol": "classifyGenerationError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/handOverPrecheck.ts",
+      "symbol": "selectedVendor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/handOverPrecheck.ts",
+      "symbol": "selectedModelKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/handOverPrecheck.ts",
+      "symbol": "generationNodeInputsReady"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/handOverPrecheck.ts",
+      "symbol": "unmetReferenceDependencyForNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "symbol": "resumeRecoverableProjectTasks"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/useProductionStatus.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/retryFailedRows.ts",
+      "symbol": "sampleByTaskId"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/retryFailedRows.ts",
+      "symbol": "sampleFinalExecutionNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/retryFailedRows.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "summarizeTaskCenterGeneration"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "summarizeTaskCenterRows"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "pendingTaskCount"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "finalsMadeFrom"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "sampleFinalRetryOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "sampleFactsOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/taskCenterHelpers.ts",
+      "symbol": "sampleExpiry"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "classifyGenerationError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "summarizeTaskCenterRows"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "pendingTaskCount"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "buildTaskCenterView"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "summarizeTaskCenterRows"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "recoverNodeResult"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterRow.tsx",
+      "symbol": "formatElapsed"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelinePanel.tsx",
+      "symbol": "regenerateNodeInPlace"
+    }
+  ],
+  "door_reduction": {
+    "before": 447,
+    "after": 447,
+    "why_not": "各读写门分别对应主进程供应商目录声明、HTTP 模板装配、任务响应解析、成本与折后价查询、画布节点运行控制器、单飞恢复通道及任务中心投影层，职责正交；本次在既有共享边界内原地收敛，未新增平行入口或双轨分支。"
+  },
+  "generality_proof": "所有 APIMart 图像、视频、样片与音乐异步查询均走 buildProfileHttpRequest 注入两字母 uiLanguage 并经 readTaskTelemetry + buildProfileTaskResult 统一归一原生遥测与日志补查；所有画布生成节点与重开恢复路径统一写入 node.runs[] 并由 buildTaskCenterView 合流投影，从源头消除内存失忆与手工翻画布找回。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "buildTaskCenterView",
+      "responsibility": "唯一负责将当前项目的内存排队条目与持久化画布 node.runs[] 去重合流为任务中心视图，统一计算进行中真进度、实扣/退回积分与样片有效期。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "resumeRecoverableProjectTasks",
+      "responsibility": "在项目打开同步后自动扫描具备有效远端 taskId 的可找回节点，复用单飞 recoverNodeResult 后台安全续查收菜或落失败账单。"
+    },
+    {
+      "path": "electron/tasks/taskResultReading.ts",
+      "symbol": "readTaskTelemetry",
+      "responsibility": "跨供应商通用地从上游查询载荷提取并校验 progressPercent(0..100)、settledCredits、settledUsd、actualDurationSec、estimatedDurationSec 与毫秒级 remoteExpiresAt。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "readVendorPricePreview",
+      "responsibility": "在受信官方 APIMart 源站与有效加密凭据下通过单飞缓存读取 /v1/pricing/model 账户折后价，其余场景零泄露回退公开标价。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "entry_point": "buildTaskCenterView",
+      "disposition": "enforced",
+      "evidence": "按当前 projectId 过滤内存队列并与持久化 canvasNodes[].runs[] 按 runId/taskId 去重合流，跳过内部 productionRun 镜像记录避免双行。"
+    },
+    {
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "entry_point": "ProductionCanvasLandingHost",
+      "disposition": "enforced",
+      "evidence": "subscribeProjectOpened 在 synchronizeCanvasOpenRuns 完成后自动异步触发 resumeRecoverableProjectTasks(projectId)。"
+    },
+    {
+      "path": "electron/runtime.ts",
+      "entry_point": "buildProfileTaskResult",
+      "disposition": "enforced",
+      "evidence": "主进程查询与终态收口统一合入 readTaskTelemetry，并在官方 APIMart 异步终态缺少 credits_cost 时按需调用 readApimartRequestLogSettlement。"
+    },
+    {
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "entry_point": "createProductionGenerationSubmissionService",
+      "disposition": "enforced",
+      "evidence": "pending 轮询返回实时 observation.raw 使渲染层收到最新 progressPercent，而不额外增加磁盘账本写放大。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "entry_point": "readVendorPricePreview",
+      "disposition": "enforced",
+      "evidence": "经 authorizeSubmitDestination 与 decryptApiKeyRecord 校验后请求 /v1/pricing/model 并走 5 分钟单飞缓存，失败或中转源站平滑回退公开标价。"
+    },
+    {
+      "path": "src/workbench/taskCenter/taskCenterProjection.ts",
+      "entry_point": "projectExportTaskCenterEntries",
+      "disposition": "not-affected",
+      "evidence": "本地 MP4 导出任务为当次渲染进程 FFmpeg 流水线，不涉及远端异步生成 taskId 跨重启收菜或供应商积分结算。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "只要生成任务依赖会话级内存队列展示历史或需要人工点击节点找回，每次关闭重开软件、切换项目或使用账户折后价与异步长耗时模型时都会复现失忆、进度停滞与账单失真。",
+    "same_class_scan": [
+      "git grep 全仓扫描 generationQueueStore、projectTaskCenterEntries 与 buildTaskCenterView，核实任务中心全部读写入口。",
+      "git grep 全仓扫描 APIMART_IMAGE_QUERY_OP、APIMART_VIDEO_QUERY_OP、APIMART_MUSIC_QUERY_OP、APIMART_SHARED_QUERY_OP 与 v1/tasks/，覆盖图像、视频、音乐及文本模型轮询。",
+      "git grep 全仓扫描 sampleExpiry 与 NodeSampleRow，核实节点下方样片条、出高清重试守卫与任务中心行共享同一远端过期优先逻辑。",
+      "git grep 全仓扫描 readVendorPricePreview 与 publicPrices，核实设置页与发送按钮约价共用同一估价入口且严守中转站不发 Key 边界。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/taskCenter/taskCenterEntries.ts",
+    "invariant": "任务中心视图与画布持久化 node.runs[] 共用单一合流投影核，打开项目恢复与手动找回共用单飞 recoverNodeResult，APIMart 全字段遥测与折后估价共用主进程唯一解析与源站门卫。",
+    "failure_mode": "未知提交状态（submission-unknown / needs_reconcile）绝不自动重发；非官方或未加密凭据源站绝不发送 Authorization 头并自动回退公开标价；缺失上游可选字段时返回 undefined 不伪造 0。",
+    "exception_policy": "none",
+    "strategy": "通过共享核心（buildTaskCenterView + resumeRecoverableProjectTasks + readTaskTelemetry + readVendorPricePreview）在源头统一状态正本与协议解析，同提交移除仅读内存队列与假定固定 TTL 的分叉行为。",
+    "artifacts": [
+      "src/workbench/taskCenter/taskCenterEntries.ts",
+      "src/workbench/taskCenter/taskCenterProjection.ts",
+      "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "electron/tasks/taskResultReading.ts",
+      "electron/vendor/cost.ts",
+      "electron/ai/onboarding/vendorPricePreview.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/tasks/apimartNativeTaskFields.test.ts",
+    "electron/ai/onboarding/vendorPricePreview.test.ts",
+    "electron/tasks/pollDoesNotReuploadReferences.test.ts",
+    "electron/capabilityCore/apimartGenerationProvider.test.ts",
+    "src/workbench/generationCanvas/model/sampleFacts.test.ts",
+    "src/workbench/taskCenter/taskCenterEntries.test.ts",
+    "src/workbench/taskCenter/taskCenterOldUser.upgrade.test.ts",
+    "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/tasks/apimartNativeTaskFields.test.ts",
+    "electron/ai/onboarding/vendorPricePreview.test.ts",
+    "src/workbench/taskCenter/taskCenterEntries.test.ts",
+    "src/workbench/taskCenter/taskCenterOldUser.upgrade.test.ts",
+    "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/taskCenter/taskCenterEntries.ts",
+      "src/workbench/generationCanvas/model/sampleFacts.ts"
+    ],
+    "rationale": "同提交移除了 taskCenterEntries.ts 仅从会话内存队列投影已发网任务导致切项目/重开失忆的旧路径，以及 sampleFacts.ts 在存在真实 remoteExpiresAt 时仍盲算固定 ttlHours 的旧路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "本次对接的是 APIMart 官方 HTTP REST 接口原生字段与 Nomi 自有持久化投影核，未引入或升级任何第三方 npm 依赖。",
+    "exit_criteria": []
+  },
+  "migration": "新增遥测与结算字段（progressPercent、settledCredits、settledUsd、actualDurationSec、estimatedDurationSec、remoteExpiresAt）全部为可选字段；存量老项目（如 v0.24.0-library）的 node.runs[] 无新字段时在任务中心原样展示历史状态与时间、不伪造 0 积分，样片缺 remoteExpiresAt 时平滑回退 createdAt + ttlHours。",
+  "residual_risks": [
+    "真付费最小量抽检与供应商线上真实会员折后账单三方对账不在 CI 跑，归协调会话在专用付费工作树统一验证。"
+  ]
+}

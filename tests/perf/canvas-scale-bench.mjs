@@ -1,0 +1,1018 @@
+#!/usr/bin/env node
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+/**
+ * 画布「东西多了就卡」的规模基准（2026-09-12）。
+ *
+ * 为什么另起一个 harness 而不是往 canvas-performance-benchmark.e2e.mjs 里加：
+ * 那份是**回归门岗**——固定场景、固定 5 次采样、固定预算，改动它会改动 main 的判定口径。
+ * 这份是**规模曲线仪**：同一个手势在 60 / 150 / 300 个图片节点上各量一遍，回答的是
+ * 「成本随 N 怎么长」，输出是一张表不是一个 pass/fail。两者共用同一套夹具与启动器
+ * （tests/ux/fixtures/canvas-performance-fixture.mjs、tests/ux/_launchApp.mjs），
+ * 不复制第二份夹具、第二个启动路径。
+ *
+ * 用法：
+ *   node tests/perf/canvas-scale-bench.mjs --scales I60,I150,I300 --runs 3
+ *   node tests/perf/canvas-scale-bench.mjs --scales I300 --scenarios drag-group-frame-60 --profile
+ *   node tests/perf/canvas-scale-bench.mjs --scales E10,E100,E200 --scenarios select-composer --runs 5
+ *   node tests/perf/canvas-scale-bench.mjs --scales D60 --scenarios far-dense-pan --gpu-mem-mb 512 --dpr 1.25 --runs 5
+ *
+ * 2026-10-31 远看密集（tests/perf/canvas-scale/farDense.mjs）：反馈现场那一屏（60 张真实帧、3 个组、240 条参考线），
+ * 在 20% / 35% / 55% 三档平移、滚轮；除了帧间隔还量缺块率（主进程抓真实合成帧逐张比对，带阳性对照）、
+ * Chromium 自己报的瓦片超限次数、结构读数（屏上每张卡的 DOM、解码像素、<video> 数、合成层数，结构超预算脚本非 0 退出）。
+ * 「Windows 1080p 用户」的替身 = --gpu-mem-mb 512（桌面默认瓦片预算下限）+ --dpr 1.25（窗口按 1920×1040 物理像素折算）。
+ *
+ * 2026-10-15 卡顿场景表：「点一下到界面到位」「长文打字」「时间轴」「后台在忙时操作画布」这几类工作台场景
+ * 也住在这里（tests/perf/canvas-scale/workbenchScenarios.mjs），共用夹具、启动器和帧探针；它们多出一个
+ * responseMs（操作 → 界面到位再过两帧）和主进程往返（mainRoundTripMaxMs）。
+ * 窗口默认挂在屏幕外、不抢焦点（--onscreen 才放回屏幕上）；隔离资料目录、零花费。
+ *
+ * 产物：tests/perf/results/canvas-scale-<label>.json（原始数字）+ stdout 表格。
+ */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { launchNomiApp, closeNomiApp } from '../ux/_launchApp.mjs'
+import { createCanvasPerformanceFixture, CANVAS_PERF_SCALES } from '../ux/fixtures/canvas-performance-fixture.mjs'
+import { findCanvasBlankPoint } from '../ux/_canvasHit.mjs'
+import { AUTO_PAN_SAFE_MARGIN_PX } from '../ux/canvas-perf/gestureGeometry.mjs'
+import { canvasFitViewButton } from '../ux/_shell.mjs'
+import { DOCUMENT_TYPING_SIZES, WORKBENCH_SCENARIOS, prepareWorkbenchLaunch, runWorkbenchScenario } from './canvas-scale/workbenchScenarios.mjs'
+import { FAR_DENSE_LAUNCH_ARGS, FAR_DENSE_LAUNCH_ENV, FAR_DENSE_SAMPLE_KEYS, FAR_DENSE_SCALES, FAR_DENSE_SCENARIOS, countLayers, createFarDenseFixture, farDenseStructureViolations, runFarDensePan, tileOomCounter } from './canvas-scale/farDense.mjs'
+import { IPC_PROBE_MODULE, startDiagnostics } from './canvas-scale/diagnostics.mjs'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+// 屏幕外窗口会被 Windows 判成「被遮挡」而停掉渲染帧：挂屏幕外时同时关掉遮挡判定，量到的帧才是真的。
+const OFFSCREEN_MODULE = path.join(repoRoot, 'tests', 'ux', '_quietWalk.cjs')
+const OFFSCREEN_CHROMIUM_ARGS = ['--disable-features=CalculateNativeWinOcclusion']
+const FIRST_RUN_SEEN = Object.freeze({
+  'nomi:locale:v1': 'zh-CN',
+  'nomi:splash:v1': 'seen',
+  'nomi:journey-tour:v1': 'seen',
+  'nomi:canvas-gesture-hint:v1': 'seen',
+  // E2E 画布桥（window.__nomiCanvasStore）：工作台场景数 store 写入次数、清理新建的卡要用。只挂只读桥，不改产品行为。
+  __nomiE2E: '1',
+})
+
+const args = process.argv.slice(2)
+const argValue = (name, fallback) => {
+  const index = args.indexOf(name)
+  return index >= 0 && args[index + 1] ? args[index + 1] : fallback
+}
+const hasArg = (name) => args.includes(name)
+
+const SCENARIO_NAMES = [
+  // 同机对照组：同一个手势、同一个窗口，只拖 1 张卡。这台机器上常有 20+ 个工作树在跑活
+  // （实测 load average 一度到 32），绝对毫秒数会随别人的负载漂；**比值**不会。
+  // 所有「随 N 怎么长」的结论都要能在 scenario/control 这个比值上站得住。
+  'drag-nodes-1',
+  'drag-nodes-20',
+  'drag-nodes-60',
+  'drag-nodes-all',
+  'drag-group-frame-60',
+  'marquee-select-all',
+  'wheel-zoom',
+  'pan',
+  'zoom-slider-drag',
+  ...WORKBENCH_SCENARIOS,
+  ...FAR_DENSE_SCENARIOS,
+]
+// 工作台场景、远看密集场景默认不跑（它们要的规模 / 后台负载各不相同，按场景表点名跑）；不带 --scenarios 时仍是原来那一组手势。
+const GESTURE_SCENARIOS = SCENARIO_NAMES.filter((name) => !WORKBENCH_SCENARIOS.includes(name) && !FAR_DENSE_SCENARIOS.includes(name))
+/** 远看密集规模（farDense.mjs）和通用夹具规模共用 --scales。 */
+const ALL_SCALES = { ...CANVAS_PERF_SCALES, ...FAR_DENSE_SCALES }
+
+if (hasArg('--help') || hasArg('-h')) {
+  console.log(`用法：node tests/perf/canvas-scale-bench.mjs [选项]
+  --scales     逗号分隔，默认 I60,I150,I300（可选：${Object.keys(ALL_SCALES).join(' / ')}）
+  --scenarios  逗号分隔，默认全部手势：${GESTURE_SCENARIOS.join(' / ')}
+               工作台场景（点名才跑）：${WORKBENCH_SCENARIOS.join(' / ')}
+               远看密集（点名才跑，配 --scales D60）：${FAR_DENSE_SCENARIOS.join(' / ')}
+  --gpu-mem-mb 把合成器的 GPU 瓦片预算钉成 N MiB（--force-gpu-mem-available-mb；512 = 桌面默认下限，16 = 压测档）
+  --dpr        强制设备像素比，窗口按 1920×1040 物理像素折算（1.25 / 1.5 = Windows 1080p 125% / 150%）。
+               不给时页面是设备像素比 1：启动器的 setViewportSize（Playwright）把页面钉在 1，Retina 也一样
+  --gesture-zoom  适应视图后先滚轮放大到不低于这个缩放再量（0.41 = 刚过整卡线 0.40，同屏整卡最多）；默认只有 select-composer 放大到工作缩放
+  --runs       每个场景采样次数（默认 3，取中位数）
+  --warmup     每个场景先做几次不计的预热（默认 0）
+  --extra-projects  库里另放 N 个小项目（默认 0）
+  --diag-out   诊断腿：第一个计数样本抓 CDP trace、渲染 / 主进程 profile、IPC 计时、store 写、合成层（见 canvas-scale/diagnostics.mjs）
+  --profile    对每个场景另抓一次 CDP CPU profile（JS 自时间前 25 名）
+  --out        指定原始 JSON 文件路径
+  --label      产物文件名后缀（默认 run）
+  --out        原始采样 JSON 的完整输出路径
+  --onscreen   窗口放在屏幕上（默认挂屏幕外、不抢焦点）`)
+  process.exit(0)
+}
+
+
+const scales = argValue('--scales', 'I60,I150,I300').split(',').map((s) => s.trim()).filter(Boolean)
+const scenarios = argValue('--scenarios', GESTURE_SCENARIOS.join(',')).split(',').map((s) => s.trim()).filter(Boolean)
+const onscreen = hasArg('--onscreen')
+const gestureZoom = Number(argValue('--gesture-zoom', 0)) || null
+for (const scale of scales) if (!ALL_SCALES[scale]) throw new Error(`未知规模「${scale}」，可选：${Object.keys(ALL_SCALES).join(' / ')}`)
+// 弱显卡档：Chromium 合成器的瓦片预算（桌面默认 ≥512MB，按屏幕大小放大）钉成 N MiB，装不下的瓦片不画（缺块）。
+const gpuMemMb = argValue('--gpu-mem-mb', '')
+if (gpuMemMb && !/^[1-9]\d*$/.test(gpuMemMb)) throw new Error(`--gpu-mem-mb 要正整数（MiB），收到「${gpuMemMb}」`)
+// 设备像素比：瓦片内存跟物理像素走，所以窗口按「1920×1040 物理像素」折算 CSS 尺寸（Windows 1080p 去掉任务栏的工作区）。
+const forcedDpr = argValue('--dpr', '')
+if (forcedDpr && !/^[1-4](\.\d{1,2})?$/.test(forcedDpr)) throw new Error(`--dpr 要 1–4 之间的数（例如 1.25），收到「${forcedDpr}」`)
+for (const scenario of scenarios) if (!SCENARIO_NAMES.includes(scenario)) throw new Error(`未知场景「${scenario}」，可选：${SCENARIO_NAMES.join(' / ')}`)
+const runs = Math.max(1, Number(argValue('--runs', '3')))
+// 预热：同一个 App 里先做几次不计的手势（JIT、图片解码缓存、懒加载块），再采 runs 次。
+const warmup = Math.max(0, Number(argValue('--warmup', '0')))
+// 库里另放几个小项目（每个 4 张图）：有些开销按「全部项目」算，单项目夹具看不出来。
+const extraProjects = Math.max(0, Number(argValue('--extra-projects', '0')))
+// 诊断腿：第一个计数样本的窗口里抓 trace / profile / IPC / store 写 / 合成层，落到这个目录（数字不进基线）。
+const diagOut = argValue('--diag-out', '')
+const withProfile = hasArg('--profile')
+const label = argValue('--label', 'run')
+const outPath = path.resolve(argValue('--out', path.join(repoRoot, 'tests/perf/results', `canvas-scale-${label}.json`)))
+
+const sleep = (page, ms) => page.waitForTimeout(ms)
+
+/** 圆弧拖动的半径。抓手必须离舞台四边至少这么远，否则拖到边上会触发 React Flow 的自动平移。 */
+const DRAG_RADIUS_PX = 90
+
+/**
+ * 抓手可用区：把手势的整条轨迹连同 React Flow 的自动平移安全边一起留出来。
+ *
+ * 这条是踩出来的：第一版只要求**起手点**在舞台内，于是靠左的卡起手、圆弧往左扫出边界，
+ * 触发自动平移，250 步下来那张卡被拖到几万个画布单位之外——下一次「适应视图」于是贴到
+ * 最小缩放 0.2、视口里只剩 9 张卡，看起来像「画布坏了」，其实是手势自己造的。
+ * 右下角另外扣掉 minimap 与底部停靠那一块。
+ */
+function grabSafeArea(stage) {
+  const edge = AUTO_PAN_SAFE_MARGIN_PX + DRAG_RADIUS_PX + 12
+  return {
+    minX: stage.x + edge,
+    maxX: stage.x + stage.width - Math.max(edge, 250),
+    minY: stage.y + edge,
+    maxY: stage.y + stage.height - Math.max(edge, 210),
+  }
+}
+
+/**
+ * 采样窗口必须和「手势那一段」严格重合。
+ *
+ * 第一版把 CDP 指标读在 runScenario 前后，于是框选、建组、适应视图那几百毫秒
+ * 也被算进了「拖动的 script 时间」——读数虚高且不可比。现在把两次读数绑在
+ * **探针 start/stop 的同一行**：页内 rAF 计时器与主控侧的累计计数器量的是同一段。
+ */
+let activeCdp = null
+let windowMetrics = { before: null, after: null }
+
+// 诊断腿（--diag-out）：只在第一个计数样本的被测窗口里起停，抓 trace / 两个进程的 profile / IPC / store 写 / 合成层。
+let diagPending = null
+let diagStop = null
+
+async function startWindow(page) {
+  if (diagPending) {
+    diagStop = await startDiagnostics({ ...diagPending, page, cdp: activeCdp })
+    diagPending = null
+  }
+  windowMetrics = { before: activeCdp ? await readCdpMetrics(activeCdp) : null, after: null }
+  await page.evaluate(() => window.__nomiScaleProbe.start())
+}
+
+async function stopWindow(page) {
+  const raw = await page.evaluate(() => window.__nomiScaleProbe.stop())
+  windowMetrics.after = activeCdp ? await readCdpMetrics(activeCdp) : null
+  if (diagStop) {
+    const stop = diagStop
+    diagStop = null
+    const summary = await stop()
+    console.log(`    [diag] ${summary.label}：IPC ${summary.ipc?.length ?? '-'} 个频道，store 写 ${summary.storeWrites?.length ?? '-'} 次，合成层 ${summary.layersAfter?.layers ?? '-'}`)
+  }
+  return raw
+}
+
+const quantile = (values, q) => {
+  const sorted = values.filter(Number.isFinite).slice().sort((a, b) => a - b)
+  if (!sorted.length) return null
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))
+  return Math.round(sorted[index] * 10) / 10
+}
+const median = (values) => quantile(values, 0.5)
+
+/**
+ * 页内采样器。刻意比 canvas-performance-benchmark 的探针**轻**：那份每帧都
+ * querySelectorAll('img[src]') 数一遍加载中的图，在 300 节点档上这条自检本身就要
+ * 几毫秒，会把被测对象的帧时抬上去（仪器噪声进读数）。这份每帧只记时间戳；
+ * 「哪些节点被重写」交给 MutationObserver 异步累计，不进 rAF 回调。
+ */
+const PROBE_SOURCE = `(() => {
+  window.__nomiScaleProbe = {
+    start() {
+      const viewport = document.querySelector('.react-flow__viewport')
+      const rec = {
+        t0: performance.now(),
+        lastFrame: performance.now(),
+        frames: 0,
+        gaps: [],
+        longTasks: [],
+        // 每帧被写 style 的「节点包装器」数量：React Flow 给每个节点包一层
+        // .react-flow__node，位移就写在它的 transform 上。一次手势里这个数的
+        // 峰值 = 「这一帧有多少个节点实例的 DOM 被动过」。
+        nodeStyleWrites: 0,
+        touchedNodes: new Set(),
+        perFlushTouched: [],
+        subtreeMutations: 0,
+      }
+      const frame = () => {
+        const now = performance.now()
+        if (rec.frames > 0) rec.gaps.push(now - rec.lastFrame)
+        rec.lastFrame = now
+        rec.frames += 1
+        rec.raf = requestAnimationFrame(frame)
+      }
+      rec.raf = requestAnimationFrame(frame)
+      if (viewport) {
+        rec.mo = new MutationObserver((records) => {
+          const touchedThisFlush = new Set()
+          for (const record of records) {
+            rec.subtreeMutations += 1
+            const target = record.target instanceof Element ? record.target : record.target.parentElement
+            if (!target) continue
+            const node = target.closest('.react-flow__node')
+            if (!node) continue
+            const id = node.getAttribute('data-id') || ''
+            rec.touchedNodes.add(id)
+            touchedThisFlush.add(id)
+            if (record.type === 'attributes' && record.attributeName === 'style' && target === node) {
+              rec.nodeStyleWrites += 1
+            }
+          }
+          if (touchedThisFlush.size) rec.perFlushTouched.push(touchedThisFlush.size)
+        })
+        rec.mo.observe(viewport, { attributes: true, childList: true, subtree: true, characterData: true })
+      }
+      try {
+        rec.po = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) rec.longTasks.push(entry.duration)
+        })
+        rec.po.observe({ entryTypes: ['longtask'] })
+      } catch { /* longtask 不可用时其余指标仍有效 */ }
+      this._record = rec
+      return 'started'
+    },
+    stop() {
+      const rec = this._record
+      if (!rec) return null
+      cancelAnimationFrame(rec.raf)
+      rec.mo?.disconnect()
+      rec.po?.disconnect()
+      this._record = null
+      const elapsedMs = performance.now() - rec.t0
+      return {
+        elapsedMs,
+        frames: rec.frames,
+        gaps: rec.gaps,
+        longTasks: rec.longTasks,
+        nodeStyleWrites: rec.nodeStyleWrites,
+        distinctTouchedNodes: rec.touchedNodes.size,
+        maxTouchedPerFlush: rec.perFlushTouched.length ? Math.max(...rec.perFlushTouched) : 0,
+        medianTouchedPerFlush: rec.perFlushTouched.length
+          ? rec.perFlushTouched.slice().sort((a, b) => a - b)[Math.floor(rec.perFlushTouched.length / 2)]
+          : 0,
+        flushes: rec.perFlushTouched.length,
+        subtreeMutations: rec.subtreeMutations,
+        mountedNodes: document.querySelectorAll('.react-flow__node').length,
+      }
+    },
+  }
+  return 'installed'
+})()`
+
+function summarize(raw) {
+  if (!raw) return null
+  const gaps = raw.gaps.filter((gap) => gap >= 0)
+  return {
+    elapsedMs: Math.round(raw.elapsedMs),
+    frames: raw.frames,
+    fps: Math.round((raw.frames / Math.max(1, raw.elapsedMs)) * 10000) / 10,
+    frameP50Ms: quantile(gaps, 0.5),
+    frameP95Ms: quantile(gaps, 0.95),
+    frameMaxMs: gaps.length ? Math.round(Math.max(...gaps) * 10) / 10 : null,
+    longTasks: raw.longTasks.length,
+    longTaskMs: Math.round(raw.longTasks.reduce((sum, value) => sum + value, 0)),
+    longTaskMaxMs: raw.longTasks.length ? Math.round(Math.max(...raw.longTasks)) : 0,
+    nodeStyleWrites: raw.nodeStyleWrites,
+    distinctTouchedNodes: raw.distinctTouchedNodes,
+    maxTouchedPerFlush: raw.maxTouchedPerFlush,
+    medianTouchedPerFlush: raw.medianTouchedPerFlush,
+    domFlushes: raw.flushes,
+    subtreeMutations: raw.subtreeMutations,
+    mountedNodes: raw.mountedNodes,
+  }
+}
+
+// ——— 手势 ———————————————————————————————————————————————
+
+async function stageBox(page) {
+  const box = await page.locator('.generation-canvas-v2__stage').boundingBox()
+  if (!box) throw new Error('找不到画布舞台')
+  return box
+}
+
+/**
+ * 用真实的「适应视图」按钮把全部节点收进视口（用户看一大批图时就是这么干的）。
+ *
+ * 必须**验结果**不能只点一下：负载高时按钮可能在 React 还没接上 onClick 时就被点到，
+ * 点击静默丢失，视口停在 zoom≈1 —— 于是后面「视口里只挂了 9 个节点」，
+ * 看着像画布 bug，其实是前置条件没成立。这类假前提比测出错数字更坏。
+ */
+async function fitView(page, { expectZoomBelow = 0.9 } = {}) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await canvasFitViewButton(page).click({ timeout: 15_000 })
+    await sleep(page, 800)
+    const viewport = await readViewport(page)
+    if (viewport.zoom !== null && viewport.zoom < expectZoomBelow) return viewport
+  }
+  return readViewport(page)
+}
+
+/** 不在画布上量的工作台场景：每次采样前不做「适应视图」（那颗钮在创作 / 预览页上不存在）。 */
+const OFF_CANVAS_SCENARIOS = new Set([...Object.keys(DOCUMENT_TYPING_SIZES), 'creation-toolbar-resize', 'creation-ai-rewrite-result', 'timeline-play', 'timeline-scrub', 'timeline-trim-history', 'library-skill-open', 'library-prompt-open', 'library-prompt-scroll', 'library-prompt-search', 'chat-send-visible', 'chat-send-visible-10', 'chat-send-visible-50-tools', 'chat-send-visible-1000', 'chat-scroll-500', 'chat-scroll-500-cpu4x', 'window-narrow-drag', 'topbar-yield-resize', 'onboarding-connect-open'])
+/**
+ * 在「工作缩放」（约 100%）下量的场景：点卡出生成框是在正常干活的缩放下发生的，不是缩到全图。
+ * 适应视图之后在舞台中间滚轮放大到 ≥0.95：10 / 100 / 200 三档的视口里都是同样大小的卡，差别只剩画布上一共有多少个节点。
+ */
+const WORKING_ZOOM_SCENARIOS = new Set(['select-composer'])
+/** 工作台场景带进样本的数（主数 responseMs / mainRoundTripMaxMs，其余只看）。 */
+const WORKBENCH_SAMPLE_KEYS = ['idleDraws', 'idleSaveIPC30', 'idleSnapshotWrites', 'idleQueries', 'supplierQueries', 'idleSeconds', 'waiting', 'spinners', 'animations', 'responseMs', 'firstFeedbackMs', 'coldResponseMs', 'storeWrites', 'mainRoundTripMaxMs', 'mainRoundTripP95Ms', 'keyP50Ms', 'keyMaxMs', 'toCreation', 'toPreview', 'toGeneration', 'toList', 'toCanvas', 'generating', 'streamedCharsDuringPan', 'keys', 'paragraphs', 'created', 'playheadTravelPx', 'trimEndFrame', 'clipCount', 'panMovedPx', 'openMs', 'drawMs', 'selectedChars', 'mediaRequests', 'remoteMediaRequests', 'mountedMedia', 'mountedCards', 'visibleCards', 'matchedCards', 'queueSettled', 'listCards', 'scrolledPx', 'hoverResponseMs', 'clickResponseMs', 'focusSettledMs', 'yieldFlips']
+/** 场景结果里带进样本的数：工作台场景的 + 远看密集的缺块率（farDense.mjs）。 */
+const SCENARIO_SAMPLE_KEYS = [...WORKBENCH_SAMPLE_KEYS, ...FAR_DENSE_SAMPLE_KEYS]
+
+async function zoomToWorkingScale(page, target = 0.95) {
+  const stage = await stageBox(page)
+  await page.mouse.move(stage.x + stage.width * 0.45, stage.y + stage.height * 0.4)
+  for (let tick = 0; tick < 40; tick += 1) {
+    const { zoom } = await readViewport(page)
+    if (zoom !== null && zoom >= target) break
+    await page.mouse.wheel(0, -120)
+    await sleep(page, 60)
+  }
+  await sleep(page, 500)
+  // 适应视图是点缩放簇那颗钮做的，焦点还停在钮上：接下来的空格（平移手势）松开时会按一下它、又适应视图一次，
+  // 量完读回的缩放就成了适应视图那档（实测 0.543 量完读回 0.2）。滚轮不挪焦点，所以放大完让焦点离开那颗钮。
+  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
+  return readViewport(page)
+}
+
+/**
+ * 真实框选：在**空白 pane** 上按住 Shift 按下、拖一个矩形、松手。
+ * Shift 是必须的——React Flow 的 selectionOnDrag 只在 Shift 下起框（不按 Shift 是平移画布），
+ * 第一次写这个 harness 时漏了它，结果「选中 0 个」看着像 bug 其实是手势不对。
+ */
+async function marqueeRect(page, { toY = null, record = false } = {}) {
+  const stage = await stageBox(page)
+  const start = await findCanvasBlankPoint(page, { preference: 'top-left', inset: 24 })
+  if (!start) throw new Error('找不到画布空白起手点')
+  const end = {
+    x: stage.x + stage.width - 250,
+    y: Math.min(toY ?? (stage.y + stage.height - 190), stage.y + stage.height - 190),
+  }
+  await page.mouse.move(start.x, start.y)
+  await page.keyboard.down('Shift')
+  await page.mouse.down()
+  if (record) await startWindow(page)
+  const steps = 24
+  for (let index = 1; index <= steps; index += 1) {
+    await page.mouse.move(
+      start.x + ((end.x - start.x) * index) / steps,
+      start.y + ((end.y - start.y) * index) / steps,
+      { steps: 1 },
+    )
+    await sleep(page, 12)
+  }
+  const raw = record ? await stopWindow(page) : null
+  await page.mouse.up()
+  await page.keyboard.up('Shift')
+  await sleep(page, 300)
+  return raw
+}
+
+async function marqueeSelectAll(page, options = {}) {
+  return marqueeRect(page, options)
+}
+
+async function selectedCount(page) {
+  return page.evaluate(() => document.querySelectorAll('.react-flow__node.selected').length)
+}
+
+/**
+ * 选中大约 count 个节点：按住 Shift 逐个点太慢（N=300 要点 300 下，而且屏外的点不到），
+ * 所以框一个「刚好盖住前 count 个」的矩形——按 y 再按 x 排序取第 count 个的下沿当矩形底边。
+ * 返回实际选中数（Partial 选择模式下会略多于 count，表里如实记录）。
+ */
+async function marqueeSelectCount(page, count) {
+  const boxes = await page.evaluate(() => Array.from(document.querySelectorAll('.react-flow__node'))
+    .map((element) => {
+      const rect = element.getBoundingClientRect()
+      return { x: rect.x, y: rect.y, w: rect.width, h: rect.height }
+    })
+    .sort((a, b) => (a.y - b.y) || (a.x - b.x)))
+  if (boxes.length < count) return { ok: false, reason: `视口内只挂了 ${boxes.length} 个节点，凑不出 ${count}` }
+  const target = boxes[count - 1]
+  await marqueeRect(page, { toY: target.y + target.h * 0.55 })
+  return { ok: true, selected: await selectedCount(page) }
+}
+
+/**
+ * 找拖动抓手。多选之后 React Flow 会在选中集上面盖一层 `.react-flow__nodesselection-rect`
+ * ——**用户真正抓到的就是它**（鼠标落在卡片上，命中的却是这层）。所以这里不强求命中节点本体，
+ * 而是如实报「命中的是谁」：`nodesselection-rect` = 走 RF 自己的 XYDrag 把位移扇给全部选中节点；
+ * `node` = 直接抓单卡。两者都会经 onNodesChange 落到 canvasDragDraft 的内核路径。
+ */
+async function selectedNodeGrabPoint(page) {
+  const stage = await stageBox(page)
+  return page.evaluate(({ area }) => {
+    const inSafeArea = (x, y) => x >= area.minX && x <= area.maxX && y >= area.minY && y <= area.maxY
+    const overlay = document.querySelector('.react-flow__nodesselection-rect')
+    if (overlay) {
+      const rect = overlay.getBoundingClientRect()
+      // 选中一大批时这层罩子会比安全区还大，按固定比例取点会全落在安全区外（第一版就这么
+      // 丢了 I150/I300 的 drag-nodes-20）。改成把罩子和安全区求交，在交集里扫。
+      const x0 = Math.max(rect.left, area.minX)
+      const x1 = Math.min(rect.right, area.maxX)
+      const y0 = Math.max(rect.top, area.minY)
+      const y1 = Math.min(rect.bottom, area.maxY)
+      if (x1 > x0 && y1 > y0) {
+        for (const ry of [0.5, 0.3, 0.7, 0.15, 0.85]) {
+          for (const rx of [0.5, 0.3, 0.7, 0.15, 0.85]) {
+            const x = Math.round(x0 + (x1 - x0) * rx)
+            const y = Math.round(y0 + (y1 - y0) * ry)
+            const hit = document.elementFromPoint(x, y)
+            if (hit === overlay || overlay.contains(hit)) return { x, y, via: 'nodesselection-rect' }
+          }
+        }
+      }
+    }
+    for (const node of Array.from(document.querySelectorAll('.react-flow__node.selected'))) {
+      const rect = node.getBoundingClientRect()
+      for (const [rx, ry] of [[0.5, 0.5], [0.5, 0.25], [0.25, 0.5], [0.75, 0.5], [0.5, 0.75]]) {
+        const x = Math.round(rect.left + rect.width * rx)
+        const y = Math.round(rect.top + rect.height * ry)
+        if (!inSafeArea(x, y)) continue
+        const hit = document.elementFromPoint(x, y)
+        if (hit && node.contains(hit)) return { x, y, via: 'node' }
+      }
+    }
+    // 兜底：命中的是别的东西也要说清楚是什么，不许静默跳过（假跳过会让整格空着）。
+    const first = document.querySelector('.react-flow__node.selected')
+    if (!first) return null
+    const rect = first.getBoundingClientRect()
+    const x = Math.round(rect.left + rect.width * 0.5)
+    const y = Math.round(rect.top + rect.height * 0.5)
+    const hit = document.elementFromPoint(x, y)
+    return { x, y, via: `blocked-by:${hit ? hit.className || hit.tagName : 'nothing'}`, blocked: true }
+  }, { area: grabSafeArea(stage) })
+}
+
+/** 对照组用：随便找一张能点到的卡（不要求已选中）。 */
+async function anyNodeGrabPoint(page) {
+  const stage = await stageBox(page)
+  return page.evaluate(({ area }) => {
+    for (const node of Array.from(document.querySelectorAll('.react-flow__node'))) {
+      const rect = node.getBoundingClientRect()
+      const x = Math.round(rect.left + rect.width * 0.5)
+      const y = Math.round(rect.top + rect.height * 0.5)
+      if (x < area.minX || x > area.maxX || y < area.minY || y > area.maxY) continue
+      const hit = document.elementFromPoint(x, y)
+      if (hit && node.contains(hit)) return { x, y }
+    }
+    return null
+  }, { area: grabSafeArea(stage) })
+}
+
+/** 2 秒匀速圆弧拖动：真手不会走直线，圆弧还能保证不撞舞台边（撞边会触发自动平移，另一族现象）。 */
+async function arcDrag(page, origin, { radius = DRAG_RADIUS_PX, durationMs = 2000, stepMs = 8 }) {
+  await page.mouse.move(origin.x, origin.y)
+  await page.mouse.down()
+  await sleep(page, 60)
+  await startWindow(page)
+  const steps = Math.round(durationMs / stepMs)
+  for (let index = 1; index <= steps; index += 1) {
+    const angle = (index / steps) * Math.PI * 2
+    await page.mouse.move(
+      origin.x + Math.sin(angle) * radius,
+      origin.y + (1 - Math.cos(angle)) * radius * 0.5,
+      { steps: 1 },
+    )
+    await sleep(page, stepMs)
+  }
+  const raw = await stopWindow(page)
+  await page.mouse.up()
+  await sleep(page, 400)
+  return raw
+}
+
+async function groupSelected(page) {
+  // 快捷键是 **Cmd/Ctrl+G**（useCanvasShortcuts.ts:147 在 `if (!mod) return` 之后才判 g）。
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+g' : 'Control+g')
+  await sleep(page, 600)
+  return page.evaluate(() => document.querySelectorAll('.generation-canvas-v2__group-box[data-group-id]').length)
+}
+
+/**
+ * 找组框本体上能按下去的一点。组框画在卡片**下面**，只有三种地方露出来：
+ * 顶部标签条那一条、四周 24px 的内边距环、以及卡片之间的空隙（栅格间距 70×120，
+ * 比卡片本身还好找）。所以这里不按比例粗扫，而是按屏幕像素密扫一遍整个框，
+ * 第一个 elementFromPoint 命中框本体的点就用它。扫不到要说清楚命中的是谁。
+ */
+async function groupFrameGrabPoint(page) {
+  const stage = await stageBox(page)
+  return page.evaluate(({ area }) => {
+    const frame = document.querySelector('.generation-canvas-v2__group-box[data-group-id]')
+    if (!frame) return null
+    const rect = frame.getBoundingClientRect()
+    const inSafeArea = (x, y) => (
+      x >= area.minX && x <= area.maxX && y >= area.minY && y <= area.maxY
+    )
+    const blockers = new Map()
+    const step = 8
+    for (let y = rect.top + 3; y <= rect.bottom - 3; y += step) {
+      for (let x = rect.left + 3; x <= rect.right - 3; x += step) {
+        if (!inSafeArea(x, y)) continue
+        const hit = document.elementFromPoint(Math.round(x), Math.round(y))
+        if (hit === frame) return { x: Math.round(x), y: Math.round(y), via: 'group-box' }
+        const key = hit ? `${hit.tagName}.${String(hit.className).slice(0, 40)}` : 'nothing'
+        blockers.set(key, (blockers.get(key) || 0) + 1)
+      }
+    }
+    const top = [...blockers.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([key, n]) => `${key}×${n}`)
+    return { blocked: true, via: `组框全被挡：${top.join(' | ') || '框不在安全区内'}` }
+  }, { area: grabSafeArea(stage) })
+}
+
+async function wheelZoom(page) {
+  const stage = await stageBox(page)
+  const center = { x: stage.x + stage.width * 0.4, y: stage.y + stage.height * 0.4 }
+  await page.mouse.move(center.x, center.y)
+  await startWindow(page)
+  for (let index = 0; index < 40; index += 1) {
+    await page.mouse.wheel(0, index < 20 ? -60 : 60)
+    await sleep(page, 45)
+  }
+  return stopWindow(page)
+}
+
+async function panCanvas(page) {
+  const stage = await stageBox(page)
+  const area = grabSafeArea(stage)
+  const origin = { x: (area.minX + area.maxX) / 2, y: (area.minY + area.maxY) / 2 }
+  await page.mouse.move(origin.x, origin.y)
+  await page.keyboard.down('Space')
+  await page.mouse.down()
+  await startWindow(page)
+  const steps = 120
+  for (let index = 1; index <= steps; index += 1) {
+    const angle = (index / steps) * Math.PI * 2
+    await page.mouse.move(origin.x + Math.sin(angle) * 80, origin.y + (1 - Math.cos(angle)) * 40, { steps: 1 })
+    await sleep(page, 14)
+  }
+  const raw = await stopWindow(page)
+  await page.mouse.up()
+  await page.keyboard.up('Space')
+  await sleep(page, 250)
+  return raw
+}
+
+async function zoomSliderDrag(page) {
+  const slider = page.locator('.generation-canvas-v2__stage input[type="range"]').first()
+  if (!(await slider.count())) return null
+  const box = await slider.boundingBox()
+  if (!box) return null
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + box.width * 0.5, y)
+  await page.mouse.down()
+  await startWindow(page)
+  const steps = 90
+  for (let index = 1; index <= steps; index += 1) {
+    const ratio = 0.5 + Math.sin((index / steps) * Math.PI * 2) * 0.42
+    await page.mouse.move(box.x + box.width * ratio, y, { steps: 1 })
+    await sleep(page, 18)
+  }
+  const raw = await stopWindow(page)
+  await page.mouse.up()
+  await sleep(page, 400)
+  return raw
+}
+
+// ——— 场景编排 ———————————————————————————————————————————
+
+async function readViewport(page) {
+  return page.evaluate(() => {
+    const viewport = document.querySelector('.react-flow__viewport')
+    const matrix = viewport ? new DOMMatrixReadOnly(getComputedStyle(viewport).transform) : null
+    return {
+      zoom: matrix ? Math.round(matrix.a * 1000) / 1000 : null,
+      mountedNodes: document.querySelectorAll('.react-flow__node').length,
+      // 轻量档（canvasNodeLevelOfDetail.ts）会换掉卡片内部渲染，所以每一行都得记下来，否则两档之间比的不是同一个东西。
+      // 轻量卡的标记是 data-render-mode="lightweight"（LightweightGenerationNode）；以前这里数的两个选择器早没人写了，恒为 0。
+      lightweightNodes: document.querySelectorAll('[data-render-mode="lightweight"]').length,
+    }
+  })
+}
+
+/**
+ * 手势前后各读一次 CDP Performance 指标，差值就是这段手势里的
+ * 「JS 跑了多久 / 样式重算多久 / 布局多久」。这条比 CPU profile 便宜得多（两次同步调用），
+ * 所以每次采样都开着——帧时间只告诉你「卡了」，这三个数才告诉你「卡在哪一层」。
+ * 注意它是**累计计数器**，只有差值有意义；Paint/Composite 不在里面，
+ * 所以「帧时间 − Script − Style − Layout」才是剩给绘制与合成的那块。
+ */
+async function readCdpMetrics(cdp) {
+  const response = await cdp.send('Performance.getMetrics').catch(() => null)
+  const map = new Map((response?.metrics || []).map((metric) => [metric.name, metric.value]))
+  return {
+    scriptMs: (map.get('ScriptDuration') || 0) * 1000,
+    layoutMs: (map.get('LayoutDuration') || 0) * 1000,
+    styleMs: (map.get('RecalcStyleDuration') || 0) * 1000,
+    taskMs: (map.get('TaskDuration') || 0) * 1000,
+    layoutCount: map.get('LayoutCount') || 0,
+    styleCount: map.get('RecalcStyleCount') || 0,
+    nodes: map.get('Nodes') || 0,
+    jsHeapMb: Math.round(((map.get('JSHeapUsedSize') || 0) / 1024 / 1024) * 10) / 10,
+  }
+}
+
+function diffCdpMetrics(before, after) {
+  if (!before || !after) return null
+  const round = (value) => Math.round(value * 10) / 10
+  return {
+    scriptMs: round(after.scriptMs - before.scriptMs),
+    styleMs: round(after.styleMs - before.styleMs),
+    layoutMs: round(after.layoutMs - before.layoutMs),
+    taskMs: round(after.taskMs - before.taskMs),
+    layoutCount: after.layoutCount - before.layoutCount,
+    styleCount: after.styleCount - before.styleCount,
+    jsHeapMb: after.jsHeapMb,
+  }
+}
+
+async function runScenario(page, scenario, fixture, workbench = null) {
+  if (WORKBENCH_SCENARIOS.includes(scenario)) return runWorkbenchScenario(page, scenario, { ...workbench, fixture, startWindow, stopWindow, stageBox })
+  if (FAR_DENSE_SCENARIOS.includes(scenario)) return runFarDensePan(page, { expectedDpr: forcedDpr || null, app: workbench?.app, fixture, startWindow, stopWindow, stageBox, readViewport, tileLog: true })
+  const nodeTotal = fixture.summary.nodes
+  if (scenario === 'drag-nodes-1') {
+    await page.keyboard.press('Escape')
+    await sleep(page, 200)
+    const grab = await anyNodeGrabPoint(page)
+    if (!grab) return { skipped: '找不到可抓取的节点' }
+    await page.mouse.click(grab.x, grab.y)
+    await sleep(page, 300)
+    const viewport = await readViewport(page)
+    const raw = await arcDrag(page, grab, {})
+    return { selected: await selectedCount(page), raw, viewport, path: 'react-flow-kernel (single node · 对照组)' }
+  }
+  if (scenario.startsWith('drag-nodes-')) {
+    const suffix = scenario.slice('drag-nodes-'.length)
+    const want = suffix === 'all' ? nodeTotal : Number(suffix)
+    await page.keyboard.press('Escape')
+    // 全选走 Cmd+A（产品里真有这条路，useCanvasShortcuts.ts:154），框选够不到屏外的卡。
+    let selection
+    if (suffix === 'all') {
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a')
+      await sleep(page, 500)
+      selection = { ok: true, selected: await selectedCount(page) }
+    } else {
+      selection = await marqueeSelectCount(page, want)
+    }
+    if (!selection.ok) return { skipped: selection.reason }
+    const selected = await selectedCount(page)
+    if (selected < 2) return { skipped: `框选只选中 ${selected} 个` }
+    const grab = await selectedNodeGrabPoint(page)
+    if (!grab) return { skipped: '一个选中的节点都没有' }
+    if (grab.blocked) return { skipped: `抓手被挡：${grab.via}` }
+    const viewport = await readViewport(page)
+    const raw = await arcDrag(page, grab, {})
+    return { selected, raw, viewport, path: `react-flow-kernel (${grab.via})` }
+  }
+  if (scenario === 'drag-group-frame-60') {
+    await page.keyboard.press('Escape')
+    const selection = await marqueeSelectCount(page, Math.min(60, nodeTotal))
+    if (!selection.ok) return { skipped: selection.reason }
+    const selected = await selectedCount(page)
+    if (selected < 2) return { skipped: `框选只选中 ${selected} 个` }
+    const frames = await groupSelected(page)
+    if (!frames) return { skipped: '按 Cmd+G 没有建出组框' }
+    // 建完组先点空白清掉选中：否则 React Flow 的选区罩子（.react-flow__nodesselection-rect）
+    // 整个盖在组框上面，抓到的是罩子不是框，量的就成了另一条路。用户先建组、再点别处、
+    // 然后去搬这个框，也正是这个顺序。
+    const blank = await findCanvasBlankPoint(page, { preference: 'top-left', inset: 24 })
+    if (blank) await page.mouse.click(blank.x, blank.y)
+    await sleep(page, 400)
+    const grab = await groupFrameGrabPoint(page)
+    if (!grab) return { skipped: '画布上找不到组框元素' }
+    if (grab.blocked) return { skipped: grab.via }
+    const viewport = await readViewport(page)
+    const raw = await arcDrag(page, grab, {})
+    return { selected, raw, viewport, path: 'useCanvasSelectionDrag（组框拖动预览）' }
+  }
+  if (scenario === 'marquee-select-all') {
+    await page.keyboard.press('Escape')
+    const viewport = await readViewport(page)
+    const raw = await marqueeSelectAll(page, { record: true })
+    return { selected: await selectedCount(page), raw, viewport, path: 'react-flow-selection' }
+  }
+  if (scenario === 'wheel-zoom') {
+    await page.keyboard.press('Escape')
+    return { raw: await wheelZoom(page), viewport: await readViewport(page), path: 'react-flow-viewport' }
+  }
+  if (scenario === 'pan') {
+    await page.keyboard.press('Escape')
+    return { raw: await panCanvas(page), viewport: await readViewport(page), path: 'react-flow-viewport' }
+  }
+  if (scenario === 'zoom-slider-drag') {
+    await page.keyboard.press('Escape')
+    return { raw: await zoomSliderDrag(page), viewport: await readViewport(page), path: 'zoomTo(duration:120)' }
+  }
+  throw new Error(`未知场景 ${scenario}`)
+}
+
+async function openFixtureProject(app, page, fixture) {
+  const card = page.locator('[data-project-card]', { hasText: fixture.record.name }).first()
+  await card.waitFor({ timeout: 30_000 })
+  await card.click()
+  await sleep(page, 1200)
+  const continueButton = page.locator('[data-project-card]', { hasText: fixture.record.name }).getByText('继续创作').first()
+  if (await continueButton.count().catch(() => 0)) await continueButton.click().catch(() => {})
+  await page.locator('.generation-canvas-v2__stage').waitFor({ timeout: 60_000 })
+  await page.waitForFunction(() => document.querySelectorAll('.react-flow__node').length > 0, undefined, { timeout: 60_000 })
+  // 等图片解码落定：连续 3 次读数不变才算稳（不是等固定秒数——300 档比 60 档慢得多）。
+  let stable = 0
+  let previous = ''
+  for (let attempt = 0; attempt < 40 && stable < 3; attempt += 1) {
+    await sleep(page, 300)
+    const key = await page.evaluate(() => {
+      const images = Array.from(document.querySelectorAll('img[src]'))
+      return `${document.querySelectorAll('.react-flow__node').length}:${images.length}:${images.filter((image) => image.complete).length}`
+    })
+    stable = key === previous ? stable + 1 : 0
+    previous = key
+  }
+}
+
+async function collectProfile(cdp, fn) {
+  await cdp.send('Profiler.enable').catch(() => {})
+  await cdp.send('Profiler.setSamplingInterval', { interval: 200 }).catch(() => {})
+  await cdp.send('Profiler.start').catch(() => {})
+  const result = await fn()
+  const profile = await cdp.send('Profiler.stop').catch(() => null)
+  if (!profile?.profile) return { result, top: [] }
+  const byKey = new Map()
+  let totalHits = 0
+  for (const node of profile.profile.nodes) {
+    const hits = node.hitCount || 0
+    if (!hits) continue
+    totalHits += hits
+    const frame = node.callFrame || {}
+    const url = String(frame.url || '').split('/').pop() || '(anonymous)'
+    const key = `${frame.functionName || '(anonymous)'} @ ${url}`
+    byKey.set(key, (byKey.get(key) || 0) + hits)
+  }
+  const top = [...byKey.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 25)
+    .map(([key, hits]) => ({ frame: key, hits, share: Math.round((hits / Math.max(1, totalHits)) * 1000) / 10 }))
+  return { result, top, totalHits, sampleIntervalUs: 200 }
+}
+
+async function main() {
+  fs.mkdirSync(path.dirname(outPath), { recursive: true })
+  const machine = currentPerfMachine()
+  const machineDetails = {
+    platform: process.platform,
+    arch: process.arch,
+    cpus: os.cpus().length,
+    cpuModel: os.cpus()[0]?.model || 'unknown',
+    memoryGb: Math.round(os.totalmem() / 1024 ** 3),
+    node: process.version,
+    build: 'dist (pnpm build) + dev Electron binary',
+    viewport: forcedDpr ? { width: Math.round(1920 / Number(forcedDpr)), height: Math.round(1040 / Number(forcedDpr)) } : { width: 1600, height: 1000 },
+    gpuMemMb: gpuMemMb ? Number(gpuMemMb) : null,
+    dpr: forcedDpr ? Number(forcedDpr) : null,
+  }
+  const results = []
+  for (const scale of scales) {
+    const fixtureRoot = makeTempDir(`nomi-canvas-scale-${scale}-`)
+    const projectsDir = path.join(fixtureRoot, 'projects')
+    fs.mkdirSync(projectsDir, { recursive: true })
+    // 带项目身份：没有身份的夹具项目启动后会被后台补身份、改写清单，和用户的真项目不是一个状态。
+    // 陪衬项目（--extra-projects N）：用户的库里不止一个项目，有些开销按「全部项目」算（例如生成框的素材候选要扫所有项目的素材）。
+    const extraFixtures = Array.from({ length: extraProjects }, (_, index) => createCanvasPerformanceFixture({
+      projectsDir, scale: 'REALIMG', projectId: `project-extra-${index + 1}`, projectName: `ZZ 陪衬项目 ${index + 1}`, projectDirName: `ZZ-extra-${index + 1}`, withProjectIdentity: true,
+    }))
+    const fixture = FAR_DENSE_SCALES[scale]
+      ? createFarDenseFixture({ projectsDir, scale })
+      : createCanvasPerformanceFixture({ projectsDir, scale, withProjectIdentity: true })
+    if (extraFixtures.length) {
+      const now = Date.now()
+      fs.writeFileSync(path.join(projectsDir, 'recent-workspaces.json'), JSON.stringify([fixture, ...extraFixtures].map((project, index) => ({
+        id: project.record.id, name: project.record.name, rootPath: path.resolve(project.projectRoot), lastOpenedAt: now - index * 1000, missing: false,
+      })), null, 2))
+    }
+    console.log(`\n=== 规模 ${scale}：${fixture.summary.nodes} 个节点 / ${fixture.summary.edges} 条边${extraFixtures.length ? ` / 库里另有 ${extraFixtures.length} 个项目` : ''} ===`)
+    for (const scenario of scenarios) {
+      // 一个（规模 × 场景）起一次 app，里面跑 runs 次采样：每次手势都从「无选中 + 适应视图」
+      // 重置，圆弧拖动走满一圈回到原点，所以样本之间的初始条件是同一个。
+      // 组框场景会**改变项目状态**（建出一个组），所以它靠这一层的独立实例隔离，
+      // 不会污染后面的场景。
+      const samples = []
+      let meta = null
+      let profileTop = null
+      let launchError = null
+      let app = null
+      const scenarioRoot = makeTempDir(`nomi-canvas-scale-${scale}-${scenario}-`)
+      const extras = WORKBENCH_SCENARIOS.includes(scenario)
+        ? await prepareWorkbenchLaunch(scenario, { fixture, root: scenarioRoot, repoRoot })
+        : { launch: {}, close: async () => {} }
+      // 同一个 App 实例里跨采样保留的东西（例如生成框懒加载块拉没拉过、后台任务起没起）。
+      const workbenchState = {}
+      try {
+        const extra = extras.launch
+        const launched = await launchNomiApp({
+          name: `canvas-scale-${scale}`,
+          projectsDir,
+          timeout: 120_000,
+          viewportSize: machineDetails.viewport,
+          settleMs: 1200,
+          ...(extra.settingsDir ? { settingsDir: extra.settingsDir } : {}),
+          // 夹具要按这一份 userData 加密供应商钥匙（safeStorage）时，App 必须用同一份（付费卡那两条）。
+          ...(extra.userDataDir ? { userDataDir: extra.userDataDir } : {}),
+          args: [
+            '--no-proxy-server', ...(onscreen ? [] : OFFSCREEN_CHROMIUM_ARGS),
+            ...(gpuMemMb ? [`--force-gpu-mem-available-mb=${gpuMemMb}`] : []),
+            ...(forcedDpr ? [`--force-device-scale-factor=${forcedDpr}`] : []),
+            // 远看密集要数 Chromium 自己的瓦片超限日志：只给这一类场景开日志，别的场景不多一路 stderr。
+            ...(FAR_DENSE_SCENARIOS.includes(scenario) || gestureZoom ? FAR_DENSE_LAUNCH_ARGS : []),
+          ],
+          mainRequire: [...(extra.mainRequire ?? []), ...(onscreen ? [] : [OFFSCREEN_MODULE]), ...(diagOut ? [IPC_PROBE_MODULE] : [])],
+          initialLocalStorage: { ...FIRST_RUN_SEEN, ...(extra.initialLocalStorage ?? {}) },
+          env: { NOMI_DISABLE_AUTO_UPDATE: '1', ...(FAR_DENSE_SCENARIOS.includes(scenario) || gestureZoom ? FAR_DENSE_LAUNCH_ENV : {}), ...(extra.env ?? {}) },
+          foreground: onscreen ? '画布性能量具需要在屏幕上显示窗口' : undefined,
+        })
+        app = launched.app
+        // 给了 --gesture-zoom（量「刚过整卡线」的最坏一档）时一并数 Chromium 的瓦片超限日志和合成层数：这一档的主要风险就是整卡太多、瓦片装不下。
+        const tileCounter = gestureZoom ? tileOomCounter(app) : null
+        const page = launched.win
+        page.on('pageerror', (error) => console.log(`    [pageerror] ${String(error?.message || error).slice(0, 160)}`))
+        let dprSession = null
+        const ensureDpr = async () => {
+          if (!forcedDpr) return
+          if (Math.abs((await page.evaluate(() => devicePixelRatio)) - Number(forcedDpr)) <= 0.01) return
+          // 启动器的 setViewportSize（Playwright 的设备尺寸覆盖）把页面钉在设备像素比 1，--force-device-scale-factor 进不了页面；
+          // 用一路自己的 CDP 会话把要的倍率盖回去，整个 App 生命周期不断开（会话一断覆盖就没了），再读回来核对。
+          dprSession ??= await app.context().newCDPSession(page)
+          // 走查仪表在 waitForFunction 后截一张图，Page.captureScreenshot 收尾时把 Playwright 那路的覆盖（比例 1）又盖回来；
+          // 同一路再发一遍同样的参数 Chromium 当没变，所以先清再盖。
+          await dprSession.send('Emulation.clearDeviceMetricsOverride')
+          await dprSession.send('Emulation.setDeviceMetricsOverride', { width: machineDetails.viewport.width, height: machineDetails.viewport.height, deviceScaleFactor: Number(forcedDpr), mobile: false })
+          await sleep(page, 300)
+          const applied = await page.evaluate(() => devicePixelRatio)
+          if (Math.abs(applied - Number(forcedDpr)) > 0.01) throw new Error(`--dpr ${forcedDpr} 没进页面：devicePixelRatio=${applied}`)
+          console.log(`    · 设备像素比盖成 ${applied}`)
+        }
+        await ensureDpr()
+        await openFixtureProject(app, page, fixture)
+        // 开完项目再核对一次，每个样本前也核对（场景里每档缩放还要核对，不对就停）。
+        await ensureDpr()
+        for (let runIndex = 0; runIndex < warmup + runs; runIndex += 1) {
+          await ensureDpr()
+          await page.keyboard.press('Escape').catch(() => {})
+          if (!OFF_CANVAS_SCENARIOS.has(scenario)) {
+            const fitted = await fitView(page)
+            console.log(`    · 前置：zoom=${fitted.zoom} mounted=${fitted.mountedNodes} url=${String(page.url()).slice(-60)}`)
+            if (!fitted.zoom || fitted.zoom > 0.9) console.log(`    ⚠️ 适应视图没生效——这一次采样的前置条件不成立`)
+            if (WORKING_ZOOM_SCENARIOS.has(scenario) || gestureZoom) {
+              const working = await zoomToWorkingScale(page, gestureZoom ?? undefined)
+              console.log(`    · 工作缩放：zoom=${working.zoom} mounted=${working.mountedNodes}`)
+            }
+          }
+          // 带样片的档（V200S50）：量之前节点下方那一行真画出来了（只有整卡画这一行，远看的轻量卡没有，所以在放大之后查），
+          // 免得夹具形状变了、或缩放没到整卡线，量的其实是普通视频画布（防空断言）。至少 5 行：样片挤在一处、视口里只画出一两行也不算。
+          if (ALL_SCALES[scale]?.sampleCount) {
+            await page.waitForFunction(() => document.querySelectorAll('[data-sample-row]').length >= 5, undefined, { timeout: 15_000 })
+              .catch(async () => { throw new Error(`${scale}：画布上只画出 ${await page.evaluate(() => document.querySelectorAll('[data-sample-row]').length)} 行「样片 · 剩 N 天」（要 ≥ 5）——夹具的样片来历没被认出来、样片没撒开、或缩放没到整卡线（要带 --gesture-zoom），量的不是样片画布`) })
+            console.log(`    · 样片行 ${await page.evaluate(() => document.querySelectorAll('[data-sample-row]').length)} 行在 DOM 里`)
+          }
+          await page.evaluate(PROBE_SOURCE)
+          const wantProfile = withProfile && runIndex === warmup
+          const cdp = await app.context().newCDPSession(page)
+          await cdp.send('Performance.enable').catch(() => {})
+          activeCdp = cdp
+          const workbench = { app, runIndex, state: workbenchState, extras }
+          if (diagOut && runIndex === warmup) diagPending = { app, outDir: path.resolve(diagOut), label: `${scale}-${scenario}` }
+          const tileBefore = tileCounter ? tileCounter.at.length : 0
+          const outcome = wantProfile
+            ? await collectProfile(cdp, () => runScenario(page, scenario, fixture, workbench))
+            : { result: await runScenario(page, scenario, fixture, workbench), top: null }
+          const cdpDelta = diffCdpMetrics(windowMetrics.before, windowMetrics.after)
+          activeCdp = null
+          await cdp.detach().catch(() => {})
+          const scenarioResult = outcome.result
+          if (scenarioResult.skipped) {
+            console.log(`  [${scenario}] run${runIndex} 跳过：${scenarioResult.skipped}`)
+            continue
+          }
+          const summary = summarize(scenarioResult.raw)
+          if (!summary) { console.log(`  [${scenario}] run${runIndex} 没有采到帧`); continue }
+          if (tileCounter) Object.assign(summary, { tileOomLines: tileCounter.at.length - tileBefore, layers: await countLayers(page).catch(() => null) })
+          // profile 腿自己会抬高 script 时间（采样器开销），所以它的 CDP 差值不进中位数样本。
+          Object.assign(summary, { machine, loadAvg1: Math.round(os.loadavg()[0] * 10) / 10 })
+          if (!wantProfile) Object.assign(summary, { cdpScriptMs: cdpDelta?.scriptMs ?? null, cdpStyleMs: cdpDelta?.styleMs ?? null, cdpLayoutMs: cdpDelta?.layoutMs ?? null, cdpTaskMs: cdpDelta?.taskMs ?? null, cdpLayoutCount: cdpDelta?.layoutCount ?? null, cdpStyleCount: cdpDelta?.styleCount ?? null, jsHeapMb: cdpDelta?.jsHeapMb ?? null })
+          // 工作台场景多出来的数：响应（操作 → 界面到位）与主进程往返；只看的诊断数原样带进样本。
+          for (const key of SCENARIO_SAMPLE_KEYS) if (scenarioResult[key] !== undefined) summary[key] = scenarioResult[key]
+          const counted = runIndex >= warmup
+          if (counted) samples.push(summary)
+          if (counted) meta = { selected: scenarioResult.selected ?? null, path: scenarioResult.path, viewport: scenarioResult.viewport ?? null }
+          if (counted && outcome.top) profileTop = outcome.top
+          console.log(
+            `  [${scenario}] run${runIndex}${counted ? "" : "（预热，不计）"} sel=${scenarioResult.selected ?? '-'} zoom=${scenarioResult.viewport?.zoom ?? '-'} mounted=${scenarioResult.viewport?.mountedNodes ?? '-'} fps=${summary.fps} p50=${summary.frameP50Ms} p95=${summary.frameP95Ms} max=${summary.frameMaxMs} load=${summary.loadAvg1} script/style/layout=${cdpDelta?.scriptMs}/${cdpDelta?.styleMs}/${cdpDelta?.layoutMs}ms layouts=${cdpDelta?.layoutCount} 触碰/刷=${summary.medianTouchedPerFlush}/${summary.maxTouchedPerFlush} 长任务=${summary.longTasks}/${summary.longTaskMaxMs}ms${summary.responseMs !== undefined ? ` 响应=${summary.responseMs}ms` : ''}${summary.hoverResponseMs !== undefined ? `（悬停=${summary.hoverResponseMs}ms 点=${summary.clickResponseMs}ms 滑完=${summary.focusSettledMs ?? '-'}ms）` : ''}${summary.mainRoundTripMaxMs !== undefined ? ` 主进程往返峰值=${summary.mainRoundTripMaxMs}ms` : ''}${scenarioResult.oracleControl !== undefined ? ` 缺块=${summary.blankCardPct ?? '量具没过阳性对照'}%（移动中 ${summary.blankCardPctMoving ?? '-'}%，组底缺 ${summary.groupMissingPct ?? '-'}%，判了 ${summary.scoredCards} 张，轻量 ${summary.lightweightCards}；20/35/55% = ${summary.blankPct20 ?? '-'}/${summary.blankPct35 ?? '-'}/${summary.blankPct55 ?? '-'}%）瓦片超限=${summary.tileOomLines ?? '-'} 每卡DOM 远/55%=${summary.farCardDom ?? '-'}/${summary.cardDom55 ?? '-'} 解码÷屏=${summary.decodedOverScreen ?? '-'} video=${summary.canvasVideos ?? '-'} 层 远/55%=${summary.layers ?? '-'}/${summary.layers55 ?? '-'} 帧p95 20/35/55%=${summary.frameP95At20 ?? '-'}/${summary.frameP95At35 ?? '-'}/${summary.frameP95At55 ?? '-'}${scenarioResult.blankNodeIds?.length ? ` 空卡=${scenarioResult.blankNodeIds.slice(0, 6).join(',')}` : ''}` : ''}`,
+          )
+          // 组框场景建了组：撤销掉，下一次采样回到同一起点。
+          if (scenario === 'drag-group-frame-60') {
+            const undo = process.platform === 'darwin' ? 'Meta+z' : 'Control+z'
+            await page.keyboard.press(undo).catch(() => {})
+            await page.keyboard.press(undo).catch(() => {})
+            await page.waitForTimeout(500)
+          }
+        }
+      } catch (error) {
+        launchError = String(error?.message || error)
+        console.log(`  [${scenario}] 整组失败：${launchError}`)
+      } finally {
+        await closeNomiApp(app).catch(() => {})
+        await extras.close().catch((error) => console.log(`  [${scenario}] 假供应商收尾失败：${error?.message || error}`))
+        try { cleanupTestTemp(scenarioRoot) } catch (error) { console.log(`  [${scenario}] 临时目录没删干净（不影响这一组的数）：${error?.message || error}`) }
+      }
+      if (samples.length) {
+        if (DOCUMENT_TYPING_SIZES[scenario] && samples.length !== runs) {
+          throw new Error(`${scenario} 只完成 ${samples.length}/${runs} 轮，不能用不完整的按键样本判预算`)
+        }
+        const pick = (key) => median(samples.map((sample) => sample[key]))
+        results.push({
+          machine, scale, scenario,
+          nodes: fixture.summary.nodes,
+          edges: fixture.summary.edges,
+          ...meta,
+          runs: samples.length,
+          fps: pick('fps'),
+          frameP50Ms: pick('frameP50Ms'),
+          frameP95Ms: pick('frameP95Ms'),
+          frameMaxMs: pick('frameMaxMs'),
+          longTasks: pick('longTasks'),
+          longTaskMs: pick('longTaskMs'),
+          longTaskMaxMs: pick('longTaskMaxMs'),
+          nodeStyleWrites: pick('nodeStyleWrites'),
+          distinctTouchedNodes: pick('distinctTouchedNodes'),
+          medianTouchedPerFlush: pick('medianTouchedPerFlush'),
+          maxTouchedPerFlush: pick('maxTouchedPerFlush'),
+          domFlushes: pick('domFlushes'),
+          subtreeMutations: pick('subtreeMutations'),
+          mountedNodes: pick('mountedNodes'),
+          cdpScriptMs: pick('cdpScriptMs'),
+          cdpStyleMs: pick('cdpStyleMs'),
+          cdpLayoutMs: pick('cdpLayoutMs'),
+          cdpTaskMs: pick('cdpTaskMs'),
+          cdpLayoutCount: pick('cdpLayoutCount'),
+          cdpStyleCount: pick('cdpStyleCount'),
+          jsHeapMb: pick('jsHeapMb'),
+          loadAvg1: pick('loadAvg1'),
+          frameP50MsMin: Math.min(...samples.map((sample) => sample.frameP50Ms)),
+          frameP95MsMin: Math.min(...samples.map((sample) => sample.frameP95Ms)),
+          ...Object.fromEntries(SCENARIO_SAMPLE_KEYS.filter((key) => samples.some((sample) => typeof sample[key] === 'number')).map((key) => [key, pick(key)])),
+          samples,
+          profileTop,
+        })
+      } else {
+        results.push({ machine, scale, scenario, nodes: fixture.summary.nodes, edges: fixture.summary.edges, runs: 0, skipped: true, error: launchError })
+      }
+      fs.writeFileSync(outPath, JSON.stringify({ label, machine, machineDetails, generatedAt: new Date().toISOString(), scales, scenarios, runs, results }, null, 2))
+    }
+  }
+  console.log(`\n结果写入 ${outPath}`)
+  console.log('\n| scale | nodes | scenario | selected | zoom | mounted | fps | p50 | p95 | max | script/style/layout ms | layouts | 长任务(次/最长ms) | 每帧触碰节点(中位/峰值) | 响应 ms | 主进程往返峰值 ms |')
+  console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|')
+  for (const row of results) {
+    if (row.skipped) { console.log(`| ${row.scale} | ${row.nodes} | ${row.scenario} | - | - | - | 跳过 | | | | | | | | | |`); continue }
+    console.log(`| ${row.scale} | ${row.nodes} | ${row.scenario} | ${row.selected ?? '-'} | ${row.viewport?.zoom ?? '-'} | ${row.viewport?.mountedNodes ?? '-'} | ${row.fps} | ${row.frameP50Ms} | ${row.frameP95Ms} | ${row.frameMaxMs} | ${row.cdpScriptMs}/${row.cdpStyleMs}/${row.cdpLayoutMs} | ${row.cdpLayoutCount} | ${row.longTasks}/${row.longTaskMaxMs} | ${row.medianTouchedPerFlush}/${row.maxTouchedPerFlush} | ${row.responseMs ?? '-'} | ${row.mainRoundTripMaxMs ?? '-'} |`)
+  }
+  // 远看密集的结构预算是硬断言（不看显卡也判得稳）：任一计数样本超了就非 0 退出，统一跑法判 no-data（红），不交「看起来还行」的帧数。
+  const structureFailures = results
+    .filter((row) => FAR_DENSE_SCENARIOS.includes(row.scenario) && !row.skipped)
+    .flatMap((row) => row.samples.map((sample, index) => ({ row, index, over: farDenseStructureViolations(sample) })))
+    .filter((entry) => entry.over.length)
+  if (structureFailures.length) {
+    console.error('\n✖ 远看密集结构预算没过（farDense.mjs FAR_DENSE_STRUCTURE_BUDGETS）：')
+    for (const { row, index, over } of structureFailures) console.error(`  - ${row.scale} ${row.scenario} 样本 ${index + 1}：${over.join('；')}`)
+    process.exitCode = 1
+  }
+}
+
+main().catch((error) => {
+  console.error(error)
+  process.exit(1)
+})

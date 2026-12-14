@@ -1,0 +1,158 @@
+{
+  "schema_version": 3,
+  "id": "2026-09-03-client-confirm-needs-a-real-receipt",
+  "problem_type": "把「约束的前提在生产里无法满足」误读成「约束本身是多余的」，删掉它——而它其实指向的是一个从未接通的实现",
+  "symptom": "同日早些时候的改动（PR #429）删掉了两个生产签发点无条件写的 `handoff.clientAttestation: true`，让「客户端裸同意即就地确认」这条分支可达。真机走查（打包版 Nomi + 真实 Codex CLI + 零额度 loopback）显示净效果更糟：`elicitation/create` 帧确实弹到客户端（带真实价格文案 `最多花费 CNY0.01`）、客户端也 accept 了，然后 gate 返回 `{errorCode:'human_approval_required', nextAction:'confirm'}`，**未进入 nomi_decide_generation_gate，生成压根没开始**。改动前用户至少还能切回 Nomi 点一下把这次生成跑完；改动后点了同意也跑不成。",
+  "direct_cause": "`mcpGateConfirmation.ts` 只负责「确认弹在哪、返回什么」，它**不是最终放行者**。真正放行要过下游两道硬约束：`mcpSemanticGenerationFlow.ts:22`（`!receiptId && !receiptToken` 即回 human_approval_required）与 `generationDispatcher.ts:156`（原话 `Approval booleans cannot replace a Nomi human approval receipt`）。被删掉的那面旗正是「我要一份能铸成收据的凭证」的声明；删掉它以后，裸同意分支返回 `{confirmed:true, surface:'client'}` 但**不带任何收据**，下游据此正确地拒绝。",
+  "class_root": "一条约束看起来「没有任何实现能满足」时，有两种可能：①它确实多余；②它指向的实现从来没接通。二者在代码里长得一模一样——都表现为「条件永远不成立」。本次错误地按①处理，而真相是②（铸收据的 `verifyClientGenerationConfirmation` 在两个生产装配点都没接）。使这种误读能一路过关的结构原因是：**「确认面返回什么」与「这次生成真的开始了没有」之间没有任何测试把它们连起来**——单测只断言 `resolveGenerationConfirmation` 的返回值，端到端旅程又只跑 Nomi 兜底面（C9 客户端声明 `capabilities:{}` 不支持 elicitation），所以「确认成功但生成不开始」这个组合态是全套测试的盲区。",
+  "migration": "① 恢复两个生产签发点的 `clientAttestation: true` 与 `mcpGateConfirmation.ts` 的原判定分支，把 main 退回「多点一次但能跑完」的已知良好行为；② 用例同步改回原意图，并在注释里完整记下这次来回（推翻的理由、被推回的证据），不静默改断言；③ 新增 `scripts/check-spend-confirmation-receipt.mjs` 并入 `gates:contracts`：扫确认面所有 `confirmed:true` 出口，无收据者必须在基线登记，且**逐字核验其守卫表达式仍然存在**；④ 基线记下现存那一条（原设计遗留的裸同意分支）及其退出条件；⑤ 客户端确认要真正算数，属独立后续工作——补「铸收据」那一环，不是放宽确认层。",
+  "affected_population": [
+    "所有用支持 elicitation 的 MCP 客户端驱动 Nomi 生成的用户。本机实测 Claude Code CLI 2.1.232 与 Codex CLI 0.151.0 都声明 elicitation，所以这条路径对真实用户全量生效",
+    "受影响窗口：PR #429 合入 main 起，至本次回滚止（同日）。期间的净效果是「点了同意也生成不了」，比修改前严格更差",
+    "未来任何新增的生成挑战签发点：若不带 clientAttestation 旗，会直接落进同一个坑（守卫是约定不是结构——这正是本次新门岗要盯住的）",
+    "所有「只断言确认函数返回值」的用例：它们对本类失效完全无感，绿灯不构成生产可用的证据"
+  ],
+  "scope_paths": [
+    "scripts/concept-owners-approval.mjs",
+    "scripts/concept-owners-approval.node-test.mjs",
+    "electron/capabilityCore/mcpGateConfirmation.ts",
+    "electron/capabilityCore/generationDispatcher.ts",
+    "electron/capabilityCore/runOwnedGenerationGateAuthority.ts",
+    "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+    "electron/capabilityCore/mcpGenerationConfirmation.test.ts",
+    "package.json",
+    "electron/capabilityCore/appIntegrationAuthorities.ts",
+    "electron/productionRun/productionRunApprovalReceipt.ts",
+    "electron/capabilityCore/approvalOneHome.test.ts",
+    "electron/capabilityCore/approvalReceipt.ts",
+    "electron/capabilityCore/approvalReceiptRuntime.ts"
+  ],
+  "entry_points": [
+    "electron/capabilityCore/mcpGateConfirmation.ts（确认面：决定返回 client / nomi / none）",
+    "electron/capabilityCore/mcpSemanticGenerationFlow.ts（下游放行者之一：无收据即 human_approval_required）",
+    "electron/capabilityCore/generationDispatcher.ts（下游放行者之二：布尔值不许冒充收据）",
+    "electron/capabilityCore/runOwnedGenerationGateAuthority.ts（签发点：带 clientAttestation 旗）",
+    "electron/productionRun/productionRunApprovalReceipt.ts（Run 边界：降档收据用掉即拒，2026-11-21 起）",
+    "electron/capabilityCore/appIntegrationAuthorities.ts（接线：兜底卡与客户端回环只转话，签发在主人）"
+  ],
+  "invariants": [
+    "助手的付费放行必须提交主进程签过且通过绑定校验的收据；恒真 confirmed 只影响投影，不构成授权。结论扫描只防误导，不宣称穷举所有恒真写法。",
+    "生产收据读面运行时不含五个签发方法；签发由生成门主人私有 WeakMap 持有，不靠字符串形状扫描。完整工厂对象仅用于原测试装配。",
+    "花钱授权不得由布尔值构成：`Approval booleans cannot replace a Nomi human approval receipt`（generationDispatcher.ts）",
+    "「确认面返回 confirmed」不等于「这次生成能开始」；任何声称修好确认面的改动，必须验到生成真的开始，而不是只看确认函数的返回值",
+    "下游收据约束（mcpSemanticGenerationFlow 无收据即 human_approval_required、generationDispatcher 布尔值不许冒充收据）由 mcpGenerationConfirmation / mcpGenerationDispatcher 的单测钉住；移除它们要连同本合同一并复审"
+  ],
+  "regression_tests": [
+    "electron/capabilityCore/mcpGenerationConfirmation.test.ts",
+    "electron/capabilityCore/approvalOneHome.test.ts",
+    "electron/capabilityCore/approvalReceiptRuntime.test.ts",
+    "electron/productionRun/productionGenerationAuthorizationFlow.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpGenerationConfirmation.test.ts",
+    "electron/capabilityCore/approvalOneHome.test.ts",
+    "electron/capabilityCore/approvalReceiptRuntime.test.ts",
+    "electron/productionRun/productionGenerationAuthorizationFlow.test.ts"
+  ],
+  "generality_proof": "生产持有者统一拿 reader，对象上不存在签发函数，动态成员/字符串/Reflect 都不能恢复不存在的能力；签发面只在生产装配时交给主人私有表。原9月裸同意没有收据不能生成、11月helper恒真也不能生成，由真实 Run 边界与假供应商零请求测试证明；正常人答是仍签验核销，未把全部拦下当成功。",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/approvalReceipt.ts",
+      "symbol": "createApprovalReceiptAuthority",
+      "responsibility": "创建完整测试对象及独立 reader；reader 不含签发方法或回到完整对象的属性。"
+    },
+    {
+      "path": "electron/capabilityCore/runOwnedGenerationGateAuthority.ts",
+      "symbol": "createGenerationGateAnswers",
+      "responsibility": "主人私有表取签发能力，答复满足条件才签。"
+    },
+    {
+      "path": "electron/capabilityCore/approvalReceiptRuntime.ts",
+      "symbol": "getApprovalReceiptAuthority",
+      "responsibility": "绑定签发给主人，向所有生产持有者只返回 reader。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/approvalReceiptRuntime.ts",
+      "entry_point": "getApprovalReceiptAuthority",
+      "disposition": "enforced",
+      "evidence": "approvalReceiptRuntime.test.ts 经真实生产装配，动态字符串、Reflect 与展开都拿不到五个签发键，主人答是仍能签验核销。"
+    },
+    {
+      "path": "electron/productionRun/productionGenerationAuthorizationFlow.test.ts",
+      "entry_point": "helper confirmed=yes()",
+      "disposition": "enforced",
+      "evidence": "同形 helper 伪造 confirmed 和 unsigned token，真实仓库 Run 保持 waiting，审批账本空，假供应商 submit=0；独立验收原 probe 临时置于生产文件重放。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "entry_point": "回执结论",
+      "disposition": "not-affected",
+      "evidence": "结论扫描保留原恒真写法案例仅防误导；动态 helper 不一定被扫描识别，但下游签验仍阻止伪收据花钱。"
+    }
+  ],
+  "prevention": {
+    "kind": "centralized-boundary",
+    "enforcement_path": "electron/capabilityCore/approvalReceiptRuntime.ts",
+    "invariant": "生产只发不含签发方法的 reader，签发引用只交给主人私有表；花钱仍要签验和绑定收据。",
+    "failure_mode": "动态访问 reader 签发键得到 undefined；主人未登记则拒签；伪造 token 在 Run 决门前被拒。",
+    "exception_policy": "none",
+    "strategy": "工厂拆 reader/签发面；生产装配将签发面单向绑定到主人私有表、只交 reader。既有测试完整对象继续兼容，不作为生产失败时的替代。删除签发扫描，保留结论扫描仅防误导。",
+    "artifacts": [
+      "electron/capabilityCore/approvalReceipt.ts",
+      "electron/capabilityCore/approvalReceiptRuntime.ts",
+      "electron/capabilityCore/runOwnedGenerationGateAuthority.ts"
+    ]
+  },
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "同一天在同一处正反两个方向各栽一次：先是没发现客户端确认面事实上不可达，接着按「删掉多余约束」去修反而做出更差的行为。两次都全绿过关，说明这不是一次手滑，而是缺少判据。",
+    "same_class_scan": [
+      "全仓 grep `clientAttestation`：两个生产签发点写、mcpGateConfirmation 一处读，已全部恢复并登记进基线的守卫表达式。",
+      "确认面 `confirmed: true` 出口普查（按对象字面量括号配对，非行匹配）：共 2 处——'nomi' 兜底面透传下游收据（豁免，形状由 confirmGenerationInNomi 决定）、裸同意分支（无收据，已登记基线并保有守卫）。",
+      "下游放行者普查：`mcpSemanticGenerationFlow.ts:22` 与 `generationDispatcher.ts:156/160` 两处硬拒，均已纳入门岗的 DOWNSTREAM 自检。",
+      "测试盲区普查（这条是本次的根本）：既有单测只断言 `resolveGenerationConfirmation` 返回值；端到端 C9 的客户端声明 `capabilities:{}` 走 Nomi 兜底，C8 用 elicitation 但测的是「用户拒绝」——**没有任何断言把「客户端确认成功」与「生成真的开始」连起来**。补这条端到端旅程属独立工作（PR #433 在途，其断言需按本次回滚后的正确行为重写）。",
+      "客户端能力面复核（决定这条路值不值得打通）：探针实测 Claude Code CLI 2.1.232 与 Codex CLI 0.151.0 均声明 elicitation，故「让客户端确认真正算数」是有真实对手方的目标，正解是补铸收据那一环。"
+    ]
+  },
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpGateConfirmation.ts",
+      "electron/capabilityCore/generationDispatcher.ts",
+      "electron/capabilityCore/runOwnedGenerationGateAuthority.ts",
+      "scripts/concept-owners-approval.mjs"
+    ],
+    "rationale": "删除已由生产能力隔离覆盖的签发引用扫描；结论扫描只防回执误导。签发/签验/核销算法与存储保留一份，无迁移。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "本次回滚与新门岗不涉及第三方依赖的引入、升级或保留决策，改动全在自有代码与仓内脚本。",
+    "exit_criteria": []
+  },
+  "residual_risks": [
+    "**用户想要的东西仍未交付**：维护者当天明确拍板「客户端点同意就算数」，本次只是把 main 退回已知良好状态（多点一次但能跑完），并未实现该目标。正解是补「铸收据」那一环——由主进程在认证客户端的用户 accept 后铸出真收据，与 Nomi 兜底面同构。属独立工作，需单独设计与验收。",
+    "（2026-11-21 已清）裸同意出口已直接移除，基线与守卫核验随旧门岗一起删除。",
+    "PR #433（C9b 端到端旅程）的断言写于回滚前，其中「客户端 accept 后期望 human_approval_required」是照着当时的错误状态写的，需按回滚后的正确行为重写后才能合入。",
+    "R2：不起窗口、真客户端及301秒真签发生成闭环交独立验收；本轮不以假供应商结果代替真实条件。"
+  ],
+  "internal_only_reason": "根因与修法全部落在仓内自有代码：确认面分支、签发点 handoff 约定、下游收据校验、以及新门岗，均为 Nomi 自定义的花钱授权协议。MCP elicitation 只用到其标准 accept/decline 语义且本次未改变用法，故无需外部文档佐证。",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/approvalReceipt.ts",
+      "symbol": "mintReceipt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/runOwnedGenerationGateAuthority.ts",
+      "symbol": "mintReceipt"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "工厂保管密码学工具，主人决定签发；读面在生产运行时不带工具，调用门数不能体现对象能力分离。"
+  }
+}

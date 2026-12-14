@@ -1,0 +1,414 @@
+{
+  "board": "Library",
+  "approvedOn": "2026-10-08",
+  "stage": "explored",
+  "source": "preview/Library.html",
+  "decisions": [
+    {
+      "id": "D1",
+      "text": "项目库删除 = 项目文件夹进系统回收站，可还原；先进回收站、核对原路径不在了才从库里摘；进不了就什么都不删，分三类说原因（权限 / 该位置没有回收站 / 文件被占用，其余指向日志）；文案按平台叫法（回收站 / 废纸篓）；还原后下次启动回到项目库；不加「永久删除」选项。",
+      "appliesTo": [
+        "library.card.delete",
+        "library.delete.confirm",
+        "library.delete.moved",
+        "library.delete.failed"
+      ],
+      "source": "用户 10-22（第二批）与 10-23（回收站方向检查 + 五个默认）两次原话「按推荐」；被推荐的是 ⑭：删文件改进回收站（shell.trashItem，失败绝不静默退回永久删）+ 五个默认（文案按平台叫法、还原后下次启动回库、不加「永久删除」二次选项、失败分三类说、先进回收站成功才摘库），见协调台账和交接文档「用户拍板」一节。确认框 / 提示 / 失败提示的具体文案是协调 10-23 按 ⑭ 行为定的，非用户逐字。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "library.title",
+      "label": "项目库 页头",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「项目库」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.tasks",
+      "label": "任务",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「任务」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.browser",
+      "label": "浏览器",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「浏览器」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.update",
+      "label": "新版本",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「新版本」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "topbar.settings",
+      "label": "设置",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "note": "产品代码里有字样「设置」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "library.tabs",
+      "label": "页签 项目 · Skill · 提示词",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "动态内容或无固定文字，待真 App 核"
+    },
+    {
+      "id": "library.filter",
+      "label": "筛选",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「筛选」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "library.filter.all",
+      "label": "筛选 全部 3",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「全部」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "library.filter.local",
+      "label": "筛选 本地新建 2",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「本地新建」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "library.filter.external",
+      "label": "筛选 外部文件夹 1",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「外部文件夹」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "library.search",
+      "label": "搜索项目",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「搜索项目」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "library.open-folder",
+      "label": "打开文件夹",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「打开文件夹」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "library.new-project",
+      "label": "新建项目",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「新建项目」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "library.assistant-banner",
+      "label": "创作助手未连接模型提示",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "note": "产品代码里找不到字样「创作助手还没连接」，初判缺；待真 App 核"
+    },
+    {
+      "id": "library.assistant-connect",
+      "label": "连接模型",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「连接模型」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "library.card.yuye",
+      "label": "项目卡 雨夜来信",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "产品代码里找不到字样「雨夜来信」，初判缺；待真 App 核"
+    },
+    {
+      "id": "library.card.city",
+      "label": "项目卡 城市晨跑",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "产品代码里找不到字样「城市晨跑」，初判缺；待真 App 核"
+    },
+    {
+      "id": "library.card.mountain",
+      "label": "项目卡 山里的小店",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "产品代码里找不到字样「山里的小店」，初判缺；待真 App 核"
+    },
+    {
+      "id": "library.card.external",
+      "label": "项目卡 外部文件夹",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "产品代码里有字样「外部文件夹」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "library.card.untitled",
+      "label": "项目卡 未命名项目",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "产品代码里有字样「未命名项目」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "library.card.delete",
+      "label": "项目卡 删除动作：悬停卡片出右上角删除钮（红底垃圾桶）；普通卡点它进「删除」确认框，灰卡 / 外部文件夹点它进「从库移除」确认框",
+      "change": "keep",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:Library/library.card.delete"],
+      "states": [
+        "hover",
+        "zh-en"
+      ],
+      "copy": {
+        "buttonName": {
+          "zh-CN": "删除项目 {{name}}",
+          "en": "Delete project {{name}}"
+        }
+      },
+      "note": "既有组件与位置不变（ProjectLibraryPage 项目卡右上角）；⑭ 只改了确认「删除」之后去哪：项目文件夹进系统回收站，不再永久删除。板上原本没有这一项（板只画了项目卡缩略图与名字，旧功能普查也没列删除），随 ⑭ 补进清单。走查：tests/ux/shell-redesign.walk.mjs #47（悬停出钮、点开确认框、取消不删）。"
+    },
+    {
+      "id": "library.delete.confirm",
+      "label": "删除确认框（本地项目）：标题「删除项目」，正文说清项目文件夹移到回收站 / 废纸篓、可还原、还原后下次启动回到项目库；按钮「取消 / 删除」（危险红）",
+      "change": "keep",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:Library/library.delete.confirm"],
+      "states": [
+        "zh-en",
+        "long-text"
+      ],
+      "copy": {
+        "title": {
+          "zh-CN": "删除项目",
+          "en": "Delete project"
+        },
+        "message": {
+          "zh-CN": "确定删除「{{name}}」吗？\n项目文件夹会移到{{bin}}，需要时可以从那里还原。\n还原后下次启动 Nomi 时它会回到项目库。",
+          "en": "Delete “{{name}}”? Its project folder will be moved to the {{bin}}, where you can restore it; after restoring, it comes back to the library the next time you start Nomi."
+        },
+        "bin": {
+          "win32": {
+            "zh-CN": "回收站",
+            "en": "Recycle Bin"
+          },
+          "darwin": {
+            "zh-CN": "废纸篓",
+            "en": "Trash"
+          },
+          "linux": {
+            "zh-CN": "回收站",
+            "en": "Trash"
+          }
+        }
+      },
+      "note": "沿用现有确认框组件，只改正文：原来写「项目文件夹和本地资源会从磁盘永久删除，无法恢复」，现在按平台说移到哪、能还原。布局没变，不出样张——文案是行为改动的直接结果（说真话）。中英原文在 copy，和产品词典同一份（tests/ux/library-delete-copy.test.mjs 逐字核对；走查 #47 核真界面上的正文）。真机截图 docs/evidence/2026-10-23-project-delete-to-trash/mac-confirm-zh-CN.png / mac-confirm-en.png；Windows 见同目录 delete-confirm-zh-CN.png / delete-confirm-en.png。「从库移除」确认框（灰卡 / 外部文件夹）不变。 2026-10-24 验收（V-library-trash 建议 5）：中文正文在窄框里会把回收站叫法拆在行尾（「废纸 / 篓」），因为叫法和用户起的项目名挤在同一行、折行位置随名字长度变。现在中文正文换行分三行，叫法单独在不含项目名的一行里、整行放得进确认框一行（tests/ux/library-delete-copy.test.mjs 核这一结构）；英文按词折行，不动。"
+    },
+    {
+      "id": "library.delete.moved",
+      "label": "删除成功提示（toast）：「{名}」已移到回收站 / 废纸篓，说明怎么找回、下次启动回到项目库；卡片随即消失",
+      "change": "keep",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:Library/library.delete.moved"],
+      "states": [
+        "zh-en",
+        "long-text"
+      ],
+      "copy": {
+        "message": {
+          "zh-CN": "「{{name}}」已移到{{bin}}。要找回就从{{bin}}还原，下次启动 Nomi 时它会回到项目库。",
+          "en": "“{{name}}” was moved to the {{bin}}. To get it back, restore it from the {{bin}}; it returns to the library the next time you start Nomi."
+        }
+      },
+      "note": "沿用现有 toast 组件，只补这一句（原来删完没有任何提示）。真机截图 docs/evidence/2026-10-23-project-delete-to-trash/mac-after-delete-zh-CN.png。"
+    },
+    {
+      "id": "library.delete.removedOnly",
+      "label": "删除时没有东西进回收站的提示（toast）：确认的是「删除」，主进程却只摘了登记（项目文件夹已被挪走、库页没刷新，或其实是外部文件夹）；说清「已从项目库移除、项目文件夹没有移到回收站、没有删除任何文件」，不再说「已移到回收站」",
+      "change": "keep",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:Library/library.delete.removedOnly"],
+      "states": [
+        "zh-en",
+        "long-text"
+      ],
+      "copy": {
+        "message": {
+          "zh-CN": "「{{name}}」已从项目库移除，但项目文件夹没有移到{{bin}}：它已不在原来的位置，或是外部文件夹。没有删除任何文件。",
+          "en": "“{{name}}” was removed from the project library, but its folder was not moved to the {{bin}}: the folder is no longer in its original place, or is an external folder. No files were deleted."
+        }
+      },
+      "note": "沿用现有 toast 组件（info 样式），只补这一句。V-library-trash 验收建议 2：成功提示原先按「用户点了删除」弹，用户在访达里把项目文件夹挪走、库页没刷新时点删除，主进程回 deleted:false，界面却说「已移到废纸篓」。现在只有主进程回 deleted:true 才说「已移到…」，否则说这一句。板上原文 = 词典 = 流程交给界面的那句，断言在 tests/ux/library-delete-copy.test.mjs；「只移除」确认框（灰卡 / 外部文件夹）不弹任何一句，行为不变。 真机截图 docs/evidence/2026-10-23-project-delete-to-trash/mac-removed-only-zh-CN.png（一次性磁盘映像卷上建项目，在访达里把项目文件夹挪走、库页没刷新，点删除再确认）。"
+    },
+    {
+      "id": "library.delete.failed",
+      "label": "进不了回收站时卡片上的失败提示：四类原因（没有权限 / 该位置没有回收站 / 文件被占用 / 其余）各一句，都写明项目没有被删除；卡片留在库里，没有「永久删除」选项",
+      "change": "keep",
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:Library/library.delete.failed"],
+      "states": [
+        "error",
+        "zh-en",
+        "long-text"
+      ],
+      "copy": {
+        "permission": {
+          "zh-CN": "没能把项目移到{{bin}}：没有权限操作这个文件夹。项目没有被删除。",
+          "en": "Couldn't move the project to the {{bin}}: no permission to change this folder. Nothing was deleted."
+        },
+        "no-trash": {
+          "zh-CN": "没能把项目移到{{bin}}：这个位置（比如网络盘或外接盘）没有{{bin}}。项目没有被删除，需要的话请到文件夹里自己处理。",
+          "en": "Couldn't move the project to the {{bin}}: this location (such as a network or external drive) has no {{bin}}. Nothing was deleted; handle the folder yourself if needed."
+        },
+        "in-use": {
+          "zh-CN": "没能把项目移到{{bin}}：里面有文件正被别的程序占用，关掉它再试一次。项目没有被删除。",
+          "en": "Couldn't move the project to the {{bin}}: a file in it is being used by another program. Close it and try again. Nothing was deleted."
+        },
+        "unknown": {
+          "zh-CN": "没能把项目移到{{bin}}，项目没有被删除。详细原因已记进日志。",
+          "en": "Couldn't move the project to the {{bin}}. Nothing was deleted. Details are in the log."
+        }
+      },
+      "note": "沿用卡片上方的反馈条（role=alert），不新增元素；分类依据与真机原文样本见方向检查 docs/engineering/direction-checks/2026-10-23-project-delete-to-trash.md §5。认不出的原因落「其余」，指向日志。真机截图 docs/evidence/2026-10-23-project-delete-to-trash/mac-trash-refused-zh-CN.png（没有权限）。 第 2 轮补：项目放在只读卷上时，删除前取清单锁写不进 .nomi 不再被说成「可能有别的程序正占用」，交给回收站报真原因（该位置没有回收站），真机截图 docs/evidence/2026-10-23-project-delete-to-trash/mac-readonly-volume-zh-CN.png。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "项目库：新建项目",
+      "before": "「新建项目」",
+      "after": "library.new-project"
+    },
+    {
+      "function": "项目库：打开文件夹",
+      "before": "「打开文件夹」",
+      "after": "library.open-folder"
+    },
+    {
+      "function": "项目库：删除项目",
+      "before": "卡片删除钮 → 确认框「永久删除，无法恢复」→ 项目文件夹被永久删除",
+      "after": "library.card.delete"
+    }
+  ]
+}

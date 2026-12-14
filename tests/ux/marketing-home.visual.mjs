@@ -1,0 +1,508 @@
+import { chromium } from 'playwright'
+import { expect } from '@playwright/test'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'node:http'
+
+import { isExpired } from '../../scripts/marketing/community-qr.mjs'
+import { shared } from '../../scripts/marketing/content.mjs'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const marketingRoot = path.join(repoRoot, 'marketing')
+const shotsDir = path.join(repoRoot, 'tests/ux/_marketing')
+fs.mkdirSync(shotsDir, { recursive: true })
+// 宣传片位（D-1207-site-style-a）：片子文件进了仓库才有播放键 / 循环底片，没进就只有海报。
+const onDisk = (publicPath) => Boolean(publicPath) && fs.existsSync(path.join(marketingRoot, publicPath))
+// 看得见的码卡：群码未到期时是 [群码, 维护者码]，到期后只剩 [维护者码]（构建时或页面脚本换，同一个 data-expired 标记）。
+const visibleQrSources = (scope) => scope.locator('.qr-card img').evaluateAll((images) => images.filter((image) => image.offsetParent).map((image) => image.getAttribute('src') || ''))
+const qrSourcesMatch = (sources, expired) => {
+  const expected = expired ? [shared.authorQr] : [shared.groupQr.src, shared.authorQr]
+  return sources.length === expected.length && sources.every((source, index) => source.startsWith(`${expected[index]}?v=`))
+}
+const zhFilmOnDisk = onDisk(shared.promoFilm['zh-CN'])
+const zhLoopOnDisk = onDisk(shared.promoLoop['zh-CN'])
+
+const contentTypes = new Map([
+  ['.html', 'text/html; charset=utf-8'],
+  ['.svg', 'image/svg+xml'],
+  ['.png', 'image/png'],
+  ['.jpg', 'image/jpeg'],
+  ['.webp', 'image/webp'],
+  ['.jpeg', 'image/jpeg'],
+  ['.mp4', 'video/mp4'],
+  ['.vtt', 'text/vtt; charset=utf-8'],
+])
+
+function assert(condition, label) {
+  if (!condition) throw new Error(`MARKETING HOME VISUAL FAIL: ${label}`)
+  console.log(`  ✓ ${label}`)
+}
+
+function resolveRequestPath(urlPath) {
+  const pathname = decodeURIComponent(urlPath)
+  const relative =
+    pathname === '/' ? 'index.html' : pathname === '/en/' ? 'en/index.html' : pathname.replace(/^\/+/, '')
+  const resolved = path.resolve(marketingRoot, relative)
+  const insideRoot = resolved === marketingRoot || resolved.startsWith(`${marketingRoot}${path.sep}`)
+  return insideRoot ? resolved : null
+}
+
+const server = createServer((request, response) => {
+  const url = new URL(request.url || '/', 'http://127.0.0.1')
+  const filePath = resolveRequestPath(url.pathname)
+  if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    response.writeHead(404)
+    response.end('not found')
+    return
+  }
+  const stat = fs.statSync(filePath)
+  const contentType = contentTypes.get(path.extname(filePath).toLowerCase()) || 'application/octet-stream'
+  const range = request.headers.range
+  if (range) {
+    const match = /^bytes=(\d+)-(\d*)$/.exec(range)
+    const start = match ? Number(match[1]) : 0
+    const end = match?.[2] ? Number(match[2]) : stat.size - 1
+    if (!match || start > end || end >= stat.size) {
+      response.writeHead(416, { 'content-range': `bytes */${stat.size}` })
+      response.end()
+      return
+    }
+    response.writeHead(206, {
+      'accept-ranges': 'bytes',
+      'content-range': `bytes ${start}-${end}/${stat.size}`,
+      'content-length': end - start + 1,
+      'content-type': contentType,
+    })
+    fs.createReadStream(filePath, { start, end }).pipe(response)
+    return
+  }
+  response.writeHead(200, { 'content-length': stat.size, 'content-type': contentType })
+  fs.createReadStream(filePath).pipe(response)
+})
+
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+const { port } = server.address()
+const baseUrl = `http://127.0.0.1:${port}`
+
+const cases = [
+  { name: 'zh-desktop', path: '/', locale: 'zh-CN', viewport: { width: 1440, height: 1000 } },
+  { name: 'en-desktop', path: '/en/', locale: 'en-US', viewport: { width: 1440, height: 1000 } },
+  { name: 'zh-mobile', path: '/', locale: 'zh-CN', viewport: { width: 390, height: 844 } },
+  { name: 'en-mobile', path: '/en/', locale: 'en-US', viewport: { width: 390, height: 844 } },
+  { name: 'en-320', path: '/en/', locale: 'en-US', viewport: { width: 320, height: 760 } },
+]
+
+async function auditStandardCase(browser, testCase) {
+  const context = await browser.newContext({ locale: testCase.locale, viewport: testCase.viewport })
+  const page = await context.newPage()
+  const browserErrors = []
+  page.on('pageerror', (error) => browserErrors.push(String(error)))
+  await page.goto(`${baseUrl}${testCase.path}`, { waitUntil: 'networkidle' })
+  await page.waitForTimeout(650)
+  await page.screenshot({ path: path.join(shotsDir, `home-${testCase.name}-first.png`) })
+
+  const facts = await page.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    lang: document.documentElement.lang,
+    h1Count: document.querySelectorAll('h1').length,
+    sections: ['film', 'price', 'open', 'features', 'download', 'community'].every((id) => Boolean(document.getElementById(id))),
+    businessLink: Boolean(document.querySelector('a[href*="business_inquiry.yml"]')),
+    discussionsLink: Boolean(document.querySelector('a[href*="/issues"]')),
+    bodyText: document.body.textContent || '',
+    posterLoaded: (document.querySelector('.film-frame > img')?.naturalWidth || 0) > 0,
+    filmPlay: Boolean(document.querySelector('.film-frame [data-film-play]')),
+    filmLoop: Boolean(document.querySelector('.film-frame video[data-film-loop]')),
+    priceRows: document.querySelectorAll('[data-price-table] tbody tr').length,
+    struckOfficial: Array.from(document.querySelectorAll('[data-price-table] .price-official s')).every((cell) => getComputedStyle(cell).textDecorationLine.includes('line-through')),
+    downloadTriggers: document.querySelectorAll('[data-download-nomi]').length,
+    directDownloadOptions: document.querySelectorAll('[data-direct-download]').length,
+    heroGithub: (() => {
+      const link = document.querySelector('[data-github-hero]')
+      const download = document.querySelector('.hero-actions [data-download-nomi]')
+      if (!link || !download) return false
+      const style = getComputedStyle(link)
+      const downloadStyle = getComputedStyle(download)
+      const downloadRect = download.getBoundingClientRect()
+      const linkRect = link.getBoundingClientRect()
+      return Boolean(
+        link.href === 'https://github.com/aqm857886159/Nomi' &&
+          link.target === '_blank' &&
+          link.rel.includes('noreferrer') &&
+          style.borderColor !== downloadStyle.borderColor &&
+          Math.abs(linkRect.height - downloadRect.height) <= 1 &&
+          style.minHeight === downloadStyle.minHeight &&
+          style.paddingLeft === downloadStyle.paddingLeft &&
+          style.paddingRight === downloadStyle.paddingRight &&
+          style.fontSize === downloadStyle.fontSize &&
+          // A 稿：次按钮字重 500、主按钮 600，尺寸一致（D-1207-site-style-a）。
+          Number(style.fontWeight) < Number(downloadStyle.fontWeight) &&
+          style.borderRadius === downloadStyle.borderRadius,
+      )
+    })(),
+    heroFilmTrigger: Boolean(document.querySelector('.hero [data-open-dialog="launch-film"]')),
+    macNoticeVisible: (() => {
+      const notice = document.querySelector('.mac-download-note')
+      return Boolean(notice && getComputedStyle(notice).display !== 'none' && notice.getBoundingClientRect().height > 0)
+    })(),
+    releasesListingLinks: Array.from(document.querySelectorAll('a')).filter(
+      (link) => link.href === 'https://github.com/aqm857886159/Nomi/releases/latest',
+    ).length,
+    localeLink: Boolean(document.querySelector('[data-locale-choice]')),
+    localeLinkVisible: (() => {
+      const link = document.querySelector('.nav-actions [data-locale-choice]')
+      return Boolean(link && getComputedStyle(link).display !== 'none')
+    })(),
+    wordmark: document.querySelector('.site-header .wordmark')?.textContent?.trim() || '',
+    // 宣传片位：16:9 的有界画框，竖着不超过一屏。
+    mediaFrames: Array.from(document.querySelectorAll('.film-frame')).map((frame) => {
+      const rect = frame.getBoundingClientRect()
+      return { width: rect.width, height: rect.height }
+    }),
+  }))
+  assert(facts.overflow <= 1, `${testCase.name}: no horizontal overflow`)
+  assert(
+    facts.lang === (testCase.path === '/en/' ? 'en' : 'zh-CN'),
+    `${testCase.name}: static document language matches route`,
+  )
+  assert(facts.h1Count === 1 && facts.sections, `${testCase.name}: one H1 and complete information architecture`)
+  const qrExpired = isExpired(shared.groupQr.expires)
+  assert(
+    qrSourcesMatch(await visibleQrSources(page), qrExpired),
+    `${testCase.name}: the visible QR cards match the expiry state (${qrExpired ? 'maintainer only' : 'group + maintainer'})`,
+  )
+  assert(
+    facts.businessLink && facts.discussionsLink && facts.bodyText.includes(shared.wechatId),
+    `${testCase.name}: community and project fallbacks remain usable`,
+  )
+  const filmOnDisk = testCase.locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)
+  const loopOnDisk = testCase.locale === 'zh-CN' ? zhLoopOnDisk : onDisk(shared.promoLoop.en)
+  assert(
+    facts.posterLoaded && facts.filmPlay === filmOnDisk && facts.filmLoop === loopOnDisk,
+    `${testCase.name}: film slot shows the poster, and the play control / loop only when their files exist`,
+  )
+  assert(facts.priceRows >= 3 && facts.struckOfficial, `${testCase.name}: price table lists official prices struck through`)
+  assert(
+    facts.downloadTriggers === 4 &&
+      facts.directDownloadOptions >= 3 &&
+      facts.releasesListingLinks === 0 &&
+      facts.localeLink &&
+      facts.localeLinkVisible,
+    `${testCase.name}: direct download path and visible locale switch exist`,
+  )
+  assert(facts.heroGithub, `${testCase.name}: hero GitHub CTA matches download sizing`)
+  assert(!facts.heroFilmTrigger, `${testCase.name}: retired launch-film dialog trigger stays removed`)
+  assert(facts.macNoticeVisible, `${testCase.name}: macOS signing warning is visible before download`)
+  assert(facts.wordmark === 'Nomi', `${testCase.name}: wordmark renders`)
+  assert(
+    facts.mediaFrames.length === 1 &&
+      facts.mediaFrames.every((frame) => frame.width > frame.height && Math.abs(frame.width / frame.height - 16 / 9) < 0.02),
+    `${testCase.name}: the film slot is a bounded 16:9 frame`,
+  )
+  assert(
+    facts.mediaFrames.every((frame) => frame.height <= testCase.viewport.height),
+    `${testCase.name}: the film slot never takes more than one screen vertically`,
+  )
+  assert(browserErrors.length === 0, `${testCase.name}: no page errors`)
+  await page.locator('[data-community-qr]').scrollIntoViewIfNeeded()
+  const qrImages = page.locator('.qr-card img:visible')
+  for (let i = 0, total = await qrImages.count(); i < total; i++) {
+    await expect.poll(() => qrImages.nth(i).evaluate((image) => image.complete && image.naturalWidth >= 400)).toBe(true)
+  }
+  assert(true, `${testCase.name}: visible QR cards load in view`)
+  const pageImages = page.locator('main img')
+  for (let i = 0, total = await pageImages.count(); i < total; i++) {
+    const img = pageImages.nth(i)
+    await img.scrollIntoViewIfNeeded()
+    await expect.poll(() => img.evaluate((node) => node.complete && node.naturalWidth > 0)).toBe(true)
+  }
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  await page.screenshot({ path: path.join(shotsDir, `home-${testCase.name}.png`), fullPage: true })
+
+  assert(await expect(page.locator('[data-github-hero]')).toHaveCount(1).then(() => true, () => false), `${testCase.name}: one hero GitHub CTA exists`)
+
+  if (testCase.name === 'zh-desktop' || testCase.name === 'en-desktop') {
+    const demo = page.locator('[data-demo-canvas]')
+    await demo.scrollIntoViewIfNeeded()
+    const node2 = demo.locator('[data-node-id="shot-2"]')
+    await node2.click()
+    await expect(demo.locator('[data-demo-prompt]')).toContainText(testCase.name === 'zh-desktop' ? '蹲下来' : 'crouching down')
+    const initialCapsule = await demo.locator('[data-demo-capsule]').textContent()
+    expect(initialCapsule).toMatch(/\$0\.1072/)
+    await demo.locator('[data-demo-model]').selectOption('kling-3-1080p')
+    await expect(demo.locator('[data-demo-capsule]')).toContainText('$0.0896')
+    await demo.locator('[data-demo-generate]').click()
+    await expect(demo.locator('[data-demo-open-nomi]')).toBeVisible()
+    await demo.locator('[data-demo-reset]').click()
+    await expect(demo.locator('[data-demo-open-nomi]')).toBeHidden()
+  }
+
+  if (testCase.name === 'zh-desktop') {
+    // 宣传片（片子进了仓库才有）：点正中的播放键，原生播放器就地出声开播，播放键与循环底片让开。
+    if (zhFilmOnDisk) {
+      await page.locator('[data-film-play]').click()
+      await page.waitForFunction(() => {
+        const video = document.querySelector('.film-video')
+        return Boolean(video && !video.paused && video.currentTime > 0.2)
+      })
+      assert(await page.locator('.film-video').evaluate((video) => !video.muted && video.controls), 'promo film plays with sound and controls once the user starts it')
+      assert((await page.locator('[data-film-play], [data-film-loop]').count()) === 0, 'the play control and the loop step aside once the film is playing')
+      await page.locator('.film-video').evaluate((video) => video.pause())
+    }
+
+    const pricingNavLink = page.locator('#nav-links a[href="/pricing"]')
+    assert((await pricingNavLink.count()) === 1, 'pricing link lives in the desktop top bar')
+    assert((await page.locator('#nav-links a[href="#community"]').count()) === 0, 'community link moved out of the top bar')
+    await page.locator('.footer a[href="#community"]').click()
+    // 平滑滚动：等二维码真的进了视口，而不是睡一段固定时间。
+    await page.waitForFunction(() => {
+      const rect = document.querySelector('#community-qr')?.getBoundingClientRect()
+      return Boolean(rect && rect.top < innerHeight && rect.bottom > 0)
+    })
+    const qrInView = await page.locator('#community-qr').evaluate((element) => {
+      const rect = element.getBoundingClientRect()
+      return rect.top < innerHeight && rect.bottom > 0
+    })
+    assert(qrInView && new URL(page.url()).hash === '#community', 'footer community link scrolls to the visible group QR')
+    await page.screenshot({ path: path.join(shotsDir, 'home-zh-desktop-community.png') })
+  }
+
+  if (testCase.name === 'zh-mobile') {
+    const menu = page.getByRole('button', { name: '菜单' })
+    await menu.click()
+    assert(
+      (await menu.getAttribute('aria-expanded')) === 'true' && (await page.locator('#nav-links').isVisible()),
+      'mobile menu opens',
+    )
+    assert((await page.locator('#nav-links a[href="/pricing"]').isVisible()), 'mobile menu shows the pricing link')
+    await page.keyboard.press('Escape')
+    assert((await menu.getAttribute('aria-expanded')) === 'false', 'mobile menu closes on Escape')
+    await page.locator('#community-qr').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: path.join(shotsDir, 'home-zh-mobile-community.png') })
+
+    await page.locator('.mac-download-note [data-open-dialog="download-dialog"]').click()
+    await page.locator('#download-dialog').waitFor({ state: 'visible' })
+    const guideFacts = await page.locator('#download-dialog').evaluate((dialog) => ({
+      width: dialog.getBoundingClientRect().width,
+      viewportWidth: document.documentElement.clientWidth,
+      command: dialog.querySelector('.mac-install-command')?.textContent || '',
+      commandFits: (() => {
+        const command = dialog.querySelector('.mac-install-command')
+        return Boolean(command && command.scrollWidth <= command.clientWidth + 1)
+      })(),
+      guide: dialog.querySelector('[data-mac-install-guide]')?.textContent || '',
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }))
+    assert(
+      guideFacts.width <= guideFacts.viewportWidth && guideFacts.overflow <= 1 && guideFacts.commandFits,
+      'mobile macOS install dialog stays within the viewport',
+    )
+    assert(
+      guideFacts.command.includes('xattr -dr com.apple.quarantine') && guideFacts.guide.includes('官方链接'),
+      'mobile macOS install dialog shows the scoped command and official-source qualifier',
+    )
+    await page.screenshot({ path: path.join(shotsDir, 'home-zh-mobile-mac-install.png') })
+    await page.locator('#download-dialog .dialog-close').click()
+  }
+
+  await context.close()
+}
+
+async function auditNoJavaScript(browser, pathName, locale, claim) {
+  const context = await browser.newContext({ javaScriptEnabled: false, locale, viewport: { width: 390, height: 844 } })
+  const page = await context.newPage()
+  await page.goto(`${baseUrl}${pathName}`, { waitUntil: 'networkidle' })
+  const h1 = (await page.locator('h1').textContent()) || ''
+  const downloadTriggers = await page.locator('[data-download-nomi][href="#download-options"]').count()
+  const directDownloads = await page.locator('[data-direct-download][href*="/releases/latest/download/"]').count()
+  const releasesListing = await page.locator('a[href="https://github.com/aqm857886159/Nomi/releases/latest"]').count()
+  const heroGithub = await page.locator('[data-github-hero]').count()
+  const heroFilm = await page.locator('[data-open-dialog="launch-film"]').count()
+  const posterVisible = await page.locator('.film-frame > img').isVisible()
+  const filmPlay = page.locator('.film-frame [data-film-play]')
+  const filmHref = (await filmPlay.count()) ? await filmPlay.getAttribute('href') : null
+  const qrState = (await page.locator('[data-community-qr]').getAttribute('data-expired')) === 'true'
+  const qrOk = qrSourcesMatch(await visibleQrSources(page), qrState)
+  const business = await page.locator('a[href*="business_inquiry.yml"]').count()
+  const installGuide = (await page.locator('.download-fallback [data-mac-install-guide]').textContent()) || ''
+  assert(h1.includes(claim), `${locale}: no-JS H1 remains`)
+  assert(
+    downloadTriggers === 4 && directDownloads >= 3 && releasesListing === 0,
+    `${locale}: no-JS direct downloads remain without a Releases detour`,
+  )
+  const filmOnDisk = locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)
+  assert(heroGithub === 1 && heroFilm === 0 && posterVisible && (filmOnDisk ? filmHref === shared.promoFilm[locale] : filmHref === null), `${locale}: no-JS hero keeps the GitHub path, the poster, and a plain link to the film when it exists`)
+  assert(qrOk && business > 0, `${locale}: no-JS QR cards and project paths remain`)
+  assert(
+    installGuide.includes('xattr -dr com.apple.quarantine') && /official|官方/.test(installGuide),
+    `${locale}: no-JS macOS recovery stays available and source-qualified`,
+  )
+  await context.close()
+}
+
+async function auditReducedMotion(browser) {
+  const context = await browser.newContext({
+    locale: 'zh-CN',
+    reducedMotion: 'reduce',
+    viewport: { width: 1440, height: 1000 },
+  })
+  const page = await context.newPage()
+  await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  // 减少动效档下循环底片根本不开播（client.mjs），整页加载完立刻就能断言，不用等。
+  const facts = await page.evaluate(() => ({
+    loopPlaying: Array.from(document.querySelectorAll('video[data-film-loop]')).some((video) => !video.paused),
+    sectionHeights: Array.from(document.querySelectorAll('main section')).map(
+      (section) => section.getBoundingClientRect().height,
+    ),
+  }))
+  assert(!facts.loopPlaying, 'reduced motion: the film loop never autoplays')
+  assert(
+    facts.sectionHeights.every((height) => height > 0),
+    'reduced motion: every section keeps layout',
+  )
+  await page.screenshot({ path: path.join(shotsDir, 'home-reduced-motion.png'), fullPage: true })
+  await context.close()
+}
+
+async function auditBlockedMedia(browser) {
+  const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 1000 } })
+  await context.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort())
+  await context.route(/\/assets\/video\//, (route) => route.abort())
+  const page = await context.newPage()
+  await page.goto(`${baseUrl}/en/`, { waitUntil: 'networkidle' })
+  const facts = await page.evaluate(() => ({
+    h1: document.querySelector('h1')?.textContent || '',
+    download: Boolean(document.querySelector('[data-download-nomi]')),
+    business: Boolean(document.querySelector('a[href*="business_inquiry.yml"]')),
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  }))
+  assert(
+    facts.h1.includes('Pro-grade AI video canvas.') && facts.download,
+    'blocked media: claim and primary action remain',
+  )
+  assert(
+    qrSourcesMatch(await visibleQrSources(page), isExpired(shared.groupQr.expires)) && facts.business,
+    'blocked media: community and project paths remain',
+  )
+  assert(facts.overflow <= 1, 'blocked media: layout remains stable')
+  await page.screenshot({ path: path.join(shotsDir, 'home-blocked-media.png'), fullPage: true })
+  await context.close()
+}
+
+async function auditDirectDownloads(browser) {
+  const windowsContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 800 } })
+  await windowsContext.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { configurable: true, get: () => 'Win32' })
+    Object.defineProperty(navigator, 'userAgentData', { configurable: true, get: () => undefined })
+  })
+  const windowsPage = await windowsContext.newPage()
+  const windowsUrl = 'https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe'
+  let requestedWindowsUrl = ''
+  await windowsPage.route(windowsUrl, (route) => {
+    requestedWindowsUrl = route.request().url()
+    route.abort()
+  })
+  await windowsPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  await windowsPage.waitForFunction((url) => document.querySelector('[data-download-nomi]')?.href === url, windowsUrl)
+  assert(
+    (await windowsPage.locator('[data-download-nomi]').first().getAttribute('href')) === windowsUrl,
+    'Windows download button resolves directly to the x64 installer',
+  )
+  await windowsPage.locator('[data-download-nomi]').first().click({ noWaitAfter: true })
+  await windowsPage.waitForTimeout(300)
+  assert(requestedWindowsUrl === windowsUrl, 'clicking Windows download requests the installer directly')
+  await windowsContext.close()
+
+  // 伪装 Mac 时连 userAgent 一起换：在 Windows 机器上跑时，真实 UA 里的 Windows 会先命中 Windows 分支。
+  const macUserAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'
+  const armContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 800 }, userAgent: macUserAgent })
+  await armContext.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { configurable: true, get: () => 'MacIntel' })
+    Object.defineProperty(navigator, 'userAgentData', {
+      configurable: true,
+      get: () => ({ getHighEntropyValues: async () => ({ architecture: 'arm' }) }),
+    })
+  })
+  const armPage = await armContext.newPage()
+  await armPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  const armUrl = 'https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg'
+  await armPage.waitForFunction((url) => document.querySelector('[data-download-nomi]')?.href === url, armUrl)
+  assert(
+    (await armPage.locator('[data-download-nomi]').first().getAttribute('href')) === armUrl,
+    'Apple silicon download button resolves directly to the arm64 installer',
+  )
+  await armContext.close()
+
+  const ambiguousContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 800 }, userAgent: macUserAgent })
+  await ambiguousContext.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { configurable: true, get: () => 'MacIntel' })
+    Object.defineProperty(navigator, 'userAgentData', { configurable: true, get: () => undefined })
+  })
+  const ambiguousPage = await ambiguousContext.newPage()
+  await ambiguousPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  const beforeClick = ambiguousPage.url()
+  await ambiguousPage.locator('[data-download-nomi]').first().click()
+  await ambiguousPage.locator('#download-dialog').waitFor({ state: 'visible' })
+  assert(ambiguousPage.url() === beforeClick, 'unknown Mac architecture keeps the user on the homepage')
+  assert(
+    (await ambiguousPage.locator('#download-dialog [data-direct-download]').count()) === 3,
+    'unknown Mac architecture shows three direct installer choices in-page',
+  )
+  const macGuide = (await ambiguousPage.locator('#download-dialog [data-mac-install-guide]').textContent()) || ''
+  assert(
+    macGuide.includes('xattr -dr com.apple.quarantine') && macGuide.includes('官方链接'),
+    'download chooser includes safe macOS first-launch recovery',
+  )
+  await ambiguousPage.screenshot({ path: path.join(shotsDir, 'home-download-chooser.png') })
+  await ambiguousContext.close()
+}
+
+async function auditLocalePreference(browser) {
+  const englishContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
+  const englishPage = await englishContext.newPage()
+  await englishPage.goto(`${baseUrl}/`)
+  await englishPage.waitForURL(`${baseUrl}/en/`)
+  assert(new URL(englishPage.url()).pathname === '/en/', 'English browser preference redirects the default route once')
+  await englishPage.locator('[data-locale-choice="zh-CN"]').first().click()
+  await englishPage.waitForURL(`${baseUrl}/`)
+  await englishPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(new URL(englishPage.url()).pathname === '/', 'explicit Chinese choice overrides browser preference')
+  assert(
+    await englishPage.locator('html[lang="zh-CN"]').waitFor({ state: 'attached' }).then(() => true, () => false),
+    'explicit Chinese choice keeps the Chinese document',
+  )
+  await englishContext.close()
+
+  const priorityContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  await priorityContext.addInitScript(() => {
+    Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['en-US', 'zh-CN'] })
+  })
+  const priorityPage = await priorityContext.newPage()
+  await priorityPage.goto(`${baseUrl}/`)
+  await priorityPage.waitForURL(`${baseUrl}/en/`)
+  assert(new URL(priorityPage.url()).pathname === '/en/', 'the first supported browser language wins')
+  await priorityContext.close()
+
+  const directContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 800 } })
+  const directPage = await directContext.newPage()
+  await directPage.goto(`${baseUrl}/en/#community`, { waitUntil: 'networkidle' })
+  assert(new URL(directPage.url()).pathname === '/en/', 'a direct English URL is never overridden by browser language')
+  const localeLink = directPage.locator('[data-locale-choice="zh-CN"]').first()
+  assert((await localeLink.getAttribute('href')) === '/#community', 'language switch preserves the current section')
+  await directContext.close()
+}
+
+const browser = await chromium.launch({ headless: true })
+try {
+  for (const testCase of cases) await auditStandardCase(browser, testCase)
+  await auditNoJavaScript(browser, '/', 'zh-CN', '不收订阅费的')
+  await auditNoJavaScript(browser, '/en/', 'en', 'Pro-grade AI video canvas.')
+  await auditReducedMotion(browser)
+  await auditBlockedMedia(browser)
+  await auditDirectDownloads(browser)
+  await auditLocalePreference(browser)
+  console.log('\nMARKETING HOME VISUAL PASS')
+} finally {
+  await browser.close()
+  await new Promise((resolve) => server.close(resolve))
+}

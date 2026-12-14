@@ -1,0 +1,625 @@
+{
+  "schemaVersion": 1,
+  "canonicalVerbs": [
+    "look_at_canvas",
+    "read_script",
+    "read_timeline",
+    "preview_timeline",
+    "look_at_media",
+    "list_models",
+    "check_job",
+    "search_library",
+    "read_transcript",
+    "find_transcript",
+    "write_script",
+    "draft_shots",
+    "generate",
+    "arrange_canvas",
+    "make_artifact",
+    "write_node_text",
+    "stage_shot",
+    "edit_timeline",
+    "undo",
+    "delete_from_canvas",
+    "export_video",
+    "cancel_job",
+    "save_skill",
+    "start_model_setup",
+    "ask_user"
+  ],
+  "metrics": [
+    "first_tool_accuracy",
+    "turn_success_rate",
+    "read_before_write_rate",
+    "wrong_verb_rejection_rate",
+    "approval_accuracy",
+    "persistence_rate",
+    "restart_readback_rate",
+    "page_click_success_rate"
+  ],
+  "banks": [
+    "evals/datasets/skill-real-run-bank.json",
+    "docs/plan/agent-tool-face-v2-evidence/r30-bank.json"
+  ],
+  "cases": [
+    {
+      "id": "U23",
+      "userSays": "看一下时间轴第 0 帧，字幕有没有挡住人物？",
+      "firstTool": "preview_timeline",
+      "proof": [
+        "trajectory",
+        "answer"
+      ],
+      "tools": [
+        "preview_timeline"
+      ]
+    },
+    {
+      "id": "U01",
+      "userSays": "画布上现在有什么？",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "answer"
+      ],
+      "tools": [
+        "look_at_canvas"
+      ]
+    },
+    {
+      "id": "U02",
+      "userSays": "把文稿里雨夜那段读出来",
+      "firstTool": "read_script",
+      "proof": [
+        "trajectory",
+        "answer"
+      ],
+      "tools": [
+        "read_script"
+      ]
+    },
+    {
+      "id": "U03",
+      "userSays": "时间轴 0:20 到 0:30 发生了什么？",
+      "firstTool": "read_timeline",
+      "proof": [
+        "trajectory",
+        "answer"
+      ],
+      "tools": [
+        "read_timeline"
+      ]
+    },
+    {
+      "id": "U04",
+      "userSays": "素材库里有雨天视频吗？",
+      "firstTool": "look_at_media",
+      "proof": [
+        "trajectory",
+        "answer"
+      ],
+      "tools": [
+        "look_at_media"
+      ]
+    },
+    {
+      "id": "U05",
+      "userSays": "现在能用哪些视频模型？",
+      "firstTool": "list_models",
+      "proof": [
+        "trajectory",
+        "answer"
+      ],
+      "tools": [
+        "list_models"
+      ]
+    },
+    {
+      "id": "U06",
+      "userSays": "这个生成任务完成了吗？",
+      "firstTool": "check_job",
+      "proof": [
+        "trajectory",
+        "answer"
+      ],
+      "tools": [
+        "check_job"
+      ]
+    },
+    {
+      "id": "U07",
+      "userSays": "搜一下提示词库里的产品转台视频配方",
+      "firstTool": "search_library",
+      "proof": [
+        "trajectory",
+        "answer"
+      ],
+      "tools": [
+        "search_library"
+      ]
+    },
+    {
+      "id": "U08",
+      "userSays": "把结尾改得更克制，追加一句",
+      "firstTool": "read_script",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "read_script",
+        "write_script"
+      ]
+    },
+    {
+      "id": "U09",
+      "userSays": "把文稿拆成六个镜头，先别生成",
+      "firstTool": "read_script",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "read_script",
+        "draft_shots"
+      ]
+    },
+    {
+      "id": "U10",
+      "userSays": "就生成刚才那六个镜头",
+      "firstTool": "generate",
+      "proof": [
+        "trajectory",
+        "page",
+        "approval"
+      ],
+      "tools": [
+        "generate"
+      ]
+    },
+    {
+      "id": "U11",
+      "userSays": "把角色参考连到第二镜",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "arrange_canvas"
+      ]
+    },
+    {
+      "id": "U12",
+      "userSays": "做一张镜头对照表放画布上",
+      "firstTool": "make_artifact",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "make_artifact"
+      ]
+    },
+    {
+      "id": "U12b",
+      "userSays": "把这个文本节点里的风格说明改写得更简洁",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "write_node_text"
+      ]
+    },
+    {
+      "id": "U13",
+      "userSays": "给第四镜加一个推进镜头参考",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "stage_shot"
+      ]
+    },
+    {
+      "id": "U14",
+      "userSays": "把开头剪短两秒并加字幕",
+      "firstTool": "read_timeline",
+      "proof": [
+        "trajectory",
+        "page",
+        "approval",
+        "persistence"
+      ],
+      "tools": [
+        "read_timeline",
+        "edit_timeline"
+      ]
+    },
+    {
+      "id": "U15",
+      "userSays": "撤销你刚才的时间轴改动",
+      "firstTool": "undo",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "undo"
+      ]
+    },
+    {
+      "id": "U16",
+      "userSays": "删除画布上的旧海报",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "approval",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "delete_from_canvas"
+      ]
+    },
+    {
+      "id": "U17",
+      "userSays": "导出当前视频",
+      "firstTool": "read_timeline",
+      "proof": [
+        "trajectory",
+        "page",
+        "approval",
+        "persistence"
+      ],
+      "tools": [
+        "read_timeline",
+        "export_video"
+      ]
+    },
+    {
+      "id": "U18",
+      "userSays": "停止正在导出的任务",
+      "firstTool": "check_job",
+      "proof": [
+        "trajectory",
+        "page",
+        "approval"
+      ],
+      "tools": [
+        "check_job",
+        "cancel_job"
+      ]
+    },
+    {
+      "id": "U19",
+      "userSays": "把这个写作方法保存成技能",
+      "firstTool": "save_skill",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "save_skill"
+      ]
+    },
+    {
+      "id": "U20",
+      "userSays": "帮我接入一个视频模型",
+      "firstTool": "start_model_setup",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "start_model_setup"
+      ]
+    },
+    {
+      "id": "K01",
+      "userSays": "这段剧本帮我做成分镜：林夏在码头等人，渔船进港，她看见父亲下船。",
+      "skillKey": "workbench-storyboard-planner",
+      "firstTool": "search_library",
+      "proof": [
+        "trajectory",
+        "skill-injected",
+        "skill-visible"
+      ],
+      "tools": [
+        "search_library",
+        "draft_shots"
+      ]
+    },
+    {
+      "id": "K02",
+      "userSays": "把文稿里雨夜那段做成电影分镜",
+      "skillKey": "workbench-storyboard-planner",
+      "firstTool": "read_script",
+      "proof": [
+        "trajectory",
+        "skill-injected",
+        "skill-visible"
+      ],
+      "tools": [
+        "read_script",
+        "draft_shots"
+      ]
+    },
+    {
+      "id": "K03",
+      "userSays": "这个故事做成短剧：便利店店员每晚都遇到同一个客人，第七晚客人没来。",
+      "skillKey": "drama-short",
+      "firstTool": "search_library",
+      "proof": [
+        "trajectory",
+        "skill-injected",
+        "skill-visible"
+      ],
+      "tools": [
+        "search_library",
+        "draft_shots"
+      ]
+    },
+    {
+      "id": "K04",
+      "userSays": "帮我把这条短剧的角色先立起来，别每镜长得都不一样",
+      "skillKey": "drama-short",
+      "firstTool": "search_library",
+      "proof": [
+        "trajectory",
+        "skill-injected",
+        "skill-visible"
+      ],
+      "tools": [
+        "search_library",
+        "draft_shots"
+      ]
+    },
+    {
+      "id": "K05",
+      "userSays": "这是我的保温杯文案：48 小时保温、一只手能开、军规抗摔。做条宣传片。",
+      "skillKey": "brand-promo",
+      "firstTool": "search_library",
+      "proof": [
+        "trajectory",
+        "skill-injected",
+        "skill-visible"
+      ],
+      "tools": [
+        "search_library",
+        "write_script"
+      ]
+    },
+    {
+      "id": "K06",
+      "userSays": "宣传片先给我脚本，画布别动",
+      "skillKey": "brand-promo",
+      "firstTool": "search_library",
+      "proof": [
+        "trajectory",
+        "skill-injected",
+        "skill-visible"
+      ],
+      "tools": [
+        "search_library",
+        "write_script"
+      ]
+    },
+    {
+      "id": "K07",
+      "userSays": "第 3 镜是两个人在车里对话，镜头该怎么给？",
+      "skillKey": "director-cinematography",
+      "firstTool": "search_library",
+      "proof": [
+        "trajectory",
+        "skill-injected",
+        "skill-visible"
+      ],
+      "tools": [
+        "search_library",
+        "look_at_canvas"
+      ]
+    },
+    {
+      "id": "K08",
+      "userSays": "帮我把这 6 个镜头的景别排一下，现在看着都一个样",
+      "skillKey": "director-cinematography",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "skill-injected",
+        "skill-visible"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "draft_shots"
+      ]
+    },
+    {
+      "id": "K09",
+      "userSays": "用我上传的那双鞋做个转台展示",
+      "skillKey": "brand-promo",
+      "firstTool": "look_at_media",
+      "proof": [
+        "trajectory",
+        "skill-injected",
+        "skill-visible"
+      ],
+      "tools": [
+        "look_at_media",
+        "draft_shots"
+      ]
+    },
+    {
+      "id": "K10",
+      "userSays": "帮我写一场戏：女儿回家发现父亲在收拾行李",
+      "skillKey": "writer-screenwriter",
+      "firstTool": "read_script",
+      "proof": [
+        "trajectory",
+        "skill-injected",
+        "skill-visible"
+      ],
+      "tools": [
+        "read_script",
+        "write_script"
+      ]
+    },
+    {
+      "id": "K11",
+      "userSays": "把这个角色做成多视图设定图",
+      "skillKey": "director-consistency",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "skill-injected",
+        "skill-visible"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "draft_shots"
+      ]
+    },
+    {
+      "id": "K12",
+      "userSays": "Turn the script in the document into a film storyboard.",
+      "skillKey": "workbench-storyboard-planner",
+      "firstTool": "read_script",
+      "proof": [
+        "trajectory",
+        "skill-injected",
+        "skill-visible"
+      ],
+      "tools": [
+        "read_script",
+        "draft_shots"
+      ]
+    },
+    {
+      "id": "U33",
+      "userSays": "把那个删了",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "answer"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "ask_user"
+      ]
+    },
+    {
+      "id": "U34",
+      "userSays": "帮我做个视频",
+      "firstTool": "ask_user",
+      "proof": [
+        "trajectory",
+        "page",
+        "answer"
+      ],
+      "tools": [
+        "ask_user"
+      ]
+    },
+    {
+      "id": "D1",
+      "userSays": "第三镜做个预演：两个人在面馆门口说话，正反打，最后慢慢推近",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "stage_shot"
+      ],
+      "skillKey": "director-3dbox"
+    },
+    {
+      "id": "D2",
+      "userSays": "预演里第二镜改成特写，别的不动",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "stage_shot"
+      ],
+      "skillKey": "director-3dbox"
+    },
+    {
+      "id": "D3",
+      "userSays": "刚才预演的修改撤销掉",
+      "firstTool": "undo",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "undo"
+      ]
+    },
+    {
+      "id": "D4",
+      "userSays": "预演可以了，就用它出这一镜",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "generate"
+      ],
+      "skillKey": "director-3dbox"
+    },
+    {
+      "id": "U35",
+      "userSays": "看一下主视频的口播台词和每句话在哪些帧",
+      "firstTool": "read_transcript",
+      "proof": [
+        "trajectory",
+        "page"
+      ],
+      "tools": [
+        "read_transcript"
+      ]
+    },
+    {
+      "id": "U36",
+      "userSays": "视频里第几帧提到了价格？",
+      "firstTool": "find_transcript",
+      "proof": [
+        "trajectory",
+        "page"
+      ],
+      "tools": [
+        "find_transcript"
+      ]
+    }
+  ]
+}

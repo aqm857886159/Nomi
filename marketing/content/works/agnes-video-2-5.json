@@ -1,0 +1,57 @@
+{
+  "slug": "agnes-video-2-5",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Agnes Video 2.5",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Agnes AI 视频",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Agnes Video 2.5\"",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "\"agnes-video\" OR \"Agnes Video\"",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=DWaqN5sNjwk",
+      "author": "Pavo AI",
+      "authorIsMaker": true,
+      "readBack": "Agnes Video 2.5 Flash Is Here",
+      "usesModelEvidence": "Agnes Video 2.5 Flash Is Here",
+      "publishedAt": "2026-08-27",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 2356,
+        "likes": 8
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1kQt365E9t",
+      "author": "-与AI同行-",
+      "authorIsMaker": false,
+      "readBack": "Top级视频AI免费了！Agnes Video 2.5 实测：从剧本到成片全流程0成本",
+      "usesModelEvidence": "Agnes Video 2.5 实测：从剧本到成片全流程0成本",
+      "publishedAt": "2026-09-02",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 487,
+        "likes": 5
+      }
+    }
+  ]
+}

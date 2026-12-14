@@ -1,0 +1,461 @@
+import { checkpointPaidResponse, checkpointProfileCreate } from "./productionRun/paidSubmissionReceipt";
+import { profileMediaResponseHandler, profileMediaTaskResult, profileResponseReceipt } from "./capabilityCore/generationOutputMaterializer";
+import crypto from "node:crypto";
+import { assertLocalAssetTransportReady } from "./catalog/assetLocalization";
+import { assertNoReferencesOutsideSubmit, stageSubmitsReferences } from "./catalog/referenceStage";
+import { assetIngestionResolver, assetLocalizationOptions, localizeForSend } from "./catalog/assetTransportRuntime";
+import { readNomiLocalAsset, postJsonForAssetUpload, postMultipartForAssetUpload, putBinaryForAssetUpload } from "./assets/localAssetFile";
+import { writeGeneratedAsset, writeGeneratedDeterministicAsset } from "./assets/projectAssetStore";
+import { requestMultipart, vendorResponseLimitForKind } from "./vendor/vendorHttp";
+import { runMultipartProfileOperation } from "./catalog/multipartOperation";
+import { templateContext, buildProfileHttpRequest, sendNoMappingImageFallback, sendProfileJson, transformProfileBody, validateProfileRequestBeforeSpend } from "./catalog/profileHttpRequest";
+import { chatImageFallbackOperation } from "./catalog/imageRouteFallback";
+import { buildNormalizedRecipe, buildTaskProvenance } from "./vendor/provenance";
+import { extractProviderCostActual, readApimartRequestLogSettlement, type ProviderCostActual } from "./vendor/cost";
+import { traceVendorCompleted, traceVendorRequested } from "./events/vendorCallTrace";
+import { localizeTaskAsset, localizeTaskAssets } from "./assets/localizeTaskAsset";
+export { localizeTaskAsset };
+import { extractTaskId as extractTaskIdShared } from "./ai/requestPipeline";
+import { assertCanonicalAntigravityOperation, executeProcessOperation, prepareAntigravityCreateOperation } from "./catalog/processOperation"; import type { AntigravityProcessStage } from "./catalog/antigravityCatalog";
+import { executeTextTask } from "./textTaskRunner";
+import { runAudioTask } from "./audioTaskRunner";
+import { firstString, trim, type JsonRecord } from "./jsonUtils";
+import { taskFailureMessageFromResponse } from "./tasks/responseParsing"; import { expectedMediaKind, readTaskResponse, requestEchoUrls } from "./tasks/taskResultReading";
+import { layersForLandedResult } from "./tasks/taskLayerReading";
+import { taskCache } from "./tasks/taskCache";
+import { tagNomiError } from "./shared/nomiErrorCodes";
+import { isTerminalTaskStatus, type TaskStatus } from "./shared/contracts/taskStatus";
+export { taskCache, hasInFlightTasks } from "./tasks/taskCache";
+import { markTaskAdmitted } from "./tasks/taskAdmission";
+import { readCachedTaskResult, recipeFingerprint, rememberTaskResult } from "./vendor/fingerprintCache";
+export { createProject, deleteProject, listProjects, readProject, resolveProjectRelativePath, saveProject } from "./projects/repository";
+export { copyAssetFile, copyProjectAsset, importRemoteAsset, listProjectAssets, moveAssetFile, writeAsset, writeGeneratedAsset } from "./assets/projectAssetStore";
+// localizedTaskAssetFileName 已抽到 ./assets/localizedAsset（规则 9/12 减负 giant shell）；re-export 保持既有 import（含 runtime.assets.test）不变。
+export { localizedTaskAssetFileName } from "./assets/localizedAsset";
+/**
+ * 生产执行时**正在发哪一条 op**：create / query / result。
+ *
+ * 这与「接入自检失败在哪一段」是两件事，只是恰好都叫 stage。此前它是从
+ * `AdapterModeResult["stage"]` 里 Extract 出 "result" 拼出来的——那条耦合让「改认证流程」
+ * 顺手就能改坏「生产发哪条 op」。2026-09-11 删付费验证时它立刻炸了，所以在这里各自定义（P1）。
+ */
+export type ProfileOperationStage = AntigravityProcessStage | "result";
+// 任务执行复用 catalog 状态（readCatalog）；
+// catalogStore 反向复用本文件任务引擎 → 运行期循环引用（CommonJS 安全）。
+import { readCatalog } from "./catalog/catalogStore";
+import { unlocalizedTaskAsset } from "./tasks/unlocalizedTaskAsset";
+import type { BillingModelKind, HttpOperation, Mapping, Model, ProfileKind, Vendor } from "./catalog/types";
+import { billingKindForTaskKind, selectTaskMapping } from "./catalog/types";
+import { applyHeadlessParamDefaults, dispatchedCreateBody, sendRouteFor } from "./catalog/taskParams";
+import { projectOutboundPrompt } from "./catalog/taskParamsReferences";
+import { imageEditGuardError } from "./catalog/taskParamsGuard"; import { assertNoReferenceResidueBeforeSend } from "./tasks/referenceResidueGuard";
+import { modelModeBodies, modelReferenceSelection } from "./catalog/modelCatalogListing";
+import { runCustomCallTask } from "./catalog/customCallDispatch";
+import { resolveCustomCallExecution } from "./catalog/customCallMode";
+import { certifyTaskOutputAndSettleComfyCandidate, materializeCertifiedComfyAssets, resolveComfyCandidateExecution } from "./catalog/comfyuiCandidateLifecycle";
+import { TOKEN_ADMISSION, type RunApprovedAdmission, type TaskAdmission } from "./tasks/taskSpend"; // runTask 缺省走令牌路；画布单镜 Run 传 RUN_APPROVED_ADMISSION
+import { desktopT } from "./i18n";
+import { resultOnlyLandsAsProjectFile, usesSynchronousAudioRunner } from "./tasks/projectFileResult";
+export type {
+  AiSdkProviderKind,
+  BillingModelKind,
+  CatalogState,
+  CatalogVersion,
+  HttpOperation,
+  Mapping,
+  Model,
+  ProfileKind,
+  Vendor,
+} from "./catalog/types";
+// ── 巨壳拆分：子模块再导出，main.ts/测试仍从 "./runtime" 消费这些符号（API 不破） ──
+export {
+  startExportJob,
+  getExportJobStatus,
+  listExportJobs,
+  cancelExportJob,
+  writeExportTempInput,
+  finishExportTempInput,
+  subscribeExportJobEvents,
+  startTimelineMp4Export,
+  showExportInFolder,
+} from "./export/exportJobs";
+export {
+  ensureBuiltinModelSeeds,
+  normalizeProviderKind,
+  listModelCatalogVendors,
+  listModelCatalogModels,
+  listModelCatalogMappings,
+  resolveOnboardingAgentFromCatalog,
+  getModelCatalogHealth,
+  upsertModelCatalogVendor,
+  deleteModelCatalogVendor,
+  upsertModelCatalogVendorApiKey,
+  clearModelCatalogVendorApiKey,
+  upsertModelCatalogModel,
+  deleteModelCatalogModel,
+  upsertModelCatalogMapping,
+  deleteModelCatalogMapping,
+  exportModelCatalogPackage,
+  importModelCatalogPackage,
+  extractVendorExtraHeaders,
+} from "./catalog/catalogStore";
+export {
+  commitOnboardedModelToCatalog,
+  fetchModelCatalogDocs,
+  testModelCatalogMapping,
+} from "./catalog/catalogCommit";
+// 请求与工作缓存两份形状住在 ./taskTypes（R9：runtime.ts 是编排层）；re-export 保住既有 import 面。
+export type { CachedTask, GrantedTaskRequest, RunTaskPayload, TaskRequest } from "./taskTypes";
+import { observeGenerationSubmit } from "./tasks/generationSettlement";
+import type { CachedTask, RunTaskPayload, TaskRequest, TaskResultAsset } from "./taskTypes";
+export type TaskResult = import("./tasks/taskResultReading").TaskTelemetryFields & {
+  id: string;
+  kind: ProfileKind;
+  status: TaskStatus;
+  assets: TaskResultAsset[];
+  raw: unknown;
+  /**
+   * 这一笔是一组图层（图层分离）：与 assets 按下标平行，assets[i] 就是第 i 层的图。只由 tasks/taskLayerReading 按线缆声明读出；
+   * 没有 = 普通产物。
+   */
+  layers?: import("./tasks/taskLayerReading").TaskResultLayer[];
+  /**
+   * 文本任务的收尾原因（AI SDK 的 `finishReason`：`stop` / `length` / `content-filter`…）。
+   * **截断这一类问题在下游只能靠它自证**——没有它，「模型答不出来」和「我们自己把它截断了」长得一模一样。
+   */
+  finishReason?: string;
+  /** failed 时的上游真实原因（tasks/responseParsing.taskFailureMessageFromResponse 取；渲染层只读这一处）。 */
+  error?: string;
+  /**
+   * E11: Complete provenance for reproducibility. Populated on successful
+   * generation. Renderer copies this into GenerationNodeResult.provenance.
+   */
+  provenance?: {
+    provider?: string;
+    modelKey?: string;
+    prompt?: string;
+    negativePrompt?: string;
+    seed?: number;
+    params?: Record<string, unknown>;
+    vendorRequestId?: string;
+    cost?: { amount: number; currency: "credits"; unit: "actual" | "estimate" };
+    timestamp: number;
+  };
+};
+// TTL(1h) + LRU(200) 上限，防异步任务条目无界驻留（P0-7）。不再缓存明文 apiKey。
+
+/** 受理一个异步任务：写工作缓存 + 记账本（单一入口，所有 admit 点同源，防漏记）。 */
+export function admitTask(id: string, entry: CachedTask): void {
+  taskCache.set(id, entry);
+  markTaskAdmitted(id);
+}
+
+// 可执行模型解析下沉到 catalog/executableModel（R12 净减）；re-export 保住 textTaskRunner/taskResultQuery 既有 import 面。
+export { findExecutableModel, findExecutableModelForTask } from "./catalog/executableModel";
+import { findExecutableModel } from "./catalog/executableModel";
+
+// billingKindForTaskKind 下沉到 catalog/types（R12 净减）；re-export 保住既有消费方 import 面。
+export { billingKindForTaskKind } from "./catalog/types";
+
+export function findTaskMapping(vendorKey: string, taskKind: ProfileKind, modelKey?: string, modeId?: string): Mapping | null {
+  // 按 (vendor, taskKind, modelKey) 选——同 vendor 下两模型共用一个 taskKind 但请求形状不同时（如 HappyHorse 与 Kling 都 text_to_video），靠 modelKey 精确路由，不再「第一个赢、另一个套错模板」。
+  return selectTaskMapping(readCatalog().mappings, vendorKey, taskKind, modelKey, modeId);
+}
+
+export { buildProfileHttpRequest };
+export async function executeProfileOperation(input: {
+  vendor: Vendor;
+  model: Model;
+  apiKey: string;
+  request: TaskRequest;
+  operation: HttpOperation;
+  providerMeta?: JsonRecord;
+  localAssetReader?: import("./catalog/assetLocalization").LocalAssetReader; signal?: AbortSignal; stage: ProfileOperationStage; antigravityPreflight?: import("./ai/antigravityTask").PreparedAntigravityTask;
+  beforeSend?: () => void | Promise<void>;
+}): Promise<{ response: unknown; request: unknown }> {
+  const mediaResponseHandler = profileMediaResponseHandler(input);
+  // Process and multipart declarations are handled by their shared executors.
+  if (input.operation.process) {
+    if (input.stage === "result") throw new Error("ANTIGRAVITY_INVALID_CONFIG");
+    if (input.operation.process.parser === "antigravity-cli-image" && !input.stage) throw new Error("ANTIGRAVITY_INVALID_CONFIG");
+    if (input.operation.process.parser === "antigravity-cli-image") assertCanonicalAntigravityOperation({ vendorKey: input.vendor.key, modelKey: input.model.modelKey, taskKind: input.request.kind, stage: input.stage!, operation: input.operation });
+    const context = templateContext(
+      input.request,
+      input.model,
+      input.apiKey,
+      input.providerMeta || {},
+      input.operation,
+    );
+    return executeProcessOperation({
+      process: input.operation.process,
+      context,
+      projectId: trim(input.request.extras?.projectId),
+      writeAsset: writeGeneratedAsset, writeDeterministicAsset: writeGeneratedDeterministicAsset, signal: input.signal, stage: input.stage, identity: { vendorKey: input.vendor.key, modelKey: input.model.modelKey, taskKind: input.request.kind }, antigravityPreflight: input.antigravityPreflight,
+    });
+  }
+  if (input.operation.multipart) return runMultipartProfileOperation(input, (u, h, q, f) => requestMultipart(input.vendor, input.apiKey, u, h, q, f, input.signal, { maxResponseBytes: vendorResponseLimitForKind(input.model.kind) }));
+  const uploadCatalog = readCatalog();
+  const localized = stageSubmitsReferences(input.stage) ? await localizeForSend(
+    input.request.extras,
+    assetIngestionResolver(input.vendor, uploadCatalog, input.operation.assetIngestion),
+    input.localAssetReader || readNomiLocalAsset,
+    postJsonForAssetUpload,
+    postMultipartForAssetUpload,
+    assetLocalizationOptions(input.vendor, input.request.extras),
+    putBinaryForAssetUpload,
+  ) : { value: input.request.extras, uploaded: 0 };
+  if (stageSubmitsReferences(input.stage)) await input.beforeSend?.();
+  const effectiveInput = localized.uploaded > 0 ? { ...input, request: { ...input.request, extras: localized.value as TaskRequest["extras"] } } : input;
+  const built = assertNoReferencesOutsideSubmit(input.stage, buildProfileHttpRequest(effectiveInput));
+  if (mediaResponseHandler) return mediaResponseHandler(built);
+  // 变换拿封存体的私有副本、产出重新封存；出网只认封存体（profileHttpRequest 是装配主人）。
+  const body = await transformProfileBody(input.operation.request_transform, built.sealed, { baseUrl: String(input.vendor.baseUrlHint || ""), promptId: trim(input.request.extras?.comfyPromptId), request: input.request });
+  const { vendor, apiKey } = effectiveInput;
+  const response = await sendProfileJson(vendor, apiKey, built, body, input.signal, { maxResponseBytes: vendorResponseLimitForKind(input.model.kind) });
+  return { response, request: built.preview };
+}
+/** Normalize an upstream response into the shared TaskResult contract. */
+export async function buildProfileTaskResult(input: {
+  response: unknown;
+  mapping: Mapping;
+  operation: HttpOperation;
+  request: TaskRequest;
+  taskIdFallback: string;
+  captureCreate?: { modeId?: string };
+  wantedKind: BillingModelKind;
+  projectId?: string;
+  nodeId?: string;
+  /** S4-1:provenance 统一在本出口写(修主路径漏写根因),需要 vendor/model。 */
+  vendor?: Vendor;
+  model?: Model;
+  apiKey?: string;
+}): Promise<{ result: TaskResult; providerMeta: JsonRecord; unrecognizedStatus: string; actualCost?: ProviderCostActual }> {
+  checkpointProfileCreate(input);
+  const materialized = profileMediaTaskResult(input);
+  if (materialized) {
+    return materialized;
+  }
+  const { response, taskId, providerMeta, responseMapping } = profileResponseReceipt(input);
+  const type: "image" | "video" | "audio" | "model3d" =
+    input.wantedKind === "video" ? "video" : input.wantedKind === "audio" ? "audio" : input.wantedKind === "model3d" ? "model3d" : "image";
+  // 「成没成、结果在哪」只有一种读法（tasks/taskResultReading，两台引擎共用）：先合同、再通用规则。
+  const { status, unrecognizedStatus, assetUrls, rule: _rule, ...telemetry } = readTaskResponse({ response, responseMapping, statusMapping: input.mapping.statusMapping, wantedKind: expectedMediaKind(input.wantedKind), echoUrls: requestEchoUrls(input.request.extras), trace: { vendor: input.vendor?.key, model: input.model?.modelKey } });
+  const certification = await certifyTaskOutputAndSettleComfyCandidate({ request: input.request, modelKey: input.model?.modelKey, status, urls: assetUrls, kind: type });
+  const assets = await materializeCertifiedComfyAssets({ certification, status, urls: assetUrls,
+    materialize: (url, index) => input.projectId
+      ? localizeTaskAsset(input.projectId, url, type, input.nodeId, input.vendor, certification.evidence[index])
+      : Promise.resolve(unlocalizedTaskAsset(type, url)) });
+  const logSettlement = (status === "succeeded" || status === "failed") && telemetry.settledCredits === undefined && Boolean(input.mapping.query) && input.operation !== input.mapping.create && (!input.mapping.result || input.operation === input.mapping.result)
+    ? await readApimartRequestLogSettlement({ vendor: input.vendor, apiKey: input.apiKey, taskId, status })
+    : undefined;
+  const directCost = extractProviderCostActual(input.vendor?.key || "", input.response);
+  const settledCredits = telemetry.settledCredits ?? logSettlement?.settledCredits ?? directCost?.amount;
+  const settledUsd = telemetry.settledUsd ?? logSettlement?.settledUsd;
+  const actualCost = directCost ?? (settledCredits !== undefined && input.vendor?.key ? { amount: settledCredits, unit: "credits" as const, provider: input.vendor.key.trim().toLowerCase() } : undefined);
+  const layers = status === "succeeded" ? layersForLandedResult(response, responseMapping, assetUrls.length, assets.length) : null;
+  return {
+    providerMeta,
+    unrecognizedStatus,
+    ...(actualCost ? { actualCost } : {}),
+    result: {
+      id: taskId,
+      kind: input.request.kind,
+      status,
+      assets,
+      raw: input.response,
+      ...telemetry,
+      ...(settledCredits !== undefined ? { settledCredits } : {}),
+      ...(settledUsd !== undefined ? { settledUsd } : {}),
+      ...(layers ? { layers } : {}),
+      ...(status === "failed" ? { error: taskFailureMessageFromResponse(response, responseMapping) } : {}),
+      ...(status === "succeeded" && input.vendor && input.model
+        ? { provenance: buildTaskProvenance({ vendor: input.vendor, model: input.model, request: input.request, vendorRequestId: taskId, actualCost }) }
+        : {}),
+    },
+  };
+}
+
+export async function runTask<T, A extends TaskAdmission = typeof TOKEN_ADMISSION>(
+  payload: T & (A extends RunApprovedAdmission ? unknown : RunTaskPayload<T>),
+  admission: A = TOKEN_ADMISSION as A,
+  options?: { beforeSend?: () => void | Promise<void> },
+): Promise<TaskResult> {
+  const raw = payload as { vendor?: string; request?: TaskRequest };
+  return observeGenerationSubmit(raw.request, () => dispatchTask(raw, admission, options));
+}
+
+async function dispatchTask(
+  raw: { vendor?: string; request?: TaskRequest },
+  admission: TaskAdmission,
+  options?: { beforeSend?: () => void | Promise<void> },
+): Promise<TaskResult> {
+  const vendorKey = trim(raw.vendor);
+  const request = raw.request;
+  if (!vendorKey || !request) throw new Error("vendor and request are required");
+  const kind = request.kind;
+  const wantedKind = billingKindForTaskKind(kind);
+  const modelKey = firstString(request.extras?.modelKey, request.extras?.modelAlias);
+  const archetypeMeta = request.extras?.archetype;
+  const modeId = archetypeMeta && typeof archetypeMeta === "object" ? firstString((archetypeMeta as JsonRecord).modeId) : firstString(request.extras?.modeId);
+  const stagedCandidate = resolveComfyCandidateExecution(request);
+  const { vendor, model, apiKey, customConfig } = stagedCandidate || findExecutableModel(vendorKey, modelKey, wantedKind);
+  const projectId = trim(request.extras?.projectId), nodeId = trim(request.extras?.nodeId), grantId = trim(request.extras?.grantId);
+  const taskId = `task-${crypto.randomUUID()}`;
+  const effectiveVendorKey = vendor.key;
+  const mapping = stagedCandidate?.mapping || findTaskMapping(effectiveVendorKey, kind, modelKey, modeId);
+  // 这一次选中连接的完整身份：第一闸（缺参兜底 + 参考投影的容量拒发）与第三闸（imageEditGuardError）同一份。
+  const referenceSelection = modelReferenceSelection(effectiveVendorKey, model as Model, kind, modeId);
+  // 真实派发走哪条路只在这里定一次（自定义脚本接管 / 按 mapping body 发）：发送前核输入和下面的老护栏读同一个 route。
+  const customCall = resolveCustomCallExecution(model as Model, request, mapping);
+  const customCallScript = customCall?.script || "";
+  const sendRoute = sendRouteFor(customCallScript);
+  request.extras = applyHeadlessParamDefaults(assertNoReferenceResidueBeforeSend(request.extras, `${modelKey}/${modeId || "-"}`), referenceSelection, mapping?.create?.defaultParams, mapping?.create?.body, sendRoute);
+  // A5：@ 内联参考在发出去之前投影成 @image1/@video1。判据与注释住 taskParams（引擎 A 只有这一个出口）。
+  request.prompt = projectOutboundPrompt(request.prompt, request.extras);
+  // 结果只能写成项目文件（脚本 saveFile、本机进程、同步配音、文件流视频）：没有项目号就在付费闸之前拒——不发请求、不起进程、不扣令牌（projectFileResult）。
+  if (!projectId && resultOnlyLandsAsProjectFile(kind, mapping, customCallScript)) throw new Error(desktopT("tasks.resultNeedsProject"));
+  const guardError = imageEditGuardError(kind, request, Boolean(mapping) || Boolean(customCallScript), model.labelZh || model.modelKey, dispatchedCreateBody(sendRoute, mapping?.create?.body), modelModeBodies(readCatalog().mappings, effectiveVendorKey, modelKey, (model as Model).modelAlias, model.meta), referenceSelection);
+  if (guardError) throw new Error(guardError);
+  if (customCallScript)
+    return runCustomCallTask({ vendor, model, apiKey, customConfig, script: customCallScript, mapping: mapping ?? undefined, taskKind: customCall!.taskKind, modeId: customCall!.modeId, operation: mapping?.create, request, kind, wantedKind, projectId, nodeId, grantId, taskId, localizeTaskAsset, spendGate: admission.spendGate, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
+  if (usesSynchronousAudioRunner(wantedKind, mapping)) {
+    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, parameters: request.extras });
+    return runAudioTask({ vendor, model, apiKey, request, kind, taskId, projectId, nodeId, mapping });
+  }
+  if (mapping) {
+    await validateProfileRequestBeforeSpend({ vendor, model, apiKey, request, operation: mapping.create });
+    const uploadCatalog = readCatalog();
+    if (!mapping.create.multipart && !mapping.create.process) {
+      assertLocalAssetTransportReady(
+        request.extras,
+        assetIngestionResolver(vendor, uploadCatalog, mapping.create.assetIngestion),
+        readNomiLocalAsset,
+        assetLocalizationOptions(vendor, request.extras),
+      );
+    }
+    const recipe = buildNormalizedRecipe({
+      vendor,
+      model,
+      mappingId: trim((mapping as unknown as JsonRecord).id),
+      request,
+    });
+    const fingerprint = recipeFingerprint(recipe);
+    const cachedHit = readCachedTaskResult({ projectId, fingerprint, nodeId, extras: request.extras });
+    if (cachedHit) return cachedHit as TaskResult;
+    const antigravityPreflight = await prepareAntigravityCreateOperation({ vendorKey: effectiveVendorKey, modelKey: model.modelKey, taskKind: kind, operation: mapping.create, request });
+    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, parameters: request.extras }); // 付费守卫：缓存未命中=真发 vendor，发前校验消费令牌
+    let createOperation = mapping.create; let executed;
+    try {
+      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
+    } catch (error) {
+      const fallbackOp = chatImageFallbackOperation(error, createOperation, kind);
+      if (!fallbackOp) throw error;
+      createOperation = fallbackOp;
+      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
+    }
+    const normalized = await buildProfileTaskResult({
+      response: executed.response,
+      captureCreate: { modeId },
+      mapping,
+      operation: createOperation,
+      request,
+      taskIdFallback: taskId,
+      wantedKind,
+      projectId,
+      nodeId,
+      vendor,
+      model,
+      apiKey,
+    });
+    // Completed metadata still requires the separate result GET; return the receipt before downloading.
+    if (normalized.result.status === "succeeded" && !normalized.result.assets.length && mapping.result && mapping.query) normalized.result.status = "queued";
+    if (!isTerminalTaskStatus(normalized.result.status) && mapping.query && !normalized.providerMeta.task_id && !normalized.providerMeta.query_id) {
+      const missingTaskIdResult: TaskResult = { ...normalized.result, status: "failed", error: desktopT("tasks.missingTaskId") };
+      traceVendorRequested(projectId, { runId: missingTaskIdResult.id, nodeId, recipe });
+      traceVendorCompleted(projectId, {
+        runId: missingTaskIdResult.id,
+        nodeId,
+        status: "failed",
+        assetCount: 0,
+      });
+      rememberTaskResult(projectId, fingerprint, missingTaskIdResult);
+      return missingTaskIdResult;
+    }
+    traceVendorRequested(projectId, { runId: normalized.result.id, nodeId, recipe });
+    if (isTerminalTaskStatus(normalized.result.status)) {
+      traceVendorCompleted(projectId, { runId: normalized.result.id, nodeId, status: normalized.result.status, assetCount: normalized.result.assets.length, ...(normalized.actualCost ? { cost: normalized.actualCost } : {}) });
+      rememberTaskResult(projectId, fingerprint, normalized.result);
+    }
+    if (!isTerminalTaskStatus(normalized.result.status)) {
+      admitTask(normalized.result.id, {
+        vendor: effectiveVendorKey,
+        request,
+        raw: executed.response,
+        mapping,
+        model,
+        providerMeta: normalized.providerMeta,
+        projectId,
+        nodeId,
+        wantedKind,
+        fingerprint,
+      });
+    }
+    return normalized.result;
+  }
+
+  if (wantedKind === "text") {
+    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, parameters: request.extras });
+    return executeTextTask({ vendor, model, apiKey, kind, request, taskId });
+  }
+
+  // Machine code, not only the wording: the canvas wraps pre-network failures as submission_not_sent and the card classifier reads that first.
+  if (wantedKind === "video") throw new Error(tagNomiError("model-config", "Model is not configured: no declared video route for this mode. Provide a documented create/query/result declaration before generating."));
+  const fallbackRecipe = buildNormalizedRecipe({ vendor, model, request });
+  const fallbackFingerprint = recipeFingerprint(fallbackRecipe);
+  const fallbackHit = readCachedTaskResult({
+    projectId,
+    fingerprint: fallbackFingerprint,
+    nodeId,
+    extras: request.extras,
+  });
+  if (fallbackHit) return fallbackHit as TaskResult;
+  await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, parameters: request.extras });
+  // 键形状由 taskParams.NO_MAPPING_FALLBACK_BODY 声明并被测试钉死（两处必须同构）；体在装配主人里按固定形状组装。
+  const providerResponse = await sendNoMappingImageFallback({ vendor, model, apiKey, request });
+  const remoteTaskId = extractTaskIdShared(providerResponse) || null;
+  checkpointPaidResponse({ vendor, model, modeId: modeId || kind, source: "profile", remoteTaskId, taskId: remoteTaskId || taskId, rawAcceptance: providerResponse });
+  const assetUrls = readTaskResponse({ response: providerResponse, responseMapping: null, statusMapping: undefined, wantedKind: expectedMediaKind(wantedKind) }).assetUrls; // 无 mapping 兜底提交也走唯一读法
+  const upstreamTaskId = remoteTaskId || taskId;
+  traceVendorRequested(projectId, { runId: upstreamTaskId, nodeId, recipe: fallbackRecipe });
+  if (!assetUrls.length) {
+    admitTask(upstreamTaskId, {
+      vendor: vendorKey,
+      request,
+      raw: providerResponse,
+      model,
+      projectId,
+      nodeId,
+      wantedKind,
+      fingerprint: fallbackFingerprint,
+    });
+    return { id: upstreamTaskId, kind, status: "queued", assets: [], raw: providerResponse };
+  }
+  const type: "image" | "video" | "audio" | "model3d" =
+    wantedKind === "audio" ? "audio" : wantedKind === "model3d" ? "model3d" : "image";
+  const assets: TaskResult["assets"] = await localizeTaskAssets(projectId, assetUrls, type, nodeId, vendor);
+  const actualCost = extractProviderCostActual(vendor.key, providerResponse);
+  const provenance = buildTaskProvenance({ vendor, model, request, vendorRequestId: upstreamTaskId, actualCost });
+  traceVendorCompleted(projectId, { runId: upstreamTaskId, nodeId, status: "succeeded", assetCount: assets.length, ...(actualCost ? { cost: actualCost } : {}) });
+  const finalResult: TaskResult = {
+    id: upstreamTaskId,
+    kind,
+    status: "succeeded",
+    assets,
+    raw: providerResponse,
+    provenance,
+  };
+  rememberTaskResult(projectId, fallbackFingerprint, finalResult);
+  return finalResult;
+}
+
+export { fetchTaskResult } from "./tasks/taskResultQuery";

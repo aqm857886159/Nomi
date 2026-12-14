@@ -1,0 +1,42 @@
+{
+  "src/ui/browser/popover/BrowserAssetPopoverParts.tsx": {
+    "count": 2,
+    "reason": "保留：两个下载转圈（border-t 强调色）是进度反馈"
+  },
+  "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx": {
+    "count": 1,
+    "reason": "保留：剪贴板导入 / 抠图处理中的脉冲环是进度反馈（随共享舞台从 BaseGenerationNode 迁至 NodeStageSurface）"
+  },
+  "src/workbench/generationCanvas/nodes/ClipNodeTimeline.tsx": {
+    "count": 1,
+    "reason": "保留（协调拍板）：片段按类型的色边是颜色编码信息，不是强调描边"
+  },
+  "src/workbench/generationCanvas/nodes/controls/ParameterControlBody.tsx": {
+    "count": 1,
+    "reason": "保留（协调拍板）：滑块拇指色边是控件本体"
+  },
+  "src/workbench/library/WorkflowLibraryContent.tsx": {
+    "count": 1,
+    "reason": "保留：主按钮（强调色底 + 同色边）"
+  },
+  "src/workbench/onboarding/OnboardingChecklist.tsx": {
+    "count": 1,
+    "reason": "保留：清单里「下一步」的进度圈，是进度指示"
+  },
+  "src/workbench/onboarding/OnboardingSpotlight.tsx": {
+    "count": 2,
+    "reason": "保留（协调拍板）：新手引导聚光框是有意的引导，用强调色框住被讲解的控件"
+  },
+  "src/workbench/timeline/agent/TimelinePlanPreviewLayer.tsx": {
+    "count": 2,
+    "reason": "保留（协调拍板）：AI 计划预览的新增 / 修改色带是颜色编码信息，不是强调描边"
+  },
+  "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlow.css": {
+    "count": 1,
+    "reason": "保留：连线握把磁吸悬停 / 激活时的边（用户拍板：连线握把保留强调色）"
+  },
+  "src/workbench/timeline/TimelinePanel.tsx": {
+    "count": 1,
+    "reason": "保留（协调拍板）：播放头是握把，保留强调色；原硬编码 rgba(0,122,255) 已换成 --workbench-accent-soft token"
+  }
+}

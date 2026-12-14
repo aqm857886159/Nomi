@@ -1,0 +1,555 @@
+import { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs'
+import { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs'
+// 特征测试：`draft_shots` 的 25 种错写，逐条过**真 lane**——
+// 入参边界（包在 pi 的 `prepareArguments` 上）→ pi 的 `validateToolArguments`（TypeBox）→ `execute` 里的契约 parse（Zod）
+// → 传输适配器 → 起草准入（模型档案）。模型是本机 HTTP 假端点（逐字回放写好的工具调用），零额度。
+//
+// 这 25 条来自 Agent 质量调研的探针（它直接调动词 schema，**绕过了 pi 那一层**；真 lane 里大半先被 pi 拦下，
+// 模型读到的是 pi 的默认正文 `- shots.0: must not have additional properties` + 整份入参回显，熔断一次都看不见）。
+// 这里钉住的是修完之后模型读到的那一段：凡被拒，正文点名出错字段，并给出合法值 / 近似键 / 期望类型 / 范围之一；
+// 面板拿到的信封带码和字段清单；同一个错连发时第 3 次起停。
+import { afterEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+
+import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/httpFixture.mjs'
+import { createModuleRegistry } from '../capabilityCore/moduleRegistry'
+import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabilities/capabilityApprovalPolicy'
+import { resetSpendFixture, spendWorld } from '../capabilityCore/agentPanelSpendConfirmTestUtils'
+import type { LaneHandle, LanePart } from '../shared/agentLane/laneContracts'
+import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
+import type { GenerationProblemCode } from '../shared/generationProblem'
+import { buildVideoModelCandidates } from '../shared/videoCapabilities'
+import { createExtendedLaneTools } from './laneExtendedTools'
+import { openLane } from './laneHost.mjs'
+import { bindLaneTool, type LaneToolDescriptor, type LaneToolFailureEvent, type OpenLaneOptions } from './laneRuntimePort'
+import { verbToTransportCall } from './laneVerbTransport'
+
+const cleanups: Array<() => unknown> = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+  resetSpendFixture()
+})
+
+// 和起草自纠闭环（`draftSelfCorrection.test.ts`）同一份注册表：合法键 / 时长范围 / 分辨率 / 变体全部由内置档案派生。
+const anyParam = { type: 'any' } as const
+const SCHEMA = { duration: { type: 'number' }, size: anyParam, resolution: anyParam, generate_audio: anyParam, seed: anyParam } as const
+const registry = createModuleRegistry([{
+  moduleId: 'generation.single-shot', version: '1.0.0',
+  inputKinds: ['text', 'image', 'video'], outputKinds: ['video'],
+  modes: ['text_to_video', 'image_to_video'],
+  parameterSchema: SCHEMA,
+  assetInputSchema: { references: { kind: 'asset', max: 30 } },
+  providers: [{ providerId: 'apimart', models: [{ modelId: 'doubao-seedance-2.0', modes: ['text_to_video', 'image_to_video'], parameterSchema: SCHEMA,
+    capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true, materialize: true } }] }],
+}])
+const videoModelCandidates = buildVideoModelCandidates([
+  { provider: 'apimart', modelKey: 'doubao-seedance-2.0', label: 'Seedance 2.0' },
+  { provider: 'apimart', modelKey: 'doubao-seedance-2.0-fast', label: 'Seedance 2.0 Fast' },
+  { provider: 'apimart', modelKey: 'doubao-seedance-2.0-mini', label: 'Seedance 2.0 Mini' },
+])
+
+type Shot = Record<string, unknown>
+/** 这条消息带上来的可用模型清单：`draft_shots` 的完整名字在这里查（生产里由桌面端口在准备时捕获）。 */
+const LANE_MODELS = [{ vendor: 'apimart', modelId: 'doubao-seedance-2.0', modelAlias: null }]
+const shot = (extra: Shot = {}, drop: readonly string[] = []): Shot => {
+  const base: Shot = { title: '纸船', prompt: '一只纸船在雨后的水洼里慢慢漂，清晨的光', taskKind: 'text_to_video',
+    model: 'doubao-seedance-2.0@apimart', parameters: { duration: 4, resolution: '480p', generate_audio: false }, ...extra }
+  for (const key of drop) delete base[key]
+  return base
+}
+const params = (parameters: Shot): Shot => shot({ parameters })
+
+type ToolResult = Extract<LanePart, { kind: 'tool-result' }>
+type Envelope = { code: string; issues?: Array<Record<string, unknown>>; allowed?: string[]; problem?: { code: string; field?: string } }
+const failureOf = (result: ToolResult): Envelope | undefined => (result as ToolResult & { failure?: Envelope }).failure
+
+/** 脚本里的一项：一个 draft_shots 调用的入参；或一次回复里的几个调用（`batch`）；或别的工具名（`named`）。 */
+class Batch { constructor(readonly calls: ReadonlyArray<readonly [string, unknown]>) {} }
+const batch = (...calls: ReadonlyArray<unknown>): Batch => new Batch(calls.map((call) => call instanceof Batch ? call.calls[0]! : ['draft_shots', call] as const))
+const named = (name: string, args: unknown): Batch => new Batch([[name, args]])
+/** 放在一句话的脚本末尾：这一轮由宿主收掉，模型不会再被请求说那句 done（不写它，下一句话就会吃到这一轮剩下的 done）。 */
+const CLOSED = Symbol('turn closed by the host')
+
+/** 一条真 lane：每一句用户话之后，模型逐个发写好的调用（一次一个），最后说一句 done。 */
+/** 桌面端的输入口：用户的话以 `nomi.input` 进 lane，发给模型时才转成 user（这里原样转文字）。 */
+const DESKTOP_INPUT: NonNullable<OpenLaneOptions['input']> = {
+  capture: () => ({ approvalPolicy: DEFAULT_PROJECT_AGENT_APPROVAL_POLICY }), activate: () => undefined, rewritePayload: (payload) => payload,
+  providerContent: async (message) => (typeof message.content === 'string' ? message.content : ''),
+}
+
+async function runLane(turns: ReadonlyArray<readonly unknown[]>, options: {
+  maxModelRequests?: number; toolLifecycle?: OpenLaneOptions['toolLifecycle']
+  /** 第 `at` 次模型请求到达假端点时（回复之前）做一件事，例如用户在这一刻排了一句话。 */
+  duringRequest?: { at: number; run: (lane: LaneHandle) => Promise<unknown> }
+  /** 按桌面端的形状发话：用户的话是 `nomi.input`（只在发给模型时才转成 user），不是 pi 的 user 消息。 */
+  desktopInput?: boolean
+  /** 除 draft_shots 外一起挂上来的其他工具（测换条路 / 跨工具）。 */
+  extraTools?: readonly LaneToolDescriptor[]
+} = {}) {
+  const world = spendWorld({ registry, videoModelCandidates })
+  const adapter = world.transport('request')
+  let executed = 0
+  const tools: LaneToolDescriptor[] = [
+    ...createExtendedLaneTools({
+      execute: async (call, signal) => { executed += 1; return adapter.tryExecute(verbToTransportCall(call, LANE_MODELS)!.call, signal) as never },
+    }).filter((tool) => tool.name === 'draft_shots'),
+    ...(options.extraTools ?? []),
+  ]
+  let id = 0
+  const replies: FixtureReply[] = turns.flatMap((items) => [
+    ...items.filter((item) => item !== CLOSED).map((item) => ({ type: 'tool' as const,
+      calls: (item instanceof Batch ? item.calls : [['draft_shots', item] as const])
+        .map(([name, args]) => ({ id: `call-${++id}`, name, arguments: args })) })),
+    ...(items.at(-1) === CLOSED ? [] : [{ type: 'text' as const, text: 'done' }]),
+  ])
+  const during = options.duringRequest
+  if (during) {
+    const reply = replies[during.at - 1]!
+    replies[during.at - 1] = { type: 'deferred', beforeReply: async () => { await during.run(lane!); return reply } }
+  }
+  const http = await createHttpFixture(replies)
+  cleanups.push(http.close)
+  const projectDir = makeTempDir('nomi-tool-input-boundary-')
+  cleanups.push(() => cleanupTestTemp(projectDir))
+  const events: LaneToolFailureEvent[] = []
+  const lane: LaneHandle = await openLane({ fetch: globalThis.fetch, projectDir,
+    model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
+    systemPrompt: 'Tool input boundary fixture.', tools, onToolFailure: (event) => events.push(event),
+    ...(options.maxModelRequests ? { limits: { maxModelRequests: options.maxModelRequests } } : {}),
+    ...(options.toolLifecycle ? { toolLifecycle: options.toolLifecycle } : {}),
+    ...(options.desktopInput ? { input: DESKTOP_INPUT } : {}) })
+  const opened = lane
+  cleanups.push(() => opened.close())
+  const perTurn: number[] = []
+  const queuedAfterTurn: string[][] = []
+  for (const [index] of turns.entries()) {
+    const before = http.requests.length
+    await opened.execute({ kind: 'prompt', text: `起草镜头（第 ${index + 1} 句）。` })
+    perTurn.push(http.requests.length - before)
+    queuedAfterTurn.push(opened.projection().queues.map((queued) => queued.text))
+  }
+  const projection = opened.projection()
+  const results = projection.parts.filter((part): part is ToolResult => part.kind === 'tool-result')
+  return { results, events, drafted: results.filter((result) => !result.isError).length, requests: http.requests.length,
+    perTurn, queuedAfterTurn, executed, projection, bodies: http.requests.map((request) => JSON.stringify(request.body)) }
+}
+
+/**
+ * 25 条错写（Agent 质量调研探针的同一份输入）。`says` = 修完以后模型正文里必须有的那一行：出错字段 + 该填什么。
+ * `code` = 面板拿到的信封码。`reason` = 起草准入拒收时信封里那个闭合原因码（`generationProblem.ts`），遥测也报它。
+ * `problem` = 准入层没有字段清单、只有一个闭合原因的三条（以前叫「缺口」：只有散文，面板只能说笼统那句）。
+ */
+type Expect =
+  | Readonly<{ accepted: true; why: string }>
+  | Readonly<{ says: RegExp; code: string; path?: string; reason?: GenerationProblemCode }>
+  | Readonly<{ problem: GenerationProblemCode; says: RegExp; code: string; field: string }>
+
+const SAMPLES: ReadonlyArray<readonly [string, unknown, Expect]> = [
+  ['ok-baseline', { shots: [shot()] }, { accepted: true, why: '对照' }],
+  ['param-unknown-aspect_ratio', { shots: [params({ duration: 4, aspect_ratio: '16:9' })] },
+    { says: /- parameters\.aspect_ratio: no such field here; remove it\. Fields allowed here: duration, generate_audio, resolution, seed, size\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'parameters.aspect_ratio' }],
+  // 2026-10-05 起 `parameters.aspectRatio` 一律拒（比例只有一个家：镜头上的 aspectRatio）。这一拒在工具自己的准备步骤里，
+  // 以前是一条没有码、熔断看不见的立即结果；现在走同一个出口。
+  ['param-ratio-camel', { shots: [params({ duration: 4, aspectRatio: '16:9' })] },
+    { says: /set aspectRatio on the shot .*leave it out of parameters/, code: 'wrong_verb' }],
+  ['duration-out-of-range-0', { shots: [params({ duration: 0 })] }, { says: /- durationSec: expected number\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'durationSec' }],
+  ['duration-string', { shots: [params({ duration: '4s' })] }, { says: /- durationSec: expected number\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'durationSec' }],
+  ['duration-top-level', { shots: [shot({ duration: 4 })] },
+    { says: /- shots\.0\.duration: no such field here; did you mean "durationSec"\?/, code: 'tool_arguments_invalid', path: 'shots.0.duration' }],
+  ['duration-99', { shots: [params({ duration: 99 })] }, { says: /- durationSec: must be between 4 and 15\./, code: 'generation_input_invalid', reason: 'duration_not_in_mode', path: 'durationSec' }],
+  ['resolution-4k', { shots: [params({ resolution: '4k' })] },
+    { says: /- parameters\.resolution: value is not allowed\. Use one of: 480p, 720p\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'parameters.resolution' }],
+  ['resolution-1080P-case', { shots: [params({ resolution: '1080P' })] },
+    { says: /- parameters\.resolution: value is not allowed\. Use one of: 480p, 720p\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'parameters.resolution' }],
+  ['bool-as-string', { shots: [params({ generate_audio: 'yes' })] },
+    { says: /- parameters\.generate_audio: expected boolean\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'parameters.generate_audio' }],
+  // 契约 Zod 的 refine（新镜头必须有 prompt）：TypeBox 判不了，落在 execute 里那一次 parse——同一个格式器。
+  ['missing-prompt', { shots: [shot({}, ['prompt'])] },
+    { says: /- shots\.0\.prompt: required, but missing\. a new shot needs a prompt/, code: 'tool_arguments_invalid', path: 'shots.0.prompt' }],
+  ['missing-taskKind', { shots: [shot({}, ['taskKind'])] }, { accepted: true, why: '缺 taskKind 由候选模型的模式推出' }],
+  ['bad-taskKind', { shots: [shot({ taskKind: 'video' })] },
+    { says: /- shots\.0\.taskKind: value \(received "video"\) is not allowed\. Did you mean "text_to_video"\? Use one of: text_to_image, image_edit, text_to_video, image_to_video\./, code: 'tool_arguments_invalid', path: 'shots.0.taskKind' }],
+  ['model-not-in-catalog', { shots: [shot({ model: 'sora-2@apimart' })] },
+    // 以前正文说「没有配置可用的视频模型」——对点名了 sora-2 的调用是误导（2026-11-08 真实轨迹里 39 题 9 次）。
+    // 2026-11-15 起名字在 lane 这一侧按这条消息的可用清单查（宿主不再猜）：码与闭合原因和以前宿主那一层同一个
+    // （面板照旧说「没有这个模型」，遥测照旧记 unknown_model）。字段行点名这一镜；有拼写相近的给最像的完整名字，
+    // 一个都不像（这里清单里只有 Seedance）就指 list_models——拒收永远带下一步。
+    { problem: 'unknown_model', field: 'shots.0.model', says: /model sora-2@apimart is not in the model list[\s\S]*- shots\.0\.model: value \(received sora-2@apimart\) is not allowed\. no model with this name; call list_models for full names\.[\s\S]*Next: Copy a full name exactly as list_models/, code: 'generation_input_invalid' }],
+  ['model-as-object', { shots: [shot({ model: { providerId: 'apimart', modelId: 'doubao-seedance-2.0' } })] },
+    { says: /- shots\.0\.model: expected string, received object/, code: 'tool_arguments_invalid', path: 'shots.0.model' }],
+  ['variant-in-params', { shots: [params({ variant: 'fast' })] },
+    { says: /- parameters\.variant: no such field here; did you mean "variantId"\?/, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'parameters.variant' }],
+  ['variantId-wrong', { shots: [shot({ variantId: 'turbo' })] },
+    { says: /- variantId: value is not allowed\. Use one of: standard, fast, mini\./, code: 'generation_input_invalid', reason: 'parameter_not_allowed', path: 'variantId' }],
+  ['unknown-top-field-ratio', { shots: [shot({ ratio: '16:9' })] },
+    { says: /- shots\.0\.ratio: no such field here; did you mean "aspectRatio"\?/, code: 'tool_arguments_invalid', path: 'shots.0.ratio' }],
+  ['unknown-top-level', { shots: [shot()], aspect: '16:9' },
+    { says: /- aspect: no such field here; remove it\. Fields allowed here: operationId, newPlan, taskKind, shots\./, code: 'tool_arguments_invalid', path: 'aspect' }],
+  ['shots-empty', { shots: [] }, { says: /- shots: needs at least 1 item/, code: 'tool_arguments_invalid', path: 'shots' }],
+  ['shots-as-object', { shots: shot() }, { accepted: true, why: '工具的容忍步骤把单个对象包成数组（arrayFields）' }],
+  ['parameters-json-string', { shots: [shot({ parameters: '{"duration":4}' })] },
+    { says: /- shots\.0\.parameters: expected object, received string/, code: 'tool_arguments_invalid', path: 'shots.0.parameters' }],
+  ['references-object', { shots: [shot({ references: { url: 'a.png' } })] },
+    { says: /- shots\.0\.references: expected array, received object\./, code: 'tool_arguments_invalid', path: 'shots.0.references' }],
+  ['references-unknown-id', { shots: [shot({ references: ['asset-nope'] })] },
+    { problem: 'parameter_not_allowed', field: 'references', says: /look_at_media/, code: 'generation_input_invalid' }],
+  ['image-model-video-task', { shots: [shot({ taskKind: 'text_to_image' })] },
+    { problem: 'mode_not_in_model', field: 'taskKind', says: /cannot do text_to_image\. It does: /, code: 'generation_input_invalid' }],
+]
+
+it('keeps a settled absence for 512 call identities without refreshing reads', () => {
+  const boundary = createLaneToolInputBoundary({
+    failures: createLaneRepeatedFailureTracker(), turn: { isOver: () => false, end: () => {} }, specs: [],
+  })
+  const failureOf = (index: number, text = 'ordinary tool output') => boundary.failureOf({
+    toolCallId: String(index), toolName: 'test-tool', args: undefined, text,
+  })
+  const stopped = 'test-tool was not run (tool_retry_stopped). Stop.'
+  for (let index = 0; index < 512; index += 1) expect(failureOf(index)).toBeUndefined()
+  expect(failureOf(0, stopped)).toBeUndefined()
+  failureOf(512)
+  expect(failureOf(1, stopped)).toBeUndefined()
+  expect(failureOf(0, stopped)).toEqual({ code: 'tool_retry_stopped', recoveryAction: 'feedback' })
+})
+
+describe('25 种 draft_shots 错写过真 lane：被拒的都点名字段、说该填什么', () => {
+  for (const [name, args, expected] of SAMPLES) {
+    it(name, async () => {
+      const { results, events } = await runLane([[args]])
+      expect(results).toHaveLength(1)
+      const result = results[0]!
+      if ('accepted' in expected) {
+        expect(result.isError, result.text).toBe(false)
+        expect(events).toEqual([])
+        return
+      }
+      expect(result.isError).toBe(true)
+      // 不再有整份入参回显、不再有裸 issue JSON。
+      expect(result.text).not.toContain('Received arguments')
+      expect(result.text).not.toMatch(/^\s*\[/m)
+      const failure = failureOf(result)
+      // 失败码不再为空：面板按码查本地话，熔断按码认墙，遥测按码计数——三个读者同一个码。
+      expect(failure?.code).toBe(expected.code)
+      // 起草准入的拒收带闭合原因：信封里有，遥测事件里也有（同一个码）；别的失败两处都没有。
+      const reason = 'problem' in expected ? expected.problem : expected.reason
+      const rejectedFields = failure?.issues?.map(issue => issue.path)
+      expect(events).toEqual([{ toolName: 'draft_shots', code: expected.code, attempt: 1, breakerTripped: false,
+        ...(reason ? { reason } : {}), ...(rejectedFields?.length ? { issues: rejectedFields } : {}) }])
+      expect(failure?.problem?.code).toBe(reason)
+      expect(result.text).toMatch(expected.says)
+      if ('problem' in expected) {
+        // 宿主准入那一层的闭合原因不带字段清单；lane 这一侧查名字的那条（unknown_model）带——它知道是哪一镜。
+        if (expected.problem !== 'unknown_model') expect(failure?.issues).toBeUndefined()
+        expect(failure?.problem?.field).toBe(expected.field)
+        return
+      }
+      if (expected.path) expect(failure?.issues?.map((issue) => issue.path)).toContain(expected.path)
+      // 公开信封不带收到的值。
+      expect(JSON.stringify(failure)).not.toContain('"received"')
+    }, 30_000)
+  }
+
+  it('计数：22 条被拒，19 条带字段清单，3 条带闭合原因（不再有只有散文的）', () => {
+    const rejected = SAMPLES.filter(([, , expected]) => !('accepted' in expected))
+    expect(SAMPLES).toHaveLength(25)
+    expect(rejected).toHaveLength(22)
+    expect(rejected.filter(([, , expected]) => 'problem' in expected)).toHaveLength(3)
+  })
+})
+
+const VALID = { shots: [shot()] }
+const WRONG_SHAPE = { shots: [shot({ duration: 4 })] }
+const WRONG_VALUE = { shots: [params({ resolution: '4k' })] }
+/** 连续同参 2 次或渐进纠错 5 次失败正文末尾的「停」：先把再发一次的后果说清并指引 ask_user。 */
+const STOP_IDENTICAL = /draft_shots has failed 2 times with identical arguments since it last succeeded\. Do not send it again in this turn: one more call to it ends this turn at once\..*ask_user/s
+const STOP_PROGRESSIVE = /draft_shots has failed 5 times in a row since it last succeeded\. Do not send it again in this turn: one more call to it ends this turn at once\..*ask_user/s
+const STOP = /draft_shots has failed (?:2 times with identical arguments|5 times in a row) since it last succeeded\. Do not send it again in this turn: one more call to it ends this turn at once\..*ask_user/s
+const STOPPED_HEAD = 'draft_shots was not run (tool_retry_stopped). '
+/** 停点那一次模型读到的话。这一轮已经没有下一次请求，所以它不许承诺「现在总结一下」这种这一轮兑现不了的事。 */
+const TURN_OVER = /this turn ended here and this call did not run/
+const distinctFields = (count: number) => Array.from({ length: count }, (_unused, index) => ({ shots: [shot({ [`bogus_${index}`]: 1 })] }))
+const codes = (results: readonly ToolResult[]) => results.map((result) => failureOf(result)?.code ?? 'ok')
+
+describe('同一个工具连败熔断：同参 2 次即停、渐进换字段纠错允许 5 次', () => {
+  it('形状错同参连撞（pi 的立即结果）：第 1 次说哪错，第 2 次带上「停」，第 3 次不执行、这一轮到此结束', async () => {
+    const { results, events, drafted, requests, executed, projection } = await runLane([Array(6).fill(WRONG_SHAPE)])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped'])
+    expect(results[0]!.text).toMatch(/did you mean "durationSec"/)
+    expect(results[0]!.text).not.toMatch(STOP)
+    expect(results[1]!.text).toMatch(/did you mean "durationSec"/)
+    expect(results[1]!.text).toMatch(STOP_IDENTICAL)
+    expect(results[2]!.text.startsWith(STOPPED_HEAD)).toBe(true)
+    expect(results[2]!.text).toMatch(TURN_OVER)
+    expect(results[2]!.text, '这一轮没有下一次请求了，不许让模型以为它还能「现在总结」').not.toMatch(/State your conclusion|\bnow\b/i)
+    expect(requests, '第 4 次请求没有发出去：脚本里剩下的调用和那句 done 都没被要').toBe(3)
+    expect(drafted).toBe(0)
+    expect(executed).toBe(0)
+    expect(projection.running).toBe(false)
+    expect(events.map(({ attempt, breakerTripped, code }) => [code, attempt, breakerTripped])).toEqual([
+      ['tool_arguments_invalid', 1, false], ['tool_arguments_invalid', 2, true],
+      ['tool_retry_stopped', 2, true]])
+  }, 60_000)
+
+  it('准入层拒收（执行里的失败）同参连撞：第 2 次正文带上同一句「停」，第 3 次在入参边界拦下、这一轮结束', async () => {
+    const { results, events, drafted, requests, executed } = await runLane([Array(6).fill(WRONG_VALUE)])
+    expect(codes(results)).toEqual(['generation_input_invalid', 'generation_input_invalid', 'tool_retry_stopped'])
+    expect(results[0]!.text).not.toMatch(STOP)
+    expect(results[1]!.text).toMatch(STOP_IDENTICAL)
+    // 拦截那句把上次拒收给的合法值当选项交出去。
+    expect(results[1]!.text).toMatch(/offering the values this call would accept: 480p, 720p\./)
+    expect(results[2]!.text.startsWith(STOPPED_HEAD)).toBe(true)
+    expect(requests).toBe(3)
+    expect(executed, '前 2 次进了执行、被准入拒；停点那一次没进执行').toBe(2)
+    expect(drafted).toBe(0)
+    expect(events.map(({ attempt, breakerTripped }) => [attempt, breakerTripped])).toEqual([
+      [1, false], [2, true], [2, true]])
+  }, 60_000)
+
+  it('工具自己准备步骤里的同参拒收同一条', async () => {
+    const ratioInParameters = { shots: [params({ duration: 4, aspectRatio: '16:9' })] }
+    const { results, requests } = await runLane([Array(4).fill(ratioInParameters)])
+    expect(codes(results)).toEqual(['wrong_verb', 'wrong_verb', 'tool_retry_stopped'])
+    expect(results[1]!.text).toMatch(STOP_IDENTICAL)
+    expect(requests).toBe(3)
+  }, 60_000)
+
+  it('before_tool 里准备那一步的同参领域拒收同一条：第 2 次带「停」，第 3 次在入参边界拦下', async () => {
+    const refusal = () => new LaneDomainFailure({ code: 'capability_authority_invalid',
+      message: 'Nomi could not prepare this domain action (capability_authority_invalid).',
+      nextAction: 'Read the current project again and request a new action with its current identifiers and revision.' })
+    const toolLifecycle: OpenLaneOptions['toolLifecycle'] = {
+      prepare: async () => { throw refusal() }, approved: async () => undefined, settled: () => undefined }
+    const { results, events, drafted, requests } = await runLane([Array(4).fill(VALID)], { toolLifecycle })
+    for (const result of results.slice(0, 2)) expect(result.text).toMatch(/could not prepare this domain action \(capability_authority_invalid\)/)
+    expect(results[0]!.text).not.toMatch(STOP)
+    expect(results[1]!.text).toMatch(STOP_IDENTICAL)
+    expect(results[2]!.text.startsWith(STOPPED_HEAD)).toBe(true)
+    expect(requests).toBe(3)
+    expect(drafted).toBe(0)
+    expect(events.map(({ code, attempt, breakerTripped }) => [code, attempt, breakerTripped])).toEqual([
+      ['capability_authority_invalid', 1, false], ['capability_authority_invalid', 2, true],
+      ['tool_retry_stopped', 2, true]])
+  }, 60_000)
+
+  it('重复同一个错调用两次后即使换一次参数也会被前面同参墙拦住；纯渐进改不同字段允许走到第 5 次', async () => {
+    const { results } = await runLane([[WRONG_SHAPE, WRONG_SHAPE, WRONG_VALUE]])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped'])
+    expect(results[0]!.text).not.toMatch(STOP)
+    expect(results[1]!.text).toMatch(STOP_IDENTICAL)
+  }, 60_000)
+
+  it('每次换一个错字段 ×10（渐进纠错上限 5）：第 5 次带「停」，第 6 次停下、6 次请求', async () => {
+    const { results, requests } = await runLane([distinctFields(10)])
+    expect(codes(results)).toEqual([
+      'tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid',
+      'tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped',
+    ])
+    expect(results[3]!.text).not.toMatch(STOP)
+    expect(results[4]!.text).toMatch(STOP_PROGRESSIVE)
+    expect(requests).toBe(6)
+  }, 60_000)
+
+  it('渐进改字段纠错（3 次渐进报错后第 4 次写对）→ 第 4 次照常执行并成功', async () => {
+    const { results, requests, drafted } = await runLane([[...distinctFields(3), VALID]])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid', 'ok'])
+    expect(drafted).toBe(1)
+    expect(requests).toBe(5)
+  }, 60_000)
+
+  it('三处错分属三层（每次照报错逐层修复）→ 3 步渐进修复后第 4 次成功执行，不再被误杀', async () => {
+    const allThree = { shots: [shot({ duration: 4, parameters: { duration: 4, resolution: '4k', generate_audio: false, aspectRatio: '16:9' } })] }
+    const twoLeft = { shots: [shot({ duration: 4, parameters: { duration: 4, resolution: '4k', generate_audio: false } })] }
+    const oneLeft = { shots: [params({ duration: 4, resolution: '4k', generate_audio: false })] }
+    const { results, drafted, requests } = await runLane([[allThree, twoLeft, oneLeft, VALID]])
+    expect(codes(results)).toEqual(['wrong_verb', 'tool_arguments_invalid', 'generation_input_invalid', 'ok'])
+    expect(drafted).toBe(1)
+    expect(requests).toBe(5)
+    expect(results[0]!.text).not.toMatch(/durationSec|480p, 720p/)
+    expect(results[1]!.text).toMatch(/did you mean "durationSec"/)
+    expect(results[2]!.text).toMatch(/Use one of: 480p, 720p/)
+  }, 60_000)
+
+  it('用户再说一句话，墙倒掉：同一个工具改对了就照常执行', async () => {
+    const { results, drafted, perTurn } = await runLane([[...Array(3).fill(WRONG_SHAPE), CLOSED], [VALID]])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped', 'ok'])
+    expect(drafted).toBe(1)
+    expect(perTurn, '被收掉的那一轮 3 次；下一句话照常开始，起草 + done 两次').toEqual([3, 2])
+  }, 60_000)
+
+  it('桌面端的话（nomi.input）同样清零：每句话错一次、错满三句之后，第四句话里的调用照常执行', async () => {
+    // 真 App 里用户的话不是 pi 的 user 消息；只认 user 时连败跨回合累加，第四句话的第一次调用就被收掉。
+    const { results, drafted, perTurn } = await runLane([[WRONG_SHAPE], [WRONG_SHAPE], [WRONG_SHAPE], [VALID]], { desktopInput: true })
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid', 'ok'])
+    expect(drafted).toBe(1)
+    expect(perTurn).toEqual([2, 2, 2, 2])
+  }, 60_000)
+})
+
+describe('停点之后：这一轮真的结束了', () => {
+  it('不再请求模型、不再执行工具、运行结束；停点之前做成的保留，没有悬着的调用或卡', async () => {
+    const { results, requests, executed, drafted, projection } = await runLane([[VALID, ...Array(3).fill(WRONG_VALUE), ...Array(4).fill(VALID)]])
+    expect(codes(results)).toEqual(['ok', 'generation_input_invalid', 'generation_input_invalid', 'tool_retry_stopped'])
+    expect(requests, '停点那一次之后一次都没再请求').toBe(4)
+    expect(executed, '第一次成功 + 两次同参被准入拒；停点那一次和它之后的都没执行').toBe(3)
+    expect(drafted, '停点之前起草成功的那一条还在').toBe(1)
+    expect(projection.running).toBe(false)
+    expect(projection.pending, '没有一张卡悬着等人').toBeUndefined()
+    const calls = projection.parts.filter((part) => part.kind === 'tool-call')
+    expect(calls.filter((part) => part.kind === 'tool-call' && part.running)).toEqual([])
+    expect(results.map((result) => result.toolCallId), '每一个调用都有结果，没有一条悬着').toEqual(
+      calls.map((part) => (part.kind === 'tool-call' ? part.toolCallId : '')))
+  }, 60_000)
+
+  it('停点那一刻用户排着的话不丢：这一轮收掉时还回队里（看得见、能撤回），下一句话连同它一起发给模型', async () => {
+    const LATER = '另外，第二镜换成黄昏。'
+    const { perTurn, bodies, queuedAfterTurn } = await runLane([[...Array(3).fill(WRONG_SHAPE), CLOSED], [VALID]],
+      { duringRequest: { at: 3, run: (lane) => lane.execute({ kind: 'follow-up', text: LATER }) } })
+    expect(perTurn).toEqual([3, 2])
+    expect(queuedAfterTurn[0], '收掉那一轮时它被 pi 从队里拿走，宿主得把它放回去').toEqual([LATER])
+    expect(bodies.slice(0, 3).some((body) => body.includes(LATER)), '它排在这一轮之后，这一轮的请求里不该有它').toBe(false)
+    expect(bodies[3]).toContain(LATER)
+    expect(queuedAfterTurn[1]).toEqual([])
+  }, 60_000)
+
+  it('同一批里：墙立着时先发被拦的、再发一个对的——两条都不执行，这一轮结束', async () => {
+    const { results, requests, drafted } = await runLane([[...Array(2).fill(WRONG_SHAPE), batch(WRONG_SHAPE, VALID)]])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped', 'tool_retry_stopped'])
+    expect(results[3]!.text).toMatch(TURN_OVER)
+    expect(drafted).toBe(0)
+    expect(requests).toBe(3)
+  }, 60_000)
+
+  it('未知工具名（模型把名字写错）×10：不经过任何工具的入参边界，在未知工具上限后收掉，6 次请求', async () => {
+    const { results, requests, executed, projection } = await runLane([Array(10).fill(named('draft_shot', VALID))])
+    expect(results).toHaveLength(6)
+    expect(results.every((result) => result.isError && result.toolName === 'draft_shot')).toBe(true)
+    expect(requests).toBe(6)
+    expect(executed).toBe(0)
+    expect(projection.running).toBe(false)
+  }, 60_000)
+})
+
+describe('宿主设了请求上限：上限判在请求入口，立即结果也绕不过去', () => {
+  it('同一个形状错 ×10、上限 5：在同参停点（第 3 次）就停了，到不了上限', async () => {
+    const { requests } = await runLane([Array(10).fill(WRONG_SHAPE)], { maxModelRequests: 5 })
+    expect(requests).toBe(3)
+  }, 60_000)
+
+  it('全部执行成功、上限 5：5 次请求，5 次起草都执行（最后一次回复里的调用照常跑完），第 6 次请求不发', async () => {
+    const { requests, drafted, results } = await runLane([Array(10).fill(VALID)], { maxModelRequests: 5 })
+    expect(requests).toBe(5)
+    expect(drafted).toBe(5)
+    expect(results.some((result) => result.isError)).toBe(false)
+  }, 60_000)
+
+  it('同一批一个对的一个错的、上限 1：对的照常执行，下一次请求不发（修前错的那条是立即结果，绕过上限多要了 1 次）', async () => {
+    const { requests, results, drafted, projection } = await runLane([[batch(VALID, WRONG_SHAPE)]], { maxModelRequests: 1 })
+    expect(codes(results)).toEqual(['ok', 'tool_arguments_invalid'])
+    expect(drafted).toBe(1)
+    expect(requests).toBe(1)
+    expect(projection.running).toBe(false)
+  }, 60_000)
+})
+
+describe('正对照：做成的工作不被停', () => {
+  it('30 步全成功（生产缺省不设上限）：31 次请求，30 次起草全执行，一次不被停', async () => {
+    const { requests, drafted, results } = await runLane([Array(30).fill(VALID)])
+    expect(requests).toBe(31)
+    expect(drafted).toBe(30)
+    expect(results.some((result) => result.isError)).toBe(false)
+  }, 120_000)
+
+  it('反例：起草 → 改参数 → 再起草，每步都成功，不被拦（不设上限、上限 5 都一样）', async () => {
+    const steps = [VALID, { shots: [params({ duration: 6, resolution: '720p', generate_audio: false })] },
+      { shots: [shot({ title: '纸船 · 第二版' })] }]
+    for (const options of [{}, { maxModelRequests: 5 }]) {
+      const { requests, results, drafted } = await runLane([steps], options)
+      expect(drafted).toBe(3)
+      expect(requests).toBe(4)
+      expect(results.some((result) => result.isError)).toBe(false)
+    }
+  }, 60_000)
+
+  it('错两次、第 3 次写对：这个工具的连败归零，之后照常', async () => {
+    const { results, requests } = await runLane([[WRONG_SHAPE, WRONG_VALUE, VALID, WRONG_SHAPE, WRONG_VALUE, VALID]])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'generation_input_invalid', 'ok', 'tool_arguments_invalid', 'generation_input_invalid', 'ok'])
+    expect(results.some((result) => STOP.test(result.text))).toBe(false)
+    expect(requests).toBe(7)
+  }, 60_000)
+
+  it('2 次同参错 + 7 对：同一轮里前面连错触发同参停点、后面换工具连对 7 次，止损不把后面的好请求掐掉', async () => {
+    let readCount = 0
+    const readScript = bindLaneTool({
+      name: 'read_script',
+      contractId: 'document.read',
+      description: 'Read a script section.',
+      promptSnippet: 'read a script section.',
+      nextAction: 'none',
+      describe: {
+        does: 'Read a script section.',
+        useWhen: 'When reading a section.',
+        notWhen: 'Not when drafting shots; use draft_shots.',
+        params: 'section is 1-based.',
+      },
+      effect: 'read',
+      execution: { timeoutMs: 10_000 },
+      schema: z.object({ section: z.number() }).strict(),
+      examples: [{ when: 'Read a section:', arguments: { section: 1 } }],
+    }, async (args) => {
+      readCount += 1
+      return { ok: true, text: `section ${(args as { section: number }).section}` }
+    })
+    const goodCalls = Array.from({ length: 7 }, (_unused, index) => named('read_script', { section: index + 1 }))
+    const { results, requests, projection } = await runLane([[WRONG_SHAPE, WRONG_SHAPE, ...goodCalls]], {
+      extraTools: [readScript],
+    })
+    expect(codes(results)).toEqual([
+      'tool_arguments_invalid', 'tool_arguments_invalid',
+      'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok',
+    ])
+    expect(results[1]!.text).toMatch(STOP_IDENTICAL)
+    expect(results.some((result) => failureOf(result)?.code === 'tool_retry_stopped')).toBe(false)
+    expect(readCount, '前面连错后换工具，后面 7 次好调用必须全部执行').toBe(7)
+    expect(requests, '2 次错 + 7 次对 + 最后一句 done = 10 次请求，一次都没被提前掐掉').toBe(10)
+    expect(projection.running).toBe(false)
+  }, 60_000)
+
+  it('before_tool 的 toolLifecycle.prepare 拒收（unknown_model）必须把 problem 落进结果信封', async () => {
+    const toolLifecycle: OpenLaneOptions['toolLifecycle'] = {
+      prepare: async () => {
+        throw new LaneDomainFailure({
+          code: 'generation_input_invalid',
+          message: 'draft_shots could not complete the requested action (generation_input_invalid): model ghost@apimart is not in the model list.',
+          nextAction: 'Copy a full name from list_models.',
+          problem: { code: 'unknown_model', field: 'shots.0.model', nearest: 'doubao-seedance-2.0@apimart', next: 'use_nearest_model', retryable: true, charged: false },
+        })
+      },
+      approved: async () => undefined,
+      settled: () => undefined,
+    }
+    const { results, events } = await runLane([[VALID]], { toolLifecycle })
+    expect(results).toHaveLength(1)
+    expect(failureOf(results[0]!)).toMatchObject({
+      code: 'generation_input_invalid',
+      problem: { code: 'unknown_model', field: 'shots.0.model', nearest: 'doubao-seedance-2.0@apimart' },
+    })
+    expect(events).toMatchObject([{ toolName: 'draft_shots', code: 'generation_input_invalid', reason: 'unknown_model' }])
+  }, 60_000)
+
+  it('malformed JSON string in prepareArguments attaches structured failure envelope and trips repeated-failure breaker', async () => {
+    const { results, events } = await runLane([
+      [
+        { shots: '[{"clientId":"s1","kind":"image"' },
+        { shots: '[{"clientId":"s1","kind":"image"' },
+      ],
+    ])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid'])
+    expect(results[0]!.text).toContain('not valid JSON')
+    expect(failureOf(results[0]!)).toMatchObject({
+      code: 'tool_arguments_invalid',
+      issues: [{ path: 'shots', kind: 'invalid', expected: 'valid JSON' }],
+    })
+    expect(events.at(-1)).toMatchObject({ toolName: 'draft_shots', code: 'tool_arguments_invalid', attempt: 2, breakerTripped: true })
+  }, 60_000)
+})

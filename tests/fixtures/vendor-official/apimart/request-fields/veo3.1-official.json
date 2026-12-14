@@ -1,0 +1,94 @@
+{
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "Video generation model name",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "Whether to run content moderation before submitting the video task.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "prompt",
+      "quote": "Positive text prompt",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "negative_prompt",
+      "quote": "Negative prompt to exclude unwanted content",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "duration",
+      "quote": "Video duration in seconds",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "aspect_ratio",
+      "quote": "Video aspect ratio",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "resolution",
+      "quote": "Video resolution",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "first_frame_image",
+      "quote": "First frame image URL for image-to-video generation",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "last_frame_image",
+      "quote": "Last frame image URL for image-to-video generation",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "seed",
+      "quote": "Random seed for reproducing generation results",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "sample_count",
+      "quote": "Number of samples to generate (1-4), currently recommended to use `1`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "generate_audio",
+      "quote": "Whether to generate audio track",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "person_generation",
+      "quote": "Person generation policy",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "resize_mode",
+      "quote": "Image resize strategy (effective for image-to-video)",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "enhance_prompt",
+      "quote": "Whether to enable upstream prompt enhancement",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "fetchedAt": "2026-12-06"
+    }
+  ]
+}

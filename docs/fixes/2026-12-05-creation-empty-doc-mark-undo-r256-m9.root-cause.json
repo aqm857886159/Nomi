@@ -1,0 +1,197 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-05-creation-empty-doc-mark-undo-r256-m9",
+  "problem_type": "Blockless persisted rich text admitted as an editor history baseline",
+  "symptom": "#1775: On a blank Creation document, selecting Strikethrough and pressing Cmd+Z throws RangeError: Invalid content for node doc: <>.",
+  "direct_cause": "The rich-text codec passed a zero-child doc to Tiptap. StarterKit's trailingNode appends the first paragraph in a transaction. Undo inverts that insertion and ProseMirror rejects the resulting empty root (doc requires block+).",
+  "class_root": "The editor reused the storage representation as its editable document without supplying the root's required block at decode time. Mark commands shared a history whose baseline could never be restored.",
+  "affected_population": [
+    "New and existing blank Creation documents and canvas text nodes whose owner supplies a zero-child root."
+  ],
+  "scope_paths": [
+    "src/workbench/common/useNomiRichTextEditor.ts"
+  ],
+  "entry_points": [
+    "Owner snapshot on editor mount or recreation, and a changed owner snapshot during controlled synchronization.",
+    "Creation toolbar, menu, keyboard and canvas formatting commands operate on the resulting EditorState."
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://tiptap.dev/docs/editor/extensions/nodes/document",
+      "checked_at": "2026-12-05",
+      "purpose": "Verify the StarterKit doc root requires block+."
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/ProseMirror/prosemirror-model/blob/1.25.7/src/schema.ts",
+      "checked_at": "2026-12-05",
+      "purpose": "Checked installed NodeType.createAndFill for an empty fragment, and checkContent used by inverse replace steps."
+    }
+  ],
+  "invariants": [
+    "A blockless owner snapshot decodes to the schema's empty editable document before history starts or external content is compared.",
+    "Selecting a mark before typing keeps the original revision and creates no history event. Typed, marked text can be undone and redone."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/common/useNomiRichTextEditor.ts",
+    "tests": [
+      "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-05",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "DOC_CODEC"
+    },
+    {
+      "kind": "write",
+      "path": "src/devlab/designLab/creationAiRewrite/SelectionActionsStage.tsx",
+      "symbol": "useNomiRichTextEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/assets/PromptEditor.tsx",
+      "symbol": "useNomiTiptapEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/common/richTextActions.tsx",
+      "symbol": "toggleBold"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/common/richTextActions.tsx",
+      "symbol": "toggleItalic"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/common/richTextActions.tsx",
+      "symbol": "toggleStrike"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/common/richTextActions.tsx",
+      "symbol": "toggleCode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/common/richTextActions.tsx",
+      "symbol": "toggleHighlight"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "useNomiTiptapEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "useRichTextActions"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "useNomiRichTextEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "symbol": "useNomiRichTextEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "symbol": "useRichTextActions"
+    }
+  ],
+  "door_reduction": {
+    "before": 13,
+    "after": 13,
+    "why_not": "Creation and canvas each mount a rich-text editor and render its actions. Design Lab exercises the same editor. The five format commands express distinct editing intents. The rich-text hook and prompt editor each supply their own codec to the lifecycle owner, and only the rich-text hook consumes DOC_CODEC."
+  },
+  "generality_proof": "Both rich-text hosts decode through DOC_CODEC before the view is created and before applying external content. A schema-filled baseline covers every mark, including marks used through shortcuts or the overflow menu.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "useNomiRichTextEditor",
+      "responsibility": "Both rich-text surfaces use this hook, which supplies DOC_CODEC as their only owner-to-editor decoder."
+    },
+    {
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "useNomiTiptapEditor",
+      "responsibility": "Pass the active schema to the codec at editor construction and when comparing/applying subsequent owner updates."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "entry_point": "useNomiRichTextEditor",
+      "disposition": "enforced",
+      "evidence": "WorkbenchEditor normalizes persisted content and reads the active owner's document at mount and on updates. bad1f4439 with the new tests: 8 failed | 4 skipped (12). All seven marks: RangeError: Invalid content for node doc: <> at NodeType.checkContent -> close -> ReplaceStep.apply -> Transaction.maybeStep -> prosemirror-history. Equivalent external empty snapshot: expected true to be false for can().undo(). The same seven mark cases and equivalent external empty document now pass. The tests assert formatted typing survives redo, restoring an empty paragraph on undo and retaining the opening revision before typing."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "entry_point": "useNomiRichTextEditor",
+      "disposition": "enforced",
+      "evidence": "TextDocumentNode reads stored JSON or its zero-block EMPTY_DOC into the same rich-text codec."
+    },
+    {
+      "path": "src/workbench/assets/promptEditorContent.ts",
+      "entry_point": "promptToContent",
+      "disposition": "not-affected",
+      "evidence": "The text prompt codec starts its paragraph array with one paragraph, including for the empty string."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every new blank document and every older blockless snapshot can reintroduce the same inverse history step.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs DOC_CODEC useNomiTiptapEditor useNomiRichTextEditor useRichTextActions toggleBold toggleItalic toggleStrike toggleCode toggleHighlight",
+      "Traced createDefaultWorkbenchDocument, normalizeWorkbenchContentJson, TextDocumentNode.EMPTY_DOC, DOC_CODEC and promptToContent. Checked StarterKit's trailingNode and undoRedo sources in the installed packages."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/common/useNomiRichTextEditor.ts",
+    "invariant": "Decode a zero-child rich-text root to the active schema's filled top node before any editor transaction.",
+    "failure_mode": "History starts with a legal paragraph and receives no initialization step that would remove it on undo.",
+    "exception_policy": "none",
+    "strategy": "Use the existing DOC_CODEC.toDoc hook for both initial content and external updates. Leave populated JSON and the owner snapshot intact.",
+    "artifacts": [
+      "src/workbench/common/useNomiRichTextEditor.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/common/useNomiRichTextEditor.ts"
+    ],
+    "rationale": "Replace identity decoding of blockless rich-text documents in DOC_CODEC."
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "Tiptap 3.23.5, prosemirror-model 1.25.7 and prosemirror-history 1.5.0",
+    "target": "The next adopted StarterKit version with schema-aware hydration of blockless JSON.",
+    "rationale": "History correctly enforces the schema. Conversion from Nomi's persisted empty shape belongs to the rich-text codec.",
+    "exit_criteria": [
+      "Remove the blank decode only if the mounted mark/history matrix and equivalent external-empty test pass without it on the upgrade."
+    ]
+  },
+  "migration": "Decode both an omitted content field and an empty array in memory. Opening an old document does not rewrite it. Nonempty blocks and serialization retain their existing paths.",
+  "residual_risks": [
+    "Electron keyboard dispatch and native focus are pending independent verification."
+  ]
+}

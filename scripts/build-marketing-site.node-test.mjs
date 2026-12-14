@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { validateRetiredPageRedirects } from './build-marketing-site.mjs'
+
+test('validateRetiredPageRedirects: 已上线页被删且没配 301 → 报错', () => {
+  const problems = validateRetiredPageRedirects({
+    expectedOutputs: new Set(['marketing/index.html', 'marketing/prompts/composition.html']),
+    publishedRoutes: ['/', '/skills/curated-cross-view'],
+    redirectsText: '',
+  })
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /^\/skills\/curated-cross-view: .*301/)
+})
+
+test('validateRetiredPageRedirects: 301 目标页不存在 → 报错', () => {
+  const problems = validateRetiredPageRedirects({
+    expectedOutputs: new Set(['marketing/index.html']),
+    publishedRoutes: ['/', '/skills/curated-cross-view'],
+    redirectsText: '/skills/curated-cross-view /prompts/missing-target 301\n',
+  })
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /^\/skills\/curated-cross-view -> \/prompts\/missing-target: 301 目标页在本次构建产物中不存在$/)
+})
+
+test('validateRetiredPageRedirects: 已下线页配齐 301 且目标页存在 → 通过', () => {
+  const problems = validateRetiredPageRedirects({
+    expectedOutputs: new Set([
+      'marketing/index.html',
+      'marketing/en/index.html',
+      'marketing/prompts/composition.html',
+      'marketing/en/prompts/composition.html',
+    ]),
+    publishedRoutes: [
+      '/',
+      '/en/',
+      '/skills/curated-cross-view',
+      '/en/skills/curated-cross-view',
+    ],
+    redirectsText: [
+      '/skills/curated-cross-view /prompts/composition 301',
+      '/en/skills/curated-cross-view /en/prompts/composition 301',
+    ].join('\n'),
+  })
+  assert.deepEqual(problems, [])
+})

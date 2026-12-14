@@ -1,0 +1,26 @@
+// 在 v0.24.1 的导出里跑：用当时真实的目录写口（mutateCatalog，空事务）落一份空的 model-catalog.json
+// （只为让 seedOldUserData 认出这是一份设置目录；内置种子开机时会自己补，不进夹具），
+// 再用当时真实的写口（writeGenerationModelDefaults）落一份「四类任务各手选了一个默认模型」的
+// generation-model-defaults.json（那一版的形状：schemaVersion 1 + 四键）。没有 Key、没有地址，不发任何请求。
+// 用法（导出根，去掉 .txt 后放在根目录）：NOMI_SETTINGS_DIR=<空目录> NOMI_OLD_OUT=<输出目录> NOMI_OLD_COMMIT=<sha> npx tsx zzGenerationDefaultsV1Gen.ts
+import fs from 'node:fs'
+import path from 'node:path'
+import { mutateCatalog } from './electron/catalog/catalogStore'
+import { readGenerationModelDefaults, writeGenerationModelDefaults } from './electron/settings/generationModelDefaultsSettings'
+
+const root = process.env.NOMI_SETTINGS_DIR!
+const out = process.env.NOMI_OLD_OUT!
+mutateCatalog(() => undefined)
+const fourRows = {
+  text_to_image: { vendorKey: 'apimart', modelKey: 'doubao-seedream-4.5' },
+  image_edit: { vendorKey: 'apimart', modelKey: 'gpt-image-2' },
+  text_to_video: { vendorKey: 'apimart', modelKey: 'kling-v3' },
+  image_to_video: { vendorKey: 'apimart', modelKey: 'veo3.1-fast' },
+}
+writeGenerationModelDefaults({ schemaVersion: 1, byTaskKind: fourRows })
+const readBack = readGenerationModelDefaults()
+if (Object.keys(readBack.byTaskKind).length !== 4) throw new Error(`v0.24.1 没把四行写进盘：${JSON.stringify(readBack)}`)
+fs.mkdirSync(out, { recursive: true })
+for (const file of ['model-catalog.json', 'generation-model-defaults.json']) fs.copyFileSync(path.join(root, file), path.join(out, file))
+fs.writeFileSync(path.join(out, 'manifest.json'), `${JSON.stringify({ release: 'v0.24.1', recordedFrom: process.env.NOMI_OLD_COMMIT, fourRows }, null, 2)}\n`)
+console.log('ok', JSON.stringify(readBack))

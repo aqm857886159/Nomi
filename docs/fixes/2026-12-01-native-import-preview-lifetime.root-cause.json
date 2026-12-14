@@ -1,0 +1,114 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-01-native-import-preview-lifetime",
+  "problem_type": "Published progress preview outlives its staging path",
+  "symptom": "After a native media import, fetching an already-announced progress thumbnail returns 404 although the finished node shows its preview.",
+  "direct_cause": "prepareNativeImportFeedback publishes a .import-previews file URL. adoptPreparedPreview renames that file to its final path before Chromium necessarily opens the previous URL.",
+  "class_root": "A transient filesystem staging path escaped its owner as a longer-lived renderer reference.",
+  "affected_population": [
+    "Canvas imports of large images and native videos that receive progress thumbnails before completion."
+  ],
+  "scope_paths": [
+    "electron/assets/localFileImport.ts",
+    "electron/assets/assetImportProgress.ts",
+    "electron/assets/assetPreview.ts"
+  ],
+  "entry_points": [
+    "Native file import with ownerNodeId; simultaneous import jobs and repeated imports."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "This concerns Nomi-owned staging/adoption lifetimes and its renderer progress store. No dependency controls whether Nomi publishes a temporary filename.",
+  "invariants": [
+    "Every announced preview decodes to the same image after adoption, including cache hits and repeated imports; scratch artifacts are released when the job completes.",
+    "Only the bounded derivative is announced once. Later progress messages carry byte counts without copying the image again."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/assets/localFileImport.ts",
+    "tests": [
+      "electron/assets/assetPreview.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-15",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/assets/localFileImport.ts",
+      "symbol": "createAssetImportProgressReporter"
+    }
+  ],
+  "door_reduction": {
+    "before": 1,
+    "after": 1
+  },
+  "generality_proof": "A self-contained image has no dependency on the source filename or when the fetch begins. Unique scratch ownership plus unconditional release works for adoption, deduplication and failure.",
+  "shared_boundaries": [
+    {
+      "path": "electron/assets/localFileImport.ts",
+      "symbol": "prepareNativeImportFeedback",
+      "responsibility": "Publish immutable bounded image bytes, never the movable staging-file URL."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/assets/localFileImport.ts",
+      "entry_point": "prepareNativeImportFeedback",
+      "disposition": "enforced",
+      "evidence": "All interactive native image and video imports with an owning node share this producer."
+    },
+    {
+      "path": "electron/assets/assetPreview.ts",
+      "entry_point": "attachStoredAssetPreview",
+      "disposition": "not-affected",
+      "evidence": "The final sidecar is a persistent project asset. Staging files are private inputs to its adoption, not viewer-facing URLs."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any queued decode can start after the rename; timing changes with media size and concurrent imports.",
+    "same_class_scan": [
+      "door-map createAssetImportProgressReporter identifies localFileImport as the only job producer.",
+      "Inspected attachStoredAssetPreview cached and adoption branches, importLocalFile rejection cleanup, and renderer progress-store event merging.",
+      "The Windows media walk notes already identified late progress-layer 404s in docs/plan/2026-09-24-windows-freeze-waiting-shader.md. Existing upload staging reclaims abandoned process-owned files at project open."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/assets/localFileImport.ts",
+    "invariant": "The progress event contains a bounded image that is independent of the temporary file lifetime.",
+    "failure_mode": "A missing early derivative leaves progress reporting operational and final adoption owns the final image.",
+    "exception_policy": "none",
+    "strategy": "Delete publication of temporary protocol paths; emit the derived image once from the owner and clean its private scratch file on every exit.",
+    "artifacts": [
+      "electron/assets/localFileImport.ts",
+      "electron/assets/assetImportProgress.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/assets/assetPreview.test.ts",
+    "electron/assets/assetImportProgress.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/assets/assetPreview.test.ts",
+    "electron/assets/assetImportProgress.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/assets/localFileImport.ts"
+    ],
+    "rationale": "Remove the project-protocol URL built from an intermediate filename."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The existing media derivative and browser data URL support are sufficient.",
+    "exit_criteria": []
+  },
+  "migration": "Existing persisted final thumbnails remain addressable. Old transient URLs were never stored as project references.",
+  "residual_risks": [
+    "Old releases could leave preexisting .import-previews files. This change avoids deleting users’ historical data and makes all new jobs participate in the existing project staging sweeper."
+  ]
+}

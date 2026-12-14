@@ -1,0 +1,143 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-recoverable-upstream-evidence",
+  "problem_type": "Recoverable status updates discard a run’s persisted provider evidence",
+  "symptom": "Reopening a project with the capability core disabled replaces the paid shot’s HTTP 503 and provider quote with a local startup exception.",
+  "direct_cause": "The landing host resumed after the host run query failed. The polling transition erased the recorded error, then the recovery outcome stored the latest local exception.",
+  "class_root": "A local polling attempt was allowed to replace the upstream account of the same paid run without new provider evidence.",
+  "affected_population": [
+    "Creators reopening recoverable paid canvas shots or attempting a manual retrieval while the query path is unavailable."
+  ],
+  "scope_paths": [
+    "electron/shared/generationFailure.ts",
+    "electron/tasks/taskIpcHandlers.ts",
+    "src/workbench/production/ProductionCanvasLandingHost.tsx",
+    "src/workbench/generationCanvas/store/nodeRunOutcome.ts"
+  ],
+  "entry_points": [
+    "Project-open recovery after hydration",
+    "Manual and automatic retrieval outcome delivery"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Project-open ownership, run identity and the provenance fields used by Nomi’s failure decision are application contracts.",
+  "invariants": [
+    "Preserve the latest upstream-evidenced reply for the same run across local recovery observations; update it when a newer reply arrives. Without prior evidence, record the current diagnosis.",
+    "A disabled or starting capability core cannot service automatic polls at project open."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+    "tests": [
+      "src/workbench/generationCanvas/store/nodeRunOutcome.test.ts",
+      "src/workbench/production/ProductionCanvasLandingHost.projectScope.test.tsx"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-06",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "outcomeError"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "symbol": "resumeRecoverableProjectTasks"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "decideGenerationFailure"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 4,
+    "why_not": "Project-open initiation and run-specific status writes have different lifecycles. The IPC query preserves the host’s refusal code and the shared failure owner now reads its provenance decision when selecting the recoverable message."
+  },
+  "generality_proof": "Free polling and manual retrieval use the same status merge for active and background projects. The failure owner arbitrates raw replies by provenance, independent of provider, model or interface language.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "decideGenerationFailure",
+      "responsibility": "Decide provenance and recognize the local startup fact carried from the main process."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "outcomeError",
+      "responsibility": "Select evidence owned by the affected run when settling recovery."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "entry_point": "ProductionCanvasLandingHost",
+      "disposition": "enforced",
+      "evidence": "The open callback reads the host ledger before issuing automatic recovery and honors its startup refusal."
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "entry_point": "recoverNodeResult",
+      "disposition": "enforced",
+      "evidence": "Manual and transient polls send running/progress followed by a run-scoped recoverable or terminal outcome."
+    }
+  ],
+  "recurrence_of": "2026-10-16-relay-video-result-retrieval",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every new local refusal, timeout or project reopen can race with the last upstream observation.",
+    "same_class_scan": [
+      "door-map outcomeError and resumeRecoverableProjectTasks; inspected transient progress, status and result writes.",
+      "Reviewed the saved 503 walk fixture, recoverTaskActions polling and the active/disk deliverRunOutcome consumers."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+    "invariant": "Only a new upstream observation can supersede the same run’s saved upstream observation while recoverable.",
+    "failure_mode": "The status writer selects a raw diagnosis using the existing failure decision and preserves the run’s evidence during temporary polling.",
+    "exception_policy": "none",
+    "strategy": "Use the run record as the owner, preserve its evidence until retrieval settles, and preserve the main process’s structured startup reason across IPC.",
+    "artifacts": [
+      "electron/shared/generationFailure.ts",
+      "electron/tasks/taskIpcHandlers.ts",
+      "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "src/workbench/generationCanvas/store/nodeRunOutcome.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/store/nodeRunOutcome.test.ts",
+    "src/workbench/production/ProductionCanvasLandingHost.projectScope.test.tsx",
+    "electron/tasks/taskIpcHandlers.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/store/nodeRunOutcome.test.ts",
+    "src/workbench/production/ProductionCanvasLandingHost.projectScope.test.tsx",
+    "electron/tasks/taskIpcHandlers.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/tasks/taskIpcHandlers.ts",
+      "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "src/workbench/generationCanvas/store/nodeRunOutcome.ts"
+    ],
+    "rationale": "Unguarded automatic polls on a known unavailable core and unconditional replacement of a recoverable run’s error have been removed."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The existing IPC error envelope, failure decision and node record already carry the required facts.",
+    "exit_criteria": []
+  },
+  "migration": "Existing node and run errors are consumed as stored, including raw HTTP diagnostic strings and structured IPC messages. No data rewrite is required.",
+  "residual_risks": [
+    "An old project whose provider reply was already overwritten cannot reconstruct the lost reply without a fresh upstream query."
+  ]
+}

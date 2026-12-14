@@ -1,0 +1,28 @@
+{
+  "name": "显式切换视频生成方式时的首尾帧参考边原子转换",
+  "subject": "canvas.frame-reference-mode-switch",
+  "lifecycle": "author",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/nodes/controls/frameReferenceMode.ts",
+    "symbol": "frameReferenceMode"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/frameReferenceMode.ts",
+      "symbol": "frameReferenceMode"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasFrameReferenceMode.ts",
+      "symbol": "createFrameReferenceModeAction"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/store/canvasFrameReferenceMode.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-01",
+  "notes": "合同 docs/fixes/2026-12-01-frame-reference-mode-switch.root-cause.json：显式切换首尾帧与全能参考模式时，frameReferenceMode 判定已有图片首尾帧连线能否无损转换并保持语义顺序，createFrameReferenceModeAction 将连线角色与节点模式作为单笔可撤销手势原子提交。"
+}

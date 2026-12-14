@@ -1,0 +1,186 @@
+{
+  "board": "ListB1",
+  "stage": "explored",
+  "approvedOn": "2026-11-29",
+  "approval": {
+    "date": "2026-11-29",
+    "quote": "第一个选A1。然后是B1，但B1新建点出来的框和上面不连着，比较割裂。你注意一下就行。",
+    "source": "2026-11-29 列表大详情 A（A1/A2/A3 三选一）与列表首屏 B（B1…）选型：用户选 A1 + B1，并点名 B1 的「+ 新建」菜单必须紧贴按钮、连成一体。",
+    "canvas": "仓库内：本目录 preview/*.png，由 source/build.mjs 用真 token + 真 Tabler 图标 + 现役组件尺寸生成（exploration，非实现合同）"
+  },
+  "userDecisions": [
+    {
+      "quote": "第一个选A1。然后是B1，但B1新建点出来的框和上面不连着，比较割裂。你注意一下就行。",
+      "date": "2026-11-29"
+    },
+    {
+      "quote": "我们的目标是让它更好，而不是一致……一致是保底",
+      "date": "2026-11-29"
+    }
+  ],
+  "artboards": [
+    "B1"
+  ],
+  "sourceBoundary": "同 ListDetailA1：preview/B1.png 由 source/build.mjs 生成的探索图；对照图 B2 / B3 不入库。「更多工具」二级项在图上是一行带箭头的入口，实现里 WorkbenchMenu 没有子菜单，改成同组平铺（剪辑 / 导演台 / 3D / 全景 / 白板），列表里它们只落一张指路卡。",
+  "designIntent": "列表首屏第一眼就是分镜画面：顶部不再横铺 7 颗新建胶囊，新建收成首个分区标题行右侧的一颗「+ 新建」菜单钮；菜单贴着按钮、和按钮连成一体。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "LibTV",
+      "absent": "查了 LibTV 公开更新日志 liblib.tv/feature-updates：没有「按节点列表看图 + 点开大详情」这一屏；应用内要登录，本轮没取到真截图（未验证，协调补）。画布节点上的动作条同 Nomi 画布浮条，不是这一屏。"
+    },
+    {
+      "url": "https://help.runwayml.com/",
+      "takeaway": "Runway 资产详情把「下载 / 移动 / 收藏 / 删除」收在预览旁的更多菜单里，创作动作（送去别的工具）另放；选中多项时才出底部浮动工具条（搜索摘要，原页未逐条核）。",
+      "decisionImpact": "确认了：下载、记录、复制、定稿这类「拿走 / 管理」收进 ⋯，不和创作动作混在一行。"
+    },
+    {
+      "url": "https://www.krea.ai/",
+      "takeaway": "Krea 打开一张图的详情，预览下方直接放 Download / Edit / Upscale 等快捷钮，提示词与模型信息在旁侧（搜索摘要，原页未逐条核）。",
+      "decisionImpact": "确认了：创作动作（抠图、改图、生成视频）紧贴画面下方一行；改了：Krea 把下载也放在这一行，Nomi 把下载收进 ⋯ 让这一行只剩创作动作。"
+    },
+    {
+      "url": "https://support.google.com/flow/",
+      "takeaway": "Google Flow 的片段 / 资产用 ⋮ 菜单收下载、重命名、复制、删除，Extend 这类创作动作留在片段旁的提示栏（搜索摘要，原页未逐条核）。",
+      "decisionImpact": "确认了：⋯ 里放低频管理，高频创作动作留在画面旁；菜单项带右侧灰字提示（双击画面 / 锁住不再改）。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "列表 / 列表大详情样张 ListDetail、List（288 窄列 + 600 同轴舞台、定宽 256 卡、顶栏 detail.open-in-canvas + detail.more）",
+      "source": "docs/design/boards/2026-10-08/ListDetail.board.json、List.board.json",
+      "stillValid": "算数；本板只改画面与生成框之间的动作归位、新建入口收成一颗菜单钮，不动 288/600/256 几何"
+    },
+    {
+      "what": "图标四档 corner13/tool16/bar18/empty24；控件文案 ≤4 字；定稿与分镜行菜单同用 IconLock，IconSparkles 只表示「AI 优化 / 生成」",
+      "source": "docs/design/nomi-design-system.md §1.8 / §6；用户 2026-11-29 A1m 拍板",
+      "stillValid": "算数；本轮把画布浮条与详情里的「定稿」图标从 IconSparkles 换成 IconLock"
+    },
+    {
+      "what": "菜单用 WorkbenchMenu trigger 入口（真触发钮、Radix 量锚点），旧 anchorRect 入口迁一处删一处",
+      "source": "docs/engineering/direction-checks/2026-11-23-workbench-menu-trigger-contract.md",
+      "stillValid": "算数；本轮新增的两个菜单都走 trigger"
+    },
+    {
+      "what": "出方案不以和现有一致为目标：一致是保底，比现状更好才是目标",
+      "source": "用户 2026-11-29「我们的目标是让它更好，而不是一致……一致是保底」",
+      "stillValid": "算数；A1 比「原样搬画布浮条（A2）」少一整个常驻按钮框"
+    }
+  ],
+  "components": [
+    "src/workbench/generation/list/GenerationListParts.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "生成页 › 列表 首个分区标题行与空列表",
+      "files": [
+        "src/workbench/generation/list/GenerationListView.tsx"
+      ],
+      "board": "ListB1",
+      "element": "list.create-menu"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/generation/list/GenerationListCard.tsx",
+      "reason": "只用 ListCardMedia / ListStatusTag 零件画卡片，不涉及新建入口"
+    },
+    {
+      "file": "src/workbench/generation/list/GenerationListDetail.tsx",
+      "reason": "只用 ListStatusTag 画详情状态标，不涉及新建入口"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "「+ 新建」菜单（宽度、与按钮的连接）",
+      "max": "英文「Image · Video · Audio · Text · Import file · Edit on canvas ▸ Clip · Director · 3D · Panorama · Whiteboard」共 10 项",
+      "source": "canvasToolbarModel 意图表",
+      "layout": "分镜/分组首行右侧有「生成全部」兜位时默认左缘对齐（align=start）；仅「未分组」首行贴视口右缘时自动右缘对齐（align=end）不撞边；自然内容宽度（不写死 min-w）、默认 gap 6，超出窗口高度时菜单自己滚动",
+      "board": "ListB1",
+      "element": "list.create-menu"
+    },
+    {
+      "where": "文本卡摘要",
+      "max": "一段 6 行以上的手写文稿",
+      "source": "真实文稿节点",
+      "layout": "固定 3 行裁切，不露第 4 行半截字",
+      "board": "ListB1",
+      "element": "list.text-card-clamp"
+    }
+  ],
+  "elements": [
+    {
+      "id": "list.create-menu",
+      "artboard": "B1",
+      "label": "首个分区标题行右侧「+ 新建」菜单钮（WorkbenchButton sm chevron）；菜单：图片/视频/声音/文字 | 导入文件 | 在画布里编辑（剪辑 + 空间工具）；菜单紧贴按钮连成一体",
+      "change": "changed",
+      "component": "src/workbench/generation/list/GenerationListParts.tsx",
+      "anchor": "[data-board=\"list.create-menu\"]",
+      "status": "implemented",
+      "owner": "impl-view-parity",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "empty",
+        "max-count"
+      ]
+    },
+    {
+      "id": "list.new-card-flash",
+      "artboard": "B1",
+      "label": "新建 / 导入的卡落在「未分组」末尾，自动滚到并闪一下",
+      "change": "new",
+      "component": "src/workbench/generation/list/GenerationListCard.tsx",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "impl-view-parity",
+      "states": [
+        "zh-en"
+      ]
+    },
+    {
+      "id": "list.text-card-clamp",
+      "artboard": "B1",
+      "label": "文本卡摘要固定 3 行裁切",
+      "change": "changed",
+      "component": "src/workbench/generation/list/GenerationListParts.tsx",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "impl-view-parity",
+      "states": [
+        "zh-en",
+        "long-text"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "新建图片 / 视频 / 声音 / 文字节点",
+      "before": "列表顶部横铺 7 颗胶囊",
+      "after": "list.create-menu",
+      "placement": "menu",
+      "ifRemoved": "列表里不能直接新建节点，必须切回画布",
+      "frequency": "常用（空画布起步 + 补镜头）",
+      "peerPlacement": "LibTV / Runway：创作区一个「+」入口"
+    },
+    {
+      "function": "导入本地素材",
+      "before": "列表顶部胶囊「导入文件」",
+      "after": "list.create-menu",
+      "placement": "menu",
+      "ifRemoved": "列表里导入不了素材",
+      "frequency": "常用",
+      "peerPlacement": "LibTV / Runway：同一个「+ / 上传」入口"
+    },
+    {
+      "function": "新建剪辑 / 导演台 / 3D / 全景 / 白板",
+      "before": "列表顶部「更多」二级菜单",
+      "after": "list.create-menu",
+      "placement": "menu",
+      "ifRemoved": "这些画布工具节点在列表里建不出来（建出后列表只显示一张指路卡，去画布操作）",
+      "frequency": "偶尔",
+      "peerPlacement": "同画布左缘「更多」"
+    }
+  ]
+}

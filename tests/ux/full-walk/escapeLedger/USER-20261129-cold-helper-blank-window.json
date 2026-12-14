@@ -1,0 +1,29 @@
+{
+  "id": "USER-20261129-cold-helper-blank-window",
+  "since": "2026-11-29",
+  "source": "GitHub #1754（创作者报，macOS 在 Nomi 未运行时启动或切回 ChatGPT Desktop 会拉起 Nomi Helper 闪出 1440x960 空白窗口约 2 秒并伴随 GPU/NetworkService 崩溃循环）",
+  "category": "interaction-semantics",
+  "problem": "macOS 上 Nomi 未运行时，外部 MCP 宿主（如新版 owl 运行时的 ChatGPT Desktop）在剥离环境变量与 MCP 启动脚本参数后冷启 Nomi Helper，classifyProcessLaunch 未拦住 Helper 可执行文件而落回 interactive-desktop，抢占 SingletonLock 并打开 1440x960 空白窗且引发 GPU/NetworkService 崩溃循环。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-11-29-issue-1754-cold-helper-launch.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/productionRun/desktopLaunchIntent.test.ts"
+  },
+  "evidence": [
+    "docs/engineering/direction-checks/2026-11-29-issue-1754-cold-helper-launch.md",
+    "electron/productionRun/desktopLaunchIntent.test.ts",
+    "electron/productionRun/productionRunDesktopLifecycle.test.ts",
+    "electron/diagnostics/stallMonitor.test.ts",
+    "electron/telemetry/sessionExit.test.ts"
+  ],
+  "completionCommits": [
+    "c022d0881"
+  ],
+  "fixedInPr": 1756
+}

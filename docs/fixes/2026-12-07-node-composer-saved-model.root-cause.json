@@ -1,0 +1,152 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-07-node-composer-saved-model",
+  "problem_type": "模型候选清单覆盖已保存的选择",
+  "symptom": "目录刷新后，图像节点已选的模型改为文本，底栏丢失原名和生成入口，创作者无法点开原位改类型的失败卡。",
+  "direct_cause": "底栏用同类型可用候选数推断节点是否持有模型，零候选的两个渲染分支同时覆盖身份与发送。",
+  "class_root": "可执行候选和已保存的模型身份来自不同的主人。参数条曾只收到筛选后的选项和退役特例。",
+  "affected_population": [
+    "保存模型后目录变更或加载旧项目的画布、分镜用户。"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+    "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+    "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
+    "src/workbench/generationCanvas/nodes/retiredModelChip.ts"
+  ],
+  "entry_points": [
+    "图像节点生成框 → 模型格与生成按钮 → 执行侧类型诊断。",
+    "分镜镜头行或参考卡 → 共用参数条的已存模型格与生成按钮。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "节点存储、模型选择与接入画板均为仓内契约。",
+  "invariants": [
+    "只要显式身份存在，空候选仍展示模型并保留生成；空白节点继续显示接入入口。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+    "tests": [
+      "src/workbench/generationCanvas/nodes/nodeComposerModelIdentity.test.tsx",
+      "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.retired.test.ts",
+      "src/workbench/generationCanvas/nodes/retiredModelChip.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-21",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx",
+      "symbol": "InlineParameterBar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
+      "symbol": "InlineParameterBar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "symbol": "EmptyModelCatalogControl"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "symbol": "InlineParameterBar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/retiredModelChip.ts",
+      "symbol": "retiredModelFor"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "画布、分镜及实验室各自提供模型来源；共享解析器读取下架登记，底栏统一消费身份并显示空态。"
+  },
+  "generality_proof": "按保存的身份与候选是否存在决定展示，不依赖类型、模型键或供应商名称。退役标记仍来自退役表。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/retiredModelChip.ts",
+      "symbol": "resolveUnavailableModelChip",
+      "responsibility": "从显式选择、下架登记与候选数量解析模型名称和下架状态。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "symbol": "InlineParameterBar",
+      "responsibility": "同一空态判定决定模型格及发送位。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "entry_point": "NodeParameterControls",
+      "disposition": "enforced",
+      "evidence": "由节点已存模型地址及名称传入身份。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
+      "entry_point": "StoryboardComposerParams",
+      "disposition": "enforced",
+      "evidence": "镜卡将已选项、模型地址和候选数交给共享解析器，参数条据此保留显式身份与生成入口。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/retiredModelChip.ts",
+      "entry_point": "resolveUnavailableModelChip",
+      "disposition": "enforced",
+      "evidence": "两处宿主共用下架表与空候选判据，自动模型不投影成显式身份。"
+    }
+  ],
+  "recurrence_of": "2026-12-05-model-kind-mismatch-reachable",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次刷新恰好移走最后一个同类候选都会影响已选节点。",
+    "same_class_scan": [
+      "door-map InlineParameterBar EmptyModelCatalogControl 定位了三个宿主和空态消费点。",
+      "核对 buildNodeModelChangePatch 的 modelLabel、旧数据地址和 catalogTaskResolve 的错配放行。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+    "invariant": "空清单仅在没有可展示的已选身份时接管底栏。",
+    "failure_mode": "已保存的身份保留发送路径，执行层在出站前诊断错配。",
+    "exception_policy": "none",
+    "strategy": "模型芯片和发送位共用一次空态决定。可用候选保持筛选，缺席的已选模型仅供识别。",
+    "artifacts": [
+      "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
+      "src/workbench/generationCanvas/nodes/retiredModelChip.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/nodes/nodeComposerModelIdentity.test.tsx",
+    "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.retired.test.ts",
+    "src/workbench/generationCanvas/nodes/retiredModelChip.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/nodes/nodeComposerModelIdentity.test.tsx",
+    "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.retired.test.ts",
+    "src/workbench/generationCanvas/nodes/retiredModelChip.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx"
+    ],
+    "rationale": "删除已存名称与下架模型的两个并行输入，画布和分镜都由同一解析器给出模型身份。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "React 和选择器组件均可表达现有状态，此修复只改仓内状态投影。",
+    "exit_criteria": []
+  },
+  "migration": "直接读取节点保存的名称和模型地址，旧节点缺少名称时显示模型键。",
+  "residual_risks": [
+    "宿主需以实际 Electron 走查验证从点击生成到错误卡改类型并重试的闭环。"
+  ]
+}

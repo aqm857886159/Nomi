@@ -1,0 +1,171 @@
+/* 教程站样式：A 稿「片场暗房」（D-1207-site-style-a），统一映射到官网设计 token，全站只有暗色一套。 */
+
+:root,
+:root[data-theme='dark'],
+:root[data-theme='light'] {
+  color-scheme: dark;
+  --nomi-ground: #0b0b0c;
+  --nomi-bg-soft: #1a1a1d;
+  --nomi-paper: #141416;
+  --nomi-ink: #f2efe8;
+  --nomi-ink-2: #b9b4aa;
+  --nomi-ink-3: #8e897f;
+  --nomi-ink-4: #6a665e;
+  --nomi-line: #24231f;
+  --nomi-line-soft: #1a1a1d;
+  --nomi-accent: #7db4ff;
+  --nomi-accent-soft: #1a2433;
+  --nomi-accent-ink: #a8cbff;
+
+  --sl-color-white: var(--nomi-ink);
+  --sl-color-gray-1: var(--nomi-ink);
+  --sl-color-gray-2: var(--nomi-ink-2);
+  --sl-color-gray-3: var(--nomi-ink-3);
+  --sl-color-gray-4: var(--nomi-ink-4);
+  --sl-color-gray-5: var(--nomi-line);
+  --sl-color-gray-6: var(--nomi-line-soft);
+  --sl-color-gray-7: var(--nomi-paper);
+  --sl-color-black: var(--nomi-ground);
+  --sl-color-accent-low: var(--nomi-accent-soft);
+  --sl-color-accent: var(--nomi-accent);
+  --sl-color-accent-high: var(--nomi-accent-ink);
+  --sl-color-blue-low: var(--nomi-accent-soft);
+  --sl-color-blue: var(--nomi-accent);
+  --sl-color-blue-high: var(--nomi-accent-ink);
+  --sl-color-bg-inline-code: var(--nomi-bg-soft);
+}
+
+:root {
+  --sl-color-bg: var(--nomi-ground);
+  --sl-color-bg-nav: rgba(11, 11, 12, 0.86);
+  --sl-color-bg-sidebar: var(--nomi-ground);
+  --sl-color-hairline: var(--nomi-line);
+  --sl-color-hairline-light: var(--nomi-line-soft);
+  --sl-color-hairline-shade: var(--nomi-line);
+  --sl-font: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  --sl-font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --sl-content-width: 46rem;
+  --sl-text-body: 1rem;
+  --sl-line-height: 1.75;
+}
+
+/* 与主站 A 稿一致：标题统一用宋体衬线（Noto Serif SC），只有暗色一套，隐藏旧日/夜开关 */
+starlight-theme-select {
+  display: none !important;
+}
+
+header.header {
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--nomi-line-soft);
+}
+
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+.sl-markdown-content h3,
+h1#_top {
+  font-family: 'Noto Serif SC', Georgia, 'Songti SC', serif;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  color: var(--nomi-ink);
+}
+
+/* 顶栏：衬线字标 + mono 徽标 + 官网导航 */
+.nomi-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--nomi-ink);
+}
+.nomi-brand .wordmark {
+  font-family: 'Noto Serif SC', Georgia, 'Songti SC', serif;
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.nomi-brand .docs-tag {
+  font-family: var(--sl-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--nomi-accent);
+  background: var(--nomi-accent-soft);
+  border: 1px solid rgba(125, 180, 255, 0.25);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.nomi-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  font-size: 14px;
+}
+.nomi-nav a {
+  color: var(--nomi-ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.16s ease;
+}
+.nomi-nav a:hover {
+  color: var(--nomi-ink);
+}
+.nomi-locale {
+  font-family: var(--sl-font-mono);
+  font-size: 12px;
+  color: var(--nomi-ink-2);
+  background: var(--nomi-paper);
+  border: 1px solid var(--nomi-line);
+  border-radius: 999px;
+  padding: 6px 12px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+.nomi-locale:hover {
+  color: var(--nomi-ink);
+  border-color: var(--nomi-accent);
+}
+@media (max-width: 49.99rem) {
+  .nomi-nav {
+    flex-direction: column;
+    padding-block: 0.5rem;
+  }
+  .nomi-nav a {
+    font-size: 16px;
+    padding-block: 6px;
+  }
+}
+
+/* 正文里的截图和短动图：暗房电影感发光边框 */
+.sl-markdown-content img,
+.sl-markdown-content video {
+  border: 1px solid var(--nomi-line);
+  border-radius: 14px;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.48), 0 0 60px rgba(125, 180, 255, 0.08);
+}
+.sl-markdown-content figure {
+  margin: 1.5rem 0;
+}
+.sl-markdown-content figcaption {
+  margin-top: 0.6rem;
+  font-family: var(--sl-font-mono);
+  font-size: 0.8125rem;
+  color: var(--nomi-ink-3);
+}
+
+/* 提示框、侧边栏当前项与卡片 */
+.sidebar-content a[aria-current='page'] {
+  background: var(--nomi-accent-soft);
+  color: var(--nomi-accent-ink);
+  border: 1px solid rgba(125, 180, 255, 0.28);
+}
+.starlight-aside {
+  border-radius: 12px;
+  background: var(--nomi-paper);
+}
+.card {
+  background: var(--nomi-paper);
+  border-color: var(--nomi-line);
+  border-radius: 14px;
+}

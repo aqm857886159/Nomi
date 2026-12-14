@@ -1,0 +1,30 @@
+{
+  "name": "生成框已存模型离开可用候选清单时的身份与下架呈现",
+  "subject": "canvas.unavailable-model-chip",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/nodes/retiredModelChip.ts",
+    "symbol": "resolveUnavailableModelChip"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/retiredModelChip.ts",
+      "symbol": "resolveUnavailableModelChip"
+    }
+  ],
+  "forbidden_derivations": [
+    {
+      "symbol": "resolveRetiredModelChip",
+      "kind": "definition",
+      "why": "2026-12-07 起下架模型与目录刷新后暂时不在当前类型候选中的显式模型身份合并为同一解析器 resolveUnavailableModelChip（类根因复盘 docs/engineering/direction-checks/2026-12-07-node-composer-model-identity-vs-candidates.md），不再拆成 retiredModel 与 savedModelLabel 两条并行入参"
+    }
+  ],
+  "parity_test": "src/workbench/generationCanvas/nodes/retiredModelChip.test.tsx",
+  "allowed_consumers": [],
+  "since": "2026-12-07",
+  "notes": "根因合同 docs/fixes/2026-12-07-node-composer-saved-model.root-cause.json 与类根因复盘 docs/engineering/direction-checks/2026-12-07-node-composer-model-identity-vs-candidates.md：画布 NodeParameterControls 与分镜 StoryboardComposerParams 共用 resolveUnavailableModelChip，从已保存的显式模型身份、下架登记表 retiredModelFor 与当前类型候选数量得出统一的 UnavailableModelChip，交由 InlineParameterBar 保留原身份展示与生成入口（空白未选模型节点仍走 EmptyModelCatalogControl）。"
+}

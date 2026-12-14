@@ -1,0 +1,216 @@
+{
+  "board": "TextNode",
+  "approvedOn": "2026-10-08",
+  "stage": "explored",
+  "source": "preview/TextNode.html",
+  "elements": [
+    {
+      "id": "text.node.header",
+      "label": "文本节点 标题（定妆 / 林薇 / 文本）",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「定妆」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "text.node.body",
+      "label": "文本节点 风格说明正文",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "note": "产品代码里找不到字样「风格说明」，初判缺；待真 App 核"
+    },
+    {
+      "id": "text.process.presets",
+      "label": "加工框预设 扩写/看图写描述/翻译/拆成多条/续写改写",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「扩写成提示词」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "text.process.free-text",
+      "label": "加工框 自由输入「或者直接说要怎么改」",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「或者直接说要怎么」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "text.process.model",
+      "label": "加工框 模型跟随 Agent",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「跟随Agent的」，初判缺；待真 App 核"
+    },
+    {
+      "id": "text.process.start",
+      "label": "加工框「开始」",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「开始」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "text.downstream.inputs",
+      "label": "下游节点 接入的输入框",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「视频」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "text.downstream.label",
+      "label": "下游 标签",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里有字样「下游」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "text.downstream.input-preview",
+      "label": "下游输入框 接入的文字",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「低机位，怀表落在」，初判缺；待真 App 核"
+    },
+    {
+      "id": "text.quote-chip",
+      "label": "引用 小签（风格说明/引用/首帧/加参考）",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「风格说明」，初判缺；待真 App 核"
+    },
+    {
+      "id": "text.downstream.params",
+      "label": "下游 模型与参数",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「模型2.1」，初判缺；待真 App 核"
+    },
+    {
+      "id": "text.quote-hover.box",
+      "label": "悬停「引用」小窗",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "动态内容或无固定文字，待真 App 核"
+    },
+    {
+      "id": "text.quote-hover.text",
+      "label": "悬停「引用」小窗 正文",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "note": "产品代码里找不到字样「冷色夜景，霓虹在」，初判缺；待真 App 核"
+    },
+    {
+      "id": "text.state.empty",
+      "label": "空态 文本 还没有内容",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-assertions",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "note": "产品代码里有字样「文本」，待真 App 核并补走查断言（下一刀）"
+    },
+    {
+      "id": "text.state.writing",
+      "label": "正在写 状态",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "note": "产品代码里找不到字样「冷色夜景，霓虹在」，初判缺；待真 App 核"
+    },
+    {
+      "id": "text.state.split",
+      "label": "拆成 4 条 状态",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "BP-unassigned",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "note": "产品代码里找不到字样「雨夜便利店门口，」，初判缺；待真 App 核"
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "文本节点：加工预设",
+      "before": "扩写成提示词 / 看图写描述 / 翻译 / 拆成多条 / 续写",
+      "after": "text.process.presets"
+    },
+    {
+      "function": "文本节点：开始",
+      "before": "加工框开始",
+      "after": "text.process.start"
+    }
+  ]
+}

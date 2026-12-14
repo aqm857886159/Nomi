@@ -1,0 +1,468 @@
+import { createTimelineHistory } from '../../history/historyMiddleware'
+import { beforeEach, describe, expect, it } from 'vitest'
+
+import { TIMELINE_DIFF_ENTRY_LIMIT, timelineReadResultSchema } from '../../../../electron/shared/agentCapabilities/timelineRead'
+import { timelineWriteResultSchema } from '../../../../electron/shared/agentCapabilities/timelineWrite'
+import type { TimelineState } from '../timelineTypes'
+import { createDefaultTimeline } from '../timelineMath'
+import { timelineRevision } from '../kernel/timelineKernel'
+import { useWorkbenchStore } from '../../workbenchStore'
+import {
+  executeTimelineReadTarget,
+  executeTimelineWriteTarget,
+} from './timelineCapabilityTarget'
+import type { TimelineWriteResult } from '../../../../electron/shared/agentCapabilities/timelineWrite'
+
+// The write result is a discriminated union keyed on `operation`; undoToken is
+// declared optional on the apply_edit_plan member (the schema shares one member
+// for success and failure), but production always emits it for a landed apply.
+// Narrow to that member and prove the token is present so tests can feed it back
+// into undo requests after asserting a successful apply.
+type ApplyEditPlanWrite = Extract<TimelineWriteResult, { operation: 'apply_edit_plan' }>
+function applyEditWrite(result: TimelineWriteResult): ApplyEditPlanWrite & { undoToken: string } {
+  if (result.operation !== 'apply_edit_plan') {
+    throw new Error(`Expected an apply_edit_plan write, received: ${JSON.stringify(result)}`)
+  }
+  if (typeof result.undoToken !== 'string') {
+    throw new Error(`Expected a landed apply to carry an undoToken, received: ${JSON.stringify(result)}`)
+  }
+  return result as ApplyEditPlanWrite & { undoToken: string }
+}
+
+function fixture(): TimelineState {
+  const base = createDefaultTimeline()
+  return {
+    ...base,
+    tracks: base.tracks.map((track) =>
+      track.type === 'video'
+        ? {
+            ...track,
+            clips: [
+              {
+                id: 'clip-a', type: 'video', sourceNodeId: 'node-a', label: 'A', startFrame: 0,
+                endFrame: 24, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
+                url: 'nomi://project/project-a/assets/private.mp4',
+              },
+              {
+                id: 'clip-b', type: 'video', sourceNodeId: 'node-b', label: 'B', startFrame: 30,
+                endFrame: 54, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
+                url: '/private/fixtures/project-b.mp4',
+              },
+            ],
+          }
+        : track,
+    ),
+  }
+}
+
+const approval = {
+  // 写入的项目身份只认请求显式带来的项目（lease 或动作起点签发），不读 GUI 当前项目。
+  projectId: 'project-a',
+  receiptProposalId: 'receipt-plan-a',
+  approvalId: 'approval-plan-a',
+  actionHash: 'a'.repeat(64),
+  signal: new AbortController().signal,
+  assertCurrent: () => undefined,
+}
+
+const executionGuard = {
+  projectId: 'project-a',
+  signal: new AbortController().signal,
+  assertCurrent: () => undefined,
+}
+
+describe('canonical Timeline capability target', () => {
+  beforeEach(() => {
+    useWorkbenchStore.setState({
+      timeline: fixture(),
+      timelineHistory: createTimelineHistory(),
+      persistRevision: 0,
+    })
+  })
+
+  it.each(['add', 'time'] as const)('lands overlapping text %s exactly as previewed', (action) => {
+    const existing = { id: 'fixed', text: 'Stay', style: 'caption' as const, startFrame: 0, endFrame: 20 }
+    const moving = { ...existing, id: 'new', startFrame: 40, endFrame: 50 }
+    const base = { ...fixture(), textClips: action === 'add' ? [existing] : [existing, moving] }
+    useWorkbenchStore.setState({ timeline: base })
+    const baseRevision = timelineRevision(base)
+    const range = { startFrame: 10, endFrame: 20 }
+    const plan = {
+      planId: 'overlap', summary: 'Place text', baseRevision,
+      operations: [action === 'add'
+        ? { kind: 'text' as const, action, ...moving, ...range }
+        : { kind: 'text' as const, action, clipId: moving.id, ...range }],
+    }
+    const preview = executeTimelineReadTarget({ ...plan, operation: 'propose_edit_plan' })
+    expect(useWorkbenchStore.getState().timeline).toEqual(base)
+    const landed = executeTimelineWriteTarget({
+      ...approval, input: { ...plan, operation: 'apply_edit_plan' },
+      target: { kind: 'timeline', clipIds: [moving.id] }, preconditions: { timeline: { revision: baseRevision } },
+    })
+    expect(landed).toMatchObject({ ok: true, applied: true, revision: preview.revision })
+    expect(preview.preview).toMatchObject({ textClips: [existing, { ...moving, startFrame: 20, endFrame: 30 }] })
+    expect(executeTimelineReadTarget({ operation: 'read_timeline' })).toMatchObject(preview.preview as object)
+  })
+
+  it.each([
+    ['transition', (_revision: string) => ({ kind: 'transition' as const, action: 'set' as const, fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve' as const, durationFrames: 6 }), 'clip-a'],
+    ['text', (_revision: string) => ({ kind: 'text' as const, action: 'add' as const, id: 'caption-1', text: 'X', style: 'caption' as const, startFrame: 0, endFrame: 12 }), 'caption-1'],
+    ['clip-audio', (_revision: string) => ({ kind: 'clip-audio' as const, clipId: 'clip-a', audio: { gainDb: -6, muted: false, fadeOutFrames: 6 } }), 'clip-a'],
+  ])('supports %s through replay, plan conflict, and stale undo guards', (_kind, operationFactory, targetId) => {
+    const base = useWorkbenchStore.getState().timeline
+    const prepared = _kind === 'transition'
+      ? { ...base, tracks: base.tracks.map((track) => track.type === 'video' ? { ...track, clips: track.clips.map((clip) => clip.id === 'clip-b' ? { ...clip, startFrame: 24 } : clip) } : track) }
+      : base
+    useWorkbenchStore.setState({ timeline: prepared, timelineHistory: createTimelineHistory() })
+    const baseRevision = timelineRevision(prepared)
+    const operation = operationFactory(baseRevision)
+    const plan = { operation: 'apply_edit_plan' as const, planId: `plan-${_kind}`, baseRevision, summary: `Apply ${_kind}`, operations: [operation] }
+    const first = applyEditWrite(executeTimelineWriteTarget({ input: plan, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: baseRevision } }, ...approval }))
+    expect(first).toMatchObject({ ok: true, applied: true })
+    expect(first.changeId).toBe(`timeline:v1:${approval.receiptProposalId}`)
+    expect(executeTimelineWriteTarget({ input: plan, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: baseRevision } }, ...approval })).toMatchObject({ ok: true, replayed: true })
+    expect(executeTimelineWriteTarget({ input: { ...plan, operations: [{ kind: 'remove' as const, clipId: 'clip-a' }] }, target: { kind: 'timeline', clipIds: ['clip-a'] }, preconditions: { timeline: { revision: baseRevision } }, ...approval })).toMatchObject({ ok: false, code: 'plan_id_conflict' })
+    useWorkbenchStore.getState().moveTimelineClip('clip-b', 72)
+    expect(executeTimelineWriteTarget({ input: { operation: 'undo_timeline_edit', undoToken: first.undoToken, expectedRevision: first.revision }, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: first.revision } }, ...approval })).toMatchObject({ ok: false, code: 'undo_stale_revision' })
+  })
+
+  it('projects effective layout and framing in full, range and proposed reads without pinning defaults', () => {
+    const base = fixture()
+    base.textClips = [{ id: 'c', style: 'caption', text: 'Caption', startFrame: 0, endFrame: 20, fontFamily: 'old CSS stack' }]
+    useWorkbenchStore.setState({ timeline: base })
+    const full = executeTimelineReadTarget({ operation: 'read_timeline' })
+    const range = executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 0, endFrame: 20 })
+    for (const read of [full, range]) {
+      expect(timelineReadResultSchema.parse(read)).toMatchObject({
+        tracks: expect.arrayContaining([expect.objectContaining({
+          type: 'video', clips: expect.arrayContaining([expect.objectContaining({
+            id: 'clip-a', framing: { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 },
+          })]),
+        })]),
+        textClips: [{ position: { x: 0.5, y: 0.86 }, scale: 1, fontFamily: 'default' }],
+      })
+    }
+    const proposal = executeTimelineReadTarget({
+      operation: 'propose_edit_plan', planId: 'style', summary: 'Center title', baseRevision: timelineRevision(base),
+      operations: [
+        { kind: 'text', action: 'style', clipId: 'c', style: 'title' },
+        { kind: 'text', action: 'layout', clipId: 'c', scale: 2, fontFamily: 'yuanti' },
+        { kind: 'clip-framing', clipId: 'clip-a', framing: { fit: 'cover', offsetY: -0.3 } },
+      ],
+    })
+    expect(timelineReadResultSchema.parse(proposal)).toMatchObject({
+      ok: true, preview: {
+        textClips: [{ style: 'title', position: { x: 0.5, y: 0.5 }, scale: 2, fontFamily: 'yuanti' }],
+        tracks: expect.arrayContaining([expect.objectContaining({
+          type: 'video', clips: expect.arrayContaining([expect.objectContaining({
+            id: 'clip-a', framing: { fit: 'cover', scale: 1, offsetX: 0, offsetY: -0.3 },
+          })]),
+        })]),
+      },
+    })
+    expect(useWorkbenchStore.getState().timeline.textClips[0]).not.toHaveProperty('position')
+  })
+
+  it('projects reads without paths or state mutation', () => {
+    const before = useWorkbenchStore.getState()
+    const beforeHistory = before.timelineHistory.entries
+    const result = executeTimelineReadTarget({ operation: 'read_timeline' })
+    const range = executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 0, endFrame: 36 })
+    expect(JSON.stringify(result)).not.toContain('/private/fixtures')
+    expect(JSON.stringify(result)).not.toContain('nomi://')
+    expect(JSON.stringify(range)).not.toContain('/private/fixtures')
+    expect(JSON.stringify(range)).not.toContain('nomi://')
+    expect(result).toMatchObject({ operation: 'read_timeline', revision: timelineRevision(before.timeline) })
+    const after = useWorkbenchStore.getState()
+    expect(after.timeline).toBe(before.timeline)
+    expect(after.timelineHistory.entries.pastStates).toBe(beforeHistory.pastStates)
+    expect(after.timelineHistory.entries.futureStates).toBe(beforeHistory.futureStates)
+    expect(after.persistRevision).toBe(before.persistRevision)
+  })
+
+  it('previews without mutation, applies once, and derives replay from the domain Undo entry', () => {
+    const baseRevision = timelineRevision(useWorkbenchStore.getState().timeline)
+    const plan = {
+      operation: 'apply_edit_plan' as const,
+      planId: 'plan-a',
+      baseRevision,
+      summary: 'Move clip B',
+      operations: [{ kind: 'move' as const, clipId: 'clip-b', startFrame: 72 }],
+    }
+    const beforePreview = useWorkbenchStore.getState()
+    const beforePreviewHistory = beforePreview.timelineHistory.entries
+    const preview = executeTimelineReadTarget({ ...plan, operation: 'propose_edit_plan' })
+    expect(preview).toMatchObject({ operation: 'propose_edit_plan', ok: true })
+    expect(useWorkbenchStore.getState().timeline).toBe(beforePreview.timeline)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toBe(beforePreviewHistory.pastStates)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.futureStates).toBe(beforePreviewHistory.futureStates)
+    expect(useWorkbenchStore.getState().persistRevision).toBe(beforePreview.persistRevision)
+
+    const first = applyEditWrite(executeTimelineWriteTarget({ input: plan, target: { kind: 'timeline', clipIds: ['clip-b'] }, preconditions: { timeline: { revision: baseRevision } }, ...approval }))
+    expect(first).toMatchObject({ operation: 'apply_edit_plan', ok: true, applied: true, replayed: false })
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(1)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates.at(-1)?.metadata).toMatchObject({
+      projectId: 'project-a',
+      planId: 'plan-a',
+      beforeRevision: baseRevision,
+      afterRevision: first.revision,
+      undoToken: first.undoToken,
+    })
+
+    const replay = executeTimelineWriteTarget({ input: plan, target: { kind: 'timeline', clipIds: ['clip-b'] }, preconditions: { timeline: { revision: baseRevision } }, ...approval })
+    expect(replay).toMatchObject({ operation: 'apply_edit_plan', ok: true, applied: false, replayed: true })
+    expect(replay).not.toHaveProperty('preview')
+    expect(timelineWriteResultSchema.safeParse(replay).success).toBe(true)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(1)
+  })
+
+  it('never projects media locations through remove previews or write receipts', () => {
+    const baseRevision = timelineRevision(useWorkbenchStore.getState().timeline)
+    const plan = {
+      operation: 'apply_edit_plan' as const,
+      planId: 'plan-remove',
+      baseRevision,
+      summary: 'Remove clip A',
+      operations: [{ kind: 'remove' as const, clipId: 'clip-a' }],
+    }
+    const preview = executeTimelineReadTarget({ ...plan, operation: 'propose_edit_plan' })
+    expect(preview).toMatchObject({ ok: true, diff: { changed: true } })
+    expect(JSON.stringify(preview)).not.toContain('/private/fixtures')
+    expect(JSON.stringify(preview)).not.toContain('nomi://')
+    expect(JSON.stringify(preview)).not.toContain('before')
+    expect(JSON.stringify(preview)).not.toContain('after')
+
+    const applied = applyEditWrite(executeTimelineWriteTarget({
+      input: plan,
+      target: { kind: 'timeline', clipIds: ['clip-a'] },
+      preconditions: { timeline: { revision: baseRevision } },
+      ...approval,
+    }))
+    expect(applied).toMatchObject({ ok: true, applied: true, diff: { changed: true } })
+    expect(JSON.stringify(applied)).not.toContain('/private/fixtures')
+    expect(JSON.stringify(applied)).not.toContain('nomi://')
+    expect(applied).not.toHaveProperty('timeline')
+  })
+
+  it('rejects stale apply preconditions without mutating Timeline or Undo state', () => {
+    const before = useWorkbenchStore.getState()
+    const beforeHistory = before.timelineHistory.entries
+    const baseRevision = timelineRevision(before.timeline)
+    const result = executeTimelineWriteTarget({
+      input: {
+        operation: 'apply_edit_plan',
+        planId: 'plan-stale',
+        baseRevision,
+        summary: 'Move clip B',
+        operations: [{ kind: 'move', clipId: 'clip-b', startFrame: 72 }],
+      },
+      target: { kind: 'timeline', clipIds: ['clip-b'] },
+      preconditions: { timeline: { revision: 'stale-revision' } },
+      ...approval,
+    })
+    expect(result).toMatchObject({ ok: false, code: 'capability_target_stale', revision: baseRevision })
+    expect(useWorkbenchStore.getState().timeline).toBe(before.timeline)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toBe(beforeHistory.pastStates)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.futureStates).toBe(beforeHistory.futureStates)
+    expect(useWorkbenchStore.getState().persistRevision).toBe(before.persistRevision)
+  })
+
+  it('bounds a large committed diff before main receipt validation', () => {
+    const clipCount = Math.floor(TIMELINE_DIFF_ENTRY_LIMIT / 2) + 8
+    const base = fixture()
+    const largeTimeline: TimelineState = {
+      ...base,
+      tracks: base.tracks.map((track) => track.type === 'video'
+        ? {
+            ...track,
+            clips: Array.from({ length: clipCount }, (_, index) => ({
+              id: `clip-${index}`,
+              type: 'video' as const,
+              sourceNodeId: `node-${index}`,
+              label: `Clip ${index}`,
+              startFrame: index * 2,
+              endFrame: index * 2 + 1,
+              frameCount: 1,
+              offsetStartFrame: 0,
+              offsetEndFrame: 0,
+              url: `/private/clip-${index}.mp4`,
+            })),
+          }
+        : track),
+    }
+    useWorkbenchStore.setState({ timeline: largeTimeline, timelineHistory: createTimelineHistory() })
+    const baseRevision = timelineRevision(largeTimeline)
+    const applied = applyEditWrite(executeTimelineWriteTarget({
+      input: {
+        operation: 'apply_edit_plan',
+        planId: 'plan-large-ripple',
+        baseRevision,
+        summary: 'Shift the large video track',
+        operations: [{ kind: 'ripple', fromFrame: 0, deltaFrame: 1 }],
+      },
+      target: { kind: 'timeline', clipIds: [] },
+      preconditions: { timeline: { revision: baseRevision } },
+      ...approval,
+    }))
+    expect(applied).toMatchObject({
+      operation: 'apply_edit_plan',
+      ok: true,
+      applied: true,
+      diff: {
+        changed: true,
+        totalEntryCount: clipCount * 2,
+        truncated: true,
+      },
+    })
+    if (applied.operation !== 'apply_edit_plan' || !applied.diff) throw new Error('missing apply diff')
+    expect(applied.diff.entries).toHaveLength(TIMELINE_DIFF_ENTRY_LIMIT)
+    expect(timelineWriteResultSchema.safeParse(applied).success).toBe(true)
+    expect(JSON.stringify(applied)).not.toContain('/private/')
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(1)
+    expect(applied.undoToken).toBe('timeline-undo:v1:receipt-plan-a')
+  })
+
+  it('rejects a conflicting plan id and never pops a non-Agent edit', () => {
+    const baseRevision = timelineRevision(useWorkbenchStore.getState().timeline)
+    const plan = {
+      operation: 'apply_edit_plan' as const,
+      planId: 'plan-a',
+      baseRevision,
+      summary: 'Move clip B',
+      operations: [{ kind: 'move' as const, clipId: 'clip-b', startFrame: 72 }],
+    }
+    const applied = applyEditWrite(executeTimelineWriteTarget({ input: plan, target: { kind: 'timeline', clipIds: ['clip-b'] }, preconditions: { timeline: { revision: baseRevision } }, ...approval }))
+    const conflict = executeTimelineWriteTarget({
+      input: { ...plan, summary: 'Different content' },
+      target: { kind: 'timeline', clipIds: ['clip-b'] },
+      preconditions: { timeline: { revision: baseRevision } },
+      ...approval,
+    })
+    expect(conflict).toMatchObject({ ok: false, code: 'plan_id_conflict' })
+
+    useWorkbenchStore.getState().moveTimelineTextClip('missing', 12)
+    useWorkbenchStore.getState().captureTimelineUndo()
+    const stack = useWorkbenchStore.getState().timelineHistory.entries.pastStates
+    const undo = executeTimelineWriteTarget({
+      input: { operation: 'undo_timeline_edit', undoToken: applied.undoToken, expectedRevision: applied.revision },
+      target: { kind: 'timeline', clipIds: [] },
+      preconditions: { timeline: { revision: applied.revision } },
+      receiptProposalId: 'receipt-undo-a',
+      approvalId: 'approval-undo-a',
+      actionHash: 'b'.repeat(64),
+      ...executionGuard,
+    })
+    expect(undo).toMatchObject({ ok: false, undone: false, code: 'undo_token_invalid' })
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toEqual(stack)
+  })
+
+  it('undoes only the exact Agent entry and rejects the consumed token', () => {
+    const baseRevision = timelineRevision(useWorkbenchStore.getState().timeline)
+    const plan = {
+      operation: 'apply_edit_plan' as const,
+      planId: 'plan-a',
+      baseRevision,
+      summary: 'Move clip B',
+      operations: [{ kind: 'move' as const, clipId: 'clip-b', startFrame: 72 }],
+    }
+    const applied = applyEditWrite(executeTimelineWriteTarget({ input: plan, target: { kind: 'timeline', clipIds: ['clip-b'] }, preconditions: { timeline: { revision: baseRevision } }, ...approval }))
+    const request = {
+      input: { operation: 'undo_timeline_edit' as const, undoToken: applied.undoToken, expectedRevision: applied.revision },
+      target: { kind: 'timeline' as const, clipIds: [] },
+      preconditions: { timeline: { revision: applied.revision } },
+      receiptProposalId: 'receipt-undo-a', approvalId: 'approval-undo-a', actionHash: 'b'.repeat(64),
+      ...executionGuard,
+    }
+    expect(executeTimelineWriteTarget(request)).toMatchObject({ operation: 'undo_timeline_edit', ok: true, undone: true, revision: baseRevision })
+    const afterFirstUndo = useWorkbenchStore.getState()
+    const afterFirstUndoHistory = afterFirstUndo.timelineHistory.entries
+    expect(executeTimelineWriteTarget(request)).toMatchObject({ ok: false, undone: false })
+    expect(useWorkbenchStore.getState().timeline).toBe(afterFirstUndo.timeline)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toBe(afterFirstUndoHistory.pastStates)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.futureStates).toBe(afterFirstUndoHistory.futureStates)
+  })
+
+  it('rejects Agent undo after a project switch or beneath a legacy Undo entry', () => {
+    const baseRevision = timelineRevision(useWorkbenchStore.getState().timeline)
+    const plan = {
+      operation: 'apply_edit_plan' as const,
+      planId: 'plan-a',
+      baseRevision,
+      summary: 'Move clip B',
+      operations: [{ kind: 'move' as const, clipId: 'clip-b', startFrame: 72 }],
+    }
+    const applied = applyEditWrite(executeTimelineWriteTarget({
+      input: plan,
+      target: { kind: 'timeline', clipIds: ['clip-b'] },
+      preconditions: { timeline: { revision: baseRevision } },
+      ...approval,
+    }))
+    const request = {
+      input: {
+        operation: 'undo_timeline_edit' as const,
+        undoToken: applied.undoToken,
+        expectedRevision: applied.revision,
+      },
+      target: { kind: 'timeline' as const, clipIds: [] },
+      preconditions: { timeline: { revision: applied.revision } },
+      receiptProposalId: 'receipt-undo-a',
+      approvalId: 'approval-undo-a',
+      actionHash: 'b'.repeat(64),
+      ...executionGuard,
+    }
+
+    const appliedStack = useWorkbenchStore.getState().timelineHistory.entries.pastStates
+    const appliedTimeline = useWorkbenchStore.getState().timeline
+    const appliedRedo = useWorkbenchStore.getState().timelineHistory.entries.futureStates
+    expect(executeTimelineWriteTarget({ ...request, projectId: 'project-b' })).toMatchObject({ ok: false, undone: false, code: 'undo_token_invalid' })
+    expect(useWorkbenchStore.getState().timeline).toBe(appliedTimeline)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toBe(appliedStack)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.futureStates).toEqual(appliedRedo)
+
+    useWorkbenchStore.getState().captureTimelineUndo()
+    const legacyStack = useWorkbenchStore.getState().timelineHistory.entries.pastStates
+    expect(executeTimelineWriteTarget(request)).toMatchObject({ ok: false, undone: false, code: 'undo_token_invalid' })
+    expect(useWorkbenchStore.getState().timeline).toBe(appliedTimeline)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toBe(legacyStack)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.futureStates).toEqual(appliedRedo)
+  })
+
+  it('rejects stale Agent undo after a user edit without changing either Undo stack', () => {
+    const baseRevision = timelineRevision(useWorkbenchStore.getState().timeline)
+    const plan = {
+      operation: 'apply_edit_plan' as const,
+      planId: 'plan-a',
+      baseRevision,
+      summary: 'Move clip B',
+      operations: [{ kind: 'move' as const, clipId: 'clip-b', startFrame: 72 }],
+    }
+    const applied = applyEditWrite(executeTimelineWriteTarget({
+      input: plan,
+      target: { kind: 'timeline', clipIds: ['clip-b'] },
+      preconditions: { timeline: { revision: baseRevision } },
+      ...approval,
+    }))
+    useWorkbenchStore.getState().moveTimelineClip('clip-b', 84)
+    const afterUserEdit = useWorkbenchStore.getState()
+    const afterUserEditHistory = afterUserEdit.timelineHistory.entries
+    expect(timelineRevision(afterUserEdit.timeline)).not.toBe(applied.revision)
+
+    const result = executeTimelineWriteTarget({
+      input: {
+        operation: 'undo_timeline_edit',
+        undoToken: applied.undoToken,
+        expectedRevision: applied.revision,
+      },
+      target: { kind: 'timeline', clipIds: [] },
+      preconditions: { timeline: { revision: applied.revision } },
+      receiptProposalId: 'receipt-undo-a',
+      approvalId: 'approval-undo-a',
+      actionHash: 'b'.repeat(64),
+      ...executionGuard,
+    })
+    expect(result).toMatchObject({ ok: false, undone: false, code: 'undo_stale_revision' })
+    expect(useWorkbenchStore.getState().timeline).toBe(afterUserEdit.timeline)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toBe(afterUserEditHistory.pastStates)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.futureStates).toBe(afterUserEditHistory.futureStates)
+  })
+})

@@ -1,0 +1,321 @@
+.generation-canvas-react-flow {
+  --xy-node-border-radius: 0;
+  --xy-connectionline-stroke: var(--nomi-accent);
+  --xy-connectionline-stroke-width: 2;
+  --xy-edge-stroke-selected: var(--nomi-accent);
+  --xy-handle-background-color: transparent;
+  --xy-handle-border-color: transparent;
+}
+
+.generation-canvas-react-flow:active {
+  cursor: grabbing !important;
+}
+
+/* 中键 / 右键 / 空格+左键平移：`:active` 只跟主键走，认不出这三种入口，光标会停在 grab 上
+   ——手已经在拖，画面还在说「可以拖」。属性由 useGenerationCanvasReactFlowPointer 在平移
+   起止写/清（裸左键不写，它归上面那条 `:active`）。 */
+.generation-canvas-react-flow[data-panning] {
+  cursor: grabbing;
+}
+
+.generation-canvas-react-flow .react-flow {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  /* 覆盖 @xyflow/react 内联 style.overflow='hidden'：hidden 仍是可被 scrollIntoView/focus 静默推走的滚动容器，
+     clip 保持相同裁切，同时从源头上保证 scrollLeft/scrollTop 恒为 0。 */
+  overflow: clip !important;
+}
+
+.generation-canvas-react-flow .react-flow__node {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.generation-canvas-react-flow .react-flow__node.selected {
+  z-index: var(--canvas-z-node-selected) !important;
+}
+
+.generation-canvas-react-flow .react-flow__selection {
+  border: 1px solid color-mix(in oklab, var(--nomi-ink) 36%, transparent);
+  background: color-mix(in oklab, var(--nomi-ink) 7%, transparent);
+}
+
+/* A completed selection is a stable canvas object, not an in-progress action.
+ * Keep the old neutral Nomi treatment instead of React Flow's blue default. */
+.generation-canvas-react-flow .react-flow__nodesselection-rect {
+  box-sizing: border-box;
+  border: 1px solid color-mix(in oklab, var(--nomi-ink) 32%, transparent);
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--nomi-paper) 5%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--nomi-paper) 22%, transparent) inset,
+    0 14px 34px color-mix(in oklab, var(--nomi-ink) 10%, transparent);
+}
+
+/* 主选中节点卡面在磁吸档为 z-index: 9（见下文）。只有缩放把手（.handle）需要压在卡角外侧高于卡面（10 > 9），
+ * 边线（.line）保持低于卡面（7 < 9），且角/边把手主体向外偏移（只留 1px 压在边线上，不向卡内吞入）：
+ * 否则在远景低倍率（如 20% 缩放）时，autoScale 放大后的顶/右上缩放把手与顶边线会盖住卡内右上角 [data-version-badge]。 */
+.generation-canvas-react-flow .react-flow__resize-control {
+  z-index: 7;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle {
+  z-index: 10;
+  min-width: 16px;
+  min-height: 16px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.left {
+  translate: -94% -50%;
+  transform-origin: 94% 50%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.right {
+  translate: -6% -50%;
+  transform-origin: 6% 50%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.top {
+  translate: -50% -94%;
+  transform-origin: 50% 94%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.bottom {
+  translate: -50% -6%;
+  transform-origin: 50% 6%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.top.left {
+  translate: -94% -94%;
+  transform-origin: 94% 94%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.top.right {
+  translate: -6% -94%;
+  transform-origin: 6% 94%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.bottom.left {
+  translate: -94% -6%;
+  transform-origin: 94% 6%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.bottom.right {
+  translate: -6% -6%;
+  transform-origin: 6% 6%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.line {
+  border-color: transparent !important;
+}
+
+/* 视口（.react-flow__viewport）不写 will-change（2026-10-31，设计卡 docs/plan/2026-10-31-canvas-detail-admission.md）：常驻合成层让 Chromium 按
+ * 「放大看过的倍率」栅格远看画面，还把压在上面的每条连线、每个组框、每张卡各拆成一层——512MB 瓦片预算装不下，
+ * 卡和组底整块不画。回到 React Flow 的默认（不升层）；远看平移 / 滚轮的跟手由 canvas-far-dense-pan 场景守。 */
+
+.generation-canvas-react-flow .react-flow__nodes {
+  z-index: var(--canvas-z-nodes);
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__node-shell {
+  position: relative;
+  min-width: 1px;
+  min-height: 1px;
+}
+
+/* Existing node cards still contain their legacy canvas positioning and resize zones.
+ * React Flow owns the outer transform and the connection ports (GenerationFlowConnectionHandle). */
+.generation-canvas-react-flow .generation-canvas-v2-node {
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* 卡面与自己把手的上下层，按把手档位分（档位唯一 owner：generationCanvasReactFlowVisualContract.ts）：
+ * - 磁吸档（唯一主选中）：卡面压在自己的磁吸带之上。伸出卡外的版本胶囊（「2 版」）/ 版本托盘落在带子的
+ *   命中区里，带子（z 8）若在上面，点「2 版」会变成起一条线，托盘也点不动（2026-09-21 走查发现，带子常驻后必现）。
+ *   磁吸带在卡外侧，起线入口是卡外那颗常驻「+」圈，抬高卡面不吃它。
+ * - 小圆点档（多选里的每一张、未选中、起线进行中的起点）：卡面**不**抬。圆点骑在卡边上、一半在卡内，
+ *   卡面若压上来，点圆点中心会变成拖卡/选卡——2026-09-22 回归：#833 曾按 data-selected 抬卡面，
+ *   多选时每张卡的圆点内半边都被吞掉（docs/fixes/2026-09-22-card-face-over-own-ports.root-cause.json）。 */
+.generation-canvas-react-flow .generation-canvas-react-flow__node-shell[data-connection-affordance='magnetic'] .generation-canvas-v2-node {
+  z-index: 9;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__node-shell .generation-canvas-v2-node__resize-zone {
+  display: none !important;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle {
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  z-index: 8;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--target {
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--source {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  opacity: 0.8;
+  pointer-events: all;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle-hit {
+  position: absolute;
+  display: block;
+  touch-action: none;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--dot .generation-canvas-react-flow__handle-hit {
+  inset: 0;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--dot .generation-canvas-react-flow__handle-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--workbench-surface-solid);
+  border-radius: 999px;
+  background: var(--workbench-muted-soft);
+  box-shadow: 0 4px 12px rgba(18, 24, 38, 0.14);
+  transition: transform var(--nomi-duration-micro) var(--nomi-ease-out), background var(--nomi-duration-micro) var(--nomi-ease-out), opacity var(--nomi-duration-micro) var(--nomi-ease-out);
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--dot:hover .generation-canvas-react-flow__handle-icon,
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--dot[data-active='true'] .generation-canvas-react-flow__handle-icon,
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--dot.connecting .generation-canvas-react-flow__handle-icon {
+  background: var(--workbench-accent);
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic {
+  width: 1px;
+  height: 1px;
+  border-radius: 0;
+  opacity: 1;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic .generation-canvas-react-flow__handle-hit {
+  top: 0;
+  height: min(168px, calc(var(--generation-flow-node-height) + 28px));
+  transform: translateY(-50%);
+  cursor: crosshair;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic[data-side='left'] .generation-canvas-react-flow__handle-hit {
+  right: 0;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic[data-side='right'] .generation-canvas-react-flow__handle-hit {
+  left: 0;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic .generation-canvas-react-flow__handle-icon {
+  position: absolute;
+  top: var(--connection-handle-y);
+  left: var(--connection-handle-x);
+  display: grid;
+  width: 29px;
+  height: 29px;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border: 2px solid color-mix(in srgb, var(--workbench-muted-soft) 72%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--nomi-paper) 82%, transparent);
+  color: var(--workbench-muted);
+  box-shadow:
+    0 10px 26px rgba(18, 24, 38, 0.18),
+    0 0 0 1px color-mix(in srgb, var(--nomi-ink) 8%, transparent);
+  /* 2026-09-21 拍板：选中即常驻可见，不再要求指针悬停在卡上（旧版 opacity:0 → hover 才露）。
+   * 磁吸带只会出现在唯一主选中的那张卡上（generationCanvasReactFlowVisualContract.ts），所以常驻不会铺满画布。 */
+  opacity: 0.82;
+  pointer-events: none;
+  /* 2026-09-25 画布跟手（用户拍板）：位置直接跟光标，不缓动——180ms 追光标就是「鼠标到了反馈才来」。颜色 / 透明度保留缓动。 */
+  transition: opacity var(--nomi-duration-fast) var(--nomi-ease-out), border-color var(--nomi-duration-fast) var(--nomi-ease-out), color var(--nomi-duration-fast) var(--nomi-ease-out);
+}
+
+/* Movement previews translate the visual node shell while React Flow keeps its
+ * measured wrapper and edge anchors stable. Hide every source affordance for
+ * that frame instead of leaving old anchors painted behind the moving card.
+ * The connection line remains available for an explicit connection gesture. */
+.generation-canvas-v2__stage[data-dragging='true'] .generation-canvas-react-flow__handle--source {
+  pointer-events: none !important;
+}
+
+.generation-canvas-v2__stage[data-dragging='true'] .generation-canvas-react-flow__handle-icon {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transition: none !important;
+}
+
+/* A group toolbar is a selection affordance, not part of the object being
+ * moved. Keeping it pinned above the old measured wrapper is what made it
+ * appear to drop out of the group during a drag. */
+.generation-canvas-v2__stage[data-dragging='true'] .generation-canvas-v2__group-toolbar {
+  visibility: hidden;
+  pointer-events: none !important;
+}
+
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic:hover .generation-canvas-react-flow__handle-icon,
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic[data-active='true'] .generation-canvas-react-flow__handle-icon,
+.generation-canvas-react-flow .generation-canvas-react-flow__handle--magnetic .generation-canvas-react-flow__handle-hit[data-following='true'] .generation-canvas-react-flow__handle-icon {
+  border-color: var(--workbench-accent);
+  color: var(--workbench-accent);
+  opacity: 1;
+}
+
+.generation-canvas-react-flow .react-flow__edge-path {
+  stroke: var(--nomi-accent);
+  stroke-width: 1.5;
+}
+
+.generation-canvas-react-flow .react-flow__controls,
+.generation-canvas-react-flow .react-flow__minimap {
+  border: 1px solid var(--workbench-border);
+  box-shadow: 0 8px 24px rgba(18, 24, 38, 0.08);
+}
+
+.generation-canvas-react-flow .react-flow__attribution {
+  display: none;
+}
+
+/* 媒体预览（图片/视频灯箱）打开时收起画布 chrome。
+ *
+ * 遮罩只有 40% 黑，所有浮层都能透过它继续露脸；旗子由 nodes/NodeMediaPreviewDialog.tsx 挂在
+ * 画布宿主 `.workbench-generation__canvas` 上，关闭时摘掉，布局与交互自动恢复。
+ * 用 `visibility` 不用 `display`：不卸载、不触发重排，按钮忙态和滚动位置原样回来。
+ *
+ * 这条规则迁移前住在 styles/generationCanvas.css:24-31，被 `903d992f6`（Agent 面板折叠修复）
+ * 连带删掉；2026-09-11 迁移等价审计 §③ 行 4 按当前类名恢复。
+ * 与旧版的唯一有意差别：旧版还收 `.workbench-generation__ai`。该类名今天已不存在，
+ * 且灯箱只覆盖画布区（见对话框里「never inert the uncovered Agent/sidebar region」的裁决），
+ * Agent 面板不在收起之列。 */
+.workbench-generation__canvas[data-media-preview-open='true'] .generation-canvas-v2-toolbar,
+.workbench-generation__canvas[data-media-preview-open='true'] .generation-canvas-v2__navigation-stack,
+.workbench-generation__canvas[data-media-preview-open='true'] .generation-canvas-v2__selection-toolbar,
+.workbench-generation__canvas[data-media-preview-open='true'] .generation-canvas-v2-node__composer,
+.workbench-generation__canvas[data-media-preview-open='true'] [data-node-floating-toolbar] {
+  visibility: hidden;
+}

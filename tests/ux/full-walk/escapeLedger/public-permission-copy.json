@@ -1,0 +1,27 @@
+{
+  "id": "public-permission-copy",
+  "since": "2026-12-06",
+  "source": "Mac #1586, comments 7457416105, 7457531989, 7457560838",
+  "category": "claims-and-outcomes",
+  "problem": "Nine READMEs and both onboarding sites promised three permission levels and incorrect spending confirmations.",
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "fixedInPr": 1829,
+  "rootCauseContract": "docs/fixes/2026-12-06-public-permission-copy.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "scripts/check-retired-ui-terms.node-test.mjs"
+  },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "evidence": [
+    "docs/fixes/2026-12-06-public-permission-copy.root-cause.json",
+    "scripts/check-retired-ui-terms.node-test.mjs"
+  ],
+  "completionCommits": [
+    "f2127da1779bf81f98830abe385b48a3c66660cc",
+    "34222dcd674cffcda7560ad37163d5c088c9dc11"
+  ]
+}

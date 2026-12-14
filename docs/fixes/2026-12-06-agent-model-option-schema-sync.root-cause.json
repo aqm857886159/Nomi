@@ -1,0 +1,127 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-agent-model-option-schema-sync",
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-20",
+  "problem_type": "Hand-copied strict boundary key table silently diverges from the shared type it validates",
+  "symptom": "PR #1827 Unit (2) rejects the APIMart Kling model list. Both Core Flow Smoke catalog states time out waiting for the spend-confirm generation draft.",
+  "direct_cause": "Agent catalog projections preserve outputResolution on the quality-tier options. The strict nested option schema rejected this declared key during composer-context and list_models detail parsing.",
+  "class_root": "The November repair bound the enclosing control shape to its type but left the nested option shape independent. Adding an optional option key could compile and disable every turn using a catalog that exposed it.",
+  "migration": "Previously valid options still parse. The additional optional output fact now survives parsing. No persisted state changes.",
+  "affected_population": [
+    "Canvas Agent turns with a catalog containing the APIMart Kling quality tiers",
+    "Agent and external list_models consumers of those same model details"
+  ],
+  "scope_paths": [
+    "electron/shared/agentCapabilities/availableModelsSchema.ts",
+    "electron/shared/agentCapabilities/agentModelEntryBoundary.class.test.ts"
+  ],
+  "entry_points": [
+    "electron/agentLane/laneDesktopInput.ts parseLaneComposerContext: the per-turn composer context (availableModels) sent by the canvas Agent panel",
+    "electron/shared/agentCapabilities/verbs/readVerbs.ts list_models outputSchema: the model-detail modes reuse the entry schema"
+  ],
+  "internal_only_reason": "The invariant is between two of our own files (a TypeScript type and the zod table that validates it at our IPC boundary); no third-party behavior decides it. zod's strict() and satisfies behave as documented and are not the cause.",
+  "invariants": [
+    "All declared control option keys have validators, including optional output metadata.",
+    "Both Agent projections pass both admission boundaries and undeclared nested option keys fail admission."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/agentCapabilities/availableModelsSchema.ts",
+    "tests": [
+      "electron/shared/agentCapabilities/agentModelEntryBoundary.class.test.ts"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopInput.ts",
+      "symbol": "agentModelEntrySchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/availableModelsSchema.ts",
+      "symbol": "agentParamOptionShape"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/readVerbs.ts",
+      "symbol": "agentModelEntrySchema"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 3,
+    "why_not": "Composer input and list_models detail output are independent public interfaces. They already share the same nested schema."
+  },
+  "generality_proof": "Adding or deleting a key on ModelParameterControlOption requires updating the single strict validator at typecheck. Both catalog projections use it through agentModelEntrySchema.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/agentCapabilities/availableModelsSchema.ts",
+      "symbol": "agentParamOptionShape",
+      "responsibility": "Own the complete strict option key table for the composer and model-detail boundaries."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/agent/availableModels.ts",
+      "entry_point": "buildAgentModelEntries",
+      "disposition": "enforced",
+      "evidence": "Projects mode.params as-is; agentModelEntryBoundary.class.test.ts feeds every seeded catalog row plus every built-in archetype through it and parses through agentModelEntrySchema and parseLaneComposerContext."
+    },
+    {
+      "path": "electron/catalog/agentModelEntriesFromCatalog.ts",
+      "entry_point": "agentModelEntriesFromCatalog",
+      "disposition": "enforced",
+      "evidence": "Projects mode.params as-is; the class test parses every entry of the seeded catalog and its list_models row and detail."
+    },
+    {
+      "path": "electron/providerAdapter/declarationCard.ts",
+      "entry_point": "declaration card params schema",
+      "disposition": "not-affected",
+      "evidence": "Validates what an Agent submits for relay onboarding; it is an input contract of its own, not a copy of ModelParameterControl, and archetype controls never flow into it."
+    }
+  ],
+  "recurrence_of": "2026-11-27-agent-param-keys",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any new optional option field can repeat the November control-key drift at a nested level.",
+    "same_class_scan": [
+      "door-map agentModelEntrySchema identified laneDesktopInput.ts and readVerbs.ts",
+      "agentModelEntryBoundary.class.test.ts reproduced rejected entries from both the renderer and the main catalog before the fix."
+    ]
+  },
+  "prevention": {
+    "kind": "type-system",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "electron/shared/agentCapabilities/availableModelsSchema.ts",
+    "invariant": "agentParamOptionShape satisfies Record<keyof ModelParameterControlOption, z.ZodTypeAny>.",
+    "failure_mode": "A new optional key omitted from the table fails compilation. Undeclared option keys fail strict runtime parsing.",
+    "exception_policy": "none",
+    "strategy": "Use the compiler-checked table to construct the nested validator at both boundaries.",
+    "artifacts": [
+      "electron/shared/agentCapabilities/availableModelsSchema.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/shared/agentCapabilities/agentModelEntryBoundary.class.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/shared/agentCapabilities/agentModelEntryBoundary.class.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/agentCapabilities/availableModelsSchema.ts"
+    ],
+    "rationale": "Replaced the inline option literal with the compile-checked option schema."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "zod and TypeScript satisfies work as documented; the gap was our duplicated key list.",
+    "exit_criteria": []
+  },
+  "residual_risks": [
+    "Key completeness alone does not prove value semantics. The seeded-catalog class test exercises real option values."
+  ]
+}

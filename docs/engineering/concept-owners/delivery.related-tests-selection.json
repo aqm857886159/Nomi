@@ -1,0 +1,29 @@
+{
+  "name": "推送前关联单测选择与截断优先级",
+  "subject": "delivery.related-tests-selection",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/pre-push-related-tests.mjs",
+    "symbol": "relatedTests"
+  },
+  "write_api": [
+    {
+      "path": "scripts/pre-push-related-tests.mjs",
+      "symbol": "relatedTests"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "scripts/pre-push-contracts.mjs",
+    "scripts/pre-push-contracts.node-test.mjs",
+    "scripts/pre-push-related-tests.test.mjs",
+    "scripts/pre-push-structure.node-test.mjs"
+  ],
+  "parity_test": "scripts/pre-push-related-tests.test.mjs",
+  "since": "2026-12-06",
+  "notes": "推送前相关单测筛选与 40 文件上限优先级唯一归 relatedTests；改动 TS 模块时，直接具名导入它的可用 .mjs 单测排在文件名/文本命中之前，避免因类型检查不覆盖 .mjs 而被截断逃逸。"
+}

@@ -1,0 +1,248 @@
+{
+  "$comment": "Agent 常驻输入栏 · 推理档位并进模型钮（方案 A）。探索稿在 Claude Design 画布（第 13 版，手写 exploration，不是实现合同）；推导与量具在协调仓外 Nomi-coord/tmp/design-reasoning/（derivation.md §1–§5、measure/、real3/）。实现合同 = 本清单 + 设计实验室 agent-panel-v4 屏 v4-composer-model-* 七格（生产组件 AgentPanelV4Composer / V4ModelPopover 本体）。",
+  "board": "AgentModelThinking",
+  "stage": "built",
+  "manifestOnly": true,
+  "exploration": {
+    "canvas": "https://claude.ai/artifact/97RfUDANUXMvo173P8ngdH",
+    "note": "第 13 版：Today（真截图）/ A 中文浅色 / A English Dark / A 边界 / B 三张。用户选 A。"
+  },
+  "approvedOn": "2026-12-05",
+  "approval": {
+    "date": "2026-12-05",
+    "quote": "A 并进模型钮 (Recommended)",
+    "source": "决定 D-1205-reasoning-in-model-button；同轮另拍 D-1205-reasoning-level-names「低/中/高/超高/最高 (Recommended)」、D-1205-reasoning-default-medium「统一从「中」起 (Recommended)」",
+    "canvas": "https://claude.ai/artifact/97RfUDANUXMvo173P8ngdH"
+  },
+  "supersedes": [
+    {
+      "board": "2026-12-02-ux-u1-agent-topbar/UxU1AgentTopbar",
+      "element": "agent.composer.thinking",
+      "was": "模型钮旁一颗单独的「推理」钮 + 240 宽弹层（每档一句说明）+ 分隔线；不支持档位的模型留一颗灰钮加原因；档位亮时用强调蓝",
+      "now": "档位并进模型钮「GPT-6.1 Sol · 高」；模型菜单「对话」下多一行「推理 · 档 ⌄」，下拉一档一行、顶上一句共用提示；不支持的模型不出档、不留灰钮；档位用普通字色",
+      "reason": "用户 12-05 拍板方案 A：常用宽度（1100 停靠，行宽 ≈310）下旧排法把模型名挤成「GPT…」、四个 GPT-6 分不清、英文整排溢出 6px；档位是模型的属性，一物一家"
+    }
+  ],
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "同一处的截图拿不到：TapNow 帮助中心 docs.tapnow.ai/zh|en/docs/agent/chat-with-agent（12-05 查，中英两页）文字写明推理档位（关 / Light / Standard / Heavy）在输入框旁的模型菜单里、只对支持思考的模型出现、每档没有说明只有一句「越高通常越花时间」，但页面 4 张图都是别的功能；应用要登录，没截到这一处。和它的差别（逐条理由）：①档数跟模型走（GPT-6 五档、有的模型七档能关），不照搬它的 4 档——照搬要么砍掉模型能力，要么造一个两边对不上的映射；②档名用 低/中/高/超高/最高（用户 12-05 拍板，对应 Claude / Codex 的 Low / Medium / High / Extra high / Max）；③它发第一句后锁模型、档位挪到旁边的控件，我们不锁模型，档位一直住模型菜单。"
+    },
+    {
+      "url": "https://support.claude.com/en/articles/8664678-change-the-model-effort-and-thinking-settings",
+      "takeaway": "Claude.ai：点发送键旁的模型名，菜单里选 Effort（Low / Medium / High / Extra high / Max，随模型有无）；所选模型和档位显示在发送键旁。",
+      "decisionImpact": "确认了：档位住模型同一个入口，钮上露「模型 · 档」；确认了档名五档的对应。"
+    },
+    {
+      "url": "https://learn.chatgpt.com/codex/models",
+      "takeaway": "OpenAI Codex：输入框下方一个「模型与推理」控件，档位 Light / Medium / High / Extra High（部分模型加 Max）；CLI 启动头回显「gpt-6.1-sol medium」。",
+      "decisionImpact": "确认了：模型与档位一个控件、当前档常驻露出；改了：我们英文档名照 Claude 写 Extra high，钮上短写 XHigh 省宽。"
+    },
+    {
+      "url": "https://www.kimi.com/zh-cn/help/others/model-mode-selection",
+      "takeaway": "Kimi：输入框上方的模型切换钮，思考强度「随模型选择一起设置」（标准 / 进阶 / 极致，K2.6 只有前两档）。",
+      "decisionImpact": "确认了：有几档出几档、跟模型走；只有一档的模型就不出档位行（我们的 reasoningRow 对 supportedLevels ≤1 返回空）。"
+    },
+    {
+      "url": "https://www.krea.ai/docs/user-guide/agent/overview",
+      "takeaway": "Krea Agent（登记同类）：提示框里模型与档位一个选择器，Instant / Medium / High / Extra High，可选档按套餐。",
+      "decisionImpact": "确认了：AI 视频创作同类也把档位并在模型选择器里，不另起一颗钮。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "底部输入栏模型钮旁显式「推理」档位钮，不支持思考的模型显示禁用态及原因提示",
+      "source": "2026-12-02 UxU1AgentTopbar 板 agent.composer.thinking（Issue #1762 / PR #1769）",
+      "stillValid": "不再算数：用户 12-05 拍板方案 A 取代（D-1205-reasoning-in-model-button），该元素改 dropped 并指到本板；12-02 那次对照的 Codex / Linear / Coda / Framer / Cursor 不在同类登记表 peers.json 里"
+    },
+    {
+      "what": "推理深度：只对可选档 ≥2 的模型在模型弹层「对话」行下出一行",
+      "source": "决定 D-1122-reasoning-control-a（2026-11-22）",
+      "stillValid": "算数（本板正是这一形态）；其中「默认模型默认（不发推理参数）」一句被 D-1205-reasoning-default-medium 取代——新对话从「中」起，语义在 electron/agentLane/laneThinkingStart.mts，界面只读 lane 投影 thinking"
+    },
+    {
+      "what": "档名 低/中/高/超高/最高（Low / Medium / High / Extra high / Max），档数跟模型走",
+      "source": "决定 D-1205-reasoning-level-names（2026-12-05）；钮上英文短名 Low / Med / High / XHigh / Max：用户 12-05「改短档名」；极简档 Min 为实现线照同一规则补",
+      "stillValid": "算数：菜单写全名；英文钮上用短名 Low / Med / High / XHigh / Max（用户定），极简档写 Min（实现线照同一规则补，只有七档能关的模型才有）；默认停靠 340 时「GPT-6.1 Sol · Med」整露，中文钮上同全名"
+    },
+    {
+      "what": "模型弹层每类一行（对话 / 图片默认 / 视频默认），每行一个下拉；图片 / 视频默认和设置 › AI 策略同一份",
+      "source": "2026-09-06 Agent 面板 v4 定稿 ⑤；src/workbench/ai/v4/agentPanelV4ModelRows.ts 注释",
+      "stillValid": "算数：推理行用同一种行；上两行（Agent 自己怎么想）与下两行（生成时默认用谁）之间一条细线"
+    },
+    {
+      "what": "输入栏一排控件统一 28px 一档；面板 < 320 时 Skill 只留图标；模型钮保底宽、露模型名省略形式",
+      "source": "2026-12-02 UxU1AgentTopbar agent.composer.single-tier；2026-11-07 WindowNarrow composer.tight",
+      "stillValid": "算数：模型钮仍 28px，名字挤时家族名先让、版本和型号最后让；最窄时档位去「·」"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/v4/AgentPanelV4ModelTrigger.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+    "src/workbench/ai/v4/agentPanelV4ModelRows.ts"
+  ],
+  "appearsIn": [
+    {
+      "place": "常驻 Agent 面板输入栏与模型弹层（创作 / 生成 / 预览三个工作区共用一个面板宿主）",
+      "files": [
+        "src/workbench/ai/ProjectAgentResidentShell.tsx",
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "AgentModelThinking",
+      "element": "agent.composer.model-level"
+    },
+    {
+      "place": "设计实验室 Agent v4 画板（输入栏格、对话流 / 全自动整面板格、B2C 模型弹层样本）",
+      "files": [
+        "src/devlab/designLab/v4/states/02-composer.tsx",
+        "src/devlab/designLab/v4/states/03-flow.tsx",
+        "src/devlab/designLab/v4/states/07-auto-mode.tsx",
+        "src/devlab/designLab/v4/b2cFormFixtures.tsx",
+        "src/devlab/designLab/v4/agentPanelV4LabKit.tsx"
+      ],
+      "board": "AgentModelThinking",
+      "element": "agent.model-menu.reasoning-row"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "输入栏模型钮：最长模型名 + 最长档位，默认停靠面板 340（行宽 314）",
+      "max": "「Claude Sonnet 5.5 · 超高」/「Claude Sonnet 5.5 · XHigh」（整露约 169.8，设计实验室按钮字体量；英文钮上用短档名 Low / Med / High / XHigh / Max（极简档 Min 为实现线补），菜单里全称）；目录里最长名「Qwen 3.8 2.4T A95B」「DeepSeek V4.1 Flash」",
+      "source": "假 APIMart 目录对话模型 24 个（ui.mjs --vendor fake-apimart 实读）；档名 src/i18n/locales/agentPanelV4.ts thinkingShort",
+      "layout": "钮最宽 176（面板拉宽时才碰得到）、与 Skill / 批准 / 发送同排；挤时家族名先缩、缩到连「两个字 + …」都放不下就整段不画（不留残字，协调 12-05），后半截不缩（自己都放不下才在末尾省略），档位不省略；整排不溢出、发送钮在框内",
+      "board": "AgentModelThinking",
+      "element": "agent.composer.model-level"
+    },
+    {
+      "where": "输入栏模型钮：最窄面板 300（1060 宽停靠，行宽 274）",
+      "max": "同家族四个 GPT-6 要分得清；真目录里只有 Astra / Sol 声明档位（Sol · 中 / Med），「GPT-6.1 Terra · 超高 / XHigh」只在设计实验室与 agent-panel-mechanics 夹具里演",
+      "source": "WindowNarrow 板 composer.tight 阈值；量具 Nomi-coord/tmp/design-reasoning/measure（旧排法 270 时 Sol / Terra 都成「GPT-6.1 …」）",
+      "layout": "容器 ≤285 时档位去「·」只留档名、Skill 只留图标；名字家族名先让（DeepS… V4.1 Flash 与 DeepS… V4 Flash 分得清）",
+      "board": "AgentModelThinking",
+      "element": "agent.composer.model-level"
+    },
+    {
+      "where": "模型菜单「推理」下拉：档数最多的模型",
+      "max": "7 档且能关（off / minimal / low / medium / high / xhigh / max）",
+      "source": "electron/shared/agentLane/laneContracts.ts LANE_THINKING_LEVELS；pi getSupportedThinkingLevels",
+      "layout": "一档一行只写档名，顶上一句共用提示；NomiSelect ≤8 行整露不滚（NOMI_SELECT_WHOLE_ROWS）",
+      "board": "AgentModelThinking",
+      "element": "agent.model-menu.reasoning-row"
+    }
+  ],
+  "elements": [
+    {
+      "id": "agent.composer.model-level",
+      "label": "输入栏模型钮读作「模型名 · 档」（GPT-6.1 Sol · 高）：不支持档位或档为「关」时不带档；名字挤时家族名先让、版本和型号最后让；容器 ≤285 去「·」；档位普通字色",
+      "change": "changed",
+      "component": "src/workbench/ai/v4/AgentPanelV4ModelTrigger.tsx",
+      "anchor": "[data-board=\"agent.composer.model-level\"]",
+      "status": "implemented",
+      "owner": "claude-accept-model-thinking",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text",
+        "disabled",
+        "selected"
+      ],
+      "stateNotes": "disabled = 模型不支持档位（DeepSeek V4 Pro）：钮上只有模型名、没有档、没有灰钮；selected = 档为「关」时钮上不带档、菜单推理行照出",
+      "assertions": [
+        "src/workbench/ai/v4/agentPanelV4Blocks.test.ts 推理档位并进模型钮",
+        "tests/ux/agent-panel-mechanics.walk.mjs readTrigger（340 / 300）",
+        "tests/ux/window-narrow-shell.walk.mjs 1060 / 1100 模型钮",
+        "设计实验室 v4-composer-model-level / -en / -longest / -longest-en / -unsupported / -narrow / -narrow-en"
+      ]
+    },
+    {
+      "id": "agent.model-menu.reasoning-row",
+      "label": "模型菜单「对话」下一行「推理 · 档 ⌄」：和图片 / 视频默认同一种行；下拉一档一行只写档名，顶上一句共用提示「越高想得越久，难题更稳」；有几档出几档；只有一档的模型没有这一行",
+      "change": "new",
+      "component": "src/workbench/ai/v4/agentPanelV4ModelRows.ts",
+      "anchor": "[data-board=\"agent.model-menu.reasoning-row\"]",
+      "status": "implemented",
+      "owner": "claude-accept-model-thinking",
+      "states": [
+        "zh-en",
+        "dark",
+        "max-count",
+        "selected"
+      ],
+      "assertions": [
+        "src/workbench/ai/v4/agentPanelV4ModelRows.test.ts 推理那一行",
+        "tests/ux/agent-runtime-walk-support.mjs chooseThinkingLevel（agent-gpt6-responses-real.paid.mjs 选档抽检用）",
+        "设计实验室 v4-composer-model-popover / v4-composer-model-popover-seven"
+      ]
+    },
+    {
+      "id": "agent.model-menu.grid",
+      "label": "模型菜单四行左缘对齐（标签 | 下拉 | 单价 三列 subgrid）；上两行（Agent 自己怎么想）与下两行（生成时默认用谁）之间一条细线；宽度跟内容走",
+      "change": "changed",
+      "component": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "anchor": "[data-board=\"agent.model-menu.grid\"]",
+      "status": "implemented",
+      "owner": "claude-accept-model-thinking",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "assertions": [
+        "src/workbench/ai/v4/agentPanelV4ModelPopover.test.ts divider + subgrid"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "单独的推理钮（模型钮右侧，脑子图标 + 档名 + 弹层）",
+      "before": "src/workbench/ai/v4/AgentPanelV4Context.tsx V4ThinkingControl / V4ThinkingPopover",
+      "placement": "menu",
+      "frequency": "不知道（没有埋点：usage / telemetry / 轨迹相关代码都不记档位切换）；推断低频，多数人一直用默认档",
+      "peerPlacement": "Claude.ai / Codex / ChatGPT / Kimi / TapNow / Krea：都在模型同一个入口里选档，输入框旁显示「模型 · 档」",
+      "ifRemoved": "难题想不够，或简单题等太久",
+      "after": "agent.model-menu.reasoning-row"
+    },
+    {
+      "function": "当前推理档一眼可见（不用点开就知道是哪档）",
+      "before": "推理钮上的档名（强调蓝）",
+      "placement": "direct",
+      "ifRemoved": "调了「最高」忘了，每回合都慢、多花用量却不知道为什么",
+      "after": "agent.composer.model-level"
+    },
+    {
+      "function": "推理菜单每档一句说明（轻量规划与检查 / 平衡推理深度与速度 / …）",
+      "before": "src/i18n/locales/agentPanelV4.ts thinkingLevelDesc",
+      "placement": "dropped",
+      "after": "agent.model-menu.reasoning-row"
+    },
+    {
+      "function": "模型钮与 Skill 之间的竖分隔线",
+      "before": "AgentPanelV4Composer.tsx 底栏 `h-4 w-px bg-nomi-line`",
+      "placement": "dropped",
+      "after": "agent.composer.model-level"
+    },
+    {
+      "function": "不支持档位的模型显示一颗灰的推理钮 + 悬停原因",
+      "before": "V4ThinkingControl disabled + thinkingUnsupported 提示",
+      "placement": "dropped",
+      "after": "agent.composer.model-level"
+    },
+    {
+      "function": "看 / 换对话模型",
+      "before": "模型钮 + 模型菜单「对话」行",
+      "placement": "direct",
+      "ifRemoved": "不知道是谁在答，也换不了",
+      "after": "agent.composer.model-level"
+    },
+    {
+      "function": "图片默认 / 视频默认（生成时没点名模型用谁）",
+      "before": "模型菜单下两行",
+      "placement": "menu",
+      "frequency": "不知道（无埋点）",
+      "peerPlacement": "Google Flow Agent：提示框底部「设置」面板里放图 / 视频默认模型",
+      "ifRemoved": "Agent 帮你生成时用了你不想要的模型",
+      "after": "agent.model-menu.grid"
+    }
+  ]
+}

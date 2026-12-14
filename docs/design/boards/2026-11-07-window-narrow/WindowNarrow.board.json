@@ -1,0 +1,838 @@
+{
+ "board": "WindowNarrow",
+ "approvedOn": "2026-11-07",
+ "stage": "explored",
+ "approval": {
+  "quote": "可以，开做",
+  "date": "2026-11-07",
+  "source": "用户原话（协调会话转述，11-07 23:5x）；D1–D3 三题用户 11-07「窄框可以 按你的来」（三题都按推荐拍）",
+  "canvas": "Claude Design 画布「Nomi · 窄窗（半屏 700）」（私有，仓库主人可开）"
+ },
+ "visualReview": "协调会话 11-07 逐张对过设计系统再交用户；用户 11-07 23:5x 拍板「可以，开做」。实现后真包中英 / 明暗截图由实现线逐张看过（见走查 tests/ux/window-narrow-shell.walk.mjs）。",
+ "sourceBoundary": "板源 = Claude Design 画布 18 张画板的原样副本（source/*.dc.html；画布里叫 Main.dc.html 的那张按板名存为 source/WindowNarrow.dc.html）+ 画布索引（source/canvas.json，Main 同样改名）。preview/WindowNarrow.html 是把 18 张画板去掉画布外壳、共用同一份样式拼成的静态页（动画已停）；preview/*.png 是拍板时看的各画板截图。外壳线和页面线分别负责各自的元素。",
+ "designIntent": "窗口能缩到半屏 700：窄于 1060 时停靠的 Nomi 临时缩成小球（等你确认时冒胶囊，点开是浮窗），宽回来自动停回；这一档只改「这一刻怎么摆」，不写回用户存下的形态和宽度。",
+ "artboards": [
+  "WindowNarrow",
+  "N2-canvas-en",
+  "N3-float",
+  "N3-float-en",
+  "N3-float-dark",
+  "N4-creation",
+  "N4-creation-menu",
+  "N4-creation-en",
+  "N5-preview",
+  "N5-preview-en",
+  "N5-preview-dark",
+  "N6-library",
+  "N7-settings",
+  "N8-drawer",
+  "N1-topbar",
+  "N9-transition",
+  "F1-creation-1100",
+  "F2-preview-720"
+ ],
+ "walk": "pnpm run build && node tests/ux/window-narrow-shell.walk.mjs（打包产物：NOMI_WALK_APP=release/mac-arm64/Nomi.app/Contents/MacOS/Nomi）",
+ "priorArt": [
+  {
+   "url": "https://github.com/microsoft/vscode/blob/main/src/vs/workbench/browser/parts/sidebar/sidebarPart.ts",
+   "takeaway": "VS Code：侧栏 LayoutPriority.Low，空间不够先缩，缩过 170 整块收起（snap）；编辑区最少 220；整窗最小宽 = 看得见的部件最小宽之和（源码）",
+   "decisionImpact": "定了「谁先让」按优先级：Agent 停靠栏先整块收成小球，作品区不让"
+  },
+  {
+   "url": "https://github.com/microsoft/vscode/blob/main/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts",
+   "takeaway": "VS Code 标题栏：可选工具条按 scrollWidth > clientWidth「放不下」逐个藏起来，不按固定像素（源码 984–1002 行）",
+   "decisionImpact": "定了创作工具条 / 预览时间轴工具条按「放不下才收」进「⋯」，不写新断点"
+  },
+  {
+   "url": "https://developer.apple.com/design/human-interface-guidelines/sidebars",
+   "takeaway": "Apple HIG · Sidebars：「Consider automatically hiding and revealing a sidebar when its container window resizes」（Mail 的例子；AppKit canCollapseFromWindowResize）",
+   "decisionImpact": "定了窄了自动收、宽回来自动回，用户存的形态不被改写"
+  },
+  {
+   "url": "https://developer.apple.com/design/human-interface-guidelines/split-views",
+   "takeaway": "Apple HIG · Split views：「Set reasonable defaults for minimum and maximum pane sizes」",
+   "decisionImpact": "保留停靠栏 300 下限与主内容 760 底线，阈值由两者相加得 1060"
+  },
+  {
+   "url": "https://r.bdr.sh/min_sizes.html（二手，403，搜索摘要）",
+   "takeaway": "Slack 约 668、Notion 非官方壳 660、Figma 900（二手）",
+   "decisionImpact": "700 与 Slack / Notion 同档、比 Figma 窄；只作旁证"
+  },
+  {
+   "url": "https://www.electronjs.org/docs/latest/api/structures/base-window-options",
+   "takeaway": "Electron minWidth：「Window's minimum width. Default is 0.」min / max 只限制用户拖拽",
+   "decisionImpact": "实现只改 electron/main.ts 一处 minWidth，不需要别的限制"
+  }
+ ],
+ "localObservations": [
+  {
+   "app": "ChatCut 桌面版（本机安装包 useWindowMinimumWidth）",
+   "takeaway": "按看得见的面板最小宽之和调 setMinimumContentWidth，最小宽跟着内容走；编辑窗 min(1024, 工作区)",
+   "decisionImpact": "反例：重型剪辑软件守 1024，进不了半屏，正是用户嫌的；Nomi 取 700"
+  },
+  {
+   "app": "Claude 桌面版（本机安装包）",
+   "takeaway": "主窗 600×400，钳到最小显示器工作区",
+   "decisionImpact": "对话类应用 400–700 一档，700 在区间内"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "D1",
+   "text": "最小窗宽 700（已拍；最小高 720 不动）。另两个选项和代价：720——1440 宽的 Mac 开着平铺边距时进不去；640——连 Windows 1080p 150% 的半屏也覆盖，但要动 09-25 的「浮框定宽 560」，顶栏也挤到极限。",
+   "source": "用户 2026-11-07：「窄框可以 按你的来」（三题都按推荐拍；协调 11-07 22:0x 转达）；调研 R-window-narrow §3.5 第 1 题"
+  },
+  {
+   "id": "D2",
+   "text": "窗口窄于阈值时，停靠的 Agent 临时缩成小球；需要用户确认时球上冒「等你确认」；点开是浮窗；宽回来自动恢复停靠，存下的形态和宽度不改（已拍；改 09-02 §11.2「最小窗里面板仍可停靠，不强制收起」）。另两个选项和代价：临时变浮窗——浮窗会盖住半边正文或画布；照 09-02 §11.2 保持停靠——就是调研第 2 节的坏屏。",
+   "source": "用户 2026-11-07：「窄框可以 按你的来」（三题都按推荐拍；协调 11-07 22:0x 转达）；调研 R-window-narrow §3.5 第 2 题"
+  },
+  {
+   "id": "D3",
+   "text": "窄窗档阈值 1060（已拍；= 主内容底线 760 + 停靠栏下限 300，两个都是现有的数）。另一个选项：其他数——要另找依据，阈值和两条底线脱钩。",
+   "source": "用户 2026-11-07：「窄框可以 按你的来」（三题都按推荐拍；协调 11-07 22:0x 转达）；调研 R-window-narrow §3.5 第 3 题"
+  }
+ ],
+ "constraints": [
+  {
+   "id": "narrow.display-only",
+   "text": "窄窗档只改「这一刻怎么摆」：Agent 形态、面板宽、抽屉宽都只在显示时钳，不写回存储；只有用户亲手在形态切换里点、或亲手拖边，才写。验收：700 ↔ 1100 来回拉 3 次，存储里的形态和宽度与拉前逐字节相同。",
+   "source": "09-02 §11.2「面板宽度从不自动变」；调研 §2.3 第 3 条",
+   "appliesTo": "agent.ball-narrow、shell.panel-width-no-writeback、drawer.clamp"
+  },
+  {
+   "id": "narrow.one-threshold",
+   "text": "外壳只有一个窄窗判断「窗口宽 < 1060」；各界面内部只用「放不下才收」（ResizeObserver 量 scrollWidth / clientWidth），不新增 window.innerWidth 断点。",
+   "source": "调研 §2.2 末（已有 6 个各说各的阈值）、§3.3 路 C",
+   "appliesTo": "所有窄处理"
+  },
+  {
+   "id": "narrow.never-yield",
+   "text": "怎么都不让（L1 常驻）：创作 / 生成 / 预览分段、项目菜单入口、任务中心、设置；画布舞台；播放器和播放键；时间轴；正文；撤销 / 重做；付费卡「取消 / 生成」；Agent 输入框（打开浮窗后完整）。",
+   "source": "调研 §3.2「怎么都不让的」；设计系统 §1.5",
+   "appliesTo": "全部画板"
+  },
+  {
+   "id": "narrow.min-size",
+   "text": "最小窗 700 × 720；20 个 tests/ux 文件和 scripts/analyze-state-coverage-gaps.mjs 的「最小窗」同步改到 700。",
+   "source": "D1；调研 §2.4、§3.7",
+   "appliesTo": "window.min-size"
+  },
+  {
+   "id": "narrow.motion",
+   "text": "停靠 ↔ 小球的收起 / 停回用 --nomi-motion-enter（260ms）；prefers-reduced-motion 时直接切换。拖窗过程中不反复播：跨阈值才触发一次。",
+   "source": "设计系统动效 token；本稿",
+   "appliesTo": "agent.collapse-motion"
+  },
+  {
+   "id": "text.quoted-name-no-split",
+   "text": "句中引号里的按钮名 / 界面名不许被换行拆成两半（沿用 ModelSurfaces 板同名约束）。本板新文案：浮窗停靠提示、小球悬停提示。",
+   "source": "ModelSurfaces.board.json constraints；设计系统 §1.9.2",
+   "appliesTo": "agent.form-switch-dock-disabled、agent.ball-hover-tip"
+  }
+ ],
+ "elements": [
+  {
+   "id": "window.min-size",
+   "artboard": "Main",
+   "label": "最小窗 1100×720 → 700×720",
+   "change": "changed",
+   "states": [
+    "narrow"
+   ],
+   "component": "electron/shared/mainWindowSize.json（electron/main.ts 的 BrowserWindow 展开 MIN_WINDOW_SIZE）",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "mac / win-unverified",
+   "assertions": ["board:WindowNarrow/window.min-size"]
+  },
+  {
+   "id": "shell.narrow-tier",
+   "artboard": "Main",
+   "label": "外壳窄窗档：窗口宽 < 1060 时置位，只读不写",
+   "change": "added",
+   "states": [
+    "narrow"
+   ],
+   "component": "src/ui/app-shell/shell/agentFormStore.ts NARROW_TIER_WIDTH / NARROW_TIER_QUERY + ShellAgentHost.tsx 唯一的 matchMedia（写 windowNarrow）+ useEffectiveAgentForm（同 dockSuppressed 派生）",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "700 / 1059 / 1060 / 1100",
+   "assertions": ["board:WindowNarrow/shell.narrow-tier"]
+  },
+  {
+   "id": "agent.ball-narrow",
+   "artboard": "Main",
+   "label": "停靠的 Agent 临时显示成小球（存的形态不改）",
+   "change": "changed",
+   "states": [
+    "narrow",
+    "zh-en",
+    "dark"
+   ],
+   "component": "src/ui/app-shell/shell/agentFormStore.ts:28-33、useEffectiveAgentForm、ShellAgentHost.tsx",
+   "anchor": "未定",
+   "status": "dropped",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "zh-en / dark / pending / idle",
+   "userDecision": {
+    "quote": "全部收进顶栏",
+    "date": "2026-11-22"
+   },
+   "note": "改 dropped：2026-11-22 NomiEntryTopbar 板（docs/design/boards/2026-11-22-nomi-entry-topbar/）用户拍板「全部收进顶栏」，内容区右下的小球整个删掉。窄窗档停靠的 Nomi 临时收起，入口在顶栏（存的形态照旧不改）。"
+  },
+  {
+   "id": "agent.pill-confirm",
+   "artboard": "Main",
+   "label": "小球「等你确认 N」胶囊（现有，窄窗档沿用）",
+   "change": "unchanged",
+   "states": [
+    "narrow",
+    "zh-en",
+    "dark"
+   ],
+   "component": "现有 Agent 小球胶囊",
+   "anchor": "未定",
+   "status": "dropped",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "zh-en / dark",
+   "userDecision": {
+    "quote": "全部收进顶栏",
+    "date": "2026-11-22"
+   },
+   "note": "改 dropped：2026-11-22 NomiEntryTopbar 板（docs/design/boards/2026-11-22-nomi-entry-topbar/）用户拍板「全部收进顶栏」，内容区右下的小球整个删掉。窄窗（<900）时入口是脸加角标，不出胶囊（NomiEntryTopbar 的 nomi-entry.pending-badge）。"
+  },
+  {
+   "id": "agent.float-narrow",
+   "artboard": "N3-float",
+   "label": "点胶囊打开浮窗 384×500，钉右下 16（现有浮窗钳法）",
+   "change": "unchanged",
+   "states": [
+    "narrow",
+    "zh-en",
+    "dark"
+   ],
+   "component": "ShellAgentHost.tsx 浮窗形态",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "zh-en / dark",
+   "assertions": ["board:WindowNarrow/agent.float-narrow"],
+   "note": "2026-11-22 起窄窗点顶栏 Nomi 入口打开浮窗（NomiEntryTopbar 板）。"
+  },
+  {
+   "id": "agent.form-switch-dock-disabled",
+   "artboard": "N3-float",
+   "label": "形态切换「停靠」在窄窗档变灰 + 悬停提示「窗口太窄，先不停靠 · 宽过 1060 自动停回」",
+   "change": "changed",
+   "states": [
+    "narrow",
+    "zh-en",
+    "dark",
+    "hover",
+    "disabled"
+   ],
+   "component": "FormSwitch（Agent 头部 radiogroup）",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "zh-en / dark / hover",
+   "assertions": ["board:WindowNarrow/agent.form-switch-dock-disabled"]
+  },
+  {
+   "id": "spendcard.in-float",
+   "artboard": "N3-float",
+   "label": "付费确认卡原样在浮窗里；「取消 / 生成 N 张」在窗内",
+   "change": "unchanged",
+   "states": [
+    "narrow",
+    "zh-en",
+    "dark"
+   ],
+   "component": "src/workbench/ai/v4/AgentPanelV4Cards.tsx、agentPanelSpendCard.ts",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "zh-en / dark",
+   "assertions": ["board:WindowNarrow/spendcard.in-float"]
+  },
+  {
+   "id": "composer.tight",
+   "artboard": "F2-preview-720",
+   "label": "面板 < 320 时输入框「Skill」只留图标（悬停出字），模型钮保底 64 宽、露模型名省略形式",
+   "change": "changed",
+   "states": [
+    "narrow",
+    "zh-en"
+   ],
+   "component": "src/workbench/ai/v4/AgentPanelV4Composer.tsx:261-301",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "zh-en / 300",
+   "assertions": ["board:WindowNarrow/composer.tight"]
+  },
+  {
+   "id": "agent.ball-hover-tip",
+   "artboard": "N9-transition",
+   "label": "窄窗收起后悬停小球：「窗口窄，Nomi 先收在这里（⌘J 打开）」",
+   "change": "added",
+   "states": [
+    "narrow",
+    "zh-en",
+    "hover"
+   ],
+   "component": "Agent 小球 title / 提示",
+   "anchor": "未定",
+   "status": "dropped",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "zh-en / hover",
+   "userDecision": {
+    "quote": "全部收进顶栏",
+    "date": "2026-11-22"
+   },
+   "note": "改 dropped：2026-11-22 NomiEntryTopbar 板（docs/design/boards/2026-11-22-nomi-entry-topbar/）用户拍板「全部收进顶栏」，内容区右下的小球整个删掉。「窗口窄，Nomi 先收在这里」这句删掉（ballNarrow），并进面板头「停靠」灰掉时的提示（dockNarrow）。"
+  },
+  {
+   "id": "agent.collapse-motion",
+   "artboard": "N9-transition",
+   "label": "停靠 → 小球 / 小球 → 停靠 跨阈值时的收拢动效（260ms，减弱动效直接换）",
+   "change": "added",
+   "states": [
+    "narrow"
+   ],
+   "component": "ShellAgentHost.tsx",
+   "anchor": "未定",
+   "status": "dropped",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "reduced-motion",
+   "userDecision": {
+    "quote": "全部收进顶栏",
+    "date": "2026-11-22"
+   },
+   "note": "改 dropped：2026-11-22 NomiEntryTopbar 板（docs/design/boards/2026-11-22-nomi-entry-topbar/）用户拍板「全部收进顶栏」，内容区右下的小球整个删掉。停靠 ↔ 收起跨阈值时不再有收拢成球的动效；停靠栏进出的动效照旧。"
+  },
+  {
+   "id": "shell.panel-width-no-writeback",
+   "artboard": "N9-transition",
+   "label": "拉窄后面板宽度不写回存储（修 clampToViewport 写回 300）",
+   "change": "changed",
+   "states": [
+    "narrow"
+   ],
+   "component": "src/workbench/WorkbenchShell.tsx:278-287（clampToViewport → setAssistantWidth）",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "1100→700→1100",
+   "assertions": ["board:WindowNarrow/shell.panel-width-no-writeback"]
+  },
+  {
+   "id": "topbar.export-icon",
+   "artboard": "N1-topbar",
+   "label": "「导出 MP4」右簇离分段不足 12 时只留图标，悬停出字",
+   "change": "changed",
+   "states": [
+    "narrow",
+    "zh-en",
+    "hover"
+   ],
+   "component": "src/ui/app-shell/shell/ShellTopBar.tsx:254-302",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "zh-en / 700 / 960",
+   "assertions": ["board:WindowNarrow/topbar.export-icon"]
+  },
+  {
+   "id": "topbar.project-name-hide",
+   "artboard": "N1-topbar",
+   "label": "左簇内容宽 ≤ 89（放不下两个字加省略号）时藏项目名、留箭头",
+   "change": "changed",
+   "states": [
+    "narrow",
+    "zh-en",
+    "long-text"
+   ],
+   "component": "ShellTopBar.tsx:132-153、216；shellGeometry.ts:14",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "zh-en / 700 / 960",
+   "assertions": ["board:WindowNarrow/topbar.project-name-hide"]
+  },
+  {
+   "id": "topbar.segment",
+   "artboard": "N1-topbar",
+   "label": "创作 / 生成 / 预览分段保持整窗居中（不改，量过不撞）",
+   "change": "unchanged",
+   "states": [
+    "narrow",
+    "zh-en"
+   ],
+   "component": "ShellTopBar.tsx:246-251",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "zh-en / 700 / 960",
+   "assertions": ["board:WindowNarrow/topbar.segment"]
+  },
+  {
+   "id": "creation.editor-grid",
+   "artboard": "F1-creation-1100",
+   "label": "编辑区列宽 = 主区（补列模板 minmax(0,1fr)），正文 min(680, 主区) 居中",
+   "change": "changed",
+   "states": [
+    "narrow"
+   ],
+   "component": "src/workbench/creation/WorkbenchEditor.tsx:203-240；workbench.css:56-69",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-pages",
+   "stateNotes": "1100-dock340 / 700",
+   "assertions": ["board:WindowNarrow/creation.editor-grid"]
+  },
+  {
+   "id": "creation.toolbar-overflow",
+   "artboard": "N4-creation",
+   "label": "编辑工具条放不下的按钮从右往左逐个进「⋯」；撤销 / 重做钉右端",
+   "change": "added",
+   "states": [
+    "narrow",
+    "zh-en"
+   ],
+   "component": "WorkbenchEditor.tsx 工具条 + ResizeObserver",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-pages",
+   "stateNotes": "zh-en / 700 / 1100-dock340",
+   "assertions": ["board:WindowNarrow/creation.toolbar-overflow"]
+  },
+  {
+   "id": "creation.toolbar-more-menu",
+   "artboard": "N4-creation-menu",
+   "label": "「⋯」菜单：图标 + 名字，按原分组分隔，右对齐「⋯」",
+   "change": "added",
+   "states": [
+    "narrow",
+    "zh-en"
+   ],
+   "component": "WorkbenchMenu（现有菜单组件）",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-pages",
+   "stateNotes": "zh-en / dark-unverified",
+   "assertions": ["board:WindowNarrow/creation.toolbar-more-menu"]
+  },
+  {
+   "id": "preview.grid-rows",
+   "artboard": "F2-preview-720",
+   "label": "预览网格补行模板 minmax(0,1fr)，整页跟窗口变矮",
+   "change": "changed",
+   "states": [
+    "narrow"
+   ],
+   "component": "src/workbench/preview/PreviewWorkspace.tsx:210-211",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-pages",
+   "stateNotes": "1100x720 / 700x720",
+   "assertions": ["board:WindowNarrow/preview.grid-rows"]
+  },
+  {
+   "id": "preview.side-strips",
+   "artboard": "N5-preview",
+   "label": "素材源 / 属性收成 32 的条（现有）",
+   "change": "unchanged",
+   "states": [
+    "narrow",
+    "zh-en",
+    "dark"
+   ],
+   "component": "src/workbench/preview/panelLayout.ts:41-58,96-135",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-pages",
+   "stateNotes": "zh-en / dark",
+   "assertions": ["board:WindowNarrow/preview.side-strips"]
+  },
+  {
+   "id": "preview.timeline-toolbar",
+   "artboard": "N5-preview",
+   "label": "时间轴工具条三组在 632 放得下；放不下时整组进「⋯」作兜底，取代横向滚动",
+   "change": "changed",
+   "states": [
+    "narrow",
+    "zh-en",
+    "dark"
+   ],
+   "component": "预览时间轴工具条",
+   "anchor": "未定",
+   "status": "dropped",
+   "owner": "I-window-narrow-pages",
+   "stateNotes": "zh-en / dark",
+   "userDecision": {
+    "quote": "都按推荐",
+    "date": "2026-11-08"
+   },
+   "note": "不做。方向检查 docs/engineering/direction-checks/2026-11-08-window-narrow-pages.md：内容区恒 ≥ 700、工具条约 454 宽，在新最小窗里永远触发不了；TimelinePanel.tsx 不动。用户 11-08 02:2x「都按推荐」（协调转达）。"
+  },
+  {
+   "id": "preview.min-player-comment",
+   "artboard": "N5-preview",
+   "label": "播放器底线 400 的注释「视口 ≥ 1100」改成新最小宽",
+   "change": "changed",
+   "states": [
+    "narrow"
+   ],
+   "component": "panelLayout.ts 注释；docs/design/boards/2026-11-04-preview-narrow-panels 不变量",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-pages",
+   "stateNotes": "",
+   "assertions": ["board:WindowNarrow/preview.min-player-comment"],
+   "note": "已知限制：窗口 700–约 740 宽时，预览的素材 / 属性栏点不开，要先拉宽窗口；756、960 不受影响。用户 2026-11-08 原话「A 记为已知限制」：行为不改，panelLayout.ts 注释写实话（停靠 1100 时主区 684 → 410 ≥ 400 放得下；最小窗 700 不停靠约 632 → 358 < 400，点开的那一栏也收成条）。",
+   "knownLimitationDecision": {
+    "quote": "A 记为已知限制",
+    "date": "2026-11-08"
+   }
+  },
+  {
+   "id": "drawer.clamp",
+   "artboard": "N8-drawer",
+   "label": "左栏抽屉显示宽 = min(存的宽, 窗口 − 232)，不写回",
+   "change": "changed",
+   "states": [
+    "narrow"
+   ],
+   "component": "src/ui/app-shell/shell/ShellRail.tsx:230,290-291；shellLayoutStore.ts:10-11,26",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "700 / 存宽 720",
+   "assertions": ["board:WindowNarrow/drawer.clamp"]
+  },
+  {
+   "id": "library.grid",
+   "artboard": "N6-library",
+   "label": "项目库（不改）",
+   "change": "unchanged",
+   "states": [
+    "narrow"
+   ],
+   "component": "项目库",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "700",
+   "assertions": ["board:WindowNarrow/library.grid"]
+  },
+  {
+   "id": "settings.dialog",
+   "artboard": "N7-settings",
+   "label": "设置对话框（不改）",
+   "change": "unchanged",
+   "states": [
+    "narrow"
+   ],
+   "component": "src/workbench/settings/SettingsDialog.tsx:265,270",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "stateNotes": "700",
+   "assertions": ["board:WindowNarrow/settings.dialog"]
+  },
+  {
+   "id": "shell.never-yield",
+   "artboard": "WindowNarrow",
+   "label": "怎么都不让（L1 常驻）：创作 / 生成 / 预览分段、项目菜单入口、任务中心、设置、左栏、画布舞台与加节点条、缩放簇、时间轴条、播放器与播放键、轨道、正文、撤销 / 重做——窄窗下全部在窗内，样子不改",
+   "change": "unchanged",
+   "stateNotes": "700 / 756 / 960 / 1100",
+   "states": [
+    "narrow",
+    "zh-en",
+    "dark"
+   ],
+   "component": "现有外壳与各页（不改）；走查断言它们在 700 宽时都在窗内",
+   "anchor": "未定",
+   "status": "implemented",
+   "owner": "I-window-narrow-shell",
+   "assertions": ["board:WindowNarrow/shell.never-yield"]
+  }
+ ],
+ "functionCensus": [
+  {
+   "censusId": "WN-1",
+   "function": "切换创作 / 生成 / 预览",
+   "before": "顶栏分段，整窗居中（ShellTopBar.tsx:246-251）",
+   "after": "topbar.segment",
+   "afterNote": "不让，L1"
+  },
+  {
+   "censusId": "WN-2",
+   "function": "看当前项目名",
+   "before": "顶栏左簇项目名，最多 260，截断（ShellTopBar.tsx:150）",
+   "after": "topbar.project-name-hide",
+   "afterNote": "700 时藏字留箭头；悬停箭头看全名（现有 title）"
+  },
+  {
+   "censusId": "WN-3",
+   "function": "项目菜单：最近项目 / 回项目库 / 新建 / 重命名",
+   "before": "点项目名打开（ShellTopBar.tsx:88-102）",
+   "after": "topbar.project-name-hide",
+   "afterNote": "点箭头打开，菜单不变"
+  },
+  {
+   "censusId": "WN-4",
+   "function": "导出 MP4",
+   "before": "预览页右簇胶囊「导出 MP4」",
+   "after": "topbar.export-icon",
+   "afterNote": "放不下时只留图标，位置不变"
+  },
+  {
+   "censusId": "WN-5",
+   "function": "预览布局",
+   "before": "预览页右簇菜单，窄于 1440 已只留图标（EditingLayoutMenu.tsx:66）",
+   "after": "shell.never-yield",
+   "afterNote": "现有行为"
+  },
+  {
+   "censusId": "WN-6",
+   "function": "生成页「画布 / 列表」切换",
+   "before": "挂在分段右边",
+   "after": "topbar.segment",
+   "afterNote": "不变"
+  },
+  {
+   "censusId": "WN-7",
+   "function": "任务中心 / 浏览器 / 设置",
+   "before": "顶栏右簇图标",
+   "after": "shell.never-yield",
+   "afterNote": "不让"
+  },
+  {
+   "censusId": "WN-8",
+   "function": "更新胶囊",
+   "before": "窄于 900 去字（UpdatePill.tsx:59-61）",
+   "after": "shell.never-yield",
+   "afterNote": "现有行为；700 时右簇多它一个图标的情况未画，未核"
+  },
+  {
+   "censusId": "WN-9",
+   "function": "左栏：文稿 / 目录 / 素材 / 流程 / Skill / 提示词 / 收起",
+   "before": "左栏 60 宽",
+   "after": "shell.never-yield",
+   "afterNote": "不让"
+  },
+  {
+   "censusId": "WN-10",
+   "function": "左栏抽屉（含素材抽屉）",
+   "before": "宽度可拖 240–720，不按窗口钳",
+   "after": "drawer.clamp",
+   "afterNote": "只钳显示，不写回"
+  },
+  {
+   "censusId": "WN-11",
+   "function": "和 Nomi 对话（停靠形态）",
+   "before": "创作 / 分镜 / 预览默认停靠（agentFormStore.ts:28-33）",
+   "after": "agent.ball-narrow",
+   "afterNote": "窄窗档显示成小球；点开浮窗；宽回自动停回"
+  },
+  {
+   "censusId": "WN-12",
+   "function": "看到 Nomi 在等我确认",
+   "before": "停靠面板里的卡片 / 小球胶囊",
+   "after": "agent.pill-confirm",
+   "afterNote": "窄窗档用胶囊「等你确认 N」"
+  },
+  {
+   "censusId": "WN-13",
+   "function": "付费确认：取消 / 生成 N 张",
+   "before": "Agent 面板里的付费卡",
+   "after": "spendcard.in-float",
+   "afterNote": "浮窗里，按钮在窗内"
+  },
+  {
+   "censusId": "WN-14",
+   "function": "切 Agent 形态（小球 / 浮窗 / 停靠）",
+   "before": "Agent 头部 FormSwitch",
+   "after": "agent.form-switch-dock-disabled",
+   "afterNote": "窄窗档「停靠」变灰 + 提示"
+  },
+  {
+   "censusId": "WN-15",
+   "function": "Agent 历史 / 用量「已用 N」",
+   "before": "Agent 头部",
+   "after": "shell.never-yield",
+   "afterNote": "浮窗头部照有"
+  },
+  {
+   "censusId": "WN-16",
+   "function": "选模型 / Skill / 权限 / 停止",
+   "before": "输入框底栏",
+   "after": "composer.tight",
+   "afterNote": "面板 < 320 时 Skill 只留图标，模型钮保底露名"
+  },
+  {
+   "censusId": "WN-17",
+   "function": "创作：切换文稿",
+   "before": "工具条最左文稿切换",
+   "after": "shell.never-yield",
+   "afterNote": "不让"
+  },
+  {
+   "censusId": "WN-18",
+   "function": "创作：加粗 / 斜体 / 删除线 / 代码 / 高亮",
+   "before": "工具条第 1 组",
+   "after": "creation.toolbar-overflow",
+   "afterNote": "700 时都露着"
+  },
+  {
+   "censusId": "WN-19",
+   "function": "创作：标题 1–3 / 引用 / 分隔线",
+   "before": "工具条第 2 组",
+   "after": "creation.toolbar-overflow",
+   "afterNote": "700 时分隔线进「⋯」"
+  },
+  {
+   "censusId": "WN-20",
+   "function": "创作：无序 / 有序 / 待办列表",
+   "before": "工具条第 3 组",
+   "after": "creation.toolbar-more-menu",
+   "afterNote": "700 时进「⋯」；Markdown 快捷输入照常（推断）"
+  },
+  {
+   "censusId": "WN-21",
+   "function": "创作：表格 / 链接",
+   "before": "工具条第 4 组",
+   "after": "creation.toolbar-more-menu",
+   "afterNote": "700 时进「⋯」"
+  },
+  {
+   "censusId": "WN-22",
+   "function": "创作：撤销 / 重做",
+   "before": "工具条右端",
+   "after": "creation.toolbar-overflow",
+   "afterNote": "钉右端，不进「⋯」"
+  },
+  {
+   "censusId": "WN-23",
+   "function": "创作：写正文",
+   "before": "正文 max 680 居中，列宽被工具条撑开会被切",
+   "after": "creation.editor-grid",
+   "afterNote": "列宽 = 主区"
+  },
+  {
+   "censusId": "WN-24",
+   "function": "画布：舞台、节点、分镜组",
+   "before": "主区",
+   "after": "shell.never-yield",
+   "afterNote": "不让"
+  },
+  {
+   "censusId": "WN-25",
+   "function": "画布：加节点条",
+   "before": "舞台 < 820 抬到缩放簇上一行（CanvasToolbar.tsx:201）",
+   "after": "shell.never-yield",
+   "afterNote": "现有行为"
+  },
+  {
+   "censusId": "WN-26",
+   "function": "画布：缩放簇 / 适配 / 更多",
+   "before": "左下",
+   "after": "shell.never-yield",
+   "afterNote": "不让"
+  },
+  {
+   "censusId": "WN-27",
+   "function": "画布：节点生成浮框 560",
+   "before": "定宽 560（09-25 拍板）",
+   "after": "shell.never-yield",
+   "afterNote": "632 舞台放得下，不动"
+  },
+  {
+   "censusId": "WN-28",
+   "function": "画布：「新节点在右侧」指路",
+   "before": "舞台边缘指路胶囊",
+   "after": "shell.never-yield",
+   "afterNote": "现有"
+  },
+  {
+   "censusId": "WN-29",
+   "function": "画布：时间轴条（段数 / 时长 / 展开）",
+   "before": "画布底部",
+   "after": "shell.never-yield",
+   "afterNote": "不让"
+  },
+  {
+   "censusId": "WN-30",
+   "function": "预览：播放器 / 播放 / 上下段 / 时间 / 字幕 / 音量 / 全屏",
+   "before": "播放器与控制条",
+   "after": "shell.never-yield",
+   "afterNote": "播放器约 568 宽，控制条一行放下"
+  },
+  {
+   "censusId": "WN-31",
+   "function": "预览：素材源 / 属性侧栏",
+   "before": "两侧栏，窄时收成 32 的条（已有）",
+   "after": "preview.side-strips",
+   "afterNote": "点条展开"
+  },
+  {
+   "censusId": "WN-32",
+   "function": "预览：时间轴工具「这一段 / 整片 / 视图」+ 帮助",
+   "before": "工具条，756 时横向滚动",
+   "after": "preview.timeline-toolbar",
+   "afterNote": "700 放得下；放不下整组进「⋯」兜底"
+  },
+  {
+   "censusId": "WN-33",
+   "function": "预览：轨道（图片 / 视频 / 文字）",
+   "before": "时间轴轨道",
+   "after": "shell.never-yield",
+   "afterNote": "不让"
+  },
+  {
+   "censusId": "WN-34",
+   "function": "预览：矮窗下整页跟着变矮",
+   "before": "网格没写行模板，720 高时掉出窗外",
+   "after": "preview.grid-rows",
+   "afterNote": "修现有问题"
+  },
+  {
+   "censusId": "WN-35",
+   "function": "项目库：卡片网格",
+   "before": "自己重排",
+   "after": "library.grid",
+   "afterNote": "不改"
+  },
+  {
+   "censusId": "WN-36",
+   "function": "设置对话框",
+   "before": "≤ 760，< 640 左导航横排",
+   "after": "settings.dialog",
+   "afterNote": "不改"
+  },
+  {
+   "censusId": "WN-37",
+   "function": "Agent 面板宽度（用户拖的）",
+   "before": "clampToViewport 写回存储（WorkbenchShell.tsx:278-287）",
+   "after": "shell.panel-width-no-writeback",
+   "afterNote": "只在显示时钳"
+  }
+ ],
+ "unverified": [
+  "700 宽在真 App 里一张都没拍过（调研只拍到 756）；画板是 756 / 960 / 1100 真截图的布局按规则推到 700，坐标是推算",
+  "深色没有真截图做基线，只是同一布局换 token",
+  "Windows 没测：标题栏按钮（titleBarOverlay 约 138）占右簇后，整窗居中的分段会不会撞右簇未核；撞的话再改成两簇之间居中",
+  "更新胶囊出现时 700 右簇多一个图标的情况没画",
+  "新文案（浮窗停靠提示、小球悬停提示）未经文案线过；英文为本线草拟",
+  "抽屉钳宽「窗口 − 232」是设计线定的数，没和谁对过",
+  "项目名藏起的阈值「左簇内容宽 ≤ 89」按画板字体量出，生产字体下要复量",
+  "Markdown 快捷输入在「⋯」里的功能上照常可用，是按编辑器默认输入规则推断，未实测",
+  "已测（2026-11-08，tests/ux/window-narrow-pages.walk.mjs，修前 / 修后构建各跑一遍）：直接以 1100×720 打开预览本来就不出问题；F2 的触发条件 = 预览页开着时窗口变矮（900 → 720），修前复现（行高留在 852，付费卡「生成」767、时间轴 723 在窗外），修后两条路都在窗内",
+  "收起 / 停回动效只在说明里写了，画板是静态三帧"
+ ]
+}

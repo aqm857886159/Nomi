@@ -1,0 +1,30 @@
+{
+  "release": "v0.24.1",
+  "producedBy": "tests/fixtures/old-user-data/generators/zzRetiredModelNodesGen.ts.txt，在 v0.24.1 导出里用 0.24.1 的真实 store 写口（addNode + ensureArchetypeNodeMeta + updateNode）造节点，readDocumentSnapshot() 取存盘片段",
+  "canvasJsonIs": "项目文件 payload.generationCanvas 的存盘片段（readDocumentSnapshot 的原样输出）",
+  "nodes": [
+    {
+      "nodeId": "gen-v2-image-loyw3v29-01xz",
+      "vendorKey": "apimart",
+      "modelKey": "gemini-2.5-flash-image-preview",
+      "kind": "image",
+      "how": "addNode(meta.modelKey) + ensureArchetypeNodeMeta(nano-banana)"
+    },
+    {
+      "nodeId": "gen-v2-audio-loyw3v2b-038n",
+      "vendorKey": "apimart",
+      "modelKey": "suno-v5.5",
+      "kind": "audio",
+      "how": "addNode(meta.modelKey) + ensureArchetypeNodeMeta(suno-v5.5)"
+    },
+    {
+      "nodeId": "gen-v2-audio-loyw3v2d-04ja",
+      "vendorKey": "apimart",
+      "modelKey": "suno-sounds-v5.5",
+      "kind": "audio",
+      "how": "addNode(meta.modelKey) + ensureArchetypeNodeMeta(suno-sfx-v5.5)"
+    }
+  ],
+  "sourceCommit": "21beebc789803925e2540d1eb4bd3e6255790673",
+  "dependencies": "跑在 v0.24.1 源码导出上；node_modules 借用当时主线工作树（vitest 4.1.8），没有为 0.24.1 单独装依赖——节点 JSON 全由 0.24.1 的 store / 档案代码写出"
+}

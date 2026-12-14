@@ -1,0 +1,27 @@
+{
+  "id": "UX-20261205-model-catalog-live-refresh",
+  "since": "2026-12-05",
+  "source": "#1586 issuecomment-7420637660, Mac walkthrough on 0b4901265",
+  "category": "interaction-semantics",
+  "problem": "Agent 接入视频模型后，已经打开的画布菜单重开仍是 21 项，重载窗口才出现第 22 项。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "fixedInPr": 1795,
+  "manualReview": "reviewed",
+  "completionCommits": [
+    "f408d8d1aae5ef60aac7528e96499b6c1e2fa07c"
+  ],
+  "rootCauseContract": "docs/fixes/2026-12-05-catalog-mutate-broadcast-r256-m1.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/capabilityCore/modelOnboarding/credentialInvariants.test.ts"
+  },
+  "evidence": [
+    "tests/ux/model-catalog-live-refresh.walk.mjs",
+    "electron/capabilityCore/modelOnboarding/credentialInvariants.test.ts",
+    "https://github.com/aqm857886159/Nomi/issues/1586#issuecomment-7420637660"
+  ]
+}

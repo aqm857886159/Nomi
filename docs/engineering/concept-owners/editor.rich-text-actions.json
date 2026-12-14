@@ -1,0 +1,34 @@
+{
+  "name": "富文本格式钮：清单、按下态与画法",
+  "subject": "editor.rich-text-actions",
+  "lifecycle": "live-interaction",
+  "authority_kind": "gateway",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/common/richTextActions.tsx",
+    "symbol": "useRichTextActions"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/common/richTextActions.tsx",
+      "symbol": "useRichTextActions"
+    },
+    {
+      "path": "src/workbench/common/RichTextActionButton.tsx",
+      "symbol": "RichTextActionButton"
+    },
+    {
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "WorkbenchEditorToolbar"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/workbench/creation/WorkbenchEditor.tsx",
+    "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx"
+  ],
+  "since": "2026-10-23",
+  "notes": "用户 2026-10-23 实测：画布文本节点格式条用不了、创作区格式钮点了没反应（合同 docs/fixes/2026-10-23-rich-text-controls-single-source.root-cause.json）。编辑器为 React 19 选区稳定关了按事务重渲（editor.tiptap-entry），所以格式状态只经 useRichTextActions 里的 useEditorState 订阅读取；格式命令只在 owner 里发；文稿顶栏和画布格式条复用格式动作。选区浮条只显示选段操作。"
+}

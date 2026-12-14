@@ -1,0 +1,86 @@
+{
+  "nodes": [
+    {
+      "id": "gen-v2-image-loyw3v29-01xz",
+      "kind": "image",
+      "title": "Nano Banana 第一代",
+      "position": {
+        "x": 120,
+        "y": 360
+      },
+      "size": {
+        "width": 340,
+        "height": 280
+      },
+      "prompt": "雨夜霓虹街角",
+      "references": [],
+      "history": [],
+      "status": "idle",
+      "meta": {
+        "modelKey": "gemini-2.5-flash-image-preview",
+        "modelVendor": "apimart",
+        "archetype": {
+          "id": "nano-banana",
+          "modeId": "t2i"
+        }
+      },
+      "categoryId": "shots",
+      "shotIndex": 1
+    },
+    {
+      "id": "gen-v2-audio-loyw3v2b-038n",
+      "kind": "audio",
+      "title": "Suno V5.5 配乐",
+      "position": {
+        "x": 652,
+        "y": 360
+      },
+      "size": {
+        "width": 420,
+        "height": 80
+      },
+      "prompt": "温柔的钢琴小品",
+      "references": [],
+      "history": [],
+      "status": "idle",
+      "meta": {
+        "modelKey": "suno-v5.5",
+        "modelVendor": "apimart",
+        "archetype": {
+          "id": "suno-v5.5",
+          "modeId": "music"
+        }
+      },
+      "categoryId": "shots"
+    },
+    {
+      "id": "gen-v2-audio-loyw3v2d-04ja",
+      "kind": "audio",
+      "title": "Suno Sounds V5.5 音效",
+      "position": {
+        "x": 652,
+        "y": 552
+      },
+      "size": {
+        "width": 420,
+        "height": 80
+      },
+      "prompt": "木门吱呀声",
+      "references": [],
+      "history": [],
+      "status": "idle",
+      "meta": {
+        "modelKey": "suno-sounds-v5.5",
+        "modelVendor": "apimart",
+        "archetype": {
+          "id": "suno-sfx-v5.5",
+          "modeId": "sfx"
+        }
+      },
+      "categoryId": "shots"
+    }
+  ],
+  "edges": [],
+  "groups": [],
+  "workflowTemplates": []
+}

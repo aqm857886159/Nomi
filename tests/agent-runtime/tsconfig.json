@@ -1,0 +1,15 @@
+{
+  "extends": "../../electron/tsconfig.pi.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "outDir": "../../.tmp/agent-runtime-tests",
+    "allowJs": true,
+    "checkJs": false
+  },
+  "include": [
+    "**/*.mts",
+    "**/*.cts",
+    "../../electron/capabilityCore/modelSchemaMetaValidator.generated.cjs"
+  ],
+  "exclude": []
+}

@@ -1,0 +1,29 @@
+// 在「还带按场景细分」的那一版里跑（主线 #1761 起到删除它的提交之前，未发版；录自 manifest.json 的 recordedFrom）：
+// 用当时真实的目录写口（mutateCatalog，空事务）落一份空的 model-catalog.json（只为让 seedOldUserData 认出这是一份设置目录；
+// 内置种子开机时会自己补，不进夹具），再用当时真实的写口（writeGenerationModelDefaults）
+// 落一份「图片 / 视频两行都手选过、又在按场景细分里另选了改图 / 图片出视频」的 generation-model-defaults.json。
+// 没有 Key、没有地址，不发任何请求。
+// 用法（仓库根，去掉 .txt 后放在根目录）：NOMI_SETTINGS_DIR=<空目录> NOMI_OLD_OUT=<输出目录> NOMI_OLD_COMMIT=<sha> npx tsx zzGenerationDefaultsGen.ts
+import fs from 'node:fs'
+import path from 'node:path'
+import { mutateCatalog } from './electron/catalog/catalogStore'
+import { readGenerationModelDefaults, writeGenerationModelDefaults } from './electron/settings/generationModelDefaultsSettings'
+
+const root = process.env.NOMI_SETTINGS_DIR!
+const out = process.env.NOMI_OLD_OUT!
+mutateCatalog(() => undefined)
+const byKind = {
+  image: { vendorKey: 'apimart', modelKey: 'doubao-seedream-4.5' },
+  video: { vendorKey: 'apimart', modelKey: 'kling-v3' },
+}
+const byTaskKind = {
+  image_edit: { vendorKey: 'apimart', modelKey: 'gpt-image-2' },
+  image_to_video: { vendorKey: 'apimart', modelKey: 'veo3.1-fast' },
+}
+writeGenerationModelDefaults({ schemaVersion: 2, byKind, byTaskKind })
+const readBack = readGenerationModelDefaults() as { byTaskKind?: unknown }
+if (!readBack.byTaskKind) throw new Error(`这一版没把按场景细分写进盘：${JSON.stringify(readBack)}`)
+fs.mkdirSync(out, { recursive: true })
+for (const file of ['model-catalog.json', 'generation-model-defaults.json']) fs.copyFileSync(path.join(root, file), path.join(out, file))
+fs.writeFileSync(path.join(out, 'manifest.json'), `${JSON.stringify({ release: 'unreleased main (by-scene era)', recordedFrom: process.env.NOMI_OLD_COMMIT, byKind, byTaskKind }, null, 2)}\n`)
+console.log('ok', JSON.stringify(readBack))

@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nomi — 不收订阅费的商业级 AI 视频画布</title>
+<meta name="description" content="开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。" />
+<meta name="robots" content="index,follow,max-image-preview:large" />
+<meta name="theme-color" content="#0b0b0c" />
+<link rel="canonical" href="https://nomiaqm.com/" />
+<link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/" />
+<link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/" />
+<link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Nomi" />
+<meta property="og:locale" content="zh_CN" />
+<meta property="og:title" content="Nomi — 不收订阅费的商业级 AI 视频画布" />
+<meta property="og:description" content="开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。" />
+<meta property="og:url" content="https://nomiaqm.com/" />
+<meta property="og:image" content="https://nomiaqm.com/assets/social-preview-zh.jpg" />
+<meta property="og:image:alt" content="Nomi：不收订阅费的商业级 AI 视频画布" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Nomi — 不收订阅费的商业级 AI 视频画布" />
+<meta name="twitter:description" content="开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。" />
+<meta name="twitter:image" content="https://nomiaqm.com/assets/social-preview-zh.jpg" />
+<meta name="twitter:image:alt" content="Nomi：不收订阅费的商业级 AI 视频画布" />
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/","url":"https://nomiaqm.com/","name":"Nomi — 不收订阅费的商业级 AI 视频画布","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/social-preview-zh.jpg"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.0","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"VideoObject","@id":"https://nomiaqm.com/#film-video","name":"Nomi 90 秒宣传片 — 不收订阅费的商业级 AI 视频画布","description":"从分镜脚本、多角色参考到画布双视图与成片导出的商业级 AI 视频画布。直连自有 API Key、中转站或本地 ComfyUI，每镜发送前明示预估费用，全程无需订阅。","thumbnailUrl":"https://nomiaqm.com/assets/home-2026-12-07/poster-zh.webp","contentUrl":"https://nomiaqm.com/assets/video/nomi-promo-zh.mp4","embedUrl":"https://nomiaqm.com/#film","uploadDate":"2026-12-09T00:00:00Z","duration":"PT1M30S","inLanguage":"zh-CN"}]}</script>
+<meta name='impact-site-verification' value='0000cd66-6785-40fa-969f-40fb56143c8d'>
+<script>(() => {
+  if (location.pathname !== '/') return
+  const localeKey = 'nomi_locale'
+  const preferred = (() => { try { return localStorage.getItem(localeKey) } catch { return null } })()
+  const browserLanguages = navigator.languages || [navigator.language || '']
+  const browserLocale = browserLanguages
+    .map((value) => String(value).toLowerCase())
+    .map((value) => value.startsWith('zh') ? 'zh-CN' : value.startsWith('en') ? 'en' : null)
+    .find(Boolean)
+  const resolvedLocale = preferred === 'en' || preferred === 'zh-CN' ? preferred : browserLocale
+  if (resolvedLocale === 'en') location.replace('/en/' + location.search + location.hash)
+})()</script>
+<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="preload" as="image" href="/assets/home-2026-12-07/poster-zh.webp" fetchpriority="high" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=AINimo%E3%80%81%E3%80%82%E4%B8%80%E4%B8%8D%E4%B8%9A%E4%B8%AA%E4%BA%8B%E4%BB%98%E4%BB%B7%E4%BC%98%E4%BD%8E%E5%85%88%E5%8F%B0%E5%90%88%E5%90%8C%E5%95%86%E5%9C%B0%E5%9E%8B%E5%B8%83%E5%BC%80%E6%88%90%E6%8B%86%E6%8B%A9%E6%8E%A5%E6%94%B6%E6%95%85%E6%9B%B4%E6%9C%AC%E6%A0%B7%E6%A0%BC%E6%A8%A1%E6%BA%90%E7%89%88%E7%94%B5%E7%94%BB%E7%9A%84%E7%9B%B4%E7%BA%A7%E7%BB%99%E8%84%91%E8%A7%86%E8%AE%A2%E8%B4%B9%E8%BF%99%E9%80%82%E9%80%89%E9%92%B1%E9%95%9C%E9%98%85%E9%A2%91%EF%BC%8C" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=AINimo%E3%80%81%E3%80%82%E4%B8%80%E4%B8%8D%E4%B8%9A%E4%B8%AA%E4%BA%8B%E4%BB%98%E4%BB%B7%E4%BC%98%E4%BD%8E%E5%85%88%E5%8F%B0%E5%90%88%E5%90%8C%E5%95%86%E5%9C%B0%E5%9E%8B%E5%B8%83%E5%BC%80%E6%88%90%E6%8B%86%E6%8B%A9%E6%8E%A5%E6%94%B6%E6%95%85%E6%9B%B4%E6%9C%AC%E6%A0%B7%E6%A0%BC%E6%A8%A1%E6%BA%90%E7%89%88%E7%94%B5%E7%94%BB%E7%9A%84%E7%9B%B4%E7%BA%A7%E7%BB%99%E8%84%91%E8%A7%86%E8%AE%A2%E8%B4%B9%E8%BF%99%E9%80%82%E9%80%89%E9%92%B1%E9%95%9C%E9%98%85%E9%A2%91%EF%BC%8C" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
+<style>
+:root {
+  --ground: #0b0b0c;
+  --paper: #141416;
+  --ink: #f2efe8;
+  --ink-2: #b9b4aa;
+  --ink-3: #8e897f;
+  --ink-4: #858076;
+  --line: #24231f;
+  --line-soft: #1e1d1a;
+  --line-strong: #3a3833;
+  --accent: #7db4ff;
+  --accent-soft: rgb(125 180 255 / 0.12);
+  --shadow-node: 0 0 0 1px var(--line);
+  --shadow-window: 0 0 0 1px var(--line), 0 30px 90px rgb(0 0 0 / 0.6);
+  --font-serif: "Noto Serif SC", "Noto Serif SC Fallback", "Songti SC", "STSong", "SimSun", serif;
+  --font-ui: "Inter", "Inter Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius: 10px;
+  --radius-lg: 16px;
+  color-scheme: dark;
+}
+/* 字体换上之前先用本机字顶着：宋体汉字都是一个全角宽；标题里的拉丁字母走 Georgia，按 Noto Serif SC 的字宽与上下沿缩放（本机量过）；Arial 按 Inter 的字宽缩放。换字时不跳行。 */
+@font-face { font-family: "Noto Serif SC Fallback"; src: local("Songti SC Bold"), local("STSongti-SC-Bold"), local("SimSun"), local("Noto Serif CJK SC Bold"); font-weight: 700; size-adjust: 100%; }
+@font-face { font-family: "Noto Serif SC Fallback"; src: local("Georgia Bold"), local("Georgia-Bold"); font-weight: 700; size-adjust: 98.6%; ascent-override: 92%; descent-override: 25.4%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+2010-2027; }
+@font-face { font-family: "Inter Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 105.9%; ascent-override: 91.5%; descent-override: 22.8%; line-gap-override: 0%; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body.modal-open { overflow: hidden; }
+a { color: inherit; }
+a:hover { color: var(--accent); }
+img, video { max-width: 100%; display: block; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: 16px; top: -48px; z-index: 50; background: var(--ink); color: var(--ground); padding: 8px 14px; border-radius: 8px; }
+.skip-link:focus { top: 12px; }
+.wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding-inline: 32px; }
+@media (max-width: 560px) { .wrap { padding-inline: 20px; } }
+
+h1, h2, .wordmark { font-family: var(--font-serif); font-weight: 700; }
+.eyebrow { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--ink-3); text-transform: uppercase; }
+.display { margin: 14px 0 0; letter-spacing: -0.01em; text-wrap: balance; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.display em { font-style: normal; color: var(--accent); }
+.lede { margin: 22px 0 0; font-size: 19px; line-height: 1.7; color: var(--ink-2); max-width: 40em; }
+h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; text-wrap: balance; }
+.body { margin: 16px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.75; max-width: 34em; }
+
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: var(--font-ui); font-weight: 600; font-size: 16px; line-height: 1;
+  padding: 15px 28px; border-radius: 999px; text-decoration: none; cursor: pointer; border: 1px solid transparent;
+  background: none; color: var(--ink);
+  transition: transform 140ms cubic-bezier(.2,.7,.3,1), background-color 140ms, border-color 140ms;
+}
+.button:active { transform: translateY(1px); }
+.button.primary { background: var(--ink); color: var(--ground); }
+.button.primary:hover { background: #ffffff; color: var(--ground); }
+.button.quiet { border-color: var(--line-strong); font-weight: 500; }
+.button.quiet:hover { border-color: var(--ink-3); color: var(--ink); }
+.button.small { padding: 10px 18px; font-size: 15px; }
+
+.site-header .nav { display: flex; align-items: center; gap: 28px; padding-block: 24px; }
+.wordmark { font-size: 22px; line-height: 1; text-decoration: none; color: var(--ink); flex-shrink: 0; }
+.nav-links { display: flex; gap: 28px; font-size: 15px; color: var(--ink-2); margin-left: auto; }
+.nav-links a { text-decoration: none; white-space: nowrap; }
+.nav-links a[aria-current="page"] { color: var(--ink); }
+.nav-actions { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+.locale { font-size: 14px; color: var(--ink-3); text-decoration: none; white-space: nowrap; }
+.menu-toggle { display: none; font-family: var(--font-ui); font-size: 14px; background: none; border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 14px; color: var(--ink); cursor: pointer; }
+/* 英文导航最宽（七项），要 1060px 才放得下；以下收成「菜单」按钮，中英文用同一个断点。 */
+@media (max-width: 1060px) {
+  .menu-toggle { display: inline-flex; }
+  .site-header .nav { position: relative; gap: 12px; padding-block: 16px; }
+  .nav-actions { margin-left: auto; gap: 10px; }
+  .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; flex-direction: column; gap: 0; background: var(--ground); border-bottom: 1px solid var(--line); padding: 8px 20px 16px; }
+  .nav-links.open { display: flex; }
+  .nav-links a { padding: 10px 0; font-size: 16px; }
+}
+@media (max-width: 380px) {
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}
+
+.block { padding-block: 120px; border-top: 1px solid var(--line-soft); }
+@media (max-width: 760px) { .block { padding-block: 72px; } }
+.block-head { max-width: 44rem; }
+
+.download-band { padding-block: 120px; border-top: 1px solid var(--line-soft); }
+@media (max-width: 760px) { .download-band { padding-block: 72px; } }
+.download-band-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
+.download-band h2 { margin: 0; font-size: clamp(28px, 3.2vw, 44px); }
+.download-band p { margin: 10px 0 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.06em; color: var(--ink-3); }
+
+.footer { border-top: 1px solid var(--line-soft); padding-block: 40px 56px; font-size: 14px; color: var(--ink-3); }
+.footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+.footer a { text-decoration: none; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 12px 22px; }
+
+.download-options { display: grid; gap: 8px; margin-top: 14px; }
+.download-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); text-decoration: none; }
+.download-option:hover { border-color: var(--line-strong); color: var(--ink); }
+.download-option strong { display: block; font-size: 15px; }
+.download-option small { display: block; color: var(--ink-3); font-size: 12px; }
+.download-option > span:last-child { color: var(--accent); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.mac-install-guide { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
+.mac-install-guide p, .mac-install-guide ol { margin: 8px 0 0; }
+.mac-install-guide ol { padding-left: 20px; }
+.mac-install-command { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--ground); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.download-fallback { padding-block: 40px; }
+
+dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0; background: var(--ground); color: var(--ink); box-shadow: var(--shadow-window); }
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.dialog-close { background: none; border: 0; font-size: 22px; line-height: 1; cursor: pointer; color: var(--ink-3); padding: 4px 8px; }
+.dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
+.dialog-body > p { margin: 0; color: var(--ink-2); font-size: 14px; }
+
+.hero { padding: 72px 0 48px; text-align: center; }
+.hero .wrap { display: flex; flex-direction: column; align-items: center; gap: 28px; }
+.hero h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: 1.12; letter-spacing: -0.01em; max-width: 14em; text-wrap: balance; }
+.hero .lede { margin: 0; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+.mac-download-note { margin: -8px 0 0; font-size: 13px; color: var(--ink-3); }
+.mac-download-note a { color: var(--ink-2); }
+.film-slot { padding-bottom: 120px; }
+@media (max-width: 760px) { .film-slot { padding-bottom: 72px; } }
+.film-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 40px 120px rgb(125 180 255 / 0.14); }
+@media (max-width: 560px) { .film-frame { border-radius: 12px; } }
+.film-frame img, .film-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.film-frame video.film-video { object-fit: contain; background: #0b0b0c; }
+.film-loop { opacity: 0; transition: opacity 400ms; }
+.film-loop.playing { opacity: 1; }
+.film-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px; border: 1px solid rgb(242 239 232 / 0.42); background: rgb(11 11 12 / 0.72); color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); transition: background 180ms ease, border-color 180ms ease, transform 180ms ease; }
+.film-play:hover { background: rgb(11 11 12 / 0.88); border-color: rgb(242 239 232 / 0.72); color: var(--ink); transform: translate(-50%, -50%) scale(1.02); }
+.film-play svg { flex: none; color: var(--accent); }
+.film-bar { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--ink-3); padding-inline: 4px; }
+.film-bar-meta { font-family: var(--font-mono); letter-spacing: 0.02em; }
+.film-direct { color: var(--ink-2); text-decoration: none; border-bottom: 1px solid transparent; transition: color 160ms ease, border-color 160ms ease; }
+.film-direct:hover { color: var(--ink); border-bottom-color: var(--line-strong); }
+@media (max-width: 560px) { .film-play { padding: 10px 16px; font-size: 13px; gap: 8px; max-width: calc(100% - 24px); white-space: normal; text-align: left; } .film-bar { font-size: 12px; } }
+.section-label { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--accent); }
+.split { display: flex; flex-wrap: wrap; gap: 64px; align-items: flex-start; }
+.split > :first-child { flex: 1 1 420px; min-width: 0; }
+.split > :last-child { flex: 1 1 520px; min-width: 0; }
+.shot { margin: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); background: var(--paper); }
+.shot img { width: 100%; height: auto; }
+.stack { display: flex; flex-direction: column; gap: 20px; }
+.stack > * { margin: 0; }
+.section-head { max-width: 760px; }
+.split .body { max-width: 30em; }
+.price-scroll { border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; }
+.price-table table { width: 100%; border-collapse: collapse; font-size: 16px; }
+.price-table th, .price-table td { padding: 18px 22px; text-align: left; vertical-align: top; }
+.price-table thead th { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; font-weight: 500; color: var(--ink-3); }
+.price-table tbody tr { border-top: 1px solid var(--line-soft); }
+.price-table tbody th { font-weight: 400; color: var(--ink); }
+.price-official { color: var(--ink-3); white-space: nowrap; }
+.price-apimart { color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.price-unit { display: block; margin-top: 4px; font-size: 13px; color: var(--ink-3); }
+@media (max-width: 560px) { .price-table table { font-size: 15px; } .price-table th, .price-table td { padding: 14px 12px; } }
+.price-note { margin: 14px 0 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+.ways { margin-top: 48px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+.way { display: flex; flex-direction: column; gap: 16px; padding: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; }
+.way h3 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.4; }
+.way p { margin: 0; font-size: 15px; line-height: 1.7; color: var(--ink-2); }
+.way img { width: 100%; height: auto; border-radius: 10px; margin-top: auto; }
+.repo-box { display: block; margin-top: auto; padding: 18px; border: 1px dashed var(--line-strong); border-radius: 10px; font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); text-decoration: none; overflow-wrap: anywhere; }
+.flow-shot { margin: 28px 0 0; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 30px 90px rgb(0 0 0 / 0.6); }
+.flow-shot img { width: 100%; height: auto; }
+.demo-canvas { margin-top: 36px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: var(--shadow-window); overflow: hidden; }
+.demo-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 18px 22px; border-bottom: 1px solid var(--line-soft); }
+.demo-eyebrow { margin: 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; color: var(--accent); }
+.demo-title { margin: 4px 0 0; font-size: 14px; color: var(--ink-2); }
+.demo-stage { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 24px 22px; background: radial-gradient(circle at 1px 1px, #24231f 1px, transparent 0) 0 0 / 22px 22px, var(--ground); overflow: hidden; }
+@media (max-width: 760px) { .demo-stage { grid-template-columns: 1fr; padding: 16px; } }
+.demo-node { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); font-family: var(--font-ui); text-align: left; cursor: grab; touch-action: none; user-select: none; transition: border-color 140ms, box-shadow 140ms; }
+.demo-node:active { cursor: grabbing; }
+.demo-node:hover { border-color: var(--line-strong); }
+.demo-node.active, .demo-node[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 14px 36px rgb(125 180 255 / 0.16); z-index: 2; }
+.demo-node-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.demo-node-tag { font-family: var(--font-mono); font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+.demo-node-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.demo-node img { width: 100%; height: auto; border-radius: 8px; pointer-events: none; }
+.demo-node-foot { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+.demo-composer { padding: 18px 22px 20px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 14px; }
+@media (max-width: 560px) { .demo-topbar, .demo-composer { padding: 16px; } }
+.demo-prompt-wrap { display: flex; flex-direction: column; gap: 4px; }
+.demo-prompt-label { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; color: var(--ink-3); text-transform: uppercase; }
+.demo-prompt { margin: 0; font-size: 15px; line-height: 1.6; color: var(--ink); }
+.demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.demo-select { font-family: var(--font-ui); font-size: 13px; color: var(--ink); background: var(--ground); border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 14px; max-width: 100%; cursor: pointer; }
+.demo-chip { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); background: var(--ground); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; }
+.demo-capsule { margin-left: auto; font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border: 1px solid rgb(125 180 255 / 0.35); border-radius: 999px; padding: 7px 12px; white-space: nowrap; }
+@media (max-width: 760px) { .demo-capsule { margin-left: 0; } }
+.demo-capsule-note { margin: 0; font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+.demo-open-nomi { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); }
+.demo-open-nomi strong { display: block; font-size: 15px; color: var(--ink); }
+.demo-open-nomi p { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); max-width: 48em; }
+.demo-open-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.more-link { display: inline-block; margin-top: 24px; font-size: 15px; color: var(--accent); text-decoration: none; }
+.more-link:hover { text-decoration: underline; }
+.community-grid { display: flex; flex-wrap: wrap; gap: 40px 64px; align-items: center; }
+.community-grid > :first-child { flex: 1 1 420px; min-width: 0; }
+.link-row { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
+.link-row .button { font-size: 15px; padding: 11px 20px; }
+.qr-row { display: grid; grid-template-columns: repeat(2, minmax(0, 208px)); gap: 16px; width: 100%; max-width: 432px; min-width: 0; }
+.qr-card { margin: 0; background: #ffffff; border-radius: var(--radius); padding: 16px 12px 14px; display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.qr-card img { width: 100%; max-width: 176px; height: auto; aspect-ratio: 1; }
+.qr-card figcaption { display: grid; gap: 2px; margin-top: 8px; font-size: 13px; line-height: 1.4; color: #4a463f; overflow-wrap: anywhere; }
+.qr-card strong { font-size: 15px; font-weight: 600; color: #15130f; }
+.qr-card .qr-lapsed { display: none; }
+.qr-row[data-expired="true"] { grid-template-columns: minmax(0, 272px); }
+.qr-row[data-expired="true"] [data-group-qr], .qr-row[data-expired="true"] .qr-card .qr-live { display: none; }
+.qr-row[data-expired="true"] .qr-card .qr-lapsed { display: grid; }
+.qr-row[data-expired="true"] .qr-card img { max-width: 240px; }
+.teams { margin-top: 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; padding: 24px 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
+.teams h3 { margin: 0; font-size: 18px; font-weight: 600; }
+.teams p { margin: 4px 0 0; color: var(--ink-2); font-size: 15px; }
+.teams .link-row { margin-top: 0; align-items: center; }
+.teams-wechat { font-size: 15px; color: var(--ink-2); }
+</style>
+</head>
+<body class="page-home">
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="site-header" data-board="topbar.shell">
+  <nav class="nav wrap" aria-label="主导航">
+    <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
+    <div class="nav-links" id="nav-links" data-board="topbar.links">
+      <a href="/features">功能</a>
+      <a href="/models">模型</a>
+      <a href="/prompts">提示词</a>
+      <a href="/skills">技能</a>
+      <a href="/pricing">价格</a>
+      <a href="/quickstart">上手</a>
+      <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
+    </div>
+    <div class="nav-actions" data-board="topbar.actions">
+      <a class="locale" href="/en/" data-locale-choice="en" aria-label="切换到英文">EN</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
+    </div>
+  </nav>
+</header>
+<main id="main">
+<section class="hero" id="top">
+  <div class="wrap">
+    <p class="eyebrow">OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS</p>
+    <h1>不收订阅费的<br />商业级 AI 视频画布</h1>
+    <p class="lede">接你自己的中转站、API Key 或本地 ComfyUI，从剧本到成片一站做完，钱只付给你选的模型渠道。</p>
+    <div class="hero-actions">
+      <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+      <a class="button quiet" data-github-hero href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">在 GitHub 看源码</a>
+    </div>
+    <p class="mac-download-note">macOS 安装包暂未签名或公证，首次打开可能被系统拦截。 <a href="#download-options" data-open-dialog="download-dialog">查看安全打开方法</a></p>
+  </div>
+</section>
+<section class="film-slot" id="film" aria-label="宣传片">
+  <div class="wrap">
+    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-zh.webp" alt="Nomi 宣传片结尾画面：平台级的做片流程，APIMart 已连接，发送前显示这一镜的约价" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-zh.mp4" aria-label="观看 90 秒完整宣传片（有声）"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">观看 90 秒完整宣传片（有声）</span></a></div><div class="film-bar" data-film-bar><span class="film-bar-meta">01:30 · 有声完整版</span><a class="film-direct" href="/assets/video/nomi-promo-zh.mp4">直接播放 MP4 ↗</a></div>
+  </div>
+</section>
+<section class="block" id="price" aria-labelledby="price-title">
+  <div class="wrap split">
+    <div class="stack">
+      <p class="section-label">01 / 价格</p>
+      <h2 id="price-title">同样的模型，<br />价格更低。</h2>
+      <p class="body">内置 APIMart，一把 Key 接通主流视频、图片和音乐模型。每一镜点之前，就知道大概花多少。</p>
+      <figure class="shot"><img src="/assets/home-2026-12-07/price-zh.webp" alt="真实界面：发送键旁的约价与说明" width="1240" height="1000" loading="lazy" decoding="async" /></figure>
+    </div>
+    <div><div class="price-table" data-price-table data-checked="2026-12-12">
+  <div class="price-scroll"><table><caption class="visually-hidden">同样的模型，官方价与 APIMart 价对照</caption><thead><tr><th scope="col">模型</th><th scope="col">官方价</th><th scope="col">APIMart 价</th></tr></thead><tbody><tr><th scope="row">可灵 3.0 · 720p 无声<span class="price-unit">每秒</span></th><td class="price-official"><s>$0.084</s></td><td class="price-apimart">$0.0672</td></tr><tr><th scope="row">可灵 3.0 · 1080p 无声<span class="price-unit">每秒</span></th><td class="price-official"><s>$0.112</s></td><td class="price-apimart">$0.0896</td></tr><tr><th scope="row">Nano Banana Pro · 1K / 2K<span class="price-unit">每张</span></th><td class="price-official"><s>$0.134</s></td><td class="price-apimart">$0.1072</td></tr><tr><th scope="row">Nano Banana Pro · 4K<span class="price-unit">每张</span></th><td class="price-official"><s>$0.24</s></td><td class="price-apimart">$0.192</td></tr><tr><th scope="row">GPT Image 2 · 图片输出<span class="price-unit">每百万 token</span></th><td class="price-official"><s>$30.00</s></td><td class="price-apimart">$24.00</td></tr></tbody></table></div>
+  <p class="price-note">APIMart 价格页 · 2026-12-12 · 官方价已对照厂商公开价；金额为预估。</p>
+</div><a class="more-link" href="/pricing">查看完整价格透明页与出处 →</a></div>
+  </div>
+</section>
+<section class="block" id="open" aria-labelledby="open-title">
+  <div class="wrap">
+    <div class="stack section-head">
+      <p class="section-label">02 / 是你的</p>
+      <h2 id="open-title">不收订阅费。<br />钱，直接付给模型。</h2>
+      <p class="body">用你自己的 Key、中转站，或本地 ComfyUI。开源，想接什么接什么；项目和成片都在你自己的硬盘上。</p>
+    </div>
+    <div class="ways">
+      <article class="way" id="way-apimart"><h3>内置 APIMart</h3><p>一把 Key，Key 加密存在你的电脑上。</p><img src="/assets/home-2026-12-07/apimart-zh.webp" alt="真实界面：APIMart 已连接" width="1145" height="125" loading="lazy" decoding="async" /></article>
+      <article class="way" id="way-custom"><h3>中转站与自定义 API</h3><p>任意 OpenAI 兼容地址，填上地址和 Key 就能接。</p><img src="/assets/home-2026-12-07/custom-zh.webp" alt="真实界面：本机与自定义接入方式" width="1165" height="545" loading="lazy" decoding="async" /></article>
+      <article class="way" id="way-comfyui"><h3>本地或云端 ComfyUI</h3><p>导入你自己的工作流，无需 key。</p><a class="repo-box" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer" aria-label="Nomi 的 GitHub 仓库">github.com/aqm857886159/Nomi · AGPL-3.0</a></article>
+    </div>
+  </div>
+</section>
+<section class="block" id="features" aria-labelledby="features-title">
+  <div class="wrap">
+    <div class="stack section-head">
+      <p class="section-label">03 / 好用</p>
+      <h2 id="features-title">一个故事，<br />拆成一镜一镜。</h2>
+      <p class="body">文稿、分镜、画布、时间轴，一个窗口里做完，导出 MP4。</p>
+    </div>
+    <div class="demo-canvas" data-demo-canvas>
+    <div class="demo-topbar">
+      <div>
+        <p class="demo-eyebrow">交互画布演示 · 零花费预览</p>
+        <p class="demo-title">点选或拖动镜头节点，看提示词、选模型、点前先看预估花费</p>
+      </div>
+      <button class="button quiet small demo-reset" type="button" data-demo-reset>重置位置</button>
+    </div>
+    <div class="demo-stage" data-demo-stage>
+      <button class="demo-node active" type="button" data-demo-node data-node-id="shot-1" data-default-model="kling-3-720p" data-duration="5" data-mode="图生视频 · 5s" data-prompt="黄昏老街砖墙边，被遗弃的小机器人坐在地上，胸口指示灯微微闪烁，暖色逆光" aria-pressed="true">
+        <span class="demo-node-head"><span class="demo-node-tag">镜 01</span><span class="demo-node-title">废墟里的小机器人</span></span>
+        <img src="/assets/home-2026-12-07/shot-1.webp" alt="镜头 1：废墟里的小机器人" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
+        <span class="demo-node-foot">图生视频 · 5s</span>
+      </button>
+      <button class="demo-node" type="button" data-demo-node data-node-id="shot-2" data-default-model="nano-banana-pro-2k" data-duration="1" data-mode="关键帧 · 1K/2K" data-prompt="背着双肩包的小男孩蹲下来，惊喜地看着地面上的小机器人，电影级柔光" aria-pressed="false">
+        <span class="demo-node-head"><span class="demo-node-tag">镜 02</span><span class="demo-node-title">男孩发现机器人</span></span>
+        <img src="/assets/home-2026-12-07/shot-2.webp" alt="镜头 2：男孩发现机器人" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
+        <span class="demo-node-foot">关键帧 · 1K/2K</span>
+      </button>
+      <button class="demo-node" type="button" data-demo-node data-node-id="shot-3" data-default-model="kling-3-1080p" data-duration="5" data-mode="文生视频 · 5s" data-prompt="男孩抱着小机器人走过落叶铺满的石板路，背影，路灯亮起" aria-pressed="false">
+        <span class="demo-node-head"><span class="demo-node-tag">镜 03</span><span class="demo-node-title">带它回家</span></span>
+        <img src="/assets/home-2026-12-07/shot-3.webp" alt="镜头 3：带它回家" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
+        <span class="demo-node-foot">文生视频 · 5s</span>
+      </button>
+    </div>
+    <div class="demo-composer">
+      <div class="demo-prompt-wrap">
+        <span class="demo-prompt-label">镜头提示词</span>
+        <p class="demo-prompt" data-demo-prompt>黄昏老街砖墙边，被遗弃的小机器人坐在地上，胸口指示灯微微闪烁，暖色逆光</p>
+      </div>
+      <div class="demo-bar">
+        <label class="demo-field">
+          <span class="visually-hidden">模型选择</span>
+          <select class="demo-select" data-demo-model aria-label="模型选择"><option value="kling-3-720p" selected>可灵 3.0 · 720p 无声</option><option value="kling-3-1080p">可灵 3.0 · 1080p 无声</option><option value="nano-banana-pro-2k">Nano Banana Pro · 1K / 2K</option><option value="nano-banana-pro-4k">Nano Banana Pro · 4K</option><option value="gpt-image-2-output">GPT Image 2 · 图片输出</option></select>
+        </label>
+        <span class="demo-chip" data-demo-mode>图生视频 · 5s</span>
+        <span class="demo-capsule" data-demo-capsule title="按 APIMart 公开价估（2026-12-12），不代表最终扣费">点前显示预估（见 01 / 价格）</span>
+        <button class="button primary small demo-generate" type="button" data-demo-generate>生成这一镜 ↑</button>
+      </div>
+      <p class="demo-capsule-note">按 APIMart 公开价估（2026-12-12），不代表最终扣费</p>
+      <div class="demo-open-nomi" data-demo-open-nomi hidden>
+        <div>
+          <strong>在 Nomi 中打开这个项目</strong>
+          <p>官网仅做零花费结构演示，不代扣费、不存账号。安装桌面端后，用你自己的 Key、中转站或本地 ComfyUI 一键生成，成片留在你自己的硬盘。</p>
+        </div>
+        <div class="demo-open-actions">
+          <a class="button primary small" data-download-nomi href="#download-options">在 Nomi 中打开</a>
+          <a class="button quiet small" href="/quickstart">4 步快速上手</a>
+        </div>
+      </div>
+    </div>
+  </div>
+    <figure class="flow-shot"><img src="/assets/home-2026-12-07/canvas-zh.webp" alt="真实界面：生成画布与六个镜头" width="2400" height="1008" loading="lazy" decoding="async" /></figure>
+    <a class="more-link" href="/features">看全部功能 →</a>
+  </div>
+</section>
+<section class="download-band" id="download">
+  <div class="wrap download-band-inner">
+    <div>
+      <h2>不收订阅费的商业级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+    </div>
+    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+  </div>
+</section>
+<section class="block" id="community" aria-labelledby="community-title">
+  <div class="wrap">
+    <div class="community-grid">
+      <div class="stack">
+        <p class="section-label">社区</p>
+        <h2 id="community-title">不收订阅费、开源本地优先的 AI 视频画布。</h2>
+        <p class="body">Nomi 是一个人起头的开源项目，更新很快。遇到问题直接说，大家都会碰到的会并进主线；想一起做或接新模型，欢迎来。</p>
+      </div>
+      <div class="qr-row" data-community-qr data-expired="false">
+        <figure class="qr-card" id="community-qr" data-group-qr data-expires="2026-12-17"><img src="/assets/community/group-qr.png?v=e25fb2db37" alt="Nomi 用户群微信二维码" width="176" height="176" loading="lazy" decoding="async" /><figcaption><strong>Nomi 用户群</strong><span>微信扫码</span><span>12 月 17 日前有效</span></figcaption></figure>
+        <figure class="qr-card" data-author-qr><img src="/assets/community/maintainer-qr.png?v=e02d729cf3" alt="Nomi 维护者微信二维码" width="176" height="176" loading="lazy" decoding="async" /><figcaption class="qr-live"><strong>维护者微信</strong><span>TZ857886159</span><span>加好友可拉你进群</span></figcaption><figcaption class="qr-lapsed"><strong>加维护者进群</strong><span>群码更新中 · TZ857886159</span></figcaption></figure>
+      </div>
+    </div>
+    <div class="link-row">
+      <a class="button quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
+      <a class="button quiet" href="https://github.com/aqm857886159/Nomi/discussions" target="_blank" rel="noreferrer">讨论区</a>
+      <a class="button quiet" href="https://github.com/aqm857886159/Nomi/issues" target="_blank" rel="noreferrer">报问题</a>
+      <a class="button quiet" href="https://www.bilibili.com/video/BV1Lf8b6nEjf/" target="_blank" rel="noreferrer">B 站</a>
+    </div>
+    <div class="teams">
+      <div><h3>团队要把 Nomi 放进真实生产流程？</h3><p>定制开发、系统集成、AGPL 合规部署、长期迭代。</p></div>
+      <div class="link-row">
+        <span class="teams-wechat">微信 TZ857886159</span>
+        <a class="button quiet" href="https://github.com/aqm857886159/Nomi/issues/new?template=business_inquiry.yml" target="_blank" rel="noreferrer">提交项目需求</a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <span class="wordmark">Nomi</span>
+    <nav class="footer-links" aria-label="站内导航">
+      <a href="/features">功能</a>
+      <a href="/models">模型</a>
+      <a href="/prompts">提示词</a>
+      <a href="/skills">技能</a>
+      <a href="/quickstart">上手</a>
+      <a href="/pricing">价格透明</a>
+      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
+      <a href="/changelog">更新日志</a>
+      <a href="/faq">常见问题</a>
+      <a href="/docs">教程</a>
+      <a href="#community" data-board="topbar.community-in-footer">社区</a>
+    </nav>
+    <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub 源码</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">AGPL-3.0 开源</a>
+    <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
+    <a href="/en/" data-locale-choice="en">English</a>
+  </div>
+</footer>
+<dialog id="download-dialog" aria-labelledby="download-title">
+  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
+  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
+  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
+  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
+  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+</section></div>
+</dialog>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
+  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
+  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
+  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
+  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+</section></div></section></noscript>
+<script>(() => {
+  const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}
+  const selectDownload = function selectDownload({ platform = '', userAgent = '', architecture = '' } = {}) {
+  const platformText = `${platform} ${userAgent}`.toLowerCase()
+  const architectureText = String(architecture).toLowerCase()
+
+  if (/\b(?:win32|win64|windows)\b/.test(platformText) && !/arm/.test(architectureText)) return downloadUrls.windowsX64
+  if (!/mac|darwin|iphone|ipad/.test(platformText)) return null
+  if (/arm|aarch64/.test(architectureText) || /arm64/.test(platformText)) return downloadUrls.macArm64
+  if (/x86|x64|intel/.test(architectureText)) return downloadUrls.macX64
+  return null
+}
+  const resolveDownloadRequest = function resolveDownloadRequest({ search = '', platform = '', userAgent = '', architecture = '' } = {}) {
+  const params = new URLSearchParams(search)
+  const requestedPlatform = params.get('platform') || ''
+  const requestedArchitecture = params.get('arch') || ''
+  const hasExplicitTarget = params.has('platform') || params.has('arch')
+  const url = hasExplicitTarget
+    ? selectDownload({ platform: requestedPlatform, architecture: requestedArchitecture })
+    : selectDownload({ platform, userAgent, architecture })
+
+  return {
+    autoDownload: params.get('download') === '1',
+    hasExplicitTarget,
+    url,
+  }
+}
+  const localeKey = 'nomi_locale'
+  document.querySelectorAll('[data-locale-choice]').forEach((link) => {
+    if (location.hash) {
+      const destination = new URL(link.href, location.href)
+      destination.hash = location.hash
+      link.href = destination.pathname + destination.search + destination.hash
+    }
+    link.addEventListener('click', () => {
+      try { localStorage.setItem(localeKey, link.dataset.localeChoice) } catch {}
+    })
+  })
+
+  const menuToggle = document.querySelector('.menu-toggle')
+  const navLinks = document.querySelector('#nav-links')
+  const closeMenu = () => {
+    navLinks?.classList.remove('open')
+    menuToggle?.setAttribute('aria-expanded', 'false')
+  }
+  menuToggle?.addEventListener('click', () => {
+    const open = navLinks?.classList.toggle('open') || false
+    menuToggle.setAttribute('aria-expanded', String(open))
+  })
+  navLinks?.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeMenu))
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && navLinks?.classList.contains('open')) {
+      closeMenu()
+      menuToggle?.focus()
+    }
+  })
+
+  // 库页面的「复制」：复制按钮指向的那块提示词原文；剪贴板被拒时退回「选中它」，让人自己按复制。
+  document.querySelectorAll('[data-copy]').forEach((button) => button.addEventListener('click', async () => {
+    const source = document.getElementById(button.dataset.copy)
+    if (!source) return
+    try {
+      await navigator.clipboard.writeText(source.innerText.trim())
+      button.dataset.copied = 'true'
+      setTimeout(() => { delete button.dataset.copied }, 1600)
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(source)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    }
+  }))
+
+  // 宣传片位：海报一直在（它是首屏最大的那张图）。循环底片等整页加载完才开始下、播起来再淡入；
+  // 减少动效偏好或省流量模式下不播。播放键不开脚本时就是一个指向片子文件的链接，开了脚本就地换成播放器。
+  const filmFrame = document.querySelector('[data-film-frame]')
+  const filmLoop = filmFrame?.querySelector('video[data-film-loop]')
+  const filmPlay = filmFrame?.querySelector('[data-film-play]')
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const openFilm = (focusPlayer) => {
+    if (!filmFrame || !filmPlay || filmFrame.querySelector('video.film-video')) return
+    const player = document.createElement('video')
+    player.className = 'film-video'
+    player.src = filmPlay.getAttribute('href')
+    player.controls = true
+    player.playsInline = true
+    player.preload = 'auto'
+    const posterSrc = filmFrame.querySelector('img')?.getAttribute('src')
+    if (posterSrc) player.poster = posterSrc
+    player.setAttribute('aria-label', filmPlay.getAttribute('aria-label') || '')
+    filmLoop?.remove()
+    filmPlay.remove()
+    filmFrame.append(player)
+    player.play().catch(() => {})
+    if (focusPlayer) player.focus()
+  }
+  const params = new URLSearchParams(window.location.search)
+  const wantFilm = params.get('film') === '1' || window.location.hash === '#film'
+  if (filmFrame && filmPlay && wantFilm) {
+    const scrollTarget = document.getElementById('film') || filmFrame
+    requestAnimationFrame(() => scrollTarget.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' }))
+    openFilm(false)
+  } else if (filmLoop && !reduceMotion && !navigator.connection?.saveData) {
+    const startLoop = () => {
+      filmLoop.preload = 'auto'
+      filmLoop.addEventListener('playing', () => filmLoop.classList.add('playing'), { once: true })
+      filmLoop.play().catch(() => {})
+    }
+    if (document.readyState === 'complete') startLoop()
+    else window.addEventListener('load', startLoop, { once: true })
+  }
+  filmPlay?.addEventListener('click', (event) => {
+    event.preventDefault()
+    openFilm(true)
+  })
+  document.querySelectorAll('[data-open-dialog]').forEach((trigger) => trigger.addEventListener('click', (event) => {
+    const dialog = document.querySelector('#' + trigger.dataset.openDialog)
+    if (!dialog || typeof dialog.showModal !== 'function') return
+    event.preventDefault()
+    dialog.showModal()
+    document.body.classList.add('modal-open')
+  }))
+
+  // 群码到期当天 00:00（北京时间）自动换成只剩维护者码卡；构建时已过期的页面本来就是这个状态（同一个 data-expired 标记）。
+  const qrRow = document.querySelector('[data-community-qr]')
+  const qrExpires = qrRow?.querySelector('[data-group-qr]')?.dataset.expires
+  if (qrRow && qrExpires) {
+    const expireAt = Date.parse(qrExpires + "T00:00:00+08:00")
+    const lapseIfDue = () => { if (Date.now() >= expireAt) qrRow.dataset.expired = 'true' }
+    lapseIfDue()
+    // 页面开着跨过到期点也要换；setTimeout 上限约 24.8 天，超出就不排（下次打开页面会再算）。
+    const wait = expireAt - Date.now()
+    if (wait > 0 && wait < 2 ** 31 - 1) setTimeout(lapseIfDue, wait)
+  }
+
+  // 首页 03 段可交互画布演示：点选或拖动节点看提示词、切换模型、实时算每镜约价胶囊，点生成引导在 Nomi 中打开。
+  const demoCanvas = document.querySelector('[data-demo-canvas]')
+  if (demoCanvas) {
+    const priceById = new Map([{"id":"kling-3-720p","label":"可灵 3.0 · 720p 无声","apimart":"$0.0672","unit":"second"},{"id":"kling-3-1080p","label":"可灵 3.0 · 1080p 无声","apimart":"$0.0896","unit":"second"},{"id":"nano-banana-pro-2k","label":"Nano Banana Pro · 1K / 2K","apimart":"$0.1072","unit":"image"},{"id":"nano-banana-pro-4k","label":"Nano Banana Pro · 4K","apimart":"$0.192","unit":"image"},{"id":"gpt-image-2-output","label":"GPT Image 2 · 图片输出","apimart":"$24.00","unit":"megatoken"}].map((item) => [item.id, item]))
+    const zh = true
+    const demoNodes = Array.from(demoCanvas.querySelectorAll('[data-demo-node]'))
+    const promptEl = demoCanvas.querySelector('[data-demo-prompt]')
+    const modeEl = demoCanvas.querySelector('[data-demo-mode]')
+    const modelSelect = demoCanvas.querySelector('[data-demo-model]')
+    const capsuleEl = demoCanvas.querySelector('[data-demo-capsule]')
+    const openNomiEl = demoCanvas.querySelector('[data-demo-open-nomi]')
+    const selectedModels = new Map(demoNodes.map((node) => [node.dataset.nodeId, node.dataset.defaultModel]))
+    let activeNode = demoNodes[0] || null
+
+    const formatEstimate = (modelId, durationSeconds) => {
+      const price = priceById.get(modelId)
+      if (!price) return ''
+      const rate = Number(String(price.apimart).replace(/[^0-9.]/g, ''))
+      if (!Number.isFinite(rate)) return price.apimart
+      if (price.unit === 'second') {
+        const secs = Math.max(1, Number(durationSeconds) || 5)
+        const total = (rate * secs).toFixed(4).replace(/0+$/, '').replace(/\.$/, '')
+        return zh ? ('预估 $' + total + '（' + secs + 's）') : ('Est. $' + total + ' (' + secs + 's)')
+      }
+      if (price.unit === 'image') {
+        return zh ? ('预估 ' + price.apimart + ' / 张') : ('Est. ' + price.apimart + ' / image')
+      }
+      return zh ? ('预估 ' + price.apimart + ' / 百万 token') : ('Est. ' + price.apimart + ' / 1M tokens')
+    }
+
+    const syncDemoInspector = () => {
+      if (!activeNode) return
+      const nodeId = activeNode.dataset.nodeId
+      const modelId = selectedModels.get(nodeId) || activeNode.dataset.defaultModel
+      for (const node of demoNodes) {
+        const selected = node === activeNode
+        node.classList.toggle('active', selected)
+        node.setAttribute('aria-pressed', String(selected))
+      }
+      if (promptEl) promptEl.textContent = activeNode.dataset.prompt || ''
+      if (modeEl) modeEl.textContent = activeNode.dataset.mode || ''
+      if (modelSelect && modelId) modelSelect.value = modelId
+      if (capsuleEl && modelId) capsuleEl.textContent = formatEstimate(modelId, activeNode.dataset.duration)
+    }
+
+    demoNodes.forEach((node) => {
+      let dragState = null
+      const offset = { x: 0, y: 0 }
+      node.dataset.dx = '0'
+      node.dataset.dy = '0'
+      node.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 && event.pointerType === 'mouse') return
+        const dx = Number(node.dataset.dx) || 0
+        const dy = Number(node.dataset.dy) || 0
+        dragState = { id: event.pointerId, startX: event.clientX, startY: event.clientY, baseX: dx, baseY: dy, moved: false }
+        node.setPointerCapture?.(event.pointerId)
+      })
+      node.addEventListener('pointermove', (event) => {
+        if (!dragState || dragState.id !== event.pointerId) return
+        const deltaX = event.clientX - dragState.startX
+        const deltaY = event.clientY - dragState.startY
+        if (!dragState.moved && Math.hypot(deltaX, deltaY) > 5) dragState.moved = true
+        if (!dragState.moved) return
+        offset.x = Math.max(-48, Math.min(48, dragState.baseX + deltaX))
+        offset.y = Math.max(-24, Math.min(24, dragState.baseY + deltaY))
+        node.dataset.dx = String(offset.x)
+        node.dataset.dy = String(offset.y)
+        node.style.transform = 'translate3d(' + offset.x + 'px,' + offset.y + 'px,0)'
+      })
+      const finishDrag = (event) => {
+        if (!dragState || dragState.id !== event.pointerId) return
+        dragState = null
+        activeNode = node
+        syncDemoInspector()
+      }
+      node.addEventListener('pointerup', finishDrag)
+      node.addEventListener('pointercancel', finishDrag)
+      node.addEventListener('click', () => {
+        activeNode = node
+        syncDemoInspector()
+      })
+    })
+
+    modelSelect?.addEventListener('change', () => {
+      if (!activeNode) return
+      selectedModels.set(activeNode.dataset.nodeId, modelSelect.value)
+      syncDemoInspector()
+    })
+    demoCanvas.querySelector('[data-demo-reset]')?.addEventListener('click', () => {
+      demoNodes.forEach((node) => {
+        node.dataset.dx = '0'
+        node.dataset.dy = '0'
+        node.style.transform = ''
+      })
+      activeNode = demoNodes[0] || null
+      if (openNomiEl) openNomiEl.hidden = true
+      syncDemoInspector()
+    })
+    demoCanvas.querySelector('[data-demo-generate]')?.addEventListener('click', () => {
+      if (openNomiEl) openNomiEl.hidden = !openNomiEl.hidden
+    })
+    syncDemoInspector()
+  }
+  document.querySelectorAll('dialog').forEach((dialog) => {
+    dialog.querySelector('.dialog-close')?.addEventListener('click', () => dialog.close())
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close() })
+    dialog.addEventListener('close', () => {
+      if (!document.querySelector('dialog[open]')) document.body.classList.remove('modal-open')
+    })
+  })
+
+  const downloadDialog = document.querySelector('#download-dialog')
+  const showDownloadOptions = () => {
+    if (!downloadDialog || typeof downloadDialog.showModal !== 'function') return
+    downloadDialog.showModal()
+    document.body.classList.add('modal-open')
+  }
+  downloadDialog?.querySelectorAll('[data-direct-download]').forEach((link) => link.addEventListener('click', () => {
+    downloadDialog.close()
+  }))
+
+  const resolvePlatformDownload = async () => {
+    const platform = navigator.platform || ''
+    const userAgent = navigator.userAgent || ''
+    let architecture = ''
+    if (navigator.userAgentData?.getHighEntropyValues) {
+      try { architecture = (await navigator.userAgentData.getHighEntropyValues(['architecture'])).architecture || '' } catch {}
+    }
+    return resolveDownloadRequest({ search: location.search, platform, userAgent, architecture })
+  }
+  const applyPlatformDownload = (url) => {
+    if (!url) return
+    document.querySelectorAll('[data-download-nomi]').forEach((link) => {
+      link.href = url
+    })
+  }
+  document.querySelectorAll('[data-download-nomi]').forEach((link) => link.addEventListener('click', async (event) => {
+    event.preventDefault()
+    const request = await resolvePlatformDownload()
+    if (request.url) location.href = request.url
+    else showDownloadOptions()
+  }))
+  void resolvePlatformDownload().then((request) => {
+    applyPlatformDownload(request.url)
+    if (!request.autoDownload) return
+    const cleanUrl = new URL(location.href)
+    for (const key of ['download', 'source', 'platform', 'arch']) cleanUrl.searchParams.delete(key)
+    history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash)
+    if (request.url) location.href = request.url
+    else showDownloadOptions()
+  })
+})()</script>
+</body>
+</html>

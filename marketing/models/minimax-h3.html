@@ -1,0 +1,1023 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MiniMax H3 能做什么、怎么写提示词｜Nomi 模型库</title>
+<meta name="description" content="MiniMax H3 在 Nomi 中的能力与实战指南：768P 到 2K 上下文内重生成、公开评测表现、结构化剧本音画分轨与 12 份参考上限。" />
+<meta name="robots" content="index,follow,max-image-preview:large" />
+<meta name="theme-color" content="#0b0b0c" />
+<link rel="canonical" href="https://nomiaqm.com/models/minimax-h3" />
+<link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/minimax-h3" />
+<link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/minimax-h3" />
+<link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/minimax-h3" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Nomi" />
+<meta property="og:locale" content="zh_CN" />
+<meta property="og:title" content="MiniMax H3 能做什么、怎么写提示词｜Nomi 模型库" />
+<meta property="og:description" content="MiniMax H3 在 Nomi 中的能力与实战指南：768P 到 2K 上下文内重生成、公开评测表现、结构化剧本音画分轨与 12 份参考上限。" />
+<meta property="og:url" content="https://nomiaqm.com/models/minimax-h3" />
+<meta property="og:image" content="https://nomiaqm.com/assets/social-preview-zh.jpg" />
+<meta property="og:image:alt" content="MiniMax H3" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="MiniMax H3 能做什么、怎么写提示词｜Nomi 模型库" />
+<meta name="twitter:description" content="MiniMax H3 在 Nomi 中的能力与实战指南：768P 到 2K 上下文内重生成、公开评测表现、结构化剧本音画分轨与 12 份参考上限。" />
+<meta name="twitter:image" content="https://nomiaqm.com/assets/social-preview-zh.jpg" />
+<meta name="twitter:image:alt" content="MiniMax H3" />
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/models/minimax-h3","url":"https://nomiaqm.com/models/minimax-h3","name":"MiniMax H3 能做什么、怎么写提示词｜Nomi 模型库","description":"MiniMax H3 在 Nomi 中的能力与实战指南：768P 到 2K 上下文内重生成、公开评测表现、结构化剧本音画分轨与 12 份参考上限。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/social-preview-zh.jpg"},"breadcrumb":{"@id":"https://nomiaqm.com/models/minimax-h3#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.0","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/models/minimax-h3#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"模型库","item":"https://nomiaqm.com/models"},{"@type":"ListItem","position":3,"name":"视频模型","item":"https://nomiaqm.com/models#video"},{"@type":"ListItem","position":4,"name":"MiniMax H3","item":"https://nomiaqm.com/models/minimax-h3"}]},{"@type":"TechArticle","@id":"https://nomiaqm.com/models/minimax-h3#article","headline":"MiniMax H3 能做什么、怎么写提示词｜Nomi 模型库","description":"MiniMax 的多模态视频模型，图文声像都能当参考，原生立体声，最高 2K，也叫 Hailuo 3。","inLanguage":"zh-CN","dateModified":"2026-12-12","mainEntityOfPage":{"@id":"https://nomiaqm.com/models/minimax-h3"},"about":{"@type":"Thing","name":"MiniMax H3"},"author":{"@id":"https://nomiaqm.com/#organization"},"citation":["https://www.minimax.io/blog/minimax-h3","https://huggingface.co/MiniMaxAI/MiniMax-H3","https://platform.minimax.io/docs/guides/video-generation","https://docs.kie.ai/market/minimax-h3/text-to-video","https://artificialanalysis.ai/video/leaderboard/text-to-video","https://artificialanalysis.ai/video/leaderboard/image-to-video","https://artificialanalysis.ai/video/leaderboard/video-editing","https://higgsfield.ai/arena/video"]},{"@type":"FAQPage","@id":"https://nomiaqm.com/models/minimax-h3#faq","mainEntity":[{"@type":"Question","name":"Nomi 里的 minimax-h3、minimax-h3-max 和 minimax-h3-regeneration 怎么分工？","acceptedAnswer":{"@type":"Answer","text":"minimax-h3 为旗舰全能版（768P/2K，4–15 秒，APIMart 通道支持原生立体声）；minimax-h3-max 主打高吞吐（480P/768P/1080P，5–15 秒，在 Nomi 中不输出音频）；minimax-h3-regeneration 专门用于把已有的 768P 视频上下文内重生成到 2K。"}},{"@type":"Question","name":"为什么有时候角色会把我的音效描述直接念出来？","acceptedAnswer":{"@type":"Answer","text":"请把角色口播台词放进 \u003cd>[Language] ...\u003c/d> 标签，把拟音写进 overall_soundscape（如果安静可写 N/A），即可把对话和环境声清晰分轨。"}},{"@type":"Question","name":"什么是 MiniMax H3 的 2K 上下文内重生成（In-Context Regeneration）？","acceptedAnswer":{"@type":"Answer","text":"它不像传统超分那样只做像素锐化，而是把 768P 视频连同原提示词和音频上下文重新送入多模态 Transformer 重绘人脸、面料和小字招牌，同时锁死音轨不变。"}},{"@type":"Question","name":"MiniMax H3 支持开源本地部署吗？","acceptedAnswer":{"@type":"Answer","text":"MiniMax 已在 Hugging Face 开源 H3-Base 基础权重，但 H3-Context-IR 与 2K 上下文内重生成能力仍依托托管 API 通道提供。"}}]}]}</script>
+<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=3HMNaimnox%E4%B8%80%E4%B9%88%E4%BA%86%E4%BB%80%E4%BB%B7%E5%81%9A%E5%86%99%E5%88%86%E5%88%B6%E5%8F%B0%E5%90%88%E5%92%8C%E5%93%AA%E5%9C%A8%E5%A4%9A%E5%A4%A7%E5%AD%90%E5%AE%83%E5%AE%B6%E5%B0%91%E5%B7%B2%E5%B8%B8%E6%80%8E%E6%8B%A9%E6%8F%90%E6%95%B0%E6%96%B0%E6%9C%AC%E6%9D%A1%E7%82%B9%E7%89%87%E7%89%88%E7%94%A8%E7%94%B5%E7%9A%84%E7%9F%A5%E7%A4%BA%E8%84%91%E8%A6%81%E8%A7%81%E8%AF%8D%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C%E9%92%B1%E9%97%AE%E9%99%90%E9%A2%98" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=3HMNaimnox%E4%B8%80%E4%B9%88%E4%BA%86%E4%BB%80%E4%BB%B7%E5%81%9A%E5%86%99%E5%88%86%E5%88%B6%E5%8F%B0%E5%90%88%E5%92%8C%E5%93%AA%E5%9C%A8%E5%A4%9A%E5%A4%A7%E5%AD%90%E5%AE%83%E5%AE%B6%E5%B0%91%E5%B7%B2%E5%B8%B8%E6%80%8E%E6%8B%A9%E6%8F%90%E6%95%B0%E6%96%B0%E6%9C%AC%E6%9D%A1%E7%82%B9%E7%89%87%E7%89%88%E7%94%A8%E7%94%B5%E7%9A%84%E7%9F%A5%E7%A4%BA%E8%84%91%E8%A6%81%E8%A7%81%E8%AF%8D%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C%E9%92%B1%E9%97%AE%E9%99%90%E9%A2%98" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
+<style>
+:root {
+  --ground: #0b0b0c;
+  --paper: #141416;
+  --ink: #f2efe8;
+  --ink-2: #b9b4aa;
+  --ink-3: #8e897f;
+  --ink-4: #858076;
+  --line: #24231f;
+  --line-soft: #1e1d1a;
+  --line-strong: #3a3833;
+  --accent: #7db4ff;
+  --accent-soft: rgb(125 180 255 / 0.12);
+  --shadow-node: 0 0 0 1px var(--line);
+  --shadow-window: 0 0 0 1px var(--line), 0 30px 90px rgb(0 0 0 / 0.6);
+  --font-serif: "Noto Serif SC", "Noto Serif SC Fallback", "Songti SC", "STSong", "SimSun", serif;
+  --font-ui: "Inter", "Inter Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius: 10px;
+  --radius-lg: 16px;
+  color-scheme: dark;
+}
+/* 字体换上之前先用本机字顶着：宋体汉字都是一个全角宽；标题里的拉丁字母走 Georgia，按 Noto Serif SC 的字宽与上下沿缩放（本机量过）；Arial 按 Inter 的字宽缩放。换字时不跳行。 */
+@font-face { font-family: "Noto Serif SC Fallback"; src: local("Songti SC Bold"), local("STSongti-SC-Bold"), local("SimSun"), local("Noto Serif CJK SC Bold"); font-weight: 700; size-adjust: 100%; }
+@font-face { font-family: "Noto Serif SC Fallback"; src: local("Georgia Bold"), local("Georgia-Bold"); font-weight: 700; size-adjust: 98.6%; ascent-override: 92%; descent-override: 25.4%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+2010-2027; }
+@font-face { font-family: "Inter Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 105.9%; ascent-override: 91.5%; descent-override: 22.8%; line-gap-override: 0%; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body.modal-open { overflow: hidden; }
+a { color: inherit; }
+a:hover { color: var(--accent); }
+img, video { max-width: 100%; display: block; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: 16px; top: -48px; z-index: 50; background: var(--ink); color: var(--ground); padding: 8px 14px; border-radius: 8px; }
+.skip-link:focus { top: 12px; }
+.wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding-inline: 32px; }
+@media (max-width: 560px) { .wrap { padding-inline: 20px; } }
+
+h1, h2, .wordmark { font-family: var(--font-serif); font-weight: 700; }
+.eyebrow { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--ink-3); text-transform: uppercase; }
+.display { margin: 14px 0 0; letter-spacing: -0.01em; text-wrap: balance; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.display em { font-style: normal; color: var(--accent); }
+.lede { margin: 22px 0 0; font-size: 19px; line-height: 1.7; color: var(--ink-2); max-width: 40em; }
+h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; text-wrap: balance; }
+.body { margin: 16px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.75; max-width: 34em; }
+
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: var(--font-ui); font-weight: 600; font-size: 16px; line-height: 1;
+  padding: 15px 28px; border-radius: 999px; text-decoration: none; cursor: pointer; border: 1px solid transparent;
+  background: none; color: var(--ink);
+  transition: transform 140ms cubic-bezier(.2,.7,.3,1), background-color 140ms, border-color 140ms;
+}
+.button:active { transform: translateY(1px); }
+.button.primary { background: var(--ink); color: var(--ground); }
+.button.primary:hover { background: #ffffff; color: var(--ground); }
+.button.quiet { border-color: var(--line-strong); font-weight: 500; }
+.button.quiet:hover { border-color: var(--ink-3); color: var(--ink); }
+.button.small { padding: 10px 18px; font-size: 15px; }
+
+.site-header .nav { display: flex; align-items: center; gap: 28px; padding-block: 24px; }
+.wordmark { font-size: 22px; line-height: 1; text-decoration: none; color: var(--ink); flex-shrink: 0; }
+.nav-links { display: flex; gap: 28px; font-size: 15px; color: var(--ink-2); margin-left: auto; }
+.nav-links a { text-decoration: none; white-space: nowrap; }
+.nav-links a[aria-current="page"] { color: var(--ink); }
+.nav-actions { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+.locale { font-size: 14px; color: var(--ink-3); text-decoration: none; white-space: nowrap; }
+.menu-toggle { display: none; font-family: var(--font-ui); font-size: 14px; background: none; border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 14px; color: var(--ink); cursor: pointer; }
+/* 英文导航最宽（七项），要 1060px 才放得下；以下收成「菜单」按钮，中英文用同一个断点。 */
+@media (max-width: 1060px) {
+  .menu-toggle { display: inline-flex; }
+  .site-header .nav { position: relative; gap: 12px; padding-block: 16px; }
+  .nav-actions { margin-left: auto; gap: 10px; }
+  .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; flex-direction: column; gap: 0; background: var(--ground); border-bottom: 1px solid var(--line); padding: 8px 20px 16px; }
+  .nav-links.open { display: flex; }
+  .nav-links a { padding: 10px 0; font-size: 16px; }
+}
+@media (max-width: 380px) {
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}
+
+.block { padding-block: 120px; border-top: 1px solid var(--line-soft); }
+@media (max-width: 760px) { .block { padding-block: 72px; } }
+.block-head { max-width: 44rem; }
+
+.download-band { padding-block: 120px; border-top: 1px solid var(--line-soft); }
+@media (max-width: 760px) { .download-band { padding-block: 72px; } }
+.download-band-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
+.download-band h2 { margin: 0; font-size: clamp(28px, 3.2vw, 44px); }
+.download-band p { margin: 10px 0 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.06em; color: var(--ink-3); }
+
+.footer { border-top: 1px solid var(--line-soft); padding-block: 40px 56px; font-size: 14px; color: var(--ink-3); }
+.footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+.footer a { text-decoration: none; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 12px 22px; }
+
+.download-options { display: grid; gap: 8px; margin-top: 14px; }
+.download-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); text-decoration: none; }
+.download-option:hover { border-color: var(--line-strong); color: var(--ink); }
+.download-option strong { display: block; font-size: 15px; }
+.download-option small { display: block; color: var(--ink-3); font-size: 12px; }
+.download-option > span:last-child { color: var(--accent); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.mac-install-guide { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
+.mac-install-guide p, .mac-install-guide ol { margin: 8px 0 0; }
+.mac-install-guide ol { padding-left: 20px; }
+.mac-install-command { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--ground); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.download-fallback { padding-block: 40px; }
+
+dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0; background: var(--ground); color: var(--ink); box-shadow: var(--shadow-window); }
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.dialog-close { background: none; border: 0; font-size: 22px; line-height: 1; cursor: pointer; color: var(--ink-3); padding: 4px 8px; }
+.dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
+.dialog-body > p { margin: 0; color: var(--ink-2); font-size: 14px; }
+
+.lib-hero { padding-block: 44px 12px; }
+.crumbs ol { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; letter-spacing: 0.03em; color: var(--ink-4); }
+.crumbs li + li::before { content: "/"; margin-right: 6px; color: var(--ink-4); }
+.crumbs a { text-decoration: none; color: var(--ink-3); }
+.crumbs a:hover { color: var(--ink); }
+.lib-title { font-size: clamp(34px, 4.4vw, 56px); }
+.group-anchors { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 8px; }
+.group-anchors a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-family: var(--font-ui); font-size: 14px; text-decoration: none; color: var(--ink-2); transition: border-color .16s ease, color .16s ease, background .16s ease; }
+.group-anchors a span { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.group-anchors a:hover { border-color: var(--accent); color: var(--ink); background: var(--bg-soft, #1A1A1D); }
+
+.lib-section { padding-block: 40px; scroll-margin-top: 64px; }
+.section-head { display: flex; align-items: baseline; gap: 12px; }
+.section-head h2 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); }
+.section-head .count { font-family: var(--font-mono, var(--font-ui)); font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.section-note { margin: 10px 0 0; color: var(--ink-3); max-width: 44em; font-size: 15px; }
+.card-grid { margin-top: 26px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 28px 22px; }
+.card-grid.compact { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px 16px; }
+.measure { max-width: 760px; }
+
+/* 节点卡：标题在框外左上，框左右各一个连接点（暗房工作台节点质感）。 */
+.lib-card { display: flex; flex-direction: column; min-width: 0; }
+.lib-card .node-title { margin: 0 0 6px 2px; min-height: 18px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.04em; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-frame { position: relative; flex: 1; display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-node); text-decoration: none; color: inherit; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.card-frame::before, .card-frame::after { content: ""; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--paper); border: 1px solid var(--ink-4); transition: border-color .18s ease, background .18s ease; }
+.card-frame::before { left: -5px; }
+.card-frame::after { right: -5px; }
+a.card-frame:hover { border-color: var(--accent); box-shadow: var(--shadow-node), 0 0 36px rgba(125, 180, 255, 0.12); transform: translateY(-1px); }
+a.card-frame:hover::before, a.card-frame:hover::after { border-color: var(--accent); background: var(--accent); }
+a.card-frame:hover h3 { color: var(--accent); }
+.card-media { aspect-ratio: 16 / 9; max-width: 100%; overflow: hidden; border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; background: var(--line-soft); }
+.card-media img { width: 100%; height: 100%; object-fit: cover; }
+.card-body { flex: 1; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
+.card-body h3 { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.35; }
+html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
+.card-subtitle { margin: 0; font-size: 13px; color: var(--ink-4); }
+.card-text { margin: 0; font-size: 14px; color: var(--ink-3); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chips { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips li { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; line-height: 1.5; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.card-meta { margin: auto 0 0; padding-top: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--ink-4); }
+
+/* 能力参数行（对比页与模型页「详细介绍」共用） */
+.spec-head { margin: 0 0 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.spec-rows { margin: 0; }
+.spec-rows div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.spec-rows div:first-child { border-top: 0; }
+.spec-rows dt { font-size: 14px; color: var(--ink-3); }
+.spec-rows dd { margin: 0; display: flex; flex-wrap: wrap; row-gap: 2px; font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.spec-rows dd span { max-width: 100%; }
+.spec-rows dd span:not(:last-child)::after { content: "·"; margin: 0 7px; color: var(--ink-4); }
+.spec-note { margin: 10px 0 0; font-size: 12px; color: var(--ink-4); line-height: 1.6; }
+.model-cta-note { margin: 14px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+
+/* 正文排版：技能正文与模型页收起的「详细介绍」共用。 */
+.prose-wrap { max-width: 760px; }
+.prose { font-size: 17px; line-height: 1.8; color: var(--ink-2); min-width: 0; }
+.prose h2 { margin: 40px 0 12px; font-size: 26px; line-height: 1.3; color: var(--ink); scroll-margin-top: 80px; }
+.prose h2:first-child { margin-top: 0; }
+.prose h3 { margin: 28px 0 8px; font-size: 19px; color: var(--ink); scroll-margin-top: 80px; }
+.prose h4 { margin: 20px 0 6px; font-size: 17px; color: var(--ink); }
+.prose p, .prose ul, .prose ol { margin: 12px 0 0; }
+.prose ul, .prose ol { padding-left: 1.3em; }
+.prose li + li { margin-top: 6px; }
+.prose strong { color: var(--ink); }
+.prose a { color: var(--accent); }
+.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; }
+.prose pre { margin: 16px 0 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; overflow-x: auto; font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prose pre code { background: none; padding: 0; font-size: inherit; }
+.prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
+.prose th, .prose td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+.prose th { color: var(--ink); font-weight: 700; }
+.prose blockquote { margin: 16px 0 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--accent); color: var(--ink-3); }
+.prose hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
+.prose .prompt-block { margin-top: 12px; }
+.prose pre.prompt-text { margin: 0; padding: 14px 16px 44px; background: var(--ground); border-color: var(--line); max-height: none; font-size: 14px; }
+
+/* 技能页：左侧目录吸顶，右侧正文。 */
+.skill-hero { padding-bottom: 0; }
+.hero-chips { margin-top: 18px; }
+.skill-use { padding-block: 28px 8px; }
+.use-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .use-grid { grid-template-columns: 1fr; } }
+.use-box { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.use-box h2 { margin: 0; font-family: var(--font-ui); font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.use-box p { margin: 6px 0 0; font-size: 15px; color: var(--ink-2); }
+.skill-preview { margin: 24px 0 0; }
+.skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); }
+.skill-preview.compact-preview { max-width: 680px; }
+.skill-preview figcaption { margin-top: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-4); }
+.skill-body { padding-block: 32px; }
+.skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
+.skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+.skill-main { min-width: 0; }
+.skill-main .attribution { margin-top: 36px; }
+.toc { position: sticky; top: 84px; align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
+.toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
+.toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
+.toc li a:hover { color: var(--ink); }
+
+/* 效果、表情预设、合集：一条一块，可复制。 */
+.effect-list { padding-block: 28px; }
+.effect-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; margin-top: 18px; }
+.effect-entry { display: flex; flex-direction: column; min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; scroll-margin-top: 80px; }
+.effect-entry:target { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.effect-media { aspect-ratio: 16 / 9; max-width: 100%; background: var(--line-soft); }
+.effect-media.square { aspect-ratio: 1 / 1; }
+.effect-media img { width: 100%; height: 100%; object-fit: cover; }
+.effect-body { flex: 1; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+.effect-body h3 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.alt-name { margin-left: 6px; font-family: var(--font-ui); font-size: 13px; font-weight: 400; color: var(--ink-4); }
+.effect-summary { margin: 0; font-size: 14px; color: var(--ink-3); }
+.prompt-block { position: relative; margin-top: auto; }
+.prompt-text { margin: 0; padding: 12px 14px 40px; background: var(--ground); border: 1px solid var(--line-soft); border-radius: 8px; font-family: var(--font-mono); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); max-height: 280px; overflow: auto; }
+.slot { background: var(--accent-soft); color: var(--accent); border-radius: 4px; padding: 0 3px; }
+.copy-button { position: absolute; right: 8px; bottom: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); cursor: pointer; }
+.copy-button:hover { border-color: var(--accent); color: var(--ink); }
+.copy-done { display: none; }
+.copy-button[data-copied] .copy-idle { display: none; }
+.copy-button[data-copied] .copy-done { display: inline; color: var(--accent); }
+.effect-open { align-self: flex-start; margin-top: 4px; font-family: var(--font-ui); font-size: 13px; font-weight: 500; color: var(--accent); text-decoration: none; }
+.effect-open:hover { text-decoration: underline; }
+.collection-list { display: grid; gap: 18px; margin-top: 24px; }
+.collection-entry { scroll-margin-top: 80px; }
+.collection-entry h3 { margin: 0 0 8px; font-size: 16px; line-height: 1.4; }
+
+/* 出处与许可证。 */
+.attribution { margin-top: 20px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; font-size: 14px; }
+.attribution dl { margin: 0; display: grid; gap: 6px; }
+.attribution dl div { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: 12px; }
+@media (max-width: 560px) { .attribution dl div { grid-template-columns: 1fr; gap: 0; } }
+.attribution dt { color: var(--ink-4); }
+.attribution dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.attribution a { color: var(--accent); }
+.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
+.license-text { margin-top: 10px; }
+.license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
+.license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
+
+/* 模型库对比横幅与对比页矩阵 */
+.compare-banner { margin-top: 24px; padding: 18px 22px; border: 1px solid rgb(125 180 255 / 0.35); border-radius: var(--radius-lg); background: var(--paper); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
+.compare-banner strong { display: block; font-size: 17px; color: var(--ink); }
+.compare-banner p { margin: 4px 0 0; font-size: 14px; color: var(--ink-2); max-width: 52em; }
+
+.compare-picks { margin-top: 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 960px) { .compare-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .compare-picks { grid-template-columns: 1fr; } }
+.compare-pick { display: flex; flex-direction: column; gap: 8px; padding: 18px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; color: inherit; transition: border-color .16s ease, transform .16s ease; }
+.compare-pick:hover { border-color: var(--accent); transform: translateY(-1px); }
+.compare-pick-tag { margin: 0; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.compare-pick h3 { margin: 0; font-size: 18px; line-height: 1.35; color: var(--ink); }
+.compare-pick p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+.compare-pick-open { margin-top: auto; padding-top: 6px; font-size: 13px; font-weight: 500; color: var(--accent); }
+
+.compare-table-wrap { margin-top: 20px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper); }
+.compare-matrix { width: 100%; min-width: 820px; border-collapse: collapse; text-align: left; font-size: 14px; }
+.compare-matrix th, .compare-matrix td { padding: 14px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: top; line-height: 1.55; }
+.compare-matrix tbody tr:last-child th, .compare-matrix tbody tr:last-child td { border-bottom: 0; }
+.compare-matrix thead th { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); background: var(--ground); }
+.compare-matrix tbody th { font-weight: 600; color: var(--ink); min-width: 150px; }
+.compare-matrix tbody th a { color: var(--accent); text-decoration: none; }
+.compare-matrix tbody th a:hover { text-decoration: underline; }
+.compare-tier { display: block; margin-top: 3px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 400; color: var(--ink-4); }
+.compare-note { margin: 12px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-3); line-height: 1.6; }
+.compare-faq-list { margin-top: 22px; }
+.compare-faq-list .faq-item { border-top: 1px solid var(--line); padding-block: 16px; }
+.compare-faq-list .faq-item:last-child { border-bottom: 1px solid var(--line); }
+.compare-faq-list .faq-item summary { cursor: pointer; font-weight: 600; font-size: 17px; line-height: 1.5; list-style: none; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; color: var(--ink); }
+.compare-faq-list .faq-item summary::-webkit-details-marker { display: none; }
+.compare-faq-list .faq-item summary::after { content: "+"; font-family: var(--font-mono, var(--font-ui)); font-weight: 500; color: var(--accent); flex-shrink: 0; }
+.compare-faq-list .faq-item[open] summary::after { content: "–"; }
+.compare-faq-list .faq-item p { margin: 10px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.75; max-width: 56em; }
+
+/* 模型详情页 v2（方案 A「作品在前」）：与顶栏同宽 1280px，88px 节律 */
+.mp-shell { width: 100%; max-width: 1280px; margin: 0 auto; padding: 8px 32px 0; display: flex; flex-direction: column; gap: 88px; }
+.mp-anchor-alias { position: relative; display: block; height: 0; overflow: hidden; scroll-margin-top: 72px; }
+.mp-top { display: flex; flex-direction: column; gap: 36px; min-width: 0; }
+.mp-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px 48px; align-items: center; }
+.mp-hero.is-band { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: end; }
+.mp-hero.is-text-only { grid-template-columns: minmax(0, 760px); }
+.mp-hero.is-single .mp-hero-copy { grid-column: 1; grid-row: 1; align-self: end; }
+.mp-hero.is-single .mp-hero-aside { grid-column: 1; grid-row: 2; align-self: start; }
+.mp-hero.is-single .mp-works { grid-column: 2; grid-row: 1 / span 2; }
+.mp-hero-copy, .mp-hero-aside { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.mp-hero-topmeta { display: flex; flex-direction: column; gap: 6px; }
+.mp-hero-topmeta .crumbs ol { margin: 0; }
+.mp-maker-line { margin: 0; font-size: 14px; color: var(--ink-3); line-height: 1.5; }
+.mp-h1 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 68px; line-height: 1.05; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.mp-lede { margin: 0; font-size: 20px; color: #d8d3c9; line-height: 1.55; max-width: 28em; }
+.mp-stats { display: flex; gap: 36px; flex-wrap: wrap; }
+.mp-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mp-stat-val { font-size: 26px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.mp-stat-lbl { font-size: 14px; color: var(--ink-3); line-height: 1.4; }
+.mp-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.mp-pill { display: inline-flex; align-items: center; justify-content: center; font-size: 15px; line-height: 1.2; border-radius: 999px; text-decoration: none; white-space: nowrap; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+.mp-pill.is-primary { background: var(--ink); color: var(--ground); font-weight: 600; padding: 12px 22px; border: 1px solid transparent; }
+.mp-pill.is-primary:hover { background: #ffffff; color: var(--ground); }
+.mp-pill.is-quiet { border: 1px solid var(--line-strong); color: var(--ink); font-weight: 500; padding: 11px 20px; background: transparent; }
+.mp-pill.is-quiet:hover { border-color: var(--accent); color: var(--ink); }
+.mp-hero-note { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.55; }
+
+.mp-toc { position: sticky; top: 0; z-index: 12; background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); margin: -48px 0; display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 15px; scrollbar-width: none; }
+.mp-toc::-webkit-scrollbar { display: none; }
+.mp-toc a { flex: 0 0 auto; padding: 6px 14px; border-radius: 999px; text-decoration: none; color: var(--ink-2); background: transparent; line-height: 1.35; transition: background .15s ease, color .15s ease; }
+.mp-toc a:first-child { color: var(--ground); background: var(--ink); font-weight: 500; }
+.mp-toc a:hover { color: var(--ink); }
+.mp-toc a:first-child:hover { color: var(--ground); }
+
+.mp-sec { display: flex; flex-direction: column; gap: 24px; min-width: 0; scroll-margin-top: 68px; }
+.mp-sec-head { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.mp-sec-head h2 { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 34px; line-height: 1.25; scroll-margin-top: 68px; }
+.mp-sec-more { margin-left: auto; font-size: 15px; color: var(--ink-2); text-decoration: none; }
+.mp-sec-more:hover { color: var(--accent); }
+.mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
+
+/* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
+.mp-works { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mp-works > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mp-wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.mp-clip { position: relative; display: block; min-width: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #1b1b1e; cursor: pointer; aspect-ratio: 16 / 9; grid-column: span 2; color: inherit; }
+.mp-clip.is-span-3 { grid-column: span 3; }
+.mp-clip.is-span-2 { grid-column: span 2; }
+.mp-works.is-single .mp-clip { border-radius: 16px; width: 100%; }
+.mp-clip:hover { border-color: var(--line-strong); }
+.mp-clip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mp-clip video { width: 100%; height: 100%; display: block; object-fit: cover; pointer-events: none; }
+.mp-clip-chip { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.3 var(--font-ui); color: var(--ink); background: rgba(11, 11, 12, 0.74); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 10px; }
+.mp-works-foot { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+
+/* 点开：页面内原生 dialog；片子宽不超过源宽 1.25 倍（--mp-clip-w 由脚本按源宽算） */
+body.mp-lock { overflow: hidden; }
+.mp-clip-dialog { position: fixed; padding: 0; margin: auto; width: min(calc(var(--mp-clip-w, 960px) + 300px), calc(100vw - 64px)); max-width: none; max-height: calc(100vh - 64px); border: 1px solid var(--line); border-radius: 16px; background: var(--ground); color: var(--ink); overflow: hidden; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6); }
+.mp-clip-dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.mp-clip-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.mp-clip-stage { display: flex; align-items: center; justify-content: center; min-width: 0; background: #1b1b1e; }
+.mp-clip-stage video { width: 100%; aspect-ratio: var(--mp-clip-ratio, 16 / 9); object-fit: contain; display: block; }
+.mp-clip-info { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 76px 22px 22px; border-left: 1px solid var(--line); }
+.mp-clip-close { position: absolute; right: 14px; top: 14px; }
+.mp-clip-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); cursor: pointer; }
+.mp-clip-btn:hover { border-color: var(--accent); }
+.mp-clip-author { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
+.mp-clip-meta { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.mp-clip-range { margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.mp-clip-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.mp-clip-nav { margin-top: auto; display: flex; align-items: center; gap: 8px; }
+.mp-clip-count { margin-left: 6px; font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+/* 分数和价钱：双尺寸 SVG + 收起的对比表 */
+.mp-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 24px; }
+.mp-chart-card { margin: 0; padding: 22px 24px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.mp-chart-cap { display: flex; flex-direction: column; gap: 2px; }
+.mp-chart-title { font-size: 17px; font-weight: 600; color: var(--ink); line-height: 1.35; }
+.mp-chart-sub { font-size: 14px; color: var(--ink-3); line-height: 1.45; }
+.mp-svg { width: 100%; height: auto; display: block; }
+.c-narrow { display: none; }
+.mp-chart-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.55; }
+
+.mp-details-box { border: 1px solid var(--line); border-radius: 14px; padding: 0 20px; background: transparent; min-width: 0; }
+.mp-details-box > summary { cursor: pointer; padding: 14px 0; font-weight: 600; font-size: 16px; color: var(--ink); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mp-details-box > summary::-webkit-details-marker { display: none; }
+.mp-details-box > summary::after { content: "+"; font-family: var(--font-mono); font-weight: 500; color: var(--ink-3); flex-shrink: 0; }
+.mp-details-box[open] > summary::after { content: "–"; }
+.mp-details-body { padding: 4px 0 20px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.mp-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; }
+.mp-table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.mp-compare-table { min-width: 540px; }
+.mp-table thead tr { background: var(--paper); }
+.mp-table th, .mp-table td { padding: 11px 16px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.mp-table thead th, .mp-table thead td { font-weight: 500; color: var(--ink-3); }
+.mp-table tbody th { font-weight: 500; color: var(--ink); }
+.mp-table tbody tr:last-child th, .mp-table tbody tr:last-child td { border-bottom: 0; }
+.mp-table th.is-cur-head { color: var(--ink); font-weight: 600; background: #111821; box-shadow: inset 0 2px 0 var(--accent); }
+.mp-table td.is-cur { background: #111821; }
+.mp-table td.is-best { color: var(--accent); font-weight: 600; }
+.mp-table thead th a { color: var(--ink-2); }
+.mp-table thead th a:hover { color: var(--accent); }
+
+/* 提示词怎么写 + 多少钱与要注意 */
+.mp-two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 40px; align-items: start; }
+.mp-col-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mp-tips-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.mp-tips-list li { display: flex; flex-direction: column; gap: 3px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.mp-tip-lead { font-weight: 600; color: var(--ink); font-size: 16px; line-height: 1.45; }
+.mp-tip-desc { color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+.mp-tip-desc code, .mp-tip-lead code { font-family: var(--font-mono); font-size: 0.9em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; }
+.mp-prompt-card { padding: 22px 24px; border-radius: 16px; background: var(--paper); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.mp-prompt-title { margin: 0; font-weight: 600; font-size: 16px; color: var(--ink); line-height: 1.45; }
+.mp-prompt-meta { font-weight: 400; font-size: 14px; color: var(--ink-3); }
+.mp-prompt-code { margin: 0; padding: 0; background: transparent; border: 0; border-radius: 0; max-height: none; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; color: #d8d3c9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mp-prompt-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.mp-btn-copy { font: 600 14px var(--font-ui); color: var(--ground); background: var(--ink); border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+.mp-btn-copy:hover { background: #ffffff; }
+.mp-btn-copy .copy-done { display: none; }
+.mp-btn-copy[data-copied] .copy-idle { display: none; }
+.mp-btn-copy[data-copied] .copy-done { display: inline; color: var(--ground); }
+.mp-btn-open { font-size: 14px; font-weight: 500; border: 1px solid var(--line-strong); border-radius: 999px; padding: 7px 15px; text-decoration: none; color: var(--ink); }
+.mp-btn-open:hover { border-color: var(--accent); color: var(--ink); }
+.mp-more-prompts { display: grid; gap: 14px; }
+
+.mp-price-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.mp-price-note { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.55; }
+.mp-price-note a { color: var(--ink-2); }
+.mp-price-note a:hover { color: var(--accent); }
+.mp-caution-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding-top: 56px; }
+.mp-caution-col.is-standalone { padding-top: 0; max-width: 760px; }
+.mp-caution-head { margin: 0; font-weight: 600; font-size: 17px; color: var(--ink); }
+.mp-caution-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: #d8d3c9; font-size: 15px; line-height: 1.65; }
+
+/* 常见问题双列 */
+.mp-faq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 0 40px; }
+.mp-faq-item { border-bottom: 1px solid var(--line); padding: 4px 0 12px; }
+.mp-faq-item summary { cursor: pointer; font-weight: 600; font-size: 16px; padding: 10px 0; color: var(--ink); list-style: none; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.mp-faq-item summary::-webkit-details-marker { display: none; }
+.mp-faq-item summary::after { content: "+"; font-family: var(--font-mono); font-weight: 500; color: var(--ink-3); flex-shrink: 0; }
+.mp-faq-item[open] summary::after { content: "–"; }
+.mp-faq-item p { margin: 4px 0 0; color: #d8d3c9; font-size: 15px; line-height: 1.65; }
+
+/* 页底下载横条 + 一行出处 + 手机底栏 */
+.mp-band { margin-top: 88px; border-top: 1px solid var(--line); background: var(--paper); }
+.mp-band-inner { max-width: 1280px; margin: 0 auto; padding: 56px 32px 36px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 32px; align-items: center; }
+.mp-band-copy { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.mp-band-title { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 32px; line-height: 1.3; color: var(--ink); }
+.mp-band-sub { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
+.mp-band-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-start; }
+.mp-sources-line { max-width: 1280px; margin: 0 auto; padding: 0 32px 32px; font-size: 13px; color: var(--ink-3); line-height: 1.65; overflow-wrap: anywhere; }
+.mp-sources-line a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.mp-sources-line a:hover { color: var(--accent); }
+
+.mp-phonebar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); opacity: 0; pointer-events: none; transform: translateY(100%); transition: opacity .18s ease, transform .18s ease; }
+.mp-phonebar.is-stuck { opacity: 1; pointer-events: auto; transform: translateY(0); }
+.mp-phonebar .mp-phone-dl { flex: 1; text-align: center; background: var(--ink); color: var(--ground); font-weight: 600; font-size: 15px; padding: 11px 14px; border-radius: 999px; text-decoration: none; }
+.mp-phonebar .mp-phone-gh { flex: 0 0 auto; text-align: center; border: 1px solid var(--line-strong); color: var(--ink); font-size: 14px; font-weight: 500; padding: 10px 16px; border-radius: 999px; text-decoration: none; }
+
+@media (max-width: 960px) {
+  .mp-hero, .mp-hero.is-band { grid-template-columns: 1fr; gap: 28px; align-items: start; }
+  .mp-hero.is-single .mp-hero-copy, .mp-hero.is-single .mp-hero-aside, .mp-hero.is-single .mp-works { grid-column: 1; grid-row: auto; }
+  .mp-caution-col { padding-top: 0; }
+}
+@media (max-width: 640px) {
+  .mp-shell { gap: 56px; }
+  .mp-hero.is-single .mp-works { order: -1; }
+  .mp-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .mp-clip, .mp-clip.is-span-2, .mp-clip.is-span-3 { grid-column: auto; }
+  .mp-clip:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .mp-clip-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; border: 0; }
+  .mp-clip-dialog[open] { display: flex; flex-direction: column; }
+  .mp-clip-stage { order: 1; }
+  .mp-clip-info { position: static; order: 2; border-left: 0; padding: 18px 20px 20px; flex: 1; }
+  .mp-clip-close { position: absolute; right: 12px; top: 12px; z-index: 2; }
+  .mp-clip-close .mp-clip-btn { background: rgba(11, 11, 12, 0.72); }
+  .mp-h1 { font-size: 44px; }
+  .mp-lede { font-size: 18px; }
+  .mp-stats { gap: 18px 24px; }
+  .mp-stat-val { font-size: 22px; }
+  .mp-toc { margin: -28px 0; }
+  .mp-sec-head h2 { font-size: 28px; }
+  .mp-chart-card { padding: 18px 16px 14px; }
+  .c-wide { display: none; }
+  .c-narrow { display: block; }
+  .mp-prompt-card { padding: 18px 16px; }
+  .mp-details-box { padding: 0 14px; }
+  .mp-band { margin-top: 56px; }
+  .mp-band-inner { padding-block: 40px 24px; gap: 20px; }
+  .mp-band-title { font-size: 26px; }
+  .mp-sources-line { padding-bottom: 24px; }
+  .mp-phonebar { display: flex; }
+}
+@media (max-width: 560px) {
+  .mp-shell { padding-inline: 20px; }
+  .mp-band-inner { padding-inline: 20px; }
+  .mp-sources-line { padding-inline: 20px; }
+}
+</style>
+</head>
+<body class="page-models">
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="site-header" data-board="topbar.shell">
+  <nav class="nav wrap" aria-label="主导航">
+    <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
+    <div class="nav-links" id="nav-links" data-board="topbar.links">
+      <a href="/features">功能</a>
+      <a href="/models" aria-current="page">模型</a>
+      <a href="/prompts">提示词</a>
+      <a href="/skills">技能</a>
+      <a href="/pricing">价格</a>
+      <a href="/quickstart">上手</a>
+      <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
+    </div>
+    <div class="nav-actions" data-board="topbar.actions">
+      <a class="locale" href="/en/models/minimax-h3" data-locale-choice="en" aria-label="切换到英文">EN</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
+    </div>
+  </nav>
+</header>
+<main id="main">
+<div class="mp-shell">
+<div class="mp-top">
+<section class="mp-hero is-band" data-board="model.hero">
+  <div class="mp-hero-copy" data-board="model.hero-copy">
+    <div class="mp-hero-topmeta">
+      <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#video">视频模型</a></li><li><span aria-current="page">MiniMax H3</span></li></ol></nav>
+      <p class="mp-maker-line">视频 · MiniMax · 2026-07-31</p>
+    </div>
+    <h1 class="mp-h1">MiniMax H3</h1>
+    <p class="mp-lede">图文声像都能当参考，原生立体声，最高 2K，也叫 Hailuo 3。</p>
+  </div>
+  <div class="mp-hero-aside">
+    <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">15 秒</span><span class="mp-stat-lbl">最长一条</span></div><div class="mp-stat"><span class="mp-stat-val">15 份</span><span class="mp-stat-lbl">最多参考素材</span></div><div class="mp-stat"><span class="mp-stat-val">第 5</span><span class="mp-stat-lbl">AA 文生视频榜</span></div></div>
+    <div class="mp-actions" data-board="model.hero-actions">
+      <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
+      <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
+      <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
+    </div>
+    <p class="mp-hero-note">用你自己的 APIMart Key，Nomi 不加价 · 公开预估单价见下方「多少钱」</p>
+  </div>
+  
+</section>
+<section class="mp-works" aria-labelledby="cases" data-board="model.works-wall" data-works-count="6"><h2 id="cases">大家用它做了什么</h2><div class="mp-wall" data-wall><button type="button" class="mp-clip is-span-2" data-clip data-index="0" data-w="1280" data-h="720" data-author="@icreat_ai" data-meta="X · 2026-08-06" data-range="截自原帖 0:02–0:10" data-url="https://x.com/icreat_ai/status/2085297962977227011" data-src="/clips/x-2085297962977227011-2.mp4" data-poster="/clips/x-2085297962977227011-2.webp" aria-label="放大播放：@icreat_ai"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/x-2085297962977227011-2.webp" src="/clips/x-2085297962977227011-2.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">@icreat_ai</span></button><button type="button" class="mp-clip is-span-2" data-clip data-index="1" data-w="1280" data-h="720" data-author="Kingy AI" data-meta="YouTube · 27.2 万播放 · 2026-08-10" data-range="截自原帖 0:13–0:18" data-url="https://www.youtube.com/watch?v=la0iBk8g8_g" data-src="/clips/yt-la0ibk8g8_g-13.mp4" data-poster="/clips/yt-la0ibk8g8_g-13.webp" aria-label="放大播放：Kingy AI"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-la0ibk8g8_g-13.webp" src="/clips/yt-la0ibk8g8_g-13.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Kingy AI</span></button><button type="button" class="mp-clip is-span-2" data-clip data-index="2" data-w="1280" data-h="720" data-author="Kingy AI" data-meta="YouTube · 27.2 万播放 · 2026-08-10" data-range="截自原帖 0:24–0:32" data-url="https://www.youtube.com/watch?v=la0iBk8g8_g" data-src="/clips/yt-la0ibk8g8_g-24.mp4" data-poster="/clips/yt-la0ibk8g8_g-24.webp" aria-label="放大播放：Kingy AI"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-la0ibk8g8_g-24.webp" src="/clips/yt-la0ibk8g8_g-24.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Kingy AI</span></button><button type="button" class="mp-clip is-span-2" data-clip data-index="3" data-w="1280" data-h="720" data-author="Kingy AI" data-meta="YouTube · 27.2 万播放 · 2026-08-10" data-range="截自原帖 0:36–0:44" data-url="https://www.youtube.com/watch?v=la0iBk8g8_g" data-src="/clips/yt-la0ibk8g8_g-36.mp4" data-poster="/clips/yt-la0ibk8g8_g-36.webp" aria-label="放大播放：Kingy AI"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-la0ibk8g8_g-36.webp" src="/clips/yt-la0ibk8g8_g-36.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Kingy AI</span></button><button type="button" class="mp-clip is-span-2" data-clip data-index="4" data-w="1232" data-h="692" data-author="MDMZ" data-meta="YouTube · 33.7 万播放 · 2026-08-08" data-range="截自原帖 0:00–0:08" data-url="https://www.youtube.com/watch?v=d_wEd-fZcdg" data-src="/clips/yt-d_wed-fzcdg-0.mp4" data-poster="/clips/yt-d_wed-fzcdg-0.webp" aria-label="放大播放：MDMZ"><video muted loop playsinline preload="none" width="1232" height="692" poster="/clips/yt-d_wed-fzcdg-0.webp" src="/clips/yt-d_wed-fzcdg-0.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">MDMZ</span></button><button type="button" class="mp-clip is-span-2" data-clip data-index="5" data-w="640" data-h="360" data-author="o清甜" data-meta="B站 · 61.8 万播放 · 2026-08-15" data-range="截自原帖 7:21–7:26" data-url="https://www.bilibili.com/video/BV1kNgT6EEp1" data-src="/clips/bili-bv1kngt6eep1-441.mp4" data-poster="/clips/bili-bv1kngt6eep1-441.webp" aria-label="放大播放：o清甜"><video muted loop playsinline preload="none" width="640" height="360" poster="/clips/bili-bv1kngt6eep1-441.webp" src="/clips/bili-bv1kngt6eep1-441.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">o清甜</span></button></div><p class="mp-works-foot">截自原帖 · 版权归作者</p><dialog class="mp-clip-dialog" id="mp-clip-dialog" data-board="model.work-open" aria-label="大家用它做了什么">
+  <div class="mp-clip-stage"><video loop playsinline muted data-dialog-video></video></div>
+  <div class="mp-clip-info">
+    <div class="mp-clip-close"><button type="button" class="mp-clip-btn" aria-label="关闭" data-close><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="mp-clip-author" data-f="author"></p>
+    <p class="mp-clip-meta" data-f="meta"></p>
+    <p class="mp-clip-range" data-f="range"></p>
+    <div class="mp-clip-actions">
+      <a class="mp-pill is-quiet" data-f="url" href="#" target="_blank" rel="noreferrer">看原帖 ↗</a>
+      <button type="button" class="mp-pill is-quiet" data-sound aria-pressed="false" data-on="开声音" data-off="关声音">开声音</button>
+    </div>
+    <div class="mp-clip-nav"><button type="button" class="mp-clip-btn" aria-label="上一条" data-prev><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="mp-clip-btn" aria-label="下一条" data-next><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><span class="mp-clip-count" data-f="count"></span></div>
+  </div>
+</dialog></section>
+</div>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#scores">分数和价钱</a><a href="#prompts">提示词</a><a href="#price">多少钱</a><a href="#faq">常见问题</a><a href="#details">详细介绍</a></nav>
+<section class="mp-sec" aria-labelledby="scores" data-model-scores-price data-checked="2026-12-12" data-board="model.scores">
+  <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
+  <div class="mp-sec-head">
+    <h2 id="scores">分数和价钱</h2>
+    <a class="mp-sec-more" href="/models/compare#video-matrix">全部视频模型对比 →</a>
+  </div>
+  <div class="mp-charts-grid">
+    <figure class="mp-chart-card" data-benchmark-chart="aa-video-t2v">
+  <figcaption class="mp-chart-cap">
+    <span class="mp-chart-title">AA 文生视频榜 · 前 8</span>
+    <span class="mp-chart-sub">当前模型第 5（共 42 款参评模型）</span>
+  </figcaption>
+  <div class="c-wide"><svg viewBox="0 0 600 297" role="img" aria-labelledby="rk-aa-video-t2v-600" class="mp-svg"><title id="rk-aa-video-t2v-600">AA 文生视频榜分数和 95% 置信区间</title><line x1="162.0" y1="12" x2="162.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="162.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="290.0" y1="12" x2="290.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="290.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1150</text><line x1="418.0" y1="12" x2="418.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="418.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="546.0" y1="12" x2="546.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="546.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1250</text><g data-rank="1" data-elo="1176"><text x="150" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Agnes Video 3.0 P…</text><line x1="325.8" y1="28.0" x2="387.3" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="356.6" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Agnes Video 3.0 Preview 1,176 (1,164–1,188)</title></circle><text x="395.3" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,176</text></g><g data-rank="2" data-elo="1173"><text x="150" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Utopai X</text><line x1="320.7" y1="59.8" x2="377.0" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="348.9" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Utopai X 1,173 (1,162–1,184)</title></circle><text x="385.0" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,173</text></g><g data-rank="3" data-elo="1170"><text x="150" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Wan 3.0</text><line x1="313.0" y1="91.6" x2="369.4" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="341.2" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 1,170 (1,159–1,181)</title></circle><text x="377.4" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,170</text></g><g data-rank="4" data-elo="1170"><text x="150" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Kung Fu Santa Pre…</text><line x1="307.9" y1="123.4" x2="374.5" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="341.2" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Kung Fu Santa Preview 1,170 (1,157–1,183)</title></circle><text x="382.5" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,170</text></g><g data-rank="5" data-elo="1162" data-current-model="true"><text x="150" y="159.2" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">MiniMax H3</text><line x1="292.6" y1="155.2" x2="348.9" y2="155.2" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="320.7" cy="155.2" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3 (768p) 1,162 (1,151–1,173)</title></circle><text x="356.9" y="159.2" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,162</text></g><g data-rank="6" data-elo="1155"><text x="150" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Hyperflow H3</text><line x1="272.1" y1="187.0" x2="333.5" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="302.8" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Hyperflow H3 1,155 (1,143–1,167)</title></circle><text x="341.5" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,155</text></g><g data-rank="7" data-elo="1150"><text x="150" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5</text><line x1="261.8" y1="218.8" x2="318.2" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="290.0" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Dreamina Seedance 2.5 1,150 (1,139–1,161)</title></circle><text x="326.2" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,150</text></g><g data-rank="8" data-elo="1149"><text x="150" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">FLUX 3 Max</text><line x1="256.7" y1="250.6" x2="318.2" y2="250.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="287.4" cy="250.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>FLUX 3 Max 1,149 (1,137–1,161)</title></circle><text x="326.2" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,149</text></g></svg></div>
+  <div class="c-narrow"><svg viewBox="0 0 360 297" role="img" aria-labelledby="rk-aa-video-t2v-360" class="mp-svg"><title id="rk-aa-video-t2v-360">AA 文生视频榜分数和 95% 置信区间</title><line x1="142.0" y1="12" x2="142.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="142.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1100</text><line x1="198.7" y1="12" x2="198.7" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="198.7" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1150</text><line x1="255.3" y1="12" x2="255.3" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="255.3" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1200</text><line x1="312.0" y1="12" x2="312.0" y2="264.6" stroke="#24231f" stroke-width="1"/><text x="312.0" y="284.6" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">1250</text><g data-rank="1" data-elo="1176"><text x="132" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Agnes Video 3.…</text><line x1="214.5" y1="28.0" x2="241.7" y2="28.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="228.1" cy="28.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Agnes Video 3.0 Preview 1,176 (1,164–1,188)</title></circle><text x="249.7" y="32.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,176</text></g><g data-rank="2" data-elo="1173"><text x="132" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Utopai X</text><line x1="212.3" y1="59.8" x2="237.2" y2="59.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="224.7" cy="59.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Utopai X 1,173 (1,162–1,184)</title></circle><text x="245.2" y="63.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,173</text></g><g data-rank="3" data-elo="1170"><text x="132" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Wan 3.0</text><line x1="208.9" y1="91.6" x2="233.8" y2="91.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="221.3" cy="91.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 1,170 (1,159–1,181)</title></circle><text x="241.8" y="95.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,170</text></g><g data-rank="4" data-elo="1170"><text x="132" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Kung Fu Santa …</text><line x1="206.6" y1="123.4" x2="236.1" y2="123.4" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="221.3" cy="123.4" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Kung Fu Santa Preview 1,170 (1,157–1,183)</title></circle><text x="244.1" y="127.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,170</text></g><g data-rank="5" data-elo="1162" data-current-model="true"><text x="132" y="159.2" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="end" font-family="Inter, sans-serif">MiniMax H3</text><line x1="199.8" y1="155.2" x2="224.7" y2="155.2" stroke="#7db4ff" stroke-width="2" stroke-linecap="round"/><circle cx="212.3" cy="155.2" r="6" fill="#7db4ff" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3 (768p) 1,162 (1,151–1,173)</title></circle><text x="232.7" y="159.2" fill="#f2efe8" font-size="13" font-weight="600" text-anchor="start" font-family="Inter, sans-serif">1,162</text></g><g data-rank="6" data-elo="1155"><text x="132" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Hyperflow H3</text><line x1="190.7" y1="187.0" x2="217.9" y2="187.0" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="204.3" cy="187.0" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Hyperflow H3 1,155 (1,143–1,167)</title></circle><text x="225.9" y="191.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,155</text></g><g data-rank="7" data-elo="1150"><text x="132" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5</text><line x1="186.2" y1="218.8" x2="211.1" y2="218.8" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="198.7" cy="218.8" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Dreamina Seedance 2.5 1,150 (1,139–1,161)</title></circle><text x="219.1" y="222.8" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,150</text></g><g data-rank="8" data-elo="1149"><text x="132" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">FLUX 3 Max</text><line x1="183.9" y1="250.6" x2="211.1" y2="250.6" stroke="#6b675f" stroke-width="2" stroke-linecap="round"/><circle cx="197.5" cy="250.6" r="5" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>FLUX 3 Max 1,149 (1,137–1,161)</title></circle><text x="219.1" y="254.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">1,149</text></g></svg></div>
+  <p class="mp-chart-foot">点是分数，横线是 95% 区间 · 10,434 样本 · 读于 2026-12-12</p>
+</figure>
+    <figure class="mp-chart-card" data-price-scatter="aa-video-t2v">
+  <figcaption class="mp-chart-cap">
+    <span class="mp-chart-title">价钱和分数</span>
+    <span class="mp-chart-sub">10 秒 1080P 预估价 · AA 文生视频榜</span>
+  </figcaption>
+  <div class="c-wide"><svg viewBox="0 0 600 300" role="img" aria-labelledby="sc-aa-video-t2v-600" class="mp-svg"><title id="sc-aa-video-t2v-600">10 秒 1080P 预估价钱和盲测分数散点图</title><line x1="52" y1="260.0" x2="576" y2="260.0" stroke="#24231f" stroke-width="1"/><text x="44" y="264.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1100</text><line x1="52" y1="149.0" x2="576" y2="149.0" stroke="#24231f" stroke-width="1"/><text x="44" y="153.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1150</text><line x1="52" y1="38.0" x2="576" y2="38.0" stroke="#24231f" stroke-width="1"/><text x="44" y="42.0" fill="#8e897f" font-size="13" text-anchor="end" font-family="Inter, sans-serif">1200</text><text x="52.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$0</text><text x="139.3" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$1</text><text x="226.7" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$2</text><text x="314.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$3</text><text x="401.3" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$4</text><text x="488.7" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$5</text><text x="576.0" y="280" fill="#8e897f" font-size="13" text-anchor="middle" font-family="Inter, sans-serif">$6</text><text x="62" y="23" fill="#8e897f" font-size="13" font-family="Inter, sans-serif">↖ 又好又便宜</text><g data-scatter-slug="wan-3-0"><circle cx="166.8" cy="104.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 $1.31 · 1,170</title></circle><text x="177.8" y="108.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Wan 3.0 · $1.31</text></g><g data-scatter-slug="seedance-2-5"><circle cx="518.9" cy="149.0" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.5 $5.35 · 1,150</title></circle><text x="507.9" y="153.0" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5 · $5.35</text></g><g data-scatter-slug="minimax-h3-max"><circle cx="163.8" cy="153.4" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3-Max $1.28 · 1,148</title></circle><text x="174.8" y="157.4" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MiniMax H3-Max · $1.28</text></g><g data-scatter-slug="magi-2"><circle cx="121.9" cy="155.7" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAGI-2 $0.80 · 1,147</title></circle><text x="132.9" y="132.7" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MAGI-2 · $0.80</text></g><g data-scatter-slug="seedance-2-0"><circle cx="361.5" cy="186.7" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.0 $3.54 · 1,133</title></circle><text x="372.5" y="190.7" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Seedance 2.0 · $3.54</text></g><g data-scatter-slug="gemini-omni-1-1-flash"><circle cx="167.3" cy="215.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Gemini Omni 1.1 Flash $1.32 · 1,120</title></circle><text x="178.3" y="219.6" fill="#b9b4aa" font-size="13" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Gemini Omni 1.1 Flash · $1.32</text></g></svg></div>
+  <div class="c-narrow"><svg viewBox="0 0 360 280" role="img" aria-labelledby="sc-aa-video-t2v-360" class="mp-svg"><title id="sc-aa-video-t2v-360">10 秒 1080P 预估价钱和盲测分数散点图</title><line x1="52" y1="240.0" x2="336" y2="240.0" stroke="#24231f" stroke-width="1"/><text x="44" y="244.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1100</text><line x1="52" y1="139.0" x2="336" y2="139.0" stroke="#24231f" stroke-width="1"/><text x="44" y="143.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1150</text><line x1="52" y1="38.0" x2="336" y2="38.0" stroke="#24231f" stroke-width="1"/><text x="44" y="42.0" fill="#8e897f" font-size="14" text-anchor="end" font-family="Inter, sans-serif">1200</text><text x="52.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$0</text><text x="99.3" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$1</text><text x="146.7" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$2</text><text x="194.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$3</text><text x="241.3" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$4</text><text x="288.7" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$5</text><text x="336.0" y="260" fill="#8e897f" font-size="14" text-anchor="middle" font-family="Inter, sans-serif">$6</text><text x="62" y="23" fill="#8e897f" font-size="14" font-family="Inter, sans-serif">↖ 又好又便宜</text><g data-scatter-slug="wan-3-0"><circle cx="114.2" cy="98.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Wan 3.0 $1.31 · 1,170</title></circle><text x="125.2" y="102.6" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Wan 3.0 · $1.31</text></g><g data-scatter-slug="seedance-2-5"><circle cx="305.0" cy="139.0" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.5 $5.35 · 1,150</title></circle><text x="294.0" y="143.0" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.5 · $5.35</text></g><g data-scatter-slug="minimax-h3-max"><circle cx="112.6" cy="143.0" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MiniMax H3-Max $1.28 · 1,148</title></circle><text x="123.6" y="160.0" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MiniMax H3-Max · $1.28</text></g><g data-scatter-slug="magi-2"><circle cx="89.9" cy="145.1" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>MAGI-2 $0.80 · 1,147</title></circle><text x="100.9" y="122.1" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">MAGI-2 · $0.80</text></g><g data-scatter-slug="seedance-2-0"><circle cx="219.7" cy="173.3" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Seedance 2.0 $3.54 · 1,133</title></circle><text x="208.7" y="177.3" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="end" font-family="Inter, sans-serif">Seedance 2.0 · $3.54</text></g><g data-scatter-slug="gemini-omni-1-1-flash"><circle cx="114.5" cy="199.6" r="6" fill="#6b675f" stroke="#0b0b0c" stroke-width="2"><title>Gemini Omni 1.1 Flash $1.32 · 1,120</title></circle><text x="125.5" y="203.6" fill="#b9b4aa" font-size="14" font-weight="400" text-anchor="start" font-family="Inter, sans-serif">Gemini Omni 1.1 Flash · $1.32</text></g></svg></div>
+  <p class="mp-chart-foot" data-scores-price-note>只画已核实 1080P 价的模型 · 10 秒 1080P 预估价 · 核对于 2026-12-12</p>
+</figure>
+  </div>
+  <details class="mp-details-box" data-board="model.compare-details">
+    <summary>看对比表：MiniMax H3 · Wan 3.0 · Seedance 2.5</summary>
+    <div class="mp-details-body">
+      <div class="mp-table-wrap">
+        <table class="mp-table mp-compare-table">
+          <thead><tr><td></td><th scope="col" class="is-cur-head">MiniMax H3</th><th scope="col"><a href="/models/wan-3-0">Wan 3.0</a></th><th scope="col"><a href="/models/seedance-2-5">Seedance 2.5</a></th></tr></thead>
+          <tbody><tr><th scope="row">10 秒 · 1080P 预估</th><td class="is-cur">未核实</td><td class="is-best">$1.31</td><td>$5.35</td></tr><tr><th scope="row">AA 文生视频榜</th><td class="is-cur">第 5 · 1,162</td><td class="is-best">第 3 · 1,170</td><td>第 7 · 1,150</td></tr><tr><th scope="row">AA 图生视频榜</th><td class="is-cur">第 8 · 1,135</td><td>第 17 · 1,110</td><td class="is-best">第 3 · 1,156</td></tr><tr><th scope="row">AA 视频编辑榜</th><td class="is-cur">第 6 · 1,149</td><td class="is-best">第 1 · 1,217</td><td>第 3 · 1,169</td></tr><tr><th scope="row">最长一条</th><td class="is-cur">15 秒</td><td class="is-best">30 秒</td><td class="is-best">30 秒</td></tr><tr><th scope="row">最多参考</th><td class="is-cur">15 份</td><td>20 份</td><td class="is-best">50 份</td></tr><tr><th scope="row">最高清晰度</th><td class="is-cur">2K</td><td>1080P</td><td class="is-best">4K</td></tr></tbody>
+        </table>
+      </div>
+      
+    </div>
+  </details>
+</section>
+<section class="mp-sec" aria-labelledby="prompts" data-board="model.prompts">
+  
+  <div class="mp-two-col">
+    <div class="mp-col-stack">
+      <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
+      <ul class="mp-tips-list"><li><span class="mp-tip-lead"><strong>直接用一句话描述参考素材之间的关系</strong>，比如"参照视频 1 的运镜，让图片 2 里的角色对口型唱音频 3"，不用套固定任务模板。</span></li><li><span class="mp-tip-lead"><strong>纯文生视频要指定比例</strong>（不支持自适应），参考模式下比例可以留空走自适应。</span></li><li><span class="mp-tip-lead"><strong>用方括号写运镜指令</strong>，比如 [推镜]、[拉镜]，加在关键描述后面控制镜头运动。</span></li><li><span class="mp-tip-lead">参考素材分三类各有上限</span><span class="mp-tip-desc">参考图最多 9 张、参考视频最多 3 段（每段 2–15 秒，合计不超过 15 秒）、参考音频最多 3 段（合计不超过 15 秒），三类素材总数不超过 12 个。</span></li><li><span class="mp-tip-lead"><strong>拿不准复杂提示词怎么写，可以先过一遍官方的 H3-Context-IR 接口</strong>，把描述扩写成更详细的结构化提示词，再拿去生成视频。</span></li></ul>
+    </div>
+    <div class="mp-col-stack">
+      <div class="mp-prompt-card">
+  <p class="mp-prompt-title">带清晰店招与日语/英语分轨对白的深夜拉面店 <span class="mp-prompt-meta">· 文生视频 · 16:9 · 5 秒 · 2K · APIMart 开启声音</span></p>
+  <pre class="mp-prompt-code prompt-text" id="prompt-minimax-h3-1">integrated_multimodal_description:
+[Shot 1] (00:00.000 - 00:05.000) Live-action, cinematic. A close-up tracking shot inside a bustling Tokyo ramen shop at night. Steam billows from a ceramic bowl. A chef places a soft-boiled egg cut in half onto the noodles. A clean sign on the back wall reads "MIDNIGHT RAMEN" in crisp white English letters. Speaker (S1) leans in and whispers, &lt;d&gt;[English] This is the best spot in the city.&lt;/d&gt;
+
+overall_soundscape: Heavy hiss of boiling broth, bubbling water, faint murmurs of patrons and clinking chopsticks.
+non_diegetic_music: Low-fi ambient jazz instrumental with warm vinyl crackle.</pre>
+  <div class="mp-prompt-actions">
+    <button class="mp-btn-copy" type="button" data-copy="prompt-minimax-h3-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+  </div>
+</div>
+      <details class="mp-details-box">
+  <summary>再看 1 条提示词</summary>
+  <div class="mp-details-body mp-more-prompts">
+    <div class="mp-prompt-card">
+  <p class="mp-prompt-title">首帧跑车海岸加速商业镜头（适配 2K 再生成） <span class="mp-prompt-meta">· 图生视频（首帧）· 16:9 · 6 秒 · 768P → 2K 再生成</span></p>
+  <pre class="mp-prompt-code prompt-text" id="prompt-minimax-h3-2">How the reference pictures align with the target video - Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video.
+
+integrated_multimodal_description:
+[Shot 1] Live-action, commercial style. Starting exactly from the framing and subject in Picture 1, a vintage yellow sports car accelerates smoothly down a sun-drenched coastal highway. The camera tracks steadily alongside the passenger window.
+
+overall_soundscape: Roaring vintage engine, tires humming against asphalt, rushing coastal wind.
+non_diegetic_music: Upbeat driving indie-rock synth bassline.</pre>
+  <div class="mp-prompt-actions">
+    <button class="mp-btn-copy" type="button" data-copy="prompt-minimax-h3-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
+  </div>
+</div>
+  </div>
+</details>
+    </div>
+  </div>
+</section>
+<section class="mp-sec" aria-labelledby="price" data-board="model.price-section">
+  <div class="mp-two-col">
+    <article class="mp-price-col" data-model-price-table data-checked="2026-12-12" data-board="model.price-table">
+  <div class="mp-sec-head"><h2 id="price">多少钱</h2></div>
+  <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">规格</th><th scope="col">每秒</th><th scope="col">10 秒</th><th scope="col">15 秒</th></tr></thead><tbody><tr><th scope="row">768P</th><td>$0.0571</td><td>$0.57</td><td>$0.86</td></tr><tr><th scope="row">2K</th><td>$0.0914</td><td>$0.91</td><td>$1.37</td></tr><tr><th scope="row">768P 参考视频（按源视频时长）</th><td>$0.0571</td><td>$0.57</td><td>$0.86</td></tr><tr><th scope="row">2K 参考视频（按源视频时长）</th><td>$0.0914</td><td>$0.91</td><td>$1.37</td></tr></tbody></table></div>
+  <div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">规格</th><th scope="col">单价（预估）</th></tr></thead><tbody><tr><th scope="row">参考图片（前 5 张免费，之后按张）</th><td>$0.0229 / 张</td></tr></tbody></table></div>
+  <p class="mp-price-note">APIMart 公开价，预估，核对于 2026-12-12。 <a href="/tools/ai-video-cost-calculator">算一整条片子 →</a></p>
+</article>
+    <div class="mp-caution-col" data-board="model.cautions">
+  <p class="mp-caution-head">要注意</p>
+  <ul class="mp-caution-list"><li>单次生成上限为 15 秒（4–15 秒，超长片段请选 Seedance 2.5、Wan 3.0 或 HappyWan）</li><li>Nomi 中原生音频开关仅在 minimax-h3（APIMart 通道）可用；minimax-h3-max 在 Nomi 目录中默认无原生音频</li><li>首尾帧模式与多模态参考不可同次混用；不把对白写进 &lt;d&gt;...&lt;/d&gt; 标签容易导致人物把音效词念出口</li></ul>
+</div>
+  </div>
+</section>
+<section class="mp-sec" aria-labelledby="faq" data-board="model.faq">
+  <div class="mp-sec-head"><h2 id="faq">常见问题</h2></div>
+  <div class="mp-faq-grid"><details class="mp-faq-item"><summary>Nomi 里的 minimax-h3、minimax-h3-max 和 minimax-h3-regeneration 怎么分工？</summary><p>minimax-h3 为旗舰全能版（768P/2K，4–15 秒，APIMart 通道支持原生立体声）；minimax-h3-max 主打高吞吐（480P/768P/1080P，5–15 秒，在 Nomi 中不输出音频）；minimax-h3-regeneration 专门用于把已有的 768P 视频上下文内重生成到 2K。</p></details>
+<details class="mp-faq-item"><summary>为什么有时候角色会把我的音效描述直接念出来？</summary><p>请把角色口播台词放进 &lt;d&gt;[Language] ...&lt;/d&gt; 标签，把拟音写进 overall_soundscape（如果安静可写 N/A），即可把对话和环境声清晰分轨。</p></details>
+<details class="mp-faq-item"><summary>什么是 MiniMax H3 的 2K 上下文内重生成（In-Context Regeneration）？</summary><p>它不像传统超分那样只做像素锐化，而是把 768P 视频连同原提示词和音频上下文重新送入多模态 Transformer 重绘人脸、面料和小字招牌，同时锁死音轨不变。</p></details>
+<details class="mp-faq-item"><summary>MiniMax H3 支持开源本地部署吗？</summary><p>MiniMax 已在 Hugging Face 开源 H3-Base 基础权重，但 H3-Context-IR 与 2K 上下文内重生成能力仍依托托管 API 通道提供。</p></details></div>
+</section>
+<section class="mp-sec" aria-labelledby="details" data-board="model.details">
+  
+  <details class="mp-details-box">
+    <summary><span id="details">详细介绍（完整参数表与使用说明）</span></summary>
+    <div class="mp-details-body">
+      <div>
+        <p class="spec-head">在 Nomi 里能用的能力</p>
+        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生视频</span><span>首帧生视频</span><span>多参考</span><span>首尾帧</span></dd></div><div><dt>参考素材</dt><dd><span>参考图 9</span><span>参考视频 3</span><span>参考音频 3</span></dd></div><div><dt>时长</dt><dd><span>4–15 秒</span></dd></div><div><dt>清晰度</dt><dd><span>768p</span><span>2K</span></dd></div><div><dt>画幅</dt><dd><span>自适应</span><span>16:9</span><span>9:16</span><span>1:1</span><span>4:3</span><span>3:4</span><span>21:9</span></dd></div><div><dt>声音</dt><dd><span>可以同时生成声音</span><span>APIMart</span></dd></div><div><dt>哪几家能接</dt><dd><span>Kie.ai</span><span>APIMart</span><span>MiniMax</span><span>Runway Dev</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+      </div>
+      <div class="prose-wrap">
+        <article class="prose">
+          <div><h3>什么时候优先选它</h3><ul><li>画面里需要清晰店招、产品包装文字与片头标题的商业短片与 2K 成片交付</li><li>按结构化剧本写法严格区分 &lt;d&gt;[Language] 对白&lt;/d&gt;、overall_soundscape 环境音与背景配乐</li><li>结合参考视频运镜、角色图像与参考音频的 4–15 秒复杂多模态迁移镜头</li></ul></div>
+          <h2 id="新在哪">新在哪</h2>
+<p>和 MiniMax 之前的海螺（Hailuo）01、02 系列相比：</p>
+<ul>
+<li><strong>一个模型打通多种任务</strong>：以前做视频要分别用文生视频、图生视频、首尾帧、角色参考、运动参考等好几个专门模型，H3 把这些统一成一个模型，直接用自然语言描述&quot;参考素材和目标画面的关系&quot;就行。</li>
+<li><strong>原生立体声</strong>：生成的视频自带同步立体声，不需要额外的配音步骤。</li>
+<li><strong>原生多镜头</strong>：预训练阶段就包含多镜头数据，天然支持一条视频里有好几个镜头。</li>
+<li><strong>2K 直出</strong>：靠模型自己对低分辨率结果做&quot;上下文内重生成&quot;，而不是外挂一个超分模块，官方说这样能找回小字、细节这类传统超分找不回的内容。</li>
+</ul>
+<h2 id="适合做什么">适合做什么</h2>
+<ul>
+<li>片头字幕、产品官网视频、动态海报这类需要精致收尾的短内容。</li>
+<li>广告和电商场景：官方明确把这两类列为 H3 的目标用例。</li>
+<li>需要把参考视频的运镜、参考图里的角色、参考音频的声音混在一起用的复杂创作。</li>
+</ul>
+<h2 id="提示词要点">提示词要点</h2>
+<ul>
+<li><strong>直接用一句话描述参考素材之间的关系</strong>，比如&quot;参照视频 1 的运镜，让图片 2 里的角色对口型唱音频 3&quot;，不用套固定任务模板。</li>
+<li><strong>纯文生视频要指定比例</strong>（不支持自适应），参考模式下比例可以留空走自适应。</li>
+<li><strong>用方括号写运镜指令</strong>，比如 [推镜]、[拉镜]，加在关键描述后面控制镜头运动。</li>
+<li><strong>参考素材分三类各有上限</strong>：参考图最多 9 张、参考视频最多 3 段（每段 2–15 秒，合计不超过 15 秒）、参考音频最多 3 段（合计不超过 15 秒），三类素材总数不超过 12 个。</li>
+<li><strong>拿不准复杂提示词怎么写，可以先过一遍官方的 H3-Context-IR 接口</strong>，把描述扩写成更详细的结构化提示词，再拿去生成视频。</li>
+<li><strong>提示词最长 7000 字符</strong>，比大多数视频模型的上限宽松，可以写得更具体。</li>
+</ul>
+<pre><code class="language-text">文生视频，16:9，2K，10 秒。
+参照参考视频 1 的希区柯克式变焦运镜，让参考图 2 里的女孩对口型唱参考音频 3 的旋律。
+[推镜] 从远景缓慢推近她的脸部特写，光线从逆光转为顺光。
+背景是老式电影院的舞台，红色幕布，暖黄射灯。
+</code></pre>
+<h2 id="已知限制">已知限制</h2>
+<ul>
+<li>官方在发布时坦言：模型的多模态理解能力还有提升空间。</li>
+<li>官方也提到，当前模型规模还限制了部分能力的发挥，一些场景下的画面细节还能再打磨。</li>
+<li>首尾帧模式和多模态参考模式不能在同一次请求里混用。</li>
+</ul>
+
+        </article>
+      </div>
+    </div>
+  </details>
+</section>
+</div>
+<section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
+  <div class="mp-band-inner">
+    <div class="mp-band-copy">
+      <h2 class="mp-band-title" id="in-nomi-title">在 Nomi 里用 MiniMax H3 做一条片子</h2>
+      <p class="mp-band-sub">下载 → 填 APIMart Key → 在画布里选 MiniMax H3。开源，不收订阅费。</p>
+    </div>
+    <div class="mp-band-actions">
+      <a class="mp-pill is-primary" data-download-nomi href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 macOS 版</a>
+      <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe">下载 Windows 版</a>
+      <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
+    </div>
+  </div>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://www.minimax.io/blog/minimax-h3" target="_blank" rel="noreferrer">MiniMax H3：An Open Model Breaking the Boundaries Between Tasks and Modalities（MiniMax 官方博客，2026-07-31）</a> · <a href="https://huggingface.co/MiniMaxAI/MiniMax-H3" target="_blank" rel="noreferrer">MiniMax H3 开源仓库与技术指标（Hugging Face）</a> · <a href="https://platform.minimax.io/docs/guides/video-generation" target="_blank" rel="noreferrer">Video Generation（MiniMax 官方 API 文档）</a> · <a href="https://docs.kie.ai/market/minimax-h3/text-to-video" target="_blank" rel="noreferrer">MiniMax H3 接口文档（Kie.ai）</a> · <a href="https://artificialanalysis.ai/video/leaderboard/text-to-video" target="_blank" rel="noreferrer">Artificial Analysis Video Text-to-Video 排行榜</a> · <a href="https://artificialanalysis.ai/video/leaderboard/image-to-video" target="_blank" rel="noreferrer">Artificial Analysis Video Image-to-Video 排行榜</a> · <a href="https://artificialanalysis.ai/video/leaderboard/video-editing" target="_blank" rel="noreferrer">Artificial Analysis Video Editing 排行榜</a> · <a href="https://higgsfield.ai/arena/video" target="_blank" rel="noreferrer">Higgsfield Video Arena 排行榜</a> · <a href="https://apimart.ai/zh/model/minimax-h3" target="_blank" rel="noreferrer">APIMart 模型价格页</a> · <a href="https://github.com/SkyNotSilent/awesome-MiniMax-H3-cases" target="_blank" rel="noreferrer">SkyNotSilent/awesome-MiniMax-H3-cases</a> · 各作品原帖。</p>
+</section>
+<div class="mp-phonebar" data-board="model.phonebar">
+  <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>
+  <a class="mp-phone-gh" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
+</div>
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <span class="wordmark">Nomi</span>
+    <nav class="footer-links" aria-label="站内导航">
+      <a href="/features">功能</a>
+      <a href="/models">模型</a>
+      <a href="/prompts">提示词</a>
+      <a href="/skills">技能</a>
+      <a href="/quickstart">上手</a>
+      <a href="/pricing">价格透明</a>
+      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
+      <a href="/changelog">更新日志</a>
+      <a href="/faq">常见问题</a>
+      <a href="/docs">教程</a>
+      <a href="/#community" data-board="topbar.community-in-footer">社区</a>
+    </nav>
+    <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub 源码</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">AGPL-3.0 开源</a>
+    <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
+    <a href="/en/models/minimax-h3" data-locale-choice="en">English</a>
+  </div>
+</footer>
+<dialog id="download-dialog" aria-labelledby="download-title">
+  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
+  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
+  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
+  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
+  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+</section></div>
+</dialog>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
+  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
+  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
+  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
+  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+</section></div></section></noscript>
+<script>(() => {
+  const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}
+  const selectDownload = function selectDownload({ platform = '', userAgent = '', architecture = '' } = {}) {
+  const platformText = `${platform} ${userAgent}`.toLowerCase()
+  const architectureText = String(architecture).toLowerCase()
+
+  if (/\b(?:win32|win64|windows)\b/.test(platformText) && !/arm/.test(architectureText)) return downloadUrls.windowsX64
+  if (!/mac|darwin|iphone|ipad/.test(platformText)) return null
+  if (/arm|aarch64/.test(architectureText) || /arm64/.test(platformText)) return downloadUrls.macArm64
+  if (/x86|x64|intel/.test(architectureText)) return downloadUrls.macX64
+  return null
+}
+  const resolveDownloadRequest = function resolveDownloadRequest({ search = '', platform = '', userAgent = '', architecture = '' } = {}) {
+  const params = new URLSearchParams(search)
+  const requestedPlatform = params.get('platform') || ''
+  const requestedArchitecture = params.get('arch') || ''
+  const hasExplicitTarget = params.has('platform') || params.has('arch')
+  const url = hasExplicitTarget
+    ? selectDownload({ platform: requestedPlatform, architecture: requestedArchitecture })
+    : selectDownload({ platform, userAgent, architecture })
+
+  return {
+    autoDownload: params.get('download') === '1',
+    hasExplicitTarget,
+    url,
+  }
+}
+  const localeKey = 'nomi_locale'
+  document.querySelectorAll('[data-locale-choice]').forEach((link) => {
+    if (location.hash) {
+      const destination = new URL(link.href, location.href)
+      destination.hash = location.hash
+      link.href = destination.pathname + destination.search + destination.hash
+    }
+    link.addEventListener('click', () => {
+      try { localStorage.setItem(localeKey, link.dataset.localeChoice) } catch {}
+    })
+  })
+
+  const menuToggle = document.querySelector('.menu-toggle')
+  const navLinks = document.querySelector('#nav-links')
+  const closeMenu = () => {
+    navLinks?.classList.remove('open')
+    menuToggle?.setAttribute('aria-expanded', 'false')
+  }
+  menuToggle?.addEventListener('click', () => {
+    const open = navLinks?.classList.toggle('open') || false
+    menuToggle.setAttribute('aria-expanded', String(open))
+  })
+  navLinks?.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeMenu))
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && navLinks?.classList.contains('open')) {
+      closeMenu()
+      menuToggle?.focus()
+    }
+  })
+
+  // 库页面的「复制」：复制按钮指向的那块提示词原文；剪贴板被拒时退回「选中它」，让人自己按复制。
+  document.querySelectorAll('[data-copy]').forEach((button) => button.addEventListener('click', async () => {
+    const source = document.getElementById(button.dataset.copy)
+    if (!source) return
+    try {
+      await navigator.clipboard.writeText(source.innerText.trim())
+      button.dataset.copied = 'true'
+      setTimeout(() => { delete button.dataset.copied }, 1600)
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(source)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    }
+  }))
+
+  document.querySelectorAll('dialog').forEach((dialog) => {
+    dialog.querySelector('.dialog-close')?.addEventListener('click', () => dialog.close())
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close() })
+    dialog.addEventListener('close', () => {
+      if (!document.querySelector('dialog[open]')) document.body.classList.remove('modal-open')
+    })
+  })
+
+  const downloadDialog = document.querySelector('#download-dialog')
+  const showDownloadOptions = () => {
+    if (!downloadDialog || typeof downloadDialog.showModal !== 'function') return
+    downloadDialog.showModal()
+    document.body.classList.add('modal-open')
+  }
+  downloadDialog?.querySelectorAll('[data-direct-download]').forEach((link) => link.addEventListener('click', () => {
+    downloadDialog.close()
+  }))
+
+  const resolvePlatformDownload = async () => {
+    const platform = navigator.platform || ''
+    const userAgent = navigator.userAgent || ''
+    let architecture = ''
+    if (navigator.userAgentData?.getHighEntropyValues) {
+      try { architecture = (await navigator.userAgentData.getHighEntropyValues(['architecture'])).architecture || '' } catch {}
+    }
+    return resolveDownloadRequest({ search: location.search, platform, userAgent, architecture })
+  }
+  const applyPlatformDownload = (url) => {
+    if (!url) return
+    document.querySelectorAll('[data-download-nomi]').forEach((link) => {
+      link.href = url
+    })
+  }
+  document.querySelectorAll('[data-download-nomi]').forEach((link) => link.addEventListener('click', async (event) => {
+    event.preventDefault()
+    const request = await resolvePlatformDownload()
+    if (request.url) location.href = request.url
+    else showDownloadOptions()
+  }))
+  void resolvePlatformDownload().then((request) => {
+    applyPlatformDownload(request.url)
+    if (!request.autoDownload) return
+    const cleanUrl = new URL(location.href)
+    for (const key of ['download', 'source', 'platform', 'arch']) cleanUrl.searchParams.delete(key)
+    history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash)
+    if (request.url) location.href = request.url
+    else showDownloadOptions()
+  })
+})()</script>
+<script>(() => {
+  const bar = document.querySelector('.mp-phonebar')
+  const heroActions = document.querySelector('.mp-hero .mp-actions')
+  const band = document.getElementById('in-nomi')
+  if (!bar || !heroActions) return
+  const sync = () => {
+    const pastHero = heroActions.getBoundingClientRect().bottom < 0
+    const atBand = band ? band.getBoundingClientRect().top < window.innerHeight - 24 : false
+    bar.classList.toggle('is-stuck', pastHero && !atBand)
+  }
+  sync()
+  window.addEventListener('scroll', sync, { passive: true })
+  window.addEventListener('resize', sync, { passive: true })
+})()</script>
+<script>(() => {
+  const tiles = [...document.querySelectorAll('[data-clip]')]
+  const dialog = document.getElementById('mp-clip-dialog')
+  if (!tiles.length || !dialog) return
+  const saveData = Boolean(navigator.connection && navigator.connection.saveData)
+  const still = saveData || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const stage = dialog.querySelector('[data-dialog-video]')
+  const field = (name) => dialog.querySelector('[data-f="' + name + '"]')
+  const sound = dialog.querySelector('[data-sound]')
+  const area = new Map()
+  let current = 0
+  const limit = () => (window.innerWidth <= 768 ? 2 : 4)
+  const settle = () => {
+    const winners = new Set()
+    if (!still && !dialog.open) {
+      ;[...area.entries()].filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1]).slice(0, limit()).forEach(([tile]) => winners.add(tile))
+    }
+    tiles.forEach((tile) => {
+      const video = tile.querySelector('video')
+      if (winners.has(tile)) video.play().catch(() => {})
+      else video.pause()
+    })
+  }
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) area.set(entry.target, entry.isIntersecting ? entry.intersectionRect.width * entry.intersectionRect.height : 0)
+    settle()
+  }, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] })
+  const watch = () => tiles.forEach((tile) => { io.unobserve(tile); io.observe(tile) })
+  window.addEventListener('resize', settle, { passive: true })
+  const setMuted = (muted) => {
+    stage.muted = muted
+    sound.setAttribute('aria-pressed', String(!muted))
+    sound.textContent = muted ? sound.dataset.on : sound.dataset.off
+  }
+  const show = (index) => {
+    current = (index + tiles.length) % tiles.length
+    const d = tiles[current].dataset
+    dialog.style.setProperty('--mp-clip-w', Math.round(Number(d.w) * 1.25) + 'px')
+    dialog.style.setProperty('--mp-clip-ratio', d.w + ' / ' + d.h)
+    field('author').textContent = d.author
+    field('meta').textContent = d.meta
+    field('range').textContent = d.range
+    field('url').href = d.url
+    field('count').textContent = (current + 1) + ' / ' + tiles.length
+    stage.poster = d.poster
+    stage.src = d.src
+    setMuted(true)
+    stage.play().catch(() => {})
+  }
+  tiles.forEach((tile, index) => tile.addEventListener('click', () => {
+    tiles.forEach((t) => t.querySelector('video').pause())
+    show(index)
+    document.body.classList.add('mp-lock')
+    dialog.showModal()
+  }))
+  dialog.addEventListener('close', () => {
+    stage.pause()
+    stage.removeAttribute('src')
+    stage.load()
+    document.body.classList.remove('mp-lock')
+    settle()
+  })
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close()
+    else if (event.target.closest('[data-close]')) dialog.close()
+    else if (event.target.closest('[data-prev]')) show(current - 1)
+    else if (event.target.closest('[data-next]')) show(current + 1)
+    else if (event.target.closest('[data-sound]')) setMuted(!stage.muted)
+  })
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') show(current - 1)
+    else if (event.key === 'ArrowRight') show(current + 1)
+  })
+  watch()
+})()</script>
+</body>
+</html>

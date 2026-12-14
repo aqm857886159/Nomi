@@ -1,0 +1,142 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-perf-cross-machine-baseline",
+  "problem_type": "Performance verdict based on measurements with different machine identities",
+  "symptom": "Coordinator #1586: a slower run from another machine was reported as a regression.",
+  "direct_cause": "The report retained its host but judge received only the statistics and read the registered baseline unconditionally.",
+  "class_root": "The shared verdict owner accepted a baseline value without proving that its measurement context matched the current record.",
+  "affected_population": [
+    "Scenario CLI runs and PR evidence reviewed on machines different from the registered baseline."
+  ],
+  "scope_paths": [
+    "scripts/perf-scenarios-lib.mjs",
+    "scripts/perf-scenarios.mjs",
+    "scripts/pr-judgement-lib.mjs",
+    "tests/perf",
+    "tests/ux"
+  ],
+  "entry_points": [
+    "Local scenario report and baseline writer",
+    "PR evidence from a saved run or an older text-only claim",
+    "Standalone canvas comparison of saved reports"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The registry and its existing run report define this project-specific machine string and budget policy.",
+  "invariants": [
+    "Compare relative performance and grant a debt allowance only with a matching nonempty machine identity. Apply absolute budgets independently."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/perf-scenarios-lib.mjs",
+    "tests": [
+      "scripts/check-perf-scenarios.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-20",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/perf-scenarios-lib.mjs",
+      "symbol": "judge"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/perf-scenarios.mjs",
+      "symbol": "judge"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/pr-judgement-lib.mjs",
+      "symbol": "parsePerfEvidence"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/canvas-performance-compare.mjs",
+      "symbol": "samePerfMachine"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "The live runner produces verdicts, the evidence parser replays them, PR judgement consumes the evidence, and the standalone canvas utility compares saved canvas reports. Both comparison formats share the identity check."
+  },
+  "generality_proof": "The CLI and evidence replay use the same judge. Both regression and debt comparisons get their numeric baseline only after machine matching. The standalone canvas comparator uses the same identity predicate before computing relative metrics.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/perf-scenarios-lib.mjs",
+      "symbol": "currentPerfMachine",
+      "responsibility": "Stamp the configuration of the measuring host on scenario reports and raw results in the registry baseline format."
+    },
+    {
+      "path": "scripts/perf-scenarios-lib.mjs",
+      "symbol": "samePerfMachine",
+      "responsibility": "Both comparison entry points require nonempty matching producer identities."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/perf-scenarios.mjs",
+      "entry_point": "judge",
+      "disposition": "enforced",
+      "evidence": "Live result and baseline writes carry the machine which produced the samples."
+    },
+    {
+      "path": "scripts/perf-scenarios-lib.mjs",
+      "entry_point": "verifyAgainstRaw",
+      "disposition": "enforced",
+      "evidence": "Replay reads the recorded machine, independent of the CI host."
+    },
+    {
+      "path": "tests/ux/canvas-performance-compare.mjs",
+      "entry_point": "samePerfMachine",
+      "disposition": "enforced",
+      "evidence": "A cross-machine pair yields no regression or improvement entries. Candidate budget checks still run."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any future run on another host can reach the common comparison, including a run replayed from an old report.",
+    "same_class_scan": [
+      "door-map --read=judge,parsePerfEvidence --roots=scripts found CLI and evidence readers. The three eval scripts use unrelated judge symbols.",
+      "Checked DRIVERS result formats, budgetDebt and REGRESSION_RATIO uses, and the baseline writer.",
+      "Replayed canvas-run-outcome-projection-200x20 on a 16GB M5 against its saved 24GB M5 baseline. The same five samples (median 3.4ms, p95 4.2ms, budget 16ms) gave regression on ccf60f53b and no-same-machine-baseline with the fix."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/perf-scenarios-lib.mjs",
+    "invariant": "Only the matched baseline exposes numbers to relative comparisons.",
+    "failure_mode": "Unmatched or absent identities report no-same-machine-baseline, and an applicable exceeded budget still fails.",
+    "exception_policy": "none",
+    "strategy": "Remove unconditional baseline access from judge and bind each measurement to its producing machine.",
+    "artifacts": [
+      "scripts/perf-scenarios-lib.mjs",
+      "scripts/perf-scenarios.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/check-perf-scenarios.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/check-perf-scenarios.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/perf-scenarios-lib.mjs"
+    ],
+    "rationale": "The old unconditional baseline comparison is replaced within the existing verdict owner."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Node already supplies the CPU, OS, architecture and memory used by the registry.",
+    "exit_criteria": []
+  },
+  "migration": "Historical reports with a top-level machine keep that identity. Text-only claims and records without a machine can establish absolute budget compliance only. Existing baselines remain as measured.",
+  "residual_risks": [
+    "The fingerprint identifies a hardware configuration. Load and thermal state can still vary on matching machines."
+  ]
+}

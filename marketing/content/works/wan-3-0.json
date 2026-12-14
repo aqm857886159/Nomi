@@ -1,0 +1,177 @@
+{
+  "slug": "wan-3-0",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/AtlasCloudAI/awesome-wan-3.0-prompts",
+    "count": null,
+    "license": "NOASSERTION",
+    "name": "AtlasCloudAI/awesome-wan-3.0-prompts"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "通义万相3.0",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Wan 3.0",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Wan 3.0\" AI video showcase OR demo",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome wan 3.0",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1tSh364EYx",
+      "author": "史海听风",
+      "authorIsMaker": false,
+      "readBack": "沉浸式感受清朝御厨制作千层宝塔肉 本片由@RunningHub Wan3.0倾力打造，支持原生30s视频，人物真实感与质感显著升级",
+      "usesModelEvidence": "本片由@RunningHub Wan3.0倾力打造，支持原生30s视频",
+      "publishedAt": "2026-08-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 2361489,
+        "likes": 82873
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1Znaw6EEvB",
+      "author": "暴走白小仙",
+      "authorIsMaker": false,
+      "readBack": "【wan3.0】同福客栈非遗舞蹈教学之跳舞我不行",
+      "usesModelEvidence": "【wan3.0】同福客栈非遗舞蹈教学之跳舞我不行",
+      "publishedAt": "2026-09-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 690009,
+        "likes": 32141
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV14aWd6wEkG",
+      "author": "数眼智能AI",
+      "authorIsMaker": false,
+      "readBack": "AI也开始斗法了！Wan3.0和Seedance2.5，谁的法术更带感？",
+      "usesModelEvidence": "AI也开始斗法了！Wan3.0和Seedance2.5，谁的法术更带感？",
+      "publishedAt": "2026-11-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 198851,
+        "likes": 2704
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=dC5pu8zL2p8",
+      "author": "Alibaba Cloud",
+      "authorIsMaker": true,
+      "readBack": "Wan 3.0 now in Public Beta",
+      "usesModelEvidence": "Wan 3.0 now in Public Beta",
+      "publishedAt": "2026-08-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 98334,
+        "likes": 152
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=dW9597P6nTg",
+      "author": "Alibaba Cloud",
+      "authorIsMaker": true,
+      "readBack": "Simple Input. Smart Creation | Wan3.0",
+      "usesModelEvidence": "Simple Input. Smart Creation | Wan3.0",
+      "publishedAt": "2026-08-23",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 46590,
+        "likes": 92
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=pchMefSPoSg",
+      "author": "Joseph Martin",
+      "authorIsMaker": false,
+      "readBack": "Wan 3.0 ACTUALLY BEAT Seedance 2.5... Full Test",
+      "usesModelEvidence": "Wan 3.0 ACTUALLY BEAT Seedance 2.5... Full Test",
+      "publishedAt": "2026-09-11",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 37719,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Y-bxRDMLdmI",
+      "author": "AI BORDER",
+      "authorIsMaker": false,
+      "readBack": "I Tested Wan 3.0 in WonderClip—It Made a Full 30-Second AI Movie From One Prompt",
+      "usesModelEvidence": "I Tested Wan 3.0 in WonderClip—It Made a Full 30-Second AI Movie",
+      "publishedAt": "2026-08-20",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 26511,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=HJd0Hq-eKoI",
+      "author": "Liqui AI",
+      "authorIsMaker": false,
+      "readBack": "Alibaba Wan 3.0 Is INSANE — Turn PDFs & Websites Into AI Videos!",
+      "usesModelEvidence": "Alibaba Wan 3.0 Is INSANE — Turn PDFs & Websites Into AI Videos!",
+      "publishedAt": "2026-08-31",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 15272,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=w9FxnpfJN94",
+      "author": "Oprelia | Pro Prompts",
+      "authorIsMaker": false,
+      "readBack": "WAN 3.0 Is Almost Too Good to Be True.. (Review)",
+      "usesModelEvidence": "WAN 3.0 Is Almost Too Good to Be True.. (Review)",
+      "publishedAt": "2026-08-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 13254,
+        "likes": 138
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/atlas_cloud_ai/status/2088104360802975858",
+      "author": "Atlas Cloud (@atlas_cloud_ai)",
+      "authorIsMaker": false,
+      "readBack": "Native 30s Wan 3.0 Coming Soon to Atlas Cloud! A full 30 seconds of 2D anime: gradient sky, backlit cloud sea, a cliff jump in deep perspective. 2D tends to make the differences between models easy to spot. One prompt, several models, side by side in your browser — Creator…",
+      "publishedAt": "2026-08-14",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in AtlasCloudAI/awesome-wan-3.0-prompts (wan-3-0 showcase): Native 30s Wan 3.0 Coming Soon to Atlas Cloud! A full 30 seconds of 2D anime: gradient sky, backlit cloud sea, a cliff j",
+      "via": {
+        "name": "AtlasCloudAI/awesome-wan-3.0-prompts",
+        "url": "https://github.com/AtlasCloudAI/awesome-wan-3.0-prompts"
+      }
+    }
+  ]
+}

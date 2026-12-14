@@ -1,0 +1,7 @@
+{
+  "_": "「面板上露出了、这次请求里却没有去处」的存量格（棘轮：只减不增）。键 = 模型@变体/方式/参数；值 = 一句是什么情况。修好一格就删一条；apimartShownEqualsSent.test.ts 两向核对 + 条数上限守着它。",
+  "cells": {
+    "image grok-imagine-2.0-ext/i2i/aspect_ratio": "Grok Imagine 2.0 Ext：档案有改图方式，APIMart 只给这一行发布了文生图（没有改图映射），面板上这一方式整体发不出去",
+    "image grok-imagine-2.0-ext/i2i/output_count": "同上：改图方式的张数"
+  }
+}

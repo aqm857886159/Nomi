@@ -1,0 +1,153 @@
+{
+  "schema_version": 3,
+  "id": "2026-11-29-mcp-capability-input-invalid-details",
+  "problem_type": "mcp-error-projection-omits-rejected-field-details",
+  "symptom": "When an external MCP caller sends invalid tool arguments (e.g. invalid operation on nomi_canvas_edit or invalid scope on nomi_document_read), the returned capability_input_invalid error text claims the rejected field names are in details without printing any rejected field paths or expected values.",
+  "direct_cause": "validateToolArguments in mcpProtocol.ts attached only code='capability_input_invalid' without structured details, while buildToolErrorOutcome in mcpToolErrorResults.ts suppressed raw error.message for codeOnly codes and had no structured rejected-field formatter, and mcpRpcError.ts dropped details across loopback RPC.",
+  "class_root": "Missing shared structured validation-detail contract between MCP input validation producers (schema validator, dispatcher RpcError, surface port errors) and the single MCP error formatting boundary (buildToolErrorOutcome).",
+  "affected_population": [
+    "All external MCP clients calling any Nomi MCP tool with missing, unknown, or invalid-enum arguments in zh-CN or en locales"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpInputValidationDetails.ts",
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/capabilityCore/mcpToolErrorResults.ts",
+    "electron/capabilityCore/rpcError.ts",
+    "electron/capabilityCore/mcpRpcError.ts",
+    "electron/shared/generationFailureCopy.ts"
+  ],
+  "entry_points": [
+    "MCP tools/call schema validation boundary (mcpProtocol.ts -> validateToolArguments -> buildToolErrorOutcome)",
+    "Local RPC error transport and dispatcher input validation (dispatcher.ts -> mcpRpcError.ts -> buildToolErrorOutcome)"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The MCP tool error envelope, capability_input_invalid projection, and bilingual formatting are internal Nomi capabilityCore contracts.",
+  "invariants": [
+    "Every capability_input_invalid error carrying schema validation issues, RpcError details, or field diagnostics renders sanitized, length-bounded rejected field paths and concise reason/expected hints directly in MCP error text for both zh-CN and en.",
+    "No raw stack traces, absolute local paths, or secret-shaped tokens ever leak into rendered MCP error text or structured outcome.details.",
+    "When a capability_input_invalid error carries no structured fields, buildToolErrorOutcome falls back gracefully without falsely claiming rejected fields are listed in details."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpInputValidationDetails.ts",
+    "tests": [
+      "electron/capabilityCore/mcpToolResults.test.ts",
+      "electron/capabilityCore/mcpRpcError.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-29",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "symbol": "extractSchemaValidationDetails"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "buildToolErrorOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "validateToolArguments"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpRpcError.ts",
+      "symbol": "rpcErrorWirePayload"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/rpcError.ts",
+      "symbol": "RpcError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/generationFailureCopy.ts",
+      "symbol": "toolErrorHint"
+    }
+  ],
+  "door_reduction": {
+    "before": 6,
+    "after": 6,
+    "why_not": "Each file owns one distinct stage of the MCP invalid-input pipeline (schema validation, RPC error construction, loopback wire serialization, shared detail extraction, MCP error projection, and bilingual fallback copy) and all error formatting converges on buildToolErrorOutcome + mcpInputValidationDetails."
+  },
+  "generality_proof": "All MCP tool errors pass through buildToolErrorOutcome and all MCP schema rejections pass through validateToolArguments; normalizing and rendering structured validation details in mcpInputValidationDetails.ts guarantees every current and future MCP tool prints sanitized rejected field paths and expected hints without per-tool copy.",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "symbol": "extractSchemaValidationDetails",
+      "responsibility": "Extracts bounded, sanitized rejected field paths, reasons, and schema-derived expected options/closest keys from StandardSchema validation output."
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "buildToolErrorOutcome",
+      "responsibility": "Single MCP error projection boundary rendering sanitized capability_input_invalid field diagnostics in zh-CN and en with graceful fallback."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "entry_point": "validateToolArguments",
+      "disposition": "enforced",
+      "evidence": "Attaches extractSchemaValidationDetails(verdict.issues, schema, args) to every schema-rejected capability_input_invalid error before buildToolErrorOutcome renders it."
+    },
+    {
+      "path": "electron/capabilityCore/mcpRpcError.ts",
+      "entry_point": "rpcErrorWirePayload",
+      "disposition": "enforced",
+      "evidence": "Preserves structured details across loopback RPC wire serialization so GUI-open MCP calls render the same rejected field diagnostics as direct dispatch."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any MCP tool with schema constraints or dispatcher input checks can reject arguments with capability_input_invalid; fixing only one tool or copy string would leave all other tools omitting rejected field details.",
+    "same_class_scan": [
+      "git grep -n capability_input_invalid electron/ src/ tests/",
+      "node scripts/door-map.mjs electron/capabilityCore/mcpToolErrorResults.ts",
+      "Checked mcpProtocol.ts, mcpToolErrorResults.ts, mcpRpcError.ts, dispatcher.ts, and generationFailureCopy.ts"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpToolErrorResults.ts",
+    "invariant": "All MCP tool errors format capability_input_invalid through buildToolErrorOutcome + mcpInputValidationDetails, rendering sanitized rejected fields directly in text.",
+    "failure_mode": "Invalid tool arguments fail closed with isError=true, errorCode='capability_input_invalid', sanitized field diagnostics in text and outcome.details, and zero raw private cause leakage.",
+    "exception_policy": "none",
+    "strategy": "Centralized schema issue extraction (extractSchemaValidationDetails) and error detail normalization/formatting (normalizeInvalidInputDetails + formatInvalidInputLines) in one shared-core module consumed by mcpProtocol.ts and mcpToolErrorResults.ts.",
+    "artifacts": [
+      "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "electron/capabilityCore/mcpProtocol.ts",
+      "electron/capabilityCore/mcpToolErrorResults.ts",
+      "electron/capabilityCore/mcpRpcError.ts",
+      "electron/capabilityCore/rpcError.ts",
+      "electron/shared/generationFailureCopy.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpToolResults.test.ts",
+    "electron/capabilityCore/mcpRpcError.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpToolResults.test.ts",
+    "electron/capabilityCore/mcpRpcError.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "The old copy string and flat details formatter were replaced in place in generationFailureCopy.ts and mcpToolErrorResults.ts with no parallel fallback."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses existing @modelcontextprotocol/server StandardSchema validator and internal shared toolInputIssues helpers; no third-party dependency change required.",
+    "exit_criteria": []
+  },
+  "migration": "No data or caller migration needed; structured outcome.details and error text remain backward-compatible while adding concrete rejected field diagnostics.",
+  "residual_risks": [
+    "Producers that throw bare capability_input_invalid errors without details, fields, or ZodError issues still fall back to the general message until those producers attach structured details."
+  ]
+}

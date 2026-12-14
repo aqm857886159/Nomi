@@ -1,0 +1,334 @@
+{
+  "board": "NodePointer",
+  "approvedOn": "2026-10-23",
+  "stage": "built",
+  "visualReview": "用户 10-23 在 Claude Design 画布「指向元素与付费确认卡 D2 样张」第二版（https://claude.ai/artifact/Y8E9jC8RNrKXVuwxUoWv2f，私有）上选 P1 + Q1（协调转述）；四条连带问题 10-23 由协调与用户定（见 decisions）。",
+  "sourceBoundary": "板源 = 画布 A1–A5 五格（source/A1-anatomy.dc.html … A5-i18n-dark.dc.html 是原样副本，canvas.json 为画布布局，nomi-ds.css 为画布用的 token 抄本）。preview/NodePointer.html 是把五格去掉 <x-dc> 壳拼成的静态页：样式一字未改，每格样式加前缀隔离、图标 id 加前缀，停掉转圈动画（抽取才确定），用户没选的 P3 区块不进预览。画布里的 Q1–Q4 在 SpendCardQ1 板，Q2 / Q3 / Z / 00 不进清单。 10-25 方案一改了缩略图状态（和图标合成正中一个胶囊、不再压角标，所有指向卡片一起变），样子以 SpendCardQ1 板预览的「方案一」区为准；本板 A1–A5 的角标画法到此作废。",
+  "designIntent": "聊天里代表画布节点的通用零件：长得和节点一样、点一下去节点、悬停两边同亮；所有聊天卡共用一个生产组件（付费卡、以后的时间轴改动、任务卡等）。先在设计实验室搭全状态，不接进聊天。",
+  "priorArt": [
+    {
+      "url": "https://en.wikipedia.org/wiki/Brushing_and_linking",
+      "takeaway": "联动高亮（Becker & Cleveland 1987）：同一份数据的两个视图，一边选中，另一边同步高亮。",
+      "decisionImpact": "确认了「悬停指向元素 ↔ 画布节点同亮」；改了：它要求两边同时可见，所以窄屏另走「先露出目标再回到对话」（A4）。"
+    },
+    {
+      "url": "https://www.nngroup.com/articles/ten-usability-heuristics/",
+      "takeaway": "识别优于回忆（Nielsen 十条之六）：把元素、动作做成看得见的，降低记忆负担。",
+      "decisionImpact": "确认了选 P1（认脸）而不是 P2（认名字）、P3（认号）；P2 只作窄屏 / 行内形态。"
+    },
+    {
+      "url": "https://doi.org/10.1145/3290605.3300233",
+      "takeaway": "人机 AI 交互准则（Amershi 等 CHI 2019）G9「支持高效纠错」：改错的路径要短。",
+      "decisionImpact": "确认了「想改就点指向去节点里改」，改的路只有一条；改了：旧 D2 卡里嵌整件生成框的做法作废。"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "text": "指向元素用 P1 镜像小卡，P2 行内标签作 P1 的窄屏 / 行内形态（同一个零件两种密度）；P3 配对号标不做。付费请示卡用 Q1 一张卡一颗「生成」；Q2、Q3 不做。",
+      "source": "用户 10-23 在 D2 样张第二版上选 P1 镜像小卡 + Q1 一张卡一颗「生成」，P2 作 P1 的窄屏 / 行内形态（协调转述）"
+    },
+    {
+      "id": "D2",
+      "text": "悬停双向联动用中性样式（深色细线 + 阴影抬一级；闪一下 = ink 12% 淡光晕），不许蓝色描边；蓝只留在进度点 / 转圈上。",
+      "source": "协调 10-22 对第一版样张的反馈（设计线报告 D-pointer-d2「第二版修订」第 1 条）"
+    },
+    {
+      "id": "D3",
+      "text": "一张脸照真节点组件：标题行 / 镜号、空节点、排队、生成中等待面、失败、结果缩略图；「已删除」「一行摘要」只在指向元素上。",
+      "source": "协调 10-22 反馈（D-pointer-d2「第二版修订」第 2 条）"
+    },
+    {
+      "id": "D4",
+      "text": "「已删除」只认宿主显式给的 removed（删除事件 / 制作脱离记录）；节点不在画布上、或画布还没载入完，指向元素显示中性占位（同一个框，不说已删除、不可点）。实验室有这一格（np-p1-states）。",
+      "source": "协调 10-23 代定（防载入 / 撤销瞬间误报已删除），事后报用户"
+    },
+    {
+      "id": "D5",
+      "text": "组指向超过 3 个：露 3 格，第 3 格（标题行仍是那一镜）的画面位置盖「还有 N 个」，N = 总数 − 3；4 个也折。P2 句中标签是 3 个 +「+N」。",
+      "source": "协调 10-23 定（I-d2 第②步 plan D-b：板文字「露 3 个 + 还有 N 个」与板图第 3 格的画法按板图读）"
+    }
+  ],
+  "elements": [
+    {
+      "id": "pointer.p1",
+      "label": "P1 镜像小卡外壳：标题行在框外、缩略图同节点比例、下面一行只读摘要；整张是一个按钮（点 = 去节点）",
+      "change": "new",
+      "states": [
+        "hover",
+        "selected",
+        "disabled",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "note": "按钮可读名 = 镜号 + 名字 + 状态；Tab 可达、Enter / Space 定位。 生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。",
+      "assertions": ["board:NodePointer/pointer.p1"]
+    },
+    {
+      "id": "pointer.label",
+      "label": "镜号角标 + 名字（照 BaseGenerationNode 的 NodeShotLabel；改名两边一起变）",
+      "change": "new",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "note": "英文「Shot 01」更宽，名字截断，全名靠悬停提示（A5）。 生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。",
+      "assertions": ["board:NodePointer/pointer.label"]
+    },
+    {
+      "id": "pointer.summary",
+      "label": "一行只读摘要：读节点的模型 · 比例 · 时长（竖版必须带比例）；节点上没有这一行",
+      "change": "new",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:NodePointer/pointer.summary"],
+      "note": "生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。"
+    },
+    {
+      "id": "pointer.state.waiting",
+      "label": "等你确认：纸白底 + 中间圆托种类图标（不印重复的「等你确认」角标）",
+      "change": "new",
+      "states": [
+        "empty",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:NodePointer/pointer.state.waiting"],
+      "note": "出处：本画布 canvas.json 的 thumb 注记；组格不再印「等你确认」。"
+    },
+    {
+      "id": "pointer.state.queued",
+      "label": "排队中：中间状态胶囊带钟和文字",
+      "change": "new",
+      "states": [
+        "loading",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:NodePointer/pointer.state.queued"],
+      "note": "出处：本画布 canvas.json 的 thumb 注记。"
+    },
+    {
+      "id": "pointer.state.generating",
+      "label": "生成中：等待面 + 中间状态胶囊「生成中」",
+      "change": "new",
+      "states": [
+        "loading",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:NodePointer/pointer.state.generating"],
+      "note": "出处：本画布 canvas.json 的 thumb 注记。 现状：生成中的状态条在左下角（NodePointer.tsx statusBar），还没合进正中胶囊。"
+    },
+    {
+      "id": "pointer.state.done",
+      "label": "完成：只剩结果缩略图，没有「已完成」胶囊，列表行行尾也不打勾",
+      "change": "new",
+      "states": [
+        "selected",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:NodePointer/pointer.state.done"],
+      "note": "生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。 2026-11-16：原标签里「P2 行尾 ✓」被 SpendAskSplit/chat.rows 取代（用户定「去掉，照新样张」），不再当合同。",
+      "userDecision": {
+        "quote": "去掉，照新样张",
+        "date": "2026-11-16"
+      }
+    },
+    {
+      "id": "pointer.state.failed",
+      "label": "失败：中间红色状态胶囊带警示图标和原因",
+      "change": "new",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:NodePointer/pointer.state.failed"],
+      "note": "出处：本画布 canvas.json 的 thumb 注记。 现状：失败的状态条在左下角（NodePointer.tsx statusBar），正中另有警示圆托；方案一只留正中一个胶囊。"
+    },
+    {
+      "id": "pointer.deleted",
+      "label": "已删除（只在指向元素上）：名字划线 + 空圆托 + 「已删除」+「画布上已没有这个节点」，不可点",
+      "change": "new",
+      "states": [
+        "disabled",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "note": "读屏念出「已删除」；节点删除由显式事件驱动，不靠「找不到就猜」。 生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。",
+      "assertions": ["board:NodePointer/pointer.deleted"]
+    },
+    {
+      "id": "pointer.vertical",
+      "label": "竖版 9:16：缩略图槽固定高度，竖版按真比例居中、不裁不拉伸；单个竖版时摘要两行带「9:16」",
+      "change": "new",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:NodePointer/pointer.vertical"],
+      "note": "生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。"
+    },
+    {
+      "id": "pointer.group",
+      "label": "组指向：一次说多个镜头（一行三格；混合状态各自显示）",
+      "change": "new",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:NodePointer/pointer.group"],
+      "note": "生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。"
+    },
+    {
+      "id": "pointer.group.more",
+      "label": "组指向超过 3 个：露 3 个 +「还有 N 个」（P2 是「+N」），点它展开成全部",
+      "change": "new",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:NodePointer/pointer.group.more"],
+      "note": "生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。"
+    },
+    {
+      "id": "pointer.hover-link",
+      "label": "悬停联动（聊天一侧）：当前项 ink-05 淡底 / 深色细线，边线不用蓝；组指向下方一行显示被悬停那一镜的摘要",
+      "change": "new",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "note": "硬要求：全组件不许出现 accent / 蓝色描边。 生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。",
+      "assertions": ["board:NodePointer/pointer.hover-link"]
+    },
+    {
+      "id": "canvas.node.highlight",
+      "label": "画布节点被外部高亮：悬停 = 深色细线 + 阴影抬一级；点击定位后「闪一下」= ink 12% 淡光晕（只是节点的一个瞬时状态，不新增元素、不改节点的脸）",
+      "change": "restyle",
+      "states": [
+        "hover",
+        "selected",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "note": "对画布节点唯一的改动；点击定位复用 #1277 的对焦（缩放封顶 100%，节点 + 生成框都在可见区）。 生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。",
+      "assertions": ["board:NodePointer/canvas.node.highlight"]
+    },
+    {
+      "id": "pointer.located",
+      "label": "「已定位」中性状态胶囊：点过的那一项，图标与文字合在缩略图中央；回到对话后仍标着",
+      "change": "new",
+      "states": [
+        "selected",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:NodePointer/pointer.located"],
+      "note": "出处：本画布 canvas.json 的 thumb 注记；从左上角移到中间并和图标合成一个。"
+    },
+    {
+      "id": "pointer.narrow.collapse",
+      "label": "窄窗口点指向：对话收成右下小球，画布露出并闪一下目标（外壳已有的小球形态）",
+      "change": "new",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:NodePointer/pointer.narrow.collapse"],
+      "note": "生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer。第③步起真 App 里也有：付费卡上的指向元素点了走 revealNodeFromChat，浮窗盖住画布大半时先收成小球（真 App 走查 tests/ux/agent-spend-card-narrow.walk.mjs，最小窗 1100×720）。 2026-11-22 起机器让开时收起面板、入口在顶栏（NomiEntryTopbar 板），不再收成右下小球。"
+    },
+    {
+      "id": "pointer.narrow.back",
+      "label": "窄窗口底部「回到对话」（P2 形态带着那一枚标签「镜 02 · 回到对话」）；点了对话原样回来",
+      "change": "new",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "note": "键盘：Esc 也回到对话。 生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer。第③步起真画布上挂 NodePointerReturnDock（生成页画布那一格底部正中、压在加节点条上面；P1 宿主用不带标签的那一颗），真 App 走查 tests/ux/agent-spend-card-narrow.walk.mjs（Esc / 点它都回原浮窗，焦点落回那一项）。",
+      "assertions": ["board:NodePointer/pointer.narrow.back"]
+    },
+    {
+      "id": "pointer.p2.row",
+      "label": "P2 行内形态 · 列表行：小缩略图 + 标题行 + 第二行小字（摘要，或在路上时的状态）；行尾没有状态图标",
+      "change": "new",
+      "states": [
+        "hover",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "note": "P2 是 P1 的窄屏 / 行内密度，同一个零件，不是第二套实现。 生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。 2026-11-16 用户定「去掉，照新样张」：原标签里「行尾状态图标（✓ / 转圈 / 钟 / ⚠ / 已删除）」那一句被 SpendAskSplit/chat.rows 取代，不再当合同；状态由缩略图和标题下那行小字说（生成中 / 排队中 / 已停 / 失败原因 / 已删除），做完的行没有勾。行尾只剩点过之后的「已定位」。",
+      "assertions": ["board:NodePointer/pointer.p2.row"],
+      "userDecision": {
+        "quote": "去掉，照新样张",
+        "date": "2026-11-16"
+      }
+    },
+    {
+      "id": "pointer.p2.chip",
+      "label": "P2 行内形态 · 句中小标签：圆缩略图 + 镜号 + 名字，可嵌进 Agent 的一句话里自然折行",
+      "change": "new",
+      "states": [
+        "hover",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:NodePointer/pointer.p2.chip"],
+      "note": "生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。"
+    }
+  ]
+}

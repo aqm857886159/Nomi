@@ -1,0 +1,30 @@
+{
+  "id": "PAID-CARD-REF-04-landing-slot",
+  "since": "2026-10-07",
+  "source": "付费卡验收第 26 行（#947 走查，2026-10-02）",
+  "category": "reference-integrity",
+  "problem": "在卡上带参考图生成之后，画布节点的参考槽是空的，只剩提示词里的 @ 芯片",
+  "existingInvariants": [],
+  "ironLaws": [
+    "⑫"
+  ],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "fixedInPr": 1336,
+  "evidence": [
+    "2026-10-24 修在落地线（D2 第③步）：落地报文带上宿主解析出的参考地址（electron/productionRun/multiShotCanvasLanding.ts 的 references），渲染层首次落地 / Agent 改稿经 landedShotIntent.placeLandedReferences → planReferenceProjection 摆上节点（画布上已有的图连真边）；类级检查 electron/parity/draftNodeSendParity.test.ts：每个带参考的方式，参考都在节点上、都在节点发出的请求体里。合入后补 fixedInPr / 根因合同再结账",
+    "复现：electron/capabilityCore/agentPanelSpendReferences.e2e.test.ts 那条链上，确认之后落地报文这一镜不带参考",
+    "2026-12-13 origin/main (f6068df88) 结账复核：PR #1336（1541e6d7f、d1b66a8bd）已合入，electron/parity/draftNodeSendParity.test.ts（320/320）实跑全绿"
+  ],
+  "completionCommits": [
+    "1541e6d7f",
+    "d1b66a8bd"
+  ],
+  "rootCauseContract": "docs/fixes/2026-10-24-spend-card-one-engine.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/parity/draftNodeSendParity.test.ts"
+  }
+}

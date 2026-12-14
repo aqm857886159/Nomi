@@ -1,0 +1,116 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('./assetEvents', () => ({ broadcastAssetImportProgress: vi.fn(async () => {}) }))
+
+import { broadcastAssetImportProgress } from './assetEvents'
+import { copyFileWithProgress, createAssetImportProgressReporter } from './assetImportProgress'
+
+const workdirs: string[] = []
+function workdir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-import-progress-'))
+  workdirs.push(dir)
+  return dir
+}
+afterEach(() => {
+  for (const dir of workdirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
+  vi.mocked(broadcastAssetImportProgress).mockClear()
+})
+
+describe('拷贝流上报的字节就是渐显的进度', () => {
+  it('字节单调递增、最后一条正好是总字节，拷出来的内容逐字相同', async () => {
+    const dir = workdir()
+    const source = path.join(dir, 'source.bin')
+    const target = path.join(dir, 'target.bin')
+    const bytes = Buffer.alloc(512 * 1024, 7)
+    fs.writeFileSync(source, bytes)
+    const seen: number[] = []
+    await copyFileWithProgress(source, target, (copied, total) => {
+      expect(total).toBe(bytes.byteLength)
+      seen.push(copied)
+    })
+    expect(seen.length).toBeGreaterThan(1)
+    expect([...seen].sort((a, b) => a - b)).toEqual(seen)
+    expect(seen.at(-1)).toBe(bytes.byteLength)
+    expect(fs.readFileSync(target).equals(bytes)).toBe(true)
+  })
+
+  it('没有 onProgress 的调用方不绕流，拷贝行为不变', async () => {
+    const dir = workdir()
+    const source = path.join(dir, 'source.bin')
+    const target = path.join(dir, 'target.bin')
+    fs.writeFileSync(source, 'plain')
+    await copyFileWithProgress(source, target)
+    expect(fs.readFileSync(target, 'utf8')).toBe('plain')
+  })
+})
+
+describe('进度上报器', () => {
+  it('拷贝还没开始就先广播一次 0 + 预览 URL，让节点立刻有一帧可显', () => {
+    const reporter = createAssetImportProgressReporter({ projectId: 'p1', nodeId: 'n1', totalBytes: 1_000, previewUrl: 'nomi-local://p1/x.preview.jpg' })
+    reporter.announce()
+    expect(broadcastAssetImportProgress).toHaveBeenCalledWith({
+      projectId: 'p1', nodeId: 'n1', copiedBytes: 0, totalBytes: 1_000, phase: 'preparing', previewUrl: 'nomi-local://p1/x.preview.jpg',
+    })
+  })
+
+  // W-08：拷完之后还有哈希/落库/认领预览，1.3 GB 真素材上实测约 5 秒。
+  // 那一段此前显示「100%」，和卡死长得一模一样——现在它有自己的阶段。
+  it('字节搬完之后还有一段收尾，它有自己的阶段而不是停在 100%', () => {
+    const reporter = createAssetImportProgressReporter({ projectId: 'p1', nodeId: 'n1', totalBytes: 1_000 })
+    reporter.announce()
+    reporter.report(1_000, 1_000)
+    reporter.finalize()
+    const payloads = vi.mocked(broadcastAssetImportProgress).mock.calls.map(([payload]) => payload)
+    expect(payloads[0]?.phase).toBe('preparing')
+    expect(payloads.some((payload) => payload.phase === 'copying')).toBe(true)
+    const last = payloads.at(-1)
+    expect(last?.phase).toBe('finalizing')
+    // 收尾不把比例往回拨：马赛克已经长满了，退回去等于告诉用户「刚才那些白干了」。
+    expect(last?.copiedBytes).toBe(1_000)
+  })
+
+  it('转换格式阶段用转码比例投影到同一条 localization 事件', () => {
+    const reporter = createAssetImportProgressReporter({ projectId: 'p1', nodeId: 'n-convert', totalBytes: 1_000 })
+    reporter.announce()
+    reporter.convert(0.35)
+    reporter.convert(0.8)
+    const payloads = vi.mocked(broadcastAssetImportProgress).mock.calls.map(([payload]) => payload)
+    expect(payloads.at(-2)).toMatchObject({ phase: 'converting', copiedBytes: 350, totalBytes: 1_000 })
+    expect(payloads.at(-1)).toMatchObject({ phase: 'converting', copiedBytes: 800, totalBytes: 1_000 })
+  })
+
+  it('中途按节流丢掉密集事件，但 100% 那条无条件送达', () => {
+    const reporter = createAssetImportProgressReporter({ projectId: 'p1', nodeId: 'n1', totalBytes: 1_000 })
+    reporter.announce()
+    for (let copied = 1; copied < 1_000; copied += 1) reporter.report(copied, 1_000)
+    reporter.report(1_000, 1_000)
+    const calls = vi.mocked(broadcastAssetImportProgress).mock.calls.map(([payload]) => payload.copiedBytes)
+    expect(calls.length).toBeLessThan(10)
+    expect(calls.at(-1)).toBe(1_000)
+  })
+
+  it('视频先转码再拷贝时，标签仍然报**用户选的那个文件**的大小，不跳成中间件的大小', () => {
+    // 325.7 MB 的源 → 归一化出 68.1 MB 的可播 MP4 → 拷的是后者。
+    const reporter = createAssetImportProgressReporter({ projectId: 'p1', nodeId: 'n1', totalBytes: 341_510_929 })
+    reporter.announce()
+    reporter.report(71_400_000, 71_400_000)
+    const payloads = vi.mocked(broadcastAssetImportProgress).mock.calls.map(([payload]) => payload)
+    expect(payloads.every((payload) => payload.totalBytes === 341_510_929)).toBe(true)
+    expect(payloads.at(-1)?.copiedBytes).toBe(341_510_929)
+  })
+
+  it('预览迟到时补发的那条不把比例往回拨', () => {
+    const reporter = createAssetImportProgressReporter({ projectId: 'p1', nodeId: 'n1', totalBytes: 1_000 })
+    reporter.announce()
+    reporter.report(1_000, 1_000)
+    reporter.setPreviewUrl('nomi-local://p1/late.preview.jpg')
+    const last = vi.mocked(broadcastAssetImportProgress).mock.calls.at(-1)?.[0]
+    expect(last?.copiedBytes).toBe(1_000)
+    expect(last?.previewUrl).toBe('nomi-local://p1/late.preview.jpg')
+    reporter.finalize()
+    expect(vi.mocked(broadcastAssetImportProgress).mock.calls.at(-1)?.[0]).not.toHaveProperty('previewUrl')
+  })
+})

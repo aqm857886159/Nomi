@@ -1,0 +1,740 @@
+{
+  "board": "SpendCardQ1",
+  "approvedOn": "2026-10-23",
+  "stage": "built",
+  "visualReview": "用户 10-23 在 Claude Design 画布「指向元素与付费确认卡 D2 样张」第二版（https://claude.ai/artifact/Y8E9jC8RNrKXVuwxUoWv2f，私有）上选 P1 + Q1（协调转述）；四条连带问题 10-23 由协调与用户定（见 decisions）。 10-25 用户在 Claude Design 画布「付费卡 · 数量放哪」上选方案一（原话「付费卡的新设计没啥问题 就方案1就行」），同一张画布上「两个方案都做的」和「缩略图」两张注记一并生效；协调 10-25 按这张画布的全部方案一帧重出本清单。",
+  "sourceBoundary": "板源 = 画布 Q1-states、Q1-flow 两格 + Q4 的 Q1 行（source/ 下原样副本）。preview/SpendCardQ1.html 是去壳拼页（规则同 NodePointer 板），Q4 里 Q2 / Q3 两行不进预览。样张上的价格、型号、时长是占位示例，不是真实报价。卡里的指向元素复用 NodePointer 板的组件，这里只认领「卡里怎么摆」。 10-25 方案一：画布帧原样副本是 source/P1-*.dc.html（中英、明暗、宽窄、进行中 / 失败 / 一张不剩），部件是 source/P1-SpendCardQ1.dc.html；preview 里「方案一」区由协调用这个部件按各帧参数原样渲染（不是手抄）。Q1 / Q4 两区是 10-23 原样副本，与方案一不一致处以「方案一」区为准：页脚数量、标题旁小字、缩略图角上的小标、悬停换镜头名、失败时那一行小字。",
+  "designIntent": "内嵌 Agent 的付费请示卡只问一件事：花不花。卡 = 指向元素 + 一句话 + 「生成」；想改点指向去节点里改；确认只按节点当前参数花钱。功能全表 43 行见 functionCensus 与 docs/plan/2026-10-23-d2-pointer-spend-card.md §二。",
+  "priorArt": [
+    {
+      "url": "https://en.wikipedia.org/wiki/Brushing_and_linking",
+      "takeaway": "联动高亮（Becker & Cleveland 1987）：同一份数据的两个视图，一边选中，另一边同步高亮。",
+      "decisionImpact": "确认了「悬停指向元素 ↔ 画布节点同亮」；改了：它要求两边同时可见，所以窄屏另走「先露出目标再回到对话」（A4）。"
+    },
+    {
+      "url": "https://www.nngroup.com/articles/ten-usability-heuristics/",
+      "takeaway": "识别优于回忆（Nielsen 十条之六）：把元素、动作做成看得见的，降低记忆负担。",
+      "decisionImpact": "确认了选 P1（认脸）而不是 P2（认名字）、P3（认号）；P2 只作窄屏 / 行内形态。"
+    },
+    {
+      "url": "https://doi.org/10.1145/3290605.3300233",
+      "takeaway": "人机 AI 交互准则（Amershi 等 CHI 2019）G9「支持高效纠错」：改错的路径要短。",
+      "decisionImpact": "确认了「想改就点指向去节点里改」，改的路只有一条；改了：旧 D2 卡里嵌整件生成框的做法作废。"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "text": "指向元素用 P1 镜像小卡，P2 行内标签作 P1 的窄屏 / 行内形态（同一个零件两种密度）；P3 配对号标不做。付费请示卡用 Q1 一张卡一颗「生成」；Q2、Q3 不做。",
+      "source": "用户 10-23 在 D2 样张第二版上选 P1 镜像小卡 + Q1 一张卡一颗「生成」，P2 作 P1 的窄屏 / 行内形态（协调转述）"
+    },
+    {
+      "id": "D4",
+      "text": "「去掉这段」：多段卡里每个指向元素悬停 / 聚焦露一颗小「不生成 ×」，可撤回（对样张的已批差异）。",
+      "source": "协调 10-23 转述用户「按推荐」：Q1 选 A——多段卡里每个指向元素悬停 / 聚焦时露一颗小「不生成 ×」，点了 N 跟着减，节点显示「已去掉，不生成」；可以撤回（再点一次恢复）"
+    },
+    {
+      "id": "D5",
+      "text": "钱：照 10-08「界面不谈钱」，合计行只写「N 段」，样张上的 ¥ 是占位；逐镜价格不同时折叠明细印每镜价；算不出不印。",
+      "source": "协调 10-23 转述用户「按推荐」：Q2 照 10-08「界面不谈钱」——合计行只写「N 段」，不印合计金额；只有各镜价格不同时折叠明细里印每镜价；价格算不出就不印"
+    },
+    {
+      "id": "D6",
+      "text": "一台发动机：点「生成」逐节点走画布单节点提交，Agent 出价按「已交给画布」关闭，逐镜结局读回回合；「直接生成」档同一条路。",
+      "source": "协调 10-23 转述用户「按推荐」：Q3 一台发动机——点「生成」逐节点走画布单节点提交，Agent 出价按「已交给画布」关闭，逐镜结局从各单镜 Run 读回回合"
+    },
+    {
+      "id": "D7",
+      "text": "完成态：卡离开槽，对话流留一条带组指向的收据；面板收起时小球也数付费卡；旧卡账本键只停读不清盘。",
+      "source": "协调 10-23 定（Q4 / Q5 / Q8）"
+    },
+    {
+      "id": "D8",
+      "text": "方案一：数量只写在主按钮上（「生成 3 张」），标题不带数；删页脚「N 段 / N 张」、标题旁「生成 · Nomi 选的」、失败时「镜头 1 已发出；镜头 3 还没发。」那一行；摘要悬停不再换成镜头名；缩略图状态和图标合成正中一个胶囊；「不生成」收成悬停 / Tab 才露的 ×。设计系统 §1.8.1 规则 1 为「全部生成（N）」开的例外随之删掉。",
+      "source": "用户 10-25「付费卡的新设计没啥问题 就方案1就行」；画布注记「会改到的已批条目」「两个方案都做的」「缩略图」（source/P1-canvas.json）"
+    }
+  ],
+  "elements": [
+    {
+      "id": "card.title",
+      "label": "卡标题一句问话、不带数量（数量只在主按钮）：多段「生成这些图片？」/「生成这些视频？」；单段「生成这张图片？」/「生成这段视频？」；有几段已在节点上点过 ↑ 时「生成剩下的图片？」/「生成剩下的视频？」；一段都不剩「没有要生成的了」（中英）",
+      "change": "restyle",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text",
+        "empty"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "assertions": ["board:SpendCardQ1/card.title"],
+      "note": "方案一（10-25）。现状缺「生成剩下的…？」：标题只按段数挑单复数（agentPanelSpendCard.ts 标题那一行）。 2026-11-15 付费确认拆开后被 SpendAskSplit/ask.title 取代（docs/design/boards/2026-11-15-spend-ask-split/）。",
+      "supersededBy": "SpendAskSplit/ask.title",
+      "userDecision": {
+        "quote": "按竖排做没有问题",
+        "date": "2026-11-15"
+      }
+    },
+    {
+      "id": "card.badge",
+      "label": "标题旁的模型来源小字（已删：模型名并入摘要括注）",
+      "change": "keep",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "assertions": ["board:SpendCardQ1/card.badge"],
+      "userDecision": {
+        "quote": "付费卡的新设计没啥问题 就方案1就行",
+        "date": "2026-10-25"
+      },
+      "note": "方案一 / shared：删除重复徽章，Nomi 选的并入摘要。"
+    },
+    {
+      "id": "card.pointers",
+      "label": "卡里的指向元素 / 组指向（复用 NodePointer 板的生产组件）：点了去节点里改；进行中 / 失败时每个指向元素显示那一镜的状态",
+      "change": "new",
+      "states": [
+        "hover",
+        "selected",
+        "loading",
+        "error",
+        "disabled",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "note": "替掉旧卡体（整件生成框 + 翻页）。窄屏（≤320px）只留镜号 + 缩略图。 2026-11-15 付费确认拆开后被 SpendAskSplit/chat.rows 取代（docs/design/boards/2026-11-15-spend-ask-split/）。",
+      "assertions": ["board:SpendCardQ1/card.pointers"],
+      "supersededBy": "SpendAskSplit/chat.rows",
+      "userDecision": {
+        "quote": "按竖排做没有问题",
+        "date": "2026-11-15"
+      }
+    },
+    {
+      "id": "card.pointer.exclude",
+      "label": "多段卡里，鼠标停在某一格或键盘 Tab 到它时，缩略图右上角露一颗小 ×（和输入框里参考图的 × 同一个样子；竖图就在竖框自己的角上）；宽窄面板都不写「不生成」三个字，名字放在悬停提示和读屏名里；标题行不给它让位，整行留给标题。点了这一镜退出这次出价、节点显示「已去掉，不生成」、主按钮的数跟着减；去掉的那一格图压暗、正中常驻「恢复」，点了恢复",
+      "change": "new",
+      "states": [
+        "hover",
+        "selected",
+        "disabled",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "按竖排做没有问题",
+        "date": "2026-11-15"
+      },
+      "note": "方案一（10-25 按画布评论改，两个方案都做）。现状：× 贴的是格子右缘（NodePointer.tsx PointerCell），竖图时离开了竖框；标题行还按 reserveAccessory 给它让位。全部去掉时主按钮置灰、卡留着，要关卡点「取消」；恢复是宿主动作 restoreSpendShot。 2026-11-15 付费确认拆开后被 SpendAskSplit/chat.rows.exclude 取代（docs/design/boards/2026-11-15-spend-ask-split/）。",
+      "assertions": ["board:SpendCardQ1/card.pointer.exclude"],
+      "supersededBy": "SpendAskSplit/chat.rows.exclude"
+    },
+    {
+      "id": "card.pointer.status",
+      "label": "缩略图正中只放一样东西：没有状态时是种类图标；有状态（已定位 / 生成中 / 提交中 / 排队中 / 失败 / 还没发）时换成「图标 + 字」的小胶囊，仍在正中；左上角、左下角不再另压小标；失败格只有这一个胶囊，不另放警示圆托",
+      "change": "restyle",
+      "states": [
+        "loading",
+        "error",
+        "selected",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/card.pointer.status"],
+      "note": "方案一（10-25 按画布评论改，两个方案都做）。和 NodePointer 板 pointer.state.generating / pointer.state.failed / pointer.located 是同一个组件、同一条规则，所有指向卡片一起变。现状：生成中 / 失败的状态条在左下角（NodePointer.tsx statusBar），失败格正中另有警示圆托。"
+    },
+    {
+      "id": "card.summary",
+      "label": "一行只读摘要：只写这几段共同的参数（模型 · 比例 · 清晰度，视频再加总时长），模型名后括注「（Nomi 选的）」；哪一项逐镜不同，只把那一项拆开写（「16:9 ×2 · 9:16 ×1」），不带「N 镜 · 逐镜不同：」前缀。悬停 / 聚焦某一格：参数都一样时这一行不动；逐镜不同时换成那一格自己的参数，不带镜头名",
+      "change": "new",
+      "states": [
+        "hover",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "assertions": ["board:SpendCardQ1/card.summary"],
+      "note": "方案一（10-25）。现状：悬停 / 聚焦时换成「镜号 · 模型 · …」（NodePointer.tsx PointerHoverSummary），带镜头名，参数一样时也换。 2026-11-15 付费确认拆开后被 SpendAskSplit/ask.params 取代（docs/design/boards/2026-11-15-spend-ask-split/）。",
+      "supersededBy": "SpendAskSplit/ask.params",
+      "userDecision": {
+        "quote": "按竖排做没有问题",
+        "date": "2026-11-15"
+      }
+    },
+    {
+      "id": "card.total",
+      "label": "删掉：页脚不再写「N 段 / N 张」，这一下生成几段只在主按钮上说（见 card.generate）",
+      "change": "remove",
+      "states": [
+        "empty",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "userDecision": {
+        "quote": "付费卡的新设计没啥问题 就方案1就行",
+        "date": "2026-10-25"
+      },
+      "note": "方案一（10-25）删。删完之前是 in-progress：走查断言页脚不再出现数量（动作行只剩取消 / 生成）才改 implemented。现状 agentPanelSpendCard.ts 在价格都已知时仍给 totalLead。10-23 的「合计行只写 N 段」（D5）随之作废。",
+      "assertions": ["board:SpendCardQ1/card.total"]
+    },
+    {
+      "id": "card.per-shot",
+      "label": "逐镜价格折叠口只写「逐镜」，不带「· N 镜」；只在各镜价格不同时出现，展开每镜一行印每镜价",
+      "change": "keep",
+      "states": [
+        "selected",
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/card.per-shot"],
+      "note": "方案一（10-25）。"
+    },
+    {
+      "id": "card.cancel",
+      "label": "「取消」：收回这一次出价，节点与参数都留着",
+      "change": "keep",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/card.cancel"]
+    },
+    {
+      "id": "card.generate",
+      "label": "主按钮把这一下生成几段写进按钮：多段「生成 N 张 / 生成 N 段」（「全部生成（N）」和「生成剩下 N 段」合成这一种），去掉一镜时数跟着减；只有一段时「生成」；一段都不剩时是置灰的「生成」。按节点当前参数逐节点走画布单节点提交",
+      "change": "restyle",
+      "states": [
+        "hover",
+        "disabled",
+        "loading",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "note": "方案一（10-25）。动作在路上时置灰；⏎ 提示、最小宽 80 沿用。",
+      "assertions": ["board:SpendCardQ1/card.generate"]
+    },
+    {
+      "id": "card.progress",
+      "label": "进行中：标题「正在发出 k/N 张 / 段」+ 转圈（标题旁不再有小字）；每一格写自己节点的状态（生成中 / 提交中 / 排队中，样子见 card.pointer.status）；动作行写「点「取消」停下剩下的」+「取消」；正在停下… / 已经发出的照常生成",
+      "change": "keep",
+      "states": [
+        "loading",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/card.progress"]
+    },
+    {
+      "id": "card.progress.stop",
+      "label": "进行中的「取消」：立即生效（不排队），已发出的照常生成；停下后 toast「发出了 K 段，剩下 N−K 段没发」",
+      "change": "keep",
+      "states": [
+        "loading",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/card.progress.stop"]
+    },
+    {
+      "id": "card.done",
+      "label": "完成：卡离开输入框上方那一格，对话流留一条收据「✓ 已生成 N 段」+ 组指向（实时读节点状态，点了照样定位）；画布对应节点各亮一下",
+      "change": "new",
+      "states": [
+        "selected",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "note": "协调 10-23 定（Q4）。收据上的「N 段」同样不印金额。 2026-11-15 付费确认拆开后被 SpendAskSplit/chat.receipt 取代（docs/design/boards/2026-11-15-spend-ask-split/）。",
+      "assertions": ["board:SpendCardQ1/card.done"],
+      "supersededBy": "SpendAskSplit/chat.receipt",
+      "userDecision": {
+        "quote": "按竖排做没有问题",
+        "date": "2026-11-15"
+      }
+    },
+    {
+      "id": "card.failure",
+      "label": "失败：标题「镜头 N 没有发出去」（参数被拒等同理）+ 警示图标；原因只写在出问题的那一行第二行，条上不重复（2026-11-16）；出问题的那一行标「失败」，别的行标自己的状态（生成中 / 还没发……）；不再有「镜头 1 已发出；镜头 3 还没发。」那一行",
+      "change": "new",
+      "states": [
+        "error",
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/card.failure"],
+      "note": "方案一（10-25）。那一行已不再生成；i18n 里 agentPanelV4.spendCard.detail.* 已无人用，第 3 轮删掉（P1）。 2026-11-16：条上「下面一行写原因」那一句去掉（原因在行里说过一遍，用户定「原因只说一遍」）；失败整个挪进行里见 SpendAskSplit/ask.failure（missing，另一刀）。"
+    },
+    {
+      "id": "card.failure.decline",
+      "label": "失败时「先不发了」：收回剩下的出价",
+      "change": "new",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/card.failure.decline"]
+    },
+    {
+      "id": "card.failure.retry",
+      "label": "没发出去时「再试一次」：只重发失败那一镜",
+      "change": "new",
+      "states": [
+        "error",
+        "disabled",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/card.failure.retry"]
+    },
+    {
+      "id": "card.failure.go-edit",
+      "label": "参数被拒时「去改镜 N」：点了定位到那个节点（和点指向元素同一个动作）",
+      "change": "new",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/card.failure.go-edit"]
+    },
+    {
+      "id": "canvas.node.highlight",
+      "label": "画布节点被外部高亮 / 闪一下（与 NodePointer 板同一条，这里是卡上点指向、完成时各亮一下的画布侧）",
+      "change": "restyle",
+      "states": [
+        "hover",
+        "selected",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/canvas.node.highlight"]
+    },
+    {
+      "id": "node.composer",
+      "label": "节点生成框（改参数的家）：节点里改时长，卡上摘要跟着变（Q1-flow ②）",
+      "change": "keep",
+      "states": [
+        "selected",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/node.composer"]
+    },
+    {
+      "id": "card.brake-note",
+      "label": "刹车说明一行（连续失败 / 计划外 / 你点过停止），标题下（样张没画，沿用现行）",
+      "change": "keep",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/card.brake-note"]
+    },
+    {
+      "id": "card.unreadable",
+      "label": "读不到待决时那张会说话的缺卡（missingInterventionCard，样张没画，沿用现行）",
+      "change": "keep",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["board:SpendCardQ1/card.unreadable"]
+    },
+    {
+      "id": "dock.pending-count",
+      "label": "面板收起后小球的待确认计数也数付费卡（读同一份 spend）",
+      "change": "new",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "note": "协调 10-23 定（Q5），今天的缺口。 2026-11-22 起收着时的待确认数在顶栏 Nomi 入口的胶囊 / 角标上（NomiEntryTopbar 板）。",
+      "assertions": ["board:SpendCardQ1/dock.pending-count"]
+    },
+    {
+      "id": "host.one-engine",
+      "label": "确认路径：点「生成」逐节点走画布单节点提交（和节点 ↑ 同一条路），Agent 出价按「已交给画布」关闭，逐镜结局从各单镜 Run 读回回合；「直接生成」档同一条路不出卡、刹车时出卡；卡与节点 ↑ 争同一镜只成一次",
+      "change": "new",
+      "states": [
+        "loading",
+        "error"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "userDecision": {
+        "quote": "协调 10-23 转述用户「按推荐」：Q3 一台发动机——点「生成」逐节点走画布单节点提交，Agent 出价按「已交给画布」关闭，逐镜结局从各单镜 Run 读回回合",
+        "date": "2026-10-23"
+      },
+      "note": "看不见的宿主行为，进清单是为了让功能全表第 6、20、32–38 行有去处。",
+      "assertions": ["board:SpendCardQ1/host.one-engine"]
+    },
+    {
+      "id": "legacy.card-draft-ledger",
+      "label": "旧卡自己的一套：卡账本（localStorage nomi:spend-draft:*）、卡上写口、确认前逐镜 revise 落候选、本地重算报价、候选变新时重绑定节点（rebindLandedShots）",
+      "change": "remove",
+      "states": [
+        "empty"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "D2 付费卡新方向：按默认值先在画布建节点，聊天里指向元素加「确认」只管花钱；想改点指向去节点里改（用户 10-22 拍板，docs/design/2026-10-08-approved-designs.md §⑪ 第 4 条）",
+        "date": "2026-10-22"
+      },
+      "note": "第③步同一个 PR 删；旧键只停读不清盘（协调 10-23 定 Q8），下个版本再删键。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "SC-01",
+      "function": "卡的位置与优先序（换档 > 付费 > 工具审批）",
+      "before": "Agent 面板输入框上方那一格",
+      "after": "card.generate",
+      "afterNote": "位置与优先序不变"
+    },
+    {
+      "censusId": "SC-02",
+      "function": "单段 / 单张（无翻页、无生成剩下）",
+      "before": "一镜一张框",
+      "after": "card.generate",
+      "afterNote": "单段 = 一个指向元素 + 「生成」"
+    },
+    {
+      "censusId": "SC-03",
+      "function": "标题一句问话，复数中英，张 / 段",
+      "before": "orderWording",
+      "after": "card.title",
+      "afterNote": "保留"
+    },
+    {
+      "censusId": "SC-04",
+      "function": "徽章「生成 · Nomi 选的」",
+      "before": "按最初模型集合判",
+      "after": "card.badge",
+      "afterNote": "判据改读节点当前模型"
+    },
+    {
+      "censusId": "SC-05",
+      "function": "多段翻页 ‹ k/N ›，← → 翻页",
+      "before": "V4Pager + handleKeyDown",
+      "after": "card.pointers",
+      "afterNote": "组指向全部同时摆出；键盘改为 Tab 在指向元素间走"
+    },
+    {
+      "censusId": "SC-06",
+      "function": "生成这张 / 这段（只生成当前一镜）",
+      "before": "confirm → confirmPendingSpendConfirmation",
+      "after": "card.pointers",
+      "afterNote": "点指向去节点，节点上点 ↑；卡认出后变「生成剩下 N 段」"
+    },
+    {
+      "censusId": "SC-07",
+      "function": "生成剩下 N 张 / 段（逐张各一份授权）",
+      "before": "confirmRemaining → confirmRemainingSpendShots",
+      "after": "card.generate",
+      "afterNote": "「生成 N 张 / 段」（方案一把「全部生成（N）」「生成剩下 N 段」合成一种）"
+    },
+    {
+      "censusId": "SC-08",
+      "function": "去掉这张 / 这段（不生成、节点留着）",
+      "before": "remove → removePendingSpendShot",
+      "after": "card.pointer.exclude",
+      "afterNote": "用户 10-23 选 A：每个指向元素悬停 / 聚焦露「不生成 ×」，可撤回"
+    },
+    {
+      "censusId": "SC-09",
+      "function": "取消（收回这一次出价，节点与草稿留着）",
+      "before": "discard",
+      "after": "card.cancel",
+      "afterNote": "保留"
+    },
+    {
+      "censusId": "SC-10",
+      "function": "正在发出 k/N + 正在停下",
+      "before": "projectSpendCard batch 分支",
+      "after": "card.progress",
+      "afterNote": "保留，指向元素上显示每镜状态"
+    },
+    {
+      "censusId": "SC-11",
+      "function": "取消立即打断（不排队）",
+      "before": "discard batchRef / stoppedDuringAction",
+      "after": "card.progress.stop",
+      "afterNote": "保留"
+    },
+    {
+      "censusId": "SC-12",
+      "function": "停下后 8 秒 toast「发出了 K 段，剩下 N−K 段没发」",
+      "before": "sayStopped",
+      "after": "card.progress.stop",
+      "afterNote": "保留"
+    },
+    {
+      "censusId": "SC-13",
+      "function": "卡体：提示词编辑（可 @）",
+      "before": "NodeGenerationComposer host=\"panel\"",
+      "after": "card.pointers",
+      "afterNote": "点指向去节点里改"
+    },
+    {
+      "censusId": "SC-14",
+      "function": "卡体：模型 / 变体切换",
+      "before": "同上",
+      "after": "card.pointers",
+      "afterNote": "去节点里改"
+    },
+    {
+      "censusId": "SC-15",
+      "function": "卡体：参数 chip 直接改",
+      "before": "同上",
+      "after": "card.summary",
+      "afterNote": "卡上只留一行只读摘要；改去节点"
+    },
+    {
+      "censusId": "SC-16",
+      "function": "卡体：生成方式",
+      "before": "同上",
+      "after": "card.pointers",
+      "afterNote": "去节点里改"
+    },
+    {
+      "censusId": "SC-17",
+      "function": "卡体：参考图 / 首尾帧（卡上拿掉不断画布边）",
+      "before": "placeSpendReferences / keptReferenceUrls",
+      "after": "card.pointers",
+      "afterNote": "参考只在节点上（#1269）"
+    },
+    {
+      "censusId": "SC-18",
+      "function": "卡上异步写口归属",
+      "before": "writeScope / writeAccess",
+      "after": "legacy.card-draft-ledger",
+      "afterNote": "删：卡不再有写口"
+    },
+    {
+      "censusId": "SC-19",
+      "function": "未确认改动进卡账本，可恢复（localStorage）",
+      "before": "spendDraftKey / restoreSpendDraft",
+      "after": "legacy.card-draft-ledger",
+      "afterNote": "删：节点是唯一数据"
+    },
+    {
+      "censusId": "SC-20",
+      "function": "确认前逐镜 revise 落候选再封印",
+      "before": "persistShown / persistEdits",
+      "after": "host.one-engine",
+      "afterNote": "删：确认只按节点当前参数走画布单节点提交"
+    },
+    {
+      "censusId": "SC-21",
+      "function": "候选变新时重绑定节点（冲掉用户改动）",
+      "before": "rebindLandedShots",
+      "after": "legacy.card-draft-ledger",
+      "afterNote": "删"
+    },
+    {
+      "censusId": "SC-22",
+      "function": "本地重算价格 / 与正式报价不一致留卡",
+      "before": "repricePendingSpend / priceDisagreements",
+      "after": "card.total",
+      "afterNote": "价格读节点；按下前节点又变了 → 「卡上的内容刚变了」"
+    },
+    {
+      "censusId": "SC-23",
+      "function": "已知价：主按钮与合计不印金额",
+      "before": "spendTotalLead*",
+      "after": "card.total",
+      "afterNote": "主按钮不印金额；页脚那一格整个删（方案一）"
+    },
+    {
+      "censusId": "SC-24",
+      "function": "逐镜不同：逐镜折叠印每镜金额",
+      "before": "perItem / V4PriceRow",
+      "after": "card.per-shot",
+      "afterNote": "保留"
+    },
+    {
+      "censusId": "SC-25",
+      "function": "价格算不出：整行不印、不写 0",
+      "before": "total === undefined 分支",
+      "after": "card.total",
+      "afterNote": "保留"
+    },
+    {
+      "censusId": "SC-26",
+      "function": "刹车说明",
+      "before": "BRAKE_COPY",
+      "after": "card.brake-note",
+      "afterNote": "保留"
+    },
+    {
+      "censusId": "SC-27",
+      "function": "动作在路上时置灰，取消仍可点",
+      "before": "actionsDisabled",
+      "after": "card.generate",
+      "afterNote": "保留"
+    },
+    {
+      "censusId": "SC-28",
+      "function": "动作失败 toast（按事实分）",
+      "before": "spendActionFailureCopy",
+      "after": "card.failure",
+      "afterNote": "失败留在卡里 + 对应按钮"
+    },
+    {
+      "censusId": "SC-29",
+      "function": "进行中取消失败的可见性",
+      "before": "discard 分支",
+      "after": "card.failure",
+      "afterNote": "停下失败也写在卡里"
+    },
+    {
+      "censusId": "SC-30",
+      "function": "读不到 → 会说话的缺卡",
+      "before": "missingInterventionCard / assertAnnouncedCardRendered",
+      "after": "card.unreadable",
+      "afterNote": "保留"
+    },
+    {
+      "censusId": "SC-31",
+      "function": "画布占位小标（等你确认 / 已去掉 / 还没生成 / 排队）",
+      "before": "ProductionShotPlaceholder",
+      "after": "card.pointers",
+      "afterNote": "节点侧不变；指向元素照抄同一份状态，样子是正中一个胶囊（card.pointer.status）"
+    },
+    {
+      "censusId": "SC-32",
+      "function": "报价 / 计划 / 出价身份核对",
+      "before": "cardIdentity / assertPendingSpendIdentity",
+      "after": "host.one-engine",
+      "afterNote": "保留，加节点版本"
+    },
+    {
+      "censusId": "SC-33",
+      "function": "等候无倒计时；另发一句话收回出价",
+      "before": "productionPendingSpend",
+      "after": "host.one-engine",
+      "afterNote": "保留"
+    },
+    {
+      "censusId": "SC-34",
+      "function": "「直接生成」档不出卡，刹车 / 失败回同一张卡",
+      "before": "awaitingSpendDecision",
+      "after": "host.one-engine",
+      "afterNote": "同一条路不出卡，刹车时出卡"
+    },
+    {
+      "censusId": "SC-35",
+      "function": "重启后收回上一个进程摆出的出价",
+      "before": "stalePresentationSweep",
+      "after": "host.one-engine",
+      "afterNote": "保留"
+    },
+    {
+      "censusId": "SC-36",
+      "function": "回合等卡关，读逐镜结局",
+      "before": "watchSpendCardClose",
+      "after": "host.one-engine",
+      "afterNote": "逐镜结局从各单镜 Run 读回"
+    },
+    {
+      "censusId": "SC-37",
+      "function": "同一项目多笔待决只出一张",
+      "before": "listPendingSpendConfirms",
+      "after": "host.one-engine",
+      "afterNote": "保留"
+    },
+    {
+      "censusId": "SC-38",
+      "function": "落地准入：镜头先落画布才派发",
+      "before": "admitShotsForDispatch",
+      "after": "host.one-engine",
+      "afterNote": "节点是 owner 后天然满足"
+    },
+    {
+      "censusId": "SC-39",
+      "function": "待答态外框（accent 发丝线）",
+      "before": "V4SlotShell waiting",
+      "after": "card.generate",
+      "afterNote": "卡外框不变；指向元素不用蓝色描边"
+    },
+    {
+      "censusId": "SC-40",
+      "function": "主按钮最小宽、⏎ 提示、折行、走查锚点",
+      "before": "V4Intervention",
+      "after": "card.generate",
+      "afterNote": "保留，锚点按新卡改名并同步走查"
+    },
+    {
+      "censusId": "SC-41",
+      "function": "收起后小球不数付费卡（缺口）",
+      "before": "dockPendingCount",
+      "after": "dock.pending-count",
+      "afterNote": "协调 10-23 定：做"
+    },
+    {
+      "censusId": "SC-42",
+      "function": "全套中英键",
+      "before": "agentPanelV4.ts",
+      "after": "card.title",
+      "afterNote": "保留；新文案中英成对"
+    },
+    {
+      "censusId": "SC-43",
+      "function": "完成态（今天卡点完就消失）",
+      "before": "—",
+      "after": "card.done",
+      "afterNote": "对话流留一条带组指向的收据"
+    }
+  ]
+}

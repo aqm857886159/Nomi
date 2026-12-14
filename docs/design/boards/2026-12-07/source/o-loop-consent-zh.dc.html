@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>告知卡 中文</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:oklch(0.45 0.13 250)}a:hover{color:oklch(0.38 0.13 250)}
+</style>
+</helmet>
+<div style="width: 1360px; height: 620px; box-sizing: border-box; padding: 40px 40px; background: oklch(0.985 0.003 90); font-family: Inter, 'Noto Sans SC', sans-serif; color: oklch(0.22 0.01 80); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 24px;">
+
+  <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0;">
+    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80);">改前 · 现在的样子</div>
+    <img src="/_blob/6a0856881389315edad44383f9b68ca1" alt="现在的「帮 Nomi 变好」询问卡" style="width: 100%; border-radius: 12px; border: 1px solid oklch(0.91 0.004 80); display: block;">
+    <p style="margin: 0; font-size: 12px; line-height: 1.6; color: oklch(0.50 0.01 80);">现在默认关、问「愿意 / 不分享」。0.25 起按地区：大陆默认开并告知，右边三张是改后。</p>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0;">
+    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80);">改后 · 大陆（默认开）</div>
+    <div style="background: oklch(1 0 0); border: 1px solid oklch(0.91 0.004 80); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;">
+      <div style="font-size: 13px; font-weight: 600;">数据反馈已开启</div>
+      <div style="display: grid; grid-template-columns: 32px minmax(0, 1fr); row-gap: 6px; font-size: 12px; line-height: 1.55;">
+        <span style="color: oklch(0.45 0.09 145); font-weight: 500;">收</span><span style="color: oklch(0.32 0.01 80);">功能成没成、失败原因类别、耗时、版本</span>
+        <span style="color: oklch(0.50 0.01 80); font-weight: 500;">不收</span><span style="color: oklch(0.32 0.01 80);">Key、文件本体、图片和视频、带用户名的路径、邮箱、手机号</span>
+      </div>
+      <label style="display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: 8px; background: oklch(0.97 0.003 80);">
+        <input type="checkbox" style="margin: 2px 0 0 0; width: 14px; height: 14px; flex: none;">
+        <span style="display: flex; flex-direction: column; gap: 2px;"><span>也附上 Agent 对话内容</span><span style="color: oklch(0.50 0.01 80);">上传前在本机去掉 Key、邮箱、手机号；30 天后删除</span></span>
+      </label>
+      <div style="font-size: 11px; line-height: 1.5; color: oklch(0.50 0.01 80);">只用来改进 Nomi：不卖、不给第三方、不做广告、不训练 AI 模型。</div>
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <a href="#settings" style="font-size: 12px; text-decoration: none;">在设置里关闭</a>
+        <button type="button" style="height: 30px; padding: 0 14px; border-radius: 8px; border: 0; background: oklch(0.22 0.01 80); color: oklch(1 0 0); font: 500 12px Inter, 'Noto Sans SC', sans-serif;">知道了</button>
+      </div>
+    </div>
+    <p style="margin: 0; font-size: 12px; line-height: 1.6; color: oklch(0.50 0.01 80);">时机：第一次生成或第一轮对话结束后，出在 Agent 面板里，不挡操作。卡出现之前，事件只存本机，一条不发。点「知道了」后不再出现。</p>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0;">
+    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80);">改后 · 需要先问的地区（默认关）</div>
+    <div style="background: oklch(1 0 0); border: 1px solid oklch(0.91 0.004 80); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;">
+      <div style="font-size: 13px; font-weight: 600;">要不要开启数据反馈？</div>
+      <div style="display: grid; grid-template-columns: 32px minmax(0, 1fr); row-gap: 6px; font-size: 12px; line-height: 1.55;">
+        <span style="color: oklch(0.45 0.09 145); font-weight: 500;">收</span><span style="color: oklch(0.32 0.01 80);">功能成没成、失败原因类别、耗时、版本</span>
+        <span style="color: oklch(0.50 0.01 80); font-weight: 500;">不收</span><span style="color: oklch(0.32 0.01 80);">Key、文件本体、图片和视频、带用户名的路径、邮箱、手机号</span>
+      </div>
+      <label style="display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: 8px; background: oklch(0.97 0.003 80);">
+        <input type="checkbox" style="margin: 2px 0 0 0; width: 14px; height: 14px; flex: none;">
+        <span style="display: flex; flex-direction: column; gap: 2px;"><span>也附上 Agent 对话内容</span><span style="color: oklch(0.50 0.01 80);">上传前在本机去掉 Key、邮箱、手机号；30 天后删除</span></span>
+      </label>
+      <div style="font-size: 11px; line-height: 1.5; color: oklch(0.50 0.01 80);">只用来改进 Nomi：不卖、不给第三方、不做广告、不训练 AI 模型。</div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+        <button type="button" style="height: 30px; border-radius: 8px; border: 1px solid oklch(0.91 0.004 80); background: oklch(1 0 0); color: oklch(0.22 0.01 80); font: 500 12px Inter, 'Noto Sans SC', sans-serif;">不用了</button>
+        <button type="button" style="height: 30px; border-radius: 8px; border: 1px solid oklch(0.91 0.004 80); background: oklch(1 0 0); color: oklch(0.22 0.01 80); font: 500 12px Inter, 'Noto Sans SC', sans-serif;">开启</button>
+      </div>
+    </div>
+    <p style="margin: 0; font-size: 12px; line-height: 1.6; color: oklch(0.50 0.01 80);">欧盟、英国、瑞士、韩国，以及查不清的地区。两个按钮等大、同样式，不引导。选之前什么都不发；选「不用了」不再问。</p>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0;">
+    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80);">改后 · 老用户（以前同意过，范围变大）</div>
+    <div style="background: oklch(1 0 0); border: 1px solid oklch(0.91 0.004 80); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;">
+      <div style="font-size: 13px; font-weight: 600;">数据反馈多了一项可选</div>
+      <div style="font-size: 12px; line-height: 1.55; color: oklch(0.32 0.01 80);">原有的统计照旧。现在可以附上 Agent 对话内容，帮我们改进 Agent。</div>
+      <label style="display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: 8px; background: oklch(0.97 0.003 80);">
+        <input type="checkbox" style="margin: 2px 0 0 0; width: 14px; height: 14px; flex: none;">
+        <span style="display: flex; flex-direction: column; gap: 2px;"><span>也附上 Agent 对话内容</span><span style="color: oklch(0.50 0.01 80);">上传前在本机去掉 Key、邮箱、手机号；30 天后删除</span></span>
+      </label>
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <a href="#settings" style="font-size: 12px; text-decoration: none;">在设置里关闭</a>
+        <button type="button" style="height: 30px; padding: 0 14px; border-radius: 8px; border: 0; background: oklch(0.22 0.01 80); color: oklch(1 0 0); font: 500 12px Inter, 'Noto Sans SC', sans-serif;">知道了</button>
+      </div>
+    </div>
+    <p style="margin: 0; font-size: 12px; line-height: 1.6; color: oklch(0.50 0.01 80);">升级到 0.25 后第一次同一时机出现。明确关过数据反馈的老用户：保持关闭，这张卡不出现。没选过的老用户看第二张（大陆）或第三张。</p>
+  </section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":620}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

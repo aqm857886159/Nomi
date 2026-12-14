@@ -1,0 +1,545 @@
+{
+  "board": "PromptLibrary",
+  "approvedOn": "2026-10-24",
+  "stage": "built",
+  "approval": {
+    "quote": "技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。",
+    "date": "2026-10-24",
+    "source": "用户原话（协调转述）",
+    "canvas": "https://claude.ai/artifact/A7vtfvcPzy8zCWJUdrJn9y",
+    "canvasVersion": "第 48 版拍板；第 50 版只修对齐（右上两颗图标、新抽屉描边），第 51 版只改便签措辞，第 52 版只把源码里的素材编号改写成整段素材路径（画面不变）；内容同第 48 版"
+  },
+  "visualReview": "用户 2026-10-24 在 Claude Design 画布「技能库与提示词库排版改版（0.24 探索）」第 48 版上把 10 个问题全按默认定（https://claude.ai/artifact/A7vtfvcPzy8zCWJUdrJn9y，私有，只有仓库主人能开）。",
+  "designCard": "docs/plan/2026-10-23-skill-prompt-library-layout.md",
+  "sourceBoundary": "板源 = Claude Design 画布第 52 版里「修后」画板的原样副本（source/*.dc.html；第 52 版与用户 10-24 拍板的第 48 版内容一致，只修了右上两颗图标与新抽屉描边的对齐，并把源码里的素材编号改写成整段素材路径、画面不变）+ 画布索引公开版（source/canvas.json：只留修后画板；带产品名的先例便签与私有待办编号去掉，先例见设计卡 ★0 与本清单 priorArt）。preview/<板>.html 是把这些画板用画布运行时渲染后去壳拼成的静态页：每格样式加前缀隔离，图片去掉 src（画布素材不进仓库），抽屉板去掉外壳真截图、详情板去掉背景里压暗的库页；preview/<画板>.webp 是同一渲染的截图（1440×900，WebP 质量 90）。「修前」画板（现役真截图）不进清单，只作旧功能普查的 before 依据。",
+  "designIntent": "提示词库放提示词和效果：页签行是图片 / 视频分段、搜索、新建；左侧分类三段（我的 / 内置 / 公开库）；卡片封面上不压字，标题和「分类 · 类型」在封面下。",
+  "artboards": [
+    "Prompt",
+    "Prompt-Dark",
+    "Prompt-En-Category"
+  ],
+  "priorArt": [
+    {
+      "url": "https://docs.openwebui.com/features/workspace/",
+      "takeaway": "一款开源 AI 对话界面的工作区把 Prompts 和 Skills 做成两个页签、两份清单：Prompts 是用「/」插进输入框的模板，Skills 是教模型「怎么做」的说明、按需加载。",
+      "decisionImpact": "确认了：按「用的时候干什么」分家，技能库只放方法、提示词库只放要填进去的话；「/」可以同时指向两边（与 10 月拍板⑤一致）。"
+    },
+    {
+      "url": "https://code.claude.com/docs/en/skills",
+      "takeaway": "一款 AI 编程工具 2026-01 把斜杠命令并进技能：两种东西用户意图相同，就不该让用户学两套。",
+      "decisionImpact": "改了：效果的家按「用的那一刻想干嘛」定（填进节点），不按文件格式定 → 效果归提示词库（Q1）；技能和提示词意图不同，不合库（Q2 分开）。"
+    },
+    {
+      "url": "https://www.nngroup.com/articles/horizontal-scrolling/",
+      "takeaway": "桌面用户很少发现横向滚动里的内容，关键导航别放横滚。",
+      "decisionImpact": "改了：14 个「来源」标签那一长排（抽屉里横滚、滚动条还藏起来）删掉，并进一列有名字的分类。"
+    },
+    {
+      "url": "https://www.nngroup.com/articles/accordions-on-desktop/",
+      "takeaway": "用户需要看大部分内容时，手风琴每段都要点开，交互成本高。",
+      "decisionImpact": "改了：首页不再整组折成一行字，每组露一行真卡片 +「全部 N ›」；选中某组或搜索时全部摊开（Q3）。"
+    },
+    {
+      "url": "https://www.smashingmagazine.com/2023/08/designing-accessible-text-over-images-part1/",
+      "takeaway": "图上压字要靠遮罩 / 色条 / 模糊压住杂乱背景，并保证对比度；字要放在图里安静的地方。",
+      "decisionImpact": "改了，且更彻底：封面是真实产物，没有「安静的地方」，所以卡片封面上不压任何字和角标，标题和元信息放到封面下方。"
+    },
+    {
+      "url": "https://www.sarasoueidan.com/newsletter/issue-2025-10-31/",
+      "takeaway": "暗色里给图片降亮度，会让图里的字更难认，悬停恢复是补救。",
+      "decisionImpact": "改了：降亮度对线稿插画不够，暗色里「示意插画」封面换成暗纸底 + 浅线（插画里没有字，反相不伤可读）；真实产物照片 / 视频不动（Q8）。"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "Q1",
+      "text": "效果住提示词库：44 个效果按组出现在提示词库「内置」里，技能库不再出现效果；数据仍是 SKILL.md，不复制。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q2",
+      "text": "两个库分开（照 10-08 外壳拍板），不合成一个库两个页签。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q3",
+      "text": "两个库首页每组露一行真卡片 +「全部 N ›」，选中分类 / 搜索时全部摊开；Agent「/」和节点弹层照旧折叠。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q4",
+      "text": "技能详情的「用到节点」删掉；技能详情主按钮改为「放进对话」。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q5",
+      "text": "技能卡改「小封面 + 名字 + 两行简介」条卡（宽页 3 列、抽屉 1 列）。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q6",
+      "text": "「我的」从顶上的分段钮改成左侧分类第一项；没有我的东西时首页不出现「我的」一组。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q7",
+      "text": "主按钮叫法：技能「放进对话」、提示词「放上画布」。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q8",
+      "text": "暗色下示意插画封面换成暗纸底 + 浅线；真实产物照片 / 视频不动。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q9",
+      "text": "「放上画布」统一成总是新建对应类型节点 + 带参考图 + 选中它；往已有节点加只走节点自己的「提示词预设」。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    },
+    {
+      "id": "Q10",
+      "text": "我的提示词卡的编辑 / 删除放在卡片标题行，悬停或键盘聚焦时露出。",
+      "source": "用户 2026-10-24：按默认（原话「技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。」，协调转述）"
+    }
+  ],
+  "elements": [
+    {
+      "id": "shell.topbar",
+      "label": "项目库顶栏照现状：品牌标、「项目库」；右上窗口 / 设置两颗（设置带「首次设置没做完」强调色小点）",
+      "change": "keep",
+      "states": [
+        "dark",
+        "zh-en"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "note": "只核位置与样子，不在本线改。",
+      "assertions": ["board:PromptLibrary/shell.topbar"]
+    },
+    {
+      "id": "library.tabs",
+      "label": "项目库页签「项目 / Skill / 提示词」（10-08 外壳）；工具和页签同一行",
+      "change": "keep",
+      "states": [
+        "selected",
+        "dark",
+        "zh-en"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:PromptLibrary/library.tabs"]
+    },
+    {
+      "id": "prompt-lib.type-segment",
+      "label": "「全部 / 图片 / 视频」分段（按内容宽，在页签行，不再竖成一根柱子）",
+      "change": "changed",
+      "states": [
+        "selected",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:PromptLibrary/prompt-lib.type-segment"],
+      "note": "实现用现成 NomiSegmented（设计卡 ★3：分段只用在图片 / 视频、fit=content）；它 compact 档每格 minHeight 28 + 外圈 2px 内边距，整段高 32，样张 28——为复用不另写一份分段。"
+    },
+    {
+      "id": "prompt-lib.search",
+      "label": "搜索框（页签行，占位「搜提示词…」；搜标题、正文、标签、来源）",
+      "change": "changed",
+      "states": [
+        "empty",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:PromptLibrary/prompt-lib.search"]
+    },
+    {
+      "id": "prompt-lib.new",
+      "label": "「新建」（打开我的提示词内联表单）",
+      "change": "changed",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:PromptLibrary/prompt-lib.new"]
+    },
+    {
+      "id": "prompt-lib.category-nav",
+      "label": "左侧常驻分类列三段：全部 / 我的；内置（表情预设、运镜、构图、分镜、角色设定、修图、场景、去 AI 感）；公开库（各来源）；都带计数",
+      "change": "new",
+      "states": [
+        "selected",
+        "hover",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:PromptLibrary/prompt-lib.category-nav"]
+    },
+    {
+      "id": "prompt-lib.group",
+      "label": "首页分组：组名 + 一行真卡片（宽页 6 列虚拟网格，排序照旧）；选中一个分类 = 这一组全部摊开",
+      "change": "changed",
+      "states": [
+        "empty",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:PromptLibrary/prompt-lib.group"]
+    },
+    {
+      "id": "prompt-lib.group-more",
+      "label": "组头「全部 N ›」",
+      "change": "new",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:PromptLibrary/prompt-lib.group-more"]
+    },
+    {
+      "id": "prompt-lib.card",
+      "label": "提示词卡：封面只放图（视频取首帧），整张是按钮，点开详情；失效 / 无首帧统一图片或视频占位",
+      "change": "changed",
+      "states": [
+        "hover",
+        "selected",
+        "long-text",
+        "zh-en",
+        "dark",
+        "error"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:PromptLibrary/prompt-lib.card"]
+    },
+    {
+      "id": "prompt-lib.card.text-cover",
+      "label": "没有媒体的条目用文字封面（正文前几行）",
+      "change": "changed",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:PromptLibrary/prompt-lib.card.text-cover"]
+    },
+    {
+      "id": "prompt-lib.card.title",
+      "label": "卡下标题（1 行省略，悬停出全名）",
+      "change": "changed",
+      "states": [
+        "hover",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:PromptLibrary/prompt-lib.card.title"]
+    },
+    {
+      "id": "prompt-lib.card.meta",
+      "label": "卡下一行「分类 · 类型」，视频带小图标；我的条目显示来源标签",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "assertions": ["board:PromptLibrary/prompt-lib.card.meta"],
+      "note": "卡下只写类型（样张画的就是「图片」「视频」）；分类在组头。我的条目前面是来源标签——标签是数据里存的中文串（如「网页提取」），英文界面也显示中文，归「英文界面分组名 / 来源名只有中文」那条另修。"
+    },
+    {
+      "id": "prompt-lib.composer-form",
+      "label": "我的提示词内联表单（标题、提示词、图片 / 视频、保存 / 取消）照旧",
+      "change": "keep",
+      "states": [
+        "empty",
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "note": "样张不画，行为照旧。",
+      "assertions": ["board:PromptLibrary/prompt-lib.composer-form"]
+    },
+    {
+      "id": "prompt-lib.public-fallback",
+      "label": "公开库离线：用磁盘缓存或打包快照，照旧",
+      "change": "keep",
+      "states": [
+        "loading",
+        "error"
+      ],
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "I-libraries",
+      "note": "无界面变化。",
+      "assertions": ["board:PromptLibrary/prompt-lib.public-fallback"]
+    },
+    {
+      "id": "prompt-lib.source-chips",
+      "label": "「全部来源」+ 各来源标签那一长排（横向滚动、滚动条藏起来）",
+      "change": "remove",
+      "states": [
+        "narrow"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。",
+        "date": "2026-10-24"
+      },
+      "note": "并进左侧分类「公开库」一段。"
+    },
+    {
+      "id": "prompt-lib.cover-overlay",
+      "label": "封面上的类型角标和底部压字（标题 + 来源）",
+      "change": "remove",
+      "states": [
+        "dark"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。",
+        "date": "2026-10-24"
+      },
+      "note": "移到封面下方的卡面上。"
+    },
+    {
+      "id": "prompt-lib.new-tile",
+      "label": "我的库网格第一格的虚线「新建」瓦片",
+      "change": "remove",
+      "states": [
+        "empty"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。",
+        "date": "2026-10-24"
+      },
+      "note": "并入页签行「新建」。"
+    },
+    {
+      "id": "prompt-lib.dead-code",
+      "label": "死码：库自带的标题 / 计数 / 关闭头部、Esc 关面板回调",
+      "change": "remove",
+      "states": [
+        "zh-en"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "技能库 / 提示词库设计稿 10 个问题全按默认定，Q1 效果放提示词库。",
+        "date": "2026-10-24"
+      },
+      "note": "现役宿主都走不到；实现时同 PR 删。"
+    },
+    {
+      "id": "prompt-lib.not-added",
+      "label": "现在没有、这次也不加：拖卡片、右键菜单、提示词导入导出、卡片上直接复制、卡片悬停播放、库内专属快捷键",
+      "change": "remove",
+      "states": [
+        "zh-en"
+      ],
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "其实就是界面排版",
+        "date": "2026-10-23"
+      },
+      "note": "只换排版，不加新功能（设计卡「不做」）。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "P-01",
+      "function": "来源分段：「我的库」「Nomi 精选」",
+      "before": "提示词库·顶部：默认「Nomi 精选」；切走「我的库」会收起编辑框；切来源会把来源分类重置成「全部来源」",
+      "after": "prompt-lib.category-nav",
+      "afterNote": "左侧分类三段"
+    },
+    {
+      "censusId": "P-02",
+      "function": "类型筛选：全部 / 图片 / 视频",
+      "before": "提示词库·工具行：两个来源都按类型过滤",
+      "after": "prompt-lib.type-segment",
+      "afterNote": "页签行内容宽分段（抽屉在「分类 ▾」里）"
+    },
+    {
+      "censusId": "P-03",
+      "function": "按来源筛选（「全部来源」加每个真实来源）",
+      "before": "提示词库·精选来源条（仅精选）：只在「Nomi 精选」且来源多于一个时出现；切类型后若来源已不存在，自动回到「全部来源」",
+      "after": "prompt-lib.source-chips",
+      "afterNote": "删，并进左侧分类「公开库」"
+    },
+    {
+      "censusId": "P-04",
+      "function": "搜索",
+      "before": "提示词库·工具行：搜标题、正文、标签、来源、双语标题和分组名",
+      "after": "prompt-lib.search",
+      "afterNote": "页签行（抽屉第一行见 LibraryDrawers）"
+    },
+    {
+      "censusId": "P-05",
+      "function": "网格（虚拟列表，列数随宽度变）",
+      "before": "提示词库·网格：宽面板 2 到 5 列，侧栏 1 到 2 列",
+      "after": "prompt-lib.group",
+      "afterNote": "保留虚拟网格，宽页 6 列 / 抽屉 2 列"
+    },
+    {
+      "censusId": "P-06",
+      "function": "分组折叠（按来源或分类，超过 4 项收起）",
+      "before": "提示词库·网格：显示「▸ 组名 · N 项」，点开展开",
+      "after": "prompt-lib.group-more",
+      "afterNote": "露一行 +「全部 N ›」"
+    },
+    {
+      "censusId": "P-07",
+      "function": "点卡片 → 预览浮层",
+      "before": "提示词库·卡片：从卡片位置放大浮出（260ms）",
+      "after": "prompt-lib.card",
+      "afterNote": "点卡片 → 详情浮层（动画保留）"
+    },
+    {
+      "censusId": "P-08",
+      "function": "封面与悬停",
+      "before": "提示词库·卡片：图片显示图；视频取首帧（静音、不自动播）；没封面显示图或视频占位图标；媒体失效显示占位加「已失效」字样",
+      "after": "prompt-lib.card",
+      "afterNote": "封面只放图，失效 / 无首帧统一占位"
+    },
+    {
+      "censusId": "P-09",
+      "function": "类型角标、底部标题和来源",
+      "before": "提示词库·卡片：角标「图片」或「视频」（视频带播放图标）；底部标题和来源各 1 行截断",
+      "after": "prompt-lib.cover-overlay",
+      "afterNote": "删，移到封面下"
+    },
+    {
+      "censusId": "P-10",
+      "function": "悬停提示（完整标题）",
+      "before": "提示词库·卡片：tooltip 显示完整标题",
+      "after": "prompt-lib.card.title",
+      "afterNote": "保留悬停全名"
+    },
+    {
+      "censusId": "P-16",
+      "function": "新建（虚线「新建」瓦片）",
+      "before": "我的库·网格第一格：在网格上方展开内联表单",
+      "after": "prompt-lib.new-tile",
+      "afterNote": "并入页签行「新建」"
+    },
+    {
+      "censusId": "P-17",
+      "function": "填写标题（选填，最多 60 字）、提示词（必填）、图片或视频切换、保存或取消",
+      "before": "我的库·内联表单：提示词空：红字「提示词不能为空」；保存失败：红字",
+      "after": "prompt-lib.composer-form",
+      "afterNote": "不变"
+    },
+    {
+      "censusId": "P-25",
+      "function": "离线",
+      "before": "提示词库·（网络）：离线时用磁盘缓存或打包快照（仓库里 promptLibrarySeed.json 有 150 条），界面不提示离线",
+      "after": "prompt-lib.public-fallback",
+      "afterNote": "不变"
+    },
+    {
+      "censusId": "P-27",
+      "function": "排序：最近用过优先，我的库其次按最近修改",
+      "before": "提示词库·网格排序：新建、编辑过的我的库条目排前；精选按源顺序",
+      "after": "prompt-lib.group",
+      "afterNote": "不变：最近用过优先，我的库按最近修改"
+    },
+    {
+      "censusId": "P-28",
+      "function": "键盘 Esc 关面板",
+      "before": "提示词库·整个面板：没开浮层时关面板（调 onClose）",
+      "after": "prompt-lib.dead-code",
+      "afterNote": "死码删"
+    },
+    {
+      "censusId": "P-29",
+      "function": "标题「提示词库」、计数、关闭 X",
+      "before": "提示词库·顶部标题行：现役两个宿主都传 showHeader=false，不渲染",
+      "after": "prompt-lib.dead-code",
+      "afterNote": "死码删"
+    },
+    {
+      "censusId": "P-30",
+      "function": "拖拽卡片",
+      "before": "提示词库·卡片：无",
+      "after": "prompt-lib.not-added",
+      "afterNote": "不加"
+    },
+    {
+      "censusId": "P-31",
+      "function": "右键菜单",
+      "before": "提示词库·卡片：无",
+      "after": "prompt-lib.not-added",
+      "afterNote": "不加"
+    },
+    {
+      "censusId": "P-32",
+      "function": "导入、导出提示词",
+      "before": "提示词库·整个面板：无",
+      "after": "prompt-lib.not-added",
+      "afterNote": "不加"
+    },
+    {
+      "censusId": "P-33",
+      "function": "复制（卡片上直接复制）",
+      "before": "提示词库·卡片上：无",
+      "after": "prompt-lib.not-added",
+      "afterNote": "不加"
+    },
+    {
+      "censusId": "P-34",
+      "function": "悬停播放视频",
+      "before": "提示词库·卡片：无",
+      "after": "prompt-lib.not-added",
+      "afterNote": "不加"
+    },
+    {
+      "censusId": "P-36",
+      "function": "库内专属快捷键",
+      "before": "提示词库·整个面板：无",
+      "after": "prompt-lib.not-added",
+      "afterNote": "不加"
+    }
+  ]
+}

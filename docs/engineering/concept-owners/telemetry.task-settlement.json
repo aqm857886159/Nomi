@@ -1,0 +1,24 @@
+{
+  "name": "主要任务终态的匿名结算",
+  "subject": "telemetry.task-settlement",
+  "lifecycle": "host",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "value-object",
+  "migration_status": "converged",
+  "owner": { "path": "electron/telemetry/taskSettlement.ts", "symbol": "recordTaskSettlement" },
+  "write_api": [
+    { "path": "electron/telemetry/taskSettlement.ts", "symbol": "recordTaskSettlement" },
+    { "path": "electron/shared/contracts/taskSettlement.ts", "symbol": "isTaskSettledProps" }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/telemetry/telemetryEvents.ts", "electron/tasks/generationSettlement.ts",
+    "electron/telemetry/telemetryLifecycle.ts", "electron/telemetry/modelConnectionTelemetry.ts",
+    "electron/agentLane/laneDesktopRuntime.ts", "electron/assets/assetsIpc.ts", "electron/video/deconstructVideo.ts",
+    "electron/export/exportJobManager.ts", "electron/update/autoUpdater.ts"
+  ],
+  "parity_test": "electron/telemetry/taskSettlement.test.ts",
+  "since": "2026-12-07",
+  "notes": "业务完成时交入闭合成功、取消或错误分类事实。待查生成到第一次终态或取消才消耗观察记录。"
+}
