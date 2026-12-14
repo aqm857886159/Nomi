@@ -24,6 +24,14 @@
       "symbol": "revealEditor"
     },
     {
+      "path": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+      "symbol": "fitEditingBounds"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+      "symbol": "editingBoundsFitInView"
+    },
+    {
       "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
       "symbol": "useCanvasEditingFit"
     }

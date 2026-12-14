@@ -136,7 +136,7 @@ const imageNode = {
 const stage = { left: 0, top: 0, width: 1280, height: 933, right: 1280, bottom: 933 }
 const dockTop = 845
 
-function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[]) {
+function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLeft?: number) {
   viewportMockState.useRealHelpers = true
   vi.stubGlobal('CSS', { escape: (value: string) => value })
   vi.spyOn(React, 'useRef').mockImplementation(current => ({ current }))
@@ -146,9 +146,16 @@ function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[]) {
     dataset: { canvasBottomDock: '' },
     getBoundingClientRect: () => ({ ...stage, top: dockTop, height: stage.bottom - dockTop }),
   }
+  const agent = agentLeft === undefined ? null : {
+    dataset: { agentFloat: '' },
+    getBoundingClientRect: () => ({ ...stage, left: agentLeft, width: stage.right - agentLeft }),
+  }
   const scope = {
-    querySelector: () => null,
-    querySelectorAll: (selector: string) => selector === '[data-canvas-bottom-dock]' ? [dock] : [],
+    querySelector: (selector: string) => selector === '[data-agent-float]' ? agent : null,
+    querySelectorAll: (selector: string) => {
+      if (selector === '[data-canvas-bottom-dock]') return [dock]
+      return selector === '[data-agent-float]' && agent ? [agent] : []
+    },
   }
   const host = {
     closest: (selector: string) => selector === '.workbench-generation' ? scope : null,
@@ -239,6 +246,24 @@ it('keeps the full multi-node bounds and the selected composer in the editing vi
   expect(centerX + editor.composer.width / 2).toBeLessThanOrEqual(right)
   expect(composerTop).toBeGreaterThanOrEqual(view.top)
   expect(composerTop + editor.composer.height).toBeLessThanOrEqual(bottom)
+})
+
+it('keeps the full-stage 0.12 overview when the top-left editor cannot fit beside the agent panel', () => {
+  const bounds = { x: 80, y: 80, width: 3744, height: 3340 }
+  vi.spyOn(flowMock, 'getNodesBounds').mockReturnValue(bounds)
+  const selected = { ...imageNode, position: { x: 80, y: 80 } }
+  const opposite = { ...imageNode, id: 'bottom-right', position: { x: 3484, y: 3080 } }
+  const { fitView, host } = setupFit([selected, opposite], [selected.id], 920)
+  const view = editingView(host)
+  expect(Math.abs(view.width - 900)).toBeLessThanOrEqual(50)
+  expect(selectedEditor(host, selected, flowMock.getViewport().zoom)).not.toBeNull()
+
+  fitView(false, false)
+
+  expect(fitEditingBounds).not.toHaveBeenCalled()
+  const overview = getViewportForBounds(bounds, stage.width, stage.height, 0.2, 3, fitPaddingFromRatio(0.12))
+  expect(flowMock.setViewport).toHaveBeenCalledExactlyOnceWith(overview, { duration: 0 })
+  expect(overview.x + (bounds.x + bounds.width) * overview.zoom).toBeLessThanOrEqual(stage.right)
 })
 
 it('suppresses auto-pan while a marquee selection box is mounted or pane pointer is held down', () => {

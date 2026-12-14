@@ -7,7 +7,7 @@ import { useAutoFitOnLoad } from '../components/useAutoFitOnLoad'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
-import { editingView, fitEditingBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
+import { editingBoundsFitInView, editingView, fitEditingBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
 
 /** One reveal per selection change. Viewport motion, node edits and drag frames do not trigger reveals. */
 export function useSelectionComposerPan(
@@ -119,9 +119,9 @@ export function useCanvasEditingFit({
   const flowStore = useReactFlowStoreApi()
   // 「适应视图」框住的是**节点 ∪ 框**，不只是节点：框的标签带比成员外接盒高 52px，
   // 只按节点 fit 会把用户刚起的框名切在舞台外（裁决与理由见 model/canvasFitBounds.ts）。
-  // 无选中时手动全览沿用 getViewportForBounds 的整幅舞台和 0.12 留白。
-  // 单选可编辑卡时手动适应与首进共用 fitEditingBounds(bounds, editingView(host), editor)，
-  // 由同一处计算给生成框留位，避开底部工具栏和收起或展开的时间轴。
+  // 手动全览时，若无单选编辑器，或多节点画布在 CANVAS_MIN_ZOOM 下仍无法将 bounds ∪ editor
+  // 放入 editingView(host)，则用 getViewportForBounds 按整幅舞台留白 0.12。
+  // 单选可编辑卡且画布只有一个节点或能容纳上述整体时，与首进共用 fitEditingBounds(bounds, view, editor)。
   const fitView = React.useCallback((animate = false, opening = false) => {
     if (!nodes.length) return
     const host = hostRef.current
@@ -135,8 +135,10 @@ export function useCanvasEditingFit({
     if (!bounds) return
     const ids = useGenerationCanvasStore.getState().selectedNodeIds
     const editor = ids.length === 1 ? selectedEditor(host, nodeById.get(ids[0]!), flow.getViewport().zoom) : null
-    const next = opening || editor
-      ? fitEditingBounds(bounds, editingView(host), editor)
+    const view = opening || editor ? editingView(host) : null
+    const fitEditor = Boolean(editor && view && (nodes.length === 1 || editingBoundsFitInView(bounds, view, editor)))
+    const next = opening || fitEditor
+      ? fitEditingBounds(bounds, view!, opening || fitEditor ? editor : null)
       : getViewportForBounds(bounds, stage.width, stage.height, minZoom, maxZoom, fitPaddingFromRatio(0.12))
     if (![next.x, next.y, next.zoom].every((value) => Number.isFinite(value))) return
     cancelViewportAnimation()
