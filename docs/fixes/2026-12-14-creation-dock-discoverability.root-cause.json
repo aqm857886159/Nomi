@@ -274,7 +274,7 @@
     {
       "kind": "write",
       "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
-      "symbol": "startDockedHeaderDragAttempt"
+      "symbol": "useDockedHeaderDragAttempt"
     },
     {
       "kind": "write",
@@ -302,7 +302,12 @@
     {
       "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
       "symbol": "AgentPanelV4Panel",
-      "responsibility": "唯一渲染面板头部与轻提示条 [data-agent-dock-drag-hint]，在停靠态排除头部交互控件并按 4px 移动阈值识别真实拖动尝试。"
+      "responsibility": "唯一渲染面板头部与轻提示条 [data-agent-dock-drag-hint]，在读取头部插槽后绑定手势，保持历史分页逻辑独立于插槽。"
+    },
+    {
+      "path": "src/ui/app-shell/shell/agentPanelHeaderSlot.ts",
+      "symbol": "useDockedHeaderDragAttempt",
+      "responsibility": "在停靠头部元素上捕获指针，排除交互控件，仅同一指针移动达到 4px 时报告拖动。松开、取消或丢失捕获后停止跟踪，不注册全局监听。"
     }
   ],
   "same_class_entry_points": [

@@ -34,7 +34,7 @@ import { flowItemGenerations } from '../pointer/generationReceiptFacts'
 import { V4EmptyState } from './AgentPanelV4Empty'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
 import { V4Row } from './AgentPanelV4Row'
-import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, startDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
+import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
 import type { V4QuestionReply } from './agentPanelV4Question'
@@ -293,6 +293,8 @@ export function AgentPanelV4Panel({
   const { t } = useTranslation()
   const workspaceFrame = useWorkspacePanelFrame()
   const headerSlot = React.useContext(AgentPanelHeaderSlotContext)
+  const onDockedHeaderDragAttempt = !headerSlot?.dragHandleClassName ? headerSlot?.onDockedHeaderDragAttempt : undefined
+  const dockedHeaderDragProps = useDockedHeaderDragAttempt(onDockedHeaderDragAttempt)
   const personaStatus: V4DockStatus = persona?.status ?? 'idle'
   const personaPending = persona?.pendingCount ?? 0
   const personaFace: NomiAgentPose = personaStatus === 'needs-confirm' || personaPending > 0
@@ -484,19 +486,6 @@ export function AgentPanelV4Panel({
     void scrollToBottom('instant')
     onComposerSubmit?.(choice)
   }, [onComposerSubmit, scrollToBottom])
-  const onDockedHeaderDragAttempt = !headerSlot?.dragHandleClassName ? headerSlot?.onDockedHeaderDragAttempt : undefined
-  const headerDragClearRef = React.useRef<(() => void) | null>(null)
-  React.useEffect(() => () => headerDragClearRef.current?.(), [])
-  React.useEffect(() => { if (!onDockedHeaderDragAttempt) headerDragClearRef.current?.() }, [onDockedHeaderDragAttempt])
-  const handleHeaderPointerDown = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
-    if (!onDockedHeaderDragAttempt) return
-    headerDragClearRef.current?.()
-    const stop = startDockedHeaderDragAttempt(event, () => {
-      if (headerDragClearRef.current === stop) headerDragClearRef.current = null
-      onDockedHeaderDragAttempt()
-    })
-    if (stop) headerDragClearRef.current = stop
-  }, [onDockedHeaderDragAttempt])
   return (
     <SpendOfferRowsContext.Provider value={spendOfferRows}>
       <section
@@ -511,7 +500,7 @@ export function AgentPanelV4Panel({
         <header
           className={cn('flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
           data-board="agent.header.crisp-single-tier"
-          onPointerDown={onDockedHeaderDragAttempt ? handleHeaderPointerDown : undefined}
+          {...dockedHeaderDragProps}
         >
           <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
             {showLivePersona ? (

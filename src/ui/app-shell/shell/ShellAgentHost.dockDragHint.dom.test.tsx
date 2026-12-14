@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import React from 'react'
-import { flushSync } from 'react-dom'
+import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -57,13 +56,13 @@ function pointerOn(
     buttons: init.buttons ?? (type === 'pointerup' ? 0 : 1),
   })
   Object.defineProperty(event, 'pointerId', { value: init.pointerId ?? 1 })
-  target.dispatchEvent(event)
+  act(() => { target.dispatchEvent(event) })
 }
 
 function dragHeader(header: Element, from: { x: number; y: number }, to: { x: number; y: number }): void {
-  flushSync(() => pointerOn(header, 'pointerdown', { clientX: from.x, clientY: from.y, buttons: 1 }))
-  flushSync(() => pointerOn(window, 'pointermove', { clientX: to.x, clientY: to.y, buttons: 1 }))
-  flushSync(() => pointerOn(window, 'pointerup', { clientX: to.x, clientY: to.y, buttons: 0 }))
+  pointerOn(header, 'pointerdown', { clientX: from.x, clientY: from.y, buttons: 1 })
+  pointerOn(header, 'pointermove', { clientX: to.x, clientY: to.y, buttons: 1 })
+  pointerOn(header, 'pointerup', { clientX: to.x, clientY: to.y, buttons: 0 })
 }
 
 const NO_HANDLERS = {
@@ -99,12 +98,12 @@ function mountDockedHost(): { container: HTMLDivElement; unmount: () => void } {
     )
   }
 
-  flushSync(() => root.render(<Harness />))
-  flushSync(() => chooseAgentPlacement('creation', 'dock'))
+  act(() => root.render(<Harness />))
+  act(() => chooseAgentPlacement('creation', 'dock'))
   return {
     container,
     unmount: () => {
-      flushSync(() => root.unmount())
+      act(() => root.unmount())
       container.remove()
     },
   }
@@ -114,6 +113,7 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
   let mounted: { container: HTMLDivElement; unmount: () => void } | null = null
 
   beforeEach(async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.useFakeTimers()
     ;(headerSlot as { resetDockDragHintFallbackForTest?: () => void }).resetDockDragHintFallbackForTest?.()
     window.localStorage.clear()
@@ -130,6 +130,7 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
     mounted?.unmount()
     mounted = null
     vi.useRealTimers()
+    vi.unstubAllGlobals()
   })
 
   it('shows the one-time zh hint on the first docked header drag attempt and suppresses all subsequent attempts', async () => {
@@ -147,9 +148,9 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
 
     // Clicking a header button (e.g. float toggle) must NOT trigger the hint.
     const floatBtn = header.querySelector<HTMLButtonElement>('[data-agent-form-to="float"]')!
-    flushSync(() => pointerOn(floatBtn, 'pointerdown', { clientX: 1180, clientY: 60 }))
-    flushSync(() => pointerOn(window, 'pointermove', { clientX: 1100, clientY: 90 }))
-    flushSync(() => pointerOn(window, 'pointerup', { clientX: 1100, clientY: 90 }))
+    pointerOn(floatBtn, 'pointerdown', { clientX: 1180, clientY: 60 })
+    pointerOn(header, 'pointermove', { clientX: 1100, clientY: 90 })
+    pointerOn(header, 'pointerup', { clientX: 1100, clientY: 90 })
     expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
 
     // First real drag attempt on docked header shows the hint once and persists seen flag.
@@ -161,7 +162,7 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
 
     // Dismissing hides the hint, and a second drag attempt must NOT show it again.
     const dismiss = document.querySelector<HTMLButtonElement>('[data-agent-dock-drag-hint-dismiss="true"]')!
-    flushSync(() => dismiss.click())
+    act(() => dismiss.click())
     expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
 
     dragHeader(header, { x: 1020, y: 68 }, { x: 860, y: 160 })
@@ -189,11 +190,11 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
     expect(hint?.textContent).toContain(enAppShell.agent.dockDragHint)
 
     // Switching to float clears any visible dock-drag hint immediately.
-    flushSync(() => chooseAgentPlacement('creation', 'float'))
+    act(() => chooseAgentPlacement('creation', 'float'))
     expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
 
     // Switching back to dock and dragging again must NOT re-trigger.
-    flushSync(() => chooseAgentPlacement('creation', 'dock'))
+    act(() => chooseAgentPlacement('creation', 'dock'))
     dragHeader(header, { x: 1020, y: 68 }, { x: 900, y: 140 })
     expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
 
@@ -205,26 +206,47 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
     const freshHeader = document.querySelector<HTMLElement>('[data-board="agent.header.crisp-single-tier"]')!
     dragHeader(freshHeader, { x: 1020, y: 68 }, { x: 900, y: 140 })
     expect(document.querySelector('[data-agent-dock-drag-hint="true"]')).not.toBeNull()
-    flushSync(() => { vi.advanceTimersByTime(5000) })
+    act(() => { vi.advanceTimersByTime(5000) })
     expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
   })
 
-  it('ignores interrupted gestures (missed pointerup / window blur) and suppresses repeats even when localStorage write fails', async () => {
+  it('captures the pressed pointer and releases it at the 4px threshold', async () => {
+    mounted = mountDockedHost()
+    await Promise.resolve()
+
+    const header = document.querySelector<HTMLElement>('[data-board="agent.header.crisp-single-tier"]')!
+    header.setPointerCapture = vi.fn()
+    header.releasePointerCapture = vi.fn()
+    pointerOn(header, 'pointerdown', { clientX: 1020, clientY: 68, pointerId: 7 })
+    expect(header.setPointerCapture).toHaveBeenCalledWith(7)
+    pointerOn(header, 'pointermove', { clientX: 900, clientY: 68, pointerId: 8 })
+    pointerOn(header, 'pointerup', { clientX: 900, clientY: 68, pointerId: 8 })
+    expect(header.releasePointerCapture).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
+
+    pointerOn(header, 'pointermove', { clientX: 1016, clientY: 68, pointerId: 7 })
+    expect(header.releasePointerCapture).toHaveBeenCalledWith(7)
+    expect(document.querySelector('[data-agent-dock-drag-hint]')).not.toBeNull()
+  })
+
+  it('ignores interrupted gestures and suppresses repeats even when localStorage write fails', async () => {
     mounted = mountDockedHost()
     await Promise.resolve()
 
     const header = document.querySelector<HTMLElement>('[data-board="agent.header.crisp-single-tier"]')!
 
     // 1) Missed pointerup: pointerdown with primary button, then pointermove with buttons=0 -> no false trigger.
-    flushSync(() => pointerOn(header, 'pointerdown', { clientX: 1020, clientY: 68, buttons: 1 }))
-    flushSync(() => pointerOn(window, 'pointermove', { clientX: 900, clientY: 140, buttons: 0 }))
+    pointerOn(header, 'pointerdown', { clientX: 1020, clientY: 68, buttons: 1 })
+    pointerOn(header, 'pointermove', { clientX: 900, clientY: 140, buttons: 0 })
     expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
 
-    // 2) Window blur during press cancels tracking -> subsequent pointermove does not trigger.
-    flushSync(() => pointerOn(header, 'pointerdown', { clientX: 1020, clientY: 68, buttons: 1 }))
-    flushSync(() => window.dispatchEvent(new Event('blur')))
-    flushSync(() => pointerOn(window, 'pointermove', { clientX: 900, clientY: 140, buttons: 1 }))
-    expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
+    // 2) Cancellation or loss of capture ends the gesture even if the button stays down.
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      pointerOn(header, 'pointerdown', { clientX: 1020, clientY: 68, buttons: 1 })
+      pointerOn(header, type, { clientX: 1020, clientY: 68 })
+      pointerOn(header, 'pointermove', { clientX: 900, clientY: 140, buttons: 1 })
+      expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
+    }
 
     // 3) Storage write failure: setItem throws for hint key -> in-memory fallback still prevents a 2nd trigger across remount.
     const origSetItem = Storage.prototype.setItem
