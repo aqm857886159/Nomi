@@ -2,9 +2,9 @@
   "schema_version": 3,
   "id": "2026-12-14-pi-spend-click-stability",
   "problem_type": "同一按钮的点击意图或 DOM 身份随异步渲染改变",
-  "symptom": "CI 中 agent-spend-stop-midway 和 agent-spend-generate-remaining 偶发无法完成发送或节点生成。",
-  "direct_cause": "Agent 发送依赖原生表单提交，与停止共用走查定位。节点约价返回时会替换生成按钮的祖先或按钮本身，生成、连接和充值还共用布局标记。",
-  "class_root": "组件把动作绑定到可变的表单默认行为、布局位置和报价分支。原有静态渲染断言只检查各帧，无法发现按下和释放之间目标已更换。",
+  "symptom": "【已验证】PR #1935 的两次 CI（run 49197172764 / job/151372214626、run 49150291003 / job/151197173291）均在 agent-spend-stop-midway.walk.mjs 的 sendThrough 等待 15000ms 后超时，日志停在 waiting for scheduled navigations to finish。【已验证】#1947 合入前，main@56c468654（run 49215984508 / job/151406539866）在 agent-spend-generate-remaining.walk.mjs:76 复现「en：节点上点 ↑ 发出一笔 Expected: 1 Received: 0 / S_REMAIN_2」。",
+  "direct_cause": "【推断】#1935 的发送按钮可能通过 <form> 和 type=\"submit\" 触发了 Playwright 的 CDP 计划导航等待。超时日志只显示等待阶段，后续通过的 Round 2 未捕获 framenavigated 事件。【推断】静态分析 ComposerSendButton.tsx 和 playwright-core 后，怀疑报价更新替换 DOM 与 { noWaitAfter: true } 下的点击命中检查发生竞态，导致点击未送达生成按钮。main@56c468654 复现 Expected: 1 Received: 0 而 #1949 通过，支持这一解释，但未直接观测到失败时的点击目标变化。",
+  "class_root": "【已验证】旧版 AgentPanelV4Composer 通过表单提交发送，发送与停止共用走查定位。ComposerSendButton 按报价分支渲染不同的按钮或父元素，生成、连接和充值共用布局标记。原有静态渲染断言只检查单帧，无法验证跨帧的按钮身份。【推断】缺少稳定的动作标识和点击目标可能使结果受异步更新时间影响，两类故障的具体触发时序仍未证实。",
   "affected_population": [
     "在项目助手中发送指令、运行中追加消息或停止的创作者",
     "在画布节点内等待估价返回并点击生成的创作者"
@@ -86,7 +86,7 @@
     "after": 47,
     "why_not": "面板、底栏和设计实验室仍需共用原组件、类型与尺寸。发送、停止、空框确认、生成、切单位和充值各有独立语义。新增 CostTriggerSpan 只负责在同一个宿主上切换提示属性。"
   },
-  "generality_proof": "所有面板都从同一处计算发送或停止。底栏在报价未知、有价、可切单位、忙态和原生说明之间只改变生成钮的内容、属性及相邻菜单，走查按动作定位。复查两条 CI 走查，预期因误点停止、充值或报价重挂导致的失败为零，复发即重开。",
+  "generality_proof": "【已验证】各面板共用 AgentPanelV4Composer 分派发送和停止，节点底栏共用 ComposerSendButton 保持圆形生成按钮的 DOM 身份。【已验证】#1944（run 49196968340）和临时组合验证 PR #1949（#1935 HEAD 6d9f23c01 + #1947 HEAD d4a79b7ac，run 49215954445 / job/151406450347）均实际执行并通过 Spending path walkthroughs (blocking subset) 中的 agent-spend-generate-remaining 和 agent-spend-stop-midway。#1949 的 [diag:nav] 和 [diag:phase] 显示，Round 2（stopRound / singleStopRound）期间 framenavigated 和 load 事件均为 0，请求正常推进（requests: 3 -> 5，operationId: op-a7dabb07-...）。这些记录仅覆盖通过的运行。",
   "shared_boundaries": [
     {
       "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
@@ -139,10 +139,10 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
     "enforcement_path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx",
-    "invariant": "动作归按钮组件所有，报价展示不决定生成目标的身份。",
-    "failure_mode": "移除原生提交路径。未达发送条件时不调用提交，非生成操作没有生成标记，报价提示开关不能替换圆钮。",
+    "invariant": "【已验证】按钮组件明确区分发送、停止和生成动作，报价展示变化时圆形生成按钮保持同一 DOM 节点。",
+    "failure_mode": "【已验证】AgentPanelV4Composer 移除了 <form> 和 type=\"submit\"，从结构上消除了此处的原生表单提交路径。canSend 为假时不提交，连接和充值按钮不带 data-composer-action=\"generate\"。",
     "exception_policy": "none",
-    "strategy": "Agent 按钮和回车共用 canSend。圆钮共用一个转发 ref 的父元素和固定子位置，单位菜单独立，充值保留独立动作。",
+    "strategy": "【已验证】Agent 按钮以 type=\"button\" 显式分派点击，发送与回车共用 canSend 判断。ComposerSendButton 用 CostTriggerSpan 转发 ref，圆钮位置固定，报价、提示、单位菜单和忙态变化只更新属性、内容或相邻菜单。",
     "artifacts": [
       "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
       "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx"
@@ -169,8 +169,9 @@
     "rationale": "保留既有 React、Radix 和走查工具，变更仅涉及本地事件绑定、组件结构与定位。",
     "exit_criteria": []
   },
-  "migration": "无持久化数据变化。保留宿主参数、布局与读屏标记，两处走查同步使用动作标记。",
+  "migration": "【已验证】无持久化数据变化，宿主调用参数不变。sendThrough 和 generateOnNode 已按动作标记定位。【已验证】本地在 d4a79b7ac 上通过了定向 Vitest（ComposerSendButton.test.tsx、agentPanelV4Blocks.test.ts、sendTooltip.test.mjs、ShotBusyStates.test.ts、InlineParameterBar.test.ts）、pnpm run typecheck、pnpm run gates:contracts（92/92），以及真实 Electron 中的 agent-spend-stop-midway.walk.mjs 和 agent-spend-generate-remaining.walk.mjs 两条走查。",
   "residual_risks": [
-    "Slot #2/2 仅完成静态核对。回归测试、类型检查、合同检查和两条 Electron 走查待 Heavy Slot #1/1 执行，尚未验证真实点击时序。"
+    "【推断】缺少 #1935 失败时的 CDP trace，无法确认 Round 2 的计划导航等待由原生表单提交触发。通过时的零导航事件也无法还原失败时序。",
+    "【已验证】#1947 分支已合并 origin/main（473224d9c）。【待验证】该合并提交的 CI 结果仍待确认。#1949 的组合验证和 d4a79b7ac 的本地结果均未覆盖该提交。复查两条阻断走查，预期同类超时和漏发均为零，复发即重开。"
   ]
 }
