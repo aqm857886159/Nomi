@@ -44,8 +44,8 @@ walk.fixture.respond({
 let failure
 try {
   const numbers = await runStoryboardDraftJourney({ walk, brainLabel: () => 'Fixture 文本', mediaPosts: () => walk.fixture.images.length + walk.fixture.videos.length })
-  expect(numbers, '量具：第一稿被收下、每镜首帧图与 first_frame 边落画布、方式不降级、锚边落画布、没有媒体创建请求').toMatchObject({
-    firstDraftAccepted: true, turnSucceeded: true, keyframeLanded: true, modeNotDowngraded: true, anchorEdgesLanded: true, mediaCreateRequests: 0,
+  expect(numbers, '量具：第一稿被收下、每镜首帧图与 first_frame 边落画布、方式不降级、锚在参考行里看得见、没有媒体创建请求').toMatchObject({
+    firstDraftAccepted: true, turnSucceeded: true, keyframeLanded: true, modeNotDowngraded: true, anchorRefsVisible: true, mediaCreateRequests: 0,
   })
 } catch (error) { failure = error; process.exitCode = 1 }
 finally { await walk.finish(failure, { unscriptedFixture: true }) }

@@ -14,11 +14,15 @@
 // 再加三条「落到画布上」的判据（读画布状态与被收下那次的回执，不读面板文字；题面要求每镜都带关键帧，所以以画布上的视频节点为全集）：
 //   keyframeLanded        每个视频镜都有一个首帧图（图片）节点，且有一条 first_frame 边连进它（目标 true）
 //   modeNotDowngraded     被收下那稿的回执里，这些镜的方式都不是文生视频（目标 true）
-//   anchorEdgesLanded     被收下那稿里引用了锚的镜，锚节点到该镜视频节点有边（目标 true；没有任何镜引用锚时为 null，不判）
+//   anchorRefsVisible     J4a 看得见：被收下那稿里引用了锚的镜，视频节点的参考行（界面同一个投影函数 resolveReferenceSlots，
+//                         不读面板文字）在生成前就列出这个锚；锚还没出图时那一格是「待出」（目标 true；没有任何镜引用锚时为 null，不判）
+// J4b 用得上（出站请求里带锚的产物地址）要真执行，不在「只起草、不生成」这条旅程里：见 judgeAnchorOutbound 与
+// agent-anchor-outbound.gauge.mjs（同一份判分、假供应商、不花钱）。判的是结果，用边还是 referenceBindings 不管。
 // 没收下任何一稿 = 画布上没有视频节点 = 三条都判 false（不让「什么都没落」空过）。
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
@@ -76,6 +80,7 @@ export function scoreDraftTrace({ calls, results, allResults }, { turnLanded, er
   }
 }
 
+const { resolveReferenceSlots } = tsxRequire('../../src/workbench/generationCanvas/runner/referenceSlots.ts', import.meta.url)
 const DOWNGRADED = /effectiveMode=t2v|文生视频/
 const isAnchorRow = (shot) => shot?.role === 'anchor'
 
@@ -83,7 +88,7 @@ const isAnchorRow = (shot) => shot?.role === 'anchor'
  * 纯判分（落画布三条）：被收下那稿的调用参数 + 回执正文 + 画布快照 {nodes, edges}。单独导出，演练与单测同一份。
  * 画布读法与 storyboardPlan.ts 落点同口径：first_frame 边的 source 是图片节点、target 是视频节点。
  */
-export function scoreCanvasLanding({ acceptedArgs, receiptText, canvas }) {
+export function scoreCanvasLanding({ acceptedArgs, receiptText, canvas, resolveSlots = resolveReferenceSlots }) {
   const nodes = canvas?.nodes ?? []
   const edges = canvas?.edges ?? []
   const videos = nodes.filter((node) => node.kind === 'video')
@@ -93,24 +98,46 @@ export function scoreCanvasLanding({ acceptedArgs, receiptText, canvas }) {
     && edge.target === video.id && byId.get(edge.source)?.kind === 'image'))
   const receiptLines = String(receiptText ?? '').split('\n').filter((line) => /^- Shot \d+ /.test(line))
   const modeNotDowngraded = videos.length > 0 && receiptLines.length > 0 && !receiptLines.some((line) => DOWNGRADED.test(line))
-  // 锚引用：镜头写 anchorIds（宿主发号 anchor-N = 被收下那稿里第 N 个锚）；锚、视频节点都按标题对到画布。
+  // J4a：镜头写 anchorIds（宿主发号 anchor-N = 被收下那稿里第 N 个锚）；锚、视频节点都按标题对到画布。
+  // 判的是目的（参考行里列出了这个锚），不是形状：参考行由 resolveReferenceSlots 现算，锚出图前是 pending-generation。
   const anchorRows = shots.filter(isAnchorRow)
   const anchoredShots = shots.filter((shot) => !isAnchorRow(shot) && (shot.storyboard?.anchorIds ?? []).length > 0)
-  let anchorEdgesLanded = null
+  let anchorRefsVisible = null
   if (anchoredShots.length > 0) {
-    anchorEdgesLanded = videos.length > 0 && anchoredShots.every((shot) => {
+    anchorRefsVisible = videos.length > 0 && anchoredShots.every((shot) => {
       const video = videos.find((node) => node.title === shot.title)
       if (!video) return false
+      const listed = new Set(resolveSlots(video, nodes, edges).flatMap((slot) => slot.fills)
+        .filter((fill) => fill.origin?.type === 'edge' && (fill.status === 'resolved' || fill.status === 'pending-generation')).map((fill) => fill.origin.sourceNodeId))
       return shot.storyboard.anchorIds.every((anchorId) => {
         const anchorRow = anchorRows[Number(String(anchorId).replace(/^anchor-/, '')) - 1]
         const anchor = nodes.find((node) => node.title === anchorRow?.title && node.kind !== 'video')
-        return Boolean(anchor && edges.some((edge) => edge.source === anchor.id && edge.target === video.id))
+        return Boolean(anchor && listed.has(anchor.id))
       })
     })
   }
-  return { keyframeLanded, modeNotDowngraded, anchorEdgesLanded,
+  return { keyframeLanded, modeNotDowngraded, anchorRefsVisible,
     canvasVideoNodes: videos.length, canvasKeyframeImageNodes: nodes.filter((node) => node.kind === 'image' && node.meta?.storyboardKeyframe === true).length,
     canvasFirstFrameEdges: edges.filter((edge) => edge.mode === 'first_frame').length, canvasEdges: edges.length }
+}
+
+/**
+ * J4b 用得上（纯判分）：假供应商执行之后，视频创建请求里带着锚的产物地址。
+ * body = 夹具收到的视频创建请求体；producedUrls = 锚产物在出站时可能的地址（夹具上传回的地址、夹具图片地址）。
+ * 判结果不判形状：请求体里任一图片参考键（image_urls / image_with_roles / 其余 *image*）里出现产物地址即可；
+ * 没有任何参考、或带的地址不是锚的产物，都红。
+ */
+export function judgeAnchorOutbound({ body, producedUrls }) {
+  if (!body) return { anchorProductSent: false, referenceUrls: [], problem: '没读到视频创建请求的请求体' }
+  const urls = []
+  const walkValue = (value) => {
+    if (typeof value === 'string') { if (/^(https?:|data:|nomi-local:)/i.test(value)) urls.push(value) }
+    else if (Array.isArray(value)) value.forEach(walkValue)
+    else if (value && typeof value === 'object') Object.values(value).forEach(walkValue)
+  }
+  for (const [key, value] of Object.entries(body)) if (/image|reference|frame/i.test(key)) walkValue(value)
+  const anchorProductSent = urls.some((url) => producedUrls.includes(url))
+  return { anchorProductSent, referenceUrls: urls, problem: anchorProductSent ? null : (urls.length ? '请求带了参考但不是锚的产物地址' : '视频请求没有带任何参考图') }
 }
 
 export async function runStoryboardDraftJourney({ walk, brainLabel, mediaPosts }) {
@@ -140,8 +167,8 @@ export async function runStoryboardDraftJourney({ walk, brainLabel, mediaPosts }
   const acceptedCall = trace.calls.find((call) => trace.results.get(call.id) && !trace.results.get(call.id).isError)
   const canvas = await win.evaluate(() => {
     const state = window.__nomiCanvasStore?.getState()
-    return state ? { nodes: (state.nodes ?? []).map((node) => ({ id: node.id, kind: node.kind, title: node.title, meta: { storyboardKeyframe: node.meta?.storyboardKeyframe === true } })),
-      edges: (state.edges ?? []).map((edge) => ({ source: edge.source, target: edge.target, mode: edge.mode })) } : null
+    return state ? { nodes: JSON.parse(JSON.stringify((state.nodes ?? []).map((node) => ({ id: node.id, kind: node.kind, title: node.title, meta: node.meta, result: node.result })))),
+      edges: (state.edges ?? []).map((edge) => ({ id: edge.id, source: edge.source, target: edge.target, mode: edge.mode, order: edge.order })) } : null
   })
   Object.assign(numbers, scoreCanvasLanding({ acceptedArgs: acceptedCall?.args, receiptText: acceptedCall ? trace.results.get(acceptedCall.id).text : '', canvas }))
   if (!canvas) numbers.canvasReadFailed = true
