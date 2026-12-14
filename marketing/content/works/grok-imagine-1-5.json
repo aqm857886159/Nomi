@@ -1,0 +1,183 @@
+{
+  "slug": "grok-imagine-1-5",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/YouMind-OpenLab/awesome-grok-imagine-prompts",
+    "count": null,
+    "license": "NOASSERTION",
+    "name": "YouMind-OpenLab/awesome-grok-imagine-prompts"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Grok Imagine 1.5",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Grok Imagine 1.5\" AI video",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Grok Imagine 1.5\" demo OR showcase",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome grok imagine",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1uTjC6LEic",
+      "author": "AI中文社区",
+      "authorIsMaker": false,
+      "readBack": "人工智能三年发展历程：Modelscope（左）Grok Imagine 1.5（右）",
+      "usesModelEvidence": "人工智能三年发展历程：Modelscope（左）Grok Imagine 1.5（右）",
+      "publishedAt": "2026-06-20",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 269122,
+        "likes": 1875
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1Rm7Z6TEmL",
+      "author": "马丁车主focus",
+      "authorIsMaker": false,
+      "readBack": "国产ai和国外ai的差距，马斯克的Grok Imagine1.5制作的影视效果",
+      "usesModelEvidence": "国产ai和国外ai的差距，马斯克的Grok Imagine1.5制作的影视效果",
+      "publishedAt": "2026-06-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 88152,
+        "likes": 349
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=5mFkZiRTVu4",
+      "author": "Yaroflasher",
+      "authorIsMaker": false,
+      "readBack": "Grok Imagine Video 1.5 vs Seedance 2.0 | Full AI Video Test",
+      "usesModelEvidence": "Grok Imagine Video 1.5 vs Seedance 2.0 | Full AI Video Test",
+      "publishedAt": "2026-06-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 80672,
+        "likes": 1783
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=MUGX6HVJsa4",
+      "author": "Aivoxy",
+      "authorIsMaker": false,
+      "readBack": "Grok Imagine 1.5 vs Seedance 2 — The Difference Shocked Me 🤯",
+      "usesModelEvidence": "Grok Imagine 1.5 vs Seedance 2",
+      "publishedAt": "2026-06-18",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 22676,
+        "likes": 112
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=EbDzfeBwszM",
+      "author": "Curious Refuge",
+      "authorIsMaker": false,
+      "readBack": "We Tested Elon's New AI Video Tool... And Have Some Thoughts",
+      "usesModelEvidence": "curiousrefuge.com/blog/grokimagine15-review",
+      "publishedAt": "2026-08-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 22273,
+        "likes": 502
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=SIfDV2JjLL4",
+      "author": "Grok",
+      "authorIsMaker": true,
+      "readBack": "Introducing Grok Imagine 1.5 Video",
+      "usesModelEvidence": "Introducing Grok Imagine 1.5 Video",
+      "publishedAt": "2026-06-17",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 19922,
+        "likes": 204
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=pH7ikY61fiA",
+      "author": "AI for Real Life: Redefining Filmmaking",
+      "authorIsMaker": false,
+      "readBack": "I Tested Grok Imagine 1.5 on a Real Project (And Here’s What Happened)",
+      "usesModelEvidence": "I Tested Grok Imagine 1.5 on a Real Project (And Here’s What Happened)",
+      "publishedAt": "2026-06-16",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 7424,
+        "likes": 150
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/CHINA_PUNTER/status/2033062400044445904",
+      "author": "AUSTEC1🐐 (@CHINA_PUNTER)",
+      "authorIsMaker": false,
+      "readBack": "Grok Imagine prompt: Using Grok to generate a of @elonmusk giving explanation in spacex engine about circulation of oxygen.",
+      "publishedAt": "2026-03-15",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in YouMind-OpenLab/awesome-grok-imagine-prompts (grok-imagine-1-5 showcase): Grok Imagine prompt: Using Grok to generate a of @elonmusk giving explanation in spacex engine about circulation of oxyg",
+      "via": {
+        "name": "YouMind-OpenLab/awesome-grok-imagine-prompts",
+        "url": "https://github.com/YouMind-OpenLab/awesome-grok-imagine-prompts"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/HachikoS0L/status/2033111579575591089",
+      "author": "Hachiko - $HACHI (@HachikoS0L)",
+      "authorIsMaker": false,
+      "readBack": "Grok imagine prompt: Realistic cartoon style video of Hachiko’s true 1920s Tokyo life: the Akita puppy born in 1923 in Ōdate, adopted by Professor Ueno in 1924, their daily walks to Shibuya Station, Ueno’s sudden death in 1925 from cerebral haemorrhage, and Hachiko’s real,…",
+      "publishedAt": "2026-03-15",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in YouMind-OpenLab/awesome-grok-imagine-prompts (grok-imagine-1-5 showcase): Grok imagine prompt: Realistic cartoon style video of Hachiko’s true 1920s Tokyo life: the Akita puppy born in 1923 in Ō",
+      "via": {
+        "name": "YouMind-OpenLab/awesome-grok-imagine-prompts",
+        "url": "https://github.com/YouMind-OpenLab/awesome-grok-imagine-prompts"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/makoto_so/status/2033124612234686633",
+      "author": "宗家宗家初代家元対馬藩横濱藩主藩主二代目🍏🟩 (@makoto_so)",
+      "authorIsMaker": false,
+      "readBack": "Grok Imagine prompt: 神秘的で高潔な天界のバルキリー、長い銀髪と輝く鎧をまとい、聖なる槍を手にした気高く美しい女性が地上へ舞い降りる瞬間、雨が降り注ぐ中、荘厳で神聖なオーラを放ちながらバルハラから誘われ落ちてくる幻想的な姿",
+      "publishedAt": "2026-03-15",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in YouMind-OpenLab/awesome-grok-imagine-prompts (grok-imagine-1-5 showcase): Grok Imagine prompt: 神秘的で高潔な天界のバルキリー、長い銀髪と輝く鎧をまとい、聖なる槍を手にした気高く美しい女性が地上へ舞い降りる瞬間、雨が降り注ぐ中、荘厳で神聖なオーラを放ちながらバルハラから誘われ落ちてくる幻想的な",
+      "via": {
+        "name": "YouMind-OpenLab/awesome-grok-imagine-prompts",
+        "url": "https://github.com/YouMind-OpenLab/awesome-grok-imagine-prompts"
+      }
+    }
+  ]
+}

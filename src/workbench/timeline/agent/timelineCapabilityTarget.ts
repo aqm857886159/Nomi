@@ -10,7 +10,7 @@ import type {
 import { makeChangeId, parseChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
-import { createWorkbenchAdoptionPorts, readWorkbenchTimeline } from '../../adoption/adoptionStorePorts'
+import { createWorkbenchAdoptionPorts, readWorkbenchTimeline, readWorkbenchTimelineSnapshot } from '../../adoption/adoptionStorePorts'
 import { useWorkbenchStore } from '../../workbenchStore'
 import {
   applyTimelineOperations,
@@ -20,6 +20,10 @@ import {
   type TimelineOperation,
 } from '../kernel/timelineKernel'
 import type { TimelineState, TimelineTextClip, TimelineTrack } from '../timelineTypes'
+import { resolveClipFraming } from '../clipFraming'
+import { isFramableClip } from '../framingTarget'
+import { resolveOverlayTransform } from '../textLayout'
+import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { resolveClipAudio } from '../clipAudio'
 import type { TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposalUndo'
@@ -74,17 +78,22 @@ function compactClip(clip: TimelineTrack['clips'][number], trackId: string): Jso
       ? { sourceWindow: null }
       : { sourceWindow: { startFrame: clip.offsetStartFrame, endFrame: clip.frameCount - clip.offsetEndFrame } }),
     ...(clip.text ? { text: clip.text } : {}),
+    ...(isFramableClip(clip) ? { framing: resolveClipFraming(clip) } : {}),
     ...(clip.audio ? { audio: resolveClipAudio(clip.audio, clip.endFrame - clip.startFrame) } : {}),
     sourceAvailable: Boolean(clip.url),
   }
 }
 
 function compactTextClip(clip: TimelineTextClip): JsonRecord {
+  const { position, scale } = resolveOverlayTransform(clip)
   return {
     id: clip.id,
     sourceNodeId: clip.sourceNodeId,
     text: clip.text,
     style: clip.style,
+    position: { ...position },
+    scale,
+    fontFamily: normalizeTextFontId(clip.fontFamily) ?? DEFAULT_TEXT_FONT_ID,
     startFrame: clip.startFrame,
     endFrame: clip.endFrame,
   }
@@ -179,8 +188,8 @@ function previewPlan(plan: TimelineEditPlanInput, base: TimelineState) {
   }
 }
 
-export function executeTimelineReadTarget(input: TimelineReadInput): JsonRecord {
-  const timeline = readWorkbenchTimeline()
+export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' }>): JsonRecord {
+  const timeline = input.operation === 'read_timeline' ? readWorkbenchTimelineSnapshot() : readWorkbenchTimeline()
   if (input.operation === 'read_timeline') {
     return { operation: input.operation, ...projectTimeline(timeline) }
   }

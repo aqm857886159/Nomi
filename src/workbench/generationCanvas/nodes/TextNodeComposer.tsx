@@ -13,6 +13,7 @@
  */
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
 import { isConfirmedEmptyCatalogStatus } from '../../../config/modelCatalogStatus'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import NodeInputReferenceEntry from './NodeInputReferenceEntry'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -190,9 +191,13 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   ]
   const modelOptionsState = useGenerationModelOptionsState('text')
   const modelOptions = modelOptionsState.options
-  const catalogLoading = modelOptions.length === 0 && modelOptionsState.status === 'loading'
+  const catalogBlocked = modelOptions.length === 0 && (
+    modelOptionsState.status === 'loading'
+    || modelOptionsState.status === 'api_unreachable'
+    || modelOptionsState.status === 'incomplete'
+  )
   const noTextModelConnected = modelOptions.length === 0 && isConfirmedEmptyCatalogStatus(modelOptionsState.status)
-  const canSend = !readOnly && !running && !catalogLoading && (explicitMode !== null || instruction.trim().length > 0)
+  const canSend = !readOnly && !running && !catalogBlocked && (explicitMode !== null || instruction.trim().length > 0)
   const address = nodeSelectedModelAddress(meta)
   const selected = address.modelKey ? findModelOptionByIdentifier(modelOptions, address.modelKey, address.vendorKey) : null
   const modelLabel = noTextModelConnected
@@ -294,7 +299,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
             'placeholder:text-nomi-ink-40 disabled:cursor-not-allowed',
           )}
           onChange={(event) => useGenerationCanvasStore.getState().updateNode(nodeId, { prompt: event.target.value })}
-          onBlur={() => { if (!readOnly) void persistActiveWorkbenchProjectNow().catch(() => {}) }}
+          onBlur={() => { if (!readOnly) void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('text-composer-blur-persist-failed', { nodeId }, error)) }}
           onKeyDown={(event) => {
             event.stopPropagation()
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {

@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findPriceMentions, pageText, priceBlockProblems } from './check-site-pricing.mjs'
-import { PRICE_CHECKED, renderPriceTable } from './marketing/prices.mjs'
+import {
+  MODEL_HERO_PRICE_NOTES,
+  PRICE_CHECKED,
+  estimateVideo10s1080p,
+  renderModelDetailPriceTable,
+  renderPriceCalculator,
+  renderPriceTable,
+} from './marketing/prices.mjs'
 
 const rules = (text) => findPriceMentions(text).map((mention) => mention.rule)
 
@@ -57,6 +64,14 @@ test('a verbatim prompt block may contain a price the image model should draw; t
   assert.ok(findPriceMentions(pageText(prose)).length >= 1)
 })
 
+test('a verbatim creator work title or X official blockquote may mention a filmmaker budget; the same text in prose may not', () => {
+  const workCard =
+    '<main><p class="mp-work-title">I Made Another $400 Short Film Using Seedance 2.0</p><div class="mp-x-embed" data-official-embed="x"><blockquote class="twitter-tweet" data-theme="dark" data-dnt="true"><p>Owner of a $5 million card</p></blockquote></div></main>'
+  assert.deepEqual(findPriceMentions(pageText(workCard)), [])
+  const prose = '<main><p>I Made Another $400 Short Film Using Seedance 2.0</p></main>'
+  assert.ok(findPriceMentions(pageText(prose)).length >= 1)
+})
+
 test('titles and meta descriptions are scanned too, scripts and JSON-LD are not', () => {
   const html = '<html><head><title>Kling 3.0 from $9 a month</title><meta name="description" content="99 元起" /><script type="application/ld+json">{"price":"$5"}</script></head><body><p>ok</p><script>var cost = "$5"</script></body></html>'
   const found = findPriceMentions(pageText(html)).map((mention) => mention.match)
@@ -95,4 +110,70 @@ test('red: a price table with a stale date, no note or an amount not in PRICE_RO
 test('red: a hand-written block that only borrows the data attribute but changes the structure is not stripped', () => {
   const fake = `<div data-price-table data-checked="${PRICE_CHECKED}"><p>Kling $0.0672 / sec</p></div>`
   assert.ok(findPriceMentions(pageText(page(fake))).length >= 1)
+})
+
+test('green: the price calculator block renders clean in both locales and its amounts are not page-text offenders', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    const html = page(renderPriceCalculator(locale))
+    assert.deepEqual(priceBlockProblems(html), [], locale)
+    assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
+  }
+})
+
+test('red: a price calculator block with stale date, missing disclaimer, or fabricated $9.99 fails', () => {
+  const calc = renderPriceCalculator('zh-CN')
+  const stale = calc.replace(`data-checked="${PRICE_CHECKED}"`, 'data-checked="2026-01-01"')
+  assert.ok(priceBlockProblems(page(stale)).some((problem) => problem.includes('2026-01-01')))
+  const noDisclaimer = calc.replace(`按 APIMart 公开价（${PRICE_CHECKED}）预估，实际扣费以服务商后台为准。`, '')
+  assert.ok(priceBlockProblems(page(noDisclaimer)).some((problem) => problem.includes('声明')))
+  const fabricated = calc.replace('$0.0672', '$9.99')
+  assert.ok(priceBlockProblems(page(fabricated)).some((problem) => problem.includes('$9.99')))
+})
+
+test('red: a hand-written section borrowing data-price-calculator without calculator structure is not stripped', () => {
+  const fake = `<section data-price-calculator data-checked="${PRICE_CHECKED}"><p>Estimate $9.99</p></section>`
+  assert.ok(findPriceMentions(pageText(page(fake))).length >= 1)
+})
+
+test('red: amounts outside the price calculator block still fail', () => {
+  const html = page(`${renderPriceCalculator('zh-CN')}<p>默认 60 秒片只要 $10.79</p>`)
+  assert.deepEqual(priceBlockProblems(html), [])
+  assert.ok(findPriceMentions(pageText(html)).some((mention) => mention.match.includes('$1')))
+})
+
+test('green: model detail price table and hero 10s 1080P estimate block pass when derived from prices.mjs', () => {
+  const est = estimateVideo10s1080p('happywan')
+  assert.equal(est?.formatted, '$1.71')
+  for (const locale of ['zh-CN', 'en']) {
+    const hero = `<section data-model-hero-price data-checked="${PRICE_CHECKED}"><div data-hero-price-stat>${est.formatted}</div><p class="mp-hero-note">${MODEL_HERO_PRICE_NOTES[locale]}</p></section>`
+    const table = renderModelDetailPriceTable('happywan', locale)
+    const html = page(`${hero}${table}`)
+    assert.deepEqual(priceBlockProblems(html), [], locale)
+    assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
+  }
+})
+
+test('red: model detail price block fails on stale date, missing estimate note, or fabricated $99.99', () => {
+  const table = renderModelDetailPriceTable('happywan', 'zh-CN')
+  assert.ok(priceBlockProblems(page(table.replace(`data-checked="${PRICE_CHECKED}"`, 'data-checked="2026-01-01"'))).some((p) => p.includes('2026-01-01')))
+  assert.ok(priceBlockProblems(page(table.replace('预估', '扣费'))).some((p) => p.includes('声明')))
+  assert.ok(priceBlockProblems(page(table.replace('$1.71', '$99.99'))).some((p) => p.includes('$99.99')))
+})
+
+test('red: single-decimal price amounts like $0.1 fail check-site-pricing; vidu-q3 and suno-v6 render two decimals', () => {
+  const viduTable = renderModelDetailPriceTable('vidu-q3', 'zh-CN')
+  assert.ok(viduTable.includes('$0.10'), 'Vidu Q3 1080P rate must render as $0.10')
+  assert.ok(!/\$0\.1(?!\d)/.test(viduTable), 'Vidu Q3 price table must not contain $0.1')
+  assert.deepEqual(priceBlockProblems(page(viduTable)), [])
+
+  const sunoTable = renderModelDetailPriceTable('suno-v6', 'zh-CN')
+  assert.ok(sunoTable.includes('$0.10'), 'Suno V6 Max/stems rate must render as $0.10')
+  assert.ok(!/\$0\.1(?!\d)/.test(sunoTable), 'Suno V6 price table must not contain $0.1')
+  assert.deepEqual(priceBlockProblems(page(sunoTable)), [])
+
+  const tamperedOneDecimal = viduTable.replace('$0.10', '$0.1')
+  assert.ok(
+    priceBlockProblems(page(tamperedOneDecimal)).some((p) => p.includes('$0.1') && p.includes('小数')),
+    'single-decimal $0.1 in a price block must turn check-site-pricing red',
+  )
 })

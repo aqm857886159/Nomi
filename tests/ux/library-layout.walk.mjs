@@ -189,8 +189,10 @@ try {
   await expect(nav, 'board:PromptLibrary/prompt-lib.category-nav').toBeVisible()
   await expect(nav.locator('[data-library-category-segment="builtin"]')).toHaveText('内置')
   await expect(nav.locator('[data-library-category-segment="public"]')).toHaveText('公开库')
-  // 公开库离线：主进程用打包快照兜底（网络闸下照样有 5 个来源）。
-  await expect(nav.locator('[data-library-category^="public:source:"]'), 'board:PromptLibrary/prompt-lib.public-fallback').toHaveCount(5)
+  // 公开库离线：主进程用打包快照兜底（网络闸下来源数 = 快照里仍在用的来源数，从内容真源推出，不抄常数）。
+  const { libraryContentTruth } = await import('./_libraryTruth.mjs')
+  const truth = await libraryContentTruth()
+  await expect(nav.locator('[data-library-category^="public:source:"]'), 'board:PromptLibrary/prompt-lib.public-fallback').toHaveCount(truth.publicSources.length)
   await expect(nav.locator('[data-library-category="mine"]')).toContainText('2')
   await expect(nav.locator('[data-library-category="builtin:source:builtin-expressions"]')).toContainText('25')
   expect(await nav.locator('[data-library-category^="builtin:category:"]').count(), '效果各组没进提示词库的内置段').toBeGreaterThan(3)
@@ -443,23 +445,23 @@ try {
 
   // 技能详情（内置）：封面 + 名字 + 简介 + 「分组 · 内置 · 来源 ↗ · 许可 · 作者」；底栏导出图标 + 唯一主按钮「放进对话」。
   await clickOrFail(skillNav.locator('[data-library-category="all"]'), '分类「全部」')
-  await skillSearch.fill('多视图')
-  await clickOrFail(page.locator('[data-skill-card="skill:curated-multi-view"]'), '打开「多视图设定」')
-  const skillDetail = win.getByRole('dialog', { name: '多视图设定', exact: true })
+  await skillSearch.fill('跨镜一致性')
+  await clickOrFail(page.locator('[data-skill-card="skill:director-consistency"]'), '打开「跨镜一致性」')
+  const skillDetail = win.getByRole('dialog', { name: '跨镜一致性', exact: true })
   await expect(skillDetail, 'board:SkillDetail/skill-detail.dialog').toBeVisible()
   const cover = skillDetail.locator('header [data-skill-media]').first()
   await expect(cover, 'board:SkillDetail/skill-detail.cover').toBeVisible()
   const coverBox = await box(cover)
   expect([Math.round(coverBox.width), Math.round(coverBox.height)], '详情封面不是 192×120').toEqual([192, 120])
   // 名字元素是外壳给的 Modal.Title（Mantine 的固定类名 mantine-Modal-title），简介紧跟在它后面。
-  await expect(skillDetail.locator('.mantine-Modal-title'), 'board:SkillDetail/skill-detail.title').toHaveText('多视图设定')
-  await expect(skillDetail.locator('.mantine-Modal-title + p'), 'board:SkillDetail/skill-detail.summary').toHaveText('把同一主体整理成一致的多面设定。')
+  await expect(skillDetail.locator('.mantine-Modal-title'), 'board:SkillDetail/skill-detail.title').toHaveText('跨镜一致性')
+  await expect(skillDetail.locator('.mantine-Modal-title + p'), 'board:SkillDetail/skill-detail.summary').toContainText('治 AI 视频多镜头')
   const meta = skillDetail.locator('[data-skill-detail-meta]')
-  await expect(meta, 'board:SkillDetail/skill-detail.meta').toContainText('角色与场景')
+  await expect(meta, 'board:SkillDetail/skill-detail.meta').toContainText('导演')
   await expect(meta).toContainText('内置')
-  await expect(meta).toContainText('Apache-2.0')
+  await expect(meta).toContainText('AGPL-3.0-only')
   await expect(meta.locator('a[href^="https://github.com/"]')).toHaveText('来源')
-  await expect(skillDetail.getByRole('heading', { name: '配方', exact: true }), 'board:SkillDetail/skill-detail.body').toBeVisible()
+  await expect(skillDetail.getByRole('heading', { name: '一、一致性的五个维度', exact: true }), 'board:SkillDetail/skill-detail.body').toBeVisible()
   await expect(skillDetail, '正文里漏出了 frontmatter').not.toContainText('metadata:')
   await expect(skillDetail.locator('[data-skill-detail-export]'), 'board:SkillDetail/skill-detail.export').toHaveAttribute('aria-label', zh('libraries.skill.exportPackage'))
   await expect(skillDetail.locator('[data-skill-detail-delete]'), '内置技能不该有删除').toHaveCount(0)
@@ -472,7 +474,7 @@ try {
   // 只关详情、不关库：Esc 之后库还在。
   await win.keyboard.press('Escape')
   await expect(skillDetail).toHaveCount(0)
-  await expect(page.locator('[data-skill-card="skill:curated-multi-view"]'), 'board:SkillDetail/skill-detail.close').toBeVisible()
+  await expect(page.locator('[data-skill-card="skill:director-consistency"]'), 'board:SkillDetail/skill-detail.close').toBeVisible()
   await skillSearch.fill('')
 
   // 暗色：示意插画封面换暗纸底 + 浅线（反相 + 转回色相），照片 / 视频不动（Q8）；卡面文字对比度 ≥4.5。

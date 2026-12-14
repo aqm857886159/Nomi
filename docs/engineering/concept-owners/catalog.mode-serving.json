@@ -39,6 +39,7 @@
   "parity_test": "src/config/modelCatalogCache.test.ts",
   "allowed_consumers": [
     "electron/video/deconstructVideo.ts",
+    "electron/video/understanding.ts",
     "src/config/modelCatalogCache.ts"
   ],
   "since": "2026-10-19",

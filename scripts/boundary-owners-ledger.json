@@ -3,6 +3,50 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-09-06-mcp-locale-and-tool-titles.root-cause.json",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "resolveLauncherLocale / refreshLauncherLocale",
+      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "resolveLauncherLocale / createLauncherLocale" },
+      "reason": "裸 Node 启动器的语言解析与活实例语言刷新（含缓存与固定语言优先）随实例启动模块收口到 mcpInstanceBoot.ts，由 mcpNodeLauncher.ts 直接调用。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-04-mcp-launcher-relaunch.root-cause.json",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "ensureLiveInstance",
+      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "ensureLiveInstance" },
+      "reason": "启动器与 HTTP 转发器共用实例判活、后台拉起和失败限次。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-25-filesize-gate-formatted-lines.root-cause.json",
+      "path": "scripts/file-size-baseline.json",
+      "symbol": "entries",
+      "anchor": {
+        "path": "scripts/check-file-sizes.mjs",
+        "symbol": "checkFileSizes"
+      },
+      "reason": "2026-12-13 Meta-Rules Wave A 按 P1 同提交删除共享静态基线 scripts/file-size-baseline.json，单文件体积棘轮改由 scripts/check-file-sizes.mjs#checkFileSizes 直接以 git merge-base 源码实时核算。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-07-relay-catalog-listing-is-not-liveness.root-cause.json",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "RETIRED_APIMART_TEXT_MODEL_KEYS",
+      "anchor": {
+        "path": "electron/shared/modelRetirement.ts",
+        "symbol": "RETIRED_MODELS"
+      },
+      "reason": "2026-12-13 Arch Wave W0-B 将 seedBuiltins.ts 的历史 APIMart 文本退役表 RETIRED_APIMART_TEXT_MODEL_KEYS 并入唯一退役表 electron/shared/modelRetirement.ts#RETIRED_MODELS（disposition: keep_unlisted），老装机仅落 unlisted 旁注且不覆写用户启用态的不变量原样保留。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-04-workbench-skill-picker.root-cause.json",
+      "path": "electron/skills/skillStore.ts",
+      "symbol": "isSkillSelectableInWorkbench",
+      "anchor": {
+        "path": "electron/skills/skillStore.ts",
+        "symbol": "isCreatorVisibleSkill"
+      },
+      "reason": "2026-12-13 将 Workbench 技能可选性与 Agent <available_skills>、read 可信技能根、MCP 创作者技能暴露收口为单一谓词 isCreatorVisibleSkill（排除 effect-* 与开发侧技能，保留用户技能与显式可选/多段创作者技能的原有不变量）。"
+    },
+    {
       "contract": "docs/fixes/2026-09-02-canvas-drag-kernel-writeback.root-cause.json",
       "path": "src/workbench/generationCanvas/reactFlow/canvasDragDraft.ts",
       "symbol": "applyCanvasDragPositionChanges / overlayCanvasDragDraft / restoreCanvasDragKernelOwnership",
@@ -1619,7 +1663,25 @@
       "contract": "docs/fixes/2026-09-02-experience-learning-loop.root-cause.json",
       "path": "electron/memory/projectMemory.ts",
       "symbol": "distillEvent",
-      "reason": "D-1122-project-memory-delete（用户 2026-11-22「删干净就好」）整份删掉项目记忆模块：看不见、删不掉的状态不再影响 Agent 回答。这份合同里「绿色事实进现有记忆投影」这一条不再适用——经验候选照旧由 experienceRepository 写进事件日志，只是不再有投影把它们拼进系统提示；其余不变量（显式信封、证据完整才可复用、幂等重放）的主人都在 electron/experience/ 下，不受影响。"
+      "reason": "D-1122-project-memory-delete 删除了项目记忆投影，旧经验不再注入系统提示。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-experience-learning-loop.root-cause.json",
+      "path": "electron/experience/experienceExtractor.ts",
+      "symbol": "normalizeTrajectory/extractExperienceCandidates",
+      "reason": "旧 Agent 宿主随 #646 退役，生产侧已无候选提取、复用或写入入口，本次删除孤立实现及自测。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-experience-learning-loop.root-cause.json",
+      "path": "electron/experience/experiencePolicy.ts",
+      "symbol": "buildExperienceCandidate/recordExperienceReuse",
+      "reason": "旧 Agent 宿主随 #646 退役，生产侧已无候选提取、复用或写入入口，本次删除孤立实现及自测。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-experience-learning-loop.root-cause.json",
+      "path": "electron/experience/experienceRepository.ts",
+      "symbol": "createExperienceRepository",
+      "reason": "旧 Agent 宿主随 #646 退役，生产侧已无候选提取、复用或写入入口，本次删除孤立实现及自测。"
     },
     {
       "contract": "docs/fixes/2026-11-01-reference-link-delivery.root-cause.json",

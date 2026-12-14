@@ -46,6 +46,8 @@ import {
   RESIDENT_SELECTION_TEST_FILES,
 } from './scripts/resident-selection-owner.mjs'
 import { t8StructuralGuardBlocks } from './scripts/t8-structural-guards.mjs'
+import { remoteTristateGuardBlocks } from './scripts/eslint-rules/remote-tristate-guards.mjs'
+import { modelFactsSingleSourceBlocks } from './scripts/eslint-rules/model-facts-single-source.mjs'
 
 // 用例 / 钩子不许单独设比 vitest 全局更短的超时（全局值见 vitest.config.ts 的 testTimeout / hookTimeout，都是 30_000；
 // 两处同值由 scripts/vitest-timeout-floor.test.mjs 核对）。超时被放弃的用例仍在后台跑完，把任务或半初始化模块留给下一个用例
@@ -624,6 +626,34 @@ const RETIRED_SCOPE_NAMES_PATTERN =
   '/^(?:buildDependencyWaves|eligibleGenerationNodeIds|groupEligibleNodeIds|nodesInCanvasProductionScope|dependencyWaves)$/'
 const SECOND_SCOPE_HOME_MESSAGE =
   '「生成这一组」的成员、默认勾选、顺序与依赖分波只在 electron/shared/agentCapabilities/generationShotScope.ts 算一份：禁止重定义已退役范围函数或手写 waves.push 分波。'
+
+// ── Meta-Rules Wave A：禁用静默空 catch（异步 try/await、Promise .catch(() => {})、设置/配置/遥测目录全部空 catch，及全仓无注释空块）──
+const SILENT_EMPTY_CATCH_MESSAGE =
+  '禁止静默空 catch：不得用空块（哪怕带注释）吞掉异步/Promise/设置/遥测失败——请改用 logRendererWarn / logWarn 上报、显式切入失败态，或对已确认的无害收尾/已接管拒绝显式调用 ignoreExpectedError(reason, error)。'
+export const SILENT_EMPTY_CATCH_ASYNC_SELECTORS = Object.freeze([
+  {
+    selector: 'TryStatement:has(AwaitExpression) > CatchClause[body.body.length=0]',
+    message: SILENT_EMPTY_CATCH_MESSAGE,
+  },
+  {
+    selector:
+      "CallExpression[callee.property.name='catch'] > :matches(ArrowFunctionExpression, FunctionExpression).arguments:first-child[body.type='BlockStatement'][body.body.length=0]",
+    message: SILENT_EMPTY_CATCH_MESSAGE,
+  },
+])
+export const SILENT_EMPTY_CATCH_STRICT_SELECTORS = Object.freeze([
+  {
+    selector: 'CatchClause[body.body.length=0]',
+    message: SILENT_EMPTY_CATCH_MESSAGE,
+  },
+])
+export const SILENT_EMPTY_CATCH_STRICT_FILES = Object.freeze([
+  'src/workbench/settings/**/*.{ts,tsx,mts,cts}',
+  'src/config/**/*.{ts,tsx,mts,cts}',
+  'src/workbench/ai/v4/**/*.{ts,tsx,mts,cts}',
+  'electron/settings/**/*.{ts,tsx,mts,cts}',
+  'electron/telemetry/**/*.{ts,tsx,mts,cts}',
+])
 
 // Reviewed exemptions; each call site carries the same reason in a comment.
 const directQuitExemptionFiles = [
@@ -1486,7 +1516,28 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // Meta-Rules Wave A：生产源码升级 no-empty 为 error（零无注释空 catch {}），并阻断全部异步 try/await 空 catch 与空 Promise .catch(() => {})。
+    files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.{ts,tsx,mts,cts}'],
+    ignores: [...GENERATION_BOUNDARY_TEST_FILES, 'electron/**/tests/**', 'src/devlab/**', '**/*.d.ts'],
+    plugins: { 'silent-empty-catch': boundaryPlugin('no-restricted-syntax') },
+    rules: {
+      'no-empty': 'error',
+      'silent-empty-catch/no-restricted-syntax': ['error', ...SILENT_EMPTY_CATCH_ASYNC_SELECTORS],
+    },
+  },
+  {
+    // Meta-Rules Wave A：设置 / 模型目录配置 / Agent 同意 / 遥测目录内全面禁止 CatchClause[body.body.length=0]（含同步、含带注释）。
+    files: [...SILENT_EMPTY_CATCH_STRICT_FILES],
+    ignores: [...GENERATION_BOUNDARY_TEST_FILES, '**/*.d.ts'],
+    plugins: { 'silent-empty-catch-strict': boundaryPlugin('no-restricted-syntax') },
+    rules: {
+      'silent-empty-catch-strict/no-restricted-syntax': ['error', ...SILENT_EMPTY_CATCH_STRICT_SELECTORS],
+    },
+  },
   ...t8StructuralGuardBlocks,
+  ...remoteTristateGuardBlocks,
+  ...modelFactsSingleSourceBlocks,
   prettier,
   {
     // B2-1（替代已退役的 check:mjs-parse）：拒绝 UTF-8 BOM（Node 遇 \uFEFF + #! 加载即 SyntaxError，ESLint 默认剥离 BOM，须显式开启，置于 prettier 之后防覆盖）。

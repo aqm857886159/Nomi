@@ -31,6 +31,9 @@ describe("测试文件必须有车道认领（vitest.config.ts 配置期自检�
     writeFileSync(join(root, "src/x/a.test.tsx"), "");
     writeFileSync(join(root, "docs/x/lost.test.tsx"), "");
     writeFileSync(join(root, "src/x/lost.spec.ts"), "");
+    // 仓库根 scratchpad/ 是被忽略的临时目录：评测现建的夹具不算仓库测试
+    mkdirSync(join(root, "scratchpad/t-text-tier2-x/head"), { recursive: true });
+    writeFileSync(join(root, "scratchpad/t-text-tier2-x/head/reproduction.test.mjs"), "");
     expect(findOrphanTests(listTestStyleFiles(root)).sort()).toEqual(["docs/x/lost.test.tsx", "src/x/lost.spec.ts"]);
   });
 

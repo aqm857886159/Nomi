@@ -1,0 +1,38 @@
+{
+  "name": "制作 Run 批次旁账原子落盘",
+  "subject": "production.batch-side-ledgers",
+  "lifecycle": "execution",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "durable",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/productionRun/productionRunRepository.ts",
+    "symbol": "executeBatchUnlocked"
+  },
+  "write_api": [
+    {
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "executeBatchUnlocked"
+    },
+    {
+      "path": "electron/productionRun/productionRunSideLedgers.ts",
+      "symbol": "bufferApprovedGateSideLedgers"
+    },
+    {
+      "path": "electron/productionRun/productionRunSideLedgers.ts",
+      "symbol": "bufferBudgetEntryCommand"
+    },
+    {
+      "path": "electron/productionRun/productionRunSideLedgers.ts",
+      "symbol": "bufferApprovalRecordCommand"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/productionRun/productionRunRepository.test.ts",
+  "allowed_consumers": [
+    "electron/productionRun/productionRunRepository.ts"
+  ],
+  "since": "2026-12-12",
+  "notes": "合同 docs/fixes/2026-12-12-atomic-batch-ledgers-and-outbox-recovery.root-cause.json。所有 ProductionRun 命令批经 executeBatchUnlocked 执行，审批与预算旁账先经 productionRunSideLedgers 在批次内内存缓冲，仅当整批命令校验通过且 events.ndjson 落盘后再追加写盘，消除局部失败批次留下的孤儿旁账。"
+}

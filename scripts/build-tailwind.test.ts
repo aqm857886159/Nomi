@@ -61,7 +61,7 @@ function readCompiledCss(): string {
   try {
     execFileSync(
       process.execPath,
-      [tailwindBin, '-i', path.join(repoRoot, 'src', 'styles', 'index.css'), '-o', outFile, '--config', path.join(repoRoot, 'tailwind.config.ts')],
+      [tailwindBin, '-i', path.join(repoRoot, 'src/styles/index.css'), '-o', outFile, '--config', path.join(repoRoot, 'tailwind.config.ts')],
       { cwd: repoRoot, stdio: ['ignore', 'ignore', 'pipe'] },
     )
     return fs.readFileSync(outFile, 'utf8')

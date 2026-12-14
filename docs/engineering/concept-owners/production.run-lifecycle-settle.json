@@ -49,7 +49,7 @@
     "electron/productionRun/productionRunRepository.ts",
     "electron/productionRun/productionRunReducer.ts",
     "electron/productionRun/productionRunService.ts",
-    "electron/capabilityCore/mcpToolResults.ts",
+    "electron/capabilityCore/mcpToolResultsRunActions.ts",
     "electron/capabilityCore/appIntegrationProductionActions.ts",
     "electron/capabilityCore/mcpToolResultsUserStop.ts"
   ],

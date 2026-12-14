@@ -43,7 +43,7 @@ export { LaneDomainFailure }
  * 一个 `LaneToolFailureShape`，两个投影。
  */
 export type LaneToolOutcome =
-  | { ok: true; text: string; details?: unknown; nextAction?: LaneToolNextAction }
+  | { ok: true; text: string; images?: readonly { type: 'image'; mimeType: string; data: string }[]; details?: unknown; nextAction?: LaneToolNextAction }
   | { ok: false; failure: LaneToolFailureShape }
 
 /**
@@ -155,6 +155,8 @@ export type LaneToolPreflightHost = Readonly<{
   waitForUser(): Readonly<{ outcome: Promise<LaneHoldOutcome>; settle(outcome: Exclude<LaneHoldOutcome, { kind: 'cancelled' }>): boolean }>
 }>
 
+export type LaneProviderContentMode = 'provider' | 'compaction'
+
 export interface OpenLaneOptions {
   fetch: typeof globalThis.fetch
   /**
@@ -167,6 +169,13 @@ export interface OpenLaneOptions {
    * 模型看到的索引与 `read` 允许越出项目的技能根始终是同一份。
    */
   native?: { settingsRoot: string; skills: readonly SkillRecord[] | (() => readonly SkillRecord[] | Promise<readonly SkillRecord[]>) }
+  /**
+   * 主进程目录投影出的可用模型清单（只读来源函数，理由同 `modelDefaults` / `modelAvailability`）：
+   * 正常桌面回合不再把数百 KB 的 `availableModels` 经 IPC 回传或写进 pi 转录 JSONL；
+   * 当 `context.availableModels` 缺席时，模型索引、`list_models` 与压缩总结统一从这里读取实时目录。
+   * 显式传入 `context.availableModels`（如单测夹具）优先使用显式值。
+   */
+  availableModels?: () => readonly AgentModelEntry[]
   /**
    * 模型可用性（keyStatus/usable/statusReason）的**只读查询**，由持有目录的装配层注入。
    * lane 自己不 import 目录：那会把 catalogStore 的磁盘读拖进 agent 运行时的模块图（分层门岗会红）。
@@ -204,7 +213,13 @@ export interface OpenLaneOptions {
     prepare?(context: LaneComposerContext): LaneComposerContext | Promise<LaneComposerContext>
     activate(context: LaneComposerContext): void
     rewritePayload(payload: unknown, api: string): unknown
-    providerContent(message: LaneInputMessage, previous?: LaneComposerContext): Promise<string | Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>>
+    /** Begin a live request before projecting its historical and current messages together. */
+    resetPdfStash?(): void
+    providerContent(
+      message: LaneInputMessage,
+      previous?: LaneComposerContext,
+      options?: { mode?: LaneProviderContentMode },
+    ): Promise<string | Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>>
   }
   tools: readonly LaneToolDescriptor[]
   /** Domain ports prepare before confirmation, then persist the accepted authority in the lane. */

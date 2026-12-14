@@ -19,7 +19,9 @@ vi.mock('electron', () => ({
 }))
 
 vi.mock('../workbench/api/modelCatalogApi', () => ({
+  annotateCatalogModelContextWindows: <T,>(rows: readonly T[]) => [...rows],
   getWorkbenchModelCatalogHealth: mocks.getHealth,
+  getWorkbenchModelCatalogSnapshot: vi.fn().mockResolvedValue(null),
   listWorkbenchModelCatalogModels: mocks.listModels,
   listWorkbenchModelCatalogVendors: mocks.listVendors,
   listWorkbenchModelCatalogMappings: vi.fn().mockResolvedValue([]),
@@ -27,7 +29,12 @@ vi.mock('../workbench/api/modelCatalogApi', () => ({
 
 import { deriveModelCatalogHealth } from '../../electron/catalog/catalogHealth'
 import { CURRENT_CATALOG_VERSION, type CatalogState } from '../../electron/catalog/types'
-import { notifyModelOptionsRefresh, preloadModelOptions } from './modelCatalogCache'
+import {
+  applyPushedCatalogSnapshot,
+  notifyModelOptionsRefresh,
+  preloadModelOptions,
+  resetCatalogStoreForTests,
+} from './modelCatalogCache'
 import { isConfirmedEmptyCatalogStatus } from './modelCatalogStatus'
 import { useModelOptionsState, type ModelOptionsState } from './useModelOptions'
 
@@ -48,6 +55,7 @@ const row = (modelKey: string, publishedModes: string[] = ['text_to_image']) => 
 
 const runnableHealth = () => ({
   ok: true,
+  readOnly: null,
   counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 },
   byKind: [{ kind: 'image' as const, enabledModels: 1, executableModels: 1 }],
   issues: [],
@@ -75,15 +83,15 @@ async function flushMicrotasks() {
   })
 }
 
-describe('useModelOptionsState catalog lifecycle', () => {
+describe('useModelOptionsState catalog lifecycle (strict tri-state & push sync)', () => {
   let container: HTMLDivElement
   let root: ReturnType<typeof createRoot>
 
   beforeEach(() => {
     vi.useFakeTimers()
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-    vi.clearAllMocks()
-    notifyModelOptionsRefresh()
+    vi.resetAllMocks()
+    resetCatalogStoreForTests()
     mocks.listVendors.mockResolvedValue([{ key: 'relay', name: 'Relay', enabled: true, authType: 'none' }])
     container = document.createElement('div')
     root = createRoot(container)
@@ -91,15 +99,13 @@ describe('useModelOptionsState catalog lifecycle', () => {
 
   afterEach(async () => {
     await act(async () => root.unmount())
+    resetCatalogStoreForTests()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
-  it('keeps status loading (not kind_empty) on initial empty read while unconfirmed, including across sibling mounts, then resolves to ready', async () => {
-    mocks.listModels
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([row('arrived-model')])
+  it('keeps status loading (not kind_empty) on unconfirmed cold start across sibling mounts, then resolves to ready via pushed snapshot without timer polling', async () => {
+    mocks.listModels.mockResolvedValue([])
     mocks.getHealth.mockResolvedValue(runnableHealth())
 
     let latestFirst!: ModelOptionsState
@@ -111,10 +117,10 @@ describe('useModelOptionsState catalog lifecycle', () => {
 
     expect(latestFirst.loading).toBe(true)
     expect(latestFirst.status).toBe('loading')
+    expect(latestFirst.catalogState).toEqual({ status: 'loading' })
     expect(latestFirst.options).toEqual([])
 
-    // Mount a second composer while the first read saw [] and is still polling:
-    // it must also remain in loading rather than flashing kind_empty.
+    // Mount a second sibling while unconfirmed: stays in loading and issues zero timer polls.
     await act(async () => {
       root.render(
         <>
@@ -127,21 +133,36 @@ describe('useModelOptionsState catalog lifecycle', () => {
 
     expect(latestSecond.loading).toBe(true)
     expect(latestSecond.status).toBe('loading')
-
+    const callsBeforeWait = mocks.listModels.mock.calls.length
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(500)
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    expect(mocks.listModels.mock.calls.length).toBe(callsBeforeWait)
+
+    // Main commit push brings both mounted subscribers directly into ready.
+    await act(async () => {
+      applyPushedCatalogSnapshot({
+        revision: 1,
+        vendors: [{ key: 'relay', name: 'Relay', enabled: true, authType: 'none' }],
+        models: [row('arrived-model')],
+        mappings: [],
+        health: runnableHealth(),
+      })
     })
     await flushMicrotasks()
 
     expect(latestFirst.loading).toBe(false)
     expect(latestFirst.status).toBe('ready')
+    expect(latestFirst.catalogState.status).toBe('ready')
     expect(latestFirst.options.map((option) => option.value)).toEqual(['arrived-model'])
     expect(latestSecond.loading).toBe(false)
     expect(latestSecond.status).toBe('ready')
+    expect(latestSecond.options.map((option) => option.value)).toEqual(['arrived-model'])
   })
 
-  it('stops polling immediately when real deriveModelCatalogHealth reports executableModels === 0 (including model3d)', async () => {
-    const state: CatalogState = {
+  it('settles immediately when real deriveModelCatalogHealth reports executableModels === 0 (fresh install -> kind_empty; locked keychain -> incomplete)', async () => {
+    // Fresh install (enabled models, no key yet) -> confirmed kind_empty (including model3d), zero polling.
+    const freshState: CatalogState = {
       version: CURRENT_CATALOG_VERSION,
       vendors: [{
         key: 'relay',
@@ -159,9 +180,9 @@ describe('useModelOptionsState catalog lifecycle', () => {
       mappings: [],
       apiKeysByVendor: {},
     }
-    const realHealth = deriveModelCatalogHealth(state)
+    const freshHealth = deriveModelCatalogHealth(freshState)
     mocks.listModels.mockResolvedValue([])
-    mocks.getHealth.mockResolvedValue(realHealth)
+    mocks.getHealth.mockResolvedValue(freshHealth)
 
     let imageState!: ModelOptionsState
     let model3dState!: ModelOptionsState
@@ -176,15 +197,46 @@ describe('useModelOptionsState catalog lifecycle', () => {
     await flushMicrotasks()
 
     expect(imageState.loading).toBe(false)
-    expect(imageState.status).toBe('incomplete')
+    expect(imageState.status).toBe('kind_empty')
+    expect(imageState.catalogState.status).toBe('confirmed_empty')
     expect(model3dState.loading).toBe(false)
-    expect(model3dState.status).toBe('incomplete')
+    expect(model3dState.status).toBe('kind_empty')
+    expect(model3dState.catalogState.status).toBe('confirmed_empty')
 
     const callsAfterFirstSettle = mocks.listModels.mock.calls.length
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000)
     })
     expect(mocks.listModels.mock.calls.length).toBe(callsAfterFirstSettle)
+
+    // Locked keychain issue -> incomplete (failed, NEVER confirmed_empty).
+    await act(async () => {
+      applyPushedCatalogSnapshot({
+        revision: 1,
+        vendors: [{ key: 'relay', name: 'Relay', enabled: true, authType: 'bearer' }],
+        models: [],
+        mappings: [],
+        health: {
+          ok: false,
+          readOnly: null,
+          counts: { vendors: 1, enabledVendors: 1, models: 2, enabledModels: 2, mappings: 2, enabledMappings: 2, enabledApiKeys: 0 },
+          byKind: [
+            { kind: 'image' as const, enabledModels: 1, executableModels: 0 },
+            { kind: 'model3d' as const, enabledModels: 1, executableModels: 0 },
+          ],
+          issues: [
+            { code: 'vendor_api_key_locked', severity: 'error', message: 'API key locked: relay', vendorKey: 'relay', kind: 'image' },
+            { code: 'vendor_api_key_locked', severity: 'error', message: 'API key locked: relay', vendorKey: 'relay', kind: 'model3d' },
+          ],
+        },
+      })
+    })
+    await flushMicrotasks()
+
+    expect(imageState.status).toBe('incomplete')
+    expect(imageState.catalogState.status).toBe('failed')
+    expect(model3dState.status).toBe('incomplete')
+    expect(model3dState.catalogState.status).toBe('failed')
   })
 
   it('does not poll when non-empty bucket rows exist in cache but none match requiredMode', async () => {
@@ -199,6 +251,7 @@ describe('useModelOptionsState catalog lifecycle', () => {
 
     expect(editState.loading).toBe(false)
     expect(editState.status).toBe('kind_empty')
+    expect(editState.catalogState.status).toBe('confirmed_empty')
     expect(editState.options).toEqual([])
     expect(mocks.listModels).toHaveBeenCalledTimes(1)
 
@@ -208,7 +261,7 @@ describe('useModelOptionsState catalog lifecycle', () => {
     expect(mocks.listModels).toHaveBeenCalledTimes(1)
   })
 
-  it('stops polling and resolves to kind_empty once 30 retry attempts exhaust without models arriving', async () => {
+  it('transitions from loading to confirmed_empty (catalog_empty) when main pushes empty snapshot (enabledModels === 0)', async () => {
     mocks.listModels.mockResolvedValue([])
     mocks.getHealth.mockResolvedValue(runnableHealth())
 
@@ -219,20 +272,29 @@ describe('useModelOptionsState catalog lifecycle', () => {
     await flushMicrotasks()
     expect(latest.status).toBe('loading')
 
-    for (let step = 0; step < 30; step += 1) {
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(500)
+    await act(async () => {
+      applyPushedCatalogSnapshot({
+        revision: 2,
+        vendors: [],
+        models: [],
+        mappings: [],
+        health: {
+          ok: false,
+          readOnly: null,
+          counts: { vendors: 0, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
+          byKind: [],
+          issues: [{ code: 'catalog_empty', severity: 'error', message: 'empty' }],
+        },
       })
-      await flushMicrotasks()
-    }
+    })
+    await flushMicrotasks()
 
     expect(latest.loading).toBe(false)
-    expect(latest.status).toBe('kind_empty')
-    expect(mocks.listModels).toHaveBeenCalledTimes(31)
+    expect(latest.status).toBe('catalog_empty')
+    expect(latest.catalogState).toEqual({ status: 'confirmed_empty', reason: 'catalog_empty', revision: 2 })
   })
 
   it('surfaces api_unreachable immediately without retrying when catalog read fails on a fresh kind, and stale_kept when lastGoodOptions exist', async () => {
-    // Fresh kind ('video') with no prior successful read -> api_unreachable
     mocks.listModels.mockRejectedValueOnce(new Error('ipc exploded'))
     mocks.getHealth.mockResolvedValue(runnableHealth())
 
@@ -244,6 +306,7 @@ describe('useModelOptionsState catalog lifecycle', () => {
 
     expect(videoState.loading).toBe(false)
     expect(videoState.status).toBe('api_unreachable')
+    expect(videoState.catalogState.status).toBe('failed')
     expect(videoState.statusMessage).toContain('ipc exploded')
     expect(mocks.listModels).toHaveBeenCalledTimes(1)
 
@@ -264,37 +327,9 @@ describe('useModelOptionsState catalog lifecycle', () => {
 
     expect(imageState.loading).toBe(false)
     expect(imageState.status).toBe('stale_kept')
+    expect(imageState.catalogState.status).toBe('failed')
     expect(imageState.options.map((option) => option.value)).toEqual(['keeper'])
     expect(imageState.statusMessage).toContain('refresh failed')
-  })
-
-  it('bypasses stale catalogHealthCache on retry attempts (attempt > 0) so health changes settle retry', async () => {
-    mocks.listModels.mockResolvedValue([])
-    mocks.getHealth
-      .mockResolvedValueOnce(runnableHealth())
-      .mockResolvedValueOnce({
-        ok: false,
-        counts: { vendors: 0, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
-        byKind: [],
-        issues: [{ code: 'catalog_empty', severity: 'error', message: 'empty' }],
-      })
-
-    let latest!: ModelOptionsState
-    await act(async () => {
-      root.render(<Probe kind="image" onState={(s) => { latest = s }} />)
-    })
-    await flushMicrotasks()
-    expect(latest.status).toBe('loading')
-    expect(mocks.getHealth).toHaveBeenCalledTimes(1)
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500)
-    })
-    await flushMicrotasks()
-
-    expect(mocks.getHealth).toHaveBeenCalledTimes(2)
-    expect(latest.loading).toBe(false)
-    expect(latest.status).toBe('catalog_empty')
   })
 
   it('does not lock an empty vendor names Map in cache when vendors:list transiently returns []', async () => {
@@ -311,11 +346,11 @@ describe('useModelOptionsState catalog lifecycle', () => {
     expect(mocks.listVendors).toHaveBeenCalledTimes(2)
   })
 
-  it('treats only confirmed empty/unreachable/incomplete statuses as confirmed empty', () => {
+  it('treats strictly catalog_empty and kind_empty as confirmed empty (never api_unreachable or incomplete)', () => {
     expect(isConfirmedEmptyCatalogStatus('catalog_empty')).toBe(true)
     expect(isConfirmedEmptyCatalogStatus('kind_empty')).toBe(true)
-    expect(isConfirmedEmptyCatalogStatus('api_unreachable')).toBe(true)
-    expect(isConfirmedEmptyCatalogStatus('incomplete')).toBe(true)
+    expect(isConfirmedEmptyCatalogStatus('api_unreachable')).toBe(false)
+    expect(isConfirmedEmptyCatalogStatus('incomplete')).toBe(false)
     expect(isConfirmedEmptyCatalogStatus('loading')).toBe(false)
     expect(isConfirmedEmptyCatalogStatus('stale_kept')).toBe(false)
     expect(isConfirmedEmptyCatalogStatus('ready')).toBe(false)

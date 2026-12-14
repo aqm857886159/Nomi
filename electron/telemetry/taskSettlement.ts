@@ -3,6 +3,7 @@ import { decideProblem, isProblemIdentity, type NomiProblemIdentity } from '../s
 import { readGenerationFailureEvidence } from '../shared/generationFailureDetect'
 import { VendorRequestError, encodeVendorErrorMessage } from '../shared/vendorFailure'
 import { durationBucket } from './telemetryEvents'
+import { logWarn } from '../logging/logger'
 
 export function settlementIdentity(error: unknown): NomiProblemIdentity {
   const message = error instanceof VendorRequestError ? encodeVendorErrorMessage(error) : error instanceof Error ? error.message : typeof error === 'string' ? error : ''
@@ -27,5 +28,5 @@ export function recordTaskSettlement(task: SettledTask, durationMs: number | nul
   void sink.then(record => {
     const settled = typeof outcome === 'function' ? outcome() : outcome
     record({ task, durationBucket: durationMs === null ? 'unknown' : durationBucket(durationMs), ...settled })
-  }).catch(() => {})
+  }).catch((error) => logWarn('telemetry', 'task-settlement-record-failed', { task }, error))
 }

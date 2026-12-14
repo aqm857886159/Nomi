@@ -3,10 +3,9 @@ model: nano banana 3
 name: Nano Banana 3
 maker: 谷歌 DeepMind
 released: "2026-12-08"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: 谷歌 DeepMind 图像生成与编辑模型，支持 1K–8K 分辨率、14 张参考图与品牌级精准色值排版控制。
-description: "谷歌 DeepMind Nano Banana 3 在 Nomi 中的能力与提示词指南：1K–8K 分辨率、14 张参考图、AA-Image-T2I v2.1 #4 评测与实战案例。"
-verdict: "兼顾高精度排版、品牌精确色号控制与直出 8K 放大的主力图像模型；在 AA-Image-T2I v2.1 榜单排名 #4（1,212 Elo），通过自有 API Key 在 Nomi 中无订阅直连。"
+description: 谷歌 DeepMind Nano Banana 3 在 Nomi 中的能力与提示词指南：1K–8K 分辨率、14 张参考图、公开盲测对比与品牌级色值控制。
 bestFor:
   - 需要 8K 高清放大或 1:4、4:1、1:8、8:1 超宽横幅/竖屏海报的商业视觉资产
   - 要求严格锁定品牌十六进制色值（HEX）、指定字体与商品一致性的 14 图多轮改图
@@ -16,16 +15,12 @@ notFor:
   - Nomi 内置通道已开放独立放大模式（upscale，2K/4K/8K）、1–4 张出图、思考深度、背景/PNG/JPEG、联网/图像检索与无头 mask_url；图层拆解（layer_decomposition）与矢量 SVG 输出暂未接入面板
   - 提示词里不要写 checkerboard 或“灰白格子”等字样，否则模型会画出真实棋盘格而非透明效果
 evaluation:
-  - source: Artificial Analysis AA-Image-T2I v2.1
-    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
-    date: "2026-12-10"
-    metric: "#4 overall · 1,212 ± 14 Elo（95% CI 1,198–1,226）"
-    summary: 在 2026 年 12 月 AA 文生图榜单稳居前四，推理效率与文字/色号控制兼备。
-  - source: Artificial Analysis Image Editing v2.1
-    url: https://artificialanalysis.ai/image/leaderboard/editing
-    date: "2026-12-10"
-    metric: Top contender（AA Editing 榜单前列）
-    summary: 支持局部精准修改与多图主体保持，适合品牌物料迭代。
+  - benchmark: aa-image-t2i
+    summary: 在文生图评测稳居前列，推理效率与文字及品牌色值控制兼备。
+  - benchmark: aa-image-editing
+    summary: 支持局部精准修改与多图主体保持，适合品牌物料持续迭代。
+  - benchmark: higgsfield-image
+    summary: 在社区图片盲测中紧随榜首模型，首屏视觉质感与色彩讨喜。
 cases:
   - title: 电商产品透明底主图
     scenario: 生成干净、无重投影、可直接置入商店详情页或画布合成的商品图
@@ -58,13 +53,17 @@ relatedModels:
   - nano-banana-2
 sources:
   - title: Nano Banana 3 官方发布博客（Google，2026-12-08）
-    url: https://blog.google/technology/ai/nano-banana-3-precise-creative-control-images/
-  - title: Gemini API 图像生成文档（Google AI for Developers）
-    url: https://ai.google.dev/gemini-api/docs/image-generation
-  - title: Nano Banana 3 接口文档（APIMart，2026-12-10 核）
+    url: https://blog.google/innovation-and-ai/models-and-research/gemini-models/nano-banana-3/
+  - title: Gemini API 图像生成文档（Google AI Studio）
+    url: https://aistudio.google.com/docs/image-generation
+  - title: Nano Banana 3 接口文档（APIMart，2026-12-12 核）
     url: https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md
   - title: Artificial Analysis Text-to-Image 排行榜
     url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+  - title: Artificial Analysis Image Editing 排行榜
+    url: https://artificialanalysis.ai/image/leaderboard/editing
+  - title: Higgsfield Image Arena 排行榜
+    url: https://higgsfield.ai/arena/image
 ---
 
 ## 新在哪

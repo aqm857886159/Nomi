@@ -2,11 +2,10 @@
 model: wan 3.0
 name: Wan 3.0
 maker: Alibaba Cloud (Tongyi Wan)
-released: "2026-08"
-checkedAt: "2026-12-10"
+released: 2026-08
+checkedAt: "2026-12-12"
 headline: Alibaba's Wan 3.0, with native 30-second duration, up to 20 reference assets, document and webpage parsing, and built-in audio.
-description: "Wan 3.0 guide for Nomi: #1/#2 AA-Video-T2V v2.1 Elo (~1,171–1,173), 2–30 s 1080P audio-video, 20 omni-refs, Prime tier, and 3-shot prompt templates."
-verdict: "Ranked #1/#2 on Artificial Analysis AA-Video-T2V v2.1 (~1,171–1,173 Elo), Wan 3.0 delivers 2–30 s synchronized audio-video and 20 multimodal references across 3 Nomi providers."
+description: "Wan 3.0 guide for Nomi: 2–30 s 1080P synchronized audio-video, 20 multimodal references, public video editing & T2V benchmarks, and Prime tier."
 bestFor:
   - Top-ranked 2–30 second Text-to-Video with synchronized dialogue, foley, and ambience
   - Multi-reference narrative takes binding up to 10 images, 5 videos, and 5 audio files
@@ -16,11 +15,14 @@ notFor:
   - Standard 1080P renders queue significantly slower than 720P or Wan 3.0 Prime
   - First/last frames and Omni-Reference pools are mutually exclusive; avoid dense multi-line in-frame text
 evaluation:
-  - source: Artificial Analysis AA-Video-T2V v2.1
-    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
-    date: "2026-12-10"
-    metric: "#1 / #2 overall · ~1,171–1,173 Elo"
-    summary: Leads Dec 2026 AA-Video-T2V v2.1 standings with strong audio-visual alignment and 30 s temporal stability.
+  - benchmark: aa-video-t2v
+    summary: Top-tier text-to-video standing with balanced audio-visual alignment and temporal stability.
+  - benchmark: aa-video-editing
+    summary: Leads public video editing evaluations on targeted modifications and reference-guided edits.
+  - benchmark: aa-video-i2v
+    summary: Mid-pack on image-to-video; strongest on text-to-video generation and video editing.
+  - benchmark: higgsfield-video
+    summary: Balanced mid-table blind community win rate across multi-shot narrative prompts.
 cases:
   - title: Golden-Hour Pier Spoken Dialogue Take
     scenario: Deliver natural American English speech with sea-breeze ambience and zero background music clutter
@@ -45,7 +47,7 @@ faqs:
   - q: What does wan-3-0-prime offer compared to standard wan-3-0?
     a: It provides the same 2–30 s duration, 1080P resolution, and 10+5+5 reference caps while accelerating render turnaround.
   - q: When should I choose Wan 3.0 vs. HappyWan?
-    a: "Wan 3.0 sits at #1/#2 on AA-Video-T2V v2.1 across 3 Nomi vendors; step up to HappyWan when you need 30–45 s single takes or up to 70 multimodal reference assets."
+    a: "Wan 3.0 leads AA-Video-Editing v1.2 (#1) and ranks #3 on AA-Video-T2V v2.1 across 3 Nomi vendors; step up to HappyWan when you need 30–45 s single takes or up to 70 multimodal reference assets."
 relatedModels:
   - happywan
   - seedance-2-5
@@ -62,6 +64,12 @@ sources:
     url: https://docs.apimart.ai/cn/api-reference/videos/wan3.0-video/generation
   - title: Artificial Analysis Video Text-to-Video Leaderboard
     url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+  - title: Artificial Analysis Video Editing Leaderboard
+    url: https://artificialanalysis.ai/video/leaderboard/video-editing
+  - title: Artificial Analysis Video Image-to-Video Leaderboard
+    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
+  - title: Higgsfield Video Arena Leaderboard
+    url: https://higgsfield.ai/arena/video
 ---
 
 ## What’s new

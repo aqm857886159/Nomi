@@ -5,8 +5,19 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createMcpConnectionContext } from './mcpConnectionContext'
-import { callMcpLoopbackRpc, mcpRpcTimeoutMessage, mcpRequestMayHaveRunMessage } from './mcpLoopbackRpcCall'
-import { CAPABILITY_DIR_ENV, ensureToken, signMcpClient } from './security'
+import { callMcpLoopbackRpc, createStdioClientGateVerifier, mcpRpcTimeoutMessage, mcpRequestMayHaveRunMessage } from './mcpLoopbackRpcCall'
+import { CAPABILITY_DIR_ENV, CODEX_WRITES_PROOF_ENV, ensureToken, signCodexWrites, signMcpClient, verifiedCodexWrites } from './security'
+
+function assertLauncherAcquisitionBoundary(file: string, source: string) {
+  if (file === 'lockfile.ts') {
+    expect(source, file).toContain('writeJsonFileAtomic(')
+    expect(source, file).not.toMatch(/fs\.writeFileSync\s*\(\s*instancePath\(/)
+    return
+  }
+  expect(source, file).toContain('runWithLiveInstance(')
+  expect(source, file).not.toContain('isConnectionRefused(')
+  expect(source, file).not.toMatch(/\battempt\s*>\s*0\b/)
+}
 
 const roots: string[] = []
 
@@ -106,5 +117,76 @@ describe('shared MCP loopback RPC call (both launchers go through it)', () => {
   it("keeps the plain error when the request provably never left (port refused)", async () => {
     const error = await callWith(failing({ code: "ECONNREFUSED", syscall: "connect" })).catch((e: Error) => e)
     expect((error as Error).message).toBe("fetch failed")
+  })
+
+  it("attaches a loopback dispatcher with disabled undici 300s headers/body timeouts for every RPC method", async () => {
+    const identity = connection()
+    const captured: Array<{ url: string; init: RequestInit & { dispatcher?: unknown } }> = []
+    await callMcpLoopbackRpc({
+      instance: { port: 4242, token: "tok" },
+      fetchImpl: capturingFetch(captured),
+      clientProof: identity.proof,
+      connection: identity.connection,
+      method: "nomi_start_generation",
+      params: { operationId: "op-1" },
+    })
+    expect(captured[0].init.dispatcher).toBeDefined()
+  })
+
+  it("classifies UND_ERR_HEADERS_TIMEOUT as a timeout rather than a dropped socket", async () => {
+    const error = await callWith(failing({ code: "UND_ERR_HEADERS_TIMEOUT", message: "headers timeout" })).catch((e: Error) => e)
+    expect((error as Error).message).toContain("超时")
+    expect((error as Error).message).not.toContain("连接中断了")
+  })
+
+  it("verifies headless stdio client elicitation in-process when GUI is closed and via loopback when GUI is open", async () => {
+    const viaLoopback = vi.fn(async () => ({ confirmed: true, receiptId: "r-loop", receiptToken: "t-loop" }))
+    const inProcess = vi.fn(async () => ({ confirmed: true, receiptId: "r-local", receiptToken: "t-local" }))
+    let guiOpen = false
+    const verify = createStdioClientGateVerifier({
+      hasLiveGui: () => guiOpen,
+      verifyViaLoopback: viaLoopback,
+      verifyInProcess: inProcess,
+      authenticatedClient: () => "codex",
+    })
+    const challenge = { handoff: { challengeToken: "tok-1" } }
+    const answer = { action: "accept", confirm: true }
+
+    expect(await verify(challenge, answer)).toEqual({ confirmed: true, receiptId: "r-local", receiptToken: "t-local" })
+    expect(inProcess).toHaveBeenCalledWith({ challengeToken: "tok-1", authenticatedClient: "codex", answer })
+    expect(viaLoopback).not.toHaveBeenCalled()
+
+    guiOpen = true
+    expect(await verify(challenge, answer)).toEqual({ confirmed: true, receiptId: "r-loop", receiptToken: "t-loop" })
+    expect(viaLoopback).toHaveBeenCalledTimes(1)
+  })
+
+  it("verifies legacy codex write proof even on non-stdio transports (NOMI_MCP_STDIO unset)", () => {
+    connection()
+    vi.stubEnv("NOMI_MCP_STDIO", undefined)
+    vi.stubEnv(CODEX_WRITES_PROOF_ENV, signCodexWrites()!)
+    try {
+      expect(verifiedCodexWrites("codex")).toBe(true)
+      expect(verifiedCodexWrites("claude")).toBe(false)
+    } finally {
+      vi.stubEnv(CODEX_WRITES_PROOF_ENV, undefined)
+    }
+  })
+
+  it("structure guard: launchers share runWithLiveInstance without duplicate isConnectionRefused or non-atomic advert writes (with RED legacy counterexamples)", () => {
+    for (const file of ["mcpNodeLauncher.ts", "mcpHttpForwarder.ts", "lockfile.ts"]) {
+      const source = fs.readFileSync(path.join(__dirname, file), "utf8")
+      assertLauncherAcquisitionBoundary(file, source)
+    }
+    expect(() => assertLauncherAcquisitionBoundary("mcpNodeLauncher.ts", `
+      let instance = await ensureLiveInstance(signal)
+      for (let attempt = 0; ; attempt += 1) {
+        try { return await invokeLiveRpc(instance) }
+        catch (error) { if (attempt > 0 || !isConnectionRefused(error)) throw error }
+      }
+    `)).toThrow()
+    expect(() => assertLauncherAcquisitionBoundary("lockfile.ts", `
+      fs.writeFileSync(instancePath(advertisement.projectsRoot, isDefault), JSON.stringify(advertisement))
+    `)).toThrow()
   })
 })

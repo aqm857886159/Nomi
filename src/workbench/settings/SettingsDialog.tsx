@@ -9,6 +9,7 @@ import {
   shouldYieldSettingsEscape,
 } from '../../design/overlayLayers'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { useAutomationPolicyWrite } from './automationPolicyWrite'
 import { useNomiColorScheme } from '../../theme/colorScheme'
 import { getAppLocale, setAppLocale, SUPPORTED_LOCALES, type AppLocale } from '../../i18n'
 import { ScreenshotHotkeySection } from './ScreenshotHotkeySection'
@@ -233,22 +234,13 @@ export function SettingsDialog({
     }
   }, [requestClose, tab])
 
-  const updateAutomationPolicy = React.useCallback((patch: Partial<AutomationPolicySettings>): void => {
-    if (!automationPolicyLoaded) return
-    setAutomationPolicy((current) => {
-      const next = { ...current, ...patch }
-      void getDesktopBridge()
-        ?.settings?.automationPolicy?.set(next)
-        .then((stored) => {
-          if (stored) {
-            setAutomationPolicy(stored)
-            window.dispatchEvent(new CustomEvent('nomi-automation-policy-changed'))
-          }
-        })
-        .catch(() => undefined)
-      return next
-    })
-  }, [automationPolicyLoaded])
+  const { update: updateAutomationPolicy, error: automationPolicyError } = useAutomationPolicyWrite(automationPolicy, setAutomationPolicy, automationPolicyLoaded)
+
+  const automationPolicyBanner = automationPolicyError ? (
+    <p role="alert" data-automation-policy-error className="m-0 shrink-0 border-b border-nomi-line-soft px-4 py-2 text-caption text-nomi-danger-ink">
+      {automationPolicyError}
+    </p>
+  ) : null
 
   return (
     <DesignModal
@@ -289,7 +281,7 @@ export function SettingsDialog({
           ref={navRef}
           data-settings-nav
           aria-label={t('settings.title')}
-          className="flex w-full flex-none flex-row gap-2 overflow-x-auto border-b border-nomi-line bg-nomi-ink-05 p-2 sm:w-[188px] sm:flex-col sm:gap-4 sm:overflow-y-auto sm:overflow-x-visible sm:border-b-0 sm:border-r sm:p-3"
+          className="flex w-full flex-none flex-row gap-2 overflow-x-auto border-b border-nomi-line-soft bg-nomi-ink-05 p-2 sm:w-[188px] sm:flex-col sm:gap-4 sm:overflow-y-auto sm:overflow-x-visible sm:border-b-0 sm:border-r sm:p-3"
         >
           <div className="hidden px-2 py-1 text-body-sm font-semibold text-nomi-ink sm:block">{t('settings.title')}</div>
           <div className="flex flex-row gap-1 sm:flex-col sm:gap-4">
@@ -445,6 +437,7 @@ export function SettingsDialog({
               title={!automationPolicyLoaded ? t('settings.automation.loading') : undefined}
               className="m-0 flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-0 p-0"
             >
+              {automationPolicyBanner}
               <AiModelsSection
                 settings={automationPolicy}
                 onChange={updateAutomationPolicy}
@@ -457,6 +450,7 @@ export function SettingsDialog({
               title={!automationPolicyLoaded ? t('settings.automation.loading') : undefined}
               className="m-0 flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-0 p-0"
             >
+              {automationPolicyBanner}
               <AutomationPermissionsSection settings={automationPolicy} onChange={updateAutomationPolicy} />
             </fieldset>
           ) : tab === 'about' ? (

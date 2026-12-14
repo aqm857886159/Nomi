@@ -86,14 +86,14 @@ export function IntegrationSelfCheckPanel({ handoff, onDone }: Props): JSX.Eleme
   const origin = String(config.baseUrl || handoff.display?.origin || '')
   return (
     <section
-      className="flex flex-col gap-4 rounded-nomi-sm border border-nomi-line bg-nomi-paper p-4"
+      className="flex flex-col gap-4 rounded-nomi-lg border border-nomi-line-soft bg-nomi-paper p-4"
       aria-label={t('modelSetup.integrationSelfCheckTitle')}
     >
       <div className="min-w-0">
         <h2 className="m-0 text-body font-semibold text-nomi-ink">{t('modelSetup.integrationSelfCheckTitle')}</h2>
         <p className="mt-1 text-caption leading-4 text-nomi-ink-60">{t('modelSetup.integrationSelfCheckHint')}</p>
       </div>
-      <div className="flex flex-col gap-2 border-y border-nomi-line py-3 text-caption text-nomi-ink-60">
+      <div className="flex flex-col gap-2 rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05/40 px-3 py-3 text-caption text-nomi-ink-60">
         {displayName ? (
           <div>
             <span className="font-medium text-nomi-ink">{t('modelSetup.vendorName')}：</span>

@@ -30,7 +30,7 @@ import { assertOutsideRepo, defaultEvidenceDir } from './uiDriverOptions.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const require = createRequire(import.meta.url)
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const ffprobePath = require('@ffprobe-installer/ffprobe').path
 
 const shotsDir = assertOutsideRepo(path.join(defaultEvidenceDir(), 'editing-real-user-pass'))

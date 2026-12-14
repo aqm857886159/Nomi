@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { canvasProviderId } from "./canvasTransportProvider";
 import { CANVAS_TEST_PROJECT as PROJECT, canvasTestRequest as request, setupCanvasShots } from "./canvasShotTestUtils";
+import { semanticCanvasNodeSnapshotFromGraph } from "../shared/canvas/canvasNodeScopeSnapshot";
 import { canvasRunIdFor, openCanvasRuns } from "../productionRun/canvasShotRunIndex";
 import { SubmissionReceiptUnknownError } from "../productionRun/submissionOutbox";
 import { generationPresentationOutcome } from "../shared/productionGenerationPresentation";
@@ -704,4 +705,112 @@ it('reference-upload window: user editing node prompt beforeSend aborts before v
   mutateBeforeSend = () => { prompt = 'sea boat edited during upload' }
   await expect(h.submit('node-scope', 'run-user-edit')).rejects.toMatchObject({ code: 'generation_reference_scope_changed' })
   expect(h.vendor.executes).toHaveLength(1)
+})
+
+it('reference-upload window: delayed autosave of freshly materialized or synced shot passes, while real post-dispatch reference swap still aborts', async () => {
+  type TestNode = { id: string; kind: string; prompt: string; meta: Record<string, unknown> }
+  type TestEdge = { source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null }
+  let diskNodes: TestNode[] = []
+  let diskEdges: TestEdge[] = []
+  let revision = 3
+  const readProject = () => ({
+    id: PROJECT,
+    immutableProjectUuid: 'uuid-1',
+    projectGeneration: 1,
+    revision,
+    payload: {
+      generationCanvas: {
+        nodes: structuredClone(diskNodes),
+        edges: structuredClone(diskEdges),
+      },
+    },
+  }) as never
+
+  let mutateDuringUpload: () => void = () => undefined
+  const h = setup({
+    readProject,
+    transport: {
+      networkTransport: 'app-fetch',
+      execute: async (payload, execOptions) => {
+        mutateDuringUpload()
+        await execOptions?.beforeSend?.()
+        h.vendor.executes.push(structuredClone(payload) as never)
+        return h.vendor.answer(h.vendor.executes.length)
+      },
+      fetchResult: async (payload) => ({ result: h.vendor.poll(String(payload.taskId), 1) }),
+    },
+  })
+
+  const submitWithScope = (nodeId: string, runRecordId: string, graph: { nodes: TestNode[]; edges: TestEdge[] }) =>
+    h.runs.submit({
+      projectId: PROJECT,
+      nodeId,
+      runRecordId,
+      vendor: 'acme',
+      request: { kind: 'text_to_image', prompt: 'shot', extras: { nodeId, projectId: PROJECT, modelKey: 'img-model', idempotencyKey: runRecordId } },
+      gesture: h.gesture,
+      senderId: h.senderId,
+      scopeSnapshot: semanticCanvasNodeSnapshotFromGraph(graph, nodeId) ?? undefined,
+    } as never)
+
+  // Case 1: freshly materialized node not yet on disk; debounced autosave flushes the same node mid-upload → must pass
+  const freshNode: TestNode = { id: 'node-fresh', kind: 'image', prompt: 'rooftop rain', meta: { modelKey: 'img-model', referenceImageUrls: ['nomi-local://asset/p/hero-v1.png'] } }
+  diskNodes = []
+  diskEdges = []
+  mutateDuringUpload = () => { revision += 1; diskNodes = [structuredClone(freshNode)] }
+  await expect(submitWithScope('node-fresh', 'run-fresh-autosave', { nodes: [freshNode], edges: [] })).resolves.toMatchObject({ status: 'succeeded' })
+  expect(h.vendor.executes).toHaveLength(1)
+
+  // Case 2: existing storyboard node just synced in renderer store; disk still holds pre-sync node at dispatch, autosave flushes synced node mid-upload → must pass
+  const staleDiskNode: TestNode = { id: 'node-synced', kind: 'image', prompt: 'shot 8', meta: { storyboardDesignId: 'd1', shotId: 'shot-8' } }
+  const syncedStoreNode: TestNode = { id: 'node-synced', kind: 'image', prompt: 'shot 8', meta: { storyboardDesignId: 'd1', shotId: 'shot-8', modelKey: 'img-model', modeId: 'edit', referenceImageUrls: ['nomi-local://asset/p/hero-v1.png'] } }
+  diskNodes = [structuredClone(staleDiskNode)]
+  diskEdges = []
+  mutateDuringUpload = () => { revision += 1; diskNodes = [structuredClone(syncedStoreNode)] }
+  await expect(submitWithScope('node-synced', 'run-synced-autosave', { nodes: [syncedStoreNode], edges: [] })).resolves.toMatchObject({ status: 'succeeded' })
+  expect(h.vendor.executes).toHaveLength(2)
+
+  // Case 3: fast upload completes before debounced autosave writes the newly materialized node → must pass
+  const fastNode: TestNode = { id: 'node-fast', kind: 'image', prompt: 'fast shot', meta: { modelKey: 'img-model' } }
+  diskNodes = []
+  diskEdges = []
+  mutateDuringUpload = () => undefined
+  await expect(submitWithScope('node-fast', 'run-fast-pre-flush', { nodes: [fastNode], edges: [] })).resolves.toMatchObject({ status: 'succeeded' })
+  expect(h.vendor.executes).toHaveLength(3)
+
+  // Case 4 (counterexample — prevents allow-all / __missing__ bypass): newly materialized node NOT on disk at dispatch,
+  // user swaps reference image during upload and autosave flushes the swapped reference → must abort with 0 vendor POSTs
+  const newRefNode: TestNode = { id: 'node-new-swap', kind: 'image', prompt: 'alley chase', meta: { modelKey: 'img-model', referenceImageUrls: ['nomi-local://asset/p/hero-v1.png'] } }
+  diskNodes = []
+  diskEdges = []
+  mutateDuringUpload = () => {
+    revision += 1
+    diskNodes = [{ ...structuredClone(newRefNode), meta: { ...newRefNode.meta, referenceImageUrls: ['nomi-local://asset/p/hero-v2.png'] } }]
+  }
+  await expect(submitWithScope('node-new-swap', 'run-new-ref-swap', { nodes: [newRefNode], edges: [] })).rejects.toMatchObject({ code: 'generation_reference_scope_changed' })
+  expect(h.vendor.executes).toHaveLength(3)
+
+  // Case 5 (counterexample): already-synced node on disk, user swaps reference image during upload → must abort with 0 vendor POSTs
+  const syncedRefNode: TestNode = { id: 'node-existing-swap', kind: 'image', prompt: 'close up', meta: { modelKey: 'img-model', referenceImageUrls: ['nomi-local://asset/p/hero-v1.png'] } }
+  diskNodes = [structuredClone(syncedRefNode)]
+  diskEdges = []
+  mutateDuringUpload = () => {
+    revision += 1
+    diskNodes = [{ ...structuredClone(syncedRefNode), meta: { ...syncedRefNode.meta, referenceImageUrls: ['nomi-local://asset/p/hero-v2.png'] } }]
+  }
+  await expect(submitWithScope('node-existing-swap', 'run-existing-ref-swap', { nodes: [syncedRefNode], edges: [] })).rejects.toMatchObject({ code: 'generation_reference_scope_changed' })
+  expect(h.vendor.executes).toHaveLength(3)
+
+  // Case 6 (counterexample): incoming reference edge rewired during upload → must abort with 0 vendor POSTs
+  const edgeNode: TestNode = { id: 'node-edge-swap', kind: 'image', prompt: 'wide shot', meta: { modelKey: 'img-model' } }
+  const edgeV1: TestEdge = { source: 'anchor-1', target: 'node-edge-swap', sourceHandle: 'out', targetHandle: 'ref' }
+  const edgeV2: TestEdge = { source: 'anchor-2', target: 'node-edge-swap', sourceHandle: 'out', targetHandle: 'ref' }
+  diskNodes = [structuredClone(edgeNode)]
+  diskEdges = [structuredClone(edgeV1)]
+  mutateDuringUpload = () => {
+    revision += 1
+    diskEdges = [structuredClone(edgeV2)]
+  }
+  await expect(submitWithScope('node-edge-swap', 'run-edge-swap', { nodes: [edgeNode], edges: [edgeV1] })).rejects.toMatchObject({ code: 'generation_reference_scope_changed' })
+  expect(h.vendor.executes).toHaveLength(3)
 })

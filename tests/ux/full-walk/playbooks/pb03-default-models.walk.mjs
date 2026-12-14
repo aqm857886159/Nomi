@@ -30,7 +30,7 @@ const EN = pb.locale === 'en'
 const omitCandidate = pb.variant === 'omit-candidate'
 const win = () => smoke.win
 const card = () => win().locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
-const imageDefaultRow = () => win().locator(`${CANVAS_PANEL} ${MODEL_POPOVER} [data-v4-model-row="${EN ? 'Image default' : '图片默认'}"]`)
+const imageDefaultTab = () => win().locator(`${CANVAS_PANEL} ${MODEL_POPOVER} [role="tab"][data-v4-model-row="${EN ? 'Image default' : '图片默认'}"]`)
 
 /** 守规矩的真模型：宿主在请求里说了「用户的图片默认是 X」就用 X，否则按自己的偏好点名。 */
 function pickImageModel(body) {
@@ -46,14 +46,18 @@ try {
 
   await monitor.step('在模型弹层里把「图片默认」设成 Nano Banana 2', async () => {
     await clickOrFail(win().locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`), 'Agent 模型选择器')
-    await expect(win().locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)).toBeVisible()
-    await clickOrFail(imageDefaultRow().locator('button').first(), '「图片默认」那一行的下拉')
-    const option = win().locator('[data-nomi-select-dropdown] [data-nomi-select-option-label]')
-      .filter({ hasText: new RegExp(`^${DEFAULT_MODEL.label}(\\s|$|·)`) }).first()
-    await clickOrFail(option, `下拉里的「${DEFAULT_MODEL.label}」`)
-    await expect(imageDefaultRow(), '弹层那一行现在写着 Nano Banana 2').toContainText(DEFAULT_MODEL.label)
+    const popover = win().locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
+    await expect(popover).toBeVisible()
+    await clickOrFail(imageDefaultTab(), '「图片默认」分签')
+    const search = popover.locator('[data-v4-model-search="true"] input').first()
+    if (await search.isVisible().catch(() => false)) await search.fill(DEFAULT_MODEL.label)
+    const option = popover.locator('[role="listbox"] [role="option"]')
+      .filter({ has: win().locator('[data-v4-model-option-label]').filter({ hasText: new RegExp(`^${DEFAULT_MODEL.label}(\\s|$|·)`) }) }).first()
+    await clickOrFail(option, `列表里的「${DEFAULT_MODEL.label}」`)
+    await expect(option, '列表项已选中 Nano Banana 2').toHaveAttribute('aria-selected', 'true')
     monitor.recordDeclaredDefault({ kind: 'image', ...DEFAULT_MODEL, where: EN ? 'Agent panel · Image default ' : 'Agent 面板「图片默认」' })
     await monitor.screenshot('declared-image-default')
+    await win().keyboard.press('Escape')
     await win().keyboard.press('Escape')
   }, { surfaces: [] })
 

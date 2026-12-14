@@ -3,10 +3,9 @@ model: veo 3.1
 name: Veo 3.1
 maker: Google DeepMind
 released: "2025-10-15"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: Google DeepMind’s video model with native synchronized sound and dialogue, able to chain reference-image-driven clips into scenes over a minute long.
-description: "Veo 3.1 in Nomi: Ingredients to Video (3 refs), native 9:16 vertical, 48kHz audio, AA-Video v2.1 benchmark (964 Elo), and Google’s 5-part formula."
-verdict: Prized for natural skin lighting, 48kHz stereo soundscapes, and native 9:16 Ingredients to Video (up to 3 reference stills), Veo 3.1 pairs cleanly downstream of Nano Banana stills inside Nomi.
+description: "Veo 3.1 in Nomi: Ingredients to Video (3 refs), native 9:16 vertical framing, 48kHz stereo audio, public benchmarks, and Google’s 5-part formula."
 bestFor:
   - Vertical 9:16 mobile ads combining character, product, and scene via 3-image Ingredients to Video
   - Photorealistic daylight skin textures and grounded 48kHz stereo ambience
@@ -16,11 +15,10 @@ notFor:
   - Capped at 3 reference images without video_ref or audio_ref slots
   - Packing multiple conflicting actions or camera moves into one 8-second prompt causes visual glitches
 evaluation:
-  - source: Artificial Analysis AA-Video-T2V v2.1
-    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
-    date: "2026-12-10"
-    metric: "964 Elo (95% CI ~952–976)"
-    summary: Trails newer 30 s models in aggregate leaderboard Elo while remaining strong on 4–8 s photoreal lighting, vertical 9:16 framing, and 48kHz audio.
+  - benchmark: aa-video-t2v
+    summary: Trails newer long-take models in aggregate Elo while remaining strong on short photoreal lighting and vertical framing.
+  - benchmark: aa-video-i2v
+    summary: Best suited for short reference-anchored commercial and portrait realism shots.
 cases:
   - title: 5-Part Modular Cyberpunk Alley Tracking Shot
     scenario: Apply Google’s [Cinematography] + [Subject] + [Action] + [Context] + [Style/Audio] formula for clean reflections
@@ -66,6 +64,8 @@ sources:
     url: https://docs.kie.ai/veo3-api/generate-veo-3-video
   - title: Artificial Analysis Video Text-to-Video Leaderboard
     url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+  - title: Artificial Analysis Video Image-to-Video Leaderboard
+    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
 ---
 
 ## What’s new

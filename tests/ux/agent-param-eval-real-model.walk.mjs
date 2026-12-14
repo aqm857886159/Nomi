@@ -31,7 +31,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 
 import { assertPaidRunAllowed } from './_paidRun.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
@@ -85,11 +85,11 @@ function makeAssetFiles() {
   fs.mkdirSync(dir, { recursive: true })
   const png = (name, color) => {
     const file = path.join(dir, name)
-    execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', `color=c=${color}:s=640x360`, '-frames:v', '1', file], { stdio: 'pipe' })
+    execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', `color=c=${color}:s=640x360`, '-frames:v', '1', file], { stdio: 'pipe' })
     return file
   }
   const video = path.join(dir, '跑步素材.mp4')
-  execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=8:size=640x360:rate=24', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', video], { stdio: 'pipe' })
+  execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=8:size=640x360:rate=24', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', video], { stdio: 'pipe' })
   return [png('小林.png', 'orange'), png('便利店.png', 'teal'), video]
 }
 
@@ -191,9 +191,12 @@ try {
   async function pickModel() {
     await expandResidentPanel(win)
     await win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`).click({ timeout: stationTimeout({ operations: 2 }) })
-    await win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER} [data-v4-model-row]`).first().locator('button').first().click({ timeout: stationTimeout({ operations: 2 }) })
-    const option = win.locator('[data-nomi-select-dropdown] [data-nomi-select-option-label]')
-      .filter({ hasText: new RegExp(escapeForRegExp(DRY_RUN ? FIXTURE_TEXT_MODEL_LABEL : MODEL_LABEL)) }).first()
+    const popover = win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
+    const target = DRY_RUN ? FIXTURE_TEXT_MODEL_LABEL : MODEL_LABEL
+    const search = popover.locator('[data-v4-model-search="true"] input').first()
+    if (await search.isVisible().catch(() => false)) await search.fill(target)
+    const option = popover.locator('[role="listbox"] [role="option"]')
+      .filter({ has: win.locator('[data-v4-model-option-label]').filter({ hasText: new RegExp(escapeForRegExp(target)) }) }).first()
     await option.click({ timeout: stationTimeout({ operations: 2 }) })
     await win.waitForTimeout(800)
   }

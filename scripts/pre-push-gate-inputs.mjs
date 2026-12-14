@@ -63,6 +63,10 @@ export const GATE_INPUTS = Object.freeze({
   'check:walkthroughs': { roots: ['tests/ux','src'], exts: ['mjs','js','ts','tsx','css','json'], files: ['scripts/walkthrough-baseline.json'], entries: ['scripts/check-walkthroughs.mjs'] },
   // check-design-lab.mjs --mirrors-only：实验室注册表 / 基线 / 陈列格 mirrors 行号（任何 src 文件挪了位置都可能让行号越界），3 秒级
   'check:design-lab-mirrors': { roots: ['src', 'tests/ux/design-lab'], exts: ['ts', 'tsx', 'json', 'png', 'mjs'], files: ['docs/design/nomi-design-system.md'], entries: ['scripts/check-design-lab.mjs'] },
+  // export-site-data.mts --check（官网数据过期核对，单跑约 2 秒）：官网数据从技能目录（skills/**，含 SKILL.md 与封面）、提示词库种子、表达包与其配图（public/）、
+  // 模型档案 / 目录种子（入口的相对 import 闭包，实际 build:site 读什么这里就认什么）导出，写进 marketing/data/site-data.json 与 site-media.json 及派生图片；
+  // 改了任一源头没重跑 build:site，CI 的 check:site 才红（2026-12-14 #1922 改了两份 SKILL.md、推送前全绿、CI Contracts 红）
+  'check:site-data': { roots: ['skills', 'public', 'marketing/assets/library'], exts: ['md', 'txt', 'png', 'svg', 'jpg', 'jpeg', 'webp', 'gif'], files: ['electron/promptLibrary/promptLibrarySeed.json', 'electron/promptLibrary/builtinExpressionPack.json', 'marketing/data/site-data.json', 'marketing/data/site-media.json'], entries: ['scripts/site/export-site-data.mts'] },
   // pre-push-structure.node-test.mjs：钩子自己的契约 / 结构用例。它还静态扫 scripts/ 的直接 kill 例外，所以 scripts 下任一源文件变化都要重跑；pre-push-tracked-scan.node-test.mjs 从门表推导推送前脚本、守 readdirSync 冻结基线，同一组输入。
   'test:pre-push-structure': { roots: ['scripts'], exts: ['mjs', 'cjs', 'js', 'ts', 'mts', 'cts'], files: ['package.json', 'scripts/git-hooks.json', 'scripts/install-git-hooks.cjs'], entries: ['scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-tracked-scan.node-test.mjs'] },
   // check-scan-guard-census.mjs：扫描型守卫登记核对。被登记对象 = 全仓任何位置的测试文件（识别器认的 TEST_FILE：*.test.* / *.node-test.*，新增、改名、删除都算），

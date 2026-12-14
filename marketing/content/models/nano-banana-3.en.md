@@ -3,10 +3,9 @@ model: nano banana 3
 name: Nano Banana 3
 maker: Google DeepMind
 released: "2026-12-08"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: Google DeepMind’s precision image generation and editing model with 1K–8K output, 14 reference images, and exact HEX color/font control.
-description: "Nano Banana 3 guide for Nomi: 1K–8K output, 14 reference images, AA-Image-T2I v2.1 #4 benchmarks, prompting rules, and copyable studio prompts."
-verdict: "Ranked #4 overall on Artificial Analysis AA-Image-T2I v2.1 (1,212 ± 14 Elo), Nano Banana 3 combines exact brand HEX/font adherence with 8K upscaling and runs directly in Nomi via your own API key."
+description: "Nano Banana 3 guide for Nomi: 1K–8K output, 14 reference images, public arena benchmarks, exact HEX color prompting rules, and studio prompts."
 bestFor:
   - Production design assets needing crisp 8K upscales or extreme 1:4, 4:1, 1:8, 8:1, and 21:9 banners
   - "Brand-strict ad localization enforcing exact #RRGGBB HEX codes and named typography across 14 reference images"
@@ -16,16 +15,12 @@ notFor:
   - Nomi exposes generation/editing, dedicated upscale mode (2K/4K/8K), batch count n (1–4), thinking_level, media_resolution (edit mode), background/output_format, Google Search/image search, and headless mask_url; layer_decomposition and SVG vector output are not wired yet
   - Avoid words like "checkerboard" or "gray and white grid" in transparency prompts or the model may draw a literal grid
 evaluation:
-  - source: Artificial Analysis AA-Image-T2I v2.1
-    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
-    date: "2026-12-10"
-    metric: "#4 overall · 1,212 ± 14 Elo (95% CI 1,198–1,226)"
-    summary: Top-4 overall image quality in Dec 2026 with strong typography, brand palette lock, and high cost efficiency.
-  - source: Artificial Analysis Image Editing v2.1
-    url: https://artificialanalysis.ai/image/leaderboard/editing
-    date: "2026-12-10"
-    metric: Top contender on Editing leaderboard
+  - benchmark: aa-image-t2i
+    summary: High-ranking text-to-image quality combining typography, exact brand palette lock, and cost efficiency.
+  - benchmark: aa-image-editing
     summary: Maintains layout and lighting integrity during multi-reference localized edits.
+  - benchmark: higgsfield-image
+    summary: Near the top of community blind image voting with strong first-impression visual appeal.
 cases:
   - title: E-Commerce Hero Cutout on Clean Alpha
     scenario: Generate a shadow-free product asset ready for storefronts or storyboard compositing
@@ -58,13 +53,17 @@ relatedModels:
   - nano-banana-2
 sources:
   - title: Google Official Nano Banana 3 Announcement (2026-12-08)
-    url: https://blog.google/technology/ai/nano-banana-3-precise-creative-control-images/
-  - title: Gemini API Image Generation Docs (Google AI for Developers)
-    url: https://ai.google.dev/gemini-api/docs/image-generation
-  - title: Nano Banana 3 API Reference (APIMart, checked 2026-12-10)
+    url: https://blog.google/innovation-and-ai/models-and-research/gemini-models/nano-banana-3/
+  - title: Gemini API Image Generation Docs (Google AI Studio)
+    url: https://aistudio.google.com/docs/image-generation
+  - title: Nano Banana 3 API Reference (APIMart, checked 2026-12-12)
     url: https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md
   - title: Artificial Analysis Text-to-Image Leaderboard
     url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+  - title: Artificial Analysis Image Editing Leaderboard
+    url: https://artificialanalysis.ai/image/leaderboard/editing
+  - title: Higgsfield Image Arena Leaderboard
+    url: https://higgsfield.ai/arena/image
 ---
 
 ## What’s new

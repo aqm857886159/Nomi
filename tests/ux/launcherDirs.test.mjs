@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { launchNomiApp } from './_launchApp.mjs'
+import { launchNomiApp, parseCallerFromStack } from './_launchApp.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const list = JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests/ux/not-yet-migrated/launcherDirs.json'), 'utf8')).files
@@ -82,4 +82,89 @@ describe('走查启动器手传目录：冻结名单', () => {
     const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: repoRoot, encoding: 'utf8', timeout: 60_000 })
     expect(JSON.parse(out), 'launch_world_not_issued 会挡住每一条传 world 的走查：登记表要在进程里只有一份').toEqual({ issued: true })
   }, 90_000)
+})
+
+describe('parseCallerFromStack：跨平台调用栈归属解析', () => {
+  it('Windows ESM 调用栈（含盘符大小写不一致）：跳过 _launchApp.mjs 并返回相对路径', () => {
+    const stack = [
+      'Error',
+      '    at firstCallerOutside (file:///D:/a/Nomi/Nomi/tests/ux/_launchApp.mjs:703:17)',
+      '    at resolveWorldOption (file:///D:/a/Nomi/Nomi/tests/ux/_launchApp.mjs:693:13)',
+      '    at file:///D:/a/Nomi/Nomi/tests/ux/smoke.e2e.mjs:30:28',
+    ].join('\n')
+    expect(
+      parseCallerFromStack(stack, 'd:\\a\\Nomi\\Nomi\\tests\\ux\\_launchApp.mjs', {
+        root: 'd:\\a\\Nomi\\Nomi',
+        platform: 'win32',
+      }),
+    ).toBe('tests/ux/smoke.e2e.mjs')
+
+    const lowerUrlStack = [
+      'Error',
+      '    at resolveWorldOption (file:///d:/a/Nomi/Nomi/tests/ux/_launchApp.mjs:693:13)',
+      '    at async file:///d:/a/Nomi/Nomi/tests/ux/smoke.e2e.mjs:30:28',
+    ].join('\r\n')
+    expect(
+      parseCallerFromStack(lowerUrlStack, 'D:\\a\\Nomi\\Nomi\\tests\\ux\\_launchApp.mjs', {
+        root: 'D:\\a\\Nomi\\Nomi',
+        platform: 'win32',
+      }),
+    ).toBe('tests/ux/smoke.e2e.mjs')
+  })
+
+  it('Windows CJS 调用栈：解析带括号的盘符路径', () => {
+    const stack = [
+      'Error',
+      '    at resolveWorldOption (D:\\a\\Nomi\\Nomi\\tests\\ux\\_launchApp.mjs:693:13)',
+      '    at Object.<anonymous> (D:\\a\\Nomi\\Nomi\\tests\\ux\\packaged-mcp-smoke.e2e.mjs:12:5)',
+    ].join('\n')
+    expect(
+      parseCallerFromStack(stack, 'D:\\a\\Nomi\\Nomi\\tests\\ux\\_launchApp.mjs', {
+        root: 'D:\\a\\Nomi\\Nomi',
+        platform: 'win32',
+      }),
+    ).toBe('tests/ux/packaged-mcp-smoke.e2e.mjs')
+  })
+
+  it('Windows 跨盘符调用栈与 node_modules / 畸形 URL：跨盘符返回 null，不误判为盘符绝对路径', () => {
+    const crossDrive = [
+      'Error',
+      '    at resolveWorldOption (file:///D:/a/Nomi/Nomi/tests/ux/_launchApp.mjs:693:13)',
+      '    at Object.<anonymous> (C:\\other\\x.mjs:8:3)',
+    ].join('\n')
+    expect(
+      parseCallerFromStack(crossDrive, 'D:\\a\\Nomi\\Nomi\\tests\\ux\\_launchApp.mjs', {
+        root: 'D:\\a\\Nomi\\Nomi',
+        platform: 'win32',
+      }),
+    ).toBeNull()
+
+    const withNodeModulesAndBadUrl = [
+      'Error',
+      '    at bad (file:///%ZZ/x.mjs:1:1)',
+      '    at wrap (file:///D:/a/Nomi/Nomi/node_modules/vitest/dist/run.mjs:10:2)',
+      '    at file:///D:/a/Nomi/Nomi/tests/ux/smoke.e2e.mjs:30:28',
+    ].join('\n')
+    expect(
+      parseCallerFromStack(withNodeModulesAndBadUrl, 'D:\\a\\Nomi\\Nomi\\tests\\ux\\_launchApp.mjs', {
+        root: 'D:\\a\\Nomi\\Nomi',
+        platform: 'win32',
+      }),
+    ).toBe('tests/ux/smoke.e2e.mjs')
+  })
+
+  it('POSIX ESM 调用栈：跳过 _launchApp.mjs 与 node_modules 并返回相对路径', () => {
+    const stack = [
+      'Error',
+      '    at resolveWorldOption (file:///repo/tests/ux/_launchApp.mjs:693:13)',
+      '    at run (file:///repo/node_modules/tsx/dist/loader.mjs:1:2)',
+      '    at async file:///repo/tests/ux/smoke.e2e.mjs:30:28',
+    ].join('\n')
+    expect(
+      parseCallerFromStack(stack, '/repo/tests/ux/_launchApp.mjs', {
+        root: '/repo',
+        platform: 'linux',
+      }),
+    ).toBe('tests/ux/smoke.e2e.mjs')
+  })
 })

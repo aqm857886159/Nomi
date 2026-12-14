@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { chromium, type Browser } from 'playwright'
 import type { DirectorProject } from '../../../src/workbench/generationCanvas/nodes/director/model/directorTypes'
 import type { HeadlessCaptureFrameReadback } from '../../../src/workbench/generationCanvas/nodes/director/agent/DirectorHeadlessCapture'
@@ -73,7 +73,8 @@ function contentEnd(project: DirectorProject): number {
 }
 
 function ffmpegRun(args: string[]): void {
-  const result = spawnSync(ffmpeg.path, args, { encoding: 'utf8' })
+  if (!ffmpegPath) throw new Error('ffmpeg-static does not support this platform')
+  const result = spawnSync(ffmpegPath, args, { encoding: 'utf8' })
   if (result.status !== 0) throw new Error(`ffmpeg failed: ${(result.stderr || result.stdout || '').trim()}`)
 }
 

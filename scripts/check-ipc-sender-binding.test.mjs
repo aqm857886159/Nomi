@@ -12,7 +12,7 @@ function fixtureRoot() {
   const root = makeTempDir('nomi-ipc-binding-')
   fs.cpSync(path.join(repoRoot, 'electron'), path.join(root, 'electron'), { recursive: true })
   fs.mkdirSync(path.join(root, 'scripts'), { recursive: true })
-  fs.copyFileSync(path.join(repoRoot, 'scripts', 'ipc-sender-binding-baseline.json'), path.join(root, 'scripts', 'ipc-sender-binding-baseline.json'))
+  fs.copyFileSync(path.join(repoRoot, 'scripts/ipc-sender-binding-baseline.json'), path.join(root, 'scripts/ipc-sender-binding-baseline.json'))
   return root
 }
 

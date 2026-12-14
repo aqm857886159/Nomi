@@ -1,0 +1,134 @@
+{
+  "$comment": "官网全站顶栏导航改版（中英，同步覆盖教程站 Starlight 顶栏）与页脚社区归位拍板清单。preview/* 为协调本机近似渲染，非画布原图。",
+  "board": "SiteTopbar",
+  "approvedOn": "2026-12-11",
+  "stage": "built",
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-11",
+    "quote": "用户 12-11「照这个做」；「在线试玩」按钮待 /try 上线同 PR 再加（任务书第 4 条）",
+    "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1796997017-cc76）；preview/calculator-1440.jpg 与 preview/calculator-390.jpg 为协调本机近似渲染，非画布原图",
+    "source": "docs/design/boards/2026-12-11-site-pages/source/Main.dc.html"
+  },
+  "designIntent": "全站顶栏统一为「功能 · 模型 · 提示词 · 技能 · 价格 · 上手 · GitHub · EN · 免费下载」，把「社区」从顶栏挪到页脚（不重复），「在线试玩」延后到 /try 同 PR 上线以避免死链。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "Krea",
+      "absent": "2026-12-12 核对 krea.ai 官网顶栏公开结构：核心产品入口 + Pricing + 主行动按钮保持精简，不放置尚未上线的死链入口；本线未留存站外真截图文件。"
+    },
+    {
+      "url": "https://runwayml.com",
+      "takeaway": "Runway 官网顶栏把 Pricing 置于一级导航，将社区与社交入口统一收在页脚，首屏顶部只保留最高频转化入口。",
+      "decisionImpact": "确认了把「价格」提升至顶栏一级导航、将「社区」归位到页脚的导航信息层级。"
+    },
+    {
+      "url": "https://higgsfield.ai",
+      "takeaway": "Higgsfield 官网顶栏同样把 Pricing 放在一级导航并保持单行不折行，移动端收进抽屉菜单。",
+      "decisionImpact": "确认了 1060px 断点以下收进「菜单 / Menu」按钮的响应式策略，保证中英文桌面与 390px 移动端均不折行不溢出。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "英文顶栏 7 个导航链接 + 语言切换 + 免费下载按钮",
+      "max": "英文全量标签（Features · Models · Prompts · Skills · Pricing · Get started · GitHub · 中文 · Free download）",
+      "source": "scripts/marketing/content.mjs english.nav 与 scripts/marketing/shell.mjs NAV_ITEMS",
+      "layout": "桌面端 1060px 以上单行排列 white-space: nowrap；<=1060px 收起为「菜单 / Menu」抽屉按钮，390px 仅保留字标、语言切换、免费下载与菜单按钮，零横向溢出。",
+      "board": "SiteTopbar",
+      "element": "topbar.links"
+    }
+  ],
+  "appearsIn": {
+    "none": "官网静态页由 scripts/marketing/shell.mjs 与 marketing-docs/src/components/SocialIcons.astro 生成，不复用 src/ 或 electron/ 下的桌面端 React 组件"
+  },
+  "appearsInExcluded": [],
+  "priorDecisions": [
+    {
+      "what": "顶栏由 scripts/marketing/shell.mjs 的 NAV_ITEMS 唯一维护，教程站 Starlight（SocialIcons.astro）直接引用同一份导出",
+      "source": "D-1207-site-style-a（scripts/marketing/shell.mjs、marketing-docs/src/components/SocialIcons.astro）",
+      "stillValid": "继续有效：本 PR 只改 NAV_ITEMS 与 content.mjs 一处真源，全站 252 个页面（含教程站）自动同步。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "topbar.shell",
+      "label": "全站顶栏容器（字标 + 导航链接 + 右侧语言与下载动作组）",
+      "anchor": "[data-board=\"topbar.shell\"]",
+      "component": "scripts/marketing/shell.mjs (renderNav)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["中英所有页面与教程站共用同一份顶栏结构"]
+    },
+    {
+      "id": "topbar.wordmark",
+      "label": "左侧衬线字标「Nomi」回首页链接",
+      "anchor": "[data-board=\"topbar.wordmark\"]",
+      "component": "scripts/marketing/shell.mjs (renderNav)",
+      "status": "implemented",
+      "states": ["zh-en", "dark"],
+      "assertions": ["中文链 /，英文链 /en/"]
+    },
+    {
+      "id": "topbar.links",
+      "label": "顶栏七项导航（功能 · 模型 · 提示词 · 技能 · 价格 · 上手 · GitHub），去掉「社区」",
+      "anchor": "[data-board=\"topbar.links\"]",
+      "component": "scripts/marketing/shell.mjs (NAV_ITEMS + renderNav) & marketing-docs/src/components/SocialIcons.astro",
+      "status": "implemented",
+      "states": ["selected", "hover", "zh-en", "dark", "narrow", "long-text"],
+      "assertions": ["由 marketing-libraries.static.mjs 逐项核对顺序、地址、高亮与移除社区"]
+    },
+    {
+      "id": "topbar.actions",
+      "label": "顶栏右侧动作组（EN / 中文 语言切换 + 白色「免费下载」按钮 + 窄屏「菜单」按钮）",
+      "anchor": "[data-board=\"topbar.actions\"]",
+      "component": "scripts/marketing/shell.mjs (renderNav)",
+      "status": "implemented",
+      "states": ["hover", "zh-en", "dark", "narrow"],
+      "assertions": ["390px 窄屏清晰排版不折行、不溢出"]
+    },
+    {
+      "id": "topbar.try-button",
+      "label": "样张中的「在线试玩」次按钮",
+      "anchor": "未定",
+      "component": "scripts/marketing/shell.mjs (renderNav)",
+      "status": "deferred",
+      "states": ["hover", "zh-en", "dark"],
+      "userDecision": {
+        "quote": "样张上的「在线试玩」按钮这次不加：/try 页还没上线，不能出现指向不存在页面的链接；它和 /try 同一个 PR 上（任务书第 4 条）",
+        "date": "2026-12-12"
+      },
+      "assertions": ["本 PR 不输出指向 /try 的死链按钮"]
+    },
+    {
+      "id": "topbar.community-in-footer",
+      "label": "原顶栏「社区」入口归位至页脚站内导航（/#community 与 /en/#community）",
+      "anchor": "[data-board=\"topbar.community-in-footer\"]",
+      "component": "scripts/marketing/shell.mjs (renderFooter)",
+      "status": "implemented",
+      "states": ["hover", "zh-en", "dark", "narrow"],
+      "assertions": ["首页点击平滑滚动到 #community 二维码区，非首页跳回对应语言首页 #community"]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "顶栏进入价格页",
+      "before": "原仅在页脚与首页价格段有链接，顶栏无入口",
+      "after": "topbar.links",
+      "placement": "direct",
+      "ifRemoved": "关注零订阅与模型花费的搜索访客在顶栏找不到价格页"
+    },
+    {
+      "function": "社区入口（微信群与讨论区）",
+      "before": "原位于顶栏第 6 项",
+      "after": "topbar.community-in-footer",
+      "placement": "direct",
+      "ifRemoved": "非首页访客在页脚找不到回到社区二维码的直达入口"
+    },
+    {
+      "function": "样张中的「在线试玩」按钮",
+      "before": "无（/try 页尚未上线）",
+      "after": "topbar.try-button",
+      "placement": "dropped"
+    }
+  ]
+}

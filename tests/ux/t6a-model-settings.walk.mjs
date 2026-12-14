@@ -78,7 +78,7 @@ async function checkConnectedHome(home, { locale, labelFor }) {
   await expect(account).toHaveCSS('border-radius', '10px')
   const refresh = account.getByRole('button', { name: labelFor('refresh') })
   await refresh.hover()
-  await expect(refresh).toHaveCSS('border-radius', '6px')
+  await expect(refresh).toHaveCSS('border-radius', '7px')
   await expect(account.locator('header strong')).toHaveCSS('font-weight', '600')
   await expect(account.locator('header strong + span')).toHaveCSS('height', '20px')
   const storage = account.locator('[data-model-key-storage]')
@@ -101,38 +101,50 @@ async function checkConnectedHome(home, { locale, labelFor }) {
   const entryProof = await proveProbe(assisted.locator('summary'), 'The assisted entry is mounted')
   await expectAbsent(home.locator('[data-first-seen]'), { provenBy: entryProof, message: 'Opening Models has no first-visit highlight' })
   await expect(ways).toBeVisible()
-  const grid = account.locator('dl')
+  // Settings Option C (PR #1846) compact account card: balance row + 2-column summary grid inside a 1px bordered card.
+  const balanceRow = account.locator('[data-model-account-balance-row]')
+  const grid = account.locator('[data-model-account-summary-grid]')
   const bounds = await account.boundingBox()
+  const balanceBox = await balanceRow.boundingBox()
   const stats = await grid.boundingBox()
+  const border = await account.evaluate(el => parseFloat(getComputedStyle(el).borderLeftWidth))
   const bottom = box => box.y + box.height
-  assert.deepEqual([stats.x - bounds.x, bounds.width - stats.width, bottom(bounds) - bottom(stats)], [0, 0, 0], 'stats meet both sides and bottom of card')
+  assert.deepEqual(
+    [Math.round(balanceBox.x - bounds.x), Math.round(bounds.width - balanceBox.width)],
+    [border, border * 2],
+    'balance row spans full inner width of card',
+  )
+  assert.deepEqual(
+    [Math.round(stats.x - bounds.x), Math.round(bounds.width - stats.width), Math.round(bottom(bounds) - bottom(stats))],
+    [border, border * 2, border],
+    'summary grid meets both inner sides and bottom of card',
+  )
   const searchBox = await home.locator('[data-board="settings.search"]').boundingBox()
   const group = await home.locator('h3').first().boundingBox()
   assert(searchBox && searchBox.y > bottom(bounds) && group.y > bottom(searchBox), 'persistent search bar sits cleanly between account card and next group heading')
+  await expect(balanceRow).toHaveCSS('padding', '12px')
+  await expect(balanceRow.locator('strong')).toHaveCSS('font-variant-numeric', 'tabular-nums')
   await expect(grid).toHaveCSS('border-top-width', '1px')
+  await expect(grid).toHaveCSS('padding', '12px')
   const cells = grid.locator(':scope > div')
-  await expect(cells).toHaveCount(3)
-  for (let i = 0; i < 3; i++) {
-    const cell = cells.nth(i)
-    await expect(cell).toHaveCSS('padding', '10px 14px')
-    await expect(cell.locator('strong')).toHaveCSS('font-variant-numeric', 'tabular-nums')
-    if (i > 0) {
-      await expect(cell).toHaveCSS('border-left-width', '1px')
-      const box = await cell.boundingBox()
-      assert.equal(box.y, stats.y + 1)
-      assert.equal(bottom(box), bottom(bounds))
-    }
+  await expect(cells).toHaveCount(2)
+  for (let i = 0; i < 2; i++) {
+    await expect(cells.nth(i).locator('strong')).toHaveCSS('font-variant-numeric', 'tabular-nums')
   }
   const usage = grid.getByRole('button', { name: labelFor('usageTitle') })
   const runs = grid.getByText(labelFor('runs', { count: 41 }), { exact: true })
   await expect(runs).toBeVisible()
   const count = await runs.boundingBox()
-  assert.equal((await usage.boundingBox()).x - (count.x + count.width), 8, 'run count to usage link')
-  await expect(cells.last().locator('dd')).not.toContainText('·')
-  for (const link of [grid.getByRole('link'), usage]) {
-    await expect(link).toHaveCSS('font-weight', '500')
-    await expect(link.locator('svg')).toHaveCSS('width', '12px')
-    await expect(link.locator('svg')).toHaveCSS('height', '12px')
+  const usageBox = await usage.boundingBox()
+  if (Math.abs(usageBox.y - count.y) < count.height) {
+    assert.equal(Math.round(usageBox.x - (count.x + count.width)), 8, 'run count to usage link')
+  }
+  const topup = balanceRow.getByRole('link')
+  await expect(topup).toHaveCSS('font-weight', '500')
+  await expect(usage).toHaveCSS('font-weight', '600')
+  for (const link of [topup, usage]) {
+    await expect(link.locator('svg')).toHaveCSS('width', '13px')
+    await expect(link.locator('svg')).toHaveCSS('height', '13px')
   }
 }
 
@@ -371,9 +383,10 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
         [loc('[data-model-settings-page="home"] > header p'), 'text-caption', 'page subtitle'],
         [account.locator('header strong'), 'text-body', 'card name'],
         [account.locator('[data-model-key-storage]'), 'text-caption', 'key line'],
-        [account.locator('dl dt'), 'text-caption', 'stat labels'],
-        [account.locator('dl dd'), 'text-caption', 'stat secondary rows'],
-        [account.locator('dl strong'), 'text-title', 'stat numbers'],
+        [account.locator('[data-model-account-balance-row] > div:first-child > div:first-child'), 'text-body-sm', 'balance label'],
+        [account.locator('[data-model-account-balance-row] strong'), 'text-body', 'balance value'],
+        [account.locator('[data-model-account-summary-grid] p'), 'text-caption', 'summary rows'],
+        [account.locator('[data-model-account-summary-grid] strong'), 'text-caption', 'summary values'],
         [loc('[data-model-settings-page="home"] h3').first(), 'text-caption', 'section heading'],
         [loc('[data-model-home-assisted-onboarding] [data-model-entry-title]'), 'text-body-sm', 'AI row title'],
         [loc('[data-model-home-assisted-onboarding] [data-model-entry-hint]'), 'text-caption', 'AI row subtitle'],

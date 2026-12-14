@@ -22,6 +22,8 @@ import {
   type EditingSidePanel,
 } from './panelLayout'
 import { useTimelinePlaybackClock } from '../timeline/useTimelinePlaybackClock'
+import { createPreviewVideoMediaClockBridge, resolvePreviewMediaClockStatus } from './previewMediaSync'
+import { buildPreviewStageRenderKey } from './previewStageSnapshot'
 
 // 剪辑面板系统（合同 §2.1 布局 C′）。
 //
@@ -115,14 +117,60 @@ function useApplyGroupLayout(group: React.RefObject<GroupImperativeHandle | null
   }, [group, signature])
 }
 
+export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectPreviewAspectRatio> }): JSX.Element {
+  const playing = useWorkbenchStore((state) => state.timelinePlaying)
+  const setTimelinePlaying = useWorkbenchStore((state) => state.setTimelinePlaying)
+  const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
+  useWorkbenchStore(buildPreviewStageRenderKey)
+  const { timelinePlayheadFrame: stagePlayheadFrame, timelinePlayheadSeekEpoch: seekEpoch } = useWorkbenchStore.getState()
+  const mediaClockRef = React.useRef(createPreviewVideoMediaClockBridge())
+  const durationFrame = React.useMemo(() => computeTimelineDuration(timeline), [timeline])
+  const activeClips = React.useMemo(
+    () => resolveActiveClipsAtFrame(timeline, stagePlayheadFrame),
+    [timeline, stagePlayheadFrame],
+  )
+  const onPlaybackTick = React.useCallback((frame: number) => {
+    setTimelinePlayhead(frame, 'playback')
+  }, [setTimelinePlayhead])
+  const getPlayheadFrame = React.useCallback(() => useWorkbenchStore.getState().timelinePlayheadFrame, [])
+  const readMediaClock = React.useCallback(() => {
+    const state = useWorkbenchStore.getState()
+    return resolvePreviewMediaClockStatus({
+      bridge: mediaClockRef.current,
+      playheadFrame: state.timelinePlayheadFrame,
+      seekEpoch: state.timelinePlayheadSeekEpoch,
+      fps: timeline.fps,
+    })
+  }, [timeline.fps])
+
+  useTimelinePlaybackClock({
+    playing,
+    playheadFrame: stagePlayheadFrame,
+    durationFrame,
+    fps: timeline.fps,
+    onPlayheadChange: onPlaybackTick,
+    onPlayingChange: setTimelinePlaying,
+    getPlayheadFrame,
+    readMediaClock,
+  })
+
+  return (
+    <TimelinePreview
+      activeClips={activeClips}
+      aspectRatio={aspectRatio}
+      fps={timeline.fps}
+      playheadFrame={stagePlayheadFrame}
+      seekEpoch={seekEpoch}
+      mediaClockRef={mediaClockRef}
+      timeline={timeline}
+    />
+  )
+}
+
 export default function PreviewWorkspace({ aiCollapsed = false, agentDockRef }: PreviewWorkspaceProps): JSX.Element {
   const { t } = useTranslation()
   const timeline = useWorkbenchStore((state) => state.timeline)
-  const playheadFrame = useWorkbenchStore((state) => state.timeline.playheadFrame)
-  const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const previewAspectRatio = useWorkbenchStore(selectPreviewAspectRatio)
-  const setTimelinePlaying = useWorkbenchStore((state) => state.setTimelinePlaying)
-  const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   const layout = useWorkbenchStore((state) => state.editingPanelLayout)
   const keep = useWorkbenchStore((state) => state.editingPanelKeep)
   const syncSize = useWorkbenchStore((state) => state.syncEditingPanelSize)
@@ -140,13 +188,9 @@ export default function PreviewWorkspace({ aiCollapsed = false, agentDockRef }: 
   const columnElementRef = React.useRef<HTMLDivElement | null>(null)
   // defaultSize 只是挂载那一帧的初值；之后每一刻的布局都由下面的求解结果整组套上去。
   const initialLayout = React.useRef(layout).current
-  const durationFrame = React.useMemo(() => computeTimelineDuration(timeline), [timeline])
-  const activeClips = React.useMemo(() => resolveActiveClipsAtFrame(timeline, playheadFrame), [timeline, playheadFrame])
   // Nomi 栏开合读显示态（跟机器走）；layout.visibility.assistant 是项目里存的原值，不拿来画。
   const assistantShown = useWorkbenchStore((state) => !state.projectAgentDockCollapsed)
   const assistantVisible = assistantShown && !aiCollapsed
-
-  useTimelinePlaybackClock({ playing, playheadFrame, durationFrame, fps: timeline.fps, onPlayheadChange: setTimelinePlayhead, onPlayingChange: setTimelinePlaying })
 
   const panelsWidth = useGroupExtent(stageRowElementRef, 'width')
   const columnHeight = useGroupExtent(columnElementRef, 'height')
@@ -236,12 +280,9 @@ export default function PreviewWorkspace({ aiCollapsed = false, agentDockRef }: 
                 <SplitHandle vertical onGrab={() => { grabbedRef.current = 'source' }} />
                 <Panel id={STAGE_PANEL.preview} minSize={frame?.previewMin ?? EDITING_PANEL_BOUNDS.preview.min}>
                   <div className="relative h-full min-w-0 overflow-hidden">
-                    <TimelinePreview
-                      activeClips={activeClips}
-                      aspectRatio={previewAspectRatio}
-                      fps={timeline.fps}
-                      playheadFrame={timeline.playheadFrame}
+                    <PreviewStagePlayer
                       timeline={timeline}
+                      aspectRatio={previewAspectRatio}
                     />
                   </div>
                 </Panel>

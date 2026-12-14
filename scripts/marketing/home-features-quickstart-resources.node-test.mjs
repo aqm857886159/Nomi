@@ -72,7 +72,7 @@ test('zh-CN and en home, features and quickstart pages load their intended fonts
     for (const [imgTag] of html.matchAll(/<img\b[^>]*>/g)) {
       assert.match(imgTag, /\bwidth="\d+"/, `${row.file}: <img> missing width: ${imgTag}`)
       assert.match(imgTag, /\bheight="\d+"/, `${row.file}: <img> missing height: ${imgTag}`)
-      if (imgTag.includes('wechat') || imgTag.includes('/assets/home-2026-12-07/') && !imgTag.includes('fetchpriority="high"')) {
+      if (imgTag.includes('/assets/community/') || imgTag.includes('/assets/home-2026-12-07/') && !imgTag.includes('fetchpriority="high"')) {
         assert.match(imgTag, /\bloading="lazy"/, `${row.file}: below-the-fold <img> should lazy-load: ${imgTag}`)
         assert.match(imgTag, /\bdecoding="async"/, `${row.file}: below-the-fold <img> should decode async: ${imgTag}`)
       } else if (imgTag.includes('/assets/promo-0.22/still-')) {

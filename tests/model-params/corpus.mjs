@@ -18,6 +18,19 @@ function defaultVariantId(row) {
   defaultVariantCache.set(row, id)
   return id
 }
+// Surface construction and the canvas metadata reader share each specialization.
+const rescopedCache = new WeakMap()
+export function cachedRescope(archetype, variantId) {
+  let byVariant = rescopedCache.get(archetype)
+  if (!byVariant) rescopedCache.set(archetype, (byVariant = new Map()))
+  const key = variantId ?? '\u0001'
+  let cached = byVariant.get(key)
+  if (!cached) {
+    cached = rescopeArchetypeVariant(archetype, { variantId, modelId: undefined })
+    byVariant.set(key, cached)
+  }
+  return cached
+}
 const surfaceCache = new WeakMap()
 export function surface(row, modeId = row.archetype.defaultModeId, variantId = defaultVariantId(row)) {
   let byKey = surfaceCache.get(row)
@@ -25,7 +38,7 @@ export function surface(row, modeId = row.archetype.defaultModeId, variantId = d
   const key = `${modeId}\0${variantId ?? '\u0001'}`
   const cached = byKey.get(key)
   if (cached) return cached
-  const specialized = rescopeArchetypeVariant(row.archetype, { variantId: variantId, modelId: undefined })
+  const specialized = cachedRescope(row.archetype, variantId)
   const mode = specialized.modes.find(mode => mode.id === modeId) ?? specialized.modes[0]
   const value = { row, mode, variantId }
   byKey.set(key, value)
@@ -39,6 +52,15 @@ export const defaults = mode => {
     defaultsCache.set(mode, cached)
   }
   return cached
+}
+const paramKeysCache = new WeakMap()
+export function paramKeysOf(mode) {
+  let keys = paramKeysCache.get(mode)
+  if (!keys) {
+    keys = new Set(mode.params.map(control => control.key))
+    paramKeysCache.set(mode, keys)
+  }
+  return keys
 }
 
 // One field changes at a time; every declared option/boundary is visited, without an unrelated Cartesian product of fields.
@@ -60,32 +82,91 @@ export function seeds(target) {
   seedCache.set(cacheKey, result)
   return result
 }
-export function* cases(axis) {
-  if (axis === 'first-frame') {
-    for (const test of cases('values')) for (const enabled of [false, true]) yield { ...test, enabled }
-    return
+export const identity = target => `${target.row.model.vendorKey}/${target.row.model.modelKey}/${target.mode.id}/${target.variantId ?? '-'}`
+
+// seeds() appends to missing on first access. Keep the original three passes in catalog order.
+function prepare(target) {
+  defaults(target.mode)
+  paramKeysOf(target.mode)
+  seeds(target)
+  return target
+}
+const modelDefaults = models.map(row => prepare(surface(row)))
+const defaultModes = models.map(row => row.archetype.modes.map(mode => prepare(surface(row, mode.id))))
+const variantModes = models.map(row => {
+  const variants = row.archetype.variants?.map(variant => variant.id) ?? [undefined]
+  return variants.map(id => row.archetype.modes.map(mode => prepare(surface(row, mode.id, id))))
+})
+const sameKind = new Map(), otherKind = new Map()
+for (const kind of new Set(models.map(row => row.model.kind))) {
+  sameKind.set(kind, modelDefaults.filter(target => target.row.model.kind === kind))
+  otherKind.set(kind, modelDefaults.filter(target => target.row.model.kind !== kind))
+}
+
+// Both cases() and the batch planner traverse this one source → target → seed order.
+function* segments(axis, only) {
+  const firstFrame = axis === 'first-frame'
+  function* pair(source, target) {
+    // Entrance filters select whole surfaces (currently video only).
+    if (only && !only({ source, target })) return
+    yield { source, target, seedStart: 0, seedEnd: seeds(source).length, firstFrame }
   }
   if (axis === 'models' || axis === 'same-kind-models' || axis === 'kinds') {
-    for (const from of models) for (const to of models) {
-      if (axis === 'kinds' && from.model.kind === to.model.kind) continue
-      if (axis === 'same-kind-models' && from.model.kind !== to.model.kind) continue
-      const source = surface(from), target = surface(to)
-      for (const params of seeds(source)) yield { source, target, params }
+    for (const source of modelDefaults) {
+      const kind = source.row.model.kind
+      const targets = axis === 'kinds' ? otherKind.get(kind) : axis === 'same-kind-models' ? sameKind.get(kind) : modelDefaults
+      for (const target of targets) yield* pair(source, target)
     }
     return
   }
-  for (const row of models) {
-    const variants = row.archetype.variants?.map(variant => variant.id) ?? [undefined]
+  for (const [index, variants] of variantModes.entries()) {
     if (axis === 'variants' && variants.length < 2) continue
-    for (const variantId of ['variants', 'values'].includes(axis) ? variants : [surface(row).variantId]) {
-      for (const mode of row.archetype.modes) {
-        const source = surface(row, mode.id, variantId)
-        const targets = axis === 'modes' ? row.archetype.modes.map(mode => surface(row, mode.id, variantId))
-          : axis === 'variants' ? variants.map(id => surface(row, mode.id, id)) : [source]
-        for (const target of targets) for (const params of seeds(source)) yield { source, target, params }
+    const groups = axis === 'variants' || axis === 'values' || firstFrame ? variants : [defaultModes[index]]
+    for (const modes of groups) {
+      for (const [modeIndex, source] of modes.entries()) {
+        const targets = axis === 'modes' ? modes : axis === 'variants' ? variants.map(group => group[modeIndex]) : [source]
+        for (const target of targets) yield* pair(source, target)
       }
     }
   }
+}
+
+export function* samplesOf(segments) {
+  for (const { source, target, seedStart, seedEnd, firstFrame } of segments) {
+    const inputs = seeds(source)
+    for (let i = seedStart; i < seedEnd; i++) {
+      const params = inputs[i]
+      if (firstFrame) {
+        for (const enabled of [false, true]) yield { source, target, params, enabled }
+      } else yield { source, target, params }
+    }
+  }
+}
+export function* cases(axis) {
+  yield* samplesOf(segments(axis))
+}
+
+export function planWrites({ axis, only, batchSize }) {
+  const batches = []
+  let expected = 0, batch
+  const width = axis === 'first-frame' ? 2 : 1
+  if (!Number.isInteger(batchSize) || batchSize < width) throw new Error(`Invalid batch size for ${axis}`)
+  for (const segment of segments(axis, only)) {
+    expected += (segment.seedEnd - segment.seedStart) * width
+    let seedStart = segment.seedStart
+    while (seedStart < segment.seedEnd) {
+      if (!batch || batch.sampleCount + width > batchSize) {
+        batch = { segments: [], sampleCount: 0 }
+        batches.push(batch)
+      }
+      const capacity = Math.floor((batchSize - batch.sampleCount) / width)
+      const seedEnd = Math.min(segment.seedEnd, seedStart + capacity)
+      batch.segments.push({ ...segment, seedStart, seedEnd })
+      batch.sampleCount += (seedEnd - seedStart) * width
+      seedStart = seedEnd
+    }
+  }
+  return { batches, expected }
 }
 export function illegal(target, params) {
   const problems = []
@@ -95,4 +176,23 @@ export function illegal(target, params) {
   }
   return problems
 }
-export const identity = target => `${target.row.model.vendorKey}/${target.row.model.modelKey}/${target.mode.id}/${target.variantId ?? '-'}`
+
+export function planOpens() {
+  const surfaces = { canvas: [], storyboard: [], operation: [] }
+  for (const test of cases('values')) {
+    const invalid = illegal(test.target, test.params)
+    if (!invalid.length) continue
+    surfaces.canvas.push({ test, invalid })
+    // Storyboard storage has no variant field. Its readers use the default variant.
+    if (test.target.variantId !== surface(test.target.row).variantId) continue
+    surfaces.storyboard.push({ test, invalid })
+    surfaces.operation.push({ test, invalid })
+  }
+  return new Map(Object.entries(surfaces).map(([readSurface, items]) => {
+    const batches = []
+    for (let i = 0; i < items.length; i += 32) {
+      batches.push({ readSurface, items: items.slice(i, i + 32) })
+    }
+    return [readSurface, { items, batches }]
+  }))
+}

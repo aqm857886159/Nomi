@@ -17,7 +17,6 @@ import {
   takeDetachedClips,
   type DetachedClips,
   resizeClipEdge,
-  setTimelinePlayheadFrame,
   setTimelineScale,
   splitClipAtFrame,
   updateClipsBySourceNodeId,
@@ -69,6 +68,8 @@ export const WORKSPACE_MODES = ['creation', 'storyboard', 'generation', 'preview
 
 export type WorkspaceMode = (typeof WORKSPACE_MODES)[number]
 
+export type PlayheadUpdateSource = 'seek' | 'playback'
+
 type GraphViewport = { zoom: number; offset: { x: number; y: number } }
 
 export type ProjectAgentReference = Readonly<{
@@ -115,6 +116,9 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   canvasFitNonce: number
   canvasFitCategoryId: string | null
   timeline: TimelineState
+  timelinePlayheadFrame: number
+  /** Monotonic epoch incremented only by explicit seeks (scrub/click/step/jump/restore), never by steady playback clock ticks. */
+  timelinePlayheadSeekEpoch: number
   persistedTimelineScale: number
   timelinePlaying: boolean
   previewAspect: PreviewAspect | undefined
@@ -211,7 +215,7 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   selectTimelineClip: (clipId: string, options?: { additive?: boolean }) => void
   deselectTimelineItem: (id: string, kind: 'media' | 'text', isCurrent: () => boolean) => void
   setTimelineSelection: (clipIds: string[]) => void
-  setTimelinePlayhead: (frame: number) => void
+  setTimelinePlayhead: (frame: number, source?: PlayheadUpdateSource) => void
   setTimelineZoom: (scale: number, source?: 'user' | 'viewport') => void
   restoreTimeline: (timeline: unknown) => void
   /** 文字轨（字幕/标题卡）。在 playhead 处加一条，选中并返回 id。 */
@@ -231,12 +235,30 @@ export function isWorkspaceMode(value: unknown): value is WorkspaceMode {
   return typeof value === 'string' && WORKSPACE_MODES.includes(value as WorkspaceMode)
 }
 
+function snapshotTimelineWithPlayhead(state: { timeline: TimelineState; timelinePlayheadFrame: number }): TimelineState {
+  return state.timeline.playheadFrame === state.timelinePlayheadFrame
+    ? state.timeline
+    : { ...state.timeline, playheadFrame: state.timelinePlayheadFrame }
+}
+
+function recordTimelineChange(
+  state: { timeline: TimelineState; timelinePlayheadFrame: number; timelineHistory: ReturnType<typeof createTimelineHistory> },
+  next: TimelineState,
+): TimelineState {
+  const before = snapshotTimelineWithPlayhead(state)
+  const after = next.playheadFrame === state.timelinePlayheadFrame ? next : { ...next, playheadFrame: state.timelinePlayheadFrame }
+  state.timelineHistory.record(before, after)
+  return after
+}
+
 function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Partial<WorkbenchState> {
-  const timeline = state.timelineHistory.travel(state.timeline, direction)
+  const timeline = state.timelineHistory.travel(snapshotTimelineWithPlayhead(state), direction)
   if (!timeline) return state
   const liveIds = new Set(timeline.tracks.flatMap(track => track.clips.map(clip => clip.id)))
   return {
     timeline,
+    timelinePlayheadFrame: timeline.playheadFrame,
+    timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
     previewAspect: reconcileAutoPreviewAspectOnTravel(timeline, state.previewAspect),
     selectedTimelineClipIds: state.selectedTimelineClipIds.filter(id => liveIds.has(id)),
     selectedTextClipId: timeline.textClips.some(clip => clip.id === state.selectedTextClipId) ? state.selectedTextClipId : '',
@@ -246,7 +268,7 @@ function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Par
 }
 
 function projectTimeline(timeline: TimelineState) {
-  return { timeline, persistedTimelineScale: timeline.scale }
+  return { timeline, timelinePlayheadFrame: timeline.playheadFrame, persistedTimelineScale: timeline.scale }
 }
 
 export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector((set, get, store) => ({
@@ -341,6 +363,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   })),
   setProjectAgentApprovalPolicy: (projectAgentApprovalPolicy) => set({ projectAgentApprovalPolicy: Object.freeze({ mode: projectAgentApprovalPolicy.mode }) }),
   ...projectTimeline(createDefaultTimeline()),
+  timelinePlayheadSeekEpoch: 0,
   timelinePlaying: false,
   previewAspect: undefined,
   selectedTimelineClipIds: [],
@@ -390,6 +413,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   setTimeline: (timeline, previewAspect) => {
     set((state) => ({
       ...projectTimeline(normalizeTimeline(timeline)),
+      timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
       previewAspect,
       persistRevision: state.persistRevision + 1,
     }))
@@ -397,17 +421,18 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   restoreProjectWorkbenchState: ({ workbenchDocument, timeline }) => {
     // 兼容旧调用方：单文档包装成集合。activeDocumentId 指向它。
     const doc = normalizeWorkbenchDocument(workbenchDocument)
-    set({
+    set((state) => ({
       workbenchDocuments: [doc],
       activeDocumentId: doc.id,
       storyboardDesignsByDocumentId: {},
       activeStoryboardId: null,
       ...projectTimeline(normalizeTimeline(timeline)),
+      timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
       timelinePlaying: false,
       previewAspect: undefined,
       selectedTimelineClipIds: [],
       timelineSnapGuide: null,
-    })
+    }))
   },
   setTimelinePlaying: (timelinePlaying) => {
     set({ timelinePlaying: Boolean(timelinePlaying) })
@@ -422,10 +447,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       const nextTimeline = addClipAtFrame(state.timeline, clip, trackType, startFrame)
       const inserted = nextTimeline !== state.timeline
         && nextTimeline.tracks.some((track) => track.clips.some((current) => current.id === clip.id))
-      if (inserted) state.timelineHistory.record(state.timeline, nextTimeline)
+      const timeline = inserted ? recordTimelineChange(state, nextTimeline) : state.timeline
       return {
-        timeline: nextTimeline,
-        previewAspect: inserted ? matchFirstVisualAspect(state.timeline, nextTimeline, state.previewAspect) : state.previewAspect,
+        timeline,
+        previewAspect: inserted ? matchFirstVisualAspect(state.timeline, timeline, state.previewAspect) : state.previewAspect,
         selectedTimelineClipIds: inserted ? [clip.id] : state.selectedTimelineClipIds,
         persistRevision: inserted ? state.persistRevision + 1 : state.persistRevision,
       }
@@ -462,7 +487,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   captureTimelineUndo: () => {
     const state = get()
-    const token = state.timelineHistory.capture(state.timeline)
+    const token = state.timelineHistory.capture(snapshotTimelineWithPlayhead(state))
     set({})
     return token
   },
@@ -486,9 +511,9 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       if (ids.length === 0) return state
       const nextTimeline = removeClipsByIds(state.timeline, ids)
       const changed = nextTimeline !== state.timeline
-      if (changed) state.timelineHistory.record(state.timeline, nextTimeline)
+      const timeline = changed ? recordTimelineChange(state, nextTimeline) : state.timeline
       return {
-        timeline: nextTimeline,
+        timeline,
         selectedTimelineClipIds: [],
         timelinePlaying: false,
         persistRevision: changed ? state.persistRevision + 1 : state.persistRevision,
@@ -501,9 +526,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       if (ids.length === 0) return state
       const result = applyTimelineOperation(state.timeline, { kind: 'remove', clipIds: ids, ripple })
       if (!result.ok || !result.diff.changed) return state
-      state.timelineHistory.record(state.timeline, result.timeline)
       return {
-        timeline: result.timeline,
+        timeline: recordTimelineChange(state, result.timeline),
         selectedTimelineClipIds: [],
         timelinePlaying: false,
         persistRevision: state.persistRevision + 1,
@@ -519,10 +543,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
         else transitions.push(entry)
       }
       if (JSON.stringify(transitions) === JSON.stringify(state.timeline.transitions ?? [])) return state
-      const timeline = { ...state.timeline, transitions }
-      state.timelineHistory.record(state.timeline, timeline)
       return {
-        timeline,
+        timeline: recordTimelineChange(state, { ...state.timeline, transitions }),
         persistRevision: state.persistRevision + 1,
       }
     })
@@ -532,10 +554,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       const transitions = state.timeline.transitions ?? []
       const next = transitions.filter((item) => item.fromClipId !== fromClipId || item.toClipId !== toClipId)
       if (next.length === transitions.length) return state
-      const timeline = { ...state.timeline, transitions: next }
-      state.timelineHistory.record(state.timeline, timeline)
       return {
-        timeline,
+        timeline: recordTimelineChange(state, { ...state.timeline, transitions: next }),
         persistRevision: state.persistRevision + 1,
       }
     })
@@ -547,10 +567,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       const tracks = state.timeline.tracks.map((item) => item.id === trackId
         ? { ...item, clips: item.clips.map((clip) => ({ ...clip, audio: { ...clip.audio, muted } })) }
         : item)
-      const timeline = { ...state.timeline, tracks }
-      state.timelineHistory.record(state.timeline, timeline)
       return {
-        timeline,
+        timeline: recordTimelineChange(state, { ...state.timeline, tracks }),
         persistRevision: state.persistRevision + 1,
       }
     })
@@ -605,9 +623,9 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set((state) => {
       const nextTimeline = splitClipAtFrame(state.timeline, clipId, frame)
       const changed = nextTimeline !== state.timeline
-      if (changed) state.timelineHistory.record(state.timeline, nextTimeline)
+      const timeline = changed ? recordTimelineChange(state, nextTimeline) : state.timeline
       return {
-        timeline: nextTimeline,
+        timeline,
         selectedTimelineClipIds: [String(clipId || '').trim()].filter(Boolean),
         persistRevision: changed ? state.persistRevision + 1 : state.persistRevision,
       }
@@ -617,9 +635,9 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set((state) => {
       const nextTimeline = duplicateClipById(state.timeline, clipId)
       const changed = nextTimeline !== state.timeline
-      if (changed) state.timelineHistory.record(state.timeline, nextTimeline)
+      const timeline = changed ? recordTimelineChange(state, nextTimeline) : state.timeline
       return {
-        timeline: nextTimeline,
+        timeline,
         selectedTimelineClipIds: [String(clipId || '').trim()].filter(Boolean),
         persistRevision: changed ? state.persistRevision + 1 : state.persistRevision,
       }
@@ -629,9 +647,9 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set((state) => {
       const nextTimeline = nudgeClipById(state.timeline, clipId, deltaFrame)
       const changed = nextTimeline !== state.timeline
-      if (changed) state.timelineHistory.record(state.timeline, nextTimeline)
+      const timeline = changed ? recordTimelineChange(state, nextTimeline) : state.timeline
       return {
-        timeline: nextTimeline,
+        timeline,
         selectedTimelineClipIds: [String(clipId || '').trim()].filter(Boolean),
         persistRevision: changed ? state.persistRevision + 1 : state.persistRevision,
       }
@@ -663,8 +681,14 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const ids = Array.from(new Set((clipIds || []).map((id) => String(id || '').trim()).filter(Boolean)))
     set({ selectedTimelineClipIds: ids, selectedTextClipId: '' })
   },
-  setTimelinePlayhead: (frame) => {
-    set((state) => ({ timeline: setTimelinePlayheadFrame(state.timeline, frame) }))
+  setTimelinePlayhead: (frame, source = 'seek') => {
+    const next = Math.max(0, Number.isFinite(frame) ? Math.floor(frame) : 0)
+    set((state) => {
+      if (state.timelinePlayheadFrame === next) return state
+      return source === 'playback'
+        ? { timelinePlayheadFrame: next }
+        : { timelinePlayheadFrame: next, timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1 }
+    })
   },
   setTimelineZoom: (scale, source = 'user') => {
     set((state) => {
@@ -676,15 +700,14 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   restoreTimeline: (timeline) => {
     set((state) => ({
       ...projectTimeline(normalizeTimeline(timeline)),
+      timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
       persistRevision: state.persistRevision + 1,
     }))
   },
   addTimelineTextClip: (style, startFrame) => {
-    const previous = get().timeline
-    const { timeline, id } = addTextClip(previous, style, startFrame)
-    get().timelineHistory.record(previous, timeline)
+    const { timeline, id } = addTextClip(get().timeline, style, startFrame)
     set((state) => ({
-      timeline,
+      timeline: recordTimelineChange(state, timeline),
       selectedTextClipId: id,
       selectedTimelineClipIds: [],
       persistRevision: state.persistRevision + 1,
@@ -695,8 +718,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set((state) => {
       const next = updateTextClipText(state.timeline, id, text)
       if (next === state.timeline) return state
-      state.timelineHistory.record(state.timeline, next)
-      return { timeline: next, persistRevision: state.persistRevision + 1 }
+      return { timeline: recordTimelineChange(state, next), persistRevision: state.persistRevision + 1 }
     })
   },
   moveTimelineTextClip: (id, startFrame, options) => {
@@ -727,9 +749,9 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set((state) => {
       const next = removeTextClip(state.timeline, id)
       const changed = next !== state.timeline
-      if (changed) state.timelineHistory.record(state.timeline, next)
+      const timeline = changed ? recordTimelineChange(state, next) : state.timeline
       return {
-        timeline: next,
+        timeline,
         selectedTextClipId: state.selectedTextClipId === id ? '' : state.selectedTextClipId,
         timelinePlaying: false,
         persistRevision: changed ? state.persistRevision + 1 : state.persistRevision,
@@ -756,8 +778,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set((state) => {
       const next = updateTextClipFont(state.timeline, id, fontId)
       if (next === state.timeline) return state
-      state.timelineHistory.record(state.timeline, next)
-      return { timeline: next, persistRevision: state.persistRevision + 1 }
+      return { timeline: recordTimelineChange(state, next), persistRevision: state.persistRevision + 1 }
     })
   },
 })))

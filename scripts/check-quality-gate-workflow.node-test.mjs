@@ -81,6 +81,7 @@ test('scope exposes every independent validation surface from the shared classif
     desktop: '${{ steps.profile.outputs.desktop }}',
     journeys: '${{ steps.profile.outputs.journeys }}',
     spend_walks: '${{ steps.profile.outputs.spend_walks }}',
+    disclosure_walks: '${{ steps.profile.outputs.disclosure_walks }}',
     canvas: '${{ steps.profile.outputs.canvas }}',
     performance: '${{ steps.profile.outputs.performance }}',
     package: '${{ steps.profile.outputs.package }}',
@@ -181,7 +182,7 @@ test('scope checkout recovers a GitHub connection failure without an annotation 
   assert.equal(git(work, 'rev-parse', '--is-shallow-repository'), 'true')
   assert.doesNotMatch(git(work, 'config', '--local', '--list'), /extraheader|credential/)
   assert.deepEqual(gitNameStatus(['diff', '--name-status', '--find-renames', base, head, '--'], { cwd: work }),
-    [{ status: 'R090', path: '新文件.md' }])
+    [{ status: 'R090', path: '新文件.md', oldPath: '原始.md' }])
   const classify = (profileEnv) => spawnSync(process.execPath, ['scripts/select-quality-gate-profile.mjs'], { cwd: work, env: profileEnv, encoding: 'utf8' })
   const profile = classify(env)
   assert.equal(profile.status, 0, profile.stderr)
@@ -255,6 +256,7 @@ test('contracts always run and unit alone chooses focused or full coverage', () 
   const contracts = workflow.jobs.contracts
   assert.equal(contracts.needs, undefined)
   assert.equal(contracts.if, undefined)
+  assert.ok(runCommands(contracts).includes('node scripts/ensure-ffmpeg-binary.mjs --verify-only'))
   assert.ok(runCommands(contracts).includes('pnpm run test:system:contracts'))
   assert.equal(
     contracts.env.ROOT_CAUSE_BASE_REF,
@@ -521,6 +523,7 @@ test('macOS package is selected independently and retains build, package, and si
   assert.equal(macPackage.if, "needs.scope.outputs.package == 'true'")
   assert.deepEqual(runCommands(macPackage), [
     'pnpm install --frozen-lockfile',
+    'node scripts/ensure-ffmpeg-binary.mjs --verify-only',
     'pnpm run build',
     'pnpm run dist:mac:dir',
     'codesign --verify --deep --strict --verbose=4 release/mac-arm64/Nomi.app',
@@ -754,6 +757,19 @@ test('every workflow job that runs browser-backed tests installs Chromium before
   assert.deepEqual(offenders, [], `这些 job 跑了浏览器测试却没在它之前装 Chromium：${offenders.join('、')}`)
 })
 
+
+test('disclosure walks run once on the Linux smoke shard and fail the job on error', () => {
+  const step = workflow.jobs['desktop-linux'].steps.find((item) => item.name === 'Telemetry and update reminder walkthroughs')
+  assert.equal(step.if, "needs.scope.outputs.disclosure_walks == 'true' && contains(steps.plan.outputs.units, '|smoke|')")
+  assert.match(step.run, /validation-policy\.mjs --print-disclosure-walks/)
+  const output = execFileSync(process.execPath, ['scripts/validation-policy.mjs', '--print-disclosure-walks'], { cwd: repoRoot, encoding: 'utf8' })
+  const table = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/engineering/test-routing.json'), 'utf8'))
+  const registered = table.categories.disclosure.evidence.flatMap((entry) => entry.walks).filter((walk) => walk.blocking)
+  assert.deepEqual(output.trim().split('\n'), registered.map((walk) => walk.path))
+  for (const walk of registered) assert.ok(fs.existsSync(path.join(repoRoot, walk.path)), walk.path)
+  assert.match(step.run, /timeout 600 xvfb-run -a node "\$walk"/)
+  assert.equal(step['continue-on-error'], undefined)
+})
 
 test('spending and nightly workflows use shared routing, browser setup, timeouts, and summary semantics', () => {
   const quality = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/quality-gate.yml'), 'utf8'))

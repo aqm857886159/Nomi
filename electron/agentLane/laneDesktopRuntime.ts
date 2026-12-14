@@ -1,7 +1,9 @@
+import { modelImageInputSupport } from '../ai/agentUserContent'
 import { appFetch } from '../appFetch'
 import { prepareLaneSkillContext } from './laneInputPreparation'
 import { restoreLaneDraftInputs } from './laneRestoredInput'
 import { resolveProjectAgentAttachmentClaims } from '../assets/projectAssetStore'
+import { logWarn } from '../logging/logger'
 import type { IpcMainInvokeEvent } from 'electron'
 import { createRequire } from 'node:module'
 import type { MigrateLaneLegacy } from '../shared/agentLane/laneLegacyMigrationContract'
@@ -30,11 +32,12 @@ import { canvasReadSurfaceRuntime } from '../capabilityCore/canvasReadSurfaceRun
 import { catalogAvailabilityFor } from '../capabilityCore/modelSpecRead'
 import type { ProjectSurfaceSession } from '../capabilityCore/canvasReadSurfaceRegistry'
 import { parseLaneCommand } from './laneCommandCodec'
-import { readSkillRecords, isSkillSelectableInWorkbench } from '../skills/skillStore'
+import { readSkillRecords, isCreatorVisibleSkill } from '../skills/skillStore'
 import { createDesktopLaneTasks, extractCreatedTaskRunId } from './laneDesktopTasks'
 import { createDesktopLaneSpend } from './laneDesktopSpend'
 import { createDesktopLaneAttachments } from './laneDesktopAttachments'
 import { readLaneDeclaredDefaults } from './laneDesktopModelDefaults'
+import { readLaneAvailableModels } from './laneDesktopAvailableModels'
 import { bindLaneProjectSession } from './laneProjectSession'
 import { measureProjectOpenMainStage } from '../projects/projectOpenTimeline'
 import { app } from 'electron'
@@ -175,7 +178,9 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       const spend = createDesktopLaneSpend(binding.projectId, () => workspace?.refreshSpend())
       let ports: ReturnType<typeof createDesktopLaneTools>
       try { ports = createDesktopLaneTools({ session, binding, surface, context: () => activeInput, receipts, generationFactory, spendCard: spend,
+        imageInput: () => selected ? modelImageInputSupport(selected.model) : 'unknown',
         modelDefaults: readLaneDeclaredDefaults,
+        availableModels: readLaneAvailableModels,
         // 与下面 `approval.policy` 同一个来源（`composer`，不是 `activeInput`）：档位是「用户现在
         // 选的那一档」，切完下一次调用就该照它走，而不是等下一条消息把快照带进来。
         approvalPolicy: () => composer.approvalPolicy,
@@ -197,7 +202,9 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           modelPreview: peekModelConfig(composer.model),
           // 给函数不给快照（下同）：用户在 Agent 面板旁边导入一个技能包、或者让 Agent 自己写一个落盘，
           // 都发生在这条 lane 活着的时候。传数组时那条技能要关掉项目重开才出现（2026-09-11 走查）。
-          native: { settingsRoot: getSettingsRoot(), skills: async () => (await readSkillRecords()).filter(isSkillSelectableInWorkbench) },
+          native: { settingsRoot: getSettingsRoot(), skills: async () => (await readSkillRecords()).filter(isCreatorVisibleSkill) },
+          // 可用模型清单与可用性均在主进程单源派生，不再经渲染层 IPC 回传 263KB 数组。
+          availableModels: readLaneAvailableModels,
           // 可用性三件由这一层给：它本来就持有目录，而 lane 模块不许 import 目录（分层）。
           modelAvailability: (entry) => catalogAvailabilityFor(entry.vendor, entry.modelId),
           // 给函数不给快照：回复语言铁律跟界面语言走，
@@ -247,8 +254,9 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
                 try { await opened.configureModel(resolved.config) } catch (error) { selected = previous; throw error }
               }
               return
-            } catch {
+            } catch (error) {
               // Fall back to read-only preview if newly selected model is temporarily unavailable.
+              logWarn('agent', 'lane-model-reconfigure-fallback', undefined, error)
             }
           }
           opened.previewModel?.(peekModelConfig(parsed.model))

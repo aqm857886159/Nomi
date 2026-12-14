@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
+import { expiryInstant, groupQrExpiredForBuild } from './marketing/community-qr.mjs'
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
 import { listHtmlFiles } from './marketing/html-scan.mjs'
@@ -9,14 +10,17 @@ import { assertLibraryCopyParity } from './marketing/library/copy.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
 import { renderLlmsFullTxt, renderLlmsTxt } from './marketing/llms.mjs'
 import { renderSiteOutputs } from './marketing/pages.mjs'
+import { fileCandidatesForPath, routeFromOutputPath } from './marketing/routes.mjs'
+import { parseRedirects } from './seo/seo-audit.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const siteDir = path.join(root, 'marketing')
 const mediaSizesPath = 'worker/mediaAssetSizes.ts'
 const MEDIA_EXTENSIONS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.ogv', '.mp3', '.m4a', '.aac', '.wav', '.ogg', '.oga', '.flac'])
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-const runtimeFacts = Object.freeze({ ...shared, version: packageJson.version })
 const checkOnly = process.argv.includes('--check')
+// 群码到期：写盘时按当天（北京时间）直接输出过期态；--check 沿用已提交的状态，日期不会让无关 PR 变红。
+const runtimeFacts = Object.freeze({ ...shared, version: packageJson.version, groupQrExpired: groupQrExpiredForBuild(shared.groupQr.expires, { check: checkOnly }) })
 
 function collectMediaSizes(dir = siteDir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -50,40 +54,125 @@ assertFeaturesParity()
 const siteData = loadSiteData()
 const allOutputs = renderSiteOutputs(siteData, runtimeFacts)
 // 教程站页面（prebuilt）由 build-marketing-docs.mjs 写盘、由 --check 的 docs 构建核对；这里只把它们算进「应有页面」，不重写。
+const liteYtDir = path.join(root, 'node_modules/lite-youtube-embed/src')
 const outputs = [
   ...allOutputs.filter(({ prebuilt }) => !prebuilt),
+  {
+    relativePath: 'marketing/assets/vendor/lite-yt-embed-0.4.0.css',
+    contents: fs.readFileSync(path.join(liteYtDir, 'lite-yt-embed.css'), 'utf8'),
+  },
+  {
+    relativePath: 'marketing/assets/vendor/lite-yt-embed-0.4.0.js',
+    contents: fs.readFileSync(path.join(liteYtDir, 'lite-yt-embed.js'), 'utf8'),
+  },
   { relativePath: 'marketing/llms.txt', contents: renderLlmsTxt(siteData, runtimeFacts) },
   { relativePath: 'marketing/llms-full.txt', contents: renderLlmsFullTxt(siteData, runtimeFacts) },
+  // worker 的 /community/qr.png 读它判断回哪张码：过期时刻与路径只从 content.mjs 的 groupQr 来，worker 不抄日期。
+  {
+    relativePath: 'marketing/assets/community/current.json',
+    contents: `${JSON.stringify({ expires: shared.groupQr.expires, expiresAt: expiryInstant(shared.groupQr.expires), group: shared.groupQr.src, author: shared.authorQr }, null, 2)}\n`,
+  },
   { relativePath: mediaSizesPath, contents: renderMediaSizesModule() },
 ]
 
-// 生成器不再产出的页面（模型退役、介绍删掉、页面改名）不能留在 marketing/ 里继续上线：
-// --check 把它们报出来，生成时直接删掉（加新必删旧）。
-const expected = new Set(allOutputs.map(({ relativePath }) => relativePath))
-const orphans = listHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
+export function extractSitemapRoutes(xml) {
+  if (!xml) return []
+  return [...String(xml).matchAll(/<loc>([^<]+)<\/loc>/g)].flatMap(([, loc]) => {
+    try {
+      return [new URL(loc.trim()).pathname]
+    } catch {
+      return []
+    }
+  })
+}
 
-if (checkOnly) {
-  const stale = outputs
-    .filter(({ relativePath, contents }) => {
-      const target = path.join(root, relativePath)
-      return !fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== contents
-    })
-    .map(({ relativePath }) => relativePath)
-  if (stale.length) console.error(`Marketing site output is stale:\n${stale.map((item) => `- ${item}`).join('\n')}`)
-  if (orphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${orphans.map((item) => `- ${item}`).join('\n')}`)
-  if (stale.length || orphans.length) {
+// 本次构建产物的相对路径集合（「应有页面」的唯一算法，构建与 CI 基线检查共用）。
+export const expectedOutputPaths = new Set(allOutputs.map(({ relativePath }) => relativePath))
+
+/**
+ * 下线页面 301 去向的唯一判定函数（构建与 scripts/site/check-retired-page-redirects.mjs 共用）：
+ * 每个被删除的已上线页面（publishedRoutes：基线 sitemap / 基线 _redirects 来源 / 当前待删孤儿 HTML）
+ * 必须在 marketing/_redirects 有一条 301，且所有 301 的目标页在本次构建产物里存在。
+ * 规则从 marketing/_redirects 读取，不手抄映射。构建只喂已提交数据（孤儿 HTML），基线比对在 CI 检查里。
+ */
+export function validateRetiredPageRedirects({ expectedOutputs, publishedRoutes, redirectsText }) {
+  const rules = parseRedirects(redirectsText)
+  const rulesByFrom = new Map()
+  const problems = []
+  const resolvesInExpected = (pathname) => {
+    const cleanPath = String(pathname || '').split(/[?#]/)[0]
+    if (!cleanPath.startsWith('/')) return false
+    return fileCandidatesForPath(cleanPath).some((candidate) => expectedOutputs.has(candidate))
+  }
+
+  for (const rule of rules) {
+    if (rulesByFrom.has(rule.from)) {
+      problems.push(`${rule.from}: marketing/_redirects 存在重复的来源路径`)
+      continue
+    }
+    rulesByFrom.set(rule.from, rule)
+    if (rule.status !== 301) {
+      problems.push(`${rule.from} -> ${rule.to}: marketing/_redirects 下线重定向状态码必须为 301（当前 ${rule.status}）`)
+    }
+    if (resolvesInExpected(rule.from)) {
+      problems.push(`${rule.from} -> ${rule.to}: 来源页仍在本次产物中生成，不能同时保留静态页与 301`)
+    }
+    if (!resolvesInExpected(rule.to)) {
+      problems.push(`${rule.from} -> ${rule.to}: 301 目标页在本次构建产物中不存在`)
+    }
+  }
+
+  for (const route of [...new Set(publishedRoutes)].sort()) {
+    if (resolvesInExpected(route)) continue
+    const rule = rulesByFrom.get(route)
+    if (!rule || rule.status !== 301) {
+      problems.push(`${route}: 已上线页面被删除，必须在 marketing/_redirects 配置一条 301 重定向`)
+    }
+  }
+
+  return problems
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  // 生成器不再产出的页面（模型退役、介绍删掉、页面改名）不能留在 marketing/ 里继续上线：
+  // --check 把它们报出来，生成时直接删掉（加新必删旧）；且孤儿页必须在 marketing/_redirects 有有效 301；与已上线基线的比对在 CI（check-retired-page-redirects.mjs），构建不读 git。
+  const expected = expectedOutputPaths
+  const orphans = listHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
+  const redirectsPath = path.join(siteDir, '_redirects')
+  const redirectsText = fs.existsSync(redirectsPath) ? fs.readFileSync(redirectsPath, 'utf8') : ''
+  const redirectProblems = validateRetiredPageRedirects({
+    expectedOutputs: expected,
+    publishedRoutes: orphans.map(routeFromOutputPath),
+    redirectsText,
+  })
+
+  if (checkOnly) {
+    const stale = outputs
+      .filter(({ relativePath, contents }) => {
+        const target = path.join(root, relativePath)
+        return !fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== contents
+      })
+      .map(({ relativePath }) => relativePath)
+    if (stale.length) console.error(`Marketing site output is stale:\n${stale.map((item) => `- ${item}`).join('\n')}`)
+    if (orphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${orphans.map((item) => `- ${item}`).join('\n')}`)
+    if (redirectProblems.length) console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
+    if (stale.length || orphans.length || redirectProblems.length) {
+      process.exitCode = 1
+    } else {
+      console.log('MARKETING SITE CHECK PASS')
+    }
+  } else if (redirectProblems.length) {
+    console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
     process.exitCode = 1
   } else {
-    console.log('MARKETING SITE CHECK PASS')
-  }
-} else {
-  for (const { relativePath, contents } of outputs) {
-    const target = path.join(root, relativePath)
-    writeFileAtomicSync(target, contents, { fsync: false })
-    console.log(`Generated ${relativePath}`)
-  }
-  for (const relativePath of orphans) {
-    fs.rmSync(path.join(root, relativePath))
-    console.log(`Removed ${relativePath} (no longer generated)`)
+    for (const { relativePath, contents } of outputs) {
+      const target = path.join(root, relativePath)
+      writeFileAtomicSync(target, contents, { fsync: false })
+      console.log(`Generated ${relativePath}`)
+    }
+    for (const relativePath of orphans) {
+      fs.rmSync(path.join(root, relativePath))
+      console.log(`Removed ${relativePath} (no longer generated)`)
+    }
   }
 }

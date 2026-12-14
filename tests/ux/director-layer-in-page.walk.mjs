@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { addCanvasNode, backToLibrary, canvasFitView, canvasZoomPercent, newProjectEntry, railItem, switchWorkspace } from './_shell.mjs'
+import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { createBlankProject } from '../../evals/lib/isoApp.mjs'
 import { enterDirectorView, enterRefine } from './_directorLab.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -328,6 +329,31 @@ await section('0-setup', async () => {
   check('0', '导演台节点已就位', Boolean(directorId), String(directorId))
 })
 
+const nodeVisibleInCanvasPredicate = (id) => {
+  const node = document.querySelector(`[data-node-id="${id}"]`)
+  const viewport = document.querySelector('.react-flow__renderer')
+  if (!node || !viewport) return false
+  const nr = node.getBoundingClientRect()
+  const vr = viewport.getBoundingClientRect()
+  return nr.width > 0 && nr.height > 0 && nr.right > vr.left && nr.left < vr.right && nr.bottom > vr.top && nr.top < vr.bottom
+}
+
+const isNodeVisibleInCanvas = (nodeId) => win.evaluate(nodeVisibleInCanvasPredicate, nodeId)
+
+const ensureNodeInViewport = async (nodeId, label) => {
+  // React Flow（onlyRenderVisibleElements）会在新增节点首帧短暂挂入 DOM 测量，~4ms 后再按视口裁剪卸掉；
+  // 不能只看 `.count()`，必须同时满足矩形落进画布视口且视口稳定后仍在，才算真正可见。
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (await isNodeVisibleInCanvas(nodeId)) {
+      await waitForCanvasViewportSettled(win)
+      if (await isNodeVisibleInCanvas(nodeId)) return
+    }
+    await canvasFitView(win, label)
+    await waitForCanvasViewportSettled(win)
+    await win.waitForFunction(nodeVisibleInCanvasPredicate, nodeId, { timeout: 4000 }).catch(() => undefined)
+  }
+}
+
 const openDirector = async () => {
   // 点法：节点卡上的「进入」。节点在视口里（fit view 过）；先真点，真点不到（缩得很小被浮件挡住）才退回 JS click——开法不是这份走查要验的东西。
   const open = win.locator(`[data-node-id="${directorId}"] [data-testid="director-node-open"]`).first()
@@ -517,8 +543,8 @@ await section('4-navigation', async () => {
   }
   await settleLayout()
 
-  // 隐藏前先数一轮「看得见时」的渲染与 CPU
-  const visibleDraws = flag('no-perf') ? null : await drawCountOver(2000)
+  // 隐藏前先数一轮「看得见且静止时」的渲染与 CPU（按需渲染下静止应为 0）
+  const visibleIdleDraws = flag('no-perf') ? null : await drawCountOver(2000)
   const visibleCpu = flag('no-perf') ? null : await cpuOver(2000)
 
   for (const target of ['creation', 'preview']) {
@@ -548,11 +574,12 @@ await section('4-navigation', async () => {
   if (!flag('no-perf')) {
     const hiddenDraws = await drawCountOver(2000)
     const hiddenCpu = await cpuOver(2000)
-    report.perf = { visible: { draws2s: visibleDraws, cpu: visibleCpu }, hiddenOnPreviewPage: { draws2s: hiddenDraws, cpu: hiddenCpu } }
-    check('4.hidden-render-stops', '导演台藏着时 3D 渲染循环停（2 秒内 WebGL 绘制调用 = 0）', hiddenDraws === 0, `看得见时 2 秒 ${visibleDraws} 次，藏着时 ${hiddenDraws} 次；CPU（渲染进程 / GPU）${JSON.stringify(visibleCpu)} → ${JSON.stringify(hiddenCpu)}`, E.renderStops)
+    report.perf = { visibleIdle: { draws2s: visibleIdleDraws, cpu: visibleCpu }, hiddenOnPreviewPage: { draws2s: hiddenDraws, cpu: hiddenCpu } }
+    check('4.hidden-render-stops', '导演台藏着时 3D 渲染循环停（2 秒内 WebGL 绘制调用 = 0）', hiddenDraws === 0, `看得见静置 2 秒 ${visibleIdleDraws} 次，藏着时 ${hiddenDraws} 次；CPU（渲染进程 / GPU）${JSON.stringify(visibleCpu)} → ${JSON.stringify(hiddenCpu)}`, E.renderStops)
   }
 
-  // 回生成：导演台原样还在
+  // 回生成：导演台原样还在（跨切页记绘制计数，验证按需模式「切回重绘 >0 + 静置 1s = 0 + 真实交互 >0」）
+  const drawsBeforeReturn = flag('no-perf') ? 0 : await win.evaluate(() => window.__drawCount)
   await modeButton('generation').click({ timeout })
   await win.waitForFunction(() => document.querySelector('[data-workspace-mode]')?.getAttribute('data-workspace-mode') === 'generation', null, { timeout })
   await settleLayout()
@@ -561,9 +588,37 @@ await section('4-navigation', async () => {
   check('4.back.state', '切回来选中的镜头没变、标题没变', (await selectedShot()) === 'true' && (await viewTitle()) === titleBefore, `shot2 pressed=${await selectedShot()} title=${await viewTitle()}`, E.backKeeps)
   check('4.back.scheme', '切回来导演台的暗色锁重新生效', back.scheme === 'dark', `scheme=${back.scheme}`, E.backKeeps)
   if (!flag('no-perf')) {
-    const resumedDraws = await drawCountOver(1500)
-    check('4.back.render-resumes', '切回来 3D 渲染循环恢复', resumedDraws > 0, `1.5 秒 ${resumedDraws} 次绘制`, E.renderStops)
-    report.perf = { ...(report.perf ?? {}), resumed: { draws1500ms: resumedDraws } }
+    const returnDraws = (await win.evaluate(() => window.__drawCount)) - drawsBeforeReturn
+    const idleDraws = await drawCountOver(1000)
+    const drawsBeforeInteract = await win.evaluate(() => window.__drawCount)
+    const canvasPoint = await win.evaluate(() => {
+      const host = document.querySelector('[data-testid="director-viewport"]')
+      const canvas = host?.querySelector('canvas')
+      if (!canvas) return null
+      const rect = canvas.getBoundingClientRect()
+      for (const fx of [0.22, 0.78, 0.35, 0.65, 0.5]) {
+        for (const fy of [0.3, 0.5, 0.7]) {
+          const x = rect.left + rect.width * fx
+          const y = rect.top + rect.height * fy
+          if (document.elementFromPoint(x, y) === canvas) return { x, y }
+        }
+      }
+      return null
+    })
+    if (canvasPoint) {
+      await win.mouse.move(canvasPoint.x, canvasPoint.y)
+      await win.mouse.wheel(0, -180)
+    }
+    await settleLayout()
+    const interactDraws = (await win.evaluate(() => window.__drawCount)) - drawsBeforeInteract
+    check(
+      '4.back.render-resumes',
+      '切回来按需渲染恢复（回页重绘 > 0、静置 1 秒 = 0、滚轮交互 > 0）',
+      returnDraws > 0 && idleDraws === 0 && interactDraws > 0,
+      `回页 ${returnDraws} 次，静置 1s ${idleDraws} 次，交互 ${interactDraws} 次`,
+      E.renderStops,
+    )
+    report.perf = { ...(report.perf ?? {}), resumed: { returnDraws, idleDraws1000ms: idleDraws, interactDraws } }
   }
   await shot('nav-back-generation')
 })
@@ -708,11 +763,7 @@ await section('6-exit', async () => {
     state.updateNode(node.id, { title: 'Second', meta: { ...node.meta, directorProject } })
     return node.id
   }, { directorProject: compiled.project, firstId: directorId })
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    if (await win.locator(`[data-node-id="${secondId}"]`).count()) break
-    await canvasFitView(win, 'fit view (two director nodes)')
-    await win.waitForFunction((id) => Boolean(document.querySelector('[data-node-id="' + id + '"]')), secondId, { timeout: 4000 }).catch(() => undefined)
-  }
+  await ensureNodeInViewport(secondId, 'fit view (two director nodes)')
   const secondOpen = win.locator(`[data-node-id="${secondId}"] [data-testid="director-node-open"]`).first()
   await secondOpen.waitFor({ state: 'visible', timeout })
   const secondClicked = await secondOpen.click({ timeout: 4000 }).then(() => true, () => false)
@@ -729,7 +780,7 @@ await section('6-exit', async () => {
 if (!flag('no-panorama')) {
   await section('7-panorama', async () => {
     await closeDirectorIfOpen()
-    const ffmpeg = nodeRequire('@ffmpeg-installer/ffmpeg').path
+    const ffmpeg = nodeRequire('ffmpeg-static')
     const png = path.join(outDir, 'panorama-fixture.png')
     const made = spawnSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=2048x1024:rate=1', '-frames:v', '1', png], { timeout: 120_000 })
     if (made.status !== 0) throw new Error(`全景夹具编码失败：${made.stderr?.toString().slice(-300)}`)
@@ -744,11 +795,7 @@ if (!flag('no-panorama')) {
       state.updateNode(node.id, { title: 'Pano', meta: { ...node.meta, imageUrl: url } })
       return node.id
     }, imageUrl)
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      if (await win.locator(`[data-node-id="${panoramaId}"]`).count()) break
-      await canvasFitView(win, 'fit view (panorama)')
-      await win.waitForFunction((id) => Boolean(document.querySelector('[data-node-id="' + id + '"]')), panoramaId, { timeout: 4000 }).catch(() => undefined)
-    }
+    await ensureNodeInViewport(panoramaId, 'fit view (panorama)')
     const viewer = win.locator(`[data-node-id="${panoramaId}"] [data-panorama-viewer-id]`).first()
     const seen = await viewer.waitFor({ state: 'visible', timeout }).then(() => true, () => false)
     if (!seen) {

@@ -313,7 +313,7 @@ export function ParamPanelStage({ kind }: { kind: ParamPanelKind }): JSX.Element
       >
         <InlineParameterBar
           modelOptions={modelOptions}
-          modelCatalogStatus={{ message: '' }}
+          modelCatalogStatus={{ status: 'ready', message: '' }}
           renderedControls={controls}
           selectedModelOption={option}
           archetype={resolveArchetypeForOption(option, variantRecordedInMeta(meta, meta.modelKey))}

@@ -1,0 +1,117 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-12-timeline-frame-sampling",
+  "problem_type": "Adjacent-frame composite sampling at media time boundaries",
+  "symptom": "The 60 fps green frame returned red in Chromium. One first-frame read was white.",
+  "direct_cause": "A seek to 1/60 s can precede the timestamp of frame 1 in a millisecond timebase. A seek event alone does not prove the intended pixels were sampled.",
+  "class_root": "The paused compositor lacked a shared rule for sampling inside the requested frame interval and verifying decode readiness.",
+  "affected_population": [
+    "Creators checking 30/60 fps clips and transition endpoints through timeline reads or export."
+  ],
+  "scope_paths": [
+    "src/workbench/export/timelineWebmExport.ts"
+  ],
+  "entry_points": [
+    "Agent and MCP single-frame preview",
+    "WebM export sampling"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The frame-to-time mapping and pixel oracle belong to the Nomi timeline. The regression is reproduced directly with the installed Chromium decoder.",
+  "invariants": [
+    "Each requested frame resolves to the intended decoded pixels before composition."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/export/timelineWebmExport.ts",
+    "tests": [
+      "src/workbench/export/timelineWebmExport.test.ts",
+      "tests/ux/timeline-frame-readback.e2e.mjs"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-26",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/export/timelineWebmExport.ts",
+      "symbol": "seekFrame"
+    }
+  ],
+  "door_reduction": {
+    "before": 1,
+    "after": 1
+  },
+  "generality_proof": "The same paused seek runs for every active video and both transition endpoints. The three-color fixture detects duplicate, missing and blank frames.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/export/timelineWebmExport.ts",
+      "symbol": "seekFrame",
+      "responsibility": "Sample each visual endpoint inside its requested interval and require decoded current data."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/export/timelineWebmExport.ts",
+      "entry_point": "exportTimelineToWebm",
+      "disposition": "enforced",
+      "evidence": "Each recorder tick awaits seekFrame before drawing."
+    },
+    {
+      "path": "src/workbench/timeline/agent/timelineFrameRead.ts",
+      "entry_point": "readTimelineSurface",
+      "disposition": "enforced",
+      "evidence": "renderTimelineFrame calls the same seekFrame before the only drawTimelineFrame compositor."
+    },
+    {
+      "path": "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+      "entry_point": "usePreviewVideoPlayheadSync",
+      "disposition": "not-affected",
+      "evidence": "Continuous playback follows a running media clock rather than paused offscreen readback."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any source with rounded timestamps can reproduce this across projects and refresh rates.",
+    "same_class_scan": [
+      "door-map seekFrame: both calls in timelineWebmExport.ts",
+      "Searched resolveVideoClipMediaTimeSeconds and requestVideoFrameCallback across preview and export."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/export/timelineWebmExport.ts",
+    "invariant": "The one paused frame sampler prepares both preview and recorder frames.",
+    "failure_mode": "An unfinished seek or missing decoded data cannot authorize composition.",
+    "exception_policy": "none",
+    "strategy": "Delete the adjacent-frame skip and consolidate sample selection and seek readiness in the shared compositor module.",
+    "artifacts": [
+      "src/workbench/export/timelineWebmExport.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/export/timelineWebmExport.test.ts",
+    "tests/ux/timeline-frame-readback.e2e.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/export/timelineWebmExport.test.ts",
+    "tests/ux/timeline-frame-readback.e2e.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/export/timelineWebmExport.ts"
+    ],
+    "rationale": "Removed the 40 ms shortcut and unbounded frame callback wait."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Nomi determines where to sample the timeline. No package version determines this product decision.",
+    "exit_criteria": []
+  },
+  "migration": "Frame reads are transient. Existing timelines and project schemas are unchanged.",
+  "residual_risks": [
+    "The three-color test covers constant frame rates. Variable-rate and unusual codec timing still need coverage."
+  ]
+}

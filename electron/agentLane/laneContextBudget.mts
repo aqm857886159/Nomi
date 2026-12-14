@@ -9,9 +9,10 @@ import type { Api, JsonValue, Model, RetryPolicy, Usage } from '@earendil-works/
 import type { SessionEntry, SessionProjection } from '@earendil-works/pi-coding-agent';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { formatAgentContextSnapshot } from '../shared/agentContextSnapshot.js';
+import { PREVIEW_MAX_BASE64, previewMetadataSchema } from '../shared/agentCapabilities/timelineRead.js';
 import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
-import { formatLaneAmbientFocus, formatLaneModelIndex } from './laneModelContext.js';
+import { formatLaneAmbientFocus, formatLaneModelIndex, withResolvedLaneAvailableModels } from './laneModelContext.js';
 import type { LaneSession } from './laneSession.mjs';
 
 export interface CompactionSettings {
@@ -148,6 +149,29 @@ export function collectSupersededReadEdits(
       if (key) keyByCall.set(part.id, key);
     }
   }
+  // The same frame number can be a deliberate before/after pair. Use
+  // returned identity, not call arguments. Keep only visible images, newest first.
+  if (latestEntry.message.toolName === 'preview_timeline') {
+    const seen = new Set<string>();
+    const edits: SupersededReadEdit[] = [];
+    let remaining = 2 * PREVIEW_MAX_BASE64;
+    for (const entry of branch.slice(0, branch.indexOf(latestEntry) + 1).reverse()) {
+      const msg = entry.message;
+      if (msg?.role !== 'toolResult' || msg.isError || msg.toolName !== 'preview_timeline'
+        || currentReplacementByTarget.has(entry.id)) continue;
+      const images = msg.content.filter(part => part.type === 'image');
+      const size = images.reduce((sum, image) => sum + image.data.length, 0);
+      const meta = previewMetadataSchema.safeParse(msg.details);
+      const key = meta.success ? stableJson(meta.data) : undefined;
+      if (!key || images.length !== 1 || size > PREVIEW_MAX_BASE64 || seen.has(key) || seen.size >= 4 || size > remaining) {
+        edits.push({ targetId: entry.id, note: '[Timeline image omitted. Use preview_timeline for a current frame.]' });
+      } else {
+        remaining -= size;
+        seen.add(key);
+      }
+    }
+    return edits;
+  }
   const latestCallId = latestEntry.message.toolCallId;
   const targetKey = keyByCall.get(latestCallId);
   if (!targetKey) return [];
@@ -213,12 +237,16 @@ export async function maybeCompactLaneSession(input: {
     .flatMap((entry) => (entry.type === 'message' ? [entry.message] : []));
   const latest = branchMessages.filter(isLaneInputMessage).at(-1);
   const current = latest
-    ? [formatLaneModelIndex(latest.context), formatLaneAmbientFocus(latest.context), formatAgentContextSnapshot(latest.context.contextSnapshot)].filter(Boolean).join('\n\n')
+    ? [
+        formatLaneModelIndex(withResolvedLaneAvailableModels(latest.context, options.availableModels)),
+        formatLaneAmbientFocus(latest.context),
+        formatAgentContextSnapshot(latest.context.contextSnapshot),
+      ].filter(Boolean).join('\n\n')
     : '';
   const project = async (items: AgentMessage[]): Promise<AgentMessage[]> => Promise.all(items.map(async (message) => {
     if (!isLaneInputMessage(message)) return message;
     if (!options.input) throw new Error('Cannot compact recorded input without its provider projection.');
-    return { role: 'user' as const, content: await options.input.providerContent(message), timestamp: message.timestamp };
+    return { role: 'user' as const, content: await options.input.providerContent(message, undefined, { mode: 'compaction' }), timestamp: message.timestamp };
   }));
 
   const customInstructions = [

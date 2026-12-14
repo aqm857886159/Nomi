@@ -1,0 +1,127 @@
+{
+  "slug": "qwen-image-3-0",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Qwen-Image 3.0",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "通义千问图像3.0",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Qwen-Image 3.0\"",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome qwen image",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1wSga6xEro",
+      "author": "像素幻想Lab",
+      "authorIsMaker": false,
+      "readBack": "前“源神”真的超越GPT了？Qwen-Image3.0 vs GPT-Image2，附20组实用提示词及小彩蛋！",
+      "usesModelEvidence": "Qwen-Image3.0 vs GPT-Image2，附20组实用提示词及小彩蛋！",
+      "publishedAt": "2026-07-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 19624,
+        "likes": 223
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=_xhCg-egnQc",
+      "author": "DIY Smart Code",
+      "authorIsMaker": false,
+      "readBack": "Qwen-Image 3.0: Is This The New AI King?",
+      "usesModelEvidence": "Qwen-Image 3.0: Is This The New AI King?",
+      "publishedAt": "2026-07-22",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 6455,
+        "likes": 118
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=K-Ff1z1-QoE",
+      "author": "Qwen",
+      "authorIsMaker": true,
+      "readBack": "Meet Qwen-Image-3.0",
+      "usesModelEvidence": "Meet Qwen-Image-3.0",
+      "publishedAt": "2026-07-30",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 5572,
+        "likes": 165
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=VO4DQfbhN4I",
+      "author": "Codedigipt",
+      "authorIsMaker": false,
+      "readBack": "Qwen Image 3.0 : The Ultimate FR*EE AI Image Generation Model",
+      "usesModelEvidence": "Qwen Image 3.0 : The Ultimate FR*EE AI Image Generation Model",
+      "publishedAt": "2026-07-22",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 2971,
+        "likes": 57
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=9m-brEXr_Zo",
+      "author": "Julian Goldie SEO",
+      "authorIsMaker": false,
+      "readBack": "Qwen-Image 3.0 Just Became SCARY Good",
+      "usesModelEvidence": "Qwen-Image 3.0 Just Became SCARY Good",
+      "publishedAt": "2026-07-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 2297,
+        "likes": 41
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=AteWNuXVQWc",
+      "author": "Pintér Zsolt - AI magyarul",
+      "authorIsMaker": false,
+      "readBack": "Qwen-Image-3.0, út a valósághű AI képgenerálás felé: az Alibaba megérkezett a topligába?",
+      "usesModelEvidence": "Qwen-Image-3.0",
+      "publishedAt": "2026-08-17",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 730,
+        "likes": 30
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=unOJAFBoseI",
+      "author": "Weight and See",
+      "authorIsMaker": false,
+      "readBack": "Qwen-Image 3.0 vs FLUX 2: The RTX 4090 Showdown",
+      "usesModelEvidence": "Qwen-Image 3.0 vs FLUX 2: The RTX 4090 Showdown",
+      "publishedAt": "2026-07-21",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 283,
+        "likes": null
+      }
+    }
+  ]
+}

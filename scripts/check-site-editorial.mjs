@@ -15,11 +15,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { listHtmlFiles, rootFromArgs } from './marketing/html-scan.mjs'
+import { findBenchmarkRow, getBenchmark } from './marketing/library/benchmarks.mjs'
 import { catalogEligibleModels } from './marketing/library/data.mjs'
 import {
   EDITORIAL_LOCALES,
   SECTION_HEADINGS,
   frontProblems,
+  frontTextProblems,
   hasLevelOneHeading,
   loadFront,
   parseEditorialFileName,
@@ -36,7 +38,13 @@ const NON_MODEL_ROUTES = new Set(['compare'])
  * @param data 导出的 site-data.json
  * @param pagePaths 已生成的页面（相对仓库根的路径）；不传就不核对页面
  */
-export function findEditorialProblems({ files, data, pagePaths = null, today = new Date() }) {
+export function findEditorialProblems({
+  files,
+  data,
+  pagePaths = null,
+  today = new Date(),
+  lookupBenchmarkRow = findBenchmarkRow,
+}) {
   const problems = []
   const catalog = new Map(data.models.map((model) => [model.slug, model]))
   const eligible = new Map(catalogEligibleModels(data).map((model) => [model.slug, model]))
@@ -56,6 +64,7 @@ export function findEditorialProblems({ files, data, pagePaths = null, today = n
       problems.push(`${name}: 文件开头没有 --- 包起来的前言`)
       continue
     }
+    for (const issue of frontTextProblems(parts.frontText)) problems.push(`${name}: ${issue}`)
     let front
     try {
       front = loadFront(parts.frontText)
@@ -78,6 +87,15 @@ export function findEditorialProblems({ files, data, pagePaths = null, today = n
         if (peer === slug) problems.push(`${name}: relatedModels 不能包含自己（${slug}）`)
         else if (!catalog.has(peer)) problems.push(`${name}: relatedModels 里的 ${peer} 不在模型目录里`)
       }
+    }
+    if (Array.isArray(front?.evaluation) && lookupBenchmarkRow) {
+      front.evaluation.forEach((item, index) => {
+        if (item?.benchmark && getBenchmark(item.benchmark) && item.status !== 'unlisted') {
+          if (!lookupBenchmarkRow(item.benchmark, slug)) {
+            problems.push(`${name}: evaluation[${index}] 在榜单快照 ${item.benchmark}.json 中找不到 slug "${slug}"（如尚未上榜请标注 status: "unlisted"）`)
+          }
+        }
+      })
     }
 
     const headings = sectionHeadingsOf(parts.body)

@@ -1,0 +1,139 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-12-storyboard-override-display",
+  "problem_type": "分镜覆盖值绕过目录显示名与参数控件",
+  "symptom": "分镜行正文和悬浮提示在两种语言下均显示 imagen-4、ux-local、t2i 等内部标识。",
+  "direct_cause": "徽标直接将 nodeShotField 返回的持久化值转成字符串，未取得镜头和模型目录。",
+  "class_root": "覆盖决策缺少显示边界，投影所需的原值直接进入文案。旧走查只检查提示词和丢弃，无法区分标识和名称。",
+  "affected_population": [
+    "在分镜表逐项采纳或丢弃画布改动的创作者，包括打开旧项目的用户"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
+    "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx",
+    "src/workbench/generationCanvas/nodes/composerHeadlineSummary.ts",
+    "src/i18n/resources.ts"
+  ],
+  "entry_points": [
+    "StoryboardShotRow renders original canvas edits from manual and Agent writes"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "镜头归属、目录匹配和显示文字由本仓库的分镜行及模型菜单决定。",
+  "invariants": [
+    "正文与标题共用生效身份的本地化标签。未解析的值保留两个操作，投影和采纳继续读取原值。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
+    "tests": [
+      "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-12",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/i18n/i18next.d.ts",
+      "symbol": "zhCN"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhCN"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx",
+      "symbol": "StoryboardOverrideBadge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/composerHeadlineSummary.ts",
+      "symbol": "controlDisplayValue"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
+      "symbol": "controlDisplayValue"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 5,
+    "why_not": "分镜行仍是徽标唯一宿主。参数摘要与徽标各自读取同一个 controlDisplayValue，新增的是徽标对已有显示函数的调用。语言资源注册和类型声明各自引用 zhCN，保证中英文键一致。"
+  },
+  "generality_proof": "手改与助手改动都由同一分镜行展示。每个字段按方案与节点归属取值，供应商和模式必须与请求一致，选项由参数面板提供。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
+      "symbol": "StoryboardOverrideBadge",
+      "responsibility": "按生效身份委托菜单和参数摘要格式化，正文和标题共用结果。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/composerHeadlineSummary.ts",
+      "symbol": "controlDisplayValue",
+      "responsibility": "共用控件选项显示名和自动值翻译。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx",
+      "entry_point": "StoryboardShotRow",
+      "disposition": "enforced",
+      "evidence": "唯一宿主传入原始镜头和本行模型目录，供部分覆盖组合身份。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
+      "entry_point": "projectShotNode",
+      "disposition": "not-affected",
+      "evidence": "投影写回节点元数据，必须保留 nodeShotField 的原始类型和标识。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次切换模型、模式或枚举项均可触发，同一问题跨语言和项目出现。",
+    "same_class_scan": [
+      "door-map.mjs StoryboardOverrideBadge 只有 StoryboardShotRow 一个读入口。",
+      "door-map.mjs nodeShotField 核对标记、投影、effectiveShotValue 和徽标，只有徽标把原值直接写入文案。",
+      "storyboard-anchor-policy.walk.mjs 原用例只检查提示词覆写。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
+    "invariant": "只有经过现有显示函数的身份与选项可进入徽标，提示词保留原文。",
+    "failure_mode": "供应商不匹配、模式过期、选项缺失时显示不可用，保留原字段的采纳与丢弃。",
+    "exception_policy": "none",
+    "strategy": "去掉直接字符串化的出口，使用 effectiveShotValue 与同一份控件显示值生成正文和悬浮文字。",
+    "artifacts": [
+      "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
+      "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx",
+      "src/workbench/generationCanvas/nodes/composerHeadlineSummary.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx"
+    ],
+    "rationale": "移除 String(nodeShotField(...)) 显示路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "显示名和原始值的语义完全由应用掌握，无外部依赖变更。",
+    "exit_criteria": []
+  },
+  "migration": "无存储更改，旧项目仍按原字段解析。",
+  "residual_risks": [
+    "未穷举所有自定义目录的显示名。复查双语测试中误配或泄漏率应为零，否则重开。"
+  ]
+}

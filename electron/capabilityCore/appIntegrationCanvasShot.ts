@@ -83,6 +83,7 @@ export type CanvasShotSubmitInput = {
   senderId: number;
   /** 人在重发卡上点了确认：主进程 `resend.decideResend` 发的号（只放行号里那几笔仍在路上的）。 */
   resendDecisionId?: string;
+  scopeSnapshot?: string;
 };
 
 /** 交给画布的那一镜来自哪个制作 Run 的哪一镜（Agent 那一次出价：卡上点了「生成」/「直接生成」档的策略）。 */
@@ -281,6 +282,16 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     const nodeKey = `${projectId}\u0000${nodeId}`;
     let ownsNode = false;
     let wroteBack = false;
+    const recordSettlement = (error: unknown) =>
+      settleFromRun({
+        projectId,
+        link,
+        canvasRunId: runId,
+        error,
+        readRun: repository().read,
+        writeBack: (wb) => writeBackHandOver({ ...wb, executeOn }),
+        now,
+      });
     // 交之前的每一道准入（项目在不在、节点对不对得上、同节点有没有一笔没收尾）都在 try 里：哪一道拒了，批量卡那一份同意收回、
     // 交给画布的那一镜按「没发出去」写回它那一笔——不会停在「正在发出」，回合也不会白等。
     try {
@@ -430,23 +441,14 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       let started;
       try {
         started = await withCanvasScopeGuard(
-          { projectId, nodeId, initialRecord: record, link, readProject: deps.readProject, readRun: repository().read },
+          { projectId, nodeId, dispatchedNodeSnapshot: input.scopeSnapshot, initialRecord: record, link, readProject: deps.readProject, readRun: repository().read },
           () => submission.start({ projectId, operationId: runId, admission }),
         );
       } catch (error) {
         const after = repository().read(projectId, runId);
         const job = after ? latestJob(after) : undefined;
         // 交给画布的那一镜：照这个 Run 的作业写回（确定结束在受理之前 = 没发出去；答了、本机没落下 = 交到了；其余结果未知、不说没花钱）。
-        settleFromRun({
-          projectId,
-          link,
-          canvasRunId: runId,
-          error,
-          readRun: repository().read,
-          writeBack: ({ projectId: id, link: handOver, canvasRunId, settlement, now: issuedAt }) =>
-            writeBackHandOver({ projectId: id, link: handOver, canvasRunId, settlement, executeOn, now: issuedAt }),
-          now,
-        });
+        recordSettlement(error);
         wroteBack = true;
         // 明确拒绝 / 确定没发出去 / 答了没落下：已在 Run 里记成确定的失败，这一镜收尾；结果未知：标记留着，这个节点在核对前不许再点。
         if (after && !blockingReason(after)) settle(projectId, projectRoot, runId, job);
@@ -469,17 +471,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       // 批量卡上同意的那一镜没能交出去（准入拒了 / 没批下来）：出价收回，这一镜按「没交」收尾，不留一个永远开着的同意。
       if (consented) withdrawConsent(projectId, runId, { outcome: "not_sent", failure: handOverFailureOf(error) });
       // 交给画布的那一镜还没写回（封、批之后、交之前就失败）：按这个 Run 自己的作业说。
-      if (!wroteBack)
-        settleFromRun({
-          projectId,
-          link,
-          canvasRunId: runId,
-          error,
-          readRun: repository().read,
-          writeBack: ({ projectId: id, link: handOver, canvasRunId, settlement, now: issuedAt }) =>
-            writeBackHandOver({ projectId: id, link: handOver, canvasRunId, settlement, executeOn, now: issuedAt }),
-          now,
-        });
+      if (!wroteBack) recordSettlement(error);
       throw error;
     } finally {
       const handedOff = ownsNode && !nodesInFlight.get(nodeKey)?.has(runId);

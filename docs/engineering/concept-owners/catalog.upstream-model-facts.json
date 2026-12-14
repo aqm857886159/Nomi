@@ -1,0 +1,35 @@
+{
+  "name": "上游模型推理档位、能力与现役内置清单的生成真源",
+  "subject": "catalog.upstream-model-facts",
+  "lifecycle": "catalog",
+  "authority_kind": "schema",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/modelFacts.generated.ts",
+    "symbol": "UPSTREAM_TEXT_MODEL_FACTS"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/modelFacts.generated.ts",
+      "symbol": "UPSTREAM_TEXT_MODEL_FACTS"
+    },
+    {
+      "path": "electron/shared/modelFacts.generated.ts",
+      "symbol": "declaredTextModelMeta"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/catalog/piReasoningParity.test.ts",
+  "allowed_consumers": [
+    "electron/catalog/apimartTexts.ts",
+    "electron/catalog/modelDeclaration.ts",
+    "electron/shared/agentLane/laneContracts.ts",
+    "electron/shared/agentLane/laneModelConfig.ts",
+    "electron/agentLane/laneModelProvider.mts",
+    "electron/shared/modelRetirement.ts"
+  ],
+  "since": "2026-12-13",
+  "notes": "Arch Wave W0-B（设计卡 docs/plan/2026-12-13-arch-w0b-model-facts.md，合同 docs/fixes/2026-12-13-arch-w0b-model-facts.root-cause.json）：由 scripts/gen-model-facts.mjs 从 @earendil-works/pi-ai + electron/catalog/piOwnerMap.json + applyBuiltinSeeds 确定性生成 electron/shared/modelFacts.generated.ts 与 activeBuiltinCatalog.generated.ts，check:model-facts 门岗守漂移，ESLint 规则 model-facts-single-source 禁止手写 thinkingLevelMap 对象或重复思考档位数组。"
+}

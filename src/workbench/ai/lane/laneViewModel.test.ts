@@ -757,4 +757,59 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
     expect(items).toEqual([{ kind: 'error', reason: '[人话]', raw: 'Nomi model first-token timeout after 300000ms', transient: true, fault }])
     expect(facts).toEqual([{ transient: true, fault }])
   })
+
+  it('projects sanitized fallback for native tool errors without failure envelope and attaches feedback failure on surface_authority_denied', () => {
+    next = 0
+    const syntheticHomePath = `${'/User'}${'s'}/dev/private/file.ts`
+    const nativeCall = part({
+      kind: 'tool-call',
+      toolCallId: 'native-1',
+      toolName: 'read',
+      args: {},
+      running: false,
+    })
+    const nativeToolError = part({
+      kind: 'tool-result',
+      toolCallId: 'native-1',
+      toolName: 'read',
+      text: `ENOENT: no such file or directory, open '${syntheticHomePath}'`,
+      isError: true,
+    })
+    const nativeView = laneViewModel(projection([nativeCall, nativeToolError]), labels)
+    const nativeToolRow = nativeView.items.find(item => item.kind === 'tool')
+    expect(nativeToolRow).toBeDefined()
+    if (nativeToolRow?.kind !== 'tool') throw new Error('missing native tool row')
+    expect(nativeToolRow.receipt.status).toBe('output-error')
+    expect(nativeToolRow.receipt.summary).toBeTruthy()
+    expect(nativeToolRow.receipt.summary).not.toContain(syntheticHomePath)
+    expect(nativeToolRow.receipt.failure?.code).toBe('tool_execution_failed')
+
+    const deniedCall = part({
+      kind: 'tool-call',
+      toolCallId: 'denied-1',
+      toolName: 'edit_timeline',
+      args: {},
+      running: false,
+    })
+    const deniedResult = part({
+      kind: 'tool-result',
+      toolCallId: 'denied-1',
+      toolName: 'edit_timeline',
+      text: 'surface_authority_denied: This action requires the preview surface.',
+      isError: true,
+    })
+    const deniedView = laneViewModel(projection([deniedCall, deniedResult]), labels)
+    const deniedToolRow = deniedView.items.find(item => item.kind === 'tool')
+    expect(deniedToolRow).toMatchObject({
+      kind: 'tool',
+      receipt: {
+        status: 'output-error',
+        failure: {
+          code: 'surface_authority_denied',
+          recoveryAction: 'feedback',
+          targetSurface: 'preview',
+        },
+      },
+    })
+  })
 })

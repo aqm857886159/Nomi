@@ -20,10 +20,12 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import ts from 'typescript'
 import { fileURLToPath } from 'node:url'
 import { CAPABILITY_ALIAS_ENTRIES } from '../electron/shared/agentCapabilities/registry'
 import { VERB_DECLARATIONS } from '../electron/shared/agentCapabilities/verbDeclarations'
-import { findEffectRestatements, findFalseFieldValues, declaredToolsOf, objectShapeOf } from './skill-tool-binding-lib.mjs'
+import { faceByTool, facesOf, retiredFor } from './skill-tool-binding-faces'
+import { findEffectRestatements, findFalseFieldValues, findUnknownFieldNames, declaredToolsOf, objectShapeOf, stringLiteralLines } from './skill-tool-binding-lib.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -66,6 +68,22 @@ if (vacuous.length > 0) {
   process.exit(1)
 }
 
+// 第六类：字段名。每个动词的模型面字段树 + 宿主面字段树，全部从 Zod 取（`skill-tool-binding-faces.ts`）；退役词 = 宿主面有、该文字所属动词的模型面全无。
+if (retiredFor(new Map([['draft_shots', faceByTool.get('draft_shots')!]])).size === 0) {
+  console.error('❌ 退役词表是空的：宿主面或模型面读不出字段树，字段名对账会什么都不查就报绿。')
+  process.exit(1)
+}
+
+// 手写给模型看的话（不是技能，是代码里的字符串）：一份文件对应它在跟模型说的那几个动词。
+// 名单只登记「哪份文件在对哪几个动词说话」，字段名一个不抄——对账用的键全从上面的 Zod 取。
+// 新增一处手写的模型面文字就加一行（动词声明文件自己的描述不在此列：它和 schema 同处一个文件）。
+const MODEL_FACING_TEXT_SOURCES: readonly { file: string; tools: readonly string[] }[] = [
+  { file: 'electron/agentLane/laneModelContext.ts', tools: ['draft_shots', 'list_models'] },
+  { file: 'electron/agentLane/laneContextBudget.mts', tools: ['draft_shots', 'list_models'] },
+  { file: 'electron/shared/generationProblem.ts', tools: ['draft_shots', 'list_models', 'generate'] },
+  { file: 'electron/shared/agentLane/laneFailureFromDecision.ts', tools: ['draft_shots', 'list_models', 'generate'] },
+]
+
 const skillsDir = path.join(repoRoot, 'skills')
 const skillFiles = fs.existsSync(skillsDir)
   ? fs.readdirSync(skillsDir, { withFileTypes: true })
@@ -85,14 +103,30 @@ for (const file of skillFiles) {
     const subject = finding.tools.length > 0 ? finding.tools.join(', ') : '（泛指工具）'
     offenders.push(`${relative}:${finding.line} [${finding.kind}] ${subject} —— ${finding.text}`)
   }
+  const declaredFaces = facesOf(declared)
+  for (const finding of declared.length > 0 ? findUnknownFieldNames(source, declaredFaces, retiredFor(declaredFaces)) : []) {
+    offenders.push(`${relative}:${finding.line} [field_name:${finding.why}] ${finding.name} 不在 ${declared.join('/')} 的模型面里 —— ${finding.text}`)
+  }
   for (const finding of findFalseFieldValues(source, declared, fieldSchemasByTool)) {
     offenders.push(`${relative}:${finding.line} [field_value] ${finding.tool}.${finding.field} 收不下 `
       + `${JSON.stringify(finding.value)} —— ${finding.text}`)
   }
 }
 
+let handWritten = 0
+for (const source of MODEL_FACING_TEXT_SOURCES) {
+  const faces = facesOf(source.tools)
+  const retired = retiredFor(faces)
+  handWritten += 1
+  for (const piece of stringLiteralLines(ts, source.file, fs.readFileSync(path.join(repoRoot, source.file), 'utf8'))) {
+    for (const finding of findUnknownFieldNames(piece.text, faces, retired)) {
+      offenders.push(`${source.file}:${piece.line} [field_name:${finding.why}] ${finding.name} 不在 ${source.tools.join('/')} 的模型面里 —— ${finding.text}`)
+    }
+  }
+}
+
 if (offenders.length > 0) {
-  console.error(`✖ ${offenders.length} 处技能正文复述了「工具性质」这类注册表事实：`)
+  console.error(`✖ ${offenders.length} 处技能正文与注册表对不上（复述了工具性质 / 给字段规定了收不下的值 / 教了模型面没有的字段名）：`)
   for (const offender of offenders) console.error(`  ${offender}`)
   console.error('')
   console.error('  读/写、要不要先问用户、花不花钱、可不可逆——这四件事住在 CapabilityContract 上，')
@@ -103,7 +137,10 @@ if (offenders.length > 0) {
   console.error('')
   console.error('  怎么改：把那句性质描述删掉。技能该写的是「做什么」，不是「这个工具是什么」。')
   console.error('  工作流意图（先审再生成、分阶段停下）留着——那是技能自己的内容，注册表里没有。')
+  console.error('')
+  console.error('  [field_name]：技能里写的字段名在工具的模型面 schema 里不存在（path = 点路径走不通；retired = 宿主面的名字、模型面已不收）。')
+  console.error('  怎么改：整句换成模型面的名字（键从 electron/shared/agentCapabilities/verbs/writeVerbs.ts 的 schema 看），不要留新旧两种说法，也不要给 schema 加别名。')
   process.exit(1)
 }
 
-console.log(`✅ 技能↔工具绑定：${skillFiles.length} 个技能（其中 ${scanned} 个声明了工具）正文均未复述 ${effectByAlias.size} 个已注册工具的性质`)
+console.log(`✅ 技能↔工具绑定：${skillFiles.length} 个技能（其中 ${scanned} 个声明了工具）正文均未复述 ${effectByAlias.size} 个已注册工具的性质，字段名与 ${handWritten} 份手写模型面文字都对得上模型面 schema`)

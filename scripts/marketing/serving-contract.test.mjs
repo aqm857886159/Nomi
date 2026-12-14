@@ -71,7 +71,7 @@ function customHeaders(rules, pathname) {
 
 const paths = servedPaths()
 const mediaPaths = paths.filter((pathname) => MEDIA_EXTENSIONS.has(path.extname(pathname).toLowerCase())).sort()
-const headerRules = parseHeaderRules(readFileSync(path.join(siteDir, '_headers'), 'utf8'))
+const headerRules = parseHeaderRules(readFileSync(path.join(root, 'marketing/_headers'), 'utf8'))
 
 describe('marketing site serving contract', () => {
   it('routes the site worker through a declared ASSETS binding', () => {
@@ -80,12 +80,12 @@ describe('marketing site serving contract', () => {
     expect(config.assets.binding).toBe('ASSETS')
   })
 
-  it('sends every media type through the site worker so Range requests get 206, and nothing else', () => {
+  it('sends every media type through the site worker so Range requests get 206, and only the community QR route besides', () => {
     // Worker-first routes are only `/*.<ext>` for media extensions, so pages and images stay
     // on the direct asset path, and a new media type fails here until it is routed.
     const mediaExtensions = [...new Set(mediaPaths.map((pathname) => path.extname(pathname).toLowerCase()))]
     expect(mediaExtensions).toContain('.mp4')
-    expect([...config.assets.run_worker_first].sort()).toEqual(mediaExtensions.map((extension) => `/*${extension}`).sort())
+    expect([...config.assets.run_worker_first].sort()).toEqual([...mediaExtensions.map((extension) => `/*${extension}`), '/community/qr.png'].sort())
   })
 
   it('gives every served file at most one Cache-Control value and gives every media file a positive max-age for edge caching', () => {

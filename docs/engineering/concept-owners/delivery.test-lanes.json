@@ -1,0 +1,39 @@
+{
+  "name": "仓库测试车道归属与默认 Vitest 认领规则",
+  "subject": "delivery.test-lanes",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/lib/testLanes.mjs",
+    "symbol": "isDefaultVitestFile"
+  },
+  "write_api": [
+    {
+      "path": "scripts/lib/testLanes.mjs",
+      "symbol": "VITEST_LANE"
+    },
+    {
+      "path": "scripts/lib/testLanes.mjs",
+      "symbol": "OTHER_LANES"
+    },
+    {
+      "path": "scripts/lib/testLanes.mjs",
+      "symbol": "ruleClaims"
+    },
+    {
+      "path": "scripts/lib/testLanes.mjs",
+      "symbol": "isDefaultVitestFile"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/vitest-lanes.test.ts",
+  "allowed_consumers": [
+    "vitest.config.ts",
+    "scripts/test-focused.mjs"
+  ],
+  "since": "2026-12-12",
+  "notes": "仓库测试车道（VITEST_LANE / OTHER_LANES）与默认 Vitest 文件判定的唯一正本：vitest.config.ts（include 与孤儿自检，仅原样重导出）和 scripts/test-focused.mjs（非源码改动反查过滤）共用这一份规则，不许在选测脚本或其他工具里手抄排除正则。"
+}

@@ -7,7 +7,7 @@
 
 ## 0. 先看结论
 
-1. 给 Agent 看的字有三个写字的人：**工具定义**（`writeVerbs.ts` / `readVerbs.ts`，字段名是真字段）、**拒收正文**（`generationProblem.ts`，宿主写的，用宿主的叫法）、**手写提示**（索引、压缩提示、模型指引，各自手写）。三者之间没有任何代码引用关系。
+1. （2026-12-13 更新：现在是**四个**写字的人，第四个是**技能正文** `skills/*/SKILL.md`——它曾教模型写 `keyframe.modelKey` / 每镜 `modelId`，模型面只收 `model`，一轮 13 镜被拒 8 条、连错三次被收回工具；见 §2③ 的新门岗。）给 Agent 看的字有三个写字的人：**工具定义**（`writeVerbs.ts` / `readVerbs.ts`，字段名是真字段）、**拒收正文**（`generationProblem.ts`，宿主写的，用宿主的叫法）、**手写提示**（索引、压缩提示、模型指引，各自手写）。三者之间没有任何代码引用关系。
 2. 主干上 Agent 能写出的模型身份有**两套位置**：平铺 `shots[].modelId`，和 `shots[].candidate.{providerId, modelId}`（顶层还有一份 `candidate`）。而 `list_models` 给它看的词是 `modelId` + `vendor`，**从来没有 `providerId`**。所以 `candidate.providerId` 的说明「Provider id from list_models」（`writeVerbs.ts:54`）指向一个读不到的词。
 3. 拒收正文（`generationProblemModelText`）**应用内 Agent 与外部客户端共用同一个函数**，两张脸的字段名不一样，写字的函数不知道自己在跟哪张脸说话。
 4. 回程没有「宿主词汇 → Agent 词汇」的翻译：拒收的字段路径（`candidate.modelId`）、模型标签（`供应商/模型`）都是宿主写法，Agent 抄不回去。
@@ -53,12 +53,13 @@
 | `modelId (and providerId as listed)` | `generationProblem.ts:196`（再经 `laneFailureFromDecision.ts:99` 进 `Next:`） | 共 |
 | `candidate.modelId`（字段路径） | `semanticGenerationCandidate.ts:256,469`；`generationProblem.ts:71` 注释 | 共 |
 | `when candidate is omitted` | `semanticGenerationCandidate.ts:447` | 共 |
-| `vendorKey/modelKey`（文字模型） | `laneModelContext.ts:70` | 内 |
-| `modelKey/modeId/resolution`（压缩提示） | `electron/agentLane/laneContextBudget.mts:59` | 内 |
+| `vendorKey/modelKey`（文字模型） | `laneModelContext.ts:239`（2026-12-13 核：已走 `modelHandleOf` 一个完整名；门岗扫） | 内 |
+| `modelKey/modeId/resolution`（压缩提示） | `electron/agentLane/laneContextBudget.mts:59`（2026-12-13 核：主干上这一行已不是模型面文字，现在由门岗的手写文字名单扫，无命中） | 内 |
 | `modelKey`（变体行） | `availableModelsSchema.ts:30`（`list_models` 详情里的 `variants[].modelKey`） | 内 |
 | `vendor` / `modelKey` 当别名 | `electron/capabilityCore/mcpGenerationToolCatalog.ts:26-27,50` | 外 |
 | 「把读侧的 vendorKey/modelKey 当成了生成侧的 providerId/modelId」 | `electron/capabilityCore/mcpToolErrorResults.ts:109-110`（zh / en 各一份） | 外 |
-| `modelId=` 列表行 + 「modelId 必须用上面列出的」 | `availableModels.ts:95,101`（`formatAvailableModelsForPrompt`） | 内 |
+| `modelId=` 列表行 + 「modelId 必须用上面列出的」 | `availableModels.ts:95,101`（`formatAvailableModelsForPrompt`，2026-12-13 核：只有独立单次规划器 `runStoryboardPlanner.ts` 在用，那条链路有自己的 schema（`modelKey`），不是 `draft_shots` 的脸，所以不进门岗名单；两边词不一致留作已知，未改） | 内（规划器） |
+| 技能正文里的字段名 | `skills/workbench-storyboard-planner/SKILL.md`、`skills/workbench-generation/SKILL.md`（2026-12-13 已改成模型面的 `model` / `storyboard.keyframe.model` / 每镜 `aspectRatio`；`workbench-generation` 里不存在的 `edges` 字段也一并改成 `arrange_canvas` 的 `links`） | 内 |
 
 ### ② 「怎么点名模型」的句子
 
@@ -70,7 +71,7 @@
 
 - 守**措辞**：`laneModelContext.test.ts`（钉住索引句子，如 `:38`）、`generationProblemCodes.test.ts`（钉 `field: "candidate.modelId"`、标签 `供应商/模型`，如 `:66`）、`generationProblem.test.ts`（样本同样用宿主路径与标签）。守的是句子没变，不是句子真。
 - 守**表格（schema）**：`check-tool-face.ts`（字数）、`check-model-schema.ts`、`draftShotsProjection.test.ts`、`check-verb-host-conformance.mjs`（值到没到宿主）。
-- **没有任何东西**检查「给模型看的字里出现的字段名，在这张脸的字段定义里真有」。
+- （2026-12-13 已补）`check:skill-tool-binding` 多了一档**字段名对账**（`scripts/skill-tool-binding-lib.mjs` 的 `findUnknownFieldNames`，真相视图 `scripts/skill-tool-binding-faces.ts`）：键全从 Zod 取，不手抄清单。①反引号点路径（`storyboard.keyframe.modelKey`）头一段认得出就必须走得通；②退役词 = 宿主面有、所属动词模型面没有的键（`modelKey`/`modelVendor`/`modelId`/`params`…），驼峰词到处算、全小写词只在带佐证的花括号形状里算；③「`工具` 的 `字段` 字段」点名的字段必须在该工具模型面里。扫两处：全部技能正文，和门岗里登记的手写模型面文字文件（`MODEL_FACING_TEXT_SOURCES`，只登记「哪份文件对哪几个动词说话」）。局限：孤零零一个全小写退役词、以及不在宿主面也不在模型面的编造名字（除 ③ 的明说形状外）仍靠不到；`generationProblem.ts` 等拒收正文已在名单里。
 
 ## 3. 这处交接近 14 天的修补
 

@@ -134,12 +134,15 @@ RC 工作流会：
   `node tests/ux/packaged-sandbox-active.e2e.mjs <打包产物路径>`，留下那一行
   `packaged sandbox active:true …`。沙箱没起来不会崩、不会红，症状只有
   「Agent 每条命令都要我点头」——只有这条证据能在发版前分辨它。
+- **视频深度 WebGPU 真实推理走查（Mac 本机 GPU 必跑）**：发版前及每次改动 `videoDepth/` 后，在具备硬件 WebGPU 的 Mac 本机（构建产物最新）运行
+  `node tests/ux/video-depth-real-task.walk.mjs`（需联网下载 47 MB HuggingFace 权重），确认 ①–⑧ 全绿并目视深度图结果。
+  原因：`ubuntu-24.04` 无 GPU 夜跑机物理上无 WebGPU 适配器且产品刻意 fail-closed 不降级 CPU wasm，已按 B 类登记进 `tests/ux/nightly-ci-exclusions.json`（复查日 `2027-01-13`）。
 
 RC 发现问题时，在原功能分支或 release 分支修复并重新运行 RC。不要修改已经生成的安装包。
 
 ## 5. 晋级正式版
 
-晋级前先做「规则体检」，产出一页记录（放 `docs/release-notes/` 同版本目录或 PR 正文）：这一批逃逸账本（`tests/ux/full-walk/escapeLedger.json`）里的问题，哪些被规则 / 门岗拦住了；哪些没拦住（补上，写清补的是删掉 / 结构 / 门岗 / 文字哪一档）；哪些门岗只会误报（改或删）；这一版改过的规则，各自管住几次、误伤几次、还留不留。对「先查旧决定、比较三条路、逐项查功能去处」这条，每次发版看四件事：第一次推荐有没有被改、谁先提出来的、有没有删错、有没有查了白查；两版之后还是多半由用户先提，就换别的办法，不再加字。
+晋级前先做「规则体检」，产出一页记录（放 `docs/release-notes/` 同版本目录或 PR 正文）：开头贴 `node scripts/check-rule-aliases.mjs --health --since <上一版 tag>` 的输出（规则正文总字数 / 上限、过了复查日的条数、本版增删了哪几条，脚本算，不手数）；这一批逃逸账本（`tests/ux/full-walk/escapeLedger.json`）里的问题，哪些被规则 / 门岗拦住了；哪些没拦住（补上，写清补的是删掉 / 结构 / 门岗 / 文字哪一档）；哪些门岗只会误报（改或删）；这一版改过的规则，各自管住几次、误伤几次、还留不留。对「先查旧决定、比较三条路、逐项查功能去处」这条，每次发版看四件事：第一次推荐有没有被改、谁先提出来的、有没有删错、有没有查了白查；两版之后还是多半由用户先提，就换别的办法，不再加字。
 
 RC 验收通过后：
 

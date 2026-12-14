@@ -13,6 +13,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { getDesktopBridge, type DesktopDirectorMobileEvent, type DesktopDirectorMobileStatus } from '../../../../desktop/bridge'
+import { logRendererWarn } from '../../../../desktop/rendererLog'
 import { toast } from '../../../../ui/toast'
 import { useDirectorStoreApi } from './DirectorEditorContext'
 import { applyMobilePacket, DEFAULT_MOBILE_SPEEDS, mobilePacketFromValues, type MobileCameraSpeeds } from './model/mobileCamera'
@@ -158,7 +159,7 @@ export function useMobileCamera({ recorder, apiRef }: { recorder: CameraRecorder
           .then((next) => {
             if (epoch === epochRef.current) setStatus(next)
           })
-          .catch(() => {})
+          .catch((error) => logRendererWarn('director-mobile-status-failed', undefined, error))
         return
       }
       if (event.type === 'device' && event.state === 'disconnected') lastAtRef.current = null
@@ -240,7 +241,7 @@ export function useMobileCamera({ recorder, apiRef }: { recorder: CameraRecorder
   React.useEffect(() => () => {
     epochRef.current += 1
     startRef.current = null
-    void getDesktopBridge()?.director?.mobile?.stop().catch(() => {})
+    void getDesktopBridge()?.director?.mobile?.stop().catch((error) => logRendererWarn('director-mobile-stop-failed', undefined, error))
   }, [])
 
   return {

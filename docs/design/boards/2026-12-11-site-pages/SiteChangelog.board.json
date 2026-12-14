@@ -1,0 +1,164 @@
+{
+  "$comment": "官网更新日志独立页（/changelog 与 /en/changelog）拍板清单。preview/* 为协调本机近似渲染，非画布原图。",
+  "board": "SiteChangelog",
+  "approvedOn": "2026-12-11",
+  "stage": "built",
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-11",
+    "quote": "用户 12-11「照这个做」；协调 12-12 裁决去掉主题筛选（方案 A），按版本倒序展示",
+    "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1796997017-cc76）；preview/changelog-1440.jpg 与 preview/changelog-390.jpg 为协调本机近似渲染，非画布原图",
+    "source": "docs/design/boards/2026-12-11-site-pages/source/Changelog.dc.html"
+  },
+  "designIntent": "从 main 的 docs/release-notes/vX.Y.Z.md（排除 *-rule-health.md）按版本倒序生成更新日志，更早版本数由脚本算出，最新版本标「最新 / Latest」，/en/changelog 只给含英文段的版本出完整卡，其余进归档列表注明仅中文说明，完整说明与发布页直链 GitHub。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "LibTV",
+      "absent": "2026-12-12 核对 liblib.tv/feature-updates 公开版本更新记录：按时间倒序平铺版本卡片，未提供主题筛选按钮，且无中英双语分离归档；本线未留存站外真截图文件。"
+    },
+    {
+      "url": "https://help.runwayml.com/hc/en-us",
+      "takeaway": "Runway 在公开帮助中心按时间发布功能更新与模型说明，版本页以核心变化摘要为主、长细节链回文档，避免单页堆叠全部历史全文。",
+      "decisionImpact": "确认了更新日志卡片只放 3–4 条要点摘要、「看这一版完整说明」外链 GitHub docs/release-notes/vX.Y.Z.md、不把 37 份全文塞进单页的做法。"
+    },
+    {
+      "url": "https://docs.comfy.org/changelog",
+      "takeaway": "ComfyUI 更新日志采用左侧版本目录 + 右侧按版本倒序排列卡片的结构，聚焦「这一版改了什么、是否值得更新」，不强行给历史版本套主题分类。",
+      "decisionImpact": "确认了去掉主题筛选后保留左侧吸顶版本索引 + 右侧版本卡片 + 更早版本归档列表的信息架构。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "版本卡片标题与要点列表",
+      "max": "v0.25.0 英文标题 143 字符 + 4 条长要点，以及 37 个正式版本总列表",
+      "source": "docs/release-notes/v0.25.0.md 及全部 37 份 vX.Y.Z.md",
+      "layout": "卡片要点按句边界收敛为 4 条精炼摘要，完整说明外链 GitHub；桌面端双栏左侧版本索引 max-width 240px 吸顶，<=860px 自动转为纵向堆叠，390px 零横向溢出。",
+      "board": "SiteChangelog",
+      "element": "changelog.cards"
+    },
+    {
+      "where": "更早版本归档列表",
+      "max": "中文 29 个更早版本（含长标题如 v0.7.2 性能修复），英文 28 个更早版本（仅中文说明标记）",
+      "source": "docs/release-notes/ 37 份正式发版说明扣除主卡片区",
+      "layout": "归档行采用 flex-wrap 与 overflow-wrap: anywhere，版本号与日期等宽对齐，GitHub 链接换行不压字。",
+      "board": "SiteChangelog",
+      "element": "changelog.earlier-archive"
+    }
+  ],
+  "appearsIn": {
+    "none": "官网静态页由 scripts/marketing/*.mjs 生成，不复用 src/ 或 electron/ 下的桌面端 React 组件"
+  },
+  "appearsInExcluded": [],
+  "priorDecisions": [
+    {
+      "what": "发版说明不加主题标签，更新日志去掉主题筛选（方案 A），按版本倒序展示；/en/changelog 仅对有英文段版本出完整卡",
+      "source": "协调 2026-12-12 复工裁决第 1、2 条",
+      "stillValid": "本 PR 直接按该裁决实现，并将主题筛选元素标为 dropped。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "changelog.count",
+      "label": "版本总数眉标（原「更新日志 · 共 37 个版本」，与面包屑重复页名且左侧索引已有「更早 N 个版本」）",
+      "anchor": "未定",
+      "status": "dropped",
+      "states": ["zh-en", "dark", "narrow"],
+      "userDecision": {
+        "quote": "顶部面包屑与 eyebrow 重复说了页名，且左侧版本索引已有「更早 N 个版本」；协调 12-12 第 2 轮评审裁决保留面包屑、删掉该行小字及版本总数",
+        "date": "2026-12-12"
+      },
+      "assertions": ["页面不再渲染重复的 eyebrow 眉标与「共 N 个版本」小字，保留面包屑与左侧更早版本计数"]
+    },
+    {
+      "id": "changelog.hero",
+      "label": "更新日志页眉标题「每一版改了什么。」与副标题",
+      "anchor": "[data-board=\"changelog.hero\"]",
+      "component": "scripts/marketing/changelog-page.mjs (renderChangelogPage)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["中英标题、副标题与面包屑正确"]
+    },
+    {
+      "id": "changelog.topic-filter",
+      "label": "样张中的主题筛选胶囊条（全部 / 生成与花钱 / 画布 / 模型与接入 / Agent / 修复）",
+      "anchor": "未定",
+      "status": "dropped",
+      "states": ["selected", "zh-en", "dark"],
+      "userDecision": {
+        "quote": "发版说明无主题标记，按关键词猜会分错；协调 12-12 裁决去掉，按版本倒序展示",
+        "date": "2026-12-12"
+      },
+      "assertions": ["页面不渲染主题筛选按钮"]
+    },
+    {
+      "id": "changelog.version-index",
+      "label": "左侧版本索引导航与「更早 N 个版本 →」跳转锚点",
+      "anchor": "[data-board=\"changelog.version-index\"]",
+      "component": "scripts/marketing/changelog-page.mjs (renderChangelogPage)",
+      "status": "implemented",
+      "states": ["selected", "hover", "zh-en", "dark", "narrow"],
+      "assertions": ["每项锚点指向同页真实版本卡，更早版本数由脚本算出"]
+    },
+    {
+      "id": "changelog.latest-badge",
+      "label": "最新版本（v0.25.0）卡片的「最新 / Latest」徽章",
+      "anchor": "[data-board=\"changelog.latest-badge\"]",
+      "component": "scripts/marketing/changelog-page.mjs (renderReleaseCard)",
+      "status": "implemented",
+      "states": ["zh-en", "dark"],
+      "assertions": ["仅最新一版展示徽章"]
+    },
+    {
+      "id": "changelog.latest-card",
+      "label": "最新版本的完整卡片",
+      "anchor": "[data-board=\"changelog.latest-card\"]",
+      "component": "scripts/marketing/changelog-page.mjs (renderReleaseCard)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["v0.25.0 排在最前，日期取自正文或 git tag（2026-12-11），不编造日期"]
+    },
+    {
+      "id": "changelog.cards",
+      "label": "版本卡片列表（中文近 8 版完整卡，英文仅含 What changed / Highlights 的 9 版完整卡）",
+      "anchor": "[data-board=\"changelog.cards\"]",
+      "component": "scripts/marketing/changelog-page.mjs (renderChangelogPage)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "long-text", "max-count"],
+      "assertions": ["英文页不出现大段中文，通过 check-site-locales 与 check-retired-ui-terms"]
+    },
+    {
+      "id": "changelog.card-links",
+      "label": "卡片底部「看这一版完整说明 →」（GitHub blob）与「GitHub 发布页 ↗」（releases/tag）链接",
+      "anchor": "[data-board=\"changelog.card-links\"]",
+      "component": "scripts/marketing/changelog-page.mjs (renderReleaseCard)",
+      "status": "implemented",
+      "states": ["hover", "zh-en", "dark", "narrow"],
+      "assertions": ["不页内展开全文，不新增单版路由，外链均带 target=_blank rel=noreferrer"]
+    },
+    {
+      "id": "changelog.earlier-archive",
+      "label": "更早版本归档列表（中文 29 版 / 英文 28 版注明 Chinese notes only）",
+      "anchor": "[data-board=\"changelog.earlier-archive\"]",
+      "component": "scripts/marketing/changelog-page.mjs (renderEarlierList)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "long-text", "max-count"],
+      "assertions": ["展示版本号、日期（若有）与 GitHub 链接，英文页注明仅中文说明"]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "站内查看版本更新历史",
+      "before": "页脚仅外链 GitHub Releases，无站内更新日志页",
+      "after": "changelog.cards",
+      "placement": "direct",
+      "ifRemoved": "搜索或回访创作者无法在官网直接按版本阅读创作者向更新摘要"
+    },
+    {
+      "function": "样张中的主题筛选条",
+      "before": "仅存在于探索样张中",
+      "after": "changelog.topic-filter",
+      "placement": "dropped"
+    }
+  ]
+}

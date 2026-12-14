@@ -73,11 +73,16 @@ export function DirectorViewport({ theme, viewSettings = DEFAULT_VIEW_SETTINGS, 
   const store = useDirectorStoreApi()
   const blankClickRef = React.useRef<{ x: number; y: number } | null>(null)
 
+  const requestRender = React.useCallback(() => {
+    apiRef.current?.requestRender()
+  }, [apiRef])
+
   const cancelCreation = React.useCallback(() => {
     cancelPlacement()
     cancelBox()
     cancelPath()
-  }, [cancelPlacement, cancelBox, cancelPath])
+    requestRender()
+  }, [cancelPlacement, cancelBox, cancelPath, requestRender])
   React.useEffect(() => {
     if (!cancelCreationRef) return
     cancelCreationRef.current = cancelCreation
@@ -85,8 +90,12 @@ export function DirectorViewport({ theme, viewSettings = DEFAULT_VIEW_SETTINGS, 
   }, [cancelCreation, cancelCreationRef])
   // 4/5 或 1/2/3 接管时，角色放置/画框必须退出；Orbit 的开关只由此聚合所有权控制。
   React.useEffect(() => {
-    if (pathDraw.active || transformMode !== null) { cancelPlacement(); cancelBox() }
-  }, [pathDraw.active, transformMode, cancelPlacement, cancelBox])
+    if (pathDraw.active || transformMode !== null) {
+      cancelPlacement()
+      cancelBox()
+      requestRender()
+    }
+  }, [pathDraw.active, transformMode, cancelPlacement, cancelBox, requestRender])
   React.useEffect(() => {
     const api = apiRef.current
     api?.setOrbitEnabled(!modeActive)
@@ -121,28 +130,34 @@ export function DirectorViewport({ theme, viewSettings = DEFAULT_VIEW_SETTINGS, 
         hoveredRef.current = false
         placement.onPointerLeave()
         pathDraw.onPointerLeave()
+        if (placement.active || pathDraw.active) requestRender()
       }}
       onPointerDown={(event) => {
         blankClickRef.current = presentation && event.button === 0 && event.target instanceof HTMLCanvasElement ? { x: event.clientX, y: event.clientY } : null
-        if (placement.onPointerDown(event) || boxDraw.onPointerDown(event) || pathDraw.onPointerDown(event)) event.stopPropagation()
+        if (placement.onPointerDown(event) || boxDraw.onPointerDown(event) || pathDraw.onPointerDown(event)) {
+          requestRender()
+          event.stopPropagation()
+        }
       }}
       onPointerMove={(event) => {
-        if (placement.onPointerMove(event) || boxDraw.onPointerMove(event) || pathDraw.onPointerMove(event)) event.stopPropagation()
+        if (placement.onPointerMove(event) || boxDraw.onPointerMove(event) || pathDraw.onPointerMove(event)) {
+          requestRender()
+          event.stopPropagation()
+        }
       }}
       onPointerUp={(event) => {
         const down = blankClickRef.current
         blankClickRef.current = null
         // 只认「点」不认「拖」（转视角）：位移 ≤ 5px 才清
         if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) <= 5) store.getState().select({ cameraId: null, multiCameraIds: [] })
-        if (placement.onPointerUp(event) || boxDraw.onPointerUp(event) || pathDraw.onPointerUp(event)) event.stopPropagation()
+        if (placement.onPointerUp(event) || boxDraw.onPointerUp(event) || pathDraw.onPointerUp(event)) {
+          requestRender()
+          event.stopPropagation()
+        }
       }}
       onContextMenu={(event) => {
         event.preventDefault()
-        if (modeActive) {
-          placement.cancel()
-          boxDraw.cancel()
-          pathDraw.cancel()
-        }
+        if (modeActive) cancelCreation()
       }}
     >
       <DirectorCanvas
@@ -165,7 +180,7 @@ export function DirectorViewport({ theme, viewSettings = DEFAULT_VIEW_SETTINGS, 
       <CameraPovHud />
       <PlacementHud placement={placement} boxDraw={boxDraw} />
       <PathDrawHud pathDraw={pathDraw} />
-      <PipViewport rectRef={pipRectRef} canvasHostRef={hostRef} presentation={presentation} />
+      <PipViewport rectRef={pipRectRef} canvasHostRef={hostRef} presentation={presentation} onRectChange={requestRender} />
     </div>
   )
 }

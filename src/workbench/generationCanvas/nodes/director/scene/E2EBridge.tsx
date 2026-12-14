@@ -63,7 +63,7 @@ function namePath(object: THREE.Object3D): string {
 }
 
 export function E2EBridge(): null {
-  const { scene, camera, gl } = useThree()
+  const { scene, camera, gl, invalidate } = useThree()
   React.useEffect(() => {
     if (!e2eEnabled()) return
     const ndc = new THREE.Vector3()
@@ -147,6 +147,7 @@ export function E2EBridge(): null {
         if (patch.scale) object.scale.set(...patch.scale)
         if (patch.renderOrder !== undefined) object.renderOrder = patch.renderOrder
         if (patch.visible !== undefined) object.visible = patch.visible
+        invalidate()
         return true
       },
       boneExtentByEntity: (entityId) => {
@@ -187,6 +188,6 @@ export function E2EBridge(): null {
     return () => {
       if (host.__nomiDirectorE2E === bridge) delete host.__nomiDirectorE2E
     }
-  }, [camera, gl, scene])
+  }, [camera, gl, invalidate, scene])
   return null
 }

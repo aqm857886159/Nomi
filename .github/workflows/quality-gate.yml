@@ -59,6 +59,7 @@ jobs:
       desktop: ${{ steps.profile.outputs.desktop }}
       journeys: ${{ steps.profile.outputs.journeys }}
       spend_walks: ${{ steps.profile.outputs.spend_walks }}
+      disclosure_walks: ${{ steps.profile.outputs.disclosure_walks }}
       canvas: ${{ steps.profile.outputs.canvas }}
       performance: ${{ steps.profile.outputs.performance }}
       package: ${{ steps.profile.outputs.package }}
@@ -169,12 +170,18 @@ jobs:
       - uses: ./.github/actions/cache-external-downloads
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
       - name: External download cache contract
         run: node --test scripts/ci-external-download-cache.node-test.mjs
       - name: Static contracts, lint, and types
         run: pnpm run test:system:contracts
       - name: Autosync publication regression
         run: node --test docs/fixes/docs-autosync.node-test.mjs
+      - name: Simulated shallow deploy rebuild
+        run: node scripts/site/check-shallow-site-build.mjs --if-needed
+      - name: Retired page 301 baseline check
+        run: node scripts/site/check-retired-page-redirects.mjs --if-needed
 
   # 从 Contracts 里拆出来的并行作业：同一份门岗清单（package.json 的 gates:contracts）里最慢的一道
   # （check:claude-hooks-real-entry，钩子真入口测试整份，约 8 分钟）单独跑，Contracts 用 --except 跳过它。
@@ -346,6 +353,18 @@ jobs:
       - name: Golden path (Agent storyboard lands on canvas)
         if: needs.scope.outputs.journeys == 'true' && contains(steps.plan.outputs.units, '|golden|')
         run: xvfb-run -a pnpm run test:golden
+      - name: Telemetry and update reminder walkthroughs
+        if: needs.scope.outputs.disclosure_walks == 'true' && contains(steps.plan.outputs.units, '|smoke|')
+        env:
+          EVIDENCE_DIR: ${{ runner.temp }}/disclosure-walks
+        run: |
+          walks=$(node scripts/validation-policy.mjs --print-disclosure-walks)
+          test -n "$walks"
+          failed=0
+          while IFS= read -r walk; do
+            timeout 600 xvfb-run -a node "$walk" || failed=1
+          done <<< "$walks"
+          exit "$failed"
       # The routing table owns both the walk list and the blocking subset.
       - name: Spending path walkthroughs (blocking subset)
         if: needs.scope.outputs.spend_walks == 'true' && contains(steps.plan.outputs.units, '|spend-walks|')
@@ -401,6 +420,8 @@ jobs:
             outputs/canvas-acceptance/**
             outputs/canvas-smoke/**
             outputs/canvas-card-stack-20260827/**
+            ${{ runner.temp }}/disclosure-walks/**
+            tests/ux/shots/update-reminder-host/**
             tests/system/runs/**/report.md
             tests/system/runs/**/summary.json
             tests/system/runs/**/*-real-user-journeys/**
@@ -607,6 +628,8 @@ jobs:
           builder: 'true'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
       - name: Build
         run: pnpm run build
       - name: Package macOS app

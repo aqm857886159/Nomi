@@ -267,6 +267,7 @@ export async function submitCanvasShotRun(input: {
   vendor: string
   request: TaskRequestDto
   resendDecisionId?: string
+  scopeSnapshot?: string
 }): Promise<TaskResultDto> {
   const desktop = requireDesktopRuntime('canvas generation')
   if (!desktop.tasks.canvasSubmit) throw new Error('canvas generation requires a newer desktop runtime')
@@ -278,6 +279,7 @@ export async function submitCanvasShotRun(input: {
       nodeId: input.nodeId,
       runRecordId: input.runRecordId,
       ...(input.resendDecisionId ? { resendDecisionId: input.resendDecisionId } : {}),
+      ...(input.scopeSnapshot ? { scopeSnapshot: input.scopeSnapshot } : {}),
       vendor: String(input.vendor || '').trim(),
       request: withTaskProjectIdentity(input.request, input.projectId),
     }) as TaskResultDto

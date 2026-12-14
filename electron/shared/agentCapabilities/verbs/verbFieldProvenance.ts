@@ -46,9 +46,11 @@ export type VerbFieldProvenance =
  * 其余动词进表是下一刀的事——写成清单而不是静默空白，见文件末尾的 `NOT_YET_DECLARED`。
  */
 const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldProvenance[]>>>> = Object.freeze({
-  read_skill: {
-    // 技能名不来自任何读动词：可选技能就列在系统提示词里，模型是照着那份名单挑的。
-    name: ["model-authored"],
+  search_library: {
+    query: ["model-authored"],
+    kind: ["model-authored"],
+    language: ["model-authored"],
+    model: ["model-authored"],
   },
   save_skill: { dirName: ["model-authored"], skillMarkdown: ["model-authored"] },
   delete_from_canvas: { nodeIds: ["from-read:look_at_canvas.id"], reason: ["model-authored"] },
@@ -56,6 +58,18 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     expectedRevision: ["from-read:read_timeline.revision"],
     outputName: ["model-authored"], aspectRatio: ["model-authored"],
     resolution: ["model-authored"], quality: ["model-authored"],
+  },
+  preview_timeline: { frame: ["model-authored"] },
+  read_transcript: {
+    sourceAssetId: ["from-read:look_at_media.assetId", "from-read:find_transcript.sourceAssetId"],
+    fromFrame: ["model-authored", "from-read:read_transcript.nextFromFrame", "from-read:find_transcript.startFrame"],
+    toFrame: ["model-authored", "from-read:find_transcript.endFrame"],
+    maxSegments: ["model-authored"],
+  },
+  find_transcript: {
+    query: ["model-authored"],
+    sourceAssetId: ["from-read:look_at_media.assetId"],
+    maxMatches: ["model-authored"],
   },
   edit_timeline: {
     baseRevision: ["from-read:read_timeline.revision"],

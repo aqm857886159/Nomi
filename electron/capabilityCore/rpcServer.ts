@@ -103,20 +103,28 @@ function recordMcpToolCall(res: http.ServerResponse, client: string | null, tool
 
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
-    let body = ''
+    const chunks: Buffer[] = []
     let size = 0
+    let tooLarge = false
     const LIMIT = 8 * 1024 * 1024 // 8MB 上限，防内存炸
-    req.on('data', (chunk) => {
-      size += chunk.length
+    req.on('data', (chunk: Buffer | string) => {
+      if (tooLarge) return
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      size += buf.length
       if (size > LIMIT) {
-        reject(new RpcError('请求体过大', 413))
-        req.destroy()
+        tooLarge = true
+        chunks.length = 0
+        reject(new RpcError('请求体过大', 413, { code: 'capability_input_invalid' }))
         return
       }
-      body += chunk
+      chunks.push(buf)
     })
-    req.on('end', () => resolve(body))
-    req.on('error', reject)
+    req.on('end', () => {
+      if (!tooLarge) resolve(Buffer.concat(chunks).toString('utf8'))
+    })
+    req.on('error', (error) => {
+      if (!tooLarge) reject(error)
+    })
   })
 }
 
@@ -169,7 +177,11 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
       const send = (status: number, payload: unknown) => {
         if (res.destroyed || res.writableEnded) return
         const body = JSON.stringify(payload)
-        res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) })
+        res.writeHead(status, {
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(body),
+          ...(status === 413 ? { connection: 'close' } : {}),
+        })
         res.end(body)
       }
       try {
@@ -291,7 +303,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
             ? 'canvas:write'
               : method === 'timeline.write' && (operation === 'apply' || operation === 'undo')
                 ? 'timeline:write'
-            : method === 'timeline.write' ? 'timeline:read'
+            : method === 'timeline.write' || method === 'timeline.read' ? 'timeline:read'
                 : method === 'layout.write' ? 'layout:write'
                 : method === 'layout.read' ? 'layout:read'
                 : method === 'document.write' ? 'document:write'
@@ -416,7 +428,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
         const code = typeof payload === 'object' && payload ? payload.code : undefined
         const status = error instanceof RpcError
           ? error.httpStatus
-          : code === 'human_approval_required' ? 403 : 500
+          : code === 'human_approval_required' || code === 'project_scope_changed' ? 403 : 500
         send(status, { ok: false, error: payload })
       } finally {
         req.removeListener('aborted', abortRequest)

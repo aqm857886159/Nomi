@@ -22,7 +22,8 @@ const ACCEPTED_BY_LANE: Record<VerbTransportCall["lane"], (method: string) => bo
   canvas: (method) => resolveCapabilityAlias(method)?.contract.id === "canvas.delete",
   export: (method) => resolveCapabilityAlias(method)?.contract.id === "export.write",
   media: (method) => resolveCapabilityAlias(method)?.contract.id === "asset.read",
-  skillRead: (method) => resolveCapabilityAlias(method)?.contract.id === "skill.read",
+  transcript: (method) => resolveCapabilityAlias(method)?.contract.id === "transcript.read",
+  librarySearch: (method) => resolveCapabilityAlias(method)?.contract.id === "skill.read",
   skillWrite: (method) => resolveCapabilityAlias(method)?.contract.id === "skill.write",
 };
 
@@ -168,7 +169,7 @@ describe("verbToTransportCall · every transported verb lands on a method its la
   it("start_model_setup 不经延迟组翻译（它是常驻动词；那条 modelSetup 分支是死的，已删）", () => {
     // 阳性对照：同一把尺子对真正走延迟组的动词返回的是一次翻译，所以 undefined 不是「恒 undefined」。
     expect(translate({ toolCallId: "call-1", toolName: "start_model_setup", args: { provider: "DeepSeek" } })).toBeUndefined();
-    expect(translate({ toolCallId: "call-1", toolName: "read_skill", args: { name: "ugc-ad" } })).toBeDefined();
+    expect(translate({ toolCallId: "call-1", toolName: "search_library", args: { query: "turntable" } })).toBeDefined();
   });
 
   it("a name that is not a generation method is rejected by the generation adapter", () => {

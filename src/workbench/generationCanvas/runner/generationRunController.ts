@@ -5,6 +5,7 @@ import { releaseUnknownSubmission, synchronizeCanvasOpenRuns } from '../../produ
 import { normalizeCanvasBatchConcurrency } from '../components/canvasProductionScope'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './generationRunOutcome'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
@@ -16,6 +17,7 @@ import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '
 import { isProjectExecutionContextCurrent, withProjectAction } from '../../project/projectCanvasReadSurface'
 import { canvasOpenRuns, canvasResendDecide, releaseCanvasShotRun, withdrawCanvasShots } from '../../api/taskApi'
 import type { CanvasResendDecision } from '../../../../electron/shared/canvas/canvasResendDecide'
+import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { confirmGenerationResend, confirmGenerationSpend, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
@@ -203,11 +205,18 @@ export async function runGenerationNode(
     const executionNode = sample && options.sampleFinal
       ? sampleFinalExecutionNode(node, sample, options.sampleFinal)
       : node.kind === 'text' ? { ...node, contentJson: initialNode.contentJson } : node
+    const scopeSnapshot = semanticCanvasNodeSnapshotFromGraph(state, id) ?? undefined
     const results = await executor(executionNode, {
       nodes: sample ? [executionNode] : state.nodes,
       edges: sample ? [] : state.edges,
       projectTarget: target,
-      ...(options.ledger === 'run' ? { canvasRun: { runRecordId: run.id, ...(options.initiator === 'user' && options.resendDecisionId ? { resendDecisionId: options.resendDecisionId } : {}) } } : {}),
+      ...(options.ledger === 'run' ? {
+        canvasRun: {
+          runRecordId: run.id,
+          ...(options.initiator === 'user' && options.resendDecisionId ? { resendDecisionId: options.resendDecisionId } : {}),
+          ...(scopeSnapshot ? { scopeSnapshot } : {}),
+        },
+      } : {}),
       ...(promptSuffix ? { promptSuffix } : {}),
       ...(sample && options.sampleFinal ? { sampleFinal: options.sampleFinal } : {}),
       // 主进程账本按本次运行号认领提交。
@@ -244,7 +253,7 @@ export async function runGenerationNode(
     }
     if (landedInOpenProject) recordNodeModelSuccess(run.attempt)
     useGenerationQueueStore.getState().markSettled(batchId, id, 'success')
-    if (landedInOpenProject) await persistActiveWorkbenchProjectNow().catch(() => {})
+    if (landedInOpenProject) await persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('generation-result-persist-failed', { nodeId: id }, error))
     // 返回这次最新的那张（成为当前图的就是它，时间轴据它对账）。
     return results[results.length - 1]!
   } catch (caughtError: unknown) {

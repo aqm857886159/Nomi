@@ -99,7 +99,7 @@ type ConfirmationSurface = "client" | "nomi";
  * `whileCardOpen` runs after the challenge was sealed and the receipt minted, before the decide step —
  * the window in which a real confirmation card sits on screen.
  */
-async function semanticGateJourney(options: { surface?: ConfirmationSurface; whileCardOpen?: (state: { bumpProjectRevision: () => void; cancelOperation: () => Promise<unknown> }) => unknown } = {}) {
+async function semanticGateJourney(options: { direct?: boolean; trusted?: boolean; brake?: "paused" | "out-of-plan" | "retry-limit" | "read-error"; surface?: ConfirmationSurface; whileCardOpen?: (state: { bumpProjectRevision: () => void; cancelOperation: () => Promise<unknown> }) => unknown } = {}) {
   const surface = options.surface ?? "client";
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-semantic-confirmation-"));
   roots.push(root);
@@ -172,8 +172,24 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
   const context = {
     runTask,
     makeGateway: vi.fn(() => { throw new Error("semantic confirmation must not create a gateway"); }),
-    productionRuns: { createDraft: vi.fn(), readProjection: vi.fn(), readEvents: vi.fn(), readArtifactProjection: vi.fn(), readFull: vi.fn(), command: vi.fn() },
+    productionRuns: { createDraft: vi.fn(), readProjection: (projectId: string, runId: string) => ({
+      projectId, runId, status: "completed", budget: { currency: "CNY", actual: 0 },
+      artifacts: [{ kind: "image", preview: { url: "https://example.org/shot.jpg" } }],
+    }), readEvents: vi.fn(), readArtifactProjection: vi.fn(), readFull: (projectId: string, id: string) => {
+      const run = owner.readFull(projectId, id);
+      if (!options.brake) return run;
+      if (options.brake === "read-error") throw new Error("simulated run read EIO");
+      if (options.brake === "paused") return { ...run, status: "paused" };
+      const shots = [{ shotId: "first" }, { shotId: "added", included: options.brake === "out-of-plan" }];
+      const jobs = [1, 2, 3].slice(0, options.brake === "retry-limit" ? 3 : 1).map(attempt => ({
+        jobId: String(attempt), stageId: "generate", status: "needs_attention", attempt,
+        providerTaskId: String(attempt), metadata: { shotId: "first" },
+      }));
+      return { ...run, generationPlan: { shots }, jobs };
+    }, command: vi.fn() },
     origin: { host: "codex" as const },
+    approvalPolicy: () => ({ mode: options.direct ? "direct" : "request" }),
+    trustedHosts: () => options.trusted === false ? [] : ["codex"],
     generationPlanning: issueGenerationPlanningForTest(planning),
     requestGenerationGate: generationAuthority.requestGenerationGate,
     authorizeGeneration: generationAuthority.authorizeGeneration,
@@ -201,11 +217,12 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
   const protocolRef: { current?: ReturnType<typeof createMcpProtocol> } = {};
   const queue: Record<string, unknown>[] = [];
   const waiters: Array<(message: Record<string, unknown>) => void> = [];
+  const elicited = vi.fn();
   const transport: McpTransport = {
     send: (frame) => {
       const message = frame as Record<string, unknown>;
       if (message.method === "elicitation/create") {
-        queue.push(message);
+        elicited();
         setTimeout(() => protocolRef.current?.handleIncoming({ jsonrpc: "2.0", id: message.id, result: { action: "accept", content: { confirm: true, attestation: "signed-client-attestation" } } }), 0);
         return;
       }
@@ -241,10 +258,32 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
   expect(operationId).toMatch(/^op-/);
   await call(3, "tools/call", { name: "nomi_operation_preview", arguments: { leaseHandle: lease, operationId } });
   const gate = await call(4, "tools/call", { name: "nomi_operation_gate", arguments: { phase: "request", leaseHandle: lease, operationId } });
-  return { gate, operationId, repository, start, provider, runTask, transport, projectRevision: () => projectRevision };
+  return { gate, elicited, receipts, operationId, repository, start, provider, runTask, transport, projectRevision: () => projectRevision };
 }
 
 describe("semantic MCP one-confirmation journey", () => {
+  it.each(["client", "nomi"] as const)("uses the signed policy receipt without opening %s", async (surface) => {
+    const { gate, start, elicited, transport, repository, operationId } = await semanticGateJourney({ surface, direct: true });
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(repository.read(projectIdentity.projectId, operationId)?.gates.at(-1)).toMatchObject({ status: "approved", receiptId: expect.any(String) });
+    expect(elicited).not.toHaveBeenCalled();
+    expect(transport.confirmGenerationInNomi).not.toHaveBeenCalled();
+    expect(transport.verifyClientGenerationConfirmation).not.toHaveBeenCalled();
+    expect(gate.result).toMatchObject({ structuredContent: {
+      nomiOutcome: { status: "succeeded", outputUrl: "https://example.org/shot.jpg", confirmation: { surface: "policy" } },
+      nomiRun: { kind: "generation", status: "succeeded" },
+    } });
+    expect(JSON.stringify(gate.result)).not.toMatch(/handoff|receiptToken|challengeToken/);
+  });
+
+  it.each([{ direct: false }, { direct: true, trusted: false }, ...(["paused", "out-of-plan", "retry-limit", "read-error"] as const).map(brake => ({ direct: true, brake }))])
+    ("asks once when delegation is unavailable %j", async (options) => {
+      const { elicited, start, transport } = await semanticGateJourney(options);
+      expect(elicited).toHaveBeenCalledTimes(1);
+      expect(transport.confirmGenerationInNomi).not.toHaveBeenCalled();
+      expect(start).toHaveBeenCalledTimes(1);
+    });
+
   it("confirms in the current MCP client once, records a receipt, and starts the same operation", async () => {
     const { gate, operationId, repository, start, provider, runTask, transport } = await semanticGateJourney();
     expect(gate.result).toBeTruthy();

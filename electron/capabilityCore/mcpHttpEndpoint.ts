@@ -7,6 +7,8 @@ import { isE2eModeEnabled } from '../shared/productionRunE2eFixtureGate'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { writeJsonFileAtomic } from '../jsonFile'
+import { readLiveInstance } from './mcpInstanceBoot'
 import { capabilityCoreDir, signMcpClient, type AuthenticatedMcpClient } from './security'
 
 /** MCP 端点路径（宿主配置里的 url 就是 http://127.0.0.1:<端口>/mcp）。 */
@@ -58,7 +60,7 @@ function endpointPath(): string {
 export function writeMcpHttpEndpoint(port: number): McpHttpEndpoint {
   const endpoint = { url: mcpHttpUrl(port), port, pid: process.pid }
   fs.mkdirSync(capabilityCoreDir(), { recursive: true })
-  fs.writeFileSync(endpointPath(), JSON.stringify(endpoint, null, 2), 'utf8')
+  writeJsonFileAtomic(endpointPath(), endpoint)
   return endpoint
 }
 
@@ -106,31 +108,21 @@ export function isMcpHttpLiveAt(port: number): boolean {
   return Boolean(endpoint && endpoint.port === port && endpoint.url === mcpHttpUrl(port) && endpoint.pid === process.pid)
 }
 
-function processAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException)?.code === 'EPERM'
-  }
-}
-
-/**
- * 转发口此刻**唯一**允许带着身份去连的地址；null = 不许连。三项全对才给：
- * ① 地址就是 `http://127.0.0.1:<resolveMcpHttpPort()>/mcp`（宿主配置里的地址被改成别的端口 / 路径 / 主机都不行）；
- * ② capability 目录里的端点文件记的正是这个地址；③ 写端点文件的那个 Nomi 进程还活着。
- * 端点文件和 token 同目录、同一个隔离边界：它说「Nomi 正在这儿听」，别的程序占了这个端口它不会这么说。
- */
-export function liveForwarderUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+export function configuredForwarderUrl(env: NodeJS.ProcessEnv = process.env): string | null {
   const port = resolveMcpHttpPort(env)
   if (port === null || port <= 0) return null
   const stable = mcpHttpUrl(port)
   const configured = String(env[MCP_HTTP_URL_ENV] ?? '').trim()
-  if (configured && configured !== stable) return null
+  return configured && configured !== stable ? null : stable
+}
+
+/** Authenticate only to the HTTP endpoint of the same live, heartbeat-checked library as the RPC launcher. */
+export function liveForwarderUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  const stable = configuredForwarderUrl(env)
+  if (!stable) return null
   const endpoint = readMcpHttpEndpoint()
-  if (!endpoint || endpoint.url !== stable || endpoint.port !== port || !processAlive(endpoint.pid)) return null
-  return stable
+  if (!endpoint || endpoint.url !== stable || endpoint.port !== resolveMcpHttpPort(env)) return null
+  return readLiveInstance()?.pid === endpoint.pid ? stable : null
 }
 
 /** 转发口拒绝出站时抛的错（桥据此给宿主回「请先打开 Nomi」，不带身份发任何请求）。 */

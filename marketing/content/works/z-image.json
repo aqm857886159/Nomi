@@ -1,0 +1,90 @@
+{
+  "slug": "z-image",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/weshopai/awesome-Z-Image-prompts",
+    "count": null,
+    "license": null,
+    "name": "weshopai/awesome-Z-Image-prompts"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Z-Image 基础版",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Z-Image Base",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Z-Image\" Base ComfyUI",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "Tongyi-MAI/Z-Image",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=zaVz7p3wBdE",
+      "author": "The 3-Minute Node",
+      "authorIsMaker": false,
+      "readBack": "🟠 Z-Image LoRA Training Guide: Perfect Character Consistency in ComfyUI (ComfyUI Deep Dive)",
+      "usesModelEvidence": "Z-Image LoRA Training Guide: Perfect Character Consistency",
+      "publishedAt": "2026-02-02",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 40713,
+        "likes": 906
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1DsoeBpEGw",
+      "author": "机智罗_LX",
+      "authorIsMaker": false,
+      "readBack": "入门第01集：Z-image 文生图+图生图+控制生图 基础工作流",
+      "usesModelEvidence": "入门第01集：Z-image 文生图+图生图+控制生图 基础工作流",
+      "publishedAt": "2026-04-23",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 34825,
+        "likes": 834
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1JscqzRE2T",
+      "author": "敢抢我神棍名号",
+      "authorIsMaker": false,
+      "readBack": "三代同堂对比，Z-Image base VS Turbo VS beyong reality 3.0",
+      "usesModelEvidence": "三代同堂对比，Z-Image base VS Turbo",
+      "publishedAt": "2026-02-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 23433,
+        "likes": 274
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=s7ppsl_LbzI",
+      "author": "Benji’s AI Playground",
+      "authorIsMaker": false,
+      "readBack": "Z-Image Base Released – AI That Nails Hands, Textures & Human Emotions!",
+      "usesModelEvidence": "Z-Image Base Released – AI That Nails Hands, Textures & Human Emotion",
+      "publishedAt": "2026-01-28",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 18481,
+        "likes": 580
+      }
+    }
+  ]
+}

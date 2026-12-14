@@ -3,10 +3,9 @@ model: minimax h3
 name: MiniMax H3
 maker: MiniMax
 released: "2026-07-31"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: MiniMax's multimodal video model — text, images, video and audio can all be references, with native stereo sound and up to 2K output. Also known as Hailuo 3.
-description: "MiniMax H3 in Nomi: 2K In-Context Regeneration, AA-Video v2.1 (~1,163 Elo), structured <d> dialogue prompts, 12 omni-refs, and H3-Max vs. H3."
-verdict: Powered by 2K In-Context Regeneration for sharp in-frame signage and textures, MiniMax H3 logs ~1,163 Elo on AA-Video-T2V v2.1 (768p) and accepts up to 12 multimodal references in Nomi.
+description: "MiniMax H3 in Nomi: 2K In-Context Regeneration, public video benchmarks, structured <d> dialogue prompts, 12 omni-refs, and H3-Max vs H3."
 bestFor:
   - Legible storefront signs, brand packaging typography, and sharp 2K textures via In-Context Regeneration
   - Structured screenplay prompting separating <d>[Language]</d> dialogue, overall_soundscape, and non_diegetic_music
@@ -16,16 +15,17 @@ notFor:
   - In Nomi, native audio runs on minimax-h3 via APIMart while minimax-h3-max is configured without audio
   - First/last frames cannot be combined with omni-reference slots; unisolated sound cues outside overall_soundscape may be spoken aloud
 evaluation:
-  - source: Artificial Analysis AA-Video-T2V v2.1
-    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
-    date: "2026-12-10"
-    metric: "~1,163 Elo (768p)"
-    summary: Strong Dec 2026 T2V standing on the current re-anchored v2.1 scale (earlier launch sub-arena snapshots reported ~1,237 Elo).
-  - source: MiniMax / Hugging Face Model Card
-    url: https://huggingface.co/MiniMaxAI/MiniMax-H3
-    date: "2026-08-03"
-    metric: "Launch arena card: #1 Editing / #2 T2V / #3 I2V"
-    summary: Open-weight H3-Base released alongside hosted 2K In-Context Regeneration for crisp text and detail recovery.
+  - benchmark: aa-video-t2v
+    variant: 768p
+    summary: Strong prompt adherence and crisp in-frame signage rendering on text-to-video tasks.
+  - benchmark: aa-video-i2v
+    variant: 768p
+    summary: Dependable keyframe-anchored motion and multimodal reference transfer.
+  - benchmark: aa-video-editing
+    variant: 768p
+    summary: Driven by unified multimodal instruction understanding for localized video edits.
+  - benchmark: higgsfield-video
+    summary: Trails its instruction-focused standing in community blind voting; test high-res redraw on signage shots.
 cases:
   - title: Structured Ramen Shop Dialogue & Neon Sign
     scenario: Keep spoken dialogue, foley ambience, and score strictly separated while rendering crisp signage
@@ -72,6 +72,12 @@ sources:
     url: https://docs.kie.ai/market/minimax-h3/text-to-video
   - title: Artificial Analysis Video Text-to-Video Leaderboard
     url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+  - title: Artificial Analysis Video Image-to-Video Leaderboard
+    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
+  - title: Artificial Analysis Video Editing Leaderboard
+    url: https://artificialanalysis.ai/video/leaderboard/video-editing
+  - title: Higgsfield Video Arena Leaderboard
+    url: https://higgsfield.ai/arena/video
 ---
 
 ## What’s new

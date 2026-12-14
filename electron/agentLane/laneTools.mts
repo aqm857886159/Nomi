@@ -217,7 +217,9 @@ export function createLaneTools(
           ...(() => { const decision = approvalDecision?.(toolCallId); return decision ? { approvalDecision: decision } : {}; })(),
           ...(() => { const answer = approvalAnswer?.(toolCallId); return answer ? { approvalAnswer: answer } : {}; })(),
         });
-        const outcome = await Promise.race([stopped, execution()])
+        const execPromise = execution();
+        void execPromise.catch(() => undefined);
+        const outcome = await Promise.race([stopped, execPromise])
           .finally(() => signal.removeEventListener('abort', onAbort));
         if (!outcome.ok) {
           rememberToolFailure(toolCallId, outcome.failure);
@@ -227,7 +229,7 @@ export function createLaneTools(
         const text = outcome.nextAction ? `${shown.text}\n${renderLaneToolNextAction(outcome.nextAction)}` : shown.text;
         const details = shown.truncation ? detailsWithTruncation(outcome.details, shown.truncation) : outcome.details ?? {};
         const result: AgentToolResult<unknown> = {
-          content: [{ type: 'text', text }],
+          content: [{ type: 'text', text }, ...(outcome.images ?? [])],
           details: outcome.nextAction && details && typeof details === 'object' && !Array.isArray(details)
             ? { ...(details as Record<string, unknown>), nextAction: outcome.nextAction }
             : details,

@@ -81,6 +81,23 @@ async function setup() {
 }
 
 describe("timeline capability Pi transports", () => {
+  it("binds a preview to its requested frame and verified project", async () => {
+    const test = await setup();
+    const preview = {
+      operation: "preview_timeline", revision: "abc", frame: 1, projectId: "project-a",
+      aspectRatio: "16:9", width: 768, height: 432, image: { type: "image", mimeType: "image/jpeg", data: "/9j/2Q==" },
+    };
+    test.read.mockResolvedValueOnce(preview).mockResolvedValueOnce({ ...preview, frame: 0 })
+      .mockResolvedValueOnce({ ...preview, projectId: "project-b" });
+    const read = (toolCallId: string) => test.readAdapter.tryExecute({
+      toolCallId, toolName: "preview_timeline", args: { frame: 1 },
+    }, new AbortController().signal);
+    await expect(read("current")).resolves.toMatchObject({ ok: true, result: preview });
+    for (const id of ["stale-frame", "stale-project"]) {
+      await expect(read(id)).resolves.toMatchObject({ ok: false, code: "capability_output_invalid" });
+    }
+  });
+
   it("accepts the empty read alias and refuses a caller-supplied semantic operation field", async () => {
     const test = await setup();
     const signal = new AbortController().signal;
@@ -285,5 +302,103 @@ describe("timeline capability Pi transports", () => {
       approvalId: "approval-undo-conflict",
       actionHash: prepared!.invocation.actionHash,
     }, signal)).resolves.toMatchObject({ ok: false, code: "undo_conflict" });
+  });
+
+  it("propagates prepare schema field paths and execute diagnostics (move_overlap, stale_revision, clip_not_found) instead of bare codes", async () => {
+    const test = await setup();
+    const signal = new AbortController().signal;
+
+    await expect(test.writeAdapter.prepare({
+      toolCallId: "tool-bad-op",
+      toolName: "apply_edit_plan",
+      args: {
+        planId: "plan-bad",
+        baseRevision: "rev-1",
+        summary: "Bad op",
+        operations: [{ kind: "move", clipId: "clip-a" }],
+      },
+    }, signal)).rejects.toThrow(/operations\.0/);
+
+    const prepared = await test.writeAdapter.prepare({
+      toolCallId: "tool-overlap",
+      toolName: "apply_edit_plan",
+      args: {
+        planId: "plan-overlap",
+        baseRevision: "rev-1",
+        summary: "Move clip A",
+        operations: [{ kind: "move", clipId: "clip-a", startFrame: 24 }],
+      },
+    }, signal);
+
+    test.write.mockResolvedValueOnce({
+      operation: "apply_edit_plan",
+      ok: false,
+      revision: "rev-1",
+      applied: false,
+      replayed: false,
+      code: "move_overlap",
+      diagnostics: [
+        { path: "operations.0.startFrame", code: "move_overlap", severity: "error", message: "Overlaps clip-b at frame 24..72" },
+      ],
+    });
+    const overlapDecision = await test.writeAdapter.execute(prepared!, {
+      receiptProposalId: "receipt-overlap",
+      approvalId: "approval-overlap",
+      actionHash: prepared!.invocation.actionHash,
+    }, signal);
+    expect(overlapDecision).toMatchObject({
+      ok: false,
+      code: "move_overlap",
+      diagnostics: [{ path: "operations.0.startFrame", code: "move_overlap", message: "Overlaps clip-b at frame 24..72" }],
+      issues: [{ path: "operations.0.startFrame", kind: "invalid" }],
+    });
+    expect((overlapDecision as { ok: false; message: string }).message).toContain("Overlaps clip-b");
+    expect((overlapDecision as { ok: false; message: string }).message).not.toBe("move_overlap");
+
+    test.write.mockResolvedValueOnce({
+      operation: "apply_edit_plan",
+      ok: false,
+      revision: "rev-2",
+      applied: false,
+      replayed: false,
+      code: "stale_revision",
+      diagnostics: [
+        { path: "baseRevision", code: "stale_revision", severity: "error", message: "Expected rev-2, received rev-1" },
+      ],
+    });
+    const staleDecision = await test.writeAdapter.execute(prepared!, {
+      receiptProposalId: "receipt-stale",
+      approvalId: "approval-stale",
+      actionHash: prepared!.invocation.actionHash,
+    }, signal);
+    expect(staleDecision).toMatchObject({
+      ok: false,
+      code: "stale_revision",
+      diagnostics: [{ path: "baseRevision", code: "stale_revision" }],
+    });
+    expect((staleDecision as { ok: false; message: string }).message).toContain("Expected rev-2");
+
+    test.write.mockResolvedValueOnce({
+      operation: "apply_edit_plan",
+      ok: false,
+      revision: "rev-2",
+      applied: false,
+      replayed: false,
+      code: "clip_not_found",
+      diagnostics: [
+        { path: "operations.0.clipId", code: "clip_not_found", severity: "error", message: "Clip clip-missing does not exist" },
+      ],
+    });
+    const missingDecision = await test.writeAdapter.execute(prepared!, {
+      receiptProposalId: "receipt-missing",
+      approvalId: "approval-missing",
+      actionHash: prepared!.invocation.actionHash,
+    }, signal);
+    expect(missingDecision).toMatchObject({
+      ok: false,
+      code: "clip_not_found",
+      diagnostics: [{ path: "operations.0.clipId", code: "clip_not_found" }],
+    });
+    expect((missingDecision as { ok: false; message: string }).message).toContain("clip-missing");
   });
 });

@@ -61,6 +61,8 @@ export type LogScope =
   // 本地转写 sidecar：装引擎、起进程、分段推理。
   | "local-speech"
   | "diagnostics"
+  | "settings"
+  | "telemetry"
   // 渲染层上报的失败（经 `logging/rendererLog.ts` 那一条通道进来）。
   | "renderer";
 

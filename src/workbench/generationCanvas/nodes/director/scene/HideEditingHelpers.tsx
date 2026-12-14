@@ -11,7 +11,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { isEditorOnly, isReferenceHelper } from './sceneRefs'
 
 export function HideEditingHelpers(): null {
-  const { scene } = useThree()
+  const { scene, invalidate } = useThree()
   const hiddenRef = React.useRef(new Set<THREE.Object3D>())
 
   // 默认优先级（0）：在主渲染（SelectionOutline，优先级 1）与画中画（2）之前跑
@@ -28,8 +28,9 @@ export function HideEditingHelpers(): null {
     return () => {
       for (const object of hidden) object.visible = true
       hidden.clear()
+      invalidate()
     }
-  }, [])
+  }, [invalidate])
 
   return null
 }

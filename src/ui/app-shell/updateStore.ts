@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import { declareStoreLifetime } from '../../workbench/project/storeLifetime'
 import { isDialogPhase } from './updateDialogView'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import {
   reduceUpdaterState,
   UPDATER_INITIAL_STATE,
@@ -115,8 +116,9 @@ export async function requestInstall(update: { install: () => Promise<{ ok: bool
   try {
     const result = await update.install()
     if (!result.ok && result.reason === 'busy') useUpdateStore.setState({ installBlocked: true })
-  } catch {
+  } catch (error) {
     // 通信失败：什么都没装，界面保持原样，用户可以再点。
+    logRendererWarn('update-install-failed', undefined, error)
   }
 }
 

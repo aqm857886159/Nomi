@@ -1,3 +1,4 @@
+import { EXPIRES_AT_SUFFIX } from './community-qr.mjs'
 import { resolveDownloadRequest, selectDownload } from './downloads.mjs'
 
 export function localeBootstrapJs() {
@@ -69,6 +70,18 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
     dialog.showModal()
     document.body.classList.add('modal-open')
   }))
+
+  // 群码到期当天 00:00（北京时间）自动换成只剩维护者码卡；构建时已过期的页面本来就是这个状态（同一个 data-expired 标记）。
+  const qrRow = document.querySelector('[data-community-qr]')
+  const qrExpires = qrRow?.querySelector('[data-group-qr]')?.dataset.expires
+  if (qrRow && qrExpires) {
+    const expireAt = Date.parse(qrExpires + ${JSON.stringify(EXPIRES_AT_SUFFIX)})
+    const lapseIfDue = () => { if (Date.now() >= expireAt) qrRow.dataset.expired = 'true' }
+    lapseIfDue()
+    // 页面开着跨过到期点也要换；setTimeout 上限约 24.8 天，超出就不排（下次打开页面会再算）。
+    const wait = expireAt - Date.now()
+    if (wait > 0 && wait < 2 ** 31 - 1) setTimeout(lapseIfDue, wait)
+  }
 
   // 首页 03 段可交互画布演示：点选或拖动节点看提示词、切换模型、实时算每镜约价胶囊，点生成引导在 Nomi 中打开。
   const demoCanvas = document.querySelector('[data-demo-canvas]')

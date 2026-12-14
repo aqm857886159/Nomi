@@ -17,6 +17,7 @@ import { NodeStreamableHTTPServerTransport, localhostHostValidation, localhostOr
 import { DEFAULT_MAX_REQUEST_BODY_SIZE, isInitializeRequest, type JSONRPCMessage } from '@modelcontextprotocol/server'
 
 import { createMcpConnectionContext, McpConnectionAuthenticationError, type McpConnectionContext } from './mcpConnectionContext'
+import { ignoreExpectedError } from '../shared/expectedError'
 import { MCP_HTTP_CLIENT_HEADER, MCP_HTTP_CLIENT_PROOF_HEADER, MCP_HTTP_PATH, MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { createLoopbackGenerationConfirmation, callMcpLoopbackRpc } from './mcpLoopbackRpcCall'
 import { createNomiMcpServer, MCP_REQUEST_SIGNAL, mcpUnauthenticatedResponse, SUPPORTED_PROTOCOL_VERSIONS, type McpInvokeOptions, type NomiMcpServer } from './mcpProtocol'
@@ -93,18 +94,25 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
   const validateHost = localhostHostValidation()
   const validateOrigin = localhostOriginValidation()
 
-  async function evictIfFull(): Promise<void> {
+  async function evictIfFull(): Promise<boolean> {
     while (sessions.size >= maxSessions) {
-      // 先挤「测试连接」的探针（它们不是干活的会话），探针没了才轮到真实会话里最久没动静的那条。
-      const oldest = [...sessions.entries()].sort((a, b) => Number(b[1].probe) - Number(a[1].probe) || a[1].lastSeen - b[1].lastSeen)[0]
-      if (!oldest) return
+      // 先挤「测试连接」的探针，再轮到真实空闲会话里最久没动静的那条；绝不掐断仍在途的工具调用。
+      const evictable = [...sessions.entries()]
+        .filter(([, entry]) => entry.nomi.inFlightCount() === 0)
+        .sort((a, b) => Number(b[1].probe) - Number(a[1].probe) || a[1].lastSeen - b[1].lastSeen)
+      const oldest = evictable[0]
+      if (!oldest) return false
       sessions.delete(oldest[0])
-      await oldest[1].nomi.close().catch(() => {})
+      await oldest[1].nomi.close().catch((error) => ignoreExpectedError('mcp-http-evicted-session-close-best-effort', error))
     }
+    return true
   }
 
   async function openSession(client: string, proof: string, req: http.IncomingMessage, res: http.ServerResponse, body: unknown): Promise<void> {
-    await evictIfFull()
+    if (!(await evictIfFull())) {
+      sendJson(res, 503, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Too many active MCP sessions; retry after an in-flight call finishes' } })
+      return
+    }
     const connection = createMcpConnectionContext({ client, proof })
     const nomi = options.sessionFor({ connection, proof })
     let sessionId: string | undefined
@@ -120,9 +128,13 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
     })
     // 会话关了（宿主发 DELETE、被挤掉、整个服务停）：SDK 中止这条会话上全部在途调用，这里只把账本里那条摘掉。
     nomi.onClose(() => { if (sessionId) sessions.delete(sessionId) })
-    await nomi.connect(transport)
-    if (!probe) options.onClientConnected?.(client, typeof reportedName === 'string' ? reportedName : undefined)
-    await transport.handleRequest(req, res, body)
+    try {
+      await nomi.connect(transport)
+      if (!probe) options.onClientConnected?.(client, typeof reportedName === 'string' ? reportedName : undefined)
+      await transport.handleRequest(req, res, body)
+    } finally {
+      if (!sessionId) await nomi.close().catch(() => undefined)
+    }
   }
 
   async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
@@ -187,7 +199,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
         close: async () => {
           const open = [...sessions.values()]
           sessions.clear()
-          await Promise.all(open.map((session) => session.nomi.close().catch(() => {})))
+          await Promise.all(open.map((session) => session.nomi.close().catch((error) => ignoreExpectedError('mcp-http-server-close-session-best-effort', error))))
           await new Promise<void>((done) => {
             server.close(() => done())
             server.closeAllConnections()

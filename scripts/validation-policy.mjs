@@ -26,6 +26,7 @@ const FULL_POLICY = Object.freeze({
   desktop: true,
   journeys: true,
   spendWalks: true,
+  disclosureWalks: true,
   canvas: 'full',
   performance: true,
   package: true,
@@ -41,6 +42,7 @@ const VALIDATION_INFRASTRUCTURE_POLICY = Object.freeze({
   desktop: true,
   journeys: true,
   spendWalks: false,
+  disclosureWalks: false,
   canvas: 'full',
   performance: false,
   package: false,
@@ -64,11 +66,15 @@ const VALIDATION_INFRASTRUCTURE_PATTERNS = [
 ]
 
 // 纯文档判据（docs_only）的唯一 owner。docs/ 与 marketing/ 是整棵子树；根目录另有三族
-// 只给人和 Agent 看、不进产物也不被任何运行时读取的文件：README*（含 README.zh-CN.md）、
-// 以及根目录的 AGENTS.md / CLAUDE.md。后两个此前不在名单里，于是「只改一份 Agent 说明」
-// 的 PR 被判成 isolated_change 而不是 docs_only，两格核心冒烟在纯文档 diff 上照跑
-// （2026-09-22 #843 实测）。**只认根目录**：src/**/CLAUDE.md 那二十来份贴着代码住，
-// 继续走 fail-safe 的常规判定，不在本条放宽范围内。
+// 不进桌面端打包产物、也不需要起 Electron 核心冒烟的文件：README*（含 README.zh-CN.md）、
+// 以及根目录的 AGENTS.md / CLAUDE.md。注意：它们仍会被多条单测直接读取以核对公开口径与契约
+//（如 nomiMcpProductionRuns.test.ts 读 README.md / docs/guide/capability-core-cli-mcp.md /
+// docs/integrate-with-your-agent.md、telemetryClaims.test.ts 读 README*.md、
+// gen-agents-md.node-test.mjs 读 CLAUDE.md），因此 docs_only 仍保留 unit: 'focused'，
+// 由 scripts/test-focused.mjs 按字面仓库相对路径选中读这些文档的单测。
+// 后两个此前不在名单里，于是「只改一份 Agent 说明」的 PR 被判成 isolated_change 而不是 docs_only，
+// 两格核心冒烟在纯文档 diff 上照跑（2026-09-22 #843 实测）。**只认根目录**：src/**/CLAUDE.md
+// 那二十来份贴着代码住，继续走 fail-safe 的常规判定，不在本条放宽范围内。
 // 根目录其余 .md（CHANGELOG / CLA / Design / CODEX-REPORT / MARKET-RESEARCH）性质相同但
 // 本次不放宽——漏判只是多跑一遍冒烟（安全方向），加进来才需要逐个论证没有门岗挂着它们。
 const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUDE\.md$)/
@@ -135,13 +141,21 @@ if (!SPEND_EVIDENCE?.walks?.length) throw new Error('test-routing.json must defi
 export const SPEND_WALKS = Object.freeze(SPEND_EVIDENCE.walks.map((walk) => Object.freeze({ ...walk })))
 export const SPEND_WALK_FILES = Object.freeze(SPEND_WALKS.map((walk) => walk.path))
 export const SPEND_BLOCKING_WALKS = Object.freeze(SPEND_WALKS.filter((walk) => walk.blocking))
-const SPEND_PATH_RULES = Object.freeze(ROUTING.pathRules.filter((rule) => rule.category === 'spend').map((rule) => ({
-  pattern: new RegExp(rule.pattern, 'i'),
-  scope: rule.scope ? new RegExp(rule.scope, 'i') : null,
-})))
+function walkSourceMatcher(category) {
+  const rules = ROUTING.pathRules.filter((rule) => rule.category === category).map((rule) => ({
+    pattern: new RegExp(rule.pattern, 'i'),
+    scope: rule.scope ? new RegExp(rule.scope, 'i') : null,
+  }))
+  return (path) => rules.some(({ pattern, scope }) => (!scope || scope.test(path)) && pattern.test(path))
+}
+const matchesSpend = walkSourceMatcher('spend')
+const matchesDisclosure = walkSourceMatcher('disclosure')
+const disclosure = ROUTING.categories.disclosure.evidence.find((entry) => entry.id === 'disclosure-walks')
+const disclosurePaths = disclosure.walks.filter((walk) => walk.blocking).map((walk) => walk.path)
+if (!disclosurePaths.length) throw new Error('test-routing.json must define blocking disclosure-walks')
+
 export function isSpendSourcePath(path) {
-  const normalized = normalizePath(path)
-  return SPEND_PATH_RULES.some(({ pattern, scope }) => (!scope || scope.test(normalized)) && pattern.test(normalized))
+  return matchesSpend(normalizePath(path))
 }
 export const SPEND_WALK_PATHS = new Set(SPEND_WALK_FILES)
 
@@ -156,6 +170,35 @@ const VISUAL_PATTERNS = [
   /^tests\/ux\/design-lab\//,
   /^scripts\/(?:check-design-lab|design-lab-accept)\.mjs$/,
 ]
+
+// 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。
+export const SITE_REBUILD_PATTERNS = Object.freeze([
+  /^marketing(?:-docs)?\//,
+  /^scripts\/(?:site|marketing|covers|seo)\//,
+  /^scripts\/(?:build-marketing-(?:docs|site|sitemap)|check-site[^/]*)(?:\.|$)/,
+  /^skills\//,
+  /^docs\/release-notes\//,
+  /^electron\/(?:catalog|promptLibrary)\//,
+  /^electron\/agentLane\/laneSkillCatalog\.mts$/,
+  /^electron\/shared\/modelArchetypes\//,
+  /^src\/config\/model(?:Identity|OptionMappers)\.ts$/,
+  /^public\//,
+  /^worker\//,
+  /^(?:wrangler\.json|package\.json|pnpm-lock\.yaml)$/,
+  /^\.github\/workflows\/(?:site-data-sync|quality-gate)\.yml$/,
+  /^scripts\/validation-policy(?:\.|$)/,
+])
+
+export function shouldRunSiteDeployRebuild(changedFiles, options = {}) {
+  const files = normalizeEntries(changedFiles)
+  const eventName = options.eventName || 'pull_request'
+  const requestedMode = options.requestedMode || ''
+  if (requestedMode === 'full' || eventName === 'workflow_dispatch' || files.length === 0) return true
+  if (files.some(({ path }) => matchesAny(path, SITE_REBUILD_PATTERNS))) return true
+  const policy = classifyValidationPolicy(files, options)
+  if (policy.failClosed && !files.every(({ path }) => matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS))) return true
+  return false
+}
 
 const DESKTOP_PATTERNS = [/^src\/desktop\/bridge\.(?:ts|tsx|js|jsx)$/]
 
@@ -309,6 +352,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
         desktop: false,
         journeys: false,
         spendWalks: false,
+        disclosureWalks: false,
         canvas: 'none',
         performance: false,
         package: false,
@@ -341,6 +385,11 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       policy.unit = 'full'
       policy.journeys = true
       policy.reasons.push(`journey:${path}`)
+    }
+    if (matchesDisclosure(path) || disclosurePaths.includes(path)) {
+      policy.desktop = true
+      policy.disclosureWalks = true
+      policy.reasons.push(`disclosure:${path}`)
     }
     if (isSpendSourcePath(path) || SPEND_WALK_PATHS.has(path)) {
       policy.unit = 'full'
@@ -384,6 +433,7 @@ export const VALIDATION_POLICY_OUTPUTS = Object.freeze([
   'desktop',
   'journeys',
   'spendWalks',
+  'disclosureWalks',
   'canvas',
   'performance',
   'package',
@@ -394,6 +444,7 @@ export const VALIDATION_POLICY_OUTPUTS = Object.freeze([
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const mode = process.argv[2] || 'all'
+  if (mode === '--print-disclosure-walks') process.stdout.write(disclosurePaths.join('\n') + '\n')
   const walks = mode === '--print-spend-walks' ? (process.argv[3] === 'blocking' ? SPEND_BLOCKING_WALKS : SPEND_WALKS) : []
   if (mode === '--print-spend-walks') process.stdout.write(walks.map((walk) => walk.path).join('\n') + (walks.length ? '\n' : ''))
 }

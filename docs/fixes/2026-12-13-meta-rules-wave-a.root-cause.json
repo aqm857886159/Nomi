@@ -1,0 +1,239 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-meta-rules-wave-a",
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-12",
+  "recurrence_of": null,
+  "problem_type": "静态文件行数基线冲突与静默空 catch 掩盖异步/设置/IPC 失败",
+  "symptom": "并行 PR 同时修改或瘦身大文件时反复在共享静态清单 scripts/file-size-baseline.json 发生合并冲突，且静态表容易遗漏或过时；同时 119 处异步 await try/catch、Promise .catch(() => {}) 与设置/配置/遥测目录的空 catch 静默吞错，导致排障与验收失去错误信号；此外逃逸账本残留 14 条早已合入并通过回归测试的幽灵未结项，扭曲未闭环债务分母。",
+  "direct_cause": "scripts/check-file-sizes.mjs 依赖仓内手工维护的 JSON 基线文件记录存量超限行数而非直接以 git merge-base 源码实时核算；eslint.config.mjs 将 no-empty 仅设为 warn 且未用 AST 选择器禁止带注释的异步/Promise/设置目录空 catch；历史 PR 合入后未同步把验证通过的逃逸账本条目结转为 fixed。",
+  "class_root": "门岗状态被外置成多线共享的静态配置文件（导致冲突与漂移），且容错清理与真实失败在语法层面同形为空 catch 块，缺少静态边界迫使每条异步/关键配置捕获显式区分「告警观测」与「预期忽略」。",
+  "migration": "删除共享基线 scripts/file-size-baseline.json 与旧单测 scripts/check-file-sizes.test.mjs，改为基于 git merge-base（main 上回退 HEAD~1）且支持 --find-renames 的零文件棘轮；升级 ESLint 规则并在全仓 src/ 与 electron/ 清零全部 119 处命中点（新增零条 eslint-suppressions.json）；逐条实跑验证后将 14 条已修幽灵逃逸账本结为 fixed。",
+  "affected_population": [
+    "所有并行提交 PR、拆分或瘦身大文件的开发者与协作 Agent（消除 file-size-baseline.json 合并冲突）",
+    "遇到异步 IPC、模型目录加载、设置写入或遥测回传失败的创作者与排障人员（不再静默吞错）",
+    "依据逃逸账本评估发版前质量与未修缺陷积压的维护者"
+  ],
+  "scope_paths": [
+    "scripts/check-file-sizes.mjs",
+    "scripts/lib/gitPaths.mjs",
+    "eslint.config.mjs",
+    "electron/shared/expectedError.ts",
+    "electron/assets/assetEvents.ts",
+    "electron/assets/localAssetFile.ts",
+    "electron/assets/scratchCleanup.ts",
+    "electron/capabilityCore/runOwnedGenerationGateAuthority.ts",
+    "electron/catalog/processOperation.ts",
+    "electron/productionRun/submissionIntent.ts",
+    "electron/settings/projectLocationIpc.ts",
+    "electron/vendor/boundedResponse.ts",
+    "electron/vendor/cost.ts",
+    "electron/workspace/workspaceRegistry.ts",
+    "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+    "src/workbench/generationCanvas/runner/runProjectDelivery.ts"
+  ],
+  "entry_points": [
+    "pnpm run check:filesize / pre-push-contracts / CI 门岗调用 scripts/check-file-sizes.mjs 核算相对 merge-base 的行数变化",
+    "pnpm run lint:changed / pnpm run lint:ci 依据 eslint.config.mjs 对生产 src/ 与 electron/ 校验 no-empty 与 silent-empty-catch AST 选择器",
+    "主进程与渲染层高风险模块（资产、目录、提交意图、设置、工作区、供应商响应、画布运行器）在捕获异常时统一经由 logWarn / logRendererWarn / ignoreExpectedError 显式落账"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://git-scm.com/docs/git-merge-base",
+      "checked_at": "2026-12-13",
+      "purpose": "核对 git merge-base 在分叉分支与单父提交上的行为及用于零文件棘轮基线计算"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://eslint.org/docs/latest/rules/no-restricted-syntax",
+      "checked_at": "2026-12-13",
+      "purpose": "核对 ESLint no-restricted-syntax ESQuery AST 选择器语法以精确拦截异步与关键目录的空 catch"
+    }
+  ],
+  "invariants": [
+    "相对 git merge-base（clean main 上回退 HEAD~1），任意已有超限（>800 行）生产/脚本文件严禁净增行数，新增超限文件直接失败，瘦身后合入 main 自动锁紧上限且无任何仓内基线 JSON 文件。",
+    "重命名（--find-renames）继承旧路径基准行数，不误伤无害改名，但改名同时膨胀或通过复制（cp）克隆超限文件必须阻断。",
+    "所有生产 src/ 与 electron/ 文件在 ESLint 下禁止无注释空块（no-empty: error）、禁止含 await 的 try/catch 空捕获、禁止 Promise .catch(() => {}) 空回调，且 settings/config/ai-v4/telemetry 目录禁止一切空 CatchClause，同时 eslint-suppressions.json 零增长。",
+    "逃逸账本仅对在 origin/main 上直接核实提交、根因合同与实跑全绿类级测试的 14 条幽灵记录结为 fixed，未实证条目保持原状。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/check-file-sizes.mjs",
+    "tests": [
+      "scripts/check-file-sizes.node-test.mjs",
+      "scripts/gate-slimming.node-test.mjs",
+      "scripts/lib/gitPaths.node-test.mjs"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "scripts/check-file-sizes.mjs",
+      "symbol": "checkFileSizes"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/expectedError.ts",
+      "symbol": "ignoreExpectedError"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/assetEvents.ts",
+      "symbol": "ignoreExpectedError"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/localAssetFile.ts",
+      "symbol": "logWarn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/scratchCleanup.ts",
+      "symbol": "logWarn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/runOwnedGenerationGateAuthority.ts",
+      "symbol": "ignoreExpectedError"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/processOperation.ts",
+      "symbol": "logWarn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "logWarn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/settings/projectLocationIpc.ts",
+      "symbol": "logWarn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/vendor/boundedResponse.ts",
+      "symbol": "ignoreExpectedError"
+    },
+    {
+      "kind": "write",
+      "path": "electron/vendor/cost.ts",
+      "symbol": "ignoreExpectedError"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "logWarn"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "logRendererWarn"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "logRendererWarn"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "logRendererWarn"
+    }
+  ],
+  "door_reduction": {
+    "before": 16,
+    "after": 15,
+    "why_not": "删除共享静态基线 scripts/file-size-baseline.json 后文件行数棘轮入口从 2 扇（脚本+共享 JSON）减为 1 扇；其余 13 个高风险生产模块各自位于独立业务边界，全部收口到 logWarn / logRendererWarn / ignoreExpectedError 三条显式捕获出口。"
+  },
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "PR #1715/+1002、#1740/+1、#1745 并行瘦身冲突与多起静默空 catch 吞错事故属于跨模块反复出现的工程治理类根因，必须通过删除共享基线与静态 AST 门岗永久消除。",
+    "same_class_scan": [
+      "全仓扫描 scripts/file-size-baseline.json 引用：更新 package.json、docs/engineering/commands.md、docs/engineering/concept-owners/delivery.file-size-gate.json 与 scripts/gate-slimming.node-test.mjs，同提交删除静态基线与旧测试",
+      "全仓 AST 扫描生产 src/ 与 electron/ 的全部空 catch 与空 Promise .catch(() => {})：定位并清零全部 119 处命中（88 个生产文件），剩余违规 0 处且 eslint-suppressions.json 零新增",
+      "逐条审计逃逸账本全部 52 条非 fixed 记录，核验提交 SHA、根因合同与实跑测试后仅结账 14 条已证实幽灵项"
+    ]
+  },
+  "generality_proof": "文件行数棘轮直接对任意 git diff（含新增、修改、重命名与复制）动态读取 merge-base 源码行数，无需人工登记任何文件名即可拦截一切大文件膨胀；ESLint AST 规则作用于全部生产 src/ 与 electron/（及严格目录），任何新增的异步空 catch 或 Promise 空 .catch 在 lint:changed 与 CI 阶段均会自动阻断。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/check-file-sizes.mjs",
+      "symbol": "checkFileSizes",
+      "responsibility": "以 git merge-base 源码实时核算 src/、electron/、scripts/ 文件行数棘轮，阻止超限文件膨胀或新建超限文件"
+    },
+    {
+      "path": "eslint.config.mjs",
+      "symbol": "SILENT_EMPTY_CATCH_ASYNC_SELECTORS",
+      "responsibility": "通过 ESLint no-empty 与 AST no-restricted-syntax 在生产代码中禁止静默吞错"
+    },
+    {
+      "path": "electron/shared/expectedError.ts",
+      "symbol": "ignoreExpectedError",
+      "responsibility": "为纯 Node 入口、流取消与预期清理控制流提供带原因标签的显式无操作边界，与真实失败日志严格区分"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/check-file-sizes.mjs",
+      "entry_point": "checkFileSizes (PR branch merge-base & clean main HEAD~1)",
+      "disposition": "enforced",
+      "evidence": "scripts/check-file-sizes.node-test.mjs 11 条正反历史回放全绿（#1715 +1002、#1740 +1、#1745 并行零冲突、改名与复制反例）"
+    },
+    {
+      "path": "eslint.config.mjs",
+      "entry_point": "SILENT_EMPTY_CATCH_ASYNC_SELECTORS & SILENT_EMPTY_CATCH_STRICT_SELECTORS",
+      "disposition": "enforced",
+      "evidence": "scripts/gate-slimming.node-test.mjs 9/9 含选择器变异与正反例全绿，全仓 src/ 与 electron/ 实扫违规 0 处"
+    },
+    {
+      "path": "electron/shared/expectedError.ts",
+      "entry_point": "ignoreExpectedError (pure-Node / Web Worker / stream cancel paths)",
+      "disposition": "enforced",
+      "evidence": "test:mcp-legacy-entry 与 77 份关联 Vitest（790 条）全部通过，未向纯 Node/Worker 路径引入 electron 依赖"
+    }
+  ],
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "scripts/check-file-sizes.mjs",
+    "invariant": "仓内不再存在可冲突可漂移的静态文件行数基线 JSON，且生产代码无法引入静默异步/Promise/设置目录空 catch。",
+    "failure_mode": "任意超限文件增长、新建超限文件、复制超限文件，或生产代码中新增被禁空 catch，都会在本地门岗与 CI 中立即失败退出非零。",
+    "exception_policy": "none",
+    "strategy": "同提交删除 scripts/file-size-baseline.json 改为 git merge-base 实时源码棘轮，并在 eslint.config.mjs 以可变异测试的 AST 选择器静态阻断静默空 catch，同时通过 electron/shared/expectedError.ts 区分合法清理与告警日志。",
+    "artifacts": [
+      "scripts/check-file-sizes.mjs",
+      "eslint.config.mjs",
+      "electron/shared/expectedError.ts"
+    ]
+  },
+  "regression_tests": [
+    "scripts/check-file-sizes.node-test.mjs",
+    "scripts/gate-slimming.node-test.mjs",
+    "scripts/lib/gitPaths.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/check-file-sizes.node-test.mjs",
+    "scripts/gate-slimming.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/file-size-baseline.json",
+      "scripts/check-file-sizes.test.mjs"
+    ],
+    "rationale": "静态共享基线 JSON 与对应旧测试已由 git merge-base 零文件棘轮与 scripts/check-file-sizes.node-test.mjs 完整替代并在同提交删除，彻底消除多线合并冲突。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "本次仅使用现有 Node、Git 与仓库已安装的 ESLint 能力，未新增或锁定外部依赖。",
+    "exit_criteria": []
+  },
+  "residual_risks": [
+    "非严格目录（非 settings/config/ai-v4/telemetry）中带注释的同步空 catch（如 releasePointerCapture、DOM 焦点、JSON.parse / new URL 降级）仍保留 237 处，留待后续按目录分批收紧以避免单 PR 触及 SpendConfirmDialog 等花钱面。",
+    "逃逸账本剩余 38 条非 fixed 记录（29 candidate + 9 reviewed）尚缺已验证合入修复或类级回归证明，必须按各自对应修复 PR 逐条实证后再结账，禁止批量关闭。"
+  ]
+}

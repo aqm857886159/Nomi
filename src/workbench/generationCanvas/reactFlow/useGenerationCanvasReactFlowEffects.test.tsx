@@ -16,7 +16,7 @@ vi.mock('@xyflow/react', async (importOriginal) => {
   return {
     ...actual,
     useReactFlow: () => ({ getNodesBounds: () => ({ x: 0, y: 0, width: 400, height: 300 }), getNodes: () => [], getViewport: () => ({ x: 0, y: 0, zoom: 3 }), setViewport: vi.fn() }),
-    useStoreApi: () => ({ getState: () => ({ nodeLookup: new Map() }) }),
+    useReactFlowStoreApi: () => ({ nodesStore: { getState: () => ({ nodeLookup: new Map() }) } }),
   }
 })
 

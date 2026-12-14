@@ -1,0 +1,177 @@
+{
+  "slug": "gpt-image-2",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/freestylefly/awesome-gpt-image-2",
+    "count": 530,
+    "license": "MIT",
+    "name": "freestylefly/awesome-gpt-image-2"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "GPT Image 2",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "GPT Image 2 实测",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"GPT Image 2\" showcase OR demo OR review",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome gpt-image",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1Tko6BKEFD",
+      "author": "若叶祥祥子",
+      "authorIsMaker": false,
+      "readBack": "【GPT image2+seedance2】十种艺术风格的祥子，哪款是你喜欢的",
+      "usesModelEvidence": "【GPT image2+seedance2】十种艺术风格的祥子，哪款是你喜欢的",
+      "publishedAt": "2026-04-27",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 418361,
+        "likes": 44736
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1hQdHBpEZi",
+      "author": "Xuan_酱",
+      "authorIsMaker": false,
+      "readBack": "超越Banana2！生图新王gpt-Image-2玩法大全...",
+      "usesModelEvidence": "超越Banana2！生图新王gpt-Image-2玩法大全",
+      "publishedAt": "2026-04-18",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 410710,
+        "likes": 11799
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=sWkGomJ3TLI",
+      "author": "OpenAI",
+      "authorIsMaker": true,
+      "readBack": "Introducing ChatGPT Images 2.0",
+      "usesModelEvidence": "Introducing ChatGPT Images 2.0",
+      "publishedAt": "2026-04-21",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 303112,
+        "likes": null
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1pHoWB1EQA",
+      "author": "阳子YoungZi",
+      "authorIsMaker": false,
+      "readBack": "新出的GPT Image2实测，平面设计要完？",
+      "usesModelEvidence": "新出的GPT Image2实测，平面设计要完？",
+      "publishedAt": "2026-04-22",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 250240,
+        "likes": 7848
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1chRLBSEY1",
+      "author": "秋芝2046",
+      "authorIsMaker": false,
+      "readBack": "GPT image 2 实用玩法合集分享～【秋芝的AI开箱】",
+      "usesModelEvidence": "GPT image 2 实用玩法合集分享～",
+      "publishedAt": "2026-05-02",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 188545,
+        "likes": 6277
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1nNosBLENm",
+      "author": "AimerSo",
+      "authorIsMaker": false,
+      "readBack": "实测GPT-Image-2，有图为证时代彻底终结",
+      "usesModelEvidence": "实测GPT-Image-2，有图为证时代彻底终结",
+      "publishedAt": "2026-04-22",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 181567,
+        "likes": 2389
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1PJoxBREE4",
+      "author": "路边墨缇斯",
+      "authorIsMaker": false,
+      "readBack": "爆了？GPT-Image2海报生成能力实测",
+      "usesModelEvidence": "爆了？GPT-Image2海报生成能力实测",
+      "publishedAt": "2026-04-22",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 135526,
+        "likes": 7362
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=G_jLtJCIEb8",
+      "author": "AI Samson",
+      "authorIsMaker": false,
+      "readBack": "DESIGNERS ARE DONE... GPT Images 2 Can Now Do This (Full Breakdown)",
+      "usesModelEvidence": "GPT Images 2 Can Now Do This",
+      "publishedAt": "2026-05-01",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 50893,
+        "likes": 1933
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=cUjQdggVzfc",
+      "author": "Joseph Martin",
+      "authorIsMaker": false,
+      "readBack": "Everyone's Lying to You About GPT-Image 2.0 | REAL Test",
+      "usesModelEvidence": "Everyone's Lying to You About GPT-Image 2.0 | REAL Test",
+      "publishedAt": "2026-04-28",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 14533,
+        "likes": 521
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/Strength04_X/status/2093726038400585925",
+      "author": "M-studioAi (@Strength04_X)",
+      "authorIsMaker": false,
+      "readBack": "GPT image 2 Prompt - Create a single vertical anime animation development board for an original high-energy action short film titled \"Underground Train Yard Clash.\" The final output must be ONE combined image only, clearly divided into 2 sections: TOP SECTION: Character design…",
+      "publishedAt": "2026-08-29",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in freestylefly/awesome-gpt-image-2 (gpt-image-2 showcase): GPT image 2 Prompt - Create a single vertical anime animation development board for an original high-energy action short",
+      "via": {
+        "name": "freestylefly/awesome-gpt-image-2",
+        "url": "https://github.com/freestylefly/awesome-gpt-image-2"
+      }
+    }
+  ]
+}

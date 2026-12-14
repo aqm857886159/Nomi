@@ -4,7 +4,10 @@ import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJ
 import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
 import { createMcpProtocol } from './mcpProtocol'
 import { productionRunToolDescriptors } from '../shared/agentCapabilities/productionRunDescriptors'
-import { timelineEditPlanModelSchema } from '../shared/agentCapabilities/timelineRead'
+import { createTimelineLaneTools } from '../agentLane/laneTimelineTools'
+import { createLaneTools } from '../agentLane/laneTools.mjs'
+import { MCP_CAPABILITY_RESOLVER } from './mcpCapabilityProjection'
+import { PREVIEW_MAX_BASE64, timelineEditPlanModelSchema } from '../shared/agentCapabilities/timelineRead'
 import { McpConnectionAuthenticationError } from './mcpConnectionContext'
 
 const lane = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG]
@@ -15,7 +18,7 @@ describe('B6 external MCP parity', () => {
     // 内部面是 `edit_timeline(revision, …)`；对外 `plan` 与它同源于契约上的 `timelineEditPlanModelSchema`。
     expect(lane.find(tool => tool.name === 'edit_timeline')).toBeDefined()
     const { $schema: _dialect, ...expected } = toPublishedJsonSchema(timelineEditPlanModelSchema)
-    expect(actual.properties.plan).toEqual(expected)
+    expect(actual.properties.plan).toEqual({ ...expected, description: '[for preview, apply] Required.' })
   })
 
   it('retains production semantic field types and bounds inside the external envelope', () => {
@@ -46,4 +49,52 @@ describe('B6 external MCP parity', () => {
       } finally { protocol.dispose() }
     },
   )
+})
+
+describe('timeline composite read', () => {
+  const tool = MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_read')!
+  const lease = { leaseHandle: 'test-lease' }
+  const metadata = { operation: 'preview_timeline', projectId: 'p', frame: 0, revision: 'abc',
+    aspectRatio: '16:9', width: 768, height: 432 }
+  const image = { type: 'image', mimeType: 'image/jpeg', data: '/9j/2Q==' }
+
+  it('preserves legacy whole and range calls and selects preview only with frame', () => {
+    expect(tool.runtimeInputSchema.required).toEqual(['leaseHandle'])
+    expect(tool.build(lease)).toEqual({ ...lease, operation: 'read_timeline' })
+    const range = { ...lease, startFrame: 0, endFrame: 2 }
+    expect(tool.build(range)).toEqual({ ...range, operation: 'inspect_timeline_range' })
+    expect(tool.build({ ...lease, frame: 0 })).toEqual({ ...lease, operation: 'preview_timeline', frame: 0 })
+    expect(() => tool.build({ ...range, frame: 1 })).toThrow()
+    expect(() => tool.build({ ...lease, frame: -1 })).toThrow()
+    expect(() => tool.build({ ...lease, frame: [1, 2] })).toThrow()
+  })
+
+  it.each(['supported', 'unknown'] as const)('delivers the same native image and metadata in both profiles (%s)', async support => {
+    const result = { ...metadata, image }
+    const external = tool.presentResult(result)
+    const read = vi.fn(async () => result)
+    const preview = createLaneTools(createTimelineLaneTools({ read, imageInput: () => support }))
+      .find(t => t.name === 'preview_timeline')!
+    expect(preview.replay).toBe('safe')
+    const internal = await preview.execute('read', { frame: 0 }, new AbortController().signal)
+    for (const content of [internal.content, external.content]) {
+      expect(content).toEqual([{ type: 'text', text: expect.any(String) }, image])
+      expect(content[0].type === 'text' && JSON.parse(content[0].text)).toEqual(metadata)
+    }
+    expect(internal.details).toEqual(metadata)
+    expect(external.structuredContent).toEqual(metadata)
+    expect(read).toHaveBeenCalledWith({ operation: 'preview_timeline', frame: 0 }, expect.anything())
+  })
+
+  it('rejects explicitly unsupported vision before dispatch and rejects unbounded or malformed output', async () => {
+    const read = vi.fn()
+    const preview = createLaneTools(createTimelineLaneTools({ read, imageInput: () => 'unsupported' }))
+      .find(t => t.name === 'preview_timeline')!
+    await expect(preview.execute('read', { frame: 0 }, new AbortController().signal)).rejects.toThrow(/cannot receive images/)
+    expect(read).not.toHaveBeenCalled()
+    for (const data of ['fake', '/9j/' + 'A'.repeat(PREVIEW_MAX_BASE64)]) {
+      expect(() => tool.presentResult({ ...metadata, image: { ...image, data } })).toThrow('capability_output_invalid')
+    }
+    expect(() => tool.presentResult({ ...metadata, image, extra: image.data })).toThrow()
+  })
 })

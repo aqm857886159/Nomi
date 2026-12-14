@@ -14,7 +14,7 @@ import { screenshotSettled } from './_assert.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 
 const require = createRequire(import.meta.url)
-const FFMPEG = require('@ffmpeg-installer/ffmpeg').path
+const FFMPEG = require('ffmpeg-static')
 const FFPROBE = require('@ffprobe-installer/ffprobe').path
 const repoRoot = process.cwd()
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/audio-timeline')

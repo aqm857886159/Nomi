@@ -80,6 +80,45 @@
   "registered": [
     {
       "members": [
+        "capability_authority_invalid",
+        "capability_cancelled",
+        "capability_execution_failed",
+        "capability_input_invalid",
+        "capability_receipt_unresolved",
+        "capability_surface_unavailable",
+        "capability_target_stale",
+        "capability_timeout",
+        "capability_unsupported",
+        "clip_not_found",
+        "document_position_unavailable",
+        "generation_input_invalid",
+        "generation_provider_unavailable",
+        "generation_surface_unavailable",
+        "move_overlap",
+        "plan_id_conflict",
+        "project_scope_required",
+        "skill_invalid",
+        "stale_revision",
+        "surface_authority_denied",
+        "surface_port_stale",
+        "surface_port_suspended",
+        "surface_port_unavailable",
+        "text_clip_not_found",
+        "timeline_plan_invalid",
+        "tool_arguments_invalid",
+        "tool_execution_failed",
+        "tool_retry_stopped",
+        "tool_timed_out",
+        "undo_conflict",
+        "undo_stale_revision",
+        "undo_token_invalid",
+        "wrong_verb"
+      ],
+      "reason": "能力失败投影的闭合键集：PROJECTION_SPECS 用 `satisfies Record<CapabilityProjectedCode, …>` 逼每个码都必须有 modelMessage / nextAction / recoveryAction，漏一个码在 TS 编译期就红（源头无错）。它是「哪些码有投影」的唯一声明，渲染层文案表与 MCP 文案表都 `satisfies` 同一个联合；这些码本身分属传输 / 时间轴 / 文稿 / lane 各域的线上码，本联合不新增码，只声明投影覆盖面，所以不能复用任何单一域的 owner。",
+      "site": "electron/shared/agentCapabilities/capabilityErrorProjection.ts::type:CapabilityProjectedCode/type-union"
+    },
+    {
+      "members": [
         "appendNodeRun",
         "applyRunOutcome",
         "dismissNodeError",
@@ -261,12 +300,13 @@
     {
       "members": [
         "available",
+        "cancelled",
         "failed",
         "running",
         "succeeded",
         "unknown"
       ],
-      "reason": "NomiDraftState.status 是 MCP widget 聚合结果的合法 view model：running、succeeded、failed、available、unknown 描述外部宿主此刻应展示的面板结论，由 ProductionRun、artifact 或 generation result 经 buildNomiRunFromProjection/buildNomiDraftFromGenerate 映射，不是持久任务状态。",
+      "reason": "NomiDraftState.status 是 MCP widget 聚合结果的合法 view model：running、succeeded、cancelled、failed、available、unknown 描述外部宿主此刻应展示的面板结论，由 ProductionRun、artifact 或 generation result 经 buildNomiRunFromProjection/buildNomiDraftFromGenerate 映射，不是持久任务状态。",
       "site": "electron/capabilityCore/mcpAppWidget.ts::type:NomiDraftState/property:status/type-union"
     },
     {
@@ -309,7 +349,8 @@
         "capability_cancelled",
         "capability_execution_failed",
         "capability_input_invalid",
-        "capability_surface_unavailable"
+        "capability_surface_unavailable",
+        "skill_invalid"
       ],
       "reason": "技能写通道的公开面是**刻意窄**的白名单：五个码里 capability_surface_unavailable 是它自有的，其余四个是通用失败档；它不经手端口绑定，spread 传输层全集等于声称放行一批它永远收不到的 surface_port_* 码。",
       "site": "electron/capabilityCore/skillWriteTransportAdapters.ts::variable:PUBLIC_FAILURE_CODES/set"
@@ -379,18 +420,6 @@
       ],
       "reason": "UsageStatus 是 P0-1 来源取证的五态操作性枚举（代表「系统该怎么对待这份素材」，不是法律结论）：reference_only 浏览器/本地来源的诚实默认，rights_unknown connector 抓取平台内容的默认，requires_attribution CC BY 族等必须署名的来源，cleared 已核实可用（仅 Pixabay API 等明确授权来源才设），restricted 在当前用途下受限。与 M4 taint 系统对齐：usageStatus 是 content trust level 维度，M4 output projection 直接读取。projectAssetStore.ts 的 VALID_USAGE_STATUSES 运行时 Set 从此类型 derive，不另立成员列表。",
       "site": "electron/connectors/connectorDefinition.ts::type:UsageStatus/type-union"
-    },
-    {
-      "members": [
-        "active",
-        "demoted",
-        "expired",
-        "quarantined",
-        "shadow",
-        "superseded"
-      ],
-      "reason": "experienceStatusSchema 是经验候选的唯一生命周期词表：quarantined/shadow/active 表示证据闸门，demoted/expired/superseded 表示不可再用于提示词的终态；策略、投影和回放都必须从此 owner 派生，不能与 Agent turn 或任务状态混用。",
-      "site": "electron/experience/experienceTypes.ts::variable:experienceStatusSchema/z.enum"
     },
     {
       "members": [
@@ -1923,19 +1952,6 @@
     },
     {
       "members": [
-        "approval-requested",
-        "approval-responded",
-        "input-available",
-        "input-streaming",
-        "output-available",
-        "output-denied",
-        "output-error"
-      ],
-      "reason": "AI_ELEMENTS_TOOL_STATUSES 是 vendor 解剖报告对应的七态协议常量，作为 V4ToolStatus 的外部契约参照，不能由 Nomi 运行时任务词表替代。",
-      "site": "src/workbench/ai/v4/vendor/aiElementsContract.ts::variable:AI_ELEMENTS_TOOL_STATUSES/as-const"
-    },
-    {
-      "members": [
         "cancelled",
         "done",
         "error",
@@ -2316,6 +2332,17 @@
       ],
       "reason": "Storyboard design status is the persisted lifecycle of a draft-owned creative asset: draft is proposed, committed is placed on canvas, and stale needs synchronization after its source draft changes.",
       "site": "src/workbench/workbenchTypes.ts::variable:STORYBOARD_DESIGN_STATUSES/as-const"
+    },
+    {
+      "members": [
+        "complete",
+        "failed",
+        "no_audio",
+        "partial",
+        "untranscribed"
+      ],
+      "reason": "Canonical transcript honesty state machine shared by electron/video/understanding.ts, transcriptCache.ts, and transcript.read capability/MCP projections (docs/plan/2026-12-13-e-edit-slice2b-transcript.md): distinguishes silent media (no_audio), missing cache (untranscribed), untimed/truncated text (partial), failed ASR, and verified timed transcripts (complete).",
+      "site": "electron/shared/agentCapabilities/transcriptRead.ts::variable:transcriptStatusSchema/z.enum"
     }
   ],
   "debt": [

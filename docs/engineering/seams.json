@@ -44,7 +44,7 @@
     {
       "id": "window-shell-layout",
       "name": "窗口宽度 → 外壳形态 → 存档",
-      "owner": "窄窗阈值与运行时覆盖归 agentFormViewStore.ts + ShellAgentHost.tsx；三形态偏好与唯一派生归 agentFormStore.ts (shownForm)；停靠列宽与网格轨归 assistantWidthBounds.ts (assistantDockColumns)；剪辑排版求解归 panelLayout.ts (resolveEditingStageFrame) + editingPanelLayoutSlice.ts；顶栏让位与左栏存档归 topbarYield.ts + shellLayoutStore.ts；顶栏避让归 windowChrome.ts（44px 来自 shellGeometry.ts:6）；画布自适应/落点/底栏让位归 canvasFitBounds.ts + useSelectionComposerPan.ts + selectionComposerViewport.ts + focusViewportRecovery.ts + canvasVisibleArea.ts + workspaceBottomDocks.ts + CanvasToolbar.tsx + CanvasNavigationStack.tsx；N-4 待补：外壳安全区占用契约 + NomiSelect/浮层 Floating UI 边界 + Q-canvas-fit-label + Q-canvas-2#2 + UX-A5 + UX-B2。刻意排除 src/workbench/workbenchStore.ts（765 行根 store 含 40+ 无关领域字段，其 :371-373 setAssistantWidth 已转调已登记的 assistantWidthBounds 与 editingPanelLayoutSlice，纳入会误伤无关提交）",
+      "owner": "窄窗阈值与运行时覆盖归 agentFormViewStore.ts + ShellAgentHost.tsx；三形态偏好与唯一派生归 agentFormStore.ts (shownForm)；停靠列宽与网格轨归 assistantWidthBounds.ts (assistantDockColumns)；剪辑排版求解归 panelLayout.ts (resolveEditingStageFrame) + editingPanelLayoutSlice.ts；顶栏让位与左栏存档归 topbarYield.ts + shellLayoutStore.ts；顶栏避让归 windowChrome.ts（44px 来自 shellGeometry.ts:6）；画布自适应/落点/底栏让位归 canvasFitBounds.ts + useSelectionComposerPan.ts + selectionComposerViewport.ts + focusViewportRecovery.ts + canvasVisibleArea.ts + workspaceBottomDocks.ts + CanvasToolbar.tsx + CanvasNavigationStack.tsx；浮窗拖动：react-rnd 起拖靠 React onMouseDown，面板住 InPortal 下，浮窗必须 createPortal 进浮层位（两页同路，见 ShellAgentHost.floatDrag.dom.test.tsx）；N-4 待补：外壳安全区占用契约 + NomiSelect/浮层 Floating UI 边界 + Q-canvas-fit-label + Q-canvas-2#2 + UX-A5 + UX-B2。刻意排除 src/workbench/workbenchStore.ts（765 行根 store 含 40+ 无关领域字段，其 :371-373 setAssistantWidth 已转调已登记的 assistantWidthBounds 与 editingPanelLayoutSlice，纳入会误伤无关提交）",
       "map": "docs/engineering/direction-checks/2026-12-06-window-shell-layout.md",
       "checked": true,
       "prefixes": [
@@ -167,6 +167,19 @@
       "prefixes": [
         "electron/agentLane/laneThinkingStart",
         "electron/catalog/modelDeclaration"
+      ]
+    },
+    {
+      "id": "site-images-qr",
+      "name": "官网图片与社区二维码：码图 → 数据（过期日）→ 官网码卡 / README",
+      "owner": "scripts/marketing/community-qr.mjs（过期时刻、日期格式、图哈希）+ content.mjs 的 shared.groupQr / wechatId；码图只在 marketing/assets/community/",
+      "map": "docs/engineering/direction-checks/2026-12-14-site-images-and-qr.md",
+      "checked": true,
+      "prefixes": [
+        "marketing/assets/community/",
+        "scripts/marketing/community-qr",
+        "scripts/marketing/crop-community-qr",
+        "scripts/check-community-qr"
       ]
     }
   ]

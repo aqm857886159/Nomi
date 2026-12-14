@@ -209,9 +209,12 @@ export const SCAN_GUARD_COVERED_BY_GATE = Object.freeze({
 export const NOT_SOURCE_SCANS = Object.freeze({
   'tests/ux/design-lab/localRelative.test.mjs': '测同机比较工具：导入闭包的 readdirSync 只枚举工作树外快照缓存，不遍历仓库源码做全集断言',
   'scripts/eng-metrics.node-test.mjs': '测指标脚本：readContracts 喂的是测试自建的临时 docs/fixes 夹具（运行时实测没有遍历仓库目录）',
+  'scripts/build-marketing-site.node-test.mjs': '同 check-site-attribution：validateRetiredPageRedirects 纯函数单测（基线比对的测试在 scripts/site/check-retired-page-redirects.node-test.mjs），不对仓库源码做全集断言；站点整体检查是 CI_ONLY 的 check:site',
+  'scripts/site/check-retired-page-redirects.node-test.mjs': '测基线比对的纯判定与基线引用解析：喂测试自建的 sitemap / _redirects 文本与产物集合（导入闭包里的 readdirSync 只在构建主流程运行，测试不遍历仓库源码）；基线比对本身是 CI 里单独跑的 check-retired-page-redirects.mjs',
   'scripts/check-site-attribution.node-test.mjs': '测站点扫描函数：喂测试自建的夹具目录（运行时实测没有遍历仓库目录）；站点整体检查是 CI_ONLY 的 check:site',
   'scripts/check-site-descriptions.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
   'scripts/check-site-editorial.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
+  'scripts/check-site-external-links.node-test.mjs': '同 check-site-attribution：资料卡外链死链检查的本地环回服务器单测，不遍历仓库源码',
   'scripts/check-site-links.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
   'scripts/check-site-locales.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
   'scripts/check-site-pricing.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
@@ -233,6 +236,7 @@ export const NOT_SOURCE_SCANS = Object.freeze({
  *   · 按文件的名单里的测试若已被模块覆盖，也红（多余，删掉那一条）。
  */
 export const SCAN_MODULES = Object.freeze({
+  'tests/fixtures/skills/repoSkillTruth.ts': { roots: ['skills'], exts: '*', reason: '内置技能数量真源：只数 skills/ 下带 SKILL.md 的目录并读 frontmatter 的 kind，不遍历仓库源码' },
   'tests/world/oldUserData.mjs': { roots: ['tests/fixtures/old-user-data'], exts: '*', reason: '旧用户数据名册：只列旧数据夹具目录（tests/fixtures/old-user-data），不遍历仓库源码' },
 })
 

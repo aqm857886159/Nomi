@@ -270,6 +270,11 @@ const WORKBENCH_BUTTON_VARIANT = {
     'border border-workbench-border-soft bg-workbench-surface text-nomi-accent',
     'hover:bg-workbench-hover',
   ),
+  // 危险/纠错主动作:危险色实底反白（错误条唯一主动作按钮）。
+  danger: cn(
+    'border-0 bg-nomi-danger text-nomi-paper',
+    'hover:opacity-90',
+  ),
 } as const
 
 export type WorkbenchButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {

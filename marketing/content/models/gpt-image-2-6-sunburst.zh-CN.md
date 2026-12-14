@@ -3,10 +3,9 @@ model: gpt image 2.6 sunburst
 name: GPT Image 2.6 Sunburst
 maker: OpenAI
 released: "2026-11-04"
-checkedAt: "2026-12-10"
-headline: "OpenAI GPT Image 2.6 旗舰精修档，2026 年 12 月 AA-Image-T2I v2.1 榜首（1,266 Elo），主打复杂排版与 16 图精密编辑。"
-description: "GPT Image 2.6 Sunburst 在 Nomi 中的能力与评测：AA-Image-T2I v2.1 榜首 1,266 Elo、改图 #2、包装文字提示词与避坑指南。"
-verdict: "2026 年 12 月 AA-Image-T2I v2.1 排名 #1（1,266 Elo）与图像编辑 #2（1,211 Elo），是密集商业排版、商品包装文字与高一致性多轮精修的首选终稿模型。"
+checkedAt: "2026-12-12"
+headline: OpenAI GPT Image 2.6 旗舰精修档，主打密集商业文字排版、包装细节与最多 16 张参考图的精密局部编辑。
+description: GPT Image 2.6 Sunburst 在 Nomi 中的能力与评测：1K–4K 旗舰画质、16 张参考图精密改图、公开盲测表现、包装文字提示词与避坑指南。
 bestFor:
   - 对拼写与空间布局要求极严的杂志排版、护肤品包装盒、品牌海报终稿
   - 带最多 16 张参考图的精密局部修图，需要跨轮保持几何结构与光照不变
@@ -16,16 +15,14 @@ notFor:
   - Nomi 已开放 1K–4K 位图、quality、complexity 规划复杂度、n (1–4)、output_format (png/jpeg/webp)、background、moderation、nsfw_check 与无头 mask_url/markup_url（互斥）；暂未开放 GIF 动图、SVG 矢量、output_compression 与 safety_identifier
   - 不支持 8K 分辨率放大（8K 请选 Nano Banana 3）
 evaluation:
-  - source: Artificial Analysis AA-Image-T2I v2.1
-    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
-    date: "2026-12-10"
-    metric: "#1 overall · 1,266 Elo（max 质量档）"
-    summary: 在 2026 年 12 月 AA 文生图总榜排名第一，在复杂提示词遵循与密集排版上保持领先。
-  - source: Artificial Analysis Image Editing v2.1
-    url: https://artificialanalysis.ai/image/leaderboard/editing
-    date: "2026-12-10"
-    metric: "#2 overall · 1,211 Elo（max 质量档）"
-    summary: 在编辑榜名列第二，多图参考与精确文字替换稳定性突出。
+  - benchmark: aa-image-t2i
+    variant: max
+    summary: 在复杂提示词遵循、空间布局与密集商业文字排版上保持领先。
+  - benchmark: aa-image-editing
+    variant: max
+    summary: 多图参考与精确文字替换稳定性突出，跨轮改图结构不易漂移。
+  - benchmark: higgsfield-image
+    summary: 偏重视觉第一印象的社区盲测结果，体现不同评测体系的审美权重差异。
 cases:
   - title: 多行衬线体包装平铺海报
     scenario: 在同一画面中准确渲染品牌大标题与小号成分规格副标题，零乱码
@@ -39,7 +36,7 @@ cases:
       Place the matte ceramic skincare jar from Image 1 beside the brushed brass tray from Image 2 on wet dark basalt stone. Keep the jar label typography "VELVET NIGHT" sharp and legible. Soft diffused skylight from upper left, natural wet reflections, photorealistic editorial photography.
 faqs:
   - q: GPT Image 2.6 Sunburst 和 Flare 的主要差异是什么？
-    a: "Sunburst 是精修旗舰线，在 AA-Image-T2I v2.1 拿下了榜首 1,266 Elo（编辑榜 #2），擅长密集文字排版与多物体空间推理；Flare 则主打快速交互试稿（#2 T2I，1,227 Elo）。"
+    a: "Sunburst 是精修旗舰线，在 AA-Image-T2I v2.1 拿下了榜首 1,266 ± 13 Elo（编辑榜 #2），擅长密集文字排版与多物体空间推理；Flare 则主打快速交互试稿（#2 T2I，1,228 ± 11 Elo）。"
   - q: 为什么 Nomi 默认把 quality 设成 medium？
     a: OpenAI / APIMart 文档提示 auto 会直接按最高的 max 档预扣，因此 Nomi 默认设在 medium 以防意外高消耗，需要精修终稿时手动切到 high / xhigh / max 即可。
   - q: 在 Nomi 里能控制透明背景和参考图数量吗？
@@ -51,13 +48,17 @@ relatedModels:
   - seedream-5-0-pro
 sources:
   - title: ChatGPT Images 2.6 System Card（OpenAI，2026-11-04）
-    url: https://openai.com/index/chatgpt-images-2-6-system-card/
+    url: https://deploymentsafety.openai.com/chatgpt-images-2-6
   - title: OpenAI 图像提示词官方指南
-    url: https://platform.openai.com/docs/guides/image-prompting
+    url: https://developers.openai.com/api/docs/guides/image-prompting
   - title: GPT Image 2.6 接口文档（APIMart）
     url: https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md
   - title: Artificial Analysis Text-to-Image 排行榜
     url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+  - title: Artificial Analysis Image Editing 排行榜
+    url: https://artificialanalysis.ai/image/leaderboard/editing
+  - title: Higgsfield Image Arena 排行榜
+    url: https://higgsfield.ai/arena/image
 ---
 
 ## 新在哪

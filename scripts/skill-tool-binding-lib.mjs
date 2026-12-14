@@ -209,3 +209,181 @@ export function findFalseFieldValues(source, declaredTools, fieldSchemas) {
   }
   return out
 }
+
+// ── 第六类：字段名本身（2026-12-13）────────────────────────────────────────
+//
+// 上面五类问的是「性质」和「值」，没有一类问「**名字**在这张脸的字段定义里真有吗」。
+// 真机（轨迹 a0065655）：分镜技能教模型写 `storyboard.keyframe.modelKey` 与每镜 `modelId`，而 `draft_shots`
+// 的模型面只收 `model`（完整名）。模型照技能写，13 镜里 8 镜被 `.strict()` 当场拒，连错三次被收回工具。
+// 84 个技能当时全绿——五类判据没有一条在看名字。
+//
+// 判据分两格，键全部从 Zod 取，本文件不写任何字段名：
+//   ① 点路径：反引号里的 `a.b.c`，头一段能在某个已声明工具的模型面里找到，则整条路径必须走得通
+//      （走到封闭对象却没有这个键 → 红）。头一段认不出的当普通文字，不判。
+//   ③ 明说「`工具` 的 `字段` 字段」：字段必须是那个工具模型面里的键。
+//   ② 退役词：**宿主面 schema 有、所有动词模型面都没有**的键（`modelKey` / `modelVendor` / `providerId` /
+//      `modelId` / `params` / `candidate`……）。这些名字模型一写就被拒；技能里出现它们，只可能是教错。
+//      驼峰词（`modelId`，不会是普通英文）反引号里或散落在正文里都算；全小写词（`kind` / `mode` / `params`）
+//      同时是普通英文，只在花括号形状 `{ … }` 里算。局限：孤零零一个全小写退役词的教错只靠 ① 与同行驼峰词兜底。
+//
+// 用 `faceTreeOf` 而不是 `objectShapeOf` 往下数：`storyboardModelFaceSchema` 包着 `z.lazy`，旧的剥壳链读不进去，
+// 判据对 `storyboard.keyframe.*` 会什么都没查就报绿（就是这次事故那一段）。
+
+/** schema 节点 → 字段树 `{ keys: Map<名字, 子树>, open: boolean, array: boolean }`。读不动的节点当叶子。 */
+export function faceTreeOf(node, depth = 0) {
+  const leaf = { keys: new Map(), open: false, array: false }
+  if (!node || depth > 8) return leaf
+  let cur = node
+  for (let i = 0; i < 10 && cur; i += 1) {
+    const typeName = cur._def?.typeName
+    if (cur.shape) {
+      const keys = new Map(Object.entries(cur.shape).map(([name, child]) => [name, faceTreeOf(child, depth + 1)]))
+      return { keys, open: false, array: false }
+    }
+    if (typeName === 'ZodRecord' || typeName === 'ZodAny' || typeName === 'ZodUnknown') return { ...leaf, open: true }
+    if (typeName === 'ZodArray') return { ...faceTreeOf(cur._def.type ?? cur.element, depth + 1), array: true }
+    if (typeName === 'ZodUnion' || typeName === 'ZodDiscriminatedUnion') {
+      const options = Array.isArray(cur._def.options) ? cur._def.options : [...(cur._def.options?.values?.() ?? [])]
+      const merged = { keys: new Map(), open: false, array: false }
+      for (const option of options) {
+        const branch = faceTreeOf(option, depth + 1)
+        merged.open ||= branch.open
+        merged.array ||= branch.array
+        for (const [name, child] of branch.keys) merged.keys.set(name, merged.keys.get(name) ?? child)
+      }
+      return merged
+    }
+    cur = cur._def?.schema ?? cur._def?.innerType ?? cur._def?.type ?? cur._def?.getter?.() ?? cur.unwrap?.()
+  }
+  return leaf
+}
+
+/** 一棵字段树里出现过的全部键名（任意深度）。 */
+export function allKeyNames(tree, into = new Set()) {
+  for (const [name, child] of tree.keys) {
+    into.add(name)
+    allKeyNames(child, into)
+  }
+  return into
+}
+
+/**
+ * 退役词表：宿主面有、**这份文字所属那几个动词**的模型面都没有的键名。两边都由调用方从 Zod 取。
+ * 按所属动词算、不按全部动词算：`modelKey` 在别的动词（读侧变体行、时间线）里是合法名字，
+ * 取全体并集就会把它当成「有人在用」而放过 `draft_shots` 上的教错。
+ * @param hostTrees  宿主面 schema 的字段树们
+ * @param faceTrees  这份文字所属动词的模型面字段树们
+ */
+export function retiredNamesOf(hostTrees, faceTrees) {
+  const face = new Set()
+  for (const tree of faceTrees) allKeyNames(tree, face)
+  const retired = new Set()
+  for (const tree of hostTrees) for (const name of allKeyNames(tree)) if (!face.has(name)) retired.add(name)
+  return retired
+}
+
+/** 在一棵树里按键名找出所有同名节点（任意深度）。 */
+function nodesNamed(tree, name, out = []) {
+  for (const [key, child] of tree.keys) {
+    if (key === name) out.push(child)
+    nodesNamed(child, name, out)
+  }
+  return out
+}
+
+/** 沿 segs 往下走；返回 'ok' | 缺的那一段名字。走进开放对象（record）当作通过。 */
+function walkFace(node, segs) {
+  let cur = node
+  for (const seg of segs) {
+    if (cur.open) return 'ok'
+    if (cur.array && seg === 'length') return 'ok'
+    const next = cur.keys.get(seg)
+    if (!next) return seg
+    cur = next
+  }
+  return 'ok'
+}
+
+const CAMEL_WORD = /[a-z][A-Z]/
+
+/**
+ * 判一份文字（技能正文，或一段手写给模型看的文字）里有没有「这张脸不认的字段名」。
+ *
+ * @param text        全文
+ * @param faces       Map<工具名, 字段树>：该文字所属那些工具的模型面（技能 = 声明的工具）
+ * @param retired     退役词表（`retiredNamesOf`，按 `faces` 这几个动词算）
+ * @returns {{line:number, name:string, why:'path'|'retired'|'named', text:string}[]}
+ */
+export function findUnknownFieldNames(text, faces, retired) {
+  const trees = [...faces.values()]
+  if (trees.length === 0) return []
+  const out = []
+  const seen = new Set()
+  const report = (line, name, why, raw) => {
+    const key = `${line}:${name}:${why}`
+    if (seen.has(key)) return
+    seen.add(key)
+    out.push({ line, name, why, text: raw.trim() })
+  }
+  let fenced = false
+  for (const [index, line] of text.split('\n').entries()) {
+    if (/^\s*```/.test(line)) { fenced = !fenced; continue }
+    // 围栏里的 JSON 示例：键是 `"name":`。
+    const spans = fenced
+      ? [...line.matchAll(/"([A-Za-z_][A-Za-z0-9_]*)"\s*:/g)].map((match) => match[1])
+      : [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1])
+    for (const span of spans) {
+      // ① 点路径
+      const path = /^[A-Za-z_][A-Za-z0-9_]*(?:\[\])?(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\[\])?)+$/.exec(span)
+      if (path) {
+        const segs = span.replace(/\[\]/g, '').split('.')
+        const heads = trees.flatMap((tree) => (tree.keys.has(segs[0]) ? [tree.keys.get(segs[0])] : nodesNamed(tree, segs[0])))
+        if (heads.length > 0) {
+          const results = heads.map((head) => walkFace(head, segs.slice(1)))
+          if (!results.includes('ok')) report(index + 1, segs.join('.'), 'path', line)
+        }
+      }
+      // ② 退役词（含花括号形状 `{ enabled: true, modelKey?, … }` 里的每个标识符）
+      // 全小写的退役词（`kind` / `mode` / `params`）同时是普通英文，只在带驼峰退役词佐证的花括号形状里算字段；
+      // 驼峰词不会是普通英文，哪里出现都算。孤零零一个小写词的教错靠 ① 点路径或同行的驼峰词兜，写在局限里。
+      const words = span.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []
+      // 花括号形状还要同一个花括号里至少有一个驼峰退役词佐证（`{ kind, family? }` 是别的 schema 的形状，不算）。
+      const objectShape = span.includes('{') && words.some((word) => retired.has(word) && CAMEL_WORD.test(word))
+      for (const word of words) {
+        if (retired.has(word) && (CAMEL_WORD.test(word) || objectShape)) report(index + 1, word, 'retired', line)
+      }
+    }
+    if (!fenced) {
+      // ③ 明说「`工具` 的 `字段` 字段」：字段必须是那个工具模型面里的某个键（`draft_shots` 的 `edges` 字段就是这么教错的）。
+      for (const match of line.matchAll(/`([a-z][a-z0-9_]*)`\s*的\s*`([A-Za-z_][A-Za-z0-9_.]*)`\s*字段/g)) {
+        const tree = faces.get(match[1])
+        const field = match[2].split('.').pop()
+        if (tree && !allKeyNames(tree).has(field)) report(index + 1, match[2], 'named', line)
+      }
+      // 正文里裸写的驼峰长词：`modelId` 不会是普通英文，就是字段名。
+      for (const word of line.replace(/`[^`]*`/g, ' ').match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []) {
+        if (CAMEL_WORD.test(word) && retired.has(word)) report(index + 1, word, 'retired', line)
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * 一份 TS 源文件里所有**字符串字面量**的文字，带行号（模板串的静态段也算，`${…}` 不算）。
+ * 手写给模型看的话住在字符串里；注释、标识符、类型不是给模型看的，所以不在这里。
+ * @param ts 调用方传入的 `typescript` 模块（脚本侧已有这个依赖，lib 不自己 import，保持纯函数）
+ */
+export function stringLiteralLines(ts, fileName, source) {
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true)
+  const out = []
+  const visit = (node) => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node)
+      || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      out.push({ line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, text: node.text })
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sf)
+  return out
+}

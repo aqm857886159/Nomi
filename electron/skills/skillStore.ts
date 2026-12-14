@@ -4,7 +4,7 @@
 // `electron/agentLane/laneSkillCatalog.mts`。这个文件留下的每一样都是 pi 不管的：
 //   · `SkillRecord`——Nomi 投影类型，CJS 两侧（IPC / MCP / 制作 Run）都要看见它，岛只 `import type`；
 //   · 根在哪（`getSkillDiscoveryRoots`）——宿主的事；
-//   · 受众（`isSkillVisibleTo` / MCP 两档）、Workbench 可选性、查找 key 归一、内容寻址读取——全是策略。
+//   · 受众（MCP 两档 + `isCreatorVisibleSkill` 单一创作者可见谓词）、查找 key 归一、内容寻址读取——全是策略。
 //
 // `readSkillRecords()` 是 **async** 的，经 `laneNativeLoader.cts` 那座桥到岛上（pi 是 ESM-only，主进程只能
 // 动态 `import()` 摸到它）。每次调用都重扫盘：目录没有快照，「刚导入的技能」下一次读就在。
@@ -123,35 +123,39 @@ export async function readSkillRecords(): Promise<SkillRecord[]> {
 // key → 技能的查找只住 `electron/shared/skillKey.ts`（渲染层的技能名也走它）；这里转出给主进程的老调用方。
 export { findSkillRecord, normalizeSkillLookupKey };
 
-function isSkillVisibleTo(record: SkillRecord, audience: SkillAudience): boolean {
-  if (audience === "internal") return true;
-  return record.origin === "builtin" && record.audience === "mcp";
+/**
+ * Single predicate for creator-visible Skills across all four surfaces:
+ *   1. Workbench Skill library and composer picker (`projectSkillsForRenderer`)
+ *   2. Agent `<available_skills>` index (`laneDesktopRuntime` -> `createLaneSkillIndexSource`)
+ *   3. Agent `read` trusted Skill package roots (`laneDesktopRuntime` -> `createLaneCodingPaths`)
+ *   4. MCP Skill resources and prompts (`listSkillSummariesForMcp` / `readSkillContentForMcp`)
+ *
+ * Effect recipes (`curation.kind === "effect"`) and explicitly non-selectable
+ * developer/routing Skills (`selectableInWorkbench === false`) stay hidden on
+ * every surface; user-imported Skills remain visible unless explicitly opted out.
+ */
+export function isCreatorVisibleSkill(
+  record: Pick<SkillRecord, "origin" | "manifest" | "curation">,
+): boolean {
+  if (record.curation?.kind === "effect") return false;
+  if (record.manifest?.selectableInWorkbench === false) return false;
+  if (record.origin === "user") return true;
+  return record.manifest?.selectableInWorkbench === true || Boolean(record.manifest?.stages?.length);
 }
 
 /**
- * MCP has two deliberately different audiences.  Public/unauthenticated
- * protocol consumers receive only built-in Skills that explicitly opt in to
- * MCP.  A locally authenticated Codex/Claude/Cursor connection has already
- * proved that Nomi installed it, so it may use the same private catalog as
- * the desktop Agent and Workbench.  Keeping this decision here prevents the
- * dispatcher, Pi loader, and renderer from growing three divergent filters.
+ * MCP has two deliberately different audiences. Public/unauthenticated protocol
+ * consumers receive only creator-visible built-in Skills that explicitly opt in
+ * to MCP. A locally authenticated Codex/Claude/Cursor connection has proved that
+ * Nomi installed it, so it receives the exact same creator-visible catalog as
+ * the desktop Agent and Workbench (`isCreatorVisibleSkill`).
  */
 export type SkillMcpAccess = "public" | "local-authenticated";
 
 function isSkillVisibleToMcp(record: SkillRecord, access: SkillMcpAccess = "public"): boolean {
-  return access === "local-authenticated" || isSkillVisibleTo(record, "mcp");
-}
-
-/**
- * Workbench picker visibility is separate from MCP audience visibility. User
- * Skills and existing playbooks remain selectable; a built-in single-stage
- * Skill must opt in explicitly so routing resources do not leak into the UI.
- */
-export function isSkillSelectableInWorkbench(
-  record: Pick<SkillRecord, "name" | "origin" | "manifest">,
-): boolean {
-  if (record.origin === "user") return true;
-  return record.manifest?.selectableInWorkbench === true || Boolean(record.manifest?.stages?.length);
+  if (!isCreatorVisibleSkill(record)) return false;
+  if (access === "local-authenticated") return true;
+  return record.origin === "builtin" && record.audience === "mcp";
 }
 
 export type SkillSummary = {
@@ -205,28 +209,6 @@ export function listSkillSummariesForMcp(
 }
 
 export type SkillContent = SkillSummary & { body: string };
-
-export function readSkillContent(
-  key: string,
-  audience: SkillAudience,
-  records: readonly SkillRecord[],
-  expected?: Readonly<{ packageVersion: string; contentHash: string }>,
-): SkillContent | null {
-  const record = findExactSkillRecord(key, records);
-  if (!record || !isSkillVisibleTo(record, audience)) return null;
-  if (expected && (record.packageVersion !== expected.packageVersion || record.contentHash !== expected.contentHash)) {
-    return null;
-  }
-  return {
-    name: record.name,
-    directoryName: record.directoryName,
-    description: record.description,
-    body: record.body,
-    origin: record.origin,
-    packageVersion: record.packageVersion,
-    contentHash: record.contentHash,
-  };
-}
 
 export function readSkillContentForMcp(
   key: string,

@@ -1,0 +1,31 @@
+{
+  "name": "MCP 制作任务租约与作用域派发",
+  "subject": "mcp.production-lease-dispatch",
+  "lifecycle": "execution",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/dispatcherProduction.ts",
+    "symbol": "dispatchProductionMethod"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "symbol": "dispatchProductionMethod"
+    },
+    {
+      "path": "electron/capabilityCore/projectSessionAuthority.ts",
+      "symbol": "deriveProjectSessionScopes"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/capabilityCore/projectSessionDispatch.test.ts",
+  "allowed_consumers": [
+    "electron/capabilityCore/dispatcher.ts",
+    "electron/capabilityCore/dispatcherProjectSession.ts"
+  ],
+  "since": "2026-12-13",
+  "notes": "外部制作任务写入（production.run.*）统一经 dispatchProductionMethod 核验项目会话租约；项目会话作用域由 deriveProjectSessionScopes 签发且永不越权授予付费生成确认。"
+}

@@ -4,13 +4,13 @@
  *          ./environment/{SkyGround, PanoramaSphere, SparkHost}、./entities/DirectorEntities、./ViewCamera、./TransformGizmo、./SelectionOutline、./LabelProjector、
  *          ./useViewportPicking、./useTimelinePlayback、./creation/CreationGhosts、./creation/usePathDraw 的 PathDrawGhostState、./TrajectoryVisuals、
  *          ./PipRenderer（画中画剪裁渲染）、./HideEditingHelpers（导演视图收编辑辅助物）、./E2EBridge（E2E 取证桥）、./capture/CaptureBinder（出片渲染登记）、../useCameraMotionRecorder 的 RecordingGhostState、./ViewportApiContext
- *          ../DirectorEditorContext 的 recording：录制运镜中消费视图立方点击，防止跳机位
+ *          ../DirectorEditorContext 的 recording（运镜时阻止视图立方跳机位）与 videoRecording（MP4 出片期间挂起交互渲染）
  *          ../../../../generation/pageLayerContext 的 useGenerationPageLayerActive：导演台藏着时停渲染循环
- * [OUTPUT]: 对外提供 DirectorCanvas：主视口的 R3F 画布（frameloop always、阴影、上下文丢失恢复）+ 全部场景子系统 + 视图立方；
- *           presentation='director'（3D-BOX 导演视图）时不挂视图立方、收掉编辑辅助物、画中画跟节目机位
- * [POS]: director/scene 的装配根：DOM 层只把 refs/回调传进来，three 世界的一切从这里长出去。
- *        导演台藏着（切去别的页 / 列表视图）时渲染循环停（FrameloopGate：R3F 的 frameloop 切 never，回来切 always 并 invalidate 重新起循环），
- *        否则一个看不见的 3D 视口会一直占着 GPU / CPU 拖慢别的页；场景树与 store 都留着，回来原样接着画。
+ * [OUTPUT]: 对外提供 DirectorCanvas：主视口的 R3F 画布（frameloop demand 按需渲染、阴影、上下文丢失恢复）+ 全部场景子系统 + 视图立方；
+ *           presentation='director'（3D-BOX 导演视图）时不挂视图立方、收掉编辑辅助物、画中画跟节目机位；出片时只暂停视口展示，保留时间轴、骨骼求值与离屏采样
+ * [POS]: director/scene 的装配根：DOM 层只把 refs/回调传进来，ViewportPresentation 统一协调主视口、标签、编辑辅助物与画中画。
+ *        FrameloopGate 是唯一帧调度主人：藏着（切页 / 列表视图）切 never；仅时间轴播放 / 运镜录制 / MP4 出片 / 泼溅或全景显现期间切 always；
+ *        其余可见编辑态恒为 demand（静止 0 draw call），通过单口 directorStore 订阅与非 store 命令式 invalidate 驱动按需出帧。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import React, { type JSX } from 'react'
@@ -44,7 +44,7 @@ import { useTimelinePlayback } from './useTimelinePlayback'
 import { useViewportPicking } from './useViewportPicking'
 import { ViewCamera } from './ViewCamera'
 import { FREE_CAMERA_HOME, type ViewSettings } from './viewSettings'
-import { useDirectorStore } from '../DirectorEditorContext'
+import { useDirectorStore, useDirectorStoreApi } from '../DirectorEditorContext'
 import { useGenerationPageLayerActive } from '../../../../generation/pageLayerContext'
 
 export type DirectorCanvasProps = {
@@ -74,21 +74,41 @@ function PlaybackBinder(): null {
 }
 
 /**
- * 导演台看不见时停掉 R3F 的渲染循环，看得见了再起。frameloop 走 store 的 setFrameloop（Canvas 的 frameloop 属性一直是 always、没变，
- * 所以别的重配不会把它改回去）；从 never 回到 always 时循环已经停了，必须 invalidate 一次才会重新起（setFrameloop 自己不起循环）。
+ * 导演台唯一帧调度闸（三态）：
+ * - !active → 'never'（切页 / 列表隐藏时彻底停帧）；
+ * - 真实时钟驱动（播放 / 运镜录制 / MP4 逐帧出片 / 泼溅或全景显现）→ 'always'；
+ * - 其余全部可见态 → 'demand'（静止 0 绘制，任意 directorStore 变更或命令式 invalidate 精准出帧）。
+ * 离开 never 或从 always 退回 demand 时补一次边沿 invalidate，保证首帧/收尾帧落屏后再休眠。
  */
 function FrameloopGate(): null {
   const active = useGenerationPageLayerActive()
-  const modalPaused = useDirectorStore((state) => state.previewModalPauseCount > 0)
+  const store = useDirectorStoreApi()
+  const continuous = useDirectorStore(
+    (state) => state.timeline.isPlaying || Boolean(state.recording) || Boolean(state.videoRecording) || state.revealBackdropCount > 0,
+  )
   const setFrameloop = useThree((state) => state.setFrameloop)
   const invalidate = useThree((state) => state.invalidate)
   const get = useThree((state) => state.get)
-  React.useEffect(() => {
-    const wanted = active && !modalPaused ? 'always' : 'never'
-    if (get().frameloop === wanted) return
+
+  React.useLayoutEffect(() => {
+    const state = get()
+    const wanted: 'never' | 'always' | 'demand' = !active ? 'never' : continuous ? 'always' : 'demand'
+    if (state.frameloop === wanted) return
     setFrameloop(wanted)
-    if (wanted === 'always') invalidate()
-  }, [active, modalPaused, get, invalidate, setFrameloop])
+    if (wanted === 'never') {
+      // 清掉同一 commit 阶段遗留的 demand 帧票据，避免切页隐藏后仍多画一帧重场景
+      state.internal.frames = 0
+    } else {
+      invalidate()
+    }
+  }, [active, continuous, get, invalidate, setFrameloop])
+
+  React.useEffect(() => {
+    return store.subscribe(() => {
+      if (get().frameloop === 'demand') invalidate()
+    })
+  }, [get, invalidate, store])
+
   return null
 }
 
@@ -114,11 +134,27 @@ function ViewCube(): JSX.Element {
   )
 }
 
+function ViewportPresentation(props: Pick<DirectorCanvasProps, 'presentation' | 'onLabels' | 'pipRectRef'>): JSX.Element {
+  const videoRecording = useDirectorStore((state) => Boolean(state.videoRecording))
+  const invalidate = useThree((state) => state.invalidate)
+  React.useEffect(() => {
+    invalidate()
+  }, [invalidate, props.presentation])
+  return (
+    <>
+      <SelectionOutline suspended={videoRecording} />
+      {!videoRecording ? <LabelProjector onLabels={props.onLabels} /> : null}
+      {props.presentation === 'director' ? <HideEditingHelpers /> : !videoRecording ? <ViewCube /> : null}
+      {!videoRecording ? <PipRenderer rectRef={props.pipRectRef} followProgram={props.presentation === 'director'} /> : null}
+    </>
+  )
+}
+
 export function DirectorCanvas(props: DirectorCanvasProps): JSX.Element {
   const registry = React.useMemo(() => createSceneRefRegistry(), [])
   return (
     <FencedCanvas
-      frameloop="always"
+      frameloop="demand"
       shadows="percentage"
       dpr={[1, 2]}
       gl={{ antialias: true, alpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' }}
@@ -142,10 +178,7 @@ export function DirectorCanvas(props: DirectorCanvasProps): JSX.Element {
         <TrajectoryVisuals ghostRef={props.pathGhostRef} recordingGhostRef={props.recordingGhostRef} />
         <PickingBinder enabledRef={props.pickingEnabledRef} onPovRejected={props.onPovRejected} />
         <PlaybackBinder />
-        <LabelProjector onLabels={props.onLabels} />
-        {props.presentation === 'director' ? <HideEditingHelpers /> : <ViewCube />}
-        <SelectionOutline />
-        <PipRenderer rectRef={props.pipRectRef} followProgram={props.presentation === 'director'} />
+        <ViewportPresentation presentation={props.presentation} onLabels={props.onLabels} pipRectRef={props.pipRectRef} />
         <CaptureBinder />
         <E2EBridge />
       </SceneRegistryContext.Provider>

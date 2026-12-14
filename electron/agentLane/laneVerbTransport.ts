@@ -2,7 +2,7 @@
 //
 // **这个文件里没有一条对应关系了。** 这条路上经过的动词，模型面要么是它自己那份宿主契约 schema 的
 // 投影（`verbs/verbProjections.ts`：`generate` / `undo` / `edit_timeline` / `export_video` /
-// `delete_from_canvas` / `read_skill` / `save_skill` / `check_job` / `cancel_job` 的导出域），字段名两边
+// `delete_from_canvas` / `search_library` / `save_skill` / `check_job` / `cancel_job` 的导出域），字段名两边
 // 逐字相同；要么是 `draft_shots` 那一份**有损**投影（`verbs/draftShotsProjection.ts`，全链仅此一个）。
 // 所以这里只剩下三样真正的逻辑：走哪条 lane / 哪个方法、`draft_shots` 那三支的分支判断（改草稿 /
 // 单镜摊平 / 多镜），以及两个**双域**动词在生成域那一半的唯一一条改名（`verbs/verbDualDomain.ts`，
@@ -26,12 +26,17 @@ import { GENERATION_METHODS, type GenerationMethodName } from '../shared/agentCa
 import { TIMELINE_WRITE_ALIASES } from '../shared/agentCapabilities/timelineWrite'
 import { EXPORT_READ_ALIASES, EXPORT_WRITE_ALIASES } from '../shared/agentCapabilities/exportCapabilities'
 import { CANVAS_DELETE_ALIAS, canvasDeletePiInputSchema } from '../shared/agentCapabilities/canvasDelete'
-import { SKILL_READ_ALIASES } from '../shared/agentCapabilities/skillRead'
+import { LIBRARY_SEARCH_ALIASES } from '../shared/agentCapabilities/librarySearch'
 import { SKILL_WRITE_ALIASES } from '../shared/agentCapabilities/skillWrite'
+import {
+  TRANSCRIPT_READ_ALIASES,
+  findTranscriptPiInputSchema,
+  readTranscriptPiInputSchema,
+} from '../shared/agentCapabilities/transcriptRead'
 import { assetReadInputOf } from '../shared/agentCapabilities/verbs/verbSemanticInput'
 import {
   cancelJobModelSchema, checkJobModelSchema, editTimelineModelSchema, editTimelinePlanId,
-  exportVideoModelSchema, generateModelSchema, readSkillModelSchema, saveSkillModelSchema,
+  exportVideoModelSchema, generateModelSchema, searchLibraryModelSchema, saveSkillModelSchema,
   undoModelSchema, type CancelJobModelArgs,
 } from '../shared/agentCapabilities/verbs/verbProjections'
 import { cancelJobGenerationArgs, checkJobGenerationArgs } from '../shared/agentCapabilities/verbs/verbDualDomain'
@@ -67,7 +72,7 @@ export type VerbTransportCall =
   | Readonly<{ lane: 'generation'; call: RuntimeToolCall<GenerationTransportArgs> & { toolName: GenerationMethodName };
     /** `draft_shots` 里 Agent 写的不是完整名字、被认出来的那几个（回执告诉它落成了谁）。 */
     resolvedModels?: readonly ResolvedModelName[] }>
-  | Readonly<{ lane: 'timeline' | 'canvas' | 'export' | 'media' | 'skillRead' | 'skillWrite'; call: RuntimeToolCall }>
+  | Readonly<{ lane: 'timeline' | 'canvas' | 'export' | 'media' | 'transcript' | 'librarySearch' | 'skillWrite'; call: RuntimeToolCall }>
 
 /** 生成 lane 的一次调用：`toolName` 只能是 `GENERATION_METHODS` 里的名字，`args` 只能是宿主认的那几支。 */
 function generationCall(base: { toolCallId: string }, toolName: GenerationMethodName, args: GenerationTransportArgs,
@@ -161,6 +166,10 @@ export function verbToTransportCall(call: RuntimeToolCall, models: readonly (Mod
       const { operation, ...methodArgs } = assetReadInputOf(args) as { operation: string } & Args
       return { lane: 'media', call: { ...base, toolName: operation, args: methodArgs } }
     }
+    case 'read_transcript':
+      return { lane: 'transcript', call: { ...base, toolName: TRANSCRIPT_READ_ALIASES.read, args: readTranscriptPiInputSchema.parse(args) } }
+    case 'find_transcript':
+      return { lane: 'transcript', call: { ...base, toolName: TRANSCRIPT_READ_ALIASES.find, args: findTranscriptPiInputSchema.parse(args) } }
     case 'edit_timeline':
       // `planId` 是这一次调用派生的幂等键（宿主按它做幂等），模型给不出——它和 `operation` 一起是这条
       // 投影的 fill；算法只有 `editTimelinePlanId` 一处。
@@ -172,10 +181,8 @@ export function verbToTransportCall(call: RuntimeToolCall, models: readonly (Mod
       return { lane: 'canvas', call: { ...base, toolName: CANVAS_DELETE_ALIAS, args: canvasDeletePiInputSchema.parse(args) } }
     case 'export_video':
       return { lane: 'export', call: { ...base, toolName: EXPORT_WRITE_ALIASES.start, args: exportVideoModelSchema.parse(args) } }
-    case 'read_skill':
-      // 投影：模型面就是 `skill.read` 宿主面减掉 `operation` 与 `expectedContentHash`，字段名逐字相同，
-      // 没有可执行的对应关系。只剩「按派生出来的那份 schema 把参数收成有类型的」。
-      return { lane: 'skillRead', call: { ...base, toolName: SKILL_READ_ALIASES.load, args: readSkillModelSchema.parse(args) } }
+    case 'search_library':
+      return { lane: 'librarySearch', call: { ...base, toolName: LIBRARY_SEARCH_ALIASES.search, args: searchLibraryModelSchema.parse(args) } }
     case 'save_skill':
       return { lane: 'skillWrite', call: { ...base, toolName: SKILL_WRITE_ALIASES.author, args: saveSkillModelSchema.parse(args) } }
     // `start_model_setup` 不在这里：它是**常驻**动词（没有 `internalGroup`），执行绑在 `laneDesktopTools`，

@@ -219,7 +219,9 @@ try {
 
   if (MODE === 'after') {
     await clickOrFail(panel.locator(COMPOSER_MODEL), '核实图片默认仍是自动选')
-    await expect(panel.locator(`${MODEL_POPOVER} [data-v4-model-row="图片默认"]`)).toContainText(uiText('zh-CN', 'agentPanelV4.modelAuto'))
+    await clickOrFail(panel.locator(`${MODEL_POPOVER} [role="tab"][data-v4-model-row="图片默认"]`), '切到图片默认分签')
+    await expect(panel.locator(`${MODEL_POPOVER} [data-v4-model-auto="true"]`)).toHaveAttribute('aria-selected', 'true')
+    await expect(panel.locator(`${MODEL_POPOVER} [data-v4-model-auto="true"]`)).toContainText(uiText('zh-CN', 'agentPanelV4.modelAuto'))
     await win.keyboard.press('Escape')
     await sendCanvas(win, AUTOPICK_ASK)
     await recorded(autopicked, '脚本 Agent 点名后读到起草结果', 120_000)
@@ -232,7 +234,9 @@ try {
     await clickOrFail(node, '查看 Agent 点名模型的原卡')
     await expect(win.locator('[data-bar-segment="model-params"]')).toContainText('Z-Image Turbo')
     await clickOrFail(panel.locator(COMPOSER_MODEL), '展示自动选仍未被修改')
-    await expect(panel.locator(`${MODEL_POPOVER} [data-v4-model-row="图片默认"]`)).toContainText(uiText('zh-CN', 'agentPanelV4.modelAuto'))
+    await clickOrFail(panel.locator(`${MODEL_POPOVER} [role="tab"][data-v4-model-row="图片默认"]`), '切到图片默认分签')
+    await expect(panel.locator(`${MODEL_POPOVER} [data-v4-model-auto="true"]`)).toHaveAttribute('aria-selected', 'true')
+    await expect(panel.locator(`${MODEL_POPOVER} [data-v4-model-auto="true"]`)).toContainText(uiText('zh-CN', 'agentPanelV4.modelAuto'))
     await walk.snap('after-05-zh-autopick-explicit-model')
     await win.keyboard.press('Escape')
     expect(walk.fixture.images, '点名成功仍没有生成请求').toHaveLength(0)

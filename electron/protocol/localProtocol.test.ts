@@ -92,14 +92,35 @@ describe("handleNomiLocalRequest", () => {
     expect(full.headers.get("Content-Security-Policy")).not.toMatch(/https?:/);
   });
 
-  it("records the local response status for playback diagnosis", async () => {
+  it("emits 0 preview.local.response events on healthy 200/206 reads, logs 404/416 failures, and avoids sync fs.statSync", async () => {
     appendEvents.mockClear();
-    const response = await handleNomiLocalRequest(new Request(assetUrl(), { headers: { Range: "bytes=0-0" } }));
-    expect(response.status).toBe(206);
+    const okFull = await handleNomiLocalRequest(new Request(assetUrl()));
+    expect(okFull.status).toBe(200);
+    await okFull.arrayBuffer();
+
+    const okRange = await handleNomiLocalRequest(new Request(assetUrl(), { headers: { Range: "bytes=0-0" } }));
+    expect(okRange.status).toBe(206);
+    await okRange.arrayBuffer();
+
+    expect(appendEvents).not.toHaveBeenCalled();
+
+    const unsatisfiable = await handleNomiLocalRequest(new Request(assetUrl(), { headers: { Range: "bytes=20-30" } }));
+    expect(unsatisfiable.status).toBe(416);
     expect(appendEvents).toHaveBeenCalledWith("project-a", [expect.objectContaining({
       type: "preview.local.response",
-      payload: expect.objectContaining({ status: 206, method: "GET" }),
+      payload: expect.objectContaining({ status: 416, method: "GET", range: true }),
     })]);
+
+    appendEvents.mockClear();
+    const missing = await handleNomiLocalRequest(new Request(assetUrl("assets/generated/does-not-exist.mp4")));
+    expect(missing.status).toBe(404);
+    expect(appendEvents).toHaveBeenCalledWith("project-a", [expect.objectContaining({
+      type: "preview.local.response",
+      payload: expect.objectContaining({ status: 404, method: "GET" }),
+    })]);
+
+    const source = fs.readFileSync(path.join(process.cwd(), "electron/protocol/localProtocol.ts"), "utf8");
+    expect(source).not.toContain("statSync");
   });
 
   it("serves byte ranges for video playback", async () => {
@@ -189,11 +210,11 @@ describe("curated media protocol", () => {
     const store = await import("../skills/skillStore");
     const { discoverSkillRecords } = await import("../agentLane/laneSkillCatalog.mjs");
     const records = (await discoverSkillRecords([{ path: path.resolve(__dirname, "../../skills"), origin: "builtin" }])).records;
-    const record = records.find((item) => item.directoryName === "curated-multi-view")!;
+    const record = records.find((item) => item.directoryName === "curated-candle-mood")!;
     // 协议层每次请求都 `await readSkillRecords()`（目录 async）；这里把桥换成真目录。
     const spy = vi.spyOn(store, "readSkillRecords").mockResolvedValue(records);
     try {
-      const response = await handleNomiLocalRequest(new Request("nomi-local://skill-preview/curated-multi-view"));
+      const response = await handleNomiLocalRequest(new Request("nomi-local://skill-preview/curated-candle-mood"));
       expect(response.status).toBe(200);
       expect(Buffer.from(await response.arrayBuffer())).toEqual(fs.readFileSync(path.join(path.dirname(record.filePath), record.curation!.preview!.path)));
       const resized = await handleNomiLocalRequest(new Request("nomi-local://skill-preview/effect-character-three-view?w=112"));

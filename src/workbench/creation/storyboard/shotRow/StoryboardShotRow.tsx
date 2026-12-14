@@ -370,7 +370,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
 
   const prompt = (
     <div className="flex min-h-full min-w-0 flex-1 flex-col gap-1.5" data-storyboard-prompt-block="true">
-      {exec?.node ? <StoryboardOverrideBadge node={exec.node} onResolve={(field, action) => props.onResolveOverride ? props.onResolveOverride(field, action) : resolveStoryboardOverride(exec.node!.id, field, action)} /> : null}
+      {exec?.node ? <StoryboardOverrideBadge node={exec.node} shot={shot} modelOptions={modelOptions} onResolve={(field, action) => props.onResolveOverride ? props.onResolveOverride(field, action) : resolveStoryboardOverride(exec.node!.id, field, action)} /> : null}
       {exec?.ignoredAnchors?.length ? (
         <span className="text-micro text-nomi-ink-40" data-storyboard-anchor-ignored={shot.index} title={exec.ignoredAnchors.map(anchor => `${anchor.name}: ${anchor.reason}`).join('\n')}>
           {ignoredReferenceNotice}
@@ -409,7 +409,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
       ) : null}
 
       {/* composer：提示词 + 底栏，一个框，撑满内容列剩余高度——底栏和「生成」因此永远在右下角、每行同一位置。 */}
-      <div className={cn('flex min-h-0 flex-1 flex-col rounded-nomi-sm border bg-nomi-paper', promptInvalid ? 'border-workbench-danger' : 'border-nomi-line')}>
+      <div className={cn('flex min-h-0 flex-1 flex-col rounded-nomi-sm border', promptInvalid ? 'border-workbench-danger bg-nomi-paper' : 'border-nomi-line-soft bg-nomi-ink-05/35 focus-within:border-nomi-line focus-within:bg-nomi-paper')}>
         {sourceSegment ? (
           <div className="flex items-center gap-1.5 border-b border-nomi-line-soft px-2.5 py-1.5" data-storyboard-source-segment={sourceSegment.id} data-storyboard-prompt-origin={sourceSegment.edited ? 'script-edited' : 'script-derived'}>
             {sourceSegment.onClick ? (

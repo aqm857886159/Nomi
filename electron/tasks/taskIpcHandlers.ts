@@ -82,12 +82,13 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
   ipcMain.handle("nomi:tasks:canvas-submit", (event, payload) => {
     assertTrustedSender(event);
     trackOwner(event.sender);
-    const raw = (payload || {}) as { projectId?: unknown; nodeId?: unknown; runRecordId?: unknown; vendor?: unknown; request?: unknown; resendDecisionId?: unknown };
+    const raw = (payload || {}) as { projectId?: unknown; nodeId?: unknown; runRecordId?: unknown; vendor?: unknown; request?: unknown; resendDecisionId?: unknown; scopeSnapshot?: unknown };
     const request = raw.request as { kind?: unknown; prompt?: unknown; extras?: Record<string, unknown> } | undefined;
     const projectId = str(raw.projectId);
     const nodeId = str(raw.nodeId);
     const runRecordId = str(raw.runRecordId);
     const vendor = str(raw.vendor);
+    const scopeSnapshot = str(raw.scopeSnapshot);
     if (!projectId || !nodeId || !runRecordId || !vendor || !request || typeof request.kind !== "string" || typeof request.prompt !== "string") {
       throw new Error("canvas generation request is invalid");
     }
@@ -96,6 +97,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     return runTaskIpcGuard({ request }, async () => withTaskOwner(event.sender.id, async () => (await loadCore()).submitCanvasShot({
       projectId, nodeId, runRecordId, vendor, request: request as never, gesture, senderId: event.sender.id,
       ...(str(raw.resendDecisionId) ? { resendDecisionId: str(raw.resendDecisionId) } : {}),
+      ...(scopeSnapshot ? { scopeSnapshot } : {}),
     })));
   });
   ipcMain.handle("nomi:tasks:canvas-poll", (event, payload) => {

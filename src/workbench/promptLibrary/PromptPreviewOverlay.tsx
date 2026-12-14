@@ -7,6 +7,7 @@ import { IconCheck, IconCopy, IconExternalLink, IconPencil, IconPhoto, IconTrash
 import { useModalInputLayer } from '../../design/modalInputLayer'
 import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
 import { cn } from '../../utils/cn'
+import { notify } from '../../ui/notificationPolicy'
 import type { LibraryPrompt } from '../api/promptLibraryApi'
 import { libraryGroup } from '../library/libraryGroups'
 import { LibraryDetailFooter, LibraryDetailIconButton, LibraryDetailMeta, LibraryDetailPrimary } from '../library/LibraryDetailParts'
@@ -40,6 +41,7 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
   const [closing, setClosing] = React.useState(false)
   const [sent, setSent] = React.useState(false)
   const [copied, setCopied] = React.useState(false)
+  const [copyError, setCopyError] = React.useState<string | null>(null)
   const isVideo = prompt.promptType === 'video'
   const mine = prompt.origin === 'user'
   const displayTitle = promptDisplayTitle(prompt)
@@ -103,8 +105,14 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
     window.setTimeout(close, 950)
   }
   const handleCopy = () => {
-    void navigator.clipboard?.writeText(prompt.prompt).catch(() => undefined)
-    setCopied(true)
+    // 写进剪贴板成功才显示「已复制」；失败（无剪贴板权限 / 不可用）就地说明，不假装成功。
+    const write = navigator.clipboard?.writeText(prompt.prompt)
+    const fail = () => {
+      setCopied(false)
+      notify({ identity: `prompt-preview:${prompt.id}`, reason: 'copy-failed', message: t('libraries.prompt.preview.copyFailed'), type: 'error', level: 'inline', present: setCopyError })
+    }
+    if (!write) { fail(); return }
+    write.then(() => { setCopyError(null); setCopied(true) }, fail)
   }
 
   return (
@@ -162,6 +170,7 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4 pt-3.5 text-body leading-[22px] text-nomi-ink-80" data-prompt-detail-text>
             <NomiMarkdown>{prompt.prompt}</NomiMarkdown>
           </div>
+          {copyError ? <p role="alert" data-prompt-detail-copy-error className="m-0 shrink-0 px-5 pb-2 text-caption text-nomi-danger-ink">{copyError}</p> : null}
           <LibraryDetailFooter
             className="px-5 py-3"
             leading={mine ? (

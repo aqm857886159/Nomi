@@ -8,7 +8,8 @@ import type { PiTimelineReadTransportAdapter, PiTimelineWriteTransportAdapter, P
 import type { PiCanvasWriteTransportAdapter, PreparedCanvasWrite } from '../capabilityCore/canvasWriteTransportAdapters'
 import type { PiPhase4SurfaceTransportAdapter, PreparedExportWrite } from '../capabilityCore/phase4SurfaceTransportAdapters'
 import type { PiGenerationTransportAdapter, ShotCandidateFacts } from '../capabilityCore/generationTransportAdapters'
-import type { PiSkillReadTransportAdapter } from '../capabilityCore/skillReadTransportAdapters'
+import type { PiTranscriptReadTransportAdapter } from '../capabilityCore/transcriptReadTransportAdapters'
+import type { PiLibrarySearchTransportAdapter } from '../capabilityCore/skillSearchTransportAdapters'
 import type { PiSkillWriteTransportAdapter, PreparedSkillWrite } from '../capabilityCore/skillWriteTransportAdapters'
 import type { ProjectAgentProposalReceiptService } from '../capabilityCore/projectAgentProposalReceiptStore'
 import { committedProjectAgentReceiptMatchesApproval } from '../capabilityCore/projectAgentProposalReceiptCorrelation'
@@ -55,7 +56,8 @@ export interface LaneExtendedDesktopPortsInput {
   timelineWrite: PiTimelineWriteTransportAdapter
   canvasWrite: PiCanvasWriteTransportAdapter
   phase4: PiPhase4SurfaceTransportAdapter
-  skillRead: PiSkillReadTransportAdapter
+  transcriptRead: PiTranscriptReadTransportAdapter
+  librarySearch: PiLibrarySearchTransportAdapter
   skillWrite: PiSkillWriteTransportAdapter
   /** Main generation owner may become ready after the project opens. */
   generation(): PiGenerationTransportAdapter | undefined
@@ -67,6 +69,8 @@ export interface LaneExtendedDesktopPortsInput {
   spendCard: Readonly<{ whenCardCloses(operationId: string, signal: AbortSignal): ReturnType<typeof watchSpendCardClose> }>
   onTaskCreated?(call: RuntimeToolCall, result: unknown): Promise<void>
   context?(): LaneComposerContext
+  /** 主进程目录投影的可用模型读源；当 `context().availableModels` 省略时由这里补齐。 */
+  availableModels?(): readonly AgentModelEntry[]
   /**
    * 用户给每一种任务设的默认（`readLaneDeclaredDefaults`，与宿主补默认问的是同一个解析器）。`draft_shots` 只写模型 id
    * 而多家都有时，名字主人只多看这一个事实（U1）。不接 = 空表，多家同名照旧拒。
@@ -145,11 +149,16 @@ function rejectPreparation(code: string): never {
     nextAction: 'Read the current project again and request a new action with its current identifiers and revision.' })
 }
 
-function captureGenerationContext(context: LaneComposerContext | undefined): GenerationInvocationContext | undefined {
+function captureGenerationContext(
+  context: LaneComposerContext | undefined,
+  models?: readonly AgentModelEntry[],
+): GenerationInvocationContext | undefined {
   if (!context) return undefined;
-  // 模型名随这条消息的目录一起来（渲染层 displayName）：宿主递回给 Agent 的事实要带用户认得的名字。
-  const names = Object.fromEntries((context.availableModels ?? []).filter(entry => entry.vendor && entry.displayName)
-    .map(entry => [`${entry.vendor}/${entry.modelId}`, entry.displayName as string]));
+  // 模型名来自当前解析出的可用目录（显示名优先，缺席退回目录 label）：宿主递回给 Agent 的事实要带用户认得的名字。
+  const entries = models ?? context.availableModels ?? [];
+  const names = Object.fromEntries(entries
+    .filter(entry => entry.vendor && (entry.displayName || entry.label))
+    .map(entry => [`${entry.vendor}/${entry.modelId}`, (entry.displayName || entry.label) as string]));
   const modelNames = Object.keys(names).length ? { modelNames: names } : {};
   if (context.admissionSurface === 'document' && context.storyboardTarget) {
     const target = structuredClone(context.storyboardTarget);
@@ -173,8 +182,8 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
   const pending = new Map<string, Pending>()
   let disposed = false
 
-  /** 模型在索引与 list_models 里看到的那份清单（随这条消息来）；没有渲染层上下文 = 空清单，点名的名字一律「查不到」并指向 list_models。 */
-  const currentModels = (): readonly AgentModelEntry[] => input.context?.()?.availableModels ?? []
+  /** 模型在索引与 list_models 里看到的那份清单：显式随消息传入的优先，缺席走主进程目录源；都没有才退回空清单。 */
+  const currentModels = (): readonly AgentModelEntry[] => input.context?.()?.availableModels ?? input.availableModels?.() ?? []
   const currentDefaults = (): DraftShotModelDefaults => input.modelDefaults?.() ?? {}
   const translate = (wire: RuntimeToolCall, models: readonly AgentModelEntry[], defaults: DraftShotModelDefaults): VerbTransportCall => {
     if ((wire.toolName === 'check_job' || wire.toolName === 'cancel_job') && !taskReferenceSchema.safeParse(wire.args).success) {
@@ -226,7 +235,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
         prepared = { kind: 'direct', value: { call } }
       }
       if (disposed || signal.aborted) rejectPreparation('capability_cancelled')
-      pending.set(call.toolCallId, { call, prepared, models, defaults, generationContext: captureGenerationContext(input.context?.()) })
+      pending.set(call.toolCallId, { call, prepared, models, defaults, generationContext: captureGenerationContext(input.context?.(), models) })
     },
     async approved(call, record, host) {
       const entry = pending.get(call.toolCallId)
@@ -321,7 +330,8 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
 
   async function executeRead(call: RuntimeToolCall, signal: AbortSignal): Promise<RuntimeToolDecision> {
     const { lane, call: transport } = translate(call, currentModels(), currentDefaults())
-    if (lane === 'skillRead') return await input.skillRead.tryExecute(transport, signal) ?? failure('capability_unsupported')
+    if (lane === 'transcript') return await input.transcriptRead.tryExecute(transport, signal) ?? failure('capability_unsupported')
+    if (lane === 'librarySearch') return await input.librarySearch.tryExecute(transport) ?? failure('capability_unsupported')
     if (lane === 'media' || lane === 'export') return await input.phase4.tryExecuteRead(transport, signal) ?? failure('capability_unsupported')
     if (lane === 'generation') {
       return await input.generation()?.tryExecute(transport, signal) ?? generationSurfaceUnavailable()

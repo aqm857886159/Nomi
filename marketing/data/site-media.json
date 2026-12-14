@@ -31,11 +31,6 @@
     "files": {
       "640": "/assets/library/curated-candle-mood-640.webp",
       "1280": "/assets/library/curated-candle-mood-1280.webp"
-    },
-    "artworkHash": "c2068b2dfd5cf411",
-    "fileHashes": {
-      "640": "742395837f2e24da",
-      "1280": "5cc6124511c8bacc"
     }
   },
   {
@@ -44,50 +39,6 @@
     "files": {
       "640": "/assets/library/curated-coffee-pour-640.webp",
       "1280": "/assets/library/curated-coffee-pour-1280.webp"
-    },
-    "artworkHash": "a158904ed84d6072",
-    "fileHashes": {
-      "640": "6da3669284bd6b5e",
-      "1280": "35a722fcde516f54"
-    }
-  },
-  {
-    "source": "skills/curated-cross-view/assets/cover.png",
-    "sourceHash": "2a2cda3c2841e2c1",
-    "files": {
-      "640": "/assets/library/curated-cross-view-640.webp",
-      "1280": "/assets/library/curated-cross-view-1280.webp"
-    },
-    "artworkHash": "ca85b85bdda7f1f0",
-    "fileHashes": {
-      "640": "0ffa97222ee6b918",
-      "1280": "617c7f573ad4f17b"
-    }
-  },
-  {
-    "source": "skills/curated-expression-reference/assets/cover.png",
-    "sourceHash": "ea2f43903b6c0058",
-    "files": {
-      "640": "/assets/library/curated-expression-reference-640.webp",
-      "1280": "/assets/library/curated-expression-reference-1280.webp"
-    },
-    "artworkHash": "dcf56254bd13182f",
-    "fileHashes": {
-      "640": "09c4e38ba3a1b400",
-      "1280": "09765d6de71cb25f"
-    }
-  },
-  {
-    "source": "skills/curated-expression-sheet/assets/cover.png",
-    "sourceHash": "13d5631d7a81b59f",
-    "files": {
-      "640": "/assets/library/curated-expression-sheet-640.webp",
-      "1280": "/assets/library/curated-expression-sheet-1280.webp"
-    },
-    "artworkHash": "ab3cd57e9ff76221",
-    "fileHashes": {
-      "640": "b164e2426cdc7249",
-      "1280": "effb84e718feb0b5"
     }
   },
   {
@@ -96,50 +47,6 @@
     "files": {
       "640": "/assets/library/curated-eyewear-light-640.webp",
       "1280": "/assets/library/curated-eyewear-light-1280.webp"
-    },
-    "artworkHash": "0462a9cc3254fc8e",
-    "fileHashes": {
-      "640": "e6a1fa445560a1a4",
-      "1280": "3c43ca7a60bb33fe"
-    }
-  },
-  {
-    "source": "skills/curated-film-storyboard/assets/cover.png",
-    "sourceHash": "213a89a6474375a5",
-    "files": {
-      "640": "/assets/library/curated-film-storyboard-640.webp",
-      "1280": "/assets/library/curated-film-storyboard-1280.webp"
-    },
-    "artworkHash": "31832c160349c164",
-    "fileHashes": {
-      "640": "fe45c61a0c531fe0",
-      "1280": "6f148fab5b348ec2"
-    }
-  },
-  {
-    "source": "skills/curated-multi-view/assets/cover.png",
-    "sourceHash": "886f3dbd2a4dbc51",
-    "files": {
-      "640": "/assets/library/curated-multi-view-640.webp",
-      "1280": "/assets/library/curated-multi-view-1280.webp"
-    },
-    "artworkHash": "d3c50d000d94ec43",
-    "fileHashes": {
-      "640": "0b39678dc5ea5677",
-      "1280": "7b1311d383da1cc6"
-    }
-  },
-  {
-    "source": "skills/curated-outpaint/assets/cover.png",
-    "sourceHash": "5b0605821df5af9e",
-    "files": {
-      "640": "/assets/library/curated-outpaint-640.webp",
-      "1280": "/assets/library/curated-outpaint-1280.webp"
-    },
-    "artworkHash": "c2d6be83c98f611c",
-    "fileHashes": {
-      "640": "6dd13c5f12437b42",
-      "1280": "5a1bef232f98565b"
     }
   },
   {
@@ -148,11 +55,6 @@
     "files": {
       "640": "/assets/library/curated-product-before-after-640.webp",
       "1280": "/assets/library/curated-product-before-after-1280.webp"
-    },
-    "artworkHash": "9336c6da19d9144c",
-    "fileHashes": {
-      "640": "eb278b3aa7925f00",
-      "1280": "df71ab71320f8510"
     }
   },
   {
@@ -161,11 +63,6 @@
     "files": {
       "640": "/assets/library/curated-product-condensation-640.webp",
       "1280": "/assets/library/curated-product-condensation-1280.webp"
-    },
-    "artworkHash": "a48d2f0bbb9dcb24",
-    "fileHashes": {
-      "640": "b2d0814599c74ddc",
-      "1280": "cf7305d38f875fbf"
     }
   },
   {
@@ -174,11 +71,6 @@
     "files": {
       "640": "/assets/library/curated-product-exploded-view-640.webp",
       "1280": "/assets/library/curated-product-exploded-view-1280.webp"
-    },
-    "artworkHash": "5d61386790f95ba9",
-    "fileHashes": {
-      "640": "046b88a1915ef55d",
-      "1280": "0d69a4ab58bb934f"
     }
   },
   {
@@ -187,11 +79,6 @@
     "files": {
       "640": "/assets/library/curated-product-turntable-640.webp",
       "1280": "/assets/library/curated-product-turntable-1280.webp"
-    },
-    "artworkHash": "8b2307003f5020c6",
-    "fileHashes": {
-      "640": "60cc8c6eed5e9acc",
-      "1280": "d454589c57f782a0"
     }
   },
   {
@@ -200,24 +87,6 @@
     "files": {
       "640": "/assets/library/curated-product-unboxing-640.webp",
       "1280": "/assets/library/curated-product-unboxing-1280.webp"
-    },
-    "artworkHash": "6499561916b36ad3",
-    "fileHashes": {
-      "640": "3b47ff10887adae4",
-      "1280": "f1f2514321779dc7"
-    }
-  },
-  {
-    "source": "skills/curated-restore-image/assets/cover.png",
-    "sourceHash": "1d9c8ae4554c7291",
-    "files": {
-      "640": "/assets/library/curated-restore-image-640.webp",
-      "1280": "/assets/library/curated-restore-image-1280.webp"
-    },
-    "artworkHash": "3f7f86b4ee399fc3",
-    "fileHashes": {
-      "640": "f32c08aef64fdbc7",
-      "1280": "524f4e6168c67863"
     }
   },
   {
@@ -742,29 +611,16 @@
     }
   },
   {
-    "source": "skills/model-integration/assets/cover.png",
-    "sourceHash": "d22f98629fc3fdd9",
+    "source": "skills/seedance-2-prompt-guide/assets/cover.png",
+    "sourceHash": "26e44f7a27d46d92",
     "files": {
-      "640": "/assets/library/model-integration-640.webp",
-      "1280": "/assets/library/model-integration-1280.webp"
+      "640": "/assets/library/seedance-2-prompt-guide-640.webp",
+      "1280": "/assets/library/seedance-2-prompt-guide-1280.webp"
     },
-    "artworkHash": "f07036373a3dc502",
+    "artworkHash": "7ccd8f262592af02",
     "fileHashes": {
-      "640": "ab68584cf1299fcc",
-      "1280": "b56195067fa492ba"
-    }
-  },
-  {
-    "source": "skills/release-media-pack/assets/cover.png",
-    "sourceHash": "c9897c79a6879a4a",
-    "files": {
-      "640": "/assets/library/release-media-pack-640.webp",
-      "1280": "/assets/library/release-media-pack-1280.webp"
-    },
-    "artworkHash": "7ff044bd34a15f2c",
-    "fileHashes": {
-      "640": "f79d7f09dde64f07",
-      "1280": "d9220d5b6db33cc8"
+      "640": "2fc496281f2e4f47",
+      "1280": "3d7cdbcdb4fcb99d"
     }
   },
   {

@@ -74,7 +74,7 @@ describe("playableMp4Plan — 只换「换得进 MP4、换完放得了」的", (
     expect(plan("a.flv", { videoCodec: "av1", hasAudio: true, audioCodec: "aac" })).toEqual({ video: "copy", audio: "copy" })
   })
 
-  it("FLAC / Vorbis / Opus / AC-3 音轨：视频照拷，音频转 AAC（FLAC、4.1 包里的 Opus 都要 -strict -2；Vorbis 换进去 Chromium 不保证认）", () => {
+  it("FLAC / Vorbis / Opus / AC-3 音轨：视频照拷，音频转 AAC 以兼容 Chromium 播放 MP4", () => {
     for (const audioCodec of ["flac", "vorbis", "opus", "ac3", "pcm_s16le"]) {
       expect(plan("a.mkv", { videoCodec: "h264", hasAudio: true, audioCodec }), audioCodec).toEqual({ video: "copy", audio: "aac" })
     }

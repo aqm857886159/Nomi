@@ -33,8 +33,8 @@ import {
 import { canvasDeleteSemanticInputSchema } from '../../electron/shared/agentCapabilities/canvasDelete'
 import { isNodeTargetedWriteOperation } from '../../electron/shared/agentCapabilities/canvasWrite'
 import { directorWriteSemanticInputSchema, isDirectorWriteOperation } from '../../electron/shared/agentCapabilities/directorWrite'
+import { readTimelineSurface } from './timeline/agent/timelineFrameRead'
 import {
-  executeTimelineReadTarget,
   executeTimelineWriteTarget,
   type TimelineWriteTargetExecution,
 } from './timeline/agent/timelineCapabilityTarget'
@@ -56,13 +56,14 @@ import { notify } from '../ui/notificationPolicy'
 import { useProjectNotificationTarget } from './project/useProjectNotificationTarget'
 import { getDesktopBridge } from '../desktop/bridge'
 import { toast } from '../ui/toast'
-import { logRendererError } from '../desktop/rendererLog'
+import { logRendererError, logRendererWarn } from '../desktop/rendererLog'
 import { LaneCommandFailure, laneFailureText } from './ai/lane/laneCommandFailure'
 import { projectNotice, projectOperationFailureText, type UserText } from './project/projectOperationFailureText'
 import { useHasTextModel } from './library/useHasTextModel'
 import { ApimartConnectPage } from '../ui/onboarding/ApimartConnectPage'
 import { NOMI_OPEN_APIMART_CONNECT_EVENT, openApimartConnect } from '../ui/onboarding/apimartConnectRoute'
 import { ensureTelemetryMigrated, hasSeenJourneyTour } from './onboarding/onboardingState'
+import { subscribeCatalogStore } from '../config/modelCatalogCache'
 import { buildStudioUrl } from '../utils/appRoutes'
 import { openWorkspaceFromLibrary } from './library/openWorkspaceFlow'
 import { lazyWithChunkBoundary } from '../ui/chunkBoundary'
@@ -272,7 +273,7 @@ export default function NomiStudioApp(): JSX.Element {
           }
         },
         (request) => executeCanvasWriteTarget(request, readGenerationCanvasSnapshot),
-        ({ input }) => executeTimelineReadTarget(input),
+        readTimelineSurface,
         (request) => executeTimelineWriteTarget(request as TimelineWriteTargetExecution),
         {
           readAsset: executeAssetReadTarget,
@@ -347,7 +348,7 @@ export default function NomiStudioApp(): JSX.Element {
         navigate(buildStudioUrl(hydrated.id), { replace: options.replaceUrl ?? false })
         // Only start background repairs after main has acknowledged the exact
         // committed Surface; the guard prevents any late write after a switch.
-        void runProjectAssetHealthCheck(hydrated.id, surfaceEpoch).catch(() => {})
+        void runProjectAssetHealthCheck(hydrated.id, surfaceEpoch).catch((error) => logRendererWarn('project-asset-health-check-failed', { projectId: hydrated.id }, error))
         module.consumeCategoryMigrationDiagnostic(surfaceEpoch)
         // 旧版（0.23.1 及更早）画布里的分镜表节点这次被收掉了：只说一句（镜头都还在、在哪看写在文案里），不放按钮：切换只有顶栏那一个图标。
         const retiredTables = module.consumeRetiredStoryboardTableCount(surfaceEpoch)
@@ -474,13 +475,9 @@ export default function NomiStudioApp(): JSX.Element {
     })
   }, [createAndOpenProject, report, t])
 
-  // 接完模型（目录变更广播）→ 状态重查，让缺模型状态条/弱入口即时翻面
+  // 接完模型（单一目录仓推送/刷新）→ 状态重查，让缺模型状态条/弱入口即时翻面
   // （面板还开着时也更新，不必等用户关面板）。
-  React.useEffect(() => {
-    const handleCatalogChanged = () => refreshModelStatus()
-    window.addEventListener('nomi-model-catalog-changed', handleCatalogChanged)
-    return () => window.removeEventListener('nomi-model-catalog-changed', handleCatalogChanged)
-  }, [refreshModelStatus])
+  React.useEffect(() => subscribeCatalogStore(() => refreshModelStatus()), [refreshModelStatus])
 
   const closeBrowser = React.useCallback(() => {
     setBrowserOpened(false)

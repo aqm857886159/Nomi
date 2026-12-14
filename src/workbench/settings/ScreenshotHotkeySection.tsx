@@ -16,6 +16,7 @@ import { IconAlertTriangle, IconExternalLink } from '@tabler/icons-react'
 import { DesignButton, DesignSwitch, ICON_TIERS, NomiSegmented } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { ScreenshotHotkeyStatus } from '../../desktop/bridge'
+import { notify } from '../../ui/notificationPolicy'
 import { SettingsRow } from './SettingsPrimitives'
 
 /** 可选的几组键：都刻意避开系统占死的（⌘⇧3/4/5 截图、⌘⇧Q 注销）。 */
@@ -30,14 +31,27 @@ export function ScreenshotHotkeySection(): JSX.Element {
     void getDesktopBridge()?.screenshot?.get?.().then((next) => setStatus(next ?? null)).catch(() => undefined)
   }, [])
 
+  const [applyError, setApplyError] = React.useState<string | null>(null)
+
   const apply = React.useCallback((enabled: boolean, accelerator: string) => {
     setBusy(true)
     void getDesktopBridge()
       ?.screenshot?.set?.({ enabled, accelerator })
-      .then((next) => { if (next) setStatus(next) })
-      .catch(() => undefined)
+      .then((next) => {
+        setApplyError(null)
+        if (next) setStatus(next)
+      })
+      // 主进程没设成：开关 / 组合键留在原值（status 只在成功时更新），就地说明，不再无反应。
+      .catch(() => notify({
+        identity: 'settings:screenshot-hotkey',
+        reason: 'set-failed',
+        message: t(status?.enabled === enabled ? 'settings.general.screenshotKeyChangeFailed' : enabled ? 'settings.general.screenshotEnableFailed' : 'settings.general.screenshotDisableFailed'),
+        type: 'error',
+        level: 'inline',
+        present: setApplyError,
+      }))
       .finally(() => setBusy(false))
-  }, [])
+  }, [t, status?.enabled])
 
   const enabled = status?.enabled ?? false
   const accelerator = status?.accelerator ?? ACCELERATORS[0] ?? 'Alt+Shift+Q'
@@ -48,7 +62,7 @@ export function ScreenshotHotkeySection(): JSX.Element {
     option.replace('CommandOrControl', '⌘').replace('Alt', '⌥').replace('Shift', '⇧').replace(/\+/g, '')
 
   return (
-    <div className="divide-y divide-nomi-line">
+    <div className="divide-y divide-nomi-line-soft">
       <SettingsRow
         wideHint
         title={t('settings.general.screenshot')}
@@ -93,6 +107,12 @@ export function ScreenshotHotkeySection(): JSX.Element {
             />
           )}
         />
+      ) : null}
+
+      {applyError ? (
+        <p role="alert" data-screenshot-warning="set-failed" className="m-0 px-3 py-2 text-caption text-nomi-danger-ink">
+          {applyError}
+        </p>
       ) : null}
 
       {keyTaken ? (

@@ -343,7 +343,6 @@ async function warmCriticalRendererResources(vite, baseUrl) {
   const timeoutMs = readPositiveIntegerEnv("NOMI_RENDERER_WARMUP_TIMEOUT_MS", 5000);
   const sourceModules = [
     "/src/main.tsx",
-    "/src/utils/startupDiagnostics.ts",
     "/src/NomiRouterApp.tsx",
     "/src/desktop/bridge.ts",
     "/src/ui/toast.tsx",

@@ -27,9 +27,9 @@ function gate(options: {
 }
 
 describe('确认被拒绝是一个终态，且与「还没确认」可区分', () => {
-  it('客户端表单点了拒绝 / 取消 → denial=declined；超时 → denial=timeout', async () => {
+  it('客户端拒绝、取消和确认超时分别报告', async () => {
     expect(await gate({ elicit: { supported: true, confirmed: false, action: 'decline' } })(challenge)).toMatchObject({ confirmed: false, denial: 'declined' })
-    expect(await gate({ elicit: { supported: true, confirmed: false, action: 'cancel' } })(challenge)).toMatchObject({ confirmed: false, denial: 'declined' })
+    expect(await gate({ elicit: { supported: true, confirmed: false, action: 'cancel' } })(challenge)).toMatchObject({ confirmed: false, denial: 'cancelled' })
     expect(await gate({ elicit: { supported: true, confirmed: false, action: 'timeout' } })(challenge)).toMatchObject({ confirmed: false, denial: 'timeout' })
   })
 

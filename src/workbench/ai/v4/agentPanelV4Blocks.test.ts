@@ -11,10 +11,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import { zhAgentResident } from '../../../i18n/locales/agentResident'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
+import { zhGenerationCommon } from '../../../i18n/locales/generationCommon'
+import { zhLibraries } from '../../../i18n/locales/libraries'
+import { projectDomainProblem } from '../../../../electron/shared/observability/errorTaxonomy'
 import { V4Intervention, V4Queue, V4TaskCard } from './AgentPanelV4Cards'
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
-import { V4ToolReceipt } from './AgentPanelV4Receipt'
+import { V4ErrorBar, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { AgentPanelV4Panel, V4FlowRow } from './AgentPanelV4Panel'
 import ReconcileDeviationCard from '../../generationCanvas/components/ReconcileDeviationCard'
 import { AgentPanelV4Composer } from './AgentPanelV4Composer'
@@ -806,4 +809,154 @@ it('the host notice on a receipt shows even when its process row is collapsed', 
   expect(markup.match(/data-v4-notice="director-patch"/g)).toHaveLength(1)
   expect(markup).toContain('这次改动覆盖了你在镜头 2 的手调，可撤销')
   expect(markup.indexOf('data-v4-notice')).toBeLessThan(markup.indexOf('第二镜已改成特写'))
+})
+
+describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
+  it('never overwrites localized tool failures with unknown error and renders clean danger CTA on top-level V4ErrorBar', () => {
+    const markup = html(el(AgentPanelV4Panel, {
+      slotHandlers: NO_HANDLERS,
+      flowHandlers: { onErrorAction: () => undefined },
+      context: usage,
+      flow: [
+        { kind: 'user', text: '把第 1 镜移到 24 帧' },
+        {
+          kind: 'error',
+          reason: zhAgentPanelV4.capErrSurfaceAuthoritySummary,
+          failure: {
+            code: 'surface_authority_denied',
+            recoveryAction: 'feedback',
+            targetSurface: 'preview',
+          },
+        },
+      ],
+    }))
+    expect(markup).toContain('data-v4-block="errorbar"')
+    expect(markup).toContain(zhAgentPanelV4.capErrSurfaceAuthoritySummary)
+    expect(markup).toContain(zhAgentPanelV4.capErrSurfaceAuthorityHint)
+    expect(markup).not.toContain(zhLibraries.skill.unknownError)
+    expect(markup).toContain('bg-nomi-danger')
+    expect(markup).not.toContain('bg-workbench-danger')
+  })
+
+  it('renders tool-level failures inside V4Process as compact V4ToolFailureRow instead of full V4ErrorBar', () => {
+    const markup = html(el(AgentPanelV4Panel, {
+      slotHandlers: NO_HANDLERS,
+      flowHandlers: { onErrorAction: () => undefined },
+      context: usage,
+      flow: [
+        { kind: 'user', text: '把第 1 镜移到 24 帧' },
+        {
+          kind: 'process',
+          running: false,
+          failed: true,
+          toolCount: 1,
+          retries: 0,
+          label: '已调用 edit_timeline',
+          details: [
+            {
+              index: 1,
+              item: {
+                kind: 'tool',
+                receipt: {
+                  label: '调整时间轴',
+                  action: 'timeline',
+                  status: 'output-error',
+                  toolCallId: 'call-err-1',
+                  summary: zhAgentPanelV4.capErrMoveOverlapSummary,
+                  failure: { code: 'move_overlap', recoveryAction: 'refresh-state' },
+                },
+              },
+            },
+            {
+              index: 1,
+              item: {
+                kind: 'error',
+                reason: zhAgentPanelV4.capErrMoveOverlapSummary,
+                failure: { code: 'move_overlap', recoveryAction: 'refresh-state' },
+              },
+            },
+          ],
+          segments: [],
+        },
+      ],
+    }))
+    expect(markup).toContain('data-v4-block="tool-error"')
+    expect(markup).not.toContain('data-v4-block="errorbar"')
+    expect(markup).toContain(zhAgentPanelV4.capErrMoveOverlapSummary)
+    expect(markup).not.toContain(zhLibraries.skill.unknownError)
+  })
+
+  it('adds full-summary title tooltip on truncated tool receipts', () => {
+    const longSummary = '把镜头 1 到镜头 4 写入时间轴并设置 12 帧交叉溶解转场效果的完整摘要'
+    const receipt: ToolReceipt = {
+      label: '调整时间轴',
+      action: 'timeline',
+      status: 'output-available',
+      toolCallId: 'call-tooltip-1',
+      summary: longSummary,
+    }
+    const markup = html(el(V4ToolReceipt, { receipt, statusLabel: '已完成' }))
+    expect(markup).toContain(`title="${longSummary}"`)
+  })
+
+  it('UI-3: renders inline errorBanner inside AgentPanelV4Panel right above the composer without pushing header down', () => {
+    const markup = html(el(AgentPanelV4Panel, {
+      slotHandlers: NO_HANDLERS,
+      context: usage,
+      flow: [{ kind: 'user', text: '帮我改一下第 2 镜' }],
+      errorBanner: el('div', { role: 'alert', 'data-agent-error': 'true' },
+        el(V4ErrorBar, {
+          reason: '发送失败：请重试',
+          localizedReason: '发送失败：请重试',
+          raw: 'agent_lane_invalid_command',
+          action: zhAgentPanelV4.retry,
+          onAction: () => undefined,
+          onDismiss: () => undefined,
+        }),
+      ),
+    }))
+    const headerIndex = markup.indexOf('data-board="agent.header.crisp-single-tier"')
+    const flowIndex = markup.indexOf('data-v4-flow="true"')
+    const errorIndex = markup.indexOf('data-agent-error="true"')
+    const composerIndex = markup.indexOf('data-v4-block="composer"')
+    expect(headerIndex).toBeGreaterThan(-1)
+    expect(errorIndex).toBeGreaterThan(headerIndex)
+    expect(errorIndex).toBeGreaterThan(flowIndex)
+    expect(errorIndex).toBeLessThan(composerIndex)
+    expect(markup).toContain('rounded-nomi border border-nomi-danger-edge bg-nomi-danger-soft')
+    expect(markup).toContain('data-v4-error-dismiss="true"')
+    expect(markup).toContain('发送失败：请重试')
+
+    const nonDismissible = html(el(V4ErrorBar, {
+      reason: '连接已断开',
+      localizedReason: '连接已断开',
+      raw: 'agent_lane_closed',
+      action: zhAgentPanelV4.reconnect,
+      onAction: () => undefined,
+    }))
+    expect(nonDismissible).not.toContain('data-v4-error-dismiss="true"')
+  })
+
+  it('preserves localized task failure summary on V4TaskCard without collapsing into unknown generation failure', () => {
+    const localized = zhAgentPanelV4.capErrSurfaceAuthoritySummary
+    const markup = html(el(V4TaskCard, {
+      task: {
+        title: 'x',
+        action: 'video',
+        status: 'failed',
+        error: localized,
+        errorLocalizedReason: localized,
+        errorRaw: 'lane_task_failed: upstream_timeout',
+        errorIdentity: projectDomainProblem('lane', 'agent_lane_execute_failed'),
+        errorAction: zhAgentPanelV4.retry,
+      },
+      labels: taskLabels,
+      onErrorAction: () => undefined,
+    }))
+    expect(markup).toContain('data-v4-block="errorbar"')
+    expect(markup).toContain(localized)
+    expect(markup).not.toContain(
+      zhAgentPanelV4.errorTurnFailed.replace('{{reason}}', zhGenerationCommon.observability.error.unknown.reason),
+    )
+  })
 })

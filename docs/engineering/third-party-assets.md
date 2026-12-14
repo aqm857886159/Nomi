@@ -2,6 +2,8 @@
 
 本文件与同名 JSON 是 A 期第三方素材登记入口。每个入库二进制文件都在 JSON `assets` 中有来源、许可证、下载日期、SHA-256、体积和是否改动；批准下载包在 JSON `downloads` 中登记。原始压缩包只保留在 `/tmp/nomi-3dbox-assets-dl/`，不入 Git。
 
+随包 FFmpeg 和 ffprobe 的许可证及对应源码见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
+
 ## 本轮方向
 
 2026-10-04 第三轮采用 **Quaternius Universal Animation Library Standard 自带 CC0 人偶**作为 3D-BOX 默认角色，45 个动作保留原生 UAL 骨架和动作，不再给 X Bot 做重定向。上一轮新增的 10 个重定向动作、恢复的 Mixamo 4 个动作和重定向工具已从本 PR 删除。2026-10-07 导演台整体换成 UAL 人偶（施工计划 `docs/plan/2026-10-07-director-ual-mannequin.md`），旧的 `x-bot.glb` 与 9 个 Mixamo FBX 已删除并移出登记。

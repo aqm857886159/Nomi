@@ -1,5 +1,6 @@
 import React, { type JSX } from 'react'
 import { lazyWithChunkBoundary } from '../../../ui/chunkBoundary'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import { CanvasEmptyState } from '../components/CanvasEmptyState'
 import { resolveCanvasCreationSurface } from '../components/canvasToolbarModel'
 import { CanvasNavigationStack } from '../components/CanvasNavigationStack'
@@ -49,9 +50,9 @@ type GenerationCanvasReactFlowOverlaysProps = {
   onImportContextFiles: (files: File[]) => void
   onAddConnectedNode: (kind: GenerationNodeKind) => void
   hasBatchPlanPreview: boolean
-  zoom: number
-  zoomPercent: number
-  offset: { x: number; y: number }
+  zoom?: number
+  zoomPercent?: number
+  offset?: { x: number; y: number }
   stageSize: { width: number; height: number }
   minimapVisible: boolean
   onToggleMinimap: () => void
@@ -113,7 +114,7 @@ export function GenerationCanvasReactFlowOverlays({
   // 添加菜单偏好在共同宿主层加载一次：0 节点空画布起步格、有节点底部工具条与空白右键菜单共用同一份显隐/排序，0→1 节点切换无异步迟滞重排。
   React.useEffect(() => {
     if (readOnly) return
-    void useCanvasMenuPreferenceStore.getState().load().catch(() => {})
+    void useCanvasMenuPreferenceStore.getState().load().catch((error) => logRendererWarn('canvas-menu-preference-load-failed', undefined, error))
   }, [readOnly])
   // 「从素材库添加…」选择器上传期间保持打开（显示上传中）；完成时它还开着才接线。
   const [uploadingInput, setUploadingInput] = React.useState(false)

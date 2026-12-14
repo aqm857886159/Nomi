@@ -1,0 +1,27 @@
+{
+  "id": "USER-20261213-preview-igpu-stutter",
+  "since": "2026-12-13",
+  "source": "用户 2026-12-13 报告核显（iGPU）预览播放视频持续周期性卡顿与 20%+ CPU 尖峰；detected_by: user",
+  "category": "performance-coverage",
+  "problem": "在核显（iGPU）设备上连续播放预览视频时，0.3s 漂移阈值硬寻道反复清空 Chromium 解码器管线造成周期性卡顿与 20%+ CPU 尖峰，且稳态播放期 PreviewStagePlayer/TimelinePreview 逐帧重渲并重复写入 video.volume、恒等取景视频无条件挂 will-change-transform 阻碍硬件叠加层晋升。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "fixedInPr": 1913,
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-13-preview-igpu-stutter.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/preview/previewPlaybackClockSync.test.tsx"
+  },
+  "evidence": [
+    "docs/fixes/2026-12-13-preview-igpu-stutter.root-cause.json",
+    "src/workbench/preview/previewPlaybackClockSync.test.tsx",
+    "src/workbench/timeline/useTimelinePlaybackClock.test.ts"
+  ],
+  "completionCommits": [
+    "70d1f7b8618c40d51e573e14ce56ccc7a1b1fd4b"
+  ]
+}

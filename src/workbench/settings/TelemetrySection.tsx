@@ -1,49 +1,68 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconEye, IconTrash } from '@tabler/icons-react'
+import { assertNever } from '../../../electron/shared/contracts/remoteState'
 import { DecisionBar, DesignButton, DesignSwitch, ICON_TIERS } from '../../design'
-import { getDesktopBridge } from '../../desktop/bridge'
-import {
-  ensureTelemetryMigrated,
-  markAgentConsentScopeAsked,
-  notifyTelemetrySettingsChanged,
-} from '../onboarding/onboardingState'
-import type { TelemetrySettingsView, TelemetrySummary } from '../../../electron/shared/contracts/telemetry'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { SettingsRow } from './SettingsPrimitives'
+import {
+  applyTelemetryChoice,
+  deleteAllTelemetryData,
+  useTelemetryStore,
+} from './telemetryStore'
 
 export function TelemetrySection(): JSX.Element {
   const { t } = useTranslation()
-  const api = getDesktopBridge()?.settings?.telemetry
-  const [settings, setSettings] = React.useState<TelemetrySettingsView | null>(null)
-  const [summary, setSummary] = React.useState<TelemetrySummary | null>(null)
+  const { viewState, summary, hasApi, reload } = useTelemetryStore({ includeSummary: true })
   const [busy, setBusy] = React.useState(false)
   const [confirmingDelete, setConfirmingDelete] = React.useState(false)
   const [viewingSummary, setViewingSummary] = React.useState(false)
 
-  const refresh = React.useCallback(async (): Promise<void> => {
-    if (!api) return
-    try {
-      const [migrated, local] = await Promise.all([ensureTelemetryMigrated(), api.summary()])
-      const next = migrated ?? await api.get()
-      setSettings(next)
-      setSummary(local)
-    } catch { /* old preload or unavailable settings: remain quiet */ }
-  }, [api])
+  if (!hasApi) return <></>
 
-  React.useEffect(() => { void refresh() }, [refresh])
+  const resolved = (() => {
+    switch (viewState.status) {
+      case 'loading':
+        return {
+          telemetryState: 'loading' as const,
+          statusKey: 'statusLoading' as const,
+          settings: null,
+          unavailable: false,
+        }
+      case 'unavailable':
+        return {
+          telemetryState: 'unavailable' as const,
+          statusKey: 'statusUnavailable' as const,
+          settings: null,
+          unavailable: true,
+        }
+      case 'ready': {
+        const statusKey = viewState.settings.status === 'configured'
+          ? 'statusConfigured'
+          : viewState.settings.status === 'unconfigured'
+            ? 'statusUnconfigured'
+            : 'statusDisabled'
+        return {
+          telemetryState: viewState.settings.status,
+          statusKey,
+          settings: viewState.settings,
+          unavailable: false,
+        }
+      }
+      default:
+        return assertNever(viewState)
+    }
+  })()
+
+  const settings = resolved.settings
 
   const applyChoice = async (payload: { enabled: boolean; contentEnabled?: boolean }): Promise<void> => {
-    if (!api) return
     setBusy(true)
     try {
-      let next = await api.set(payload)
-      if (next.enabled && !next.disclosedAt && api.markDisclosed) {
-        next = await api.markDisclosed().catch(() => next)
-      }
-      setSettings(next)
-      const local = await api.summary()
-      setSummary(local)
-      notifyTelemetrySettingsChanged()
+      await applyTelemetryChoice(payload, { includeSummary: true })
+    } catch (error: unknown) {
+      // telemetryStore transitions to `unavailable` with an explicit retry surface.
+      logRendererWarn('telemetry-settings-refresh-failed', undefined, error)
     } finally { setBusy(false) }
   }
 
@@ -58,32 +77,54 @@ export function TelemetrySection(): JSX.Element {
 
   // 告知范围升级后的再确认：和 Agent 面板里的再确认卡是同一个写入（enabled:true → 主进程把范围版本升到当前版）。
   const confirmScope = async (): Promise<void> => {
-    markAgentConsentScopeAsked()
     await applyChoice({ enabled: true, contentEnabled: settings?.contentEnabled === true })
   }
 
   const removeAll = async (): Promise<void> => {
-    if (!api) return
     setBusy(true)
     try {
-      await api.deleteAll()
-      await refresh()
+      await deleteAllTelemetryData()
+    } catch (error: unknown) {
+      // telemetryStore transitions to `unavailable` with an explicit retry surface.
+      logRendererWarn('telemetry-settings-refresh-failed', undefined, error)
     } finally { setBusy(false) }
   }
 
-  if (!api) return <></>
-  const statusKey = settings?.status === 'configured' ? 'statusConfigured' : settings?.status === 'unconfigured' ? 'statusUnconfigured' : 'statusDisabled'
   const basicEnabled = settings?.enabled === true
   const conversationChecked = Boolean(basicEnabled && settings?.contentEnabled)
   return (
     <section
-      className="divide-y divide-nomi-line"
+      className="divide-y divide-nomi-line-soft"
       data-settings-section="telemetry"
-      data-telemetry-state={settings?.status || 'loading'}
+      data-telemetry-state={resolved.telemetryState}
     >
       <div className="px-3 py-2 text-caption text-nomi-ink-60" data-telemetry-intro>
         {t('settings.general.telemetry.description')}
       </div>
+
+      {resolved.unavailable ? (
+        <SettingsRow
+          data-telemetry-error="true"
+          wideHint
+          title={(
+            <span className="text-nomi-danger-ink">
+              {t('settings.general.telemetry.statusUnavailable')}
+            </span>
+          )}
+          trailing={(
+            <DesignButton
+              type="button"
+              size="xs"
+              variant="default"
+              data-telemetry-retry="true"
+              disabled={busy}
+              onClick={() => { void reload() }}
+            >
+              {t('settings.general.telemetry.retry')}
+            </DesignButton>
+          )}
+        />
+      ) : null}
 
       <SettingsRow
         wideHint
@@ -91,7 +132,11 @@ export function TelemetrySection(): JSX.Element {
         title={(
           <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span>{t('settings.general.telemetry.basicLabel')}</span>
-            <span className="text-caption font-normal text-nomi-ink-60">{t(`settings.general.telemetry.${statusKey}`)}</span>
+            <span
+              className={`text-caption font-normal ${resolved.unavailable ? 'text-nomi-danger-ink' : 'text-nomi-ink-60'}`}
+            >
+              {t(`settings.general.telemetry.${resolved.statusKey}`)}
+            </span>
           </span>
         )}
         subtitle={t('settings.general.telemetry.basicHint')}
@@ -142,7 +187,7 @@ export function TelemetrySection(): JSX.Element {
         <span className="text-nomi-ink-80">{t('settings.general.telemetry.afterOffValue')}</span>
       </div>
 
-      {basicEnabled && settings.scopeVersion < 3 && !settings.decidedAt ? (
+      {basicEnabled && settings && settings.scopeVersion < 3 && !settings.decidedAt ? (
         <SettingsRow
           data-telemetry-scope-notice
           wideHint
@@ -168,12 +213,12 @@ export function TelemetrySection(): JSX.Element {
               variant="default"
               disabled={busy || !settings}
               leftSection={<IconEye size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
-              onClick={() => { setViewingSummary(true); void refresh() }}
+              onClick={() => { setViewingSummary(true); void reload() }}
             >
               {t('settings.general.telemetry.viewSummary')}
             </DesignButton>
             {confirmingDelete ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-nomi-sm border border-nomi-line px-2 py-1" data-telemetry-delete-confirm>
+              <div className="flex flex-wrap items-center gap-2 rounded-nomi-sm border border-nomi-line-soft px-2 py-1" data-telemetry-delete-confirm>
                 <span className="text-caption text-nomi-ink-60">{t('settings.general.telemetry.deleteConfirm')}</span>
                 <DecisionBar
                   inline

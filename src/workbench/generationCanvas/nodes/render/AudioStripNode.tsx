@@ -1,4 +1,5 @@
 import { notify } from '../../../../ui/notificationPolicy'
+import { logRendererWarn } from '../../../../desktop/rendererLog'
 /**
  * AudioStripNode body — 声音分类节点（画布 88px 迷你条 + 列表大详情 C2c 波形台同源内核）。
  *
@@ -27,7 +28,7 @@ import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { readAudioMeta } from '../../model/nodeMetaFields'
 import { listAudioNodeResultVersions, resultIdentity } from '../../model/nodeResultLifecycle'
 import { useNodeUsageCount } from '../../hooks/useNodeRelationships'
-import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { useCanvasNodeActions } from '../../reactFlow/generationFlowNodeContext'
 import { persistNodeMediaFile } from '../../adapters/persistNodeImage'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { useNodeStageHost } from '../nodeStageHostContext'
@@ -110,7 +111,7 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
   const { t } = useTranslation()
   const meta = readAudioMeta(node)
   const usageCount = useNodeUsageCount(node.id, node.title)
-  const updateNode = useGenerationCanvasStore((state) => state.updateNode)
+  const { updateNode } = useCanvasNodeActions()
   const audioKindLabel = meta.audioKind
     ? meta.audioKind === 'bgm'
       ? 'BGM'
@@ -170,7 +171,10 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
     const audio = audioRef.current
     if (!audio) return
     if (audio.paused) {
-      void audio.play().catch(() => {})
+      void audio.play().catch((error) => {
+        setPlaying(false)
+        logRendererWarn('audio-strip-play-failed', undefined, error)
+      })
       setPlaying(true)
     } else {
       audio.pause()
@@ -185,7 +189,10 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
     if (audio) {
       audio.currentTime = next
       if (autoPlay && audio.paused) {
-        void audio.play().catch(() => {})
+        void audio.play().catch((error) => {
+          setPlaying(false)
+          logRendererWarn('audio-strip-seek-play-failed', undefined, error)
+        })
         setPlaying(true)
       }
     }
@@ -214,7 +221,7 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
     (event: React.MouseEvent) => {
       event.stopPropagation()
       if (!transcriptText) return
-      void navigator.clipboard?.writeText(transcriptText).then(() => reportFeedback(t('generationCommon.audio.copied'))).catch(() => {})
+      void navigator.clipboard?.writeText(transcriptText).then(() => reportFeedback(t('generationCommon.audio.copied'))).catch((error) => logRendererWarn('audio-strip-copy-transcript-failed', undefined, error))
     },
     [transcriptText, reportFeedback, t],
   )
@@ -230,7 +237,7 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
       void navigator.clipboard
         ?.writeText(srt)
         .then(() => reportFeedback(t('generationCommon.audio.subtitleCopied')))
-        .catch(() => {})
+        .catch((error) => logRendererWarn('audio-strip-copy-srt-failed', undefined, error))
     },
     [node, reportFeedback, t],
   )

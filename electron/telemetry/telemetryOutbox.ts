@@ -4,6 +4,7 @@ import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { readJsonFile, writeJsonFileAtomic } from '../jsonFile'
 import { getSettingsRoot } from '../settings/settingsRoot'
+import { logWarn } from '../logging/logger'
 import { intakeConfigured, IntakeHttpError, postIntake } from './intakeClient'
 import { buildTelemetryEnvelope, isTelemetryEnvelope, TELEMETRY_EVENT_MIN_SCOPE, type TelemetryEnvelope, type TelemetryProps } from './telemetryEvents'
 import { cleanTrajectorySubmission, withoutTrajectoryContent } from '../shared/contracts/trajectorySubmission'
@@ -83,7 +84,7 @@ export function deleteTelemetryData(): { deletedCount: number } {
     const store = readStore()
     deletedCount = store.pending.length + store.sent.length
     fs.rmSync(outboxPath(), { force: true })
-  } catch { /* deleting local diagnostics is best effort */ }
+  } catch (error) { logWarn('telemetry', 'telemetry-outbox-delete-failed', undefined, error) }
   return { deletedCount }
 }
 
@@ -161,7 +162,7 @@ async function drain(): Promise<void> {
 }
 
 export function flushTelemetry(): Promise<void> {
-  if (!flushPromise) flushPromise = Promise.resolve().then(drain).catch(() => { /* Storage failure leaves delivery for the next event. */ }).finally(() => { flushPromise = null })
+  if (!flushPromise) flushPromise = Promise.resolve().then(drain).catch((error) => logWarn('telemetry', 'telemetry-outbox-flush-failed', undefined, error)).finally(() => { flushPromise = null })
   return flushPromise
 }
 

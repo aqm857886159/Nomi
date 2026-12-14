@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>更新日志</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Noto+Serif+SC:wght@700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#f2efe8}a:hover{color:#7db4ff}
+button{font:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid #7db4ff;outline-offset:3px}
+</style>
+</helmet>
+<div style="min-height: 100%; background: #0b0b0c; color: #f2efe8; font-family: Inter, 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif; font-size: 16px; line-height: 1.7">
+  <header style="max-width: 1280px; margin: 0 auto; padding: 24px 32px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap">
+    <a href="#" style="font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 22px; text-decoration: none">Nomi</a>
+    <nav aria-label="主导航" style="display: flex; gap: 24px; margin-left: auto; font-size: 15px; flex-wrap: wrap">
+      <a href="#" style="color: #b9b4aa; text-decoration: none">功能</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">模型</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">提示词</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">技能</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">价格</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">上手</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">GitHub</a>
+    </nav>
+    <a href="#" style="font-size: 14px; color: #8e897f; text-decoration: none">EN</a>
+    <div style="display: flex; gap: 10px">
+      <a href="#" style="border: 1px solid #3a3833; color: #f2efe8; font-weight: 500; font-size: 15px; padding: 9px 17px; border-radius: 999px; text-decoration: none">在线试玩</a>
+      <a href="#" style="background: #f2efe8; color: #0b0b0c; font-weight: 600; font-size: 15px; padding: 10px 18px; border-radius: 999px; text-decoration: none">免费下载</a>
+    </div>
+  </header>
+
+  <main style="max-width: 1280px; margin: 0 auto; padding: 24px 32px 96px">
+    <p style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; letter-spacing: 0.14em; color: #8e897f">更新日志 · 共 41 个版本</p>
+    <h1 style="margin: 14px 0 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 64px; line-height: 1.12; letter-spacing: -0.01em">每一版改了什么。</h1>
+    <p style="margin: 22px 0 0; max-width: 40em; font-size: 19px; color: #b9b4aa">写给创作者看的说明：改了哪里、为什么改、老用户升级后哪里不一样。装好 Nomi 后，有新版会在应用里提示。</p>
+
+    <div style="margin-top: 40px; display: flex; flex-wrap: wrap; gap: 8px" role="group" aria-label="按主题看">
+      <sc-for list="{{topics}}" as="t" hint-placeholder-count="6">
+        <button type="button" onClick="{{t.pick}}" aria-pressed="{{t.pressed}}" style="{{t.style}}">{{t.label}}</button>
+      </sc-for>
+    </div>
+
+    <div style="margin-top: 32px; display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start">
+      <nav aria-label="版本" style="flex: 1 1 200px; min-width: 0; max-width: 240px; display: flex; flex-direction: column; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 14px">
+        <sc-for list="{{index}}" as="v" hint-placeholder-count="8">
+          <a href="#" style="{{v.style}}">{{v.label}}</a>
+        </sc-for>
+        <a href="#" style="margin-top: 8px; color: #8e897f; text-decoration: none; font-family: Inter, sans-serif">更早 33 个版本 →</a>
+      </nav>
+
+      <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <sc-for list="{{entries}}" as="e" hint-placeholder-count="4">
+          <article style="background: #141416; border: 1px solid #24231f; border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 14px">
+            <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 15px; color: #7db4ff">{{e.version}}</span>
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #8e897f">{{e.date}}</span>
+              <sc-if value="{{e.latest}}" hint-placeholder-val="{{ false }}">
+                <span style="font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid #3a3833; color: #b9b4aa">最新</span>
+              </sc-if>
+            </div>
+            <h2 style="margin: 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 26px; line-height: 1.35; text-wrap: balance">{{e.title}}</h2>
+            <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: #b9b4aa; font-size: 16px">
+              <sc-for list="{{e.points}}" as="p" hint-placeholder-count="3">
+                <li><span style="color: #f2efe8">{{p.head}}</span>：{{p.body}}</li>
+              </sc-for>
+            </ul>
+            <div style="display: flex; flex-wrap: wrap; gap: 20px; font-size: 15px">
+              <a href="#" style="text-decoration: none; color: #f2efe8">看这一版完整说明 →</a>
+              <a href="#" style="text-decoration: none; color: #8e897f">GitHub 发布页 ↗</a>
+            </div>
+          </article>
+        </sc-for>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { topic: 'all' };
+  }
+  renderVals() {
+    const t = this.state.topic;
+    const TOPICS = [
+      { id: 'all', label: '全部' },
+      { id: 'money', label: '生成与花钱' },
+      { id: 'canvas', label: '画布' },
+      { id: 'models', label: '模型与接入' },
+      { id: 'agent', label: 'Agent' },
+      { id: 'fix', label: '修复' }
+    ];
+    const chip = (on) => 'padding: 10px 16px; min-height: 44px; border-radius: 999px; cursor: pointer; font-size: 15px; border: 1px solid ' + (on ? '#7db4ff' : '#3a3833') + '; background: ' + (on ? 'rgba(125,180,255,0.12)' : 'transparent') + '; color: ' + (on ? '#f2efe8' : '#b9b4aa');
+    const ENTRIES = [
+      { version: 'v0.25.0', date: '2026-12', latest: true, title: '一个账户几步接好模型，发送键先看约价，画布能拍样片和拆图层', topics: ['money', 'canvas', 'models', 'agent'], points: [
+        { head: '接模型', body: '连一个 APIMart 账户就能对话、出图、出视频，粘贴 Key 自动核对余额。' },
+        { head: '先看约价', body: '画布发送键旁直接显示这次大约花多少。' },
+        { head: '样片模式', body: '视频先出 480p 样片看动作，满意再一键出 1080p。' },
+        { head: '升级须知', body: '位置和行为有变化的地方，逐条写了老用户怎么过。' }
+      ] },
+      { version: 'v0.24.1', date: '2026-11-07', latest: false, title: '生成出错不再卡死，保存、安装和卡顿一起修', topics: ['money', 'fix'], points: [
+        { head: '批量生成出错不锁表', body: '一批里有几镜结果不明时，不再整张表卡在「生成中」。' },
+        { head: '再发一次先问', body: '可能再扣一次钱的操作，一定先弹确认。' },
+        { head: 'Windows 升级不删你的文件', body: '安装器只删它自己装进去的文件。' }
+      ] },
+      { version: 'v0.24.0', date: '2026-10-29', latest: false, title: '界面换新，画布上能直接剪视频、改图、看历史版本', topics: ['canvas', 'agent'], points: [
+        { head: '就地看历史版本', body: '节点出过两版以上，点角标在旁边铺开各版本。' },
+        { head: '视频直接剪', body: '在视频节点上拖两端选一段，剪成新片段。' },
+        { head: 'Agent 三种摆法', body: '小球、浮窗、停靠，每个页面各记一份。' }
+      ] },
+      { version: 'v0.23.0', date: '2026-10-03', latest: false, title: '逐张确认，说到做到', topics: ['money', 'agent'], points: [
+        { head: '每张单独决定', body: 'Agent 一次要生成几张时，每张都能选生成或去掉。' },
+        { head: '断了不自动重发', body: '请求发出后连接断开，标成「结果没法确认」，由你决定。' }
+      ] }
+    ];
+    const shown = ENTRIES.filter(e => t === 'all' || e.topics.indexOf(t) >= 0);
+    const INDEX = ['v0.25.0', 'v0.24.1', 'v0.24.0', 'v0.23.0', 'v0.22.0', 'v0.21.0', 'v0.20.0', 'v0.19.0'];
+    return {
+      topics: TOPICS.map(x => ({ label: x.label, pressed: t === x.id ? 'true' : 'false', style: chip(t === x.id), pick: () => this.setState({ topic: x.id }) })),
+      index: INDEX.map((v, i) => ({ label: v, style: 'text-decoration: none; padding: 6px 10px; border-radius: 8px; color: ' + (i === 0 ? '#f2efe8' : '#8e897f') + '; background: ' + (i === 0 ? '#141416' : 'transparent') })),
+      entries: shown
+    };
+  }
+}
+</script>
+</body>
+</html>

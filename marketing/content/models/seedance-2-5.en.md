@@ -3,10 +3,9 @@ model: seedance 2.5
 name: Seedance 2.5
 maker: ByteDance Seed
 released: "2026-07-31"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: ByteDance’s video model that generates multi-shot clips of up to 30 seconds with sound, taking up to 30 reference images, 10 videos and 10 audio clips at once.
-description: "Seedance 2.5 guide for Nomi: 30 s 4K multi-shot video, 50 omni-refs, AA-Video v2.1 benchmarks (1,160 I2V Elo), bracketed audio prompts, and 480p sample mode."
-verdict: Combining a 50-asset Omni-Reference pool (30 images + 10 videos + 10 audio) with native 4K up to 30 seconds, Seedance 2.5 reaches 1,160 Elo on AA-Video-I2V v2.1 and runs across 5 Nomi providers.
+description: "Seedance 2.5 guide for Nomi: 30 s 4K multi-shot video, 50 omni-refs, public arena benchmarks, bracketed audio prompts, and 480p sample mode."
 bestFor:
   - Commercial and short-drama workflows pairing character sheets (@Image), motion choreography (@Video), and audio stems (@Audio) up to 50 files
   - Multi-shot 30-second takes using bracketed SFX, dialogue, and music separation
@@ -16,21 +15,14 @@ notFor:
   - Unsegmented 30-second prompts without explicit [0-3s] / [3-8s] shot beats can drift props or wardrobe
   - Layering overlapping spoken lines with heavy simultaneous SFX can muddle audio unless tracks are bracket-separated
 evaluation:
-  - source: Artificial Analysis AA-Video-I2V v2.1
-    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
-    date: "2026-12-10"
-    metric: "1,160 Elo (95% CI ~1,147–1,173)"
-    summary: Top-tier Image-to-Video standing, especially strong when guided by multi-image character and environment anchors.
-  - source: Artificial Analysis AA-Video-T2V v2.1
-    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
-    date: "2026-12-10"
-    metric: "1,151 Elo (95% CI ~1,140–1,162)"
-    summary: Strong multi-shot prompt adherence and seamless cut continuity over 2.0.
-  - source: Higgsfield Video Arena
-    url: https://higgsfield.ai
-    date: "2026-12-10"
-    metric: "#2 overall · ~1,142–1,143 Elo"
-    summary: "Ranked #2 in Dec 2026 blind comparisons behind stealth HappyWan (Black Falcon)."
+  - benchmark: aa-video-i2v
+    summary: Top-tier image-to-video fidelity with strong multi-image character and environment anchoring.
+  - benchmark: aa-video-t2v
+    summary: Strong multi-shot prompt adherence and temporal continuity across extended clips.
+  - benchmark: aa-video-editing
+    summary: High-ranking localized video editing and reference-driven camera control.
+  - benchmark: higgsfield-video
+    summary: Places near the very top of community blind video voting for dynamic multi-shot motion.
 cases:
   - title: 50-Asset Omni-Reference Action Transfer
     scenario: Transfer stunt choreography from a reference video onto a custom armored warrior inside a new bamboo courtyard
@@ -72,6 +64,12 @@ sources:
     url: https://docs.kie.ai/market/bytedance/seedance-2-5
   - title: Artificial Analysis Video Text-to-Video Leaderboard
     url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+  - title: Artificial Analysis Video Image-to-Video Leaderboard
+    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
+  - title: Artificial Analysis Video Editing Leaderboard
+    url: https://artificialanalysis.ai/video/leaderboard/video-editing
+  - title: Higgsfield Video Arena Leaderboard
+    url: https://higgsfield.ai/arena/video
 ---
 
 ## What’s new

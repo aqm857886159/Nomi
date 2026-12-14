@@ -4,16 +4,16 @@ import type { ModelNameSource } from '../../../electron/shared/modelArchetypes/m
 import { modelContextWindow } from '../../../electron/shared/modelContextWindow'
 import type {
   BillingModelKind,
+  ModelCatalogVendorAuthType,
   ModelCatalogVendorCredentialMode,
   ProfileKind,
 } from '../../api/desktopClient'
 
-// 单一真相源：复用 desktopClient 的 BillingModelKind（含 'audio'），避免两份定义漂移。
+// 单一真相源：复用 desktopClient（及其底层 electron/shared/catalog/vendorAuth）的枚举类型，避免漂移。
 export type { BillingModelKind }
 export type { ProfileKind }
 export type { ModelCatalogVendorCredentialMode }
-
-export type ModelCatalogVendorAuthType = 'none' | 'bearer' | 'x-api-key' | 'query'
+export type { ModelCatalogVendorAuthType }
 
 export type ModelCatalogHealthIssueCode =
   | 'catalog_empty'
@@ -152,6 +152,35 @@ export async function getWorkbenchModelCatalogHealth(): Promise<ModelCatalogHeal
   return await requireDesktopRuntime('model catalog').modelCatalog.health() as ModelCatalogHealthDto
 }
 
+export type ModelCatalogSnapshotDto = Readonly<{
+  revision: number
+  vendors: ModelCatalogVendorDto[]
+  models: ModelCatalogModelDto[]
+  mappings: readonly unknown[]
+  health: ModelCatalogHealthDto
+}>
+
+export function annotateCatalogModelContextWindows(rows: readonly ModelCatalogModelDto[]): ModelCatalogModelDto[] {
+  return rows.map((row) => {
+    const contextWindow = modelContextWindow(row.meta, row.modelKey)
+    return contextWindow === undefined ? row : { ...row, contextWindow }
+  })
+}
+
+export async function getWorkbenchModelCatalogSnapshot(): Promise<ModelCatalogSnapshotDto | null> {
+  const desktop = requireDesktopRuntime('model catalog')
+  if (typeof desktop.modelCatalog.snapshot !== 'function') return null
+  const raw = await desktop.modelCatalog.snapshot() as ModelCatalogSnapshotDto | null | undefined
+  if (!raw || typeof raw !== 'object' || typeof raw.revision !== 'number') return null
+  return {
+    revision: raw.revision,
+    vendors: Array.isArray(raw.vendors) ? raw.vendors : [],
+    models: annotateCatalogModelContextWindows(Array.isArray(raw.models) ? raw.models : []),
+    mappings: Array.isArray(raw.mappings) ? raw.mappings : [],
+    health: raw.health,
+  }
+}
+
 export async function listWorkbenchModelCatalogModels(params?: {
   vendorKey?: string
   kind?: BillingModelKind
@@ -160,10 +189,7 @@ export async function listWorkbenchModelCatalogModels(params?: {
   const rows = await requireDesktopRuntime('model catalog').modelCatalog.listModels(params) as ModelCatalogModelDto[]
   // 目录的 `meta` 过 IPC 时还是 `unknown`。在**进入渲染层的第一处**把窗口解出来，
   // 而不是让每个读它的组件各解一遍（那正是「同一语义几份定义」的起点）。
-  return rows.map((row) => {
-    const contextWindow = modelContextWindow(row.meta, row.modelKey)
-    return contextWindow === undefined ? row : { ...row, contextWindow }
-  })
+  return annotateCatalogModelContextWindows(rows)
 }
 
 /**

@@ -5,7 +5,7 @@ import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
 import { arrivalBounds, nextUnseenArrivals, resolveArrivalHint, type ArrivalHint } from '../components/canvasArrivalModel'
-import { CANVAS_MIN_ZOOM, type CanvasFitRect } from '../model/canvasFitBounds'
+import { CANVAS_MIN_ZOOM, fitPaddingFromRatio, type CanvasFitRect } from '../model/canvasFitBounds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { resolveFreeViewRect, type FocusViewRect } from './focusViewportRecovery'
 import { fitEditingBounds, selectedEditor } from './selectionComposerViewport'
@@ -20,7 +20,7 @@ export function resolveArrivalViewport(input: {
 }): FlowViewport {
   const { bounds, free, maxZoom, editor } = input
   if (editor) return fitEditingBounds(bounds, free, editor, maxZoom)
-  const fitted = getViewportForBounds(bounds, free.width, free.height, CANVAS_MIN_ZOOM, maxZoom, 0.2)
+  const fitted = getViewportForBounds(bounds, free.width, free.height, CANVAS_MIN_ZOOM, maxZoom, fitPaddingFromRatio(0.2))
   return { x: fitted.x + free.left, y: fitted.y + free.top, zoom: fitted.zoom }
 }
 
@@ -38,22 +38,26 @@ export function useCanvasArrivalHint(input: {
   ready: boolean
   allNodes: readonly GenerationCanvasNode[]
   activeCategoryId: string
-  liveViewport: FlowViewport
+  getViewport: () => FlowViewport
+  viewportSettleVersion: number
   stageSize: { width: number; height: number }
   animateViewportTo: (zoom: number, offset: { x: number; y: number }, duration?: number) => void
   hostRef?: React.RefObject<HTMLDivElement | null>
 }): { hint: ArrivalHint | null; goToArrivals: () => void } {
-  const { ready, allNodes, activeCategoryId, liveViewport, stageSize, animateViewportTo, hostRef } = input
+  const { ready, allNodes, activeCategoryId, getViewport, viewportSettleVersion, stageSize, animateViewportTo, hostRef } = input
   const setActiveCategoryId = useWorkbenchStore((state) => state.setActiveCategoryId)
   const baselineRef = React.useRef<{ generation: number; ids: Set<string> } | null>(null)
   const [unseen, setUnseen] = React.useState<string[]>([])
   const unseenRef = React.useRef(unseen)
   unseenRef.current = unseen
-  const visible = React.useMemo(() => (
-    stageSize.width > 0 && stageSize.height > 0 && liveViewport.zoom > 0
+  const visible = React.useMemo(() => {
+    const liveViewport = getViewport()
+    return stageSize.width > 0 && stageSize.height > 0 && liveViewport.zoom > 0
       ? { x: -liveViewport.x / liveViewport.zoom, y: -liveViewport.y / liveViewport.zoom, width: stageSize.width / liveViewport.zoom, height: stageSize.height / liveViewport.zoom }
       : null
-  ), [liveViewport.x, liveViewport.y, liveViewport.zoom, stageSize.height, stageSize.width])
+  // viewportSettleVersion triggers recompute cleanly only after pan/zoom/animation settles.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [getViewport, stageSize.height, stageSize.width, viewportSettleVersion])
 
   React.useEffect(() => {
     if (!ready) {
@@ -83,16 +87,17 @@ export function useCanvasArrivalHint(input: {
     const free: FocusViewRect = host && stageRect
       ? resolveFreeViewRect(stageRect, collectCanvasOverlayRects(host, stageRect))
       : { left: 0, top: 0, width: stageSize.width, height: stageSize.height }
-    const maxZoom = Math.max(CANVAS_MIN_ZOOM, liveViewport.zoom || 1)
+    const currentViewport = getViewport()
+    const maxZoom = Math.max(CANVAS_MIN_ZOOM, currentViewport.zoom || 1)
     const selectedIds = useGenerationCanvasStore.getState().selectedNodeIds
     const selectedArrival = selectedIds.length === 1 && nodeIds.includes(selectedIds[0]!)
       ? allNodes.find((node) => node.id === selectedIds[0])
       : undefined
-    const editor = host && selectedArrival ? selectedEditor(host, selectedArrival, liveViewport.zoom || 1) : null
+    const editor = host && selectedArrival ? selectedEditor(host, selectedArrival, currentViewport.zoom || 1) : null
     const next = resolveArrivalViewport({ bounds, free, maxZoom, editor })
     if (![next.x, next.y, next.zoom].every(Number.isFinite)) return
     animateViewportTo(next.zoom, { x: next.x, y: next.y }, 220)
-  }, [allNodes, animateViewportTo, hostRef, liveViewport.zoom, stageSize.height, stageSize.width])
+  }, [allNodes, animateViewportTo, getViewport, hostRef, stageSize.height, stageSize.width])
 
   React.useEffect(() => {
     const pending = pendingGoRef.current

@@ -95,7 +95,7 @@ hit_block() {
 
 # 设计卡：碰花钱 / 长跑 / 可打断 / 新界面（原【设计流程】+【画新面】两块合成一块；词表收窄，只留这四类的信号词）
 if hit_block design-card '付费|扣费|花钱|确认.*生成|批量生成|长跑|队列|取消|中断|断网|新页面|新面板|新界面|画新|新增.*(面板|页面|界面|区域)|从零.*(设计|做)|出个样|样张|mockup'; then
-  echo "【设计卡】碰花钱 / 长跑 / 可打断 / 新界面 → 动手前先写设计卡 docs/engineering/design-card.md（四类 9 格全填，其他改动只填 ★1/2/3/4/9），写进任务书或 docs/plan，PR 正文 ## 设计卡 放链接；四类合并前还要另一条线独立验收（## 独立验收，验收线编号不能与实现线相同）｜新增或改动用户可见界面：拍板样张必须是设计实验室用生产组件 + 真实宿主数据（ShellStage 手法）搭出的屏，拍板后生产代码就是它；手写 HTML / 交互 widget 只准标 exploration 做方向探索，不能作实现合同；新组件先写生产目录本体，实验室只给数据；样张用 data-mockup-region 做整张对账表，契约登记 labScreen 后跑 pnpm run check:mockup-contracts (R8)；先看真实 UI 与 docs/design/nomi-design-system.md；加/挪控件先过 §1.5 控件层级"
+  echo "【设计卡】碰花钱 / 长跑 / 可打断 / 新界面 → 动手前先写设计卡 docs/engineering/design-card.md（四类 9 格全填，其他改动只填 ★1/2/3/4/9），写进任务书或 docs/plan，PR 正文 ## 设计卡 放链接；四类合并前还要另一条线独立验收（## 独立验收，验收线编号不能与实现线相同）｜可见 UI 按 P5/R8 先看真界面与 docs/design/nomi-design-system.md（加/挪控件看 §1.5），在 Claude Design 画布出高保真稿，核对后交用户拍板，落 docs/design/boards/ 下的 .board.json 清单，再用生产组件和真实宿主数据复刻。手写 HTML/widget 只作 exploration；逐态核对，跑 check:board-parity 和 check:mockup-contracts（docs/engineering/design-pipeline.md）"
   echo ""
 fi
 # 接入模型（R5.1）：官方能力默认全接。词表只留「在接模型」的信号，避免每轮都响。
@@ -103,9 +103,37 @@ if hit_block model-integration '接入模型|接模型|新模型|模型档案|�
   echo "【接入模型 · R5.1】先按官方现役文档把能力列全。默认全部暴露并能用：改控件、节点、请求映射、花费预估、预览和测试去适应模型。对齐最近已接入型号、不新开机制、不新增参数、节点一次一张、默认值够用，都不是砍能力的理由。没在本次交付的写进能力矩阵（官方能力、出处、Nomi 落点、状态），未交付要有具体原因和后续；付费封印只排期，不砍范围。正本 docs/engineering/rules.json 的 R5.1，细节 docs/engineering-rules.md。"
   echo ""
 fi
-# 碰框架 / 三方库 / SDK（R5.1 / R5.4）：词表收窄，只留依赖与供应商接口的信号词
-if hit_block prior-art 'package\.json|SDK|框架|三方库|第三方|依赖升级|MCP|供应商 ?API'; then
-  echo "【先查别人 · R5】结论默认是接入（P0），凭记忆判断 = 没查｜碰三方库的 API → Context7 查官方文档(R5.1)｜碰框架/SDK/运行时或它没用过的层 → 四列表「它提供/我们用了/我们另写了/我们拆散了」＋参考实现逐层对照（一致·有意不同[理由须是领域约束]·没想到）(R5.4)｜外部也读写的格式/协议先找规范、写偏差与理由（建议档）"
+# 碰框架 / 三方库 / SDK（R5.1 / R5.4）：词表收窄，只留依赖与供应商接口的信号词；登记目录直接从 framework-boundaries.json 派生（单源）
+FB_SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+FB_FILE="$ROOT/docs/engineering/framework-boundaries.json"
+[ -f "$FB_FILE" ] || FB_FILE="$FB_SCRIPT_ROOT/docs/engineering/framework-boundaries.json"
+FB_PRIOR_ART_INFO=""
+if [ -f "$FB_FILE" ]; then
+  FB_PRIOR_ART_INFO="$(node -e '
+    const fs = require("fs");
+    try {
+      const fb = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      const raw = new Set();
+      for (const fw of fb.frameworks || []) {
+        for (const c of fw.capabilities || []) for (const s of c.scope || []) raw.add(String(s).replace(/\/+$/, ""));
+        for (const s of fw.surface?.scope || []) raw.add(String(s).replace(/\/+$/, ""));
+      }
+      const scopes = [...raw].filter(Boolean).sort();
+      const top = scopes.filter((s) => !scopes.some((p) => p !== s && s.startsWith(p + "/")));
+      const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      process.stdout.write(top.map(esc).join("|") + "\t" + top.map((s) => s + "/").join("、"));
+    } catch {}
+  ' "$FB_FILE" 2>/dev/null)"
+fi
+FB_SCOPE_RX="${FB_PRIOR_ART_INFO%%$'\t'*}"
+FB_SCOPE_LABEL="${FB_PRIOR_ART_INFO#*$'\t'}"
+PRIOR_ART_RX='package\.json|SDK|框架|三方库|第三方|依赖升级|MCP|供应商 ?API|@xyflow|pi-coding-agent|pi-agent-core|mcpProtocol|核心依赖'
+if [ -n "$FB_SCOPE_RX" ]; then
+  PRIOR_ART_RX="$PRIOR_ART_RX|$FB_SCOPE_RX"
+fi
+PRIOR_ART_SCOPES="${FB_SCOPE_LABEL:-docs/engineering/framework-boundaries.json 登记目录}"
+if hit_block prior-art "$PRIOR_ART_RX"; then
+  echo "【先查别人 · R5】结论默认是接入（P0），凭记忆判断 = 没查｜碰三方库的 API → Context7 查官方文档(R5.1)｜碰已登记核心依赖区（${PRIOR_ART_SCOPES}；真源 docs/engineering/framework-boundaries.json）写包装前必先查三项：(a) 已装 vs 最新上游 npm 版本与 changelog；(b) 官方文档 + 2–3 个同类世界一流产品；(c) 升级或框架原生 API 能否先删掉既有自写代码｜碰框架/SDK/运行时或它没用过的层 → 四列表「它提供/我们用了/我们另写了/我们拆散了」＋参考实现逐层对照（一致·有意不同[理由须是领域约束]·没想到）(R5.4)｜外部也读写的格式/协议先找规范、写偏差与理由（建议档）"
   echo ""
 fi
 # 调研时刻（R5 扩到交互 / 坑 / 指标，2026-10-19）：每个生命周期时刻一行，命中才出；都提醒「查 ≥3 个先例、记对决定的影响」。
@@ -169,7 +197,7 @@ fi
 
 cat <<'EOF'
 【动手前 · 到这三刻必停（详解 CLAUDE.md）】
-① 动手前：这段是我们独有的吗？不是 → 先找现成的接入(P0)｜重要改动先 grill：一轮批量问、每题带默认、连带面单独成题（纯 bug 修复不问）｜碰花钱/长跑/可打断/新界面先写设计卡 design-card(P5)
+① 动手前按序想清楚(P5)：要做成什么 → 谁做得最好 → 约束和会被连带的另一面 → 方案 → 先做一个样 → 再铺开｜不是我们独有的先找现成的接入(P0)｜碰花钱/长跑/可打断/新界面先写设计卡 design-card
 ② 报完成前：全绿≠完成(P3)。截图要自己亲眼 Read 过、来自用户将跑的那个构建；没闭环别说「做完」(R13)
 ③ push 前：先并最新 origin/main；git 钩子自动跑快检，完整门岗以 CI 为准，CI 不绿不合并(R11/R22)
 贯穿：修根因不修症状(P2)｜加新必删旧(P1)｜同一处第 3 次修 → 先做类根因复盘(RW)

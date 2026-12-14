@@ -1,4 +1,5 @@
 import { declareStoreLifetime } from '../project/storeLifetime'
+import { logRendererWarn } from '../../desktop/rendererLog'
 /**
  * 引导旅途的状态机 + 模块级 runner。
  *
@@ -141,8 +142,9 @@ export const useJourneyTourStore = create<JourneyTourState>((set) => {
     // ── 预览：排进时间轴 + 字幕 / 导出聚光 ──
     try {
       await applyCanvasToolCall('arrange_storyboard_to_timeline', {})
-    } catch {
+    } catch (error) {
       /* 排片失败不阻断引导 */
+      logRendererWarn('journey-tour-arrange-timeline-failed', undefined, error)
     }
     ws().setWorkspaceMode('preview')
     await settle()

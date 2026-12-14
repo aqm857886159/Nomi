@@ -34,7 +34,7 @@ const SAMPLE = {
   expressions: { path: 'prompts/expressions', key: 'prompts' },
   skillIndex: { path: 'skills', key: 'skills' },
   method: { path: 'skills/director-cinematography', key: 'skills' }, // AGPL-3.0-only：Nomi 自己的技能
-  recipe: { path: 'skills/curated-product-exploded-view', key: 'skills' }, // CC-BY-4.0：来自开源仓库的配方
+  recipe: { path: 'prompts/advertising', key: 'prompts' }, // CC-BY-4.0：来自开源仓库的广告配方（归入提示词库）
 }
 const pageOf = (locale, sample) => read(`${prefixOf(locale)}/${sample.path}.html`)
 
@@ -47,24 +47,24 @@ for (const locale of ['zh-CN', 'en']) {
   // ---- 顶栏六项 + 最后一个站外 GitHub（A 稿，D-1207-site-style-a）：所有库页共用一份顶栏，顺序固定，当前页高亮 ----
   for (const [name, sample] of Object.entries(SAMPLE)) {
     const html = pageOf(locale, sample)
-    const nav = /<div class="nav-links" id="nav-links">([\s\S]*?)<\/div>/.exec(html)?.[1]
+    const nav = /<div class="nav-links" id="nav-links"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1]
     expect(nav, `${tag} ${name}: top bar exists`)
     const allLinks = anchorsIn(nav)
     const github = allLinks.at(-1)
     expect(github?.href === 'https://github.com/aqm857886159/Nomi' && github.text === content.nav.github, `${tag} ${name}: the last top-bar item is the GitHub repo`)
     const links = allLinks.slice(0, -1)
     expect(links.length === 6, `${tag} ${name}: top bar has exactly six on-site items (found ${links.length})`)
-    const expectedHrefs = ['/features', '/models', '/prompts', '/skills', '/quickstart', `${homeOf(locale)}#community`].map((href, index) => (index < 5 ? routeOf(locale, href) : href))
-    const expectedLabels = ['features', 'models', 'prompts', 'skills', 'quickstart', 'community'].map((key) => content.nav[key])
+    const expectedHrefs = ['/features', '/models', '/prompts', '/skills', '/pricing', '/quickstart'].map((href) => routeOf(locale, href))
+    const expectedLabels = ['features', 'models', 'prompts', 'skills', 'pricing', 'quickstart'].map((key) => content.nav[key])
     expect(JSON.stringify(links.map((link) => link.href)) === JSON.stringify(expectedHrefs), `${tag} ${name}: top bar links are ${expectedHrefs.join(' ')} (found ${links.map((link) => link.href).join(' ')})`)
     expect(JSON.stringify(links.map((link) => link.text)) === JSON.stringify(expectedLabels), `${tag} ${name}: top bar labels are ${expectedLabels.join(' / ')} (found ${links.map((link) => link.text).join(' / ')})`)
     const current = links.filter((link) => link.current)
     expect(current.length === 1 && current[0].text === content.nav[sample.key], `${tag} ${name}: exactly the ${sample.key} item is highlighted`)
-    expect(!/href="\/open"|开源<\/a>\s*<a href="[^"]*#community/.test(nav), `${tag} ${name}: the open-source link moved out of the top bar`)
+    expect(!/href="\/open"|#community/.test(nav), `${tag} ${name}: the open-source and community links stay out of the top bar`)
   }
 
   // ---- 面包屑：库首页以外的页面都有，最后一项是本页且不带链接，结构化数据里是同一份 ----
-  for (const [name, sample, depth] of [['model', SAMPLE.model, 4], ['effect', SAMPLE.effect, 3], ['expressions', SAMPLE.expressions, 3], ['method', SAMPLE.method, 4], ['recipe', SAMPLE.recipe, 4], ['modelIndex', SAMPLE.modelIndex, 2], ['skillIndex', SAMPLE.skillIndex, 2]]) {
+  for (const [name, sample, depth] of [['model', SAMPLE.model, 4], ['effect', SAMPLE.effect, 3], ['expressions', SAMPLE.expressions, 3], ['method', SAMPLE.method, 4], ['recipe', SAMPLE.recipe, 3], ['modelIndex', SAMPLE.modelIndex, 2], ['skillIndex', SAMPLE.skillIndex, 2]]) {
     const html = pageOf(locale, sample)
     const crumbs = /<nav class="crumbs" aria-label="breadcrumb"><ol>([\s\S]*?)<\/ol><\/nav>/.exec(html)?.[1]
     expect(crumbs, `${tag} ${name}: breadcrumb exists`)
@@ -90,21 +90,28 @@ for (const locale of ['zh-CN', 'en']) {
   expect(comparePage.includes('id="video-matrix"') && comparePage.includes('id="image-matrix"'), `${tag} comparison hub renders video and image matrices`)
   expect(comparePage.includes('"@type":"FAQPage"'), `${tag} comparison hub emits FAQPage JSON-LD`)
 
-  // ---- 单个模型页：档案卡有行（能做、参考素材……哪几家能接），出处是外链，写了核对日期 ----
+  // ---- 单个模型页（v2 方案 A「作品在前」）：首屏、目录、分数图、提示词复制卡、价格表、收进详细介绍的完整能力表、一行出处与核对日期 ----
   const model = pageOf(locale, SAMPLE.model)
-  const specCard = /<aside class="spec-card"[\s\S]*?<\/aside>/.exec(model)?.[0]
-  expect(specCard, `${tag} model page has the capability card`)
-  const rowLabels = [...specCard.matchAll(/<div><dt>([^<]+)<\/dt>/g)].map((match) => match[1])
-  expect(rowLabels.length >= 4, `${tag} capability card has rows (found ${rowLabels.length})`)
-  expect(rowLabels[0] === copy.model.rows.can, `${tag} capability card starts with "${copy.model.rows.can}"`)
-  expect(rowLabels.at(-1) === copy.model.rows.vendors, `${tag} capability card ends with "${copy.model.rows.vendors}" (which providers can connect it)`)
-  expect(count(specCard, /<dd>(?:<span>[^<]+<\/span>)+<\/dd>/g) === rowLabels.length, `${tag} every capability row has at least one value`)
-  expect(specCard.includes('class="spec-note"'), `${tag} capability card carries the note that capabilities are combined across providers`)
-  const sources = /<ul class="source-list">([\s\S]*?)<\/ul>/.exec(model)?.[1] ?? ''
+  expect(model.includes('data-board="model.hero"') && model.includes('data-board="model.sticky-toc"'), `${tag} model page renders v2 hero and sticky TOC`)
+  const detailsSection = /<section class="mp-sec" aria-labelledby="details"[\s\S]*?<\/section>/.exec(model)?.[0] ?? ''
+  const specList = /<dl class="spec-rows">([\s\S]*?)<\/dl>/.exec(detailsSection)?.[1] ?? ''
+  expect(specList, `${tag} model page tucks the full capability table inside #details`)
+  const rowLabels = [...specList.matchAll(/<div><dt>([^<]+)<\/dt>/g)].map((match) => match[1])
+  expect(rowLabels.length >= 4, `${tag} capability table has rows (found ${rowLabels.length})`)
+  expect(rowLabels[0] === copy.model.rows.can, `${tag} capability table starts with "${copy.model.rows.can}"`)
+  expect(rowLabels.at(-1) === copy.model.rows.vendors, `${tag} capability table ends with "${copy.model.rows.vendors}" (which providers can connect it)`)
+  expect(count(specList, /<dd>(?:<span>[^<]+<\/span>)+<\/dd>/g) === rowLabels.length, `${tag} every capability row has at least one value`)
+  expect(detailsSection.includes('class="spec-note"'), `${tag} capability table carries the note that capabilities are combined across providers`)
+  expect(model.includes('id="scores"') && model.includes('id="evaluation"') && count(model, /<svg viewBox="/g) >= 2, `${tag} benchmarked model page renders SVG score charts and preserves #evaluation anchor`)
+  expect(model.includes('id="prompts"') && model.includes('data-copy="prompt-kling-3-0-1"') && model.includes('id="prompt-kling-3-0-1"'), `${tag} model page renders a copyable prompt card`)
+  expect(model.includes('data-model-price-table') && model.includes('id="price"'), `${tag} priced model page renders the price table`)
+  const sources = /<p class="mp-sources-line" id="sources"[^>]*>([\s\S]*?)<\/p>/.exec(model)?.[1] ?? ''
   expect(count(sources, /<a href="https?:\/\/[^"]+" target="_blank" rel="noreferrer">/g) >= 1, `${tag} model page lists at least one official source link`)
-  expect(model.includes('class="model-dates"') && model.includes(copy.model.checked), `${tag} model page shows when the intro was last checked`)
-  expect(count(model, /<h2 id="[^"]+">/g) >= 6, `${tag} model page has the four intro sections plus how-to and sources`)
-  expect(model.includes('data-download-nomi'), `${tag} model page leads to the download`)
+  expect(/\b2026-\d{2}-\d{2}\b/.test(sources), `${tag} model page sources line shows when it was last checked`)
+  expect(model.includes('id="in-nomi"') && model.includes('data-download-nomi'), `${tag} model page leads to the download`)
+
+  const happywan = read(`${prefix}/models/happywan.html`)
+  expect(happywan.includes('data-board="model.hero-work"') && happywan.includes('data-board="model.works-wall"'), `${tag} happywan renders hero work and community works wall`)
 
   // ---- 效果页：每条都有复制按钮，复制的目标在页面上真有；MIT 来源带署名、许可证和全文 ----
   const effect = pageOf(locale, SAMPLE.effect)
@@ -120,12 +127,12 @@ for (const locale of ['zh-CN', 'en']) {
   expect(attribution.includes('jnMetaCode'), `${tag} MIT effect page credits the author`)
   expect(attribution.includes('<details class="license-text">') && attribution.includes('MIT License'), `${tag} MIT effect page carries the full license text`)
 
-  // ---- 配方类技能（CC-BY-4.0）：署名、许可证、全文、可复制的配方块；Nomi 自己的技能（AGPL）不重复许可证全文 ----
+  // ---- 开源广告配方（CC-BY-4.0，已迁入提示词库 /prompts/advertising）：署名、许可证、全文、可复制的配方块；Nomi 自己的技能（AGPL）不重复许可证全文 ----
   const recipe = pageOf(locale, SAMPLE.recipe)
   const recipeAttribution = /<aside class="attribution"[\s\S]*?<\/aside>/.exec(recipe)?.[0] ?? ''
   expect(recipeAttribution.includes('<dd>CC-BY-4.0</dd>') && recipeAttribution.includes('LichAmnesia'), `${tag} CC-BY recipe credits its author and license`)
   expect(recipeAttribution.includes('<details class="license-text">') && recipeAttribution.includes('Creative Commons Attribution 4.0'), `${tag} CC-BY recipe carries the full license text`)
-  expect(recipe.includes('<button class="copy-button" type="button" data-copy="recipe-text">') && recipe.includes('<pre class="prompt-text" id="recipe-text">'), `${tag} recipe section is a copyable prompt block`)
+  expect(recipe.includes('<button class="copy-button" type="button" data-copy="prompt-curated-product-exploded-view">') && recipe.includes('<pre class="prompt-text" id="prompt-curated-product-exploded-view">'), `${tag} recipe entry is a copyable prompt block`)
   const method = pageOf(locale, SAMPLE.method)
   const methodAttribution = /<aside class="attribution"[\s\S]*?<\/aside>/.exec(method)?.[0] ?? ''
   expect(methodAttribution.includes('<dd>AGPL-3.0-only</dd>') && !methodAttribution.includes('license-text'), `${tag} Nomi's own skill names AGPL-3.0-only without repeating the license text`)
@@ -149,9 +156,15 @@ for (const locale of ['zh-CN', 'en']) {
   expect(!/\.spec-rows dd span \{[^}]*white-space:\s*nowrap/.test(css), `${tag} capability card values may wrap, so a long sentence stays inside the card on a phone`)
   expect(/\.card-text \{[^}]*overflow-wrap:\s*anywhere/.test(css), `${tag} card text breaks inside long unbroken names such as a repository path`)
 
-  // ---- 页脚：三个库、功能、上手的入口都在 ----
-  const footer = /<nav class="footer-links"[\s\S]*?<\/nav>/.exec(model)?.[0] ?? ''
-  for (const route of ['/features', '/models', '/prompts', '/skills', '/quickstart']) expect(footer.includes(`href="${routeOf(locale, route)}"`), `${tag} footer links ${route}`)
+  // ---- 页脚：三个库、功能、价格、上手、计算器、更新日志与社区入口都在；更新日志单一真源，不再保留外链「更新说明 / Release notes」 ----
+  const footerFull = /<footer class="footer"[\s\S]*?<\/footer>/.exec(model)?.[0] ?? ''
+  const footer = /<nav class="footer-links"[\s\S]*?<\/nav>/.exec(footerFull)?.[0] ?? ''
+  for (const route of ['/features', '/models', '/prompts', '/skills', '/pricing', '/quickstart', '/tools/ai-video-cost-calculator', '/changelog']) {
+    expect(footer.includes(`href="${routeOf(locale, route)}"`), `${tag} footer links ${route}`)
+  }
+  expect(footer.includes(`href="${homeOf(locale)}#community"`), `${tag} footer links community`)
+  expect(!footerFull.includes('https://github.com/aqm857886159/Nomi/releases"'), `${tag} footer omits duplicate GitHub Releases link`)
+  expect(!footerFull.includes('>更新说明<') && !footerFull.includes('>Release notes<'), `${tag} footer omits duplicate release-notes label`)
 }
 
 console.log('MARKETING LIBRARIES STATIC PASS')

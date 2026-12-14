@@ -86,6 +86,10 @@ const MCP_INPUT_PROVENANCE = {
    * 所以在这里具名写出来，而不是让门岗自动补一个谁也拿不到的值然后宣布绿。
    */
   'nomi_export_job :: jobId': 'from-user-surface:Nomi 导出任务卡上的任务号',
+  // ── 转写只读：契约操作枚举、租赁句柄与必填检索词 ──
+  'nomi_transcript_read :: leaseHandle': 'from-tool:nomi_session_open',
+  'nomi_transcript_read :: operation': 'branch-discriminator',
+  'nomi_transcript_read :: query': 'caller-authored',
 }
 
 const PROVENANCE_ARCHETYPE = /^(caller-authored|branch-discriminator|from-tool:[a-z0-9_]+|from-user-surface:.+)$/
@@ -262,7 +266,14 @@ function constructOperation(tool, operationValue, seed) {
   const schema = tool.inputSchema
   const args = seed ?? sampleFor(schema)
   args.operation = operationValue
-  for (const key of Array.isArray(schema.required) ? schema.required : []) {
+  // 只读 tools/list 的公开分支。根对象的公共要求和匹配操作的附加要求同时生效。
+  const required = new Set(schema.required ?? [])
+  for (let branch = schema; branch?.if; branch = branch.else) {
+    if (validateToolArguments(tool.name, branch.if, args)) continue
+    for (const key of branch.then.required) required.add(key)
+    break
+  }
+  for (const key of required) {
     demanded.add(`${tool.name} :: ${key}`)
     if (args[key] === undefined) args[key] = sampleFor(schema.properties?.[key])
   }
@@ -278,6 +289,10 @@ function constructOperation(tool, operationValue, seed) {
 
     let progressed = false
     for (const issue of issues) {
+      const [key] = issue.path ?? []
+      if (schema.if && issue.code === 'invalid_type' && issue.received === 'undefined' && issue.path.length === 1 && !required.has(key)) {
+        return { ok: false, reason: `运行时必填字段 ${key} 未在 tools/list 声明为本操作必填` }
+      }
       const repair = repairFromIssue(issue, schema, args, tool.name)
       if (repair?.blocked) return { ok: false, reason: repair.blocked }
       if (repair?.repaired) progressed = true

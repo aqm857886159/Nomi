@@ -70,7 +70,7 @@ export function TimelineContextMenu({
     const clip = timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === target.clipId)
     const track = timeline.tracks.find((item) => item.id === target.trackId)
     menuItems.push(
-      { id: 'split', label: t('timelineEditor.context.split'), shortcut: 'S', onClick: () => clip && splitTimelineClip(clip.id, timeline.playheadFrame) },
+      { id: 'split', label: t('timelineEditor.context.split'), shortcut: 'S', onClick: () => clip && splitTimelineClip(clip.id, useWorkbenchStore.getState().timelinePlayheadFrame) },
       { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: `${mod}D`, onClick: () => duplicateTimelineClip(target.clipId) },
       { id: 'regenerate', label: t('timelineEditor.regenerate'), onClick: () => onRegenerate?.(target.clipId) },
       // 菜单是从**这一段**上点开的，静音就只静这一段（写 clip.audio，合同 §④#4）。
@@ -81,8 +81,14 @@ export function TimelineContextMenu({
       } },
       { id: 'delete', label: t('timelineEditor.context.delete'), shortcut: '⌫', danger: true, onClick: () => removeTimelineClips([target.clipId]) },
       { id: 'ripple-delete', label: t('timelineEditor.context.rippleDelete'), shortcut: '⇧⌫', danger: true, onClick: () => removeTimelineClips([target.clipId], true) },
-      { id: 'delete-left', label: t('timelineEditor.context.deleteLeft'), shortcut: 'Q', danger: true, onClick: () => removeTimelineClips((track?.clips ?? []).filter((item) => item.endFrame <= timeline.playheadFrame).map((item) => item.id), true) },
-      { id: 'delete-right', label: t('timelineEditor.context.deleteRight'), shortcut: 'W', danger: true, onClick: () => removeTimelineClips((track?.clips ?? []).filter((item) => item.startFrame >= timeline.playheadFrame).map((item) => item.id), true) },
+      { id: 'delete-left', label: t('timelineEditor.context.deleteLeft'), shortcut: 'Q', danger: true, onClick: () => {
+        const playhead = useWorkbenchStore.getState().timelinePlayheadFrame
+        removeTimelineClips((track?.clips ?? []).filter((item) => item.endFrame <= playhead).map((item) => item.id), true)
+      } },
+      { id: 'delete-right', label: t('timelineEditor.context.deleteRight'), shortcut: 'W', danger: true, onClick: () => {
+        const playhead = useWorkbenchStore.getState().timelinePlayheadFrame
+        removeTimelineClips((track?.clips ?? []).filter((item) => item.startFrame >= playhead).map((item) => item.id), true)
+      } },
     )
   } else if (target.kind === 'text') {
     menuItems.push(

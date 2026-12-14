@@ -29,6 +29,7 @@ import { installModelNameSourceLookup, type ModelNameSource } from "../shared/mo
 import { modelNameSourceKey, modelNameSourceTable } from "./modelNameSource";
 import type { ModelAvailability } from "../shared/modelAvailability";
 import { createCatalogAvailability, projectRendererCatalogVendor } from "./catalogModelAvailability";
+import { buildRendererCatalogSnapshot, projectRendererCatalogHealth, type RendererCatalogSnapshotPayload } from "./catalogSnapshotProjection";
 import { deriveModelCatalogHealth } from "./catalogHealth";
 import { depublishVendorForDisabledCredential } from "./credentialPublication";
 import { deleteVendorLineageAndRestore, removeVendorLineage, vendorLineageClosure } from "./vendorLineageLifecycle";
@@ -36,22 +37,11 @@ import { guardAntigravityMappingWrite, guardAntigravityModelWrite, guardAntigrav
 import { antigravityConnection } from "../ai/antigravityConnection";
 import { extractLegacyStages } from "./legacyMappingMigration";
 import {
-  applyPlainCustomConfigWrite,
-  hasLegacyCustomConfigField,
-  legacyCustomConfig,
-  migrateLegacyCustomConfigSecrets,
-  normalizedCustomConfig,
-  publicVendor,
-  replaceCustomCallConfig,
-  withoutLegacyCustomConfig,
-  type CustomCallConfigPublicEntry,
+  applyPlainCustomConfigWrite, hasLegacyCustomConfigField, legacyCustomConfig, migrateLegacyCustomConfigSecrets,
+  normalizedCustomConfig, publicVendor, replaceCustomCallConfig, withoutLegacyCustomConfig, type CustomCallConfigPublicEntry,
 } from "./customConfigStore";
 import {
-  applyPlainNetworkConfig,
-  hasLegacyNetworkConfigField,
-  metaWithoutExtraHeaders,
-  overlayDecryptedNetworkConfig,
-  resolveNetworkConfigForWrite,
+  applyPlainNetworkConfig, hasLegacyNetworkConfigField, metaWithoutExtraHeaders, overlayDecryptedNetworkConfig, resolveNetworkConfigForWrite,
 } from "./networkConfigStore";
 import { buildCatalogPackage, CATALOG_PACKAGE_VERSION, catalogPackageImportSchema, type CatalogPackage } from "./catalogPackageFormat";
 import { invalidateProviderAdapterRunsForVendors } from "../providerAdapter/store";
@@ -175,22 +165,26 @@ export function ensureBuiltinModelSeeds(): void {
   if (!current || changed) commitCatalogChange(state);
 }
 
-let catalogBroadcaster: ((channel: string) => void) | undefined;
-
-export function registerCatalogBroadcaster(broadcast: (channel: string) => void): void {
-  catalogBroadcaster = broadcast;
-}
-
-// Reads may initialize or migrate storage before a transaction starts.
-function writeCatalog(state: CatalogState): CatalogState {
-  assertCatalogWritable();
-  writeConfigFileAtomic(catalogPath(), state);
-  return state;
-}
-
+let catalogBroadcaster: ((channel: string, snapshot?: RendererCatalogSnapshotPayload) => void) | undefined;
+let catalogSnapshotRevision = 1;
+let lastSnapshotToken: object | null = null;
+export function registerCatalogBroadcaster(broadcast: (channel: string, snapshot?: RendererCatalogSnapshotPayload) => void): void { catalogBroadcaster = broadcast; }
+function writeCatalog(state: CatalogState): CatalogState { assertCatalogWritable(); writeConfigFileAtomic(catalogPath(), state); return state; }
 function commitCatalogChange(state: CatalogState): void {
   writeCatalog(state);
-  catalogBroadcaster?.("nomi:model-catalog:changed");
+  catalogReadCache = null;
+  catalogSnapshotRevision += 1;
+  lastSnapshotToken = null;
+  if (catalogBroadcaster) catalogBroadcaster("nomi:model-catalog:changed", getModelCatalogSnapshot());
+}
+export function getModelCatalogSnapshot(): RendererCatalogSnapshotPayload {
+  const token = readCatalogShared();
+  if (lastSnapshotToken !== null && lastSnapshotToken !== token) catalogSnapshotRevision += 1;
+  lastSnapshotToken = token;
+  return buildRendererCatalogSnapshot({
+    revision: catalogSnapshotRevision, vendors: readCatalog().vendors,
+    models: listModelCatalogModels(), mappings: listModelCatalogMappings(), health: getModelCatalogHealth(),
+  });
 }
 
 function normalizeEnabled(value: unknown, fallback = true): boolean {
@@ -304,9 +298,7 @@ export function resolveOnboardingAgentFromCatalog(): OnboardingAgent | null {
 }
 export function getModelCatalogHealth(): unknown {
   const health = deriveModelCatalogHealth(readCatalog());
-  // 降级运行（盘上版本更新）与「文件读不了」都必须**随健康度一起下发**，不能只留在主进程日志里：
-  // 这两种情况下目录看起来就是空的，界面若拿不到理由就只能猜，用户就只会看到「配置没了」。
-  return { ...(health as Record<string, unknown>), readOnly: modelCatalogReadOnlyStatus() };
+  return projectRendererCatalogHealth({ ...(health as Record<string, unknown>), readOnly: modelCatalogReadOnlyStatus() });
 }
 /**
  * 把一次 vendor upsert 应用到内存 state，不读盘不写盘。

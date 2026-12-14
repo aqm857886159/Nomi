@@ -1,0 +1,177 @@
+{
+  "slug": "gemini-image-3-pro",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/YouMind-OpenLab/awesome-nano-banana-pro-prompts",
+    "count": 10000,
+    "license": "NOASSERTION",
+    "name": "YouMind-OpenLab/awesome-nano-banana-pro-prompts"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Nano Banana Pro",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Gemini 3 Pro 图像",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Nano Banana Pro\" showcase OR demo",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome nano banana pro",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=AeBOzler4nE",
+      "author": "Google",
+      "authorIsMaker": true,
+      "readBack": "Meet Nano Banana Pro: Next-Level AI Image Generation & Editing",
+      "usesModelEvidence": "Meet Nano Banana Pro: Next-Level AI Image Generation & Editing",
+      "publishedAt": "2025-11-20",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 7681506,
+        "likes": 3683
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1BHUwBdEpq",
+      "author": "秋芝2046",
+      "authorIsMaker": false,
+      "readBack": "2025年AI生图“王”！Banana Pro玩法大分享～【建议收藏】",
+      "usesModelEvidence": "2025年AI生图“王”！Banana Pro玩法大分享",
+      "publishedAt": "2025-11-23",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 425429,
+        "likes": 14864
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=P7pH_1zFKbE",
+      "author": "Dan Kieft",
+      "authorIsMaker": false,
+      "readBack": "Create Cinematic AI Ads With Nano Banana Pro + Kling AI - Full Guide",
+      "usesModelEvidence": "Create Cinematic AI Ads With Nano Banana Pro + Kling AI",
+      "publishedAt": "2025-11-30",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 271145,
+        "likes": null
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1SfUyBhEC6",
+      "author": "Xuan_酱",
+      "authorIsMaker": false,
+      "readBack": "全网最全，Banana pro 30个炸裂玩法大合集，附国内可用渠道",
+      "usesModelEvidence": "Banana pro 30个炸裂玩法大合集",
+      "publishedAt": "2025-11-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 220434,
+        "likes": 8645
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1kbSjB3EWg",
+      "author": "拓星研究所",
+      "authorIsMaker": false,
+      "readBack": "Nano banana pro 加 wan 互动测试",
+      "usesModelEvidence": "Nano banana pro 加 wan 互动测试",
+      "publishedAt": "2025-11-28",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 218555,
+        "likes": 13427
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1ekU7BtEpG",
+      "author": "直男山禾",
+      "authorIsMaker": false,
+      "readBack": "BananaPro实测！20个炸裂玩法速通！附官方教学手册！",
+      "usesModelEvidence": "BananaPro实测！20个炸裂玩法速通！",
+      "publishedAt": "2025-11-22",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 127071,
+        "likes": 4565
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=nbTggbed1qU",
+      "author": "Chase AI",
+      "authorIsMaker": false,
+      "readBack": "Cinematic AI Ads with Nano Banana Pro (Full Guide)",
+      "usesModelEvidence": "Cinematic AI Ads with Nano Banana Pro (Full Guide)",
+      "publishedAt": "2025-11-26",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 120588,
+        "likes": 3117
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=ZCw325FiS78",
+      "author": "AI Master",
+      "authorIsMaker": false,
+      "readBack": "Ultimate Nano Banana Pro Guide 2026: How to Use Gemini 3 Image AI",
+      "usesModelEvidence": "Ultimate Nano Banana Pro Guide 2026: How to Use Gemini 3 Image AI",
+      "publishedAt": "2026-01-17",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 87195,
+        "likes": 1379
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1oQycBkEBS",
+      "author": "AI塑造未来",
+      "authorIsMaker": false,
+      "readBack": "Nano Banana Pro正式发布！Nano Banana Pro有哪些升级：完美解决汉字生成、P图、改图最佳！看实测教程",
+      "usesModelEvidence": "Nano Banana Pro正式发布！",
+      "publishedAt": "2025-11-20",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 37734,
+        "likes": 336
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/stark_nico99/status/1991718646570426763",
+      "author": "Nicolechan (@stark_nico99)",
+      "authorIsMaker": false,
+      "readBack": "Nano Banana Pro 的人像一致性保持得非常好 加上对中文的支持 两者的结合就可以产生王炸！ 现在在 YouMind 里面使用这段提示词，结合YouMind上传参考图的功能 可以直接获取你的金句卡 一张宽的名人金句卡，棕色背景，衬线体浅金色 “保持饥饿, 保持愚蠢” 小字“——Steve…",
+      "publishedAt": "2025-11-21",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in YouMind-OpenLab/awesome-nano-banana-pro-prompts (gemini-image-3-pro showcase): Nano Banana Pro 的人像一致性保持得非常好 加上对中文的支持 两者的结合就可以产生王炸！ 现在在 YouMind 里面使用这段提示词，结合YouMind上传参考图的功能 可以直接获取你的金句卡 一张宽的名人金句卡，棕色背景，衬",
+      "via": {
+        "name": "YouMind-OpenLab/awesome-nano-banana-pro-prompts",
+        "url": "https://github.com/YouMind-OpenLab/awesome-nano-banana-pro-prompts"
+      }
+    }
+  ]
+}

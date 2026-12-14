@@ -295,6 +295,6 @@ test('all Electron entry points share the identity gate and install repair', () 
   assert.notEqual(probeIndex, -1)
   assert.ok(signatureIndex < probeIndex, 'macOS signature safety must precede the executable probe')
 
-  const windowsGate = fs.readFileSync(path.join(sourceRepoRoot, '.github', 'workflows', 'win-gate.yml'), 'utf8')
+  const windowsGate = fs.readFileSync(path.join(sourceRepoRoot, '.github/workflows/win-gate.yml'), 'utf8')
   assert.match(windowsGate, /- name: Verify actual Electron identity\n\s+run: pnpm run check:electron-install/)
 })

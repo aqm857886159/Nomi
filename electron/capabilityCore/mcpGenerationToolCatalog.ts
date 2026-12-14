@@ -1,3 +1,4 @@
+import { LOCAL_EDIT_ANNOTATIONS, DESTRUCTIVE_ANNOTATIONS } from '../shared/agentCapabilities/modelFacingTools'
 /**
  * 语义 MCP 生成工具的声明式目录。从 mcpGenerationTools.ts 抽出（R9 巨壳拆分）。
  *
@@ -62,10 +63,13 @@ function buildOperationCreateParams(args: Record<string, unknown>): Record<strin
   return params;
 }
 
+export const OPERATION_WAIT_MS = { type: "integer", minimum: 0, maximum: 30_000 } as const;
+
 export const MCP_GENERATION_TOOL_CATALOG = [
   {
     // T5 · 起/改一份可编辑的生成草稿（不提交、不花额度）。无 operationId=新建(create)；有 operationId+patch=改(plan)。
     name: "nomi_operation_plan",
+    annotations: LOCAL_EDIT_ANNOTATIONS,
     title: "编辑生成草稿",
     description: "创建/编辑生成草稿；不提交、不花额度。无 operationId=新建（prompt 单镜，分钟级/成片自动拟剧本分镜）；带 operationId+patch=编辑。",
     inputSchema: generationInputSchema,
@@ -94,23 +98,25 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     build: (args: Record<string, unknown>) => ({ projectId: args.projectId, leaseHandle: args.leaseHandle, operationId: args.operationId }),
   },
   {
-    // T7 · 单次生成付费确认门（两相，phase 参数）。request 发起真人确认挑战 / decide 提交客户端已完成的凭据。
-    // 付费 seam（assertKnownShotPrice fail-closed / receipt MAC / gate_decide 抛错走 Run-owned seam）原地不动在 handler。
+    // T7 · request reuses the signed policy decision or asks once. decide accepts signed proof.
     name: "nomi_operation_gate",
     title: "确认生成费用",
-    description: "付费门：request 封存计划、计算 maximumCost 并发确认挑战（不提交）；decide 提交客户端确认凭据；不接受裸 confirm/approved。",
+    description: "request: seal maximumCost, challenge, approve and start. Once submitted: no decide or resubmit. Optional waitMs on request observes the same operation.",
     inputSchema: {
       type: "object",
       properties: {
         projectId: { type: "string" },
         leaseHandle: { type: "string" },
         operationId: { type: "string" },
-        phase: { type: "string", enum: ["request", "decide"], description: "request 发挑战；decide 提交收据。" },
-        attempt: { type: "integer", minimum: 1, description: "phase=decide 的尝试序号。" },
-        receiptId: { type: "string", description: "phase=decide 的收据 id。" },
-        receiptToken: { type: "string", description: "phase=decide 的收据 token。" },
+        waitMs: OPERATION_WAIT_MS,
+        phase: { type: "string", enum: ["request", "decide"], description: "decide only for a pending challenge with signed proof." },
+        attempt: { type: "integer", minimum: 1 },
+        receiptId: { type: "string" },
+        receiptToken: { type: "string" },
       },
       required: ["leaseHandle", "operationId", "phase"],
+      if: { required: ["waitMs"] },
+      then: { properties: { phase: { enum: ["request"] } } },
       additionalProperties: false,
     },
     // 注解**派生**自付费契约的 `effectClass:"spend"`，不在这里手写（阶段 5a：以前一个注解都没带，
@@ -127,10 +133,10 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     // T8 · 在计划已封存且确认有效后开始单次生成（$ 提交）。前置 approvedReceiptId 有效，与 T7 分家（形状约束3）。
     name: "nomi_operation_execute",
     title: "执行已确认的生成",
-    description: "计划封存且确认有效后生成；经统一 Runtime Adapter 提交，replay 幂等。",
+    description: "执行已批准的方案，重放幂等。",
     inputSchema: {
       type: "object",
-      properties: { projectId: { type: "string" }, leaseHandle: { type: "string" }, operationId: { type: "string" }, receiptId: { type: "string" }, receiptToken: { type: "string" } },
+      properties: { waitMs: OPERATION_WAIT_MS, projectId: { type: "string" }, leaseHandle: { type: "string" }, operationId: { type: "string" }, receiptId: { type: "string" }, receiptToken: { type: "string" } },
       required: ["leaseHandle", "operationId"],
       additionalProperties: false,
     },
@@ -141,8 +147,9 @@ export const MCP_GENERATION_TOOL_CATALOG = [
   {
     // T9 · 控制单次生成：cancel 取消草稿 / reconcile 核对提交状态（未知结果不盲目重提）。
     name: "nomi_operation_control",
+    annotations: DESTRUCTIVE_ANNOTATIONS,
     title: "取消或核对生成任务",
-    description: "cancel 取消未提交草稿（已提交进入可核账取消）；reconcile 核对提交状态，未知结果不重提。",
+    description: "Cancel a draft or reconcile a submission. reconcile requires outcome. Never resubmit an unknown result.",
     inputSchema: {
       type: "object",
       properties: {
@@ -153,6 +160,8 @@ export const MCP_GENERATION_TOOL_CATALOG = [
         outcome: { type: "string", enum: [...GENERATION_RECONCILE_OUTCOMES], description: "action=reconcile 必填：found 查到提交 / not_found 未查到。" },
       },
       required: ["leaseHandle", "operationId", "action"],
+      if: { properties: { action: { enum: ["reconcile"] } } },
+      then: { required: ["outcome"] },
       additionalProperties: false,
     },
     method: "nomi_cancel_generation",

@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "description": "Single authoritative mapping from Nomi curated APIMart text models to their first-party owner rows in @earendil-works/pi-ai/dist/providers/data/*.json, plus optional evidence-backed relayOverrides for third-party relay divergence.",
+  "models": {
+    "gpt-6-astra": {
+      "file": "openai.json",
+      "api": "openai-responses",
+      "declareReasoning": true,
+      "textProtocol": "openai-responses"
+    },
+    "gpt-6.1-sol": {
+      "file": "openai.json",
+      "api": "openai-responses",
+      "declareReasoning": true,
+      "textProtocol": "openai-responses"
+    },
+    "gpt-6.1-terra": {
+      "file": "openai.json",
+      "api": "openai-responses",
+      "declareReasoning": false
+    },
+    "gpt-6-luna": {
+      "file": "openai.json",
+      "api": "openai-responses",
+      "declareReasoning": false
+    },
+    "claude-opus-5-5": {
+      "file": "anthropic.json",
+      "api": "anthropic-messages",
+      "declareReasoning": false
+    },
+    "claude-sonnet-5-5": {
+      "file": "anthropic.json",
+      "api": "anthropic-messages",
+      "declareReasoning": false
+    },
+    "claude-haiku-5-5": {
+      "file": "anthropic.json",
+      "api": "anthropic-messages",
+      "declareReasoning": false
+    },
+    "claude-fable-5.1": {
+      "file": "anthropic.json",
+      "api": "anthropic-messages",
+      "id": "claude-fable-5-1",
+      "declareReasoning": false
+    },
+    "gemini-4-argon": {
+      "file": "google.json",
+      "api": "google-generative-ai",
+      "declareReasoning": false
+    },
+    "gemini-3.8-flash": {
+      "file": "google.json",
+      "api": "google-generative-ai",
+      "declareReasoning": false
+    },
+    "deepseek-v4-pro": {
+      "file": "deepseek.json",
+      "api": "openai-completions",
+      "declareReasoning": false
+    },
+    "qwen3.8-max": {
+      "file": "qwen-token-plan.json",
+      "api": "openai-completions",
+      "declareReasoning": false
+    },
+    "qwen3.8-flash": {
+      "file": "qwen-token-plan.json",
+      "api": "openai-completions",
+      "declareReasoning": false
+    },
+    "glm-5.3": {
+      "file": "zai.json",
+      "api": "openai-completions",
+      "declareReasoning": false
+    },
+    "glm-5.3-flash": {
+      "file": "zai.json",
+      "api": "openai-completions",
+      "declareReasoning": false
+    },
+    "kimi-k3": {
+      "file": "moonshotai.json",
+      "api": "openai-completions",
+      "declareReasoning": false
+    },
+    "grok-4.7": {
+      "file": "xai.json",
+      "api": "openai-responses",
+      "declareReasoning": false
+    },
+    "minimax-m3": {
+      "file": "minimax.json",
+      "api": "anthropic-messages",
+      "id": "MiniMax-M3",
+      "declareReasoning": false
+    }
+  }
+}

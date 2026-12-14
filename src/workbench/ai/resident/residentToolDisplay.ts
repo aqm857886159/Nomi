@@ -1,9 +1,15 @@
+import type { TranslationKey } from '../../../i18n/translationKey'
 import { MODEL_FACING_TOOL_SPECS, resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
 import { GENERATION_METHOD_NAMES } from '../../../../electron/shared/agentCapabilities/generation'
-import type { TranslationKey } from '../../../i18n/translationKey'
 import { TIMELINE_WRITE_ALIASES } from '../../../../electron/shared/agentCapabilities/timelineWrite'
 import { parseChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
 import type { ResidentApprovalDetail, ResidentProposalData } from './residentProposalDisplay'
+import {
+  asRecord,
+  readableParameters,
+  readableParameterSummary,
+  readableProposalParameters,
+} from './residentToolParameterDisplay'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
@@ -118,108 +124,6 @@ export function isCanvasDeleteToolName(name: string, args?: unknown): boolean {
   return normalized.includes('delete_canvas_nodes') || normalized.includes('canvas.delete')
 }
 
-// 整键，不拼命名空间（拼接会让死键门岗对整棵 agentResident 失明）。
-// 用 `as const satisfies`（而不是把 TranslationKey 当值类型标注）：TranslationKey 只适合做**约束**，
-// 标注成值类型会把字面量擦成它自身、`t()` 收不了。见 src/i18n/translationKey.ts。
-const READABLE_PARAMETER_LABELS = {
-  size: 'agentResident.toolParameterSize',
-  aspectRatio: 'agentResident.toolParameterAspectRatio',
-  aspect_ratio: 'agentResident.toolParameterAspectRatio',
-  duration: 'agentResident.toolParameterDuration',
-  fps: 'agentResident.toolParameterFrameRate',
-  frameRate: 'agentResident.toolParameterFrameRate',
-  quality: 'agentResident.toolParameterQuality',
-  count: 'agentResident.toolParameterCount',
-  copies: 'agentResident.toolParameterCount',
-  resolution: 'agentResident.toolParameterResolution',
-  negative_prompt: 'agentResident.toolParameterNegativePrompt',
-  negativePrompt: 'agentResident.toolParameterNegativePrompt',
-  // The model's own justification. It is the single most useful thing on an approval card and it was
-  // being swallowed into the anonymous "other settings" count.
-  reason: 'agentResident.toolParameterReason',
-  seed: 'agentResident.toolParameterSeed',
-  steps: 'agentResident.toolParameterSteps',
-  guidance_scale: 'agentResident.toolParameterGuidance',
-  guidanceScale: 'agentResident.toolParameterGuidance',
-} as const satisfies Record<string, TranslationKey>
-
-type ParameterLabelKey = (typeof READABLE_PARAMETER_LABELS)[keyof typeof READABLE_PARAMETER_LABELS]
-
-// `operation` is already what the card is titled with; counting it as an anonymous "other setting"
-// turned a delete card into "生成设置：其他设置 2 项" and buried the model's own stated reason with it.
-const TOOL_CONTEXT_KEYS = new Set(['model', 'modelKey', 'modelId', 'providerId', 'moduleId', 'variantId', 'prompt', 'text', 'content', 'nodes', 'edges', 'nodeIds', 'clientId', 'title', 'kind', 'summary', 'parameters', 'candidate', 'patch', 'shots', 'references', 'scriptText', 'operationId', 'taskKind', 'mode', 'modeId', 'leaseHandle', 'operation'])
-
-function readableParameterValue(t: Translate, value: unknown): string {
-  if (typeof value === 'boolean') return value ? t('agentResident.toolParameterOn') : t('agentResident.toolParameterOff')
-  if (typeof value === 'string' || typeof value === 'number') return String(value)
-  return ''
-}
-
-/** Keep internal schema keys out of the first layer; controls expose exact values later. */
-function readableParameters(t: Translate, record: Record<string, unknown>): string {
-  const readable: string[] = []
-  let hidden = 0
-  for (const [key, rawValue] of Object.entries(record)) {
-    if (TOOL_CONTEXT_KEYS.has(key)) continue
-    const value = readableParameterValue(t, rawValue)
-    if (!value) continue
-    const labelKey = (READABLE_PARAMETER_LABELS as Record<string, ParameterLabelKey | undefined>)[key]
-    if (!labelKey) {
-      hidden += 1
-      continue
-    }
-    readable.push(`${t(labelKey)}: ${value}`)
-  }
-  if (hidden) readable.push(t('agentResident.toolParameterHidden', { count: hidden }))
-  return readable.join(' · ')
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
-}
-
-/** Generation tools keep effective settings under patch/candidate/parameters or per-shot records. */
-function nestedParameterRecords(record: Record<string, unknown>): Record<string, unknown>[] {
-  const records: Record<string, unknown>[] = []
-  const patch = asRecord(record.patch)
-  if (patch) {
-    records.push(patch)
-    const patchParameters = asRecord(patch.parameters)
-    if (patchParameters) records.push(patchParameters)
-  }
-  const parameters = asRecord(record.parameters)
-  if (parameters) records.push(parameters)
-  const candidate = asRecord(record.candidate)
-  if (candidate) {
-    records.push(candidate)
-    const candidateParameters = asRecord(candidate.parameters)
-    if (candidateParameters) records.push(candidateParameters)
-  }
-  const shots = Array.isArray(record.shots) ? record.shots : []
-  for (const shot of shots) {
-    const shotRecord = asRecord(shot)
-    if (!shotRecord) continue
-    records.push(shotRecord)
-    const shotCandidate = asRecord(shotRecord.candidate)
-    if (shotCandidate) {
-      records.push(shotCandidate)
-      const shotCandidateParameters = asRecord(shotCandidate.parameters)
-      if (shotCandidateParameters) records.push(shotCandidateParameters)
-    }
-    const shotParameters = asRecord(shotRecord.parameters)
-    if (shotParameters) records.push(shotParameters)
-  }
-  return records
-}
-
-function readableParameterSummary(t: Translate, record: Record<string, unknown>, proposal = false): string {
-  const formatter = proposal ? readableProposalParameters : readableParameters
-  return [formatter(t, record), ...nestedParameterRecords(record).map((nested) => formatter(t, nested))]
-    .filter(Boolean)
-    .filter((value, index, values) => values.indexOf(value) === index)
-    .join(' · ')
-}
-
 
 /**
  * 这一次 canvas 写入交付的**全是手艺产物**吗？
@@ -254,6 +158,9 @@ const VERB_DISPLAY = {
   draft_shots: { name: 'agentResident.toolShotsDraft', summary: 'agentResident.toolShotsDraftSummary' },
   cancel_job: { name: 'agentResident.toolJobCancel', summary: 'agentResident.toolJobCancelSummary' },
   export_video: { name: 'agentResident.toolExport', summary: 'agentResident.toolExportSummary' },
+  preview_timeline: { name: 'agentResident.toolTimelinePreview', summary: 'agentResident.toolTimelinePreviewSummary' },
+  read_transcript: { name: 'agentResident.toolTranscriptRead', summary: 'agentResident.toolTranscriptReadSummary' },
+  find_transcript: { name: 'agentResident.toolTranscriptFind', summary: 'agentResident.toolTranscriptFindSummary' },
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 
 /** 只有一个动词的契约：契约 id 与动词说同一句话（审批卡 / 工具条可能拿契约 id 来问）。 */
@@ -269,7 +176,7 @@ function verbDisplay(name: string): (typeof VERB_DISPLAY)[keyof typeof VERB_DISP
  * edit_timeline（调整时间线 + 细节）、undo（按 changeId 分撤画布 / 撤时间线）、generate（准备生成 + 模型 / 参数）。
  * 新动词不在这里也不在表里、却和别人共用一个契约桶，就是继承别人的话——测试会红。
  */
-export const BUCKET_NATIVE_VERBS = ['edit_timeline', 'undo', 'generate'] as const
+export const BUCKET_NATIVE_VERBS = ['read_timeline', 'edit_timeline', 'undo', 'generate'] as const
 
 /** 测试用：有自己说法的动词名（确切登记 + 桶内原生）。 */
 export const REGISTERED_VERB_DISPLAY_NAMES: readonly string[] = [...Object.keys(VERB_DISPLAY), ...BUCKET_NATIVE_VERBS]
@@ -300,6 +207,7 @@ export function readableToolName(t: Translate, name: string, rawArgs?: unknown):
   if (undoSurfaceOf(name, args)) return t('agentResident.toolUndo')
   if (normalized.includes('timeline.write') || normalized.includes('timeline_edit')) return t('agentResident.toolTimelineWrite')
   if (normalized.includes('asset.read') || normalized.includes('media_query')) return t('agentResident.toolAssetRead')
+  if (normalized.includes('transcript.read') || normalized.includes('transcript_read')) return t('agentResident.toolTranscriptRead')
   if (normalized.includes('production.artifact')) return t('agentResident.toolArtifactRevise')
   if (normalized.includes('production.run.read') || normalized.includes('generation.run.read')) return t('agentResident.toolProductionRead')
   if (normalized.includes('generation.context.read')) return t('agentResident.toolModelsRead')
@@ -307,23 +215,15 @@ export function readableToolName(t: Translate, name: string, rawArgs?: unknown):
   if (normalized.includes('model.setup.open')) return t('agentResident.toolModelSetup')
   // 接模型的两口（#754）：连/交卡/显示隐藏说「接入模型」，永久删除单独说一句——
   // 面板上这两件事长得一样的话，用户就分不出「他在接」和「他在删」。
-  if (normalized.includes('model.onboarding.remove') || normalized.includes('remove_model_provider')) {
-    return t('agentResident.toolModelRemove')
-  }
+  if (normalized.includes('model.onboarding.remove') || normalized.includes('remove_model_provider')) return t('agentResident.toolModelRemove')
   // 2026-09-21 通用反问。它在面板上必须有自己的名字：用户看到的那一行是
   // 「它在问我一句话」，而不是一个工具在跑——这也是 residentToolDisplay 那两条
   // 「每个工具/每个契约都得有人话名」的断言存在的理由。
-  if (normalized.includes('agent.ask') || normalized.includes('ask_user')) {
-    return t('agentResident.toolAsk')
-  }
-  if (normalized.includes('model.onboarding.setup') || normalized.includes('connect_model_provider')) {
-    return t('agentResident.toolModelSetup')
-  }
+  if (normalized.includes('agent.ask') || normalized.includes('ask_user')) return t('agentResident.toolAsk')
+  if (normalized.includes('model.onboarding.setup') || normalized.includes('connect_model_provider')) return t('agentResident.toolModelSetup')
   // 2026-09-21 合并 ①：试跑是**花钱**的那一口（一次真实生成），不能和「接入模型」共用一句话——
   // 面板上长得一样，用户就分不出「他在接」和「他在花我的钱」。和上面 remove 单列是同一条理由。
-  if (normalized.includes('model.onboarding.try') || normalized.includes('try_model')) {
-    return t('agentResident.toolModelTry')
-  }
+  if (normalized.includes('model.onboarding.try') || normalized.includes('try_model')) return t('agentResident.toolModelTry')
   if (normalized.includes('production.run.write')) return t('agentResident.toolProductionWrite')
   if (normalized.includes('skill.read')) return t('agentResident.toolSkillRead')
   if (normalized.includes('skill.write')) return t('agentResident.toolSkillWrite')
@@ -452,14 +352,6 @@ function readableProposalModel(t: Translate, model: string): string {
   return model
 }
 
-function readableProposalParameters(t: Translate, record: Record<string, unknown>): string {
-  return readableParameters(t, record)
-    .replace(/21:9/g, t('agentResident.proposalAspectCinematic'))
-    .replace(/16:9/g, t('agentResident.proposalAspectLandscape'))
-    .replace(/9:16/g, t('agentResident.proposalAspectPortrait'))
-    .replace(/1:1/g, t('agentResident.proposalAspectSquare'))
-}
-
 export function proposalForTool(t: Translate, name: string, rawArgs?: unknown): ResidentProposalData | undefined {
   const args = semanticArgsOf(name, rawArgs)
   const record = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
@@ -470,34 +362,19 @@ export function proposalForTool(t: Translate, name: string, rawArgs?: unknown): 
   const shots = Array.isArray(record.shots) ? record.shots.map(asRecord).filter((shot): shot is Record<string, unknown> => Boolean(shot)) : []
   const candidate = asRecord(record.candidate)
   const patch = asRecord(record.patch)
+  const trimmed = (obj: Record<string, unknown> | null | undefined, key: string) =>
+    typeof obj?.[key] === 'string' ? obj[key].trim() : ''
   const prompts = [
-    typeof record.prompt === 'string' ? record.prompt.trim() : '',
-    typeof record.text === 'string' ? record.text.trim() : '',
-    typeof record.scriptText === 'string' ? record.scriptText.trim() : '',
-    typeof patch?.prompt === 'string' ? patch.prompt.trim() : '',
-    typeof candidate?.prompt === 'string' ? candidate.prompt.trim() : '',
-    ...nodes.map((node) => typeof node.prompt === 'string' ? node.prompt.trim() : ''),
-    ...shots.map((shot) => typeof shot.prompt === 'string' ? shot.prompt.trim() : ''),
-    ...shots.map((shot) => asRecord(shot.candidate)).map((shotCandidate) => typeof shotCandidate?.prompt === 'string' ? shotCandidate.prompt.trim() : ''),
+    trimmed(record, 'prompt'), trimmed(record, 'text'), trimmed(record, 'scriptText'),
+    trimmed(patch, 'prompt'), trimmed(candidate, 'prompt'),
+    ...nodes.map((node) => trimmed(node, 'prompt')),
+    ...shots.map((shot) => trimmed(shot, 'prompt')),
+    ...shots.map((shot) => trimmed(asRecord(shot.candidate), 'prompt')),
   ].filter(Boolean)
   const models = [
-    typeof record.model === 'string' ? record.model.trim() : '',
-    typeof record.modelKey === 'string' ? record.modelKey.trim() : '',
-    typeof record.modelId === 'string' ? record.modelId.trim() : '',
-    typeof record.variantId === 'string' ? record.variantId.trim() : '',
-    typeof patch?.model === 'string' ? patch.model.trim() : '',
-    typeof patch?.modelKey === 'string' ? patch.modelKey.trim() : '',
-    typeof patch?.modelId === 'string' ? patch.modelId.trim() : '',
-    typeof patch?.variantId === 'string' ? patch.variantId.trim() : '',
-    typeof candidate?.model === 'string' ? candidate.model.trim() : '',
-    typeof candidate?.modelKey === 'string' ? candidate.modelKey.trim() : '',
-    typeof candidate?.modelId === 'string' ? candidate.modelId.trim() : '',
-    typeof candidate?.variantId === 'string' ? candidate.variantId.trim() : '',
-    ...nodes.map((node) => typeof node.modelKey === 'string' ? node.modelKey.trim() : ''),
-    ...shots.map((shot) => typeof shot.modelId === 'string' ? shot.modelId.trim() : ''),
-    ...shots.map((shot) => typeof shot.variantId === 'string' ? shot.variantId.trim() : ''),
-    ...shots.map((shot) => { const shotCandidate = asRecord(shot.candidate); return typeof shotCandidate?.modelId === 'string' ? shotCandidate.modelId.trim() : '' }),
-    ...shots.map((shot) => { const shotCandidate = asRecord(shot.candidate); return typeof shotCandidate?.variantId === 'string' ? shotCandidate.variantId.trim() : '' }),
+    ...['model', 'modelKey', 'modelId', 'variantId'].flatMap((k) => [trimmed(record, k), trimmed(patch, k), trimmed(candidate, k)]),
+    ...nodes.map((node) => trimmed(node, 'modelKey')),
+    ...shots.flatMap((shot) => [trimmed(shot, 'modelId'), trimmed(shot, 'variantId'), trimmed(asRecord(shot.candidate), 'modelId'), trimmed(asRecord(shot.candidate), 'variantId')]),
   ].filter(Boolean)
   const parameterParts = [
     readableParameterSummary(t, record, true),

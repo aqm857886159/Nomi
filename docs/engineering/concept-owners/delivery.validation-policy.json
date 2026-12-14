@@ -30,6 +30,10 @@
     {
       "path": "scripts/nightly-walk-summary.mjs",
       "symbol": "updateIssue"
+    },
+    {
+      "path": "scripts/test-focused.mjs",
+      "symbol": "selectFocusedTargets"
     }
   ],
   "forbidden_derivations": [],
@@ -40,5 +44,5 @@
     "scripts/git-delivery.mjs"
   ],
   "since": "2026-10-01",
-  "notes": "CI 选档、本机 gates、交付收据三处共用这一个函数，不许任何一处自己再判一遍「这个 diff 要不要跑 X」。画布 full 档的清单（CANVAS_DISPLAY_OWNER_PATTERNS）对着本表里画布显示相关概念的 owner 与写口列，parity_test 逐个概念核对；generationCanvas 每个子目录必须表态。合同 docs/fixes/2026-10-01-canvas-classifier-display-owners.root-cause.json。"
+  "notes": "CI 选档、本机 gates、交付收据三处共用 classifyValidationPolicy，不许任何一处自己再判一遍「这个 diff 要不要跑 X」；当单测分档为 focused 时，由 scripts/test-focused.mjs#selectFocusedTargets 作为唯一选测边界（覆盖源码、测试以及被单测字面引用的文档/非源码文件）。画布 full 档的清单（CANVAS_DISPLAY_OWNER_PATTERNS）对着本表里画布显示相关概念的 owner 与写口列，parity_test 逐个概念核对；generationCanvas 每个子目录必须表态。合同 docs/fixes/2026-10-01-canvas-classifier-display-owners.root-cause.json、docs/fixes/2026-12-12-docs-only-focused-test-reach.root-cause.json。"
 }

@@ -34,7 +34,7 @@ describe('常驻部分', () => {
 
   test('常驻段保留三刻和贯穿原则的锚点', () => {
     const out = inject(NEUTRAL)
-    for (const anchor of ['P0', 'grill', 'P5', 'design-card', 'P3', 'R13', 'R11/R22', 'P2', 'P1', 'RW']) assert.ok(out.includes(anchor), anchor)
+    for (const anchor of ['P0', '谁做得最好', 'P5', 'design-card', 'P3', 'R13', 'R11/R22', 'P2', 'P1', 'RW']) assert.ok(out.includes(anchor), anchor)
   })
 
   // 2026-10-24 用户拍板「改成 CI 把关：推分支前本机只跑快检，完整门岗交给 CI」。③ 每轮都注入，
@@ -128,6 +128,9 @@ describe('关键词块：命中才注入', () => {
     ['接入模型时按官方能力列全', '【接入模型 · R5.1】'],
     ['这个功能做完了，给你看', '【报完成前 · R13】'],
     ['有个 bug 要修', '【修根因 · P2】'],
+    ['改 electron/agentLane/ 里的会话恢复', '【先查别人 · R5】'],
+    ['改 src/workbench/generationCanvas/ 的拖拽性能', '【先查别人 · R5】'],
+    ['改 electron/capabilityCore/ 里的传输逻辑', '【先查别人 · R5】'],
     ['准备合并这个 PR，先跑 delivery:preflight', '【交付 · R11/R22】'],
     ['pnpm run gates 红了', '【命令全表】'],
     ['check:filesize 红了', '不许抬基线或预算挤 PR(R17)'],
@@ -217,6 +220,7 @@ describe('设计卡块：两块合成一块、词表收窄、命中次数记到�
   test('原来的【设计流程】【画新面】不再单独出现；泛词（界面 / 设计 / 重做）不再触发', () => {
     const out = inject('我要画一个新页面，带付费确认')
     assert.equal((out.match(/【设计卡】/g) ?? []).length, 1)
+    assert.match(out, /Claude Design 画布.*高保真.*拍板.*board\.json.*生产组件/)
     assert.doesNotMatch(out, /【设计流程】|【画新面/)
     for (const prompt of ['帮我改下这个界面的颜色', '这个设计重做一下', '导入导出格式规范怎么写']) {
       const quiet = inject(prompt)
@@ -238,6 +242,27 @@ describe('设计卡块：两块合成一块、词表收窄、命中次数记到�
     run('想引入一个新框架 SDK')
     const lines = fs.readFileSync(log, 'utf8').trim().split(String.fromCharCode(10))
     assert.deepEqual(lines.map((line) => line.split('|')[1]), ['design-card', 'prior-art'])
+    fs.rmSync(project, { recursive: true, force: true })
+  })
+
+  test('prior-art 登记目录直接从 framework-boundaries.json 单源派生', () => {
+    const project = makeTempDir('nomi-selfcheck-fb-')
+    fs.mkdirSync(path.join(project, 'docs', 'engineering'), { recursive: true })
+    fs.writeFileSync(path.join(project, 'docs', 'engineering', 'framework-boundaries.json'), JSON.stringify({
+      frameworks: [{
+        id: 'custom-sdk',
+        capabilities: [{ id: 'c1', scope: ['electron/customSdk/', 'electron/customSdk/sub/'] }],
+      }],
+    }))
+    const res = spawnSync('bash', [HOOK], {
+      input: Buffer.from(JSON.stringify({ prompt: '改 electron/customSdk/adapter.ts' }), 'utf8'),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: project, CLAUDE_USER_PROMPT: '' },
+      encoding: 'utf8',
+    })
+    assert.equal(res.status, 0)
+    assert.match(res.stdout, /【先查别人 · R5】/)
+    assert.match(res.stdout, /electron\/customSdk\//)
+    assert.doesNotMatch(res.stdout, /electron\/customSdk\/sub\//)
     fs.rmSync(project, { recursive: true, force: true })
   })
 })

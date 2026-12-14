@@ -7,9 +7,10 @@ import yaml from "js-yaml";
 import { parseSkillFrontmatter, readSkillFrontmatterIdentity } from "./skillFrontmatter";
 import { readSkillCuration } from "../shared/skillCuration";
 import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
-import { isSkillSelectableInWorkbench, type SkillRecord } from "./skillStore";
+import { isCreatorVisibleSkill, type SkillRecord } from "./skillStore";
 import { buildSkillPackage, validateSkillPackage, readSkillDirFiles, exportSkillPackageByName } from "./skillPackage";
 import { getCuratedPrompts } from "../promptLibrary/curatedPrompts";
+import { repoSkillTruth } from "../../tests/fixtures/skills/repoSkillTruth";
 
 const root = path.resolve(__dirname, "../..");
 const read = (relative: string): string => fs.readFileSync(path.join(root, relative), "utf8");
@@ -18,13 +19,13 @@ function rewrite(source: string, mutate: (front: Record<string, unknown>) => voi
   mutate(front);
   return `---\n${yaml.dump(front)}---\n${source.replace(/^---\n[\s\S]*?\n---\n/, "")}`;
 }
-// 仓内 88 个内置技能经 pi 的加载器读一次（目录 owner 在岛上）；同一份记录喂本文件的每条断言。
+// 仓内全部内置技能经 pi 的加载器读一次（目录 owner 在岛上）；同一份记录喂本文件的每条断言。
 const builtin = async (): Promise<SkillRecord[]> => (await discoverSkillRecords([{ path: path.join(root, "skills"), origin: "builtin" }])).records;
 
 describe("curated Skill and effect intake", () => {
   it("resolves a real media file for every bundled Skill, including legacy knowledge packs", async () => {
     const records = await builtin()
-    expect(records).toHaveLength(93)
+    expect(records).toHaveLength(repoSkillTruth().packages)
     for (const record of records) {
       expect(record.manifestError, record.directoryName).toBeUndefined()
       expect(record.curation?.preview, record.directoryName).toBeDefined()
@@ -32,15 +33,16 @@ describe("curated Skill and effect intake", () => {
     }
   })
 
-  it("explicitly exposes all 49 curated Skills through the existing Workbench opt-in policy", async () => {
+  it("explicitly exposes all curated creator Skills through the unified visibility predicate", async () => {
     const records = await builtin()
     const library = records.filter(record => record.curation?.kind === 'skill')
-    expect(library).toHaveLength(49)
-    expect(library.filter(isSkillSelectableInWorkbench).map(record => record.name).sort()).toEqual(library.map(record => record.name).sort())
+    expect(library).toHaveLength(repoSkillTruth().skills)
+    expect(library.filter(isCreatorVisibleSkill).map(record => record.name).sort()).toEqual(library.map(record => record.name).sort())
+    expect(records.filter(isCreatorVisibleSkill)).toHaveLength(repoSkillTruth().skills)
   })
 
   it("accepts the repository's declared AGPL license without relabeling first-party cover metadata", () => {
-    const front = parseSkillFrontmatter(read('skills/curated-multi-view/SKILL.md')).values
+    const front = parseSkillFrontmatter(read('skills/director-consistency/SKILL.md')).values
     front.license = JSON.parse(read('package.json')).license
     expect(readSkillCuration(front)?.license).toBe('AGPL-3.0-only')
   })
@@ -51,7 +53,7 @@ describe("curated Skill and effect intake", () => {
     expect(validateSkillPackage(buildSkillPackage("official", { "SKILL.md": source }, 0)).ok).toBe(true);
   });
 
-  for (const dir of ["curated-multi-view", "effect-character-three-view"]) {
+  for (const dir of ["director-consistency", "effect-character-three-view"]) {
     const source = read(`skills/${dir}/SKILL.md`);
     it(`${dir}: rejects missing redistribution license through the real importer`, () => {
       const broken = rewrite(source, (front) => { delete front.license; });
@@ -73,12 +75,12 @@ describe("curated Skill and effect intake", () => {
     });
   }
 
-  it("discovers 49 Skills and projects 44 effects from the same packages", async () => {
+  it("discovers every creator Skill and projects every effect from the same packages", async () => {
     const records = await builtin();
-    expect(records.filter((record) => record.curation?.kind === "skill")).toHaveLength(49);
+    expect(records.filter((record) => record.curation?.kind === "skill")).toHaveLength(repoSkillTruth().skills);
     const prompts = getCuratedPrompts(records);
-    expect(prompts).toHaveLength(44);
-    expect(new Set(prompts.map((prompt) => prompt.id)).size).toBe(44);
+    expect(prompts).toHaveLength(repoSkillTruth().effects);
+    expect(new Set(prompts.map((prompt) => prompt.id)).size).toBe(repoSkillTruth().effects);
     for (const record of records.filter((record) => record.curation)) {
       expect(record.manifestError, record.directoryName).toBeUndefined();
       const item = readSkillCuration(parseSkillFrontmatter(record.body).values)!;
@@ -95,7 +97,7 @@ describe("curated Skill and effect intake", () => {
 });
 
 it("rejects a declared binary preview omitted by the text transport", () => {
-  const dir = "curated-multi-view";
+  const dir = "director-consistency";
   const files = readSkillDirFiles(path.join(root, "skills", dir));
   const preview = readSkillCuration(parseSkillFrontmatter(files["SKILL.md"]).values)!.preview!;
   expect(files[preview.path]).toBeUndefined();
@@ -103,18 +105,17 @@ it("rejects a declared binary preview omitted by the text transport", () => {
 });
 it("projects a preview address independent of dev or packaged renderer location", async () => {
   const records = await builtin();
-  const record = records.find((item) => item.directoryName === "curated-multi-view")!;
-  const effect = { ...record, curation: { ...record.curation!, kind: "effect" as const } };
-  const address = getCuratedPrompts([effect])[0].mediaUrl;
+  const record = records.find((item) => item.directoryName === "curated-candle-mood")!;
+  const address = getCuratedPrompts([record])[0].mediaUrl;
   for (const renderer of ["http://localhost:5198/", "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/index.html"]) {
-    expect(new URL(address, renderer).href).toBe("nomi-local://skill-preview/curated-multi-view");
+    expect(new URL(address, renderer).href).toBe("nomi-local://skill-preview/curated-candle-mood");
   }
 });
 
 it("never exports a text envelope with dangling media declarations", async () => {
   // 导出按句柄在**同一份目录**里找包（不再自己走一遍根）：媒体声明进不了文本信封，就整包不导。
   const records = await builtin();
-  expect(exportSkillPackageByName("curated-multi-view", 0, records)).toBeNull();
+  expect(exportSkillPackageByName("director-consistency", 0, records)).toBeNull();
   expect(exportSkillPackageByName("effect-character-three-view", 0, records)).toBeNull();
   expect(exportSkillPackageByName("not-installed", 0, records)).toBeNull();
 });
@@ -124,7 +125,7 @@ const SYMLINK_UNAVAILABLE = "Windows 没有建文件符号链接的权限（EPER
 
 async function packagedPreviewFixture() {
   const records = await builtin();
-  const record = records.find((item) => item.directoryName === "curated-multi-view")!;
+  const record = records.find((item) => item.directoryName === "curated-candle-mood")!;
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "curated-preview-"));
   const dir = path.join(temp, "app.asar", "skills", record.directoryName);
   fs.mkdirSync(path.join(dir, "assets"), { recursive: true });

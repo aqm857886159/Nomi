@@ -303,6 +303,7 @@ export function SkeletonHandles({ objectId, rig, api, selected }: { objectId: st
     pelvisStartRef.current = null
     activeDragRef.current = null
     api.endIkDrag()
+    apiRef.current?.requestRender()
   }, [api, apiRef])
   // 当前选中把手（渲染时刷新，gizmo 事件按它取）
   const activeRef = React.useRef<{ spec: HandleSpec; mesh: THREE.Object3D } | null>(null)

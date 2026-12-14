@@ -9,8 +9,9 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { cn } from '../../utils/cn'
-import { resolvePreviewMediaVolume } from '../timeline/clipAudio'
+import { useWorkbenchStore } from '../workbenchStore'
 import { framingToMediaStyle, mediaFitClass } from './previewMediaFraming'
+import { usePreviewMediaAudio } from './usePreviewBgmPlayback'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 
 type StageSize = { width: number; height: number } | null
@@ -22,6 +23,7 @@ type TransitionFrameProps = {
   playheadFrame: number
   fps: number
   playing: boolean
+  seekEpoch: number
   volume: number
   muted: boolean
   stageSize: StageSize
@@ -36,6 +38,7 @@ function TransitionFrame({
   playheadFrame,
   fps,
   playing,
+  seekEpoch,
   volume,
   muted,
   stageSize,
@@ -52,24 +55,7 @@ function TransitionFrame({
   const mediaStyle = framingToMediaStyle(framing, stageSize)
   const frame = playing ? playheadFrame : sampleFrame
 
-  usePreviewVideoPlayheadSync(videoRef, {
-    videoClip: clip.type === 'video' ? clip : null,
-    videoUrl: heal.playbackUrl,
-    playheadFrame: frame,
-    fps,
-    playing,
-  })
-
-  React.useEffect(() => {
-    const video = videoRef.current
-    if (!video) return
-    video.volume = resolvePreviewMediaVolume(clip, frame, volume, muted)
-    video.muted = muted
-  }, [clip, frame, heal.playbackUrl, muted, volume])
-
-  React.useEffect(() => {
-    const video = videoRef.current
-    if (!video) return
+  const syncPlayback = React.useCallback((video: HTMLMediaElement) => {
     if (!playing) {
       if (!video.paused) video.pause()
       return
@@ -79,7 +65,18 @@ function TransitionFrame({
       onPlaybackError?.(t('timelinePreview.videoPlayFailed', { message }))
       onPlaybackStop?.()
     })
-  }, [heal.playbackUrl, onPlaybackError, onPlaybackStop, playing, t])
+  }, [onPlaybackError, onPlaybackStop, playing, t])
+
+  usePreviewMediaAudio(videoRef, clip, heal.playbackUrl, { playing, playheadFrame: frame, volume, muted })
+  usePreviewVideoPlayheadSync(videoRef, {
+    videoClip: clip.type === 'video' ? clip : null,
+    videoUrl: heal.playbackUrl,
+    playheadFrame: frame,
+    fps,
+    playing,
+    seekEpoch,
+    syncPlayback,
+  })
 
   React.useEffect(() => {
     if (heal.healingText) onPlaybackError?.(heal.healingText)
@@ -122,6 +119,7 @@ export type TimelineTransitionLayerProps = {
   playheadFrame: number
   fps: number
   playing?: boolean
+  seekEpoch?: number
   volume?: number
   muted?: boolean
   stageSize?: StageSize
@@ -135,6 +133,7 @@ export function TimelineTransitionLayer({
   playheadFrame,
   fps,
   playing = false,
+  seekEpoch = 0,
   volume = 0,
   muted = true,
   stageSize = null,
@@ -142,8 +141,31 @@ export function TimelineTransitionLayer({
   onPlaybackError,
   onPlaybackStop,
 }: TimelineTransitionLayerProps): JSX.Element {
+  const layerRef = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    const layer = layerRef.current
+    if (!playing || !layer) return
+    const outgoing = layer.children[0] as HTMLElement
+    const incoming = layer.children[1] as HTMLElement
+    const { startFrame, endFrame, transition } = resolved
+    const fade = transition.type === 'fade'
+    // 边界已由 timelineTransition 解析。区间内只插值，不逐帧重建轨道和转场边。
+    const apply = (frame: number) => {
+      if (frame < startFrame || frame >= endFrame) return
+      const progress = (frame - startFrame) / (endFrame - startFrame)
+      layer.dataset.transitionProgress = progress.toFixed(3)
+      outgoing.style.opacity = String(fade ? Math.max(0, 1 - progress * 2) : 1)
+      incoming.style.opacity = String(fade ? Math.max(0, progress * 2 - 1) : progress)
+    }
+    apply(useWorkbenchStore.getState().timelinePlayheadFrame)
+    return useWorkbenchStore.subscribe((state, prev) => {
+      if (state.timelinePlayheadFrame !== prev.timelinePlayheadFrame) apply(state.timelinePlayheadFrame)
+    })
+  }, [playing, resolved])
+
   return (
     <div
+      ref={layerRef}
       className={cn(
         'workbench-preview-transition absolute inset-0 overflow-hidden pointer-events-none',
         resolved.backdrop === 'black' ? 'bg-black' : 'bg-[var(--nomi-paper)]',
@@ -160,6 +182,7 @@ export function TimelineTransitionLayer({
         playheadFrame={playheadFrame}
         fps={fps}
         playing={false}
+        seekEpoch={seekEpoch}
         volume={volume}
         muted={muted}
         stageSize={stageSize}
@@ -173,6 +196,7 @@ export function TimelineTransitionLayer({
         playheadFrame={playheadFrame}
         fps={fps}
         playing={playing}
+        seekEpoch={seekEpoch}
         volume={volume}
         muted={muted}
         stageSize={stageSize}

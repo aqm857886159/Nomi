@@ -1,0 +1,31 @@
+{
+  "name": "时间轴实时播放头帧号（与 state.timeline 引用隔离）",
+  "subject": "timeline.playhead-state",
+  "lifecycle": "project-data",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/workbenchStore.ts",
+    "symbol": "setTimelinePlayhead"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "setTimelinePlayhead"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/timeline/playheadDecoupling.test.tsx",
+  "allowed_consumers": [
+    "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/preview/PreviewControlBar.tsx",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/timeline/TimelinePanel.tsx",
+    "src/workbench/timeline/TimelineMiniPreview.tsx",
+    "src/workbench/project/workbenchProjectContent.ts"
+  ],
+  "since": "2026-12-12",
+  "notes": "合同 docs/fixes/2026-12-12-autosave-playhead-perf.root-cause.json 与 docs/fixes/2026-12-13-preview-igpu-stutter.root-cause.json：60fps 播放与拖动期间仅通过 setTimelinePlayhead 更新隔离标量 timelinePlayheadFrame，不替换 state.timeline 对象引用；显式用户寻道（默认 source='seek'）递增 timelinePlayheadSeekEpoch，稳态播放时钟推进（source='playback'）不碰 seekEpoch；PreviewControlBar 仅在叶组件 PreviewTimecode 中按 0.1s 粒度读取。"
+}

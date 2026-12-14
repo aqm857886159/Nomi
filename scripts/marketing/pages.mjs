@@ -2,6 +2,8 @@
 // build-marketing-sitemap.mjs（生成 sitemap 和 SEO 巡检的页面清单）都读这里，不再各养一份。
 // 之前手写的 scripts/marketing/site-manifest.mjs 只列了 5 个页面（首页/快速上手/手册），
 // 模型库、提示词库、技能库这些后来加的页面从没进过它——这道口子现在补上（方案 §6）。
+import { calculatorPages } from './calculator-page.mjs'
+import { changelogPages } from './changelog-page.mjs'
 import { locales } from './content.mjs'
 import { docsPages } from './docs-site.mjs'
 import { faqPages } from './faq-page.mjs'
@@ -26,6 +28,8 @@ export function sitePages(siteData) {
     { render: renderHomepage, output: { 'zh-CN': 'marketing/index.html', en: 'marketing/en/index.html' } },
     { render: renderQuickstart, output: { 'zh-CN': 'marketing/quickstart.html', en: 'marketing/en/quickstart.html' } },
     ...pricingPages(),
+    ...calculatorPages(),
+    ...changelogPages(),
     ...faqPages(),
     ...featurePages(),
     ...modelPages(siteData),
@@ -52,7 +56,13 @@ export function renderSiteOutputs(siteData, runtimeFacts, localeList = locales) 
 }
 
 const HOME_ROUTES = new Set(['/', '/en/'])
-const SECOND_TIER_ROUTES = new Set(['/quickstart', '/en/quickstart', '/pricing', '/en/pricing', '/faq', '/en/faq'])
+const SECOND_TIER_ROUTES = new Set([
+  '/quickstart', '/en/quickstart',
+  '/pricing', '/en/pricing',
+  '/tools/ai-video-cost-calculator', '/en/tools/ai-video-cost-calculator',
+  '/changelog', '/en/changelog',
+  '/faq', '/en/faq',
+])
 const LIBRARY_INDEX_ROUTES = new Set(['/docs', '/en/docs', '/features', '/en/features', '/models', '/en/models', '/models/compare', '/en/models/compare', '/prompts', '/en/prompts', '/skills', '/en/skills'])
 
 /** sitemap 的 changefreq/priority：首页最高，库首页/上手次之，其余详情页最低——按路由形状分档，不逐页手写。 */

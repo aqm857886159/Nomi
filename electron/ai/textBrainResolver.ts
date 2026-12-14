@@ -116,17 +116,29 @@ function unavailableReason(
   availability: CatalogAvailability,
   vendorKey: string,
   modelKey: string,
+  visited: ReadonlySet<string> = new Set(),
 ): TextModelUnavailableReason {
-  const model = state.models.find((item) => item.vendorKey === vendorKey && modelIdentityMatches(item, modelKey));
-  const result = model
-    ? availability.of(model)
-    : { usable: false as const, reason: "vendor_missing" as const };
+  const vendor = state.vendors.find((item) => item.key === vendorKey);
   // 供应商层的两档先答（目录里没这一家 / 这家停了）——模型行在不在都不改变该先修哪个。
-  if (!result.usable && (result.reason === "vendor_missing" || result.reason === "vendor_disabled")) {
-    return state.vendors.some((item) => item.key === vendorKey) ? "vendor_disabled" : "vendor_missing";
+  if (!vendor) return "vendor_missing";
+  if (!vendor.enabled) return "vendor_disabled";
+  const model = state.models.find((item) => item.vendorKey === vendorKey && modelIdentityMatches(item, modelKey));
+  if (!model) {
+    const identity = `${vendorKey}\0${modelKey}`;
+    const retiredTo = retiredModelFor(vendorKey, modelKey)?.successor;
+    if (retiredTo && !visited.has(identity)) {
+      return unavailableReason(
+        state,
+        availability,
+        retiredTo.vendorKey,
+        retiredTo.modelKey,
+        new Set([...visited, identity]),
+      );
+    }
+    return "model_missing";
   }
-  if (!model) return "model_missing";
   if (!fitsAssistantTextRole(model)) return "model_incompatible";
+  const result = availability.of(model);
   return result.usable ? "model_unpublished" : result.reason;
 }
 

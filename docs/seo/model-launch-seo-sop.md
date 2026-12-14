@@ -25,7 +25,7 @@ Only catalog-eligible models (`recognized: true`, `lifecycle !== "legacy"`, and 
 Collect verified facts from primary sources before drafting:
 
 1. **Official announcements & API docs**: release date (`released` in `YYYY-MM-DD`, `YYYY-MM`, or `YYYY` — omit if unconfirmed), native capabilities, parameter ranges, and known constraints. Do not cite third-party aggregator blogs listed in `NON_OFFICIAL_HOSTS` (`scripts/marketing/library/editorial.mjs`).
-2. **Dated public benchmarks**: record exact source name, date (`<= checkedAt`), metric, and concrete summary (for example Artificial Analysis Video/Image Arena or vendor-published evaluation reports). Never invent scores, Elo gaps, or win rates.
+2. **Dated public benchmarks**: for public leaderboards, cite a registered `benchmark` id from `scripts/marketing/library/benchmarks.mjs` with exact `date` (`<= checkedAt`) and numeric fields (`rank`, `elo`, `ci` or `ciLow`/`ciHigh` or `anchor: true`, `votes`, or `status: unlisted`). For vendor-published reports, use `source`, `url`, `date`, `claim`, and `summary`. Never use free-text `metric`, placeholder domains (`example.com`/`org`/`net`), or invented scores.
 3. **Real reproducible cases**: gather 2–3 concrete scenarios (`title`, `scenario`, `settings`, `prompt`) tailored to the model's real syntax (timeline cues, reference tags, aspect ratio, or negative constraints).
 4. **Pricing Gate compliance (`scripts/check-site-pricing.mjs`)**: never place currency figures (`$`, `¥`, `元`, `美元`, `credits`) or banned per-unit billing phrases (`按秒计费`, `每张计费`, `per second billing`, `per image pricing`) in model prose, frontmatter, descriptions, or comparison matrices outside `[data-price-table]` / `<pre class="prompt-text">`. Focus copy on Nomi's BYOK (bring your own API key) workflow and channel routing.
 
@@ -36,8 +36,10 @@ Collect verified facts from primary sources before drafting:
 Generate compliant starter drafts in `marketing/content/models/<slug>.{zh-CN,en}.md`:
 
 ```bash
-node scripts/site/scaffold-model-seo.mjs <slug>
+node scripts/site/scaffold-model-seo.mjs <slug> [--source <official-model-url>]
 ```
+
+For vendor families not built into `FAMILY_DOCS` (for example new or third-party model families), `--source <official-model-url>` is required—the scaffolder exits non-zero without writing files instead of emitting placeholder links like `example.com`, and `scripts/check-site-editorial.mjs` rejects placeholder domains (`example.com` / `example.org` / `example.net`) offline.
 
 The scaffolder pre-populates valid YAML frontmatter from `marketing/data/site-data.json` (fitting `description` to 50–160 characters, choosing eligible peer `relatedModels`, and inserting the exact four `SECTION_HEADINGS` required by `scripts/marketing/library/editorial.mjs`).
 

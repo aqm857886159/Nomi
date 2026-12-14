@@ -1,0 +1,132 @@
+{
+  "slug": "veo-3-1",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Veo 3.1",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Veo 3.1 短片",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Veo 3.1\" short film OR showcase",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Veo 3.1\" Google DeepMind",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome veo 3",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1qCWhzoExv",
+      "author": "AI塑造未来",
+      "authorIsMaker": false,
+      "readBack": "【Veo3.1对比Sora2】威尔史密斯吃意面2023 vs 2025！Veo3.1正式发布！本视频告诉你现在AI视频比两年前强得多离谱，颠覆你的认知！",
+      "usesModelEvidence": "【Veo3.1对比Sora2】威尔史密斯吃意面2023 vs 2025！Veo3.1正式发布！",
+      "publishedAt": "2025-10-16",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 727630,
+        "likes": 10818
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=I06Ef8alr2Y",
+      "author": "Google DeepMind",
+      "authorIsMaker": true,
+      "readBack": "Veo 3.1 - Designed to empower creatives",
+      "usesModelEvidence": "Veo 3.1 - Designed to empower creatives",
+      "publishedAt": "2025-10-15",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 122820,
+        "likes": 1736
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=LgoJoMAdNC8",
+      "author": "Roboverse",
+      "authorIsMaker": false,
+      "readBack": "Google Veo 3.1 is INSANE - Full Tutorial",
+      "usesModelEvidence": "Google Veo 3.1 is INSANE - Full Tutorial",
+      "publishedAt": "2025-11-01",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 110309,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=ZFh6gVarloc",
+      "author": "Google DeepMind",
+      "authorIsMaker": true,
+      "readBack": "Veo 3.1 - Frames to video",
+      "usesModelEvidence": "Veo 3.1 - Frames to video",
+      "publishedAt": "2025-10-15",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 53622,
+        "likes": 600
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=B78BJuPxmBU",
+      "author": "Google DeepMind",
+      "authorIsMaker": true,
+      "readBack": "Veo 3.1 and more artistic control in Flow",
+      "usesModelEvidence": "Veo 3.1 and more artistic control in Flow",
+      "publishedAt": "2025-10-15",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 48677,
+        "likes": 753
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1YnvCBhENu",
+      "author": "七际_Sun",
+      "authorIsMaker": false,
+      "readBack": "地表最强AI视频工具-谷歌Veo 3.1超保姆级教程 上",
+      "usesModelEvidence": "地表最强AI视频工具-谷歌Veo 3.1超保姆级教程 上",
+      "publishedAt": "2025-12-28",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 35763,
+        "likes": 448
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV11toXBPERi",
+      "author": "哲一tetsuichi",
+      "authorIsMaker": false,
+      "readBack": "AI动画尝试 Veo 3.1 +Chatgpt",
+      "usesModelEvidence": "AI动画尝试 Veo 3.1 +Chatgpt",
+      "publishedAt": "2026-04-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 5276,
+        "likes": 93
+      }
+    }
+  ]
+}

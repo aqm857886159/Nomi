@@ -287,6 +287,16 @@ function snapshotTree(dir) {
   })
 }
 
+/** 计算目录顶层应有的小写条目集合：应用在位时取 manifest + 卸载器，不在位时仅在确实装过旧版（legacy）时保留 legacyOnly 顶层目录，再加上用户条目。 */
+export function expectedTopLevelNames({ app = true, legacy = false, manifest, legacyOnly = [], userTopLevel = [] }) {
+  const ownerEntries = app
+    ? [...manifest.topLevelNames, manifest.uninstallerFileName]
+    : legacy
+      ? legacyOnly.map((rel) => rel.split('\\')[0])
+      : []
+  return new Set([...ownerEntries, ...userTopLevel].map((name) => name.toLowerCase()))
+}
+
 /** 一个场景里能用的动作和断言；断言失败一律抛错，消息写清是哪一项（反例按消息认红在哪）。 */
 function scenarioContext(state, root, newExe) {
   const manifest = state.manifest
@@ -430,8 +440,8 @@ function scenarioContext(state, root, newExe) {
       if (left.length > 0) throw new Error(`installer files left in ${dir}: ${left.slice(0, 10).join(', ')}`)
     },
     /** 顶层条目恰好是：（安装器的条目，可选）+ 用户的条目。多一个是残渣，少一个是丢了。 */
-    expectTopLevel(dir, userTopLevel, { app = true } = {}) {
-      const expected = new Set([...(app ? [...manifest.topLevelNames, manifest.uninstallerFileName] : t.legacyOnly.map((rel) => rel.split('\\')[0])), ...userTopLevel].map((name) => name.toLowerCase()))
+    expectTopLevel(dir, userTopLevel, { app = true, legacy = true } = {}) {
+      const expected = expectedTopLevelNames({ app, legacy, manifest, legacyOnly: t.legacyOnly, userTopLevel })
       const actual = new Set(fs.readdirSync(dir).map((name) => name.toLowerCase()))
       const extra = [...actual].filter((name) => !expected.has(name))
       const missing = [...expected].filter((name) => !actual.has(name))
@@ -578,7 +588,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
     t.expectNoDialogs(removal)
     t.expectPlaces(places, 'after uninstalling')
     t.expectAppGone(dir)
-    t.expectTopLevel(dir, [...INCIDENT_TOP_LEVEL, 'resources', 'locales'], { app: false })
+    t.expectTopLevel(dir, [...INCIDENT_TOP_LEVEL, 'resources', 'locales'], { app: false, legacy: true })
     t.expectNoRegistration()
   },
 
@@ -642,7 +652,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
     t.expectExit(run, 0)
     t.expectNoDialogs(run)
     t.expectUserFiles(oldDir, seeded)
-    t.expectTopLevel(oldDir, INCIDENT_TOP_LEVEL, { app: false })
+    t.expectTopLevel(oldDir, INCIDENT_TOP_LEVEL, { app: false, legacy: true })
     t.expectNoSidecar(oldDir)
     t.expectNoSidecar(newDir)
     t.expectAppInstalled(newDir)
@@ -846,7 +856,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
     t.expectExit(run, 0)
     t.expectNoDialogs(run)
     t.expectUserFiles(first, seeded)
-    t.expectTopLevel(first, INCIDENT_TOP_LEVEL, { app: false })
+    t.expectTopLevel(first, INCIDENT_TOP_LEVEL, { app: false, legacy: false })
     t.expectAppInstalled(second)
     t.expectRegistration('HKCU', second)
   },

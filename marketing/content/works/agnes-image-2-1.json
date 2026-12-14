@@ -1,0 +1,28 @@
+{
+  "slug": "agnes-image-2-1",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Agnes Image 2.1",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Agnes AI 图片",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Agnes Image 2.1\" OR \"Agnes 2.1\" image",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "\"agnes-image\" OR \"Agnes Image\"",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": []
+}

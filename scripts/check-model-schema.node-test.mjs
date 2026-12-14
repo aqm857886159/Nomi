@@ -93,11 +93,20 @@ function structural(schema) {
   return out
 }
 
-function standard(schema) {
+function standard(schema, profile) {
   const out = []
-  standardCheck.collectStandardSchemaFailures(schema, '', out)
+  standardCheck.collectStandardSchemaFailures(schema, '', out, profile)
   return out
 }
+
+test('MCP keeps a concrete root and checks conditional subschemas without widening provider schemas', () => {
+  const condition = { if: { properties: { operation: { enum: ['add'] } } }, then: { required: ['item'] } }
+  assert.deepEqual(standard(condition, 'mcp'), [])
+  assert.ok(standard(condition).length)
+  assert.ok(standard({ ...condition, else: { unknown: true } }, 'mcp').length)
+  assert.ok(standard({ ...condition, then: undefined }, 'mcp').length)
+  assert.ok(standard({ type: 'object', $ref: '#/$defs/input', $defs: { input: { type: 'string' } } }, 'mcp').length)
+})
 
 function vendor(schema) {
   const out = []
@@ -142,7 +151,7 @@ test('tuple is converted when generating a tool; fixed homogeneous arrays retain
   assert.equal(good.properties.window.maxItems, 2)
 })
 
-test('the complete production schema census accepts all 55 Agent and MCP entries', async () => {
+test('the complete production schema census accepts all 59 Agent and MCP entries', async () => {
   const catalog = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG, ...LANE_NATIVE_TOOL_CATALOG]
   const factories = await loadPiCodingToolFactories()
   const coding = Object.values(factories).map((factory) => factory('/nomi-schema-probe'))
@@ -156,11 +165,11 @@ test('the complete production schema census accepts all 55 Agent and MCP entries
     { name: `internal/${request.name}`, schema: request.parameters },
     ...MCP_TOOL_RESOLVER.list().map((tool) => ({ name: `mcp/${tool.name}`, schema: tool.inputSchema })),
   ]
-  assert.equal(published.length, 55)
+  assert.equal(published.length, 59)
   assert.equal(new Set(published.map((tool) => tool.name)).size, published.length)
   for (const tool of published) {
     assert.deepEqual(vendor(tool.schema), [], tool.name)
-    assert.deepEqual(standard(tool.schema), [], tool.name)
+    assert.deepEqual(standard(tool.schema, tool.name.split('/')[0]), [], tool.name)
   }
   for (const tool of catalog) assert.doesNotThrow(() => toModelVisibleSchema(tool.schema, { toolName: tool.name }))
 })

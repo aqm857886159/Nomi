@@ -2,7 +2,7 @@ import { completeNodeConnection } from '../nodes/completeNodeConnection'
 import React, { type JSX } from 'react'
 import {
   ReactFlowProvider,
-  useStoreApi,
+  useReactFlowStoreApi,
   useReactFlow,
   type OnNodeDrag,
   type OnEdgesDelete,
@@ -27,7 +27,7 @@ import { getCanvasGroupBoxes } from '../components/generationCanvasGeometry'
 import { projectCollapsedGroups } from '../model/canvasCardStackModel'
 import { useCanvasSelectionDrag } from '../components/useCanvasSelectionDrag'
 import { useCanvasGroupActions } from '../components/useCanvasGroupActions'
-import { useCanvasGroupToolbar } from '../components/useCanvasGroupToolbar'
+import { CanvasChromeOcclusionScope, useCanvasChromeOcclusionController } from '../components/useCanvasChromeOcclusion'
 import { measuredRectFromInternalNode } from './canvasMeasuredNodeRect'
 import { useCanvasPastePlacement } from './useCanvasPastePlacement'
 import { CANVAS_RESULT_DRAG_MIME } from '../components/canvasResultDrag'
@@ -59,18 +59,13 @@ import {
   handleCanvasStageDrop,
 } from '../components/canvasStageDrop'
 import {
-  collectFlowPositionChanges,
-  nextSelectionFromFlowChanges,
   flowViewportFromCanvas,
   canvasViewportFromFlow,
   type GenerationFlowEdge,
   type GenerationFlowNode,
 } from './generationCanvasReactFlowAdapter'
-import {
-  previewCanvasDragCopies,
-  applyCanvasDragKernelPositionChanges,
-} from './canvasDragDraft'
-import { cancelCanvasNodeDrag, commitCanvasKeyboardPositions, endKernelNodeDrag, finishCanvasNodeDrag, isKeyboardMoveBatch, keyboardMoveScope, restoreDisownedKernelPositions } from './canvasDragWriteback'
+import { previewCanvasDragCopies } from './canvasDragDraft'
+import { cancelCanvasNodeDrag, dispatchCanvasFlowNodesChange, endKernelNodeDrag, finishCanvasNodeDrag, keyboardMoveScope } from './canvasDragWriteback'
 import { NodeOutsideRowsViewport } from '../nodes/NodeLabelRow'
 import { GenerationFlowHandleMenuScope } from './generationFlowNodeContext'
 import { GenerationCanvasReactFlowOverlays } from './GenerationCanvasReactFlowOverlays'
@@ -81,6 +76,7 @@ import { useGenerationCanvasReactFlowMenus } from './useGenerationCanvasReactFlo
 import { useDockCollapsed } from '../../generation/useDockCollapsed'
 import {
   useBrowserAssetImportEffects,
+  useFlowViewportStoreSync,
   useGenerationCanvasReactFlowHostEffects,
 } from './useGenerationCanvasReactFlowEffects'
 
@@ -95,7 +91,7 @@ type GenerationCanvasReactFlowProps = { readOnly?: boolean }
 function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasReactFlowProps): JSX.Element {
   const { t } = useTranslation()
   const flow = useReactFlow<GenerationFlowNode, GenerationFlowEdge>()
-  const flowStore = useStoreApi<GenerationFlowNode, GenerationFlowEdge>()
+  const flowStore = useReactFlowStoreApi<GenerationFlowNode, GenerationFlowEdge>()
   const hostRef = React.useRef<HTMLDivElement>(null)
   const duplicateDragIdsRef = React.useRef(new Map<string, string>())
   const draggingRef = React.useRef(false)
@@ -219,45 +215,28 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     () => flowViewportFromCanvas(categoryViewports[activeCategoryId] || { zoom: 1, offset: { x: 0, y: 0 } }),
     [activeCategoryId, categoryViewports],
   )
-  const [liveViewport, setLiveViewport] = React.useState(viewport)
-  const zoomRef = React.useRef(liveViewport.zoom)
-  const offsetRef = React.useRef({ x: liveViewport.x, y: liveViewport.y })
-  const appliedViewportKeyRef = React.useRef(`${activeCategoryId}:${viewport.x}:${viewport.y}:${viewport.zoom}`)
-  zoomRef.current = liveViewport.zoom
-  offsetRef.current = { x: liveViewport.x, y: liveViewport.y }
+  const occlusion = useCanvasChromeOcclusionController()
+  const zoomRef = React.useRef(viewport.zoom)
+  const offsetRef = React.useRef({ x: viewport.x, y: viewport.y })
+  const [viewportSettleVersion, setViewportSettleVersion] = React.useState(0)
+  const syncViewportRefs = React.useCallback((next: Viewport) => {
+    zoomRef.current = next.zoom
+    offsetRef.current = { x: next.x, y: next.y }
+  }, [])
+  const syncSettledViewport = React.useCallback((settled: Viewport) => {
+    syncViewportRefs(settled)
+    setViewportSettleVersion((version) => version + 1)
+    occlusion?.notifySettled()
+  }, [occlusion, syncViewportRefs])
 
-  // 定位动画走完时记一次视口（动画中间帧 onMoveEnd 不写，见 GenerationCanvasReactFlowViewport）。
   const { animateViewportTo, cancelViewportAnimation: cancelAnimation, isViewportAnimating, healViewport } = useReactFlowViewportAnimation({
     flow, zoomRef, offsetRef,
-    onAnimationSettled: (settled) => { setLiveViewport(settled); rememberCategoryViewport(activeCategoryId, canvasViewportFromFlow(settled)) },
+    onAnimationActiveChange: (active) => active ? occlusion?.beginPause('viewport-animation') : occlusion?.endPause('viewport-animation'),
+    onAnimationSettled: (settled) => { syncSettledViewport(settled); rememberCategoryViewport(activeCategoryId, canvasViewportFromFlow(settled)) },
   })
 
   const cancelViewportAnimation = useSelectionComposerPan(hostRef, projectedFlowNodesRef, draggingRef, flow.getViewport, animateViewportTo, cancelAnimation, readOnly)
-
-  // 下面这段同步把 store 的视口推给 React Flow；React Flow 随后回一次**没有来源事件**的 onMoveEnd。那是回声：
-  // 值本来就出自 store——或者 store 里没有这个分类的记忆时，出自上一行的 1:1 兜底。回声不许再被记成「用户留下的视角」：
-  // 2026-09-26 离开项目时 categoryViewports 清空，画布还停在上个项目的 0.26，同步把它推回兜底 1:1，回声把 1:1 记进了
-  // 新 store；重开时「打开时适应」看到「有记住的视角、里面也有卡」就按设计保留了它——从项目库重开从此不再摆全貌。
-  const storeSyncEchoRef = React.useRef<Viewport | null>(null)
-  const isStoreSyncEcho = React.useCallback((next: Viewport) => {
-    const echo = storeSyncEchoRef.current
-    storeSyncEchoRef.current = null
-    return Boolean(echo) && Math.abs(echo!.x - next.x) < 0.5 && Math.abs(echo!.y - next.y) < 0.5 && Math.abs(echo!.zoom - next.zoom) < 1e-3
-  }, [])
-
-  React.useEffect(() => {
-    const nextKey = `${activeCategoryId}:${viewport.x}:${viewport.y}:${viewport.zoom}`
-    if (appliedViewportKeyRef.current === nextKey) return
-    appliedViewportKeyRef.current = nextKey
-    setLiveViewport(viewport)
-    // 只在 React Flow 与 store 真不一致时才直接写入（切分类 / 外部还原）。onMoveEnd 回写 store 后这里会再收到
-    // 同一份视口——那是回声不是新命令；零时长写入会打断在飞的自动让位（新建节点的横向露出就是这样被抹掉的）。
-    const current = flow.getViewport()
-    if (Math.abs(current.x - viewport.x) < 0.5 && Math.abs(current.y - viewport.y) < 0.5 && Math.abs(current.zoom - viewport.zoom) < 1e-3) return
-    cancelViewportAnimation()
-    storeSyncEchoRef.current = viewport
-    void flow.setViewport(viewport, { duration: 0 })
-  }, [activeCategoryId, cancelViewportAnimation, flow, viewport])
+  const isStoreSyncEcho = useFlowViewportStoreSync({ activeCategoryId, viewport, flow, cancelViewportAnimation, onSynced: syncSettledViewport })
 
   const {
     canvasPanMovedRef,
@@ -275,7 +254,8 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     flow,
     activeCategoryId,
     rememberCategoryViewport,
-    setLiveViewport,
+    onPanActiveChange: (active) => active ? occlusion?.beginPause('pointer-pan') : occlusion?.endPause('pointer-pan'),
+    onPanSettled: syncSettledViewport,
   })
   useGenerationCanvasReactFlowHostEffects({
     activeCategoryId,
@@ -286,7 +266,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     nodes,
     allNodes,
     setStageSize,
-    setLiveViewport,
+    onViewportSettled: syncSettledViewport,
     setFocusFlashNodeId,
     zoomRef,
   })
@@ -396,10 +376,13 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
 
   useCanvasFitSignal(fitView)
   // 新东西落在屏外 / 别的分类：边缘提示，点了才过去（程序不再为「露出」主动挪画布，2026-09-25）。
-  const arrival = useCanvasArrivalHint({ ready: isReady, allNodes, activeCategoryId, liveViewport, stageSize, animateViewportTo, hostRef })
+  const arrival = useCanvasArrivalHint({ ready: isReady, allNodes, activeCategoryId, getViewport: flow.getViewport, viewportSettleVersion, stageSize, animateViewportTo, hostRef })
   const { isTidying, tidy } = useTidyCanvas(activeCategoryId)
   const selectedGroup = React.useMemo(() => visibleGroups.find((group) => group.id === selectedGroupId) ?? null, [selectedGroupId, visibleGroups])
-  const groupToolbar = useCanvasGroupToolbar({ selectedGroup, allNodes, visibleNodeIds, canvasZoom: liveViewport.zoom, canvasOffsetX: liveViewport.x, canvasOffsetY: liveViewport.y, stageWidth: stageSize.width, stageHeight: stageSize.height, readOnly, runFrameAction })
+  const groupToolbarHost = React.useMemo(
+    () => ({ selectedGroup, allNodes, visibleNodeIds, stageWidth: stageSize.width, stageHeight: stageSize.height, readOnly, runFrameAction }),
+    [allNodes, readOnly, runFrameAction, selectedGroup, stageSize.height, stageSize.width, visibleNodeIds],
+  )
   const frameInteraction: CanvasFrameInteraction = React.useMemo(() => ({
     membershipPreview: frameMembership.membershipPreview,
     editingGroupId: frameActions.editingFrameId,
@@ -424,18 +407,11 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     zoomTo(current * (direction > 0 ? 1.1 : 1 / 1.1))
   }, [flow, zoomTo])
 
-  const handleNodesChange: OnNodesChange<GenerationFlowNode> = React.useCallback((changes) => {
-    if (duplicateDragIdsRef.current.size) changes = changes.map((change) => change.type === 'position' && duplicateDragIdsRef.current.has(change.id)
-      ? { ...change, id: duplicateDragIdsRef.current.get(change.id)! } : change)
-    const positionChanges = collectFlowPositionChanges(changes)
-    if (positionChanges.length && draggingRef.current) {
-      applyCanvasDragKernelPositionChanges(flowStore, changes)
-    } else if (positionChanges.length && !commitCanvasKeyboardPositions(positionChanges, !readOnly && isKeyboardMoveBatch(positionChanges, keyboardMoveScopeRef.current))) {
-      restoreDisownedKernelPositions(flowStore, positionChanges)
-    }
-
-    const nextSelection = nextSelectionFromFlowChanges(changes, useGenerationCanvasStore.getState().selectedNodeIds)
-    if (nextSelection) selectNodes(nextSelection)
+  const handleNodesChange: OnNodesChange<GenerationFlowNode> = React.useCallback((changeset) => {
+    dispatchCanvasFlowNodesChange({
+      changeset, duplicateDragIds: duplicateDragIdsRef.current, dragging: draggingRef.current,
+      readOnly, keyboardMoveScope: keyboardMoveScopeRef.current, flowStore, selectNodes,
+    })
   }, [flowStore, readOnly, selectNodes])
 
   // React Flow's selection store is internal while the persisted selection lives
@@ -478,12 +454,16 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     setSelectedEdgeId(null)
   }, [disconnectEdge, readOnly, selectedEdgeId])
 
+  const restoreFlowNodes = React.useCallback(() => flowStore.optionsStore.getState().setNodes(projectedFlowNodesRef.current), [flowStore])
+
   // 收尾住 canvasDragWriteback（与正常松手同一个家）：这个壳只负责把自己的 ref 递过去。
-  const cancelNodeDrag = React.useCallback(() => cancelCanvasNodeDrag({
-    dragLeaseRef, draggingRef, dragStartPositionsRef, duplicateDragIdsRef,
-    setNodeDragActive, cancelFramePreview: frameMembership.cancelPreview, flowStore,
-    restoreFlowNodes: () => flowStore.getState().setNodes(projectedFlowNodesRef.current),
-  }), [flowStore, frameMembership])
+  const cancelNodeDrag = React.useCallback(() => {
+    occlusion?.endPause('node-drag')
+    cancelCanvasNodeDrag({
+      dragLeaseRef, draggingRef, dragStartPositionsRef, duplicateDragIdsRef,
+      setNodeDragActive, cancelFramePreview: frameMembership.cancelPreview, flowStore, restoreFlowNodes,
+    })
+  }, [flowStore, frameMembership, occlusion, restoreFlowNodes])
   const cancelNodeDragRef = React.useRef(cancelNodeDrag)
   cancelNodeDragRef.current = cancelNodeDrag
   React.useEffect(() => () => cancelNodeDragRef.current(), [activeCategoryId, readOnly])
@@ -497,7 +477,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     draggingRef.current = true
     setNodeDragActive(true) // #5：冻结 minimap（纯渲染门，不碰写入路径）
     const flowNodes = projectedFlowNodesRef.current
-    flowStore.setState({ hasDefaultNodes: false })
+    flowStore.optionsStore.setState({ hasDefaultNodes: false })
     dragLeaseRef.current?.release()
     // 取消：先还原位置再结束内核拖动（否则回来时节点仍跟着光标）；松手丢了：当作在最后位置松手，走正常收尾。
     dragLeaseRef.current = beginCanvasDragging(hostRef.current, CANVAS_DRAGGING_OWNER.reactFlowNode, { onCancel: (lastPoint) => { cancelNodeDragRef.current(); endKernelNodeDrag(lastPoint) }, onReleaseLost: endKernelNodeDrag, ...('pointerId' in event && typeof event.pointerId === 'number' ? { pointerId: event.pointerId } : {}) })
@@ -510,7 +490,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
       ? new Map(originalIds.map(id => [id, crypto.randomUUID()])) : new Map()
     const state = useGenerationCanvasStore.getState()
     if (duplicateDragIdsRef.current.size) {
-      flowStore.getState().setNodes(previewCanvasDragCopies(flowNodes, duplicateDragIdsRef.current))
+      flowStore.optionsStore.getState().setNodes(previewCanvasDragCopies(flowNodes, duplicateDragIdsRef.current))
     }
     dragStartPositionsRef.current = new Map(
       originalIds.flatMap((nodeId) => {
@@ -536,9 +516,9 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
       event,
       draggedNode, draggedNodes: draggedNodes.length ? draggedNodes : [draggedNode],
       readOnly, t, draggingRef, dragStartPositionsRef, moveNode, commitPersistedChange,
-      dragLeaseRef, duplicateDragIdsRef, setNodeDragActive, frameMembership, flowStore, restoreFlowNodes: () => flowStore.getState().setNodes(projectedFlowNodesRef.current),
+      dragLeaseRef, duplicateDragIdsRef, setNodeDragActive, frameMembership, flowStore, restoreFlowNodes,
     })
-  }, [cancelNodeDrag, commitPersistedChange, flowStore, frameMembership, moveNode, readOnly, t])
+  }, [cancelNodeDrag, commitPersistedChange, flowStore, frameMembership, moveNode, readOnly, restoreFlowNodes, t])
 
   const handleConnect = React.useCallback((connection: { source: string | null; target: string | null; sourceHandle?: string | null }) => {
     if (readOnly || !connection.source || !connection.target) return
@@ -651,7 +631,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
         categoryNodes={nodes}
         projectedFlowNodesRef={projectedFlowNodesRef}
         isNodeDragging={nodeDragActive}
-        viewport={liveViewport}
+        viewport={viewport}
         stageSize={stageSize}
         readOnly={readOnly}
         onNodesChange={handleNodesChange}
@@ -670,7 +650,8 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
         canvasPointerStartRef={canvasPointerStartRef}
         canvasPanMovedRef={canvasPanMovedRef}
         hostRef={hostRef}
-        setLiveViewport={setLiveViewport}
+        onViewportFrame={syncViewportRefs}
+        onViewportSettled={syncSettledViewport}
         activeCategoryId={activeCategoryId}
         rememberCategoryViewport={rememberCategoryViewport}
         healViewport={healViewport}
@@ -693,7 +674,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
         onBuildContactSheet={handleBuildContactSheet}
         onSaveWorkflow={handleSaveWorkflow}
         onClearSelection={clearSelection}
-        groupToolbar={groupToolbar}
+        groupToolbarHost={groupToolbarHost}
       />
       </GenerationFlowHandleMenuScope>
       <GenerationCanvasReactFlowOverlays
@@ -715,9 +696,6 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
         onImportContextFiles={handleImportContextFiles}
         onAddConnectedNode={handleAddConnectedNode}
         hasBatchPlanPreview={hasBatchPlanPreview}
-        zoom={liveViewport.zoom}
-        zoomPercent={Math.round(liveViewport.zoom * 100)}
-        offset={{ x: liveViewport.x, y: liveViewport.y }}
         stageSize={stageSize}
         minimapVisible={!minimapCollapsed}
         onToggleMinimap={() => setMinimapCollapsed(!minimapCollapsed)}
@@ -744,7 +722,9 @@ export default function GenerationCanvasReactFlow(props: GenerationCanvasReactFl
   return (
     <ReactFlowProvider>
       <NodeOutsideRowsViewport>
-        <GenerationCanvasReactFlowInner {...props} />
+        <CanvasChromeOcclusionScope>
+          <GenerationCanvasReactFlowInner {...props} />
+        </CanvasChromeOcclusionScope>
       </NodeOutsideRowsViewport>
     </ReactFlowProvider>
   )
