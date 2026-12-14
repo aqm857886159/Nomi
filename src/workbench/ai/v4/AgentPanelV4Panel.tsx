@@ -34,7 +34,7 @@ import { flowItemGenerations } from '../pointer/generationReceiptFacts'
 import { V4EmptyState } from './AgentPanelV4Empty'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
 import { V4Row } from './AgentPanelV4Row'
-import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
+import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, startDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
 import type { V4QuestionReply } from './agentPanelV4Question'
@@ -53,9 +53,6 @@ import {
 import { DEFAULT_PERMISSION_TIER } from './agentPanelV4Types'
 
 export type { V4FlowItem }
-
-const HEADER_DRAG_THRESHOLD_PX = 4
-const HEADER_NON_DRAG_SELECTOR = 'button, a, input, textarea, select, [contenteditable="true"], [role="button"], [role="menu"], [role="menuitem"], [role="group"], [role="radiogroup"]'
 
 /** 对话流里某一条的动作。`index` 是流内序号——调用方用它换回宿主的 itemId。 */
 export type V4FlowHandlers = Readonly<{
@@ -490,45 +487,15 @@ export function AgentPanelV4Panel({
   const onDockedHeaderDragAttempt = !headerSlot?.dragHandleClassName ? headerSlot?.onDockedHeaderDragAttempt : undefined
   const headerDragClearRef = React.useRef<(() => void) | null>(null)
   React.useEffect(() => () => headerDragClearRef.current?.(), [])
-  React.useEffect(() => {
-    if (!onDockedHeaderDragAttempt) headerDragClearRef.current?.()
-  }, [onDockedHeaderDragAttempt])
+  React.useEffect(() => { if (!onDockedHeaderDragAttempt) headerDragClearRef.current?.() }, [onDockedHeaderDragAttempt])
   const handleHeaderPointerDown = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
-    if (!onDockedHeaderDragAttempt || event.button !== 0) return
-    if (event.target instanceof Element && event.target.closest(HEADER_NON_DRAG_SELECTOR)) return
+    if (!onDockedHeaderDragAttempt) return
     headerDragClearRef.current?.()
-    const startX = event.clientX
-    const startY = event.clientY
-    const pointerId = event.pointerId
-    const startedWithPrimaryButton = (event.buttons & 1) === 1
-    const cleanup = () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onEnd)
-      window.removeEventListener('pointercancel', onEnd)
-      window.removeEventListener('blur', cleanup)
-      if (headerDragClearRef.current === cleanup) headerDragClearRef.current = null
-    }
-    const matchesPointer = (ev: PointerEvent) => ev.pointerId === undefined || pointerId === undefined || ev.pointerId === pointerId
-    const onMove = (ev: PointerEvent) => {
-      if (!matchesPointer(ev)) return
-      if (startedWithPrimaryButton && (ev.buttons & 1) === 0) {
-        cleanup()
-        return
-      }
-      const dx = ev.clientX - startX
-      const dy = ev.clientY - startY
-      if (dx * dx + dy * dy < HEADER_DRAG_THRESHOLD_PX * HEADER_DRAG_THRESHOLD_PX) return
-      cleanup()
+    const stop = startDockedHeaderDragAttempt(event, () => {
+      if (headerDragClearRef.current === stop) headerDragClearRef.current = null
       onDockedHeaderDragAttempt()
-    }
-    const onEnd = (ev: PointerEvent) => {
-      if (matchesPointer(ev)) cleanup()
-    }
-    headerDragClearRef.current = cleanup
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onEnd)
-    window.addEventListener('pointercancel', onEnd)
-    window.addEventListener('blur', cleanup)
+    })
+    if (stop) headerDragClearRef.current = stop
   }, [onDockedHeaderDragAttempt])
   return (
     <SpendOfferRowsContext.Provider value={spendOfferRows}>

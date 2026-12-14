@@ -61,3 +61,41 @@ export function markDockDragHintSeen(): void {
 export function resetDockDragHintFallbackForTest(): void {
   dockDragHintSeenFallback = false
 }
+
+const HEADER_DRAG_THRESHOLD_PX = 4
+const HEADER_NON_DRAG_SELECTOR = 'button, a, input, textarea, select, [contenteditable="true"], [role="button"], [role="menu"], [role="menuitem"], [role="group"], [role="radiogroup"]'
+
+/** Attach one-shot drag-attempt tracking on a docked panel header press; returns cleanup or null when ignored. */
+export function startDockedHeaderDragAttempt(
+  event: { button: number; buttons: number; clientX: number; clientY: number; pointerId?: number; target: EventTarget | null },
+  onAttempt: () => void,
+): (() => void) | null {
+  if (event.button !== 0) return null
+  if (event.target instanceof Element && event.target.closest(HEADER_NON_DRAG_SELECTOR)) return null
+  const startX = event.clientX
+  const startY = event.clientY
+  const pointerId = event.pointerId
+  const startedWithPrimaryButton = (event.buttons & 1) === 1
+  const matchesPointer = (ev: PointerEvent) => ev.pointerId === undefined || pointerId === undefined || ev.pointerId === pointerId
+  const cleanup = () => {
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onEnd)
+    window.removeEventListener('pointercancel', onEnd)
+    window.removeEventListener('blur', cleanup)
+  }
+  const onMove = (ev: PointerEvent) => {
+    if (!matchesPointer(ev)) return
+    if (startedWithPrimaryButton && (ev.buttons & 1) === 0) { cleanup(); return }
+    const dx = ev.clientX - startX
+    const dy = ev.clientY - startY
+    if (dx * dx + dy * dy < HEADER_DRAG_THRESHOLD_PX * HEADER_DRAG_THRESHOLD_PX) return
+    cleanup()
+    onAttempt()
+  }
+  const onEnd = (ev: PointerEvent) => { if (matchesPointer(ev)) cleanup() }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onEnd)
+  window.addEventListener('pointercancel', onEnd)
+  window.addEventListener('blur', cleanup)
+  return cleanup
+}
