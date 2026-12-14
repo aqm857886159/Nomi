@@ -121,7 +121,11 @@ export function referenceDemandsForCandidate(references: ReadonlyArray<Readonly<
  * 档就是节点自己存着的那一档（variantRecordedInMeta：只认同一档案记的、连同模型名交给唯一 owner）。
  */
 export function archetypeForNode(node: EdgeEndpoint): ModelArchetype | null {
-  const meta = node.meta
+  return archetypeForMeta(node.meta)
+}
+
+/** 同 archetypeForNode，只按节点 meta 认（参考列表的读写只拿得到 meta）。 */
+export function archetypeForMeta(meta: unknown): ModelArchetype | null {
   if (!meta || typeof meta !== 'object') return null
   const record = meta as Record<string, unknown>
   const { modelKey, vendorKey } = parameterReferenceModelIdentity(record)

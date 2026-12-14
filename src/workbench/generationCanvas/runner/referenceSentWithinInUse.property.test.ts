@@ -1093,3 +1093,15 @@ describe('旧工程残留：旧界面看不见的图先放一边——不在用�
     expect(sentUrls(bodies({ node, nodes: [node], edges: [] }).apimart)).toEqual([...imgs(2), img('stale-first')].sort())
   })
 })
+
+// 设计卡 ★9 反例 10（pending-refs 第 2 段）：没选模型的节点有了通用列表格（待定格），图在参考行里正常亮度、算在用——
+// 但没选模型就发不出请求：渲染层算不出请求（和 0.24.1 老节点「没选模型」同一句），一张图都不会发出去。
+describe('未选模型（待定格）：参考行在用，请求一个都发不出', () => {
+  it.each(['image', 'video'] as const)('%s 节点放 4 张：参考行 4 张在用；渲染层算不出请求', (kind) => {
+    const base = createGenerationNode({ id: 'n', kind, prompt: '一个镜头' })
+    const node = { ...base, meta: { referenceImageUrls: imgs(4) } }
+    const graph = { node, nodes: [node], edges: [] }
+    expect([...inUse(graph)].sort()).toEqual(imgs(4).sort())
+    expect(() => rendererRequest(graph)).toThrow('请先在模型管理里选择一个可用模型')
+  })
+})

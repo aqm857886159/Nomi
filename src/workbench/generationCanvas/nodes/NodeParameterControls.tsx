@@ -47,6 +47,7 @@ import { parseControlInput } from '../../../../electron/shared/videoCapabilities
 import { createSlotFileUploads } from './controls/slotFileUploads'
 import { addAssetUrlToNode } from './nodeAssetWrite'
 import { addableReferenceKinds, type AssetDropKind } from '../model/nodeAssetDrop'
+import { genericReferenceLayout, nodeReferenceArm } from '../runner/nodeReferenceLayout'
 import { pickCanvasInputFor } from '../quickActions/nodeInputActions'
 import { assignSlotSource, removeFromArray, removeUnusedReference, reorderArray, restoreParkedReference, setSlotUrl, frameSwapControl, type ReferenceWriteContext } from './controls/referenceWrites'
 import {
@@ -344,7 +345,7 @@ export default function NodeParameterControls({
 
   // ── C3 数组参考槽（全能参考，meta-only）：append / remove / 上传，写 node.meta[metaKey] 数组 ──
   const writeCtx: ReferenceWriteContext = {
-    node, archMode, getImageUrlSlots: () => imageUrlSlots, latestNode, updateNode, getLatestMeta, updateMeta,
+    node, archMode, getImageUrlSlots: () => imageUrlSlots, frameFallback: () => frameFallback, latestNode, updateNode, getLatestMeta, updateMeta,
     storeConnectNodes, storeDisconnectEdge, closeSlot: () => setOpenSlotKey(''), feedback: (key, values) => reportFeedback(t(key, values)),
   }
   // 生成框里加一件参考（「+」选择器 / 上传 / 点选的数组格）：和拖进来同一个入口 addAssetUrlToNode——落哪一格、
@@ -379,14 +380,15 @@ export default function NodeParameterControls({
     (slot, index, slots) => slots.findIndex((item) => item.key === slot.key && item.group === slot.group) === index,
   )
   // 认得档案 → 槽位严格由当前模式声明（首帧 / 首尾帧…，切模式即换整组，互斥 hide）。
-  // 认不出 → 现有启发式槽 + 视频模型 首/尾帧 兜底。
+  // 认不出 → 现有启发式槽 + 视频模型 首/尾帧 兜底（兜底格里是谁问发送侧同一个判据 resolveGenericFrames）。
+  const frameFallback = !archMode && shouldUseVideoFrameSlotFallback({
+    isVideoLike,
+    modelImageUrlSlots,
+    vendor: selectedModelOption?.vendor,
+  })
   const imageUrlSlots: ImageUrlSlot[] = archMode
     ? archetypeModeSlots(archMode)
-    : shouldUseVideoFrameSlotFallback({
-        isVideoLike,
-        modelImageUrlSlots,
-        vendor: selectedModelOption?.vendor,
-      })
+    : frameFallback
       ? [
           { key: 'firstFrameUrl', label: t('generationCommon.parameters.firstFrame'), group: 'first_frame' },
           { key: 'lastFrameUrl', label: t('generationCommon.parameters.lastFrame'), group: 'last_frame' },
@@ -404,8 +406,11 @@ export default function NodeParameterControls({
     ? buildModeMenu({ nodeKind: isVideoLike ? 'video' : 'other', archetype: archetype, visible: modeChoices, inputs: modeInputs.inputs, firstFrameEmpty: modeInputs.firstFrameEmpty, resolvedModeId: archMode.id, transition: mode => canConnect ? frameReferenceMode(node, archetype, mode, graph) : null })
     : null
   const showModeBar = !isVideoLike && !isImageLike && modeChoices.length > 1
-  // 当前模式的数组参考槽（全能参考，meta-only）+ 源视频单槽（HappyHorse 视频编辑）。
-  const arraySlots: ArchetypeArraySlot[] = archMode ? archetypeModeArraySlots(archMode) : []
+  // 参考区归哪一臂问唯一主人（nodeReferenceLayout）：没档案的节点（没选模型 / 中转）给通用列表格，ComfyUI 一格不给。
+  const referenceArm = nodeReferenceArm(meta).kind
+  const genericArm = !archMode && referenceArm === 'generic'
+  // 当前模式的数组参考槽（全能参考，meta-only）+ 源视频单槽（HappyHorse 视频编辑）；通用臂是每种素材一个不设上限的列表格。
+  const arraySlots: ArchetypeArraySlot[] = archMode ? archetypeModeArraySlots(archMode) : genericArm ? archetypeModeArraySlots(genericReferenceLayout(node.kind)) : []
   const sourceVideoSlot = archMode ? archetypeModeSourceVideoSlot(archMode) : null
   const showReferences = section === 'all' || section === 'references'
 
@@ -419,7 +424,7 @@ export default function NodeParameterControls({
     firstFrameSlotKey,
     arrayOccupiedByKey,
     assetValuesByKey,
-    parameterAssignments,
+    slotEdgeSource,
   } = resolveNodeAssetSlotValues({
     node,
     nodes,
@@ -430,6 +435,7 @@ export default function NodeParameterControls({
     imageUrlSlots,
     arraySlots,
     sourceVideoSlot,
+    frameFallback,
   })
 
   const handleAssetPick = (slot: AssetSlot, asset: AssetRef) => {
@@ -575,8 +581,9 @@ export default function NodeParameterControls({
   ]) ?? (isImageLike || isVideoLike ? ['image' as AssetKind] : [])))
   // 模型任何方式都不收参考图（如只会文生图的模型）：参考行照样在，入口灰掉、悬停说原因（B3i）。
   const refsUnsupported = Boolean(archetype) && (isImageLike || isVideoLike) && potentialReferenceKinds.length === 0
-  // 「+」给哪几类：问落格的同一个判据（放进去之后收得下、有对口的格），一类都没有 =「+」置灰、点不开。只有有方式可换的节点（档案 + 视频 / 图片）才这么算。
-  const addKinds: AssetDropKind[] | null = modeInputs ? addableReferenceKinds(node, graph) : null
+  // 「+」给哪几类：问落格的同一个判据（放进去之后收得下、有对口的格），一类都没有 =「+」置灰、点不开。
+  // 有方式可换的节点（档案 + 视频 / 图片）和没档案的节点（通用列表格）才这么算。
+  const addKinds: AssetDropKind[] | null = modeInputs || (genericArm && (isImageLike || isVideoLike)) ? addableReferenceKinds(node, graph) : null
   // 视频节点的参考行一直在（文生视频也在）：「+」放进来什么，方式跟着现算——以前文生视频这里是建画布卡的旧入口，放不了音频。
   const videoAddRow = isVideoLike && addKinds !== null && !refsUnsupported
   const inputReferenceEntry = !assetSlots.length && !videoAddRow && canConnect && potentialReferenceKinds.length
@@ -588,7 +595,7 @@ export default function NodeParameterControls({
     fallbackName: (kind) => t(kind === 'video' ? 'assetLibrary.referenceVideo' : kind === 'audio' ? 'assetLibrary.referenceAudio' : 'assetLibrary.referenceImage'),
   })
 
-  const frameSwap = frameSwapControl(writeCtx, imageUrlSlots, assetValuesByKey, (slot) => parameterAssignments.find((assignment) => assignment.slot.key === slot.key)?.edge?.source)
+  const frameSwap = frameSwapControl(writeCtx, imageUrlSlots, assetValuesByKey, slotEdgeSource)
 
   const guidanceNote = showModeGuidance && guidance ? (
     <NarrowedModeGuidanceNote
@@ -609,7 +616,7 @@ export default function NodeParameterControls({
   const switchedRow = modeMenu && archMode ? modeMenu.rows.find((row) => row.id === archMode.id) : undefined
   const switchNoticeMeta = modeInputs && archMode ? liveModeSwitchNotice(meta, inputCount, archMode.id) : null
   const tail = referenceRowTail(t, {
-    refsUnsupported, unusedCount: unusedUrls.length, counts: arrayCounts, full: arrayFull, guidanceNote, modelLimit,
+    unusedListReason: refsUnsupported ? 'model' : referenceArm === 'declared-only' ? 'workflow' : null, unusedCount: unusedUrls.length, counts: arrayCounts, full: arrayFull, guidanceNote, modelLimit,
     switchNotice: switchNoticeMeta && switchedRow
       ? { count: switchNoticeMeta.count, allImages: Boolean(modeInputs?.inputs.every((input) => input.asset === 'image')), modeName: modeRowName(t, switchedRow) }
       : null,

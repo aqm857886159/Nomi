@@ -118,13 +118,13 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
     const workbench = useWorkbenchStore.getState()
     if (workbench.workspaceMode !== 'generation') workbench.setWorkspaceMode('generation')
     // 参考图和建卡是同一个撤销点：建卡那一笔已推过撤销快照，这里不再推（否则 Ctrl+Z 先撤掉参考图、卡还在）。
-    const references = applyPromptReferenceImages(node.id, (prompt.referenceImages ?? []).map((reference) => reference.url), {
+    applyPromptReferenceImages(node.id, (prompt.referenceImages ?? []).map((reference) => reference.url), {
       updateNode: (nodeId, patch) => useGenerationCanvasStore.getState().updateNode(nodeId, patch, { history: false }),
       latestNode: (nodeId) => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId),
     })
     const added = t('libraries.prompt.sentToCanvas', { kind: kind === 'video' ? t('libraries.prompt.card.video') : t('libraries.prompt.card.image') })
     showUndoToast({
-      message: references === 'unsupported' ? `${added} · ${t('generationCommon.composer.promptReferenceUnsupported')}` : added,
+      message: added,
       onUndo: () => useGenerationCanvasStore.getState().deleteNode(node.id),
     })
     markLibraryUsed('prompt', prompt.id)
