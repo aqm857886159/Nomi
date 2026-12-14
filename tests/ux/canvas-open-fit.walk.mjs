@@ -94,7 +94,9 @@ async function readWholeView() {
   return { ...view, zoom: Math.round(viewport.zoom * 1000) / 1000 }
 }
 
-const composerControls = ['[data-asset-add-tile]', '[data-bar-segment="generate"]']
+// 参考区的「+」：有参考行时是行里那颗（data-reference-add-entry，没连模型的图片卡也走参考行），
+// 没有参考行时是独立入口那颗（data-asset-add-tile）；取第一颗。
+const composerControls = ['[data-reference-add-entry], [data-asset-add-tile]', '[data-bar-segment="generate"]']
 
 async function checkSelectedFit(timeline, screenshot) {
   await clickOrFail(canvasFitViewButton(win), '单选图片卡时点底部「适应」')
@@ -169,7 +171,7 @@ try {
   await addCanvasNode(win, 'image')
   const composer = selectedNodeComposer(win)
   await composer.waitFor({ state: 'visible' })
-  for (const selector of composerControls) await composer.locator(selector).waitFor({ state: 'visible' })
+  for (const selector of composerControls) await composer.locator(selector).first().waitFor({ state: 'visible' })
   const strip = win.locator('[data-timeline-strip]')
   await strip.waitFor({ state: 'visible' })
   await checkSelectedFit('收起', '03-selected-fit-collapsed.png')
