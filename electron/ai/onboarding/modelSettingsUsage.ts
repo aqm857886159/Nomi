@@ -1,3 +1,4 @@
+import { normalizeApimartCanonicalModelId } from '../../catalog/apimartModelIds'
 import { readCatalog } from '../../catalog/catalogStore'
 import { streamProjectEvents } from '../../events/eventLogRepository'
 import type { NomiEvent } from '../../events/types'
@@ -70,7 +71,9 @@ export function readModelUnitPrices(
     const model = models.find(m => m.modelKey === id || m.modelAlias === id)
     if (!model || (model.kind !== 'image' && model.kind !== 'video')) continue
     const kind = model.kind
-    const preview = readQuote({ vendorKey: vendor, modelId: connectionWireModel(model), kind,
+    // 线上 model 字段与真请求同一规范化（doubao-seedance-2.5 → seedance-2.5），否则价目查不到同一行。
+    const wire = normalizeApimartCanonicalModelId({ model: connectionWireModel(model) }) as { model: string }
+    const preview = readQuote({ vendorKey: vendor, modelId: wire.model, kind,
       resolution: kind === 'video' ? '720p' : '1k', size: '1:1', quality: 'medium', count: 1,
       durationSec: 1, referenceCount: 0, hasAudio: false, hasVideoInput: false })
     rows.push({ modelKey: model.modelKey, label: model.labelZh || model.modelKey, kind,

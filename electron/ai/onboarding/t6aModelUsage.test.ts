@@ -54,6 +54,8 @@ describe('local generation receipts', () => {
       expect(byKey['gpt-image-2.6-flare']).toMatchObject({ kind: 'output-estimate' })
       expect(byKey['gpt-image-2']).toMatchObject({ kind: 'estimate' })
       expect(byKey['gemini-nano-banana-2.1']).toMatchObject({ kind: 'unknown', reason: 'token' })
+      // 目录键 doubao-seedance-2.5 与真请求同一规范化成价目里的 seedance-2.5；没规范化会落成「价目未收录」。
+      expect(byKey['doubao-seedance-2.5']).toMatchObject({ kind: 'estimate', credits: 2.16 })
     } finally { restore(); world.cleanup() }
   })
   it('makes no network request for other vendors', async () => {
