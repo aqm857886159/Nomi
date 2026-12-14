@@ -117,7 +117,7 @@ export function loadAllowlist(file = path.join(repoRoot, ALLOWLIST_FILE)) {
 export function validateAllowlist(entries) {
   for (const [key, why] of Object.entries(entries)) {
     if (typeof why !== 'string' || why.trim().length < 12) throw new Error(`短末行白名单条目缺理由：${key}`)
-    const match = key.match(/^\/[^|\s]+\|[1-9]\d*\|([a-z]+)\.[^|\r\n]*$/)
+    const match = key.match(/^\/[^|\s]+\|[1-9]\d*\|([a-z][a-z0-9]*)\.[^|\r\n]*$/)
     if (!match) throw new Error(`短末行白名单键格式应为 页面|宽度|标签.类名：${key}`)
     const tag = match[1]
     if (!ALLOWLIST_TAGS.has(tag)) throw new Error(`短末行白名单只收表格单元格（td / th），这条是 <${tag}>：${key}。修根因（styles.mjs 的 text-wrap 或页面结构），不进白名单`)

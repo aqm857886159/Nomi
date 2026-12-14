@@ -86,6 +86,7 @@ test('白名单：表格改末行、多个单元格共用同一个键，均不�
 test('白名单：正文、列表和不同页面、宽度、标签或类名的单元格逐条判红，同键违例也不合并', () => {
   const leaks = [
     { ...CELL, tag: 'p' },
+    { ...CELL, tag: 'h2' },
     { ...CELL, tag: 'li' },
     { ...CELL, page: '/en/skills/a.html' },
     { ...CELL, width: 390 },
@@ -96,8 +97,10 @@ test('白名单：正文、列表和不同页面、宽度、标签或类名的�
   assert.deepEqual(applyAllowlist([CELL, ...leaks], { '/skills/a.html|1440|td.': WHY }), { violations: leaks, stale: [] })
 })
 
-test('反例 3：「全部写进白名单」走不通——正文段落、列表项进白名单就红', () => {
+test('反例 3：「全部写进白名单」走不通——正文段落、标题、列表项进白名单就红', () => {
   assert.throws(() => validateAllowlist({ '/models/minimax-h3.html|390|p.': WHY }), /只收表格单元格/)
+  assert.throws(() => validateAllowlist({ '/models/minimax-h3.html|390|h2.': WHY }), /只收表格单元格/)
+  assert.throws(() => validateAllowlist({ '/features.html|1440|h2.section-title': WHY }), /只收表格单元格/)
   assert.throws(() => validateAllowlist({ '/skills/a.html|1440|li.': WHY }), /只收表格单元格/)
 })
 
