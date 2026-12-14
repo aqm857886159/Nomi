@@ -535,7 +535,7 @@ export function AgentPanelV4Panel({
         data-v4-panel="true"
       >
         <header
-          className={cn('flex shrink-0 items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
+          className={cn('flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
           data-board="agent.header.crisp-single-tier"
           onPointerDown={onDockedHeaderDragAttempt ? handleHeaderPointerDown : undefined}
         >
