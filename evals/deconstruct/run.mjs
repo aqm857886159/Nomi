@@ -5,7 +5,7 @@
 // 跑法（从便宜到贵）：
 //   node evals/deconstruct/run.mjs --fixture
 //        零花费：读图走夹具回环供应商、去掉音轨（只验量具本身：调用数 = 镜数、指标算得出来）。
-//   NOMI_REAL_MEDIA_DIR="/Users/aoqimin/Desktop/视频/" NOMI_SPEND_OK=1 NOMI_PAID_CONFIRM=1 \
+//   NOMI_REAL_MEDIA_DIR="$HOME/Desktop/视频/" NOMI_SPEND_OK=1 NOMI_PAID_CONFIRM=1 \
 //     node evals/deconstruct/run.mjs --vision-model apimart/gemini-3.5-flash [--max-calls 60]
 //        真付费：拷一份带凭据的隔离副本（_paidRun.mjs：CI 拒跑、用户 Nomi 开着拒跑、原库指纹比对），读图用你选的模型，
 //        转写走自动解析（本机 Whisper 有就用本机）。开拆前用本地切点（零成本）数镜，读图总调用超过 --max-calls 的片子不拆。
@@ -42,7 +42,7 @@ const ONLY = valueOf('--only')
 const TRANSCRIBE_ARG = valueOf('--transcribe-model')
 process.argv.splice(2, process.argv.length - 2, ...argv)
 const CONFIRM = FIXTURE || process.env.NOMI_PAID_CONFIRM === '1'
-const ffmpeg = createRequire(import.meta.url)('@ffmpeg-installer/ffmpeg').path
+const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 
 const CASES = [
   // speech: true = 这段有人说话，对白列整列空就是不达标（2026-10-19 之前空对白被当成「没给参考稿」静默放过）。

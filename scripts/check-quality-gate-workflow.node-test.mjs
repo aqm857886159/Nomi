@@ -256,6 +256,7 @@ test('contracts always run and unit alone chooses focused or full coverage', () 
   const contracts = workflow.jobs.contracts
   assert.equal(contracts.needs, undefined)
   assert.equal(contracts.if, undefined)
+  assert.ok(runCommands(contracts).includes('node scripts/ensure-ffmpeg-binary.mjs --verify-only'))
   assert.ok(runCommands(contracts).includes('pnpm run test:system:contracts'))
   assert.equal(
     contracts.env.ROOT_CAUSE_BASE_REF,
@@ -522,6 +523,7 @@ test('macOS package is selected independently and retains build, package, and si
   assert.equal(macPackage.if, "needs.scope.outputs.package == 'true'")
   assert.deepEqual(runCommands(macPackage), [
     'pnpm install --frozen-lockfile',
+    'node scripts/ensure-ffmpeg-binary.mjs --verify-only',
     'pnpm run build',
     'pnpm run dist:mac:dir',
     'codesign --verify --deep --strict --verbose=4 release/mac-arm64/Nomi.app',
