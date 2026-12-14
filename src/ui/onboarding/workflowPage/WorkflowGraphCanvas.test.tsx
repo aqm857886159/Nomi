@@ -14,11 +14,7 @@ import { ComfyuiWorkflowSettingsPage } from './ComfyuiWorkflowSettingsPage'
 import { useWorkflowCatalog, type WorkflowDraft } from './useWorkflowCatalog'
 import { WorkflowGraphCanvas } from './WorkflowGraphCanvas'
 
-const { analyzeComfyWorkflow } = vi.hoisted(() => ({ analyzeComfyWorkflow: vi.fn() }))
-vi.mock('../../../desktop/bridge', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../desktop/bridge')>(),
-  getDesktopBridge: () => ({ modelCatalog: { analyzeComfyWorkflow } }),
-}))
+const analyzeComfyWorkflow = vi.fn()
 vi.mock('./useWorkflowCatalog', () => ({ useWorkflowCatalog: vi.fn() }))
 
 const prompt = { nodeId: '110', classType: 'CLIPTextEncodeSDXL', inputKey: 'text_g', value: 'sky' }
@@ -79,6 +75,7 @@ beforeEach(() => {
   })))
   vi.stubGlobal('requestAnimationFrame', requestFrame)
   vi.stubGlobal('cancelAnimationFrame', cancelFrame)
+  vi.stubGlobal('nomiDesktop', { modelCatalog: { analyzeComfyWorkflow } })
   analyzeComfyWorkflow.mockReturnValue({ ok: true, analysis })
   root = createRoot(document.body.appendChild(document.createElement('div')))
 })
