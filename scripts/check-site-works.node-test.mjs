@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
+import { dirOfMetaUrl } from './lib/repoPaths.mjs'
 import { validateWorksDirectory } from './check-site-works.mjs'
 
 function withTempWorks(docs, fn) {
@@ -268,7 +269,7 @@ test('clips curation: a clip without curation (old case) is red; a fully-none on
 
 test('site:clips add refuses a clip without curation and accepts one with all none', async () => {
   const { spawnSync } = await import('node:child_process')
-  const script = path.join(path.dirname(new URL(import.meta.url).pathname), 'site/clips.mjs')
+  const script = path.join(dirOfMetaUrl(import.meta.url), 'site/clips.mjs')
   const before = spawnSync(process.execPath, [script, 'add', 'veo-3-1', 'https://www.youtube.com/watch?v=abcdefghijk', '1', '7'], { encoding: 'utf8' })
   assert.notEqual(before.status, 0)
   assert.match(before.stderr, /缺 curation/)

@@ -6,7 +6,7 @@ import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { sha256File } from './clips-media.mjs'
 
 export const CLIPS_BUCKET = 'nomi-site-clips'
-const wrangler = (args) => execFileSync('npx', ['wrangler', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_HIDE_BANNER: 'true' } })
+const wrangler = (args) => execFileSync('npx', ['wrangler', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32', env: { ...process.env, WRANGLER_HIDE_BANNER: 'true' } })
 
 /** 远端同名对象内容与本地一样吗（读回来比 sha256；片子只有几 MB）。 */
 function remoteSha(key) {
