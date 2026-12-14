@@ -4,10 +4,13 @@
 // 分诊：库匹配 + 活 + 心跳新鲜 → 连（happy path）；库不匹配/心跳陈旧/旧版 v1 → **快速失败**（≤10s，给人话，绝不
 // 静默串到别人的库）；进程死/没广告 → 冷启（唯一还走满 60s 的路）。这台机器上真有并发会话依赖 ~/.nomi 里的活
 // 广告，本模块的隔离与快速失败就是为了杜绝 2026-08-17 那次「我的项目连进走查库」。
+import net from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { isTransportLevelFailure, outboundRequestWasNeverWritten } from '../outboundDispatchEvidence'
+import { RpcTransportError } from './mcpRpcError'
 import { capabilityCoreDir, MCP_CLIENT_PROOF_ENV, CODEX_WRITES_PROOF_ENV, readToken } from './security'
 import { redactKernel } from '../shared/redaction/redactKernel'
 import { ignoreExpectedError } from '../shared/expectedError'
@@ -147,6 +150,19 @@ let backoffStep = 0
 let failedExitsSinceLive = 0
 let circuitError: Error | undefined
 let circuitOpenedAt: number | null = null
+const MAX_RETIRED_INSTANCES = 64
+const retiredInstances = new Set<string>()
+const instanceKey = (instance: Pick<InstanceAdvertisement, 'pid' | 'port'>) => `${instance.pid}:${instance.port}`
+
+function retireInstance(instance: Pick<InstanceAdvertisement, 'pid' | 'port'>): void {
+  const key = instanceKey(instance)
+  if (retiredInstances.has(key)) return
+  if (retiredInstances.size >= MAX_RETIRED_INSTANCES) {
+    const oldest = retiredInstances.values().next().value
+    if (oldest !== undefined) retiredInstances.delete(oldest)
+  }
+  retiredInstances.add(key)
+}
 
 // 退出中的实例（广告已清、进程还拖着）最多等这么久；超过算失联，不再白等 60s。
 const EXITING_WAIT_MS = 15_000
@@ -227,9 +243,11 @@ export function pinnedMcpLocale(): DesktopLocale | undefined {
   return override ? normalizeDesktopLocale(override) : undefined
 }
 
+export type InstanceReadiness = boolean | 'ready' | 'pending' | 'refused'
+
 /** One cache per stdio connection. Share in-flight queries and ignore late replies from a replaced GUI. */
 export function createLauncherLocale<T extends Pick<InstanceAdvertisement, 'pid' | 'port' | 'startedAt'>>(
-  query: (instance: T) => Promise<unknown>, now = Date.now,
+  query: (instance: T, signal?: AbortSignal) => Promise<unknown>, now = Date.now,
 ) {
   let locale = resolveLauncherLocale()
   let current: { key: string; expiry: number; pending: Promise<void> } | undefined
@@ -237,19 +255,44 @@ export function createLauncherLocale<T extends Pick<InstanceAdvertisement, 'pid'
     if (pinnedMcpLocale()) return
     const key = [instance.pid, instance.port, instance.startedAt].join(':')
     if (current?.key === key && current.expiry > now()) return current.pending
+    let preDispatchFailed = false
     const pending = query(instance).then(result => {
       if (current?.pending !== pending || !result || typeof result !== 'object') return
       if ('locale' in result && typeof result.locale === 'string') locale = normalizeDesktopLocale(result.locale)
     }).catch((error) => {
+      preDispatchFailed = isPreDispatchConnectFailure(error)
       // Older or temporarily unavailable GUI. Keep the last known preference.
       ignoreExpectedError('mcp-launcher-locale-rpc-unavailable', error)
     }).finally(() => {
-      if (current?.pending === pending) current.expiry = now() + 5_000
+      if (current?.pending !== pending) return
+      if (preDispatchFailed) current = undefined
+      else current.expiry = now() + 5_000
     })
     current = { key, expiry: Infinity, pending }
     return pending
   }
-  return { refresh, get: () => pinnedMcpLocale() ?? locale }
+  /** Side-effect-free user-space readiness probe + locale refresh; transport failures prove the target cannot serve yet. */
+  async function admit(instance: T, signal?: AbortSignal): Promise<InstanceReadiness> {
+    const key = [instance.pid, instance.port, instance.startedAt].join(':')
+    try {
+      const result = await query(instance, signal)
+      if (!pinnedMcpLocale() && result && typeof result === 'object' && 'locale' in result && typeof result.locale === 'string') {
+        locale = normalizeDesktopLocale(result.locale)
+      }
+      current = { key, expiry: now() + 5_000, pending: Promise.resolve() }
+      return 'ready'
+    } catch (error) {
+      if (signal?.aborted || isTransportOrPreDispatchFailure(error)) {
+        if (current?.key === key) current = undefined
+        return 'refused'
+      }
+      // An HTTP/RPC-level error (403, 307 redirect, etc.) proves user-space HTTP is alive; let the real RPC surface it.
+      ignoreExpectedError('mcp-launcher-locale-rpc-unavailable', error)
+      current = { key, expiry: now() + 5_000, pending: Promise.resolve() }
+      return 'ready'
+    }
+  }
+  return { refresh, admit, get: () => pinnedMcpLocale() ?? locale }
 }
 
 // 结果/进度文案 locale：bare-Node launcher 优先读 GUI 写入的 preferences.language；Nomi 未运行或偏好缺失时
@@ -273,22 +316,47 @@ export function resolveLauncherLocale(
   }
 }
 
+/** Verify the loopback TCP listener is actively accepting connections right now. */
+export function probeLoopbackConnect(port: number, signal?: AbortSignal): Promise<InstanceReadiness> {
+  if (!Number.isInteger(port) || port <= 0 || signal?.aborted) return Promise.resolve('refused')
+  return new Promise((resolve) => {
+    let settled = false
+    const socket = net.createConnection({ host: '127.0.0.1', port })
+    const finish = (status: InstanceReadiness) => {
+      if (settled) return
+      settled = true
+      signal?.removeEventListener('abort', onAbort)
+      socket.destroy()
+      resolve(status)
+    }
+    const onAbort = () => finish('refused')
+    signal?.addEventListener('abort', onAbort, { once: true })
+    socket.once('connect', () => finish('ready'))
+    socket.once('error', () => finish('refused'))
+  })
+}
+
+function defaultReady(instance: InstanceAdvertisement, signal?: AbortSignal): InstanceReadiness | Promise<InstanceReadiness> {
+  return Number.isInteger(instance.port) && instance.port > 0 ? probeLoopbackConnect(instance.port, signal) : 'ready'
+}
+
 /**
  * 找到可连实例，或按 verdict 快速失败/冷启：
- *   · match → 直接连。
+ *   · match → 探测回环端口真正可建连后再交出，避免把刚被杀/未就绪的实例交出去。
  *   · mismatch / stale / legacy → 立刻抛人话（同步命中，远快于 FAST_FAIL_MS），绝不盲等、绝不串库。
- *   · dead / malformed → 没有活实例，走（重）拉起：循环里每一轮都看「我拉起的子进程还活着吗」——退了（崩溃 / 闲置
+ *   · dead / malformed / refused → 没有活实例，走（重）拉起：循环里每一轮都看「我拉起的子进程还活着吗」——退了（崩溃 / 闲置
  *     10 分钟自退 / 输掉单实例竞争）就重新拉起；还在拖着退出（广告已清、进程未结束）就等它结束再拉起，不白等 60s。
  *     轮询期间若冒出 mismatch/stale/legacy（并发会话抢注）也即时快速失败。
  */
 export async function ensureLiveInstance(
   signal?: AbortSignal,
-  /** 刚被「连接被拒」证伪的实例：广告还在、pid 看着还活（Linux/macOS 上被杀未回收的僵尸进程 kill(pid,0) 仍成功），但端口已无人监听。 */
+  /** 刚被建连前失败证伪的实例：广告还在、pid 看着还活（未回收僵尸或退出中），但端口已不再受理连接。 */
   refused?: InstanceAdvertisement,
-  ready: (instance: InstanceAdvertisement) => boolean = () => true,
+  ready: (instance: InstanceAdvertisement, signal?: AbortSignal) => InstanceReadiness | Promise<InstanceReadiness> = defaultReady,
 ): Promise<InstanceAdvertisement> {
   const aborted = () => (signal?.reason instanceof Error ? signal.reason : new Error('MCP request cancelled'))
   if (signal?.aborted) throw aborted()
+  if (refused) retireInstance(refused)
   const library = expectedLibrary()
   const deadline = Date.now() + BOOT_TIMEOUT_MS
   let exitingSince = 0
@@ -301,23 +369,31 @@ export async function ensureLiveInstance(
   for (;;) {
     if (signal?.aborted) throw aborted()
     const verdict = readAdvertVerdict(library)
-    const isRefused = verdict.kind === 'match' && refused !== undefined
-      && verdict.instance.pid === refused.pid && verdict.instance.port === refused.port
+    let isRefused = verdict.kind === 'match' && (
+      retiredInstances.has(instanceKey(verdict.instance)) ||
+      (refused !== undefined && verdict.instance.pid === refused.pid && verdict.instance.port === refused.port)
+    )
     if (verdict.kind === 'match' && !isRefused) {
-      // The RPC advert can precede HTTP readiness. Never spawn a competing process in this gap.
-      if (!ready(verdict.instance)) {
+      const readiness = await ready(verdict.instance, signal)
+      if (signal?.aborted) throw aborted()
+      if (readiness === 'refused') {
+        retireInstance(verdict.instance)
+        isRefused = true
+      } else if (readiness === false || readiness === 'pending') {
+        // The RPC advert can precede HTTP readiness. Never spawn a competing process in this gap.
         readySince ||= Date.now()
         if (Date.now() >= Math.min(deadline, readySince + FAST_FAIL_BUDGET_MS)) throw startupError('Nomi 的 HTTP 服务未就绪，请重启 Nomi 后重试。', 'The Nomi HTTP service is unavailable. Restart Nomi and retry.')
         await waitForAdvert()
         continue
+      } else {
+        if (booted && (!booted.child.pid || verdict.instance.pid === booted.child.pid)) {
+          booted.sawLive = true
+          booted.stderr = ''
+          booted.failure = ''
+        }
+        resetBootCircuit()
+        return verdict.instance
       }
-      if (booted) {
-        booted.sawLive = true
-        booted.stderr = ''
-        booted.failure = ''
-      }
-      resetBootCircuit()
-      return verdict.instance
     }
     readySince = 0
     const fastFail = fastFailMessage(verdict, library.root)
@@ -325,8 +401,9 @@ export async function ensureLiveInstance(
     if (booted?.failure) throw startupError('Nomi 启动失败，请重新连接客户端。', 'Nomi failed to launch. Reconnect this client.', booted.failure)
     if (attempted && Date.now() >= deadline) break
     attempted = true
-    if (booted && bootedAlive(booted) && (booted.sawLive || isRefused)) {
-      // 见过它活、现在没广告：它在退出中。等它结束（下一轮就会重拉），但不无限等。
+    const isBootedProcess = verdict.kind === 'match' && booted?.child.pid !== undefined && verdict.instance.pid === booted.child.pid
+    if (booted && bootedAlive(booted) && (booted.sawLive || (isRefused && isBootedProcess))) {
+      // 见过它活、现在没广告（或仍在退出的就是它自己）：等它结束再重拉，但不无限等。
       exitingSince ||= Date.now()
       if (Date.now() - exitingSince > EXITING_WAIT_MS) {
         throw startupError('Nomi 已停止服务但进程尚未退出。请结束 Nomi 后重试。', 'Nomi stopped serving but has not exited. Quit Nomi and retry.')
@@ -349,7 +426,37 @@ export function stopTestInstance(): void {
   }
 }
 
-export function isConnectionRefused(error: unknown): boolean {
-  const cause = error instanceof Error ? (error.cause as { code?: unknown; errors?: Array<{ code?: unknown }> } | undefined) : undefined
-  return (error as NodeJS.ErrnoException | null)?.code === 'ECONNREFUSED' || cause?.code === 'ECONNREFUSED' || Boolean(cause?.errors?.some((item) => item?.code === 'ECONNREFUSED'))
+/**
+ * Only failures provably before a single byte left the socket (ECONNREFUSED, ECONNRESET/ECONNABORTED on connect)
+ * may retire the candidate and re-acquire a live replacement. Decoded RPC replies and post-write drops never replay.
+ */
+export function isPreDispatchConnectFailure(error: unknown): boolean {
+  if (error instanceof RpcTransportError) return false
+  if (outboundRequestWasNeverWritten(error)) return true
+  const cause = error instanceof Error ? (error.cause as { errors?: unknown[] } | undefined) : undefined
+  return Array.isArray(cause?.errors) && cause.errors.length > 0
+    && cause.errors.every((item) => outboundRequestWasNeverWritten(item))
+}
+
+export function isTransportOrPreDispatchFailure(error: unknown): boolean {
+  if (error instanceof RpcTransportError) return false
+  return isPreDispatchConnectFailure(error) || isTransportLevelFailure(error)
+}
+
+/** Shared live-instance acquisition + pre-dispatch recovery boundary for both MCP stdio launcher and HTTP forwarder. */
+export async function runWithLiveInstance<T>(
+  options: {
+    signal?: AbortSignal
+    ready?: (instance: InstanceAdvertisement, signal?: AbortSignal) => InstanceReadiness | Promise<InstanceReadiness>
+  },
+  run: (instance: InstanceAdvertisement) => Promise<T>,
+): Promise<T> {
+  let instance = await ensureLiveInstance(options.signal, undefined, options.ready)
+  try {
+    return await run(instance)
+  } catch (error) {
+    if (!isPreDispatchConnectFailure(error)) throw error
+    instance = await ensureLiveInstance(options.signal, instance, options.ready)
+    return run(instance)
+  }
 }

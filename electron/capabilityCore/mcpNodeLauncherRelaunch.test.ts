@@ -39,6 +39,7 @@ const server = http.createServer((request, response) => {
       // Same order as the real app quitting: clear the advert first, the process lingers lingerMs before it ends.
       clearInterval(globalThis.hb)
       fs.rmSync(advertFile, { force: true })
+      response.writeHead(200, { 'content-type': 'application/json' })
       response.end(JSON.stringify({ ok: true, result: {} }))
       setTimeout(() => process.exit(0), lingerMs)
       return
@@ -49,10 +50,15 @@ const server = http.createServer((request, response) => {
   })
 })
 server.listen(0, '127.0.0.1', () => {
-  const write = () => fs.writeFileSync(advertFile, JSON.stringify({
-    version: 2, pid: process.pid, port: server.address().port, token,
-    startedAt: Date.now(), projectsRoot: cap, heartbeatAt: Date.now(), appVersion: 'test',
-  }))
+  const startedAt = Date.now()
+  const write = () => {
+    const tmp = advertFile + '.' + process.pid + '.tmp'
+    fs.writeFileSync(tmp, JSON.stringify({
+      version: 2, pid: process.pid, port: server.address().port, token,
+      startedAt, projectsRoot: cap, heartbeatAt: Date.now(), appVersion: 'test',
+    }))
+    fs.renameSync(tmp, advertFile)
+  }
   write()
   globalThis.hb = setInterval(write, 1000)
 })
@@ -66,16 +72,21 @@ function startLauncher(root: string, lingerMs: number) {
   const token = crypto.randomBytes(32).toString('base64url')
   fs.writeFileSync(path.join(capabilityDir, 'token'), token, { encoding: 'utf8', mode: 0o600 })
   const proof = crypto.createHmac('sha256', token).update('nomi-mcp-client:v1:codex').digest('base64url')
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    NOMI_CAPABILITY_DIR: capabilityDir,
+    NOMI_SETTINGS_DIR: capabilityDir,
+    NOMI_MCP_APP_COMMAND: process.execPath,
+    NOMI_MCP_APP_ARGS: JSON.stringify([fake, capabilityDir, String(lingerMs)]),
+    NOMI_MCP_EXIT_BOOTSTRAPPED_APP: '1',
+    NOMI_MCP_CLIENT: 'codex',
+    NOMI_MCP_CLIENT_PROOF: proof,
+  }
+  delete env.NOMI_PROJECTS_DIR
+  delete env.NOMI_MCP_LOCALE
+  delete env.NOMI_RPC_TIMEOUT_MS
   const child = spawn(process.execPath, [tsxCli, launcherSource], {
-    env: {
-      ...process.env,
-      NOMI_CAPABILITY_DIR: capabilityDir,
-      NOMI_MCP_APP_COMMAND: process.execPath,
-      NOMI_MCP_APP_ARGS: JSON.stringify([fake, capabilityDir, String(lingerMs)]),
-      NOMI_MCP_EXIT_BOOTSTRAPPED_APP: '1',
-      NOMI_MCP_CLIENT: 'codex',
-      NOMI_MCP_CLIENT_PROOF: proof,
-    },
+    env,
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   children.add(child)
@@ -101,11 +112,13 @@ function startLauncher(root: string, lingerMs: number) {
   }
 }
 
-afterEach(() => {
-  for (const child of children) {
+afterEach(async () => {
+  await Promise.all([...children].map((child) => new Promise<void>((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) return resolve()
+    child.once('exit', () => resolve())
     child.stdin.end()
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
-  }
+    child.kill('SIGTERM')
+  })))
   children.clear()
   // The fake Nomi is the launcher's child; NOMI_MCP_EXIT_BOOTSTRAPPED_APP ends it with the launcher.
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
@@ -124,10 +137,14 @@ describe('mcpNodeLauncher relaunches a Nomi that went away', () => {
     expect(launcher.text(await launcher.readProjects())).toContain('relaunched-')
     expect(launcher.starts()).toBe(1)
 
-    process.kill(launcher.advert().pid, 'SIGKILL')
+    const firstPid = launcher.advert().pid
+    process.kill(firstPid, 'SIGKILL')
     const second = await launcher.readProjects()
-
     expect(launcher.text(second)).toContain('relaunched-')
+    const secondPid = launcher.advert().pid
+
+    expect(secondPid).not.toBe(firstPid)
+    expect(launcher.text(second)).toContain(`relaunched-${secondPid}`)
     expect(launcher.starts()).toBe(2)
   }, 30_000)
 
@@ -153,11 +170,14 @@ describe('mcpNodeLauncher relaunches a Nomi that went away', () => {
     const launcher = startLauncher(tempRoot(), 0)
     await launcher.init()
     await launcher.readProjects()
-    process.kill(launcher.advert().pid, 'SIGKILL')
+    const firstPid = launcher.advert().pid
+    process.kill(firstPid, 'SIGKILL')
 
     const frames = await Promise.all([launcher.readProjects(), launcher.readProjects(), launcher.readProjects()])
+    const secondPid = launcher.advert().pid
 
-    for (const frame of frames) expect(launcher.text(frame)).toContain('relaunched-')
+    expect(secondPid).not.toBe(firstPid)
+    for (const frame of frames) expect(launcher.text(frame)).toContain(`relaunched-${secondPid}`)
     expect(launcher.starts()).toBe(2)
   }, 30_000)
 

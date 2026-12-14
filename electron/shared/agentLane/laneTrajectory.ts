@@ -35,9 +35,15 @@ export interface TrajectoryTurnInput {
     readonly failureCode?: string | null
     readonly resultSummary?: string | null
     readonly issues?: readonly string[]
+    /** 与 `issues` 同序的入参问题种类（信封里的 `kind`）。 */
+    readonly issueKinds?: readonly string[]
+    /** 起草被拒的闭合原因码（信封 `problem.code`）。 */
+    readonly refusalCode?: string
   }[]
   readonly approvals: readonly unknown[]
   readonly errors: readonly string[]
+  /** 这一回合用户发话时挂着的技能 key（转录里已有的事实）。出门前由投影对着内置清单收成「内置 id / custom」，原值不出门。 */
+  readonly skillKey?: string
 }
 
 /** 一次工具调用出门的样子。参数**只留键名**，值一个都不带。 */

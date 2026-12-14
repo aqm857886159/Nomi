@@ -7,6 +7,7 @@ import { isE2eModeEnabled } from '../shared/productionRunE2eFixtureGate'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { writeJsonFileAtomic } from '../jsonFile'
 import { readLiveInstance } from './mcpInstanceBoot'
 import { capabilityCoreDir, signMcpClient, type AuthenticatedMcpClient } from './security'
 
@@ -59,7 +60,7 @@ function endpointPath(): string {
 export function writeMcpHttpEndpoint(port: number): McpHttpEndpoint {
   const endpoint = { url: mcpHttpUrl(port), port, pid: process.pid }
   fs.mkdirSync(capabilityCoreDir(), { recursive: true })
-  fs.writeFileSync(endpointPath(), JSON.stringify(endpoint, null, 2), 'utf8')
+  writeJsonFileAtomic(endpointPath(), endpoint)
   return endpoint
 }
 

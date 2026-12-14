@@ -8,7 +8,7 @@ import { MCP_CANCELLED_IN_FLIGHT_EVENT, MCP_TRANSPORT_ERROR_EVENT } from './mcpS
 import { recordDetectedMcpClient } from './mcpDetectedClients'
 import type { InstanceAdvertisement } from './instanceAdvert'
 import { MCP_CLIENT_ENV as CLIENT_ENV, MCP_CLIENT_PROOF_ENV as CLIENT_PROOF_ENV } from './security'
-import { ensureLiveInstance, readLiveInstance, createLauncherLocale, isConnectionRefused, stopTestInstance } from './mcpInstanceBoot'
+import { readLiveInstance, createLauncherLocale, probeLoopbackConnect, runWithLiveInstance, stopTestInstance } from './mcpInstanceBoot'
 import {
   createMcpConnectionContext,
   type McpConnectionContext,
@@ -33,7 +33,9 @@ async function callViaRpc(
   })
 }
 
-const launcherLocale = createLauncherLocale<InstanceAdvertisement>(instance => callViaRpc(instance, 'nomi_get_locale', {}))
+const launcherLocale = createLauncherLocale<InstanceAdvertisement>((instance, signal) =>
+  callViaRpc(instance, 'nomi_get_locale', {}, signal ? { signal } : undefined),
+)
 let connection: McpConnectionContext | null = null
 // Mint lazily but at most once for this stdio transport. Lazy construction
 // keeps pure helper imports side-effect free; the first real RPC still fails
@@ -67,17 +69,14 @@ const launcherGenerationConfirmation = createLoopbackGenerationConfirmation({
 const mcp = createNomiMcpServer({
   invoke: async (method, params, options) => {
     const requestSignal = (params as Record<PropertyKey, unknown>)[MCP_REQUEST_SIGNAL] as AbortSignal | undefined
-    let instance = await ensureLiveInstance(requestSignal)
-    // 广告看着活、端口却拒连 = 实例刚死（进程未回收的窗口）。请求没送达，重发安全：换一个活实例再试一次。
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        await launcherLocale.refresh(instance)
-        return await invokeLiveRpc(instance, method, params, options)
-      } catch (error) {
-        if (attempt > 0 || !isConnectionRefused(error)) throw error
-        instance = await ensureLiveInstance(requestSignal, instance)
-      }
+    const ready = async (instance: InstanceAdvertisement, signal?: AbortSignal) => {
+      if (await probeLoopbackConnect(instance.port, signal) === 'refused') return 'refused' as const
+      return launcherLocale.admit(instance, signal)
     }
+    return runWithLiveInstance({ signal: requestSignal, ready }, async (instance) => {
+      await launcherLocale.refresh(instance)
+      return invokeLiveRpc(instance, method, params, options)
+    })
   },
   invokeIfOpen: async (method, params, options) => {
     const instance = readLiveInstance()
