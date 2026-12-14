@@ -1,4 +1,4 @@
-import { makeTempDir } from './_test-temp.mjs'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 // Bash 闸门行为契约门岗（check-hook-behavior.mjs）的类级回归测试（2026-09-02；2026-10-24 推送前的本机门岗戳删除后改写）。
 //
 // 门岗自己的两个方向都要钉住（第一版两边都栽过，见 check-hook-behavior.mjs 的注释）：
@@ -29,7 +29,7 @@ const AUDIT_REL = 'scripts/check-push-bypass.mjs'
  */
 function makeContractFixture(t, { mutateHook, mutateLib } = {}) {
   const dir = makeTempDir('nomi-hook-contract-')
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  t.after(() => cleanupTestTemp(dir))
   fs.mkdirSync(path.join(dir, 'scripts', 'claude-hooks'), { recursive: true })
   const hook = fs.readFileSync(path.join(repoRoot, HOOK_REL), 'utf8')
   fs.writeFileSync(path.join(dir, HOOK_REL), mutateHook ? mutateHook(hook) : hook)
@@ -183,7 +183,7 @@ test('push 闸推荐了不存在的脚本 → 门岗报红', (t) => {
 /** 造一棵只有 hook 契约面的假项目根：脚本齐、settings 可按需改写。 */
 function makeSettingsFixture(t, rewriteCommand) {
   const dir = makeTempDir('nomi-hook-settings-')
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  t.after(() => cleanupTestTemp(dir))
   fs.mkdirSync(path.join(dir, 'scripts', 'claude-hooks'), { recursive: true })
   fs.mkdirSync(path.join(dir, '.claude'), { recursive: true })
   for (const name of fs.readdirSync(path.join(repoRoot, 'scripts/claude-hooks'))) {
@@ -256,7 +256,7 @@ test('仓库当前的登记表：脚本挪走必拦、脚本在场必放行（�
 
 test('run 45331233660: settings probe preserves a clean main even when its origin advances', (t) => {
   const dir = makeTempDir('nomi-hook-main-')
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  t.after(() => cleanupTestTemp(dir))
   const seed = path.join(dir, 'seed')
   const origin = path.join(dir, 'origin.git')
   const checkout = path.join(dir, 'checkout')
@@ -292,4 +292,23 @@ test('run 45331233660: settings probe preserves a clean main even when its origi
   assert.deepEqual(checkHookBehavior(checkout, { only: ['settings-guard'] }), [])
   assert.equal(git(checkout, 'rev-parse', 'HEAD'), baseSha, `must not fast-forward to ${aheadSha}`)
   assert.equal(status(), '')
+})
+
+test('viol-add 在独立项目写入，缺失或损坏枚举时拒写，推迟启用日期会被行为检查发现', (t) => {
+  const dir = makeTempDir('nomi-viol-add-contract-')
+  t.after(() => cleanupTestTemp(dir))
+  const hook = 'scripts/claude-hooks/viol-add.sh'
+  const schema = 'scripts/lib/context-attribution.json'
+  fs.mkdirSync(path.dirname(path.join(dir, hook)), { recursive: true })
+  fs.mkdirSync(path.dirname(path.join(dir, schema)), { recursive: true })
+  fs.copyFileSync(path.join(repoRoot, hook), path.join(dir, hook))
+  const run = () => checkHookBehavior(dir, { only: ['viol-add'] })
+  assert.match(run().join(), /viol-add.*无法读取 context-attribution.json/)
+  fs.writeFileSync(path.join(dir, schema), '{')
+  assert.match(run().join(), /viol-add.*无法读取 context-attribution.json/)
+  const data = JSON.parse(fs.readFileSync(path.join(repoRoot, schema), 'utf8'))
+  fs.writeFileSync(path.join(dir, schema), JSON.stringify(data))
+  assert.deepEqual(run(), [])
+  fs.writeFileSync(path.join(dir, schema), JSON.stringify({ ...data, since: '2099-01-01' }))
+  assert.match(run().join(), /viol-add.*缺少归因/)
 })
