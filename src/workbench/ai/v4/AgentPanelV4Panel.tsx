@@ -500,15 +500,21 @@ export function AgentPanelV4Panel({
     const startX = event.clientX
     const startY = event.clientY
     const pointerId = event.pointerId
+    const startedWithPrimaryButton = (event.buttons & 1) === 1
     const cleanup = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onEnd)
       window.removeEventListener('pointercancel', onEnd)
+      window.removeEventListener('blur', cleanup)
       if (headerDragClearRef.current === cleanup) headerDragClearRef.current = null
     }
     const matchesPointer = (ev: PointerEvent) => ev.pointerId === undefined || pointerId === undefined || ev.pointerId === pointerId
     const onMove = (ev: PointerEvent) => {
       if (!matchesPointer(ev)) return
+      if (startedWithPrimaryButton && (ev.buttons & 1) === 0) {
+        cleanup()
+        return
+      }
       const dx = ev.clientX - startX
       const dy = ev.clientY - startY
       if (dx * dx + dy * dy < HEADER_DRAG_THRESHOLD_PX * HEADER_DRAG_THRESHOLD_PX) return
@@ -522,6 +528,7 @@ export function AgentPanelV4Panel({
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onEnd)
     window.addEventListener('pointercancel', onEnd)
+    window.addEventListener('blur', cleanup)
   }, [onDockedHeaderDragAttempt])
   return (
     <SpendOfferRowsContext.Provider value={spendOfferRows}>

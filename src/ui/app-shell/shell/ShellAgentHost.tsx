@@ -55,6 +55,7 @@ const DOCK_HEADER_DRAG_HINT_DURATION_MS = 5000
 let dockDragHintSeenFallback = false
 
 function hasSeenDockDragHint(): boolean {
+  if (dockDragHintSeenFallback) return true
   try {
     return window.localStorage.getItem(DOCK_HEADER_DRAG_HINT_SEEN_KEY) === '1'
   } catch {
@@ -65,9 +66,16 @@ function hasSeenDockDragHint(): boolean {
 function markDockDragHintSeen(): void {
   try {
     window.localStorage.setItem(DOCK_HEADER_DRAG_HINT_SEEN_KEY, '1')
+    if (window.localStorage.getItem(DOCK_HEADER_DRAG_HINT_SEEN_KEY) !== '1') {
+      dockDragHintSeenFallback = true
+    }
   } catch {
     dockDragHintSeenFallback = true
   }
+}
+
+export function resetDockDragHintFallbackForTest(): void {
+  dockDragHintSeenFallback = false
 }
 
 const MOD = nomiEntryShortcutPrefix(typeof navigator !== 'undefined' ? navigator.platform : '')

@@ -30,7 +30,11 @@ vi.mock('use-stick-to-bottom', () => ({
 import i18n from '../../../i18n'
 import { zhAppShell, enAppShell } from '../../../i18n/locales/appShell'
 import { AgentPanelV4Panel } from '../../../workbench/ai/v4/AgentPanelV4Panel'
-import { DOCK_HEADER_DRAG_HINT_SEEN_KEY, ShellAgentHost } from './ShellAgentHost'
+import {
+  DOCK_HEADER_DRAG_HINT_SEEN_KEY,
+  ShellAgentHost,
+  resetDockDragHintFallbackForTest,
+} from './ShellAgentHost'
 import { chooseAgentPlacement, useAgentFormStore } from './agentFormStore'
 
 class StubResizeObserver {
@@ -40,22 +44,27 @@ class StubResizeObserver {
 }
 ;(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = StubResizeObserver
 
-function pointerOn(target: EventTarget, type: string, init: { clientX: number; clientY: number; button?: number; pointerId?: number }): void {
+function pointerOn(
+  target: EventTarget,
+  type: string,
+  init: { clientX: number; clientY: number; button?: number; buttons?: number; pointerId?: number },
+): void {
   const event = new MouseEvent(type, {
     bubbles: true,
     cancelable: true,
     clientX: init.clientX,
     clientY: init.clientY,
     button: init.button ?? 0,
+    buttons: init.buttons ?? (type === 'pointerup' ? 0 : 1),
   })
   Object.defineProperty(event, 'pointerId', { value: init.pointerId ?? 1 })
   target.dispatchEvent(event)
 }
 
 function dragHeader(header: Element, from: { x: number; y: number }, to: { x: number; y: number }): void {
-  flushSync(() => pointerOn(header, 'pointerdown', { clientX: from.x, clientY: from.y }))
-  flushSync(() => pointerOn(window, 'pointermove', { clientX: to.x, clientY: to.y }))
-  flushSync(() => pointerOn(window, 'pointerup', { clientX: to.x, clientY: to.y }))
+  flushSync(() => pointerOn(header, 'pointerdown', { clientX: from.x, clientY: from.y, buttons: 1 }))
+  flushSync(() => pointerOn(window, 'pointermove', { clientX: to.x, clientY: to.y, buttons: 1 }))
+  flushSync(() => pointerOn(window, 'pointerup', { clientX: to.x, clientY: to.y, buttons: 0 }))
 }
 
 const NO_HANDLERS = {
@@ -107,6 +116,7 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
 
   beforeEach(async () => {
     vi.useFakeTimers()
+    resetDockDragHintFallbackForTest()
     window.localStorage.clear()
     await i18n.changeLanguage('zh-CN')
     useAgentFormStore.setState((s) => ({
@@ -129,6 +139,7 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
 
     const header = document.querySelector<HTMLElement>('[data-board="agent.header.crisp-single-tier"]')!
     expect(header).not.toBeNull()
+    expect(header.className).toContain('select-none')
     expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
 
     // Simple click (< 4px movement) must NOT trigger the hint.
@@ -197,5 +208,41 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
     expect(document.querySelector('[data-agent-dock-drag-hint="true"]')).not.toBeNull()
     flushSync(() => { vi.advanceTimersByTime(5000) })
     expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
+  })
+
+  it('ignores interrupted gestures (missed pointerup / window blur) and suppresses repeats even when localStorage write fails', async () => {
+    mounted = mountDockedHost()
+    await Promise.resolve()
+
+    const header = document.querySelector<HTMLElement>('[data-board="agent.header.crisp-single-tier"]')!
+
+    // 1) Missed pointerup: pointerdown with primary button, then pointermove with buttons=0 -> no false trigger.
+    flushSync(() => pointerOn(header, 'pointerdown', { clientX: 1020, clientY: 68, buttons: 1 }))
+    flushSync(() => pointerOn(window, 'pointermove', { clientX: 900, clientY: 140, buttons: 0 }))
+    expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
+
+    // 2) Window blur during press cancels tracking -> subsequent pointermove does not trigger.
+    flushSync(() => pointerOn(header, 'pointerdown', { clientX: 1020, clientY: 68, buttons: 1 }))
+    flushSync(() => window.dispatchEvent(new Event('blur')))
+    flushSync(() => pointerOn(window, 'pointermove', { clientX: 900, clientY: 140, buttons: 1 }))
+    expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
+
+    // 3) Storage write failure: setItem throws -> in-memory fallback still prevents a 2nd trigger across remount.
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    try {
+      dragHeader(header, { x: 1020, y: 68 }, { x: 900, y: 140 })
+      expect(document.querySelector('[data-agent-dock-drag-hint="true"]')).not.toBeNull()
+
+      mounted.unmount()
+      mounted = mountDockedHost()
+      await Promise.resolve()
+      const remountedHeader = document.querySelector<HTMLElement>('[data-board="agent.header.crisp-single-tier"]')!
+      dragHeader(remountedHeader, { x: 1020, y: 68 }, { x: 900, y: 140 })
+      expect(document.querySelector('[data-agent-dock-drag-hint]')).toBeNull()
+    } finally {
+      setItemSpy.mockRestore()
+    }
   })
 })
