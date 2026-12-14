@@ -1,7 +1,7 @@
 {
   "schema_version": 3,
   "id": "2026-12-15-agent-anchor-edges",
-  "detected_by": "user",
+  "detected_by": "review",
   "recurrence_check_on": "2027-01-14",
   "invariant_owner_layer": {
     "layer": "src/workbench/capability/landedShotIntent.ts",
