@@ -11,7 +11,7 @@ import { useGenerationQueueStore } from './generationQueueStore'
 import { useSpendConfirmStore } from '../spend/spendConfirm'
 import { createProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { encodeStructuredErrorMessage } from '../../../../electron/vendor/vendorHttp'
-import { planOfWaves } from './generationScopeTestPlans'
+import { planOfWaves } from './generationScopeTestPlans.testkit'
 import { productionRunApi } from '../../production/productionRunApi'
 const calls = vi.hoisted(() => ({ poll: vi.fn(), open: vi.fn(), execute: vi.fn(), consent: vi.fn(), notify: vi.fn(), hosting: vi.fn() }))
 vi.mock('../../api/taskApi', () => ({ canvasResendDecide: (input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: calls.open, pollCanvasShotRun: calls.poll, fetchWorkbenchTaskResultByVendor: vi.fn(), consentCanvasShots: calls.consent, withdrawCanvasShots: vi.fn(), releaseCanvasShotRun: vi.fn(async () => undefined) }))

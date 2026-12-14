@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import type { CanvasReadSurfaceBridge } from '../../../../electron/shared/surfacePortBinding'
 import * as assetUploadApi from '../../api/assetUploadApi'
+import i18n from '../../../i18n'
 import {
   extractClipboardMediaFiles,
   extractClipboardMediaUrl,
@@ -354,7 +355,7 @@ describe('clipboardImagePaste', () => {
     expect(node).toMatchObject({
       position: { x: 12, y: 16 },
       status: 'error',
-      error: '网页媒体下载失败：该站点可能禁止跨域请求或开启防盗链。请先下载到本地，再复制或拖入画布。',
+      error: i18n.t('generationCommon.clipboard.webMediaDownloadFailed'),
       meta: {
         source: 'clipboard-url',
         sourceUrl: 'https://cdn.example.com/protected-image',
@@ -381,7 +382,7 @@ describe('clipboardImagePaste', () => {
     expect(node).toMatchObject({
       position: { x: 18, y: 24 },
       status: 'error',
-      error: '网页媒体下载失败：该站点可能禁止跨域请求或开启防盗链。请先下载到本地，再复制或拖入画布。',
+      error: i18n.t('generationCommon.clipboard.webMediaDownloadFailed'),
       meta: {
         source: 'clipboard-url',
         sourceUrl: 'https://cdn.example.com/protected-video',

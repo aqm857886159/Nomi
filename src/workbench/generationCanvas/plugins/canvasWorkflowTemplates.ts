@@ -1,3 +1,4 @@
+import i18n from '../../../i18n'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
 
 export type CanvasWorkflowTemplateNode = {
@@ -157,7 +158,7 @@ export function captureCanvasWorkflowTemplate(
   return {
     id,
     schemaVersion: 1,
-    name: name.trim() || `流程 · ${selected.length} 个节点`,
+    name: name.trim() || i18n.t('generationCommon.workflowPlugin.defaultName', { count: selected.length }),
     createdAt: capturedAt,
     updatedAt: capturedAt,
     nodes: selected.map((node) => ({

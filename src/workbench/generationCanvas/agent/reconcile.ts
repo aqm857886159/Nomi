@@ -8,6 +8,12 @@
 
 import { textNodeBody, type TiptapDocShape } from '../../../../electron/shared/canvas/textNodeBody'
 
+/**
+ * 对账偏差里「数组参考槽」那一类的 field 前缀：核心只产稳定中文源串（与界面语言无关），
+ * 显示边界（ReconcileDeviationCard）按这个前缀认出来再翻译——产出侧与显示侧共用这一份，不各抄一遍。
+ */
+export const ARRAY_REFERENCE_SLOT_FIELD_PREFIX = '数组参考槽 '
+
 export type ReconcileDeviation = {
   /** 人话定位:哪个节点/哪条边(边用节点标题,不是原始 id)。 */
   where: string

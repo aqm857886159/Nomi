@@ -2,7 +2,7 @@ import { docToPlainText, generateText, type GenerateTextOptions } from './textAc
 import { generationNodeRunRecordSchema } from '../model/generationCanvasSchema'
 import { textDocumentDigest } from './textGenerationDocument'
 import { planCanvasGenerationScope } from './generationScopeFacts'
-import { planOfWaves } from './generationScopeTestPlans'
+import { planOfWaves } from './generationScopeTestPlans.testkit'
 import { projectConnectedTextInputs } from './connectedTextPrompt'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { confirmAndRunNode } from './generationRunController'
