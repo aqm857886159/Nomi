@@ -85,6 +85,35 @@ test('nightly collects every run including nested runs without discarding findin
   }
 })
 
+test('nightly creates a missing ledger and deduplicates records within and across writes', async () => {
+  const dir = await makeTempDirAsync('feel-nightly-')
+  try {
+    const outputDir = path.join(dir, 'artifacts', 'feel')
+    const ledgerPath = path.join(outputDir, 'first-sweep-ledger.json')
+    const first = { label: 'first', rule: finding.rule }
+    const second = { label: 'second', rule: finding.rule }
+    await updateFeelLedger(outputDir, [first, { ...first }])
+    expect(JSON.parse(await fs.readFile(ledgerPath, 'utf8'))).toEqual({ records: [first] })
+    await updateFeelLedger(outputDir, [first, second])
+    expect(JSON.parse(await fs.readFile(ledgerPath, 'utf8'))).toEqual({ records: [first, second] })
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('nightly rejects malformed ledger JSON without overwriting the file', async () => {
+  const dir = await makeTempDirAsync('feel-nightly-')
+  try {
+    const ledgerPath = path.join(dir, 'first-sweep-ledger.json')
+    const corrupted = '{"records": ['
+    await fs.writeFile(ledgerPath, corrupted)
+    await expect(updateFeelLedger(dir, [{ label: 'new', rule: finding.rule }])).rejects.toThrow(SyntaxError)
+    expect(await fs.readFile(ledgerPath, 'utf8')).toBe(corrupted)
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('shipped smoke registration still rejects an extra reviewed-looking element', async () => {
   const baseline = JSON.parse(await fs.readFile(new URL('./feel-baseline.json', import.meta.url), 'utf8'))
   const reviewed = JSON.parse(await fs.readFile(new URL('./feel-exemptions.json', import.meta.url), 'utf8'))
