@@ -7,11 +7,18 @@
 // 返回项带 shortLabel（整段 ≤3 个英文词或 ≤6 个中文真字的短标签）与 longBlock（>6 行），调用方只列表、不判红。
 // 用在两处：官网构建后的页面（`scripts/check-site-orphan-lines.mjs`，三种宽度）与设计实验室每格
 // （`tests/ux/design-lab/design-lab.orphan-lines.spec.mjs`，中英 × 默认 / 最窄）。
-// 不量：PRE / CODE / KBD、可编辑区、读屏专用的 1px 块、line-clamp 截断的块（可见部分以省略号收尾）、输入框里的字。
+// 不量：不平衡的文字（名单只有一份：src/design/unbalancedText.json，CSS 也读它——等宽块、可编辑区、流式中的模型输出；
+// 下面读成 UNBALANCED_TEXT_SELECTOR，由调用方当参数传进浏览器）、读屏专用的 1px 块、line-clamp 截断的块（可见部分以省略号收尾）、输入框里的字。
 // `probeOrphanLines` 会被 `page.evaluate` 序列化进浏览器，所以必须自包含：不许引用模块里的任何别的名字。
 
-/** 在页面里跑：返回孤字列表（空 = 通过）。 */
-export function probeOrphanLines() {
+import fs from 'node:fs'
+
+/** 不平衡的文字（唯一名单，与 tailwind.config.ts 的根上例外同读一份 JSON）。 */
+export const UNBALANCED_TEXT_SELECTOR = JSON.parse(fs.readFileSync(new URL('../../src/design/unbalancedText.json', import.meta.url), 'utf8')).selector
+
+/** 在页面里跑：返回孤字列表（空 = 通过）。`unbalancedSelector` 必传：`page.evaluate(probeOrphanLines, UNBALANCED_TEXT_SELECTOR)`。 */
+export function probeOrphanLines(unbalancedSelector) {
+  if (typeof unbalancedSelector !== 'string' || !unbalancedSelector) throw new Error('probeOrphanLines 要传「不平衡」名单（本模块导出的 UNBALANCED_TEXT_SELECTOR）')
   const PUNCT_OR_SPACE = /[\s\p{P}\p{S}]/u
   const CJK = /[㐀-鿿぀-ヿ]/
   const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'svg', 'IFRAME', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'OPTION', 'PRE', 'CODE', 'KBD', 'SAMP'])
@@ -30,8 +37,8 @@ export function probeOrphanLines() {
     }
     const hasOwnText = [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim())
     if (!hasOwnText) return false
-    // 可编辑区（tiptap / contenteditable）里是用户正在打的字，换行规则对它是「普通换行」（见 tailwind.config.ts 的例外），不量。
-    if (el.closest('pre, code, kbd, [contenteditable]:not([contenteditable="false"])')) return false
+    // 不平衡的文字（还在变的字、等宽块）换行规则对它是「普通换行」，末行长短不归它管，不量。
+    if (el.closest(unbalancedSelector)) return false
     return ![...el.children].some((child) => getComputedStyle(child).display !== 'inline')
   })
   for (const el of blocks) {

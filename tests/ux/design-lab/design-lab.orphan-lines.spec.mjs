@@ -7,7 +7,7 @@
 // 为什么与视觉基线分开跑：本机「与 merge-base 比」那一道只认像素错误，混进非像素断言会让它整道失效（localRelative.mjs）。
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { isListedOnly, probeOrphanLines } from '../../../scripts/lib/orphanLineProbe.mjs'
+import { isListedOnly, probeOrphanLines, UNBALANCED_TEXT_SELECTOR } from '../../../scripts/lib/orphanLineProbe.mjs'
 import { LAB_SCREEN_IDS, pendingApprovalScreens, readLabStates } from './labStates.mjs'
 
 // 与视觉基线同一套 GPU 后端：导演台等 WebGL 格用软件着色会卡住页面、等不到就绪（design-lab.visual.spec.mjs 同款）。
@@ -42,7 +42,7 @@ for (const screen of LAB_SCREEN_IDS) {
           for (const [size, label] of [[defaultSize, 'default'], [{ width: minimum.minWidth, height: minimum.minHeight }, 'min']]) {
             await page.setViewportSize(size)
             await page.waitForTimeout(60)
-            for (const hit of await page.evaluate(probeOrphanLines)) found.push({ screen, state: state.id, locale, size: label, ...hit })
+            for (const hit of await page.evaluate(probeOrphanLines, UNBALANCED_TEXT_SELECTOR)) found.push({ screen, state: state.id, locale, size: label, ...hit })
           }
           await page.setViewportSize(defaultSize)
         }

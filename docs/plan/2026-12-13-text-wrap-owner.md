@@ -36,7 +36,7 @@
 
 ## ★2 谁说了算
 `text-wrap` 会继承，主人就是根上的一条默认值：
-- 应用：`tailwind.config.ts` 的 workbenchBasePlugin `addBase` 里 `body` 那条 `text-wrap: balance`；同处一条例外 `textarea, pre, code, [contenteditable]` 写 `text-wrap-style: auto`，只关平衡，保持普通换行（编辑中的文字边打边整段重排、等宽块拉匀都不对）。`text-wrap-style` 只对块级容器生效：例外管住的是输入框、可编辑区、`pre` 这类块；段落里的行内 `<code>`、链接、按钮跟着所在段落一起平衡（2026-12-14 盒子对比实测：设置页 `li` 里的行内 code 随段落重排，行数不变）。不写简写 `text-wrap: wrap`：简写会连「换不换行」一起改，nowrap / 截断父级里的行内 `<code>` 会折成多行。
+- 应用：`tailwind.config.ts` 的 workbenchBasePlugin `addBase` 里 `body` 那条 `text-wrap: balance`；同处一条例外写 `text-wrap-style: auto`，只关平衡，保持普通换行。例外名单只有一份：`src/design/unbalancedText.json`（同 `electron/shared/mainWindowSize.json` 的做法：一份 JSON，tailwind.config.ts 直接 import，量具在 node 侧读成 `UNBALANCED_TEXT_SELECTOR` 再传进浏览器），CSS 和量具都读它。判据只有一条：还在变的文字不平衡——输入框、可编辑区（边打边整段重排），流式中的模型输出（按状态属性 `data-streaming="true"` 判，不按组件列名单）；另有等宽块（`pre` / `code` / `kbd`，原样换行才对齐）。流式那条是实测出来的：368px、逐字流入，平衡时第一行断点中文 29 帧挪 14 次、英文 18 帧挪 8 次，读着字来回跳；不平衡时 0 次。结束后属性消失，整段只重排一次。`text-wrap-style` 只对块级容器生效：例外管住的是输入框、可编辑区、`pre` 这类块；段落里的行内 `<code>`、链接、按钮跟着所在段落一起平衡（2026-12-14 盒子对比实测：设置页 `li` 里的行内 code 随段落重排，行数不变）。不写简写 `text-wrap: wrap`：简写会连「换不换行」一起改，nowrap / 截断父级里的行内 `<code>` 会折成多行。
 - 官网：`scripts/marketing/styles.mjs` 的 `body`；教程站（Starlight）在 `marketing-docs/src/styles/nomi.css` 的 `:root`。
 - 量具：`scripts/lib/orphanLineProbe.mjs`（唯一一份，「只列表不判红」的两类 `isListedOnly` 也在这里）。官网门岗 `scripts/check-site-orphan-lines.mjs`（并进 `check:site`），应用门岗 `tests/ux/design-lab/design-lab.orphan-lines.spec.mjs`（设计实验室每格，中英 × 默认 / 最窄）。
 - 白名单：实验室没有（应用里没有换行规则救不了的结构，排不好就改文案或容器）。官网只收表格单元格（td / th），列宽由整张表的布局定；别的标签写进去门岗直接红，「全部写进白名单」走不通。现有 7 条全是技能 / 教程正文表格的窄栏。
@@ -50,13 +50,13 @@
 - 全局 CSS：应用净增 1 条例外规则（输入类不平衡）、减 0；官网净减（4 处声明并成 body 上 1 处，加 `.title-line` 1 条）。这是因为 balance 对输入框是错的，不是第二套排版规则。
 
 ## ★4 全状态
-空 / 加载 / 成功 / 失败：只改换行位置，所有状态同一规则。取消中、过期、能力不可用：不适用（无状态机）。输入框与可编辑区保持普通换行，打字不重排。
+空 / 加载 / 成功 / 失败：只改换行位置，所有状态同一规则。取消中、过期、能力不可用：不适用（无状态机）。输入框与可编辑区保持普通换行，打字不重排。流式中（Agent 回复、思考块）保持普通换行，断点不随新字挪；流式结束那一刻整段平衡一次，之后的样子由「完成」格的短末行门岗判（流式中的格不判短末行，`src/design/textWrap.browser.test.ts` 判「流式中断点不挪、结束只重排一次」）。
 
 ## ★7 性能（画布节点标签 ×N）
 `balance` 对 ≤6 行的块做多次试排，节点标签是画布上 ×N 的文字。改前改后各跑一次画布性能场景，结果见 PR 正文；超预算就把画布节点标签排除（在节点标签上设 `text-wrap: wrap`）并写明。
 
 ## ★9 验收与回滚
-- 验收：`node --test scripts/check-site-orphan-lines.node-test.mjs`（反例：MiniMax H3 页关掉规则红、用户那句 300px 红、正文段落进白名单红；正例：规则开着不红、排得好的段落不红、表格单元格带理由能进白名单）；`node scripts/check-site-orphan-lines.mjs`；`NOMI_DESIGN_LAB_SCREEN=<屏> npx playwright test -c tests/ux/design-lab/playwright.orphan-lines.config.mjs`（CI 在 `check:design-lab` 里跑全部）。
+- 验收：`npx vitest run src/design/textWrap.browser.test.ts`（真 CSS + 真 `MessageResponse`，368px 中英各一句逐字流入：流式中第一行断点变化 0，结束后只重排一次；反证：不带流式属性时断点会挪）；`node --test scripts/check-site-orphan-lines.node-test.mjs`（反例：MiniMax H3 页关掉规则红、用户那句 300px 红、正文段落进白名单红；正例：规则开着不红、排得好的段落不红、表格单元格带理由能进白名单）；`node scripts/check-site-orphan-lines.mjs`；`NOMI_DESIGN_LAB_SCREEN=<屏> npx playwright test -c tests/ux/design-lab/playwright.orphan-lines.config.mjs`（CI 在 `check:design-lab` 里跑全部）。
 - 回滚：删根上两条声明（应用 body、官网 body）即回到修前；门岗会立刻红，需同时删门岗。
 
 ## 第 2 轮补充（移至第 2 步，本 PR 不落）：只在词边界断行（协调验收：balance 把词拆进两行）

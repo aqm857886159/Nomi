@@ -14,7 +14,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
-import { isListedOnly, probeOrphanLines } from './lib/orphanLineProbe.mjs'
+import { isListedOnly, probeOrphanLines, UNBALANCED_TEXT_SELECTOR } from './lib/orphanLineProbe.mjs'
 import { readJsonAtRevision, resolveMergeBase } from './lib/walkthroughBaselineGuard.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -63,7 +63,7 @@ export async function measureSite({ siteDir, pages, widths = SITE_ORPHAN_WIDTHS,
         await tab.goto(origin + job.page, { waitUntil: 'load' })
         if (css) await tab.addStyleTag({ content: css })
         await tab.evaluate(() => document.fonts.ready)
-        for (const hit of await tab.evaluate(probeOrphanLines)) found.push({ page: job.page, ...hit })
+        for (const hit of await tab.evaluate(probeOrphanLines, UNBALANCED_TEXT_SELECTOR)) found.push({ page: job.page, ...hit })
       }
       await context.close()
     }

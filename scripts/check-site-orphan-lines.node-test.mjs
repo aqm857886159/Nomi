@@ -3,7 +3,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { isListedOnly, probeOrphanLines } from './lib/orphanLineProbe.mjs'
+import { isListedOnly, probeOrphanLines, UNBALANCED_TEXT_SELECTOR } from './lib/orphanLineProbe.mjs'
 import { applyAllowlist, judgeAllowlistGrowth, measureSite, validateAllowlist } from './check-site-orphan-lines.mjs'
 
 const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../marketing')
@@ -27,7 +27,7 @@ async function probeSentence(textWrap, width, html = SENTENCE) {
   try {
     const page = await browser.newPage()
     await page.setContent(`<body style="margin:0;font:13px/20px 'PingFang SC','Noto Sans CJK SC',sans-serif"><p style="margin:0;width:${width}px;text-wrap:${textWrap}">${html}</p></body>`)
-    return real(await page.evaluate(probeOrphanLines))
+    return real(await page.evaluate(probeOrphanLines, UNBALANCED_TEXT_SELECTOR))
   } finally {
     await browser.close()
   }
@@ -42,6 +42,17 @@ test('反例 2：创作页空白提示那句，300px 宽、普通换行，末行
 test('正例 2：同一句话、同一宽度，balance 之后不红；一段本来就排得好的文字也不红', async () => {
   assert.deepEqual(await probeSentence('balance', 300), [])
   assert.deepEqual(await probeSentence('wrap', 300, '这是一段排得很好的文字，末行有足够多的字，不会只剩一两个字落在最后一行，所以量具不会判红它。'), [])
+})
+
+test('流式中的模型输出不量（名单 src/design/unbalancedText.json）：同一句普通换行、只差「流式中」属性，带了不红、没带照红', async () => {
+  const streaming = await probeSentence('wrap', 300, `<span data-streaming="true" style="display:block">${SENTENCE}</span>`)
+  assert.deepEqual(streaming, [])
+  const done = await probeSentence('wrap', 300, `<span data-streaming="false" style="display:block">${SENTENCE}</span>`)
+  assert.equal(done.length, 1)
+  await assert.rejects(async () => {
+    const browser = await chromium.launch()
+    try { const page = await browser.newPage(); await page.evaluate(probeOrphanLines) } finally { await browser.close() }
+  }, /不平衡」名单/)
 })
 
 test('白名单：没有对应违例的条目判过期', () => {
