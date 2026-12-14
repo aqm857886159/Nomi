@@ -1,4 +1,3 @@
-import { withHttpLoopback } from "../vendor/httpLoopback.testFixture";
 import { createGenerationRuntimeAdapter } from "./generationRuntimeAdapter";
 import { withPaidReceiptWriter, type PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -6,9 +5,7 @@ import { createCatalogGenerationProvider as createProvider } from "./apimartGene
 import type { CatalogState } from "../catalog/types";
 import { APIMART_VIDEO_QUERY_OP } from "../catalog/apimartVendor";
 import { installVariantFixture, VARIANT_FIXTURE } from "../parity/modeParamsVariantFixture";
-import { approvedUrls, mixedCatalog, catalogFixture, acmeCatalog, createApimartGenerationProvider, input } from "./generationProvider.testFixtures";
-import "./generationProvider.projectionCases";
-import "./generationProvider.referenceCases";
+import { approvedUrls, mixedCatalog, catalogFixture, acmeCatalog, createApimartGenerationProvider, input, withHttpLoopback } from "./generationProvider.testFixtures";
 
 describe("APIMart observe-only generation provider", () => {
   it("rejects a certification-owned APIMart transport instead of forcing Bearer and canonical paths", () => {

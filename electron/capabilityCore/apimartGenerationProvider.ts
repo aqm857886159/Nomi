@@ -7,7 +7,7 @@
  * 「本次改动的合同」重新全量校验（要求它们的回归测试也出现在同一个 diff 里）——
  * 那是一次应该自己被审的机械改名，不该混在这刀行为变更里。
  */
-import { createTaskTargetResolver, readCatalogSnapshot, taskKindForMode, type RememberedTask, type Target } from "./catalogTaskTarget";
+import { createTaskTargetResolver, readCatalogSnapshot, taskKindForMode, type RememberedTask, type Target } from "./generationCatalogTaskTarget";
 import { deriveMappingCapabilities } from "../catalog/mappingCapabilities";
 import { providerReferenceValueValidator } from "./generationProviderReferenceValue";
 import type { GenerationProviderCancelResult, GenerationProvider, GenerationProviderRequestInputV1, GenerationProviderTaskContext } from "./generationRuntimeAdapter";

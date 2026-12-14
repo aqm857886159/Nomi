@@ -1,4 +1,4 @@
-import { withHttpLoopback } from "./httpLoopback.testFixture";
+import { withHttpLoopback } from "../capabilityCore/generationProvider.testFixtures";
 import assert from "node:assert/strict";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VendorRequestError, categorizeVendorFailure, requestBinary, requestJson, requestMediaFile, requestMultipart } from "./vendorHttp";

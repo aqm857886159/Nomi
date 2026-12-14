@@ -1,6 +1,5 @@
 import { executeProfileOperation } from "../runtime";
-import { withHttpLoopback } from "../vendor/httpLoopback.testFixture";
-import { mixedCatalog } from "./generationProvider.testFixtures";
+import { mixedCatalog, withHttpLoopback } from "./generationProvider.testFixtures";
 import { providerReferenceValueValidator } from "./generationProviderReferenceValue";
 import { placeRunReferences } from "./apimartGenerationProjection";
 import { prepareProductionGenerationAuthorizationWithReferences } from "../productionRun/prepareProductionGenerationAuthorization";

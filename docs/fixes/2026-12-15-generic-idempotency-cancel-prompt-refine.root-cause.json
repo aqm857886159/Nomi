@@ -15,18 +15,15 @@
     "electron/capabilityCore/generationRuntimeAdapter.ts",
     "electron/capabilityCore/moduleCatalogBootstrap.ts",
     "electron/catalog/mappingCapabilities.ts",
-    "electron/shared/textTaskResult.ts",
+    "electron/shared/generationTextTaskResult.ts",
     "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
     "electron/catalog/types.ts",
     "electron/shared/vendorFailure.ts",
     "electron/productionRun/paidSubmissionReceipt.ts",
     "electron/capabilityCore/apimartGenerationOutputs.ts",
     "electron/capabilityCore/apimartGenerationIdentity.ts",
-    "electron/capabilityCore/catalogTaskTarget.ts",
-    "electron/vendor/httpLoopback.testFixture.ts",
-    "electron/capabilityCore/generationProvider.testFixtures.ts",
-    "electron/capabilityCore/generationProvider.projectionCases.ts",
-    "electron/capabilityCore/generationProvider.referenceCases.ts"
+    "electron/capabilityCore/generationCatalogTaskTarget.ts",
+    "electron/capabilityCore/generationProvider.testFixtures.ts"
   ],
   "entry_points": [
     "Manual profile create",
@@ -119,12 +116,12 @@
     },
     {
       "kind": "read",
-      "path": "electron/capabilityCore/catalogTaskTarget.ts",
+      "path": "electron/capabilityCore/generationCatalogTaskTarget.ts",
       "symbol": "GenerationProviderTaskContext"
     },
     {
       "kind": "read",
-      "path": "electron/capabilityCore/catalogTaskTarget.ts",
+      "path": "electron/capabilityCore/generationCatalogTaskTarget.ts",
       "symbol": "selectionByTaskId"
     },
     {
@@ -136,11 +133,6 @@
       "kind": "read",
       "path": "electron/capabilityCore/externalAgentGateTestUtils.ts",
       "symbol": "runTask"
-    },
-    {
-      "kind": "read",
-      "path": "electron/capabilityCore/generationProvider.referenceCases.ts",
-      "symbol": "readMaterializationOutputs"
     },
     {
       "kind": "read",
@@ -224,7 +216,7 @@
     },
     {
       "kind": "read",
-      "path": "electron/shared/textTaskResult.ts",
+      "path": "electron/shared/generationTextTaskResult.ts",
       "symbol": "readNestedRecord"
     },
     {
@@ -241,11 +233,6 @@
       "kind": "read",
       "path": "electron/tasks/taskResultQuery.ts",
       "symbol": "executeProfileOperation"
-    },
-    {
-      "kind": "read",
-      "path": "electron/vendor/httpLoopback.testFixture.ts",
-      "symbol": "ServerResponse"
     },
     {
       "kind": "read",
@@ -349,7 +336,7 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/catalogTaskTarget.ts",
+      "path": "electron/capabilityCore/generationCatalogTaskTarget.ts",
       "symbol": "taskKindForMode"
     },
     {
@@ -519,21 +506,6 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/generationProvider.projectionCases.ts",
-      "symbol": "createApimartGenerationProvider"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/generationProvider.referenceCases.ts",
-      "symbol": "createApimartGenerationProvider"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/generationProvider.referenceCases.ts",
-      "symbol": "createProvider"
-    },
-    {
-      "kind": "write",
       "path": "electron/capabilityCore/generationProvider.testFixtures.ts",
       "symbol": "createProvider"
     },
@@ -544,8 +516,8 @@
     }
   ],
   "door_reduction": {
-    "before": 49,
-    "after": 98,
+    "before": 93,
+    "after": 93,
     "why_not": "The initial four-file scan found 49 relevant transport, adapter and runtime callers. The expanded scan also tracks receipt writes, task resolution, text parsing and split fixture consumers. Multiple callers are necessary for interactive and automated creation, with one implementation of each rule."
   },
   "generality_proof": "Both engines bind options only from create declarations. The transport owns the attempt lifecycle, model and provider discovery use one derivation, and text responses share a parser across processes.",
@@ -561,7 +533,7 @@
       "responsibility": "Compute supported actions from enabled operations."
     },
     {
-      "path": "electron/shared/textTaskResult.ts",
+      "path": "electron/shared/generationTextTaskResult.ts",
       "symbol": "extractTextTaskOutput",
       "responsibility": "Read mapped and standard text responses without creating media."
     },
@@ -623,25 +595,29 @@
       "electron/capabilityCore/generationRuntimeAdapter.ts",
       "electron/capabilityCore/moduleCatalogBootstrap.ts",
       "electron/catalog/mappingCapabilities.ts",
-      "electron/shared/textTaskResult.ts",
+      "electron/shared/generationTextTaskResult.ts",
       "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
       "electron/catalog/types.ts",
       "electron/shared/vendorFailure.ts",
       "electron/productionRun/paidSubmissionReceipt.ts",
       "electron/capabilityCore/apimartGenerationOutputs.ts",
       "electron/capabilityCore/apimartGenerationIdentity.ts",
-      "electron/capabilityCore/catalogTaskTarget.ts"
+      "electron/capabilityCore/generationCatalogTaskTarget.ts"
     ]
   },
   "regression_tests": [
     "electron/vendor/vendorHttp.test.ts",
     "electron/capabilityCore/apimartGenerationProvider.test.ts",
-    "electron/capabilityCore/generationProviderBootstrap.test.ts"
+    "electron/capabilityCore/generationProviderBootstrap.test.ts",
+    "electron/capabilityCore/generationProvider.projection.test.ts",
+    "electron/capabilityCore/generationProvider.reference.test.ts"
   ],
   "class_regression_tests": [
     "electron/vendor/vendorHttp.test.ts",
     "electron/capabilityCore/apimartGenerationProvider.test.ts",
-    "electron/capabilityCore/generationProviderBootstrap.test.ts"
+    "electron/capabilityCore/generationProviderBootstrap.test.ts",
+    "electron/capabilityCore/generationProvider.projection.test.ts",
+    "electron/capabilityCore/generationProvider.reference.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",

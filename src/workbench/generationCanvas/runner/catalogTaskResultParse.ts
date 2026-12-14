@@ -1,4 +1,4 @@
-import { extractTextTaskOutput as extractTextFromChatRaw } from '../../../../electron/shared/textTaskResult'
+import { extractTextTaskOutput as extractTextFromChatRaw } from '../../../../electron/shared/generationTextTaskResult'
 import i18n from '../../../i18n'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import {

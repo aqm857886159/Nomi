@@ -1,5 +1,5 @@
 import path from "node:path";
-import { extractTextTaskOutput } from "../shared/textTaskResult";
+import { extractTextTaskOutput } from "../shared/generationTextTaskResult";
 
 import type { GenerationProviderOutput, GenerationProviderMaterializationResult, GenerationProviderTaskContext } from "./generationRuntimeAdapter";
 import type { PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
@@ -8,7 +8,7 @@ import { expectedMediaKind, requestEchoUrls, mediaKindOf, readTaskResponse, type
 import { firstString, isJsonRecord, readNestedRecord, type JsonRecord } from "../jsonUtils";
 import { billingKindForTaskKind, type Mapping } from "../catalog/types";
 import { firstMappedString, resolveTaskStatus } from "../tasks/responseParsing";
-import { normalizedMode, type RememberedTask } from "./catalogTaskTarget";
+import { normalizedMode, type RememberedTask } from "./generationCatalogTaskTarget";
 
 /** Every non-empty string in a string-or-string-array field. APIMart video
  * responses use both shapes (`videos[].url` can be an array); accepting the
