@@ -418,7 +418,7 @@ async function sendThrough(win, panel, text, label) {
     await clickOrFail(win.locator(`${panel} ${COMPOSER_SEND}`), label)
   } catch (error) {
     const state = await win.evaluate(() => ({ href: location.href, ready: document.readyState, nav: performance.getEntriesByType('navigation').length })).catch((e) => `evaluate failed: ${e.message}`)
-    throw new Error(`${error.message}\nDIAG navigation events: ${JSON.stringify(seen)}\nDIAG page: ${JSON.stringify(state)}`)
+    throw new Error(`${error.message}\nDIAG navigation events: ${JSON.stringify(seen)}\nDIAG page: ${JSON.stringify(state)}`, { cause: error })
   } finally {
     await cdp.detach().catch(() => {})
   }
