@@ -681,6 +681,25 @@ describe('⑧ Context 环', () => {
 })
 
 describe('⑧ composer 底栏逐件', () => {
+  it('发送和停止只用普通按钮，草稿与运行状态决定动作', () => {
+    for (const [mode, text, intent, disabled] of [
+      ['idle', '', 'send', true],
+      ['idle', '生成', 'send', false],
+      ['running', '', 'stop', false],
+      ['running', '继续', 'send', false],
+    ] as const) {
+      const markup = html(el(AgentPanelV4Composer, { mode, draft: fixedEditorOwner<string>(text) }))
+      expect(markup).not.toContain('<form')
+      expect(markup).not.toContain('</form>')
+      expect(markup).not.toContain('type="submit"')
+      expect(markup).toMatch(/<div\b[^>]*data-v4-block="composer"/)
+      const button = markup.match(/<button\b[^>]*data-v4-control="send"[^>]*>/)?.[0] ?? ''
+      expect(button).toContain('type="button"')
+      expect(button).toContain(`data-v4-send-intent="${intent}"`)
+      expect(button.includes('disabled=""')).toBe(disabled)
+    }
+  })
+
   it('底栏是 [+] [模型名] ｜ [Skill] … [权限] [↑]，且没有语音钮', () => {
     const markup = html(el(AgentPanelV4Composer, {}))
     expect(markup).toContain('data-v4-control="model"')
