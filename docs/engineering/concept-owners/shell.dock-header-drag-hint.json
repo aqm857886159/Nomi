@@ -14,6 +14,10 @@
     {
       "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
       "symbol": "ShellAgentHost"
+    },
+    {
+      "path": "src/ui/app-shell/shell/agentPanelHeaderSlot.ts",
+      "symbol": "useDockedHeaderDragAttempt"
     }
   ],
   "forbidden_derivations": [],
