@@ -39,7 +39,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 const require = createRequire(import.meta.url)
-const ffmpeg = require('@ffmpeg-installer/ffmpeg').path
+const ffmpeg = require('ffmpeg-static')
 const outDir = path.join(repoRoot, '.local-protocol-abort-stress')
 fs.mkdirSync(outDir, { recursive: true })
 const settingsDir = makeTempDir('stress-settings-')

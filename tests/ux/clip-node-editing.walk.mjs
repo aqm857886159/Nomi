@@ -16,7 +16,7 @@ import { canvasResetView, canvasZoomSlider } from './_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const require = createRequire(import.meta.url)
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const ffprobePath = require('@ffprobe-installer/ffprobe').path
 const root = makeTempDir('nomi-clip-node-walk-')
 const settingsDir = path.join(root, 'settings')

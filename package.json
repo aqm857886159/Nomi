@@ -135,7 +135,7 @@
     "eval:journey": "python3 scripts/with-gates-lock.py -- node ./scripts/eval-journey.mjs",
     "dist": "node scripts/package-build-stamp.mjs verify && pnpm run check:electron-install && electron-builder",
     "dist:mac:dir": "python3 scripts/with-gates-lock.py --command \"node scripts/package-build-stamp.mjs verify && pnpm run check:electron-install && electron-builder --mac dir --arm64 && node tests/ux/packaged-mcp-smoke.e2e.mjs release/mac-arm64/Nomi.app\"",
-    "postinstall": "node ./scripts/install-electron-runtime.mjs && node ./scripts/install-git-hooks.cjs && node ./scripts/install-claude-hooks.cjs",
+    "postinstall": "node ./scripts/install-electron-runtime.mjs && node ./scripts/install-git-hooks.cjs && node ./scripts/install-claude-hooks.cjs && node ./scripts/ensure-ffmpeg-binary.mjs",
     "test:e2e:ci-chain": "python3 scripts/with-gates-lock.py -- node scripts/run-ci-e2e-chain.mjs",
     "test:e2e": "python3 scripts/with-gates-lock.py --command \"pnpm run check:electron-install && node tests/ux/playwright-main-evaluate.e2e.mjs && node tests/ux/smoke.e2e.mjs\"",
     "test:cross-device": "python3 scripts/with-gates-lock.py --command \"pnpm run build && node tests/ux/cross-device-continuation.e2e.mjs\"",
@@ -279,7 +279,6 @@
     "@earendil-works/pi-ai": "1.10.0",
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@earendil-works/pi-schema": "1.10.0",
-    "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@ffprobe-installer/ffprobe": "^2.1.2",
     "@modelcontextprotocol/client": "2.3.0",
     "@modelcontextprotocol/node": "2.1.1",
@@ -288,6 +287,7 @@
     "atomically": "2.1.1",
     "electron-updater": "^6.8.9",
     "fflate": "0.8.3",
+    "ffmpeg-static": "5.3.0",
     "hono": "4.12.26",
     "js-yaml": "4.1.1",
     "lru-cache": "10.4.3",
@@ -430,8 +430,8 @@
       }
     ],
     "asarUnpack": [
-      "node_modules/@ffmpeg-installer/**",
-      "node_modules/.pnpm/@ffmpeg-installer+*/**",
+      "node_modules/ffmpeg-static/**",
+      "node_modules/.pnpm/ffmpeg-static@*/**",
       "node_modules/@ffprobe-installer/**",
       "node_modules/.pnpm/@ffprobe-installer+*/**",
       "node_modules/@anthropic-ai/sandbox-runtime/vendor/**",
@@ -548,22 +548,19 @@
     "onlyBuiltDependencies": [
       "electron",
       "esbuild",
-      "@ffmpeg-installer/darwin-arm64",
-      "@ffmpeg-installer/darwin-x64",
-      "@ffmpeg-installer/linux-x64",
-      "@ffmpeg-installer/win32-x64",
+      "ffmpeg-static",
       "@ffprobe-installer/darwin-arm64",
       "@ffprobe-installer/darwin-x64",
       "@ffprobe-installer/linux-x64",
       "@ffprobe-installer/win32-x64"
     ],
     "ignoredBuiltDependencies": [
-      "@ffmpeg-installer/darwin-arm64",
       "@ffprobe-installer/darwin-arm64"
     ],
     "patchedDependencies": {
-      "playwright-core@1.60.0": "patches/playwright-core@1.60.0.patch",
-      "budoux@0.10.5": "patches/budoux@0.10.5.patch"
+      "budoux@0.10.5": "patches/budoux@0.10.5.patch",
+      "ffmpeg-static@5.3.0": "patches/ffmpeg-static@5.3.0.patch",
+      "playwright-core@1.60.0": "patches/playwright-core@1.60.0.patch"
     }
   }
 }

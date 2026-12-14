@@ -21,7 +21,7 @@ import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasFitView } from './_shell.mjs'
 
 const require = createRequire(import.meta.url)
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const root = makeTempDir('nomi-shot-cut-walk-')
 const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')

@@ -172,6 +172,8 @@ jobs:
           playwright: 'true'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
       - name: External download cache contract
         run: node --test scripts/ci-external-download-cache.node-test.mjs
       # 官网短末行门岗（check:site 的 check-site-orphan-lines）要真浏览器排版。
@@ -644,6 +646,8 @@ jobs:
           builder: 'true'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
       - name: Build
         run: pnpm run build
       - name: Package macOS app

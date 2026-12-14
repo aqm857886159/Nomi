@@ -3,13 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
+import { resolveFfmpegPath } from "./ffmpegRunner";
 import ffprobeInstaller from "@ffprobe-installer/ffprobe";
 import { buildWebmToMp4Args } from "./ffmpegCommandBuilder";
 import { compileFfmpegFiltergraph } from "./ffmpegFiltergraph";
 import type { NomiRenderManifestV1 } from "./exportManifest";
 
-const ffmpegPath = ffmpegInstaller.path;
+const ffmpegPath = resolveFfmpegPath();
 const ffprobePath = ffprobeInstaller.path;
 const nullDevice = process.platform === "win32" ? "NUL" : "/dev/null";
 

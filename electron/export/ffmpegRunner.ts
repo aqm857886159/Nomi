@@ -174,9 +174,8 @@ type ResolveFfmpegPathOptions = {
 
 function resolveBundledFfmpegPath(): string {
   try {
-    // @ffmpeg-installer/ffmpeg resolves to the platform-specific binary shipped with the app.
-    const bundled = require("@ffmpeg-installer/ffmpeg") as { path?: unknown };
-    return typeof bundled.path === "string" ? bundled.path : "";
+    const bundled = require("ffmpeg-static") as string | null;
+    return bundled ?? "";
   } catch {
     return "";
   }
@@ -191,7 +190,7 @@ export function resolveFfmpegPath(explicitPath?: string, options: ResolveFfmpegP
   const candidates = [
     options.bundledPath ?? resolveBundledFfmpegPath(),
     path.join(resourcesPath, "ffmpeg", executableName),
-    path.join(resourcesPath, "app.asar.unpacked", "node_modules", "@ffmpeg-installer", process.platform === "win32" ? "win32-x64" : process.platform === "darwin" && process.arch === "arm64" ? "darwin-arm64" : process.platform === "darwin" ? "darwin-x64" : "linux-x64", executableName),
+    path.join(resourcesPath, "app.asar.unpacked", "node_modules", "ffmpeg-static", executableName),
     executableName,
   ];
   return candidates.map((candidate) => asarUnpackedPath(candidate)).find((candidate) => commandExists(candidate, options.pathEnv)) || "";

@@ -4,7 +4,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createProject } from "../runtime";
@@ -36,7 +35,6 @@ function makeTempDir(name: string): string {
 
 type AssetRecord = { data: { url: string; absolutePath: string; contentType: string; playbackNormalizedFrom?: string } };
 
-const require = createRequire(import.meta.url);
 let workspaceId = "";
 let aviBytes: Buffer;
 let mp4Bytes: Buffer;
@@ -49,7 +47,7 @@ beforeAll(() => {
   workspaceId = (createProject({ rootPath, name: "Video Normalize", payload: {} }) as { id: string }).id;
 
   // 夹具：mpeg4-in-AVI（Chromium 铁定播不了）+ h264 MP4（可播对照）。testsrc 1 秒极小片。
-  const ffmpegPath = (require("@ffmpeg-installer/ffmpeg") as { path: string }).path;
+  const ffmpegPath = resolveFfmpegPath();
   const fixtureDir = makeTempDir("nomi-video-norm-fixtures-");
   const aviPath = path.join(fixtureDir, "legacy.avi");
   const mp4Path = path.join(fixtureDir, "modern.mp4");
@@ -139,7 +137,7 @@ describe("导入归一化（importLocalFile）", () => {
     expect(videoPacketMd5(asset.data.absolutePath)).toBe(videoPacketMd5(REAL_SHOT_WITH_AUDIO));
   }, 120_000);
 
-  it("H.264 + Opus 的 MKV → 只换容器、Opus 也转 AAC（Windows / Linux / Intel Mac 打包的 ffmpeg 4.1 不收 MP4 里的 Opus）", async () => {
+  it("H.264 + Opus 的 MKV → 视频原样拷贝，Opus 转 AAC 以兼容 Chromium 播放 MP4", async () => {
     const bytes = deriveFromRegistered(REAL_SHOT_WITH_AUDIO, "opus-audio.mkv", ["-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", "-c:a", "libopus", "-b:a", "96k"]);
     const asset = (await importLocalFile({ projectId: workspaceId, bytes, contentType: "video/x-matroska", fileName: "opus-audio.mkv" })) as AssetRecord;
     expect(asset.data.playbackNormalizedFrom).toBe("container:mkv");
