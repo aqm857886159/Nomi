@@ -788,7 +788,7 @@ test('a case clip that has not been generated can only be a labeled placeholder'
   const editorial = {
     protocol: 'Run one script and label every missing clip.',
     dimensions: ['Dialogue lands on the timestamp'],
-    cases: [{ title: '剧情', scenario: '还没生成', settings: '生成', prompt: 'hello', media: 'placeholder', mediaNote: '占位：没有成片' }],
+    cases: [{ title: '剧情', scenario: '对白落点', settings: '生成', prompt: 'hello', media: 'placeholder', mediaNote: '占位：没有成片' }],
   }
   const prompts = renderPromptsSection({
     model: { slug: 'seed-audio-1-5' },
