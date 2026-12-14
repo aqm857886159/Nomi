@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 每日雷达（SessionStart hook 的本体）：会话一开就把「用户反馈雷达」「供应商模型雷达」跑掉并把结果注入上下文，
+// 每日雷达（SessionStart hook 的本体）：会话一开就把「用户反馈雷达」「供应商模型雷达」「模型文档漂移」跑掉并把结果注入上下文，
 // 再提醒「三日竞品雷达」。论文雷达改为按需（2026-10-01 用户拍板），不再每日提醒。
 //
 // 为什么从 CLAUDE.md 的一段指令改成 hook：必须每次发生的事写成 hook，不写成指令（调研报告 §一.2；官方：CLAUDE.md 是 advisory，
@@ -13,7 +13,7 @@
 //     失败的不记成功，下次会话重试。
 //  3. **hook 不许动工作树里任何文件**（含未跟踪文件）：运行结果都在仓库外；模型雷达的基线快照只由 --update-baseline 写；
 //     hook 路径不发任何扣费请求（模型雷达带 --no-liveness，跳过每周一次的付费存活探测）。
-// 两个雷达并行跑，缩短开会话的等待。细则见 docs/engineering/daily-radars.md。普通 stdout 在 SessionStart 会进上下文。
+// 各雷达并行跑，缩短开会话的等待。细则见 docs/engineering/daily-radars.md。普通 stdout 在 SessionStart 会进上下文。
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -25,7 +25,7 @@ import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
 
 const TRIAGE = '分诊只由协调会话做；其他会话看到不动手、不写待办。'
-const MODEL_TRIAGE_PLAN = 'docs/plan/2026-08-27-vendor-model-radar.md'
+const MODEL_TRIAGE_DOC = 'docs/engineering/daily-radars.md'
 const lastLine = (text) => String(text || '').split('\n').map((line) => line.trim()).filter(Boolean).at(-1) ?? ''
 export const RADARS = [
   { key: 'intake', label: '用户反馈雷达', script: 'intake:radar', argv: ['scripts/intake-radar.mjs'], skill: 'nomi-intake-radar',
@@ -36,9 +36,10 @@ export const RADARS = [
       : `技能 nomi-intake-radar 在这台机器上没有，今天没法按技能分诊（不是没有新反馈）；把「待分诊 N 条」告诉协调会话。${TRIAGE}`) },
   // --no-liveness：每周一次的存活探测会发付费请求，hook 路径里不许有任何扣费请求。
   { key: 'models', label: '供应商模型雷达', script: 'radar:models', argv: ['node_modules/tsx/dist/cli.mjs', 'scripts/model-radar.ts', '--no-liveness'],
-    // 不恢复模型雷达的分诊技能（2026-10-01 用户拍板）：分诊一律按方案文档的规则，由协调会话手做。
-    next: () => `\`新增 > 0\` 时按 ${MODEL_TRIAGE_PLAN} 的分诊规则由协调会话处理；要接某个先出接入方案，点头后才写码；快照等用户看过再 -- --update-baseline。${TRIAGE}` },
+    // 不恢复模型雷达的分诊技能（2026-10-01 用户拍板）：分诊一律按每日雷达细则，由协调会话手做。
+    next: () => `有新增或未覆盖模型时按 ${MODEL_TRIAGE_DOC} 的分诊规则由协调会话处理；要接某个先出接入方案，点头后才写码；快照等用户看过再 -- --update-baseline。${TRIAGE}` },
   // 已接入模型的官方文档有没有变（指纹表 docs/research/model-radar/doc-fingerprints.json）：只读公开文档与不要 Key 的价目接口。
+  // 读取入口：scripts/model-doc-drift.ts#FINGERPRINT_TABLE_PATH 与 scripts/model-doc-drift.ts#readFingerprintTable。
   // 要抓几百个地址，所以单独给更长的超时和更宽的摘要；「变了 / 没查成 / 新缺口」排在最前面。
   { key: 'docs', label: '模型文档漂移', script: 'radar:docs', argv: ['node_modules/tsx/dist/cli.mjs', 'scripts/model-doc-drift.ts'], timeoutMs: 100_000, tailLines: 12, tailChars: 1800,
     next: () => `变了 / 新缺口：协调会话按完整报告逐项对账，改档案另走任务；对完用 pnpm run radar:docs -- --accept <verdicts.json> 落表（不落表每天都会再报）。「今天没查成」不是「没变」。${TRIAGE}` },
@@ -191,13 +192,13 @@ export function fetchNightlyWalk({ root, now = new Date(), gh = (args) => execGh
 export function competitiveRadarLine({ hasSkill, privateRepo, dirExists = fs.existsSync }) {
   if (!hasSkill) return '【三日竞品雷达】技能 nomi-competitive-radar 在这台机器上没有，今天没查成（不是没有更新）；由协调会话处理。'
   if (!privateRepo || !dirExists(path.join(privateRepo, 'research', 'competitive'))) {
-    return '【三日竞品雷达】今天没查成：环境变量 NOMI_PRIVATE_REPO 没设，或指向的私有仓里没有 research/competitive/（不是没有更新）。产出只能落私有仓 Nomi-service，不会落回公开仓；设好后由协调会话处理。'
+    return '【三日竞品雷达】今天没查成：环境变量 NOMI_PRIVATE_REPO 没设，或指向的私有仓里没有 research/competitive/（不是没有更新）。产出只能落私有仓，不会落回公开仓；设好后由协调会话处理。'
   }
-  return '【三日竞品雷达】只由协调会话做：首轮检查到期 / 未完成周期（nomi-competitive-radar；对标名单与全部产出在私有仓 Nomi-service 的 research/competitive/，报告落 <日期>/）；绝不在公开主仓提交、绝不开公开 PR；失败不能记「无更新」，研究建议不能自动变成开发或发布授权。'
+  return '【三日竞品雷达】只由协调会话做：首轮检查到期 / 未完成周期（nomi-competitive-radar；对标名单与全部产出在私有仓的 research/competitive/，报告落 <日期>/）；绝不在公开主仓提交、绝不开公开 PR；失败不能记「无更新」，研究建议不能自动变成开发或发布授权。'
 }
 
 /**
- * 纯逻辑（可测）：返回 { text, state }。run(root, radar) 注入；两个雷达**并行**。
+ * 纯逻辑（可测）：返回 { text, state }。run(root, radar) 注入；各雷达**并行**。
  * state = 机器级的当天标记 + 摘要：今天已成功的直接给缓存摘要（带跑的时间），失败的重跑。
  */
 export async function runDailyRadar({ root, now = new Date(), run = defaultRun, state = {}, hasSkill = (name) => skillExists(name, { root }), privateRepo = process.env.NOMI_PRIVATE_REPO, dirExists = fs.existsSync, readTriageLine = () => triageLine(resolveCacheDir(process.env)), fetchNightly = () => fetchNightlyWalk({ root, now }) }) {
