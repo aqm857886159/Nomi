@@ -41,7 +41,7 @@
 
 这一整块：节点参考区的投影：一份有序参考列表按「当前摆法」算出在用 / 未用到 / 先放一边，参考行、@ 编号、「+」、拖入、发送都问它。
 归谁：我们唯一的主人 `src/workbench/generationCanvas/runner/referenceSlots.ts:154`（`resolveReferencePlacement`），摆法由 `src/workbench/generationCanvas/runner/nodeReferenceLayout.ts:40`（`nodeReferenceArm`，档案 / 通用 / 只认声明槽三选一）给出；写口唯一 `src/workbench/generationCanvas/nodes/nodeAssetWrite.ts:34`（`addAssetUrlToNode`）。领域逻辑（按模型档案和方式摆参考图），`docs/engineering/self-written.json` 的分镜 / 画布领域，无现成库可接。
-我们哪里绕开了它（本 PR 全部收回）：main 上 `runner/referenceSlots.ts:153` 没档案早退返回空；`nodes/controls/nodeAssetSlotValues.ts:58-66` 没档案不问投影；`nodes/promptReferenceImages.ts:21-27` 无模型走 `withUnplacedArrayReferences`（`controls/archetypeMeta.ts:473-483`）自写列表；`nodes/useNodeMentionSource.ts:100-106` 无档案自写列表；`nodes/completeNodeConnection.ts:70-71` 无档案跳过「已满」；`model/nodeAssetDrop.ts:64` 与 `NodeParameterControls.tsx:157` 各自解析档案（改后参考行的槽、写口上下文、容量都问 `nodeReferenceArm`；底栏方式格、参数、渠道收窄仍按目录项，因为参数要按目录层算好的型号名来源收窄，两边认同一个档案时是同一个方式）；`runner/generationReferenceResolver.ts` 通用兜底的首帧顺序与显示侧不是同一个判据。
+我们哪里绕开了它（本 PR 全部收回）：main 上 `runner/referenceSlots.ts:153` 没档案早退返回空；`nodes/controls/nodeAssetSlotValues.ts:58-66` 没档案不问投影；`nodes/promptReferenceImages.ts:21-27` 无模型走 `withUnplacedArrayReferences`（`controls/archetypeMeta.ts:473-483`）自写列表；`nodes/useNodeMentionSource.ts:100-106` 无档案自写列表；`nodes/completeNodeConnection.ts:70-71` 无档案跳过「已满」；`model/nodeAssetDrop.ts:64` 与 `NodeParameterControls.tsx:157` 各自解析档案（改后参考行的槽、写口上下文、容量都由 `nodes/controls/referenceRowSlots.ts` 的 `resolveReferenceRowSlots` 问 `nodeReferenceArm`；底栏方式格、参数、渠道收窄仍按目录项，因为参数要按目录层算好的型号名来源收窄，两边认同一个档案时是同一个方式）；`runner/generationReferenceResolver.ts` 通用兜底的首帧顺序与显示侧不是同一个判据。
 
 ### 6. 三条路对比表 + 推荐
 

@@ -15,9 +15,7 @@ import type { ModelOptionsState } from '../../../config/useModelOptions'
 import type { ComposerGraph } from './composerGraphSnapshot'
 import { type ModelParameterControl } from '../../../config/modelCatalogMeta'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import {
-  buildImageUrlSlots, type ImageUrlSlot,
-} from '../model/parameterReferenceSlots'
+import type { ImageUrlSlot } from '../model/parameterReferenceSlots'
 import {
   getGenerationNodeExecutionKind,
   isAudioLikeGenerationNodeKind,
@@ -34,24 +32,21 @@ import {
   type DynamicCatalogControl,
   buildEffectiveImageCatalogConfig,
   defaultPatchForCatalogControl,
-  imageCatalogReferenceSlot,
   isImportedComfyWorkflowModel,
   isParameterControl,
   nodeSelectedModelAddress,
   readMeta,
   parameterControlRole,
   resultPreviewUrl,
-  shouldUseVideoFrameSlotFallback,
 } from './controls/parameterControlModel'
 import { parseControlInput } from '../../../../electron/shared/videoCapabilities/paramValue'
 import { createSlotFileUploads } from './controls/slotFileUploads'
 import { addAssetUrlToNode } from './nodeAssetWrite'
 import { addableReferenceKinds, type AssetDropKind } from '../model/nodeAssetDrop'
-import { genericReferenceLayout, nodeReferenceArm } from '../runner/nodeReferenceLayout'
+import { resolveReferenceRowSlots } from './controls/referenceRowSlots'
 import { pickCanvasInputFor } from '../quickActions/nodeInputActions'
 import { assignSlotSource, removeFromArray, removeUnusedReference, reorderArray, restoreParkedReference, setSlotUrl, frameSwapControl, type ReferenceWriteContext } from './controls/referenceWrites'
 import {
-  type ArchetypeArraySlot,
   applyArchetypeVariantSwitch,
   archetypeModeArraySlots,
   archetypeModeSlots,
@@ -160,14 +155,14 @@ export default function NodeParameterControls({
   const modeResolution = archetype ? effectiveArchetypeMode(archetype, node, graph) : null
   const archMode = modeResolution?.mode ?? null
   const sendMode = archMode
-  // 参考区按哪一臂、哪个方式摆，问唯一主人（nodeReferenceArm，只看节点 meta，与发送侧同一判据）——不按底栏选中的目录项
-  // 再解析一遍：目录还没加载完 / 供应商没连上时目录项是空的，按它算会让参考列表既不显示也不算「未用到」。
-  // 底栏的方式格、参数、渠道收窄仍按目录项（archMode）；两边认同一个档案时 referenceMode 与 archMode 是同一个方式。
-  const referenceArm = nodeReferenceArm(meta)
-  const referenceMode = referenceArm.kind === 'archetype' ? effectiveArchetypeMode(referenceArm.archetype, node, graph).mode : null
+  const imageCatalogConfig = archetype ? null : buildEffectiveImageCatalogConfig(selectedModelOption?.meta)
+  // 参考区的格子问唯一主人（按节点 meta 认臂和方式，不按底栏目录项；见 referenceRowSlots）。
+  const { arm: referenceArm, mode: referenceMode, frameFallback, imageUrlSlots, arraySlots, sourceVideoSlot } = resolveReferenceRowSlots({
+    node, graph, isVideoLike, model: selectedModelOption, imageCatalogConfig,
+    frameLabels: { first: t('generationCommon.parameters.firstFrame'), last: t('generationCommon.parameters.lastFrame') },
+  })
   // A point-pick belongs to the slot configuration that opened it.
   React.useEffect(() => () => cancelReferencePick.current?.(), [node.id, openProjectId, referenceMode?.id, node.meta, edges])
-  const imageCatalogConfig = archetype ? null : buildEffectiveImageCatalogConfig(selectedModelOption?.meta)
   const renderedControls = resolveRenderedControls(selectedModelOption, meta, isImageLike, isVideoLike, { node, graph })
 
   const modeBodySpecs = React.useMemo(
@@ -376,29 +371,6 @@ export default function NodeParameterControls({
     setUploadingSlotKey,
     setUploadError,
   })
-  // ComfyUI 导入的工作流不再走特例：它把声明的每个媒体输入都以 type:'image-url' 写进 meta.parameters，
-  // 于是这里的通用出槽器**按条出槽**——声明几个就长几个（2026-08-20，治「多参工作流只能连一张图」）。
-  const modelImageUrlSlots = [
-    ...buildImageUrlSlots(selectedModelOption?.meta, selectedModelOption?.vendor),
-    ...imageCatalogReferenceSlot(imageCatalogConfig),
-  ].filter(
-    (slot, index, slots) => slots.findIndex((item) => item.key === slot.key && item.group === slot.group) === index,
-  )
-  // 认得档案 → 槽位严格由当前模式声明（首帧 / 首尾帧…，切模式即换整组，互斥 hide）。
-  // 认不出 → 现有启发式槽 + 视频模型 首/尾帧 兜底（兜底格里是谁问发送侧同一个判据 resolveGenericFrames）。
-  const frameFallback = !referenceMode && shouldUseVideoFrameSlotFallback({
-    isVideoLike,
-    modelImageUrlSlots,
-    vendor: selectedModelOption?.vendor,
-  })
-  const imageUrlSlots: ImageUrlSlot[] = referenceMode
-    ? archetypeModeSlots(referenceMode)
-    : frameFallback
-      ? [
-          { key: 'firstFrameUrl', label: t('generationCommon.parameters.firstFrame'), group: 'first_frame' },
-          { key: 'lastFrameUrl', label: t('generationCommon.parameters.lastFrame'), group: 'last_frame' },
-        ]
-      : modelImageUrlSlots
   // 模式栏按可达性收窄（U4）：档案声明了模式 ≠ 这家发得出。判据与第三闸同源（archetypeModeIsVisible），
   // 拿不到 body 一律不收窄。变体特化不改模式 id，故按 id 取 body 与收窄到哪一档无关。
   const modeChoices = archetype
@@ -411,11 +383,7 @@ export default function NodeParameterControls({
     ? buildModeMenu({ nodeKind: isVideoLike ? 'video' : 'other', archetype: archetype, visible: modeChoices, inputs: modeInputs.inputs, firstFrameEmpty: modeInputs.firstFrameEmpty, resolvedModeId: archMode.id, transition: mode => canConnect ? frameReferenceMode(node, archetype, mode, graph) : null })
     : null
   const showModeBar = !isVideoLike && !isImageLike && modeChoices.length > 1
-  // 没档案的节点（没选模型 / 中转）给通用列表格，ComfyUI 一格不给（三臂见 nodeReferenceLayout）。
   const genericArm = referenceArm.kind === 'generic'
-  // 当前模式的数组参考槽（全能参考，meta-only）+ 源视频单槽（HappyHorse 视频编辑）；通用臂是每种素材一个不设上限的列表格。
-  const arraySlots: ArchetypeArraySlot[] = referenceMode ? archetypeModeArraySlots(referenceMode) : genericArm ? archetypeModeArraySlots(genericReferenceLayout(node.kind)) : []
-  const sourceVideoSlot = referenceMode ? archetypeModeSourceVideoSlot(referenceMode) : null
   const showReferences = section === 'all' || section === 'references'
 
   // ── P1 统一参考槽：声明式 AssetSlot 列表（controls/composerAssetSlots，按渠道可达性收窄）──
