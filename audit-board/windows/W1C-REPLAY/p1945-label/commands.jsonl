@@ -1,0 +1,12 @@
+{"t":"2026-12-14T04:23:59.854Z","ms":3198,"action":"goto","name":"canvas-node","args":["image"],"ok":true}
+{"t":"2026-12-14T04:24:03.209Z","ms":887,"action":"click","target":"xy:525,637","ok":true}
+{"t":"2026-12-14T04:24:04.412Z","ms":507,"action":"fill","sel":"css::focus","val":"清晨的咖啡馆，木桌上放着一杯拿铁，阳光从窗外斜射进来，暖色调，电影感","ok":true}
+{"t":"2026-12-14T04:24:05.082Z","ms":300,"action":"wait","ok":true}
+{"t":"2026-12-14T04:24:05.704Z","ms":1060,"action":"click","target":"aria:生成素材","ok":true}
+{"t":"2026-12-14T04:24:07.081Z","ms":2,"action":"read","js":"(() => { const pb = document.querySelector(\"[role=progressbar]\"); const txt = (pb && pb.innerText || \"\").replace(/\\s+/g,\" \"); const near = pb && pb.parentElement ? (pb.parentElement.innerText||\"\").replace(/\\s+/g,\" \").slice(0,80) : \"\"; return JSON.stringify({ has: !!pb, ariaLabel: pb && pb.getAttribute(\"aria-label\"), ariaBusy: pb && pb.getAttribute(\"aria-busy\"), ariaNow: pb && pb.getAttribute(\"aria-valuenow\"), pbInnerText: txt.slice(0,60), parentText: near }); })()","ok":true}
+{"t":"2026-12-14T04:24:11.930Z","ms":1,"action":"read","js":"(() => { const pb = document.querySelector(\"[role=progressbar]\"); let cap = \"\"; if (pb) { const box = pb.closest(\"[class*=node]\") || pb.parentElement?.parentElement; cap = (box ? box.innerText : \"\").replace(/\\s+/g,\" \").slice(0,120); } return JSON.stringify({ ariaLabel: pb && pb.getAttribute(\"aria-label\"), caption: cap }); })()","ok":true}
+{"t":"2026-12-14T04:24:12.254Z","ms":209,"action":"shot","name":"label-1","ok":true}
+{"t":"2026-12-14T04:24:12.785Z","ms":1200,"action":"wait","ok":true}
+{"t":"2026-12-14T04:24:14.166Z","ms":2,"action":"read","js":"(() => { const pb = document.querySelector(\"[role=progressbar]\"); const t = (document.body.innerText||\"\").replace(/\\s+/g,\" \"); const m = t.match(/排队中|正在存到你电脑上|生成中[^。]{0,12}/); return JSON.stringify({ has: !!pb, ariaLabel: pb && pb.getAttribute(\"aria-label\"), visible: m && m[0] }); })()","ok":true}
+{"t":"2026-12-14T04:24:14.483Z","ms":197,"action":"shot","name":"label-2","ok":true}
+{"t":"2026-12-14T04:24:21.704Z","ms":4,"action":"read","js":"JSON.stringify({text:(document.body.innerText||\"\").replace(/\\s+/g,\" \").slice(0,120), pb:document.querySelectorAll(\"[role=progressbar]\").length})","ok":true}

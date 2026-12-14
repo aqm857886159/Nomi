@@ -1,0 +1,13 @@
+{"t":"2026-12-14T04:20:23.673Z","ms":3111,"action":"goto","name":"canvas-node","args":["image"],"ok":true}
+{"t":"2026-12-14T04:20:27.103Z","ms":902,"action":"click","target":"xy:525,637","ok":true}
+{"t":"2026-12-14T04:20:28.322Z","ms":521,"action":"fill","sel":"css::focus","val":"清晨的咖啡馆，木桌上放着一杯拿铁，阳光从窗外斜射进来，暖色调，电影感","ok":true}
+{"t":"2026-12-14T04:20:29.161Z","ms":400,"action":"wait","ok":true}
+{"t":"2026-12-14T04:20:29.877Z","ms":2,"action":"read","js":"JSON.stringify({progressbars: document.querySelectorAll(\"[role=progressbar]\").length, busy: document.querySelectorAll(\"[aria-busy=true]\").length, queuedText: /排队中/.test(document.body.innerText||\"\")})","ok":true}
+{"t":"2026-12-14T04:20:30.204Z","ms":186,"action":"shot","name":"pre-p1945","ok":true}
+{"t":"2026-12-14T04:20:30.702Z","ms":1878,"action":"probe-latency","target":"aria:生成素材","name":"probe-p1945","wait":1500,"ok":true}
+{"t":"2026-12-14T04:20:32.898Z","ms":2,"action":"read","js":"(() => { const els = [...document.querySelectorAll(\"[role=progressbar]\")]; return JSON.stringify(els.map(e => ({ tag: e.tagName, cls: String(e.className).slice(0,60), aria: { min: e.getAttribute(\"aria-valuemin\"), max: e.getAttribute(\"aria-valuemax\"), now: e.getAttribute(\"aria-valuenow\"), text: e.getAttribute(\"aria-valuetext\"), label: e.getAttribute(\"aria-label\"), busy: e.getAttribute(\"aria-busy\") }, rect: (r => ({ w: Math.round(r.width), h: Math.round(r.height) }))(e.getBoundingClientRect()) }))) })()","ok":true}
+{"t":"2026-12-14T04:20:33.209Z","ms":782,"action":"shot","name":"mid-p1945","ok":true}
+{"t":"2026-12-14T04:20:34.304Z","ms":5000,"action":"wait","ok":true}
+{"t":"2026-12-14T04:20:39.618Z","ms":1,"action":"read","js":"JSON.stringify({text: (document.body.innerText||\"\").replace(/\\s+/g,\" \").slice(0,180), progressbars: document.querySelectorAll(\"[role=progressbar]\").length})","ok":true}
+{"t":"2026-12-14T04:20:39.930Z","ms":193,"action":"shot","name":"final-p1945","ok":true}
+{"t":"2026-12-14T04:20:40.446Z","ms":0,"action":"quit","ok":true}

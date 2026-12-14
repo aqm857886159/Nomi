@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# 定向对照：SIMD on/off × 两个构建 × 两份素材
+set -uo pipefail
+T="C:/Users/23732/AppData/Local/Temp/nomi-ff2"
+FF41="C:/Users/23732/Nomi/node_modules/.pnpm/@ffmpeg-installer+win32-x64@4.1.0/node_modules/@ffmpeg-installer/win32-x64/ffmpeg.exe"
+FF611="C:/Users/23732/Nomi/node_modules/.pnpm/ffmpeg-static@5.3.0_patch_h_2d2e1fe49644989dbbd2e46d0e1a8b1a/node_modules/ffmpeg-static/ffmpeg.exe"
+
+score() { # $1=bin $2=cpuflags("" 或 "-cpuflags 0") $3=file $4=label
+  local b="$1" c="$2" f="$3" lbl="$4"
+  echo "### $lbl"
+  if [ -z "$c" ]; then
+    "$b" -hide_banner -nostats -i "$f" -vf "select='gt(scene,0)',metadata=print:file=-" -an -f null - 2>/dev/null \
+      | grep -E "pts_time:(2|4|6|8|10|12|14)(\.0*)?$" -A1 | paste - - | sed 's/lavfi\.scene_score=//'
+  else
+    "$b" $c -hide_banner -nostats -i "$f" -vf "select='gt(scene,0)',metadata=print:file=-" -an -f null - 2>/dev/null \
+      | grep -E "pts_time:(2|4|6|8|10|12|14)(\.0*)?$" -A1 | paste - - | sed 's/lavfi\.scene_score=//'
+  fi
+}
+
+echo "=== cuts8（纯色 8 段）· 4.1 ==="
+score "$FF41" "" "$T/fixtures/cuts8.mp4" "SIMD on"
+score "$FF41" "-cpuflags 0" "$T/fixtures/cuts8.mp4" "SIMD off"
+
+echo
+echo "=== cuts8（纯色 8 段）· 6.1.1 ==="
+score "$FF611" "" "$T/fixtures/cuts8.mp4" "SIMD on"
+score "$FF611" "-cpuflags 0" "$T/fixtures/cuts8.mp4" "SIMD off"
+
+echo
+echo "=== patterns8（8 种图案）· 4.1 ==="
+score "$FF41" "" "$T/fixtures/patterns8.mp4" "SIMD on"
+score "$FF41" "-cpuflags 0" "$T/fixtures/patterns8.mp4" "SIMD off"
+
+echo
+echo "=== patterns8（8 种图案）· 6.1.1 ==="
+score "$FF611" "" "$T/fixtures/patterns8.mp4" "SIMD on"
+score "$FF611" "-cpuflags 0" "$T/fixtures/patterns8.mp4" "SIMD off"
+
+echo
+echo "=== gt(scene,0.1) 通过刀数（数 frame: 行）==="
+for f in cuts8 patterns8; do
+  for tag in 41 611; do
+    if [ "$tag" = "41" ]; then B="$FF41"; else B="$FF611"; fi
+    for mode in on off; do
+      if [ "$mode" = "off" ]; then C="-cpuflags 0"; else C=""; fi
+      n=$("$B" $C -hide_banner -nostats -i "$T/fixtures/$f.mp4" -vf "select='gt(scene,0.1)',metadata=print:file=-" -an -f null - 2>/dev/null | grep -c "^frame:")
+      echo "$f | $tag | SIMD $mode | 刀数 $n"
+    done
+  done
+done
+
+echo
+echo "=== scdet 在 cuts8 上的检出（6.1.1，t=10 默认）==="
+"$FF611" -hide_banner -nostats -i "$T/fixtures/cuts8.mp4" -vf "scdet=t=10,metadata=print:file=-" -an -f null - 2>/dev/null \
+  | grep -B1 "scd.score" | grep -vE "scd.score=0.000$" | head -40
+echo
+echo "=== scdet 在 patterns8 上的检出（6.1.1，t=10）==="
+"$FF611" -hide_banner -nostats -i "$T/fixtures/patterns8.mp4" -vf "scdet=t=10,metadata=print:file=-" -an -f null - 2>/dev/null \
+  | grep -B1 "scd.score" | grep -vE "scd.score=0.000$" | head -40
+echo
+echo "=== scdet 在 cuts8 上 t=0 时 2..14 秒的 mafd/score ==="
+"$FF611" -hide_banner -nostats -i "$T/fixtures/cuts8.mp4" -vf "scdet=t=0,metadata=print:file=-" -an -f null - 2>/dev/null \
+  | grep -E "pts_time:(2|4|6|8|10|12|14)(\.0*)?$" -A2 | grep -E "pts_time|scd\." | paste - - - 
+echo "=== DONE ==="

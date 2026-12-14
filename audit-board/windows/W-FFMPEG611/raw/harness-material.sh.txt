@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# W-FFMPEG611 补证：新素材（8 种 lavfi 图案 × 2 秒）双版本打分 + cuts8 定界命令 + ffprobe
+# ffmpeg 是原生 Windows 程序，路径一律 C:/ 形式
+set -uo pipefail
+T="C:/Users/23732/AppData/Local/Temp/nomi-ff2"
+FF41="C:/Users/23732/Nomi/node_modules/.pnpm/@ffmpeg-installer+win32-x64@4.1.0/node_modules/@ffmpeg-installer/win32-x64/ffmpeg.exe"
+FF611="C:/Users/23732/Nomi/node_modules/.pnpm/ffmpeg-static@5.3.0_patch_h_2d2e1fe49644989dbbd2e46d0e1a8b1a/node_modules/ffmpeg-static/ffmpeg.exe"
+PROBE="C:/Users/23732/Nomi/node_modules/.pnpm/@ffprobe-installer+win32-x64@5.1.0/node_modules/@ffprobe-installer/win32-x64/ffprobe.exe"
+OUT="$T/fixtures"
+mkdir -p "$OUT" "$T/seg-new"
+
+echo "=== 版本 ==="
+"$FF41"  -hide_banner -version 2>&1 | head -1
+"$FF611" -hide_banner -version 2>&1 | head -1
+"$PROBE" -hide_banner -version 2>&1 | head -1
+
+echo
+echo "=== 1. 生成新素材（testsrc2/smptebars/mandelbrot/rgbtestsrc/life/color=orange/cellauto/testsrc，各 2 s，1280x720 30fps yuv420p libx264）==="
+i=0
+for pat in "testsrc2=s=1280x720:r=30:d=2" "smptebars=s=1280x720:r=30:d=2" "mandelbrot=s=1280x720:r=30" "rgbtestsrc=s=1280x720:r=30:d=2" "life=s=1280x720:r=30:mold=10:ratio=0.1:death_color=#C83232:life_color=#00ff00" "color=c=orange:s=1280x720:r=30:d=2" "cellauto=s=1280x720:r=30:rule=110" "testsrc=s=1280x720:r=30:d=2"; do
+  echo "-- seg$i: $pat"
+  "$FF611" -hide_banner -loglevel error -y -f lavfi -i "$pat" -t 2 -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p -r 30 "$T/seg-new/seg$i.mp4"
+  i=$((i+1))
+done
+: > "$T/seg-new/list.txt"
+for f in "$T"/seg-new/seg[0-7].mp4; do printf "file '%s'\n" "$f" >> "$T/seg-new/list.txt"; done
+"$FF611" -hide_banner -loglevel error -y -f concat -safe 0 -i "$T/seg-new/list.txt" -c copy "$OUT/patterns8.mp4"
+
+echo
+echo "=== 2. 重新生成 cuts8（与上轮 gen-fixtures.sh 同一条命令，核对 SHA）==="
+rm -rf "$T/concat"; mkdir -p "$T/concat"
+i=0
+for c in red green blue yellow cyan magenta white black; do
+  "$FF611" -hide_banner -loglevel error -y -f lavfi -i "color=c=$c:s=1280x720:r=30:d=2" \
+    -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p "$T/concat/seg$i.mp4"
+  i=$((i+1))
+done
+: > "$T/concat/list.txt"
+for f in "$T"/concat/seg[0-7].mp4; do printf "file '%s'\n" "$f" >> "$T/concat/list.txt"; done
+"$FF611" -hide_banner -loglevel error -y -f concat -safe 0 -i "$T/concat/list.txt" -c copy "$OUT/cuts8.mp4"
+
+echo
+echo "=== 3. SHA-256 / 字节 ==="
+sha256sum "$OUT"/*.mp4
+ls -l "$OUT"/*.mp4 | awk '{print $5, $9}'
+
+echo
+echo "=== 4. ffprobe 规格（pix_fmt / 位深 / profile）==="
+for f in "$OUT"/*.mp4; do
+  echo "-- $(basename "$f")"
+  "$PROBE" -v error -select_streams v:0 -show_entries stream=codec_name,profile,width,height,pix_fmt,bits_per_raw_sample,avg_frame_rate,duration -show_entries format=duration,size -of default=nw=1 "$f"
+done
+
+echo
+echo "=== 5. 新素材双版本打分：select gt(scene,0.1) ==="
+for tag in 41 611; do
+  if [ "$tag" = "41" ]; then F="$FF41"; else F="$FF611"; fi
+  echo "--- $tag ---"
+  "$F" -hide_banner -nostats -i "$OUT/patterns8.mp4" -vf "select='gt(scene,0.1)',metadata=print:file=-" -an -f null - 2>"$T/new-$tag-01.stderr" | tee "$T/new-$tag-01.stdout"
+  echo "[stderr 尾 3 行]"; tail -3 "$T/new-$tag-01.stderr"
+done
+
+echo
+echo "=== 6. 新素材全部分数：select gt(scene,0) ==="
+for tag in 41 611; do
+  if [ "$tag" = "41" ]; then F="$FF41"; else F="$FF611"; fi
+  echo "--- $tag ---"
+  "$F" -hide_banner -nostats -i "$OUT/patterns8.mp4" -vf "select='gt(scene,0)',metadata=print:file=-" -an -f null - 2>/dev/null > "$T/new-$tag-00.stdout"
+  # 只保留 2/4/6/8/10/12/14 秒附近切点的分数
+  grep -E "pts_time:(2|4|6|8|10|12|14)(\.0*)?" -A1 "$T/new-$tag-00.stdout" | grep -E "pts_time|scene_score"
+  echo "[总行数 $(wc -l < "$T/new-$tag-00.stdout")]"
+done
+
+echo
+echo "=== 7. cuts8 定界命令 1：-cpuflags 0（关掉 x86 SIMD）==="
+for tag in 41 611; do
+  if [ "$tag" = "41" ]; then F="$FF41"; else F="$FF611"; fi
+  echo "--- $tag -cpuflags 0, gt(scene,0.1) ---"
+  "$F" -cpuflags 0 -hide_banner -nostats -i "$OUT/cuts8.mp4" -vf "select='gt(scene,0.1)',metadata=print:file=-" -an -f null - 2>/dev/null
+  echo "--- $tag -cpuflags 0, gt(scene,0) 切点分数 ---"
+  "$F" -cpuflags 0 -hide_banner -nostats -i "$OUT/cuts8.mp4" -vf "select='gt(scene,0)',metadata=print:file=-" -an -f null - 2>/dev/null | grep -E "pts_time:(2|4|6|8|10|12|14)(\.0*)?" -A1 | grep -E "pts_time|scene_score"
+done
+
+echo
+echo "=== 8. cuts8 定界命令 2：scdet（仅 6.1.1，4.1 无此滤镜）==="
+"$FF611" -hide_banner -nostats -i "$OUT/cuts8.mp4" -vf "scdet=t=10,metadata=print:file=-" -an -f null - 2>"$T/scdet-611.stderr"
+echo "[退出码 $?]"
+echo "--- scdet 默认 t=10，完整输出 ---"
+"$FF611" -hide_banner -nostats -i "$OUT/cuts8.mp4" -vf "scdet=t=10,metadata=print:file=-" -an -f null - 2>/dev/null | head -40
+echo "--- scdet t=0（全部帧的 scd 分数样本，前 12 行）---"
+"$FF611" -hide_banner -nostats -i "$OUT/cuts8.mp4" -vf "scdet=t=0,metadata=print:file=-" -an -f null - 2>/dev/null | head -24
+echo "--- scdet t=0 在 2/4/6/8/10/12/14 秒的分数 ---"
+"$FF611" -hide_banner -nostats -i "$OUT/cuts8.mp4" -vf "scdet=t=0,metadata=print:file=-" -an -f null - 2>/dev/null | grep -E "pts_time:(2|4|6|8|10|12|14)(\.0*)?" -A1 | grep -E "pts_time|scene_score"
+echo "--- scdet 是否有报错 ---"
+grep -iE "error|invalid|not found|no such" "$T/scdet-611.stderr" | head -5 || echo "(无)"
+
+echo
+echo "=== DONE ==="

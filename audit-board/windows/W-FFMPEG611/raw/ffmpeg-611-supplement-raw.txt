@@ -1,0 +1,181 @@
+=== cuts8（纯色 8 段）· 4.1 ===
+### SIMD on
+frame:0    pts:30720   pts_time:2	1.000000
+frame:1    pts:61440   pts_time:4	1.000000
+frame:2    pts:92160   pts_time:6	1.000000
+frame:3    pts:122880  pts_time:8	1.000000
+frame:4    pts:153600  pts_time:10	1.000000
+frame:5    pts:184320  pts_time:12	0.860000
+frame:6    pts:215040  pts_time:14	1.000000
+### SIMD off
+frame:0    pts:30720   pts_time:2	1.000000
+frame:1    pts:61440   pts_time:4	1.000000
+frame:2    pts:92160   pts_time:6	1.000000
+frame:3    pts:122880  pts_time:8	1.000000
+frame:4    pts:153600  pts_time:10	1.000000
+frame:5    pts:184320  pts_time:12	0.846667
+frame:6    pts:215040  pts_time:14	1.000000
+
+=== cuts8（纯色 8 段）· 6.1.1 ===
+### SIMD on
+frame:0    pts:61440   pts_time:4	0.400000
+frame:1    pts:92160   pts_time:6	1.000000
+frame:2    pts:122880  pts_time:8	0.400000
+frame:3    pts:153600  pts_time:10	0.640000
+frame:4    pts:184320  pts_time:12	1.000000
+frame:5    pts:215040  pts_time:14	1.000000
+### SIMD off
+frame:0    pts:61440   pts_time:4	0.400000
+frame:1    pts:92160   pts_time:6	1.000000
+frame:2    pts:122880  pts_time:8	0.400000
+frame:3    pts:153600  pts_time:10	0.640000
+frame:4    pts:184320  pts_time:12	1.000000
+frame:5    pts:215040  pts_time:14	1.000000
+
+=== patterns8（8 种图案）· 4.1 ===
+### SIMD on
+frame:59   pts:30720   pts_time:2	1.000000
+frame:60   pts:61440   pts_time:4	1.000000
+--	frame:120  pts:92160   pts_time:6
+1.000000	--
+frame:157  pts:122880  pts_time:8	0.499322
+--	frame:217  pts:153600  pts_time:10
+1.000000	frame:218  pts:184320  pts_time:12
+1.000000	--
+frame:278  pts:215040  pts_time:14	0.198856
+### SIMD off
+frame:59   pts:30720   pts_time:2	1.000000
+frame:60   pts:61440   pts_time:4	1.000000
+--	frame:120  pts:92160   pts_time:6
+1.000000	--
+frame:157  pts:122880  pts_time:8	0.497907
+--	frame:217  pts:153600  pts_time:10
+1.000000	frame:218  pts:184320  pts_time:12
+1.000000	--
+frame:278  pts:215040  pts_time:14	0.199437
+
+=== patterns8（8 种图案）· 6.1.1 ===
+### SIMD on
+frame:59   pts:30720   pts_time:2	0.733098
+frame:60   pts:61440   pts_time:4	0.706595
+--	frame:120  pts:92160   pts_time:6
+0.909948	--
+frame:124  pts:122880  pts_time:8	0.415784
+--	frame:184  pts:153600  pts_time:10
+1.000000	frame:185  pts:184320  pts_time:12
+1.000000	--
+frame:245  pts:215040  pts_time:14	0.185044
+### SIMD off
+frame:59   pts:30720   pts_time:2	0.733098
+frame:60   pts:61440   pts_time:4	0.706595
+--	frame:120  pts:92160   pts_time:6
+0.909948	--
+frame:124  pts:122880  pts_time:8	0.415784
+--	frame:184  pts:153600  pts_time:10
+1.000000	frame:185  pts:184320  pts_time:12
+1.000000	--
+frame:245  pts:215040  pts_time:14	0.185044
+
+=== gt(scene,0.1) 通过刀数（数 frame: 行）===
+cuts8 | 41 | SIMD on | 刀数 7
+cuts8 | 41 | SIMD off | 刀数 7
+cuts8 | 611 | SIMD on | 刀数 6
+cuts8 | 611 | SIMD off | 刀数 6
+patterns8 | 41 | SIMD on | 刀数 9
+patterns8 | 41 | SIMD off | 刀数 9
+patterns8 | 611 | SIMD on | 刀数 9
+patterns8 | 611 | SIMD off | 刀数 9
+
+=== scdet 在 cuts8 上的检出（6.1.1，t=10 默认）===
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.000
+--
+
+=== scdet 在 patterns8 上的检出（6.1.1，t=10）===
+lavfi.scd.mafd=0.000
+--
+lavfi.scd.mafd=0.922
+lavfi.scd.score=0.922
+--
+lavfi.scd.mafd=0.867
+lavfi.scd.score=0.055
+--
+lavfi.scd.mafd=0.935
+lavfi.scd.score=0.068
+--
+lavfi.scd.mafd=0.930
+lavfi.scd.score=0.005
+--
+lavfi.scd.mafd=0.927
+lavfi.scd.score=0.003
+--
+lavfi.scd.mafd=0.861
+lavfi.scd.score=0.066
+--
+lavfi.scd.mafd=0.913
+lavfi.scd.score=0.052
+--
+lavfi.scd.mafd=0.909
+lavfi.scd.score=0.005
+--
+lavfi.scd.mafd=0.902
+lavfi.scd.score=0.007
+--
+lavfi.scd.mafd=0.855
+lavfi.scd.score=0.046
+--
+lavfi.scd.mafd=0.905
+lavfi.scd.score=0.050
+--
+lavfi.scd.mafd=0.900
+lavfi.scd.score=0.006
+--
+lavfi.scd.mafd=0.882
+lavfi.scd.score=0.018
+
+=== scdet 在 cuts8 上 t=0 时 2..14 秒的 mafd/score ===
+frame:60   pts:30720   pts_time:2	lavfi.scd.mafd=0.000	lavfi.scd.score=0.000
+frame:120  pts:61440   pts_time:4	lavfi.scd.mafd=15.625	lavfi.scd.score=15.625
+frame:180  pts:92160   pts_time:6	lavfi.scd.mafd=66.016	lavfi.scd.score=66.016
+frame:240  pts:122880  pts_time:8	lavfi.scd.mafd=15.625	lavfi.scd.score=15.625
+frame:300  pts:153600  pts_time:10	lavfi.scd.mafd=25.000	lavfi.scd.score=25.000
+frame:360  pts:184320  pts_time:12	lavfi.scd.mafd=50.391	lavfi.scd.score=50.391
+frame:420  pts:215040  pts_time:14	lavfi.scd.mafd=85.547	lavfi.scd.score=85.547
+=== DONE ===
