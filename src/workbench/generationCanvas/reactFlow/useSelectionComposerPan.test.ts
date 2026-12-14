@@ -1,9 +1,10 @@
 import React from 'react'
 import { getViewportForBounds, type Viewport } from '@xyflow/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } from '../components/canvasNodeLevelOfDetail'
 import { fitPaddingFromRatio } from '../model/canvasFitBounds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { editingView, fitEditingBounds, selectedEditor } from './selectionComposerViewport'
+import { editingBoundsFitInView, editingView, fitEditingBounds, selectedEditor } from './selectionComposerViewport'
 import { useCanvasEditingFit, useSelectionComposerPan } from './useSelectionComposerPan'
 
 const { flowMock, viewportMockState } = vi.hoisted(() => ({
@@ -223,23 +224,29 @@ it('fits a single selected image and its composer above the bottom dock on manua
   expect(bottom).toBeLessThanOrEqual(view.top + view.height)
 })
 
-it('keeps the full multi-node bounds and the selected composer in the editing view on manual fit', () => {
-  const selected = { ...imageNode, position: { x: 1810, y: 2340 } }
-  const { fitView, host } = setupFit([...largeNodes, selected], [selected.id])
+it('fits a readable multi-node cluster and its selected composer above the bottom dock on manual fit', () => {
+  const bounds = { x: 80, y: 80, width: 900, height: 400 }
+  vi.spyOn(flowMock, 'getNodesBounds').mockReturnValue(bounds)
+  const first = { ...imageNode, id: 'top-left', position: { x: 80, y: 80 } }
+  const selected = { ...imageNode, position: { x: 640, y: 140 } }
+  const { fitView, host } = setupFit([first, selected], [selected.id])
+  const overview = getViewportForBounds(bounds, stage.width, stage.height, 0.2, 3, fitPaddingFromRatio(0.12))
+  expect(overview.zoom).toBeGreaterThanOrEqual(LIGHTWEIGHT_NODE_ZOOM_THRESHOLD)
   fitView(false, false)
 
   const view = editingView(host)
   const editor = selectedEditor(host, selected, flowMock.getViewport().zoom)!
   expect(editor).not.toBeNull()
-  expect(fitEditingBounds).toHaveBeenCalledExactlyOnceWith(largeBounds, view, editor)
+  expect(fitEditingBounds).toHaveBeenCalledExactlyOnceWith(bounds, view, editor)
   const { x, y, zoom } = flowMock.setViewport.mock.calls[0]![0] as Viewport
   expect(zoom).toBeGreaterThan(0)
   const right = view.left + view.width
   const bottom = view.top + view.height
-  expect(x + largeBounds.x * zoom).toBeGreaterThanOrEqual(view.left)
-  expect(x + (largeBounds.x + largeBounds.width) * zoom).toBeLessThanOrEqual(right)
-  expect(y + largeBounds.y * zoom).toBeGreaterThanOrEqual(view.top)
-  expect(y + (largeBounds.y + largeBounds.height) * zoom).toBeLessThanOrEqual(bottom)
+  expect(bottom).toBeLessThanOrEqual(dockTop)
+  expect(x + bounds.x * zoom).toBeGreaterThanOrEqual(view.left)
+  expect(x + (bounds.x + bounds.width) * zoom).toBeLessThanOrEqual(right)
+  expect(y + bounds.y * zoom).toBeGreaterThanOrEqual(view.top)
+  expect(y + (bounds.y + bounds.height) * zoom).toBeLessThanOrEqual(bottom)
   const centerX = x + (selected.position.x + selected.size.width / 2) * zoom
   const composerTop = y + (selected.position.y + selected.size.height + editor.composer.gap) * zoom
   expect(centerX - editor.composer.width / 2).toBeGreaterThanOrEqual(view.left)
@@ -248,22 +255,25 @@ it('keeps the full multi-node bounds and the selected composer in the editing vi
   expect(composerTop + editor.composer.height).toBeLessThanOrEqual(bottom)
 })
 
-it('keeps the full-stage 0.12 overview when the top-left editor cannot fit beside the agent panel', () => {
+it('keeps the zoomed-out 0.12 overview even when the top-left editor fits with the Agent panel collapsed', () => {
   const bounds = { x: 80, y: 80, width: 3744, height: 3340 }
   vi.spyOn(flowMock, 'getNodesBounds').mockReturnValue(bounds)
+  vi.spyOn(flowMock, 'getViewport').mockReturnValue({ x: 0, y: 0, zoom: 1 })
   const selected = { ...imageNode, position: { x: 80, y: 80 } }
   const opposite = { ...imageNode, id: 'bottom-right', position: { x: 3484, y: 3080 } }
-  const { fitView, host } = setupFit([selected, opposite], [selected.id], 920)
+  const { fitView, host } = setupFit([selected, opposite], [selected.id])
   const view = editingView(host)
-  expect(Math.abs(view.width - 900)).toBeLessThanOrEqual(50)
-  expect(selectedEditor(host, selected, flowMock.getViewport().zoom)).not.toBeNull()
+  expect(view).toEqual({ left: 0, top: 0, width: stage.width, height: dockTop })
+  const editor = selectedEditor(host, selected, flowMock.getViewport().zoom)
+  expect(editor).not.toBeNull()
+  expect(editingBoundsFitInView(bounds, view, editor)).toBe(true)
+  const overview = getViewportForBounds(bounds, stage.width, stage.height, 0.2, 3, fitPaddingFromRatio(0.12))
+  expect(overview.zoom).toBeLessThan(LIGHTWEIGHT_NODE_ZOOM_THRESHOLD)
 
   fitView(false, false)
 
   expect(fitEditingBounds).not.toHaveBeenCalled()
-  const overview = getViewportForBounds(bounds, stage.width, stage.height, 0.2, 3, fitPaddingFromRatio(0.12))
   expect(flowMock.setViewport).toHaveBeenCalledExactlyOnceWith(overview, { duration: 0 })
-  expect(overview.x + (bounds.x + bounds.width) * overview.zoom).toBeLessThanOrEqual(stage.right)
 })
 
 it('suppresses auto-pan while a marquee selection box is mounted or pane pointer is held down', () => {

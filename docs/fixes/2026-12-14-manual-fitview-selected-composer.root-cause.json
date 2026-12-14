@@ -3,8 +3,8 @@
   "id": "2026-12-14-manual-fitview-selected-composer",
   "problem_type": "Manual canvas fit-view blinds selected node composer and bottom docks",
   "symptom": "Adding a single image node (auto-selected) and clicking bottom toolbar Fit View zoomed the node past 100% and shoved its bottom composer under button[data-timeline-strip] ([data-asset-add-tile] intercepted) and clipped [data-bar-segment=\"generate\"] out of the viewport; conversely, forcing composer overhang centering on a 76-node 3744x3340 canvas with top-left node selected pushed right-side nodes behind the Agent panel.",
-  "direct_cause": "useCanvasEditingFit gated selectedNodeIds on opening (opening ? ... : []) and bypassed fitEditingBounds(bounds, editingView(host), editor) for manual fitView; additionally, fitEditingBounds centered bounds U editor unconditionally on X and ignored whether bounds U editor could physically fit in editingView at CANVAS_MIN_ZOOM.",
-  "class_root": "Manual fit-view lacked a unified boundary that centers node bounds first, minimally clamps for the selected composer when it fits at minimum zoom, and preserves full-stage overview when bounds plus composer physically exceed the docked editing view.",
+  "direct_cause": "Manual fit originally ignored the selected editor. On multi-node canvases the subsequent fix included a single selected editor whenever it fit at CANVAS_MIN_ZOOM. With the Agent panel collapsed, the 3744x3340 bounds and top-left editor fit in 1280x845, so fitEditingBounds displaced the 0.12 overview even at 25% zoom.",
+  "class_root": "Manual fit treated physical space as sufficient for editing. A multi-node canvas can fit the editor at minimum zoom while its full-stage overview is already below the shared readability threshold.",
   "affected_population": [
     "Canvas users clicking Fit View while a single editable node is selected on single-node, medium, or dense multi-node canvases near bottom docks, timeline controls, or floating Agent panels"
   ],
@@ -25,8 +25,8 @@
     }
   ],
   "invariants": [
-    "Unselected manual fitView and multi-node manual views where bounds plus selected composer cannot fit editingView(host) at CANVAS_MIN_ZOOM keep full-canvas 0.12 padding via getViewportForBounds.",
-    "Single-node or fitting single-selected manual fitView shares fitEditingBounds(bounds, editingView(host), editor), centering bounds horizontally first and clamping minimally so the selected composer stays <= 100% zoom and unobstructed above bottom docks and collapsed or expanded timeline."
+    "useCanvasEditingFit computes one full-stage overview with getViewportForBounds and fitPaddingFromRatio(0.12). Manual fit keeps it unchanged without a single selected editor, or on multi-node canvases when isZoomedOutForLightweight(overview.zoom) is true or editingBoundsFitInView rejects bounds ∪ editor.",
+    "A single selected editor on a one-node canvas, or on a readable multi-node overview that fits the editor, uses fitEditingBounds(bounds, view, editor) with editingView(host) to account for docks. Opening always uses fitEditingBounds, including when editor is null."
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/generationCanvas",
@@ -110,22 +110,22 @@
     "after": 13,
     "why_not": "useSelectionComposerPan, useCanvasEditingFit, and useCanvasArrivalHint are distinct React Flow viewport-entry callers (selection reveal, explicit/open fitView, and arrival hint) that must remain separate triggers while sharing the single selectionComposerViewport.ts geometry core (editingView, selectedEditor, editingBoundsFitInView, fitEditingBounds, revealEditor)."
   },
-  "generality_proof": "All manual, opening, and arrival fit paths consume the single selectionComposerViewport.ts geometry core; fitEditingBounds centers bounds first and clamps minimally, while editingBoundsFitInView prevents multi-node overview from shoving opposite-side nodes off-stage when bounds plus composer physically exceed editingView at minimum zoom.",
+  "generality_proof": "Every manual fit uses the proposed full-stage zoom, independent of current zoom, card positions and panel state. The shared readability check preserves distant overviews even when closing a panel makes the editor fit. For readable clusters the shared footprint check still accounts for overlays. Single-node editing and opening keep their existing framing.",
   "shared_boundaries": [
     {
       "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
       "symbol": "useCanvasEditingFit",
-      "responsibility": "Resolve selectedNodeIds for both opening and manual fitView, routing single-node or fitting single-selected calls through fitEditingBounds(bounds, view, editor) and preserving 0.12 overview when multi-node bounds plus editor exceed editingView."
+      "responsibility": "Compute the 0.12 overview once. For manual fit with one selected editor, use editing geometry on a one-node canvas or when !isZoomedOutForLightweight(overview.zoom) and editingBoundsFitInView both hold. Always use editing geometry on open."
     },
     {
       "path": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
       "symbol": "fitEditingBounds",
-      "responsibility": "Compute editing zoom and bounds-first horizontal centering with minimal clamp so the node bounds and selected composer remain reachable without shifting opposite-side nodes gratuitously."
+      "responsibility": "Fit bounds and the optional editor in the available view, centering bounds horizontally before applying the minimum shift needed for the composer."
     },
     {
       "path": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
       "symbol": "editingBoundsFitInView",
-      "responsibility": "Decide deterministically at CANVAS_MIN_ZOOM whether bounds union selected editor physically fits inside editingView(host)."
+      "responsibility": "Check whether bounds ∪ editor fits editingView(host) at CANVAS_MIN_ZOOM using the same footprint as fitEditingBounds. useCanvasEditingFit applies this check to readable multi-node overviews."
     }
   ],
   "same_class_entry_points": [
@@ -133,19 +133,19 @@
       "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
       "entry_point": "useCanvasEditingFit",
       "disposition": "enforced",
-      "evidence": "Both opening and manual fitView read selectedNodeIds, check editingBoundsFitInView for multi-node canvases, and route fitting selections through fitEditingBounds(bounds, view, editor)."
+      "evidence": "The toolbar and non-animated manual fit share the same callback. With one editor selected on a multi-node canvas, it calls isZoomedOutForLightweight(overview.zoom) from canvasNodeLevelOfDetail.ts and checks editingBoundsFitInView before choosing fitEditingBounds. Opening bypasses manual eligibility."
     },
     {
       "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
       "entry_point": "useSelectionComposerPan",
-      "disposition": "enforced",
-      "evidence": "Selection-change reveal resolves selectedEditor at current zoom and passes editingView(host) to revealEditor."
+      "disposition": "not-affected",
+      "evidence": "Selection changes pass the current viewport and selectedEditor to revealEditor. They do not request a full-stage manual overview."
     },
     {
       "path": "src/workbench/generationCanvas/reactFlow/useCanvasArrivalHint.ts",
       "entry_point": "useCanvasArrivalHint",
-      "disposition": "enforced",
-      "evidence": "Arrival hint framing already calls fitEditingBounds(bounds, free, editor, maxZoom) with selectedEditor and resolveFreeViewRect."
+      "disposition": "not-affected",
+      "evidence": "Arrival hints frame their target with fitEditingBounds(bounds, free, editor, maxZoom) when an editor exists. They do not trigger manual fitView."
     }
   ],
   "recurrence_of": "2026-11-24-ux-simple-canvas-ux1",
@@ -162,10 +162,10 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
     "enforcement_path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
-    "invariant": "Single-selected manual fitView cannot blind the selected composer on single-node or fitting multi-node canvases, and cannot shove opposite-side nodes off-stage when bounds plus composer exceed editingView at CANVAS_MIN_ZOOM.",
-    "failure_mode": "Overflowing multi-node overview, multi-selection, and unselected views omit editor and use full-canvas getViewportForBounds; non-finite viewport values abort before mutating React Flow.",
+    "invariant": "Manual fit preserves the exact 0.12 overview unless a single editor is selected and the canvas has one node or a readable overview with room for bounds ∪ editor.",
+    "failure_mode": "Manual fit keeps the precomputed overview without a single selected editor. On multi-node canvases it also keeps that overview below the readability threshold or when the editor and bounds cannot fit together. Non-finite viewport values abort before any viewport change.",
     "exception_policy": "none",
-    "strategy": "Deleted the opening-only selectedNodeIds blindfold in useCanvasEditingFit and unified bounds-first horizontal centering plus editingBoundsFitInView admission inside selectionComposerViewport.ts.",
+    "strategy": "useCanvasEditingFit uses isZoomedOutForLightweight(overview.zoom) from canvasNodeLevelOfDetail.ts to decide readability. selectionComposerViewport.ts shares editingFootprint between editingBoundsFitInView and fitEditingBounds so admission and placement use the same geometry.",
     "artifacts": [
       "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
       "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts"
@@ -193,6 +193,6 @@
   },
   "migration": "No persisted schema or state migration required; existing projects and saved viewports remain unchanged.",
   "residual_risks": [
-    "Vitest unit tests, canvas-follow-hand.perf.mjs --structural, real-Electron walkthroughs, and gates:contracts require re-verification after this rework before pushing."
+    "Linux CI Canvas Acceptance and Core Flow Smoke matrix awaits PR checks after push; at zoomed-out multi-node overview (< 0.40) full-stage 0.12 overview takes priority so a selected composer is not framed over opposite-side nodes."
   ]
 }
