@@ -2,7 +2,8 @@
 //
 // 金样（apimartRequestBytes.golden.json）是在改前的代码（origin/main 1b895fb45）上录的：内置 APIMart 每个档案 × 每个方式 × 5 种参考摆放
 // （列表 2 张 / 旧首尾帧键 / 两条参考边 / 首帧边 + 尾帧边 / 一条参考边 + 列表 1 张），渲染层发出的请求整份 JSON 取 sha256。
-// 改坏法：把通用臂的首帧顺序漏到档案臂（resolveReferencesWithFrames 不按臂门住）→ 首尾帧那几格的哈希变，红。
+// 改坏法：档案节点被认成通用臂（通用首帧顺序与旧单格键抬升漏进档案节点）→ 哈希变，红；档案臂首尾帧对调 → 红。
+// 只把 pickGenericFrames 的门放宽到档案臂、档案臂的格照旧优先，是线上等价的（档案臂先问落格推导、请求层再按上传图回退），金样不变是对的。
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'

@@ -19,7 +19,7 @@
 
 「参考图落在哪一格」的唯一主人是 `resolveReferencePlacement`，但它只在 `archetypeForNode(target)` 有结果时才工作。「没档案」不是投影的一种结果，而是投影外的空白。每个写口遇到空白都得自己想办法：先放一边的列表（`withUnplacedArrayReferences`）、@ 自己写列表、连线跳过「已满」、视图层补「未用到」淡显（`NodeParameterControls.tsx` 提前返回那段）。这些特例各自让局部测试变绿，但读的一方（参考行、@ 编号、「+」能放哪几类、拖入接不接）仍然只认档案。新增一个入口、或像 #1653 那样让「没选模型」成为新装的默认状态，就会再冒一次。
 
-另外三处各自解析档案（`model/nodeAssetDrop.ts:64` 的 `archetypeOfNode`、`runner/referenceSlots.ts` 的 `archetypeForNode`、`NodeParameterControls.tsx:157` 的 `resolveArchetypeForOption`）。同一节点在三处可能得到不同的「有没有档案」。
+另外三处各自解析档案（`model/nodeAssetDrop.ts:64` 的 `archetypeOfNode`、`runner/referenceSlots.ts` 的 `archetypeForNode`、`NodeParameterControls.tsx:157` 的 `resolveArchetypeForOption`）。同一节点在三处可能得到不同的「有没有档案」。第三处按底栏选中的目录项解析：供应商没连上、目录还在加载时目录项是空的，参考行认成「没档案」而落格认成「有档案」，列表里的图既不显示也不算未用到（`nodes/referenceRowArmOwner.test.tsx` 在改前代码上实测：参考行整个不挂出来）。
 
 **三条体验铁律**：落在 ⑫ 点了=以为的。点「放上画布」，创作者以为条目带的图会在新节点上，实际 0 张。最小证据：`library-layout.walk.mjs` 新断言第 2 步，参考行 img 恰好 4 张，src 顺序等于节点上那一份 `meta.referenceImageUrls`。⑩ 也适用：通用臂「显示的首帧 = 发出去的首帧」，证据是 `runner/genericFrames.parity.test.ts` 12 格对拍。⑪ 不适用，本次不加模型参数入口。
 
@@ -41,7 +41,7 @@
 
 这一整块：节点参考区的投影：一份有序参考列表按「当前摆法」算出在用 / 未用到 / 先放一边，参考行、@ 编号、「+」、拖入、发送都问它。
 归谁：我们唯一的主人 `src/workbench/generationCanvas/runner/referenceSlots.ts:154`（`resolveReferencePlacement`），摆法由 `src/workbench/generationCanvas/runner/nodeReferenceLayout.ts:40`（`nodeReferenceArm`，档案 / 通用 / 只认声明槽三选一）给出；写口唯一 `src/workbench/generationCanvas/nodes/nodeAssetWrite.ts:34`（`addAssetUrlToNode`）。领域逻辑（按模型档案和方式摆参考图），`docs/engineering/self-written.json` 的分镜 / 画布领域，无现成库可接。
-我们哪里绕开了它：main 上 `runner/referenceSlots.ts:153` 没档案早退返回空；`nodes/controls/nodeAssetSlotValues.ts:58-66` 没档案不问投影；`nodes/promptReferenceImages.ts:21-27` 无模型走 `withUnplacedArrayReferences`（`controls/archetypeMeta.ts:473-483`）自写列表；`nodes/useNodeMentionSource.ts:100-106` 无档案自写列表；`nodes/completeNodeConnection.ts:70-71` 无档案跳过「已满」；`model/nodeAssetDrop.ts:64` 与 `NodeParameterControls.tsx:157` 各自解析档案；`runner/generationReferenceResolver.ts` 通用兜底的首帧顺序与显示侧不是同一个判据。
+我们哪里绕开了它（本 PR 全部收回）：main 上 `runner/referenceSlots.ts:153` 没档案早退返回空；`nodes/controls/nodeAssetSlotValues.ts:58-66` 没档案不问投影；`nodes/promptReferenceImages.ts:21-27` 无模型走 `withUnplacedArrayReferences`（`controls/archetypeMeta.ts:473-483`）自写列表；`nodes/useNodeMentionSource.ts:100-106` 无档案自写列表；`nodes/completeNodeConnection.ts:70-71` 无档案跳过「已满」；`model/nodeAssetDrop.ts:64` 与 `NodeParameterControls.tsx:157` 各自解析档案（改后参考行的槽、写口上下文、容量都问 `nodeReferenceArm`；底栏方式格、参数、渠道收窄仍按目录项，因为参数要按目录层算好的型号名来源收窄，两边认同一个档案时是同一个方式）；`runner/generationReferenceResolver.ts` 通用兜底的首帧顺序与显示侧不是同一个判据。
 
 ### 6. 三条路对比表 + 推荐
 
@@ -63,4 +63,5 @@
 - `src/workbench/generationCanvas/runner/genericFrames.parity.test.ts`：通用臂 12 格「改前」列是在改前代码上用探针实测的；改后 0 格对不上。
 - `src/workbench/generationCanvas/runner/referenceSentWithinInUse.property.test.ts`：发出 ⊆ 在用，全档案 × 每个方式（原有），新增「未选模型」格。
 - `src/workbench/generationCanvas/runner/referenceArms.property.test.ts`：三臂 × 列表 ⊆ 在用 ∪ 未用到 ∪ 先放一边。
+- `src/workbench/generationCanvas/nodes/referenceRowArmOwner.test.tsx`：真挂生成框，目录里没有这一行时四张仍在格子里；没选模型时四张正常亮度、「+」在。
 - `tests/ux/library-layout.walk.mjs`：放上画布新断言第 1–4 步与「换上收参考图的模型仍 4 张」。
