@@ -13,16 +13,16 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
 import { countRecentFixes, decideEditTimeReminder, FIX_THRESHOLD, isWatchedSource, RULE_CHANGE_MESSAGE } from './edit-time-reminder.mjs'
-import { loadRegistries } from './build-capability-index.mjs'
+import { buildEditTimeIndex, readEditTimeIndexCache } from './edit-time-index.mjs'
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const HOOK = path.join(repo, 'scripts/claude-hooks/edit-time-reminder.sh')
-const registries = loadRegistries(repo)
+const index = buildEditTimeIndex(repo, { light: true })
 
 const env = (over = {}) => ({
   root: repo,
   exists: () => false,
-  registries: () => registries,
+  index,
   churn: () => ({ hot: false }),
   ...over,
 })
@@ -39,22 +39,17 @@ describe('哪些文件归它管', () => {
 })
 
 describe('(a) 新建文件', () => {
-  test('文件不存在 → 给能力清单并要一行「已查」', () => {
+  test('新建只给适用框架与验证；覆盖与编辑共用卡', () => {
     const result = decideEditTimeReminder(write('electron/agentLane/laneContextFit.ts'), env())
     assert.equal(result.kind, 'new-file')
-    assert.match(result.message, /已查：X、Y；没找到：Z/)
-    assert.match(result.message, /设计卡 ★3/)
     assert.match(result.message, /context-compaction/)
-    assert.ok(result.indexBytes <= 2500)
-  })
-
-  test('文件已存在且走 Write → 不当新建；首次 Edit 已有受控文件 → 吐已有主人与现成库速查', () => {
-    assert.equal(decideEditTimeReminder(write('electron/agentLane/laneHost.mts'), env({ exists: () => true })), null)
-    const onEdit = decideEditTimeReminder(write('electron/agentLane/laneSkillCatalog.mts', 'Edit'), env({ exists: () => true }))
-    assert.equal(onEdit.kind, 'existing-file')
-    assert.match(onEdit.message, /【已有主人与现成库 · 首次编辑已有文件】/)
-    assert.match(onEdit.message, /通用能力现成库/)
-    assert.ok(onEdit.indexBytes <= 1800)
+    assert.doesNotMatch(result.message, /【旧案】|laneContextFit\.test/)
+    const file = 'electron/agentLane/laneHost.mts'
+    const existing = env({ exists: () => true })
+    const overwrite = decideEditTimeReminder(write(file), existing)
+    assert.equal(overwrite.kind, 'existing-file')
+    assert.ok(overwrite.message)
+    assert.equal(overwrite.message, decideEditTimeReminder(write(file, 'Edit'), existing).message)
   })
 
   test('不归它管的路径、别的工具、路径在仓库外 → 不提醒', () => {
@@ -68,14 +63,14 @@ describe('(a) 新建文件', () => {
 describe('(b) 同一文件反复修', () => {
   const hotEntry = (fixes) => ({ path: 'x', hot: true, file: { fixes, reverts: 0 }, reasons: [`文件近 14 天已有 ${fixes} 个 fix，这一刀是第 ${fixes + 1} 个`] })
   test(`churn 命中 → 提醒方向检查（类根因复盘）并同附精简能力速查（总字节 ≤ 2560）；未命中不误报；阈值 = 已有 ${FIX_THRESHOLD} 个 fix`, () => {
-    const file = 'electron/agentLane/laneHost.mts'
+    const file = 'electron/shared/agentCapabilities/availableModelsSchema.ts'
     const hit = decideEditTimeReminder(write(file, 'Edit'), env({ exists: () => true, churn: () => hotEntry(FIX_THRESHOLD) }))
     assert.equal(hit.kind, 'repeat-fix')
     assert.match(hit.message, /方向检查/)
     assert.match(hit.message, /类根因复盘/)
     assert.match(hit.message, new RegExp(`第 ${FIX_THRESHOLD + 1} 个`))
-    assert.match(hit.message, /【已有主人与现成库 · 热点文件同附】/)
-    assert.match(hit.message, /通用能力现成库|依赖框架已经提供|直接关联本文件的唯一主人/)
+    assert.match(hit.message, /Direction-Check:/)
+    assert.match(hit.message, /【必跑】/)
     assert.ok(Buffer.byteLength(hit.message, 'utf8') <= 2560, `合并提醒字节超限：${Buffer.byteLength(hit.message, 'utf8')}`)
     const nonHot = decideEditTimeReminder(write(file, 'Edit'), env({ exists: () => true, churn: () => ({ hot: false }) }))
     assert.equal(nonHot?.kind, 'existing-file')
@@ -133,41 +128,83 @@ describe('(c) 改规则正文', () => {
   })
 })
 
-describe('真跑 hook：输出必须是官方规定的形状', () => {
-  const run = (payload, sessionId) => spawnSync('bash', [HOOK], {
-    input: Buffer.from(typeof payload === 'string' ? payload : JSON.stringify({ session_id: sessionId, cwd: repo, ...payload }), 'utf8'),
-    env: { ...process.env, CLAUDE_PROJECT_DIR: repo },
-    encoding: 'utf8',
+test('隔离仓库逐次验真实 JSON、预算、去重、热点与只读查询', () => {
+  const dir = makeTempDir('edit-hook')
+  const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'pipe' })
+  git('init', '-q')
+  const put = (file, value) => {
+    const abs = path.join(dir, file)
+    fs.mkdirSync(path.dirname(abs), { recursive: true })
+    fs.writeFileSync(abs, typeof value === 'string' ? value : JSON.stringify(value))
+  }
+  const target = 'src/owner.ts'
+  const native = 'electron/assets/nativeFileBridge.ts'
+  const leaf = 'electron/catalog/doubaoTtsCodec.ts'
+  const session = 'hook-' + process.pid + '-' + Date.now()
+  const opts = { cwd: dir, env: { ...process.env, TMPDIR: dir, CLAUDE_PROJECT_DIR: dir }, encoding: 'utf8' }
+  const run = (file, tool = 'Edit', id) => {
+    const input = file ? JSON.stringify({ session_id: id, cwd: dir, tool_name: tool, tool_input: { file_path: file } }) : '{broken'
+    const result = spawnSync('bash', [HOOK], { ...opts, input })
+    assert.equal(result.status, 0, result.stderr)
+    assert.ok(Buffer.byteLength(result.stdout) <= 2560)
+    if (!result.stdout) return ''
+    const parsed = JSON.parse(result.stdout)
+    const message = parsed.hookSpecificOutput.additionalContext
+    assert.deepEqual(parsed, { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: message } })
+    assert.ok(Buffer.byteLength(message) <= 2560)
+    assert.ok((message.match(/^\d{4}-\d\d-\d\d-/gm) ?? []).length <= 3)
+    return message
+  }
+  const entry = 'scripts/edit-time-reminder.mjs'
+  put(entry, fs.readFileSync(path.join(repo, entry), 'utf8'))
+  for (const name of ['edit-time-index', 'edit-time-context-card', 'fix-churn']) {
+    fs.symlinkSync(path.join(repo, 'scripts', name + '.mjs'), path.join(dir, 'scripts', name + '.mjs'))
+  }
+  for (const name of [native, leaf, native.replace('.ts', '.test.ts')]) put(name, fs.readFileSync(path.join(repo, name), 'utf8'))
+  put('electron/catalog/other.ts', 'export function unrelated() {}')
+  put('src/boundary.class.test.ts', '')
+  put('src/reader.ts', 'import { fact } from "./owner"; fact()')
+  put('docs/ARCHITECTURE-NOW.md', '| src/ | 画布 | local | src/owner.ts | src/boundary.class.test.ts |')
+  for (let i = 1; i <= 6; i++) put('docs/fixes/2026-10-0' + i + '-drift.root-cause.json', {
+    scope_paths: [target], shared_boundaries: [{ path: target, symbol: 'fact' }],
+    problem_type: '重复'.repeat(500), class_root: '一处判断重复维护'.repeat(500), regression_tests: ['src/boundary.class.test.ts'],
   })
-  const session = `test-${process.pid}-${Date.now()}`
-
-  test('新建文件 → stdout 是 hookSpecificOutput.additionalContext，退出 0；同一会话第二次不重复', () => {
-    const payload = write('electron/agentLane/laneContextFitProbe.ts')
-    const first = run(payload, session)
-    assert.equal(first.status, 0)
-    const parsed = JSON.parse(first.stdout)
-    assert.equal(parsed.hookSpecificOutput.hookEventName, 'PreToolUse')
-    assert.match(parsed.hookSpecificOutput.additionalContext, /【已有能力 · 新建文件前】/)
-    assert.match(parsed.hookSpecificOutput.additionalContext, /context-compaction/)
-    const second = run(payload, session)
-    assert.equal(second.status, 0)
-    assert.equal(second.stdout, '')
-  })
-
-  test('改 CLAUDE.md → 同样的形状，同一会话只提醒一次', () => {
-    const payload = write('CLAUDE.md', 'Edit')
-    const first = run(payload, `${session}-rule`)
-    assert.equal(first.status, 0)
-    assert.equal(JSON.parse(first.stdout).hookSpecificOutput.additionalContext, RULE_CHANGE_MESSAGE)
-    assert.equal(run(payload, `${session}-rule`).stdout, '')
-  })
-
-  test('不相干的写入、坏载荷 → 静默放行（退出 0、什么也不吐）', () => {
-    const unrelated = run(write('docs/plan/probe.md'), `${session}-b`)
-    assert.equal(unrelated.status, 0)
-    assert.equal(unrelated.stdout, '')
-    const broken = run('{not json', `${session}-c`)
-    assert.equal(broken.status, 0)
-    assert.equal(broken.stdout, '')
-  })
+  for (let i = 0; i < 3; i++) {
+    put(target, 'export function fact() { return ' + i + ' }')
+    git('add', '-A')
+    git('-c', 'user.name=probe', '-c', 'user.email=test@example.org', 'commit', '-qm', 'fix: probe ' + i)
+  }
+  const warm = () => execFileSync(process.execPath, [path.join(repo, 'scripts/edit-time-index.mjs'), '--build', '--root', dir], opts)
+  warm()
+  assert.ok(readEditTimeIndexCache(dir)?.readers)
+  const cli = (...args) => execFileSync(process.execPath, [entry, ...args], opts)
+  const result = JSON.parse(cli('--file', target, '--json'))
+  assert.ok(result.cacheReady)
+  assert.equal(cli('--file=' + target), result.message)
+  assert.equal(fs.existsSync(path.join(dir, '.claude/reuse-reminders.log')), false)
+  assert.equal(fs.readdirSync(dir).some(n => n.startsWith('nomi-edit-reminders-')), false)
+  assert.equal(run(target, 'Write', session), result.message)
+  assert.equal(run(target, 'Edit', session), '')
+  assert.equal(run(target, 'Edit', session + '2'), result.message)
+  for (const text of ['方向检查', 'Direction-Check:', 'src/owner.ts#fact', 'src/reader.ts', 'src/boundary.class.test.ts']) {
+    assert.ok(result.message.includes(text), result.message)
+  }
+  assert.equal(run(leaf), '')
+  assert.equal(run(native), '【必跑】\nelectron/assets/nativeFileBridge.test.ts')
+  const fresh = run('src/new.ts', 'Write')
+  assert.match(fresh, /src\/boundary.class.test.ts/)
+  assert.doesNotMatch(fresh, /旧案|new\.test|#fact/)
+  run('src/' + '超长路径'.repeat(1200) + '.ts', 'Write')
+  assert.equal(run('CLAUDE.md', 'Edit', session), RULE_CHANGE_MESSAGE)
+  assert.equal(run('CLAUDE.md', 'Edit', session), '')
+  assert.equal(run('docs/file.md'), '')
+  assert.equal(run(null), '')
+  put('docs/engineering/concept-owners/_meta.json', '{broken')
+  put('docs/fixes/bad.root-cause.json', '{broken')
+  assert.equal(readEditTimeIndexCache(dir), null)
+  assert.equal(run(leaf, 'Write', session), '')
+  put(leaf.replace('.ts', '.test.ts'), '')
+  assert.match(run(leaf, 'Edit', session), /doubaoTtsCodec.test.ts/)
+  warm()
+  assert.match(run(target), /src\/boundary.class.test.ts/)
 })
