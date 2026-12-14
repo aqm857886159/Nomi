@@ -1,0 +1,176 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-pi-spend-click-stability",
+  "problem_type": "同一按钮的点击意图或 DOM 身份随异步渲染改变",
+  "symptom": "CI 中 agent-spend-stop-midway 和 agent-spend-generate-remaining 偶发无法完成发送或节点生成。",
+  "direct_cause": "Agent 发送依赖原生表单提交，与停止共用走查定位。节点约价返回时会替换生成按钮的祖先或按钮本身，生成、连接和充值还共用布局标记。",
+  "class_root": "组件把动作绑定到可变的表单默认行为、布局位置和报价分支。原有静态渲染断言只检查各帧，无法发现按下和释放之间目标已更换。",
+  "affected_population": [
+    "在项目助手中发送指令、运行中追加消息或停止的创作者",
+    "在画布节点内等待估价返回并点击生成的创作者"
+  ],
+  "scope_paths": [
+    "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+    "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx"
+  ],
+  "entry_points": [
+    "项目助手输入框的发送、停止和回车",
+    "节点底栏生成按钮及独立的单位菜单、充值入口"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "点击意图、报价状态与组件树的对应关系由 Nomi 的两个组件和走查约定决定，不涉及外部服务或版本变更。",
+  "invariants": [
+    "有草稿时一次点击发送一次，运行中空框只停止。回车沿用编辑器的提交判断。",
+    "圆形生成按钮在估价、单位菜单、提示和忙态变化期间保持同一 DOM 节点。只有生成动作带 data-composer-action=generate。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench",
+    "tests": [
+      "src/workbench/ai/v4/agentPanelV4Blocks.test.ts",
+      "src/workbench/generationCanvas/nodes/ComposerSendButton.test.tsx"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    { "kind": "write", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "AgentPanelV4Composer" },
+    { "kind": "write", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "onSubmit" },
+    { "kind": "write", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "onStop" },
+    { "kind": "write", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "onEmptyEnter" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "ComposerSendButton" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "onClick" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "onTopUp" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "onUnitChange" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "COMPOSER_INPUT_ATTRIBUTES" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "ComposerChip" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "AgentPanelV4ComposerProps" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "EMPTY_DRAFT" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "V4CommandRow" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "V4SkillPopover" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "V4PermissionPopover" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "V4ModelPopover" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "V4ModelRow" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "canSend" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx", "symbol": "stopping" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "sendPress" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "COMPOSER_SEND_FRAME" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "ComposerSendCostUnit" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "ComposerSendCostProp" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "ComposerSendLowBalanceProp" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "usesCostTooltip" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "hasUnitSwitcher" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "tooltipOpen" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "unitMenuOpen" },
+    { "kind": "read", "path": "src/devlab/designLab/v4/agentPanelV4LabKit.tsx", "symbol": "V4CommandRow" },
+    { "kind": "read", "path": "src/devlab/designLab/v4/agentPanelV4LabKit.tsx", "symbol": "V4ModelRow" },
+    { "kind": "read", "path": "src/devlab/designLab/v4/b2cFormFixtures.tsx", "symbol": "V4ModelPopover" },
+    { "kind": "read", "path": "src/devlab/designLab/v4/states/02-composer.tsx", "symbol": "AgentPanelV4Composer" },
+    { "kind": "read", "path": "src/devlab/designLab/v4/states/02-composer.tsx", "symbol": "V4ModelPopover" },
+    { "kind": "read", "path": "src/devlab/designLab/v4/states/02-composer.tsx", "symbol": "V4SkillPopover" },
+    { "kind": "read", "path": "src/devlab/designLab/v4/states/02-composer.tsx", "symbol": "V4PermissionPopover" },
+    { "kind": "read", "path": "src/devlab/designLab/v4/states/07-auto-mode.tsx", "symbol": "AgentPanelV4Composer" },
+    { "kind": "read", "path": "src/workbench/ai/ProjectAgentResidentShell.tsx", "symbol": "V4ModelPopover" },
+    { "kind": "read", "path": "src/workbench/ai/ProjectAgentResidentShell.tsx", "symbol": "V4SkillPopover" },
+    { "kind": "read", "path": "src/workbench/ai/ProjectAgentResidentShell.tsx", "symbol": "V4PermissionPopover" },
+    { "kind": "read", "path": "src/workbench/ai/resident/agentSlashMenu.ts", "symbol": "V4CommandRow" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4ModelPopover.tsx", "symbol": "V4ModelRow" },
+    { "kind": "read", "path": "src/workbench/ai/v4/agentPanelV4ModelRows.ts", "symbol": "V4ModelRow" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx", "symbol": "AgentPanelV4ComposerProps" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx", "symbol": "AgentPanelV4Composer" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx", "symbol": "ComposerSendButton" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx", "symbol": "COMPOSER_SEND_FRAME" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx", "symbol": "CostTriggerSpan" }
+  ],
+  "door_reduction": {
+    "before": 46,
+    "after": 47,
+    "why_not": "面板、底栏和设计实验室仍需共用原组件、类型与尺寸。发送、停止、空框确认、生成、切单位和充值各有独立语义。新增 CostTriggerSpan 只负责在同一个宿主上切换提示属性。"
+  },
+  "generality_proof": "所有面板都从同一处计算发送或停止。底栏在报价未知、有价、可切单位、忙态和原生说明之间只改变生成钮的内容、属性及相邻菜单，走查按动作定位。复查两条 CI 走查，预期因误点停止、充值或报价重挂导致的失败为零，复发即重开。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "symbol": "AgentPanelV4Composer",
+      "responsibility": "按 canSend 和 stopping 分派点击，保留编辑器的回车入口。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx",
+      "symbol": "ComposerSendButton",
+      "responsibility": "为所有生成按钮标明动作，圆钮通过内部 CostTriggerSpan 持续转发同一个 span ref，跨报价、单位菜单、提示和忙态保持同一原生 button 节点。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "tests/ux/agent-runtime-walk-support.mjs",
+      "entry_point": "sendThrough",
+      "disposition": "enforced",
+      "evidence": "创作、画布和剪辑面板填入文本后都只点 send 意图。"
+    },
+    {
+      "path": "tests/ux/_spendCardWalk.mjs",
+      "entry_point": "generateOnNode",
+      "disposition": "enforced",
+      "evidence": "限定当前节点底栏的真实生成动作，保留点击命中检查。"
+    },
+    {
+      "path": "tests/ux/audio-reference-connect.walk.mjs",
+      "entry_point": "readSendExplanation",
+      "disposition": "enforced",
+      "evidence": "生成钮的直接父元素在报价有效时提供触发标记，其他时候提供原生 title。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "entry_point": "ComposerFooterConnectButton",
+      "disposition": "not-affected",
+      "evidence": "连接模型由底栏单独渲染，不获得生成动作标记。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "草稿和报价的到达时序每次都可能变化，多个面板及节点共用这些按钮。",
+    "same_class_scan": [
+      "核对 AgentPanelV4Panel 的 submitAndFollow、confirmDisplayedSpend 与 PromptEditor 的 onKeyDownCapture。",
+      "核对 InlineParameterBar 的连接分支、ShotBusyStates 的禁用断言、nodeComposerB3LabKit 的就绪标记与 sendTooltip 的禁用说明。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx",
+    "invariant": "动作归按钮组件所有，报价展示不决定生成目标的身份。",
+    "failure_mode": "移除原生提交路径。未达发送条件时不调用提交，非生成操作没有生成标记，报价提示开关不能替换圆钮。",
+    "exception_policy": "none",
+    "strategy": "Agent 按钮和回车共用 canSend。圆钮共用一个转发 ref 的父元素和固定子位置，单位菜单独立，充值保留独立动作。",
+    "artifacts": [
+      "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/ai/v4/agentPanelV4Blocks.test.ts",
+    "src/workbench/generationCanvas/nodes/ComposerSendButton.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/ai/v4/agentPanelV4Blocks.test.ts",
+    "src/workbench/generationCanvas/nodes/ComposerSendButton.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx"
+    ],
+    "rationale": "删除表单提交及按约价、标题分别构造圆钮的路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "保留既有 React、Radix 和走查工具，变更仅涉及本地事件绑定、组件结构与定位。",
+    "exit_criteria": []
+  },
+  "migration": "无持久化数据变化。保留宿主参数、布局与读屏标记，两处走查同步使用动作标记。",
+  "residual_risks": [
+    "Slot #2/2 仅完成静态核对。回归测试、类型检查、合同检查和两条 Electron 走查待 Heavy Slot #1/1 执行，尚未验证真实点击时序。"
+  ]
+}
