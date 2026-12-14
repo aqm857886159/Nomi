@@ -21,7 +21,7 @@ import { useGenerationCanvasStore } from '../../../store/generationCanvasStore'
 import { migrateScene3DState } from '../migration/migrateScene3d'
 import { DIRECTOR_NODE_KIND, DIRECTOR_PROJECT_META_KEY, STAGING_AUTO_CAPTURE_META_KEY } from '../model/directorNodeMeta'
 import { buildStagingSceneAudited, type StagingSpec } from './stagingBuilder'
-import { modelText } from '../../../../common/modelText'
+import { modelText } from '../../../../ai/systemPrompt/modelText'
 
 export type StagingAutoCapture = { targetNodeId?: string }
 

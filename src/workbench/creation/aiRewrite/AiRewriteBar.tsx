@@ -19,7 +19,7 @@ import {
   toRewriteSkillRef,
 } from './rewritePrompt'
 import { REWRITE_SLOT_ATTRIBUTE, getRewriteSession, shouldAutoFocusRewriteInput, type RewriteRequirement } from './rewriteSession'
-import { modelText } from '../../common/modelText'
+import { modelText } from '../../ai/systemPrompt/modelText'
 
 /** 条的落脚处：文档里跟在这一段后面的那个块级空位（插件的装饰画出来的，每次事务后可能换一份 DOM，所以跟着事务重找）。 */
 function useRewriteSlot(editor: Editor | null, sessionId: number | null): HTMLElement | null {

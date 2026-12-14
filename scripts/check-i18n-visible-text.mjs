@@ -181,7 +181,7 @@ function collectExpressionLiterals(node, emit) {
 }
 
 /**
- * 「这句话的读者是模型」的**唯一**结构标记：祖先里有 `modelText\`…\``（src/workbench/common/modelText.ts）。
+ * 「这句话的读者是模型」的**唯一**结构标记：祖先里有 `modelText\`…\``（src/workbench/ai/systemPrompt/modelText.ts）。
  * 不按文件名、目录列例外——提示词住在哪个文件都行，标了才放行；创作者会读到的句子标它就是谎报，评审一眼可见。
  */
 function isInsideModelText(node) {

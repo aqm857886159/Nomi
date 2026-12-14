@@ -61,7 +61,7 @@ import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryb
 import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
 import { displayEditingPanelLayout, type EditingPanelLayoutPatch } from '../preview/editingPanelLayoutSlice'
-import { modelText } from '../common/modelText'
+import { modelText } from '../ai/systemPrompt/modelText'
 
 // 能力核 A 模式实时桥 · 渲染层处理器。
 // 主进程把外部 MCP 的画布读/写/付费确认转发到这里（只在该项目正打开时路由），处理后回结果。单一真相源：画布读写复用 store 现成动作（readDocumentSnapshot / applyExternalGraph），

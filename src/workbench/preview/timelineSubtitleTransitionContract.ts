@@ -1,5 +1,5 @@
 import type { TimelineState } from '../timeline/timelineTypes'
-import { modelText } from '../common/modelText'
+import { modelText } from '../ai/systemPrompt/modelText'
 
 /**
  * The timeline is the last hand-off before export. This small contract keeps

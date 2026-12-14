@@ -1,6 +1,6 @@
 import { directorPlanSchema, normalizeDirectorPlan, type DirectorPlan } from '../../../../../../../electron/shared/director/directorPlanSchema'
 import { PLANNER_ACTION_IDS } from '../actionLibrary'
-import { modelText } from '../../../../../common/modelText'
+import { modelText } from '../../../../../ai/systemPrompt/modelText'
 
 export type PlannerUsage = { inputTokens?: number; outputTokens?: number; totalTokens?: number; estimatedUsd?: number }
 export type PlannerResult =

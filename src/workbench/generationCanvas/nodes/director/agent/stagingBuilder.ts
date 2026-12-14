@@ -14,7 +14,7 @@ import {
   buildPlacedProps, buildSceneTemplateObjects, createLegacyCameraId, createLegacyObjectId, createLegacyState, legacyCameraLookAtRotation,
   type LegacySceneTemplate, type ScenePropPlacement,
 } from '../migration/legacySceneBuilders'
-import { modelText } from '../../../../common/modelText'
+import { modelText } from '../../../../ai/systemPrompt/modelText'
 import {
   CAMERA_ANGLE_AZIMUTH_DEG, CAMERA_HEIGHT_POSE, ENV_PRESET, LAYOUT_CAMERA_DEFAULT, SHOT_FRAMING, SHOT_SPACING_SCALE, STAGING_CHARACTER_SPACING,
   type StagingCameraAngle, type StagingCameraHeight, type StagingEnvironment, type StagingFacing, type StagingLayout, type StagingShot,

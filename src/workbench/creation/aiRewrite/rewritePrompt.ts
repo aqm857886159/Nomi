@@ -1,7 +1,7 @@
 import type { SkillListItemDto } from '../../api/skillApi'
 import { getCreationAiMode, modeAllowsWriteTools } from '../creationAiModes'
 import type { RewriteSkillRef } from './rewriteSession'
-import { modelText } from '../../common/modelText'
+import { modelText } from '../../ai/systemPrompt/modelText'
 
 /**
  * 「怎么改」的模型面文字：常用改法的一句话要求、写作 Skill 怎么挂、整条提示词怎么拼。

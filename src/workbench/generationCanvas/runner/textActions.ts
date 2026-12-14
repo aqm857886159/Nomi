@@ -11,7 +11,7 @@ import { resolveGenerationReferences } from './generationReferenceResolver'
 import { readTextProcessPreset, type TextProcessPreset } from './textProcessPresets'
 import { getTextBrain } from '../../api/promptLibraryApi'
 import { selectedModelKey, selectedVendor } from './catalogTaskResolve'
-import { modelText } from '../../common/modelText'
+import { modelText } from '../../ai/systemPrompt/modelText'
 export { docToPlainText, getTextGenMode, type TextGenMode } from './textGenerationDocument'
 
 export type GenerateTextOptions = CatalogTaskRunOptions

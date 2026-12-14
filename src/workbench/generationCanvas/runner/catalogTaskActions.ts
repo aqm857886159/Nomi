@@ -63,7 +63,7 @@ import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchety
 import { effectiveModeParams } from '../../../../electron/shared/modelArchetypes/modeParams'
 import { SAMPLE_FINAL_MODE_ID } from '../../../../electron/shared/videoCapabilities/sampleMode'
 import { isTerminalTaskStatus } from '../../../../electron/shared/taskStatus'
-import { modelText } from '../../common/modelText'
+import { modelText } from '../../ai/systemPrompt/modelText'
 
 // 重导出：实现已拆到 catalogTaskResolve（节点→vendor/model/kind 选择）与
 // catalogTaskResultParse（raw/asset/failure/provenance 解析），但 catalogTaskActions
