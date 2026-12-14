@@ -20,7 +20,6 @@ const {
   uninstallerFileName,
   walkAppOutDir,
 } = require('./installer-manifest.cjs')
-const afterPack = require('../after-pack-mac.cjs').default
 
 const temps = []
 afterEach(() => {
@@ -55,7 +54,7 @@ const PACKED_APP = {
     'locales\\zh-CN.pak',
     'resources\\app.asar',
     'resources\\app-update.yml',
-    'resources\\app.asar.unpacked\\node_modules\\@ffmpeg-installer\\win32-x64\\ffmpeg.exe',
+    'resources\\app.asar.unpacked\\node_modules\\ffmpeg-static\\ffmpeg.exe',
     'resources\\assets\\sound\\done.wav',
     'resources\\我的 资源\\说明 文件.txt',
     'resources\\price $5 $INSTDIR $(lang).txt',
@@ -262,6 +261,24 @@ describe('installer manifest generator (M1)', () => {
 })
 
 describe('afterPack wiring (M2)', () => {
+  // CommonJS loads the hook outside Vitest's module mocks. Run it unchanged with a local
+  // staging fixture so the manifest test never downloads a release or uses the developer cache.
+  function isolatedAfterPack() {
+    const dir = tempRoot('installer-hook-')
+    const hook = path.join(dir, 'after-pack-mac.cjs')
+    fs.copyFileSync(require.resolve('../after-pack-mac.cjs'), hook)
+    fs.symlinkSync(path.dirname(require.resolve('./installer-manifest.cjs')), path.join(dir, 'packaging'), 'junction')
+    fs.writeFileSync(path.join(dir, 'ensure-ffmpeg-binary.mjs'), `
+      import fs from 'node:fs/promises'
+      import path from 'node:path'
+      export async function stagePackagedFfmpegBinary(root, platform, arch) {
+        const exe = platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'
+        await fs.writeFile(path.join(root, 'ffmpeg-static', exe + '.LICENSE'), platform + '-' + arch)
+      }
+    `)
+    return require(hook).default
+  }
+
   const contextFor = (electronPlatformName, appOutDir, projectDir) => ({
     electronPlatformName,
     appOutDir,
@@ -277,10 +294,14 @@ describe('afterPack wiring (M2)', () => {
   it('a win32 pack writes <projectDir>/.tmp/installer-manifest/Nomi-x64.nsh and .json from the packed app', async () => {
     const projectDir = tempRoot('installer-manifest-project-')
     const appOutDir = buildTree(tempRoot('installer-manifest-unpacked-'), PACKED_APP)
+    const afterPack = isolatedAfterPack()
     await afterPack(contextFor('win32', appOutDir, projectDir))
     const target = manifestPaths(projectDir, 'Nomi', 'x64')
     expect(target.nsh).toBe(path.join(projectDir, '.tmp', 'installer-manifest', 'Nomi-x64.nsh'))
     const written = JSON.parse(fs.readFileSync(target.json, 'utf8'))
+    const license = 'resources\\app.asar.unpacked\\node_modules\\ffmpeg-static\\ffmpeg.exe.LICENSE'
+    expect(written.files).toContain(license)
+    expect(fs.readFileSync(abs(appOutDir, license), 'utf8')).toBe('win32-1')
     expect(written).toEqual(computeInstallerManifest({ ...BASE, appOutDir }))
     expect(crossCheck(written, fs.readFileSync(target.nsh, 'utf8'), appOutDir)).toEqual([])
   })
@@ -288,7 +309,10 @@ describe('afterPack wiring (M2)', () => {
   it('a linux pack writes no installer manifest', async () => {
     const projectDir = tempRoot('installer-manifest-project-linux-')
     const appOutDir = buildTree(tempRoot('installer-manifest-unpacked-linux-'), PACKED_APP)
+    const afterPack = isolatedAfterPack()
     await afterPack(contextFor('linux', appOutDir, projectDir))
+    const license = 'resources\\app.asar.unpacked\\node_modules\\ffmpeg-static\\ffmpeg.LICENSE'
+    expect(fs.readFileSync(abs(appOutDir, license), 'utf8')).toBe('linux-1')
     expect(fs.existsSync(path.join(projectDir, '.tmp'))).toBe(false)
   })
 })

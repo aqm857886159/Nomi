@@ -1,6 +1,12 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { PLATFORM_PACKAGES, targetPackageName } = require('./platform-binaries.cjs')
+/* eslint-disable @typescript-eslint/no-require-imports -- Share the installer's checks synchronously in this CommonJS audit. */
+const {
+  FFMPEG_STATIC_BINARIES, verifyFfmpegBinaryDigest, verifyFfmpegBinaryExecutable: inspectFfmpegBinaryCompliance,
+} = require('../ensure-ffmpeg-binary.mjs')
+const { normalizePlatform } = require('./native-binaries.cjs')
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 const MACHO_CPU_TYPES = Object.freeze({
   arm64: 0x0100000c,
@@ -72,7 +78,7 @@ function findUnpackedRoot(input) {
   ]
   const result = candidates.find(
     (candidate) =>
-      fs.existsSync(path.join(candidate, '@ffmpeg-installer')) ||
+      fs.existsSync(path.join(candidate, PLATFORM_PACKAGES.ffmpeg)) ||
       fs.existsSync(path.join(candidate, '@ffprobe-installer')),
   )
   if (!result) throw new Error(`Could not find app.asar.unpacked/node_modules below ${input}`)
@@ -83,30 +89,42 @@ function auditPackagedMedia(input, platform, arch) {
   const target = targetPackageName(platform, arch)
   const targetArch = target.split('-').at(-1)
   const nodeModules = findUnpackedRoot(path.resolve(input))
-  const families = Object.fromEntries(
-    Object.keys(PLATFORM_PACKAGES).map((family) => {
-      const root = path.join(nodeModules, `@${family}-installer`)
-      const present = PLATFORM_PACKAGES[family]
-        .filter((packageName) => fs.existsSync(path.join(root, packageName)))
-        .map((packageName) => ({ packageName, packagePath: path.join(root, packageName) }))
-      return [family, present]
-    }),
-  )
-  for (const [family, present] of Object.entries(families)) {
-    const names = present.map(({ packageName }) => packageName)
-    if (present.length !== 1 || present[0].packageName !== target) {
-      throw new Error(`@${family}-installer must contain exactly ${target}; found ${names.join(', ') || 'none'}`)
-    }
+  const store = path.join(nodeModules, '.pnpm')
+  if (fs.existsSync(path.join(nodeModules, '@ffmpeg-installer')) ||
+      (fs.existsSync(store) && fs.readdirSync(store).some((name) => name.startsWith('@ffmpeg-installer+')))) {
+    throw new Error('Legacy @ffmpeg-installer must not be packaged with ffmpeg-static')
+  }
+
+  const probeRoot = path.join(nodeModules, '@ffprobe-installer')
+  const names = PLATFORM_PACKAGES.ffprobe.filter((name) => fs.existsSync(path.join(probeRoot, name)))
+  if (names.length !== 1 || names[0] !== target) {
+    throw new Error(`@ffprobe-installer must contain exactly ${target}; found ${names.join(', ') || 'none'}`)
+  }
+  const families = {
+    ffmpeg: [{ packageName: PLATFORM_PACKAGES.ffmpeg, packagePath: path.join(nodeModules, PLATFORM_PACKAGES.ffmpeg) }],
+    ffprobe: [{ packageName: target, packagePath: path.join(probeRoot, target) }],
+  }
+  for (const [family, [entry]] of Object.entries(families)) {
     const executableName = platform === 'win32' || platform === 'windows' ? `${family}.exe` : family
-    const executablePath = path.join(present[0].packagePath, executableName)
-    present[0].executable = {
+    const executablePath = path.join(entry.packagePath, executableName)
+    entry.executable = {
       path: executablePath,
-      bytes: fs.existsSync(executablePath) ? fs.statSync(executablePath).size : 0,
       format: inspectExecutable(executablePath, platform, targetArch),
+      bytes: fs.statSync(executablePath).size,
+    }
+    if (family !== 'ffmpeg') continue
+    const expectedVersion = FFMPEG_STATIC_BINARIES[target]?.expectedVersion
+    if (expectedVersion !== '6.1.1') throw new Error(`Expected an FFmpeg 6.1.1 pin for ${target}`)
+    // Check the packaged bytes on every host. Only native binaries can also report their build flags.
+    if (entry.executable.bytes > 1024 * 1024) {
+      verifyFfmpegBinaryDigest(executablePath, platform, targetArch)
+      if (normalizePlatform(platform) === process.platform && targetArch === process.arch) {
+        inspectFfmpegBinaryCompliance(executablePath, { expectedVersion })
+      }
     }
   }
   return { input: path.resolve(input), platform, arch, target, families }
 }
 
 // 入口在 scripts/audit-package.mjs（包体审计的一部分，desktop-rc 每个平台打包后都跑）；这里只留判据。
-module.exports = { auditPackagedMedia, findUnpackedRoot, inspectExecutable }
+module.exports = { auditPackagedMedia, findUnpackedRoot, inspectExecutable, inspectFfmpegBinaryCompliance }

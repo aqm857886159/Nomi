@@ -4,13 +4,10 @@ const {
   binaryFormat, isForeignBinary, mayBeNativeBinary, normalizeArch, normalizePlatform, packageSupportsTarget, readHead,
 } = require("./native-binaries.cjs");
 
-// ffmpeg / ffprobe 各平台子包的名字。只给 audit-packaged-media.cjs 做「目标包必须恰好一个」的正向检查用；
-// 裁剪不再按这张表删（见下面 prunePlatformBinaries 的说明）。
+// ffmpeg-static 的包名固定，目标架构由 afterPack 按发布清单校验。
+// 只有 ffprobe 还按目标拆分子包，审计时检查其中恰好一个与目标一致。
 const PLATFORM_PACKAGES = Object.freeze({
-  ffmpeg: Object.freeze([
-    "darwin-arm64", "darwin-x64", "linux-arm", "linux-arm64",
-    "linux-ia32", "linux-x64", "win32-ia32", "win32-x64",
-  ]),
+  ffmpeg: "ffmpeg-static",
   ffprobe: Object.freeze([
     "darwin-arm64", "darwin-x64", "linux-arm", "linux-arm64",
     "linux-ia32", "linux-x64", "win32-ia32", "win32-x64",
@@ -19,9 +16,7 @@ const PLATFORM_PACKAGES = Object.freeze({
 
 function targetPackageName(electronPlatformName, arch) {
   const target = `${normalizePlatform(electronPlatformName)}-${normalizeArch(arch)}`;
-  for (const names of Object.values(PLATFORM_PACKAGES)) {
-    if (names.includes(target)) return target;
-  }
+  if (PLATFORM_PACKAGES.ffprobe.includes(target)) return target;
   throw new Error(`Unsupported packaged media target: ${electronPlatformName}/${String(arch)}`);
 }
 
@@ -59,7 +54,7 @@ function listFiles(dir) {
  * afterPack：把 app.asar.unpacked/node_modules 里目标平台跑不起来的东西删掉。
  *
  * 两类，判据都在 native-binaries.cjs（审计脚本判红用的是同一份）：
- *   ① 整包：package.json 声明了 os/cpu 且不含目标（@ffmpeg-installer/<别的平台>、
+ *   ① 整包：package.json 声明了 os/cpu 且不含目标（@ffprobe-installer/<别的平台>、
  *      CI 上 `pnpm install --force` 装进来的各平台原生子包）；
  *   ② 单个文件：多平台包里夹带的别的平台二进制，按文件头判（sandbox-runtime 的 vendor/seccomp
  *      是 Linux ELF、srt-win/arm64，pi-tui 的 darwin/win32-arm64 prebuilds）。

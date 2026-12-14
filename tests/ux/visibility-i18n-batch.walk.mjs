@@ -44,7 +44,7 @@ const projectsDir = path.join(root, 'projects')
 fs.mkdirSync(settingsDir, { recursive: true })
 
 // seed 一张真图（左深右亮）：素材库图片预览的关闭钮就压在它上面，专测「亮区/暗区都要看得见」。
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 function seedImageProject() {
   const projectRoot = path.join(projectsDir, 'visibility-proj')
   const importedDir = path.join(projectRoot, 'assets', 'imported')

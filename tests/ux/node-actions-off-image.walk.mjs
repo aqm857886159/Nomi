@@ -28,7 +28,7 @@ const projectsDir = path.join(root, 'projects')
 fs.mkdirSync(settingsDir, { recursive: true })
 fs.mkdirSync(projectsDir, { recursive: true })
 
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const still = path.join(root, 'still.png')
 if (spawnSync(ffmpegPath, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x2E6E6B:s=640x360', '-frames:v', '1', still]).status !== 0) {
   throw new Error('夹具编码失败')

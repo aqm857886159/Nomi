@@ -17,6 +17,7 @@
 // 真实素材上 ffmpeg 因此多吐一帧，120 刀里 21 刀指错格。pts 是整数，点名选帧没有这种缝。
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -29,8 +30,15 @@ import { logInfo } from "../logging/logger";
 // 「给全了没有」这份状态的 owner 在 shared（三个跨进程读侧共用同一份类型与 schema）。
 import type { ShotCutCoverage } from "../shared/canvas/shotTable";
 
-/** 检测阈值下限：拿全集用它，前端滑杆再往上筛。太低会把运镜/闪光当切点，0.1 是实测的合理地板。 */
-export const SHOT_CUT_DETECT_THRESHOLD = 0.1;
+type ShotCutDetectRule = {
+  SHOT_CUT_DETECT_THRESHOLD: 0.1;
+  buildDetectFilter: (threshold: number) => string;
+  parseShotCutOutput: (stdout: string) => RawShotCut[];
+};
+
+export const { SHOT_CUT_DETECT_THRESHOLD, buildDetectFilter, parseShotCutOutput } =
+  createRequire(__filename)("./shotCutDetectRule.cjs") as ShotCutDetectRule;
+
 /** 联系表列数（行数由主进程按采用的刀数算好，随结果下发——渲染层不再自己推）。 */
 export const SHOT_SHEET_COLUMNS = 8;
 /** 每格高度（px）。宽度由源视频比例决定，前端按 sheet 实际宽 / 列数算。 */
@@ -117,26 +125,6 @@ function runFfmpegCapture(ffmpegPath: string, args: string[], signal?: AbortSign
 export type RawShotCut = { seconds: number; score: number; pts: number };
 
 /**
- * 解析 metadata=print 的输出：`frame:N pts:<整数> pts_time:<秒>` 后跟一行 `lavfi.scene_score=<分>`。
- * 纯函数，可单测。
- *
- * ⚠️ `frame:N` 是**选出来之后**的序号（0,1,2…），不是源帧号——别拿它当帧标识。真正能标识一帧的是 `pts`。
- */
-export function parseShotCutOutput(stdout: string): RawShotCut[] {
-  const cuts: RawShotCut[] = [];
-  const re = /pts:(\d+)\s+pts_time:([\d.]+)[\s\S]*?lavfi\.scene_score=([\d.]+)/g;
-  let match = re.exec(stdout);
-  while (match) {
-    const pts = Number.parseInt(match[1] ?? "", 10);
-    const seconds = Number.parseFloat(match[2] ?? "");
-    const score = Number.parseFloat(match[3] ?? "");
-    if (Number.isFinite(pts) && Number.isFinite(seconds) && Number.isFinite(score)) cuts.push({ seconds, score, pts });
-    match = re.exec(stdout);
-  }
-  return cuts;
-}
-
-/**
  * 去掉「同一刀连报两帧」。纯函数。
  *
  * 一个硬切常被 ffmpeg 报在相邻两帧上（实测某短片 `5.400/0.576` 紧跟 `5.433/0.341`）。
@@ -209,15 +197,10 @@ export function capShotCutsByScore(
   return { kept, appliedThreshold, capped: true };
 }
 
-/** 检测用的 filtergraph（纯函数）。联系表**不**共用它——那一趟按 pts 点名，见 `buildSheetFilter`。 */
-export function buildDetectFilter(threshold: number): string {
-  return `select='gt(scene,${threshold})',metadata=print:file=-`;
-}
-
 /**
  * 联系表的 filtergraph：按**整数 pts 点名选帧**（不按分数重筛，理由见文件头）。
  * 逗号要转义成 `\,`，否则会被 filtergraph 当成 filter 分隔符。
- * 表达式长度由 `MAX_CUTS` 封顶；随附 ffmpeg 4.4 的执行覆盖见真素材测试，抬高 MAX_CUTS 要重验。
+ * 表达式长度由 `MAX_CUTS` 封顶；真素材测试用 ffmpeg-static b6.1.1 验证执行结果，抬高 MAX_CUTS 要重验。
  */
 export function buildSheetFilter(ptsList: readonly number[], columns: number, rows: number, tileHeight: number): string {
   const picks = ptsList.map((pts) => `eq(pts\\,${pts})`).join("+");

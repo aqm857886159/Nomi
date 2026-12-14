@@ -97,7 +97,7 @@ export const FAR_DENSE_LAUNCH_ARGS = Object.freeze(['--enable-logging=stderr'])
 export const FAR_DENSE_LAUNCH_ENV = Object.freeze({ ELECTRON_ENABLE_LOGGING: '1' })
 
 function ffmpegPath() {
-  return process.env.FFMPEG_BIN || require('@ffmpeg-installer/ffmpeg').path
+  return process.env.FFMPEG_BIN || require('ffmpeg-static')
 }
 
 function ffmpeg(args, { capture = false } = {}) {

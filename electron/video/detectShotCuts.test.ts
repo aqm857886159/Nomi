@@ -6,7 +6,7 @@ import {
   parseShotCutOutput,
 } from "./detectShotCuts";
 
-// 真实 ffmpeg 4.4 输出样本（本仓 @ffmpeg-installer 实测，别改成手编的）：
+// 保留实测的 ffmpeg 输出样本，用于检查切点解析逻辑：
 // metadata=print:file=- 写的是 **stdout**，一个切点两行。
 const REAL_STDOUT = `frame:0    pts:20480   pts_time:2
 lavfi.scene_score=0.673689
@@ -58,7 +58,7 @@ describe("filtergraph", () => {
 
   it("表达式长度由 MAX_CUTS 封顶，不随片长增长", () => {
     const worst = buildSheetFilter(Array.from({ length: MAX_CUTS }, (_, i) => 999_999_999 - i), 8, 15, 90);
-    // 此处只检查字符串长度；随附 ffmpeg 4.4 的执行覆盖见真素材测试。
+    // 此处只检查字符串长度；真素材测试用 ffmpeg-static b6.1.1 验证执行结果。
     expect(worst.length).toBeLessThan(4096);
   });
 });
