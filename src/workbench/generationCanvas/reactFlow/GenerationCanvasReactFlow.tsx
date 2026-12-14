@@ -64,8 +64,7 @@ import {
   type GenerationFlowEdge,
   type GenerationFlowNode,
 } from './generationCanvasReactFlowAdapter'
-import { previewCanvasDragCopies } from './canvasDragDraft'
-import { cancelCanvasNodeDrag, dispatchCanvasFlowNodesChange, endKernelNodeDrag, finishCanvasNodeDrag, keyboardMoveScope } from './canvasDragWriteback'
+import { beginCanvasNodeDrag, cancelCanvasNodeDrag, dispatchCanvasFlowNodesChange, endKernelNodeDrag, finishCanvasNodeDrag, keyboardMoveScope } from './canvasDragWriteback'
 import { NodeOutsideRowsViewport } from '../nodes/NodeLabelRow'
 import { GenerationFlowHandleMenuScope } from './generationFlowNodeContext'
 import { GenerationCanvasReactFlowOverlays } from './GenerationCanvasReactFlowOverlays'
@@ -86,9 +85,7 @@ const StagingCaptureHost = lazyWithChunkBoundary('i18n:generationCommon.chunk.st
 const CameraMoveCaptureHost = lazyWithChunkBoundary('i18n:generationCommon.chunk.cameraMoveCapture', () =>
   import('../nodes/director/agent/CameraMoveCaptureHost').then((module) => ({ default: module.CameraMoveCaptureHost })),
 )
-type GenerationCanvasReactFlowProps = { readOnly?: boolean }
-
-function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasReactFlowProps): JSX.Element {
+function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boolean }): JSX.Element {
   const { t } = useTranslation()
   const flow = useReactFlow<GenerationFlowNode, GenerationFlowEdge>()
   const flowStore = useReactFlowStoreApi<GenerationFlowNode, GenerationFlowEdge>()
@@ -476,34 +473,21 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     cancelViewportAnimation()
     draggingRef.current = true
     setNodeDragActive(true) // #5：冻结 minimap（纯渲染门，不碰写入路径）
-    const flowNodes = projectedFlowNodesRef.current
     flowStore.optionsStore.setState({ hasDefaultNodes: false })
     dragLeaseRef.current?.release()
     // 取消：先还原位置再结束内核拖动（否则回来时节点仍跟着光标）；松手丢了：当作在最后位置松手，走正常收尾。
     dragLeaseRef.current = beginCanvasDragging(hostRef.current, CANVAS_DRAGGING_OWNER.reactFlowNode, { onCancel: (lastPoint) => { cancelNodeDragRef.current(); endKernelNodeDrag(lastPoint) }, onReleaseLost: endKernelNodeDrag, ...('pointerId' in event && typeof event.pointerId === 'number' ? { pointerId: event.pointerId } : {}) })
-    // Selecting a group is a frame-level context. The blank frame surface owns
-    // whole-group dragging; a card inside it keeps the single-node drag contract.
-    const draggingInsideSelectedGroup = Boolean(selectedGroup?.nodeIds.includes(draggedNode.id))
-    const selectedNodeIds = useGenerationCanvasStore.getState().selectedNodeIds
-    const originalIds = !draggingInsideSelectedGroup && selectedNodeIds.includes(draggedNode.id) ? selectedNodeIds : [draggedNode.id]
-    duplicateDragIdsRef.current = 'altKey' in event && event.altKey
-      ? new Map(originalIds.map(id => [id, crypto.randomUUID()])) : new Map()
-    const state = useGenerationCanvasStore.getState()
-    if (duplicateDragIdsRef.current.size) {
-      flowStore.optionsStore.getState().setNodes(previewCanvasDragCopies(flowNodes, duplicateDragIdsRef.current))
-    }
-    dragStartPositionsRef.current = new Map(
-      originalIds.flatMap((nodeId) => {
-        const node = state.nodes.find((candidate) => candidate.id === nodeId)
-        return node ? [[nodeId, { ...node.position }] as const] : []
-      }),
-    )
+    beginCanvasNodeDrag({
+      event, draggedNodeId: draggedNode.id, selectedGroupNodeIds: selectedGroup?.nodeIds,
+      flowStore, projectedFlowNodes: projectedFlowNodesRef.current, duplicateDragIdsRef, dragStartPositionsRef,
+    })
   }, [cancelViewportAnimation, flowStore, readOnly, selectedGroup])
 
   // 拖动中算「松手会发生什么」——进框/出框的反馈就在这里产生（只写本地预览，不碰 store）。
   const handleNodeDrag: OnNodeDrag<GenerationFlowNode> = React.useCallback((_event, draggedNode, draggedNodes) => {
     if (readOnly || !draggingRef.current) return
     frameMembership.handleNodeDrag((draggedNodes.length ? draggedNodes : [draggedNode])
+      .filter(node => dragStartPositionsRef.current.has(node.id))
       .map((node) => ({ ...node, id: duplicateDragIdsRef.current.get(node.id) ?? node.id })))
   }, [frameMembership, readOnly])
 
@@ -718,7 +702,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
   )
 }
 
-export default function GenerationCanvasReactFlow(props: GenerationCanvasReactFlowProps): JSX.Element {
+export default function GenerationCanvasReactFlow(props: { readOnly?: boolean }): JSX.Element {
   return (
     <ReactFlowProvider>
       <NodeOutsideRowsViewport>

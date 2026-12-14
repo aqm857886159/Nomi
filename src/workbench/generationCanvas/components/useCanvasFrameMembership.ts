@@ -65,7 +65,8 @@ export function planCanvasFrameMembership(
   const joinsByGroup = new Map<string, string[]>()
   const leavesByGroup = new Map<string, string[]>()
 
-  for (const nodeId of draggedNodeIds) {
+  const dragged = new Set(draggedNodeIds)
+  for (const nodeId of dragged) {
     // 矩形取内核测量值：位置是拖动中的实时绝对坐标，尺寸是真渲染出来的宽高。
     // 还没量到（刚挂载/被剔除）就跳过——宁可这一帧不判，也不拿声明尺寸凑一个假的。
     const rect = getNodeRect(nodeId)
@@ -87,6 +88,9 @@ export function planCanvasFrameMembership(
     if (joins.length) {
       candidates.push({ groupId: box.group.id, change: 'join', nodeIds: joins, nextCount: box.memberCount + joins.length })
     } else if (leaves.length) {
+      // 多选拖全组时，松手后框会一起走。单卡即使是最后一个成员也仍可拖出。
+      const members = box.group.nodeIds
+      if (dragged.size > 1 && members.length && members.every(id => dragged.has(id))) continue
       candidates.push({
         groupId: box.group.id,
         change: 'leave',

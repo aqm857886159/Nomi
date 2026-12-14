@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; media-src blob:">
+<title>Local codec measurements</title>
+<body>
+<script>
+'use strict'
+const width = 1920, height = 1080, fps = 30
+const modes = ['prefer-hardware', 'prefer-software']
+const decodeConfig = hardwareAcceleration => ({ codec: 'avc1.640028', codedWidth: width, codedHeight: height, hardwareAcceleration })
+const encodeConfig = hardwareAcceleration => ({ codec: 'avc1.640028', width, height, framerate: fps,
+  bitrate: 6000000, hardwareAcceleration, avc: { format: 'avc' } })
+const audioConfig = { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2 }
+const audioEncode = { ...audioConfig, bitrate: 192000 }
+const now = () => performance.now()
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+const frames = 90
+let tracks
+
+async function support() {
+  const matrix = []
+  async function test(name, Codec, requested) {
+    try {
+      const config = await Codec?.isConfigSupported(requested)
+      matrix.push({ name, requested, recognized: config?.config, status: config?.supported ? 'supported' : 'unsupported' })
+    } catch (error) {
+      matrix.push({ name, requested, status: 'probe_error', error: error.name })
+    }
+  }
+  for (const mode of modes) {
+    await test('h264-decode-' + mode, window.VideoDecoder, decodeConfig(mode))
+    await test('h264-encode-' + mode, window.VideoEncoder, encodeConfig(mode))
+  }
+  await test('aac-lc-decode', window.AudioDecoder, audioConfig)
+  await test('aac-lc-encode', window.AudioEncoder, audioEncode)
+  return matrix
+}
+
+function prepare(track) {
+  return { description: Uint8Array.fromBase64(track.description),
+    chunks: track.chunks.map(c => ({ ...c, data: Uint8Array.fromBase64(c.data) })) }
+}
+
+async function decodeAudio(output, signal) {
+  let audioFrames = 0, failure
+  const decoder = new AudioDecoder({
+    output(data) {
+      try {
+        audioFrames += data.numberOfFrames
+        output?.(data)
+      } catch (error) {
+        failure = error
+      } finally {
+        data.close()
+      }
+    },
+    error: error => { failure = error },
+  })
+  try {
+    decoder.configure({ ...audioConfig, description: tracks.audio.description })
+    for (const chunk of tracks.audio.chunks) {
+      while (decoder.decodeQueueSize >= 8 && !failure) await wait(1)
+      signal?.throwIfAborted()
+      if (failure) throw failure
+      decoder.decode(new EncodedAudioChunk(chunk))
+    }
+    await decoder.flush()
+    if (failure) throw failure
+    return audioFrames
+  } finally {
+    if (decoder.state !== 'closed') decoder.close()
+  }
+}
+
+function gap(times) {
+  if (times.length < 2) return null
+  const values = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b)
+  const h = (values.length - 1) * 0.95, i = Math.floor(h)
+  return values[i] + (values[Math.ceil(h)] - values[i]) * (h - i)
+}
+
+async function playback(mode, url) {
+  const video = mode === 'video'
+  const target = document.createElement('video')
+  target.width = width
+  target.height = height
+  document.body.append(target)
+  const raf = [], presented = [], submitted = [], decoded = [], longTasks = [], ready = []
+  const seen = new Set(), shown = new Set()
+  const observer = PerformanceObserver.supportedEntryTypes.includes('longtask')
+    ? new PerformanceObserver(list => longTasks.push(...list.getEntries().map(t => t.duration))) : null
+  observer?.observe({ type: 'longtask' })
+  let stale = 0, late = 0, next = 0, first, flushed = false, decoder, callback, timeout
+  let generator, writer, writing = false, draining, frameCallback
+  let visibility = document.visibilityState
+  const hidden = () => { if (document.hidden) visibility = 'hidden' }
+  document.addEventListener('visibilitychange', hidden)
+  const cancellation = new AbortController()
+  const start = now()
+  async function submit(frame) {
+    writing = true
+    submitted.push(now())
+    try {
+      await writer.write(frame)
+    } finally {
+      frame.close()
+      writing = false
+    }
+  }
+  try {
+    const timeline = new Promise((resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error('playback_timeout')), 8500)
+      // Both paths use the compositor callback. The time of submitting a decoded
+      // VideoFrame to a media track is deliberately kept separate.
+      target.muted = true
+      target.onerror = () => reject(new Error('video_error'))
+      function present(t, metadata) {
+        const index = Math.round(metadata.mediaTime * fps)
+        if (shown.has(index) || (video && (index < 0 || index >= frames))) stale++
+        shown.add(index)
+        presented.push(metadata.presentationTime ?? t)
+        frameCallback = target.requestVideoFrameCallback(present)
+      }
+      frameCallback = target.requestVideoFrameCallback(present)
+      if (video) {
+        target.src = url
+        target.onended = resolve
+      } else {
+        generator = new MediaStreamTrackGenerator({ kind: 'video' })
+        writer = generator.writable.getWriter()
+        target.srcObject = new MediaStream([generator])
+        decoder = new VideoDecoder({
+          output(frame) {
+            decoded.push(now())
+            const index = Math.round(frame.timestamp * fps / 1e6)
+            if (seen.has(index) || index < 0 || index >= frames) {
+              stale++
+              frame.close()
+              return
+            }
+            seen.add(index)
+            ready.push(frame)
+          },
+          error: reject,
+        })
+        decoder.configure({ ...decodeConfig(mode), description: tracks.video.description })
+      }
+      target.play().catch(reject)
+
+      function tick(t) {
+        raf.push(t)
+        if (!video) {
+          try {
+            while (next < frames && decoder.decodeQueueSize < 8 && ready.length < 8) {
+              decoder.decode(new EncodedVideoChunk(tracks.video.chunks[next++]))
+            }
+            if (next === frames && !flushed) {
+              flushed = true
+              decoder.flush().then(() => { flushed = 'done' }, reject)
+            }
+            if (ready.length && !writing) {
+              first ??= t
+              const due = (t - first) * 1000 + 500
+              while (ready.length > 1 && ready[1].timestamp <= due) {
+                ready.shift().close()
+                late++
+              }
+              if (ready[0].timestamp <= due) {
+                submit(ready.shift()).catch(reject)
+              }
+            }
+            if (flushed === 'done' && !ready.length && !writing) {
+              draining ??= t
+              if (presented.length === submitted.length || t - draining >= 250) return resolve()
+            }
+          } catch (error) {
+            return reject(error)
+          }
+        }
+        callback = requestAnimationFrame(tick)
+      }
+      callback = requestAnimationFrame(tick)
+    })
+    const audio = video ? null : decodeAudio(null, cancellation.signal)
+    const [, audioFrames] = await Promise.all([timeline, audio])
+    const quality = target.getVideoPlaybackQuality()
+    const dropped = quality.droppedVideoFrames + late
+    longTasks.push(...(observer?.takeRecords().map(t => t.duration) ?? []))
+    return { status: presented.length > 1 && raf.length > 1 ? 'passed' : 'unstable', visibility, observer: !!observer,
+      presented: presented.length, decoded: video ? quality.totalVideoFrames : decoded.length, dropped, late, stale,
+      submitted: video ? null : submitted.length, submittedGapP95Ms: gap(submitted),
+      missing: Math.max(0, frames - presented.length - dropped), audioFrames,
+      frameGapP95: gap(raf), presentedGapP95Ms: gap(presented), decodedGapP95Ms: gap(decoded),
+      firstFrameMs: presented.length ? presented[0] - start : null, longTasks, rafCount: raf.length }
+  } catch (error) {
+    return { status: error.message === 'playback_timeout' ? 'unstable' : 'unsupported',
+      visibility, error: error.name, decoded: decoded.length, presented: presented.length }
+  } finally {
+    clearTimeout(timeout)
+    cancellation.abort()
+    cancelAnimationFrame(callback)
+    observer?.disconnect()
+    document.removeEventListener('visibilitychange', hidden)
+    if (decoder && decoder.state !== 'closed') decoder.close()
+    ready.forEach(frame => frame.close())
+    if (frameCallback !== undefined) target.cancelVideoFrameCallback(frameCallback)
+    target.pause()
+    target.removeAttribute('src')
+    target.srcObject = null
+    target.load()
+    generator?.stop()
+    writer?.releaseLock()
+    target.remove()
+  }
+}
+
+async function play(input, runs) {
+  tracks = { video: prepare(input.video), audio: prepare(input.audio) }
+  const matrix = await support()
+  const url = URL.createObjectURL(await (await fetch('/sample')).blob())
+  const samples = [], warmup = []
+  try {
+    for (let round = 0; round <= runs; round++) {
+      const video = await playback('video', url)
+      for (const mode of modes) {
+        const supported = matrix.find(s => s.name === 'h264-decode-' + mode).status === 'supported'
+        const webcodecs = supported ? await playback(mode, url) : { status: 'unsupported' }
+        ;(round ? samples : warmup).push({ round, mode, video, webcodecs })
+      }
+    }
+    return { matrix, samples, warmup, visibility: document.visibilityState }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+async function encodeVideo() {
+  let encoder, failure, stage = 'configure'
+  const chunks = [], keys = []
+  try {
+    encoder = new VideoEncoder({
+      output(chunk) {
+        const bytes = new Uint8Array(chunk.byteLength)
+        chunk.copyTo(bytes)
+        if (chunk.type === 'key') keys.push(Math.round(chunk.timestamp * fps / 1e6))
+        chunks.push(bytes.toBase64())
+      },
+      error: error => { failure = error },
+    })
+    // Annex B lets both encoders write elementary streams without an MP4 muxer.
+    encoder.configure({ ...encodeConfig('prefer-hardware'), avc: { format: 'annexb' } })
+    stage = 'encode'
+    for (let n = 0; n < frames; n++) {
+      while (encoder.encodeQueueSize >= 6 && !failure) await wait(1)
+      if (failure) throw failure
+      const data = await (await fetch('/raw/' + n)).arrayBuffer()
+      const frame = new VideoFrame(data, { format: 'I420', codedWidth: width, codedHeight: height,
+        timestamp: Math.round(n * 1e6 / fps), duration: Math.round(1e6 / fps),
+        colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false } })
+      try { encoder.encode(frame, { keyFrame: n % 30 === 0 }) }
+      finally { frame.close() }
+    }
+    stage = 'flush'
+    await encoder.flush()
+    if (failure) throw failure
+    if (chunks.length !== frames || keys.join() !== '0,30,60') return { status: 'gop_mismatch', keys, frames: chunks.length }
+    return { status: 'passed', frames: chunks.length, keys, chunks }
+  } catch (error) {
+    return { status: 'unsupported', stage, error: error.name }
+  } finally {
+    if (encoder && encoder.state !== 'closed') encoder.close()
+  }
+}
+
+async function encodeAudio() {
+  let encoder, failure, packets = 0, stage = 'configure'
+  try {
+    encoder = new AudioEncoder({ output: chunk => { if (chunk.byteLength) packets++ }, error: error => { failure = error } })
+    encoder.configure(audioEncode)
+    stage = 'encode'
+    const samples = await decodeAudio(data => encoder.encode(data))
+    stage = 'flush'
+    await encoder.flush()
+    if (failure) throw failure
+    return { status: packets && samples ? 'passed' : 'empty', packets, samples }
+  } catch (error) {
+    return { status: 'unsupported', stage, error: error.name }
+  } finally {
+    if (encoder && encoder.state !== 'closed') encoder.close()
+  }
+}
+
+window.probe = { play, encode: async () => ({ video: await encodeVideo(), audio: await encodeAudio() }) }
+</script>
+</body>
+</html>
