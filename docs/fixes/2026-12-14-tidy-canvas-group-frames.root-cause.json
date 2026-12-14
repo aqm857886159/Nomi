@@ -1,0 +1,165 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-tidy-canvas-group-frames",
+  "change_kind": "corrective",
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-14",
+  "recurrence_of": "2026-10-19-derived-node-placement-rendered-size",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "Canvas auto-arrange geometric sizing and group block invariants are deterministic layout/store defects in renderer source code, not caused by stale docs or context."
+  },
+  "problem_type": "Auto-arrange canvas diverges between group frame rendering, nominal vs rendered node sizes, collapsed cards, and fractional row stability",
+  "symptom": "Pre-fix flat tidy broke group frames by moving members out of stationary frameBounds and placing outside nodes inside Ocean frames; on origin/main after whole-group block tidy landed, fast-check property testing still reproduced a 116px vertical overlap on portrait 9:16 ungrouped nodes, a 16px collapsed-card overhang on 120px-tall members, and non-idempotent row swaps across two fractional-y groups.",
+  "direct_cause": "tidyCanvasBlocks sized loose nodes with nominal node.size instead of resolveNodeVisualSize, canvasTidyActions omitted COLLAPSED_GROUP_CARD_SIZE when a collapsed group held short members, and tidyCanvasLayout compared raw fractional block y coordinates so [-0.5, +0.5] integer-delta rounding residuals swapped same-row groups on repeat tidyCategory calls.",
+  "class_root": "Auto-arrange shared layout footprints only partially adopted the rendered-size and whole-block owners (resolveGroupFrameRect used resolveNodeVisualSize for members while loose nodes fell back to nominal sizes, collapsed cards were excluded from block bounds, and row sorting lacked band normalization).",
+  "affected_population": [
+    "All creators triggering auto-arrange canvas via the bottom navigation button, keyboard shortcut, or Agent tidy_canvas tool when categories contain group frames, collapsed groups, or portrait/default-sized media/text cards"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+    "src/workbench/generationCanvas/store/canvasTidyActions.ts"
+  ],
+  "entry_points": [
+    "src/workbench/generationCanvas/store/canvasTidyActions.ts#createCanvasTidyActions",
+    "src/workbench/generationCanvas/store/tidyCanvasLayout.ts#tidyCanvasBlocks",
+    "src/workbench/generationCanvas/components/useTidyCanvas.ts#tidyCategory",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts#applyCanvasToolCall"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Group frame bounds, collapsed card stack geometry, and node rendered visual sizes are internal Nomi canvas domain models rather than third-party library primitives.",
+  "invariants": [
+    "tidyCategory treats every group frame and its members as one rigid block via tidyCanvasBlocks and translateGroupBlock, preserving persisted group.nodeIds/node.groupId and geometric frameContainsNodeCenter containment.",
+    "tidyCanvasBlocks derives every ungrouped node footprint from resolveNodeVisualSize, matching resolveGroupFrameRect and React Flow rendering.",
+    "Collapsed groups with members expand their layout block footprint via unionFrameBounds with COLLAPSED_GROUP_CARD_SIZE without mutating persisted group.frameBounds dimensions.",
+    "tidyCanvasLayout clusters row y coordinates into transitive 2px bands so integer-translated fractional frameBounds remain strictly idempotent on repeated tidyCategory calls and undo/redo restores both nodes and groups atomically."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+    "tests": [
+      "src/workbench/generationCanvas/store/tidyGroupFrames.property.test.ts"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasTidyActions.ts",
+      "symbol": "TidyGroupBlock"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+      "symbol": "TidyNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+      "symbol": "TidyEdge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+      "symbol": "TidyGroupBlock"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+      "symbol": "TidyBlocksResult"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "symbol": "createCanvasTidyActions"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasTidyActions.ts",
+      "symbol": "tidyCanvasBlocks"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+      "symbol": "tidyCanvasLayout"
+    }
+  ],
+  "door_reduction": {
+    "before": 8,
+    "after": 8,
+    "why_not": "canvasNodeActions composes createCanvasTidyActions for the store slice, canvasTidyActions is the sole caller of tidyCanvasBlocks, and tidyCanvasLayout exports the pure layout engine and types shared by tidyCanvasLayout.test.ts and tidyCanvasBlocks."
+  },
+  "generality_proof": "Every UI button, shortcut, and Agent call invokes store.tidyCategory in canvasTidyActions, which passes every group block (covering expanded, collapsed, empty, legacy, and fractional frames) and routes all ungrouped nodes through tidyCanvasBlocks where resolveNodeVisualSize enforces exact rendered dimensions.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+      "symbol": "tidyCanvasBlocks",
+      "responsibility": "Normalize loose node sizes via resolveNodeVisualSize and lay out group blocks + loose nodes with transitive 2px row-band sorting."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasTidyActions.ts",
+      "symbol": "createCanvasTidyActions",
+      "responsibility": "Compute group layout blocks (including collapsed card footprints), translate group frames + members atomically via translateGroupBlock, and emit node + group events."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/components/useTidyCanvas.ts",
+      "entry_point": "useTidyCanvas",
+      "disposition": "enforced",
+      "evidence": "Toolbar tidy button and keyboard shortcut both delegate directly to store.tidyCategory."
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "entry_point": "applyCanvasToolCall",
+      "disposition": "enforced",
+      "evidence": "Agent tidy_canvas tool delegates directly to store.tidyCategory."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+      "entry_point": "resolveInsertionPosition",
+      "disposition": "not-affected",
+      "evidence": "Already converted to resolveNodeVisualSize in 2026-10-19-derived-node-placement-rendered-size."
+    }
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any auto-arrange caller or node variant whose rendered visual box differs from nominal node.size or collapsed card size can overlap neighbors unless the shared layout boundary normalizes all footprints via resolveNodeVisualSize and collapsed card bounds.",
+    "same_class_scan": [
+      "Searched src, electron, and tests for tidyCanvasLayout, tidyCanvasBlocks, and tidyCategory; canvasTidyActions.ts is the sole production caller of tidyCanvasBlocks, and useTidyCanvas.ts + applyCanvasToolCall.ts are the only callers of tidyCategory.",
+      "Checked resolveGroupFrameRect and getCanvasGroupBoxes; both already share resolveNodeVisualSize for grouped members."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+    "invariant": "All ungrouped nodes entering tidyCanvasBlocks receive resolveNodeVisualSize(node) footprints, collapsed blocks cover COLLAPSED_GROUP_CARD_SIZE, and flat member-splitting coordinates cannot be returned from tidyCanvasBlocks.",
+    "failure_mode": "Nominal node.size mismatches and fractional same-row swaps cannot reach flowGrid placement because tidyCanvasBlocks overwrites loose node sizes with resolveNodeVisualSize and tidyCanvasLayout normalizes y into 2px bands.",
+    "exception_policy": "none",
+    "strategy": "Converge loose node sizing onto the existing resolveNodeVisualSize single source of truth inside tidyCanvasBlocks and enforce collapsed-card and row-band invariants at the store tidy boundary.",
+    "artifacts": [
+      "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+      "src/workbench/generationCanvas/store/canvasTidyActions.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/store/tidyGroupFrames.property.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/store/tidyGroupFrames.property.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "The flat tidy layout path inside tidyCanvasBlocks was already replaced in PR #1925; this fix closes the remaining nominal-size, collapsed-card, and fractional-row invariants in the unified boundary."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses internal Nomi canvas geometry and existing fast-check devDependency; no dependency changes needed.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted snapshot migration needed; existing group.frameBounds, group.nodeIds, and node.position shapes remain intact and undo/redo restores pre-tidy state.",
+  "residual_risks": [
+    "Pending Heavy Slot for pnpm run build and real-window Electron walkthrough screenshots (zh-CN and en) before PR push."
+  ]
+}
