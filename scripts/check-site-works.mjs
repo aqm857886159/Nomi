@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { validateClipEntry } from './marketing/library/clips.mjs'
 import { catalogEligibleModels } from './marketing/library/data.mjs'
 import {
   ALLOWED_REPO_MEDIA_LICENSES,
@@ -202,7 +203,7 @@ export function validateWorksDirectory({ worksDir, eligibleSlugs }) {
           allowValidRepoMedia = true
         }
       } else if (w.media != null) {
-        errors.push(`${at}: 非 GitHub 作品不许携带 media 字段（必须用平台官方播放器）`)
+        errors.push(`${at}: 非 GitHub 作品不许携带 media 字段（作品墙只放清单里转存的片段）`)
       }
 
       const forbiddenMedia = collectForbiddenMediaStrings(w, allowValidRepoMedia)
@@ -215,16 +216,50 @@ export function validateWorksDirectory({ worksDir, eligibleSlugs }) {
   return { errors, fileCount: files.length, workCount }
 }
 
+/** 转存片段清单（marketing/content/clips/<slug>.json）：每条规格合规，且 workUrl 必须是同一模型作品文件里的一条。 */
+export function validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs }) {
+  const errors = []
+  if (!fs.existsSync(clipsDir)) return { errors, clipCount: 0 }
+  const seenIds = new Set()
+  let clipCount = 0
+  for (const file of fs.readdirSync(clipsDir).filter((n) => n.endsWith('.json') && !n.startsWith('_')).sort()) {
+    const slug = file.replace(/\.json$/, '')
+    let doc
+    try {
+      doc = JSON.parse(fs.readFileSync(path.join(clipsDir, file), 'utf8'))
+    } catch (error) {
+      errors.push(`${file}: JSON 解析失败（${error.message}）`)
+      continue
+    }
+    if (!eligibleSlugs.has(slug)) errors.push(`${file}: slug "${slug}" 不在官网模型目录中`)
+    if (doc.slug !== slug) errors.push(`${file}: doc.slug 必须等于文件名`)
+    const worksFile = path.join(worksDir, file)
+    const workUrls = new Set(fs.existsSync(worksFile) ? (JSON.parse(fs.readFileSync(worksFile, 'utf8')).works ?? []).map((w) => w.url) : [])
+    for (const [idx, clip] of (doc.clips ?? []).entries()) {
+      clipCount += 1
+      const at = `${file}#${idx}`
+      errors.push(...validateClipEntry(clip, at))
+      if (clip?.workUrl && !workUrls.has(clip.workUrl)) errors.push(`${at}: workUrl 不在 content/works/${file} 里：${clip.workUrl}`)
+      if (seenIds.has(clip?.id)) errors.push(`${at}: id 重复：${clip.id}`)
+      seenIds.add(clip?.id)
+    }
+  }
+  return { errors, clipCount }
+}
+
 export function main({ root = resolveRootArg(), log = console.log, error = console.error } = {}) {
   const worksDir = path.join(root, 'marketing/content/works')
   const eligibleSlugs = loadEligibleSlugs(root)
   const { errors, fileCount, workCount } = validateWorksDirectory({ worksDir, eligibleSlugs })
-  if (errors.length > 0) {
-    error(`✖ check-site-works 未通过（${errors.length} 处）：`)
-    for (const msg of errors) error(`  - ${msg}`)
+  const clipsDir = path.join(root, 'marketing/content/clips')
+  const clipResult = validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs })
+  const all = [...errors, ...clipResult.errors]
+  if (all.length > 0) {
+    error(`✖ check-site-works 未通过（${all.length} 处）：`)
+    for (const msg of all) error(`  - ${msg}`)
     return 1
   }
-  log(`✅ check-site-works 通过：${fileCount} 份模型作品文件，${workCount} 条作品`)
+  log(`✅ check-site-works 通过：${fileCount} 份模型作品文件，${workCount} 条作品，${clipResult.clipCount} 条转存片段`)
   return 0
 }
 
