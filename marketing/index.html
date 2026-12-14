@@ -76,7 +76,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -90,10 +90,11 @@ img, video { max-width: 100%; display: block; }
 
 h1, h2, .wordmark { font-family: var(--font-serif); font-weight: 700; }
 .eyebrow { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--ink-3); text-transform: uppercase; }
-.display { margin: 14px 0 0; letter-spacing: -0.01em; text-wrap: balance; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.display { margin: 14px 0 0; letter-spacing: -0.01em; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.title-line { display: block; }
 .display em { font-style: normal; color: var(--accent); }
 .lede { margin: 22px 0 0; font-size: 19px; line-height: 1.7; color: var(--ink-2); max-width: 40em; }
-h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; text-wrap: balance; }
+h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .body { margin: 16px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.75; max-width: 34em; }
 
 .button {
@@ -171,7 +172,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 
 .hero { padding: 72px 0 48px; text-align: center; }
 .hero .wrap { display: flex; flex-direction: column; align-items: center; gap: 28px; }
-.hero h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: 1.12; letter-spacing: -0.01em; max-width: 14em; text-wrap: balance; }
+.hero h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: 1.12; letter-spacing: -0.01em; max-width: 14em; }
 .hero .lede { margin: 0; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
 .mac-download-note { margin: -8px 0 0; font-size: 13px; color: var(--ink-3); }
@@ -299,7 +300,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 <section class="hero" id="top">
   <div class="wrap">
     <p class="eyebrow">OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS</p>
-    <h1>不收订阅费的<br />商业级 AI 视频画布</h1>
+    <h1><span class="title-line">不收订阅费的</span><span class="title-line">商业级 AI 视频画布</span></h1>
     <p class="lede">接你自己的中转站、API Key 或本地 ComfyUI，从剧本到成片一站做完，钱只付给你选的模型渠道。</p>
     <div class="hero-actions">
       <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
@@ -317,7 +318,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   <div class="wrap split">
     <div class="stack">
       <p class="section-label">01 / 价格</p>
-      <h2 id="price-title">同样的模型，<br />价格更低。</h2>
+      <h2 id="price-title"><span class="title-line">同样的模型，</span><span class="title-line">价格更低。</span></h2>
       <p class="body">内置 APIMart，一把 Key 接通主流视频、图片和音乐模型。每一镜点之前，就知道大概花多少。</p>
       <figure class="shot"><img src="/assets/home-2026-12-07/price-zh.webp" alt="真实界面：发送键旁的约价与说明" width="1240" height="1000" loading="lazy" decoding="async" /></figure>
     </div>
@@ -331,7 +332,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   <div class="wrap">
     <div class="stack section-head">
       <p class="section-label">02 / 是你的</p>
-      <h2 id="open-title">不收订阅费。<br />钱，直接付给模型。</h2>
+      <h2 id="open-title"><span class="title-line">不收订阅费。</span><span class="title-line">钱，直接付给模型。</span></h2>
       <p class="body">用你自己的 Key、中转站，或本地 ComfyUI。开源，想接什么接什么；项目和成片都在你自己的硬盘上。</p>
     </div>
     <div class="ways">
@@ -345,7 +346,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   <div class="wrap">
     <div class="stack section-head">
       <p class="section-label">03 / 好用</p>
-      <h2 id="features-title">一个故事，<br />拆成一镜一镜。</h2>
+      <h2 id="features-title"><span class="title-line">一个故事，</span><span class="title-line">拆成一镜一镜。</span></h2>
       <p class="body">文稿、分镜、画布、时间轴，一个窗口里做完，导出 MP4。</p>
     </div>
     <div class="demo-canvas" data-demo-canvas>

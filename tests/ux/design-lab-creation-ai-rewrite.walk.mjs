@@ -220,6 +220,7 @@ async function expectRewriteState(page, state, record) {
     const status = state.id.split('-')[1]
     const present = (selector) => page.locator(selector).first().waitFor({ state: 'visible' }).then(() => true, () => false)
     const hasCount = (selector, n) => pwExpect(page.locator(selector)).toHaveCount(n).then(() => true, () => false)
+    if (status === 'empty') expect(record, await present('[data-board="u3.creation.empty-starter"]'), `${state.id} 空文稿上没有起始引导卡`)
     if (status === 'selected') expect(record, await hasCount('.workbench-selection-popover__tool--ai', 1), `${state.id} 浮条上没有 AI 编辑`)
     if (status === 'menu') {
       expect(record, await hasCount('.workbench-ai-rewrite-bar input', 1), `${state.id} 没有输入框`)
