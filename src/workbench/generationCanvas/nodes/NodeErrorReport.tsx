@@ -359,15 +359,17 @@ export function NodeErrorReport({
           事件到达根节点更早——onWheel 里 stopPropagation 拦不住它（见
           nodeScrollRegionClassName.ts 头注释），真正管用的是 React Flow 自己认的 nowheel。 */}
       <div className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'mt-2 min-h-0 flex-1 overflow-y-auto')}>
+        {/* 句子和「自定义调用」动作各成一块（flex-wrap）：根上的 balance 只平衡句子本身，动作放得下就跟在后面、放不下整块换行。
+            写成同一段行内文字时，balance 会把句子连按钮一起拉匀，一行放得下的句子被拆成两行（2026-12-14 盒子对比实测）。 */}
         {hint || customCallTarget ? (
-          <p className="select-text cursor-text text-caption leading-relaxed text-nomi-ink-60">
+          <p className="flex flex-wrap items-baseline gap-x-1 select-text cursor-text text-caption leading-relaxed text-nomi-ink-60">
             {hint}
             {customCallTarget ? (
               <button
                 type="button"
                 onClick={handleOpenCustomCall}
                 aria-label={t('onboardingProviders.customCall.errorCardHintAria', { name: customCallTarget.label })}
-                className="ml-1 cursor-pointer text-nomi-accent hover:underline"
+                className="cursor-pointer text-nomi-accent hover:underline"
               >
                 {t('onboardingProviders.customCall.errorCardHint')}
               </button>

@@ -36,7 +36,7 @@
 
 ## ★2 谁说了算
 `text-wrap` 会继承，主人就是根上的一条默认值：
-- 应用：`tailwind.config.ts` 的 workbenchBasePlugin `addBase` 里 `body` 那条 `text-wrap: balance`；同处一条例外 `textarea, pre, code, [contenteditable]` 写 `text-wrap-style: auto`，只关平衡，保持普通换行（编辑中的文字边打边整段重排、等宽块拉匀都不对）。不写简写 `text-wrap: wrap`：简写会连「换不换行」一起改，nowrap / 截断父级里的行内 `<code>` 会折成多行。
+- 应用：`tailwind.config.ts` 的 workbenchBasePlugin `addBase` 里 `body` 那条 `text-wrap: balance`；同处一条例外 `textarea, pre, code, [contenteditable]` 写 `text-wrap-style: auto`，只关平衡，保持普通换行（编辑中的文字边打边整段重排、等宽块拉匀都不对）。`text-wrap-style` 只对块级容器生效：例外管住的是输入框、可编辑区、`pre` 这类块；段落里的行内 `<code>`、链接、按钮跟着所在段落一起平衡（2026-12-14 盒子对比实测：设置页 `li` 里的行内 code 随段落重排，行数不变）。不写简写 `text-wrap: wrap`：简写会连「换不换行」一起改，nowrap / 截断父级里的行内 `<code>` 会折成多行。
 - 官网：`scripts/marketing/styles.mjs` 的 `body`；教程站（Starlight）在 `marketing-docs/src/styles/nomi.css` 的 `:root`。
 - 量具：`scripts/lib/orphanLineProbe.mjs`（唯一一份，「只列表不判红」的两类 `isListedOnly` 也在这里）。官网门岗 `scripts/check-site-orphan-lines.mjs`（并进 `check:site`），应用门岗 `tests/ux/design-lab/design-lab.orphan-lines.spec.mjs`（设计实验室每格，中英 × 默认 / 最窄）。
 - 白名单：实验室没有（应用里没有换行规则救不了的结构，排不好就改文案或容器）。官网只收表格单元格（td / th），列宽由整张表的布局定；别的标签写进去门岗直接红，「全部写进白名单」走不通。现有 7 条全是技能 / 教程正文表格的窄栏。
