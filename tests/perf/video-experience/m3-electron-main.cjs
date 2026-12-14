@@ -3,7 +3,6 @@ const { app, BrowserWindow, protocol } = module.require('electron')
 const { randomUUID } = module.require('node:crypto')
 const fs = module.require('node:fs')
 const path = module.require('node:path')
-const { deserialize, serialize } = module.require('node:v8')
 
 const dir = process.env.VIDEO_PROBE_ROOT
 const runs = Number(process.env.VIDEO_PROBE_RUNS)
@@ -95,7 +94,7 @@ async function probe() {
   registerLocalMedia(contents.session)
   try {
     await win.loadURL('video-probe://local/')
-    const tracks = deserialize(fs.readFileSync(path.join(dir, 'tracks.bin')))
+    const tracks = JSON.parse(fs.readFileSync(path.join(dir, 'tracks.json'), 'utf8'))
     const run = (fn, ...args) => contents.executeJavaScript(`window.probe.${fn}(...${JSON.stringify(args)})`)
     const result = await run('play', tracks, runs)
     result.backgroundThrottling = contents.getBackgroundThrottling()
@@ -113,10 +112,10 @@ async function probe() {
       fs.writeFileSync(path.join(dir, 'wc.h264'), Buffer.concat(video.chunks.map(s => Buffer.from(s, 'base64'))))
       delete video.chunks
     }
-    fs.writeFileSync(path.join(dir, 'result.bin'), serialize(result))
+    fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result))
   } finally {
     if (!win.isDestroyed()) win.destroy()
   }
 }
 
-probe().then(() => app.exit(0), () => app.exit(1))
+probe().then(() => app.exit(0), (error) => { console.error(error?.stack || error); app.exit(1) })

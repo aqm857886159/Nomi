@@ -5,7 +5,8 @@ import path from 'node:path'
 import { require as load } from 'tsx/cjs/api'
 import { cleanupTestTemp } from '../../../scripts/_test-temp.mjs'
 import { launchNomiApp } from '../../ux/_launchApp.mjs'
-import { assertBuilt, makeIsolatedDirs, parseToolResult, spawnMcpStdioClient } from '../../ux/_mcpJourney.mjs'
+import { assertBuilt, parseToolResult, spawnMcpStdioClient } from '../../ux/_mcpJourney.mjs'
+import { buildWorld } from '../../ux/_world.mjs'
 import { fixture } from './fixtures.mjs'
 import { sequentialRgb } from './frameM2.mjs'
 import { decodeImageBufferToRgb, measureRgbMae } from './independentOracle.mjs'
@@ -91,7 +92,16 @@ async function exercise(ctx, mcp, leaseHandle) {
 
 export async function positiveLoop(ctx) {
   assertBuilt()
-  const dirs = makeIsolatedDirs('nomi-video-positive-')
+  const world = buildWorld({ projects: [] })
+  const capabilityDir = path.join(world.rootDir, 'capability')
+  fs.mkdirSync(capabilityDir, { recursive: true })
+  const dirs = {
+    tempRoot: world.rootDir,
+    userDataDir: world.userDataDir,
+    settingsDir: world.settingsDir,
+    projectsDir: world.projectsDir,
+    capabilityDir,
+  }
   let gui, mcp, closing
   const close = async () => {
     try { await mcp?.terminate() }
@@ -99,14 +109,14 @@ export async function positiveLoop(ctx) {
   }
   const abort = () => { closing = close().catch(error => { console.error('MCP cleanup', error.name) }) }
   try {
-    seedProject(dirs.projectsDir)
-    gui = await launchNomiApp({ name: 'video-experience', ...dirs })
+    seedProject(world.projectsDir)
+    gui = await launchNomiApp({ name: 'video-experience', world, capabilityDir })
     ctx.signal.throwIfAborted()
     ctx.signal.addEventListener('abort', abort, { once: true })
     const { win } = gui
     await win.evaluate(id => { window.location.hash = '#/studio?projectId=' + id }, projectId)
     await win.locator('.generation-canvas-v2__stage').waitFor({ timeout: 30000 })
-    const token = fs.readFileSync(path.join(dirs.capabilityDir, 'token'), 'utf8').trim()
+    const token = fs.readFileSync(path.join(capabilityDir, 'token'), 'utf8').trim()
     const proof = createHmac('sha256', token).update('nomi-mcp-client:v1:claude').digest('base64url')
     mcp = spawnMcpStdioClient({ ...dirs, clientInfo: { name: 'Claude Code video acceptance', version: 'e2e' },
       env: { NOMI_MCP_CLIENT: 'claude', NOMI_MCP_CLIENT_PROOF: proof } })

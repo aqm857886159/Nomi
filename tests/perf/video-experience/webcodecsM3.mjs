@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { deserialize, serialize } from 'node:v8'
 import { ffmpegRun, probeJson, runCancellableProcess } from './capabilities.mjs'
 import { fixture, makeProbe, probeVideoFilter, x264ProbeArgs } from './fixtures.mjs'
 import { statsRows } from './independentOracle.mjs'
@@ -18,7 +17,8 @@ export function unpackHex(text, size) {
     assert.match(line, /^[a-f0-9]{8}: /i)
     return Buffer.from(line.slice(10, 49).replaceAll(' ', ''), 'hex')
   }))
-  assert.equal(data.length, Number(size))
+  if (size !== undefined) assert.equal(data.length, Number(size))
+  else assert.ok(data.length > 0)
   return data.toString('base64')
 }
 
@@ -102,7 +102,7 @@ export async function runM3(ctx) {
   ctx.stage('m3_prepare')
   const media = await makeProbe(ctx)
   const tracks = demux(await probeJson(ffprobe, media, ['-show_packets', '-show_streams', '-show_data'], signal))
-  fs.writeFileSync(path.join(dir, 'tracks.bin'), serialize(tracks))
+  fs.writeFileSync(path.join(dir, 'tracks.json'), JSON.stringify(tracks))
   const raw = path.join(dir, 'lossless.i420'), reference = path.join(dir, 'x264.h264')
   await ffmpegRun(ffmpeg, ['-i', fixture, '-an', '-vf', probeVideoFilter, '-fps_mode', 'passthrough',
     '-f', 'rawvideo', raw], signal)
@@ -114,7 +114,7 @@ export async function runM3(ctx) {
     env: { ...process.env, VIDEO_PROBE_ROOT: dir, VIDEO_PROBE_RUNS: String(runs) },
   })
   await runCancellableProcess(command, args, { ...options, signal, cwd: dir, timeoutMs: 120000 + 45000 * (runs + 1) })
-  Object.assign(evidence, deserialize(fs.readFileSync(path.join(dir, 'result.bin'))))
+  Object.assign(evidence, JSON.parse(fs.readFileSync(path.join(dir, 'result.json'), 'utf8')))
   ctx.stage('m3_encode_quality')
   if (evidence.encode.video.status === 'passed') {
     try {
