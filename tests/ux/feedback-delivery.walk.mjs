@@ -225,7 +225,7 @@ async function journey(locale) {
   const phase = (name) => win.locator(`[data-feedback-card][data-feedback-phase="${name}"]`).first()
   // 弹窗里「发送」住在弹窗的决定栏（卡的内容区之外，设计系统 §3.5），所以按窗口找，不按卡找。
   const send = win.locator('[data-feedback-send]').first()
-  const note = card.locator('input[data-feedback-note], [data-feedback-note] input').first()
+  const note = card.locator('textarea[data-feedback-note], [data-feedback-note] textarea').first()
   const summaries = locale === 'en'
     ? { import: 'That file type is not supported', agent: 'The conversation stopped' }
     : { import: '已跳过 1 个不支持的文件', agent: '这次对话停下了' }
