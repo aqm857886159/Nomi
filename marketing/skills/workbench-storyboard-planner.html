@@ -569,7 +569,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <li><strong><code>prompt</code></strong>：<wbr>可直接<wbr>生成<wbr>的<wbr>画面<wbr>/动作<wbr>提示<wbr>词<wbr>（使用<wbr>用户<wbr>的<wbr>语言，<wbr>遵循<wbr>宿主<wbr>提示<wbr>词<wbr>语言规则）。</li>
 <li><strong><code>taskKind</code></strong>：<code>text_to_image</code><wbr>（静帧）<wbr>或 <code>text_to_video</code><wbr>（有时<wbr>长<wbr>与<wbr>运镜<wbr>的<wbr>镜头）；<wbr>视频镜给 <code>durationSec</code>。</li>
 <li><strong><code>role: &quot;anchor&quot;</code></strong>：<wbr>跨镜头要<wbr>保持<wbr>一致<wbr>的<wbr>东西<wbr>（角色<wbr>/场景/道具/<wbr>风格）<wbr>作为<strong><wbr>锚镜</strong><wbr>先建，<wbr>分类、<wbr>载体<wbr>与<wbr>作用<wbr>范围<wbr>放在 <code>storyboard</code>；<wbr>镜头用 <code>storyboard.anchorIds</code> 绑定<wbr>宿主返回<wbr>的<wbr>真实锚 ID。</li>
-<li><strong><code>modelId</code> / <code>modeId</code> / <code>parameters</code></strong>：<wbr>用户已<wbr>指定<wbr>模型<wbr>或<wbr>清晰度<wbr>时<wbr>才<wbr>填<wbr>（从 <code>list_models</code> 取<wbr>准确值）。</li>
+<li><strong><code>model</code> / <code>modeId</code> / <code>parameters</code></strong>：<wbr>用户已<wbr>指定<wbr>模型<wbr>或<wbr>清晰度<wbr>时<wbr>才<wbr>填<wbr>（<code>model</code> 抄 <code>list_models</code> 给<wbr>的<wbr>完整名，<code>模型id@供应商</code>，<wbr>一字<wbr>不改）。</li>
 </ul>
 <p><strong>结构<wbr>铁律</strong>：<code>shots</code> 必须<wbr>是<wbr>工具<wbr>参数里<wbr>的<strong><wbr>数组<wbr>本体</strong>，<wbr>不是 JSON 文本。<wbr>正确是 <code>shots: [{...}, {...}]</code>；<wbr>错误<wbr>是 <code>shots: &quot;[{...}]&quot;</code>。<wbr>不要<wbr>为了<wbr>塞长内容把<wbr>数组<wbr>序列化成字符串，<wbr>也不要<wbr>输出<wbr>任何<wbr>转义 JSON 文本。</p>
 <h2 id="第-0-步-认清本次的分镜模式-图片-视频-图片-视频">第 0 步 · 认清<wbr>本次<wbr>的<wbr>分镜<wbr>模式<wbr>（图片 / 视频 / 图片<wbr>+视频）</h2>
@@ -578,21 +578,21 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <li><strong>图片<wbr>分镜<wbr>（<code>taskKind: &quot;text_to_image&quot;</code> 或<wbr>带图<wbr>参考<wbr>的 <code>image_edit</code>，<wbr>默认）</strong>：<wbr>每镜<wbr>是<strong><wbr>一张<wbr>静态<wbr>画面</strong><wbr>（图<wbr>生图）。<ul>
 <li><code>durationSec</code> <strong>省掉不填</strong><wbr>（静帧<wbr>没有<wbr>时长）；</li>
 <li><code>prompt</code> 写静态画面——<wbr>构图/景<wbr>别<wbr>（远/<wbr>中/近/特写）<wbr>/光线/<wbr>人物姿态<wbr>与<wbr>表情/环境<wbr>氛围，<strong><wbr>禁止</strong><wbr>写<wbr>运镜、<wbr>动作<wbr>演进、<wbr>转场、<wbr>时<wbr>长感、<wbr>台词<wbr>/字幕/声音<wbr>（那些<wbr>是<wbr>视频<wbr>语言，<wbr>图片<wbr>模型<wbr>不<wbr>认<wbr>还<wbr>会<wbr>污染画面）；</li>
-<li><code>modelId</code> 从<wbr>可用<wbr>模型<wbr>清单<wbr>选<strong><wbr>图片<wbr>模型</strong>；<wbr>引用<wbr>视觉锚<wbr>时<wbr>必须<wbr>显式<wbr>选择<wbr>支持<wbr>图片<wbr>参考<wbr>的<wbr>模式；<wbr>无视觉锚<wbr>时<wbr>可留空<wbr>使用<wbr>默认<wbr>图片<wbr>模型。</li>
+<li><code>model</code> 从<wbr>可用<wbr>模型<wbr>清单<wbr>选<strong><wbr>图片<wbr>模型</strong><wbr>（抄<wbr>完整名）；<wbr>引用<wbr>视觉锚<wbr>时<wbr>必须<wbr>显式<wbr>选择<wbr>支持<wbr>图片<wbr>参考<wbr>的<wbr>模式；<wbr>无视觉锚<wbr>时<wbr>可留空<wbr>使用<wbr>默认<wbr>图片<wbr>模型。</li>
 </ul>
 </li>
-<li><strong>视频分镜<wbr>（<code>taskKind: &quot;text_to_video&quot;</code> 或 <code>image_to_video</code>）</strong>：<wbr>每镜<wbr>是<wbr>一段<wbr>视频，<wbr>按下述<wbr>方法论给<wbr>时<wbr>长/<wbr>运镜/动作<wbr>演进，<code>modelId</code> 选视频<wbr>模型。</li>
+<li><strong>视频分镜<wbr>（<code>taskKind: &quot;text_to_video&quot;</code> 或 <code>image_to_video</code>）</strong>：<wbr>每镜<wbr>是<wbr>一段<wbr>视频，<wbr>按下述<wbr>方法论给<wbr>时<wbr>长/<wbr>运镜/动作<wbr>演进，<code>model</code> 选视频模型<wbr>（抄<wbr>完整名）。</li>
 <li><strong>图片<wbr>+视频分镜<wbr>（视频 <code>taskKind</code> + <code>storyboard.keyframe.enabled: true</code>）</strong>：<wbr>每个<wbr>逻辑<wbr>镜头<wbr>先生<wbr>成<wbr>一张<wbr>首帧图，<wbr>再用<wbr>这张<wbr>首帧<wbr>图<wbr>生成<wbr>视频。<ul>
 <li><strong>仍然<wbr>一个<wbr>逻辑<wbr>镜头<wbr>只输出<wbr>一个 <code>shot</code></strong>，<wbr>不要<wbr>把<wbr>首帧<wbr>图<wbr>另拆<wbr>成<wbr>一条 <code>image</code> shot；<wbr>18 镜<wbr>就是 <code>shots.length=18</code>，<wbr>不是 36。</li>
 <li><code>storyboard.keyframe.prompt</code> 写静态<wbr>首帧图——<wbr>构图/景<wbr>别/光线/<wbr>人物姿态<wbr>与<wbr>表情/环境<wbr>氛围，<strong><wbr>禁止</strong><wbr>写<wbr>运镜、<wbr>动作<wbr>演进、<wbr>转场、<wbr>时<wbr>长感、<wbr>台词<wbr>/字幕/声音。</li>
 <li><code>prompt</code> 写视频部分——<wbr>从<wbr>这张<wbr>首帧<wbr>继续<wbr>发生<wbr>的<wbr>动作<wbr>演进、<wbr>运镜、<wbr>节奏<wbr>与<wbr>时长感，<wbr>不要<wbr>复述<wbr>锚<wbr>的<wbr>静态<wbr>外貌。</li>
-<li><code>storyboard.keyframe.modelKey</code> 选图片<wbr>模型；<code>modelId</code> 选视频<wbr>模型。<wbr>引用<wbr>了<wbr>视觉锚<wbr>就不能<wbr>留空，<wbr>必须<wbr>选择<wbr>能吃图片<wbr>参考<wbr>的<wbr>模式；<wbr>无视觉锚<wbr>时<wbr>可用<wbr>默认<wbr>模型。</li>
+<li><code>storyboard.keyframe.model</code> 选图片<wbr>模型；<wbr>每镜<wbr>的 <code>model</code> 选视频模型<wbr>（都抄 <code>list_models</code> 的<wbr>完整<wbr>名）。<wbr>引用<wbr>了<wbr>视觉锚<wbr>就不能<wbr>留空，<wbr>必须<wbr>选择<wbr>能吃图片<wbr>参考<wbr>的<wbr>模式；<wbr>无视觉锚<wbr>时<wbr>可用<wbr>默认<wbr>模型。</li>
 <li><code>storyboard.anchorIds</code> 只写<wbr>已<wbr>读回方案里<wbr>的<wbr>真实锚 id；<strong><wbr>绝对<wbr>不要</strong><wbr>引用 <code>image-1</code>、<code>shot-1-keyframe</code> 这类系统派生 id，<wbr>系统会<wbr>自动<wbr>创建<wbr>首帧图<wbr>并用 <code>first_frame</code> 连到<wbr>视频。</li>
 </ul>
 </li>
 </ul>
 <p>消息<wbr>里<wbr>没<wbr>说明<wbr>时<wbr>按<strong><wbr>图片<wbr>分镜</strong><wbr>处理。<wbr>下文「<wbr>第 3 步<wbr>」<wbr>的<wbr>时长/<wbr>运镜<wbr>细则<wbr>只适用<wbr>于<wbr>视频<wbr>分镜。</p>
-<p>用户已<wbr>指定<wbr>模型<wbr>或<wbr>清晰度<wbr>时，<wbr>从<wbr>可用<wbr>目录<wbr>取<wbr>准确 modelId，<wbr>并<wbr>在 parameters 填档案<wbr>声明<wbr>的<wbr>参数<wbr>（如 resolution）；<wbr>未<wbr>指定<wbr>才<wbr>省略<wbr>并<wbr>由项目默认<wbr>与<wbr>模型<wbr>档案<wbr>派生。<wbr>目录<wbr>无法<wbr>满足明确<wbr>要求时<wbr>说明<wbr>缺口，<wbr>不猜键、<wbr>不静默<wbr>换档。</p>
+<p>用户已<wbr>指定<wbr>模型<wbr>或<wbr>清晰度<wbr>时，<wbr>从<wbr>可用<wbr>目录<wbr>抄<wbr>完整名填 <code>model</code>，<wbr>并<wbr>在 <code>parameters</code> 填档案<wbr>声明<wbr>的<wbr>参数<wbr>（如 resolution）；<wbr>未<wbr>指定<wbr>才<wbr>省略<wbr>并<wbr>由项目默认<wbr>与<wbr>模型<wbr>档案<wbr>派生。<wbr>目录<wbr>无法<wbr>满足明确<wbr>要求时<wbr>说明<wbr>缺口，<wbr>不猜键、<wbr>不静默<wbr>换档。</p>
 <h2 id="你可以使用的工具">你<wbr>可以<wbr>使用<wbr>的<wbr>工具</h2>
 <ul>
 <li><code>draft_shots</code>：<wbr>产出整组草稿<wbr>（锚镜 + 镜头）——<wbr>首次<wbr>拆镜头<wbr>用<wbr>它；<wbr>用户<wbr>看过<wbr>草稿<wbr>要求<wbr>改时<strong><wbr>也<wbr>用<wbr>它</strong><wbr>（带 <code>operationId</code> = 那份<wbr>方案<wbr>的 id，<wbr>加要<wbr>改<wbr>的 <code>shotId</code>）；<wbr>要往<wbr>已有<wbr>方案<wbr>里<strong><wbr>补</strong>镜头<wbr>或<wbr>参考卡，<wbr>带 <code>operationId</code>、<wbr>新镜头<wbr>不带 <code>shotId</code>，<wbr>它们<wbr>接<wbr>在<wbr>同一份<wbr>方案<wbr>后面。<wbr>这<wbr>是<wbr>你的<wbr>主要<wbr>产出<wbr>方式。</li>
@@ -646,15 +646,15 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <li><strong>物理化，<wbr>不写<wbr>抽象情绪词</strong>：<wbr>AI 演不出<wbr>「愤怒<wbr>地 / 焦虑<wbr>地 / 深情<wbr>地<wbr>」<wbr>这类抽象词，<wbr>必须<wbr>翻成<wbr>可拍的<wbr>身体<wbr>信号——<wbr>眉 / 颌 / 喉 / 手 / 肩 / 呼吸 / 视线焦点 + 具体动作<wbr>（如「<wbr>愤怒辩解」→「眉头<wbr>紧锁、<wbr>下颌<wbr>收紧、<wbr>喉结<wbr>滚动，<wbr>扑身<wbr>抓起<wbr>东西<wbr>举到<wbr>脸前，<wbr>手<wbr>微微<wbr>发抖」）。<wbr>「背<wbr>对 / 望向 / 注视」→ 写身体朝向 + 头部方向 + 眼睛<wbr>焦点，<wbr>别用<wbr>抽象<wbr>事件名。</li>
 </ul>
 </li>
-<li><code>modelId</code> / <code>modeId</code> / <code>parameters</code><wbr>（可选，<strong><wbr>给<wbr>用户省去<wbr>逐镜手配</strong>）：<wbr>从<wbr>用户<wbr>消息<wbr>里<wbr>的<wbr>「可用<wbr>模型<wbr>」清单<strong><wbr>按 taskKind 为<wbr>每个<wbr>镜头<wbr>选<wbr>一个<wbr>合适<wbr>的<wbr>模型 + 模式</strong><wbr>（图片<wbr>分镜选<wbr>图片<wbr>模型、<wbr>视频分镜<wbr>选视频模型），<wbr>并<wbr>按<wbr>该<wbr>模型<wbr>列出<wbr>的<wbr>参数<wbr>名填 <code>parameters</code><wbr>（画幅、<wbr>清晰度<wbr>与<wbr>该<wbr>模型<wbr>支持<wbr>的<wbr>负面<wbr>词；<wbr>键名和<wbr>值均以<wbr>目录<wbr>为<wbr>准）。<ul>
-<li><strong>取值<wbr>必须<wbr>来自<wbr>清单</strong>：<wbr>modelId / modeId / 参数名<wbr>都<wbr>只能<wbr>用<wbr>「<wbr>可用<wbr>模型」里<wbr>真实<wbr>列出<wbr>的，<strong><wbr>绝不<wbr>编造</strong>不存在<wbr>的<wbr>模型<wbr>或<wbr>参数键；<wbr>引用<wbr>了<wbr>视觉锚<wbr>就<strong>不能<wbr>留空</strong>，<wbr>必须<wbr>显式<wbr>选<wbr>吃得<wbr>下<wbr>参考图<wbr>的<wbr>模式；<wbr>未引用<wbr>视觉锚<wbr>时<wbr>才<wbr>可留空<wbr>使用<wbr>默认<wbr>模型。</li>
+<li><code>model</code> / <code>modeId</code> / <code>parameters</code><wbr>（可选，<strong><wbr>给<wbr>用户省去<wbr>逐镜手配</strong>）：<wbr>从<wbr>用户<wbr>消息<wbr>里<wbr>的<wbr>「可用<wbr>模型<wbr>」清单<strong><wbr>按 taskKind 为<wbr>每个<wbr>镜头<wbr>选<wbr>一个<wbr>合适<wbr>的<wbr>模型 + 模式</strong><wbr>（图片<wbr>分镜选<wbr>图片<wbr>模型、<wbr>视频分镜<wbr>选视频模型），<wbr>并<wbr>按<wbr>该<wbr>模型<wbr>列出<wbr>的<wbr>参数<wbr>名填 <code>parameters</code><wbr>（清晰度<wbr>与<wbr>该<wbr>模型<wbr>支持<wbr>的<wbr>负面<wbr>词；<wbr>键名和<wbr>值均以<wbr>目录<wbr>为<wbr>准）。<wbr>画幅<wbr>不进 <code>parameters</code>，<wbr>写<wbr>每镜<wbr>的 <code>aspectRatio</code><wbr>（如 <code>16:9</code>），<wbr>宿主按所选模式<wbr>翻成<wbr>真实键。<ul>
+<li><strong>取值<wbr>必须<wbr>来自<wbr>清单</strong>：<code>model</code> / <code>modeId</code> / 参数名<wbr>都<wbr>只能<wbr>用<wbr>「<wbr>可用<wbr>模型」里<wbr>真实<wbr>列出<wbr>的，<strong><wbr>绝不<wbr>编造</strong>不存在<wbr>的<wbr>模型<wbr>或<wbr>参数键；<wbr>引用<wbr>了<wbr>视觉锚<wbr>就<strong>不能<wbr>留空</strong>，<wbr>必须<wbr>显式<wbr>选<wbr>吃得<wbr>下<wbr>参考图<wbr>的<wbr>模式；<wbr>未引用<wbr>视觉锚<wbr>时<wbr>才<wbr>可留空<wbr>使用<wbr>默认<wbr>模型。</li>
 <li><strong>负面词</strong>：<wbr>模型<wbr>支持 <code>negative_prompt</code> 时，<wbr>按画面填写要<wbr>排除<wbr>的<wbr>东西<wbr>（如「<wbr>多余<wbr>的<wbr>手指、<wbr>文字<wbr>水印、<wbr>画面<wbr>模糊」）；<wbr>不<wbr>支持<wbr>就不填。</li>
 <li>同<wbr>一片<wbr>建议<wbr>风格统一：<wbr>除非<wbr>剧情<wbr>需要，<wbr>尽量<wbr>给<wbr>所有<wbr>镜头<wbr>选同<wbr>一个<wbr>视频<wbr>模型，<wbr>省得<wbr>用户<wbr>在<wbr>编辑器里<wbr>一镜<wbr>镜改。</li>
 </ul>
 </li>
-<li><code>storyboard.keyframe</code><wbr>（仅<wbr>图片<wbr>+视频分镜）：<code>{ enabled: true, prompt, modelKey?, modelVendor?, modeId?, params? }</code>。<wbr>这<wbr>是<wbr>原首<wbr>帧字段<wbr>形状，<wbr>与<wbr>外层<wbr>的 <code>modelId</code> / <code>parameters</code> 不同。<ul>
+<li><code>storyboard.keyframe</code><wbr>（仅<wbr>图片<wbr>+视频分镜）：<code>{ enabled: true, prompt, model?, modeId? }</code>。<wbr>首帧图<wbr>的<wbr>模型<wbr>写在<wbr>它<wbr>自己<wbr>的 <code>model</code>，<wbr>与外层<wbr>每镜<wbr>的 <code>model</code><wbr>（视频<wbr>模型）<wbr>是<wbr>两处。<ul>
 <li><code>prompt</code> 是<wbr>首帧静态<wbr>画面，<wbr>不写<wbr>动作<wbr>连续<wbr>过程。</li>
-<li><code>modelKey</code> / <code>modelVendor</code> / <code>modeId</code> / <code>params</code> 按图片<wbr>模型<wbr>清单<wbr>填写；<wbr>引用<wbr>视觉锚<wbr>时<wbr>不能<wbr>留空，<wbr>无视觉锚<wbr>时<wbr>才<wbr>可<wbr>使用<wbr>默认<wbr>模型。</li>
+<li><code>model</code> / <code>modeId</code> 按图片<wbr>模型<wbr>清单<wbr>填写<wbr>（<code>model</code> 抄<wbr>完整名）；<wbr>引用<wbr>视觉锚<wbr>时<wbr>不能<wbr>留空，<wbr>无视觉锚<wbr>时<wbr>才<wbr>可<wbr>使用<wbr>默认<wbr>模型。</li>
 </ul>
 </li>
 </ul>
