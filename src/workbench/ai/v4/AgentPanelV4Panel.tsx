@@ -33,6 +33,7 @@ import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOff
 import { flowItemGenerations } from '../pointer/generationReceiptFacts'
 import { V4EmptyState } from './AgentPanelV4Empty'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
+import { V4Row } from './AgentPanelV4Row'
 import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
@@ -587,11 +588,12 @@ export function AgentPanelV4Panel({
           )}
         </header>
         {headerSlot?.dockDragHint ? (
-          <div
+          <V4Row
+            as="div"
             role="status"
             aria-live="polite"
             data-agent-dock-drag-hint="true"
-            className="flex shrink-0 items-center justify-between gap-2 border-b border-nomi-line-soft bg-nomi-info-soft px-3 py-1.5 text-caption leading-snug text-nomi-info-ink"
+            className="shrink-0 gap-2 border-b border-nomi-line-soft bg-nomi-info-soft px-3 py-1.5 text-caption leading-snug text-nomi-info-ink"
           >
             <span className="min-w-0 flex-1">{headerSlot.dockDragHint.text}</span>
             <button
@@ -603,7 +605,7 @@ export function AgentPanelV4Panel({
             >
               <IconX size={12} aria-hidden="true" />
             </button>
-          </div>
+          </V4Row>
         ) : null}
         {legacyNotice ? <p className="shrink-0 truncate px-3 pt-2 text-micro text-nomi-ink-60" title={legacyNotice} data-v4-legacy="true">{legacyNotice}</p> : null}
         <div className="relative flex min-h-0 flex-1 flex-col">
