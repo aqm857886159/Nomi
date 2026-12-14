@@ -71,11 +71,14 @@
 ## ★2 谁说了算（唯一主人与真源拼接）
 
 唯一决策出口为 `scripts/edit-time-reminder.mjs#decideEditTimeReminder`。
-沿用 `hookSpecificOutput.additionalContext` 随工具结果传达，无法阻止当次写入。
+Claude 侧沿用 `PreToolUse` `hookSpecificOutput.additionalContext` 随工具结果传达，无法阻止当次写入；
+**非 Claude 线共用同一内核**：新增只读命令 `node scripts/edit-time-reminder.mjs --file <路径>`，与 `PreToolUse` 钩子共用 `decideEditTimeReminder` 唯一出口，严禁另写第二份选材逻辑。
 保留同会话按文件和提醒类别去重、异常退出码为 0 的行为。将热点分支的 `MAX_COMBINED_BYTES = 2560` 扩展到所有输出。
 
+**索引唯一建造者**：倒排索引与门表缓存只由同一个构建函数生成，由两处轻量时机后台调用——`SessionStart` 钩子后台触发一次构建，以及新 worktree 首次 `pnpm install` 后的 `postinstall` 脚本各调同一构建函数；`PreToolUse` 仅读取就绪缓存或走轻量回退，不在编辑热路径冷建全仓索引。
+
 目前 `scripts/edit-time-reminder.mjs#existingFileMessage` 给普通编辑索引加标题，调用方传 `maxBytes: 1800`，不含标题。
-`scripts/edit-time-reminder.mjs#newFileMessage` 生成新文件提示。改造后两者使用同一份排序结果，统一计最终字节。
+`scripts/edit-time-reminder.mjs#newFileMessage` 生成新文件提示。改造后两者与 `--file <路径>` 出口使用同一份排序结果，统一计最终字节。
 
 | 卡片只读的五处真源 | 唯一职责 |
 |---|---|
@@ -157,8 +160,8 @@
 | `copies[]`、`evidence` | 去重路径，附声明、引用、合同或克隆证据，说明与上次相比新增或消失的项 |
 | `action` | 删除残留、改用共享定义、补验证，或保留合法的多个消费者并说明理由 |
 
-明细只留 CI 产物，摘要接入现有雷达与 `scripts/eng-metrics.mjs` 工程报告，禁止提交一次性快照。
-缺工具、解析失败或扫描超时单列未覆盖范围。未跑成不能报告为零漂移。
+**周扫结果只进现有家**：摘要只接入既有工程报告 `scripts/eng-metrics.mjs` 与既有每日雷达，**不新开独立报告页，也不向仓库提交一次性快照**；原始明细仅留 CI 产物。
+缺工具、解析失败或扫描超时必须单列「未覆盖」清单，**跑不成绝不报为零漂移**。
 独立复制可以绕过导入关系，周扫负责发现这类风险。确认后优先删除分叉，把约束放到同一类型、Schema 或写口。
 
 ### 3C `forbidden_derivations` 的投入顺序
@@ -191,8 +194,8 @@
 | 登记缺失、损坏、缓存失效 | 仅用仍可核实的数据，不能确认就静默 | fail-open，始终 `exit 0`，不阻断编辑 |
 | 缓存命中或增量更新 | 当次加载与构建倒排索引合计 ≤ 150 ms | 超时放行。禁止在 `PreToolUse` 内做全仓 `ts.Program` 类型检查 |
 
-按工作树、基线和输入指纹隔离缓存，登记增删改只更新受影响的键，切换版本禁用旧索引。
-冷启动全量建索引、符号解析与克隆扫描移出钩子。冷、热耗时分报，缓存未就绪时不等待。
+按工作树、基线和输入指纹隔离缓存，由 `SessionStart` 后台钩子与新 worktree 首次 `pnpm install` 后脚本经同一索引构建函数写入；登记增删改只更新受影响的键，切换版本禁用旧索引。
+冷启动全量建索引、符号解析与克隆扫描移出 `PreToolUse` 热路径。冷、热耗时分报，缓存未就绪时不阻塞等待。
 发送前用 `Buffer.byteLength` 量 UTF-8，含标题、换行、方向提醒。序列化后复测，完整输出也须 ≤ 2,560 字节。
 方向说明过长先压成动作与复盘入口。连最短完整条目都放不下时宁可静默，记录为回放漏报。
 
@@ -243,23 +246,17 @@ Mac 的 37 例多源漂移回放以 `2026-11-27-agent-param-keys` 为首例。37
 | `test_recall` | 命中测试路径数 / 可见预期测试数 |
 | `median_bytes` | 最终上下文字节中位数，静默按 0 计，另校验最大输出 |
 | `p95_ms` | 同机从钩子调用到退出的耗时第 95 百分位，另报索引耗时和超时次数 |
+| `cache_ready_before_first_edit` | 新工作树第一次编辑前缓存已就绪的比例（核验 `postinstall` + `SessionStart` 唯一建造者实效） |
 
-各案内去重后汇总分子分母，空分母标不适用。并排给旧值、新值、差值和退步案例。
-独立验收确认找回了哪些真实入口、旧案和测试，核对噪声与耗时，未见收益则重开选材设计。
+**回放报告先交再清理**：PR ① 合并前必须把上述 `sibling_recall` / `history_recall` / `test_recall` / `median_bytes` / `p95_ms` 与 `cache_ready_before_first_edit` 的新旧并排数据（含去重分子分母、差值与退步案例）直接贴进 PR 正文；空分母标不适用。独立验收核对找回条目、噪声与耗时，**未见明确收益即停在 PR ①、不开 PR ③**。
 周扫另以已知手抄键表和修复后共用 Schema 的两处读入口做对照，核实新增、消失和合法共用的判断。
 
-### P1 清理、回滚与 30 天复查
+### 按事情拆 3 个 PR、P1 清理、回滚与 30 天复查
 
-1. 卡片上线时在同一提交删除旧的同目录清单输出路径。回放证实提升且卡片合入后，再清理目录说明。
-2. 逐份核对 `src/workbench/generationCanvas/nodes/director/` 下 21 份和 `electron/director/` 下 1 份。
-   删除可生成的成员表、依赖接线、合同和测试清单，只留已校验声明锚定的判断，空文件删除。
-   用 Git 核对 22 份去向及冻结 A1 文件的 blob 未变，根目录说明不动。
-3. 钩子回归时对实现提交单次 `git revert` 即恢复原 `edit-time-reminder.mjs`，无需切换双轨开关。
-   周扫与清理分开提交，可独立撤回。扫描故障仍须报告本期缺测。
-4. 合入后第 30 天由 AI 上下文治理线运行 `node scripts/eng-metrics.mjs --context --no-ci`，
-   用 `--from`、`--to` 对比合入前后各 30 天的 `multi-source-drift` 归因、已分类数及未分类数。
-   `scripts/eng-metrics.mjs#computeContextMetrics` 排除结构性合同。基线 144 份纠正型合同仅 1 份已分类。
-   另按 `recurrence_of` 和共同边界回查同类复发，核对周报处置。未分类不能算零复发，复发未降则重开对应共享边界。
+1. **PR ①（说明卡）**：交付 `3A`（含 `node scripts/edit-time-reminder.mjs --file <路径>` 非 Claude 共享只读出口及 `SessionStart` / `postinstall` 唯一索引建造者）+ 冻结 37 例回放清单 + 双红绿验收；**同提交删除旧的同目录字母清单输出路径**；`3C` 高频概念禁项登记随 PR ① 或单独小 PR 交付。合并前先贴完整新旧并排回放报告。
+2. **PR ②（周扫）**：交付 `3B` 周期全局多副本漂移扫描（含 `jscpd` 50/100 token 限量试跑的留/舍实证），摘要仅接入 `scripts/eng-metrics.mjs` 与既有雷达，不新开报告页或仓内快照；可独立撤回，扫描故障必报「未覆盖」。
+3. **PR ③（22 份目录 `CLAUDE.md` 清理）**：**必须在 PR ① 回放数据出炉并经审阅确认收益后再开**。逐份核对 `src/workbench/generationCanvas/nodes/director/` 下 21 份和 `electron/director/` 下 1 份，删除可生成的成员表、依赖接线、合同和测试清单，只留已校验声明锚定的判断，空文件删除；用 Git 核对 22 份去向及冻结 A1 文件的 blob 未变，根目录说明不动。
+4. **回滚与 30 天复查**：PR ① 回归时单次 `git revert` 即恢复原 `edit-time-reminder.mjs`，无需双轨开关。合入后第 30 天由 AI 上下文治理线运行 `node scripts/eng-metrics.mjs --context --no-ci`，用 `--from`、`--to` 对比合入前后各 30 天的 `multi-source-drift` 归因、已分类数及未分类数（`scripts/eng-metrics.mjs#computeContextMetrics` 排除结构性合同，基线 144 份纠正型合同仅 1 份已分类），另按 `recurrence_of` 和共同边界回查同类复发并核对周报处置；未分类不能算零复发，复发未降则重开对应共享边界。
 
 ### 功能分类
 
