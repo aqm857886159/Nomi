@@ -1,7 +1,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '../../../ui/toast'
-import { frameHasTimelineUnits } from '../agent/sendFrameToTimeline'
+import { frameTimelineDisabledReason } from '../agent/sendFrameToTimeline'
 import type { GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
 import type { GroupArrangeMode } from '../model/groupArrange'
 import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
@@ -43,13 +43,15 @@ export function useCanvasGroupToolbar({
     const targets = groupDownloadTargets(allNodes, selectedGroup.nodeIds)
     // 与点击后真正派发的集合同一份推导（共用主人的 group 意图）；置灰时原因也从主人的分行来。
     const generateDisabledReason = groupGenerateDisabledReason(selectedGroup.nodeIds, allNodes, productionRuns)
+    const timelineDisabledReason = frameTimelineDisabledReason(selectedGroup.nodeIds, allNodes)
     return {
       group: selectedGroup,
       canvasZoom,
       memberCount: selectedGroup.nodeIds.filter((nodeId) => visibleNodeIds.has(nodeId)).length,
       canGenerate: generateDisabledReason === undefined,
       generateDisabledReason,
-      canSendToTimeline: frameHasTimelineUnits(selectedGroup.id),
+      canSendToTimeline: timelineDisabledReason === undefined,
+      timelineDisabledReason,
       canDownload: targets.length > 0,
       onGenerate: () => runFrameAction(selectedGroup.id, 'generate'),
       onSendToTimeline: () => runFrameAction(selectedGroup.id, 'timeline'),
