@@ -1,0 +1,28 @@
+{
+  "name": "画布分组数量文案与英文单复数词条",
+  "subject": "canvas.group-count-localization",
+  "lifecycle": "projection",
+  "authority_kind": "schema",
+  "trust_domain": "renderer",
+  "fact_kind": "value-object",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/i18n/locales/generationCommon.ts",
+    "symbol": "zhGenerationCommon"
+  },
+  "write_api": [
+    {
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "zhGenerationCommon"
+    },
+    {
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "enGenerationCommon"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/components/groupFrameLabel.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-14",
+  "notes": "合同 docs/fixes/2026-12-14-group-toolbar-composer-overlap.root-cause.json：zhGenerationCommon 与 enGenerationCommon 通过 i18next _one / _other 复数键定义画布分组计数文案（countItems、countShots、nodeStackCount、collapsedAria、toolbarDownloadSaved），由 groupFrameLabel、GroupFrameHeader、CollapsedGroupCard 与 useCanvasGroupToolbar 共享，禁止调用方手写单复数条件拼接。"
+}

@@ -64,6 +64,7 @@ export function AssistantPane({ dockRef, collapsed = false, className }: {
     <div
       role="separator" tabIndex={0} aria-orientation="vertical"
       aria-label={t('generationCommon.workspace.resizeAssistant')}
+      title={t('generationCommon.workspace.resizeAssistant')}
       aria-valuemin={ASSISTANT_WIDTH_MIN} aria-valuemax={assistantWidthMaxFor(typeof window === 'undefined' ? 0 : window.innerWidth)} aria-valuenow={clampAssistantWidth(width, typeof window === 'undefined' ? 0 : window.innerWidth)}
       className="group absolute inset-y-0 left-0 z-10 flex cursor-col-resize touch-none items-center justify-center focus-visible:outline-none"
       style={{ width: ASSISTANT_PANE_GUTTER }}
@@ -76,7 +77,24 @@ export function AssistantPane({ dockRef, collapsed = false, className }: {
         if (event.key === 'End') { event.preventDefault(); setWidth(assistantWidthMaxFor(window.innerWidth)) }
       }}
       data-assistant-resize
-    ><span className={cn('h-9 w-1 rounded-full transition-colors', dragging ? 'bg-nomi-accent' : 'bg-nomi-ink-20 group-hover:bg-nomi-ink-30 group-focus-visible:bg-nomi-accent')} /></div>
+    >
+      <span
+        aria-hidden="true"
+        data-assistant-resize-rail=""
+        className={cn(
+          'pointer-events-none absolute inset-y-2 w-0.5 rounded-full transition-colors duration-nomi-fast',
+          dragging ? 'bg-nomi-accent/60' : 'bg-transparent group-hover:bg-nomi-accent/40 group-focus-visible:bg-nomi-accent/40',
+        )}
+      />
+      <span
+        aria-hidden="true"
+        data-assistant-resize-grip=""
+        className={cn(
+          'relative z-10 w-1 rounded-full transition-[height,background-color] duration-nomi-fast',
+          dragging ? 'h-12 bg-nomi-accent' : 'h-9 bg-nomi-ink-20 group-hover:h-12 group-hover:bg-nomi-accent group-focus-visible:h-12 group-focus-visible:bg-nomi-accent',
+        )}
+      />
+    </div>
     <div ref={dockRef} className="h-full min-h-0 w-full min-w-0" />
   </aside>
 }

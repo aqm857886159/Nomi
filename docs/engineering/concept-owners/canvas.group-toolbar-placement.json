@@ -1,0 +1,32 @@
+{
+  "name": "画布分组工具栏的屏幕放位（只算一处位置，并避开激活生成浮框）",
+  "subject": "canvas.group-toolbar-placement",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+    "symbol": "resolveGroupToolbarPlacement"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+      "symbol": "resolveGroupToolbarPlacement"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx",
+      "symbol": "LiveGroupToolbarHost"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+      "symbol": "CanvasGroupToolbar"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/components/groupToolbarPlacement.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-14",
+  "notes": "合同 docs/fixes/2026-12-14-group-toolbar-composer-overlap.root-cause.json：resolveGroupToolbarPlacement 统一计算画布分组工具栏在舞台内的屏幕放位；LiveGroupToolbarHost 在单成员选中时按 composerCanvasPlacement 与缓存尺寸传入需避让的生成框矩形，CanvasGroupToolbar 复用其 ResizeObserver 回报宽高，确保分组工具栏与激活生成框零交叠。"
+}
