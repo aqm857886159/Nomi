@@ -11,29 +11,16 @@ import { planStoryboardFromScript } from '../../electron/capabilityCore/mcpStory
 import { admitPlanCandidate, ContractCompilationError } from '../../electron/capabilityCore/executionContract.ts'
 import { archetypeCompileOptions } from '../../electron/capabilityCore/modelAdmissionSchema.ts'
 import { createModuleRegistry } from '../../electron/capabilityCore/moduleRegistry.ts'
-import { rescopeArchetypeVariant } from '../../electron/shared/modelArchetypes/index.ts'
 import { storyboardShotToCreateNodesArgs } from '../../src/workbench/generationCanvas/agent/storyboardPlan.ts'
 import { plannedFirstFrameSlot } from '../../src/workbench/creation/storyboard/shotRow/shotRowModel.ts'
 import { composerWrite, referenceModeWrite } from './ui.mjs'
-import { defaults, models, surface } from './corpus.mjs'
+import { cachedRescope, defaults, models, surface } from './corpus.mjs'
 
 const options = Object.freeze(models.map(row => row.option))
 const entries = buildModelEntryIndex(buildAgentModelEntries(options))
 export const planOf = shot => ({ title: 'parameter ruler', anchors: [], shots: [shot] })
 export const shotOf = (target, params) => ({ index: 1, shotKind: target.row.model.kind, durationSec: params.duration ?? 5, anchorIds: [], prompt: '纸船慢慢漂过窗前', modelKey: target.row.model.modelKey, modelVendor: target.row.model.vendorKey, modeId: target.mode.id, params: { ...params } })
 const metaOf = (target, params) => ({ ...params, modelKey: target.row.model.modelKey, modelVendor: target.row.model.vendorKey, archetype: { id: target.row.archetype.id, modeId: target.mode.id, ...(target.variantId ? { variantId: target.variantId } : {}) } })
-const rescopedCache = new WeakMap()
-function cachedRescope(archetype, variantId) {
-  let byVariant = rescopedCache.get(archetype)
-  if (!byVariant) rescopedCache.set(archetype, (byVariant = new Map()))
-  const key = variantId ?? '\u0001'
-  let cached = byVariant.get(key)
-  if (!cached) {
-    cached = rescopeArchetypeVariant(archetype, { variantId, modelId: undefined })
-    byVariant.set(key, cached)
-  }
-  return cached
-}
 function selectedSurface(row, meta) {
   const variant = currentArchetypeVariant(row.archetype, meta)?.id
   const specialized = cachedRescope(row.archetype, variant)
@@ -59,55 +46,55 @@ export function draftRegistry(target) {
   return draftRegistries.get(key)
 }
 export const entrances = [
-  { id: 'canvas-model', axis: 'same-kind-models', write({ source, target, params }) {
+  { id: 'canvas-model', axis: 'same-kind-models', batchSize: 1372, readSurface: 'canvas', write({ source, target, params }) {
     const node = { ...createGenerationNode({ id: 'ruler', kind: source.row.model.kind }), meta: metaOf(source, params) }
     const result = buildNodeModelChangePatch({ node, nodes: [node], edges: [], modelOptions: options, value: target.row.option.value, vendor: target.row.option.vendor })
     return { saved: result.meta, target: selectedSurface(target.row, result.meta), receipt: result }
   } },
-  { id: 'canvas-mode', axis: 'modes', write({ source, target, params }) {
+  { id: 'canvas-mode', axis: 'modes', batchSize: 256, readSurface: 'canvas', write({ source, target, params }) {
     // 底栏方式菜单只写偏好；发出去的参数问方式参数 owner（effectiveModeParams），这里量的是发出去的那份。
     const chosen = applyHumanModeChoice(metaOf(source, params), source.row.archetype, target.mode.id)
     const saved = effectiveModeParams({ archetype: source.row.archetype, variantId: currentArchetypeVariant(source.row.archetype, chosen)?.id, modeId: target.mode.id, stored: chosen }).params
     return { saved, target: selectedSurface(target.row, saved), receipt: saved }
   } },
-  { id: 'canvas-variant', axis: 'variants', write({ source, target, params }) {
+  { id: 'canvas-variant', axis: 'variants', batchSize: 256, readSurface: 'canvas', write({ source, target, params }) {
     const saved = applyArchetypeVariantSwitch(metaOf(source, params), source.row.archetype, target.variantId)
     return { saved, target: selectedSurface(target.row, saved), receipt: saved }
   } },
-  { id: 'storyboard-model', axis: 'same-kind-models', write({ source, target, params }) {
+  { id: 'storyboard-model', axis: 'same-kind-models', batchSize: 1372, readSurface: 'storyboard', write({ source, target, params }) {
     const next = updateShotAt(planOf(shotOf(source, params)), 0, planModelSelection(target.row.model.modelKey, target.row.model.vendorKey)).shots[0]
     return savedShot(next, surface(target.row))
   } },
-  { id: 'storyboard-kind', axis: 'kinds', write({ source, target, params }) {
+  { id: 'storyboard-kind', axis: 'kinds', batchSize: 1372, readSurface: 'storyboard', write({ source, target, params }) {
     const old = shotOf(source, params)
     return savedShot(updateShotAt(planOf(old), 0, shotKindPatch(old, target.row.model.kind)).shots[0], surface(target.row))
   } },
-  { id: 'storyboard-mode', axis: 'modes', write({ source, target, params }) {
+  { id: 'storyboard-mode', axis: 'modes', batchSize: 128, readSurface: 'storyboard', write({ source, target, params }) {
     const old = shotOf(source, params)
     const patch = composerWrite(old, source.row.option, props => props.onModeChange(target.mode.id))
     return savedShot(updateShotAt(planOf(old), 0, patch).shots[0], target)
   } },
-  { id: 'storyboard-reference-mode', axis: 'modes', write({ source, target, params }) {
+  { id: 'storyboard-reference-mode', axis: 'modes', batchSize: 64, readSurface: 'storyboard', write({ source, target, params }) {
     const old = shotOf(source, params)
     const patch = referenceModeWrite(old, source.row.option, target.mode.id)
     return savedShot(updateShotAt(planOf(old), 0, patch).shots[0], target)
   } },
-  { id: 'storyboard-duration', axis: 'values', write({ source, target, params }) {
+  { id: 'storyboard-duration', axis: 'values', batchSize: 128, readSurface: 'storyboard', write({ source, target, params }) {
     const old = shotOf(source, defaults(source.mode))
     const patch = composerWrite(old, source.row.option, props => props.onChange({ kind: 'duration', value: params.duration ?? 5 }))
     return { ...savedShot(updateShotAt(planOf(old), 0, patch).shots[0], target), input: { ...defaults(source.mode), duration: params.duration ?? 5 } }
   } },
-  { id: 'agent-patch', axis: 'models', write({ source, target, params }) {
+  { id: 'agent-patch', axis: 'models', batchSize: 1250, readSurface: 'storyboard', write({ source, target, params }) {
     const old = shotOf(source, params)
     const result = previewStoryboardPatchShots(planOf(old), { operation: 'patch_shots', select: { kind: 'all' }, patch: { modelKey: target.row.model.modelKey, modelVendor: target.row.model.vendorKey, shotKind: target.row.model.kind, durationSec: params.duration ?? 5 } })
     return savedShot(result.nextPlan.shots[0], surface(target.row))
   } },
-  { id: 'agent-node', axis: 'values', write({ target, params }) {
+  { id: 'agent-node', axis: 'values', batchSize: 256, readSurface: 'canvas', write({ target, params }) {
     const saved = buildPlannedNodeMeta({ modelKey: target.row.model.modelKey, modelVendor: target.row.model.vendorKey, modeId: target.mode.id, variantId: target.variantId, params }, entries)
     if (!saved) throw new Error('seeded model missing from agent entry index')
     return { saved, target: selectedSurface(target.row, saved), receipt: saved }
   } },
-  { id: 'agent-draft', axis: 'values', write({ target, params }) {
+  { id: 'agent-draft', axis: 'values', batchSize: 256, readSurface: 'operation', write({ target, params }) {
     const candidate = candidateFor(target, params)
     try {
       const result = admitPlanCandidate(candidate, draftRegistry(target), archetypeCompileOptions(candidate, target.row.model))
@@ -117,7 +104,7 @@ export const entrances = [
       return { saved: null, target, rejection: error.rejection, receipt: error, explanation: [] }
     }
   } },
-  { id: 'deterministic-planner', axis: 'values', only: test => test.target.row.model.kind === 'video', write({ target, params }) {
+  { id: 'deterministic-planner', axis: 'values', batchSize: 256, readSurface: 'storyboard', only: test => test.target.row.model.kind === 'video', write({ target, params }) {
     // Supply the selected context as well: today's planner ignores it. The missing model-aware allocation is what this measures.
     let result
     try { result = planStoryboardFromScript({ projectId: 'ruler', scriptText: '纸船慢慢漂过窗前', targetDurationSeconds: params.duration ?? 5, modelKey: target.row.model.modelKey, modeId: target.mode.id }) }
@@ -127,7 +114,7 @@ export const entrances = [
     }
     return { saved: { duration: result.shots[0].durationSeconds }, target, input: { duration: params.duration ?? 5 }, receipt: result, shots: result.shots }
   } },
-  { id: 'first-frame', axis: 'first-frame', only: test => test.target.row.model.kind === 'video', write({ source, target, params, enabled }) {
+  { id: 'first-frame', axis: 'first-frame', batchSize: 256, readSurface: 'storyboard', only: test => test.target.row.model.kind === 'video', write({ source, target, params, enabled }) {
     const old = { ...shotOf(source, params), keyframe: { enabled: !enabled, prompt: '静态首帧' } }
     const next = updateShotAt(planOf(old), 0, shotKindPatch(old, enabled ? 'image-video' : 'video')).shots[0]
     const selected = surface(target.row)
