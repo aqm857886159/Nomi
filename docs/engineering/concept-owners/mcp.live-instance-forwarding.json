@@ -18,6 +18,10 @@
     {
       "path": "electron/capabilityCore/mcpInstanceBoot.ts",
       "symbol": "ensureLiveInstance"
+    },
+    {
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "runWithLiveInstance"
     }
   ],
   "forbidden_derivations": [],
