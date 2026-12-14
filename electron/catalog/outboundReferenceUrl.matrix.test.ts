@@ -107,25 +107,6 @@ const ARCHETYPE: Cell[] = FLAT.filter(({ mapping }) => {
 
 const extrasWith = (keys: string[]) => Object.fromEntries(keys.map((key) => [key, referenceValue(key, RAW)]));
 
-function isDefiniteRefusal(error: unknown): boolean {
-  return Boolean(error && typeof error === "object" && (error as { definiteSendRefusal?: unknown }).definiteSendRefusal === true);
-}
-
-/** 互斥参考不能塞进同一次请求。整包被拒时，改成每个键单独发，仍要证明合法的那几次把空格编进了链接。 */
-function requestBodies(mapping: Mapping, extras: Record<string, unknown>, pieces: Record<string, unknown>[]): string[] {
-  try {
-    return [renderedRequest(mapping, extras)];
-  } catch (error) {
-    if (!isDefiniteRefusal(error)) throw error;
-    const sent: string[] = [];
-    for (const piece of pieces) {
-      try { sent.push(renderedRequest(mapping, piece)); }
-      catch (again) { if (!isDefiniteRefusal(again)) throw again; }
-    }
-    return sent;
-  }
-}
-
 describe(`出站参考链接：参数层序列化覆盖 ${FLAT.length} 条内置 mapping（平铺参数 / 标准输入键两条路）+ ${ARCHETYPE.length} 条（archetypeInput 路）`, () => {
   it("覆盖面：内置 mapping 里读参考参数的至少 120 条、档案路至少 120 条，模板读到的参考键至少 40 个", () => {
     expect(FLAT.length).toBeGreaterThanOrEqual(120);
@@ -134,13 +115,13 @@ describe(`出站参考链接：参数层序列化覆盖 ${FLAT.length} 条内置
   });
 
   it.each(FLAT)("平铺参数 $id 读 $keys：请求里没有原样空格，序列化后的链接到了", ({ mapping, keys }) => {
-    const sent = requestBodies(mapping, extrasWith(keys), keys.map((key) => extrasWith([key]))).join("\n");
+    const sent = renderedRequest(mapping, extrasWith(keys));
     expect(sent).not.toContain(RAW);
     expect(sent).toContain(SERIALIZED);
   });
 
   it.each(ARCHETYPE)("archetypeInput 路 $id 读 $keys：请求里没有原样空格，序列化后的链接到了", ({ mapping, keys }) => {
-    const sent = requestBodies(mapping, { archetypeInput: extrasWith(keys) }, keys.map((key) => ({ archetypeInput: extrasWith([key]) }))).join("\n");
+    const sent = renderedRequest(mapping, { archetypeInput: extrasWith(keys) });
     expect(sent).not.toContain(RAW);
     expect(sent).toContain(SERIALIZED);
   });
@@ -148,13 +129,12 @@ describe(`出站参考链接：参数层序列化覆盖 ${FLAT.length} 条内置
   // headless / MCP 调用方只给标准输入键：参考由主进程翻译、按请求体读的键落位（headlessReferenceOverlay → 唯一降级函数），
   // 落到的键不一定在共享键表里（Wan 3.0 / Kling 3.0 的 audio、RunningHub 的 generateAudio …）。
   const CANONICAL = { referenceImages: [RAW], firstFrameUrl: RAW, lastFrameUrl: RAW, referenceVideoUrls: [RAW], referenceAudioUrls: [RAW] };
-  const canonicalPieces = Object.entries(CANONICAL).map(([key, value]) => ({ [key]: value }));
   it.each(FLAT)("标准输入键路 $id：请求里没有原样空格", ({ mapping }) => {
-    expect(requestBodies(mapping, CANONICAL, canonicalPieces).join("\n")).not.toContain(RAW);
+    expect(renderedRequest(mapping, CANONICAL)).not.toContain(RAW);
   });
 
   it("标准输入键路覆盖面：至少 120 条 mapping 的请求里收到了序列化后的参考", () => {
-    const reached = FLAT.filter(({ mapping }) => requestBodies(mapping, CANONICAL, canonicalPieces).join("\n").includes(SERIALIZED));
+    const reached = FLAT.filter(({ mapping }) => renderedRequest(mapping, CANONICAL).includes(SERIALIZED));
     expect(reached.length).toBeGreaterThanOrEqual(120);
   });
 });

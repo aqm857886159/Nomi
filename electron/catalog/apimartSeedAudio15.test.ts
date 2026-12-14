@@ -85,6 +85,17 @@ describe("APIMart Seed Audio 1.5", () => {
     expect(dubbed.body.dubbing_config).toMatchObject({ target_language: "zh", dialogue_enhancement: "off" });
   });
 
+  it("keeps audio and video when a headless request also carries an image", () => {
+    const mixed = rendered("generate", {
+      audio_urls: ["https://example.com/a.wav"],
+      image_urls: ["https://example.com/still.png"],
+      video_urls: ["https://example.com/clip.mp4"],
+    });
+    expect(mixed.body.audio_urls).toEqual(["https://example.com/a.wav"]);
+    expect(mixed.body.video_urls).toEqual(["https://example.com/clip.mp4"]);
+    expect(mixed.body.image_urls).toBeUndefined();
+  });
+
   it("refuses a voice id that is not a reference and an image mixed with audio", () => {
     expect(() => PARAM_TRANSFORMS.seedAudioPresetVoice(["Maya"])).toThrow(/speaker:\/\//);
     expect(PARAM_TRANSFORMS.seedAudioPresetVoice(["speaker://demo"])).toBe("speaker://demo");
