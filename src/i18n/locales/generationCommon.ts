@@ -1062,7 +1062,6 @@ export const zhGenerationCommon = {
     referenceCompanionRequired: '{{slot}}不能单独使用，还需要{{companions}}',
     companionOr: '或',
     videoFirstFrameRequired: '需要先连接一个图片节点作为首帧',
-    promptReferenceUnsupported: '当前模型不支持参考图，已只应用提示词文本',
     imageReferenceRequired: '图生图需要参考图（拖入 / 连线 / 点 +），或切回「文生图」',
     imageConnectionRequired: '图生图需要参考图：请连接图片节点或添加参考，或切回「文生图」',
     model3dReferenceRequired: '图生 3D 需要一张参考图：连接图片节点或在参考槽添加，或切回「文生 3D」',
@@ -3021,7 +3020,6 @@ export const enGenerationCommon = {
     referenceCompanionRequired: '{{slot}} cannot be used on its own — add {{companions}} as well',
     companionOr: ' or ',
     videoFirstFrameRequired: 'Connect an image node as the first frame',
-    promptReferenceUnsupported: 'This model does not accept reference images; only the prompt text was applied',
     imageReferenceRequired:
       'Image-to-image requires a reference image (drag, connect, or click +), or switch back to text-to-image',
     imageConnectionRequired:
