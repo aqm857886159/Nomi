@@ -16,6 +16,7 @@
 | `f18cd8db06`（第 3 轮）预打包闭包检查漏扫 | budoux 经 `electron/shared/phraseBoundaries.mjs` 进渲染进程，旧检查只扫 `src/` | `electron/shared` 进渲染进程的代码没人数 |
 | 第 3 轮复核判「生产不受影响」 | 只读了 budoux package.json 的 `browser` 字段，没有真构建 | 判断靠读声明，不靠量产物 |
 | 验收第 5 项红（本轮起因） | Vite 生产构建只看离导入方最近的 package.json；`budoux/module/package.json` 只写 `{"type":"module"}`，挡住了包根的 `"./module/dom.js": "./module/dom-browser.js"` | 依赖的浏览器版本没被选上（生产那一半），加上渲染包组成没有量具 |
+| 第 4 轮补丁版 CI：Mac Package 在 `build:renderer` 的 rendering chunks 一步 OOM（run 49183210529，堆到 2030MB） | 为门岗给全部生产构建开了 `sourcemap: 'hidden'`；macOS runner 的 Node 堆上限约 2GB，生成 sourcemap 把峰值推过上限 | 为量具改了构建选项，却只在大内存的本机量了时间和磁盘，没在最小的那台 runner 上量内存 |
 
 最小复现（只打一个 `import budoux` 的入口，按 sourcemap 数包）证明根因在「最近的 package.json」，不在我们的配置：
 
@@ -35,6 +36,7 @@
 - **两套解析，只看一边。** 开发服务器（esbuild）认「往上第一个带 browser 字段的 package.json」，生产构建（Vite 的 vite:resolve，`node_modules/vite/dist/node/chunks/config.js:32944` `tryResolveBrowserMapping` → `:32946` `findNearestPackageData`）认「离导入方最近的 package.json」。双包布局（ESM 子目录里放一个只写 type 的 package.json）在两边的结果不一样，症状只在开发那边以「页面起不来」的形式出现。第 2 轮修好了看得见的那一半，看不见的那一半没人去看。
 - **产物组成没有量具。** 单测、类型、闭包检查、App 门岗量的都是源码或开发服务器；生产渲染包里装了哪些包、各多大，没有任何一关在数（`scripts/` 里没有，`docs/engineering/perf-scenarios.md` 也不量）。压缩后包名被改写，直接 grep 产物是 0 个，只有 sourcemap 认得出来。
 - **复核读声明不读产物。** 第 3 轮看到 package.json 写了 `browser` 就判「生产不受影响」，等于只查「写没写」。
+- **给量具加的构建成本没按最弱的机器量。** 第 4 轮为门岗给所有生产构建开 sourcemap，只量了本机的时间和磁盘；macOS runner 堆上限约 2GB，打包构建因此 OOM。本机用 `NODE_OPTIONS=--max-old-space-size=2048` 复现：开 sourcemap 时 `build:renderer` 报 `JavaScript heap out of memory`（退出码 134），不开时完整 `pnpm run build` 通过（峰值常驻内存 2618MiB）。现在 sourcemap 只由 `NOMI_BUNDLE_SOURCEMAP=1` 打开，只有 CI 核心冒烟 empty 格（ubuntu-24.04）那次构建设它；打包、发版、本机构建一律不写，门岗读不到 map 就响亮地红并点名这个变量（单测钉住）。
 - 体验铁律 ⑩ ⑪ ⑫：不适用。这是构建产物组成的问题，不涉及意图参数、模型档案入口或点击预期。
 
 ## 3. 不改结构的话，接下来会冒出什么（预测，写死）
@@ -68,18 +70,18 @@
 | 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
 | 沿原方向修 | 只给生产再加 budoux 特例：`resolve.alias` 把 `module/dom.js` 指到 `dom-browser.js`；或把 linkedom 别名成空桩 | 一行 | 会。下一个同形状的包照样漏；空桩属于「拿到再丢」，任务书禁止 | 在我们的配置里手抄第二份映射，包升级改了文件名就悄悄失效 | 否 |
-| 换一种做法 | ① 升级 Vite 8.4.2：实测照样漏，不解决。② **`pnpm patch` budoux**：照公认约定，在 `module/package.json` 补上以 `module/` 为基准的同一条映射（复现 B1' 证有效），登记待换；CI 核心冒烟（empty 格）复用同一次构建加渲染包组成门岗。③ 在 `vite.config.ts` 写一个通用解析插件，让嵌套 package.json 无 name 无 browser 时改读包根映射（第 4 轮第一版做过，实测也有效）：没选，它改的是全部渲染依赖的模块解析行为，属于通用能力自写，没有领域约束做理由（P0），而毛病出在 budoux 自己的声明上。④ 向 budoux 上游提：对外发言，交协调问用户 | 补丁一行，按精确版本登记，升级 budoux 时要重新处理；构建多写约 60MB 不进安装包的 hidden sourcemap（本机按 CI 同命令构建并 `dist:mac:dir` 打包实测：app.asar 里 0 个 .map）、多约 2.5 秒 | budoux 这一处不再出现。别的包同一形状、或别的形状的 node 依赖进渲染包时，由门岗当场点名包名、字节数和第一跳；要不要再打补丁，按包逐个定 | 补丁只动 budoux 一个 json 文件：修前修后逐包对比，除 linkedom 链（含 entities 被它多拉进来的 145KB）和 budoux 自己换文件（-69 字节）外，其余包字节数一个没变；node 侧不读 browser 字段，照旧 | **是（②）**；④ 由协调另定 |
+| 换一种做法 | ① 升级 Vite 8.4.2：实测照样漏，不解决。② **`pnpm patch` budoux**：照公认约定，在 `module/package.json` 补上以 `module/` 为基准的同一条映射（复现 B1' 证有效），登记待换；CI 核心冒烟（empty 格）复用同一次构建加渲染包组成门岗。③ 在 `vite.config.ts` 写一个通用解析插件，让嵌套 package.json 无 name 无 browser 时改读包根映射（第 4 轮第一版做过，实测也有效）：没选，它改的是全部渲染依赖的模块解析行为，属于通用能力自写，没有领域约束做理由（P0），而毛病出在 budoux 自己的声明上。④ 向 budoux 上游提：对外发言，交协调问用户 | 补丁一行，按精确版本登记，升级 budoux 时要重新处理；只有 CI 核心冒烟 empty 格（ubuntu-24.04）那次构建设 `NOMI_BUNDLE_SOURCEMAP=1`，多写约 60MB hidden sourcemap、多约 2.5 秒；打包、发版和本机构建不写（不设变量的构建 dist 里 0 个 .map，本机默认堆下 `pnpm run build` 峰值常驻内存 3062MiB，开了是 4207MiB） | budoux 这一处不再出现。别的包同一形状、或别的形状的 node 依赖进渲染包时，由门岗当场点名包名、字节数和第一跳；要不要再打补丁，按包逐个定 | 补丁只动 budoux 一个 json 文件：修前修后逐包对比，除 linkedom 链（含 entities 被它多拉进来的 145KB）和 budoux 自己换文件（-69 字节）外，其余包字节数一个没变；node 侧不读 browser 字段，照旧 | **是（②）**；④ 由协调另定 |
 | 删掉 | 最小能删的单位：渲染进程不用 budoux，断词主人退回只用 `Intl.Segmenter` | 删一个依赖 | 这一处不再出现 | 用户看得到的回退：「重\|启」「装\|好」这类拆词回来（方案 ★0 已证 ICU 单用会拆碎）；老用户无数据迁移问题 | 否 |
 
 源头无错与事后扫描的区分：补丁让 budoux 自己的声明变对，生产与开发两套打包器读到的是同一条映射，这一处在源头消灭。门岗是事后扫描，它不能在源头消灭，原因是哪个包进渲染包是 import 图的自然结果，任何一行 import 都可能带进新包，类型和 Schema 都表达不了，只能在产物上数。
 
 ## 7. 用户要权衡的核心
 
-用一行登记待换的第三方补丁换掉 350KB 用不上的代码，再让「渲染包里装了什么」从此出现在每个 PR 的 diff 里；代价是升级 budoux 时要处理补丁，以及每次构建多 2.5 秒和一份不进安装包的 sourcemap。
+用一行登记待换的第三方补丁换掉 350KB 用不上的代码，再让「渲染包里装了什么」从此出现在每个 PR 的 diff 里；代价是升级 budoux 时要处理补丁，以及 CI 核心冒烟里那一次构建多 2.5 秒和一份 sourcemap（打包构建不写）。
 
 ## 特征测试清单（动结构前先锁住）
 
-- `scripts/check-renderer-bundle-packages.test.mjs`：旧案（修前 linkedom 链，字节数取自真构建）判红并点名第一跳；正例判绿；单包差不到 10KB 判绿、超过判红（两个方向）；清单过期行判红；CI 里不许 `--write`。
+- `scripts/check-renderer-bundle-packages.test.mjs`：旧案（修前 linkedom 链，字节数取自真构建）判红并点名第一跳；正例判绿；单包差不到 10KB 判绿、超过判红（两个方向）；清单过期行判红；CI 里不许 `--write`；构建没开 `NOMI_BUNDLE_SOURCEMAP`（dist 里没有 .map）时命令退出码 1 并点名这个变量，部分 .js 缺 map 也红。
 - `scripts/viteOptimizeDeps.test.mjs`：budoux 仍在开发预打包（棘轮要求每个渲染依赖要么预打包、要么进只减不增的冻结清单，默认答案是预打包）。
 - `scripts/check-site-orphan-lines.node-test.mjs` 与 `node scripts/check-site-orphan-lines.mjs`：node 侧调用方（`scripts/lib/phraseBreakJudge.mjs`、官网检查）照常工作，断词规则本身不动。
 - 真构建核对（不进仓）：修前构建 `--dist` 对照清单判红；修后构建判绿；用真 `vite.config.ts` 只打 `phraseBoundaries.mjs`，产物里是 `dom-browser.js`，算出的断点与 node 直接 import 的逐条一致。

@@ -119,17 +119,23 @@ export function compareWithManifest(measured, manifestPackages, tolerance = TOLE
   return violations
 }
 
+/** 生成 sourcemap 的开关：只有门岗读的那次构建设它（CI 核心冒烟 empty 格）；打包构建一律不开（macOS runner 堆约 2GB，开了会 OOM）。 */
+export const SOURCEMAP_ENV = 'NOMI_BUNDLE_SOURCEMAP'
+const REBUILD_HINT = `用 ${SOURCEMAP_ENV}=1 pnpm run build 重新构建再跑`
+
 export function readBuildMaps(distDir) {
-  if (!fs.existsSync(distDir)) throw new Error(`没有构建产物 ${distDir}：先 pnpm run build`)
-  const maps = fs.readdirSync(distDir, { recursive: true })
-    .filter((name) => String(name).endsWith('.js.map'))
-    .sort()
-    .map((name) => {
-      const file = path.join(distDir, String(name))
-      return { file, map: JSON.parse(fs.readFileSync(file, 'utf8')) }
-    })
-  if (!maps.length) throw new Error(`${distDir} 里没有 .js.map：vite.config.ts 的 build.sourcemap 要是 'hidden'，再重新构建`)
-  return maps
+  if (!fs.existsSync(distDir)) throw new Error(`没有构建产物 ${distDir}：${REBUILD_HINT}`)
+  const names = fs.readdirSync(distDir, { recursive: true }).map(String).sort()
+  const scripts = names.filter((name) => name.endsWith('.js'))
+  const mapNames = new Set(names.filter((name) => name.endsWith('.js.map')))
+  // 没有 map 就数不出包：响亮地红，不跳过、不当成 0 个包判绿。
+  if (!mapNames.size) throw new Error(`这次构建没开 ${SOURCEMAP_ENV}：${distDir} 里有 ${scripts.length} 个 .js、0 个 .js.map，数不了渲染包里的 npm 包。${REBUILD_HINT}`)
+  const unmapped = scripts.filter((name) => !mapNames.has(`${name}.map`))
+  if (unmapped.length) throw new Error(`${distDir} 里有 ${unmapped.length} 个 .js 没有对应的 .js.map（例如 ${unmapped.slice(0, 3).join('、')}），少数的包会被漏掉。${REBUILD_HINT}`)
+  return [...mapNames].map((name) => {
+    const file = path.join(distDir, name)
+    return { file, map: JSON.parse(fs.readFileSync(file, 'utf8')) }
+  })
 }
 
 export function manifestFor(measured) {

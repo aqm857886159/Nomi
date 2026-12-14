@@ -325,9 +325,10 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
     build: {
       outDir: resolve(__dirname, 'dist'),
       emptyOutDir: true,
-      // 只写 .map 文件、产物里不留引用（打包时 package.json 的 build.files 排除 **/*.map，不进安装包）。
-      // 用途：scripts/check-renderer-bundle-packages.mjs 按 sourcemap 数渲染包里每个 npm 包的字节，对照提交的清单。
-      sourcemap: 'hidden',
+      // 只有门岗读的那次构建写 sourcemap（CI 核心冒烟 empty 格设 NOMI_BUNDLE_SOURCEMAP=1），供
+      // scripts/check-renderer-bundle-packages.mjs 按包数字节；'hidden' 只写 .map、产物 JS 里不留引用。
+      // 其余构建（打包、发版、本机）一律不写：macOS runner 的 Node 堆约 2GB，开了 sourcemap 在 rendering chunks 一步 OOM。
+      sourcemap: process.env.NOMI_BUNDLE_SOURCEMAP === '1' ? 'hidden' : false,
       modulePreload: {
         resolveDependencies(_filename: string, deps: string[]) {
           return deps.filter((dep) => !shouldDeferModulePreload(dep))

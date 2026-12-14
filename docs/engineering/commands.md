@@ -12,7 +12,7 @@
 | `pnpm run check:design-lab` | 本机用同机渲染的 `git merge-base HEAD origin/main` 比现有视觉道覆盖的格，变化/新增/删除/本机不稳定格写入 `outputs/design-lab/relative.json`；变化不阻断，基础设施失败非零。缓存位于用户缓存目录 `~/.cache/nomi/design-lab/`（机器/浏览器/视口/基准提交分键，保留最近 4 份），不覆盖拍板基线。CI 仍硬比已拍板基线，合并以 CI 为准；`-- --screen <屏>` 限定当前比较，基准仍全量生成 |
 | `pnpm run gates:full` | 本机完整自检的全量档（今天的全量测试）：测试基础设施改动、手动发布边界、想自己兜底时用 |
 | `pnpm run test:core-smoke -- --fixture <empty\|used\|profile-copy>` | 核心流程冒烟（空节点 composer / 「2 版」托盘 / 编组框删除+⌘Z / 平移手势）：非纯文档 PR 与 main push 必跑，CI 两遍（空项目 / 用过的项目）；`profile-copy` 只在本机、深拷贝真实资料跑完即删。清单唯一 owner `tests/ux/core-smoke/scenarios.mjs` |
-| `node scripts/check-renderer-bundle-packages.mjs` / `--why <包名>` / `--write` | 渲染包装了哪些 npm 包：读 `pnpm run build` 产出的 hidden sourcemap，按包对照提交的清单 `docs/engineering/renderer-bundle-packages.json`，清单外的新包或单包变化超过 10KB 就红（点名包名、字节数、第一跳文件）。CI 核心冒烟 empty 格复用同一次构建跑；`--why` 看某个包的引入链；`--write` 只在本机重写清单（CI 里拒写），清单变化要在 PR 正文写理由 |
+| `node scripts/check-renderer-bundle-packages.mjs` / `--why <包名>` / `--write` | 渲染包装了哪些 npm 包：读 `NOMI_BUNDLE_SOURCEMAP=1 pnpm run build` 产出的 hidden sourcemap（不设这个变量的构建不写 .map，打包与发版都不设；门岗读不到 map 就红并点名这个变量），按包对照提交的清单 `docs/engineering/renderer-bundle-packages.json`，清单外的新包或单包变化超过 10KB 就红（点名包名、字节数、第一跳文件）。CI 核心冒烟 empty 格（ubuntu-24.04）那次构建设这个变量、门岗复用它；`--why` 看某个包的引入链；`--write` 只在本机重写清单（CI 里拒写），清单变化要在 PR 正文写理由 |
 | `pnpm run test:system:focused` | 普通 PR 的 changed/sibling/related tests；仍须配合 contracts |
 | `pnpm run test:system:full` | 测试基础设施或手动发布边界的显式全量本地验证 |
 | `node scripts/merge-preflight.mjs <PR 号>` | 协调会话合并前扫描：四类判定、设计卡格、独立验收、逃逸合同、规则与门岗改动范围（正文 `## 碰到的规则与门岗` 逐个点名，账本条目不许消失）；只打印结论 |

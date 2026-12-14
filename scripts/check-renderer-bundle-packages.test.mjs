@@ -1,13 +1,32 @@
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { fileURLToPath } from 'node:url'
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import {
+  SOURCEMAP_ENV,
   TOLERANCE_BYTES,
   assertMayWrite,
   compareWithManifest,
   importChain,
   measureBundle,
   packageOfSource,
+  readBuildMaps,
 } from './check-renderer-bundle-packages.mjs'
+
+const SCRIPT = fileURLToPath(new URL('./check-renderer-bundle-packages.mjs', import.meta.url))
+const dirs = []
+afterEach(() => { for (const dir of dirs.splice(0)) cleanupTestTemp(dir) })
+function fakeDist(files) {
+  const root = makeTempDir('renderer-bundle-')
+  dirs.push(root)
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
+    fs.writeFileSync(path.join(root, name), text)
+  }
+  return root
+}
 
 // 夹具只存「包名 → 源码字节」（2026-12-14 #1931 修前那次生产构建按 sourcemap 实测，UTF-8 字节），源码按字节数现场补齐。
 // 修前：budoux 入口经 module/dom.js 顶层 import linkedom，整条只给 node 用的链进了渲染包。
@@ -97,6 +116,21 @@ describe('渲染包 npm 包清单门岗', () => {
   it('CI 里不许重写清单', () => {
     expect(() => assertMayWrite({ CI: 'true' })).toThrow(/CI 里不重写清单/)
     expect(() => assertMayWrite({})).not.toThrow()
+  })
+
+  it('构建没开 sourcemap（打包构建的默认）：响亮地红、点名开关，不跳过也不当成 0 个包判绿', () => {
+    const dist = fakeDist({ 'assets/index.js': 'console.log(1)', 'assets/vendor.js': 'console.log(2)' })
+    expect(() => readBuildMaps(dist)).toThrow(new RegExp(`这次构建没开 ${SOURCEMAP_ENV}`))
+    const cli = spawnSync(process.execPath, [SCRIPT, '--dist', dist], { encoding: 'utf8' })
+    expect(cli.status).toBe(1)
+    expect(cli.stderr).toMatch(new RegExp(`这次构建没开 ${SOURCEMAP_ENV}.*${SOURCEMAP_ENV}=1 pnpm run build`))
+    expect(cli.stdout).not.toMatch(/一致/)
+  })
+
+  it('只有部分 .js 带 map 也红（少数的包会被漏掉）；全部带 map 才读', () => {
+    const map = JSON.stringify({ version: 3, sources: [], sourcesContent: [], mappings: '' })
+    expect(() => readBuildMaps(fakeDist({ 'a.js': '', 'a.js.map': map, 'b.js': '' }))).toThrow(/1 个 \.js 没有对应的 \.js\.map（例如 b\.js）/)
+    expect(readBuildMaps(fakeDist({ 'a.js': '', 'a.js.map': map }))).toHaveLength(1)
   })
 
   it('构建没带 sourcesContent 直接报错，不当成「没有包」放行', () => {

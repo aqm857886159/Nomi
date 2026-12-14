@@ -589,6 +589,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build selected desktop surfaces once
         id: build
+        # 只有 empty 格的这次构建写 hidden sourcemap，给下面的「Renderer bundle packages」数包（本 job 跑在 ubuntu-24.04）。
+        # 其余构建（Mac Package、发版）一律不开：macOS runner 的 Node 堆约 2GB，开了在 rendering chunks 一步 OOM（run 49183210529）。
+        env:
+          NOMI_BUNDLE_SOURCEMAP: ${{ matrix.fixture == 'empty' && '1' || '' }}
         run: pnpm run build
       - name: Core flow smoke
         run: xvfb-run -a pnpm run test:core-smoke -- --fixture ${{ matrix.fixture }}
@@ -600,7 +604,7 @@ jobs:
         if: matrix.fixture == 'empty'
         run: xvfb-run -a node tests/ux/canvas-follow-hand.perf.mjs --structural
       # 渲染包装了哪些 npm 包（docs/engineering/direction-checks/2026-12-14-renderer-bundle-node-only-deps.md）：
-      # 读上面同一次构建的 hidden sourcemap，按包对照提交的清单 docs/engineering/renderer-bundle-packages.json，
+      # 读上面同一次构建的 hidden sourcemap（NOMI_BUNDLE_SOURCEMAP=1 才有；没有就响亮地红），按包对照提交的清单 docs/engineering/renderer-bundle-packages.json，
       # 清单外的新包或单包变化超过 10KB 就红，点名包名、字节数和第一跳。只读不写，几秒钟；
       # 只在阻断的 empty 格跑，冒烟红了也照判（只要构建成功）。
       - name: Renderer bundle packages
