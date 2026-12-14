@@ -11,7 +11,7 @@ import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
 import type { AssertReferencesResolvable, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
 import { normalizeAuthoredCandidate, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import type { ModuleRegistry } from "./moduleRegistry";
-import { resolveAnchorIds, type VisualAnchorKind } from "../shared/visualAnchorKind";
+import { resolveAnchorIds, visualAnchorKindOfPlan, type VisualAnchorKind } from "../shared/visualAnchorKind";
 import { admitShotIdentity, DECLARED_DEFAULT_DEVIATION_NOTE, semanticCandidateFromParams, type AssetReferenceIdentity, type DeclaredDefaultDeviation } from "./semanticGenerationCandidate";
 import type { StoryboardSavedFact } from "./generationDocumentPlan";
 import { refuseArgument } from "./transportFailure";
@@ -23,9 +23,8 @@ import { referenceDemandForRole, type ReferenceDemand } from "../shared/canvas/e
 
 /** 视觉锚才有 `anchorKind`：会落成参考卡的角色 / 场景 / 道具。文本锚（carrier:'text'）和 style 不写，也就不会被连边。 */
 function anchorKindOfDraft(shot: Pick<GenerationOperationDraftShot, "role" | "storyboard">): VisualAnchorKind | undefined {
-  if (shot.role !== "anchor" || shot.storyboard?.carrier === "text") return undefined;
-  const kind = shot.storyboard?.kind;
-  return kind === "character" || kind === "scene" || kind === "prop" ? kind : undefined;
+  if (shot.role !== "anchor") return undefined;
+  return visualAnchorKindOfPlan(shot.storyboard) ?? undefined;
 }
 
 /** 同计划里 `storyboard.anchorIds` 引用的非文本锚点折算成参考输入需求（供显式 `modeId` 准入与改稿共用）。 */

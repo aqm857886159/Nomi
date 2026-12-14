@@ -66,6 +66,36 @@ const IMAGE_NODE: GenerationCanvasNode = {
 }
 
 describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
+  it('道具卡（图片节点 + 锚）：「定妆」在工具条最左，排在「生成视频」前面，与角色卡一致', async () => {
+    await i18n.changeLanguage('zh-CN')
+    const { container, cleanup } = await renderDom(
+      <ReactFlowProvider>
+        <ImageQuickActionsToolbar
+          reportFeedback={vi.fn()}
+          node={IMAGE_NODE}
+          editGrid={null}
+          imageOpBusy={false}
+          onGridSplit={vi.fn()}
+          onCrop={vi.fn()}
+          onTransform={vi.fn()}
+          onRemoveBackground={vi.fn()}
+          onPreview={vi.fn()}
+          onOpenProvenance={vi.fn()}
+          isAnchor
+          onToggleFreeze={vi.fn()}
+          onCreateVideo={vi.fn()}
+          onQuickAction={vi.fn()}
+        />
+      </ReactFlowProvider>,
+    )
+    try {
+      const first = container.querySelector('[data-node-floating-toolbar="true"] button')
+      expect(first?.getAttribute('data-toolbar-action')).toBe('toggle-frozen')
+    } finally {
+      await cleanup()
+    }
+  })
+
   it('A. ImageQuickActionsToolbar exposes <= 6 direct buttons, unified menu triggers (no split/dialog mismatch), and uniform h-7/rounded-nomi-sm geometry', async () => {
     await i18n.changeLanguage('zh-CN')
     const { container, cleanup } = await renderDom(

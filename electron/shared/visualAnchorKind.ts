@@ -15,6 +15,20 @@ export const ANCHOR_KIND_META_KEY = 'anchorKind' as const
 
 export type VisualAnchorKind = 'character' | 'scene' | 'prop'
 
+/** 会落成参考卡的锚种类全集——全仓只在这里写一份（style 恒文本语义，不在内）。 */
+export const VISUAL_ANCHOR_KINDS: ReadonlySet<string> = new Set<VisualAnchorKind>(['character', 'scene', 'prop'])
+
+/**
+ * 计划 / 草稿层（还没有节点）的判定：「这把锚会生成参考图卡」。carrier 为 'text' 的锚不落图；缺省按视觉算
+ * （计划 schema 默认 carrier:'visual'）。与下面的节点层 `visualAnchorKindOf` 是同一个概念的两层——
+ * 计划层的道具算（它落地时被打上 meta.anchorKind），节点层只认带 anchorKind 的道具图，文稿落的道具图不带，所以不算。
+ */
+export function visualAnchorKindOfPlan(anchor: { kind?: string; carrier?: string } | undefined | null): VisualAnchorKind | null {
+  if (!anchor || anchor.carrier === 'text') return null
+  if (anchor.carrier !== undefined && anchor.carrier !== 'visual') return null
+  return anchor.kind !== undefined && VISUAL_ANCHOR_KINDS.has(anchor.kind) ? anchor.kind as VisualAnchorKind : null
+}
+
 type VisualAnchorNodeLike = {
   kind?: string
   meta?: Record<string, unknown> | null
