@@ -61,9 +61,15 @@ describe('resolveNodeArraySlots — 放进去之后现算的方式落哪一格',
     expect(slotsOf(meta, 'image').map((s) => s.metaKey)).toEqual(['referenceImageUrls'])
     expect(slotsOf(meta, 'video').map((s) => s.metaKey)).toEqual(['referenceVideoUrls'])
   })
-  it('认不出的模型 → 无数组槽（[]，不接管拖入）', () => {
-    expect(slotsOf({ modelKey: 'unknown/model' })).toEqual([])
-    expect(slotsOf({})).toEqual([])
-    expect(slotsOf(undefined)).toEqual([])
+  // 三臂（nodeReferenceLayout）：没档案的节点（没选模型 / 自定义中转）也接拖入，落通用参考列表；只有 ComfyUI 工作流不接（只认声明槽）。
+  it('认不出档案的模型 / 没选模型 → 通用参考列表格（接管拖入，和连上模型后同一份列表）', () => {
+    const all = ['referenceImageUrls', 'referenceVideoUrls', 'referenceAudioUrls']
+    expect(slotsOf({ modelKey: 'unknown/model' }).map((s) => s.metaKey)).toEqual(all)
+    expect(slotsOf({}).map((s) => s.metaKey)).toEqual(all)
+    expect(slotsOf(undefined).map((s) => s.metaKey)).toEqual(all)
+    expect(slotsOf({}, 'image').map((s) => [s.metaKey, s.max])).toEqual([['referenceImageUrls', undefined]])
+  })
+  it('ComfyUI 工作流 → 无数组槽（[]，不接管拖入）', () => {
+    expect(slotsOf({ modelKey: 'my-flow', modelVendor: 'comfyui-local' })).toEqual([])
   })
 })

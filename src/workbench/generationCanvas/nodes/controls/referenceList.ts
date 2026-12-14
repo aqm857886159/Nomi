@@ -22,6 +22,7 @@
 // lastFrameUrl、参考数组槽读 referenceImageUrls，别的键一概不显示），按节点记着的那个方式（meta.archetype）算。
 import { resolveModelArchetype, type ArchetypeMode, type ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes'
 import { REFERENCE_PARKED_KEY } from '../../../../../electron/shared/modelArchetypes/referenceKeys'
+import { referenceListFoldsLegacyKeys } from '../../runner/nodeReferenceLayout'
 
 /** 这份有序列表住的键（和参考数组槽的存储键同一个，旧数据里纯参考方式的节点因此不用迁移）。 */
 export const REFERENCE_LIST_KEY = 'referenceImageUrls'
@@ -71,11 +72,16 @@ function modeShowsFramesFirst(mode: Pick<ArchetypeMode, 'slots'> | null | undefi
   return !mode || mode.slots.some((slot) => slot.kind === 'first_frame' || slot.kind === 'last_frame')
 }
 
-/** meta 里还躺着旧的按槽存的图片键吗（规范形里一个都不该有）。 */
+/**
+ * meta 里还躺着旧的按槽存的图片键吗（规范形里一个都不该有）。只有认得档案的节点才有「旧键」：没档案的节点
+ * （没选模型 / 自定义中转 / ComfyUI）的首尾帧兜底格、单张参考格就存在这几个键上，发送侧原样读它们
+ * （nodeReferenceLayout 的三臂），折进列表会把首帧改成参考图发出去。
+ */
 export function hasLegacyReferenceKeys(meta: Record<string, unknown> | undefined): boolean {
   if (!meta) return false
-  return [...LEGACY_FIRST_KEYS, ...LEGACY_LAST_KEYS, ...LEGACY_SINGLE_ALIASES].some((key) => text(meta[key]))
+  const present = [...LEGACY_FIRST_KEYS, ...LEGACY_LAST_KEYS, ...LEGACY_SINGLE_ALIASES].some((key) => text(meta[key]))
     || LEGACY_ARRAY_ALIASES.some((key) => strings(meta[key]).length > 0)
+  return present && referenceListFoldsLegacyKeys(meta)
 }
 
 /**
@@ -134,6 +140,9 @@ function legacyVisibleUrls(meta: Record<string, unknown>, mode: ModeSlots): Set<
  */
 export function readParkedReferences(meta: Record<string, unknown> | undefined, mode?: ModeSlots | null): string[] {
   if (!meta) return []
+  // 「先放一边 = 不发」只在认得档案的节点上成立：没档案的节点发送侧把列表原样全发，这里也就全算在用。
+  if (!strings(meta[PARKED_KEY]).length && !hasLegacyReferenceKeys(meta)) return []
+  if (!referenceListFoldsLegacyKeys(meta)) return []
   const list = new Set(readReferenceList(meta, mode))
   const parked = new Set(strings(meta[PARKED_KEY]))
   if (hasLegacyReferenceKeys(meta)) {
@@ -166,6 +175,8 @@ export function withReferenceList(
   options: { firstFrameEmpty?: boolean; unpark?: readonly string[]; mode?: ModeSlots | null } = {},
 ): Record<string, unknown> {
   const clean = dedupe(list.map(text))
+  // 没档案的节点：列表就是 referenceImageUrls 这一个键，别的键（首尾帧兜底格、先放一边）一个不碰——发送侧原样读它们。
+  if (!referenceListFoldsLegacyKeys(meta)) return { ...meta, [REFERENCE_LIST_KEY]: clean }
   const keepGap = (options.firstFrameEmpty ?? firstFrameLeftEmpty(meta)) && clean.length > 0
   const unpark = new Set((options.unpark ?? []).map(text))
   const parked = readParkedReferences(meta, options.mode).filter((url) => clean.includes(url) && !unpark.has(url))
