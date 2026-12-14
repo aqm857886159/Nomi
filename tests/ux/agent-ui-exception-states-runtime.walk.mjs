@@ -57,15 +57,20 @@ try {
 
   // 3. Panel-level error bar via real HTTP 502 from text model fixture.
   const errorAsk = 'RUNTIME_EXCEPTION_ERROR_BAR'
-  const httpFailure = walk.fixture.expectText({
-    label: 'real HTTP 502 triggers panel error bar',
+  // LANE_RETRY_POLICY.maxRetries + 1: the initial request and three retries each consume one expectation.
+  const attempts = Array.from({ length: 4 }, (_, index) => walk.fixture.expectText({
+    label: `real HTTP 502 attempt ${index + 1}`,
     match: (body) => flattenRequestText(body).includes(errorAsk),
     reply: { type: 'http-error', status: 502, json: { error: { message: '生成服务暂时无法返回结果' } } },
-  })
+  }))
   await sendCanvas(win, errorAsk)
-  await recorded(httpFailure.received, 'http 502 failure request')
+  for (const [index, attempt] of attempts.entries()) {
+    await recorded(attempt.received, `HTTP 502 request ${index + 1}`)
+  }
   const errorBar = win.locator(`${AGENT_PANEL} ${ERROR_BAR}`).last()
   await expect(errorBar).toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
+  await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: errorBar })
+  walk.fixture.assertClean()
   await errorBar.screenshot({ path: path.join(walk.outputDir, '04-failure-card.png') })
   walk.report.screenshots.push(path.join(walk.outputDir, '04-failure-card.png'))
 
