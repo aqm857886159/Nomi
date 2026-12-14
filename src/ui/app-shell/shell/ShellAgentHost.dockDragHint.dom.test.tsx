@@ -32,9 +32,9 @@ import { zhAppShell, enAppShell } from '../../../i18n/locales/appShell'
 import { AgentPanelV4Panel } from '../../../workbench/ai/v4/AgentPanelV4Panel'
 import {
   DOCK_HEADER_DRAG_HINT_SEEN_KEY,
-  ShellAgentHost,
   resetDockDragHintFallbackForTest,
-} from './ShellAgentHost'
+} from './agentPanelHeaderSlot'
+import { ShellAgentHost } from './ShellAgentHost'
 import { chooseAgentPlacement, useAgentFormStore } from './agentFormStore'
 
 class StubResizeObserver {

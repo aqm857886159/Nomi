@@ -34,3 +34,30 @@ export const AgentPanelHeaderSlotContext = React.createContext<AgentPanelHeaderS
 
 /** 头部宽度低于这个数，历史与形态切换收进「⋯」（品牌 + Context 环 + ⋯ 仍放得下）。 */
 export const AGENT_HEADER_COMPACT_WIDTH = 340
+
+export const DOCK_HEADER_DRAG_HINT_SEEN_KEY = 'nomi:shell-agent-dock-drag-hint-seen:v1'
+let dockDragHintSeenFallback = false
+
+export function hasSeenDockDragHint(): boolean {
+  if (dockDragHintSeenFallback) return true
+  try {
+    return window.localStorage.getItem(DOCK_HEADER_DRAG_HINT_SEEN_KEY) === '1'
+  } catch {
+    return dockDragHintSeenFallback
+  }
+}
+
+export function markDockDragHintSeen(): void {
+  try {
+    window.localStorage.setItem(DOCK_HEADER_DRAG_HINT_SEEN_KEY, '1')
+    if (window.localStorage.getItem(DOCK_HEADER_DRAG_HINT_SEEN_KEY) !== '1') {
+      dockDragHintSeenFallback = true
+    }
+  } catch {
+    dockDragHintSeenFallback = true
+  }
+}
+
+export function resetDockDragHintFallbackForTest(): void {
+  dockDragHintSeenFallback = false
+}

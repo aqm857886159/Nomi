@@ -25,7 +25,12 @@ import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { useTaskCenterOverlayStore } from '../../../workbench/taskCenter/taskCenterOverlayStore'
 import { useResidentActivityStore } from '../../../workbench/ai/residentActivity'
 import { requestResidentComposerFocus } from '../../../workbench/ai/residentComposerFocus'
-import { AgentPanelHeaderSlotContext, type AgentPanelHeaderSlot } from './agentPanelHeaderSlot'
+import {
+  AgentPanelHeaderSlotContext,
+  hasSeenDockDragHint,
+  markDockDragHintSeen,
+  type AgentPanelHeaderSlot,
+} from './agentPanelHeaderSlot'
 import {
   FLOAT_MIN,
   NARROW_MOTION_CLEAR_MS,
@@ -50,33 +55,7 @@ import { nomiEntryShortcutPrefix } from './nomiEntryLook'
 import { useNomiEntry } from './useNomiEntry'
 
 const DRAG_HANDLE = 'shell-agent-drag-handle'
-export const DOCK_HEADER_DRAG_HINT_SEEN_KEY = 'nomi:shell-agent-dock-drag-hint-seen:v1'
 const DOCK_HEADER_DRAG_HINT_DURATION_MS = 5000
-let dockDragHintSeenFallback = false
-
-function hasSeenDockDragHint(): boolean {
-  if (dockDragHintSeenFallback) return true
-  try {
-    return window.localStorage.getItem(DOCK_HEADER_DRAG_HINT_SEEN_KEY) === '1'
-  } catch {
-    return dockDragHintSeenFallback
-  }
-}
-
-function markDockDragHintSeen(): void {
-  try {
-    window.localStorage.setItem(DOCK_HEADER_DRAG_HINT_SEEN_KEY, '1')
-    if (window.localStorage.getItem(DOCK_HEADER_DRAG_HINT_SEEN_KEY) !== '1') {
-      dockDragHintSeenFallback = true
-    }
-  } catch {
-    dockDragHintSeenFallback = true
-  }
-}
-
-export function resetDockDragHintFallbackForTest(): void {
-  dockDragHintSeenFallback = false
-}
 
 const MOD = nomiEntryShortcutPrefix(typeof navigator !== 'undefined' ? navigator.platform : '')
 
