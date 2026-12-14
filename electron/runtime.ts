@@ -289,7 +289,7 @@ export async function buildProfileTaskResult(input: {
 export async function runTask<T, A extends TaskAdmission = typeof TOKEN_ADMISSION>(
   payload: T & (A extends RunApprovedAdmission ? unknown : RunTaskPayload<T>),
   admission: A = TOKEN_ADMISSION as A,
-  options?: { beforeSend?: () => void | Promise<void> },
+  options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey },
 ): Promise<TaskResult> {
   const raw = payload as { vendor?: string; request?: TaskRequest };
   return observeGenerationSubmit(raw.request, () => dispatchTask(raw, admission, options));
@@ -298,7 +298,7 @@ export async function runTask<T, A extends TaskAdmission = typeof TOKEN_ADMISSIO
 async function dispatchTask(
   raw: { vendor?: string; request?: TaskRequest },
   admission: TaskAdmission,
-  options?: { beforeSend?: () => void | Promise<void> },
+  options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey },
 ): Promise<TaskResult> {
   const vendorKey = trim(raw.vendor);
   const request = raw.request;
@@ -315,7 +315,7 @@ async function dispatchTask(
   const effectiveVendorKey = vendor.key;
   const mapping = stagedCandidate?.mapping || findTaskMapping(effectiveVendorKey, kind, modelKey, modeId);
   const idempotencyKey = mapping?.create.idempotency
-    ? requireBoundIdempotencyKey(request.extras?.idempotencyKey, `${vendor.key} ${model.modelKey} create`)
+    ? requireBoundIdempotencyKey(options?.idempotencyKey ?? request.extras?.idempotencyKey, `${vendor.key} ${model.modelKey} create`)
     : undefined;
   // 这一次选中连接的完整身份：第一闸（缺参兜底 + 参考投影的容量拒发）与第三闸（imageEditGuardError）同一份。
   const referenceSelection = modelReferenceSelection(effectiveVendorKey, model as Model, kind, modeId);

@@ -624,17 +624,18 @@ describe("paid create identity", () => {
 
   it.each([
     [undefined, "  paid  ", "paid"],
-    ["  ", "  paid  ", "paid"],
-    ["frozen", "paid", "frozen"],
+    ["frozen", "paid", "paid"],
     [undefined, "   ", undefined],
-  ] as const)("forwards canvas identity with existing key %j and submitted key %j", async (existing, submitted, expected) => {
+  ] as const)("forwards canvas identity with existing key %j and submitted key %j via execute options", async (existing, submitted, expected) => {
     const execute = vi.fn(async ({ request }: CanvasWireRequest) => ({ id: "remote", kind: request.kind, status: "queued" as const, assets: [] }));
     const provider = createCanvasTransportProvider("fixture", { execute, fetchResult: vi.fn() });
     const extras = existing === undefined ? undefined : { modelKey: "motion", idempotencyKey: existing };
     const payload = { vendor: "fixture", request: { kind: "text_to_video", prompt: "rain", extras } };
     const frozen = structuredClone(payload);
     await provider.submit(payload, submitted);
-    expect(execute.mock.calls[0][0].request.extras).toEqual(expected ? { ...extras, idempotencyKey: expected } : extras);
+    const [submittedPayload, executeOptions] = execute.mock.calls[0] as unknown as [CanvasWireRequest, { idempotencyKey?: string } | undefined];
+    expect(submittedPayload.request.extras).toEqual(extras);
+    expect(executeOptions?.idempotencyKey).toBe(expected);
     expect(payload).toEqual(frozen);
   });
 });
