@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { filledReferenceKinds, nodeUnmetReferenceDependency, unmetReferenceDependency } from './referenceDependency'
 import { SEEDANCE_2_APIMART_ARCHETYPE, SEEDANCE_2_5_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities'
+import { SEED_AUDIO_15_ARCHETYPE } from '../../../../../electron/shared/modelArchetypes/seedAudio15'
 import type { ArchetypeMode, ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes'
 import { modeWrittenInMeta } from './modeTestHelpers'
 
@@ -40,6 +41,13 @@ describe('unmetReferenceDependency', () => {
 
   it('lets 2.5 run on audio alone — the docs lifted that limit', () => {
     expect(unmetReferenceDependency(OMNI_2_5, new Set(['audio_ref']))).toBeNull()
+  })
+
+  it('asks the user to keep one side when a slot excludes another that is also filled', () => {
+    const generate = omniOf(SEED_AUDIO_15_ARCHETYPE, 'generate')
+    const unmet = unmetReferenceDependency(generate, new Set<ArchetypeReferenceSlotKind>(['audio_ref', 'image_ref']))
+    expect(unmet?.slotLabel).toBe('参考音频或参考图')
+    expect(unmet?.companionLabels).toEqual(['改成只用其中一边'])
   })
 
   it('is a no-op for modes that declare no dependency at all', () => {
