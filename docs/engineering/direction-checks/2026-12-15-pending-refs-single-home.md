@@ -41,14 +41,14 @@
 
 这一整块：节点参考区的投影：一份有序参考列表按「当前摆法」算出在用 / 未用到 / 先放一边，参考行、@ 编号、「+」、拖入、发送都问它。
 归谁：我们唯一的主人 `src/workbench/generationCanvas/runner/referenceSlots.ts:154`（`resolveReferencePlacement`），摆法由 `src/workbench/generationCanvas/runner/nodeReferenceLayout.ts:40`（`nodeReferenceArm`，档案 / 通用 / 只认声明槽三选一）给出；写口唯一 `src/workbench/generationCanvas/nodes/nodeAssetWrite.ts:34`（`addAssetUrlToNode`）。领域逻辑（按模型档案和方式摆参考图），`docs/engineering/self-written.json` 的分镜 / 画布领域，无现成库可接。
-我们哪里绕开了它（本 PR 全部收回）：main 上 `runner/referenceSlots.ts:153` 没档案早退返回空；`nodes/controls/nodeAssetSlotValues.ts:58-66` 没档案不问投影；`nodes/promptReferenceImages.ts:21-27` 无模型走 `withUnplacedArrayReferences`（`controls/archetypeMeta.ts:473-483`）自写列表；`nodes/useNodeMentionSource.ts:100-106` 无档案自写列表；`nodes/completeNodeConnection.ts:70-71` 无档案跳过「已满」；`model/nodeAssetDrop.ts:64` 与 `NodeParameterControls.tsx:157` 各自解析档案（改后参考行的槽、写口上下文、容量都由 `nodes/controls/referenceRowSlots.ts` 的 `resolveReferenceRowSlots` 问 `nodeReferenceArm`；底栏方式格、参数、渠道收窄仍按目录项，因为参数要按目录层算好的型号名来源收窄，两边认同一个档案时是同一个方式）；`runner/generationReferenceResolver.ts` 通用兜底的首帧顺序与显示侧不是同一个判据。
+我们哪里绕开了它：以下几处本 PR 全部收回。main 上 `runner/referenceSlots.ts:153` 没档案早退返回空；`nodes/controls/nodeAssetSlotValues.ts:58-66` 没档案不问投影；`nodes/promptReferenceImages.ts:21-27` 无模型走 `withUnplacedArrayReferences`（`controls/archetypeMeta.ts:473-483`）自写列表；`nodes/useNodeMentionSource.ts:100-106` 无档案自写列表；`nodes/completeNodeConnection.ts:70-71` 无档案跳过「已满」；`model/nodeAssetDrop.ts:64` 与 `NodeParameterControls.tsx:157` 各自解析档案（改后参考行的槽、写口上下文、容量都由 `nodes/controls/referenceRowSlots.ts` 的 `resolveReferenceRowSlots` 问 `nodeReferenceArm`；底栏方式格、参数、渠道收窄仍按目录项，因为参数要按目录层算好的型号名来源收窄，两边认同一个档案时是同一个方式）；`runner/generationReferenceResolver.ts` 通用兜底的首帧顺序与显示侧不是同一个判据。
 
 ### 6. 三条路对比表 + 推荐
 
 | 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
 | 沿原方向修 | 在 `NodeInputReferenceEntry` 里未连模型时额外画出列表里的图 | 约 20 行 | 会。@ 照样报「已满」，「+」连线来的图照样淡显，写口分叉还在；下一个入口再补 | 低 | 不选 |
-| 换一种做法 | 投影收成三臂（`nodeReferenceLayout.ts`）：档案 / 通用（没选模型或中转，每种媒体一个不设上限的列表格）/ 只认声明槽（ComfyUI，零格，列表全算未用到）。所有读口、写口问同一个臂；通用臂首尾帧由纯函数 `pickGenericFrames` 一处决定，发送和显示都问它 | 约 25 个调用方语义变（PR 调用方表逐条列）；发送侧放宽一处（首帧顺序）、另一处收紧（尾帧边不兜底成首帧），APIMart 请求 800 格逐字节不变 | 不会从这条路出现：「没档案 → 空」在类型上写不出来（`NodeReferenceArm` 三选一，`resolveReferencePlacement` 没有早退）；新入口只能经 `addAssetUrlToNode` 写，读到的就是投影 | 中：调用方多，靠性质测试（三臂 × 列表 ⊆ 在用 ∪ 未用到 ∪ 先放一边）、12 格对拍、APIMart 金样兜住 | **推荐** |
+| 换一种做法 | 投影收成三臂（`nodeReferenceLayout.ts`）：档案 / 通用（没选模型或中转，每种媒体一个不设上限的列表格；三个格的定义和档案槽放在一起，`modelArchetypes/anchorPolicy.ts` 的 `GENERIC_REFERENCE_SLOTS`，标签同走档案翻译契约）/ 只认声明槽（ComfyUI，零格，列表全算未用到）。所有读口、写口问同一个臂；通用臂首尾帧由纯函数 `pickGenericFrames` 一处决定，发送和显示都问它 | 约 25 个调用方语义变（PR 调用方表逐条列）；发送侧放宽一处（首帧顺序）、另一处收紧（尾帧边不兜底成首帧），APIMart 请求 800 格逐字节不变 | 不会从这条路出现：「没档案 → 空」在类型上写不出来（`NodeReferenceArm` 三选一，`resolveReferencePlacement` 没有早退）；新入口只能经 `addAssetUrlToNode` 写，读到的就是投影 | 中：调用方多，靠性质测试（三臂 × 列表 ⊆ 在用 ∪ 未用到 ∪ 先放一边）、12 格对拍、APIMart 金样兜住 | **推荐** |
 | 删掉 | 没连模型时禁用「放上画布」或不带参考图 | 小 | 不会，但这就是「全部拦下」：违反 D-1123「总是新建对应类型的节点、带参考图」，按合同判红 | 丢创作者意图 | 不选 |
 
 同 commit 删旧：`withUnplacedArrayReferences` 及唯一调用、`promptReferenceImages` 的无模型分支和丢图分支、`nodeAssetSlotValues` 的空分支、`referenceSlots` 的早退、`useNodeMentionSource` 的无档案自写分支、两条「不支持」中英文案。

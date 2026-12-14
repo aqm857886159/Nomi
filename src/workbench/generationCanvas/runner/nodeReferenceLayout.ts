@@ -10,12 +10,12 @@
 //   首尾帧兜底格、单张参考格的键（firstFrameUrl / lastFrameUrl / referenceImageUrl）在这一臂是现役存储，各留在自己的格上。
 // - declared-only：ComfyUI 工作流（判据与首尾帧兜底排除同一个 isComfyuiVendorKey）→ 只认工作流声明的参数槽，
 //   参考列表一格不落、全淡显，行尾写「这个工作流用不上」。
-import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../electron/shared/modelArchetypes'
+import type { ArchetypeMode, ModelArchetype } from '../../../../electron/shared/modelArchetypes'
 import { everyBuiltInArchetype } from '../../../../electron/shared/modelArchetypes'
 import { archetypeForMeta } from '../../../../electron/shared/canvas/edgeAdmission'
 import { NODE_EXECUTION_KIND_BY_NODE_KIND } from '../../../../electron/shared/canvas/nodeExecutionKinds'
 import { parameterReferenceModelIdentity } from '../../../../electron/shared/contracts/parameterReferenceContract'
-import { SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
+import { GENERIC_REFERENCE_SLOTS, SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 
 export type NodeReferenceArm =
@@ -55,12 +55,6 @@ export function anyArchetypeOfKindAccepts(kind: string | undefined, asset: Refer
   )
 }
 
-const GENERIC_SLOTS: ReadonlyArray<{ asset: ReferenceAssetKind; slot: ArchetypeReferenceSlot }> = [
-  { asset: 'image', slot: { kind: 'image_ref', label: '参考图', min: 0 } },
-  { asset: 'video', slot: { kind: 'video_ref', label: '参考视频', min: 0 } },
-  { asset: 'audio', slot: { kind: 'audio_ref', label: '参考音频', min: 0 } },
-]
-
 const genericLayoutCache = new Map<string, ReferenceLayout>()
 
 /**
@@ -72,7 +66,7 @@ export function genericReferenceLayout(nodeKind: string): ReferenceLayout {
   const cacheKey = executionKind ?? ''
   const cached = genericLayoutCache.get(cacheKey)
   if (cached) return cached
-  const layout: ReferenceLayout = { slots: GENERIC_SLOTS.filter(({ asset }) => anyArchetypeOfKindAccepts(executionKind, asset)).map(({ slot }) => slot) }
+  const layout: ReferenceLayout = { slots: GENERIC_REFERENCE_SLOTS.filter(({ asset }) => anyArchetypeOfKindAccepts(executionKind, asset)).map(({ slot }) => slot) }
   genericLayoutCache.set(cacheKey, layout)
   return layout
 }
