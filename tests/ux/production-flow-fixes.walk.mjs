@@ -298,7 +298,7 @@ async function startSchedulerBatch(win, projectRoot, { shots, beforeGenerate }) 
   const { leaseHandle } = session
   const created = parseToolResult(await schedulerClient.callToolOrThrow('nomi_operation_plan', {
     leaseHandle, shots,
-  })).json
+  })).outcome
   const { operationId } = created.operation
   expect(created.operation.shots).toHaveLength(shots.length)
   await schedulerClient.callToolOrThrow('nomi_operation_preview', { operationId, leaseHandle })

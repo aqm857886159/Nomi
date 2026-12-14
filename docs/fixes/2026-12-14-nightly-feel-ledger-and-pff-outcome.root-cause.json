@@ -1,0 +1,125 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-nightly-feel-ledger-and-pff-outcome",
+  "problem_type": "夜间验收依赖预置文件和展示文本中的隐含数据",
+  "symptom": "干净环境中 feel nightly 写入首次发现时遇到 ENOENT。制作流程走查在读取计划的 operation 时中断，无法进入预览和确认。",
+  "direct_cause": "updateFeelLedger 无条件读取 first-sweep-ledger.json。startSchedulerBatch 从 parseToolResult 的 json 取计划，但 PR #1921 后操作工具将计划放在结构化 outcome 中，展示文本可以不含 JSON。",
+  "class_root": "验收脚本把已有环境或旧展示格式当成输入前提。feel-policy 的种子用例只覆盖已有账本，制作流程走查在接入操作结果时也没有沿用共享解析器提供的结构化字段。",
+  "affected_population": [
+    "首次运行或清理过 artifacts/feel 的夜间任务",
+    "通过 startSchedulerBatch 创建语义制作批次的走查场景"
+  ],
+  "scope_paths": [
+    "scripts/feel-nightly.mjs",
+    "tests/ux/production-flow-fixes.walk.mjs"
+  ],
+  "entry_points": [
+    "runFeelNightly 将 report.newSurfaces 交给 updateFeelLedger 持久化",
+    "startSchedulerBatch 从 nomi_operation_plan 读取操作标识和镜头列表"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "首次账本的格式与去重规则由仓库内的 feel 脚本和用例定义。操作结果的字段由 mcpToolResults.ts 分发到 operationOutcome，再由 _mcpJourney.mjs 暴露给走查。两项约定均由 Nomi 自己维护。",
+  "invariants": [
+    "只有读取账本遇到 ENOENT 才从空 records 开始。首次写入须创建目录，合并时保留 seeds 等已有字段，并按记录的 JSON 序列化结果去重。",
+    "读取账本的其他错误及 JSON 解析错误必须原样抛出，在写入前终止并保留原文件。",
+    "制作批次从 outcome.operation 获取 operationId，并在预览前核对返回的镜头数与请求一致。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/feel-nightly.mjs",
+    "tests": ["tests/ux/feel-policy.test.mjs"]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    { "kind": "write", "path": "scripts/feel-nightly.mjs", "symbol": "updateFeelLedger" },
+    { "kind": "read", "path": "tests/ux/feel-policy.test.mjs", "symbol": "updateFeelLedger" },
+    { "kind": "read", "path": "tests/ux/production-flow-fixes.walk.mjs", "symbol": "startSchedulerBatch" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpToolResults.ts", "symbol": "OPERATION_TOOLS" },
+    { "kind": "read", "path": "tests/ux/_mcpJourney.mjs", "symbol": "parseToolResult" }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "账本写入和独立读回断言各有职责。操作工具集合决定结果分发，共享解析器提取结构化字段，批次走查消费计划并核对镜头。修复保留这五处职责。"
+  },
+  "generality_proof": "所有旅程的新发现都经同一个账本函数合并，目录是否存在、记录来自哪个旅程都不改变去重规则。所有调用 startSchedulerBatch 的场景共用一次计划解析，展示语言和文案变化不会影响计划读取。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/feel-nightly.mjs",
+      "symbol": "updateFeelLedger",
+      "responsibility": "区分账本缺失和读取失败，让首次写入与后续追加共用同一条合并、去重和写入路径。"
+    },
+    {
+      "path": "tests/ux/production-flow-fixes.walk.mjs",
+      "symbol": "startSchedulerBatch",
+      "responsibility": "统一从 parseToolResult 的 outcome 读取批次计划，向预览和确认传递同一个 operationId。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/feel-nightly.mjs",
+      "entry_point": "updateFeelLedger",
+      "disposition": "enforced",
+      "evidence": "runFeelNightly 在生成报告前调用此函数。缺失账本和已有账本共用 Map 合并逻辑，其他读取或解析错误在写入前抛出。"
+    },
+    {
+      "path": "tests/ux/production-flow-fixes.walk.mjs",
+      "entry_point": "startSchedulerBatch",
+      "disposition": "enforced",
+      "evidence": "计划读取使用 outcome，随后从 created.operation 取 operationId 并核对 shots.length。"
+    },
+    {
+      "path": "tests/ux/mcp-generation-elicitation-first.e2e.mjs",
+      "entry_point": "created.outcome",
+      "disposition": "not-affected",
+      "evidence": "该走查已有 created.json?.operation?.operationId || created.outcome?.operation?.operationId，展示文本没有 JSON 时仍能读取结构化标识。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每个新工作目录都可能缺少账本。任何通过同一批次入口运行的场景都可能收到只有人类可读文本和结构化结果的计划响应。",
+    "same_class_scan": [
+      "检索 first-sweep-ledger.json 和 updateFeelLedger，核对了 scripts/feel-nightly.mjs 的写入点和 tests/ux/feel-policy.test.mjs 预写 seeds 的既有用例。",
+      "对照 OPERATION_TOOLS 通读 production-flow-fixes.walk.mjs。只有 plan 解析操作结果，preview 和 gate 不取 json，execute 未调用，session_open 不属于该集合。",
+      "核对 _mcpJourney.mjs 的 parseToolResult 与 mcp-generation-elicitation-first.e2e.mjs 的 created.outcome，确认结构化字段与文本解析结果分开提供。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/feel-nightly.mjs",
+    "invariant": "账本由唯一写入函数负责初始化和合并，制作批次由共享解析器提供结构化计划。",
+    "failure_mode": "除 ENOENT 外的读取错误以及解析错误在写文件前抛出。缺少 operation 或镜头数不符时走查在预览前失败。",
+    "exception_policy": "none",
+    "strategy": "仅对 ENOENT 初始化空记录，随后复用原有去重和持久化逻辑。所有制作批次通过 startSchedulerBatch 直接消费 parseToolResult 的 outcome，去掉从展示文本取计划的路径。",
+    "artifacts": [
+      "scripts/feel-nightly.mjs",
+      "tests/ux/production-flow-fixes.walk.mjs"
+    ]
+  },
+  "regression_tests": [
+    "tests/ux/feel-policy.test.mjs",
+    "tests/ux/production-flow-fixes.walk.mjs"
+  ],
+  "class_regression_tests": ["tests/ux/feel-policy.test.mjs"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/feel-nightly.mjs",
+      "tests/ux/production-flow-fixes.walk.mjs"
+    ],
+    "rationale": "移除首次运行必须预置账本的前提和批次计划对文本 JSON 的依赖，保留原有种子数据及镜头数量断言。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "两处修改只涉及仓库内的账本初始化策略和已有结果字段的选择，无需变更依赖。",
+    "exit_criteria": []
+  },
+  "migration": "已有账本沿用原格式，保留 seeds 和历史记录。缺失时首次写入自动建账，损坏文件留待排查。走查直接使用当前 MCP 结果，无需迁移项目数据。",
+  "residual_risks": [
+    "本次轻量准备阶段仅编辑文件并检查源码与差异，尚未执行任何测试、契约检查、构建或走查。所有运行时验证均待 Heavy/Push 阶段执行。",
+    "复查时核对首次写入去重、已有 seeds 保留、损坏文件原文不变，以及制作批次取得计划并进入预览和确认。任何一项不满足都应重开。"
+  ]
+}
