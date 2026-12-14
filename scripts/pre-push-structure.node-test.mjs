@@ -82,6 +82,7 @@ const SCANNER_READS = {
   'check:dangling-tokens': ['src/theme/nomi-tokens.css', 'src/a.tsx', 'tailwind.config.ts', 'scripts/check-dangling-tokens.mjs'],
   'check:dangling-tailwind': ['src/a.css', 'src/b.tsx', 'tailwind.config.ts', 'scripts/dangling-tailwind-baseline.json'],
   'check:design-lab-mirrors': ['src/devlab/designLab/a.tsx', 'src/workbench/x/Y.tsx', 'tests/ux/design-lab/baselines/a.png', 'scripts/check-design-lab.mjs'],
+  'check:site-data': ['skills/workbench-generation/SKILL.md', 'skills/x/assets/cover.svg', 'public/prompt-media/a.webp', 'electron/promptLibrary/promptLibrarySeed.json', 'electron/promptLibrary/builtinExpressionPack.json', 'marketing/data/site-data.json', 'marketing/data/site-media.json', 'scripts/site/export-site-data.mts', 'scripts/site/released-version.mjs', 'electron/shared/modelArchetypes/builtInCatalog.ts'],
   'check:walkthroughs': ['tests/ux/a.walk.mjs', 'tests/ux/g1/cases.node-test.mjs', 'tests/ux/x.json', 'src/a.css', 'src/b.tsx', 'scripts/walkthrough-baseline.json', 'scripts/check-walkthroughs.mjs'],
   'check:tokens': ['src/theme/nomi-tokens.css', 'src/ui/A.tsx', 'src/a.ts', 'src/a.mts', 'electron/x.ts', 'electron/theme.css', 'tailwind.config.ts', 'scripts/check-design-tokens.mjs', 'scripts/lib/colorMixHue.mjs', 'scripts/lib/scopedTokenScan.mjs', 'scripts/lib/overlayZScan.mjs', 'scripts/overlay-z-baseline.json', 'scripts/lib/gitPaths.mjs'],
   'check:vocabularies': ['src/a.ts', 'src/a.tsx', 'src/a.mts', 'src/a.cts', 'electron/b.cts', 'electron/b.mts', 'scripts/check-vocabularies.mjs', 'scripts/check-vocabularies-scan.mjs', 'scripts/vocabularies-baseline.json'],
@@ -1058,4 +1059,18 @@ test('边界与结构：纯重队列不死锁、普通无标任务池按总并�
   const entry = read('scripts/pre-push-contracts.mjs')
   assert.match(entry, /buildTaskQueue\(/, 'main 必须通过 buildTaskQueue 统一标重并排序')
   assert.doesNotMatch(entry, /tasks\.unshift\(/, '不允许再用散落的 tasks.unshift 把全部重门岗堆在队首一起起')
+})
+
+test('官网数据过期核对：旧案（#1922 只改两份 SKILL.md、没重生成 site-data.json）推送前必红；无关改动不触发', () => {
+  const site = SCAN_TESTS.find((scan) => scan.name === 'check:site-data')
+  assert.ok(site, 'SCAN_TESTS 缺 check:site-data')
+  // 旧案：只改 SKILL.md → 选中；真跑 --check 的退出码由 CI 同一条命令判（单跑约 2 秒）
+  assert.ok(selectGates(['skills/workbench-generation/SKILL.md', 'skills/workbench-storyboard-planner/SKILL.md']).includes('check:site-data'))
+  // 正例：只改文档 / 走查 / 无关的 src 组件，不触发这一项
+  assert.ok(!selectGates(['docs/engineering/x.md']).includes('check:site-data'))
+  assert.ok(!selectGates(['tests/ux/a.walk.mjs']).includes('check:site-data'))
+  assert.ok(!selectGates(['marketing/en/index.html']).includes('check:site-data'))
+  // 命令与 package.json 里 build:site 的第一段同一条（导出器的 --check），不另抄一份判据
+  assert.match(pkg.scripts['build:site'], /node --import tsx scripts\/site\/export-site-data\.mts && /)
+  assert.deepEqual(site.argv, ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'])
 })

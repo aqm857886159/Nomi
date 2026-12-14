@@ -168,6 +168,19 @@
         "electron/agentLane/laneThinkingStart",
         "electron/catalog/modelDeclaration"
       ]
+    },
+    {
+      "id": "site-images-qr",
+      "name": "官网图片与社区二维码：码图 → 数据（过期日）→ 官网码卡 / README",
+      "owner": "scripts/marketing/community-qr.mjs（过期时刻、日期格式、图哈希）+ content.mjs 的 shared.groupQr / wechatId；码图只在 marketing/assets/community/",
+      "map": "docs/engineering/direction-checks/2026-12-14-site-images-and-qr.md",
+      "checked": true,
+      "prefixes": [
+        "marketing/assets/community/",
+        "scripts/marketing/community-qr",
+        "scripts/marketing/crop-community-qr",
+        "scripts/check-community-qr"
+      ]
     }
   ]
 }

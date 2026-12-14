@@ -44,7 +44,7 @@ export const DIRECT_FFMPEG_LAUNCH_BASELINE = Object.freeze([
 const CHILD_PROCESS_MODULES = new Set(['child_process', 'node:child_process'])
 const LAUNCHERS = new Set(['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork'])
 const FFMPEG_WORD = /ff(?:mpeg|probe)/i
-const FFMPEG_MODULE_OR_BINARY = /^@ff(?:mpeg|probe)-installer\/|^ff(?:mpeg|probe)(?:\.exe)?$/i
+const FFMPEG_MODULE_OR_BINARY = /^ffmpeg-static$|^@ffprobe-installer\/|^ff(?:mpeg|probe)(?:\.exe)?$/i
 
 function scriptKindOf(file) {
   if (/\.tsx$/.test(file)) return ts.ScriptKind.TSX
@@ -216,8 +216,8 @@ describe('findDirectFfmpegLaunches — 字符串样例', () => {
     expect(hitsOf('import { execFile as run } from "child_process";\nrun("ffprobe", ["-v", "error"]);')).toEqual(['execFile("ffprobe")'])
     expect(hitsOf('import * as cp from "node:child_process";\ncp.spawnSync(ffmpegPath, args);')).toEqual(['spawnSync(ffmpegPath)'])
     expect(hitsOf('import childProcess from "node:child_process";\nchildProcess.exec(`ffmpeg -i ${input} out.mp4`);')).toEqual(['exec(`ffmpeg -i ${input} out.mp4`)'])
-    expect(hitsOf('const { spawnSync } = require("child_process");\nspawnSync(require("@ffmpeg-installer/ffmpeg").path, []);', 'x.cjs'))
-      .toEqual(['spawnSync(require("@ffmpeg-installer/ffmpeg").path)'])
+    expect(hitsOf('const { spawnSync } = require("child_process");\nspawnSync(require("ffmpeg-static"), []);', 'x.cjs'))
+      .toEqual(['spawnSync(require("ffmpeg-static"))'])
     expect(hitsOf('require("node:child_process").fork(ffprobeBin, []);', 'x.cjs')).toEqual(['fork(ffprobeBin)'])
     expect(hitsOf('import { spawn } from "node:child_process";\nconst bin = resolveFfmpegPath();\nspawn(bin, []);')).toEqual(['spawn(bin)'])
     expect(hitsOf([

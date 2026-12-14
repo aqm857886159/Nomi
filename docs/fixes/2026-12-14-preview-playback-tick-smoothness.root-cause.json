@@ -1,0 +1,297 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-preview-playback-tick-smoothness",
+  "problem_type": "预览把连续播放进度当成舞台、布局和解码器需要重新同步的信号",
+  "symptom": "M-timeline-play 的 4 秒采样中出现 45 次全页布局。淡变期间舞台重复渲染，连续切口触发多余寻道，裁切片可能在定位前起播。",
+  "direct_cause": "时码随读数重新翻译且依赖内容定宽。舞台键逐帧扫描并包含增益与转场进度。媒体按片段身份强制定位，播放与元数据寻道分开触发。",
+  "class_root": "预览没有区分舞台内容改变、同一媒体的连续推进和仅需更新局部属性的帧变化，也未把起播绑定到当前定位请求。",
+  "affected_population": [
+    "连续预览含字幕、转场、音频淡变、源片拆分或裁切素材的创作者"
+  ],
+  "scope_paths": [
+    "src/workbench/preview/previewStageSnapshot.ts",
+    "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/preview/PreviewControlBar.tsx",
+    "src/workbench/preview/previewMediaSync.ts",
+    "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/usePreviewBgmPlayback.ts",
+    "src/workbench/preview/TimelineTransitionLayer.tsx"
+  ],
+  "entry_points": [
+    "PreviewStagePlayer → TimelinePreview → 时码、视频、转场与 BGM",
+    "工作台播放头的 playback tick、暂停逐帧和显式 seekEpoch"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://html.spec.whatwg.org/multipage/media.html#dom-media-currenttime",
+      "checked_at": "2026-12-14",
+      "purpose": "HAVE_NOTHING 时设置默认起点，元数据到达后才能核对实际播放位置。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://www.w3.org/TR/css-contain-2/#contain-property",
+      "checked_at": "2026-12-14",
+      "purpose": "strict 包含尺寸与布局隔离，时码需提供宽高。"
+    }
+  ],
+  "invariants": [
+    "同一时间轴对象和寻道序号在半开区间内复用舞台键。暂停精确到帧，字幕、片段、转场边界与显式跳转刷新。",
+    "稳定语言和时长下时码不重复翻译。音量、转场透明度和进度随播放头更新，舞台不随增益或进度重渲。",
+    "同元素同源连续切口不写 currentTime。显式跳转和断源仍定位，非零起点等待元数据校准后才播放。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/preview/previewStageSnapshot.ts",
+    "tests": [
+      "src/workbench/preview/previewPlaybackClockSync.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/export/timelineWebmExport.ts",
+      "symbol": "resolveTimelineTransitionsAtFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewControlBar.tsx",
+      "symbol": "PreviewControlBar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewControlBar.tsx",
+      "symbol": "PreviewTimecode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "buildClipPlaybackSyncKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewStageSnapshot.ts",
+      "symbol": "resolveTimelineTransitionsAtFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "buildPreviewStageRenderKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "TimelinePreview"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "PreviewStagePlayer"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "resolveTimelineTransitionsAtFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "buildClipPlaybackSyncKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "TimelineTransitionLayer"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "PreviewControlBar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "TransitionFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "createMediaPlayheadSyncTracker"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+      "symbol": "createMediaPlayheadSyncTracker"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "resolveTimelineTransitionsAtFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "TimelineTransitionLayer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "usePreviewMediaAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "usePreviewBgmPlayback"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "usePreviewMediaAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "syncMediaElementAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "usePreviewMediaAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "syncMediaElementPlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+      "symbol": "syncMediaElementPlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    }
+  ],
+  "door_reduction": {
+    "before": 26,
+    "after": 28,
+    "why_not": "主预览、节点、迷你窗与离线导出各有独立宿主和时序。视频、转场和 BGM 需分别持有元素，复用同一定位与音量写入，时码单独订阅读数。新增计数来自 memo 具名组件引用和共享音量 hook 的内部调用，实际音量写入口由三处收至一处。"
+  },
+  "generality_proof": "区间以所有轨道和字幕起止、有效转场终点划分，转场从入片起点开始。视频与 BGM 共用元素、URL、时间轴和源帧连续性判断，无需按素材或帧率分支。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/preview/previewStageSnapshot.ts",
+      "symbol": "buildPreviewStageRenderKey",
+      "responsibility": "只把舞台身份、显式跳转与暂停采样送入 React。"
+    },
+    {
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "syncMediaElementPlayhead",
+      "responsibility": "判定切口连续性，协调元数据定位与起播。"
+    },
+    {
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "syncMediaElementAudio",
+      "responsibility": "按当前帧增益幂等写入视频和配乐音量。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "entry_point": "TimelinePreview",
+      "disposition": "enforced",
+      "evidence": "主视频经 usePreviewVideoPlayheadSync 定位，音量随淡变更新。"
+    },
+    {
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "entry_point": "usePreviewBgmPlayback",
+      "disposition": "enforced",
+      "evidence": "配乐复用媒体同步与淡变写入，连续切口不冲刷解码器。"
+    },
+    {
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "entry_point": "TimelineTransitionLayer",
+      "disposition": "enforced",
+      "evidence": "播放时订阅进度更新两层透明度，入片音量跟帧。"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "entry_point": "TimelineMiniPreview",
+      "disposition": "not-affected",
+      "evidence": "固定暂停采样，按传入帧显示转场，无播放订阅。"
+    }
+  ],
+  "recurrence_of": "2026-12-13-preview-igpu-stutter",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任意项目连续播放、跨切口或进入转场都能触发，低延迟机器也承担相同工作。",
+    "same_class_scan": [
+      "door-map 追踪 usePreviewVideoPlayheadSync、usePreviewBgmPlayback、syncMediaElementPlayhead 和舞台键的调用方。",
+      "检索 timelinePlayheadFrame、timeSummary、resolveTimelineTransitionsAtFrame，核对中英文模板、节点预览、迷你窗及 timeline-transition-preview.walk.mjs 的中点断言。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/preview/previewStageSnapshot.ts",
+    "invariant": "连续进度只驱动局部显示和音量，共用媒体同步核判断是否需要定位。",
+    "failure_mode": "区间命中直接返回，进度和增益无法改变舞台键。已连续的源帧不进入寻道，旧元数据回调随请求撤销。",
+    "exception_policy": "none",
+    "strategy": "移除进度桶、增益桶和独立抢跑路径。原测试只测单片稳态与补寻道，新增边界、渐变、连续性和播放顺序的正反例。",
+    "artifacts": [
+      "src/workbench/preview/previewStageSnapshot.ts",
+      "src/workbench/preview/PreviewWorkspace.tsx",
+      "src/workbench/preview/PreviewControlBar.tsx",
+      "src/workbench/preview/previewMediaSync.ts",
+      "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+      "src/workbench/preview/TimelinePreview.tsx",
+      "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "src/workbench/preview/TimelineTransitionLayer.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/preview/previewPlaybackClockSync.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/preview/previewPlaybackClockSync.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/preview/previewStageSnapshot.ts",
+      "src/workbench/preview/PreviewControlBar.tsx",
+      "src/workbench/preview/TimelinePreview.tsx"
+    ],
+    "rationale": "删除逐帧增益和进度键、逐读数翻译、未等定位就触发的播放。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "既有 React、Zustand 与 HTML 媒体事件足以实现，变更仅涉及应用内订阅范围与定位顺序。",
+    "exit_criteria": []
+  },
+  "migration": "区间和媒体跟踪只在内存中存在，原工程、桥接字段与既有调用兼容。",
+  "residual_risks": [
+    "本机 macOS Apple M5 同场景 Electron AFTER（timeline-preview-play，5 轮）测得 frameGapP95 中位 18.6 ms / p95 18.7 ms（预算 33 ms）、长任务 0；物理 Windows 核显机器实测与安静窗口（BEFORE loadAvg1=5.3 vs AFTER loadAvg1=14.4–16.0）下脚本耗时对比仍待复测。",
+    "Blink LayoutNG 在 contain:strict 时码容器内改写文本节点仍会在 4 秒内产生约 44–45 次 Layout 追踪事件；时间轴目录（TimelinePanel.tsx 的 60Hz TimelinePlayheadOverlay 翻译调用与 Layerize、TimelineClip.tsx 的 24 个 backdrop-blur-[8px]、TimelineMiniPreview.tsx 的 playing=false 寻道）按 Mac 第十五轮收窄口径留作只读观察，未在本 PR 改动。"
+  ]
+}

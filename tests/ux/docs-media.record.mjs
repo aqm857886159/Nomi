@@ -26,7 +26,7 @@ const { repoRoot } = await import('./_launchApp.mjs')
 const { screenshotSettled } = await import('./_assert.mjs')
 const { uiText } = await import('./full-walk/invariants.mjs')
 const { stationTimeout } = await import('./_station-budget.mjs')
-const FFMPEG = require('@ffmpeg-installer/ffmpeg').path
+const FFMPEG = require('ffmpeg-static')
 const FFPROBE = require('@ffprobe-installer/ffprobe').path
 
 const argValue = (name) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3)

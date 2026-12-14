@@ -49,7 +49,7 @@ fs.mkdirSync(settingsDir, { recursive: true })
 fs.mkdirSync(projectsDir, { recursive: true })
 
 // 细节丰富的图：PNG 体积量级贴近真实出图，不是一压就没的纯色块。
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const still = path.join(root, 'big.png')
 if (spawnSync(ffmpegPath, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `mandelbrot=s=${SIDE}x${SIDE}`, '-frames:v', '1', still]).status !== 0) {
   throw new Error('夹具编码失败')

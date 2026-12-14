@@ -8,7 +8,7 @@
  */
 import React, { type JSX } from 'react'
 import * as THREE from 'three'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useTranslation } from 'react-i18next'
 import { SplatMesh } from '@sparkjsdev/spark'
 import { toast } from '../../../../../../ui/toast'
@@ -19,6 +19,7 @@ import { createSplatReveal, type SplatRevealController } from '../environment/sp
 export function SplatEntity({ object }: { object: DirectorObject }): JSX.Element {
   const { t } = useTranslation()
   const store = useDirectorStoreApi()
+  const invalidate = useThree((state) => state.invalidate)
   const groupRef = React.useRef<THREE.Group>(null)
   const revealRef = React.useRef<SplatRevealController | null>(null)
   // 黑幕收口：显现结束由 useFrame 关；卸载 / 换文件 / 加载失败由 effect 清理关。同一次加载只关一次
@@ -49,6 +50,7 @@ export function SplatEntity({ object }: { object: DirectorObject }): JSX.Element
       .then(() => {
         if (cancelled) return
         revealRef.current = createSplatReveal(mesh)
+        invalidate()
       })
       .catch(() => {
         if (!cancelled) {
@@ -66,7 +68,7 @@ export function SplatEntity({ object }: { object: DirectorObject }): JSX.Element
       group.remove(mesh)
       mesh.dispose()
     }
-  }, [url, store])
+  }, [invalidate, store, url])
 
   useFrame((_, delta) => {
     const reveal = revealRef.current

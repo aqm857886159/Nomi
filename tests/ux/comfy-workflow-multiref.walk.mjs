@@ -24,7 +24,7 @@ const projectRoot = path.join(projectsDir, projectId)
 const assetsDir = path.join(projectRoot, 'assets/generated')
 for (const dir of [settingsDir, shotsDir, assetsDir]) fs.mkdirSync(dir, { recursive: true })
 console.log(`Evidence: ${root}`)
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const references = ['red', 'green', 'blue'].map((color, index) => {
   const file = path.join(assetsDir, `${color}.png`)
   const result = spawnSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=${color}:s=64x64`, '-frames:v', '1', file])

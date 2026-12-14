@@ -122,6 +122,10 @@ Gatekeeper をシステム全体で無効にしないでください。更新す
 <td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — 単一の API で 400 以上の主要 AI モデル（Seedance、Kling、MiniMax、Nano Banana、Veo など 8,000 以上のバージョン）にアクセスでき、高同時実行・従量課金・エンドツーエンド暗号化・無料 API テストに対応しています。Nomi にはすでに任意のプロバイダーとして組み込まれており、自分の Enterprise-Shared API キーを貼り付けるだけで使えます。<b><a href="https://www.runninghub.ai/call-api?source=github">無料で API を試す →</a></b>（割引・無料テストのお問い合わせ：<a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>）。Nomi を支援してくれている RunningHub に感謝します！</td>
 </tr>
 <tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/metaso-logo-dark.png" /><img src="docs/media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">動画生成 API｜Metaso</a></b><br />【MiniMax H3】 8,000 基の GPU で、1 秒あたり 0.01 人民元から動画を生成できます。料金は 768p で ¥0.01/s、1080p で ¥0.016/s から。OpenAI 互換 API と ComfyUI に対応し、30 秒の動画を一度に生成できます。ローカル環境での運用よりも低コストです。<br />【HappyWan】 期間限定で 42% オフ！<br />🎁 <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi 専用リンク</a></b>から登録すると、ボーナスクレジットと限定割引が受け取れます。<br /><i>Nomi にはまだ Metaso 用のプリセットがありません。OpenAI 互換のエンドポイントとして手動で追加できます。<b>Let AI connect it for me</b> をクリックすると、Claude Code または Codex があなたのキーを使って接続を設定します。Nomi にご協賛いただいた Metaso に感謝します！</i></td>
+</tr>
+<tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — AI 動画と複数画像リファレンス生成に特化した API プラットフォームです。Seedance 2.0 / 2.5、Wan 3、MiniMax などの主要モデルに対応し、OpenAI 互換で従量課金です。Nomi にはまだ組み込みのプリセットがありません。<b>Let AI connect it for me</b> をクリックすると、Claude Code または Codex があなたのキーで接続してくれます。Nomi を支援してくれている Gway に感謝します！ <i>（Gway のリンクには紹介コードが含まれています。）</i></td>
 </tr>
@@ -247,12 +251,10 @@ node scripts/nomi.mjs canvas read <projectId>
 - バグ報告と機能リクエスト：[GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - リリースノートと短いデモ：[Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat をお使いの方は、左の QR コードをスキャンしてユーザーグループに参加できます。グループの QR コードが期限切れの場合は、右のメンテナーを **TZ857886159** で追加してください。
+QR コードをスキャンして WeChat のユーザーグループに参加できます（グループの QR コードが期限切れの間はメンテナーの QR コードが表示されます。**TZ857886159** を追加するとグループに招待します）。
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="Nomi ユーザーグループの WeChat QR コード" width="220" /></a>
-  &nbsp;&nbsp;
-  <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="Nomi メンテナーの WeChat QR コード" width="180" /></a>
+  <img src="https://nomiaqm.com/community/qr.png" alt="Nomi ユーザーグループの WeChat QR コード" width="200" />
 </p>
 
 バグに遭遇しましたか？ コードは公開されています — エラーと[issue 修正用プロンプト](docs/guide/codex-issue-fix-prompt-en.md)を Claude Code か Codex に送れば、多くの場合は自動でパッチを作ってくれます。みんなが遭遇する問題はぜひお知らせください。メインラインに取り込みます。

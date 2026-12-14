@@ -224,7 +224,7 @@ export function AgentPanelV4Composer({
   /** 这颗圆钮此刻是「停止」：在跑，而且框里没有要发的东西。 */
   const stopping = running && !canSend
   return (
-    <form
+    <div
       className={cn(
         'relative flex shrink-0 flex-col overflow-visible rounded-nomi border border-nomi-line bg-nomi-paper',
         // 降一档只改**注意力**，不改能力：边框与文字淡下去，聚焦（用户真的点进来了）就复原。
@@ -233,10 +233,6 @@ export function AgentPanelV4Composer({
         dock && 'shadow-nomi-lg',
       )}
       style={{ minHeight: height, maxHeight: cap }}
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (canSend) onSubmit?.()
-      }}
       data-v4-block="composer"
       {...TEXT_ACTION_INTENT_PROPS}
       data-mode={mode}
@@ -384,10 +380,10 @@ export function AgentPanelV4Composer({
             回车一直是「发送」（`laneComposerIntent` 的 primary = steer），同一个框上的钮却是相反的意思，
             就是一功能两个家。想停的人框里本来就是空的；打了字的人要的是把这句话送到。 */}
         <button
-          type={stopping ? 'button' : 'submit'}
+          type="button"
           disabled={!running && !canSend}
           aria-busy={admitting || undefined}
-          onClick={stopping ? onStop : undefined}
+          onClick={stopping ? onStop : () => { if (canSend) onSubmit?.() }}
           aria-label={stopping ? t('agentPanelV4.stop') : t('agentPanelV4.send')}
           className={cn(
             'grid size-7 shrink-0 place-items-center rounded-pill',
@@ -408,7 +404,7 @@ export function AgentPanelV4Composer({
         </button>
       </V4Row>
       </div>
-    </form>
+    </div>
   )
 }
 

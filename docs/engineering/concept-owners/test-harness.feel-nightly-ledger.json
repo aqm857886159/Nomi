@@ -1,0 +1,28 @@
+{
+  "name": "夜间体感扫描首次发现账本的唯一初始化与去重写入边界",
+  "subject": "test-harness.feel-nightly-ledger",
+  "lifecycle": "delivery",
+  "authority_kind": "writer",
+  "trust_domain": "tooling",
+  "fact_kind": "durable",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/feel-nightly.mjs",
+    "symbol": "updateFeelLedger"
+  },
+  "write_api": [
+    {
+      "path": "scripts/feel-nightly.mjs",
+      "symbol": "updateFeelLedger"
+    }
+  ],
+  "parity_test": "tests/ux/feel-policy.test.mjs",
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "scripts/feel-nightly.mjs",
+    "tests/ux/feel-policy.test.mjs",
+    "tests/ux/feel-agent-panel.walk.mjs"
+  ],
+  "since": "2026-12-14",
+  "notes": "合同 docs/fixes/2026-12-14-nightly-feel-ledger-and-pff-outcome.root-cause.json：updateFeelLedger 是 first-sweep-ledger.json 的唯一初始化、去重合并与写入边界；仅 ENOENT 初始化空 records，其余读取或 JSON 解析错误 fail-closed 抛出。"
+}

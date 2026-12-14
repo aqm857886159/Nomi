@@ -59,15 +59,16 @@ function fixture(hostAlreadyMounted = false) {
     observe = vi.fn(); disconnect = vi.fn()
     constructor(public callback: () => void) { observers.push(this) }
   })
+  const onRectChange = vi.fn()
   const render = () => {
     runtime.refIndex = 0; runtime.effectIndex = 0; runtime.layoutEffects = []; runtime.effectsAfterCommit = []
-    const element = PipViewport({ rectRef, canvasHostRef: hostRef })
+    const element = PipViewport({ rectRef, canvasHostRef: hostRef, onRectChange })
     runtime.refs.forEach((ref) => { ref.current = null }); attachChildren(element, screen)
     // React 18 visits child layout effects before attaching the outer HostComponent ref.
     runtime.layoutEffects.forEach((effect) => effect()); hostRef.current = host as HTMLDivElement
     runtime.effectsAfterCommit.forEach((effect) => effect())
   }
-  return { rectRef, observers, render, box }
+  return { rectRef, observers, render, box, onRectChange }
 }
 beforeEach(() => {
   runtime.refs = []; runtime.effects = []; runtime.show = true; runtime.camera = true
@@ -102,6 +103,7 @@ describe('PiP committed screen and rectangle lifetime', () => {
     runtime.layout = { ...runtime.layout, collapsed: false }; view.render(); expect(view.rectRef.current?.width).toBe(400)
     runtime.effects.forEach((effect) => effect.cleanup?.()); runtime.effects = []
     expect(view.rectRef.current).toBeNull(); expect(view.observers[1].disconnect).toHaveBeenCalledOnce()
+    expect(view.onRectChange.mock.calls.length).toBeGreaterThanOrEqual(5)
   })
 })
 

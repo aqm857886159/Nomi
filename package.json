@@ -28,6 +28,7 @@
     "seo:audit": "node scripts/seo/seo-audit.mjs",
     "test:seo": "node --test tests/seo/*.node.mjs scripts/seo/seo-audit.node.mjs",
     "check:site": "node ./scripts/check-site.mjs && pnpm run check:retired-ui-terms",
+    "check:community-qr": "node ./scripts/check-community-qr.mjs",
     "check:retired-ui-terms": "node --test scripts/check-retired-ui-terms.node-test.mjs && node scripts/check-retired-ui-terms.mjs",
     "test:toast-layout": "node scripts/build-tailwind.mjs && tsx --test tests/ux/toast-layout.spec.ts",
     "test:packaging": "node scripts/packaging/platform-binaries.test.cjs",
@@ -134,7 +135,7 @@
     "eval:journey": "python3 scripts/with-gates-lock.py -- node ./scripts/eval-journey.mjs",
     "dist": "node scripts/package-build-stamp.mjs verify && pnpm run check:electron-install && electron-builder",
     "dist:mac:dir": "python3 scripts/with-gates-lock.py --command \"node scripts/package-build-stamp.mjs verify && pnpm run check:electron-install && electron-builder --mac dir --arm64 && node tests/ux/packaged-mcp-smoke.e2e.mjs release/mac-arm64/Nomi.app\"",
-    "postinstall": "node ./scripts/install-electron-runtime.mjs && node ./scripts/install-git-hooks.cjs && node ./scripts/install-claude-hooks.cjs",
+    "postinstall": "node ./scripts/install-electron-runtime.mjs && node ./scripts/install-git-hooks.cjs && node ./scripts/install-claude-hooks.cjs && node ./scripts/ensure-ffmpeg-binary.mjs",
     "test:e2e:ci-chain": "python3 scripts/with-gates-lock.py -- node scripts/run-ci-e2e-chain.mjs",
     "test:e2e": "python3 scripts/with-gates-lock.py --command \"pnpm run check:electron-install && node tests/ux/playwright-main-evaluate.e2e.mjs && node tests/ux/smoke.e2e.mjs\"",
     "test:cross-device": "python3 scripts/with-gates-lock.py --command \"pnpm run build && node tests/ux/cross-device-continuation.e2e.mjs\"",
@@ -278,7 +279,6 @@
     "@earendil-works/pi-ai": "1.10.0",
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@earendil-works/pi-schema": "1.10.0",
-    "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@ffprobe-installer/ffprobe": "^2.1.2",
     "@modelcontextprotocol/client": "2.3.0",
     "@modelcontextprotocol/node": "2.1.1",
@@ -287,6 +287,7 @@
     "atomically": "2.1.1",
     "electron-updater": "^6.8.9",
     "fflate": "0.8.3",
+    "ffmpeg-static": "5.3.0",
     "hono": "4.12.26",
     "js-yaml": "4.1.1",
     "lru-cache": "10.4.3",
@@ -360,6 +361,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "@vitest/coverage-v8": "^4.1.8",
     "@xyflow/react": "13.1.0",
+    "@zxing/library": "0.23.0",
     "ajv": "8.20.0",
     "autoprefixer": "^10.5.0",
     "clsx": "^2.1.1",
@@ -376,6 +378,7 @@
     "globals": "^17.6.0",
     "i18next": "26.3.6",
     "immer": "^11.1.8",
+    "jpeg-js": "0.4.4",
     "jsdom": "27.2.0",
     "knip": "6.45.1",
     "leafer-ui": "^2.1.0",
@@ -383,6 +386,7 @@
     "onnxruntime-common": "1.21.0",
     "perfect-freehand": "^1.2.2",
     "playwright": "^1.60.0",
+    "pngjs": "7.0.0",
     "postcss": "^8.5.15",
     "prettier": "^3.8.3",
     "react-dom": "^19.3.0",
@@ -425,8 +429,8 @@
       }
     ],
     "asarUnpack": [
-      "node_modules/@ffmpeg-installer/**",
-      "node_modules/.pnpm/@ffmpeg-installer+*/**",
+      "node_modules/ffmpeg-static/**",
+      "node_modules/.pnpm/ffmpeg-static@*/**",
       "node_modules/@ffprobe-installer/**",
       "node_modules/.pnpm/@ffprobe-installer+*/**",
       "node_modules/@anthropic-ai/sandbox-runtime/vendor/**",
@@ -543,20 +547,17 @@
     "onlyBuiltDependencies": [
       "electron",
       "esbuild",
-      "@ffmpeg-installer/darwin-arm64",
-      "@ffmpeg-installer/darwin-x64",
-      "@ffmpeg-installer/linux-x64",
-      "@ffmpeg-installer/win32-x64",
+      "ffmpeg-static",
       "@ffprobe-installer/darwin-arm64",
       "@ffprobe-installer/darwin-x64",
       "@ffprobe-installer/linux-x64",
       "@ffprobe-installer/win32-x64"
     ],
     "ignoredBuiltDependencies": [
-      "@ffmpeg-installer/darwin-arm64",
       "@ffprobe-installer/darwin-arm64"
     ],
     "patchedDependencies": {
+      "ffmpeg-static@5.3.0": "patches/ffmpeg-static@5.3.0.patch",
       "playwright-core@1.60.0": "patches/playwright-core@1.60.0.patch"
     }
   }

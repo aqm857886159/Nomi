@@ -543,8 +543,8 @@ await section('4-navigation', async () => {
   }
   await settleLayout()
 
-  // 隐藏前先数一轮「看得见时」的渲染与 CPU
-  const visibleDraws = flag('no-perf') ? null : await drawCountOver(2000)
+  // 隐藏前先数一轮「看得见且静止时」的渲染与 CPU（按需渲染下静止应为 0）
+  const visibleIdleDraws = flag('no-perf') ? null : await drawCountOver(2000)
   const visibleCpu = flag('no-perf') ? null : await cpuOver(2000)
 
   for (const target of ['creation', 'preview']) {
@@ -574,11 +574,12 @@ await section('4-navigation', async () => {
   if (!flag('no-perf')) {
     const hiddenDraws = await drawCountOver(2000)
     const hiddenCpu = await cpuOver(2000)
-    report.perf = { visible: { draws2s: visibleDraws, cpu: visibleCpu }, hiddenOnPreviewPage: { draws2s: hiddenDraws, cpu: hiddenCpu } }
-    check('4.hidden-render-stops', '导演台藏着时 3D 渲染循环停（2 秒内 WebGL 绘制调用 = 0）', hiddenDraws === 0, `看得见时 2 秒 ${visibleDraws} 次，藏着时 ${hiddenDraws} 次；CPU（渲染进程 / GPU）${JSON.stringify(visibleCpu)} → ${JSON.stringify(hiddenCpu)}`, E.renderStops)
+    report.perf = { visibleIdle: { draws2s: visibleIdleDraws, cpu: visibleCpu }, hiddenOnPreviewPage: { draws2s: hiddenDraws, cpu: hiddenCpu } }
+    check('4.hidden-render-stops', '导演台藏着时 3D 渲染循环停（2 秒内 WebGL 绘制调用 = 0）', hiddenDraws === 0, `看得见静置 2 秒 ${visibleIdleDraws} 次，藏着时 ${hiddenDraws} 次；CPU（渲染进程 / GPU）${JSON.stringify(visibleCpu)} → ${JSON.stringify(hiddenCpu)}`, E.renderStops)
   }
 
-  // 回生成：导演台原样还在
+  // 回生成：导演台原样还在（跨切页记绘制计数，验证按需模式「切回重绘 >0 + 静置 1s = 0 + 真实交互 >0」）
+  const drawsBeforeReturn = flag('no-perf') ? 0 : await win.evaluate(() => window.__drawCount)
   await modeButton('generation').click({ timeout })
   await win.waitForFunction(() => document.querySelector('[data-workspace-mode]')?.getAttribute('data-workspace-mode') === 'generation', null, { timeout })
   await settleLayout()
@@ -587,9 +588,37 @@ await section('4-navigation', async () => {
   check('4.back.state', '切回来选中的镜头没变、标题没变', (await selectedShot()) === 'true' && (await viewTitle()) === titleBefore, `shot2 pressed=${await selectedShot()} title=${await viewTitle()}`, E.backKeeps)
   check('4.back.scheme', '切回来导演台的暗色锁重新生效', back.scheme === 'dark', `scheme=${back.scheme}`, E.backKeeps)
   if (!flag('no-perf')) {
-    const resumedDraws = await drawCountOver(1500)
-    check('4.back.render-resumes', '切回来 3D 渲染循环恢复', resumedDraws > 0, `1.5 秒 ${resumedDraws} 次绘制`, E.renderStops)
-    report.perf = { ...(report.perf ?? {}), resumed: { draws1500ms: resumedDraws } }
+    const returnDraws = (await win.evaluate(() => window.__drawCount)) - drawsBeforeReturn
+    const idleDraws = await drawCountOver(1000)
+    const drawsBeforeInteract = await win.evaluate(() => window.__drawCount)
+    const canvasPoint = await win.evaluate(() => {
+      const host = document.querySelector('[data-testid="director-viewport"]')
+      const canvas = host?.querySelector('canvas')
+      if (!canvas) return null
+      const rect = canvas.getBoundingClientRect()
+      for (const fx of [0.22, 0.78, 0.35, 0.65, 0.5]) {
+        for (const fy of [0.3, 0.5, 0.7]) {
+          const x = rect.left + rect.width * fx
+          const y = rect.top + rect.height * fy
+          if (document.elementFromPoint(x, y) === canvas) return { x, y }
+        }
+      }
+      return null
+    })
+    if (canvasPoint) {
+      await win.mouse.move(canvasPoint.x, canvasPoint.y)
+      await win.mouse.wheel(0, -180)
+    }
+    await settleLayout()
+    const interactDraws = (await win.evaluate(() => window.__drawCount)) - drawsBeforeInteract
+    check(
+      '4.back.render-resumes',
+      '切回来按需渲染恢复（回页重绘 > 0、静置 1 秒 = 0、滚轮交互 > 0）',
+      returnDraws > 0 && idleDraws === 0 && interactDraws > 0,
+      `回页 ${returnDraws} 次，静置 1s ${idleDraws} 次，交互 ${interactDraws} 次`,
+      E.renderStops,
+    )
+    report.perf = { ...(report.perf ?? {}), resumed: { returnDraws, idleDraws1000ms: idleDraws, interactDraws } }
   }
   await shot('nav-back-generation')
 })
@@ -751,7 +780,7 @@ await section('6-exit', async () => {
 if (!flag('no-panorama')) {
   await section('7-panorama', async () => {
     await closeDirectorIfOpen()
-    const ffmpeg = nodeRequire('@ffmpeg-installer/ffmpeg').path
+    const ffmpeg = nodeRequire('ffmpeg-static')
     const png = path.join(outDir, 'panorama-fixture.png')
     const made = spawnSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=2048x1024:rate=1', '-frames:v', '1', png], { timeout: 120_000 })
     if (made.status !== 0) throw new Error(`全景夹具编码失败：${made.stderr?.toString().slice(-300)}`)

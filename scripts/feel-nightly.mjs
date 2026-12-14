@@ -31,8 +31,15 @@ export async function collectNewFeelSurfaces(outputDir) {
 
 export async function updateFeelLedger(outputDir, records) {
   const ledgerPath = path.join(outputDir, 'first-sweep-ledger.json')
-  const ledger = JSON.parse(await fs.readFile(ledgerPath, 'utf8'))
+  let ledger
+  try {
+    ledger = JSON.parse(await fs.readFile(ledgerPath, 'utf8'))
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+    ledger = { records: [] }
+  }
   const combined = [...new Map([...ledger.records, ...records].map((record) => [JSON.stringify(record), record])).values()]
+  await fs.mkdir(outputDir, { recursive: true })
   await fs.writeFile(ledgerPath, JSON.stringify({ ...ledger, records: combined }, null, 2) + '\n')
 }
 

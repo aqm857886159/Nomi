@@ -25,6 +25,8 @@ export type ViewportApi = {
   captureFrame: (request: CaptureFrameRequest) => Promise<CaptureFrameResult | null>
   // 视口画布当前像素尺寸（free 画幅按它定导出比例）
   getViewportSize: () => { width: number; height: number }
+  // 按需渲染（frameloop="demand"）：DOM 侧修改非 store 的命令式 ref（幽灵体 / 画中画矩形等）后请求出一帧
+  requestRender: () => void
 }
 
 // cameraId：机位 id / 'free' = 当前视口相机 / 'black' = 无节目机位的黑场帧

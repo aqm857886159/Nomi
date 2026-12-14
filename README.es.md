@@ -122,6 +122,10 @@ Los patrocinadores ayudan a que Nomi siga siendo gratuito y de código abierto. 
 <td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — accede a más de 400 modelos líderes de IA (más de 8.000 versiones, incluyendo Seedance, Kling, MiniMax, Nano Banana, Veo y más) mediante una sola API, con alta concurrencia, facturación elástica de pago por uso, cifrado de extremo a extremo y pruebas gratuitas de la API. Nomi ya incluye RunningHub como proveedor opcional: pega tu propia clave API Enterprise-Shared para usarlo. <b><a href="https://www.runninghub.ai/call-api?source=github">Probar la API gratis →</a></b> (descuentos y pruebas gratuitas: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). ¡Gracias a RunningHub por patrocinar Nomi!</td>
 </tr>
 <tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/metaso-logo-dark.png" /><img src="docs/media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">API de generación de video｜Metaso</a></b><br />【MiniMax H3】 Metaso cuenta con 8.000 GPU para generar videos desde ¥0.01/s (RMB). Los precios parten de ¥0.01/s en 768p y de ¥0.016/s en 1080p. Puedes generar videos de 30 segundos en una sola pasada con la API compatible con OpenAI o con ComfyUI por menos de lo que cuesta ejecutar el modelo en local.<br />【HappyWan】 ¡42 % de descuento por tiempo limitado!<br />🎁 Regístrate a través del <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">enlace exclusivo de Nomi</a></b> para recibir créditos adicionales y descuentos exclusivos.<br /><i>Nomi aún no incluye un ajuste preestablecido para Metaso. Añade Metaso como endpoint compatible con OpenAI o haz clic en <b>Let AI connect it for me</b> y Claude Code o Codex configurará la conexión con tu clave. ¡Gracias a Metaso por patrocinar Nomi!</i></td>
+</tr>
+<tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — plataforma de API centrada en video con IA y generación con referencia de múltiples imágenes: Seedance 2.0 / 2.5, Wan 3, MiniMax y otros modelos principales, compatible con OpenAI y de pago por uso. Nomi aún no tiene un ajuste preestablecido integrado para Gway; haz clic en <b>Let AI connect it for me</b> y Claude Code o Codex lo integrarán con tu clave. ¡Gracias a Gway por patrocinar Nomi! <i>(Los enlaces de Gway incluyen un código de referido.)</i></td>
 </tr>
@@ -247,12 +251,10 @@ Los importes de abajo son estimaciones leídas en la [página de precios de APIM
 - Errores y solicitudes de funciones: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - Notas de versión y demos breves: [Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-Quienes usen WeChat pueden escanear para unirse al grupo de usuarios (izquierda). Si el código del grupo ha caducado, añade al mantenedor (derecha) en **TZ857886159**.
+Escanea para unirte al grupo de usuarios de WeChat (cuando el código del grupo caduca, la imagen muestra al mantenedor: añade **TZ857886159** y te meterá en el grupo).
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="Código QR de WeChat del grupo de usuarios de Nomi" width="220" /></a>
-  &nbsp;&nbsp;
-  <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="Código QR de WeChat del mantenedor de Nomi" width="180" /></a>
+  <img src="https://nomiaqm.com/community/qr.png" alt="Código QR de WeChat del grupo de usuarios de Nomi" width="200" />
 </p>
 
 ¿Encontraste un error? El código es abierto: envía el error y el [prompt para corregir issues](docs/guide/codex-issue-fix-prompt-en.md) a Claude Code o Codex, y a menudo podrá parcharlo por ti. Cualquier problema común cuéntanoslo y entra en la rama principal.

@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expectVisible } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -41,7 +41,7 @@ const output = path.resolve('tests/ux/shots/canvas-toolbar-open-select')
 fs.mkdirSync(assetsDir, { recursive: true })
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 fs.mkdirSync(output, { recursive: true })
-execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', 'testsrc2=size=1024x768', '-frames:v', '1', path.join(assetsDir, 'still.png')], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'testsrc2=size=1024x768', '-frames:v', '1', path.join(assetsDir, 'still.png')], { stdio: 'pipe' })
 
 // 一张图片节点：打开时「摆全貌」会把画布放大到 2 倍以上——浮条的反向缩放和屏幕上的真实缩放差得最远的那一档。
 const nodes = [{

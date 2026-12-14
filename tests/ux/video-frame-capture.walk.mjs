@@ -18,7 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
@@ -48,7 +48,7 @@ fs.mkdirSync(failShotDir, { recursive: true })
 
 const DURATION = 12
 // 每一帧写着自己的时间：R = 20·t（最大 240），G = 小数秒 · 255，B 固定。
-execFileSync(ffmpeg.path, [
+execFileSync(ffmpegPath, [
   '-y', '-f', 'lavfi', '-i', `color=c=black:size=640x360:rate=25:duration=${DURATION}`,
   '-vf', "format=gbrp,geq=r='min(255,T*20)':g='mod(T,1)*255':b=128,format=yuv420p",
   '-c:v', 'libx264', '-g', '25', path.join(importedDir, 'timed.mp4'),
@@ -148,7 +148,7 @@ function timeOfFrame(imageUrl) {
   const match = /^nomi-local:\/\/asset\/([^/]+)\/(.+)$/.exec(imageUrl)
   if (!match) throw new Error(`not a project asset url: ${imageUrl}`)
   const file = path.join(projectsDir, decodeURIComponent(match[1]), ...match[2].split('/').map(decodeURIComponent))
-  const raw = execFileSync(ffmpeg.path, ['-v', 'error', '-i', file, '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 20 })
+  const raw = execFileSync(ffmpegPath, ['-v', 'error', '-i', file, '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 20 })
   const [r, g] = [raw[0], raw[1]]
   const fraction = g / 255
   return Math.round(r / 20 - fraction) + fraction
