@@ -106,7 +106,12 @@ function objectLiteralsUnder(node) {
   if (ts.isObjectLiteralExpression(node)) return [node]
   if (ts.isArrayLiteralExpression(node)) return node.elements.flatMap(objectLiteralsUnder)
   // `SHOTS.map(x => ({...}))`：箭头函数体里的对象字面量也算，它就是每一项的形状。
-  if (ts.isCallExpression(node)) return node.arguments.flatMap(objectLiteralsUnder)
+  // `Array.from({ length: N }, fn)`：第一个参数是「长度描述」不是一项的形状，只有映射函数 fn 的返回值才是每一项（2026-12-14 误报：把 length 当成了镜头键）。
+  if (ts.isCallExpression(node)) {
+    const callee = node.expression
+    const isArrayFrom = ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && callee.expression.text === 'Array' && callee.name.text === 'from'
+    return (isArrayFrom ? node.arguments.slice(1) : node.arguments).flatMap(objectLiteralsUnder)
+  }
   if (ts.isArrowFunction(node)) return objectLiteralsUnder(node.body)
   if (ts.isParenthesizedExpression(node)) return objectLiteralsUnder(node.expression)
   return []
