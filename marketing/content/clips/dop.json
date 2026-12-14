@@ -1,0 +1,35 @@
+{
+  "slug": "dop",
+  "clips": [
+    {
+      "id": "bili-bv1hplkzyeth-32",
+      "workUrl": "https://www.bilibili.com/video/BV1HPLkzyEth",
+      "start": 32.5,
+      "end": 40.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 821583,
+      "sha256": "3a84222f557eb64aae0cca3c27dc8419d6f6b3eb9bffdb53d789e66d2b29a607",
+      "posterSha256": "aae12f4c0a8d53570940318ff345ba36840503396b8af6c9460eb8ffead732f2",
+      "previewBytes": 182171,
+      "previewSha256": "54a0a6dce549c1c61fbb1d4d2ac8fc5475231e7aaf9a84c08687e1de3d1f52a5",
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
+    }
+  ]
+}
