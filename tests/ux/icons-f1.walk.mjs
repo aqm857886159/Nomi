@@ -174,7 +174,7 @@ try {
   empty.push(await measure('empty.states', 'image · selected (full tier)', `${article('composer-image')} [data-node-empty-state][data-empty-tier="full"] svg`, 'empty'))
   await shot('empty-full-selected', [`${article('composer-image')} [data-node-empty-state]`])
   const composer = [
-    await measure('composer.bar', 'reference add tile ＋', `${composerCard} [data-asset-add-tile] > svg`, 'bar'),
+    await measure('composer.bar', 'reference add tile ＋', `${composerCard} :is([data-reference-add-entry], [data-asset-add-tile]) > svg`, 'bar'),
     await measure('composer.bar', 'reference pointer entry', `${composerCard} [data-reference-entry] > svg`, 'bar'),
     await measure('composer.bar', 'parameter summary ▾', `${composerCard} [data-parameter-summary] > svg`, 'corner'),
     await measure('composer.bar', 'prompt tool (first)', `${composerCard} [data-prompt-tool-cluster] button > svg.tabler-icon`, 'tool'),

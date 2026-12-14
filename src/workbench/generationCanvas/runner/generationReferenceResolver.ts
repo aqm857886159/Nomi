@@ -8,7 +8,8 @@ import { resolveReferencePlacement } from './referenceSlots'
 import { asUrl, findNodeResultUrl, resolveReferenceUrl } from './referenceUrl'
 import { resolveIndexedParameterReferenceAssignments } from '../model/parameterReferenceSlots'
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
-import { parameterReferenceModelIdentity, readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
+import { readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
+import { nodeReferenceArm } from './nodeReferenceLayout'
 
 export type ResolvedGenerationReferences = {
   /** Live parameter-specific inputs. null reserves a pending edge without reviving stale uploaded values. */
@@ -38,6 +39,44 @@ export type ResolvedGenerationReferences = {
    * 都读这一份，不各自再算。认不出档案的节点没有。
    */
   archetypeMode?: ArchetypeModeResolution
+}
+
+/** 通用臂首 / 尾帧格里的那一张：地址（待抽帧时为空）、来自哪条边（× 断它）、源节点（缩略图取它）。 */
+export type GenericFrameSource = { url: string; edgeId?: string; sourceNodeId?: string }
+
+export type GenericFrames = {
+  first: GenericFrameSource | null
+  last: GenericFrameSource | null
+  /** 存在单格键上、被明确的首 / 尾帧边盖住、这次不发的图：参考行淡显「未用到」，断开那条边它回到格里。 */
+  covered: string[]
+  /** 连成首帧的视频（尾帧接力）那条边：它只当首帧来源、从不当参考视频发，参考列表格不显示它。 */
+  relayEdgeId?: string
+}
+
+/**
+ * 通用臂（没档案、不是 ComfyUI：没选模型 / 自定义中转）首 / 尾帧发哪张的**唯一**判据——发送侧（resolveGenerationReferences）
+ * 和参考行的首尾帧兜底格（nodeAssetSlotValues、referenceWrites）都问它，显示的 = 发的。
+ * 首帧：明确连成首帧的边 → 创作者放在首帧格里的图（meta）→ 待抽帧的视频首帧边（地址空，提交前抽帧）→ 第一张普通参考图兜底
+ * （明确连成尾帧的那张不算）。
+ * 以前兜底的参考图排在 meta 前面：设好首帧再 @ 一个节点，发出去的首帧就被悄悄换掉（协调 12-15 定，本函数收口）。
+ * 尾帧：明确连成尾帧的边 → meta（不变）。
+ */
+export function pickGenericFrames(input: {
+  explicitFirst: GenericFrameSource | null
+  explicitLast: GenericFrameSource | null
+  storedFirst: GenericFrameSource | null
+  storedLast: GenericFrameSource | null
+  relay: GenericFrameSource | null
+  firstReference: GenericFrameSource | null
+}): GenericFrames {
+  const coveredBy = (explicit: GenericFrameSource | null, stored: GenericFrameSource | null) =>
+    explicit && stored?.url && stored.url !== explicit.url ? [stored.url] : []
+  return {
+    first: input.explicitFirst ?? input.storedFirst ?? input.relay ?? input.firstReference,
+    last: input.explicitLast ?? input.storedLast,
+    covered: [...coveredBy(input.explicitFirst, input.storedFirst), ...coveredBy(input.explicitLast, input.storedLast)],
+    ...(input.relay?.edgeId ? { relayEdgeId: input.relay.edgeId } : {}),
+  }
 }
 
 function pushUnique(output: string[], value: unknown) {
@@ -149,10 +188,21 @@ export function waitingForFrameSource(nodeId: string, nodes: GenerationCanvasNod
   return slots.some(slot => slot.fills.some(fill => fill.origin.type === 'edge' && missing(fill.origin.sourceNodeId)))
 }
 
-export function resolveGenerationReferences(
+type ResolveContext = { nodes?: GenerationCanvasNode[]; edges?: GenerationCanvasEdge[] }
+
+export function resolveGenerationReferences(node: GenerationCanvasNode, context: ResolveContext = {}): ResolvedGenerationReferences {
+  return resolveReferencesWithFrames(node, context).references
+}
+
+/** 通用臂节点首 / 尾帧格里是谁（与发送同一次推导）；不是通用臂 → null。 */
+export function resolveGenericFrames(node: GenerationCanvasNode, context: ResolveContext = {}): GenericFrames | null {
+  return resolveReferencesWithFrames(node, context).genericFrames
+}
+
+function resolveReferencesWithFrames(
   node: GenerationCanvasNode,
-  context: { nodes?: GenerationCanvasNode[]; edges?: GenerationCanvasEdge[] } = {},
-): ResolvedGenerationReferences {
+  context: ResolveContext,
+): { references: ResolvedGenerationReferences; genericFrames: GenericFrames | null } {
   const nodes = context.nodes || [node]
   const edges = context.edges || []
   const nodesById = getNodesById(nodes)
@@ -169,6 +219,15 @@ export function resolveGenerationReferences(
   let firstFrameFromEdge = ''
   let lastFrameFromEdge = ''
   let relayFromVideoUrl = ''
+  // 首 / 尾帧、待抽帧、每张参考图各来自哪条边（通用臂首尾帧格的 × 断哪条、缩略图取哪个源）。
+  let firstFrameEdge: GenerationCanvasEdge | undefined
+  let lastFrameEdge: GenerationCanvasEdge | undefined
+  let relayEdge: GenerationCanvasEdge | undefined
+  const edgeByImageUrl = new Map<string, GenerationCanvasEdge>()
+  const pushFromEdge = (url: string, edge: GenerationCanvasEdge) => {
+    if (!edgeByImageUrl.has(url)) edgeByImageUrl.set(url, edge)
+    pushUnique(referenceImages, url)
+  }
   let stagingComposition = false
   const parameterContract = readParameterReferenceContract(node.meta)
   const parameterSlots = parameterContract?.slots ?? []
@@ -185,7 +244,7 @@ export function resolveGenerationReferences(
       return uploaded ? [[slot.key, uploaded]] : []
     }))
   if (usesComfyParameterContract) {
-    return {
+    return { genericFrames: null, references: {
       parameterReferenceUrls,
       referenceImages: [],
       referenceVideos: [],
@@ -193,7 +252,7 @@ export function resolveGenerationReferences(
       styleReferenceImages: [],
       characterReferenceImages: [],
       compositionReferenceImages: [],
-    }
+    } }
   }
   const parameterOwnedUrls = new Set(parameterAssignments.flatMap(({ slot, edge }) => [
     asUrl(node.meta?.[slot.key]),
@@ -223,31 +282,34 @@ export function resolveGenerationReferences(
       // 时 kind='video' 仍返回 video（exec==='video'），覆盖不丢。
       const ffSource = nodesById.get(edge.source)
       if (ffSource && referenceAssetKindForNode(ffSource) === 'video') {
+        if (!relayFromVideoUrl) relayEdge = edge
         relayFromVideoUrl = relayFromVideoUrl || sourceUrl
         continue
       }
+      if (!firstFrameFromEdge) firstFrameEdge = edge
       firstFrameFromEdge = firstFrameFromEdge || sourceUrl
-      pushUnique(referenceImages, sourceUrl)
+      pushFromEdge(sourceUrl, edge)
       continue
     }
     if (mode === 'last_frame') {
+      if (!lastFrameFromEdge) lastFrameEdge = edge
       lastFrameFromEdge = lastFrameFromEdge || sourceUrl
-      pushUnique(referenceImages, sourceUrl)
+      pushFromEdge(sourceUrl, edge)
       continue
     }
     if (mode === 'style_ref') {
       pushUnique(styleReferenceImages, sourceUrl)
-      pushUnique(referenceImages, sourceUrl)
+      pushFromEdge(sourceUrl, edge)
       continue
     }
     if (mode === 'character_ref') {
       pushUnique(characterReferenceImages, sourceUrl)
-      pushUnique(referenceImages, sourceUrl)
+      pushFromEdge(sourceUrl, edge)
       continue
     }
     if (mode === 'composition_ref') {
       pushUnique(compositionReferenceImages, sourceUrl)
-      pushUnique(referenceImages, sourceUrl)
+      pushFromEdge(sourceUrl, edge)
       if (nodesById.get(edge.source)?.meta?.stagingComposition === true) stagingComposition = true
       continue
     }
@@ -259,10 +321,11 @@ export function resolveGenerationReferences(
       // 发不出（reference-mode 视频连 first-frame-only i2v 的陷阱，手动连线的默认路径就撞这条）。
       const src = nodesById.get(edge.source)
       if (!parameterSlot && src && referenceAssetKindForNode(src) === 'video' && targetRelaysVideoToFirstFrame(archetypeMode)) {
+        if (!relayFromVideoUrl) relayEdge = edge
         relayFromVideoUrl = relayFromVideoUrl || sourceUrl
         continue
       }
-      pushUnique(referenceImages, sourceUrl)
+      pushFromEdge(sourceUrl, edge)
     }
   }
 
@@ -271,9 +334,9 @@ export function resolveGenerationReferences(
   // buildArchetypeInputParams / uploadPlacementForMode 按当前方式落槽，和参考行同一个推导）。旧的「别处抬上来」
   // 的来源（node.references、meta.referenceImages / upstreamResultUrls、firstFrameUrl / first_frame_url / *Ref 这些按槽存的键）
   // 参考行从来不显示，这里也不再抬成首帧 / 参考——URL 型的旧键已在 readReferenceList 里归一进列表，看得见、才发得出。
-  const { vendorKey } = parameterReferenceModelIdentity(meta)
-  // 与 catalogTaskResolve.resolveTaskArchetype 同口径：ComfyUI 工作流不吃档案。
-  const ownsUploadsViaList = !isComfyuiVendorKey(vendorKey) && Boolean(nodeArchetype)
+  // 哪一臂问参考区的唯一主人（与参考行同一个判据；ComfyUI 先判，与 catalogTaskResolve.resolveTaskArchetype 同口径：工作流不吃档案）。
+  const arm = nodeReferenceArm(meta).kind
+  const ownsUploadsViaList = arm === 'archetype'
   if (!ownsUploadsViaList) {
     ;(node.references || []).forEach((reference) => {
       const directUrl = asUrl(reference)
@@ -306,16 +369,23 @@ export function resolveGenerationReferences(
     const url = asUrl(value)
     return usesComfyParameterContract && parameterOwnedUrls.has(url) ? '' : url
   }
-  const legacyFirst = ownsUploadsViaList ? '' : (
-    genericMetaUrl(meta.firstFrameUrl) ||
-    genericMetaUrl(meta.first_frame_url) ||
-    resolveReferenceUrl(nodesById, meta.firstFrameRef) ||
-    resolveReferenceUrl(nodesById, meta.firstFrameReference))
-  const legacyLast = ownsUploadsViaList ? '' : (
-    genericMetaUrl(meta.lastFrameUrl) ||
-    genericMetaUrl(meta.last_frame_url) ||
-    resolveReferenceUrl(nodesById, meta.lastFrameRef) ||
-    resolveReferenceUrl(nodesById, meta.lastFrameReference))
+  // 存在单格键上的首 / 尾帧：直接存的地址优先，其次是旧的按节点引用存的（缩略图取那个节点）。
+  const storedFrame = (urlKeys: readonly string[], refKeys: readonly string[]): GenericFrameSource | null => {
+    if (ownsUploadsViaList) return null
+    for (const key of urlKeys) {
+      const url = genericMetaUrl(meta[key])
+      if (url) return { url }
+    }
+    for (const key of refKeys) {
+      const url = resolveReferenceUrl(nodesById, meta[key])
+      if (url) return { url, ...(typeof meta[key] === 'string' && nodesById.has(meta[key] as string) ? { sourceNodeId: meta[key] as string } : {}) }
+    }
+    return null
+  }
+  const storedFirst = storedFrame(['firstFrameUrl', 'first_frame_url'], ['firstFrameRef', 'firstFrameReference'])
+  const storedLast = storedFrame(['lastFrameUrl', 'last_frame_url'], ['lastFrameRef', 'lastFrameReference'])
+  const legacyFirst = storedFirst?.url ?? ''
+  const legacyLast = storedLast?.url ?? ''
   // relay 时首帧要等抽帧填，绝不 fallback 到通用参考图（否则又冒充）。只从**图片**参考兜底（视频已分流）。
   const edgeFirst = firstFrameFromEdge || (relayFromVideoUrl ? '' : imageReferenceImages[0] || '')
   // 档案节点：首 / 尾帧格子里是谁，直接问参考行用的那一个推导（resolveReferencePlacement：连线按候选槽依次落、
@@ -329,10 +399,25 @@ export function resolveGenerationReferences(
       return { hasFirst: Boolean(slotOf('first_frame')), hasLast: Boolean(slotOf('last_frame')), first: urlIn('first_frame'), last: urlIn('last_frame') }
     })()
     : null
-  const firstFrameUrl = (frames?.hasFirst ? frames.first : edgeFirst || legacyFirst) || undefined
-  const lastFrameUrl = (frames?.hasLast ? frames.last : lastFrameFromEdge || legacyLast) || undefined
+  const fromEdge = (url: string, edge: GenerationCanvasEdge | undefined): GenericFrameSource | null =>
+    edge ? { url, edgeId: edge.id, sourceNodeId: edge.source } : url ? { url } : null
+  // 兜底的是「普通参考」第一张：明确连成尾帧的那张不算（只连了尾帧，不该把它也当首帧发）。
+  const firstReferenceUrl = imageReferenceImages.find((url) => url !== lastFrameFromEdge) ?? ''
+  const genericFrames = arm === 'generic'
+    ? pickGenericFrames({
+      explicitFirst: firstFrameFromEdge ? fromEdge(firstFrameFromEdge, firstFrameEdge) : null,
+      explicitLast: lastFrameFromEdge ? fromEdge(lastFrameFromEdge, lastFrameEdge) : null,
+      storedFirst,
+      storedLast,
+      relay: relayEdge ? { url: '', edgeId: relayEdge.id, sourceNodeId: relayEdge.source } : null,
+      firstReference: firstReferenceUrl ? fromEdge(firstReferenceUrl, edgeByImageUrl.get(firstReferenceUrl)) : null,
+    })
+    : null
+  // 三臂各问各的：档案 → 参考行的落格推导；通用 → pickGenericFrames；ComfyUI 没读出声明 → 原样（边优先，再 meta）。
+  const firstFrameUrl = (frames?.hasFirst ? frames.first : genericFrames ? genericFrames.first?.url : edgeFirst || legacyFirst) || undefined
+  const lastFrameUrl = (frames?.hasLast ? frames.last : genericFrames ? genericFrames.last?.url : lastFrameFromEdge || legacyLast) || undefined
 
-  return {
+  return { genericFrames, references: {
     ...(parameterSlots.length ? { parameterReferenceUrls } : {}),
     referenceImages: imageReferenceImages,
     referenceVideos,
@@ -345,5 +430,5 @@ export function resolveGenerationReferences(
     ...(stagingComposition ? { stagingComposition } : {}),
     ...(relayFromVideoUrl ? { relayFromVideoUrl } : {}),
     ...(archetypeMode ? { archetypeMode } : {}),
-  }
+  } }
 }
