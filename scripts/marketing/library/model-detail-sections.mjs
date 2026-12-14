@@ -243,7 +243,12 @@ export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, re
       label: isZh ? '最高清晰度' : 'max resolution',
     })
   }
-  if (multiRefSum > 0 && stats.length < 3) {
+  if (model.kind === 'audio' && Number.isInteger(refs.audio_ref) && refs.audio_ref > 0 && stats.length < 3) {
+    stats.push({
+      value: isZh ? `${refs.audio_ref} 段` : `${refs.audio_ref}`,
+      label: isZh ? '最多参考音频' : 'reference audio',
+    })
+  } else if (multiRefSum > 0 && stats.length < 3) {
     stats.push({
       value: isZh ? `${multiRefSum} 张` : `${multiRefSum}`,
       label: isZh ? '最多参考图' : 'reference images',
@@ -260,6 +265,16 @@ export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, re
     }
   }
   return stats.slice(0, 3)
+}
+
+function renderCasePlaceholder(item, locale) {
+  if (item.media !== 'placeholder') return ''
+  const isZh = locale === 'zh-CN'
+  return `<div class="mp-case-slot" role="note">
+  <p class="mp-case-badge">${escapeText(isZh ? '占位' : 'Placeholder')}</p>
+  <p class="mp-case-note">${escapeText(item.mediaNote)}</p>
+  ${item.scenario ? `<p class="mp-case-scenario">${escapeText(item.scenario)}</p>` : ''}
+</div>`
 }
 
 function renderPromptCardItem(item, promptId, locale) {
@@ -304,7 +319,7 @@ export function renderPromptsSection({ model, editorial, mdSections, locale, inc
     .join('')
 
   const primaryCardHtml = primaryPrompt
-    ? renderPromptCardItem(primaryPrompt, `prompt-${model.slug}-1`, locale)
+    ? `${renderCasePlaceholder(cases[0] ?? {}, locale)}${renderPromptCardItem(primaryPrompt, `prompt-${model.slug}-1`, locale)}`
     : ''
 
   const extraCases = cases.slice(1)
@@ -312,7 +327,7 @@ export function renderPromptsSection({ model, editorial, mdSections, locale, inc
     ? `<details class="mp-details-box">
   <summary>${escapeText(isZh ? `再看 ${extraCases.length} 条提示词` : `See ${extraCases.length} more prompt${extraCases.length === 1 ? '' : 's'}`)}</summary>
   <div class="mp-details-body mp-more-prompts">
-    ${extraCases.map((c, idx) => renderPromptCardItem({ title: c.title, meta: c.settings, prompt: c.prompt.trim() }, `prompt-${model.slug}-${idx + 2}`, locale)).join('\n')}
+    ${extraCases.map((c, idx) => `${renderCasePlaceholder(c, locale)}${renderPromptCardItem({ title: c.title, meta: c.settings, prompt: c.prompt.trim() }, `prompt-${model.slug}-${idx + 2}`, locale)}`).join('\n')}
   </div>
 </details>`
     : ''
@@ -373,6 +388,21 @@ export function renderPriceAndCautionsSection({ model, editorial, mdSections, lo
 </section>`,
     hasPriceTable: true,
   }
+}
+
+export function renderProtocolSection(editorial, locale) {
+  const dimensions = Array.isArray(editorial.dimensions) ? editorial.dimensions.filter((item) => typeof item === 'string' && item.trim()) : []
+  const protocol = typeof editorial.protocol === 'string' ? editorial.protocol.trim() : ''
+  if (!protocol && dimensions.length === 0) return ''
+  const isZh = locale === 'zh-CN'
+  const dims = dimensions.length
+    ? `<ul class="mp-dim-list">${dimensions.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul>`
+    : ''
+  return `<section class="mp-sec" aria-labelledby="method" data-board="model.method">
+  <div class="mp-sec-head"><h2 id="method">${isZh ? '怎么测' : 'How this page is measured'}</h2></div>
+  ${protocol ? `<p class="mp-method-copy">${escapeText(protocol)}</p>` : ''}
+  ${dims}
+</section>`
 }
 
 export function renderFaqSectionV2(editorial, locale) {

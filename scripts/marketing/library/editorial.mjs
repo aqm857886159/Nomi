@@ -13,7 +13,8 @@ export const REQUIRED_FIELDS = ['model', 'maker', 'checkedAt', 'headline', 'sour
  * 可选字段：released 发布日期；name 页面上的模型名（英文页的「可灵」要叫 Kling）；
  * description 页面的 meta 描述（一句话定位超出 50–160 字时用它，见 models-pages.mjs 的 modelMetaDescription）；
  * verdict 一两句话直接结论；bestFor / notFor 适用与避坑对比；evaluation 公开评测与出处；
- * cases 可复制实战案例；faqs 常见问答（同时生成 FAQPage JSON-LD）；relatedModels 同类对照模型 slug。
+ * cases 可复制实战案例；faqs 常见问答（同时生成 FAQPage JSON-LD）；relatedModels 同类对照模型 slug；
+ * protocol 听感或效果怎么测（一段话）；dimensions 评分维度。案例成片还没生成时，cases[].media 只能写 placeholder。
  */
 export const OPTIONAL_FIELDS = [
   'released',
@@ -26,6 +27,8 @@ export const OPTIONAL_FIELDS = [
   'cases',
   'faqs',
   'relatedModels',
+  'protocol',
+  'dimensions',
 ]
 
 /** 正文只有这四节，顺序固定：模型页「看提示词写法」按钮跳到第三节（TIPS_SECTION_INDEX）。 */
@@ -243,12 +246,15 @@ export function frontProblems(front, { today = new Date() } = {}) {
   for (const key of ['model', 'maker', 'headline', 'name', 'description', 'verdict']) {
     if (front[key] !== undefined && (typeof front[key] !== 'string' || !front[key].trim())) problems.push(`${key} 必须是非空文字`)
   }
-  for (const key of ['bestFor', 'notFor']) {
+  for (const key of ['bestFor', 'notFor', 'dimensions']) {
     if (front[key] !== undefined) {
       if (!Array.isArray(front[key]) || front[key].length === 0 || front[key].some((item) => typeof item !== 'string' || !item.trim())) {
         problems.push(`${key} 必须是非空文字列表`)
       }
     }
+  }
+  if (front.protocol !== undefined && (typeof front.protocol !== 'string' || !front.protocol.trim())) {
+    problems.push('protocol 必须是非空文字')
   }
   if (front.relatedModels !== undefined) {
     if (!Array.isArray(front.relatedModels) || front.relatedModels.length === 0) {
@@ -313,8 +319,21 @@ export function frontProblems(front, { today = new Date() } = {}) {
       front.cases.forEach((item, index) => {
         const where = `cases[${index}]`
         if (!item || typeof item !== 'object' || Array.isArray(item)) return problems.push(`${where} 不是对象`)
+        const caseFields = new Set(['title', 'scenario', 'settings', 'prompt', 'media', 'mediaNote'])
+        for (const key of Object.keys(item)) {
+          if (!caseFields.has(key)) problems.push(`${where} 有未定义的字段 ${key}`)
+        }
         for (const field of ['title', 'scenario', 'settings', 'prompt']) {
           if (typeof item[field] !== 'string' || !item[field].trim()) problems.push(`${where} 缺非空文字 ${field}`)
+        }
+        if (item.media !== undefined && item.media !== 'placeholder') {
+          problems.push(`${where}.media 只允许 "placeholder"（成片还没生成就标占位，不许填成片地址）`)
+        }
+        if (item.media === 'placeholder' && (typeof item.mediaNote !== 'string' || !/占位|placeholder/i.test(item.mediaNote))) {
+          problems.push(`${where} 标了占位时，mediaNote 必须写明这是占位`)
+        }
+        if (item.mediaNote !== undefined && item.media !== 'placeholder') {
+          problems.push(`${where}.mediaNote 只跟 media: placeholder 一起用`)
         }
       })
     }

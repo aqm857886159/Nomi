@@ -8,6 +8,7 @@ import { MODEL_PRICING_BY_SLUG } from '../prices.mjs'
 import { renderDocument } from '../shell.mjs'
 import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { frontProblems, loadFront, splitEditorial } from './editorial.mjs'
+import { renderPromptsSection, renderProtocolSection } from './model-detail-sections.mjs'
 import { phonebarObserverJs, renderWorksWallSection, xEmbedObserverJs } from './model-embeds.mjs'
 import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
 import { shared } from '../content.mjs'
@@ -763,4 +764,41 @@ test('all 7 sameModelAs variant pages name their parent model in the works wall 
     top3BorrowedLedeEn,
     'Extended tier for high-volume image generation. Ranked as Nano Banana 2.1: #3 on Higgsfield Image Arena.',
   )
+})
+
+test('a case clip that has not been generated can only be a labeled placeholder', () => {
+  const base = {
+    model: 'seed audio 1.5',
+    maker: 'ByteDance Seed',
+    checkedAt: '2026-12-14',
+    headline: 'Builds a soundtrack from a script.',
+    sources: [{ title: 'API', url: 'https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md' }],
+  }
+  const today = new Date('2026-12-14T00:00:00Z')
+  const urlCase = frontProblems({
+    ...base,
+    cases: [{ title: 't', scenario: 's', settings: 'set', prompt: 'p', media: 'https://cdn.example/a.mp4' }],
+  }, { today })
+  assert.ok(urlCase.some((line) => line.includes('placeholder')))
+  const unlabeled = frontProblems({
+    ...base,
+    cases: [{ title: 't', scenario: 's', settings: 'set', prompt: 'p', media: 'placeholder', mediaNote: 'coming later' }],
+  }, { today })
+  assert.ok(unlabeled.some((line) => line.includes('mediaNote')))
+  const editorial = {
+    protocol: 'Run one script and label every missing clip.',
+    dimensions: ['Dialogue lands on the timestamp'],
+    cases: [{ title: '剧情', scenario: '还没生成', settings: '生成', prompt: 'hello', media: 'placeholder', mediaNote: '占位：没有成片' }],
+  }
+  const prompts = renderPromptsSection({
+    model: { slug: 'seed-audio-1-5' },
+    editorial,
+    mdSections: [{ tokens: [] }, { tokens: [] }, { tokens: [] }, { tokens: [] }],
+    locale: 'zh-CN',
+    includeLegacyCasesAnchor: true,
+    defaultIntentLabel: '',
+  })
+  assert.match(prompts, /mp-case-slot/)
+  assert.match(prompts, /占位：没有成片/)
+  assert.match(renderProtocolSection(editorial, 'zh-CN'), /id="method"/)
 })

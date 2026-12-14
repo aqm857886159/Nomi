@@ -5600,6 +5600,47 @@
       }
     },
     {
+      "slug": "seed-audio-1-5",
+      "canonicalId": "seed audio 1.5",
+      "label": "Seed Audio 1.5",
+      "kind": "audio",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "seed-audio-1.5"
+      ],
+      "family": "seed-audio",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "edit"
+        ],
+        "modeTerms": [
+          "音频生成",
+          "音轨分离",
+          "视频配音"
+        ],
+        "references": {
+          "audio_ref": 6,
+          "video_ref": 1,
+          "image_ref": 1
+        },
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
       "slug": "agnes-image-2-1",
       "canonicalId": "agnes image 2.1",
       "label": "Agnes Image 2.1",
