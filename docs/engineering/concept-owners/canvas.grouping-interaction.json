@@ -32,6 +32,10 @@
       "symbol": "translateGroupBlock"
     },
     {
+      "path": "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+      "symbol": "applyBatchNodeMovesWithWholeGroups"
+    },
+    {
       "path": "src/workbench/generationCanvas/store/canvasTidyActions.ts",
       "symbol": "createCanvasTidyActions"
     },

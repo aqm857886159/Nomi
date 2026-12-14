@@ -13,7 +13,7 @@ import { buildSelectedClipboard, cloneClipboardPayload } from './canvasClipboard
 import { assignClonedShotIndexes } from '../model/shotNumbering'
 import { createGroupId } from './canvasIds'
 import type { GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
-import type { CanvasGraphActions, CanvasSliceCreator } from './canvasStoreTypes'
+import type { CanvasGraphActions, CanvasNodeActions, CanvasSliceCreator } from './canvasStoreTypes'
 import i18n from '../../../i18n'
 import { appendAdmittedEdges, reportSkippedEdges, type AppendedEdges } from './canvasEdgeWrite'
 
@@ -21,7 +21,7 @@ type CanvasGroupMoveActions = Pick<CanvasGraphActions, 'moveGroupNodes' | 'dupli
 
 /**
  * 搬一整块的**唯一写手**：成员位置与框的矩形在同一个草稿里走同样远。
- * moveGroupNodes（拖框 / Agent 搬框）与整理画布（tidyCategory）都只经它写分组——
+ * 拖框、批量平移完整分组与整理画布（tidyCategory）都只经它写分组——
  * 想「只动成员不动框」或「只动框不动成员」，在这里写不出来。返回有没有动到东西。
  *
  * 「搬这一块」要搬**两样**：成员的位置，和框自己那个矩形（frameBounds）。
@@ -57,6 +57,52 @@ export function translateGroupBlock(
     moved = true
   }
   return moved
+}
+
+/** 整组同距移动才带框。返回的组仍属于当前草稿。 */
+export function applyBatchNodeMovesWithWholeGroups(
+  state: { nodes: GenerationCanvasNode[]; groups: NodeGroup[] },
+  updates: Parameters<CanvasNodeActions['moveNodes']>[0],
+  now = Date.now(),
+) {
+  const targets = new Map(updates.map(({ nodeId, position }) => [nodeId, position]))
+  const nodes = new Map(state.nodes.map(node => [node.id, node]))
+  const movedNodeIds = new Set<string>()
+  const updatedGroups: NodeGroup[] = []
+
+  for (const group of state.groups) {
+    const members = group.nodeIds.flatMap(id => {
+      const node = nodes.get(id)
+      return node && (node.categoryId || 'shots') === group.categoryId ? [node] : []
+    })
+    if (!members.length) continue
+    const first = members[0]
+    const target = targets.get(first.id)
+    if (!target) continue
+    const dx = target.x - first.position.x
+    const dy = target.y - first.position.y
+    if (dx === 0 && dy === 0) continue
+    const rigid = members.every(node => {
+      const next = targets.get(node.id)
+      return next && !movedNodeIds.has(node.id)
+        && Math.abs(next.x - node.position.x - dx) <= 1e-6
+        && Math.abs(next.y - node.position.y - dy) <= 1e-6
+    })
+    if (!rigid) continue
+    translateGroupBlock(state, group, { x: Math.round(dx), y: Math.round(dy) })
+    group.updatedAt = now
+    updatedGroups.push(group)
+    for (const member of members) movedNodeIds.add(member.id)
+  }
+
+  for (const [id, position] of targets) {
+    if (movedNodeIds.has(id)) continue
+    const node = nodes.get(id)
+    if (!node || (node.position.x === position.x && node.position.y === position.y)) continue
+    node.position = position
+    movedNodeIds.add(id)
+  }
+  return { movedNodeIds, updatedGroups }
 }
 
 export const createCanvasGroupMoveActions: CanvasSliceCreator<CanvasGroupMoveActions> = (set, get) => ({
