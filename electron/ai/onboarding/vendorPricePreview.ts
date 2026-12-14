@@ -141,7 +141,11 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   if (!snapshot) return null;
   if ("reason" in final) return { kind: "unknown", reason: final.reason, asOf: snapshot.asOf };
   const outcome = priceQueryFromFinalRequest(final);
-  return "reason" in outcome ? { kind: "unknown", reason: outcome.reason, asOf: snapshot.asOf } : priceFromSnapshot(outcome.query, snapshot);
+  if (!("reason" in outcome)) return priceFromSnapshot(outcome.query, snapshot);
+  // 这个型号在价目里按 token / 分档计价：不管请求体里还有什么认不出的键，真原因都是它（不说成「价目里没有」）。
+  const row = snapshot.models[final.body.model as string];
+  const rowReason = row && row.category === final.kind && (row.billing === "token" || row.billing === "tiered") ? row.billing : null;
+  return { kind: "unknown", reason: rowReason ?? outcome.reason, asOf: snapshot.asOf };
 }
 
 /** 设置页「用量与单价」按参考规格问的价（同一个价目主人；没有请求体，直接给询价）。null = 这条连接不走公开价目。 */

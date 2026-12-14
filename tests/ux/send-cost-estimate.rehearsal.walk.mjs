@@ -16,7 +16,7 @@
 //      a. Seedance 2.5 · 720P · 5 秒（文生）：有数 = 0.216 × 5 × 10 = 10.8；
 //      b. 同一节点放进 1 张参考图（真走「+」选择器上传）：键上变「≥ 10.8」，悬停是「至少约…参考素材另计」+ 日期（不再是只剩箭头）；
 //      c. 同一节点改 4K：价未知，原因 token；悬停是 token 那一句 + 日期，键上没有硬币也没有数；
-//      d. 换成价目分档计价的型号（Kling 3.0）：价未知，悬停是五句原因之一 + 日期，键上无数字。
+//      d. 换成价目分档计价的型号（Kling 3.0）：价未知，悬停恰是「分档」那一句 + 日期，键上无数字。
 //   5. 整轮价目端点被问 0 次（不联网问价）；发送照常可点。
 //   6. 只看价格：假服务收到的非 GET 0 次，花钱授权（审批流水 / 收据）0 条。
 // 最后真点一次发送：停在花钱确认就取消；没有确认直接发出也只发给假服务（扣 5 秒再回 405，留出「生成中」那一帧），这一笔单独记账。
@@ -359,13 +359,13 @@ try {
       await frame('unknown-token')
       record.task4c = { pill: await unknownPill.innerText(), hover: tokenHover.text }
       await expect(send).toBeEnabled()
-      // d. 价目分档计价的型号（Kling 3.0）：价未知，悬停是五句原因之一 + 日期，键上无数字。
+      // d. 价目分档计价的型号（Kling 3.0）：价未知，悬停恰是「分档」那一句 + 日期，键上无数字。
       await pick(/^(可灵 3\.0|Kling 3\.0)$/, 'Kling 3.0 (tiered listing)')
       await expect(unknownPill, 'board:ModelSurfaces/cost.send-pill').toBeVisible({ timeout: stationTimeout() })
       await expectAbsent(pill, { provenBy: pillShown, message: 'no number on the send key when the price is unknown (Kling)' })
-      const reasons = ['inputMedia', 'token', 'tiered', 'autoParam', 'notListed']
       const unknownHover = await hoverText()
-      assert(reasons.some((key) => unknownHover.text === withDate(locale, uiText(locale, `generationCommon.composer.sendCost.unknown.${key}`))), `unknown hover is one reason sentence + date: ${unknownHover.text}`)
+      // Kling 3.0 在价目里是分档计价：原因必须是「分档」那一句，不能说成「价目里没有」。
+      assert.equal(unknownHover.text, withDate(locale, uiText(locale, 'generationCommon.composer.sendCost.unknown.tiered')), `Kling hover is the tiered sentence + date: ${unknownHover.text}`)
       assert(!/\d/.test(await unknownPill.innerText()), 'no digit on the unknown pill')
       await frame('unknown-hover')
       await leave()

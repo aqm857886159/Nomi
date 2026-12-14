@@ -113,6 +113,13 @@ describe("quoteFinalRequest (by the final request body)", () => {
     const empty: PriceSnapshotFile = { schema: 1, vendors: { apimart: snapshotOf({}) } };
     expect(quoteFinalRequest(t2v, seeded(), empty)).toEqual({ kind: "unknown", reason: "not-listed", asOf: AS_OF });
   });
+  it("a model the listing prices by tier says tiered, even when the request carries keys the price list does not classify", () => {
+    // Kling 3.0 的请求体带价目没登记的键：以前一律说「价目里没有」，但它在价目里是有行的（分档）。
+    const node = createGenerationNode({ id: "k", kind: "video", prompt: "go" });
+    node.meta = { modelVendor: "apimart", vendor: "apimart", modelKey: "kling-v3", archetypeInput: { duration: 5 } };
+    const request = priceRequest(node, { nodes: [node], edges: [] })!;
+    expect(quoteFinalRequest(request, seeded())).toMatchObject({ kind: "unknown", reason: "tiered" });
+  });
   it("a price the user filled in the model catalog wins, with no snapshot date", () => {
     const catalog = seeded();
     const model = catalog.models.find((m) => m.vendorKey === "apimart" && m.modelKey === "doubao-seedance-2.5")!;
