@@ -160,6 +160,6 @@
   },
   "migration": "No persisted snapshot migration needed; existing group.frameBounds, group.nodeIds, and node.position shapes remain intact and undo/redo restores pre-tidy state.",
   "residual_risks": [
-    "Pending Heavy Slot for pnpm run build and real-window Electron walkthrough screenshots (zh-CN and en) before PR push."
+    "Batch dragging all selected members of a group via moveSelectedNodes/canvasGroupMoveActions remains a sibling path tracked in a follow-up PR; tidyCategory, Electron walkthrough (zh-CN and en), and property checks on this branch are verified."
   ]
 }
