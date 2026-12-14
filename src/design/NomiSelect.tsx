@@ -268,7 +268,7 @@ export function NomiSelect({
                     >
                       {option.label}
                     </span>
-                    <span data-nomi-select-option-description className={cn('min-w-0 text-micro leading-tight text-nomi-ink-60', (option.icon || hasRichRows) ? 'truncate' : 'whitespace-normal text-balance')}>{option.description}</span>
+                    <span data-nomi-select-option-description className={cn('min-w-0 text-micro leading-tight text-nomi-ink-60', (option.icon || hasRichRows) ? 'truncate' : 'whitespace-normal')}>{option.description}</span>
                   </span>
                 ) : (
                   <span

@@ -1,0 +1,4 @@
+{
+  "why": "不平衡的文字（唯一一份名单）：还在变的文字不平衡——输入框、可编辑区（边打边整段重排）、流式中的模型输出（按「流式中」状态属性 data-streaming=\"true\" 判，MessageResponse 与思考块都带，不按组件列名单；结束后属性消失、整段只重排一次）；等宽块（pre / code / kbd）原样换行才对齐。CSS（tailwind.config.ts 的根上例外，只关 text-wrap-style）与短末行量具（scripts/lib/orphanLineProbe.mjs）都读这一份，不写第二处。验收：src/design/textWrap.browser.test.ts。",
+  "selector": "textarea, pre, code, kbd, [contenteditable]:not([contenteditable=\"false\"]), [data-streaming=\"true\"]"
+}
