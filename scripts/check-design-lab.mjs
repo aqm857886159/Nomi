@@ -52,6 +52,7 @@ const { readLabStates, readCalibration, baselineDirFor, pendingApprovalScreens, 
 const { triageLabRun, collectDiffImages, formatLabFailure } = await import(pathToFileURL(path.join(repoRoot, 'tests/ux/design-lab/failureTriage.mjs')).href)
 const { inspectLabPort, formatForeignHolder, labChildEnv } = await import(pathToFileURL(path.join(repoRoot, 'tests/ux/design-lab/labServer.mjs')).href)
 const { LAB_ORIGIN, LAB_RESULTS_DIR } = await import(pathToFileURL(path.join(repoRoot, 'tests/ux/design-lab/playwright.config.mjs')).href)
+const { createStageClock } = await import(pathToFileURL(path.join(repoRoot, 'tests/ux/design-lab/labBudget.mjs')).href)
 const { currentRunnerIdentity, decideVisualMode, describeRunner, isCiEnvironment, visualVerdict } = await import(pathToFileURL(path.join(repoRoot, 'tests/ux/design-lab/visualMode.mjs')).href)
 
 const screenFlagIndex = process.argv.indexOf('--screen')
@@ -60,6 +61,21 @@ const SKIP_VISUAL = process.argv.includes('--structure-only')
 // 推送前钩子用（2026-10-09，#1145 在 CI 才撞到 mirrors 行号越界）：只跑注册表 / 基线 / mirrors 这些纯 node 的结构检查，跳过要几十秒的 tsc 和像素比对。
 // 判据一字未动，只是少跑两块；完整版仍是 pnpm run check:design-lab（CI）。
 const MIRRORS_ONLY = process.argv.includes('--mirrors-only')
+// CI 矩阵用（2026-12-14，docs/engineering/direction-checks/2026-12-14-design-lab-per-state-check-budget.md）：
+// `--lane visual` 只跑结构检查 + 像素基线；`--lane orphan` 只跑逐格短末行 / 词中断行，可带 `--shard i/n`（Playwright 原生分片，按格切）。
+// 不带 `--lane` 与今天一样两道都跑（本机、gates 全量档、package.json 的 check:design-lab）。判据一字未动，只是分机器跑。
+const laneIndex = process.argv.indexOf('--lane')
+const LANE = laneIndex >= 0 ? process.argv[laneIndex + 1] : 'all'
+if (!['all', 'visual', 'orphan'].includes(LANE)) {
+  console.error(`❌ --lane 只认 visual / orphan（收到 ${LANE}）。`)
+  process.exit(1)
+}
+const shardIndex = process.argv.indexOf('--shard')
+const SHARD = shardIndex >= 0 ? process.argv[shardIndex + 1] : undefined
+if (SHARD !== undefined && (LANE !== 'orphan' || !/^[1-9]\d*\/[1-9]\d*$/.test(SHARD))) {
+  console.error('❌ --shard 只能和 --lane orphan 一起用，写法是 i/n（例：--shard 2/3）；像素基线整道留在一台机器上，证据与取回（design-lab:accept）才是一份。')
+  process.exit(1)
+}
 
 const errors = []
 const fail = (message) => errors.push(message)
@@ -67,12 +83,57 @@ const fail = (message) => errors.push(message)
 // （2026-11-14：模型菜单那个 PR 类型检查红了两轮，第三轮才第一次跑到截图比对，才看到 19 张基线对不上）。
 // 所有出口都走 finish()，所以不管后面哪一段先结束，类型检查的红都不会被吞掉。
 let typecheckError = null
+// 时间预算（labBudget.mjs）：分道计时；到点不等这一道跑完，先点名是哪一道、多少分钟，再以红退出，抢在 CI 超时（只会写 cancelled）之前。
+let activeChild = null
+const stageClock = createStageClock({
+  onExceeded: (verdict) => {
+    console.error(`\n${verdict.message}`)
+    activeChild?.kill('SIGTERM')
+    setTimeout(() => process.exit(1), 3000).unref()
+  },
+})
 const finish = (code = 0) => {
+  stageClock.end()
+  stageClock.dispose()
+  const timing = stageClock.report()
+  console.log(`\n${timing.message}`)
+  if (!timing.ok) code = code || 1
   if (typecheckError) {
     console.error(`\n❌ 设计实验室门岗：类型检查未通过（上面其余结论照常给出；退出码按「任一项不过」算）：\n${typecheckError}`)
     process.exit(1)
   }
   process.exit(code)
+}
+
+// 短末行 / 词中断行（逐格；判据在 scripts/lib/orphanLineProbe.mjs，spec 在 design-lab.orphan-lines.spec.mjs）。
+// 不比像素，所以单独一份 spec / 配置，免得它的失败被说成「视觉基线不符」。
+async function runOrphanStage() {
+  const label = SHARD ? `短末行（逐格，分片 ${SHARD}）` : '短末行（逐格）'
+  console.log(`\n▶ 短末行门岗（design-lab.orphan-lines.spec.mjs${SHARD ? `，分片 ${SHARD}` : ''}）`)
+  stageClock.begin(label)
+  const exit = await new Promise((resolve) => {
+    const child = spawn('npx', ['playwright', 'test', '-c', 'tests/ux/design-lab/playwright.orphan-lines.config.mjs', ...(SHARD ? [`--shard=${SHARD}`] : [])], {
+      cwd: repoRoot,
+      stdio: 'inherit',
+      ...(process.platform === 'win32' ? { shell: true } : {}),
+      env: { ...labChildEnv(process.env), ...(requestedScreenArg ? { NOMI_DESIGN_LAB_SCREEN: requestedScreenArg } : {}) },
+    })
+    activeChild = child
+    child.on('close', (code) => resolve(code ?? 1))
+  })
+  stageClock.end()
+  if (exit !== 0) console.error('❌ 有文字的最后一行只剩 1–2 个真字，或中文断行落在词中间：看上面每条的屏 / 状态 / 末行；根上 text-wrap 被覆盖了就删覆盖，否则按 tests/ux/design-lab/orphanLineAllowlist.json 的格式写理由。')
+  return exit
+}
+
+// `--lane orphan`：只跑逐格短末行，不做类型检查 / 结构检查 / 像素比对（那些在 visual 那一道）。端口归属照问：这一口被别的 worktree 占着，量的就是别人分支的 UI。
+if (LANE === 'orphan') {
+  const orphanPort = inspectLabPort('visual')
+  if (orphanPort.status === 'foreign') {
+    console.error(`\n${formatForeignHolder(orphanPort)}`)
+    finish(1)
+  }
+  finish(await runOrphanStage())
 }
 
 // ── 0. 实验室代码本身的类型检查 ───────────────────────────────────────────────
@@ -84,6 +145,7 @@ const finish = (code = 0) => {
 //
 // 堆上限归统一 tsc 入口；同类先例：docs/engineering/direction-checks/2026-11-14-design-lab-tsc-heap.md。
 if (!MIRRORS_ONLY) {
+  stageClock.begin('类型检查')
   const typecheck = spawnSync(
     ...tscCommand(['--noEmit', '-p', 'tsconfig.devlab.json']),
     { cwd: repoRoot, encoding: 'utf8' },
@@ -94,6 +156,8 @@ if (!MIRRORS_ONLY) {
     console.error(`❌ ${typecheckError}\n↷ 类型检查没过，但结构检查和截图比对照常继续，结论一起报。\n`)
   }
 }
+
+stageClock.begin('结构检查')
 
 // ── 1. 注册表 + 2. 设计文档覆盖 ────────────────────────────────────────────────
 //
@@ -337,6 +401,7 @@ if (portVerdict.status === 'unknown') {
 }
 
 if (visualMode === 'local-relative') {
+  stageClock.begin('本机与 merge-base 相对比')
   const { runLocalRelative } = await import(pathToFileURL(path.join(repoRoot, 'tests/ux/design-lab/localRelative.mjs')).href)
   finish(await runLocalRelative({ repoRoot, runner: runnerIdentity, calibration, resultsDir: LAB_RESULTS_DIR, screen: requestedScreenArg }))
 }
@@ -349,6 +414,7 @@ const playwrightArgs = ['playwright', 'test', '-c', 'tests/ux/design-lab/playwri
 // 不是 stdio:'inherit'。inherit 时脚本自己看不见任何输出，于是只剩一个退出码可判——
 // 「所有失败都说成视觉基线不符」正是这么来的。
 const transcript = []
+stageClock.begin('视觉基线')
 const runStatus = await new Promise((resolve) => {
   const child = spawn('npx', playwrightArgs, {
     cwd: repoRoot,
@@ -366,8 +432,10 @@ const runStatus = await new Promise((resolve) => {
   })
   tee(child.stdout, process.stdout)
   tee(child.stderr, process.stderr)
+  activeChild = child
   child.on('close', (code) => resolve(code ?? 1))
 })
+stageClock.end()
 
 if (runStatus !== 0) {
   const triage = triageLabRun({
@@ -392,20 +460,8 @@ if (verdict.kind === 'pass') {
 }
 
 // ── 6. 短末行（文字换行的门岗，2026-12-13）────────────────────────────────────
-// 同一批陈列格再跑一遍，量每段文字最后一行是不是只剩 1–2 个真字；不比像素，所以单独一份 spec / 配置，
-// 免得它的失败被说成「视觉基线不符」。像素那一遍红了就不再跑：先修画面，再谈换行。
+// 同一批陈列格再跑一遍，量每段文字最后一行是不是只剩 1–2 个真字（实现在上面 runOrphanStage）。
+// 像素那一遍红了就不再跑：先修画面，再谈换行。CI 里它是矩阵里单独的几格（--lane orphan --shard i/n），这里只在不带 --lane 时顺着跑。
 let orphanExit = 0
-if (verdict.exitCode === 0) {
-  console.log('\n▶ 短末行门岗（design-lab.orphan-lines.spec.mjs）')
-  orphanExit = await new Promise((resolve) => {
-    const child = spawn('npx', ['playwright', 'test', '-c', 'tests/ux/design-lab/playwright.orphan-lines.config.mjs'], {
-      cwd: repoRoot,
-      stdio: 'inherit',
-      ...(process.platform === 'win32' ? { shell: true } : {}),
-      env: { ...labChildEnv(process.env), ...(requestedScreenArg ? { NOMI_DESIGN_LAB_SCREEN: requestedScreenArg } : {}) },
-    })
-    child.on('close', (code) => resolve(code ?? 1))
-  })
-  if (orphanExit !== 0) console.error('❌ 有文字的最后一行只剩 1–2 个真字：看上面每条的屏 / 状态 / 末行；根上 text-wrap 被覆盖了就删覆盖，否则按 tests/ux/design-lab/orphanLineAllowlist.json 的格式写理由。')
-}
+if (LANE === 'all' && verdict.exitCode === 0) orphanExit = await runOrphanStage()
 finish(verdict.exitCode || orphanExit)

@@ -530,7 +530,7 @@ test('macOS package is selected independently and retains build, package, and si
 
 test('design lab visual baselines run only on the pinned macOS runner and hand evidence back without repo writes', () => {
   const lab = workflow.jobs['design-lab-macos']
-  assert.equal(lab.name, 'Design Lab (macOS)')
+  assert.equal(lab.name, 'Design Lab (macOS) ${{ matrix.id }}')
   assert.equal(lab.needs, 'scope')
   assert.equal(lab.if, "needs.scope.outputs.visual == 'true'")
   // 固定镜像：macos-latest 会被 GitHub 挪到新系统，字体一变整片基线红。
@@ -538,13 +538,23 @@ test('design lab visual baselines run only on the pinned macOS runner and hand e
   assert.deepEqual(runCommands(lab), [
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
-    'pnpm run check:design-lab',
+    'pnpm run check:design-lab ${{ matrix.args }}',
   ])
-  // 截图比对那一步保持串行、不带任何环境变量：同机 2 个 worker 实测更慢且假红（2026-11-14，见工作流里的注释）。
-  const visualStep = lab.steps.find((step) => step.run === 'pnpm run check:design-lab')
+  // 矩阵（2026-12-14）：像素基线整道一台机器，逐格孤字检查按 Playwright 原生 --shard 切成 3 片；
+  // 超时不抬（40 分钟），一片红不取消其余片（被取消的片只剩看不出原因的 cancelled）。
+  assert.equal(lab['timeout-minutes'], 40)
+  assert.equal(lab.strategy['fail-fast'], false)
+  assert.deepEqual(lab.strategy.matrix.include, [
+    { id: 'visual', args: '--lane visual' },
+    { id: 'orphan-1of3', args: '--lane orphan --shard 1/3' },
+    { id: 'orphan-2of3', args: '--lane orphan --shard 2/3' },
+    { id: 'orphan-3of3', args: '--lane orphan --shard 3/3' },
+  ])
+  // 检查那一步保持串行、不带任何环境变量：同机 2 个 worker 实测更慢且假红（2026-11-14，见工作流里的注释）。
+  const visualStep = lab.steps.find((step) => step.run === 'pnpm run check:design-lab ${{ matrix.args }}')
   assert.equal(visualStep.env, undefined)
   const evidence = lab.steps.find((step) => step.uses === 'actions/upload-artifact@v7')
-  assert.equal(evidence.if, 'failure()')
+  assert.equal(evidence.if, "failure() && matrix.id == 'visual'")
   assert.equal(evidence.with.name, 'design-lab-evidence')
   assert.match(evidence.with.path, /test-results\/\*\*/)
   assert.match(evidence.with.path, /outputs\/design-lab\/runner\.json/)
