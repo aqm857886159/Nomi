@@ -1,0 +1,8 @@
+diff --git a/module/package.json b/module/package.json
+index 7c34deb5837d8d5e168b54f95f7872b2c50eca13..390c42f4595ca8608b2a57d8592a47c73d5acd1a 100644
+--- a/module/package.json
++++ b/module/package.json
+@@ -1 +1 @@
+-{"type":"module"}
+\ No newline at end of file
++{"type":"module","browser":{"./dom.js":"./dom-browser.js"}}

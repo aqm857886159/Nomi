@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { createLogger, defineConfig, type ConfigEnv, type Logger, type Plugin, type UserConfig } from 'vite'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path'
+import { resolve } from 'node:path'
 import { CROSS_ORIGIN_ISOLATION_HEADERS } from './electron/shared/crossOriginIsolation'
 
 const NOMI_TAILWIND_CSS_PATH = '/tailwind.generated.css'
@@ -66,53 +66,6 @@ function nomiDropDeadOrtWasmAsset(): Plugin {
         code: code.split(ORT_DEAD_WASM_FALLBACK).join('"ort-wasm-simd-threaded.jsep.wasm"'),
         map: null,
       }
-    },
-  }
-}
-
-// 包根 package.json 声明的 browser 映射，在包里「只写 type 的小 package.json」管着的子目录里同样生效。
-// Vite 给包内相对导入套 browser 映射时只读离导入方最近的 package.json（7.3.5：vite:resolve 的
-// tryResolveBrowserMapping → findNearestPackageData；8.4.2 实测同样）。budoux 0.10.5 的 ESM 在 module/ 下，
-// 那里另有一个 {"type":"module"}，包根写好的 "./module/dom.js" → "./module/dom-browser.js" 就被跳过，
-// 生产包顺带打进只给 node 用的 linkedom 链（约 350KB）。开发服务器的 esbuild 预打包认「最近一个带 browser 字段的
-// package.json」，所以开发一直对、生产一直错。这里让生产与开发同一种认法：最近的 package.json 既无 name 也无 browser
-// 时，用包根（往上第一个有 name 的）那份映射。只接字符串映射（换文件）；映射成 false 的交还 Vite。
-// 复盘：docs/engineering/direction-checks/2026-12-14-renderer-bundle-node-only-deps.md。
-// 删除时机：budoux 把映射写进 module/package.json，或 Vite 改成按包根认 browser 映射（升级后先删这段，看渲染包门岗）。
-function nomiPackageRootBrowserField(): Plugin {
-  const packageJsonIn = new Map<string, { name?: unknown; browser?: unknown } | null>()
-  const readPackageJson = (dir: string) => {
-    if (!packageJsonIn.has(dir)) {
-      const file = join(dir, 'package.json')
-      packageJsonIn.set(dir, fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null)
-    }
-    return packageJsonIn.get(dir) ?? null
-  }
-  // 从 dir 往上找第一个满足 pick 的 package.json；不越过 node_modules 这一层。
-  const findUp = (dir: string, pick: (pkg: { name?: unknown; browser?: unknown }) => boolean) => {
-    for (let current = dir; basename(current) !== 'node_modules' && dirname(current) !== current; current = dirname(current)) {
-      const pkg = readPackageJson(current)
-      if (pkg && pick(pkg)) return { dir: current, pkg }
-    }
-    return null
-  }
-  return {
-    name: 'nomi-package-root-browser-field',
-    enforce: 'pre',
-    async resolveId(source, importer, options) {
-      if (!importer || !source.startsWith('.') || !/[\\/]node_modules[\\/]/.test(importer)) return null
-      const nearest = findUp(dirname(importer), () => true)
-      if (!nearest || nearest.pkg.name !== undefined || nearest.pkg.browser !== undefined) return null
-      const root = findUp(dirname(nearest.dir), (pkg) => typeof pkg.name === 'string')
-      const browser = root?.pkg.browser
-      if (!root || !browser || typeof browser !== 'object') return null
-      const wanted = posix.normalize(relative(root.dir, resolve(dirname(importer), source)).split(sep).join('/'))
-      const mapped = Object.entries(browser as Record<string, unknown>).find(([key]) => {
-        const declared = posix.normalize(key)
-        return declared === wanted || declared === `${wanted}.js` || `${declared}.js` === wanted
-      })?.[1]
-      if (typeof mapped !== 'string') return null
-      return this.resolve(join(root.dir, mapped), importer, { ...options, skipSelf: true })
     },
   }
 }
@@ -241,7 +194,7 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
     base: './',
     cacheDir: resolve(__dirname, '.tmp/vite'),
     customLogger: createNomiLogger(),
-    plugins: [nomiStaticAssetPlugin(), nomiPackageRootBrowserField(), nomiDropDeadOrtWasmAsset(), react()],
+    plugins: [nomiStaticAssetPlugin(), nomiDropDeadOrtWasmAsset(), react()],
     resolve: {
       dedupe: ['react', 'react-dom', 'scheduler', 'use-sync-external-store', 'three'],
       alias: [
@@ -304,9 +257,6 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         'react-dom/client',
         'react-router-dom',
         'diff',
-        // 词边界 phraseBoundaries 经 electron/shared 进渲染进程。留在预打包里：渲染依赖棘轮（scripts/viteOptimizeDeps.test.mjs）要求每个
-        // 渲染依赖要么预打包、要么在只减不增的「dev 下直接可用」清单里，默认答案是预打包；esbuild 预打包本来就按包根 browser 映射
-        // 换成 dom-browser.js。生产构建那一半由上面的 nomiPackageRootBrowserField 补上。
         'budoux',
         // 以下三个经 electron/shared 进渲染进程（boundedCache / releaseNotesDigest / modelVisibleJsonSchema）；闭包扫描补上后按默认做法一并预打包。
         'lru-cache',

@@ -15,6 +15,9 @@ overrides:
   '@earendil-works/pi-tui': 1.10.0
 
 patchedDependencies:
+  budoux@0.10.5:
+    hash: 4add60525bff5f8af2f0908e6445e6d260227692841fadbc210e741bd811e7d1
+    path: patches/budoux@0.10.5.patch
   playwright-core@1.60.0:
     hash: 50fa230a1646acb5b2b24132532d75f19eeee84a502698e512ae767086a24dd3
     path: patches/playwright-core@1.60.0.patch
@@ -290,7 +293,7 @@ importers:
         version: 10.5.0(postcss@8.5.15)
       budoux:
         specifier: ^0.10.5
-        version: 0.10.5
+        version: 0.10.5(patch_hash=4add60525bff5f8af2f0908e6445e6d260227692841fadbc210e741bd811e7d1)
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -11246,7 +11249,7 @@ snapshots:
       node-releases: 2.0.44
       update-browserslist-db: 1.2.3(browserslist@4.28.2)
 
-  budoux@0.10.5:
+  budoux@0.10.5(patch_hash=4add60525bff5f8af2f0908e6445e6d260227692841fadbc210e741bd811e7d1):
     dependencies:
       commander: 15.0.0
       linkedom: 0.18.15

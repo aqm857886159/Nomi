@@ -562,7 +562,8 @@
       "@ffprobe-installer/darwin-arm64"
     ],
     "patchedDependencies": {
-      "playwright-core@1.60.0": "patches/playwright-core@1.60.0.patch"
+      "playwright-core@1.60.0": "patches/playwright-core@1.60.0.patch",
+      "budoux@0.10.5": "patches/budoux@0.10.5.patch"
     }
   }
 }

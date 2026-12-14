@@ -41,7 +41,7 @@
 
 | 预测 | 怎么验证 |
 |---|---|
-| 再有一个「包根写 browser 映射、ESM 放在只写 type 的子目录」的依赖进渲染进程，生产包会再次带进它的 node 版本。已装依赖里同一形状还有 nanoid@3、uuid@11、yaml，目前都不在渲染包里 | 扫描已装依赖（本轮扫了 1484 个包，命中 5 个，只有 budoux 在渲染包里）；进了渲染包，新门岗会把多出来的包点名 |
+| 再有一个「包根写 browser 映射、ESM 放在只写 type 的子目录」的依赖进渲染进程，生产包会再次带进它的 node 版本（补丁只修 budoux 这一个包）。已装依赖里同一形状还有 nanoid@3、uuid@11、yaml，目前都不在渲染包里 | 扫描已装依赖（本轮扫了 1484 个包，命中 5 个，只有 budoux 在渲染包里）；进了渲染包，新门岗会把多出来的包点名 |
 | 有人改成「只用 `Parser`」来省体积：同一个嵌套文件挡住了 budoux 的 `sideEffects`，html_processor 摇不掉（复现 D 组） | `node scripts/check-renderer-bundle-packages.mjs --why budoux` 字节数不降 |
 | `electron/shared` 被渲染进程引用的文件继续把通用依赖带进渲染包。现状：lru-cache 54,894 字节（第一跳 `electron/shared/boundedCache.ts`），zod-to-json-schema 52,780 字节（第一跳 `electron/shared/agentCapabilities/modelVisibleJsonSchema.ts`）。parse5 275,072 字节实测不经 `electron/shared` 进来：链是 `src/workbench/common/NomiMarkdown.tsx` → streamdown → rehype-raw → hast-util-raw → hast-util-from-parse5 → parse5，是 markdown 渲染真在用的；`electron/shared/releaseNotesDigest.ts` 不在生产包里 | `node scripts/check-renderer-bundle-packages.mjs --why <包名>`；这三个本轮不删，已如实记进清单 |
 
@@ -55,29 +55,31 @@
 
 ## 5. 这一整块归谁（P0）
 
-这一整块：渲染进程生产包按目标环境选依赖入口（package.json 的 browser 字段与 exports 条件），以及渲染包里实际装了哪些包
-归谁：Vite 7.3.5 的 vite:resolve（`resolve.mainFields` 默认 `['browser', 'module', 'jsnext:main', 'jsnext']`，https://v7.vite.dev/config/shared-options#resolve-mainfields；包内相对导入的映射在 `node_modules/vite/dist/node/chunks/config.js:32944`），加上包自己声明的映射（budoux 0.10.5 的 `node_modules/budoux/package.json` 的 `browser`）
-我们哪里绕开了它：配置上没绕开（`vite.config.ts` 没改 `resolve.mainFields` / `resolve.conditions`，默认就含 browser）。它还是修不好，是因为 Vite 按最近的 package.json 认映射（`config.js:32946` `findNearestPackageData`），而 `node_modules/budoux/module/package.json` 只写了 type，挡在包根前面；Vite 8.4.2 实测相同。我们自己的漏洞在 `vite.config.ts:260`（修前行号；修后是 `vite.config.ts:310`）：只给开发服务器的预打包补了 budoux（esbuild 认法不同，所以开发是对的），生产构建既没核对，也没人量
+这一整块：渲染进程生产包按目标环境选依赖里的文件（package.json 的 browser 字段），以及渲染包里实际装了哪些包
+归谁：budoux 0.10.5 自己声明的 browser 字段（`node_modules/budoux/package.json:66`），照的是 package.json browser 字段的公认约定（https://github.com/defunctzombie/package-browser-field-spec ：「All paths for browser fields are relative to the package.json file location」）；Vite 只负责照它执行（`resolve.mainFields` 默认含 browser，https://v7.vite.dev/config/shared-options#resolve-mainfields ；包内相对导入的映射在 `node_modules/vite/dist/node/chunks/config.js:32944`）
+我们哪里绕开了它：配置上没绕开（`vite.config.ts` 没改 `resolve.mainFields` / `resolve.conditions`）。毛病在包自己的声明：映射写在包根，`module/` 下却另有一份只写 type 的 `node_modules/budoux/module/package.json`，它就是 `module/dom.js` 最近的 package.json（Node 也按最近的 package.json 定包的范围），Vite 按它认映射（`config.js:32946` `findNearestPackageData`），于是包根那条不生效；Vite 8.4.2 实测相同。我们打了补丁 `patches/budoux@0.10.5.patch`，在 `module/package.json` 里补上同一条映射 `"browser": {"./dom.js": "./dom-browser.js"}`，只补这一处；待上游修好后删补丁。我们自己的漏洞是只给开发服务器的预打包补了 budoux（esbuild 认法不同，所以开发是对的），生产构建既没核对，也没人量
 
-出处怎么核的：本会话 Context7 没有加载出来，改用网页读了 Vite 7 文档（v7.vite.dev，页面标注 v7.3.8）和 vite 仓库 v7.3.8 与 main 分支的 `packages/vite/src/node/plugins/resolve.ts`（认法相同）；上面的行号取自本机安装的 7.3.5 产物。
+出处怎么核的：本会话 Context7 没有加载出来，改用网页读了 browser 字段约定原文、Vite 7 文档（v7.vite.dev，页面标注 v7.3.8）和 vite 仓库 v7.3.8 与 main 分支的 `packages/vite/src/node/plugins/resolve.ts`（认法相同）；上面的行号取自本机安装的 7.3.5 产物。
+
+待换登记：补丁按精确版本 `budoux@0.10.5` 登记在 `package.json` 的 `pnpm.patchedDependencies`（先例 `patches/playwright-core@1.60.0.patch`）。删除时机：budoux 上游把映射写进 `module/package.json`（或去掉这份嵌套文件）并发版后，升级 budoux、同一提交删补丁，以渲染包门岗判绿为准。向上游报问题属于对外发言，由协调问用户。复查日 2027-01-14：看上游有没有修。
 
 ## 6. 三条路对比表 + 推荐
 
 | 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
-| 沿原方向修 | 只给生产再加 budoux 特例：`resolve.alias` 把 `module/dom.js` 指到 `dom-browser.js`；或把 linkedom 别名成空桩 | 一行 | 会。下一个同形状的包照样漏；空桩属于「拿到再丢」，任务书禁止 | 手抄第二份映射，包升级改了文件名就悄悄失效 | 否 |
-| 换一种做法 | ① 升级 Vite 8.4.2：实测照样漏，不解决。② `pnpm patch` budoux，把映射写进 `module/package.json`（B1' 证有效）：改第三方包，每次升级要重做，且出本轮范围。③ 向 budoux 上游提，把映射写进 `module/package.json`：对外发言，交协调决定。④ **在 `vite.config.ts` 加 `nomiPackageRootBrowserField`**：导入方最近的 package.json 既无 name 也无 browser 时，改用包根那份映射。这就是 esbuild 的认法，生产与开发从此一致，只读包自己声明的映射、不手抄；同时在 CI 核心冒烟（empty 格）复用同一次构建，加渲染包组成门岗 | 插件约 30 行（替 Vite / 包补洞，注释写明删除时机：budoux 改包或 Vite 改认法）；构建多写约 60MB 不进安装包的 hidden sourcemap（本机按 CI 同命令构建并 `dist:mac:dir` 打包实测：app.asar 里 0 个 .map）、多约 2.5 秒 | 同形状里映射值是字符串路径的那一类不会再漏（插件按类处理，不按 budoux 特例）。插件不接的：映射值是 `false`（屏蔽某文件）和裸包名键（`"linkedom": false` 这种），交还 Vite 原样处理；这些形状，以及没写 browser 映射的 node 依赖，进渲染包时由门岗当场点名包名、字节数和第一跳 | 插件管的是所有包的包内相对导入：本轮逐包对比修前修后，除 linkedom 链（含 entities 被它多拉进来的 145KB）和 budoux 自己换文件（-69 字节）外，其余包字节数一个没变 | **是（④）**；③ 建议协调另行决定 |
+| 沿原方向修 | 只给生产再加 budoux 特例：`resolve.alias` 把 `module/dom.js` 指到 `dom-browser.js`；或把 linkedom 别名成空桩 | 一行 | 会。下一个同形状的包照样漏；空桩属于「拿到再丢」，任务书禁止 | 在我们的配置里手抄第二份映射，包升级改了文件名就悄悄失效 | 否 |
+| 换一种做法 | ① 升级 Vite 8.4.2：实测照样漏，不解决。② **`pnpm patch` budoux**：照公认约定，在 `module/package.json` 补上以 `module/` 为基准的同一条映射（复现 B1' 证有效），登记待换；CI 核心冒烟（empty 格）复用同一次构建加渲染包组成门岗。③ 在 `vite.config.ts` 写一个通用解析插件，让嵌套 package.json 无 name 无 browser 时改读包根映射（第 4 轮第一版做过，实测也有效）：没选，它改的是全部渲染依赖的模块解析行为，属于通用能力自写，没有领域约束做理由（P0），而毛病出在 budoux 自己的声明上。④ 向 budoux 上游提：对外发言，交协调问用户 | 补丁一行，按精确版本登记，升级 budoux 时要重新处理；构建多写约 60MB 不进安装包的 hidden sourcemap（本机按 CI 同命令构建并 `dist:mac:dir` 打包实测：app.asar 里 0 个 .map）、多约 2.5 秒 | budoux 这一处不再出现。别的包同一形状、或别的形状的 node 依赖进渲染包时，由门岗当场点名包名、字节数和第一跳；要不要再打补丁，按包逐个定 | 补丁只动 budoux 一个 json 文件：修前修后逐包对比，除 linkedom 链（含 entities 被它多拉进来的 145KB）和 budoux 自己换文件（-69 字节）外，其余包字节数一个没变；node 侧不读 browser 字段，照旧 | **是（②）**；④ 由协调另定 |
 | 删掉 | 最小能删的单位：渲染进程不用 budoux，断词主人退回只用 `Intl.Segmenter` | 删一个依赖 | 这一处不再出现 | 用户看得到的回退：「重\|启」「装\|好」这类拆词回来（方案 ★0 已证 ICU 单用会拆碎）；老用户无数据迁移问题 | 否 |
 
-源头无错与事后扫描的区分：插件把「嵌套 package.json 挡住包根映射」里映射值是字符串路径的那一类在解析层消灭了（源头）；`false` 映射和裸包名键不在插件范围内，归门岗兜。门岗是事后扫描，它不能在源头消灭，原因是哪个包进渲染包是 import 图的自然结果，任何一行 import 都可能带进新包，类型和 Schema 都表达不了，只能在产物上数。
+源头无错与事后扫描的区分：补丁让 budoux 自己的声明变对，生产与开发两套打包器读到的是同一条映射，这一处在源头消灭。门岗是事后扫描，它不能在源头消灭，原因是哪个包进渲染包是 import 图的自然结果，任何一行 import 都可能带进新包，类型和 Schema 都表达不了，只能在产物上数。
 
 ## 7. 用户要权衡的核心
 
-用一段约 30 行、写明删除时机的解析补丁换掉 350KB 用不上的代码，再让「渲染包里装了什么」从此出现在每个 PR 的 diff 里；代价是每次构建多 2.5 秒和一份不进安装包的 sourcemap。
+用一行登记待换的第三方补丁换掉 350KB 用不上的代码，再让「渲染包里装了什么」从此出现在每个 PR 的 diff 里；代价是升级 budoux 时要处理补丁，以及每次构建多 2.5 秒和一份不进安装包的 sourcemap。
 
 ## 特征测试清单（动结构前先锁住）
 
 - `scripts/check-renderer-bundle-packages.test.mjs`：旧案（修前 linkedom 链，字节数取自真构建）判红并点名第一跳；正例判绿；单包差不到 10KB 判绿、超过判红（两个方向）；清单过期行判红；CI 里不许 `--write`。
-- `scripts/viteOptimizeDeps.test.mjs`：budoux 仍在开发预打包（棘轮要求，原因见 `vite.config.ts` 注释）。
+- `scripts/viteOptimizeDeps.test.mjs`：budoux 仍在开发预打包（棘轮要求每个渲染依赖要么预打包、要么进只减不增的冻结清单，默认答案是预打包）。
 - `scripts/check-site-orphan-lines.node-test.mjs` 与 `node scripts/check-site-orphan-lines.mjs`：node 侧调用方（`scripts/lib/phraseBreakJudge.mjs`、官网检查）照常工作，断词规则本身不动。
 - 真构建核对（不进仓）：修前构建 `--dist` 对照清单判红；修后构建判绿；用真 `vite.config.ts` 只打 `phraseBoundaries.mjs`，产物里是 `dom-browser.js`，算出的断点与 node 直接 import 的逐条一致。
