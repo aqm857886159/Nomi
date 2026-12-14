@@ -44,6 +44,7 @@
 
 ## ★3 源头无错与单源演进
 - 源头无错：根上一条默认，之后任何新文字（含未来新组件）自动带上，不需要有人记得加 class；门岗把「忘了」「被覆盖」变成红。
+- 「全部拦下」也过不去：根上换成 `nowrap` 时没有多行文字，短末行量具量到 0 条；所以官网门岗同一遍里再量页面横向溢出（`scrollWidth - clientWidth > 1` 就红；修后与 nowrap 时各多少处见 PR 正文）。应用一侧没有页面级溢出门岗，nowrap 反证靠盒子对比量出的新增溢出（数见 PR 正文）。
 - 带强制断行（`<br>`）的块 Chromium 不做 balance（实测同一句 `<br>` 隔开高 60px、拆成两块 40px），所以官网首页标题的手动分行从 `<br />` 改成块级 `<span class="title-line">`（同样一行一块，视觉不变）。
 - 供应商名单用不换行空格连名字内部（「Runway Dev」不再被拆出孤零零的「Dev」）。
 - 以前定过：`nomiTheme.ts` 里 Mantine 标题的 balance、官网标题的 balance——依据（标题好看）还在，换成根上一条后效果被覆盖得更广；删旧，不留双轨。
@@ -56,7 +57,7 @@
 `balance` 对 ≤6 行的块做多次试排，节点标签是画布上 ×N 的文字。改前改后各跑一次画布性能场景，结果见 PR 正文；超预算就把画布节点标签排除（在节点标签上设 `text-wrap: wrap`）并写明。
 
 ## ★9 验收与回滚
-- 验收：`npx vitest run src/design/textWrap.browser.test.ts`（真 CSS + 真 `MessageResponse`，368px 中英各一句逐字流入：流式中第一行断点变化 0，结束后只重排一次；反证：不带流式属性时断点会挪）；`node --test scripts/check-site-orphan-lines.node-test.mjs`（反例：MiniMax H3 页关掉规则红、用户那句 300px 红、正文段落进白名单红；正例：规则开着不红、排得好的段落不红、表格单元格带理由能进白名单）；`node scripts/check-site-orphan-lines.mjs`；`NOMI_DESIGN_LAB_SCREEN=<屏> npx playwright test -c tests/ux/design-lab/playwright.orphan-lines.config.mjs`（CI 在 `check:design-lab` 里跑全部）。
+- 验收：`npx vitest run src/design/textWrap.browser.test.ts`（真 CSS + 真 `MessageResponse`，368px 中英各一句逐字流入：流式中第一行断点变化 0，结束后只重排一次；反证：不带流式属性时断点会挪）；`node --test scripts/check-site-orphan-lines.node-test.mjs`（反例：MiniMax H3 页关掉规则红、同页根上改 nowrap 时页面横向溢出红、用户那句 300px 红、正文段落进白名单红；正例：规则开着不红且无横向溢出、排得好的段落不红、表格单元格带理由能进白名单）；`node scripts/check-site-orphan-lines.mjs`；`NOMI_DESIGN_LAB_SCREEN=<屏> npx playwright test -c tests/ux/design-lab/playwright.orphan-lines.config.mjs`（CI 在 `check:design-lab` 里跑全部）。
 - 回滚：删根上两条声明（应用 body、官网 body）即回到修前；门岗会立刻红，需同时删门岗。
 
 ## 第 2 轮补充（移至第 2 步，本 PR 不落）：只在词边界断行（协调验收：balance 把词拆进两行）

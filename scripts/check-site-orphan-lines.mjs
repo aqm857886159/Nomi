@@ -47,11 +47,16 @@ export function startStaticServer(siteDir) {
 
 export const orphanKey = (hit) => `${hit.page}|${hit.width}|${hit.tag}.${hit.className}|${hit.lastLine}`
 
-/** 量一组页面。`css` 可以注入额外样式（反例测试用它把 text-wrap 关掉）。返回违例列表。 */
+/**
+ * 量一组页面。`css` 可以注入额外样式（反例测试用它把 text-wrap 关掉）。
+ * 返回 { found: 短末行命中, overflows: 页面横向溢出 }。溢出这一项让「全部拦下」（根上改成 nowrap，一行字撑出屏幕）
+ * 也过不了门岗：短末行量具只认多行文字，nowrap 时它量到 0 条。
+ */
 export async function measureSite({ siteDir, pages, widths = SITE_ORPHAN_WIDTHS, css = '', concurrency = 4 }) {
   const { server, origin } = await startStaticServer(siteDir)
   const browser = await chromium.launch()
   const found = []
+  const overflows = []
   try {
     const jobs = pages.flatMap((page) => widths.map((width) => ({ page, width })))
     const worker = async () => {
@@ -64,6 +69,8 @@ export async function measureSite({ siteDir, pages, widths = SITE_ORPHAN_WIDTHS,
         if (css) await tab.addStyleTag({ content: css })
         await tab.evaluate(() => document.fonts.ready)
         for (const hit of await tab.evaluate(probeOrphanLines, UNBALANCED_TEXT_SELECTOR)) found.push({ page: job.page, ...hit })
+        const overflow = await tab.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+        if (overflow > 1) overflows.push({ page: job.page, width: job.width, overflow })
       }
       await context.close()
     }
@@ -72,7 +79,10 @@ export async function measureSite({ siteDir, pages, widths = SITE_ORPHAN_WIDTHS,
     await browser.close()
     server.close()
   }
-  return found.sort((a, b) => orphanKey(a).localeCompare(orphanKey(b)))
+  return {
+    found: found.sort((a, b) => orphanKey(a).localeCompare(orphanKey(b))),
+    overflows: overflows.sort((a, b) => `${a.page}|${a.width}`.localeCompare(`${b.page}|${b.width}`)),
+  }
 }
 
 const ALLOWLIST_FILE = 'scripts/marketing/orphan-lines-allowlist.json'
@@ -124,7 +134,7 @@ export function applyAllowlist(found, entries) {
 async function main() {
   const siteDir = path.join(repoRoot, 'marketing')
   const pages = listSitePages(siteDir)
-  const found = await measureSite({ siteDir, pages })
+  const { found, overflows } = await measureSite({ siteDir, pages })
   const listedOnly = found.filter(isListedOnly)
   const entries = loadAllowlist()
   const { violations, stale } = applyAllowlist(found.filter((hit) => !isListedOnly(hit)), entries)
@@ -133,11 +143,12 @@ async function main() {
   for (const hit of violations) console.error(`  ✗ ${hit.page} @${hit.width}px <${hit.tag}.${hit.className}> ${hit.lines}行，末行「${hit.lastLine}」：${hit.text}`)
   for (const key of stale) console.error(`  ✗ 白名单条目已经没有对应违例，删掉它：${key}`)
   for (const line of growth) console.error(`  ✗ ${line}`)
-  if (violations.length || stale.length || growth.length) {
-    console.error(`\n❌ 官网短末行：${violations.length} 处违例、${stale.length} 条过期白名单。修法在 scripts/marketing/styles.mjs 的基础样式（text-wrap），不逐处手调。`)
+  for (const hit of overflows) console.error(`  ✗ ${hit.page} @${hit.width}px 页面横向溢出 ${hit.overflow}px（一行字或定宽块撑出了屏幕）`)
+  if (violations.length || stale.length || growth.length || overflows.length) {
+    console.error(`\n❌ 官网短末行：${violations.length} 处违例、${stale.length} 条过期白名单、${overflows.length} 处页面横向溢出。修法在 scripts/marketing/styles.mjs 的基础样式（text-wrap），不逐处手调。`)
     return 1
   }
-  console.log(`✅ 官网短末行：${pages.length} 页 × ${SITE_ORPHAN_WIDTHS.join(' / ')}px，没有末行只剩 1–2 个真字的文字`)
+  console.log(`✅ 官网短末行：${pages.length} 页 × ${SITE_ORPHAN_WIDTHS.join(' / ')}px，没有末行只剩 1–2 个真字的文字，也没有页面横向溢出`)
   return 0
 }
 

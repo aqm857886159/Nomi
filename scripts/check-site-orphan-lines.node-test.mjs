@@ -12,13 +12,20 @@ const real = (hits) => hits.filter((hit) => !isListedOnly(hit))
 const NO_RULE = '*, *::before, *::after { text-wrap-style: auto !important; }'
 
 test('反例 1：今天线上的 MiniMax H3 页，把换行规则关掉就红（修复前形态）', async () => {
-  const hits = real(await measureSite({ siteDir, pages: ['/models/minimax-h3.html', '/en/models/minimax-h3.html'], css: NO_RULE }))
+  const hits = real((await measureSite({ siteDir, pages: ['/models/minimax-h3.html', '/en/models/minimax-h3.html'], css: NO_RULE })).found)
   assert.ok(hits.length >= 3, `关掉 text-wrap 后应当量出短末行，实际 ${hits.length} 处`)
 })
 
+test('反例 4：「全部拦下」——根上改成 nowrap，短末行量到 0 条，但页面横向溢出照样红', async () => {
+  const { found, overflows } = await measureSite({ siteDir, pages: ['/models/minimax-h3.html', '/en/models/minimax-h3.html'], css: 'body { text-wrap: nowrap; }' })
+  assert.equal(real(found).length, 0, 'nowrap 时没有多行文字，短末行量具本来就量不到——所以要靠溢出这一项')
+  assert.ok(overflows.length >= 2, `nowrap 后应当有页面横向溢出，实际 ${overflows.length} 处`)
+})
+
 test('正例 1：同一页带着换行规则，没有短末行（不误红）', async () => {
-  const hits = real(await measureSite({ siteDir, pages: ['/models/minimax-h3.html', '/en/models/minimax-h3.html'] }))
-  assert.deepEqual(hits.map((hit) => `${hit.page}@${hit.width} ${hit.lastLine}`), [])
+  const { found, overflows } = await measureSite({ siteDir, pages: ['/models/minimax-h3.html', '/en/models/minimax-h3.html'] })
+  assert.deepEqual(real(found).map((hit) => `${hit.page}@${hit.width} ${hit.lastLine}`), [])
+  assert.deepEqual(overflows, [], '带着换行规则的正常页面没有横向溢出')
 })
 
 const SENTENCE = '记下故事、脚本或镜头想法。选中一段可拆成镜头，或创建图片、视频节点。要拆整篇，点右上「拆成镜头」。'
