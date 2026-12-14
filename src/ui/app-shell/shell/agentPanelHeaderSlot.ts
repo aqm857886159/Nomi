@@ -9,6 +9,12 @@ import React from 'react'
 /** disabled + disabledReason：此刻点不了、为什么（例如窄窗档里的「停靠」）。 */
 export type AgentPanelHeaderSlotMenuItem = { id: string; label: string; onSelect: () => void; disabled?: boolean; disabledReason?: string }
 
+export type AgentPanelDockDragHint = {
+  text: string
+  dismissLabel: string
+  onDismiss: () => void
+}
+
 export type AgentPanelHeaderSlot = {
   /** The shell keeps this panel mounted when it moves into its hidden portal. */
   collapsed?: boolean
@@ -18,6 +24,10 @@ export type AgentPanelHeaderSlot = {
   menuItems?: readonly AgentPanelHeaderSlotMenuItem[]
   /** 头部可当拖动把手（浮窗形态）：加上这个类名，外壳的 react-rnd 用它当 dragHandleClassName。 */
   dragHandleClassName?: string
+  /** 停靠态尝试拖动头部时触发（仅 dock 形态提供）。 */
+  onDockedHeaderDragAttempt?: () => void
+  /** 停靠态尝试拖动头部后显示的轻提示（只触发一次）。 */
+  dockDragHint?: AgentPanelDockDragHint
 }
 
 export const AgentPanelHeaderSlotContext = React.createContext<AgentPanelHeaderSlot | null>(null)

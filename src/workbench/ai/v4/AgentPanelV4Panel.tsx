@@ -32,7 +32,7 @@ import { GenerationReceiptPointers, SpendOfferRowsWithoutRecord } from '../point
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'
 import { flowItemGenerations } from '../pointer/generationReceiptFacts'
 import { V4EmptyState } from './AgentPanelV4Empty'
-import { IconHistory, IconLayoutSidebarRightCollapse } from './AgentPanelV4Icons'
+import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
 import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
@@ -52,6 +52,9 @@ import {
 import { DEFAULT_PERMISSION_TIER } from './agentPanelV4Types'
 
 export type { V4FlowItem }
+
+const HEADER_DRAG_THRESHOLD_PX = 4
+const HEADER_NON_DRAG_SELECTOR = 'button, a, input, textarea, select, [contenteditable="true"], [role="button"], [role="menu"], [role="menuitem"], [role="group"], [role="radiogroup"]'
 
 /** 对话流里某一条的动作。`index` 是流内序号——调用方用它换回宿主的 itemId。 */
 export type V4FlowHandlers = Readonly<{
@@ -483,6 +486,42 @@ export function AgentPanelV4Panel({
     void scrollToBottom('instant')
     onComposerSubmit?.(choice)
   }, [onComposerSubmit, scrollToBottom])
+  const onDockedHeaderDragAttempt = !headerSlot?.dragHandleClassName ? headerSlot?.onDockedHeaderDragAttempt : undefined
+  const headerDragClearRef = React.useRef<(() => void) | null>(null)
+  React.useEffect(() => () => headerDragClearRef.current?.(), [])
+  React.useEffect(() => {
+    if (!onDockedHeaderDragAttempt) headerDragClearRef.current?.()
+  }, [onDockedHeaderDragAttempt])
+  const handleHeaderPointerDown = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
+    if (!onDockedHeaderDragAttempt || event.button !== 0) return
+    if (event.target instanceof Element && event.target.closest(HEADER_NON_DRAG_SELECTOR)) return
+    headerDragClearRef.current?.()
+    const startX = event.clientX
+    const startY = event.clientY
+    const pointerId = event.pointerId
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onEnd)
+      window.removeEventListener('pointercancel', onEnd)
+      if (headerDragClearRef.current === cleanup) headerDragClearRef.current = null
+    }
+    const matchesPointer = (ev: PointerEvent) => ev.pointerId === undefined || pointerId === undefined || ev.pointerId === pointerId
+    const onMove = (ev: PointerEvent) => {
+      if (!matchesPointer(ev)) return
+      const dx = ev.clientX - startX
+      const dy = ev.clientY - startY
+      if (dx * dx + dy * dy < HEADER_DRAG_THRESHOLD_PX * HEADER_DRAG_THRESHOLD_PX) return
+      cleanup()
+      onDockedHeaderDragAttempt()
+    }
+    const onEnd = (ev: PointerEvent) => {
+      if (matchesPointer(ev)) cleanup()
+    }
+    headerDragClearRef.current = cleanup
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onEnd)
+    window.addEventListener('pointercancel', onEnd)
+  }, [onDockedHeaderDragAttempt])
   return (
     <SpendOfferRowsContext.Provider value={spendOfferRows}>
       <section
@@ -497,6 +536,7 @@ export function AgentPanelV4Panel({
         <header
           className={cn('flex shrink-0 items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
           data-board="agent.header.crisp-single-tier"
+          onPointerDown={onDockedHeaderDragAttempt ? handleHeaderPointerDown : undefined}
         >
           <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
             {showLivePersona ? (
@@ -546,6 +586,25 @@ export function AgentPanelV4Panel({
           </span>
           )}
         </header>
+        {headerSlot?.dockDragHint ? (
+          <div
+            role="status"
+            aria-live="polite"
+            data-agent-dock-drag-hint="true"
+            className="flex shrink-0 items-center justify-between gap-2 border-b border-nomi-line-soft bg-nomi-info-soft px-3 py-1.5 text-caption leading-snug text-nomi-info-ink"
+          >
+            <span className="min-w-0 flex-1">{headerSlot.dockDragHint.text}</span>
+            <button
+              type="button"
+              onClick={headerSlot.dockDragHint.onDismiss}
+              aria-label={headerSlot.dockDragHint.dismissLabel}
+              data-agent-dock-drag-hint-dismiss="true"
+              className="grid size-5 shrink-0 place-items-center rounded-nomi-sm text-nomi-info-ink opacity-80 transition-[opacity,background-color] duration-nomi-fast hover:bg-nomi-ink-05 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
+            >
+              <IconX size={12} aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
         {legacyNotice ? <p className="shrink-0 truncate px-3 pt-2 text-micro text-nomi-ink-60" title={legacyNotice} data-v4-legacy="true">{legacyNotice}</p> : null}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3" data-v4-flow="true">

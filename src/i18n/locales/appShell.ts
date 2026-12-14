@@ -47,6 +47,7 @@ export const zhAppShell = {
     formMenu: 'Agent 形态',
     floatAria: 'Nomi 浮窗',
     dockNarrow: '窗口太窄，先不停靠 · 宽过 {{width}} 自动停回',
+    dockDragHint: '拖左边缘调宽，或切换成浮窗',
   },
   library: {
     tabsAria: '项目库页签',
@@ -114,6 +115,7 @@ export const enAppShell: typeof zhAppShell = {
     formMenu: 'Agent layout',
     floatAria: 'Nomi floating window',
     dockNarrow: 'Too narrow to dock · docks again above {{width}}',
+    dockDragHint: 'Drag the left edge to resize, or switch to floating window',
   },
   library: {
     tabsAria: 'Library tabs',
