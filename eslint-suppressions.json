@@ -584,11 +584,6 @@
       "count": 1
     }
   },
-  "scripts/check-root-cause-contracts.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/check-self-written.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -816,7 +811,7 @@
   },
   "scripts/new-root-cause-contract.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "scripts/package-build-stamp.mjs": {
@@ -1201,11 +1196,6 @@
       "count": 2
     }
   },
-  "tests/ux/agent-ui-exception-states-runtime.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/agent-vertical-spine-m0-m5.red.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -1370,11 +1360,6 @@
   "tests/ux/canvas-node-context-menu.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "tests/ux/canvas-open-fit.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "tests/ux/canvas-perf/failureDiagnostics.test.mjs": {

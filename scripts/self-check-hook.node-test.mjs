@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { makeTempDir } from './_test-temp.mjs'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 // 每轮注入（self-check.sh）的行为测试：常驻要小、关键词块命中才出现、注入里指向的文件都真实存在。
 //
 // 为什么要测：规则体系瘦身把 CLAUDE.md 里「只在特定场景才用」的段落搬走，保证它们「用到时一定加载」的唯一机制就是
@@ -57,14 +57,24 @@ describe('最近栽过的坑', () => {
     const log = path.join(dir, 'violations.log')
     fs.writeFileSync(log, rows.join('\n'))
     const env = { CLAUDE_PROJECT_DIR: project, NOMI_VIOLATIONS_TODAY: day }
+    const run = (...args) =>
+      spawnSync('bash', [path.join(path.dirname(HOOK), 'viol-add.sh'), ...args], {
+        env: { ...process.env, ...env },
+        encoding: 'utf8',
+      })
     return {
       log,
       output: () => inject(NEUTRAL, env),
       write(...args) {
-        const result = spawnSync('bash', [path.join(path.dirname(HOOK), 'viol-add.sh'), ...args], {
-          env: { ...process.env, ...env }, encoding: 'utf8',
-        })
+        const result = run(...args)
         assert.equal(result.status, 0, result.stderr)
+      },
+      reject(...args) {
+        const before = fs.readFileSync(log, 'utf8')
+        const result = run(...args)
+        assert.equal(result.status, 1, args.join(' '))
+        assert.equal(fs.readFileSync(log, 'utf8'), before)
+        return result.stderr + result.stdout
       },
     }
   }
@@ -79,6 +89,38 @@ describe('最近栽过的坑', () => {
     assert.ok(fs.readFileSync(f.log, 'utf8').includes(
       `v02 | hits=1 | first=${today} | last=${today} | 今天的新坑 | class=example | dates=${today}`,
     ))
+  })
+
+  test('生效日起归因排在日期前，自检只展示文本，累加和修改保留尾字段', () => {
+    const day = '2026-12-15'
+    const f = fixture([], day)
+    f.write('引用旧说明', '--class', 'docs', '--context', 'stale-context')
+    f.write('格式错误', '--context', 'not-context-related')
+    const rows = fs.readFileSync(f.log, 'utf8').trim().split('\n')
+    assert.ok(rows[0].endsWith(` | class=docs | context=stale-context | dates=${day}`))
+    assert.ok(rows[1].endsWith(` | context=not-context-related | dates=${day}`))
+    assert.deepEqual(entries(f.output()).sort(), ['   · 引用旧说明', '   · 格式错误'].sort())
+    f.write('--bump', 'v01')
+    assert.ok(fs.readFileSync(f.log, 'utf8').includes(`class=docs | context=stale-context | dates=${day},${day}`))
+    f.write('--set', 'v01', 'context', 'multi-source-drift')
+    assert.ok(fs.readFileSync(f.log, 'utf8').includes(`class=docs | context=multi-source-drift | dates=${day},${day}`))
+  })
+
+  test('缺省归因从生效日起拒写，显式非法归因无论日期和写入方式均拒写', () => {
+    for (const day of [today, '2026-12-15', '2027-01-01']) {
+      const f = fixture([june], day)
+      if (day !== today) assert.match(f.reject('遗漏'), /--context.*2026-12-15.*not-context-related.*未涉及上下文/)
+      for (const args of [
+        ['非法', '--context'],
+        ['非法', '--context', 'nope'],
+        ['--set', 'v01', 'context', 'nope'],
+      ]) {
+        assert.match(f.reject(...args), /not-context-related=未涉及上下文/)
+      }
+    }
+    const f = fixture([], today)
+    f.write('提前标记', '--context', 'runtime-stale')
+    assert.match(fs.readFileSync(f.log, 'utf8'), /context=runtime-stale \| dates=2026-12-06/)
   })
 
   test('近两次同日连犯排在今天复发一次的历史高频坑之前', () => {
@@ -242,7 +284,7 @@ describe('设计卡块：两块合成一块、词表收窄、命中次数记到�
     run('想引入一个新框架 SDK')
     const lines = fs.readFileSync(log, 'utf8').trim().split(String.fromCharCode(10))
     assert.deepEqual(lines.map((line) => line.split('|')[1]), ['design-card', 'prior-art'])
-    fs.rmSync(project, { recursive: true, force: true })
+    cleanupTestTemp(project)
   })
 
   test('prior-art 登记目录直接从 framework-boundaries.json 单源派生', () => {
@@ -263,6 +305,6 @@ describe('设计卡块：两块合成一块、词表收窄、命中次数记到�
     assert.match(res.stdout, /【先查别人 · R5】/)
     assert.match(res.stdout, /electron\/customSdk\//)
     assert.doesNotMatch(res.stdout, /electron\/customSdk\/sub\//)
-    fs.rmSync(project, { recursive: true, force: true })
+    cleanupTestTemp(project)
   })
 })
