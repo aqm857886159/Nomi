@@ -86,7 +86,7 @@ export function resolveCompositionAspect(event: AspectEvent): Composition {
     // A media edit owns the tracks only. Never trust a replacement profile from the proposal.
     const { aspect, aspectAuthority, resolution, quality } = complete(previous)
     const committed = { ...next, aspect, aspectAuthority, resolution, quality }
-    if (previous.aspectAuthority !== 'default' || timelineHasVisualClips(previous) || !timelineHasVisualClips(next)) return committed
+    if (aspectAuthority !== 'default' || timelineHasVisualClips(previous) || !timelineHasVisualClips(next)) return committed
     const source = firstVisual(next)?.sourceAspectRatio
     if (source === undefined || !Number.isFinite(source) || source <= 0) return committed
     return { ...committed, aspect: closestPreviewAspectRatio(source), aspectAuthority: 'auto-first-visual' }

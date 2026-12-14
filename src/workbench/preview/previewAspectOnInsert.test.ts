@@ -7,7 +7,7 @@ import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } fr
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { workbenchStoreLifetime } from '../workbenchStoreLifetime'
-import { selectCompositionAspectRatio, selectCompositionResolution, selectCompositionQuality } from '../timeline/composition'
+import { resolveCompositionAspect, selectCompositionAspectRatio, selectCompositionResolution, selectCompositionQuality } from '../timeline/composition'
 import { timelineRevision } from '../timeline/kernel/timelineKernel'
 
 function clip(type: TimelineClip['type'], sourceAspectRatio?: number): TimelineClip {
@@ -169,5 +169,18 @@ describe('first visual clip sets the project preview and export aspect', () => {
     expect(outcome.ok).toBe(false)
     expect(selectCompositionAspectRatio(store())).toBe('16:9')
     expect(store().timeline.tracks[1].clips).toHaveLength(0)
+  })
+
+  it('auto-matches first 9:16 visual commit when previous composition omits aspectAuthority', () => {
+    const { aspectAuthority: _omitted, ...previous } = store().timeline
+    const next = {
+      ...previous,
+      tracks: previous.tracks.map(track => (
+        track.type === 'video' ? { ...track, clips: [clip('video', 9 / 16)] } : track
+      )),
+    }
+    const resolved = resolveCompositionAspect({ kind: 'visual-commit', previous, next })
+    expect(resolved.aspectAuthority).toBe('auto-first-visual')
+    expect(resolved.aspect).toBe('9:16')
   })
 })
