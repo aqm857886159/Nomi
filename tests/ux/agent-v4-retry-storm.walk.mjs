@@ -41,7 +41,12 @@ const PROCESS_ROW = '[data-v4-block="process"]'
 const ASK = '从原稿重拆 10 镜，只建卡不生成。'
 // 解不出的 JSON 文本：容错层会试着解开它，解不出就 fail-closed——正是我们要的真实失败。
 // （能解开的那一半由 `jsonArgTolerance.test.ts` 证明；这里要的是失败那一半的界面行为。）
-const BROKEN_NODES = '[{"clientId":"s1","kind":"image"'
+// 每次只换 clientId，三段 JSON 都截断。stableArgsKey 各不相同，三次渐进失败未到五次上限。
+const BROKEN_ATTEMPTS = [
+  '[{"clientId":"s1","kind":"image"',
+  '[{"clientId":"s2","kind":"image"',
+  '[{"clientId":"s3","kind":"image"',
+]
 const READ_TOOL = 'v4-canvas-read-1'
 const ATTEMPTS = ['v4-retry-1', 'v4-retry-2', 'v4-retry-3']
 const SELF_TALK = [
@@ -77,7 +82,7 @@ try {
       type: 'tool',
       id: ATTEMPTS[0],
       name: 'draft_shots',
-      args: { shots: BROKEN_NODES },
+      args: { shots: BROKEN_ATTEMPTS[0] },
     },
   })
   // 第二、三次：**同一条消息里既说话又调工具**——真实模型就是这么写的，
@@ -90,7 +95,7 @@ try {
       id,
       name: 'draft_shots',
       text: SELF_TALK[index],
-      args: { shots: BROKEN_NODES },
+      args: { shots: BROKEN_ATTEMPTS[index + 1] },
     },
   }))
   const giveUp = walk.fixture.expectText({
@@ -140,7 +145,7 @@ try {
   const calls = messages.filter(message => message.role === 'assistant')
     .flatMap(message => message.content).filter(part => part.type === 'toolCall')
   expect(calls.filter(call => ATTEMPTS.includes(call.id)).map(call => [call.name, call.arguments.shots]))
-    .toEqual(ATTEMPTS.map(() => ['draft_shots', BROKEN_NODES]))
+    .toEqual(BROKEN_ATTEMPTS.map(shots => ['draft_shots', shots]))
   const results = messages.filter(message => message.role === 'toolResult' && ATTEMPTS.includes(message.toolCallId))
   expect(results.every(message => message.isError && laneMessageText(message).length > 0)).toBe(true)
   expect(messages.filter(message => message.role === 'assistant').map(laneMessageText).filter(Boolean))

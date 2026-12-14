@@ -1,0 +1,205 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-nightly-agent-walks-n1",
+  "problem_type": "Agent 夜间走查的输入和观察点沿用了旧的失败处理契约",
+  "symptom": "CI 中，起草走查等不到预期的第三次同参拒收或最终回答，过程走查找错失败行或把告警样式算入普通正文，异常态走查把 502 重试记成意外请求。",
+  "direct_cause": "两个起草场景都重复同一参数，第二次即触发停止提示。过程内的错误已使用 tool-error，旧断言只识别 errorbar。502 只登记了一次应答，未覆盖随后三次请求。",
+  "class_root": "走查编排时混用了调用参数身份、界面分组身份和回合终态。工具名相同可以分组，参数相同会触发更早的熔断，一次 HTTP 请求到达也不能证明回合已经结束。",
+  "affected_population": [
+    "CI 和本地回放这五条 Agent 走查的维护者。改动仅触及测试输入、断言及证据说明。"
+  ],
+  "scope_paths": [
+    "tests/ux/agent-tool-failure-boundary.walk.mjs",
+    "tests/ux/agent-v4-retry-storm.walk.mjs",
+    "tests/ux/agent-panel-form.walk.mjs",
+    "tests/ux/agent-process-tone.walk.mjs",
+    "tests/ux/agent-ui-exception-states-runtime.walk.mjs"
+  ],
+  "entry_points": [
+    "画布起草镜头时重复错误字段或逐次改变损坏的 JSON。",
+    "创作面板展开失败过程，检查工具行及浅色、深色下的正文层级。",
+    "画布对话的文本服务连续返回 HTTP 502，随后继续核验生成失败回执。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "次数、停止文案、回执分组、DOM 标记和夹具消费语义均由仓内代码定义。",
+  "invariants": [
+    "同参两次拒收均指出 durationSec，仅第二次提示停止，随后询问用户。转录恰有两次失败，无节点和图片请求，中英文失败摘要均指出字段。",
+    "三组不同且无法解析的 shots 按顺序到达，恰有一个计数为 3 的 output-error 组，保留三条收据、两次重试和最终回答。",
+    "过程内工具失败行必须可见。两处 C66 量测仅新增排除 tool-error，普通正文及展开的 Markdown 继续检查颜色与字重。",
+    "同一条指令的首次请求及三次重试均收到 502。四次请求到达、整轮错误条可见且输入框退出运行态后才截图。夹具不能有意外请求或未消费的期望。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "tests/ux",
+    "tests": [
+      "tests/ux/agent-tool-failure-boundary.walk.mjs",
+      "tests/ux/agent-v4-retry-storm.walk.mjs",
+      "tests/ux/agent-panel-form.walk.mjs",
+      "tests/ux/agent-process-tone.walk.mjs",
+      "tests/ux/agent-ui-exception-states-runtime.walk.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneRepeatedFailure.mts",
+      "symbol": "createLaneRepeatedFailureTracker"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "LANE_RETRY_POLICY"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneHostDrive"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/agentPanelV4Collapse.ts",
+      "symbol": "collapseV4Flow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "V4FlowRowImpl"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+      "symbol": "V4ToolFailureRow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+      "symbol": "V4ErrorBar"
+    }
+  ],
+  "door_reduction": {
+    "before": 8,
+    "after": 8,
+    "why_not": "计数与拼接拒收正文、配置与执行重试、收据分组与面板分派各有职责，两种错误组件分别呈现不同层级的失败。本次只修正走查，无生产入口增删。"
+  },
+  "generality_proof": "用同参和异参分别验证停止与分组，对照过程内错误与回合终止，并以转录、面板和夹具记录交叉核对。提前拦下所有调用、隐藏失败行或少发一次请求都会使相应断言失败。",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneRepeatedFailure.mts",
+      "symbol": "createLaneRepeatedFailureTracker",
+      "responsibility": "按工具及 stableArgsKey 记录失败，同参两次或渐进五次触发停止提示。"
+    },
+    {
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "createLaneToolInputBoundary",
+      "responsibility": "拒收时传入原始参数，在刚触发熔断的那次拒收正文末尾附上原因。"
+    },
+    {
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "LANE_RETRY_POLICY",
+      "responsibility": "向回合驱动提供启用状态、三次重试上限和一秒基础延迟。"
+    },
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneHostDrive",
+      "responsibility": "可重试错误在预算内发布重试状态，耗尽后结束回合并发布失败终态。"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelV4Collapse.ts",
+      "symbol": "collapseV4Flow",
+      "responsibility": "按动作和标签合并相邻收据，将尚未解决的失败放入对应过程明细。"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "V4FlowRowImpl",
+      "responsibility": "依据 inProcess 为未恢复的错误选择工具失败行或整轮错误条。"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+      "symbol": "V4ToolFailureRow",
+      "responsibility": "在过程明细内渲染 tool-error。"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+      "symbol": "V4ErrorBar",
+      "responsibility": "为整轮失败渲染 errorbar。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "tests/ux/agent-tool-failure-boundary.walk.mjs",
+      "entry_point": "STOP_LINE",
+      "disposition": "enforced",
+      "evidence": "核对两次字段提示和第二次的停止正文，保留旧版本回放分支。"
+    },
+    {
+      "path": "tests/ux/agent-v4-retry-storm.walk.mjs",
+      "entry_point": "BROKEN_ATTEMPTS",
+      "disposition": "enforced",
+      "evidence": "按顺序核对三段不同的截断 JSON 和三条失败收据。"
+    },
+    {
+      "path": "tests/ux/agent-panel-form.walk.mjs",
+      "entry_point": "TOOL_ERROR",
+      "disposition": "enforced",
+      "evidence": "在失败过程内部定位工具失败行。"
+    },
+    {
+      "path": "tests/ux/agent-process-tone.walk.mjs",
+      "entry_point": "measureDisclosureHierarchy",
+      "disposition": "enforced",
+      "evidence": "普通收据与展开的 Markdown 两处都按相同范围排除告警。"
+    },
+    {
+      "path": "tests/ux/agent-ui-exception-states-runtime.walk.mjs",
+      "entry_point": "errorAsk",
+      "disposition": "enforced",
+      "evidence": "用四个一次性期望覆盖首次请求和重试，再等面板落定。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "one_off",
+    "reason": "本次修正限定于五条走查对现有契约的一次性适配。旧参数、选择器和应答队列均由测试脚本构造，用户入口不执行这些脚本。未改变生产机制，也未引入新的结构性防线。",
+    "same_class_scan": [
+      "对照 laneRepeatedFailure.test.ts 与 laneToolInputBoundary.test.ts 的同参与渐进停止断言，检索 tests/ux 中的三次停止文案和重复起草参数。",
+      "检索 tests/ux 的 process.locator(ERROR_BAR) 与 measureDisclosureHierarchy，核对 _feel.mjs 使用 closest 排除指定子树，V4FlowRowImpl 在过程外仍渲染 V4ErrorBar。",
+      "检索 tests/ux 的 status: 502 和 LANE_RETRY_POLICY，核对 agent-runtime-fixture.mjs 每个 expectText 只消费一次，agent-runtime-walk-support.mjs 在退出时再次检查未消费及意外请求。"
+    ]
+  },
+  "regression_tests": [
+    "tests/ux/agent-tool-failure-boundary.walk.mjs",
+    "tests/ux/agent-v4-retry-storm.walk.mjs",
+    "tests/ux/agent-panel-form.walk.mjs",
+    "tests/ux/agent-process-tone.walk.mjs",
+    "tests/ux/agent-ui-exception-states-runtime.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "tests/ux/agent-tool-failure-boundary.walk.mjs",
+    "tests/ux/agent-v4-retry-storm.walk.mjs",
+    "tests/ux/agent-panel-form.walk.mjs",
+    "tests/ux/agent-process-tone.walk.mjs",
+    "tests/ux/agent-ui-exception-states-runtime.walk.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "无生产路径退役。TOOLFAIL_REPLAY=before 仍用于旧构建对照。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "本次沿用仓内既有运行策略与测试夹具，无依赖变更。",
+    "exit_criteria": []
+  },
+  "migration": "仅改测试，无存量项目、会话、模型或设置需要迁移。",
+  "residual_risks": [
+    "五条真实 Electron 走查待重型验证环境执行。中英文截图、明暗主题层级、四次 502 的实际请求记录及夹具清洁性尚未实测。",
+    "check:root-cause-contracts 待重型验证环境运行。入口符号已按源码核对，未运行 door-map 或合同检查。",
+    "2027-01-13 复查五条走查的 CI 记录，若再次出现同类契约偏差，重开调查。"
+  ]
+}
