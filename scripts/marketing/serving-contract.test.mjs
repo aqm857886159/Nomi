@@ -85,7 +85,8 @@ describe('marketing site serving contract', () => {
     // on the direct asset path, and a new media type fails here until it is routed.
     const mediaExtensions = [...new Set(mediaPaths.map((pathname) => path.extname(pathname).toLowerCase()))]
     expect(mediaExtensions).toContain('.mp4')
-    expect([...config.assets.run_worker_first].sort()).toEqual([...mediaExtensions.map((extension) => `/*${extension}`), '/community/qr.png'].sort())
+    // `/clips/*` 是转存短片（R2 桶，不在 marketing/ 里）：同样走 worker 才有 Range，见 worker/clipsBucket.ts。
+    expect([...config.assets.run_worker_first].sort()).toEqual([...mediaExtensions.map((extension) => `/*${extension}`), '/clips/*', '/community/qr.png'].sort())
   })
 
   it('gives every served file at most one Cache-Control value and gives every media file a positive max-age for edge caching', () => {
