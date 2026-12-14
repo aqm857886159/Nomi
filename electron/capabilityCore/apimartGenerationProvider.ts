@@ -547,9 +547,9 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
   const capabilities = (() => {
     try {
       const state = options.initialState ?? readCatalogSnapshot(catalogReader, vendorKey);
-      return deriveMappingCapabilities(state.mappings.filter(mapping => mapping.vendorKey === vendorKey));
+      return deriveMappingCapabilities(state.mappings.filter(mapping => mapping.vendorKey === vendorKey), { materialize: true });
     } catch {
-      return deriveMappingCapabilities([]);
+      return deriveMappingCapabilities([], { materialize: true });
     }
   })();
 
@@ -559,9 +559,9 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     capabilitiesForTarget(target) {
       try {
         const selected = select(target.modelId?.trim() ?? "", taskKindForMode(target.mode, vendorKey), target.modeId);
-        return deriveMappingCapabilities([selected.mapping]);
+        return deriveMappingCapabilities([selected.mapping], { materialize: true });
       } catch {
-        return deriveMappingCapabilities([]);
+        return deriveMappingCapabilities([], { materialize: true });
       }
     },
     ...(capabilities.cancel ? { cancel: cancelTask } : {}),

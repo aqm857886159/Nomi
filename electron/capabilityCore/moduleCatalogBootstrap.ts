@@ -157,7 +157,9 @@ function manifestFromCatalog(state: CatalogState, readinessByProvider: Generatio
         modes: declaredModes,
         parameterSchema: modelParameterSchema(candidate, mappings),
         capabilities: readinessByProvider[candidate.vendorKey]?.providerReady
-          ? deriveMappingCapabilities(mappings)
+          ? deriveMappingCapabilities(mappings, {
+              ...(readinessByProvider[candidate.vendorKey]?.capabilities?.materialize ? { materialize: true } : {}),
+            })
           : readinessByProvider[candidate.vendorKey]?.capabilities ?? { submitIdempotency: false, query: false, reconcile: false, cancel: false },
       };
     });
