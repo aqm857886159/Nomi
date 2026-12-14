@@ -20,7 +20,7 @@
    - **改了** 1a：估不出时不再让胶囊消失。LibTV 估不出时怎么说，截图里没有，未验证。
 3. **TapNow**（`TapNow_生成方式_额度_.jpg`、`TapNow_额度横幅_.jpg`，已验证）。生成前显示预估消耗，按完成结果扣费；列表里不放价格。
    - 影响：**确认了** 1c 每行行尾只印约价，不印状态长句。
-4. **仓内先例**：多镜合同卡的页脚写「预估合计（含 N 镜未知）+ 最多花费」（`SpendConfirmDialog.tsx` contract 分支，已验证）。
+4. **仓内先例**：多镜合同卡的页脚写「预估合计（含 N 镜未知）+ 最多花费」（`src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx:322`，已验证）。
    - 影响：**确认了** 合计的形状只能是「已知合计 + 未知个数」，未知不能算成 0。
    - 页脚合计的写法画成方案 C。
 5. **出口**：`src/workbench/generationCanvas/nodes/ComposerSendButton.tsx:197-233`。今天余额「确定不够」时，整颗发送键被换成「还差 N · 去充值」，发不出去。LibTV 的做法是不足时引导充值后继续。

@@ -281,7 +281,7 @@ export function ComposerSendButton({
             >
               {showPrice ? (
                 <>
-                  <span data-send-cost={activeUnit === 'none' ? 'unknown' : 'credits'} data-board={cost.boardAnchor} className="inline-flex items-center gap-1 whitespace-nowrap text-body-sm font-semibold tabular-nums text-nomi-ink-80" data-send-cost-unit={activeUnit}>
+                  <span data-send-cost={activeUnit === 'none' ? 'unknown' : 'credits'} className="inline-flex items-center gap-1 whitespace-nowrap text-body-sm font-semibold tabular-nums text-nomi-ink-80" data-send-cost-unit={activeUnit} data-board={cost.boardAnchor ?? 'cost.send-pill'}>
                     <SendCostAmount text={credits} unit={activeUnit} />
                   </span>
                   <span
@@ -299,7 +299,7 @@ export function ComposerSendButton({
           </CostTriggerSpan>
         </TooltipTrigger>
         {usesCostTooltip && !unitMenuOpen ? (
-          <TooltipContent data-send-cost-hover="" data-board={cost.hoverBoardAnchor}>
+          <TooltipContent data-send-cost-hover="" data-board={cost.hoverBoardAnchor ?? 'cost.hover'}>
             {disabled && title ? `${title}\n${cost.description}` : cost.description}
           </TooltipContent>
         ) : null}

@@ -689,7 +689,7 @@
         "zh-en"
       ],
       "component": "共用发送键 ComposerSendButton（src/workbench/generationCanvas/nodes/ComposerSendButton.tsx）的可选约价属性 cost；宿主 NodeGenerationComposer；数字来自 src/workbench/generationCanvas/spend/sendCostFormat.ts",
-      "anchor": "未定",
+      "anchor": "[data-board=\"cost.send-pill\"]",
       "status": "implemented",
       "owner": "花费显示第一步：发送键上的约价（docs/plan/2026-11-17-cost-step1-estimate.md）",
       "assertions": [
@@ -713,7 +713,7 @@
         "zh-en"
       ],
       "component": "共用提示组件 Tooltip（src/design/tooltip.tsx）原样使用，不自带定位、边框、圆角",
-      "anchor": "未定",
+      "anchor": "[data-board=\"cost.hover\"]",
       "status": "implemented",
       "owner": "花费显示第一步：发送键上的约价（docs/plan/2026-11-17-cost-step1-estimate.md）",
       "assertions": [
