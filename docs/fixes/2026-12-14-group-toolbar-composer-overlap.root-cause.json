@@ -33,7 +33,7 @@
       "src/workbench/generationCanvas/components/groupFrameLabel.test.ts"
     ]
   },
-  "detected_by": "user",
+  "detected_by": "review",
   "recurrence_check_on": "2027-01-13",
   "context": {
     "kind": "not-context-related",
