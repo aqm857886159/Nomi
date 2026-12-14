@@ -407,7 +407,21 @@ async function sendThrough(win, panel, text, label) {
   await expect(input).toBeVisible()
   await input.fill(text)
   // 发送钮空态是真 `disabled`（2026-09-06 拍板）：填完再点，别在空框上点。
-  await clickOrFail(win.locator(`${panel} ${COMPOSER_SEND}`), label)
+  // DIAGNOSTIC(walk-stopmidway)：点击卡在「等排期的导航」时，记下是谁请求了哪次导航。查清根因后整段删。
+  const cdp = await win.context().newCDPSession(win)
+  const seen = []
+  for (const name of ['frameRequestedNavigation', 'frameScheduledNavigation', 'frameClearedScheduledNavigation', 'frameStartedLoading', 'frameNavigated', 'navigatedWithinDocument']) {
+    cdp.on(`Page.${name}`, (event) => seen.push({ name, at: Date.now(), event: JSON.stringify(event).slice(0, 300) }))
+  }
+  await cdp.send('Page.enable')
+  try {
+    await clickOrFail(win.locator(`${panel} ${COMPOSER_SEND}`), label)
+  } catch (error) {
+    const state = await win.evaluate(() => ({ href: location.href, ready: document.readyState, nav: performance.getEntriesByType('navigation').length })).catch((e) => `evaluate failed: ${e.message}`)
+    throw new Error(`${error.message}\nDIAG navigation events: ${JSON.stringify(seen)}\nDIAG page: ${JSON.stringify(state)}`)
+  } finally {
+    await cdp.detach().catch(() => {})
+  }
 }
 
 export async function sendCreation(win, text) {
