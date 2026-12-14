@@ -121,7 +121,7 @@ export const shaMatches = (a, b) => {
 }
 const reportHead = (text) => (/验收\s*HEAD[^0-9a-fA-F\n]{0,12}([0-9a-f]{7,40})/i.exec(text) ?? /(?:验收头|HEAD)[^0-9a-fA-F\n]{0,12}([0-9a-f]{7,40})/i.exec(text))?.[1] ?? null
 /** 验收线编号规范化后精确比较：去掉括注 / 「·」后缀，不分大小写——不用子串（V-x 不能冒充 V-x-unrelated，S3）。 */
-const lineKey = (text) => String(text ?? '').replace(/[（(·].*$/, '').replace(/[`'"]/g, '').trim().replace(/^@+/, '').trim().toLowerCase()
+const lineKey = (text) => String(text ?? '').replace(/[（(·].*$|^[\s`'"@]+|[`'"]/g, '').trim().toLowerCase()
 const reportVerifier = (text) => /验收线\s*[:：]\s*([^（(，,；;|\r\n]+)/.exec(text)?.[1]?.trim() ?? null
 
 /**
