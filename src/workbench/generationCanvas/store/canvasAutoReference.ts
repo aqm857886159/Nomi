@@ -22,6 +22,7 @@ import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNo
  *   · 只有**用户自己起的名字**才算名字：标题至少两个字，且不是系统给的任何默认标题（`generationNodeDefaultTitles`，
  *     与建节点同一份来源，全部节点类型 × 全部界面语言——「图片」「角色」「Image」这类会在提示词里自然出现）；
  *   · 判断「名字包含」（「小张」与「小张三」）时用同一分区里**所有**用户起的名字，不只这一张出了图的；
+ *   · 同一对来源 → 目标已有边就不再连第二条（落地先连的边与这里的 @ 合成一条）；
  *   · 账本记在目标节点 `meta.autoReferenced`（来源节点 id）：用户删掉那枚 @，同一个节点不再补回来。
  */
 
@@ -91,7 +92,9 @@ export function applyCanvasAutoReference(sourceId: string): void {
     if (!target || !url) continue
     const metaBefore = (target.meta || {}) as Record<string, unknown>
     const edgeIdsBefore = new Set(state.edges.map((edge) => edge.id))
-    state.connectNodes(sourceId, target.id, plan.edgeMode)
+    // 同一对「来源 → 目标」只要已经有一条边（Agent 草稿落地连的、用户手拖的，方式可能不同），就认它：
+    // 再连一条不同方式的边会让同一张图在请求里发两遍。@ 与账本照写。
+    if (!state.edges.some((edge) => edge.source === sourceId && edge.target === target.id)) state.connectNodes(sourceId, target.id, plan.edgeMode)
     const after = useGenerationCanvasStore.getState()
     const afterTarget = after.nodes.find((node) => node.id === target.id)
     const landed = afterTarget ? currentReferenceMedia(afterTarget, after.nodes, after.edges).some((reference) => reference.url === url) : false

@@ -215,8 +215,8 @@ export function summarizeDraftedShotsForModel(result: unknown): string | undefin
   const landing = draftCanvasLandingOf(result);
   const adjustments = draftParameterAdjustmentsOf(result);
   const nodeByShot = new Map(landing?.state === "placed" ? landing.nodes.map((node) => [node.shotId, node.nodeId] as const) : []);
-  // 已经落在画布上的草稿：锚算不算参考，看画布上有没有那条边（创作者删了边 = 不再参考）；没落的草稿按计划里的意图数。
-  const connected = landing?.state === "placed" ? new Set((landing.edges ?? []).map((edge) => `${edge.anchorNodeId}\u0000${edge.shotNodeId}`)) : undefined;
+  // 已经落在画布上的草稿：锚算不算参考，看画布上有没有那条边（创作者删了边 = 不再参考）；没落的草稿、以及宿主没报边的（老 Run / 重启后，edges 缺省）按计划里的意图数——「不知道」与「报了零条」不是一回事。
+  const connected = landing?.state === "placed" && landing.edges ? new Set(landing.edges.map((edge) => `${edge.anchorNodeId}\u0000${edge.shotNodeId}`)) : undefined;
   const lines = shots.map((shot, index) => {
     const { candidate } = shot;
     const label = shot.role === "anchor" ? `Anchor ${index + 1}` : `Shot ${index + 1}`;

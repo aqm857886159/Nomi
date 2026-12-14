@@ -4,6 +4,8 @@ import { materializeShots, type MaterializeShotInput } from './multiShotCanvasLa
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
 import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
+import { encodeMention } from '../assets/promptMentions'
+import { applyCanvasAutoReference, CANVAS_AUTO_REFERENCED_META_KEY } from '../generationCanvas/store/canvasAutoReference'
 import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
 
 // PR-0「锚 → 视频」落地的免费测试：角色 / 场景 / 道具三种锚能落、能回绑、能跟随（验收 #10），
@@ -119,6 +121,72 @@ describe('#9/#28 改稿按落地指纹加 / 拆 / 不动', () => {
     state().connectNodes(id('a-prop'), target, 'reference')
     await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: [...THREE, video('s-1', ['a-char'], 2)] })
     expect(sourcesOf(target).sort()).toEqual([id('a-char'), id('a-prop')].sort())
+  })
+})
+
+describe('#9 视频节点已选了模型 / 档案之后改稿加锚', () => {
+  // 参考槽数是模型自己的限制：多参考模型三张都连；只有首帧槽的模型装不下的锚不连边（连边口径与手动拖线同一个判据），
+  // 不报错、不乱挤掉已连的那张；回执读画布上真实的边，所以「没连上」会如实说出来，不是假装接上了。
+  it.each([
+    ['i2v（单首帧槽）', { archetype: { id: 'hailuo-2.3', modeId: 'i2v' } }, ['a-char']],
+    ['t2v 档案（单首帧槽）', { archetype: { id: 'hailuo-2.3', modeId: 't2v' } }, ['a-char']],
+    ['多参考', { archetype: { id: 'dreamina-seedance-2', modeId: 'multimodal' } }, ['a-char', 'a-scene', 'a-prop']],
+  ] as const)('%s', async (_label, meta, expectedConnected) => {
+    const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: [...THREE, video('s-1', ['a-char'])] })
+    const target = nodeOf(landed, 's-1')
+    state().updateNode(target.id, { meta: { ...(target.meta as Record<string, unknown>), modelKey: 'vid-model', modelVendor: 'acme', vendor: 'acme', ...meta } } as never)
+    const revised = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: [...THREE, video('s-1', ['a-char', 'a-scene', 'a-prop'], 2)] })
+    const connected = expectedConnected.map((s) => nodeOf(landed, s).id).sort()
+    expect(state().edges.filter((e) => e.target === target.id).map((e) => e.source).sort()).toEqual(connected)
+    expect(revised.anchorEdges.map((e) => e.source).sort()).toEqual(connected)
+  })
+})
+
+const withModel = (id: string) => state().updateNode(id, { meta: { ...(state().nodes.find((n) => n.id === id)!.meta as Record<string, unknown>), modelKey: 'seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 'omni' } } } as never)
+
+describe('#8/#21 与「出图后自动补 @」的桥同走一条边：一对只一条，桥补的 @ 不被改稿抹掉', () => {
+  const named = (shotId: string, title: string): MaterializeShotInput => ({ ...anchor(shotId, 'character', '定妆'), title })
+  const mentioningVideo = (anchorIds: string[], revision = 1): MaterializeShotInput => ({ ...video('s-1', anchorIds, revision), prompt: '老渔夫在雾港收网' })
+
+  it('锚出图后桥又连同一对：边仍只有一条，@ 写进视频提示词、账本记下', async () => {
+    const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: [named('a-char', '老渔夫'), mentioningVideo(['a-char'])] })
+    const anchorId = nodeOf(landed, 'a-char').id
+    const target = nodeOf(landed, 's-1').id
+    withModel(target)
+    expect(state().edges.filter((e) => e.source === anchorId && e.target === target)).toHaveLength(1)
+    state().updateNode(anchorId, { result: { id: 'r', type: 'image', url: 'nomi-local://asset/p/char.png', createdAt: 1 }, status: 'success' } as never)
+    applyCanvasAutoReference(anchorId)
+    expect(state().edges.filter((e) => e.source === anchorId && e.target === target)).toHaveLength(1)
+    const after = state().nodes.find((n) => n.id === target)!
+    expect(after.prompt).toContain(encodeMention('nomi-local://asset/p/char.png'))
+    expect((after.meta as Record<string, unknown>)[CANVAS_AUTO_REFERENCED_META_KEY]).toEqual([anchorId])
+  })
+
+  it('桥补了 @ 之后 Agent 只改锚依赖（没改提示词）：@ 与账本原样留着', async () => {
+    const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: [named('a-char', '老渔夫'), named('a-scene', '雾港'), mentioningVideo(['a-char'])] })
+    const anchorId = nodeOf(landed, 'a-char').id
+    const target = nodeOf(landed, 's-1').id
+    withModel(target)
+    state().updateNode(anchorId, { result: { id: 'r', type: 'image', url: 'nomi-local://asset/p/char.png', createdAt: 1 }, status: 'success' } as never)
+    applyCanvasAutoReference(anchorId)
+    const before = state().nodes.find((n) => n.id === target)!
+    await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: [named('a-char', '老渔夫'), named('a-scene', '雾港'), mentioningVideo(['a-char', 'a-scene'], 2)] })
+    const after = state().nodes.find((n) => n.id === target)!
+    expect(after.prompt).toBe(before.prompt)
+    expect((after.meta as Record<string, unknown>)[CANVAS_AUTO_REFERENCED_META_KEY]).toEqual([anchorId])
+    expect(state().edges.filter((e) => e.target === target)).toHaveLength(2)
+  })
+})
+
+describe('#7 认领来的文稿分镜节点归分镜行管：不连锚边', () => {
+  it('已有的文稿镜头节点被认领：这一镜不连；同批新落的镜头照连', async () => {
+    const docShot = state().addNode({ kind: 'video', prompt: '文稿镜头' })
+    state().updateNode(docShot.id, { meta: { storyboardDesignId: 'run-doc', shotId: 's-doc' } } as never)
+    const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-doc',
+      shots: [...THREE, video('s-doc', ['a-char', 'a-scene']), video('s-new', ['a-char'])] })
+    expect(nodeOf(landed, 's-doc').id).toBe(docShot.id)
+    expect(state().edges.filter((e) => e.target === docShot.id)).toEqual([])
+    expect(state().edges.filter((e) => e.target === nodeOf(landed, 's-new').id)).toHaveLength(1)
   })
 })
 

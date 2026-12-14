@@ -285,6 +285,8 @@ export function projectAnchorEdges(input: {
       const source = sourceId ? state.nodes.find((candidate) => candidate.id === sourceId) : undefined
       const target = state.nodes.find((candidate) => candidate.id === input.nodeId)
       if (!sourceId || !source || !target || !isVisualAnchorNode(source)) continue
+      // 这一对已经有边（出图桥先连的、用户手拖的）：认它，不再连第二条；也不记进「Agent 连的」，之后拆锚时不动它。
+      if (state.edges.some((edge) => edge.source === sourceId && edge.target === input.nodeId)) continue
       const route = resolveMentionReference(target, state.nodes, state.edges, 'image')
       if (!route.ok) continue
       const outcome = generationCanvasTools.connect_nodes([{ source: sourceId, target: input.nodeId, mode: route.edgeMode }])

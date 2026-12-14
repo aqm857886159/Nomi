@@ -30,6 +30,23 @@ function run(shots: ProductionGenerationShot[], jobs: ProductionJob[] = [], arti
   }
 }
 
+describe('buildMaterializeShotsPayload · 锚种类与锚依赖（PR-0）', () => {
+  it('信封上的 anchorKind / anchorIds 原样进载荷；没有就不带键（老 Run 载荷逐字节不变）', () => {
+    const payload = buildMaterializeShotsPayload(run([
+      shot('a1', { role: 'anchor', anchorKind: 'prop' }),
+      shot('a2', { role: 'anchor' }),
+      shot('s1', { role: 'shot', anchorIds: ['a1'] }),
+      shot('s2', { role: 'shot' }),
+    ]), { projectRoot: '/tmp/x' })!
+    const byId = new Map(payload.shots.map((entry) => [entry.shotId, entry]))
+    expect(byId.get('a1')).toMatchObject({ anchorKind: 'prop' })
+    expect(byId.get('s1')).toMatchObject({ anchorIds: ['a1'] })
+    expect('anchorKind' in byId.get('a2')!).toBe(false)
+    expect('anchorIds' in byId.get('s2')!).toBe(false)
+    expect('anchorIds' in byId.get('a1')!).toBe(false)
+  })
+})
+
 describe('buildMaterializeShotsPayload', () => {
   it('投影完整草稿，included 仅决定付费批次；未生成时无 result', () => {
     const r = run([

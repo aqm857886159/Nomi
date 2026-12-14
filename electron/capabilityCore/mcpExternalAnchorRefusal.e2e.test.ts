@@ -274,3 +274,46 @@ describe("PR-0 验收 #15：外部宿主（gate_request）起草「锚 + 引用�
     expect(result.gate.ok).toBe(true);
   });
 });
+
+describe("PR-0 验收 #9（主进程一侧）：改稿的锚依赖 → 信封 → Run 计划", () => {
+  async function drafted() {
+    const vendor = await startLoopbackVendor();
+    const world = harness(vendor.origin, []);
+    const created = await world.handler({ capability: "create", lease, params: { operationId: "op-reuse", shots: [
+      { shotId: "anchor-1", role: "anchor", storyboard: { kind: "character" }, candidate: freshShotCandidate("anchor-1", "阿雨 定妆照", "anchor") },
+      { shotId: "anchor-2", role: "anchor", storyboard: { kind: "prop" }, candidate: freshShotCandidate("anchor-2", "旧渔灯", "anchor") },
+      { shotId: "shot-1", role: "shot", storyboard: { anchorIds: ["anchor-1"] }, candidate: freshShotCandidate("shot-1", "雨夜推门", "shot") },
+    ] } }) as { operation: { operationId: string } };
+    const operationId = created.operation.operationId;
+    const shotOf = (id: string) => world.repository.read("project-1", operationId)!.generationPlan!.shots!.find((shot) => shot.shotId === id)!;
+    const revise = (patch: Record<string, unknown>) => world.handler({ capability: "plan", lease, params: { operationId, shotId: "shot-1", patch } });
+    return { world, vendor, shotOf, revise };
+  }
+
+  const anchorIdsOf = (shot: unknown) => (shot as { anchorIds?: string[] }).anchorIds;
+
+  it("起草时锚种类 / 锚 id 进了计划信封；文本锚（无视觉种类）不带种类", async () => {
+    const { vendor, shotOf } = await drafted();
+    try {
+      expect(shotOf("anchor-1")).toMatchObject({ role: "anchor", anchorKind: "character" });
+      expect(shotOf("anchor-2")).toMatchObject({ role: "anchor", anchorKind: "prop" });
+      expect(anchorIdsOf(shotOf("shot-1"))).toEqual(["anchor-1"]);
+    } finally { await vendor.close(); }
+  });
+
+  it("改稿加 / 去锚 id：信封跟着变，候选 revision 照常 +1（落地据此重跟随）；只改提示词不碰锚 id；未知 id 与自己被丢掉", async () => {
+    const { vendor, shotOf, revise } = await drafted();
+    try {
+      const before = shotOf("shot-1").candidate.revision;
+      await revise({ storyboard: { anchorIds: ["anchor-1", "anchor-2", "ghost", "shot-1"] } });
+      expect(anchorIdsOf(shotOf("shot-1"))).toEqual(["anchor-1", "anchor-2"]);
+      expect(shotOf("shot-1").candidate.revision).toBeGreaterThan(before);
+      await revise({ prompt: "只改提示词" });
+      expect(anchorIdsOf(shotOf("shot-1"))).toEqual(["anchor-1", "anchor-2"]);
+      await revise({ storyboard: { anchorIds: ["anchor-2"] } });
+      expect(anchorIdsOf(shotOf("shot-1"))).toEqual(["anchor-2"]);
+      await revise({ storyboard: { anchorIds: [] } });
+      expect(anchorIdsOf(shotOf("shot-1"))).toBeUndefined();
+    } finally { await vendor.close(); }
+  });
+});
