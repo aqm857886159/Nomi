@@ -167,6 +167,6 @@
   },
   "migration": "Group ports are transient. Existing frames use their resolved membership on the next projection with no stored data changes.",
   "residual_risks": [
-    "Heavy Slot pending for Vitest RED against unfixed origin/main and GREEN on the change, typecheck, lint, gates and real-window verification of handles, frame selection, toolbar and Cmd+Shift+G."
+    "Vitest RED-to-GREEN (4 failed -> 6/6 passed in groupConnectionPorts.test.tsx; 4 files 65/65 passed) verified; post-fix Electron real-window verification of 1-member group handles, toolbar, and Cmd+Shift+G ungroup remains unverified in this PR (baseline symptom was reproduced in the read-only desktop window)."
   ]
 }
