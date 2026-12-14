@@ -5,17 +5,24 @@
 // 指到本机回环假服务——价目、出错、超时都由它演；它对任何非 GET 一律 405，不产出媒体、不花钱。
 // 主分支 APIMart 的型号没有数量参数（界面上没有「×N」），「单价 × 份数」由单测守（设计卡真实任务 3 记 unverified）。
 //
-// 设计卡六条真实任务（中文、英文各一遍）：
-//   1. Seedance 2.0 Mini · 5 秒 720P：键上硬币 + 积分数（= 假价目 0.039 × 5 × 10）；悬停那一句逐字等于登记原文。
-//   2. 改时长、再改清晰度：数字各变一次，等于假价目对应规格；中途不闪 0、新数出现后旧数不再回来。
-//   4. 价目里没有的型号：键上只剩 ↑，不印数、不印 0；悬停「暂时估不出这次用量」。
-//   5. 假价目回 500 / 一直不回（8 秒超时）：同 4，发送照常可点。
+// 价格只有一个主人（2026-12-15 A1）：发送键的价由主进程「按最终请求体报价」读入仓的带日期快照，**不再联网问价**。
+// 所以本走查只留 GET/非 GET 的计数（价目端点 0 次、非 GET 只来自那一次显式发送），价目数从入仓快照里算，
+// 不再由假服务演价目 / 出错 / 超时（那三种状态已不存在）。
+//
+// 真实任务（中文、英文各一遍）：
+//   1. Seedance 2.0 Mini · 5 秒 720P：键上硬币 + 积分数（= 快照单价 × 5 × 10）；悬停那一句 = 登记原文 + 价目日期那一句。
+//   2. 改时长、再改清晰度：数字各变一次，等于快照对应规格；中途不闪 0、新数出现后旧数不再回来。
+//   4. 估不出的原因组（板 2026-12-14 01-spend）：
+//      a. Seedance 2.5 · 720P · 5 秒（文生）：有数 = 0.216 × 5 × 10 = 10.8；
+//      b. 同一节点放进 1 张参考图（真走「+」选择器上传）：键上变「≥ 10.8」，悬停是「至少约…参考素材另计」+ 日期（不再是只剩箭头）；
+//      c. 同一节点改 4K：价未知，原因 token；悬停是 token 那一句 + 日期，键上没有硬币也没有数；
+//      d. 换成价目分档计价的型号（Kling 3.0）：价未知，悬停是五句原因之一 + 日期，键上无数字。
+//   5. 整轮价目端点被问 0 次（不联网问价）；发送照常可点。
 //   6. 只看价格：假服务收到的非 GET 0 次，花钱授权（审批流水 / 收据）0 条。
 // 最后真点一次发送：停在花钱确认就取消；没有确认直接发出也只发给假服务（扣 5 秒再回 405，留出「生成中」那一帧），这一笔单独记账。
-// 各状态的截图（对照表 cost.send-pill / cost.hover 每行一张，<语言>-<状态>[-dark].png）：loading（第一次读价目被假服务扣 6 秒）、
-//   priced、hover、longest（Seedance 2.0 标准版 1080P 15 秒 = 14.63 积分，最长的数）、narrow（同一帧、窗口收到 700 宽）、unknown、unknown-hover、
-//   error-500、error-timeout、generating（发出去、假服务还没回）。「禁用 + 有价」真窗口造不出（能禁用发送的条件都带参考输入或制作流程，
-//   带参考的这一单真价目判估不出），由 ComposerSendButton 单测守；实验室格 sc-i-disabled-priced 只出图（该屏待拍板，门岗不比像素）。
+// 各状态的截图（<语言>-<状态>[-dark].png）：priced、hover、longest（Seedance 2.0 标准版 1080P 15 秒，最长的数）、narrow（同一帧、窗口收到 700 宽）、
+//   lower-bound、lower-bound-hover、unknown-token、unknown-token-hover、unknown、unknown-hover、generating（发出去、假服务还没回）。
+//   「禁用 + 有价」真窗口造不出（能禁用发送的条件都带参考输入或制作流程），由 ComposerSendButton 单测守；实验室格 sc-i-disabled-priced 只出图。
 //
 // 用法：先 pnpm run build；node tests/ux/send-cost-estimate.rehearsal.walk.mjs
 //   NOMI_SURFACE_SCHEME=dark 整轮按暗色起；NOMI_SEND_COST_EVIDENCE=<目录> 截图与收据目录（缺省 .tmp/send-cost-estimate）。
@@ -54,45 +61,32 @@ const LOCALES = onlyLocale ? [onlyLocale] : perfFile ? ['zh-CN'] : ['zh-CN', 'en
 /** 取证：把发送键往左撑宽 N 像素（主分支没有约价胶囊，用它模拟胶囊占的宽，复现同一个让法漏量）。 */
 const WIDEN_PX = Number(process.env.NOMI_SEND_COST_WIDEN_PX) || 0
 
-/** 假价目（美元 / 秒，照 APIMart 公开价目的字段形状）。最贵规格 = 标准版 1080P：15 秒 1.4625 美元 = 14.63 积分。 */
-const VIDEO_RATES = {
-  'seedance-2.0-mini': { '480P': 0.02, '720P': 0.039 },
-  'seedance-2.0': { '480P': 0.02, '720P': 0.039, '1080P': 0.0975 },
-}
-/** 演出错（500）/ 演超时（一直不回）的型号；其余没列的型号回 success:false（价目里没有）。 */
-const FAILING = new Map()
-/** 演「算价中」：下一次读这个型号的价目扣多少毫秒再回（只扣一次）。 */
-const SLOW_ONCE = new Map()
+/** 入仓的带日期价目快照：期望的价从这里算（和主进程读的是同一份文件）。 */
+const snapshot = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
+const rate = (model, tier) => snapshot.models[model].usdPerUnit[tier]
 /** 非 GET 扣这么久再回 405：发出去以后节点处在「生成中」，够截一帧。 */
 const NON_GET_HOLD_MS = 5000
 const calls = []
 const server = http.createServer((req, res) => {
   const target = new URL(req.url, 'http://127.0.0.1')
-  const model = target.searchParams.get('model')
-  calls.push({ method: req.method, path: target.pathname, model, at: Date.now() })
+  calls.push({ method: req.method, path: target.pathname, model: target.searchParams.get('model'), at: Date.now() })
   if (req.method !== 'GET') { setTimeout(() => { res.statusCode = 405; res.end('{"success":false}') }, NON_GET_HOLD_MS); return }
-  if (target.pathname === '/api/pricing/model' && FAILING.get(model) === 'hang') return
-  const delay = target.pathname === '/api/pricing/model' ? SLOW_ONCE.get(model) ?? 0 : 0
-  SLOW_ONCE.delete(model)
-  setTimeout(() => {
-    let payload = { success: false }
-    if (target.pathname === '/api/pricing/model' && FAILING.get(model) === '500') res.statusCode = 500
-    else if (target.pathname === '/api/pricing/model' && VIDEO_RATES[model]) {
-      payload = { success: true, data: { model_name: model, billing_type: 'per_second', membership: { category: 'video' },
-        resolution_enabled: true, resolution_paid_prices: VIDEO_RATES[model] } }
-    } else if (target.pathname === '/v1/models') { res.statusCode = 401; payload = { error: { type: 'apimart_error' } } }
-    else if (target.pathname !== '/api/pricing/model') res.statusCode = 404
-    res.setHeader('Content-Type', 'application/json')
-    res.end(JSON.stringify(payload))
-  }, delay)
+  if (target.pathname === '/v1/models') { res.statusCode = 401; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ error: { type: 'apimart_error' } })); return }
+  res.statusCode = 404
+  res.end('{"success":false}')
 })
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const origin = `http://127.0.0.1:${server.address().port}`
 const credits = (usd) => String(Math.round(usd * 10 * 100) / 100)
 const approxCredits = (_locale, usd) => credits(usd)
-const usdText = (usd) => `$${usd}`
+const usdText = (usd) => `$${Math.round(usd * 1000) / 1000}`
 const nonGet = () => calls.filter((call) => call.method !== 'GET').length
+const priceReads = () => calls.filter((call) => call.path.startsWith('/api/pricing')).length
+/** 价目日期那一句（和 sendCostFormat.formatPriceAsOf 同一规则：月日、UTC）。 */
+const asOfSentence = (locale) => uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', {
+  date: new Date(`${snapshot.asOf}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
+const withDate = (locale, sentence) => `${sentence} ${asOfSentence(locale)}`
 
 /** 审批流水与收据：隔离目录里任何一份 approvals.ndjson / approval-receipts.json 的条数。 */
 function spendApprovals(root) {
@@ -247,27 +241,15 @@ try {
 
       // 任务 1：Seedance 2.0 Mini · 5 秒 720P。提示词先写上（拍板图 M4 ① 那一帧是写了字、能发的样子）。
       if (!perfFile) await composer.locator('[data-prompt-box] .ProseMirror').first().fill(locale === 'en' ? 'A heron at a dawn pier' : '清晨的码头，一只白鹭')
-      // 算价中：第一次读这个型号的价目被假服务扣 6 秒——键上只剩 ↑（不转圈、不印 0、也还不说「估不出」）。
-      const miniReads = () => calls.filter((call) => call.model === 'seedance-2.0-mini').length
-      const miniReadsBefore = miniReads()
-      if (!perfFile) SLOW_ONCE.set('seedance-2.0-mini', 6000)
       await pick(/^Seedance 2\.0 Mini$/, 'Seedance 2.0 Mini')
-      if (!perfFile) {
-        await expect.poll(miniReads, { message: 'price read for Seedance 2.0 Mini reached the fake list', timeout: stationTimeout() }).toBeGreaterThan(miniReadsBefore)
-        await expect(send, 'board:ModelSurfaces/cost.send-pill').not.toHaveAttribute('aria-description', /.+/)
-        await expect(pill).toHaveCount(0)
-        await expect(send).toHaveText('')
-        await frame('loading')
-        assert.equal(await pill.count(), 0, 'still calculating when the loading frame was taken')
-      }
       await setParam('duration', 5)
       await setParam('resolution', '720p')
-      const fiveUsd = 0.039 * 5
+      const fiveUsd = rate('seedance-2.0-mini', '720p') * 5
       if (!BASELINE) {
         await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, fiveUsd), { timeout: stationTimeout() })
         pillShown = await proveProbe(pill, 'send key shows the estimate')
         await expect(pillGroup.locator('svg').first(), 'board:ModelSurfaces/cost.send-pill').toHaveClass(/tabler-icon-coin/)
-        await expect(send).toHaveAttribute('data-price-source', /\/api\/pricing\/model\?model=seedance-2\.0-mini/)
+        await expect(send).toHaveAttribute('data-price-source', /seedance-2\.0-mini/)
       }
       if (perfFile) {
         // 性能：交替改时长 5 ↔ 10。页面里的 MutationObserver 记两个时刻（预热 1 次）：
@@ -275,7 +257,7 @@ try {
         //   response = 在滑杆上按下 → 键上出现新数（含 100ms 防抖、IPC、读价目；只在本分支有）。
         for (let run = -1; run < runs; run++) {
           // 起点已是 5 秒：预热改到 10，之后 5、10、5…交替，每次都真的变了。
-          const [next, usd] = (run + 1) % 2 === 0 ? [10, 0.039 * 10] : [5, fiveUsd]
+          const [next, usd] = (run + 1) % 2 === 0 ? [10, rate('seedance-2.0-mini', '720p') * 10] : [5, fiveUsd]
           await clickOrFail(composer.locator('[data-parameter-summary]').first(), 'open parameters (perf)')
           const control = win.locator('[data-agent-parameter-control="duration"]').first()
           const thumb = control.getByRole('slider').first()
@@ -312,14 +294,14 @@ try {
       }
       const estimate = uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(fiveUsd), usd: usdText(fiveUsd) })
       const hovered = await hoverText()
-      assert.equal(hovered.text, estimate, 'hover sentence equals the registered wording exactly')
+      assert.equal(hovered.text, withDate(locale, estimate), 'hover sentence equals the registered wording plus the price-list date')
       record.task1 = { pill: await pill.innerText(), hover: hovered.text }
       await frame('hover')
       await leave()
       await frame('priced')
 
       // 任务 2：改时长，再改清晰度；记下键上每一次变化。
-      for (const [key, value, usd] of [['duration', 10, 0.039 * 10], ['resolution', '480p', 0.02 * 10]]) {
+      for (const [key, value, usd] of [['duration', 10, rate('seedance-2.0-mini', '720p') * 10], ['resolution', '480p', rate('seedance-2.0-mini', '480p') * 10]]) {
         const before = await pill.innerText()
         const expected = approxCredits(locale, usd)
         await startRecording(win)
@@ -335,38 +317,73 @@ try {
         record[`task2-${key}`] = { before, after: expected, frames: values }
       }
 
-      // 任务 4：价目里没有的型号 → 只剩箭头、悬停「暂时估不出这次用量」。
-      await pick(/^Wan 2\.7$|^Wan/, 'a model the price list lacks')
-      await expect(send, 'board:ModelSurfaces/cost.send-pill').toHaveAttribute('aria-description', uiText(locale, 'generationCommon.composer.sendCost.priceUnknown'), { timeout: stationTimeout() })
+      // 任务 4：估不出的原因组。
+      const unknownPill = composer.locator('[data-send-cost="unknown"]')
+      // a. Seedance 2.5 · 720P · 5 秒（文生）：有数。
+      await pick(/^Seedance 2\.5$/, 'Seedance 2.5')
+      await setParam('duration', 5)
+      await setParam('resolution', '720p')
+      const s25 = rate('seedance-2.5', '720p') * 5
+      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, s25), { timeout: stationTimeout() })
+      record.task4a = { pill: await pill.innerText() }
+      // b. 放进 1 张参考图 → 「≥ 数」，悬停是下限那一句 + 日期；不再是只剩箭头。
+      await composer.locator('[data-reference-add-entry]').click()
+      const refPicker = win.locator('[data-testid="asset-picker"]').first()
+      await expectVisible(refPicker, 'reference picker')
+      await refPicker.locator('input[type="file"]').setInputFiles(path.resolve('resources/onboarding-demo/shot-5.jpg'))
+      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(`≥${approxCredits(locale, s25)}`, { timeout: stationTimeout() })
+      await win.keyboard.press('Escape')
+      const lowerHover = await hoverText()
+      assert(lowerHover.text.includes(approxCredits(locale, s25)), `lower-bound hover carries the number: ${lowerHover.text}`)
+      assert(lowerHover.text.endsWith(asOfSentence(locale)), `lower-bound hover ends with the price-list date: ${lowerHover.text}`)
+      assert(!lowerHover.text.includes(uiText(locale, 'generationCommon.composer.sendCost.unknownPill')), 'lower-bound is not "unknown"')
+      await frame('lower-bound-hover')
+      await leave()
+      await frame('lower-bound')
+      record.task4b = { pill: await pill.innerText(), hover: lowerHover.text }
+      // 真人把参考图删掉（悬停出 ×）：价回到有数；后面的型号都在「没有参考图」的节点上量。
+      const refTile = composer.locator('[data-reference-row] [data-asset-tile]').last()
+      await refTile.hover()
+      await composer.locator('[data-reference-row] [data-asset-tile-remove]').last().click()
+      await expect(composer.locator('[data-reference-row] [data-asset-tile]')).toHaveCount(0, { timeout: stationTimeout() })
+      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, s25), { timeout: stationTimeout() })
+      // c. 改 4K：token 结算，价未知，键上没有硬币也没有数。
+      await setParam('resolution', '4k')
+      await expect(unknownPill, 'board:ModelSurfaces/cost.send-pill').toHaveText(uiText(locale, 'generationCommon.composer.sendCost.unknownPill'), { timeout: stationTimeout() })
       await expectAbsent(pill, { provenBy: pillShown, message: 'no number on the send key when the price is unknown' })
-      await expect(send).toHaveText('')
+      await expect(pillGroup.locator('svg.tabler-icon-coin')).toHaveCount(0)
+      const tokenHover = await hoverText()
+      assert.equal(tokenHover.text, withDate(locale, uiText(locale, 'generationCommon.composer.sendCost.unknown.token')))
+      await frame('unknown-token-hover')
+      await leave()
+      await frame('unknown-token')
+      record.task4c = { pill: await unknownPill.innerText(), hover: tokenHover.text }
+      await expect(send).toBeEnabled()
+      // d. 价目分档计价的型号（Kling 3.0）：价未知，悬停是五句原因之一 + 日期，键上无数字。
+      await pick(/^(可灵 3\.0|Kling 3\.0)$/, 'Kling 3.0 (tiered listing)')
+      await expect(unknownPill, 'board:ModelSurfaces/cost.send-pill').toBeVisible({ timeout: stationTimeout() })
+      await expectAbsent(pill, { provenBy: pillShown, message: 'no number on the send key when the price is unknown (Kling)' })
+      const reasons = ['inputMedia', 'token', 'tiered', 'autoParam', 'notListed']
       const unknownHover = await hoverText()
-      assert.equal(unknownHover.text, uiText(locale, 'generationCommon.composer.sendCost.priceUnknown'))
+      assert(reasons.some((key) => unknownHover.text === withDate(locale, uiText(locale, `generationCommon.composer.sendCost.unknown.${key}`))), `unknown hover is one reason sentence + date: ${unknownHover.text}`)
+      assert(!/\d/.test(await unknownPill.innerText()), 'no digit on the unknown pill')
       await frame('unknown-hover')
       await leave()
       await frame('unknown')
-      record.task4 = { asked: calls.filter((call) => call.path === '/api/pricing/model').map((call) => call.model) }
+      record.task4d = { hover: unknownHover.text }
 
-      // 任务 5：价目回 500 / 一直不回（主进程 8 秒超时）→ 同未知；发送照常可点。
-      for (const [mode, model, row] of [['500', 'seedance-2.0-fast', /^Seedance 2\.0 Fast$/], ['hang', 'seedance-2.0', /^Seedance 2\.0$/]]) {
-        FAILING.set(model, mode)
-        const askedBefore = calls.filter((call) => call.model === model).length
-        await pick(row, `${model} (${mode})`)
-        await expect.poll(() => calls.filter((call) => call.model === model).length, { timeout: stationTimeout() }).toBeGreaterThan(askedBefore)
-        await expect(send, 'board:ModelSurfaces/cost.send-pill').toHaveAttribute('aria-description', uiText(locale, 'generationCommon.composer.sendCost.priceUnknown'), { timeout: stationTimeout() })
-        await expectAbsent(pill, { provenBy: pillShown, message: 'no number on the send key when the price read fails' })
-        await expect(send).toHaveText('')
-        await expect(send).toBeEnabled()
-        await frame(mode === 'hang' ? 'error-timeout' : 'error-500')
-        record[`task5-${mode}`] = { model, unknown: true }
-      }
+      // 任务 5：整轮价目端点被问 0 次（价读入仓快照，不联网）；发送照常可点。
+      assert.equal(priceReads(), 0, 'the price list endpoints were never asked')
+      await expect(send).toBeEnabled()
+      record.task5 = { priceReads: priceReads() }
 
-      // 最长的数：Seedance 2.0（标准版，Mini / Fast 只到 720P）最贵的规格 1080P × 最长时长 15 秒 = 14.63 积分；
-      // 数字一行、不出浮框，摘要不压工具（setParam 里核）。接着任务 5 的超时：那次读空已把缓存删掉，撤掉故障后改参数就重新读价。
-      FAILING.delete('seedance-2.0')
+
+      // 最长的数：Seedance 2.0（标准版，Mini / Fast 只到 720P）最贵的常规规格 1080P × 最长时长 15 秒；
+      // 数字一行、不出浮框，摘要不压工具（setParam 里核）。
+      await pick(/^Seedance 2\.0$/, 'Seedance 2.0')
       await setParam('resolution', '1080p')
       await setParam('duration', 15)
-      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, 0.0975 * 15), { timeout: stationTimeout() })
+      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, rate('seedance-2.0', '1080p') * 15), { timeout: stationTimeout() })
       const fits = async (label) => {
         const [box, pillBox, sendBox, lastTool] = [await composer.boundingBox(), await pill.boundingBox(), await pillGroup.boundingBox(),
           await composer.locator('[data-prompt-tool]').last().boundingBox()]
@@ -439,6 +456,7 @@ try {
     }
   }
   assert.equal(nonGet(), explicitSends, 'non-GET only from the explicit send click')
+  assert.equal(priceReads(), 0, 'no price list request was ever made')
   if (perfFile) fs.writeFileSync(perfFile, JSON.stringify({ machine: currentPerfMachine(), runs, noisy: os.loadavg()[0] >= 10, metrics: BASELINE ? { paramUi: paramUiMs } : { response: pricedUpdateMs, paramUi: paramUiMs } }))
 } finally {
   fs.writeFileSync(path.join(output, `receipt${scheme === 'dark' ? '-dark' : ''}.json`), JSON.stringify({ results, reads: calls, explicitSends, pricedUpdateMs, paramUiMs }, null, 2))
