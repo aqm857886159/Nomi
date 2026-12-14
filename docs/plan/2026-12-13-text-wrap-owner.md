@@ -1,7 +1,9 @@
 # 设计卡 · 换行规则只有一个主人：根上 `text-wrap: balance`，短末行进门岗
 
+> **两步走（2026-12-14）**：本设计卡先只落第 1 步，范围是根上 `text-wrap: balance` 加短末行门岗，管「末行不剩 1–2 个真字」。按词断行（BudouX ∩ ICU、`PhraseText`、`<wbr>`、v2 判据）移到第 2 步，等第 1 步合入 main 以后再做，载体改用 C3。下面 ★0 的第 5–7 条、「第 2 轮补充」「第 3 轮补充」两段都留着当第 2 步的依据，已标「移至第 2 步」。为什么拆成两步，见 `docs/engineering/direction-checks/2026-12-14-cjk-phrase-break-source.md` 第 10 节。
+
 ```
-改动名：文字换行唯一主人 + 短末行门岗     线/负责人：coord/text-wrap-owner     类别：[新界面]（全应用文字换行位置会变，无新控件）
+改动名：文字换行唯一主人 + 短末行门岗     线/负责人：feat/text-wrap-balance-orphan（第 1 步；#1931 coord/text-wrap-owner 留作证据）     类别：[新界面]（全应用文字换行位置会变，无新控件）
 ```
 
 目标：应用和官网（中英、最窄 / 默认 / 最宽）里，任何一段文字的最后一行都不只剩 1–2 个真字（标点不算）、英文不只剩一个短单词；这件事归排版的唯一主人，不逐处手调；以后新写的文字出现短末行就红。
@@ -22,6 +24,9 @@
 2. Chrome 开发者博客 · <https://developer.chrome.com/blog/css-text-wrap-pretty> · `pretty` 自 Chrome 117 起，目标是正文末行别剩一个单词（orphan），按页面描述聚焦英文孤词；`balance` 让标题更均匀 · **确认了**「pretty 对中文末行 2 字无保证」这条实测，是否用 pretty 不靠官方文字、靠量具。
 3. Vercel、Linear 官网（2026-12-13 抓首页 CSS）· vercel.com 首页样式里 `text-wrap:balance` 与 `text-wrap:pretty` 都有，linear.app 同样两者都有，都是按组件选择器逐处写；github.com 首页样式没查到 · **改了**：我们之前也是逐选择器写（styles.mjs 4 处、nomiTheme 1 处、ProjectLibraryPage 1 处），同类做法正是「散」的来源，收成根上一条。这三家的页面只有英文为主，不能替中文做证。
 4. 本仓协调实测（线上 4 页 × 3 宽度，强制套样式后的短末行：不加 70 / 全 pretty 41 / 全 balance 16 / balance+段落 pretty 36） · **改了**：默认 `balance`，不给中文段落 `pretty`。
+5. 〔移至第 2 步〕Google BudouX · <https://github.com/google/budoux> · 简体中文短语切分模型（Apache-2.0，Chrome / Material 在用）· **接入**：作为词边界的一半；实测单用会拆「中断」「节点」「列表」。
+6. 〔移至第 2 步〕MDN `Intl.Segmenter` · <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter> · 平台自带 ICU 词典分词 · **接入**：作为另一半；实测单用会拆碎「重启」「装好」，两家取交集最保守。
+7. 〔移至第 2 步〕Chrome 开发者博客 CSS 国际化新特性 · <https://developer.chrome.com/blog/css-i18n-features> · `word-break: auto-phrase` · **没用**：当前 Chromium 对中文实测不生效（等同没开），等它生效后可以删 `<wbr>` 与 `PhraseText`。
 
 ## ★1 用户怎么用
 创作者看到的是：提示、卡片简介、标题、按钮、表头、段落的最后一行不再孤零零一两个字。用户原话（12-13）：「第三行只有一两个字的时候，整个的排版是非常丑」。真实例子：创作页空白提示「…要拆整篇，点右上「拆成镜头」。」在 13px、宽 300 时末行只剩「头」。」。
@@ -31,7 +36,7 @@
 
 ## ★2 谁说了算
 `text-wrap` 会继承，主人就是根上的一条默认值：
-- 应用：`tailwind.config.ts` 的 workbenchBasePlugin `addBase` 里 `body` 那条 `text-wrap: balance`；同处一条例外 `textarea, pre, code, [contenteditable]` 保持普通换行（编辑中的文字边打边整段重排、等宽块拉匀都不对）。
+- 应用：`tailwind.config.ts` 的 workbenchBasePlugin `addBase` 里 `body` 那条 `text-wrap: balance`；同处一条例外 `textarea, pre, code, [contenteditable]` 写 `text-wrap-style: auto`，只关平衡，保持普通换行（编辑中的文字边打边整段重排、等宽块拉匀都不对）。不写简写 `text-wrap: wrap`：简写会连「换不换行」一起改，nowrap / 截断父级里的行内 `<code>` 会折成多行。
 - 官网：`scripts/marketing/styles.mjs` 的 `body`；教程站（Starlight）在 `marketing-docs/src/styles/nomi.css` 的 `:root`。
 - 量具：`scripts/lib/orphanLineProbe.mjs`（唯一一份）。官网门岗 `scripts/check-site-orphan-lines.mjs`（并进 `check:site`），应用门岗 `tests/ux/design-lab/design-lab.orphan-lines.spec.mjs`（设计实验室每格，中英 × 默认 / 最窄）。
 - 同 commit 删掉的旧写法：`nomiTheme.ts` Mantine headings 的 `textWrap`、`ProjectLibraryPage.tsx` 的 `[text-wrap:pretty]`、`styles.mjs` 三处与 `changelog-page.mjs` 一处按选择器写的 balance、`nomi.css` 标题上的 balance。
@@ -52,3 +57,20 @@
 ## ★9 验收与回滚
 - 验收：`node --test scripts/check-site-orphan-lines.node-test.mjs`（反例：MiniMax H3 页关掉规则红、用户那句 300px 红；正例：规则开着不红、排得好的段落不红）；`node scripts/check-site-orphan-lines.mjs`；`NOMI_DESIGN_LAB_SCREEN=<屏> npx playwright test -c tests/ux/design-lab/playwright.orphan-lines.config.mjs`（CI 在 `check:design-lab` 里跑全部）。
 - 回滚：删根上两条声明（应用 body、官网 body）即回到修前；门岗会立刻红，需同时删门岗。
+
+## 第 2 轮补充（移至第 2 步，本 PR 不落）：只在词边界断行（协调验收：balance 把词拆进两行）
+- 要做成什么：中文、英文都只在词或短语的边界断行，在这个前提下再求均衡、没有孤字。第 1 轮只查「末行太短」，查不出「断在词中间」（更新提醒的「中｜断」、导演台的「导演｜台」、模型卡的「可｜接」「火山｜方舟」）。
+- 同一件事谁做得最好：Google BudouX（Apache-2.0，简体中文模型，Chrome / Material 官方在用）做短语切分；平台自带的 `Intl.Segmenter('zh')` 是 ICU 词典。实测两家各有错：BudouX 把「中断」「节点」「列表」切成两半，ICU 把「重启」「装好」切碎。**取交集**（两家都同意才算断点）后，9 组验收原句里的词都不再被拆。`word-break: auto-phrase` 在当前 Chromium 对中文不生效（实测等同没开），不能用。不自写分词。
+- 唯一主人：`electron/shared/phraseBoundaries.mjs`（官网生成、App 的 `PhraseText`、换行量具三处同一份，「生成时说能断的」与「量具认的词边界」不会分叉）。
+- 官网：生成阶段给每个块的文字（行内 `<strong>` `<a>` 不切断上下文）在词边界插 `<wbr>`（`scripts/marketing/phrase-breaks.mjs`，运行时零成本，复制不带多余字符），`body` 加 `word-break: keep-all; overflow-wrap: break-word`（不用 `anywhere`：它会把表格最小宽度压成一个字）。不碰 script / style / pre / code / title / textarea / 属性。
+- 「·」分隔的元数据行：每一项内部空格换不换行空格、「·」贴前一项末尾，只剩分隔符后能断（结构上做不出「可｜接」）；标题里的「 · 」不算元数据。
+- App（第 2 轮口径，已被第 3 轮取代）：`PhraseText` 只接在少数提示类文字上。
+- 量具：`probeOrphanLines('breaks')` 交出每个多行中文块的渲染文字与断点偏移，node 侧 `scripts/lib/phraseBreakJudge.mjs` 判断断点是否落在词边界（空白旁的断点合法；带 `<br>` 的块不判；行内 `<code>` 用占位符，与生成阶段一致）。表格单元格（列宽由表格定）与「·」行里完整的一项另列、不判红。
+- 删旧：官网白名单从 12 条减到 5 条（只剩 Starlight 分页）；不再有按单元格写的白名单。
+
+## 第 3 轮补充（移至第 2 步，本 PR 不落）：主人上移到宿主组件，门岗改成判全部（协调验收：第 2 轮要靠每处记得包、门岗只判包了的）
+- 要做成什么：以后任何一段提示文字，只要走设计系统宿主就自动在词边界断行；没走宿主的新文字，门岗直接红。不靠每处调用点记得。
+- 宿主（`PhraseText` 接进去的地方）：`SettingsRow` 说明（设置页所有说明）、`DesignCheckbox` / `DesignSwitch` 的标签与说明（`src/design/forms.tsx`）、`DesignEmptyState` 说明、图片加载失败标签（`src/design/media.tsx`）、`NomiMarkdown` 的段落与列表项（Agent 面板所有回复、固定文案卡里的 markdown）、`AssistantStatusBox` 正文、`McpMigrationPrompt`、手册 / 帮助 / 手机连接 / 旅程弹窗正文。只有没有宿主的零散点才单独包。
+- Agent 面板：模型流式输出中不切（边流边切不现实），整条完成后每个段落、每个列表项切一次；流式中的块在量具里按 `streaming` 豁免。单次长回复切词耗时见 `tests/ux/perf-results/text-wrap-r3/long-reply-phrase-split.json`（60 段最大 4.5 ms，预算 16 ms）。
+- 创作页「空文档提示」：实际是叠在编辑器上的普通元素（不是 ProseMirror 的 placeholder 属性），直接走 `PhraseText`，不需要装饰 / widget。
+- 门岗：`design-lab.orphan-lines.spec.mjs` 判全部多行中文块；`scripts/lib/phraseBreakJudge.mjs` 的 `PHRASE_EXEMPT_KINDS` 是唯一豁免清单，只有两类（宿主元素写 `data-phrase-exempt="<类>"`）：`streaming` 模型流式输出中、`lab-note` 设计实验室自己的标注；用户可编辑区（contenteditable / pre / code）由量具选块时按选择器排除，不靠宿主自己标。清单只减不增。
