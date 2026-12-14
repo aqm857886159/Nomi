@@ -122,7 +122,8 @@ function officialSnapshot(vendorKey: string, catalog: CatalogState, file = snaps
 
 /**
  * 按最终请求体报价（发送键、设置页都从这里出；封印 / Agent 卡 / 批量条 A2 接入同一个函数）。
- * null = 这条连接不走公开价目、用户也没给这个模型填价（键上什么都不印，不是估不出）。
+ * null = 这条连接不走官方公开价目（中转站 / 别家）、用户也没给这个模型填价（键上什么都不印，不是估不出）；
+ * 官方 APIMart 连接上价目覆盖不了的请求是 unknown / not-listed，不是 null。
  */
 export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogState, file = snapshotFile): VendorPricePreview | null {
   const final = renderFinalPriceRequest(payload, catalog);
