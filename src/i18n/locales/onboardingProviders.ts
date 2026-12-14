@@ -2,7 +2,8 @@ export const zhOnboardingProviders = {
   apimartConnect: {
     pageTitle: '连接 APIMart',
     hero: {
-      title: '连一个 APIMart 账户，{{count}} 个模型都能用',
+      title_one: '连一个 APIMart 账户，{{count}} 个模型都能用',
+      title_other: '连一个 APIMart 账户，{{count}} 个模型都能用',
       cost: '$5 大约能出 470 张图（按公开价估算）',
       connect: '连接模型',
       otherProviderPrompt: '用别家服务？',
@@ -157,7 +158,8 @@ export const zhOnboardingProviders = {
     connectionSubtitle: '管理连接、模型和调用方式。',
     addOtherModels: '添加其他',
     handoff: {
-      saved: '已保存 {{count}} 个模型',
+      saved_one: '已保存 {{count}} 个模型',
+      saved_other: '已保存 {{count}} 个模型',
       summary: '{{ready}} 个可直接使用 · {{pending}} 个还需设置',
       continue: '继续设置 {{count}}',
     },
@@ -208,10 +210,12 @@ export const zhOnboardingProviders = {
       inputSummaryTitle: '输入与生成方式',
       requestSummaryTitle: '请求方式',
       inputText: '只需文本提示词',
-      inputKnown: '已设置 {{count}} 种生成方式',
+      inputKnown_one: '已设置 {{count}} 种生成方式',
+      inputKnown_other: '已设置 {{count}} 种生成方式',
       inputUnknown: '尚未设置',
       requestCustom: '使用请求脚本',
-      requestKnown: '已连接 {{count}} 种请求',
+      requestKnown_one: '已连接 {{count}} 种请求',
+      requestKnown_other: '已连接 {{count}} 种请求',
       requestDefaultText: '使用连接的标准文本接口',
       requestUnknown: '尚未设置',
       openInput: '设置 {{name}} 的输入与生成方式',
@@ -354,7 +358,8 @@ export const zhOnboardingProviders = {
       apimartHint: '一个 Key，接入预置文本、图片、视频与音频模型',
       kieHint: '一个 Key，接入预置图片与视频模型；上传通道也一并可用',
       adaptedHintNoModels: '{{name}} 已有预置地址和请求方式；模型在接入后按需添加',
-      adaptedHintWithCount: '{{name}} · 已预置 {{count}} 个模型，地址和请求方式都现成的',
+      adaptedHintWithCount_one: '{{name}} · 已预置 {{count}} 个模型，地址和请求方式都现成的',
+      adaptedHintWithCount_other: '{{name}} · 已预置 {{count}} 个模型，地址和请求方式都现成的',
       moreAdapted: '更多已适配平台',
       moreAdaptedHint: 'Agnes AI、魔搭、火山方舟等',
       viewAll: '查看全部',
@@ -365,7 +370,8 @@ export const zhOnboardingProviders = {
       otherWays: '其他方式',
       localAndMembership: '本地运行时与即梦会员',
       localAndMembershipHint: '不使用平台 API Key 的接入方式',
-      methodCount: '{{count}} 类',
+      methodCount_one: '{{count}} 类',
+      methodCount_other: '{{count}} 类',
       dataSources: '数据源',
       advanced: '高级与连接设置',
       needsAttention: '需要继续处理',
@@ -418,9 +424,11 @@ export const zhOnboardingProviders = {
       failed: '删除失败：{{message}}',
     },
     deleteModel: '删除模型',
-    deleteModels: '删除 {{count}} 个模型',
+    deleteModels_one: '删除 {{count}} 个模型',
+    deleteModels_other: '删除 {{count}} 个模型',
     deleteSingleMessage: '删除「{{name}}」？此操作不可恢复，之后要用需重新拉取。',
-    deleteMultipleMessage: '删除选中的 {{count}} 个模型？此操作不可恢复，之后要用需重新拉取。',
+    deleteMultipleMessage_one: '删除选中的 {{count}} 个模型？此操作不可恢复，之后要用需重新拉取。',
+    deleteMultipleMessage_other: '删除选中的 {{count}} 个模型？此操作不可恢复，之后要用需重新拉取。',
     operationFailed: '操作失败',
     loading: '加载中…',
     bridgeMissingTitle: '暂时连不上 Nomi 后台',
@@ -438,7 +446,8 @@ export const zhOnboardingProviders = {
     importFailedTitle: '导入没成，本机配置未改动',
     importDoneTitle: '导入完成',
     importDoneBody: '接入了 {{vendors}} 家、{{models}} 个模型、{{mappings}} 条映射。',
-    importConflictTitle: '有 {{count}} 条同名但内容不同',
+    importConflictTitle_one: '有 {{count}} 条同名但内容不同',
+    importConflictTitle_other: '有 {{count}} 条同名但内容不同',
     importConflictKept: '默认保留本机已有的这几条，包里的那份不写进来：',
     importConflictReplaceToggle: '改用包里的覆盖本机已有的（这一次）',
     importConflictConfirm: '按上面的处理',
@@ -463,7 +472,8 @@ export const zhOnboardingProviders = {
   keyOnly: {
     title: '接入 {{name}}',
     subtitle: '已适配平台 · 只需填写 API Key',
-    catalogManaged: '已预置 {{count}} 个模型，地址和请求方式都由 Nomi 维护',
+    catalogManaged_one: '已预置 {{count}} 个模型，地址和请求方式都由 Nomi 维护',
+    catalogManaged_other: '已预置 {{count}} 个模型，地址和请求方式都由 Nomi 维护',
     catalogManagedNoModels: '已预置平台地址和请求方式；这家的模型在接入后按需添加',
     showAllModels: '展开全部',
     keyLabel: '{{name}} API Key',
@@ -477,7 +487,8 @@ export const zhOnboardingProviders = {
     // direct-key 供应商（凭据已保存、预置模型已发布）：模型**此刻**就在可用列表里，
     // 不能再说「等待验证 / 验证后才会出现」——2026-09-11 走查记的文案落后于行为。
     publishedTitle: '{{name}} 已接入，预置模型可用',
-    publishedHint: '密钥已加密保存，{{count}} 个预置模型现在就能在画布和 Agent 的模型列表里选到。',
+    publishedHint_one: '密钥已加密保存，{{count}} 个预置模型现在就能在画布和 Agent 的模型列表里选到。',
+    publishedHint_other: '密钥已加密保存，{{count}} 个预置模型现在就能在画布和 Agent 的模型列表里选到。',
     replaceKey: '更换密钥',
     unavailable: '暂时连不上 Nomi 后台，请重启应用后再试。',
     saveFailed: '保存失败：{{message}}',
@@ -682,8 +693,10 @@ export const zhOnboardingProviders = {
     // 连接状态框（第 4 段，画布 v5）：数据是主进程按连接记在内存里的，Nomi 重启即清零。
     box: {
       usingTitle: '{{client}} 正在使用 Nomi',
-      usingJust: '刚刚调用了「{{tool}}」· 这次会话已调用 {{count}} 次工具',
-      usingRunning: '正在调用「{{tool}}」· 这次会话已调用 {{count}} 次工具',
+      usingJust_one: '刚刚调用了「{{tool}}」· 这次会话已调用 {{count}} 次工具',
+      usingJust_other: '刚刚调用了「{{tool}}」· 这次会话已调用 {{count}} 次工具',
+      usingRunning_one: '正在调用「{{tool}}」· 这次会话已调用 {{count}} 次工具',
+      usingRunning_other: '正在调用「{{tool}}」· 这次会话已调用 {{count}} 次工具',
       recentTitle: '{{client}} 已接入',
       recentBody: '最近一次使用：{{when}}',
       justNow: '刚刚',
@@ -692,9 +705,11 @@ export const zhOnboardingProviders = {
       noneTitle: '还没接入 {{client}}',
       test: '测试连接',
       testing: '测试中…',
-      testOk: '刚刚测试过：连得上，{{count}} 个工具可用。',
+      testOk_one: '刚刚测试过：连得上，{{count}} 个工具可用。',
+      testOk_other: '刚刚测试过：连得上，{{count}} 个工具可用。',
       testOkNoCount: '刚刚测试过：连得上。',
-      verifiedBody: '配置能用：{{count}} 个工具可用，等助手来连。',
+      verifiedBody_one: '配置能用：{{count}} 个工具可用，等助手来连。',
+      verifiedBody_other: '配置能用：{{count}} 个工具可用，等助手来连。',
       rewrite: '重新写入',
       revokeAsk: '确定撤销 {{client}} 的接入？',
       revokeCancel: '取消',
@@ -801,7 +816,8 @@ export const zhOnboardingProviders = {
     cardName: '本地模型',
     subtitle: '连你电脑上的 Ollama / LM Studio / LocalAI，用本地模型，数据留在本机',
     status: {
-      connected: '已连 {{count}} 个模型',
+      connected_one: '已连 {{count}} 个模型',
+      connected_other: '已连 {{count}} 个模型',
       detecting: '检测中…',
       detected: '检测到本地服务',
       notDetected: '未检测到',
@@ -825,7 +841,8 @@ export const zhOnboardingProviders = {
     newKeyPlaceholder: '粘贴新的 API Key（sk-…）',
     notSet: '（未设置）',
     deleteEntire: '整体删除',
-    deleteEntireHint: '连同 {{count}} 个模型一并移除',
+    deleteEntireHint_one: '连同 {{count}} 个模型一并移除',
+    deleteEntireHint_other: '连同 {{count}} 个模型一并移除',
     connectionSection: '连接',
     modelsSection: '模型',
     addressLabel: '接入地址',
@@ -896,7 +913,8 @@ export const zhOnboardingProviders = {
     // 没有「通过后才出现」：请求格式就绪就能用，不拿这把密钥发请求。
     saveModelsDisclosure:
       '确认后 Nomi 会在后台检查每个模型的请求格式，不用这把密钥发请求，也不发起生成请求。请求格式就绪的模型会直接出现在画布的模型列表里。',
-    addModels: '添加 {{count}} 个',
+    addModels_one: '添加 {{count}} 个',
+    addModels_other: '添加 {{count}} 个',
   },
   adapterVerification: {
     title: {
@@ -1069,10 +1087,15 @@ export const zhOnboardingProviders = {
     import: '导入',
     analyzing: '分析中…',
     reconcileOffline: 'ComfyUI 未连接——已跳过缺节点/缺模型检查（导入仍可继续，运行前先启动 ComfyUI）',
-    missingNodes: '本机 ComfyUI 缺 {{count}} 个节点：{{list}}——先装齐（如用 ComfyUI-Manager），否则运行必失败',
-    missingFiles:
+    missingNodes_one: '本机 ComfyUI 缺 {{count}} 个节点：{{list}}——先装齐（如用 ComfyUI-Manager），否则运行必失败',
+    missingNodes_other: '本机 ComfyUI 缺 {{count}} 个节点：{{list}}——先装齐（如用 ComfyUI-Manager），否则运行必失败',
+    missingFiles_one:
       '{{count}} 个输入引用了本机没有的文件/选项：{{list}}——在 ComfyUI 里改成本机存在的值后重新导出，或把该输入暴露成参数、生成时改填',
-    unknownComboShapes:
+    missingFiles_other:
+      '{{count}} 个输入引用了本机没有的文件/选项：{{list}}——在 ComfyUI 里改成本机存在的值后重新导出，或把该输入暴露成参数、生成时改填',
+    unknownComboShapes_one:
+      '{{count}} 个输入用了 Nomi 没见过的新格式（{{list}}）——ComfyUI 可能又升级了，这些字段暂时无法核对/烤下拉',
+    unknownComboShapes_other:
       '{{count}} 个输入用了 Nomi 没见过的新格式（{{list}}）——ComfyUI 可能又升级了，这些字段暂时无法核对/烤下拉',
     reportUnknownShape: '反馈给 Nomi',
   },
@@ -1100,7 +1123,8 @@ export const zhOnboardingProviders = {
     enabledButton: '已启用',
     recheck: '重新检测',
     gateNote: '缺件只提示、不拦你 · 装完点「重新检测」',
-    riskMissing: '还缺 {{count}} 项——模板照样进画布，但生成会卡在缺的那步。再点一次就启用。',
+    riskMissing_one: '还缺 {{count}} 项——模板照样进画布，但生成会卡在缺的那步。再点一次就启用。',
+    riskMissing_other: '还缺 {{count}} 项——模板照样进画布，但生成会卡在缺的那步。再点一次就启用。',
     riskOffline: 'ComfyUI 没连上，查不出缺什么——可以先启用，生成前记得把它起起来。',
   },
   comfyInstance: {
@@ -1113,11 +1137,14 @@ export const zhOnboardingProviders = {
     hint: '工作流按机器各管各的——每台装的模型不同，缺件也各报各的。画布上选模型时能看出是哪台。',
     remove: '移除这台',
     removeTitle: '移除这台 ComfyUI',
-    removeMessage:
+    removeMessage_one:
+      '将移除「{{name}}」以及它名下的 {{count}} 个工作流（那些工作流指向这台的地址，留着也用不了）。本机那台不受影响。',
+    removeMessage_other:
       '将移除「{{name}}」以及它名下的 {{count}} 个工作流（那些工作流指向这台的地址，留着也用不了）。本机那台不受影响。',
   },
   comfyTemplates: {
-    sectionTitle: '你的 ComfyUI 自带 {{count}} 个官方模板',
+    sectionTitle_one: '你的 ComfyUI 自带 {{count}} 个官方模板',
+    sectionTitle_other: '你的 ComfyUI 自带 {{count}} 个官方模板',
     loading: '正在读你 ComfyUI 里的模板…',
     refresh: '刷新',
     allGroups: '全部',
@@ -1134,7 +1161,8 @@ export const zhOnboardingProviders = {
     enableConfirm: '确认启用',
     tutorial: '官方教程',
     gateNote: '缺文件只提示、不拦你 · 装完点「刷新」',
-    riskMissing: '还缺 {{count}} 项——模板照样进画布，但生成会卡在缺的那步。再点一次就启用。',
+    riskMissing_one: '还缺 {{count}} 项——模板照样进画布，但生成会卡在缺的那步。再点一次就启用。',
+    riskMissing_other: '还缺 {{count}} 项——模板照样进画布，但生成会卡在缺的那步。再点一次就启用。',
     riskOffline: 'ComfyUI 没连上，查不出缺什么——可以先启用，生成前记得把它起起来。',
     showMore: '再看 {{rest}} 个',
     noMatch: '没有匹配的模板',
@@ -1296,7 +1324,8 @@ export const zhOnboardingProviders = {
     testRunningHint: '正在执行脚本并等待上游返回；停止会中断当前 HTTP 请求。',
     testCancelled: '试跑已停止，脚本草稿仍保留。',
     testMissingResult: '试跑已结束，但没有返回可读取的结果。请重试；如果仍失败，可查看请求脚本和上游接口日志。',
-    testOk: '试跑成功 · {{count}} 个产物 · {{seconds}} 秒',
+    testOk_one: '试跑成功 · {{count}} 个产物 · {{seconds}} 秒',
+    testOk_other: '试跑成功 · {{count}} 个产物 · {{seconds}} 秒',
     testTextOk: '试跑成功 · 已收到文本 · {{seconds}} 秒',
     testFailed: '试跑失败',
     footerTestSuccess: '测试成功，可以保存',
@@ -1338,7 +1367,8 @@ export const enOnboardingProviders = {
   apimartConnect: {
     pageTitle: 'Connect APIMart',
     hero: {
-      title: 'Connect one APIMart account — {{count}} models, ready to use',
+      title_one: 'Connect one APIMart account — 1 model, ready to use',
+      title_other: 'Connect one APIMart account — {{count}} models, ready to use',
       cost: '$5 makes about 470 images (public-price estimate)',
       connect: 'Connect',
       otherProviderPrompt: 'Another provider?',
@@ -1496,7 +1526,8 @@ export const enOnboardingProviders = {
     connectionSubtitle: 'Manage the connection, models, and call behavior.',
     addOtherModels: 'Add More',
     handoff: {
-      saved: '{{count}} models saved',
+      saved_one: '1 model saved',
+      saved_other: '{{count}} models saved',
       summary: '{{ready}} ready to use · {{pending}} still need setup',
       continue: 'Setup {{count}}',
     },
@@ -1546,10 +1577,12 @@ export const enOnboardingProviders = {
       inputSummaryTitle: 'Inputs and generation',
       requestSummaryTitle: 'Request method',
       inputText: 'Text prompt only',
-      inputKnown: '{{count}} generation mode(s) configured',
+      inputKnown_one: '1 generation mode configured',
+      inputKnown_other: '{{count}} generation modes configured',
       inputUnknown: 'Not configured',
       requestCustom: 'Uses a request script',
-      requestKnown: '{{count}} request route(s) connected',
+      requestKnown_one: '1 request route connected',
+      requestKnown_other: '{{count}} request routes connected',
       requestDefaultText: 'Uses the connection standard text API',
       requestUnknown: 'Not configured',
       openInput: 'Set inputs and generation for {{name}}',
@@ -1695,7 +1728,8 @@ export const enOnboardingProviders = {
       apimartHint: 'One key for preset text, image, video, and audio models',
       kieHint: 'One key for preset image and video models; also enables asset uploads',
       adaptedHintNoModels: '{{name}} has a preset endpoint and request behavior; models are added on demand after you connect',
-      adaptedHintWithCount: '{{name}} · {{count}} preset models, endpoint and request behavior ready',
+      adaptedHintWithCount_one: '{{name}} · 1 preset model, endpoint and request behavior ready',
+      adaptedHintWithCount_other: '{{name}} · {{count}} preset models, endpoint and request behavior ready',
       moreAdapted: 'More adapted platforms',
       moreAdaptedHint: 'Agnes AI, ModelScope, Volcengine Ark, and more',
       viewAll: 'View all',
@@ -1707,7 +1741,8 @@ export const enOnboardingProviders = {
       dataSources: 'Data sources',
       localAndMembership: 'Local runtimes and Dreamina membership',
       localAndMembershipHint: 'Connection methods that do not use a platform API key',
-      methodCount: '{{count}} types',
+      methodCount_one: '1 type',
+      methodCount_other: '{{count}} types',
       advanced: 'Advanced and connection settings',
       needsAttention: 'Needs attention',
       noResults: 'No matching connection or model',
@@ -1763,10 +1798,13 @@ export const enOnboardingProviders = {
       failed: 'Delete failed: {{message}}',
     },
     deleteModel: 'Delete model',
-    deleteModels: 'Delete {{count}} models',
+    deleteModels_one: 'Delete 1 model',
+    deleteModels_other: 'Delete {{count}} models',
     deleteSingleMessage: 'Delete “{{name}}”? This cannot be undone. You will need to fetch it again to use it later.',
-    deleteMultipleMessage:
-      'Delete the selected {{count}} models? This cannot be undone. You will need to fetch them again to use them later.',
+    deleteMultipleMessage_one:
+      'Delete 1 selected model? This cannot be undone. You will need to fetch it again to use it later.',
+    deleteMultipleMessage_other:
+      'Delete {{count}} selected models? This cannot be undone. You will need to fetch them again to use them later.',
     operationFailed: 'Operation failed',
     loading: 'Loading…',
     bridgeMissingTitle: 'Cannot reach the Nomi backend yet',
@@ -1784,7 +1822,8 @@ export const enOnboardingProviders = {
     importFailedTitle: 'Import failed — nothing on this machine was changed',
     importDoneTitle: 'Import complete',
     importDoneBody: 'Added {{vendors}} providers, {{models}} models and {{mappings}} mappings.',
-    importConflictTitle: '{{count}} entries have the same name but different contents',
+    importConflictTitle_one: '1 entry has the same name but different contents',
+    importConflictTitle_other: '{{count}} entries have the same name but different contents',
     importConflictKept: 'These are kept as they are on this machine; the versions in the package are not written:',
     importConflictReplaceToggle: 'Use the package\'s versions instead, just this once',
     importConflictConfirm: 'Do that',
@@ -1807,7 +1846,8 @@ export const enOnboardingProviders = {
   keyOnly: {
     title: 'Connect {{name}}',
     subtitle: 'Adapted platform · Only an API key is required',
-    catalogManaged: '{{count}} preset models — Nomi maintains the endpoint and request behavior',
+    catalogManaged_one: '1 preset model — Nomi maintains the endpoint and request behavior',
+    catalogManaged_other: '{{count}} preset models — Nomi maintains the endpoint and request behavior',
     catalogManagedNoModels: 'The endpoint and request behavior are preset; models for this platform are added on demand after you connect',
     showAllModels: 'Show all',
     keyLabel: '{{name}} API Key',
@@ -1818,7 +1858,8 @@ export const enOnboardingProviders = {
     savedTitle: '{{name}} key saved securely',
     savedHint: 'Your key is encrypted locally. Models with a request format can be selected on the canvas now.',
     publishedTitle: '{{name}} connected — preset models ready',
-    publishedHint: 'Your key is encrypted locally. All {{count}} preset models are already selectable on the canvas and in the agent model list.',
+    publishedHint_one: 'Your key is encrypted locally. 1 preset model is already selectable on the canvas and in the agent model list.',
+    publishedHint_other: 'Your key is encrypted locally. All {{count}} preset models are already selectable on the canvas and in the agent model list.',
     replaceKey: 'Replace key',
     unavailable: 'The Nomi backend is unavailable. Restart the app and try again.',
     saveFailed: 'Could not save: {{message}}',
@@ -2029,8 +2070,10 @@ export const enOnboardingProviders = {
     // Connection status box (segment 4): the data is kept in memory by the main process and resets when Nomi restarts.
     box: {
       usingTitle: '{{client}} is using Nomi',
-      usingJust: 'Just called “{{tool}}” · {{count}} tool calls this session',
-      usingRunning: 'Calling “{{tool}}” · {{count}} tool calls this session',
+      usingJust_one: 'Just called “{{tool}}” · 1 tool call this session',
+      usingJust_other: 'Just called “{{tool}}” · {{count}} tool calls this session',
+      usingRunning_one: 'Calling “{{tool}}” · 1 tool call this session',
+      usingRunning_other: 'Calling “{{tool}}” · {{count}} tool calls this session',
       recentTitle: '{{client}} is connected',
       recentBody: 'Last used: {{when}}',
       justNow: 'just now',
@@ -2039,9 +2082,11 @@ export const enOnboardingProviders = {
       noneTitle: '{{client}} is not connected yet',
       test: 'Test connection',
       testing: 'Testing…',
-      testOk: 'Tested just now: it connects, {{count}} tools available.',
+      testOk_one: 'Tested just now: it connects, 1 tool available.',
+      testOk_other: 'Tested just now: it connects, {{count}} tools available.',
       testOkNoCount: 'Tested just now: it connects.',
-      verifiedBody: 'The setup works: {{count}} tools available, waiting for the assistant to connect.',
+      verifiedBody_one: 'The setup works: 1 tool available, waiting for the assistant to connect.',
+      verifiedBody_other: 'The setup works: {{count}} tools available, waiting for the assistant to connect.',
       rewrite: 'Rewrite',
       revokeAsk: 'Remove Nomi from {{client}}?',
       revokeCancel: 'Cancel',
@@ -2147,7 +2192,8 @@ export const enOnboardingProviders = {
     cardName: 'Local models',
     subtitle: 'Connect Ollama / LM Studio / LocalAI on your machine — your data stays on this machine',
     status: {
-      connected: '{{count}} model(s) connected',
+      connected_one: '1 model connected',
+      connected_other: '{{count}} models connected',
       detecting: 'Detecting…',
       detected: 'Local service detected',
       notDetected: 'Not detected',
@@ -2171,7 +2217,8 @@ export const enOnboardingProviders = {
     newKeyPlaceholder: 'Paste a new API key (sk-…)',
     notSet: '(Not set)',
     deleteEntire: 'Delete provider',
-    deleteEntireHint: 'Also removes {{count}} models',
+    deleteEntireHint_one: 'Also removes 1 model',
+    deleteEntireHint_other: 'Also removes {{count}} models',
     connectionSection: 'Connection',
     modelsSection: 'Models',
     addressLabel: 'Address',
@@ -2235,7 +2282,8 @@ export const enOnboardingProviders = {
     add: 'Add',
     saveModelsDisclosure:
       'After you confirm, Nomi checks each model’s request format in the background. No request is sent with this key and no generation request is sent. Models whose request format is ready appear in canvas model lists right away.',
-    addModels: 'Add {{count}} models',
+    addModels_one: 'Add 1 model',
+    addModels_other: 'Add {{count}} models',
   },
   adapterVerification: {
     title: {
@@ -2417,12 +2465,18 @@ export const enOnboardingProviders = {
     analyzing: 'Analyzing…',
     reconcileOffline:
       'ComfyUI is offline — skipped missing-node/model checks (you can still import; start ComfyUI before running)',
-    missingNodes:
-      'Your ComfyUI is missing {{count}} node type(s): {{list}} — install them first (e.g. via ComfyUI-Manager), or every run will fail',
-    missingFiles:
-      '{{count}} input(s) reference files/options not on this machine: {{list}} — switch to values that exist in your ComfyUI and re-export, or expose the input as a parameter and set it at generation time',
-    unknownComboShapes:
-      '{{count}} input(s) use a format Nomi has not seen before: {{list}} — ComfyUI may have upgraded again; these fields cannot be checked or turned into a dropdown yet',
+    missingNodes_one:
+      'Your ComfyUI is missing 1 node type: {{list}} — install it first (e.g. via ComfyUI-Manager), or every run will fail',
+    missingNodes_other:
+      'Your ComfyUI is missing {{count}} node types: {{list}} — install them first (e.g. via ComfyUI-Manager), or every run will fail',
+    missingFiles_one:
+      '1 input references files/options not on this machine: {{list}} — switch to a value that exists in your ComfyUI and re-export, or expose the input as a parameter and set it at generation time',
+    missingFiles_other:
+      '{{count}} inputs reference files/options not on this machine: {{list}} — switch to values that exist in your ComfyUI and re-export, or expose the input as a parameter and set it at generation time',
+    unknownComboShapes_one:
+      '1 input uses a format Nomi has not seen before: {{list}} — ComfyUI may have upgraded again; this field cannot be checked or turned into a dropdown yet',
+    unknownComboShapes_other:
+      '{{count}} inputs use a format Nomi has not seen before: {{list}} — ComfyUI may have upgraded again; these fields cannot be checked or turned into a dropdown yet',
     reportUnknownShape: 'Report Issue',
   },
   comfyPreset: {
@@ -2449,8 +2503,10 @@ export const enOnboardingProviders = {
     enabledButton: 'Enabled',
     recheck: 'Recheck',
     gateNote: 'Missing files are flagged, not blocked · install them, then Recheck',
-    riskMissing:
-      '{{count}} item(s) still missing — the template is added anyway, but generation will stall there. Click again to enable.',
+    riskMissing_one:
+      '1 item still missing — the template is added anyway, but generation will stall there. Click again to enable.',
+    riskMissing_other:
+      '{{count}} items still missing — the template is added anyway, but generation will stall there. Click again to enable.',
     riskOffline:
       'ComfyUI is offline, so nothing can be checked — enable it now if you like, just start ComfyUI before generating.',
   },
@@ -2464,11 +2520,14 @@ export const enOnboardingProviders = {
     hint: 'Workflows belong to each machine — different models installed, separate missing-file checks. You can tell which machine a model runs on from the canvas.',
     remove: 'Remove Machine',
     removeTitle: 'Remove this ComfyUI',
-    removeMessage:
-      'This removes "{{name}}" and its {{count}} workflow(s) (they point at this machine’s address and would not work anyway). Your local one is unaffected.',
+    removeMessage_one:
+      'This removes "{{name}}" and its 1 workflow (it points at this machine’s address and would not work anyway). Your local one is unaffected.',
+    removeMessage_other:
+      'This removes "{{name}}" and its {{count}} workflows (they point at this machine’s address and would not work anyway). Your local one is unaffected.',
   },
   comfyTemplates: {
-    sectionTitle: 'Your ComfyUI ships with {{count}} official templates',
+    sectionTitle_one: 'Your ComfyUI ships with 1 official template',
+    sectionTitle_other: 'Your ComfyUI ships with {{count}} official templates',
     loading: 'Reading templates from your ComfyUI…',
     refresh: 'Refresh',
     allGroups: 'All',
@@ -2485,8 +2544,10 @@ export const enOnboardingProviders = {
     enableConfirm: 'Confirm add',
     tutorial: 'Official tutorial',
     gateNote: 'Missing files are flagged, not blocked · install them, then Refresh',
-    riskMissing:
-      '{{count}} item(s) still missing — the template is added anyway, but generation will stall there. Click again to add.',
+    riskMissing_one:
+      '1 item still missing — the template is added anyway, but generation will stall there. Click again to add.',
+    riskMissing_other:
+      '{{count}} items still missing — the template is added anyway, but generation will stall there. Click again to add.',
     riskOffline:
       'ComfyUI is offline, so nothing can be checked — add it now if you like, just start ComfyUI before generating.',
     showMore: 'Show {{rest}} more',
@@ -2656,7 +2717,8 @@ export const enOnboardingProviders = {
     testRunningHint: 'Running the script and waiting for the upstream response; stop interrupts the current HTTP request.',
     testCancelled: 'Test run stopped. Your script draft is still here.',
     testMissingResult: 'The test ended without a readable result. Retry it; if it still fails, inspect the call script and upstream logs.',
-    testOk: 'Test succeeded · {{count}} asset(s) · {{seconds}}s',
+    testOk_one: 'Test succeeded · 1 asset · {{seconds}}s',
+    testOk_other: 'Test succeeded · {{count}} assets · {{seconds}}s',
     testTextOk: 'Test succeeded · text received · {{seconds}}s',
     testFailed: 'Test failed',
     footerTestSuccess: 'Test passed; ready to save',

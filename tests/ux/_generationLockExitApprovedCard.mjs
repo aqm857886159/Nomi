@@ -9,7 +9,7 @@ import { readProject } from './agent-runtime-walk-support.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { canvasFitView, closeRailDrawer, collapseAgentPanel, switchGenerationView, switchWorkspace } from './_shell.mjs'
 import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 export async function expectCssColor(locator, property, value) {
   const colors = await locator.evaluate((element, { property, value }) => {
@@ -127,7 +127,7 @@ export async function approvedUnknownResultCardJourney(input) {
     // board:UnknownResultCard/notice.skipped
     // 「生成整组」的真入口：组里一张上一次还没结束（主进程还开着，不上卡、确认后算「跳过」），一张刚失败的（默认勾上）；确认后报「跳过了 1 张」。
     // 一组全是上一次还没结束的，「生成整组」置灰、悬停说原因，到不了这句（修前 / 修后对照图另交）。
-    const noticeText = t('generationCommon.batchPlan.openRunsSkipped').replace('{{count}}', '1')
+    const noticeText = uiTextWith(locale, 'generationCommon.batchPlan.openRunsSkipped', { count: 1 })
     const noticeStartedAt = Date.now()
     assert.equal(await page.evaluate(ids => window.__nomiRunGroupGenerate(ids), [unknown.id, waiting.id]), 'started')
     // 同一家、同一个模型、同一个价已经批过一次的，这一批不再弹卡（11-13 拍板）；弹了就照常确认。

@@ -210,7 +210,8 @@ export const zhAgentPanelV4 = {
   toolGroupAllFailed: '全部失败',
   toolGroupSomeFailed: '{{count}} 次失败',
   toolGroupAllDone: '全部完成',
-  processAttempts: '尝试了 {{count}} 次',
+  processAttempts_one: '尝试了 {{count}} 次',
+  processAttempts_other: '尝试了 {{count}} 次',
   /** 回合**进行中**的过程行摘要：这一步正在第几次试（2026-09-21 用户拍板②：回合中要把重试说出来）。 */
   processAttempt: '第 {{count}} 次尝试',
   /** 展开过程行才看见的那句灰字。说的是「参数不合适」，不是「出错了」——它还在自己修。 */
@@ -341,7 +342,8 @@ export const zhAgentPanelV4 = {
   askSend: '发送',
   // 熔断转提问：同一个字段连着 {{count}} 次没过，就别再撞了，交给用户定。
   // 数由生产者给、话由这里说——生产者传成句的字符串就等于绕开了 i18n。
-  questionRetryExhausted: '试了 {{count}} 次都没通过，交给你定。',
+  questionRetryExhausted_one: '试了 {{count}} 次都没通过，交给你定。',
+  questionRetryExhausted_other: '试了 {{count}} 次都没通过，交给你定。',
   // 答完那一行收据的头两个字。协议上那次是 deny（lane 只有准/不准），
   // 但用户没有拒绝任何东西，他回答了一个问题。
   questionAnswered: '已回答',
@@ -883,7 +885,8 @@ export const enAgentPanelV4 = {
   toolGroupAllFailed: 'all failed',
   toolGroupSomeFailed: '{{count}} failed',
   toolGroupAllDone: 'all done',
-  processAttempts: 'Tried {{count}} times',
+  processAttempts_one: 'Tried 1 time',
+  processAttempts_other: 'Tried {{count}} times',
   processAttempt: 'Attempt {{count}}',
   processRetryingDetail: 'Those arguments did not fit — trying again',
   errorTaskFailed: 'This production task did not finish.',
@@ -999,7 +1002,8 @@ export const enAgentPanelV4 = {
   askSkip: 'Skip',
   askContinue: 'Continue',
   askSend: 'Send',
-  questionRetryExhausted: '{{count}} tries and none went through — your call.',
+  questionRetryExhausted_one: '1 try failed — your call.',
+  questionRetryExhausted_other: '{{count}} tries and none went through — your call.',
   questionAnswered: 'Answered',
   credentialSummary: 'Enter it in Nomi\u2019s own window; the model never sees it.',
   credentialTitle: 'This model has no API key yet',
