@@ -1,0 +1,35 @@
+{
+  "slug": "seedance-2-0",
+  "clips": [
+    {
+      "id": "bili-bv1kmkx6ce6e-9",
+      "workUrl": "https://www.bilibili.com/video/BV1KmKX6CE6e",
+      "start": 9,
+      "end": 17,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 829138,
+      "sha256": "a849035f62643b1792dee5a193ec8dffa39c23e5fcb010e8f9eaec6d81716672",
+      "posterSha256": "5e6f41345bfa64c8a133629b232f63fd574853a623578a60e5d65e5c3f38a9bf",
+      "previewBytes": 186574,
+      "previewSha256": "1e32affa72934a02127a247e7d85db92165f723e693d14b2087770845bd590ce",
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
+    }
+  ]
+}

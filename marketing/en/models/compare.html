@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -76,10 +76,11 @@ img, video { max-width: 100%; display: block; }
 
 h1, h2, .wordmark { font-family: var(--font-serif); font-weight: 700; }
 .eyebrow { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--ink-3); text-transform: uppercase; }
-.display { margin: 14px 0 0; letter-spacing: -0.01em; text-wrap: balance; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.display { margin: 14px 0 0; letter-spacing: -0.01em; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.title-line { display: block; }
 .display em { font-style: normal; color: var(--accent); }
 .lede { margin: 22px 0 0; font-size: 19px; line-height: 1.7; color: var(--ink-2); max-width: 40em; }
-h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; text-wrap: balance; }
+h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .body { margin: 16px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.75; max-width: 34em; }
 
 .button {
@@ -332,9 +333,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 /* 模型详情页 v2（方案 A「作品在前」）：与顶栏同宽 1280px，88px 节律 */
 .mp-shell { width: 100%; max-width: 1280px; margin: 0 auto; padding: 8px 32px 0; display: flex; flex-direction: column; gap: 88px; }
 .mp-anchor-alias { position: relative; display: block; height: 0; overflow: hidden; scroll-margin-top: 72px; }
-.mp-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+.mp-top { display: flex; flex-direction: column; gap: 36px; min-width: 0; }
+.mp-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px 48px; align-items: center; }
+.mp-hero.is-band { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: end; }
 .mp-hero.is-text-only { grid-template-columns: minmax(0, 760px); }
-.mp-hero-left { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.mp-hero.is-single .mp-hero-copy { grid-column: 1; grid-row: 1; align-self: end; }
+.mp-hero.is-single .mp-hero-aside { grid-column: 1; grid-row: 2; align-self: start; }
+.mp-hero.is-single .mp-works { grid-column: 2; grid-row: 1 / span 2; }
+.mp-hero-copy, .mp-hero-aside { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .mp-hero-topmeta { display: flex; flex-direction: column; gap: 6px; }
 .mp-hero-topmeta .crumbs ol { margin: 0; }
 .mp-maker-line { margin: 0; font-size: 14px; color: var(--ink-3); line-height: 1.5; }
@@ -352,9 +358,6 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .mp-pill.is-quiet:hover { border-color: var(--accent); color: var(--ink); }
 .mp-hero-note { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.55; }
 
-.mp-herofig { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.mp-herocap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-
 .mp-toc { position: sticky; top: 0; z-index: 12; background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); margin: -48px 0; display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 15px; scrollbar-width: none; }
 .mp-toc::-webkit-scrollbar { display: none; }
 .mp-toc a { flex: 0 0 auto; padding: 6px 14px; border-radius: 999px; text-decoration: none; color: var(--ink-2); background: transparent; line-height: 1.35; transition: background .15s ease, color .15s ease; }
@@ -369,25 +372,37 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .mp-sec-more:hover { color: var(--accent); }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
-/* 作品墙：视频 16:9 三列；X 官方嵌入三列顶对齐；凑不满一行留空不补占位 */
-.mp-wall-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 24px; }
-.mp-wall-grid.mp-wall-x { align-items: start; }
-.mp-work-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.mp-player-box { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #1b1b1e; border: 1px solid var(--line); }
-.mp-player-box.is-hero { border-radius: 16px; }
-.mp-player-box iframe, .mp-player-box video, .mp-player-box img { width: 100%; height: 100%; border: 0; display: block; object-fit: cover; }
-.mp-player-box lite-youtube { max-width: none; width: 100%; height: 100%; }
-.mp-yt-badge { position: absolute; left: 12px; top: 12px; z-index: 2; pointer-events: none; font: 500 12px var(--font-ui); color: var(--ink); background: rgba(11, 11, 12, 0.74); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 10px; line-height: 1.3; }
-.mp-yt-badge.is-hero { left: 16px; top: 16px; font-size: 13px; padding: 4px 12px; }
-.mp-player-box lite-youtube.lyt-activated ~ .mp-yt-badge { display: none; }
-.mp-work-title { margin: 0; font-weight: 600; font-size: 16px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
-.mp-work-meta { margin: 0; font-size: 14px; color: var(--ink-2); line-height: 1.5; overflow-wrap: anywhere; }
-.mp-work-meta a { color: var(--ink-2); }
-.mp-work-meta a:hover { color: var(--accent); }
-.mp-x-embed { width: 100%; max-width: 550px; min-width: 0; }
-.mp-x-embed blockquote.twitter-tweet { margin: 0; padding: 18px 20px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); color: #d8d3c9; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
-.mp-x-embed blockquote.twitter-tweet p { margin: 0 0 10px; color: var(--ink); }
-.mp-x-embed blockquote.twitter-tweet a { color: var(--accent); }
+/* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
+.mp-works { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mp-works > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mp-wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.mp-clip { position: relative; display: block; min-width: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #1b1b1e; cursor: pointer; aspect-ratio: 16 / 9; grid-column: span 2; color: inherit; }
+.mp-clip.is-span-3 { grid-column: span 3; }
+.mp-clip.is-span-2 { grid-column: span 2; }
+.mp-works.is-single .mp-clip { border-radius: 16px; width: 100%; }
+.mp-clip:hover { border-color: var(--line-strong); }
+.mp-clip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mp-clip video { width: 100%; height: 100%; display: block; object-fit: cover; pointer-events: none; }
+.mp-clip-chip { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.3 var(--font-ui); color: var(--ink); background: rgba(11, 11, 12, 0.74); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 10px; }
+.mp-works-foot { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+
+/* 点开：页面内原生 dialog；片子宽不超过源宽 1.25 倍（--mp-clip-w 由脚本按源宽算） */
+body.mp-lock { overflow: hidden; }
+.mp-clip-dialog { position: fixed; padding: 0; margin: auto; width: min(calc(var(--mp-clip-w, 960px) + 300px), calc(100vw - 64px)); max-width: none; max-height: calc(100vh - 64px); border: 1px solid var(--line); border-radius: 16px; background: var(--ground); color: var(--ink); overflow: hidden; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6); }
+.mp-clip-dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.mp-clip-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.mp-clip-stage { display: flex; align-items: center; justify-content: center; min-width: 0; background: #1b1b1e; }
+.mp-clip-stage video { width: 100%; aspect-ratio: var(--mp-clip-ratio, 16 / 9); object-fit: contain; display: block; }
+.mp-clip-info { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 76px 22px 22px; border-left: 1px solid var(--line); }
+.mp-clip-close { position: absolute; right: 14px; top: 14px; }
+.mp-clip-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); cursor: pointer; }
+.mp-clip-btn:hover { border-color: var(--accent); }
+.mp-clip-author { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
+.mp-clip-meta { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.mp-clip-range { margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.mp-clip-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.mp-clip-nav { margin-top: auto; display: flex; align-items: center; gap: 8px; }
+.mp-clip-count { margin-left: 6px; font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* 分数和价钱：双尺寸 SVG + 收起的对比表 */
 .mp-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 24px; }
@@ -477,19 +492,27 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .mp-phonebar .mp-phone-gh { flex: 0 0 auto; text-align: center; border: 1px solid var(--line-strong); color: var(--ink); font-size: 14px; font-weight: 500; padding: 10px 16px; border-radius: 999px; text-decoration: none; }
 
 @media (max-width: 960px) {
-  .mp-hero { grid-template-columns: 1fr; gap: 32px; }
-  .mp-wall-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mp-hero, .mp-hero.is-band { grid-template-columns: 1fr; gap: 28px; align-items: start; }
+  .mp-hero.is-single .mp-hero-copy, .mp-hero.is-single .mp-hero-aside, .mp-hero.is-single .mp-works { grid-column: 1; grid-row: auto; }
   .mp-caution-col { padding-top: 0; }
 }
 @media (max-width: 640px) {
   .mp-shell { gap: 56px; }
-  .mp-herofig { order: -1; }
+  .mp-hero.is-single .mp-works { order: -1; }
+  .mp-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .mp-clip, .mp-clip.is-span-2, .mp-clip.is-span-3 { grid-column: auto; }
+  .mp-clip:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .mp-clip-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; border: 0; }
+  .mp-clip-dialog[open] { display: flex; flex-direction: column; }
+  .mp-clip-stage { order: 1; }
+  .mp-clip-info { position: static; order: 2; border-left: 0; padding: 18px 20px 20px; flex: 1; }
+  .mp-clip-close { position: absolute; right: 12px; top: 12px; z-index: 2; }
+  .mp-clip-close .mp-clip-btn { background: rgba(11, 11, 12, 0.72); }
   .mp-h1 { font-size: 44px; }
   .mp-lede { font-size: 18px; }
   .mp-stats { gap: 18px 24px; }
   .mp-stat-val { font-size: 22px; }
   .mp-toc { margin: -28px 0; }
-  .mp-wall-grid { grid-template-columns: 1fr; gap: 24px; }
   .mp-sec-head h2 { font-size: 28px; }
   .mp-chart-card { padding: 18px 16px 14px; }
   .c-wide { display: none; }
@@ -592,9 +615,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <table class="compare-matrix">
         <thead><tr><th scope="col">Model</th><th scope="col">Max duration</th><th scope="col">Max resolution</th><th scope="col">Nomi ref slots</th><th scope="col">Native audio</th><th scope="col">Public benchmark snapshot</th><th scope="col">Best for &amp; honest tradeoffs</th><th scope="col">Connect via</th></tr></thead>
         <tbody><tr><th scope="row"><a href="/en/models/happywan">HappyWan</a><span class="compare-tier">45 s single take / 70 refs</span></th><td>2–45 s</td><td>1080p</td><td>Reference images 50 · Reference videos 10 · Reference audio 10</td><td>Yes</td><td>Higgsfield Video Arena #1 (1,201.7 Elo, 68.04% win rate); Not listed on AA-Video-T2V v2.1 / AA-Video-I2V v2.1 (checked 2026-12-12)</td><td>Best for 30–45 s multi-beat stories and 70-asset IP worlds; needs beat timestamps to avoid jump cuts, caps at 1080P (no native 4K)</td><td>APIMart</td></tr>
-<tr><th scope="row"><a href="/en/models/wan-3-0">Wan 3.0</a><span class="compare-tier">Flagship 30 s audio-video</span></th><td>2–30 s</td><td>1080p</td><td>Reference images 10 · Reference videos 5 · Reference audio 5</td><td>Yes</td><td>AA-Video-T2V v2.1 #3 (1,170 ± 11 Elo); AA-Video-Editing v1.2 #1 (1,217 ± 9 Elo); AA-Video-I2V v2.1 #17 (1,110 ± 12 Elo) (checked 2026-12-12)</td><td>Top-ranked 30 s audio-video with 20 omni refs; caps at 1080p / 30fps (no native 4K) and standard 1080p renders slower than Prime</td><td>Kie.ai · APIMart · Runway Dev</td></tr>
-<tr><th scope="row"><a href="/en/models/minimax-h3">MiniMax H3</a><span class="compare-tier">2K redraw / crisp text</span></th><td>4–15 s</td><td>2K</td><td>Reference images 9 · Reference videos 3 · Reference audio 3</td><td>Yes</td><td>AA-Video-T2V v2.1 #5 (1,162 ± 11 Elo); AA-Video-I2V v2.1 #8 (1,135 ± 12 Elo); AA-Video-Editing v1.2 #6 (1,149 ± 9 Elo) (checked 2026-12-12)</td><td>Sharp in-frame signage and 2K In-Context Regeneration; 15 s cap and native audio runs via APIMart in Nomi</td><td>Kie.ai · APIMart · MiniMax · Runway Dev</td></tr>
-<tr><th scope="row"><a href="/en/models/seedance-2-5">Seedance 2.5</a><span class="compare-tier">Flagship 4K / 50 omni refs</span></th><td>4–30 s</td><td>4K</td><td>Reference images 30 · Reference videos 10 · Reference audio 10</td><td>Yes</td><td>AA-Video-I2V v2.1 #3 (1,156 ± 13 Elo); AA-Video-T2V v2.1 #7 (1,150 ± 11 Elo); AA-Video-Editing v1.2 #3 (1,169 ± 10 Elo) (checked 2026-12-12)</td><td>50-asset reference pool, native 4K, and 480p sample pre-vis; first/last frame and omni-ref cannot be combined</td><td>Kie.ai · APIMart · Volcano Engine Ark · fal.ai · Runway Dev</td></tr>
+<tr><th scope="row"><a href="/en/models/wan-3-0">Wan 3.0</a><span class="compare-tier">Flagship 30 s audio-video</span></th><td>2–30 s</td><td>1080p</td><td>Reference images 10 · Reference videos 5 · Reference audio 5</td><td>Yes</td><td>AA-Video-T2V v2.1 #3 (1,170 ± 11 Elo); AA-Video-Editing v1.2 #1 (1,217 ± 9 Elo); AA-Video-I2V v2.1 #17 (1,110 ± 12 Elo) (checked 2026-12-12)</td><td>Top-ranked 30 s audio-video with 20 omni refs; caps at 1080p / 30fps (no native 4K) and standard 1080p renders slower than Prime</td><td>Kie.ai · APIMart · Runway Dev</td></tr>
+<tr><th scope="row"><a href="/en/models/minimax-h3">MiniMax H3</a><span class="compare-tier">2K redraw / crisp text</span></th><td>4–15 s</td><td>2K</td><td>Reference images 9 · Reference videos 3 · Reference audio 3</td><td>Yes</td><td>AA-Video-T2V v2.1 #5 (1,162 ± 11 Elo); AA-Video-I2V v2.1 #8 (1,135 ± 12 Elo); AA-Video-Editing v1.2 #6 (1,149 ± 9 Elo) (checked 2026-12-12)</td><td>Sharp in-frame signage and 2K In-Context Regeneration; 15 s cap and native audio runs via APIMart in Nomi</td><td>Kie.ai · APIMart · MiniMax · Runway Dev</td></tr>
+<tr><th scope="row"><a href="/en/models/seedance-2-5">Seedance 2.5</a><span class="compare-tier">Flagship 4K / 50 omni refs</span></th><td>4–30 s</td><td>4K</td><td>Reference images 30 · Reference videos 10 · Reference audio 10</td><td>Yes</td><td>AA-Video-I2V v2.1 #3 (1,156 ± 13 Elo); AA-Video-T2V v2.1 #7 (1,150 ± 11 Elo); AA-Video-Editing v1.2 #3 (1,169 ± 10 Elo) (checked 2026-12-12)</td><td>50-asset reference pool, native 4K, and 480p sample pre-vis; first/last frame and omni-ref cannot be combined</td><td>Kie.ai · APIMart · Volcano Engine Ark · fal.ai · Runway Dev</td></tr>
 <tr><th scope="row"><a href="/en/models/magi-2">MAGI-2</a><span class="compare-tier">1080p continuous cinema</span></th><td>4–30 s</td><td>1080p</td><td>Reference images 10 · Reference videos 5 · Reference audio 5</td><td>Yes</td><td>AA-Video-I2V v2.1 #2 (1,158 ± 13 Elo); AA-Video-T2V v2.1 #12 (1,147 ± 12 Elo); Higgsfield Video Arena #4 (1,036 Elo, 50.18% win rate) (checked 2026-12-12)</td><td>Strong 4–30 s 1080p single-take and I2V motion; APIMart channel does not expose edit/extend yet (no 21:9 in I2V)</td><td>APIMart</td></tr>
 <tr><th scope="row"><a href="/en/models/kling-3-0">Kling 3.0</a><span class="compare-tier">Multi-cut / native 4K anchor</span></th><td>3–15 s</td><td>4K</td><td>Reference images 2</td><td>Yes</td><td>AA-Video-T2V v2.1 #30 (1,000 Elo anchor); AA-Video-I2V v2.1 #31 (1,000 Elo anchor) (checked 2026-12-12)</td><td>Up to 6 scripted cuts, native 4K, and multilingual dialogue sync; 15 s ceiling and 2 image_ref slots in Nomi</td><td>Kie.ai · APIMart · RunningHub</td></tr>
 <tr><th scope="row"><a href="/en/models/veo-3-1">Veo 3.1</a><span class="compare-tier">Ingredients portrait realism</span></th><td>8 s</td><td>4K</td><td>Reference images 3</td><td>Yes</td><td>AA-Video-T2V v2.1 #33 (963 ± 12 Elo); AA-Video-I2V v2.1 #34 (950 ± 13 Elo) (checked 2026-12-12)</td><td>Natural skin lighting, 3-image Ingredients consistency, and native 9:16; 8 s single-clip ceiling and one-action rule</td><td>APIMart · RunningHub</td></tr></tbody>
@@ -613,8 +636,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
         <tbody><tr><th scope="row"><a href="/en/models/gpt-image-2-6-sunburst">GPT Image 2.6 Sunburst</a><span class="compare-tier">Flagship precision &amp; type</span></th><td>4K</td><td>16</td><td>15 ratios + auto; 6 quality tiers (up to max) and alpha background</td><td>AA-Image-T2I v2.1 #1 (1,266 ± 13 Elo); AA-Image-Editing v2.1 #2 (1,211 ± 13 Elo); Higgsfield Image Arena #5 (980.6 Elo, 49.80% win rate) (checked 2026-12-12)</td><td>Top T2I fidelity, packaging text, and 16-ref edits; max quality is slower and higher-cost per image than Nano Banana</td><td>APIMart</td></tr>
 <tr><th scope="row"><a href="/en/models/gpt-image-2-6-flare">GPT Image 2.6 Flare</a><span class="compare-tier">Fast iteration &amp; drafts</span></th><td>4K</td><td>16</td><td>Shared 2.6 ratios + transparent background; speed-first daily tier</td><td>AA-Image-T2I v2.1 #2 (1,228 ± 11 Elo); AA-Image-Editing v2.1 #3 (1,207 ± 12 Elo); Higgsfield Image Arena #6 (974.9 Elo, 47.99% win rate) (checked 2026-12-12)</td><td>Much faster draft loop while keeping top-3 Elo; switch to Sunburst for dense multi-line typography finals</td><td>APIMart</td></tr>
 <tr><th scope="row"><a href="/en/models/nano-banana-3">Nano Banana 3</a><span class="compare-tier">8K upscale / exact brand HEX</span></th><td>8K</td><td>14</td><td>1K–8K output, ultra-wide 1:4 / 8:1 banners, prompt-driven alpha</td><td>AA-Image-T2I v2.1 #5 (1,212 ± 14 Elo); AA-Image-Editing v2.1 #5 (1,189 ± 14 Elo); Higgsfield Image Arena #2 (1,050.6 Elo, 57.22% win rate) (checked 2026-12-12)</td><td>Cost-efficient top-5 T2I with 8K upscale and 14 refs; Nomi exposes raster ratio/res only (avoid "checkerboard" in alpha prompts)</td><td>APIMart</td></tr>
-<tr><th scope="row"><a href="/en/models/nano-banana-2">Nano Banana 2</a><span class="compare-tier">Multi-vendor fast / 71 sizes</span></th><td>4K</td><td>14</td><td>71 aspect ratios &amp; pixel presets, 14 refs, 4 Nomi vendors</td><td>AA-Image-T2I v2.1 #16 (1,145 ± 10 Elo); AA-Image-Editing v2.1 #21 (1,127 ± 11 Elo) (checked 2026-12-12)</td><td>Reliable 4-vendor availability and 71 sizes for daily production; caps at 4K without Nano Banana 3’s 8K upscale</td><td>Kie.ai · APIMart · fal.ai · Runway Dev</td></tr>
-<tr><th scope="row"><a href="/en/models/seedream-5-0-pro">Seedream 5.0 Pro</a><span class="compare-tier">Layer split / editorial craft</span></th><td>2K</td><td>10</td><td>Text-to-image, editing, and layer separation up to 2K across 5 vendors</td><td>AA-Image-T2I v2.1 #25 (1,102 ± 10 Elo); AA-Image-Editing v2.1 #17 (1,136 ± 12 Elo); Higgsfield Image Arena #3 (1,013 Elo, 53.36% win rate) (checked 2026-12-12)</td><td>Wide 5-vendor support with layer separation; maxes at 2K so print finals need upscaling or Nano Banana 3</td><td>Kie.ai · APIMart · Volcano Engine Ark · fal.ai · Runway Dev</td></tr>
+<tr><th scope="row"><a href="/en/models/nano-banana-2">Nano Banana 2</a><span class="compare-tier">Multi-vendor fast / 71 sizes</span></th><td>4K</td><td>14</td><td>71 aspect ratios &amp; pixel presets, 14 refs, 4 Nomi vendors</td><td>AA-Image-T2I v2.1 #16 (1,145 ± 10 Elo); AA-Image-Editing v2.1 #21 (1,127 ± 11 Elo) (checked 2026-12-12)</td><td>Reliable 4-vendor availability and 71 sizes for daily production; caps at 4K without Nano Banana 3’s 8K upscale</td><td>Kie.ai · APIMart · fal.ai · Runway Dev</td></tr>
+<tr><th scope="row"><a href="/en/models/seedream-5-0-pro">Seedream 5.0 Pro</a><span class="compare-tier">Layer split / editorial craft</span></th><td>2K</td><td>10</td><td>Text-to-image, editing, and layer separation up to 2K across 5 vendors</td><td>AA-Image-T2I v2.1 #25 (1,102 ± 10 Elo); AA-Image-Editing v2.1 #17 (1,136 ± 12 Elo); Higgsfield Image Arena #3 (1,013 Elo, 53.36% win rate) (checked 2026-12-12)</td><td>Wide 5-vendor support with layer separation; maxes at 2K so print finals need upscaling or Nano Banana 3</td><td>Kie.ai · APIMart · Volcano Engine Ark · fal.ai · Runway Dev</td></tr>
 <tr><th scope="row"><a href="/en/models/flux-2-pro">FLUX.2 Pro</a><span class="compare-tier">Photoreal cinema stills</span></th><td>2K</td><td>8</td><td>1K / 2K photographic lighting and 8-image consistency</td><td>AA-Image-T2I v2.1 #55 (1,002 ± 10 Elo); AA-Image-Editing v2.1 #54 (1,008 ± 14 Elo) (checked 2026-12-12)</td><td>Natural skin and camera realism for storyboard keyframes; Kie.ai only, 2K cap, and weaker on dense typography</td><td>Kie.ai</td></tr></tbody>
       </table>
     </div>

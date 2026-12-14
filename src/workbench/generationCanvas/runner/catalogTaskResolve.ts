@@ -192,7 +192,7 @@ export async function resolveExecutableNodeFromCatalog(
 
   // 钉了供应商但它现在不可用、却又没有 modelKey 可据以重解析 → 直接报清晰错误。
   if (!modelKey) {
-    throw new Error(tagNomiError('model-config', `供应商「${vendor}」已断开，且该节点未记录模型。请重新连接，或在该节点上改选已连接供应商的模型。`))
+    throw new Error(tagNomiError('model-config', i18n.t('generationCommon.runner.providerDisconnectedNoModel', { vendor })))
   }
 
   let models: ModelCatalogModelDto[]
@@ -200,7 +200,7 @@ export async function resolveExecutableNodeFromCatalog(
     models = await listCatalogModels({ kind: catalogKindForNode(node), enabled: true })
   } catch (error: unknown) {
     const message = error instanceof Error && error.message ? error.message : String(error)
-    const catalogError = new Error(`模型目录解析失败：${message}`) as Error & { cause?: unknown }
+    const catalogError = new Error(i18n.t('generationCommon.runner.catalogResolveFailed', { reason: message })) as Error & { cause?: unknown }
     catalogError.cause = error
     throw catalogError
   }
@@ -211,11 +211,11 @@ export async function resolveExecutableNodeFromCatalog(
   if (!match) {
     const sourceArchetype = resolveModelArchetype({ modelKey, modelAlias, vendorKey: vendor, meta }, { variant: variantRecordedInMeta(meta, modelKey) })
     const brand = sourceArchetype?.label || asTrimmedString(meta.modelLabel) || modelKey
-    throw new Error(tagNomiError('model-config', `当前没有已连接的供应商提供「${brand}」模型。请重新连接原供应商，或在该节点上改选一个已连接供应商的模型。`))
+    throw new Error(tagNomiError('model-config', i18n.t('generationCommon.runner.noProviderForModel', { brand })))
   }
 
   const resolvedVendor = asTrimmedString(match.vendorKey)
-  if (!resolvedVendor) throw new Error(`模型目录缺少 vendorKey：${modelKey}`)
+  if (!resolvedVendor) throw new Error(i18n.t('generationCommon.runner.catalogMissingVendorKey', { modelKey }))
   // 跨档案迁移（family 兜底，如 Seedance kie↔apimart）：不替节点挑方式（这次按什么发由现算的方式按意图对上目标档案，
   // 见 sendArchetypeMode）；人手选过的摆法按同一种意图带过去。同档案（同 id）保持原样。
   const sourceArchetype = resolveModelArchetype({ modelKey, modelAlias, vendorKey: vendor, meta }, { variant: variantRecordedInMeta(meta, modelKey) })

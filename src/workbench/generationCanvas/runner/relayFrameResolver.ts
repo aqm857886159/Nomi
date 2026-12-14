@@ -1,4 +1,5 @@
 import type { ResolvedGenerationReferences } from './generationReferenceResolver'
+import i18n from '../../../i18n'
 import { getDesktopBridge } from '../../../desktop/bridge'
 
 /**
@@ -30,17 +31,17 @@ export async function applyRelayFirstFrame(
 
   // ② 抽帧，素材落进运行所属项目的目录。
   const extractFrame = getDesktopBridge()?.video?.extractFrame
-  if (!extractFrame) throw new Error('视频接力失败：当前环境不支持抽帧（需桌面端）')
+  if (!extractFrame) throw new Error(i18n.t('generationCommon.runner.relayNoExtractor'))
 
   let url = ''
   try {
     const result = await extractFrame({ videoUrl: relayVideoUrl, which: 'last', projectId })
     url = result?.url || ''
   } catch (error) {
-    throw new Error(`视频接力抽帧失败：${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(i18n.t('generationCommon.runner.relayFrameFailed', { reason: error instanceof Error ? error.message : String(error) }))
   }
   // ③ 拿不到 → 抛错，不冒充。
-  if (!url) throw new Error('视频接力失败：未能从源视频取到尾帧')
+  if (!url) throw new Error(i18n.t('generationCommon.runner.relayNoLastFrame'))
 
   references.firstFrameUrl = url
   delete references.relayFromVideoUrl

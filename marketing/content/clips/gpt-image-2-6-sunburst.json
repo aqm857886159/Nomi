@@ -1,0 +1,35 @@
+{
+  "slug": "gpt-image-2-6-sunburst",
+  "clips": [
+    {
+      "id": "yt-bjldmyfrvmq-24",
+      "workUrl": "https://www.youtube.com/watch?v=bJldMYfRvMQ",
+      "start": 24,
+      "end": 32,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 1163848,
+      "sha256": "a84166d694bbce1fd05fbd5d200075dd7c9a08289e635ce6e0c1173afa39a6db",
+      "posterSha256": "dc910ca6f49b8f3141aaaf6295a538d20d7e8b9e97117cb0fd0b837ee9f439bc",
+      "previewBytes": 182295,
+      "previewSha256": "fa118c1ba8c0876640c47c1a280e1fed044189021462f9460ffc2d8a95b02224",
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
+    }
+  ]
+}

@@ -168,12 +168,18 @@ jobs:
           node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
+        with:
+          playwright: 'true'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Verify bundled FFmpeg binary and scene-cut behavior
         run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
       - name: External download cache contract
         run: node --test scripts/ci-external-download-cache.node-test.mjs
+      # 官网短末行门岗（check:site 的 check-site-orphan-lines）要真浏览器排版。
+      - name: Install Chromium for site orphan-line gate
+        run: bash scripts/ci-install-chromium.sh
+        timeout-minutes: 15
       - name: Static contracts, lint, and types
         run: pnpm run test:system:contracts
       - name: Autosync publication regression
@@ -641,12 +647,31 @@ jobs:
   # 固定 macos-26，不用 macos-latest：GitHub 换默认镜像时系统字体会变，整片基线跟着红。
   # 红了把 test-results（每格 -actual/-expected/-diff）与本机身份 runner.json 打包上传，
   # 本地 `pnpm run design-lab:accept -- --run <运行号>` 取回；工作流本身不写仓库。
+  #
+  # 矩阵（2026-12-14，docs/engineering/direction-checks/2026-12-14-design-lab-per-state-check-budget.md）：
+  # 逐格孤字检查 941 格约 31 分钟（#1931 当时还带着词中断行，本步只留短末行），与视觉基线串在一台机器上 > 40 分钟被取消。
+  # 像素基线整道一台机器（证据与 design-lab:accept 取回是一份），孤字检查用 Playwright 原生 --shard 按格切成三台并行；
+  # 每台机器仍是 1 个 worker 串行（同机并发实测更慢还假红，见下）。覆盖不变：三片测试数之和 = 941，超时不变。
+  # 脚本自带 30 分钟预算，超了会点名是哪一道、多少分钟，抢在 CI 取消之前报出来。
   design-lab-macos:
-    name: Design Lab (macOS)
+    name: Design Lab (macOS) ${{ matrix.id }}
     needs: scope
     if: needs.scope.outputs.visual == 'true'
     runs-on: macos-26
     timeout-minutes: 40
+    strategy:
+      # 一片红不取消其余片：被取消的片只会留下一个看不出原因的 cancelled。
+      fail-fast: false
+      matrix:
+        include:
+          - id: visual
+            args: --lane visual
+          - id: orphan-1of3
+            args: --lane orphan --shard 1/3
+          - id: orphan-2of3
+            args: --lane orphan --shard 2/3
+          - id: orphan-3of3
+            args: --lane orphan --shard 3/3
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -663,11 +688,12 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Chromium
         run: bash scripts/ci-install-chromium.sh
-      - name: Design lab visual baselines
-        # 保持 1 个 worker 串行。2026-11-14 在这台 3 核机器上试过 2 个 worker：180 条从 16.9 分变成 19.8 分，另有 3 条截图等待超时假红。要更快得分到两台机器或换平台，不是同机并发。
-        run: pnpm run check:design-lab
+      - name: Design lab checks
+        # 每台机器保持 1 个 worker 串行。2026-11-14 在这台 3 核机器上试过 2 个 worker：180 条从 16.9 分变成 19.8 分，另有 3 条截图等待超时假红。要更快得分到两台机器或换平台，不是同机并发。
+        run: pnpm run check:design-lab ${{ matrix.args }}
       - name: Upload design lab evidence
-        if: failure()
+        # 只有像素那一片产出可取回的基线图；孤字片的失败清单全在日志里。
+        if: failure() && matrix.id == 'visual'
         uses: actions/upload-artifact@v7
         with:
           name: design-lab-evidence

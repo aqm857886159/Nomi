@@ -1,0 +1,57 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "662e4fa99",
+  "head": "662e4fa9960a3ad7be98efd0d730a8bfbb2ada72",
+  "dirty": false,
+  "sourceTree": "bb548ee7c975b2521c7e84485911fa11fd3b02ca",
+  "date": "2026-12-14",
+  "runs": 5,
+  "results": [
+    {
+      "id": "project-open-100-nodes",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "openToInteractive": {
+          "runs": 5,
+          "median": 560,
+          "p95": 572.4
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 1
+        }
+      },
+      "samples": {
+        "openToInteractive": [
+          523,
+          570,
+          560,
+          573,
+          530
+        ],
+        "longTasks": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "response": []
+      },
+      "budget": 1000,
+      "baseline": {
+        "median": 2300,
+        "p95": 2397,
+        "runs": 5,
+        "machine": "win32 x64 13th Gen Intel(R) Core(TM) i9-13900H x20 / 64GB",
+        "date": "2026-10-16",
+        "commit": "94724f860"
+      },
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

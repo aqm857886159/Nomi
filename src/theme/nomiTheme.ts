@@ -160,7 +160,6 @@ export function buildNomiTheme() {
     headings: {
       fontFamily: sansSerifFontFamily,
       fontWeight: '700',
-      textWrap: 'balance',
       sizes: {
         h1: {
           fontSize: nomiDesignTokens.fontSize.h1,

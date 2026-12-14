@@ -3,7 +3,7 @@
 // 设计卡 docs/plan/2026-11-12-gen-landing-stall-cut1.md ★9 第 5 条（批量卡那一半）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { confirmAndRunPlan } from './batchPlanPreview'
-import { planOfWaves } from '../runner/generationScopeTestPlans'
+import { planOfWaves } from '../runner/generationScopeTestPlans.testkit'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useSpendConfirmStore } from '../spend/spendConfirm'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'

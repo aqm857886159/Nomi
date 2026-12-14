@@ -86,12 +86,12 @@
     },
     {
       "id": "model.works-wall",
-      "label": "390px 单列作品墙（视频与 X 原帖均单列全宽排列）",
+      "label": "390px 两列作品网格（v3 取代，奇数条时第一条占满一行）",
       "anchor": "[data-board=\"model.works-wall\"]",
-      "component": "scripts/marketing/library/model-embeds.mjs & styles.mjs (@media max-width: 680px)",
+      "component": "scripts/marketing/library/model-works-wall.mjs & styles.mjs (@media max-width: 640px)",
       "status": "implemented",
       "states": ["zh-en", "dark", "narrow"],
-      "assertions": ["<=680px 单列展示，播放器与原帖说明不超出屏幕"]
+      "assertions": ["<=640px 两列，格子与打开态面板不超出屏幕"]
     },
     {
       "id": "model.scores",

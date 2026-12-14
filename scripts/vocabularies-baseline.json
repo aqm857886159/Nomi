@@ -1575,6 +1575,7 @@
       "members": [
         "accepted",
         "discarded",
+        "empty",
         "failed",
         "live",
         "menu",
@@ -1582,7 +1583,7 @@
         "running",
         "selected"
       ],
-      "reason": "实验室舞台自己的剧本场景名（选中 / 菜单 / 进行中 / 结果 / 接受 / 放弃 / 失败 / 真操作），只在这个舞台里驱动界面走到哪一步，不是任何生产状态机的词表，无处可复用。",
+      "reason": "实验室舞台自己的剧本场景名（选中 / 菜单 / 进行中 / 结果 / 接受 / 放弃 / 失败 / 真操作 / 空文稿），只在这个舞台里驱动界面走到哪一步，不是任何生产状态机的词表，无处可复用。",
       "site": "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx::type:RewriteScene/type-union"
     },
     {

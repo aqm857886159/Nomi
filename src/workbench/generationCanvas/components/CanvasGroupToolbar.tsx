@@ -31,6 +31,7 @@ export type CanvasGroupToolbarProps = {
   placement: GroupToolbarPlacement
   /** 组框在舞台里的水平位置：工具条要靠它把自己拉回舞台内（组框比视口宽、贴边时中线会在舞台外）。 */
   horizontal: GroupToolbarHorizontal
+  onSizeChange?: (size: { width: number; height: number }) => void
   memberCount: number
   canGenerate: boolean
   /** 「生成整组」置灰时说清为什么（C1 / C4）；可生成时不给。 */
@@ -53,7 +54,7 @@ export type CanvasGroupToolbarProps = {
 export type GroupToolbarHorizontal = { frameLeft: number; frameWidth: number; offsetX: number; stageWidth: number }
 
 /** 调用方（hook）给的版本：还没有组框位置，placement 由投影层按框的位置补上。 */
-export type CanvasGroupToolbarModel = Omit<CanvasGroupToolbarProps, 'placement' | 'horizontal'> & { canvasOffsetX: number; canvasOffsetY: number; stageWidth: number; stageHeight: number }
+export type CanvasGroupToolbarModel = Omit<CanvasGroupToolbarProps, 'placement' | 'horizontal' | 'onSizeChange'> & { canvasOffsetX: number; canvasOffsetY: number; stageWidth: number; stageHeight: number }
 
 const iconProps = { size: TOOLBAR_ICON.size, stroke: TOOLBAR_ICON.stroke } as const
 
@@ -69,6 +70,7 @@ export function CanvasGroupToolbar({
   canvasZoom,
   placement,
   horizontal,
+  onSizeChange,
   memberCount,
   canGenerate,
   generateDisabledReason,
@@ -92,12 +94,20 @@ export function CanvasGroupToolbar({
   React.useLayoutEffect(() => {
     const element = rootRef.current
     if (!element) return undefined
-    const measure = () => setToolbarWidth(element.offsetWidth)
+    let previous: { width: number; height: number } | undefined
+    const measure = () => {
+      const width = element.offsetWidth
+      const height = element.offsetHeight
+      if (previous?.width === width && previous.height === height) return
+      previous = { width, height }
+      setToolbarWidth(width)
+      onSizeChange?.(previous)
+    }
     measure()
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
     observer?.observe(element)
     return () => observer?.disconnect()
-  }, [])
+  }, [onSizeChange])
   const shiftX = resolveGroupToolbarShiftX({ ...horizontal, zoom: canvasZoom, toolbarWidth })
   const selectedColor = resolveGroupColor(group.colorToken)
   const colorItems: WorkbenchMenuNode[] = [

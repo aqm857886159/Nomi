@@ -62,7 +62,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -76,10 +76,11 @@ img, video { max-width: 100%; display: block; }
 
 h1, h2, .wordmark { font-family: var(--font-serif); font-weight: 700; }
 .eyebrow { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--ink-3); text-transform: uppercase; }
-.display { margin: 14px 0 0; letter-spacing: -0.01em; text-wrap: balance; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.display { margin: 14px 0 0; letter-spacing: -0.01em; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.title-line { display: block; }
 .display em { font-style: normal; color: var(--accent); }
 .lede { margin: 22px 0 0; font-size: 19px; line-height: 1.7; color: var(--ink-2); max-width: 40em; }
-h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; text-wrap: balance; }
+h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .body { margin: 16px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.75; max-width: 34em; }
 
 .button {
@@ -332,9 +333,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 /* 模型详情页 v2（方案 A「作品在前」）：与顶栏同宽 1280px，88px 节律 */
 .mp-shell { width: 100%; max-width: 1280px; margin: 0 auto; padding: 8px 32px 0; display: flex; flex-direction: column; gap: 88px; }
 .mp-anchor-alias { position: relative; display: block; height: 0; overflow: hidden; scroll-margin-top: 72px; }
-.mp-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+.mp-top { display: flex; flex-direction: column; gap: 36px; min-width: 0; }
+.mp-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px 48px; align-items: center; }
+.mp-hero.is-band { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: end; }
 .mp-hero.is-text-only { grid-template-columns: minmax(0, 760px); }
-.mp-hero-left { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.mp-hero.is-single .mp-hero-copy { grid-column: 1; grid-row: 1; align-self: end; }
+.mp-hero.is-single .mp-hero-aside { grid-column: 1; grid-row: 2; align-self: start; }
+.mp-hero.is-single .mp-works { grid-column: 2; grid-row: 1 / span 2; }
+.mp-hero-copy, .mp-hero-aside { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .mp-hero-topmeta { display: flex; flex-direction: column; gap: 6px; }
 .mp-hero-topmeta .crumbs ol { margin: 0; }
 .mp-maker-line { margin: 0; font-size: 14px; color: var(--ink-3); line-height: 1.5; }
@@ -352,9 +358,6 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .mp-pill.is-quiet:hover { border-color: var(--accent); color: var(--ink); }
 .mp-hero-note { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.55; }
 
-.mp-herofig { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.mp-herocap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-
 .mp-toc { position: sticky; top: 0; z-index: 12; background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); margin: -48px 0; display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 15px; scrollbar-width: none; }
 .mp-toc::-webkit-scrollbar { display: none; }
 .mp-toc a { flex: 0 0 auto; padding: 6px 14px; border-radius: 999px; text-decoration: none; color: var(--ink-2); background: transparent; line-height: 1.35; transition: background .15s ease, color .15s ease; }
@@ -369,25 +372,37 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .mp-sec-more:hover { color: var(--accent); }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
-/* 作品墙：视频 16:9 三列；X 官方嵌入三列顶对齐；凑不满一行留空不补占位 */
-.mp-wall-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 24px; }
-.mp-wall-grid.mp-wall-x { align-items: start; }
-.mp-work-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.mp-player-box { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #1b1b1e; border: 1px solid var(--line); }
-.mp-player-box.is-hero { border-radius: 16px; }
-.mp-player-box iframe, .mp-player-box video, .mp-player-box img { width: 100%; height: 100%; border: 0; display: block; object-fit: cover; }
-.mp-player-box lite-youtube { max-width: none; width: 100%; height: 100%; }
-.mp-yt-badge { position: absolute; left: 12px; top: 12px; z-index: 2; pointer-events: none; font: 500 12px var(--font-ui); color: var(--ink); background: rgba(11, 11, 12, 0.74); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 10px; line-height: 1.3; }
-.mp-yt-badge.is-hero { left: 16px; top: 16px; font-size: 13px; padding: 4px 12px; }
-.mp-player-box lite-youtube.lyt-activated ~ .mp-yt-badge { display: none; }
-.mp-work-title { margin: 0; font-weight: 600; font-size: 16px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
-.mp-work-meta { margin: 0; font-size: 14px; color: var(--ink-2); line-height: 1.5; overflow-wrap: anywhere; }
-.mp-work-meta a { color: var(--ink-2); }
-.mp-work-meta a:hover { color: var(--accent); }
-.mp-x-embed { width: 100%; max-width: 550px; min-width: 0; }
-.mp-x-embed blockquote.twitter-tweet { margin: 0; padding: 18px 20px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); color: #d8d3c9; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
-.mp-x-embed blockquote.twitter-tweet p { margin: 0 0 10px; color: var(--ink); }
-.mp-x-embed blockquote.twitter-tweet a { color: var(--accent); }
+/* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
+.mp-works { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mp-works > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mp-wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.mp-clip { position: relative; display: block; min-width: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #1b1b1e; cursor: pointer; aspect-ratio: 16 / 9; grid-column: span 2; color: inherit; }
+.mp-clip.is-span-3 { grid-column: span 3; }
+.mp-clip.is-span-2 { grid-column: span 2; }
+.mp-works.is-single .mp-clip { border-radius: 16px; width: 100%; }
+.mp-clip:hover { border-color: var(--line-strong); }
+.mp-clip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mp-clip video { width: 100%; height: 100%; display: block; object-fit: cover; pointer-events: none; }
+.mp-clip-chip { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.3 var(--font-ui); color: var(--ink); background: rgba(11, 11, 12, 0.74); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 10px; }
+.mp-works-foot { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+
+/* 点开：页面内原生 dialog；片子宽不超过源宽 1.25 倍（--mp-clip-w 由脚本按源宽算） */
+body.mp-lock { overflow: hidden; }
+.mp-clip-dialog { position: fixed; padding: 0; margin: auto; width: min(calc(var(--mp-clip-w, 960px) + 300px), calc(100vw - 64px)); max-width: none; max-height: calc(100vh - 64px); border: 1px solid var(--line); border-radius: 16px; background: var(--ground); color: var(--ink); overflow: hidden; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6); }
+.mp-clip-dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.mp-clip-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.mp-clip-stage { display: flex; align-items: center; justify-content: center; min-width: 0; background: #1b1b1e; }
+.mp-clip-stage video { width: 100%; aspect-ratio: var(--mp-clip-ratio, 16 / 9); object-fit: contain; display: block; }
+.mp-clip-info { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 76px 22px 22px; border-left: 1px solid var(--line); }
+.mp-clip-close { position: absolute; right: 14px; top: 14px; }
+.mp-clip-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); cursor: pointer; }
+.mp-clip-btn:hover { border-color: var(--accent); }
+.mp-clip-author { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
+.mp-clip-meta { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.mp-clip-range { margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.mp-clip-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.mp-clip-nav { margin-top: auto; display: flex; align-items: center; gap: 8px; }
+.mp-clip-count { margin-left: 6px; font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* 分数和价钱：双尺寸 SVG + 收起的对比表 */
 .mp-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 24px; }
@@ -477,19 +492,27 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .mp-phonebar .mp-phone-gh { flex: 0 0 auto; text-align: center; border: 1px solid var(--line-strong); color: var(--ink); font-size: 14px; font-weight: 500; padding: 10px 16px; border-radius: 999px; text-decoration: none; }
 
 @media (max-width: 960px) {
-  .mp-hero { grid-template-columns: 1fr; gap: 32px; }
-  .mp-wall-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mp-hero, .mp-hero.is-band { grid-template-columns: 1fr; gap: 28px; align-items: start; }
+  .mp-hero.is-single .mp-hero-copy, .mp-hero.is-single .mp-hero-aside, .mp-hero.is-single .mp-works { grid-column: 1; grid-row: auto; }
   .mp-caution-col { padding-top: 0; }
 }
 @media (max-width: 640px) {
   .mp-shell { gap: 56px; }
-  .mp-herofig { order: -1; }
+  .mp-hero.is-single .mp-works { order: -1; }
+  .mp-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .mp-clip, .mp-clip.is-span-2, .mp-clip.is-span-3 { grid-column: auto; }
+  .mp-clip:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .mp-clip-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; border: 0; }
+  .mp-clip-dialog[open] { display: flex; flex-direction: column; }
+  .mp-clip-stage { order: 1; }
+  .mp-clip-info { position: static; order: 2; border-left: 0; padding: 18px 20px 20px; flex: 1; }
+  .mp-clip-close { position: absolute; right: 12px; top: 12px; z-index: 2; }
+  .mp-clip-close .mp-clip-btn { background: rgba(11, 11, 12, 0.72); }
   .mp-h1 { font-size: 44px; }
   .mp-lede { font-size: 18px; }
   .mp-stats { gap: 18px 24px; }
   .mp-stat-val { font-size: 22px; }
   .mp-toc { margin: -28px 0; }
-  .mp-wall-grid { grid-template-columns: 1fr; gap: 24px; }
   .mp-sec-head h2 { font-size: 28px; }
   .mp-chart-card { padding: 18px 16px 14px; }
   .c-wide { display: none; }
@@ -508,8 +531,6 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   .mp-sources-line { padding-inline: 20px; }
 }
 </style>
-<link rel="stylesheet" href="/assets/vendor/lite-yt-embed-0.4.0.css" />
-<script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
 <a class="skip-link" href="#main">跳到主要内容</a>
@@ -534,14 +555,17 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </header>
 <main id="main">
 <div class="mp-shell">
-<section class="mp-hero" data-board="model.hero">
-  <div class="mp-hero-left" data-board="model.hero-copy">
+<div class="mp-top">
+<section class="mp-hero is-band" data-board="model.hero">
+  <div class="mp-hero-copy" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
       <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片模型</a></li><li><span aria-current="page">Nano Banana 3 Ext</span></li></ol></nav>
       <p class="mp-maker-line">图片 · 谷歌 DeepMind（APIMart Ext 通道） · 2026-12-08</p>
     </div>
     <h1 class="mp-h1">Nano Banana 3 Ext</h1>
     <p class="mp-lede">Nano Banana 3 的 APIMart Ext 扩展通道，支持 1K–8K 四档清晰度、14 张参考图与按分辨率档结算。榜单测的是 Nano Banana 3：Higgsfield 图片盲测总榜第 2。</p>
+  </div>
+  <div class="mp-hero-aside">
     <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">第 2</span><span class="mp-stat-lbl">Higgsfield 图片盲测总榜（Nano Banana 3）</span></div><div class="mp-stat"><span class="mp-stat-val">8K</span><span class="mp-stat-lbl">最高清晰度</span></div><div class="mp-stat"><span class="mp-stat-val">14 张</span><span class="mp-stat-lbl">最多参考图</span></div></div>
     <div class="mp-actions" data-board="model.hero-actions">
       <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
@@ -550,51 +574,24 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <p class="mp-hero-note">用你自己的 APIMart Key，Nomi 不加价 · 公开预估单价见下方「多少钱」</p>
   </div>
-  <figure class="mp-herofig" data-board="model.hero-work">
-  <div class="mp-player-box is-hero" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV18xCLzXET8&amp;autoplay=0" title="被谷歌Banana3神力吓哭 可以直接当游戏玩了" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <figcaption class="mp-herocap">
-    <span class="mp-work-title">被谷歌Banana3神力吓哭 可以直接当游戏玩了</span>
-    <span class="mp-work-meta">塞萝娜 · 4.1 万播放 · 12-10 · <a href="https://www.bilibili.com/video/BV18xCLzXET8" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
-  </figcaption>
-</figure>
+  
 </section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家的作品</a><a href="#scores">分数</a><a href="#prompts">提示词</a><a href="#price">多少钱</a><a href="#faq">常见问题</a><a href="#details">详细介绍</a></nav>
-<section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
-  <div class="mp-sec-head"><h2 id="cases">大家用 Nano Banana 3 做了什么</h2></div>
-  <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
-  <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1LWCJz6Enj&amp;autoplay=0" title="谷歌 Nano Banana 3 实测：支持图层拆分、8K 超分，但我为什么还是不打算用？" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">谷歌 Nano Banana 3 实测：支持图层拆分、8K 超分，但我为什么还是不打算用？</p>
-  <p class="mp-work-meta">神烦老狗 · 3.7 万播放 · 12-10 · <a href="https://www.bilibili.com/video/BV1LWCJz6Enj" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
-</article>
-<article class="mp-work-card">
-  <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1RYCvzUEDG&amp;autoplay=0" title="🚀深度实测谷歌Nano Banana 3图像生成与编辑能力：拆分独立图层，细节处理出乎意料，对象移动、无痕擦除与改光实测，局部重绘与多轮主体一致性 支持GIF" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <p class="mp-work-title">🚀深度实测谷歌Nano Banana 3图像生成与编辑能力：拆分独立图层，细节处理出乎意料，对象移动、无痕擦除与改光实测，局部重绘与多轮主体一致性 支持GIF</p>
-  <p class="mp-work-meta">AI超元域 · 3.5 万播放 · 12-09 · <a href="https://www.bilibili.com/video/BV1RYCvzUEDG" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
-</article>
-<article class="mp-work-card">
-  <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="DJL4sFZQNUg" playlabel="播放: Nano Banana 3 Is Here (Fully Tested)" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
-  <p class="mp-work-title">Nano Banana 3 Is Here (Fully Tested)</p>
-  <p class="mp-work-meta">Paul J Lipsky · 32.4 万播放 · 12-08 · <a href="https://www.youtube.com/watch?v=DJL4sFZQNUg" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
-</article>
-<article class="mp-work-card">
-  <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="Np09kWcQXzU" playlabel="播放: Nano Banana 3: Built for creative work" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
-  <p class="mp-work-title">Nano Banana 3: Built for creative work</p>
-  <p class="mp-work-meta">Google DeepMind · 30.1 万播放 · 12-08 · <a href="https://www.youtube.com/watch?v=Np09kWcQXzU" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
-</article>
-<article class="mp-work-card">
-  <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="7DuqiSJj5kA" playlabel="播放: Nano Banana 3 Just Changed Claude Web Design Forever" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
-  <p class="mp-work-title">Nano Banana 3 Just Changed Claude Web Design Forever</p>
-  <p class="mp-work-meta">Nate Herk | AI Automation · 28.7 万播放 · 12-08 · <a href="https://www.youtube.com/watch?v=7DuqiSJj5kA" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
-</article>
-<article class="mp-work-card">
-  <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="Yi4oCQBBYg4" playlabel="播放: Introducing Nano Banana 3 and a fresh new image experience in Gemini" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
-  <p class="mp-work-title">Introducing Nano Banana 3 and a fresh new image experience in Gemini</p>
-  <p class="mp-work-meta">Google Gemini · 19.1 万播放 · 12-08 · <a href="https://www.youtube.com/watch?v=Yi4oCQBBYg4" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
-</article></div>
-  <div class="mp-wall-grid mp-wall-x" data-works-x-grid><div class="mp-x-embed" data-official-embed="x"><blockquote class="twitter-tweet" data-theme="dark" data-dnt="true"><p>We’ve seen some folks looking for the new editable layer and SVG capabilities in Nano Banana 3.</p>&mdash; Google Flow (@FlowbyGoogle) <a href="https://x.com/FlowbyGoogle/status/2131146909243031880" target="_blank" rel="noreferrer">2026-12-10</a></blockquote></div>
-<div class="mp-x-embed" data-official-embed="x"><blockquote class="twitter-tweet" data-theme="dark" data-dnt="true"><p>I just created this Orange juice Ad picture using nano banana 2.0 on Google gemini. You can edit to what you want and create yours too Here is the prompt I used for this: A photorealistic product shot of a person holding a slim, light orange can of kane orange juice. The person…</p>&mdash; kane🐐🔺️ (@kane_120) <a href="https://x.com/kane_120/status/2027298049211367884" target="_blank" rel="noreferrer">2026-02-27</a></blockquote></div></div>
-  <p class="mp-sec-foot">作品归原作者，在页面里用各平台官方播放器直接播，Nomi 不转存；热度读于 2026-12-12。所在网络打不开某个平台时，那一格显示原帖文字和链接。</p>
-</section>
+<section class="mp-works" aria-labelledby="cases" data-board="model.works-wall" data-works-count="4"><h2 id="cases">大家用 Nano Banana 3 做了什么</h2><div class="mp-wall" data-wall><button type="button" class="mp-clip is-span-3" data-clip data-index="0" data-w="1280" data-h="720" data-author="Google DeepMind" data-meta="YouTube · 30.1 万播放 · 2026-12-08" data-range="截自原帖 0:14–0:22" data-url="https://www.youtube.com/watch?v=Np09kWcQXzU" data-src="/clips/yt-np09kwcqxzu-14.mp4" data-poster="/clips/yt-np09kwcqxzu-14.webp" aria-label="放大播放：Google DeepMind"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-np09kwcqxzu-14.webp" src="/clips/yt-np09kwcqxzu-14.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Google DeepMind</span></button><button type="button" class="mp-clip is-span-3" data-clip data-index="1" data-w="1280" data-h="720" data-author="Google DeepMind" data-meta="YouTube · 30.1 万播放 · 2026-12-08" data-range="截自原帖 0:41–0:49" data-url="https://www.youtube.com/watch?v=Np09kWcQXzU" data-src="/clips/yt-np09kwcqxzu-41.mp4" data-poster="/clips/yt-np09kwcqxzu-41.webp" aria-label="放大播放：Google DeepMind"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-np09kwcqxzu-41.webp" src="/clips/yt-np09kwcqxzu-41.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Google DeepMind</span></button><button type="button" class="mp-clip is-span-3" data-clip data-index="2" data-w="1280" data-h="720" data-author="Google DeepMind" data-meta="YouTube · 30.1 万播放 · 2026-12-08" data-range="截自原帖 1:08–1:16" data-url="https://www.youtube.com/watch?v=Np09kWcQXzU" data-src="/clips/yt-np09kwcqxzu-68.mp4" data-poster="/clips/yt-np09kwcqxzu-68.webp" aria-label="放大播放：Google DeepMind"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-np09kwcqxzu-68.webp" src="/clips/yt-np09kwcqxzu-68.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Google DeepMind</span></button><button type="button" class="mp-clip is-span-3" data-clip data-index="3" data-w="1280" data-h="720" data-author="Google Gemini" data-meta="YouTube · 19.1 万播放 · 2026-12-08" data-range="截自原帖 0:32–0:40" data-url="https://www.youtube.com/watch?v=Yi4oCQBBYg4" data-src="/clips/yt-yi4ocqbbyg4-32.mp4" data-poster="/clips/yt-yi4ocqbbyg4-32.webp" aria-label="放大播放：Google Gemini"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-yi4ocqbbyg4-32.webp" src="/clips/yt-yi4ocqbbyg4-32.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Google Gemini</span></button></div><p class="mp-works-foot">以下是 Nano Banana 3 的作品 · 截自原帖 · 版权归作者</p><dialog class="mp-clip-dialog" id="mp-clip-dialog" data-board="model.work-open" aria-label="大家用它做了什么">
+  <div class="mp-clip-stage"><video loop playsinline muted data-dialog-video></video></div>
+  <div class="mp-clip-info">
+    <div class="mp-clip-close"><button type="button" class="mp-clip-btn" aria-label="关闭" data-close><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="mp-clip-author" data-f="author"></p>
+    <p class="mp-clip-meta" data-f="meta"></p>
+    <p class="mp-clip-range" data-f="range"></p>
+    <div class="mp-clip-actions">
+      <a class="mp-pill is-quiet" data-f="url" href="#" target="_blank" rel="noreferrer">看原帖 ↗</a>
+      <button type="button" class="mp-pill is-quiet" data-sound aria-pressed="false" data-on="开声音" data-off="关声音">开声音</button>
+    </div>
+    <div class="mp-clip-nav"><button type="button" class="mp-clip-btn" aria-label="上一条" data-prev><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="mp-clip-btn" aria-label="下一条" data-next><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><span class="mp-clip-count" data-f="count"></span></div>
+  </div>
+</dialog></section>
+</div>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#scores">分数</a><a href="#prompts">提示词</a><a href="#price">多少钱</a><a href="#faq">常见问题</a><a href="#details">详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="scores" data-board="model.scores">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="mp-sec-head">
@@ -928,29 +925,79 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   window.addEventListener('resize', sync, { passive: true })
 })()</script>
 <script>(() => {
-  const targets = document.querySelectorAll('[data-official-embed="x"]')
-  if (!targets.length) return
-  let loaded = false
-  const loadWidgets = () => {
-    if (loaded) return
-    loaded = true
-    const script = document.createElement('script')
-    script.src = 'https://platform.twitter.com/widgets.js'
-    script.async = true
-    script.charset = 'utf-8'
-    document.head.appendChild(script)
-  }
-  if (!('IntersectionObserver' in window)) {
-    loadWidgets()
-    return
+  const tiles = [...document.querySelectorAll('[data-clip]')]
+  const dialog = document.getElementById('mp-clip-dialog')
+  if (!tiles.length || !dialog) return
+  const saveData = Boolean(navigator.connection && navigator.connection.saveData)
+  const still = saveData || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const stage = dialog.querySelector('[data-dialog-video]')
+  const field = (name) => dialog.querySelector('[data-f="' + name + '"]')
+  const sound = dialog.querySelector('[data-sound]')
+  const area = new Map()
+  let current = 0
+  const limit = () => (window.innerWidth <= 768 ? 2 : 4)
+  const settle = () => {
+    const winners = new Set()
+    if (!still && !dialog.open) {
+      ;[...area.entries()].filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1]).slice(0, limit()).forEach(([tile]) => winners.add(tile))
+    }
+    tiles.forEach((tile) => {
+      const video = tile.querySelector('video')
+      if (winners.has(tile)) video.play().catch(() => {})
+      else video.pause()
+    })
   }
   const io = new IntersectionObserver((entries) => {
-    if (entries.some((entry) => entry.isIntersecting)) {
-      io.disconnect()
-      loadWidgets()
-    }
-  }, { rootMargin: '40px 0px' })
-  targets.forEach((node) => io.observe(node))
+    for (const entry of entries) area.set(entry.target, entry.isIntersecting ? entry.intersectionRect.width * entry.intersectionRect.height : 0)
+    settle()
+  }, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] })
+  const watch = () => tiles.forEach((tile) => { io.unobserve(tile); io.observe(tile) })
+  window.addEventListener('resize', settle, { passive: true })
+  const setMuted = (muted) => {
+    stage.muted = muted
+    sound.setAttribute('aria-pressed', String(!muted))
+    sound.textContent = muted ? sound.dataset.on : sound.dataset.off
+  }
+  const show = (index) => {
+    current = (index + tiles.length) % tiles.length
+    const d = tiles[current].dataset
+    dialog.style.setProperty('--mp-clip-w', Math.round(Number(d.w) * 1.25) + 'px')
+    dialog.style.setProperty('--mp-clip-ratio', d.w + ' / ' + d.h)
+    field('author').textContent = d.author
+    field('meta').textContent = d.meta
+    field('range').textContent = d.range
+    field('url').href = d.url
+    field('count').textContent = (current + 1) + ' / ' + tiles.length
+    stage.poster = d.poster
+    stage.src = d.src
+    setMuted(true)
+    stage.play().catch(() => {})
+  }
+  tiles.forEach((tile, index) => tile.addEventListener('click', () => {
+    tiles.forEach((t) => t.querySelector('video').pause())
+    show(index)
+    document.body.classList.add('mp-lock')
+    dialog.showModal()
+  }))
+  dialog.addEventListener('close', () => {
+    stage.pause()
+    stage.removeAttribute('src')
+    stage.load()
+    document.body.classList.remove('mp-lock')
+    settle()
+  })
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close()
+    else if (event.target.closest('[data-close]')) dialog.close()
+    else if (event.target.closest('[data-prev]')) show(current - 1)
+    else if (event.target.closest('[data-next]')) show(current + 1)
+    else if (event.target.closest('[data-sound]')) setMuted(!stage.muted)
+  })
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') show(current - 1)
+    else if (event.key === 'ArrowRight') show(current + 1)
+  })
+  watch()
 })()</script>
 </body>
 </html>
