@@ -35,7 +35,7 @@ describe('模板串迁进词典：中文逐字不变，英文无汉字', () => {
     it(key, () => {
       // 无插值的整句不在测试里抄第二份（check:test-copy-literals）：拆成两段拼回去逐字比。
       expect(i18n.getFixedT('zh-CN')(key as never, options as never)).toBe(zh + (whole ?? ''))
-      const en = i18n.getFixedT('en')(key as never, options as never) as string
+      const en = String(i18n.getFixedT('en')(key as never, options as never))
       expect(en).not.toMatch(/[㐀-鿿]/)
       expect(en).not.toBe(zh + (whole ?? ''))
     })
