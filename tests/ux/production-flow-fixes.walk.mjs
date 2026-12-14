@@ -25,7 +25,7 @@ import { findCanvasBlankPoint, findNodeHitPoint } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_API_KEY, FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, PERMISSION_POPOVER, permissionTier,
+  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, PERMISSION_POPOVER, permissionTier,
   chooseAssistantModel, createRuntimeWalk, openCanvas, recorded,
 } from './agent-runtime-walk-support.mjs'
 import { armCanvasBridges, canvasRunsOf, createPresenter, offerFacts, shotNodes } from './_spendCardWalk.mjs'
@@ -298,7 +298,7 @@ async function startSchedulerBatch(win, projectRoot, { shots, beforeGenerate }) 
   const { leaseHandle } = session
   const created = parseToolResult(await schedulerClient.callToolOrThrow('nomi_operation_plan', {
     leaseHandle, shots,
-  })).json
+  })).outcome
   const { operationId } = created.operation
   expect(created.operation.shots).toHaveLength(shots.length)
   await schedulerClient.callToolOrThrow('nomi_operation_preview', { operationId, leaseHandle })
@@ -496,6 +496,10 @@ try {
     if (SCENARIO === 'checkpoint') {
       await row('D1', '直接生成逐镜提交，两份画布单镜 Run 各落一张图', () => verifyDirectHandover(win, projectId))
       await shot('D1', 'zh-direct-results')
+      await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '权限档选择器（切回请求批准）')
+      await expect(win.locator(`${CANVAS_PANEL} ${PERMISSION_POPOVER}`)).toBeVisible()
+      await clickOrFail(win.locator(`${CANVAS_PANEL} ${permissionTier('request')}`), '切回「请求批准」')
+      await expect(win.locator(`${CANVAS_PANEL} ${COMPOSER}`)).toHaveAttribute('data-approval-mode', 'request')
     }
     const executable = process.argv[3]
     schedulerClient = spawnMcpStdioClient({

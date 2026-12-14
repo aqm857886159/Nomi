@@ -1,0 +1,133 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-nightly-feel-ledger-and-pff-outcome",
+  "problem_type": "夜间验收依赖预置账本、计划展示格式和前一步留下的项目权限",
+  "symptom": "干净环境中 feel nightly 写入首次发现时遇到 ENOENT。制作流程走查读取计划的 operation 时中断。即使读到计划，checkpoint 沿用 D1 的直接生成档也会跳过走查要验证的花费确认弹窗。",
+  "direct_cause": "updateFeelLedger 无条件读取 first-sweep-ledger.json。PR #1921 后，nomi_operation_plan 的计划由 parseToolResult(...).outcome 提供，原先读取的 .json 可能为空。同一 PR 让外部 MCP 的 nomi_operation_gate 也遵循项目权限。D1 的 verifyDirectHandover 将项目切到 direct，applyGenerationPolicy 按策略签发收据，mcpSemanticGenerationFlow 识别 decidedBy: \"policy:full_auto\" 后无需再弹窗。",
+  "class_root": "验收脚本依赖隐含前提。账本用例只覆盖已有文件，批次走查依赖展示文本，还假定外部 MCP 总会请求人工确认，遗漏了同一项目跨入口共享的权限状态。",
+  "affected_population": [
+    "首次运行或清理过 artifacts/feel 的夜间任务",
+    "通过 startSchedulerBatch 创建语义制作批次的走查场景",
+    "在同一项目中先验证直接生成、再验证人工确认的 checkpoint 场景"
+  ],
+  "scope_paths": [
+    "scripts/feel-nightly.mjs",
+    "tests/ux/production-flow-fixes.walk.mjs"
+  ],
+  "entry_points": [
+    "runFeelNightly 将 report.newSurfaces 交给 updateFeelLedger 持久化",
+    "startSchedulerBatch 从 nomi_operation_plan 读取操作标识和镜头列表",
+    "checkpoint 在 D1 截图后切回请求批准，再启动外部 MCP 客户端并通过 nomi_operation_gate 验证花费确认弹窗"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "账本格式与去重规则由仓库内的 feel 脚本和用例定义。操作结果由 mcpToolResults.ts 分发到 operationOutcome，再由 _mcpJourney.mjs 暴露给走查。项目权限与外部 MCP 确认流程也由 Nomi 自己维护。",
+  "invariants": [
+    "只有读取账本遇到 ENOENT 才从空 records 开始。首次写入须创建目录，合并时保留 seeds 等已有字段，并按记录的 JSON 序列化结果去重。",
+    "读取账本的其他错误及 JSON 解析错误必须原样抛出，在写入前终止并保留原文件。",
+    "制作批次从 outcome.operation 获取 operationId，并在预览前核对返回的镜头数与请求一致。",
+    "checkpoint 保留 D1 的直接生成结果截图，随后通过画布权限选择器切回 request。只有 COMPOSER 的 data-approval-mode 为 request 才启动 schedulerClient。批次必须显示花费确认弹窗，点击确认后每镜都要绑定画布节点。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/feel-nightly.mjs",
+    "tests": ["tests/ux/feel-policy.test.mjs"]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    { "kind": "write", "path": "scripts/feel-nightly.mjs", "symbol": "updateFeelLedger" },
+    { "kind": "read", "path": "tests/ux/feel-policy.test.mjs", "symbol": "updateFeelLedger" },
+    { "kind": "write", "path": "tests/ux/production-flow-fixes.walk.mjs", "symbol": "verifyDirectHandover" },
+    { "kind": "write", "path": "tests/ux/production-flow-fixes.walk.mjs", "symbol": "startSchedulerBatch" },
+    { "kind": "write", "path": "electron/capabilityCore/generationDispatcher.ts", "symbol": "applyGenerationPolicy" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpSemanticGenerationFlow.ts", "symbol": "confirmedByPolicy" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpToolResults.ts", "symbol": "OPERATION_TOOLS" },
+    { "kind": "read", "path": "tests/ux/_mcpJourney.mjs", "symbol": "parseToolResult" }
+  ],
+  "door_reduction": {
+    "before": 8,
+    "after": 8,
+    "why_not": "账本写入和独立读回断言各有职责。操作工具集合决定结果分发，共享解析器提取结构化字段。D1 验证直接生成，批次走查验证人工确认。调度器按项目策略签发收据，MCP 确认流程读取收据来决定是否弹窗。"
+  },
+  "generality_proof": "所有旅程的新发现都经同一个账本函数合并，目录是否存在、记录来自哪个旅程都不改变去重规则。所有调用 startSchedulerBatch 的场景共用结构化计划解析。只有 checkpoint 先执行 D1，因此在两步交界处恢复 request，其他场景沿用原有权限设置和弹窗断言。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/feel-nightly.mjs",
+      "symbol": "updateFeelLedger",
+      "responsibility": "区分账本缺失和读取失败，让首次写入与后续追加共用同一条合并、去重和写入路径。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/feel-nightly.mjs",
+      "entry_point": "updateFeelLedger",
+      "disposition": "enforced",
+      "evidence": "runFeelNightly 在生成报告前调用此函数。缺失账本和已有账本共用 Map 合并逻辑，其他读取或解析错误在写入前抛出。"
+    },
+    {
+      "path": "tests/ux/production-flow-fixes.walk.mjs",
+      "entry_point": "startSchedulerBatch",
+      "disposition": "enforced",
+      "evidence": "nomi_operation_plan 改从 parseToolResult(...).outcome 读取，随后从 created.operation 取 operationId 并核对 shots.length。nomi_session_open 仍使用 .json。"
+    },
+    {
+      "path": "tests/ux/production-flow-fixes.walk.mjs",
+      "entry_point": "SCENARIO === 'checkpoint'",
+      "disposition": "enforced",
+      "evidence": "verifyDirectHandover 完成并保存 zh-direct-results 后，走查点击 permissionTier('request')，等待 COMPOSER 的 data-approval-mode 变为 request，再创建 schedulerClient 并调用 startSchedulerBatch。"
+    },
+    {
+      "path": "tests/ux/mcp-generation-elicitation-first.e2e.mjs",
+      "entry_point": "created.outcome",
+      "disposition": "not-affected",
+      "evidence": "该走查已有 created.json?.operation?.operationId || created.outcome?.operation?.operationId，展示文本没有 JSON 时仍能读取结构化标识。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每个新工作目录都可能缺少账本。计划响应的展示文本可以不含 JSON。同一项目内先切到 direct 再从外部 MCP 请求生成时，策略可直接批准后续批次。",
+    "same_class_scan": [
+      "检索 first-sweep-ledger.json 和 updateFeelLedger，核对了 scripts/feel-nightly.mjs 的写入点和 tests/ux/feel-policy.test.mjs 预写 seeds 的既有用例。",
+      "对照 OPERATION_TOOLS 通读 production-flow-fixes.walk.mjs。只有 plan 解析操作结果，preview 和 gate 不取 json，execute 未调用，session_open 不属于该集合。",
+      "核对 _mcpJourney.mjs 的 parseToolResult 与 mcp-generation-elicitation-first.e2e.mjs 的 created.outcome，确认结构化字段与文本解析结果分开提供。",
+      "核对 applyGenerationPolicy 和 handleSemanticGenerationGate 对策略收据的处理。检查 startSchedulerBatch 的调用点，只有 checkpoint 先执行 verifyDirectHandover。_agentImageInputSteps.mjs 也通过 permissionTier('request') 和 data-approval-mode 验证切档。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/feel-nightly.mjs",
+    "invariant": "账本由唯一写入函数负责初始化和合并，制作批次由共享解析器提供结构化计划。checkpoint 通过项目权限选择器为人工确认步骤恢复 request。",
+    "failure_mode": "除 ENOENT 外的读取错误以及解析错误在写文件前抛出。缺少 operation 或镜头数不符时走查在预览前失败。切档未生效时走查在启动客户端前失败。确认前 gate 已返回、弹窗未出现或确认后镜头未绑定都会使走查失败。",
+    "exception_policy": "none",
+    "strategy": "仅对 ENOENT 初始化空记录，随后复用原有去重和持久化逻辑。startSchedulerBatch 从 outcome 读取计划。checkpoint 在 D1 截图后通过画布恢复 request，继续使用真实的项目权限策略和 GUI 花费确认流程。",
+    "artifacts": [
+      "scripts/feel-nightly.mjs",
+      "tests/ux/production-flow-fixes.walk.mjs"
+    ]
+  },
+  "regression_tests": [
+    "tests/ux/feel-policy.test.mjs",
+    "tests/ux/production-flow-fixes.walk.mjs"
+  ],
+  "class_regression_tests": ["tests/ux/feel-policy.test.mjs", "tests/ux/production-flow-fixes.walk.mjs"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/feel-nightly.mjs",
+      "tests/ux/production-flow-fixes.walk.mjs"
+    ],
+    "rationale": "移除首次运行必须预置账本的前提、批次计划对文本 JSON 的依赖和 D1 后沿用 direct 等待人工确认的路径。保留种子数据、镜头数量及弹窗确认断言。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "修改只涉及仓库内的账本初始化、操作结果字段和走查权限设置，无需变更依赖。",
+    "exit_criteria": []
+  },
+  "migration": "已有账本沿用原格式，保留 seeds 和历史记录。缺失时首次写入自动建账，损坏文件留待排查。走查直接使用当前 MCP 结果，无需迁移项目数据。",
+  "residual_risks": [
+    "本地已验证 tests/ux/feel-policy.test.mjs（12/12 PASS）、pnpm run build、tests/ux/feel-agent-panel.walk.mjs（干净目录初始化 first-sweep-ledger.json，6 screenshots）与 tests/ux/production-flow-fixes.walk.mjs（SCENARIO=checkpoint，D1/T1/T1b/T2/T3/T4 全部 PASS）。其余 6 场 NOMI_PFF_SCENARIO（anchor-fail、pause-settle、pause-resume-early、upgrade-open、consent-late-release、consent-late-resume）未在本轮单跑，待夜间全量走查覆盖。",
+    "复查时核对首次写入去重、已有 seeds 保留、损坏文件原文不变，以及 checkpoint 切回 request 后读取结构化计划、预览、人工确认与逐镜绑定。"
+  ]
+}
