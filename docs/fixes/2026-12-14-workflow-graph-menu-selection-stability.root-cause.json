@@ -1,0 +1,297 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-workflow-graph-menu-selection-stability",
+  "problem_type": "工作流编辑器把投影重算和目录刷新当成编辑对象切换",
+  "symptom": "创作者勾选字段或指派角色后菜单消失，焦点丢失，缩放复原，大图还会跳回列表。后台刷新目录可能抹掉未保存的绑定和试填值。",
+  "direct_cause": "WorkflowGraphCanvas 用每次绑定变化都会重建的 geometry 重置选择与模式，fit 引用也随之变化。ComfyuiWorkflowSettingsPage 在 ready 恢复时无条件回填，先清空 dirty 和 previewValues。",
+  "class_root": "设计时没有区分工作流归属、图拓扑和可变的绑定投影。comfyuiGraphGeometry.test.ts 只检验单次布局和缩放计算，漏掉了连续编辑与目录重查期间的状态延续。",
+  "affected_population": [
+    "在 ComfyUI 工作流设置里连续编辑角色、字段或试填预览的创作者，包括超过 60 个节点后手动切回图模式的用户。"
+  ],
+  "scope_paths": [
+    "src/ui/onboarding/comfyuiGraphGeometry.ts",
+    "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+    "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx"
+  ],
+  "entry_points": [
+    "ComfyuiLocalCard 打开设置页，WorkflowGraphCanvas 的节点卡与列表行共用 WorkflowNodeMenu 修改绑定。",
+    "useWorkflowCatalog 更新 ready 和草稿，设置页回填选中工作流并驱动预览。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "工作流归属、图布局、绑定签名和目录刷新语义都由 Nomi 渲染层定义，无需判断外部服务或组件库行为。",
+  "invariants": [
+    "同一工作流拓扑下连续勾选字段、指派或清除角色必须更新勾选状态，同时保持菜单焦点、手动选择的模式与视口，额外自动适应次数为零。",
+    "切换工作流或改变拓扑必须收起菜单，超过 60 个节点默认列表，其余在图挂载后适应视口。",
+    "同一归属、同一正文的加载结果在有未保存编辑或已存绑定签名相同时保留。干净草稿的已存绑定变化后应重新分析，加载失败不能标记为成功。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+    "tests": [
+      "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.test.tsx",
+      "src/ui/onboarding/comfyuiGraphGeometry.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/nodeComposerBar/nodeComposerB3LabKit.tsx",
+      "symbol": "NODE_HEIGHT"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/nodeComposerBar/nodeComposerB3LabKit.tsx",
+      "symbol": "NODE_WIDTH"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx",
+      "symbol": "NODE_HEIGHT"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx",
+      "symbol": "NODE_WIDTH"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/primitivesSurfaces/states/04-dialogs.tsx",
+      "symbol": "ComfyuiWorkflowSettingsPage"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+      "symbol": "PositionedNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+      "symbol": "PositionedEdge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+      "symbol": "NODE_WIDTH"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+      "symbol": "NODE_HEIGHT"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+      "symbol": "GraphGeometry"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+      "symbol": "MAX_ZOOM"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+      "symbol": "MIN_ZOOM"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+      "symbol": "GraphViewport"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ComfyuiLocalCard.tsx",
+      "symbol": "ComfyuiWorkflowSettingsPage"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+      "symbol": "WorkflowGraphCanvas"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "symbol": "NODE_HEIGHT"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "symbol": "MIN_ZOOM"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "symbol": "MAX_ZOOM"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "symbol": "PositionedNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/WorkflowNodeCard.tsx",
+      "symbol": "PositionedNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/WorkflowNodeCard.tsx",
+      "symbol": "NODE_HEIGHT"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/WorkflowNodeCard.tsx",
+      "symbol": "NODE_WIDTH"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/canvasSelectionConnection.ts",
+      "symbol": "PositionedNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/timeline/useTimelineViewport.ts",
+      "symbol": "clampZoom"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "GraphViewport"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+      "symbol": "clampZoom"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "symbol": "buildGraphGeometry"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "symbol": "workflowTopologyKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "symbol": "fitZoom"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "symbol": "fitOffset"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "symbol": "zoomGraphAtPoint"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "symbol": "clampZoom"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/director/timeline/useTimelineViewport.ts",
+      "symbol": "clampZoom"
+    }
+  ],
+  "door_reduction": {
+    "before": 33,
+    "after": 33,
+    "why_not": "本次保留原有入口并统一重置条件。ComfyuiLocalCard 和设计实验室分别挂载产品页与样张，设置页向画布传递归属。几何模块的节点、边、视口类型和尺寸、缩放界限供布局与钳制使用，节点卡读取位置和尺寸，画布读取卡高、缩放界限与列表节点，调用布局、拓扑、适应、指针缩放与钳制函数。按符号名扫描还会命中节点编辑器样张的尺寸、选区连线的 PositionedNode、导演时间轴的 clampZoom 和工作台的 GraphViewport，它们是各自独立的局部定义。"
+  },
+  "generality_proof": "列表与图在分支渲染之前共用一个重置键。任意绑定、标题或数组重建都无法改变该键，拓扑相同的不同工作流仍按归属分开。目录只与上一次成功加载的草稿比较，加载中和重查不会冒充用户切换。",
+  "shared_boundaries": [
+    {
+      "path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+      "symbol": "workflowTopologyKey",
+      "responsibility": "从行列规模、节点位置和有向边生成与展示和绑定无关的稳定键。"
+    },
+    {
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "symbol": "resolveWorkflowCanvasResetKey",
+      "responsibility": "用工作流归属与拓扑共同决定选择、模式和自动适应的重置时机。"
+    },
+    {
+      "path": "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+      "symbol": "shouldKeepLoadedWorkflowDraft",
+      "responsibility": "在任何回填写入前判断当前已加载草稿是否仍然有效。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "entry_point": "WorkflowGraphCanvas",
+      "disposition": "enforced",
+      "evidence": "图与超过 60 个节点的列表都经由相同的绑定回调重建 view，手动切图后也共用 resetKey。"
+    },
+    {
+      "path": "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+      "entry_point": "ComfyuiWorkflowSettingsPage",
+      "disposition": "enforced",
+      "evidence": "目录从加载中恢复时，回填 effect 先比较 feedbackOwner、正文、绑定签名和 dirtyRef，再决定是否重置预览与编辑状态。"
+    },
+    {
+      "path": "src/devlab/designLab/primitivesSurfaces/states/04-dialogs.tsx",
+      "entry_point": "ComfyuiWorkflowSettingsPage",
+      "disposition": "not-affected",
+      "evidence": "静态 shell 样张以 census 和空回调挂载同一设置页，没有独立的草稿回填或菜单重置逻辑。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何能生成新视图对象的绑定编辑或重复加载同一目录都能触发，和节点类型及后端无关。",
+    "same_class_scan": [
+      "检查 comfyuiWorkflowGraphView.ts 的 buildWorkflowGraphView，角色和暴露数量来自绑定，行列和连线来自图。",
+      "检查 WorkflowGraphCanvas.tsx 的 NodeList 和 WorkflowNodeCard 两个选择入口，以及 WorkflowNodeMenu.tsx 的勾选、选中和清除回调。",
+      "检查 useWorkflowCatalog.ts 的 loading/ready 投影、ComfyuiWorkflowSettingsPage.tsx 的回填和 WorkflowCanvasPreview.tsx 的受控值。",
+      "检索 ComfyuiWorkflowSettingsPage 引用，核对 ComfyuiLocalCard.tsx 和设计实验室 04-dialogs.tsx 的挂载方式。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+    "invariant": "只有工作流归属或拓扑变化才重置当前图的选择与默认模式，等价目录刷新保留已加载的编辑内容。",
+    "failure_mode": "绑定和文案不参与拓扑键，几何对象引用无法触发重置或重新适应。未成功分析的草稿清除加载记录，下一次可重新加载。",
+    "exception_policy": "none",
+    "strategy": "图和列表共用 workflowTopologyKey 与归属组合出的重置键。稳定的 fit 读取最新几何，回填先通过 shouldKeepLoadedWorkflowDraft，消除按对象引用和就绪信号直接重置的路径。",
+    "artifacts": [
+      "src/ui/onboarding/comfyuiGraphGeometry.ts",
+      "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.test.tsx",
+    "src/ui/onboarding/comfyuiGraphGeometry.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx"
+    ],
+    "rationale": "删除 geometry 引用驱动的重置和自动适应依赖，移除目录重新就绪就覆盖编辑器的无条件回填。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "工作流身份和草稿回填策略归应用所有，未变更依赖或第三方接口。",
+    "exit_criteria": []
+  },
+  "migration": "仅新增渲染期的键和上次加载记录。已有草稿首次打开仍走 normalizeBinding，旧调用方省略 workflowKey 时按拓扑判断，无需改写存储。",
+  "residual_risks": [
+    "Lightweight Slot 仅静态编写和核对。Heavy Slot 待运行 Vitest、gates 及 Electron 真实编辑与后台刷新走查，复查时若丢焦点、丢值或多调一次自动适应即重开。",
+    "门表按 scripts/door-map.mjs 的符号分类与源码引用静态整理，待 Heavy Slot 对三个生产文件执行实时 door-map 确认。"
+  ]
+}
