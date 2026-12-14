@@ -160,8 +160,13 @@ export default function NodeParameterControls({
   const modeResolution = archetype ? effectiveArchetypeMode(archetype, node, graph) : null
   const archMode = modeResolution?.mode ?? null
   const sendMode = archMode
+  // 参考区按哪一臂、哪个方式摆，问唯一主人（nodeReferenceArm，只看节点 meta，与发送侧同一判据）——不按底栏选中的目录项
+  // 再解析一遍：目录还没加载完 / 供应商没连上时目录项是空的，按它算会让参考列表既不显示也不算「未用到」。
+  // 底栏的方式格、参数、渠道收窄仍按目录项（archMode）；两边认同一个档案时 referenceMode 与 archMode 是同一个方式。
+  const referenceArm = nodeReferenceArm(meta)
+  const referenceMode = referenceArm.kind === 'archetype' ? effectiveArchetypeMode(referenceArm.archetype, node, graph).mode : null
   // A point-pick belongs to the slot configuration that opened it.
-  React.useEffect(() => () => cancelReferencePick.current?.(), [node.id, openProjectId, archMode?.id, node.meta, edges])
+  React.useEffect(() => () => cancelReferencePick.current?.(), [node.id, openProjectId, referenceMode?.id, node.meta, edges])
   const imageCatalogConfig = archetype ? null : buildEffectiveImageCatalogConfig(selectedModelOption?.meta)
   const renderedControls = resolveRenderedControls(selectedModelOption, meta, isImageLike, isVideoLike, { node, graph })
 
@@ -345,7 +350,7 @@ export default function NodeParameterControls({
 
   // ── C3 数组参考槽（全能参考，meta-only）：append / remove / 上传，写 node.meta[metaKey] 数组 ──
   const writeCtx: ReferenceWriteContext = {
-    node, archMode, getImageUrlSlots: () => imageUrlSlots, frameFallback: () => frameFallback, latestNode, updateNode, getLatestMeta, updateMeta,
+    node, archMode: referenceMode, getImageUrlSlots: () => imageUrlSlots, frameFallback: () => frameFallback, latestNode, updateNode, getLatestMeta, updateMeta,
     storeConnectNodes, storeDisconnectEdge, closeSlot: () => setOpenSlotKey(''), feedback: (key, values) => reportFeedback(t(key, values)),
   }
   // 生成框里加一件参考（「+」选择器 / 上传 / 点选的数组格）：和拖进来同一个入口 addAssetUrlToNode——落哪一格、
@@ -381,13 +386,13 @@ export default function NodeParameterControls({
   )
   // 认得档案 → 槽位严格由当前模式声明（首帧 / 首尾帧…，切模式即换整组，互斥 hide）。
   // 认不出 → 现有启发式槽 + 视频模型 首/尾帧 兜底（兜底格里是谁问发送侧同一个判据 resolveGenericFrames）。
-  const frameFallback = !archMode && shouldUseVideoFrameSlotFallback({
+  const frameFallback = !referenceMode && shouldUseVideoFrameSlotFallback({
     isVideoLike,
     modelImageUrlSlots,
     vendor: selectedModelOption?.vendor,
   })
-  const imageUrlSlots: ImageUrlSlot[] = archMode
-    ? archetypeModeSlots(archMode)
+  const imageUrlSlots: ImageUrlSlot[] = referenceMode
+    ? archetypeModeSlots(referenceMode)
     : frameFallback
       ? [
           { key: 'firstFrameUrl', label: t('generationCommon.parameters.firstFrame'), group: 'first_frame' },
@@ -406,17 +411,16 @@ export default function NodeParameterControls({
     ? buildModeMenu({ nodeKind: isVideoLike ? 'video' : 'other', archetype: archetype, visible: modeChoices, inputs: modeInputs.inputs, firstFrameEmpty: modeInputs.firstFrameEmpty, resolvedModeId: archMode.id, transition: mode => canConnect ? frameReferenceMode(node, archetype, mode, graph) : null })
     : null
   const showModeBar = !isVideoLike && !isImageLike && modeChoices.length > 1
-  // 参考区归哪一臂问唯一主人（nodeReferenceLayout）：没档案的节点（没选模型 / 中转）给通用列表格，ComfyUI 一格不给。
-  const referenceArm = nodeReferenceArm(meta).kind
-  const genericArm = !archMode && referenceArm === 'generic'
+  // 没档案的节点（没选模型 / 中转）给通用列表格，ComfyUI 一格不给（三臂见 nodeReferenceLayout）。
+  const genericArm = referenceArm.kind === 'generic'
   // 当前模式的数组参考槽（全能参考，meta-only）+ 源视频单槽（HappyHorse 视频编辑）；通用臂是每种素材一个不设上限的列表格。
-  const arraySlots: ArchetypeArraySlot[] = archMode ? archetypeModeArraySlots(archMode) : genericArm ? archetypeModeArraySlots(genericReferenceLayout(node.kind)) : []
-  const sourceVideoSlot = archMode ? archetypeModeSourceVideoSlot(archMode) : null
+  const arraySlots: ArchetypeArraySlot[] = referenceMode ? archetypeModeArraySlots(referenceMode) : genericArm ? archetypeModeArraySlots(genericReferenceLayout(node.kind)) : []
+  const sourceVideoSlot = referenceMode ? archetypeModeSourceVideoSlot(referenceMode) : null
   const showReferences = section === 'all' || section === 'references'
 
   // ── P1 统一参考槽：声明式 AssetSlot 列表（controls/composerAssetSlots，按渠道可达性收窄）──
   const assetSlots: AssetSlot[] = composerAssetSlots({
-    imageUrlSlots, arraySlots, sourceVideoSlot, archMode, slotReachByKey,
+    imageUrlSlots, arraySlots, sourceVideoSlot, archMode: referenceMode, slotReachByKey,
     singleReferenceCaption: t('generationCommon.parameters.channelSingleReferenceOnly'),
   })
   const {
@@ -430,7 +434,7 @@ export default function NodeParameterControls({
     nodes,
     edges,
     meta,
-    archMode,
+    archMode: referenceMode,
     slotReachByKey,
     imageUrlSlots,
     arraySlots,
@@ -616,7 +620,7 @@ export default function NodeParameterControls({
   const switchedRow = modeMenu && archMode ? modeMenu.rows.find((row) => row.id === archMode.id) : undefined
   const switchNoticeMeta = modeInputs && archMode ? liveModeSwitchNotice(meta, inputCount, archMode.id) : null
   const tail = referenceRowTail(t, {
-    unusedListReason: refsUnsupported ? 'model' : referenceArm === 'declared-only' ? 'workflow' : null, unusedCount: unusedUrls.length, counts: arrayCounts, full: arrayFull, guidanceNote, modelLimit,
+    unusedListReason: refsUnsupported ? 'model' : referenceArm.kind === 'declared-only' ? 'workflow' : null, unusedCount: unusedUrls.length, counts: arrayCounts, full: arrayFull, guidanceNote, modelLimit,
     switchNotice: switchNoticeMeta && switchedRow
       ? { count: switchNoticeMeta.count, allImages: Boolean(modeInputs?.inputs.every((input) => input.asset === 'image')), modeName: modeRowName(t, switchedRow) }
       : null,
@@ -657,8 +661,8 @@ export default function NodeParameterControls({
       {hasReferenceRow ? (
         <AssetReference
           slots={assetSlots}
-          remainingCapacity={archMode ? nodeReferenceCapacity(archMode, node, nodes, edges) : undefined}
-          capacityMessage={archMode?.maxTotalReferences === undefined ? undefined : t('generationCommon.parameters.referenceTotal', { max: archMode.maxTotalReferences })}
+          remainingCapacity={referenceMode ? nodeReferenceCapacity(referenceMode, node, nodes, edges) : undefined}
+          capacityMessage={referenceMode?.maxTotalReferences === undefined ? undefined : t('generationCommon.parameters.referenceTotal', { max: referenceMode.maxTotalReferences })}
           valuesByKey={assetValuesByKey}
           occupiedByKey={arrayOccupiedByKey}
           projectId={openProjectId}
@@ -674,7 +678,7 @@ export default function NodeParameterControls({
             }
             cancelReferencePick.current = pickNodeSlotReference({
               nodeId: node.id, slots, valuesByKey: assetValuesByKey, occupiedByKey: arrayOccupiedByKey,
-              remainingCapacity: archMode ? nodeReferenceCapacity(archMode, node, nodes, edges) : Infinity,
+              remainingCapacity: referenceMode ? nodeReferenceCapacity(referenceMode, node, nodes, edges) : Infinity,
               onPick: handleAssetPick,
             })
           }}

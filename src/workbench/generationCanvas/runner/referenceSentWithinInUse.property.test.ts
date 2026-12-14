@@ -48,7 +48,7 @@ import {
 } from '../../../../electron/catalog/newapiTransport'
 import { APIMART_VIDEO_MODELS } from '../../../../electron/catalog/apimartVideos'
 import { APIMART_IMAGE_MODELS } from '../../../../electron/catalog/apimartImages'
-import { selectTaskMapping, type CatalogState, type HttpOperation, type Model, type Vendor } from '../../../../electron/catalog/types'
+import { selectExecutableModel, selectTaskMapping, type CatalogState, type HttpOperation, type Model, type Vendor } from '../../../../electron/catalog/types'
 import { applyBuiltinSeeds } from '../../../../electron/catalog/seedBuiltins'
 import { wireReferencedParamKeys } from '../../../../electron/catalog/paramTranslate'
 import { DEFAULT_SLOT_INPUT_KEY } from '../../../../electron/catalog/referenceReachability'
@@ -1096,6 +1096,28 @@ describe('旧工程残留：旧界面看不见的图先放一边——不在用�
 
 // 设计卡 ★9 反例 10（pending-refs 第 2 段）：没选模型的节点有了通用列表格（待定格），图在参考行里正常亮度、算在用——
 // 但没选模型就发不出请求：渲染层算不出请求（和 0.24.1 老节点「没选模型」同一句），一张图都不会发出去。
+// ComfyUI 没声明参考槽（只认声明槽那一臂）：参考行全淡显、行尾「这个工作流用不上」——线上也必须一张都没有。
+// 渲染层请求的 extras 里仍原样带着 meta 的参考列表（发送侧冻结，本线不改），但内置工作流模板只读 comfy_* 参数和提示词，
+// 主进程渲染出的请求体里一个参考地址都没有。改坏法：内置 ComfyUI 模板开始读通用参考键（或渲染层给这一臂补投影）→ 这里红。
+describe('ComfyUI 没声明参考槽：参考行全淡显，线上一张都不发', () => {
+  const comfyRows = SEEDED.models.filter((model) => model.vendorKey === 'comfyui-local')
+  it('内置目录里有 ComfyUI 行（夹具前提）', () => {
+    expect(comfyRows.length).toBeGreaterThan(0)
+  })
+  it.each(comfyRows.map((row) => [row.modelKey, row.kind] as const))('%s（%s）：放 4 张，在用 0 张，请求体里 0 张', (modelKey, kind) => {
+    const base = createGenerationNode({ id: 'n', kind: kind === 'video' ? 'video' : 'image', prompt: '一个镜头' })
+    const node = { ...base, meta: { modelKey, modelVendor: 'comfyui-local', vendor: 'comfyui-local', referenceImageUrls: imgs(4) } }
+    const graph = { node, nodes: [node], edges: [] }
+    expect(inUse(graph).size).toBe(0)
+    const request = rendererRequest(graph)
+    const transport = seededTransport(modelKey, 'comfyui-local', '', request.kind, '')
+    expect(transport.op, '内置 ComfyUI 行有这一类请求的 mapping').not.toBeNull()
+    const sent = wire(transport, request)
+    expect(sent, '主进程没拒、渲染出了请求体').not.toBeNull()
+    expect([...urlsIn(sent).keys()]).toEqual([])
+  })
+})
+
 describe('未选模型（待定格）：参考行在用，请求一个都发不出', () => {
   it.each(['image', 'video'] as const)('%s 节点放 4 张：参考行 4 张在用；渲染层算不出请求', (kind) => {
     const base = createGenerationNode({ id: 'n', kind, prompt: '一个镜头' })
@@ -1103,5 +1125,19 @@ describe('未选模型（待定格）：参考行在用，请求一个都发不�
     const graph = { node, nodes: [node], edges: [] }
     expect([...inUse(graph)].sort()).toEqual(imgs(4).sort())
     expect(() => rendererRequest(graph)).toThrow('请先在模型管理里选择一个可用模型')
+  })
+
+  // 主进程拒发照拒：绕过渲染层把这份 meta 原样当 extras 送进主进程，主进程按（厂家, 模型）找可执行模型——
+  // 空厂家直接拒（dispatchTask 第一行），空模型在任何一家的内置目录里都找不到可执行行（findExecutableModel 抛错）。
+  // 改坏法：主进程给空模型挑一个默认行（或某行 modelAlias 是空串被 alias 匹配兜住）→ 这里红。
+  it.each(['image', 'video'] as const)('%s：主进程按空模型找不到可执行行（每一家内置目录都是）', (kind) => {
+    const vendors = [...new Set(SEEDED.models.map((model) => model.vendorKey))]
+    expect(vendors.length).toBeGreaterThan(0)
+    expect(selectExecutableModel(SEEDED.models, '', '', kind)).toBeUndefined()
+    const picked = vendors.flatMap((vendor) => {
+      const model = selectExecutableModel(SEEDED.models.map((row) => ({ ...row, enabled: true })), vendor, '', kind)
+      return model ? [`${vendor}/${model.modelKey}`] : []
+    })
+    expect(picked).toEqual([])
   })
 })

@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { resolveNodeAssetSlotValues } from '../nodes/controls/nodeAssetSlotValues'
-import type { ImageUrlSlot } from '../nodes/controls/parameterControlModel'
+import type { ImageUrlSlot } from '../model/parameterReferenceSlots'
 import { addAssetUrlToNode } from '../nodes/nodeAssetWrite'
 import type { NodeWriteAccess } from '../nodes/nodeWriteAccess'
 import { buildCatalogTaskRequest } from './catalogTaskActions'

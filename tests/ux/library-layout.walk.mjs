@@ -603,7 +603,8 @@ try {
   expect(await shownSrc(), '参考行显示的不是节点上那一份参考列表（或顺序乱了）').toEqual(stored)
   await expect(references.locator('[data-reference-unused]'), '没连模型时参考图被画成「未用到」').toHaveCount(0)
   await expect(references.locator('[data-reference-add-entry]'), '没连模型时参考行少了「+」').toHaveCount(1)
-  await expect(references.locator('[data-reference-tail]'), '行尾不是「参考图 N 张 · 按图改」').toHaveText(`${zh('assetLibrary.refRow.count').replace('{{count}}', String(qcardReferences.length))} · ${zh('assetLibrary.refRow.imageEdit')}`)
+  // 计数是复数键（count_one / count_other）；4 张读 count_other。
+  await expect(references.locator('[data-reference-tail]'), '行尾不是「参考图 N 张 · 按图改」').toHaveText(`${zh('assetLibrary.refRow.count_other').replace('{{count}}', String(qcardReferences.length))} · ${zh('assetLibrary.refRow.imageEdit')}`)
   // 第 3 步（反例 2：全部拦下）：上面「放上画布」能点、没弹窗、节点数加 1 已断；这里再断没有拦人的对话框。
   await expect(win.getByRole('alertdialog'), '放上画布弹了拦人的对话框').toHaveCount(0)
   await shot('add-to-canvas-zh-light')
@@ -617,13 +618,18 @@ try {
   await clickOrFail(currentItem, '@ 参考行第 2 张')
   await expect(newComposer.locator('[data-asset-mention] [data-storyboard-mention-chip]'), '@ 没落进提示词（被撤回了）').toHaveCount(1)
   await expect(win.getByText(zh('connection.referenceFull')), '没连模型时 @ 报「已满」').toHaveCount(0)
-  expect(await shownSrc(), '@ 之后参考行变了').toEqual(stored)
+  expect(await shownSrc(), '@ 之后参考行变了').toEqual(await storedReferences())
+  expect(await storedReferences(), '@ 之后节点上的参考列表变了').toEqual(stored)
   // 反例 7：换上一个收参考图的模型（档案：GPT Image 2 图生图），4 张一张不丢、顺序不变。
+  // 这个世界没连供应商，选不了真模型：这里只把选模型写进 meta 的那几个键写上（显示走真路径）。目录里没有这一行，
+  // 正好钉住「参考行按节点 meta 认档案、不按目录项」——按目录项认，四张会既不显示也不算未用到。真选模型那一步在真窗
+  // （假供应商世界）里验。
   await win.evaluate((nodeId) => {
     const store = window.__nomiCanvasStore.getState()
     const node = store.nodes.find((item) => item.id === nodeId)
     store.updateNode(nodeId, { meta: { ...node.meta, modelKey: 'gpt-image-2', modelVendor: 'apimart', vendor: 'apimart', archetype: { id: 'gpt-image-2', modeId: 'i2i' } } }, { history: false })
   }, newNodeId)
+  await expect.poll(storedReferences, { message: '换上收参考图的模型后节点上的参考列表变了' }).toEqual(stored)
   await expect.poll(shownSrc, { message: '换上收参考图的模型后参考行变了（丢图或乱序）' }).toEqual(stored)
   await expect(references.locator('[data-reference-unused]'), '换上收参考图的模型后有图被画成「未用到」').toHaveCount(0)
   await clickOrFail(win.getByRole('button', { name: '撤销', exact: true }).last(), '撤销放上画布')
