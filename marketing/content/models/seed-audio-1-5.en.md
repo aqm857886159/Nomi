@@ -3,59 +3,20 @@ model: seed audio 1.5
 name: Seed Audio 1.5
 maker: ByteDance Seed
 checkedAt: "2026-12-14"
-headline: Builds a soundtrack from a script, a voice, a still, or a video, and can also split a mix or replace the dialogue in a finished clip.
-description: Seed Audio 1.5 in Nomi writes a soundtrack, splits a mix, or dubs a video. Case clips and scores on this page stay placeholders until a real run is authorized.
-verdict: The public contract has three mutually exclusive jobs, and Nomi wires all three. Listening quality and industry clips have not been measured, so those slots are labeled placeholders.
+headline: Write a soundtrack from a script, a voice, a still, or a video. Split one mix, or replace the spoken language of a finished clip.
+description: Seed Audio 1.5 in Nomi writes a soundtrack from a script, splits one mix, or dubs a video. Each job is its own request, and the fields follow the public API.
+verdict: The public docs define three mutually exclusive jobs. Nomi sends a separate request body for each one.
 bestFor:
-  - Writing dialogue, room tone, and effects on a timeline and generating them as one take
-  - Pulling speech, effects, or music out of a mix so each can be edited alone
-  - Replacing dialogue in a finished video while keeping the original bed
+  - Place dialogue, ambience, and effects on one continuous soundtrack
+  - Pull speech, effects, or music out of a single mix for a later edit
+  - Replace the spoken language of a finished clip while keeping the original bed
 notFor:
-  - A reference still cannot travel with reference audio or a reference video in the same generation
-  - Dubbing cannot include a prompt or reference audio
-  - The sample-rate list and the duration caps for separation and dubbing are not published
-protocol: The listening check runs one script, one mix, and one talking-head clip. It asks whether dialogue lands on the written timestamps, whether separated tracks are still usable alone, and whether dubbing keeps the original bed. Scores and clips are filled only after the repository owner authorizes a real generation. Until then every such slot is a placeholder. The public docs publish no listening board and no numeric score, so this page cites none.
-dimensions:
-  - Dialogue lands on the timestamps written in the prompt
-  - A reference voice is actually carried over
-  - Separated tracks can still be edited alone
-  - Dubbing keeps the original background
-  - Subtitle files import into an editor
-evaluation:
-  - source: Seed Audio 1.5 generation reference (APIMart)
-    url: https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md
-    date: "2026-12-14"
-    claim: The public API treats generate, separate, and dubbing as mutually exclusive. Generate and separate require a prompt. Dubbing must omit the prompt.
-    summary: This check found no vendor listening board and no published numeric score. Case clips and listening scores are placeholders.
-cases:
-  - title: Two-voice podcast scene
-    scenario: Place two speakers and a pause with timestamps. No clip has been generated.
-    settings: Generate · text · mp3
-    media: placeholder
-    mediaNote: "Placeholder: no authorized generation, so there is no clip and no listening score."
-    prompt: |
-      Calm narrator: [0.5s:4s] "The city is still awake."
-      Pause, then a younger voice: [5s:9s] "We start on the bridge."
-      Keep only a light night wind underneath.
-  - title: Split a mix into three tracks
-    scenario: Pull speech, effects, and music out of one voice-over mix. No files have been generated.
-    settings: Separate · one reference audio
-    media: placeholder
-    mediaNote: "Placeholder: no authorized generation, so there are no separated files."
-    prompt: |
-      Separate this mix into speech, sound effects, and background music.
-  - title: Dub a talking-head clip into Chinese
-    scenario: Dub an English talking-head video into Chinese and ask for the finished video plus subtitles. No clip has been generated.
-    settings: Dubbing · one reference video · Chinese
-    media: placeholder
-    mediaNote: "Placeholder: no authorized generation, so there is no dubbed clip."
-    prompt: |
-      This job sends no prompt. The source is an English talking-head video, the target language is Chinese, and dialogue enhancement stays off.
+  - A reference still cannot share one generation with reference audio or a reference video
+  - Dubbing cannot also send a prompt or reference audio
+  - Sample-rate choices and duration caps for separation and dubbing are not in the public docs
 faqs:
-  - q: Why are there no case videos or listening scores?
-    a: A case clip and a listening score count only after a real generation. The repository owner has not authorized one, so those slots are placeholders and do not contain invented results.
   - q: Why can't a reference still sit with reference audio?
-    a: The upstream contract says a reference image omits audio and video references. Nomi keeps the send button closed when both sides are attached.
+    a: The upstream contract says a reference image omits audio and video references. On the canvas, the send button stays closed while both sides are attached.
   - q: Why is there no sample-rate control?
     a: The API page names sample rate and publishes no allowed values. Nomi does not invent an enum. Generation sends only the documented speech, loudness, and pitch ranges.
   - q: Do subtitles land on the timeline?

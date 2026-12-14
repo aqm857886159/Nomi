@@ -25,7 +25,6 @@ import {
   renderFaqSectionV2,
   renderPriceAndCautionsSection,
   renderPromptsSection,
-  renderProtocolSection,
 } from './model-detail-sections.mjs'
 import {
   liteYoutubeHeadTags,
@@ -261,7 +260,6 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     pricingMap,
     worksDir,
   })
-  const protocolHtml = renderProtocolSection(editorial, locale)
   const promptsHtml = renderPromptsSection({
     model,
     editorial,
@@ -296,7 +294,6 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
       label: scoresHasPrice ? (isZh ? '分数和价钱' : 'Scores & price') : (isZh ? '分数' : 'Scores'),
     })
   }
-  if (protocolHtml) tocItems.push({ id: 'method', label: isZh ? '怎么测' : 'Method' })
   tocItems.push({ id: 'prompts', label: isZh ? '提示词' : 'Prompts' })
   if (hasPriceTable) tocItems.push({ id: 'price', label: isZh ? '多少钱' : 'Price' })
   if (faqHtml) tocItems.push({ id: 'faq', label: isZh ? '常见问题' : 'FAQ' })
@@ -344,7 +341,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   })
 
   const main = `<div class="mp-shell">
-${[heroHtml, tocHtml, worksWallHtml, scoresHtml, protocolHtml, promptsHtml, priceSectionHtml, faqHtml, detailsHtml].filter(Boolean).join('\n')}
+${[heroHtml, tocHtml, worksWallHtml, scoresHtml, promptsHtml, priceSectionHtml, faqHtml, detailsHtml].filter(Boolean).join('\n')}
 </div>
 ${bottomBandHtml}`
 

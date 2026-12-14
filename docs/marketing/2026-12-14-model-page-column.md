@@ -26,23 +26,22 @@
 |---|---|---|---|
 | 页头 | 名字、厂商、一句话、最多三个可核对的数字 | 介绍的 `headline`，加上目录里的参考上限、时长或榜单名次 | 目录事实来自 `scripts/site/export-site-data.mts`。没有时长就不写「不限时长」 |
 | 作品 | 创作者已经公开的成片 | `marketing/content/works/<slug>.json` | 没有作品就不出这一栏 |
-| 分数 | 已登记榜单上的名次 | 介绍里的 `evaluation` 引用 `benchmarks.mjs` 的快照 | 没上榜就不要编名次。厂商自己的说法用 `source` / `claim` / `summary`，`summary` 里不写数字 |
-| 怎么测 | 测什么、按哪些维度打分 | 介绍的 `protocol` 和 `dimensions` | 只有写了这两项才出现。方法写步骤，不写还没跑出来的分数 |
-| 提示词 | 写法要点和可复制提示词 | 正文第三节，加上 `cases` | 还没生成的成片：`media: placeholder`，`mediaNote` 必须含「占位」或 `placeholder`。写成片地址会被格式门岗拒绝 |
+| 分数 | 已登记榜单上的名次 | 介绍里的 `evaluation` 引用 `benchmarks.mjs` 的快照 | 没上榜就不要编名次，也不要放一栏写着「还没测」的占位分。厂商自己的说法用 `source` / `claim` / `summary`，`summary` 里不写数字 |
+| 提示词 | 写法要点和可复制提示词 | 正文第三节，加上已有成片的 `cases` | 没有成片就不出案例格。听感方法和维度等第一次真测评再进模板，这次不另加栏目 |
 | 多少钱 | 公开价表 | 只来自 `scripts/marketing/prices.mjs` | 模型介绍和本页 HTML 不抄金额。没有放进价表的模型，这一栏不出现 |
 | 要注意 | 不适合做什么 | `notFor`，没有则用正文第四节 | 写用户会踩的组合，不写内部字段名堆砌 |
 | 问答 | 短问短答 | `faqs` | 同时生成 FAQ 结构化数据 |
 | 详细介绍 | 四节正文和能力表 | 正文加目录事实 | 能力表只列目录里真有的行 |
 | 同类 | 其他模型 | `relatedModels` 的 slug | slug 必须在目录里 |
 
-Seed Audio 1.5 用的就是这套。中文页 `marketing/models/seed-audio-1-5.html`，英文页 `marketing/en/models/seed-audio-1-5.html`。三个案例都是占位。`evaluation.summary` 写明没有公开听感分数。
+Seed Audio 1.5 用的就是这套，只放核对得了的能力事实：三种互斥任务、提示词时间点、参考图与声音不能同发、六分钟只写在生成上、采样率没有可选值。案例成片、听感分、测评协议都不上这一版。中文页 `marketing/models/seed-audio-1-5.html`，英文页 `marketing/en/models/seed-audio-1-5.html`。
 
 ## 新模型怎么上这一栏
 
 1. 接口页、产品页和价目在同一天各打开一次，把 URL 和核对日写进档案 `sources`。文档没写的枚举不要补。
 2. 档案一种模式对应一种请求体。互斥字段放在模式或槽位上，不要等上游 400 再挡。
 3. 跑 `pnpm run gen:model-facts`，再跑 `pnpm run build:site`。介绍前言的 `model` 必须等于导出的 `canonicalId`（Seed Audio 1.5 是 `seed audio 1.5`，文件名是 `seed-audio-1-5`）。
-4. 中英各一篇，正文只有约定的四节。听感方法放 `protocol`，维度放 `dimensions`，未生成的成片放 `media: placeholder`。
+4. 中英各一篇，正文只有约定的四节。没有成片就不写案例。听感方法和维度等第一次真测评再加，不在没有分数的时候先做一栏占位。
 5. 金额只进价表脚本。介绍、设计卡和页面正文不写金额。
 6. 能力矩阵写进 PR 的「模型接入」。文档没写的行状态用「文档未写明」，并指向本文件或设计卡。
 7. 没有授权的真实生成，不填分数、不贴成片、不把认证账本标成已通过。
