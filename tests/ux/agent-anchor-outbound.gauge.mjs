@@ -11,6 +11,7 @@ import { judgeAnchorOutbound } from './_agentStoryboardDraftSteps.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
 import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { BRAIN, VIDEO } from './_agentVideoPaid.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, chooseAssistantModel, createRuntimeWalk, hasToolResult, openCanvas, sendCanvas, readProject } from './agent-runtime-walk-support.mjs'
 
@@ -50,13 +51,13 @@ try {
   await chooseAssistantModel(win, paid.label(BRAIN.vendorKey, BRAIN.modelKey), CANVAS_PANEL)
   await sendCanvas(win, ASK)
   const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
-  await card.waitFor({ state: 'visible', timeout: 120000 })
+  await card.waitFor({ state: 'visible', timeout: stationTimeout({ turns: 1 }) })
   out.cardText = ((await card.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').slice(0, 400)
   const snap = () => win.evaluate(() => { const s = window.__nomiCanvasStore.getState(); return { nodes: s.nodes.map((n) => ({ id: n.id, kind: n.kind, title: n.title, status: n.status, modeId: n.meta?.archetype?.modeId, hasResult: Boolean(n.result?.url) })), edges: s.edges.map((e) => ({ s: e.source, t: e.target, mode: e.mode })) } })
   out.canvasBeforeApprove = await snap()
   await clickOrFail(card.locator(INTERVENTION_CONFIRM), '付费卡主按钮', { noWaitAfter: true })
   const t0 = Date.now()
-  while (Date.now() - t0 < 150000 && walk.fixture.videos.length < 1) await new Promise((r) => setTimeout(r, 1000))
+  while (Date.now() - t0 < stationTimeout({ operations: 4 }) && walk.fixture.videos.length < 1) await new Promise((r) => setTimeout(r, 1000))
   walk.fixture.releaseVideos()
   await new Promise((r) => setTimeout(r, 4000))
   out.canvasAfter = await snap()
