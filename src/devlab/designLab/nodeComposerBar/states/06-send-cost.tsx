@@ -17,8 +17,8 @@ const PROMPT = '她从清晨的码头走到傍晚的海堤，镜头缓慢推近�
 const stage = (scenario: B3Scenario): (() => React.JSX.Element) => () => <ComposerB3Stage scenario={scenario} />
 const SEEDANCE: B3Scenario = { kind: 'video', model: 'seedance25Apimart', prompt: PROMPT }
 const LONGEST = { aspect_ratio: '21:9', resolution: '1080p', duration: 15 }
-const FIVE_SECONDS = { usd: 0.195, credits: 1.95, source: 'lab' }
-const PRICIEST = { usd: 1.4625, credits: 14.625, source: 'lab' }
+const FIVE_SECONDS = { kind: 'estimate', usd: 0.195, credits: 1.95, source: 'lab', origin: 'snapshot', asOf: '2026-12-14' } as const
+const PRICIEST = { kind: 'estimate', usd: 1.4625, credits: 14.625, source: 'lab', origin: 'snapshot', asOf: '2026-12-14' } as const
 
 export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
   {

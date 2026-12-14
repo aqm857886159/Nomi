@@ -5,7 +5,7 @@ import { isJsonRecord } from '../../jsonUtils'
 import { getWorkspaceRepositoryDeps } from '../../runtimePaths'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 import type { ModelUnitPrice, ModelUsagePeriod, ModelUsagePeriods, ModelUsageRow } from '../../shared/contracts/modelSettingsAccount'
-import type { PublicPriceListing, VendorPriceQuery } from '../../shared/contracts/vendorPricePreview'
+import type { VendorPricePreview, VendorPriceQuery } from '../../shared/contracts/vendorPricePreview'
 import { connectionWireModel } from '../../shared/modelArchetypes/wireModelIdentity'
 import { listRegisteredProjectIds } from '../../workspace/workspaceRegistry'
 
@@ -59,10 +59,10 @@ export function readModelSettingsUsage(vendor: string) {
 }
 
 /** Quote the board's reference specs only for models present in this connection's catalog. */
-export async function readModelUnitPrices(
+export function readModelUnitPrices(
   vendor: string,
-  readListing: (query: VendorPriceQuery) => Promise<PublicPriceListing>,
-): Promise<ModelUnitPrice[]> {
+  readQuote: (query: VendorPriceQuery) => VendorPricePreview | null,
+): ModelUnitPrice[] {
   if (typeof vendor !== 'string' || builtinVendorKeyOfKey(vendor) !== 'apimart') return []
   const models = readCatalog().models.filter(m => m.vendorKey === vendor)
   const rows: ModelUnitPrice[] = []
@@ -70,11 +70,11 @@ export async function readModelUnitPrices(
     const model = models.find(m => m.modelKey === id || m.modelAlias === id)
     if (!model || (model.kind !== 'image' && model.kind !== 'video')) continue
     const kind = model.kind
-    const { quote, gap } = await readListing({ vendorKey: vendor, modelId: connectionWireModel(model), kind,
+    const preview = readQuote({ vendorKey: vendor, modelId: connectionWireModel(model), kind,
       resolution: kind === 'video' ? '720p' : '1k', size: '1:1', quality: 'medium', count: 1,
       durationSec: 1, referenceCount: 0, hasAudio: false, hasVideoInput: false })
     rows.push({ modelKey: model.modelKey, label: model.labelZh || model.modelKey, kind,
-      credits: quote?.credits ?? null, basis: quote?.basis ?? null, gap: quote ? null : gap })
+      preview })
   }
   return rows
 }

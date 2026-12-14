@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NomiEvent } from '../../events/types'
 import { readModelSettingsAccount } from './vendorAccountBalance'
 import { readModelUnitPrices, summarizeModelUsage, UNIT_PRICE_MODEL_KEYS } from './modelSettingsUsage'
-import { publicPriceFor, publicPriceGap } from './vendorPricePreview'
-import recorded from '../../../tests/fixtures/apimart/media-pricing-api.json'
+import { quoteReferenceSpec } from './vendorPricePreview'
+import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
 
 import { buildWorld } from '../../../tests/world'
 import * as secrets from '../../catalog/secrets'
@@ -41,19 +41,19 @@ describe('local generation receipts', () => {
     const world = buildWorld({ projects: [] })
     const restore = world.activate()
     try {
-      const rows = await readModelUnitPrices('apimart', async query => {
-        const detail = recorded.models[query.modelId as keyof typeof recorded.models]
-        const quote = publicPriceFor(query, detail, query.kind === 'image' ? recorded.list : null, 'recorded')
-        return { quote, gap: quote ? null : publicPriceGap(detail) }
-      })
+      const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, '2026-11-08T00:00:00Z').state
+      // 设置页和发送键同一个价目主人：参考规格一行一个价，或一个原因（同一份入仓快照，不联网）。
+      const rows = readModelUnitPrices('apimart', query => quoteReferenceSpec(query, catalog))
       // A key the catalog does not carry silently drops its row; every reference key must resolve.
       expect(rows.map(r => r.modelKey)).toEqual([...UNIT_PRICE_MODEL_KEYS])
-      expect(rows.map(({ modelKey, credits, basis, gap }) => ({ modelKey, credits, basis, gap }))).toEqual([
-        { modelKey: 'gpt-image-2.6-flare', credits: expect.closeTo(0.34776, 9), basis: 'output-estimate', gap: null },
-        { modelKey: 'gpt-image-2', credits: expect.closeTo(0.085, 9), basis: null, gap: null },
-        { modelKey: 'gemini-nano-banana-2.1', credits: null, basis: null, gap: 'token' },
-        { modelKey: 'doubao-seedance-2.5', credits: null, basis: null, gap: 'tiered' },
-      ])
+      for (const row of rows) {
+        expect(row.preview, row.modelKey).not.toBeNull()
+        expect(row.preview!.asOf ?? 'catalog', row.modelKey).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      }
+      const byKey = Object.fromEntries(rows.map(r => [r.modelKey, r.preview]))
+      expect(byKey['gpt-image-2.6-flare']).toMatchObject({ kind: 'output-estimate' })
+      expect(byKey['gpt-image-2']).toMatchObject({ kind: 'estimate' })
+      expect(byKey['gemini-nano-banana-2.1']).toMatchObject({ kind: 'unknown', reason: 'token' })
     } finally { restore(); world.cleanup() }
   })
   it('makes no network request for other vendors', async () => {

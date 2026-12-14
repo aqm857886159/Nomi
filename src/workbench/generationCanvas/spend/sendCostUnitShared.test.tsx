@@ -14,11 +14,11 @@ import { resetSendCostUnitForTest, setSendCostUnit, type SendCostUnit } from './
 
 const HOUR = 3_600_000
 const T0 = 1_800_000_000_000
-const QUOTE: VendorPricePreview = { usd: 2.16, credits: 21.6, source: 'test-fixture' }
+const QUOTE: VendorPricePreview = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', usd: 2.16, credits: 21.6, source: 'test-fixture' }
 const env = vi.hoisted(() => ({ now: 0 }))
 
 vi.mock('./useNodePricePreview', async (importOriginal) => {
-  const priced = { vendorKey: 'apimart', quote: { usd: 2.16, credits: 21.6, source: 'test-fixture' }, pending: false }
+  const priced = { vendorKey: 'apimart', quote: QUOTE, pending: false }
   return {
     ...(await importOriginal<typeof import('./useNodePricePreview')>()),
     useNodePricePreview: () => priced,

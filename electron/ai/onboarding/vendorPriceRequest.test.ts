@@ -15,19 +15,18 @@ const mini: VendorPriceRequest = {
 }
 describe('public price preview uses the selected production mapping', () => {
   it('prices only the canonical Mini wire model and selected output parameters', () => {
-    expect(priceQueryFromRequest(mini, seeded())).toMatchObject({
+    expect(priceQueryFromRequest(mini, seeded())).toMatchObject({ query: {
       modelId: 'seedance-2.0-mini', resolution: '720p', durationSec: 5, count: 1, referenceCount: 0,
-    })
+    } })
   })
   it.each(['fast', 'quality'])('quotes Veo Ext %s at its fixed eight seconds, even with a stale duration', (variantId) => {
     const request: VendorPriceRequest = { vendorKey: 'apimart', request: { kind: 'text_to_video', prompt: 'sunrise',
       extras: { modelKey: 'veo3.1-fast', archetype: { id: 'veo-3.1', modeId: 't2v', variantId },
         archetypeInput: { resolution: '720p', duration: 4 } } } }
-    expect(priceQueryFromRequest(request, seeded())).toMatchObject({ modelId: `veo3.1-${variantId}`, durationSec: 8 })
+    expect(priceQueryFromRequest(request, seeded())).toMatchObject({ query: { modelId: `veo3.1-${variantId}`, durationSec: 8 } })
   })
-  it('refuses other connections, input media, custom transforms and disabled mappings', () => {
+  it('refuses other connections, custom transforms and disabled mappings; a mode with no mapping is not-listed', () => {
     expect(priceQueryFromRequest({ ...mini, vendorKey: 'kie' }, seeded())).toBeNull()
-    expect(priceQueryFromRequest({ ...mini, request: { ...mini.request, kind: 'image_to_video' } }, seeded())).toBeNull()
     const catalog = seeded()
     const mapping = catalog.mappings.find(m => m.vendorKey === mini.vendorKey && m.modelKey === mini.request.extras?.modelKey && m.taskKind === mini.request.kind)!
     mapping.create!.request_transform = 'custom-price-changing-operation'
@@ -44,14 +43,15 @@ it('projects the shipped GPT Image 2.6 Flare mapping for an explicit output size
     extras: { modelKey: 'gpt-image-2.6-flare', archetype: { id: 'gpt-image-2.6-flare', modeId: 't2i' },
       archetypeInput: { size: '1:1', resolution: '1K', quality: 'medium', background: 'auto' } },
   } }
-  expect(priceQueryFromRequest(request, catalog)).toMatchObject({ kind: 'image', modelId: 'gpt-image-2.6-flare',
-    size: '1:1', resolution: '1k', quality: 'medium', count: 1 })
+  expect(priceQueryFromRequest(request, catalog)).toMatchObject({ query: { kind: 'image', modelId: 'gpt-image-2.6-flare',
+    size: '1:1', resolution: '1k', quality: 'medium', count: 1 } })
   const mapping = catalog.mappings.find(m => m.vendorKey === 'apimart' && m.modelKey === 'gpt-image-2.6-flare' && m.taskKind === 'text_to_image')!
   const body = mapping.create!.body as Record<string, unknown>
-  for (const extra of [{ background: 'transparent' }, { image_urls: ['reference.png'] }]) {
-    mapping.create!.body = { ...body, ...extra }
-    expect(priceQueryFromRequest(request, catalog)).toBeNull()
-  }
+  // 会改价的键（background 非 auto）→ 读不成询价；带参考图 → 照样去问价目（价目主人判下限还是 input-media），不再在这里拦掉。
+  mapping.create!.body = { ...body, background: 'transparent' }
+  expect(priceQueryFromRequest(request, catalog)).toEqual({ reason: 'not-listed' })
+  mapping.create!.body = { ...body, image_urls: ['reference.png'] }
+  expect(priceQueryFromRequest(request, catalog)).toMatchObject({ query: { referenceCount: 1 } })
 })
 
 describe('Seedance 2.5 text-to-video shows a price (output_format / return_last_frame / nsfw_check do not change it)', () => {
@@ -65,18 +65,25 @@ describe('Seedance 2.5 text-to-video shows a price (output_format / return_last_
     const catalog = seeded()
     // 前提：2.5 真的会把这三个键发给供应商（否则这条测试量不到目标）。
     expect(Object.keys(create25(catalog).body as object)).toEqual(expect.arrayContaining(['output_format', 'return_last_frame', 'nsfw_check']))
-    expect(priceQueryFromRequest(seedance25, catalog)).toMatchObject({
-      modelId: 'seedance-2.5', kind: 'video', resolution: '720p', durationSec: 5, hasAudio: true, count: 1, referenceCount: 0 })
+    expect(priceQueryFromRequest(seedance25, catalog)).toMatchObject({ query: {
+      modelId: 'seedance-2.5', kind: 'video', resolution: '720p', durationSec: 5, hasAudio: true, count: 1, referenceCount: 0 } })
   })
 
-  it.each([
-    ['reference images (changes the price)', { image_urls: ['reference.png'] }],
-    ['a key nobody classified (invented, in no list)', { zz_new_catalog_key: '{{request.params.zz}}' }],
-  ])('still refuses a 2.5 body that also carries %s', (_label, extra) => {
+  it('a 2.5 body that also carries reference images is still asked about — with the count, so the price owner decides lower-bound vs unknown', () => {
     const catalog = seeded()
     const create = create25(catalog)
-    create.body = { ...(create.body as object), ...extra }
-    expect(priceQueryFromRequest(seedance25, catalog)).toBeNull()
+    create.body = { ...(create.body as object), image_urls: ['reference.png'] }
+    expect(priceQueryFromRequest(seedance25, catalog)).toMatchObject({ query: { modelId: 'seedance-2.5', referenceCount: 1, hasVideoInput: false } })
+  })
+
+  it('a 2.5 body that carries reference video is flagged as media input; one carrying a key nobody classified is not-listed', () => {
+    const catalog = seeded()
+    const create = create25(catalog)
+    const body = { ...(create.body as object) }
+    create.body = { ...body, reference_video_urls: ['clip.mp4'] }
+    expect(priceQueryFromRequest(seedance25, catalog)).toMatchObject({ query: { hasVideoInput: true } })
+    create.body = { ...body, zz_new_catalog_key: 'x' }
+    expect(priceQueryFromRequest(seedance25, catalog)).toEqual({ reason: 'not-listed' })
   })
 
   it('does not widen the allowance to a model that carries the same keys without a checked billing page', () => {
@@ -86,7 +93,7 @@ describe('Seedance 2.5 text-to-video shows a price (output_format / return_last_
     expect(Object.keys(mapping.create!.body as object)).toEqual(expect.arrayContaining(['output_format', 'nsfw_check']))
     const request: VendorPriceRequest = { vendorKey: 'apimart', request: { kind: 'text_to_image', prompt: 'x',
       extras: { modelKey, archetype: { id: modelKey, modeId: 't2i' }, archetypeInput: { size: '1:1', resolution: '2K' } } } }
-    expect(priceQueryFromRequest(request, catalog)).toBeNull()
+    expect(priceQueryFromRequest(request, catalog)).toEqual({ reason: 'not-listed' })
   })
 })
 
@@ -104,25 +111,25 @@ describe('layer split asks for the reservation quote (layer cap + input image), 
 
   it('defaults: 30 layers, auto tier, one input image', () => {
     const query = priceQueryFromRequest(layerNode(seedream55), seeded())
-    expect(query).toMatchObject({ kind: 'image', modelId: 'seedream-5-5', size: 'auto', count: 1, referenceCount: 1, layerSplit: { maxImages: 30 } })
+    expect(query).toMatchObject({ query: { kind: 'image', modelId: 'seedream-5-5', size: 'auto', count: 1, referenceCount: 1, layerSplit: { maxImages: 30 } } })
   })
 
   it('0 images yet (reference removed): still a layer-split query, so the greyed send key keeps its price', () => {
     const node = createGenerationNode({ id: 'layer-node', kind: 'image', prompt: '' })
     node.meta = { modelVendor: 'apimart', vendor: 'apimart', ...seedream55 }
     const query = priceQueryFromRequest(priceRequest(node, { nodes: [node], edges: [] })!, seeded())
-    expect(query).toMatchObject({ kind: 'image', modelId: 'seedream-5-5', referenceCount: 1, layerSplit: { maxImages: 30 } })
+    expect(query).toMatchObject({ query: { kind: 'image', modelId: 'seedream-5-5', referenceCount: 1, layerSplit: { maxImages: 30 } } })
   })
 
   it('reads the chosen layer cap and tier', () => {
     const query = priceQueryFromRequest(layerNode({ ...seedream55, layer_count: 8, layer_size: '1.5K' }), seeded())
-    expect(query).toMatchObject({ size: '1.5K', layerSplit: { maxImages: 8 } })
+    expect(query).toMatchObject({ query: { size: '1.5K', layerSplit: { maxImages: 8 } } })
   })
 
-  it('a plain edit with an input image, and 5.0 Pro layer split (no layer cap in the request), ask for no quote', () => {
-    expect(priceQueryFromRequest(layerNode({ ...seedream55, archetype: { id: 'seedream-5-5', modeId: 'edit' } }), seeded())).toBeNull()
+  it('a plain edit with an input image carries no layer cap, and 5.0 Pro layer split (no layer cap in the request): not-listed, never a made-up number', () => {
+    expect(priceQueryFromRequest(layerNode({ ...seedream55, archetype: { id: 'seedream-5-5', modeId: 'edit' } }), seeded())).toEqual({ reason: 'not-listed' })
     const pro = layerNode({ modelKey: 'doubao-seedream-5-0-pro', archetype: { id: 'seedream-5-pro', modeId: 'layers' } })
     expect(pro.request.kind).toBe('image_edit')
-    expect(priceQueryFromRequest(pro, seeded())).toBeNull()
+    expect(priceQueryFromRequest(pro, seeded())).toEqual({ reason: 'not-listed' })
   })
 })
