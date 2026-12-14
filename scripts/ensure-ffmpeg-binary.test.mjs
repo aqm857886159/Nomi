@@ -1,15 +1,19 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { zipSync } from 'fflate'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as product from '../electron/video/detectShotCuts.ts'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import {
   FFMPEG_STATIC_BINARIES, FFMPEG_STATIC_RELEASE_TAG, FFMPEG_STATIC_VERSION,
-  ensureFfmpegBinary, stagePackagedFfmpegBinary, verifyFfmpegBinaryExecutable, verifyFfmpegBinaryOutput,
+  SHOT_CUT_DETECT_THRESHOLD, buildDetectFilter, parseShotCutOutput,
+  ensureFfmpegBinary, evaluateFfmpegSceneDetection, stagePackagedFfmpegBinary,
+  verifyFfmpegBinaryExecutable, verifyFfmpegBinaryOutput, verifyFfmpegSceneDetection,
 } from './ensure-ffmpeg-binary.mjs'
 
 const release = 'https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1'
@@ -311,6 +315,7 @@ case "$1" in
 esac
 `)
     const { options } = fixture(process.platform, process.arch, script)
+    options.skipSceneDetectionCheck = true
     for (const verifyOnly of [false, true]) {
       if (verifyOnly) await ensureFfmpegBinary({ ...options, skipExecutableComplianceCheck: true })
       await expect(ensureFfmpegBinary({ ...options, verifyOnly })).rejects.toThrow(/nonfree/i)
@@ -329,6 +334,7 @@ case "$1" in
 esac
 `)
     const { options } = fixture(process.platform, process.arch, script)
+    options.skipSceneDetectionCheck = true
     expect(await ensureFfmpegBinary(options)).toMatchObject({ status: 'downloaded' })
     fs.rmSync(options.destPath)
     options.spec.expectedVersion = '6.0'
@@ -344,9 +350,92 @@ esac
 
   const installed = fileURLToPath(new URL(`../node_modules/ffmpeg-static/${process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'}`, import.meta.url))
   it.skipIf(process.env.WORKERS_CI === '1' || (!fs.existsSync(installed) &&
-    !fs.existsSync(fileURLToPath(new URL('../node_modules/ffmpeg-static/package.json', import.meta.url)))))('checks the installed host FFmpeg version, build configuration and license', () => {
+    !fs.existsSync(fileURLToPath(new URL('../node_modules/ffmpeg-static/package.json', import.meta.url)))))('checks the installed host FFmpeg version, build configuration, license and scene detection', () => {
     verifyFfmpegBinaryExecutable(installed, { expectedVersion: host.expectedVersion })
+    const probe = verifyFfmpegSceneDetection(installed)
+    expect(probe.hardCutCount).toBeGreaterThanOrEqual(1)
+    expect(probe.hardCutMaxScore).toBeGreaterThan(0.1)
+    expect(probe.staticCutCount).toBe(0)
   }, 50_000)
+})
+
+describe('FFmpeg scene-cut detection self-check', () => {
+  const hardCutOutput = 'frame:0    pts:15360   pts_time:1\nlavfi.scene_score=0.734212\n'
+
+  it('uses the same threshold, filter and metadata parser as the product', () => {
+    const rule = createRequire(import.meta.url)('../electron/video/shotCutDetectRule.cjs')
+    expect(rule.SHOT_CUT_DETECT_THRESHOLD).toBe(0.1)
+    expect(rule.buildDetectFilter(0.1)).toBe("select='gt(scene,0.1)',metadata=print:file=-")
+    for (const consumer of [product, { SHOT_CUT_DETECT_THRESHOLD, buildDetectFilter, parseShotCutOutput }]) {
+      expect(consumer.SHOT_CUT_DETECT_THRESHOLD).toBe(rule.SHOT_CUT_DETECT_THRESHOLD)
+      expect(consumer.buildDetectFilter).toBe(rule.buildDetectFilter)
+      expect(consumer.parseShotCutOutput).toBe(rule.parseShotCutOutput)
+    }
+  })
+
+  it('rejects a missed hard cut and reports the peak raw score without accepting diagnostic cuts', () => {
+    const hardCutDiagnosticOutput = 'frame:0    pts:512     pts_time:0.0333333\r\nlavfi.scene_score=0.001234\r\n'
+      + 'frame:1    pts:15360   pts_time:1\r\nlavfi.scene_score=0.009403\r\n'
+    expect(() => evaluateFfmpegSceneDetection({
+      hardCutOutput: '', staticOutput: '', hardCutDiagnosticOutput,
+    })).toThrow(/hard-cut probe at threshold 0\.1: detected 0 cuts .*raw max scene_score=0\.009403/)
+  })
+
+  it('fails closed even when the diagnostic pass also emits no metadata', () => {
+    expect(() => evaluateFfmpegSceneDetection({ hardCutOutput: '', staticOutput: '' }))
+      .toThrow(/hard-cut probe at threshold 0\.1: detected 0 cuts .*raw max scene_score=unavailable/)
+  })
+
+  it('rejects even one false positive on static frames and reports its score', () => {
+    const staticOutput = 'frame:0    pts:512     pts_time:0.0333333\nlavfi.scene_score=0.120451\n'
+    expect(() => evaluateFfmpegSceneDetection({ hardCutOutput, staticOutput }))
+      .toThrow(/static probe at threshold 0\.1: detected 1 cut.*max scene_score=0\.120451/)
+  })
+
+  it('accepts a detected hard cut with no static cuts', () => {
+    expect(evaluateFfmpegSceneDetection({ hardCutOutput, staticOutput: '' })).toEqual({
+      threshold: 0.1, hardCutCount: 1, hardCutMaxScore: 0.734212, staticCutCount: 0, staticMaxScore: 0,
+    })
+  })
+
+  it.skipIf(process.platform === 'win32')('probes on install and fails verification after exactly one diagnostic pass on a miss', async () => {
+    const host = FFMPEG_STATIC_BINARIES[`${process.platform}-${process.arch}`]
+    const script = Buffer.from(`#!/bin/sh
+case "$1" in
+  -version) echo 'ffmpeg version ${host.expectedVersion}' ;;
+  -buildconf|-L) echo 'GPL' ;;
+  -hide_banner)
+    [ "$2" = "-nostats" ] || exit 0
+    printf '%s\\t%s\\n' "$4" "$6" >> "$0.calls"
+    case "$4" in
+      */hard-cut.mp4)
+        if [ "$6" = "${buildDetectFilter(0)}" ]; then
+          echo 'frame:0 pts:15360 pts_time:1'
+          echo 'lavfi.scene_score=0.009403'
+        else
+          cat "$0.cuts"
+        fi ;;
+    esac ;;
+  *) exit 1 ;;
+esac
+`)
+    const { options } = fixture(process.platform, process.arch, script)
+    const { destPath } = options
+    fs.writeFileSync(`${destPath}.cuts`, hardCutOutput)
+    expect(await ensureFfmpegBinary(options)).toMatchObject({
+      sceneProbe: { threshold: 0.1, hardCutCount: 1, hardCutMaxScore: 0.734212, staticCutCount: 0 },
+    })
+
+    fs.writeFileSync(`${destPath}.cuts`, '')
+    await expect(ensureFfmpegBinary({ ...options, verifyOnly: true })).rejects.toThrow(/raw max scene_score=0\.009403/)
+    const calls = fs.readFileSync(`${destPath}.calls`, 'utf8').trimEnd().split('\n').map((line) => {
+      const [clip, filter] = line.split('\t')
+      expect(fs.existsSync(path.dirname(clip))).toBe(false)
+      return [path.basename(clip), filter]
+    })
+    const productPass = [['hard-cut.mp4', buildDetectFilter(0.1)], ['static.mp4', buildDetectFilter(0.1)]]
+    expect(calls).toEqual([...productPass, ...productPass, ['hard-cut.mp4', buildDetectFilter(0)]])
+  })
 })
 
 describe('stagePackagedFfmpegBinary', () => {

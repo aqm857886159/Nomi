@@ -8,9 +8,13 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { gunzipSync } from 'node:zlib'
 import { unzipSync } from 'fflate'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
 import { retryTransient } from './lib/transientRetry.mjs'
 import { normalizeArch, normalizePlatform } from './packaging/native-binaries.cjs'
+
+export const { SHOT_CUT_DETECT_THRESHOLD, buildDetectFilter, parseShotCutOutput } =
+  createRequire(import.meta.url)('../electron/video/shotCutDetectRule.cjs')
 
 export const FFMPEG_STATIC_VERSION = '6.1.1'
 export const FFMPEG_STATIC_RELEASE_TAG = 'b6.1.1'
@@ -122,6 +126,77 @@ export function verifyFfmpegBinaryExecutable(binaryPath, { expectedVersion } = {
   })
 }
 
+export function evaluateFfmpegSceneDetection({
+  hardCutOutput, staticOutput, hardCutDiagnosticOutput = '', threshold = SHOT_CUT_DETECT_THRESHOLD,
+}) {
+  const hardCuts = parseShotCutOutput(hardCutOutput)
+  const staticCuts = parseShotCutOutput(staticOutput)
+  const maxScore = (cuts) => cuts.reduce((max, cut) => Math.max(max, cut.score), 0)
+  const hardCutScores = hardCuts.length ? hardCuts : parseShotCutOutput(hardCutDiagnosticOutput)
+  const hardCutMaxScore = maxScore(hardCutScores)
+  const staticMaxScore = maxScore(staticCuts)
+
+  if (hardCuts.length < 1) {
+    const rawMax = hardCutScores.length ? hardCutMaxScore.toFixed(6) : 'unavailable'
+    throw new Error(`FFmpeg scene detection failed hard-cut probe at threshold ${threshold}: `
+      + `detected ${hardCuts.length} cuts (raw max scene_score=${rawMax})`)
+  }
+  if (staticCuts.length > 0) {
+    const unit = staticCuts.length === 1 ? 'cut' : 'cuts'
+    throw new Error(`FFmpeg scene detection failed static probe at threshold ${threshold}: `
+      + `detected ${staticCuts.length} ${unit} (max scene_score=${staticMaxScore.toFixed(6)})`)
+  }
+  return { threshold, hardCutCount: hardCuts.length, hardCutMaxScore, staticCutCount: staticCuts.length, staticMaxScore }
+}
+
+export function verifyFfmpegSceneDetection(binaryPath, { threshold = SHOT_CUT_DETECT_THRESHOLD } = {}) {
+  function run(step, args) {
+    const result = spawnSync(binaryPath, args, { encoding: 'utf8', timeout: 30_000, windowsHide: true })
+    if (result.error || result.status !== 0) {
+      const reason = result.error?.message ?? result.signal ?? `exit status ${result.status}`
+      const detail = result.stderr?.trim().slice(-1000)
+      throw new Error(`FFmpeg scene detection failed to ${step} with ${binaryPath}: ${reason}${detail ? `\n${detail}` : ''}`)
+    }
+    return result.stdout
+  }
+
+  function detect(clipPath, filter) {
+    return run(`detect cuts in ${path.basename(clipPath)}`, [
+      '-hide_banner', '-nostats', '-i', clipPath, '-vf', filter, '-an', '-f', 'null', '-',
+    ])
+  }
+
+  const dir = makeTempDir('nomi-ffmpeg-scene-probe-')
+  try {
+    const hardCutPath = path.join(dir, 'hard-cut.mp4')
+    const staticPath = path.join(dir, 'static.mp4')
+    const encode = ['-c:v', 'libx264', '-preset', 'ultrafast', '-an']
+    run('synthesize hard-cut.mp4', [
+      '-hide_banner', '-loglevel', 'error',
+      '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=1',
+      '-f', 'lavfi', '-i', 'smptebars=size=1280x720:rate=30:duration=1',
+      '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p[v]', '-map', '[v]',
+      ...encode, hardCutPath,
+    ])
+    run('synthesize static.mp4', [
+      '-hide_banner', '-loglevel', 'error',
+      '-f', 'lavfi', '-i', 'smptebars=size=1280x720:rate=30:duration=2',
+      '-vf', 'format=yuv420p', ...encode, staticPath,
+    ])
+
+    const filter = buildDetectFilter(threshold)
+    const hardCutOutput = detect(hardCutPath, filter)
+    const staticOutput = detect(staticPath, filter)
+    // A zero-threshold pass explains a miss. Only the product pass can satisfy the probe.
+    const hardCutDiagnosticOutput = parseShotCutOutput(hardCutOutput).length === 0
+      ? detect(hardCutPath, buildDetectFilter(0))
+      : ''
+    return evaluateFfmpegSceneDetection({ hardCutOutput, staticOutput, hardCutDiagnosticOutput, threshold })
+  } finally {
+    cleanupTestTemp(dir)
+  }
+}
+
 async function download(url) {
   const proxy = process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy
   const dispatcher = proxy ? new (await import('undici')).ProxyAgent(proxy) : undefined
@@ -197,6 +272,7 @@ export async function ensureFfmpegBinary({
   platform = process.platform, arch = process.arch, destPath, verifyOnly = false,
   cacheDir = process.env.NOMI_FFMPEG_CACHE_DIR || path.join(os.homedir(), '.cache', 'nomi-ffmpeg', FFMPEG_STATIC_RELEASE_TAG),
   fetcher = download, spec, skipExecutableComplianceCheck = false,
+  skipSceneDetectionCheck = skipExecutableComplianceCheck,
 } = {}) {
   const { target, spec: pinned } = pinnedBinary(platform, arch)
   const binary = spec ?? pinned
@@ -221,9 +297,12 @@ export async function ensureFfmpegBinary({
   }
   if (replacement) writeFileAtomicSync(destPath, replacement.data, { mode: 0o755 })
   if (process.platform !== 'win32') fs.chmodSync(destPath, 0o755)
-  if (!skipExecutableComplianceCheck && target === `${process.platform}-${process.arch}`) {
+  let sceneProbe
+  if (target === `${process.platform}-${process.arch}`) {
+    const binaryPath = path.resolve(destPath)
     try {
-      verifyFfmpegBinaryExecutable(path.resolve(destPath), { expectedVersion: binary.expectedVersion })
+      if (!skipExecutableComplianceCheck) verifyFfmpegBinaryExecutable(binaryPath, { expectedVersion: binary.expectedVersion })
+      if (!skipSceneDetectionCheck) sceneProbe = verifyFfmpegSceneDetection(binaryPath)
     } catch (error) {
       fs.rmSync(destPath, { force: true })
       fs.rmSync(path.join(cacheDir, binary.asset), { force: true })
@@ -233,6 +312,7 @@ export async function ensureFfmpegBinary({
   return {
     target, expectedVersion: binary.expectedVersion, license: binary.license,
     status: replacement?.status ?? 'verified', destPath, releaseTag: binary.url ? binary.asset : FFMPEG_STATIC_RELEASE_TAG,
+    ...(sceneProbe ? { sceneProbe } : {}),
   }
 }
 
@@ -277,7 +357,11 @@ async function main() {
   const result = await ensureFfmpegBinary({
     destPath: values.dest, platform: values.platform, arch: values.arch, verifyOnly: values['verify-only'],
   })
-  console.log(`ffmpeg-static ${result.expectedVersion} (${result.target}, ${result.license}, ${result.releaseTag}) ${result.status}: ${result.destPath}`)
+  const { sceneProbe } = result
+  const summary = sceneProbe
+    ? ` [scene_probe threshold=${sceneProbe.threshold} hard_cuts=${sceneProbe.hardCutCount} max=${sceneProbe.hardCutMaxScore.toFixed(6)} static_cuts=${sceneProbe.staticCutCount}]`
+    : ''
+  console.log(`ffmpeg-static ${result.expectedVersion} (${result.target}, ${result.license}, ${result.releaseTag}) ${result.status}: ${result.destPath}${summary}`)
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

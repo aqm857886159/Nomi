@@ -23,6 +23,8 @@ on:
       - build/installer.nsh
       - scripts/packaging/installer-manifest.cjs
       - scripts/after-pack-mac.cjs
+      - scripts/ensure-ffmpeg-binary.mjs
+      - electron/video/shotCutDetectRule.cjs
       - tests/installer/**
       - .github/workflows/win-installer.yml
   workflow_dispatch:
@@ -69,6 +71,8 @@ jobs:
           builder: 'true'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
 
       # 被测包要和旧版不同号：A7 要的是「注册表标记是别的版本写的」，同号时这个场景量不到东西（执行器遇到同号直接报错）。
       # 只改这台 runner 上的 package.json，不提交。
