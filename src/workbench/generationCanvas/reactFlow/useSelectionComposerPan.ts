@@ -2,12 +2,13 @@ import React from 'react'
 import { useReactFlow, useReactFlowStoreApi, getViewportForBounds, type Viewport } from '@xyflow/react'
 import { fitPaddingFromRatio, unionCanvasFitBounds } from '../model/canvasFitBounds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { isZoomedOutForLightweight } from '../components/canvasNodeLevelOfDetail'
 import type { CanvasGroupBox } from '../components/GroupFrame'
 import { useAutoFitOnLoad } from '../components/useAutoFitOnLoad'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
-import { editingView, fitEditingBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
+import { editingBoundsFitInView, editingView, fitEditingBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
 
 /** One reveal per selection change. Viewport motion, node edits and drag frames do not trigger reveals. */
 export function useSelectionComposerPan(
@@ -119,7 +120,10 @@ export function useCanvasEditingFit({
   const flowStore = useReactFlowStoreApi()
   // 「适应视图」框住的是**节点 ∪ 框**，不只是节点：框的标签带比成员外接盒高 52px，
   // 只按节点 fit 会把用户刚起的框名切在舞台外（裁决与理由见 model/canvasFitBounds.ts）。
-  // 首进与选中编辑时给生成框留位；其余手动全览沿用内核的完整缩放范围。
+  // 手动适应时，先用 getViewportForBounds 按整幅舞台留白 0.12 算出 overview。无单选编辑器时保留全览。
+  // 多节点画布若全览缩放低于 LIGHTWEIGHT_NODE_ZOOM_THRESHOLD（isZoomedOutForLightweight），
+  // 或 editingView(host) 容不下 bounds ∪ editor，也保留 overview。
+  // 单选可编辑卡时，单节点画布或全览可读且能容纳编辑器的多节点画布与首进共用 fitEditingBounds(bounds, view, editor)。
   const fitView = React.useCallback((animate = false, opening = false) => {
     if (!nodes.length) return
     const host = hostRef.current
@@ -131,11 +135,14 @@ export function useCanvasEditingFit({
       ...groupBoxes.map((box) => ({ x: box.left, y: box.top, width: box.width, height: box.height })),
     ])
     if (!bounds) return
-    const ids = opening ? useGenerationCanvasStore.getState().selectedNodeIds : []
+    const overview = getViewportForBounds(bounds, stage.width, stage.height, minZoom, maxZoom, fitPaddingFromRatio(0.12))
+    const ids = useGenerationCanvasStore.getState().selectedNodeIds
     const editor = ids.length === 1 ? selectedEditor(host, nodeById.get(ids[0]!), flow.getViewport().zoom) : null
-    const next = opening
-      ? fitEditingBounds(bounds, editingView(host), editor)
-      : getViewportForBounds(bounds, stage.width, stage.height, minZoom, maxZoom, fitPaddingFromRatio(0.12))
+    const view = opening || editor ? editingView(host) : null
+    const fitEditor = Boolean(editor && view && (nodes.length === 1 || (!isZoomedOutForLightweight(overview.zoom) && editingBoundsFitInView(bounds, view, editor))))
+    const next = opening || fitEditor
+      ? fitEditingBounds(bounds, view!, opening || fitEditor ? editor : null)
+      : overview
     if (![next.x, next.y, next.zoom].every((value) => Number.isFinite(value))) return
     cancelViewportAnimation()
     if (animate) {
