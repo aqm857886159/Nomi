@@ -54,11 +54,6 @@
       "path": "scripts/feel-nightly.mjs",
       "symbol": "updateFeelLedger",
       "responsibility": "区分账本缺失和读取失败，让首次写入与后续追加共用同一条合并、去重和写入路径。"
-    },
-    {
-      "path": "tests/ux/production-flow-fixes.walk.mjs",
-      "symbol": "startSchedulerBatch",
-      "responsibility": "统一从 parseToolResult 的 outcome 读取批次计划，向预览和确认传递同一个 operationId，并要求在 GUI 中确认花费后逐镜绑定节点。"
     }
   ],
   "same_class_entry_points": [
