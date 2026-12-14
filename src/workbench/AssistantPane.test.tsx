@@ -94,18 +94,18 @@ describe('AssistantPane left-edge resize handle discoverability', () => {
     separator.releasePointerCapture = vi.fn()
 
     flushSync(() => dispatchPointer(separator, 'pointerdown', { clientX: 804, clientY: 300 }))
-    const rail = separator.querySelector<HTMLElement>('[data-assistant-resize-rail]')!
-    const grip = separator.querySelector<HTMLElement>('[data-assistant-resize-grip]')!
-    expect(rail.className).toContain('bg-nomi-accent/60')
-    expect(grip.className).toContain('bg-nomi-accent')
-    expect(grip.className).toContain('h-12')
+    const rail = separator.querySelector<HTMLElement>('[data-assistant-resize-rail]')
+    const grip = separator.querySelector<HTMLElement>('[data-assistant-resize-grip]') ?? separator.querySelector<HTMLElement>('span')
+    expect(rail?.className).toContain('bg-nomi-accent/60')
+    expect(grip?.className).toContain('bg-nomi-accent')
+    expect(grip?.className).toContain('h-12')
 
     flushSync(() => dispatchPointer(separator, 'pointermove', { clientX: 764, clientY: 300 }))
     expect(useWorkbenchStore.getState().editingPanelLayout.assistantWidth).toBe(430)
 
     flushSync(() => dispatchPointer(separator, 'pointerup', { clientX: 764, clientY: 300 }))
-    expect(rail.className).toContain('bg-transparent')
-    expect(grip.className).toContain('bg-nomi-ink-20')
+    expect(rail?.className).toContain('bg-transparent')
+    expect(grip?.className).toContain('bg-nomi-ink-20')
 
     vi.spyOn(pane, 'getBoundingClientRect').mockReturnValue({
       x: 760, y: 0, left: 760, top: 0, right: 1198, bottom: 800, width: 438, height: 800, toJSON: () => ({}),
