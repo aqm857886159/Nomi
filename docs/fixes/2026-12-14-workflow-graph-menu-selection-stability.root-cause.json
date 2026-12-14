@@ -291,7 +291,6 @@
   },
   "migration": "仅新增渲染期的键和上次加载记录。已有草稿首次打开仍走 normalizeBinding，旧调用方省略 workflowKey 时按拓扑判断，无需改写存储。",
   "residual_risks": [
-    "Lightweight Slot 仅静态编写和核对。Heavy Slot 待运行 Vitest、gates 及 Electron 真实编辑与后台刷新走查，复查时若丢焦点、丢值或多调一次自动适应即重开。",
-    "门表按 scripts/door-map.mjs 的符号分类与源码引用静态整理，待 Heavy Slot 对三个生产文件执行实时 door-map 确认。"
+    "本机 macOS 已完成实机 door-map 33/33 对齐、Vitest 红转绿（未修复 origin/main 上 9/21 红，修复后 6 文件 125/125 绿）以及真实 Electron comfy-workflow-feedback.walk.mjs 全程退出 0（含 5/48/80 节点与冷重启）；Windows / Linux CI 平台与真实远端 GPU ComfyUI 服务（走查使用本地隔离 HTTP 桩）尚未在本机覆盖。"
   ]
 }
