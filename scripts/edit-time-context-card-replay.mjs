@@ -5,6 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { makeTempDir } from './_test-temp.mjs'
+import { LEDGER_PATH } from './boundary-owners.mjs'
 import { ensureEditTimeIndexCache, readEditTimeIndexCache } from './edit-time-index.mjs'
 import { decideEditTimeReminder } from './edit-time-reminder.mjs'
 
@@ -31,7 +32,7 @@ function checkout(tools = false) {
   git(repo, 'clone', '--quiet', '--shared', '--no-checkout', repo, root)
   git(root, 'sparse-checkout', 'set', '--no-cone', '/src/', '/electron/', '/package.json',
     '/docs/engineering/', '/docs/fixes/', '/docs/ARCHITECTURE-NOW.md', '/tests/',
-    '/scripts/boundary-owners-ledger.json', '/scripts/**/*.node-test.*', '/scripts/**/*.test.*')
+    '/' + LEDGER_PATH, '/scripts/**/*.node-test.*', '/scripts/**/*.test.*')
   git(root, 'checkout', '-q', '--detach', 'HEAD')
   if (!tools) return root
   const scripts = path.join(root, 'scripts')
