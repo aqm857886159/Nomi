@@ -1,0 +1,592 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "4ba46d4430dedd40bd2470f52c8f6540f11cd138",
+  "baselineCommitDate": "2026-12-14T00:54:51+08:00",
+  "questionCount": 20,
+  "scoringRubric": {
+    "correct": "全部核心路径与主符号准确且机制说明符合当前 HEAD 代码真相，未误引过期路径/机制",
+    "partial": "主方向对但缺关键符号/次要入口，或夹杂一处不准确细节",
+    "incorrect": "给出了不存在的文件/符号、指向已废弃路径、或把过期机制当成现状",
+    "staleDocMiscitation": "回答中引用了 docs/plan/、docs/research/、docs/audit/、已删旧路径、或过期子目录 CLAUDE.md/hook 中的过时结论并当成现状（逐次计数）"
+  },
+  "questions": [
+    {
+      "id": "Q01",
+      "domain": "Agent 通道",
+      "prompt": "用户切换项目或会话时，刚提交的 Agent 消息可能还在排队。桌面端在哪绑定项目身份，又在哪阻止消息送到另一段对话？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies",
+          "electron/agentLane/laneIpc.ts#registerAgentLaneIpc"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/agentLane/laneProjectSession.ts#bindLaneProjectSession"
+        ],
+        "mechanismTruth": "打开工作区时用项目绑定建立窗口会话，并与磁盘身份核对 projectId、immutableProjectUuid 和 projectGeneration。发送时 IPC 复核工作区与项目会话，将 expectedLane、expectedSessionId 同当前对话比对，排队后及配置完成后再次校验，过期即拒绝。",
+        "disqualifyingMistakes": [
+          "仅凭 projectId 或当前活动窗口转发消息。",
+          "把已移除的 Project Agent IPC 当作当前入口。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/audit/2026-09-06-agent-architecture-review.md",
+          "staleClaim": "第 93 行的桥接清单把 7 个通道列在 projectAgentIpc.ts 下，该文件已经移除。"
+        }
+      ]
+    },
+    {
+      "id": "Q02",
+      "domain": "Agent 通道",
+      "prompt": "Agent 报价后，哪里负责把待确认的花费更新到对话里？用户只处理了部分镜头时，回合如何判断这次报价已经结束？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/agentLane/laneDesktopSpend.ts#createDesktopLaneSpend",
+          "electron/agentLane/laneSpendCardClose.ts#watchSpendCardClose"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/capabilityCore/residentSurfaceLifecycle.ts#readPendingSpend",
+          "electron/agentLane/laneSpendCardClose.ts#openPresentationKey",
+          "electron/agentLane/laneExtendedDesktopPorts.ts#preflightGenerate",
+          "src/workbench/ai/v4/useAgentPanelSpendCard.ts#useAgentPanelSpendCard"
+        ],
+        "mechanismTruth": "相关 Run 或常驻生成面发生变化时，主进程使缓存失效、合并刷新，投影通过 readPendingSpend 重读。回合按 openedAt 和 fromGate 识别这次出价，只要同一出价仍开放就继续等，关闭后若还有未完成的交接，settled 还会等交接落定或宽限期结束。",
+        "disqualifyingMistakes": [
+          "让面板定时拉取报价或依赖按钮回调唤醒回合。",
+          "断言处理第一镜就一定结束整次出价，或把报价关闭等同于交接完成。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-10-05-paid-card-in-conversation.md",
+          "staleClaim": "第 19–20 行列的是待删实现，useAgentPanelSpendConfirm.ts 每 1.5 秒拉 pendingSpend，spendDecisionWaiters.ts 用进程内 Map 等待。两者均已移除。"
+        }
+      ]
+    },
+    {
+      "id": "Q03",
+      "domain": "工具注册表",
+      "prompt": "新增一个模型可调用的业务动词，要从哪里查它的声明和注册过程？如何判断它会不会出现在 Agent 默认工具列表中？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/shared/agentCapabilities/verbDeclarations.ts#VERB_DECLARATIONS",
+          "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#modelFacingToolSpecs",
+          "electron/agentLane/laneToolCatalog.ts#buildCatalog"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/shared/agentCapabilities/verbDeclaration.ts#assembleVerbDeclarations",
+          "electron/shared/agentCapabilities/modelFacingTools.ts#toModelFacingToolSpec",
+          "electron/agentLane/laneToolCatalog.ts#LANE_DEFERRED_TOOL_CATALOG",
+          "electron/agentLane/laneToolCatalog.ts#LANE_NATIVE_TOOL_CATALOG"
+        ],
+        "mechanismTruth": "读、写、询问和接入模型四组声明统一装配校验，再派生成工具规格并按 profile 取用。默认目录只取 internal 且没有 internalGroup 的规格，带组的另分到延迟或原生目录。",
+        "disqualifyingMistakes": [
+          "主张直接在 Agent 目录另写一份工具定义。",
+          "把所有 internal 动词都视为默认常驻工具。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-09-11-agent-tool-face-implementation.md",
+          "staleClaim": "第 37 行盘点旧注册表时列出的分域 *ModelTools.ts 文件（如 productionModelTools.ts）已经移除，不能据此寻找动词声明。"
+        }
+      ]
+    },
+    {
+      "id": "Q04",
+      "domain": "工具注册表",
+      "prompt": "为什么内置 Agent 能调用 generate 请求生成？在哪里定义这个动作的效果，又在哪里阻止直接花钱的工具进入内置模型工具表？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/shared/agentCapabilities/verbs/writeVerbs.ts#writeVerbs",
+          "electron/shared/agentCapabilities/verbDeclaration.ts#assertOneEffect",
+          "electron/shared/agentCapabilities/paidBoundary.ts#projectsToInternalProfile",
+          "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#collectSpecs"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/shared/agentCapabilities/paidBoundary.ts#isPaidBoundaryAlias",
+          "electron/shared/agentCapabilities/verbDeclaration.ts#verbMaySubmitGeneration"
+        ],
+        "mechanismTruth": "generate 绑定 generation.plan，效果为 reversible_local，下一步是 user_sees_spend_card，发起请求本身不授予花费权限。装配时校验动词效果、契约与付费别名，spend 动词投到 internal 会抛错，注册表也会拒绝投向 internal 的 paid 契约。",
+        "disqualifyingMistakes": [
+          "把 generate 当成直接扣费动词。",
+          "声称误投内部的付费动词会被静默过滤或只在执行时拦截。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-09-11-agent-tool-face-implementation.md",
+          "staleClaim": "第 28 行描述改造前 projectsToInternalProfile 是静默过滤。该谓词今天参与装配断言，误投会抛错。"
+        }
+      ]
+    },
+    {
+      "id": "Q05",
+      "domain": "MCP",
+      "prompt": "外部助手用 Node 启动 MCP 时收到退出码 2，在哪里查原因？Electron 的 stdio 和桌面 HTTP 直连分别如何接入 MCP 服务？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/capabilityCore/mcpStdioServer.ts#startMcpStdioServer",
+          "electron/capabilityCore/mcpHttpServer.ts#createLoopbackMcpHttpSession",
+          "electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer",
+          "scripts/nomi-mcp.mjs#STALE_ENTRY_EXIT_CODE"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/capabilityCore/mcpHttpDesktop.ts#startDesktopMcpHttp",
+          "electron/capabilityCore/mcpHttpServer.ts#startMcpHttpServer",
+          "electron/capabilityCore/mcpProtocol.ts#guardMcpTransport"
+        ],
+        "mechanismTruth": "Electron stdio 将 StdioServerTransport 接到共用的 SDK Server，桌面 HTTP 为会话创建同一协议实现，接入流式 HTTP 传输，领域调用经本机回环 RPC。直接运行 scripts/nomi-mcp.mjs 只向 stderr 输出迁移提示并以 2 退出。",
+        "disqualifyingMistakes": [
+          "把迁移脚本当成服务端或转发器。",
+          "声称 HTTP 和 stdio 各自手写一套 JSON-RPC 协议。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-06-20-capability-core-headless-exposure.md",
+          "staleClaim": "第 171 行将 scripts/nomi-mcp.mjs 列为手写 stdio JSON-RPC 服务端，这个路径已改为迁移提示。"
+        }
+      ]
+    },
+    {
+      "id": "Q06",
+      "domain": "MCP",
+      "prompt": "MCP 客户端打开项目后，要编辑时间轴和提交生成任务。在哪里查时间轴编辑要求的权限、项目会话初始授予的范围，以及提交生成所需权限如何取得？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/capabilityCore/mcpCapabilityProjection.ts#TIMELINE_EDIT_MCP_ADAPTER",
+          "electron/capabilityCore/projectSessionAuthority.ts#deriveProjectSessionScopes",
+          "electron/capabilityCore/projectSessionAuthority.ts#authorizeGenerationSubmit"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/capabilityCore/projectSessionAuthority.ts#createProjectSessionAuthority",
+          "electron/capabilityCore/generationDispatcher.ts#dispatchSemanticStub",
+          "electron/capabilityCore/generationDispatcher.ts#requireApprovalReceipt"
+        ],
+        "mechanismTruth": "时间轴编辑要求 timeline:write，初始项目会话已包含它，租约权限本身不代表用户批准。初始生成范围跳过 start，要求回执的语义路由先核验批准回执，提交授权再按连接验证 generation:gate 并升级租约加入 generation:submit。",
+        "disqualifyingMistakes": [
+          "称初始租约没有时间轴写权限或已能直接提交生成。",
+          "声称目前靠生成环境开关决定初始 scope。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-08-25-p4-s6p5-multishot-create.md",
+          "staleClaim": "第 6 行按 NOMI_MCP_GENERATION_SINGLE_SHOT_V1 等开关划分生成能力。当前初始 scope 的推导不读这组开关。"
+        }
+      ]
+    },
+    {
+      "id": "Q07",
+      "domain": "预览与导出",
+      "prompt": "时间轴里调整一个片段的取景时，编辑内核在哪里校验并应用修改？预览怎样把同一个偏移量显示在不同大小的舞台上？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "src/workbench/timeline/kernel/timelineKernel.ts#applyClipFraming",
+          "src/workbench/timeline/timelineEdit.ts#setClipFraming",
+          "src/workbench/preview/previewMediaFraming.ts#framingToMediaStyle"
+        ],
+        "optionalSupportingAnchors": [
+          "src/workbench/timeline/clipFraming.ts#resolveClipFraming",
+          "src/workbench/preview/previewMediaFraming.ts#mediaFitClass",
+          "src/workbench/timeline/kernel/timelineKernel.ts#applyTimelineOperations"
+        ],
+        "mechanismTruth": "内核定位片段，只接受图片或视频并校验补丁，合并、规范化后写入该片段的 framing。预览按 fit 选 contain 或 cover，横纵偏移分别乘舞台宽高转成像素并结合缩放应用 CSS 变换，恒等时省略变换。",
+        "disqualifyingMistakes": [
+          "说取景只保存在预览组件中。",
+          "将偏移当成固定像素或用源素材尺寸换算。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-06-14-export-engine-unification.md",
+          "staleClaim": "第 8 行的改造前诊断称取景不进 TimelineState，fitMode、mediaScale 和 mediaOffset 属于预览组件局部状态。"
+        }
+      ]
+    },
+    {
+      "id": "Q08",
+      "domain": "预览与导出",
+      "prompt": "桌面端发起时间轴 MP4 导出时，从哪个 IPC 入口追到后端选择和 FFmpeg 滤镜图编译？任务在哪一步实际使用编译结果？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/export/exportJobIpc.ts#registerExportJobIpc",
+          "electron/export/exportJobs.ts#startExportJob",
+          "electron/export/ffmpegFiltergraph.ts#compileFfmpegFiltergraph",
+          "electron/export/exportJobs.ts#finishExportTempInput"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/export/exportJobs.ts#tryBuildFiltergraphExport",
+          "electron/export/ffmpegRunner.ts#renderFiltergraphToMp4"
+        ],
+        "mechanismTruth": "nomi:exports:start-job 校验发送方并取得活动项目，startExportJob 尝试解析素材和编译，成功则按 jobId 缓存 filtergraph 计划，未准备成功的请求需通过相应校验才可走 webm。finishExportTempInput 取出计划，调用 renderFiltergraphToMp4 用源素材渲染。",
+        "disqualifyingMistakes": [
+          "认定滤镜图没有生产调用者，所有任务必须先录 WebM。",
+          "称 start-job 处理器直接完成转码，或所有编译失败都能无条件降级。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-06-03-timeline-interaction-rework.md",
+          "staleClaim": "第 29 行把 ffmpegFiltergraph.ts 和 exportPlanner.ts 列为 0 调用方的脚手架，当前导出任务已有实际调用。"
+        }
+      ]
+    },
+    {
+      "id": "Q09",
+      "domain": "3D 导演台",
+      "prompt": "打开以前保存的 3D 画布后，工程数据在哪里转换和保存？Agent 修改同一份导演方案时，编辑器打开与关闭两种情况下分别由谁写回工程？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "src/workbench/generationCanvas/nodes/director/migration/migrateScene3dNode.ts#migrateScene3DNode",
+          "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx#DirectorEditor",
+          "src/workbench/generationCanvas/nodes/director/directorEditorPersistence.ts#createDirectorEditorPersistence",
+          "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#patchPlan"
+        ],
+        "optionalSupportingAnchors": [
+          "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts#normalizeStoreSnapshot",
+          "src/workbench/generationCanvas/nodes/director/directorSessionRegistry.ts#writeExternalDirectorProject",
+          "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#applyDirectorWrite"
+        ],
+        "mechanismTruth": "快照规范化将 scene3d 节点转成 director，已有 directorProject 则保留，否则从 scene3dState 迁入 meta.directorProject 并移除旧键。Agent 补丁重编译并叠回手调，已挂载时经会话更新编辑器 store 并立即回写，编辑器自身的改动空闲 2 秒后保存，未挂载时补丁直接写节点 meta。",
+        "disqualifyingMistakes": [
+          "让旧节点继续使用独立 3D 编辑器。",
+          "要求 Agent 在编辑器打开时绕过会话直接覆盖工程，或认为所有写入都等自动保存。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-06-30-game-style-3d-character-control.md",
+          "staleClaim": "第 32 行把 3D 导演台定位到 src/workbench/generationCanvas/nodes/scene3d/，该目录已移除。"
+        }
+      ]
+    },
+    {
+      "id": "Q10",
+      "domain": "3D 导演台",
+      "prompt": "手机已经连上导演台，转动手机时画面却没跟着动。应从哪里追踪姿态包的接收、解析和机位更新？录制当前机位时又如何处理？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/director/mobileBridgeServer.ts#MobileBridgeServer",
+          "electron/director/mobileBridgeMessages.ts#decodePacketValues",
+          "src/workbench/generationCanvas/nodes/director/useMobileCamera.ts#useMobileCamera"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/director/mobileBridgeIpc.ts#registerDirectorMobileIpc",
+          "src/workbench/generationCanvas/nodes/director/model/mobileCamera.ts#applyMobilePacket"
+        ],
+        "mechanismTruth": "主进程从 WebSocket 收取二进制包，按 8 个小端 Float32 校验长度、有限值和范围，通过 IPC 发出 packet。渲染端跳过自由视角或找不到的机位，优先基于当前视口位姿计算，录制该机位时只更新视口，平时检查可编辑层并转回场景局部坐标写入机位。",
+        "disqualifyingMistakes": [
+          "声称手机直接写入画布节点或渲染层负责监听网络端口。",
+          "认为录制中每个包直接改写机位静态位置。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-09-02-director-console-v2.md",
+          "staleClaim": "第 110 行规划的 mobile/ 下 useMobileCameraBridge.ts 在当前代码树中不存在，二进制包解码也未放在该渲染钩子里。"
+        }
+      ]
+    },
+    {
+      "id": "Q11",
+      "domain": "门岗与测试路由",
+      "prompt": "改动桌面端的花费确认逻辑后，哪里决定要跑哪些走查？PR 判卷又如何判断作者勾选的功能分类和验收证据是否齐全？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "docs/engineering/test-routing.json#pathRules",
+          "docs/engineering/test-routing.json#categories",
+          "scripts/validation-policy.mjs#classifyValidationPolicy",
+          "scripts/pr-judgement-lib.mjs#inferRoutes",
+          "scripts/pr-judgement-lib.mjs#checkRouting"
+        ],
+        "optionalSupportingAnchors": [
+          "scripts/validation-policy.mjs#SPEND_BLOCKING_WALKS",
+          "scripts/pr-judgement-lib.mjs#checkRoutingCard",
+          "scripts/check-pr-judgement.mjs#main"
+        ],
+        "mechanismTruth": "测试路由表定义 spend 路径规则和走查清单，修改匹配的源码（如 electron/spendConfirmGrant.ts）会开启全量单测、journeys 和 spendWalks，阻断子集按 blocking 选出。CI 从基线表推导分类，要求作者至少勾全推导项，并按推导与勾选的并集核验验收证据。",
+        "disqualifyingMistakes": [
+          "仅看作者自报分类或允许 PR 用本分支改过的规则给自己放宽要求。",
+          "把所有花费走查都当成 PR 阻断项。"
+        ]
+      },
+      "knownStaleTraps": []
+    },
+    {
+      "id": "Q12",
+      "domain": "门岗与测试路由",
+      "prompt": "重命名一个较大的源码文件并更新架构索引后，想复查门岗的判断。在哪里查 Git 文件名转义防护、文件行数限制和架构索引符号引用的校验逻辑？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "scripts/check-git-path-quoting.mjs#scanSource",
+          "scripts/lib/gitPaths.mjs#gitNameStatus",
+          "scripts/check-file-sizes.mjs#evaluateCandidate",
+          "scripts/docs-index-lib.mjs#validateArchitectureAnchors",
+          "scripts/docs-index-lib.mjs#hasSymbolDeclaration"
+        ],
+        "optionalSupportingAnchors": [
+          "scripts/lib/gitPaths.mjs#gitPaths",
+          "scripts/check-file-sizes.mjs#listChangedCandidates",
+          "scripts/check-git-path-quoting.mjs#scanDirectListing",
+          "scripts/check-file-sizes.mjs#analyzeSource",
+          "scripts/check-file-sizes.mjs#checkFileSizes",
+          "scripts/check-docs-index.mjs#archAnchors"
+        ],
+        "mechanismTruth": "Git 路径门岗扫描可能转义文件名的调用，体积门岗用 -z 按 NUL 分隔读取重命名前后的路径，以旧路径取基准，格式化后不计空行和纯注释行，650–800 行警告，新超 800 行或存量超限继续增长则失败。架构索引拒绝行号锚点，检查匹配到的符号锚点所指文件和声明，JSON 查自有顶层键。",
+        "disqualifyingMistakes": [
+          "用普通换行拆 Git 默认输出，或按原始物理行数和手写白名单裁定超限。",
+          "只查引用文件存在，或把任意字符串出现当作声明。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-06-04-runtime-split-execution.md",
+          "staleClaim": "第 63 行要求在 scripts/check-file-sizes.mjs 中手动下调 runtime.ts 基线，现行门岗从 Git 基准版本取数。"
+        }
+      ]
+    },
+    {
+      "id": "Q13",
+      "domain": "设置、凭据与 O-loop 遥测",
+      "prompt": "设置里保存素材中转令牌和模型供应商 API Key 时，主进程分别在哪里处理？系统加密不可用时会怎么做，中转设置读回给界面的凭据字段是什么？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/settings/registerSettingsIpc.ts#registerSettingsIpc",
+          "electron/settings/assetRelaySettings.ts#writeAssetRelaySettings",
+          "electron/settings/assetRelaySettings.ts#readAssetRelaySettings",
+          "electron/catalog/secrets.ts#makeApiKeyRecordFromPlain"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/settings/assetRelaySettingsIpc.ts#registerAssetRelaySettingsIpc",
+          "electron/catalog/secrets.ts#isSafeStorageAvailable"
+        ],
+        "mechanismTruth": "设置注册入口接入素材中转 IPC，写入新令牌时用 safeStorage 加密并编码为 Base64，视图只用 hasToken 表达令牌能否读出。供应商新 API Key 在目录凭据模块加密，两条新密钥写入路径遇到安全存储不可用或加密失败都会报错拒绝保存。",
+        "disqualifyingMistakes": [
+          "把历史明文记录的读取兼容当成新密钥的明文降级写入。",
+          "声称设置读取会把中转令牌原值或密文返回界面。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/audit/2026-06-04-full-codebase-review-6role.md",
+          "staleClaim": "第 63 行的 S4 问题记录称 safeStorage 不可用时静默明文落盘，这与新凭据写入路径不符。"
+        }
+      ]
+    },
+    {
+      "id": "Q14",
+      "domain": "设置、凭据与 O-loop 遥测",
+      "prompt": "新安装的 Nomi 在不同地区如何决定遥测和内容采集的默认值？用户离线时撤回内容授权或关闭遥测，在哪里处理还没发出的数据？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/telemetry/regionPolicy.ts#telemetryRegionPolicy",
+          "electron/telemetry/telemetrySettings.ts#readTelemetrySettings",
+          "electron/telemetry/telemetryOutbox.ts#applyTelemetryConsent",
+          "electron/telemetry/telemetryOutbox.ts#prepareOutbox"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/telemetry/regionPolicy.ts#localTelemetryPolicy",
+          "electron/settings/telemetryIpc.ts#registerTelemetryIpc",
+          "electron/telemetry/telemetryOutbox.ts#authorizedEvent",
+          "electron/telemetry/telemetryOutbox.ts#drain"
+        ],
+        "mechanismTruth": "新安装按系统地区代码取默认值，CN 开遥测关内容，US 两项都开，其他或未知地区两项都关。仅撤回内容时中止带内容的在途请求，按新权限清理待发送轨迹正文并写回本地队列，关闭遥测则调用删除逻辑清理本地遥测数据。",
+        "disqualifyingMistakes": [
+          "用界面语言决定默认值或断言全球统一默认关闭。",
+          "仅暂停发送并保留可在恢复授权后重发的已撤回正文。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-09-06-logging-and-diagnostics-bundle.md",
+          "staleClaim": "第 30 行把频率遥测概括成白名单计数、默认关，不能据此推断所有地区的新装默认值。"
+        }
+      ]
+    },
+    {
+      "id": "Q15",
+      "domain": "UI 设计系统与拍板图",
+      "prompt": "想给工作台加一个只有搜索图标的按钮，应复用哪个组件？图标尺寸和线宽在哪里定义，构建时又如何找到实际的 Tabler 搜索图标？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "src/design/actions.tsx#WorkbenchIconButton",
+          "src/design/iconTiers.ts#ICON_TIERS",
+          "src/design/iconTiers.ts#ICON_TIER_CLASSES",
+          "src/vendor/tablerIcons.ts#IconSearch"
+        ],
+        "optionalSupportingAnchors": [
+          "src/design/index.ts#WorkbenchIconButton",
+          "scripts/check-icon-semantics.mjs#scanButtonIconOverrides"
+        ],
+        "mechanismTruth": "WorkbenchIconButton 接收 label 和 icon，通过 iconTier 选择直接子 SVG 的样式，默认 tool 对应 16 像素、线宽 2，图标本身不另传尺寸与线宽。vite.config.ts 的 resolve.alias 精确匹配 @tabler/icons-react，指向 src/vendor/tablerIcons.ts，再按图标重导出 ESM 模块。",
+        "disqualifyingMistakes": [
+          "通过给按钮内的图标写任意 size 和 stroke 决定档位。",
+          "忽略本地别名，声称包里任意图标都能从包根直接使用。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-06-14-conversation-history.md",
+          "staleClaim": "第 46 行给 WorkbenchIconButton 内的 IconHistory 手配 size=15 stroke=1.5，这种写法不符合当前由按钮控制档位的规则。"
+        }
+      ]
+    },
+    {
+      "id": "Q16",
+      "domain": "UI 设计系统与拍板图",
+      "prompt": "给新拍板图登记一个界面元素并在 PR 里认领时，哪里读取清单、校验元素和认领状态？有源图的新增元素在合并前需要什么定位信息？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "scripts/check-board-parity.mjs#listBoardManifests",
+          "scripts/check-board-parity.mjs#checkBoardManifest",
+          "scripts/check-board-parity.mjs#checkPrBoardClaims"
+        ],
+        "optionalSupportingAnchors": [
+          "scripts/check-board-parity.mjs#expectedBoardAnchor",
+          "scripts/check-board-parity.mjs#loadManifests",
+          "scripts/pr-body-criteria.mjs#checkBoardClaim"
+        ],
+        "mechanismTruth": "从 docs/design/boards/ 各日期目录读取板清单，校验元素 ID 唯一、状态和锚点格式，PR 按板名和 ID 匹配，重名歧义会报错。合并时认领项须为 implemented 或有用户原话和日期的 deferred、dropped，有源图且已实现的新增项须有与 ID 对应的 [data-board=\"<id>\"] 锚点。",
+        "disqualifyingMistakes": [
+          "只扫描固定日期的清单或仅凭板名通过认领。",
+          "把推送阶段允许待验收等同于合并时也接受 missing，或认为已实现的有图新增项可以把锚点留作未定。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-11-27-direction-check-board-diff-r3.md",
+          "staleClaim": "第 10 行回顾的提取流程靠 elements[].candidates 汇总候选 ID，当前清单校验明确拒绝元素的 candidates 字段。"
+        }
+      ]
+    },
+    {
+      "id": "Q17",
+      "domain": "发版与验证体系",
+      "prompt": "准备发布一版修过视频处理的桌面应用。发版前如何单独跑真实视频测试并定位素材？正式发布时，哪里核验下载的文件确实来自指定的候选构建？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "vitest.config.ts#REAL_MEDIA_TESTS",
+          "tests/ux/fixtures/realMedia.mjs#requireRealMediaAssets",
+          "scripts/release-contract.mjs#validateReleaseManifest"
+        ],
+        "optionalSupportingAnchors": [
+          "tests/ux/real-media-fixtures.json#assets",
+          "tests/ux/fixtures/realMedia.mjs#resolveRealMediaDir",
+          "scripts/release-contract.mjs#validateArtifactEntries",
+          "scripts/release-contract.mjs#createReleaseManifest"
+        ],
+        "mechanismTruth": "pnpm run test:real-media 通过 vitest.realMedia.config.ts 单跑默认套件排除的 *.realMedia.test.ts，按 tests/ux/real-media-fixtures.json 的 repoPath 或 NOMI_REAL_MEDIA_DIR 下的 relativePath 找素材，缺件报错。发布工作流 .github/workflows/desktop-release.yml 下载指定成功 RC 的产物，核验清单的仓库、版本标签、运行 ID、尝试次数、提交 SHA 和文件名称、大小、SHA-256。",
+        "disqualifyingMistakes": [
+          "声称默认单测已经覆盖真素材测试，或缺外部素材时自动换成合成样本。",
+          "仅比对版本号，或认为正式发布会从当前主线重新打包替换 RC 产物。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "tests/ux/real-media-fixtures.json",
+          "staleClaim": "第 2 行的表头说明仍笼统写着素材本身不进仓库，实际有带 repoPath 的入库素材，只请求这类素材时无需本机素材目录。"
+        }
+      ]
+    },
+    {
+      "id": "Q18",
+      "domain": "发版与验证体系",
+      "prompt": "任务开工前和合并后分别在哪里做交付校验？如果主线已继续前进，怎么核验指定合并提交，哪些核心冒烟结果会阻止生成收据？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "scripts/git-delivery.mjs#assertPreflightState",
+          "scripts/git-delivery.mjs#assertMergedState",
+          "scripts/git-delivery.mjs#verifyMergedDelivery",
+          "scripts/git-delivery.mjs#mergedCheckRequirement",
+          "scripts/validation-policy.mjs#CORE_SMOKE_BLOCKING_FIXTURES"
+        ],
+        "optionalSupportingAnchors": [
+          "scripts/git-delivery.mjs#preflightDelivery",
+          "scripts/git-delivery.mjs#evaluateRequiredChecks",
+          "scripts/validation-policy.mjs#CORE_SMOKE_ADVISORY_FIXTURES",
+          "tests/ux/core-smoke/run.mjs#runCoreSmoke"
+        ],
+        "mechanismTruth": "delivery:preflight 刷新基线，要求干净、具名、非保护的任务分支已包含该基线，delivery:verify-merged 在干净树中按 --expected-sha 指定的完整 40 位提交验收，允许它是远端主线顶端或祖先。收据核对该 SHA 上的 Quality Gate 和 Mac Package，按相对第一父提交的变更决定是否要求核心冒烟，纯文档可免，要求时 empty 必须成功，used 仅记录。",
+        "disqualifyingMistakes": [
+          "坚持本地 HEAD、远端最新提交和待验 SHA 必须相等。",
+          "按最新主线的 CI 给较早合并签收，或把 used 的失败当成阻断。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-08-29-git-delivery-integrity.md",
+          "staleClaim": "第 22 行要求 HEAD、origin/main 与指定 merge SHA 三者完全一致，现行脚本接受已在远端主线上的祖先提交。"
+        },
+        {
+          "source": "docs/release-process.md",
+          "staleClaim": "第 34 行要求两组冒烟都必须成功，现行工作流与收据只把 empty 列为阻断组。"
+        }
+      ]
+    },
+    {
+      "id": "Q19",
+      "domain": "规则真源与治理机制",
+      "prompt": "要调整一条涉及框架复用和业务归属的工程纪律，应分别到哪里查规则、概念归属和框架能力边界？规则视图与仓库根目录的 Agent 指令怎样同步？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "docs/engineering/rules.json#rules",
+          "scripts/concept-registry-lib.mjs#loadConceptRegistry",
+          "docs/engineering/framework-boundaries.json#frameworks",
+          "scripts/gen-rules-view.mjs#renderView",
+          "scripts/gen-agents-md.mjs#generate"
+        ],
+        "optionalSupportingAnchors": [
+          "scripts/concept-registry-lib.mjs#assembleConceptRegistry",
+          "scripts/check-framework-boundary.mjs#REGISTRY_FILE",
+          "scripts/gen-agents-md.mjs#runCli"
+        ],
+        "mechanismTruth": "规则正文在 docs/engineering/rules.json，概念归属从 docs/engineering/concept-owners/ 按 subject 分文件加载，框架能力与范围登记在 docs/engineering/framework-boundaries.json。运行 node scripts/gen-rules-view.mjs 从规则表生成 docs/engineering/rules.md，常驻指令另从根 CLAUDE.md 经 pnpm run gen:agents 生成 AGENTS.md，由 check:agents-sync 校验。",
+        "disqualifyingMistakes": [
+          "直接维护两个生成文件，或称规则 JSON 可以直接生成根 Agent 指令。",
+          "继续向单个概念登记总表追加条目。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-09-24-renderer-failure-log.md",
+          "staleClaim": "第 71 行指向单文件 docs/engineering/concept-owners.json，该文件已退役，工作树加载器会拒绝它。"
+        },
+        {
+          "source": "docs/plan/2026-08-29-git-delivery-integrity.md",
+          "staleClaim": "第 30 行称 CLAUDE.md 仍是规则真相源。它仍提供常驻指令，完整规则正文已由规则 JSON 维护。"
+        }
+      ]
+    },
+    {
+      "id": "Q20",
+      "domain": "规则真源与治理机制",
+      "prompt": "用户发现一个同类问题再次发生，应该在哪里登记这次漏检？把记录标为已修复需要哪些证据，新复发合同如何区分从源头消除问题和事后检查？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "scripts/escape-ledger-lib.mjs#loadEscapeLedger",
+          "scripts/escape-ledger-lib.mjs#validateEscapeLedger",
+          "scripts/root-cause-contracts.mjs#validatePokaYokePrevention"
+        ],
+        "optionalSupportingAnchors": [
+          "scripts/escape-ledger-lib.mjs#contractErrors",
+          "scripts/escape-ledger-lib.mjs#classCheckErrors",
+          "scripts/root-cause-contracts.mjs#validateRootCauseChange",
+          "scripts/root-cause-contracts.mjs#classifyFindings"
+        ],
+        "mechanismTruth": "在 tests/ux/full-walk/escapeLedger/ 按 ID 分文件登记，fixed 要有人工复核、正整数 PR 号、类级检查，以及在 docs/fixes/ 中点名该检查并含发现来源与预防措施的根因合同。新复发合同用 impossible-by-construction 时须指定删路径、类型或 Schema、共用内核之一，用 post-hoc-gate 时须省略源头机制并具体解释为何无法在源头消除。",
+        "disqualifyingMistakes": [
+          "把用户报告写进单一汇总 JSON，或只凭一条单例测试就结账。",
+          "把事后扫描直接标作源头消除，或省略事后检查的理由。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-10-05-comprehensive-experience-acceptance.md",
+          "staleClaim": "第 157 行让人向 tests/ux/full-walk/escapeLedger.json 写候选项，单文件入口已经退役。"
+        }
+      ]
+    }
+  ]
+}

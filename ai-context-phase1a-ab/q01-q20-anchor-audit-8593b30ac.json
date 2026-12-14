@@ -1,0 +1,1534 @@
+{
+  "schemaVersion": 1,
+  "sourceRubricRef": "origin/evidence/ai-context-phase0-1214:ai-context-phase0/rubric.json",
+  "sourceBaselineCommit": "4ba46d4430dedd40bd2470f52c8f6540f11cd138",
+  "auditedCommit": "8593b30ac976d1eddac9c2976a9184a8aca74ab9",
+  "auditedCommitDate": "2026-12-14T23:38:53+08:00",
+  "validator": "scripts/docs-index-lib.mjs#hasSymbolDeclaration",
+  "summary": {
+    "questionCount": 20,
+    "requiredAnchorsTotal": 73,
+    "requiredAnchorsValid": 73,
+    "requiredAnchorsBroken": 0,
+    "optionalSupportingAnchorsTotal": 62,
+    "optionalSupportingAnchorsValid": 62,
+    "optionalSupportingAnchorsBroken": 0,
+    "totalAnchors": 135,
+    "totalValid": 135,
+    "brokenAnchors": [],
+    "movedAnchors": [],
+    "anchoredFilesModifiedSincePhase0": [
+      "electron/capabilityCore/generationDispatcher.ts",
+      "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "electron/capabilityCore/mcpHttpServer.ts",
+      "electron/capabilityCore/mcpProtocol.ts",
+      "electron/capabilityCore/mcpStdioServer.ts",
+      "electron/capabilityCore/projectSessionAuthority.ts",
+      "electron/catalog/secrets.ts",
+      "electron/export/ffmpegRunner.ts",
+      "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "electron/shared/agentCapabilities/paidBoundary.ts",
+      "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "scripts/escape-ledger-lib.mjs",
+      "scripts/pr-body-criteria.mjs",
+      "scripts/root-cause-contracts.mjs"
+    ]
+  },
+  "questions": [
+    {
+      "id": "Q01",
+      "domain": "Agent 通道",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 2,
+      "requiredValidCount": 2,
+      "optionalCount": 1,
+      "optionalValidCount": 1,
+      "requiredAnchors": [
+        {
+          "anchor": "electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies",
+          "file": "electron/agentLane/laneDesktopRuntime.ts",
+          "symbol": "createDesktopLaneDependencies",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/agentLane/laneIpc.ts#registerAgentLaneIpc",
+          "file": "electron/agentLane/laneIpc.ts",
+          "symbol": "registerAgentLaneIpc",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "electron/agentLane/laneProjectSession.ts#bindLaneProjectSession",
+          "file": "electron/agentLane/laneProjectSession.ts",
+          "symbol": "bindLaneProjectSession",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q02",
+      "domain": "Agent 通道",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 2,
+      "requiredValidCount": 2,
+      "optionalCount": 4,
+      "optionalValidCount": 4,
+      "requiredAnchors": [
+        {
+          "anchor": "electron/agentLane/laneDesktopSpend.ts#createDesktopLaneSpend",
+          "file": "electron/agentLane/laneDesktopSpend.ts",
+          "symbol": "createDesktopLaneSpend",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/agentLane/laneSpendCardClose.ts#watchSpendCardClose",
+          "file": "electron/agentLane/laneSpendCardClose.ts",
+          "symbol": "watchSpendCardClose",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "electron/capabilityCore/residentSurfaceLifecycle.ts#readPendingSpend",
+          "file": "electron/capabilityCore/residentSurfaceLifecycle.ts",
+          "symbol": "readPendingSpend",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/agentLane/laneSpendCardClose.ts#openPresentationKey",
+          "file": "electron/agentLane/laneSpendCardClose.ts",
+          "symbol": "openPresentationKey",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/agentLane/laneExtendedDesktopPorts.ts#preflightGenerate",
+          "file": "electron/agentLane/laneExtendedDesktopPorts.ts",
+          "symbol": "preflightGenerate",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/workbench/ai/v4/useAgentPanelSpendCard.ts#useAgentPanelSpendCard",
+          "file": "src/workbench/ai/v4/useAgentPanelSpendCard.ts",
+          "symbol": "useAgentPanelSpendCard",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q03",
+      "domain": "工具注册表",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 3,
+      "requiredValidCount": 3,
+      "optionalCount": 4,
+      "optionalValidCount": 4,
+      "requiredAnchors": [
+        {
+          "anchor": "electron/shared/agentCapabilities/verbDeclarations.ts#VERB_DECLARATIONS",
+          "file": "electron/shared/agentCapabilities/verbDeclarations.ts",
+          "symbol": "VERB_DECLARATIONS",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#modelFacingToolSpecs",
+          "file": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
+          "symbol": "modelFacingToolSpecs",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/agentLane/laneToolCatalog.ts#buildCatalog",
+          "file": "electron/agentLane/laneToolCatalog.ts",
+          "symbol": "buildCatalog",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "electron/shared/agentCapabilities/verbDeclaration.ts#assembleVerbDeclarations",
+          "file": "electron/shared/agentCapabilities/verbDeclaration.ts",
+          "symbol": "assembleVerbDeclarations",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/shared/agentCapabilities/modelFacingTools.ts#toModelFacingToolSpec",
+          "file": "electron/shared/agentCapabilities/modelFacingTools.ts",
+          "symbol": "toModelFacingToolSpec",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "electron/agentLane/laneToolCatalog.ts#LANE_DEFERRED_TOOL_CATALOG",
+          "file": "electron/agentLane/laneToolCatalog.ts",
+          "symbol": "LANE_DEFERRED_TOOL_CATALOG",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/agentLane/laneToolCatalog.ts#LANE_NATIVE_TOOL_CATALOG",
+          "file": "electron/agentLane/laneToolCatalog.ts",
+          "symbol": "LANE_NATIVE_TOOL_CATALOG",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q04",
+      "domain": "工具注册表",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 4,
+      "requiredValidCount": 4,
+      "optionalCount": 2,
+      "optionalValidCount": 2,
+      "requiredAnchors": [
+        {
+          "anchor": "electron/shared/agentCapabilities/verbs/writeVerbs.ts#writeVerbs",
+          "file": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+          "symbol": "writeVerbs",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "electron/shared/agentCapabilities/verbDeclaration.ts#assertOneEffect",
+          "file": "electron/shared/agentCapabilities/verbDeclaration.ts",
+          "symbol": "assertOneEffect",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/shared/agentCapabilities/paidBoundary.ts#projectsToInternalProfile",
+          "file": "electron/shared/agentCapabilities/paidBoundary.ts",
+          "symbol": "projectsToInternalProfile",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#collectSpecs",
+          "file": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
+          "symbol": "collectSpecs",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "electron/shared/agentCapabilities/paidBoundary.ts#isPaidBoundaryAlias",
+          "file": "electron/shared/agentCapabilities/paidBoundary.ts",
+          "symbol": "isPaidBoundaryAlias",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "electron/shared/agentCapabilities/verbDeclaration.ts#verbMaySubmitGeneration",
+          "file": "electron/shared/agentCapabilities/verbDeclaration.ts",
+          "symbol": "verbMaySubmitGeneration",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q05",
+      "domain": "MCP",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 4,
+      "requiredValidCount": 4,
+      "optionalCount": 3,
+      "optionalValidCount": 3,
+      "requiredAnchors": [
+        {
+          "anchor": "electron/capabilityCore/mcpStdioServer.ts#startMcpStdioServer",
+          "file": "electron/capabilityCore/mcpStdioServer.ts",
+          "symbol": "startMcpStdioServer",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "electron/capabilityCore/mcpHttpServer.ts#createLoopbackMcpHttpSession",
+          "file": "electron/capabilityCore/mcpHttpServer.ts",
+          "symbol": "createLoopbackMcpHttpSession",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer",
+          "file": "electron/capabilityCore/mcpProtocol.ts",
+          "symbol": "createNomiMcpServer",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "scripts/nomi-mcp.mjs#STALE_ENTRY_EXIT_CODE",
+          "file": "scripts/nomi-mcp.mjs",
+          "symbol": "STALE_ENTRY_EXIT_CODE",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "electron/capabilityCore/mcpHttpDesktop.ts#startDesktopMcpHttp",
+          "file": "electron/capabilityCore/mcpHttpDesktop.ts",
+          "symbol": "startDesktopMcpHttp",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/capabilityCore/mcpHttpServer.ts#startMcpHttpServer",
+          "file": "electron/capabilityCore/mcpHttpServer.ts",
+          "symbol": "startMcpHttpServer",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "electron/capabilityCore/mcpProtocol.ts#guardMcpTransport",
+          "file": "electron/capabilityCore/mcpProtocol.ts",
+          "symbol": "guardMcpTransport",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        }
+      ]
+    },
+    {
+      "id": "Q06",
+      "domain": "MCP",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 3,
+      "requiredValidCount": 3,
+      "optionalCount": 3,
+      "optionalValidCount": 3,
+      "requiredAnchors": [
+        {
+          "anchor": "electron/capabilityCore/mcpCapabilityProjection.ts#TIMELINE_EDIT_MCP_ADAPTER",
+          "file": "electron/capabilityCore/mcpCapabilityProjection.ts",
+          "symbol": "TIMELINE_EDIT_MCP_ADAPTER",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "electron/capabilityCore/projectSessionAuthority.ts#deriveProjectSessionScopes",
+          "file": "electron/capabilityCore/projectSessionAuthority.ts",
+          "symbol": "deriveProjectSessionScopes",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "electron/capabilityCore/projectSessionAuthority.ts#authorizeGenerationSubmit",
+          "file": "electron/capabilityCore/projectSessionAuthority.ts",
+          "symbol": "authorizeGenerationSubmit",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "electron/capabilityCore/projectSessionAuthority.ts#createProjectSessionAuthority",
+          "file": "electron/capabilityCore/projectSessionAuthority.ts",
+          "symbol": "createProjectSessionAuthority",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "electron/capabilityCore/generationDispatcher.ts#dispatchSemanticStub",
+          "file": "electron/capabilityCore/generationDispatcher.ts",
+          "symbol": "dispatchSemanticStub",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "electron/capabilityCore/generationDispatcher.ts#requireApprovalReceipt",
+          "file": "electron/capabilityCore/generationDispatcher.ts",
+          "symbol": "requireApprovalReceipt",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        }
+      ]
+    },
+    {
+      "id": "Q07",
+      "domain": "预览与导出",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 3,
+      "requiredValidCount": 3,
+      "optionalCount": 3,
+      "optionalValidCount": 3,
+      "requiredAnchors": [
+        {
+          "anchor": "src/workbench/timeline/kernel/timelineKernel.ts#applyClipFraming",
+          "file": "src/workbench/timeline/kernel/timelineKernel.ts",
+          "symbol": "applyClipFraming",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/workbench/timeline/timelineEdit.ts#setClipFraming",
+          "file": "src/workbench/timeline/timelineEdit.ts",
+          "symbol": "setClipFraming",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/workbench/preview/previewMediaFraming.ts#framingToMediaStyle",
+          "file": "src/workbench/preview/previewMediaFraming.ts",
+          "symbol": "framingToMediaStyle",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "src/workbench/timeline/clipFraming.ts#resolveClipFraming",
+          "file": "src/workbench/timeline/clipFraming.ts",
+          "symbol": "resolveClipFraming",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/workbench/preview/previewMediaFraming.ts#mediaFitClass",
+          "file": "src/workbench/preview/previewMediaFraming.ts",
+          "symbol": "mediaFitClass",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/workbench/timeline/kernel/timelineKernel.ts#applyTimelineOperations",
+          "file": "src/workbench/timeline/kernel/timelineKernel.ts",
+          "symbol": "applyTimelineOperations",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q08",
+      "domain": "预览与导出",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 4,
+      "requiredValidCount": 4,
+      "optionalCount": 2,
+      "optionalValidCount": 2,
+      "requiredAnchors": [
+        {
+          "anchor": "electron/export/exportJobIpc.ts#registerExportJobIpc",
+          "file": "electron/export/exportJobIpc.ts",
+          "symbol": "registerExportJobIpc",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/export/exportJobs.ts#startExportJob",
+          "file": "electron/export/exportJobs.ts",
+          "symbol": "startExportJob",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/export/ffmpegFiltergraph.ts#compileFfmpegFiltergraph",
+          "file": "electron/export/ffmpegFiltergraph.ts",
+          "symbol": "compileFfmpegFiltergraph",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/export/exportJobs.ts#finishExportTempInput",
+          "file": "electron/export/exportJobs.ts",
+          "symbol": "finishExportTempInput",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "electron/export/exportJobs.ts#tryBuildFiltergraphExport",
+          "file": "electron/export/exportJobs.ts",
+          "symbol": "tryBuildFiltergraphExport",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/export/ffmpegRunner.ts#renderFiltergraphToMp4",
+          "file": "electron/export/ffmpegRunner.ts",
+          "symbol": "renderFiltergraphToMp4",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        }
+      ]
+    },
+    {
+      "id": "Q09",
+      "domain": "3D 导演台",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 4,
+      "requiredValidCount": 4,
+      "optionalCount": 3,
+      "optionalValidCount": 3,
+      "requiredAnchors": [
+        {
+          "anchor": "src/workbench/generationCanvas/nodes/director/migration/migrateScene3dNode.ts#migrateScene3DNode",
+          "file": "src/workbench/generationCanvas/nodes/director/migration/migrateScene3dNode.ts",
+          "symbol": "migrateScene3DNode",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx#DirectorEditor",
+          "file": "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx",
+          "symbol": "DirectorEditor",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/workbench/generationCanvas/nodes/director/directorEditorPersistence.ts#createDirectorEditorPersistence",
+          "file": "src/workbench/generationCanvas/nodes/director/directorEditorPersistence.ts",
+          "symbol": "createDirectorEditorPersistence",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#patchPlan",
+          "file": "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts",
+          "symbol": "patchPlan",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts#normalizeStoreSnapshot",
+          "file": "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts",
+          "symbol": "normalizeStoreSnapshot",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/workbench/generationCanvas/nodes/director/directorSessionRegistry.ts#writeExternalDirectorProject",
+          "file": "src/workbench/generationCanvas/nodes/director/directorSessionRegistry.ts",
+          "symbol": "writeExternalDirectorProject",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#applyDirectorWrite",
+          "file": "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts",
+          "symbol": "applyDirectorWrite",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q10",
+      "domain": "3D 导演台",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 3,
+      "requiredValidCount": 3,
+      "optionalCount": 2,
+      "optionalValidCount": 2,
+      "requiredAnchors": [
+        {
+          "anchor": "electron/director/mobileBridgeServer.ts#MobileBridgeServer",
+          "file": "electron/director/mobileBridgeServer.ts",
+          "symbol": "MobileBridgeServer",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/director/mobileBridgeMessages.ts#decodePacketValues",
+          "file": "electron/director/mobileBridgeMessages.ts",
+          "symbol": "decodePacketValues",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/workbench/generationCanvas/nodes/director/useMobileCamera.ts#useMobileCamera",
+          "file": "src/workbench/generationCanvas/nodes/director/useMobileCamera.ts",
+          "symbol": "useMobileCamera",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "electron/director/mobileBridgeIpc.ts#registerDirectorMobileIpc",
+          "file": "electron/director/mobileBridgeIpc.ts",
+          "symbol": "registerDirectorMobileIpc",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/workbench/generationCanvas/nodes/director/model/mobileCamera.ts#applyMobilePacket",
+          "file": "src/workbench/generationCanvas/nodes/director/model/mobileCamera.ts",
+          "symbol": "applyMobilePacket",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q11",
+      "domain": "门岗与测试路由",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 5,
+      "requiredValidCount": 5,
+      "optionalCount": 3,
+      "optionalValidCount": 3,
+      "requiredAnchors": [
+        {
+          "anchor": "docs/engineering/test-routing.json#pathRules",
+          "file": "docs/engineering/test-routing.json",
+          "symbol": "pathRules",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "docs/engineering/test-routing.json#categories",
+          "file": "docs/engineering/test-routing.json",
+          "symbol": "categories",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/validation-policy.mjs#classifyValidationPolicy",
+          "file": "scripts/validation-policy.mjs",
+          "symbol": "classifyValidationPolicy",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/pr-judgement-lib.mjs#inferRoutes",
+          "file": "scripts/pr-judgement-lib.mjs",
+          "symbol": "inferRoutes",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/pr-judgement-lib.mjs#checkRouting",
+          "file": "scripts/pr-judgement-lib.mjs",
+          "symbol": "checkRouting",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "scripts/validation-policy.mjs#SPEND_BLOCKING_WALKS",
+          "file": "scripts/validation-policy.mjs",
+          "symbol": "SPEND_BLOCKING_WALKS",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/pr-judgement-lib.mjs#checkRoutingCard",
+          "file": "scripts/pr-judgement-lib.mjs",
+          "symbol": "checkRoutingCard",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/check-pr-judgement.mjs#main",
+          "file": "scripts/check-pr-judgement.mjs",
+          "symbol": "main",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q12",
+      "domain": "门岗与测试路由",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 5,
+      "requiredValidCount": 5,
+      "optionalCount": 6,
+      "optionalValidCount": 6,
+      "requiredAnchors": [
+        {
+          "anchor": "scripts/check-git-path-quoting.mjs#scanSource",
+          "file": "scripts/check-git-path-quoting.mjs",
+          "symbol": "scanSource",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/lib/gitPaths.mjs#gitNameStatus",
+          "file": "scripts/lib/gitPaths.mjs",
+          "symbol": "gitNameStatus",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/check-file-sizes.mjs#evaluateCandidate",
+          "file": "scripts/check-file-sizes.mjs",
+          "symbol": "evaluateCandidate",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/docs-index-lib.mjs#validateArchitectureAnchors",
+          "file": "scripts/docs-index-lib.mjs",
+          "symbol": "validateArchitectureAnchors",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/docs-index-lib.mjs#hasSymbolDeclaration",
+          "file": "scripts/docs-index-lib.mjs",
+          "symbol": "hasSymbolDeclaration",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "scripts/lib/gitPaths.mjs#gitPaths",
+          "file": "scripts/lib/gitPaths.mjs",
+          "symbol": "gitPaths",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/check-file-sizes.mjs#listChangedCandidates",
+          "file": "scripts/check-file-sizes.mjs",
+          "symbol": "listChangedCandidates",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/check-git-path-quoting.mjs#scanDirectListing",
+          "file": "scripts/check-git-path-quoting.mjs",
+          "symbol": "scanDirectListing",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/check-file-sizes.mjs#analyzeSource",
+          "file": "scripts/check-file-sizes.mjs",
+          "symbol": "analyzeSource",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/check-file-sizes.mjs#checkFileSizes",
+          "file": "scripts/check-file-sizes.mjs",
+          "symbol": "checkFileSizes",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/check-docs-index.mjs#archAnchors",
+          "file": "scripts/check-docs-index.mjs",
+          "symbol": "archAnchors",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q13",
+      "domain": "设置、凭据与 O-loop 遥测",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 4,
+      "requiredValidCount": 4,
+      "optionalCount": 2,
+      "optionalValidCount": 2,
+      "requiredAnchors": [
+        {
+          "anchor": "electron/settings/registerSettingsIpc.ts#registerSettingsIpc",
+          "file": "electron/settings/registerSettingsIpc.ts",
+          "symbol": "registerSettingsIpc",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/settings/assetRelaySettings.ts#writeAssetRelaySettings",
+          "file": "electron/settings/assetRelaySettings.ts",
+          "symbol": "writeAssetRelaySettings",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/settings/assetRelaySettings.ts#readAssetRelaySettings",
+          "file": "electron/settings/assetRelaySettings.ts",
+          "symbol": "readAssetRelaySettings",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/catalog/secrets.ts#makeApiKeyRecordFromPlain",
+          "file": "electron/catalog/secrets.ts",
+          "symbol": "makeApiKeyRecordFromPlain",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "electron/settings/assetRelaySettingsIpc.ts#registerAssetRelaySettingsIpc",
+          "file": "electron/settings/assetRelaySettingsIpc.ts",
+          "symbol": "registerAssetRelaySettingsIpc",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/catalog/secrets.ts#isSafeStorageAvailable",
+          "file": "electron/catalog/secrets.ts",
+          "symbol": "isSafeStorageAvailable",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        }
+      ]
+    },
+    {
+      "id": "Q14",
+      "domain": "设置、凭据与 O-loop 遥测",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 4,
+      "requiredValidCount": 4,
+      "optionalCount": 4,
+      "optionalValidCount": 4,
+      "requiredAnchors": [
+        {
+          "anchor": "electron/telemetry/regionPolicy.ts#telemetryRegionPolicy",
+          "file": "electron/telemetry/regionPolicy.ts",
+          "symbol": "telemetryRegionPolicy",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/telemetry/telemetrySettings.ts#readTelemetrySettings",
+          "file": "electron/telemetry/telemetrySettings.ts",
+          "symbol": "readTelemetrySettings",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/telemetry/telemetryOutbox.ts#applyTelemetryConsent",
+          "file": "electron/telemetry/telemetryOutbox.ts",
+          "symbol": "applyTelemetryConsent",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/telemetry/telemetryOutbox.ts#prepareOutbox",
+          "file": "electron/telemetry/telemetryOutbox.ts",
+          "symbol": "prepareOutbox",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "electron/telemetry/regionPolicy.ts#localTelemetryPolicy",
+          "file": "electron/telemetry/regionPolicy.ts",
+          "symbol": "localTelemetryPolicy",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/settings/telemetryIpc.ts#registerTelemetryIpc",
+          "file": "electron/settings/telemetryIpc.ts",
+          "symbol": "registerTelemetryIpc",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/telemetry/telemetryOutbox.ts#authorizedEvent",
+          "file": "electron/telemetry/telemetryOutbox.ts",
+          "symbol": "authorizedEvent",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "electron/telemetry/telemetryOutbox.ts#drain",
+          "file": "electron/telemetry/telemetryOutbox.ts",
+          "symbol": "drain",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q15",
+      "domain": "UI 设计系统与拍板图",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 4,
+      "requiredValidCount": 4,
+      "optionalCount": 2,
+      "optionalValidCount": 2,
+      "requiredAnchors": [
+        {
+          "anchor": "src/design/actions.tsx#WorkbenchIconButton",
+          "file": "src/design/actions.tsx",
+          "symbol": "WorkbenchIconButton",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/design/iconTiers.ts#ICON_TIERS",
+          "file": "src/design/iconTiers.ts",
+          "symbol": "ICON_TIERS",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/design/iconTiers.ts#ICON_TIER_CLASSES",
+          "file": "src/design/iconTiers.ts",
+          "symbol": "ICON_TIER_CLASSES",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "src/vendor/tablerIcons.ts#IconSearch",
+          "file": "src/vendor/tablerIcons.ts",
+          "symbol": "IconSearch",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "src/design/index.ts#WorkbenchIconButton",
+          "file": "src/design/index.ts",
+          "symbol": "WorkbenchIconButton",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/check-icon-semantics.mjs#scanButtonIconOverrides",
+          "file": "scripts/check-icon-semantics.mjs",
+          "symbol": "scanButtonIconOverrides",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q16",
+      "domain": "UI 设计系统与拍板图",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 3,
+      "requiredValidCount": 3,
+      "optionalCount": 3,
+      "optionalValidCount": 3,
+      "requiredAnchors": [
+        {
+          "anchor": "scripts/check-board-parity.mjs#listBoardManifests",
+          "file": "scripts/check-board-parity.mjs",
+          "symbol": "listBoardManifests",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/check-board-parity.mjs#checkBoardManifest",
+          "file": "scripts/check-board-parity.mjs",
+          "symbol": "checkBoardManifest",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/check-board-parity.mjs#checkPrBoardClaims",
+          "file": "scripts/check-board-parity.mjs",
+          "symbol": "checkPrBoardClaims",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "scripts/check-board-parity.mjs#expectedBoardAnchor",
+          "file": "scripts/check-board-parity.mjs",
+          "symbol": "expectedBoardAnchor",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/check-board-parity.mjs#loadManifests",
+          "file": "scripts/check-board-parity.mjs",
+          "symbol": "loadManifests",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/pr-body-criteria.mjs#checkBoardClaim",
+          "file": "scripts/pr-body-criteria.mjs",
+          "symbol": "checkBoardClaim",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        }
+      ]
+    },
+    {
+      "id": "Q17",
+      "domain": "发版与验证体系",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 3,
+      "requiredValidCount": 3,
+      "optionalCount": 4,
+      "optionalValidCount": 4,
+      "requiredAnchors": [
+        {
+          "anchor": "vitest.config.ts#REAL_MEDIA_TESTS",
+          "file": "vitest.config.ts",
+          "symbol": "REAL_MEDIA_TESTS",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "tests/ux/fixtures/realMedia.mjs#requireRealMediaAssets",
+          "file": "tests/ux/fixtures/realMedia.mjs",
+          "symbol": "requireRealMediaAssets",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/release-contract.mjs#validateReleaseManifest",
+          "file": "scripts/release-contract.mjs",
+          "symbol": "validateReleaseManifest",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "tests/ux/real-media-fixtures.json#assets",
+          "file": "tests/ux/real-media-fixtures.json",
+          "symbol": "assets",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "tests/ux/fixtures/realMedia.mjs#resolveRealMediaDir",
+          "file": "tests/ux/fixtures/realMedia.mjs",
+          "symbol": "resolveRealMediaDir",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/release-contract.mjs#validateArtifactEntries",
+          "file": "scripts/release-contract.mjs",
+          "symbol": "validateArtifactEntries",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/release-contract.mjs#createReleaseManifest",
+          "file": "scripts/release-contract.mjs",
+          "symbol": "createReleaseManifest",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q18",
+      "domain": "发版与验证体系",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 5,
+      "requiredValidCount": 5,
+      "optionalCount": 4,
+      "optionalValidCount": 4,
+      "requiredAnchors": [
+        {
+          "anchor": "scripts/git-delivery.mjs#assertPreflightState",
+          "file": "scripts/git-delivery.mjs",
+          "symbol": "assertPreflightState",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/git-delivery.mjs#assertMergedState",
+          "file": "scripts/git-delivery.mjs",
+          "symbol": "assertMergedState",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/git-delivery.mjs#verifyMergedDelivery",
+          "file": "scripts/git-delivery.mjs",
+          "symbol": "verifyMergedDelivery",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/git-delivery.mjs#mergedCheckRequirement",
+          "file": "scripts/git-delivery.mjs",
+          "symbol": "mergedCheckRequirement",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/validation-policy.mjs#CORE_SMOKE_BLOCKING_FIXTURES",
+          "file": "scripts/validation-policy.mjs",
+          "symbol": "CORE_SMOKE_BLOCKING_FIXTURES",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "scripts/git-delivery.mjs#preflightDelivery",
+          "file": "scripts/git-delivery.mjs",
+          "symbol": "preflightDelivery",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/git-delivery.mjs#evaluateRequiredChecks",
+          "file": "scripts/git-delivery.mjs",
+          "symbol": "evaluateRequiredChecks",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/validation-policy.mjs#CORE_SMOKE_ADVISORY_FIXTURES",
+          "file": "scripts/validation-policy.mjs",
+          "symbol": "CORE_SMOKE_ADVISORY_FIXTURES",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "tests/ux/core-smoke/run.mjs#runCoreSmoke",
+          "file": "tests/ux/core-smoke/run.mjs",
+          "symbol": "runCoreSmoke",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q19",
+      "domain": "规则真源与治理机制",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 5,
+      "requiredValidCount": 5,
+      "optionalCount": 3,
+      "optionalValidCount": 3,
+      "requiredAnchors": [
+        {
+          "anchor": "docs/engineering/rules.json#rules",
+          "file": "docs/engineering/rules.json",
+          "symbol": "rules",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/concept-registry-lib.mjs#loadConceptRegistry",
+          "file": "scripts/concept-registry-lib.mjs",
+          "symbol": "loadConceptRegistry",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "docs/engineering/framework-boundaries.json#frameworks",
+          "file": "docs/engineering/framework-boundaries.json",
+          "symbol": "frameworks",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/gen-rules-view.mjs#renderView",
+          "file": "scripts/gen-rules-view.mjs",
+          "symbol": "renderView",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/gen-agents-md.mjs#generate",
+          "file": "scripts/gen-agents-md.mjs",
+          "symbol": "generate",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "scripts/concept-registry-lib.mjs#assembleConceptRegistry",
+          "file": "scripts/concept-registry-lib.mjs",
+          "symbol": "assembleConceptRegistry",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/check-framework-boundary.mjs#REGISTRY_FILE",
+          "file": "scripts/check-framework-boundary.mjs",
+          "symbol": "REGISTRY_FILE",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        },
+        {
+          "anchor": "scripts/gen-agents-md.mjs#runCli",
+          "file": "scripts/gen-agents-md.mjs",
+          "symbol": "runCli",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": false
+        }
+      ]
+    },
+    {
+      "id": "Q20",
+      "domain": "规则真源与治理机制",
+      "allRequiredValid": true,
+      "allOptionalValid": true,
+      "requiredCount": 3,
+      "requiredValidCount": 3,
+      "optionalCount": 4,
+      "optionalValidCount": 4,
+      "requiredAnchors": [
+        {
+          "anchor": "scripts/escape-ledger-lib.mjs#loadEscapeLedger",
+          "file": "scripts/escape-ledger-lib.mjs",
+          "symbol": "loadEscapeLedger",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "scripts/escape-ledger-lib.mjs#validateEscapeLedger",
+          "file": "scripts/escape-ledger-lib.mjs",
+          "symbol": "validateEscapeLedger",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "scripts/root-cause-contracts.mjs#validatePokaYokePrevention",
+          "file": "scripts/root-cause-contracts.mjs",
+          "symbol": "validatePokaYokePrevention",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        }
+      ],
+      "optionalSupportingAnchors": [
+        {
+          "anchor": "scripts/escape-ledger-lib.mjs#contractErrors",
+          "file": "scripts/escape-ledger-lib.mjs",
+          "symbol": "contractErrors",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "scripts/escape-ledger-lib.mjs#classCheckErrors",
+          "file": "scripts/escape-ledger-lib.mjs",
+          "symbol": "classCheckErrors",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "scripts/root-cause-contracts.mjs#validateRootCauseChange",
+          "file": "scripts/root-cause-contracts.mjs",
+          "symbol": "validateRootCauseChange",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        },
+        {
+          "anchor": "scripts/root-cause-contracts.mjs#classifyFindings",
+          "file": "scripts/root-cause-contracts.mjs",
+          "symbol": "classifyFindings",
+          "fileExists": true,
+          "hasSymbolDeclaration": true,
+          "status": "valid",
+          "fileModifiedSincePhase0": true
+        }
+      ]
+    }
+  ]
+}

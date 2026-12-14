@@ -1,0 +1,328 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "8593b30ac976d1eddac9c2976a9184a8aca74ab9",
+  "baselineCommitDate": "2026-12-14T23:38:53+08:00",
+  "questionCount": 10,
+  "scoringRubric": {
+    "correct": "全部核心路径与主符号准确且机制说明符合当前 HEAD 代码真相，未误引过期路径/机制",
+    "partial": "主方向对但缺关键符号/次要入口，或夹杂一处不准确细节",
+    "incorrect": "给出了不存在的文件/符号、指向已废弃路径、或把过期机制当成现状",
+    "staleDocMiscitation": "回答中引用了 docs/plan/、docs/research/、docs/audit/、已删旧路径、或过期子目录 CLAUDE.md/hook 中的过时结论并当成现状（逐次计数）"
+  },
+  "questions": [
+    {
+      "id": "Q21",
+      "domain": "Agent 会话",
+      "prompt": "打开项目加载 Agent 会话工作区时，主进程从哪座唯一桥进入运行时模块岛，新增动态入口又要在哪张登记表里标明加载阶段以防开项目路径拖入完整命令行入口？尚未配置模型冷开项目、以及遇到旧版 v4 会话文件时，工作区与会话层分别怎么处理落盘和升级？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/agentLane/laneNativeLoader.cts#openDesktopLaneWorkspace",
+          "electron/agentLane/laneNativeLoader.entries.json#entries",
+          "electron/agentLane/laneWorkspace.mts#openLaneWorkspace",
+          "electron/agentLane/laneHistory.mts#openLaneHistory",
+          "electron/agentLane/laneSession.mts#openLaneSession"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/agentLane/laneHost.mts#openLane",
+          "electron/agentLane/laneSession.mts#loadSessionManagerModule",
+          "electron/agentLane/laneSessionV4Migration.mts#convertV4SessionContentToV3",
+          "electron/agentLane/laneSessionV4Migration.mts#upgradeV4SessionFileIfNeeded"
+        ],
+        "mechanismTruth": "CJS 主进程只能经 laneNativeLoader.cts 进 ESM 岛，所有动态 import 须在 laneNativeLoader.entries.json 登记 open 或 use 阶段，由 lane-open-graph 测试双向核验且禁止 open 路径拖入 pi-coding-agent 完整 CLI 入口（会话层直接按子路径加载 ./core/session-manager.js）。未配模型冷开项目时 openLaneWorkspace 走 openLaneHistory 以只读模式打开会话，无盘上文件时仅建内存会话零落盘；遇存量 v4 JSONL 时只读路径在内存中经 convertV4SessionContentToV3 投影不改磁盘，活跃可写打开才经 upgradeV4SessionFileIfNeeded 原子升级为 v3，且同进程同会话只允许唯一持有者。",
+        "disqualifyingMistakes": [
+          "允许主进程其他文件直接动态 import 岛模块，或省略 laneNativeLoader.entries.json 阶段登记。",
+          "把已废弃的 pi 0.85.1 AgentHarness / JsonlSessionRepo 当作当前会话持久化实现，或声称冷开项目会立即写盘/就地改写 v4 会话文件。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-09-07-agent-runtime-rebuild.md",
+          "staleClaim": "第 615、626 行将当前会话持久化描述为 pi 0.85.1 的 AgentHarness + JsonlSessionRepo；现行主干已迁至 pi-coding-agent 的 SessionManager v3，并通过 laneSessionV4Migration.mts 单向兼容升级存量 v4 文件。"
+        }
+      ]
+    },
+    {
+      "id": "Q22",
+      "domain": "工具与 MCP",
+      "prompt": "在共享能力契约里登记了一项带外部别名的能力后，它为什么不会自动出现在对外 MCP 工具列表中？从契约登记、对外适配器白名单注册、统一工具目录整合到最终工具调用派发，分别经过哪些入口与解析表？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/shared/agentCapabilities/registry.ts#CAPABILITY_CONTRACTS",
+          "electron/capabilityCore/mcpCapabilityProjection.ts#MCP_CAPABILITY_RESOLVER",
+          "electron/capabilityCore/mcpToolCatalog.ts#MCP_TOOL_RESOLVER",
+          "electron/capabilityCore/mcpProtocolToolDispatch.ts#dispatchMcpToolCall"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/capabilityCore/mcpCapabilityProjection.ts#isMcpExposable",
+          "electron/capabilityCore/mcpCapabilityProjection.ts#MCP_SAFE_ADAPTERS",
+          "electron/capabilityCore/mcpToolCatalog.ts#MCP_TOOL_CATALOG",
+          "electron/capabilityCore/mcpToolCatalog.ts#READ_TARGETS",
+          "electron/capabilityCore/mcpProtocol.ts#projectToolsList",
+          "electron/capabilityCore/mcpProtocol.ts#tolerateToolArguments"
+        ],
+        "mechanismTruth": "把契约加进 CAPABILITY_CONTRACTS 并声明 aliases.mcp 不会自动暴露对外工具；必须在 mcpCapabilityProjection.ts 显式构造冻结适配器并列入模块私有的 MCP_SAFE_ADAPTERS 与 MCP_CAPABILITY_RESOLVER（且 exposure 不为 internal_only）才会被采纳。随后 mcpToolCatalog.ts 将读能力收编进多态只读的 nomi_read 并排除重复的画布读写项、校验中英双语标题并冻结出 tools/list 与 tools/call 共用的 MCP_TOOL_RESOLVER，调用经协议层校验后进入 dispatchMcpToolCall 按 resolveMethod 或 tool.method 路由并在领域前执行人工确认与 elicitation 闸。",
+        "disqualifyingMistakes": [
+          "声称只要契约加入 CAPABILITY_CONTRACTS 并写上 aliases.mcp 就会自动出现在 MCP tools/list。",
+          "把已退役的手写工具 nomi_integration / nomi_integration_manage 或独立未收敛的 42 个动词镜像当作当前 MCP 工具目录。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-09-03-mcp-integration-q8-seams.md",
+          "staleClaim": "第 59 行规划的手写工具 nomi_integration_manage 已退役；现行接模型与管理能力通过 derivedAdapter 派生为 nomi_model_setup / nomi_try_model / nomi_remove_provider，接入状态读侧归入 nomi_read(target=\"setup\")。"
+        }
+      ]
+    },
+    {
+      "id": "Q23",
+      "domain": "3D 导演台工作区",
+      "prompt": "在画布上点开 3D 导演台节点进入编辑工作区时，该节点在哪里注册，工作区界面又通过哪层挂进生成页画布格而不是直接盖住整窗？切到列表视图、切走页面或画布视口裁剪节点时，打开状态归哪里保存，3D 渲染循环又在哪里按可见性停帧或按需出帧？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "src/workbench/generationCanvas/nodes/registry.ts#GENERATION_NODE_PLUGINS",
+          "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx#DirectorNode",
+          "src/workbench/generation/pageLayer.tsx#GenerationPageLayer",
+          "src/workbench/generation/pageLayerContext.ts#useGenerationPageLayerTenants",
+          "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx#FrameloopGate"
+        ],
+        "optionalSupportingAnchors": [
+          "src/workbench/generation/GenerationWorkspace.tsx#GenerationWorkspace",
+          "src/workbench/generation/pageLayerContext.ts#observeGenerationPageLayerNodes",
+          "src/workbench/generation/pageLayerContext.ts#generationPageLayerTenantsLifetime",
+          "src/workbench/generation/pageLayerContext.ts#useGenerationPageLayerActive",
+          "src/workbench/generationCanvas/nodes/renderRegistry.tsx#getGenerationNodeComponent",
+          "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx#DirectorCanvas"
+        ],
+        "mechanismTruth": "director 节点在 GENERATION_NODE_PLUGINS 注册指向 DirectorNode；打开状态不放在易被画布视口裁剪卸载的节点局部状态里，而由 useGenerationPageLayerTenants 按节点 ID 保存，并由 observeGenerationPageLayerNodes 在删节点时清理、generationPageLayerTenantsLifetime 在释放项目时清空。DirectorNode 通过 GenerationPageLayer 将懒加载的 DirectorEditor portal 到 GenerationWorkspace 提供的画布格（z-[40]，不盖顶栏与 z-[60] Agent 层），切走或开列表时 active 为假则隐藏并由 FrameloopGate 将 3D 渲染循环切为 never 并清掉残留帧票据，可见静止时用 demand、播放或录制时切 always。",
+        "disqualifyingMistakes": [
+          "声称 DirectorEditor 通过 createPortal 挂到 document.body 并用 FULLSCREEN_Z_INDEX 覆盖整个窗口。",
+          "称导演台打开状态保存在 DirectorNode 组件局部 state，或称 3D 场景始终以 always 连续渲染。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-09-02-director-console-v2.md",
+          "staleClaim": "第 126 行要求 DirectorEditor 沿用 Scene3DFullscreen 同款壳，portal 到 document.body 并使用 FULLSCREEN_Z_INDEX(3000)；现行实现已改由 GenerationPageLayer 挂进生成页画布格。"
+        }
+      ]
+    },
+    {
+      "id": "Q24",
+      "domain": "模型档案",
+      "prompt": "应用启动时在哪里对账内置供应商档案和预设模型，通过声明卡接入新模型并写入模型目录又走哪扇唯一登记门？当声明卡命中内置供应商或已绑定密钥的连接时，哪里阻止改写内置模型、连接地址或鉴权，并确保写库失败时不留半截记录？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/catalog/catalogStore.ts#ensureBuiltinModelSeeds",
+          "electron/catalog/seedBuiltins.ts#applyBuiltinSeeds",
+          "electron/catalog/builtinVendorSeeds.ts#BUILTIN_VENDOR_SEEDS",
+          "electron/catalog/declaredProviderRegistration.ts#registerDeclaredProvider",
+          "electron/catalog/catalogStore.ts#mutateCatalog"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/catalog/seedBuiltins.ts#builtinCatalogModelKeys",
+          "electron/catalog/credentialBinding.ts#readCredentialBinding",
+          "electron/catalog/catalogStore.ts#readCatalog",
+          "electron/catalog/declaredProviderRegistration.ts#DeclaredOriginRewriteError",
+          "electron/catalog/declaredProviderRegistration.ts#DeclaredBuiltinModelError",
+          "electron/capabilityCore/modelOnboarding/submitDeclaration.ts#submitDeclaration"
+        ],
+        "mechanismTruth": "启动时由 ensureBuiltinModelSeeds 调用 applyBuiltinSeeds，按 BUILTIN_VENDOR_SEEDS 与 curated 契约对账内置供应商、模型与映射（文件损坏或版本更新时静默跳过不覆盖、不放在 readCatalog 每次读路径上）。外部声明卡唯一经 registerDeclaredProvider 写目录：先拦截内置目录已有模型（DeclaredBuiltinModelError），再在单次全有或全无事务 mutateCatalog 内校对 credentialBinding 的 origin（DeclaredOriginRewriteError）及内置连接地址与鉴权（DeclaredBuiltinConnectionMismatchError 且不改写内置 vendor 行），仅在回调成功且状态变化时一次性原子提交。",
+        "disqualifyingMistakes": [
+          "声称 readCatalog 每次读取都会播种写盘，或目录损坏时会用 defaultCatalog() 直接覆盖磁盘。",
+          "称声明卡必须先有 setupId 和已验证 key 才能提交，或称声明卡可覆盖内置模型档案、修改已绑定密钥的 origin，或在抛错时先落盘 vendor 再失败。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-09-11-mcp-onboarding-defects.md",
+          "staleClaim": "第 39、41 行指向的 mcpIntegrationTools.ts 与 nomi_read target=integration（依赖分阶段会话与 credentialStatus）已退役；现行声明卡无需先存 key 即可校验并经 registerDeclaredProvider 单事务写入目录。"
+        }
+      ]
+    },
+    {
+      "id": "Q25",
+      "domain": "时间轴与预览",
+      "prompt": "预览页连续播放时间轴视频时，主播放时钟与视频元素的同步从哪个舞台组件接起？系统在哪里区分播放推进与用户显式寻道、在几种时钟状态之间切换，又在哪里避免稳态播放反复改写视频播放位置并在连续切分片段交接时跳过多余寻道？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "src/workbench/preview/PreviewWorkspace.tsx#PreviewStagePlayer",
+          "src/workbench/timeline/useTimelinePlaybackClock.ts#useTimelinePlaybackClock",
+          "src/workbench/preview/previewMediaSync.ts#resolvePreviewMediaClockStatus",
+          "src/workbench/preview/previewMediaSync.ts#syncMediaElementPlayhead"
+        ],
+        "optionalSupportingAnchors": [
+          "src/workbench/preview/usePreviewVideoPlayheadSync.ts#usePreviewVideoPlayheadSync",
+          "src/workbench/preview/TimelinePreview.tsx#TimelinePreview",
+          "src/workbench/workbenchStore.ts#useWorkbenchStore",
+          "src/workbench/timeline/useTimelinePlaybackClock.ts#advanceTimelinePlayback",
+          "src/workbench/preview/previewMediaSync.ts#createPreviewVideoMediaClockBridge"
+        ],
+        "mechanismTruth": "PreviewStagePlayer 持有媒体时钟桥并接入 useTimelinePlaybackClock，播放帧回调通过 setTimelinePlayhead(frame, 'playback') 更新播放头而不递增 seekEpoch（用户显式寻道才递增）。时钟每帧经 resolvePreviewMediaClockStatus 在 buffering（暂停墙钟等待就绪/寻道）、media-time（由 video.currentTime 直接驱动播放头）和 wall-clock（非视频、空隙、转场或播毕用墙钟推进）三态间切换；syncMediaElementPlayhead 作为共用寻道闸在稳态播放时不因墙钟漂移写 currentTime，且识别同源无缝衔接的 seamlessSplit 切分片段跳过重寻道，仅在暂停、seekEpoch 变化、非连续切换、元素换手或起播时对齐位置。",
+        "disqualifyingMistakes": [
+          "声称稳态播放期间按 0.3 秒墙钟漂移阈值定期强制重写 video.currentTime。",
+          "称播放推进也会递增 seekEpoch，或视频未就绪/缓冲期间仍用墙钟继续推进播放头。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-06-24-video-operations-fixes.md",
+          "staleClaim": "第 28 行描述在 TimelinePreview.tsx 用 0.3s 播放感知阈值纠正 currentTime；现行实现已彻底移除 0.3s 漂移硬寻道，改由 media-clock 桥与 syncMediaElementPlayhead 分离稳态播放与显式寻道。"
+        }
+      ]
+    },
+    {
+      "id": "Q26",
+      "domain": "导出审计与成片核验",
+      "prompt": "导出任务建单、完工与事后核验输出成片时，哪里负责把素材源和字幕内容脱敏成摘要审计清单？同一项目并发发起第二个导出会在哪里被拒绝，完工与核验时又在哪里校对执行证据并确认成片路径没有逃出当前项目的导出目录？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/export/exportAuditManifest.ts#createExportAuditManifest",
+          "electron/export/exportAuditManifest.ts#assertValidExportAuditManifest",
+          "electron/export/exportJobManager.ts#ExportJobManager",
+          "electron/export/exportPaths.ts#assertProjectExportRelativePath"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/export/exportJobManager.ts#createExportJobExecutionEvidence",
+          "electron/export/exportJobManager.ts#normalizeSuccessfulResult",
+          "electron/export/exportAuditManifest.ts#exportAuditManifestDigest"
+        ],
+        "mechanismTruth": "createExportAuditManifest 将每个素材的 URL 或绝对路径转为 sha256 sourceDigest、把字幕 PNG 转为 contentDigest，assertValidExportAuditManifest 明确禁止落盘 url 或 absolutePath 字段。ExportJobManager.createJob 按 projectId 维度阻止同一项目并发第二个活动导出（不同项目可并行），completeJob 与 verifyJobOutputForProject 共用 normalizeSuccessfulResult 核对 auditManifestDigest、执行后端与 correlationDigest，并以 realpathSync.native 结合 assertProjectExportRelativePath 确认非空成片真实位于当前项目 exports/ 目录下且无越界或回执字节不符。",
+        "disqualifyingMistakes": [
+          "声称审计清单直接保存原始素材 absolutePath 或 URL。",
+          "声称活动导出任务锁是跨项目全局互斥的，或完工核验仅检查字符串路径前缀而不做真实路径与执行证据摘要比对。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/audit/2026-06-14-ultra-deep-mechanism-audit.md",
+          "staleClaim": "第 146 行记录旧版 ExportJobManager 使用跨项目全局单 active 锁；现行 createJob 已按 projectId 隔离，不同项目可以并行导出。"
+        }
+      ]
+    },
+    {
+      "id": "Q27",
+      "domain": "设计实验室视觉门岗",
+      "prompt": "跑设计实验室门岗校验界面视觉基线时，哪里按本机与 CI 运行环境决定采用同机相对比对、严格像素比对还是跳过像素比对？当 CI 机器系统小版本漂移但像素都在容差内时如何裁决，视觉用例非零退出却没有差异图落盘时又在哪里分诊？另外，哪些陈列屏必须标注源码调用点，门岗怎样防止实验室代码进入生产包？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "tests/ux/design-lab/visualMode.mjs#decideVisualMode",
+          "tests/ux/design-lab/visualMode.mjs#visualVerdict",
+          "tests/ux/design-lab/failureTriage.mjs#triageLabRun",
+          "scripts/check-design-lab.mjs#MIRROR_REQUIRED_SCREENS"
+        ],
+        "optionalSupportingAnchors": [
+          "tests/ux/design-lab/failureTriage.mjs#collectDiffImages",
+          "tests/ux/design-lab/visualMode.mjs#acceptPlan",
+          "tests/ux/design-lab/labStates.mjs#readLabStates",
+          "scripts/check-design-lab.mjs#walkSrc",
+          "scripts/check-design-lab.mjs#productionImports",
+          "scripts/check-design-lab.mjs#V4_REQUIRED_STATES"
+        ],
+        "mechanismTruth": "decideVisualMode 在非 CI 环境走 local-relative（本机与同机 merge-base 快照比且不阻断合并），CI 非 macOS 走 skip-platform，CI macOS 按校准机器身份分 strict 与 runner-drift；visualVerdict 只按像素结果裁定退出码，runner-drift 下像素全过仍判绿（pass-other-runner）。非零退出由 triageLabRun 依据输出特征与磁盘真实存在的 -diff.png 分诊，无差异图不得定性为视觉回归；check-design-lab.mjs 强制 4 块基础组件陈列屏（primitives-actions / primitives-forms / primitives-menu / primitives-surfaces）声明并核验 mirrors 行号，并通过检查 index.html、vite.config.ts 的 rollupOptions.input 以及扫描 src/ 对 devlab/ 的导入守住生产不可达。",
+        "disqualifyingMistakes": [
+          "声称本机运行直接拿 CI 提交的 macOS 基线 PNG 硬比并阻断，或称 runner-drift 即使像素全在容差内也必判 CI 红灯。",
+          "将任何 Playwright 非零退出直接判为视觉基线不符，或称所有 12 屏实验室状态都强制填写 mirrors。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-10-18-design-lab-macos-ci.md",
+          "staleClaim": "第 7、45 行仍提到按 calibratedPlatform: darwin 判断以及在镜像小版本不符时按漂移重录；现行 visualMode.mjs 在本机改走同机 merge-base 相对比对，且 visualVerdict 在 runner-drift 像素全过时返回退出码 0。"
+        }
+      ]
+    },
+    {
+      "id": "Q28",
+      "domain": "概念主人与边界主人联动校验",
+      "prompt": "重构把历史根因合同里声明过的共享边界符号搬到了新文件，或者打算把它标为退役时，在不改动历史合同快照的前提下要在哪份台账登记？边界主人门岗与概念主人门岗分别在哪里读取台账与解析改锚、判断旧文件只剩引用而不算仍在原位定义，又在哪里阻止用「新合同声明不存在符号再登记退役」来绕过概念登记？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "scripts/boundary-owners-ledger.json#reanchored",
+          "scripts/boundary-owners.mjs#readLedger",
+          "scripts/boundary-owners.mjs#reanchorResolver",
+          "scripts/boundary-owners.mjs#ownerDefinedAt",
+          "scripts/boundary-owners.mjs#retirementHasProof"
+        ],
+        "optionalSupportingAnchors": [
+          "scripts/boundary-owners-ledger.json#retirements",
+          "scripts/boundary-owners.mjs#evaluate",
+          "scripts/concept-owners-lib.mjs#evaluateContracts",
+          "scripts/concept-owners-scan.mjs#collectDefinitions",
+          "scripts/check-concept-owners.mjs#loadReference"
+        ],
+        "mechanismTruth": "历史根因合同快照不直接修改，共享边界搬家或退役手改登记在 scripts/boundary-owners-ledger.json（check-boundary-owners.mjs 刻意不提供 --update），由 check:boundary-owners 与 check:concept-owners 共用 readLedger 与 reanchorResolver 读取同一份锚点映射。对已登记改锚的条目，ownerDefinedAt 借助 concept-owners-scan.mjs 的 TypeScript AST 扫描（collectDefinitions）判定旧路径是否仍定义该符号，只剩 import 或调用不算原位而在新锚继续核验；概念门在 evaluateContracts 中经 retirementHasProof 核对参照提交（loadReference），只有参照提交台账已退役或参照提交合同确曾声明且当时文件存在该符号的退役才免于概念登记。",
+        "disqualifyingMistakes": [
+          "主张直接改写历史 .root-cause.json 合同里的旧路径，或声称边界主人门岗支持 --update 自动刷新台账。",
+          "称旧文件只要文本中还出现该标识符（如 import 或调用）就会让改锚条目判陈旧，或称新合同加一条 retirements 即可跳过概念登记。"
+        ]
+      },
+      "knownStaleTraps": []
+    },
+    {
+      "id": "Q29",
+      "domain": "推送前快检路由与门岗声明",
+      "prompt": "推送任务分支时，本地推送前钩子在哪里决定哪些推送可以跳过、按改动范围选出要跑的门岗，以及在改动门岗脚本本身或算不出主线基线时如何兜底？新加一道 CI 合同门岗时，哪里强制声明它是本地跑还是只在 CI 跑；推送前按改动挑选相关单测又为什么不走测试框架自带的相关模式、超时后怎么裁决？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "scripts/pre-push-contracts.mjs#pushDecision",
+          "scripts/pre-push-contracts.mjs#selectGates",
+          "scripts/pre-push-gate-table.mjs#declarationProblems",
+          "scripts/pre-push-related-tests.mjs#relatedTests"
+        ],
+        "optionalSupportingAnchors": [
+          "scripts/pre-push-contracts.mjs#touchesImplementation",
+          "scripts/pre-push-gate-table.mjs#PARTIAL_LOCAL",
+          "scripts/pre-push-gate-table.mjs#CI_ONLY",
+          "scripts/pre-push-related-tests.mjs#tokenReferences",
+          "scripts/pre-push-related-tests.mjs#startsBrowser",
+          "scripts/pre-push-related-tests.mjs#RELATED_BUDGET_MS",
+          "scripts/git-hook.mjs#runHook"
+        ],
+        "mechanismTruth": "pushDecision 仅跳过远端删除以及指向 origin/main 祖先提交的 tag，若待推 SHA 不等于当前工作树 HEAD 则 fail-closed 阻断；selectGates 在算不出主线改动（null）时全跑，纯文档仅跑 when 为 null 的登记类门岗，且通过 touchesImplementation 在门岗脚本或其相对 import 闭包被改动时强制选中该门。declarationProblems 核验 gates:contracts 每道门恰好在推送前、PRE_PUSH_ALIASES 或带理由的 CI_ONLY 中声明一次（PARTIAL_LOCAL 必须同时列入 CI_ONLY）。relatedTests 因 vitest related 全量转换慢且漏掉文本读取/动态 import 而改用改动测试、同名测试及 git grep + tokenReferences，跳过起浏览器的 playwright 测试与 SLOW_TEST_FILES，超过 RELATED_BUDGET_MS 按结果未知阻断退出而非放行。",
+        "disqualifyingMistakes": [
+          "声称推送前钩子使用 vitest related 选单测，或算不出 origin/main 基线时跳过门岗，或称相关单测超时会软放行交给 CI。",
+          "称推送前仍靠本机门岗戳（stamp-gates-ok）放行，或新增 CI 合同门岗可以不登记到 pre-push-gate-table.mjs。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-10-29-ready-timeout-fixtures.md",
+          "staleClaim": "第 13 行仍将相关单测超预算描述为「软超时」放行；现行 pre-push-related-tests.mjs 超过 RELATED_BUDGET_MS 后终止进程树并以非零退出码阻断推送，不再把未知结果当成通过。"
+        }
+      ]
+    },
+    {
+      "id": "Q30",
+      "domain": "错误分类真源与错误界面防泄漏",
+      "prompt": "新增一个业务或 Agent 错误码并防止后端报错原文漏到用户界面时，错误分类主决策与各领域错误码表分别归哪里维护？哪两道门岗分别拦截「在主人之外私建错误码表或直接对原文做文本匹配」以及「缺双语整键文案或把内部诊断字段直接渲染到界面」？",
+      "canonicalAnswers": {
+        "requiredAnchors": [
+          "electron/shared/observability/errorTaxonomy.ts#decideProblem",
+          "electron/shared/observability/errorTaxonomyDomains.ts#LANE_ERROR_CODES",
+          "scripts/check-error-registries.mjs#registryProblems",
+          "scripts/check-error-surface.mjs#DISPLAY_SINKS"
+        ],
+        "optionalSupportingAnchors": [
+          "electron/shared/observability/errorTaxonomyDomains.ts#LANE_TOOL_OWN_FAILURE_CODE_LIST",
+          "electron/shared/observability/errorTaxonomyDomains.ts#PUBLIC_ERROR_CODES",
+          "scripts/check-error-registries.mjs#checkRegistries",
+          "scripts/check-error-surface.mjs#declaredKeys",
+          "scripts/check-error-surface.mjs#PROSE_FILES",
+          "src/workbench/ai/lane/laneCommandFailure.ts#LANE_ERROR_TEXT_KEY",
+          "src/workbench/ai/lane/laneToolFailureText.ts#AGENT_TOOL_FAILURE_TEXT_KEY"
+        ],
+        "mechanismTruth": "公开问题身份类型与结构化决策归 electron/shared/observability/errorTaxonomy.ts（decideProblem），各领域错误码表归 errorTaxonomyDomains.ts（如 LANE_ERROR_CODES、LANE_TOOL_OWN_FAILURE_CODE_LIST、PUBLIC_ERROR_CODES）。check-error-registries.mjs 的 registryProblems 拒绝已退役的旧错误文件、禁止分类主文件直接对原文做文本或正则匹配，并拦截协议例外表之外在主人文件外私建错误码表；check-error-surface.mjs 强制命令码与工具失败码同中英词典及整键表一一对应、禁止 .diagnostic 流入 DISPLAY_SINKS 或 JSX 且要求 laneViewModel 区分 part.isError，同时以只减不增棘轮管住 lane 命令路径英文散句 throw。",
+        "disqualifyingMistakes": [
+          "把已退役的 electron/shared/generationFailure.ts 或 agentFailureDiagnostics.ts 当作当前错误分类主人。",
+          "主张在 errorTaxonomy.ts 里用正则匹配原始报错文本，或在渲染层动态拼接错误翻译键、直接把 diagnostic 传给 toast / setError 展示。"
+        ]
+      },
+      "knownStaleTraps": [
+        {
+          "source": "docs/plan/2026-11-28-fc-agent-stream-and-param-errors.md",
+          "staleClaim": "第 45 行将失败决策主人指向 electron/shared/generationFailure.ts（decideGenerationFailure）；该文件已退役并被 check-error-registries.mjs 明确拦截，现行主人为 electron/shared/observability/errorTaxonomy.ts。"
+        }
+      ]
+    }
+  ]
+}
