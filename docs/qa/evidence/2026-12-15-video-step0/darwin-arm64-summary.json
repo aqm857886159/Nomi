@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-15",
+  "machine": "darwin arm64 Apple M5 x10 / 16GB",
+  "platform": "darwin",
+  "arch": "arm64",
+  "commitSHA": "d3ffd284a3fd528ba44f132c5ae62c8c48316880",
+  "electron": "43.4.1",
+  "chromium": "150.0.7871.224",
+  "toolchain": {
+    "ffmpegVersion": "6.1.1-https://www.martin-riedl.de",
+    "ffmpegSha256": "275e0e8c62e3a2f7a75ddd11930ee515913a2bf4082fe18f3fb572dbb5e37d4b",
+    "ffprobeVersion": "n4.4.1",
+    "ffprobeSha256": "c846d5db9d3b5bc33f987725e21f3ea14953931221c191575918e907ad6c18ff",
+    "ffmpegSource": "bundled",
+    "ffprobeSource": "bundled",
+    "fixtureSha256": "d23b9c61ef20a41e2f570ac7e740ab39a59570218d223ba21bfc8c2e7313be20",
+    "smoke": true
+  },
+  "rawEvidenceBranch": "evidence/video-step0-1215",
+  "rawEvidenceCommit": "437247c",
+  "rawEvidenceUrls": {
+    "m1": "https://raw.githubusercontent.com/aqm857886159/Nomi/evidence/video-step0-1215/docs/qa/evidence/2026-12-15-video-step0/m1-compare-darwin-arm64.json",
+    "m2a": "https://raw.githubusercontent.com/aqm857886159/Nomi/evidence/video-step0-1215/docs/qa/evidence/2026-12-15-video-step0/m2a-darwin-arm64.json",
+    "m2b": "https://raw.githubusercontent.com/aqm857886159/Nomi/evidence/video-step0-1215/docs/qa/evidence/2026-12-15-video-step0/m2b-darwin-arm64.json",
+    "m2c": "https://raw.githubusercontent.com/aqm857886159/Nomi/evidence/video-step0-1215/docs/qa/evidence/2026-12-15-video-step0/m2c-darwin-arm64.json",
+    "m3": "https://raw.githubusercontent.com/aqm857886159/Nomi/evidence/video-step0-1215/docs/qa/evidence/2026-12-15-video-step0/m3-darwin-arm64.json",
+    "acceptance": "https://raw.githubusercontent.com/aqm857886159/Nomi/evidence/video-step0-1215/docs/qa/evidence/2026-12-15-video-step0/acceptance-mcp-darwin-arm64.json"
+  },
+  "M1": {
+    "status": "passed",
+    "noisy": false,
+    "dirty": false,
+    "runs": 5,
+    "baselineBlend": {
+      "medianMs": 165586.576,
+      "p95Ms": 167731.182,
+      "maxMs": 168081.409,
+      "speedX": 0.362
+    },
+    "protoXfadeVeryfast": {
+      "medianMs": 8495.675,
+      "p95Ms": 8710.995,
+      "maxMs": 8752.782,
+      "speedX": 7.062
+    },
+    "oracleWindowsPassed": 30,
+    "oracleWindowsTotal": 30,
+    "worstWindowSsimMean": 0.9912160833333333,
+    "worstFrameSsimMin": 0.987199,
+    "minWindowPsnr": 46.821,
+    "minFramePsnrMin": 44.239,
+    "phoneFullRangePassed": true,
+    "phoneMutationCaught": true,
+    "hardwareAdvisory": [
+      {
+        "encoder": "h264_videotoolbox",
+        "status": "available"
+      }
+    ]
+  },
+  "M2": {
+    "m2a": {
+      "status": "passed",
+      "noisy": false,
+      "primary": "A5",
+      "bucket": "<150",
+      "fps24MedianMs": 32.367,
+      "fps24P95Ms": 55.262,
+      "fps30MedianMs": 33.451,
+      "fps30P95Ms": 62.496,
+      "worstP95Ms": 62.496,
+      "rejections": {
+        "invalidFrame": true,
+        "staleRevision": true,
+        "aborted": true
+      }
+    },
+    "m2b": {
+      "status": "passed",
+      "noisy": false,
+      "primary": "B-end-to-end",
+      "bucket": "<150",
+      "fps24MedianMs": 81.53,
+      "fps24P95Ms": 105.016,
+      "fps30MedianMs": 80.385,
+      "fps30P95Ms": 109.622,
+      "worstP95Ms": 109.622
+    },
+    "m2c": {
+      "status": "passed",
+      "noisy": false,
+      "primary": "C",
+      "bucket": "150-<500",
+      "fps24MedianMs": 128.858,
+      "fps24P95Ms": 206.898,
+      "fps30MedianMs": 148.167,
+      "fps30P95Ms": 246.266,
+      "worstP95Ms": 246.266
+    }
+  },
+  "M3": {
+    "status": "passed",
+    "noisy": false,
+    "runs": 5,
+    "eligible_for_separate_step5_proposal": false,
+    "checks": {
+      "windowsIgpu": false,
+      "hardware": false,
+      "staticSupport": true,
+      "scheduling": false,
+      "h264": true,
+      "aac": true,
+      "bitrate": true,
+      "ssim": true
+    },
+    "videoFrameGapP95RangeMs": [
+      17.6,
+      18
+    ],
+    "webcodecsFrameGapP95RangeMs": [
+      17.7,
+      18.3
+    ],
+    "quality": {
+      "bitrateDiff": 0.005958,
+      "wcSsim": 0.9934207777777779,
+      "x264Ssim": 0.994220188888889,
+      "deltaSsim": -0.0007994111111111111
+    }
+  },
+  "Acceptance": {
+    "status": "passed",
+    "noisy": false,
+    "G8": {
+      "passed": true,
+      "autoWidth": 1080,
+      "manualWidth": 1920
+    },
+    "G9": {
+      "passed": true,
+      "diagnosticVisible": 10,
+      "A1Visible": 11,
+      "A2Visible": 11
+    },
+    "G10": {
+      "passed": true,
+      "prodFrame0MeanR": 252,
+      "counterexampleBFrame0MeanRGB": [
+        253,
+        253,
+        253
+      ]
+    },
+    "G11": {
+      "passed": true,
+      "avDecoded": true,
+      "pcmSamples": 90112,
+      "mcpStatus": "passed",
+      "cacheInvalidated": true
+    }
+  }
+}
