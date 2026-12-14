@@ -33,7 +33,7 @@
       "src/ui/app-shell/shell/ShellAgentHost.dockDragHint.dom.test.tsx"
     ]
   },
-  "detected_by": "user",
+  "detected_by": "walkthrough",
   "recurrence_check_on": "2027-01-14",
   "doors": [
     {
