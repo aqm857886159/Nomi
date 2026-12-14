@@ -1,4 +1,5 @@
 import { withHttpLoopback } from "../capabilityCore/generationProvider.testFixtures";
+import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 import assert from "node:assert/strict";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VendorRequestError, categorizeVendorFailure, requestBinary, requestJson, requestMediaFile, requestMultipart } from "./vendorHttp";
@@ -506,8 +507,28 @@ describe("requestMediaFile: the transfer after the response headers", () => {
 });
 
 describe("bound create retries", () => {
-  const bound = { idempotencyKey: "one-key", retryOnIdempotentFailure: true, fetchImpl: fetch };
+  const bound = { idempotencyKey: bindIdempotencyKey("one-key"), retryOnIdempotentFailure: true, fetchImpl: fetch } as const;
   const local = { ...vendor, key: "fixture", authType: "none" as const };
+  it("requires a branded key to enable replay", async () => {
+    const fetchImpl = vi.fn(async () => Response.json({ ok: true }));
+    const send = (options: import("./vendorHttp").VendorRequestOptions) =>
+      requestJson(local, "", "POST", "https://example.invalid/jobs", {}, {}, {}, undefined, { ...options, fetchImpl });
+    // @ts-expect-error Replay requires a key even when the request was never written.
+    await expect(send({ retryOnIdempotentFailure: true, retryOnNotWritten: true })).rejects.toThrow("non-empty bound idempotency key");
+    const raw: string = " ";
+    // @ts-expect-error Plain strings must cross the binding boundary before replay.
+    await expect(send({ retryOnIdempotentFailure: true, idempotencyKey: raw })).rejects.toThrow("non-empty bound idempotency key");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, "", "   ", "one\r\ntwo", "one\n", "\rkey", 42])("rejects invalid replay identity %j before fetch", async idempotencyKey => {
+    const fetchImpl = vi.fn(async () => Response.json({ ok: true }));
+    // @ts-expect-error Untrusted runtime input cannot be used as a bound key.
+    await expect(requestJson(local, "", "POST", "https://example.invalid/jobs", {}, {}, {}, undefined, { ...bound, fetchImpl, idempotencyKey }))
+      .rejects.toThrow(/fixture POST .*jobs.*(?:non-empty bound idempotency key|invalid header characters)/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it.each(["disconnect", "timeout", "body timeout"])("replays identical bytes after %s", async (failure) => {
     vi.stubEnv("NOMI_VENDOR_HTTP_TIMEOUT_MS", "300");
     await withHttpLoopback((response, attempt) => {
@@ -519,6 +540,15 @@ describe("bound create retries", () => {
       expect(calls).toHaveLength(2);
       expect(calls[0]).toMatchObject({ headers: { "idempotency-key": "one-key" }, body: '{"prompt":"细雨"}' });
       expect(calls[1]).toEqual(calls[0]);
+    });
+  });
+
+  it("sends only the bound identity when a custom header already exists with different casing", async () => {
+    await withHttpLoopback(response => response.end("{}"), async (url, calls) => {
+      await requestJson(local, "", "POST", url, { "x-identity": "stale" }, {}, {}, undefined, {
+        ...bound, idempotencyHeader: "X-Identity", idempotencyKey: bindIdempotencyKey("  paid  "),
+      });
+      expect(calls).toMatchObject([{ headers: { "x-identity": "paid" } }]);
     });
   });
 
@@ -564,10 +594,10 @@ describe("bound create retries", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it.each([["POST", "key", 2], ["POST", "", 1], ["GET", "key", 1], ["HEAD", "key", 1]] as const)(
-    "bounds retries for %s with key '%s'", async (method, idempotencyKey, count) => {
+  it.each([["POST", 2], ["GET", 1], ["HEAD", 1]] as const)(
+    "bounds retries for %s", async (method, count) => {
       const fetchImpl = vi.fn(async () => { throw Object.assign(new Error("closed"), { code: "ECONNRESET" }); });
-      await expect(requestJson(local, "", method, "https://example.invalid", {}, {}, {}, undefined, { ...bound, fetchImpl, idempotencyKey }))
+      await expect(requestJson(local, "", method, "https://example.invalid", {}, {}, {}, undefined, { ...bound, fetchImpl }))
         .rejects.toBeInstanceOf(VendorRequestError);
       expect(fetchImpl).toHaveBeenCalledTimes(count);
     },

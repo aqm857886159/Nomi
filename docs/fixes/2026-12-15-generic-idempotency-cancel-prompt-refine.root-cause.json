@@ -2,9 +2,9 @@
   "schema_version": 3,
   "id": "2026-12-15-generic-idempotency-cancel-prompt-refine",
   "problem_type": "Catalog operation semantics lost between approval, execution and recovery",
-  "symptom": "A creator cannot recover a declared retry, cancel a supported job or receive refined text from the generation provider.",
-  "direct_cause": "Submission discarded the supplied key, bootstrap copied provider-wide flags and the provider accepted only remote ids or media.",
-  "class_root": "The execution and observation boundaries did not carry the selected operation and its output type through the request lifecycle.",
+  "symptom": "A creator cannot recover a declared retry, cancel a supported job or receive refined text from the generation provider. A paid create could be retried with an identity unrelated to the durable submission.",
+  "direct_cause": "Submission discarded the supplied key, bootstrap copied provider-wide flags and the provider accepted only remote ids or media. Canvas dropped the adapter key. Both engines could generate a replacement and the HTTP options allowed replay without a key.",
+  "class_root": "The execution and observation boundaries did not carry the selected operation and its output type through the request lifecycle. The retry flag was independent of validated paid submission identity.",
   "affected_population": [
     "Canvas and automated generation using declarative catalog operations, including mixed model families and restarted jobs."
   ],
@@ -23,17 +23,21 @@
     "electron/capabilityCore/apimartGenerationOutputs.ts",
     "electron/capabilityCore/apimartGenerationIdentity.ts",
     "electron/capabilityCore/generationCatalogTaskTarget.ts",
-    "electron/capabilityCore/generationProvider.testFixtures.ts"
+    "electron/capabilityCore/generationProvider.testFixtures.ts",
+    "electron/shared/generationIdempotencyKey.ts",
+    "electron/capabilityCore/canvasTransportProvider.ts"
   ],
   "entry_points": [
     "Manual profile create",
     "Provider submit and contextual submit",
     "Module registry, polling, cancellation and result materialization",
-    "Canvas text result reading"
+    "Canvas text result reading",
+    "Frozen canvas request and persisted production binding through provider submission"
   ],
   "external_sources": [],
   "internal_only_reason": "The catalog schema, approved request, receipt and output conventions are internal. Local HTTP tests exercise the transport without assuming any external service supports replay.",
   "invariants": [
+    "Creators must be able to recover a paid submission with the persisted key in both the request and receipt. A declared create with missing, blank or multiline identity must stop before spend, upload or HTTP.",
     "A declared create can recover once from a lost response with the identical key and bytes. Conflicts and caller cancellation never replay.",
     "Ready model capabilities reflect its enabled mappings. Only a resolved cancellation operation can send a request.",
     "A synchronous or polled refinement delivers text and zero media outputs, including after receipt recovery."
@@ -513,15 +517,90 @@
       "kind": "write",
       "path": "electron/capabilityCore/generationRuntimeAdapter.ts",
       "symbol": "productionGenerationPayloadHash"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "BoundIdempotencyKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/runtime.ts",
+      "symbol": "BoundIdempotencyKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/generationIdempotencyKey.ts",
+      "symbol": "BoundIdempotencyKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "BoundIdempotencyKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "retryOnIdempotentFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "requireBoundIdempotencyKey"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "canvasTransportProviders"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotTestUtils.ts",
+      "symbol": "createCanvasTransportProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasTransportProvider.ts",
+      "symbol": "bindIdempotencyKey"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasTransportProvider.ts",
+      "symbol": "createCanvasTransportProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/generationParityTestUtils.ts",
+      "symbol": "createCanvasTransportProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "requireBoundIdempotencyKey"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationIdempotencyKey.ts",
+      "symbol": "requireBoundIdempotencyKey"
+    },
+    {
+      "kind": "write",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "requireBoundIdempotencyKey"
     }
   ],
   "door_reduction": {
-    "before": 93,
-    "after": 93,
-    "why_not": "The initial four-file scan found 49 relevant transport, adapter and runtime callers. The expanded scan also tracks receipt writes, task resolution, text parsing and split fixture consumers. Multiple callers are necessary for interactive and automated creation, with one implementation of each rule."
+    "before": 98,
+    "after": 107,
+    "why_not": "The scan includes the existing receipt, output and query paths plus canvas submission, profile execution and vendor transport. Each engine must reject invalid input before side effects. HTTP also validates untyped calls. The new references share one key validator."
   },
-  "generality_proof": "Both engines bind options only from create declarations. The transport owns the attempt lifecycle, model and provider discovery use one derivation, and text responses share a parser across processes.",
+  "generality_proof": "Both engines bind options only from create declarations. The transport owns the attempt lifecycle, model and provider discovery use one derivation, and text responses share a parser across processes. Both submit paths and the transport share one guard. Only the typed retry branch accepts ambiguous replay, independent of vendor and payload encoding.",
   "shared_boundaries": [
+    {
+      "path": "electron/shared/generationIdempotencyKey.ts",
+      "symbol": "requireBoundIdempotencyKey",
+      "responsibility": "Check the original value for line breaks and bind the trimmed non-empty key for replay."
+    },
     {
       "path": "electron/vendor/vendorHttp.ts",
       "symbol": "requestVendor",
@@ -567,6 +646,24 @@
       "entry_point": "extractTextFromChatRaw",
       "disposition": "enforced",
       "evidence": "Canvas reads the same text shapes as provider materialization."
+    },
+    {
+      "path": "electron/capabilityCore/canvasTransportProvider.ts",
+      "entry_point": "createCanvasTransportProvider",
+      "disposition": "enforced",
+      "evidence": "Submit copies the paid key into the cloned request when the frozen extras lack a key."
+    },
+    {
+      "path": "electron/runtime.ts",
+      "entry_point": "dispatchTask",
+      "disposition": "enforced",
+      "evidence": "Validate before admission and keep the key on the declared create result and receipt."
+    },
+    {
+      "path": "electron/vendor/vendorHttp.ts",
+      "entry_point": "requestVendor",
+      "disposition": "enforced",
+      "evidence": "Replay requires a branded key and validates it before building the HTTP header."
     }
   ],
   "recurrence_of": null,
@@ -576,7 +673,9 @@
     "same_class_scan": [
       "Traced sendProfileJson from executeProfileOperation and submitForSelection through requestJson to requestVendor.",
       "Compared provider capabilities, manifestFromCatalog and adapter.cancel. Inspected checkpointPaidResponse and the canvas text reader against provider materialization.",
-      "Before implementation the six suites failed 15 cases, including a socket reset, unsupported cancellation and both refinement spellings. The old pre-write retry and the undeclared media wire remained controls."
+      "Before implementation the six suites failed 15 cases, including a socket reset, unsupported cancellation and both refinement spellings. The old pre-write retry and the undeclared media wire remained controls.",
+      "Traced providerIdempotencyKey from productionGenerationSubmission via generationRuntimeAdapter into both submit paths. Searched retryOnIdempotentFailure and randomUUID across electron. The pre-fix slice failed 18 cases across transport, catalog, profile and canvas.",
+      "A loopback POST combined differently cased identity headers into a comma-separated value. The transport must send only the approved key even when extra headers use another capitalization."
     ]
   },
   "prevention": {
@@ -585,9 +684,9 @@
     "source_mechanism": "shared-core",
     "enforcement_path": "electron/vendor/vendorHttp.ts",
     "invariant": "One declared create owns one bound key, and resolved mappings own recovery actions and output interpretation.",
-    "failure_mode": "Missing declarations cannot opt in to ambiguous replay. Unsupported cancellation emits no HTTP, and text bypasses media extraction.",
+    "failure_mode": "Missing declarations cannot opt in to ambiguous replay. Unsupported cancellation emits no HTTP, and text bypasses media extraction. Invalid keys fail before dispatch and unbranded retry options fail type checking.",
     "exception_policy": "none",
-    "strategy": "Replace copied flags and the canvas-only parser with shared functions. Keep identity and bytes outside the per-attempt timeout window. Recheck the regression matrix on the review date and reopen on any changed wire or incorrect disposition.",
+    "strategy": "Replace copied flags and the canvas-only parser with shared functions. Keep identity and bytes outside the per-attempt timeout window. Recheck the regression matrix on the review date and reopen on any changed wire or incorrect disposition. Delete all three replacement key paths. Verify zero HTTP for invalid identity and matching header, body and receipt for valid replay on the review date.",
     "artifacts": [
       "electron/vendor/vendorHttp.ts",
       "electron/capabilityCore/apimartGenerationProvider.ts",
@@ -602,7 +701,9 @@
       "electron/productionRun/paidSubmissionReceipt.ts",
       "electron/capabilityCore/apimartGenerationOutputs.ts",
       "electron/capabilityCore/apimartGenerationIdentity.ts",
-      "electron/capabilityCore/generationCatalogTaskTarget.ts"
+      "electron/capabilityCore/generationCatalogTaskTarget.ts",
+      "electron/shared/generationIdempotencyKey.ts",
+      "electron/capabilityCore/canvasTransportProvider.ts"
     ]
   },
   "regression_tests": [
@@ -624,16 +725,17 @@
     "removed_paths": [
       "electron/capabilityCore/apimartGenerationProvider.ts",
       "electron/capabilityCore/moduleCatalogBootstrap.ts",
-      "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts"
+      "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "electron/runtime.ts"
     ],
-    "rationale": "Removed the provider-only query flag calculation, blanket ready model capabilities and duplicate text extraction."
+    "rationale": "Removed the provider-only query flag calculation, blanket ready model capabilities and duplicate text extraction. Removed random replacement identities from profile execution, dispatch and catalog submission."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
     "rationale": "No dependency version supplies the application mapping, approved key or receipt policy.",
     "exit_criteria": []
   },
-  "migration": "Older mappings and receipts omit the new optional fields. Their create requests remain unchanged.",
+  "migration": "Mappings without idempotency keep their existing transport. A declared create requires a key from the persisted submission. Missing identity stops the submission until the caller supplies it. Existing receipts remain readable.",
   "residual_risks": [
     "Local tests verify emitted requests and simulated responses. Upstream deduplication and cancellation settlement require separately verified provider declarations."
   ],

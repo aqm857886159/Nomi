@@ -1,7 +1,7 @@
 import { createGenerationRuntimeAdapter } from "./generationRuntimeAdapter";
 import { withPaidReceiptWriter, type PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createCatalogGenerationProvider as createProvider } from "./apimartGenerationProvider";
+import { CatalogGenerationProviderError, createCatalogGenerationProvider as createProvider } from "./apimartGenerationProvider";
 import type { CatalogState } from "../catalog/types";
 import { APIMART_VIDEO_QUERY_OP } from "../catalog/apimartVendor";
 import { installVariantFixture, VARIANT_FIXTURE } from "../parity/modeParamsVariantFixture";
@@ -427,16 +427,29 @@ describe("catalog operation declarations", () => {
     });
   });
 
-  it("generates a single key when absent and cancels from memory or a frozen receipt", async () => {
+  it.each(["", "   ", "one\r\ntwo", "one\n"])("rejects invalid replay identity %j before provider HTTP", async key => {
+    const fetchImpl = vi.fn(async () => Response.json({ id: "remote" }));
+    const provider = makeProvider(mixedCatalog(), fetchImpl);
+    const request = { ...prepare(), idempotencyKey: key };
+    const body = provider.buildRequest(request);
+    for (const submit of [() => provider.submit(body, key), () => provider.submitWithContext(body, "", request)]) {
+      const error = await submit().catch((cause: unknown) => cause);
+      expect(error).toBeInstanceOf(CatalogGenerationProviderError);
+      expect(error).toMatchObject({ message: expect.stringMatching(/fixture motion create.*(?:non-empty bound idempotency key|invalid header characters)/) });
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("keeps the paid identity on retry and cancels from memory or a frozen receipt", async () => {
     const catalog = mixedCatalog();
     const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => Response.json({ job: { state: "cancelled" } }));
     fetchImpl.mockRejectedValueOnce(new Error("socket hang up")).mockResolvedValueOnce(Response.json({ id: "remote" }));
     const provider = makeProvider(catalog, fetchImpl);
     const receipts: PaidSubmissionReceipt[] = [];
     await withPaidReceiptWriter(receipt => receipts.push(structuredClone(receipt)), () =>
-      provider.submit(provider.buildRequest(prepare()), ""));
+      provider.submit(provider.buildRequest(prepare()), "paid-identity"));
     const bound = receipts[0].idempotencyKey;
-    expect(bound).toMatch(/^[a-f0-9-]{36}$/);
+    expect(bound).toBe("paid-identity");
     for (const [, init] of fetchImpl.mock.calls) expect(new Headers(init?.headers).get("Idempotency-Key")).toBe(bound);
     await expect(provider.cancel!("remote")).resolves.toMatchObject({ disposition: "confirmed" });
     const restarted = makeProvider(catalog, fetchImpl);

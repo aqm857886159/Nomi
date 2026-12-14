@@ -14,6 +14,7 @@ import type { GenerationProviderCancelResult, GenerationProvider, GenerationProv
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 import { appFetch } from "../appFetch";
 import { VendorRequestError } from "../vendor/vendorHttp";
+import { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { catalogDirectReceipt, directRefinement, materializeCatalogResult, readMaterializationOutputs } from "./apimartGenerationOutputs";
 import { expectedMediaKind, readProviderStatusWord, requestEchoUrls } from "../tasks/taskResultReading";
 import { productionGenerationPayloadHash } from "../productionRun/productionGenerationAuthorization";
@@ -376,11 +377,12 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     built: { method: string; url: string; headers: Record<string, string>; query: Record<string, unknown> },
     body: ProfileRequestBody | undefined,
     context: string,
-    retry?: { idempotencyKey: string; idempotencyHeader?: string; retryOnIdempotentFailure: true },
+    retry?: { idempotencyKey: BoundIdempotencyKey; idempotencyHeader?: string; retryOnIdempotentFailure: true },
   ): Promise<JsonRecord> => {
     try {
       // 方法名大小写由 requestJson 统一归一（与改动前的 toUpperCase 同一结果）。
-      const payload = await sendProfileJson(networkVendor(vendor), apiKey, built, body, undefined, { fetchImpl, logicalSuccessCodes: [0, 200], ...retry });
+      const base = { fetchImpl, logicalSuccessCodes: [0, 200] };
+      const payload = await sendProfileJson(networkVendor(vendor), apiKey, built, body, undefined, retry ? { ...base, ...retry } : base);
       return record(payload, vendorKey, "");
     } catch (error: unknown) {
       if (error instanceof VendorRequestError) {
@@ -457,6 +459,15 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     idempotencyKey: string,
     requestInput?: GenerationProviderRequestInputV1,
   ) => {
+    const declaration = selection.mapping.create.idempotency;
+    let boundIdempotencyKey: BoundIdempotencyKey | undefined;
+    if (declaration) {
+      try {
+        boundIdempotencyKey = requireBoundIdempotencyKey(idempotencyKey || requestInput?.idempotencyKey, `${vendorKey} ${selection.model.modelKey} create`);
+      } catch (cause) {
+        throw new CatalogGenerationProviderError(cause instanceof Error ? cause.message : String(cause), { cause });
+      }
+    }
     const preparedBody = record(providerRequest, vendorKey, "submit");
     // 调用方递回来的 body 只用来找回批准时封存的那一份（哈希 + 目录身份），发出去的永远是封存体。
     const approved = sealedByPrepared.get(sealedKey(productionGenerationPayloadHash(preparedBody), prepared));
@@ -480,8 +491,6 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const built = renderOperation(selection, selection.mapping.create, rendered, {}, apiKey);
     // **发的是封存过的那份 body**（用户批准的就是它），传输层（method/url/headers/query）
     // 才是这一刻按真 key 现渲染的。两者分开，正是「批准的是 A、发出去的是 B」的反面。
-    const declaration = selection.mapping.create.idempotency;
-    const boundIdempotencyKey = declaration ? idempotencyKey?.trim() || requestInput?.idempotencyKey?.trim() || randomUUID() : undefined;
     const identity = boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey } : {};
     const payload = await send(selection.vendor, apiKey, built, sealed, `${selection.endpoint} submission`, boundIdempotencyKey ? {
       idempotencyKey: boundIdempotencyKey, idempotencyHeader: declaration?.header, retryOnIdempotentFailure: true,

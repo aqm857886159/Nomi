@@ -15,6 +15,8 @@ import { appFetch } from "../appFetch";
 import type { Vendor } from "../catalog/types";
 import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { isRedirectRefusal, networkFailureDetails, redactNetworkMessage, safeNetworkUrl } from "../networkErrorDetails";
+import { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
+export { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import { extractTaskId } from "../ai/requestPipeline";
 import { BoundedResponseError, readBoundedResponseBytes } from "./boundedResponse";
@@ -117,15 +119,18 @@ function guardMediaTransfer(controller: AbortController, declaredBytes: number |
   };
 }
 
-type VendorRequestOptions = {
+type VendorRequestBaseOptions = {
   maxResponseBytes?: number;
   fetchImpl?: typeof fetch;
   retryOnNotWritten?: boolean;
-  retryOnIdempotentFailure?: boolean;
-  idempotencyKey?: string;
   idempotencyHeader?: string;
   logicalSuccessCodes?: readonly (number | string)[];
 };
+
+export type VendorRequestOptions = VendorRequestBaseOptions & (
+  | { retryOnIdempotentFailure: true; idempotencyKey: BoundIdempotencyKey }
+  | { retryOnIdempotentFailure?: false; idempotencyKey?: string }
+);
 
 /**
  * 付费生成提交的共享传输核（JSON 与 multipart 两条 wire 同源，P1 不建并行版）：请求头守卫 → 超时 fetch →
@@ -147,10 +152,22 @@ async function requestVendor(
     consumeResponse?: (response: Response, signal: AbortSignal, progress: () => void) => Promise<unknown>;
   } = {},
 ): Promise<unknown | BinaryVendorResponse> {
-  const requestAuthQuery = vendorAuthQueryParams(vendor, apiKey);
-  const finalUrl = appendQueryParams(url, { ...requestAuthQuery, ...query });
   const diagnosticUrl = safeNetworkUrl(url);
   const upperMethod = method.toUpperCase();
+  const requestHeaders = { ...headers };
+  const keyHeader = options.idempotencyHeader?.trim() || "Idempotency-Key";
+  if (options.retryOnIdempotentFailure) {
+    const boundKey = requireBoundIdempotencyKey(options.idempotencyKey, `${vendor.key} ${upperMethod} ${diagnosticUrl}`);
+    // Fetch combines differently cased duplicates into a single comma-separated value.
+    for (const name of Object.keys(requestHeaders)) {
+      if (name.toLowerCase() === keyHeader.toLowerCase()) delete requestHeaders[name];
+    }
+    requestHeaders[keyHeader] = boundKey;
+  } else if (options.retryOnNotWritten && options.idempotencyKey) {
+    requestHeaders[keyHeader] = options.idempotencyKey;
+  }
+  const requestAuthQuery = vendorAuthQueryParams(vendor, apiKey);
+  const finalUrl = appendQueryParams(url, { ...requestAuthQuery, ...query });
   const hasBody = bodyInit != null;
   // Error payloads are untrusted: upstreams regularly echo credentials in
   // message/detail fields. Exact values from this concrete request are the
@@ -164,10 +181,6 @@ async function requestVendor(
       [],
       maximumLength,
     );
-  const requestHeaders = { ...headers };
-  if ((options.retryOnNotWritten || options.retryOnIdempotentFailure) && options.idempotencyKey) {
-    requestHeaders[options.idempotencyHeader?.trim() || "Idempotency-Key"] = options.idempotencyKey;
-  }
   // 发送前请求头守卫：fetch 遇到码点 > 255 的头值会同步抛 ByteString 错，被下面 catch
   // 误判成「网络超时」让用户白查网络（最常见来源=密钥混进中文/全角字符）。在这里先识别，
   // 抛 auth 类（不可重试）+ 说人话的 upstreamMsg，让错误卡指向「重新粘贴密钥」而非网络。
@@ -226,7 +239,7 @@ async function requestVendor(
   // 可能已被对面关掉，那时抛出的 UND_ERR_SOCKET 和「请求写出去后连接被重置」一模一样，分不清哪个才是「没发出去」。
   // 显式供应商代理（`dispatcher`）本来就是每请求新建的，不重复造。判据与由来见 outboundDispatchEvidence.ts。
   // FormData generates a new boundary per fetch. Freeze it once for opted-in replays.
-  if (options.retryOnIdempotentFailure && options.idempotencyKey && bodyInit instanceof FormData) {
+  if (options.retryOnIdempotentFailure && bodyInit instanceof FormData) {
     const encoded = new Response(bodyInit);
     requestHeaders["Content-Type"] = encoded.headers.get("content-type")!;
     bodyInit = await encoded.blob();
@@ -278,7 +291,7 @@ async function requestVendor(
           const notWritten = !received && outboundRequestWasNeverWritten(error);
           const isTimeoutAbort = controller.signal.aborted && controller.signal.reason?.name === "TimeoutError";
           if ((options.retryOnNotWritten && notWritten)
-            || (options.retryOnIdempotentFailure && options.idempotencyKey
+            || (options.retryOnIdempotentFailure
               && (notWritten || isTransportLevelFailure(error) || isTimeoutAbort))) {
             attempt++;
             continue;

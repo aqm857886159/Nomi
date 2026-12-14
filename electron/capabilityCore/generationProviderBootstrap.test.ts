@@ -1,4 +1,7 @@
-import { executeProfileOperation } from "../runtime";
+import { executeProfileOperation, runTask } from "../runtime";
+import * as vendorHttp from "../vendor/vendorHttp";
+import { withPaidReceiptWriter, type PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
+import { createCanvasTransportProvider, lazyCanvasTransport, type CanvasWireRequest } from "./canvasTransportProvider";
 import { mixedCatalog, withHttpLoopback } from "./generationProvider.testFixtures";
 import { providerReferenceValueValidator } from "./generationProviderReferenceValue";
 import { placeRunReferences } from "./apimartGenerationProjection";
@@ -48,6 +51,7 @@ const secretMocks = vi.hoisted(() => ({
     record?.enc === "safeStorage" && record.apiKey ? "ok" : record?.apiKey ? "needs_resave" : "missing"),
 }));
 vi.mock("../catalog/secrets", () => ({
+  decryptCustomConfigWithLegacy: () => ({}),
   decryptApiKeyRecord: secretMocks.decryptApiKeyRecord,
   apiKeyDecryptStatus: secretMocks.apiKeyDecryptStatus,
   credentialRecordCounts: (record?: { apiKey?: string; enabled?: boolean }) =>
@@ -574,6 +578,64 @@ it("publishes only the recovery operations of each ready model", () => {
   });
   expect(capabilities("still", "text_to_image")).toEqual({
     submitIdempotency: false, cancel: false, query: true, reconcile: true, materialize: true,
+  });
+});
+
+describe("paid create identity", () => {
+  it("carries the canvas key through dispatch to the create header, result and paid receipt", async () => {
+    await withHttpLoopback(response => response.end('{"id":"accepted","status":"queued"}'), async (origin, calls) => {
+      referencePorts.catalog.mockReturnValue(mixedCatalog(origin));
+      const provider = createCanvasTransportProvider("fixture", lazyCanvasTransport());
+      const request = { kind: "text_to_video", prompt: "rain", extras: { modelKey: "motion" } };
+      const receipts: PaidSubmissionReceipt[] = [];
+      const result = await withPaidReceiptWriter(receipt => receipts.push(receipt), () =>
+        provider.submit({ vendor: "fixture", request }, "  paid-identity  "));
+      expect(calls).toMatchObject([{ headers: { "idempotency-key": "paid-identity" }, body: '{"prompt":"rain"}' }]);
+      expect(result.raw).toMatchObject({ id: "accepted", idempotencyKey: "paid-identity" });
+      expect(receipts).toMatchObject([{ source: "profile", taskId: "accepted", idempotencyKey: "paid-identity" }]);
+    });
+  });
+
+  it.each([undefined, "", "   ", "bad\rkey", "bad\n"])("rejects invalid replay identity %j before profile or dispatch HTTP", async idempotencyKey => {
+    const catalog = mixedCatalog();
+    referencePorts.catalog.mockReturnValue(catalog);
+    const { create, taskKind } = catalog.mappings[1];
+    const vendor = catalog.vendors[0], model = catalog.models[1];
+    const request = { kind: taskKind, prompt: "rain", extras: { modelKey: model.modelKey, grantId: "approved", idempotencyKey } };
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ id: "remote" }));
+    const multipart = vi.spyOn(vendorHttp, "requestMultipart").mockResolvedValue({ id: "remote" });
+    const spendGate = vi.fn(async () => undefined);
+    const beforeSend = vi.fn();
+    const error = /fixture motion create.*(?:non-empty bound idempotency key|invalid header characters)/;
+    try {
+      for (const operation of [create, { ...create, multipart: { fields: { prompt: "rain" } } }]) {
+        await expect(executeProfileOperation({ vendor, model, request, operation, stage: "create", apiKey: "", beforeSend })).rejects.toThrow(error);
+      }
+      await expect(runTask({ vendor: vendor.key, request }, { spendGate }, { beforeSend })).rejects.toThrow(error);
+      expect(spendGate).not.toHaveBeenCalled();
+      expect(beforeSend).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(multipart).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      multipart.mockRestore();
+    }
+  });
+
+  it.each([
+    [undefined, "  paid  ", "paid"],
+    ["  ", "  paid  ", "paid"],
+    ["frozen", "paid", "frozen"],
+    [undefined, "   ", undefined],
+  ] as const)("forwards canvas identity with existing key %j and submitted key %j", async (existing, submitted, expected) => {
+    const execute = vi.fn(async ({ request }: CanvasWireRequest) => ({ id: "remote", kind: request.kind, status: "queued" as const, assets: [] }));
+    const provider = createCanvasTransportProvider("fixture", { execute, fetchResult: vi.fn() });
+    const extras = existing === undefined ? undefined : { modelKey: "motion", idempotencyKey: existing };
+    const payload = { vendor: "fixture", request: { kind: "text_to_video", prompt: "rain", extras } };
+    const frozen = structuredClone(payload);
+    await provider.submit(payload, submitted);
+    expect(execute.mock.calls[0][0].request.extras).toEqual(expected ? { ...extras, idempotencyKey: expected } : extras);
+    expect(payload).toEqual(frozen);
   });
 });
 

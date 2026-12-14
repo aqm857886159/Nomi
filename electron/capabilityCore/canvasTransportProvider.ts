@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
 import { isTerminalTaskStatus, type TaskStatus } from "../shared/taskStatus";
 import { isLocalQueryBlockedRaw } from "../tasks/taskAdmission";
@@ -97,9 +98,14 @@ function wire(input: Pick<GenerationProviderRequestInputV1, "parameters"> | Gene
 
 export function createCanvasTransportProvider(vendorKey: string, transport: CanvasTransport): GenerationProvider {
   const providerId = canvasProviderId(vendorKey);
-  const submit = async (request: unknown): Promise<{ providerTaskId: string; raw?: unknown }> => {
+  const submit = async (request: unknown, idempotencyKey?: string): Promise<{ providerTaskId: string; raw?: unknown }> => {
     const payload = structuredClone(request as CanvasWireRequest);
     if (payload.vendor !== vendorKey) throw new Error(`Canvas transport ${providerId} cannot submit for ${payload.vendor}`);
+    const extras = payload.request.extras;
+    const existing = extras?.idempotencyKey;
+    if (idempotencyKey?.trim() && (existing == null || (typeof existing === "string" && !existing.trim()))) {
+      payload.request.extras = { ...extras, idempotencyKey: bindIdempotencyKey(idempotencyKey) };
+    }
     const beforeSend = beforeSendStorage.getStore();
     const result = await transport.execute(payload, beforeSend ? { beforeSend } : undefined);
     const providerTaskId = typeof result.id === "string" ? result.id.trim() : "";
