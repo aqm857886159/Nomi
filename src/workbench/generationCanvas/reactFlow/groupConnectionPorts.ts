@@ -3,13 +3,14 @@ import type { CollapsedGroupCardProjection } from '../model/canvasCardStackModel
 import type { CanvasGroupBox } from '../components/GroupFrame'
 import { withGroupPort } from '../model/groupPort'
 
+const EXPANDED_GROUP_PORT_MIN_MEMBERS = 2
+
 /**
  * 把编组投影成画布内核里的端口节点（model/groupPort.ts），拼在可见节点后面交给 React Flow。
  *
- * - 折叠编组：复用承接聚合边的 proxy 节点（id = 编组 id，位置 / 尺寸 = 折叠卡），一直在，
- *   「+」圈只在选中时出。
- * - 展开编组：只有被选中的那一个投影端口节点（位置 / 尺寸 = 框体）。没选中就不投影——
- *   反正没有圈可画，少一个节点就少一份测量和一次重排。
+ * - 折叠编组隐藏了成员，即使只有一个成员也保留承接聚合边的 proxy，选中时显示「+」。
+ * - 展开框选中且至少有两个现存成员时，才投影覆盖框体的编组端口。
+ *   只有一个成员时，由该节点独占「+」，按节点种类决定可用侧。
  */
 export function projectGroupConnectionPorts(input: {
   visibleNodes: readonly GenerationCanvasNode[]
@@ -24,7 +25,9 @@ export function projectGroupConnectionPorts(input: {
     return proxy ? [withGroupPort(proxy, { groupId: card.groupId, selected: selectedGroupId === card.groupId })] : []
   })
   const selectedBox = selectedGroupId
-    ? boxes.find((box) => box.group.id === selectedGroupId && !box.group.collapsed && box.memberCount > 0)
+    ? boxes.find((box) => box.group.id === selectedGroupId
+      && !box.group.collapsed
+      && box.memberCount >= EXPANDED_GROUP_PORT_MIN_MEMBERS)
     : undefined
   if (selectedBox) {
     ports.push(withGroupPort({
