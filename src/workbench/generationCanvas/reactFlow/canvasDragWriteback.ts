@@ -10,7 +10,8 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { findTimelineDropTarget } from '../nodes/nodeSizing'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
-import { applyCanvasDragKernelPositionChanges, restoreCanvasDragKernelOwnership } from './canvasDragDraft'
+import { applyCanvasDragKernelPositionChanges, previewCanvasDragCopies, restoreCanvasDragKernelOwnership } from './canvasDragDraft'
+import { isCanvasSelectionOverlayTarget } from '../components/canvasPointerGestureModel'
 import type { CanvasFrameMembershipDrag } from '../components/useCanvasFrameMembership'
 import { collectFlowPositionChanges, nextSelectionFromFlowChanges, type GenerationFlowNode } from './generationCanvasReactFlowAdapter'
 
@@ -45,8 +46,7 @@ export function commitCanvasKeyboardPositions(
   })
   if (moved.length) {
     state.captureHistory()
-    state.moveNodes(moved, { persist: false, emit: false })
-    emitCanvasGesture(moved.map(change => ({ type: 'canvas.node.moved', payload: { nodeId: change.nodeId, position: change.position } })))
+    state.moveNodes(moved, { persist: false, emit: true })
     state.commitPersistedChange()
   }
   return true
@@ -142,8 +142,16 @@ export function commitCanvasNodeDragStop({
   })
   if (moved.length) {
     if (!duplicate) useGenerationCanvasStore.getState().captureHistory()
-    for (const node of moved) moveNode(node.id, node.position, { persist: false, emit: false })
-    emitCanvasGesture(moved.map(node => ({ type: 'canvas.node.moved', payload: { nodeId: node.id, position: node.position } })))
+    if (moved.length === 1) {
+      const { id, position } = moved[0]
+      moveNode(id, position, { persist: false, emit: false })
+      emitCanvasGesture([{ type: 'canvas.node.moved', payload: { nodeId: id, position } }])
+    } else {
+      useGenerationCanvasStore.getState().moveNodes(
+        moved.map(node => ({ nodeId: node.id, position: node.position })),
+        { persist: false, emit: true },
+      )
+    }
     commitPersistedChange()
   }
   dragStartPositionsRef.current.clear()
@@ -157,6 +165,32 @@ export function commitCanvasNodeDragStop({
 export function endKernelNodeDrag(at: { clientX: number; clientY: number } | null): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window, button: 0, buttons: 0, clientX: at?.clientX ?? 0, clientY: at?.clientY ?? 0 }))
+}
+
+/** Snapshot drag targets and optional Alt-duplicate preview nodes at drag start. */
+export function beginCanvasNodeDrag(input: {
+  event: { target: EventTarget | null; altKey?: boolean }
+  draggedNodeId: string
+  selectedGroupNodeIds?: readonly string[]
+  flowStore: { optionsStore: { getState: () => { setNodes: (nodes: GenerationFlowNode[]) => void } } }
+  projectedFlowNodes: GenerationFlowNode[]
+  duplicateDragIdsRef: { current: Map<string, string> }
+  dragStartPositionsRef: { current: Map<string, DragPosition> }
+}): void {
+  // The selection overlay carries the whole selection. A card in a selected frame can still leave it.
+  const draggingInsideSelectedGroup = !isCanvasSelectionOverlayTarget(input.event.target) && Boolean(input.selectedGroupNodeIds?.includes(input.draggedNodeId))
+  const state = useGenerationCanvasStore.getState()
+  const originalIds = !draggingInsideSelectedGroup && state.selectedNodeIds.includes(input.draggedNodeId) ? state.selectedNodeIds : [input.draggedNodeId]
+  input.duplicateDragIdsRef.current = input.event.altKey ? new Map(originalIds.map(id => [id, crypto.randomUUID()])) : new Map()
+  if (input.duplicateDragIdsRef.current.size) {
+    input.flowStore.optionsStore.getState().setNodes(previewCanvasDragCopies(input.projectedFlowNodes, input.duplicateDragIdsRef.current))
+  }
+  input.dragStartPositionsRef.current = new Map(
+    originalIds.flatMap((nodeId) => {
+      const node = state.nodes.find((candidate) => candidate.id === nodeId)
+      return node ? [[nodeId, { ...node.position }] as const] : []
+    }),
+  )
 }
 
 /**
