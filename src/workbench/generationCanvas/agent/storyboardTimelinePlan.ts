@@ -29,6 +29,7 @@ export type StoryboardTimelineUnit = {
 }
 
 export type StoryboardTimelinePlan = {
+  storyboardDesignId?: string
   units: StoryboardTimelineUnit[]
   skipped: Array<{ nodeId: string; reason: string }>
   scopeError?: StoryboardTimelineScopeError
@@ -86,8 +87,8 @@ export function planStoryboardTimeline(
 
   if (requestedNodeIds && selectedDesignIds.size > 1) return emptyScopePlan('mixed_storyboard_scope')
 
-  const inferredDesignId = requestedDesignId
-    ?? (!requestedNodeIds && selectedDesignIds.size === 1 ? [...selectedDesignIds][0] : undefined)
+  const selectedDesignId = selectedDesignIds.size === 1 ? [...selectedDesignIds][0] : undefined
+  const inferredDesignId = requestedDesignId ?? (requestedNodeIds ? undefined : selectedDesignId)
   if (!requestedNodeIds && !requestedDesignId && selectedDesignIds.size > 1) {
     return emptyScopePlan('ambiguous_storyboard_scope')
   }
@@ -169,7 +170,7 @@ export function planStoryboardTimeline(
     return a.nodeId.localeCompare(b.nodeId)
   })
 
-  return { units, skipped }
+  return { units, skipped, storyboardDesignId: requestedDesignId ?? selectedDesignId }
 }
 
 export function planActiveStoryboardTimeline(

@@ -1,4 +1,4 @@
-import { selectPreviewAspectRatio } from '../preview/previewAspectRatios'
+import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { deleteAssetResult } from '../assets/deleteAssetResult'
 import { sameProjectAgentBinding } from '../../../electron/shared/projectBinding'
 import type { SpendQuoteLine } from '../../../electron/shared/contracts/spendQuote'
@@ -666,7 +666,9 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       const { manifest } = createTimelineExportManifest({
         projectId: project || activeId || '',
         timeline: state.timeline,
-        aspectRatio: selectPreviewAspectRatio(state),
+        aspectRatio: selectCompositionAspectRatio(state),
+        resolution: selectCompositionResolution(state),
+        quality: selectCompositionQuality(state),
         generationNodes: useGenerationCanvasStore.getState().nodes,
       })
       return { manifest }
@@ -677,16 +679,18 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       if (typeof data.runId === 'string' && data.runId.trim()) {
         assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
       }
-      const { timeline } = createTimelineExportManifest({
+      const { timeline, manifest } = createTimelineExportManifest({
         projectId: project || activeId || '',
         timeline: state.timeline,
-        aspectRatio: selectPreviewAspectRatio(state),
+        aspectRatio: selectCompositionAspectRatio(state),
+        resolution: selectCompositionResolution(state),
+        quality: selectCompositionQuality(state),
         generationNodes: useGenerationCanvasStore.getState().nodes,
       })
       const webm = await exportTimelineToWebm({
         timeline,
-        aspectRatio: selectPreviewAspectRatio(state),
-        width: 1920,
+        aspectRatio: selectCompositionAspectRatio(state),
+        width: manifest.profile.width,
         autoDownload: false,
       })
       return { webmBytes: await webm.arrayBuffer() }

@@ -8,7 +8,7 @@ import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../../electron/shared/age
 import { cloneEditingPanelLayout, EDITING_PANEL_DEFAULTS } from './preview/panelLayout'
 import { declareStoreLifetime } from './project/storeLifetime'
 import { cloneBuiltinCategories, DEFAULT_CATEGORY_ID } from './project/projectCategories'
-import { createDefaultTimeline } from './timeline/timelineMath'
+import { createDefaultComposition } from './timeline/composition'
 import { useWorkbenchStore } from './workbenchStore'
 import { createDefaultWorkbenchDocument } from './workbenchTypes'
 
@@ -27,7 +27,7 @@ declareStoreLifetime({
 /**
  * C1 寿命声明 + 释放（原来是 `releaseWorkbenchProjectSession.ts` 里那份 21/31 的手写清单）。
  *
- * 窗口级的那些（侧栏宽度、折叠、面板高度、导出偏好）**刻意不清**：它们是用户在这台机器上
+ * 窗口级的那些（侧栏宽度、折叠、面板高度）**刻意不清**：它们是用户在这台机器上
  * 调好的手感，和打开哪个项目无关，每换一次项目还原一次就是在跟他作对。
  *
  * 原清单漏掉的两个项目级字段，这次归位：
@@ -44,8 +44,6 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     persistRevision: 'process',
     timelinePanelCollapsed: 'window',
     timelinePanelHeight: 'window',
-    exportResolution: 'window',
-    exportQuality: 'window',
     timelineSnapEnabled: 'window',
     previewSourceTab: 'window',
     // 「叫回 Nomi」的单调计数：只增不清，重置它会被订阅方读成「又有人叫回」。
@@ -81,7 +79,6 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     timelinePlayheadFrame: 'project',
     persistedTimelineScale: 'project',
     timelinePlaying: 'project',
-    previewAspect: 'project',
     selectedTimelineClipIds: 'project',
     selectedTextClipId: 'project',
     timelineSnapGuide: 'project',
@@ -94,7 +91,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     editingPanelKeep: 'project',
   },
   releaseProject: () => {
-    const timeline = createDefaultTimeline()
+    const timeline = createDefaultComposition()
     const emptyDocument = createDefaultWorkbenchDocument()
     useWorkbenchStore.setState({
       workspaceMode: 'generation',
@@ -123,7 +120,6 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       timelinePlayheadFrame: timeline.playheadFrame,
       persistedTimelineScale: timeline.scale,
       timelinePlaying: false,
-      previewAspect: undefined,
       selectedTimelineClipIds: [],
       selectedTextClipId: '',
       timelineSnapGuide: null,
