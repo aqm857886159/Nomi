@@ -3,7 +3,8 @@ import type { TaskRequest } from '../../taskTypes'
 export type VendorPriceRequest = { vendorKey: string; request: TaskRequest };
 /** Preview of a public rate, never a consumable approval or a record of actual billing. */
 export type VendorPriceQuery = {
-  vendorKey: string; modelId: string; kind: "image" | "video"; resolution?: string; size?: string; quality?: string;
+  vendorKey: string; modelId: string; kind: "image" | "video" | "audio"; resolution?: string; size?: string; quality?: string;
+  audioTier?: "text" | "reference" | "reference-video" | "separate" | "dubbing";
   durationSec?: number; count: number; referenceCount: number; hasAudio?: boolean; hasVideoInput?: boolean;
   /**
    * 图层分离（一张输入图 → 底图 + 透明图层）：`maxImages` 是请求里的层数上限（含底图），`size` 是清晰度档。

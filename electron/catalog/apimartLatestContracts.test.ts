@@ -116,7 +116,7 @@ describe('APIMart audio official field contracts and request previews', () => {
     for (const model of APIMART_AUDIO_MODELS) {
       for (const mapping of model.mappings.filter(row => row.taskKind === 'text_to_audio')) {
         const kind = mapping.create.path?.endsWith('/sounds') ? 'sounds' : model.modelKey === 'nomi-audio' ? 'tts'
-          : model.modelKey.startsWith('flowmusic') ? 'lyria' : 'music';
+          : model.modelKey.startsWith('flowmusic') ? 'lyria' : model.modelKey === 'seed-audio-1.5' ? 'seed-audio' : 'music';
         expect(unknownFields(mapping.create.body, contracts[kind].fields), `${model.modelKey}: ${contracts[kind].url}`).toEqual([]);
       }
     }

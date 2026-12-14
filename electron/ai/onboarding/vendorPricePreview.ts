@@ -79,7 +79,21 @@ function layerSplitPriceFor(query: VendorPriceQuery, d: Record<string, unknown>,
   return Number.isFinite(usd * 10) && usd > 0 ? { source, usd, credits: usd * 10, basis: "upper-bound" } : null;
 }
 
+function audioMinutePrice(query: VendorPriceQuery, detail: unknown, source: string): VendorPricePreview | null {
+  if (query.kind !== "audio" || query.modelId !== "seed-audio-1.5" || !query.audioTier) return null;
+  if (!Number.isSafeInteger(query.count) || query.count !== 1 || typeof query.durationSec !== "number" || query.durationSec <= 0) return null;
+  if (!isJsonRecord(detail) || detail.success !== true || !isJsonRecord(detail.data)) return null;
+  const data = detail.data;
+  const rates = data.billing_tier_paid_prices;
+  const rate = isJsonRecord(rates) ? rates[query.audioTier] : undefined;
+  if (data.model_name !== query.modelId || data.billing_type !== "per_minute" || !isJsonRecord(data.membership) || data.membership.category !== "audio") return null;
+  if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) return null;
+  const usd = query.durationSec / 60 * rate;
+  return Number.isFinite(usd * 10) ? { source, usd, credits: usd * 10, basis: "upper-bound" } : null;
+}
+
 export function publicPriceFor(query: VendorPriceQuery, detail: unknown, imageList: unknown, source: string): VendorPricePreview | null {
+  if (query?.kind === "audio") return audioMinutePrice(query, detail, source);
   if (query?.layerSplit) {
     if (query.kind !== "image" || typeof query.modelId !== "string" || !isJsonRecord(detail) || detail.success !== true || !isJsonRecord(detail.data)) return null;
     const d = detail.data;

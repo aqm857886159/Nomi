@@ -83,6 +83,7 @@ export type ModeConstraintViolation =
   /** 素材给了，但这条路没有这个方式要的那一族素材的位置（渠道走不了这个方式）。 */
   | { kind: 'slotUnrouted'; slot: ArchetypeReferenceSlotKind }
   | { kind: 'companionMissing'; slot: ArchetypeReferenceSlotKind; companions: ArchetypeReferenceSlotKind[] }
+  | { kind: 'excluded'; slot: ArchetypeReferenceSlotKind; others: ArchetypeReferenceSlotKind[] }
   | { kind: 'optionNeedsSlot'; key: string; value: string | number | boolean; slot: ArchetypeReferenceSlotKind };
 
 /**
@@ -108,6 +109,10 @@ export function validateModeConstraints(
     for (const slot of mode.slots) {
       if (slot.requiresAnyOf?.length && filled(slot.kind) && !slot.requiresAnyOf.some(filled)) {
         return { kind: 'companionMissing', slot: slot.kind, companions: [...slot.requiresAnyOf] };
+      }
+      const excluded = slot.excludes?.filter(filled) ?? [];
+      if (slot.excludes?.length && filled(slot.kind) && excluded.length) {
+        return { kind: 'excluded', slot: slot.kind, others: excluded };
       }
     }
     for (const control of mode.params) {

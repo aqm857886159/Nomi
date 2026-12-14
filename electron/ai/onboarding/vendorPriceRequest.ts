@@ -7,6 +7,7 @@ import { normalizeApimartCanonicalModelId } from '../../catalog/apimartModelIds'
 import { isJsonRecord } from '../../jsonUtils'
 import type { VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
+import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 
 /**
@@ -72,6 +73,22 @@ function layerSplitMaxImages(body: Record<string, unknown>): number | null | und
   return body.layer_decomposition === true && Number.isSafeInteger(max) && max >= 1 ? max : null
 }
 
+const SEED_AUDIO_QUOTE_KEYS = new Set([
+  'model', 'task_type', 'prompt', 'output_format', 'watermark', 'audio_urls', 'image_urls', 'video_urls', 'audio_config', 'include', 'dubbing_config',
+])
+
+function seedAudioPriceQuery(vendorKey: string, body: Record<string, unknown>): VendorPriceQuery | null {
+  if (body.model !== SEED_AUDIO_15_MODEL) return null
+  if (!Object.keys(body).every(key => SEED_AUDIO_QUOTE_KEYS.has(key))) return null
+  const audioTier = seedAudioBillingTier(body)
+  const durationSec = seedAudioReserveSeconds(audioTier)
+  if (!audioTier || durationSec == null) return null
+  return {
+    vendorKey, modelId: SEED_AUDIO_15_MODEL, kind: 'audio', count: 1, referenceCount: 0,
+    audioTier, durationSec, hasVideoInput: Array.isArray(body.video_urls) && body.video_urls.length > 0,
+  }
+}
+
 /**
  * 能报价的请求：文生图 / 文生视频（不带输入媒体），以及图层分离（改图里唯一能算的一种：
  * 输入图费是价目上的一个公开数，层数上限在请求里，见 vendorPricePreview.publicPriceFor 的图层分离一支）。
@@ -81,7 +98,7 @@ export function priceQueryFromRequest(payload: VendorPriceRequest, catalog: Cata
   const request = payload?.request
   const builtinVendor = builtinVendorKeyOfKey(vendorKey)
   if (typeof vendorKey !== 'string' || builtinVendor !== 'apimart' || !request) return null
-  const kind = request.kind === 'text_to_image' || request.kind === 'image_edit' ? 'image' : request.kind === 'text_to_video' ? 'video' : null
+  const kind = request.kind === 'text_to_image' || request.kind === 'image_edit' ? 'image' : request.kind === 'text_to_video' ? 'video' : request.kind === 'text_to_audio' ? 'audio' : null
   if (!kind || !isJsonRecord(request.extras)) return null
   const vendor = catalog.vendors.find(row => row.key === vendorKey && row.enabled)
   const model = catalog.models.find(row => row.vendorKey === vendorKey && row.modelKey === request.extras?.modelKey && row.enabled)
@@ -97,10 +114,11 @@ export function priceQueryFromRequest(payload: VendorPriceRequest, catalog: Cata
     const extras = applyHeadlessParamDefaults(request.extras, modelReferenceSelection(vendorKey, model, request.kind, modeId), mapping.create.defaultParams, mapping.create.body)
     const rendered = buildProfileHttpRequest({ vendor, model, operation: mapping.create, apiKey: '', request: { ...request, extras } })
     const url = new URL(rendered.url)
-    if (rendered.method !== 'POST' || url.origin !== new URL(vendor.baseUrlHint || '').origin
-        || url.pathname !== (kind === 'image' ? '/v1/images/generations' : '/v1/videos/generations')) return null
+    const expectedPath = kind === 'image' ? '/v1/images/generations' : kind === 'video' ? '/v1/videos/generations' : '/v1/audios/generations'
+    if (rendered.method !== 'POST' || url.origin !== new URL(vendor.baseUrlHint || '').origin || url.pathname !== expectedPath) return null
     const body = transform ? normalizeApimartCanonicalModelId(rendered.body) : rendered.body
     if (!isJsonRecord(body) || typeof body.model !== 'string' || !body.model.trim()) return null
+    if (kind === 'audio') return seedAudioPriceQuery(vendorKey, body)
     // 只有「会进查询」或「核过不改价」的键放行；没登记的键（含 unquotable / unclassified）一律不报价。
     const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(body.model as string, key))
       || (key === 'background' && kind === 'image' && body.background === 'auto')

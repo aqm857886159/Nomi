@@ -222,6 +222,7 @@ const APIMART_CURATED_MAPPINGS: CuratedMapping[] = [
   ...APIMART_AUDIO_MODELS.flatMap((m) =>
     m.mappings.map((mp) => ({
       id: mp.id, taskKind: mp.taskKind, modelKey: m.modelKey, name: mp.name, create: mp.create,
+      ...(mp.modeId ? { modeId: mp.modeId } : {}),
       query: mp.query, statusMapping: mp.statusMapping,
     })),
   ),
