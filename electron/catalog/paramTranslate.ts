@@ -305,7 +305,7 @@ function seedAudioGlossary(raw: string | undefined): JsonRecord[] | undefined {
 }
 
 function seedAudioDubbingConfig(values: Array<string | undefined>): JsonRecord {
-  const language = (values[0] ?? "").trim();
+  const language = (values[0] ?? "").trim() || "zh";
   if (!SEED_AUDIO_DUBBING_LANGUAGES.includes(language as typeof SEED_AUDIO_DUBBING_LANGUAGES[number])) throw new Error(desktopT("seedAudio.badLanguage"));
   const enhancement = (values[1] ?? "").trim() || "off";
   if (!SEED_AUDIO_ENHANCEMENTS.includes(enhancement as typeof SEED_AUDIO_ENHANCEMENTS[number])) throw new Error(desktopT("seedAudio.badEnhancement"));

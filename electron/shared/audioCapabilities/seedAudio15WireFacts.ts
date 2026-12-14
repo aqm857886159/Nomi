@@ -16,7 +16,8 @@ export const SEED_AUDIO_15_MODEL = "seed-audio-1.5";
 export const SEED_AUDIO_15_GENERATE_CAP_SEC = 360;
 
 export const SEED_AUDIO_OUTPUT_FORMATS = ["mp3", "wav", "pcm", "ogg_opus"] as const;
-export const SEED_AUDIO_ENHANCEMENTS = ["off", "low", "medium", "high"] as const;
+const SEED_AUDIO_ENHANCEMENT_LEVELS = ["low", "medium", "high"] as const;
+export const SEED_AUDIO_ENHANCEMENTS = ["off", ...SEED_AUDIO_ENHANCEMENT_LEVELS] as const;
 export const SEED_AUDIO_DUBBING_LANGUAGES = [
   "zh", "en", "ja", "ko", "th", "vi", "id", "ms", "fil", "hi", "ar", "tr", "ru", "de", "fr", "it",
   "es-ES", "es-MX", "pt-BR", "pt-PT", "nl", "pl", "sv", "no", "da", "fi", "cs", "hu", "ro", "el",

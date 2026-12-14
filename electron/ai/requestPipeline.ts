@@ -114,7 +114,7 @@ export function renderTemplateValue(value: unknown, context: JsonRecord): unknow
     const out: JsonRecord = {};
     for (const [key, child] of Object.entries(value)) {
       const rendered = renderTemplateValue(child, context);
-      if (typeof rendered === "undefined" || rendered === null || rendered === "") continue;
+      if (typeof rendered === "undefined") continue;
       if (Array.isArray(rendered) && rendered.length === 0) continue;
       out[key] = rendered;
     }
