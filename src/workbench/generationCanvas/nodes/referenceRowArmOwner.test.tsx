@@ -17,6 +17,7 @@ type ReferenceProps = {
   valuesByKey: Record<string, unknown>
   unusedUrls?: string[]
   addEntry?: { accept: string[] }
+  tail?: React.ReactNode
 }
 
 const probe = vi.hoisted(() => ({ reference: null as unknown as ReferenceProps | null }))
@@ -76,6 +77,15 @@ async function settle(renderer: ReturnType<typeof createReactTestRenderer>): Pro
   }
 }
 
+/** 行尾这句话里的字（t 回的是键名，所以拿到的是词典键）。 */
+function textOf(value: React.ReactNode): string {
+  if (value === null || value === undefined || typeof value === 'boolean') return ''
+  if (typeof value === 'string' || typeof value === 'number') return String(value)
+  if (Array.isArray(value)) return value.map(textOf).join('')
+  if (React.isValidElement(value)) return textOf((value.props as { children?: React.ReactNode }).children)
+  return ''
+}
+
 function listedUrls(values: Record<string, unknown>): string[] {
   return Object.values(values).flatMap((value) => {
     if (typeof value === 'string') return [value]
@@ -117,6 +127,18 @@ describe('参考行的槽结构问唯一主人（按 meta），目录里没有�
     expect(listedUrls(reference!.valuesByKey)).toEqual(URLS)
     expect(reference!.unusedUrls ?? []).toEqual([])
     expect(reference!.addEntry?.accept ?? []).toContain('image')
+  })
+
+  // 对拍的显示那一半（协调 12-15）：ComfyUI 没声明参考槽 → 四张全淡显、行尾「这个工作流用不上」；
+  // 发出去的那一半（请求体里 0 张）在 referenceSentWithinInUse.property.test.ts 的 ComfyUI 格。
+  it('ComfyUI 没声明参考槽：参考行挂出来，四张全「未用到」，行尾是「这个工作流用不上」', async () => {
+    const comfy = { ...node, meta: { modelKey: 'comfyui-txt2img', modelVendor: 'comfyui-local', vendor: 'comfyui-local', referenceImageUrls: [...URLS] } }
+    expect(nodeReferenceArm(comfy.meta).kind, '夹具前提：ComfyUI = 只认声明槽').toBe('declared-only')
+    const reference = await open(comfy)
+    expect(reference, '参考行挂出来了').not.toBeNull()
+    expect(listedUrls(reference!.valuesByKey)).toEqual([])
+    expect(reference!.unusedUrls ?? []).toEqual(URLS)
+    expect(textOf(reference!.tail)).toContain('assetLibrary.refRow.workflowUnusedNote')
   })
 
   it('meta 认得档案、目录里没有：四张都在格子里（在用），不是既不显示也不算未用到', async () => {

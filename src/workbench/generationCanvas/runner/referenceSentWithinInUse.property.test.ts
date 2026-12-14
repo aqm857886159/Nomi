@@ -1099,15 +1099,19 @@ describe('旧工程残留：旧界面看不见的图先放一边——不在用�
 // ComfyUI 没声明参考槽（只认声明槽那一臂）：参考行全淡显、行尾「这个工作流用不上」——线上也必须一张都没有。
 // 渲染层请求的 extras 里仍原样带着 meta 的参考列表（发送侧冻结，本线不改），但内置工作流模板只读 comfy_* 参数和提示词，
 // 主进程渲染出的请求体里一个参考地址都没有。改坏法：内置 ComfyUI 模板开始读通用参考键（或渲染层给这一臂补投影）→ 这里红。
-describe('ComfyUI 没声明参考槽：参考行全淡显，线上一张都不发', () => {
+describe('ComfyUI 没声明参考槽：显示「用不上」= 发出去 0 张', () => {
   const comfyRows = SEEDED.models.filter((model) => model.vendorKey === 'comfyui-local')
   it('内置目录里有 ComfyUI 行（夹具前提）', () => {
     expect(comfyRows.length).toBeGreaterThan(0)
   })
-  it.each(comfyRows.map((row) => [row.modelKey, row.kind] as const))('%s（%s）：放 4 张，在用 0 张，请求体里 0 张', (modelKey, kind) => {
+  // 对拍（协调 12-15）：显示的是「用不上」（四张全在未用到、一格都没有），发出去的是 0 张——两边对得上。
+  it.each(comfyRows.map((row) => [row.modelKey, row.kind] as const))('%s（%s）：放 4 张，参考行四张全「用不上」，请求体里 0 张', (modelKey, kind) => {
     const base = createGenerationNode({ id: 'n', kind: kind === 'video' ? 'video' : 'image', prompt: '一个镜头' })
     const node = { ...base, meta: { modelKey, modelVendor: 'comfyui-local', vendor: 'comfyui-local', referenceImageUrls: imgs(4) } }
     const graph = { node, nodes: [node], edges: [] }
+    const shown = resolveReferencePlacement(node, graph.nodes, graph.edges)
+    expect(shown.slots, '只认声明槽：没声明就一格都没有').toEqual([])
+    expect(shown.unused, '四张全在「未用到」（行尾「这个工作流用不上」）').toEqual(imgs(4))
     expect(inUse(graph).size).toBe(0)
     const request = rendererRequest(graph)
     const transport = seededTransport(modelKey, 'comfyui-local', '', request.kind, '')

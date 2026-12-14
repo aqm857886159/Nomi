@@ -61,7 +61,7 @@
 
 - `src/workbench/generationCanvas/runner/apimartRequestBytes.golden.test.ts`：APIMart 档案 × 方式 × 5 种摆放，800 格请求 JSON 的 sha256，改前录制。
 - `src/workbench/generationCanvas/runner/genericFrames.parity.test.ts`：通用臂 12 格「改前」列是在改前代码上用探针实测的；改后 0 格对不上。
-- `src/workbench/generationCanvas/runner/referenceSentWithinInUse.property.test.ts`：发出 ⊆ 在用，全档案 × 每个方式（原有），新增「未选模型」格。
+- `src/workbench/generationCanvas/runner/referenceSentWithinInUse.property.test.ts`：发出 ⊆ 在用，全档案 × 每个方式（原有），新增「未选模型」格（主进程也挑不出行）与 ComfyUI 没声明格（显示四张全「用不上」= 请求体 0 张）。
 - `src/workbench/generationCanvas/runner/referenceArms.property.test.ts`：三臂 × 列表 ⊆ 在用 ∪ 未用到 ∪ 先放一边。
-- `src/workbench/generationCanvas/nodes/referenceRowArmOwner.test.tsx`：真挂生成框，目录里没有这一行时四张仍在格子里；没选模型时四张正常亮度、「+」在。
+- `src/workbench/generationCanvas/nodes/referenceRowArmOwner.test.tsx`：真挂生成框，目录里没有这一行时四张仍在格子里；没选模型时四张正常亮度、「+」在；ComfyUI 没声明时四张全淡显、行尾「这个工作流用不上」。
 - `tests/ux/library-layout.walk.mjs`：放上画布新断言第 1–4 步与「换上收参考图的模型仍 4 张」。
