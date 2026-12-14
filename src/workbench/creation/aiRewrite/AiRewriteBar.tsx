@@ -19,6 +19,7 @@ import {
   toRewriteSkillRef,
 } from './rewritePrompt'
 import { REWRITE_SLOT_ATTRIBUTE, getRewriteSession, shouldAutoFocusRewriteInput, type RewriteRequirement } from './rewriteSession'
+import { modelText } from '../../common/modelText'
 
 /** 条的落脚处：文档里跟在这一段后面的那个块级空位（插件的装饰画出来的，每次事务后可能换一份 DOM，所以跟着事务重找）。 */
 function useRewriteSlot(editor: Editor | null, sessionId: number | null): HTMLElement | null {
@@ -245,7 +246,7 @@ export function AiRewriteBar({ editor, rewrite }: { editor: Editor | null; rewri
                   type="button"
                   className={cn(CHIP_CLASS, 'text-workbench-accent')}
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => submit({ text: title, instruction: `按「${title}」的写作方法来改。`, skill: toRewriteSkillRef(skill, title) })}
+                  onClick={() => submit({ text: title, instruction: modelText`按「${title}」的写作方法来改。`, skill: toRewriteSkillRef(skill, title) })}
                 >
                   <IconBooks size={14} />
                   {title}

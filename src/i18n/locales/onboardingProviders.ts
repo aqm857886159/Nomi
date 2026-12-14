@@ -1019,6 +1019,7 @@ export const zhOnboardingProviders = {
     login: '扫码登录',
   },
   comfyWorkflow: {
+    comboShapeIssue: 'ComfyUI 节点 `{{classType}}` 的输入 `{{inputKey}}` 用了 Nomi 没见过的 combo 格式，无法核对/烤下拉。',
     jsonPlaceholder: '{ "nodes": [...] } 或 { "3": { "class_type": "KSampler", ... } }',
     unsupported: '当前版本不支持导入',
     defaultName: '本地 ComfyUI 工作流',
@@ -2364,6 +2365,7 @@ export const enOnboardingProviders = {
     login: 'Scan Login',
   },
   comfyWorkflow: {
+    comboShapeIssue: 'ComfyUI node `{{classType}}` input `{{inputKey}}` uses a combo format Nomi hasn\'t seen, so it can\'t be checked or baked into a dropdown.',
     jsonPlaceholder: '{ "nodes": [...] } or { "3": { "class_type": "KSampler", ... } }',
     unsupported: 'Workflow import is unavailable in this version',
     defaultName: 'Local ComfyUI workflow',

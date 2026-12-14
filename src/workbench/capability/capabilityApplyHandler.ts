@@ -61,6 +61,7 @@ import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryb
 import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
 import { displayEditingPanelLayout, type EditingPanelLayoutPatch } from '../preview/editingPanelLayoutSlice'
+import { modelText } from '../common/modelText'
 
 // 能力核 A 模式实时桥 · 渲染层处理器。
 // 主进程把外部 MCP 的画布读/写/付费确认转发到这里（只在该项目正打开时路由），处理后回结果。单一真相源：画布读写复用 store 现成动作（readDocumentSnapshot / applyExternalGraph），
@@ -122,14 +123,14 @@ async function runProductionTextPlanner(input: {
           '只输出 JSON，不要 Markdown、解释或代码围栏。必须包含 title、anchors、shots；每个 shot 必须包含 index、durationSec、anchorIds、prompt。',
           '允许的 shot 字段：shotId、shotKind(image|video)、durationSec、anchorIds、prompt、modelKey、modelVendor、modeId、params、ffDesc、motionDesc、variationType(large|medium|small)、camIdx、continuity、keyframe。',
           'modelKey 与 modelVendor 是同一个模型身份的两半：原样保留就两个都保留；改 modelKey 必须同时给出新模型的 modelVendor，给不出就两个都删掉（交给默认模型），绝不能只改其中一个。',
-          `修改要求：${input.instruction || '保持原方案，只修正明显问题。'}`,
+          modelText`修改要求：${input.instruction || '保持原方案，只修正明显问题。'}`,
           '原分镜方案：',
           input.source || '',
         ].join('\n')
       : input.instruction
         ? [
             '你是短视频编剧。请在不改变事实的前提下，按修改要求改写下面的稿件。',
-            `修改要求：${input.instruction}`,
+            modelText`修改要求：${input.instruction}`,
             '原稿：',
             input.source || input.goal || '',
             '只输出改写后的完整稿件，不要解释。',
@@ -493,13 +494,13 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
           ? (data.brief as Record<string, unknown>)
           : {}
       const lines = [
-        typeof brief.goal === 'string' ? `目标：${brief.goal}` : '',
-        typeof brief.audience === 'string' ? `受众：${brief.audience}` : '',
-        typeof brief.channel === 'string' ? `渠道：${brief.channel}` : '',
-        typeof brief.tone === 'string' ? `调性：${brief.tone}` : '',
-        typeof brief.durationSeconds === 'number' ? `时长：约 ${brief.durationSeconds} 秒` : '',
+        typeof brief.goal === 'string' ? modelText`目标：${brief.goal}` : '',
+        typeof brief.audience === 'string' ? modelText`受众：${brief.audience}` : '',
+        typeof brief.channel === 'string' ? modelText`渠道：${brief.channel}` : '',
+        typeof brief.tone === 'string' ? modelText`调性：${brief.tone}` : '',
+        typeof brief.durationSeconds === 'number' ? modelText`时长：约 ${brief.durationSeconds} 秒` : '',
         Array.isArray(brief.sellingPoints)
-          ? `卖点：${brief.sellingPoints.filter((value): value is string => typeof value === 'string').join('、')}`
+          ? modelText`卖点：${brief.sellingPoints.filter((value): value is string => typeof value === 'string').join('、')}`
           : '',
       ].filter(Boolean)
       return { text: await runProductionTextPlanner({ projectId, goal: lines.join('\n') }) }

@@ -428,8 +428,8 @@ export function AssetLibraryContent({
     )
     event.dataTransfer.setData(ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag(payloads))
     event.dataTransfer.effectAllowed = 'copy'
-    event.dataTransfer.setData('text/plain', payloads.length > 1 ? `${payloads.length} 个素材` : asset.name)
-  }, [present])
+    event.dataTransfer.setData('text/plain', payloads.length > 1 ? t('assetLibrary.dragCount', { count: payloads.length }) : asset.name)
+  }, [present, t])
 
   // 落夹 / 删夹 handler 抽在 useAssetFolderInteractions（R9 防巨壳）。
   const { handleFolderDropAssets, handleDeleteFolder } = useAssetFolderInteractions({ folderApi, setActiveFolderId })
