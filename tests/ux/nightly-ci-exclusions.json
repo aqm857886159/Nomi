@@ -35,6 +35,7 @@
     { "path": "tests/ux/provider-adapter-doctor.walk.mjs", "category": "B", "reason": "requires a completed live adapter harness directory" },
     { "path": "tests/ux/storyboard-methodology.walk.mjs", "category": "B", "reason": "requires a real text model from the developer machine's profile; without it the walk exits as a skip that nightly counted as a pass; run by hand on a configured machine" },
     { "path": "tests/ux/tikhub-connector.walk.mjs", "category": "B", "reason": "requires a live TikHub API key and network" },
+    { "path": "tests/ux/video-depth-real-task.walk.mjs", "category": "B", "reason": "cannot run on headless ubuntu-24.04 Linux CI VM (no hardware WebGPU adapter — product intentionally fails closed without CPU wasm fallback — plus 47 MB external HuggingFace weight download); re-run by release owner on Mac local GPU per docs/release-process.md release checklist; reviewDate: 2027-01-13", "rerun": "release checklist item run on Mac local GPU (node tests/ux/video-depth-real-task.walk.mjs)", "reviewDate": "2027-01-13" },
     { "path": "tests/ux/video-ops.walk.mjs", "category": "B", "reason": "requires a locally generated ffmpeg media fixture" },
     { "path": "tests/ux/whiteboard-refactor.walk.mjs", "category": "B", "reason": "requires private real-media fixtures (NOMI_REAL_MEDIA_DIR)" }
   ]

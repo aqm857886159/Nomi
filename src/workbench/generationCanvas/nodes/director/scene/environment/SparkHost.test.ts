@@ -17,7 +17,8 @@ function deferred() { let resolve!: () => void; const promise = new Promise<void
 function mount(store = createDirectorStore({ defaultSceneName: 'Scene' })) {
   const scene = new THREE.Scene()
   const gl = { getRenderTarget: () => null, setRenderTarget: vi.fn(), xr: { enabled: false }, autoClear: true }
-  runtime.three = { scene, gl }
+  const invalidate = vi.fn()
+  runtime.three = { scene, gl, invalidate }
   const root = createRoot(document.createElement('div'))
   act(() => root.render(React.createElement(DirectorStoreContext.Provider, { value: store }, React.createElement(SparkHost))))
   const unmount = () => act(() => root.unmount())
@@ -29,7 +30,7 @@ function mount(store = createDirectorStore({ defaultSceneName: 'Scene' })) {
     dispose: vi.fn(),
   } as unknown as NonNullable<SparkRenderer['sortWorker']>
   const dispose = vi.spyOn(spark, 'dispose')
-  return { scene, spark, unmount, dispose, store }
+  return { scene, spark, unmount, dispose, store, invalidate }
 }
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -54,6 +55,18 @@ describe('SparkHost visibility', () => {
       act(() => store.getState().deleteObject(id))
       expect(spark.visible).toBe(false)
       expect(scene.children).toEqual([spark])
+    } finally {
+      unmount()
+    }
+  })
+
+  it('forwards SparkRenderer onDirty notifications to R3F invalidate for demand rendering', () => {
+    const { spark, invalidate, unmount } = mount()
+    try {
+      expect(typeof spark.onDirty).toBe('function')
+      spark.dirty = false
+      spark.setDirty()
+      expect(invalidate).toHaveBeenCalledTimes(1)
     } finally {
       unmount()
     }
