@@ -15,7 +15,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
@@ -37,8 +37,8 @@ const projectRoot = path.join(projectsDir, projectId)
 const assetsDir = path.join(projectRoot, 'assets/generated')
 fs.mkdirSync(assetsDir, { recursive: true })
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
-execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360', '-frames:v', '1', path.join(assetsDir, 'street.png')], { stdio: 'pipe' })
-execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', 'smptebars=size=640x360', '-frames:v', '1', path.join(assetsDir, 'portrait.png')], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360', '-frames:v', '1', path.join(assetsDir, 'street.png')], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'smptebars=size=640x360', '-frames:v', '1', path.join(assetsDir, 'portrait.png')], { stdio: 'pipe' })
 const url = (file) => `nomi-local://asset/${projectId}/assets/generated/${file}`
 const media = (id, file) => ({ id: `${id}-result`, type: 'image', url: url(file), createdAt: 1 })
 

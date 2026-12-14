@@ -14,7 +14,7 @@ import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasFitViewButton, switchWorkspace } from './_shell.mjs'
 
 const require = createRequire(import.meta.url)
-const ffmpeg = require('@ffmpeg-installer/ffmpeg').path
+const ffmpeg = require('ffmpeg-static')
 const ffprobe = require('@ffprobe-installer/ffprobe').path
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const sourceVideo = path.join(repoRoot, 'tests/ux/fixtures/canvas-follow-hand-1080p15.mp4')

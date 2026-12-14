@@ -29,7 +29,7 @@ import { CORE_SMOKE_FIXTURES, LOCAL_ONLY_FIXTURES } from './scenarios.mjs'
 import { ensureAgentPanelOpen } from '../_shell.mjs'
 
 const require = createRequire(import.meta.url)
-const FFMPEG = require('@ffmpeg-installer/ffmpeg').path
+const FFMPEG = require('ffmpeg-static')
 const FFPROBE = require('@ffprobe-installer/ffprobe').path
 
 /** 「用过的项目」的窗口：用户笔记本上常见的小窗（内容区像素）。 */

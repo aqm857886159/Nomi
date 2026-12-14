@@ -22,7 +22,7 @@ export const IDLE_NODE = 'gen-v2-video-idle'
 const AUDIT_IMAGES = 'docs/audit/2026-08-20-l3-f1-full-journey'
 
 export function ffmpegPath() {
-  return requireHere('@ffmpeg-installer/ffmpeg').path
+  return requireHere('ffmpeg-static')
 }
 
 /** 从文件探出宽高与时长（ffmpeg -i 的头信息）。 */

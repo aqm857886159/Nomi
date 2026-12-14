@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expectVisible } from './_assert.mjs'
 import { SPEND_DIALOG, openPaidWalk } from './_paidRun.mjs'
 import { probeLandedMedia } from './_agentVideoPaid.mjs'
@@ -62,7 +62,7 @@ try {
 
   const assetDir = path.join(projectRoot, 'assets', 'imported')
   fs.mkdirSync(assetDir, { recursive: true })
-  const run = (args) => execFileSync(ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: 'pipe' })
+  const run = (args) => execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: 'pipe' })
   run(['-f', 'lavfi', '-i', 'color=c=0x1D3557:s=720x1280:d=1,drawbox=x=120:y=220:w=480:h=480:color=0xE9C46A:t=fill', '-frames:v', '1', path.join(assetDir, 'first-9x16.png')])
   run(['-f', 'lavfi', '-i', 'color=c=0x264653:s=720x1280:d=1,drawbox=x=120:y=580:w=480:h=480:color=0x2A9D8F:t=fill', '-frames:v', '1', path.join(assetDir, 'last-9x16.png')])
 

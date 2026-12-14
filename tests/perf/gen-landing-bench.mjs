@@ -38,7 +38,7 @@ const load = () => Math.round(os.loadavg()[0] * 10) / 10
 const tempRoot = makeTempDir('nomi-gen-landing-bench-')
 
 // ── 图：4096² PNG，带噪声（压不小，大小和真实 4K 出图同一个量级）──
-const ffmpeg = createRequire(import.meta.url)('@ffmpeg-installer/ffmpeg').path
+const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 const mediaFile = path.join(tempRoot, 'landing-4096.png')
 const made = spawnSync(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=4096x4096,noise=alls=40:allf=t', '-frames:v', '1', mediaFile])
 if (made.status !== 0) throw new Error(`ffmpeg could not make the landing image: ${made.stderr}`)

@@ -5,11 +5,24 @@ import process from 'node:process'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setCatalogRowLookup } from '../../electron/capabilityCore/modelAdmissionSchema.ts'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-import { models, cases, missing, identity, illegal, surface } from './corpus.mjs'
+import { models, cases, missing, identity, illegal, surface, paramKeysOf, planWrites, samplesOf, planOpens } from './corpus.mjs'
 import { entrances } from './entrances.mjs'
 import { projectFixture, openProject, adjustmentEvidence, openOperation } from './observation.mjs'
 
-// Keyed by entrance/column: CI retries failing tests, and an it.fails body always fails, so a retry must overwrite its own row.
+const writePlans = new Map(entrances.map(entrance => [entrance, planWrites(entrance)]))
+const openPlans = planOpens()
+const allWriteBatches = [...writePlans.values()].flatMap(plan => plan.batches)
+const allOpenBatches = [...openPlans.values()].flatMap(plan => plan.batches)
+const expectedOpens = new Map(entrances.map(entrance => {
+  const { items } = openPlans.get(entrance.readSurface)
+  return [entrance, entrance.only ? items.filter(({ test }) => entrance.only(test)).length : items.length]
+}))
+
+// Batch objects are stable keys. Only the ordinary tests mark a batch as executed.
+const executedWriteBatches = new Set(), executedOpenBatches = new Set()
+const completedWriteBatches = new Map(), completedOpenBatches = new Set()
+const backfilledWriteBatches = new Set(), backfilledOpenBatches = new Set()
+const pendingVerdicts = new Set()
 const measurements = new Map()
 const infrastructureErrors = []
 const openedCache = new Map()
@@ -27,17 +40,10 @@ afterAll(() => {
   setCatalogRowLookup(undefined)
   if (process.env.NOMI_MODEL_PARAMS_REPORT) fs.writeFileSync(process.env.NOMI_MODEL_PARAMS_REPORT, JSON.stringify({ models: models.length, measurements: [...measurements.values()], infrastructureErrors, missing: [...new Map(missing.map(row => [JSON.stringify(row), row])).values()] }, null, 2))
   fs.rmSync(root, { recursive: true, force: true })
+  // A -t filter may also exclude the final guard. A failed backfill must never satisfy it.fails.
+  expect([...pendingVerdicts]).toEqual([])
 })
 
-const paramKeysCache = new WeakMap()
-function paramKeysOf(mode) {
-  let keys = paramKeysCache.get(mode)
-  if (!keys) {
-    keys = new Set(mode.params.map(control => control.key))
-    paramKeysCache.set(mode, keys)
-  }
-  return keys
-}
 function changes(test, output) {
   const sourceKeys = paramKeysOf(test.source.mode)
   const targetKeys = paramKeysOf(output.target.mode)
@@ -60,92 +66,126 @@ function record(id, column, count, failures, example) {
   measurements.set(`${id}/${column}`, row)
   return row
 }
-const entranceScans = new Map()
-function scanEntrance(entrance) {
-  const cached = entranceScans.get(entrance.id)
-  if (cached) return cached
-  let count = 0, legalFailures = 0, legalExample, explanationFailures = 0, explanationExample
-  for (const test of cases(entrance.axis)) {
-    if (entrance.only && !entrance.only(test)) continue
-    count++
-    let output
-    try { output = entrance.write(test) }
-    catch (error) { infrastructureErrors.push({ id: entrance.id, source: identity(test.source), target: identity(test.target), error: error.stack }); break }
-    let legalProblems = []
-    if (output.saved) {
-      legalProblems = illegal(output.target, output.saved)
-      const targetKeys = paramKeysOf(output.target.mode)
-      for (const control of test.source.mode.params) {
-        if (!targetKeys.has(control.key) && output.saved[control.key] !== undefined) {
-          legalProblems.push({ key: control.key, value: output.saved[control.key], reason: 'unsupported retained parameter' })
-        }
+function measureWrite(test, output, result) {
+  let legalProblems = []
+  if (output.saved) {
+    legalProblems = illegal(output.target, output.saved)
+    const targetKeys = paramKeysOf(output.target.mode)
+    for (const control of test.source.mode.params) {
+      if (!targetKeys.has(control.key) && output.saved[control.key] !== undefined) {
+        legalProblems.push({ key: control.key, value: output.saved[control.key], reason: 'unsupported retained parameter' })
       }
-    } else if (output.refusal && !illegal(test.target, { duration: output.refusedDuration }).length) {
-      legalProblems.push({ key: 'feasible-duration-refused', value: output.refusedDuration })
     }
-    if (output.firstFrameSupported === false) legalProblems.push({ key: 'first-frame-mode', value: output.target.mode.id })
-    if (legalProblems.length) {
-      legalFailures++
-      legalExample ??= { source: identity(test.source), target: identity(output.target), params: test.params, problems: legalProblems, saved: output.saved }
-    }
-    if (output.saved) {
-      const diff = changes(test, output)
-      if (diff.length) {
-        const evidence = adjustmentEvidence(output)
-        const explanationProblems = diff.filter(change => !evidence.some(item => item.key === change.key && Object.is(item.from, change.from) && Object.is(item.to, change.to) && typeof item.reason === 'string' && item.reason.trim()))
-        if (explanationProblems.length) {
-          explanationFailures++
-          explanationExample ??= { source: identity(test.source), target: identity(output.target), params: test.params, problems: explanationProblems, saved: output.saved }
-        }
+  } else if (output.refusal && !illegal(test.target, { duration: output.refusedDuration }).length) {
+    legalProblems.push({ key: 'feasible-duration-refused', value: output.refusedDuration })
+  }
+  if (output.firstFrameSupported === false) legalProblems.push({ key: 'first-frame-mode', value: output.target.mode.id })
+  if (legalProblems.length) {
+    result.legal.failures++
+    result.legal.example ??= { source: identity(test.source), target: identity(output.target), params: test.params, problems: legalProblems, saved: output.saved }
+  }
+  if (output.saved) {
+    const diff = changes(test, output)
+    if (diff.length) {
+      const evidence = adjustmentEvidence(output)
+      const explanationProblems = diff.filter(change => !evidence.some(item => item.key === change.key && Object.is(item.from, change.from) && Object.is(item.to, change.to) && typeof item.reason === 'string' && item.reason.trim()))
+      if (explanationProblems.length) {
+        result.explanation.failures++
+        result.explanation.example ??= { source: identity(test.source), target: identity(output.target), params: test.params, problems: explanationProblems, saved: output.saved }
       }
     }
   }
-  const result = {
-    legal: { id: entrance.id, column: 'legal', samples: count, failures: legalFailures, example: legalExample },
-    explanation: { id: entrance.id, column: 'explanation', samples: count, failures: explanationFailures, example: explanationExample },
+}
+
+function runWriteBatch(entrance, batch) {
+  const result = { samples: 0, legal: { failures: 0 }, explanation: { failures: 0 } }
+  for (const test of samplesOf(batch.segments)) {
+    try {
+      measureWrite(test, entrance.write(test), result)
+      result.samples++
+    } catch (error) {
+      infrastructureErrors.push({ id: entrance.id, source: identity(test.source), target: identity(test.target), error: error.stack })
+      throw error
+    }
   }
-  entranceScans.set(entrance.id, result)
-  return result
+  expect(result.samples, entrance.id).toBe(batch.sampleCount)
+  completedWriteBatches.set(batch, result)
 }
-function scan(entrance, column) {
-  const row = scanEntrance(entrance)[column]
-  measurements.set(`${entrance.id}/${column}`, row)
-  return row
+
+async function observeOpen(readSurface, { test, invalid }) {
+  const canvas = readSurface === 'canvas'
+  const raw = projectFixture(test, canvas), before = JSON.stringify(raw)
+  const file = path.join(root, 'saved-project.json')
+  fs.writeFileSync(file, before)
+  const input = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const writes = ['writeFileSync', 'appendFileSync', 'renameSync', 'unlinkSync', 'rmSync', 'mkdirSync'].map(name => vi.spyOn(fs, name))
+  let opened, wrote
+  try {
+    opened = readSurface === 'operation'
+      ? await openOperation({ ...test, params: input.payload.storyboardDesignsByDocumentId[input.payload.activeDocumentId][0].plan.shots[0].params })
+      : openProject(input, test.target, canvas)
+    wrote = writes.reduce((count, spy) => count + spy.mock.calls.length, 0)
+  } finally {
+    writes.forEach(spy => spy.mockRestore())
+  }
+  const unchanged = opened.unchanged !== false && wrote === 0 && JSON.stringify(input) === before && fs.readFileSync(file, 'utf8') === before
+  const marked = invalid.every(problem => {
+    const control = test.target.mode.params.find(control => control.key === problem.key)
+    return opened.notes.some(note => note.includes(String(problem.value)) && (note.includes(problem.key) || note.includes(control.label)))
+  })
+  return { unchanged, marked, notes: opened.notes, invalid }
 }
-async function openScan(entrance) {
+
+async function runOpenBatch(batch) {
+  try {
+    // Each item belongs to exactly one read surface, even when two surfaces share a seed.
+    for (const item of batch.items) openedCache.set(item, await observeOpen(batch.readSurface, item))
+  } catch (error) {
+    const entrance = entrances.find(entry => entry.readSurface === batch.readSurface)
+    infrastructureErrors.push({ id: entrance.id, column: 'open', error: error.stack })
+    throw error
+  }
+  completedOpenBatches.add(batch)
+}
+
+function expectedSamples(entrance, column) {
+  return column === 'open' ? expectedOpens.get(entrance) : writePlans.get(entrance).expected
+}
+
+async function completeMeasurement(entrance, column) {
   let count = 0, failures = 0, example
-  const canvas = entrance.id.startsWith('canvas-') || entrance.id === 'agent-node'
-  for (const test of cases('values')) {
-    if (entrance.only && !entrance.only(test)) continue
-    // Storyboard storage has no variant field; its current reader uses the default variant.
-    if (!canvas && test.target.variantId !== surface(test.target.row).variantId) continue
-    const invalid = illegal(test.target, test.params)
-    if (!invalid.length) continue
-    count++
-    const operation = entrance.id === 'agent-draft'
-    const key = `${operation ? 'operation' : canvas}:${identity(test.target)}:${JSON.stringify(test.params)}`
-    let observed = openedCache.get(key)
-    if (!observed) {
-      const raw = projectFixture(test, canvas), before = JSON.stringify(raw)
-      const file = path.join(root, 'saved-project.json')
-      fs.writeFileSync(file, before)
-      const input = JSON.parse(fs.readFileSync(file, 'utf8')), inputBefore = before
-      const writes = ['writeFileSync', 'appendFileSync', 'renameSync', 'unlinkSync', 'rmSync', 'mkdirSync'].map(name => vi.spyOn(fs, name))
-      let opened, wrote
-      try { opened = operation ? await openOperation({ ...test, params: input.payload.storyboardDesignsByDocumentId[input.payload.activeDocumentId][0].plan.shots[0].params }) : openProject(input, test.target, canvas); wrote = writes.reduce((count, spy) => count + spy.mock.calls.length, 0) }
-      catch (error) { infrastructureErrors.push({ id: entrance.id, column: 'open', error: error.stack }); break }
-      finally { writes.forEach(spy => spy.mockRestore()) }
-      const unchanged = opened.unchanged !== false && wrote === 0 && JSON.stringify(input) === inputBefore && fs.readFileSync(file, 'utf8') === before
-      const marked = invalid.every(problem => {
-        const control = test.target.mode.params.find(control => control.key === problem.key)
-        return opened.notes.some(note => note.includes(String(problem.value)) && (note.includes(problem.key) || note.includes(control.label)))
-      })
-      observed = { unchanged, marked, notes: opened.notes, invalid }
-      openedCache.set(key, observed)
+  // A focused -t run can omit the ordinary tests. Always reduce in corpus order,
+  // including when only some of the batches have already completed.
+  if (column === 'open') {
+    const { batches, items } = openPlans.get(entrance.readSurface)
+    for (const batch of batches) {
+      if (completedOpenBatches.has(batch)) continue
+      backfilledOpenBatches.add(batch)
+      await runOpenBatch(batch)
     }
-    if (!observed.unchanged || !observed.marked) { failures++; example ??= { target: identity(test.target), ...observed } }
+    for (const item of items) {
+      const { test } = item
+      if (entrance.only && !entrance.only(test)) continue
+      count++
+      const observed = openedCache.get(item)
+      if (!observed.unchanged || !observed.marked) {
+        failures++
+        example ??= { target: identity(test.target), ...observed }
+      }
+    }
+  } else {
+    for (const batch of writePlans.get(entrance).batches) {
+      if (!completedWriteBatches.has(batch)) {
+        backfilledWriteBatches.add(batch)
+        runWriteBatch(entrance, batch)
+      }
+      const result = completedWriteBatches.get(batch)
+      count += result.samples
+      failures += result[column].failures
+      example ??= result[column].example
+    }
   }
-  return record(entrance.id, 'open', count, failures, example)
+  return record(entrance.id, column, count, failures, example)
 }
 
 // Fixed baseline, never inferred from the run: a repaired known gap becomes an unexpected pass until .fails is removed.
@@ -166,11 +206,11 @@ const knownGaps = new Set([
 ])
 
 describe('C1 parameters / catalog × entrance × three invariants', () => {
-  it('has catalog models, mode/variant pairs, cross-kind pairs and seeds', () => {
+  it('has catalog models, mode/variant pairs, cross-kind pairs and seeds', { retry: 0 }, () => {
     expect(models.length).toBeGreaterThan(50)
     for (const axis of ['models', 'kinds', 'modes', 'variants', 'values']) expect(cases(axis).next().done, axis).toBe(false)
   })
-  it('project fixtures reopen through the production parser and duration warnings are observable', () => {
+  it('project fixtures reopen through the production parser and duration warnings are observable', { retry: 0 }, () => {
     const row = models.find(row => row.model.kind === 'video' && row.archetype.modes.some(mode => mode.params.some(control => control.key === 'duration' && control.min > 3)))
     const mode = row.archetype.modes.find(mode => mode.params.some(control => control.key === 'duration' && control.min > 3))
     const target = surface(row, mode.id)
@@ -183,14 +223,50 @@ describe('C1 parameters / catalog × entrance × three invariants', () => {
       if (!canvas) expect(opened.notes.some(note => note.includes('duration') && note.includes('3'))).toBe(true)
     }
   })
-  for (const entrance of entrances) for (const column of ['legal', 'explanation', 'open']) {
+  // The UI capture callbacks and saved-project.json are shared. Run batches serially.
+  for (const [entrance, { batches }] of writePlans) {
+    for (const [index, batch] of batches.entries()) {
+      it(`write ${entrance.id} batch ${index + 1}`, { retry: 0 }, () => {
+        executedWriteBatches.add(batch)
+        runWriteBatch(entrance, batch)
+      })
+    }
+  }
+  for (const [readSurface, { batches }] of openPlans) {
+    for (const [index, batch] of batches.entries()) {
+      it(`open ${readSurface} batch ${index + 1}`, { retry: 0 }, async () => {
+        executedOpenBatches.add(batch)
+        await runOpenBatch(batch)
+      })
+    }
+  }
+  const columns = ['legal', 'explanation', 'open']
+  for (const entrance of entrances) for (const column of columns) {
     const key = `${entrance.id}/${column}`
     const check = knownGaps.has(key) ? it.fails : it
-    check(key, async () => {
-      const row = column === 'open' ? await openScan(entrance) : scan(entrance, column)
+    check(key, { retry: 0 }, async () => {
+      pendingVerdicts.add(key)
+      const row = await completeMeasurement(entrance, column)
       expect(row.samples, 'nonempty measurement').toBeGreaterThan(0)
+      expect(row.samples, key).toBe(expectedSamples(entrance, column))
+      pendingVerdicts.delete(key)
       expect(row.failures, JSON.stringify(row.example)).toBe(0)
     })
   }
-  it('has no infrastructure errors hidden by it.fails', () => { expect(infrastructureErrors).toEqual([]); expect(measurements.size).toBe(entrances.length * 3); expect([...measurements.values()].every(row => row.samples > 0)).toBe(true) })
+  it('has no infrastructure errors hidden by it.fails', { retry: 0 }, () => {
+    expect(infrastructureErrors).toEqual([])
+    expect(measurements.size).toBe(entrances.length * 3)
+    expect([...measurements.values()].every(row => row.samples > 0)).toBe(true)
+    expect(backfilledWriteBatches.size).toBe(0)
+    expect(backfilledOpenBatches.size).toBe(0)
+    expect(executedWriteBatches.size).toBe(allWriteBatches.length)
+    expect(executedOpenBatches.size).toBe(allOpenBatches.length)
+    expect(completedWriteBatches.size).toBe(allWriteBatches.length)
+    expect(completedOpenBatches.size).toBe(allOpenBatches.length)
+    expect(openedCache.size).toBe([...openPlans.values()].reduce((total, plan) => total + plan.items.length, 0))
+    for (const entrance of entrances) for (const column of columns) {
+      const key = `${entrance.id}/${column}`
+      expect(measurements.get(key)?.samples, key).toBe(expectedSamples(entrance, column))
+    }
+  })
 })

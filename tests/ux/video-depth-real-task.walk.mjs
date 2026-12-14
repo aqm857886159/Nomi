@@ -44,7 +44,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { modeCell, modeName, readModeCell } from './_modeMenu.mjs'
 
 const require = createRequire(import.meta.url)
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/video-depth-real-task')
 fs.rmSync(shotsDir, { recursive: true, force: true })
