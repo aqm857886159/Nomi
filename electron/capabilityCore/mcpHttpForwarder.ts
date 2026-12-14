@@ -4,7 +4,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 
 import { bridgeStdioToHttp } from './mcpHttpBridge'
-import { ensureLiveInstance, isConnectionRefused, stopTestInstance } from './mcpInstanceBoot'
+import { probeLoopbackConnect, runWithLiveInstance, stopTestInstance } from './mcpInstanceBoot'
 import { MCP_HTTP_DEFAULT_PORT, ForwarderTargetRefused, configuredForwarderUrl, forwarderFetch, liveForwarderUrl, mcpHttpUrl } from './mcpHttpEndpoint'
 import { MCP_TRANSPORT_ERROR_EVENT } from './mcpStdioDiagnostics'
 import { MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, verifyMcpClient } from './security'
@@ -19,7 +19,12 @@ const loopbackAgent = () => (
 const send = forwarderFetch(client, proof, async (input, init) => (
   fetch(input, { ...init, dispatcher: await loopbackAgent() } as RequestInit)
 ))
-const ready = () => liveForwarderUrl() !== null
+const ready = (_instance: unknown, signal?: AbortSignal) => {
+  const live = liveForwarderUrl()
+  if (!live) return 'pending' as const
+  const port = Number(new URL(live).port)
+  return Number.isInteger(port) && port > 0 ? probeLoopbackConnect(port, signal) : ('ready' as const)
+}
 
 const upstream = new StreamableHTTPClientTransport(new URL(target ?? mcpHttpUrl(MCP_HTTP_DEFAULT_PORT)), {
   fetch: async (input, init) => {
@@ -28,15 +33,7 @@ const upstream = new StreamableHTTPClientTransport(new URL(target ?? mcpHttpUrl(
     // Never start an instance to close a session or reconnect a passive SSE listener.
     if (init?.method !== 'POST' || !process.env.NOMI_MCP_APP_COMMAND) return send(input, init)
     const signal = init.signal ?? undefined
-    const instance = await ensureLiveInstance(signal, undefined, ready)
-    try {
-      return await send(input, init)
-    } catch (error) {
-      // Only a refused TCP connection proves no bytes were delivered. Never replay an ambiguous write.
-      if (!isConnectionRefused(error)) throw error
-      await ensureLiveInstance(signal, instance, ready)
-      return send(input, init)
-    }
+    return runWithLiveInstance({ signal, ready }, () => send(input, init))
   },
   requestInit: { redirect: 'error' },
 })

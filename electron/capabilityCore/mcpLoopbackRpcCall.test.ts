@@ -8,6 +8,17 @@ import { createMcpConnectionContext } from './mcpConnectionContext'
 import { callMcpLoopbackRpc, createStdioClientGateVerifier, mcpRpcTimeoutMessage, mcpRequestMayHaveRunMessage } from './mcpLoopbackRpcCall'
 import { CAPABILITY_DIR_ENV, CODEX_WRITES_PROOF_ENV, ensureToken, signCodexWrites, signMcpClient, verifiedCodexWrites } from './security'
 
+function assertLauncherAcquisitionBoundary(file: string, source: string) {
+  if (file === 'lockfile.ts') {
+    expect(source, file).toContain('writeJsonFileAtomic(')
+    expect(source, file).not.toMatch(/fs\.writeFileSync\s*\(\s*instancePath\(/)
+    return
+  }
+  expect(source, file).toContain('runWithLiveInstance(')
+  expect(source, file).not.toContain('isConnectionRefused(')
+  expect(source, file).not.toMatch(/\battempt\s*>\s*0\b/)
+}
+
 const roots: string[] = []
 
 afterEach(() => {
@@ -160,5 +171,22 @@ describe('shared MCP loopback RPC call (both launchers go through it)', () => {
     } finally {
       vi.stubEnv(CODEX_WRITES_PROOF_ENV, undefined)
     }
+  })
+
+  it("structure guard: launchers share runWithLiveInstance without duplicate isConnectionRefused or non-atomic advert writes (with RED legacy counterexamples)", () => {
+    for (const file of ["mcpNodeLauncher.ts", "mcpHttpForwarder.ts", "lockfile.ts"]) {
+      const source = fs.readFileSync(path.join(__dirname, file), "utf8")
+      assertLauncherAcquisitionBoundary(file, source)
+    }
+    expect(() => assertLauncherAcquisitionBoundary("mcpNodeLauncher.ts", `
+      let instance = await ensureLiveInstance(signal)
+      for (let attempt = 0; ; attempt += 1) {
+        try { return await invokeLiveRpc(instance) }
+        catch (error) { if (attempt > 0 || !isConnectionRefused(error)) throw error }
+      }
+    `)).toThrow()
+    expect(() => assertLauncherAcquisitionBoundary("lockfile.ts", `
+      fs.writeFileSync(instancePath(advertisement.projectsRoot, isDefault), JSON.stringify(advertisement))
+    `)).toThrow()
   })
 })
