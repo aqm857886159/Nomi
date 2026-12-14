@@ -19,7 +19,17 @@
       "posterSha256": "aae12f4c0a8d53570940318ff345ba36840503396b8af6c9460eb8ffead732f2",
       "previewBytes": 182171,
       "previewSha256": "54a0a6dce549c1c61fbb1d4d2ac8fc5475231e7aaf9a84c08687e1de3d1f52a5",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     }
   ]
 }

@@ -19,7 +19,17 @@
       "posterSha256": "f78e41ae8cd9d54ad1d416b051c87f63dbc72e3581cea1425e90bad8be52753d",
       "previewBytes": 130298,
       "previewSha256": "13d99661ddcf89e5624af71784f22df6b9feaa96ab1e5effd79bc935cb8a0495",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     },
     {
       "id": "yt-v3l79bzcgq8-798",
@@ -39,7 +49,17 @@
       "posterSha256": "c2dba75c483067e2f5437d5f08e6b02b42c9ee1142ef8726d03ebb059b5ca0df",
       "previewBytes": 230829,
       "previewSha256": "51175647b3f6e7dd7f9620c0d8510b1d832636381dc0d6ac8010ae3a88d55632",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     },
     {
       "id": "yt-kooe3wqfsks-49",
@@ -59,7 +79,17 @@
       "posterSha256": "59c46e30313286eeff85ed97cb3c67eff322f752bcb34ed57026066bfb20df79",
       "previewBytes": 223451,
       "previewSha256": "1a9638ca7ad1d047a588356edafea2e1a0406c3a048853e8af2a51721fc23429",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     }
   ]
 }

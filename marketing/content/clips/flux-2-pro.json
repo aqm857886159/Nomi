@@ -1,45 +1,4 @@
 {
   "slug": "flux-2-pro",
-  "clips": [
-    {
-      "id": "yt--zu6ltnu2-m-100",
-      "workUrl": "https://www.youtube.com/watch?v=-Zu6lTNU2-M",
-      "start": 100,
-      "end": 108,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 1280,
-        "h": 720
-      },
-      "width": 1280,
-      "height": 720,
-      "bytes": 1063097,
-      "sha256": "3f904cabaa521ee9e920f1ed5a5d6549c3d429faff3c4c6cb06d5dc62c1aaa33",
-      "posterSha256": "be766419fc837988e35d0cf6753c692474956e16218ef4af97ff55159305916b",
-      "previewBytes": 160035,
-      "previewSha256": "f0a798d9475253991929cc9f25cdd5bc67b94351dd95217bdc19de5dcdc1e467",
-      "durationSec": 8
-    },
-    {
-      "id": "yt--zu6ltnu2-m-162",
-      "workUrl": "https://www.youtube.com/watch?v=-Zu6lTNU2-M",
-      "start": 162.5,
-      "end": 170.5,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 1280,
-        "h": 720
-      },
-      "width": 1280,
-      "height": 720,
-      "bytes": 344752,
-      "sha256": "93051220c22bf99d0744ab5eb2e20b8d3173fac2b100ef960d98f0d48757c2bc",
-      "posterSha256": "63efe185bc1b33473acb06f115ed6ec7cc339d9368a8088e188485f7e8a43c1c",
-      "previewBytes": 145465,
-      "previewSha256": "a3ed269f495b1d4676358ad92f8502c3c0f30c300725d59ac0d0e4703b664e6a",
-      "durationSec": 8
-    }
-  ]
+  "clips": []
 }

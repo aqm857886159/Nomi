@@ -68,6 +68,24 @@ export function orderClips(entries) {
   })
 }
 
+/** 选片标准六类（docs/engineering/site-clips.md「选片标准」）；每条清单必须逐类记判定，任一类为 hit 就不许上墙。 */
+export const CURATION_CATEGORIES = ['ip', 'music', 'sexual', 'ui', 'celeb', 'weak']
+const CURATION_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/** curation 字段检查：审核人、日期、六类各自 none（未命中）或 hit（命中）。缺字段、缺类别、任一类 hit 都返回错误。 */
+export function validateCuration(curation, at) {
+  const errors = []
+  if (!curation || typeof curation !== 'object') return [`${at}: 缺 curation（选片审核记录；add 时用 --curation 给出）`]
+  if (typeof curation.reviewer !== 'string' || !curation.reviewer.trim()) errors.push(`${at}: curation.reviewer 必须写审核人`)
+  if (!CURATION_DATE_RE.test(curation.date ?? '')) errors.push(`${at}: curation.date 必须是 YYYY-MM-DD`)
+  for (const key of CURATION_CATEGORIES) {
+    const v = curation[key]
+    if (v !== 'none' && v !== 'hit') errors.push(`${at}: curation.${key} 必须是 none 或 hit`)
+    else if (v === 'hit') errors.push(`${at}: 选片审核判了「${key}」命中，不许上作品墙，请 takedown`)
+  }
+  return errors
+}
+
 /** 清单条目形状检查；页面生成与门岗共用。返回错误文案数组，空数组即通过。 */
 export function validateClipEntry(clip, at) {
   const errors = []
@@ -95,5 +113,6 @@ export function validateClipEntry(clip, at) {
   if (!/^[0-9a-f]{64}$/.test(clip?.previewSha256 ?? '')) bad('缺 previewSha256（宫格预览版，重跑 site:clips build）')
   if (!Number.isInteger(clip?.previewBytes) || clip.previewBytes <= 0 || clip.previewBytes > CLIP_PREVIEW_MAX_BYTES) bad(`预览版体积 ${clip?.previewBytes} 超过 ${CLIP_PREVIEW_MAX_BYTES} 字节预算`)
   if (!Number.isInteger(clip?.bytes) || clip.bytes <= 0) bad('缺 bytes')
+  errors.push(...validateCuration(clip?.curation, at))
   return errors
 }

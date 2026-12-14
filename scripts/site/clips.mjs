@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 模型页转存短片流水线（本机跑，不进 CI）：
-//   add <slug> <原帖地址> <起秒> <止秒> [x,y,w,h]   在清单里登记一条（还没转码）
+//   add <slug> <原帖地址> <起秒> <止秒> [x,y,w,h] --curation '<JSON>'   在清单里登记一条（还没转码）；--curation 必填：{reviewer,date,ip,music,sexual,ui,celeb,weak}，后六项各 none/hit
 //   build [id ...]                                    下载 → 截取 → 转码，写回清单（缺 sha256 的，或指定 id）
 //   upload [id ...]                                   传到 R2（内容一样就跳过）
 //   takedown <id> [原因]                              下架：删 R2 对象 + 删所有清单里的条目，并记进 _takedowns.json（之后不许再登记）
@@ -8,7 +8,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CLIPS_DIR, clipKey, clipPosterKey, clipPreviewKey } from '../marketing/library/clips.mjs'
+import { CLIPS_DIR, validateCuration, clipKey, clipPosterKey, clipPreviewKey } from '../marketing/library/clips.mjs'
 import { cutClip } from './clips-media.mjs'
 import { deleteObject, uploadObject } from './clips-r2.mjs'
 import { fetchSource, sourceRef, workdirOf } from './clips-source.mjs'
@@ -75,19 +75,24 @@ function takedown(id, reason = '') {
   console.log(`takedown ${id}: R2 对象已删，清单里删了 ${removed} 条。重新构建并发布官网后，格子才会从页面消失。`)
 }
 
-function add(slug, workUrl, start, end, crop) {
+function add(args) {
+  const at = args.indexOf('--curation')
+  const curation = at >= 0 ? JSON.parse(args[at + 1] ?? 'null') : undefined
+  const [slug, workUrl, start, end, crop] = at >= 0 ? args.filter((_, i) => i !== at && i !== at + 1) : args
+  const curationErrors = validateCuration(curation, 'add')
+  if (curationErrors.length) throw new Error(`选片审核不通过，拒绝登记：\n${curationErrors.join('\n')}`)
   const doc = readManifest(slug)
   const id = clipIdFor(workUrl, Number(start))
   if (readTakedowns().some((t) => t.id === id)) throw new Error(`已下架过，不许再登记：${id}`)
   if (doc.clips.some((c) => c.id === id)) throw new Error(`已登记：${id}`)
   const [x, y, w, h] = crop ? crop.split(',').map(Number) : []
-  doc.clips.push({ id, workUrl, start: Number(start), end: Number(end), ...(crop ? { crop: { x, y, w, h } } : {}) })
+  doc.clips.push({ id, workUrl, start: Number(start), end: Number(end), ...(crop ? { crop: { x, y, w, h } } : {}), curation })
   writeManifest(doc)
   console.log(`added ${id}`)
 }
 
 const [cmd, ...rest] = process.argv.slice(2)
-if (cmd === 'add') add(...rest)
+if (cmd === 'add') add(rest)
 else if (cmd === 'build') await build(rest, workdirOf())
 else if (cmd === 'upload') upload(rest, workdirOf())
 else if (cmd === 'takedown') takedown(rest[0], rest.slice(1).join(' '))

@@ -2,26 +2,6 @@
   "slug": "gpt-image-2-5-flare",
   "clips": [
     {
-      "id": "bili-bv1yxya6nexv-13",
-      "workUrl": "https://www.bilibili.com/video/BV1yxYa6nEXV",
-      "start": 13,
-      "end": 21,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 852,
-        "h": 478
-      },
-      "width": 852,
-      "height": 478,
-      "bytes": 1659451,
-      "sha256": "7f375cd991758482813dc263691361e4ec13742e6cf2f3f6c2e89f72ae11b303",
-      "posterSha256": "7fbd03f82b28bed2118a614aab2cb53d6d995d1779ae9d328579c99dbe9aca75",
-      "previewBytes": 169929,
-      "previewSha256": "13304a0ada100045b55e5e624100c24e078fd5cd1852f42ce9254a3d15af9b53",
-      "durationSec": 8
-    },
-    {
       "id": "bili-bv1yxya6nexv-39",
       "workUrl": "https://www.bilibili.com/video/BV1yxYa6nEXV",
       "start": 39,
@@ -39,27 +19,17 @@
       "posterSha256": "c2abd7509e0127aecdab995f4cde2acf71eaf35ab94b59802a4896bc3065604e",
       "previewBytes": 176894,
       "previewSha256": "5a085eeb41ea88b47ebc30a4e2424cbaadf3f7f212d502f5757e8c6d07b40224",
-      "durationSec": 8
-    },
-    {
-      "id": "yt-a7mswdxj86k-26",
-      "workUrl": "https://www.youtube.com/watch?v=A7MSwdXj86k",
-      "start": 26.5,
-      "end": 34.5,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 1280,
-        "h": 720
-      },
-      "width": 1280,
-      "height": 720,
-      "bytes": 631434,
-      "sha256": "60b200c5ddba6bb8ed02fa18e438263b2a53094ac4309fb7cf9004ff8df05f38",
-      "posterSha256": "e3b3ceff86db6f5e46f0a6e36b8f87f08fa1030992f3600123efaa6f6a1d3d01",
-      "previewBytes": 131565,
-      "previewSha256": "0cca1c5d03639dd256cbaf28c04526e4dd9567792628f3365ed010cf4d63ae4c",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     }
   ]
 }

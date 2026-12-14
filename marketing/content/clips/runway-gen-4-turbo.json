@@ -19,7 +19,17 @@
       "posterSha256": "e79ee4ca6cb2dbad7a99283bc6d62b373df5f908fb750f9bdd9034cafa3c5829",
       "previewBytes": 187931,
       "previewSha256": "7b655914062514d548170edbeea3a945a27509c64bc3e10cc4887faf69d50fdd",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     },
     {
       "id": "yt-yjhq1n1azaw-8",
@@ -39,7 +49,17 @@
       "posterSha256": "760f161392f50aea61a9fd9e01496cb3b5fdbed7dd8f21cd08db1f2128da5085",
       "previewBytes": 249057,
       "previewSha256": "afc69c0d6dba7f072c38cb57c9af3bdaa033afd58097edff85ee51f350a9c386",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     },
     {
       "id": "yt-yjhq1n1azaw-16",
@@ -59,7 +79,17 @@
       "posterSha256": "95f7a2bf713ab41b1f3ffe1aa054c3cfc815d900ab748d50b87718af91c28893",
       "previewBytes": 202185,
       "previewSha256": "a4f193e2d76507debb1aa75748351d2d1565e9a557ccc1793467d3a4c2c28c45",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     },
     {
       "id": "yt-2zzpmh40feq-141",
@@ -79,7 +109,17 @@
       "posterSha256": "f807ea97f2d72b70aea492f5a5e221df36c95024a2e6c70335b2a5b22a4be1b0",
       "previewBytes": 182900,
       "previewSha256": "f3a3b9aa661d47529fae63e00cc39432b69813c1ce372840b1e9de496ea92b8d",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     }
   ]
 }

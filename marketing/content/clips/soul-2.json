@@ -1,45 +1,4 @@
 {
   "slug": "soul-2",
-  "clips": [
-    {
-      "id": "yt-_4k7bdc1i3c-136",
-      "workUrl": "https://www.youtube.com/watch?v=_4K7bDc1i3c",
-      "start": 136,
-      "end": 144,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 1280,
-        "h": 720
-      },
-      "width": 1280,
-      "height": 720,
-      "bytes": 1004174,
-      "sha256": "008ad9c817419809a64b00b37dc67667f4f2a5b183bfcf041d1ed45da2f7d2d5",
-      "posterSha256": "0ffb4096424222f9a043bf297586ea1593a7146b41e045f0d4d48712a9076159",
-      "previewBytes": 197482,
-      "previewSha256": "8dc8691b2fd076a121d8a31d81cead86cc7b7a9a58f7836682f1c58ff14eec94",
-      "durationSec": 8
-    },
-    {
-      "id": "yt-_4k7bdc1i3c-555",
-      "workUrl": "https://www.youtube.com/watch?v=_4K7bDc1i3c",
-      "start": 555,
-      "end": 563,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 1280,
-        "h": 720
-      },
-      "width": 1280,
-      "height": 720,
-      "bytes": 509027,
-      "sha256": "1b3c8fad38893e06d4c767aa231a33207d46868b6b1d592e8b338d560364770f",
-      "posterSha256": "0ce30e67700ca8264a36299699f096e1268e4ad6bd32d417cf827806e63516e1",
-      "previewBytes": 178475,
-      "previewSha256": "34d65c2c21f7e797b5b86810fa1788643bf26632602d6106a07e1249e0b52738",
-      "durationSec": 8
-    }
-  ]
+  "clips": []
 }

@@ -1,45 +1,4 @@
 {
   "slug": "flux-2-klein",
-  "clips": [
-    {
-      "id": "bili-bv1bf6pbgery-158",
-      "workUrl": "https://www.bilibili.com/video/BV1BF6PBgERy",
-      "start": 158,
-      "end": 166,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 852,
-        "h": 478
-      },
-      "width": 852,
-      "height": 478,
-      "bytes": 704567,
-      "sha256": "0f78016b6d199a043f2e274aa7b7badb6682a2b0c5a2a658bc01d906d6410a0e",
-      "posterSha256": "1618bad523fcaee5ab6c24522ce671e9a5ca77affe9e8556f7e92846e65d0aee",
-      "previewBytes": 197761,
-      "previewSha256": "8f6ae8d0c8d60c94f7d0525a2054990c6e6705045e0916f8c62c26a32258abfd",
-      "durationSec": 8
-    },
-    {
-      "id": "bili-bv1bf6pbgery-401",
-      "workUrl": "https://www.bilibili.com/video/BV1BF6PBgERy",
-      "start": 401,
-      "end": 409,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 852,
-        "h": 478
-      },
-      "width": 852,
-      "height": 478,
-      "bytes": 369823,
-      "sha256": "0b929638dd9cd953309afe51ba9e9cae3138377d0ca58fb5e1918a2e74d575cf",
-      "posterSha256": "c27ec100fb37d63e2a1cd24b6be77b02e12271099b86d51cb5f44282087b3aee",
-      "previewBytes": 158922,
-      "previewSha256": "94c9be8ffa65ffd10f7c168430aa0dee9412fa10667ca40fb893a90e6cdc2ecc",
-      "durationSec": 8
-    }
-  ]
+  "clips": []
 }

@@ -2,26 +2,6 @@
   "slug": "hailuo-2-3",
   "clips": [
     {
-      "id": "bili-bv1lkybbpexj-20",
-      "workUrl": "https://www.bilibili.com/video/BV1LkybBpEXJ",
-      "start": 20.5,
-      "end": 28.5,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 852,
-        "h": 478
-      },
-      "width": 852,
-      "height": 478,
-      "bytes": 604870,
-      "sha256": "67ca85ae85aac8f567ac1cfb2f12c08f0ee1a1d93cfc8342dbb9e813ca0d1585",
-      "posterSha256": "fc5b17a3ce5709ae44d45e78dfe3ee38abb216575722374bba80021aab73145e",
-      "previewBytes": 97518,
-      "previewSha256": "5b188da9d8ed1a44377ddb409759abefd13d095f79e21fc0f4bb94f6440f9a93",
-      "durationSec": 8
-    },
-    {
       "id": "bili-bv1lkybbpexj-93",
       "workUrl": "https://www.bilibili.com/video/BV1LkybBpEXJ",
       "start": 93.5,
@@ -39,27 +19,17 @@
       "posterSha256": "4a6b4a7660d54281356135d43c05bc0f825bc71eb459b251afac8c5ec2a3a6a0",
       "previewBytes": 220709,
       "previewSha256": "a242092bad6ce58e2273bca7e055867364500f8122c0220f8c8d7c53279ef07d",
-      "durationSec": 8
-    },
-    {
-      "id": "yt-bfolxa_8axk-220",
-      "workUrl": "https://www.youtube.com/watch?v=bfOLxA_8axk",
-      "start": 220.5,
-      "end": 228.5,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 1280,
-        "h": 720
-      },
-      "width": 1280,
-      "height": 720,
-      "bytes": 696294,
-      "sha256": "81f06b7294b151d9341a560c7bca400a6958862fcbf3e8ca2f016b308988e537",
-      "posterSha256": "b787cf4a964f951c3d62afafda76df9d7411758bbd5bfde38d8f5feb63aa1205",
-      "previewBytes": 219305,
-      "previewSha256": "c95de019b53f2a842a3034f69f86c12409ecb2f9a1f3c4320bce842e7bee6112",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     }
   ]
 }

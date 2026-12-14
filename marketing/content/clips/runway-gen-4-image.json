@@ -19,7 +19,17 @@
       "posterSha256": "8543a597be223711b853d71529be7112e8a63a28bdaf6fae9876d011d1a0a3b2",
       "previewBytes": 211054,
       "previewSha256": "0e22a56a2b0c12005239d75832bdc68df9499658dc7d375ad6884dc7644c14f0",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     },
     {
       "id": "yt-v_dsz38kn8o-56",
@@ -39,7 +49,17 @@
       "posterSha256": "f01d8d17418b224f8aaabd37c427738c600680f91f78cdcebb94ae8fc6fb5e8f",
       "previewBytes": 230779,
       "previewSha256": "c1715c7447573c9967e188085c96ac2e8a1d02f1ccd1cf3be44abf734674e50e",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     },
     {
       "id": "yt-ernsx-woups-29",
@@ -59,27 +79,17 @@
       "posterSha256": "30e9bb1a2dd1a51ae42f2503f9c79f6a6672bdfc8abc04a62e7642813898f61a",
       "previewBytes": 209409,
       "previewSha256": "1cd865059179d8e1f49c60cfa0220eda894c13f4b036accf34c303973c0fc3e9",
-      "durationSec": 8
-    },
-    {
-      "id": "yt-bak-zaorota-23",
-      "workUrl": "https://www.youtube.com/watch?v=bAk-ZAoRoTA",
-      "start": 23,
-      "end": 31,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 640,
-        "h": 360
-      },
-      "width": 640,
-      "height": 360,
-      "bytes": 235968,
-      "sha256": "ac93eb9548736288f25c75e91599c7e69ef53b648cd3238da05fc64ccd382b96",
-      "posterSha256": "1f01b40941b43d57d06e8028ebad32c2475025d4520442f8b56888cbd294ace0",
-      "previewBytes": 162997,
-      "previewSha256": "c45d43f524c97f3ad2b6dd8e067405761516109ae18b157156fd1f632de27df2",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     }
   ]
 }

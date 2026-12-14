@@ -19,7 +19,17 @@
       "posterSha256": "2b681c418f5a96b02905a4a9aeae22e286ff821656e0539ee32e828c2c50fe31",
       "previewBytes": 289797,
       "previewSha256": "03b44976331a834501e1118cd0902e75b68790bf5560bad8604fb9b9de7fc349",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     },
     {
       "id": "yt-aebozler4ne-14",
@@ -39,7 +49,17 @@
       "posterSha256": "049e278b9b1e35ee335cde7f402292af27a921b3dcdd1bf64288c5db8095a7fa",
       "previewBytes": 191807,
       "previewSha256": "a61cae8870afedda8ac7e8382ee5ee75311ff3d630dd78f77f966382d38db0d8",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     },
     {
       "id": "bili-bv1sfuybhec6-89",
@@ -59,7 +79,17 @@
       "posterSha256": "3aaebe6a27ee0384148360290a9f58b914f807f3293c0510e1757e598324c3b4",
       "previewBytes": 250767,
       "previewSha256": "4e33c34a3a6c1e6d838badf2577ca37faff6f9d2f7422e6dce484ab88389541a",
-      "durationSec": 8
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
     }
   ]
 }
