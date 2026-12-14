@@ -129,16 +129,6 @@
     {
       "kind": "read",
       "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
-      "symbol": "hasSeenDockDragHint"
-    },
-    {
-      "kind": "read",
-      "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
-      "symbol": "markDockDragHintSeen"
-    },
-    {
-      "kind": "read",
-      "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
       "symbol": "AgentPanelHeaderSlot"
     },
     {
@@ -248,11 +238,6 @@
     },
     {
       "kind": "read",
-      "path": "src/workbench/AssistantPane.tsx",
-      "symbol": "AssistantPane"
-    },
-    {
-      "kind": "read",
       "path": "src/workbench/creation/CreationWorkspace.tsx",
       "symbol": "AssistantPane"
     },
@@ -275,12 +260,32 @@
       "kind": "read",
       "path": "src/workbench/WorkbenchShell.tsx",
       "symbol": "ShellAgentHost"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "symbol": "hasSeenDockDragHint"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "symbol": "markDockDragHintSeen"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "startDockedHeaderDragAttempt"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/AssistantPane.tsx",
+      "symbol": "AssistantPane"
     }
   ],
   "door_reduction": {
     "before": 45,
-    "after": 48,
-    "why_not": "48 扇门由 scripts/door-map.mjs 全仓扫描五个改动生产文件的全部导出符号（含 ProjectAgentResidentShell.tsx、设计实验室、四个工作区对 AssistantPane 的消费及外壳与面板协议）得出，均为正交读取/消费边界（仅新增 DOCK_HEADER_DRAG_HINT_SEEN_KEY 一处持久键），无重复实现可合并。"
+    "after": 49,
+    "why_not": "49 扇门由 scripts/door-map.mjs 全仓扫描五个改动生产文件的全部导出符号（含 ProjectAgentResidentShell.tsx、设计实验室、四个工作区对 AssistantPane 的消费、AssistantPane 自身定义边界及外壳与面板协议）得出，均为正交读取/消费边界（仅新增 DOCK_HEADER_DRAG_HINT_SEEN_KEY 一处持久键），无重复实现可合并。"
   },
   "generality_proof": "经 scripts/door-map.mjs 扫描 src 与 electron 全仓：所有停靠式右侧面板均挂载同一个 AssistantPane 组件，所有 Agent 三形态与头部插槽均由 ShellAgentHost 经 AgentPanelHeaderSlotContext 唯一分发至 AgentPanelV4Panel，因此左缘悬停高亮与停靠头部一次性拖曳轻提示对创作/分镜/生成/预览全部停靠场景统一生效。",
   "shared_boundaries": [
@@ -373,5 +378,9 @@
   "migration": "纯界面交互与机器本地提示已读标志（DOCK_HEADER_DRAG_HINT_SEEN_KEY）懒写入，不修改项目存档或既有布局配置，老用户升级后零迁移成本且首次尝试拖动停靠头部时可见提示一次。",
   "residual_risks": [
     "待合并后通过 CI 与独立验收复核全量走查及跨平台渲染效果；已在本机完成单测、DOM 集成测试、类型检查、设计与国际化门岗及真实 Electron 窗口中英文实拍核验。"
-  ]
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "停靠右缘悬停高亮与头部首次拖动轻提示仅涉组件交互反馈及本地单次已读标志，不涉及 Agent 上下文拼装或过期读取。"
+  }
 }
