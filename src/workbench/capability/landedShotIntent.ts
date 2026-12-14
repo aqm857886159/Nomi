@@ -21,12 +21,22 @@ import { readReferenceList, removeFromReferenceList, withReferenceList } from '.
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
 import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
 import { stableHash } from '../adoption/adoptionProposalKey'
+import { resolveMentionReference } from '../generationCanvas/model/canvasReferenceConnection'
+import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
 
 /** 一镜从起草写进节点的那一份意图：候选（模型身份 / 方式 / 变体 / 参数 / 参考）+ 提示词 + 标题。 */
 type LandedShotIntent = Readonly<{ candidate?: LandedShotCandidate; prompt?: string; title?: string }>
 
 /** 节点上记着的指纹：字段 → 摘要；参考另存地址（删一张要知道是哪张）。 */
-type IntentStamp = Readonly<{ fields: Readonly<Record<string, string>>; references: readonly string[] }>
+type IntentStamp = Readonly<{
+  fields: Readonly<Record<string, string>>
+  references: readonly string[]
+  /**
+   * 上一次**连上**的锚（锚的 shotId，已排序）。落地比对它与这一次的锚 id：新增的连、去掉的断、没变的不碰；
+   * 创作者手动删掉的边不会因为「锚还在」被补回来。缺这一项 = 这一版之前落的节点（读时归一：不连不断，见 `anchorEdgeDiff`）。
+   */
+  anchors?: readonly string[]
+}>
 
 const MODEL_IDENTITY_META_KEYS = ['modelKey', 'modelLabel', 'archetype', 'modelVendor', 'vendor'] as const
 
@@ -52,9 +62,12 @@ function intentStampOf(intent: LandedShotIntent): IntentStamp {
   return { fields, references: (candidate?.references ?? []).map(referenceKey) }
 }
 
-/** 写进节点 meta 的那一格（字符串：meta 会随请求过 IPC，不放嵌套对象）。 */
-export function intentStampMeta(intent: LandedShotIntent): Record<string, string> {
-  return { [CANDIDATE_META_KEYS.candidateIntent]: JSON.stringify(intentStampOf(intent)) }
+/**
+ * 写进节点 meta 的那一格（字符串：meta 会随请求过 IPC，不放嵌套对象）。
+ * `anchors`：视频镜首次落地写 `[]`（新节点，什么都还没连）；改稿重写指纹时由 `applyAgentRevision` 沿用旧值。
+ */
+export function intentStampMeta(intent: LandedShotIntent, anchors?: readonly string[]): Record<string, string> {
+  return { [CANDIDATE_META_KEYS.candidateIntent]: JSON.stringify({ ...intentStampOf(intent), ...(anchors ? { anchors } : {}) }) }
 }
 
 /** 节点上记着的指纹；没有（这一版之前落的节点）→ null。 */
@@ -67,7 +80,9 @@ function readIntentStamp(meta: Record<string, unknown> | undefined): IntentStamp
       ? Object.fromEntries(Object.entries(parsed.fields as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
       : {}
     const references = Array.isArray(parsed.references) ? parsed.references.filter((item): item is string => typeof item === 'string') : []
-    return { fields, references }
+    const rawAnchors = (parsed as { anchors?: unknown }).anchors
+    const anchors = Array.isArray(rawAnchors) ? rawAnchors.filter((item): item is string => typeof item === 'string') : undefined
+    return { fields, references, ...(anchors ? { anchors } : {}) }
   } catch {
     return null
   }
@@ -191,7 +206,7 @@ export function applyAgentRevision(
   inTxn(() => useGenerationCanvasStore.getState().updateNode(nodeId, {
     ...(changed.has('prompt') && typeof intent.prompt === 'string' ? { prompt: intent.prompt } : {}),
     ...(changed.has('title') && title ? { title } : {}),
-    meta: { ...meta, ...stamp, ...intentStampMeta(intent) },
+    meta: { ...meta, ...stamp, ...intentStampMeta(intent, previous?.anchors) },
   }))
   if (!changed.has('references')) return
   const before = new Set(previous?.references ?? [])
@@ -199,4 +214,91 @@ export function applyAgentRevision(
   removeLandedReferences(nodeId, [...before].filter((key) => !after.has(key)), inTxn)
   const added = (intent.candidate?.references ?? []).filter((reference) => !before.has(referenceKey(reference)))
   placeLandedReferences(nodeId, added, inTxn)
+}
+
+/**
+ * 这一镜引用的锚这一次该连 / 该断哪几个（落地比对「上次连上的」与「这一次的」，只动差集）：
+ *  · 新节点（`isNew`）：上次 = 空，这一次的全连；
+ *  · 老节点读到指纹里的 `anchors`：新增的连、去掉的断、没变的**一个不碰**（创作者删掉的边不补回）；
+ *  · 老节点没有这一项（这一版之前落的）：不连不断——老项目逐字节不变。
+ */
+export function anchorEdgeDiff(
+  meta: Record<string, unknown> | undefined,
+  desired: readonly string[],
+  isNew: boolean,
+): { connect: string[]; disconnect: string[] } | null {
+  const previous = isNew ? [] : readIntentStamp(meta)?.anchors
+  if (!previous) return null
+  const before = new Set(previous)
+  const after = new Set(desired)
+  return { connect: [...after].filter((id) => !before.has(id)), disconnect: [...before].filter((id) => !after.has(id)) }
+}
+
+/** 把「这一次连上的锚」记进节点指纹（不动指纹里别的格；没有指纹就建一个只有锚的）。 */
+export function withConnectedAnchors(meta: Record<string, unknown> | undefined, anchors: readonly string[]): Record<string, string> {
+  const stamp = readIntentStamp(meta) ?? { fields: {}, references: [] }
+  return { [CANDIDATE_META_KEYS.candidateIntent]: JSON.stringify({ ...stamp, anchors: [...anchors].sort() }) }
+}
+
+/** 一次落地真连上 / 真断开的锚边（回执与撤销都读这一份，不另算一遍）。 */
+export type LandedAnchorEdges = { connected: Array<{ source: string; target: string }>; disconnected: Array<{ source: string; target: string }> }
+
+/**
+ * 把「锚 → 视频」的边建到画布上（落地与改稿共用，唯一一处）。
+ * 只调两个现成的主人：`resolveMentionReference`（这条边落哪个槽 / 满了没有）与 `generationCanvasTools.connect_nodes`
+ * （端点在不在、`validateReferenceEdge` 放不放行；store 的 `connectNodes` 对同一对同一方式去重，所以后来
+ * `canvasAutoReference` 给同一对再连一次也只剩一条）。放不下的（槽满、模型不收参考）不硬连，也不记成「连上了」。
+ * 锚的 shotId 要对上一个**本次落地的、真是视觉锚的节点**（文本锚、没落成节点的、认领来的分镜行节点都不连）。
+ */
+export function projectAnchorEdges(input: {
+  nodeId: string
+  anchorIds: readonly string[]
+  /** shotId → 画布节点 id；认领来的文档节点不放进来。 */
+  anchorNodeIdByShot: ReadonlyMap<string, string>
+  isNew: boolean
+  inTxn: InTxn
+}): LandedAnchorEdges {
+  const result: LandedAnchorEdges = { connected: [], disconnected: [] }
+  const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === input.nodeId)
+  if (!node) return result
+  const meta = (node.meta as Record<string, unknown> | undefined) ?? {}
+  const diff = anchorEdgeDiff(meta, input.anchorIds, input.isNew)
+  if (!diff) return result
+  const recorded = new Set(readIntentStamp(meta)?.anchors ?? [])
+  input.inTxn(() => {
+    for (const shotId of diff.disconnect) {
+      const sourceId = input.anchorNodeIdByShot.get(shotId)
+      const store = useGenerationCanvasStore.getState()
+      if (sourceId) {
+        for (const edge of store.edges) {
+          if (edge.source === sourceId && edge.target === input.nodeId) {
+            useGenerationCanvasStore.getState().disconnectEdge(edge.id)
+            result.disconnected.push({ source: sourceId, target: input.nodeId })
+          }
+        }
+      }
+      recorded.delete(shotId)
+    }
+    for (const shotId of diff.connect) {
+      const sourceId = input.anchorNodeIdByShot.get(shotId)
+      const state = useGenerationCanvasStore.getState()
+      const source = sourceId ? state.nodes.find((candidate) => candidate.id === sourceId) : undefined
+      const target = state.nodes.find((candidate) => candidate.id === input.nodeId)
+      if (!sourceId || !source || !target || !isVisualAnchorNode(source)) continue
+      const route = resolveMentionReference(target, state.nodes, state.edges, 'image')
+      if (!route.ok) continue
+      const outcome = generationCanvasTools.connect_nodes([{ source: sourceId, target: input.nodeId, mode: route.edgeMode }])
+      if (outcome.connected > 0) {
+        recorded.add(shotId)
+        result.connected.push({ source: sourceId, target: input.nodeId })
+      }
+    }
+    const latest = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === input.nodeId)
+    if (latest) {
+      useGenerationCanvasStore.getState().updateNode(input.nodeId, {
+        meta: { ...((latest.meta as Record<string, unknown> | undefined) ?? {}), ...withConnectedAnchors(latest.meta as Record<string, unknown> | undefined, [...recorded]) },
+      })
+    }
+  })
+  return result
 }

@@ -351,6 +351,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     duration_not_in_mode: 'user',
     reference_over_capacity: 'user',
     reference_role_not_in_mode: 'user',
+    needs_canvas: 'user',
     parameter_not_allowed: 'user',
   },
   admission: ADMISSION_CLASSES,

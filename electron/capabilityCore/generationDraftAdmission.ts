@@ -11,6 +11,7 @@ import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
 import type { AssertReferencesResolvable, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
 import { normalizeAuthoredCandidate, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import type { ModuleRegistry } from "./moduleRegistry";
+import { resolveAnchorIds, type VisualAnchorKind } from "../shared/visualAnchorKind";
 import { admitShotIdentity, DECLARED_DEFAULT_DEVIATION_NOTE, semanticCandidateFromParams, type AssetReferenceIdentity, type DeclaredDefaultDeviation } from "./semanticGenerationCandidate";
 import type { StoryboardSavedFact } from "./generationDocumentPlan";
 import { refuseArgument } from "./transportFailure";
@@ -19,6 +20,13 @@ import { generationTaskReference } from "../shared/agentCapabilities/taskReferen
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import { referenceDemandForRole, type ReferenceDemand } from "../shared/canvas/edgeAdmission";
+
+/** 视觉锚才有 `anchorKind`：会落成参考卡的角色 / 场景 / 道具。文本锚（carrier:'text'）和 style 不写，也就不会被连边。 */
+function anchorKindOfDraft(shot: Pick<GenerationOperationDraftShot, "role" | "storyboard">): VisualAnchorKind | undefined {
+  if (shot.role !== "anchor" || shot.storyboard?.carrier === "text") return undefined;
+  const kind = shot.storyboard?.kind;
+  return kind === "character" || kind === "scene" || kind === "prop" ? kind : undefined;
+}
 
 /** 同计划里 `storyboard.anchorIds` 引用的非文本锚点折算成参考输入需求（供显式 `modeId` 准入与改稿共用）。 */
 export function anchorReferenceDemandsForShot(
@@ -86,10 +94,20 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
   ): Promise<GenerationOperationDraftShot[] | undefined> => {
     const draftShots = await deps.resolveCreateShots(projectId, params, registry, noteResolvedModelName);
     if (!draftShots) return undefined;
-    const allShots = existingShots.length ? [...existingShots, ...draftShots] : draftShots;
+    // 锚种类 / 锚 id 在这里读一次、写进信封（锚先于镜：同一次起草的锚也认得到）。
+    const kinded = draftShots.map((shot) => {
+      const anchorKind = anchorKindOfDraft(shot);
+      return anchorKind ? { ...shot, anchorKind } as GenerationOperationDraftShot : shot;
+    });
+    const allShots = existingShots.length ? [...existingShots, ...kinded] : kinded;
+    const linked = kinded.map((shot) => {
+      if (shot.role === "anchor") return shot;
+      const anchorIds = resolveAnchorIds(shot.storyboard?.anchorIds, shot.shotId, allShots);
+      return anchorIds.length > 0 ? { ...shot, anchorIds } as GenerationOperationDraftShot : shot;
+    });
     const normalizedShots: GenerationOperationDraftShot[] = [];
     const failures: Array<{ index: number; shotId: string; error: unknown }> = [];
-    for (const [index, shot] of draftShots.entries()) {
+    for (const [index, shot] of linked.entries()) {
       try {
         const candidate = normalizeAuthoredCandidate(shot.candidate, registry, deps.videoModelCandidates, undefined, {
           extraReferenceDemands: anchorReferenceDemandsForShot(shot, allShots),

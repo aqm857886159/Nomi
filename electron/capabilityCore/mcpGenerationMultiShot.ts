@@ -1,4 +1,4 @@
-import { refuseArgument } from "./transportFailure";
+import { refuseArgument, refuseGeneration } from "./transportFailure";
 import { nextStoryboardSubjectIds, StoryboardSubjectIdentityError } from '../shared/storyboard/storyboardSubjectIdentity';
 import { storyboardAuthorFieldsSchema, type StoryboardAuthorFields } from '../shared/agentCapabilities/generationPlanSchemas';
 import { currentOfferFrom, resolveNamedGenerationShots, resolveUndecidedGenerationShotScope, type OfferOutcomeFacts } from '../shared/agentCapabilities/generationShotScope';
@@ -44,26 +44,13 @@ import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle"
  * P4 S6.5 生产入口: a draft shot the multi-shot `create` entrance persists (candidate/role/included;
  * NO sub-contract — that is compiled at seal). This is what `plan`/`scriptText` create produces per shot.
  */
-export type GenerationOperationDraftShot = Readonly<{
-  shotId: string;
-  role?: "anchor" | "shot";
-  included?: boolean;
-  /**
-   * 模型拟的短标题。放在**信封**上而不是候选里：候选是「发给供应商的那一份」，标题一个字都不进
-   * provider 请求；它是给人看的，随镜头走、改模型不丢。
-   */
-  title?: string;
+export type GenerationOperationDraftShot = Readonly<GenerationShotEnvelope & {
   candidate: PlanCandidate;
   storyboard?: StoryboardAuthorFields;
 }>;
 
 /** A sealed shot within the multi-shot bundle (candidate + its compiled sub-contract). */
-export type SealedMultiShotEntry = Readonly<{
-  shotId: string;
-  role?: "anchor" | "shot";
-  included?: boolean;
-  /** 模型拟的短标题（给人看，不进 provider 请求）。见 GenerationOperationDraftShot.title。 */
-  title?: string;
+export type SealedMultiShotEntry = Readonly<GenerationShotEnvelope & {
   candidate: PlanCandidate;
   contract?: ExecutionContractV1;
 }>;
@@ -481,6 +468,11 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
   const sealMultiShotFor = (operation: OperationWithShots, projectId: string, scope: readonly string[]): GenerationSealMultiShot | undefined => {
     if (!operation.shots || operation.shots.length === 0) return undefined;
     const inScope = new Set(scope);
+    // 外部宿主的调度器在第一下就把视频合同封死（那时锚的图还没出），也不读画布上的边：带着锚依赖的视频发出去不会带锚，
+    // 锚的钱白花（探针实测）。所以这一类镜只能在 Nomi 画布上生成——画布按边分波、等定妆再封。拒在封印口，封不出去就没有钱。
+    if (operation.shots.some((shot) => inScope.has(shot.shotId) && shot.included !== false && shot.role !== "anchor" && (shot.anchorIds?.length ?? 0) > 0)) {
+      refuseGeneration({ code: "needs_canvas" });
+    }
     const sealedShots: SealedMultiShotEntry[] = operation.shots.map((shot) => {
       const included = shot.included !== false;
       if (!included) return { ...generationShotEnvelopeOf(shot), included: false, candidate: shot.candidate };

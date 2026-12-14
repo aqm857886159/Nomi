@@ -21,6 +21,7 @@ const SAMPLES: Readonly<Record<GenerationProblemInput["code"], GenerationProblem
   duration_not_in_mode: { code: "duration_not_in_mode", field: "durationSec", model: "volcengine/doubao-seedance-2-0-260128", value: 3, min: 4, max: 15 },
   reference_over_capacity: { code: "reference_over_capacity", field: "references", model: "apimart/gpt-image-2", value: 16, max: 15 },
   reference_role_not_in_mode: { code: "reference_role_not_in_mode", field: "references.0.role", model: "apimart/doubao-seedance-2.0", value: "last_frame", allowed: ["first_frame"] },
+  needs_canvas: { code: "needs_canvas" },
   parameter_not_allowed: { code: "parameter_not_allowed", field: "parameters.size", allowed: ["1K", "2K"], detail: "size must be one of: 1K, 2K." },
 };
 

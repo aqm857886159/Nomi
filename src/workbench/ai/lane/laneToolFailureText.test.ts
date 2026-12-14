@@ -104,6 +104,7 @@ describe.each(tracks)('起草被拒说原因，不说笼统那句（$name）', (
       duration_not_in_mode: rejected({ code: 'duration_not_in_mode', field: 'durationSec', min: 4, max: 15, next: 'use_allowed_value' }),
       reference_over_capacity: rejected({ code: 'reference_over_capacity', field: 'references', max: 4, next: 'reduce_references' }),
       reference_role_not_in_mode: rejected({ code: 'reference_role_not_in_mode', allowed: ['first_frame'], next: 'use_allowed_value' }),
+      needs_canvas: rejected({ code: 'needs_canvas', next: 'generate_on_canvas' }),
       parameter_not_allowed: rejected({ code: 'parameter_not_allowed', field: 'size', next: 'fix_field' }),
     }
     expect(Object.keys(samples).sort()).toEqual([...GENERATION_PROBLEM_CODE_LIST].sort())
@@ -118,7 +119,7 @@ describe.each(tracks)('起草被拒说原因，不说笼统那句（$name）', (
       expect(summary, code).not.toContain('{{')
       sentences.add(summary)
     }
-    expect(sentences.size, '七个码七句不同的话').toBe(GENERATION_PROBLEM_CODE_LIST.length - 1)
+    expect(sentences.size, '其余每个码一句不同的话').toBe(GENERATION_PROBLEM_CODE_LIST.length - 1)
   })
 
   it('反例 1：点名的模型不在目录里 → 「没有这个模型」；不说默认模型，也不把模型 id 摆给用户', () => {

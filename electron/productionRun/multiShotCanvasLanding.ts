@@ -43,6 +43,10 @@ export type MaterializeShotWire = {
   shotId: string;
   role?: "anchor" | "shot";
   kind?: "image" | "video";
+  /** 视觉锚的种类（只有角色 / 场景 / 道具参考卡才有）：渲染层据它选节点 kind，道具再写 `meta.anchorKind`。 */
+  anchorKind?: "character" | "scene" | "prop";
+  /** 视频镜引用的视觉锚的 shotId（起草 / 改稿准入已解析）：渲染层据它把「锚 → 视频」的边建出来。 */
+  anchorIds?: string[];
   title?: string;
   prompt?: string;
   candidate?: MaterializeShotCandidateWire;
@@ -319,6 +323,8 @@ export function buildMaterializeShotsPayload(
       shotId: shot.shotId,
       ...(shot.role ? { role: shot.role } : {}),
       kind: shotKind(shot),
+      ...(shot.role === "anchor" && shot.anchorKind ? { anchorKind: shot.anchorKind } : {}),
+      ...(shot.role !== "anchor" && shot.anchorIds?.length ? { anchorIds: [...shot.anchorIds] } : {}),
       // 空标题**不发**：发空串会盖掉渲染层的 i18n 兜底，和发硬编码中文是同一个 bug。
       ...(shotLabel(shot) ? { title: shotLabel(shot) } : {}),
       prompt: shot.candidate?.prompt ?? "",
@@ -345,6 +351,8 @@ export function buildMaterializeShotsPayload(
 
 export type CanvasLandingDeps = {
   requestRenderer: (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>;
+  /** 渲染层报回的、此刻画布上真有的「锚 → 视频」边（节点 id 对）：草稿回执读它（见 draftCanvasLanding）。 */
+  anchorEdgesReported?: (edges: ReadonlyArray<{ source: string; target: string }>) => void;
   /** 执行一条 Run 命令（bind-shot-nodes 写回 nodeId）。 */
   bindShotNodes: (projectId: string, runId: string, expectedRevision: number, bindings: Array<{ shotId: string; nodeId: string }>) => Promise<void>;
   projectRoot: string | null;
@@ -390,7 +398,13 @@ export async function landCanvasForRunOrThrow(run: ProductionRun, deps: CanvasLa
   });
   if (!payload) return false;
   if (deps.isCurrent && !deps.isCurrent()) return false;
-  const rendered = (await deps.requestRenderer("production.materialize-shots", payload, 60_000)) as { bindings?: unknown } | null;
+  const rendered = (await deps.requestRenderer("production.materialize-shots", payload, 60_000)) as { bindings?: unknown; anchorEdges?: unknown } | null;
+  if (deps.anchorEdgesReported && Array.isArray(rendered?.anchorEdges)) {
+    deps.anchorEdgesReported(rendered!.anchorEdges.flatMap((raw) => {
+      const edge = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+      return typeof edge.source === "string" && typeof edge.target === "string" ? [{ source: edge.source, target: edge.target }] : [];
+    }));
+  }
   const rawBindings = Array.isArray(rendered?.bindings) ? rendered!.bindings : [];
   const bindings = rawBindings
     .map((raw) => (raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}))

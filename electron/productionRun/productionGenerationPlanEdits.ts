@@ -15,6 +15,7 @@ import type {
   ProductionRun,
   RunCommand,
 } from "./productionRunTypes";
+import { withShotAnchorIds } from "../shared/generationShotEnvelope";
 import { spendAuthorizationGates, waitingAuthorizationGates } from "../shared/productionSpendAuthority";
 
 /** Update one shot inside a plan by id; throws if the plan has no such shot. */
@@ -104,7 +105,9 @@ export function applyGenerationCandidatePatch(
   const shotId = rawShotId || undefined;
   if (shotId) {
     const hasIncluded = typeof command.payload.included === "boolean";
-    const shots = replaceShot(plan, shotId, (shot) => ({
+    const envelope = command.payload.envelope && typeof command.payload.envelope === "object" ? command.payload.envelope as { anchorIds?: unknown } : undefined;
+    const anchorEnvelope = envelope && Array.isArray(envelope.anchorIds) ? { anchorIds: envelope.anchorIds.filter((id): id is string => typeof id === "string") } : undefined;
+    const shots = replaceShot(plan, shotId, (shot) => withShotAnchorIds({
       ...shot,
       candidate: {
         ...shot.candidate,
@@ -115,7 +118,7 @@ export function applyGenerationCandidatePatch(
       },
       ...(hasIncluded ? { included: command.payload.included as boolean } : {}),
       updatedAt: now,
-    }));
+    }, anchorEnvelope));
     return { ...plan, shots, updatedAt: now };
   }
   const candidate = {

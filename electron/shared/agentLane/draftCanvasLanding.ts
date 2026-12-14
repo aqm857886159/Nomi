@@ -21,7 +21,13 @@ export const DRAFT_CANVAS_LANDING_KEY = "canvasLanding";
 
 export type DraftCanvasLanding =
   /** 草稿的镜头已有节点在画布上（`nodes` = 已绑定的；`shotCount` = 草稿一共几镜，可能多于已落的）。 */
-  | Readonly<{ state: "placed"; nodes: ReadonlyArray<Readonly<{ shotId: string; nodeId: string }>>; shotCount: number }>
+  | Readonly<{
+    state: "placed";
+    nodes: ReadonlyArray<Readonly<{ shotId: string; nodeId: string }>>;
+    shotCount: number;
+    /** 画布上此刻真有的「锚 → 视频」边（渲染层落地后报回的事实）。回执里「参考件数 / 接没接上」只读它，不读计划里的意图。 */
+    edges?: ReadonlyArray<Readonly<{ anchorNodeId: string; shotNodeId: string }>>;
+  }>
   /**
    * 没落到画布：
    *   · `document_plan` 文稿来源的方案，等用户在方案行上点「放入画布」；
@@ -44,7 +50,13 @@ export function draftCanvasLandingOf(result: unknown): DraftCanvasLanding | unde
     const node = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
     return typeof node.shotId === "string" && typeof node.nodeId === "string" ? [{ shotId: node.shotId, nodeId: node.nodeId }] : [];
   });
-  return { state: "placed", nodes, shotCount: record.shotCount };
+  const edges = Array.isArray(record.edges)
+    ? record.edges.flatMap((entry) => {
+        const edge = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
+        return typeof edge.anchorNodeId === "string" && typeof edge.shotNodeId === "string" ? [{ anchorNodeId: edge.anchorNodeId, shotNodeId: edge.shotNodeId }] : [];
+      })
+    : undefined;
+  return { state: "placed", nodes, shotCount: record.shotCount, ...(edges ? { edges } : {}) };
 }
 
 /** 给模型转述的一句话（英文，对模型说、带下一步）。`undefined` = 宿主没报落地结果，回执就不提画布。 */
@@ -55,7 +67,11 @@ export function describeDraftCanvasLanding(landing: DraftCanvasLanding | undefin
     const partial = landing.nodes.length < landing.shotCount
       ? ` Only ${landing.nodes.length} of the ${landing.shotCount} shots have a node so far; do not claim the rest are on the canvas.`
       : "";
-    return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. Nothing was generated and nothing was spent. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with draft_shots and the nodes follow.${partial}`;
+    const edgeCount = landing.edges?.length ?? 0;
+    const linked = edgeCount > 0
+      ? ` ${edgeCount} anchor-to-video connection${edgeCount === 1 ? " is" : "s are"} on the canvas, so each video shot waits for its anchor cards to be frozen ("Confirm look") before it is sent; do not draw those connections again.`
+      : "";
+    return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. Nothing was generated and nothing was spent. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with draft_shots and the nodes follow.${linked}${partial}`;
   }
   if (landing.reason === "document_plan") {
     return "The draft is saved as a plan on the user's document and is NOT on the canvas: the user places it with \"Place on canvas\" on that plan. Nothing was generated and nothing was spent. Do not say canvas nodes exist for it.";
@@ -155,7 +171,7 @@ function missingSlotText(mode: ArchetypeMode, effective: Record<string, unknown>
   return required.length ? required.join(", ") : "required reference input";
 }
 
-function anchorDemandsForDraftShot(shot: DraftShotLike, allShots: readonly DraftShotLike[]): ReferenceDemand[] {
+function anchorDemandsForDraftShot(shot: DraftShotLike, allShots: readonly DraftShotLike[], onCanvas?: (anchorShotId: string) => boolean): ReferenceDemand[] {
   const anchorIds = shot.storyboard?.anchorIds;
   if (!Array.isArray(anchorIds) || anchorIds.length === 0) return [];
   const anchors = new Map(allShots.filter((item) => item.role === "anchor").map((item) => [item.shotId, item] as const));
@@ -163,6 +179,7 @@ function anchorDemandsForDraftShot(shot: DraftShotLike, allShots: readonly Draft
   for (const id of anchorIds) {
     const anchor = anchors.get(id);
     if (!anchor || anchor.storyboard?.carrier === "text") continue;
+    if (onCanvas && !onCanvas(id)) continue;
     const mode = (anchor.candidate.mode ?? "").toLowerCase();
     const asset = mode.includes("audio") ? "audio" : mode.includes("video") ? "video" : "image";
     demands.push(referenceDemandForRole(undefined, asset));
@@ -198,6 +215,8 @@ export function summarizeDraftedShotsForModel(result: unknown): string | undefin
   const landing = draftCanvasLandingOf(result);
   const adjustments = draftParameterAdjustmentsOf(result);
   const nodeByShot = new Map(landing?.state === "placed" ? landing.nodes.map((node) => [node.shotId, node.nodeId] as const) : []);
+  // 已经落在画布上的草稿：锚算不算参考，看画布上有没有那条边（创作者删了边 = 不再参考）；没落的草稿按计划里的意图数。
+  const connected = landing?.state === "placed" ? new Set((landing.edges ?? []).map((edge) => `${edge.anchorNodeId}\u0000${edge.shotNodeId}`)) : undefined;
   const lines = shots.map((shot, index) => {
     const { candidate } = shot;
     const label = shot.role === "anchor" ? `Anchor ${index + 1}` : `Shot ${index + 1}`;
@@ -206,7 +225,7 @@ export function summarizeDraftedShotsForModel(result: unknown): string | undefin
     const modelHandle = candidate.variantId ? `${handle} (variant=${candidate.variantId})` : handle;
     const stored = candidate.parameters ?? {};
     const refs = candidate.references ?? [];
-    const anchorDemands = anchorDemandsForDraftShot(shot, shots);
+    const anchorDemands = anchorDemandsForDraftShot(shot, shots, connected ? (anchorId) => connected.has(`${nodeByShot.get(anchorId) ?? ""}\u0000${nodeByShot.get(shot.shotId) ?? ""}`) : undefined);
     const demands = [...referenceDemandsForCandidate(refs), ...anchorDemands];
     const archetype = resolveModelArchetype(
       { modelKey: candidate.modelId, vendorKey: candidate.providerId },
