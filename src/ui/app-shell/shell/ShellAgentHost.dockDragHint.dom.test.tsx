@@ -30,12 +30,11 @@ vi.mock('use-stick-to-bottom', () => ({
 import i18n from '../../../i18n'
 import { zhAppShell, enAppShell } from '../../../i18n/locales/appShell'
 import { AgentPanelV4Panel } from '../../../workbench/ai/v4/AgentPanelV4Panel'
-import {
-  DOCK_HEADER_DRAG_HINT_SEEN_KEY,
-  resetDockDragHintFallbackForTest,
-} from './agentPanelHeaderSlot'
+import * as headerSlot from './agentPanelHeaderSlot'
 import { ShellAgentHost } from './ShellAgentHost'
 import { chooseAgentPlacement, useAgentFormStore } from './agentFormStore'
+
+const DOCK_HINT_KEY = (headerSlot as { DOCK_HEADER_DRAG_HINT_SEEN_KEY?: string }).DOCK_HEADER_DRAG_HINT_SEEN_KEY ?? 'nomi:shell-agent-dock-drag-hint-seen:v1'
 
 class StubResizeObserver {
   observe() {}
@@ -116,7 +115,7 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
 
   beforeEach(async () => {
     vi.useFakeTimers()
-    resetDockDragHintFallbackForTest()
+    ;(headerSlot as { resetDockDragHintFallbackForTest?: () => void }).resetDockDragHintFallbackForTest?.()
     window.localStorage.clear()
     await i18n.changeLanguage('zh-CN')
     useAgentFormStore.setState((s) => ({
@@ -158,7 +157,7 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
     const hint = document.querySelector<HTMLElement>('[data-agent-dock-drag-hint="true"]')
     expect(hint).not.toBeNull()
     expect(hint?.textContent).toContain(zhAppShell.agent.dockDragHint)
-    expect(window.localStorage.getItem(DOCK_HEADER_DRAG_HINT_SEEN_KEY)).toBe('1')
+    expect(window.localStorage.getItem(DOCK_HINT_KEY)).toBe('1')
 
     // Dismissing hides the hint, and a second drag attempt must NOT show it again.
     const dismiss = document.querySelector<HTMLButtonElement>('[data-agent-dock-drag-hint-dismiss="true"]')!
@@ -230,7 +229,7 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
     // 3) Storage write failure: setItem throws for hint key -> in-memory fallback still prevents a 2nd trigger across remount.
     const origSetItem = Storage.prototype.setItem
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
-      if (key === DOCK_HEADER_DRAG_HINT_SEEN_KEY) throw new Error('QuotaExceededError')
+      if (key === DOCK_HINT_KEY) throw new Error('QuotaExceededError')
       return origSetItem.call(this, key, value)
     })
     try {
