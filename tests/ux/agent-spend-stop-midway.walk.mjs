@@ -14,6 +14,8 @@
 //
 // 中英各开一个新项目（画布上节点多了以后截图要等空档，两种语言挤在一个项目里英文那一半会被拖慢）。
 // 只有远端供应商是 loopback 夹具（零额度）；SDK、IPC、ProductionRun、渲染层、落盘全是真的。
+import fs from 'node:fs'
+import path from 'node:path'
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
@@ -28,7 +30,40 @@ const IMAGE = 'gpt-image-2@apimart'
 const BATCH_CONCURRENCY = 6
 const A = { progress: 'board:SpendAskSplit/ask.sending', stop: 'board:SpendAskSplit/ask.sending' }
 
-const present = createPresenter('S_STOP')
+const presentCard = createPresenter('S_STOP')
+
+function composerState(win) {
+  return win.locator('[data-v4-block="composer"], [data-v4-control="send"], [data-v4-block="intervention"]')
+    .evaluateAll((elements) => elements.map((element) => ({
+      name: element.getAttribute('data-v4-block') ?? element.getAttribute('data-v4-control'),
+      'data-mode': element.getAttribute('data-mode'),
+      'data-v4-send-intent': element.getAttribute('data-v4-send-intent'),
+      disabled: element.hasAttribute('disabled'),
+      text: element.textContent?.trim().slice(0, 240),
+    }))).catch(() => [])
+}
+
+function diagnosticPresenter(round) {
+  return async (walk, win, options) => {
+    const imagesBefore = walk.fixture.images.length
+    const logPhase = async (phase, extra = {}) => {
+      const state = await composerState(win)
+      console.log('[diag:phase]', JSON.stringify({
+        timestamp: new Date().toISOString(), round, locale: options.locale, phase,
+        imagesBefore, requests: walk.fixture.requests.length, state, ...extra,
+      }))
+    }
+    await logPhase('before present')
+    const result = await presentCard(walk, win, options)
+    await logPhase('after present', {
+      operationId: result.operationId,
+      primaryText: await result.card.locator(CARD_PRIMARY).allTextContents().catch(() => []),
+    })
+    return result
+  }
+}
+
+const presentSingle = diagnosticPresenter('singleStopRound')
 const twelve = (tag) => Array.from({ length: 12 }, (_, index) => ({
   title: `${tag} 第 ${index + 1} 张`, prompt: `${tag} 第 ${index + 1} 张：海边的灯塔，第 ${index + 1} 种天色`, taskKind: 'text_to_image', model: IMAGE,
 }))
@@ -50,6 +85,7 @@ function sendingControls(card) {
 
 /** ① 正在发出 1/12：拍那一画面，然后放开受理、让它跑完。 */
 async function sendingRound(walk, win, projectId, locale) {
+  const present = diagnosticPresenter('sendingRound')
   const imagesBefore = walk.fixture.images.length
   const { card, operationId, turnDone, waitForTurnEnd } = await present(walk, win, { locale, kind: 'image', shots: twelve })
   const cardProbe = await proveProbe(card, `${locale}：12 张的卡`)
@@ -84,6 +120,7 @@ async function sendingRound(walk, win, projectId, locale) {
 
 /** ② 中途「取消」：供应商门口到了 6 笔（已经在交）时点「取消」，排着队的 6 镜收回。 */
 async function stopRound(walk, win, projectId, locale) {
+  const present = diagnosticPresenter('stopRound')
   const imagesBefore = walk.fixture.images.length
   const { card, operationId, turnDone, waitForTurnEnd, receipt } = await present(walk, win, { locale, kind: 'image', shots: twelve })
   const cardProbe = await proveProbe(card, `${locale}：12 张的卡`)
@@ -122,12 +159,23 @@ async function stopRound(walk, win, projectId, locale) {
 
 const walk = await createRuntimeWalk('spend-stop-midway', { generationProvider: 'apimart', trustFixtureOrigin: true })
 let failure
+let diagnosticWindow
 try {
   const { win } = await walk.start({ first: true })
+  diagnosticWindow = win
+  walk.report.navigationEvents = []
+  const logNavigation = (event, frame) => {
+    const entry = { timestamp: new Date().toISOString(), event, isMainFrame: frame === win.mainFrame(), url: frame.url() }
+    walk.report.navigationEvents.push(entry)
+    console.log('[diag:nav]', JSON.stringify(entry))
+  }
+  win.on('framenavigated', (frame) => logNavigation('framenavigated', frame))
+  win.on('load', () => logNavigation('load', win.mainFrame()))
+  await win.context().tracing.start({ screenshots: true, snapshots: true }).catch(() => {})
   const zhProject = await walk.newProject()
   await openCanvas(win)
   const sentZh = await sendingRound(walk, win, zhProject.projectId, 'zh-CN') + await stopRound(walk, win, zhProject.projectId, 'zh-CN')
-    + await singleStopRound(walk, win, zhProject.projectId, 'zh-CN', { present, mode: 'after-host-sees' })
+    + await singleStopRound(walk, win, zhProject.projectId, 'zh-CN', { present: presentSingle, mode: 'after-host-sees' })
 
   // 英文：回项目库、换成英文，在英文的项目库里新开一个项目（像英文用户一样点「New blank project」）。
   await backToLibrary(win, { timeout: stationTimeout({ operations: 4 }) })
@@ -145,7 +193,7 @@ try {
   await expandResidentPanel(win)
   await expect(win.locator(`${CANVAS_PANEL} [data-v4-control="input"]`), 'en：Agent 面板的输入框在').toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
   const sentEn = await sendingRound(walk, win, enProjectId, 'en') + await stopRound(walk, win, enProjectId, 'en')
-    + await singleStopRound(walk, win, enProjectId, 'en', { present, mode: 'after-host-sees' })
+    + await singleStopRound(walk, win, enProjectId, 'en', { present: presentSingle, mode: 'after-host-sees' })
 
   expect(walk.fixture.images.length, '供应商一共收到的 = 两叠正在发出的各十二张 + 中途取消之前已经在交的那几张 + 单段各一张').toBe(sentZh + sentEn)
   walk.report.verified = [
@@ -157,9 +205,21 @@ try {
     'receipt-generating-equals-vendor-received',
     'single-generate-then-cancel-after-host-sees-is-sent',
   ]
+  await win.context().tracing.stop().catch(() => {})
 } catch (error) {
   failure = error
   process.exitCode = 1
+  if (diagnosticWindow) {
+    const win = diagnosticWindow
+    console.log('[diag:failure]', JSON.stringify(await composerState(win)))
+    const tracePath = path.join(process.cwd(), 'artifacts', 'feel', 'agent-spend-stop-midway-failure-trace.zip')
+    try {
+      fs.mkdirSync(path.dirname(tracePath), { recursive: true })
+      await win.context().tracing.stop({ path: tracePath })
+    } catch (traceError) {
+      console.warn('[diag:trace]', traceError.message)
+    }
+  }
 } finally {
   await walk.finish(failure)
 }
