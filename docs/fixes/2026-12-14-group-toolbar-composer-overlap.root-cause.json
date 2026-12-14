@@ -1,0 +1,231 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-group-toolbar-composer-overlap",
+  "problem_type": "Canvas group presentation loses the active editor footprint and the grammatical number of group counts.",
+  "symptom": "A group toolbar covers the prompt when a creator selects the only visible member near the top of the canvas. English labels show “1 items” and equivalent plurals for a single shot, result or node.",
+  "direct_cause": "Selecting one remaining member activates both surfaces. The toolbar checked only the frame and stage. For a frame ending at 300 px the old below placement occupied 308–350 px inside a prompt spanning 290–510 px. Five count keys used fixed plural nouns.",
+  "class_root": "The placement tests checked the stage edges in isolation. The label tests echoed translation keys and arguments. Neither checked what a creator sees when the active member count is one.",
+  "affected_population": [
+    "Creators editing a sole visible group member, including groups with stale IDs, at any zoom or timeline height.",
+    "English users reading frame and toolbar labels, download messages and collapsed group counts or accessible names."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+    "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx",
+    "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+    "src/i18n/locales/generationCommon.ts"
+  ],
+  "entry_points": [
+    "Select the only remaining image, video or text member and edit its prompt while moving or zooming the viewport.",
+    "Read an ordinary or storyboard group count, download results or collapse the group."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns selection, canvas geometry, sample rows and both dictionaries. The existing agentPanelV4 resources establish the local i18next count convention.",
+  "invariants": [
+    "Keep the editor anchored and the toolbar mounted. Their screen rectangles have zero intersection, even when the usable stage is too small.",
+    "Keep ordinary above, below and inside placement when the composer is absent. Pan and zoom use cached measurements.",
+    "Use the numeric count for all five messages in both languages. English uses singular for one and plural for zero and two."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+    "tests": [
+      "src/workbench/generationCanvas/components/groupToolbarPlacement.test.ts",
+      "src/workbench/generationCanvas/components/groupFrameLabel.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-13",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "UI geometry collision avoidance in groupToolbarPlacement and i18next pluralization rules; no agent context involved."
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasGroupHeader/canvasGroupHeaderLabKit.tsx",
+      "symbol": "resolveGroupToolbarPlacement"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "enGenerationCommon"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "zhGenerationCommon"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx",
+      "symbol": "resolveGroupToolbarPlacement"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+      "symbol": "groupFrameLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+      "symbol": "resolveGroupToolbarShiftX"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CollapsedGroupCard.tsx",
+      "symbol": "collapsedAria"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CollapsedGroupCard.tsx",
+      "symbol": "nodeStackCount"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/GroupFrameHeader.tsx",
+      "symbol": "groupFrameLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/groupFrameLabel.ts",
+      "symbol": "countItems"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/groupFrameLabel.ts",
+      "symbol": "countShots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+      "symbol": "resolveGroupToolbarPlacement"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+      "symbol": "resolveGroupToolbarShiftX"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+      "symbol": "toolbarDownloadSaved"
+    }
+  ],
+  "door_reduction": {
+    "before": 14,
+    "after": 14,
+    "why_not": "Live and design canvas hosts share placement. The toolbar still needs horizontal clamping. Frame and toolbar labels, download feedback and both collapsed card labels serve separate actions. Both locales supply the same keys."
+  },
+  "generality_proof": "The projection follows the sole visible selected member independently of stored group length. Each placement is tested in screen pixels against the editor computed by composerCanvasPlacement. i18next selects each count form for every existing caller.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+      "symbol": "resolveGroupToolbarPlacement",
+      "responsibility": "Choose a clear screen span using measured toolbar dimensions and the horizontal clamp."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx",
+      "symbol": "LiveGroupToolbarHost",
+      "responsibility": "Project the active editor from selection, visual size, measured content and the live viewport."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+      "symbol": "CanvasGroupToolbar",
+      "responsibility": "Report width and height from the toolbar observer used for horizontal positioning."
+    },
+    {
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "enGenerationCommon",
+      "responsibility": "Supply English singular and plural forms for all five group counts."
+    },
+    {
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "zhGenerationCommon",
+      "responsibility": "Keep Chinese wording and matching count keys."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/model/selectedGroup.ts",
+      "entry_point": "resolveSelectedGroupId",
+      "disposition": "not-affected",
+      "evidence": "Selection still matches all existing members, including one."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/GroupFrameHeader.tsx",
+      "entry_point": "GroupFrameHeader",
+      "disposition": "enforced",
+      "evidence": "The header and toolbar both call groupFrameLabel with the visible count."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/CollapsedGroupCard.tsx",
+      "entry_point": "CollapsedGroupCard",
+      "disposition": "enforced",
+      "evidence": "The stack and accessible label both pass card.memberCount."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+      "entry_point": "useCanvasGroupToolbar",
+      "disposition": "enforced",
+      "evidence": "Download feedback passes the saved result count."
+    },
+    {
+      "path": "src/devlab/designLab/canvasGroupHeader/canvasGroupHeaderLabKit.tsx",
+      "entry_point": "CanvasGroupHeaderStage",
+      "disposition": "not-affected",
+      "evidence": "The header preview uses the same placement function without an active editor."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Each selection, viewport change or prompt resize can reproduce the overlap. Any group or download with a count of one can expose fixed plural wording.",
+    "same_class_scan": [
+      "Searched src, tests and scripts for resolveGroupToolbarPlacement, resolveGroupToolbarShiftX and groupFrameLabel and traced the five canvas.group keys to their consumers.",
+      "Compared BaseGenerationNode, ComposerAnchor and NodeSampleRow with the live group host. Checked the design preview and the collapsed card separately.",
+      "On 2027-01-13 repeat the geometry sweep and real locale assertions. Reopen for any positive intersection, changed empty-obstacle placement or incorrect count."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+    "invariant": "The shared toolbar projection excludes the active prompt and all group count consumers resolve the same plural resources.",
+    "failure_mode": "Intersecting spans cannot win placement. If normal slots fail, obstacle edges supply clear positions. There are no fixed plural base strings to return for one.",
+    "exception_policy": "none",
+    "strategy": "Keep the composer fixed and pass its footprint into the shared placement calculation. Use the existing i18next count resolver across both dictionaries.",
+    "artifacts": [
+      "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+      "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx",
+      "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+      "src/i18n/locales/generationCommon.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/components/groupToolbarPlacement.test.ts",
+    "src/workbench/generationCanvas/components/groupFrameLabel.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/components/groupToolbarPlacement.test.ts",
+    "src/workbench/generationCanvas/components/groupFrameLabel.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
+      "src/i18n/locales/generationCommon.ts"
+    ],
+    "rationale": "Replaced unconditional frame-only placement and removed the five unsuffixed strings from each locale."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Existing viewport, ResizeObserver and i18next APIs already supply the required inputs.",
+    "exit_criteria": []
+  },
+  "migration": "Placement is transient. Existing groups and callers keep the same IDs and numeric count arguments. No stored data changes.",
+  "residual_risks": [
+    "If no clear span fits the stage, the toolbar can extend outside it to keep the prompt clear.",
+    "Deferred mounting, live resize timing and both rendered languages still require desktop verification. The dependency-free worktree cannot run the Vitest suites."
+  ]
+}
