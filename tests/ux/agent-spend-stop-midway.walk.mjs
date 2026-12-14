@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// DIAGNOSTIC(walk-stopmidway)：触碰本文件只为让 spend-walks 档在 CI 上跑；查清根因后还原。
 // 真实用户任务（R13，D2 第③步，SpendCardQ1 板 ③ / card.progress.stop）：付费卡「全部生成（12）」跑到一半，我点「取消」停下剩下的。
 //
 // D2 之后「全部生成（N）」= 把这 N 镜一次交给画布（宿主在出价上记交接），画布按自己的批量并发（6）逐节点提交——
