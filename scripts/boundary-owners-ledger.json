@@ -3,6 +3,16 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-09-03-client-confirmation-surface-unreachable.root-cause.json",
+      "path": "scripts/root-cause-contracts.mjs",
+      "symbol": "HIGH_RISK_PREFIXES",
+      "anchor": {
+        "path": "scripts/lib/root-cause-contract-helpers.mjs",
+        "symbol": "HIGH_RISK_PREFIXES"
+      },
+      "reason": "2026-12-14 Phase 1A0 拆分超 800 行的 scripts/root-cause-contracts.mjs，高风险前缀清单 HIGH_RISK_PREFIXES 与 isHighRiskProductionFile 迁至 scripts/lib/root-cause-contract-helpers.mjs，原模块继续导出 isHighRiskProductionFile 并将拆出模块纳入 HIGH_RISK_EXACT，花钱确认面必带根因合同的不变量原样保留。"
+    },
+    {
       "contract": "docs/fixes/2026-09-06-mcp-locale-and-tool-titles.root-cause.json",
       "path": "electron/capabilityCore/mcpNodeLauncher.ts",
       "symbol": "resolveLauncherLocale / refreshLauncherLocale",
