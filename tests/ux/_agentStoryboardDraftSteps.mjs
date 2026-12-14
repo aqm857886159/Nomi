@@ -11,6 +11,11 @@
 //   keyframeUnrecognized  任何一条工具结果里出现 unrecognized_keys / unknown_field 且路径落在 storyboard.keyframe（目标 0）
 //   breakerTripped        连败熔断是否触发（目标 false）
 //   turnSucceeded         回合落地、没有错误条、且最终有一次 draft_shots 被收下（目标 true）
+// 再加三条「落到画布上」的判据（读画布状态与被收下那次的回执，不读面板文字；题面要求每镜都带关键帧，所以以画布上的视频节点为全集）：
+//   keyframeLanded        每个视频镜都有一个首帧图（图片）节点，且有一条 first_frame 边连进它（目标 true）
+//   modeNotDowngraded     被收下那稿的回执里，这些镜的方式都不是文生视频（目标 true）
+//   anchorEdgesLanded     被收下那稿里引用了锚的镜，锚节点到该镜视频节点有边（目标 true；没有任何镜引用锚时为 null，不判）
+// 没收下任何一稿 = 画布上没有视频节点 = 三条都判 false（不让「什么都没落」空过）。
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -71,8 +76,48 @@ export function scoreDraftTrace({ calls, results, allResults }, { turnLanded, er
   }
 }
 
+const DOWNGRADED = /effectiveMode=t2v|文生视频/
+const isAnchorRow = (shot) => shot?.role === 'anchor'
+
+/**
+ * 纯判分（落画布三条）：被收下那稿的调用参数 + 回执正文 + 画布快照 {nodes, edges}。单独导出，演练与单测同一份。
+ * 画布读法与 storyboardPlan.ts 落点同口径：first_frame 边的 source 是图片节点、target 是视频节点。
+ */
+export function scoreCanvasLanding({ acceptedArgs, receiptText, canvas }) {
+  const nodes = canvas?.nodes ?? []
+  const edges = canvas?.edges ?? []
+  const videos = nodes.filter((node) => node.kind === 'video')
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const shots = acceptedArgs?.shots ?? []
+  const keyframeLanded = videos.length > 0 && videos.every((video) => edges.some((edge) => edge.mode === 'first_frame'
+    && edge.target === video.id && byId.get(edge.source)?.kind === 'image'))
+  const receiptLines = String(receiptText ?? '').split('\n').filter((line) => /^- Shot \d+ /.test(line))
+  const modeNotDowngraded = videos.length > 0 && receiptLines.length > 0 && !receiptLines.some((line) => DOWNGRADED.test(line))
+  // 锚引用：镜头写 anchorIds（宿主发号 anchor-N = 被收下那稿里第 N 个锚）；锚、视频节点都按标题对到画布。
+  const anchorRows = shots.filter(isAnchorRow)
+  const anchoredShots = shots.filter((shot) => !isAnchorRow(shot) && (shot.storyboard?.anchorIds ?? []).length > 0)
+  let anchorEdgesLanded = null
+  if (anchoredShots.length > 0) {
+    anchorEdgesLanded = videos.length > 0 && anchoredShots.every((shot) => {
+      const video = videos.find((node) => node.title === shot.title)
+      if (!video) return false
+      return shot.storyboard.anchorIds.every((anchorId) => {
+        const anchorRow = anchorRows[Number(String(anchorId).replace(/^anchor-/, '')) - 1]
+        const anchor = nodes.find((node) => node.title === anchorRow?.title && node.kind !== 'video')
+        return Boolean(anchor && edges.some((edge) => edge.source === anchor.id && edge.target === video.id))
+      })
+    })
+  }
+  return { keyframeLanded, modeNotDowngraded, anchorEdgesLanded,
+    canvasVideoNodes: videos.length, canvasKeyframeImageNodes: nodes.filter((node) => node.kind === 'image' && node.meta?.storyboardKeyframe === true).length,
+    canvasFirstFrameEdges: edges.filter((edge) => edge.mode === 'first_frame').length, canvasEdges: edges.length }
+}
+
 export async function runStoryboardDraftJourney({ walk, brainLabel, mediaPosts }) {
   const { win } = await walk.start({ first: true })
+  // 画布读数桥只在 localStorage 打标后暴露（生产永不暴露），打标后重载一次。
+  await win.evaluate(() => localStorage.setItem('__nomiE2E', '1'))
+  await win.reload({ waitUntil: 'domcontentloaded' })
   const { projectRoot } = await walk.newProject()
   await openCanvas(win)
   await chooseAssistantModel(win, brainLabel(), CANVAS_PANEL)
@@ -92,6 +137,14 @@ export async function runStoryboardDraftJourney({ walk, brainLabel, mediaPosts }
   await walk.snap('storyboard-draft-after-turn')
   const trace = readDraftTrace(projectRoot)
   const numbers = scoreDraftTrace(trace, { turnLanded, errorBarShown })
+  const acceptedCall = trace.calls.find((call) => trace.results.get(call.id) && !trace.results.get(call.id).isError)
+  const canvas = await win.evaluate(() => {
+    const state = window.__nomiCanvasStore?.getState()
+    return state ? { nodes: (state.nodes ?? []).map((node) => ({ id: node.id, kind: node.kind, title: node.title, meta: { storyboardKeyframe: node.meta?.storyboardKeyframe === true } })),
+      edges: (state.edges ?? []).map((edge) => ({ source: edge.source, target: edge.target, mode: edge.mode })) } : null
+  })
+  Object.assign(numbers, scoreCanvasLanding({ acceptedArgs: acceptedCall?.args, receiptText: acceptedCall ? trace.results.get(acceptedCall.id).text : '', canvas }))
+  if (!canvas) numbers.canvasReadFailed = true
   numbers.mediaCreateRequests = mediaPosts()
   walk.report.numbers = numbers
   walk.report.draftTrace = trace.calls.map((call) => ({ id: call.id, shots: (call.args?.shots ?? []).length,
