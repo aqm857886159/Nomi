@@ -40,6 +40,10 @@
       "symbol": "createCanvasTidyActions"
     },
     {
+      "path": "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+      "symbol": "tidyCanvasBlocks"
+    },
+    {
       "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
       "symbol": "moveNodes"
     },

@@ -12,10 +12,8 @@ const MODEL_DISPLAY_TEXT_FILE = path.join(SRC_ROOT, 'i18n', 'locales', 'modelDis
 // 所以先把当前存量拍成基线快照、棘轮只减不增——新写一句中文 throw 当场报红，存量按 electron/i18n.ts
 // 的 desktopT / 错误码路径分批清零，基线随之往下走。与 check:heavy-path 同一套做法。
 const ELECTRON_BASELINE_FILE = path.join(ROOT, 'scripts', 'i18n-electron-baseline.json')
-const TEMPLATE_BASELINE_FILE = path.join(ROOT, 'scripts', 'i18n-src-template-baseline.json')
 const REPORT = process.argv.includes('--report')
 const UPDATE_ELECTRON_BASELINE = process.argv.includes('--update-electron-baseline')
-const UPDATE_TEMPLATE_BASELINE = process.argv.includes('--update-template-baseline')
 
 const VISIBLE_ATTRIBUTES = new Set([
   'alt',
@@ -113,9 +111,9 @@ function isModelSpecDir(relative) {
   return MODEL_SPEC_PREFIXES.some((prefix) => relative.startsWith(prefix))
 }
 
-/** 测试/夹具文件:两条扫描都不该管它们(夹具里的 `label: "图"` 不是真档案标签)。 */
+/** 测试/夹具文件:两条扫描都不该管它们(夹具里的 `label: "图"` 不是真档案标签)。`.testkit.` 是仓库统一的测试辅助后缀(t8-structural-guards、goal-red-on-base 同口径)。 */
 function isTestLike(relative) {
-  return relative.includes('/__tests__/') || /\.(?:test|spec|stories)\.[cm]?[jt]sx?$/.test(relative)
+  return relative.includes('/__tests__/') || /\.(?:test|spec|stories|testkit)\.[cm]?[jt]sx?$/.test(relative)
 }
 
 function isProductSource(fileName) {
@@ -180,6 +178,17 @@ function collectExpressionLiterals(node, emit) {
     collectExpressionLiterals(node.left, emit)
     collectExpressionLiterals(node.right, emit)
   }
+}
+
+/**
+ * 「这句话的读者是模型」的**唯一**结构标记：祖先里有 `modelText\`…\``（src/workbench/ai/systemPrompt/modelText.ts）。
+ * 不按文件名、目录列例外——提示词住在哪个文件都行，标了才放行；创作者会读到的句子标它就是谎报，评审一眼可见。
+ */
+function isInsideModelText(node) {
+  for (let current = node.parent; current; current = current.parent) {
+    if (ts.isTaggedTemplateExpression(current) && ts.isIdentifier(current.tag) && current.tag.text === 'modelText') return true
+  }
+  return false
 }
 
 function callName(expression) {
@@ -287,12 +296,11 @@ function scanFile(fileName) {
     findings.push({ file: relative, kind, text: normalized, channel: 'src' })
   }
 
-  // 模板字符串里的汉字单独记账(channel:'src-template',收缩基线):存量里混着喂模型的提示词和内部断言,
-  // 没法一次性硬零;但**新写一句**就当场红(棘轮只减不增)。
+  // 带 ${…} 的模板串里的汉字：与其他可见字面量一样走 src 硬零；喂模型的句子用 modelText 标签声明（见下方 isInsideModelText）。
   function addTemplate(text) {
     const normalized = normalizeText(text)
     if (!hasHan(normalized)) return
-    findings.push({ file: relative, kind: 'template-literal', text: normalized, channel: 'src-template' })
+    findings.push({ file: relative, kind: 'template-literal', text: normalized, channel: 'src' })
   }
 
   // 主进程侧的可见文案单独记账(channel:'electron'),走收缩基线而非硬零。只在 electron 可见范围内触发。
@@ -403,7 +411,8 @@ function scanFile(fileName) {
     // 模板字符串里的汉字：`超过 8 个，已忽略 ${n} 个` 这种拼好再推给提示的句子，上面按属性名/调用名认的规则
     // 一条都盖不到（reportCanvasFeedback、notes.push 都不在名单里——canvasStageDrop 的导入提示就这样在英文界面冒中文）。
     // 渲染邻接层里带 ${…} 的模板串带汉字，本身就是在拼一句给人看的话：一律住 i18n 词典（t('…', { count })）。
-    if (ts.isTemplateExpression(node) && isRenderAdjacent(relative)) {
+    // 例外只有一个结构：句子的读者是模型，源码里用 modelText`…` 标签声明（外层标了，里层嵌套的模板串一并算）。
+    if (ts.isTemplateExpression(node) && isRenderAdjacent(relative) && !isInsideModelText(node)) {
       const text = literalText(node)
       if (text !== null) addTemplate(text)
     }
@@ -639,19 +648,6 @@ function tallyByFile(findings) {
   return byFile
 }
 const electronByFile = tallyByFile(electronFindings)
-const templateFindings = allFindings.filter((entry) => entry.channel === 'src-template')
-const templateByFile = tallyByFile(templateFindings)
-
-if (UPDATE_TEMPLATE_BASELINE) {
-  const next = Object.fromEntries([...templateByFile.entries()].sort((a, b) => a[0].localeCompare(b[0], 'en')))
-  fs.writeFileSync(TEMPLATE_BASELINE_FILE, `${JSON.stringify(next, null, 2)}\n`)
-  console.log(`✅ 已写入 src 模板字符串中文基线:${templateByFile.size} 文件`)
-  process.exit(0)
-}
-const templateBaseline = fs.existsSync(TEMPLATE_BASELINE_FILE)
-  ? JSON.parse(fs.readFileSync(TEMPLATE_BASELINE_FILE, 'utf8'))
-  : {}
-
 if (UPDATE_ELECTRON_BASELINE) {
   const next = Object.fromEntries([...electronByFile.entries()].sort((a, b) => a[0].localeCompare(b[0], 'en')))
   fs.writeFileSync(ELECTRON_BASELINE_FILE, `${JSON.stringify(next, null, 2)}\n`)
@@ -738,24 +734,6 @@ if (electronRegressions.length > 0) {
 }
 
 // src 模板字符串里的汉字：同一套棘轮——超过基线（含基线里没有的新文件）即红。
-const templateRegressions = []
-for (const [file, count] of templateByFile) {
-  const allowed = Number.isFinite(templateBaseline[file]) ? templateBaseline[file] : 0
-  if (count > allowed) templateRegressions.push({ file, count, allowed })
-}
-if (templateRegressions.length > 0) {
-  failed = true
-  console.error(`\ni18n visible-text gate (src 模板字符串) 棘轮未通过——新写了带 \${…} 的中文句子，英文界面会原样冒出来(只减不增):`)
-  for (const { file, count, allowed } of templateRegressions.sort((a, b) => b.count - a.count).slice(0, 40)) {
-    console.error(`- ${file}  基线 ${allowed} → 现在 ${count}(新增 ${count - allowed})`)
-    for (const entry of templateFindings.filter((e) => e.file === file).slice(0, 6)) {
-      console.error(`    ${JSON.stringify(entry.text)}`)
-    }
-  }
-  console.error(`  → 句子进 src/i18n/locales 加一对 zh/en key，用 t('…', { count })；确实是喂模型的提示词/内部断言（用户读不到）才进基线，不许为过门岗直接抬基线。`)
-  console.error(`  基线文件:scripts/i18n-src-template-baseline.json（自动只减不增）`)
-}
-
 // 基线自动收缩（2026-10-02）：某个文件的存量清掉了（或整个文件消失）就把基线往下压，只减不增，
 // 不再要人手跑 --update-electron-baseline——误报的来源是「基线要手动收缩」，不是判据。
 // 增长方向（count 超过基线）上面已经红了，这里永远不抬高任何一个数。
@@ -773,22 +751,6 @@ if (templateRegressions.length > 0) {
     fs.writeFileSync(ELECTRON_BASELINE_FILE, `${JSON.stringify(sorted, null, 2)}
 `)
     console.log(`✂ electron 可见文案基线自动收缩 ${shrankBy} 处（已写回 scripts/i18n-electron-baseline.json）`)
-  }
-}
-
-{
-  const shrunk = {}
-  let shrankBy = 0
-  for (const [file, allowed] of Object.entries(templateBaseline)) {
-    const now = templateByFile.get(file) ?? 0
-    const kept = Math.min(Number.isFinite(allowed) ? allowed : 0, now)
-    shrankBy += (Number.isFinite(allowed) ? allowed : 0) - kept
-    if (kept > 0) shrunk[file] = kept
-  }
-  if (shrankBy > 0) {
-    const sorted = Object.fromEntries(Object.entries(shrunk).sort((a, b) => a[0].localeCompare(b[0], 'en')))
-    fs.writeFileSync(TEMPLATE_BASELINE_FILE, `${JSON.stringify(sorted, null, 2)}\n`)
-    console.log(`✂ src 模板字符串中文基线自动收缩 ${shrankBy} 处（已写回 scripts/i18n-src-template-baseline.json）`)
   }
 }
 

@@ -1,6 +1,9 @@
 // 官网样式：A 稿「片场暗房」（D-1207-site-style-a；样张 nomi_growth/site/2026-12-07-style-a/style-a-board.dc.html）。
 // 只有暗色一套：近黑底、暖白字、Nomi 蓝 #7DB4FF 做唯一强调色；标题用宋体衬线（Noto Serif SC），正文 Inter + 系统黑体，
 // 小标签用等宽（JetBrains Mono）。全站共用这一份 token、页头页脚、按钮与下载弹窗；各页只追加自己的版块样式。
+// 换行规则的唯一主人：下面 body 上那一条 `text-wrap: balance`（会继承，全站文字自动带上）。
+// 不用 pretty：Chromium 的 pretty 对中文只避免末行剩 1 个字，剩 2 个字照样出现（12-13 实测：不加 70 处、全 pretty 41、全 balance 16）；
+// 超过 6 行的段落 Chromium 自动退回普通换行。别在各个选择器上再单独写 text-wrap。
 /** 全站共用：设计 token、排版、按钮、页头、页脚、下载选项、弹窗、页底下载条。 */
 export const baseCss = `
 :root {
@@ -32,7 +35,7 @@ export const baseCss = `
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -46,10 +49,11 @@ img, video { max-width: 100%; display: block; }
 
 h1, h2, .wordmark { font-family: var(--font-serif); font-weight: 700; }
 .eyebrow { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--ink-3); text-transform: uppercase; }
-.display { margin: 14px 0 0; letter-spacing: -0.01em; text-wrap: balance; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.display { margin: 14px 0 0; letter-spacing: -0.01em; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.title-line { display: block; }
 .display em { font-style: normal; color: var(--accent); }
 .lede { margin: 22px 0 0; font-size: 19px; line-height: 1.7; color: var(--ink-2); max-width: 40em; }
-h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; text-wrap: balance; }
+h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .body { margin: 16px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.75; max-width: 34em; }
 
 .button {
@@ -130,7 +134,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 const homeCss = `
 .hero { padding: 72px 0 48px; text-align: center; }
 .hero .wrap { display: flex; flex-direction: column; align-items: center; gap: 28px; }
-.hero h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: 1.12; letter-spacing: -0.01em; max-width: 14em; text-wrap: balance; }
+.hero h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: 1.12; letter-spacing: -0.01em; max-width: 14em; }
 .hero .lede { margin: 0; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
 .mac-download-note { margin: -8px 0 0; font-size: 13px; color: var(--ink-3); }

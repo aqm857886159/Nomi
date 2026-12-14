@@ -141,6 +141,9 @@ function maxRefText(model, locale, copy) {
   return frameParts.length ? frameParts.join(' / ') : copy.model.spotlight.no
 }
 
+// 供应商名内部的空格换成不换行空格：用「 · 」连起来的名单折行时，只在名字之间断，不把「Runway Dev」拆成孤零零的「Dev」。
+const vendorList = (vendors) => vendors.map((v) => v.name.replaceAll(' ', '\u00a0')).join(' · ')
+
 export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
   const { modelName, apiVendors, resolutionsOf, durationValues } = helpers
   const content = contentByLocale[locale]
@@ -171,7 +174,7 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
     const res = resolutionsOf(model).at(-1) ?? (row.slug === 'magi-2' ? '1080p' : copy.model.spotlight.no)
     const refs = maxRefText(model, locale, copy)
     const audio = model.facts.audio ? copy.model.spotlight.yes : copy.model.spotlight.no
-    const vendors = apiVendors(model, locale).map((v) => v.name).join(' · ')
+    const vendors = vendorList(apiVendors(model, locale))
     return `<tr>${modelLinkCell(row.slug, row.tier)}<td>${escapeText(dur)}</td><td>${escapeText(res)}</td><td>${escapeText(refs)}</td><td>${escapeText(audio)}</td><td>${escapeText(benchmarkCellText(row, locale))}</td><td>${escapeText(row.tradeoff[locale])}</td><td>${escapeText(vendors)}</td></tr>`
   }).filter(Boolean).join('\n')
 
@@ -180,7 +183,7 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
     if (!model) return ''
     const res = resolutionsOf(model).at(-1) ?? copy.model.spotlight.no
     const refs = model.facts.references?.image_ref != null ? `${model.facts.references.image_ref}` : copy.model.spotlight.no
-    const vendors = apiVendors(model, locale).map((v) => v.name).join(' · ')
+    const vendors = vendorList(apiVendors(model, locale))
     return `<tr>${modelLinkCell(row.slug, row.tier)}<td>${escapeText(res)}</td><td>${escapeText(refs)}</td><td>${escapeText(row.strengths[locale])}</td><td>${escapeText(benchmarkCellText(row, locale))}</td><td>${escapeText(row.tradeoff[locale])}</td><td>${escapeText(vendors)}</td></tr>`
   }).filter(Boolean).join('\n')
 

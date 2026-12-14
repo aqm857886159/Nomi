@@ -1,4 +1,5 @@
 import type { TimelineState, TimelineTextClip, TimelineTransition } from '../timeline/timelineTypes'
+import i18n from '../../i18n'
 import { normalizeTimeline } from '../timeline/timelineMath'
 import type { AdoptionApplyPorts, AdoptionPlacement } from './adoptionTypes'
 
@@ -59,13 +60,13 @@ export function buildAdoptedTimeline(
   for (const placement of placements) {
     const { clip, trackType } = placement
     if (!base.tracks.some((track) => track.type === trackType)) {
-      throw new Error(`采纳落点指向不存在的轨道：${trackType}`)
+      throw new Error(i18n.t('generationCommon.adoption.missingTrack', { track: trackType }))
     }
     if (existingIds.has(clip.id) || seen.has(clip.id)) {
-      throw new Error(`采纳会产生重复 clip id：${clip.id}`)
+      throw new Error(i18n.t('generationCommon.adoption.duplicateClipId', { id: clip.id }))
     }
     if (clip.endFrame <= clip.startFrame) {
-      throw new Error(`采纳落点时长非法：${clip.id}（${clip.startFrame}→${clip.endFrame}）`)
+      throw new Error(i18n.t('generationCommon.adoption.invalidDuration', { id: clip.id, start: clip.startFrame, end: clip.endFrame }))
     }
     seen.add(clip.id)
   }
@@ -82,7 +83,7 @@ export function buildAdoptedTimeline(
     all.sort((left, right) => left.start - right.start)
     for (let index = 1; index < all.length; index += 1) {
       if (all[index].start < all[index - 1].end) {
-        throw new Error(`采纳落点在「${trackType}」轨上与既有片段重叠`)
+        throw new Error(i18n.t('generationCommon.adoption.overlap', { track: trackType }))
       }
     }
   }
@@ -151,8 +152,8 @@ export function applyAdoption(
       try { return ports.restoreTimeline(base) } catch { return false }
     })()
     const message = missing.length > 0
-      ? `采纳写入后校验失败：${missing.length} 个片段没落到轴上`
-      : '采纳写入后校验失败：时间轴内容未完整落定'
+      ? i18n.t('generationCommon.adoption.verifyMissing', { count: missing.length })
+      : i18n.t('generationCommon.adoption.verifyIncomplete')
     return restored
       ? { ok: false, recovered: true, error: message }
       : { ok: false, recovered: false, error: message }
