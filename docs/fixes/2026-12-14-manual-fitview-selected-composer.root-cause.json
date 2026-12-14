@@ -1,0 +1,128 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-manual-fitview-selected-composer",
+  "problem_type": "Manual canvas fit-view blinds selected node composer and bottom docks",
+  "symptom": "Adding a single image node (auto-selected) and clicking bottom toolbar Fit View zoomed the node past 100% and shoved its bottom composer under button[data-timeline-strip] ([data-asset-add-tile] intercepted) and clipped [data-bar-segment=\"generate\"] out of the viewport.",
+  "direct_cause": "useCanvasEditingFit gated selectedNodeIds on opening (opening ? ... : []) and bypassed fitEditingBounds(bounds, editingView(host), editor) for manual fitView, fitting raw node bounds against the unsubtracted stage.",
+  "class_root": "Manual fit-view branched away from the shared editing-footprint viewport boundary when a single editable node was selected.",
+  "affected_population": [
+    "Canvas users clicking Fit View while a single editable node is selected, especially on single-node canvases or near bottom docks and timeline controls"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts"
+  ],
+  "entry_points": [
+    "Bottom zoom bar Fit View button calling fitView(true, false) in useCanvasEditingFit",
+    "useAutoFitOnLoad calling fitView(false, true) on canvas open"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://reactflow.dev/api-reference/utils/get-viewport-for-bounds",
+      "checked_at": "2026-12-14",
+      "purpose": "Confirm getViewportForBounds fits canvas-coordinate bounds for unselected overview while Nomi composer footprint and dock avoidance belong to fitEditingBounds."
+    }
+  ],
+  "invariants": [
+    "Unselected manual fitView keeps full-canvas 0.12 padding via getViewportForBounds.",
+    "Single-selected manual fitView shares fitEditingBounds(bounds, editingView(host), editor) so the selected composer stays <= 100% zoom and unobstructed above bottom docks and collapsed or expanded timeline."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas",
+    "tests": [
+      "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+      "tests/ux/canvas-open-fit.walk.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "useSelectionComposerPan"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "useCanvasEditingFit"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "useSelectionComposerPan owns selection-change reveal/pan while useCanvasEditingFit owns explicit fitView and open auto-fit; both remain separate React Flow lifecycle hooks in GenerationCanvasReactFlow.tsx and now share fitEditingBounds, editingView, and selectedEditor in selectionComposerViewport.ts."
+  },
+  "generality_proof": "Every manual and opening fitView call flows through useCanvasEditingFit, which now reads selectedNodeIds unconditionally and routes any single editable selection through the single shared fitEditingBounds(bounds, editingView(host), editor) core.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "symbol": "useCanvasEditingFit",
+      "responsibility": "Resolve selectedNodeIds for both opening and manual fitView, sharing fitEditingBounds(bounds, editingView(host), editor) whenever opening or a single editable node is selected."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "entry_point": "useCanvasEditingFit",
+      "disposition": "enforced",
+      "evidence": "Both opening and manual fitView read selectedNodeIds and call fitEditingBounds(bounds, editingView(host), editor) when opening or a single editable node is selected."
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "entry_point": "useSelectionComposerPan",
+      "disposition": "enforced",
+      "evidence": "Selection-change reveal resolves selectedEditor at current zoom and passes editingView(host) to revealEditor."
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useCanvasArrivalHint.ts",
+      "entry_point": "useCanvasArrivalHint",
+      "disposition": "enforced",
+      "evidence": "Arrival hint framing already calls fitEditingBounds(bounds, free, editor, maxZoom) with selectedEditor and resolveFreeViewRect."
+    }
+  ],
+  "recurrence_of": "2026-11-24-ux-simple-canvas-ux1",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "The same class of editing-footprint blindness recurred on manual fitView because opening gated selectedNodeIds out of manual fit, affecting any single-selected node fit near bottom docks or timeline.",
+    "same_class_scan": [
+      "Searched all callers of useCanvasEditingFit and fitEditingBounds across src/workbench/generationCanvas/reactFlow/.",
+      "Checked useCanvasArrivalHint.ts (already uses fitEditingBounds with selectedEditor) and useSelectionComposerPan.ts (useSelectionComposerPan already uses selectedEditor and editingView; useCanvasEditingFit had the opening ? ... : [] gate)."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+    "invariant": "Manual fitView with a single selected editable node cannot bypass fitEditingBounds(bounds, editingView(host), editor), while unselected manual overview keeps full-canvas 0.12 padding.",
+    "failure_mode": "Unselected or multi-selection overview omits editor and falls back to full-canvas getViewportForBounds; non-finite viewport values abort before mutating React Flow.",
+    "exception_policy": "none",
+    "strategy": "Deleted the opening-only selectedNodeIds blindfold in useCanvasEditingFit so opening and manual single-selected fit share the single fitEditingBounds + editingView + selectedEditor core.",
+    "artifacts": [
+      "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+    "tests/ux/canvas-open-fit.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+    "tests/ux/canvas-open-fit.walk.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Removed the opening-only selectedNodeIds gate in useCanvasEditingFit rather than maintaining a separate manual single-selected fit path."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Selected composer geometry and bottom-dock avoidance are application-owned in Nomi viewport helpers over @xyflow/react getViewportForBounds.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted schema or state migration required; existing projects and saved viewports remain unchanged.",
+  "residual_risks": [
+    "Linux CI Canvas Acceptance matrix awaits PR checks; locally tests/ux/canvas-frame.walk.mjs failed pre-fitView during 3rd video node creation (line 275) while canvas-open-fit.walk.mjs, reference-dead-link.walk.mjs, and group-baseline.walk.mjs passed."
+  ]
+}

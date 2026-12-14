@@ -119,7 +119,9 @@ export function useCanvasEditingFit({
   const flowStore = useReactFlowStoreApi()
   // 「适应视图」框住的是**节点 ∪ 框**，不只是节点：框的标签带比成员外接盒高 52px，
   // 只按节点 fit 会把用户刚起的框名切在舞台外（裁决与理由见 model/canvasFitBounds.ts）。
-  // 首进与选中编辑时给生成框留位；其余手动全览沿用内核的完整缩放范围。
+  // 无选中时手动全览沿用 getViewportForBounds 的整幅舞台和 0.12 留白。
+  // 单选可编辑卡时手动适应与首进共用 fitEditingBounds(bounds, editingView(host), editor)，
+  // 由同一处计算给生成框留位，避开底部工具栏和收起或展开的时间轴。
   const fitView = React.useCallback((animate = false, opening = false) => {
     if (!nodes.length) return
     const host = hostRef.current
@@ -131,9 +133,9 @@ export function useCanvasEditingFit({
       ...groupBoxes.map((box) => ({ x: box.left, y: box.top, width: box.width, height: box.height })),
     ])
     if (!bounds) return
-    const ids = opening ? useGenerationCanvasStore.getState().selectedNodeIds : []
+    const ids = useGenerationCanvasStore.getState().selectedNodeIds
     const editor = ids.length === 1 ? selectedEditor(host, nodeById.get(ids[0]!), flow.getViewport().zoom) : null
-    const next = opening
+    const next = opening || editor
       ? fitEditingBounds(bounds, editingView(host), editor)
       : getViewportForBounds(bounds, stage.width, stage.height, minZoom, maxZoom, fitPaddingFromRatio(0.12))
     if (![next.x, next.y, next.zoom].every((value) => Number.isFinite(value))) return
