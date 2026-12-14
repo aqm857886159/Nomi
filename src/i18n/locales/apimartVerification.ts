@@ -29,7 +29,7 @@ export const zhApimartVerification = {
   formatTitle: '这不像 APIMart 的 Key',
   formatBody: 'APIMart 的 Key 以 sk- 开头、中间没有空格。回官网「API 密钥」页点「复制」，再粘贴到这里。',
   keychainTitle: '没存上',
-  keychainBody: '系统钥匙串现在打不开（可能被锁住了）。解锁钥匙串后点「再试一次」。这把 Key 没有存到任何地方。',
+  keychainBody: '本机安全存储现在打不开（可能被锁住了）。解锁后点「再试一次」。这把 Key 没有存到任何地方。',
   retry: '再试一次',
 }
 
@@ -64,6 +64,6 @@ export const enApimartVerification: typeof zhApimartVerification = {
   formatTitle: "This doesn't look like an APIMart key",
   formatBody: 'APIMart keys start with sk- and have no spaces. Click Copy on the API Keys page and paste it here.',
   keychainTitle: 'Not saved',
-  keychainBody: 'The system keychain can’t be opened right now (it may be locked). Unlock it and try again. This key wasn’t saved anywhere.',
+  keychainBody: 'Local secure storage can’t be opened right now (it may be locked). Unlock it and try again. This key wasn’t saved anywhere.',
   retry: 'Try again',
 }

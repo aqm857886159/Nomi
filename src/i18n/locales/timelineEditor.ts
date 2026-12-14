@@ -1,4 +1,9 @@
 export const zhTimelineEditor = {
+  frameDisabled: {
+    noResult: '组里的视频或剪辑还没有生成结果，先生成后再进时间轴',
+    notMovingImage: '组里目前只有图片或非视频节点，整组进时间轴只收已生成的视频或剪辑',
+    mixed: '组里的视频还没有生成结果（图片等非视频节点不随整组进时间轴），先生成视频后再试',
+  },
   // 新建文字轨道片段的默认内容(用户随后会改写;跟界面语言走,不是固定中文)。
   defaultTitleText: '标题',
   defaultSubtitleText: '字幕文字',
@@ -159,6 +164,11 @@ type TranslationShape<T> = {
 }
 
 export const enTimelineEditor = {
+  frameDisabled: {
+    noResult: 'The videos or clips in this group have no generated results yet — generate them first',
+    notMovingImage: 'This group only has images or non-video nodes — group timeline placement only includes generated videos or clips',
+    mixed: 'The videos in this group have no results yet (images and non-video nodes are skipped) — generate a video first',
+  },
   defaultTitleText: 'Title',
   defaultSubtitleText: 'Subtitle text',
   arranged: 'Arranged {{count}} shots on the timeline in shot order',

@@ -165,6 +165,7 @@ export function GenerationCanvasReactFlowOverlays({
           canGenerate={frameMenu.canGenerate}
           generateDisabledReason={frameMenu.generateDisabledReason}
           canSendToTimeline={frameMenu.canSendToTimeline}
+          timelineDisabledReason={frameMenu.timelineDisabledReason}
           onPointerDown={(event) => event.stopPropagation()}
           onContextMenu={(event) => event.preventDefault()}
           onAction={onFrameMenuAction}
