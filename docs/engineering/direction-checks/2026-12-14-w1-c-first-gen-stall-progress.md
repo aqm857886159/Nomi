@@ -45,7 +45,7 @@
 | 选项 | 做什么 | 代价 | 同一类还会不会出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
 | 沿原方向修 | 只在测试驱动放宽等待超时或仅加一层局部缓存 | 小 | 会：首次点击仍会同步构规划表，直发仍白读 ETA，等待面仍无标准 `progressbar` | 掩盖真实卡顿与无障碍缺口 | |
-| 换一种做法 | 按职责拆清四层共享核：① `main.ts`/`appIntegration.ts` 分轮延后 `rpcServer` 并把规划预热挪到启动后独立轮，画布点击只用 `canvasProviders()`；② `appIntegrationCanvasShot.ts` 单笔复用 `identity`/`providers` 并在新单耐久点间让出主线程；③ `catalogStore.ts` 纯读共享冻结快照与按密文复用的成功解密结果，修复 L472 跨平台文案；④ `generationRunController.ts` 复用 `attempt-started`/`attempt-refused` 在裁决前即时占位并跳过无卡 ETA，`GenerationWaitingSurface.tsx` 按 WAI-ARIA 1.2 露出 `role="progressbar"` | 中（6 个专属文件，零双轨回退） | 不会：单发共享同一运行号与占位/撤回闭环，画布传输物理上不触发规划注册表，纯读快照不克隆整份目录 | 低：既有授权/批量交接/锁定密钥重试契约全由特征测试守住 | ✅ |
+| 换一种做法 | 按职责拆清四层共享核：① `main.ts`/`appIntegration.ts` 分轮延后 `rpcServer` 并把规划预热挪到启动后独立轮，画布点击只用 `canvasProviders()`；② `appIntegrationCanvasShot.ts` 单笔复用 `identity`/`providers` 并在新单耐久点间让出主线程；③ `catalogStore.ts` 纯读共享冻结快照与按密文复用的成功解密结果，修复 L472 跨平台文案；④ `generationRunController.ts` 复用 `attempt-started`/`attempt-refused` 在裁决前即时占位并跳过无卡 ETA，`GenerationWaitingSurface.tsx` 按 WAI-ARIA 1.2 露出 `role="progressbar"` 并经 `NodeGeneratingOverlay`/`NodePointer` 同源绑定 `statusLabel={feedback.message}` | 中（6 个专属文件，零双轨回退） | 不会：单发共享同一运行号与占位/撤回闭环，画布传输物理上不触发规划注册表，纯读快照不克隆整份目录，等待面 `aria-label` 与可见状态条同源 | 低：既有授权/批量交接/锁定密钥重试契约全由特征测试守住 | ✅ |
 | 删掉 | 删掉 `canvasResendDecide` 或 `GenerationWaitingSurface` 静态等待面 | 小 | 会造成重复扣费或丢失生成中反馈 | 高：破坏付费安全边界与已拍板设计 | |
 
 ### 7. 用户要权衡的核心
@@ -58,4 +58,4 @@
 - `electron/capabilityCore/appIntegrationCanvasShot.test.ts` + `electron/capabilityCore/appIntegrationWarmup.test.ts`：画布单镜提交单次 `identity`/`providers`、启动分轮预热且目录变动不阻塞画布点击
 - `electron/catalog/catalogReadCache.test.ts` + `electron/catalog/customConfigSecrets.test.ts` + `electron/catalog/networkConfigSecrets.test.ts`：快照单次读盘、零整份克隆、锁定密文逐条重试与跨平台中性安全存储文案
 - `src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts` + `shotResultOwnership.test.ts` + `spendConfirmEtaAsync.test.ts` + `storyboardConfirmationGuard.test.ts`：点击即时 `queued`、直发零 ETA、全退出路径撤回占位、跨入口竞争不丢图
-- `src/workbench/generationCanvas/nodes/GenerationWaitingSurface.test.ts` + `src/workbench/observability/generationFeedback.test.ts`：`role="progressbar"` 确定/不确定无障碍属性、完成态移除、零 canvas draw 与无百分比时不画假进度条
+- `src/workbench/generationCanvas/nodes/GenerationWaitingSurface.test.ts` + `src/workbench/observability/generationFeedback.test.ts`：`role="progressbar"` 确定/不确定无障碍属性、同源 `statusLabel` 跨阶段 `aria-label` 与 `GenerationStatusBar` 同步、完成态移除、零 canvas draw 与无百分比时不画假进度条

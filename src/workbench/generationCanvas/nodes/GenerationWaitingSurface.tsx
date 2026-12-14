@@ -3,7 +3,7 @@ import i18n from '../../../i18n'
 import { ProgressRevealCanvas } from './ProgressRevealCanvas'
 /** Shared image/video boundary: no fabricated image, and final output cannot retain an overlay. */
 export function GenerationWaitingSurface({ audio = false, previewUrl, finalUrl, completed = false, onComplete,
-  previewLabel, percent, zoom = 1, inViewport = true, progressReveal, label, boardAnchor }: {
+  previewLabel, percent, zoom = 1, inViewport = true, progressReveal, label, statusLabel, boardAnchor }: {
   audio?: boolean
   previewUrl?: string
   finalUrl?: string
@@ -19,6 +19,7 @@ export function GenerationWaitingSurface({ audio = false, previewUrl, finalUrl, 
   progressReveal?: { ratio: number; imageUrl?: string }
   /** 过程中的左上角小标签（完成即消失；不新增常驻控件）。 */
   label?: string
+  statusLabel?: string
   boardAnchor?: string
 }): JSX.Element {
   React.useEffect(() => {
@@ -29,7 +30,7 @@ export function GenerationWaitingSurface({ audio = false, previewUrl, finalUrl, 
   return <div data-generation-waiting data-board={boardAnchor} data-process-zoom={zoom} data-process-in-viewport={inViewport}
     role={completed ? undefined : 'progressbar'}
     aria-busy={completed ? undefined : true}
-    aria-label={completed ? undefined : label?.trim() || (previewUrl ? previewLabel.trim() : '') || i18n.t('generationCommon.observability.progress.queued')}
+    aria-label={completed ? undefined : statusLabel?.trim() || label?.trim() || (previewUrl ? previewLabel.trim() : '') || i18n.t('generationCommon.observability.progress.queued')}
     aria-valuemin={completed ? undefined : 0}
     aria-valuemax={completed ? undefined : 100}
     aria-valuenow={value === undefined ? undefined : Math.round(value)}
