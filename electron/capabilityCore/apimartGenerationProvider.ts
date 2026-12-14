@@ -7,12 +7,14 @@
  * 「本次改动的合同」重新全量校验（要求它们的回归测试也出现在同一个 diff 里）——
  * 那是一次应该自己被审的机械改名，不该混在这刀行为变更里。
  */
+import { createTaskTargetResolver, readCatalogSnapshot, taskKindForMode, type RememberedTask, type Target } from "./catalogTaskTarget";
+import { deriveMappingCapabilities } from "../catalog/mappingCapabilities";
 import { providerReferenceValueValidator } from "./generationProviderReferenceValue";
-import type { GenerationProvider, GenerationProviderRequestInputV1, GenerationProviderTaskContext } from "./generationRuntimeAdapter";
+import type { GenerationProviderCancelResult, GenerationProvider, GenerationProviderRequestInputV1, GenerationProviderTaskContext } from "./generationRuntimeAdapter";
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 import { appFetch } from "../appFetch";
 import { VendorRequestError } from "../vendor/vendorHttp";
-import { catalogMediaReceipt, readMaterializationOutputs } from "./apimartGenerationOutputs";
+import { catalogDirectReceipt, directRefinement, materializeCatalogResult, readMaterializationOutputs } from "./apimartGenerationOutputs";
 import { expectedMediaKind, readProviderStatusWord, requestEchoUrls } from "../tasks/taskResultReading";
 import { productionGenerationPayloadHash } from "../productionRun/productionGenerationAuthorization";
 import { readCatalog } from "../catalog/catalogStore";
@@ -30,7 +32,7 @@ import { resolveCustomCallExecution } from "../catalog/customCallMode";
 import { extractVendorExtraHeaders } from "../catalog/catalogStore";
 import { isJsonRecord } from "../jsonUtils";
 import { taskFailureMessageFromResponse } from "../tasks/responseParsing";
-import { checkpointPaidResponse, vendorForReceipt } from "../productionRun/paidSubmissionReceipt";
+import { checkpointPaidResponse } from "../productionRun/paidSubmissionReceipt";
 import { profileAcceptanceIdentity } from "../tasks/responseParsing";
 import { randomUUID } from "node:crypto";
 import type { TaskRequest } from "../runtime";
@@ -93,59 +95,9 @@ type JsonRecord = Record<string, unknown>;
 /** 一次批准：拿去算哈希的副本、封存体（提交时发的就是它）、目录身份、渲染用的请求。 */
 type Approval = { body: JsonRecord; sealed: ProfileRequestBody; prepared: PreparedRequest; request: TaskRequest };
 
-/** Explicit semantic aliases; unknown modes cannot fall through to a paid endpoint. */
-const MODE_TO_TASK_KIND: Record<string, ProfileKind> = {
-  text_to_image: "text_to_image",
-  "text-to-image": "text_to_image",
-  image_to_image: "image_edit",
-  "image-to-image": "image_edit",
-  image_edit: "image_edit",
-  "image-edit": "image_edit",
-  text_to_video: "text_to_video",
-  "text-to-video": "text_to_video",
-  image_to_video: "image_to_video",
-  "image-to-video": "image_to_video",
-  reference_to_video: "image_to_video",
-  "reference-to-video": "image_to_video",
-  first_last: "image_to_video",
-  firstlast: "image_to_video",
-  video_edit: "image_to_video",
-  "video-edit": "image_to_video",
-  text_to_audio: "text_to_audio",
-  "text-to-audio": "text_to_audio",
-  text_to_3d: "text_to_3d",
-  "text-to-3d": "text_to_3d",
-  image_to_3d: "image_to_3d",
-  "image-to-3d": "image_to_3d",
-};
-
 function record(value: unknown, vendorKey: string, label: string): JsonRecord {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new CatalogGenerationProviderError(`${vendorKey} ${label} response is invalid`);
   return value as JsonRecord;
-}
-
-function normalizedMode(value: unknown): string {
-  const raw = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return MODE_TO_TASK_KIND[raw] || "";
-}
-
-function taskKindForMode(value: unknown, vendorKey: string): ProfileKind {
-  const mode = normalizedMode(value);
-  if (!mode) throw new CatalogGenerationProviderError(`${vendorKey} generation mode is unsupported: ${String(value)}`);
-  return mode as ProfileKind;
-}
-
-function readCatalogSnapshot(reader: () => CatalogState, vendorKey: string): CatalogState {
-  let state: CatalogState;
-  try {
-    state = reader();
-  } catch {
-    throw new CatalogGenerationProviderError(`${vendorKey} catalog is unavailable`);
-  }
-  if (!state || !Array.isArray(state.vendors) || !Array.isArray(state.models) || !Array.isArray(state.mappings)) {
-    throw new CatalogGenerationProviderError(`${vendorKey} catalog is invalid`);
-  }
-  return state;
 }
 
 /**
@@ -223,7 +175,7 @@ function selectCatalogSelection(
 }
 
 /** 渲染用的 TaskRequest —— 与引擎 A 交给 `buildProfileHttpRequest` 的那一份同形。 */
-function transportTaskRequest(selection: CatalogSelection, prompt: string, extras: Record<string, unknown>): TaskRequest {
+function transportTaskRequest(selection: Pick<CatalogSelection, "mapping">, prompt: string, extras: Record<string, unknown>): TaskRequest {
   return { kind: selection.mapping.taskKind, prompt, extras } as TaskRequest;
 }
 
@@ -357,11 +309,11 @@ function applyCatalogRequestTransform(
   }
 }
 
-function vendorHasQueryOperation(state: CatalogState, vendorKey: string): boolean {
-  return state.mappings.some((mapping) => mapping.vendorKey === vendorKey && mapping.enabled !== false && Boolean(mapping.query));
-}
+type CatalogProvider = GenerationProvider & {
+  submitWithContext: (request: unknown, key: string, input: GenerationProviderRequestInputV1) => ReturnType<GenerationProvider["submit"]>;
+};
 
-export function createCatalogGenerationProvider(options: CatalogGenerationProviderOptions): GenerationProvider {
+export function createCatalogGenerationProvider(options: CatalogGenerationProviderOptions): CatalogProvider {
   const vendorKey = options.vendorKey.trim();
   if (!vendorKey) throw new CatalogGenerationProviderError("a generation provider needs a vendor key");
   const fetchImpl = options.fetchImpl ?? appFetch;
@@ -390,7 +342,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
   /** 批准哈希 + 目录身份 → 封存体。提交只发这里取回的那一份；调用方递回来的 body 只用来对哈希。 */
   const sealedByPrepared = new Map<string, ProfileRequestBody>();
   /** providerTaskId → 它是用哪个模型 / 哪一档模式提交的。轮询要靠它找回那条 mapping 的 query op。 */
-  const selectionByTaskId = new Map<string, { modelKey: string; taskKind: ProfileKind; echoUrls: ReadonlySet<string> }>();
+  const selectionByTaskId = new Map<string, RememberedTask>();
   const preparedKey = (prepared: PreparedRequest): string => `${prepared.modelKey}|${prepared.mappingId}|${prepared.taskKind}|${prepared.fingerprint}`;
   const sealedKey = (hash: string, prepared: PreparedRequest): string => `${hash}|${preparedKey(prepared)}`;
   /** 批准时的哈希 / 目录身份 / 封存体任何一样不在（重启、换了 body、被淘汰）：一律要求重建，不猜。 */
@@ -400,13 +352,6 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
   const select = (modelKey: string, taskKind: ProfileKind, modeId?: string): CatalogSelection =>
     selectCatalogSelection(catalogReader, vendorKey, extractVendorExtraHeaders, modelKey, taskKind, modeId);
 
-  /**
-   * 发一次请求。**method / url / headers / query 全部来自 `buildProfileHttpRequest`**
-   * ——与引擎 A（`runtime.executeProfileOperation`）同一个渲染器，于是鉴权方案词
-   * （Higgsfield 的 `Key`）、自定义网关头、query 式鉴权、host-root 端点统统自动正确。
-   * 此前这里是写死的 `Authorization: Bearer` + `base + createPath`，那正是
-   * 「同一把 key 画布上能跑、Agent 上 401」的形状。
-   */
   /**
    * 解一次密钥。**整个出站只解这一次**：渲染（url/headers/query）与发送用的是同一把，
    * 否则 keychain 会被同一次提交问两遍，测试里那条「第一次真网络请求之前不解密」的断言
@@ -431,10 +376,11 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     built: { method: string; url: string; headers: Record<string, string>; query: Record<string, unknown> },
     body: ProfileRequestBody | undefined,
     context: string,
+    retry?: { idempotencyKey: string; idempotencyHeader?: string; retryOnIdempotentFailure: true },
   ): Promise<JsonRecord> => {
     try {
       // 方法名大小写由 requestJson 统一归一（与改动前的 toUpperCase 同一结果）。
-      const payload = await sendProfileJson(networkVendor(vendor), apiKey, built, body, undefined, { fetchImpl, logicalSuccessCodes: [0, 200] });
+      const payload = await sendProfileJson(networkVendor(vendor), apiKey, built, body, undefined, { fetchImpl, logicalSuccessCodes: [0, 200], ...retry });
       return record(payload, vendorKey, "");
     } catch (error: unknown) {
       if (error instanceof VendorRequestError) {
@@ -465,52 +411,18 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     return built;
   };
 
-  /**
-   * 「这条任务该用哪条 query op 去问」。
-   *
-   * 合法答案只有三个，**没有第四个**：① 调用方明说（Run 的账本里就记着 job.model /
-   * job.taskKind）；② 本进程提交时记下的那一条；③ 这家**每一条** mapping 的轮询 op 都一样、
-   * 而且那条 op 不引用模型/请求相关的模板令牌——这时「用哪条」根本不构成一个选择
-   * （内置 APIMart 的 `/v1/tasks/{{providerMeta.task_id}}` 正是这种）。
-   * 三个都答不出就报错：随便挑一条是猜，猜错就是拿一个不存在的路径去轮询一笔已经花掉的钱。
-   */
-  const queryTargetFor = (
-    taskId: string,
-    context?: GenerationProviderTaskContext,
-  ): { vendor: Vendor; model: Model; mapping: Mapping; operation: HttpOperation } => {
-    const receipt = context?.acceptance;
-    if (receipt) {
-      if (!receipt.mapping?.query) throw sealMissing();
-      if (receipt.taskId !== taskId || receipt.vendorKey !== vendorKey) throw sealMissing();
-      const live = catalogReader().vendors.find((candidate) => candidate.key === vendorKey && candidate.enabled);
-      if (!live && receipt.authType !== "none") throw sealMissing();
-      return { vendor: vendorForReceipt(receipt, live && networkVendor(live)), model: receipt.model, mapping: receipt.mapping, operation: receipt.mapping.query };
-    }
-    const remembered = selectionByTaskId.get(taskId);
-    const modelKey = context?.modelId?.trim() || remembered?.modelKey || "";
-    const taskKind = context?.mode ? taskKindForMode(context.mode, vendorKey) : remembered?.taskKind;
-    if (modelKey && taskKind) {
-      const selection = select(modelKey, taskKind);
-      const operation = selection.mapping.query;
-      if (!operation) throw new CatalogGenerationProviderError(`${vendorKey} catalog mapping ${selection.mapping.id} declares no task query`);
-      return { vendor: selection.vendor, model: selection.model, mapping: selection.mapping, operation };
-    }
-    const state = readCatalogSnapshot(catalogReader, vendorKey);
-    const candidates = state.mappings.filter((mapping) => mapping.vendorKey === vendorKey
-      && mapping.enabled !== false && Boolean(mapping.query));
-    const first = candidates[0];
-    const distinct = new Set(candidates.map((mapping) => JSON.stringify({ q: mapping.query, s: mapping.statusMapping ?? null })));
-    const modelBound = first ? /\{\{\s*(model|request)\./.test(JSON.stringify(first.query)) : true;
-    const vendor = state.vendors.find((candidate) => candidate.key === vendorKey && candidate.enabled);
-    const model = first
-      ? state.models.find((candidate) => candidate.vendorKey === vendorKey && candidate.enabled
-        && (!first.modelKey || candidate.modelKey === first.modelKey))
-      : undefined;
-    if (!first || distinct.size !== 1 || modelBound || !vendor || !model) {
-      throw new CatalogGenerationProviderError(`${vendorKey} cannot poll task ${taskId} without the model it was submitted with`);
-    }
-    assertDirectKeyContract(state, vendor);
-    return { vendor, model, mapping: first, operation: first.query! };
+  const taskTargetFor = createTaskTargetResolver({
+    vendorKey, catalogReader, networkVendor, select, assertDirectKeyContract, selectionByTaskId,
+  });
+
+  const observe = async (taskId: string, target: Target, operation: HttpOperation, action: "query" | "cancel") => {
+    const providerMeta = { task_id: taskId, query_id: taskId, id: taskId };
+    const request = transportTaskRequest(target, "", providerMeta);
+    const apiKey = requireApiKey(target.vendor);
+    const built = renderOperation(target, operation, request, providerMeta, apiKey);
+    const body = action === "cancel" && operation.body != null ? built.sealed : undefined;
+    const raw = await send(target.vendor, apiKey, built, body, `task ${action}`);
+    return { status: readProviderStatusWord(raw, operation.response_mapping ?? null, target.mapping.statusMapping), raw };
   };
 
   const queryTask = async (providerTaskId: string, context?: GenerationProviderTaskContext) => {
@@ -518,23 +430,31 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     if (!taskId) throw new CatalogGenerationProviderError(`${vendorKey} task id is missing`);
     const receipt = context?.acceptance;
     if (receipt && (receipt.taskId !== taskId || receipt.vendorKey !== vendorKey)) throw sealMissing();
-    if (catalogMediaReceipt(receipt, context?.parameters) && receipt) return { status: "succeeded", raw: receipt.rawAcceptance };
-    const target = queryTargetFor(taskId, context);
-    const queryOperation = target.operation;
-    const providerMeta: JsonRecord = { task_id: taskId, query_id: taskId, id: taskId };
-    const request = { kind: target.mapping.taskKind, prompt: "", extras: { ...providerMeta } } as TaskRequest;
-    const apiKey = requireApiKey(target.vendor);
-    const built = renderOperation(target, queryOperation, request, providerMeta, apiKey);
-    const payload = await send(target.vendor, apiKey, built, undefined, "task query");
-    const responseMapping = isJsonRecord(queryOperation.response_mapping) ? queryOperation.response_mapping : null;
-    // 状态只经唯一读法（tasks/taskResultReading，与引擎 A 同一份）；Run 的账本记上游原话，方言词交归一判词。
-    return { status: readProviderStatusWord(payload, responseMapping, target.mapping.statusMapping), raw: payload };
+    if (receipt && catalogDirectReceipt(receipt, context?.parameters)) return { status: "succeeded", raw: receipt.rawAcceptance };
+    const direct = !receipt && selectionByTaskId.get(taskId)?.directText;
+    if (direct) return { status: "succeeded", raw: direct.raw };
+    const target = taskTargetFor(taskId, context, "query");
+    if (!target) throw new CatalogGenerationProviderError(`${vendorKey} cannot poll task ${taskId} without the model it was submitted with`);
+    if (!target.mapping.query) throw new CatalogGenerationProviderError(`${vendorKey} catalog mapping ${target.mapping.id} declares no task query`);
+    return observe(taskId, target, target.mapping.query, "query");
+  };
+
+  const cancelTask = async (providerTaskId: string, context?: GenerationProviderTaskContext): Promise<GenerationProviderCancelResult> => {
+    const taskId = providerTaskId.trim();
+    if (!taskId) throw new CatalogGenerationProviderError(`${vendorKey} task id is missing`);
+    const target = taskTargetFor(taskId, context, "cancel");
+    if (target?.mapping.abandon?.via !== "cancel-operation") return { disposition: "unsupported" };
+    const { status, raw } = await observe(taskId, target, target.mapping.abandon.cancel, "cancel");
+    const state = classifyUpstreamTaskStatus(status);
+    const disposition = state === "cancelled" ? "confirmed" : state === "succeeded" || state === "failed" ? "already_terminal" : "requested";
+    return { disposition, raw };
   };
 
   const submitForSelection = async (
     providerRequest: unknown,
     selection: CatalogSelection,
     prepared: PreparedRequest,
+    idempotencyKey: string,
     requestInput?: GenerationProviderRequestInputV1,
   ) => {
     const preparedBody = record(providerRequest, vendorKey, "submit");
@@ -560,18 +480,25 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const built = renderOperation(selection, selection.mapping.create, rendered, {}, apiKey);
     // **发的是封存过的那份 body**（用户批准的就是它），传输层（method/url/headers/query）
     // 才是这一刻按真 key 现渲染的。两者分开，正是「批准的是 A、发出去的是 B」的反面。
-    const payload = await send(selection.vendor, apiKey, built, sealed, `${selection.endpoint} submission`);
+    const declaration = selection.mapping.create.idempotency;
+    const boundIdempotencyKey = declaration ? idempotencyKey?.trim() || requestInput?.idempotencyKey?.trim() || randomUUID() : undefined;
+    const identity = boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey } : {};
+    const payload = await send(selection.vendor, apiKey, built, sealed, `${selection.endpoint} submission`, boundIdempotencyKey ? {
+      idempotencyKey: boundIdempotencyKey, idempotencyHeader: declaration?.header, retryOnIdempotentFailure: true,
+    } : undefined);
     const createMapping = isJsonRecord(selection.mapping.create.response_mapping) ? selection.mapping.create.response_mapping : null;
     const remote = profileAcceptanceIdentity(payload, selection.mapping.create, "").taskId;
-    if (!remote && !readMaterializationOutputs(payload, { responseMapping: createMapping, statusMapping: selection.mapping.statusMapping },
-      expectedMediaKind(selection.endpoint), requestEchoUrls(body)).length) {
+    const textTask = prepared.taskKind === "prompt_refine";
+    const directText = textTask ? directRefinement(payload, selection.mapping) : undefined;
+    if (!remote && (textTask ? !directText : !readMaterializationOutputs(payload, { responseMapping: createMapping, statusMapping: selection.mapping.statusMapping },
+      expectedMediaKind(selection.endpoint), requestEchoUrls(body)).length)) {
       const failure = taskFailureMessageFromResponse(payload, createMapping);
       throw new CatalogGenerationProviderError(`${vendorKey} submission did not return a task id${failure ? `: ${failure}` : ""}`);
     }
     const taskId = remote || randomUUID();
-    checkpointPaidResponse({ vendor: networkVendor(selection.vendor), model: selection.model, mapping: selection.mapping, modeId: requestInput?.mode,
+    checkpointPaidResponse({ ...identity, vendor: networkVendor(selection.vendor), model: selection.model, mapping: selection.mapping, modeId: prepared.modeId ?? requestInput?.mode,
       source: "catalog", taskId, remoteTaskId: remote || null, rawAcceptance: payload });
-    selectionByTaskId.set(taskId.trim(), { modelKey: prepared.modelKey, taskKind: prepared.taskKind, echoUrls: requestEchoUrls(body) });
+    selectionByTaskId.set(taskId.trim(), { ...identity, directText, fingerprint: prepared.fingerprint, modeId: prepared.modeId, modelKey: prepared.modelKey, taskKind: prepared.taskKind, echoUrls: requestEchoUrls(body) });
     while (selectionByTaskId.size > 512) {
       const oldest = selectionByTaskId.keys().next().value;
       if (typeof oldest !== "string") break;
@@ -618,26 +545,26 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
   };
 
   const capabilities = (() => {
-    // 恢复能力由**声明**决定：这家的 mapping 声明了轮询 op 才报 query/reconcile。
-    // 目录读不出来（盘上坏了 / 还没种子）时报「没有」——诚实的下限，绝不谎称能轮询。
-    let hasQuery: boolean;
     try {
-      hasQuery = vendorHasQueryOperation(options.initialState ?? readCatalogSnapshot(catalogReader, vendorKey), vendorKey);
+      const state = options.initialState ?? readCatalogSnapshot(catalogReader, vendorKey);
+      return deriveMappingCapabilities(state.mappings.filter(mapping => mapping.vendorKey === vendorKey));
     } catch {
-      hasQuery = false;
+      return deriveMappingCapabilities([]);
     }
-    return { submitIdempotency: false, query: hasQuery, reconcile: hasQuery, cancel: false, materialize: true };
   })();
 
-  const provider: GenerationProvider & {
-    submitWithContext: (
-      providerRequest: unknown,
-      idempotencyKey: string,
-      input: GenerationProviderRequestInputV1,
-    ) => Promise<{ providerTaskId: string; raw?: unknown }>;
-  } = {
+  const provider: CatalogProvider = {
     providerId: vendorKey,
     capabilities,
+    capabilitiesForTarget(target) {
+      try {
+        const selected = select(target.modelId?.trim() ?? "", taskKindForMode(target.mode, vendorKey), target.modeId);
+        return deriveMappingCapabilities([selected.mapping]);
+      } catch {
+        return deriveMappingCapabilities([]);
+      }
+    },
+    ...(capabilities.cancel ? { cancel: cancelTask } : {}),
     // 出站只有 `send` 一处，走的是 fetchImpl；只有它就是 appFetch 时才声明（注入了别的 fetch 的测试装配不声明）。
     ...(fetchImpl === appFetch ? { networkTransport: "app-fetch" as const } : {}),
     buildRequest(input) {
@@ -660,7 +587,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
       rememberPrepared({ body, sealed, prepared, request });
       return body;
     },
-    async submit(providerRequest) {
+    async submit(providerRequest, idempotencyKey) {
       const body = record(providerRequest, vendorKey, "submit");
       const entries = preparedByPayloadHash.get(productionGenerationPayloadHash(body));
       if (!entries || entries.length !== 1) throw sealMissing();
@@ -669,9 +596,9 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
       if (!findPrepared(entries, selection)) {
         throw new CatalogGenerationProviderError(`${vendorKey} catalog changed after authorization; rebuild the request`);
       }
-      return submitForSelection(body, selection, prepared);
+      return submitForSelection(body, selection, prepared, idempotencyKey);
     },
-    async submitWithContext(providerRequest, _idempotencyKey, input) {
+    async submitWithContext(providerRequest, idempotencyKey, input) {
       const body = record(providerRequest, vendorKey, "submit");
       const entries = preparedByPayloadHash.get(productionGenerationPayloadHash(body));
       if (!entries || entries.length === 0) throw sealMissing();
@@ -681,20 +608,12 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
       if (!prepared) {
         throw new CatalogGenerationProviderError(`${vendorKey} catalog changed or request identity does not match authorization`);
       }
-      return submitForSelection(body, selection, prepared, input);
+      return submitForSelection(body, selection, prepared, idempotencyKey, input);
     },
     query: queryTask,
     async materialize(input) {
-      // 地址只经唯一读法（readMaterializationOutputs → readTaskResponse）；认不出是哪条任务就只用通用规则、不猜合同。
-      // 期望类型只信「确实知道是哪条任务」的记录（内存里的提交 / 账本冻结合同的 mode）：③「每条 query 都一样」选出的
-      // mapping 说明不了要图还是要视频。生产入口（适配器）必带 context，不带上下文的取产物只剩直调 provider 的测试。
-      const id = input.providerTaskId.trim(), remembered = selectionByTaskId.get(id), context = input.context;
-      const direct = catalogMediaReceipt(context?.acceptance, context?.parameters);
-      const target = direct ? null : (() => { try { return queryTargetFor(id, context); } catch { return null; } })();
-      const query = direct ?? (target ? { responseMapping: isJsonRecord(target.operation.response_mapping) ? target.operation.response_mapping : null, statusMapping: target.mapping.statusMapping } : null);
-      const taskKind = remembered?.taskKind ?? ((normalizedMode(context?.mode) || undefined) as ProfileKind | undefined);
-      const echoUrls = new Set([...(remembered?.echoUrls ?? []), ...requestEchoUrls(context?.parameters)]);
-      return { outputs: readMaterializationOutputs(input.raw, query, taskKind ? expectedMediaKind(billingKindForTaskKind(taskKind)) : null, echoUrls), raw: input.raw };
+      const id = input.providerTaskId.trim();
+      return materializeCatalogResult(input, selectionByTaskId.get(id), () => taskTargetFor(id, input.context, "query")?.mapping);
     },
     async reconcile(input) {
       if (!input.providerTaskId?.trim()) return { disposition: "indeterminate" };

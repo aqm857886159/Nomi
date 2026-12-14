@@ -1,10 +1,14 @@
 import path from "node:path";
+import { extractTextTaskOutput } from "../shared/textTaskResult";
 
-import type { GenerationProviderOutput } from "./generationRuntimeAdapter";
+import type { GenerationProviderOutput, GenerationProviderMaterializationResult, GenerationProviderTaskContext } from "./generationRuntimeAdapter";
 import type { PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
 import { expectedMediaKind, requestEchoUrls, mediaKindOf, readTaskResponse, type ExpectedMediaKind } from "../tasks/taskResultReading";
 
-type JsonRecord = Record<string, unknown>;
+import { firstString, isJsonRecord, readNestedRecord, type JsonRecord } from "../jsonUtils";
+import { billingKindForTaskKind, type Mapping } from "../catalog/types";
+import { firstMappedString, resolveTaskStatus } from "../tasks/responseParsing";
+import { normalizedMode, type RememberedTask } from "./catalogTaskTarget";
 
 /** Every non-empty string in a string-or-string-array field. APIMart video
  * responses use both shapes (`videos[].url` can be an array); accepting the
@@ -136,10 +140,44 @@ export function readMaterializationOutputs(
   return materializationOutputs(raw, reading.assetUrls, wantedKind);
 }
 
-/** A synchronous response may have a billing/request id as well as the finished media. */
-export function catalogMediaReceipt(receipt: PaidSubmissionReceipt | undefined, parameters: unknown) {
+/** An async acknowledgement may echo the submitted prompt before a result exists. */
+export function directRefinement(raw: unknown, mapping: Mapping) {
+  const responseMapping = mapping.create.response_mapping ?? null;
+  if (!isJsonRecord(raw) || !extractTextTaskOutput(raw, responseMapping)) return undefined;
+  const status = firstString(firstMappedString(raw, responseMapping, "status"), raw.status, readNestedRecord(raw, ["data", "status"]));
+  if (status && resolveTaskStatus(raw, responseMapping, mapping.statusMapping, []).status !== "succeeded") return undefined;
+  return { raw, responseMapping };
+}
+
+/** A synchronous response may have a billing/request id as well as the finished result. */
+export function catalogDirectReceipt(receipt: PaidSubmissionReceipt | undefined, parameters: unknown) {
   if (receipt?.source !== "catalog" || !receipt.mapping) return undefined;
   const mapping = receipt.mapping;
   const format = { responseMapping: mapping.create.response_mapping ?? null, statusMapping: mapping.statusMapping };
+  if (mapping.taskKind === "prompt_refine") return directRefinement(receipt.rawAcceptance, mapping);
   return readMaterializationOutputs(receipt.rawAcceptance, format, expectedMediaKind(receipt.model.kind), requestEchoUrls(parameters)).length ? format : undefined;
+}
+
+export function materializeCatalogResult(
+  input: { raw?: unknown; context: GenerationProviderTaskContext },
+  remembered: RememberedTask | undefined,
+  resolveMapping: () => Mapping | undefined,
+): GenerationProviderMaterializationResult {
+  const { raw, context } = input;
+  const receipt = context?.acceptance;
+  const direct = receipt ? catalogDirectReceipt(receipt, context.parameters) : remembered?.directText;
+  // A uniform query endpoint alone cannot tell us the expected output kind.
+  const taskKind = receipt?.mapping?.taskKind ?? remembered?.taskKind ?? normalizedMode(context?.mode);
+  let mapping = receipt?.mapping;
+  if (!direct && !mapping) {
+    try { mapping = resolveMapping(); } catch { /* Unknown route: only generic response shapes are available. */ }
+  }
+  const query = direct ?? (mapping?.query ? { responseMapping: mapping.query.response_mapping ?? null, statusMapping: mapping.statusMapping } : null);
+  const kind = taskKind ? billingKindForTaskKind(taskKind) : undefined;
+  if (kind === "text") {
+    const text = extractTextTaskOutput(raw, query?.responseMapping ?? mapping?.create.response_mapping);
+    return { outputs: [], ...(text ? { text } : {}), raw };
+  }
+  const echoUrls = new Set([...(remembered?.echoUrls ?? []), ...requestEchoUrls(context?.parameters)]);
+  return { outputs: readMaterializationOutputs(raw, query, kind ? expectedMediaKind(kind) : null, echoUrls), raw };
 }

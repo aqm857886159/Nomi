@@ -1,3 +1,6 @@
+import { executeProfileOperation } from "../runtime";
+import { withHttpLoopback } from "../vendor/httpLoopback.testFixture";
+import { mixedCatalog } from "./generationProvider.testFixtures";
 import { providerReferenceValueValidator } from "./generationProviderReferenceValue";
 import { placeRunReferences } from "./apimartGenerationProjection";
 import { prepareProductionGenerationAuthorizationWithReferences } from "../productionRun/prepareProductionGenerationAuthorization";
@@ -231,7 +234,7 @@ describe("generation provider bootstrap", () => {
     const connectionResolver = vi.fn(() => ({ apiKey: "decrypted-at-request-time" }));
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
       code: 200,
-      data: [{ status: "submitted", task_id: "task-lazy" }],
+      data: [{ status: "submitted", task_id: "job-lazy" }],
     }), { status: 200 }));
 
     const boot = createGenerationProviderBootstrap(fixture, {
@@ -246,11 +249,11 @@ describe("generation provider bootstrap", () => {
     expect(connectionResolver).not.toHaveBeenCalled();
     const request = generationInput();
     const providerRequest = provider?.buildRequest(request);
-    await provider?.materialize?.({ context: {}, providerTaskId: "task-lazy", raw: { data: { result: { images: [] } } } });
+    await provider?.materialize?.({ context: {}, providerTaskId: "job-lazy", raw: { data: { result: { images: [] } } } });
     expect(connectionResolver).not.toHaveBeenCalled();
 
     await expect(provider?.submit(providerRequest, request.idempotencyKey))
-      .resolves.toMatchObject({ providerTaskId: "task-lazy" });
+      .resolves.toMatchObject({ providerTaskId: "job-lazy" });
     expect(connectionResolver).toHaveBeenCalledTimes(1);
     expect(connectionResolver).toHaveBeenCalledWith("apimart");
     expect(fetchImpl.mock.calls[0]?.[1]?.headers).toMatchObject({ Authorization: "Bearer decrypted-at-request-time" });
@@ -273,7 +276,7 @@ describe("generation provider bootstrap", () => {
       };
       const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
         code: 200,
-        data: [{ status: "submitted", task_id: "task-loopback" }],
+        data: [{ status: "submitted", task_id: "job-loopback" }],
       }), { status: 200 }));
       const boot = createGenerationProviderBootstrap(fixture, {
         catalogReader: () => fixture,
@@ -285,7 +288,7 @@ describe("generation provider bootstrap", () => {
       const providerRequest = provider?.buildRequest(request);
 
       await expect(provider?.submit(providerRequest, request.idempotencyKey))
-        .resolves.toMatchObject({ providerTaskId: "task-loopback" });
+        .resolves.toMatchObject({ providerTaskId: "job-loopback" });
       expect(fetchImpl).toHaveBeenCalledWith(
         "http://127.0.0.1:4567/v1/images/generations",
         expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer encrypted-keychain-payload" }) }),
@@ -312,7 +315,7 @@ describe("generation provider bootstrap", () => {
       };
       const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
         code: 200,
-        data: [{ status: "submitted", task_id: "task-production" }],
+        data: [{ status: "submitted", task_id: "job-production" }],
       }), { status: 200 }));
       const boot = createGenerationProviderBootstrap(fixture, {
         catalogReader: () => fixture,
@@ -322,7 +325,7 @@ describe("generation provider bootstrap", () => {
       const provider = boot.providers[0];
       const request = generationInput();
       await expect(provider?.submit(provider?.buildRequest(request), request.idempotencyKey))
-        .resolves.toMatchObject({ providerTaskId: "task-production" });
+        .resolves.toMatchObject({ providerTaskId: "job-production" });
       expect(fetchImpl).toHaveBeenCalledWith(
         "https://api.apimart.ai/v1/images/generations",
         expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer encrypted-keychain-payload" }) }),
@@ -341,7 +344,7 @@ describe("generation provider bootstrap", () => {
     fixture.vendors[0] = { ...fixture.vendors[0], baseUrlHint: "https://api.apib.ai" };
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
       code: 200,
-      data: [{ status: "submitted", task_id: "task-domestic" }],
+      data: [{ status: "submitted", task_id: "job-domestic" }],
     }), { status: 200 }));
 
     const boot = createGenerationProviderBootstrap(fixture, { catalogReader: () => fixture, fetchImpl });
@@ -350,7 +353,7 @@ describe("generation provider bootstrap", () => {
 
     const request = generationInput();
     await expect(provider?.submit(provider?.buildRequest(request), request.idempotencyKey))
-      .resolves.toMatchObject({ providerTaskId: "task-domestic" });
+      .resolves.toMatchObject({ providerTaskId: "job-domestic" });
     expect(fetchImpl).toHaveBeenCalledWith("https://api.apib.ai/v1/images/generations", expect.anything());
   });
 
@@ -366,7 +369,7 @@ describe("generation provider bootstrap", () => {
     });
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
       code: 200,
-      data: [{ status: "submitted", task_id: "task-a10b" }],
+      data: [{ status: "submitted", task_id: "job-a10b" }],
     }), { status: 200 }));
 
     const boot = createGenerationProviderBootstrap(fixture, { catalogReader: () => fixture, fetchImpl });
@@ -374,7 +377,7 @@ describe("generation provider bootstrap", () => {
     const provider = boot.providers.find((candidate) => candidate.providerId === "apimart");
     const request = generationInput();
     await expect(provider?.submit(provider.buildRequest(request), request.idempotencyKey))
-      .resolves.toMatchObject({ providerTaskId: "task-a10b" });
+      .resolves.toMatchObject({ providerTaskId: "job-a10b" });
     expect(fetchImpl).toHaveBeenCalledWith("https://api.apimart.ai/v1/images/generations", expect.anything());
   });
 
@@ -389,7 +392,7 @@ describe("generation provider bootstrap", () => {
     });
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
       code: 200,
-      data: [{ status: "submitted", task_id: "task-production-default" }],
+      data: [{ status: "submitted", task_id: "job-production-default" }],
     }), { status: 200 }));
 
     const boot = createGenerationProviderBootstrap(initial, { catalogReader, fetchImpl });
@@ -437,7 +440,7 @@ describe("generation provider bootstrap", () => {
     const catalogReader = vi.fn(() => current);
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
       code: 200,
-      data: [{ status: "submitted", task_id: "task-current-snapshot" }],
+      data: [{ status: "submitted", task_id: "job-current-snapshot" }],
     }), { status: 200 }));
     const boot = createGenerationProviderBootstrap(initial, { catalogReader, fetchImpl });
     const provider = boot.providers[0];
@@ -447,7 +450,7 @@ describe("generation provider bootstrap", () => {
     const request = generationInput();
     const providerRequest = provider?.buildRequest(request);
     await expect(provider?.submit(providerRequest, request.idempotencyKey))
-      .resolves.toMatchObject({ providerTaskId: "task-current-snapshot" });
+      .resolves.toMatchObject({ providerTaskId: "job-current-snapshot" });
     expect(catalogReader).toHaveBeenCalledTimes(3);
     expect(fetchImpl).toHaveBeenCalledWith(
       "https://api.apimart.ai/v1/images/generations",
@@ -558,4 +561,40 @@ it.each(['ask', 'deny', 'allow'] as const)('real authorization wrapper preserves
   expect(restarted.providerRequestHash).toBe(job.providerWirePayloadHash);
   expect(referencePorts.put).not.toHaveBeenCalled();
   expect(paidFetch).not.toHaveBeenCalled();
+});
+
+it("publishes only the recovery operations of each ready model", () => {
+  const catalog = mixedCatalog();
+  const { readinessByProvider } = createGenerationProviderBootstrap(catalog, { catalogReader: () => catalog });
+  const registry = createCatalogModuleRegistry(catalog, { readinessByProvider });
+  const capabilities = (modelId: string, mode: string) => registry.resolve({
+    moduleId: "generation.single-shot", providerId: "fixture", modelId, mode,
+  }).capabilities;
+  expect(capabilities("motion", "text_to_video")).toEqual({
+    submitIdempotency: true, cancel: true, query: true, reconcile: true, materialize: true,
+  });
+  expect(capabilities("still", "text_to_image")).toEqual({
+    submitIdempotency: false, cancel: false, query: true, reconcile: true, materialize: true,
+  });
+});
+
+it("binds the profile create key once and never forwards it to query", async () => {
+  await withHttpLoopback((response, attempt) => {
+    if (attempt === 1) response.destroy();
+    else response.end('{"id":"remote"}');
+  }, async (origin, calls) => {
+    const catalog = mixedCatalog(origin);
+    referencePorts.catalog.mockReturnValue(catalog);
+    const mapping = catalog.mappings[1];
+    const common = {
+      vendor: catalog.vendors[0], model: catalog.models[1], apiKey: "",
+      request: { kind: mapping.taskKind, prompt: "rain", extras: { idempotencyKey: "  bound  " } },
+    };
+    await executeProfileOperation({ ...common, stage: "create", operation: mapping.create });
+    await executeProfileOperation({ ...common, stage: "query", operation: mapping.query!, providerMeta: { task_id: "remote" } });
+    expect(calls).toHaveLength(3);
+    expect(calls[0]).toMatchObject({ headers: { "idempotency-key": "bound" }, body: '{"prompt":"rain"}' });
+    expect(calls[1]).toEqual(calls[0]);
+    expect(calls[2].headers).not.toHaveProperty("idempotency-key");
+  });
 });

@@ -1,0 +1,668 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-15-generic-idempotency-cancel-prompt-refine",
+  "problem_type": "Catalog operation semantics lost between approval, execution and recovery",
+  "symptom": "A creator cannot recover a declared retry, cancel a supported job or receive refined text from the generation provider.",
+  "direct_cause": "Submission discarded the supplied key, bootstrap copied provider-wide flags and the provider accepted only remote ids or media.",
+  "class_root": "The execution and observation boundaries did not carry the selected operation and its output type through the request lifecycle.",
+  "affected_population": [
+    "Canvas and automated generation using declarative catalog operations, including mixed model families and restarted jobs."
+  ],
+  "scope_paths": [
+    "electron/vendor/vendorHttp.ts",
+    "electron/capabilityCore/apimartGenerationProvider.ts",
+    "electron/runtime.ts",
+    "electron/capabilityCore/generationRuntimeAdapter.ts",
+    "electron/capabilityCore/moduleCatalogBootstrap.ts",
+    "electron/catalog/mappingCapabilities.ts",
+    "electron/shared/textTaskResult.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+    "electron/catalog/types.ts",
+    "electron/shared/vendorFailure.ts",
+    "electron/productionRun/paidSubmissionReceipt.ts",
+    "electron/capabilityCore/apimartGenerationOutputs.ts",
+    "electron/capabilityCore/apimartGenerationIdentity.ts",
+    "electron/capabilityCore/catalogTaskTarget.ts",
+    "electron/vendor/httpLoopback.testFixture.ts",
+    "electron/capabilityCore/generationProvider.testFixtures.ts",
+    "electron/capabilityCore/generationProvider.projectionCases.ts",
+    "electron/capabilityCore/generationProvider.referenceCases.ts"
+  ],
+  "entry_points": [
+    "Manual profile create",
+    "Provider submit and contextual submit",
+    "Module registry, polling, cancellation and result materialization",
+    "Canvas text result reading"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The catalog schema, approved request, receipt and output conventions are internal. Local HTTP tests exercise the transport without assuming any external service supports replay.",
+  "invariants": [
+    "A declared create can recover once from a lost response with the identical key and bytes. Conflicts and caller cancellation never replay.",
+    "Ready model capabilities reflect its enabled mappings. Only a resolved cancellation operation can send a request.",
+    "A synchronous or polled refinement delivers text and zero media outputs, including after receipt recovery."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/vendor/vendorHttp.ts",
+    "tests": [
+      "electron/vendor/vendorHttp.test.ts",
+      "electron/capabilityCore/apimartGenerationProvider.test.ts",
+      "electron/capabilityCore/generationProviderBootstrap.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-29",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/browser/prompt/browserPromptExtractionRun.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "symbol": "readNestedRecord"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "symbol": "readMaterializationOutputs"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "symbol": "GenerationProviderTaskContext"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "symbol": "GenerationProviderMaterializationResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "VendorRequestError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "selectionByTaskId"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "GenerationProviderTaskContext"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "idempotency"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "readMaterializationOutputs"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasTransportProvider.ts",
+      "symbol": "GenerationProviderTaskContext"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/catalogTaskTarget.ts",
+      "symbol": "GenerationProviderTaskContext"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/catalogTaskTarget.ts",
+      "symbol": "selectionByTaskId"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/externalAgentGateTestUtils.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationProvider.referenceCases.ts",
+      "symbol": "readMaterializationOutputs"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationRuntimeAdapter.ts",
+      "symbol": "GenerationProviderCapabilities"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationRuntimeAdapter.ts",
+      "symbol": "GenerationProviderTaskContext"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationRuntimeAdapter.ts",
+      "symbol": "GenerationProviderMaterializationResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/host.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/modelOnboarding/dispatch.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/moduleCatalogBootstrap.ts",
+      "symbol": "GenerationProviderCapabilities"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/mappingCapabilities.ts",
+      "symbol": "GenerationProviderCapabilities"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/mappingCapabilities.ts",
+      "symbol": "idempotency"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/profileHttpRequest.ts",
+      "symbol": "requestJson"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/types.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/paidSubmissionReceipt.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/runtime.ts",
+      "symbol": "HttpOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/runtime.ts",
+      "symbol": "idempotency"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/textTaskResult.ts",
+      "symbol": "readNestedRecord"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/vendorFailure.ts",
+      "symbol": "VendorRequestError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskResultQuery.ts",
+      "symbol": "executeProfileOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/vendor/httpLoopback.testFixture.ts",
+      "symbol": "ServerResponse"
+    },
+    {
+      "kind": "read",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "VendorRequestError"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/runtimeVendorError.ts",
+      "symbol": "categorizeVendorFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/localAssetFile.ts",
+      "symbol": "categorizeVendorFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/audio/synchronousAudioResponse.ts",
+      "symbol": "requestBinary"
+    },
+    {
+      "kind": "write",
+      "path": "electron/audioTaskRunner.ts",
+      "symbol": "requestBinary"
+    },
+    {
+      "kind": "write",
+      "path": "electron/audioTaskRunner.ts",
+      "symbol": "requestMultipart"
+    },
+    {
+      "kind": "write",
+      "path": "electron/browser/prompt/browserPromptExtractionRun.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "symbol": "extractTextTaskOutput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "symbol": "directRefinement"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "symbol": "catalogDirectReceipt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "catalogFingerprint"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "taskKindForMode"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "createTaskTargetResolver"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "catalogDirectReceipt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "directRefinement"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "checkpointPaidResponse"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "deriveMappingCapabilities"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "materializeCatalogResult"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasTransportProvider.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/catalogTaskTarget.ts",
+      "symbol": "taskKindForMode"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationOutputMaterializer.ts",
+      "symbol": "requestMediaFile"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationProviderBootstrap.ts",
+      "symbol": "createCatalogGenerationProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/dispatch.ts",
+      "symbol": "catalogFingerprint"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/moduleCatalogBootstrap.ts",
+      "symbol": "deriveMappingCapabilities"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/catalogCommit.ts",
+      "symbol": "executeProfileOperation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "checkpointPaidResponse"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallRunner.ts",
+      "symbol": "requestBinary"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/profileHttpRequest.ts",
+      "symbol": "requestJson"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSessionRuntimeInstall.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/generationParityTestUtils.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/generationParityTestUtils.ts",
+      "symbol": "createGenerationRuntimeAdapter"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/paidSubmissionReceipt.ts",
+      "symbol": "checkpointPaidResponse"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/prepareProductionGenerationAuthorization.ts",
+      "symbol": "createGenerationRuntimeAdapter"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "createGenerationRuntimeAdapter"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "requestMultipart"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "checkpointProfileCreate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "executeProfileOperation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "checkpointPaidResponse"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailureWire.ts",
+      "symbol": "categorizeVendorFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/comfyCandidateTest.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskResultQuery.ts",
+      "symbol": "executeProfileOperation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "categorizeVendorFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/video/deconstructVideo.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/video/understanding.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "symbol": "extractTextFromChatRaw"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationProvider.testFixtures.ts",
+      "symbol": "createProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationIdentity.ts",
+      "symbol": "productionGenerationPayloadHash"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "productionGenerationPayloadHash"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationProvider.projectionCases.ts",
+      "symbol": "createApimartGenerationProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationProvider.referenceCases.ts",
+      "symbol": "createApimartGenerationProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationProvider.referenceCases.ts",
+      "symbol": "createProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationProvider.testFixtures.ts",
+      "symbol": "createProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationRuntimeAdapter.ts",
+      "symbol": "productionGenerationPayloadHash"
+    }
+  ],
+  "door_reduction": {
+    "before": 49,
+    "after": 98,
+    "why_not": "The initial four-file scan found 49 relevant transport, adapter and runtime callers. The expanded scan also tracks receipt writes, task resolution, text parsing and split fixture consumers. Multiple callers are necessary for interactive and automated creation, with one implementation of each rule."
+  },
+  "generality_proof": "Both engines bind options only from create declarations. The transport owns the attempt lifecycle, model and provider discovery use one derivation, and text responses share a parser across processes.",
+  "shared_boundaries": [
+    {
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "requestVendor",
+      "responsibility": "Bind the wire once and limit retries to eligible failures."
+    },
+    {
+      "path": "electron/catalog/mappingCapabilities.ts",
+      "symbol": "deriveMappingCapabilities",
+      "responsibility": "Compute supported actions from enabled operations."
+    },
+    {
+      "path": "electron/shared/textTaskResult.ts",
+      "symbol": "extractTextTaskOutput",
+      "responsibility": "Read mapped and standard text responses without creating media."
+    },
+    {
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "createCatalogGenerationProvider",
+      "responsibility": "Keep task identity for recovery and select the declared operation."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/runtime.ts",
+      "entry_point": "executeProfileOperation",
+      "disposition": "enforced",
+      "evidence": "Profile JSON and multipart create requests use the common vendor transport."
+    },
+    {
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "entry_point": "submitForSelection",
+      "disposition": "enforced",
+      "evidence": "Both provider submission methods pass the bound key into the same sealed request and receipt."
+    },
+    {
+      "path": "electron/capabilityCore/moduleCatalogBootstrap.ts",
+      "entry_point": "manifestFromCatalog",
+      "disposition": "enforced",
+      "evidence": "Model publication uses the ready model mapping set."
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "entry_point": "extractTextFromChatRaw",
+      "disposition": "enforced",
+      "evidence": "Canvas reads the same text shapes as provider materialization."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every new mixed catalog or restarted generation can repeat the loss of operation semantics.",
+    "same_class_scan": [
+      "Traced sendProfileJson from executeProfileOperation and submitForSelection through requestJson to requestVendor.",
+      "Compared provider capabilities, manifestFromCatalog and adapter.cancel. Inspected checkpointPaidResponse and the canvas text reader against provider materialization.",
+      "Before implementation the six suites failed 15 cases, including a socket reset, unsupported cancellation and both refinement spellings. The old pre-write retry and the undeclared media wire remained controls."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/vendor/vendorHttp.ts",
+    "invariant": "One declared create owns one bound key, and resolved mappings own recovery actions and output interpretation.",
+    "failure_mode": "Missing declarations cannot opt in to ambiguous replay. Unsupported cancellation emits no HTTP, and text bypasses media extraction.",
+    "exception_policy": "none",
+    "strategy": "Replace copied flags and the canvas-only parser with shared functions. Keep identity and bytes outside the per-attempt timeout window. Recheck the regression matrix on the review date and reopen on any changed wire or incorrect disposition.",
+    "artifacts": [
+      "electron/vendor/vendorHttp.ts",
+      "electron/capabilityCore/apimartGenerationProvider.ts",
+      "electron/runtime.ts",
+      "electron/capabilityCore/generationRuntimeAdapter.ts",
+      "electron/capabilityCore/moduleCatalogBootstrap.ts",
+      "electron/catalog/mappingCapabilities.ts",
+      "electron/shared/textTaskResult.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "electron/catalog/types.ts",
+      "electron/shared/vendorFailure.ts",
+      "electron/productionRun/paidSubmissionReceipt.ts",
+      "electron/capabilityCore/apimartGenerationOutputs.ts",
+      "electron/capabilityCore/apimartGenerationIdentity.ts",
+      "electron/capabilityCore/catalogTaskTarget.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/vendor/vendorHttp.test.ts",
+    "electron/capabilityCore/apimartGenerationProvider.test.ts",
+    "electron/capabilityCore/generationProviderBootstrap.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/vendor/vendorHttp.test.ts",
+    "electron/capabilityCore/apimartGenerationProvider.test.ts",
+    "electron/capabilityCore/generationProviderBootstrap.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/apimartGenerationProvider.ts",
+      "electron/capabilityCore/moduleCatalogBootstrap.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts"
+    ],
+    "rationale": "Removed the provider-only query flag calculation, blanket ready model capabilities and duplicate text extraction."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No dependency version supplies the application mapping, approved key or receipt policy.",
+    "exit_criteria": []
+  },
+  "migration": "Older mappings and receipts omit the new optional fields. Their create requests remain unchanged.",
+  "residual_risks": [
+    "Local tests verify emitted requests and simulated responses. Upstream deduplication and cancellation settlement require separately verified provider declarations."
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "The same clean catalog snapshot reproduces the failures before any change to session state or credentials."
+  }
+}

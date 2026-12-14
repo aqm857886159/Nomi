@@ -110,6 +110,7 @@ import { observeGenerationSubmit } from "./tasks/generationSettlement";
 import type { CachedTask, RunTaskPayload, TaskRequest, TaskResultAsset } from "./taskTypes";
 export type TaskResult = import("./tasks/taskResultReading").TaskTelemetryFields & {
   id: string;
+  idempotencyKey?: string;
   kind: ProfileKind;
   status: TaskStatus;
   assets: TaskResultAsset[];
@@ -169,6 +170,7 @@ export async function executeProfileOperation(input: {
   apiKey: string;
   request: TaskRequest;
   operation: HttpOperation;
+  idempotencyKey?: string;
   providerMeta?: JsonRecord;
   localAssetReader?: import("./catalog/assetLocalization").LocalAssetReader; signal?: AbortSignal; stage: ProfileOperationStage; antigravityPreflight?: import("./ai/antigravityTask").PreparedAntigravityTask;
   beforeSend?: () => void | Promise<void>;
@@ -193,7 +195,15 @@ export async function executeProfileOperation(input: {
       writeAsset: writeGeneratedAsset, writeDeterministicAsset: writeGeneratedDeterministicAsset, signal: input.signal, stage: input.stage, identity: { vendorKey: input.vendor.key, modelKey: input.model.modelKey, taskKind: input.request.kind }, antigravityPreflight: input.antigravityPreflight,
     });
   }
-  if (input.operation.multipart) return runMultipartProfileOperation(input, (u, h, q, f) => requestMultipart(input.vendor, input.apiKey, u, h, q, f, input.signal, { maxResponseBytes: vendorResponseLimitForKind(input.model.kind) }));
+  const options = {
+    maxResponseBytes: vendorResponseLimitForKind(input.model.kind),
+    ...(input.stage === "create" && input.operation.idempotency ? {
+      idempotencyKey: trim(input.idempotencyKey) || trim(input.request.extras?.idempotencyKey) || crypto.randomUUID(),
+      idempotencyHeader: input.operation.idempotency.header,
+      retryOnIdempotentFailure: true,
+    } : {}),
+  };
+  if (input.operation.multipart) return runMultipartProfileOperation(input, (u, h, q, f) => requestMultipart(input.vendor, input.apiKey, u, h, q, f, input.signal, options));
   const uploadCatalog = readCatalog();
   const localized = stageSubmitsReferences(input.stage) ? await localizeForSend(
     input.request.extras,
@@ -211,7 +221,7 @@ export async function executeProfileOperation(input: {
   // 变换拿封存体的私有副本、产出重新封存；出网只认封存体（profileHttpRequest 是装配主人）。
   const body = await transformProfileBody(input.operation.request_transform, built.sealed, { baseUrl: String(input.vendor.baseUrlHint || ""), promptId: trim(input.request.extras?.comfyPromptId), request: input.request });
   const { vendor, apiKey } = effectiveInput;
-  const response = await sendProfileJson(vendor, apiKey, built, body, input.signal, { maxResponseBytes: vendorResponseLimitForKind(input.model.kind) });
+  const response = await sendProfileJson(vendor, apiKey, built, body, input.signal, options);
   return { response, request: built.preview };
 }
 /** Normalize an upstream response into the shared TaskResult contract. */
@@ -221,7 +231,7 @@ export async function buildProfileTaskResult(input: {
   operation: HttpOperation;
   request: TaskRequest;
   taskIdFallback: string;
-  captureCreate?: { modeId?: string };
+  captureCreate?: { modeId?: string; idempotencyKey?: string };
   wantedKind: BillingModelKind;
   projectId?: string;
   nodeId?: string;
@@ -300,7 +310,7 @@ async function dispatchTask(
   const stagedCandidate = resolveComfyCandidateExecution(request);
   const { vendor, model, apiKey, customConfig } = stagedCandidate || findExecutableModel(vendorKey, modelKey, wantedKind);
   const projectId = trim(request.extras?.projectId), nodeId = trim(request.extras?.nodeId), grantId = trim(request.extras?.grantId);
-  const taskId = `task-${crypto.randomUUID()}`;
+  const taskId = ["task", crypto.randomUUID()].join("-");
   const effectiveVendorKey = vendor.key;
   const mapping = stagedCandidate?.mapping || findTaskMapping(effectiveVendorKey, kind, modelKey, modeId);
   // 这一次选中连接的完整身份：第一闸（缺参兜底 + 参考投影的容量拒发）与第三闸（imageEditGuardError）同一份。
@@ -344,18 +354,20 @@ async function dispatchTask(
     if (cachedHit) return cachedHit as TaskResult;
     const antigravityPreflight = await prepareAntigravityCreateOperation({ vendorKey: effectiveVendorKey, modelKey: model.modelKey, taskKind: kind, operation: mapping.create, request });
     await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, parameters: request.extras }); // 付费守卫：缓存未命中=真发 vendor，发前校验消费令牌
-    let createOperation = mapping.create; let executed;
+    let createOperation = mapping.create;
+    const idempotencyKey = createOperation.idempotency ? trim(request.extras?.idempotencyKey) || crypto.randomUUID() : undefined;
+    let executed;
     try {
-      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
+      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
     } catch (error) {
       const fallbackOp = chatImageFallbackOperation(error, createOperation, kind);
       if (!fallbackOp) throw error;
       createOperation = fallbackOp;
-      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
+      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
     }
     const normalized = await buildProfileTaskResult({
       response: executed.response,
-      captureCreate: { modeId },
+      captureCreate: { modeId, ...(idempotencyKey && createOperation.idempotency ? { idempotencyKey } : {}) },
       mapping,
       operation: createOperation,
       request,
@@ -367,6 +379,7 @@ async function dispatchTask(
       model,
       apiKey,
     });
+    if (idempotencyKey && createOperation.idempotency) normalized.result.idempotencyKey = idempotencyKey;
     // Completed metadata still requires the separate result GET; return the receipt before downloading.
     if (normalized.result.status === "succeeded" && !normalized.result.assets.length && mapping.result && mapping.query) normalized.result.status = "queued";
     if (!isTerminalTaskStatus(normalized.result.status) && mapping.query && !normalized.providerMeta.task_id && !normalized.providerMeta.query_id) {

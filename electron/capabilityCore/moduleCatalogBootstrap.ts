@@ -1,3 +1,4 @@
+import { deriveMappingCapabilities } from "../catalog/mappingCapabilities";
 import { createModuleRegistry } from "./moduleRegistry";
 import type { ModuleManifest } from "./moduleManifest";
 import type { GenerationProviderCapabilities } from "./generationRuntimeAdapter";
@@ -155,10 +156,9 @@ function manifestFromCatalog(state: CatalogState, readinessByProvider: Generatio
         modelId: candidate.modelKey,
         modes: declaredModes,
         parameterSchema: modelParameterSchema(candidate, mappings),
-        // Catalog mappings describe wire shape, not proof of native recovery.
-        // A bootstrap adapter may prove a subset; absent proof stays false while
-        // the model remains visible and submit remains a separate readiness check.
-        capabilities: readinessByProvider[model.vendorKey]?.capabilities ?? { submitIdempotency: false, query: false, reconcile: false, cancel: false },
+        capabilities: readinessByProvider[candidate.vendorKey]?.providerReady
+          ? deriveMappingCapabilities(mappings)
+          : readinessByProvider[candidate.vendorKey]?.capabilities ?? { submitIdempotency: false, query: false, reconcile: false, cancel: false },
       };
     });
     return [model.vendorKey, { providerId: model.vendorKey, models }];
