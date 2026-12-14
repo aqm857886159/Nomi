@@ -406,8 +406,8 @@ async function sendThrough(win, panel, text, label) {
   const input = win.locator(`${panel} ${COMPOSER_INPUT}`)
   await expect(input).toBeVisible()
   await input.fill(text)
-  // 发送钮空态是真 `disabled`（2026-09-06 拍板）：填完再点，别在空框上点。
-  await clickOrFail(win.locator(`${panel} ${COMPOSER_SEND}`), label)
+  // 运行中空框是停止，等草稿生效、按钮切回发送再点。
+  await clickOrFail(win.locator(`${panel} ${COMPOSER_SEND}[data-v4-send-intent="send"]`), label, { noWaitAfter: true })
 }
 
 export async function sendCreation(win, text) {
