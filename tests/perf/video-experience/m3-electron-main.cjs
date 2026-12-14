@@ -1,4 +1,4 @@
-/* global module, process, __dirname, Response, URL, Buffer, setTimeout */
+/* global module, process, __dirname, console, Response, URL, Buffer, setTimeout */
 const { app, BrowserWindow, protocol } = module.require('electron')
 const { randomUUID } = module.require('node:crypto')
 const fs = module.require('node:fs')
