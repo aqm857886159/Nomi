@@ -1,0 +1,27 @@
+{
+  "name": "停靠式右侧面板头部拖曳尝试一次性引导提示",
+  "subject": "shell.dock-header-drag-hint",
+  "lifecycle": "live-interaction",
+  "authority_kind": "gateway",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+    "symbol": "ShellAgentHost"
+  },
+  "write_api": [
+    {
+      "path": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "symbol": "ShellAgentHost"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/ui/app-shell/shell/ShellAgentHost.dockDragHint.dom.test.tsx",
+  "allowed_consumers": [
+    "src/ui/app-shell/shell/agentPanelHeaderSlot.ts",
+    "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+  ],
+  "since": "2026-12-14",
+  "notes": "ShellAgentHost 经 AgentPanelHeaderSlotContext 唯一持有停靠态头部拖拽引导提示（DOCK_HEADER_DRAG_HINT_SEEN_KEY + 会话防重），仅在 form === 'dock' 且主键拖动头部非控件区 >= 4px 时展示一次并立即落标记，后续重复拖动或切换形态后再拖动均不再弹出。"
+}

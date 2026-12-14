@@ -596,15 +596,15 @@ export function AgentPanelV4Panel({
             className="shrink-0 gap-2 border-b border-nomi-line-soft bg-nomi-info-soft px-3 py-1.5 text-caption leading-snug text-nomi-info-ink"
           >
             <span className="min-w-0 flex-1">{headerSlot.dockDragHint.text}</span>
-            <button
-              type="button"
+            <WorkbenchIconButton
+              size="sm"
+              iconTier="corner"
+              icon={<IconX />}
+              label={headerSlot.dockDragHint.dismissLabel}
               onClick={headerSlot.dockDragHint.onDismiss}
-              aria-label={headerSlot.dockDragHint.dismissLabel}
               data-agent-dock-drag-hint-dismiss="true"
-              className="grid size-5 shrink-0 place-items-center rounded-nomi-sm text-nomi-info-ink opacity-80 transition-[opacity,background-color] duration-nomi-fast hover:bg-nomi-ink-05 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
-            >
-              <IconX size={12} aria-hidden="true" />
-            </button>
+              className="size-5 shrink-0 text-nomi-info-ink opacity-80 hover:bg-nomi-ink-05 hover:text-nomi-info-ink hover:opacity-100"
+            />
           </V4Row>
         ) : null}
         {legacyNotice ? <p className="shrink-0 truncate px-3 pt-2 text-micro text-nomi-ink-60" title={legacyNotice} data-v4-legacy="true">{legacyNotice}</p> : null}
