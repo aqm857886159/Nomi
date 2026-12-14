@@ -18,6 +18,7 @@ import {
 } from '../../../electron/shared/contracts/generationModelDefaultsContract'
 import { applyModelBoxDefaults } from '../../config/modelBoxDefaults'
 import { modelCapabilityLine } from '../../config/modelCapabilityLine'
+import { catalogModelBrandIcon } from '../../config/modelFamilyIcons'
 import type { NomiSelectOption } from '../../design'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import type { ModelCatalogModelDto } from '../api/modelCatalogApi'
@@ -57,6 +58,17 @@ function capabilityDescriptionOf(model: ModelCatalogModelDto): string | undefine
   if (!archetype) return undefined
   const line = modelCapabilityLine(archetype, model.vendorKey)
   return line || undefined
+}
+
+function brandIconOf(model: ModelCatalogModelDto, label: string) {
+  return catalogModelBrandIcon({
+    label,
+    vendorKey: model.vendorKey,
+    modelKey: model.modelKey,
+    modelAlias: model.modelAlias,
+    meta: model.meta,
+    modelNameSource: model.modelNameSource,
+  })
 }
 
 export function buildDefaultModelOptions(
@@ -114,6 +126,7 @@ export function buildDefaultModelOptions(
         label: ambiguous
           ? `${label} · ${translateModelDisplayText(vendorNameOf(model.vendorKey) || model.vendorKey)}`
           : label,
+        icon: brandIconOf(model, label),
         ...(description ? { description } : {}),
       }
     })
@@ -136,11 +149,14 @@ export function buildDefaultModelOptions(
     }
     for (const { model, index, label } of candidates) {
       const ambiguous = vendorsByLabel.get(label)!.size > 1
+      const description = capabilityDescriptionOf(model)
       options.push({
         value: identityId(index),
         label: ambiguous
           ? `${label} · ${translateModelDisplayText(vendorNameOf(model.vendorKey) || model.vendorKey)}`
           : label,
+        icon: brandIconOf(model, label),
+        ...(description ? { description } : {}),
       })
     }
     optionsByKind[taskKind] = options

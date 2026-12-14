@@ -24,6 +24,7 @@ export const PRE_PUSH_ALIASES = Object.freeze({
 export const PARTIAL_LOCAL = Object.freeze({
   'check:i18n': { by: 'check:test-copy-literals', note: '完整 check:i18n 本机 22–29 秒（2 个 node 单测 + 5 道检查，其中 2 道要 tsx）；推送前只跑了其中的「测试抄文案」一项' },
   'check:design-lab': { by: 'check:design-lab-mirrors', note: '完整版要 python 锁 + tsc + Playwright 像素比对（本机约 30 秒以上）；推送前只跑纯 node 的结构 + mirrors 行号检查（2–3 秒）' },
+  'check:site': { by: 'check:site-data', note: '完整 check:site 要整套官网构建产物与链接检查（本机约 150 秒以上）；推送前只跑其中的「官网数据是否过期」一项（单跑约 2 秒），输入范围见 GATE_INPUTS' },
   'lint:ci': { by: 'lint:changed', note: '全库 eslint 总警告数只在 CI 数；推送前只查改动文件（警告数不得比 base 多、错误一律拦）' },
 })
 

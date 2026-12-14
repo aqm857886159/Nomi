@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp } from './_launchApp.mjs'
 import { canvasZoomSlider, switchWorkspace, collapseAgentPanel } from './_shell.mjs'
 import { expect } from './_assert.mjs'
@@ -23,8 +23,8 @@ fs.mkdirSync(assetsDir, { recursive: true })
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 fs.mkdirSync(output, { recursive: true })
 const media = requireRealMediaAssets(['video-4k-hevc-10bit'])
-execFileSync(ffmpeg.path, ['-y', '-ss', '00:00:05', '-i', media.assets.get('video-4k-hevc-10bit').file, '-frames:v', '1', path.join(assetsDir, 'landscape.png')], { stdio: 'pipe' })
-execFileSync(ffmpeg.path, ['-y', '-i', path.join(assetsDir, 'landscape.png'), '-vf', 'transpose=1', path.join(assetsDir, 'portrait.png')], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-ss', '00:00:05', '-i', media.assets.get('video-4k-hevc-10bit').file, '-frames:v', '1', path.join(assetsDir, 'landscape.png')], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-i', path.join(assetsDir, 'landscape.png'), '-vf', 'transpose=1', path.join(assetsDir, 'portrait.png')], { stdio: 'pipe' })
 let nodes = ['landscape', 'portrait'].map((name, index) => ({
   id: name, kind: 'image', categoryId: 'shots', title: name,
   position: { x: 160 + index * 470, y: 180 }, size: { width: 340, height: 340 }, status: 'success',
@@ -33,7 +33,7 @@ let nodes = ['landscape', 'portrait'].map((name, index) => ({
   meta: { previewHeight: 340, userResized: index === 1 },
 }))
 if (related) {
-  execFileSync(ffmpeg.path, ['-y', '-ss', '00:00:05', '-i', media.assets.get('video-4k-hevc-10bit').file, '-t', '2', '-an', '-vf', 'scale=960:540', '-c:v', 'libx264', path.join(assetsDir, 'video.mp4')], { stdio: 'pipe' })
+  execFileSync(ffmpegPath, ['-y', '-ss', '00:00:05', '-i', media.assets.get('video-4k-hevc-10bit').file, '-t', '2', '-an', '-vf', 'scale=960:540', '-c:v', 'libx264', path.join(assetsDir, 'video.mp4')], { stdio: 'pipe' })
   nodes = [
     { ...nodes[0], id: 'character', kind: 'character', categoryId: 'shots', title: '角色比例', position: { x: 120, y: 140 }, meta: { tagline: '动态信息区保留完整图像', previewHeight: 340 } },
     { ...nodes[0], id: 'prop', categoryId: 'shots', renderKind: 'prop-card', title: '道具比例', position: { x: 430, y: 140 }, meta: { ownedBy: '主角', previewHeight: 340 } },

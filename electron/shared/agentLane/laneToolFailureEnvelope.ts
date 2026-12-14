@@ -39,6 +39,11 @@ const ISSUE_KINDS: ReadonlySet<string> = new Set<ToolInputIssueKind>([
   "unknown_field", "not_allowed", "wrong_type", "missing", "out_of_range", "too_few", "too_many", "invalid",
 ]);
 
+/** 入参问题种类的闭合守卫：轨迹上传只放行这个词表里的词，信封解析与上传形状共用它。 */
+export function isToolInputIssueKind(value: unknown): value is ToolInputIssueKind {
+  return typeof value === "string" && ISSUE_KINDS.has(value);
+}
+
 /**
  * 一条入参问题的**公开**形状：字段路径 + 合法值 / 近似键 / 期望类型 / 范围。**绝不含收到的值**
  * （用户文稿正文可能在参数里）。2026-11-07 前只有 `path / expected / receivedType` 三格，

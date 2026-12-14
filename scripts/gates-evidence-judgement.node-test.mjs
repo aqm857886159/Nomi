@@ -92,6 +92,14 @@ test('独立验收·报告里的验收线和实现线相同 / 和正文写的不
   red(strict(acceptanceBody({ line: 'I-x' })), /和实现线相同/)
 })
 
+test('独立验收·验收线写法不同但是同一条线（反引号 / @ / 括号说明）→ 判同不误报；真不同的两条线照样红', () => {
+  const body = acceptanceBody({ line: '`@pr-verifier-2`（非作者）' })
+  green(strict(body, { readReport: () => reportText({ line: 'pr-verifier-2' }) }))
+  red(strict(acceptanceBody({ line: 'pr-verifier-2' }), { readReport: () => reportText({ line: 'pr-verifier-3' }) }), /和正文写的.*不同/)
+  red(strict(acceptanceBody({ line: '`@I-x`（非作者）' })), /和实现线相同/)
+  red(strict(acceptanceBody({ line: 'V-x' }), { readReport: () => reportText({ line: '`@I-x`' }) }), /不同|和实现线相同/)
+})
+
 test('独立验收·推送档只提醒（报告推送后才有），不因缺首行 / 缺 HEAD 判红', () => {
   const body = acceptanceBody({ first: null, head: null, link: '' })
   const push = checkIndependentAcceptance(body, { stage: 'push', strict: true, headSha: HEAD, readReport: () => undefined })

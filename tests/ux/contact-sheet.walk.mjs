@@ -42,7 +42,7 @@ const COLORS = [
   { name: 'blue', rgb: [0, 0, 255] },
   { name: 'yellow', rgb: [255, 255, 0] },
 ]
-const FF = require('@ffmpeg-installer/ffmpeg').path
+const FF = require('ffmpeg-static')
 const pics = []
 for (const c of COLORS) {
   const out = path.join(tmpDir, `sheet-${c.name}.png`)

@@ -1,0 +1,202 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-mcp-launcher-relaunch-race",
+  "problem_type": "MCP launcher returns unverified or dying instance advertisements before socket readiness and splits pre-dispatch failure classification",
+  "symptom": "CI Unit (2) failed transiently in electron/capabilityCore/mcpNodeLauncherRelaunch.test.ts ('killed Nomi + immediate next call -> relaunched and answered') with 'fetch failed' despite the 1-retry loop in mcpNodeLauncher.ts.",
+  "direct_cause": "ensureLiveInstance accepted any advert passing kill(pid, 0) without verifying loopback TCP accept readiness, retired refused instances only per caller, and relied on mcpNodeLauncher/mcpHttpForwarder duplicate try/catch loops keyed on isConnectionRefused (which misses connect-phase ECONNRESET/ECONNABORTED where outboundRequestWasNeverWritten is true, yet falsely matches RpcTransportError with code ECONNREFUSED). In addition, lockfile.ts and fake-Nomi used non-atomic fs.writeFileSync for instance.json.",
+  "class_root": "Instance acquisition returned an unprobed filesystem advertisement instead of owning socket readiness, global generation retirement, and canonical pre-dispatch failure classification at one shared boundary.",
+  "affected_population": [
+    "External MCP clients (Codex, Claude Code, Cursor) using mcpNodeLauncher or mcpHttpForwarder when Nomi is killed, crashes, or is mid-shutdown"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpInstanceBoot.ts",
+    "electron/capabilityCore/mcpNodeLauncher.ts",
+    "electron/capabilityCore/mcpHttpForwarder.ts",
+    "electron/capabilityCore/lockfile.ts",
+    "electron/capabilityCore/mcpHttpEndpoint.ts",
+    "electron/capabilityCore/appIntegration.ts"
+  ],
+  "entry_points": [
+    "electron/capabilityCore/mcpNodeLauncher.ts invoke -> runWithLiveInstance",
+    "electron/capabilityCore/mcpHttpForwarder.ts upstream fetch -> runWithLiveInstance",
+    "electron/capabilityCore/mcpInstanceBoot.ts ensureLiveInstance",
+    "electron/capabilityCore/appIntegration.ts startCapabilityCore -> writeInstanceAdvertisement",
+    "electron/capabilityCore/mcpHttpDesktop.ts -> writeMcpHttpEndpoint"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://nodejs.org/api/process.html#processkillpid-signal",
+      "checked_at": "2026-12-13",
+      "purpose": "Verify process.kill(pid, 0) semantics on dying/zombie processes"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://nodejs.org/api/net.html#netcreateconnectionoptions-connectlistener",
+      "checked_at": "2026-12-13",
+      "purpose": "Verify TCP connect readiness probing on loopback 127.0.0.1"
+    }
+  ],
+  "invariants": [
+    "ensureLiveInstance never returns an instance whose advertised loopback listener is not actively accepting TCP connections.",
+    "Any instance disproved by a refused readiness probe or pre-dispatch connect failure is retired globally for all concurrent callers in the launcher process.",
+    "Only transport failures provably before any byte is written (outboundRequestWasNeverWritten, never RpcTransportError) may retire an instance and re-acquire a replacement.",
+    "Instance advertisement and HTTP endpoint files are always written atomically via writeJsonFileAtomic with constant startedAt per server lifetime."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpInstanceBoot.ts",
+    "tests": [
+      "electron/capabilityCore/mcpInstanceBoot.test.ts",
+      "electron/capabilityCore/mcpLoopbackRpcCall.test.ts",
+      "electron/capabilityCore/mcpNodeLauncherRelaunch.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/lockfile.ts",
+      "symbol": "InstanceAdvertisement"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHttpEndpoint.ts",
+      "symbol": "readLiveInstance"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "readLiveInstance"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpStdioProjectSessionRouter.ts",
+      "symbol": "readLiveInstance"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "symbol": "readLiveInstance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "writeInstanceAdvertisement"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpDesktop.ts",
+      "symbol": "writeMcpHttpEndpoint"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+      "symbol": "runWithLiveInstance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "ensureLiveInstance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "runWithLiveInstance"
+    }
+  ],
+  "door_reduction": {
+    "before": 10,
+    "after": 10,
+    "why_not": "The two external bare-Node clients (mcpNodeLauncher and mcpHttpForwarder) and the two Electron-side writers/readers (appIntegration/mcpStdioServer and mcpHttpDesktop/mcpHttpEndpoint/lockfile) are distinct transport/process boundaries, while acquisition, readiness probing, retirement, and pre-dispatch recovery are consolidated inside mcpInstanceBoot.ts (runWithLiveInstance + ensureLiveInstance) and atomic writes inside lockfile.ts/mcpHttpEndpoint.ts."
+  },
+  "generality_proof": "Both external launchers share runWithLiveInstance and ensureLiveInstance in mcpInstanceBoot.ts, which probes loopback TCP readiness by default whenever an advert carries a port (plus user-space nomi_get_locale admission in mcpNodeLauncher), retires disproved instances globally across concurrent callers, and delegates pre-dispatch error classification solely to outboundRequestWasNeverWritten while excluding RpcTransportError.",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "ensureLiveInstance",
+      "responsibility": "Single owner of advert validation, loopback TCP accept readiness probing, global retired-instance tracking, and single-flight relaunch."
+    },
+    {
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "runWithLiveInstance",
+      "responsibility": "Single shared acquisition + pre-dispatch connect failure re-acquisition boundary for mcpNodeLauncher and mcpHttpForwarder."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "entry_point": "invoke",
+      "disposition": "enforced",
+      "evidence": "Removed duplicate retry loop and isConnectionRefused; now calls runWithLiveInstance directly."
+    },
+    {
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+      "entry_point": "upstream fetch",
+      "disposition": "enforced",
+      "evidence": "Removed duplicate retry loop and isConnectionRefused; now calls runWithLiveInstance with liveForwarderUrl + probeLoopbackConnect readiness."
+    },
+    {
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "entry_point": "invoke",
+      "disposition": "not-affected",
+      "evidence": "Runs inside Electron itself and falls back to in-process dispatch when no live GUI is open rather than spawning a desktop process."
+    }
+  ],
+  "recurrence_of": "2026-10-04-mcp-launcher-relaunch",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "This is a recurrence of 2026-10-04-mcp-launcher-relaunch: ad-hoc recovery around unprobed adverts and duplicate refusal predicates allowed connect-phase ECONNRESET and concurrent dying-instance races to surface as fetch failed.",
+    "same_class_scan": [
+      "grep -rn 'ensureLiveInstance|isConnectionRefused|writeInstanceAdvertisement|writeMcpHttpEndpoint' electron/ -> mcpNodeLauncher.ts, mcpHttpForwarder.ts, mcpInstanceBoot.ts, lockfile.ts, mcpHttpEndpoint.ts, appIntegration.ts"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpInstanceBoot.ts",
+    "invariant": "Every caller acquiring a live Nomi instance goes through ensureLiveInstance/runWithLiveInstance with loopback TCP readiness verification, global retired-instance tracking, and outboundRequestWasNeverWritten pre-dispatch classification; adverts are written atomically.",
+    "failure_mode": "Non-listening ports are rejected and retired before RPC dispatch; post-write or application errors never trigger replay; mcpLoopbackRpcCall.test.ts structure guard fails RED if either launcher reintroduces isConnectionRefused/ad-hoc retry or lockfile.ts uses non-atomic writeFileSync.",
+    "exception_policy": "none",
+    "strategy": "Deleted duplicate isConnectionRefused and per-launcher retry loops, moved readiness probing and pre-dispatch recovery into the shared core mcpInstanceBoot.ts, switched advert/endpoint writes to writeJsonFileAtomic, and enforced the boundary with structural guard tests.",
+    "artifacts": [
+      "electron/capabilityCore/mcpInstanceBoot.ts",
+      "electron/capabilityCore/mcpNodeLauncher.ts",
+      "electron/capabilityCore/mcpHttpForwarder.ts",
+      "electron/capabilityCore/lockfile.ts",
+      "electron/capabilityCore/mcpHttpEndpoint.ts",
+      "electron/capabilityCore/appIntegration.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpInstanceBoot.test.ts",
+    "electron/capabilityCore/mcpLoopbackRpcCall.test.ts",
+    "electron/capabilityCore/mcpNodeLauncherRelaunch.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpInstanceBoot.test.ts",
+    "electron/capabilityCore/mcpLoopbackRpcCall.test.ts",
+    "electron/capabilityCore/mcpNodeLauncherRelaunch.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpInstanceBoot.ts",
+      "electron/capabilityCore/mcpNodeLauncher.ts",
+      "electron/capabilityCore/mcpHttpForwarder.ts",
+      "electron/capabilityCore/lockfile.ts"
+    ],
+    "rationale": "Deleted isConnectionRefused from mcpInstanceBoot.ts, deleted per-launcher try/catch retry loops from mcpNodeLauncher.ts and mcpHttpForwarder.ts, and replaced non-atomic fs.writeFileSync in lockfile.ts/mcpHttpEndpoint.ts with writeJsonFileAtomic in the same commit."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses Node built-in node:net and existing repo dependencies (atomically via jsonFile.ts); no third-party upgrade needed.",
+    "exit_criteria": []
+  },
+  "migration": "No on-disk data format change: instance.json and mcp-http.json schemas are unchanged; atomic renames and constant startedAt apply immediately to new server launches.",
+  "residual_risks": [
+    "If Nomi crashes or is SIGKILLed strictly after a business RPC request body has been written to the socket, callMcpLoopbackRpc intentionally classifies it as delivery-unknown rather than replaying non-idempotent mutations.",
+    "CI Ubuntu Linux 24.04 environment timing is verified via macOS 20 consecutive runs plus deterministic connect-reset and non-listening port unit tests; CI Unit (2) will confirm on Ubuntu after push."
+  ]
+}

@@ -1,4 +1,5 @@
 import { type AssetsFetcher, type ExecutionContextLike, serveAssetWithRanges } from "./byteRange";
+import { COMMUNITY_QR_PATH, serveCommunityQr } from "./communityQr";
 import { ACK_PATH } from "./kieSunoAck";
 
 const ACK_BODY = JSON.stringify({ status: "received" });
@@ -28,6 +29,7 @@ export default {
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
       });
     }
+    if (url.pathname === COMMUNITY_QR_PATH) return serveCommunityQr(request, env.ASSETS, Date.now());
     return serveAssetWithRanges(request, env.ASSETS, (length) => new FixedLengthStream(length), ctx);
   },
 };

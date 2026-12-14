@@ -9,6 +9,8 @@ exports.default = async function afterPack(context) {
     ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, "Contents", "Resources")
     : path.join(context.appOutDir, "resources");
   const unpackedNodeModulesPath = path.join(resourcesPath, "app.asar.unpacked", "node_modules");
+  const { stagePackagedFfmpegBinary } = await import("./ensure-ffmpeg-binary.mjs");
+  await stagePackagedFfmpegBinary(unpackedNodeModulesPath, context.electronPlatformName, context.arch);
   const pruned = prunePlatformBinaries(unpackedNodeModulesPath, context.electronPlatformName, context.arch);
   console.log(`[afterPack] target ${pruned.target}; removed ${pruned.removed.length} foreign-platform packages/binaries${pruned.removed.length ? `: ${pruned.removed.join(", ")}` : ""}`);
 

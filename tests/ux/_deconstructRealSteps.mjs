@@ -44,7 +44,7 @@ const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 export function deriveFastCutClip({ dir = makeTempDir('nomi-deconstruct-real-') } = {}) {
   const source = requireRealMediaAssets([FASTCUT_SOURCE_ASSET]).assets.get(FASTCUT_SOURCE_ASSET).file
   const file = path.join(dir, 'fastcut-8-shots.mp4')
-  const ffmpegPath = createRequire(import.meta.url)('@ffmpeg-installer/ffmpeg').path
+  const ffmpegPath = createRequire(import.meta.url)('ffmpeg-static')
   const cut = spawnSync(ffmpegPath, ['-v', 'error', '-y', '-i', source, '-filter_complex', fastCutFilter(), '-map', '[v]', '-an',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '24', '-preset', 'veryfast', file])
   if (cut.status !== 0) throw new Error(`从登记真素材切快剪片失败：${String(cut.stderr).slice(0, 400)}`)

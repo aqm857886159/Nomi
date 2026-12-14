@@ -134,6 +134,9 @@ RC 工作流会：
   `node tests/ux/packaged-sandbox-active.e2e.mjs <打包产物路径>`，留下那一行
   `packaged sandbox active:true …`。沙箱没起来不会崩、不会红，症状只有
   「Agent 每条命令都要我点头」——只有这条证据能在发版前分辨它。
+- **视频深度 WebGPU 真实推理走查（Mac 本机 GPU 必跑）**：发版前及每次改动 `videoDepth/` 后，在具备硬件 WebGPU 的 Mac 本机（构建产物最新）运行
+  `node tests/ux/video-depth-real-task.walk.mjs`（需联网下载 47 MB HuggingFace 权重），确认 ①–⑧ 全绿并目视深度图结果。
+  原因：`ubuntu-24.04` 无 GPU 夜跑机物理上无 WebGPU 适配器且产品刻意 fail-closed 不降级 CPU wasm，已按 B 类登记进 `tests/ux/nightly-ci-exclusions.json`（复查日 `2027-01-13`）。
 
 RC 发现问题时，在原功能分支或 release 分支修复并重新运行 RC。不要修改已经生成的安装包。
 

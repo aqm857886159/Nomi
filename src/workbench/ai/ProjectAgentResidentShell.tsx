@@ -55,7 +55,7 @@ import { useV4Labels } from './v4/agentPanelV4Labels'
 import { usePromptLibrary } from '../promptLibrary/usePromptLibrary'
 import { useUserPrompts } from '../promptLibrary/useUserPrompts'
 import type { ComposerPopover, QueueRowData } from './v4/agentPanelV4Types'
-import { buildV4ModelRows } from './v4/agentPanelV4ModelRows'
+import { buildV4ModelRows, selectedChatModelIcon } from './v4/agentPanelV4ModelRows'
 import { ResidentThreadMenu } from './resident/ResidentThreadMenu'
 import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { useHasTextModel } from '../library/useHasTextModel'
@@ -475,6 +475,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    */
   const setThinkingLevel = actions.setThinkingLevel
   const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel), [data, t, setThinkingLevel])
+  const activeModelIcon = React.useMemo(
+    () => selectedChatModelIcon(data.selectedModel, data.modelLabel),
+    [data.selectedModel, data.modelLabel],
+  )
   const panelErrorBanner = referenceError || panelFailure ? (
     <div className="flex flex-col gap-1.5">
       {referenceError ? (
@@ -545,6 +549,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       data-agent-approval-mode={actions.permission}
       onKeyDownCapture={(event) => {
         if (event.key === 'Escape') {
+          const target = event.target as HTMLElement | null
+          if (target instanceof HTMLInputElement && target.closest('[data-v4-model-search="true"]') && target.value.length > 0) {
+            return
+          }
           slashMenu.dismissPopover()
           setThreadsOpen(false)
         }
@@ -628,6 +636,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           modelLabel: hasTextModel === false && !data.selectedModel
             ? t('onboardingProviders.entries.modelChipEmpty')
             : data.modelLabel,
+          modelIcon: hasTextModel === false && !data.selectedModel ? undefined : activeModelIcon,
           thinking: data.thinking,
           skillSelected: Boolean(activeSkill || actions.selectedLibraryPrompt),
           // 上面那张卡是在**问**用户（不是在求批准）时，composer 降一档（2026-09-21 拍板）。

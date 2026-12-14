@@ -247,12 +247,10 @@ Los importes de abajo son estimaciones leídas en la [página de precios de APIM
 - Errores y solicitudes de funciones: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - Notas de versión y demos breves: [Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-Quienes usen WeChat pueden escanear para unirse al grupo de usuarios (izquierda). Si el código del grupo ha caducado, añade al mantenedor (derecha) en **TZ857886159**.
+Escanea para unirte al grupo de usuarios de WeChat (cuando el código del grupo caduca, la imagen muestra al mantenedor: añade **TZ857886159** y te meterá en el grupo).
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="Código QR de WeChat del grupo de usuarios de Nomi" width="220" /></a>
-  &nbsp;&nbsp;
-  <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="Código QR de WeChat del mantenedor de Nomi" width="180" /></a>
+  <img src="https://nomiaqm.com/community/qr.png" alt="Código QR de WeChat del grupo de usuarios de Nomi" width="200" />
 </p>
 
 ¿Encontraste un error? El código es abierto: envía el error y el [prompt para corregir issues](docs/guide/codex-issue-fix-prompt-en.md) a Claude Code o Codex, y a menudo podrá parcharlo por ti. Cualquier problema común cuéntanoslo y entra en la rama principal.

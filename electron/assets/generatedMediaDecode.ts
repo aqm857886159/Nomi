@@ -4,8 +4,8 @@
 // `-xerror`（任何一个解码错误、包括第一张图之后的尾包错误，都让 ffmpeg 退出 1）叠 `-err_detect explode`
 // （解码器碰到最轻微的异常就中止）。用户要的是另一件事：「我能不能拿到这张图」。
 //
-// 实测（随包 ffmpeg 4.1，20181217；矩阵写在 docs/fixes/2026-09-29-generated-media-decode-verdict.root-cause.json 的
-// generality_proof 里，可重跑的版本就是同目录的 generatedMediaDecode.test.ts——它用随包 ffmpeg 现场编码同样的输入）：
+// 历史样本见 docs/fixes/2026-09-29-generated-media-decode-verdict.root-cause.json 的 generality_proof。
+// 同目录的 generatedMediaDecode.test.ts 用 ffmpeg-static b6.1.1 中的二进制复验这些场景：
 //   · PNG 后面多了几个字节（IEND 之后的尾数据，常见于带水印 / 元数据 / CDN 补丁的产物）：`-xerror` 判 1，
 //     而它是一张完整、可显示的图——旧判定把已经付了钱的图当成失败；
 //   · JPEG 的畸形 EXIF / APP 段、XMP、JSON 元数据、尾部垃圾：解码器只是抱怨或干脆不吭声，图完好；
@@ -46,7 +46,7 @@ export type DecodeVerdict =
 
 /** 12 秒是旧的固定上限，留作**底**：小文件的行为不变；大文件在这上面按大小加。 */
 export const DECODE_TIMEOUT_BASE_MS = 12_000;
-/** 每 MiB 多给 1 秒——随包 ffmpeg 4.1 单线程解码大 PNG 也远快于此，余量留给杀毒扫描与磁盘排队。 */
+/** 使用 ffmpeg-static b6.1.1 单线程解码大 PNG 时，每 MiB 多给 1 秒，给杀毒扫描与磁盘排队留余量。 */
 export const DECODE_TIMEOUT_PER_MIB_MS = 1_000;
 /** 天花板：再大的文件，「没验证成」也要在两分钟内给出结论（等待是异步的，不冻主进程；但产物不能无限期挂着不落盘）。 */
 export const DECODE_TIMEOUT_CAP_MS = 120_000;

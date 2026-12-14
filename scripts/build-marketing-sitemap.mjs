@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
+import { groupQrExpiredForBuild } from './marketing/community-qr.mjs'
 import { shared } from './marketing/content.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
 import { formatPageDates, loadPageDates, PAGE_DATES_FILE } from './marketing/page-dates.mjs'
@@ -73,7 +74,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const checkOnly = process.argv.includes('--check')
   const today = parseArg('--now', new Date().toISOString()).slice(0, 10)
   const siteData = loadSiteData()
-  const runtimeFacts = Object.freeze({ ...shared, version: packageJson.version })
+  // 群码过期状态与 build-marketing-site 同一个算法：写盘看当天，--check 沿用已提交的首页。
+  const runtimeFacts = Object.freeze({ ...shared, version: packageJson.version, groupQrExpired: groupQrExpiredForBuild(shared.groupQr.expires, { check: checkOnly }) })
   const previousDates = loadPageDates()
   const { dates, entries } = computeSitemapEntries({ siteData, runtimeFacts, previousDates, today })
   const sitemapXml = renderSitemap(shared.siteUrl, entries)

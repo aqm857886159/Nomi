@@ -12,13 +12,13 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 媒体用登记表里的真实 4K HEVC 视频派生：两张 4K PNG 帧 + 一段 4 秒原码流切片（不转码，仍是 10-bit HEVC）。
 //
 // 用法：
-//   export NOMI_REAL_MEDIA_DIR="/Users/aoqimin/Desktop/视频/"
+//   export NOMI_REAL_MEDIA_DIR="$HOME/Desktop/视频/"
 //   pnpm run build && node tests/ux/canvas-handles-alt-drag.walk.mjs [zh-CN|en] [label]
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { expect, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { findCanvasBlankPoint, findFrameDragHandlePoint, findNodeHitPoint, CANVAS_FRAME_SELECTOR, CANVAS_STAGE_SELECTOR } from './_canvasHit.mjs'
@@ -44,10 +44,10 @@ const mediaDir = path.join(fixture.projectRoot, 'assets', 'imported')
 fs.mkdirSync(mediaDir, { recursive: true })
 for (const [name, at] of [['frame-a.png', '00:00:05'], ['frame-b.png', '00:00:40']]) {
   const file = path.join(mediaDir, name)
-  execFileSync(ffmpeg.path, ['-y', '-ss', at, '-i', sourceVideo, '-frames:v', '1', file], { stdio: 'pipe' })
+  execFileSync(ffmpegPath, ['-y', '-ss', at, '-i', sourceVideo, '-frames:v', '1', file], { stdio: 'pipe' })
   if (fs.statSync(file).size < derivedSpec.minBytes) throw new Error(`抽帧 ${name} 过小，多半黑帧`)
 }
-execFileSync(ffmpeg.path, ['-y', '-ss', '00:00:10', '-i', sourceVideo, '-t', '4', '-c', 'copy', '-an', path.join(mediaDir, 'clip.mov')], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-ss', '00:00:10', '-i', sourceVideo, '-t', '4', '-c', 'copy', '-an', path.join(mediaDir, 'clip.mov')], { stdio: 'pipe' })
 const url = (name) => `nomi-local://asset/${PROJECT_ID}/assets/imported/${name}`
 const imageResult = (id, name) => ({ id, type: 'image', url: url(name), thumbnailUrl: url(name), createdAt: 1 })
 const IMAGE_META = { imageWidth: 3840, imageHeight: 2160, imageAspectRatio: 16 / 9 }

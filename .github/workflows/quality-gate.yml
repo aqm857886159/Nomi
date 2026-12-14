@@ -170,6 +170,8 @@ jobs:
       - uses: ./.github/actions/cache-external-downloads
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
       - name: External download cache contract
         run: node --test scripts/ci-external-download-cache.node-test.mjs
       - name: Static contracts, lint, and types
@@ -626,6 +628,8 @@ jobs:
           builder: 'true'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
       - name: Build
         run: pnpm run build
       - name: Package macOS app
