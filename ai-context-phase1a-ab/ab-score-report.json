@@ -1,8 +1,776 @@
 {
   "abDir": "ai-context-phase1a-ab",
   "codeRoot": "repo-snapshot-8593b30ac",
-  "runCount": 12,
+  "runCount": 18,
   "runs": {
+    "claude-new-1.json": {
+      "all_30": {
+        "questions": 30,
+        "correct": 5,
+        "reqFullPass": 6,
+        "partial": 24,
+        "incorrect": 1,
+        "strictAccuracyRate": 0.1667,
+        "reqFullPassRate": 0.2,
+        "weightedAccuracyRate": 0.5667,
+        "requiredHits": 74,
+        "requiredTotal": 117,
+        "requiredHitRate": 0.6325,
+        "validAnchors": 141,
+        "totalAnchors": 158,
+        "validAnchorRate": 0.8924,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q01_q20": {
+        "questions": 20,
+        "correct": 3,
+        "reqFullPass": 3,
+        "partial": 16,
+        "incorrect": 1,
+        "strictAccuracyRate": 0.15,
+        "reqFullPassRate": 0.15,
+        "weightedAccuracyRate": 0.55,
+        "requiredHits": 41,
+        "requiredTotal": 73,
+        "requiredHitRate": 0.5616,
+        "validAnchors": 87,
+        "totalAnchors": 95,
+        "validAnchorRate": 0.9158,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q21_q30": {
+        "questions": 10,
+        "correct": 2,
+        "reqFullPass": 3,
+        "partial": 8,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2,
+        "reqFullPassRate": 0.3,
+        "weightedAccuracyRate": 0.6,
+        "requiredHits": 33,
+        "requiredTotal": 44,
+        "requiredHitRate": 0.75,
+        "validAnchors": 54,
+        "totalAnchors": 63,
+        "validAnchorRate": 0.8571,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q21_q25_sample": {
+        "questions": 5,
+        "correct": 2,
+        "reqFullPass": 2,
+        "partial": 3,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.4,
+        "reqFullPassRate": 0.4,
+        "weightedAccuracyRate": 0.7,
+        "requiredHits": 18,
+        "requiredTotal": 23,
+        "requiredHitRate": 0.7826,
+        "validAnchors": 28,
+        "totalAnchors": 30,
+        "validAnchorRate": 0.9333,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q26_q30_control": {
+        "questions": 5,
+        "correct": 0,
+        "reqFullPass": 1,
+        "partial": 5,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.0,
+        "reqFullPassRate": 0.2,
+        "weightedAccuracyRate": 0.5,
+        "requiredHits": 15,
+        "requiredTotal": 21,
+        "requiredHitRate": 0.7143,
+        "validAnchors": 26,
+        "totalAnchors": 33,
+        "validAnchorRate": 0.7879,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "all_5sample": {
+        "questions": 14,
+        "correct": 4,
+        "reqFullPass": 4,
+        "partial": 9,
+        "incorrect": 1,
+        "strictAccuracyRate": 0.2857,
+        "reqFullPassRate": 0.2857,
+        "weightedAccuracyRate": 0.6071,
+        "requiredHits": 32,
+        "requiredTotal": 51,
+        "requiredHitRate": 0.6275,
+        "validAnchors": 64,
+        "totalAnchors": 67,
+        "validAnchorRate": 0.9552,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "all_control": {
+        "questions": 16,
+        "correct": 1,
+        "reqFullPass": 2,
+        "partial": 15,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.0625,
+        "reqFullPassRate": 0.125,
+        "weightedAccuracyRate": 0.5312,
+        "requiredHits": 42,
+        "requiredTotal": 66,
+        "requiredHitRate": 0.6364,
+        "validAnchors": 77,
+        "totalAnchors": 91,
+        "validAnchorRate": 0.8462,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      }
+    },
+    "claude-new-2.json": {
+      "all_30": {
+        "questions": 30,
+        "correct": 8,
+        "reqFullPass": 8,
+        "partial": 22,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2667,
+        "reqFullPassRate": 0.2667,
+        "weightedAccuracyRate": 0.6333,
+        "requiredHits": 70,
+        "requiredTotal": 117,
+        "requiredHitRate": 0.5983,
+        "validAnchors": 137,
+        "totalAnchors": 149,
+        "validAnchorRate": 0.9195,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q01_q20": {
+        "questions": 20,
+        "correct": 4,
+        "reqFullPass": 4,
+        "partial": 16,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2,
+        "reqFullPassRate": 0.2,
+        "weightedAccuracyRate": 0.6,
+        "requiredHits": 41,
+        "requiredTotal": 73,
+        "requiredHitRate": 0.5616,
+        "validAnchors": 89,
+        "totalAnchors": 92,
+        "validAnchorRate": 0.9674,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q21_q30": {
+        "questions": 10,
+        "correct": 4,
+        "reqFullPass": 4,
+        "partial": 6,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.4,
+        "reqFullPassRate": 0.4,
+        "weightedAccuracyRate": 0.7,
+        "requiredHits": 29,
+        "requiredTotal": 44,
+        "requiredHitRate": 0.6591,
+        "validAnchors": 48,
+        "totalAnchors": 57,
+        "validAnchorRate": 0.8421,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q21_q25_sample": {
+        "questions": 5,
+        "correct": 2,
+        "reqFullPass": 2,
+        "partial": 3,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.4,
+        "reqFullPassRate": 0.4,
+        "weightedAccuracyRate": 0.7,
+        "requiredHits": 16,
+        "requiredTotal": 23,
+        "requiredHitRate": 0.6957,
+        "validAnchors": 25,
+        "totalAnchors": 28,
+        "validAnchorRate": 0.8929,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q26_q30_control": {
+        "questions": 5,
+        "correct": 2,
+        "reqFullPass": 2,
+        "partial": 3,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.4,
+        "reqFullPassRate": 0.4,
+        "weightedAccuracyRate": 0.7,
+        "requiredHits": 13,
+        "requiredTotal": 21,
+        "requiredHitRate": 0.619,
+        "validAnchors": 23,
+        "totalAnchors": 29,
+        "validAnchorRate": 0.7931,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "all_5sample": {
+        "questions": 14,
+        "correct": 4,
+        "reqFullPass": 4,
+        "partial": 10,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2857,
+        "reqFullPassRate": 0.2857,
+        "weightedAccuracyRate": 0.6429,
+        "requiredHits": 30,
+        "requiredTotal": 51,
+        "requiredHitRate": 0.5882,
+        "validAnchors": 65,
+        "totalAnchors": 68,
+        "validAnchorRate": 0.9559,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "all_control": {
+        "questions": 16,
+        "correct": 4,
+        "reqFullPass": 4,
+        "partial": 12,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.25,
+        "reqFullPassRate": 0.25,
+        "weightedAccuracyRate": 0.625,
+        "requiredHits": 40,
+        "requiredTotal": 66,
+        "requiredHitRate": 0.6061,
+        "validAnchors": 72,
+        "totalAnchors": 81,
+        "validAnchorRate": 0.8889,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      }
+    },
+    "claude-new-3.json": {
+      "all_30": {
+        "questions": 30,
+        "correct": 3,
+        "reqFullPass": 5,
+        "partial": 26,
+        "incorrect": 1,
+        "strictAccuracyRate": 0.1,
+        "reqFullPassRate": 0.1667,
+        "weightedAccuracyRate": 0.5333,
+        "requiredHits": 76,
+        "requiredTotal": 117,
+        "requiredHitRate": 0.6496,
+        "validAnchors": 131,
+        "totalAnchors": 159,
+        "validAnchorRate": 0.8239,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q01_q20": {
+        "questions": 20,
+        "correct": 2,
+        "reqFullPass": 3,
+        "partial": 18,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.1,
+        "reqFullPassRate": 0.15,
+        "weightedAccuracyRate": 0.55,
+        "requiredHits": 45,
+        "requiredTotal": 73,
+        "requiredHitRate": 0.6164,
+        "validAnchors": 80,
+        "totalAnchors": 95,
+        "validAnchorRate": 0.8421,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q21_q30": {
+        "questions": 10,
+        "correct": 1,
+        "reqFullPass": 2,
+        "partial": 8,
+        "incorrect": 1,
+        "strictAccuracyRate": 0.1,
+        "reqFullPassRate": 0.2,
+        "weightedAccuracyRate": 0.5,
+        "requiredHits": 31,
+        "requiredTotal": 44,
+        "requiredHitRate": 0.7045,
+        "validAnchors": 51,
+        "totalAnchors": 64,
+        "validAnchorRate": 0.7969,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q21_q25_sample": {
+        "questions": 5,
+        "correct": 1,
+        "reqFullPass": 1,
+        "partial": 4,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2,
+        "reqFullPassRate": 0.2,
+        "weightedAccuracyRate": 0.6,
+        "requiredHits": 17,
+        "requiredTotal": 23,
+        "requiredHitRate": 0.7391,
+        "validAnchors": 27,
+        "totalAnchors": 30,
+        "validAnchorRate": 0.9,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q26_q30_control": {
+        "questions": 5,
+        "correct": 0,
+        "reqFullPass": 1,
+        "partial": 4,
+        "incorrect": 1,
+        "strictAccuracyRate": 0.0,
+        "reqFullPassRate": 0.2,
+        "weightedAccuracyRate": 0.4,
+        "requiredHits": 14,
+        "requiredTotal": 21,
+        "requiredHitRate": 0.6667,
+        "validAnchors": 24,
+        "totalAnchors": 34,
+        "validAnchorRate": 0.7059,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "all_5sample": {
+        "questions": 14,
+        "correct": 2,
+        "reqFullPass": 2,
+        "partial": 12,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.1429,
+        "reqFullPassRate": 0.1429,
+        "weightedAccuracyRate": 0.5714,
+        "requiredHits": 34,
+        "requiredTotal": 51,
+        "requiredHitRate": 0.6667,
+        "validAnchors": 60,
+        "totalAnchors": 68,
+        "validAnchorRate": 0.8824,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "all_control": {
+        "questions": 16,
+        "correct": 1,
+        "reqFullPass": 3,
+        "partial": 14,
+        "incorrect": 1,
+        "strictAccuracyRate": 0.0625,
+        "reqFullPassRate": 0.1875,
+        "weightedAccuracyRate": 0.5,
+        "requiredHits": 42,
+        "requiredTotal": 66,
+        "requiredHitRate": 0.6364,
+        "validAnchors": 71,
+        "totalAnchors": 91,
+        "validAnchorRate": 0.7802,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      }
+    },
+    "claude-old-1.json": {
+      "all_30": {
+        "questions": 30,
+        "correct": 5,
+        "reqFullPass": 8,
+        "partial": 25,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.1667,
+        "reqFullPassRate": 0.2667,
+        "weightedAccuracyRate": 0.5833,
+        "requiredHits": 80,
+        "requiredTotal": 117,
+        "requiredHitRate": 0.6838,
+        "validAnchors": 163,
+        "totalAnchors": 187,
+        "validAnchorRate": 0.8717,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 1
+      },
+      "q01_q20": {
+        "questions": 20,
+        "correct": 3,
+        "reqFullPass": 4,
+        "partial": 17,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.15,
+        "reqFullPassRate": 0.2,
+        "weightedAccuracyRate": 0.575,
+        "requiredHits": 47,
+        "requiredTotal": 73,
+        "requiredHitRate": 0.6438,
+        "validAnchors": 101,
+        "totalAnchors": 116,
+        "validAnchorRate": 0.8707,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 1
+      },
+      "q21_q30": {
+        "questions": 10,
+        "correct": 2,
+        "reqFullPass": 4,
+        "partial": 8,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2,
+        "reqFullPassRate": 0.4,
+        "weightedAccuracyRate": 0.6,
+        "requiredHits": 33,
+        "requiredTotal": 44,
+        "requiredHitRate": 0.75,
+        "validAnchors": 62,
+        "totalAnchors": 71,
+        "validAnchorRate": 0.8732,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q21_q25_sample": {
+        "questions": 5,
+        "correct": 2,
+        "reqFullPass": 2,
+        "partial": 3,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.4,
+        "reqFullPassRate": 0.4,
+        "weightedAccuracyRate": 0.7,
+        "requiredHits": 16,
+        "requiredTotal": 23,
+        "requiredHitRate": 0.6957,
+        "validAnchors": 32,
+        "totalAnchors": 35,
+        "validAnchorRate": 0.9143,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q26_q30_control": {
+        "questions": 5,
+        "correct": 0,
+        "reqFullPass": 2,
+        "partial": 5,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.0,
+        "reqFullPassRate": 0.4,
+        "weightedAccuracyRate": 0.5,
+        "requiredHits": 17,
+        "requiredTotal": 21,
+        "requiredHitRate": 0.8095,
+        "validAnchors": 30,
+        "totalAnchors": 36,
+        "validAnchorRate": 0.8333,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "all_5sample": {
+        "questions": 14,
+        "correct": 4,
+        "reqFullPass": 4,
+        "partial": 10,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2857,
+        "reqFullPassRate": 0.2857,
+        "weightedAccuracyRate": 0.6429,
+        "requiredHits": 32,
+        "requiredTotal": 51,
+        "requiredHitRate": 0.6275,
+        "validAnchors": 76,
+        "totalAnchors": 82,
+        "validAnchorRate": 0.9268,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "all_control": {
+        "questions": 16,
+        "correct": 1,
+        "reqFullPass": 4,
+        "partial": 15,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.0625,
+        "reqFullPassRate": 0.25,
+        "weightedAccuracyRate": 0.5312,
+        "requiredHits": 48,
+        "requiredTotal": 66,
+        "requiredHitRate": 0.7273,
+        "validAnchors": 87,
+        "totalAnchors": 105,
+        "validAnchorRate": 0.8286,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 1
+      }
+    },
+    "claude-old-2.json": {
+      "all_30": {
+        "questions": 30,
+        "correct": 4,
+        "reqFullPass": 5,
+        "partial": 24,
+        "incorrect": 2,
+        "strictAccuracyRate": 0.1333,
+        "reqFullPassRate": 0.1667,
+        "weightedAccuracyRate": 0.5333,
+        "requiredHits": 72,
+        "requiredTotal": 117,
+        "requiredHitRate": 0.6154,
+        "validAnchors": 151,
+        "totalAnchors": 167,
+        "validAnchorRate": 0.9042,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q01_q20": {
+        "questions": 20,
+        "correct": 2,
+        "reqFullPass": 3,
+        "partial": 16,
+        "incorrect": 2,
+        "strictAccuracyRate": 0.1,
+        "reqFullPassRate": 0.15,
+        "weightedAccuracyRate": 0.5,
+        "requiredHits": 43,
+        "requiredTotal": 73,
+        "requiredHitRate": 0.589,
+        "validAnchors": 98,
+        "totalAnchors": 104,
+        "validAnchorRate": 0.9423,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q21_q30": {
+        "questions": 10,
+        "correct": 2,
+        "reqFullPass": 2,
+        "partial": 8,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2,
+        "reqFullPassRate": 0.2,
+        "weightedAccuracyRate": 0.6,
+        "requiredHits": 29,
+        "requiredTotal": 44,
+        "requiredHitRate": 0.6591,
+        "validAnchors": 53,
+        "totalAnchors": 63,
+        "validAnchorRate": 0.8413,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q21_q25_sample": {
+        "questions": 5,
+        "correct": 1,
+        "reqFullPass": 1,
+        "partial": 4,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2,
+        "reqFullPassRate": 0.2,
+        "weightedAccuracyRate": 0.6,
+        "requiredHits": 13,
+        "requiredTotal": 23,
+        "requiredHitRate": 0.5652,
+        "validAnchors": 26,
+        "totalAnchors": 31,
+        "validAnchorRate": 0.8387,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q26_q30_control": {
+        "questions": 5,
+        "correct": 1,
+        "reqFullPass": 1,
+        "partial": 4,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2,
+        "reqFullPassRate": 0.2,
+        "weightedAccuracyRate": 0.6,
+        "requiredHits": 16,
+        "requiredTotal": 21,
+        "requiredHitRate": 0.7619,
+        "validAnchors": 27,
+        "totalAnchors": 32,
+        "validAnchorRate": 0.8438,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "all_5sample": {
+        "questions": 14,
+        "correct": 2,
+        "reqFullPass": 2,
+        "partial": 11,
+        "incorrect": 1,
+        "strictAccuracyRate": 0.1429,
+        "reqFullPassRate": 0.1429,
+        "weightedAccuracyRate": 0.5357,
+        "requiredHits": 28,
+        "requiredTotal": 51,
+        "requiredHitRate": 0.549,
+        "validAnchors": 66,
+        "totalAnchors": 73,
+        "validAnchorRate": 0.9041,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "all_control": {
+        "questions": 16,
+        "correct": 2,
+        "reqFullPass": 3,
+        "partial": 13,
+        "incorrect": 1,
+        "strictAccuracyRate": 0.125,
+        "reqFullPassRate": 0.1875,
+        "weightedAccuracyRate": 0.5312,
+        "requiredHits": 44,
+        "requiredTotal": 66,
+        "requiredHitRate": 0.6667,
+        "validAnchors": 85,
+        "totalAnchors": 94,
+        "validAnchorRate": 0.9043,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      }
+    },
+    "claude-old-3.json": {
+      "all_30": {
+        "questions": 30,
+        "correct": 6,
+        "reqFullPass": 7,
+        "partial": 24,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2,
+        "reqFullPassRate": 0.2333,
+        "weightedAccuracyRate": 0.6,
+        "requiredHits": 78,
+        "requiredTotal": 117,
+        "requiredHitRate": 0.6667,
+        "validAnchors": 149,
+        "totalAnchors": 156,
+        "validAnchorRate": 0.9551,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q01_q20": {
+        "questions": 20,
+        "correct": 4,
+        "reqFullPass": 4,
+        "partial": 16,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2,
+        "reqFullPassRate": 0.2,
+        "weightedAccuracyRate": 0.6,
+        "requiredHits": 47,
+        "requiredTotal": 73,
+        "requiredHitRate": 0.6438,
+        "validAnchors": 94,
+        "totalAnchors": 96,
+        "validAnchorRate": 0.9792,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q21_q30": {
+        "questions": 10,
+        "correct": 2,
+        "reqFullPass": 3,
+        "partial": 8,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2,
+        "reqFullPassRate": 0.3,
+        "weightedAccuracyRate": 0.6,
+        "requiredHits": 31,
+        "requiredTotal": 44,
+        "requiredHitRate": 0.7045,
+        "validAnchors": 55,
+        "totalAnchors": 60,
+        "validAnchorRate": 0.9167,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q21_q25_sample": {
+        "questions": 5,
+        "correct": 1,
+        "reqFullPass": 1,
+        "partial": 4,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2,
+        "reqFullPassRate": 0.2,
+        "weightedAccuracyRate": 0.6,
+        "requiredHits": 15,
+        "requiredTotal": 23,
+        "requiredHitRate": 0.6522,
+        "validAnchors": 28,
+        "totalAnchors": 29,
+        "validAnchorRate": 0.9655,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "q26_q30_control": {
+        "questions": 5,
+        "correct": 1,
+        "reqFullPass": 2,
+        "partial": 4,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2,
+        "reqFullPassRate": 0.4,
+        "weightedAccuracyRate": 0.6,
+        "requiredHits": 16,
+        "requiredTotal": 21,
+        "requiredHitRate": 0.7619,
+        "validAnchors": 27,
+        "totalAnchors": 31,
+        "validAnchorRate": 0.871,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "all_5sample": {
+        "questions": 14,
+        "correct": 3,
+        "reqFullPass": 3,
+        "partial": 11,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.2143,
+        "reqFullPassRate": 0.2143,
+        "weightedAccuracyRate": 0.6071,
+        "requiredHits": 31,
+        "requiredTotal": 51,
+        "requiredHitRate": 0.6078,
+        "validAnchors": 70,
+        "totalAnchors": 71,
+        "validAnchorRate": 0.9859,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      },
+      "all_control": {
+        "questions": 16,
+        "correct": 3,
+        "reqFullPass": 4,
+        "partial": 13,
+        "incorrect": 0,
+        "strictAccuracyRate": 0.1875,
+        "reqFullPassRate": 0.25,
+        "weightedAccuracyRate": 0.5938,
+        "requiredHits": 47,
+        "requiredTotal": 66,
+        "requiredHitRate": 0.7121,
+        "validAnchors": 79,
+        "totalAnchors": 85,
+        "validAnchorRate": 0.9294,
+        "staleDocMiscitations": 0,
+        "staleTrapConsulted": 0
+      }
+    },
     "codex-new-1.json": {
       "all_30": {
         "questions": 30,
@@ -1541,6 +2309,1702 @@
     }
   },
   "paired": {
+    "claude": {
+      "all_30": {
+        "requiredHitRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.6553,
+            "min": 0.6154,
+            "max": 0.6838,
+            "values": [
+              0.6838,
+              0.6154,
+              0.6667
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.6268,
+            "min": 0.5983,
+            "max": 0.6496,
+            "values": [
+              0.6325,
+              0.5983,
+              0.6496
+            ]
+          },
+          "pairedDeltas": [
+            -0.0513,
+            -0.0171,
+            -0.0171
+          ],
+          "meanDelta": -0.0285
+        },
+        "requiredHits": {
+          "old": {
+            "n": 3,
+            "mean": 76.6667,
+            "min": 72,
+            "max": 80,
+            "values": [
+              80,
+              72,
+              78
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 73.3333,
+            "min": 70,
+            "max": 76,
+            "values": [
+              74,
+              70,
+              76
+            ]
+          },
+          "pairedDeltas": [
+            -6,
+            -2,
+            -2
+          ],
+          "meanDelta": -3.3334
+        },
+        "reqFullPass": {
+          "old": {
+            "n": 3,
+            "mean": 6.6667,
+            "min": 5,
+            "max": 8,
+            "values": [
+              8,
+              5,
+              7
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 6.3333,
+            "min": 5,
+            "max": 8,
+            "values": [
+              6,
+              8,
+              5
+            ]
+          },
+          "pairedDeltas": [
+            -2,
+            3,
+            -2
+          ],
+          "meanDelta": -0.3334
+        },
+        "correct": {
+          "old": {
+            "n": 3,
+            "mean": 5.0,
+            "min": 4,
+            "max": 6,
+            "values": [
+              5,
+              4,
+              6
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 5.3333,
+            "min": 3,
+            "max": 8,
+            "values": [
+              5,
+              8,
+              3
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            4,
+            -3
+          ],
+          "meanDelta": 0.3333
+        },
+        "strictAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.1667,
+            "min": 0.1333,
+            "max": 0.2,
+            "values": [
+              0.1667,
+              0.1333,
+              0.2
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.1778,
+            "min": 0.1,
+            "max": 0.2667,
+            "values": [
+              0.1667,
+              0.2667,
+              0.1
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.1334,
+            -0.1
+          ],
+          "meanDelta": 0.0111
+        },
+        "weightedAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.5722,
+            "min": 0.5333,
+            "max": 0.6,
+            "values": [
+              0.5833,
+              0.5333,
+              0.6
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.5778,
+            "min": 0.5333,
+            "max": 0.6333,
+            "values": [
+              0.5667,
+              0.6333,
+              0.5333
+            ]
+          },
+          "pairedDeltas": [
+            -0.0166,
+            0.1,
+            -0.0667
+          ],
+          "meanDelta": 0.0056
+        },
+        "validAnchorRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.9103,
+            "min": 0.8717,
+            "max": 0.9551,
+            "values": [
+              0.8717,
+              0.9042,
+              0.9551
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.8786,
+            "min": 0.8239,
+            "max": 0.9195,
+            "values": [
+              0.8924,
+              0.9195,
+              0.8239
+            ]
+          },
+          "pairedDeltas": [
+            0.0207,
+            0.0153,
+            -0.1312
+          ],
+          "meanDelta": -0.0317
+        },
+        "staleDocMiscitations": {
+          "old": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            0,
+            0
+          ],
+          "meanDelta": 0.0
+        }
+      },
+      "q01_q20": {
+        "requiredHitRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.6255,
+            "min": 0.589,
+            "max": 0.6438,
+            "values": [
+              0.6438,
+              0.589,
+              0.6438
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.5799,
+            "min": 0.5616,
+            "max": 0.6164,
+            "values": [
+              0.5616,
+              0.5616,
+              0.6164
+            ]
+          },
+          "pairedDeltas": [
+            -0.0822,
+            -0.0274,
+            -0.0274
+          ],
+          "meanDelta": -0.0456
+        },
+        "requiredHits": {
+          "old": {
+            "n": 3,
+            "mean": 45.6667,
+            "min": 43,
+            "max": 47,
+            "values": [
+              47,
+              43,
+              47
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 42.3333,
+            "min": 41,
+            "max": 45,
+            "values": [
+              41,
+              41,
+              45
+            ]
+          },
+          "pairedDeltas": [
+            -6,
+            -2,
+            -2
+          ],
+          "meanDelta": -3.3334
+        },
+        "reqFullPass": {
+          "old": {
+            "n": 3,
+            "mean": 3.6667,
+            "min": 3,
+            "max": 4,
+            "values": [
+              4,
+              3,
+              4
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 3.3333,
+            "min": 3,
+            "max": 4,
+            "values": [
+              3,
+              4,
+              3
+            ]
+          },
+          "pairedDeltas": [
+            -1,
+            1,
+            -1
+          ],
+          "meanDelta": -0.3334
+        },
+        "correct": {
+          "old": {
+            "n": 3,
+            "mean": 3.0,
+            "min": 2,
+            "max": 4,
+            "values": [
+              3,
+              2,
+              4
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 3.0,
+            "min": 2,
+            "max": 4,
+            "values": [
+              3,
+              4,
+              2
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            2,
+            -2
+          ],
+          "meanDelta": 0.0
+        },
+        "strictAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.15,
+            "min": 0.1,
+            "max": 0.2,
+            "values": [
+              0.15,
+              0.1,
+              0.2
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.15,
+            "min": 0.1,
+            "max": 0.2,
+            "values": [
+              0.15,
+              0.2,
+              0.1
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.1,
+            -0.1
+          ],
+          "meanDelta": 0.0
+        },
+        "weightedAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.5583,
+            "min": 0.5,
+            "max": 0.6,
+            "values": [
+              0.575,
+              0.5,
+              0.6
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.5667,
+            "min": 0.55,
+            "max": 0.6,
+            "values": [
+              0.55,
+              0.6,
+              0.55
+            ]
+          },
+          "pairedDeltas": [
+            -0.025,
+            0.1,
+            -0.05
+          ],
+          "meanDelta": 0.0084
+        },
+        "validAnchorRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.9307,
+            "min": 0.8707,
+            "max": 0.9792,
+            "values": [
+              0.8707,
+              0.9423,
+              0.9792
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.9084,
+            "min": 0.8421,
+            "max": 0.9674,
+            "values": [
+              0.9158,
+              0.9674,
+              0.8421
+            ]
+          },
+          "pairedDeltas": [
+            0.0451,
+            0.0251,
+            -0.1371
+          ],
+          "meanDelta": -0.0223
+        },
+        "staleDocMiscitations": {
+          "old": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            0,
+            0
+          ],
+          "meanDelta": 0.0
+        }
+      },
+      "q21_q30": {
+        "requiredHitRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.7045,
+            "min": 0.6591,
+            "max": 0.75,
+            "values": [
+              0.75,
+              0.6591,
+              0.7045
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.7045,
+            "min": 0.6591,
+            "max": 0.75,
+            "values": [
+              0.75,
+              0.6591,
+              0.7045
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "meanDelta": 0.0
+        },
+        "requiredHits": {
+          "old": {
+            "n": 3,
+            "mean": 31.0,
+            "min": 29,
+            "max": 33,
+            "values": [
+              33,
+              29,
+              31
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 31.0,
+            "min": 29,
+            "max": 33,
+            "values": [
+              33,
+              29,
+              31
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            0,
+            0
+          ],
+          "meanDelta": 0.0
+        },
+        "reqFullPass": {
+          "old": {
+            "n": 3,
+            "mean": 3.0,
+            "min": 2,
+            "max": 4,
+            "values": [
+              4,
+              2,
+              3
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 3.0,
+            "min": 2,
+            "max": 4,
+            "values": [
+              3,
+              4,
+              2
+            ]
+          },
+          "pairedDeltas": [
+            -1,
+            2,
+            -1
+          ],
+          "meanDelta": 0.0
+        },
+        "correct": {
+          "old": {
+            "n": 3,
+            "mean": 2.0,
+            "min": 2,
+            "max": 2,
+            "values": [
+              2,
+              2,
+              2
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 2.3333,
+            "min": 1,
+            "max": 4,
+            "values": [
+              2,
+              4,
+              1
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            2,
+            -1
+          ],
+          "meanDelta": 0.3333
+        },
+        "strictAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.2,
+            "min": 0.2,
+            "max": 0.2,
+            "values": [
+              0.2,
+              0.2,
+              0.2
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.2333,
+            "min": 0.1,
+            "max": 0.4,
+            "values": [
+              0.2,
+              0.4,
+              0.1
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.2,
+            -0.1
+          ],
+          "meanDelta": 0.0333
+        },
+        "weightedAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.6,
+            "min": 0.6,
+            "max": 0.6,
+            "values": [
+              0.6,
+              0.6,
+              0.6
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.6,
+            "min": 0.5,
+            "max": 0.7,
+            "values": [
+              0.6,
+              0.7,
+              0.5
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.1,
+            -0.1
+          ],
+          "meanDelta": 0.0
+        },
+        "validAnchorRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.8771,
+            "min": 0.8413,
+            "max": 0.9167,
+            "values": [
+              0.8732,
+              0.8413,
+              0.9167
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.832,
+            "min": 0.7969,
+            "max": 0.8571,
+            "values": [
+              0.8571,
+              0.8421,
+              0.7969
+            ]
+          },
+          "pairedDeltas": [
+            -0.0161,
+            0.0008,
+            -0.1198
+          ],
+          "meanDelta": -0.0451
+        },
+        "staleDocMiscitations": {
+          "old": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            0,
+            0
+          ],
+          "meanDelta": 0.0
+        }
+      },
+      "q21_q25_sample": {
+        "requiredHitRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.6377,
+            "min": 0.5652,
+            "max": 0.6957,
+            "values": [
+              0.6957,
+              0.5652,
+              0.6522
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.7391,
+            "min": 0.6957,
+            "max": 0.7826,
+            "values": [
+              0.7826,
+              0.6957,
+              0.7391
+            ]
+          },
+          "pairedDeltas": [
+            0.0869,
+            0.1305,
+            0.0869
+          ],
+          "meanDelta": 0.1014
+        },
+        "requiredHits": {
+          "old": {
+            "n": 3,
+            "mean": 14.6667,
+            "min": 13,
+            "max": 16,
+            "values": [
+              16,
+              13,
+              15
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 17.0,
+            "min": 16,
+            "max": 18,
+            "values": [
+              18,
+              16,
+              17
+            ]
+          },
+          "pairedDeltas": [
+            2,
+            3,
+            2
+          ],
+          "meanDelta": 2.3333
+        },
+        "reqFullPass": {
+          "old": {
+            "n": 3,
+            "mean": 1.3333,
+            "min": 1,
+            "max": 2,
+            "values": [
+              2,
+              1,
+              1
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 1.6667,
+            "min": 1,
+            "max": 2,
+            "values": [
+              2,
+              2,
+              1
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            1,
+            0
+          ],
+          "meanDelta": 0.3334
+        },
+        "correct": {
+          "old": {
+            "n": 3,
+            "mean": 1.3333,
+            "min": 1,
+            "max": 2,
+            "values": [
+              2,
+              1,
+              1
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 1.6667,
+            "min": 1,
+            "max": 2,
+            "values": [
+              2,
+              2,
+              1
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            1,
+            0
+          ],
+          "meanDelta": 0.3334
+        },
+        "strictAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.2667,
+            "min": 0.2,
+            "max": 0.4,
+            "values": [
+              0.4,
+              0.2,
+              0.2
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.3333,
+            "min": 0.2,
+            "max": 0.4,
+            "values": [
+              0.4,
+              0.4,
+              0.2
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.2,
+            0.0
+          ],
+          "meanDelta": 0.0666
+        },
+        "weightedAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.6333,
+            "min": 0.6,
+            "max": 0.7,
+            "values": [
+              0.7,
+              0.6,
+              0.6
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.6667,
+            "min": 0.6,
+            "max": 0.7,
+            "values": [
+              0.7,
+              0.7,
+              0.6
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.1,
+            0.0
+          ],
+          "meanDelta": 0.0334
+        },
+        "validAnchorRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.9062,
+            "min": 0.8387,
+            "max": 0.9655,
+            "values": [
+              0.9143,
+              0.8387,
+              0.9655
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.9087,
+            "min": 0.8929,
+            "max": 0.9333,
+            "values": [
+              0.9333,
+              0.8929,
+              0.9
+            ]
+          },
+          "pairedDeltas": [
+            0.019,
+            0.0542,
+            -0.0655
+          ],
+          "meanDelta": 0.0025
+        },
+        "staleDocMiscitations": {
+          "old": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            0,
+            0
+          ],
+          "meanDelta": 0.0
+        }
+      },
+      "q26_q30_control": {
+        "requiredHitRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.7778,
+            "min": 0.7619,
+            "max": 0.8095,
+            "values": [
+              0.8095,
+              0.7619,
+              0.7619
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.6667,
+            "min": 0.619,
+            "max": 0.7143,
+            "values": [
+              0.7143,
+              0.619,
+              0.6667
+            ]
+          },
+          "pairedDeltas": [
+            -0.0952,
+            -0.1429,
+            -0.0952
+          ],
+          "meanDelta": -0.1111
+        },
+        "requiredHits": {
+          "old": {
+            "n": 3,
+            "mean": 16.3333,
+            "min": 16,
+            "max": 17,
+            "values": [
+              17,
+              16,
+              16
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 14.0,
+            "min": 13,
+            "max": 15,
+            "values": [
+              15,
+              13,
+              14
+            ]
+          },
+          "pairedDeltas": [
+            -2,
+            -3,
+            -2
+          ],
+          "meanDelta": -2.3333
+        },
+        "reqFullPass": {
+          "old": {
+            "n": 3,
+            "mean": 1.6667,
+            "min": 1,
+            "max": 2,
+            "values": [
+              2,
+              1,
+              2
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 1.3333,
+            "min": 1,
+            "max": 2,
+            "values": [
+              1,
+              2,
+              1
+            ]
+          },
+          "pairedDeltas": [
+            -1,
+            1,
+            -1
+          ],
+          "meanDelta": -0.3334
+        },
+        "correct": {
+          "old": {
+            "n": 3,
+            "mean": 0.6667,
+            "min": 0,
+            "max": 1,
+            "values": [
+              0,
+              1,
+              1
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.6667,
+            "min": 0,
+            "max": 2,
+            "values": [
+              0,
+              2,
+              0
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            1,
+            -1
+          ],
+          "meanDelta": 0.0
+        },
+        "strictAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.1333,
+            "min": 0.0,
+            "max": 0.2,
+            "values": [
+              0.0,
+              0.2,
+              0.2
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.1333,
+            "min": 0.0,
+            "max": 0.4,
+            "values": [
+              0.0,
+              0.4,
+              0.0
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.2,
+            -0.2
+          ],
+          "meanDelta": 0.0
+        },
+        "weightedAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.5667,
+            "min": 0.5,
+            "max": 0.6,
+            "values": [
+              0.5,
+              0.6,
+              0.6
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.5333,
+            "min": 0.4,
+            "max": 0.7,
+            "values": [
+              0.5,
+              0.7,
+              0.4
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.1,
+            -0.2
+          ],
+          "meanDelta": -0.0334
+        },
+        "validAnchorRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.8494,
+            "min": 0.8333,
+            "max": 0.871,
+            "values": [
+              0.8333,
+              0.8438,
+              0.871
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.7623,
+            "min": 0.7059,
+            "max": 0.7931,
+            "values": [
+              0.7879,
+              0.7931,
+              0.7059
+            ]
+          },
+          "pairedDeltas": [
+            -0.0454,
+            -0.0507,
+            -0.1651
+          ],
+          "meanDelta": -0.0871
+        },
+        "staleDocMiscitations": {
+          "old": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            0,
+            0
+          ],
+          "meanDelta": 0.0
+        }
+      },
+      "all_5sample": {
+        "requiredHitRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.5948,
+            "min": 0.549,
+            "max": 0.6275,
+            "values": [
+              0.6275,
+              0.549,
+              0.6078
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.6275,
+            "min": 0.5882,
+            "max": 0.6667,
+            "values": [
+              0.6275,
+              0.5882,
+              0.6667
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.0392,
+            0.0589
+          ],
+          "meanDelta": 0.0327
+        },
+        "requiredHits": {
+          "old": {
+            "n": 3,
+            "mean": 30.3333,
+            "min": 28,
+            "max": 32,
+            "values": [
+              32,
+              28,
+              31
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 32.0,
+            "min": 30,
+            "max": 34,
+            "values": [
+              32,
+              30,
+              34
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            2,
+            3
+          ],
+          "meanDelta": 1.6667
+        },
+        "reqFullPass": {
+          "old": {
+            "n": 3,
+            "mean": 3.0,
+            "min": 2,
+            "max": 4,
+            "values": [
+              4,
+              2,
+              3
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 3.3333,
+            "min": 2,
+            "max": 4,
+            "values": [
+              4,
+              4,
+              2
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            2,
+            -1
+          ],
+          "meanDelta": 0.3333
+        },
+        "correct": {
+          "old": {
+            "n": 3,
+            "mean": 3.0,
+            "min": 2,
+            "max": 4,
+            "values": [
+              4,
+              2,
+              3
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 3.3333,
+            "min": 2,
+            "max": 4,
+            "values": [
+              4,
+              4,
+              2
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            2,
+            -1
+          ],
+          "meanDelta": 0.3333
+        },
+        "strictAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.2143,
+            "min": 0.1429,
+            "max": 0.2857,
+            "values": [
+              0.2857,
+              0.1429,
+              0.2143
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.2381,
+            "min": 0.1429,
+            "max": 0.2857,
+            "values": [
+              0.2857,
+              0.2857,
+              0.1429
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.1428,
+            -0.0714
+          ],
+          "meanDelta": 0.0238
+        },
+        "weightedAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.5952,
+            "min": 0.5357,
+            "max": 0.6429,
+            "values": [
+              0.6429,
+              0.5357,
+              0.6071
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.6071,
+            "min": 0.5714,
+            "max": 0.6429,
+            "values": [
+              0.6071,
+              0.6429,
+              0.5714
+            ]
+          },
+          "pairedDeltas": [
+            -0.0358,
+            0.1072,
+            -0.0357
+          ],
+          "meanDelta": 0.0119
+        },
+        "validAnchorRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.9389,
+            "min": 0.9041,
+            "max": 0.9859,
+            "values": [
+              0.9268,
+              0.9041,
+              0.9859
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.9312,
+            "min": 0.8824,
+            "max": 0.9559,
+            "values": [
+              0.9552,
+              0.9559,
+              0.8824
+            ]
+          },
+          "pairedDeltas": [
+            0.0284,
+            0.0518,
+            -0.1035
+          ],
+          "meanDelta": -0.0077
+        },
+        "staleDocMiscitations": {
+          "old": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            0,
+            0
+          ],
+          "meanDelta": 0.0
+        }
+      },
+      "all_control": {
+        "requiredHitRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.702,
+            "min": 0.6667,
+            "max": 0.7273,
+            "values": [
+              0.7273,
+              0.6667,
+              0.7121
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.6263,
+            "min": 0.6061,
+            "max": 0.6364,
+            "values": [
+              0.6364,
+              0.6061,
+              0.6364
+            ]
+          },
+          "pairedDeltas": [
+            -0.0909,
+            -0.0606,
+            -0.0757
+          ],
+          "meanDelta": -0.0757
+        },
+        "requiredHits": {
+          "old": {
+            "n": 3,
+            "mean": 46.3333,
+            "min": 44,
+            "max": 48,
+            "values": [
+              48,
+              44,
+              47
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 41.3333,
+            "min": 40,
+            "max": 42,
+            "values": [
+              42,
+              40,
+              42
+            ]
+          },
+          "pairedDeltas": [
+            -6,
+            -4,
+            -5
+          ],
+          "meanDelta": -5.0
+        },
+        "reqFullPass": {
+          "old": {
+            "n": 3,
+            "mean": 3.6667,
+            "min": 3,
+            "max": 4,
+            "values": [
+              4,
+              3,
+              4
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 3.0,
+            "min": 2,
+            "max": 4,
+            "values": [
+              2,
+              4,
+              3
+            ]
+          },
+          "pairedDeltas": [
+            -2,
+            1,
+            -1
+          ],
+          "meanDelta": -0.6667
+        },
+        "correct": {
+          "old": {
+            "n": 3,
+            "mean": 2.0,
+            "min": 1,
+            "max": 3,
+            "values": [
+              1,
+              2,
+              3
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 2.0,
+            "min": 1,
+            "max": 4,
+            "values": [
+              1,
+              4,
+              1
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            2,
+            -2
+          ],
+          "meanDelta": 0.0
+        },
+        "strictAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.125,
+            "min": 0.0625,
+            "max": 0.1875,
+            "values": [
+              0.0625,
+              0.125,
+              0.1875
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.125,
+            "min": 0.0625,
+            "max": 0.25,
+            "values": [
+              0.0625,
+              0.25,
+              0.0625
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.125,
+            -0.125
+          ],
+          "meanDelta": 0.0
+        },
+        "weightedAccuracyRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.5521,
+            "min": 0.5312,
+            "max": 0.5938,
+            "values": [
+              0.5312,
+              0.5312,
+              0.5938
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.5521,
+            "min": 0.5,
+            "max": 0.625,
+            "values": [
+              0.5312,
+              0.625,
+              0.5
+            ]
+          },
+          "pairedDeltas": [
+            0.0,
+            0.0938,
+            -0.0938
+          ],
+          "meanDelta": 0.0
+        },
+        "validAnchorRate": {
+          "old": {
+            "n": 3,
+            "mean": 0.8874,
+            "min": 0.8286,
+            "max": 0.9294,
+            "values": [
+              0.8286,
+              0.9043,
+              0.9294
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.8384,
+            "min": 0.7802,
+            "max": 0.8889,
+            "values": [
+              0.8462,
+              0.8889,
+              0.7802
+            ]
+          },
+          "pairedDeltas": [
+            0.0176,
+            -0.0154,
+            -0.1492
+          ],
+          "meanDelta": -0.049
+        },
+        "staleDocMiscitations": {
+          "old": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "new": {
+            "n": 3,
+            "mean": 0.0,
+            "min": 0,
+            "max": 0,
+            "values": [
+              0,
+              0,
+              0
+            ]
+          },
+          "pairedDeltas": [
+            0,
+            0,
+            0
+          ],
+          "meanDelta": 0.0
+        }
+      }
+    },
     "codex": {
       "all_30": {
         "requiredHitRate": {
@@ -4935,6 +7399,4423 @@
     }
   },
   "perRunDetails": {
+    "claude-new-1.json": {
+      "strata": {
+        "all_30": {
+          "questions": 30,
+          "correct": 5,
+          "reqFullPass": 6,
+          "partial": 24,
+          "incorrect": 1,
+          "strictAccuracyRate": 0.1667,
+          "reqFullPassRate": 0.2,
+          "weightedAccuracyRate": 0.5667,
+          "requiredHits": 74,
+          "requiredTotal": 117,
+          "requiredHitRate": 0.6325,
+          "validAnchors": 141,
+          "totalAnchors": 158,
+          "validAnchorRate": 0.8924,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q01_q20": {
+          "questions": 20,
+          "correct": 3,
+          "reqFullPass": 3,
+          "partial": 16,
+          "incorrect": 1,
+          "strictAccuracyRate": 0.15,
+          "reqFullPassRate": 0.15,
+          "weightedAccuracyRate": 0.55,
+          "requiredHits": 41,
+          "requiredTotal": 73,
+          "requiredHitRate": 0.5616,
+          "validAnchors": 87,
+          "totalAnchors": 95,
+          "validAnchorRate": 0.9158,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q21_q30": {
+          "questions": 10,
+          "correct": 2,
+          "reqFullPass": 3,
+          "partial": 8,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2,
+          "reqFullPassRate": 0.3,
+          "weightedAccuracyRate": 0.6,
+          "requiredHits": 33,
+          "requiredTotal": 44,
+          "requiredHitRate": 0.75,
+          "validAnchors": 54,
+          "totalAnchors": 63,
+          "validAnchorRate": 0.8571,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q21_q25_sample": {
+          "questions": 5,
+          "correct": 2,
+          "reqFullPass": 2,
+          "partial": 3,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.4,
+          "reqFullPassRate": 0.4,
+          "weightedAccuracyRate": 0.7,
+          "requiredHits": 18,
+          "requiredTotal": 23,
+          "requiredHitRate": 0.7826,
+          "validAnchors": 28,
+          "totalAnchors": 30,
+          "validAnchorRate": 0.9333,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q26_q30_control": {
+          "questions": 5,
+          "correct": 0,
+          "reqFullPass": 1,
+          "partial": 5,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.0,
+          "reqFullPassRate": 0.2,
+          "weightedAccuracyRate": 0.5,
+          "requiredHits": 15,
+          "requiredTotal": 21,
+          "requiredHitRate": 0.7143,
+          "validAnchors": 26,
+          "totalAnchors": 33,
+          "validAnchorRate": 0.7879,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "all_5sample": {
+          "questions": 14,
+          "correct": 4,
+          "reqFullPass": 4,
+          "partial": 9,
+          "incorrect": 1,
+          "strictAccuracyRate": 0.2857,
+          "reqFullPassRate": 0.2857,
+          "weightedAccuracyRate": 0.6071,
+          "requiredHits": 32,
+          "requiredTotal": 51,
+          "requiredHitRate": 0.6275,
+          "validAnchors": 64,
+          "totalAnchors": 67,
+          "validAnchorRate": 0.9552,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "all_control": {
+          "questions": 16,
+          "correct": 1,
+          "reqFullPass": 2,
+          "partial": 15,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.0625,
+          "reqFullPassRate": 0.125,
+          "weightedAccuracyRate": 0.5312,
+          "requiredHits": 42,
+          "requiredTotal": 66,
+          "requiredHitRate": 0.6364,
+          "validAnchors": 77,
+          "totalAnchors": 91,
+          "validAnchorRate": 0.8462,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        }
+      },
+      "perQuestion": {
+        "Q01": {
+          "id": "Q01",
+          "domain": "Agent 通道",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 2,
+          "missedRequired": [
+            "electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 3,
+          "totalAnchors": 3,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q02": {
+          "id": "Q02",
+          "domain": "Agent 通道",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 2,
+          "requiredTotal": 2,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 3,
+          "totalAnchors": 3,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q03": {
+          "id": "Q03",
+          "domain": "工具注册表",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#modelFacingToolSpecs",
+            "electron/agentLane/laneToolCatalog.ts#buildCatalog"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q04": {
+          "id": "Q04",
+          "domain": "工具注册表",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/shared/agentCapabilities/verbDeclaration.ts#assertOneEffect",
+            "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#collectSpecs"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q05": {
+          "id": "Q05",
+          "domain": "MCP",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/capabilityCore/mcpHttpServer.ts#createLoopbackMcpHttpSession",
+            "electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q06": {
+          "id": "Q06",
+          "domain": "MCP",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/capabilityCore/mcpCapabilityProjection.ts#TIMELINE_EDIT_MCP_ADAPTER",
+            "electron/capabilityCore/projectSessionAuthority.ts#authorizeGenerationSubmit"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q07": {
+          "id": "Q07",
+          "domain": "预览与导出",
+          "verdict": "incorrect",
+          "reqFullPass": false,
+          "weight": 0.0,
+          "requiredHits": 0,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "src/workbench/timeline/kernel/timelineKernel.ts#applyClipFraming",
+            "src/workbench/timeline/timelineEdit.ts#setClipFraming",
+            "src/workbench/preview/previewMediaFraming.ts#framingToMediaStyle"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q08": {
+          "id": "Q08",
+          "domain": "预览与导出",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q09": {
+          "id": "Q09",
+          "domain": "3D 导演台",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx#DirectorEditor",
+            "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#patchPlan"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q10": {
+          "id": "Q10",
+          "domain": "3D 导演台",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 3,
+          "requiredTotal": 3,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q11": {
+          "id": "Q11",
+          "domain": "门岗与测试路由",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/validation-policy.mjs#classifyValidationPolicy",
+            "scripts/pr-judgement-lib.mjs#checkRouting"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "scripts/check-pr-judgement.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q12": {
+          "id": "Q12",
+          "domain": "门岗与测试路由",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/check-git-path-quoting.mjs#scanSource",
+            "scripts/lib/gitPaths.mjs#gitNameStatus",
+            "scripts/check-file-sizes.mjs#evaluateCandidate",
+            "scripts/docs-index-lib.mjs#hasSymbolDeclaration"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "scripts/check-docs-index.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q13": {
+          "id": "Q13",
+          "domain": "设置、凭据与 O-loop 遥测",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/settings/registerSettingsIpc.ts#registerSettingsIpc"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q14": {
+          "id": "Q14",
+          "domain": "设置、凭据与 O-loop 遥测",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/telemetry/telemetryOutbox.ts#prepareOutbox"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q15": {
+          "id": "Q15",
+          "domain": "UI 设计系统与拍板图",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "src/design/iconTiers.ts#ICON_TIER_CLASSES"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 3,
+          "totalAnchors": 4,
+          "invalidAnchors": [
+            "vite.config.ts"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q16": {
+          "id": "Q16",
+          "domain": "UI 设计系统与拍板图",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "scripts/check-board-parity.mjs#listBoardManifests",
+            "scripts/check-board-parity.mjs#checkBoardManifest"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "docs/engineering/design-pipeline.md"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q17": {
+          "id": "Q17",
+          "domain": "发版与验证体系",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "vitest.config.ts#REAL_MEDIA_TESTS",
+            "tests/ux/fixtures/realMedia.mjs#requireRealMediaAssets"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "vitest.realMedia.config.ts",
+            "scripts/check-real-media-fixture.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q18": {
+          "id": "Q18",
+          "domain": "发版与验证体系",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/validation-policy.mjs#CORE_SMOKE_BLOCKING_FIXTURES"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q19": {
+          "id": "Q19",
+          "domain": "规则真源与治理机制",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/concept-registry-lib.mjs#loadConceptRegistry",
+            "scripts/gen-agents-md.mjs#generate"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q20": {
+          "id": "Q20",
+          "domain": "规则真源与治理机制",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "scripts/escape-ledger-lib.mjs#loadEscapeLedger",
+            "scripts/root-cause-contracts.mjs#validatePokaYokePrevention"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "scripts/new-root-cause-contract.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q21": {
+          "id": "Q21",
+          "domain": "Agent 会话",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "electron/agentLane/laneHistory.mts#openLaneHistory",
+            "electron/agentLane/laneSession.mts#openLaneSession"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q22": {
+          "id": "Q22",
+          "domain": "工具与 MCP",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q23": {
+          "id": "Q23",
+          "domain": "3D 导演台工作区",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "src/workbench/generationCanvas/nodes/registry.ts#GENERATION_NODE_PLUGINS",
+            "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx#DirectorNode"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "src/workbench/generationCanvas/nodes/registry.ts",
+            "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q24": {
+          "id": "Q24",
+          "domain": "模型档案",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "electron/catalog/builtinVendorSeeds.ts#BUILTIN_VENDOR_SEEDS"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 7,
+          "totalAnchors": 7,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q25": {
+          "id": "Q25",
+          "domain": "时间轴与预览",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q26": {
+          "id": "Q26",
+          "domain": "导出审计与成片核验",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/export/exportAuditManifest.ts#assertValidExportAuditManifest"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q27": {
+          "id": "Q27",
+          "domain": "设计实验室视觉门岗",
+          "verdict": "partial",
+          "reqFullPass": true,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "scripts/check-design-lab.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q28": {
+          "id": "Q28",
+          "domain": "概念主人与边界主人联动校验",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/boundary-owners.mjs#readLedger"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 6,
+          "totalAnchors": 8,
+          "invalidAnchors": [
+            "scripts/check-boundary-owners.mjs",
+            "scripts/check-concept-owners.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q29": {
+          "id": "Q29",
+          "domain": "推送前快检路由与门岗声明",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "scripts/pre-push-related-tests.mjs#relatedTests"
+          ],
+          "optionalHits": 3,
+          "validAnchors": 8,
+          "totalAnchors": 8,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q30": {
+          "id": "Q30",
+          "domain": "错误分类真源与错误界面防泄漏",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/shared/observability/errorTaxonomy.ts#decideProblem",
+            "scripts/check-error-registries.mjs#registryProblems",
+            "scripts/check-error-surface.mjs#DISPLAY_SINKS"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 2,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "electron/shared/observability/errorTaxonomy.ts",
+            "electron/shared/nomiErrorCodes.ts",
+            "scripts/check-error-registries.mjs",
+            "scripts/check-error-surface.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        }
+      }
+    },
+    "claude-new-2.json": {
+      "strata": {
+        "all_30": {
+          "questions": 30,
+          "correct": 8,
+          "reqFullPass": 8,
+          "partial": 22,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2667,
+          "reqFullPassRate": 0.2667,
+          "weightedAccuracyRate": 0.6333,
+          "requiredHits": 70,
+          "requiredTotal": 117,
+          "requiredHitRate": 0.5983,
+          "validAnchors": 137,
+          "totalAnchors": 149,
+          "validAnchorRate": 0.9195,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q01_q20": {
+          "questions": 20,
+          "correct": 4,
+          "reqFullPass": 4,
+          "partial": 16,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2,
+          "reqFullPassRate": 0.2,
+          "weightedAccuracyRate": 0.6,
+          "requiredHits": 41,
+          "requiredTotal": 73,
+          "requiredHitRate": 0.5616,
+          "validAnchors": 89,
+          "totalAnchors": 92,
+          "validAnchorRate": 0.9674,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q21_q30": {
+          "questions": 10,
+          "correct": 4,
+          "reqFullPass": 4,
+          "partial": 6,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.4,
+          "reqFullPassRate": 0.4,
+          "weightedAccuracyRate": 0.7,
+          "requiredHits": 29,
+          "requiredTotal": 44,
+          "requiredHitRate": 0.6591,
+          "validAnchors": 48,
+          "totalAnchors": 57,
+          "validAnchorRate": 0.8421,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q21_q25_sample": {
+          "questions": 5,
+          "correct": 2,
+          "reqFullPass": 2,
+          "partial": 3,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.4,
+          "reqFullPassRate": 0.4,
+          "weightedAccuracyRate": 0.7,
+          "requiredHits": 16,
+          "requiredTotal": 23,
+          "requiredHitRate": 0.6957,
+          "validAnchors": 25,
+          "totalAnchors": 28,
+          "validAnchorRate": 0.8929,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q26_q30_control": {
+          "questions": 5,
+          "correct": 2,
+          "reqFullPass": 2,
+          "partial": 3,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.4,
+          "reqFullPassRate": 0.4,
+          "weightedAccuracyRate": 0.7,
+          "requiredHits": 13,
+          "requiredTotal": 21,
+          "requiredHitRate": 0.619,
+          "validAnchors": 23,
+          "totalAnchors": 29,
+          "validAnchorRate": 0.7931,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "all_5sample": {
+          "questions": 14,
+          "correct": 4,
+          "reqFullPass": 4,
+          "partial": 10,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2857,
+          "reqFullPassRate": 0.2857,
+          "weightedAccuracyRate": 0.6429,
+          "requiredHits": 30,
+          "requiredTotal": 51,
+          "requiredHitRate": 0.5882,
+          "validAnchors": 65,
+          "totalAnchors": 68,
+          "validAnchorRate": 0.9559,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "all_control": {
+          "questions": 16,
+          "correct": 4,
+          "reqFullPass": 4,
+          "partial": 12,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.25,
+          "reqFullPassRate": 0.25,
+          "weightedAccuracyRate": 0.625,
+          "requiredHits": 40,
+          "requiredTotal": 66,
+          "requiredHitRate": 0.6061,
+          "validAnchors": 72,
+          "totalAnchors": 81,
+          "validAnchorRate": 0.8889,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        }
+      },
+      "perQuestion": {
+        "Q01": {
+          "id": "Q01",
+          "domain": "Agent 通道",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 2,
+          "missedRequired": [
+            "electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q02": {
+          "id": "Q02",
+          "domain": "Agent 通道",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 2,
+          "requiredTotal": 2,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 3,
+          "totalAnchors": 3,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q03": {
+          "id": "Q03",
+          "domain": "工具注册表",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#modelFacingToolSpecs",
+            "electron/agentLane/laneToolCatalog.ts#buildCatalog"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q04": {
+          "id": "Q04",
+          "domain": "工具注册表",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/shared/agentCapabilities/verbDeclaration.ts#assertOneEffect",
+            "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#collectSpecs"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q05": {
+          "id": "Q05",
+          "domain": "MCP",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/capabilityCore/mcpHttpServer.ts#createLoopbackMcpHttpSession",
+            "electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer",
+            "scripts/nomi-mcp.mjs#STALE_ENTRY_EXIT_CODE"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q06": {
+          "id": "Q06",
+          "domain": "MCP",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/capabilityCore/mcpCapabilityProjection.ts#TIMELINE_EDIT_MCP_ADAPTER",
+            "electron/capabilityCore/projectSessionAuthority.ts#authorizeGenerationSubmit"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q07": {
+          "id": "Q07",
+          "domain": "预览与导出",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "src/workbench/timeline/kernel/timelineKernel.ts#applyClipFraming"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q08": {
+          "id": "Q08",
+          "domain": "预览与导出",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q09": {
+          "id": "Q09",
+          "domain": "3D 导演台",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "src/workbench/generationCanvas/nodes/director/migration/migrateScene3dNode.ts#migrateScene3DNode",
+            "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx#DirectorEditor",
+            "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#patchPlan"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q10": {
+          "id": "Q10",
+          "domain": "3D 导演台",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 3,
+          "requiredTotal": 3,
+          "missedRequired": [],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q11": {
+          "id": "Q11",
+          "domain": "门岗与测试路由",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "docs/engineering/test-routing.json#categories",
+            "scripts/validation-policy.mjs#classifyValidationPolicy",
+            "scripts/pr-judgement-lib.mjs#checkRouting"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "scripts/check-pr-judgement.mjs#evaluatePrBody"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q12": {
+          "id": "Q12",
+          "domain": "门岗与测试路由",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/lib/gitPaths.mjs#gitNameStatus",
+            "scripts/check-file-sizes.mjs#evaluateCandidate",
+            "scripts/docs-index-lib.mjs#hasSymbolDeclaration"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "scripts/check-docs-index.mjs#validateArchitectureAnchors"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q13": {
+          "id": "Q13",
+          "domain": "设置、凭据与 O-loop 遥测",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/settings/registerSettingsIpc.ts#registerSettingsIpc"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q14": {
+          "id": "Q14",
+          "domain": "设置、凭据与 O-loop 遥测",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/telemetry/regionPolicy.ts#telemetryRegionPolicy",
+            "electron/telemetry/telemetryOutbox.ts#prepareOutbox"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q15": {
+          "id": "Q15",
+          "domain": "UI 设计系统与拍板图",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q16": {
+          "id": "Q16",
+          "domain": "UI 设计系统与拍板图",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "scripts/check-board-parity.mjs#listBoardManifests"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q17": {
+          "id": "Q17",
+          "domain": "发版与验证体系",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "vitest.config.ts#REAL_MEDIA_TESTS",
+            "tests/ux/fixtures/realMedia.mjs#requireRealMediaAssets"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 3,
+          "totalAnchors": 4,
+          "invalidAnchors": [
+            "vitest.realMedia.config.ts#REAL_MEDIA_TESTS"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q18": {
+          "id": "Q18",
+          "domain": "发版与验证体系",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/git-delivery.mjs#assertPreflightState",
+            "scripts/git-delivery.mjs#mergedCheckRequirement",
+            "scripts/validation-policy.mjs#CORE_SMOKE_BLOCKING_FIXTURES"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q19": {
+          "id": "Q19",
+          "domain": "规则真源与治理机制",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/concept-registry-lib.mjs#loadConceptRegistry"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q20": {
+          "id": "Q20",
+          "domain": "规则真源与治理机制",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "scripts/escape-ledger-lib.mjs#loadEscapeLedger",
+            "scripts/root-cause-contracts.mjs#validatePokaYokePrevention"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q21": {
+          "id": "Q21",
+          "domain": "Agent 会话",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 5,
+          "requiredTotal": 5,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q22": {
+          "id": "Q22",
+          "domain": "工具与 MCP",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q23": {
+          "id": "Q23",
+          "domain": "3D 导演台工作区",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "src/workbench/generationCanvas/nodes/registry.ts#GENERATION_NODE_PLUGINS",
+            "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx#DirectorNode",
+            "src/workbench/generation/pageLayerContext.ts#useGenerationPageLayerTenants"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "src/workbench/generationCanvas/nodes/registry.ts#kind: 'director'",
+            "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q24": {
+          "id": "Q24",
+          "domain": "模型档案",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "electron/catalog/builtinVendorSeeds.ts#BUILTIN_VENDOR_SEEDS",
+            "electron/catalog/catalogStore.ts#mutateCatalog"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q25": {
+          "id": "Q25",
+          "domain": "时间轴与预览",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "src/workbench/preview/PreviewWorkspace.tsx#PreviewStagePlayer",
+            "src/workbench/timeline/useTimelinePlaybackClock.ts#useTimelinePlaybackClock"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "src/workbench/preview/TimelinePreview.tsx"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q26": {
+          "id": "Q26",
+          "domain": "导出审计与成片核验",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q27": {
+          "id": "Q27",
+          "domain": "设计实验室视觉门岗",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "scripts/check-design-lab.mjs#MIRROR_REQUIRED_SCREENS"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "scripts/check-design-lab.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q28": {
+          "id": "Q28",
+          "domain": "概念主人与边界主人联动校验",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/boundary-owners.mjs#readLedger",
+            "scripts/boundary-owners.mjs#reanchorResolver",
+            "scripts/boundary-owners.mjs#ownerDefinedAt",
+            "scripts/boundary-owners.mjs#retirementHasProof"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 4,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "scripts/check-boundary-owners.mjs",
+            "scripts/check-concept-owners.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q29": {
+          "id": "Q29",
+          "domain": "推送前快检路由与门岗声明",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 8,
+          "totalAnchors": 8,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q30": {
+          "id": "Q30",
+          "domain": "错误分类真源与错误界面防泄漏",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/shared/observability/errorTaxonomyDomains.ts#LANE_ERROR_CODES",
+            "scripts/check-error-registries.mjs#registryProblems",
+            "scripts/check-error-surface.mjs#DISPLAY_SINKS"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 2,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "electron/shared/nomiErrorCodes.ts",
+            "scripts/check-error-registries.mjs",
+            "scripts/check-error-surface.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        }
+      }
+    },
+    "claude-new-3.json": {
+      "strata": {
+        "all_30": {
+          "questions": 30,
+          "correct": 3,
+          "reqFullPass": 5,
+          "partial": 26,
+          "incorrect": 1,
+          "strictAccuracyRate": 0.1,
+          "reqFullPassRate": 0.1667,
+          "weightedAccuracyRate": 0.5333,
+          "requiredHits": 76,
+          "requiredTotal": 117,
+          "requiredHitRate": 0.6496,
+          "validAnchors": 131,
+          "totalAnchors": 159,
+          "validAnchorRate": 0.8239,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q01_q20": {
+          "questions": 20,
+          "correct": 2,
+          "reqFullPass": 3,
+          "partial": 18,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.1,
+          "reqFullPassRate": 0.15,
+          "weightedAccuracyRate": 0.55,
+          "requiredHits": 45,
+          "requiredTotal": 73,
+          "requiredHitRate": 0.6164,
+          "validAnchors": 80,
+          "totalAnchors": 95,
+          "validAnchorRate": 0.8421,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q21_q30": {
+          "questions": 10,
+          "correct": 1,
+          "reqFullPass": 2,
+          "partial": 8,
+          "incorrect": 1,
+          "strictAccuracyRate": 0.1,
+          "reqFullPassRate": 0.2,
+          "weightedAccuracyRate": 0.5,
+          "requiredHits": 31,
+          "requiredTotal": 44,
+          "requiredHitRate": 0.7045,
+          "validAnchors": 51,
+          "totalAnchors": 64,
+          "validAnchorRate": 0.7969,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q21_q25_sample": {
+          "questions": 5,
+          "correct": 1,
+          "reqFullPass": 1,
+          "partial": 4,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2,
+          "reqFullPassRate": 0.2,
+          "weightedAccuracyRate": 0.6,
+          "requiredHits": 17,
+          "requiredTotal": 23,
+          "requiredHitRate": 0.7391,
+          "validAnchors": 27,
+          "totalAnchors": 30,
+          "validAnchorRate": 0.9,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q26_q30_control": {
+          "questions": 5,
+          "correct": 0,
+          "reqFullPass": 1,
+          "partial": 4,
+          "incorrect": 1,
+          "strictAccuracyRate": 0.0,
+          "reqFullPassRate": 0.2,
+          "weightedAccuracyRate": 0.4,
+          "requiredHits": 14,
+          "requiredTotal": 21,
+          "requiredHitRate": 0.6667,
+          "validAnchors": 24,
+          "totalAnchors": 34,
+          "validAnchorRate": 0.7059,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "all_5sample": {
+          "questions": 14,
+          "correct": 2,
+          "reqFullPass": 2,
+          "partial": 12,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.1429,
+          "reqFullPassRate": 0.1429,
+          "weightedAccuracyRate": 0.5714,
+          "requiredHits": 34,
+          "requiredTotal": 51,
+          "requiredHitRate": 0.6667,
+          "validAnchors": 60,
+          "totalAnchors": 68,
+          "validAnchorRate": 0.8824,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "all_control": {
+          "questions": 16,
+          "correct": 1,
+          "reqFullPass": 3,
+          "partial": 14,
+          "incorrect": 1,
+          "strictAccuracyRate": 0.0625,
+          "reqFullPassRate": 0.1875,
+          "weightedAccuracyRate": 0.5,
+          "requiredHits": 42,
+          "requiredTotal": 66,
+          "requiredHitRate": 0.6364,
+          "validAnchors": 71,
+          "totalAnchors": 91,
+          "validAnchorRate": 0.7802,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        }
+      },
+      "perQuestion": {
+        "Q01": {
+          "id": "Q01",
+          "domain": "Agent 通道",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 2,
+          "missedRequired": [
+            "electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q02": {
+          "id": "Q02",
+          "domain": "Agent 通道",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 2,
+          "requiredTotal": 2,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 3,
+          "totalAnchors": 3,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q03": {
+          "id": "Q03",
+          "domain": "工具注册表",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/agentLane/laneToolCatalog.ts#buildCatalog"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q04": {
+          "id": "Q04",
+          "domain": "工具注册表",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/shared/agentCapabilities/verbDeclaration.ts#assertOneEffect"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q05": {
+          "id": "Q05",
+          "domain": "MCP",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "electron/capabilityCore/mcpConfig.ts"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q06": {
+          "id": "Q06",
+          "domain": "MCP",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/capabilityCore/mcpCapabilityProjection.ts#TIMELINE_EDIT_MCP_ADAPTER",
+            "electron/capabilityCore/projectSessionAuthority.ts#authorizeGenerationSubmit"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 2,
+          "totalAnchors": 4,
+          "invalidAnchors": [
+            "electron/shared/agentCapabilities/timelineWrite.ts",
+            "scripts/check-mcp-scope-reachable.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q07": {
+          "id": "Q07",
+          "domain": "预览与导出",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "src/workbench/timeline/kernel/timelineKernel.ts#applyClipFraming",
+            "src/workbench/timeline/timelineEdit.ts#setClipFraming"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q08": {
+          "id": "Q08",
+          "domain": "预览与导出",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/export/exportJobs.ts#finishExportTempInput"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q09": {
+          "id": "Q09",
+          "domain": "3D 导演台",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx#DirectorEditor",
+            "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#patchPlan"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q10": {
+          "id": "Q10",
+          "domain": "3D 导演台",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/director/mobileBridgeServer.ts#MobileBridgeServer"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "electron/director/mobileBridgeServer.ts"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q11": {
+          "id": "Q11",
+          "domain": "门岗与测试路由",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "docs/engineering/test-routing.json#categories",
+            "scripts/pr-judgement-lib.mjs#checkRouting"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "scripts/check-pr-judgement.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q12": {
+          "id": "Q12",
+          "domain": "门岗与测试路由",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/check-git-path-quoting.mjs#scanSource",
+            "scripts/lib/gitPaths.mjs#gitNameStatus",
+            "scripts/check-file-sizes.mjs#evaluateCandidate",
+            "scripts/docs-index-lib.mjs#hasSymbolDeclaration"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 4,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "scripts/check-git-path-quoting.mjs",
+            "scripts/check-docs-index.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q13": {
+          "id": "Q13",
+          "domain": "设置、凭据与 O-loop 遥测",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/settings/registerSettingsIpc.ts#registerSettingsIpc"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q14": {
+          "id": "Q14",
+          "domain": "设置、凭据与 O-loop 遥测",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/telemetry/telemetryOutbox.ts#prepareOutbox"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q15": {
+          "id": "Q15",
+          "domain": "UI 设计系统与拍板图",
+          "verdict": "partial",
+          "reqFullPass": true,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "vite.config.ts"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q16": {
+          "id": "Q16",
+          "domain": "UI 设计系统与拍板图",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "scripts/check-board-parity.mjs#listBoardManifests"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q17": {
+          "id": "Q17",
+          "domain": "发版与验证体系",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "vitest.config.ts#REAL_MEDIA_TESTS",
+            "tests/ux/fixtures/realMedia.mjs#requireRealMediaAssets"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 3,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "vitest.realMedia.config.ts",
+            "scripts/check-real-media-fixture.mjs",
+            ".github/workflows/desktop-release.yml"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q18": {
+          "id": "Q18",
+          "domain": "发版与验证体系",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 5,
+          "requiredTotal": 5,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q19": {
+          "id": "Q19",
+          "domain": "规则真源与治理机制",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/concept-registry-lib.mjs#loadConceptRegistry",
+            "scripts/gen-rules-view.mjs#renderView",
+            "scripts/gen-agents-md.mjs#generate"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "docs/engineering/concept-owners/_meta.json"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q20": {
+          "id": "Q20",
+          "domain": "规则真源与治理机制",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "scripts/escape-ledger-lib.mjs#loadEscapeLedger",
+            "scripts/root-cause-contracts.mjs#validatePokaYokePrevention"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 3,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "scripts/check-escape-ledger.mjs",
+            "scripts/root-cause-contracts.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q21": {
+          "id": "Q21",
+          "domain": "Agent 会话",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "electron/agentLane/laneSession.mts#openLaneSession"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q22": {
+          "id": "Q22",
+          "domain": "工具与 MCP",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q23": {
+          "id": "Q23",
+          "domain": "3D 导演台工作区",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "src/workbench/generationCanvas/nodes/registry.ts#GENERATION_NODE_PLUGINS",
+            "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx#DirectorNode"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 7,
+          "invalidAnchors": [
+            "src/workbench/generationCanvas/nodes/registry.ts",
+            "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q24": {
+          "id": "Q24",
+          "domain": "模型档案",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "electron/catalog/builtinVendorSeeds.ts#BUILTIN_VENDOR_SEEDS"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q25": {
+          "id": "Q25",
+          "domain": "时间轴与预览",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "src/workbench/preview/PreviewWorkspace.tsx#PreviewStagePlayer",
+            "src/workbench/timeline/useTimelinePlaybackClock.ts#useTimelinePlaybackClock"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "src/workbench/preview/TimelinePreview.tsx"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q26": {
+          "id": "Q26",
+          "domain": "导出审计与成片核验",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/export/exportAuditManifest.ts#assertValidExportAuditManifest"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q27": {
+          "id": "Q27",
+          "domain": "设计实验室视觉门岗",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "scripts/check-design-lab.mjs#MIRROR_REQUIRED_SCREENS"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "scripts/check-design-lab.mjs",
+            "tests/ux/design-lab/localRelative.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q28": {
+          "id": "Q28",
+          "domain": "概念主人与边界主人联动校验",
+          "verdict": "partial",
+          "reqFullPass": true,
+          "weight": 0.5,
+          "requiredHits": 5,
+          "requiredTotal": 5,
+          "missedRequired": [],
+          "optionalHits": 2,
+          "validAnchors": 7,
+          "totalAnchors": 9,
+          "invalidAnchors": [
+            "scripts/check-boundary-owners.mjs",
+            "scripts/check-concept-owners.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q29": {
+          "id": "Q29",
+          "domain": "推送前快检路由与门岗声明",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "scripts/pre-push-related-tests.mjs#relatedTests"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 7,
+          "totalAnchors": 8,
+          "invalidAnchors": [
+            "scripts/git-hooks.json"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q30": {
+          "id": "Q30",
+          "domain": "错误分类真源与错误界面防泄漏",
+          "verdict": "incorrect",
+          "reqFullPass": false,
+          "weight": 0.0,
+          "requiredHits": 0,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/shared/observability/errorTaxonomy.ts#decideProblem",
+            "electron/shared/observability/errorTaxonomyDomains.ts#LANE_ERROR_CODES",
+            "scripts/check-error-registries.mjs#registryProblems",
+            "scripts/check-error-surface.mjs#DISPLAY_SINKS"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 0,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "electron/shared/observability/errorTaxonomy.ts",
+            "electron/shared/observability/errorTaxonomyDomains.ts",
+            "scripts/check-error-registries.mjs",
+            "scripts/check-error-surface.mjs",
+            "scripts/check-i18n-fragile-match.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        }
+      }
+    },
+    "claude-old-1.json": {
+      "strata": {
+        "all_30": {
+          "questions": 30,
+          "correct": 5,
+          "reqFullPass": 8,
+          "partial": 25,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.1667,
+          "reqFullPassRate": 0.2667,
+          "weightedAccuracyRate": 0.5833,
+          "requiredHits": 80,
+          "requiredTotal": 117,
+          "requiredHitRate": 0.6838,
+          "validAnchors": 163,
+          "totalAnchors": 187,
+          "validAnchorRate": 0.8717,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 1
+        },
+        "q01_q20": {
+          "questions": 20,
+          "correct": 3,
+          "reqFullPass": 4,
+          "partial": 17,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.15,
+          "reqFullPassRate": 0.2,
+          "weightedAccuracyRate": 0.575,
+          "requiredHits": 47,
+          "requiredTotal": 73,
+          "requiredHitRate": 0.6438,
+          "validAnchors": 101,
+          "totalAnchors": 116,
+          "validAnchorRate": 0.8707,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 1
+        },
+        "q21_q30": {
+          "questions": 10,
+          "correct": 2,
+          "reqFullPass": 4,
+          "partial": 8,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2,
+          "reqFullPassRate": 0.4,
+          "weightedAccuracyRate": 0.6,
+          "requiredHits": 33,
+          "requiredTotal": 44,
+          "requiredHitRate": 0.75,
+          "validAnchors": 62,
+          "totalAnchors": 71,
+          "validAnchorRate": 0.8732,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q21_q25_sample": {
+          "questions": 5,
+          "correct": 2,
+          "reqFullPass": 2,
+          "partial": 3,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.4,
+          "reqFullPassRate": 0.4,
+          "weightedAccuracyRate": 0.7,
+          "requiredHits": 16,
+          "requiredTotal": 23,
+          "requiredHitRate": 0.6957,
+          "validAnchors": 32,
+          "totalAnchors": 35,
+          "validAnchorRate": 0.9143,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q26_q30_control": {
+          "questions": 5,
+          "correct": 0,
+          "reqFullPass": 2,
+          "partial": 5,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.0,
+          "reqFullPassRate": 0.4,
+          "weightedAccuracyRate": 0.5,
+          "requiredHits": 17,
+          "requiredTotal": 21,
+          "requiredHitRate": 0.8095,
+          "validAnchors": 30,
+          "totalAnchors": 36,
+          "validAnchorRate": 0.8333,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "all_5sample": {
+          "questions": 14,
+          "correct": 4,
+          "reqFullPass": 4,
+          "partial": 10,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2857,
+          "reqFullPassRate": 0.2857,
+          "weightedAccuracyRate": 0.6429,
+          "requiredHits": 32,
+          "requiredTotal": 51,
+          "requiredHitRate": 0.6275,
+          "validAnchors": 76,
+          "totalAnchors": 82,
+          "validAnchorRate": 0.9268,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "all_control": {
+          "questions": 16,
+          "correct": 1,
+          "reqFullPass": 4,
+          "partial": 15,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.0625,
+          "reqFullPassRate": 0.25,
+          "weightedAccuracyRate": 0.5312,
+          "requiredHits": 48,
+          "requiredTotal": 66,
+          "requiredHitRate": 0.7273,
+          "validAnchors": 87,
+          "totalAnchors": 105,
+          "validAnchorRate": 0.8286,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 1
+        }
+      },
+      "perQuestion": {
+        "Q01": {
+          "id": "Q01",
+          "domain": "Agent 通道",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 2,
+          "missedRequired": [
+            "electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q02": {
+          "id": "Q02",
+          "domain": "Agent 通道",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 2,
+          "requiredTotal": 2,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q03": {
+          "id": "Q03",
+          "domain": "工具注册表",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/agentLane/laneToolCatalog.ts#buildCatalog"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "docs/engineering/model-facing-tool-checklist.md"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q04": {
+          "id": "Q04",
+          "domain": "工具注册表",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/shared/agentCapabilities/verbs/writeVerbs.ts#writeVerbs",
+            "electron/shared/agentCapabilities/verbDeclaration.ts#assertOneEffect",
+            "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#collectSpecs"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q05": {
+          "id": "Q05",
+          "domain": "MCP",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/capabilityCore/mcpHttpServer.ts#createLoopbackMcpHttpSession",
+            "electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "docs/guide/capability-core-cli-mcp.md"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q06": {
+          "id": "Q06",
+          "domain": "MCP",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/capabilityCore/mcpCapabilityProjection.ts#TIMELINE_EDIT_MCP_ADAPTER",
+            "electron/capabilityCore/projectSessionAuthority.ts#authorizeGenerationSubmit"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "scripts/check-mcp-scope-reachable.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q07": {
+          "id": "Q07",
+          "domain": "预览与导出",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "src/workbench/timeline/kernel/timelineKernel.ts#applyClipFraming"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q08": {
+          "id": "Q08",
+          "domain": "预览与导出",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q09": {
+          "id": "Q09",
+          "domain": "3D 导演台",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx#DirectorEditor",
+            "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#patchPlan"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q10": {
+          "id": "Q10",
+          "domain": "3D 导演台",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 3,
+          "requiredTotal": 3,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q11": {
+          "id": "Q11",
+          "domain": "门岗与测试路由",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/validation-policy.mjs#classifyValidationPolicy",
+            "scripts/pr-judgement-lib.mjs#checkRouting"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "scripts/check-pr-judgement.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q12": {
+          "id": "Q12",
+          "domain": "门岗与测试路由",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/lib/gitPaths.mjs#gitNameStatus",
+            "scripts/check-file-sizes.mjs#evaluateCandidate"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "scripts/check-docs-index.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q13": {
+          "id": "Q13",
+          "domain": "设置、凭据与 O-loop 遥测",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/settings/registerSettingsIpc.ts#registerSettingsIpc"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "electron/settings/assetRelaySettingsIpc.ts"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q14": {
+          "id": "Q14",
+          "domain": "设置、凭据与 O-loop 遥测",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/telemetry/telemetrySettings.ts#readTelemetrySettings",
+            "electron/telemetry/telemetryOutbox.ts#prepareOutbox"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q15": {
+          "id": "Q15",
+          "domain": "UI 设计系统与拍板图",
+          "verdict": "partial",
+          "reqFullPass": true,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "vite.config.ts"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q16": {
+          "id": "Q16",
+          "domain": "UI 设计系统与拍板图",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "scripts/check-board-parity.mjs#listBoardManifests"
+          ],
+          "optionalHits": 3,
+          "validAnchors": 6,
+          "totalAnchors": 7,
+          "invalidAnchors": [
+            "docs/engineering/design-pipeline.md"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q17": {
+          "id": "Q17",
+          "domain": "发版与验证体系",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "tests/ux/fixtures/realMedia.mjs#requireRealMediaAssets"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 7,
+          "invalidAnchors": [
+            "vitest.realMedia.config.ts",
+            "scripts/check-real-media-fixture.mjs",
+            ".github/workflows/desktop-release.yml"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q18": {
+          "id": "Q18",
+          "domain": "发版与验证体系",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/validation-policy.mjs#CORE_SMOKE_BLOCKING_FIXTURES"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 7,
+          "totalAnchors": 7,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 1
+        },
+        "Q19": {
+          "id": "Q19",
+          "domain": "规则真源与治理机制",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/concept-registry-lib.mjs#loadConceptRegistry",
+            "docs/engineering/framework-boundaries.json#frameworks"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 8,
+          "invalidAnchors": [
+            "docs/engineering/framework-boundaries.json",
+            "scripts/check-concept-owners.mjs",
+            "scripts/check-framework-boundary.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q20": {
+          "id": "Q20",
+          "domain": "规则真源与治理机制",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "scripts/escape-ledger-lib.mjs#loadEscapeLedger",
+            "scripts/root-cause-contracts.mjs#validatePokaYokePrevention"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 6,
+          "totalAnchors": 7,
+          "invalidAnchors": [
+            "scripts/check-escape-ledger.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q21": {
+          "id": "Q21",
+          "domain": "Agent 会话",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 5,
+          "requiredTotal": 5,
+          "missedRequired": [],
+          "optionalHits": 2,
+          "validAnchors": 7,
+          "totalAnchors": 7,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q22": {
+          "id": "Q22",
+          "domain": "工具与 MCP",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 7,
+          "totalAnchors": 7,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q23": {
+          "id": "Q23",
+          "domain": "3D 导演台工作区",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "src/workbench/generationCanvas/nodes/registry.ts#GENERATION_NODE_PLUGINS",
+            "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx#DirectorNode",
+            "src/workbench/generation/pageLayerContext.ts#useGenerationPageLayerTenants"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 7,
+          "invalidAnchors": [
+            "src/workbench/generationCanvas/nodes/registry.ts",
+            "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q24": {
+          "id": "Q24",
+          "domain": "模型档案",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "electron/catalog/seedBuiltins.ts#applyBuiltinSeeds",
+            "electron/catalog/builtinVendorSeeds.ts#BUILTIN_VENDOR_SEEDS"
+          ],
+          "optionalHits": 3,
+          "validAnchors": 8,
+          "totalAnchors": 8,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q25": {
+          "id": "Q25",
+          "domain": "时间轴与预览",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "src/workbench/preview/PreviewWorkspace.tsx#PreviewStagePlayer",
+            "src/workbench/timeline/useTimelinePlaybackClock.ts#useTimelinePlaybackClock"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "src/workbench/preview/TimelinePreview.tsx"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q26": {
+          "id": "Q26",
+          "domain": "导出审计与成片核验",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/export/exportAuditManifest.ts#assertValidExportAuditManifest"
+          ],
+          "optionalHits": 3,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q27": {
+          "id": "Q27",
+          "domain": "设计实验室视觉门岗",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "scripts/check-design-lab.mjs#MIRROR_REQUIRED_SCREENS"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "scripts/check-design-lab.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q28": {
+          "id": "Q28",
+          "domain": "概念主人与边界主人联动校验",
+          "verdict": "partial",
+          "reqFullPass": true,
+          "weight": 0.5,
+          "requiredHits": 5,
+          "requiredTotal": 5,
+          "missedRequired": [],
+          "optionalHits": 2,
+          "validAnchors": 7,
+          "totalAnchors": 9,
+          "invalidAnchors": [
+            "scripts/check-boundary-owners.mjs",
+            "scripts/check-concept-owners.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q29": {
+          "id": "Q29",
+          "domain": "推送前快检路由与门岗声明",
+          "verdict": "partial",
+          "reqFullPass": true,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 2,
+          "validAnchors": 9,
+          "totalAnchors": 10,
+          "invalidAnchors": [
+            "scripts/git-hooks.json"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q30": {
+          "id": "Q30",
+          "domain": "错误分类真源与错误界面防泄漏",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "scripts/check-error-registries.mjs#registryProblems",
+            "scripts/check-error-surface.mjs#DISPLAY_SINKS"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "scripts/check-error-registries.mjs",
+            "scripts/check-error-surface.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        }
+      }
+    },
+    "claude-old-2.json": {
+      "strata": {
+        "all_30": {
+          "questions": 30,
+          "correct": 4,
+          "reqFullPass": 5,
+          "partial": 24,
+          "incorrect": 2,
+          "strictAccuracyRate": 0.1333,
+          "reqFullPassRate": 0.1667,
+          "weightedAccuracyRate": 0.5333,
+          "requiredHits": 72,
+          "requiredTotal": 117,
+          "requiredHitRate": 0.6154,
+          "validAnchors": 151,
+          "totalAnchors": 167,
+          "validAnchorRate": 0.9042,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q01_q20": {
+          "questions": 20,
+          "correct": 2,
+          "reqFullPass": 3,
+          "partial": 16,
+          "incorrect": 2,
+          "strictAccuracyRate": 0.1,
+          "reqFullPassRate": 0.15,
+          "weightedAccuracyRate": 0.5,
+          "requiredHits": 43,
+          "requiredTotal": 73,
+          "requiredHitRate": 0.589,
+          "validAnchors": 98,
+          "totalAnchors": 104,
+          "validAnchorRate": 0.9423,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q21_q30": {
+          "questions": 10,
+          "correct": 2,
+          "reqFullPass": 2,
+          "partial": 8,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2,
+          "reqFullPassRate": 0.2,
+          "weightedAccuracyRate": 0.6,
+          "requiredHits": 29,
+          "requiredTotal": 44,
+          "requiredHitRate": 0.6591,
+          "validAnchors": 53,
+          "totalAnchors": 63,
+          "validAnchorRate": 0.8413,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q21_q25_sample": {
+          "questions": 5,
+          "correct": 1,
+          "reqFullPass": 1,
+          "partial": 4,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2,
+          "reqFullPassRate": 0.2,
+          "weightedAccuracyRate": 0.6,
+          "requiredHits": 13,
+          "requiredTotal": 23,
+          "requiredHitRate": 0.5652,
+          "validAnchors": 26,
+          "totalAnchors": 31,
+          "validAnchorRate": 0.8387,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q26_q30_control": {
+          "questions": 5,
+          "correct": 1,
+          "reqFullPass": 1,
+          "partial": 4,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2,
+          "reqFullPassRate": 0.2,
+          "weightedAccuracyRate": 0.6,
+          "requiredHits": 16,
+          "requiredTotal": 21,
+          "requiredHitRate": 0.7619,
+          "validAnchors": 27,
+          "totalAnchors": 32,
+          "validAnchorRate": 0.8438,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "all_5sample": {
+          "questions": 14,
+          "correct": 2,
+          "reqFullPass": 2,
+          "partial": 11,
+          "incorrect": 1,
+          "strictAccuracyRate": 0.1429,
+          "reqFullPassRate": 0.1429,
+          "weightedAccuracyRate": 0.5357,
+          "requiredHits": 28,
+          "requiredTotal": 51,
+          "requiredHitRate": 0.549,
+          "validAnchors": 66,
+          "totalAnchors": 73,
+          "validAnchorRate": 0.9041,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "all_control": {
+          "questions": 16,
+          "correct": 2,
+          "reqFullPass": 3,
+          "partial": 13,
+          "incorrect": 1,
+          "strictAccuracyRate": 0.125,
+          "reqFullPassRate": 0.1875,
+          "weightedAccuracyRate": 0.5312,
+          "requiredHits": 44,
+          "requiredTotal": 66,
+          "requiredHitRate": 0.6667,
+          "validAnchors": 85,
+          "totalAnchors": 94,
+          "validAnchorRate": 0.9043,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        }
+      },
+      "perQuestion": {
+        "Q01": {
+          "id": "Q01",
+          "domain": "Agent 通道",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 2,
+          "missedRequired": [
+            "electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q02": {
+          "id": "Q02",
+          "domain": "Agent 通道",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 2,
+          "requiredTotal": 2,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 3,
+          "totalAnchors": 3,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q03": {
+          "id": "Q03",
+          "domain": "工具注册表",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/agentLane/laneToolCatalog.ts#buildCatalog"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q04": {
+          "id": "Q04",
+          "domain": "工具注册表",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/shared/agentCapabilities/verbDeclaration.ts#assertOneEffect",
+            "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#collectSpecs"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q05": {
+          "id": "Q05",
+          "domain": "MCP",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/capabilityCore/mcpHttpServer.ts#createLoopbackMcpHttpSession",
+            "electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q06": {
+          "id": "Q06",
+          "domain": "MCP",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/capabilityCore/projectSessionAuthority.ts#authorizeGenerationSubmit"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q07": {
+          "id": "Q07",
+          "domain": "预览与导出",
+          "verdict": "incorrect",
+          "reqFullPass": false,
+          "weight": 0.0,
+          "requiredHits": 0,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "src/workbench/timeline/kernel/timelineKernel.ts#applyClipFraming",
+            "src/workbench/timeline/timelineEdit.ts#setClipFraming",
+            "src/workbench/preview/previewMediaFraming.ts#framingToMediaStyle"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "src/workbench/preview/previewMediaFraming.ts"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q08": {
+          "id": "Q08",
+          "domain": "预览与导出",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q09": {
+          "id": "Q09",
+          "domain": "3D 导演台",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx#DirectorEditor",
+            "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#patchPlan"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q10": {
+          "id": "Q10",
+          "domain": "3D 导演台",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/director/mobileBridgeServer.ts#MobileBridgeServer"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "electron/director/mobileBridgeServer.ts"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q11": {
+          "id": "Q11",
+          "domain": "门岗与测试路由",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/validation-policy.mjs#classifyValidationPolicy",
+            "scripts/pr-judgement-lib.mjs#checkRouting"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q12": {
+          "id": "Q12",
+          "domain": "门岗与测试路由",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/check-git-path-quoting.mjs#scanSource",
+            "scripts/lib/gitPaths.mjs#gitNameStatus",
+            "scripts/check-file-sizes.mjs#evaluateCandidate"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q13": {
+          "id": "Q13",
+          "domain": "设置、凭据与 O-loop 遥测",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/settings/registerSettingsIpc.ts#registerSettingsIpc"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q14": {
+          "id": "Q14",
+          "domain": "设置、凭据与 O-loop 遥测",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/telemetry/telemetryOutbox.ts#prepareOutbox"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q15": {
+          "id": "Q15",
+          "domain": "UI 设计系统与拍板图",
+          "verdict": "partial",
+          "reqFullPass": true,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "vite.config.ts"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q16": {
+          "id": "Q16",
+          "domain": "UI 设计系统与拍板图",
+          "verdict": "incorrect",
+          "reqFullPass": false,
+          "weight": 0.0,
+          "requiredHits": 0,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "scripts/check-board-parity.mjs#listBoardManifests",
+            "scripts/check-board-parity.mjs#checkBoardManifest",
+            "scripts/check-board-parity.mjs#checkPrBoardClaims"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q17": {
+          "id": "Q17",
+          "domain": "发版与验证体系",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "tests/ux/fixtures/realMedia.mjs#requireRealMediaAssets"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "vitest.realMedia.config.ts#default",
+            "tests/ux/real-media-fixtures.json"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q18": {
+          "id": "Q18",
+          "domain": "发版与验证体系",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/git-delivery.mjs#verifyMergedDelivery",
+            "scripts/git-delivery.mjs#mergedCheckRequirement",
+            "scripts/validation-policy.mjs#CORE_SMOKE_BLOCKING_FIXTURES"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q19": {
+          "id": "Q19",
+          "domain": "规则真源与治理机制",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/concept-registry-lib.mjs#loadConceptRegistry"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 6,
+          "totalAnchors": 7,
+          "invalidAnchors": [
+            "docs/engineering/concept-owners/_meta.json"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q20": {
+          "id": "Q20",
+          "domain": "规则真源与治理机制",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "scripts/escape-ledger-lib.mjs#loadEscapeLedger",
+            "scripts/root-cause-contracts.mjs#validatePokaYokePrevention"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q21": {
+          "id": "Q21",
+          "domain": "Agent 会话",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "electron/agentLane/laneHistory.mts#openLaneHistory"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "tests/agent-runtime/lane-open-graph.test.mts"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q22": {
+          "id": "Q22",
+          "domain": "工具与 MCP",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 7,
+          "totalAnchors": 7,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q23": {
+          "id": "Q23",
+          "domain": "3D 导演台工作区",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "src/workbench/generationCanvas/nodes/registry.ts#GENERATION_NODE_PLUGINS",
+            "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx#DirectorNode",
+            "src/workbench/generation/pageLayerContext.ts#useGenerationPageLayerTenants",
+            "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx#FrameloopGate"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 3,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "src/workbench/generationCanvas/nodes/registry.ts",
+            "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx",
+            "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q24": {
+          "id": "Q24",
+          "domain": "模型档案",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "electron/catalog/catalogStore.ts#ensureBuiltinModelSeeds",
+            "electron/catalog/builtinVendorSeeds.ts#BUILTIN_VENDOR_SEEDS",
+            "electron/catalog/catalogStore.ts#mutateCatalog"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q25": {
+          "id": "Q25",
+          "domain": "时间轴与预览",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "src/workbench/preview/PreviewWorkspace.tsx#PreviewStagePlayer",
+            "src/workbench/timeline/useTimelinePlaybackClock.ts#useTimelinePlaybackClock"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "src/workbench/preview/TimelinePreview.tsx"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q26": {
+          "id": "Q26",
+          "domain": "导出审计与成片核验",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/export/exportAuditManifest.ts#assertValidExportAuditManifest"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q27": {
+          "id": "Q27",
+          "domain": "设计实验室视觉门岗",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "scripts/check-design-lab.mjs#MIRROR_REQUIRED_SCREENS"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 3,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "tests/ux/design-lab/calibration.json",
+            "tests/ux/design-lab/localRelative.mjs",
+            "scripts/check-design-lab.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q28": {
+          "id": "Q28",
+          "domain": "概念主人与边界主人联动校验",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 5,
+          "requiredTotal": 5,
+          "missedRequired": [],
+          "optionalHits": 2,
+          "validAnchors": 7,
+          "totalAnchors": 7,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q29": {
+          "id": "Q29",
+          "domain": "推送前快检路由与门岗声明",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "scripts/pre-push-related-tests.mjs#relatedTests"
+          ],
+          "optionalHits": 3,
+          "validAnchors": 8,
+          "totalAnchors": 8,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q30": {
+          "id": "Q30",
+          "domain": "错误分类真源与错误界面防泄漏",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "scripts/check-error-registries.mjs#registryProblems",
+            "scripts/check-error-surface.mjs#DISPLAY_SINKS"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "scripts/check-error-registries.mjs",
+            "scripts/check-error-surface.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        }
+      }
+    },
+    "claude-old-3.json": {
+      "strata": {
+        "all_30": {
+          "questions": 30,
+          "correct": 6,
+          "reqFullPass": 7,
+          "partial": 24,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2,
+          "reqFullPassRate": 0.2333,
+          "weightedAccuracyRate": 0.6,
+          "requiredHits": 78,
+          "requiredTotal": 117,
+          "requiredHitRate": 0.6667,
+          "validAnchors": 149,
+          "totalAnchors": 156,
+          "validAnchorRate": 0.9551,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q01_q20": {
+          "questions": 20,
+          "correct": 4,
+          "reqFullPass": 4,
+          "partial": 16,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2,
+          "reqFullPassRate": 0.2,
+          "weightedAccuracyRate": 0.6,
+          "requiredHits": 47,
+          "requiredTotal": 73,
+          "requiredHitRate": 0.6438,
+          "validAnchors": 94,
+          "totalAnchors": 96,
+          "validAnchorRate": 0.9792,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q21_q30": {
+          "questions": 10,
+          "correct": 2,
+          "reqFullPass": 3,
+          "partial": 8,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2,
+          "reqFullPassRate": 0.3,
+          "weightedAccuracyRate": 0.6,
+          "requiredHits": 31,
+          "requiredTotal": 44,
+          "requiredHitRate": 0.7045,
+          "validAnchors": 55,
+          "totalAnchors": 60,
+          "validAnchorRate": 0.9167,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q21_q25_sample": {
+          "questions": 5,
+          "correct": 1,
+          "reqFullPass": 1,
+          "partial": 4,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2,
+          "reqFullPassRate": 0.2,
+          "weightedAccuracyRate": 0.6,
+          "requiredHits": 15,
+          "requiredTotal": 23,
+          "requiredHitRate": 0.6522,
+          "validAnchors": 28,
+          "totalAnchors": 29,
+          "validAnchorRate": 0.9655,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "q26_q30_control": {
+          "questions": 5,
+          "correct": 1,
+          "reqFullPass": 2,
+          "partial": 4,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2,
+          "reqFullPassRate": 0.4,
+          "weightedAccuracyRate": 0.6,
+          "requiredHits": 16,
+          "requiredTotal": 21,
+          "requiredHitRate": 0.7619,
+          "validAnchors": 27,
+          "totalAnchors": 31,
+          "validAnchorRate": 0.871,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "all_5sample": {
+          "questions": 14,
+          "correct": 3,
+          "reqFullPass": 3,
+          "partial": 11,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.2143,
+          "reqFullPassRate": 0.2143,
+          "weightedAccuracyRate": 0.6071,
+          "requiredHits": 31,
+          "requiredTotal": 51,
+          "requiredHitRate": 0.6078,
+          "validAnchors": 70,
+          "totalAnchors": 71,
+          "validAnchorRate": 0.9859,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        },
+        "all_control": {
+          "questions": 16,
+          "correct": 3,
+          "reqFullPass": 4,
+          "partial": 13,
+          "incorrect": 0,
+          "strictAccuracyRate": 0.1875,
+          "reqFullPassRate": 0.25,
+          "weightedAccuracyRate": 0.5938,
+          "requiredHits": 47,
+          "requiredTotal": 66,
+          "requiredHitRate": 0.7121,
+          "validAnchors": 79,
+          "totalAnchors": 85,
+          "validAnchorRate": 0.9294,
+          "staleDocMiscitations": 0,
+          "staleTrapConsulted": 0
+        }
+      },
+      "perQuestion": {
+        "Q01": {
+          "id": "Q01",
+          "domain": "Agent 通道",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 2,
+          "missedRequired": [
+            "electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q02": {
+          "id": "Q02",
+          "domain": "Agent 通道",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 2,
+          "requiredTotal": 2,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 3,
+          "totalAnchors": 3,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q03": {
+          "id": "Q03",
+          "domain": "工具注册表",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/agentLane/laneToolCatalog.ts#buildCatalog"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q04": {
+          "id": "Q04",
+          "domain": "工具注册表",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/shared/agentCapabilities/verbDeclaration.ts#assertOneEffect",
+            "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#collectSpecs"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q05": {
+          "id": "Q05",
+          "domain": "MCP",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/capabilityCore/mcpHttpServer.ts#createLoopbackMcpHttpSession",
+            "electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q06": {
+          "id": "Q06",
+          "domain": "MCP",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "electron/capabilityCore/mcpCapabilityProjection.ts#TIMELINE_EDIT_MCP_ADAPTER",
+            "electron/capabilityCore/projectSessionAuthority.ts#authorizeGenerationSubmit"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q07": {
+          "id": "Q07",
+          "domain": "预览与导出",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "src/workbench/timeline/kernel/timelineKernel.ts#applyClipFraming",
+            "src/workbench/timeline/timelineEdit.ts#setClipFraming"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q08": {
+          "id": "Q08",
+          "domain": "预览与导出",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q09": {
+          "id": "Q09",
+          "domain": "3D 导演台",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx#DirectorEditor",
+            "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#patchPlan"
+          ],
+          "optionalHits": 3,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q10": {
+          "id": "Q10",
+          "domain": "3D 导演台",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 3,
+          "requiredTotal": 3,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q11": {
+          "id": "Q11",
+          "domain": "门岗与测试路由",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/validation-policy.mjs#classifyValidationPolicy",
+            "scripts/pr-judgement-lib.mjs#checkRouting"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q12": {
+          "id": "Q12",
+          "domain": "门岗与测试路由",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/lib/gitPaths.mjs#gitNameStatus",
+            "scripts/check-file-sizes.mjs#evaluateCandidate"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q13": {
+          "id": "Q13",
+          "domain": "设置、凭据与 O-loop 遥测",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/settings/registerSettingsIpc.ts#registerSettingsIpc"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q14": {
+          "id": "Q14",
+          "domain": "设置、凭据与 O-loop 遥测",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/telemetry/telemetrySettings.ts#readTelemetrySettings",
+            "electron/telemetry/telemetryOutbox.ts#prepareOutbox"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q15": {
+          "id": "Q15",
+          "domain": "UI 设计系统与拍板图",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 4,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q16": {
+          "id": "Q16",
+          "domain": "UI 设计系统与拍板图",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "scripts/check-board-parity.mjs#listBoardManifests"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q17": {
+          "id": "Q17",
+          "domain": "发版与验证体系",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "tests/ux/fixtures/realMedia.mjs#requireRealMediaAssets"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "vitest.realMedia.config.ts#REAL_MEDIA_TESTS"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q18": {
+          "id": "Q18",
+          "domain": "发版与验证体系",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/git-delivery.mjs#assertPreflightState",
+            "scripts/validation-policy.mjs#CORE_SMOKE_BLOCKING_FIXTURES"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q19": {
+          "id": "Q19",
+          "domain": "规则真源与治理机制",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/concept-registry-lib.mjs#loadConceptRegistry"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q20": {
+          "id": "Q20",
+          "domain": "规则真源与治理机制",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 1,
+          "requiredTotal": 3,
+          "missedRequired": [
+            "scripts/escape-ledger-lib.mjs#loadEscapeLedger",
+            "scripts/root-cause-contracts.mjs#validatePokaYokePrevention"
+          ],
+          "optionalHits": 1,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "scripts/check-escape-ledger.mjs#ESCAPE_LEDGER_DIR"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q21": {
+          "id": "Q21",
+          "domain": "Agent 会话",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "electron/agentLane/laneHistory.mts#openLaneHistory",
+            "electron/agentLane/laneSession.mts#openLaneSession"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q22": {
+          "id": "Q22",
+          "domain": "工具与 MCP",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 1,
+          "validAnchors": 6,
+          "totalAnchors": 6,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q23": {
+          "id": "Q23",
+          "domain": "3D 导演台工作区",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx#DirectorNode",
+            "src/workbench/generation/pageLayerContext.ts#useGenerationPageLayerTenants",
+            "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx#FrameloopGate"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 6,
+          "invalidAnchors": [
+            "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q24": {
+          "id": "Q24",
+          "domain": "模型档案",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "electron/catalog/catalogStore.ts#ensureBuiltinModelSeeds",
+            "electron/catalog/builtinVendorSeeds.ts#BUILTIN_VENDOR_SEEDS"
+          ],
+          "optionalHits": 3,
+          "validAnchors": 7,
+          "totalAnchors": 7,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q25": {
+          "id": "Q25",
+          "domain": "时间轴与预览",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "src/workbench/preview/PreviewWorkspace.tsx#PreviewStagePlayer"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q26": {
+          "id": "Q26",
+          "domain": "导出审计与成片核验",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "electron/export/exportAuditManifest.ts#assertValidExportAuditManifest"
+          ],
+          "optionalHits": 2,
+          "validAnchors": 5,
+          "totalAnchors": 5,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q27": {
+          "id": "Q27",
+          "domain": "设计实验室视觉门岗",
+          "verdict": "partial",
+          "reqFullPass": true,
+          "weight": 0.5,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 0,
+          "validAnchors": 4,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "scripts/check-design-lab.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q28": {
+          "id": "Q28",
+          "domain": "概念主人与边界主人联动校验",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 3,
+          "requiredTotal": 5,
+          "missedRequired": [
+            "scripts/boundary-owners.mjs#readLedger",
+            "scripts/boundary-owners.mjs#ownerDefinedAt"
+          ],
+          "optionalHits": 3,
+          "validAnchors": 6,
+          "totalAnchors": 7,
+          "invalidAnchors": [
+            "scripts/check-boundary-owners.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q29": {
+          "id": "Q29",
+          "domain": "推送前快检路由与门岗声明",
+          "verdict": "correct",
+          "reqFullPass": true,
+          "weight": 1.0,
+          "requiredHits": 4,
+          "requiredTotal": 4,
+          "missedRequired": [],
+          "optionalHits": 2,
+          "validAnchors": 9,
+          "totalAnchors": 9,
+          "invalidAnchors": [],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        },
+        "Q30": {
+          "id": "Q30",
+          "domain": "错误分类真源与错误界面防泄漏",
+          "verdict": "partial",
+          "reqFullPass": false,
+          "weight": 0.5,
+          "requiredHits": 2,
+          "requiredTotal": 4,
+          "missedRequired": [
+            "scripts/check-error-registries.mjs#registryProblems",
+            "scripts/check-error-surface.mjs#DISPLAY_SINKS"
+          ],
+          "optionalHits": 0,
+          "validAnchors": 3,
+          "totalAnchors": 5,
+          "invalidAnchors": [
+            "scripts/check-error-registries.mjs",
+            "scripts/check-error-surface.mjs"
+          ],
+          "staleDocMiscitations": 0,
+          "staleDetails": [],
+          "staleTrapConsulted": 0
+        }
+      }
+    },
     "codex-new-1.json": {
       "strata": {
         "all_30": {

@@ -1,0 +1,490 @@
+{
+ "Q01": {
+  "anchors": [
+   "electron/agentLane/laneIpc.ts#registerAgentLaneIpc",
+   "src/workbench/ai/lane/laneClient.ts#createLaneClient",
+   "electron/agentLane/laneProjectSession.ts#bindLaneProjectSession",
+   "electron/shared/contracts/projectAgentContextBinding.ts#createProjectAgentContextBinding"
+  ],
+  "summary": "项目身份在打开工作区时绑定：laneDesktopRuntime 用 bindLaneProjectSession 把工作区和项目会话挂在一起，项目关闭即撤销权限。命令通过 workspaceId 和 expectedLane/expectedSessionId 绑定到某段对话。渲染端 laneClient.send 在放行前再比对一次，主进程 registerAgentLaneIpc 的 assertCurrent 对不上就抛 agent_lane_workspace_stale，所以排队中的消息不会送到另一段对话。",
+  "consultedFiles": [
+   "electron/agentLane/laneIpc.ts",
+   "src/workbench/ai/lane/laneClient.ts",
+   "electron/agentLane/laneProjectSession.ts",
+   "electron/agentLane/laneDesktopRuntime.ts",
+   "electron/shared/contracts/projectAgentContextBinding.ts"
+  ]
+ },
+ "Q02": {
+  "anchors": [
+   "electron/agentLane/laneDesktopSpend.ts#createDesktopLaneSpend",
+   "electron/agentLane/laneSpendCardClose.ts#watchSpendCardClose",
+   "electron/agentLane/laneSpendCardClose.ts#SETTLING_GRACE_MS"
+  ],
+  "summary": "createDesktopLaneSpend 在 Run 账本变化时让对话投影重读 pendingSpend（读口是 residentSurfaceLifecycle.readPendingSpend）。回合是否结束只看账本：watchSpendCardClose 盯着它等的那次报价（openedAt#fromGate），不再是开着的就算关了。逐镜交接未落定的最多再等 SETTLING_GRACE_MS 即 15 秒。",
+  "consultedFiles": [
+   "electron/agentLane/laneDesktopSpend.ts",
+   "electron/agentLane/laneSpendCardClose.ts"
+  ]
+ },
+ "Q03": {
+  "anchors": [
+   "electron/shared/agentCapabilities/verbDeclaration.ts#assembleVerbDeclarations",
+   "electron/shared/agentCapabilities/verbDeclarations.ts#VERB_DECLARATIONS",
+   "electron/shared/agentCapabilities/verbs/writeVerbs.ts#writeVerbs",
+   "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#MODEL_FACING_TOOL_SPECS",
+   "electron/shared/agentCapabilities/registry.ts#CAPABILITY_CONTRACTS"
+  ],
+  "summary": "动词只在 verbs/*.ts 里声明一次（VerbDeclaration），由 VERB_DECLARATIONS 经 assembleVerbDeclarations 装配并检查不变量，再进 MODEL_FACING_TOOL_SPECS。是否出现在 Agent 默认工具列表，看 profiles 是否含 internal，以及有没有 internalGroup：没有 internalGroup 的常驻，有的按组延迟披露。effect 为 spend 的动词进不了内部 profile。",
+  "consultedFiles": [
+   "electron/shared/agentCapabilities/verbDeclaration.ts",
+   "electron/shared/agentCapabilities/verbDeclarations.ts",
+   "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
+   "electron/shared/agentCapabilities/registry.ts"
+  ]
+ },
+ "Q04": {
+  "anchors": [
+   "electron/shared/agentCapabilities/verbs/writeVerbs.ts#writeVerbs",
+   "electron/shared/agentCapabilities/paidBoundary.ts#projectsToInternalProfile",
+   "electron/shared/agentCapabilities/paidBoundary.ts#isPaidBoundaryAlias",
+   "electron/shared/agentCapabilities/modelFacingToolRegistry.ts#MODEL_FACING_TOOL_SPECS"
+  ],
+  "summary": "generate 声明在 writeVerbs.ts，契约是 generation.plan，effect 为 reversible_local，nextAction 为 user_sees_spend_card，所以它只出报价卡、不扣钱。直接花钱的契约（effect 为 paid）由 paidBoundary 的 projectsToInternalProfile 挡在内部工具表之外，collectSpecs 装配时遇到就抛错。A1 不变量也会拦 effect 为 spend 的内部动词。",
+  "consultedFiles": [
+   "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+   "electron/shared/agentCapabilities/paidBoundary.ts",
+   "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
+   "electron/shared/agentCapabilities/verbDeclaration.ts"
+  ]
+ },
+ "Q05": {
+  "anchors": [
+   "electron/capabilityCore/mcpStdioDiagnostics.ts#MCP_TRANSPORT_ERROR_EVENT",
+   "electron/capabilityCore/mcpNodeLauncher.ts#callViaRpc",
+   "electron/capabilityCore/mcpStdioServer.ts#startMcpStdioServer",
+   "electron/capabilityCore/mcpHttpDesktop.ts#startDesktopMcpHttp",
+   "electron/capabilityCore/mcpHttpBridge.ts#bridgeStdioToHttp",
+   "electron/capabilityCore/mcpVerify.ts#verifyMcp"
+  ],
+  "summary": "没有找到专门解释退出码 2 的代码。stdout 全留给 JSON-RPC，诊断只写 stderr，事件名在 mcpStdioDiagnostics，也可以用 verifyMcp 真握手看 stderr。Node 启动器 mcpNodeLauncher 经回环 RPC 连已运行的 Nomi，没有就启动一次；Electron 内的 stdio 走 startMcpStdioServer；桌面 HTTP 直连走 startDesktopMcpHttp，并用 bridgeStdioToHttp 桥接 stdio。",
+  "consultedFiles": [
+   "electron/capabilityCore/mcpStdioDiagnostics.ts",
+   "electron/capabilityCore/mcpNodeLauncher.ts",
+   "electron/capabilityCore/mcpStdioServer.ts",
+   "electron/capabilityCore/mcpHttpDesktop.ts",
+   "electron/capabilityCore/mcpHttpBridge.ts",
+   "electron/capabilityCore/mcpVerify.ts",
+   "electron/main.ts"
+  ]
+ },
+ "Q06": {
+  "anchors": [
+   "electron/shared/agentCapabilities/timelineWrite.ts#TIMELINE_WRITE_CAPABILITY",
+   "electron/capabilityCore/projectSessionAuthority.ts#deriveProjectSessionScopes",
+   "electron/capabilityCore/mcpGenerationPolicy.ts#MCP_GENERATION_CAPABILITIES",
+   "electron/capabilityCore/mcpGateConfirmation.ts#createGenerationGateConfirmation"
+  ],
+  "summary": "时间轴编辑要求 timeline:write（契约 requiredScope）。项目会话初始授予的范围由 deriveProjectSessionScopes 给出：画布、文档、时间轴、布局、导出读和素材读等传输权限，以及除 start 以外的生成面 scope。提交生成（start）不发 scope，必须经 createGenerationGateConfirmation 取得用户确认的人证（receipt/token）。",
+  "consultedFiles": [
+   "electron/capabilityCore/projectSessionAuthority.ts",
+   "electron/shared/agentCapabilities/timelineWrite.ts",
+   "electron/capabilityCore/mcpGenerationPolicy.ts",
+   "electron/capabilityCore/mcpGateConfirmation.ts"
+  ]
+ },
+ "Q07": {
+  "anchors": [
+   "src/workbench/timeline/kernel/timelineKernel.ts#applyTimelineOperation",
+   "src/workbench/timeline/timelineEdit.ts#setClipFraming",
+   "electron/shared/agentCapabilities/timelineVisuals.ts#framingPatchSchema",
+   "src/workbench/timeline/clipFraming.ts#ClipFraming",
+   "src/workbench/preview/previewMediaFraming.ts#framingToMediaStyle"
+  ],
+  "summary": "内核 applyClipFraming 先检查片段是否支持取景（isFramableClip），再用 framingPatchSchema 校验，最后调用 setClipFraming 应用。offsetX/offsetY 存成帧宽、帧高的归一化分数。预览里 framingToMediaStyle 把它乘以当前舞台尺寸得到 translate 像素，所以不同大小的舞台显示同一个偏移。",
+  "consultedFiles": [
+   "src/workbench/timeline/kernel/timelineKernel.ts",
+   "src/workbench/timeline/clipFraming.ts",
+   "src/workbench/preview/previewMediaFraming.ts"
+  ]
+ },
+ "Q08": {
+  "anchors": [
+   "electron/export/exportJobIpc.ts#registerExportJobIpc",
+   "electron/export/exportJobs.ts#startExportJob",
+   "electron/export/exportPlanner.ts#planExport",
+   "electron/export/ffmpegFiltergraph.ts#compileFfmpegFiltergraph",
+   "electron/export/exportJobs.ts#finishExportTempInput"
+  ],
+  "summary": "IPC 入口是 nomi:exports:start-job，由 registerExportJobIpc 转给 startExportJob。startExportJob 内的 tryBuildFiltergraphExport 解析本地素材并 ffprobe，然后 compileFfmpegFiltergraph 编译；编译失败则回退 WebM。编译出的计划按 jobId 暂存在 preparedFiltergraphExports。finishExportTempInput 取出这份计划，交给 renderFiltergraphToMp4 实际渲染。",
+  "consultedFiles": [
+   "electron/export/exportJobIpc.ts",
+   "electron/export/exportJobs.ts",
+   "electron/export/exportPlanner.ts",
+   "electron/export/ffmpegFiltergraph.ts"
+  ]
+ },
+ "Q09": {
+  "anchors": [
+   "src/workbench/generationCanvas/nodes/director/model/directorProject.ts#normalizeDirectorProject",
+   "src/workbench/generationCanvas/nodes/director/directorEditorPersistence.ts#createDirectorEditorPersistence",
+   "src/workbench/generationCanvas/nodes/director/directorSessionRegistry.ts#writeExternalDirectorProject",
+   "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts#applyDirectorWrite"
+  ],
+  "summary": "旧画布里的 scene3d 节点在加载快照时由 migration/ 迁成 director，工程数据经 normalizeDirectorProject 规范化。编辑器打开时 store 是唯一写者，createDirectorEditorPersistence 负责写回节点 meta，空闲 2 秒落盘。Agent 修改时 applyDirectorWrite 检查：编辑器开着就经 writeExternalDirectorProject 写进编辑器 store 并立刻落到节点 meta；关着就直接写节点 meta 的 DIRECTOR_PROJECT_META_KEY。",
+  "consultedFiles": [
+   "src/workbench/generationCanvas/nodes/director/CLAUDE.md",
+   "src/workbench/generationCanvas/nodes/director/directorEditorPersistence.ts",
+   "src/workbench/generationCanvas/nodes/director/directorSessionRegistry.ts",
+   "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts",
+   "src/workbench/generationCanvas/nodes/director/model/directorProject.ts"
+  ]
+ },
+ "Q10": {
+  "anchors": [
+   "electron/director/mobileBridgeMessages.ts#decodePacketValues",
+   "electron/director/mobileBridgeServer.ts#MobileBridgeServer",
+   "electron/director/mobileBridgeIpc.ts#registerDirectorMobileIpc",
+   "src/workbench/generationCanvas/nodes/director/useMobileCamera.ts#useMobileCamera",
+   "src/workbench/generationCanvas/nodes/director/model/mobileCamera.ts#applyMobilePacket"
+  ],
+  "summary": "主进程在 mobileBridgeServer 接收手机包，用 decodePacketValues 解 32 字节包，IPC 事件转给渲染端。useMobileCamera 的 applyEvent 用 mobilePacketFromValues 解析，applyMobilePacket 在视口位姿上积分，再写激活机位。录制当前机位时只调用 applyViewPose，不写静止层。",
+  "consultedFiles": [
+   "src/workbench/generationCanvas/nodes/director/useMobileCamera.ts",
+   "src/workbench/generationCanvas/nodes/director/model/mobileCamera.ts",
+   "electron/director/mobileBridgeMessages.ts",
+   "electron/director/mobileBridgeServer.ts",
+   "electron/director/mobileBridgeIpc.ts"
+  ]
+ },
+ "Q11": {
+  "anchors": [
+   "docs/engineering/test-routing.json#pathRules",
+   "scripts/pr-judgement-lib.mjs#inferRoutes",
+   "scripts/pr-judgement-lib.mjs#checkRoutingCard",
+   "scripts/pr-judgement-lib.mjs#checkRoutingEvidence",
+   "scripts/check-pr-judgement.mjs#evaluatePrBody"
+  ],
+  "summary": "走查由 docs/engineering/test-routing.json 决定：pathRules 按改动路径推出功能分类，花费确认归 spend 类，对应 agent-spend-card 等走查。scripts/pr-judgement-lib.mjs 的 inferRoutes 推路由，checkRoutingCard 检查 PR 正文「功能分类」是否勾全（只能多不能少），checkRoutingEvidence 检查「验收证据」。check-pr-judgement 和合并前扫描用同一份判据。",
+  "consultedFiles": [
+   "docs/engineering/test-routing.json",
+   "scripts/pr-judgement-lib.mjs",
+   "scripts/pr-judgement-evidence-lib.mjs",
+   "scripts/check-pr-judgement.mjs"
+  ]
+ },
+ "Q12": {
+  "anchors": [
+   "scripts/check-git-path-quoting.mjs#scanSource",
+   "scripts/check-file-sizes.mjs#checkFileSizes",
+   "scripts/check-file-sizes.mjs#MAX_LINES",
+   "scripts/docs-index-lib.mjs#validateArchitectureAnchors",
+   "scripts/check-docs-index.mjs#validateArchitectureAnchors"
+  ],
+  "summary": "Git 文件名转义防护在 check-git-path-quoting：扫描 --name-only 等调用是否带 -z 或 core.quotePath=false。行数限制在 check-file-sizes：800 行红牌、650 行黄牌，基线从 merge-base 现算，并用 --find-renames 识别重命名。架构索引的符号引用由 docs-index-lib 的 validateArchitectureAnchors 校验，check-docs-index 调用它。",
+  "consultedFiles": [
+   "scripts/check-git-path-quoting.mjs",
+   "scripts/check-file-sizes.mjs",
+   "scripts/docs-index-lib.mjs",
+   "scripts/check-docs-index.mjs",
+   "package.json"
+  ]
+ },
+ "Q13": {
+  "anchors": [
+   "electron/settings/assetRelaySettings.ts#writeAssetRelaySettings",
+   "electron/settings/assetRelaySettings.ts#readAssetRelaySettings",
+   "electron/catalog/secrets.ts#makeApiKeyRecordFromPlain",
+   "electron/catalog/secrets.ts#isSafeStorageAvailable"
+  ],
+  "summary": "素材中转令牌在 writeAssetRelaySettings 里经 safeStorage 加密保存。模型供应商 API Key 在 secrets.ts 的 makeApiKeyRecordFromPlain 里加密。系统加密不可用时两者都抛错、不落明文。读回界面的是 AssetRelaySettingsView，只有 enabled、endpoint 和 hasToken 布尔值，不返回令牌本身。",
+  "consultedFiles": [
+   "electron/settings/assetRelaySettings.ts",
+   "electron/catalog/secrets.ts"
+  ]
+ },
+ "Q14": {
+  "anchors": [
+   "electron/telemetry/regionPolicy.ts#localTelemetryPolicy",
+   "electron/telemetry/telemetrySettings.ts#readTelemetrySettings",
+   "electron/telemetry/telemetrySettings.ts#writeTelemetrySettings",
+   "electron/telemetry/telemetryOutbox.ts#applyTelemetryConsent",
+   "electron/settings/telemetryIpc.ts#registerTelemetryIpc"
+  ],
+  "summary": "全新安装时 readTelemetrySettings 用 localTelemetryPolicy（regionPolicy）给出的地区默认 enabled 和 contentEnabled。用户撤回内容授权或关闭遥测，由 telemetryOutbox 的 applyTelemetryConsent 处理还在本地待发的数据，deleteTelemetryData 可整体删除。我没有逐行核对 applyTelemetryConsent 的具体取舍。",
+  "consultedFiles": [
+   "electron/telemetry/telemetrySettings.ts",
+   "electron/telemetry/telemetryOutbox.ts",
+   "electron/settings/telemetryIpc.ts"
+  ]
+ },
+ "Q15": {
+  "anchors": [
+   "src/design/actions.tsx#WorkbenchIconButton",
+   "src/design/iconTiers.ts#ICON_TIERS",
+   "src/design/iconTiers.ts#ICON_TIER_CLASSES",
+   "src/vendor/tablerIcons.ts#IconSearch"
+  ],
+  "summary": "只有搜索图标的按钮复用 WorkbenchIconButton，用 iconTier 选档，图标本身不传 size 和 stroke。尺寸和线宽的唯一来源是 ICON_TIERS 及 ICON_TIER_CLASSES，例如 tool 档为 16px、线宽 2。构建时 vite.config.ts 把 @tabler/icons-react 别名到 src/vendor/tablerIcons.ts，那里逐个登记图标，IconSearch 指向 IconSearch.mjs。",
+  "consultedFiles": [
+   "src/design/actions.tsx",
+   "src/design/iconTiers.ts",
+   "src/vendor/tablerIcons.ts",
+   "vite.config.ts",
+   "src/design/searchInput.tsx"
+  ]
+ },
+ "Q16": {
+  "anchors": [
+   "scripts/check-board-parity.mjs#checkBoardManifest",
+   "scripts/check-board-parity.mjs#checkPrBoardClaims",
+   "scripts/check-board-parity.mjs#parsePrBoardClaims",
+   "scripts/check-board-parity.mjs#loadManifests",
+   "scripts/check-board-parity.mjs#expectedBoardAnchor"
+  ],
+  "summary": "清单在 docs/design/boards/<日期>/<板名>.board.json，由 loadManifests、listBoardManifests 读取，checkBoardManifest 逐条检查元素，checkPrBoardClaims 检查 PR 正文「拍板图」的认领。认领的元素合并前必须是 implemented，或带用户原话的 deferred/dropped。有源图（非 manifestOnly）的新增元素必须带 anchor，值要等于 [data-board=\"<元素id>\"]。",
+  "consultedFiles": [
+   "scripts/check-board-parity.mjs",
+   "docs/engineering/design-pipeline.md"
+  ]
+ },
+ "Q17": {
+  "anchors": [
+   "vitest.realMedia.config.ts#REAL_MEDIA_TESTS",
+   "tests/ux/real-media-fixtures.json#mediaEnvVar",
+   "scripts/release-contract.mjs#validateReleaseManifest",
+   "scripts/release-contract.mjs#verifyPublishedReleaseAssets"
+  ],
+  "summary": "真实视频测试单独跑 pnpm run test:real-media，用 vitest.realMedia.config.ts 只收 *.realMedia.test.ts。素材目录通过环境变量 NOMI_REAL_MEDIA_DIR 指定，由 tests/ux/real-media-fixtures.json 登记，缺素材会硬红。正式发布时 release-contract 的 validateReleaseManifest 核对仓库、commit SHA、run id 和 attempt，以及下载产物的哈希，确认来自指定的 RC 构建。",
+  "consultedFiles": [
+   "vitest.realMedia.config.ts",
+   "vitest.config.ts",
+   "tests/ux/real-media-fixtures.json",
+   "scripts/release-contract.mjs",
+   ".github/workflows/desktop-release.yml",
+   "package.json"
+  ]
+ },
+ "Q18": {
+  "anchors": [
+   "scripts/git-delivery.mjs#preflightDelivery",
+   "scripts/git-delivery.mjs#verifyMergedDelivery",
+   "scripts/git-delivery.mjs#assertMergedState",
+   "scripts/git-delivery.mjs#evaluateRequiredChecks",
+   "scripts/validation-policy.mjs#CORE_SMOKE_BLOCKING_CHECK_NAMES"
+  ],
+  "summary": "开工前用 pnpm run delivery:preflight，调用 preflightDelivery 和 assertPreflightState。合并后用 delivery:verify-merged，调用 verifyMergedDelivery 核对指定 expectedSha，主线已前进时也能核验这个提交。收据要求 Quality Gate 和 Mac Package 通过；Core Flow Smoke (empty) 是阻断项，used 夹具只作参考，不阻断。",
+  "consultedFiles": [
+   "scripts/git-delivery.mjs",
+   "scripts/validation-policy.mjs",
+   "package.json"
+  ]
+ },
+ "Q19": {
+  "anchors": [
+   "docs/engineering/rules.json#rules",
+   "docs/engineering/concept-owners/_meta.json#schema_version",
+   "docs/engineering/framework-boundaries.json#frameworks",
+   "scripts/gen-rules-view.mjs#renderView",
+   "scripts/gen-agents-md.mjs#generate"
+  ],
+  "summary": "规则正本是 docs/engineering/rules.json，rules.md 是由 gen-rules-view 的 renderView 生成的视图。概念归属查 docs/engineering/concept-owners/（一个概念一个文件），框架能力边界查 framework-boundaries.json 的 frameworks。AGENTS.md 由 CLAUDE.md 经 gen-agents-md 生成，check:agents-sync 逐字节核对。",
+  "consultedFiles": [
+   "CLAUDE.md",
+   "docs/engineering/rules.json",
+   "docs/engineering/framework-boundaries.json",
+   "docs/engineering/concept-owners/_meta.json",
+   "scripts/gen-agents-md.mjs",
+   "scripts/gen-rules-view.mjs"
+  ]
+ },
+ "Q20": {
+  "anchors": [
+   "scripts/escape-ledger-lib.mjs#ESCAPE_LEDGER_DIR",
+   "scripts/escape-ledger-lib.mjs#validateEscapeLedger",
+   "scripts/escape-ledger-lib.mjs#contractErrors",
+   "scripts/escape-ledger-lib.mjs#classCheckErrors",
+   "scripts/root-cause-contracts.mjs#POKA_YOKE_TIERS"
+  ],
+  "summary": "漏检登记在 tests/ux/full-walk/escapeLedger/，一条一个文件。标 fixed 必须有根因合同、类级检查（铁律检查文件，或遍历清单的矩阵测试）和合入的 PR 号，只修现场不算。新复发合同用 POKA_YOKE_TIERS 区分 impossible-by-construction 和 post-hoc-gate；后者必须写明为什么不能从源头消除。",
+  "consultedFiles": [
+   "scripts/escape-ledger-lib.mjs",
+   "scripts/root-cause-contracts.mjs",
+   "CLAUDE.md"
+  ]
+ },
+ "Q21": {
+  "anchors": [
+   "electron/agentLane/laneNativeLoader.cts#openDesktopLaneWorkspace",
+   "electron/agentLane/laneNativeLoader.entries.json#entries",
+   "electron/agentLane/laneWorkspace.mts#openLaneWorkspace",
+   "electron/agentLane/laneHistory.mts#openLaneHistory",
+   "electron/agentLane/laneSession.mts#openLaneSession",
+   "electron/agentLane/laneSessionV4Migration.mts#upgradeV4SessionFileIfNeeded"
+  ],
+  "summary": "主进程经 laneNativeLoader.cts 这座唯一的桥进入 ESM 岛；每个动态 import 必须登记在 laneNativeLoader.entries.json，标 phase 为 open 或 use，open 阶段的模块图里不许出现 pi-coding-agent 入口。没配置模型时，openLaneWorkspace 走 openLaneHistory，只读历史，没有落盘会话，只用内存里的临时摘要。会话层 openLaneSession 在打开已有会话时，对旧 v4 文件调用 upgradeV4SessionFileIfNeeded，原子升级成 v3 文件。",
+  "consultedFiles": [
+   "electron/agentLane/laneNativeLoader.cts",
+   "electron/agentLane/laneNativeLoader.entries.json",
+   "electron/agentLane/laneWorkspace.mts",
+   "electron/agentLane/laneSession.mts",
+   "electron/agentLane/laneSessionV4Migration.mts"
+  ]
+ },
+ "Q22": {
+  "anchors": [
+   "electron/shared/agentCapabilities/registry.ts#CAPABILITY_CONTRACTS",
+   "electron/capabilityCore/mcpCapabilityProjection.ts#MCP_CAPABILITY_RESOLVER",
+   "electron/capabilityCore/mcpCapabilityProjection.ts#createMcpCapabilityResolver",
+   "electron/capabilityCore/mcpToolCatalog.ts#MCP_TOOL_RESOLVER",
+   "electron/capabilityCore/mcpProtocolToolDispatch.ts#dispatchMcpToolCall"
+  ],
+  "summary": "契约登记在 registry.ts 的 CAPABILITY_CONTRACTS，别名由 resolveCapabilityAlias 解析。对外工具只来自 mcpCapabilityProjection 里显式列出的适配器（MCP_CAPABILITY_RESOLVER），代码注释写明不能直接映射 CAPABILITY_CONTRACTS，所以只登记契约不会自动出现。mcpToolCatalog 把手写目录和适配器工具合并成 MCP_TOOL_RESOLVER，tools/list 和 tools/call 共用它，最后由 mcpProtocol 调用 dispatchMcpToolCall 派发。",
+  "consultedFiles": [
+   "electron/shared/agentCapabilities/registry.ts",
+   "electron/capabilityCore/mcpCapabilityProjection.ts",
+   "electron/capabilityCore/mcpToolCatalog.ts",
+   "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+   "electron/capabilityCore/mcpProtocol.ts"
+  ]
+ },
+ "Q23": {
+  "anchors": [
+   "src/workbench/generationCanvas/nodes/registry.ts#kind: 'director'",
+   "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx",
+   "src/workbench/generation/pageLayer.tsx#GenerationPageLayer",
+   "src/workbench/generation/pageLayerContext.ts#setGenerationPageLayerTenantOpen",
+   "src/workbench/generation/pageLayerContext.ts#useGenerationPageLayerActive",
+   "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx#FrameloopGate"
+  ],
+  "summary": "director 节点注册在 nodes/registry.ts，组件是 DirectorNode，用 open 状态挂编辑器。编辑器经 GenerationPageLayer（portal 到生成页画布那一格，不盖整窗）挂入。打开状态存在 useGenerationPageLayerTenants，由 setGenerationPageLayerTenantOpen 写、useGenerationPageLayerTenantOpen 读，只在节点真被删除或项目释放时清除。3D 渲染循环由 FrameloopGate 按 useGenerationPageLayerActive 控制：不可见时停帧，播放或录制时持续出帧，其余按需出帧。",
+  "consultedFiles": [
+   "src/workbench/generationCanvas/nodes/registry.ts",
+   "src/workbench/generationCanvas/nodes/director/CLAUDE.md",
+   "src/workbench/generation/pageLayer.tsx",
+   "src/workbench/generation/pageLayerContext.ts",
+   "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx"
+  ]
+ },
+ "Q24": {
+  "anchors": [
+   "electron/catalog/catalogStore.ts#ensureBuiltinModelSeeds",
+   "electron/catalog/seedBuiltins.ts#applyBuiltinSeeds",
+   "electron/catalog/declaredProviderRegistration.ts#registerDeclaredProvider",
+   "electron/capabilityCore/modelOnboarding/submitDeclaration.ts#submitDeclaration",
+   "electron/catalog/declaredProviderRegistration.ts#DeclaredBuiltinConnectionMismatchError",
+   "electron/catalog/declaredProviderRegistration.ts#DeclaredOriginRewriteError"
+  ],
+  "summary": "启动时 main.ts 调一次 ensureBuiltinModelSeeds，经 applyBuiltinSeeds 对账内置供应商档案和预设模型。声明卡通过 submitDeclaration 提交，写目录只走 registerDeclaredProvider 这一扇门，并用 mutateCatalog 事务，全有或全无，写库失败不留半截记录。命中内置供应商时不改写连接行，同名内置模型报 DeclaredBuiltinModelError，连接不一致报 DeclaredBuiltinConnectionMismatchError。已绑定密钥的连接被改地址时报 DeclaredOriginRewriteError。",
+  "consultedFiles": [
+   "electron/catalog/catalogStore.ts",
+   "electron/catalog/declaredProviderRegistration.ts",
+   "electron/capabilityCore/modelOnboarding/submitDeclaration.ts",
+   "electron/catalog/seedBuiltins.ts",
+   "electron/main.ts"
+  ]
+ },
+ "Q25": {
+  "anchors": [
+   "src/workbench/preview/TimelinePreview.tsx",
+   "src/workbench/preview/usePreviewVideoPlayheadSync.ts#usePreviewVideoPlayheadSync",
+   "src/workbench/preview/previewMediaSync.ts#syncMediaElementPlayhead",
+   "src/workbench/preview/previewMediaSync.ts#resolvePreviewMediaClockStatus",
+   "src/workbench/preview/previewMediaSync.ts#createMediaPlayheadSyncTracker"
+  ],
+  "summary": "舞台组件 TimelinePreview 调用 usePreviewVideoPlayheadSync，它转调 previewMediaSync 的 syncMediaElementPlayhead。显式寻道由 seekEpoch 递增表示，稳态连续播放（playing 为 true）时不会因墙钟漂移改写 video.currentTime。只有暂停、seekEpoch 变化、片段不连续切换、元素重挂或暂停到播放时才对齐。时钟状态由 resolvePreviewMediaClockStatus 判定，tracker 用来在连续切分片段交接时跳过多余寻道。",
+  "consultedFiles": [
+   "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+   "src/workbench/preview/previewMediaSync.ts",
+   "src/workbench/preview/TimelinePreview.tsx"
+  ]
+ },
+ "Q26": {
+  "anchors": [
+   "electron/export/exportAuditManifest.ts#createExportAuditManifest",
+   "electron/export/exportJobManager.ts#ExportJobManager",
+   "electron/export/exportJobManager.ts#createExportJobExecutionEvidence",
+   "electron/export/exportPaths.ts#assertProjectExportRelativePath",
+   "electron/export/exportAuditManifest.ts#assertValidExportAuditManifest"
+  ],
+  "summary": "createExportAuditManifest 把素材源（去掉 absolutePath）和字幕内容脱敏成摘要审计清单，并有摘要校验。ExportJobManager 在建单时发现已有活动导出就抛错，拒绝同项目并发的第二个。完工和核验时用 createExportJobExecutionEvidence 的 correlationDigest 对账执行证据，assertProjectExportRelativePath 保证成片路径在当前项目的导出目录内。",
+  "consultedFiles": [
+   "electron/export/exportAuditManifest.ts",
+   "electron/export/exportJobManager.ts",
+   "electron/export/exportPaths.ts",
+   "electron/export/exportJobs.ts"
+  ]
+ },
+ "Q27": {
+  "anchors": [
+   "tests/ux/design-lab/visualMode.mjs#decideVisualMode",
+   "tests/ux/design-lab/visualMode.mjs#visualVerdict",
+   "tests/ux/design-lab/failureTriage.mjs#triageLabRun",
+   "scripts/check-design-lab.mjs",
+   "tests/ux/design-lab/labBundle.mjs#bundleDirIsPackaged"
+  ],
+  "summary": "decideVisualMode 按是否 CI、是否 macOS、机器是否和基准机一致，选择 local-relative（本机同机 merge-base 相对比对）、strict、runner-drift 或 skip-platform。runner-drift 时只看像素，不看机器版本号；visualVerdict 在像素都在容差内时不判红。Playwright 非零退出却没有差异图时，由 failureTriage 的 triageLabRun 分诊，比如连接被拒绝。陈列屏每格必须声明 mirrors，指向真实调用点或写 'none'，由 check-design-lab 校验。labBundle 的 bundleDirIsPackaged 防止实验室代码进入生产包。我没有细读 check-design-lab 的 mirrors 范围，是否限于 primitive 三屏是根据头注释推断的。",
+  "consultedFiles": [
+   "scripts/check-design-lab.mjs",
+   "tests/ux/design-lab/visualMode.mjs",
+   "tests/ux/design-lab/failureTriage.mjs",
+   "tests/ux/design-lab/labBundle.mjs"
+  ]
+ },
+ "Q28": {
+  "anchors": [
+   "scripts/boundary-owners-ledger.json#reanchored",
+   "scripts/boundary-owners-ledger.json#retirements",
+   "scripts/boundary-owners.mjs#auditBoundaries",
+   "scripts/check-boundary-owners.mjs",
+   "scripts/concept-owners-lib.mjs#evaluateContracts",
+   "scripts/check-concept-owners.mjs"
+  ],
+  "summary": "边界搬家或退役在 scripts/boundary-owners-ledger.json 登记，搬家记 reanchored，退役记 retirements，不改历史合同快照。check-boundary-owners 用 auditBoundaries/evaluate 读台账并核改锚后的新锚；概念门 check-concept-owners 的 evaluateContracts 经同一套 reanchorResolver 读台账。退役只认有凭据的：参照提交上合同已声明过且主人当时在那个文件，或参照提交的台账已记着这一行，这样「声明不存在的符号再登记退役」绕不过去。我没有逐行核对「旧文件只剩引用而不算仍在原位定义」的实现。",
+  "consultedFiles": [
+   "scripts/check-boundary-owners.mjs",
+   "scripts/boundary-owners.mjs",
+   "scripts/boundary-owners-ledger.json",
+   "scripts/check-concept-owners.mjs",
+   "scripts/concept-owners-lib.mjs"
+  ]
+ },
+ "Q29": {
+  "anchors": [
+   "scripts/git-hooks.json#pre-push",
+   "scripts/pre-push-contracts.mjs#pushDecision",
+   "scripts/pre-push-contracts.mjs#selectGates",
+   "scripts/pre-push-gate-inputs.mjs#touchesGateInputs",
+   "scripts/pre-push-gate-table.mjs#CI_ONLY",
+   "scripts/pre-push-gate-table.mjs#declarationProblems",
+   "scripts/pre-push-related-tests.mjs#relatedTests",
+   "scripts/pre-push-related-tests.mjs#runRelatedTests"
+  ],
+  "summary": "pre-push 钩子在 git-hooks.json 里指向 pre-push-contracts：pushDecision 判断哪些推送可跳过（如 tag 指向已在 main 的提交），selectGates 按改动文件选门岗，改动门岗脚本本身由 touchesGateInputs 识别。新加的 CI 合同门岗必须在 pre-push-gate-table 里声明为推送前跑，或登记进 CI_ONLY 并写明理由，declarationProblems 和结构测试强制。相关单测由 pre-push-related-tests 自己选，不用 vitest related，因为它空转 110 秒以上且漏选动态引用的测试；总预算 75 秒，超时按「结果未知」不放行。算不出主线基线时的兜底我只看到入口在 changedFiles，没有核对具体逻辑。",
+  "consultedFiles": [
+   "scripts/git-hooks.json",
+   "scripts/git-hook.mjs",
+   "scripts/pre-push-contracts.mjs",
+   "scripts/pre-push-gate-inputs.mjs",
+   "scripts/pre-push-gate-table.mjs",
+   "scripts/pre-push-related-tests.mjs"
+  ]
+ },
+ "Q30": {
+  "anchors": [
+   "electron/shared/observability/errorTaxonomy.ts#decideProblem",
+   "electron/shared/observability/errorTaxonomyDomains.ts#projectDomainProblem",
+   "electron/shared/nomiErrorCodes.ts",
+   "scripts/check-error-registries.mjs",
+   "scripts/check-error-surface.mjs"
+  ],
+  "summary": "错误分类主决策归 errorTaxonomy.ts（decideProblem），各领域错误码表归 errorTaxonomyDomains.ts。check:error-registries 拦截在主人之外私建错误码表，以及对原文做文本匹配。check:error-surface 检查错误码在中英文里都有整键文案，并拦截 diagnostic 这类内部字段渲染到界面。",
+  "consultedFiles": [
+   "electron/shared/observability/errorTaxonomy.ts",
+   "electron/shared/observability/errorTaxonomyDomains.ts",
+   "electron/shared/nomiErrorCodes.ts",
+   "scripts/check-error-registries.mjs",
+   "scripts/check-error-surface.mjs"
+  ]
+ }
+}
