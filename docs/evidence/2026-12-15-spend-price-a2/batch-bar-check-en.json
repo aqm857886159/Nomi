@@ -1,0 +1,106 @@
+{
+  "locale": "en",
+  "theme": "dark",
+  "vendor": "fake-apimart（隔离资料，零额度）",
+  "head": "196cb4f00e（已含 #1982 eea1a70263，构建 tree 与此 HEAD 一致）",
+  "round": "A2.1 第 2 轮：批量条合计改走发送键同一格式函数（每段带单位记号）",
+  "nodes": {
+    "B 上游": {
+      "model": "Z-Image Turbo",
+      "sendKey": "0.1",
+      "unit": "credits"
+    },
+    "A 下游（按 ↑ 的那一个，连着 B 未生成的参考图）": {
+      "model": "Qwen-Image 3.0",
+      "sendKey": "（参考图未生成时键上不印价）",
+      "batchBarCounts": "估不出"
+    }
+  },
+  "check": "条上合计 = B 发送键的 0.1，带硬币（unit=credits）；A 估不出 → 前面加「≥」、第二行小字完整、没被盖住、没被截",
+  "windows": [
+    {
+      "size": "1280x800",
+      "shot": "en-batch-bar-real-window-dark.png",
+      "batchBar": {
+        "cost": "Estimated processing:≥0.1",
+        "amountParts": [
+          {
+            "text": "≥0.1",
+            "unit": "credits",
+            "coinIcon": true
+          }
+        ],
+        "unknownLine": "1 not estimated, not included",
+        "barRect": [
+          172,
+          56,
+          1160,
+          109
+        ],
+        "unknownLineRect": [
+          813,
+          83,
+          984,
+          100
+        ],
+        "unknownLineClipped": false,
+        "unknownLineTopElementIsItself": true
+      },
+      "firstClick": {
+        "order": "条出来 → 取消 → 再按 ↑ 出条 → 点条上主按钮（一次）",
+        "buttonRect": [
+          1070,
+          68,
+          1147,
+          96
+        ],
+        "buttonTopElementIsItself": true,
+        "spendDialogOpenedOnFirstClick": true,
+        "dialogText": "Start generation\n\nWill generate 2 images · About 1–6 min\n\nCancel\nGenerate",
+        "afterwards": "点确认框的取消，不生成、零花费"
+      }
+    },
+    {
+      "size": "700x720",
+      "shot": "en-batch-bar-real-window-700-dark.png",
+      "batchBar": {
+        "cost": "Estimated processing:≥0.1",
+        "amountParts": [
+          {
+            "text": "≥0.1",
+            "unit": "credits",
+            "coinIcon": true
+          }
+        ],
+        "unknownLine": "1 not estimated, not included",
+        "barRect": [
+          72,
+          56,
+          680,
+          164
+        ],
+        "unknownLineRect": [
+          496,
+          107,
+          667,
+          123
+        ],
+        "unknownLineClipped": false,
+        "unknownLineTopElementIsItself": true
+      },
+      "firstClick": {
+        "order": "条出来 → 取消 → 再按 ↑ 出条 → 点条上主按钮（一次）",
+        "buttonRect": [
+          590,
+          127,
+          667,
+          155
+        ],
+        "buttonTopElementIsItself": true,
+        "spendDialogOpenedOnFirstClick": true,
+        "dialogText": "Start generation\n\nWill generate 2 images · About 1–6 min\n\nCancel\nGenerate",
+        "afterwards": "点确认框的取消，不生成、零花费"
+      }
+    }
+  ]
+}

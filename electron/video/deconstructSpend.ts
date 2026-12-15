@@ -42,7 +42,7 @@ export async function authorizeTranscribeSpend(plan: TranscribeSpendPlan): Promi
     intent: "transcribe",
     vendor: plan.leg.vendorKey,
     modelKey: plan.leg.modelKey,
-    lines: [{ ...plan.leg, parameters: plan.parameters }],
+    lines: [{ ...plan.leg, request: { kind: "transcribe", prompt: "", extras: plan.parameters } }],
     legs: [{ role: "transcribe" as const, vendor: plan.leg.vendorKey, modelKey: plan.leg.modelKey }],
     maxAttemptsPerNode: 1,
     askWhenCallsAbove: DECONSTRUCT_ASK_ABOVE_CALLS,

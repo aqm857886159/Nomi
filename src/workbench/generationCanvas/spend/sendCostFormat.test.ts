@@ -274,10 +274,12 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       'electron/ai/onboarding/onboardingIpc.ts',
       'electron/preload.ts',
     ])
-    // 价格只有一个主人：按最终请求体报价的函数只在价目主人文件里定义，IPC 只转发（封印 / Agent 卡 / 批量条 A2 接入同一个）。
-    expect(users(/\bquoteFinalRequest\b/)).toEqual([
+    // 价格只有一个主人：按最终请求体报价的函数只在价目主人文件里定义；调它的只有 IPC（发送键 / Agent 卡 / 批量条经这一条）
+    // 和引擎 A 的令牌金额（A2.1）。数的是 import 与调用，注释里点名主人不算。
+    expect(users(/\bquoteFinalRequest\s*\(|import\s*\{[^}]*\bquoteFinalRequest\b[^}]*\}/)).toEqual([
       'electron/ai/onboarding/onboardingIpc.ts',
       'electron/ai/onboarding/vendorPricePreview.ts',
+      'electron/spendQuote.ts',
     ])
     expect(users(/\.vendorAccountBalance\b|vendorAccountBalance\s*\(/)).toEqual([
       'src/workbench/generationCanvas/spend/useVendorBalance.ts',
@@ -312,6 +314,10 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
 
   it('约价与缺额数字只在 sendCostFormat 格式化；发送键只管画', () => {
     expect(users(/from '\.\/sendCostFormat'|from '\.\.\/spend\/sendCostFormat'/)).toEqual([
+      // 批量条的按单位合计（A2.1）：印字同样只经格式化出口。
+      'src/workbench/generationCanvas/components/BatchPlanOverlay.tsx',
+      // 合计逐段画（A2.1 第 2 轮）：只拿段的类型和「 + 」连接符，不格式化数字。
+      'src/workbench/generationCanvas/spend/SendCostAmount.tsx',
       'src/workbench/generationCanvas/spend/sendCostLowBalance.ts',
       'src/workbench/generationCanvas/spend/useSendCost.ts',
     ])

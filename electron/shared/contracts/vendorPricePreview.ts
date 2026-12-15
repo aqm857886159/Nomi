@@ -51,8 +51,23 @@ export type VendorPriceQuote = {
   durationMultiplier?: DurationMultiplierNotice;
   vendorName?: string;
   source: string;
-} & VendorPriceQuoteAmount & ({ origin: "snapshot"; asOf: PriceAsOf } | { origin: "catalog"; asOf?: undefined });
+} & VendorPriceQuoteAmount & (
+  | { origin: "snapshot"; asOf: PriceAsOf; partialSelection?: undefined }
+  /** `partialSelection`：草稿参数还没选全（渲染不出一次请求），按已选的参数估——悬停要说出来，不只印一个数。 */
+  | { origin: "catalog"; asOf?: undefined; partialSelection?: true }
+);
 
 export type VendorPriceUnknown = { kind: "unknown"; reason: PriceUnknownReason; asOf: PriceAsOf; vendorName?: string };
-/** 价目主人唯一的出口：有价（四种口径都带日期）或估不出（必带原因）。 */
-export type VendorPricePreview = VendorPriceQuote | VendorPriceUnknown;
+/**
+ * 跑在创作者自己机器上的供应商（本地 ComfyUI）：不花供应商的钱，已知是 0（`unit: "usd"`、`usd: 0`）。
+ * 不是 `VendorPriceQuote`——印价的函数只收 `VendorPriceQuote`，所以它印不成「0」（和以前一样键上不印）；
+ * 合计时不进任何单位的桶，也不算「估不出」；账本记已知 0；付费闸认它不核令牌。
+ */
+export type VendorPriceLocal = {
+  kind: "local"; origin: "local"; source: string; vendorName?: string;
+  unit: "usd"; usd: 0;
+};
+/** 按入仓价目快照问出来的答案（设置页「用量与单价」就只有这一种）：有价或估不出，没有「本机跑」。 */
+export type SnapshotPricePreview = VendorPriceQuote | VendorPriceUnknown;
+/** 价目主人唯一的出口：有价（四种口径都带日期）、本机跑已知 0、或估不出（必带原因）。 */
+export type VendorPricePreview = SnapshotPricePreview | VendorPriceLocal;

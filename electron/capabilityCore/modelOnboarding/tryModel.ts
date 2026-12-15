@@ -8,6 +8,7 @@ import type { ModelAvailability } from "../../shared/modelAvailability";
 import type { ProjectAgentApprovalPolicy } from "../../shared/agentCapabilities/capabilityApprovalPolicy";
 import { spendDecisionByPolicy } from "../../shared/agentCapabilities/directGenerationBrakes";
 import { quoteSpendLine } from "../../spendQuote";
+import { sumPricesByUnit } from "../../shared/contracts/vendorPriceTotals";
 import path from "node:path";
 import { getSettingsRoot } from "../../settings/settingsRoot";
 import { createSubmissionIntent, type SubmissionIntentReceipt } from "../../productionRun/submissionIntent";
@@ -264,25 +265,25 @@ export async function tryModel(
   const policyAnswers = !(owned.explicitNew && owned.receipt.newAttemptRequiresUserConfirmation)
     && owned.receipt.request?.spendDecidedBy === "policy:full_auto";
   const nodeId = `${owned.receipt.intentId}:${owned.receipt.attemptId}`;
-  const quoted = quoteSpendLine({ vendorKey, modelKey, parameters: params });
+  // 报价和真发是同一份请求（价目主人按它算），只差令牌号——令牌号不进请求体。
+  const trialRequest = { kind: taskKind, prompt: text(args.prompt) || NEUTRAL_PROMPT, extras: { ...params, modelKey, modelAlias: modelKey, nodeId } };
+  const quoted = quoteSpendLine({ vendorKey, modelKey, request: trialRequest });
   // A new-order request always shows the existing human confirmation, including in full-auto.
   // Both this permission and the Agent receipt derive from the same persisted claim.
   const authorize = async (): Promise<string> => {
     if (!owned.receipt.request?.priorOutcomeUnknown) {
       return mintSpendGrant({ nodeIds: [nodeId], maxAttemptsPerNode: 1, ttlMs: 30 * 60 * 1000,
-        ...(policyAnswers ? { quote: { lines: [quoted], amount: quoted.amount } } : {}) });
+        ...(policyAnswers ? { quote: { lines: [quoted], totals: sumPricesByUnit([quoted]) } } : {}) });
     }
     // 上一笔结果不确定：同一张确认卡，但要明说可能多扣一次。问人的结果和预算都由这一条唯一的链铸出，不再经过第二张卡。
     const grant = await confirmSpendAndMintGrant({ nodeId, intent: UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT, vendor: vendorKey, modelKey,
-      lines: [{ vendorKey, modelKey, parameters: params }], maxAttemptsPerNode: 1 });
+      lines: [{ vendorKey, modelKey, request: trialRequest }], maxAttemptsPerNode: 1 });
     if (!grant) throw new SpendNotAuthorizedError("The new order was not confirmed; nothing was submitted");
     return grant;
   };
   const submitted = await raceBudget(intent.submit(owned, async () => {
     const grantId = await authorize();
-    const result = await deps.runTask({ vendor: vendorKey, request: { kind: taskKind,
-      prompt: text(args.prompt) || NEUTRAL_PROMPT,
-      extras: { ...params, modelKey, modelAlias: modelKey, nodeId, grantId } } });
+    const result = await deps.runTask({ vendor: vendorKey, request: { ...trialRequest, extras: { ...trialRequest.extras, grantId } } });
     return JSON.parse(redactAdapterSecrets(JSON.stringify(result), Number.MAX_SAFE_INTEGER)) as typeof result;
   }).then(() => intent.current(owned.job.jobId)), Math.max(0, budgetMs - (Date.now() - startedAt)));
   if (submitted.kind === "budget") {
