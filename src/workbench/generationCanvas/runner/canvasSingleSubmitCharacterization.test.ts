@@ -8,7 +8,7 @@ import i18n from '../../../i18n'
 // 节点状态、结果落地、任务队列、取消的样子一条没改；改的只有边上的调用形状（不再铸令牌，交的时候带这一次运行记录号）。
 // 「写出去之后断了」那一条按 2026-10-05 拍板（F3）翻成「结果没法确认、确认可能再扣费后可以再发」；「当场拒绝」本来就是失败可再点。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { canvasOpenRuns } from '../../api/taskApi'
+import { canvasOpenRuns, canvasResendDecide } from '../../api/taskApi'
 import { confirmAndRunNode, regenerateNodeInPlace } from './generationRunController'
 import { recoverNodeResult } from './recoverTaskActions'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
@@ -45,7 +45,7 @@ vi.mock('../../library/localProjectStore', () => ({
 }))
 vi.mock('../../api/taskApi', async (original) => ({
   ...await original<typeof import('../../api/taskApi')>(),
-  canvasResendDecide: (input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: vi.fn(async () => []),
+  canvasResendDecide: vi.fn((input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input))), canvasOpenRuns: vi.fn(async () => []),
   mintSpendGrant: calls.mint,
   submitCanvasShotRun: (input: SubmitInput) => {
     calls.submitScopeSnapshots.push(input.scopeSnapshot)
@@ -320,5 +320,72 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     expect(calls.mint).not.toHaveBeenCalled()
     expect(calls.runTask).not.toHaveBeenCalled()
     expect(nodeOf(id).status ?? 'idle').toBe('idle')
+  })
+})
+
+describe('single-click preparation owns only its queued display', () => {
+  it('queues synchronously before the resend reply and hands the same ID to the paid run', async () => {
+    const id = addImageNode()
+    let send!: () => void
+    vi.mocked(canvasResendDecide).mockImplementationOnce(() => new Promise(resolve => { send = () => resolve({ action: 'send' }) }))
+    calls.runTask.mockImplementation(async (_vendor: string, request: TaskRequestDto) => succeeded(request))
+    const work = confirmAndRunNode(id, { initiator: 'user' })
+    const pending = nodeOf(id)
+    expect(pending).toMatchObject({ status: 'queued', progress: { phase: 'queued', runId: expect.any(String) } })
+    expect(pending.runs ?? []).toHaveLength(0)
+    expect(calls.runTask).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(send).toBeTypeOf('function'))
+    send()
+    await expect(work).resolves.toBe('started')
+    expect(submitted(0).extras?.runRecordId).toBe(pending.progress?.runId)
+    expect(nodeOf(id).runs?.map(run => run.id)).toEqual([pending.progress?.runId])
+    expect(nodeOf(id).status).toBe('success')
+  })
+
+  it.each(['busy', 'variant', 'deferred', 'final'] as const)('leaves the original node alone during preparation (%s)', async mode => {
+    const id = addImageNode()
+    if (mode === 'busy') useGenerationCanvasStore.getState().updateNode(id, { status: 'running' })
+    const original = nodeOf(id)
+    const work = confirmAndRunNode(id, {
+      initiator: 'user',
+      rerun: mode === 'variant',
+      deferredMaterialization: mode === 'deferred' ? { draftNode: original, materialize: async () => id } : undefined,
+      sampleFinal: mode === 'final' ? { draftTaskId: 'sample', resolution: '1080p' } : undefined,
+      prepareDependencies: () => true,
+    })
+    expect(nodeOf(id)).toBe(original)
+    await expect(work).resolves.toBe('nothing-to-run')
+    expect(nodeOf(id)).toBe(original)
+    expect(calls.runTask).not.toHaveBeenCalled()
+  })
+
+  it.each(['refuse', 'throw', 'prepare', 'resend', 'spend', 'guard', 'unavailable'] as const)('clears the attempt before exit or modal (%s)', async exit => {
+    const id = addImageNode()
+    const clear = () => {
+      expect(nodeOf(id).progress).toBeUndefined()
+      expect(nodeOf(id).status).not.toBe('queued')
+      expect(nodeOf(id).runs ?? []).toHaveLength(0)
+    }
+    calls.confirm.mockImplementationOnce(async () => { clear(); return false })
+    vi.mocked(canvasResendDecide).mockImplementationOnce(async () => {
+      if (exit === 'throw') throw new Error('lost IPC')
+      if (exit === 'refuse') return { action: 'refuse', code: 'node_generation_in_flight' }
+      if (exit === 'resend') return { action: 'ask', resultUnknown: false, decisionId: 'd', release: [], open: [] }
+      return { action: 'send' }
+    })
+    const work = confirmAndRunNode(id, {
+      initiator: exit === 'spend' ? 'agent' : 'user',
+      prepareDependencies: () => exit === 'prepare',
+      assertCurrent: async () => {
+        if (exit === 'guard') throw new Error('stale')
+        if (exit === 'unavailable') await session.open('project-a') // Same binding, new epoch.
+      },
+      assertAuthorCurrent: async () => {},
+    })
+    if (exit === 'refuse' || exit === 'throw' || exit === 'guard') await expect(work).rejects.toThrow()
+    else if (exit === 'unavailable') await expect(work).resolves.toBe('unavailable')
+    else await expect(work).resolves.toBe(exit === 'prepare' ? 'nothing-to-run' : 'declined')
+    clear()
+    expect(calls.runTask).not.toHaveBeenCalled()
   })
 })
