@@ -14,7 +14,6 @@ import { execGhReadSync, execGhWriteSync } from '../lib/transientRetry.mjs'
 export const NOT_ACQUIRED_MARKER = 'not acquired by Runner of type hosted'
 /** 第 1 次、第 2 次可以重排（得到第 2、第 3 次），第 3 次还排不上就红着等人。 */
 export const MAX_REQUEUE_ATTEMPT = 2
-const REAL_RED = new Set(['failure', 'timed_out'])
 
 const stepRan = (step) => step.status === 'in_progress' || (step.conclusion != null && step.conclusion !== 'skipped')
 const annotationsOf = (annotationsByJob, job) => annotationsByJob?.[job.id] ?? []
@@ -27,21 +26,26 @@ const isNotAcquired = (job, annotationsByJob) => (
 /**
  * @returns {{ requeue: boolean, reason: string, jobs: string[] }}
  * 只有四条同时成立才重排：
- *  1. 有 job 被取消、没跑过任何 step、注解是「排不上托管机」，且本 run 里每个被取消的 job 都是这种；
- *  2. 没有任何 job 是 failure / timed_out；
- *  3. run 的 head_sha 还是当前头（旧提交的重跑会顶掉新提交的 run）；
+ *  1. 有 job 被取消、没跑过任何 step、注解是「排不上托管机」；
+ *  2. 汇总 job（名字等于 workflow 名 run.name，quality-gate.yml 里 `if: always()` 的那个）之外，
+ *     其余每个非 success、非 skipped 的 job 都必须是上面那种「排不上」——有 failure / timed_out / 别的取消就不重排。
+ *     汇总 job 自己的 failure 是下游：「Require every validation surface」见到被取消的 Design Lab 就跟着红，
+ *     真实 run 49587931895 里 visual 被取消、汇总 job 同时 failure，所以它的红由第 2 条的「其余」来归因，不能一刀切算真红；
+ *  3. run 的 head_sha 仍是当前头（旧提交的重跑会顶掉新提交的 run）；
  *  4. run_attempt ≤ 2。
  */
 export function decideRequeue({ run, jobs, annotationsByJob, currentHeadSha }) {
   const no = (reason) => ({ requeue: false, reason, jobs: [] })
-  const red = jobs.filter((j) => REAL_RED.has(j.conclusion))
-  if (red.length) return no(`有真红：${red.map((j) => `${j.name}（${j.conclusion}）`).join('、')}，交给人看`)
-  const cancelled = jobs.filter((j) => j.conclusion === 'cancelled')
-  if (!cancelled.length) return no('没有被取消的 job')
-  const other = cancelled.filter((j) => !isNotAcquired(j, annotationsByJob))
-  if (other.length) {
-    return no(`被取消的 job 不是「排不上托管机」：${other.map((j) => j.name).join('、')}（跑过 step、被新推送顶掉或别的原因）`)
+  const summary = jobs.filter((j) => j.name === run.name)
+  const rest = jobs.filter((j) => j.name !== run.name)
+  const unexplained = rest.filter((j) => j.conclusion !== 'success' && j.conclusion !== 'skipped' && !isNotAcquired(j, annotationsByJob))
+  if (unexplained.length) {
+    return no(`有不是「排不上托管机」的非绿 job：${unexplained.map((j) => `${j.name}（${j.conclusion}）`).join('、')}，交给人看`)
   }
+  const stuck = rest.filter((j) => isNotAcquired(j, annotationsByJob))
+  if (!stuck.length) return no('没有「排不上托管机」的 job')
+  const badSummary = summary.filter((j) => j.conclusion === 'timed_out')
+  if (badSummary.length) return no(`汇总 job 超时（${badSummary.map((j) => j.name).join('、')}）`)
   if (!currentHeadSha || run.head_sha !== currentHeadSha) {
     return no(`run 的 head ${String(run.head_sha).slice(0, 8)} 已不是当前头 ${String(currentHeadSha ?? '未知').slice(0, 8)}，重跑会顶掉新提交的 run`)
   }
@@ -51,7 +55,7 @@ export function decideRequeue({ run, jobs, annotationsByJob, currentHeadSha }) {
   return {
     requeue: true,
     reason: `排不上托管机（注解含「${NOT_ACQUIRED_MARKER}」），第 ${run.run_attempt} 次重排到第 ${run.run_attempt + 1} 次`,
-    jobs: cancelled.map((j) => j.name),
+    jobs: stuck.map((j) => j.name),
   }
 }
 
