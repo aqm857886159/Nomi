@@ -631,8 +631,12 @@ async function documentTyping(page, ctx, size) {
     document.removeEventListener('keydown', rec.onKey, true)
     return rec.keys
   })
-  if (keys.length !== TYPING_TEXT.length || await tail.textContent() !== previousTail + TYPING_TEXT) {
-    throw new Error(`文末输入未完整采样：量到 ${keys.length} / ${TYPING_TEXT.length} 键`)
+  const typedTail = await tail.textContent()
+  if (keys.length !== TYPING_TEXT.length || typedTail !== previousTail + TYPING_TEXT) {
+    // 把「键到了没有」带进报错：文字进了编辑器 = 采样口径问题；文字没进 = 焦点 / 输入问题。
+    const landed = typedTail.length - previousTail.length
+    const focused = await page.evaluate(() => document.activeElement?.closest?.('.ProseMirror') ? 'editor' : (document.activeElement?.tagName ?? 'none'))
+    throw new Error(`文末输入未完整采样：量到 ${keys.length} / ${TYPING_TEXT.length} 键；文末多了 ${landed} 个字符；焦点在 ${focused}`)
   }
   // 计时窗外撤销本轮输入，让预热和每个计数样本都从同一份文稿开始。
   await page.keyboard.press('ControlOrMeta+z')
