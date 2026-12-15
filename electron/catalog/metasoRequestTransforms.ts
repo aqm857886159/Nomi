@@ -60,7 +60,7 @@ function buildContent(body: JsonRecord, regeneration = false) {
   if (first > 1 || last > first) throw new Error(desktopT("h3.frames"));
   if (first && (videos || audios)) throw new Error(desktopT("h3.frameMedia"));
   if (audios && !images && !videos) throw new Error(desktopT("h3.audio"));
-  if (images > 9 || videos > 3 || audios > 3 || images + videos + audios > 12) {
+  if (images > 9 || videos > 3 || audios > 3) {
     throw new Error(desktopT("h3.count"));
   }
   return content;
@@ -83,7 +83,7 @@ function generation(body: JsonRecord, refine: boolean) {
   const duration = z.number().int().min(4).max(body.resolution === "2K" ? 15 : 30).parse(body.duration);
   const common = { model: "MiniMax-H3", content, duration, ratio };
   if (!refine) return { ...common, ...videoParams.parse(body) };
-  if (body.resolution !== undefined || body.fast_mode !== undefined && body.fast_mode !== false) {
+  if (body.resolution !== undefined || body.fast_mode !== undefined) {
     throw new Error(desktopT("h3.refine"));
   }
   return common;
@@ -93,7 +93,7 @@ function regeneration(body: JsonRecord) {
   const common = z.object({
     resolution: z.literal("2K").default("2K"), aigc_watermark: videoParams.shape.aigc_watermark,
   }).parse(body);
-  if (body.fast_mode !== undefined && body.fast_mode !== false) throw new Error(desktopT("h3.fast"));
+  if (body.fast_mode !== undefined) throw new Error(desktopT("h3.fast"));
   const byTask = body.source_task_id !== undefined;
   if (byTask === (body.content !== undefined || hasMedia(body))) throw new Error(desktopT("h3.source"));
   const source = byTask ? { source_task_id: text.parse(body.source_task_id) } : { content: buildContent(body, true) };

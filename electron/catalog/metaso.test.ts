@@ -71,20 +71,20 @@ it("counts frames, mixed references and supplied durations without mutating inpu
     { type: "image_url", image_url: { url: frames.last_frame_url }, role: "last_frame" },
     ...refs(7).map(url => ({ type: "image_url", image_url: { url }, role: "reference_image" })),
   ] });
-  const multimodal = { ...sample, reference_image_urls: refs(6), reference_video_urls: refs(3), reference_audio_urls: refs(3),
+  const multimodal = { ...sample, reference_image_urls: refs(9), reference_video_urls: refs(3), reference_audio_urls: refs(3),
     reference_video_durations: [5, 5, 5], reference_audio_durations: [7, 6, 2] };
-  expect(transform(video, multimodal)).toHaveProperty("content.length", 13);
+  expect(transform(video, multimodal)).toHaveProperty("content.length", 16);
   for (const bad of [{ ...mixed, reference_image_urls: refs(8) }, { ...frames, reference_audio_urls: refs(1) },
     { ...frames, reference_video_urls: refs(1) }, { last_frame_url: "mm_file://last" }, { reference_image_urls: refs(10) },
-    { reference_audio_urls: refs(1) }, { reference_video_urls: refs(4) }, { ...multimodal, reference_image_urls: refs(7) },
+    { reference_audio_urls: refs(1) }, { reference_video_urls: refs(4) },
     { reference_image_urls: refs(1), reference_audio_urls: refs(4) }, { ...multimodal, reference_video_durations: [9, 5, 2] },
     { ...multimodal, reference_audio_durations: [6, 5, 5] }]) rejects(video, { ...sample, ...bad });
 });
 
 it("isolates prompt enhancement and validates prebuilt text and media", () => {
   const input = { content: [promptPart], duration: 30, ratio: "16:9" };
-  expect(transform(refine, { ...input, fast_mode: false })).toEqual({ model: "MiniMax-H3", ...input });
-  for (const extra of [{ resolution: "2K" }, { duration: 31 }, { duration: 3 }, { ratio: "adaptive" }, { fast_mode: true }]) {
+  expect(transform(refine, input)).toEqual({ model: "MiniMax-H3", ...input });
+  for (const extra of [{ resolution: "2K" }, { duration: 31 }, { duration: 3 }, { ratio: "adaptive" }, { fast_mode: false }, { fast_mode: true }]) {
     rejects(refine, { ...input, ...extra });
   }
 });
@@ -93,9 +93,9 @@ it("requires exactly one source and validates 768P metadata before regeneration"
   const task = { source_task_id: "a" };
   const file = { content: [promptPart, base] };
   const metadata = { hasAudio: true, width: 768, height: 1344, fps: 24, frameCount: 362, durationSeconds: 15 };
-  expect(transform(regenerate, { ...file, source_video_metadata: metadata, fast_mode: false }))
+  expect(transform(regenerate, { ...file, source_video_metadata: metadata }))
     .toEqual({ model: "MiniMax-H3", resolution: "2K", ...file, aigc_watermark: false });
-  for (const bad of [{}, { ...task, ...file }, { ...task, base_video_url: "a" }, { ...task, fast_mode: true },
+  for (const bad of [{}, { ...task, ...file }, { ...task, base_video_url: "a" }, { ...task, fast_mode: false }, { ...task, fast_mode: true },
     { ...task, aigc_watermark: 1 }, { ...task, resolution: "768P" }, { source_task_id: " " },
     ...[[promptPart], [base], [base, promptPart], [promptPart, base, base]].map(content => ({ content }))]) rejects(regenerate, bad);
   for (const invalid of [{ hasAudio: false }, { fps: 25 }, { width: 767 }, { height: 1333 }, { width: 1024 },

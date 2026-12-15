@@ -39,7 +39,7 @@ export const MINIMAX_H3_METASO_ARCHETYPE: ModelArchetype = {
     { id: "t2v", intent: "text", vendorTerm: "文生视频", hint: "纯文字生成视频", promptRequired: true, slots: [], params: controls(false) },
     { ...media, id: "first", intent: "single", vendorTerm: "首帧", hint: "首帧图驱动", slots: [first] },
     { ...media, id: "firstlast", intent: "firstlast", vendorTerm: "首尾帧", hint: "指定首帧和尾帧", slots: [first, { ...last, min: 1 }] },
-    { ...media, id: "ref", intent: "character", vendorTerm: "多模态参考", hint: "参考图或视频，可加音频", slots: references, maxTotalReferences: 12 },
+    { ...media, id: "ref", intent: "character", vendorTerm: "多模态参考", hint: "参考图或视频，可加音频", slots: references },
     { ...media, id: "firstlast_ref", intent: "firstlast", vendorTerm: "首尾帧和参考图", hint: "首帧和参考图，可加尾帧，共最多 9 张",
       slots: [first, last, { ...images, min: 1, max: 8 }], maxTotalReferences: 9 },
   ],
