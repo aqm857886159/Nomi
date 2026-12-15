@@ -153,9 +153,14 @@ export function spendButtonCount(label, locale, dictionaries = loadDictionaries(
 
 /** 把一条带 `{{占位}}` 的文案变成正则源码：字面部分原样转义，占位变成同名捕获组（anchored = 必须从头开始）。 */
 export function uiTextPattern(template, { anchored = false } = {}) {
+  const seen = new Set()
   const body = String(template).split(/(\{\{\s*[A-Za-z0-9_]+\s*\}\})/).map((part) => {
     const placeholder = /^\{\{\s*([A-Za-z0-9_]+)\s*\}\}$/.exec(part)
-    return placeholder ? `(?<${placeholder[1]}>.+?)` : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    if (!placeholder) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const name = placeholder[1]
+    if (seen.has(name)) return `\\k<${name}>`
+    seen.add(name)
+    return `(?<${name}>.+?)`
   }).join('')
   return `${anchored ? '^' : ''}${body}`
 }

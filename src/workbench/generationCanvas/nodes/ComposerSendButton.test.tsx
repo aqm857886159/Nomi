@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+import i18next from 'i18next'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
+import { resolveSendCostLowBalance } from '../spend/sendCostLowBalance'
 import { ComposerSendButton } from './ComposerSendButton'
 import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerYieldPick, modeHasIcon, type ComposerYieldStep } from './composerBarYield'
 
@@ -225,6 +228,27 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     // 忙着时不替换成去充值；带字钮（分镜行）不接 lowBalance。
     expect(render(<ComposerSendButton {...round} busy cost={priced} lowBalance={lowBalance} />)).toBe(render(<ComposerSendButton {...round} busy />))
     expect(render(<ComposerSendButton {...props} lowBalance={lowBalance} />)).toBe(render(<ComposerSendButton {...props} />))
+  })
+
+  it.each(['zh-CN', 'en'] as const)('%s：非 APIMart 供应商余额不足按钮 aria-label 显示该供应商名且不含 APIMart', async (locale) => {
+    const inst = i18next.createInstance()
+    await inst.init({
+      lng: locale,
+      resources: {
+        [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } },
+      },
+    })
+    const resolved = resolveSendCostLowBalance(
+      { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-15', unit: 'credits', credits: 10, vendorName: 'Acme Cloud', source: 'test' },
+      { remainCredits: 2.4, remainUsd: null, unlimited: false, topUpUrl: 'https://acme-cloud.example/topup', fetchedAt: 1_763_800_000_000 },
+      inst.t.bind(inst),
+      locale,
+    )!
+    expect(resolved).not.toBeNull()
+    const html = render(<ComposerSendButton {...round} cost={priced} lowBalance={{ ...resolved, onTopUp: () => undefined }} />)
+    expect(html).toContain('Acme Cloud')
+    expect(html).not.toContain('APIMart')
+    expect(html).toContain(locale === 'zh-CN' ? 'aria-label="去 Acme Cloud 充值（还差 7.6 积分）"' : 'aria-label="Top up on Acme Cloud (short 7.6 credits)"')
   })
 })
 

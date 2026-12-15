@@ -33,7 +33,7 @@ vi.mock('../../../desktop/bridge', () => ({
 
 import { PRICE_DEBOUNCE_MS, PRICE_HOLD_MS, useNodePricePreview } from './useNodePricePreview'
 
-const price = (credits: number): VendorPricePreview => ({ credits, usd: credits / 10, source: 'fake' })
+const price = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', credits, usd: credits / 10, creditsConversionAsOf: '2026-11-23', source: 'fake' })
 const node = (duration: number, vendor = 'apimart') => ({ id: 'n', kind: 'video', prompt: 'p', meta: { duration, vendor } }) as unknown as GenerationCanvasNode
 const graph = { nodes: [], edges: [] }
 
@@ -41,7 +41,7 @@ function mount() {
   const frames: Array<number | null> = []
   function Probe({ target }: { target: GenerationCanvasNode }) {
     const { quote } = useNodePricePreview(target, graph)
-    frames.push(quote ? quote.credits : null)
+    frames.push(quote && quote.kind !== 'unknown' ? (quote.credits ?? null) : null)
     return null
   }
   const renderer = createReactTestRenderer()
@@ -125,11 +125,12 @@ describe('useNodePricePreview 时序', () => {
     view.close()
   })
 
-  it('不走公开价的那家：不问价', async () => {
+  it('由后端快照决定是否走公开价：任意供应商都经 IPC 问价，后端回 null 则保持无价', async () => {
     const view = mount()
     await view.show(node(5, 'kie'))
-    await view.advance(PRICE_HOLD_MS)
-    expect(harness.reads).toEqual([])
+    await view.advance(PRICE_DEBOUNCE_MS)
+    expect(harness.reads.map(read => read.duration)).toEqual([5])
+    await view.answer(5, null)
     expect(view.frames.every(frame => frame === null)).toBe(true)
     view.close()
   })

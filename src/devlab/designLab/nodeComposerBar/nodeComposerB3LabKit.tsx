@@ -273,7 +273,7 @@ function useLabLocale(locale: B3Scenario['locale']): boolean {
   const { i18n } = useTranslation()
   // 证据脚本用 ?lang=en 把同一格再截一遍英文（格子本身只登记中文一份）。
   const override = new URL(window.location.href).searchParams.get('lang')
-  const want = override === 'en' ? 'en' : locale ?? 'zh-CN'
+  const want = override === 'zh-CN' || override === 'en' ? override : locale ?? 'zh-CN'
   const [applied, setApplied] = React.useState(i18n.language === want)
   // 只在格子立起来时定一次语言：之后走查在页面里切语言（底栏「切语言要重量」那条特征测试）不被拉回去。
   const settled = React.useRef(false)

@@ -46,9 +46,9 @@ function layerSplitOf(d: Record<string, unknown>): SnapshotUnitRow["layerSplit"]
   const max = Number(d.layer_decomposition_max_images);
   const prices = d.layer_decomposition_paid_prices;
   if (!Number.isSafeInteger(max) || max < 1 || !isJsonRecord(prices)) return undefined;
-  const usdByTier: Record<string, number> = {};
-  for (const [tier, value] of Object.entries(prices)) { if (!positive(value)) return undefined; usdByTier[tier] = value; }
-  return Object.keys(usdByTier).length ? { maxImages: max, usdByTier, inputFirstFree: d.input_image_first_free === true } : undefined;
+  const rateByTier: Record<string, number> = {};
+  for (const [tier, value] of Object.entries(prices)) { if (!positive(value)) return undefined; rateByTier[tier] = value; }
+  return Object.keys(rateByTier).length ? { maxImages: max, rateByTier, inputFirstFree: d.input_image_first_free === true } : undefined;
 }
 
 /** `detail` 是单模型响应，`imageList` 是总表响应。不认的形状返回 null（不出行）。 */
@@ -62,28 +62,28 @@ export function normalizeApimartModel(modelId: string, detail: unknown, imageLis
   if (d.billing_tiers && !verified) return { billing: "tiered", category };
   if (category === "image" && d.precharge_billing_type === "size_quality_token_formula" && d.billing_type === "tiered_token"
       && isJsonRecord(d.pricing) && d.pricing.unit === "usd_per_million_tokens" && isJsonRecord(d.size_quality_paid_prices)) {
-    const usdBySizeQuality: Record<string, Record<string, number>> = {};
+    const rateBySizeQuality: Record<string, Record<string, number>> = {};
     for (const [key, byQuality] of Object.entries(d.size_quality_paid_prices)) {
       if (!isJsonRecord(byQuality)) continue;
       const row = Object.fromEntries(Object.entries(byQuality).filter(([, value]) => positive(value))) as Record<string, number>;
-      if (Object.keys(row).length) usdBySizeQuality[key] = row;
+      if (Object.keys(row).length) rateBySizeQuality[key] = row;
     }
-    return Object.keys(usdBySizeQuality).length ? { billing: "size-quality", category, usdBySizeQuality } : { billing: "token", category };
+    return Object.keys(rateBySizeQuality).length ? { billing: "size-quality", category, rateBySizeQuality } : { billing: "token", category };
   }
   if (d.precharge_billing_type || d.token_price || d.billing_type === "tiered_token") return { billing: "token", category };
   if (category === "video" && d.billing_type !== "per_second") return null;
   if (category === "image" && !listedPerImage(imageList, modelId)) return null;
   const rates = rateTable(d);
   if (!rates) return null;
-  const inputImageUsd = typeof d.input_image_paid_price === "number" && Number.isFinite(d.input_image_paid_price) && d.input_image_paid_price >= 0
+  const inputImageRate = typeof d.input_image_paid_price === "number" && Number.isFinite(d.input_image_paid_price) && d.input_image_paid_price >= 0
     ? d.input_image_paid_price : undefined;
   const layerSplit = category === "image" ? layerSplitOf(d) : undefined;
   return {
-    billing: "per-unit", category: category as SnapshotCategory, usdPerUnit: rates.table,
+    billing: "per-unit", category: category as SnapshotCategory, unitRates: rates.table,
     hasInputTier: rates.hasInputTier,
     imageRefKeepsTier: verified?.imageRefKeepsTier ?? false,
     tokenSettledTiers: verified?.tokenSettledTiers.filter((tier) => tier in rates.table) ?? [],
-    ...(inputImageUsd !== undefined ? { inputImageUsd } : {}),
+    ...(inputImageRate !== undefined ? { inputImageRate } : {}),
     ...(layerSplit ? { layerSplit } : {}),
   };
 }

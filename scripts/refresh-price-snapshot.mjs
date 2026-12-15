@@ -2,7 +2,7 @@
 // 刷新入仓价目快照（electron/catalog/priceSnapshot.json）。每次发版前跑一次（scripts/check-price-snapshot-age.mjs 在发版时守 30 天）。
 // 只做免费、不带密钥的 GET：读法复用 electron/catalog/apimartVendor.ts 的 publicPricing.listPath / modelPath，不另写抓取逻辑；
 // 响应经 electron/catalog/priceSnapshotNormalize.ts 归一成我们自己的行再入仓，不存供应商原始响应。
-// 加一家（秘塔、Seed Audio……）= 在 ADAPTERS 里加一项（vendorKey → 价目地址 + 归一函数），不加第二套脚本。
+// 加一家 = 在 ADAPTERS 里加一项（vendorKey → 价目地址 + 归一函数），不加第二套脚本。
 // 用法：node --import=tsx scripts/refresh-price-snapshot.mjs [--date YYYY-MM-DD]
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -40,7 +40,20 @@ async function apimart() {
     if (row) models[id] = row
     await new Promise((resolve) => setTimeout(resolve, 1100))
   }
-  return { asOf, source: { list: new URL(listPath, origin).href, model: `${new URL(modelPath, origin).href}?model=<id>` }, models }
+  return {
+    asOf,
+    unit: 'usd',
+    creditsPerUsd: { rate: 10, asOf: '2026-11-23' },
+    requestShape: {
+      allowedTransforms: ['apimart-canonical-model-id'],
+      endpoints: {
+        image: ['/v1/images/generations'],
+        video: ['/v1/videos/generations'],
+      },
+    },
+    source: { list: new URL(listPath, origin).href, model: `${new URL(modelPath, origin).href}?model=<id>` },
+    models,
+  }
 }
 
 const ADAPTERS = { apimart }
@@ -48,7 +61,18 @@ const vendors = {}
 for (const [vendorKey, read] of Object.entries(ADAPTERS)) vendors[vendorKey] = await read()
 const file = parsePriceSnapshot({ schema: 1, vendors })
 // 一个模型一行，diff 好读。
-const body = Object.entries(file.vendors).map(([key, v]) => `    ${JSON.stringify(key)}: {\n      "asOf": ${JSON.stringify(v.asOf)},\n      "source": ${JSON.stringify(v.source)},\n      "models": {\n${
-  Object.entries(v.models).map(([id, row]) => `        ${JSON.stringify(id)}: ${JSON.stringify(row)}`).join(',\n')}\n      }\n    }`).join(',\n')
+const body = Object.entries(file.vendors).map(([key, v]) => {
+  const fields = [
+    `"asOf": ${JSON.stringify(v.asOf)}`,
+    `"unit": ${JSON.stringify(v.unit)}`,
+    ...(v.creditsPerUsd ? [`"creditsPerUsd": ${JSON.stringify(v.creditsPerUsd)}`] : []),
+    ...(v.usdPerCredit ? [`"usdPerCredit": ${JSON.stringify(v.usdPerCredit)}`] : []),
+    ...(v.officialOrigins ? [`"officialOrigins": ${JSON.stringify(v.officialOrigins)}`] : []),
+    ...(v.requestShape ? [`"requestShape": ${JSON.stringify(v.requestShape)}`] : []),
+    `"source": ${JSON.stringify(v.source)}`,
+    `"models": {\n${Object.entries(v.models).map(([id, row]) => `        ${JSON.stringify(id)}: ${JSON.stringify(row)}`).join(',\n')}\n      }`,
+  ]
+  return `    ${JSON.stringify(key)}: {\n      ${fields.join(',\n      ')}\n    }`
+}).join(',\n')
 writeFileSync(out, `{\n  "schema": 1,\n  "vendors": {\n${body}\n  }\n}\n`)
 console.log(`写入 ${Object.entries(file.vendors).map(([key, v]) => `${key} ${Object.keys(v.models).length} 个模型`).join('，')}，日期 ${asOf}`)

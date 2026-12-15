@@ -16,7 +16,7 @@ const tooltipTakesOnlyText: Props<typeof TooltipContent>['children'] extends str
 
 const estimate = (lang: 'zh' | 'en'): string => {
   const copy: string = (lang === 'zh' ? zhGenerationCommon : enGenerationCommon).composer.sendCost.estimate
-  return copy.replace('{{value}}', '1.95').replace('{{usd}}', '$0.195')
+  return copy.replace('{{value}}', '1.95').replace('{{usd}}', '$0.195').replace(/\{\{vendor\}\}/g, 'APIMart')
 }
 
 describe('tooltipLines 按句分行', () => {

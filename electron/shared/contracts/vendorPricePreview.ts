@@ -1,10 +1,14 @@
 import type { TaskRequest } from '../../taskTypes'
 
+export type PriceAmountUnit = "usd" | "credits";
+export type DurationMultiplierNotice = { afterSeconds: number; multiplier: number };
+
 export type VendorPriceRequest = { vendorKey: string; request: TaskRequest };
 /** Preview of a public rate, never a consumable approval or a record of actual billing. */
 export type VendorPriceQuery = {
   vendorKey: string; modelId: string; kind: "image" | "video"; resolution?: string; size?: string; quality?: string;
   durationSec?: number; count: number; referenceCount: number; hasAudio?: boolean; hasVideoInput?: boolean;
+  flags?: Readonly<Record<string, boolean>>;
   /**
    * 图层分离（一张输入图 → 底图 + 透明图层）：`maxImages` 是请求里的层数上限（含底图），`size` 是清晰度档。
    * 供应商按「上限 × 档位单价 + 输入图费」预扣、按实际层数结算，所以这里给的是预扣口径的约数，不是实际扣费。
@@ -32,12 +36,23 @@ export type PriceUnknownReason = typeof PRICE_UNKNOWN_REASONS[number];
  */
 export const PRICE_QUOTE_KINDS = ["estimate", "output-estimate", "upper-bound", "lower-bound"] as const;
 export type PriceQuoteKind = typeof PRICE_QUOTE_KINDS[number];
+export type VendorPriceQuoteAmount =
+  | { unit: "usd"; usd: number; credits?: undefined; creditsConversionAsOf?: undefined; usdConversionAsOf?: undefined }
+  | { unit: "usd"; usd: number; credits: number; creditsConversionAsOf: PriceAsOf; usdConversionAsOf?: undefined }
+  | { unit: "credits"; credits: number; usd?: undefined; usdConversionAsOf?: undefined; creditsConversionAsOf?: undefined }
+  | { unit: "credits"; credits: number; usd: number; usdConversionAsOf: PriceAsOf; creditsConversionAsOf?: undefined };
+
 /**
  * 价从哪来：`snapshot` = 入仓价目快照（必带日期）；`catalog` = 用户自己在目录里给这个模型填的价（`model.pricing`，用户填的优先，
  * 没有「价目日期」可言——悬停说「按你填的价」）。两支都由主进程那一个报价函数出，渲染层只读。
  */
-export type VendorPriceQuote = { kind: PriceQuoteKind; usd: number; credits: number; source: string }
-  & ({ origin: "snapshot"; asOf: PriceAsOf } | { origin: "catalog"; asOf?: undefined });
-export type VendorPriceUnknown = { kind: "unknown"; reason: PriceUnknownReason; asOf: PriceAsOf };
+export type VendorPriceQuote = {
+  kind: PriceQuoteKind;
+  durationMultiplier?: DurationMultiplierNotice;
+  vendorName?: string;
+  source: string;
+} & VendorPriceQuoteAmount & ({ origin: "snapshot"; asOf: PriceAsOf } | { origin: "catalog"; asOf?: undefined });
+
+export type VendorPriceUnknown = { kind: "unknown"; reason: PriceUnknownReason; asOf: PriceAsOf; vendorName?: string };
 /** 价目主人唯一的出口：有价（四种口径都带日期）或估不出（必带原因）。 */
 export type VendorPricePreview = VendorPriceQuote | VendorPriceUnknown;

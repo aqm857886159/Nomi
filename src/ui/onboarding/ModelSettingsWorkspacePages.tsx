@@ -438,9 +438,9 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
   const spec = (p: ModelUnitPrice) => t(p.kind === 'video' ? 'settings.modelsHome.specVideo'
     : p.preview?.kind === 'output-estimate' ? 'settings.modelsHome.specImageQuality' : 'settings.modelsHome.specImage')
   // 和发送键同一个价目主人：有价印单价；估不出印同一份原因（短标签）。
-  const rate = (p: ModelUnitPrice) => p.preview && p.preview.kind !== 'unknown'
+  const rate = (p: ModelUnitPrice) => p.preview && p.preview.kind !== 'unknown' && typeof p.preview.credits === 'number' && Number.isFinite(p.preview.credits)
     ? t(p.kind === 'video' ? 'settings.modelsHome.videoUnit' : 'settings.modelsHome.imageUnit', { amount: formatCreditValue(p.preview.credits, i18n.language) })
-    : <><span className="text-micro text-nomi-ink-60">{t(p.preview ? UNKNOWN_SHORT_KEYS[p.preview.reason] : 'settings.modelsHome.unavailable')}</span> —</>
+    : <><span className="text-micro text-nomi-ink-60">{t(p.preview && p.preview.kind === 'unknown' ? UNKNOWN_SHORT_KEYS[p.preview.reason] : 'settings.modelsHome.unavailable')}</span> —</>
   const row = 'grid grid-cols-[minmax(0,1fr)_auto_4rem] items-center gap-2 border-b border-nomi-line-soft px-2 py-1.5 text-caption'
   return <div className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="usage">
     <ModelSettingsPageHeader title={t('settings.modelsHome.usageTitle')} subtitle={name} backLabel={t('common.back')} onBack={onBack} />
