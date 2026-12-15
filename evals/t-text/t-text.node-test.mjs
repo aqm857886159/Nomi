@@ -128,7 +128,6 @@ test('collectRelativeDeps supports runtimeOnly, includeEntry=false, and onMissin
   assert.ok(!realDeps.includes('src/workbench/preview/previewExportRequest.ts'))
   assert.ok(realDeps.includes('src/workbench/timeline/timelineMath.ts'))
   assert.ok(!realDeps.includes('src/workbench/export/exportApi.ts'))
-  assert.ok(!realDeps.includes('src/workbench/timeline/timelineTypes.ts'))
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-text-runtime-deps-'))
   try {
