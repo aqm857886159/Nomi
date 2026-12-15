@@ -279,15 +279,28 @@ export type SpendLabScene = Readonly<{
   unfold?: boolean
 }>
 
-/** 替手点一下「逐镜 · N 镜」：原生 `<details>` 没有受控的开关，实验室只把它打开，长相由组件自己画。 */
+/**
+ * 替手点一下「逐镜 · N 镜」：原生 `<details>` 没有受控的开关，实验室只把它打开，长相由组件自己画。
+ * 逐镜价是经桌面桥异步问来的（和生产同一个取数口），折叠口要等价回来才出现：逐帧等它出现再打开，
+ * 走就绪旗的持有登记，不靠墙钟；最多等约 10 秒（600 帧），等不到就照实截（走查会记「应展开」）。
+ */
 function LabOpenPerShot(): null {
   React.useEffect(() => {
     const release = holdDesignLabReady('spend-card:open-per-shot')
-    const frame = window.requestAnimationFrame(() => {
+    let frames = 0
+    let frame = 0
+    const tick = () => {
+      frames += 1
       const fold = document.querySelector('[data-v4-block="price-per-item"]')
-      if (fold instanceof HTMLDetailsElement) fold.open = true
-      window.requestAnimationFrame(release)
-    })
+      if (fold instanceof HTMLDetailsElement) {
+        fold.open = true
+        frame = window.requestAnimationFrame(release)
+        return
+      }
+      if (frames > 600) { release(); return }
+      frame = window.requestAnimationFrame(tick)
+    }
+    frame = window.requestAnimationFrame(tick)
     return () => { window.cancelAnimationFrame(frame); release() }
   }, [])
   return null

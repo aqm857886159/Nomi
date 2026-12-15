@@ -202,7 +202,7 @@
         "dark",
         "long-text"
       ],
-      "anchor": "未定",
+      "anchor": "[data-board=\"card.per-shot\"]",
       "status": "implemented",
       "assertions": ["board:SpendCardQ1/card.per-shot"],
       "note": "方案一（10-25）。"

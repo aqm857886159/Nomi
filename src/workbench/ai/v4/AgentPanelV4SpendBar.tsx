@@ -29,7 +29,7 @@ import { SendCostAmount } from '../../generationCanvas/spend/SendCostAmount'
  */
 function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }): JSX.Element {
   return (
-    <details className="group" data-v4-block="price-per-item">
+    <details className="group" data-v4-block="price-per-item" data-board="card.per-shot">
       <summary className="flex cursor-pointer list-none items-center gap-1 text-micro text-nomi-ink-40">
         <IconChevronRight size={12} className="group-open:rotate-90" aria-hidden="true" />
         {price.perItemLabel}
