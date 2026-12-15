@@ -148,6 +148,8 @@ function createPriceRequestsSelector(nodeIds: readonly string[]): (state: Pick<G
  * 一组节点各自的约价（Agent 卡逐镜、批量条读它）：每一镜问的都是发送键问的那一份请求、走同一条 IPC、同一个价目主人，
  * 所以同一份请求在卡上、批量条上、发送键上是同一个数。节点不在 / 不约价 → 那一项 `price: null`（计入估不出，不当 0）。
  * 还没全部回来 = undefined（不印半截合计）。
+ * 某一镜改了参数、新价还没回来：和发送键同一条暂留规则（`PRICE_HOLD_MS`）——同一组镜头上一次的整组价先留着，
+ * 新价回来直接换；过了还没回来才收成 undefined。否则卡上的逐镜明细会在每次改参数时先消失一下（展开的也被收起）。
  */
 export function useNodesPricePreview(nodeIds: readonly string[]): readonly PricedItem[] | undefined {
   const idsKey = nodeIds.join('\n')
@@ -155,13 +157,22 @@ export function useNodesPricePreview(nodeIds: readonly string[]): readonly Price
   const selector = React.useMemo(() => createPriceRequestsSelector(nodeIds), [idsKey])
   const key = useGenerationCanvasStore(selector)
   const [result, setResult] = React.useState<{ key: string; items: readonly PricedItem[] }>()
+  const [expiredFor, setExpiredFor] = React.useState<string | null>(null)
+  // 和 usePricePreview 同一个写法：上一次印着的整组、请求变了那一刻要暂留的整组，都在渲染里同步定（不等 effect，否则闪一帧）。
+  const shown = React.useRef<{ idsKey: string; items: readonly PricedItem[] } | null>(null)
+  const change = React.useRef<{ key: string | null; prior: readonly PricedItem[] | null }>({ key: null, prior: null })
+  if (change.current.key !== key) change.current = { key, prior: shown.current?.idsKey === idsKey ? shown.current.items : null }
+  const current = result && result.key === key ? result.items : undefined
+  const items = current ?? (expiredFor !== key ? change.current.prior ?? undefined : undefined)
+  shown.current = items ? { idsKey, items } : null
   React.useEffect(() => {
     let active = true
+    const hold = window.setTimeout(() => setExpiredFor(key), PRICE_HOLD_MS)
     const requests = JSON.parse(key) as (VendorPriceRequest | null)[]
     void Promise.all(requests.map((request) => readPricePreviewOnce(request))).then((prices) => {
       if (active) setResult({ key, items: requests.map((request, index) => ({ vendorKey: request?.vendorKey ?? '', price: prices[index] ?? null })) })
     })
-    return () => { active = false }
+    return () => { active = false; window.clearTimeout(hold) }
   }, [key])
-  return result && result.key === key ? result.items : undefined
+  return items
 }
