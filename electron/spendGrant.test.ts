@@ -1,3 +1,4 @@
+import { sumPricesByUnit } from './shared/contracts/vendorPriceTotals'
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   mintSpendGrant,
@@ -70,20 +71,39 @@ describe("spendGrant 付费守卫令牌", () => {
 
 
 describe('quote-bound paid submission', () => {
+  const credits = (amount: number) => ({ kind: 'estimate' as const, unit: 'credits' as const, credits: amount, origin: 'catalog' as const, source: 'catalog' })
+  const line = (amount: number) => ({ vendorKey: 'relay', modelKey: 'image', price: credits(amount) })
+  const quoteOf = (...lines: ReturnType<typeof line>[]) => ({ lines, totals: sumPricesByUnit(lines) })
   it('asks again when a batch exceeds its confirmed quote and never spends after rejection', async () => {
-    const { assertAndConsumeQuotedSpend } = await import('./spendGrant');
-    const grantId = mintSpendGrant({ nodeIds: ['a', 'b'], quote: { lines: [{ vendorKey: 'relay', modelKey: 'image', amount: 2 }], amount: 2 } });
-    const ask = vi.fn(async () => false);
-    await assertAndConsumeQuotedSpend(grantId, 'a', { vendorKey: 'relay', modelKey: 'image', amount: 2 }, ask);
-    expect(ask).not.toHaveBeenCalled();
-    await expect(assertAndConsumeQuotedSpend(grantId, 'b', { vendorKey: 'relay', modelKey: 'image', amount: 3 }, ask)).rejects.toThrow();
-    expect(ask).toHaveBeenCalledOnce();
-  });
+    const { assertAndConsumeQuotedSpend } = await import('./spendGrant')
+    const grantId = mintSpendGrant({ nodeIds: ['a', 'b'], quote: quoteOf(line(2)) })
+    const ask = vi.fn(async () => false)
+    await assertAndConsumeQuotedSpend(grantId, 'a', line(2), ask)
+    expect(ask).not.toHaveBeenCalled()
+    await expect(assertAndConsumeQuotedSpend(grantId, 'b', line(3), ask)).rejects.toThrow()
+    expect(ask).toHaveBeenCalledOnce()
+  })
   it('requires quote confirmation for a legacy count-only grant', async () => {
-    const { assertAndConsumeQuotedSpend } = await import('./spendGrant');
-    const grantId = mintSpendGrant({ nodeIds: ['a'] });
-    const ask = vi.fn(async () => true);
-    await assertAndConsumeQuotedSpend(grantId, 'a', { vendorKey: 'relay', modelKey: 'image', amount: 1 }, ask);
-    expect(ask).toHaveBeenCalledOnce();
-  });
-});
+    const { assertAndConsumeQuotedSpend } = await import('./spendGrant')
+    const grantId = mintSpendGrant({ nodeIds: ['a'] })
+    const ask = vi.fn(async () => true)
+    await assertAndConsumeQuotedSpend(grantId, 'a', line(1), ask)
+    expect(ask).toHaveBeenCalledOnce()
+  })
+  it('never covers one unit with an amount confirmed in another unit', async () => {
+    const { assertAndConsumeQuotedSpend } = await import('./spendGrant')
+    // 确认的是 5 点（relay 的点数）；这一次要花的是 0.5 美元——数小，但不是同一种钱，必须重新问。
+    const grantId = mintSpendGrant({ nodeIds: ['a'], quote: quoteOf(line(5)) })
+    const ask = vi.fn(async () => false)
+    const usd = { vendorKey: 'relay', modelKey: 'image', price: { kind: 'estimate' as const, unit: 'usd' as const, usd: 0.5, origin: 'snapshot' as const, asOf: '2026-12-01', source: 'snapshot' } }
+    await expect(assertAndConsumeQuotedSpend(grantId, 'a', usd, ask)).rejects.toThrow()
+    expect(ask).toHaveBeenCalledOnce()
+  })
+  it('keeps credits of two vendors in separate buckets', async () => {
+    const { assertAndConsumeQuotedSpend } = await import('./spendGrant')
+    const grantId = mintSpendGrant({ nodeIds: ['a'], quote: quoteOf(line(5)) })
+    const ask = vi.fn(async () => false)
+    await expect(assertAndConsumeQuotedSpend(grantId, 'a', { ...line(1), vendorKey: 'other' }, ask)).rejects.toThrow()
+    expect(ask).toHaveBeenCalledOnce()
+  })
+})

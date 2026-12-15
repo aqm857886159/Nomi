@@ -39,6 +39,7 @@ import { TOKEN_ADMISSION, stoppableAdmission, type TaskAdmission } from "../task
 import { findExecutableModel } from "../catalog/executableModel";
 import { getDesktopLocale, desktopT } from "../i18n";
 import { isSpendAuthorizationError } from "../spendGrant";
+import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
 import { logError, logInfo } from "../logging/logger";
 
 /** 用户自定义列：`hint` 会拼进 VLM 的输出 schema —— 你想让 AI 关注什么，就加一列告诉它。 */
@@ -102,12 +103,11 @@ export type DeconstructVideoPayload = {
   visionPreferred?: VisionLegIdentity;
 };
 
-/** 本次拆解会真正发出的付费调用之一。一行一次——报价、令牌预算、真实调用三者同一个计数。 */
-export type DeconstructSpendLine = {
-  vendorKey: string;
-  modelKey: string;
-  parameters?: Record<string, unknown>;
-};
+/**
+ * 本次拆解会真正发出的付费调用之一。一行一次——报价、令牌预算、真实调用三者同一个计数。
+ * `request` 是这一次的种类与参数（逐镜提示词要等抽完帧才有，不进报价：价目主人按种类与请求体标量报价）。
+ */
+export type DeconstructSpendLine = SpendQuoteInput;
 
 /** 开跑前摆给用户看的那张账：拆几镜、用哪个模型、一共几次调用。 */
 export type DeconstructSpendPlan = {
@@ -396,10 +396,10 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
     vision: visionIdentity,
     transcribe: transcribeLeg,
     lines: [
-      ...targets.map(() => ({ ...visionIdentity, parameters: visionParameters })),
-      // 转写这一行也带上 parameters：报价卡看到的 language 与真实调用发出去的是同一个值
+      ...targets.map(() => ({ ...visionIdentity, request: { kind: "image_to_prompt" as const, prompt: "", extras: visionParameters } })),
+      // 转写这一行也带上参数：报价卡看到的 language 与真实调用发出去的是同一个值
       // （2026-09-17；此前调用侧写死 "zh"，卡上什么都没写，两边对不上也看不出来）。
-      ...(transcribeLeg ? [{ ...transcribeLeg, parameters: { language: transcribeLanguage() } }] : []),
+      ...(transcribeLeg ? [{ ...transcribeLeg, request: { kind: "transcribe" as const, prompt: "", extras: { language: transcribeLanguage() } } }] : []),
     ],
   };
   receipt.quotedCalls = plan.lines.length;

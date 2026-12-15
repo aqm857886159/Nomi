@@ -18,6 +18,8 @@ import { waveIndexByNode, type GenerationScopeBlockReason } from '../../../../el
 import { FOCUS_GENERATION_NODE_EVENT } from '../nodes/nodeSizing'
 import { useBatchPlanPreviewStore } from './batchPlanPreview'
 import { useBatchPlanCost } from './useBatchPlanCost'
+import { priceTotalsText } from '../spend/sendCostFormat'
+import { useSendCostUnit } from '../spend/sendCostUnitStore'
 
 /** 等待类 blocked（在等一个还没做的前置，非失败）→ 中性/accent-soft 徽标；结构错误（环）→ danger。 */
 function isWaitingReason(reason: GenerationScopeBlockReason): boolean {
@@ -41,7 +43,8 @@ function anchorToFreezeForBlocked(
 }
 
 export function BatchPlanOverlay() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const [costUnit] = useSendCostUnit()
   const plan = useBatchPlanPreviewStore((state) => state.plan)
   const cancel = useBatchPlanPreviewStore((state) => state.cancel)
   const confirm = useBatchPlanPreviewStore((state) => state.confirm)
@@ -72,12 +75,17 @@ export function BatchPlanOverlay() {
     }
   }
 
+  // 合计怎么印只有一处（`priceTotalsText`：单一单位同发送键、多单位「 + 」连、有估不出或下限前加「≥」）。
+  const costText = cost === null ? null : priceTotalsText(cost, i18n.language, costUnit, t)
   const costLabel =
-    cost === null
+    costText === null
       ? ''
-      : cost.known
-        ? t('generationCommon.batchPlan.estCost', { credits: cost.credits })
+      : costText.amount !== null
+        ? t('generationCommon.batchPlan.estCost', { credits: costText.amount })
         : t('generationCommon.batchPlan.estCostUnknown')
+  const costUnknownLine = costText?.amount && costText.unknownCount > 0
+    ? t('generationCommon.batchPlan.estCostUnknownCount', { count: costText.unknownCount })
+    : ''
 
   return (
     <div className={cn('absolute inset-0 z-40 pointer-events-none')} data-batch-plan-overlay>
@@ -128,14 +136,21 @@ export function BatchPlanOverlay() {
           {plan.blocked.length > 0 ? t('generationCommon.batchPlan.blocked', { count: plan.blocked.length }) : ''}
         </span>
         {costLabel ? (
-          <span
-            className={cn(
-              'text-caption whitespace-nowrap',
-              cost && cost.known ? 'text-nomi-ink-60' : 'text-nomi-ink-40',
-            )}
-            data-batch-plan-cost
-          >
-            {costLabel}
+          <span className={cn('flex flex-col')}>
+            <span
+              className={cn(
+                'text-caption whitespace-nowrap',
+                costText?.amount ? 'text-nomi-ink-60' : 'text-nomi-ink-40',
+              )}
+              data-batch-plan-cost
+            >
+              {costLabel}
+            </span>
+            {costUnknownLine ? (
+              <span className={cn('text-micro text-nomi-ink-40 whitespace-nowrap')} data-batch-plan-cost-unknown>
+                {costUnknownLine}
+              </span>
+            ) : null}
           </span>
         ) : null}
         <DecisionBar

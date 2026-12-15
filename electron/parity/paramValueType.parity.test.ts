@@ -50,7 +50,8 @@ import { parameterChipOptions, parameterChipValue } from "../../src/workbench/ge
 import { composerHeadlineParts } from "../../src/workbench/generationCanvas/nodes/composerHeadlineSummary";
 import { ensureArchetypeNodeMeta, referenceSlotStorage } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { isParameterControl, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
-import { estimateNodePrice } from "../../src/workbench/generationCanvas/spend/planCostEstimate";
+import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
+import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { createEmptyStoryboardPlan, storyboardShotToCreateNodesArgs } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import { buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
 import { projectShotOntoNodeByPlanMode } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
@@ -186,9 +187,17 @@ function pricingFor(key: string, declared: ModelParameterControl): ModelPricing 
   };
 }
 
+/**
+ * 创作者看到的约价（发送键、批量条、Agent 卡逐镜价同一条）：节点 → `priceRequest` → 价目主人 `quoteFinalRequest`，
+ * 这一行在目录里填上 `pricing`（用户填的价优先）。返回加价部分；主人报不出用户填的价 → undefined。
+ */
 function priceOnNode(row: Row, node: GenerationCanvasNode, pricing: ModelPricing): number | undefined {
-  const price = estimateNodePrice(node, { ...row.option, pricing });
-  return price.known ? price.amount - 100 : undefined;
+  const payload = priceRequest(node, { nodes: [node], edges: [] });
+  if (!payload) return undefined;
+  const now = store.readCatalog();
+  const priced = { ...now, models: now.models.map((model) => model.vendorKey === row.vendor && model.modelKey === row.modelKey ? { ...model, pricing: { ...pricing, specCosts: [...pricing.specCosts] } } : model) };
+  const price = quoteFinalRequest(payload, priced);
+  return price && price.kind !== "unknown" && price.origin === "catalog" && price.credits !== undefined ? price.credits - 100 : undefined;
 }
 
 type Sent = { body: Record<string, unknown>; failure?: string };

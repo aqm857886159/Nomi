@@ -76,18 +76,32 @@ function bucketLabel(bucket: Bucket): string {
   return bucket.vendorName ?? bucket.vendorKey ?? "";
 }
 
+/**
+ * 一份报价落进哪个桶、按原生单位是多少（不换算）。估不出 / 没价目 → null。
+ * 令牌按桶扣减（`spendGrant`）与这里的合计用同一个分桶规则。
+ */
+export function priceBucketAmount(item: PricedItem): { bucket: PriceBucketKey; amount: number } | null {
+  const price = item.price;
+  if (!price || price.kind === "unknown") return null;
+  return price.unit === "usd"
+    ? { bucket: "usd", amount: price.usd }
+    : { bucket: `credits:${item.vendorKey}`, amount: price.credits };
+}
+
 export function sumPricesByUnit(items: readonly PricedItem[]): PriceTotals {
   const buckets = new Map<PriceBucketKey, Bucket>();
   let unknownCount = 0;
   let includesLowerBound = false;
   for (const item of items) {
     const price = item.price;
+    // 本机跑（本地 ComfyUI）：已知不要钱——不进任何单位的桶（不让 0 美元搅乱换算），也不算「估不出」。
+    if (price?.kind === "local") continue;
     if (!price || price.kind === "unknown") {
       unknownCount += 1;
       continue;
     }
     if (price.kind === "lower-bound") includesLowerBound = true;
-    const key: PriceBucketKey = price.unit === "usd" ? "usd" : `credits:${item.vendorKey}`;
+    const key = priceBucketAmount(item)!.bucket;
     const existing = buckets.get(key);
     const bucket: Bucket = existing ?? {
       key,
