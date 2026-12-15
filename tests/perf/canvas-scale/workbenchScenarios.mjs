@@ -443,8 +443,9 @@ async function shotTableHeaderPoint(page) {
 /** bench 每次采样前都「适应视图」：把鼠标停在拆解表卡头上滚轮放大到工作缩放（≥0.95），和「点卡出生成框」同一种缩放。 */
 async function frameShotTable(page) {
   const header = await page.evaluate(() => {
-    const rect = document.querySelector('article[data-kind="shot_table"] header')?.getBoundingClientRect()
-    return rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null
+    // 适应视图后的远景里卡走轻量档（没有卡头），所以先按整张卡的位置找，放大到工作缩放后卡头才挂出来。
+    const rect = document.querySelector('article[data-kind="shot_table"]')?.getBoundingClientRect()
+    return rect ? { x: rect.left + rect.width / 2, y: rect.top + Math.min(rect.height / 2, 40) } : null
   })
   if (!header) return { skipped: '画布上没有拆解表（夹具规模要用 T200）' }
   await page.mouse.move(header.x, header.y)
@@ -458,7 +459,9 @@ async function frameShotTable(page) {
     await sleep(page, 60)
   }
   await sleep(page, 500)
-  return {}
+  // 放大后卡头要真的挂出来，否则这次采样没有可点的东西：直接说清，不让它悄悄变成 no-data。
+  const headerUp = await page.waitForSelector('article[data-kind="shot_table"] header', { timeout: 5000 }).then(() => true, () => false)
+  return headerUp ? {} : { skipped: '放大到工作缩放后拆解表卡头仍没挂出来' }
 }
 
 /** ①b 选中拆解表 → 上方浮条 + 下方拆解栏可见（拆解前选模型，2026-10-18）。夹具 T200：一张 200 镜的表 + 100 张图片卡。 */
@@ -1681,7 +1684,7 @@ async function onboardingConnectOpen(page, ctx) {
     await sleep(page, 200)
   }
   await openModelSettings(page, { label: '准备测量连接 APIMart 整窗页打开响应' })
-  const apimartRowBtn = page.locator('[data-model-home-adapted-platforms] button').first()
+  const apimartRowBtn = page.locator('[data-model-home-available="apimart"]').first()
   await apimartRowBtn.waitFor({ state: 'visible', timeout: 15_000 })
   await sleep(page, 150)
 
