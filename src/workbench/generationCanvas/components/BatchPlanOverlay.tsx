@@ -1,14 +1,15 @@
 // 执行计划画布原位预览(harness S2b,获批样张方案 A):
 // 波次徽标盖在节点左上角(① 先跑、②③ 等前置),被拦节点标 ⚠;顶部确认条一句话+价格+两个键。
 // 外挂 overlay,不喂 GenerationCanvas/BaseGenerationNode 两个白名单巨壳(R12);
-// 坐标随 React Flow 视口实时换算(screen = pos*zoom + offset),徽标不随缩放变大。
+// 确认条挂在舞台层(与导航簇平级),徽标走 React Flow 自带 ViewportPortal 按 flow 坐标落点(框架随平移缩放走),
+// 只读 zoom 做反向缩放,徽标不随缩放变大。
 //
 // F15 三缺补齐：
 //   F11 价格——顶条显本波预估额度（解不出标「价格未知」，未知≠0）。
 //   F10/F12 被拦可点下一步——⚠ 不再是裸符号：等待类（等定妆/等上游）走中性色 + 一句人话原因 + 点击聚焦
 //     那张要处理的卡（去定妆/去生成上游）；真失败/环走 danger 色。
 import React from 'react'
-import { useViewport } from '@xyflow/react'
+import { useViewport, ViewportPortal } from '@xyflow/react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { IconListCheck } from '@tabler/icons-react'
@@ -47,9 +48,8 @@ export function BatchPlanOverlay() {
   const confirm = useBatchPlanPreviewStore((state) => state.confirm)
   const nodes = useGenerationCanvasStore((state) => state.nodes)
   const edges = useGenerationCanvasStore((state) => state.edges)
-  // 视口真相在 React Flow（框架自带 useViewport 按 x/y/zoom 三个标量浅比较，别在这里另写订阅）。
-  // 迁移后这里读的是 store 里那两个没人写的字段，徽标恒画在 pos*1+0 —— 一缩放/平移就全错位。
-  const { x: offsetX, y: offsetY, zoom } = useViewport()
+  // 只读 zoom 给徽标做反向缩放（ViewportPortal 里的东西随缩放变大，徽标要保持定大）；位置交给框架，不再自己算。
+  const { zoom } = useViewport()
   const planIds = React.useMemo(() => (plan ? plan.waves.flat() : []), [plan])
   const cost = useBatchPlanCost(planIds)
   if (!plan) return null
@@ -79,58 +79,64 @@ export function BatchPlanOverlay() {
         ? t('generationCommon.batchPlan.estCost', { credits: cost.credits })
         : t('generationCommon.batchPlan.estCostUnknown')
 
+  const detailLabel =
+    t('generationCommon.batchPlan.firstWave', { count: firstWaveCount }) +
+    (plan.blocked.length > 0 ? t('generationCommon.batchPlan.blocked', { count: plan.blocked.length }) : '')
+
   return (
     <div className={cn('absolute inset-0 z-40 pointer-events-none')} data-batch-plan-overlay>
-      {nodes.map((node) => {
-        const wave = waveByNode.get(node.id)
-        const blockedInfo = blockedById.get(node.id)
-        if (!wave && !blockedInfo) return null
-        const left = node.position.x * zoom + offsetX
-        const top = node.position.y * zoom + offsetY
-        const waiting = blockedInfo ? isWaitingReason(blockedInfo.reason) : false
-        return (
-          <button
-            type="button"
-            key={node.id}
-            className={cn(
-              'absolute flex h-6 min-w-6 items-center justify-center rounded-full px-1',
-              'text-micro font-medium border -translate-x-1/2 -translate-y-1/2',
-              blockedInfo
-                ? waiting
-                  // 等待类：不穿红衣——中性 accent-soft，可点（去处理那张卡）。
-                  ? 'bg-nomi-accent-soft text-nomi-accent border-transparent cursor-pointer pointer-events-auto'
-                  // 真失败/环：danger。
-                  : 'bg-workbench-danger-soft text-workbench-danger border-workbench-danger cursor-pointer pointer-events-auto'
-                : 'bg-nomi-accent-soft text-nomi-accent border-transparent',
-            )}
-            style={{ left, top }}
-            title={blockedInfo ? blockedInfo.detail : t('generationCommon.batchPlan.waveTitle', { wave })}
-            onClick={blockedInfo ? () => focusForBlocked(node.id, blockedInfo.reason) : undefined}
-            onPointerDown={(event) => event.stopPropagation()}
-            disabled={!blockedInfo}
-          >
-            {blockedInfo ? (waiting ? '⏳' : '⚠') : wave}
-          </button>
-        )
-      })}
+      <ViewportPortal>
+        {nodes.map((node) => {
+          const wave = waveByNode.get(node.id)
+          const blockedInfo = blockedById.get(node.id)
+          if (!wave && !blockedInfo) return null
+          const waiting = blockedInfo ? isWaitingReason(blockedInfo.reason) : false
+          return (
+            <button
+              type="button"
+              key={node.id}
+              className={cn(
+                'absolute flex h-6 min-w-6 items-center justify-center rounded-full px-1',
+                'text-micro font-medium border',
+                blockedInfo
+                  ? waiting
+                    // 等待类：不穿红衣——中性 accent-soft，可点（去处理那张卡）。
+                    ? 'bg-nomi-accent-soft text-nomi-accent border-transparent cursor-pointer pointer-events-auto'
+                    // 真失败/环：danger。
+                    : 'bg-workbench-danger-soft text-workbench-danger border-workbench-danger cursor-pointer pointer-events-auto'
+                  : 'bg-nomi-accent-soft text-nomi-accent border-transparent pointer-events-none',
+              )}
+              // flow 坐标 = 节点左上角；居中压在角上，再按 1/zoom 反向缩放保持定大。
+              style={{ left: node.position.x, top: node.position.y, transform: `translate(-50%, -50%) scale(${1 / zoom})` }}
+              data-batch-wave-badge={node.id}
+              title={blockedInfo ? blockedInfo.detail : t('generationCommon.batchPlan.waveTitle', { wave })}
+              onClick={blockedInfo ? () => focusForBlocked(node.id, blockedInfo.reason) : undefined}
+              onPointerDown={(event) => event.stopPropagation()}
+              disabled={!blockedInfo}
+            >
+              {blockedInfo ? (waiting ? '⏳' : '⚠') : wave}
+            </button>
+          )
+        })}
+      </ViewportPortal>
       <div
         className={cn(
-          'pointer-events-auto absolute left-1/2 top-3 -translate-x-1/2',
-          'flex items-center gap-3 rounded-nomi border border-nomi-line bg-nomi-paper py-2 px-3 shadow-nomi-md',
+          // 舞台顶部居中，最宽 = 舞台宽 − 24px（左右各留 12px）；放不下时只让中间那句说明省略。
+          'pointer-events-auto absolute left-1/2 top-3 -translate-x-1/2 w-max max-w-[calc(100%-24px)]',
+          'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-nomi border border-nomi-line bg-nomi-paper py-2 px-3 shadow-nomi-md',
         )}
       >
         <IconListCheck size={16} className={cn('shrink-0 text-nomi-accent')} aria-hidden />
-        <span className={cn('text-body-sm font-medium text-nomi-ink whitespace-nowrap')}>
+        <span className={cn('shrink-0 text-body-sm font-medium text-nomi-ink whitespace-nowrap')}>
           {t('generationCommon.batchPlan.summary', { count: planCount, waves: plan.waves.length })}
         </span>
-        <span className={cn('text-caption text-nomi-ink-60 whitespace-nowrap')}>
-          {t('generationCommon.batchPlan.firstWave', { count: firstWaveCount })}
-          {plan.blocked.length > 0 ? t('generationCommon.batchPlan.blocked', { count: plan.blocked.length }) : ''}
+        <span className={cn('min-w-[10rem] flex-auto line-clamp-2 text-caption text-nomi-ink-60')} title={detailLabel} data-batch-plan-detail>
+          {detailLabel}
         </span>
         {costLabel ? (
           <span
             className={cn(
-              'text-caption whitespace-nowrap',
+              'shrink-0 text-caption whitespace-nowrap',
               cost && cost.known ? 'text-nomi-ink-60' : 'text-nomi-ink-40',
             )}
             data-batch-plan-cost
@@ -140,6 +146,7 @@ export function BatchPlanOverlay() {
         ) : null}
         <DecisionBar
           inline
+          className="shrink-0"
           cancelLabel={t('generationCommon.batchPlan.cancel')}
           onCancel={cancel}
           primaryLabel={t('generationCommon.batchPlan.generate')}

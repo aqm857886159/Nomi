@@ -443,8 +443,9 @@ async function shotTableHeaderPoint(page) {
 /** bench 每次采样前都「适应视图」：把鼠标停在拆解表卡头上滚轮放大到工作缩放（≥0.95），和「点卡出生成框」同一种缩放。 */
 async function frameShotTable(page) {
   const header = await page.evaluate(() => {
-    const rect = document.querySelector('article[data-kind="shot_table"] header')?.getBoundingClientRect()
-    return rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null
+    // 适应视图后的远景里卡走轻量档（没有卡头），所以先按整张卡的位置找，放大到工作缩放后卡头才挂出来。
+    const rect = document.querySelector('article[data-kind="shot_table"]')?.getBoundingClientRect()
+    return rect ? { x: rect.left + rect.width / 2, y: rect.top + Math.min(rect.height / 2, 40) } : null
   })
   if (!header) return { skipped: '画布上没有拆解表（夹具规模要用 T200）' }
   await page.mouse.move(header.x, header.y)
@@ -458,7 +459,9 @@ async function frameShotTable(page) {
     await sleep(page, 60)
   }
   await sleep(page, 500)
-  return {}
+  // 放大后卡头要真的挂出来，否则这次采样没有可点的东西：直接说清，不让它悄悄变成 no-data。
+  const headerUp = await page.waitForSelector('article[data-kind="shot_table"] header', { timeout: 5000 }).then(() => true, () => false)
+  return headerUp ? {} : { skipped: '放大到工作缩放后拆解表卡头仍没挂出来' }
 }
 
 /** ①b 选中拆解表 → 上方浮条 + 下方拆解栏可见（拆解前选模型，2026-10-18）。夹具 T200：一张 200 镜的表 + 100 张图片卡。 */
@@ -1495,14 +1498,15 @@ async function pointerHoverFocus(page, ctx) {
 const ASPECT_PARAMETER_KEYS = ['aspect_ratio', 'size', 'ratio', 'image_size']
 
 /**
- * 节点上改参数 → 卡上摘要跟着变（D2：卡从节点现算，不留第二份）。最坏规模同上（200 个节点 + 12 镜的卡），每次采样换一镜：
- * 点卡上这一镜（画布对焦、生成框为它打开）→ 点生成框的参数摘要开面板（这几步不计时）→ 点比例那一样的另一个选项，
- * 到卡上组下方那一行换了字再过两帧（responseMs）。
+ * 节点上改参数 → 卡上这一镜自己那一行跟着变（D2：卡从节点现算，不留第二份）。最坏规模同上（200 个节点 + 12 镜的卡），
+ * 每次采样固定在卡上第一镜：点它（画布对焦、生成框为它打开）→ 点生成框的参数摘要开面板（这几步不计时）→ 点比例那一样里
+ * 当前没选中的第一个选项（每次采样都把它换到另一个值，所以一定有变化），到对话里那一组中这一镜那一行的第二行换了字再过两帧（responseMs）。
+ * 不再等确认条上的共同参数那一行：改过一次之后比例不再是共同项，换别的镜它就不会变（2026-11-15 付费确认拆开之后第 1 到 5 次全部超时）。
  */
 async function spendCardNodeEditRefresh(page, ctx) {
   const spend = await ensureSpendCard(page, ctx)
   const { kit } = spend
-  const index = ctx.runIndex % spend.ids.length
+  const index = 0
   const nodeId = spend.ids[index]
   const point = await pointerPoint(page, spend, nodeId)
   if (!point) return { skipped: `卡上第 ${index + 1} 镜的缩略图正中点不到（被别的东西压着，或不在视野里）` }
@@ -1525,18 +1529,21 @@ async function spendCardNodeEditRefresh(page, ctx) {
     await page.keyboard.press('Escape')
     return { skipped: `参数面板里没有可换的比例选项（面板里的控件：${controls.join('、') || '无'}）` }
   }
-  // 确认条那一行共同参数从节点现算：改了一镜的比例，比例不再是共同项，那一行就换字。
-  const summary = page.locator(`${kit.SPEND_CARD} ${kit.CARD_PARAMS}`).first()
-  const before = ((await summary.textContent().catch(() => null)) ?? '').trim()
-  if (!before) return { skipped: '确认条那一行共同参数没露出来' }
+  // 这一镜那一行的第二行从节点现算：改了它的比例，那一行就换字（改回去时第二行消失，也是换字）。
+  const rows = kit.OFFER_ROWS
+  const rowDetail = () => page.evaluate(({ rowsSelector, id }) => {
+    const row = document.querySelector(`${rowsSelector} [data-node-pointer-id="${CSS.escape(id)}"]`)
+    return row?.querySelector('[data-node-pointer-detail]')?.textContent?.trim() ?? null
+  }, { rowsSelector: rows, id: nodeId })
+  const before = await rowDetail()
   await option.scrollIntoViewIfNeeded()
-  await armResponse(page, { predicate: 'spendSummaryChanged', arg: { card: kit.SPEND_CARD, before }, timeoutMs: 5000 })
+  await armResponse(page, { predicate: 'spendShotRowChanged', arg: { rows, nodeId, before: before ?? '' }, timeoutMs: 5000 })
   await ctx.startWindow(page)
   await option.click()
-  const changed = await takeOrSkip(page, ctx, `改了节点上的「${key}」，卡上摘要没变`)
+  const changed = await takeOrSkip(page, ctx, `改了节点上的「${key}」，卡上这一镜那一行没变`)
   if (changed.skipped) return changed
   const raw = await ctx.stopWindow(page)
-  const after = ((await summary.textContent().catch(() => null)) ?? '').trim()
+  const after = await rowDetail()
   // 收尾：面板收起、生成框收起，下一次采样从「无选中 + 适应视图」开始。
   await page.keyboard.press('Escape')
   await sleep(page, 200)
@@ -1547,7 +1554,7 @@ async function spendCardNodeEditRefresh(page, ctx) {
     responseMs: changed.response.ms,
     storeWrites: changed.response.storeWrites,
     selected: 1,
-    path: `卡上第 ${index + 1}/${spend.ids.length} 镜的节点改「${key}」→ 卡摘要「${before}」→「${after}」`,
+    path: `卡上第 ${index + 1}/${spend.ids.length} 镜的节点改「${key}」→ 那一镜这一行「${before ?? ''}」→「${after ?? ''}」`,
   }
 }
 
@@ -1677,7 +1684,7 @@ async function onboardingConnectOpen(page, ctx) {
     await sleep(page, 200)
   }
   await openModelSettings(page, { label: '准备测量连接 APIMart 整窗页打开响应' })
-  const apimartRowBtn = page.locator('[data-model-home-adapted-platforms] button').first()
+  const apimartRowBtn = page.locator('[data-model-home-available="apimart"]').first()
   await apimartRowBtn.waitFor({ state: 'visible', timeout: 15_000 })
   await sleep(page, 150)
 

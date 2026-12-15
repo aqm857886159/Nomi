@@ -1286,7 +1286,7 @@
   },
   "tests/ux/canvas-batch-production.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 2
     }
   },
   "tests/ux/canvas-card-stack.walk.mjs": {
