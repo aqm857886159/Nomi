@@ -123,14 +123,14 @@ export function BatchPlanOverlay() {
         className={cn(
           // 舞台顶部居中，最宽 = 舞台宽 − 24px（左右各留 12px）；放不下时只让中间那句说明省略。
           'pointer-events-auto absolute left-1/2 top-3 -translate-x-1/2 w-max max-w-[calc(100%-24px)]',
-          'flex items-center gap-3 rounded-nomi border border-nomi-line bg-nomi-paper py-2 px-3 shadow-nomi-md',
+          'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-nomi border border-nomi-line bg-nomi-paper py-2 px-3 shadow-nomi-md',
         )}
       >
         <IconListCheck size={16} className={cn('shrink-0 text-nomi-accent')} aria-hidden />
         <span className={cn('shrink-0 text-body-sm font-medium text-nomi-ink whitespace-nowrap')}>
           {t('generationCommon.batchPlan.summary', { count: planCount, waves: plan.waves.length })}
         </span>
-        <span className={cn('min-w-0 truncate text-caption text-nomi-ink-60')} title={detailLabel} data-batch-plan-detail>
+        <span className={cn('min-w-[10rem] flex-auto line-clamp-2 text-caption text-nomi-ink-60')} title={detailLabel} data-batch-plan-detail>
           {detailLabel}
         </span>
         {costLabel ? (
