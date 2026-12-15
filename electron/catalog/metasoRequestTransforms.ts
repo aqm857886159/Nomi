@@ -71,9 +71,12 @@ const videoParams = z.object({
   fast_mode: z.boolean().default(H3_SWITCHES.fast_mode),
   context_ir_enabled: z.boolean().default(H3_SWITCHES.context_ir_enabled),
   generate_audio: z.boolean().default(H3_SWITCHES.generate_audio),
-  generate_tail_frame: z.boolean().default(H3_SWITCHES.generate_tail_frame),
-  aigc_watermark: z.boolean().default(H3_SWITCHES.aigc_watermark),
+  generate_tail_frame: z.boolean().default(H3_SWITCHES.return_last_frame),
+  aigc_watermark: z.boolean().default(H3_SWITCHES.watermark),
 });
+function switchValue(primary: unknown, alias: unknown) {
+  return primary !== undefined ? primary : alias;
+}
 function generation(body: JsonRecord, refine: boolean) {
   const content = buildContent(body);
   const media = content.some(item => item.type !== "text");
@@ -82,7 +85,16 @@ function generation(body: JsonRecord, refine: boolean) {
   if (!media && ratio === "adaptive") throw new Error(desktopT("h3.ratio"));
   const duration = z.number().int().min(4).max(body.resolution === "2K" ? 15 : 30).parse(body.duration);
   const common = { model: "MiniMax-H3", content, duration, ratio };
-  if (!refine) return { ...common, ...videoParams.parse(body) };
+  if (!refine) {
+    return {
+      ...common,
+      ...videoParams.parse({
+        ...body,
+        generate_tail_frame: switchValue(body.generate_tail_frame, body.return_last_frame),
+        aigc_watermark: switchValue(body.aigc_watermark, body.watermark),
+      }),
+    };
+  }
   if (body.resolution !== undefined || body.fast_mode !== undefined) {
     throw new Error(desktopT("h3.refine"));
   }
@@ -92,7 +104,7 @@ function generation(body: JsonRecord, refine: boolean) {
 function regeneration(body: JsonRecord) {
   const common = z.object({
     resolution: z.literal("2K").default("2K"), aigc_watermark: videoParams.shape.aigc_watermark,
-  }).parse(body);
+  }).parse({ ...body, aigc_watermark: switchValue(body.aigc_watermark, body.watermark) });
   if (body.fast_mode !== undefined) throw new Error(desktopT("h3.fast"));
   const byTask = body.source_task_id !== undefined;
   if (byTask === (body.content !== undefined || hasMedia(body))) throw new Error(desktopT("h3.source"));
@@ -100,8 +112,9 @@ function regeneration(body: JsonRecord) {
   return { model: "MiniMax-H3", ...common, ...source };
 }
 
-function imageSize(body: JsonRecord) {
-  const custom = z.string().trim().optional().parse(body.custom_size) || z.string().trim().optional().parse(body.size);
+function imageSize(body: JsonRecord, extras: JsonRecord = {}) {
+  const rawCustom = body.custom_size !== undefined ? body.custom_size : extras.custom_size;
+  const custom = z.string().trim().optional().parse(rawCustom) || z.string().trim().optional().parse(body.size);
   if (!custom) {
     if (body.aspect_ratio === undefined && body.resolution === undefined) return "2560x1440";
     const ratio = text.default("16:9").parse(body.aspect_ratio);
@@ -115,21 +128,21 @@ function imageSize(body: JsonRecord) {
   return custom;
 }
 const imageInputs = z.array(z.union([url.transform(image_url => ({ image_url })), z.object({ image_url: url }).strict()])).max(3);
-function imageBody(body: JsonRecord, request: JsonRecord) {
+function imageBody(body: JsonRecord, request: JsonRecord, extras: JsonRecord = {}) {
   const prompt = text.parse(body.prompt);
   if (Array.from(prompt).length > 2000) throw new Error(desktopT("h3.imagePrompt"));
   const images = imageInputs.default([]).parse(body.images);
   if ((request.kind === "image_edit" || body.mode === "edit" || body.mode === "image_edit") && !images.length) throw new Error(desktopT("h3.edit"));
   const output_format = z.enum(IMAGE_FORMATS).default("jpeg").parse(body.output_format);
   return {
-    model: "MiniMax-H3-Image", prompt, size: imageSize(body), output_format,
+    model: "MiniMax-H3-Image", prompt, size: imageSize(body, extras), output_format,
     ...(output_format === "png" ? {} : { output_compression: z.number().int().min(0).max(100).default(95).parse(body.output_compression) }),
     enhance_prompt: z.boolean().default(true).parse(body.enhance_prompt),
     ...(images.length ? { images } : {}),
   };
 }
 
-function register(name: string, build: (body: JsonRecord, request: JsonRecord) => JsonRecord) {
+function register(name: string, build: (body: JsonRecord, request: JsonRecord, extras: JsonRecord) => JsonRecord) {
   const transform = (body: unknown, context: RequestTransformContext) => {
     if (!isJsonRecord(body)) throw new Error(desktopT("h3.json"));
     const request = isJsonRecord(context.request) ? context.request : {};
@@ -137,7 +150,7 @@ function register(name: string, build: (body: JsonRecord, request: JsonRecord) =
     if (body.callback_url !== undefined || extras.callback_url !== undefined) throw new Error(desktopT("h3.callback"));
     checkMetadata(body);
     checkMetadata(extras);
-    return build(body, request);
+    return build(body, request, extras);
   };
   registerRequestTransform(name, transform, (body, context) => { transform(body, context); });
 }

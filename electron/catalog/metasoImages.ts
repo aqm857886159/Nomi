@@ -8,7 +8,7 @@ export const METASO_IMAGE_MODELS = [{
     endpoint: "image_generation", transform: "metaso-h3-image-body",
     body: {
       prompt: "{{request.prompt}}", images: "{{request.params.images}}", size: "{{request.params.size}}",
-      custom_size: "{{request.params.custom_size}}", aspect_ratio: "{{request.params.aspect_ratio}}", resolution: "{{request.params.resolution}}",
+      aspect_ratio: "{{request.params.aspect_ratio}}", resolution: "{{request.params.resolution}}",
       output_format: "{{request.params.output_format}}", output_compression: "{{request.params.output_compression}}",
       enhance_prompt: "{{request.params.enhance_prompt}}",
     },

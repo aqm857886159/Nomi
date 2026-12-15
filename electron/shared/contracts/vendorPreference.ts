@@ -38,7 +38,7 @@ const OFFICIAL_VENDOR_KEYS = new Set([
   'volcengine', 'modelscope', 'openai', 'anthropic', 'claude', 'gemini', 'google',
   'deepseek', 'dashscope', 'zhipu', 'moonshot', 'kimi', 'siliconflow', 'groq', 'openrouter',
 ])
-const BUILTIN_RELAY_VENDOR_KEYS = new Set(['apimart', 'kie', 'newapi'])
+const BUILTIN_RELAY_VENDOR_KEYS = new Set(['apimart', 'kie', 'newapi', 'metaso'])
 
 export function vendorTier(vendorKey?: string | null): number {
   // #831：`apimart--mini` 这类**兄弟连接**必须和 `apimart` 同档。先把 key 解析回 root 再查表——

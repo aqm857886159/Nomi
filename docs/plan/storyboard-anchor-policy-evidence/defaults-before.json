@@ -964,7 +964,7 @@
     "video": {
       "modelKey": "minimax-h3-regeneration-metaso",
       "modelVendor": "kie",
-      "modeId": "source_file"
+      "modeId": "source_task"
     }
   },
   "minimax-h3-regeneration-metaso/apimart": {
@@ -972,7 +972,7 @@
     "video": {
       "modelKey": "minimax-h3-regeneration-metaso",
       "modelVendor": "apimart",
-      "modeId": "source_file"
+      "modeId": "source_task"
     }
   },
   "minimax-music-3/kie": {

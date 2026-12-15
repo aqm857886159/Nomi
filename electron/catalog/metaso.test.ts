@@ -41,10 +41,18 @@ function rejects(name: string, body: unknown) {
   expect(() => applyRequestTransformSync(name, body, context)).toThrow();
 }
 
-it.each(["context_ir_enabled", "generate_audio", "fast_mode", "generate_tail_frame", "aigc_watermark"])(
-  "admits only JSON booleans for %s", key => {
-    for (const value of ["false", "true", 0, 1, null]) rejects(video, { ...sample, [key]: value });
-    for (const value of [true, false]) expect(transform(video, { ...sample, [key]: value })).toMatchObject({ [key]: value });
+it.each([
+  ["context_ir_enabled", "context_ir_enabled"],
+  ["generate_audio", "generate_audio"],
+  ["fast_mode", "fast_mode"],
+  ["generate_tail_frame", "generate_tail_frame"],
+  ["return_last_frame", "generate_tail_frame"],
+  ["aigc_watermark", "aigc_watermark"],
+  ["watermark", "aigc_watermark"],
+] as const)(
+  "admits only JSON booleans for %s", (inputKey, wireKey) => {
+    for (const value of ["false", "true", 0, 1, null]) rejects(video, { ...sample, [inputKey]: value });
+    for (const value of [true, false]) expect(transform(video, { ...sample, [inputKey]: value })).toMatchObject({ [wireKey]: value });
   },
 );
 
@@ -96,7 +104,7 @@ it("requires exactly one source and validates 768P metadata before regeneration"
   expect(transform(regenerate, { ...file, source_video_metadata: metadata }))
     .toEqual({ model: "MiniMax-H3", resolution: "2K", ...file, aigc_watermark: false });
   for (const bad of [{}, { ...task, ...file }, { ...task, base_video_url: "a" }, { ...task, fast_mode: false }, { ...task, fast_mode: true },
-    { ...task, aigc_watermark: 1 }, { ...task, resolution: "768P" }, { source_task_id: " " },
+    { ...task, aigc_watermark: 1 }, { ...task, watermark: 1 }, { ...task, resolution: "768P" }, { source_task_id: " " },
     ...[[promptPart], [base], [base, promptPart], [promptPart, base, base]].map(content => ({ content }))]) rejects(regenerate, bad);
   for (const invalid of [{ hasAudio: false }, { fps: 25 }, { width: 767 }, { height: 1333 }, { width: 1024 },
     { height: 736 }, { frameCount: 106 }, { frameCount: 108 }, { frameCount: 363 }, { durationSeconds: 15.1 }]) {
@@ -111,6 +119,10 @@ it("encodes flat image references, accepts all presets and omits PNG compression
   for (const size of ["1024x640", "5000x4000", "3000x1000", "1000x3000"]) {
     expect(transform(image, { ...input, custom_size: size, resolution: "4K" })).toMatchObject({ size });
   }
+  expect(applyRequestTransformSync(image, { prompt: "茶园" }, {
+    baseUrl: "",
+    request: { kind: "text_to_image", prompt: "茶园", extras: { custom_size: "900x900" } },
+  })).toMatchObject({ size: "900x900" });
   for (const aspect_ratio of ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9", "3:1", "1:3"]) {
     for (const resolution of ["1K", "2K", "4K"]) expect(transform(image, { ...input, aspect_ratio, resolution })).toHaveProperty("size");
   }

@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { createCatalogGenerationProvider } from "../capabilityCore/apimartGenerationProvider";
 import { input, withHttpLoopback } from "../capabilityCore/generationProvider.testFixtures";
 import { withPaidReceiptWriter, type PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
+import { applyRequestTransformSync } from "../tasks/requestTransforms";
 import { METASO_IMAGE_MODELS } from "./metasoImages";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { fetchMetasoAvailableModels, METASO_VENDOR_SEED, metasoTailFrameUrl } from "./metasoVendor";
@@ -42,22 +43,23 @@ function request(modelId = model, mode = "text_to_video", modeId = "t2v", parame
 
 const examples = [
   { title: "A", make: () => request(), path: "video_generation", expected: sample },
-  { title: "A with Context IR", make: () => request(model, "text_to_video", "t2v", { ...request().parameters, context_ir_enabled: true }),
-    path: "video_generation", expected: { ...sample, context_ir_enabled: true } },
+  { title: "A with Context IR and switches", make: () => request(model, "text_to_video", "t2v", {
+      ...request().parameters, context_ir_enabled: true, watermark: true, return_last_frame: true,
+    }), path: "video_generation", expected: { ...sample, context_ir_enabled: true, aigc_watermark: true, generate_tail_frame: true } },
   { title: "B independent enhancement", make: () => request("MiniMax-H3-Context-IR", "prompt_refine", "", { duration: 4, aspect_ratio: "16:9" }),
     path: "h3_context_ir", expected: { model, content, duration: 4, ratio: "16:9" } },
   { title: "B source task", make: () => request("MiniMax-H3-Regeneration", "text_to_video", "source_task", { source_task_id: "src-1" }),
     path: "video_regeneration", expected: { model, resolution: "2K", source_task_id: "src-1", aigc_watermark: false } },
-  { title: "B source video", make: () => request("MiniMax-H3-Regeneration", "image_to_video", "source_file", { base_video_url: "mm_file://base-1", source_video_metadata: { fps: 24, hasAudio: true } }),
+  { title: "B source video", make: () => request("MiniMax-H3-Regeneration", "image_to_video", "source_file", { base_video_url: "mm_file://base-1" }),
     path: "video_regeneration", expected: { model, resolution: "2K", aigc_watermark: false,
       content: [...content, { type: "video_url", video_url: { url: "mm_file://base-1" }, role: "base_video" }] } },
-  { title: "mixed frames and stills", make: () => request(model, "image_to_video", "firstlast_ref", {
+  { title: "mixed frames and stills", make: () => request(model, "image_to_video", "", {
       resolution: "480p", duration: 4, first_frame_url: sourceImage, last_frame_url: imageUrl, reference_image_urls: [imageUrl],
     }), path: "video_generation", expected: { ...sample, ratio: "adaptive", content: [...sample.content,
       { type: "image_url", role: "first_frame", image_url: { url: sourceImage } },
       { type: "image_url", role: "last_frame", image_url: { url: imageUrl } },
       { type: "image_url", role: "reference_image", image_url: { url: imageUrl } }] } },
-  { title: "image custom size", make: () => request("MiniMax-H3-Image", "text_to_image", "t2i", { custom_size: "900x900", aspect_ratio: "3:2" }),
+  { title: "image custom size", make: () => request("MiniMax-H3-Image", "text_to_image", "t2i", { size: "900x900", aspect_ratio: "3:2" }),
     path: "image_generation", expected: { model: "MiniMax-H3-Image", prompt: "茶园", size: "900x900", output_format: "jpeg", output_compression: 95, enhance_prompt: true } },
   { title: "image preset", make: () => request("MiniMax-H3-Image", "text_to_image", "t2i", { aspect_ratio: "3:2", resolution: "4K" }),
     path: "image_generation", expected: { model: "MiniMax-H3-Image", prompt: "茶园", size: "5024x3360", output_format: "jpeg", output_compression: 95, enhance_prompt: true } },
@@ -111,7 +113,11 @@ it("rejects a silent source video before any submission", () => {
   const req = request("MiniMax-H3-Regeneration", "image_to_video", "source_file", {
     base_video_url: "mm_file://base-1", source_video_metadata: { hasAudio: false },
   });
-  expect(() => provider.buildRequest(req)).toThrow(/hasAudio/);
+  expect(() => provider.buildRequest(req)).toThrow(/source_video_metadata/);
+  expect(() => applyRequestTransformSync("metaso-h3-regeneration-body", { prompt: "茶园", base_video_url: "mm_file://base-1" }, {
+    baseUrl: "",
+    request: { kind: "image_to_video", prompt: "茶园", extras: { source_video_metadata: { hasAudio: false } } },
+  })).toThrow(/hasAudio/);
 });
 
 it("retains APIMart H3 defaults and exact request bytes", async () => {

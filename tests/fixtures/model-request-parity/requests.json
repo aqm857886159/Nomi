@@ -1061,52 +1061,6 @@
     }
    ]
   },
-  "builtin/apimart/MiniMax-H3-Context-IR": {
-   "model": "MiniMax-H3-Context-IR",
-   "lane": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "3269",
-     "body": "35aee1a7a131"
-    },
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "3508",
-     "body": "35958a75d304"
-    }
-   ],
-   "one-shot": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "723",
-     "body": "bff48fbff71b"
-    }
-   ],
-   "stream": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "724",
-     "body": "dfb24c3faa3c"
-    }
-   ],
-   "pdf": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "341",
-     "body": "be9907a18c9c"
-    }
-   ]
-  },
   "builtin/apimart/minimax-m3": {
    "model": "minimax-m3",
    "lane": [

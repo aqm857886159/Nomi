@@ -236,8 +236,7 @@
           "参考生视频",
           "首帧",
           "首尾帧",
-          "多模态参考",
-          "首尾帧和参考图"
+          "多模态参考"
         ],
         "references": {
           "first_frame": 1,
@@ -1682,12 +1681,7 @@
           "源视频"
         ],
         "references": {
-          "source_video": 1,
-          "first_frame": 1,
-          "last_frame": 1,
-          "image_ref": 9,
-          "video_ref": 3,
-          "audio_ref": 3
+          "source_video": 1
         },
         "resolutions": [],
         "aspectRatios": [],

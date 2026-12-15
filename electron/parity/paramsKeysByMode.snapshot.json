@@ -1,6 +1,6 @@
 {
  "summary": {
-  "samples": 724,
+  "samples": 716,
   "archetypes": 104,
   "samplesWithLeaks": {
    "canvas": 0,
@@ -15,7 +15,7 @@
    "run": 0,
    "emptyValue": 0
   },
-  "pathsDiffer": 147
+  "pathsDiffer": 139
  },
  "pathDifferences": [
   {
@@ -373,12 +373,6 @@
    "runStatus": "sent"
   },
   {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->firstlast_ref",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
    "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->ref",
    "kind": "one-refused",
    "canvasStatus": "refused:Error",
@@ -397,12 +391,6 @@
    "runStatus": "sent"
   },
   {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->firstlast_ref",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
    "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->ref",
    "kind": "one-refused",
    "canvasStatus": "refused:Error",
@@ -415,30 +403,6 @@
    "runStatus": "sent"
   },
   {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->first",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->firstlast",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->ref",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->t2v",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
    "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->first",
    "kind": "one-refused",
    "canvasStatus": "refused:Error",
@@ -446,12 +410,6 @@
   },
   {
    "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast_ref",
    "kind": "one-refused",
    "canvasStatus": "refused:Error",
    "runStatus": "sent"
@@ -470,12 +428,6 @@
   },
   {
    "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast_ref",
    "kind": "one-refused",
    "canvasStatus": "refused:Error",
    "runStatus": "sent"
@@ -1221,24 +1173,16 @@
   "minimax-h3-max|fal|minimax/h3-max|t2v->i2v",
   "minimax-h3-max|fal|minimax/h3-max|t2v->ref",
   "minimax-h3-metaso|metaso|MiniMax-H3|first->firstlast",
-  "minimax-h3-metaso|metaso|MiniMax-H3|first->firstlast_ref",
   "minimax-h3-metaso|metaso|MiniMax-H3|first->ref",
   "minimax-h3-metaso|metaso|MiniMax-H3|first->t2v",
   "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->first",
-  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->firstlast_ref",
   "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->ref",
   "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->t2v",
-  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->first",
-  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->firstlast",
-  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->ref",
-  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->t2v",
   "minimax-h3-metaso|metaso|MiniMax-H3|ref->first",
   "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast",
-  "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast_ref",
   "minimax-h3-metaso|metaso|MiniMax-H3|ref->t2v",
   "minimax-h3-metaso|metaso|MiniMax-H3|t2v->first",
   "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast",
-  "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast_ref",
   "minimax-h3-metaso|metaso|MiniMax-H3|t2v->ref",
   "minimax-h3-regeneration-metaso|metaso|MiniMax-H3-Regeneration|source_file->source_task",
   "minimax-h3-regeneration-metaso|metaso|MiniMax-H3-Regeneration|source_task->source_file",
@@ -3431,23 +3375,6 @@
    }
   },
   {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->firstlast_ref",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->ref",
    "canvas": {
     "status": "refused:Error",
@@ -3499,23 +3426,6 @@
    }
   },
   {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->firstlast_ref",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->ref",
    "canvas": {
     "status": "refused:Error",
@@ -3550,74 +3460,6 @@
    }
   },
   {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->first",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->firstlast",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->ref",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->t2v",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->first",
    "canvas": {
     "status": "refused:Error",
@@ -3636,23 +3478,6 @@
   },
   {
    "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast_ref",
    "canvas": {
     "status": "refused:Error",
     "statusWithParams": "refused:Error",
@@ -3704,23 +3529,6 @@
   },
   {
    "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast_ref",
    "canvas": {
     "status": "refused:Error",
     "statusWithParams": "refused:Error",

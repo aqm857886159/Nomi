@@ -9,8 +9,6 @@ const media = {
   reference_image_urls: "{{request.params.reference_image_urls}}",
   reference_video_urls: "{{request.params.reference_video_urls}}",
   reference_audio_urls: "{{request.params.reference_audio_urls}}",
-  reference_video_durations: "{{request.params.reference_video_durations}}",
-  reference_audio_durations: "{{request.params.reference_audio_durations}}",
 };
 const generation = { ...media, duration: "{{request.params.duration}}", ratio: "{{request.params.aspect_ratio}}" };
 const result = { task_id: "task.id", status: "task.status", error_message: "task.error.message" };
@@ -39,7 +37,7 @@ export const METASO_VIDEO_MODELS = [
       body: {
         ...generation, resolution: "{{request.params.resolution}}", fast_mode: "{{request.params.fast_mode}}",
         context_ir_enabled: "{{request.params.context_ir_enabled}}", generate_audio: "{{request.params.generate_audio}}",
-        generate_tail_frame: "{{request.params.generate_tail_frame}}", aigc_watermark: "{{request.params.aigc_watermark}}",
+        generate_tail_frame: "{{request.params.return_last_frame}}", aigc_watermark: "{{request.params.watermark}}",
       },
     }),
   },
@@ -54,9 +52,8 @@ export const METASO_VIDEO_MODELS = [
     modelKey: regenerate, labelZh: "MiniMax H3 再生成", kind: "video" as const, archetypeId: "minimax-h3-regeneration-metaso",
     mappings: metasoMappings(regenerate, tasks, {
       ...poll, endpoint: "video_regeneration", transform: "metaso-h3-regeneration-body",
-      body: { ...media, source_task_id: "{{request.params.source_task_id}}", base_video_url: "{{request.params.base_video_url}}",
-        source_video_metadata: "{{request.params.source_video_metadata}}", base_video_metadata: "{{request.params.base_video_metadata}}",
-        aigc_watermark: "{{request.params.aigc_watermark}}" },
+      body: { prompt: "{{request.prompt}}", source_task_id: "{{request.params.source_task_id}}",
+        base_video_url: "{{request.params.base_video_url}}", aigc_watermark: "{{request.params.watermark}}" },
     }),
   },
 ];

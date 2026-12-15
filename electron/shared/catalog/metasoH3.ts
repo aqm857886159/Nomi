@@ -3,7 +3,7 @@ export const METASO_SOURCE = { url: "https://metaso.cn/minimax-h3/api-docs/llms.
 export const H3_RESOLUTIONS = ["480p", "512p", "768P", "1080p", "2K"] as const;
 export const H3_RATIOS = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"] as const;
 export const H3_SWITCHES = {
-  fast_mode: false, context_ir_enabled: false, generate_audio: true, generate_tail_frame: false, aigc_watermark: false,
+  fast_mode: false, context_ir_enabled: false, generate_audio: true, return_last_frame: false, watermark: false,
 };
 export const IMAGE_FORMATS = ["jpeg", "jpg", "png", "webp"] as const;
 export const IMAGE_TIERS = ["1K", "2K", "4K"] as const;
