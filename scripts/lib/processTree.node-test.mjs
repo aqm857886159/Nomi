@@ -66,16 +66,22 @@ test('启动器前台进程组收到 SIGHUP 时子进程和孙进程一起消失
   const lifecycleModule = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../child-process-lifecycle.mjs')).href
   const launcherSource = [
     "import { spawn } from 'node:child_process'",
-    "import fs from 'node:fs'",
     `import { installChildProcessLifecycle } from ${JSON.stringify(lifecycleModule)}`,
+    "process.on('SIGHUP', () => process.exit(129))",
     'const lifecycle = installChildProcessLifecycle()',
-    `const child = lifecycle.track(spawn(process.execPath, ['-e', ${JSON.stringify([
+    `lifecycle.track(spawn(process.execPath, ['-e', ${JSON.stringify([
       "const { spawn } = require('node:child_process')",
-      `const grandchild = spawn(process.execPath, ['-e', ${JSON.stringify("process.on('SIGHUP', () => process.exit(129)); setInterval(() => {}, 1000)")}], { stdio: 'ignore' })`,
-      `require('node:fs').writeFileSync(${JSON.stringify(grandchildPidFile)}, String(grandchild.pid))`,
-      "process.on('SIGHUP', () => process.exit(129)); setInterval(() => {}, 1000)",
+      "const fs = require('node:fs')",
+      "process.on('SIGHUP', () => process.exit(129))",
+      `spawn(process.execPath, ['-e', ${JSON.stringify([
+        "const fs = require('node:fs')",
+        "process.on('SIGHUP', () => process.exit(129))",
+        `fs.writeFileSync(${JSON.stringify(grandchildPidFile)}, String(process.pid))`,
+        'setInterval(() => {}, 1000)',
+      ].join(';'))}], { stdio: 'ignore' })`,
+      `fs.writeFileSync(${JSON.stringify(childPidFile)}, String(process.pid))`,
+      'setInterval(() => {}, 1000)',
     ].join(';'))}], { stdio: 'ignore' }))`,
-    `fs.writeFileSync(${JSON.stringify(childPidFile)}, String(child.pid))`,
     'setInterval(() => {}, 1000)',
   ].join('\n')
   const launcherPath = path.join(dir, 'launcher.mjs')
