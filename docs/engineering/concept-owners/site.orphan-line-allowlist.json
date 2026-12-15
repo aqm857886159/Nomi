@@ -1,0 +1,22 @@
+{
+  "name": "官网短末行白名单匹配规则",
+  "subject": "site.orphan-line-allowlist",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/check-site-orphan-lines.mjs",
+    "symbol": "orphanKey"
+  },
+  "write_api": [
+    { "path": "scripts/check-site-orphan-lines.mjs", "symbol": "orphanKey" },
+    { "path": "scripts/check-site-orphan-lines.mjs", "symbol": "loadAllowlist" }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/check-site-orphan-lines.node-test.mjs",
+  "allowed_consumers": ["scripts/check-site.mjs"],
+  "since": "2026-12-15",
+  "notes": "官网门岗只按页面、宽度、标签和类名匹配表格窄栏。loadAllowlist 通过 validateAllowlist 拒绝旧四段键，applyAllowlist 用 orphanKey 同时核对违例和过期条目。"
+}

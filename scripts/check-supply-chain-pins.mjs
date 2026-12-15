@@ -36,7 +36,7 @@ export function evaluate({ registry, sources, today }) {
   const registered = new Set()
   for (const pin of pins) {
     const where = `pin "${pin.id ?? '(无 id)'}"`
-    for (const field of ['id', 'what', 'sourceFile', 'pinnedVersion', 'whyNotLatest', 'pinnedAt', 'reviewBy', 'upstreamReleasesUrl']) {
+    for (const field of ['id', 'what', 'sourceFile', 'pinnedVersion', 'whyNotLatest', 'pinnedAt', 'lastReviewed', 'upstreamSeen', 'reviewBy', 'upstreamReleasesUrl']) {
       if (typeof pin[field] !== 'string' || pin[field].trim() === '') errors.push(`${where}：缺 ${field}`)
     }
     if (typeof pin.whyNotLatest === 'string' && pin.whyNotLatest.trim().length < 40) {
@@ -56,12 +56,15 @@ export function evaluate({ registry, sources, today }) {
     }
     const reviewBy = Date.parse(`${pin.reviewBy}T00:00:00Z`)
     const pinnedAt = Date.parse(`${pin.pinnedAt}T00:00:00Z`)
-    if (Number.isNaN(reviewBy) || Number.isNaN(pinnedAt)) {
-      errors.push(`${where}：pinnedAt / reviewBy 要是 YYYY-MM-DD`)
+    const lastReviewed = Date.parse(`${pin.lastReviewed}T00:00:00Z`)
+    if (Number.isNaN(reviewBy) || Number.isNaN(pinnedAt) || Number.isNaN(lastReviewed)) {
+      errors.push(`${where}：pinnedAt / lastReviewed / reviewBy 要是 YYYY-MM-DD`)
       continue
     }
-    const days = Math.round((reviewBy - pinnedAt) / 86_400_000)
-    if (days > maxDays) errors.push(`${where}：复查期 ${days} 天 > 上限 ${maxDays} 天`)
+    if (lastReviewed < pinnedAt) errors.push(`${where}：lastReviewed ${pin.lastReviewed} 早于 pinnedAt ${pin.pinnedAt}`)
+    // 复查期从「上次真看过上游」算起，不从最初钉的那天算：只挪 reviewBy、不更新 lastReviewed / upstreamSeen 就会撞这条上限。
+    const days = Math.round((reviewBy - lastReviewed) / 86_400_000)
+    if (days > maxDays) errors.push(`${where}：距 lastReviewed 的复查期 ${days} 天 > 上限 ${maxDays} 天`)
     if (reviewBy < today) errors.push(`${where}：复查日期 ${pin.reviewBy} 已过——回去看一眼上游，再重新钉一次（不是顺手把日期往后挪）`)
     else notes.push(`· ${pin.id}（${pin.pinnedVersion}）复查日 ${pin.reviewBy}`)
   }
@@ -71,6 +74,15 @@ export function evaluate({ registry, sources, today }) {
     if (!registered.has(relative)) errors.push(`${relative} 声明了运行时下载的资产，却不在 ${REGISTRY_FILE} 里——新接一家要连带登记版本钉与「为什么不跟 latest」`)
   }
   return { errors, notes }
+}
+
+/** 距到期 ≤ withinDays 天（含已过期）的版本钉：给每次开工的「工程三个数」一行用，到期前 14 天协调就看得见。 */
+export function computeExpiringPins(registry, today, withinDays = 14) {
+  const pins = Array.isArray(registry?.pins) ? registry.pins : []
+  return pins
+    .map((pin) => ({ id: pin.id, reviewBy: pin.reviewBy, daysLeft: Math.round((Date.parse(`${pin.reviewBy}T00:00:00Z`) - today) / 86_400_000) }))
+    .filter((pin) => Number.isFinite(pin.daysLeft) && pin.daysLeft <= withinDays)
+    .sort((a, b) => a.daysLeft - b.daysLeft)
 }
 
 /**
