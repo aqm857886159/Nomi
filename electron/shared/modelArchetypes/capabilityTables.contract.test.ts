@@ -231,6 +231,7 @@ const FIXTURE_BY_ARCHETYPE: Record<string, string> = {
   'kling-3.0': 'kling-v3', 'veo-3.1': 'veo3.1-fast', 'wan-3.0-apimart': 'wan3.0-video',
   'veo3.1-fast-official': 'request-fields/veo3.1-official', 'veo3.1-quality-official': 'request-fields/veo3.1-official',
   'seedream-5-5': 'seedream-5-5', 'seedream-5-pro': 'doubao-seedream-5-0-pro',
+  'minimax-h3-metaso': '../metaso/MiniMax-H3',
 }
 type RequestField = { name: string; quote: string; source: string; fetchedAt: string }
 function requestFieldsFor(table: CapabilityTable): RequestField[] {
@@ -269,7 +270,7 @@ describe('capability tables (docs/models/capabilities) vs archetypes', () => {
     expect(fields.length, `${table.file} 的官方夹具没有 requestFields`).toBeGreaterThan(0)
     for (const field of fields) {
       expect(field.quote.trim().length, `${field.name} 没有文档原文`).toBeGreaterThan(0)
-      expect(field.source, `${field.name} 出处不是官方文档`).toMatch(/^https:\/\/docs\.apimart\.ai\//)
+      expect(field.source, `${field.name} 出处不是官方文档`).toMatch(/^https:\/\/(?:docs\.apimart\.ai|metaso\.cn)\//)
       expect(field.fetchedAt, `${field.name} 没有抓取日`).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     }
     expect(checkRequestFields(table, fields)).toEqual([])
