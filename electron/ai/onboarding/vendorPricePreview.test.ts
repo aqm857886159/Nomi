@@ -170,6 +170,7 @@ describe("declarative credits-only vendor (acme-cloud)", () => {
       createdAt: "2026-12-15T00:00:00Z", updatedAt: "2026-12-15T00:00:00Z",
     }],
     mappings: [{
+      id: "acme-t2v", name: "Acme Video Pro T2V",
       vendorKey: "acme-cloud", modelKey: "acme-video-pro", taskKind: "text_to_video", enabled: true,
       create: {
         method: "POST",
