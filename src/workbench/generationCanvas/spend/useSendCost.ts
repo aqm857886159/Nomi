@@ -59,10 +59,9 @@ export function useSampleFinalCost(sample: SampleFacts | null, resolution: strin
   return useCostOf(usePricePreview(input), { idle })
 }
 
-function resolveVendorName(vendorKey: string | undefined, payloadVendorName: string | undefined): string | undefined {
-  if (typeof payloadVendorName === 'string' && payloadVendorName.trim()) return payloadVendorName.trim()
-  if (!vendorKey) return undefined
-  const raw = peekVendorDisplayName(vendorKey)
+export function resolveQuoteVendorDisplayName(vendorKey: string | undefined, payloadVendorName: string | undefined): string | undefined {
+  const raw = (typeof payloadVendorName === 'string' && payloadVendorName.trim())
+    || (vendorKey ? peekVendorDisplayName(vendorKey)?.trim() : '')
   if (!raw) return undefined
   const translated = translateModelDisplayText(raw).trim()
   return translated || undefined
@@ -85,7 +84,7 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
   const state = sendCostState(preview, { idle })
   if (state.kind === 'none') return { vendorKey: preview.vendorKey }
   if (state.kind === 'unknown') {
-    const vendorName = resolveVendorName(preview.vendorKey, state.unknown.vendorName)
+    const vendorName = resolveQuoteVendorDisplayName(preview.vendorKey, state.unknown.vendorName)
     return {
       vendorKey: preview.vendorKey,
       credits: sendCostUnknownPill(t),
@@ -93,7 +92,7 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
       description: sendCostUnknownDescription(state.unknown, t, i18n.language, vendorName),
     }
   }
-  const vendorName = resolveVendorName(preview.vendorKey, state.quote.vendorName)
+  const vendorName = resolveQuoteVendorDisplayName(preview.vendorKey, state.quote.vendorName)
   const unitOptions = sendCostUnitOptions(state.quote, t, i18n.language)
   const effectiveUnit: SendCostUnit = unitOptions.some((o) => o.unit === unit) ? unit : state.quote.unit
   return {

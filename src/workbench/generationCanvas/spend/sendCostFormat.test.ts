@@ -201,11 +201,14 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     const desc3x = sendCostDescription({ ...q16, durationMultiplier: { afterSeconds: 15, multiplier: 3 } }, tf, locale, 'credits')
     expect(desc3x).toContain(DICT[locale].durationMultiplier.replace('{{after}}', '15').replace('{{multiplier}}', '3'))
 
-    // 点数 + 换算美元（悬停含换算口径与日期，菜单仍为 []）
+    // 点数 + 换算美元（悬停含换算口径与 formatPriceAsOf 同格式日期，菜单仍为 []）
     expect(sendCostUnitOptions(qConverted, tf, locale)).toEqual([])
     expect(sendCostPillText(qConverted, locale, 'usd', tf)).toBe(locale === 'zh-CN' ? '153 点' : '153 credits')
     const descConverted = sendCostDescription(qConverted, tf, locale, 'credits')
-    expect(descConverted).toContain(DICT[locale].creditsUsdConversion.replace('{{usd}}', '$7.65').replace('{{date}}', '2026-12-01'))
+    const expectedConvDate = formatPriceAsOf('2026-12-01', locale)
+    expect(expectedConvDate).toBe(locale === 'zh-CN' ? '12月1日' : 'December 1')
+    expect(descConverted).toContain(DICT[locale].creditsUsdConversion.replace('{{usd}}', '$7.65').replace('{{date}}', expectedConvDate))
+    expect(descConverted).not.toContain('2026-12-01')
     expect(descConverted).toContain('Acme Cloud')
     expect(descConverted).toContain(formatPriceAsOf('2026-12-15', locale))
 
@@ -230,13 +233,18 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     expect(dualDesc).not.toContain('APIMart')
   })
 
-  it('sendCost 词典全量零供应商硬编码（所有可见文案供应商名走 {{vendor}} 占位）', () => {
+  it('sendCost 与 sendCostLowBalance 词典全量零供应商硬编码（所有可见文案供应商名走 {{vendor}} 占位）', () => {
     const collectLeaves = (node: unknown): string[] => {
       if (typeof node === 'string') return [node]
       if (!node || typeof node !== 'object') return []
       return Object.values(node).flatMap(collectLeaves)
     }
-    const leaves = [...collectLeaves(zhGenerationCommon.composer.sendCost), ...collectLeaves(enGenerationCommon.composer.sendCost)]
+    const leaves = [
+      ...collectLeaves(zhGenerationCommon.composer.sendCost),
+      ...collectLeaves(enGenerationCommon.composer.sendCost),
+      ...collectLeaves(zhGenerationCommon.composer.sendCostLowBalance),
+      ...collectLeaves(enGenerationCommon.composer.sendCostLowBalance),
+    ]
     for (const leaf of leaves) {
       expect(leaf).not.toMatch(/\b(apimart|kie|volcengine|minimax|higgsfield|runway|replicate|fal)\b/i)
     }

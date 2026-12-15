@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 import type { VendorAccountBalance } from '../../../../electron/shared/contracts/vendorAccountBalance'
 import type { VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
-import { formatCreditValue } from './sendCostFormat'
+import { formatCreditValue, resolveSendCostVendorLabel } from './sendCostFormat'
 
 export type SendCostLowBalance = {
   shortfallCredits: number
@@ -22,6 +22,7 @@ export function resolveSendCostLowBalance(
   balance: VendorAccountBalance | null,
   t: TFunction,
   locale: string,
+  vendorName?: string,
 ): SendCostLowBalance | null {
   if (!quote || typeof quote.credits !== 'number' || !Number.isFinite(quote.credits) || quote.credits <= 0) return null
   if (!balance || balance.unlimited || balance.remainCredits === null || !Number.isFinite(balance.remainCredits)) return null
@@ -32,11 +33,12 @@ export function resolveSendCostLowBalance(
   const shortfallValue = formatCreditValue(rawShortfall, locale)
   const balanceValue = formatCreditValue(Math.max(0, balance.remainCredits), locale)
   const needValue = formatCreditValue(quote.credits, locale)
+  const vendor = resolveSendCostVendorLabel(t, vendorName ?? quote.vendorName)
   return {
     shortfallCredits: rawShortfall,
     shortfallText: t('generationCommon.composer.sendCostLowBalance.shortfall', { value: shortfallValue }),
     topUpLabel: t('generationCommon.composer.sendCostLowBalance.topUp'),
-    topUpAriaLabel: t('generationCommon.composer.sendCostLowBalance.topUpAria', { value: shortfallValue }),
+    topUpAriaLabel: t('generationCommon.composer.sendCostLowBalance.topUpAria', { vendor, value: shortfallValue }),
     description: t('generationCommon.composer.sendCostLowBalance.description', {
       balance: balanceValue,
       need: needValue,

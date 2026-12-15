@@ -62,10 +62,9 @@ function quoteUsdAmount(quote: VendorPriceQuote): number {
   return hasConvertedUsd(quote) ? quote.usd : 0
 }
 
-function resolveVendorLabel(vendorName: string | undefined, t?: TFunction): string {
+export function resolveSendCostVendorLabel(t: TFunction, vendorName?: string): string {
   const trimmed = typeof vendorName === 'string' ? vendorName.trim() : ''
-  if (trimmed) return trimmed
-  return t ? t('generationCommon.composer.sendCost.vendorFallback') : 'the vendor'
+  return trimmed || t('generationCommon.composer.sendCost.vendorFallback')
 }
 
 export function formatCreditValue(value: number, locale: string): string {
@@ -205,7 +204,7 @@ export function sendCostUnknownDescription(
   locale: string,
   vendorName?: string,
 ): string {
-  const vendor = resolveVendorLabel(vendorName ?? unknown.vendorName, t)
+  const vendor = resolveSendCostVendorLabel(t, vendorName ?? unknown.vendorName)
   return `${t(UNKNOWN_HOVER_KEYS[unknown.reason], { vendor })} ${t('generationCommon.composer.sendCost.asOf', { date: formatPriceAsOf(unknown.asOf, locale) })}`
 }
 
@@ -247,7 +246,7 @@ export function sendCostDescription(
         : publicEstimateUsd(quote, locale)
     return t('generationCommon.composer.sendCost.catalogEstimate', { value })
   }
-  const vendor = resolveVendorLabel(vendorName ?? quote.vendorName, t)
+  const vendor = resolveSendCostVendorLabel(t, vendorName ?? quote.vendorName)
   const multiplierNote = quote.durationMultiplier
     ? quote.durationMultiplier.multiplier === 2
       ? t('generationCommon.composer.sendCost.durationDouble', { after: quote.durationMultiplier.afterSeconds })
@@ -263,7 +262,7 @@ export function sendCostDescription(
     if (hasConvertedUsd(quote)) {
       parts.push(t('generationCommon.composer.sendCost.creditsUsdConversion', {
         usd: publicEstimateUsd(quote, locale),
-        date: quote.usdConversionAsOf,
+        date: formatPriceAsOf(quote.usdConversionAsOf, locale),
       }))
     }
     if (multiplierNote) parts.push(multiplierNote)

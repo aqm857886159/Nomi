@@ -1169,7 +1169,7 @@ export const zhGenerationCommon = {
     sendCostLowBalance: {
       shortfall: '还差 {{value}} 积分',
       topUp: '去充值',
-      topUpAria: '去 APIMart 充值（还差 {{value}} 积分）',
+      topUpAria: '去 {{vendor}} 充值（还差 {{value}} 积分）',
       description: '当前余额约 {{balance}} 积分，这次约需 {{need}} 积分，还差 {{shortfall}} 积分。充值后返回即可继续生成。',
     },
   },
@@ -3187,7 +3187,7 @@ export const enGenerationCommon = {
     sendCostLowBalance: {
       shortfall: 'Short {{value}} credits',
       topUp: 'Top up',
-      topUpAria: 'Top up on APIMart (short {{value}} credits)',
+      topUpAria: 'Top up on {{vendor}} (short {{value}} credits)',
       description: 'Current balance is about {{balance}} credits; this run needs about {{need}} credits ({{shortfall}} short). Return after topping up to continue.',
     },
   },
