@@ -99,6 +99,17 @@ describe('quote-bound paid submission', () => {
     await expect(assertAndConsumeQuotedSpend(grantId, 'a', usd, ask)).rejects.toThrow()
     expect(ask).toHaveBeenCalledOnce()
   })
+  it('估不出价的那一镜：创作者确认过就照发、不再问；名额只有确认时那几个', async () => {
+    const { assertAndConsumeQuotedSpend } = await import('./spendGrant')
+    const unknown = { vendorKey: 'relay', modelKey: 'image', price: { kind: 'unknown' as const, reason: 'not-listed' as const, asOf: '2026-12-01' } }
+    const grantId = mintSpendGrant({ nodeIds: ['a', 'b'], quote: { lines: [unknown], totals: sumPricesByUnit([unknown]) } })
+    const ask = vi.fn(async () => false)
+    await assertAndConsumeQuotedSpend(grantId, 'a', unknown, ask)
+    expect(ask).not.toHaveBeenCalled()
+    // 确认时只有一镜估不出；第二镜也估不出，就不在确认过的范围里，要再问。
+    await expect(assertAndConsumeQuotedSpend(grantId, 'b', unknown, ask)).rejects.toThrow()
+    expect(ask).toHaveBeenCalledOnce()
+  })
   it('keeps credits of two vendors in separate buckets', async () => {
     const { assertAndConsumeQuotedSpend } = await import('./spendGrant')
     const grantId = mintSpendGrant({ nodeIds: ['a'], quote: quoteOf(line(5)) })
