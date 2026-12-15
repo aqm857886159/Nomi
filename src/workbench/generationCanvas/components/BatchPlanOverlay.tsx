@@ -79,6 +79,10 @@ export function BatchPlanOverlay() {
         ? t('generationCommon.batchPlan.estCost', { credits: cost.credits })
         : t('generationCommon.batchPlan.estCostUnknown')
 
+  const detailLabel =
+    t('generationCommon.batchPlan.firstWave', { count: firstWaveCount }) +
+    (plan.blocked.length > 0 ? t('generationCommon.batchPlan.blocked', { count: plan.blocked.length }) : '')
+
   return (
     <div className={cn('absolute inset-0 z-40 pointer-events-none')} data-batch-plan-overlay>
       <ViewportPortal>
@@ -117,22 +121,22 @@ export function BatchPlanOverlay() {
       </ViewportPortal>
       <div
         className={cn(
-          'pointer-events-auto absolute left-1/2 top-3 -translate-x-1/2',
+          // 舞台顶部居中，最宽 = 舞台宽 − 24px（左右各留 12px）；放不下时只让中间那句说明省略。
+          'pointer-events-auto absolute left-1/2 top-3 -translate-x-1/2 w-max max-w-[calc(100%-24px)]',
           'flex items-center gap-3 rounded-nomi border border-nomi-line bg-nomi-paper py-2 px-3 shadow-nomi-md',
         )}
       >
         <IconListCheck size={16} className={cn('shrink-0 text-nomi-accent')} aria-hidden />
-        <span className={cn('text-body-sm font-medium text-nomi-ink whitespace-nowrap')}>
+        <span className={cn('shrink-0 text-body-sm font-medium text-nomi-ink whitespace-nowrap')}>
           {t('generationCommon.batchPlan.summary', { count: planCount, waves: plan.waves.length })}
         </span>
-        <span className={cn('text-caption text-nomi-ink-60 whitespace-nowrap')}>
-          {t('generationCommon.batchPlan.firstWave', { count: firstWaveCount })}
-          {plan.blocked.length > 0 ? t('generationCommon.batchPlan.blocked', { count: plan.blocked.length }) : ''}
+        <span className={cn('min-w-0 truncate text-caption text-nomi-ink-60')} title={detailLabel} data-batch-plan-detail>
+          {detailLabel}
         </span>
         {costLabel ? (
           <span
             className={cn(
-              'text-caption whitespace-nowrap',
+              'shrink-0 text-caption whitespace-nowrap',
               cost && cost.known ? 'text-nomi-ink-60' : 'text-nomi-ink-40',
             )}
             data-batch-plan-cost
@@ -142,6 +146,7 @@ export function BatchPlanOverlay() {
         ) : null}
         <DecisionBar
           inline
+          className="shrink-0"
           cancelLabel={t('generationCommon.batchPlan.cancel')}
           onCancel={cancel}
           primaryLabel={t('generationCommon.batchPlan.generate')}
