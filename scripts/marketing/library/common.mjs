@@ -13,9 +13,10 @@ export function apiVendors(model, locale) {
     .map((vendor) => ({ ...vendor, name: names[vendor.key] ?? vendor.name }))
 }
 
-export function durationMaxOf(duration) {
+export function durationMaxOf(duration, { includeOptions = true } = {}) {
   if (!duration) return null
   if (duration.max != null) return duration.max
+  if (!includeOptions) return null
   const opts = (duration.options ?? []).map(Number).filter(Number.isFinite)
   return opts.length ? Math.max(...opts) : null
 }
@@ -32,15 +33,15 @@ export function primaryDurationOf(model) {
   return Object.values(byVendor)[0] ?? facts.durationSeconds ?? null
 }
 
-function extraLongVendorDurations(model, locale) {
+function extraLongVendorDurations(model, locale, options = {}) {
   const byVendor = model?.facts?.durationByVendor
   if (!byVendor) return []
-  const primaryMax = durationMaxOf(primaryDurationOf(model))
+  const primaryMax = durationMaxOf(primaryDurationOf(model), options)
   if (primaryMax == null) return []
   const groups = new Map()
   for (const vendor of apiVendors(model, locale)) {
     const dur = byVendor[vendor.key]
-    const max = durationMaxOf(dur)
+    const max = durationMaxOf(dur, options)
     if (max == null || max <= primaryMax) continue
     const sig = JSON.stringify(dur)
     if (!groups.has(sig)) groups.set(sig, { names: [], duration: dur, max })
@@ -49,12 +50,12 @@ function extraLongVendorDurations(model, locale) {
   return [...groups.values()]
 }
 
-export function formatDurationMaxText(model, locale) {
-  const maxDur = durationMaxOf(primaryDurationOf(model))
+export function formatDurationMaxText(model, locale, options = {}) {
+  const maxDur = durationMaxOf(primaryDurationOf(model), options)
   if (maxDur == null || maxDur <= 0) return null
   const isZh = locale === 'zh-CN'
   const base = isZh ? `${maxDur} 秒` : `${maxDur} s`
-  const extras = extraLongVendorDurations(model, locale)
+  const extras = extraLongVendorDurations(model, locale, options)
   if (!extras.length) return base
   const extraText = extras
     .map((e) => `${e.names.join(' / ')} ${isZh ? `${e.max} 秒` : `${e.max} s`}`)
