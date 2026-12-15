@@ -122,7 +122,7 @@ export function createProductionGenerationOperationStore(
       return operation;
     },
     read,
-    async patch(projectId, operationId, patch, now, shotId, target) {
+    async patch(projectId, operationId, patch, now, shotId, target, envelope) {
       const current = read(projectId, operationId);
       const targetRun = owner.readFull(projectId, operationId);
       assertTarget(targetRun, target);
@@ -144,7 +144,7 @@ export function createProductionGenerationOperationStore(
           : `generation.patch:${operationId}:v${targetRun.planVersion}:${current.candidate.revision}`,
         expectedRevision: targetRun.revision,
         type: "generation.patch",
-        payload: { patch, ...(shotId ? { shotId } : {}) },
+        payload: { patch, ...(shotId ? { shotId } : {}), ...(shotId && envelope ? { envelope } : {}) },
         issuedAt: now,
       });
       const operation = operationFromRun(result.run);

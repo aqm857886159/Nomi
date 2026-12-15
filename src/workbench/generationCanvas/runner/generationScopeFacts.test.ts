@@ -66,6 +66,11 @@ describe('依赖分波', () => {
 })
 
 // W2 冻结门（GUI 批量侧结构强制核）：视觉锚未冻结 → 引用它的镜头拦下（reason:'unfrozen-anchor'）。
+// 道具卡 = 图片节点 + meta.anchorKind:'prop'（没有 prop 节点种类，见 visualAnchorKindOf）。
+const propAnchorNode = (id: string, frozen: boolean): GenerationCanvasNode => {
+  const base = anchorNode(id, 'image', frozen)
+  return { ...base, meta: { ...base.meta, anchorKind: 'prop' } } as GenerationCanvasNode
+}
 const anchorNode = (id: string, kind: string, frozen: boolean, withResult = true): GenerationCanvasNode =>
   ({
     id,
@@ -103,7 +108,7 @@ describe('依赖分波 · W2 冻结门', () => {
   })
 
   it('场景/道具卡同规则：未冻结即拦下引用它的镜头', () => {
-    const nodes = [anchorNode('场景卡', 'scene', false), anchorNode('道具卡', 'prop', false), node('镜头1'), node('镜头2')]
+    const nodes = [anchorNode('场景卡', 'scene', false), propAnchorNode('道具卡', false), node('镜头1'), node('镜头2')]
     const edges = [edge('场景卡', '镜头1', 'style_ref'), edge('道具卡', '镜头2', 'reference')]
     const plan = waves(['镜头1', '镜头2'], { nodes, edges })
     expect(plan.blocked.map((b) => [b.nodeId, b.reason]).sort()).toEqual([

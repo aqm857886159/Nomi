@@ -22,6 +22,10 @@
     {
       "path": "src/workbench/capability/landedShotIntent.ts",
       "symbol": "placeLandedReferences"
+    },
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "projectAnchorEdges"
     }
   ],
   "forbidden_derivations": [],

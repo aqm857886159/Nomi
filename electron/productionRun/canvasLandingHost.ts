@@ -79,14 +79,14 @@ export type CanvasLandingHost = {
 };
 
 /** 纯函数：一份 Run + 项目开没开着 → 它此刻在画布上的真实状态。 */
-export function draftCanvasLandingOfRun(run: ProductionRun, projectOpen: boolean): DraftCanvasLanding | undefined {
+export function draftCanvasLandingOfRun(run: ProductionRun, projectOpen: boolean, anchorEdges?: ReadonlyArray<{ source: string; target: string }>): DraftCanvasLanding | undefined {
   const plan = run.generationPlan;
   if (!plan) return undefined;
   const shots = plan.shots && plan.shots.length > 0
     ? plan.shots.map((shot) => ({ shotId: shot.shotId, nodeId: shot.nodeId }))
     : [{ shotId: plan.candidate.candidateId, nodeId: plan.nodeId }];
   const nodes = shots.flatMap((shot) => shot.nodeId ? [{ shotId: shot.shotId, nodeId: shot.nodeId }] : []);
-  if (nodes.length > 0) return { state: "placed", nodes, shotCount: shots.length };
+  if (nodes.length > 0) return { state: "placed", nodes, shotCount: shots.length, ...(anchorEdges ? { edges: anchorEdges.map((edge) => ({ anchorNodeId: edge.source, shotNodeId: edge.target })) } : {}) };
   if (run.origin.sourceDocument) return { state: "not_placed", reason: "document_plan" };
   return { state: "not_placed", reason: projectOpen ? "not_landed" : "project_closed" };
 }
@@ -135,10 +135,13 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
   };
   const runLanding = (projectId: string, runId: string): Promise<boolean> =>
     enqueue(runKey(projectId, runId), () => landOnce(projectId, runId, false));
+  // 每个 Run 最近一次落地后，渲染层报回的画布上真有的「锚 → 视频」边（节点 id 对）。回执读它，不读计划里的意图。
+  const anchorEdgesByRun = new Map<string, ReadonlyArray<{ source: string; target: string }>>();
   /** 一份落地依赖：渲染层、项目根、计划名，以及把绑定写回 Run 的那条命令。投影与派发前落地共用（P1 一个家）。 */
   const landingDeps = (projectId: string, landing: ProductionRun): CanvasLandingDeps => ({
     requestRenderer: deps.requestRenderer,
     projectRoot: deps.resolveProjectRoot(projectId),
+    anchorEdgesReported: (edges) => { anchorEdgesByRun.set(runKey(projectId, landing.runId), edges); },
     planName: landing.authoring?.title ?? landing.brief?.goal,
     ...(deps.resolveReferenceUrl ? { resolveReferenceUrl: deps.resolveReferenceUrl } : {}),
     bindShotNodes: async (boundProjectId, boundRunId, expectedRevision, bindings) => {
@@ -280,7 +283,7 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
       try {
         await settleLanding(projectId);
         const run = deps.readRun(projectId, runId);
-        return run ? draftCanvasLandingOfRun(run, deps.isProjectOpen(projectId)) : undefined;
+        return run ? draftCanvasLandingOfRun(run, deps.isProjectOpen(projectId), anchorEdgesByRun.get(runKey(projectId, runId))) : undefined;
       } catch {
         return undefined;
       }

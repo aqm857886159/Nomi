@@ -39,6 +39,8 @@ export const GENERATION_PROBLEM_NEXT_LIST = [
   "use_allowed_value",
   "drop_field",
   "reduce_references",
+  /** 草稿带参考卡、视频要用它们的图：只有 Nomi 画布按边分波、等定妆才带得上，外部宿主的调度器不读边。 */
+  "generate_on_canvas",
   "fix_field",
 ] as const;
 
@@ -92,6 +94,7 @@ export type GenerationProblemInput =
   | ({ code: "duration_not_in_mode" } & Pick<Facts, "field" | "allowed" | "min" | "max"> & Pick<GenerationProblemModelFacts, "model" | "value">)
   | ({ code: "reference_over_capacity" } & Required<Pick<Facts, "max">> & Pick<Facts, "field"> & Pick<GenerationProblemModelFacts, "model" | "value">)
   | ({ code: "reference_role_not_in_mode" } & Pick<Facts, "field" | "allowed"> & Pick<GenerationProblemModelFacts, "model" | "value">)
+  | ({ code: "needs_canvas" } & Pick<Facts, "field">)
   | ({ code: "parameter_not_allowed" } & Pick<Facts, "field" | "allowed"> & Required<Pick<GenerationProblemModelFacts, "detail">>);
 
 /** 按码与事实定下一步。同一个码，事实不同，下一步不同。 */
@@ -105,6 +108,7 @@ function nextFor(input: GenerationProblemInput): GenerationProblemNext {
       return input.allowed?.length || input.min !== undefined || input.max !== undefined ? "use_allowed_value" : "drop_field";
     case "reference_over_capacity": return "reduce_references";
     case "reference_role_not_in_mode": return "use_allowed_value";
+    case "needs_canvas": return "generate_on_canvas";
     case "parameter_not_allowed": return "fix_field";
   }
 }
@@ -173,6 +177,8 @@ export function generationProblemModelText(input: GenerationProblemInput): strin
       return `${input.model ?? "This mode"} does not take a reference used as ${input.value ?? "this role"} in this mode.`
         + (input.allowed?.length ? ` It takes: ${list(input.allowed)}.` : "")
         + " Change the reference's role, or ask the user.";
+    case "needs_canvas":
+      return "This draft has reference cards (anchors) that its video shots must use. Only the Nomi canvas can send those videos with the anchors' frozen images; this gate would send them without. Nothing was sealed or spent.";
     case "parameter_not_allowed":
       return input.detail;
   }
@@ -189,6 +195,7 @@ export const GENERATION_PROBLEM_NEXT_ACTION_EN: Readonly<Record<Exclude<Generati
   use_allowed_value: "Use one of the allowed values listed above and call the same tool again.",
   drop_field: "Leave that field out and call the same tool again.",
   reduce_references: "Send fewer references (at most the limit above) and call the same tool again.",
+  generate_on_canvas: "Tell the user this draft has reference cards and must be generated on the Nomi canvas (open the project, freeze the cards, then generate). Do not retry this gate.",
 };
 
 const stringList = (value: unknown): readonly string[] | undefined =>
