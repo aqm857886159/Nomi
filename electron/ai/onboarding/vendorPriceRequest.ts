@@ -1,15 +1,16 @@
-import type { CatalogState, Model } from '../../catalog/types'
+import type { CatalogState, HttpOperation, Model, Vendor } from '../../catalog/types'
 import type { TaskRequest } from '../../taskTypes'
-import { selectTaskMapping } from '../../catalog/types'
+import { billingKindForTaskKind, selectExecutableModel, selectTaskMapping } from '../../catalog/types'
 import { modelReferenceSelection } from '../../catalog/modelCatalogListing'
 import { applyHeadlessParamDefaults, variantFromRequestExtras } from '../../catalog/taskParams'
 import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
-import { parsePriceSnapshot, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
+import { parsePriceSnapshot, type SnapshotRequestShape, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
 import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
 import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
+import { modelKindForTaskKind } from '../../shared/capabilityModeManifest'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 
 const defaultSnapshotFile = parsePriceSnapshot(priceSnapshotJson)
@@ -101,7 +102,28 @@ function layerSplitMaxImages(body: Record<string, unknown>): number | null | und
 /** 询价的结局：能问价目的请求；或这次请求的形状本身就让价算不出（带着原因，不是沉默）。 */
 export type PriceQueryOutcome = { query: VendorPriceQuery } | { reason: PriceUnknownReason }
 
-/** 发出去那一刻的最终请求体（模板渲染之后）与它属于的目录行——报价函数的唯一输入。 */
+/**
+ * 一次约价请求「选中的那份参数」：目录行、映射找好，默认值补完（只补这一次）。
+ * 价目主人两步走、同一个来源：用户目录价按 `request.extras` 算（键就是创作者选参数时的那些名字，和封印的合同参数同一套）；
+ * 要问官方价目时再把**同一个** `request` 渲染成发给供应商的报文（报文键各家写法不同，只给官方价目读）。
+ */
+export type PriceSelection = {
+  vendorKey: string
+  builtinVendor: string
+  kind: NonNullable<ReturnType<typeof modelKindForTaskKind>>
+  vendor: Vendor
+  model: Model
+  operation: HttpOperation
+  /**
+   * `filled: true`：默认值补完，`request.extras` 就是渲染报文时 `buildProfileHttpRequest` 吃进去的那一个对象（发送口补的同一份）。
+   * `filled: false`：草稿还凑不成一次能发的请求（缺必需输入等，补默认值那一步拒了）——真发也发不出去，没有「发送口那一份」；
+   * `request` 原样是创作者已选的参数，只够按用户目录价「按已选参数估」，官方价目问不了（`auto-param`）。
+   */
+  request: TaskRequest
+  filled: boolean
+}
+
+/** 发出去那一刻的最终请求体（模板渲染之后）与它属于的目录行——官方价目报价的唯一输入。 */
 export type FinalPriceRequest = {
   vendorKey: string
   builtinVendor: string
@@ -113,7 +135,101 @@ export type FinalPriceRequest = {
 }
 
 /**
- * 把一次约价请求渲染成「最终请求体」（和真发同一条渲染路径 `buildProfileHttpRequest`，不另拼一份）。
+ * 价目主人第 ① 步「查身份」：这次请求是哪一行目录——和执行时挑模型是同一个函数（`selectExecutableModel`：
+ * 同一家、启用、类别对得上，精确模型号优先、再认别名），所以报的价和真发的永远是同一行。只认身份，不看映射——
+ * 用户在目录里填的价只认这一行，和这次请求能不能被目录模板渲染（自定义调用、没有映射、文本 / 读图类别）无关。
+ */
+export function priceModelOf(payload: VendorPriceRequest, catalog: CatalogState): Model | null {
+  const vendorKey = payload?.vendorKey
+  const request = payload?.request
+  const modelKey = request?.extras?.modelKey
+  if (typeof vendorKey !== 'string' || typeof modelKey !== 'string' || typeof request?.kind !== 'string') return null
+  return selectExecutableModel(catalog.models, vendorKey, modelKey, billingKindForTaskKind(request.kind)) ?? null
+}
+
+/**
+ * 价目主人第 ② 步「定参数」的映射那一半：在 ① 查到的那一行上找映射，补完默认值，得到选中的那份参数（`PriceSelection`）。
+ * 不是目录能渲染的请求（没这家 / 自定义调用 / 多步流程 / 非媒体类别 / 没映射）→ null；补默认值被拒 → `filled: false`。
+ */
+export function selectPriceRequest(
+  payload: VendorPriceRequest,
+  catalog: CatalogState,
+  model: Model | null = priceModelOf(payload, catalog),
+): PriceSelection | null {
+  const vendorKey = payload?.vendorKey
+  const request = payload?.request
+  if (typeof vendorKey !== 'string' || !request || !model) return null
+  const kind = modelKindForTaskKind(request.kind)
+  if (!kind || !isJsonRecord(request.extras)) return null
+  const vendor = catalog.vendors.find(row => row.key === vendorKey && row.enabled)
+  if (!vendor || model.kind !== kind || model.customCall) return null
+  const selection = request.extras.archetype
+  const mode = isJsonRecord(selection) ? selection.modeId : request.extras.modeId
+  const modeId = typeof mode === 'string' ? mode : undefined
+  const mapping = selectTaskMapping(catalog.mappings, vendorKey, request.kind, model.modelKey, modeId)
+  if (!mapping?.create || mapping.create.process) return null
+  const found = { vendorKey, builtinVendor: builtinVendorKeyOfKey(vendorKey), kind, vendor, model, operation: mapping.create }
+  try {
+    const extras = applyHeadlessParamDefaults(request.extras, modelReferenceSelection(vendorKey, model, request.kind, modeId), mapping.create.defaultParams, mapping.create.body)
+    return { ...found, request: { ...request, extras }, filled: true }
+  } catch {
+    // 草稿没填全（缺必需输入等）：这次的选项还凑不成一次能发的请求，只留创作者已选的参数。
+    return { ...found, request, filled: false }
+  }
+}
+
+/**
+ * 选中的参数能不能渲染成一次请求（只跑模板，不查快照的请求形状、不跑供应商变换）。
+ * 用户目录价不看报文，只用它判断草稿填没填全：渲染不出来 → 价照报，悬停说「按已选参数估」。
+ */
+export function selectionRenders(selection: PriceSelection): boolean {
+  if (!selection.filled || !URL.canParse(selection.vendor.baseUrlHint || '')) return false
+  try {
+    buildProfileHttpRequest({ vendor: selection.vendor, model: selection.model, operation: selection.operation, apiKey: '', request: selection.request })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 把选中的参数渲染成发给供应商的最终请求体（和真发同一条渲染路径 `buildProfileHttpRequest`，不另拼一份、不再补默认值），
+ * 并按入仓快照对请求形状的要求核对：允许的变换、声明的端点、同源 POST、`body.model` 是线上型号名。
+ * 过不了（非声明端点 / 非允许变换 / 非图片视频）→ null：官方价目套不上；模板渲染不出来 → `auto-param`。
+ */
+export function renderSelectionForSnapshot(
+  selection: PriceSelection,
+  snapshot: VendorPriceSnapshot,
+): FinalPriceRequest | { reason: PriceUnknownReason } | null {
+  const { vendorKey, builtinVendor, kind, vendor, model, operation, request } = selection
+  if (kind !== 'image' && kind !== 'video') return null
+  if (!selection.filled) return { reason: 'auto-param' }
+  const shape: SnapshotRequestShape = snapshot.requestShape ?? {}
+  const transform = operation.request_transform
+  if (transform && !(shape.allowedTransforms ?? []).includes(transform)) return null
+  if (!URL.canParse(vendor.baseUrlHint || '')) return null
+  try {
+    const rendered = buildProfileHttpRequest({ vendor, model, operation, apiKey: '', request })
+    const url = new URL(rendered.url)
+    if (rendered.method !== 'POST' || url.origin !== new URL(vendor.baseUrlHint!).origin) return null
+    const allowedEndpoints = shape.endpoints
+    if (allowedEndpoints) {
+      const paths = allowedEndpoints[kind]
+      if (!paths || !paths.includes(url.pathname)) return null
+    }
+    const body = transform
+      ? applyRequestTransformSync(transform, rendered.body, { baseUrl: vendor.baseUrlHint ?? '', request })
+      : rendered.body
+    if (!isJsonRecord(body) || typeof body.model !== 'string' || !body.model.trim()) return { reason: 'not-listed' }
+    return { vendorKey, builtinVendor, kind, model, request, body }
+  } catch {
+    // 模板渲染不出来：这次的选项还凑不成一次可问价的请求。
+    return { reason: 'auto-param' }
+  }
+}
+
+/**
+ * 把一次约价请求渲染成按官方价目问价用的最终请求体（选参数 + 渲染两步的合写，测试与「只要询价」的调用方用）。
  * 不是入仓快照能覆盖的连接（无快照 / 自定义调用 / 非声明端点 / 非允许变换）→ null：键上什么都不印，不是估不出；
  * 草稿没填全 / 模板渲染不出来 → `auto-param`。
  */
@@ -122,46 +238,12 @@ export function renderFinalPriceRequest(
   catalog: CatalogState,
   snapshot?: VendorPriceSnapshot | null,
 ): FinalPriceRequest | { reason: PriceUnknownReason } | null {
-  const vendorKey = payload?.vendorKey
-  const request = payload?.request
-  if (typeof vendorKey !== 'string' || !request) return null
-  const builtinVendor = builtinVendorKeyOfKey(vendorKey)
-  const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
+  if (typeof payload?.vendorKey !== 'string') return null
+  const resolvedSnapshot = resolveSnapshot(payload.vendorKey, snapshot)
   if (!resolvedSnapshot) return null
-  const kind = request.kind === 'text_to_image' || request.kind === 'image_edit' ? 'image'
-    : request.kind === 'text_to_video' || request.kind === 'image_to_video' ? 'video' : null
-  if (!kind || !isJsonRecord(request.extras)) return null
-  const vendor = catalog.vendors.find(row => row.key === vendorKey && row.enabled)
-  const model = catalog.models.find(row => row.vendorKey === vendorKey && row.modelKey === request.extras?.modelKey && row.enabled)
-  if (!vendor || !model || model.kind !== kind || model.customCall) return null
-  const selection = request.extras.archetype
-  const mode = isJsonRecord(selection) ? selection.modeId : request.extras.modeId
-  const modeId = typeof mode === 'string' ? mode : undefined
-  const mapping = selectTaskMapping(catalog.mappings, vendorKey, request.kind, model.modelKey, modeId)
-  if (!mapping?.create || mapping.create.process) return null
-  const transform = mapping.create.request_transform
-  const allowedTransforms = resolvedSnapshot.requestShape?.allowedTransforms ?? []
-  if (transform && !allowedTransforms.includes(transform)) return null
-  if (!URL.canParse(vendor.baseUrlHint || '')) return null
-  try {
-    const extras = applyHeadlessParamDefaults(request.extras, modelReferenceSelection(vendorKey, model, request.kind, modeId), mapping.create.defaultParams, mapping.create.body)
-    const rendered = buildProfileHttpRequest({ vendor, model, operation: mapping.create, apiKey: '', request: { ...request, extras } })
-    const url = new URL(rendered.url)
-    if (rendered.method !== 'POST' || url.origin !== new URL(vendor.baseUrlHint!).origin) return null
-    const allowedEndpoints = resolvedSnapshot.requestShape?.endpoints
-    if (allowedEndpoints) {
-      const paths = allowedEndpoints[kind]
-      if (!paths || !paths.includes(url.pathname)) return null
-    }
-    const body = transform
-      ? applyRequestTransformSync(transform, rendered.body, { baseUrl: vendor.baseUrlHint ?? '', request: { ...request, extras } })
-      : rendered.body
-    if (!isJsonRecord(body) || typeof body.model !== 'string' || !body.model.trim()) return { reason: 'not-listed' }
-    return { vendorKey, builtinVendor, kind, model, request: { ...request, extras }, body }
-  } catch {
-    // 草稿没填全 / 模板渲染不出来：这次的选项还凑不成一次可问价的请求。
-    return { reason: 'auto-param' }
-  }
+  const selection = selectPriceRequest(payload, catalog)
+  if (!selection) return null
+  return renderSelectionForSnapshot(selection, resolvedSnapshot)
 }
 
 /**
