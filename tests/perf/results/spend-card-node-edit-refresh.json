@@ -1,19 +1,20 @@
 {
   "machine": "darwin arm64 Apple M5 x10 / 24GB",
-  "commit": "2df2d0ca2",
-  "head": "2df2d0ca23b5a5be0d8fede492c4570dbe271c48",
+  "commit": "3efef041d6",
+  "head": "3efef041d6f822bdb132ee2c2d48b75f21b06d91",
   "dirty": true,
-  "sourceTree": "695d6e965f30d273002d567927165627a1d6ed06",
-  "date": "2026-10-25",
+  "sourceTree": "ddb2d064fb6d11afe93413b2c010627b95ba401d",
+  "date": "2026-12-15",
   "runs": 5,
   "results": [
     {
       "id": "spend-card-node-edit-refresh",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
       "metrics": {
         "response": {
           "runs": 5,
-          "median": 22.7,
-          "p95": 23
+          "median": 37.4,
+          "p95": 39.4
         },
         "longTasks": {
           "runs": 5,
@@ -23,11 +24,11 @@
       },
       "samples": {
         "frameGapP95": [
-          18,
-          18.4,
-          17.3,
-          18.9,
-          16.8
+          31.9,
+          31.2,
+          33.2,
+          30.3,
+          30.3
         ],
         "longTasks": [
           0,
@@ -37,16 +38,27 @@
           0
         ],
         "response": [
-          22.7,
-          23,
-          20.9,
-          22.7,
-          22.8
+          37.4,
+          39.5,
+          39.2,
+          31,
+          31.3
         ],
+        "keyP50Ms": [],
+        "keyMaxMs": [],
         "mainRoundTripMax": [],
-        "mediaRequests": []
+        "mediaRequests": [],
+        "blankCardPct": []
       },
       "budget": 100,
+      "baseline": {
+        "median": 39.5,
+        "p95": 39.7,
+        "runs": 5,
+        "machine": "darwin arm64 Apple M5 x10 / 24GB",
+        "date": "2026-12-15",
+        "commit": "3efef041d6"
+      },
       "verdict": {
         "status": "ok",
         "note": ""
