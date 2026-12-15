@@ -27,13 +27,16 @@ const out = process.env.NOMI_LIBRARY_LAYOUT_SHOTS || path.join(os.tmpdir(), 'nom
 fs.mkdirSync(out, { recursive: true })
 const settingsDir = makeTempDir('nomi-library-layout-settings-')
 
-// 「我的」提示词预埋：一条带参考图（卡上显示参考图、来源标签「网页提取」），一条没有媒体（文字封面）。
-const referenceImage = `data:image/jpeg;base64,${fs.readFileSync(path.join(repoRoot, 'src/devlab/designLab/videoNodeNext/fixtures/frame-current.jpg')).toString('base64')}`
+// 「我的」提示词预埋：一条带参考图（卡上显示参考图、来源标签「网页提取」；条目带 4 张不同的参考图，验「放上画布」
+// 一张不少、顺序不乱），一条没有媒体（文字封面）。
+const fixtureImage = (name) => `data:image/jpeg;base64,${fs.readFileSync(path.join(repoRoot, 'src/devlab/designLab/videoNodeNext/fixtures', name)).toString('base64')}`
+const referenceImage = fixtureImage('frame-current.jpg')
+const qcardReferences = [referenceImage, fixtureImage('frame-first.jpg'), fixtureImage('frame-in.jpg'), fixtureImage('frame-last.jpg')]
 fs.writeFileSync(path.join(settingsDir, 'prompt-library-user.json'), JSON.stringify([
   {
     id: 'user-walk-qcard', title: 'Q 版角色卡', prompt: '画一张带有圆角和柔和投影的现代 UI 卡片 2:3 图片，卡片中央是参考图里的人物转成的 3D 卡通角色。',
     mediaUrl: referenceImage, mediaType: 'image', promptType: 'image', origin: 'user', source: '', sourceId: 'user', sourceUrl: '',
-    updatedAt: '2026-10-24T01:00:00.000Z', tags: [zh('browserAssets.webExtraction')], referenceImages: [{ url: referenceImage, title: 'reference' }],
+    updatedAt: '2026-10-24T01:00:00.000Z', tags: [zh('browserAssets.webExtraction')], referenceImages: qcardReferences.map((url, index) => ({ url, title: `reference ${index + 1}` })),
   },
   {
     id: 'user-walk-tokyo', title: 'Tokyo Walk', prompt: 'A stylish woman walks down a Tokyo street filled with warm glowing neon and animated city signage.',
@@ -57,7 +60,7 @@ const run = await launchNomiApp({
   viewportSize: { width: 1440, height: 900 },
   mainRequire: [path.join(repoRoot, 'scripts', 'walkthrough-network-guard.cjs'), path.join(repoRoot, 'tests', 'ux', '_promptLibraryReadGate.cjs')],
   env: { NOMI_TEST_NETWORK_GUARD: '1' },
-  initialLocalStorage: { 'nomi:locale:v1': 'zh-CN', 'nomi-color-scheme': 'light', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },
+  initialLocalStorage: { '__nomiE2E': '1', 'nomi:locale:v1': 'zh-CN', 'nomi-color-scheme': 'light', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },
 })
 const win = run.win
 win.setDefaultTimeout(stationTimeout({ operations: 2 }))
@@ -583,10 +586,52 @@ try {
   await expect(win.locator('.react-flow__node'), 'board:PromptDetail/prompt-detail.add-to-canvas').toHaveCount(nodesBefore + 1)
   await expect(win.locator('.react-flow__node.selected'), '新节点没被选中').toHaveCount(1)
   await expect(win.getByText(zh('libraries.prompt.sentToCanvas').replace('{{kind}}', zh('libraries.prompt.card.image'))).first()).toBeVisible()
-  await expect.poll(() => win.locator('[data-node-composer-references] img').count(), { message: '新节点没带上参考图' }).toBeGreaterThan(0)
-  await expect(win.locator('[data-node-composer-references] img').first(), '参考图不是条目自带的那张').toHaveAttribute('src', /^data:image\/jpeg/)
-  await expect(win.getByText(zh('generationCommon.composer.promptReferenceUnsupported')), '收得下参考图的模型却说不支持').toHaveCount(0)
+  // 没连模型时参考图也看得见（设计卡 pending-refs ★9：新断言 1–4 步，每步对着一条反例）。
+  const newComposer = win.locator('.generation-canvas-v2-node__composer').first()
+  const references = win.locator('[data-node-composer-references]')
+  // 第 1 步：这个世界真的没连模型（反例 3：只给夹具加一个假的已连接模型，main 不动也能绿）。
+  await expect(newComposer.locator('[data-node-composer-footer]'), '走查世界应当没连模型').toContainText(zh('onboardingProviders.entries.modelChipEmpty'))
+  // 第 2 步：恰好 4 张、顺序与节点上那一份参考列表一致，正常亮度（没有「未用到」），「+」在（反例 1、4、5、6）。
+  // 地址读真实存储（画布 store 里新节点的参考列表），不抄夹具字面量：放上画布后地址可能被收进项目（nomi-local），
+  // 以前这里断 src 是 data:image/jpeg，和真实存储对不上，等于没在验「是条目带来的那几张」。
+  const newNodeId = await win.evaluate(() => window.__nomiCanvasStore.getState().selectedNodeIds[0])
+  const storedReferences = () => win.evaluate((nodeId) => window.__nomiCanvasStore.getState().nodes.find((node) => node.id === nodeId)?.meta?.referenceImageUrls ?? null, newNodeId)
+  await expect.poll(() => references.locator('[data-reference-row] img').count(), { message: '新节点没带上参考图（没连模型时一张都看不见）' }).toBe(qcardReferences.length)
+  const shownSrc = () => references.locator('[data-reference-row] img').evaluateAll((images) => images.map((image) => image.getAttribute('src')))
+  const stored = await storedReferences()
+  expect(stored, '新节点参考列表不是条目带来的 4 张').toHaveLength(qcardReferences.length)
+  expect(await shownSrc(), '参考行显示的不是节点上那一份参考列表（或顺序乱了）').toEqual(stored)
+  await expect(references.locator('[data-reference-unused]'), '没连模型时参考图被画成「未用到」').toHaveCount(0)
+  await expect(references.locator('[data-reference-add-entry]'), '没连模型时参考行少了「+」').toHaveCount(1)
+  // 计数是复数键（count_one / count_other）；4 张读 count_other。
+  await expect(references.locator('[data-reference-tail]'), '行尾不是「参考图 N 张 · 按图改」').toHaveText(`${zh('assetLibrary.refRow.count_other').replace('{{count}}', String(qcardReferences.length))} · ${zh('assetLibrary.refRow.imageEdit')}`)
+  // 第 3 步（反例 2：全部拦下）：上面「放上画布」能点、没弹窗、节点数加 1 已断；这里再断没有拦人的对话框。
+  await expect(win.getByRole('alertdialog'), '放上画布弹了拦人的对话框').toHaveCount(0)
   await shot('add-to-canvas-zh-light')
+  // 第 4 步（反例 11）：没连模型时 @ 参考行里的图能落，编号对，不撤回、不报「已满」。
+  const editor = newComposer.locator('[data-prompt-box] [contenteditable="true"]').first()
+  await clickOrFail(editor, '点进新节点的提示词')
+  await win.keyboard.press('End')
+  await win.keyboard.type(' @', { delay: 40 })
+  const currentItem = win.locator('[data-mention-list] [data-mention-item][data-mention-group="current"]').nth(1)
+  await expect(currentItem, '@ 菜单里没有参考行的第 2 张').toBeVisible()
+  await clickOrFail(currentItem, '@ 参考行第 2 张')
+  await expect(newComposer.locator('[data-asset-mention] [data-storyboard-mention-chip]'), '@ 没落进提示词（被撤回了）').toHaveCount(1)
+  await expect(win.getByText(zh('connection.referenceFull')), '没连模型时 @ 报「已满」').toHaveCount(0)
+  expect(await shownSrc(), '@ 之后参考行变了').toEqual(await storedReferences())
+  expect(await storedReferences(), '@ 之后节点上的参考列表变了').toEqual(stored)
+  // 反例 7：换上一个收参考图的模型（档案：GPT Image 2 图生图），4 张一张不丢、顺序不变。
+  // 这个世界没连供应商，选不了真模型：这里只把选模型写进 meta 的那几个键写上（显示走真路径）。目录里没有这一行，
+  // 正好钉住「参考行按节点 meta 认档案、不按目录项」——按目录项认，四张会既不显示也不算未用到。真选模型那一步在真窗
+  // （假供应商世界）里验。
+  await win.evaluate((nodeId) => {
+    const store = window.__nomiCanvasStore.getState()
+    const node = store.nodes.find((item) => item.id === nodeId)
+    store.updateNode(nodeId, { meta: { ...node.meta, modelKey: 'gpt-image-2', modelVendor: 'apimart', vendor: 'apimart', archetype: { id: 'gpt-image-2', modeId: 'i2i' } } }, { history: false })
+  }, newNodeId)
+  await expect.poll(storedReferences, { message: '换上收参考图的模型后节点上的参考列表变了' }).toEqual(stored)
+  await expect.poll(shownSrc, { message: '换上收参考图的模型后参考行变了（丢图或乱序）' }).toEqual(stored)
+  await expect(references.locator('[data-reference-unused]'), '换上收参考图的模型后有图被画成「未用到」').toHaveCount(0)
   await clickOrFail(win.getByRole('button', { name: '撤销', exact: true }).last(), '撤销放上画布')
   await expect(win.locator('.react-flow__node'), '撤销没删掉新节点').toHaveCount(nodesBefore)
 

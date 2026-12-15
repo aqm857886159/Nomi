@@ -17,7 +17,8 @@ const pagePath = (pageKey, locale) => (pageKey === 'home' ? contentByLocale[loca
 /** 官网静态文件在不在仓库里（宣传片位按它决定出不出播放键 / 循环底片）。 */
 const siteFileExists = (publicPath) => fs.existsSync(new URL(`../../marketing${publicPath}`, import.meta.url))
 
-const lines = (parts) => parts.map((part) => escapeText(part)).join('<br />')
+// 标题的手动分行用块级 span、不用 <br>：Chromium 对带强制断行的块不做 text-wrap: balance，每行各自成块才各自平衡。
+const lines = (parts) => parts.map((part) => `<span class="title-line">${escapeText(part)}</span>`).join('')
 
 const shotImg = (shot, alt, { eager = false } = {}) => `<img src="${escapeAttr(shot.src)}" alt="${escapeAttr(alt)}" width="${shot.width}" height="${shot.height}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async" />`
 

@@ -1,0 +1,27 @@
+{
+  "id": "video-export-60s-3trans-win",
+  "feature": "Windows 60 秒转场导出",
+  "script": "tests/perf/node-json-bench.mjs",
+  "args": [
+    "--instrument",
+    "tests/perf/video-experience-bench.mjs",
+    "--",
+    "--measurement",
+    "M1",
+    "--platform",
+    "win32",
+    "--skip-hw"
+  ],
+  "scale": "1080p24，六段共 1440 帧，三处转场，两处硬切，双声道 AAC",
+  "metrics": [
+    "response"
+  ],
+  "budget": 120000,
+  "budgetStatistic": "p95",
+  "budgetStatus": "proposed",
+  "budgetBasis": "60 秒交付片每轮导出速度至少 0.5 倍实时，含音频及 MP4 封装。",
+  "measurement": {
+    "state": "pending",
+    "reason": "等待双端实测回填基线"
+  }
+}

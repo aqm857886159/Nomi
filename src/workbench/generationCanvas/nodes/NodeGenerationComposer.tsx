@@ -298,14 +298,10 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
         if (promptEditor && !promptEditor.isDestroyed) promptEditor.commands.setContent(promptToContent(before, mentionCandidates))
       } })
       const referenceUrls = (item.referenceImages ?? []).map((reference) => reference.url).filter(Boolean)
-      if (referenceUrls.length) {
-        if (applyPromptReferenceImages(node.id, referenceUrls, writeAccess) === 'unsupported') {
-          reportFeedback(t('generationCommon.composer.promptReferenceUnsupported'))
-        }
-      }
+      if (referenceUrls.length) applyPromptReferenceImages(node.id, referenceUrls, writeAccess)
       void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('composer-mention-persist-failed', { nodeId: node.id }, error))
     },
-    [mentionCandidates, node.id, node.prompt, promptEditor, reportFeedback, t, updateNode, writeAccess],
+    [mentionCandidates, node.id, node.prompt, promptEditor, t, updateNode, writeAccess],
   )
 
   const handleGenerate = async (event: React.MouseEvent<HTMLButtonElement>) => {
