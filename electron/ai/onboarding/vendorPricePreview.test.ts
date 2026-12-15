@@ -8,7 +8,7 @@ import { priceFromSnapshot, quoteFinalRequest } from "./vendorPricePreview";
 import { createGenerationNode } from "../../../src/workbench/generationCanvas/model/graphOps";
 import { priceRequest } from "../../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import type { CatalogState } from "../../catalog/types";
-import type { VendorPriceQuery, VendorPriceRequest } from "../../shared/contracts/vendorPricePreview";
+import type { VendorPriceQuery, VendorPriceQuote, VendorPriceRequest } from "../../shared/contracts/vendorPricePreview";
 
 // 价格的唯一主人：按最终请求体报价，读入仓的带日期快照，不联网。
 // 反例（每条都做过「改坏 → 红、还原 → 绿」，日志见 PR 正文）：
@@ -252,7 +252,7 @@ describe("declarative credits-only vendor (acme-cloud)", () => {
     });
 
     const q15 = quoteFinalRequest(req(15), acmeCatalog(), acmeFile);
-    expect(q15).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "credits", credits: 153, asOf: ACME_AS_OF });
+    expect(q15).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "credits", credits: 153, asOf: ACME_AS_OF, vendorName: "Acme Cloud" });
     expect(q15 && q15.kind !== "unknown" ? q15.usd : "bad").toBeUndefined();
 
     const q16 = quoteFinalRequest(req(16), acmeCatalog(), acmeFile);
@@ -283,9 +283,9 @@ describe("declarative credits-only vendor (acme-cloud)", () => {
     const qFlag = quoteFinalRequest(req(15, { hd_audio: true }), acmeCatalog({ hd_audio: "{{request.params.hd_audio}}" }), acmeFile);
     expect(qFlag && qFlag.kind !== "unknown" ? qFlag.credits : 0).toBeCloseTo(156.5, 9);
     expect(quoteFinalRequest(req(15, { hd_audio: "yes" }), acmeCatalog({ hd_audio: "{{request.params.hd_audio}}" }), acmeFile))
-      .toEqual({ kind: "unknown", reason: "not-listed", asOf: ACME_AS_OF });
+      .toEqual({ kind: "unknown", reason: "not-listed", asOf: ACME_AS_OF, vendorName: "Acme Cloud" });
     expect(quoteFinalRequest(req(15, { experimental_mode: true }), acmeCatalog({ experimental_mode: "{{request.params.experimental_mode}}" }), acmeFile))
-      .toEqual({ kind: "unknown", reason: "not-listed", asOf: ACME_AS_OF });
+      .toEqual({ kind: "unknown", reason: "not-listed", asOf: ACME_AS_OF, vendorName: "Acme Cloud" });
 
     // relay URL rejected via officialOrigins
     const relayCatalog = acmeCatalog();
@@ -304,7 +304,7 @@ describe("quoteFinalRequest (by the final request body)", () => {
   it("APIMart multi-model quotes match committed snapshot rates exactly", () => {
     const catalog = seeded();
     const r25 = quoteFinalRequest(t2v, catalog);
-    expect(r25).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "usd", asOf: expect.stringMatching(/^\d{4}-/) });
+    expect(r25).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "usd", creditsConversionAsOf: "2026-11-23", vendorName: "APIMart", asOf: expect.stringMatching(/^\d{4}-/) });
     expect(r25 && r25.kind !== "unknown" ? r25.usd : 0).toBeCloseTo(1.08, 9);
     expect(r25 && r25.kind !== "unknown" ? r25.credits : 0).toBeCloseTo(10.8, 9);
 
@@ -350,7 +350,7 @@ describe("quoteFinalRequest (by the final request body)", () => {
   });
   it("a model that is in the catalog but not in the snapshot is unknown/not-listed", () => {
     const empty: PriceSnapshotFile = { schema: 1, vendors: { apimart: snapshotOf({}) } };
-    expect(quoteFinalRequest(t2v, seeded(), empty)).toEqual({ kind: "unknown", reason: "not-listed", asOf: AS_OF });
+    expect(quoteFinalRequest(t2v, seeded(), empty)).toEqual({ kind: "unknown", reason: "not-listed", asOf: AS_OF, vendorName: "APIMart" });
   });
   it("a model the listing prices by tier says tiered, even when the request carries keys the price list does not classify", () => {
     // Kling 3.0 的请求体带价目没登记的键：以前一律说「价目里没有」，但它在价目里是有行的（分档）。
@@ -387,6 +387,32 @@ describe("quoteFinalRequest (by the final request body)", () => {
 });
 
 describe("pricing chain vendor-agnostic invariant", () => {
+  it("VendorPriceQuoteAmount 闭合 4 分支类型合同（check:test-types 守 8 条负例不可表达）", () => {
+    const usdOnly: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, asOf: "2026-12-15", source: "s" };
+    const usdWithCredits: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, credits: 2, creditsConversionAsOf: "2026-11-23", asOf: "2026-12-15", source: "s" };
+    const creditsOnly: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", credits: 153, asOf: "2026-12-15", source: "s" };
+    const creditsWithUsd: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", credits: 153, usd: 1.53, usdConversionAsOf: "2026-12-15", asOf: "2026-12-15", source: "s" };
+    expect([usdOnly.unit, usdWithCredits.unit, creditsOnly.unit, creditsWithUsd.unit]).toEqual(["usd", "usd", "credits", "credits"]);
+
+    // @ts-expect-error unit:"usd" 缺 usd
+    const bad1: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"usd" 带 credits 缺 creditsConversionAsOf
+    const bad2: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, credits: 2, asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"usd" 禁带 usdConversionAsOf
+    const bad3: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, usdConversionAsOf: "2026-12-15", asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"usd" 只有 creditsConversionAsOf 没有 credits
+    const bad4: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, creditsConversionAsOf: "2026-11-23", asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"credits" 缺 credits
+    const bad5: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"credits" 带 usd 缺 usdConversionAsOf
+    const bad6: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", credits: 10, usd: 1, asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"credits" 禁带 creditsConversionAsOf
+    const bad7: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", credits: 10, creditsConversionAsOf: "2026-11-23", asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"credits" 只有 usdConversionAsOf 没有 usd
+    const bad8: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", credits: 10, usdConversionAsOf: "2026-12-15", asOf: "2026-12-15", source: "s" };
+    expect([bad1, bad2, bad3, bad4, bad5, bad6, bad7, bad8]).toHaveLength(8);
+  });
+
   it("runtime pricing chain files contain zero hardcoded vendor names", () => {
     const root = path.resolve(__dirname, "../../..");
     const files = [

@@ -202,7 +202,7 @@ try {
       // —— G7 悬停提示 ——
       const asOf = uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', {
         date: new Date(`${snapshot.asOf}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
-      const expected = `${uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(FIVE_SECONDS_USD), usd: `$${Math.round(FIVE_SECONDS_USD * 1000) / 1000}` })} ${asOf}`
+      const expected = `${uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(FIVE_SECONDS_USD), usd: `$${Math.round(FIVE_SECONDS_USD * 1000) / 1000}`, vendor: 'APIMart' })} ${asOf}`
       await send.hover()
       const tip = win.locator('[data-send-cost-hover]').first()
       const problems = []

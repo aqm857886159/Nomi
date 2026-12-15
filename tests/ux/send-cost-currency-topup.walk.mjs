@@ -295,6 +295,7 @@ try {
         `${uiTextWith(locale, 'generationCommon.composer.sendCost.estimateCny', {
           cny: cnyPure,
           value: '1.95',
+          vendor: 'APIMart',
           date: FX_DATE,
           pair: ratePair,
         })} ${asOfSentence}`,

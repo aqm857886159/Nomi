@@ -26,15 +26,46 @@ export type SendCostUnitOption = {
  * 发送键上的约价印成什么字——**唯一**的一处（键上的积分数 / 人民币 / 美元、单位切换项、悬停那一句都从这里出）。
  * 货币符号统一经 `formatMoney` 出，不手拼任何符号（`sendCostFormat.test.ts` 与 `ui-money` 守）。
  *
- * 数从哪来：主进程价目主人算好的 `VendorPriceQuote`（含 `unit`，可选 `usd` / `credits`）。
+ * 数从哪来：主进程价目主人算好的 `VendorPriceQuote`（按 `unit` 闭合分流，可选换算值必带换算日期）。
  * 小额不印成 0：一分以下按两位有效数字印。
  */
-export function quoteHasUsd(quote: VendorPriceQuote): boolean {
-  return typeof quote.usd === 'number' && Number.isFinite(quote.usd) && quote.usd > 0
+export function hasConvertedCredits(
+  quote: VendorPriceQuote,
+): quote is Extract<VendorPriceQuote, { unit: 'usd'; credits: number; creditsConversionAsOf: string }> {
+  return quote.unit === 'usd'
+    && typeof quote.credits === 'number'
+    && Number.isFinite(quote.credits)
+    && quote.credits > 0
+    && typeof quote.creditsConversionAsOf === 'string'
+    && quote.creditsConversionAsOf.length > 0
 }
 
-function creditsOfQuote(quote: VendorPriceQuote): number {
-  return typeof quote.credits === 'number' && Number.isFinite(quote.credits) ? quote.credits : 0
+export function hasConvertedUsd(
+  quote: VendorPriceQuote,
+): quote is Extract<VendorPriceQuote, { unit: 'credits'; usd: number; usdConversionAsOf: string }> {
+  return quote.unit === 'credits'
+    && typeof quote.usd === 'number'
+    && Number.isFinite(quote.usd)
+    && quote.usd > 0
+    && typeof quote.usdConversionAsOf === 'string'
+    && quote.usdConversionAsOf.length > 0
+}
+
+export function resolveSendCostUnit(quote: VendorPriceQuote, preferred: SendCostUnit): SendCostUnit {
+  if (quote.unit === 'credits') return 'credits'
+  if (hasConvertedCredits(quote)) return preferred
+  return preferred === 'cny' ? 'cny' : 'usd'
+}
+
+function quoteUsdAmount(quote: VendorPriceQuote): number {
+  if (quote.unit === 'usd') return Number.isFinite(quote.usd) && quote.usd > 0 ? quote.usd : 0
+  return hasConvertedUsd(quote) ? quote.usd : 0
+}
+
+function resolveVendorLabel(vendorName: string | undefined, t?: TFunction): string {
+  const trimmed = typeof vendorName === 'string' ? vendorName.trim() : ''
+  if (trimmed) return trimmed
+  return t ? t('generationCommon.composer.sendCost.vendorFallback') : 'the vendor'
 }
 
 export function formatCreditValue(value: number, locale: string): string {
@@ -43,14 +74,14 @@ export function formatCreditValue(value: number, locale: string): string {
 }
 
 export function publicEstimateUsd(quote: VendorPriceQuote, locale: string): string {
-  const usd = quoteHasUsd(quote) ? quote.usd! : 0
+  const usd = quoteUsdAmount(quote)
   const precision = usd > 0 && usd < 0.001
     ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 3 }
   return formatMoney(locale, 'USD', usd, precision)
 }
 
 export function publicEstimateCny(quote: VendorPriceQuote, locale: string): string {
-  const amount = (quoteHasUsd(quote) ? quote.usd! : 0) * BUILTIN_USD_TO_CNY_RATE
+  const amount = quoteUsdAmount(quote) * BUILTIN_USD_TO_CNY_RATE
   const precision = amount > 0 && amount < 0.01
     ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 }
   return formatMoney(locale, 'CNY', amount, precision)
@@ -64,16 +95,18 @@ export function builtinExchangeRatePair(locale: string): string {
 }
 
 function rawAmountForUnit(quote: VendorPriceQuote, locale: string, unit: SendCostUnit): string {
-  if (!quoteHasUsd(quote)) return formatCreditValue(creditsOfQuote(quote), locale)
-  if (unit === 'cny') return publicEstimateCny(quote, locale)
-  if (unit === 'usd') return publicEstimateUsd(quote, locale)
-  return formatCreditValue(creditsOfQuote(quote), locale)
+  if (quote.unit === 'credits') return formatCreditValue(quote.credits, locale)
+  const effectiveUnit = resolveSendCostUnit(quote, unit)
+  if (effectiveUnit === 'cny') return publicEstimateCny(quote, locale)
+  if (effectiveUnit === 'usd') return publicEstimateUsd(quote, locale)
+  return formatCreditValue(quote.credits ?? 0, locale)
 }
 
 /**
  * 键上印的约数：
- * - 无 `usd`（纯点数供应商）：始终按点数显示并带单位（`creditsPill`），保留 `≤` / `≥` / `≈` 前缀；
- * - 有 `usd` 时与现网一致：积分印紧凑纯数字（仅 `output-estimate` 带 `≈`），人民币 / 美元用 `≈`，`upper-bound` 印 `≤`，`lower-bound` 印 `≥`。
+ * - `unit === 'credits'`：始终按点数显示并带单位（`creditsPill`），保留 `≤` / `≥` / `≈` 前缀；
+ * - `unit === 'usd'` 且带换算积分：积分印紧凑纯数字（仅 `output-estimate` 带 `≈`），人民币 / 美元用 `≈`，`upper-bound` 印 `≤`，`lower-bound` 印 `≥`；
+ * - `unit === 'usd'` 纯美元（无换算积分）：只在 `cny` / `usd` 间切换，不出现 `0 积分`。
  */
 export function sendCostPillText(
   quote: VendorPriceQuote,
@@ -81,30 +114,42 @@ export function sendCostPillText(
   unit: SendCostUnit = 'credits',
   t?: TFunction,
 ): string {
-  if (!quoteHasUsd(quote)) {
-    const raw = formatCreditValue(creditsOfQuote(quote), locale)
+  if (quote.unit === 'credits') {
+    const raw = formatCreditValue(quote.credits, locale)
     const withUnit = t ? t('generationCommon.composer.sendCost.creditsPill', { value: raw }) : `${raw} credits`
     if (quote.kind === 'upper-bound') return `≤${withUnit}`
     if (quote.kind === 'lower-bound') return `≥${withUnit}`
     if (quote.kind === 'output-estimate') return `≈${withUnit}`
     return withUnit
   }
-  const value = rawAmountForUnit(quote, locale, unit)
+  const effectiveUnit = resolveSendCostUnit(quote, unit)
+  const value = rawAmountForUnit(quote, locale, effectiveUnit)
   if (quote.kind === 'upper-bound') return `≤${value}`
   if (quote.kind === 'lower-bound') return `≥${value}`
-  if (unit === 'credits') {
+  if (effectiveUnit === 'credits') {
     return quote.kind === 'output-estimate' ? `≈${value}` : value
   }
   return `≈${value}`
 }
 
-/** 单位切换菜单的三项（纯点数供应商无美元可换，返回 `[]`）。 */
+/** 单位切换菜单（`credits` 供应商返回 `[]`；纯 `usd` 无换算积分返回 `[cny, usd]`；`usd`+`credits` 返回 3 项）。 */
 export function sendCostUnitOptions(quote: VendorPriceQuote, t: TFunction, locale: string): SendCostUnitOption[] {
-  if (!quoteHasUsd(quote)) return []
+  if (quote.unit === 'credits') return []
+  const cnyOption: SendCostUnitOption = {
+    unit: 'cny',
+    label: t('generationCommon.composer.sendCost.unitCny'),
+    formatted: publicEstimateCny(quote, locale),
+  }
+  const usdOption: SendCostUnitOption = {
+    unit: 'usd',
+    label: t('generationCommon.composer.sendCost.unitUsd'),
+    formatted: publicEstimateUsd(quote, locale),
+  }
+  if (!hasConvertedCredits(quote)) return [cnyOption, usdOption]
   return [
-    { unit: 'credits', label: t('generationCommon.composer.sendCost.unitCredits'), formatted: rawAmountForUnit(quote, locale, 'credits') },
-    { unit: 'cny', label: t('generationCommon.composer.sendCost.unitCny'), formatted: rawAmountForUnit(quote, locale, 'cny') },
-    { unit: 'usd', label: t('generationCommon.composer.sendCost.unitUsd'), formatted: rawAmountForUnit(quote, locale, 'usd') },
+    { unit: 'credits', label: t('generationCommon.composer.sendCost.unitCredits'), formatted: formatCreditValue(quote.credits, locale) },
+    cnyOption,
+    usdOption,
   ]
 }
 
@@ -117,9 +162,10 @@ export function sendCostUnitMenuAria(t: TFunction): string {
 }
 
 export function sendCostUnitSwitchAria(quote: VendorPriceQuote, t: TFunction, locale: string, unit: SendCostUnit): string {
-  const pill = sendCostPillText(quote, locale, unit, t)
+  const effectiveUnit = resolveSendCostUnit(quote, unit)
+  const pill = sendCostPillText(quote, locale, effectiveUnit, t)
   return t('generationCommon.composer.sendCost.unitSwitchAria', {
-    amount: unit === 'credits' ? `${pill} ${t('generationCommon.composer.sendCost.unitCredits')}` : pill,
+    amount: effectiveUnit === 'credits' ? `${pill} ${t('generationCommon.composer.sendCost.unitCredits')}` : pill,
   })
 }
 
@@ -152,9 +198,15 @@ export function sendCostUnknownPill(t: TFunction): string {
   return t('generationCommon.composer.sendCost.unknownPill')
 }
 
-/** 估不出时的悬停 / 读屏那一句：按原因说，带价目日期。 */
-export function sendCostUnknownDescription(unknown: VendorPriceUnknown, t: TFunction, locale: string): string {
-  return `${t(UNKNOWN_HOVER_KEYS[unknown.reason])} ${t('generationCommon.composer.sendCost.asOf', { date: formatPriceAsOf(unknown.asOf, locale) })}`
+/** 估不出时的悬停 / 读屏那一句：按原因说，带供应商名与价目日期。 */
+export function sendCostUnknownDescription(
+  unknown: VendorPriceUnknown,
+  t: TFunction,
+  locale: string,
+  vendorName?: string,
+): string {
+  const vendor = resolveVendorLabel(vendorName ?? unknown.vendorName, t)
+  return `${t(UNKNOWN_HOVER_KEYS[unknown.reason], { vendor })} ${t('generationCommon.composer.sendCost.asOf', { date: formatPriceAsOf(unknown.asOf, locale) })}`
 }
 
 /** 有价的四种口径 × 三种单位 → 悬停那一句的词典键（`Record<PriceQuoteKind, …>`：加一种口径漏写过不了类型检查）。 */
@@ -164,6 +216,13 @@ const QUOTE_HOVER_KEYS = {
   'upper-bound': { credits: 'generationCommon.composer.sendCost.upperBound', cny: 'generationCommon.composer.sendCost.upperBoundCny', usd: 'generationCommon.composer.sendCost.upperBoundUsd' },
   'lower-bound': { credits: 'generationCommon.composer.sendCost.lowerBound', cny: 'generationCommon.composer.sendCost.lowerBoundCny', usd: 'generationCommon.composer.sendCost.lowerBoundUsd' },
 } as const satisfies Record<PriceQuoteKind, Record<SendCostUnit, string>>
+
+const USD_ONLY_HOVER_KEYS = {
+  estimate: { cny: 'generationCommon.composer.sendCost.usdOnlyEstimateCny', usd: 'generationCommon.composer.sendCost.usdOnlyEstimate' },
+  'output-estimate': { cny: 'generationCommon.composer.sendCost.usdOnlyOutputEstimateCny', usd: 'generationCommon.composer.sendCost.usdOnlyOutputEstimate' },
+  'upper-bound': { cny: 'generationCommon.composer.sendCost.usdOnlyUpperBoundCny', usd: 'generationCommon.composer.sendCost.usdOnlyUpperBound' },
+  'lower-bound': { cny: 'generationCommon.composer.sendCost.usdOnlyLowerBoundCny', usd: 'generationCommon.composer.sendCost.usdOnlyLowerBound' },
+} as const satisfies Record<PriceQuoteKind, Record<'cny' | 'usd', string>>
 
 const CREDITS_HOVER_KEYS = {
   estimate: 'generationCommon.composer.sendCost.creditsEstimate',
@@ -178,9 +237,17 @@ export function sendCostDescription(
   t: TFunction,
   locale: string,
   unit: SendCostUnit = 'credits',
+  vendorName?: string,
 ): string {
-  const value = formatCreditValue(creditsOfQuote(quote), locale)
-  if (quote.origin === 'catalog') return t('generationCommon.composer.sendCost.catalogEstimate', { value })
+  if (quote.origin === 'catalog') {
+    const value = quote.unit === 'credits'
+      ? formatCreditValue(quote.credits, locale)
+      : hasConvertedCredits(quote)
+        ? formatCreditValue(quote.credits, locale)
+        : publicEstimateUsd(quote, locale)
+    return t('generationCommon.composer.sendCost.catalogEstimate', { value })
+  }
+  const vendor = resolveVendorLabel(vendorName ?? quote.vendorName, t)
   const multiplierNote = quote.durationMultiplier
     ? quote.durationMultiplier.multiplier === 2
       ? t('generationCommon.composer.sendCost.durationDouble', { after: quote.durationMultiplier.afterSeconds })
@@ -189,15 +256,35 @@ export function sendCostDescription(
           multiplier: quote.durationMultiplier.multiplier,
         })
     : null
-  const asOf = t('generationCommon.composer.sendCost.asOf', { date: formatPriceAsOf(quote.asOf as string, locale) })
-  if (!quoteHasUsd(quote)) {
-    const sentence = t(CREDITS_HOVER_KEYS[quote.kind], { value })
-    return multiplierNote ? `${sentence} ${multiplierNote} ${asOf}` : `${sentence} ${asOf}`
+  const asOf = t('generationCommon.composer.sendCost.asOf', { date: formatPriceAsOf(quote.asOf, locale) })
+  if (quote.unit === 'credits') {
+    const value = formatCreditValue(quote.credits, locale)
+    const parts = [t(CREDITS_HOVER_KEYS[quote.kind], { value, vendor })]
+    if (hasConvertedUsd(quote)) {
+      parts.push(t('generationCommon.composer.sendCost.creditsUsdConversion', {
+        usd: publicEstimateUsd(quote, locale),
+        date: formatPriceAsOf(quote.usdConversionAsOf, locale),
+      }))
+    }
+    if (multiplierNote) parts.push(multiplierNote)
+    parts.push(asOf)
+    return parts.join(' ')
   }
   const usd = publicEstimateUsd(quote, locale)
-  const key = QUOTE_HOVER_KEYS[quote.kind][unit]
-  const sentence = unit === 'cny'
-    ? t(key, { cny: publicEstimateCny(quote, locale), value, date: BUILTIN_USD_TO_CNY_DATE, pair: builtinExchangeRatePair(locale) })
-    : unit === 'usd' ? t(key, { usd, value }) : t(key, { value, usd })
+  const cny = publicEstimateCny(quote, locale)
+  const effectiveUnit = resolveSendCostUnit(quote, unit)
+  if (!hasConvertedCredits(quote)) {
+    const usdOnlyUnit: 'cny' | 'usd' = effectiveUnit === 'cny' ? 'cny' : 'usd'
+    const key = USD_ONLY_HOVER_KEYS[quote.kind][usdOnlyUnit]
+    const sentence = usdOnlyUnit === 'cny'
+      ? t(key, { cny, usd, vendor, date: BUILTIN_USD_TO_CNY_DATE, pair: builtinExchangeRatePair(locale) })
+      : t(key, { usd, vendor })
+    return multiplierNote ? `${sentence} ${multiplierNote} ${asOf}` : `${sentence} ${asOf}`
+  }
+  const value = formatCreditValue(quote.credits, locale)
+  const key = QUOTE_HOVER_KEYS[quote.kind][effectiveUnit]
+  const sentence = effectiveUnit === 'cny'
+    ? t(key, { cny, value, vendor, date: BUILTIN_USD_TO_CNY_DATE, pair: builtinExchangeRatePair(locale) })
+    : t(key, { usd, value, vendor })
   return multiplierNote ? `${sentence} ${multiplierNote} ${asOf}` : `${sentence} ${asOf}`
 }

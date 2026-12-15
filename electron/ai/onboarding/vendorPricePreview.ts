@@ -42,35 +42,43 @@ function buildSnapshotQuote(
   vendor: VendorPriceSnapshot,
   source: string,
   durationMultiplier?: DurationMultiplierNotice,
+  vendorName?: string,
 ): VendorPricePreview | null {
   if (!Number.isFinite(amount) || amount <= 0) return null;
-  const extra = durationMultiplier ? { durationMultiplier } : {};
-  if (vendor.unit === "usd") {
-    const credits = vendor.creditsPerUsd ? amount * vendor.creditsPerUsd.rate : undefined;
-    if (credits !== undefined && !Number.isFinite(credits)) return null;
-    return {
-      kind,
-      origin: "snapshot",
-      unit: "usd",
-      usd: amount,
-      ...(credits !== undefined ? { credits } : {}),
-      ...extra,
-      source,
-      asOf: vendor.asOf,
-    };
-  }
-  const usd = vendor.usdPerCredit ? amount * vendor.usdPerCredit.rate : undefined;
-  if (usd !== undefined && !Number.isFinite(usd)) return null;
-  return {
+  const base = {
     kind,
-    origin: "snapshot",
-    unit: "credits",
-    credits: amount,
-    ...(usd !== undefined ? { usd, usdConversionAsOf: vendor.usdPerCredit!.asOf } : {}),
-    ...extra,
+    origin: "snapshot" as const,
+    ...(durationMultiplier ? { durationMultiplier } : {}),
+    ...(vendorName ? { vendorName } : {}),
     source,
     asOf: vendor.asOf,
   };
+  if (vendor.unit === "usd") {
+    if (vendor.creditsPerUsd) {
+      const credits = amount * vendor.creditsPerUsd.rate;
+      if (!Number.isFinite(credits) || credits <= 0) return null;
+      return {
+        ...base,
+        unit: "usd",
+        usd: amount,
+        credits,
+        creditsConversionAsOf: vendor.creditsPerUsd.asOf,
+      };
+    }
+    return { ...base, unit: "usd", usd: amount };
+  }
+  if (vendor.usdPerCredit) {
+    const usd = amount * vendor.usdPerCredit.rate;
+    if (!Number.isFinite(usd) || usd <= 0) return null;
+    return {
+      ...base,
+      unit: "credits",
+      credits: amount,
+      usd,
+      usdConversionAsOf: vendor.usdPerCredit.asOf,
+    };
+  }
+  return { ...base, unit: "credits", credits: amount };
 }
 
 /**
@@ -82,6 +90,7 @@ function layerSplitPrice(
   row: SnapshotUnitRow,
   vendor: VendorPriceSnapshot,
   source: string,
+  vendorName?: string,
 ): VendorPricePreview | null {
   const split = row.layerSplit;
   const maxImages = query.layerSplit?.maxImages ?? 0;
@@ -90,7 +99,7 @@ function layerSplitPrice(
       || query.count !== 1 || query.referenceCount !== 1 || query.hasVideoInput === true) return null;
   const rate = split.rateByTier[tier];
   if (rate === undefined) return null;
-  return buildSnapshotQuote("upper-bound", maxImages * rate + (split.inputFirstFree ? 0 : 1) * row.inputImageRate, vendor, source);
+  return buildSnapshotQuote("upper-bound", maxImages * rate + (split.inputFirstFree ? 0 : 1) * row.inputImageRate, vendor, source, undefined, vendorName);
 }
 
 /**
@@ -101,9 +110,14 @@ function layerSplitPrice(
  * - `upper-bound`：图层分离按层数上限预扣；
  * - `lower-bound`：带**图片**参考且无完整 `inputImagePricing` 时只算出片部分——出片按秒 / 按张恒计费、图片参考只加不减，所以出片价是下限。
  */
-export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSnapshot): VendorPricePreview {
+export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSnapshot, vendorName?: string): VendorPricePreview {
   const asOf = vendor.asOf;
-  const none = (reason: PriceUnknownReason): VendorPricePreview => ({ kind: "unknown", reason, asOf });
+  const none = (reason: PriceUnknownReason): VendorPricePreview => ({
+    kind: "unknown",
+    reason,
+    asOf,
+    ...(vendorName ? { vendorName } : {}),
+  });
   const row = typeof query?.modelId === "string" ? vendor.models[query.modelId] : undefined;
   if (!row || (query.kind !== "image" && query.kind !== "video") || row.category !== query.kind) return none("not-listed");
   const source = vendor.source.model.replace("<id>", encodeURIComponent(query.modelId));
@@ -118,9 +132,9 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     if (hasImageRefs || hasVideoInput) return none("input-media");
     const resolution = query.resolution.toLowerCase();
     const estimate = row.rateBySizeQuality[query.size + (resolution === "1k" ? "" : "@" + resolution)]?.[query.quality];
-    return (estimate === undefined ? null : buildSnapshotQuote("output-estimate", estimate * query.count, vendor, source)) ?? none("not-listed");
+    return (estimate === undefined ? null : buildSnapshotQuote("output-estimate", estimate * query.count, vendor, source, undefined, vendorName)) ?? none("not-listed");
   }
-  if (query.layerSplit) return layerSplitPrice(query, row, vendor, source) ?? none("not-listed");
+  if (query.layerSplit) return layerSplitPrice(query, row, vendor, source, vendorName) ?? none("not-listed");
   if (row.unquotableFlags?.some((flag) => query.flags?.[flag] === true)) return none("not-listed");
   if (!Number.isSafeInteger(query.count) || query.count <= 0) return none("auto-param");
   const video = query.kind === "video";
@@ -171,7 +185,11 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     }
   }
   const amount = (seconds * rate * durationFactor + extraImageCost + flagSurcharge) * query.count;
-  return buildSnapshotQuote(quoteKind, amount, vendor, source, durationMultiplierNotice) ?? none("not-listed");
+  return buildSnapshotQuote(quoteKind, amount, vendor, source, durationMultiplierNotice, vendorName) ?? none("not-listed");
+}
+
+function vendorDisplayName(vendorKey: string, catalog: CatalogState): string | undefined {
+  return catalog.vendors.find((v) => v.key === vendorKey)?.name?.trim() || undefined;
 }
 
 /** 这条连接能不能用官方价目：优先核对内置种子的主域 + 自愈梯子备用域；无内置种子时核对快照声明的 `officialOrigins`。 */
@@ -198,9 +216,16 @@ function officialSnapshot(vendorKey: string, catalog: CatalogState, file = snaps
  */
 export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogState, file = snapshotFile): VendorPricePreview | null {
   const snapshot = typeof payload?.vendorKey === "string" ? officialSnapshot(payload.vendorKey, catalog, file) : null;
+  const vendorName = typeof payload?.vendorKey === "string" ? vendorDisplayName(payload.vendorKey, catalog) : undefined;
+  const unknown = (reason: PriceUnknownReason): VendorPricePreview => ({
+    kind: "unknown",
+    reason,
+    asOf: snapshot!.asOf,
+    ...(vendorName ? { vendorName } : {}),
+  });
   const final = renderFinalPriceRequest(payload, catalog, snapshot);
   if (!final) {
-    return snapshot ? { kind: "unknown", reason: "not-listed", asOf: snapshot.asOf } : null;
+    return snapshot ? unknown("not-listed") : null;
   }
   if (!("reason" in final) && final.model.pricing?.enabled) {
     // 用户在目录里填了价：用户填的优先。参数 = 最终请求体里的标量（和封印按 specKey 命中同一套规则）。
@@ -216,6 +241,8 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
           unit: "usd",
           usd: price.amount / snapshot.creditsPerUsd.rate,
           credits: price.amount,
+          creditsConversionAsOf: snapshot.creditsPerUsd.asOf,
+          ...(vendorName ? { vendorName } : {}),
           source: `catalog:${final.vendorKey}/${final.model.modelKey}`,
         };
       }
@@ -224,23 +251,25 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
         origin: "catalog",
         unit: "credits",
         credits: price.amount,
+        ...(vendorName ? { vendorName } : {}),
         source: `catalog:${final.vendorKey}/${final.model.modelKey}`,
       };
     }
   }
   if (!snapshot) return null;
-  if ("reason" in final) return { kind: "unknown", reason: final.reason, asOf: snapshot.asOf };
+  if ("reason" in final) return unknown(final.reason);
   const outcome = priceQueryFromFinalRequest(final, snapshot);
-  if (!("reason" in outcome)) return priceFromSnapshot(outcome.query, snapshot);
+  if (!("reason" in outcome)) return priceFromSnapshot(outcome.query, snapshot, vendorName);
   // 这个型号在价目里按 token / 分档计价：不管请求体里还有什么认不出的键，真原因都是它（不说成「价目里没有」）。
   const row = snapshot.models[final.body.model as string];
   const rowReason = row && row.category === final.kind && (row.billing === "token" || row.billing === "tiered") ? row.billing : null;
-  return { kind: "unknown", reason: rowReason ?? outcome.reason, asOf: snapshot.asOf };
+  return unknown(rowReason ?? outcome.reason);
 }
 
 /** 设置页「用量与单价」按参考规格问的价（同一个价目主人；没有请求体，直接给询价）。null = 这条连接不走公开价目。 */
 export function quoteReferenceSpec(query: VendorPriceQuery, catalog: CatalogState, file = snapshotFile): VendorPricePreview | null {
   if (!query || typeof query.vendorKey !== "string" || typeof query.modelId !== "string") return null;
   const snapshot = officialSnapshot(query.vendorKey, catalog, file);
-  return snapshot ? priceFromSnapshot(query, snapshot) : null;
+  const vendorName = vendorDisplayName(query.vendorKey, catalog);
+  return snapshot ? priceFromSnapshot(query, snapshot, vendorName) : null;
 }

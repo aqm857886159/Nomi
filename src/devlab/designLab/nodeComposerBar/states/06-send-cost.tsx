@@ -17,8 +17,29 @@ const PROMPT = '她从清晨的码头走到傍晚的海堤，镜头缓慢推近�
 const stage = (scenario: B3Scenario): (() => React.JSX.Element) => () => <ComposerB3Stage scenario={scenario} />
 const SEEDANCE: B3Scenario = { kind: 'video', model: 'seedance25Apimart', prompt: PROMPT }
 const LONGEST = { aspect_ratio: '21:9', resolution: '1080p', duration: 15 }
-const FIVE_SECONDS = { kind: 'estimate', unit: 'usd', usd: 0.195, credits: 1.95, source: 'lab', origin: 'snapshot', asOf: '2026-12-14' } as const
-const PRICIEST = { kind: 'estimate', unit: 'usd', usd: 1.4625, credits: 14.625, source: 'lab', origin: 'snapshot', asOf: '2026-12-14' } as const
+const FIVE_SECONDS = { kind: 'estimate', unit: 'usd', usd: 0.195, credits: 1.95, creditsConversionAsOf: '2026-11-23', vendorName: 'APIMart', source: 'lab', origin: 'snapshot', asOf: '2026-12-14' } as const
+const PRICIEST = { kind: 'estimate', unit: 'usd', usd: 1.4625, credits: 14.625, creditsConversionAsOf: '2026-11-23', vendorName: 'APIMart', source: 'lab', origin: 'snapshot', asOf: '2026-12-14' } as const
+const CREDITS_PURE = {
+  kind: 'estimate',
+  unit: 'credits',
+  credits: 326.4,
+  durationMultiplier: { afterSeconds: 15, multiplier: 2 },
+  vendorName: 'Acme Cloud',
+  source: 'lab',
+  origin: 'snapshot',
+  asOf: '2026-12-15',
+} as const
+const CREDITS_CONVERTED = {
+  kind: 'estimate',
+  unit: 'credits',
+  credits: 153,
+  usd: 1.53,
+  usdConversionAsOf: '2026-12-15',
+  vendorName: 'Acme Cloud',
+  source: 'lab',
+  origin: 'snapshot',
+  asOf: '2026-12-15',
+} as const
 
 export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
   {
@@ -37,7 +58,7 @@ export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
     id: 'sc-c-unknown',
     name: '价未知：钮上印「价未知」+ ↑，不印 0（悬停说原因「按 token 计费」+ 价目日期）',
     source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
-    render: stage({ ...SEEDANCE, quote: { kind: 'unknown', reason: 'token', asOf: '2026-12-14' } }),
+    render: stage({ ...SEEDANCE, quote: { kind: 'unknown', reason: 'token', vendorName: 'APIMart', asOf: '2026-12-14' } }),
   },
   {
     id: 'sc-g-loading',
@@ -64,5 +85,17 @@ export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
     name: '暗色：有价（硬币 + 积分数 + ↑）',
     source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'dark',
     render: stage({ ...SEEDANCE, quote: FIVE_SECONDS }),
+  },
+  {
+    id: 'sc-k-credits-pill',
+    name: '纯点数计价：按钮带「点」单位且无切换菜单，悬停含供应商名与时长翻倍提示',
+    source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
+    render: stage({ ...SEEDANCE, quote: CREDITS_PURE }),
+  },
+  {
+    id: 'sc-l-credits-converted-en',
+    name: '点数 + 美元换算口径（英文）：按钮仍显示 credits，悬停附带换算美元与日期',
+    source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
+    render: stage({ ...SEEDANCE, locale: 'en', quote: CREDITS_CONVERTED }),
   },
 ]

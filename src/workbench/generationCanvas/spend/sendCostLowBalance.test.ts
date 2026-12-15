@@ -5,7 +5,7 @@ import type { VendorPriceQuote } from '../../../../electron/shared/contracts/ven
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import { resolveSendCostLowBalance } from './sendCostLowBalance'
 
-const QUOTE: VendorPriceQuote = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', usd: 1, credits: 10, source: 'https://api.apimart.ai/api/pricing/model' }
+const QUOTE: VendorPriceQuote = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', usd: 1, credits: 10, creditsConversionAsOf: '2026-11-23', source: 'https://api.apimart.ai/api/pricing/model' }
 const TOP_UP_URL = 'https://apimart.ai/register?aff=t55VtP'
 
 function makeBalance(overrides: Partial<VendorAccountBalance> = {}): VendorAccountBalance {

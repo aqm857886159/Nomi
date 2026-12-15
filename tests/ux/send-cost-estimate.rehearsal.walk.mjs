@@ -292,7 +292,7 @@ try {
         }
         continue
       }
-      const estimate = uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(fiveUsd), usd: usdText(fiveUsd) })
+      const estimate = uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(fiveUsd), usd: usdText(fiveUsd), vendor: 'APIMart' })
       const hovered = await hoverText()
       assert.equal(hovered.text, withDate(locale, estimate), 'hover sentence equals the registered wording plus the price-list date')
       record.task1 = { pill: await pill.innerText(), hover: hovered.text }

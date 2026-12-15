@@ -1,11 +1,14 @@
+import i18next from 'i18next'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { VendorPricePreview, VendorPriceQuote, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { peekVendorDisplayName } from '../../../config/modelCatalogCache'
+import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { SampleFacts } from '../model/sampleFacts'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import {
-  quoteHasUsd,
+  resolveSendCostUnit,
   sendCostDescription,
   sendCostPillText,
   sendCostUnknownDescription,
@@ -56,14 +59,24 @@ export function useSampleFinalCost(sample: SampleFacts | null, resolution: strin
   return useCostOf(usePricePreview(input), { idle })
 }
 
+function resolveVendorName(vendorKey: string | undefined, payloadVendorName: string | undefined): string | undefined {
+  if (typeof payloadVendorName === 'string' && payloadVendorName.trim()) return payloadVendorName.trim()
+  if (!vendorKey) return undefined
+  const raw = peekVendorDisplayName(vendorKey)
+  if (!raw) return undefined
+  const translated = translateModelDisplayText(raw).trim()
+  return translated || undefined
+}
+
 /** 第二次出高清确认框主按钮上的价（一次性读，单位同发送键）：估不出 / 不走公开价 → undefined（按钮只写字，不印数、不写 0）。 */
 export async function sampleFinalCredits(sample: SampleFacts, resolution: string, locale: string): Promise<{ text: string; unit: SendCostUnit } | undefined> {
   const input = sampleFinalPriceRequest(sample, resolution)
   const quote = await readPricePreviewOnce(input)
   const state = sendCostState({ vendorKey: input?.vendorKey, quote, pending: false }, { idle: true })
   if (state.kind !== 'quote') return undefined
-  const unit = quoteHasUsd(state.quote) ? getSendCostUnit() : 'credits'
-  return { text: sendCostPillText(state.quote, locale, unit), unit }
+  const unit = resolveSendCostUnit(state.quote, getSendCostUnit())
+  const t = i18next.isInitialized ? i18next.t.bind(i18next) : undefined
+  return { text: sendCostPillText(state.quote, locale, unit, t), unit }
 }
 
 function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): SendCost {
@@ -72,15 +85,17 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
   const state = sendCostState(preview, { idle })
   if (state.kind === 'none') return { vendorKey: preview.vendorKey }
   if (state.kind === 'unknown') {
+    const vendorName = resolveVendorName(preview.vendorKey, state.unknown.vendorName)
     return {
       vendorKey: preview.vendorKey,
       credits: sendCostUnknownPill(t),
       unit: 'none',
-      description: sendCostUnknownDescription(state.unknown, t, i18n.language),
+      description: sendCostUnknownDescription(state.unknown, t, i18n.language, vendorName),
     }
   }
+  const vendorName = resolveVendorName(preview.vendorKey, state.quote.vendorName)
   const unitOptions = sendCostUnitOptions(state.quote, t, i18n.language)
-  const effectiveUnit: SendCostUnit = unitOptions.length > 0 ? unit : 'credits'
+  const effectiveUnit: SendCostUnit = unitOptions.some((o) => o.unit === unit) ? unit : state.quote.unit
   return {
     credits: sendCostPillText(state.quote, i18n.language, effectiveUnit, t),
     unit: effectiveUnit,
@@ -91,18 +106,21 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
       unitSwitchAriaLabel: sendCostUnitSwitchAria(state.quote, t, i18n.language, effectiveUnit),
       onUnitChange: setUnit,
     } : {}),
-    description: sendCostDescription(state.quote, t, i18n.language, effectiveUnit),
+    description: sendCostDescription(state.quote, t, i18n.language, effectiveUnit, vendorName),
     source: state.quote.source,
     quote: state.quote,
     vendorKey: preview.vendorKey,
   }
 }
 
+const isPositiveAmount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+
 /**
  * 发送键那一格该是哪一态（纯函数，单测钉住）：
  * - `none`：不走公开价的那家 / 忙着 / 要先备齐参考 / 新价没回来又没旧数可留 —— 钮原样，不多说一句；
  * - `unknown`：价目主人说这次估不出，**带着原因和价目日期** —— 钮上写「价未知」，悬停按原因说；
- * - `quote`：有价（约价 / 仅输出 / 上限 / 下限），按当前单位展示并允许在发送键旁切换。
+ * - `quote`：有价（约价 / 仅输出 / 上限 / 下限），按 `quote.unit` 严格收窄后允许在发送键旁切换。
  */
 export function sendCostState(
   preview: { vendorKey?: string; quote: VendorPricePreview | null; pending: boolean },
@@ -111,9 +129,15 @@ export function sendCostState(
   if (!idle || !preview.vendorKey || !preview.quote) return { kind: 'none' }
   const { quote } = preview
   if (quote.kind === 'unknown') return { kind: 'unknown', unknown: quote }
-  const hasCredits = typeof quote.credits === 'number' && Number.isFinite(quote.credits) && quote.credits > 0
-  const hasUsd = quoteHasUsd(quote)
-  const badCredits = quote.credits !== undefined && !hasCredits
-  const badUsd = quote.usd !== undefined && !hasUsd
-  return !badCredits && !badUsd && (hasCredits || hasUsd) ? { kind: 'quote', quote } : { kind: 'none' }
+  if (quote.unit === 'usd') {
+    if (!isPositiveAmount(quote.usd)) return { kind: 'none' }
+    if (quote.credits !== undefined && !isPositiveAmount(quote.credits)) return { kind: 'none' }
+    return { kind: 'quote', quote }
+  }
+  if (quote.unit === 'credits') {
+    if (!isPositiveAmount(quote.credits)) return { kind: 'none' }
+    if (quote.usd !== undefined && !isPositiveAmount(quote.usd)) return { kind: 'none' }
+    return { kind: 'quote', quote }
+  }
+  return { kind: 'none' }
 }

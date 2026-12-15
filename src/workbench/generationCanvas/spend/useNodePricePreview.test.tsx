@@ -33,7 +33,7 @@ vi.mock('../../../desktop/bridge', () => ({
 
 import { PRICE_DEBOUNCE_MS, PRICE_HOLD_MS, useNodePricePreview } from './useNodePricePreview'
 
-const price = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', credits, usd: credits / 10, source: 'fake' })
+const price = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', credits, usd: credits / 10, creditsConversionAsOf: '2026-11-23', source: 'fake' })
 const node = (duration: number, vendor = 'apimart') => ({ id: 'n', kind: 'video', prompt: 'p', meta: { duration, vendor } }) as unknown as GenerationCanvasNode
 const graph = { nodes: [], edges: [] }
 
