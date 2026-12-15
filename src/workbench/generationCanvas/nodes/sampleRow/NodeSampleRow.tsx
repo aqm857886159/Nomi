@@ -204,8 +204,8 @@ function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
       ) : null}
     </button>
   )
-  // 悬停：有数时说动作全名；估不出时说发送键那一句（「暂时估不出这次用量」）。
-  const hover = cost.credits === undefined && cost.description ? cost.description : ariaLabel
+  // 悬停：有数时说动作全名；估不出（钮上写「价未知」）时说发送键那一句（原因 + 价目日期）。
+  const hover = (cost.credits === undefined || cost.unit === 'none') && cost.description ? cost.description : ariaLabel
   return (
     <TooltipProvider delayDuration={120}>
       <Tooltip delayDuration={120}>

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import { useFloatingOutsideDismiss } from '../../design'
 import { usePointerSession } from '../timeline/timelineGesture'
+import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
@@ -92,8 +93,8 @@ export default function TimelinePreview({
   const updateTimelineTextClipTransform = useWorkbenchStore((state) => state.updateTimelineTextClipTransform)
   const selectTimelineTextClip = useWorkbenchStore((state) => state.selectTimelineTextClip)
   const selectedTextClipId = useWorkbenchStore((state) => state.selectedTextClipId)
-  const exportResolution = useWorkbenchStore((state) => state.exportResolution)
-  const exportQuality = useWorkbenchStore((state) => state.exportQuality)
+  const exportResolution = useWorkbenchStore(selectCompositionResolution)
+  const exportQuality = useWorkbenchStore(selectCompositionQuality)
   const setTimelineClipFraming = useWorkbenchStore((state) => state.setTimelineClipFraming)
   const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const setTimelineSelection = useWorkbenchStore((state) => state.setTimelineSelection)

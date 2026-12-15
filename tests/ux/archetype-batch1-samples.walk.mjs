@@ -10,6 +10,7 @@
 // 开跑前先核产物（构建戳 = 现在的源码、产物里有本修复的字面量），不在旧构建上白跑。
 // 夹具对每一笔视频提交回 400（受理那一步就拒），请求体照样记下、节点马上回到可发状态，不必等出片。
 // 截图和报告落在本次走查的隔离目录。
+import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -21,7 +22,6 @@ import { SPEND_DIALOG, assertPaidBuildReady } from './_paidRun.mjs'
 import { createRuntimeWalk, openCanvas } from './agent-runtime-walk-support.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { bringButtonIntoReach, readButtonReach } from './_generateReach.mjs'
-import { sendTooltipLines } from './_sendTooltip.mjs'
 import { backToLibrary, collapseAgentPanel } from './_shell.mjs'
 import { pickModeByName, readModeCell } from './_modeMenu.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
@@ -66,11 +66,13 @@ async function shot(round, name) {
   return file
 }
 
+// 这份夹具的 APIMart 连接是本机替身（不是官方地址）——价目主人对它一句价都不说，点不了的原因只走原生说明（外层 span 的 title）。
 async function readSendTooltip(button) {
   await button.hover()
-  const tooltip = win.locator('[data-send-cost-hover]:visible')
-  await expectVisible(tooltip, '发送按钮悬停说明', stationTimeout({ operations: 1 }))
-  return (await tooltip.evaluate(sendTooltipLines)).join('\n')
+  const reason = await button.locator('xpath=ancestor-or-self::*[@title][1]').getAttribute('title')
+  assert.ok(reason, '点不了的发送键带原生说明')
+  assert.equal(await win.locator('[data-send-cost-hover]:visible').count(), 0, '替身连接上不画价格悬停（价目只对官方地址说话）')
+  return reason
 }
 
 /** 开参数面板，截一张、读面板文字，收起。 */
@@ -191,7 +193,7 @@ async function runRound({ locale, lang, scheme }) {
     const file = await shot(round, '01-h3max-audio-only')
     const problems = []
     if (!disabled) problems.push('只连声音时 ↑ 没有置灰')
-    const expectedLines = [disabledReason, uiText(locale, 'generationCommon.composer.sendCost.priceUnknown')]
+    const expectedLines = [disabledReason]
     if (tooltip !== expectedLines.join('\n')) {
       problems.push(`悬停应按顺序各显示一次：${JSON.stringify(expectedLines)}；实际：${JSON.stringify(tooltip)}`)
     }

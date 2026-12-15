@@ -5,7 +5,6 @@
     "electron/agentLane/laneB1Budget.test.ts",
     "electron/ai/onboarding/catalogReconciliation.test.ts",
     "electron/ai/onboarding/onboardingIpc.test.ts",
-    "electron/ai/onboarding/vendorPricePreview.test.ts",
     "electron/ai/textBrainResolver.test.ts",
     "electron/ai/textEntries.ipc.integration.test.ts",
     "electron/ai/textTaskCallers.integration.test.ts",

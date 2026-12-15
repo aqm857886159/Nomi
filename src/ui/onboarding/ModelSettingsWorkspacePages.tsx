@@ -9,7 +9,7 @@ import { DesignButton, DesignSwitch, ICON_TIERS, IconActionButton, NomiSegmented
 import { getDesktopBridge } from '../../desktop/bridge'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { isComfyuiVendorKey } from '../../workbench/generationCanvas/model/comfyuiVendor'
-import { formatCreditValue } from '../../workbench/generationCanvas/spend/sendCostFormat'
+import { formatCreditValue, UNKNOWN_SHORT_KEYS } from '../../workbench/generationCanvas/spend/sendCostFormat'
 import { AssistantBrandLogo, SettingsGroup, SettingsLogoFrame, SettingsPageHeader, SettingsRow } from '../../workbench/settings/SettingsPrimitives'
 import type { ChipModel } from './ModelChipGroups'
 import { ModelCapabilitySummary } from './ModelCapabilitySummary'
@@ -436,10 +436,11 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
   const amount = (v: number | null) => v === null ? t('settings.modelsHome.pending') : t('settings.modelsHome.credits', { amount: formatCreditValue(v, i18n.language) })
   const periodLabel = (p: ModelUsagePeriod) => p === 'today' ? t('settings.modelsHome.today') : t('settings.modelsHome.days', { count: p })
   const spec = (p: ModelUnitPrice) => t(p.kind === 'video' ? 'settings.modelsHome.specVideo'
-    : p.basis === 'output-estimate' ? 'settings.modelsHome.specImageQuality' : 'settings.modelsHome.specImage')
-  const rate = (p: ModelUnitPrice) => p.credits !== null
-    ? t(p.kind === 'video' ? 'settings.modelsHome.videoUnit' : 'settings.modelsHome.imageUnit', { amount: formatCreditValue(p.credits, i18n.language) })
-    : <><span className="text-micro text-nomi-ink-60">{t(p.gap === 'token' ? 'settings.modelsHome.gapToken' : p.gap === 'tiered' ? 'settings.modelsHome.gapTiered' : 'settings.modelsHome.unavailable')}</span> —</>
+    : p.preview?.kind === 'output-estimate' ? 'settings.modelsHome.specImageQuality' : 'settings.modelsHome.specImage')
+  // 和发送键同一个价目主人：有价印单价；估不出印同一份原因（短标签）。
+  const rate = (p: ModelUnitPrice) => p.preview && p.preview.kind !== 'unknown'
+    ? t(p.kind === 'video' ? 'settings.modelsHome.videoUnit' : 'settings.modelsHome.imageUnit', { amount: formatCreditValue(p.preview.credits, i18n.language) })
+    : <><span className="text-micro text-nomi-ink-60">{t(p.preview ? UNKNOWN_SHORT_KEYS[p.preview.reason] : 'settings.modelsHome.unavailable')}</span> —</>
   const row = 'grid grid-cols-[minmax(0,1fr)_auto_4rem] items-center gap-2 border-b border-nomi-line-soft px-2 py-1.5 text-caption'
   return <div className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="usage">
     <ModelSettingsPageHeader title={t('settings.modelsHome.usageTitle')} subtitle={name} backLabel={t('common.back')} onBack={onBack} />

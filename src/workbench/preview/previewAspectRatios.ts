@@ -1,8 +1,6 @@
 import type { PreviewAspectRatio } from '../workbenchTypes'
-import { timelineHasVisualClips } from '../timeline/timelineMath'
-import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 
-type PreviewRatioOption = {
+export type PreviewRatioOption = {
   value: PreviewAspectRatio
   label: string
   css: string
@@ -21,49 +19,13 @@ export const PREVIEW_RATIOS: PreviewRatioOption[] = [
   { value: '21:9', label: '21:9', css: '21 / 9', width: 21, height: 9 },
 ]
 
-export type PreviewAspect = {
-  ratio: PreviewAspectRatio
-  source: 'auto' | 'manual'
+export function isPreviewAspectRatio(value: unknown): value is PreviewAspectRatio {
+  return PREVIEW_RATIOS.some(option => option.value === value)
 }
 
-export function normalizePreviewAspect(value: unknown): PreviewAspect | undefined {
-  if (!value || typeof value !== 'object' || !('ratio' in value) || !('source' in value)) return undefined
-  const ratio = PREVIEW_RATIOS.find(option => option.value === value.ratio)
-  if (!ratio || (value.source !== 'auto' && value.source !== 'manual')) return undefined
-  return { ratio: ratio.value, source: value.source }
-}
-
-export function selectPreviewAspectRatio(state: { previewAspect?: PreviewAspect }): PreviewAspectRatio {
-  return state.previewAspect?.ratio ?? PREVIEW_RATIOS[0].value
-}
-
-export function matchFirstVisualAspect(
-  previous: TimelineState,
-  next: TimelineState,
-  aspect: PreviewAspect | undefined,
-): PreviewAspect | undefined {
-  if (aspect?.source === 'manual' || timelineHasVisualClips(previous)) return aspect
-  let first: TimelineClip | undefined
-  for (const track of next.tracks) {
-    if (track.type === 'audio') continue
-    for (const clip of track.clips) {
-      if (!first || clip.startFrame < first.startFrame ||
-          (clip.startFrame === first.startFrame && clip.type === 'video')) first = clip
-    }
-  }
-  const source = first?.sourceAspectRatio
-  if (!source || !Number.isFinite(source) || source <= 0) return aspect
+export function closestPreviewAspectRatio(source: number): PreviewAspectRatio {
   // Minimize proportional mismatch the same way on both landscape and portrait sources.
   const distance = (option: PreviewRatioOption) => Math.abs(Math.log(source / (option.width / option.height)))
   const closest = PREVIEW_RATIOS.reduce((best, candidate) => distance(candidate) < distance(best) ? candidate : best)
-  return { ratio: closest.value, source: 'auto' }
-}
-
-export function reconcileAutoPreviewAspectOnTravel(
-  timeline: TimelineState,
-  aspect: PreviewAspect | undefined,
-): PreviewAspect | undefined {
-  if (aspect?.source === 'manual') return aspect
-  if (!timelineHasVisualClips(timeline)) return undefined
-  return aspect ?? matchFirstVisualAspect({ ...timeline, tracks: [] }, timeline, undefined)
+  return closest.value
 }

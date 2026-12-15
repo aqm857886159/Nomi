@@ -1,5 +1,6 @@
-import type { useWorkbenchStore } from '../../workbenchStore'
+import { useWorkbenchStore } from '../../workbenchStore'
 import type { StoryboardDesign } from '../../workbenchTypes'
+import type { StoryboardPlanSource } from './storyboardShotTableTypes'
 
 type DesignState = Pick<ReturnType<typeof useWorkbenchStore.getState>, 'activeDocumentId' | 'activeStoryboardId' | 'storyboardDesignsByDocumentId'>
 
@@ -11,4 +12,10 @@ type DesignState = Pick<ReturnType<typeof useWorkbenchStore.getState>, 'activeDo
 export function selectActiveStoryboardDesign(state: DesignState): StoryboardDesign | null {
   const designs = state.activeDocumentId ? state.storyboardDesignsByDocumentId[state.activeDocumentId] ?? [] : []
   return designs.find((design) => design.id === state.activeStoryboardId) ?? designs[0] ?? null
+}
+
+/** 镜头提示词框读 store 里此刻的方案，和编辑器共用同一选择。 */
+export const ACTIVE_PLAN_SOURCE: StoryboardPlanSource = {
+  subscribe: useWorkbenchStore.subscribe,
+  getSnapshot: () => selectActiveStoryboardDesign(useWorkbenchStore.getState())?.plan ?? null,
 }

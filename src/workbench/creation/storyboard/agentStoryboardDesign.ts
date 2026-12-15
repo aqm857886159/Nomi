@@ -5,7 +5,7 @@ import {
 } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import type { PlanAnchor, PlanShot } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
-import { selectPreviewAspectRatio } from '../../preview/previewAspectRatios'
+import { selectCompositionAspectRatio } from '../../timeline/composition'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { ZodError } from 'zod'
@@ -75,7 +75,7 @@ export function upsertAgentStoryboardDesign(data: Record<string, unknown>): { st
   const store = useWorkbenchStore.getState()
   if (!store.workbenchDocuments.some(document => document.id === documentId)) throw new Error('storyboard_document_missing')
   const existing = findDocumentDesign(documentId, designId)
-  const createdPlan = existing ? plan : withDefaultStoryboardAspect(plan, selectPreviewAspectRatio(store))
+  const createdPlan = existing ? plan : withDefaultStoryboardAspect(plan, selectCompositionAspectRatio(store))
   const saved = existing
     ? store.setStoryboardPlan(plan, documentId, designId, true)
     : store.addStoryboardDesign({ initiator: data.initiator, documentId, source: createdPlan, identity: { id: designId, title: createdPlan.title } })

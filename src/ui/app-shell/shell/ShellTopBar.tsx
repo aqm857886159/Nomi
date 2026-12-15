@@ -29,7 +29,7 @@ import { useWorkbenchStore, type WorkspaceMode } from '../../../workbench/workbe
 import { TaskCenterButton } from '../../../workbench/taskCenter/TaskCenterButton'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import EditingLayoutMenu from '../../../workbench/preview/EditingLayoutMenu'
-import { selectPreviewAspectRatio } from '../../../workbench/preview/previewAspectRatios'
+import { selectCompositionAspectRatio, selectCompositionResolution } from '../../../workbench/timeline/composition'
 import {
   canExportPreviewTimeline,
   isPreviewExportBusy,
@@ -312,8 +312,8 @@ export function ShellTopBar({
     ? { tracks: state.timeline.tracks, textClips: state.timeline.textClips } : null))
   const exportEmpty = exportContent !== null && !canExportPreviewTimeline(exportContent)
   const exportDisabled = exportEmpty || exportCancelling
-  const exportAspect = useWorkbenchStore(selectPreviewAspectRatio)
-  const exportResolution = useWorkbenchStore(state => state.exportResolution)
+  const exportAspect = useWorkbenchStore(selectCompositionAspectRatio)
+  const exportResolution = useWorkbenchStore(selectCompositionResolution)
   const exportStageKey = previewExportStageKey(previewExport.status)
   const exportPercent = Math.round(previewExport.progress * 100)
   const exportLabel = exportCancelling

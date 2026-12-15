@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import i18next from 'i18next'
-import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
+import type { VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import {
   BUILTIN_USD_TO_CNY_DATE,
@@ -11,12 +11,18 @@ import {
   formatCreditValue,
   publicEstimateCny,
   publicEstimateUsd,
+  formatPriceAsOf,
   sendCostDescription,
+  sendCostUnknownDescription,
+  sendCostUnknownPill,
   sendCostPillText,
   sendCostUnitOptions,
 } from './sendCostFormat'
 
-const amount: VendorPricePreview = { credits: 2, usd: 0.2, source: 'https://api.apimart.ai/api/pricing/model' }
+const amount: VendorPriceQuote = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', credits: 2, usd: 0.2, source: 'https://api.apimart.ai/api/pricing/model' }
+
+/** 带价目日期的悬停句 = 词典原句 + 日期那一句。 */
+const dated = (locale: 'zh-CN' | 'en', text: string) => `${text} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-14', locale))}`
 
 /** 词典里的原文。逐字钉住在 scripts/check-i18n-no-cost-claims.mjs 的 COST_LABEL_EXACT（唯一一份登记），这里只从词典取。 */
 const DICT = { 'zh-CN': zhGenerationCommon.composer.sendCost, en: enGenerationCommon.composer.sendCost } as const
@@ -30,9 +36,9 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     const cnyText = publicEstimateCny({ ...amount, usd: 1.95, credits: 19.5 }, locale)
 
     expect(sendCostDescription({ ...amount, usd: 1.95, credits: 19.5 }, tf, locale, 'credits'))
-      .toBe(DICT[locale].estimate.replace('{{value}}', '19.5').replace('{{usd}}', '$1.95'))
-    expect(sendCostDescription({ ...amount, usd: 0.034776, credits: 0.34776, basis: 'output-estimate' }, tf, locale, 'credits'))
-      .toBe(DICT[locale].outputEstimate.replace('{{value}}', '0.35').replace('{{usd}}', '$0.035'))
+      .toBe(dated(locale, DICT[locale].estimate.replace('{{value}}', '19.5').replace('{{usd}}', '$1.95')))
+    expect(sendCostDescription({ ...amount, usd: 0.034776, credits: 0.34776, kind: 'output-estimate' }, tf, locale, 'credits'))
+      .toBe(dated(locale, DICT[locale].outputEstimate.replace('{{value}}', '0.35').replace('{{usd}}', '$0.035')))
 
     const cnyDesc = sendCostDescription({ ...amount, usd: 1.95, credits: 19.5 }, tf, locale, 'cny')
     expect(cnyDesc).toContain(cnyText)
@@ -45,9 +51,12 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     expect(usdDesc).toContain('19.5')
     expect(usdDesc).not.toMatch(/（约\s|\(~/)
 
-    const unknown = sendCostDescription(null, tf, locale)
-    expect(unknown).toBe(DICT[locale].priceUnknown)
-    expect(unknown).not.toMatch(/\d/)
+    // 估不出：按原因说，带价目日期；五种原因各有自己的一句，互不相同。
+    const reasons = ['input-media', 'token', 'tiered', 'auto-param', 'not-listed'] as const
+    const sentences = reasons.map((reason) => sendCostUnknownDescription({ kind: 'unknown', reason, asOf: '2026-12-14' }, tf, locale))
+    expect(new Set(sentences).size).toBe(5)
+    for (const sentence of sentences) expect(sentence).toContain(formatPriceAsOf('2026-12-14', locale))
+    expect(sendCostUnknownPill(tf)).toBe(DICT[locale].unknownPill)
   })
 
   // 板 2026-11-26-layer-split · layers.send-price：按上限预扣的约价（图层分离）键上印「≤」，换单位不丢；悬停说按层数上限估。
@@ -56,14 +65,14 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     const t = i18next.createInstance()
     await t.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
     const tf = t.t.bind(t) as Parameters<typeof sendCostDescription>[1]
-    const q: VendorPricePreview = { ...amount, usd: 0.8464, credits: 8.464, basis: 'upper-bound' }
+    const q: VendorPriceQuote = { ...amount, usd: 0.8464, credits: 8.464, kind: 'upper-bound' }
     expect(sendCostPillText(q, locale, 'credits', tf)).toBe('≤8.46')
     expect(sendCostPillText(q, locale, 'usd', tf)).toBe(`≤${publicEstimateUsd(q, locale)}`)
     expect(sendCostPillText(q, locale, 'cny', tf)).toBe(`≤${publicEstimateCny(q, locale)}`)
     expect(sendCostDescription(q, tf, locale, 'credits'))
-      .toBe(DICT[locale].upperBound.replace('{{value}}', '8.46').replace('{{usd}}', publicEstimateUsd(q, locale)))
+      .toBe(dated(locale, DICT[locale].upperBound.replace('{{value}}', '8.46').replace('{{usd}}', publicEstimateUsd(q, locale))))
     expect(sendCostDescription(q, tf, locale, 'usd'))
-      .toBe(DICT[locale].upperBoundUsd.replace('{{usd}}', publicEstimateUsd(q, locale)).replace('{{value}}', '8.46'))
+      .toBe(dated(locale, DICT[locale].upperBoundUsd.replace('{{usd}}', publicEstimateUsd(q, locale)).replace('{{value}}', '8.46')))
     const cnyDesc = sendCostDescription(q, tf, locale, 'cny')
     expect(cnyDesc.startsWith(DICT[locale].upperBoundCny.split('{{cny}}')[0])).toBe(true)
     expect(cnyDesc).toContain(publicEstimateCny(q, locale))
@@ -83,13 +92,13 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
       { unit: 'usd', label: DICT[locale].unitUsd, formatted: '$1.95' },
     ])
     expect(sendCostPillText(q, locale, 'credits', tf)).toBe('19.5')
-    expect(sendCostPillText({ ...q, basis: 'output-estimate' }, locale, 'credits', tf)).toBe('≈19.5')
+    expect(sendCostPillText({ ...q, kind: 'output-estimate' }, locale, 'credits', tf)).toBe('≈19.5')
     expect(sendCostPillText(q, locale, 'cny', tf)).toBe(`≈${publicEstimateCny(q, locale)}`)
     expect(sendCostPillText(q, locale, 'usd', tf)).toBe('≈$1.95')
   })
 
   it.each(['zh-CN', 'en'])('%s：美元与人民币约数的精度，小额不印成 0', (locale) => {
-    expect(publicEstimateUsd({ ...amount, usd: 0.034776, basis: 'output-estimate' }, locale)).toBe('$0.035')
+    expect(publicEstimateUsd({ ...amount, usd: 0.034776, kind: 'output-estimate' }, locale)).toBe('$0.035')
     expect(publicEstimateUsd({ ...amount, usd: 0.195 }, locale)).toBe('$0.195')
     expect(publicEstimateUsd({ ...amount, usd: 0.00000651 }, locale)).toBe('$0.0000065')
     expect(publicEstimateCny({ ...amount, usd: 0.2 }, locale)).toBe('¥1.34')
@@ -101,7 +110,7 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     expect(formatCreditValue(0.000006, 'en')).toBe('0.000006')
     expect(formatCreditValue(1234.56, 'en')).toBe('1,234.56')
     expect(sendCostPillText({ ...amount, credits: 19.5 }, 'zh-CN')).toBe('19.5')
-    expect(sendCostPillText({ ...amount, credits: 0.34776, basis: 'output-estimate' }, 'en')).toBe('≈0.35')
+    expect(sendCostPillText({ ...amount, credits: 0.34776, kind: 'output-estimate' }, 'en')).toBe('≈0.35')
   })
 })
 
@@ -128,7 +137,8 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       'electron/ai/onboarding/onboardingIpc.ts',
       'electron/preload.ts',
     ])
-    expect(users(/\breadVendorPricePreview\b/)).toEqual([
+    // 价格只有一个主人：按最终请求体报价的函数只在价目主人文件里定义，IPC 只转发（封印 / Agent 卡 / 批量条 A2 接入同一个）。
+    expect(users(/\bquoteFinalRequest\b/)).toEqual([
       'electron/ai/onboarding/onboardingIpc.ts',
       'electron/ai/onboarding/vendorPricePreview.ts',
     ])
@@ -189,11 +199,12 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       expect(imports.filter(spec => /runCatalogTask|taskApi|spendConfirm|approval|runner\/(?!catalogTaskActions$|generationReferenceResolver$)|capabilityCore|runTask|submit/i.test(spec)), file).toEqual([])
       expect(source.match(/\b(runCatalogTask|confirmAndRunNode|submitTask|runTask|createApproval|grantSpend|sendProfileJson)\b/g), file).toBeNull()
       expect(source.match(/account|balance|(?<!p)recharge|top.?up|shortfall|充值|余额|账户/gi), file).toBeNull()
-      // 约价链上不另写一份域名：主域连不上换备用域时，价目必须跟着生成走同一个出站函数。
+      // 约价链上不另写一份域名（价目主人只读快照，地址只在种子与刷新脚本里）。
       expect(source.match(/https?:\/\/[^\s'"`]*(apimart|apib|aiuxu|aishuch)/gi), file).toBeNull()
     }
     const reader = fs.readFileSync(path.join(root, 'electron/ai/onboarding/vendorPricePreview.ts'), 'utf8')
-    expect(reader).toMatch(/fetchVendorWithBaseFallback\(/)
-    expect(reader).not.toMatch(/\bappFetch\b/)
+    // 价目主人不联网：读入仓的带日期快照；刷新只在发版前的脚本里做。
+    expect(reader).not.toMatch(/\b(appFetch|fetchVendorWithBaseFallback|fetch)\s*\(/)
+    expect(reader).not.toMatch(/readAuthenticatedDiscountedPrice|decryptApiKeyRecord/)
   })
 })

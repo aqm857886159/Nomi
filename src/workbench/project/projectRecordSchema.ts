@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultComposition } from '../timeline/composition'
 import type { TimelineState } from '../timeline/timelineTypes'
 import {
   createDefaultWorkbenchDocument,
@@ -10,7 +10,6 @@ import type { StoryboardDesign } from '../workbenchTypes'
 import { createDefaultGenerationCanvasSnapshot } from '../generationCanvas/store/generationCanvasDefaults'
 import type { GenerationCanvasSnapshot } from '../generationCanvas/model/generationCanvasTypes'
 import type { EditingPanelLayout } from '../preview/panelLayout'
-import type { PreviewAspect } from '../preview/previewAspectRatios'
 import { cloneBuiltinCategories, type ProjectCategory } from './projectCategories'
 
 // Persisted records come in two shapes that carry an identical `payload`:
@@ -54,7 +53,7 @@ export const pendingAssetDeletionSchema = z.object({ source: z.literal('asset-li
  */
 export const workbenchProjectPayloadSkeletonSchema = z.object({
   // 健壮性根因（2026-06-22，真机 elicit走查 打不开）：workbenchDocument / timeline 的校验+默认
-  // 本就由下游容错 normalizer（normalizeWorkbenchDocument / normalizeTimeline，吃 undefined/非法
+  // 本就由下游容错 normalizer（normalizeWorkbenchDocument / normalizeComposition，吃 undefined/非法
   // 一律回工厂默认）全权负责。此处再用严格 z.object 当硬必填门是冗余且有害的——payload 只缺这两个
   // 可默认字段（画布内容完好）时会 safeParse 失败 → 整个项目硬抛「缺少必要字段」打不开。降为
   // z.unknown().optional()：缺失或 present-but-malformed 都交给 normalizer 降级，不再让项目锁死。
@@ -135,7 +134,6 @@ export type WorkbenchProjectPayload = {
   /** @deprecated 单文档（旧字段，读侧迁移用，写侧不再产出）。 */
   workbenchDocument?: WorkbenchDocument
   timeline: TimelineState
-  previewAspect?: PreviewAspect
   generationCanvas: GenerationCanvasSnapshot
   categories?: ProjectCategory[]
   /** S5-b-1:快照覆盖到日志的 seq(尾部重放游标);老项目无此字段则跳过重放。 */
@@ -170,7 +168,7 @@ export function createDefaultWorkbenchProjectPayload(): WorkbenchProjectPayload 
   return {
     workbenchDocuments: [doc],
     activeDocumentId: doc.id,
-    timeline: createDefaultTimeline(),
+    timeline: createDefaultComposition(),
     generationCanvas: createDefaultGenerationCanvasSnapshot(),
     categories: cloneBuiltinCategories(),
   }

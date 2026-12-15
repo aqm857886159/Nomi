@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { createDefaultComposition } from '../../timeline/composition'
+import { normalizePayload } from '../../project/projectNormalize'
+import { createDefaultWorkbenchProjectPayload } from '../../project/projectRecordSchema'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { createEmptyStoryboardPlan, isEmptyStoryboardPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect, setPlanDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
@@ -17,7 +20,7 @@ function design(documentId: string, value: StoryboardPlan, committed = false): S
   return { id: `${documentId}-${value.title}`, documentId, title: value.title, plan: value, committed, status: committed ? 'committed' : 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }
 }
 function reset() {
-  useWorkbenchStore.setState({ workbenchDocuments: [{ id: DOC, version: 1, title: '', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }], activeDocumentId: DOC, storyboardDesignsByDocumentId: {}, activeStoryboardId: null, previewAspect: undefined })
+  useWorkbenchStore.setState({ workbenchDocuments: [{ id: DOC, version: 1, title: '', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }], activeDocumentId: DOC, storyboardDesignsByDocumentId: {}, activeStoryboardId: null, timeline: createDefaultComposition() })
 }
 describe('分镜方案生命周期（单一 owner）', () => {
   beforeEach(reset)
@@ -117,6 +120,39 @@ describe('分镜方案生命周期（单一 owner）', () => {
   })
 
   describe('新建分镜方案默认画幅跟随项目画幅、存量与复制不强刷（UX-B3）', () => {
+    it('only authored plans can take authority and they respect an explicit composition', () => {
+      const store = useWorkbenchStore.getState
+      const starter = createEmptyStoryboardPlan('4:5')
+      store().addStoryboardDesign({ initiator: 'user', source: starter })
+      store().setStoryboardPlan(starter)
+      expect(store().timeline).toMatchObject({ aspect: '16:9', aspectAuthority: 'default' })
+      store().addStoryboardDesign({ initiator: 'agent', source: { ...plan, aspectRatio: '9:16' } })
+      expect(store().timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'storyboard' })
+      store().setStoryboardPlan({ ...plan, aspectRatio: '4:3' })
+      expect(store().timeline).toMatchObject({ aspect: '4:3', aspectAuthority: 'storyboard' })
+      store().setCompositionAspect('3:4')
+      store().setStoryboardPlan({ ...plan, aspectRatio: '1:1' })
+      expect(store().timeline).toMatchObject({ aspect: '3:4', aspectAuthority: 'explicit' })
+    })
+
+    it('migrates the most recent authored ratio, ignoring empty starters and preserving manual choices', () => {
+      const starter = { ...design(DOC, createEmptyStoryboardPlan('1:1')), updatedAt: 3 }
+      const old = { ...createDefaultWorkbenchProjectPayload(), timeline: { tracks: [] } }
+      const payload = { ...old, storyboardDesignsByDocumentId: { [DOC]: [starter] } }
+      expect(normalizePayload(payload).timeline.aspectAuthority).toBe('default')
+      payload.storyboardDesignsByDocumentId[DOC].push(
+        { ...design(DOC, { ...plan, title: 'Latest', aspectRatio: '9:16' }), updatedAt: 2 },
+        design(DOC, { ...plan, aspectRatio: '4:3' }),
+      )
+      const migrated = normalizePayload({ ...payload, previewAspect: { ratio: '1:1', source: 'auto' } })
+      expect(migrated.timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'storyboard' })
+      expect(migrated).not.toHaveProperty('previewAspect')
+      expect(normalizePayload({ ...payload, previewAspect: { ratio: '4:5', source: 'manual' } }).timeline)
+        .toMatchObject({ aspect: '4:5', aspectAuthority: 'explicit' })
+      expect(normalizePayload({ ...old, previewAspect: { ratio: '1:1', source: 'auto' } }).timeline)
+        .toMatchObject({ aspect: '1:1', aspectAuthority: 'auto-first-visual' })
+    })
+
     it('默认项目画幅下新建空白方案为 16:9，且仍视为未编辑空白起手式', () => {
       const created = useWorkbenchStore.getState().addStoryboardDesign({ initiator: 'user', documentId: DOC })!
       expect(created.plan.aspectRatio).toBe('16:9')
@@ -125,7 +161,7 @@ describe('分镜方案生命周期（单一 owner）', () => {
     })
 
     it('项目预览画幅切为 9:16 后再新建方案，默认画幅跟随 9:16', () => {
-      useWorkbenchStore.getState().setPreviewAspectRatio('9:16')
+      useWorkbenchStore.getState().setCompositionAspect('9:16')
       const created = useWorkbenchStore.getState().addStoryboardDesign({ initiator: 'user', documentId: DOC })!
       expect(created.plan.aspectRatio).toBe('9:16')
       expect(planDefaultAspect(created.plan)).toBe('9:16')
@@ -142,7 +178,7 @@ describe('分镜方案生命周期（单一 owner）', () => {
 
     it('复制已有方案原样保留其画幅（显式按模型默认或存量未设均不强刷为项目画幅）', () => {
       const store = useWorkbenchStore.getState()
-      store.setPreviewAspectRatio('9:16')
+      store.setCompositionAspect('9:16')
       const explicitModelDefault: StoryboardPlan = { ...plan, title: '模型默认版', aspectRatio: '' }
       const legacyUnset: StoryboardPlan = { ...plan, title: '老方案' }
       store.hydrateStoryboardDesigns({
@@ -159,7 +195,7 @@ describe('分镜方案生命周期（单一 owner）', () => {
 
     it('载入存量无 aspectRatio 的老方案不回填、不标脏', () => {
       const store = useWorkbenchStore.getState()
-      store.setPreviewAspectRatio('9:16')
+      store.setCompositionAspect('9:16')
       const revision = useWorkbenchStore.getState().persistRevision
       useWorkbenchStore.getState().hydrateStoryboardDesigns({ [DOC]: [design(DOC, plan)] })
       expect(active()?.plan.aspectRatio).toBeUndefined()

@@ -7,7 +7,7 @@
 //   读法（读屏上的样子，不读组件属性）：真把鼠标移到发送键上让提示弹出来；逐字用 Range 取屏上矩形，按行切开；
 //   每个换行点前的那个字必须是句末标点（英文「.」要是行尾；数字里的小数点不算句末）。
 //   「提示全藏 / 不出提示」：提示必须出现（超时记进判决，是断言红不是加载红）、字必须全在（和登记文案逐字相等），所以这两种改法也过不了。
-//   期望文案由假价目（0.039 美元 / 秒 × 5 秒）和登记文案算出来，不拿屏上的数反推。
+//   期望文案由入仓快照（Seedance 2.0 Mini 720P × 5 秒）和登记文案算出来，不拿屏上的数反推。
 //
 // G6 约价 600 宽（真窗口、Seedance 2.0 Mini、节点默认 600 宽、5 秒 720P）：摘要缩成了更短的一档时，下一个更宽的摘要值放回要的宽
 // （从屏上叶子取：同样式的探针节点量下一档字的宽，减去现在摘要元素的宽）必须大于当时叶子余量；放得下却没放回就红。
@@ -35,20 +35,17 @@ const output = path.resolve(process.env.NOMI_SEND_HOVER_EVIDENCE || '.tmp/send-h
 fs.mkdirSync(output, { recursive: true })
 const only = process.env.NOMI_SEND_HOVER_LOCALE
 const LOCALES = only ? [only] : ['zh-CN', 'en']
-const RATES = { '480P': 0.02, '720P': 0.039 }
-const FIVE_SECONDS_USD = 0.039 * 5
+// 价读入仓的带日期快照（和主进程同一份文件），不联网：假服务只在，为的是数「价目端点 0 次」。
+const snapshot = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
+const FIVE_SECONDS_USD = snapshot.models['seedance-2.0-mini'].usdPerUnit['720p'] * 5
 const calls = []
 const server = http.createServer((req, res) => {
   const target = new URL(req.url, 'http://127.0.0.1')
   calls.push({ method: req.method, path: target.pathname })
   if (req.method !== 'GET') { res.statusCode = 405; res.end('{"success":false}'); return }
-  let payload = { success: false }
-  if (target.pathname === '/api/pricing/model' && target.searchParams.get('model') === 'seedance-2.0-mini') {
-    payload = { success: true, data: { model_name: 'seedance-2.0-mini', billing_type: 'per_second', membership: { category: 'video' }, resolution_enabled: true, resolution_paid_prices: RATES } }
-  } else if (target.pathname === '/v1/models') res.statusCode = 401
-  else if (target.pathname !== '/api/pricing/model') res.statusCode = 404
+  res.statusCode = target.pathname === '/v1/models' ? 401 : 404
   res.setHeader('Content-Type', 'application/json')
-  res.end(JSON.stringify(payload))
+  res.end('{"success":false}')
 })
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
@@ -203,7 +200,9 @@ try {
       await screenshotSettled(win, { path: path.join(output, `${locale}-priced-default.png`) })
 
       // —— G7 悬停提示 ——
-      const expected = uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(FIVE_SECONDS_USD), usd: `$${FIVE_SECONDS_USD}` })
+      const asOf = uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', {
+        date: new Date(`${snapshot.asOf}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
+      const expected = `${uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(FIVE_SECONDS_USD), usd: `$${Math.round(FIVE_SECONDS_USD * 1000) / 1000}` })} ${asOf}`
       await send.hover()
       const tip = win.locator('[data-send-cost-hover]').first()
       const problems = []
@@ -242,6 +241,7 @@ try {
   server.close()
 }
 assert.equal(calls.filter(c => c.method !== 'GET').length, 0, 'hovering sent no generation request')
+assert.equal(calls.filter(c => c.path.startsWith('/api/pricing')).length, 0, 'no price list request was made')
 const broken = results.filter(r => r.error)
 assert.equal(broken.length, 0, `walk could not run (load error, not a goal verdict): ${broken.map(r => `${r.locale}: ${r.error}`).join(' || ')}`)
 const failed = results.filter(r => r.problems?.length || r.g6Problems?.length)

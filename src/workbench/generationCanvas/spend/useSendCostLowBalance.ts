@@ -1,6 +1,6 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
+import type { VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { resolveSendCostLowBalance } from './sendCostLowBalance'
 import { markTopUpOpened, useVendorBalance } from './useVendorBalance'
 
@@ -19,7 +19,7 @@ export type ComposerLowBalanceAction = {
  */
 export function useSendCostLowBalance(
   vendorKey: string | undefined,
-  quote: VendorPricePreview | undefined,
+  quote: VendorPriceQuote | undefined,
   { idle }: { idle: boolean },
 ): ComposerLowBalanceAction | undefined {
   const { t, i18n } = useTranslation()

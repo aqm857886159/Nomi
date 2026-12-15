@@ -14,7 +14,8 @@ import type { TimelineState } from '../../timeline/timelineTypes'
 import { TextClipFields } from './TextClipFields'
 import { ClipTransitionFields } from './ClipTransitionFields'
 import { PanelRail } from '../PanelRail'
-import { PREVIEW_RATIOS, selectPreviewAspectRatio } from '../previewAspectRatios'
+import { PREVIEW_RATIOS } from '../previewAspectRatios'
+import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../../timeline/composition'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 
 function Section({ title, children, defaultOpen = true }: { title: string; children: React.ReactNode; defaultOpen?: boolean }): JSX.Element {
@@ -107,16 +108,16 @@ export type PreviewInspectorProps = {
 
 export default function PreviewInspector({ timeline, collapsed, onExpand, onCollapse }: PreviewInspectorProps): JSX.Element {
   const { t } = useTranslation()
-  const aspectRatio = useWorkbenchStore(selectPreviewAspectRatio)
-  const setAspectRatio = useWorkbenchStore((state) => state.setPreviewAspectRatio)
+  const aspectRatio = useWorkbenchStore(selectCompositionAspectRatio)
+  const setAspectRatio = useWorkbenchStore((state) => state.setCompositionAspect)
   const selectedIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const selectedTextId = useWorkbenchStore((state) => state.selectedTextClipId)
   const setFraming = useWorkbenchStore((state) => state.setTimelineClipFraming)
   const setAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
-  const exportResolution = useWorkbenchStore((state) => state.exportResolution)
-  const exportQuality = useWorkbenchStore((state) => state.exportQuality)
-  const setExportResolution = useWorkbenchStore((state) => state.setExportResolution)
-  const setExportQuality = useWorkbenchStore((state) => state.setExportQuality)
+  const exportResolution = useWorkbenchStore(selectCompositionResolution)
+  const exportQuality = useWorkbenchStore(selectCompositionQuality)
+  const setCompositionResolution = useWorkbenchStore((state) => state.setCompositionResolution)
+  const setCompositionQuality = useWorkbenchStore((state) => state.setCompositionQuality)
   const clip = React.useMemo(() => timeline.tracks.flatMap((track) => track.clips).find((entry) => selectedIds.includes(entry.id)) ?? null, [selectedIds, timeline])
   const textClip = timeline.textClips.find((entry) => entry.id === selectedTextId) ?? null
   const objectType: 'video' | 'image' | 'text' | null = textClip ? 'text' : clip?.type === 'video' ? 'video' : clip?.type === 'image' ? 'image' : null
@@ -157,7 +158,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
       </div>
       {!objectType ? <>
         <Section title={t('timelinePreview.previewInspector.groups.display')}><Field label={t('timelinePreview.previewInspector.aspectRatio')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.aspectRatio')} size="xs" value={aspectRatio} options={PREVIEW_RATIOS.map((ratio) => ({ value: ratio.value, label: ratio.label }))} onChange={(value) => setAspectRatio(value as PreviewAspectRatio)} /></Field></Section>
-        <Section title={t('timelinePreview.previewInspector.groups.export')}><Field label={t('timelinePreview.previewInspector.resolution')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.resolution')} size="xs" value={exportResolution} options={[{ value: '720p', label: '720p' }, { value: '1080p', label: '1080p' }]} onChange={(value) => setExportResolution(value as '720p' | '1080p')} /></Field><Field label={t('timelinePreview.previewInspector.quality')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.quality')} size="xs" value={exportQuality} options={[{ value: 'small', label: t('timelinePreview.previewInspector.qualities.small') }, { value: 'standard', label: t('timelinePreview.previewInspector.qualities.standard') }, { value: 'high', label: t('timelinePreview.previewInspector.qualities.high') }]} onChange={(value) => setExportQuality(value as 'small' | 'standard' | 'high')} /></Field></Section>
+        <Section title={t('timelinePreview.previewInspector.groups.export')}><Field label={t('timelinePreview.previewInspector.resolution')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.resolution')} size="xs" value={exportResolution} options={[{ value: '720p', label: '720p' }, { value: '1080p', label: '1080p' }]} onChange={(value) => setCompositionResolution(value as '720p' | '1080p')} /></Field><Field label={t('timelinePreview.previewInspector.quality')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.quality')} size="xs" value={exportQuality} options={[{ value: 'small', label: t('timelinePreview.previewInspector.qualities.small') }, { value: 'standard', label: t('timelinePreview.previewInspector.qualities.standard') }, { value: 'high', label: t('timelinePreview.previewInspector.qualities.high') }]} onChange={(value) => setCompositionQuality(value as 'small' | 'standard' | 'high')} /></Field></Section>
         <Section title={t('timelinePreview.previewInspector.groups.audio')}><Field label={t('timelinePreview.previewInspector.musicVolume')} hint={musicClips.length ? undefined : t('timelinePreview.previewInspector.musicVolumeEmpty')}><input aria-label={t('timelinePreview.previewInspector.musicVolume')} type="range" min={-60} max={0} step={1} value={musicGainDb} disabled={musicClips.length === 0} title={musicClips.length ? undefined : t('timelinePreview.previewInspector.musicVolumeEmpty')} className="w-24 disabled:opacity-40" data-inspector-music-volume="true" onChange={(event) => { const gainDb = Number(event.target.value); for (const entry of musicClips) setAudio(entry.id, { gainDb }) }} /><span className="w-10 text-right tabular-nums">{t('timelinePreview.previewInspector.decibels', { value: musicGainDb })}</span></Field></Section>
       </> : objectType === 'text' && textClip ? <>
         <Section title={t('timelinePreview.previewInspector.groups.text')}><TextClipFields clip={textClip} /></Section>

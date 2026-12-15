@@ -28,7 +28,7 @@ it.each(['zh-CN', 'en'])('reads the painted lines on the disabled H3-Max send bu
     slot: assetLibrary.referenceAudio,
     companions: [assetLibrary.referenceImage, assetLibrary.referenceVideo].join(generationCommon.composer.companionOr),
   })
-  const cost = generationCommon.composer.sendCost.priceUnknown
+  const cost = generationCommon.composer.sendCost.unknownShort.notListed
   root = createRoot(document.body.appendChild(document.createElement('div')))
   const send = React.createElement(ComposerSendButton, {
     disabled: true, title: reason, cost: { description: cost }, ariaLabel: 'Send', onClick: () => {},
