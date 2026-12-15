@@ -316,6 +316,8 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
     expect(users(/from '\.\/sendCostFormat'|from '\.\.\/spend\/sendCostFormat'/)).toEqual([
       // 批量条的按单位合计（A2.1）：印字同样只经格式化出口。
       'src/workbench/generationCanvas/components/BatchPlanOverlay.tsx',
+      // 合计逐段画（A2.1 第 2 轮）：只拿段的类型和「 + 」连接符，不格式化数字。
+      'src/workbench/generationCanvas/spend/SendCostAmount.tsx',
       'src/workbench/generationCanvas/spend/sendCostLowBalance.ts',
       'src/workbench/generationCanvas/spend/useSendCost.ts',
     ])
