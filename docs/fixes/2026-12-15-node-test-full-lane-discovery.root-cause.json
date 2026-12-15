@@ -70,7 +70,7 @@
     "strategy": "删除五份清单，run-node-test-suites.mjs 和 check:gates-chain 共用 node-test-discovery.mjs 与 node-test-exclusions.json。复查日用 --list 与断线反例核对，预期漏测及失效登记均为零，出现任一项重开。",
     "artifacts": ["scripts/node-test-discovery.mjs", "scripts/run-node-test-suites.mjs", "scripts/check-gates-chain.mjs", "package.json"]
   },
-  "regression_tests": ["scripts/node-test-discovery.node-test.mjs", "scripts/gate-slimming.node-test.mjs", "tests/ux/g1/c0-r30.node-test.mjs"],
+  "regression_tests": ["scripts/node-test-discovery.node-test.mjs", "scripts/gate-slimming.node-test.mjs"],
   "class_regression_tests": ["scripts/node-test-discovery.node-test.mjs"],
   "legacy_paths": {
     "status": "removed",
@@ -82,6 +82,6 @@
     "rationale": "复用仓库已有的 Git 路径读取、脚本可达性和 Node 内建测试执行器，无依赖升级需求。",
     "exit_criteria": []
   },
-  "migration": "保留 test:node-suites 和 test:agent-runtime 入口，scorePlanner 改用现役 draft_shots 动词并还原 c0-r30 测试夹具。无用户数据迁移。",
+  "migration": "保留 test:node-suites 和 test:agent-runtime 入口，scorePlanner 改用现役 draft_shots 动词以匹配 c0-r30 测试夹具。无用户数据迁移。",
   "residual_risks": ["静态分析不推断运行时拼出的测试路径，未来采用动态加载的已有入口可能与 runner 重复执行。"]
 }
