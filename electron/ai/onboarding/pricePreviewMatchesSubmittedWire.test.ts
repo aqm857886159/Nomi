@@ -1,17 +1,19 @@
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
-import { toCatalogModelOptions } from '../../../src/config/modelOptionMappers'
 import { createGenerationNode } from '../../../src/workbench/generationCanvas/model/graphOps'
 import { buildCatalogTaskRequest } from '../../../src/workbench/generationCanvas/runner/catalogTaskActions'
 import { resolveGenerationReferences } from '../../../src/workbench/generationCanvas/runner/generationReferenceResolver'
-import { estimateNodePrice, optionForNode } from '../../../src/workbench/generationCanvas/spend/planCostEstimate'
 import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
 import { buildWorld } from '../../../tests/world'
 import { RendererUnavailableError } from '../../capabilityCore/rendererBridge'
-import { listModelCatalogModels, readCatalog } from '../../catalog/catalogStore'
+import { readCatalog } from '../../catalog/catalogStore'
+import { ledgerShotPriceOf } from '../../productionRun/shotPricing'
 import { runTask, taskCache } from '../../runtime'
 import { archetypeForNode } from '../../shared/canvas/edgeAdmission'
+import type { VendorPricePreview } from '../../shared/contracts/vendorPricePreview'
+import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
 import { __resetSpendGrantsForTests, mintSpendGrant } from '../../spendGrant'
 import { quoteSpendLine } from '../../spendQuote'
+import { quoteFinalRequest } from './vendorPricePreview'
 import { priceQueryFromRequest } from './vendorPriceRequest'
 
 const modelKey = 'doubao-seedance-2.5'
@@ -53,22 +55,33 @@ function video(identity: Record<string, string>, resolution = params.resolution)
   return node
 }
 
+/**
+ * 卡片和批量条看到的价：两者每一镜问的都是 `priceRequest(node, graph)` 那一份请求，经 IPC
+ * `nomi:onboarding:vendor-price-preview` 交给价目主人 `quoteFinalRequest(payload, readCatalog())`（发送键同一条）。
+ */
 function preview(node: ReturnType<typeof video>) {
-  const option = optionForNode(node, toCatalogModelOptions(listModelCatalogModels({ kind: 'video' })))
-  expect(option).toMatchObject({ vendor: vendorKey, modelKey })
-  const price = estimateNodePrice(node, option)
-  if (!price.known) throw new Error('Missing catalog credit estimate')
   const payload = priceRequest(node, { nodes: [node], edges: [] })!
   expect(payload).toMatchObject({ vendorKey, request: { kind: 'text_to_video', extras: { modelKey } } })
   const outcome = priceQueryFromRequest(payload, readCatalog())!
   expect(outcome).toHaveProperty('query')
   const query = (outcome as Extract<typeof outcome, { query: unknown }>).query
   expect(query).toMatchObject({ vendorKey, count: 1, referenceCount: 0 })
+  const price = quoteFinalRequest(payload, readCatalog())
+  if (!price || price.kind === 'unknown' || price.kind === 'local') throw new Error('Missing catalog estimate')
+  // 批量条：同一份价经唯一的按单位合计函数，一镜的合计就是这一镜的价（同一个单位、同一个数）。
+  const [subtotal] = sumPricesByUnit([{ vendorKey: payload.vendorKey, price }]).subtotals
+  expect(subtotal).toMatchObject({ unit: price.unit, usd: price.usd, credits: price.credits })
   return { model: query.modelId, resolution: query.resolution, duration: query.durationSec,
-    size: query.size, generate_audio: query.hasAudio, credits: price.amount }
+    size: query.size, generate_audio: query.hasAudio, price }
 }
 
-async function submit(node: ReturnType<typeof video>, credits: number) {
+/** 同一份价换一个点数额（预算差一点时用）：单位、换算比例不变。 */
+function withCredits(price: VendorPricePreview, credits: number): VendorPricePreview {
+  if (price.kind === 'unknown' || price.kind === 'local' || price.unit !== 'usd' || price.credits === undefined) throw new Error('expected converted catalog credits')
+  return { ...price, usd: credits * (price.usd / price.credits), credits }
+}
+
+async function submit(node: ReturnType<typeof video>, price: VendorPricePreview) {
   const archetype = archetypeForNode(node)
   expect(archetype?.id).toBe(archetypeId)
   const references = resolveGenerationReferences(node, { nodes: [node], edges: [] })
@@ -82,29 +95,32 @@ async function submit(node: ReturnType<typeof video>, credits: number) {
   const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
     Response.json({ code: 200, data: [{ task_id: node.id }] }))
   vi.stubGlobal('fetch', fetch)
-  function runWithBudget(amount: number) {
-    const grantId = mintSpendGrant({ nodeIds: [node.id], maxAttemptsPerNode: 1,
-      quote: { lines: [{ vendorKey, modelKey, amount }], amount } })
+  function runWithBudget(budget: VendorPricePreview) {
+    const lines = [{ vendorKey, modelKey, price: budget }]
+    const grantId = mintSpendGrant({ nodeIds: [node.id], maxAttemptsPerNode: 1, quote: { lines, totals: sumPricesByUnit(lines) } })
     return runTask({ vendor, request: { ...request, extras: { ...request.extras, grantId } } })
   }
 
   // Integer catalog credits: one credit short requires fresh consent (no renderer here).
   // Together these real gate decisions identify the charge exactly, including undercharging.
-  await expect(runWithBudget(credits - 1)).rejects.toBeInstanceOf(RendererUnavailableError)
+  const credits = (price as { credits: number }).credits
+  await expect(runWithBudget(withCredits(price, credits - 1))).rejects.toBeInstanceOf(RendererUnavailableError)
   expect(fetch).not.toHaveBeenCalled()
-  const result = await runWithBudget(credits)
+  const result = await runWithBudget(price)
   const admitted = taskCache.get(result.id)!
   taskCache.delete(result.id)
   expect(admitted).toMatchObject({ vendor: vendorKey, model: { modelKey } })
-  const charge = quoteSpendLine({ vendorKey: admitted.vendor, modelKey: admitted.model!.modelKey,
-    parameters: admitted.request.extras })
+  // 令牌金额：价目主人对真放行的那份请求报的价。
+  const charge = quoteSpendLine({ vendorKey: admitted.vendor, modelKey: admitted.model!.modelKey, request: admitted.request })
+  // 封印（画布单镜）记进 Run 账本的数：同一份报价里用户填的那个目录数。
+  expect(ledgerShotPriceOf(charge.price)).toEqual({ known: true, amount: (charge.price as { credits: number }).credits })
   expect(result).toMatchObject({ id: node.id, status: 'queued' })
   expect(fetch).toHaveBeenCalledTimes(1)
   const [[url, init]] = fetch.mock.calls
   expect(String(url)).toBe('https://api.apimart.ai/v1/videos/generations')
   expect(init?.method).toBe('POST')
   const { model, resolution, duration, size, generate_audio } = JSON.parse(String(init?.body))
-  return { model, resolution, duration, size, generate_audio, credits: charge.amount }
+  return { model, resolution, duration, size, generate_audio, price: charge.price }
 }
 
 function assertEstimatedMatchesSubmitted(estimate: ReturnType<typeof preview>, submitted: Awaited<ReturnType<typeof submit>>) {
@@ -117,14 +133,15 @@ it.each([
 ] as const)('matches preview to paid submission (%s)', async (_name, identity) => {
   const node = video(identity)
   const estimate = preview(node)
-  expect(estimate).toEqual({ model: 'seedance-2.5', ...params, credits: 10 })
-  assertEstimatedMatchesSubmitted(estimate, await submit(node, estimate.credits))
+  expect(estimate).toMatchObject({ model: 'seedance-2.5', ...params, price: { origin: 'catalog', credits: 10 } })
+  assertEstimatedMatchesSubmitted(estimate, await submit(node, estimate.price))
 })
 
 it('detects a resolution and charge changed between preview and submission', async () => {
   const estimate = preview(video(conflicting))
-  const submitted = await submit(video(conflicting, '480p'), 5)
-  expect(submitted).toMatchObject({ resolution: '480p', credits: 5 })
+  const changed = preview(video(conflicting, '480p'))
+  const submitted = await submit(video(conflicting, '480p'), changed.price)
+  expect(submitted).toMatchObject({ resolution: '480p', price: { credits: 5 } })
   expect(() => assertEstimatedMatchesSubmitted(estimate, submitted)).toThrow()
 })
 

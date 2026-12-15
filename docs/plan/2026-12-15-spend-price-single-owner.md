@@ -78,7 +78,7 @@
 |---|---|---|
 | 单次约价、下限、估不出的原因、价目日期 | `electron/ai/onboarding/vendorPricePreview.ts : publicPriceFor / publicPriceGap`（原因并入返回值） | `spend/useSendCost.ts : sendCostState`、设置模型页 |
 | 键上四态（有价 / 下限 / 未知+原因 / 无） | `src/workbench/generationCanvas/spend/useSendCost.ts : sendCostState` | ComposerSendButton、NodeSampleRow |
-| 整组合计 `{known, unknownCount}` | `spend/planCostEstimate.ts`（加总只在这里做一次） | `spend/spendConfirm.ts : confirmGenerationSpend` → `confirmCredits` |
+| 合计（按单位分桶：`subtotals` + `unknownCount` + `includesLowerBound`，没有标量总数） | `electron/shared/contracts/vendorPriceTotals.ts : sumPricesByUnit`（A2.1 起；`planCostEstimate.ts` 已删） | 批量条 `useBatchPlanCost`、令牌 `spendQuote.ts : prepareSpendQuote` / `spendGrant.ts`；整组确认 B 接 |
 | 确认框长相 | `spend/SpendConfirmDialog.tsx`（唯一宿主） | 四个调用方（见调用方表） |
 | 余额 | `spend/useVendorBalance.ts : useVendorBalance`（60 秒有效期，null 表示未知） | 缺额提醒、确认框余额那一行 |
 | 一次性小卡「看过」 | 本机设置里的一个键（先看 `src/workbench/onboarding/OnboardingSpotlight.tsx` 的已看记录能否共用，实现前定） | 价格胶囊 |
@@ -188,6 +188,22 @@ door-map：本线只读，没有跑 `scripts/door-map.mjs`（未验证）。上�
 | `src/workbench/shared/PlanRows.tsx:18`（用在 `SpendConfirmDialog.tsx:193`、`AgentPanelV4SlotShell.tsx:318`） | 行组件 | 不变：aside 由调用方给，Agent 面板不受影响 |
 | `src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx:269-275` | 钮上印 confirmCredits | 不变：整组复用这条路 |
 | `src/workbench/generationCanvas/spend/useVendorBalance.ts:81` | 余额 | 不变：多一个消费者（确认框） |
+
+### A2.1 · 令牌金额、Agent 卡、批量条读同一个主人（2026-12-15）
+
+- **★1**：创作者在 Agent 卡上看到的每镜价、批量条上的「预计处理量」，和发送键对同一份请求印的字逐字一样；扣令牌时核的也是这个价。没有官方价目的连接（中转、Kie 等），用户在目录里填的价照样三处都有数。
+- **★2**：唯一主人 `electron/ai/onboarding/vendorPricePreview.ts : quoteFinalRequest`，分三步：① `vendorPriceRequest.ts : priceModelOf` 查身份（与执行同一个 `selectExecutableModel`），② `selectPriceRequest` 定参数（与真发同源），③ 只有官方价目一支渲染报文。本地 ComfyUI 在主人里答 `VendorPriceLocal`（已知 0）。消费者：发送键、Agent 卡（经同一条 IPC）、批量条、`spendQuote.ts : quoteSpendLine`（令牌）、`productionRun/shotPricing.ts : ledgerShotPriceOf`（封印账本桥，A2.2 分桶）。
+- **★3**：渲染层不再有算式（`estimateNodePrice` 删）；令牌金额带单位，美元不拿点数抵、A 家点数不拿 B 家抵；印价函数只收 `VendorPriceQuote`，本机跑的 0 在类型上印不出来；令牌只认 `kind: "local"` 跳过，用户填 0 仍要令牌。复盘 `docs/engineering/direction-checks/2026-12-15-price-single-owner.md`「第二轮」一节。
+- **★4**：
+  - 单一单位：照发送键印。
+  - 多单位：各单位小计用「 + 」连，美元在前，点数按供应商显示名排。
+  - 有估不出或下限：最前面加「≥」，小字「K 个估不出，未计入」。
+  - 全部估不出 / 全是本机跑：条上「处理量待确认」（和以前同一句）。
+  - 草稿参数没选全：照印用户基价，悬停「参数未选全，按已选参数估」。
+  - 整组确认不动（B 改）。
+  - 卡开着时在节点上改参数：重问价期间整组旧价先留着（最多 300ms，和发送键同一条暂留规则），逐镜明细不先消失、展开的不被收起。
+- **★7**：卡和批量条每次换参数都要按镜数发 N 次 IPC 问价（N ≤ 40），还要多订一份画布节点，换参数时会重投影一次。同机先 base 后 HEAD 背靠背测 `spend-rows-expand-hover-40`：中位 44 → 43.6ms，p95 47.6 → 50.9ms，预算 100，没变差。`spend-card-node-edit-refresh` 在 base 和 HEAD 上都只有预热那一次量得到（45.5 / 40.0ms，预算 100），第 1–5 次都是 no-data，所以「卡开着改参数」这条路没有 5 次的数。原因是推断、未核实：场景每次换一镜改 `size`，第一次改完后它就不再是几镜共有的参数，卡上那一行只印共有参数，之后不再换字，场景等不到变化。这个场景 10-25 量出过 5 次基线（22.7 / 23），可见 base 之前有别的改动让它失效，不是本 PR 引入的。已报协调另修。
+- **★9**：反例每条改坏变红、还原变绿（三面一致、混合单位、估不出照发、删原因类型红、同源 `===`、查身份不绑映射、agnes `seconds`、gemini-nano-banana-3、ComfyUI 整组未知数 0、别名身份、卡上逐镜 = 发送键逐字、本机 0 ≠ 用户填 0、改参数时整组旧价暂留）；全目录对拍 0 不一致；APIMart 396,600 组合 base 与 HEAD 逐行相同；表外 5 处改前改后逐值锁在 `electron/spendQuoteSites.test.ts`。回滚：revert A2.1 PR。
 
 ### 1d · #1923 失败小字（协调可定，5 格）
 

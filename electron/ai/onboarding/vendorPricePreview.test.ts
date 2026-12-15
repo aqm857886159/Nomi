@@ -260,7 +260,7 @@ describe("declarative credits-only vendor (acme-cloud)", () => {
       kind: "estimate", origin: "snapshot", unit: "credits",
       durationMultiplier: { afterSeconds: 15, multiplier: 2 }, asOf: ACME_AS_OF,
     });
-    expect(q16 && q16.kind !== "unknown" ? q16.credits : 0).toBeCloseTo(326.4, 9);
+    expect(q16 && q16.kind !== "unknown" && q16.kind !== "local" ? q16.credits : 0).toBeCloseTo(326.4, 9);
     expect(q16 && q16.kind !== "unknown" ? q16.usd : "bad").toBeUndefined();
 
     const fiveUrls = Array.from({ length: 5 }, (_, i) => `https://cdn.example/${i}.png`);
@@ -269,19 +269,19 @@ describe("declarative credits-only vendor (acme-cloud)", () => {
       .toMatchObject({ kind: "estimate", unit: "credits", credits: 153 });
 
     const q6Images = quoteFinalRequest(req(15, { images: sixUrls }), acmeCatalog({ images: "{{request.params.images}}" }), acmeFile);
-    expect(q6Images && q6Images.kind !== "unknown" ? q6Images.credits : 0).toBeCloseTo(157.37, 9);
+    expect(q6Images && q6Images.kind !== "unknown" && q6Images.kind !== "local" ? q6Images.credits : 0).toBeCloseTo(157.37, 9);
     expect(q6Images && q6Images.kind !== "unknown" ? q6Images.usd : "bad").toBeUndefined();
 
     // content array input images + video rejection
     const content6 = sixUrls.map((url) => ({ type: "image_url", image_url: { url } }));
     const q6Content = quoteFinalRequest(req(15, { content: content6 }), acmeCatalog({ content: "{{request.params.content}}" }), acmeFile);
-    expect(q6Content && q6Content.kind !== "unknown" ? q6Content.credits : 0).toBeCloseTo(157.37, 9);
+    expect(q6Content && q6Content.kind !== "unknown" && q6Content.kind !== "local" ? q6Content.credits : 0).toBeCloseTo(157.37, 9);
     expect(quoteFinalRequest(req(15, { content: [{ type: "video_url", video_url: { url: "v.mp4" } }] }), acmeCatalog({ content: "{{request.params.content}}" }), acmeFile))
       .toMatchObject({ kind: "unknown", reason: "input-media" });
 
     // flags: boolean surcharge & unquotable & non-boolean rejection
     const qFlag = quoteFinalRequest(req(15, { hd_audio: true }), acmeCatalog({ hd_audio: "{{request.params.hd_audio}}" }), acmeFile);
-    expect(qFlag && qFlag.kind !== "unknown" ? qFlag.credits : 0).toBeCloseTo(156.5, 9);
+    expect(qFlag && qFlag.kind !== "unknown" && qFlag.kind !== "local" ? qFlag.credits : 0).toBeCloseTo(156.5, 9);
     expect(quoteFinalRequest(req(15, { hd_audio: "yes" }), acmeCatalog({ hd_audio: "{{request.params.hd_audio}}" }), acmeFile))
       .toEqual({ kind: "unknown", reason: "not-listed", asOf: ACME_AS_OF, vendorName: "Acme Cloud" });
     expect(quoteFinalRequest(req(15, { experimental_mode: true }), acmeCatalog({ experimental_mode: "{{request.params.experimental_mode}}" }), acmeFile))
@@ -306,7 +306,7 @@ describe("quoteFinalRequest (by the final request body)", () => {
     const r25 = quoteFinalRequest(t2v, catalog);
     expect(r25).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "usd", creditsConversionAsOf: "2026-11-23", vendorName: "APIMart", asOf: expect.stringMatching(/^\d{4}-/) });
     expect(r25 && r25.kind !== "unknown" ? r25.usd : 0).toBeCloseTo(1.08, 9);
-    expect(r25 && r25.kind !== "unknown" ? r25.credits : 0).toBeCloseTo(10.8, 9);
+    expect(r25 && r25.kind !== "unknown" && r25.kind !== "local" ? r25.credits : 0).toBeCloseTo(10.8, 9);
 
     const imgReq: VendorPriceRequest = {
       vendorKey: "apimart",

@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
-import type { PriceQuoteKind, PriceUnknownReason, VendorPriceQuote, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
+import type { PriceQuoteKind, PriceUnknownReason, VendorPricePreview, VendorPriceQuote, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
+import type { PriceSubtotal, PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { formatMoney } from '../../ai/v4/formatMoney'
 import type { SendCostUnit } from './sendCostUnitStore'
 
@@ -101,6 +102,80 @@ function rawAmountForUnit(quote: VendorPriceQuote, locale: string, unit: SendCos
   return formatCreditValue(quote.credits ?? 0, locale)
 }
 
+/** 印价只用到的那一点翻译能力（`useTranslation` 的 `t` 与纯投影层的 `Translate` 都满足）。 */
+export type PriceTranslate = (key: string, options?: Record<string, unknown>) => string
+
+const isPositiveAmount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+
+/**
+ * 一份约价能不能印成数（发送键、Agent 卡逐镜、批量条同一个判据）：有价、且金额与可选换算值都是正数。
+ * 估不出 / 没价目 / 非正数 → null（不印 0）。
+ */
+export function printableQuote(price: VendorPricePreview | null | undefined): VendorPriceQuote | null {
+  // 本机跑（本地 ComfyUI）已知不要钱：键上不印（不印「0」），和以前一样。
+  if (!price || price.kind === 'unknown' || price.kind === 'local') return null
+  if (price.unit === 'usd') {
+    if (!isPositiveAmount(price.usd)) return null
+    if (price.credits !== undefined && !isPositiveAmount(price.credits)) return null
+    return price
+  }
+  if (!isPositiveAmount(price.credits)) return null
+  if (price.usd !== undefined && !isPositiveAmount(price.usd)) return null
+  return price
+}
+
+/** 键上那一格：字 + 单位记号（积分带硬币，`SendCostAmount` 画）。 */
+export type SendCostPrinted = Readonly<{ text: string; unit: SendCostUnit }>
+
+/**
+ * 一份约价按用户选的单位印成的那一格——发送键、出高清确认框主钮、Agent 卡逐镜价**同一个出口**，
+ * 所以同一份请求在这几处印出来的字逐字相同（不是各自再拼一遍）。
+ */
+export function sendCostPrinted(quote: VendorPriceQuote, locale: string, preferred: SendCostUnit, t?: PriceTranslate): SendCostPrinted {
+  const unit = resolveSendCostUnit(quote, preferred)
+  return { text: sendCostPillText(quote, locale, unit, t), unit }
+}
+
+/** 一个单位桶的小计当成一份约价来印（同一个格式化函数）。 */
+function subtotalQuote(subtotal: PriceSubtotal, kind: 'estimate' | 'lower-bound'): VendorPriceQuote {
+  const { bucket: _bucket, vendorKey: _vendorKey, ...amount } = subtotal
+  return { ...amount, kind, source: 'totals', origin: 'catalog' } as VendorPriceQuote
+}
+
+/** 合计里各单位小计之间的连接符（字和界面同一个）。 */
+export const PRICE_TOTALS_JOINER = ' + '
+
+/**
+ * 合计印出来的样子：`parts` 是各单位小计各自的那一格（字 + 单位记号，和发送键 `sendCostPrinted` 同一个出口），
+ * 界面逐段用 `SendCostTotalsAmount` 画（积分带硬币）；`amount` 是同一份 `parts` 用「 + 」连成的字（读屏、对账用），不另算。
+ */
+export type PriceTotalsPrinted = Readonly<{ parts: readonly SendCostPrinted[]; amount: string | null; unknownCount: number }>
+
+/**
+ * 一组约价的合计印成什么（批量条；整组确认在 B 接同一个）。规则（A2 任务书第 4 条，协调批过的最小改动）：
+ * - 单一单位：和发送键印法一样（字一样，单位记号也一样）；
+ * - 多种单位：各单位小计用「 + 」连起来，美元在前、点数按供应商显示名排（顺序由 `sumPricesByUnit` 定）；
+ * - 有估不出或下限：前面加「≥」；估不出的个数另起一行（`unknownCount`，由界面印「K 个估不出，未计入」）。
+ * 一个能印的小计都没有 → `parts: []`、`amount: null`（界面说「待确认」，不印 0）。
+ */
+export function priceTotalsText(
+  totals: PriceTotals,
+  locale: string,
+  preferred: SendCostUnit,
+  t?: PriceTranslate,
+): PriceTotalsPrinted {
+  const atLeast = totals.unknownCount > 0 || totals.includesLowerBound
+  // 「≥」只加在最前面一次：第一段按下限口径印（发送键的「≥」写法，顶掉货币前的「≈」），其余段照常。
+  const parts = totals.subtotals.map((subtotal, index) =>
+    sendCostPrinted(subtotalQuote(subtotal, atLeast && index === 0 ? 'lower-bound' : 'estimate'), locale, preferred, t))
+  return {
+    parts,
+    amount: parts.length > 0 ? parts.map((part) => part.text).join(PRICE_TOTALS_JOINER) : null,
+    unknownCount: totals.unknownCount,
+  }
+}
+
 /**
  * 键上印的约数：
  * - `unit === 'credits'`：始终按点数显示并带单位（`creditsPill`），保留 `≤` / `≥` / `≈` 前缀；
@@ -111,7 +186,7 @@ export function sendCostPillText(
   quote: VendorPriceQuote,
   locale: string,
   unit: SendCostUnit = 'credits',
-  t?: TFunction,
+  t?: PriceTranslate,
 ): string {
   if (quote.unit === 'credits') {
     const raw = formatCreditValue(quote.credits, locale)
@@ -244,7 +319,8 @@ export function sendCostDescription(
       : hasConvertedCredits(quote)
         ? formatCreditValue(quote.credits, locale)
         : publicEstimateUsd(quote, locale)
-    return t('generationCommon.composer.sendCost.catalogEstimate', { value })
+    const sentence = t('generationCommon.composer.sendCost.catalogEstimate', { value })
+    return quote.partialSelection ? `${sentence} ${t('generationCommon.composer.sendCost.catalogPartialSelection')}` : sentence
   }
   const vendor = resolveSendCostVendorLabel(t, vendorName ?? quote.vendorName)
   const multiplierNote = quote.durationMultiplier

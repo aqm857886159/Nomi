@@ -2658,9 +2658,14 @@
         "electron/ai/onboarding/vendorPriceRequest.ts",
         "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
         "src/workbench/generationCanvas/spend/useSendCost.ts",
-        "src/workbench/generationCanvas/spend/sendCostFormat.ts"
+        "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+        "electron/shared/contracts/vendorPriceTotals.ts"
       ],
       "alternativesChecked": [
+        {
+          "name": "Dinero.js 的 add（同币种才可相加）：规则同形，但它的币种是 ISO 货币，没有「某一家的点数」这种按供应商分开的单位，也没有「估不出 / 下限」计数和「本机跑已知 0」；按单位合计只是一次分组求和，引一个金额库只为分组不值，所以 vendorPriceTotals.sumPricesByUnit 自写这一处分组、格式化仍走 formatMoney / sendCostFormat",
+          "source": "https://www.dinerojs.com/docs/api/mutations/add"
+        },
         {
           "name": "既有目录请求构造：priceQueryFromRequest 复用 selectTaskMapping、applyHeadlessParamDefaults、buildProfileHttpRequest，只从真实请求投影价格规格，不另建一份型号 / 参数目录",
           "source": "electron/ai/onboarding/vendorPriceRequest.ts:1"

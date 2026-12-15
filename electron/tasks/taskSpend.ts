@@ -1,4 +1,3 @@
-import { isComfyuiVendor } from '../catalog/types'
 import { assertAndConsumeQuotedSpend } from '../spendGrant'
 import { quoteSpendLine } from '../spendQuote'
 import { requestRendererDecision } from '../capabilityCore/rendererBridge'
@@ -10,10 +9,11 @@ export async function consumeTaskSpend(input: SpendQuoteInput & {
   nodeId?: string
   projectId?: string
 }): Promise<void> {
-  // 本地 ComfyUI 跑在用户自己的显卡上、一分钱不花：没有要守的钱，不核令牌（发动机收敛第一刀第 3–4 步：画布不再铸令牌，
-  // 本地 ComfyUI 节点照常从画布直接跑）。附属付费口铸给它的令牌在这里不再被消费，这是有意的。
-  if (isComfyuiVendor({ key: input.vendorKey })) return
   const charge = quoteSpendLine(input)
+  // 价目主人说「本机跑、已知不要钱」（本地 ComfyUI 跑在用户自己的显卡上）：没有要守的钱，不核令牌（发动机收敛第一刀第 3–4 步：
+  // 画布不再铸令牌，本地 ComfyUI 节点照常从画布直接跑）。附属付费口铸给它的令牌在这里不再被消费，这是有意的。
+  // 只认主人的 `kind: "local"`，不认「金额是 0」：用户在目录里填 0 的付费模型照样要核令牌。
+  if (charge.price?.kind === 'local') return
   await assertAndConsumeQuotedSpend(input.grantId, input.nodeId, charge, async (quote) => {
     // 等的是人，不是渲染层：没有墙钟期限（2026-09-11 拍板，审批卡永不因空闲超时）。
     const reply = await requestRendererDecision('spend.confirm', {
