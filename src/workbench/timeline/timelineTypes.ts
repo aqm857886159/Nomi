@@ -1,3 +1,5 @@
+import type { PreviewAspectRatio } from '../workbenchTypes'
+import type { CompositionAspectAuthority, CompositionQuality, CompositionResolution } from './composition'
 import type { ClipFraming } from './clipFraming'
 
 // 三轨：图片 / 视频 / 音频。audio 自 2026-06-25 起有独立音频轨（此前寄生 video 轨、跟视频抢位）。
@@ -78,6 +80,11 @@ export type TimelineTextClip = {
 }
 
 export type TimelineState = {
+  // Optional for legacy input and edit literals. Normalized timelines carry all four fields.
+  aspect?: PreviewAspectRatio
+  aspectAuthority?: CompositionAspectAuthority
+  resolution?: CompositionResolution
+  quality?: CompositionQuality
   version: 1
   // 帧率：默认 30，但允许持久化/导入携带其它值（导出维度/duration/adelay 都按它 derive）。
   // 钉死字面量 30 会让任何非 30fps 的时间轴在类型层就装不下、在运行时被 normalize 抹平。

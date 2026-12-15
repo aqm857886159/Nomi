@@ -1,3 +1,5 @@
+import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
+import { planDefaultAspect } from './storyboardShotScope'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
@@ -37,6 +39,15 @@ export type SendStoryboardToTimelineResult = {
 
 export type { StoryboardTimelineUnitRole }
 
+function syncStoryboardAspect(designId: string | undefined) {
+  if (!designId) return
+  const state = useWorkbenchStore.getState()
+  const design = Object.values(state.storyboardDesignsByDocumentId).flat().find(item => item.id === designId)
+  if (!design) return
+  const aspect = planDefaultAspect(design.plan)
+  if (isPreviewAspectRatio(aspect)) state.setCompositionAspect(aspect, 'storyboard')
+}
+
 function toResult(outcome: BatchAdoptionResult, total: number): SendStoryboardToTimelineResult {
   if (outcome.status === 'nothing_to_adopt') {
     return { ok: false, total, placed: 0, sent: [], skipped: outcome.skipped, outcome }
@@ -56,8 +67,9 @@ export async function sendStoryboardToTimeline(
   nodeIds: readonly string[],
 ): Promise<SendStoryboardToTimelineResult> {
   const canvasState = useGenerationCanvasStore.getState()
-  const { units, skipped } = planStoryboardTimeline(canvasState.nodes, canvasState.edges, { nodeIds })
+  const { units, skipped, storyboardDesignId } = planStoryboardTimeline(canvasState.nodes, canvasState.edges, { nodeIds })
   const startFrame = Math.max(0, Math.floor(useWorkbenchStore.getState().timelinePlayheadFrame ?? 0))
+  if (units.length) syncStoryboardAspect(storyboardDesignId)
   const outcome = await adoptStoryboardBatch({
     units,
     skipped,
@@ -86,7 +98,7 @@ export async function arrangeStoryboardToTimeline(
 ): Promise<SendStoryboardToTimelineResult> {
   options.assertCanApply?.()
   const canvasState = useGenerationCanvasStore.getState()
-  const { units, skipped, scopeError } = planStoryboardTimeline(canvasState.nodes, canvasState.edges, {
+  const { units, skipped, storyboardDesignId, scopeError } = planStoryboardTimeline(canvasState.nodes, canvasState.edges, {
     nodeIds: options.nodeIds,
     storyboardDesignId: options.storyboardDesignId,
   })
@@ -95,6 +107,7 @@ export async function arrangeStoryboardToTimeline(
     return { ok: false, total: 0, placed: 0, sent: [], skipped: [], scopeError, outcome }
   }
   const startFrame = timelineEndFrame(useWorkbenchStore.getState().timeline)
+  if (units.length) syncStoryboardAspect(storyboardDesignId)
   const outcome = await adoptStoryboardBatch({
     units,
     skipped,

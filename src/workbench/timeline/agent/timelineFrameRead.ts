@@ -2,7 +2,7 @@ import { previewResultSchema, type TimelineReadInput } from '../../../../electro
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import { renderTimelineFrame } from '../../export/timelineWebmExport'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
-import { selectPreviewAspectRatio } from '../../preview/previewAspectRatios'
+import { selectCompositionAspectRatio } from '../composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { timelineRevision } from '../kernel/timelineKernel'
 import { resolveTimelinePlaybackUrls } from '../timelinePlaybackUrl'
@@ -11,7 +11,7 @@ import { executeTimelineReadTarget } from './timelineCapabilityTarget'
 function snapshot(projectId: string, frame: number) {
   const state = useWorkbenchStore.getState()
   const timeline = resolveTimelinePlaybackUrls(state.timeline, useGenerationCanvasStore.getState().nodes)
-  const aspectRatio = selectPreviewAspectRatio(state)
+  const aspectRatio = selectCompositionAspectRatio(state)
   const revision = timelineRevision(state.timeline)
   const playbackRevision = timeline === state.timeline ? revision : timelineRevision(timeline)
   const key = JSON.stringify([projectId, revision, aspectRatio, frame, playbackRevision])
