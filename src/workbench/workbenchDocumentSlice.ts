@@ -1,7 +1,10 @@
 import type { StateCreator } from 'zustand'
 import i18n from '../i18n'
 import { createEmptyStoryboardPlan, isEmptyStoryboardPlan, type StoryboardPlan } from './generationCanvas/agent/storyboardPlan'
-import { selectPreviewAspectRatio, type PreviewAspect } from './preview/previewAspectRatios'
+import { isPreviewAspectRatio } from './preview/previewAspectRatios'
+import { planDefaultAspect } from './generationCanvas/agent/storyboardShotScope'
+import { resolveCompositionAspect, selectCompositionAspectRatio } from './timeline/composition'
+import type { TimelineState } from './timeline/timelineTypes'
 import {
   createDefaultWorkbenchDocument,
   mintStoryboardDesignId,
@@ -109,8 +112,16 @@ export type WorkbenchDocumentSlice = {
 type WorkbenchState = {
   persistRevision: number
   activeDocumentId: string
-  previewAspect?: PreviewAspect
+  timeline: TimelineState
 } & WorkbenchDocumentSlice
+
+function syncStoryboardAspect(current: TimelineState, plan: StoryboardPlan): TimelineState {
+  if (isEmptyStoryboardPlan(plan)) return current
+  const aspectRatio = planDefaultAspect(plan)
+  return isPreviewAspectRatio(aspectRatio)
+    ? resolveCompositionAspect({ kind: 'storyboard', current, aspectRatio })
+    : current
+}
 
 type WorkbenchSliceCreator<T> = StateCreator<
   WorkbenchState,
@@ -267,7 +278,7 @@ export const createWorkbenchDocumentSlice = (
     const document = state.workbenchDocuments.find((item) => item.id === target)
     if (!document) return null
     if (identity && findDesign(state, identity.id, target)) return null
-    const plan = source ? reconcilePlanShotDurations(source) : createEmptyStoryboardPlan(selectPreviewAspectRatio(state))
+    const plan = source ? reconcilePlanShotDurations(source) : createEmptyStoryboardPlan(selectCompositionAspectRatio(state))
     const existing = state.storyboardDesignsByDocumentId[target] ?? []
     const fallback = i18n.t('storyboardEditor.planCard.defaultTitle')
     // 模型给了名字就用模型的（2026-09-21 拍板：Agent 方案标题 = 模型给的）；
@@ -285,6 +296,7 @@ export const createWorkbenchDocumentSlice = (
         [target]: [...(current.storyboardDesignsByDocumentId[target] ?? []), design],
       },
       ...activationAfterCreate(initiator, target, design.id),
+      timeline: syncStoryboardAspect(current.timeline, plan),
       persistRevision: current.persistRevision + 1,
     }))
     if (source) projectPlan(design)
@@ -401,6 +413,7 @@ export const createWorkbenchDocumentSlice = (
       const reveal = created && state.activeDocumentId === target && state.activeStoryboardId === null
       return {
         storyboardDesignsByDocumentId: { ...state.storyboardDesignsByDocumentId, [target]: nextDesigns },
+        timeline: syncStoryboardAspect(state.timeline, storyboardPlan),
         ...(reveal ? activationAfterCreate(createNew || 'user', target, nextDesign.id) : {}),
         persistRevision: state.persistRevision + 1,
       }

@@ -107,6 +107,11 @@ export function buildAdoptedTimeline(
   return next
 }
 
+// The commit may initialize the project aspect. Verify every field that adoption actually writes.
+function landingContent({ version, fps, scale, playheadFrame, tracks, textClips, transitions }: TimelineState) {
+  return JSON.stringify({ version, fps, scale, playheadFrame, tracks, textClips, transitions })
+}
+
 /**
  * 原子 apply。三种结局：
  *  · ok           —— 整批落定，撤销栈**只压一层**（一步 Undo 的依据）。
@@ -147,7 +152,7 @@ export function applyAdoption(
   const missing = placements.filter((placement) => !landed.has(placement.clip.id))
   // 验证整棵时间轴，不只验证 clip id：字幕、转场、URL、裁剪参数任何一个被
   // reducer/归一化吞掉，都属于 apply 不完整，必须走同一条 compensation。
-  if (missing.length > 0 || JSON.stringify(after) !== JSON.stringify(expected)) {
+  if (missing.length > 0 || landingContent(after) !== landingContent(expected)) {
     const restored = (() => {
       try { return ports.restoreTimeline(base) } catch { return false }
     })()

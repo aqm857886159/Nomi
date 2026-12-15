@@ -30,7 +30,6 @@ function runtime(overrides: Partial<ExportToolRuntime> = {}): ExportToolRuntime 
   const state = timeline()
   return {
     readTimeline: () => state,
-    readAspectRatio: () => '16:9',
     readGenerationNodes: () => [],
     startExport: vi.fn(async () => ({ jobId: 'job-1', backend: 'filtergraph' as const })),
     getJob: vi.fn(async () => job()),
@@ -53,6 +52,21 @@ describe('project-scoped export Agent tools', () => {
     expect(result).toMatchObject({ accepted: true, jobId: 'job-1', backend: 'filtergraph', durationFrames: 60,
       profile: { aspectRatio: '9:16', resolution: '720p', quality: 'high' } })
     expect(deps.startExport).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-1', profile: expect.objectContaining({ outputName: 'vertical-cut' }) }))
+  })
+
+  it('uses the composition at the requested revision for both export and receipt', async () => {
+    const current = timeline()
+    current.aspect = '4:5'
+    current.aspectAuthority = 'explicit'
+    current.quality = 'high'
+    current.resolution = '720p'
+    const deps = runtime({ readTimeline: () => current })
+    const result = await applyExportToolCall('export_timeline', {
+      projectId: 'project-1', expectedRevision: timelineRevision(current),
+    }, deps)
+    const profile = { aspectRatio: '4:5', quality: 'high', resolution: '720p' }
+    expect(deps.startExport).toHaveBeenCalledWith(expect.objectContaining({ profile: expect.objectContaining(profile) }))
+    expect(result).toMatchObject({ accepted: true, profile })
   })
 
   // 2026-09-06 根因回归（docs/fixes/2026-09-06-mcp-lease-project-binding.root-cause.json）：

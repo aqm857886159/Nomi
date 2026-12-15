@@ -21,7 +21,7 @@
     },
     {
       "path": "electron/ai/onboarding/vendorPricePreview.ts",
-      "symbol": "readVendorPricePreview"
+      "symbol": "quoteFinalRequest"
     }
   ],
   "forbidden_derivations": [],

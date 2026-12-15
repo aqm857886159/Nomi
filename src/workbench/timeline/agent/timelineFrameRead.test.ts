@@ -19,7 +19,7 @@ describe('project-bound composite preview', () => {
       id: 'v', type: 'video', sourceNodeId: 'n', startFrame: 0, endFrame: 10, label: 'Video',
       frameCount: 10, offsetStartFrame: 0, offsetEndFrame: 0, url: 'https://example.com/video.mp4',
     })
-    useWorkbenchStore.setState({ timeline, previewAspect: { source: 'manual', ratio: '16:9' } })
+    useWorkbenchStore.setState({ timeline })
     useGenerationCanvasStore.setState({ nodes: [{
       id: 'n', kind: 'video', title: 'Video', position: { x: 0, y: 0 }, status: 'idle',
       result: { id: 'r', type: 'video', providerUrl: 'https://example.com/video.mp4',
@@ -37,7 +37,7 @@ describe('project-bound composite preview', () => {
     await read('a')
     await read('b')
     await read('b', 2)
-    useWorkbenchStore.setState({ previewAspect: { source: 'manual', ratio: '9:16' } })
+    useWorkbenchStore.getState().setCompositionAspect('9:16')
     await expect(read('b', 2)).resolves.toMatchObject({ aspectRatio: '9:16' })
     useWorkbenchStore.setState(({ timeline }) => ({ timeline: { ...timeline, fps: 60 } }))
     await read('b', 2)

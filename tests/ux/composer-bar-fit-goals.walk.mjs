@@ -106,7 +106,7 @@ async function check(goal, label, fn) {
     await surface.lab.page.screenshot({ path: path.join(out, `${goal}-${label.replace(/[^\w.-]+/g, '_')}.png`) }).catch(() => {})
   }
 }
-const QUOTE = { usd: 0.195, credits: 1.95, source: 'lab' }
+const QUOTE = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', usd: 0.195, credits: 1.95, source: 'lab' }
 try {
   await openDesignLabScreen(surface, { screen: 'node-composer-bar', state: 'cp-matrix', viewport: { width: 1900, height: 1100 } })
   const p = surface.lab.page

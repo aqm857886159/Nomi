@@ -21,7 +21,6 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
       playheadFrame: workbench.timelinePlayheadFrame,
       scale: workbench.persistedTimelineScale,
     },
-    previewAspect: workbench.previewAspect,
     // S5-b-0:持久化走 document 视图(选区是会话态不进项目文件)
     generationCanvas: generation.readDocumentSnapshot(),
     categories: workbench.categories,
@@ -47,7 +46,7 @@ const UI_STATE = { none: '界面 / 选择 / 进度状态，只存 id、计数或
 
 export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Record<string, ProjectSessionFieldRole>>>> = {
   'useWorkbenchStore': {
-    workbenchDocuments: 'content', activeDocumentId: 'content', categories: 'content', timeline: 'content', previewAspect: 'content',
+    workbenchDocuments: 'content', activeDocumentId: 'content', categories: 'content', timeline: 'content',
     storyboardDesignsByDocumentId: 'content', editingPanelLayout: 'content',
     projectAgentDraft: 'pending', projectAgentDraftDisplayText: 'pending', projectAgentDraftIntent: 'pending',
     projectAgentAttachments: 'pending', projectAgentReferences: 'pending', selectedLibraryPrompt: 'pending', creationActiveSkill: 'pending',

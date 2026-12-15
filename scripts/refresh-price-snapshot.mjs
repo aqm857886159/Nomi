@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// 刷新入仓价目快照（electron/catalog/priceSnapshot.json）。每次发版前跑一次（scripts/check-price-snapshot-age.mjs 在发版时守 30 天）。
+// 只做免费、不带密钥的 GET：读法复用 electron/catalog/apimartVendor.ts 的 publicPricing.listPath / modelPath，不另写抓取逻辑；
+// 响应经 electron/catalog/priceSnapshotNormalize.ts 归一成我们自己的行再入仓，不存供应商原始响应。
+// 加一家（秘塔、Seed Audio……）= 在 ADAPTERS 里加一项（vendorKey → 价目地址 + 归一函数），不加第二套脚本。
+// 用法：node --import=tsx scripts/refresh-price-snapshot.mjs [--date YYYY-MM-DD]
+import { writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+import { APIMART_VENDOR_SEED } from '../electron/catalog/apimartVendor.ts'
+import { normalizeApimartModel } from '../electron/catalog/priceSnapshotNormalize.ts'
+import { parsePriceSnapshot } from '../electron/catalog/priceSnapshotShape.ts'
+
+const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'electron', 'catalog', 'priceSnapshot.json')
+const dateArg = process.argv.indexOf('--date')
+const asOf = dateArg > 0 ? process.argv[dateArg + 1] : new Date().toISOString().slice(0, 10)
+if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf)) throw new Error('--date 要 YYYY-MM-DD')
+
+async function getJson(url) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) })
+    if (response.ok) return response.json()
+    if (response.status !== 429) throw new Error(`${url} -> ${response.status}`)
+    await new Promise((resolve) => setTimeout(resolve, 3000 * (attempt + 1)))
+  }
+  throw new Error(`${url} 一直被限流`)
+}
+
+async function apimart() {
+  const { listPath, modelPath } = APIMART_VENDOR_SEED.publicPricing
+  const origin = APIMART_VENDOR_SEED.baseUrl
+  const list = await getJson(new URL(listPath, origin).href)
+  const rows = (kind) => (Array.isArray(list?.data?.models?.[kind]) ? list.data.models[kind] : [])
+  const imageList = { success: true, data: { models: { image: rows('image') } } }
+  const ids = [...rows('image'), ...rows('video')].map((row) => row.id).sort()
+  const models = {}
+  for (const id of ids) {
+    const detail = await getJson(`${new URL(modelPath, origin).href}?model=${encodeURIComponent(id)}`)
+    const row = normalizeApimartModel(id, detail, imageList)
+    if (row) models[id] = row
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+  }
+  return { asOf, source: { list: new URL(listPath, origin).href, model: `${new URL(modelPath, origin).href}?model=<id>` }, models }
+}
+
+const ADAPTERS = { apimart }
+const vendors = {}
+for (const [vendorKey, read] of Object.entries(ADAPTERS)) vendors[vendorKey] = await read()
+const file = parsePriceSnapshot({ schema: 1, vendors })
+// 一个模型一行，diff 好读。
+const body = Object.entries(file.vendors).map(([key, v]) => `    ${JSON.stringify(key)}: {\n      "asOf": ${JSON.stringify(v.asOf)},\n      "source": ${JSON.stringify(v.source)},\n      "models": {\n${
+  Object.entries(v.models).map(([id, row]) => `        ${JSON.stringify(id)}: ${JSON.stringify(row)}`).join(',\n')}\n      }\n    }`).join(',\n')
+writeFileSync(out, `{\n  "schema": 1,\n  "vendors": {\n${body}\n  }\n}\n`)
+console.log(`写入 ${Object.entries(file.vendors).map(([key, v]) => `${key} ${Object.keys(v.models).length} 个模型`).join('，')}，日期 ${asOf}`)

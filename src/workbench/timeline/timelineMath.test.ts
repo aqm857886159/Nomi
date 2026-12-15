@@ -43,6 +43,22 @@ function videoTrackClips(timeline: TimelineState): TimelineClip[] {
   return timeline.tracks.find((t) => t.type === 'video')!.clips
 }
 
+describe('timeline composition fields', () => {
+  it('fills incomplete timelines and strips unsupported settings without dropping tracks', () => {
+    const defaults = { aspect: '16:9', aspectAuthority: 'default', resolution: '1080p', quality: 'standard' }
+    expect(createDefaultTimeline()).toMatchObject(defaults)
+    const legacy = timelineState([clip('still', 0, 30)])
+    const normalized = normalizeTimeline({ ...legacy, aspect: 'bad', aspectAuthority: 'auto', resolution: 'source', quality: 'max' })
+    expect(normalized).toMatchObject(defaults)
+    expect(normalized.tracks[0].clips).toEqual(legacy.tracks[0].clips)
+  })
+
+  it('keeps the serialized composition profile through repeated normalization', () => {
+    const profile = { aspect: '4:3', aspectAuthority: 'storyboard', resolution: '720p', quality: 'small' }
+    expect(normalizeTimeline(normalizeTimeline(profile))).toMatchObject(profile)
+  })
+})
+
 describe('timelineHasVisualClips — 空态「拼成初稿」门控', () => {
   const audioTrack = (clips: TimelineClip[]): TimelineTrack => ({
     id: 'audioTrack', type: 'audio', label: '音频轨', clips,

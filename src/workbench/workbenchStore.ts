@@ -33,13 +33,15 @@ import {
   updateTextClipTransform,
 } from './timeline/timelineTextEdit'
 import type { Vec2 } from './timeline/overlayTransform'
-import { createDefaultTimeline, normalizeTimeline } from './timeline/timelineMath'
+import {
+  createDefaultComposition, normalizeComposition, resolveCompositionAspect,
+  type CompositionQuality, type CompositionResolution,
+} from './timeline/composition'
 import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTrackType } from './timeline/timelineTypes'
 import type { TimelineTransition } from './timeline/timelineTypes'
 import { applyTimelineOperation } from './timeline/kernel/timelineKernel'
 import { createTimelineHistory, type HistoryDirection } from './history/historyMiddleware'
 import { normalizeWorkbenchDocument, type PreviewAspectRatio, type WorkbenchDocument } from './workbenchTypes'
-import { matchFirstVisualAspect, reconcileAutoPreviewAspectOnTravel, type PreviewAspect } from './preview/previewAspectRatios'
 import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
 import type { ProjectAgentDraftRecoveryState } from './ai/projectAgentDraftRecovery'
 import { createWorkbenchDocumentSlice, type WorkbenchDocumentSlice } from './workbenchDocumentSlice'
@@ -58,7 +60,6 @@ import { createEditingPanelLayoutSlice, type EditingPanelLayoutSlice } from './p
 import { createTimelineClipWritesSlice, type TimelineClipWritesSlice } from './timeline/timelineClipWritesSlice'
 import { readDockCollapsed, writeDockCollapsed } from './generation/dockCollapsePrefs'
 import { TIMELINE_PANEL_DEFAULT, clampTimelinePanelHeight } from './timeline/timelinePanelBounds'
-import type { ExportQuality } from './export/exportTypes'
 import { registerTimelineReconciler } from './generationCanvas/store/canvasTimelineBridge'
 
 /** 拖动中临时吸附辅助线（非持久化）。 */
@@ -121,7 +122,6 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   timelinePlayheadSeekEpoch: number
   persistedTimelineScale: number
   timelinePlaying: boolean
-  previewAspect: PreviewAspect | undefined
   /** 多选：选中 clip id 集合（单一真相源）。单片工具取末位为 primary。 */
   selectedTimelineClipIds: string[]
   /** 选中的文字（字幕/标题卡）clip id。与媒体 clip 选择互斥，避免 Delete 歧义。 */
@@ -136,10 +136,9 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** 跨生成/预览共享的时间轴高度（会话级 UI 态，不写入项目）。 */
   timelinePanelHeight: number
   setTimelinePanelHeight: (height: number) => void
-  exportResolution: '720p' | '1080p'
-  exportQuality: ExportQuality
-  setExportResolution: (resolution: '720p' | '1080p') => void
-  setExportQuality: (quality: ExportQuality) => void
+  setCompositionAspect: (aspect: PreviewAspectRatio, authority?: 'explicit' | 'storyboard') => void
+  setCompositionResolution: (resolution: CompositionResolution) => void
+  setCompositionQuality: (quality: CompositionQuality) => void
   timelineHistory: ReturnType<typeof createTimelineHistory>
   /** 删节点时摘下的 clip / 转场（按 sourceNodeId），撤销放回节点时凭它放回；会话内存，切项目即清。 */
   detachedTimelineClips: Record<string, DetachedClips>
@@ -177,10 +176,9 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   setProjectAgentAttachments: (attachments: ComposerAttachment[] | ((attachments: ComposerAttachment[]) => ComposerAttachment[])) => void
   setProjectAgentReferences: (references: ProjectAgentReference[] | ((references: ProjectAgentReference[]) => ProjectAgentReference[])) => void
   setProjectAgentApprovalPolicy: (policy: ProjectAgentApprovalPolicy) => void
-  setTimeline: (timeline: TimelineState, previewAspect?: PreviewAspect) => void
+  setTimeline: (timeline: TimelineState) => void
   restoreProjectWorkbenchState: (payload: { workbenchDocument: WorkbenchDocument; timeline: TimelineState }) => void
   setTimelinePlaying: (playing: boolean) => void
-  setPreviewAspectRatio: (ratio: PreviewAspectRatio) => void
   addTimelineClipAtFrame: (clip: TimelineClip, trackType: TimelineTrackType, startFrame: number) => void
   /** 移到离期望起点最近的合法位（撞了滑入空位，不弹回）。拖动中传 commit:false 不触发持久化，松手时 commit:true 落盘一次。 */
   moveTimelineClip: (clipId: string, startFrame: number, options?: { commit?: boolean }) => void
@@ -252,14 +250,14 @@ function recordTimelineChange(
 }
 
 function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Partial<WorkbenchState> {
-  const timeline = state.timelineHistory.travel(snapshotTimelineWithPlayhead(state), direction)
-  if (!timeline) return state
+  const traveled = state.timelineHistory.travel(snapshotTimelineWithPlayhead(state), direction)
+  if (!traveled) return state
+  const timeline = resolveCompositionAspect({ kind: 'travel', current: state.timeline, traveled })
   const liveIds = new Set(timeline.tracks.flatMap(track => track.clips.map(clip => clip.id)))
   return {
     timeline,
     timelinePlayheadFrame: timeline.playheadFrame,
     timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
-    previewAspect: reconcileAutoPreviewAspectOnTravel(timeline, state.previewAspect),
     selectedTimelineClipIds: state.selectedTimelineClipIds.filter(id => liveIds.has(id)),
     selectedTextClipId: timeline.textClips.some(clip => clip.id === state.selectedTextClipId) ? state.selectedTextClipId : '',
     timelinePlaying: false,
@@ -362,10 +360,9 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     projectAgentReferences: typeof references === 'function' ? references(state.projectAgentReferences) : references,
   })),
   setProjectAgentApprovalPolicy: (projectAgentApprovalPolicy) => set({ projectAgentApprovalPolicy: Object.freeze({ mode: projectAgentApprovalPolicy.mode }) }),
-  ...projectTimeline(createDefaultTimeline()),
+  ...projectTimeline(createDefaultComposition()),
   timelinePlayheadSeekEpoch: 0,
   timelinePlaying: false,
-  previewAspect: undefined,
   selectedTimelineClipIds: [],
   selectedTextClipId: '',
   timelineSnapGuide: null,
@@ -379,10 +376,6 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   timelinePanelHeight: TIMELINE_PANEL_DEFAULT,
   setTimelinePanelHeight: (height) => set({ timelinePanelHeight: clampTimelinePanelHeight(height) }),
   ...createEditingPanelLayoutSlice(set, get, store),
-  exportResolution: '1080p',
-  exportQuality: 'standard',
-  setExportResolution: (exportResolution) => set({ exportResolution }),
-  setExportQuality: (exportQuality) => set({ exportQuality }),
   timelineHistory: createTimelineHistory(),
   detachedTimelineClips: {},
   setWorkspaceMode: (mode) => {
@@ -410,14 +403,11 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       return { activeCategoryId: target, canvasFitCategoryId: target, canvasFitNonce: state.canvasFitNonce + 1 }
     })
   },
-  setTimeline: (timeline, previewAspect) => {
-    set((state) => ({
-      ...projectTimeline(normalizeTimeline(timeline)),
-      timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
-      previewAspect,
-      persistRevision: state.persistRevision + 1,
-    }))
-  },
+  // Project hydration is a read. Only edits to the restored composition mark it dirty.
+  setTimeline: (timeline) => set(state => ({
+    ...projectTimeline(normalizeComposition(timeline)),
+    timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
+  })),
   restoreProjectWorkbenchState: ({ workbenchDocument, timeline }) => {
     // 兼容旧调用方：单文档包装成集合。activeDocumentId 指向它。
     const doc = normalizeWorkbenchDocument(workbenchDocument)
@@ -426,10 +416,9 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       activeDocumentId: doc.id,
       storyboardDesignsByDocumentId: {},
       activeStoryboardId: null,
-      ...projectTimeline(normalizeTimeline(timeline)),
+      ...projectTimeline(normalizeComposition(timeline)),
       timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
       timelinePlaying: false,
-      previewAspect: undefined,
       selectedTimelineClipIds: [],
       timelineSnapGuide: null,
     }))
@@ -437,22 +426,25 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   setTimelinePlaying: (timelinePlaying) => {
     set({ timelinePlaying: Boolean(timelinePlaying) })
   },
-  setPreviewAspectRatio: (ratio) => {
-    set((state) => state.previewAspect?.source === 'manual' && state.previewAspect.ratio === ratio
-      ? state
-      : { previewAspect: { ratio, source: 'manual' }, persistRevision: state.persistRevision + 1 })
-  },
+  setCompositionAspect: (aspectRatio, kind = 'explicit') => set(state => {
+    const timeline = resolveCompositionAspect({ kind, current: state.timeline, aspectRatio })
+    return timeline === state.timeline ? state : { timeline, persistRevision: state.persistRevision + 1 }
+  }),
+  setCompositionResolution: resolution => set(state => state.timeline.resolution === resolution ? state
+    : { timeline: { ...state.timeline, resolution }, persistRevision: state.persistRevision + 1 }),
+  setCompositionQuality: quality => set(state => state.timeline.quality === quality ? state
+    : { timeline: { ...state.timeline, quality }, persistRevision: state.persistRevision + 1 }),
   addTimelineClipAtFrame: (clip, trackType, startFrame) => {
     set((state) => {
       const nextTimeline = addClipAtFrame(state.timeline, clip, trackType, startFrame)
       const inserted = nextTimeline !== state.timeline
         && nextTimeline.tracks.some((track) => track.clips.some((current) => current.id === clip.id))
-      const timeline = inserted ? recordTimelineChange(state, nextTimeline) : state.timeline
+      if (!inserted) return state
+      const next = resolveCompositionAspect({ kind: 'visual-commit', previous: state.timeline, next: nextTimeline })
       return {
-        timeline,
-        previewAspect: inserted ? matchFirstVisualAspect(state.timeline, timeline, state.previewAspect) : state.previewAspect,
-        selectedTimelineClipIds: inserted ? [clip.id] : state.selectedTimelineClipIds,
-        persistRevision: inserted ? state.persistRevision + 1 : state.persistRevision,
+        timeline: recordTimelineChange(state, next),
+        selectedTimelineClipIds: [clip.id],
+        persistRevision: state.persistRevision + 1,
       }
     })
   },
@@ -699,7 +691,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   restoreTimeline: (timeline) => {
     set((state) => ({
-      ...projectTimeline(normalizeTimeline(timeline)),
+      ...projectTimeline(normalizeComposition(timeline)),
       timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
       persistRevision: state.persistRevision + 1,
     }))

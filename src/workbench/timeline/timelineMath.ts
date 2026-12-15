@@ -12,6 +12,8 @@ import {
 import { resolveClipFraming, type ClipFraming } from './clipFraming'
 import { resolveClipAudio } from './clipAudio'
 import { clampScale } from './overlayTransform'
+import { isPreviewAspectRatio } from '../preview/previewAspectRatios'
+import type { Composition } from './composition'
 import { nearestLegalStart } from './timelinePlacement'
 
 const DEFAULT_TIMELINE_SCALE = 1
@@ -117,22 +119,13 @@ function normalizeTextClip(input: unknown): TimelineTextClip | null {
   return clip
 }
 
-function createDefaultTrack(definition: Pick<TimelineTrack, 'id' | 'type' | 'label'>): TimelineTrack {
-  return {
-    ...definition,
-    clips: [],
-  }
-}
+export const DEFAULT_TIMELINE_PROFILE = {
+  aspect: '16:9', aspectAuthority: 'default', resolution: '1080p', quality: 'standard',
+} as const
 
+// Keep the editable TimelineState signature for existing callers that reassign edit results.
 export function createDefaultTimeline(): TimelineState {
-  return {
-    version: 1,
-    fps: DEFAULT_TIMELINE_FPS,
-    scale: DEFAULT_TIMELINE_SCALE,
-    playheadFrame: 0,
-    tracks: TIMELINE_TRACK_DEFINITIONS.map(createDefaultTrack),
-    textClips: [],
-  }
+  return normalizeTimeline()
 }
 
 export function resolveTimelineFitScale(durationFrame: number, availableWidth: number, margin = TIMELINE_FIT_MARGIN): number {
@@ -143,9 +136,8 @@ export function resolveTimelineFitScale(durationFrame: number, availableWidth: n
   return Math.max(0.35, usableWidth / duration)
 }
 
-export function normalizeTimeline(input: unknown): TimelineState {
-  if (!input || typeof input !== 'object') return createDefaultTimeline()
-  const raw = input as Record<string, unknown>
+export function normalizeTimeline(input?: unknown): Composition {
+  const raw = input && typeof input === 'object' ? input as Record<string, unknown> : {}
   const inputTracks = Array.isArray(raw.tracks) ? raw.tracks : []
 
   const tracks = TIMELINE_TRACK_DEFINITIONS.map((definition) => {
@@ -207,6 +199,11 @@ export function normalizeTimeline(input: unknown): TimelineState {
   return {
     version: 1,
     fps: normalizeFps(raw.fps),
+    aspect: isPreviewAspectRatio(raw.aspect) ? raw.aspect : DEFAULT_TIMELINE_PROFILE.aspect,
+    aspectAuthority: raw.aspectAuthority === 'explicit' || raw.aspectAuthority === 'storyboard' ||
+      raw.aspectAuthority === 'auto-first-visual' ? raw.aspectAuthority : DEFAULT_TIMELINE_PROFILE.aspectAuthority,
+    resolution: raw.resolution === '720p' ? '720p' : DEFAULT_TIMELINE_PROFILE.resolution,
+    quality: raw.quality === 'small' || raw.quality === 'high' ? raw.quality : DEFAULT_TIMELINE_PROFILE.quality,
     scale: Math.max(0.1, Number.isFinite(Number(raw.scale)) ? Number(raw.scale) : DEFAULT_TIMELINE_SCALE),
     playheadFrame: toFiniteNonNegativeInteger(raw.playheadFrame, 0),
     tracks,

@@ -35,11 +35,12 @@ type ReminderUnit = 'credits' | 'cny' | 'usd'
  */
 export function layerSplitReminderAmount(cost: {
   credits?: string
-  unit?: ReminderUnit
+  unit?: ReminderUnit | 'none'
   unitOptions?: readonly { unit: ReminderUnit; formatted: string }[]
 } | null | undefined): { unit: ReminderUnit; value: string } | null {
   if (!cost?.credits) return null
-  const unit = cost.unit ?? 'credits'
+  const unit = cost.unit === 'none' ? null : cost.unit ?? 'credits'
+  if (!unit) return null
   const value = cost.unitOptions?.find((option) => option.unit === unit)?.formatted
   return value ? { unit, value } : null
 }

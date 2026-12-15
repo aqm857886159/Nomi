@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { VendorAccountBalance } from '../../../../electron/shared/contracts/vendorAccountBalance'
-import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
+import type { VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { formatCreditValue } from './sendCostFormat'
 
 export type SendCostLowBalance = {
@@ -18,7 +18,7 @@ export type SendCostLowBalance = {
  * - 余额明确小于本次约价：返回精确缺额文案「还差 N 积分」与「去充值」跳转地址。
  */
 export function resolveSendCostLowBalance(
-  quote: VendorPricePreview | undefined | null,
+  quote: VendorPriceQuote | undefined | null,
   balance: VendorAccountBalance | null,
   t: TFunction,
   locale: string,

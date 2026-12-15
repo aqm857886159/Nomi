@@ -23,8 +23,8 @@ export type ComposerSendCostProp = {
   credits?: string
   /** 悬停 / 读屏那一句（共用提示组件原样画，不自带定位、边框、圆角）。 */
   description: string
-  /** 当前展示单位（缺省为 credits）。 */
-  unit?: ComposerSendCostUnit
+  /** 当前展示单位（缺省为 credits）；`none` = 估不出的「价未知」，只有字，没有硬币也没有单位菜单。 */
+  unit?: ComposerSendCostUnit | 'none'
   /** 单位切换菜单的三项（积分 / 人民币 / 美元，带实时纯净数值）。 */
   unitOptions?: readonly SendCostUnitMenuOption[]
   /** 单位菜单顶部单选组标题（「预计 / Estimated」）。 */
@@ -130,13 +130,13 @@ export function ComposerSendButton({
 
   const credits = cost?.credits
   const hasUnitSwitcher = credits !== undefined && Boolean(cost?.unitOptions?.length && cost.onUnitChange)
-  const activeUnit: ComposerSendCostUnit = cost?.unit ?? 'credits'
+  const activeUnit: ComposerSendCostUnit | 'none' = cost?.unit ?? 'credits'
   const usesCostTooltip = !label && !busy && !lowBalance && cost !== undefined
   const showPrice = usesCostTooltip && !hasUnitSwitcher && credits !== undefined
   const unitMenu = usesCostTooltip && hasUnitSwitcher && cost.unitOptions && cost.onUnitChange ? (
     <SendCostUnitMenuButton
       displayText={credits}
-      unit={activeUnit}
+      unit={activeUnit === 'none' ? 'credits' : activeUnit}
       options={cost.unitOptions}
       menuHeading={cost.unitMenuHeading}
       menuAriaLabel={cost.unitMenuAriaLabel}
@@ -281,7 +281,7 @@ export function ComposerSendButton({
             >
               {showPrice ? (
                 <>
-                  <span data-send-cost="credits" data-board={cost.boardAnchor} className="inline-flex items-center gap-1 whitespace-nowrap text-body-sm font-semibold tabular-nums text-nomi-ink-80" data-send-cost-unit={activeUnit}>
+                  <span data-send-cost={activeUnit === 'none' ? 'unknown' : 'credits'} className="inline-flex items-center gap-1 whitespace-nowrap text-body-sm font-semibold tabular-nums text-nomi-ink-80" data-send-cost-unit={activeUnit} data-board={cost.boardAnchor ?? 'cost.send-pill'}>
                     <SendCostAmount text={credits} unit={activeUnit} />
                   </span>
                   <span
@@ -299,7 +299,7 @@ export function ComposerSendButton({
           </CostTriggerSpan>
         </TooltipTrigger>
         {usesCostTooltip && !unitMenuOpen ? (
-          <TooltipContent data-send-cost-hover="" data-board={cost.hoverBoardAnchor}>
+          <TooltipContent data-send-cost-hover="" data-board={cost.hoverBoardAnchor ?? 'cost.hover'}>
             {disabled && title ? `${title}\n${cost.description}` : cost.description}
           </TooltipContent>
         ) : null}
