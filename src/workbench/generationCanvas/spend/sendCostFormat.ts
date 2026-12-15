@@ -143,24 +143,37 @@ function subtotalQuote(subtotal: PriceSubtotal, kind: 'estimate' | 'lower-bound'
   return { ...amount, kind, source: 'totals', origin: 'catalog' } as VendorPriceQuote
 }
 
+/** 合计里各单位小计之间的连接符（字和界面同一个）。 */
+export const PRICE_TOTALS_JOINER = ' + '
+
 /**
- * 一组约价的合计印成什么字（批量条；整组确认在 B 接同一个）。规则（A2 任务书第 4 条，协调批过的最小改动）：
- * - 单一单位：和发送键印法一样；
+ * 合计印出来的样子：`parts` 是各单位小计各自的那一格（字 + 单位记号，和发送键 `sendCostPrinted` 同一个出口），
+ * 界面逐段用 `SendCostTotalsAmount` 画（积分带硬币）；`amount` 是同一份 `parts` 用「 + 」连成的字（读屏、对账用），不另算。
+ */
+export type PriceTotalsPrinted = Readonly<{ parts: readonly SendCostPrinted[]; amount: string | null; unknownCount: number }>
+
+/**
+ * 一组约价的合计印成什么（批量条；整组确认在 B 接同一个）。规则（A2 任务书第 4 条，协调批过的最小改动）：
+ * - 单一单位：和发送键印法一样（字一样，单位记号也一样）；
  * - 多种单位：各单位小计用「 + 」连起来，美元在前、点数按供应商显示名排（顺序由 `sumPricesByUnit` 定）；
  * - 有估不出或下限：前面加「≥」；估不出的个数另起一行（`unknownCount`，由界面印「K 个估不出，未计入」）。
- * 一个能印的小计都没有 → `amount: null`（界面说「待确认」，不印 0）。
+ * 一个能印的小计都没有 → `parts: []`、`amount: null`（界面说「待确认」，不印 0）。
  */
 export function priceTotalsText(
   totals: PriceTotals,
   locale: string,
   preferred: SendCostUnit,
   t?: PriceTranslate,
-): Readonly<{ amount: string | null; unknownCount: number }> {
+): PriceTotalsPrinted {
   const atLeast = totals.unknownCount > 0 || totals.includesLowerBound
   // 「≥」只加在最前面一次：第一段按下限口径印（发送键的「≥」写法，顶掉货币前的「≈」），其余段照常。
   const parts = totals.subtotals.map((subtotal, index) =>
-    sendCostPrinted(subtotalQuote(subtotal, atLeast && index === 0 ? 'lower-bound' : 'estimate'), locale, preferred, t).text)
-  return { amount: parts.length > 0 ? parts.join(' + ') : null, unknownCount: totals.unknownCount }
+    sendCostPrinted(subtotalQuote(subtotal, atLeast && index === 0 ? 'lower-bound' : 'estimate'), locale, preferred, t))
+  return {
+    parts,
+    amount: parts.length > 0 ? parts.map((part) => part.text).join(PRICE_TOTALS_JOINER) : null,
+    unknownCount: totals.unknownCount,
+  }
 }
 
 /**

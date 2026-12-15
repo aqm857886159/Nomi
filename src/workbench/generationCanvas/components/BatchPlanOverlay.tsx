@@ -19,6 +19,7 @@ import { FOCUS_GENERATION_NODE_EVENT } from '../nodes/nodeSizing'
 import { useBatchPlanPreviewStore } from './batchPlanPreview'
 import { useBatchPlanCost } from './useBatchPlanCost'
 import { priceTotalsText } from '../spend/sendCostFormat'
+import { SendCostTotalsAmount } from '../spend/SendCostAmount'
 import { useSendCostUnit } from '../spend/sendCostUnitStore'
 
 /** 等待类 blocked（在等一个还没做的前置，非失败）→ 中性/accent-soft 徽标；结构错误（环）→ danger。 */
@@ -75,14 +76,9 @@ export function BatchPlanOverlay() {
     }
   }
 
-  // 合计怎么印只有一处（`priceTotalsText`：单一单位同发送键、多单位「 + 」连、有估不出或下限前加「≥」）。
+  // 合计怎么印只有一处（`priceTotalsText`：单一单位同发送键、多单位「 + 」连、有估不出或下限前加「≥」），
+  // 怎么画也只有一处（`SendCostTotalsAmount`：每段同发送键那一格，积分带硬币）。
   const costText = cost === null ? null : priceTotalsText(cost, i18n.language, costUnit, t)
-  const costLabel =
-    costText === null
-      ? ''
-      : costText.amount !== null
-        ? t('generationCommon.batchPlan.estCost', { credits: costText.amount })
-        : t('generationCommon.batchPlan.estCostUnknown')
   const costUnknownLine = costText?.amount && costText.unknownCount > 0
     ? t('generationCommon.batchPlan.estCostUnknownCount', { count: costText.unknownCount })
     : ''
@@ -135,16 +131,25 @@ export function BatchPlanOverlay() {
           {t('generationCommon.batchPlan.firstWave', { count: firstWaveCount })}
           {plan.blocked.length > 0 ? t('generationCommon.batchPlan.blocked', { count: plan.blocked.length }) : ''}
         </span>
-        {costLabel ? (
+        {costText ? (
           <span className={cn('flex flex-col')}>
             <span
               className={cn(
-                'text-caption whitespace-nowrap',
-                costText?.amount ? 'text-nomi-ink-60' : 'text-nomi-ink-40',
+                'inline-flex items-center gap-1 text-caption whitespace-nowrap',
+                costText.amount ? 'text-nomi-ink-60' : 'text-nomi-ink-40',
               )}
               data-batch-plan-cost
             >
-              {costLabel}
+              {costText.amount !== null ? (
+                <>
+                  {t('generationCommon.batchPlan.estCost')}
+                  <span className={cn('inline-flex items-center gap-1')} data-batch-plan-cost-amount>
+                    <SendCostTotalsAmount parts={costText.parts} />
+                  </span>
+                </>
+              ) : (
+                t('generationCommon.batchPlan.estCostUnknown')
+              )}
             </span>
             {costUnknownLine ? (
               <span className={cn('text-micro text-nomi-ink-40 whitespace-nowrap')} data-batch-plan-cost-unknown>
