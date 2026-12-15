@@ -1,31 +1,33 @@
 {
   "schema_version": 3,
   "id": "2026-12-15-t-text-script-closure",
-  "problem_type": "硬编码脚本复制清单漏掉传递依赖",
+  "problem_type": "评测夹具各自维护手写依赖清单或私有 AST 收集器",
   "symptom": "1A0 把 context-attribution 和 root-cause-contract-helpers 拆到 scripts/lib/ 后，t-text 评测在临时仓库运行 check-root-cause-contracts.mjs 时因缺少传递模块而失败，导致 t-text 与 tier2 测试红灯。",
-  "direct_cause": "cases.mjs 的 gateFiles 与 arms.mjs 的 commonScripts 手写扁平文件清单，新增或拆出的相对导入子模块与同目录 JSON 配置不会自动进入临时仓库。",
-  "class_root": "沙箱复制层没有从入口脚本的真实模块依赖图推导文件集合，而是把静态手写列表当作完整闭包。",
+  "direct_cause": "cases.mjs 的 gateFiles 与 arms.mjs 的 commonScripts 手写扁平文件清单，漏掉了传递子模块与同目录 JSON 配置；同时 tasks-tier2.mjs（exportButton）另有一份私有 AST 收集器 collectRelativeRuntimeDeps，同一套相对导入解析存在三份分叉实现。",
+  "class_root": "沙箱复制层没有共用唯一的本地相对依赖闭包解析核；PR #1950（1A0 cf2cd52c4）在 CI 走 full 单测车道（仅跑 package.json 的 test:node-suites，未收编 evals/t-text/*.node-test.mjs），而 evals/t-text/t-text.node-test.mjs 仅在 focused 车道（scripts/test-focused.mjs#testsReferencingNonSource）命中 scripts/claude-hooks/*.sh 等非源码改动时触发（tier2.node-test.mjs 也未纳入 test:node-suites），因此传递依赖缺口直到下游 PR 触发 focused 车道才暴露。",
   "context": {
     "kind": "not-context-related",
     "evidence": "将入口脚本复制到临时 git 仓库运行门岗时缺少传递导入的本地脚本，与模型或会话上下文无关。"
   },
   "affected_population": [
-    "运行 evals/t-text 评测及 Unit CI 车道的所有开发者与自动门岗"
+    "运行 evals/t-text 评测及 CI Unit/focused 车道的所有开发者与自动门岗"
   ],
   "scope_paths": [
     "evals/t-text/scriptClosure.mjs",
     "evals/t-text/fixtures/cases.mjs",
-    "evals/t-text/arms.mjs"
+    "evals/t-text/arms.mjs",
+    "evals/t-text/tasks-tier2.mjs"
   ],
   "entry_points": [
     "evals/t-text/fixtures/cases.mjs 构建 gateSupport 注入测试基线仓库",
-    "evals/t-text/arms.mjs 构建 armOverlay 注入 A0/A1 沙箱树"
+    "evals/t-text/arms.mjs 构建 armOverlay 注入 A0/A1 沙箱树",
+    "evals/t-text/tasks-tier2.mjs 的 exportButton 通过 collectRelativeDeps 注入 src/ 传递运行时依赖"
   ],
   "external_sources": [],
-  "internal_only_reason": "本地 scripts/ 模块边界与沙箱注入约定属于仓库内部评测夹具契约，使用仓库内 TypeScript AST 解析实际源码即可判定。",
+  "internal_only_reason": "本地 scripts/ 与 src/ 相对依赖闭包边界及沙箱注入约定属于仓库内部评测夹具契约，使用仓库内 TypeScript AST 解析实际源码即可判定。",
   "invariants": [
-    "从入口脚本可达的所有 scripts/ 相对导入（静态 import/export、动态 import()、require() 与 new URL(..., import.meta.url)）必须全部进入沙箱复制集合。",
-    "越出 scripts/ 目录之外的相对路径（如对被测 src/ 夹具的引用）不得被错误拉入脚本闭包。"
+    "evals/t-text 下所有沙箱文件复制入口（cases.mjs、arms.mjs、tasks-tier2.mjs）共用唯一 AST 依赖闭包核 collectRelativeDeps。",
+    "scripts/ 闭包完整包含静态 import/export、动态 import()、require() 与 new URL(..., import.meta.url) 资产，并严守 allowedRoot 边界；runtimeOnly 模式准确跳过纯类型导入且缺失相对路径 fail-closed 抛错。"
   ],
   "invariant_owner_layer": {
     "layer": "evals/t-text/scriptClosure.mjs",
@@ -40,30 +42,19 @@
     {
       "kind": "read",
       "path": "evals/t-text/scriptClosure.mjs",
-      "symbol": "collectLocalScriptClosure"
-    },
-    {
-      "kind": "read",
-      "path": "evals/t-text/fixtures/cases.mjs",
-      "symbol": "gateSupport"
-    },
-    {
-      "kind": "read",
-      "path": "evals/t-text/arms.mjs",
-      "symbol": "armOverlay"
+      "symbol": "collectRelativeDeps"
     }
   ],
   "door_reduction": {
-    "before": 2,
-    "after": 3,
-    "why_not": "cases.mjs 与 arms.mjs 分别服务于门岗夹具与钩子对照组，但两者均已停止维护手写清单，统一调用 scriptClosure.mjs 的单一闭包解析核。"
+    "before": 3,
+    "after": 1
   },
-  "generality_proof": "collectLocalScriptClosure 从入口文件递归解析 TypeScript/JavaScript AST 中的所有相对模块与 import.meta.url 资产生命周期，任何未来在 scripts/ 下拆出的传递子模块或 JSON 配置都会自动进入沙箱。",
+  "generality_proof": "cases.mjs、arms.mjs 与 tasks-tier2.mjs 三处全部收口到 evals/t-text/scriptClosure.mjs 的唯一 collectRelativeDeps 内核（门数从 3 降至 1），无论未来在 scripts/ 拆分子模块还是在 src/ 调整运行时导入，都会从真实源码 AST 自动推导闭包。",
   "shared_boundaries": [
     {
       "path": "evals/t-text/scriptClosure.mjs",
-      "symbol": "collectLocalScriptClosure",
-      "responsibility": "递归计算 scripts/ 入口脚本的本地传递依赖闭包。"
+      "symbol": "collectRelativeDeps",
+      "responsibility": "唯一本地相对依赖闭包解析器，通过参数覆盖 scripts/ 全量闭包与 src/ 严格运行时闭包两种模式。"
     }
   ],
   "same_class_entry_points": [
@@ -71,13 +62,19 @@
       "path": "evals/t-text/fixtures/cases.mjs",
       "entry_point": "gateSupport",
       "disposition": "enforced",
-      "evidence": "删除手写 gateFiles 子模块列表，改为由入口 scripts/check-root-cause-contracts.mjs 与 scripts/check-i18n-key-parity.ts 自动求闭包。"
+      "evidence": "删除手写 gateFiles 子模块列表，经 collectLocalScriptClosure -> collectRelativeDeps 由入口 scripts/check-root-cause-contracts.mjs 与 scripts/check-i18n-key-parity.ts 自动求闭包。"
     },
     {
       "path": "evals/t-text/arms.mjs",
       "entry_point": "armOverlay",
       "disposition": "enforced",
-      "evidence": "删除手写 commonScripts 子模块列表，改为由四个入口脚本自动求闭包并保留过滤 self-check.sh。"
+      "evidence": "删除手写 commonScripts 子模块列表，经 collectLocalScriptClosure -> collectRelativeDeps 由四个入口脚本自动求闭包并保留过滤 self-check.sh。"
+    },
+    {
+      "path": "evals/t-text/tasks-tier2.mjs",
+      "entry_point": "exportButton",
+      "disposition": "enforced",
+      "evidence": "删除私有 collectRelativeRuntimeDeps，直接调用 collectRelativeDeps(root, [target], { allowedRoot: '', includeEntry: false, runtimeOnly: true, followDynamicAndAssets: false, onMissing: 'throw' })。"
     },
     {
       "path": "evals/t-text/fixtures/preflight.mjs",
@@ -89,10 +86,11 @@
   "recurrence_of": null,
   "recurrence": {
     "classification": "recurring",
-    "reason": "scripts/ 下的门岗脚本持续按职责拆分子模块；只要评测夹具仍靠手写列表复制文件，每次拆模块都会再次漏掉传递依赖。",
+    "reason": "仓库脚本与源码持续拆分模块，且 full 车道（test:node-suites）与 focused 车道（testsReferencingNonSource）覆盖面不同；只要存在手写清单或重复私有解析器，拆分就会静默漏掉依赖并在另一车道复发。",
     "same_class_scan": [
-      "全仓检索 evals/t-text 下所有 gateFiles/commonScripts/scripts/ 引用，确认仅 cases.mjs 与 arms.mjs 向临时目录复制 scripts/。",
-      "检查 scripts/check-root-cause-contracts.mjs、scripts/root-cause-contracts.mjs 与 scripts/lib/context-attribution.mjs，确认包含 .mjs 与 new URL(..., import.meta.url) JSON 依赖。"
+      "全仓检索 evals/t-text 下所有 gateFiles/commonScripts/collectRelative/scripts/ 引用，定位到 cases.mjs、arms.mjs 与 tasks-tier2.mjs 三处。",
+      "核对 package.json test:node-suites 与 scripts/test-focused.mjs#testsReferencingNonSource，确认 PR #1950 (cf2cd52c4) 走 full 车道未运行 evals/t-text/*.node-test.mjs。",
+      "检查 scripts/check-root-cause-contracts.mjs、scripts/lib/context-attribution.mjs 与 src/workbench/preview/previewExportRequest.ts 的真实静态/类型/资产引用。"
     ]
   },
   "prevention": {
@@ -100,14 +98,15 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
     "enforcement_path": "evals/t-text/scriptClosure.mjs",
-    "invariant": "临时沙箱复制的 scripts/ 文件集合必须由唯一 AST 闭包解析器 collectLocalScriptClosure 从入口脚本自动推导。",
-    "failure_mode": "入口脚本缺失或越界时直接抛错，不再静默遗漏任何 scripts/ 内传递模块或同级 JSON。",
+    "invariant": "evals/t-text 全部沙箱依赖复制均由唯一 AST 解析核 collectRelativeDeps 从入口文件自动推导，不允许存在第二份手写清单或私有 AST 收集器。",
+    "failure_mode": "入口缺失或越界时立即抛错；onMissing='throw' 模式下缺失相对导入直接阻断，不再静默遗漏。",
     "exception_policy": "none",
-    "strategy": "用共用核心 collectLocalScriptClosure 替代 cases.mjs 与 arms.mjs 的两份手写子模块列表，从源头消除清单与真实依赖图漂移。",
+    "strategy": "统一收口 cases.mjs、arms.mjs 与 tasks-tier2.mjs 到 collectRelativeDeps（门数 3 -> 1），同提交删除两份手写清单及私有 collectRelativeRuntimeDeps。",
     "artifacts": [
       "evals/t-text/scriptClosure.mjs",
       "evals/t-text/fixtures/cases.mjs",
-      "evals/t-text/arms.mjs"
+      "evals/t-text/arms.mjs",
+      "evals/t-text/tasks-tier2.mjs"
     ]
   },
   "regression_tests": [
@@ -120,17 +119,19 @@
     "status": "removed",
     "removed_paths": [
       "evals/t-text/fixtures/cases.mjs",
-      "evals/t-text/arms.mjs"
+      "evals/t-text/arms.mjs",
+      "evals/t-text/tasks-tier2.mjs"
     ],
-    "rationale": "在同一提交中删除 cases.mjs 的 gateFiles 与 arms.mjs 的 commonScripts 手写子模块列表，不保留回退清单。"
+    "rationale": "在同一提交中删除 cases.mjs 的 gateFiles、arms.mjs 的 commonScripts 与 tasks-tier2.mjs 的私有 collectRelativeRuntimeDeps，统一收口至 scriptClosure.mjs。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
     "rationale": "复用仓库已锁定的 TypeScript 编译器解析相对路径，不依赖第三方包版本变更。",
     "exit_criteria": []
   },
-  "migration": "纯评测夹具与依赖闭包解析改动，无用户持久化数据或配置迁移。",
+  "migration": "纯评测夹具与依赖闭包解析收口改动，无用户持久化数据或配置迁移。",
   "residual_risks": [
-    "动态拼接字符串的路径（非常量字面量）无法在静态 AST 中解析；当前 scripts/ 入口闭包未依赖非常量路径。"
+    "动态拼接字符串的路径（非常量字面量）无法在静态 AST 中解析；当前入口闭包均使用字面量相对路径。",
+    "evals/t-text/*.node-test.mjs 仍未纳入 package.json 的 test:node-suites；由 focused 车道及本门岗单测覆盖。"
   ]
 }

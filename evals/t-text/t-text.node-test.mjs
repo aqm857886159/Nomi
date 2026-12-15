@@ -6,7 +6,7 @@ import test from 'node:test'
 import { execFileSync } from 'node:child_process'
 import { armOverlay, measureArms, root } from './arms.mjs'
 import { gateSupport, runFixtures } from './fixtures/cases.mjs'
-import { collectLocalScriptClosure } from './scriptClosure.mjs'
+import { collectLocalScriptClosure, collectRelativeDeps } from './scriptClosure.mjs'
 import './stats.node-test.mjs'
 
 test('H0 totals include one shared, executed SessionStart and UTF-8 prompt stdout', () => {
@@ -112,6 +112,68 @@ test('script closure follows real transitive helpers and multi-layer relative im
       'scripts/lib/meta.json',
       'scripts/lib/pkg/index.js',
     ])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('collectRelativeDeps supports runtimeOnly, includeEntry=false, and onMissing=throw for src trees', () => {
+  const realDeps = collectRelativeDeps(root, ['src/workbench/preview/previewExportRequest.ts'], {
+    allowedRoot: '',
+    includeEntry: false,
+    runtimeOnly: true,
+    followDynamicAndAssets: false,
+    onMissing: 'throw',
+  })
+  assert.ok(!realDeps.includes('src/workbench/preview/previewExportRequest.ts'))
+  assert.ok(realDeps.includes('src/workbench/timeline/timelineMath.ts'))
+  assert.ok(!realDeps.includes('src/workbench/export/exportApi.ts'))
+  assert.ok(!realDeps.includes('src/workbench/timeline/timelineTypes.ts'))
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-text-runtime-deps-'))
+  try {
+    const put = (rel, content) => {
+      const full = path.join(dir, rel)
+      fs.mkdirSync(path.dirname(full), { recursive: true })
+      fs.writeFileSync(full, content)
+    }
+    put('src/entry.ts', [
+      "import type { OnlyType } from './typeOnly'",
+      "import { type NamedTypeOnly } from './namedTypeOnly'",
+      "export type { ReexportedType } from './exportTypeOnly'",
+      "import { runtimeVal } from './runtimeDep'",
+      "const dyn = () => import('./dynamicOnly')",
+      'export { runtimeVal }',
+    ].join('\n'))
+    put('src/runtimeDep.ts', "import { type SubType } from './subTypeOnly'\nimport { leaf } from './leaf'\nexport const runtimeVal = leaf\n")
+    put('src/leaf.ts', 'export const leaf = 1\n')
+    for (const file of ['src/typeOnly.ts', 'src/namedTypeOnly.ts', 'src/exportTypeOnly.ts', 'src/dynamicOnly.ts', 'src/subTypeOnly.ts']) {
+      put(file, 'export type Unused = string\nexport const x = 1\n')
+    }
+
+    assert.deepEqual(
+      collectRelativeDeps(dir, ['src/entry.ts'], {
+        allowedRoot: '',
+        includeEntry: false,
+        runtimeOnly: true,
+        followDynamicAndAssets: false,
+        onMissing: 'throw',
+      }),
+      ['src/leaf.ts', 'src/runtimeDep.ts'],
+    )
+
+    put('src/broken.ts', "import { missing } from './doesNotExist'\nexport const b = missing\n")
+    assert.throws(
+      () =>
+        collectRelativeDeps(dir, ['src/broken.ts'], {
+          allowedRoot: '',
+          includeEntry: false,
+          runtimeOnly: true,
+          followDynamicAndAssets: false,
+          onMissing: 'throw',
+        }),
+      /Missing relative import \.\/doesNotExist from src\/broken\.ts/,
+    )
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

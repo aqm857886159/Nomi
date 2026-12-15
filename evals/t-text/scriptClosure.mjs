@@ -2,8 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
 
-const MODULE_EXTS = ['.mjs', '.js', '.mts', '.ts', '.cjs', '.cts', '.json']
-const CODE_EXTS = new Set(['.mjs', '.js', '.mts', '.ts', '.cjs', '.cts'])
+const MODULE_EXTS = ['.ts', '.tsx', '.mts', '.mjs', '.js', '.cts', '.cjs', '.json']
+const CODE_EXTS = new Set(['.ts', '.tsx', '.mts', '.mjs', '.js', '.cts', '.cjs'])
 const TS_SOURCE_FALLBACKS = new Map([
   ['.js', ['.ts', '.tsx']],
   ['.mjs', ['.mts']],
@@ -18,6 +18,11 @@ function isFile(filePath) {
   }
 }
 
+function isWithinDir(dir, target) {
+  const rel = path.relative(dir, target)
+  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel)
+}
+
 function isImportMetaUrl(node) {
   return (
     ts.isPropertyAccessExpression(node) &&
@@ -27,34 +32,67 @@ function isImportMetaUrl(node) {
   )
 }
 
-function extractRelativeSpecifiers(source, filePath) {
+function importModuleSpecifier(node, runtimeOnly) {
+  if (!ts.isStringLiteralLike(node.moduleSpecifier)) return null
+  if (!runtimeOnly) return node.moduleSpecifier.text
+  const clause = node.importClause
+  if (!clause) return node.moduleSpecifier.text
+  if (clause.isTypeOnly) return null
+  const named = clause.namedBindings
+  if (named && ts.isNamedImports(named)) {
+    const hasRuntimeNamed = named.elements.some((el) => !el.isTypeOnly)
+    if (!clause.name && !hasRuntimeNamed) return null
+  }
+  return node.moduleSpecifier.text
+}
+
+function exportModuleSpecifier(node, runtimeOnly) {
+  if (!node.moduleSpecifier || !ts.isStringLiteralLike(node.moduleSpecifier)) return null
+  if (!runtimeOnly) return node.moduleSpecifier.text
+  if (node.isTypeOnly) return null
+  const clause = node.exportClause
+  if (clause && ts.isNamedExports(clause) && !clause.elements.some((el) => !el.isTypeOnly)) return null
+  return node.moduleSpecifier.text
+}
+
+function extractRelativeSpecifiers(source, filePath, { runtimeOnly, followDynamicAndAssets }) {
   const specifiers = []
   const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true)
-  const addRelative = (literal) => {
-    if (!literal || !ts.isStringLiteralLike(literal)) return
-    const text = literal.text
-    if (text.startsWith('./') || text.startsWith('../')) specifiers.push(text)
+  const pushIfRelative = (text) => {
+    if (typeof text === 'string' && (text.startsWith('./') || text.startsWith('../'))) {
+      specifiers.push(text)
+    }
   }
 
   const visit = (node) => {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      addRelative(node.moduleSpecifier)
+    if (ts.isImportDeclaration(node)) {
+      pushIfRelative(importModuleSpecifier(node, runtimeOnly))
+    } else if (ts.isExportDeclaration(node)) {
+      pushIfRelative(exportModuleSpecifier(node, runtimeOnly))
     } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
-      addRelative(node.moduleReference.expression)
-    } else if (ts.isCallExpression(node)) {
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-        addRelative(node.arguments[0])
-      } else if (ts.isIdentifier(node.expression) && node.expression.text === 'require') {
-        addRelative(node.arguments[0])
+      if (!runtimeOnly || !node.isTypeOnly) {
+        const expr = node.moduleReference.expression
+        if (ts.isStringLiteralLike(expr)) pushIfRelative(expr.text)
       }
-    } else if (ts.isNewExpression(node)) {
+    } else if (followDynamicAndAssets && ts.isCallExpression(node)) {
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword && ts.isStringLiteralLike(node.arguments[0])) {
+        pushIfRelative(node.arguments[0].text)
+      } else if (
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === 'require' &&
+        ts.isStringLiteralLike(node.arguments[0])
+      ) {
+        pushIfRelative(node.arguments[0].text)
+      }
+    } else if (followDynamicAndAssets && ts.isNewExpression(node)) {
       if (
         ts.isIdentifier(node.expression) &&
         node.expression.text === 'URL' &&
         node.arguments?.length === 2 &&
+        ts.isStringLiteralLike(node.arguments[0]) &&
         isImportMetaUrl(node.arguments[1])
       ) {
-        addRelative(node.arguments[0])
+        pushIfRelative(node.arguments[0].text)
       }
     }
     ts.forEachChild(node, visit)
@@ -64,7 +102,7 @@ function extractRelativeSpecifiers(source, filePath) {
   return specifiers
 }
 
-function resolveRelativeInScripts(scriptsRoot, fromAbs, specifier) {
+function resolveRelativeTarget({ rootAbs, scopeAbs, fromAbs, fromRepoRel, specifier, onMissing }) {
   const clean = specifier.split(/[?#]/, 1)[0]
   const base = path.resolve(path.dirname(fromAbs), clean)
   const ext = path.extname(clean)
@@ -84,36 +122,50 @@ function resolveRelativeInScripts(scriptsRoot, fromAbs, specifier) {
   for (const candidate of candidates) {
     if (!isFile(candidate)) continue
     const real = fs.realpathSync(candidate)
-    const relFromScripts = path.relative(scriptsRoot, real)
-    if (!relFromScripts || relFromScripts.startsWith('..') || path.isAbsolute(relFromScripts)) return null
+    if (!isWithinDir(scopeAbs, real)) return null
     return {
       abs: real,
-      repoRel: 'scripts/' + relFromScripts.split(path.sep).join('/'),
+      repoRel: path.relative(rootAbs, real).split(path.sep).join('/'),
     }
+  }
+
+  if (onMissing === 'throw' && isWithinDir(scopeAbs, base)) {
+    throw new Error(`Missing relative import ${specifier} from ${fromRepoRel}`)
   }
   return null
 }
 
 /**
- * Compute the transitive closure of local `scripts/` modules and relative assets
- * reachable from `entryScripts` (relative to `root`).
+ * Compute the transitive closure of local relative dependencies reachable from
+ * `entryFiles` within `root` (constrained to `allowedRoot` when non-empty).
  */
-export function collectLocalScriptClosure(root, entryScripts) {
-  const resolvedRoot = fs.realpathSync(root)
-  const scriptsRoot = fs.realpathSync(path.join(resolvedRoot, 'scripts'))
+export function collectRelativeDeps(root, entryFiles, options = {}) {
+  const {
+    allowedRoot = 'scripts',
+    includeEntry = true,
+    runtimeOnly = false,
+    followDynamicAndAssets = true,
+    onMissing = 'ignore',
+  } = options
+
+  const rootAbs = fs.realpathSync(root)
+  const cleanScope = allowedRoot ? String(allowedRoot).split(path.sep).join('/').replace(/^\/+|\/+$/g, '') : ''
+  const scopeAbs = cleanScope ? fs.realpathSync(path.join(rootAbs, cleanScope)) : rootAbs
+
   const collected = new Map()
+  const entryKeys = new Set()
   const queue = []
 
-  for (const entry of entryScripts) {
+  for (const entry of entryFiles) {
     const normalizedEntry = String(entry).split(path.sep).join('/').replace(/^\.\//, '')
-    const abs = path.resolve(resolvedRoot, normalizedEntry)
-    if (!isFile(abs)) throw new Error(`Entry script does not exist: ${entry}`)
+    const abs = path.resolve(rootAbs, normalizedEntry)
+    if (!isFile(abs)) throw new Error(`Entry file does not exist: ${entry}`)
     const real = fs.realpathSync(abs)
-    const relFromScripts = path.relative(scriptsRoot, real)
-    if (!relFromScripts || relFromScripts.startsWith('..') || path.isAbsolute(relFromScripts)) {
-      throw new Error(`Entry script must live under scripts/: ${entry}`)
+    if (!isWithinDir(scopeAbs, real)) {
+      throw new Error(`Entry file must live under ${cleanScope || 'repo root'}: ${entry}`)
     }
-    const repoRel = 'scripts/' + relFromScripts.split(path.sep).join('/')
+    const repoRel = path.relative(rootAbs, real).split(path.sep).join('/')
+    entryKeys.add(repoRel)
     if (!collected.has(repoRel)) {
       collected.set(repoRel, real)
       queue.push({ repoRel, abs: real })
@@ -124,13 +176,39 @@ export function collectLocalScriptClosure(root, entryScripts) {
     const current = queue.shift()
     if (!CODE_EXTS.has(path.extname(current.abs))) continue
     const source = fs.readFileSync(current.abs, 'utf8')
-    for (const specifier of extractRelativeSpecifiers(source, current.abs)) {
-      const target = resolveRelativeInScripts(scriptsRoot, current.abs, specifier)
+    const specifiers = extractRelativeSpecifiers(source, current.abs, { runtimeOnly, followDynamicAndAssets })
+    for (const specifier of specifiers) {
+      const target = resolveRelativeTarget({
+        rootAbs,
+        scopeAbs,
+        fromAbs: current.abs,
+        fromRepoRel: current.repoRel,
+        specifier,
+        onMissing,
+      })
       if (!target || collected.has(target.repoRel)) continue
       collected.set(target.repoRel, target.abs)
       queue.push(target)
     }
   }
 
+  if (!includeEntry) {
+    for (const key of entryKeys) collected.delete(key)
+  }
+
   return [...collected.keys()].sort()
+}
+
+/**
+ * Compute the transitive closure of local `scripts/` modules and relative assets
+ * reachable from `entryScripts` (relative to `root`).
+ */
+export function collectLocalScriptClosure(root, entryScripts) {
+  return collectRelativeDeps(root, entryScripts, {
+    allowedRoot: 'scripts',
+    includeEntry: true,
+    runtimeOnly: false,
+    followDynamicAndAssets: true,
+    onMissing: 'ignore',
+  })
 }

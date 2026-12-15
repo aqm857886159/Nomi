@@ -1,5 +1,5 @@
 {
-  "name": "T-text 沙箱本地脚本传递依赖闭包",
+  "name": "T-text 沙箱本地相对依赖闭包",
   "subject": "delivery.t-text-script-closure",
   "lifecycle": "delivery",
   "authority_kind": "gateway",
@@ -8,9 +8,13 @@
   "migration_status": "converged",
   "owner": {
     "path": "evals/t-text/scriptClosure.mjs",
-    "symbol": "collectLocalScriptClosure"
+    "symbol": "collectRelativeDeps"
   },
   "write_api": [
+    {
+      "path": "evals/t-text/scriptClosure.mjs",
+      "symbol": "collectRelativeDeps"
+    },
     {
       "path": "evals/t-text/scriptClosure.mjs",
       "symbol": "collectLocalScriptClosure"
@@ -20,8 +24,9 @@
   "parity_test": "evals/t-text/t-text.node-test.mjs",
   "allowed_consumers": [
     "evals/t-text/fixtures/cases.mjs",
-    "evals/t-text/arms.mjs"
+    "evals/t-text/arms.mjs",
+    "evals/t-text/tasks-tier2.mjs"
   ],
   "since": "2026-12-15",
-  "notes": "合同 docs/fixes/2026-12-15-t-text-script-closure.root-cause.json：evals/t-text 的沙箱复制入口统一通过 collectLocalScriptClosure 从入口脚本求取 scripts/ 本地传递依赖闭包，禁止手写易漏子模块清单。"
+  "notes": "合同 docs/fixes/2026-12-15-t-text-script-closure.root-cause.json：cases.mjs、arms.mjs 与 tasks-tier2.mjs（exportButton）三家统一经 collectRelativeDeps 求取本地相对依赖闭包，已删除各自手写清单与私有 collectRelativeRuntimeDeps。"
 }
