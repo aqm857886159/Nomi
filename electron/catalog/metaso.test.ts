@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyRequestTransformSync, validateRequestTransformSync } from "../tasks/requestTransforms";
 import { builtinVendorSeed } from "./builtinVendorSeeds";
 import { parseMetasoErrorEnvelope } from "./metasoAccounting";
-import { estimateMetasoLocalCredits } from "./metasoPricingData";
+import { METASO_PRICING, estimateMetasoLocalCredits } from "./metasoPricingData";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { METASO_VENDOR_SEED, fetchMetasoAvailableModels, metasoGet } from "./metasoVendor";
 import { credentialProbePlan } from "./credentialProbePolicy";
@@ -217,4 +218,20 @@ it("gates credentialed metasoGet requests through outbound origin guard and reje
     models: [{ id: "MiniMax-H3", owned_by: "minimax" }],
   });
   expect(called).toBe(1);
+});
+
+it("keeps marketing/content/prices/metaso.json synchronized with METASO_PRICING", () => {
+  const site = JSON.parse(readFileSync(new URL("../../marketing/content/prices/metaso.json", import.meta.url), "utf8"));
+  expect(site.checkedAt).toBe(METASO_PRICING.snapshotDate);
+  expect(site.unit).toBe(METASO_PRICING.unit);
+  expect(site.longThresholdSeconds).toBe(METASO_PRICING.longThreshold);
+  const rows = site.models["minimax-h3"].rows as Array<{ id: string; resolution?: string; unit: string; credits: number; maxSeconds?: number }>;
+  for (const [res, hundredths] of Object.entries(METASO_PRICING.generation)) {
+    const row = rows.find(item => item.unit === "second" && item.resolution === res);
+    expect(row?.credits).toBe(hundredths / 100);
+    expect(row?.maxSeconds).toBe(res === "2K" ? 15 : 30);
+  }
+  expect(rows.find(item => item.id === "minimax-h3-metaso-ref-image")?.credits).toBe(METASO_PRICING.image / 100);
+  expect(rows.find(item => item.id === "minimax-h3-metaso-context-ir")?.credits).toBe(METASO_PRICING.contextIr / 100);
+  expect(rows.find(item => item.id === "minimax-h3-metaso-regeneration")?.credits).toBe(METASO_PRICING.regeneration / 100);
 });

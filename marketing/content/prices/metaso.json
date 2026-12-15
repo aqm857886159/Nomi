@@ -1,0 +1,77 @@
+{
+  "checkedAt": "2026-12-15",
+  "sourceUrl": "https://metaso.cn/api/h3/prices",
+  "unit": "credits",
+  "longThresholdSeconds": 15,
+  "longMultiplier": 2,
+  "models": {
+    "minimax-h3": {
+      "page": "https://metaso.cn/api/h3/prices",
+      "rows": [
+        {
+          "id": "minimax-h3-metaso-480p",
+          "resolution": "480p",
+          "unit": "second",
+          "credits": 6.82,
+          "maxSeconds": 30
+        },
+        {
+          "id": "minimax-h3-metaso-512p",
+          "resolution": "512p",
+          "unit": "second",
+          "credits": 10.2,
+          "maxSeconds": 30
+        },
+        {
+          "id": "minimax-h3-metaso-768p",
+          "resolution": "768P",
+          "unit": "second",
+          "credits": 10.2,
+          "maxSeconds": 30
+        },
+        {
+          "id": "minimax-h3-metaso-1080p",
+          "resolution": "1080p",
+          "unit": "second",
+          "credits": 15.91,
+          "maxSeconds": 30
+        },
+        {
+          "id": "minimax-h3-metaso-2k",
+          "resolution": "2K",
+          "unit": "second",
+          "credits": 17.0,
+          "maxSeconds": 15
+        },
+        {
+          "id": "minimax-h3-metaso-ref-image",
+          "label": {
+            "zh-CN": "参考图片（前 5 张免费，之后按张）",
+            "en": "Reference image (first 5 free)"
+          },
+          "unit": "image",
+          "credits": 4.37
+        },
+        {
+          "id": "minimax-h3-metaso-context-ir",
+          "label": {
+            "zh-CN": "提示词增强（Context IR）",
+            "en": "Prompt enhancement (Context IR)"
+          },
+          "unit": "generation",
+          "credits": 8.74
+        },
+        {
+          "id": "minimax-h3-metaso-regeneration",
+          "label": {
+            "zh-CN": "2K 再生成（768P → 2K）",
+            "en": "2K Regeneration (768p → 2K)"
+          },
+          "unit": "second",
+          "credits": 6.8,
+          "singleRateOnly": true
+        }
+      ]
+    }
+  }
+}

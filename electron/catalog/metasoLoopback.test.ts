@@ -7,6 +7,7 @@ import { applyRequestTransformSync } from "../tasks/requestTransforms";
 import { METASO_IMAGE_MODELS } from "./metasoImages";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { fetchMetasoAvailableModels, METASO_VENDOR_SEED, metasoTailFrameUrl } from "./metasoVendor";
+import { METASO_DOUBLE_DURATION_TIP, estimateMetasoLocalCredits } from "./metasoPricingData";
 import { fetchMetasoCreditTransactions, fetchMetasoTaskUsage } from "./metasoAccounting";
 
 const apiKey = "metaso-loopback-test-key";
@@ -197,5 +198,48 @@ it("reads available models, task usage and signed ledger amounts", async () => {
       root + "credits/transactions?page_num=2&page_size=1", root + "credits/transactions?page_num=2&page_size=100",
     ]);
     for (const call of calls) expect(call).toMatchObject({ method: "GET", headers: { authorization: `Bearer ${apiKey}` } });
+  });
+});
+
+it("computes 20 local credit estimates with zero HTTP calls to the loopback server", async () => {
+  await withHttpLoopback(response => response.end("{}"), async (_origin, calls) => {
+    const cases = [
+      [{ model: "MiniMax-H3", resolution: "480p", duration: 4 }, 27.28, false],
+      [{ model: "MiniMax-H3", resolution: "480p", duration: 4, refVideoSeconds: 2 }, 40.92, false],
+      [{ model: "MiniMax-H3", resolution: "480p", duration: 30 }, 409.2, true],
+      [{ model: "MiniMax-H3", resolution: "512p", duration: 10 }, 102, false],
+      [{ model: "MiniMax-H3", resolution: "512p", duration: 30 }, 612, true],
+      [{ model: "MiniMax-H3", resolution: "768P", duration: 15, inputImageCount: 5, context_ir_enabled: false }, 153, false],
+      [{ model: "MiniMax-H3", resolution: "768P", duration: 15, inputImageCount: 6, context_ir_enabled: false }, 157.37, false],
+      [{ model: "MiniMax-H3", resolution: "768P", duration: 15, inputImageCount: 5, context_ir_enabled: true }, 161.74, false],
+      [{ model: "MiniMax-H3", resolution: "768P", duration: 16, inputImageCount: 5, context_ir_enabled: false }, 326.4, true],
+      [{ model: "MiniMax-H3", resolution: "768P", duration: 16, inputImageCount: 6, context_ir_enabled: false }, 335.14, true],
+      [{ model: "MiniMax-H3", resolution: "768P", duration: 16, inputImageCount: 6, context_ir_enabled: true }, 343.88, true],
+      [{ model: "MiniMax-H3", resolution: "1080p", duration: 10 }, 159.1, false],
+      [{ model: "MiniMax-H3", resolution: "1080p", duration: 16 }, 509.12, true],
+      [{ model: "MiniMax-H3", resolution: "1080p", duration: 30 }, 954.6, true],
+      [{ model: "MiniMax-H3", resolution: "2K", duration: 15 }, 255, false],
+      [{ model: "MiniMax-H3", resolution: "2K", duration: 16 }, null, false],
+      [{ model: "MiniMax-H3", resolution: "480p", duration: 4, fast_mode: true }, null, false],
+      [{ model: "MiniMax-H3-Image" }, 4.37, false],
+      [{ model: "MiniMax-H3-Context-IR" }, 8.74, false],
+      [{ model: "MiniMax-H3-Regeneration", outputVideoSeconds: 5, inputVideoSeconds: 4, inputImageCount: 6 }, 65.57, false],
+    ] as const;
+    expect(cases).toHaveLength(20);
+    for (const [inputArgs, expectedCredits, doubled] of cases) {
+      const quote = estimateMetasoLocalCredits(inputArgs);
+      if (expectedCredits === null) {
+        expect(quote).toBeNull();
+      } else {
+        expect(quote).toMatchObject({
+          credits: expectedCredits,
+          unit: "credits",
+          snapshotDate: "2026-12-15",
+          doubleDurationApplied: doubled,
+          tip: doubled ? METASO_DOUBLE_DURATION_TIP : null,
+        });
+      }
+    }
+    expect(calls).toHaveLength(0);
   });
 });

@@ -3,16 +3,16 @@ model: minimax h3
 name: MiniMax H3
 maker: MiniMax
 released: "2026-07-31"
-checkedAt: "2026-12-12"
+checkedAt: "2026-12-15"
 headline: MiniMax's multimodal video model — text, images, video and audio can all be references, with native stereo sound and up to 2K output. Also known as Hailuo 3.
-description: "MiniMax H3 in Nomi: 2K In-Context Regeneration, public video benchmarks, structured <d> dialogue prompts, 12 omni-refs, and H3-Max vs H3."
+description: "MiniMax H3 in Nomi: 2K In-Context Regeneration, public video benchmarks, structured <d> dialogue prompts, omni-refs, and H3-Max vs H3."
 bestFor:
   - Legible storefront signs, brand packaging typography, and sharp 2K textures via In-Context Regeneration
   - Structured screenplay prompting separating <d>[Language]</d> dialogue, overall_soundscape, and non_diegetic_music
-  - Multimodal motion/identity transfer across up to 9 images, 3 videos, and 3 audio clips (12 assets combined)
+  - Multimodal motion/identity transfer across up to 9 images, 3 videos, and 3 audio clips
 notFor:
-  - Single clips top out at 15 seconds (4–15 s; pick Seedance 2.5, Wan 3.0, or HappyWan for 30–45 s takes)
-  - In Nomi, native audio runs on minimax-h3 via APIMart while minimax-h3-max is configured without audio
+  - APIMart clips cap at 15 s (4–15 s, 768P / 2K); Metaso AI runs 4–30 s across 480p / 512p / 768P / 1080p / 2K (2K still caps at 15 s)
+  - In Nomi, native stereo audio runs on minimax-h3 via APIMart and Metaso AI while minimax-h3-max is configured without audio
   - First/last frames cannot be combined with omni-reference slots; unisolated sound cues outside overall_soundscape may be spoken aloud
 evaluation:
   - benchmark: aa-video-t2v
@@ -49,7 +49,7 @@ cases:
       non_diegetic_music: Upbeat driving indie-rock synth bassline.
 faqs:
   - q: How do minimax-h3, minimax-h3-max, and minimax-h3-regeneration differ in Nomi?
-    a: minimax-h3 is the flagship omni-modal model (768P/2K, 4–15 s, native audio via APIMart); minimax-h3-max is the high-throughput 480P/768P/1080P variant (5–15 s, audio disabled in Nomi); minimax-h3-regeneration upgrades existing 768P drafts to 2K via In-Context Regeneration.
+    a: minimax-h3 is the flagship omni-modal model (APIMart supports 768P/2K and 4–15 s with native audio; Metaso AI supports 480p/512p/768P/1080p/2K and 4–30 s with 2K capped at 15 s, plus standalone H3-Context-IR refinement); minimax-h3-max is the high-throughput 480P/768P/1080P variant (5–15 s, audio disabled in Nomi); minimax-h3-regeneration upgrades existing 768P drafts to 2K via In-Context Regeneration.
   - q: Why did my character speak my sound-effect note out loud?
     a: Always wrap spoken dialogue inside <d>[Language] ... </d> tags and keep ambient foley inside overall_soundscape (or write N/A if silent) to prevent dialogue/SFX bleed.
   - q: How does 2K In-Context Regeneration differ from standard upscaling?
@@ -70,6 +70,8 @@ sources:
     url: https://platform.minimax.io/docs/guides/video-generation
   - title: MiniMax H3 API reference (Kie.ai)
     url: https://docs.kie.ai/market/minimax-h3/text-to-video
+  - title: MiniMax H3 API Docs (Metaso AI)
+    url: https://metaso.cn/minimax-h3/api-docs/llms.txt
   - title: Artificial Analysis Video Text-to-Video Leaderboard
     url: https://artificialanalysis.ai/video/leaderboard/text-to-video
   - title: Artificial Analysis Video Image-to-Video Leaderboard
@@ -100,7 +102,7 @@ Compared with MiniMax's earlier Hailuo 01 and 02 generations:
 - **Describe the relationship between your references in one sentence**, e.g. "match the camera move from video 1, and have the character in image 2 lip-sync to audio 3" — there's no fixed task template to fill in.
 - **Set an explicit aspect ratio for pure text-to-video** (it isn't adaptive there); in reference mode you can leave it on adaptive.
 - **Use bracketed camera tags** like [pan] or [zoom] right after the relevant description to control camera movement.
-- **References have three separate caps**: up to 9 reference images, up to 3 reference video clips (2–15s each, 15s total), and up to 3 reference audio clips (15s total) — with all reference files capped at 12 combined.
+- **References have three separate caps**: up to 9 reference images, up to 3 reference video clips (2–15s each, 15s total), and up to 3 reference audio clips (15s total).
 - **For a complex prompt you're unsure how to phrase, run it through MiniMax's H3-Context-IR endpoint first** to expand it into a more detailed, structured prompt before generating.
 - **Prompts can run up to 7,000 characters** — more headroom than most video models, so you can be specific.
 

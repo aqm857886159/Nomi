@@ -11,7 +11,7 @@
 | 方式：首帧驱动 | `首尾帧图生视频（i2va）` | 露出 | `mode:first` `prompt:first=required` `slot:first/first_frame:1:first_frame_url` |
 | 方式：首尾帧 | `first_frame 与 last_frame 各自最多 1 张` | 露出 | `mode:firstlast` `prompt:firstlast=required` `slot:firstlast/first_frame:1:first_frame_url` `slot:firstlast/last_frame:1:last_frame_url` |
 | 方式：多模态参考 | `多模态参考生视频（r2va，图片+视频+音频）` | 露出 | `mode:ref` `prompt:ref=required` |
-| 方式：首尾帧 + 参考图混用 | `MiniMax-H3 支持首尾帧与 reference_image 混用（总图片 ≤ 9），但首尾帧不可与视频/音频混用` | 不露出 | `reason:现在做不到` `condition:画布参考投影层解冻后单列 firstlast_ref（首帧 1 + 尾帧 0..1 + 参考图 ≤ 8，合计 ≤ 9），线缆与请求转换器已支持` |
+| 方式：首尾帧 + 参考图混用 | `MiniMax-H3 支持首尾帧与 reference_image 混用（总图片 ≤ 9），但首尾帧不可与视频/音频混用` | 不露出 | `reason:现在做不到` `condition:画布参考投影层解冻、支持单模式同时声明 first_frame 与 image_ref 且首尾帧/计划首帧契约放行后，按 R5.1 单列 firstlast_ref 模式露出（首帧 1 + 尾帧 0..1 + 参考图 ≤ 8，合计 ≤ 9）；线缆与请求转换器已支持；跟踪编号待协调确认公开议题后补齐` |
 | 参考图 ≤9 | `多模态参考图片上限：图片 ≤ 9 张（含参考图）` | 露出 | `slot:ref/image_ref:9:reference_image_urls` |
 | 参考视频 ≤3（合计 ≤15s） | `视频 ≤ 3（总 ≤ 15s）` | 露出 | `slot:ref/video_ref:3:reference_video_urls` |
 | 参考音频 ≤3，不能单独给 | `音频 ≤ 3（总 ≤ 15s）；MiniMax-H3 rule: Cannot be used alone; must be paired with a reference image or reference video` | 露出 | `slot:ref/audio_ref:3:reference_audio_urls` `requires:ref/audio_ref=image_ref\|video_ref` |

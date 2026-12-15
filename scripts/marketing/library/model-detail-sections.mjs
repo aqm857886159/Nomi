@@ -3,14 +3,19 @@
 import { Marked } from 'marked'
 import { downloadUrls } from '../downloads.mjs'
 import {
+  METASO_PRICE_CHECKED,
+  METASO_PRICING_BY_SLUG,
   PRICE_CHECKED,
+  apimartMaxDuration,
   estimateVideo10s1080p,
+  getMetasoPricing,
   getModelPricing,
   primaryNonVideoPriceStat,
   renderModelDetailPriceTable,
 } from '../prices.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath } from '../shell.mjs'
 import { getBenchmark } from './benchmarks.mjs'
+import { durationMaxOf, formatDurationMaxText, primaryDurationOf } from './common.mjs'
 
 export function extractMarkdownSections(body) {
   const tokens = new Marked({ gfm: true }).lexer(body)
@@ -201,10 +206,11 @@ export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, re
         isPrice: true,
       })
     }
-    const maxDur = facts.durationSeconds?.max ?? Math.max(0, ...(facts.durationSeconds?.options ?? []).map(Number).filter(Number.isFinite))
-    if (maxDur > 0) {
+    const maxDur = durationMaxOf(primaryDurationOf(model))
+    const durText = formatDurationMaxText(model, locale)
+    if (maxDur > 0 && durText) {
       stats.push({
-        value: isZh ? `${maxDur} 秒` : `${maxDur} s`,
+        value: durText,
         label: isZh ? '最长一条' : 'longest clip',
       })
     }
@@ -332,13 +338,14 @@ export function renderPromptsSection({ model, editorial, mdSections, locale, inc
 </section>`
 }
 
-export function renderPriceAndCautionsSection({ model, editorial, mdSections, locale, pricingMap }) {
+export function renderPriceAndCautionsSection({ model, editorial, mdSections, locale, pricingMap, metasoPricingMap = METASO_PRICING_BY_SLUG }) {
   const isZh = locale === 'zh-CN'
-  const maxDurationSeconds = model.facts?.durationSeconds?.max ?? null
+  const maxDurationSeconds = apimartMaxDuration(model)
   const priceTableHtml = renderModelDetailPriceTable(model.slug, locale, {
     maxDurationSeconds,
     calculatorHref: localizedPath(locale, '/tools/ai-video-cost-calculator'),
     pricingMap,
+    metasoMap: metasoPricingMap,
   })
 
   const limitsSection = mdSections[3] ?? { tokens: [] }
@@ -427,6 +434,7 @@ export function renderBottomBandAndSources({
   runtimeFacts,
   locale,
   pricingMap,
+  metasoPricingMap = METASO_PRICING_BY_SLUG,
 }) {
   const isZh = locale === 'zh-CN'
   const bandTitle = isZh ? `在 Nomi 里用 ${name} 做一条片子` : `Make a clip with ${name} in Nomi`
@@ -445,6 +453,8 @@ export function renderBottomBandAndSources({
   for (const s of editorial.sources ?? []) pushSource(s.title, s.url)
   const priceEntry = getModelPricing(model.slug, pricingMap)
   if (priceEntry?.page) pushSource(isZh ? 'APIMart 模型价格页' : 'APIMart model pricing', priceEntry.page)
+  const metasoEntry = getMetasoPricing(model.slug, metasoPricingMap)
+  if (metasoEntry?.page) pushSource(isZh ? '秘塔 AI 公开价目' : 'Metaso AI public pricing', metasoEntry.page)
   for (const ev of resolvedEvaluations) {
     if (ev.benchmark) {
       const b = getBenchmark(ev.benchmark)
@@ -461,6 +471,7 @@ export function renderBottomBandAndSources({
     editorial.checkedAt,
     worksSelection.checkedAt,
     priceEntry ? PRICE_CHECKED : null,
+    metasoEntry ? METASO_PRICE_CHECKED : null,
     ...resolvedEvaluations.map((e) => e.date).filter(Boolean),
   ].filter(Boolean).sort()
   const latestDate = dates.at(-1) ?? editorial.checkedAt

@@ -11,7 +11,7 @@ import {
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { resolveModelEvaluations } from './benchmarks.mjs'
-import { copyFor, renderBreadcrumbs, renderDownloadBand, renderLibraryHero, renderNodeCard } from './common.mjs'
+import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderDownloadBand, renderLibraryHero, renderNodeCard } from './common.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { renderMarkdown } from './markdown.mjs'
@@ -35,13 +35,6 @@ const KIND_ORDER = ['video', 'image', 'audio']
 /** 模型在某种语言下的显示名：介绍里写了 name 就用它（英文页的「可灵」要叫 Kling），否则用目录名。 */
 export function modelName(model, locale) {
   return modelEditorial(model.slug, locale)?.name ?? model.label
-}
-
-function apiVendors(model, locale) {
-  const names = copyFor(locale).vendorNames
-  return model.vendors
-    .filter((vendor) => vendor.authType !== 'none')
-    .map((vendor) => ({ ...vendor, name: names[vendor.key] ?? vendor.name }))
 }
 
 function intentLabels(model, locale) {
@@ -94,14 +87,51 @@ export function specRows(model, locale) {
     .filter((kind) => kind in facts.references)
     .map((kind) => (facts.references[kind] == null ? copy.slots[kind] : `${copy.slots[kind]} ${facts.references[kind]}`))
   if (refs.length) out.push([rows.refs, refs])
-  const durations = durationValues(facts.durationSeconds, copy)
   const vendors = apiVendors(model, locale)
-  for (const [key, seconds] of Object.entries(facts.fixedDurationByVendor ?? {})) {
-    const vendor = vendors.find((item) => item.key === key)
-    if (vendor) durations.push(`${vendor.name} · ${copy.model.seconds(seconds, seconds)}`)
+  const orderedVendors = [
+    ...vendors.filter((v) => v.key === 'apimart'),
+    ...vendors.filter((v) => v.key !== 'apimart'),
+  ]
+  let durations
+  if (facts.durationByVendor) {
+    const groups = new Map()
+    for (const vendor of orderedVendors) {
+      const dur = facts.durationByVendor[vendor.key]
+      if (!dur) continue
+      const sig = JSON.stringify(dur)
+      if (!groups.has(sig)) groups.set(sig, { names: [], dur })
+      groups.get(sig).names.push(vendor.name)
+    }
+    durations = [...groups.values()]
+      .map(({ names, dur }) => `${names.join(' / ')} · ${durationValues(dur, copy).join(' / ')}`)
+    for (const [key, seconds] of Object.entries(facts.fixedDurationByVendor ?? {})) {
+      if (key in facts.durationByVendor) continue
+      const vendor = vendors.find((item) => item.key === key)
+      if (vendor) durations.push(`${vendor.name} · ${copy.model.seconds(seconds, seconds)}`)
+    }
+  } else {
+    durations = durationValues(facts.durationSeconds, copy)
+    for (const [key, seconds] of Object.entries(facts.fixedDurationByVendor ?? {})) {
+      const vendor = vendors.find((item) => item.key === key)
+      if (vendor) durations.push(`${vendor.name} · ${copy.model.seconds(seconds, seconds)}`)
+    }
   }
   if (durations.length) out.push([rows.duration, durations])
-  const resolutions = resolutionsOf(model)
+  let resolutions
+  if (facts.resolutionsByVendor) {
+    const groups = new Map()
+    for (const vendor of orderedVendors) {
+      const list = facts.resolutionsByVendor[vendor.key]
+      if (!list?.length) continue
+      const sorted = [...new Set(list.map(normalizeResolution))].sort((left, right) => resolutionRank(left) - resolutionRank(right))
+      const sig = JSON.stringify(sorted)
+      if (!groups.has(sig)) groups.set(sig, { names: [], sorted })
+      groups.get(sig).names.push(vendor.name)
+    }
+    resolutions = [...groups.values()].map(({ names, sorted }) => `${names.join(' / ')} · ${sorted.join(' / ')}`)
+  } else {
+    resolutions = resolutionsOf(model)
+  }
   if (resolutions.length) out.push([rows.resolution, resolutions])
   const aspects = aspectValues(facts.aspectRatios, copy)
   if (aspects.length) out.push([rows.aspect, aspects])
@@ -118,7 +148,7 @@ function modelCard(model, locale) {
   const copy = copyFor(locale)
   const editorial = modelEditorial(model.slug, locale)
   const facts = model.facts
-  const duration = facts.durationSeconds?.max != null ? copy.model.seconds(facts.durationSeconds.min, facts.durationSeconds.max) : null
+  const duration = formatDurationRangeText(model, locale)
   const summary = [duration, resolutionsOf(model).at(-1), facts.audio ? copy.model.audioShort : null].filter(Boolean).join(' · ')
   return renderNodeCard({
     nodeTitle: editorial?.maker ?? '',

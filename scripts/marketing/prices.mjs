@@ -5,15 +5,23 @@
 //   · MODEL_PRICING_BY_SLUG：49 个模型详情页单价与 10 秒 1080P 预估真源（model-pricing.mjs）。
 // 别处写报价仍由 check-site-pricing.mjs 拦下，仅放行本模块产出的价格块与计算器块。
 export {
+  MAX_DURATION_BY_SLUG,
+  METASO_PAGE_ALLOWED_AMOUNTS,
+  METASO_PRICE_CHECKED,
+  METASO_PRICING_BY_SLUG,
+  METASO_TABLE_PRICE_NOTES,
   MODEL_HERO_PRICE_NOTES,
   MODEL_PAGE_ALLOWED_AMOUNTS,
   MODEL_PRICE_CHECKED,
   MODEL_PRICING_BY_SLUG,
   MODEL_SCORES_PRICE_NOTES,
   MODEL_TABLE_PRICE_NOTES,
+  apimartMaxDuration,
+  buildMetasoPageAllowedAmounts,
   buildModelPageAllowedAmounts,
   durationColumnsForMax,
   estimateVideo10s1080p,
+  getMetasoPricing,
   getModelPricing,
   primaryNonVideoPriceStat,
   renderModelDetailPriceTable,

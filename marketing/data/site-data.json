@@ -179,7 +179,30 @@
           ]
         },
         "audio": true,
-        "variants": []
+        "variants": [],
+        "durationByVendor": {
+          "kie": {
+            "options": [
+              "3",
+              "5",
+              "10"
+            ]
+          },
+          "apimart": {
+            "min": 3,
+            "max": 15
+          },
+          "runninghub": {
+            "options": [
+              "3",
+              "4",
+              "5",
+              "6",
+              "8",
+              "10"
+            ]
+          }
+        }
       }
     },
     {
@@ -299,7 +322,83 @@
         "audioVendors": [
           "apimart",
           "metaso"
-        ]
+        ],
+        "durationByVendor": {
+          "kie": {
+            "min": 4,
+            "max": 15
+          },
+          "apimart": {
+            "min": 4,
+            "max": 15
+          },
+          "minimax": {
+            "min": 4,
+            "max": 15
+          },
+          "runway": {
+            "min": 4,
+            "max": 15
+          },
+          "metaso": {
+            "min": 4,
+            "max": 30,
+            "options": [
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9",
+              "10",
+              "11",
+              "12",
+              "13",
+              "14",
+              "15",
+              "16",
+              "17",
+              "18",
+              "19",
+              "20",
+              "21",
+              "22",
+              "23",
+              "24",
+              "25",
+              "26",
+              "27",
+              "28",
+              "29",
+              "30"
+            ]
+          }
+        },
+        "resolutionsByVendor": {
+          "kie": [
+            "768P",
+            "2K"
+          ],
+          "apimart": [
+            "2K",
+            "768P"
+          ],
+          "minimax": [
+            "768P",
+            "2K"
+          ],
+          "runway": [
+            "768P",
+            "2K"
+          ],
+          "metaso": [
+            "480p",
+            "512p",
+            "768P",
+            "1080p",
+            "2K"
+          ]
+        }
       }
     },
     {
@@ -387,7 +486,32 @@
           "max": 30
         },
         "audio": true,
-        "variants": []
+        "variants": [],
+        "resolutionsByVendor": {
+          "kie": [
+            "480p",
+            "720p"
+          ],
+          "apimart": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "volcengine": [
+            "480p",
+            "720p",
+            "1080p"
+          ],
+          "fal": [
+            "480p",
+            "720p"
+          ],
+          "runway": [
+            "480p",
+            "720p"
+          ]
+        }
       }
     },
     {
@@ -1641,7 +1765,18 @@
           "max": 15
         },
         "audio": false,
-        "variants": []
+        "variants": [],
+        "resolutionsByVendor": {
+          "apimart": [
+            "480P",
+            "768P",
+            "1080P"
+          ],
+          "fal": [
+            "480P",
+            "768P"
+          ]
+        }
       }
     },
     {
@@ -2082,7 +2217,21 @@
           "max": 30
         },
         "audio": false,
-        "variants": []
+        "variants": [],
+        "durationByVendor": {
+          "elevenlabs": {
+            "min": 0.5,
+            "max": 22
+          },
+          "fal": {
+            "min": 0.5,
+            "max": 22
+          },
+          "runway": {
+            "min": 0.5,
+            "max": 30
+          }
+        }
       }
     },
     {
@@ -3256,7 +3405,58 @@
           "Mini",
           "Seedance 2.0",
           "Fast"
-        ]
+        ],
+        "durationByVendor": {
+          "kie": {
+            "min": 4,
+            "max": 15
+          },
+          "apimart": {
+            "min": 4,
+            "max": 15
+          },
+          "volcengine": {
+            "min": 4,
+            "max": 15
+          },
+          "runninghub": {
+            "options": [
+              "4",
+              "5",
+              "6",
+              "8",
+              "10",
+              "12"
+            ]
+          }
+        },
+        "resolutionsByVendor": {
+          "kie": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "apimart": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "volcengine": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "runninghub": [
+            "480p",
+            "720p",
+            "1080p",
+            "2k",
+            "4k"
+          ]
+        }
       }
     },
     {
@@ -4532,6 +4732,20 @@
         ],
         "fixedDurationByVendor": {
           "apimart": 8
+        },
+        "durationByVendor": {
+          "apimart": {
+            "options": [
+              "8"
+            ]
+          },
+          "runninghub": {
+            "options": [
+              "4",
+              "6",
+              "8"
+            ]
+          }
         }
       }
     },
@@ -4603,7 +4817,24 @@
           ]
         },
         "audio": false,
-        "variants": []
+        "variants": [],
+        "durationByVendor": {
+          "apimart": {
+            "min": 2,
+            "max": 15
+          },
+          "runninghub": {
+            "options": [
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "8",
+              "10"
+            ]
+          }
+        }
       }
     },
     {

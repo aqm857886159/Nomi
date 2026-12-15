@@ -3,6 +3,7 @@
 // 所有价格全部读自 scripts/marketing/prices.mjs（estimateVideo10s1080p），绝不手写或回退 0。
 import { MODEL_SCORES_PRICE_NOTES, PRICE_CHECKED, estimateVideo10s1080p } from '../prices.mjs'
 import { escapeAttr, escapeText, localizedPath } from '../shell.mjs'
+import { durationMaxOf, formatDurationMaxText, primaryDurationOf } from './common.mjs'
 import { findBenchmarkRow, formatInteger, formatRoundedScore, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { resolveFactOwner } from './works.mjs'
@@ -639,12 +640,12 @@ export function renderScoresSection({
   }
 
   if (model.kind === 'video') {
-    const durs = comparedModels.map((m) => m.facts?.durationSeconds?.max ?? null)
+    const durs = comparedModels.map((m) => durationMaxOf(primaryDurationOf(m)))
     const maxDur = Math.max(...durs.filter(Number.isFinite))
     const cells = durs.map((d, idx) => {
       const best = d != null && d === maxDur
       const cls = [idx === 0 ? 'is-cur' : '', best ? 'is-best' : ''].filter(Boolean).join(' ')
-      const text = d != null ? (isZh ? `${d} 秒` : `${d} s`) : '—'
+      const text = formatDurationMaxText(comparedModels[idx], locale) ?? '—'
       return `<td${cls ? ` class="${cls}"` : ''}>${escapeText(text)}</td>`
     }).join('')
     tableRows.push(`<tr><th scope="row">${isZh ? '最长一条' : 'Longest clip'}</th>${cells}</tr>`)
