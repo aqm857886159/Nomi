@@ -74,7 +74,7 @@
 ### 5. 这一整块归谁（P0）
 
 这一整块：给「这一次真要发的请求」报一个创作者看得到、令牌也认的价（发送键、Agent 卡、批量条、令牌金额、封印账本桥）。
-归谁：我们唯一的主人：`electron/ai/onboarding/vendorPricePreview.ts:256`（`quoteFinalRequest`）。三步分别在 `electron/ai/onboarding/vendorPriceRequest.ts:142`（① `priceModelOf`）、`electron/ai/onboarding/vendorPriceRequest.ts:154`（② `selectPriceRequest`）、`electron/ai/onboarding/vendorPriceRequest.ts:200`（③ `renderSelectionForSnapshot`）。
+归谁：我们唯一的主人：`electron/ai/onboarding/vendorPricePreview.ts:256`（`quoteFinalRequest`）。三步分别在 `electron/ai/onboarding/vendorPriceRequest.ts:142`（① `priceModelOf`）、`electron/ai/onboarding/vendorPriceRequest.ts:154`（② `selectPriceRequest`）、`electron/ai/onboarding/vendorPriceRequest.ts:207`（③ `renderSelectionForSnapshot`；渲染只经 `:185` 的 `renderSelection` 一处，生成入口登记表记的就是它）。
 我们哪里绕开了它：本 PR 前有两处绕开。一是令牌金额 `electron/spendQuote.ts`（origin/main 版第 13 行起）自己按 `deriveShotPrice` 算；二是 ComfyUI 判断写在 `electron/spendQuote.ts` 和 `electron/tasks/taskSpend.ts` 两处。本 PR 删掉了这两处，统一读主人。还剩一处：封印账本 `catalogPricingResolver`，留给 A2.2 删。
 
 自写登记 `send-cost-public-estimate` 为什么现在换不了：
