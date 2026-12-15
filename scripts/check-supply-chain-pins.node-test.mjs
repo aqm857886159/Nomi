@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { REGISTRY_FILE, collectSources, declaresDownloadedAssets, evaluate } from './check-supply-chain-pins.mjs'
+import { REGISTRY_FILE, collectSources, computeExpiringPins, declaresDownloadedAssets, evaluate } from './check-supply-chain-pins.mjs'
 
 const DAY = 86_400_000
 const today = Date.parse('2026-09-17T00:00:00Z')
@@ -18,6 +18,8 @@ const goodPin = {
   upstreamReleasesUrl: 'https://example.invalid/releases',
   whyNotLatest: '上游每天出构建，升一版就可能静默改变输出；升版要用同一批真素材重测，数字没退再换。',
   pinnedAt: '2026-09-01',
+  lastReviewed: '2026-09-10',
+  upstreamSeen: '1.2.3（2026-09-01），无新版；HEAD 200；保持',
   reviewBy: '2026-11-01',
 }
 const goodSource = 'export const X = { downloadUrl: "https://example.invalid/v1.2.3/a.zip", sha256: "ab" };'
@@ -68,7 +70,7 @@ test('只有 sha256 没有 downloadUrl 的文件不算「运行时下载资产�
 test('时间字段写坏 → 红，不当成 0 天', () => {
   const broken = { ...goodPin, reviewBy: '很快' }
   const { errors } = evaluate({ registry: { maxReviewDays: 120, pins: [broken] }, sources: sourcesOf(), today })
-  assert.match(errors.join('\n'), /pinnedAt \/ reviewBy 要是 YYYY-MM-DD/)
+  assert.match(errors.join('\n'), /pinnedAt \/ lastReviewed \/ reviewBy 要是 YYYY-MM-DD/)
 })
 
 test('登记表空着但代码声明了下载资产 → 红（空登记不是通过）', () => {
@@ -91,4 +93,42 @@ test('真仓库：每条登记的 sourceFile 都能在扫描结果里按原样�
   const registry = JSON.parse(fs.readFileSync(path.join(repoRoot, REGISTRY_FILE), 'utf8'))
   const keys = new Set(collectSources(repoRoot).keys())
   for (const pin of registry.pins) assert.ok(keys.has(pin.sourceFile), `${pin.sourceFile} 不在扫描结果里`)
+})
+
+test('缺 lastReviewed / upstreamSeen（没留复查记录）→ 红', () => {
+  for (const field of ['lastReviewed', 'upstreamSeen']) {
+    const rest = { ...goodPin }
+    delete rest[field]
+    const { errors } = evaluate({ registry: { maxReviewDays: 120, pins: [rest] }, sources: sourcesOf(), today })
+    assert.match(errors.join('\n'), new RegExp(`缺 ${field}`))
+  }
+})
+
+test('只把 reviewBy 往后挪、lastReviewed 不动 → 红（复查期从上次真看过算起）', () => {
+  const moved = { ...goodPin, reviewBy: '2027-03-01' } // lastReviewed 仍是 2026-09-10，已超 120 天
+  const { errors } = evaluate({ registry: { maxReviewDays: 120, pins: [moved] }, sources: sourcesOf(), today })
+  assert.match(errors.join('\n'), /距 lastReviewed 的复查期 \d+ 天 > 上限 120 天/)
+})
+
+test('真登记表：日历走到过期后本门岗自己仍然红（与钩子管道测试解耦的另一半证明）', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..')
+  const registry = JSON.parse(fs.readFileSync(path.join(repoRoot, REGISTRY_FILE), 'utf8'))
+  const sources = collectSources(repoRoot)
+  const latest = Math.max(...registry.pins.map((pin) => Date.parse(`${pin.reviewBy}T00:00:00Z`)))
+  assert.deepEqual(evaluate({ registry, sources, today: Date.now() }).errors, [], '真登记表当前应当全绿')
+  const { errors } = evaluate({ registry, sources, today: latest + DAY })
+  assert.equal(errors.filter((e) => /复查日期 .* 已过/.test(e)).length, registry.pins.length)
+})
+
+test('4 条真版本钉的 reviewBy 错开，不再落在同一天', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..')
+  const registry = JSON.parse(fs.readFileSync(path.join(repoRoot, REGISTRY_FILE), 'utf8'))
+  assert.equal(new Set(registry.pins.map((pin) => pin.reviewBy)).size, registry.pins.length)
+})
+
+test('到期前 14 天可见：差 13 天出现，差 30 天不出现，已过期仍出现', () => {
+  const at = (iso) => Date.parse(`${iso}T00:00:00Z`)
+  const registry = { pins: [{ id: 'near', reviewBy: '2026-10-10' }, { id: 'far', reviewBy: '2026-10-27' }, { id: 'gone', reviewBy: '2026-09-01' }] }
+  assert.deepEqual(computeExpiringPins(registry, at('2026-09-27')).map((p) => p.id), ['gone', 'near']) // near 差 13 天
+  assert.equal(computeExpiringPins({ pins: [{ id: 'far', reviewBy: '2026-10-27' }] }, at('2026-09-27')).length, 0) // 差 30 天
 })

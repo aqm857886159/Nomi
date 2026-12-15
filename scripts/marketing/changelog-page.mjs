@@ -453,7 +453,7 @@ const changelogCss = `
   font-family: var(--font-ui); font-size: 12px; line-height: 1.4;
   padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--ink-2);
 }
-.cl-card h2 { margin: 0; font-size: clamp(22px, 2.4vw, 26px); line-height: 1.35; text-wrap: balance; }
+.cl-card h2 { margin: 0; font-size: clamp(22px, 2.4vw, 26px); line-height: 1.35; }
 .cl-points { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: var(--ink-2); font-size: 16px; line-height: 1.65; }
 .cl-point-head { color: var(--ink); font-weight: 500; }
 .cl-card-links { display: flex; flex-wrap: wrap; gap: 12px 20px; font-size: 15px; padding-top: 2px; }

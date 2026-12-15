@@ -3,10 +3,45 @@ import type { LabState } from '../../labScreen'
 import { CreationAiRewriteStage } from '../CreationAiRewriteStage'
 
 // 写作区「选中文字 → AI 编辑 → 就地出结果」。样张：画布 WD1（docs/design/proposals/2026-10-18/preview/WD1-ai-menu.png）。
-// 五个主状态（选中 / 菜单 / 结果 / 接受后 / 放弃后）× 中文·英文 × 亮·暗，再加改写中、没改成、真操作三类补充格。
+// 空文稿（起始引导卡）加五个主状态（选中 / 菜单 / 结果 / 接受后 / 放弃后）× 中文·英文 × 亮·暗，再加改写中、没改成、真操作三类补充格。
 const SOURCE = 'docs/plan/2026-10-19-creation-ai-rewrite.md · 样张 WD1 / WA3（docs/design/proposals/2026-10-18/）'
 
+// 门岗按字面解析注册表（labStates.mjs 的 parseLabStateFile），所以每格写成字面对象，不用循环生成。
+const EMPTY_SOURCE = 'docs/design/boards/2026-12-02-ux-u3-cross-page · 起始引导卡 u3.creation.empty-starter'
+
 export const CREATION_AI_REWRITE_STATES: readonly LabState[] = [
+  {
+    id: 'rewrite-empty-zh-light',
+    name: '空文稿 · 起始引导卡 · 中文 · 亮',
+    source: EMPTY_SOURCE,
+    coverage: 'shell',
+    scheme: 'light',
+    render: () => <CreationAiRewriteStage scene="empty" locale="zh-CN" />,
+  },
+  {
+    id: 'rewrite-empty-en-light',
+    name: '空文稿 · 起始引导卡 · English · light',
+    source: EMPTY_SOURCE,
+    coverage: 'shell',
+    scheme: 'light',
+    render: () => <CreationAiRewriteStage scene="empty" locale="en" />,
+  },
+  {
+    id: 'rewrite-empty-zh-dark',
+    name: '空文稿 · 起始引导卡 · 中文 · 暗',
+    source: EMPTY_SOURCE,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <CreationAiRewriteStage scene="empty" locale="zh-CN" />,
+  },
+  {
+    id: 'rewrite-empty-en-dark',
+    name: '空文稿 · 起始引导卡 · English · dark',
+    source: EMPTY_SOURCE,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <CreationAiRewriteStage scene="empty" locale="en" />,
+  },
   {
     id: 'rewrite-selected-zh-light',
     name: '选中 · 中文 · 亮',

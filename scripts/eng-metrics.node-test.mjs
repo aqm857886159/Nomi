@@ -13,6 +13,7 @@ import { META_FILE } from './lib/entryDirectory.mjs'
 
 const {
   buildReport,
+  formatExpiringPins,
   buildContextReport,
   computeContextMetrics,
   formatContextReport,
@@ -323,6 +324,21 @@ test('buildReport 把四项拼成一行且复发两数分报；parseCsv 认带�
     /^逃逸率 100%（1\/1） · 30 天复发 声明 0%（0\/1） \/ 旧合同估算 —（0\/0） · 门岗误报 —（本次没查 CI） · 到期合同 声明 1 份（复发 0 份） \/ 旧合同估算 0 份（复发 0 份）$/,
   )
   assert.deepEqual(parseCsv('a,"b,c",d\n1,2,3\n'), [['a', 'b,c', 'd'], ['1', '2', '3']])
+  cleanupTestTemp(repo)
+})
+
+test('版本钉到期提示：差 13 天出现在开工那一行，差 30 天不出现', () => {
+  const repo = repoWith({})
+  fs.mkdirSync(path.join(repo, 'docs/engineering'), { recursive: true })
+  fs.writeFileSync(
+    path.join(repo, 'docs/engineering/supply-chain-pins.json'),
+    JSON.stringify({ pins: [{ id: 'near-pin', reviewBy: '2026-12-28' }, { id: 'far-pin', reviewBy: '2027-01-14' }] }),
+  )
+  const near = formatExpiringPins(repo, '2026-12-15')
+  assert.match(near, /near-pin 2026-12-28/)
+  assert.doesNotMatch(near, /far-pin/)
+  assert.equal(formatExpiringPins(repo, '2026-11-28'), '') // near 差 30 天、far 差 47 天
+  assert.match(buildReport({ repo, today: '2026-12-15', noCi: true }), / · 版本钉将到期.*near-pin 2026-12-28$/)
   cleanupTestTemp(repo)
 })
 

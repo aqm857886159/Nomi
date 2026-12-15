@@ -25,7 +25,12 @@ import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { useTaskCenterOverlayStore } from '../../../workbench/taskCenter/taskCenterOverlayStore'
 import { useResidentActivityStore } from '../../../workbench/ai/residentActivity'
 import { requestResidentComposerFocus } from '../../../workbench/ai/residentComposerFocus'
-import { AgentPanelHeaderSlotContext, type AgentPanelHeaderSlot } from './agentPanelHeaderSlot'
+import {
+  AgentPanelHeaderSlotContext,
+  hasSeenDockDragHint,
+  markDockDragHintSeen,
+  type AgentPanelHeaderSlot,
+} from './agentPanelHeaderSlot'
 import {
   FLOAT_MIN,
   NARROW_MOTION_CLEAR_MS,
@@ -50,6 +55,8 @@ import { nomiEntryShortcutPrefix } from './nomiEntryLook'
 import { useNomiEntry } from './useNomiEntry'
 
 const DRAG_HANDLE = 'shell-agent-drag-handle'
+const DOCK_HEADER_DRAG_HINT_DURATION_MS = 5000
+
 const MOD = nomiEntryShortcutPrefix(typeof navigator !== 'undefined' ? navigator.platform : '')
 
 function useAreaSize(node: HTMLElement | null): { width: number; height: number } {
@@ -304,6 +311,27 @@ export function ShellAgentHost({
     }
   }, [])
 
+  const [dockDragHintVisible, setDockDragHintVisible] = React.useState(false)
+  const dockDragHintTriggeredRef = React.useRef(false)
+  const handleDockedHeaderDragAttempt = React.useCallback(() => {
+    if (shownForm(surface) !== 'dock') return
+    if (dockDragHintTriggeredRef.current || hasSeenDockDragHint()) return
+    dockDragHintTriggeredRef.current = true
+    markDockDragHintSeen()
+    setDockDragHintVisible(true)
+  }, [surface])
+  const dismissDockDragHint = React.useCallback(() => {
+    setDockDragHintVisible(false)
+  }, [])
+  React.useEffect(() => {
+    if (form !== 'dock') setDockDragHintVisible(false)
+  }, [form])
+  React.useEffect(() => {
+    if (!dockDragHintVisible) return undefined
+    const timer = globalThis.setTimeout(() => setDockDragHintVisible(false), DOCK_HEADER_DRAG_HINT_DURATION_MS)
+    return () => globalThis.clearTimeout(timer)
+  }, [dockDragHintVisible])
+
   const slot = React.useMemo<AgentPanelHeaderSlot>(() => ({
     collapsed: form === 'collapsed',
     actions: <FormSwitch surface={surface} form={form} />,
@@ -315,7 +343,17 @@ export function ShellAgentHost({
         : { id: 'form-dock', label: t('appShell.agent.toDock'), onSelect: () => chooseAgentPlacement(surface, 'dock') },
     ],
     ...(form === 'float' ? { dragHandleClassName: cn(DRAG_HANDLE, 'cursor-move') } : {}),
-  }), [form, narrow, surface, t])
+    ...(form === 'dock' ? {
+      onDockedHeaderDragAttempt: handleDockedHeaderDragAttempt,
+      ...(dockDragHintVisible ? {
+        dockDragHint: {
+          text: t('appShell.agent.dockDragHint'),
+          dismissLabel: t('agentPanelV4.dismissError'),
+          onDismiss: dismissDockDragHint,
+        },
+      } : {}),
+    } : {}),
+  }), [dismissDockDragHint, dockDragHintVisible, form, handleDockedHeaderDragAttempt, narrow, surface, t])
   // 面板只挂**一棵**稳定的 React 树（react-reverse-portal：InPortal 渲染一次，OutPortal 决定它的 DOM 落在哪）。
   // 三形态切换只是把同一个 DOM 节点挪到停靠栏 / 浮窗 / 隐藏容器，不卸载重挂——待确认卡的勾选与折叠、滚动、
   // 历史分页、线程菜单、草稿都留在原地（#1136 评审阻断 1：此前每种形态 portal 到不同容器，切一次就整棵重挂）。
