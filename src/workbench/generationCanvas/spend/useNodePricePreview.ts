@@ -167,12 +167,13 @@ export function useNodesPricePreview(nodeIds: readonly string[]): readonly Price
   shown.current = items ? { idsKey, items } : null
   React.useEffect(() => {
     let active = true
-    const hold = window.setTimeout(() => setExpiredFor(key), PRICE_HOLD_MS)
+    // 用 globalThis 的计时器：卡的钩子也在没有 window 的测试渲染器里跑（useAgentPanelSpendCard.test.ts）。
+    const hold = globalThis.setTimeout(() => setExpiredFor(key), PRICE_HOLD_MS)
     const requests = JSON.parse(key) as (VendorPriceRequest | null)[]
     void Promise.all(requests.map((request) => readPricePreviewOnce(request))).then((prices) => {
       if (active) setResult({ key, items: requests.map((request, index) => ({ vendorKey: request?.vendorKey ?? '', price: prices[index] ?? null })) })
     })
-    return () => { active = false; window.clearTimeout(hold) }
+    return () => { active = false; globalThis.clearTimeout(hold) }
   }, [key])
   return items
 }

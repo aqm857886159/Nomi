@@ -108,6 +108,15 @@
 - 批量条和 Agent 卡改读主人之后，这张图也有了数（公开价）。
 - 本地 ComfyUI 混在一组里时，批量条从「处理量待确认」变成按其余镜头印数，没有「≥」，也不说「估不出」。全是 ComfyUI 的一组，仍然是「处理量待确认」。Agent 卡有 ComfyUI 镜头时照旧不印价格明细。
 
+## 同一 PR 里后补的两刀（渲染层读价钩子，2026-12-15）
+
+`src/workbench/generationCanvas/spend/useNodePricePreview.ts` 14 天第 3 个 fix，`send-cost-public-estimate` 第 8、9 个。这两刀不是三步主人的问题，是同一类：卡和批量条的逐镜价，原来在渲染层同步算，现在改成经 IPC 异步读主人，中间多了「新价还没回来」这一段。
+
+- 第一刀 `5fbfecf754`：新价回来前整组价会先变空，逐镜明细一闪、展开的被收起。修法不另起规则，直接用发送键那条暂留规则（`PRICE_HOLD_MS`）。
+- 第二刀：暂留的计时器写成了 `window.setTimeout`，可卡的钩子也在没有 window 的测试渲染器里跑（`useAgentPanelSpendCard.test.ts`），一跑就抛错。推送钩子 `test:related` 拦下了，改用 `globalThis` 上的计时器。
+- 哪一步漏了：本机验证只跑了钩子自己的 DOM 测试，没跑调用这个钩子的卡测试。推送钩子按改动挑相关测试，正好补上，所以门岗没有缺口，不另加门岗。
+- 不再沿这个方向补：钩子以后只能是「一组请求 → 主人的答案 + 发送键同一条暂留」，不加任何按调用方分的特例。
+
 ## 特征测试清单（动结构前先锁住）
 
 - `electron/spendQuoteSites.test.ts`：表外 5 处（拆解转写 / 读图、浏览器提词、customCallDispatch、runtime 引擎 A）同输入下改前、改后的金额、单位、封印值；ComfyUI 已知 0，整组未知数为 0。
