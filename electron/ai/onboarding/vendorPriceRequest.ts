@@ -179,17 +179,24 @@ export function selectPriceRequest(
 }
 
 /**
+ * 选中的参数按真发同一条路径渲染一次（只跑模板，apiKey 为空、渲染出的报文不发送）；没填全、地址不合法或模板渲染不出 → null。
+ * 约价里只有这一处调 `buildProfileHttpRequest`（生成入口登记表 `scripts/generation-entrances-ledger.json` 记的就是这一处）。
+ */
+function renderSelection(selection: PriceSelection): ReturnType<typeof buildProfileHttpRequest> | null {
+  if (!selection.filled || !URL.canParse(selection.vendor.baseUrlHint || '')) return null
+  try {
+    return buildProfileHttpRequest({ vendor: selection.vendor, model: selection.model, operation: selection.operation, apiKey: '', request: selection.request })
+  } catch {
+    return null
+  }
+}
+
+/**
  * 选中的参数能不能渲染成一次请求（只跑模板，不查快照的请求形状、不跑供应商变换）。
  * 用户目录价不看报文，只用它判断草稿填没填全：渲染不出来 → 价照报，悬停说「按已选参数估」。
  */
 export function selectionRenders(selection: PriceSelection): boolean {
-  if (!selection.filled || !URL.canParse(selection.vendor.baseUrlHint || '')) return false
-  try {
-    buildProfileHttpRequest({ vendor: selection.vendor, model: selection.model, operation: selection.operation, apiKey: '', request: selection.request })
-    return true
-  } catch {
-    return false
-  }
+  return renderSelection(selection) !== null
 }
 
 /**
@@ -208,8 +215,10 @@ export function renderSelectionForSnapshot(
   const transform = operation.request_transform
   if (transform && !(shape.allowedTransforms ?? []).includes(transform)) return null
   if (!URL.canParse(vendor.baseUrlHint || '')) return null
+  const rendered = renderSelection(selection)
+  // 模板渲染不出来：这次的选项还凑不成一次可问价的请求。
+  if (!rendered) return { reason: 'auto-param' }
   try {
-    const rendered = buildProfileHttpRequest({ vendor, model, operation, apiKey: '', request })
     const url = new URL(rendered.url)
     if (rendered.method !== 'POST' || url.origin !== new URL(vendor.baseUrlHint!).origin) return null
     const allowedEndpoints = shape.endpoints
