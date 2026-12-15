@@ -1,7 +1,7 @@
 import { fetchVendorWithBaseFallback } from "../vendor/vendorBaseFallback";
 import { authorizeSubmitDestination, type SubmitDestinationInput } from "../vendor/vendorOutboundGuard";
 import { z } from "zod";
-import { METASO_SOURCE } from "../shared/metasoH3";
+import { METASO_SOURCE } from "../shared/catalog/metasoH3";
 import type { VendorSeed } from "./builtinVendorSeeds";
 import { assertTransportDeliveryContract, type TransportAbandonDisposition } from "./transportDelivery";
 import type { HttpOperation, ProfileKind } from "./types";

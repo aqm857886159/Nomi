@@ -1,4 +1,4 @@
-import { H3_RATIOS, H3_RESOLUTIONS, H3_SWITCHES, METASO_SOURCE, options } from "../metasoH3";
+import { H3_RATIOS, H3_RESOLUTIONS, H3_SWITCHES, METASO_SOURCE, options } from "../catalog/metasoH3";
 import type { ArchetypeReferenceSlot, ModelArchetype, ModelParameterControl } from "./types";
 
 const labels = {

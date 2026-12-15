@@ -72,8 +72,8 @@
     "date": "2026-12-14"
   },
   "/en/models": {
-    "hash": "e7635343f83c29e2",
-    "date": "2026-12-14"
+    "hash": "2090221e58a66fdf",
+    "date": "2026-12-15"
   },
   "/en/models/agnes-image-2-1": {
     "hash": "e944f9ff0d9211ee",
@@ -84,8 +84,8 @@
     "date": "2026-12-14"
   },
   "/en/models/compare": {
-    "hash": "d7eea804dd7f2589",
-    "date": "2026-12-14"
+    "hash": "76d40b1000a8209a",
+    "date": "2026-12-15"
   },
   "/en/models/dop": {
     "hash": "4e883658f7a418ad",
@@ -108,8 +108,8 @@
     "date": "2026-12-14"
   },
   "/en/models/gemini-omni-1-1-flash": {
-    "hash": "9a4dfbb1554ee9cd",
-    "date": "2026-12-14"
+    "hash": "5a5144ca35130eb5",
+    "date": "2026-12-15"
   },
   "/en/models/gpt-image-2": {
     "hash": "d56339bf31fc0052",
@@ -172,12 +172,12 @@
     "date": "2026-12-14"
   },
   "/en/models/magi-2": {
-    "hash": "e20b33e0e2275d2f",
-    "date": "2026-12-14"
+    "hash": "ba60326faf1d4703",
+    "date": "2026-12-15"
   },
   "/en/models/minimax-h3": {
-    "hash": "ad57db0f54aca0f0",
-    "date": "2026-12-14"
+    "hash": "4b52e2b93851b79e",
+    "date": "2026-12-15"
   },
   "/en/models/minimax-h3-max": {
     "hash": "2dd4e893a2977ba5",
@@ -484,8 +484,8 @@
     "date": "2026-12-14"
   },
   "/models": {
-    "hash": "08acd329e7c71d99",
-    "date": "2026-12-14"
+    "hash": "29415aa5259b9567",
+    "date": "2026-12-15"
   },
   "/models/agnes-image-2-1": {
     "hash": "0961035c55f0d33a",
@@ -496,8 +496,8 @@
     "date": "2026-12-14"
   },
   "/models/compare": {
-    "hash": "bedec966f1b6824e",
-    "date": "2026-12-14"
+    "hash": "720ee375eb7efc98",
+    "date": "2026-12-15"
   },
   "/models/dop": {
     "hash": "bb9285cfc9f172fe",
@@ -520,8 +520,8 @@
     "date": "2026-12-14"
   },
   "/models/gemini-omni-1-1-flash": {
-    "hash": "fc5788632400650b",
-    "date": "2026-12-14"
+    "hash": "89a19507b0fe6d23",
+    "date": "2026-12-15"
   },
   "/models/gpt-image-2": {
     "hash": "6066e6e10bf0bf5b",
@@ -584,12 +584,12 @@
     "date": "2026-12-14"
   },
   "/models/magi-2": {
-    "hash": "8403a817bc10de14",
-    "date": "2026-12-14"
+    "hash": "491e8fe43a816a49",
+    "date": "2026-12-15"
   },
   "/models/minimax-h3": {
-    "hash": "77422c6e08bb9dac",
-    "date": "2026-12-14"
+    "hash": "03aaa574ee5a5180",
+    "date": "2026-12-15"
   },
   "/models/minimax-h3-max": {
     "hash": "12478ed8d29e6c8d",

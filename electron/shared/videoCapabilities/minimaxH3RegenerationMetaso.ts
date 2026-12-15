@@ -1,4 +1,4 @@
-import { METASO_SOURCE } from "../metasoH3";
+import { METASO_SOURCE } from "../catalog/metasoH3";
 import { H3_SOURCE_TASK } from "./minimaxH3Regeneration";
 import { first, last, references, watermark } from "./minimaxH3Metaso";
 import type { ModelArchetype } from "./types";

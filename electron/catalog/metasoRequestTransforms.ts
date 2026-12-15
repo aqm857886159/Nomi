@@ -1,7 +1,7 @@
 import { desktopT } from "../desktopStrings";
 import { z } from "zod";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
-import { H3_RATIOS, H3_RESOLUTIONS, H3_SWITCHES, IMAGE_FORMATS, IMAGE_SIZES, IMAGE_TIERS } from "../shared/metasoH3";
+import { H3_RATIOS, H3_RESOLUTIONS, H3_SWITCHES, IMAGE_FORMATS, IMAGE_SIZES, IMAGE_TIERS } from "../shared/catalog/metasoH3";
 import { registerRequestTransform, type RequestTransformContext } from "../tasks/requestTransforms";
 import { mediaContent, minimaxContent } from "./minimaxContentCodec";
 

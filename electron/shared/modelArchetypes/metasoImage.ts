@@ -1,4 +1,4 @@
-import { IMAGE_FORMATS, IMAGE_SIZES, IMAGE_TIERS, METASO_SOURCE, options } from "../metasoH3";
+import { IMAGE_FORMATS, IMAGE_SIZES, IMAGE_TIERS, METASO_SOURCE, options } from "../catalog/metasoH3";
 import type { ModelArchetype, ModelParameterControl } from "../videoCapabilities/types";
 
 const params: ModelParameterControl[] = [

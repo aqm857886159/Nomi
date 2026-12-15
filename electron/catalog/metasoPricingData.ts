@@ -1,4 +1,4 @@
-import type { H3_RESOLUTIONS } from "../shared/metasoH3";
+import type { H3_RESOLUTIONS } from "../shared/catalog/metasoH3";
 
 // GET /api/h3/prices, billingVersion 2, DEFAULT tier. Each row has identical
 // input-video and output rates. Store hundredths to keep the charge exact.
