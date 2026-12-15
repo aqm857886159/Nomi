@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { canvasFitViewButton, newProjectEntry, openModelSettings, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/canvas-batch-production')
@@ -194,6 +195,103 @@ async function clearSelection(win) {
   await win.waitForTimeout(500)
 }
 
+async function connectNodes(win, fromId, toId) {
+  const edgesBefore = await win.locator('.generation-canvas-v2__edge-path').count()
+  // 选中源节点：点哪儿现问一句「这点归谁」，不写死节点内偏移（判据见 _canvasHit.mjs）。
+  const fromHit = await findNodeHitPoint(win, { nodeSelector: `.react-flow__node[data-id="${fromId}"]` })
+  check(Boolean(fromHit), '源节点身上找得到一个没被画布浮层盖住的点')
+  await win.mouse.click(fromHit.x, fromHit.y)
+  await win.waitForTimeout(500)
+  const to = win.locator(`.react-flow__node[data-id="${toId}"]`)
+  // 按人按的地方起线：卡外那颗「+」圈（见 _canvasHit.mjs findConnectionStartPoint 的根因注释）。
+  const startPoint = await findConnectionStartPoint(win, { handleSelector: `.react-flow__node[data-id="${fromId}"] .generation-canvas-react-flow__handle--source[data-side="right"]` })
+  const toBox = await to.boundingBox()
+  check(Boolean(startPoint && toBox), '连接点和目标节点都有可点击区域', JSON.stringify(startPoint))
+  await win.mouse.move(startPoint.x, startPoint.y)
+  await win.mouse.down()
+  await win.mouse.move(toBox.x + toBox.width / 2, toBox.y + toBox.height / 2, { steps: 12 })
+  await win.waitForTimeout(300)
+  await win.mouse.up()
+  await win.waitForTimeout(900)
+  check(await expect(win.locator('.generation-canvas-v2__edge-path')).toHaveCount(edgesBefore + 1).then(() => true, () => false), '真实点击建立依赖边')
+}
+
+async function switchAppLocale(win, code) {
+  await win.getByRole('button', { name: /^(设置|Settings)$/ }).first().click()
+  await win.locator('[data-settings-tab-id="general"]').click()
+  await win.locator(`[data-settings-locale="${code}"]`).click()
+  await expect(win.locator(`[data-settings-locale="${code}"][aria-pressed="true"]`)).toBeVisible()
+  await win.locator('[data-settings-close]').click()
+  await win.waitForTimeout(500)
+}
+
+async function openBatchBar(win, targetId, generateLabel) {
+  const targetHit = await findNodeHitPoint(win, { nodeSelector: `.react-flow__node[data-id="${targetId}"]` })
+  check(Boolean(targetHit), '下游节点身上找得到一个没被浮层盖住的点')
+  await win.mouse.click(targetHit.x, targetHit.y)
+  await win.waitForTimeout(500)
+  await win.locator(`[data-node-id="${targetId}"] button[aria-label="${generateLabel}"]`).first().click({ timeout: stationTimeout({ operations: 1 }) })
+  await win.locator('[data-batch-plan-overlay]').waitFor({ timeout: stationTimeout({ operations: 2 }) })
+  await win.waitForTimeout(400)
+}
+
+async function cancelBatchBar(win, cancelName) {
+  const planBar = win.locator('[data-batch-plan-overlay]')
+  await planBar.getByRole('button', { name: cancelName, exact: true }).click()
+  await expect(planBar).toHaveCount(0)
+}
+
+async function assertBatchBar(win, label, { oneLine = false } = {}) {
+  const geometry = await win.evaluate(() => {
+    const rectOf = (element) => { const r = element.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } }
+    const bars = Array.from(document.querySelectorAll('[data-batch-plan-overlay]'))
+    const barBox = bars.map((bar) => {
+      const box = Array.from(bar.children).find((child) => child.querySelector('[data-batch-plan-cost], button'))
+      if (!box) return null
+      // 必须完整可见的几块：标题、价格、取消 / 生成（说明句 data-batch-plan-detail 允许省略）。
+      const musts = [box.querySelector(':scope > span'), box.querySelector('[data-batch-plan-cost]'), ...box.querySelectorAll('button')].filter(Boolean)
+      return {
+        visible: !!box.getClientRects().length, rect: rectOf(box), text: box.textContent,
+        musts: musts.map((element) => ({ text: element.textContent, rect: rectOf(element), clipped: element.scrollWidth > element.clientWidth })),
+      }
+    })
+    const detailEl = document.querySelector('[data-batch-plan-detail]')
+    const detail = detailEl ? { clientWidth: detailEl.clientWidth, clientHeight: detailEl.clientHeight, scrollHeight: detailEl.scrollHeight, text: detailEl.textContent, title: detailEl.getAttribute('title') } : null
+    const stage = document.querySelector('section.generation-canvas-v2__stage')
+    const badges = Array.from(document.querySelectorAll('[data-batch-wave-badge]')).map((badge) => {
+      const node = document.querySelector(`.react-flow__node[data-id="${badge.getAttribute('data-batch-wave-badge')}"]`)
+      return { id: badge.getAttribute('data-batch-wave-badge'), visible: !!badge.getClientRects().length, rect: rectOf(badge), node: node ? rectOf(node) : null }
+    })
+    return { barCount: bars.length, barBox, detail, stage: stage ? rectOf(stage) : null, badges, window: { width: innerWidth, height: innerHeight } }
+  })
+  const SLACK = 1.5
+  check(geometry.barCount === 1 && geometry.barBox[0]?.visible, `${label}：批量确认条在 DOM 里且可见（只有一条）`, JSON.stringify(geometry.barBox))
+  const bar = geometry.barBox[0].rect
+  const stageRect = geometry.stage
+  check(Boolean(stageRect) && bar.left >= stageRect.left - SLACK && bar.right <= stageRect.right + SLACK && bar.top >= stageRect.top - SLACK && bar.bottom <= stageRect.bottom + SLACK,
+    `${label}：批量确认条整条落在画布舞台内（不被切）`, JSON.stringify({ bar, stageRect }))
+  check(bar.left >= 0 && bar.right <= geometry.window.width, `${label}：批量确认条整条落在窗口内`, JSON.stringify({ bar, window: geometry.window }))
+  // 说明句（「确认前不调用」那句保证）不许被挤没：有宽度、全文可见（最多两行，不被裁），title 带全文。
+  const detail = geometry.detail
+  check(Boolean(detail) && detail.clientWidth > 0 && detail.scrollHeight <= detail.clientHeight + 1 && detail.title === detail.text,
+    `${label}：说明句有宽度、全文可见、title 带全文`, JSON.stringify({ detail, bar, stage: geometry.stage, win: geometry.window }))
+  // 宽窗不无故换行：条只有一行高（按钮一行 28px + 上下内边距，实测一行 54px，取 60px 为界；换行会 ≥ 70px）。
+  if (oneLine) check(bar.height <= 60, `${label}：宽窗条只占一行`, JSON.stringify(bar))
+  const musts = geometry.barBox[0].musts
+  check(musts.length >= 4, `${label}：标题、价格、取消、生成都在条里`, JSON.stringify(musts))
+  for (const must of musts) {
+    check(!must.clipped && must.rect.width > 0 && must.rect.left >= bar.left - SLACK && must.rect.right <= bar.right + SLACK,
+      `${label}：「${must.text}」完整可见（不省略、不出条）`, JSON.stringify({ must, bar }))
+  }
+  check(geometry.badges.length === 2 && geometry.badges.every((badge) => badge.visible && badge.node), `${label}：每个计划节点各有一个可见的波次圆标`, JSON.stringify(geometry.badges))
+  for (const badge of geometry.badges) {
+    const cx = (badge.rect.left + badge.rect.right) / 2
+    const cy = (badge.rect.top + badge.rect.bottom) / 2
+    check(cx >= badge.node.left - SLACK && cx <= badge.node.right + SLACK && cy >= badge.node.top - SLACK && cy <= badge.node.bottom + SLACK,
+      `${label}：波次圆标中心落在它对应的节点上（${badge.id}）`, JSON.stringify({ center: [cx, cy], node: badge.node }))
+  }
+}
+
 async function spendDialog(win) {
   const dialog = win.locator('[data-spend-confirm-dialog]').filter({ hasText: /开始生成/ }).last()
   await dialog.waitFor({ timeout: 8000 })
@@ -276,27 +374,43 @@ try {
   await win.waitForTimeout(1400)
   await clearSelection(win)
 
-  const source = win.locator(`.react-flow__node[data-id="${sourceId}"]`)
-  // 选中源节点：点哪儿现问一句「这点归谁」，不写死节点内偏移。写死的 (36,36) 在
-  // 2026-09-11 之后永远点不到——main 把「文字」提成左缘工具条的常驻按钮，工具条高了
-  // 一格，正好盖住这颗节点的左上角，Playwright 重试到 30s 超时（判据见 _canvasHit.mjs）。
-  const sourceHit = await findNodeHitPoint(win, { nodeSelector: `.react-flow__node[data-id="${sourceId}"]` })
-  check(Boolean(sourceHit), '源节点身上找得到一个没被画布浮层盖住的点')
-  await win.mouse.click(sourceHit.x, sourceHit.y)
-  await win.waitForTimeout(500)
-  const target = win.locator(`.react-flow__node[data-id="${targetId}"]`)
-  // 按人按的地方起线：卡外那颗「+」圈（见 _canvasHit.mjs findConnectionStartPoint 的根因注释）。
-  const startPoint = await findConnectionStartPoint(win, { handleSelector: `.react-flow__node[data-id="${sourceId}"] .generation-canvas-react-flow__handle--source[data-side="right"]` })
-  const targetBox = await target.boundingBox()
-  check(Boolean(startPoint && targetBox), '连接点和目标节点都有可点击区域', JSON.stringify(startPoint))
-  await win.mouse.move(startPoint.x, startPoint.y)
-  await win.mouse.down()
-  await win.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, { steps: 12 })
-  await win.waitForTimeout(300)
-  await win.mouse.up()
-  await win.waitForTimeout(900)
-  check(await expect(win.locator('.generation-canvas-v2__edge-path')).toHaveCount(1).then(() => true, () => false), '真实点击建立依赖边')
+  await connectNodes(win, sourceId, targetId)
   await clearSelection(win)
+
+  // ── 批量确认条：下游卡的「生成」遇到没出图的上游 → 出确认条（依赖波次）。位置判据（不只看出现和文字）：
+  //   条整个在舞台里、也在窗口里；每个波次圆标的中心落在它对应的节点上；条里的标题 / 价格 / 取消 / 生成都完整可见。
+  //   条和圆标必须真在 DOM 里、可见（数量先对上），「全藏掉 / 全删掉」过不了。
+  await openBatchBar(win, targetId, uiText('zh-CN', 'generationCommon.composer.generateAsset'))
+  await assertBatchBar(win, '中文宽窗', { oneLine: true })
+  await snap(win, 'batch-plan-bar')
+  await cancelBatchBar(win, '取消')
+  await clearSelection(win)
+
+  // 窄窗：700x720，中文、英文各一档（英文说明句最长）。放不下时整条换行，说明句全文仍可见；标题 / 价格 / 取消 / 生成不许被切。
+  const wideViewport = win.viewportSize()
+  await win.setViewportSize({ width: 700, height: 720 })
+  await waitForCanvasViewportSettled(win)
+  await openBatchBar(win, targetId, uiText('zh-CN', 'generationCommon.composer.generateAsset'))
+  await assertBatchBar(win, '700 窄窗中文')
+  await snap(win, 'batch-plan-bar-narrow-zh')
+  await cancelBatchBar(win, '取消')
+  await clearSelection(win)
+  await switchAppLocale(win, 'en')
+  await openBatchBar(win, targetId, uiText('en', 'generationCommon.composer.generateAsset'))
+  await assertBatchBar(win, '700 窄窗英文')
+  await snap(win, 'batch-plan-bar-narrow-en')
+  await cancelBatchBar(win, 'Cancel')
+  await clearSelection(win)
+  await win.setViewportSize({ width: 1280, height: 800 })
+  await waitForCanvasViewportSettled(win)
+  await openBatchBar(win, targetId, uiText('en', 'generationCommon.composer.generateAsset'))
+  await assertBatchBar(win, '1280 宽窗英文', { oneLine: true })
+  await snap(win, 'batch-plan-bar-wide-en')
+  await cancelBatchBar(win, 'Cancel')
+  await clearSelection(win)
+  await win.setViewportSize(wideViewport)
+  await waitForCanvasViewportSettled(win)
+  await switchAppLocale(win, 'zh-CN')
 
   // ── 批量只走组：依赖波次的两张图 + 一张会先失败的图，编成一组，用节点自己的模型生成 ──
   const retryImageId = await addNodeWithPrompt(win, '图片', '批量生成失败后重试')
@@ -433,6 +547,36 @@ try {
   await win.waitForTimeout(700)
   check(await expect(win.locator('section[aria-label="生成时间轴"]')).toHaveCount(1).then(() => true, () => false), '时间轴可从底部入口正常展开')
   await snap(win, 'timeline-unblocked')
+
+  // ── 点条上的「生成」之后，第 1 波真的开始跑：新建一对「源图 → 下游图」，从下游卡出确认条，点条上的「生成」、过付费确认，
+  //    假供应商收到第 1 波（源图）的请求、源图节点进入排队 / 运行态；下游图在源图完成后才发请求。
+  const waveSrcId = await addNodeWithPrompt(win, '图片', '波次一源图')
+  await clearSelection(win)
+  const waveDstId = await addNodeWithPrompt(win, '图片', '波次一下游图')
+  await clearSelection(win)
+  await win.evaluate(({ models, vendor }) => {
+    const store = window.__nomiCanvasStore.getState()
+    store.updateNodes(Object.entries(models).map(([nodeId, modelKey]) => ({
+      nodeId,
+      patch: { meta: { ...(store.nodes.find((node) => node.id === nodeId)?.meta ?? {}), modelKey, modelVendor: vendor } },
+    })))
+  }, { models: { [waveSrcId]: IMAGE_A, [waveDstId]: IMAGE_B }, vendor: VENDOR })
+  await canvasFitViewButton(win).click()
+  await waitForCanvasViewportSettled(win)
+  await clearSelection(win)
+  await connectNodes(win, waveSrcId, waveDstId)
+  await clearSelection(win)
+  const callsBeforeWave = wireCalls.length
+  await openBatchBar(win, waveDstId, uiText('zh-CN', 'generationCommon.composer.generateAsset'))
+  check(wireCalls.length === callsBeforeWave, '条出现、确认前 vendor 零调用')
+  await win.locator('[data-batch-plan-overlay]').getByRole('button', { name: '生成', exact: true }).click()
+  const waveDialog = await spendDialog(win)
+  await waveDialog.getByRole('button', { name: '生成', exact: true }).click()
+  await expect.poll(() => wireCalls.some((call) => call.prompt.includes('波次一源图')), { timeout: stationTimeout({ operations: 3 }), message: '第 1 波（源图）的请求发出' }).toBe(true)
+  const waveSrcStatus = await win.locator(`[data-node-id="${waveSrcId}"]`).first().getAttribute('data-status')
+  check(['queued', 'running', 'success'].includes(waveSrcStatus), '第 1 波节点进入排队 / 运行态', String(waveSrcStatus))
+  check(!wireCalls.some((call) => call.prompt.includes('波次一下游图')) || wireCalls.find((call) => call.prompt.includes('波次一下游图')).startedAt >= wireCalls.find((call) => call.prompt.includes('波次一源图')).finishedAt, '第 2 波在第 1 波完成后才开始')
+  await win.waitForFunction((id) => document.querySelector(`[data-node-id="${id}"]`)?.getAttribute('data-status') === 'success', waveDstId, { timeout: stationTimeout({ operations: 6 }) })
 
   const unexpectedConsoleErrors = consoleErrors.filter((message) => !/mock fail once|HTTP 422|生成失败/i.test(message))
   check(pageErrors.length === 0, '页面运行无 pageerror', pageErrors.join(' | '))
