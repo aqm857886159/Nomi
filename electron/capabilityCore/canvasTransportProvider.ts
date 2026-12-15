@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { bindIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
 import { isTerminalTaskStatus, type TaskStatus } from "../shared/taskStatus";
 import { isLocalQueryBlockedRaw } from "../tasks/taskAdmission";
@@ -56,6 +57,8 @@ export type CanvasWireRequest = { vendor: string; request: CanvasTaskRequest };
 export type CanvasTransportExecuteOptions = {
   /** Upload localization finished; verify the canvas/Run scope before dispatching the paid provider call. */
   beforeSend?: () => void | Promise<void>;
+  /** Bound idempotency key forwarded out-of-band so request.extras cache fingerprints never drift. */
+  idempotencyKey?: BoundIdempotencyKey;
 };
 
 const beforeSendStorage = new AsyncLocalStorage<() => void | Promise<void>>();
@@ -97,11 +100,15 @@ function wire(input: Pick<GenerationProviderRequestInputV1, "parameters"> | Gene
 
 export function createCanvasTransportProvider(vendorKey: string, transport: CanvasTransport): GenerationProvider {
   const providerId = canvasProviderId(vendorKey);
-  const submit = async (request: unknown): Promise<{ providerTaskId: string; raw?: unknown }> => {
+  const submit = async (request: unknown, idempotencyKey?: string): Promise<{ providerTaskId: string; raw?: unknown }> => {
     const payload = structuredClone(request as CanvasWireRequest);
     if (payload.vendor !== vendorKey) throw new Error(`Canvas transport ${providerId} cannot submit for ${payload.vendor}`);
     const beforeSend = beforeSendStorage.getStore();
-    const result = await transport.execute(payload, beforeSend ? { beforeSend } : undefined);
+    const boundKey = idempotencyKey?.trim() ? bindIdempotencyKey(idempotencyKey) : undefined;
+    const executeOptions = beforeSend || boundKey
+      ? { ...(beforeSend ? { beforeSend } : {}), ...(boundKey ? { idempotencyKey: boundKey } : {}) }
+      : undefined;
+    const result = await transport.execute(payload, executeOptions);
     const providerTaskId = typeof result.id === "string" ? result.id.trim() : "";
     if (!providerTaskId) throw new Error("Canvas transport returned an empty task id");
     return { providerTaskId, raw: result };

@@ -6,12 +6,7 @@ import type { ParamMap } from "./paramTranslate";
 import type { WireModelDeclaration } from "../shared/modelArchetypes/wireModelIdentity";
 import type { TransportAbandonDisposition, TransportDelivery } from "./transportDelivery";
 import catalogVersion from "./catalogVersion.json";
-import {
-  AI_SDK_PROVIDER_KINDS,
-  ASSET_MEDIA_KINDS,
-  BILLING_MODEL_KINDS,
-  PROFILE_KINDS,
-} from "../shared/contracts/modelAccessCapabilities";
+import { AI_SDK_PROVIDER_KINDS, ASSET_MEDIA_KINDS, BILLING_MODEL_KINDS, PROFILE_KINDS } from "../shared/contracts/modelAccessCapabilities";
 import { VENDOR_AUTH_TYPES, type VendorAuthType } from "../shared/catalog/vendorAuth";
 
 // 这些值的单一真相源是 electron/shared/contracts/modelAccessCapabilities（可枚举、可被旅程门岗读取）；
@@ -406,6 +401,10 @@ export type Model = {
 export type MediaResponse = { kind: "binary"; contentType: "video/mp4" };
 
 export type HttpOperation = {
+  idempotency?: {
+    /** Header name carrying the bound key. Defaults to "Idempotency-Key". */
+    header?: string;
+  };
   mediaResponse?: MediaResponse;
   method: string;
   path: string;

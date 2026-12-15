@@ -11,7 +11,8 @@
     "symbol": "requestVendor"
   },
   "write_api": [
-    { "path": "electron/vendor/vendorHttp.ts", "symbol": "requestVendor" }
+    { "path": "electron/vendor/vendorHttp.ts", "symbol": "requestVendor" },
+    { "path": "electron/shared/generationIdempotencyKey.ts", "symbol": "requireBoundIdempotencyKey" }
   ],
   "forbidden_derivations": [],
   "parity_test": "electron/vendor/vendorHttp.test.ts",
@@ -20,8 +21,9 @@
     "electron/audio/synchronousAudioResponse.ts",
     "electron/audioTaskRunner.ts",
     "electron/runtime.ts",
+    "electron/capabilityCore/canvasTransportProvider.ts",
     "electron/catalog/customCallRunner.ts"
   ],
   "since": "2026-10-08",
-  "notes": "根因合同 docs/fixes/2026-10-08-paid-post-single-exit.root-cause.json：所有会扣费的 HTTP POST 统一经过 requestVendor；每次新连接与 outboundDispatchEvidence 写出判据只在这里装配，供应商声明支持幂等时预写失败最多重发一次，写出后失败交上层现有结果未知逻辑，不在入口另写。GET 查询与本地参考媒体读取不属于付费提交出口。"
+  "notes": "根因合同 docs/fixes/2026-10-08-paid-post-single-exit.root-cause.json：所有会扣费的 HTTP POST 统一经过 requestVendor；每次新连接与 outboundDispatchEvidence 写出判据只在这里装配，仅声明 create.idempotency 且已绑定键的请求可在传输失败或本次超时后以相同键和报文重发一次。画布透传已保存的提交键，两台引擎和 HTTP 出口共用同一校验，缺键、空白或换行时拒发，禁止临时造键。旧预写重试仍需未写出证据。调用方取消和 HTTP 409 均立即停止。GET 查询与本地参考媒体读取不属于付费提交出口。"
 }
