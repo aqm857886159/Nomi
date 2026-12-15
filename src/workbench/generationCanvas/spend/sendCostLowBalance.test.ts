@@ -5,7 +5,7 @@ import type { VendorPriceQuote } from '../../../../electron/shared/contracts/ven
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import { resolveSendCostLowBalance } from './sendCostLowBalance'
 
-const QUOTE: VendorPriceQuote = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', usd: 1, credits: 10, source: 'https://api.apimart.ai/api/pricing/model' }
+const QUOTE: VendorPriceQuote = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', usd: 1, credits: 10, creditsConversionAsOf: '2026-11-23', vendorName: 'APIMart', source: 'https://api.apimart.ai/api/pricing/model' }
 const TOP_UP_URL = 'https://apimart.ai/register?aff=t55VtP'
 
 function makeBalance(overrides: Partial<VendorAccountBalance> = {}): VendorAccountBalance {
@@ -40,13 +40,34 @@ describe('resolveSendCostLowBalance（板 ModelSurfaces cost.low-balance）', ()
     if (locale === 'zh-CN') {
       expect(out?.shortfallText).toBe('还差 7.6 积分')
       expect(out?.topUpLabel).toBe('去充值')
+      expect(out?.topUpAriaLabel).toBe('去 APIMart 充值（还差 7.6 积分）')
       expect(out?.description).toContain('2.4')
       expect(out?.description).toContain('10')
       expect(out?.description).toContain('7.6')
     } else {
       expect(out?.shortfallText).toBe('Short 7.6 credits')
       expect(out?.topUpLabel).toBe('Top up')
+      expect(out?.topUpAriaLabel).toBe('Top up on APIMart (short 7.6 credits)')
     }
+  })
+
+  it.each(['zh-CN', 'en'] as const)('%s：非 APIMart 供应商与缺省 vendorName 兜底均正确渲染 topUpAriaLabel', async (locale) => {
+    const t = await initT(locale)
+    const acmeOut = resolveSendCostLowBalance(
+      { ...QUOTE, vendorName: 'Acme Cloud' },
+      makeBalance({ remainCredits: 2.4 }),
+      t,
+      locale,
+    )
+    expect(acmeOut?.topUpAriaLabel).toBe(locale === 'zh-CN' ? '去 Acme Cloud 充值（还差 7.6 积分）' : 'Top up on Acme Cloud (short 7.6 credits)')
+    expect(acmeOut?.topUpAriaLabel).not.toContain('APIMart')
+
+    const { vendorName: _omitted, ...quoteWithoutVendor } = QUOTE
+    const fallbackOut = resolveSendCostLowBalance(quoteWithoutVendor, makeBalance({ remainCredits: 2.4 }), t, locale)
+    expect(fallbackOut?.topUpAriaLabel).toBe(locale === 'zh-CN' ? '去 当前供应商 充值（还差 7.6 积分）' : 'Top up on the vendor (short 7.6 credits)')
+
+    const overrideOut = resolveSendCostLowBalance(quoteWithoutVendor, makeBalance({ remainCredits: 2.4 }), t, locale, 'Acme Override')
+    expect(overrideOut?.topUpAriaLabel).toBe(locale === 'zh-CN' ? '去 Acme Override 充值（还差 7.6 积分）' : 'Top up on Acme Override (short 7.6 credits)')
   })
 
   it('反例：余额足够、无限额度(-1)、余额未知/过期、无约价 → 一律返回 null（不拦截发送）', async () => {

@@ -21,10 +21,10 @@ describe("normalizeApimartModel", () => {
   });
   it("token-billed image models and the token-formula size/quality model keep their own kinds", () => {
     expect(row("gemini-nano-banana-2.1")).toMatchObject({ billing: "token" });
-    expect(row("gpt-image-2.6-flare")).toMatchObject({ billing: "size-quality" });
+    expect(row("gpt-image-2.6-flare")).toMatchObject({ billing: "size-quality", rateBySizeQuality: expect.any(Object) });
   });
   it("a per-image model needs the list to say usd_per_image, else no row (the price owner then says not-listed)", () => {
-    expect(row("gpt-image-2")).toMatchObject({ billing: "per-unit", category: "image" });
+    expect(row("gpt-image-2")).toMatchObject({ billing: "per-unit", category: "image", unitRates: expect.any(Object) });
     expect(normalizeApimartModel("gpt-image-2", recorded.models["gpt-image-2"], null)).toBeNull();
   });
   it("garbage in → no row, no throw", () => {

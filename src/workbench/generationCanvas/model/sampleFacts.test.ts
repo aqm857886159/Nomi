@@ -109,8 +109,8 @@ it('从真实归一化结果读取冻结的文生方式，发送键和高清按�
   expect(result.taskKind).toBe('video')
   const facts = sampleFactsOf(source, result)!
   const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, '2026-11-28').state
-  const snapshot = { asOf: '2026-12-14', source: { list: 'fixture', model: 'fixture' }, models: { 'seedance-2.5': {
-    billing: 'per-unit' as const, category: 'video' as const, usdPerUnit: { '480p': 0.02, '1080p': 0.08 },
+  const snapshot = { asOf: '2026-12-14', unit: 'usd' as const, creditsPerUsd: { rate: 10, asOf: '2026-11-23' }, source: { list: 'fixture', model: 'fixture' }, models: { 'seedance-2.5': {
+    billing: 'per-unit' as const, category: 'video' as const, unitRates: { '480p': 0.02, '1080p': 0.08 },
     hasInputTier: false, imageRefKeepsTier: false, tokenSettledTiers: [] } } }
   const sample = priceRequest(source, { nodes: [source], edges: [] })
   const final = sampleFinalPriceRequest(facts, '1080p')

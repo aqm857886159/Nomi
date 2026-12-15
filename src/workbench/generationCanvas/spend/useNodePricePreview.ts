@@ -1,5 +1,4 @@
 import React from 'react'
-import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import type { VendorPricePreview, VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -34,7 +33,7 @@ export function priceRequest(node: GenerationCanvasNode, graph: ComposerGraph): 
       : prompted
     const references = resolveGenerationReferences(draft, { nodes: graph.nodes, edges: graph.edges })
     const { vendor, request } = buildCatalogTaskRequest(draft, { references })
-    if (builtinVendorKeyOfKey(vendor) !== 'apimart') return null
+    if (!vendor) return null
     // 样片行按它声明的那一行约价（sampleBillingRequest 是唯一的家）；别的行原样。
     // 档案只从唯一入口拿（发送那一刻的 extras 带着 archetype.id 与 modelKey）。
     const extras = request.extras ?? {}
@@ -50,11 +49,11 @@ export function priceRequest(node: GenerationCanvasNode, graph: ComposerGraph): 
 /**
  * 出高清要约的价：问的是「真要发出去的那个出高清请求体」（样片号 + 清晰度，走样片行的出高清方式）。
  * 价目主人认请求体里的 `draft_task_id`：官方 Billing 写明样片转成片「Settlement uses the corresponding token unit price」，
- * 所以这颗钮印「价未知 · 按 token」，不靠界面特判。不走公开价的那家 → null（钮上不印数）。
+ * 所以这颗钮印「价未知 · 按 token」，不靠界面特判。不走公开价的那家由价目主人回 null（钮上不印数）。
  */
 export function sampleFinalPriceRequest(sample: SampleFacts, resolution: string): VendorPriceRequest | null {
   const final = sample.archetype.sampleOf?.final
-  if (!final || builtinVendorKeyOfKey(sample.vendorKey) !== 'apimart') return null
+  if (!final || !sample.vendorKey) return null
   return {
     vendorKey: sample.vendorKey,
     request: {
@@ -73,7 +72,7 @@ export async function readPricePreviewOnce(input: VendorPriceRequest | null): Pr
 }
 
 export type NodePricePreview = {
-  /** 这次请求走的是有公开价目的那家（APIMart）时才有。 */
+  /** 发起约价询问的供应商连接键。 */
   vendorKey?: string
   /** 和**当前**参数对得上的公开估价；改参数后 300 毫秒内仍是上一次的数（`pending` 为真）。null = 没有可印的数。 */
   quote: VendorPricePreview | null
