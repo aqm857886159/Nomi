@@ -657,7 +657,7 @@ jobs:
     name: Design Lab (macOS) ${{ matrix.id }}
     needs: scope
     if: needs.scope.outputs.visual == 'true'
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 40
     strategy:
       # 一片红不取消其余片：被取消的片只会留下一个看不出原因的 cancelled。
