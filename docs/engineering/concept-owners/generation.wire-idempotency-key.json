@@ -1,0 +1,26 @@
+{
+  "name": "供应商请求头幂等值派生（内部幂等键 → 线上头值）",
+  "subject": "generation.wire-idempotency-key",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/generationIdempotencyKey.ts",
+    "symbol": "deriveWireIdempotencyKey"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/generationIdempotencyKey.ts",
+      "symbol": "deriveWireIdempotencyKey"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/shared/generationIdempotencyKey.test.ts",
+  "allowed_consumers": [
+    "electron/vendor/vendorHttp.ts"
+  ],
+  "since": "2026-12-16",
+  "notes": "合同 docs/fixes/2026-12-16-metaso-idempotency-wire-key.root-cause.json：内部身份键（账本 / 回执 / 对账用，可超 128 字符）到供应商请求头幂等值（WireIdempotencyKey，定长 64 位 sha256 十六进制）的唯一派生口。vendorHttp.ts 的唯一写入口 setWireIdempotencyHeader 只接收 WireIdempotencyKey，编译期禁止直接透传内部身份键或普通字符串。"
+}
