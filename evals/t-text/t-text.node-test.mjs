@@ -60,9 +60,11 @@ test('each rubric has a passing fixture and a failing empty submission', async t
 })
 
 test('script closure follows real transitive helpers and multi-layer relative imports', () => {
-  const realClosure = collectLocalScriptClosure(root, ['scripts/check-root-cause-contracts.mjs'])
+  const realClosure = collectLocalScriptClosure(root, ['scripts/check-root-cause-contracts.mjs', 'scripts/check-i18n-key-parity.ts'])
   for (const dep of [
     'scripts/check-root-cause-contracts.mjs',
+    'scripts/check-i18n-key-parity.ts',
+    'scripts/check-i18n-count-plural-lib.mjs',
     'scripts/root-cause-contracts.mjs',
     'scripts/door-map.mjs',
     'scripts/lib/gitPaths.mjs',
