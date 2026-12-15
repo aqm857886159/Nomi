@@ -6,10 +6,12 @@ export const zhGenerationList = {
   createBarAria: '在列表中添加节点或导入素材',
   anchorPending: '等定妆',
   storyboardSection: '分镜 · {{title}}',
-  storyboardSubtitle: '{{count}} 镜 · 已生成 {{done}}',
+  storyboardSubtitle_one: '{{count}} 镜 · 已生成 {{done}}',
+  storyboardSubtitle_other: '{{count}} 镜 · 已生成 {{done}}',
   groupSubtitle: '画布分组 · {{count}}',
   ungrouped: '未分组',
-  ungroupedSubtitle: '{{count}} 张',
+  ungroupedSubtitle_one: '{{count}} 张',
+  ungroupedSubtitle_other: '{{count}} 张',
   collapseSection: '收起分组',
   expandSection: '展开分组',
   generateAll: '生成全部',
@@ -47,7 +49,8 @@ export const zhGenerationList = {
     },
   },
   retiredTables: {
-    notice: '旧版画布里的 {{count}} 张分镜表已收进生成页的列表，镜头都还在；点顶栏「生成」旁的切换图标就能看。',
+    notice_one: '旧版画布里的 {{count}} 张分镜表已收进生成页的列表，镜头都还在；点顶栏「生成」旁的切换图标就能看。',
+    notice_other: '旧版画布里的 {{count}} 张分镜表已收进生成页的列表，镜头都还在；点顶栏「生成」旁的切换图标就能看。',
   },
 }
 
@@ -59,10 +62,12 @@ export const enGenerationList = {
   createBarAria: 'Create nodes or import assets in list view',
   anchorPending: 'Awaiting look',
   storyboardSection: 'Storyboard · {{title}}',
-  storyboardSubtitle: '{{count}} shots · {{done}} generated',
+  storyboardSubtitle_one: '1 shot · {{done}} generated',
+  storyboardSubtitle_other: '{{count}} shots · {{done}} generated',
   groupSubtitle: 'Canvas group · {{count}}',
   ungrouped: 'Ungrouped',
-  ungroupedSubtitle: '{{count}} items',
+  ungroupedSubtitle_one: '1 item',
+  ungroupedSubtitle_other: '{{count}} items',
   collapseSection: 'Collapse group',
   expandSection: 'Expand group',
   generateAll: 'Generate all',
@@ -100,6 +105,7 @@ export const enGenerationList = {
     },
   },
   retiredTables: {
-    notice: '{{count}} storyboard tables from the old canvas now live in the generation list. Every shot is still there; use the switch icon next to Generate in the top bar.',
+    notice_one: '1 storyboard table from the old canvas now lives in the generation list. Every shot is still there; use the switch icon next to Generate in the top bar.',
+    notice_other: '{{count}} storyboard tables from the old canvas now live in the generation list. Every shot is still there; use the switch icon next to Generate in the top bar.',
   },
 }

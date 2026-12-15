@@ -1,5 +1,5 @@
 export const zhLibraries = {
-  gallery: { groupCount: '{{name}} · {{count}} 项', all: '全部', effect: '效果', appended: '已追加到节点', source: '来源', licenseUnknown: '未声明许可' },
+  gallery: { groupCount_one: '{{name}} · {{count}} 项', groupCount_other: '{{name}} · {{count}} 项', all: '全部', effect: '效果', appended: '已追加到节点', source: '来源', licenseUnknown: '未声明许可' },
   // 技能库 / 提示词库共用的排版词（2026-10-24 拍板图）：分类三段、组头「全部 N ›」、项目库页上没开项目时的禁用原因。
   layout: {
     all: '全部',
@@ -66,7 +66,8 @@ export const zhLibraries = {
     deleteFailed: '删除失败',
     deleteBackupFailed: '没能先备份这个技能，所以没有删除',
     deleted: '已删除 · {{name}}',
-    importedWithSkips: '已导入 · {{name}}（跳过 {{count}} 个非文本文件）',
+    importedWithSkips_one: '已导入 · {{name}}（跳过 {{count}} 个非文本文件）',
+    importedWithSkips_other: '已导入 · {{name}}（跳过 {{count}} 个非文本文件）',
     importFailed: '导入失败：{{message}}',
     importReason: {
       unsupportedType: '导入失败：能导入的是 SKILL.md、zip 包、整个技能文件夹（拖进来即可），或 Nomi 导出的 .nomiskill.json',
@@ -122,8 +123,10 @@ export const zhLibraries = {
     empty: '还没有可复用的流程',
     emptyHint: '在画布上框选一组节点，点工具条里的流程图标保存。',
     noMatch: '没有匹配的流程',
-    nodes: '{{count}} 个节点',
-    groups: '{{count}} 个分组',
+    nodes_one: '{{count}} 个节点',
+    nodes_other: '{{count}} 个节点',
+    groups_one: '{{count}} 个分组',
+    groups_other: '{{count}} 个分组',
     source: '来自 {{name}}',
     unknownSource: '其他项目',
     unavailable: '请先打开一个项目',
@@ -144,7 +147,8 @@ export const zhLibraries = {
     deleteNodeTitle: '删除节点',
     deleteNodeMessage: '删除节点「{{name}}」？跨分组副本不会受影响。',
     deleteGroupTitle: '删除子组',
-    deleteGroupMessage: '删除子组「{{name}}」并删除其中 {{count}} 个节点？',
+    deleteGroupMessage_one: '删除子组「{{name}}」并删除其中 {{count}} 个节点？',
+    deleteGroupMessage_other: '删除子组「{{name}}」并删除其中 {{count}} 个节点？',
     createGroup: '新建子组',
     rename: '重命名',
     deleteCategory: '删除分类',
@@ -175,7 +179,7 @@ type TranslationShape<T> = {
 }
 
 export const enLibraries = {
-  gallery: { groupCount: '{{name}} · {{count}} items', all: 'All', effect: 'Effects', appended: 'Appended to node', source: 'Source', licenseUnknown: 'License not declared' },
+  gallery: { groupCount_one: '{{name}} · 1 item', groupCount_other: '{{name}} · {{count}} items', all: 'All', effect: 'Effects', appended: 'Appended to node', source: 'Source', licenseUnknown: 'License not declared' },
   layout: {
     all: 'All',
     mine: 'Mine',
@@ -241,7 +245,8 @@ export const enLibraries = {
     deleteFailed: 'Delete failed',
     deleteBackupFailed: 'Could not back up this skill, so it was not deleted',
     deleted: 'Deleted · {{name}}',
-    importedWithSkips: 'Imported · {{name}} ({{count}} non-text files skipped)',
+    importedWithSkips_one: 'Imported · {{name}} (1 non-text file skipped)',
+    importedWithSkips_other: 'Imported · {{name}} ({{count}} non-text files skipped)',
     importFailed: 'Import failed: {{message}}',
     importReason: {
       unsupportedType: 'Import failed: you can import a SKILL.md, a zip, a whole skill folder (drop it in), or a Nomi .nomiskill.json',
@@ -297,8 +302,10 @@ export const enLibraries = {
     empty: 'No reusable workflows yet',
     emptyHint: 'Select a group of nodes on the canvas and use the workflow icon in the toolbar.',
     noMatch: 'No matching workflows',
-    nodes: '{{count}} nodes',
-    groups: '{{count}} groups',
+    nodes_one: '1 node',
+    nodes_other: '{{count}} nodes',
+    groups_one: '1 group',
+    groups_other: '{{count}} groups',
     source: 'From {{name}}',
     unknownSource: 'Another project',
     unavailable: 'Open a project first',
@@ -319,7 +326,8 @@ export const enLibraries = {
     deleteNodeTitle: 'Delete node',
     deleteNodeMessage: 'Delete “{{name}}”? Copies in other categories will not be affected.',
     deleteGroupTitle: 'Delete subgroup',
-    deleteGroupMessage: 'Delete “{{name}}” and its {{count}} nodes?',
+    deleteGroupMessage_one: 'Delete “{{name}}” and its 1 node?',
+    deleteGroupMessage_other: 'Delete “{{name}}” and its {{count}} nodes?',
     createGroup: 'New subgroup',
     rename: 'Rename',
     deleteCategory: 'Delete category',

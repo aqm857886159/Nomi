@@ -6,23 +6,11 @@
 //
 // 同时拦反向(zh 缺键 → 中文界面显英文)与 en 值里混进汉字(复制粘贴时把中文抄进了英文块)。
 import { zhCN, en } from '../src/i18n/resources'
+import { findNonPluralCountNouns, translationLeaves } from './check-i18n-count-plural-lib.mjs'
 
-function flatten(node: unknown, prefix: string, out: Map<string, string>): void {
-  if (typeof node === 'string') {
-    out.set(prefix, node)
-    return
-  }
-  if (node && typeof node === 'object') {
-    for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
-      flatten(value, prefix ? `${prefix}.${key}` : key, out)
-    }
-  }
-}
-
-const zhKeys = new Map<string, string>()
-const enKeys = new Map<string, string>()
-flatten(zhCN, '', zhKeys)
-flatten(en, '', enKeys)
+const zhKeys = new Map<string, string>(translationLeaves(zhCN))
+const enKeys = new Map<string, string>(translationLeaves(en))
+const countNouns = findNonPluralCountNouns(en)
 
 const missingInEn = [...zhKeys.keys()].filter((key) => !enKeys.has(key))
 const missingInZh = [...enKeys.keys()].filter((key) => !zhKeys.has(key))
@@ -33,7 +21,7 @@ const HAN = /[一-鿿]/
 const ALLOWED_HAN_IN_EN = new Set(['common.chinese'])
 const hanInEn = [...enKeys.entries()].filter(([key, value]) => HAN.test(value) && !ALLOWED_HAN_IN_EN.has(key))
 
-const problems = missingInEn.length + missingInZh.length + hanInEn.length
+const problems = missingInEn.length + missingInZh.length + hanInEn.length + countNouns.length
 if (problems === 0) {
   console.log(`i18n key-parity gate passed (${zhKeys.size} keys, zh-CN ↔ en in lockstep)`)
   process.exit(0)
@@ -48,5 +36,8 @@ for (const key of missingInZh) {
 }
 for (const [key, value] of hanInEn) {
   console.error(`- Chinese characters inside an en value: ${key} = ${JSON.stringify(value)}`)
+}
+for (const { key, value } of countNouns) {
+  console.error(`- English count noun needs _one / _other in both locales: ${key} => ${value}`)
 }
 process.exit(1)

@@ -9,7 +9,8 @@ export const zhAppShell = {
     backToLibrary: '回项目库',
     newProject: '新建项目',
     rename: '重命名',
-    settingsDot: '设置 · 上手还有 {{count}} 步没做',
+    settingsDot_one: '设置 · 上手还有 {{count}} 步没做',
+    settingsDot_other: '设置 · 上手还有 {{count}} 步没做',
   },
   update: {
     available: '新版本',
@@ -77,7 +78,8 @@ export const enAppShell: typeof zhAppShell = {
     backToLibrary: 'Back to projects',
     newProject: 'New project',
     rename: 'Rename',
-    settingsDot: 'Settings · {{count}} getting-started steps left',
+    settingsDot_one: 'Settings · 1 getting-started step left',
+    settingsDot_other: 'Settings · {{count}} getting-started steps left',
   },
   update: {
     available: 'Update',
