@@ -6,8 +6,8 @@ import { withPaidReceiptWriter, type PaidSubmissionReceipt } from "../production
 import { applyRequestTransformSync } from "../tasks/requestTransforms";
 import { METASO_IMAGE_MODELS } from "./metasoImages";
 import { applyBuiltinSeeds } from "./seedBuiltins";
+import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { fetchMetasoAvailableModels, METASO_VENDOR_SEED, metasoTailFrameUrl } from "./metasoVendor";
-import { METASO_DOUBLE_DURATION_TIP, estimateMetasoLocalCredits } from "./metasoPricingData";
 import { fetchMetasoCreditTransactions, fetchMetasoTaskUsage } from "./metasoAccounting";
 
 const apiKey = "metaso-loopback-test-key";
@@ -201,43 +201,58 @@ it("reads available models, task usage and signed ledger amounts", async () => {
   });
 });
 
-it("computes 20 local credit estimates with zero HTTP calls to the loopback server", async () => {
+it("computes 20 local credit estimates via quoteFinalRequest with zero HTTP calls to the loopback server", async () => {
   await withHttpLoopback(response => response.end("{}"), async (_origin, calls) => {
-    const cases = [
-      [{ model: "MiniMax-H3", resolution: "480p", duration: 4 }, 27.28, false],
-      [{ model: "MiniMax-H3", resolution: "480p", duration: 4, refVideoSeconds: 2 }, 40.92, false],
-      [{ model: "MiniMax-H3", resolution: "480p", duration: 30 }, 409.2, true],
-      [{ model: "MiniMax-H3", resolution: "512p", duration: 10 }, 102, false],
-      [{ model: "MiniMax-H3", resolution: "512p", duration: 30 }, 612, true],
-      [{ model: "MiniMax-H3", resolution: "768P", duration: 15, inputImageCount: 5, context_ir_enabled: false }, 153, false],
-      [{ model: "MiniMax-H3", resolution: "768P", duration: 15, inputImageCount: 6, context_ir_enabled: false }, 157.37, false],
-      [{ model: "MiniMax-H3", resolution: "768P", duration: 15, inputImageCount: 5, context_ir_enabled: true }, 161.74, false],
-      [{ model: "MiniMax-H3", resolution: "768P", duration: 16, inputImageCount: 5, context_ir_enabled: false }, 326.4, true],
-      [{ model: "MiniMax-H3", resolution: "768P", duration: 16, inputImageCount: 6, context_ir_enabled: false }, 335.14, true],
-      [{ model: "MiniMax-H3", resolution: "768P", duration: 16, inputImageCount: 6, context_ir_enabled: true }, 343.88, true],
-      [{ model: "MiniMax-H3", resolution: "1080p", duration: 10 }, 159.1, false],
-      [{ model: "MiniMax-H3", resolution: "1080p", duration: 16 }, 509.12, true],
-      [{ model: "MiniMax-H3", resolution: "1080p", duration: 30 }, 954.6, true],
-      [{ model: "MiniMax-H3", resolution: "2K", duration: 15 }, 255, false],
-      [{ model: "MiniMax-H3", resolution: "2K", duration: 16 }, null, false],
-      [{ model: "MiniMax-H3", resolution: "480p", duration: 4, fast_mode: true }, null, false],
-      [{ model: "MiniMax-H3-Image" }, 4.37, false],
-      [{ model: "MiniMax-H3-Context-IR" }, 8.74, false],
-      [{ model: "MiniMax-H3-Regeneration", outputVideoSeconds: 5, inputVideoSeconds: 4, inputImageCount: 6 }, 65.57, false],
-    ] as const;
+    const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "quote").state;
+    const refs = (n: number) => Array.from({ length: n }, (_, i) => `https://example.invalid/${i}.jpg`);
+    const v = (extras: Record<string, unknown>, kind: "text_to_video" | "image_to_video" = "text_to_video") => ({
+      kind, prompt: "", extras: { modelKey: "MiniMax-H3", ...extras },
+    });
+    const cases: ReadonlyArray<[Parameters<typeof quoteFinalRequest>[0]["request"], number | { unknownReason: string }, boolean]> = [
+      [v({ resolution: "480p", duration: 4, generate_audio: false }), 27.28, false],
+      [v({ modeId: "ref", resolution: "480p", duration: 4, archetypeInput: { reference_video_urls: ["https://example.invalid/ref.mp4"] } }, "image_to_video"), { unknownReason: "input-media" }, false],
+      [v({ resolution: "480p", duration: 30 }), 409.2, true],
+      [v({ resolution: "512p", duration: 10 }), 102, false],
+      [v({ resolution: "512p", duration: 30 }), 612, true],
+      [v({ modeId: "ref", resolution: "768P", duration: 15, archetypeInput: { reference_image_urls: refs(5) }, context_ir_enabled: false }, "image_to_video"), 153, false],
+      [v({ modeId: "ref", resolution: "768P", duration: 15, archetypeInput: { reference_image_urls: refs(6) }, context_ir_enabled: false }, "image_to_video"), 157.37, false],
+      [v({ modeId: "ref", resolution: "768P", duration: 15, archetypeInput: { reference_image_urls: refs(5) }, context_ir_enabled: true }, "image_to_video"), 161.74, false],
+      [v({ modeId: "ref", resolution: "768P", duration: 16, archetypeInput: { reference_image_urls: refs(5) }, context_ir_enabled: false }, "image_to_video"), 326.4, true],
+      [v({ modeId: "ref", resolution: "768P", duration: 16, archetypeInput: { reference_image_urls: refs(6) }, context_ir_enabled: false }, "image_to_video"), 330.77, true],
+      [v({ modeId: "ref", resolution: "768P", duration: 16, archetypeInput: { reference_image_urls: refs(6) }, context_ir_enabled: true }, "image_to_video"), 339.51, true],
+      [v({ resolution: "1080p", duration: 10 }), 159.1, false],
+      [v({ resolution: "1080p", duration: 16 }), 509.12, true],
+      [v({ resolution: "1080p", duration: 30 }), 954.6, true],
+      [v({ resolution: "2K", duration: 15 }), 255, false],
+      [v({ resolution: "2K", duration: 16 }), { unknownReason: "auto-param" }, false],
+      [v({ resolution: "480p", duration: 4, fast_mode: true }), { unknownReason: "not-listed" }, false],
+      [{ kind: "text_to_image", prompt: "", extras: { modelKey: "MiniMax-H3-Image", aspect_ratio: "16:9", resolution: "2K" } }, 4.37, false],
+      [{ kind: "image_edit", prompt: "", extras: { modelKey: "MiniMax-H3-Image", images: refs(3), aspect_ratio: "16:9", resolution: "2K" } }, 4.37, false],
+      [{ kind: "text_to_video", prompt: "", extras: { modelKey: "MiniMax-H3-Regeneration", source_task_id: "job-1" } }, { unknownReason: "not-listed" }, false],
+    ];
     expect(cases).toHaveLength(20);
-    for (const [inputArgs, expectedCredits, doubled] of cases) {
-      const quote = estimateMetasoLocalCredits(inputArgs);
-      if (expectedCredits === null) {
-        expect(quote).toBeNull();
+    for (const [request, expected, doubled] of cases) {
+      const quote = quoteFinalRequest({ vendorKey, request }, catalog);
+      if (typeof expected === "object") {
+        expect(quote).toEqual({
+          kind: "unknown",
+          reason: expected.unknownReason,
+          asOf: "2026-12-15",
+          vendorName: "秘塔 AI",
+        });
       } else {
         expect(quote).toMatchObject({
-          credits: expectedCredits,
+          kind: "estimate",
+          origin: "snapshot",
           unit: "credits",
-          snapshotDate: "2026-12-15",
-          doubleDurationApplied: doubled,
-          tip: doubled ? METASO_DOUBLE_DURATION_TIP : null,
+          asOf: "2026-12-15",
+          vendorName: "秘塔 AI",
         });
+        if (quote?.kind === "estimate") {
+          expect(quote.usd).toBeUndefined();
+          expect(quote.credits).toBeCloseTo(expected, 2);
+          expect(quote.durationMultiplier).toEqual(doubled ? { afterSeconds: 15, multiplier: 2 } : undefined);
+        }
       }
     }
     expect(calls).toHaveLength(0);

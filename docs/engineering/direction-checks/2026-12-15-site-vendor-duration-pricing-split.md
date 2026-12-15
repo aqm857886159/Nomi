@@ -60,4 +60,4 @@
 
 - `scripts/marketing/library/models-pages.node-test.mjs`（断言 `minimax-h3` 中英页默认 APIMart 表仅含 `15 秒`/`$0.86`/`$1.37`、不含 `30 秒`/`$1.71`/`$2.74`，秘塔折叠块含 `2026-12-15` 点数及 `2K` `—`，英文页出现 `Metaso AI` 且零中文漏出）
 - `scripts/check-site-pricing.node-test.mjs`（断言 `minimax-h3` 正例通过，篡改秘塔金额、一位小数或日期判红）
-- `electron/catalog/metaso.test.ts`（锁定 `marketing/content/prices/metaso.json` 与 `electron/catalog/metasoPricingData.ts` 同源一致）
+- `electron/catalog/metaso.test.ts`（锁定 `marketing/content/prices/metaso.json` 与 `electron/catalog/priceSnapshot.json` 同源一致）

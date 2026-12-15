@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import { applyRequestTransformSync, validateRequestTransformSync } from "../tasks/requestTransforms";
 import { builtinVendorSeed } from "./builtinVendorSeeds";
 import { parseMetasoErrorEnvelope } from "./metasoAccounting";
-import { METASO_PRICING, estimateMetasoLocalCredits } from "./metasoPricingData";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { METASO_VENDOR_SEED, fetchMetasoAvailableModels, metasoGet } from "./metasoVendor";
 import { credentialProbePlan } from "./credentialProbePolicy";
+import { priceFromSnapshot, quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
+import { parsePriceSnapshot } from "./priceSnapshotShape";
+import priceSnapshotJson from "./priceSnapshot.json";
 
 const video = "metaso-minimax-h3-content";
 const context = { baseUrl: "" };
@@ -140,24 +142,89 @@ it("encodes flat image references, accepts all presets and omits PNG compression
   }
 });
 
+const seededCatalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "seed").state;
+const metasoSnapshot = parsePriceSnapshot(priceSnapshotJson).vendors.metaso!;
+
+function quoteVideo(extras: Record<string, unknown>, kind: "text_to_video" | "image_to_video" = "text_to_video") {
+  return quoteFinalRequest({ vendorKey: "metaso", request: { kind, prompt: "", extras } }, seededCatalog);
+}
+
 it.each([
   [15, 5, false, 153], [15, 6, false, 157.37], [15, 5, true, 161.74], [15, 6, true, 166.11],
-  [16, 5, false, 326.4], [16, 6, false, 335.14], [16, 5, true, 335.14], [16, 6, true, 343.88],
-] as const)("prices %is with %i images and enhancement %s", (duration, inputImageCount, contextIrEnabled, credits) => {
-  const result = estimateMetasoLocalCredits({ model: "MiniMax-H3", resolution: "768P", duration, inputImageCount, contextIrEnabled });
-  expect(result).toMatchObject({ credits, unit: "credits", snapshotDate: "2026-12-15", doubleDurationApplied: duration > 15 });
-  expect(result?.tip?.zh).toBe(duration > 15 ? "超过 15 秒整条按双倍计" : undefined);
+  [16, 5, false, 326.4], [16, 6, false, 330.77], [16, 5, true, 335.14], [16, 6, true, 339.51],
+] as const)("quotes %is with %i images and enhancement %s via single pricing owner", (duration, inputImageCount, contextIrEnabled, credits) => {
+  const result = quoteVideo({
+    modelKey: "MiniMax-H3",
+    modeId: "ref",
+    resolution: "768P",
+    duration,
+    archetypeInput: { reference_image_urls: refs(inputImageCount) },
+    context_ir_enabled: contextIrEnabled,
+  }, "image_to_video");
+  expect(result).toMatchObject({
+    kind: "estimate",
+    origin: "snapshot",
+    unit: "credits",
+    asOf: "2026-12-15",
+    vendorName: "秘塔 AI",
+  });
+  if (result?.kind === "estimate") {
+    expect(result.usd).toBeUndefined();
+    expect(result.credits).toBeCloseTo(credits, 2);
+    expect(result.durationMultiplier).toEqual(duration > 15 ? { afterSeconds: 15, multiplier: 2 } : undefined);
+  }
 });
 
-it("keeps unknown rates unknown and parses the error envelope", () => {
-  const videoInput = { model: "MiniMax-H3", resolution: "480p", duration: 4 };
-  expect(estimateMetasoLocalCredits({ ...videoInput, generate_audio: false })?.credits).toBe(27.28);
-  expect(estimateMetasoLocalCredits({ ...videoInput, refVideoSeconds: 2 })?.credits).toBe(40.92);
-  expect(estimateMetasoLocalCredits({ ...videoInput, fast_mode: true })).toBeNull();
-  for (const model of ["happywan", "seedance-2.5", "MiniMax-H3-Regeneration"]) expect(estimateMetasoLocalCredits({ model })).toBeNull();
-  expect(estimateMetasoLocalCredits({ model: "MiniMax-H3-Regeneration", outputVideoSeconds: 5, inputVideoSeconds: 4, inputImageCount: 6 })?.credits).toBe(65.57);
-  expect(estimateMetasoLocalCredits({ model: "MiniMax-H3-Context-IR" })?.credits).toBe(8.74);
-  expect(estimateMetasoLocalCredits({ model: "MiniMax-H3-Image" })?.credits).toBe(4.37);
+it("quotes all Metaso rates, unknown reasons, strict empty-prompt counterexamples, and parses the error envelope", () => {
+  const q480 = quoteVideo({ modelKey: "MiniMax-H3", resolution: "480p", duration: 4, generate_audio: false });
+  expect(q480).toMatchObject({ kind: "estimate", unit: "credits", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+  if (q480?.kind === "estimate") {
+    expect(q480.usd).toBeUndefined();
+    expect(q480.credits).toBeCloseTo(27.28, 2);
+  }
+
+  const q2k15 = quoteVideo({ modelKey: "MiniMax-H3", resolution: "2K", duration: 15 });
+  expect(q2k15).toMatchObject({ kind: "estimate", unit: "credits", credits: 255, asOf: "2026-12-15", vendorName: "秘塔 AI" });
+
+  expect(quoteVideo({ modelKey: "MiniMax-H3", resolution: "2K", duration: 16 }))
+    .toMatchObject({ kind: "unknown", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+  expect(priceFromSnapshot({
+    vendorKey: "metaso", modelId: "MiniMax-H3", kind: "video", resolution: "2K", durationSec: 16, count: 1, referenceCount: 0,
+  }, metasoSnapshot, "秘塔 AI")).toEqual({
+    kind: "unknown", reason: "not-listed", asOf: "2026-12-15", vendorName: "秘塔 AI",
+  });
+
+  expect(quoteVideo({ modelKey: "MiniMax-H3", resolution: "480p", duration: 4, fast_mode: true }))
+    .toEqual({ kind: "unknown", reason: "not-listed", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+  expect(quoteVideo({ modelKey: "MiniMax-H3", modeId: "ref", resolution: "480p", duration: 4, archetypeInput: { reference_video_urls: ["https://example.invalid/ref.mp4"] } }, "image_to_video"))
+    .toEqual({ kind: "unknown", reason: "input-media", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+  expect(quoteVideo({ modelKey: "MiniMax-H3-Regeneration", source_task_id: "job-1" }))
+    .toEqual({ kind: "unknown", reason: "not-listed", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+
+  for (const imageRequest of [
+    { kind: "text_to_image" as const, prompt: "", extras: { modelKey: "MiniMax-H3-Image", aspect_ratio: "16:9", resolution: "2K" } },
+    { kind: "image_edit" as const, prompt: "", extras: { modelKey: "MiniMax-H3-Image", images: refs(2), aspect_ratio: "16:9", resolution: "2K" } },
+  ]) {
+    const imgQuote = quoteFinalRequest({ vendorKey: "metaso", request: imageRequest }, seededCatalog);
+    expect(imgQuote).toMatchObject({ kind: "estimate", unit: "credits", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+    if (imgQuote?.kind === "estimate") {
+      expect(imgQuote.usd).toBeUndefined();
+      expect(imgQuote.credits).toBeCloseTo(4.37, 2);
+    }
+  }
+
+  for (const modelId of ["happywan", "seedance-2.5", "MiniMax-H3-Regeneration"]) {
+    expect(priceFromSnapshot({ vendorKey: "metaso", modelId, kind: "video", resolution: "768P", durationSec: 5, count: 1, referenceCount: 0 }, metasoSnapshot, "秘塔 AI"))
+      .toEqual({ kind: "unknown", reason: "not-listed", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+  }
+
+  // 反例：即使带 preview 的 context.request.prompt === ""，validateRequestTransformSync 也必须严格拒绝空 prompt
+  const previewContext = { baseUrl: "", request: { kind: "text_to_video" as const, prompt: "", extras: { ...sample } } };
+  expect(() => validateRequestTransformSync(video, { ...sample, prompt: "" }, previewContext)).toThrow();
+  expect(() => validateRequestTransformSync(image, { prompt: "" }, previewContext)).toThrow();
+  expect(() => applyRequestTransformSync(video, { ...sample, content: [] }, previewContext)).toThrow();
+  expect(() => applyRequestTransformSync(video, { ...sample, prompt: "" }, context)).toThrow();
+
   const error = { error: { type: "rate_limit_error", code: "limit", http_code: "429", message: "later" }, request_id: "trace" };
   expect(parseMetasoErrorEnvelope(error)).toEqual(error);
   const withoutCode = { request_id: "trace", error: { type: "server_error", message: "later", http_code: "503" } };
@@ -220,18 +287,21 @@ it("gates credentialed metasoGet requests through outbound origin guard and reje
   expect(called).toBe(1);
 });
 
-it("keeps marketing/content/prices/metaso.json synchronized with METASO_PRICING", () => {
+it("keeps marketing/content/prices/metaso.json synchronized with priceSnapshot.json", () => {
   const site = JSON.parse(readFileSync(new URL("../../marketing/content/prices/metaso.json", import.meta.url), "utf8"));
-  expect(site.checkedAt).toBe(METASO_PRICING.snapshotDate);
-  expect(site.unit).toBe(METASO_PRICING.unit);
-  expect(site.longThresholdSeconds).toBe(METASO_PRICING.longThreshold);
+  expect(site.checkedAt).toBe(metasoSnapshot.asOf);
+  expect(site.unit).toBe(metasoSnapshot.unit);
+  const h3 = metasoSnapshot.models["MiniMax-H3"];
+  expect(h3.billing).toBe("per-unit");
+  if (h3.billing !== "per-unit") throw new Error("Expected per-unit billing for MiniMax-H3");
+  expect(site.longThresholdSeconds).toBe(h3.durationMultiplier?.afterSeconds);
+  expect(site.longMultiplier).toBe(h3.durationMultiplier?.multiplier);
   const rows = site.models["minimax-h3"].rows as Array<{ id: string; resolution?: string; unit: string; credits: number; maxSeconds?: number }>;
-  for (const [res, hundredths] of Object.entries(METASO_PRICING.generation)) {
-    const row = rows.find(item => item.unit === "second" && item.resolution === res);
-    expect(row?.credits).toBe(hundredths / 100);
-    expect(row?.maxSeconds).toBe(res === "2K" ? 15 : 30);
+  for (const [tier, rate] of Object.entries(h3.unitRates)) {
+    const row = rows.find(item => item.unit === "second" && item.resolution?.toLowerCase() === tier);
+    expect(row?.credits).toBe(rate);
+    expect(row?.maxSeconds).toBe(h3.maxDurationByTier?.[tier]);
   }
-  expect(rows.find(item => item.id === "minimax-h3-metaso-ref-image")?.credits).toBe(METASO_PRICING.image / 100);
-  expect(rows.find(item => item.id === "minimax-h3-metaso-context-ir")?.credits).toBe(METASO_PRICING.contextIr / 100);
-  expect(rows.find(item => item.id === "minimax-h3-metaso-regeneration")?.credits).toBe(METASO_PRICING.regeneration / 100);
+  expect(rows.find(item => item.id === "minimax-h3-metaso-ref-image")?.credits).toBe(h3.inputImagePricing?.ratePerExtra);
+  expect(rows.find(item => item.id === "minimax-h3-metaso-context-ir")?.credits).toBe(h3.flagSurcharges?.context_ir_enabled);
 });

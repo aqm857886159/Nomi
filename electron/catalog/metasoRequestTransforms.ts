@@ -143,16 +143,27 @@ function imageBody(body: JsonRecord, request: JsonRecord, extras: JsonRecord = {
 }
 
 function register(name: string, build: (body: JsonRecord, request: JsonRecord, extras: JsonRecord) => JsonRecord) {
-  const transform = (body: unknown, context: RequestTransformContext) => {
+  const transform = (body: unknown, context: RequestTransformContext, allowEmptyPromptForPreview: boolean) => {
     if (!isJsonRecord(body)) throw new Error(desktopT("h3.json"));
     const request = isJsonRecord(context.request) ? context.request : {};
     const extras = isJsonRecord(request.extras) ? request.extras : {};
     if (body.callback_url !== undefined || extras.callback_url !== undefined) throw new Error(desktopT("h3.callback"));
     checkMetadata(body);
     checkMetadata(extras);
-    return build(body, request, extras);
+    // 价格预览 IPC 会清空 request.prompt（不让正文过 IPC）；仅在此剥离态且无显式 content/非法值时用占位词测出真实请求体结构
+    const effectiveBody = allowEmptyPromptForPreview
+      && request.prompt === ""
+      && body.content === undefined
+      && (body.prompt === "" || body.prompt === undefined)
+      ? { ...body, prompt: "…" }
+      : body;
+    return build(effectiveBody, request, extras);
   };
-  registerRequestTransform(name, transform, (body, context) => { transform(body, context); });
+  registerRequestTransform(
+    name,
+    (body, context) => transform(body, context, true),
+    (body, context) => { transform(body, context, false); },
+  );
 }
 
 register("metaso-minimax-h3-content", body => generation(body, false));

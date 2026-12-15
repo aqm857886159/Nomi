@@ -15,12 +15,12 @@
     "electron/catalog/directKeyCredential.ts",
     "electron/catalog/metasoAccounting.ts",
     "electron/catalog/metasoImages.ts",
-    "electron/catalog/metasoPricingData.ts",
     "electron/catalog/metasoRequestTransforms.ts",
     "electron/catalog/metasoVendor.ts",
     "electron/catalog/metasoVideos.ts",
     "electron/catalog/minimaxContentCodec.ts",
     "electron/catalog/minimaxOfficial.ts",
+    "electron/catalog/priceSnapshot.json",
     "electron/catalog/seedBuiltins.ts",
     "electron/catalog/seedModelIdentity.ts",
     "electron/catalog/taskParamsReferences.ts"
@@ -58,7 +58,6 @@
     {"kind": "read", "path": "electron/catalog/directKeyCredential.ts", "symbol": "checkVendorAccountBalance"},
     {"kind": "read", "path": "electron/catalog/metasoAccounting.ts", "symbol": "metasoGet"},
     {"kind": "read", "path": "electron/catalog/metasoImages.ts", "symbol": "metasoMappings"},
-    {"kind": "read", "path": "electron/catalog/metasoPricingData.ts", "symbol": "METASO_PRICING"},
     {"kind": "read", "path": "electron/catalog/metasoRequestTransforms.ts", "symbol": "mediaContent"},
     {"kind": "read", "path": "electron/catalog/metasoRequestTransforms.ts", "symbol": "minimaxContent"},
     {"kind": "read", "path": "electron/catalog/metasoVendor.ts", "symbol": "METASO_VENDOR_SEED"},
@@ -78,7 +77,7 @@
   ],
   "door_reduction": {
     "before": 8,
-    "after": 22,
+    "after": 21,
     "why_not": "按变更文件中实际引用的符号与主线比对。新增入口包含新供应商的模型、计价和查询声明。保存探测与余额共用在途请求，两个视频接口共用角色编码，播种和发布共用合同字段。"
   },
   "generality_proof": "新建和升级共用映射对账，保存、设置和发送共用按源与凭据隔离的余额读取，新增供应商无需在执行层判名。",
