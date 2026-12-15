@@ -238,6 +238,14 @@ function gh(args) {
   return ['list', 'view'].includes(args[1]) ? execGhReadSync(args) : execGhWriteSync(args)
 }
 
+/**
+ * 问题单只有一个写入方：main 上的定时夜跑。分支上手动触发的试跑（workflow_dispatch 或别的分支）
+ * 只写本次 run 的汇总，不碰问题单——否则试跑里的红项会冒充 main 的新增红项（#1121 的 12-15 那条）。
+ */
+export function mayWriteIssue(env = process.env) {
+  return Boolean(env.GH_REPO) && env.GITHUB_EVENT_NAME === 'schedule' && env.GITHUB_REF === 'refs/heads/main'
+}
+
 export function updateIssue({ result, repo, run = gh }) {
   const existing = JSON.parse(run(['issue', 'list', '--repo', repo, '--state', 'open', '--search', `${ISSUE_TITLE} in:title`, '--json', 'number,title']))
   if (existing.length > 1) throw new Error('Multiple nightly issues; refusing to overwrite an ambiguous ledger')
@@ -308,6 +316,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const result = summarizeRows(readRows(root), makeLogReader(root), readEvidence(root))
     fs.writeFileSync(output, result.markdown)
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, result.markdown)
-    if (process.env.GH_REPO) updateIssue({ result, repo: process.env.GH_REPO })
+    if (mayWriteIssue()) updateIssue({ result, repo: process.env.GH_REPO })
   }
 }

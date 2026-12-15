@@ -9,7 +9,7 @@ import { load } from 'js-yaml'
 import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
 import * as summary from './nightly-walk-summary.mjs'
 
-const { classifyRow, summarizeRows, updateIssue, makeLogReader, readRows, wakeVerdict } = summary
+const { classifyRow, summarizeRows, updateIssue, mayWriteIssue, makeLogReader, readRows, wakeVerdict } = summary
 const row = (walk, status = 1, log = `${walk}.log`) => ({ walk, status, seconds: 3, log })
 const receipt = (run = '2', sha = 'b'.repeat(40)) => ({ run, sha, attempt: '1', time: '2026-11-09T03:17:00Z', url: `https://github.com/o/r/actions/runs/${run}` })
 const ids = ['0', '1', '2', '3', 'packaged-mac']
@@ -357,4 +357,12 @@ test('perf smoke: an unfinished perf job (no verdict) is an infrastructure probl
   assert.equal(summarizeRows(rows, () => null, options).integrity.complete, true)
   const broken = summarizeRows(rows, () => null, { ...options, needs: { ...options.needs, 'perf-smoke': { result: 'cancelled' } } })
   assert.equal(broken.integrity.complete, false)
+})
+test('issue writes: only the scheduled run on main may touch the nightly issue; branch and manual runs only write their own summary', () => {
+  const base = { GH_REPO: 'o/r' }
+  assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/main' }), true)
+  assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/ci/nightly-perf-smoke' }), false)
+  assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main' }), false)
+  assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/other' }), false)
+  assert.equal(mayWriteIssue({ GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/main' }), false)
 })

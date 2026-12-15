@@ -131,6 +131,8 @@ Windows 上 `pnpm run perf:scenarios` 外面那层 `python3 scripts/with-gates-l
 
 ## 夜跑（冒烟只看有没有数）
 
+
+**谁能写问题单**：只有 main 上的定时夜跑（事件 `schedule` 且分支 `refs/heads/main`）才改夜跑问题单、写「新增红项」；分支上或手动触发的试跑只写本次 run 的汇总，判据在 `nightly-walk-summary.mjs` 的 `mayWriteIssue`。
 夜跑走查（`.github/workflows/nightly-walkthroughs.yml`）里有一个 `perf-smoke` job：build 之后对登记表里的每条场景各冒烟一次（`perf:scenarios -- --smoke --id <id>`），**只看有没有数，不判预算、不要安静机器**。没数的场景进同一张夜跑问题单（名字、首次变红的提交、上次绿的提交，和走查同格式，性能场景单列一段），冒烟步骤遇到 no-data 退出码非 0；结果文件作为工件上传。
 
 - **需真素材的场景**：场景自己在登记表里写 `needsRealMedia`（一句话理由，字段算政策）声明它要本机登记过的真素材（`NOMI_REAL_MEDIA_DIR`，不进仓库）。夜跑机器没有，汇总里单列一类「需真素材，夜里不量」，写清几条、哪几条，不算没数、不算红；设了素材目录的机器照常量。这不是跳过开关：结构测试要求带这个字段的场景脚本真的依赖真素材。
