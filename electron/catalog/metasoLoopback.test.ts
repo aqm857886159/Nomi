@@ -1,7 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import type { ServerResponse } from "node:http";
 import { expect, it, vi } from "vitest";
 import { createCatalogGenerationProvider } from "../capabilityCore/apimartGenerationProvider";
 import { input, withHttpLoopback } from "../capabilityCore/generationProvider.testFixtures";
+import { productionGenerationProviderIdempotencyKey } from "../productionRun/productionGenerationAuthorization";
 import { withPaidReceiptWriter, type PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
 import { applyRequestTransformSync } from "../tasks/requestTransforms";
 import { METASO_IMAGE_MODELS } from "./metasoImages";
@@ -24,6 +26,28 @@ const videoUrl = "https://example.invalid/v/content?expires=123&signature=a%2Bb"
 const sourceImage = "https://example.invalid/source.jpg";
 const imageUrl = "https://example.invalid/still.jpg";
 
+/** 产品真实键：与画布提交 / 生产 Run 同一个生成函数（含 jobId 里再带一遍 runId 的长形状），不是 36 字符的 UUID。 */
+function productionKey(shotId?: string) {
+  const runId = `run-${randomUUID()}`;
+  const contractHash = createHash("sha256").update(randomUUID()).digest("hex");
+  return productionGenerationProviderIdempotencyKey(runId, contractHash, 1, shotId);
+}
+/** 独立于产品实现的线上期望值：内部键的 sha256 十六进制（定长 64）。 */
+const wireOf = (key: string) => createHash("sha256").update(key).digest("hex");
+/** 秘塔文档：Idempotency-Key 不得超过 128 个字符，超长回 400 信封（2026-12-16 真跑取证原话）。 */
+function metasoDocValidated(respond: (response: ServerResponse, attempt: number) => void) {
+  return (response: ServerResponse, attempt: number) => {
+    const key = response.req.headers["idempotency-key"];
+    if (typeof key === "string" && key.length > 128) {
+      response.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({
+        type: "error", error: { type: "bad_request_error", message: "Idempotency-Key 不能超过 128 个字符 (2013)", http_code: "400" }, request_id: "loopback",
+      }));
+      return;
+    }
+    respond(response, attempt);
+  };
+}
+
 function localFetch(origin: string, expectedOrigin = METASO_VENDOR_SEED.baseUrl): typeof fetch {
   return (target, init) => {
     const url = new URL(String(target));
@@ -39,7 +63,7 @@ function createProvider(origin: string, fetchImpl = localFetch(origin)) {
 function request(modelId = model, mode = "text_to_video", modeId = "t2v", parameters: Record<string, unknown> = {
   resolution: "480p", duration: 4, aspect_ratio: "16:9",
 }) {
-  return input({ providerId: vendorKey, modelId, mode, modeId, parameters, prompt: modelId === model ? prompt : "茶园", idempotencyKey: randomUUID() });
+  return input({ providerId: vendorKey, modelId, mode, modeId, parameters, prompt: modelId === model ? prompt : "茶园", idempotencyKey: productionKey() });
 }
 
 const examples = [
@@ -76,9 +100,9 @@ it.each(examples)("delivers $title through the seeded provider", async ({ make, 
   const task = { id: "job", status: "succeeded", ...(image
     ? { content: { url: imageUrl, file_id: "file-1" }, enhanced_prompt: "enhanced", seed: 0 }
     : refine ? { content: { prompt: "refined" } } : { content: { url: videoUrl }, result_prompt: "final" }) };
-  await withHttpLoopback((response, attempt) => {
+  await withHttpLoopback(metasoDocValidated((response, attempt) => {
     response.end(JSON.stringify(attempt === 1 ? { task_id: "job" } : attempt === 2 ? { task } : { status: "cancelled" }));
-  }, async (origin, calls) => {
+  }), async (origin, calls) => {
     const provider = createProvider(origin);
     const req = make();
     expect(provider.capabilitiesForTarget!(req)).toMatchObject({ submitIdempotency: true, cancel: !image, query: true });
@@ -101,7 +125,7 @@ it.each(examples)("delivers $title through the seeded provider", async ({ make, 
     } else expect(await provider.cancel!("job")).toMatchObject({ disposition: "confirmed" });
     expect(calls).toHaveLength(image ? 2 : 3);
     for (const call of calls) expect(call.headers.authorization).toBe(`Bearer ${apiKey}`);
-    expect(calls[0]).toMatchObject({ method: "POST", url: root + path, headers: { "idempotency-key": req.idempotencyKey } });
+    expect(calls[0]).toMatchObject({ method: "POST", url: root + path, headers: { "idempotency-key": wireOf(req.idempotencyKey) } });
     expect(JSON.parse(calls[0].body)).toStrictEqual(expected);
     expect(calls[1].method).toBe("GET");
     expect(calls[1].url?.split("?")[0]).toBe(root + "query/" + (image ? "image_generation" : "video_generation") + "/job");
@@ -158,11 +182,29 @@ it("replays the same paid identity and sealed body when the first response times
       expect(calls).toHaveLength(2);
       expect(calls[0]).toEqual(calls[1]);
       expect(orders.size).toBe(1);
-      expect(receipts).toMatchObject([{ taskId: orders.get(req.idempotencyKey), idempotencyKey: req.idempotencyKey }]);
+      expect(receipts).toMatchObject([{ taskId: orders.get(wireOf(req.idempotencyKey)), idempotencyKey: req.idempotencyKey }]);
     });
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it.each([undefined, "shot-1", `shot-${randomUUID()}-${randomUUID()}`])("sends a fixed-length key derived from the production identity (shot %s)", async (shotId) => {
+  const internal = productionKey(shotId);
+  expect(internal.length).toBeGreaterThan(128);
+  await withHttpLoopback(metasoDocValidated((response, attempt) => response.end(JSON.stringify({ task_id: `job-${attempt}` }))), async (origin, calls) => {
+    const provider = createProvider(origin);
+    const req = { ...request(), idempotencyKey: internal };
+    const body = provider.buildRequest(req);
+    await expect(provider.submit(body, internal)).resolves.toMatchObject({ providerTaskId: "job-1" });
+    await provider.submit(body, internal);
+    await provider.submit(body, productionKey(shotId));
+    const [first, again, other] = calls.map(call => call.headers["idempotency-key"]);
+    expect(first).toBe(wireOf(internal));
+    expect(String(first)).toHaveLength(64);
+    expect(again).toBe(first);
+    expect(other).not.toBe(first);
+  });
 });
 
 it("stops on 409 without generating a new key", async () => {
@@ -172,7 +214,7 @@ it("stops on 409 without generating a new key", async () => {
     await expect(provider.submit(provider.buildRequest(req), req.idempotencyKey)).rejects.toMatchObject({
       cause: { structured: { httpStatus: 409, retryable: false } },
     });
-    expect(calls.map(call => call.headers["idempotency-key"])).toEqual([req.idempotencyKey]);
+    expect(calls.map(call => call.headers["idempotency-key"])).toEqual([wireOf(req.idempotencyKey)]);
   });
 });
 

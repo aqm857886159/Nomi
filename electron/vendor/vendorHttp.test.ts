@@ -1,6 +1,7 @@
 import { withHttpLoopback } from "../capabilityCore/generationProvider.testFixtures";
 import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VendorRequestError, categorizeVendorFailure, requestBinary, requestJson, requestMediaFile, requestMultipart } from "./vendorHttp";
 import { PROVIDER_MEDIA_IDLE_TIMEOUT_MS, providerMediaFileRetrievalTotalMs } from "../shared/assets/providerMediaRetrievalBudget";
@@ -16,6 +17,9 @@ afterEach(() => {
 });
 
 const stubFetch = (impl: () => Promise<Response> | Response) => vi.stubGlobal("fetch", vi.fn(async () => impl()));
+
+/** 线上头值的独立期望：内部键 sha256 十六进制，定长 64。 */
+const wire = (key: string) => createHash("sha256").update(key).digest("hex");
 
 describe("categorizeVendorFailure", () => {
   it("查表不是猜:401→auth/402→balance/429→quota可重试/422→input/503→server可重试", () => {
@@ -55,7 +59,7 @@ describe("requestJson 结构化错误(S4-0,修压扁根因)", () => {
       { retryOnNotWritten: true, idempotencyKey: "same-key" },
     )).resolves.toEqual({ ok: true });
     expect(calls).toHaveLength(2);
-    expect(calls.every(({ headers }) => new Headers(headers).get("Idempotency-Key") === "same-key")).toBe(true);
+    expect(calls.every(({ headers }) => new Headers(headers).get("Idempotency-Key") === wire("same-key"))).toBe(true);
   });
 
   it("付费出口：写出后断开即使允许重发也只保留结果未知的一笔", async () => {
@@ -538,7 +542,7 @@ describe("bound create retries", () => {
     }, async (url, calls) => {
       await expect(requestJson(local, "", "POST", url, {}, {}, { prompt: "细雨" }, undefined, bound)).resolves.toEqual({ ok: true });
       expect(calls).toHaveLength(2);
-      expect(calls[0]).toMatchObject({ headers: { "idempotency-key": "one-key" }, body: '{"prompt":"细雨"}' });
+      expect(calls[0]).toMatchObject({ headers: { "idempotency-key": wire("one-key") }, body: '{"prompt":"细雨"}' });
       expect(calls[1]).toEqual(calls[0]);
     });
   });
@@ -548,7 +552,20 @@ describe("bound create retries", () => {
       await requestJson(local, "", "POST", url, { "x-identity": "stale" }, {}, {}, undefined, {
         ...bound, idempotencyHeader: "X-Identity", idempotencyKey: bindIdempotencyKey("  paid  "),
       });
-      expect(calls).toMatchObject([{ headers: { "x-identity": "paid" } }]);
+      expect(calls).toMatchObject([{ headers: { "x-identity": wire("paid") } }]);
+    });
+  });
+
+  it("sends a fixed-length wire key even when the internal identity is far over 128 characters", async () => {
+    const long = `generation:run-${"a".repeat(36)}:generation-run-${"a".repeat(36)}-${"b".repeat(16)}:${"c".repeat(64)}:attempt-1`;
+    expect(long.length).toBeGreaterThan(128);
+    await withHttpLoopback(response => response.end("{}"), async (url, calls) => {
+      for (let i = 0; i < 2; i++) {
+        await requestJson(local, "", "POST", url, {}, {}, {}, undefined, { ...bound, idempotencyKey: bindIdempotencyKey(long) });
+      }
+      const sent = calls.map(call => call.headers["idempotency-key"]);
+      expect(sent).toEqual([wire(long), wire(long)]);
+      expect(String(sent[0])).toHaveLength(64);
     });
   });
 
@@ -557,7 +574,7 @@ describe("bound create retries", () => {
       await expect(requestJson(local, "", "POST", url, {}, {}, {}, undefined, bound)).rejects.toMatchObject({
         name: "VendorRequestError", structured: { httpStatus: 409, retryable: false },
       });
-      expect(calls).toMatchObject([{ headers: { "idempotency-key": "one-key" } }]);
+      expect(calls).toMatchObject([{ headers: { "idempotency-key": wire("one-key") } }]);
     });
   });
 
