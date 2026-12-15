@@ -1,0 +1,1584 @@
+{
+  "audit": {
+    "window": [
+      "2026-11-15",
+      "2026-12-15"
+    ],
+    "baseline": "aa6c4508958b0495a907ac67683198fe0bc262bf",
+    "total": 150,
+    "multi_door": 139,
+    "strict": 29,
+    "broad": 53,
+    "method": "按日期和不同门文件筛选，严筛重复与手抄，宽筛增加分叉与漂移。核对第一父差异，保留可从源码触发的同一事实多处判断。首个修复取引入合同的提交，宿主目录案取包含代码与补登的合并。旧案取显式复发链与本案，测试取归属层前两项，缺省取回归测试。相同版本、触发文件、类别与路径只计一次。",
+    "overlaps": [
+      "2026-11-27-agent-param-keys",
+      "2026-12-06-agent-model-option-schema-sync",
+      "2026-11-17-generation-scope-one-home",
+      "2026-11-17-shot-job-selection",
+      "2026-11-24-fc-declared-provider-and-wan-handles",
+      "2026-11-24-motion-cross-review",
+      "2026-11-26-apimart-price-keys",
+      "2026-11-28-agent-same-kernel-poka-yoke",
+      "2026-11-28-three-generation-surfaces-parity",
+      "2026-11-29-settings-frame-height-jump",
+      "2026-12-05-volcengine-speech-multifield-s2",
+      "2026-12-06-comfy-indexed-reference-reachability",
+      "2026-12-06-node-model-identity-parity",
+      "2026-12-12-timeline-text-plan-placement",
+      "2026-12-13-arch-w0a-remote-tristate",
+      "2026-12-13-arch-w0b-model-facts",
+      "2026-12-13-generation-prompt-follows-user-language",
+      "2026-12-13-mcp-real-case-opt",
+      "2026-12-13-skill-visibility-and-library-search",
+      "2026-12-14-tidy-canvas-group-frames"
+    ],
+    "additions": [
+      "2026-11-16-external-agent-gate-reach-confirm",
+      "2026-11-17-hosting-setting-only",
+      "2026-11-17-param-value-type",
+      "2026-11-17-unverified-usable",
+      "2026-11-22-draft-receipt-truth",
+      "2026-11-22-reference-key-capacity-owner",
+      "2026-11-24-t8-raw-rename-to-jsonfile",
+      "2026-11-28-agent-trajectory-error-codes",
+      "2026-11-28-sample-mode-receipt",
+      "2026-12-01-readable-generation-failure",
+      "2026-12-05-model-kind-mismatch-reachable",
+      "2026-12-06-apimart-video-profile-facts",
+      "2026-12-06-error-taxonomy-one-owner",
+      "2026-12-07-node-composer-saved-model",
+      "2026-12-08-pr0-restart-retrieval-display-from-run",
+      "2026-12-12-storyboard-override-display",
+      "2026-12-14-single-member-group-port"
+    ],
+    "exclusions": {
+      "2026-11-17-agent-chip-remove": "引用删除失联",
+      "2026-11-22-qa-verdict-honesty": "质检缺少证据",
+      "2026-11-22-video-depth-no-steal-selection": "后台选择时序",
+      "2026-11-23-canvas-connection-release": "重复提交手势",
+      "2026-11-24-t6a-model-settings-contracts": "界面文案",
+      "2026-11-24-ux-simple-ux6": "动作范围提示",
+      "2026-11-28-canvas-duplicate-surface-guard": "重复视觉标识",
+      "2026-11-28-layer-split-recovery": "图层分离与恢复",
+      "2026-11-28-t6a-model-settings-board": "样张文案",
+      "2026-11-28 · 8bad27671": "队列持久化",
+      "2026-11-28-ux-a6-preview-inspector-polish": "检查器文案",
+      "2026-11-29-mcp-capability-input-invalid-details": "丢失错误字段",
+      "2026-12-01-canvas-native-clipboard-owner": "剪贴板身份",
+      "2026-12-05-balance-e2e-fixture-origin": "测试来源",
+      "2026-12-05-creation-empty-starter-pointer-pass-through": "浮层命中",
+      "2026-12-05-nomi-entry-native-button-props": "原生属性透传",
+      "2026-12-05-sample-mode-duplicate-settled-delivery": "重复投递",
+      "2026-12-05-w2-9a-timeline-hit-presets": "控件遮挡",
+      "2026-12-05-w2-9b-paste-exact-solver": "粘贴位置",
+      "2026-12-06-homepage-resource-loading": "站外资源加载",
+      "2026-12-06-public-permission-copy": "官网文案",
+      "2026-12-06-related-mjs-named-imports": "测试选择",
+      "2026-12-07-oloop-slice3-error-surfaces": "反馈细节丢失",
+      "2026-12-11-canvas-scope-guard-dispatch-snapshot": "磁盘时序",
+      "2026-12-11-oloop-t2-failure-consistency": "结算顺序",
+      "2026-12-13-agent-ipc-models-and-error-masking": "载荷与诊断",
+      "2026-12-13-mcp-launcher-relaunch-race": "启动竞争",
+      "2026-12-13-meta-rules-wave-a": "门岗基线",
+      "2026-12-13-preview-igpu-stutter": "播放时钟漂移",
+      "2026-12-13-site-build-no-git-tags": "官网部署",
+      "2026-12-13-w1-creator-friction-e-a-d-wincopy": "反馈与文案",
+      "2026-12-14-nightly-agent-walks-n1": "走查契约",
+      "2026-12-14-preview-playback-tick-smoothness": "播放刷新频率"
+    }
+  },
+  "cases": [
+    {
+      "slug": "2026-11-27-agent-param-keys",
+      "fix_sha": "94c3461d2d6e33e106a9feaa54bcd94c9994512b",
+      "pre_fix_sha": "4a8786e95a17f4d9cb191cd8196d964be1ac63a9",
+      "trigger_file": "electron/shared/agentCapabilities/availableModelsSchema.ts",
+      "expected_siblings": [
+        "electron/agentLane/laneDesktopInput.ts",
+        "electron/shared/agentCapabilities/verbs/readVerbs.ts"
+      ],
+      "expected_history": [
+        "2026-11-27-agent-param-keys"
+      ],
+      "expected_tests": [
+        "electron/shared/agentCapabilities/agentModelEntryBoundary.class.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/agentLane/laneDesktopInput.ts",
+          "electron/shared/agentCapabilities/verbs/readVerbs.ts"
+        ],
+        "history": [],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/agentLane/laneDesktopInput.ts",
+          "electron/shared/agentCapabilities/verbs/readVerbs.ts"
+        ],
+        "history": [
+          "2026-11-27-agent-param-keys"
+        ],
+        "tests": [
+          "electron/shared/agentCapabilities/agentModelEntryBoundary.class.test.ts"
+        ]
+      },
+      "evidence": "参数准入与模型详情复用手抄的外层键表"
+    },
+    {
+      "slug": "2026-12-06-agent-model-option-schema-sync",
+      "fix_sha": "2c0ec32ea9ac95d4cba976aeaa6d482afef21d17",
+      "pre_fix_sha": "b62d601a3d5ad48228d2c1b5c4bfa3d45cb2ef4a",
+      "trigger_file": "electron/shared/agentCapabilities/availableModelsSchema.ts",
+      "expected_siblings": [
+        "electron/agentLane/laneDesktopInput.ts",
+        "electron/shared/agentCapabilities/verbs/readVerbs.ts"
+      ],
+      "expected_history": [
+        "2026-11-27-agent-param-keys",
+        "2026-12-06-agent-model-option-schema-sync"
+      ],
+      "expected_tests": [
+        "electron/shared/agentCapabilities/agentModelEntryBoundary.class.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/agentLane/laneDesktopInput.ts",
+          "electron/shared/agentCapabilities/verbs/readVerbs.ts"
+        ],
+        "history": [
+          "2026-11-27-agent-param-keys"
+        ],
+        "tests": [
+          "electron/shared/agentCapabilities/agentModelEntryBoundary.class.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/agentLane/laneDesktopInput.ts",
+          "electron/shared/agentCapabilities/verbs/readVerbs.ts"
+        ],
+        "history": [
+          "2026-11-27-agent-param-keys",
+          "2026-12-06-agent-model-option-schema-sync"
+        ],
+        "tests": [
+          "electron/shared/agentCapabilities/agentModelEntryBoundary.class.test.ts"
+        ]
+      },
+      "evidence": "外层已绑定类型，嵌套选项仍另列键"
+    },
+    {
+      "slug": "2026-11-16-external-agent-gate-reach-confirm",
+      "fix_sha": "13db794b1924a628e98b4939cdb29ded87447ea9",
+      "pre_fix_sha": "cfa6333c10f0ebc104b270620be46c4bf67beec2",
+      "trigger_file": "electron/capabilityCore/appIntegration.ts",
+      "expected_siblings": [
+        "electron/capabilityCore/mcpStdioServer.ts"
+      ],
+      "expected_history": [
+        "2026-11-16-external-agent-gate-reach-confirm"
+      ],
+      "expected_tests": [
+        "electron/capabilityCore/liveGenerationRuntime.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/capabilityCore/mcpStdioServer.ts"
+        ],
+        "history": [],
+        "tests": [
+          "electron/capabilityCore/liveGenerationRuntime.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/capabilityCore/mcpStdioServer.ts"
+        ],
+        "history": [
+          "2026-11-16-external-agent-gate-reach-confirm"
+        ],
+        "tests": [
+          "electron/capabilityCore/liveGenerationRuntime.test.ts"
+        ]
+      },
+      "evidence": "两个宿主各留启动时的目录"
+    },
+    {
+      "slug": "2026-11-17-generation-scope-one-home",
+      "fix_sha": "5f8628c006bb03e72287d6d7d3c8e5a9ffbac3d3",
+      "pre_fix_sha": "bd819e18c6bfaba3967098b7390e74f89a125038",
+      "trigger_file": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "expected_siblings": [
+        "src/workbench/generationCanvas/components/groupGenerate.ts",
+        "src/workbench/generationCanvas/nodes/composerRun.ts"
+      ],
+      "expected_history": [
+        "2026-11-17-generation-scope-one-home"
+      ],
+      "expected_tests": [
+        "electron/shared/agentCapabilities/generationScopePlan.test.ts",
+        "src/workbench/generationCanvas/runner/generationScopeEntries.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/generationCanvas/components/groupGenerate.ts",
+          "src/workbench/generationCanvas/nodes/composerRun.ts"
+        ],
+        "history": [],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/generationCanvas/components/groupGenerate.ts",
+          "src/workbench/generationCanvas/nodes/composerRun.ts"
+        ],
+        "history": [
+          "2026-11-17-generation-scope-one-home"
+        ],
+        "tests": [
+          "electron/shared/agentCapabilities/generationScopePlan.test.ts",
+          "src/workbench/generationCanvas/runner/generationScopeEntries.test.ts"
+        ]
+      },
+      "evidence": "单行与成组入口分别拼生成范围"
+    },
+    {
+      "slug": "2026-11-17-hosting-setting-only",
+      "fix_sha": "c83694a96bb26adeb50b0a10ae93ebcfa2c9154d",
+      "pre_fix_sha": "4832b523b95e6d5edcc31602cd873385849a4409",
+      "trigger_file": "electron/catalog/assetLocalization.ts",
+      "expected_siblings": [
+        "electron/capabilityCore/modelOnboarding/tryModel.ts",
+        "electron/capabilityCore/productionReferenceUrls.ts"
+      ],
+      "expected_history": [
+        "2026-11-17-hosting-setting-only"
+      ],
+      "expected_tests": [
+        "electron/catalog/hostingSettingOnly.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/capabilityCore/modelOnboarding/tryModel.ts",
+          "electron/capabilityCore/productionReferenceUrls.ts"
+        ],
+        "history": [],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/capabilityCore/modelOnboarding/tryModel.ts",
+          "electron/capabilityCore/productionReferenceUrls.ts"
+        ],
+        "history": [
+          "2026-11-17-hosting-setting-only"
+        ],
+        "tests": [
+          "electron/catalog/hostingSettingOnly.test.ts"
+        ]
+      },
+      "evidence": "发送调用方和设置各能决定托管"
+    },
+    {
+      "slug": "2026-11-17-param-value-type",
+      "fix_sha": "4ee3ca18056304dc0875eb4b21f5b9e457137607",
+      "pre_fix_sha": "32966e1ca2efbaea51f7b98454f396ca1892c029",
+      "trigger_file": "electron/catalog/taskParams.ts",
+      "expected_siblings": [
+        "electron/shared/videoCapabilities/recommendation.ts",
+        "electron/shared/videoCapabilities/resolveModelParams.ts"
+      ],
+      "expected_history": [
+        "2026-11-17-param-value-type"
+      ],
+      "expected_tests": [
+        "electron/shared/videoCapabilities/paramValue.test.ts",
+        "electron/parity/paramValueType.parity.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/shared/videoCapabilities/recommendation.ts",
+          "electron/shared/videoCapabilities/resolveModelParams.ts"
+        ],
+        "history": [],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/shared/videoCapabilities/recommendation.ts",
+          "electron/shared/videoCapabilities/resolveModelParams.ts"
+        ],
+        "history": [
+          "2026-11-17-param-value-type"
+        ],
+        "tests": [
+          "electron/shared/videoCapabilities/paramValue.test.ts",
+          "electron/parity/paramValueType.parity.test.ts"
+        ]
+      },
+      "evidence": "发出与推荐各自解释参数值类型"
+    },
+    {
+      "slug": "2026-11-17-shot-job-selection",
+      "fix_sha": "67a2b2d2d8d4de16469e8bbd9c931ac8b1060f8a",
+      "pre_fix_sha": "ff673d35ed5ab547619f39e568e4c9dd243da234",
+      "trigger_file": "electron/shared/productionShotJobs.ts",
+      "expected_siblings": [
+        "electron/productionRun/productionQaVerdict.ts",
+        "electron/shared/productionShotPhase.ts"
+      ],
+      "expected_history": [
+        "2026-11-17-shot-job-selection"
+      ],
+      "expected_tests": [
+        "electron/shared/productionShotJobSelection.test.ts",
+        "electron/shared/productionShotJobs.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/productionRun/productionQaVerdict.ts",
+          "electron/shared/productionShotPhase.ts"
+        ],
+        "history": [],
+        "tests": [
+          "electron/shared/productionShotJobs.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/productionRun/productionQaVerdict.ts",
+          "electron/shared/productionShotPhase.ts"
+        ],
+        "history": [
+          "2026-11-17-shot-job-selection"
+        ],
+        "tests": [
+          "electron/shared/productionShotJobSelection.test.ts",
+          "electron/shared/productionShotJobs.test.ts"
+        ]
+      },
+      "evidence": "质检和阶段各挑当前任务"
+    },
+    {
+      "slug": "2026-11-17-unverified-usable",
+      "fix_sha": "12de5a880871c7326f1cc044c9c273eb0e40fd0c",
+      "pre_fix_sha": "4832b523b95e6d5edcc31602cd873385849a4409",
+      "trigger_file": "electron/shared/modelAvailability.ts",
+      "expected_siblings": [
+        "electron/shared/modelPublication.ts",
+        "src/ui/onboarding/ModelSettingsHome.tsx"
+      ],
+      "expected_history": [
+        "2026-11-17-unverified-usable"
+      ],
+      "expected_tests": [
+        "electron/shared/modelAvailability.test.ts",
+        "electron/shared/modelStatusPresentation.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/shared/modelPublication.ts",
+          "src/ui/onboarding/ModelSettingsHome.tsx"
+        ],
+        "history": [],
+        "tests": [
+          "electron/shared/modelAvailability.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/shared/modelPublication.ts",
+          "src/ui/onboarding/ModelSettingsHome.tsx"
+        ],
+        "history": [
+          "2026-11-17-unverified-usable"
+        ],
+        "tests": [
+          "electron/shared/modelAvailability.test.ts",
+          "electron/shared/modelStatusPresentation.test.ts"
+        ]
+      },
+      "evidence": "可用和已验证在展示与执行两端混用"
+    },
+    {
+      "slug": "2026-11-22-draft-receipt-truth",
+      "fix_sha": "61194e769b9bb9615838c0c28fdb356b7eccc4a1",
+      "pre_fix_sha": "9653c68b5bd9c3db1c267be1a9dbd32dc74716d0",
+      "trigger_file": "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "expected_siblings": [
+        "electron/shared/agentLane/draftCanvasLanding.ts",
+        "electron/shared/modelArchetypes/modeForInputs.ts"
+      ],
+      "expected_history": [
+        "2026-11-22-draft-receipt-truth"
+      ],
+      "expected_tests": [
+        "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
+        "electron/agentLane/laneExtendedTools.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/shared/agentLane/draftCanvasLanding.ts",
+          "electron/shared/modelArchetypes/modeForInputs.ts"
+        ],
+        "history": [],
+        "tests": [
+          "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
+          "electron/agentLane/laneExtendedTools.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/shared/agentLane/draftCanvasLanding.ts",
+          "electron/shared/modelArchetypes/modeForInputs.ts"
+        ],
+        "history": [
+          "2026-11-22-draft-receipt-truth"
+        ],
+        "tests": [
+          "electron/capabilityCore/draftTimeParameterAdmission.test.ts",
+          "electron/agentLane/laneExtendedTools.test.ts"
+        ]
+      },
+      "evidence": "起草和画布各推导参考方式"
+    },
+    {
+      "slug": "2026-11-22-reference-key-capacity-owner",
+      "fix_sha": "f531af68138b85a04acf6f71bbc9603d682ab105",
+      "pre_fix_sha": "8ae4716e09d1ce6ab13a264f9dd0c7dc09a11420",
+      "trigger_file": "electron/shared/modelArchetypes/referenceKeys.ts",
+      "expected_siblings": [
+        "electron/catalog/taskParamsReferences.ts",
+        "electron/catalog/referenceReachability.ts"
+      ],
+      "expected_history": [
+        "2026-11-08-reference-mode-projection",
+        "2026-11-22-reference-key-capacity-owner"
+      ],
+      "expected_tests": [
+        "electron/catalog/taskParams.modeInputRoutes.test.ts",
+        "electron/catalog/referenceKeyProjectionCensus.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/catalog/taskParamsReferences.ts",
+          "electron/catalog/referenceReachability.ts"
+        ],
+        "history": [
+          "2026-11-08-reference-mode-projection"
+        ],
+        "tests": [
+          "electron/catalog/taskParams.modeInputRoutes.test.ts",
+          "electron/catalog/referenceKeyProjectionCensus.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/catalog/taskParamsReferences.ts",
+          "electron/catalog/referenceReachability.ts"
+        ],
+        "history": [
+          "2026-11-08-reference-mode-projection",
+          "2026-11-22-reference-key-capacity-owner"
+        ],
+        "tests": [
+          "electron/catalog/taskParams.modeInputRoutes.test.ts",
+          "electron/catalog/referenceKeyProjectionCensus.test.ts"
+        ]
+      },
+      "evidence": "容量和首尾键分类重复维护"
+    },
+    {
+      "slug": "2026-11-24-fc-declared-provider-and-wan-handles",
+      "fix_sha": "ca6be3e8ba597db6b67d4f4f11354770faa17995",
+      "pre_fix_sha": "8ac07cffbdbc624cb8dc1a4cb4c98b3765a3d287",
+      "trigger_file": "electron/capabilityCore/generationProviderBootstrap.ts",
+      "expected_siblings": [
+        "electron/capabilityCore/generationProviderReferenceValue.ts",
+        "electron/capabilityCore/generationPlanPatch.ts"
+      ],
+      "expected_history": [
+        "2026-11-24-fc-declared-provider-and-wan-handles"
+      ],
+      "expected_tests": [
+        "electron/capabilityCore/modelOnboarding/declaredProviderProduction.test.ts",
+        "electron/capabilityCore/productionReferenceUrls.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/capabilityCore/generationPlanPatch.ts"
+        ],
+        "history": [],
+        "tests": [
+          "electron/capabilityCore/modelOnboarding/declaredProviderProduction.test.ts",
+          "electron/capabilityCore/productionReferenceUrls.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/capabilityCore/generationProviderReferenceValue.ts",
+          "electron/capabilityCore/generationPlanPatch.ts"
+        ],
+        "history": [
+          "2026-11-24-fc-declared-provider-and-wan-handles"
+        ],
+        "tests": [
+          "electron/capabilityCore/modelOnboarding/declaredProviderProduction.test.ts",
+          "electron/capabilityCore/productionReferenceUrls.test.ts"
+        ]
+      },
+      "evidence": "准入与执行各自收窄档案能力"
+    },
+    {
+      "slug": "2026-11-24-motion-cross-review",
+      "fix_sha": "bddd789172c8bc71eebf70fd22b91d5f92204abe",
+      "pre_fix_sha": "5ad19ab83c2ce3f3698a381c89676b22f6238e89",
+      "trigger_file": "src/design/motion.ts",
+      "expected_siblings": [
+        "src/design/actions.tsx",
+        "src/ui/browser/BrowserCaptureFlyouts.tsx"
+      ],
+      "expected_history": [
+        "2026-11-24-motion-cross-review"
+      ],
+      "expected_tests": [
+        "scripts/motionTokenScan.test.mjs",
+        "src/design/actions.test.tsx"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/design/actions.tsx",
+          "src/ui/browser/BrowserCaptureFlyouts.tsx"
+        ],
+        "history": [],
+        "tests": [
+          "scripts/motionTokenScan.test.mjs"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/design/actions.tsx",
+          "src/ui/browser/BrowserCaptureFlyouts.tsx"
+        ],
+        "history": [
+          "2026-11-24-motion-cross-review"
+        ],
+        "tests": [
+          "scripts/motionTokenScan.test.mjs",
+          "src/design/actions.test.tsx"
+        ]
+      },
+      "evidence": "不同组件各定动效与减弱规则"
+    },
+    {
+      "slug": "2026-11-24-t8-raw-rename-to-jsonfile",
+      "fix_sha": "df8dab8645b6e98daf0f9b5cb08983b3a41a0330",
+      "pre_fix_sha": "640158cbdf213a313666d73f82319675622a41b9",
+      "trigger_file": "electron/jsonFile.ts",
+      "expected_siblings": [
+        "electron/agentLane/laneTrace.mts",
+        "electron/assets/assetPreview.ts"
+      ],
+      "expected_history": [
+        "2026-11-24-t8-raw-rename-to-jsonfile"
+      ],
+      "expected_tests": [
+        "electron/jsonFile.test.ts",
+        "electron/workspace/workspaceManifestLock.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/agentLane/laneTrace.mts",
+          "electron/assets/assetPreview.ts"
+        ],
+        "history": [],
+        "tests": [
+          "electron/jsonFile.test.ts",
+          "electron/workspace/workspaceManifestLock.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/agentLane/laneTrace.mts",
+          "electron/assets/assetPreview.ts"
+        ],
+        "history": [
+          "2026-11-24-t8-raw-rename-to-jsonfile"
+        ],
+        "tests": [
+          "electron/jsonFile.test.ts",
+          "electron/workspace/workspaceManifestLock.test.ts"
+        ]
+      },
+      "evidence": "多个发布者各做改名与重试"
+    },
+    {
+      "slug": "2026-11-26-apimart-price-keys",
+      "fix_sha": "42f0b4501dd48cdd6d8e9e875f1adc4c9cd414b1",
+      "pre_fix_sha": "3d7d5844d888cd53d52193faa29d845797158f69",
+      "trigger_file": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "expected_siblings": [
+        "electron/ai/onboarding/onboardingIpc.ts"
+      ],
+      "expected_history": [
+        "2026-11-26-apimart-price-keys"
+      ],
+      "expected_tests": [
+        "electron/ai/onboarding/vendorPriceKeyCensus.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/ai/onboarding/onboardingIpc.ts"
+        ],
+        "history": [],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/ai/onboarding/onboardingIpc.ts"
+        ],
+        "history": [
+          "2026-11-26-apimart-price-keys"
+        ],
+        "tests": [
+          "electron/ai/onboarding/vendorPriceKeyCensus.test.ts"
+        ]
+      },
+      "evidence": "估价准入键与档案请求键分开维护"
+    },
+    {
+      "slug": "2026-11-28-agent-same-kernel-poka-yoke",
+      "fix_sha": "cad20f19c0e669815161dfa4ce37b005257bf1a0",
+      "pre_fix_sha": "80f39f88e8ee66174856536974b8c539410a00c2",
+      "trigger_file": "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "expected_siblings": [
+        "electron/capabilityCore/generationDraftAdmission.ts",
+        "electron/capabilityCore/generationPlanPatch.ts"
+      ],
+      "expected_history": [
+        "2026-11-28-agent-same-kernel-poka-yoke"
+      ],
+      "expected_tests": [
+        "electron/agentLane/agentSameKernelPokaYoke.test.ts",
+        "electron/capabilityCore/generationAuthoredDuration.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/capabilityCore/generationDraftAdmission.ts",
+          "electron/capabilityCore/generationPlanPatch.ts"
+        ],
+        "history": [],
+        "tests": [
+          "electron/capabilityCore/generationAuthoredDuration.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/capabilityCore/generationDraftAdmission.ts",
+          "electron/capabilityCore/generationPlanPatch.ts"
+        ],
+        "history": [
+          "2026-11-28-agent-same-kernel-poka-yoke"
+        ],
+        "tests": [
+          "electron/agentLane/agentSameKernelPokaYoke.test.ts",
+          "electron/capabilityCore/generationAuthoredDuration.test.ts"
+        ]
+      },
+      "evidence": "助手和节点各走参数解析"
+    },
+    {
+      "slug": "2026-11-28-agent-trajectory-error-codes",
+      "fix_sha": "d59ba27d8f3b5ecfa7405aa607a3a9ac452c007e",
+      "pre_fix_sha": "0bbdbdb12d420ce4b134c4eb399b74ec14b8ab79",
+      "trigger_file": "electron/agentLane/laneTrace.mts",
+      "expected_siblings": [
+        "electron/telemetry/trajectoryProjection.ts",
+        "electron/agentLane/laneTraceRecorder.mts"
+      ],
+      "expected_history": [
+        "2026-11-28-agent-trajectory-error-codes"
+      ],
+      "expected_tests": [
+        "electron/telemetry/trajectoryProjection.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/telemetry/trajectoryProjection.ts",
+          "electron/agentLane/laneTraceRecorder.mts"
+        ],
+        "history": [],
+        "tests": [
+          "electron/telemetry/trajectoryProjection.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/telemetry/trajectoryProjection.ts",
+          "electron/agentLane/laneTraceRecorder.mts"
+        ],
+        "history": [
+          "2026-11-28-agent-trajectory-error-codes"
+        ],
+        "tests": [
+          "electron/telemetry/trajectoryProjection.test.ts"
+        ]
+      },
+      "evidence": "运行时与出站各存错误通道表"
+    },
+    {
+      "slug": "2026-11-28-sample-mode-receipt",
+      "fix_sha": "62c617a15ad649a64a4b9dc41a256ddda922280f",
+      "pre_fix_sha": "54bc53ada2d98a793476bcbbcd7783d97d53decb",
+      "trigger_file": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "expected_siblings": [
+        "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+        "electron/tasks/acceptedTaskResult.ts"
+      ],
+      "expected_history": [
+        "2026-11-27-paid-result-recovery-foundation",
+        "2026-11-28-sample-mode-receipt"
+      ],
+      "expected_tests": [
+        "electron/capabilityCore/sampleModeRecovery.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+          "electron/tasks/acceptedTaskResult.ts"
+        ],
+        "history": [
+          "2026-11-27-paid-result-recovery-foundation"
+        ],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+          "electron/tasks/acceptedTaskResult.ts"
+        ],
+        "history": [
+          "2026-11-27-paid-result-recovery-foundation",
+          "2026-11-28-sample-mode-receipt"
+        ],
+        "tests": [
+          "electron/capabilityCore/sampleModeRecovery.test.ts"
+        ]
+      },
+      "evidence": "样片结算和消费端分别判断请求身份"
+    },
+    {
+      "slug": "2026-11-28-three-generation-surfaces-parity",
+      "fix_sha": "771018606edaee7a198dc9ab10536f29944d4ec3",
+      "pre_fix_sha": "80ee6d190ac36625dee31436a7fbcbf0ec761572",
+      "trigger_file": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "expected_siblings": [
+        "src/workbench/generation/list/GenerationListDetail.tsx",
+        "src/workbench/creation/storyboard/shotRow/ShotComposerBar.tsx"
+      ],
+      "expected_history": [
+        "2026-11-28-three-generation-surfaces-parity"
+      ],
+      "expected_tests": [
+        "src/workbench/generation/list/threeSurfacesParity.goal.test.tsx",
+        "src/workbench/generationCanvas/nodes/resolveRenderKind.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/generation/list/GenerationListDetail.tsx",
+          "src/workbench/creation/storyboard/shotRow/ShotComposerBar.tsx"
+        ],
+        "history": [],
+        "tests": [
+          "src/workbench/generationCanvas/nodes/resolveRenderKind.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/generation/list/GenerationListDetail.tsx",
+          "src/workbench/creation/storyboard/shotRow/ShotComposerBar.tsx"
+        ],
+        "history": [
+          "2026-11-28-three-generation-surfaces-parity"
+        ],
+        "tests": [
+          "src/workbench/generation/list/threeSurfacesParity.goal.test.tsx",
+          "src/workbench/generationCanvas/nodes/resolveRenderKind.test.ts"
+        ]
+      },
+      "evidence": "多个生成界面各判节点能力"
+    },
+    {
+      "slug": "2026-11-29-settings-frame-height-jump",
+      "fix_sha": "65dbbe6481895d2c84cea034db492ef4b14f68a8",
+      "pre_fix_sha": "69fcf9b0ae89bcd6b0a914aa58ac28b3fef009ae",
+      "trigger_file": "src/workbench/settings/SettingsDialog.tsx",
+      "expected_siblings": [
+        "src/workbench/settings/SettingsPrimitives.tsx",
+        "src/workbench/settings/useSettingsDialogController.ts"
+      ],
+      "expected_history": [
+        "2026-11-29-settings-frame-height-jump"
+      ],
+      "expected_tests": [
+        "src/workbench/settings/settingsDialogStructure.test.ts",
+        "tests/ux/t6a-model-settings.walk.mjs"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/settings/useSettingsDialogController.ts"
+        ],
+        "history": [],
+        "tests": [
+          "src/workbench/settings/settingsDialogStructure.test.ts",
+          "tests/ux/t6a-model-settings.walk.mjs"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/settings/SettingsPrimitives.tsx",
+          "src/workbench/settings/useSettingsDialogController.ts"
+        ],
+        "history": [
+          "2026-11-29-settings-frame-height-jump"
+        ],
+        "tests": [
+          "src/workbench/settings/settingsDialogStructure.test.ts",
+          "tests/ux/t6a-model-settings.walk.mjs"
+        ]
+      },
+      "evidence": "各设置面板各定框架尺寸"
+    },
+    {
+      "slug": "2026-12-01-readable-generation-failure",
+      "fix_sha": "b88e4c82cd35607cb3957d3049896afda60df877",
+      "pre_fix_sha": "352a62cef1c3ec2ef88c6bf803d47f474eea4851",
+      "trigger_file": "electron/shared/generationFailureDetect.ts",
+      "expected_siblings": [
+        "src/workbench/observability/classifyError.ts",
+        "src/workbench/observability/generationFailureActions.ts"
+      ],
+      "expected_history": [
+        "2026-12-01-readable-generation-failure"
+      ],
+      "expected_tests": [
+        "electron/shared/generationFailure.audit1762.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/observability/classifyError.ts",
+          "src/workbench/observability/generationFailureActions.ts"
+        ],
+        "history": [],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/observability/classifyError.ts",
+          "src/workbench/observability/generationFailureActions.ts"
+        ],
+        "history": [
+          "2026-12-01-readable-generation-failure"
+        ],
+        "tests": [
+          "electron/shared/generationFailure.audit1762.test.ts"
+        ]
+      },
+      "evidence": "失败归类与操作提示对拒绝原因判定不同"
+    },
+    {
+      "slug": "2026-12-05-model-kind-mismatch-reachable",
+      "fix_sha": "c7449c9a4fd08989258fdc3df29ff53190da99af",
+      "pre_fix_sha": "874229ac2470362a1340610a5266fb575ba666f1",
+      "trigger_file": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "expected_siblings": [
+        "src/workbench/generationCanvas/runner/catalogTaskActions.ts"
+      ],
+      "expected_history": [
+        "2026-09-29-retired-model-card-reachable",
+        "2026-12-05-model-kind-mismatch-reachable"
+      ],
+      "expected_tests": [
+        "electron/catalog/retiredRowParity.test.ts",
+        "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/generationCanvas/runner/catalogTaskActions.ts"
+        ],
+        "history": [
+          "2026-09-29-retired-model-card-reachable"
+        ],
+        "tests": [
+          "electron/catalog/retiredRowParity.test.ts",
+          "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/generationCanvas/runner/catalogTaskActions.ts"
+        ],
+        "history": [
+          "2026-09-29-retired-model-card-reachable",
+          "2026-12-05-model-kind-mismatch-reachable"
+        ],
+        "tests": [
+          "electron/catalog/retiredRowParity.test.ts",
+          "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts"
+        ]
+      },
+      "evidence": "画布与主进程各判模型可用性"
+    },
+    {
+      "slug": "2026-12-05-volcengine-speech-multifield-s2",
+      "fix_sha": "51d51601f6d68dc9ddd8f4d6fa9adfd39b3cd783",
+      "pre_fix_sha": "ddafc24a32d0b1566848777104862daac65e9e9e",
+      "trigger_file": "src/ui/onboarding/KnownVendorKeyConnectPage.tsx",
+      "expected_siblings": [
+        "src/ui/onboarding/VendorOnboardCard.tsx",
+        "src/config/knownVendors.ts"
+      ],
+      "expected_history": [
+        "2026-12-05-volcengine-speech-multifield-s2"
+      ],
+      "expected_tests": [
+        "src/ui/onboarding/KnownVendorKeyConnectPage.test.tsx"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/ui/onboarding/VendorOnboardCard.tsx",
+          "src/config/knownVendors.ts"
+        ],
+        "history": [],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/ui/onboarding/VendorOnboardCard.tsx",
+          "src/config/knownVendors.ts"
+        ],
+        "history": [
+          "2026-12-05-volcengine-speech-multifield-s2"
+        ],
+        "tests": [
+          "src/ui/onboarding/KnownVendorKeyConnectPage.test.tsx"
+        ]
+      },
+      "evidence": "首次接入和详情各组装凭据字段"
+    },
+    {
+      "slug": "2026-12-06-apimart-video-profile-facts",
+      "fix_sha": "87260686933ebee25344a07b3c37ed9d5d86bfdb",
+      "pre_fix_sha": "a2305517b5b071b32e56d30eb39fc121de1dfa5d",
+      "trigger_file": "electron/shared/videoCapabilities/veo31.ts",
+      "expected_siblings": [
+        "electron/catalog/taskParams.ts",
+        "electron/ai/onboarding/vendorPriceRequest.ts"
+      ],
+      "expected_history": [
+        "2026-12-06-apimart-video-profile-facts"
+      ],
+      "expected_tests": [
+        "electron/shared/modelArchetypes/channelFacts.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/catalog/taskParams.ts",
+          "electron/ai/onboarding/vendorPriceRequest.ts"
+        ],
+        "history": [],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/catalog/taskParams.ts",
+          "electron/ai/onboarding/vendorPriceRequest.ts"
+        ],
+        "history": [
+          "2026-12-06-apimart-video-profile-facts"
+        ],
+        "tests": [
+          "electron/shared/modelArchetypes/channelFacts.test.ts"
+        ]
+      },
+      "evidence": "推导输出参数与价格所用档位不同"
+    },
+    {
+      "slug": "2026-12-06-comfy-indexed-reference-reachability",
+      "fix_sha": "de69d866d5222b47e8f5727652ca714987568c1d",
+      "pre_fix_sha": "4e35220113c3a5b1a9557f91f4bf3474520dd8e3",
+      "trigger_file": "electron/catalog/paramTranslate.ts",
+      "expected_siblings": [
+        "electron/shared/contracts/parameterReferenceContract.ts",
+        "src/workbench/generationCanvas/runner/catalogTaskResolve.ts"
+      ],
+      "expected_history": [
+        "2026-12-06-comfy-indexed-reference-reachability"
+      ],
+      "expected_tests": [
+        "electron/catalog/workflowCompleteReferences.test.ts",
+        "src/workbench/generationCanvas/runner/catalogTaskResolve.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/shared/contracts/parameterReferenceContract.ts",
+          "src/workbench/generationCanvas/runner/catalogTaskResolve.ts"
+        ],
+        "history": [],
+        "tests": [
+          "electron/catalog/workflowCompleteReferences.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/shared/contracts/parameterReferenceContract.ts",
+          "src/workbench/generationCanvas/runner/catalogTaskResolve.ts"
+        ],
+        "history": [
+          "2026-12-06-comfy-indexed-reference-reachability"
+        ],
+        "tests": [
+          "electron/catalog/workflowCompleteReferences.test.ts",
+          "src/workbench/generationCanvas/runner/catalogTaskResolve.test.ts"
+        ]
+      },
+      "evidence": "引用声明在翻译与准入处被各自简化"
+    },
+    {
+      "slug": "2026-12-06-error-taxonomy-one-owner",
+      "fix_sha": "02cffc17304cdea88e2923eeb3a2b27607a2fe2f",
+      "pre_fix_sha": "a2305517b5b071b32e56d30eb39fc121de1dfa5d",
+      "trigger_file": "electron/capabilityCore/generationResolveIpc.ts",
+      "expected_siblings": [
+        "electron/shared/generationFailureDetect.ts",
+        "src/workbench/api/generationTelemetry.ts"
+      ],
+      "expected_history": [
+        "2026-12-01-readable-generation-failure",
+        "2026-12-06-error-taxonomy-one-owner"
+      ],
+      "expected_tests": [
+        "electron/shared/observability/errorTaxonomy.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/shared/generationFailureDetect.ts",
+          "src/workbench/api/generationTelemetry.ts"
+        ],
+        "history": [
+          "2026-12-01-readable-generation-failure"
+        ],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/shared/generationFailureDetect.ts",
+          "src/workbench/api/generationTelemetry.ts"
+        ],
+        "history": [
+          "2026-12-01-readable-generation-failure",
+          "2026-12-06-error-taxonomy-one-owner"
+        ],
+        "tests": [
+          "electron/shared/observability/errorTaxonomy.test.ts"
+        ]
+      },
+      "evidence": "传输与应用各存错误分类"
+    },
+    {
+      "slug": "2026-12-06-node-model-identity-parity",
+      "fix_sha": "0c958f8effbd0e0f36c48cc7eaa8b6943a6d9153",
+      "pre_fix_sha": "ca2a22a61182ce0c12920f6d77d4c1e5583a0cf1",
+      "trigger_file": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "expected_siblings": [
+        "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+        "src/workbench/generationCanvas/spend/spendConfirm.ts"
+      ],
+      "expected_history": [
+        "2026-10-27-first-gate-full-model-identity",
+        "2026-12-06-node-model-identity-parity"
+      ],
+      "expected_tests": [
+        "electron/ai/onboarding/pricePreviewMatchesSubmittedWire.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+          "src/workbench/generationCanvas/spend/spendConfirm.ts"
+        ],
+        "history": [
+          "2026-10-27-first-gate-full-model-identity"
+        ],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+          "src/workbench/generationCanvas/spend/spendConfirm.ts"
+        ],
+        "history": [
+          "2026-10-27-first-gate-full-model-identity",
+          "2026-12-06-node-model-identity-parity"
+        ],
+        "tests": [
+          "electron/ai/onboarding/pricePreviewMatchesSubmittedWire.test.ts"
+        ]
+      },
+      "evidence": "不同读者各排模型身份字段优先级"
+    },
+    {
+      "slug": "2026-12-07-node-composer-saved-model",
+      "fix_sha": "9502d12ceac9561ad894dcfef93a72228d3158b1",
+      "pre_fix_sha": "870cd1d8a9fd0629b76a3101e148c851050c11ac",
+      "trigger_file": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "expected_siblings": [
+        "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
+        "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx"
+      ],
+      "expected_history": [
+        "2026-12-05-model-kind-mismatch-reachable",
+        "2026-12-07-node-composer-saved-model"
+      ],
+      "expected_tests": [
+        "src/workbench/generationCanvas/nodes/nodeComposerModelIdentity.test.tsx",
+        "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.retired.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
+          "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx"
+        ],
+        "history": [
+          "2026-12-05-model-kind-mismatch-reachable"
+        ],
+        "tests": [
+          "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.retired.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
+          "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx"
+        ],
+        "history": [
+          "2026-12-05-model-kind-mismatch-reachable",
+          "2026-12-07-node-composer-saved-model"
+        ],
+        "tests": [
+          "src/workbench/generationCanvas/nodes/nodeComposerModelIdentity.test.tsx",
+          "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.retired.test.ts"
+        ]
+      },
+      "evidence": "选择器用候选推断持久化模型身份"
+    },
+    {
+      "slug": "2026-12-08-pr0-restart-retrieval-display-from-run",
+      "fix_sha": "063caef051b86efc7cf07511a063ca71b4c08394",
+      "pre_fix_sha": "0fe8efca06e5c792276b25f6b2de0586e4970637",
+      "trigger_file": "src/workbench/generationCanvas/events/canvasWriteBoundary.ts",
+      "expected_siblings": [
+        "electron/shared/canvas/canvasResendDecide.ts",
+        "src/workbench/generationCanvas/store/canvasRunActions.ts"
+      ],
+      "expected_history": [
+        "2026-11-02-generation-lock-exit",
+        "2026-12-08-pr0-restart-retrieval-display-from-run"
+      ],
+      "expected_tests": [
+        "src/workbench/generationCanvas/runner/retrievalReopenDisplay.test.ts",
+        "src/workbench/generationCanvas/runner/generationOpenRuns.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/shared/canvas/canvasResendDecide.ts",
+          "src/workbench/generationCanvas/store/canvasRunActions.ts"
+        ],
+        "history": [
+          "2026-11-02-generation-lock-exit"
+        ],
+        "tests": [
+          "src/workbench/generationCanvas/runner/generationOpenRuns.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/shared/canvas/canvasResendDecide.ts",
+          "src/workbench/generationCanvas/store/canvasRunActions.ts"
+        ],
+        "history": [
+          "2026-11-02-generation-lock-exit",
+          "2026-12-08-pr0-restart-retrieval-display-from-run"
+        ],
+        "tests": [
+          "src/workbench/generationCanvas/runner/retrievalReopenDisplay.test.ts",
+          "src/workbench/generationCanvas/runner/generationOpenRuns.test.ts"
+        ]
+      },
+      "evidence": "节点显示另存运行终态"
+    },
+    {
+      "slug": "2026-12-12-storyboard-override-display",
+      "fix_sha": "296e4af13ef24098c4a4aefa3f9f92957b89ee58",
+      "pre_fix_sha": "cac103bf4a9002a4987e8af036c3b26fd4e6eb03",
+      "trigger_file": "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx",
+      "expected_siblings": [
+        "src/workbench/generationCanvas/nodes/composerHeadlineSummary.ts"
+      ],
+      "expected_history": [
+        "2026-12-12-storyboard-override-display"
+      ],
+      "expected_tests": [
+        "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.test.tsx"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/generationCanvas/nodes/composerHeadlineSummary.ts"
+        ],
+        "history": [],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/generationCanvas/nodes/composerHeadlineSummary.ts"
+        ],
+        "history": [
+          "2026-12-12-storyboard-override-display"
+        ],
+        "tests": [
+          "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.test.tsx"
+        ]
+      },
+      "evidence": "覆盖提示绕开参数显示定义"
+    },
+    {
+      "slug": "2026-12-12-timeline-text-plan-placement",
+      "fix_sha": "823c6a30c2a5368453012d3ffe58f5cec32800a3",
+      "pre_fix_sha": "9b5f715cd952d6177ae90e793e37afce1691ed4e",
+      "trigger_file": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "expected_siblings": [
+        "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+        "src/workbench/timeline/agent/timelinePlanPreview.ts"
+      ],
+      "expected_history": [
+        "2026-09-05-timeline-placement-strategy",
+        "2026-12-12-timeline-text-plan-placement"
+      ],
+      "expected_tests": [
+        "src/workbench/timeline/agent/timelineCapabilityTarget.test.ts",
+        "src/workbench/timeline/agent/timelinePlanPreview.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+          "src/workbench/timeline/agent/timelinePlanPreview.ts"
+        ],
+        "history": [
+          "2026-09-05-timeline-placement-strategy"
+        ],
+        "tests": [
+          "src/workbench/timeline/agent/timelineCapabilityTarget.test.ts",
+          "src/workbench/timeline/agent/timelinePlanPreview.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+          "src/workbench/timeline/agent/timelinePlanPreview.ts"
+        ],
+        "history": [
+          "2026-09-05-timeline-placement-strategy",
+          "2026-12-12-timeline-text-plan-placement"
+        ],
+        "tests": [
+          "src/workbench/timeline/agent/timelineCapabilityTarget.test.ts",
+          "src/workbench/timeline/agent/timelinePlanPreview.test.ts"
+        ]
+      },
+      "evidence": "批量与手动落轴各判位置"
+    },
+    {
+      "slug": "2026-12-13-arch-w0a-remote-tristate",
+      "fix_sha": "3c45f5109254caba5c776abf9aa20d66e92bde41",
+      "pre_fix_sha": "6f26b33fc1670f7d21ac379feeda59ed4dc43b42",
+      "trigger_file": "electron/catalog/catalogStore.ts",
+      "expected_siblings": [
+        "src/config/modelCatalogCache.ts",
+        "electron/catalog/catalogBroadcast.ts"
+      ],
+      "expected_history": [
+        "2026-12-13-arch-w0a-remote-tristate"
+      ],
+      "expected_tests": [
+        "electron/catalog/catalogSnapshotProjection.test.ts",
+        "src/config/modelCatalogStatus.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/config/modelCatalogCache.ts",
+          "electron/catalog/catalogBroadcast.ts"
+        ],
+        "history": [],
+        "tests": [
+          "src/config/modelCatalogStatus.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/config/modelCatalogCache.ts",
+          "electron/catalog/catalogBroadcast.ts"
+        ],
+        "history": [
+          "2026-12-13-arch-w0a-remote-tristate"
+        ],
+        "tests": [
+          "electron/catalog/catalogSnapshotProjection.test.ts",
+          "src/config/modelCatalogStatus.test.ts"
+        ]
+      },
+      "evidence": "异步目录状态在多个缓存各自解释"
+    },
+    {
+      "slug": "2026-12-13-arch-w0b-model-facts",
+      "fix_sha": "0753ca60e5b9134695835cbabe97bd128d85d84a",
+      "pre_fix_sha": "034b29e305ecb93b1319dcfad4bf98edbc11f454",
+      "trigger_file": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "expected_siblings": [
+        "electron/ai/textBrainResolver.ts",
+        "electron/catalog/catalogModelAvailability.ts"
+      ],
+      "expected_history": [
+        "2026-12-13-arch-w0b-model-facts"
+      ],
+      "expected_tests": [
+        "scripts/gen-model-facts.node-test.mjs",
+        "scripts/eslint-rules/model-facts-single-source.node-test.mjs"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/ai/textBrainResolver.ts",
+          "electron/catalog/catalogModelAvailability.ts"
+        ],
+        "history": [],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/ai/textBrainResolver.ts",
+          "electron/catalog/catalogModelAvailability.ts"
+        ],
+        "history": [
+          "2026-12-13-arch-w0b-model-facts"
+        ],
+        "tests": [
+          "scripts/gen-model-facts.node-test.mjs",
+          "scripts/eslint-rules/model-facts-single-source.node-test.mjs"
+        ]
+      },
+      "evidence": "试跑和其他消费者各判可用性"
+    },
+    {
+      "slug": "2026-12-13-generation-prompt-follows-user-language",
+      "fix_sha": "6aa25406c441c2d2371189e5ea5c395e2885bb97",
+      "pre_fix_sha": "cf94b684f104f6e4b6db5485b749b825e4b66828",
+      "trigger_file": "electron/harness/context/agentContext.ts",
+      "expected_siblings": [
+        "src/workbench/generationCanvas/agent/canvasSystemPrompt.ts"
+      ],
+      "expected_history": [
+        "2026-12-13-generation-prompt-follows-user-language"
+      ],
+      "expected_tests": [
+        "electron/harness/context/agentContext.test.ts",
+        "src/workbench/generationCanvas/agent/canvasSystemPrompt.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/generationCanvas/agent/canvasSystemPrompt.ts"
+        ],
+        "history": [],
+        "tests": [
+          "electron/harness/context/agentContext.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/generationCanvas/agent/canvasSystemPrompt.ts"
+        ],
+        "history": [
+          "2026-12-13-generation-prompt-follows-user-language"
+        ],
+        "tests": [
+          "electron/harness/context/agentContext.test.ts",
+          "src/workbench/generationCanvas/agent/canvasSystemPrompt.test.ts"
+        ]
+      },
+      "evidence": "两个宿主各写提示词语种"
+    },
+    {
+      "slug": "2026-12-13-mcp-real-case-opt",
+      "fix_sha": "b91671732ab917fbb6dabc4aa62fc762795a8481",
+      "pre_fix_sha": "83d129e346178ce78f849df4c253a37341d21dfd",
+      "trigger_file": "electron/capabilityCore/mcpToolResultsModelList.ts",
+      "expected_siblings": [
+        "electron/capabilityCore/mcpCapabilityProjection.ts",
+        "electron/capabilityCore/mcpSemanticGenerationFlow.ts"
+      ],
+      "expected_history": [
+        "2026-12-13-mcp-real-case-opt"
+      ],
+      "expected_tests": [
+        "electron/capabilityCore/nomiMcpApps.test.ts",
+        "electron/capabilityCore/mcpToolResults.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/capabilityCore/mcpCapabilityProjection.ts",
+          "electron/capabilityCore/mcpSemanticGenerationFlow.ts"
+        ],
+        "history": [],
+        "tests": [
+          "electron/capabilityCore/nomiMcpApps.test.ts",
+          "electron/capabilityCore/mcpToolResults.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/capabilityCore/mcpCapabilityProjection.ts",
+          "electron/capabilityCore/mcpSemanticGenerationFlow.ts"
+        ],
+        "history": [
+          "2026-12-13-mcp-real-case-opt"
+        ],
+        "tests": [
+          "electron/capabilityCore/nomiMcpApps.test.ts",
+          "electron/capabilityCore/mcpToolResults.test.ts"
+        ]
+      },
+      "evidence": "协议层重判工具结果与准入"
+    },
+    {
+      "slug": "2026-12-13-skill-visibility-and-library-search",
+      "fix_sha": "6f26b33fc1670f7d21ac379feeda59ed4dc43b42",
+      "pre_fix_sha": "f6068df88c856ae2e90d859778eec7e2c4cab78e",
+      "trigger_file": "electron/skills/skillStore.ts",
+      "expected_siblings": [
+        "electron/agentLane/laneSkillCatalog.mts",
+        "electron/skills/skillIpc.ts"
+      ],
+      "expected_history": [
+        "2026-12-13-skill-visibility-and-library-search"
+      ],
+      "expected_tests": [
+        "electron/skills/skillStore.test.ts",
+        "electron/skills/builtinSkills.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "electron/agentLane/laneSkillCatalog.mts",
+          "electron/skills/skillIpc.ts"
+        ],
+        "history": [],
+        "tests": [
+          "electron/skills/skillStore.test.ts",
+          "electron/skills/builtinSkills.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "electron/agentLane/laneSkillCatalog.mts",
+          "electron/skills/skillIpc.ts"
+        ],
+        "history": [
+          "2026-12-13-skill-visibility-and-library-search"
+        ],
+        "tests": [
+          "electron/skills/skillStore.test.ts",
+          "electron/skills/builtinSkills.test.ts"
+        ]
+      },
+      "evidence": "多条读取路径各判技能可见性"
+    },
+    {
+      "slug": "2026-12-14-single-member-group-port",
+      "fix_sha": "c887d92f16b0357f1f338fd2f68cdd7e162083fc",
+      "pre_fix_sha": "3e488cae13483e3368a78b7013ed08a77ad6e94f",
+      "trigger_file": "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.ts",
+      "expected_siblings": [
+        "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.ts"
+      ],
+      "expected_history": [
+        "2026-09-24-group-connection-rings",
+        "2026-12-14-single-member-group-port"
+      ],
+      "expected_tests": [
+        "src/workbench/generationCanvas/model/selectedGroup.test.ts",
+        "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.ts"
+        ],
+        "history": [
+          "2026-09-24-group-connection-rings"
+        ],
+        "tests": [
+          "src/workbench/generationCanvas/model/selectedGroup.test.ts",
+          "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.test.ts"
+        ]
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/generationCanvas/reactFlow/groupConnectionPorts.ts"
+        ],
+        "history": [
+          "2026-09-24-group-connection-rings",
+          "2026-12-14-single-member-group-port"
+        ],
+        "tests": [
+          "src/workbench/generationCanvas/model/selectedGroup.test.ts",
+          "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.test.ts"
+        ]
+      },
+      "evidence": "组与成员各自投影同一连接来源"
+    },
+    {
+      "slug": "2026-12-14-tidy-canvas-group-frames",
+      "fix_sha": "b15d37a36b62bf59f057403fb505610e4e5a42c6",
+      "pre_fix_sha": "8593b30ac976d1eddac9c2976a9184a8aca74ab9",
+      "trigger_file": "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+      "expected_siblings": [
+        "src/workbench/generationCanvas/store/canvasTidyActions.ts"
+      ],
+      "expected_history": [
+        "2026-10-19-derived-node-placement-rendered-size",
+        "2026-12-14-tidy-canvas-group-frames"
+      ],
+      "expected_tests": [
+        "src/workbench/generationCanvas/store/tidyGroupFrames.property.test.ts"
+      ],
+      "visible_at_pre_fix": {
+        "siblings": [
+          "src/workbench/generationCanvas/store/canvasTidyActions.ts"
+        ],
+        "history": [
+          "2026-10-19-derived-node-placement-rendered-size"
+        ],
+        "tests": []
+      },
+      "visible_at_baseline": {
+        "siblings": [
+          "src/workbench/generationCanvas/store/canvasTidyActions.ts"
+        ],
+        "history": [
+          "2026-10-19-derived-node-placement-rendered-size",
+          "2026-12-14-tidy-canvas-group-frames"
+        ],
+        "tests": [
+          "src/workbench/generationCanvas/store/tidyGroupFrames.property.test.ts"
+        ]
+      },
+      "evidence": "整理命令与渲染分别计算组占位"
+    }
+  ]
+}
