@@ -298,6 +298,50 @@ try {
   check(await expect(win.locator('.generation-canvas-v2__edge-path')).toHaveCount(1).then(() => true, () => false), '真实点击建立依赖边')
   await clearSelection(win)
 
+  // ── 批量确认条：下游卡的「生成」遇到没出图的上游 → 出确认条（依赖波次）。位置判据（不只看出现和文字）：
+  //   条整个在舞台里、也在窗口里；每个波次圆标的中心落在它对应的节点上。
+  //   条和圆标必须真在 DOM 里、可见（数量先对上），「全藏掉 / 全删掉」过不了。
+  const targetHit = await findNodeHitPoint(win, { nodeSelector: `.react-flow__node[data-id="${targetId}"]` })
+  check(Boolean(targetHit), '下游节点身上找得到一个没被浮层盖住的点')
+  await win.mouse.click(targetHit.x, targetHit.y)
+  await win.waitForTimeout(500)
+  await win.locator(`[data-node-id="${targetId}"] button[aria-label="生成素材"]`).first().click({ timeout: 5000 })
+  const planBar = win.locator('[data-batch-plan-overlay]')
+  await planBar.waitFor({ timeout: 8000 })
+  await win.waitForTimeout(400)
+  const planGeometry = await win.evaluate(() => {
+    const rectOf = (element) => { const r = element.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } }
+    const bars = Array.from(document.querySelectorAll('[data-batch-plan-overlay]'))
+    const barBox = bars.map((bar) => {
+      const box = Array.from(bar.children).find((child) => child.querySelector('[data-batch-plan-cost], button'))
+      return box ? { visible: !!box.getClientRects().length, rect: rectOf(box), text: box.textContent } : null
+    })
+    const stage = document.querySelector('section.generation-canvas-v2__stage')
+    const badges = Array.from(document.querySelectorAll('[data-batch-wave-badge]')).map((badge) => {
+      const node = document.querySelector(`.react-flow__node[data-id="${badge.getAttribute('data-batch-wave-badge')}"]`)
+      return { id: badge.getAttribute('data-batch-wave-badge'), visible: !!badge.getClientRects().length, rect: rectOf(badge), node: node ? rectOf(node) : null }
+    })
+    return { barCount: bars.length, barBox, stage: stage ? rectOf(stage) : null, badges, window: { width: innerWidth, height: innerHeight } }
+  })
+  const SLACK = 1.5
+  check(planGeometry.barCount === 1 && planGeometry.barBox[0]?.visible, '批量确认条在 DOM 里且可见（只有一条）', JSON.stringify(planGeometry.barBox))
+  const bar = planGeometry.barBox[0].rect
+  const stageRect = planGeometry.stage
+  check(Boolean(stageRect) && bar.left >= stageRect.left - SLACK && bar.right <= stageRect.right + SLACK && bar.top >= stageRect.top - SLACK && bar.bottom <= stageRect.bottom + SLACK,
+    '批量确认条整条落在画布舞台内（不被切）', JSON.stringify({ bar, stageRect }))
+  check(bar.left >= 0 && bar.right <= planGeometry.window.width, '批量确认条整条落在窗口内', JSON.stringify({ bar, window: planGeometry.window }))
+  check(planGeometry.badges.length === 2 && planGeometry.badges.every((badge) => badge.visible && badge.node), '每个计划节点各有一个可见的波次圆标', JSON.stringify(planGeometry.badges))
+  for (const badge of planGeometry.badges) {
+    const cx = (badge.rect.left + badge.rect.right) / 2
+    const cy = (badge.rect.top + badge.rect.bottom) / 2
+    check(cx >= badge.node.left - SLACK && cx <= badge.node.right + SLACK && cy >= badge.node.top - SLACK && cy <= badge.node.bottom + SLACK,
+      `波次圆标中心落在它对应的节点上（${badge.id}）`, JSON.stringify({ center: [cx, cy], node: badge.node }))
+  }
+  await snap(win, 'batch-plan-bar')
+  await planBar.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(planBar).toHaveCount(0)
+  await clearSelection(win)
+
   // ── 批量只走组：依赖波次的两张图 + 一张会先失败的图，编成一组，用节点自己的模型生成 ──
   const retryImageId = await addNodeWithPrompt(win, '图片', '批量生成失败后重试')
   await clearSelection(win)
