@@ -4,8 +4,9 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { execFileSync } from 'node:child_process'
-import { measureArms, root } from './arms.mjs'
-import { runFixtures } from './fixtures/cases.mjs'
+import { armOverlay, measureArms, root } from './arms.mjs'
+import { gateSupport, runFixtures } from './fixtures/cases.mjs'
+import { collectLocalScriptClosure } from './scriptClosure.mjs'
 import './stats.node-test.mjs'
 
 test('H0 totals include one shared, executed SessionStart and UTF-8 prompt stdout', () => {
@@ -55,5 +56,63 @@ test('each rubric has a passing fixture and a failing empty submission', async t
     assert.ok(cases.some(r => r.id === 'empty' && r.expected === 0))
     assert.ok(cases.some(r => r.expected === 1))
     for (const r of cases) await t.test(kind + ' / ' + r.id, () => assert.equal(r.score, r.expected, JSON.stringify(r)))
+  }
+})
+
+test('script closure follows real transitive helpers and multi-layer relative imports', () => {
+  const realClosure = collectLocalScriptClosure(root, ['scripts/check-root-cause-contracts.mjs'])
+  for (const dep of [
+    'scripts/check-root-cause-contracts.mjs',
+    'scripts/root-cause-contracts.mjs',
+    'scripts/door-map.mjs',
+    'scripts/lib/gitPaths.mjs',
+    'scripts/lib/context-attribution.mjs',
+    'scripts/lib/context-attribution.json',
+    'scripts/lib/root-cause-contract-helpers.mjs',
+  ]) {
+    assert.ok(realClosure.includes(dep), `missing transitive dependency: ${dep}`)
+    assert.ok(dep in gateSupport, `gateSupport missing dependency: ${dep}`)
+  }
+
+  const overlay = armOverlay('A0')
+  for (const dep of [
+    'scripts/main-checkout-follow.mjs',
+    'scripts/daily-radar-session.mjs',
+    'scripts/eng-metrics.mjs',
+    'scripts/root-cause-contracts.mjs',
+    'scripts/lib/atomicFile.mjs',
+    'scripts/lib/context-attribution.mjs',
+    'scripts/lib/context-attribution.json',
+    'scripts/lib/root-cause-contract-helpers.mjs',
+  ]) {
+    assert.ok(dep in overlay, `armOverlay missing transitive dependency: ${dep}`)
+  }
+  assert.ok('scripts/claude-hooks/self-check.sh' in overlay)
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-text-closure-'))
+  try {
+    const put = (rel, content) => {
+      const full = path.join(dir, rel)
+      fs.mkdirSync(path.dirname(full), { recursive: true })
+      fs.writeFileSync(full, content)
+    }
+    put('scripts/a.mjs', "import './lib/b.mjs'\nimport '../outside.mjs'\n")
+    put('scripts/lib/b.mjs', "export { val } from '../c.mjs'\nconst dyn = () => import('./d')\nconst cjs = require('./pkg')\nconst cfg = new URL('./meta.json', import.meta.url)\n")
+    put('scripts/c.mjs', "import './a.mjs'\nexport const val = 1\n")
+    put('scripts/lib/d.ts', 'export const d = 2\n')
+    put('scripts/lib/pkg/index.js', 'module.exports = {}\n')
+    put('scripts/lib/meta.json', '{}\n')
+    put('outside.mjs', 'export const external = true\n')
+
+    assert.deepEqual(collectLocalScriptClosure(dir, ['scripts/a.mjs']), [
+      'scripts/a.mjs',
+      'scripts/c.mjs',
+      'scripts/lib/b.mjs',
+      'scripts/lib/d.ts',
+      'scripts/lib/meta.json',
+      'scripts/lib/pkg/index.js',
+    ])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
   }
 })

@@ -1,0 +1,27 @@
+{
+  "name": "T-text 沙箱本地脚本传递依赖闭包",
+  "subject": "delivery.t-text-script-closure",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "test",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "evals/t-text/scriptClosure.mjs",
+    "symbol": "collectLocalScriptClosure"
+  },
+  "write_api": [
+    {
+      "path": "evals/t-text/scriptClosure.mjs",
+      "symbol": "collectLocalScriptClosure"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "evals/t-text/t-text.node-test.mjs",
+  "allowed_consumers": [
+    "evals/t-text/fixtures/cases.mjs",
+    "evals/t-text/arms.mjs"
+  ],
+  "since": "2026-12-15",
+  "notes": "合同 docs/fixes/2026-12-15-t-text-script-closure.root-cause.json：evals/t-text 的沙箱复制入口统一通过 collectLocalScriptClosure 从入口脚本求取 scripts/ 本地传递依赖闭包，禁止手写易漏子模块清单。"
+}
