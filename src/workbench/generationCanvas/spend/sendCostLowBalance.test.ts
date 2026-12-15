@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import i18next from 'i18next'
 import type { VendorAccountBalance } from '../../../../electron/shared/contracts/vendorAccountBalance'
-import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
+import type { VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import { resolveSendCostLowBalance } from './sendCostLowBalance'
 
-const QUOTE: VendorPricePreview = { usd: 1, credits: 10, source: 'https://api.apimart.ai/api/pricing/model' }
+const QUOTE: VendorPriceQuote = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', usd: 1, credits: 10, source: 'https://api.apimart.ai/api/pricing/model' }
 const TOP_UP_URL = 'https://apimart.ai/register?aff=t55VtP'
 
 function makeBalance(overrides: Partial<VendorAccountBalance> = {}): VendorAccountBalance {

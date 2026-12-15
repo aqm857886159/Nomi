@@ -8,7 +8,7 @@
 // 各站（NOMI_SAMPLE_WALK_STATIONS=menu,sample,hd,second,plain,expiry 只跑点名的；后面的站依赖前面的样片）：
 //   menu    ★9-1 菜单「Seedance 2.5」下一行就是样片行、说明原文、图标同一枚；生成框模型格写全名；清晰度只有 480p。
 //   sample  ★9-2 / ★9-6 出样片（1 次 POST，draft:true + 480p）→ 节点下方一行「样片 · 剩 2 天」+「出高清」；
-//           算不出价：钮上不印数、不印 0，读屏说明是「暂时估不出这次用量」。几何：行在节点框下、生成框上。字号按 token。
+//           发送键印样片这一行（480p）的真价；出高清钮印「价未知」，读屏说 token 原因 + 价目日期（1080p 成片按 token 结算）。几何：行在节点框下、生成框上。字号按 token。
 //   hd      ★9-3 点「出高清」不弹框，替身只收 1 次 POST，键集合恰为 {model, draft_task_id, resolution}；
 //           在路上：样片照常可见、下方写「高清生成中」；落地进第 2 版「高清版」，角标 2，第 1 版还在；切回第 1 版那一行回来。
 //   recovery  480p 与 1080p 各在受理后重启同一项目，取回原单，POST 增量各 1。
@@ -54,6 +54,11 @@ const STATIONS = ['menu', 'sample', 'hd', 'second', 'plain', 'narrow', 'expiry',
 const LONG_SHOT_NAME = { 'zh-CN': '雨后清晨的海边栈道上少女缓缓转身回望远处灯塔慢推近景特写', en: 'Rainy dawn on the seaside boardwalk, the girl slowly turns back toward the distant lighthouse' }
 const MIN_NODE_WIDTH = 240
 const ONLY = new Set((process.env.NOMI_SAMPLE_WALK_STATIONS || STATIONS.join(',')).split(',').map((s) => s.trim()).filter(Boolean))
+// 价读入仓快照（和主进程同一份）：样片按父行 480p × 5 秒的积分；出高清不在此（token 结算）。
+const snapshotRows = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
+const creditsFor = (tier) => String(Math.round(snapshotRows.models['seedance-2.5'].usdPerUnit[tier] * 5 * 10 * 100) / 100)
+const sampleCredits = creditsFor('480p')
+// 出高清（样片转成片）官方 Billing：「Settlement uses the corresponding token unit price」→ 价目主人读请求体里的 draft_task_id，印「价未知 · 按 token」。
 const OUT = process.env.NOMI_SAMPLE_WALK_OUT ? path.resolve(process.env.NOMI_SAMPLE_WALK_OUT) : makeTempDir('nomi-sample-walk-', { retain: true })
 fs.mkdirSync(OUT, { recursive: true })
 
@@ -379,10 +384,10 @@ for (const run of RUNS) {
       await fillPrompt(win, locale === 'en' ? 'Wide shot, rooftop after rain, she turns to the window' : '远景，雨后天台，人物转身看向窗外')
       // 发送键按它在生成框里的位置认（data-bar-segment=generate 只有这一颗；有了结果以后读屏名会变，位置不变）。
       const sendKey = selectedNodeComposer(win).locator('button[data-bar-segment="generate"]').first()
-      await expectAbsent(selectedNodeComposer(win).locator('[data-send-cost]'), {
-        provenBy: await proveProbe(sendKey, '生成框里的发送键在（约价记号挂在它这一处）'),
-        message: 'board:SampleMode/sample.send-price：算不出价不印数',
-      })
+      // 价读入仓快照：样片按父行 480p 约价（sampleBillingRequest 换成父行的 480p），发送键印真价 + 价目日期，不再有「算不出」。
+      const sampleAsOf = uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', { date: new Date(`${snapshotRows.asOf}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
+      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits)
+      assert((await sendKey.getAttribute('aria-description'))?.endsWith(sampleAsOf), 'board:SampleMode/sample.send-price：发送键读屏带价目日期')
       const before = videoCreates(fake)
       ctx.sendAt = await win.evaluate(() => Date.now())
       await send(win, locale)
@@ -407,17 +412,15 @@ for (const run of RUNS) {
       await expect(chip).toHaveAttribute('data-sample-expiry', 'days')
       await expect(chip).not.toHaveAttribute('data-sample-expiry-warning', 'true')
       const hd = row.locator('[data-sample-make-final]').first()
-      await expect(hd, 'board:SampleMode/sample.hd-button').toHaveText(uiText(locale, 'generationCommon.sample.makeFinal'))
+      await expect(hd, 'board:SampleMode/sample.hd-button').toHaveText(`${uiText(locale, 'generationCommon.sample.makeFinal')}${uiText(locale, 'generationCommon.composer.sendCost.unknownPill')}`)
       await expect(hd).toHaveAttribute('aria-label', uiTextWith(locale, 'generationCommon.sample.makeFinalAria', { resolution: '1080p' }))
-      // ★9-6：算不出价——不印数、不印 0；读屏那句证明约价真跑过（不是没算）。
-      await expectAbsent(hd.locator('[data-sample-cost]'), { provenBy: await proveProbe(hd, '「出高清」钮在'), message: 'board:SampleMode/sample.hd-no-price：不印数' })
-      assert(!/\d/.test(await hd.innerText()), 'board:SampleMode/sample.hd-no-price：钮上没有数字（也没有 0）')
-      await expect(hd, 'board:SampleMode/sample.hd-no-price：悬停 / 读屏说估不出').toHaveAttribute('aria-description', uiText(locale, 'generationCommon.composer.sendCost.priceUnknown'))
-      await expectAbsent(selectedNodeComposer(win).locator('[data-send-cost]'), {
-        provenBy: await proveProbe(sendKey, '出完样片后生成框里的发送键在'),
-        message: 'board:SampleMode/sample.send-price：出完样片后发送键也不印数',
-      })
-      await expect(sendKey, 'board:SampleMode/sample.send-price：发送键读屏也说估不出（约价真跑过）').toHaveAttribute('aria-description', uiText(locale, 'generationCommon.composer.sendCost.priceUnknown'))
+      // 出高清钮不印数：1080p 成片按 token 结算（价目主人从请求体里的 draft_task_id 读出），读屏说原因 + 价目日期。
+      await expect(hd.locator('[data-sample-cost="credits"]'), 'board:SampleMode/sample.hd-price：出高清钮印「价未知」').toHaveText(uiText(locale, 'generationCommon.composer.sendCost.unknownPill'))
+      const hdDescription = (await hd.getAttribute('aria-description')) ?? ''
+      assert(hdDescription.startsWith(uiText(locale, 'generationCommon.composer.sendCost.unknown.token')) && hdDescription.endsWith(sampleAsOf), `board:SampleMode/sample.hd-price：读屏说 token 原因并带价目日期，实际「${hdDescription}」`)
+      // 价读入仓快照：样片这一行（480P × 5 秒）发送键印真价；出高清钮这一帧没有价（不印数、不印 0，也没有悬停句）。
+      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits)
+      assert((await sendKey.getAttribute('aria-description'))?.endsWith(sampleAsOf), 'board:SampleMode/sample.send-price：发送键读屏带价目日期')
       await expectFont(chip, 'caption', 'board:SampleMode/sample.expiry-chip')
       await expectFont(hd, 'caption', 'board:SampleMode/sample.hd-button')
       await expectNotTruncated(chip, 'board:SampleMode/sample.expiry-chip')
@@ -734,7 +737,7 @@ for (const run of RUNS) {
       await expect(chip, 'board:SampleMode/sample.expiry-chip：过期').toHaveText(uiText(locale, 'generationCommon.sample.expiry.expired'))
       await expectAbsent(row.locator('[data-sample-make-final]'), { provenBy: makeFinalBefore, message: '过期后没有「出高清」' })
       const redraft = row.locator('[data-sample-redraft]').first()
-      await expect(redraft, 'board:SampleMode/sample.redraft-button').toHaveText(uiText(locale, 'generationCommon.sample.redraft'))
+      await expect(redraft, 'board:SampleMode/sample.redraft-button').toHaveText(`${uiText(locale, 'generationCommon.sample.redraft')}${sampleCredits}`)
       await expectFont(redraft, 'caption', 'board:SampleMode/sample.redraft-button')
       await screenshotSettled(win, { path: shot('09-expired') })
       fake.expireDraft(ctx.sampleTaskId)
@@ -780,7 +783,7 @@ for (const run of RUNS) {
       const assertSampleReady = async () => {
         await expect(row()).toHaveAttribute('data-sample-state', 'ready', { timeout: LONG })
         await expect(row().locator('[data-sample-expiry]')).toHaveText(uiTextWith(locale, 'generationCommon.sample.expiry.days', { count: 2 }))
-        await expect(final()).toHaveText(uiText(locale, 'generationCommon.sample.makeFinal'))
+        await expect(final()).toHaveText(`${uiText(locale, 'generationCommon.sample.makeFinal')}${uiText(locale, 'generationCommon.composer.sendCost.unknownPill')}`)
       }
       const interrupt = async (taskId, landed) => {
         // 先证任务号已进项目存盘、查询尚在 processing，再关掉整个宿主。相同节点的上一版无法满足这个判据。

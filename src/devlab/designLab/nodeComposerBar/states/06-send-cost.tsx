@@ -17,8 +17,8 @@ const PROMPT = '她从清晨的码头走到傍晚的海堤，镜头缓慢推近�
 const stage = (scenario: B3Scenario): (() => React.JSX.Element) => () => <ComposerB3Stage scenario={scenario} />
 const SEEDANCE: B3Scenario = { kind: 'video', model: 'seedance25Apimart', prompt: PROMPT }
 const LONGEST = { aspect_ratio: '21:9', resolution: '1080p', duration: 15 }
-const FIVE_SECONDS = { usd: 0.195, credits: 1.95, source: 'lab' }
-const PRICIEST = { usd: 1.4625, credits: 14.625, source: 'lab' }
+const FIVE_SECONDS = { kind: 'estimate', usd: 0.195, credits: 1.95, source: 'lab', origin: 'snapshot', asOf: '2026-12-14' } as const
+const PRICIEST = { kind: 'estimate', usd: 1.4625, credits: 14.625, source: 'lab', origin: 'snapshot', asOf: '2026-12-14' } as const
 
 export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
   {
@@ -35,9 +35,9 @@ export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
   },
   {
     id: 'sc-c-unknown',
-    name: '算不出：钮上只剩 ↑，不印数、不印 0（悬停「暂时估不出这次用量」）',
+    name: '价未知：钮上印「价未知」+ ↑，不印 0（悬停说原因「按 token 计费」+ 价目日期）',
     source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
-    render: stage({ ...SEEDANCE, quote: null }),
+    render: stage({ ...SEEDANCE, quote: { kind: 'unknown', reason: 'token', asOf: '2026-12-14' } }),
   },
   {
     id: 'sc-g-loading',

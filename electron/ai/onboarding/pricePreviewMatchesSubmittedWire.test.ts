@@ -60,7 +60,9 @@ function preview(node: ReturnType<typeof video>) {
   if (!price.known) throw new Error('Missing catalog credit estimate')
   const payload = priceRequest(node, { nodes: [node], edges: [] })!
   expect(payload).toMatchObject({ vendorKey, request: { kind: 'text_to_video', extras: { modelKey } } })
-  const query = priceQueryFromRequest(payload, readCatalog())!
+  const outcome = priceQueryFromRequest(payload, readCatalog())!
+  expect(outcome).toHaveProperty('query')
+  const query = (outcome as Extract<typeof outcome, { query: unknown }>).query
   expect(query).toMatchObject({ vendorKey, count: 1, referenceCount: 0 })
   return { model: query.modelId, resolution: query.resolution, duration: query.durationSec,
     size: query.size, generate_audio: query.hasAudio, credits: price.amount }

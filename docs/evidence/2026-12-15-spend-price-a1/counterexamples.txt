@@ -1,0 +1,54 @@
+=== 1 删掉原因 tiered（契约）→ tsc 应红
+24:export const PRICE_UNKNOWN_REASONS = ["input-media", "token", "tiered", "auto-param", "not-listed"] as const;
+25:export type PriceUnknownReason = typeof PRICE_UNKNOWN_REASONS[number];
+✖ tsc app（32.4s）
+    src/workbench/generationCanvas/spend/sendCostFormat.ts(124,3): error TS2353: Object literal may only specify known properties, and 'tiered' does not exist in type 'Record<"token" | "input-media" | "auto-param" | "not-listed", string>'.
+    src/workbench/generationCanvas/spend/sendCostFormat.ts(133,3): error TS2353: Object literal may only specify known properties, and 'tiered' does not exist in type 'Record<"token" | "input-media" | "auto-param" | "not-listed", string>'.
+✖ tsc electron（24.3s）
+    electron/ai/onboarding/vendorPricePreview.ts(73,45): error TS2345: Argument of type '"tiered"' is not assignable to parameter of type '"token" | "input-media" | "auto-param" | "not-listed"'.
+✅ tsc electron-pi（10.9s）
+=== 1 还原 → tsc 应绿
+✅ tsc app（19.4s）
+✅ tsc electron（11.9s）
+✅ tsc electron-pi（5.7s）
+✅ tsc fixtures（16.0s）
+=== 2 把「带参考图给下限」改回 null（floorHolds 恒假）→ 应红
+     ✓ plain video: exact price × seconds, dated 0ms
+     × image reference on a model whose listing has no input tier: lower bound (output price), not null, not unknown 3ms
+     × image reference where the listing has an input tier that the doc does not exempt: input-media (no false floor) 0ms
+     × image: per-image price needs an explicit input-image fee to claim a floor 0ms
+     × Seedance 2.5 image-to-video with a reference image: lower bound (the old code returned nothing) 6ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  4 failed | 14 passed (18)
+=== 2 还原 → 应绿
+      Tests  18 passed (18)
+=== 3 全拦：任何参考图都判 input-media → 应红（证明不是靠一刀切过关）
+     ✓ plain video: exact price × seconds, dated 0ms
+     × image reference on a model whose listing has no input tier: lower bound (output price), not null, not unknown 3ms
+     × image reference where the listing has an input tier that the doc does not exempt: input-media (no false floor) 0ms
+=== 4 模型不在快照时返回 null 而不是 unknown/not-listed → 应红
+     ✓ plain video: exact price × seconds, dated 0ms
+     × a model missing from the snapshot is unknown/not-listed, never null and never 0 2ms
+     × a model that is in the catalog but not in the snapshot is unknown/not-listed 2ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  2 failed | 16 passed (18)
+=== 4 还原 → 应绿
+      Tests  18 passed (18)
+=== 5 目录价分支关掉 → 应红
+     ✓ plain video: exact price × seconds, dated 0ms
+     × a price the user filled in the model catalog wins, with no snapshot date 5ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 17 passed (18)
+=== 5 还原 → 应绿
+      Tests  18 passed (18)
+
+== 6 设置页单价不做线上 model 规范化（Seedance 2.5 落成价目未收录） ==
+-- 破坏后 --
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected { kind: 'unknown', …(2) } to match object { kind: 'estimate', credits: 2.16 }
+ Test Files  1 failed (1)
+-- 还原后 --
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+
+反例（2026-12-15 出高清按 token）：删掉 priceQueryFromFinalRequest 里认 draft_task_id 的那一行 → sampleFacts.test 红「expected not-listed to equal token」；复原 → 14/14 绿。

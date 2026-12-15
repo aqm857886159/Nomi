@@ -7,9 +7,9 @@
 //   2. 点开单位切换菜单（积分 / 人民币 / 美元三项实时约数 + 参考汇率出处与日期，汇率数与日期只读 sendCostFormat.ts 那一份）
 //   3. 切到人民币（约 ¥x / ~¥x，x = 0.195 × 参考汇率）+ 悬停提示（含汇率出处日期，且按句分行无句中断行）
 //   4. 切到美元（约 $0.195 / ~$0.195）
-//   5. 余额不足态（板 ModelSurfaces cost.low-balance）：假余额 7.03 积分 vs Seedance 2.0 1080p 15s = 14.63 积分 →
+//   5. 余额不足态（板 ModelSurfaces cost.low-balance）：假余额 45.56 积分 vs Seedance 2.0 1080p 15s = 53.16 积分 →
 //      发送键位置换成「还差 7.6 积分 · 去充值 ↗」（英文 Short 7.6 credits · Top up ↗），点「去充值」触发官方带邀请码外链且 0 生成 POST；
-//      充值后假余额升到 50 积分并触发窗口 focus，自动恢复正常发送键！
+//      充值后假余额升到 100 积分并触发窗口 focus，自动恢复正常发送键！
 //
 // 用法：pnpm run build && NOMI_TEST_NETWORK_GUARD=1 node tests/ux/send-cost-currency-topup.walk.mjs
 import assert from 'node:assert/strict'
@@ -43,12 +43,8 @@ const RUNS = onlyLocale
       { locale: 'zh-CN', scheme: 'dark' },
     ]
 
-const VIDEO_RATES = {
-  'seedance-2.0-mini': { '480P': 0.02, '720P': 0.039 },
-  'seedance-2.0': { '480P': 0.02, '720P': 0.039, '1080P': 0.0975 },
-}
 
-let currentBalanceCredits = 50
+let currentBalanceCredits = 100
 const calls = []
 const server = http.createServer((req, res) => {
   const target = new URL(req.url, 'http://127.0.0.1')
@@ -67,24 +63,6 @@ const server = http.createServer((req, res) => {
       remain_credits: currentBalanceCredits,
       remain_balance: currentBalanceCredits / 10,
     }))
-    return
-  }
-  if (target.pathname === '/api/pricing/model') {
-    const model = target.searchParams.get('model')
-    if (VIDEO_RATES[model]) {
-      res.end(JSON.stringify({
-        success: true,
-        data: {
-          model_name: model,
-          billing_type: 'per_second',
-          membership: { category: 'video' },
-          resolution_enabled: true,
-          resolution_paid_prices: VIDEO_RATES[model],
-        },
-      }))
-      return
-    }
-    res.end(JSON.stringify({ success: false }))
     return
   }
   res.statusCode = 404
@@ -162,7 +140,7 @@ const launchWithApimartKey = async (locale, scheme, tag) => {
 const summary = []
 try {
   for (const { locale, scheme } of RUNS) {
-    currentBalanceCredits = 50
+    currentBalanceCredits = 100
     const suffix = scheme === 'dark' ? '-dark' : ''
     const shotPath = (name) => path.join(output, `${locale}-${name}${suffix}.png`)
     const { app, win, world } = await launchWithApimartKey(locale, scheme, 'main')
@@ -308,14 +286,18 @@ try {
       const tipBox = await tip.boundingBox()
       const maxTipWidth = locale === 'en' ? 540 : 460
       assert(tipBox && tipBox.width <= maxTipWidth, `CNY tooltip width ${tipBox?.width}px exceeds ceiling ${maxTipWidth}px`)
+      const priceListDate = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart.asOf
+      const asOfSentence = uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', {
+        date: new Date(`${priceListDate}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }),
+      })
       assert.equal(
         cnyTip.visibleText,
-        uiTextWith(locale, 'generationCommon.composer.sendCost.estimateCny', {
+        `${uiTextWith(locale, 'generationCommon.composer.sendCost.estimateCny', {
           cny: cnyPure,
           value: '1.95',
           date: FX_DATE,
           pair: ratePair,
-        }),
+        })} ${asOfSentence}`,
       )
       assert(cnyTip.visibleText.includes(FX_DATE), `CNY tooltip includes rate date: ${cnyTip.visibleText}`)
       assert.deepEqual(badBreaks(cnyTip.lines), [], `CNY tooltip breaks cleanly at sentence boundaries: ${JSON.stringify(cnyTip.lines)}`)
@@ -338,21 +320,21 @@ try {
       await expect(unitBtn).toHaveText(expectedCredits, { timeout: stationTimeout() })
 
       // 5) 余额不足（board:ModelSurfaces/cost.low-balance）：
-      //    余额设为 7.03 积分，切换到 Seedance 2.0 1080p 15s（14.625 积分）→ 差额 7.6 积分 → 「还差 7.6 积分 · 去充值 ↗」
+      //    余额设为 45.56 积分，切换到 Seedance 2.0 1080p 15s（53.16 积分）→ 差额 7.6 积分 → 「还差 7.6 积分 · 去充值 ↗」
       await pickModel(/^Seedance 2\.0$/, 'Seedance 2.0')
       await setParam('resolution', '1080p')
       await setParam('duration', 15)
-      const fullCost = '14.63'
+      const fullCost = '53.16'
       await expect(unitBtn).toHaveText(fullCost, { timeout: stationTimeout() })
       if (locale === 'zh-CN') {
         const modeChipText = (await composer.locator('[data-bar-segment="model-params"] button[aria-haspopup="listbox"]').nth(1).innerText()).trim()
-        assert(modeChipText.length > 0, `zh-CN mode chip stays visible alongside compact 14.63 pill (got "${modeChipText}")`)
+        assert(modeChipText.length > 0, `zh-CN mode chip stays visible alongside compact 53.16 pill (got "${modeChipText}")`)
         rec.zhModeChipWithLongestCredits = modeChipText
       }
 
-      // 模拟余额掉到 7.03 积分并通过用户切回窗口触发重读（先标记或重新打开新卡场景：用新窗口或等余额刷新；
-      // 这里走真实用户路径：把余额切到 7.03 并在第二段干净窗口里打开，再点「去充值」→ 余额补到 50 → focus 自动恢复！）
-      currentBalanceCredits = 7.03
+      // 模拟余额掉到 45.56 积分并通过用户切回窗口触发重读（先标记或重新打开新卡场景：用新窗口或等余额刷新；
+      // 这里走真实用户路径：把余额切到 45.56 并在第二段干净窗口里打开，再点「去充值」→ 余额补到 100 → focus 自动恢复！）
+      currentBalanceCredits = 45.56
       await app.close()
       world.cleanup()
 
@@ -441,11 +423,11 @@ try {
           topUp: (await topUpBtn.innerText()).trim(),
         }
 
-        // 点「去充值」打开带邀请码外链；充值后余额升至 50 并触发 focus，自动切回正常发送键！
+        // 点「去充值」打开带邀请码外链；充值后余额升至 100 并触发 focus，自动切回正常发送键！
         await clickOrFail(topUpBtn, 'click top up button')
         const openedUrls = await w2.evaluate(() => window.__openedTopUpUrls)
         assert.deepEqual(openedUrls, ['https://apimart.ai/register?aff=t55VtP'], `top-up opened official affiliate URL: ${JSON.stringify(openedUrls)}`)
-        currentBalanceCredits = 50
+        currentBalanceCredits = 100
         await w2.evaluate(() => window.dispatchEvent(new Event('focus')))
         await expect(c2.locator('[data-send-cost="credits"]'), 'recovered to normal send pill after top-up focus').toHaveText(fullCost, { timeout: stationTimeout() })
         rec.recoveredAfterTopUp = true

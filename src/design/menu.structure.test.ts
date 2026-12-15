@@ -194,7 +194,7 @@ describe('WorkbenchMenu 排版与字段结构守卫（§1.5.2 第 4/5 条 & 会�
     for (const locale of ['zh-CN', 'en'] as const) {
       const inst = i18next.createInstance()
       await inst.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
-      const opts = sendCostUnitOptions({ credits: 1.95, usd: 0.195, source: 'https://api.apimart.ai/api/pricing/model' }, inst.t.bind(inst), locale)
+      const opts = sendCostUnitOptions({ kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', credits: 1.95, usd: 0.195, source: 'https://api.apimart.ai/api/pricing/model' }, inst.t.bind(inst), locale)
       expect(findRepeatedTrailingPrefix(opts.map((o) => o.formatted)), `${locale} sendCostUnitOptions trailing 重复前缀`).toBeNull()
     }
   })
