@@ -14,6 +14,7 @@ import type { PlanCandidate } from "../capabilityCore/executionContract";
  */
 
 import { deriveShotPrice, type PricingResolver, type ShotPrice } from "../shared/contracts/shotPricingRule";
+import type { VendorPricePreview } from "../shared/contracts/vendorPricePreview";
 
 export type {
   ModelPricingSpec,
@@ -25,6 +26,21 @@ export type {
   ShotPriceInput,
 } from "../shared/contracts/shotPricingRule";
 export { deriveShotPrice };
+
+/**
+ * 画布单镜封印记进 Run 账本的那个数（A2.1 过渡，A2.2 账本按单位分桶后删掉）。
+ *
+ * 今天 Run 账本只有一个桶，装的是「用户在目录里填的价」（目录点数）。报价已经改由价目主人对这一次真发的请求算
+ * （`quoteFinalRequest`），但只有出自用户目录价的那一支能落进这个桶，且原样是那个目录数（APIMart 带换算的那一支读
+ * `credits`，就是用户填的数）；按公开价目估的美元 / 点数不往这个桶里折——那是另一种单位，A2.2 给它们各开一个桶。
+ */
+export function ledgerShotPriceOf(price: VendorPricePreview | null): ShotPrice {
+  // 本机跑（本地 ComfyUI）：已知不要钱，账本记 0（不是「未知」）。
+  if (price?.kind === "local") return { known: true, amount: 0 };
+  if (!price || price.kind === "unknown" || price.origin !== "catalog") return { known: false };
+  const amount = price.credits;
+  return amount !== undefined && Number.isFinite(amount) ? { known: true, amount } : { known: false };
+}
 
 /**
  * 这里曾经住着 `GenerationPricingUnavailableError` / `assertKnownShotPrice`（`generation_pricing_unknown`）：

@@ -84,6 +84,12 @@ export const FIXTURE_API_KEY_B = 'sk-agent-runtime-fixture-b'
 export const FIXTURE_APIMART_VENDOR = 'apimart'
 export const FIXTURE_APIMART_MODEL = 'gpt-image-2'
 export const FIXTURE_APIMART_MODEL_LABEL = 'GPT Image 2'
+/**
+ * 真的估不出价的那个 APIMart 图片模型：入仓公开价目里它按 token 计价（`billing: "token"`），价目主人答
+ * 「估不出 · 按 token 计」。GPT Image 2 有按张的公开价，没填目录价也估得出——「估不出照发」那条走查要测的
+ * 是真的估不出，所以用它；同一个生成地址、同一台 loopback 夹具。
+ */
+export const FIXTURE_APIMART_TOKEN_MODEL = 'gemini-nano-banana-2.1'
 export const FIXTURE_APIMART_API_KEY = 'agent-runtime-apimart-fixture'
 /**
  * 非 APIMart 的那一档（BL-1 验收面）：内置 Higgsfield。

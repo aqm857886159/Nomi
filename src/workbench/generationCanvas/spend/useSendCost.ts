@@ -8,9 +8,9 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { SampleFacts } from '../model/sampleFacts'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import {
-  resolveSendCostUnit,
+  printableQuote,
   sendCostDescription,
-  sendCostPillText,
+  sendCostPrinted,
   sendCostUnknownDescription,
   sendCostUnknownPill,
   sendCostUnitMenuAria,
@@ -73,9 +73,8 @@ export async function sampleFinalCredits(sample: SampleFacts, resolution: string
   const quote = await readPricePreviewOnce(input)
   const state = sendCostState({ vendorKey: input?.vendorKey, quote, pending: false }, { idle: true })
   if (state.kind !== 'quote') return undefined
-  const unit = resolveSendCostUnit(state.quote, getSendCostUnit())
   const t = i18next.isInitialized ? i18next.t.bind(i18next) : undefined
-  return { text: sendCostPillText(state.quote, locale, unit, t), unit }
+  return sendCostPrinted(state.quote, locale, getSendCostUnit(), t)
 }
 
 function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): SendCost {
@@ -94,9 +93,10 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
   }
   const vendorName = resolveQuoteVendorDisplayName(preview.vendorKey, state.quote.vendorName)
   const unitOptions = sendCostUnitOptions(state.quote, t, i18n.language)
-  const effectiveUnit: SendCostUnit = unitOptions.some((o) => o.unit === unit) ? unit : state.quote.unit
+  const printed = sendCostPrinted(state.quote, i18n.language, unit, t)
+  const effectiveUnit = printed.unit
   return {
-    credits: sendCostPillText(state.quote, i18n.language, effectiveUnit, t),
+    credits: printed.text,
     unit: effectiveUnit,
     ...(unitOptions.length > 0 ? {
       unitOptions,
@@ -112,14 +112,11 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
   }
 }
 
-const isPositiveAmount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0
-
 /**
  * 发送键那一格该是哪一态（纯函数，单测钉住）：
  * - `none`：不走公开价的那家 / 忙着 / 要先备齐参考 / 新价没回来又没旧数可留 —— 钮原样，不多说一句；
  * - `unknown`：价目主人说这次估不出，**带着原因和价目日期** —— 钮上写「价未知」，悬停按原因说；
- * - `quote`：有价（约价 / 仅输出 / 上限 / 下限），按 `quote.unit` 严格收窄后允许在发送键旁切换。
+ * - `quote`：有价（约价 / 仅输出 / 上限 / 下限），按 `quote.unit` 严格收窄后允许在发送键旁切换（能不能印的判据是 `printableQuote`，Agent 卡逐镜同一个）。
  */
 export function sendCostState(
   preview: { vendorKey?: string; quote: VendorPricePreview | null; pending: boolean },
@@ -128,15 +125,6 @@ export function sendCostState(
   if (!idle || !preview.vendorKey || !preview.quote) return { kind: 'none' }
   const { quote } = preview
   if (quote.kind === 'unknown') return { kind: 'unknown', unknown: quote }
-  if (quote.unit === 'usd') {
-    if (!isPositiveAmount(quote.usd)) return { kind: 'none' }
-    if (quote.credits !== undefined && !isPositiveAmount(quote.credits)) return { kind: 'none' }
-    return { kind: 'quote', quote }
-  }
-  if (quote.unit === 'credits') {
-    if (!isPositiveAmount(quote.credits)) return { kind: 'none' }
-    if (quote.usd !== undefined && !isPositiveAmount(quote.usd)) return { kind: 'none' }
-    return { kind: 'quote', quote }
-  }
-  return { kind: 'none' }
+  const printable = printableQuote(quote)
+  return printable ? { kind: 'quote', quote: printable } : { kind: 'none' }
 }

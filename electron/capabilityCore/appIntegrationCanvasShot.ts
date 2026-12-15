@@ -57,6 +57,8 @@ import type {
 } from "../productionRun/productionRunTypes";
 import { markInterruptedSingleShotUnknown, isObservationContention, markSingleShotAttention, markSingleShotCompleted, reopenSingleShotRetrieval } from "../productionRun/singleShotRunLifecycle";
 import type { ShotPrice } from "../shared/contracts/shotPricingRule";
+import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
+import type { TaskRequest } from "../taskTypes";
 import { admitShotsForDispatch } from "../productionRun/shotLandingAdmission";
 import { jobAwaitsRetrieval, productionJobOpenAs, productionJobPhase } from "../shared/productionShotPhase";
 import { createCanvasShotResend, type CanvasOpenRunEntry } from "./canvasResendDecision";
@@ -133,7 +135,8 @@ export type CanvasShotDeps = {
   }) => ProductionGenerationSubmission;
   /** 3D-BOX 预演闸（判据住渲染层 directorPreviewState，这里是唯一问它的地方）。 */
   previewBlock: (projectId: string, nodeId: string) => Promise<DirectorPreviewSpendBlockReason | "unrecognized" | null>;
-  quote: (input: { vendorKey: string; modelKey: string; parameters: Record<string, unknown> }) => ShotPrice;
+  /** 这一次真发的请求记进 Run 账本的价（报价出自价目主人 `quoteFinalRequest`，与发送键同一个函数）。 */
+  quote: (input: SpendQuoteInput) => ShotPrice;
   /** 交给主进程观察者（渲染层不在时）。 */
   observe: (submission: ProductionGenerationSubmission, projectId: string, runId: string) => void;
   /** 交给观察者的那一笔收尾了：摇渲染层按这一次的运行记录号去收（canvasShotSettledBell）。 */
@@ -367,7 +370,8 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       }
       const contract = freezeCanvasExecutionContract(candidate);
       const sealed = { ...candidate, sealedContractHash: contract.contractHash };
-      const price = deps.quote({ vendorKey: vendor, modelKey, parameters: request.extras ?? {} });
+      // 就是随后原样交给 runTask 的那一份请求（运行时认它的形状；种类价目主人认不得的，报价是 null = 估不出）。
+      const price = deps.quote({ vendorKey: vendor, modelKey, request: request as TaskRequest });
       // 授权按「冻住之后」的那一份候选算；计划版本、已有的尝试、门数与草稿相同（改候选不动它们）。
       const authorization = prepareProductionGenerationAuthorization({
         lease,

@@ -4,10 +4,12 @@ import { builtinVendorSeed } from "../../catalog/builtinVendorSeeds";
 import { parsePriceSnapshot, type SnapshotUnitRow, type VendorPriceSnapshot } from "../../catalog/priceSnapshotShape";
 import priceSnapshotJson from "../../catalog/priceSnapshot.json";
 import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
+import { modelKindForTaskKind } from "../../shared/capabilityModeManifest";
 import type {
   DurationMultiplierNotice,
   PriceQuoteKind,
   PriceUnknownReason,
+  SnapshotPricePreview,
   VendorPricePreview,
   VendorPriceQuery,
   VendorPriceRequest,
@@ -15,7 +17,8 @@ import type {
 import { codeDeclaredFallbackOrigins } from "../../vendor/vendorBaseFallback";
 import { createCatalogModelPricingResolver } from "../../productionRun/catalogPricingResolver";
 import { deriveShotPrice } from "../../productionRun/shotPricing";
-import { priceQueryFromFinalRequest, renderFinalPriceRequest } from "./vendorPriceRequest";
+import { isComfyuiVendor, type Model } from "../../catalog/types";
+import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, selectionRenders, selectPriceRequest } from "./vendorPriceRequest";
 
 /**
  * 价格的唯一主人（按最终请求体报价）：
@@ -43,7 +46,7 @@ function buildSnapshotQuote(
   source: string,
   durationMultiplier?: DurationMultiplierNotice,
   vendorName?: string,
-): VendorPricePreview | null {
+): SnapshotPricePreview | null {
   if (!Number.isFinite(amount) || amount <= 0) return null;
   const base = {
     kind,
@@ -91,7 +94,7 @@ function layerSplitPrice(
   vendor: VendorPriceSnapshot,
   source: string,
   vendorName?: string,
-): VendorPricePreview | null {
+): SnapshotPricePreview | null {
   const split = row.layerSplit;
   const maxImages = query.layerSplit?.maxImages ?? 0;
   const tier = LAYER_SPLIT_RESERVE_TIER[query.modelId]?.[(query.size ?? "auto").toLowerCase()];
@@ -110,9 +113,9 @@ function layerSplitPrice(
  * - `upper-bound`：图层分离按层数上限预扣；
  * - `lower-bound`：带**图片**参考且无完整 `inputImagePricing` 时只算出片部分——出片按秒 / 按张恒计费、图片参考只加不减，所以出片价是下限。
  */
-export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSnapshot, vendorName?: string): VendorPricePreview {
+export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSnapshot, vendorName?: string): SnapshotPricePreview {
   const asOf = vendor.asOf;
-  const none = (reason: PriceUnknownReason): VendorPricePreview => ({
+  const none = (reason: PriceUnknownReason): SnapshotPricePreview => ({
     kind: "unknown",
     reason,
     asOf,
@@ -210,53 +213,71 @@ function officialSnapshot(vendorKey: string, catalog: CatalogState, file = snaps
 }
 
 /**
- * 按最终请求体报价（发送键、设置页都从这里出；封印 / Agent 卡 / 批量条接入同一个函数）。
+ * 用户在目录里给这个模型填的价（`model.pricing`，用户填的优先）：只依赖 ① 身份（目录这一行）和 ② 参数（`params`）——
+ * 不看这次请求能不能被目录模板渲染、不看发给供应商的报文怎么写（specKey 认的是创作者选参数时的名字，和封印按合同参数命中同一套规则）。
+ * 算不出 / 算出 0 → null（交给官方价目那一支）。`partial`：选中了映射却渲染不出一次请求（草稿参数没选全）。
+ */
+function quoteUserCatalogPrice(
+  vendorKey: string,
+  model: Model,
+  params: Record<string, unknown>,
+  partial: boolean,
+  snapshot: VendorPriceSnapshot | null,
+  vendorName: string | undefined,
+): VendorPricePreview | null {
+  const price = deriveShotPrice({
+    candidate: { providerId: vendorKey, modelId: model.modelKey, parameters: params },
+    resolvePricing: createCatalogModelPricingResolver([model]),
+  });
+  if (!price.known || !(price.amount > 0) || !Number.isFinite(price.amount)) return null;
+  const common = {
+    kind: "estimate" as const,
+    origin: "catalog" as const,
+    // 草稿还凑不成 / 渲染不出一次请求（参数没选全）：价照报，悬停说「按已选参数估」，不假装是这次的完整价。
+    ...(partial ? { partialSelection: true as const } : {}),
+    ...(vendorName ? { vendorName } : {}),
+    source: `catalog:${vendorKey}/${model.modelKey}`,
+  };
+  return snapshot?.creditsPerUsd
+    ? { ...common, unit: "usd", usd: price.amount / snapshot.creditsPerUsd.rate, credits: price.amount, creditsConversionAsOf: snapshot.creditsPerUsd.asOf }
+    : { ...common, unit: "credits", credits: price.amount };
+}
+
+/**
+ * 价目主人（发送键、设置页、Agent 卡、批量条、令牌金额都从这里出；封印 A2.2 接入）。三步、同一个来源：
+ * ① 查身份（`priceModelOf`：vendor + 模型号 → 目录这一行）；
+ * ② 定参数：选中了映射就用补完默认值的那一份（`selectPriceRequest`，默认值只补这一次，渲染报文吃的是同一个对象）；
+ *    选不中（自定义调用、没映射、文本 / 读图类别）就用请求里的 `extras` 原样——用户填了价就按 ①+② 报，不受映射和快照形状检查影响；
+ * ③ 渲染报文：只有官方价目那一支要（`renderSelectionForSnapshot`，把 ② 的同一份参数渲染成报文，按入仓带日期快照报）。
+ * 本机跑的供应商（本地 ComfyUI）不花供应商的钱：已知 0（`origin: "local"`），全仓只在这里判。
  * null = 这条连接不走官方公开价目（中转站 / 无快照家）、用户也没给这个模型填价（键上什么都不印，不是估不出）；
  * 官方快照连接上价目覆盖不了的请求是 unknown / not-listed，不是 null。
  */
 export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogState, file = snapshotFile): VendorPricePreview | null {
-  const snapshot = typeof payload?.vendorKey === "string" ? officialSnapshot(payload.vendorKey, catalog, file) : null;
   const vendorName = typeof payload?.vendorKey === "string" ? vendorDisplayName(payload.vendorKey, catalog) : undefined;
+  if (typeof payload?.vendorKey === "string" && isComfyuiVendor({ key: payload.vendorKey })) {
+    return { kind: "local", origin: "local", unit: "usd", usd: 0, source: `local:${payload.vendorKey}`, ...(vendorName ? { vendorName } : {}) };
+  }
+  const snapshot = typeof payload?.vendorKey === "string" ? officialSnapshot(payload.vendorKey, catalog, file) : null;
   const unknown = (reason: PriceUnknownReason): VendorPricePreview => ({
     kind: "unknown",
     reason,
     asOf: snapshot!.asOf,
     ...(vendorName ? { vendorName } : {}),
   });
-  const final = renderFinalPriceRequest(payload, catalog, snapshot);
-  if (!final) {
-    return snapshot ? unknown("not-listed") : null;
+  const model = priceModelOf(payload, catalog);
+  const selection = selectPriceRequest(payload, catalog, model);
+  if (model?.pricing?.enabled) {
+    const params = (selection?.request ?? payload.request).extras ?? {};
+    const userPriced = quoteUserCatalogPrice(payload.vendorKey, model, params, selection ? !selectionRenders(selection) : false, snapshot, vendorName);
+    if (userPriced) return userPriced;
   }
-  if (!("reason" in final) && final.model.pricing?.enabled) {
-    // 用户在目录里填了价：用户填的优先。参数 = 最终请求体里的标量（和封印按 specKey 命中同一套规则）。
-    const price = deriveShotPrice({
-      candidate: { providerId: final.vendorKey, modelId: final.model.modelKey, parameters: final.body },
-      resolvePricing: createCatalogModelPricingResolver([final.model]),
-    });
-    if (price.known && price.amount > 0 && Number.isFinite(price.amount)) {
-      if (snapshot?.creditsPerUsd) {
-        return {
-          kind: "estimate",
-          origin: "catalog",
-          unit: "usd",
-          usd: price.amount / snapshot.creditsPerUsd.rate,
-          credits: price.amount,
-          creditsConversionAsOf: snapshot.creditsPerUsd.asOf,
-          ...(vendorName ? { vendorName } : {}),
-          source: `catalog:${final.vendorKey}/${final.model.modelKey}`,
-        };
-      }
-      return {
-        kind: "estimate",
-        origin: "catalog",
-        unit: "credits",
-        credits: price.amount,
-        ...(vendorName ? { vendorName } : {}),
-        source: `catalog:${final.vendorKey}/${final.model.modelKey}`,
-      };
-    }
-  }
-  if (!snapshot) return null;
+  // 官方价目只覆盖图片 / 视频：别的类别（音频、转写……）用户没填价就是「不走公开价目」，键上什么都不印。
+  // 按这次请求的类别判（选不中目录行也一样），不按选中结果判——音频草稿没填全也不会变成「估不出」。
+  const requestKind = typeof payload?.request?.kind === "string" ? modelKindForTaskKind(payload.request.kind) : undefined;
+  if (!snapshot || (requestKind !== "image" && requestKind !== "video")) return null;
+  const final = selection ? renderSelectionForSnapshot(selection, snapshot) : null;
+  if (!final) return unknown("not-listed");
   if ("reason" in final) return unknown(final.reason);
   const outcome = priceQueryFromFinalRequest(final, snapshot);
   if (!("reason" in outcome)) return priceFromSnapshot(outcome.query, snapshot, vendorName);
@@ -267,7 +288,7 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
 }
 
 /** 设置页「用量与单价」按参考规格问的价（同一个价目主人；没有请求体，直接给询价）。null = 这条连接不走公开价目。 */
-export function quoteReferenceSpec(query: VendorPriceQuery, catalog: CatalogState, file = snapshotFile): VendorPricePreview | null {
+export function quoteReferenceSpec(query: VendorPriceQuery, catalog: CatalogState, file = snapshotFile): SnapshotPricePreview | null {
   if (!query || typeof query.vendorKey !== "string" || typeof query.modelId !== "string") return null;
   const snapshot = officialSnapshot(query.vendorKey, catalog, file);
   const vendorName = vendorDisplayName(query.vendorKey, catalog);

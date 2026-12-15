@@ -17,6 +17,7 @@ import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/l
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
+import type { SendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 
 /** AI Elements Tool 的七态协议（vendor/aiElementsContract.ts 是它的外部参照）。 */
 export type V4ToolStatus =
@@ -222,10 +223,10 @@ export type InterventionData = Readonly<{
   /**
    * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：只在各镜价格不同时出现，展开每镜一行
    * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）。各镜同价、或有一镜算不出时整块不出——合计金额哪里都不印。
-   * 数只有一个产地（节点按画布批量估价同一个函数算出的价），这里只负责印。
+   * 数只有一个产地（价目主人对这一镜要发的那份请求报的价），字和单位记号就是这一镜发送键上那一格（`sendCostPrinted`），这里只负责印。
    */
   price?: Readonly<{
-    perItem: readonly Readonly<{ label: string; amount: string }>[]
+    perItem: readonly Readonly<{ label: string; amount: string; unit: SendCostUnit }>[]
     /** 折叠口那句话（「逐镜 · 3 镜」）。 */
     perItemLabel: string
   }>

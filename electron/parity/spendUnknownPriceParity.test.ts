@@ -1,15 +1,15 @@
 /**
  * 钱那一轴的对等（A4 对账）：同一个模型，**两把闸对「算不出价」给的是不是同一个答案**。
  *
- *   · 令牌闸（手动画布／分镜行／试跑）：`spendQuote.ts:9 quoteSpendLine` → `spendGrant.ts` 的
- *     `unknownRemaining` 名额位。
+ *   · 令牌闸（试跑／认证／视频拆解）：`spendQuote.ts quoteSpendLine` → 价目主人 `quoteFinalRequest`（A2.1 起，
+ *     和发送键同一个函数）→ `spendGrant.ts` 的按单位分桶 + `unknownRemaining` 名额位。
  *   · 信封闸（Agent 付款卡／提交执行计划／MCP／全自动 Run）：
- *     `productionRun/catalogPricingResolver.ts:51` → 信封上的 `price.maximum` +
- *     `productionGenerationAuthorization.ts:133 countUnknownJobPrices`。
+ *     `productionRun/catalogPricingResolver.ts` → 信封上的 `price.maximum` +
+ *     `productionGenerationAuthorization.ts countUnknownJobPrices`（A2.2 才改读价目主人、按单位分桶）。
  *
  * 两条必须同时成立：**算不出价不许折成 0**（0 是「免费」，不是「不知道」），
- * 且两把闸对同一行给的金额位逐字节相同。这条今天是**绿**的——它是两轮横扫里
- * 「A4 可以关」那条判断的机器对账，也是整张矩阵的阴性对照（证明矩阵不是只会报红）。
+ * 且用户在目录里填的价两把闸给同一个数（令牌闸按原单位记：APIMart 带换算的那一支，`credits` 就是用户填的数）。
+ * 只有公开价目、目录没填价的那一行，今天两把闸不同：令牌闸知道美元价，信封闸记「未知」——不折 0，A2.2 收成一份。
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -26,12 +26,15 @@ import { electronStub } from "./parityElectronMock";
 import { quoteSpendLine } from "../spendQuote";
 import { createCatalogShotPriceResolver } from "../productionRun/catalogPricingResolver";
 import { countUnknownJobPrices } from "../productionRun/productionGenerationAuthorization";
+import { sumPricesByUnit } from "../shared/contracts/vendorPriceTotals";
+import type { VendorPricePreview } from "../shared/contracts/vendorPricePreview";
 
-const UNPRICED = { vendorKey: "apimart", modelKey: "z-image-turbo" };
+const UNPRICED = { vendorKey: "apimart", modelKey: "gpt-image-2-official" };
 const PRICED = { vendorKey: "apimart", modelKey: "gpt-image-2", cost: 0.3 };
+const SNAPSHOT_ONLY = { vendorKey: "apimart", modelKey: "z-image-turbo" };
 
-type Answer = { amount: number | null; unknown: number };
-const answers = new Map<string, { token: Answer; envelope: Answer }>();
+type Answer = { token: VendorPricePreview | null; envelope: { amount: number | null; unknown: number } };
+const answers = new Map<string, Answer>();
 
 beforeAll(async () => {
   await seedParityCatalog(["apimart"]);
@@ -43,14 +46,14 @@ beforeAll(async () => {
 
   const resolveShotPrice = createCatalogShotPriceResolver(store.readCatalog().models);
 
-  for (const row of [UNPRICED, PRICED]) {
-    const line = quoteSpendLine({ vendorKey: row.vendorKey, modelKey: row.modelKey, parameters: {} });
+  for (const row of [UNPRICED, PRICED, SNAPSHOT_ONLY]) {
+    const line = quoteSpendLine({ vendorKey: row.vendorKey, modelKey: row.modelKey, request: { kind: "text_to_image", prompt: "", extras: {} } });
     const shot = resolveShotPrice({
       providerId: row.vendorKey, modelId: row.modelKey, parameters: {},
     } as never);
     const maximum = shot.known ? shot.amount : null;
     answers.set(row.modelKey, {
-      token: { amount: line.amount, unknown: line.amount === null ? 1 : 0 },
+      token: line.price,
       envelope: { amount: maximum, unknown: countUnknownJobPrices([{ price: { maximum } }]) },
     });
   }
@@ -59,19 +62,22 @@ beforeAll(async () => {
 describe("钱那一轴 · 令牌闸 vs 信封闸", () => {
   it("算不出价的模型：两把闸都记「未知」，且都不是 0", () => {
     const answer = answers.get(UNPRICED.modelKey)!;
-    expect(answer.token).toEqual({ amount: null, unknown: 1 });
+    expect(answer.token).toMatchObject({ kind: "unknown" });
+    expect(sumPricesByUnit([{ vendorKey: UNPRICED.vendorKey, price: answer.token }])).toMatchObject({ subtotals: [], unknownCount: 1 });
     expect(answer.envelope).toEqual({ amount: null, unknown: 1 });
   });
 
-  it("有价的模型：两把闸给同一个数，未知计数都是 0", () => {
+  it("目录里填了价的模型：两把闸给同一个数（令牌闸按原单位），未知计数都是 0", () => {
     const answer = answers.get(PRICED.modelKey)!;
-    expect(answer.token).toEqual({ amount: PRICED.cost, unknown: 0 });
+    expect(answer.token).toMatchObject({ origin: "catalog", credits: PRICED.cost });
+    expect(sumPricesByUnit([{ vendorKey: PRICED.vendorKey, price: answer.token }]).unknownCount).toBe(0);
     expect(answer.envelope).toEqual({ amount: PRICED.cost, unknown: 0 });
   });
 
-  it("两把闸的金额位在两种模型上都逐字段相同", () => {
-    for (const [modelKey, answer] of answers) {
-      expect({ modelKey, ...answer.token }).toEqual({ modelKey, ...answer.envelope });
-    }
+  it("只有公开价目的模型：令牌闸按美元记，信封闸记「未知」——谁都不折 0（A2.2 收成一份）", () => {
+    const answer = answers.get(SNAPSHOT_ONLY.modelKey)!;
+    expect(answer.token).toMatchObject({ origin: "snapshot", unit: "usd" });
+    expect((answer.token as { usd: number }).usd).toBeGreaterThan(0);
+    expect(answer.envelope).toEqual({ amount: null, unknown: 1 });
   });
 });

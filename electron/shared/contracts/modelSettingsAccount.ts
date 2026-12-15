@@ -1,4 +1,4 @@
-import type { VendorPricePreview } from './vendorPricePreview'
+import type { SnapshotPricePreview } from './vendorPricePreview'
 
 export type ModelAccountBalance = {
   keySuffix: string
@@ -18,5 +18,5 @@ export type ModelUsagePeriods = Record<ModelUsagePeriod, ModelUsageRow[]>
 export type ModelUnitPrice = {
   modelKey: string; label: string; kind: 'image' | 'video'
   /** null = this connection has no public price list (the row shows no rate and no reason). */
-  preview: VendorPricePreview | null
+  preview: SnapshotPricePreview | null
 }

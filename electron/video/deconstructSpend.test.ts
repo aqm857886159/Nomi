@@ -16,7 +16,10 @@ const vision = { vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' }
 const plan = (shots: number, transcribe = false) => ({
   projectId: 'p', nodeId: 'table-1', shotCount: shots, vision,
   transcribe: transcribe ? { vendorKey: 'local-speech', modelKey: 'whisper-large-v3-turbo' } : null,
-  lines: [...Array.from({ length: shots }, () => ({ ...vision })), ...(transcribe ? [{ vendorKey: 'local-speech', modelKey: 'whisper-large-v3-turbo' }] : [])],
+  lines: [
+    ...Array.from({ length: shots }, () => ({ ...vision, request: { kind: 'image_to_prompt' as const, prompt: '', extras: {} } })),
+    ...(transcribe ? [{ vendorKey: 'local-speech', modelKey: 'whisper-large-v3-turbo', request: { kind: 'transcribe' as const, prompt: '', extras: { language: 'zh' } } }] : []),
+  ],
 })
 
 beforeEach(() => {
