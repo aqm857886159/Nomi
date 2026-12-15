@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { canvasFitViewButton, newProjectEntry, openModelSettings, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/canvas-batch-production')
@@ -369,7 +370,7 @@ try {
   // ── 批量确认条：下游卡的「生成」遇到没出图的上游 → 出确认条（依赖波次）。位置判据（不只看出现和文字）：
   //   条整个在舞台里、也在窗口里；每个波次圆标的中心落在它对应的节点上；条里的标题 / 价格 / 取消 / 生成都完整可见。
   //   条和圆标必须真在 DOM 里、可见（数量先对上），「全藏掉 / 全删掉」过不了。
-  await openBatchBar(win, targetId, '生成素材')
+  await openBatchBar(win, targetId, uiText('zh-CN', 'generationCommon.composer.generateAsset'))
   await assertBatchBar(win, '中文宽窗')
   await snap(win, 'batch-plan-bar')
   await cancelBatchBar(win, '取消')
@@ -380,7 +381,7 @@ try {
   const wideViewport = win.viewportSize()
   await win.setViewportSize({ width: 700, height: 720 })
   await waitForCanvasViewportSettled(win)
-  await openBatchBar(win, targetId, 'Generate asset')
+  await openBatchBar(win, targetId, uiText('en', 'generationCommon.composer.generateAsset'))
   await assertBatchBar(win, '700 窄窗英文')
   await snap(win, 'batch-plan-bar-narrow-en')
   await cancelBatchBar(win, 'Cancel')
