@@ -3,7 +3,8 @@ import type { ArchetypeReferenceSlotKind } from '../../../../electron/shared/mod
 import { effectiveArchetypeModeWithUpload } from '../nodes/controls/archetypeMeta'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from './generationCanvasTypes'
 import { acceptsParameterReferenceSource, nextParameterReferenceKey, readParameterReferenceSlots } from './parameterReferenceSlots'
-import { archetypeForNode, isTextPromptEdge, selectConnectionEdgeMode, validateReferenceEdge, type EdgeSkipReason } from '../agent/referenceEdgeCapability'
+import { isTextPromptEdge, selectConnectionEdgeMode, validateReferenceEdge, type EdgeSkipReason } from '../agent/referenceEdgeCapability'
+import { genericReferenceLayout, nodeReferenceArm } from '../runner/nodeReferenceLayout'
 
 /** Manual, group and explicit-slot connections share declaration-based capacity and media validation. */
 export function resolveCanvasReferenceConnection(
@@ -57,7 +58,8 @@ export type MentionReferencePlan =
  * - 节点连着首帧 / 尾帧边、@ 进来之后的摆法却没有首帧格（首帧要被挪去当参考）→ 明说被首尾帧挡着，不悄悄改掉人连的首帧；
  * - 那个摆法没有对应参考槽 → 不支持；
  * - 放满了 → 明说上限，调用方不建边、不写上传。
- * 没有档案的节点（无模式可言）→ 落「参考」边，交给建边那一层的通用校验。
+ * 哪一臂问 nodeReferenceArm：没档案（没选模型 / 中转）→ 通用列表格，不设上限，也没有「摆法变了把首帧挪走」这回事；
+ * ComfyUI → 只认工作流声明的参数槽，@ 不落（以前建了边又读不回来、撤回后报「放满了」）。
  */
 export function resolveMentionReference(
   target: GenerationCanvasNode,
@@ -66,10 +68,13 @@ export function resolveMentionReference(
   mediaKind: MentionMediaKind,
 ): MentionReferencePlan {
   const slotKind = MENTION_SLOT_BY_MEDIA[mediaKind]
-  const archetype = archetypeForNode(target)
-  if (!archetype) return { ok: true, edgeMode: 'reference' }
-  const layout = effectiveArchetypeModeWithUpload(archetype, target, { nodes, edges }, mediaKind).mode
-  const hasFrameEdges = edges.some((edge) => edge.target === target.id && (edge.mode === 'first_frame' || edge.mode === 'last_frame'))
+  const arm = nodeReferenceArm(target.meta)
+  if (arm.kind === 'declared-only') return { ok: false, reason: 'unsupported' }
+  const layout = arm.kind === 'archetype'
+    ? effectiveArchetypeModeWithUpload(arm.archetype, target, { nodes, edges }, mediaKind).mode
+    : genericReferenceLayout(target.kind)
+  const hasFrameEdges = arm.kind === 'archetype'
+    && edges.some((edge) => edge.target === target.id && (edge.mode === 'first_frame' || edge.mode === 'last_frame'))
   const keepsFrames = layout.slots.some((slot) => slot.kind === 'first_frame' || slot.kind === 'last_frame')
   if (hasFrameEdges && (!keepsFrames || !layout.slots.some((slot) => slot.kind === slotKind))) return { ok: false, reason: 'blocked_by_frame_edges' }
   if (!layout.slots.some((slot) => slot.kind === slotKind)) return { ok: false, reason: 'unsupported' }

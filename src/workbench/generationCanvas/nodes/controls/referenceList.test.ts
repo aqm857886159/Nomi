@@ -20,6 +20,9 @@ import {
 
 const seedance = resolveModelArchetype({ modelKey: 'seedance-2', vendorKey: 'apimart', meta: {} } as never, { variant: EVERY_VARIANT })!
 const mode = (id: string): ArchetypeMode => seedance.modes.find((m) => m.id === id)!
+// 「旧键」只在认得档案的那一臂才算（nodeReferenceLayout.referenceListFoldsLegacyKeys）：下面读口 / 写回的夹具都带上模型身份
+// （只认得档案、没记方式——不触发「按当时那个方式判先放一边」）。
+const ARCH = { modelKey: 'seedance-2', modelVendor: 'apimart' }
 
 describe('placeUploadedImages：列表按顺序落进当前方式收图的槽', () => {
   it('首尾帧：前两张落首帧、尾帧，其余未用到', () => {
@@ -51,7 +54,7 @@ describe('placeUploadedImages：列表按顺序落进当前方式收图的槽', 
 })
 
 describe('readReferenceList：旧数据归一，当前方式看得见的在前', () => {
-  const legacy = { firstFrameUrl: 'F', lastFrameUrl: 'L', referenceImageUrls: ['u1', 'u2'] }
+  const legacy = { ...ARCH, firstFrameUrl: 'F', lastFrameUrl: 'L', referenceImageUrls: ['u1', 'u2'] }
   it('首尾帧方式：首帧、尾帧在前', () => {
     expect(readReferenceList(legacy, mode('firstlast'))).toEqual(['F', 'L', 'u1', 'u2'])
   })
@@ -59,7 +62,7 @@ describe('readReferenceList：旧数据归一，当前方式看得见的在前',
     expect(readReferenceList(legacy, mode('omni'))).toEqual(['u1', 'u2', 'F', 'L'])
   })
   it('别名键（first_frame_url / referenceImageUrl / referenceImages）也读进来，去重', () => {
-    expect(readReferenceList({ first_frame_url: 'F', referenceImageUrl: 'r', referenceImages: ['r', 's'] }, mode('firstlast'))).toEqual(['F', 'r', 's'])
+    expect(readReferenceList({ ...ARCH, first_frame_url: 'F', referenceImageUrl: 'r', referenceImages: ['r', 's'] }, mode('firstlast'))).toEqual(['F', 'r', 's'])
   })
   it('规范形原样', () => {
     expect(readReferenceList({ referenceImageUrls: ['a', 'b'] }, mode('firstlast'))).toEqual(['a', 'b'])
@@ -69,21 +72,21 @@ describe('readReferenceList：旧数据归一，当前方式看得见的在前',
 
 describe('写回规范形', () => {
   it('withReferenceList 删掉旧键和影子', () => {
-    const next = withReferenceList({ firstFrameUrl: 'F', firstFrameRef: 'n1', lastFrameUrl_nodeRef: null, referenceImages: ['x'], other: 1 }, ['F'])
-    expect(next).toEqual({ referenceImageUrls: ['F'], other: 1 })
+    const next = withReferenceList({ ...ARCH, firstFrameUrl: 'F', firstFrameRef: 'n1', lastFrameUrl_nodeRef: null, referenceImages: ['x'], other: 1 }, ['F'])
+    expect(next).toEqual({ ...ARCH, referenceImageUrls: ['F'], other: 1 })
   })
   it('normalizeReferenceListMeta：读口顺序 = 写回顺序；已是规范形返回 null', () => {
-    const legacy = { firstFrameUrl: 'F', referenceImageUrls: ['u1'] }
+    const legacy = { ...ARCH, firstFrameUrl: 'F', referenceImageUrls: ['u1'] }
     expect(normalizeReferenceListMeta(legacy, mode('omni'))?.referenceImageUrls).toEqual(readReferenceList(legacy, mode('omni')))
     expect(normalizeReferenceListMeta({ referenceImageUrls: ['a'] }, mode('omni'))).toBeNull()
   })
   it('旧数据只存了尾帧：落成「首帧特意空着」', () => {
-    const legacy = { lastFrameUrl: 'L' }
+    const legacy = { ...ARCH, lastFrameUrl: 'L' }
     expect(firstFrameLeftEmpty(legacy)).toBe(true)
-    expect(normalizeReferenceListMeta(legacy, mode('firstlast'))).toEqual({ referenceImageUrls: ['L'], [FIRST_FRAME_EMPTY_KEY]: true })
+    expect(normalizeReferenceListMeta(legacy, mode('firstlast'))).toEqual({ ...ARCH, referenceImageUrls: ['L'], [FIRST_FRAME_EMPTY_KEY]: true })
   })
   it('列表空了，开关一并清掉', () => {
-    expect(withReferenceList({ [FIRST_FRAME_EMPTY_KEY]: true, referenceImageUrls: ['L'] }, [])).toEqual({ referenceImageUrls: [] })
+    expect(withReferenceList({ ...ARCH, [FIRST_FRAME_EMPTY_KEY]: true, referenceImageUrls: ['L'] }, [])).toEqual({ ...ARCH, referenceImageUrls: [] })
   })
   it('referenceListPatch：合并式写入把旧键置 undefined', () => {
     const merged = { ...{ firstFrameUrl: 'old', lastFrameUrl: 'old2' }, ...referenceListPatch(['F']) }
@@ -165,8 +168,24 @@ describe('旧工程残留：旧界面在当时那个方式下看不见的图，�
   })
 
   it('规范形节点不猜：只认落盘的；节点没记方式又没给兜底方式时，旧键也不判（不猜它当时看不看得见）', () => {
-    expect(readParkedReferences({ referenceImageUrls: ['a', 'b'], [PARKED_KEY]: ['b', 'gone'] })).toEqual(['b'])
-    expect(readParkedReferences({ firstFrameUrl: 'F' })).toEqual([])
-    expect(readParkedReferences({ firstFrameUrl: 'F' }, mode('omni'))).toEqual(['F'])
+    expect(readParkedReferences({ ...ARCH, referenceImageUrls: ['a', 'b'], [PARKED_KEY]: ['b', 'gone'] })).toEqual(['b'])
+    expect(readParkedReferences({ ...ARCH, firstFrameUrl: 'F' })).toEqual([])
+    expect(readParkedReferences({ ...ARCH, firstFrameUrl: 'F' }, mode('omni'))).toEqual(['F'])
+  })
+})
+
+// 三臂（nodeReferenceLayout）：没档案的节点（没选模型 / 自定义中转）里，firstFrameUrl / lastFrameUrl / referenceImageUrl 是首尾帧兜底格、
+// 单张参考格的现役存储，不是「旧键」——不折进列表、写列表时不删、也不判「先放一边」（发送侧这一臂也从来不归一它们）。
+describe('没档案的节点：单格键留在自己的格上，列表只是 referenceImageUrls', () => {
+  const relay = { modelKey: 'my-relay', modelVendor: 'custom-openai-relay', firstFrameUrl: 'F', lastFrameUrl: 'L', referenceImageUrl: 'r', referenceImageUrls: ['u1'] }
+  it('读口：只读列表键；不算有旧键；没有先放一边', () => {
+    expect(readReferenceList(relay)).toEqual(['u1'])
+    expect(hasLegacyReferenceKeys(relay)).toBe(false)
+    expect(readParkedReferences(relay)).toEqual([])
+    expect(readReferenceList({ referenceImageUrls: ['a', 'b'] })).toEqual(['a', 'b'])
+  })
+  it('写回：只改列表键，单格键原样留着', () => {
+    expect(withReferenceList(relay, ['u1', 'u2'])).toEqual({ ...relay, referenceImageUrls: ['u1', 'u2'] })
+    expect(normalizeReferenceListMeta(relay)).toBeNull()
   })
 })

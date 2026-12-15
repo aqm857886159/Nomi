@@ -190,6 +190,7 @@ export const zhAssetLibrary = {
     modelLimitRange: '{{model}} 最多用 {{max}} 张，其余 {{rest}} 张不会发',
     imageEdit: '按图改',
     unsupportedNote: '这个模型用不上，不会发出去',
+    workflowUnusedNote: '这个工作流用不上',
     disabledReason: '这个模型只能用文字生成，换个模型才能加参考图',
   },
   picker: {
@@ -404,6 +405,7 @@ export const enAssetLibrary = {
     modelLimitRange: "{{model}} takes up to {{max}}; the other {{rest}} won't be sent",
     imageEdit: 'edits from image',
     unsupportedNote: 'This model cannot use them — they will not be sent',
+    workflowUnusedNote: 'This workflow does not use them',
     disabledReason: 'This model only works from text — pick another model to add references',
   },
   picker: {
