@@ -237,7 +237,7 @@ describe('锁', () => {
   })
 })
 
-describe('技能在不在：不存在的技能不能叫人去跑；论文雷达不再每日提醒；模型雷达直接指向方案文档', () => {
+describe('技能在不在：不存在的技能不能叫人去跑；论文雷达不再每日提醒；模型雷达直接指向每日雷达细则', () => {
   const run = async () => ({ status: 0, stdout: '新增 2' })
   const FORBIDDEN = [/nomi-research-radar/, /nomi-model-radar/, /静默跑/]
 
@@ -256,13 +256,14 @@ describe('技能在不在：不存在的技能不能叫人去跑；论文雷达�
     assert.doesNotMatch(text, /docs\/research\/.*-radar\.md/)
   })
 
-  test('模型雷达：不按技能在不在分支，永远指向方案文档，分诊只由协调会话做', async () => {
+  test('模型雷达：不按技能在不在分支，永远指向每日雷达细则，分诊只由协调会话做', async () => {
     const present = await runDailyRadar({ root: '/x', now: NOW, run, hasSkill: allSkills })
     const missing = await runDailyRadar({ root: '/x', now: NOW, run, hasSkill: noSkills })
     for (const { text } of [present, missing]) {
-      assert.match(text, /docs\/plan\/2026-08-27-vendor-model-radar\.md 的分诊规则由协调会话处理/)
+      assert.match(text, /docs\/engineering\/daily-radars\.md 的分诊规则由协调会话处理/)
     }
-    const modelsLine = (text) => text.split('\n').find((line) => line.startsWith('→') && line.includes('vendor-model-radar'))
+    const modelsLine = (text) => text.split('\n').find((line) => line.startsWith('→') && line.includes('daily-radars.md'))
+    assert.ok(modelsLine(present.text))
     assert.equal(modelsLine(present.text), modelsLine(missing.text), '有没有技能，模型雷达这句都一样')
   })
 
@@ -271,7 +272,7 @@ describe('技能在不在：不存在的技能不能叫人去跑；论文雷达�
     assert.match(present.text, /起 nomi-intake-radar 技能分诊/)
     assert.match(present.text, /【三日竞品雷达】只由协调会话做：/)
     assert.match(present.text, /分诊只由协调会话做/)
-    assert.match(present.text, /私有仓 Nomi-service 的 research\/competitive\/.*绝不在公开主仓提交、绝不开公开 PR/)
+    assert.match(present.text, /私有仓的 research\/competitive\/.*绝不在公开主仓提交、绝不开公开 PR/)
     const missing = await runDailyRadar({ root: '/x', now: NOW, run, hasSkill: noSkills })
     assert.match(missing.text, /技能 nomi-intake-radar 在这台机器上没有/)
     assert.match(missing.text, /技能 nomi-competitive-radar 在这台机器上没有，今天没查成/)
@@ -429,7 +430,8 @@ describe('待分诊：每次开会话现读，新反馈从哪条分支都漏不�
       rows: [],
       conclusion: `继续放量：${'原因'.repeat(100)}`,
     }
-    const stdout = renderTerminalSummary(report, { mdPath: '/Users/someone/Library/Caches/nomi-intake/reports/2026-10-31T115200Z.md', jsonPath: '/Users/someone/Library/Caches/nomi-intake/reports/2026-10-31T115200Z.json' })
+    const reportPath = '/fixtures/application-cache/nomi-intake/reports/2026-10-31T115200Z'
+    const stdout = renderTerminalSummary(report, { mdPath: reportPath + '.md', jsonPath: reportPath + '.json' })
     const { text, state } = await runDailyRadar({ root: '/x', now: NOW, run: async (_r, radar) => ({ status: 0, stdout: radar.key === 'intake' ? stdout : 'ok' }), hasSkill: allSkills, readTriageLine: () => '' })
     for (const summary of [text, state.intake.text]) {
       assert.match(summary, /新增反馈 1 条/)
@@ -494,10 +496,11 @@ describe('夜跑走查', () => {
   })
 
   test('取不到：gh 报错 / 没找到问题单 / 格式变了，都是 ok:false 并带原因，进开工提示写成「今天没查成」「不是没有新转红」', async () => {
-    const boom = () => { throw Object.assign(new Error('x'), { stderr: 'gh: not logged in, see /Users/someone/.config/gh token ghp_abcdef123456' }) }
+    const config = path.posix.join('/', 'home', '<fixture>', 'config')
+    const boom = () => { throw Object.assign(new Error('x'), { stderr: `gh: not logged in, see ${config} token ghp_test` }) }
     const a = fetchNightlyWalk({ root: '/x', now: NIGHT_NOW, gh: boom })
     assert.equal(a.ok, false)
-    assert.doesNotMatch(a.why, /\/Users\/|ghp_/, '原因里不带本机路径和凭据')
+    assert.equal(a.why, 'gh: not logged in, see <本机路径> token <凭据>')
     const b = fetchNightlyWalk({ root: '/x', now: NIGHT_NOW, gh: () => '[]' })
     assert.equal(b.ok, false)
     assert.match(b.why, /没找到/)
