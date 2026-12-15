@@ -1,0 +1,195 @@
+import { randomUUID } from "node:crypto";
+import { expect, it, vi } from "vitest";
+import { createCatalogGenerationProvider } from "../capabilityCore/apimartGenerationProvider";
+import { input, withHttpLoopback } from "../capabilityCore/generationProvider.testFixtures";
+import { withPaidReceiptWriter, type PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
+import { METASO_IMAGE_MODELS } from "./metasoImages";
+import { applyBuiltinSeeds } from "./seedBuiltins";
+import { fetchMetasoAvailableModels, METASO_VENDOR_SEED, metasoTailFrameUrl } from "./metasoVendor";
+import { fetchMetasoCreditTransactions, fetchMetasoTaskUsage } from "./metasoAccounting";
+
+const apiKey = "metaso-loopback-test-key";
+const vendorKey = METASO_VENDOR_SEED.key;
+const root = "/api/minimax/v2/";
+const prompt = "清晨茶园，镜头缓慢向前";
+const model = "MiniMax-H3";
+const content = [{ type: "text", text: "茶园" }];
+const sample = {
+  model, content: [{ type: "text", text: prompt }], ratio: "16:9", duration: 4, resolution: "480p",
+  fast_mode: false, context_ir_enabled: false, generate_audio: true, generate_tail_frame: false, aigc_watermark: false,
+};
+const videoUrl = "https://example.invalid/v/content?expires=123&signature=a%2Bb";
+const sourceImage = "https://example.invalid/source.jpg";
+const imageUrl = "https://example.invalid/still.jpg";
+
+function localFetch(origin: string, expectedOrigin = METASO_VENDOR_SEED.baseUrl): typeof fetch {
+  return (target, init) => {
+    const url = new URL(String(target));
+    expect(url.origin).toBe(expectedOrigin);
+    return fetch(origin + url.pathname + url.search, { ...init, redirect: "error" });
+  };
+}
+
+function createProvider(origin: string, fetchImpl = localFetch(origin)) {
+  const { state } = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "now");
+  return createCatalogGenerationProvider({ vendorKey, resolveConnection: () => ({ apiKey }), catalogReader: () => state, fetchImpl });
+}
+function request(modelId = model, mode = "text_to_video", modeId = "t2v", parameters: Record<string, unknown> = {
+  resolution: "480p", duration: 4, aspect_ratio: "16:9",
+}) {
+  return input({ providerId: vendorKey, modelId, mode, modeId, parameters, prompt: modelId === model ? prompt : "茶园", idempotencyKey: randomUUID() });
+}
+
+const examples = [
+  { title: "A", make: () => request(), path: "video_generation", expected: sample },
+  { title: "A with Context IR", make: () => request(model, "text_to_video", "t2v", { ...request().parameters, context_ir_enabled: true }),
+    path: "video_generation", expected: { ...sample, context_ir_enabled: true } },
+  { title: "B independent enhancement", make: () => request("MiniMax-H3-Context-IR", "prompt_refine", "", { duration: 4, aspect_ratio: "16:9" }),
+    path: "h3_context_ir", expected: { model, content, duration: 4, ratio: "16:9" } },
+  { title: "B source task", make: () => request("MiniMax-H3-Regeneration", "text_to_video", "source_task", { source_task_id: "src-1" }),
+    path: "video_regeneration", expected: { model, resolution: "2K", source_task_id: "src-1", aigc_watermark: false } },
+  { title: "B source video", make: () => request("MiniMax-H3-Regeneration", "image_to_video", "source_file", { base_video_url: "mm_file://base-1", source_video_metadata: { fps: 24, hasAudio: true } }),
+    path: "video_regeneration", expected: { model, resolution: "2K", aigc_watermark: false,
+      content: [...content, { type: "video_url", video_url: { url: "mm_file://base-1" }, role: "base_video" }] } },
+  { title: "mixed frames and stills", make: () => request(model, "image_to_video", "firstlast_ref", {
+      resolution: "480p", duration: 4, first_frame_url: sourceImage, last_frame_url: imageUrl, reference_image_urls: [imageUrl],
+    }), path: "video_generation", expected: { ...sample, ratio: "adaptive", content: [...sample.content,
+      { type: "image_url", role: "first_frame", image_url: { url: sourceImage } },
+      { type: "image_url", role: "last_frame", image_url: { url: imageUrl } },
+      { type: "image_url", role: "reference_image", image_url: { url: imageUrl } }] } },
+  { title: "image custom size", make: () => request("MiniMax-H3-Image", "text_to_image", "t2i", { custom_size: "900x900", aspect_ratio: "3:2" }),
+    path: "image_generation", expected: { model: "MiniMax-H3-Image", prompt: "茶园", size: "900x900", output_format: "jpeg", output_compression: 95, enhance_prompt: true } },
+  { title: "image preset", make: () => request("MiniMax-H3-Image", "text_to_image", "t2i", { aspect_ratio: "3:2", resolution: "4K" }),
+    path: "image_generation", expected: { model: "MiniMax-H3-Image", prompt: "茶园", size: "5024x3360", output_format: "jpeg", output_compression: 95, enhance_prompt: true } },
+  { title: "image", make: () => request("MiniMax-H3-Image", "text_to_image", "t2i", {}),
+    path: "image_generation", expected: { model: "MiniMax-H3-Image", prompt: "茶园", size: "2560x1440", output_format: "jpeg", output_compression: 95, enhance_prompt: true } },
+  { title: "image edit", make: () => request("MiniMax-H3-Image", "image_edit", "edit", { images: [sourceImage], output_format: "png" }),
+    path: "image_generation", expected: { model: "MiniMax-H3-Image", prompt: "茶园", size: "2560x1440", output_format: "png", enhance_prompt: true, images: [{ image_url: sourceImage }] } },
+];
+
+it.each(examples)("delivers $title through the seeded provider", async ({ make, path, expected }) => {
+  const image = path === "image_generation";
+  const refine = path === "h3_context_ir";
+  const task = { id: "job", status: "succeeded", ...(image
+    ? { content: { url: imageUrl, file_id: "file-1" }, enhanced_prompt: "enhanced", seed: 0 }
+    : refine ? { content: { prompt: "refined" } } : { content: { url: videoUrl }, result_prompt: "final" }) };
+  await withHttpLoopback((response, attempt) => {
+    response.end(JSON.stringify(attempt === 1 ? { task_id: "job" } : attempt === 2 ? { task } : { status: "cancelled" }));
+  }, async (origin, calls) => {
+    const provider = createProvider(origin);
+    const req = make();
+    expect(provider.capabilitiesForTarget!(req)).toMatchObject({ submitIdempotency: true, cancel: !image, query: true });
+    const body = provider.buildRequest(req);
+    const result = await provider.submitWithContext!(body, req.idempotencyKey, req);
+    expect(result.providerTaskId).toBe("job");
+    const polled = await provider.query!("job");
+    expect(polled.status).toBe("succeeded");
+    const final = await provider.materialize!({ providerTaskId: "job", raw: polled.raw, context: {} });
+    if (refine) expect(final).toMatchObject({ text: "refined", outputs: [] });
+    else expect(final.outputs).toMatchObject([{ kind: image ? "image" : "video", url: image ? imageUrl : videoUrl }]);
+    expect(final.raw).toEqual({ task });
+    if (image) {
+      const mapping = METASO_IMAGE_MODELS[0].mappings.find(row => row.taskKind === req.mode)!;
+      const fields = mapping.query.response_mapping;
+      for (const [field, value] of Object.entries({ image_url: imageUrl, file_id: "file-1", enhanced_prompt: "enhanced", seed: 0 })) {
+        expect(final.raw).toHaveProperty(String(fields?.[field]), value);
+      }
+      expect(await provider.cancel!("job")).toMatchObject({ disposition: "unsupported" });
+    } else expect(await provider.cancel!("job")).toMatchObject({ disposition: "confirmed" });
+    expect(calls).toHaveLength(image ? 2 : 3);
+    for (const call of calls) expect(call.headers.authorization).toBe(`Bearer ${apiKey}`);
+    expect(calls[0]).toMatchObject({ method: "POST", url: root + path, headers: { "idempotency-key": req.idempotencyKey } });
+    expect(JSON.parse(calls[0].body)).toStrictEqual(expected);
+    expect(calls[1].method).toBe("GET");
+    expect(calls[1].url?.split("?")[0]).toBe(root + "query/" + (image ? "image_generation" : "video_generation") + "/job");
+    if (!image) expect(calls[2]).toMatchObject({ method: "DELETE", url: root + "video_generation/job" });
+  });
+});
+
+it("rejects a silent source video before any submission", () => {
+  const provider = createProvider("http://127.0.0.1", vi.fn<typeof fetch>());
+  const req = request("MiniMax-H3-Regeneration", "image_to_video", "source_file", {
+    base_video_url: "mm_file://base-1", source_video_metadata: { hasAudio: false },
+  });
+  expect(() => provider.buildRequest(req)).toThrow(/hasAudio/);
+});
+
+it("retains APIMart H3 defaults and exact request bytes", async () => {
+  await withHttpLoopback(response => response.end('{"code":200,"data":[{"task_id":"old","status":"submitted"}]}'), async (origin, calls) => {
+    const { state } = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "now");
+    const provider = createCatalogGenerationProvider({
+      vendorKey: "apimart", resolveConnection: () => ({ apiKey }), catalogReader: () => state,
+      fetchImpl: localFetch(origin, "https://api.apimart.ai"),
+    });
+    const req = input({ modelId: model, mode: "text_to_video", modeId: "t2v", parameters: {}, prompt: "tea" });
+    await provider.submit(provider.buildRequest(req), req.idempotencyKey);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("/v1/videos/generations");
+    expect(calls[0].body).toBe('{"model":"MiniMax-H3","prompt":"tea","duration":5,"resolution":"2K","aspect_ratio":"16:9","watermark":false}');
+    expect(calls[0].headers["idempotency-key"]).toBeUndefined();
+  });
+});
+
+it("preserves the signed tail-frame query", () => {
+  expect(metasoTailFrameUrl(videoUrl)).toBe("https://example.invalid/v/last-frame?expires=123&signature=a%2Bb");
+});
+
+it("replays the same paid identity and sealed body when the first response times out", async () => {
+  const orders = new Map<string, string>();
+  vi.stubEnv("NOMI_VENDOR_HTTP_TIMEOUT_MS", "500");
+  try {
+    await withHttpLoopback((response, attempt) => {
+      const key = String(response.req.headers["idempotency-key"]);
+      if (!orders.has(key)) orders.set(key, randomUUID());
+      // Accept the first order but leave the response open until the real transport timeout.
+      if (attempt > 1) response.end(JSON.stringify({ task_id: orders.get(key) }));
+    }, async (origin, calls) => {
+      const provider = createProvider(origin);
+      const req = request();
+      const receipts: PaidSubmissionReceipt[] = [];
+      await withPaidReceiptWriter(receipt => receipts.push(receipt), () => provider.submit(provider.buildRequest(req), req.idempotencyKey));
+      expect(calls).toHaveLength(2);
+      expect(calls[0]).toEqual(calls[1]);
+      expect(orders.size).toBe(1);
+      expect(receipts).toMatchObject([{ taskId: orders.get(req.idempotencyKey), idempotencyKey: req.idempotencyKey }]);
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("stops on 409 without generating a new key", async () => {
+  await withHttpLoopback(response => response.writeHead(409).end("{}"), async (origin, calls) => {
+    const provider = createProvider(origin);
+    const req = request();
+    await expect(provider.submit(provider.buildRequest(req), req.idempotencyKey)).rejects.toMatchObject({
+      cause: { structured: { httpStatus: 409, retryable: false } },
+    });
+    expect(calls.map(call => call.headers["idempotency-key"])).toEqual([req.idempotencyKey]);
+  });
+});
+
+it("reads available models, task usage and signed ledger amounts", async () => {
+  const models = [{ id: model, owned_by: "minimax" }];
+  const usage = { task_id: "job", usage: { input_seconds: 0, output_seconds: 4, input_image_count: 0 },
+    credits: { input: 0, output: 27.28, total: 27.28 }, context_ir: { count: 1, credits: 8.74 }, total_credits: 36.02 };
+  const ledger = { items: [{ id: 10, taskId: "job", amount: -36.02, type: "DEDUCT" }], total: 1 };
+  const responses = [{ data: models }, { data: [] }, {}, usage, { ...usage, task_id: "another" },
+    { ...usage, total_credits: 0 }, ledger, ledger];
+  await withHttpLoopback((response, i) => response.end(JSON.stringify(responses[i - 1])), async (origin, calls) => {
+    const options = { apiKey, fetchImpl: localFetch(origin) };
+    expect(await fetchMetasoAvailableModels({ fetchImpl: options.fetchImpl })).toEqual({ status: "unconfigured" });
+    expect(await fetchMetasoAvailableModels(options)).toEqual({ status: "ok", models });
+    expect(await fetchMetasoAvailableModels(options)).toEqual({ status: "ok", models: [] });
+    expect(await fetchMetasoAvailableModels(options)).toEqual({ status: "fetch-failed" });
+    expect(await fetchMetasoTaskUsage({ ...options, taskId: "job" })).toEqual(usage);
+    expect(await fetchMetasoTaskUsage({ ...options, taskId: "job" })).toBeNull();
+    expect(await fetchMetasoTaskUsage({ ...options, taskId: "job" })).toBeNull();
+    for (const pageSize of [0, 101]) expect(await fetchMetasoCreditTransactions({ ...options, pageNum: 2, pageSize })).toEqual(ledger);
+    expect(calls.map(call => call.url)).toEqual([
+      ...Array(3).fill("/api/minimax/v1/models"), ...Array(3).fill(root + "query/video_generation/job/usage"),
+      root + "credits/transactions?page_num=2&page_size=1", root + "credits/transactions?page_num=2&page_size=100",
+    ]);
+    for (const call of calls) expect(call).toMatchObject({ method: "GET", headers: { authorization: `Bearer ${apiKey}` } });
+  });
+});

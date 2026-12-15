@@ -368,9 +368,9 @@ describe("全目录性质：每个内置视频档案 × 每家 × 五种输入�
 /** 外部读详情三种拒收的回执（与 origin/main 那一版逐字段相同；改了要在 PR 里说明外部助手看到的什么变了）。 */
 const READ_REFUSALS = {
   ambiguous: {
-    message: "Ambiguous model: minimax-h3 is carried by 3 providers",
+    message: "Ambiguous model: minimax-h3 is carried by 4 providers",
     code: "ambiguous_model_vendor",
-    details: { modelKey: "minimax-h3", vendorsForModelId: "kie,apimart,minimax" },
+    details: { modelKey: "minimax-h3", vendorsForModelId: "kie,apimart,minimax,metaso" },
   },
   unknown: {
     message: "Unknown model: totally-not-a-model",
@@ -380,7 +380,7 @@ const READ_REFUSALS = {
   unknownAtVendor: {
     message: "Unknown model: minimax-h3",
     code: "unknown_model_identity",
-    details: { modelKey: "minimax-h3", vendorsForModelId: "kie,apimart,minimax", vendor: "nope-vendor" },
+    details: { modelKey: "minimax-h3", vendorsForModelId: "kie,apimart,minimax,metaso", vendor: "nope-vendor" },
   },
 } as const;
 

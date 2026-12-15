@@ -943,6 +943,38 @@
       "modeId": "first"
     }
   },
+  "minimax-h3-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "minimax-h3-metaso",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "minimax-h3-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "minimax-h3-metaso",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
+  "minimax-h3-regeneration-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "minimax-h3-regeneration-metaso",
+      "modelVendor": "kie",
+      "modeId": "source_file"
+    }
+  },
+  "minimax-h3-regeneration-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "minimax-h3-regeneration-metaso",
+      "modelVendor": "apimart",
+      "modeId": "source_file"
+    }
+  },
   "minimax-music-3/kie": {
     "image": {},
     "video": {}
@@ -2196,6 +2228,24 @@
       "modelKey": "google/imagen4-ultra",
       "modelVendor": "apimart",
       "modeId": "t2i"
+    },
+    "video": {}
+  },
+  "minimax-h3-image-metaso/kie": {
+    "image": {
+      "modelKey": "MiniMax-H3-Image",
+      "modelVendor": "kie",
+      "modeId": "t2i",
+      "refModeId": "edit"
+    },
+    "video": {}
+  },
+  "minimax-h3-image-metaso/apimart": {
+    "image": {
+      "modelKey": "MiniMax-H3-Image",
+      "modelVendor": "apimart",
+      "modeId": "t2i",
+      "refModeId": "edit"
     },
     "video": {}
   },

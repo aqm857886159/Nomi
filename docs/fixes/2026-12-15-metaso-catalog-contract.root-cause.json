@@ -1,0 +1,163 @@
+{
+  "schema_version": 3,
+  "context": { "kind": "not-context-related" },
+  "id": "2026-12-15-metaso-catalog-contract",
+  "problem_type": "内置接入在投影时丢失操作和账户声明",
+  "symptom": "单一积分源的零余额读成未知，异步操作播种后无法按声明取消。",
+  "direct_cause": "旧余额读面固定双端点和金额字段，reconcileMappings 只复制查询和状态，遗漏交付和取消。",
+  "class_root": "供应商声明在读写两端被另一份固定能力清单替代。",
+  "affected_population": [
+    "只有账户积分的连接和同时提供可取消视频及不可取消图片的供应商"
+  ],
+  "scope_paths": [
+    "electron/ai/onboarding/vendorAccountBalance.ts",
+    "electron/catalog/builtinVendorSeeds.ts",
+    "electron/catalog/directKeyCredential.ts",
+    "electron/catalog/metasoAccounting.ts",
+    "electron/catalog/metasoImages.ts",
+    "electron/catalog/metasoPricingData.ts",
+    "electron/catalog/metasoRequestTransforms.ts",
+    "electron/catalog/metasoVendor.ts",
+    "electron/catalog/metasoVideos.ts",
+    "electron/catalog/minimaxContentCodec.ts",
+    "electron/catalog/minimaxOfficial.ts",
+    "electron/catalog/seedBuiltins.ts",
+    "electron/catalog/seedModelIdentity.ts",
+    "electron/catalog/taskParamsReferences.ts"
+  ],
+  "entry_points": [
+    "设置刷新与保存检查、发送前余额快照",
+    "播种与更新、请求批准和提交、按任务号回读"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "checked_at": "2026-12-15",
+      "purpose": "核对单一积分源、角色、任务处置和用量回执"
+    }
+  ],
+  "invariants": [
+    "同账户并发读取峰值为一，零积分保留，未声明密钥额度时不请求。",
+    "播种两次后合法请求仍可提交，视频可取消，图片只轮询，独立增强只返回文字。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/catalog/seedBuiltins.ts",
+    "tests": [
+      "electron/ai/onboarding/vendorAccountBalance.test.ts",
+      "electron/ai/onboarding/t6aModelUsage.test.ts",
+      "electron/catalog/metaso.test.ts",
+      "electron/catalog/metasoLoopback.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-15",
+  "doors": [
+    {"kind": "read", "path": "electron/catalog/builtinVendorSeeds.ts", "symbol": "METASO_VENDOR_SEED"},
+    {"kind": "read", "path": "electron/catalog/builtinVendorSeeds.ts", "symbol": "BUILTIN_VENDOR_SEEDS"},
+    {"kind": "read", "path": "electron/catalog/directKeyCredential.ts", "symbol": "checkVendorAccountBalance"},
+    {"kind": "read", "path": "electron/catalog/metasoAccounting.ts", "symbol": "metasoGet"},
+    {"kind": "read", "path": "electron/catalog/metasoImages.ts", "symbol": "metasoMappings"},
+    {"kind": "read", "path": "electron/catalog/metasoPricingData.ts", "symbol": "METASO_PRICING"},
+    {"kind": "read", "path": "electron/catalog/metasoRequestTransforms.ts", "symbol": "mediaContent"},
+    {"kind": "read", "path": "electron/catalog/metasoRequestTransforms.ts", "symbol": "minimaxContent"},
+    {"kind": "read", "path": "electron/catalog/metasoVendor.ts", "symbol": "METASO_VENDOR_SEED"},
+    {"kind": "read", "path": "electron/catalog/metasoVendor.ts", "symbol": "metasoGet"},
+    {"kind": "read", "path": "electron/catalog/metasoVideos.ts", "symbol": "metasoMappings"},
+    {"kind": "read", "path": "electron/catalog/minimaxContentCodec.ts", "symbol": "mediaContent"},
+    {"kind": "read", "path": "electron/catalog/minimaxOfficial.ts", "symbol": "minimaxContent"},
+    {"kind": "read", "path": "electron/catalog/seedBuiltins.ts", "symbol": "METASO_VENDOR_SEED"},
+    {"kind": "read", "path": "electron/catalog/seedBuiltins.ts", "symbol": "curatedCatalogLifecycle"},
+    {"kind": "read", "path": "electron/catalog/seedBuiltins.ts", "symbol": "BUILTIN_VENDOR_SEEDS"},
+    {"kind": "read", "path": "electron/catalog/seedModelIdentity.ts", "symbol": "FLAGSHIP_MODEL_KEYS"},
+    {"kind": "read", "path": "electron/catalog/taskParamsReferences.ts", "symbol": "containsRefUrl"},
+    {"kind": "write", "path": "electron/ai/onboarding/vendorAccountBalance.ts", "symbol": "balanceReader"},
+    {"kind": "write", "path": "electron/catalog/metasoRequestTransforms.ts", "symbol": "registerRequestTransform"},
+    {"kind": "write", "path": "electron/catalog/minimaxOfficial.ts", "symbol": "registerRequestTransform"},
+    {"kind": "write", "path": "electron/catalog/seedBuiltins.ts", "symbol": "reconcileMappings"}
+  ],
+  "door_reduction": {
+    "before": 8,
+    "after": 22,
+    "why_not": "按变更文件中实际引用的符号与主线比对。新增入口包含新供应商的模型、计价和查询声明。保存探测与余额共用在途请求，两个视频接口共用角色编码，播种和发布共用合同字段。"
+  },
+  "generality_proof": "新建和升级共用映射对账，保存、设置和发送共用按源与凭据隔离的余额读取，新增供应商无需在执行层判名。",
+  "shared_boundaries": [
+    {
+      "path": "electron/ai/onboarding/vendorAccountBalance.ts",
+      "symbol": "balanceReader",
+      "responsibility": "按账户合并在途请求和串行读取已声明的端点"
+    },
+    {
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "reconcileMappings",
+      "responsibility": "保留声明的异步交付方式与取消操作"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/ai/onboarding/vendorAccountBalance.ts",
+      "entry_point": "checkVendorAccountBalance",
+      "disposition": "enforced",
+      "evidence": "保存候选凭据走 balanceReader 读取账户和可选额度"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorAccountBalance.ts",
+      "entry_point": "readModelSettingsAccount",
+      "disposition": "enforced",
+      "evidence": "设置刷新经相同读面合并在途账户请求"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "所有后续单端点账户和带取消操作的异步映射都能触发相同缺口。",
+    "same_class_scan": [
+      "door-map balanceReader 核到三个在用入口，查 remain_balance 和 remain_credits 对照双端点旧合同。",
+      "door-map reconcileMappings 核到 applyBuiltinSeeds，查 mapping.abandon 确认取消与恢复依赖播种结果。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/catalog/seedBuiltins.ts",
+    "invariant": "所有内置操作对账保留交付声明，所有余额读面使用同一组端点声明。",
+    "failure_mode": "声明不完整在模块加载拒绝，非法报文在发出前拒绝，未知余额不合成零。",
+    "exception_policy": "none",
+    "strategy": "用同一份操作字段生成播种和对账输入，删除设置按供应商判名和强制双请求。",
+    "artifacts": [
+      "electron/catalog/seedBuiltins.ts",
+      "electron/ai/onboarding/vendorAccountBalance.ts",
+      "electron/catalog/metasoRequestTransforms.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/ai/onboarding/vendorAccountBalance.test.ts",
+    "electron/ai/onboarding/t6aModelUsage.test.ts",
+    "electron/catalog/metaso.test.ts",
+    "electron/catalog/metasoLoopback.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/ai/onboarding/vendorAccountBalance.test.ts",
+    "electron/ai/onboarding/t6aModelUsage.test.ts",
+    "electron/catalog/metaso.test.ts",
+    "electron/catalog/metasoLoopback.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/ai/onboarding/vendorAccountBalance.ts"
+    ],
+    "rationale": "移除设置中的单供应商判断和两个并行请求入口。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "由应用内目录、请求模板和余额声明决定，复用现有重试策略。",
+    "exit_criteria": []
+  },
+  "migration": "追加新供应商，旧映射无声明时保留原形，保留用户启停与选择。",
+  "residual_risks": [
+    "只以本机回环核验，真实计费和线上素材资格未验证。"
+  ]
+}

@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 700,
-  "archetypes": 101,
+  "samples": 724,
+  "archetypes": 104,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -15,7 +15,7 @@
    "run": 0,
    "emptyValue": 0
   },
-  "pathsDiffer": 126
+  "pathsDiffer": 147
  },
  "pathDifferences": [
   {
@@ -359,6 +359,132 @@
    "kind": "one-refused",
    "canvasStatus": "sent",
    "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "minimax-h3-image-metaso|metaso|MiniMax-H3-Image|edit->t2i",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->firstlast",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->firstlast_ref",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->ref",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->t2v",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->first",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->firstlast_ref",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->ref",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->t2v",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->first",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->firstlast",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->ref",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->t2v",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->first",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast_ref",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->t2v",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->first",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast_ref",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->ref",
+   "kind": "one-refused",
+   "canvasStatus": "refused:Error",
+   "runStatus": "sent"
   },
   {
    "id": "minimax-h3|kie|minimax-h3|ref->i2v",
@@ -1080,6 +1206,8 @@
   "minimax-h3-apimart|apimart|MiniMax-H3|t2v->first",
   "minimax-h3-apimart|apimart|MiniMax-H3|t2v->firstlast",
   "minimax-h3-apimart|apimart|MiniMax-H3|t2v->ref",
+  "minimax-h3-image-metaso|metaso|MiniMax-H3-Image|edit->t2i",
+  "minimax-h3-image-metaso|metaso|MiniMax-H3-Image|t2i->edit",
   "minimax-h3-max|apimart|MiniMax-H3-Max|i2v->ref",
   "minimax-h3-max|apimart|MiniMax-H3-Max|i2v->t2v",
   "minimax-h3-max|apimart|MiniMax-H3-Max|ref->i2v",
@@ -1092,6 +1220,28 @@
   "minimax-h3-max|fal|minimax/h3-max|ref->t2v",
   "minimax-h3-max|fal|minimax/h3-max|t2v->i2v",
   "minimax-h3-max|fal|minimax/h3-max|t2v->ref",
+  "minimax-h3-metaso|metaso|MiniMax-H3|first->firstlast",
+  "minimax-h3-metaso|metaso|MiniMax-H3|first->firstlast_ref",
+  "minimax-h3-metaso|metaso|MiniMax-H3|first->ref",
+  "minimax-h3-metaso|metaso|MiniMax-H3|first->t2v",
+  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->first",
+  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->firstlast_ref",
+  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->ref",
+  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->t2v",
+  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->first",
+  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->firstlast",
+  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->ref",
+  "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->t2v",
+  "minimax-h3-metaso|metaso|MiniMax-H3|ref->first",
+  "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast",
+  "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast_ref",
+  "minimax-h3-metaso|metaso|MiniMax-H3|ref->t2v",
+  "minimax-h3-metaso|metaso|MiniMax-H3|t2v->first",
+  "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast",
+  "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast_ref",
+  "minimax-h3-metaso|metaso|MiniMax-H3|t2v->ref",
+  "minimax-h3-regeneration-metaso|metaso|MiniMax-H3-Regeneration|source_file->source_task",
+  "minimax-h3-regeneration-metaso|metaso|MiniMax-H3-Regeneration|source_task->source_file",
   "minimax-h3|kie|minimax-h3|i2v->ref",
   "minimax-h3|kie|minimax-h3|i2v->t2v",
   "minimax-h3|kie|minimax-h3|ref->i2v",
@@ -3179,6 +3329,40 @@
    }
   },
   {
+   "id": "minimax-h3-image-metaso|metaso|MiniMax-H3-Image|edit->t2i",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-image-metaso|metaso|MiniMax-H3-Image|t2i->edit",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
    "id": "minimax-h3-max|fal|minimax/h3-max|i2v->ref",
    "canvas": {
     "status": "refused:Error",
@@ -3224,6 +3408,380 @@
    "run": {
     "status": "refused:apimart_provider_error",
     "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->firstlast",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->firstlast_ref",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->ref",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->t2v",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->first",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->firstlast_ref",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->ref",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->t2v",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->first",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->firstlast",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->ref",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast_ref->t2v",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->first",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast_ref",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->t2v",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->first",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast_ref",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->ref",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-regeneration-metaso|metaso|MiniMax-H3-Regeneration|source_file->source_task",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3-regeneration-metaso|metaso|MiniMax-H3-Regeneration|source_task->source_file",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null

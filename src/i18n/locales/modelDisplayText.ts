@@ -1,6 +1,20 @@
 // English display equivalents for curated model metadata. The Chinese source
 // values remain stable because old projects and catalog mappings may persist them.
 export const enModelDisplayText: Readonly<Record<string, string>> = {
+  '秘塔 AI': 'Metaso AI',
+  '参考图或视频，可加音频': 'Use images or video, with optional audio',
+  '指定首帧和尾帧': 'Set the first and last frames',
+  '按本账户的有声 768P 任务升至 2K': 'Upgrade a 768P video with audio from this account to 2K',
+  '按顺序参考 1–3 张图': 'Use 1–3 images in order',
+  '源任务': 'Source task',
+  '自定义尺寸': 'Custom size',
+  '输出压缩质量': 'Output quality',
+  '附上原提示词、参考素材和有声 768P 视频': 'Provide the original prompt, references and 768P video with audio',
+  '首尾帧和参考图': 'Frames and reference images',
+  '首帧和参考图，可加尾帧，共最多 9 张': 'First frame, references and optional last frame, up to 9 images total',
+  '首帧图驱动': 'Start from the first frame',
+  '优先通道': 'Priority queue',
+  '提取尾帧': 'Extract last frame',
   参考视频起始秒: 'Reference video start (seconds)',
   参考视频必须含音轨: 'Require audio in reference video',
   关键帧动画: 'Keyframe animation',
