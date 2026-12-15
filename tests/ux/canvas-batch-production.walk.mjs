@@ -305,9 +305,9 @@ try {
   check(Boolean(targetHit), '下游节点身上找得到一个没被浮层盖住的点')
   await win.mouse.click(targetHit.x, targetHit.y)
   await win.waitForTimeout(500)
-  await win.locator(`[data-node-id="${targetId}"] button[aria-label="生成素材"]`).first().click({ timeout: 5000 })
+  await win.locator(`[data-node-id="${targetId}"] button[aria-label="生成素材"]`).first().click({ timeout: stationTimeout({ operations: 1 }) })
   const planBar = win.locator('[data-batch-plan-overlay]')
-  await planBar.waitFor({ timeout: 8000 })
+  await planBar.waitFor({ timeout: stationTimeout({ operations: 2 }) })
   await win.waitForTimeout(400)
   const planGeometry = await win.evaluate(() => {
     const rectOf = (element) => { const r = element.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } }
