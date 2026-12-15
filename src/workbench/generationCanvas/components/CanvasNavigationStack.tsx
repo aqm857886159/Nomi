@@ -58,7 +58,6 @@ type CanvasNavigationStackProps = {
   /** 框工具就绪中。 */
   frameToolArmed?: boolean
   onToggleFrameTool?: () => void
-  batchPlanOverlay?: React.ReactNode
 }
 
 function LiveCanvasMinimap({
@@ -188,7 +187,6 @@ export function CanvasNavigationStack({
   onZoomTo,
   frameToolArmed = false,
   onToggleFrameTool,
-  batchPlanOverlay,
 }: CanvasNavigationStackProps): JSX.Element {
   const { t } = useTranslation()
   const hasMinimapContent = nodes.length >= MINIMAP_MIN_NODES
@@ -233,7 +231,6 @@ export function CanvasNavigationStack({
           />
         )
       ) : null}
-      {batchPlanOverlay}
       <div className="flex items-center gap-2 pointer-events-none">
         <div
           className={cn(

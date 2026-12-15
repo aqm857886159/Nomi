@@ -2,7 +2,7 @@
 /**
  * 批量条那一格合计（A2.1 验收第 2 轮）：同一组镜头，条上画出来的合计 === 发送键那一套格式函数对 `sumPricesByUnit` 结果印的字，
  * 而且每个单位小计都带发送键同一个单位记号（积分带硬币）——不是一个裸数。中文、英文各一条。
- * 取价钩子换成定好的合计（取价本身由 useNodePricePreview.test 管）；条本身、格式函数、词典、单位偏好都是真的。
+ * 取价钩子换成定好的合计（取价本身由 useNodePricePreview.test 管）；条本身、React Flow 外壳、格式函数、词典、单位偏好都是真的。
  */
 import React from 'react'
 import { flushSync } from 'react-dom'
@@ -13,12 +13,9 @@ import type { VendorPricePreview } from '../../../../electron/shared/contracts/v
 
 const harness = vi.hoisted(() => ({ totals: null as PriceTotals | null }))
 
-vi.mock('@xyflow/react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@xyflow/react')>()),
-  useViewport: () => ({ x: 0, y: 0, zoom: 1 }),
-}))
 vi.mock('./useBatchPlanCost', () => ({ useBatchPlanCost: () => harness.totals }))
 
+import { ReactFlowProvider } from '@xyflow/react'
 import i18n from '../../../i18n'
 import { BatchPlanOverlay } from './BatchPlanOverlay'
 import { useBatchPlanPreviewStore } from './batchPlanPreview'
@@ -45,7 +42,7 @@ const items: PricedItem[] = [
 function renderBar(): HTMLElement {
   const host = document.createElement('div')
   const root = createRoot(host)
-  flushSync(() => root.render(<BatchPlanOverlay />))
+  flushSync(() => root.render(<ReactFlowProvider><BatchPlanOverlay /></ReactFlowProvider>))
   unmounts.push(() => flushSync(() => root.unmount()))
   return host
 }
