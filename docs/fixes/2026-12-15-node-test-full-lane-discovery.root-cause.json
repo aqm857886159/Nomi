@@ -3,7 +3,7 @@
   "id": "2026-12-15-node-test-full-lane-discovery",
   "problem_type": "手写测试清单让 CI 全量车道静默漏跑新增和改名的 Node 测试",
   "symptom": "PR #1950 的 full 车道漏跑 evals/t-text/t-text.node-test.mjs，沙箱依赖缺失到后续 focused 才暴露。单跑 tests/ux/g1/c0-r30.node-test.mjs 也复现首个工具得分 N/A (0/0)，预期 0/1 (0%)。",
-  "direct_cause": "package.json 的 test:node-suites 串联手写 test:* 清单，漏掉 t-text 与 c0-r30 等文件。后者两次工具调用仍用 draft_shots，评分器已识别 nomi_storyboard_write。",
+  "direct_cause": "package.json 的 test:node-suites 串联手写 test:* 清单，漏掉 t-text 与 c0-r30 等文件。后者测试夹具已迁移到 draft_shots，scorePlanner 仍匹配已退役的 nomi_storyboard_write。",
   "class_root": "验收入口 scripts/check-gates-chain.mjs 只核对已命名的门岗和慢测，未以 Git 跟踪的全部 *.node-test.mjs 为分母，文件加入仓库与加入 full 车道是两次独立操作。",
   "context": {
     "kind": "not-context-related",
@@ -82,6 +82,6 @@
     "rationale": "复用仓库已有的 Git 路径读取、脚本可达性和 Node 内建测试执行器，无依赖升级需求。",
     "exit_criteria": []
   },
-  "migration": "保留 test:node-suites 和 test:agent-runtime 入口，c0-r30 两处夹具改用 nomi_storyboard_write。无用户数据迁移。",
+  "migration": "保留 test:node-suites 和 test:agent-runtime 入口，scorePlanner 改用现役 draft_shots 动词并还原 c0-r30 测试夹具。无用户数据迁移。",
   "residual_risks": ["静态分析不推断运行时拼出的测试路径，未来采用动态加载的已有入口可能与 runner 重复执行。"]
 }
