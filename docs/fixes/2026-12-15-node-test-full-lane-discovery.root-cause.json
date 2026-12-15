@@ -1,0 +1,87 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-15-node-test-full-lane-discovery",
+  "problem_type": "手写测试清单让 CI 全量车道静默漏跑新增和改名的 Node 测试",
+  "symptom": "PR #1950 的 full 车道漏跑 evals/t-text/t-text.node-test.mjs，沙箱依赖缺失到后续 focused 才暴露。单跑 tests/ux/g1/c0-r30.node-test.mjs 也复现首个工具得分 N/A (0/0)，预期 0/1 (0%)。",
+  "direct_cause": "package.json 的 test:node-suites 串联手写 test:* 清单，漏掉 t-text 与 c0-r30 等文件。后者两次工具调用仍用 draft_shots，评分器已识别 nomi_storyboard_write。",
+  "class_root": "验收入口 scripts/check-gates-chain.mjs 只核对已命名的门岗和慢测，未以 Git 跟踪的全部 *.node-test.mjs 为分母，文件加入仓库与加入 full 车道是两次独立操作。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "问题可在本地通过 Git 文件列表、package.json、工作流及直接执行评分夹具复现，不涉及模型上下文。"
+  },
+  "affected_population": ["依赖 full 车道判断回归风险的开发者、评审者及 CI"],
+  "scope_paths": [
+    "scripts/node-test-discovery.mjs",
+    "scripts/run-node-test-suites.mjs",
+    "scripts/check-gates-chain.mjs",
+    "package.json",
+    "docs/engineering/node-test-exclusions.json"
+  ],
+  "entry_points": [
+    "quality-gate.yml 的 Unit full 分片经 test:node-suites 调用统一 runner",
+    "推送前与 CI Contracts 经 check:gates-chain 校验覆盖与排除登记"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "哪些测试已由本仓 CI 跑过、哪些交给统一 runner 由本仓脚本、工作流与静态导入关系决定。",
+  "invariants": [
+    "评审者在 full 车道能看到每份受跟踪 Node 测试的执行结果，已有入口负责的文件不再由 runner 点名。",
+    "遗漏文件、失效接线及无效或多余的排除项逐文件报错，有效限期排除和完整覆盖均放行。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/node-test-discovery.mjs",
+    "tests": ["scripts/node-test-discovery.node-test.mjs"]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-14",
+  "doors": [
+    { "kind": "read", "path": "scripts/check-gates-chain.mjs", "symbol": "collectFullLaneCoveredNodeTests" },
+    { "kind": "read", "path": "scripts/run-node-test-suites.mjs", "symbol": "discoverFullLaneRunnerNodeTests" }
+  ],
+  "door_reduction": { "before": 5, "after": 2 },
+  "generality_proof": "以 git ls-files 得到跨目录全集，扣除既有执行入口与唯一排除登记。运行和验收共用同一发现函数，新文件和改名无需手工补清单，删掉 runner 接线后验收不能再把它的文件计为已跑。",
+  "shared_boundaries": [
+    { "path": "scripts/node-test-discovery.mjs", "symbol": "collectContractsCoveredNodeTests", "responsibility": "展开可达脚本、官网步骤、工作流与静态导入。" },
+    { "path": "scripts/node-test-discovery.mjs", "symbol": "discoverFullLaneRunnerNodeTests", "responsibility": "从 Git 全集算出 full 分片待运行的有序文件列表。" },
+    { "path": "scripts/node-test-discovery.mjs", "symbol": "collectFullLaneCoveredNodeTests", "responsibility": "核对工作流与脚本接线后才计入自动发现的文件。" },
+    { "path": "scripts/node-test-discovery.mjs", "symbol": "nodeTestCoverageProblems", "responsibility": "双向检查漏测、排除理由、期限及冗余登记。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "scripts/run-node-test-suites.mjs", "entry_point": "discoverFullLaneRunnerNodeTests", "disposition": "enforced", "evidence": "执行与 --list 同源，覆盖 evals/t-text、scripts 和 tests/ux 下的旧清单漏项。" },
+    { "path": "scripts/check-gates-chain.mjs", "entry_point": "main", "disposition": "enforced", "evidence": "删去包脚本或 full 工作流接线后，门岗列出 t-text 等丢失文件并非零退出。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次新增、移动测试或合并脚本清单时都可能遗漏，focused 的按需选测无法保证 full 覆盖。",
+    "same_class_scan": [
+      "在 e1d8be3b7 上按首次命中去重，将 git ls-files 的 192 份测试分六组。gates:contracts 可达命令含通配符 108 份，SITE_STEPS 15 份，工作流另增 2 份，静态导入另增 2 份，旧 test:node-suites 22 份，剩余 43 份。统一 runner 应选中后两组共 65 份。",
+      "检查 install-claude-hooks 与 sweep-budget 的静态导入，分别覆盖 attention-cue 与 credential-precheck。工作流可达的 electron-install-identity 已在 Contracts 计数。",
+      "检索 scripts、tests、.github 和 rules.json，五条旧脚本的清单断言仅见 gate-slimming.node-test.mjs，改为验证实际发现结果。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/node-test-discovery.mjs",
+    "invariant": "新增受跟踪测试默认进入 full，已覆盖文件和有期限的有效排除项不进入补跑列表。",
+    "failure_mode": "check:gates-chain 发现漏项、逾期、过远、已删除或已覆盖的排除项即列出文件并退出 1。",
+    "exception_policy": "none",
+    "strategy": "删除五份清单，run-node-test-suites.mjs 和 check:gates-chain 共用 node-test-discovery.mjs 与 node-test-exclusions.json。复查日用 --list 与断线反例核对，预期漏测及失效登记均为零，出现任一项重开。",
+    "artifacts": ["scripts/node-test-discovery.mjs", "scripts/run-node-test-suites.mjs", "scripts/check-gates-chain.mjs", "package.json"]
+  },
+  "regression_tests": ["scripts/node-test-discovery.node-test.mjs", "scripts/gate-slimming.node-test.mjs", "tests/ux/g1/c0-r30.node-test.mjs"],
+  "class_regression_tests": ["scripts/node-test-discovery.node-test.mjs"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["package.json", "scripts/gate-slimming.node-test.mjs"],
+    "rationale": "删除 test:agent-worktree-janitor、test:stats、test:mcp-legacy-entry、test:eng-system、test:intake-radar 和针对旧清单的断言。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "复用仓库已有的 Git 路径读取、脚本可达性和 Node 内建测试执行器，无依赖升级需求。",
+    "exit_criteria": []
+  },
+  "migration": "保留 test:node-suites 和 test:agent-runtime 入口，c0-r30 两处夹具改用 nomi_storyboard_write。无用户数据迁移。",
+  "residual_risks": ["静态分析不推断运行时拼出的测试路径，未来采用动态加载的已有入口可能与 runner 重复执行。"]
+}

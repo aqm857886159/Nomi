@@ -188,7 +188,7 @@ export function slowTestFileProblems(scripts, reachable, slowFiles = SLOW_TEST_F
     .map((file) => `${file}：在 SLOW_TEST_FILES 里（只在 CI 跑），但 gates 链可达的任何脚本命令都没点名它——这份测试没人跑`)
 }
 
-function main() {
+async function main() {
   const splitProblems = splitCoverageProblems()
   if (splitProblems.length > 0) {
     console.error('❌ gates:contracts 分作业没接上：')
@@ -202,6 +202,18 @@ function main() {
 
   if (!scripts.gates) {
     console.error('❌ package.json 里没有 "gates" 脚本——门岗链本身不见了。')
+    process.exit(1)
+  }
+
+  // 发现模块复用本文件的 resolveReachable，只在执行 CLI 时加载。
+  const { collectFullLaneCoveredNodeTests, nodeTestCoverageProblems, readNodeTestExclusions, trackedNodeTests } = await import('./node-test-discovery.mjs')
+  const nodeTests = trackedNodeTests(repoRoot)
+  const inventory = { trackedFiles: nodeTests, exclusionsDoc: readNodeTestExclusions(repoRoot) }
+  const fullLaneCoveredFiles = collectFullLaneCoveredNodeTests(repoRoot, { scripts, ...inventory })
+  const coverageProblems = nodeTestCoverageProblems({ ...inventory, fullLaneCoveredFiles })
+  if (coverageProblems.length > 0) {
+    console.error('❌ CI full 车道的 Node 测试覆盖或排除登记有误：')
+    for (const problem of coverageProblems) console.error(`   · ${problem}`)
     process.exit(1)
   }
 
