@@ -33,6 +33,7 @@ import {
 } from './lib/context-attribution.mjs'
 import { contractFileDate } from './lib/root-cause-contract-helpers.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
+import { REGISTRY_FILE, computeExpiringPins } from './check-supply-chain-pins.mjs'
 import { resolveRecurrenceRef } from './root-cause-contracts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -424,6 +425,16 @@ export function buildContextReport({ repo = repoRoot, from = null, to = null, js
   return json ? JSON.stringify(metrics, null, 2) : formatContextReport(metrics)
 }
 
+/** 版本钉到期前 14 天（含已过期）在开工那一行里露面：一行写名字和到期日；没有就空串。登记表读不到也不阻断。 */
+export function formatExpiringPins(repo, today) {
+  let registry
+  try { registry = JSON.parse(fs.readFileSync(path.join(repo, REGISTRY_FILE), 'utf8')) } catch { return '' }
+  const todayMs = Date.parse(`${today}T00:00:00Z`)
+  const expiring = computeExpiringPins(registry, todayMs)
+  if (expiring.length === 0) return ''
+  return ` · 版本钉将到期（先看上游再重钉，见 ${REGISTRY_FILE}）：${expiring.map((pin) => `${pin.id} ${pin.reviewBy}`).join('、')}`
+}
+
 export function formatLine({ escape, recurrence, falsePositive, due }) {
   const esc = escape.total > 0 ? `${pct(escape.escaped, escape.total)}（${escape.escaped}/${escape.total}）` : '—（合同还没带 detected_by）'
   const rec = `声明 ${formatRatio(recurrence.declared.recurred, recurrence.declared.total)} / 旧合同估算 ${formatRatio(recurrence.estimated.recurred, recurrence.estimated.total)}`
@@ -523,7 +534,7 @@ export function buildReport({ repo = repoRoot, today = localToday(), fixesCsv = 
     const fetched = fetchRuns({ today, cacheFile: path.join(repo, '.claude', 'eng-metrics-cache.json'), refresh, ghRun })
     falsePositive = fetched.error ? { error: fetched.error } : computeFalsePositive(fetched.runs, today)
   }
-  return formatLine({ escape, recurrence, falsePositive, due })
+  return formatLine({ escape, recurrence, falsePositive, due }) + formatExpiringPins(repo, today)
 }
 
 function runCandidatesMode(contractPath, repo = repoRoot) {
