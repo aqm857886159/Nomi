@@ -150,8 +150,8 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     }
     const qConverted: VendorPriceQuote = {
       ...q15,
-      usd: 1.53,
-      usdConversionAsOf: '2026-12-15',
+      usd: 7.65,
+      usdConversionAsOf: '2026-12-01',
     }
     const qUsdOnly: VendorPriceQuote = {
       kind: 'estimate',
@@ -205,8 +205,9 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     expect(sendCostUnitOptions(qConverted, tf, locale)).toEqual([])
     expect(sendCostPillText(qConverted, locale, 'usd', tf)).toBe(locale === 'zh-CN' ? '153 点' : '153 credits')
     const descConverted = sendCostDescription(qConverted, tf, locale, 'credits')
-    expect(descConverted).toContain(DICT[locale].creditsUsdConversion.replace('{{usd}}', '$1.53').replace('{{date}}', formatPriceAsOf('2026-12-15', locale)))
+    expect(descConverted).toContain(DICT[locale].creditsUsdConversion.replace('{{usd}}', '$7.65').replace('{{date}}', '2026-12-01'))
     expect(descConverted).toContain('Acme Cloud')
+    expect(descConverted).toContain(formatPriceAsOf('2026-12-15', locale))
 
     // 纯美元供应商（无 credits，菜单只有 CNY/USD 两项，prefer='credits' 回退到美元，绝不印 0 积分）
     expect(sendCostUnitOptions(qUsdOnly, tf, locale).map((o) => o.unit)).toEqual(['cny', 'usd'])

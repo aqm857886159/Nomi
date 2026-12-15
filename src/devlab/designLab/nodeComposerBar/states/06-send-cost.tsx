@@ -32,9 +32,10 @@ const CREDITS_PURE = {
 const CREDITS_CONVERTED = {
   kind: 'estimate',
   unit: 'credits',
-  credits: 153,
-  usd: 1.53,
-  usdConversionAsOf: '2026-12-15',
+  credits: 326.4,
+  usd: 16.32,
+  usdConversionAsOf: '2026-12-01',
+  durationMultiplier: { afterSeconds: 15, multiplier: 2 },
   vendorName: 'Acme Cloud',
   source: 'lab',
   origin: 'snapshot',
@@ -94,8 +95,8 @@ export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
   },
   {
     id: 'sc-l-credits-converted-en',
-    name: '点数 + 美元换算口径（英文）：按钮仍显示 credits，悬停附带换算美元与日期',
+    name: '点数 + 美元换算口径（英文最窄）：326.4 credits 与 $16.32 换算及 2× 翻倍提示不折行',
     source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
-    render: stage({ ...SEEDANCE, locale: 'en', quote: CREDITS_CONVERTED }),
+    render: stage({ ...SEEDANCE, locale: 'en', params: LONGEST, size: { width: 240, height: 135 }, quote: CREDITS_CONVERTED }),
   },
 ]

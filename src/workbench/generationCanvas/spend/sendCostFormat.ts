@@ -263,7 +263,7 @@ export function sendCostDescription(
     if (hasConvertedUsd(quote)) {
       parts.push(t('generationCommon.composer.sendCost.creditsUsdConversion', {
         usd: publicEstimateUsd(quote, locale),
-        date: formatPriceAsOf(quote.usdConversionAsOf, locale),
+        date: quote.usdConversionAsOf,
       }))
     }
     if (multiplierNote) parts.push(multiplierNote)

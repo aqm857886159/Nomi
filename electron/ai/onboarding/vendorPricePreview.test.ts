@@ -387,30 +387,38 @@ describe("quoteFinalRequest (by the final request body)", () => {
 });
 
 describe("pricing chain vendor-agnostic invariant", () => {
-  it("VendorPriceQuoteAmount 闭合 4 分支类型合同（check:test-types 守 8 条负例不可表达）", () => {
+  it("VendorPriceQuoteAmount 闭合 4 分支类型合同（check:test-types 守全量编译期反例不可表达）", () => {
     const usdOnly: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, asOf: "2026-12-15", source: "s" };
     const usdWithCredits: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, credits: 2, creditsConversionAsOf: "2026-11-23", asOf: "2026-12-15", source: "s" };
     const creditsOnly: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", credits: 153, asOf: "2026-12-15", source: "s" };
-    const creditsWithUsd: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", credits: 153, usd: 1.53, usdConversionAsOf: "2026-12-15", asOf: "2026-12-15", source: "s" };
+    const creditsWithUsd: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", credits: 153, usd: 7.65, usdConversionAsOf: "2026-12-01", asOf: "2026-12-15", source: "s" };
     expect([usdOnly.unit, usdWithCredits.unit, creditsOnly.unit, creditsWithUsd.unit]).toEqual(["usd", "usd", "credits", "credits"]);
 
-    // @ts-expect-error unit:"usd" 缺 usd
-    const bad1: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", asOf: "2026-12-15", source: "s" };
-    // @ts-expect-error unit:"usd" 带 credits 缺 creditsConversionAsOf
-    const bad2: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, credits: 2, asOf: "2026-12-15", source: "s" };
-    // @ts-expect-error unit:"usd" 禁带 usdConversionAsOf
-    const bad3: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, usdConversionAsOf: "2026-12-15", asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"credits" 只带 usd 缺 credits
+    const bad1: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", usd: 1, usdConversionAsOf: "2026-12-01", asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"credits" 带 credits + usd 但缺 usdConversionAsOf
+    const bad2: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", credits: 10, usd: 1, asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"usd" 缺金额
+    const bad3a: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"credits" 缺金额
+    const bad3b: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"usd" 带 usd + credits 但缺 creditsConversionAsOf
+    const bad4: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, credits: 2, asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error unit:"usd" 误带 usdConversionAsOf
+    const bad5: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, usdConversionAsOf: "2026-12-01", asOf: "2026-12-15", source: "s" };
     // @ts-expect-error unit:"usd" 只有 creditsConversionAsOf 没有 credits
-    const bad4: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, creditsConversionAsOf: "2026-11-23", asOf: "2026-12-15", source: "s" };
-    // @ts-expect-error unit:"credits" 缺 credits
-    const bad5: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", asOf: "2026-12-15", source: "s" };
-    // @ts-expect-error unit:"credits" 带 usd 缺 usdConversionAsOf
-    const bad6: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", credits: 10, usd: 1, asOf: "2026-12-15", source: "s" };
-    // @ts-expect-error unit:"credits" 禁带 creditsConversionAsOf
-    const bad7: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", credits: 10, creditsConversionAsOf: "2026-11-23", asOf: "2026-12-15", source: "s" };
-    // @ts-expect-error unit:"credits" 只有 usdConversionAsOf 没有 usd
-    const bad8: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "credits", credits: 10, usdConversionAsOf: "2026-12-15", asOf: "2026-12-15", source: "s" };
-    expect([bad1, bad2, bad3, bad4, bad5, bad6, bad7, bad8]).toHaveLength(8);
+    const bad5b: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, creditsConversionAsOf: "2026-11-23", asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error 缺 unit
+    const bad6a: VendorPriceQuote = { kind: "estimate", origin: "snapshot", usd: 0.2, asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error 非法 unit:"eur"
+    const bad6b: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "eur", usd: 0.2, asOf: "2026-12-15", source: "s" };
+    // @ts-expect-error origin:"snapshot" 缺 asOf
+    const bad7: VendorPriceQuote = { kind: "estimate", origin: "snapshot", unit: "usd", usd: 0.2, source: "s" };
+    // @ts-expect-error VendorPriceSnapshot 缺 unit
+    const bad8a: VendorPriceSnapshot = { asOf: "2026-12-15", source: { list: "l", model: "m" }, models: {} };
+    // @ts-expect-error VendorPriceSnapshot 缺 asOf
+    const bad8b: VendorPriceSnapshot = { unit: "credits", source: { list: "l", model: "m" }, models: {} };
+    expect([bad1, bad2, bad3a, bad3b, bad4, bad5, bad5b, bad6a, bad6b, bad7, bad8a, bad8b]).toHaveLength(12);
   });
 
   it("runtime pricing chain files contain zero hardcoded vendor names", () => {
