@@ -16,8 +16,8 @@ import {
   type RunGenerationNodesBatchOptions,
 } from './generationRunController'
 
-/** Execute dependency waves through the original batch runner; failed upstreams block downstreams.
- * @legacy-batch-frozen (P4 S7): fixes only; new batch capabilities belong to the semantic scheduler. */
+/** Execute dependency waves through the batch runner; failed upstreams block downstreams.
+ * 这是画布按边分波的唯一发动机（D2）：依赖只认画布上的边，冻结门与「上游没好不发」都在这里生效。 */
 export async function runGenerationNodesByPlan(
   plan: GenerationScopePlan,
   options: RunGenerationNodesBatchOptions,

@@ -13,7 +13,8 @@
 import { randomUUID } from 'node:crypto'
 import { backfillShotIndexes } from '../shared/canvas/shotNumbering'
 import { validateReferenceEdge, type EdgeAdmissionMode, type EdgeEndpoint } from '../shared/canvas/edgeAdmission'
-import { ANCHOR_META_KEYS, isVisualAnchorKind } from './anchorBible'
+import { ANCHOR_META_KEYS } from './anchorBible'
+import { visualAnchorKindOf } from '../shared/visualAnchorKind'
 import { buildCanvasNodes, type CanvasNodeFactorySpec, type NodeFactoryDeps } from '../shared/canvas/canvasNodeFactory'
 import { layoutBatchWith, type NodeBox } from '../shared/canvas/canvasNodeLayout'
 import {
@@ -221,7 +222,7 @@ export function addNodes(
     // 时会写、headless MCP 这条路以前不写 → **MCP 建的定妆卡冻结门根本看不见**，整条「先冻脸再铺镜头」
     // 的一致性护栏在 MCP 路上等于不存在（2026-08-20 L2 走查实测抓出）。derive 不 hardcode，别人加新锚 kind
     // 时改 anchorBible 一处即可。
-    const withAnchorMark = isVisualAnchorKind(node.kind)
+    const withAnchorMark = visualAnchorKindOf(node as { kind?: string; meta?: Record<string, unknown> })
       ? { ...node, meta: { ...((node as { meta?: Record<string, unknown> }).meta || {}), [ANCHOR_META_KEYS.referenceSheet]: true } }
       : node
     next.nodes.push(withAnchorMark as unknown as CanvasNode)

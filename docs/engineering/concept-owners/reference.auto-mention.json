@@ -28,5 +28,5 @@
     "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx"
   ],
   "since": "2026-10-06",
-  "notes": "用户 10-05：「小张@ …一旦小张图出来了，就加一个 @ 到小张后面」。插在哪（名字第一次出现处紧后面、短名不命中长名内部、不往末尾塞）、补不补（账本 autoReferenced：补过不再补，用户删掉的 @ 不回来）只有 insertAutoMentions 一份；分镜（autoReferencePlan → referenceBindings）与画布（initCanvasAutoReferenceBridge → 手动 @ 同一条建边路）两个调用方各自把结果绑进自己的参考结构，@ 与绑定一起成、一起不成。收不了参考图时切到同模型能收参考图的模式（imageReferenceMode，方案 A，自动引用与参考条「+」共用）。合同 docs/fixes/2026-10-06-storyboard-reuse-canvas-composer.root-cause.json。"
+  "notes": "用户 10-05：「小张@ …一旦小张图出来了，就加一个 @ 到小张后面」。插在哪（名字第一次出现处紧后面、短名不命中长名内部、不往末尾塞）、补不补（账本 autoReferenced：补过不再补，用户删掉的 @ 不回来）只有 insertAutoMentions 一份；分镜（autoReferencePlan → referenceBindings）与画布（initCanvasAutoReferenceBridge → 手动 @ 同一条建边路）两个调用方各自把结果绑进自己的参考结构，@ 与绑定一起成、一起不成。收不了参考图时切到同模型能收参考图的模式（imageReferenceMode，方案 A，自动引用与参考条「+」共用）。合同 docs/fixes/2026-10-06-storyboard-reuse-canvas-composer.root-cause.json。Agent 草稿落画布时「锚 → 视频」的参考边属画布这一半：由落地（landedShotIntent.projectAnchorEdges）调 resolveMentionReference 建边，与本桥建的是同一对同一方式，store 去重只剩一条；桥不抹落地建的边。"
 }

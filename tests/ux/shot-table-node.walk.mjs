@@ -19,7 +19,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp, closeNomiApp } from './_launchApp.mjs'
 import { expect, expectVisible, expectAbsent, proveProbe, clickOrFail, holdAbsent, screenshotSettled, expectNoCjkInEnglishDom, expectNoRawI18nKeysInDom } from './_assert.mjs'
-import { uiText, uiTextPattern } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createCanvasPerformanceFixture } from './fixtures/canvas-performance-fixture.mjs'
 import { canvasFitViewButton } from './_shell.mjs'
@@ -218,12 +218,13 @@ async function walkTrack(track) {
     await sleep(page, 200)
 
     // ⑤ 勾两镜：下方栏换成「已选 2 镜 · 取消选择」
+    const rowCount = await host.locator('[data-shot-table-row]').count()
     const boxes = host.locator('[data-shot-table-row] input[type="checkbox"]')
     await clickOrFail(boxes.nth(0), 'check row 1')
     await clickOrFail(boxes.nth(1), 'check row 2')
     const selectionBar = host.locator('[data-shot-table-composer="selection"]')
     await expectVisible(selectionBar, '勾选态下方栏')
-    await expect(selectionBar).toContainText(zh(track) ? '已选 2 镜' : '2 shots selected')
+    await expect(selectionBar).toContainText(uiTextWith(track.locale, 'shotTable.node.selectedCount', { count: 2 }))
     await expect(selectionBar.getByRole('button')).toHaveCount(1)
     await shot(page, dir, '05-rows-selected')
     await clickOrFail(selectionBar.getByRole('button', { name: uiText(track.locale, 'shotTable.node.clearSelection') }), 'clear row selection')
@@ -270,7 +271,7 @@ async function walkTrack(track) {
     const farCard = host.locator('[data-testid="shot-table-far-card"]')
     await expectVisible(farCard, '远档卡片')
     await expect(host.locator('[data-shot-table-row]')).toHaveCount(0)
-    await expect(farCard).toContainText(new RegExp(uiTextPattern(uiText(track.locale, 'shotTable.count'))))
+    await expect(farCard).toContainText(uiTextWith(track.locale, 'shotTable.count', { count: rowCount }))
     await farCard.locator('img, .h-5.w-9').first().waitFor({ state: 'visible' }).catch(() => { throw new Error('远档卡片没有关键帧条') })
     await shot(page, dir, '07-far-card')
     console.log(`  ✓ ${track.id}`)

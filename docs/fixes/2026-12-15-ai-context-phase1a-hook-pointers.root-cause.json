@@ -1,0 +1,150 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-15-ai-context-phase1a-hook-pointers",
+  "problem_type": "会话入口把历史文档当成现行操作依据",
+  "symptom": "Agent 从推送钩子找快检规则、从每日提醒找模型分诊规则时，会读到过期方案及已退役的技能与报告流程。",
+  "direct_cause": "Shell 注释保留设计出处，模型雷达的 next 提示直接引用原始计划，测试也锁定了旧路径。",
+  "class_root": "实现时把可变的操作指南绑定到历史文档。原钩子行为测试验证了触发和输出，未区分历史指针、目录匹配与运行数据。",
+  "affected_population": [
+    "阅读开发钩子的 Agent",
+    "接收 SessionStart 提示的协调会话"
+  ],
+  "scope_paths": [
+    "scripts/claude-hooks/completion-check.sh",
+    "scripts/claude-hooks/edit-time-reminder.sh",
+    "scripts/claude-hooks/handoff-read.sh",
+    "scripts/claude-hooks/handoff-write.sh",
+    "scripts/claude-hooks/pre-push-check.sh",
+    "scripts/claude-hooks/self-check.sh",
+    "scripts/daily-radar-session.mjs",
+    "scripts/model-radar.ts"
+  ],
+  "entry_points": [
+    "PreToolUse 推送留痕与编辑提示",
+    "SessionStart 雷达分诊与交接",
+    "PreCompact 交接、UserPromptSubmit 自检与完成检查"
+  ],
+  "context": {
+    "kind": "stale-context",
+    "layer": "A",
+    "source": "scripts/claude-hooks/pre-push-check.sh",
+    "authoritative": "scripts/pre-push-contracts.mjs",
+    "evidence": "Phase 1A removed 10 stale docs/plan and docs/research pointers from Claude hooks and daily-radar-session.mjs and locked anti-drift tests"
+  },
+  "external_sources": [],
+  "internal_only_reason": "操作依据、脚本目录和指纹表均由本仓库定义，不涉及外部服务行为。",
+  "invariants": [
+    "推送快检指向执行脚本，协调会话从每日雷达细则完成分诊，技能是否存在都能读到同一指引。",
+    "保留目录触发与指纹数据，所有 Shell 钩子及会话雷达均无历史计划文件或研究报告指针。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/daily-radar-session.mjs",
+    "tests": [
+      "scripts/claude-hooks-anti-drift.node-test.mjs",
+      "scripts/daily-radar-session.node-test.mjs",
+      "scripts/pre-push-check.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-14",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/check-hook-behavior.mjs",
+      "symbol": "RADARS"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/daily-radar-session.mjs",
+      "symbol": "RADARS"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "会话消费 RADARS 生成提示，行为检查消费同一清单构造离线验证。两者职责独立。door-map 不支持 Shell，钩子注释由目录遍历测试覆盖。"
+  },
+  "generality_proof": "会话的各分支共用 RADARS 的分诊出口。遍历所有 Shell 钩子并核对运行数据及目录触发，对新增文件同样生效。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/daily-radar-session.mjs",
+      "symbol": "RADARS",
+      "responsibility": "统一产生供应商模型分诊提示并指向现行细则。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/claude-hooks/pre-push-check.sh",
+      "entry_point": "PreToolUse",
+      "disposition": "enforced",
+      "evidence": "核对推送留痕注释指向快检执行脚本，禁止历史计划文件。"
+    },
+    {
+      "path": "scripts/daily-radar-session.mjs",
+      "entry_point": "runDailyRadar",
+      "disposition": "enforced",
+      "evidence": "有无技能两种路径都验证实际输出的分诊依据。"
+    },
+    {
+      "path": "scripts/claude-hooks/stack-currency-check.sh",
+      "entry_point": "hit_plan",
+      "disposition": "not-affected",
+      "evidence": "匹配计划目录中的 Markdown 编辑事件，不读取某个历史文件，测试保留该触发条件。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "新钩子、规则迁移和旧文档归档均可能再次留下指向旧流程的文字。",
+    "same_class_scan": [
+      "逐个检索 scripts/claude-hooks 下的 Shell 文件，推送、编辑、自检、完成与交接注释均命中。",
+      "追踪 daily-radar-session.mjs 的 RADARS 到会话输出和模型脚本，区分指纹表与分诊文档。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "scripts/daily-radar-session.mjs",
+    "invariant": "模型雷达的各会话分支只能从同一个入口得到当前分诊依据。",
+    "failure_mode": "删除注入历史计划的路径，分诊不再分流到旧技能。独立注释无法由 JS 类型约束，由测试拦截回流。",
+    "exception_policy": "none",
+    "strategy": "移除旧计划常量与所有调用，RADARS 统一引用每日雷达细则。对跨语言的文字引用补充扫描，复查日要求历史指针零命中且数据、触发和分诊正例通过，否则重开。",
+    "artifacts": [
+      "scripts/daily-radar-session.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/claude-hooks-anti-drift.node-test.mjs",
+    "scripts/daily-radar-session.node-test.mjs",
+    "scripts/pre-push-check.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/claude-hooks-anti-drift.node-test.mjs",
+    "scripts/daily-radar-session.node-test.mjs",
+    "scripts/pre-push-check.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/claude-hooks/completion-check.sh",
+      "scripts/claude-hooks/edit-time-reminder.sh",
+      "scripts/claude-hooks/handoff-read.sh",
+      "scripts/claude-hooks/handoff-write.sh",
+      "scripts/claude-hooks/pre-push-check.sh",
+      "scripts/claude-hooks/self-check.sh",
+      "scripts/daily-radar-session.mjs",
+      "scripts/model-radar.ts"
+    ],
+    "rationale": "仅删除旧操作指针和旧提示分支，保留历史文档与运行数据。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "文档归属与提示由仓库脚本控制，无第三方依赖变化。",
+    "exit_criteria": []
+  },
+  "migration": "无持久化格式变化。下次生成提示时直接读取新指引，不改基线或缓存。",
+  "residual_risks": [
+    "静态检查无法判断将来工程文档中的分诊内容是否仍符合业务，复查时需核对脚本输出。"
+  ]
+}

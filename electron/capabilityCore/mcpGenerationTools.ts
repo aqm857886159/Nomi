@@ -365,7 +365,7 @@ async function handlePlanPatchOperation(
     videoModelCandidates: ctx.deps.videoModelCandidates,
     defaultModelForTaskKind: ctx.deps.defaultModelForTaskKind,
     resolvePatchReferences: ctx.resolvePatchReferences,
-    applyPatch: (patch, now, shotId) => ctx.deps.operations.patch(lease.projectId, operationId, patch, now, shotId, input.storyboardTarget),
+    applyPatch: (patch, now, shotId, envelope) => ctx.deps.operations.patch(lease.projectId, operationId, patch, now, shotId, input.storyboardTarget, envelope),
   });
 }
 

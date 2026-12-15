@@ -1,0 +1,173 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-15-agent-anchor-edges",
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-14",
+  "invariant_owner_layer": {
+    "layer": "src/workbench/capability/landedShotIntent.ts",
+    "tests": [
+      "src/workbench/capability/multiShotAnchorEdges.test.ts",
+      "src/workbench/capability/multiShotAnchorOutbound.test.ts"
+    ]
+  },
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "落地投影缺一条边与一个种类判定；与上下文新旧无关。"
+  },
+  "problem_type": "Agent 起草的「角色 / 场景 / 道具锚 + 引用它们的视频」落到画布后没有锚到视频的边，视频请求不带锚，锚的钱白花。",
+  "symptom": "创作者批了「锚加视频」：锚出图扣费，视频请求参考为空（画布 0 条边）；道具图节点不出「定妆」钮，定妆门也拦不住引用它的视频。外部宿主批同样的计划，视频合同在第一下就封死、同样不带锚。",
+  "direct_cause": "落地只建节点、不建边（multiShotCanvasLanding.ts materializeShots）；锚种类 / 锚 id 不进 Run 计划信封，落盘就丢（generationShotEnvelope.ts）；道具没有节点种类，判视觉锚只看 kind，道具图永远不是锚（anchorBible.ts isVisualAnchorNode）；外部宿主调度器在首下封死合同且不读画布边（mcpGenerationMultiShot.ts sealMultiShotFor）。",
+  "class_root": "「一镜依赖哪些锚」没有唯一主人：起草准入、Run 计划落盘、两条落画布路径各推一份，且依赖只在草稿里存在、没有变成画布上的边；画布发动机与定妆门只认边，所以意图和执行之间断了。视觉锚的判定也在主进程与渲染层各写一份、都漏了道具。",
+  "migration": "老 Run 的信封没有 anchorKind / anchorIds，读出来就是「无锚」，落地不连边；老节点的落地指纹没有 anchors 项，按「不认识」处理，改稿也不补边；文稿落的道具图节点不带 anchorKind，仍不是视觉锚，文稿批量行为逐字节不变。过期的「新批量能力只进语义调度器」注释同提交删除。",
+  "affected_population": [
+    "在画布 Agent 里批过「锚 + 引用锚的视频」计划的创作者（应用内主路）。",
+    "经外部 MCP 宿主 gate_request 批同样计划的用户（今天白花锚的钱，之后当场拒封并指向画布）。"
+  ],
+  "scope_paths": [
+    "electron/shared/visualAnchorKind.ts",
+    "electron/shared/generationShotEnvelope.ts",
+    "electron/shared/agentLane/draftCanvasLanding.ts",
+    "electron/capabilityCore/",
+    "electron/productionRun/",
+    "src/workbench/capability/",
+    "src/workbench/generationCanvas/model/anchorBibleKeys.ts",
+    "src/workbench/generationCanvas/store/canvasAutoReference.ts",
+    "src/i18n/locales/agentToolFailure.ts"
+  ],
+  "entry_points": [
+    "draft_shots 起草与改稿 → generationDraftAdmission.admitDraftShots / generationPlanPatch.applyPatch",
+    "Run 计划落盘 → productionGenerationPlanEdits.applyGenerationCandidatePatch",
+    "落画布 → electron/productionRun/multiShotCanvasLanding.buildMaterializeShotsPayload / src/workbench/capability/multiShotCanvasLanding.materializeShots",
+    "外部宿主封存 → mcpGenerationMultiShot.sealMultiShotFor"
+  ],
+  "invariants": [
+    "画布上每条「锚 → 视频」的边都来自 Run 计划的锚依赖，落地一处建、一处拆，创作者删掉的边不补回，老节点不动。",
+    "定妆之前视频零供应商请求；定妆后同一批再按，视频被交出去且请求带锚产物地址（单槽模型只放得下第一张）。",
+    "同一对「来源 → 目标」只有一条边。",
+    "visualAnchorKindOf 全仓只有 electron/shared 一份。",
+    "外部宿主不能封存引用视觉锚的视频（needs_canvas）。"
+  ],
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/shared/visualAnchorKind.ts",
+      "symbol": "visualAnchorKindOf"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "projectAnchorEdges"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationShotEnvelope.ts",
+      "symbol": "withShotAnchorIds"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDraftAdmission.ts",
+      "symbol": "admitDraftShots"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationMultiShot.ts",
+      "symbol": "sealMultiShotFor"
+    }
+  ],
+  "door_reduction": {
+    "before": 8,
+    "after": 5,
+    "why_not": "八处各自判视觉锚 / 各自推锚依赖的写法并成五个家：判定一份、信封写一份、落地连边一份、起草准入一份、封存口一份；其余是只读调用方。"
+  },
+  "regression_tests": [
+    "src/workbench/capability/multiShotAnchorEdges.test.ts",
+    "src/workbench/capability/multiShotAnchorOutbound.test.ts",
+    "electron/capabilityCore/mcpExternalAnchorRefusal.e2e.test.ts",
+    "electron/shared/agentLane/draftCanvasLandingEdges.test.ts"
+  ],
+  "residual_risks": [
+    "只有首帧槽的视频模型（如 Hailuo i2v）装不下的锚不连边（连边口径与手动拖线同一个判据），回执读画布真实的边，如实说没连上；并非 PR-0 能消除。",
+    "「能出图」半句（锚图在定妆后真被供应商用上）只验到请求带地址，未做付费实测，属推断。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "纯内部：画布节点 / 边 / 冻结门与 Run 计划都是 Nomi 自己的领域结构，不涉及第三方协议。",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何新的入口（外部宿主、文稿被 Agent 认领、新手引导落地、将来的首帧与参考视频）只要把依赖留在草稿、不落成边，都会让依赖断在落地与执行之间。",
+    "same_class_scan": [
+      "electron/capabilityCore/generationDraftAdmission.ts: admitDraftShots 是起草唯一准入，已写信封",
+      "src/workbench/capability/multiShotCanvasLanding.ts: 两条落画布路径共用 materializeShots，一处建边",
+      "electron/capabilityCore/mcpGenerationMultiShot.ts: sealMultiShotFor 是外部宿主唯一封存口"
+    ]
+  },
+  "generality_proof": "依赖在计划信封里只有一份（起草与改稿各解析一次），落地只有一个连边函数，视觉锚判定只有一份；发动机与定妆门本来就只认边，所以入口再多，只要落地投影到边，两头就对。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "projectAnchorEdges",
+      "responsibility": "按落地指纹对锚边加 / 拆 / 不动，已有边认它，不补创作者删的边。"
+    },
+    {
+      "path": "electron/shared/visualAnchorKind.ts",
+      "symbol": "visualAnchorKindOf",
+      "responsibility": "主进程与渲染层共用的唯一视觉锚判定，道具靠 meta.anchorKind。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationMultiShot.ts",
+      "symbol": "sealMultiShotFor",
+      "responsibility": "外部宿主封存口：引用视觉锚的视频当场拒（needs_canvas）。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "entry_point": "materializeShots",
+      "disposition": "enforced",
+      "evidence": "建节点后同一事务里投影锚边；认领来的文稿节点不连。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasAutoReference.ts",
+      "entry_point": "applyCanvasAutoReference",
+      "disposition": "enforced",
+      "evidence": "出图桥原先会为同一对再连一条不同方式的边，现在已有边就认它。"
+    },
+    {
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "entry_point": "createMultiShotBatchScheduler",
+      "disposition": "not-affected",
+      "evidence": "外部宿主调度器不读边，由封存口拒绝带锚依赖的计划，不会走到这里。"
+    }
+  ],
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/capability/landedShotIntent.ts",
+    "invariant": "锚依赖只在信封里存一份，落地唯一函数把它投影成边，发动机与定妆门按边工作。",
+    "failure_mode": "信封缺锚依赖、判定与落地不一致会让 multiShotAnchorEdges / multiShotAnchorOutbound 测试红；外部宿主封存带锚依赖的计划当场被拒。",
+    "exception_policy": "none",
+    "strategy": "把「一镜依赖哪些锚」做成计划信封里的字段，落地投影成画布边，视觉锚判定只留一份。",
+    "artifacts": [
+      "src/workbench/capability/landedShotIntent.ts",
+      "electron/shared/visualAnchorKind.ts",
+      "electron/shared/generationShotEnvelope.ts",
+      "electron/capabilityCore/mcpGenerationMultiShot.ts"
+    ]
+  },
+  "class_regression_tests": [
+    "src/workbench/capability/multiShotAnchorEdges.test.ts",
+    "src/workbench/capability/multiShotAnchorOutbound.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/agent/storyboardPlan.ts"
+    ],
+    "rationale": "storyboardPlan.ts 里的本地 anchorKindToNodeKind 与两处各写一份的视觉锚种类集合同提交删除，改引共用实现；过期的批量归属注释一并删。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "没有新增或升级依赖。",
+    "exit_criteria": []
+  }
+}

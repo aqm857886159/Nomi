@@ -5,7 +5,7 @@
 #   (b) 改的文件近 14 天已有 ≥3 次 fix 提交 → 提醒先过重写判据。
 #   (c) 改 CLAUDE.md 或 docs/engineering/rules.json → 提醒改规则的五步走了没有。
 # 只提醒、不拦、fail-open。回馈走 JSON 的 hookSpecificOutput.additionalContext（PreToolUse 的普通 stdout 不进上下文）。
-# 完整规则见 docs/engineering-rules.md「重写判据」与 R5.3；设计与出处见 docs/research/2026-10-01-ai-collaboration-rules/report.md。
+# 完整规则见 docs/engineering-rules.md「重写判据」与 R5.3。触发判断见 scripts/edit-time-reminder.mjs#decideEditTimeReminder。
 set +e
 ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"
 [ -f "$ROOT/scripts/edit-time-reminder.mjs" ] || exit 0

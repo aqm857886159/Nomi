@@ -1,4 +1,4 @@
-import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
+import { generationShotEnvelopeOf, withShotAnchorIds } from "../shared/generationShotEnvelope";
 import { applyPlanCandidatePatch } from "./executionContract";
 import type { GenerationOperation, GenerationOperationStore } from "./mcpGenerationTools";
 
@@ -41,13 +41,13 @@ export function createInMemoryGenerationOperationStore(): GenerationOperationSto
       return operation;
     },
     read,
-    patch(projectId, operationId, patch, now, shotId) {
+    patch(projectId, operationId, patch, now, shotId, _target, envelope) {
       const current = read(projectId, operationId);
       if (!current) throw new Error(`Generation operation not found: ${operationId}`);
       if (current.state !== "draft") throw new Error("new_draft_required: edit a new generation draft");
       if (shotId) {
         if (!current.shots?.some((shot) => shot.shotId === shotId)) throw new Error(`Generation shot not found: ${shotId}`);
-        const shots = current.shots.map((shot) => shot.shotId === shotId ? { ...shot, candidate: applyPlanCandidatePatch(shot.candidate, patch) } : shot);
+        const shots = current.shots.map((shot) => shot.shotId === shotId ? { ...withShotAnchorIds(shot, envelope), candidate: applyPlanCandidatePatch(shot.candidate, patch) } : shot);
         const next = freeze({ ...current, shots, updatedAt: now });
         operations.set(keyFor(projectId, operationId), next);
         return next;

@@ -4,6 +4,8 @@ import type { GeneratePresentationOutcome } from "../shared/productionGeneration
 // 而这一段是纯类型、零运行时）。两份 store（内存版 / Run 账本版）与规划 handler 都从这里取同一份。
 import type { ExecutionContractV1, PlanCandidate } from "./executionContract";
 import type { GenerationOperationDraftShot, GenerationSealMultiShot } from "./mcpGenerationMultiShot";
+import type { PlanPatchEnvelope } from "./generationPlanPatch";
+import type { GenerationShotEnvelope } from "../shared/generationShotEnvelope";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
 import type { ProductionGenerationAuthorizationEnvelopeV1 } from "../productionRun/productionGenerationAuthorization";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
@@ -15,12 +17,7 @@ export type { GenerationOperationState };
  * anchor (identity image) from video shot; `included` drives 试拍/分批. Present only when the operation's
  * plan has shots[]; a single-shot operation omits `shots` entirely (byte-identical to today).
  */
-export type GenerationOperationShot = Readonly<{
-  shotId: string;
-  role?: "anchor" | "shot";
-  included?: boolean;
-  /** 模型拟的短标题（给人看，不进 provider 请求）。见 GenerationOperationDraftShot.title。 */
-  title?: string;
+export type GenerationOperationShot = Readonly<GenerationShotEnvelope & {
   candidate: PlanCandidate;
   contract?: ExecutionContractV1;
 }>;
@@ -78,7 +75,7 @@ export type GenerationOperationStore = {
   create(input: { operationId: string; projectId: string; candidate: PlanCandidate; now: string; origin?: { host: string; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } }; shots?: ReadonlyArray<GenerationOperationDraftShot>; cardHidden?: boolean; policySnapshot?: ProjectAgentApprovalPolicy }): GenerationOperation | Promise<GenerationOperation>;
   read(projectId: string, operationId: string): GenerationOperation | null | Promise<GenerationOperation | null>;
   /** `shotId`：改多镜草稿里的一镜（那一镜的候选 revision +1，其它镜一字不动）；缺省 = 顶层候选。 */
-  patch(projectId: string, operationId: string, patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>, now: string, shotId?: string, target?: GenerationInvocationContext['storyboardTarget']): GenerationOperation | Promise<GenerationOperation>;
+  patch(projectId: string, operationId: string, patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>, now: string, shotId?: string, target?: GenerationInvocationContext['storyboardTarget'], envelope?: PlanPatchEnvelope): GenerationOperation | Promise<GenerationOperation>;
   /**
    * `generate` 动词：摆出这一次出价，报价卡从这一刻起可投影。`requested` 是模型给的 `shotIds` 原样（`undefined` = 没点名）：
    * 摆哪几镜只由 Run 主人按出价账算（`resolveUndecidedGenerationShotScope`），调用方不预解析、不补缺省。
