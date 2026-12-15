@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
@@ -8,13 +8,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { makeTempDir } from '../_test-temp.mjs'
 import { killProcessTree, processTreeSpawnOptions } from './processTree.mjs'
 
-const waitFor = async (predicate, timeoutMs = 3000) => {
+const waitFor = async (predicate, timeoutMs = 3000, detail = () => '等待进程树收尾超时') => {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     if (predicate()) return
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
-  assert.fail('等待进程树收尾超时')
+  assert.fail(detail())
 }
 
 const isAlive = (pid) => {
@@ -66,16 +66,22 @@ test('启动器前台进程组收到 SIGHUP 时子进程和孙进程一起消失
   const lifecycleModule = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../child-process-lifecycle.mjs')).href
   const launcherSource = [
     "import { spawn } from 'node:child_process'",
-    "import fs from 'node:fs'",
     `import { installChildProcessLifecycle } from ${JSON.stringify(lifecycleModule)}`,
+    "process.on('SIGHUP', () => process.exit(129))",
     'const lifecycle = installChildProcessLifecycle()',
-    `const child = lifecycle.track(spawn(process.execPath, ['-e', ${JSON.stringify([
+    `lifecycle.track(spawn(process.execPath, ['-e', ${JSON.stringify([
       "const { spawn } = require('node:child_process')",
-      `const grandchild = spawn(process.execPath, ['-e', ${JSON.stringify("process.on('SIGHUP', () => process.exit(129)); setInterval(() => {}, 1000)")}], { stdio: 'ignore' })`,
-      `require('node:fs').writeFileSync(${JSON.stringify(grandchildPidFile)}, String(grandchild.pid))`,
-      "process.on('SIGHUP', () => process.exit(129)); setInterval(() => {}, 1000)",
+      "const fs = require('node:fs')",
+      "process.on('SIGHUP', () => process.exit(129))",
+      `spawn(process.execPath, ['-e', ${JSON.stringify([
+        "const fs = require('node:fs')",
+        "process.on('SIGHUP', () => process.exit(129))",
+        `fs.writeFileSync(${JSON.stringify(grandchildPidFile)}, String(process.pid))`,
+        'setInterval(() => {}, 1000)',
+      ].join(';'))}], { stdio: 'ignore' })`,
+      `fs.writeFileSync(${JSON.stringify(childPidFile)}, String(process.pid))`,
+      'setInterval(() => {}, 1000)',
     ].join(';'))}], { stdio: 'ignore' }))`,
-    `fs.writeFileSync(${JSON.stringify(childPidFile)}, String(child.pid))`,
     'setInterval(() => {}, 1000)',
   ].join('\n')
   const launcherPath = path.join(dir, 'launcher.mjs')
@@ -98,6 +104,10 @@ test('启动器前台进程组收到 SIGHUP 时子进程和孙进程一起消失
   const grandchildPid = Number(fs.readFileSync(grandchildPidFile, 'utf8'))
   const processGroupId = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(launcher.pid)], { encoding: 'utf8' }).trim())
   assert.ok(processGroupId > 0)
-  spawnSync('kill', ['-HUP', `-${processGroupId}`], { stdio: 'ignore' })
-  await waitFor(() => !isAlive(childPid) && !isAlive(grandchildPid))
+  process.kill(-processGroupId, 'SIGHUP')
+  await waitFor(
+    () => !isAlive(childPid) && !isAlive(grandchildPid),
+    3000,
+    () => `等待进程树 SIGHUP 收尾超时（pgid=${processGroupId}, launcher=${launcher.exitCode}/${launcher.signalCode}, childAlive=${isAlive(childPid)}, grandchildAlive=${isAlive(grandchildPid)}）`,
+  )
 })

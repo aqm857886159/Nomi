@@ -28,6 +28,7 @@ import {
   SILENT_EMPTY_CATCH_ASYNC_SELECTORS,
   SILENT_EMPTY_CATCH_STRICT_SELECTORS,
 } from '../eslint.config.mjs'
+import { discoverFullLaneRunnerNodeTests } from './node-test-discovery.mjs'
 import { parseGateArgs } from './run-gates-contracts.mjs'
 import {
   FROZEN_JUDGMENT_HOMES,
@@ -269,14 +270,15 @@ test('SM-gates-B2 锁死受控主人白名单、package.json 禁包与 dependenc
   const bannedOverrides = Object.keys(pkg.pnpm?.overrides ?? {}).filter((name) => name === 'ai' || name.startsWith('@ai-sdk/'))
   assert.deepEqual([...bannedDeps, ...bannedOverrides], [], 'package.json 禁止重新引入 ai 或 @ai-sdk/*')
 
-  // 2) e2e-launch 与 script-network-retry 附带的 4 个单测已并入 test:eng-system
+  // 2) e2e-launch 与 script-network-retry 附带的 4 个单测由 full 车道自动发现
+  const files = discoverFullLaneRunnerNodeTests(repoRoot)
   for (const suite of [
-    './scripts/e2e-launch-capability.node-test.mjs',
-    './scripts/launch-build-gate.node-test.mjs',
-    './tests/ux/_walkInstances.node-test.mjs',
-    './scripts/lib/transientRetry.node-test.mjs',
+    'scripts/e2e-launch-capability.node-test.mjs',
+    'scripts/launch-build-gate.node-test.mjs',
+    'tests/ux/_walkInstances.node-test.mjs',
+    'scripts/lib/transientRetry.node-test.mjs',
   ]) {
-    assert.ok(pkg.scripts['test:eng-system'].includes(suite), `test:eng-system 缺少 ${suite}`)
+    assert.ok(files.includes(suite), `full runner 缺少 ${suite}`)
   }
 
   // 3) 全部受控白名单精确锁死（新增豁免必须改这里并经评审）

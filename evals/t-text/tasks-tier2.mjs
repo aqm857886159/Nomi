@@ -76,7 +76,7 @@ function translations() {
   const en = "removeProjectTitle: 'Remove project from library'"
   const good = "export const zhCN = {studio: {removeProjectTitle: '从库移除项目'}}\nexport const en = {studio: {" + en + '}}\n'
   return { kind: 'T3-code', source: fix('2026-11-01-remove-missing-project-card'), target: dictionary,
-    files: { [dictionary]: good.replace(en, ''), 'scripts/check-i18n-key-parity.ts': gateSupport['scripts/check-i18n-key-parity.ts'] },
+    files: { ...gateSupport, [dictionary]: good.replace(en, '') },
     solved: { edits: { [dictionary]: good } },
     testArgs: runCode(assertions(dictionary, 'en', "assert.equal(en.studio.removeProjectTitle, 'Remove project from library')")),
     gateArgs: ['--import', 'tsx', 'scripts/check-i18n-key-parity.ts'] }

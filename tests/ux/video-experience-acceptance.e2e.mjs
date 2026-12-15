@@ -23,7 +23,7 @@ export async function storyboardManifest(square, dimensions, manual) {
   const { resetAdoptionRegistry } = workbench('adoption/adoptionProposalRegistry')
   const { useWorkbenchStore: store } = workbench('workbenchStore')
   const { createDefaultTimeline } = workbench('timeline/timelineMath')
-  const { selectPreviewAspectRatio } = workbench('preview/previewAspectRatios')
+  const { selectCompositionAspectRatio } = workbench('timeline/composition')
   const { buildRenderManifestRequest } = workbench('export/renderManifest')
   const shot = { index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 1 }
   const design = { id: 'plan1', documentId: store.getState().activeDocumentId, plan: { aspectRatio: '16:9', shots: [shot] } }
@@ -43,7 +43,8 @@ export async function storyboardManifest(square, dimensions, manual) {
   }
   try {
     resetAdoptionRegistry()
-    store.getState().setTimeline(createDefaultTimeline(), manual ? { source: 'manual', ratio: '16:9' } : undefined)
+    store.getState().setTimeline(createDefaultTimeline())
+    if (manual) store.getState().setCompositionAspect('16:9', 'explicit')
     store.setState({ activeStoryboardId: design.id, storyboardDesignsByDocumentId: { [design.documentId]: [design] } })
     const plan = planStoryboardTimeline(nodes, [], { storyboardDesignId: design.id })
     // adoptStoryboardBatch calls applyAdoption. Its real commit port calls matchFirstVisualAspect.
@@ -52,14 +53,14 @@ export async function storyboardManifest(square, dimensions, manual) {
     const state = store.getState()
     const [clip] = state.timeline.tracks.flatMap(t => t.clips)
     assert.equal(clip.sourceAspectRatio, 1)
-    const aspectRatio = selectPreviewAspectRatio(state)
+    const aspectRatio = selectCompositionAspectRatio(state)
     const manifest = buildRenderManifestRequest({ projectId: 'video-step0', timeline: state.timeline,
       aspectRatio, resolution: '1080p', quality: 'standard', preset: 'publish' })
     const asset = manifest.assets[clip.sourceNodeId]
     assert.equal(asset.url, url)
     manifest.assets[asset.id] = { id: asset.id, kind: asset.kind, absolutePath: square,
       width: dimensions.width, height: dimensions.height }
-    return { manifest, aspectRatio, source: state.previewAspect?.source, storyboardAspect: design.plan.aspectRatio }
+    return { manifest, aspectRatio, source: state.timeline.aspectAuthority, storyboardAspect: design.plan.aspectRatio }
   } finally {
     if (original === undefined) delete globalThis.Image
     else globalThis.Image = original
@@ -83,11 +84,11 @@ async function gateW1E(ctx) {
       v.avg_frame_rate === '30/1' && v.width === width && v.height === height && height === 1080
     return { ...choice, width, height, warnings, inspection,
       green: valid && width === 1920 && choice.aspectRatio === '16:9',
-      red: valid && width === 1080 && choice.aspectRatio === '1:1' && choice.source === 'auto' }
+      red: valid && width === 1080 && choice.aspectRatio === '1:1' && choice.source === 'auto-first-visual' }
   }
   const auto = await render(false), manual = await render(true)
   const expectFixed = Boolean(ctx['assert-w1e-fixed'])
-  return { auto, manual, expectFixed, passed: manual.green && manual.source === 'manual' && (expectFixed ? auto.green : auto.red) }
+  return { auto, manual, expectFixed, passed: manual.green && manual.source === 'explicit' && (expectFixed ? auto.green : auto.red) }
 }
 
 // Stream one decoded RGB raster at a time and insist on the entire 30-frame clip.

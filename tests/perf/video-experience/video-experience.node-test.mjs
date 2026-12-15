@@ -168,7 +168,7 @@ test('G8 exercises real adoption and manifest construction with the 128px PNG he
         width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20),
       }, manual)
       assert.equal(manifest.timeline.durationFrames, 30)
-      assert.equal(source, manual ? 'manual' : 'auto')
+      assert.equal(source, manual ? 'explicit' : 'auto-first-visual')
       assert.equal(manifest.profile.width, manual ? 1920 : 1080)
       assert.equal(productionCommand(manifest, 'aspect.mp4').inputs, 1)
     }

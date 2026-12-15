@@ -224,16 +224,28 @@ test('分作业核对：--except 的门没有 --only 作业接手 → 红；接�
 
 test('慢测试名单：文件被挪出命令又没接到别处 → 红；真仓库绿', async () => {
   const { slowTestFileProblems, resolveReachable } = await import('./check-gates-chain.mjs')
+  const { discoverFullLaneRunnerNodeTests, readNodeTestExclusions, trackedNodeTests } = await import('./node-test-discovery.mjs')
+  const { SLOW_TEST_FILES } = await import('./pre-push-related-tests.mjs')
   const { default: fs } = await import('node:fs')
   const { default: path } = await import('node:path')
   const { fileURLToPath } = await import('node:url')
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   const scripts = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')).scripts
   const reachable = resolveReachable(scripts, 'gates')
-  assert.deepEqual(slowTestFileProblems(scripts, reachable), [])
-  // 反例：把那份重测试从拆出的脚本里拿掉，它就既不在 check:claude-hooks 也不在任何别处
+  const fullLaneCoveredFiles = new Set(discoverFullLaneRunnerNodeTests(repoRoot, {
+    scripts,
+    trackedFiles: trackedNodeTests(repoRoot),
+    exclusionsDoc: readNodeTestExclusions(repoRoot),
+  }))
+  assert.deepEqual(slowTestFileProblems(scripts, reachable, SLOW_TEST_FILES, { fullLaneCoveredFiles }), [])
+  // 反例 1：把那份重测试从拆出的脚本里拿掉，它就既不在 check:claude-hooks 也不在任何别处
   const broken = { ...scripts, 'check:claude-hooks-real-entry': 'node --test ./scripts/other.node-test.mjs' }
-  assert.match(slowTestFileProblems(broken, resolveReachable(broken, 'gates')).join('\n'), /pre-push-contracts\.node-test\.mjs.*没人跑/)
+  assert.match(slowTestFileProblems(broken, resolveReachable(broken, 'gates'), SLOW_TEST_FILES, { fullLaneCoveredFiles }).join('\n'), /pre-push-contracts\.node-test\.mjs.*没人跑/)
+  // 反例 2：从 fullLaneCoveredFiles 剔除 tier2.node-test.mjs，或拿掉 test:node-suites 接线 → 必须点名没人跑
+  const missingTier2 = new Set([...fullLaneCoveredFiles].filter((file) => file !== 'evals/t-text/tier2.node-test.mjs'))
+  assert.match(slowTestFileProblems(scripts, reachable, SLOW_TEST_FILES, { fullLaneCoveredFiles: missingTier2 }).join('\n'), /tier2\.node-test\.mjs.*没人跑/)
+  const noNodeSuites = { ...scripts, test: scripts.test.replace('pnpm run test:node-suites', 'echo skip') }
+  assert.match(slowTestFileProblems(noNodeSuites, resolveReachable(noNodeSuites, 'gates'), SLOW_TEST_FILES, { fullLaneCoveredFiles }).join('\n'), /tier2\.node-test\.mjs.*没人跑/)
 })
 
 test('package.json 的 gates:contracts 就是这个 runner，且 advisory 只限两类、逐条点名', async () => {
