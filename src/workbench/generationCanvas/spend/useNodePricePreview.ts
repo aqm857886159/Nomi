@@ -48,15 +48,21 @@ export function priceRequest(node: GenerationCanvasNode, graph: ComposerGraph): 
 }
 
 /**
- * 出高清要约的价：样片当时冻结的请求，按样片档案声明的那一行、给定清晰度约价。
- * 约哪一行、哪一档只有 `sampleBillingRequest` 一个家；出高清按钮和第二次出高清的确认框都从这里取。
- * 不走公开价的那家 → null（钮上不印数）。
+ * 出高清要约的价：问的是「真要发出去的那个出高清请求体」（样片号 + 清晰度，走样片行的出高清方式）。
+ * 价目主人认请求体里的 `draft_task_id`：官方 Billing 写明样片转成片「Settlement uses the corresponding token unit price」，
+ * 所以这颗钮印「价未知 · 按 token」，不靠界面特判。不走公开价的那家 → null（钮上不印数）。
  */
 export function sampleFinalPriceRequest(sample: SampleFacts, resolution: string): VendorPriceRequest | null {
-  const frozen = { kind: sample.taskKind as VendorPriceRequest['request']['kind'], prompt: '', extras: sample.extras }
-  const billed = sampleBillingRequest(frozen, sample.archetype, resolution)
-  if (!billed || builtinVendorKeyOfKey(sample.vendorKey) !== 'apimart') return null
-  return { vendorKey: sample.vendorKey, request: { ...billed, prompt: '' } }
+  const final = sample.archetype.sampleOf?.final
+  if (!final || builtinVendorKeyOfKey(sample.vendorKey) !== 'apimart') return null
+  return {
+    vendorKey: sample.vendorKey,
+    request: {
+      kind: (final.transportTaskKind ?? 'text_to_video') as VendorPriceRequest['request']['kind'],
+      prompt: '',
+      extras: { modelKey: sample.modelKey, modelAlias: sample.modelKey, archetype: { id: sample.archetype.id, modeId: final.id }, draft_task_id: sample.draftTaskId, resolution },
+    },
+  }
 }
 
 /** 一次性读一份约价（确认框按钮上那个数）：读不到 / 不约价 → null。和下面的钩子走同一条 IPC。 */

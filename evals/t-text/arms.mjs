@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { collectLocalScriptClosure } from './scriptClosure.mjs'
 
 export const root = path.resolve(import.meta.dirname, '../..')
 export const preregistration = '67f47200667521bb44a9f5086b6ea2b4fc0ba653'
@@ -24,10 +25,17 @@ function registeredA0Tree() {
 }
 export const armTrees = Object.freeze({ get A0() { return registeredA0Tree() }, 'A1-trim': assets })
 // Both arms install the same project settings, remaining hooks and nested instructions.
-const commonScripts = ['main-checkout-follow.mjs', 'daily-radar-session.mjs', 'eng-metrics.mjs', 'root-cause-contracts.mjs',
-  'lib/intake-radar/inbox.mjs', 'lib/intake-radar/store.mjs', 'lib/atomicFile.mjs', 'lib/transientRetry.mjs', 'lib/processTree.mjs']
-const sharedFiles = ['.claude/settings.json', ...commonScripts.map(file => 'scripts/' + file), ...fs.globSync(
-  ['scripts/claude-hooks/*.sh', 'src/**/CLAUDE.md', 'electron/**/CLAUDE.md'], { cwd: root }).filter(file => file !== hook)]
+const commonScriptEntries = [
+  'scripts/main-checkout-follow.mjs',
+  'scripts/daily-radar-session.mjs',
+  'scripts/eng-metrics.mjs',
+  'scripts/root-cause-contracts.mjs',
+]
+const sharedFiles = [...new Set([
+  '.claude/settings.json',
+  ...collectLocalScriptClosure(root, commonScriptEntries),
+  ...fs.globSync(['scripts/claude-hooks/*.sh', 'src/**/CLAUDE.md', 'electron/**/CLAUDE.md'], { cwd: root }),
+])].filter(file => file !== hook)
 const armFiles = ['CLAUDE.md', 'AGENTS.md', hook]
 export function armOverlay(arm) {
   const filesFrom = (dir, files) => files.map(file => [file, fs.readFileSync(path.join(dir, file))])

@@ -7,15 +7,17 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 从项目库重开就不再摆全貌（冷开第一次画布本来就在 1:1，同步没东西可推，所以一直绿）。磁吸 / 性能 / 卡片堆叠
 // 几条都只开一次项目，抓不到。这里冷开、重开两条路都走，判据是用户眼睛看到的：每张卡都挂出来、并且都在舞台里。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
-import { expect } from './_assert.mjs'
+import { clickOrFail, expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { createCanvasPerformanceFixture } from './fixtures/canvas-performance-fixture.mjs'
-import { backToLibrary, canvasFitViewButton, canvasResetView } from './_shell.mjs'
+import {
+  addCanvasNode, backToLibrary, canvasFitViewButton, canvasResetView, collapseGenerationTimeline,
+  createBlankProject, selectedNodeComposer, switchWorkspace,
+} from './_shell.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shots = path.join(root, 'tests/ux/shots/canvas-open-fit')
@@ -63,9 +65,7 @@ async function libraryWindow() {
   throw new Error('项目库窗口不存在')
 }
 
-async function openFromLibrary() {
-  const library = await libraryWindow()
-  await library.locator('[data-project-card]', { hasText: fixture.record.name }).first().click()
+async function selectProjectWindow() {
   await expect.poll(() => app.windows().some((page) => /projectId=/.test(page.url())), { message: '项目窗口就绪' }).toBe(true)
   win = app.windows().find((page) => /projectId=/.test(page.url()))
   const bw = await app.browserWindow(win)
@@ -73,6 +73,12 @@ async function openFromLibrary() {
     window.setBounds({ x: 0, y: 0, width: 1600, height: 1000 })
     window.setIgnoreMouseEvents(true)
   })
+}
+
+async function openFromLibrary() {
+  const library = await libraryWindow()
+  await library.locator('[data-project-card]', { hasText: fixture.record.name }).first().click()
+  await selectProjectWindow()
   await win.locator('.generation-canvas-v2__stage').waitFor()
 }
 
@@ -86,6 +92,35 @@ async function readWholeView() {
     return { mounted: cards.length, outside }
   })
   return { ...view, zoom: Math.round(viewport.zoom * 1000) / 1000 }
+}
+
+// 参考区的「+」：有参考行时是行里那颗（data-reference-add-entry，没连模型的图片卡也走参考行），
+// 没有参考行时是独立入口那颗（data-asset-add-tile）；取第一颗。
+const composerControls = ['[data-reference-add-entry], [data-asset-add-tile]', '[data-bar-segment="generate"]']
+
+async function checkSelectedFit(timeline, screenshot) {
+  await clickOrFail(canvasFitViewButton(win), '单选图片卡时点底部「适应」')
+  const { zoom } = await waitForCanvasViewportSettled(win)
+  const { selected, controls } = await selectedNodeComposer(win).evaluate((composer, selectors) => {
+    const hits = selectors.map((selector) => {
+      const control = composer.querySelector(selector)
+      if (!control) throw new Error(`生成框缺少控件 ${selector}`)
+      const box = control.getBoundingClientRect()
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      return {
+        selector,
+        hitSelf: control.contains(hit),
+        inside: box.width > 0 && box.height > 0 && box.left >= 0 && box.top >= 0 &&
+          box.right <= window.innerWidth && box.bottom <= window.innerHeight,
+        covered: Boolean(hit?.closest('[data-timeline-strip], .workbench-generation__timeline, [data-canvas-bottom-dock]')),
+      }
+    })
+    return { selected: document.querySelectorAll('.react-flow__node.selected').length, controls: hits }
+  }, composerControls)
+  await win.screenshot({ path: path.join(shots, screenshot) })
+  check(`时间轴${timeline}时单选适应保留选中且生成框两端可点击`,
+    zoom > 0 && zoom <= 1.001 && selected === 1 && controls.every(({ hitSelf, inside, covered }) => hitSelf && inside && !covered),
+    { zoom, selected, controls })
 }
 
 try {
@@ -124,6 +159,27 @@ try {
   const reopened = await readWholeView()
   await win.screenshot({ path: path.join(shots, '02-reopened.png') })
   check('从项目库重开：全部卡片都在舞台里（摆了全貌）', reopened.mounted === totalNodes && reopened.outside === 0 && reopened.zoom < 0.95, reopened)
+
+  // ③ 路径 A：空白项目添加图片卡，保留自动选中，分别在时间轴收起和展开时手动适应。
+  await backToLibrary(win)
+  win = await libraryWindow()
+  await createBlankProject(win)
+  await selectProjectWindow()
+  await switchWorkspace(win, 'generation')
+  await win.locator('.generation-canvas-v2__stage').waitFor()
+  await collapseGenerationTimeline(win)
+  await addCanvasNode(win, 'image')
+  const composer = selectedNodeComposer(win)
+  await composer.waitFor({ state: 'visible' })
+  for (const selector of composerControls) await composer.locator(selector).first().waitFor({ state: 'visible' })
+  const strip = win.locator('[data-timeline-strip]')
+  await strip.waitFor({ state: 'visible' })
+  await checkSelectedFit('收起', '03-selected-fit-collapsed.png')
+
+  await clickOrFail(strip, '展开时间轴检查单选适应')
+  await win.locator('[data-timeline-collapse="true"]:visible').waitFor()
+  await checkSelectedFit('展开', '04-selected-fit-expanded.png')
+  await collapseGenerationTimeline(win)
 
   fs.writeFileSync(path.join(shots, 'report.json'), JSON.stringify({ totalNodes, results }, null, 2) + '\n')
   console.log('\n✅ 全部达标')

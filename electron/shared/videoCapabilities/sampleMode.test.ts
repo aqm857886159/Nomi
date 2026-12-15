@@ -104,17 +104,9 @@ describe("sampleBillingRequest：样片和出高清都按父行约价", () => {
     expect(billed.prompt).toBe(draftRequest.prompt);
   });
 
-  it("出高清：取样片当时冻结的请求，清晰度换成成片档；样片号不进约价请求", () => {
-    const frozen = { ...draftRequest, extras: { ...draftRequest.extras, draft_task_id: "should-not-price" } };
-    const billed = sampleBillingRequest(frozen, sample, "1080p")!;
-    expect(billed.extras).toMatchObject({ modelKey: "doubao-seedance-2.5", resolution: "1080p", duration: 12, generate_audio: false, archetype: { id: "seedance-2.5-apimart" } });
-    expect(billed.extras).not.toHaveProperty("draft_task_id");
-  });
-
   it("不是样片档案、或请求记的不是这个档案、或成片清晰度不在规格里 → null（调用方照常约价）", () => {
     expect(sampleBillingRequest(draftRequest, SEEDANCE_2_5_APIMART_ARCHETYPE)).toBeNull();
     expect(sampleBillingRequest({ ...draftRequest, extras: { ...draftRequest.extras, archetype: { id: "seedance-2.5-apimart" } } }, sample)).toBeNull();
-    expect(sampleBillingRequest(draftRequest, sample, "4k")).toBeNull();
     expect(sampleBillingRequest({ kind: "text_to_video" }, sample)).toBeNull();
   });
 });

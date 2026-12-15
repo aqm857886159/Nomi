@@ -67,6 +67,7 @@ export const zhAgentToolFailure = {
   problemDurationNone: '这个模型不能设时长，这一步没有执行。',
   problemReferenceOverCapacity: '参考素材最多 {{max}} 个，这一步没有执行。',
   problemReferenceRole: '这个模型不接这种参考用法，这一步没有执行。',
+  problemNeedsCanvas: '这份草稿带参考卡（视频要用它们的图），要在 Nomi 画布上生成，这一步没有执行。',
   // ── 兜底：本语言的一句人话，**不带码**（码给排查看，不给创作者看）──
   unknown: '这一步没做成。看一眼当前状态，再决定要不要让它重试。',
   // ── 结构化细节：「哪个字段 · 该填什么」（把信封里的字段摆出来，不是散文）──
@@ -141,6 +142,7 @@ export const enAgentToolFailure = {
   problemDurationNone: 'This model doesn’t take a duration, so the step did not run.',
   problemReferenceOverCapacity: 'This model takes at most {{max}} references, so the step did not run.',
   problemReferenceRole: 'This model doesn’t take a reference used that way, so the step did not run.',
+  problemNeedsCanvas: 'This draft has reference cards its videos must use, so it has to be generated on the Nomi canvas. The step did not run.',
   unknown: 'That step did not go through. Check the current state before deciding whether to retry.',
   argumentsWithField: 'Wrong argument: {{issue}}',
   issueRoot: 'arguments',

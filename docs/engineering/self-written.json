@@ -19,6 +19,10 @@
       "reason": "画布领域的读写能力：节点工厂、版式、画布图、读写面端口与传输适配"
     },
     {
+      "path": "electron/shared/visualAnchorKind.ts",
+      "reason": "视觉锚判定：角色 / 场景 / 道具谁算「要定妆的锚」——主进程与渲染层共用的唯一一份，按镜头花钱前的冻结门判据，Nomi 独有"
+    },
+    {
       "path": "electron/capabilityCore/anchor*",
       "reason": "锚点圣经：分镜一致性的领域模型"
     },

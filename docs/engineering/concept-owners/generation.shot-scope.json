@@ -22,6 +22,14 @@
     {
       "path": "electron/shared/agentCapabilities/generationShotScope.ts",
       "symbol": "shotsOnOffer"
+    },
+    {
+      "path": "electron/shared/visualAnchorKind.ts",
+      "symbol": "visualAnchorKindOf"
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationMultiShot.ts",
+      "symbol": "sealMultiShotFor"
     }
   ],
   "forbidden_derivations": [],

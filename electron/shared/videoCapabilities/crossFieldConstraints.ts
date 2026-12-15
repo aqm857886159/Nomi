@@ -55,7 +55,7 @@ export function normalizeConditionalParameters(controls: ModelParameterControl[]
   return next;
 }
 
-export function remainingReferenceCapacity(mode: ArchetypeMode, counts: ReferenceCounts): number {
+export function remainingReferenceCapacity(mode: Pick<ArchetypeMode, 'slots' | 'maxTotalReferences'>, counts: ReferenceCounts): number {
   if (mode.maxTotalReferences === undefined) return Infinity;
   return Math.max(0, mode.maxTotalReferences - mode.slots.reduce((sum, slot) => sum + (counts[slot.kind] ?? 0), 0));
 }

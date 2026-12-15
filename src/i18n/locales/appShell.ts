@@ -9,7 +9,8 @@ export const zhAppShell = {
     backToLibrary: '回项目库',
     newProject: '新建项目',
     rename: '重命名',
-    settingsDot: '设置 · 上手还有 {{count}} 步没做',
+    settingsDot_one: '设置 · 上手还有 {{count}} 步没做',
+    settingsDot_other: '设置 · 上手还有 {{count}} 步没做',
   },
   update: {
     available: '新版本',
@@ -47,6 +48,7 @@ export const zhAppShell = {
     formMenu: 'Agent 形态',
     floatAria: 'Nomi 浮窗',
     dockNarrow: '窗口太窄，先不停靠 · 宽过 {{width}} 自动停回',
+    dockDragHint: '拖左边缘调宽，或切换成浮窗',
   },
   library: {
     tabsAria: '项目库页签',
@@ -76,7 +78,8 @@ export const enAppShell: typeof zhAppShell = {
     backToLibrary: 'Back to projects',
     newProject: 'New project',
     rename: 'Rename',
-    settingsDot: 'Settings · {{count}} getting-started steps left',
+    settingsDot_one: 'Settings · 1 getting-started step left',
+    settingsDot_other: 'Settings · {{count}} getting-started steps left',
   },
   update: {
     available: 'Update',
@@ -114,6 +117,7 @@ export const enAppShell: typeof zhAppShell = {
     formMenu: 'Agent layout',
     floatAria: 'Nomi floating window',
     dockNarrow: 'Too narrow to dock · docks again above {{width}}',
+    dockDragHint: 'Drag the left edge to resize, or switch to floating window',
   },
   library: {
     tabsAria: 'Library tabs',

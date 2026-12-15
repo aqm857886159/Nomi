@@ -72,7 +72,7 @@ export async function startExtractionPage({ env = process.env } = {}) {
   if (IMAGE_MAX_EDGE > 0) {
     scratch = makeTempDir('nomi-extract-page-')
     served = path.join(scratch, 'reference.png')
-    const ffmpeg = createRequire(import.meta.url)('@ffmpeg-installer/ffmpeg').path
+    const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
     // 只压横向的长边（登记的是 3840×2160）；高度按比例取偶数。
     const scaled = spawnSync(ffmpeg, ['-v', 'error', '-y', '-i', asset.file, '-vf', `scale='min(${IMAGE_MAX_EDGE},iw)':-2`, served])
     if (scaled.status !== 0) { cleanupTestTemp(scratch); throw new Error(`压小登记的真素材图失败：${String(scaled.stderr)}`) }

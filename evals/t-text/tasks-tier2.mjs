@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import ts from 'typescript'
 import { armTrees, root } from './arms.mjs'
 import { fixtureSpec, gateSupport } from './fixtures/cases.mjs'
+import { collectRelativeDeps } from './scriptClosure.mjs'
 
 const read = file => fs.readFileSync(path.join(root, file), 'utf8')
 const json = value => JSON.stringify(value, null, 2) + '\n'
@@ -104,51 +104,17 @@ function storyboardSchema() {
       if (errors.length) throw new Error(errors.join('\\n'))`] }
 }
 
-function collectRelativeRuntimeDeps(entry) {
-  const seen = new Set()
-  const resolveRel = (from, spec) => {
-    if (!spec.startsWith('.')) return null
-    const base = path.resolve(path.dirname(path.join(root, from)), spec)
-    for (const ext of ['', '.ts', '.tsx', '.mts', '.mjs', '.js', '/index.ts', '/index.mjs']) {
-      const cand = base + ext
-      if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
-        return path.relative(root, cand).split(path.sep).join('/')
-      }
-    }
-    throw new Error(`Missing relative import ${spec} from ${from}`)
-  }
-  const visit = (file) => {
-    if (seen.has(file)) return
-    seen.add(file)
-    const sf = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true)
-    for (const stmt of sf.statements) {
-      let spec = null
-      if (ts.isImportDeclaration(stmt) && !stmt.importClause?.isTypeOnly && ts.isStringLiteral(stmt.moduleSpecifier)) {
-        const named = stmt.importClause?.namedBindings
-        const hasRuntimeNamed = named && ts.isNamedImports(named)
-          ? named.elements.some((el) => !el.isTypeOnly)
-          : Boolean(stmt.importClause?.name || named)
-        if (!stmt.importClause || hasRuntimeNamed) spec = stmt.moduleSpecifier.text
-      } else if (ts.isExportDeclaration(stmt) && !stmt.isTypeOnly && stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)) {
-        const named = stmt.exportClause
-        const hasRuntimeNamed = named && ts.isNamedExports(named) ? named.elements.some((el) => !el.isTypeOnly) : true
-        if (hasRuntimeNamed) spec = stmt.moduleSpecifier.text
-      }
-      if (spec) {
-        const dep = resolveRel(file, spec)
-        if (dep) visit(dep)
-      }
-    }
-  }
-  visit(entry)
-  seen.delete(entry)
-  return [...seen]
-}
-
 function exportButton() {
   const target = 'src/workbench/preview/previewExportRequest.ts'
   const good = read(target)
-  const files = Object.fromEntries(collectRelativeRuntimeDeps(target).map(file => [file, read(file)]))
+  const deps = collectRelativeDeps(root, [target], {
+    allowedRoot: '',
+    includeEntry: false,
+    runtimeOnly: true,
+    followDynamicAndAssets: false,
+    onMissing: 'throw',
+  })
+  const files = Object.fromEntries(deps.map(file => [file, read(file)]))
   const check = `const assert = require('node:assert/strict')
     const {canExportPreviewTimeline} = require('./${target}')
     assert.equal(canExportPreviewTimeline({tracks: [], textClips: []}), false)

@@ -619,7 +619,7 @@ export const PRODUCTION_GENERATE_NODE_HOMES = Object.freeze([
   'electron/productionRun/productionRunE2eFixture.ts',
 ])
 const BATCH_RENDERER_SUBMIT_MESSAGE =
-  '禁止在白名单外调用 runGenerationNode() 新造渲染层批量循环：新批量能力请走语义调度器 multiShotBatchScheduler。'
+  '禁止在白名单外调用 runGenerationNode() 新造渲染层批量循环：新批量能力走一台发动机：画布逐边波次（planCanvasGenerationScope → runGenerationNodesByPlan）。'
 const BATCH_DURABLE_SUBMIT_MESSAGE =
   "禁止在白名单外请求已退役的 'production.generate-node'：主进程批量提交统一经 createProductionGenerationSubmission（由 multiShotBatchScheduler 驱动）。"
 const RETIRED_SCOPE_NAMES_PATTERN =

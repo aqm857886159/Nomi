@@ -12,7 +12,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { reportCanvasFeedback } from './canvasFeedback'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { frameHasTimelineUnits, sendFrameToTimeline } from '../agent/sendFrameToTimeline'
+import { frameTimelineDisabledReason, sendFrameToTimeline } from '../agent/sendFrameToTimeline'
 import { groupGenerateDisabledReason, runGroupGenerate } from './groupGenerate'
 import type { FrameContextMenuAction } from './FrameContextMenu'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
@@ -26,6 +26,7 @@ export type CanvasFrameMenuState = {
   canGenerate: boolean
   generateDisabledReason?: string
   canSendToTimeline: boolean
+  timelineDisabledReason?: string
 }
 
 /** 右键菜单「生成整组」的可用态与原因：同一份推导（共用主人的 group 意图），和点了之后卡上的候选一致。 */
@@ -89,6 +90,7 @@ export function useCanvasFrameActions({
     const state = useGenerationCanvasStore.getState()
     const group = state.groups.find((candidate) => candidate.id === groupId)
     if (!group) return
+    const timelineDisabledReason = frameTimelineDisabledReason(group.nodeIds, state.nodes)
     setFrameMenu({
       groupId,
       frameName: group.name,
@@ -96,7 +98,8 @@ export function useCanvasFrameActions({
       stageX: Math.max(MENU_EDGE_GAP, Math.min(point.x - rect.left, rect.width - MENU_WIDTH - MENU_EDGE_GAP)),
       stageY: Math.max(MENU_EDGE_GAP, Math.min(point.y - rect.top, rect.height - MENU_HEIGHT - MENU_EDGE_GAP)),
       ...frameMenuGenerate(group.nodeIds),
-      canSendToTimeline: frameHasTimelineUnits(groupId),
+      canSendToTimeline: timelineDisabledReason === undefined,
+      timelineDisabledReason,
     })
   }, [readOnly, stageRef])
 
@@ -133,7 +136,8 @@ export function useCanvasFrameActions({
     }
     void sendFrameToTimeline(groupId).then((result) => {
       if (!result.ok) {
-        report(t('generationCommon.canvas.group.timelineEmpty'))
+        const nodeIds = state.groups.find(group => group.id === groupId)?.nodeIds ?? []
+        report(frameTimelineDisabledReason(nodeIds, state.nodes) ?? t('generationCommon.canvas.group.timelineEmpty'))
         return
       }
       if (result.skipped > 0) report(t('generationCommon.canvas.group.timelineDoneWithSkips', { count: result.placed, skipped: result.skipped }))

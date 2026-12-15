@@ -21,6 +21,7 @@ import { useGenerationCanvasStore } from '../../../store/generationCanvasStore'
 import { migrateScene3DState } from '../migration/migrateScene3d'
 import { DIRECTOR_NODE_KIND, DIRECTOR_PROJECT_META_KEY, STAGING_AUTO_CAPTURE_META_KEY } from '../model/directorNodeMeta'
 import { buildStagingSceneAudited, type StagingSpec } from './stagingBuilder'
+import { modelText } from '../../../../ai/systemPrompt/modelText'
 
 export type StagingAutoCapture = { targetNodeId?: string }
 
@@ -58,7 +59,7 @@ export function stagingAttachReceipt(plan: StagingAttachPlan): { clause: string;
       degraded: true,
     }
   }
-  return { clause: `；⚠️ 不会连到镜头：shotClientId 指的节点不收参考图（${plan.reason}），它应是这个镜头的关键帧图片节点；图只留在画布上`, degraded: true }
+  return { clause: modelText`；⚠️ 不会连到镜头：shotClientId 指的节点不收参考图（${plan.reason}），它应是这个镜头的关键帧图片节点；图只留在画布上`, degraded: true }
 }
 
 export type StagingAttachOutcome =

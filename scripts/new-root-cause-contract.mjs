@@ -16,7 +16,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ROOT_CAUSE_CONTRACT_SCHEMA_VERSION } from './root-cause-contracts.mjs'
+import {
+  CONTEXT_ATTRIBUTION_KINDS,
+  CONTEXT_ATTRIBUTION_LABELS,
+  CONTEXT_LAYERS,
+  DETECTED_BY,
+  ROOT_CAUSE_CONTRACT_SCHEMA_VERSION,
+} from './root-cause-contracts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -43,6 +49,19 @@ export function buildSkeleton(id, today = new Date().toISOString().slice(0, 10),
   return {
     schema_version: ROOT_CAUSE_CONTRACT_SCHEMA_VERSION,
     id,
+    detected_by: `TODO(${DETECTED_BY.join('|')})`,
+    recurrence_check_on: 'TODO: 复查同类问题的日期 YYYY-MM-DD',
+    invariant_owner_layer: {
+      layer: 'TODO: 负责不变量的模块路径',
+      tests: ['TODO: 直接验证该层的测试文件路径'],
+    },
+    context: {
+      kind: `TODO(${CONTEXT_ATTRIBUTION_KINDS.map((kind) => `${kind}=${CONTEXT_ATTRIBUTION_LABELS[kind]}`).join(' | ')})`,
+      layer: `TODO(${CONTEXT_LAYERS.join('|')}) 仅 stale-context 保留并填写下列来源与权威依据`,
+      source: 'TODO: 过期上下文来源，仅 stale-context 保留',
+      authoritative: 'TODO: 当前权威依据，仅 stale-context 保留',
+      evidence: 'TODO: 归因证据至少 8 字，未涉及上下文时可删去此字段',
+    },
     problem_type: 'TODO: 问题类型一句话，如「棘轮基线漂移」「IPC 未绑定来源」',
     symptom: 'TODO: 症状层——用户/CI 实际看到了什么',
     direct_cause: 'TODO: 直接原因——这一处为什么坏（file:line 级）',

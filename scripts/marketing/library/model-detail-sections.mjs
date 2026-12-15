@@ -470,7 +470,7 @@ export function renderBottomBandAndSources({
   ].filter(Boolean).sort()
   const latestDate = dates.at(-1) ?? editorial.checkedAt
 
-  const worksTail = worksSelection.items.length > 0
+  const worksTail = worksSelection.clips.length > 0
     ? (isZh ? ' · 各作品原帖' : ' · original creator posts')
     : ''
   const sourcesPrefix = isZh ? `出处（核对于 ${latestDate}）：` : `Sources (checked ${latestDate}): `

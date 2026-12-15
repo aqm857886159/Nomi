@@ -13,6 +13,7 @@ import {
   archetypeArrayWrite, readArchetypeArrayForWrite,
 } from './archetypeMeta'
 import { decideArrayReferenceRemoval, resolveReferencePlacement } from '../../runner/referenceSlots'
+import { resolveGenericFrames } from '../../runner/generationReferenceResolver'
 import { firstFrameLeftEmpty, putInReferenceSlot, readReferenceList, removeFromReferenceList, swapInReferenceList, withReferenceList } from './referenceList'
 import { removeMention } from '../../../assets/promptMentions'
 import { moveArrayItem } from '../../../assets/assetTypes'
@@ -40,6 +41,8 @@ export type ReferenceWriteContext = {
   archMode: ArchMode | null
   /** 惰性取：宿主壳里这份列表晚于写入句柄算出，但只在事件里才用到。 */
   getImageUrlSlots: () => ImageUrlSlot[]
+  /** imageUrlSlots 是不是视频的首尾帧兜底格（通用臂这两格里是谁问 resolveGenericFrames，与发送同一个判据）。 */
+  frameFallback?: () => boolean
   latestNode: Access['latestNode']
   updateNode: Access['updateNode']
   getLatestMeta: () => Record<string, unknown>
@@ -157,13 +160,27 @@ export function removeUnusedReference(ctx: ReferenceWriteContext, url: string): 
   }
   const latestMeta = ctx.getLatestMeta()
   const list = readReferenceList(latestMeta, ctx.archMode)
-  if (!list.includes(url)) return
+  if (!list.includes(url)) {
+    // 存在单格键上、这次没发的那张（通用臂被首 / 尾帧边盖住的首帧图）：× 掉 = 清掉那一格存的图。
+    const slots = ctx.getImageUrlSlots()
+    const slot = slots.find((candidate) => typeof latestMeta[candidate.key] === 'string' && (latestMeta[candidate.key] as string).trim() === url)
+    if (slot) updateReferenceNode(ctx, { meta: { ...latestMeta, ...parameterReferenceMetaPatch(slot, slots, null) }, ...promptPatch })
+    return
+  }
   updateReferenceNode(ctx, withDirectorPreviewDismissal(ctx, state.nodes, currentNode, { meta: withReferenceList(latestMeta, removeFromReferenceList(list, url)), ...promptPatch }, url))
 }
 
 function existingEdgeOf(ctx: ReferenceWriteContext, slot: ImageUrlSlot) {
   const state = useGenerationCanvasStore.getState()
   const target = state.nodes.find((candidate) => candidate.id === ctx.node.id) || ctx.node
+  // 通用臂的首尾帧兜底格：格里显示的、发出去的都是 resolveGenericFrames 定的那张，× / 换图断的也是它那条边。
+  const genericFrames = ctx.frameFallback?.() && (slot.group === 'first_frame' || slot.group === 'last_frame')
+    ? resolveGenericFrames(target, { nodes: state.nodes, edges: state.edges })
+    : null
+  if (genericFrames) {
+    const edgeId = (slot.group === 'first_frame' ? genericFrames.first : genericFrames.last)?.edgeId
+    return { state, target, edge: edgeId ? state.edges.find((edge) => edge.id === edgeId) : undefined }
+  }
   return {
     state,
     target,

@@ -33,16 +33,12 @@ const attempts = []
 const measurements = []
 const probes = {}
 let nameChecks = 0
-// Recorded APIMart public price listings: every model has its own rate, and two have none. A uniform fixture cannot catch a page that shows another model's rate.
-const pricing = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/apimart/media-pricing-api.json'), 'utf8'))
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost')
   requests.push([req.method, url.pathname])
   let body
   if (url.pathname === '/v1/user/balance' && !offline) body = { remain_credits: 52.3 }
   if (url.pathname === '/v1/balance') body = { unlimited_quota: true, remain_credits: -1 }
-  if (url.pathname === '/api/pricing/model') body = pricing.models[url.searchParams.get('model')]
-  if (url.pathname === '/api/pricing/models/all') body = pricing.list
   res.writeHead(body ? 200 : 503, { 'content-type': 'application/json' })
   res.end(JSON.stringify(body ?? {}))
 })
@@ -454,9 +450,11 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
       await expect(price('gpt-image-2.6-flare')).toContainText(labelFor('imageUnit', { amount: '0.35' }))
       await expect(price('gpt-image-2.6-flare')).toContainText(labelFor('specImageQuality'))
       await expect(price('gpt-image-2')).toContainText(labelFor('imageUnit', { amount: '0.09' }))
-      await expect(price('gemini-nano-banana-2.1')).toContainText(labelFor('gapToken') + ' —')
-      await expect(price('doubao-seedance-2.5')).toContainText(labelFor('gapTiered') + ' —')
+      // 估不出的那行和发送键同一个价目主人、同一份原因（短标签）；价读入仓快照，不联网，所以回环供应商一次价目请求都收不到。
+      await expect(price('gemini-nano-banana-2.1')).toContainText(uiText(locale, 'generationCommon.composer.sendCost.unknownShort.token') + ' —')
+      await expect(price('doubao-seedance-2.5')).toContainText(labelFor('videoUnit', { amount: '2.16' }))
       await expect(price('doubao-seedance-2.5')).toContainText(labelFor('specVideo'))
+      assert.equal(requests.filter(([, pathname]) => pathname.startsWith('/api/pricing')).length, 0, 'the settings page never asks the network for prices')
       const rates = await loc('[data-unit-price] > span:last-child').allInnerTexts()
       assert.equal(rates.length, 4)
       assert.equal(new Set(rates).size, rates.length, 'every reference model shows a different rate or reason: ' + rates.join(' | '))
@@ -616,7 +614,7 @@ async function runWalkthrough() {
     evidence: comparisons.map(name => '[设计与实窗 · ' + name + '](board-vs-impl-' + name + '.png)'),
   })
   const report = [score, '## ui-task-scorecard · 原始走查记录', '',
-    '隔离凭据与回环供应商共收到 ' + requests.length + ' 次 GET。今天为 1 次、5.6 积分，7 天为 41 次、19.6 积分，30 天为 42 次、30.4 积分。公开单价回放 2026-11-26 录下的 APIMart 公开价目原始响应（tests/fixtures/apimart/media-pricing-api.json），四行各是自己的价或原因：GPT Image 2.6 Flare ≈0.35、GPT Image 2 ≈0.09 积分/张，Nano Banana 2.1 按 token 计，Seedance 2.5 分档计价；四行文字互不相同才算过。外部付款链接只核对目标地址。',
+    '隔离凭据与回环供应商共收到 ' + requests.length + ' 次 GET。今天为 1 次、5.6 积分，7 天为 41 次、19.6 积分，30 天为 42 次、30.4 积分。公开单价读入仓的带日期价目快照（electron/catalog/priceSnapshot.json，不联网），四行各是自己的价或原因：GPT Image 2.6 Flare ≈0.35、GPT Image 2 ≈0.09 积分/张，Nano Banana 2.1 按 token 计，Seedance 2.5 ≈2.16 积分/秒；四行文字互不相同才算过。外部付款链接只核对目标地址。',
     '', '| 语言 / 主题 / 视口宽 | 账户页高 | 策略页高 | 共同顶边 |', '| --- | ---: | ---: | ---: |',
     ...measurements.map(m => '| ' + [m.locale + ' / ' + m.theme + ' / ' + m.width, m.home, m.policy, m.top].join(' | ') + ' |'),
     '', '旧用户场景保留了发布版 Relay One 目录和原始加密字段，并加入 KIE 和同模型中转，分别验证四个连接不显示搜索、五个连接可搜索及排序。新装、旧版与只读目录各自收到零次供应商请求。',

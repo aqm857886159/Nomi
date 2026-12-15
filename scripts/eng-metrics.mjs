@@ -18,12 +18,22 @@
 //               gh 不可用 / 没登录 → 这一项写「—（今天没查成）」，不写成 0%。仍是代理口径：被取消的运行、没人重跑的假红都没算，真实值只会更高。
 //   · 到期合同 = recurrence_check_on（缺省为合同文件日期 + 30 天）已到的纠正型合同，同样严格拆成「声明」与「旧合同估算」两数。
 //               只数 2026-10-02 之后的合同或显式写了 recurrence_check_on 的合同（老合同不追溯）。
+//   · --context 单独读取本地纠正型合同与逃逸账本，--from / --to 均含当天，--json 输出两组分母。
 //   · 辅助模式 = `--candidates <contract.json>`：按非枢纽共享边界符号 / 边界路径 / 文件交集列出仓库里最相近的候选旧合同，辅助填写 recurrence_of。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { loadEscapeLedger } from './escape-ledger-lib.mjs'
+import {
+  CONTEXT_ATTRIBUTION_KINDS,
+  CONTEXT_ATTRIBUTION_LABELS,
+  CONTEXT_LAYERS,
+  normalizeContextAttribution,
+} from './lib/context-attribution.mjs'
+import { contractFileDate } from './lib/root-cause-contract-helpers.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
+import { REGISTRY_FILE, computeExpiringPins } from './check-supply-chain-pins.mjs'
 import { resolveRecurrenceRef } from './root-cause-contracts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -58,7 +68,6 @@ function parseRecurrenceOfField(data) {
 }
 
 function parseContractRecord(fileName, data) {
-  const match = /^(\d{4}-\d{2}-\d{2})-.*\.root-cause\.json$/.exec(fileName)
   const slug = fileName.replace(/\.root-cause\.json$/, '')
   const paths = [...new Set(
     (Array.isArray(data.scope_paths) ? data.scope_paths : [])
@@ -73,8 +82,9 @@ function parseContractRecord(fileName, data) {
     file: fileName,
     slug,
     id: typeof data.id === 'string' && data.id.trim() ? data.id.trim() : slug,
-    date: match ? match[1] : null,
+    date: contractFileDate(fileName),
     change_kind: data.change_kind ?? 'corrective',
+    context: normalizeContextAttribution(data.context),
     problem_type: typeof data.problem_type === 'string' ? data.problem_type : '',
     symptom: typeof data.symptom === 'string' ? data.symptom : '',
     paths,
@@ -86,22 +96,36 @@ function parseContractRecord(fileName, data) {
   }
 }
 
-export function readContracts(repo = repoRoot) {
+function dateInWindow(date, from, to) {
+  if (!from && !to) return true
+  return Boolean(date && (!from || date >= from) && (!to || date <= to))
+}
+
+function readContractsWithMeta(repo, { from = null, to = null, datedOnly = false } = {}) {
   const dir = path.join(repo, 'docs', 'fixes')
-  if (!fs.existsSync(dir)) return []
   const contracts = []
+  let parseErrors = 0
+  if (!fs.existsSync(dir)) return { contracts, parseErrors }
   for (const name of fs.readdirSync(dir)) {
-    const match = /^(\d{4}-\d{2}-\d{2})-.*\.root-cause\.json$/.exec(name)
-    if (!match) continue
+    if (!name.endsWith('.root-cause.json')) continue
+    const date = contractFileDate(name)
+    if ((!date && datedOnly) || !dateInWindow(date, from, to)) continue
     let data
     try {
       data = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))
     } catch {
+      parseErrors++
       continue
     }
-    contracts.push(parseContractRecord(name, data))
+    if (!data || typeof data !== 'object' || Array.isArray(data)) parseErrors++
+    else contracts.push(parseContractRecord(name, data))
   }
-  return contracts.sort((a, b) => a.date.localeCompare(b.date) || a.file.localeCompare(b.file))
+  contracts.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.file.localeCompare(b.file))
+  return { contracts, parseErrors }
+}
+
+export function readContracts(repo = repoRoot) {
+  return readContractsWithMeta(repo, { datedOnly: true }).contracts
 }
 
 /** 计算枢纽文件阈值（出现在 >3% 合同里，至少 10 份）与每个文件的出现次数。 */
@@ -318,6 +342,99 @@ function formatRatio(num, den) {
   return den > 0 ? `${pct(num, den)}（${num}/${den}）` : '—（0/0）'
 }
 
+function summarizeContexts(rows, key, attribution) {
+  const counts = Object.fromEntries(CONTEXT_ATTRIBUTION_KINDS.map((kind) => [kind, 0]))
+  const byLayer = Object.fromEntries(CONTEXT_LAYERS.map((layer) => [layer, 0]))
+  const seen = new Set()
+  let classified = 0
+  let unclassified = 0
+  let invalid = 0
+  for (const row of rows) {
+    if (seen.has(row[key])) continue
+    seen.add(row[key])
+    const { status, kind, layer } = attribution(row.context)
+    const validLayer = kind !== 'stale-context' || CONTEXT_LAYERS.includes(layer)
+    if (status === 'unclassified') unclassified++
+    else if (status === 'valid' && CONTEXT_ATTRIBUTION_KINDS.includes(kind) && validLayer) {
+      classified++
+      counts[kind]++
+      if (kind === 'stale-context') byLayer[layer]++
+    } else invalid++
+  }
+  const total = seen.size
+  const stale = counts['stale-context']
+  return {
+    total,
+    classified,
+    unclassified,
+    invalid,
+    counts,
+    byLayer,
+    staleContextRateOverClassified: classified > 0 ? stale / classified : null,
+    staleContextRateOverTotal: total > 0 ? stale / total : null,
+  }
+}
+
+export function computeContextMetrics({
+  contracts,
+  escapeEntries,
+  from = null,
+  to = null,
+  contractParseErrors = 0,
+  escapeLoadError = null,
+}) {
+  const fixes = contracts.filter((c) => c.change_kind !== 'structural' && dateInWindow(c.date, from, to))
+  const entries = escapeEntries.filter((entry) => dateInWindow(entry.since, from, to))
+  // readContracts 已归一化合同，账本仍保留原始证据字段。
+  const contractContext = (value) => (value?.status ? value : normalizeContextAttribution(value))
+  return {
+    from,
+    to,
+    contracts: { ...summarizeContexts(fixes, 'slug', contractContext), parseErrors: contractParseErrors },
+    escapeLedger: { ...summarizeContexts(entries, 'id', normalizeContextAttribution), loadError: escapeLoadError },
+  }
+}
+
+export function formatContextReport({ from, to, contracts, escapeLedger }) {
+  const lines = [`上下文归因 [${from ?? '*'}..${to ?? '*'}]`]
+  for (const [title, source] of Object.entries({ 根因合同: contracts, 逃逸账本: escapeLedger })) {
+    const { total, classified, unclassified, invalid, counts, byLayer } = source
+    const readStatus =
+      'parseErrors' in source ? `parseErrors=${source.parseErrors}` : `loadError=${source.loadError ?? '无'}`
+    const stale = counts['stale-context']
+    lines.push(
+      `${title} total=${total} classified=${classified} unclassified=${unclassified} invalid=${invalid} ${readStatus}`,
+      `  过期上下文占比  已分类 ${formatRatio(stale, classified)}  全部 ${formatRatio(stale, total)}`,
+      ...CONTEXT_ATTRIBUTION_KINDS.map((kind) => `  ${kind}（${CONTEXT_ATTRIBUTION_LABELS[kind]}） ${counts[kind]}`),
+      `  stale-context 分层  ${CONTEXT_LAYERS.map((layer) => `${layer}=${byLayer[layer]}`).join(' ')}`,
+    )
+  }
+  return lines.join('\n')
+}
+
+export function buildContextReport({ repo = repoRoot, from = null, to = null, json = false } = {}) {
+  const { contracts, parseErrors: contractParseErrors } = readContractsWithMeta(repo, { from, to })
+  let escapeEntries = []
+  let escapeLoadError = null
+  try {
+    escapeEntries = loadEscapeLedger(repo)?.entries ?? []
+  } catch (error) {
+    escapeLoadError = String(error.message ?? error).replaceAll(repo + path.sep, '')
+  }
+  const metrics = computeContextMetrics({ contracts, escapeEntries, from, to, contractParseErrors, escapeLoadError })
+  return json ? JSON.stringify(metrics, null, 2) : formatContextReport(metrics)
+}
+
+/** 版本钉到期前 14 天（含已过期）在开工那一行里露面：一行写名字和到期日；没有就空串。登记表读不到也不阻断。 */
+export function formatExpiringPins(repo, today) {
+  let registry
+  try { registry = JSON.parse(fs.readFileSync(path.join(repo, REGISTRY_FILE), 'utf8')) } catch { return '' }
+  const todayMs = Date.parse(`${today}T00:00:00Z`)
+  const expiring = computeExpiringPins(registry, todayMs)
+  if (expiring.length === 0) return ''
+  return ` · 版本钉将到期（先看上游再重钉，见 ${REGISTRY_FILE}）：${expiring.map((pin) => `${pin.id} ${pin.reviewBy}`).join('、')}`
+}
+
 export function formatLine({ escape, recurrence, falsePositive, due }) {
   const esc = escape.total > 0 ? `${pct(escape.escaped, escape.total)}（${escape.escaped}/${escape.total}）` : '—（合同还没带 detected_by）'
   const rec = `声明 ${formatRatio(recurrence.declared.recurred, recurrence.declared.total)} / 旧合同估算 ${formatRatio(recurrence.estimated.recurred, recurrence.estimated.total)}`
@@ -417,7 +534,7 @@ export function buildReport({ repo = repoRoot, today = localToday(), fixesCsv = 
     const fetched = fetchRuns({ today, cacheFile: path.join(repo, '.claude', 'eng-metrics-cache.json'), refresh, ghRun })
     falsePositive = fetched.error ? { error: fetched.error } : computeFalsePositive(fetched.runs, today)
   }
-  return formatLine({ escape, recurrence, falsePositive, due })
+  return formatLine({ escape, recurrence, falsePositive, due }) + formatExpiringPins(repo, today)
 }
 
 function runCandidatesMode(contractPath, repo = repoRoot) {
@@ -436,6 +553,10 @@ function main(argv = process.argv.slice(2)) {
   }
   try {
     const repo = option('--repo') ? path.resolve(option('--repo')) : repoRoot
+    if (argv.includes('--context')) {
+      console.log(buildContextReport({ repo, from: option('--from'), to: option('--to'), json: argv.includes('--json') }))
+      return 0
+    }
     const candidatePath = option('--candidates')
     if (candidatePath) {
       console.log(runCandidatesMode(candidatePath, repo))

@@ -20,7 +20,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expectVisible } from './_assert.mjs'
 import { SPEND_DIALOG, openPaidWalk, spendReceipt } from './_paidRun.mjs'
 import { openCanvas } from './agent-runtime-walk-support.mjs'
@@ -72,7 +72,7 @@ try {
   const assetDir = path.join(projectRoot, 'assets', 'imported')
   fs.mkdirSync(assetDir, { recursive: true })
   const sourcePng = path.join(assetDir, 'layer-split-source.png')
-  execFileSync(ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', '2', '-i', assets.get(SOURCE_VIDEO).file, '-frames:v', '1', '-vf', `scale=${SOURCE_SIZE.width}:${SOURCE_SIZE.height}:flags=lanczos`, sourcePng], { stdio: 'pipe' })
+  execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', '2', '-i', assets.get(SOURCE_VIDEO).file, '-frames:v', '1', '-vf', `scale=${SOURCE_SIZE.width}:${SOURCE_SIZE.height}:flags=lanczos`, sourcePng], { stdio: 'pipe' })
   const sourceSize = pngSize(sourcePng)
 
   const sourceId = await win.evaluate(({ url, size }) => {

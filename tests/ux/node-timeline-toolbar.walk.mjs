@@ -22,7 +22,7 @@ fs.mkdirSync(output, { recursive: true })
 const sourceVideo = path.join(repoRoot, 'tests/ux/fixtures/real-shot-640x360.mp4')
 const sourceAudio = path.join(repoRoot, 'tests/ux/fixtures/real-narration.mp3')
 for (const file of [sourceVideo, sourceAudio]) assert.ok(fs.statSync(file).size > 1000, `Real fixture missing: ${file}`)
-const ffmpeg = require('@ffmpeg-installer/ffmpeg').path
+const ffmpeg = require('ffmpeg-static')
 const receipt = {
   acceptanceLine: 'V-20261012-TIMELINE', state: 'running', platform: process.platform,
   paidCalls: 0, fixtureSource: ['video-ai-shot-640x360', 'image-ai-shot-frame-png', 'real-narration.mp3'],

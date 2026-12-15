@@ -1,4 +1,4 @@
-import type { PublicPriceGap, VendorPriceBasis } from './vendorPricePreview'
+import type { VendorPricePreview } from './vendorPricePreview'
 
 export type ModelAccountBalance = {
   keySuffix: string
@@ -14,8 +14,9 @@ export type ModelUsageRow = { modelKey: string; runs: number; credits: number | 
 /** 'today' starts at local midnight; 7 and 30 are rolling day windows. */
 export type ModelUsagePeriod = 'today' | 7 | 30
 export type ModelUsagePeriods = Record<ModelUsagePeriod, ModelUsageRow[]>
-/** One model's public rate at the reference spec. `credits: null` means no fixed rate: `gap` says why, or null when it could not be read. */
+/** One model's public rate at the reference spec, from the same price owner as the send button: a priced quote, or unknown with its reason. */
 export type ModelUnitPrice = {
-  modelKey: string; label: string; kind: 'image' | 'video'; credits: number | null
-  basis: VendorPriceBasis | null; gap: PublicPriceGap | null
+  modelKey: string; label: string; kind: 'image' | 'video'
+  /** null = this connection has no public price list (the row shows no rate and no reason). */
+  preview: VendorPricePreview | null
 }

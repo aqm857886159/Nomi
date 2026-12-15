@@ -1,335 +1,148 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
-import { configureVendorBaseFallback, resetVendorBaseFallbackForTests } from "../../vendor/vendorBaseFallback";
-import { appFetch } from "../../appFetch";
-import { readCatalog } from "../../catalog/catalogStore";
-import { publicPriceFor, publicPriceGap, readPublicPriceListing, readVendorPricePreview } from "./vendorPricePreview";
-import recorded from "../../../tests/fixtures/apimart/media-pricing-api.json";
-import type { VendorPriceQuery, VendorPriceRequest } from "../../shared/contracts/vendorPricePreview";
+import { describe, expect, it } from "vitest";
 import { applyBuiltinSeeds } from "../../catalog/seedBuiltins";
-import { priceQueryFromRequest } from "./vendorPriceRequest";
+import { parsePriceSnapshot, type PriceSnapshotFile, type SnapshotModelRow, type VendorPriceSnapshot } from "../../catalog/priceSnapshotShape";
+import priceSnapshotJson from "../../catalog/priceSnapshot.json";
+import { priceFromSnapshot, quoteFinalRequest } from "./vendorPricePreview";
+import { createGenerationNode } from "../../../src/workbench/generationCanvas/model/graphOps";
+import { priceRequest } from "../../../src/workbench/generationCanvas/spend/useNodePricePreview";
+import type { VendorPriceQuery, VendorPriceRequest } from "../../shared/contracts/vendorPricePreview";
 
-vi.mock("../../appFetch", () => ({ appFetch: vi.fn() }));
-vi.mock("../../catalog/catalogStore", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../../catalog/catalogStore")>(), readCatalog: vi.fn(),
-}));
-vi.mock("../../catalog/secrets", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../catalog/secrets")>();
-  return {
-    ...actual,
-    decryptApiKeyRecord: vi.fn((rec) => (rec?.enabled && rec.enc === "safeStorage" ? rec.apiKey : actual.decryptApiKeyRecord(rec))),
-  };
+// 价格的唯一主人：按最终请求体报价，读入仓的带日期快照，不联网。
+// 反例（每条都做过「改坏 → 红、还原 → 绿」，日志见 PR 正文）：
+//   把 priceFromSnapshot 里 `hasImageRefs` 那段删掉（带参考图又回到 null / 照常报精确价）→「带参考图」几条红；
+//   把「模型不在快照」改回 null → not-listed 那条红；把目录价分支删掉 → 目录价那条红。
+
+const AS_OF = "2026-12-14";
+const unit = (over: Partial<Extract<SnapshotModelRow, { billing: "per-unit" }>> = {}): SnapshotModelRow => ({
+  billing: "per-unit", category: "video", usdPerUnit: { "480p": 0.1, "720p": 0.2, "1080p": 0.5 },
+  hasInputTier: false, imageRefKeepsTier: false, tokenSettledTiers: [], ...over,
 });
-const q: VendorPriceQuery = { vendorKey: "apimart", kind: "video", modelId: "doubao-seedance-2.0-mini",
-  referenceCount: 0, hasVideoInput: false, durationSec: 5, count: 1, resolution: "720p" };
-const data = { model_name: q.modelId, membership: { category: "video" }, billing_type: "per_second", resolution_enabled: true,
-  resolution_paid_prices: { "720P": 0.0390344, "720P-input": 0.02376 } };
-const quote = (d: Record<string, unknown> = data, input = q, list: unknown = null) =>
-  publicPriceFor(input, { success: true, data: d }, list, "official");
+const snapshotOf = (models: Record<string, SnapshotModelRow>): VendorPriceSnapshot => ({
+  asOf: AS_OF, source: { list: "https://x/list", model: "https://x/model/<id>" }, models,
+});
+const q: VendorPriceQuery = { vendorKey: "apimart", kind: "video", modelId: "m", referenceCount: 0, hasVideoInput: false,
+  durationSec: 5, count: 1, resolution: "720p", hasAudio: false };
 
-describe("read-only public media price", () => {
-  it("prices the exact resolution and output duration, refusing an unproved base or a reference surcharge", () => {
-    expect(quote()?.usd).toBeCloseTo(0.195172, 9);
-    expect(quote()?.credits).toBeCloseTo(1.95172, 9);
-    for (const patch of [{ modelId: "other" }, { count: 0 }, { durationSec: 0 }, { resolution: "4K" },
-      { resolution: undefined }, { referenceCount: 1 }, { hasVideoInput: true }, { hasVideoInput: undefined }])
-      expect(quote(data, { ...q, ...patch })).toBeNull();
-    for (const patch of [{ billing_tiers: [{}] }, { precharge_billing_type: "token_formula" }, { billing_type: "per_call" }])
-      expect(quote({ ...data, ...patch })).toBeNull();
+describe("committed snapshot", () => {
+  it("parses through the validator and is dated", () => {
+    const file = parsePriceSnapshot(priceSnapshotJson);
+    expect(file.vendors.apimart?.asOf).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(Object.keys(file.vendors.apimart!.models).length).toBeGreaterThan(50);
   });
-  it("requires a documented per-image unit and exact match, not a precharge or editable local price", () => {
-    const img = { ...q, modelId: "gpt-image-2", kind: "image" as const, resolution: "2K", count: 2 };
-    const imagePrice = { model_name: img.modelId, membership: { category: "image" }, resolution_enabled: true, resolution_paid_prices: { "2K": 0.015 } };
-    const list = (unit: string) => ({ success: true, data: { models: { image: [
-      { id: img.modelId, specification: "image", fixed_prices: { unit } }] } } });
-    expect(quote(imagePrice, img)).toBeNull();
-    expect(quote(imagePrice, img, list("usd_per_call"))).toBeNull();
-    expect(quote(imagePrice, img, list("usd_per_image"))).toEqual({ usd: 0.03, credits: 0.3, source: "official" });
+  it("a bad row throws instead of being silently dropped", () => {
+    const bad = JSON.parse(JSON.stringify(priceSnapshotJson)) as PriceSnapshotFile;
+    (bad.vendors.apimart!.models as Record<string, unknown>)["zz"] = { billing: "per-unit" };
+    expect(() => parsePriceSnapshot(bad)).toThrow();
   });
-  it("uses the published output estimate only for an explicit size and quality, never the automatic precharge ceiling", () => {
-    const input: VendorPriceQuery = { ...q, kind: "image", modelId: "gpt-image-2.6-flare", size: "1:1", resolution: "1K", quality: "medium" };
-    const d = { model_name: input.modelId, membership: { category: "image" }, billing_type: "tiered_token",
-      precharge_billing_type: "size_quality_token_formula", pricing: { unit: "usd_per_million_tokens" },
-      size_quality_paid_prices: { "1:1": { medium: 0.034776, auto: 0.168576 }, "1:1@2k": { medium: 0.035 } } };
-    expect(quote(d, input)).toMatchObject({ usd: 0.034776, basis: "output-estimate" });
-    expect(quote(d, { ...input, resolution: "2K" })?.usd).toBe(0.035);
-    for (const change of [{ size: "auto" }, { quality: "auto" }, { size: undefined }, { resolution: "4K" }, { referenceCount: 1 }])
-      expect(quote(d, { ...input, ...change })).toBeNull();
+});
+
+describe("priceFromSnapshot (pure)", () => {
+  const snap = snapshotOf({ m: unit() });
+  it("plain video: exact price × seconds, dated", () => {
+    const r = priceFromSnapshot(q, snap);
+    expect(r).toMatchObject({ kind: "estimate", origin: "snapshot", asOf: AS_OF });
+    expect(r.kind === "unknown" ? 0 : r.usd).toBeCloseTo(1, 9);
+    expect(r.kind === "unknown" ? 0 : r.credits).toBeCloseTo(10, 9);
   });
-
-  it("gives each model its own recorded APIMart rate, and names the listing's reason when there is no fixed rate", async () => {
-    const reference = (modelId: string, kind: "image" | "video"): VendorPriceQuery => ({ vendorKey: "apimart", modelId, kind,
-      resolution: kind === "video" ? "720p" : "1k", size: "1:1", quality: "medium", count: 1, durationSec: 1, referenceCount: 0, hasAudio: false, hasVideoInput: false });
-    const rows = [["gpt-image-2.6-flare", "image"], ["gpt-image-2", "image"], ["gemini-nano-banana-2.1", "image"], ["doubao-seedance-2.5", "video"]] as const;
-    const parsed = rows.map(([id, kind]) => {
-      const detail = recorded.models[id];
-      const quote = publicPriceFor(reference(id, kind), detail, kind === "image" ? recorded.list : null, "recorded");
-      return [id, quote ? { credits: quote.credits, basis: quote.basis ?? null } : null, quote ? null : publicPriceGap(detail)] as const;
-    });
-    expect(parsed).toEqual([
-      ["gpt-image-2.6-flare", { credits: expect.closeTo(0.34776, 9), basis: "output-estimate" }, null],
-      ["gpt-image-2", { credits: expect.closeTo(0.085, 9), basis: null }, null],
-      ["gemini-nano-banana-2.1", null, "token"],
-      ["doubao-seedance-2.5", null, "tiered"],
-    ]);
-    expect(publicPriceGap({ success: false })).toBeNull();
-    expect(publicPriceGap({ success: true, data: { billing_type: "per_second" } })).toBeNull();
-
-    // The official fallback origin keeps this test's cached reads apart from the primary-origin tests below.
-    vi.mocked(readCatalog).mockReturnValue({ vendors: [{ key: "apimart", baseUrlHint: "https://api.apib.ai/v1" }] } as ReturnType<typeof readCatalog>);
-    vi.mocked(appFetch).mockReset().mockImplementation(async (input) => {
-      const url = new URL(String(input));
-      return Response.json(url.pathname.endsWith("/all") ? recorded.list : recorded.models[url.searchParams.get("model") as keyof typeof recorded.models]);
-    });
-    const listings = await Promise.all(rows.map(([id, kind]) => readPublicPriceListing(reference(id, kind))));
-    expect(listings.map(l => [l.quote?.credits ?? null, l.gap])).toEqual(parsed.map(([, quote, gap]) => [quote?.credits ?? null, gap]));
-    expect(await readVendorPricePreview(reference("gpt-image-2", "image"))).toEqual(listings[1].quote);
-    vi.mocked(readCatalog).mockReturnValue({ vendors: [{ key: "apimart", baseUrlHint: "https://relay.example/v1" }] } as ReturnType<typeof readCatalog>);
-    expect(await readPublicPriceListing(reference("gemini-nano-banana-2.1", "image"))).toEqual({ quote: null, gap: null });
-    vi.mocked(appFetch).mockReset();
+  it("a model missing from the snapshot is unknown/not-listed, never null and never 0", () => {
+    expect(priceFromSnapshot({ ...q, modelId: "nope" }, snap)).toEqual({ kind: "unknown", reason: "not-listed", asOf: AS_OF });
   });
-
-  // 图层分离的预扣约价（设计卡 docs/plan/2026-11-26-layer-split.md ★9 第 8 条，D-1126-se-auto-tier）。
-  // 数是 2026-11-26 从 APIMart 公开价目原样抄的字段（GET /api/pricing/model?model=seedream-5-5 与 /api/pricing/models/all）。
-  // 反例：把档位表里 auto → 高档改成低档 → 第一条红；删掉「首张免费」那一项 → 第三条红；层数超过公开上限仍报价 → 第四条红。
-  describe("layer split: layer cap × reservation tier price + input image fee", () => {
-    const layerQuery: VendorPriceQuery = { vendorKey: "apimart", kind: "image", modelId: "seedream-5-5", size: "auto", count: 1,
-      referenceCount: 1, hasVideoInput: false, layerSplit: { maxImages: 30 } };
-    const detail55 = { model_name: "seedream-5-5", membership: { category: "image" }, resolution_enabled: true,
-      resolution_paid_prices: { "1K": 0.016, "2K": 0.028, "1.5K": 0.016 }, paid_price: 0.028,
-      layer_decomposition_max_images: 100, layer_decomposition_paid_prices: { "1K": 0.016, "2K": 0.028 },
-      input_image_paid_price: 0.0064, input_image_first_free: false };
-    const list55 = { success: true, data: { models: { image: [{ id: "seedream-5-5", specification: "image", fixed_prices: { unit: "usd_per_image" } }] } } };
-    const layerQuote = (d: Record<string, unknown> = detail55, input = layerQuery, list: unknown = list55) => quote(d, input, list);
-
-    it("auto and 2K reserve at the higher tier, 1K and 1.5K at the lower one", () => {
-      expect(layerQuote()?.usd).toBeCloseTo(30 * 0.028 + 0.0064, 9);
-      expect(layerQuote()?.credits).toBeCloseTo((30 * 0.028 + 0.0064) * 10, 9);
-      expect(layerQuote(detail55, { ...layerQuery, size: "2K" })?.usd).toBeCloseTo(30 * 0.028 + 0.0064, 9);
-      for (const size of ["1K", "1.5K"]) expect(layerQuote(detail55, { ...layerQuery, size })?.usd).toBeCloseTo(30 * 0.016 + 0.0064, 9);
-      expect(layerQuote(detail55, { ...layerQuery, layerSplit: { maxImages: 8 } })?.usd).toBeCloseTo(8 * 0.028 + 0.0064, 9);
-    });
-    it("is marked as an upper bound (reserved at the layer limit, settled by actual layers) so the send key prints ≤", () => {
-      expect(layerQuote()).toMatchObject({ basis: "upper-bound" });
-    });
-    it("a model whose first input image is free is not charged for it", () => {
-      expect(layerQuote({ ...detail55, input_image_first_free: true })?.usd).toBeCloseTo(30 * 0.028, 9);
-    });
-    it("prints no number when anything it needs is missing or unproved", () => {
-      for (const patch of [{ layerSplit: { maxImages: 101 } }, { layerSplit: { maxImages: 0 } }, { size: "4K" }, { referenceCount: 0 }, { referenceCount: 2 }, { count: 2 },
-        { modelId: "doubao-seedream-5-0-pro" }])
-        expect(layerQuote(detail55, { ...layerQuery, ...patch } as VendorPriceQuery), JSON.stringify(patch)).toBeNull();
-      for (const patch of [{ layer_decomposition_paid_prices: { "1K": 0.016 } }, { input_image_paid_price: undefined }, { layer_decomposition_max_images: undefined },
-        { billing_tiers: [{}] }, { membership: { category: "video" } }])
-        expect(layerQuote({ ...detail55, ...patch }), JSON.stringify(patch)).toBeNull();
-      expect(layerQuote(detail55, layerQuery, null)).toBeNull();
-      expect(layerQuote(detail55, layerQuery, { success: true, data: { models: { image: [{ id: "seedream-5-5", specification: "image", fixed_prices: { unit: "usd_per_call" } }] } } })).toBeNull();
-    });
-    it("5.0 Pro prints no number: its page does not say which tier auto reserves at", () => {
-      const pro = { ...detail55, model_name: "doubao-seedream-5-0-pro", layer_decomposition_max_images: 17, input_image_first_free: true };
-      expect(layerQuote(pro, { ...layerQuery, modelId: "doubao-seedream-5-0-pro", layerSplit: { maxImages: 17 } })).toBeNull();
-    });
+  it("duration or resolution still on auto is unknown/auto-param", () => {
+    expect(priceFromSnapshot({ ...q, durationSec: undefined }, snap)).toMatchObject({ kind: "unknown", reason: "auto-param" });
+    expect(priceFromSnapshot({ ...q, resolution: undefined }, snap)).toMatchObject({ kind: "unknown", reason: "auto-param" });
   });
-
-  it("sends only a public GET to the real configured service origin, shares simultaneous reads, and never quotes a relay as APIMart", async () => {
-    const connection = (baseUrlHint: string) => vi.mocked(readCatalog).mockReturnValue({ vendors: [{ key: "apimart", baseUrlHint }] } as ReturnType<typeof readCatalog>);
-    connection("https://api.apib.ai/v1");
-    vi.mocked(appFetch).mockImplementation(async (input, init) => {
-      expect(String(input)).toBe("https://api.apib.ai/api/pricing/model?model=doubao-seedance-2.0-mini");
-      expect(init?.method).toBe("GET"); expect(init?.headers).toBeUndefined();
-      return Response.json({ success: true, data });
-    });
-    const [a, b] = await Promise.all([readVendorPricePreview(q), readVendorPricePreview(q)]);
-    expect(a?.usd).toBeCloseTo(0.195172, 9); expect(b).toEqual(a); expect(appFetch).toHaveBeenCalledTimes(1);
-    connection("https://relay.example/v1");
-    expect(await readVendorPricePreview(q)).toBeNull(); expect(appFetch).toHaveBeenCalledTimes(1);
+  it("image reference on a model whose listing has no input tier: lower bound (output price), not null, not unknown", () => {
+    expect(priceFromSnapshot({ ...q, referenceCount: 1 }, snap)).toMatchObject({ kind: "lower-bound", usd: expect.closeTo(1, 9), asOf: AS_OF });
   });
-
-  it("retries a shared failed price read and retains the successful reply", async () => {
-    const query = { ...q, modelId: "price-cache-retry" };
-    vi.mocked(readCatalog).mockReturnValue({
-      vendors: [{ key: "apimart", baseUrlHint: "https://api.apimart.ai/v1" }],
-    } as ReturnType<typeof readCatalog>);
-    const fetch = vi.mocked(appFetch).mockReset()
-      .mockResolvedValueOnce(Response.json(null))
-      .mockResolvedValueOnce(Response.json({ success: true, data: { ...data, model_name: query.modelId } }));
-    const pair = () => Promise.all([readVendorPricePreview(query), readVendorPricePreview(query)]);
-    expect(await pair()).toEqual([null, null]);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [first, second] = await pair();
-    expect(first?.usd).toBeCloseTo(0.195172, 9);
-    expect(second).toEqual(first);
-    expect(await readVendorPricePreview(query)).toEqual(first);
-    expect(fetch).toHaveBeenCalledTimes(2);
+  it("image reference where the listing has an input tier that the doc does not exempt: input-media (no false floor)", () => {
+    const withTier = snapshotOf({ m: unit({ hasInputTier: true }) });
+    expect(priceFromSnapshot({ ...q, referenceCount: 1 }, withTier)).toMatchObject({ kind: "unknown", reason: "input-media" });
+    const exempt = snapshotOf({ m: unit({ hasInputTier: true, imageRefKeepsTier: true }) });
+    expect(priceFromSnapshot({ ...q, referenceCount: 1 }, exempt)).toMatchObject({ kind: "lower-bound" });
   });
-
-  it.each(["image", "video"] as const)("projects a real %s create mapping without dispatching it or forwarding credentials", async (kind) => {
-    const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2026-11-09T00:00:00Z").state;
-    const secret = "synthetic-price-test-key";
-    catalog.apiKeysByVendor.apimart = { vendorKey: "apimart", apiKey: secret, enc: "plain", enabled: true, createdAt: "", updatedAt: "" };
-    const request: VendorPriceRequest = { vendorKey: "apimart", request: {
-      kind: kind === "image" ? "text_to_image" : "text_to_video", prompt: "local projection only",
-      extras: kind === "image" ? {
-        modelKey: "gpt-image-2.6-flare", archetype: { id: "gpt-image-2.6-flare", modeId: "t2i" },
-        archetypeInput: { size: "1:1", resolution: "1K", quality: "medium", background: "auto" },
-      } : {
-        modelKey: "doubao-seedance-2.0", archetype: { id: "seedance-2-apimart", modeId: "t2v", variantId: "mini" },
-        archetypeInput: { resolution: "720p", duration: 5, generate_audio: false },
-      },
-    } };
-    const mapping = catalog.mappings.find(m => m.vendorKey === request.vendorKey && m.modelKey === request.request.extras?.modelKey && m.taskKind === request.request.kind)!;
-    expect(mapping.create?.method).toBe("POST");
-    mapping.create!.headers = { Authorization: `Bearer ${secret}` };
-    mapping.create!.query = { api_key: secret };
-    vi.mocked(readCatalog).mockReturnValue(catalog);
-    vi.mocked(appFetch).mockClear();
-    const nativeFetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected native transport"));
-    try {
-      const projected = priceQueryFromRequest(request, catalog);
-      expect(projected).toMatchObject({ kind, count: 1, referenceCount: 0 });
-      expect(projected).not.toHaveProperty("url");
-      expect(projected).not.toHaveProperty("headers");
-      expect(projected).not.toHaveProperty("body");
-      expect(JSON.stringify(projected)).not.toContain(secret);
-      expect(appFetch).not.toHaveBeenCalled();
-      vi.mocked(appFetch).mockImplementation(async (input, init) => {
-        const url = new URL(String(input));
-        expect(url.origin).toBe("https://api.apimart.ai");
-        expect(["/api/pricing/model", "/api/pricing/models/all"]).toContain(url.pathname);
-        expect(init?.method).toBe("GET");
-        expect(init?.headers).toBeUndefined();
-        expect(init?.body).toBeUndefined();
-        expect(init?.redirect).toBe("error");
-        expect(JSON.stringify([input, init])).not.toContain(secret);
-        expect([...url.searchParams.keys()]).toEqual(url.pathname.endsWith("/all") ? [] : ["model"]);
-        return Response.json({ success: true, data: url.pathname.endsWith("/all")
-          ? { models: { image: [{ id: projected!.modelId, specification: "image", fixed_prices: { unit: "usd_per_image" } }] } }
-          : { model_name: projected!.modelId, membership: { category: kind }, billing_type: kind === "video" ? "per_second" : "per_image", paid_price: 0.01 } });
-      });
-      expect(await readVendorPricePreview(projected!)).not.toBeNull();
-      expect(appFetch).toHaveBeenCalledTimes(kind === "image" ? 2 : 1);
-      expect(nativeFetch).not.toHaveBeenCalled();
-      const reads = vi.mocked(appFetch).mock.calls.length;
-      mapping.create!.method = "GET";
-      expect(priceQueryFromRequest(request, catalog)).toBeNull();
-      mapping.create!.method = "POST";
-      mapping.create!.path = "https://elsewhere.example/v1/images/generations";
-      expect(priceQueryFromRequest(request, catalog)).toBeNull();
-      expect(appFetch).toHaveBeenCalledTimes(reads);
-    } finally {
-      nativeFetch.mockRestore();
-    }
+  it("video input is always input-media", () => {
+    expect(priceFromSnapshot({ ...q, hasVideoInput: true }, snap)).toMatchObject({ kind: "unknown", reason: "input-media" });
   });
-
-  it("caches authenticated /v1/pricing/model by key fingerprint + spec, falls back to public pricing on error, and never sends keys to relays", async () => {
-    const spec: VendorPriceQuery = {
-      vendorKey: "apimart",
-      kind: "video",
-      modelId: "doubao-seedance-2.5-discount-spec",
-      referenceCount: 0,
-      hasVideoInput: false,
-      durationSec: 5,
-      count: 1,
-      resolution: "720p",
-    };
-    const makeCatalog = (baseUrlHint: string, apiKey?: string, enabled = true) => ({
-      version: 3,
-      vendors: [{ key: "apimart", name: "APIMart", baseUrlHint, authType: "bearer", authHeader: "Authorization", enabled: true }],
-      models: [],
-      mappings: [],
-      apiKeysByVendor: apiKey
-        ? { apimart: { vendorKey: "apimart", apiKey, enc: "safeStorage" as const, enabled, createdAt: "", updatedAt: "" } }
-        : {},
-    }) as unknown as ReturnType<typeof readCatalog>;
-
-    vi.mocked(readCatalog).mockReturnValue(makeCatalog("https://api.apimart.ai", "sk-vip-member-1"));
-    vi.mocked(appFetch).mockReset().mockImplementation(async (input, init) => {
-      const url = new URL(String(input));
-      expect(url.pathname).toBe("/v1/pricing/model");
-      expect(url.searchParams.get("model")).toBe(spec.modelId);
-      expect(url.searchParams.get("resolution")).toBe("720p");
-      expect(url.searchParams.get("duration")).toBe("5");
-      expect(url.searchParams.get("n")).toBe("1");
-      expect(init?.headers).toEqual({ Authorization: "Bearer sk-vip-member-1" });
-      return Response.json({
-        code: 200,
-        data: { unit: "second", unit_price_usd: 0.03, total_usd: 0.15, estimated: true, price_source: "membership" },
-      });
-    });
-
-    // 8 concurrent + sequential reads hit cache once -> zero risk of 60 rpm limit
-    const burst = await Promise.all(Array.from({ length: 6 }, () => readVendorPricePreview(spec)));
-    const again = await readVendorPricePreview(spec);
-    expect(burst[0]).toEqual({
-      source: "https://api.apimart.ai/v1/pricing/model?duration=5&model=doubao-seedance-2.5-discount-spec&n=1&resolution=720p",
-      usd: 0.15,
-      credits: 1.5,
-      basis: "output-estimate",
-    });
-    expect(again).toEqual(burst[0]);
-    expect(vi.mocked(appFetch)).toHaveBeenCalledTimes(1);
-
-    // Different API key fingerprint gets its own account quote instead of stale VIP cache
-    vi.mocked(readCatalog).mockReturnValue(makeCatalog("https://api.apimart.ai", "sk-user-override-2"));
-    vi.mocked(appFetch).mockReset().mockResolvedValueOnce(
-      Response.json({
-        code: 200,
-        data: { unit: "second", unit_price_usd: 0.024, total_usd: 0.12, estimated: false, price_source: "user_override" },
-      }),
-    );
-    const secondKeyQuote = await readVendorPricePreview(spec);
-    expect(secondKeyQuote).toMatchObject({ usd: 0.12, credits: 1.2 });
-    expect(secondKeyQuote?.basis).toBeUndefined();
-    expect(vi.mocked(appFetch)).toHaveBeenCalledTimes(1);
-
-    // Transient /v1/pricing/model failure falls back smoothly to unauthenticated public pricing
-    const fallbackSpec: VendorPriceQuery = { ...spec, modelId: "doubao-seedance-2.0-mini-fallback" };
-    vi.mocked(readCatalog).mockReturnValue(makeCatalog("https://api.apimart.ai", "sk-transient-fail"));
-    vi.mocked(appFetch).mockReset().mockImplementation(async (input) => {
-      const url = new URL(String(input));
-      if (url.pathname === "/v1/pricing/model") return new Response("service unavailable", { status: 503 });
-      return Response.json({ success: true, data: { ...data, model_name: fallbackSpec.modelId } });
-    });
-    const fellBack = await readVendorPricePreview(fallbackSpec);
-    expect(fellBack?.usd).toBeCloseTo(0.195172, 9);
-    expect(vi.mocked(appFetch).mock.calls.map(([u]) => new URL(String(u)).pathname)).toEqual([
-      "/v1/pricing/model",
-      "/api/pricing/model",
-    ]);
-
-    // Modified relay origin NEVER receives API key or pricing call
-    vi.mocked(readCatalog).mockReturnValue(makeCatalog("https://relay.example.org/v1", "sk-never-leak"));
-    vi.mocked(appFetch).mockReset();
-    expect(await readVendorPricePreview(spec)).toBeNull();
-    expect(vi.mocked(appFetch)).not.toHaveBeenCalled();
+  it("token-settled tier, token rows and tiered rows say why", () => {
+    const s = snapshotOf({ m: unit({ tokenSettledTiers: ["720p"] }), t: { billing: "token", category: "video" } as SnapshotModelRow,
+      u: { billing: "tiered", category: "video" } as SnapshotModelRow });
+    expect(priceFromSnapshot(q, s)).toMatchObject({ kind: "unknown", reason: "token" });
+    expect(priceFromSnapshot({ ...q, modelId: "t" }, s)).toMatchObject({ kind: "unknown", reason: "token" });
+    expect(priceFromSnapshot({ ...q, modelId: "u" }, s)).toMatchObject({ kind: "unknown", reason: "tiered" });
   });
+  it("image: per-image price needs an explicit input-image fee to claim a floor", () => {
+    const img = { ...q, kind: "image" as const, durationSec: undefined, resolution: "2k" };
+    const plain = snapshotOf({ m: unit({ category: "image", usdPerUnit: { "2k": 0.03 } }) });
+    expect(priceFromSnapshot({ ...img, count: 2 }, plain)).toMatchObject({ kind: "estimate", usd: expect.closeTo(0.06, 9) });
+    expect(priceFromSnapshot({ ...img, referenceCount: 1 }, plain)).toMatchObject({ kind: "unknown", reason: "input-media" });
+    const fee = snapshotOf({ m: unit({ category: "image", usdPerUnit: { "2k": 0.03 }, inputImageUsd: 0.006 }) });
+    expect(priceFromSnapshot({ ...img, referenceCount: 1 }, fee)).toMatchObject({ kind: "lower-bound" });
+  });
+});
 
-  it("follows the official fallback origin the self-healing ladder switched to; never a hard-coded primary", async () => {
-    // 不开代理的国内创作者：主域连不上，梯子已把 apimart 换到官方备用域（落盘状态）。连接里存的仍是主域。
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "price-fallback-"));
-    const file = path.join(dir, "vendor-base.json");
-    fs.writeFileSync(file, JSON.stringify({ version: 1, overrides: { apimart: "https://api.aiuxu.com" } }));
-    resetVendorBaseFallbackForTests();
-    configureVendorBaseFallback(file, { restoreDelayMs: 9_999_999 });
-    try {
-      vi.mocked(readCatalog).mockReturnValue({ vendors: [{ key: "apimart", baseUrlHint: "https://api.apimart.ai/v1" }] } as ReturnType<typeof readCatalog>);
-      vi.mocked(appFetch).mockReset();
-      vi.mocked(appFetch).mockImplementation(async (input) => {
-        expect(new URL(String(input)).origin).toBe("https://api.aiuxu.com");
-        return Response.json({ success: true, data });
-      });
-      const fallbackQuery = { ...q, durationSec: 7 };
-      const quoted = await readVendorPricePreview(fallbackQuery);
-      expect(vi.mocked(appFetch).mock.calls.map(([input]) => new URL(String(input)).origin)).toEqual(["https://api.aiuxu.com"]);
-      expect(quoted?.source).toBe("https://api.aiuxu.com/api/pricing/model?model=doubao-seedance-2.0-mini");
-      // 连接本身存成了官方备用域（以前手动填过）也认；不在代码声明里的域不认。
-      vi.mocked(readCatalog).mockReturnValue({ vendors: [{ key: "apimart", baseUrlHint: "https://api.aishuch.com/v1" }] } as ReturnType<typeof readCatalog>);
-      expect(await readVendorPricePreview({ ...q, durationSec: 8 })).not.toBeNull();
-    } finally {
-      resetVendorBaseFallbackForTests();
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+describe("quoteFinalRequest (by the final request body)", () => {
+  // 种子行是共享对象：测试要改它，先深拷贝，免得上一条的改动漏到下一条。
+  const seeded = () => structuredClone(applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2026-11-08T00:00:00Z").state);
+  const t2v: VendorPriceRequest = { vendorKey: "apimart", request: { kind: "text_to_video", prompt: "",
+    extras: { modelKey: "doubao-seedance-2.5", archetype: { id: "seedance-2.5-apimart", modeId: "t2v" },
+      archetypeInput: { resolution: "720p", duration: 5, generate_audio: true } } } };
+
+  it("Seedance 2.5 text-to-video: a dated estimate from the snapshot", () => {
+    expect(quoteFinalRequest(t2v, seeded())).toMatchObject({ kind: "estimate", origin: "snapshot", asOf: expect.stringMatching(/^\d{4}-/) });
+  });
+  it("Seedance 2.5 image-to-video with a reference image: lower bound (the old code returned nothing)", () => {
+    const node = createGenerationNode({ id: "n", kind: "video", prompt: "go" });
+    node.meta = { modelVendor: "apimart", vendor: "apimart", modelKey: "doubao-seedance-2.5", referenceImageUrls: ["nomi-local://asset/first.png"],
+      archetype: { id: "seedance-2.5-apimart", modeId: "i2v" }, archetypeInput: { resolution: "720p", duration: 5, generate_audio: true } };
+    const request = priceRequest(node, { nodes: [node], edges: [] })!;
+    expect(request.request.kind).toBe("image_to_video");
+    const r = quoteFinalRequest(request, seeded());
+    expect(r).toMatchObject({ kind: "lower-bound", origin: "snapshot" });
+  });
+  it("Seedance 2.5 with a reference video is unknown/input-media, never a number", () => {
+    const catalog = seeded();
+    const mapping = catalog.mappings.find((m) => m.vendorKey === "apimart" && m.modelKey === "doubao-seedance-2.5" && m.taskKind === "text_to_video" && m.create)!;
+    mapping.create!.body = { ...(mapping.create!.body as object), reference_video_urls: ["clip.mp4"] };
+    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "unknown", reason: "input-media" });
+  });
+  it("Seedance 2.5 on automatic duration is unknown/auto-param", () => {
+    const auto = { ...t2v, request: { ...t2v.request, extras: { ...t2v.request.extras, archetypeInput: { resolution: "720p", duration: -1, generate_audio: true } } } };
+    expect(quoteFinalRequest(auto, seeded())).toMatchObject({ kind: "unknown", reason: "auto-param" });
+  });
+  it("a model that is in the catalog but not in the snapshot is unknown/not-listed", () => {
+    const empty: PriceSnapshotFile = { schema: 1, vendors: { apimart: snapshotOf({}) } };
+    expect(quoteFinalRequest(t2v, seeded(), empty)).toEqual({ kind: "unknown", reason: "not-listed", asOf: AS_OF });
+  });
+  it("a model the listing prices by tier says tiered, even when the request carries keys the price list does not classify", () => {
+    // Kling 3.0 的请求体带价目没登记的键：以前一律说「价目里没有」，但它在价目里是有行的（分档）。
+    const node = createGenerationNode({ id: "k", kind: "video", prompt: "go" });
+    node.meta = { modelVendor: "apimart", vendor: "apimart", modelKey: "kling-v3", archetypeInput: { duration: 5 } };
+    const request = priceRequest(node, { nodes: [node], edges: [] })!;
+    expect(quoteFinalRequest(request, seeded())).toMatchObject({ kind: "unknown", reason: "tiered" });
+  });
+  it("a price the user filled in the model catalog wins, with no snapshot date", () => {
+    const catalog = seeded();
+    const model = catalog.models.find((m) => m.vendorKey === "apimart" && m.modelKey === "doubao-seedance-2.5")!;
+    model.pricing = { cost: 42, enabled: true, specCosts: [] };
+    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "estimate", origin: "catalog", credits: 42, usd: 4.2 });
+    model.pricing = { cost: 42, enabled: false, specCosts: [] };
+    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "estimate", origin: "snapshot" });
+  });
+  it("never quotes a relay or other vendor as APIMart", () => {
+    const catalog = seeded();
+    catalog.vendors.find((v) => v.key === "apimart")!.baseUrlHint = "https://relay.example/v1";
+    expect(quoteFinalRequest(t2v, catalog)).toBeNull();
+    expect(quoteFinalRequest({ ...t2v, vendorKey: "kie" }, seeded())).toBeNull();
+  });
+  it("an official APIMart request the price list cannot cover (custom transform) is unknown/not-listed, not silence", () => {
+    const catalog = seeded();
+    const mapping = catalog.mappings.find((m) => m.vendorKey === "apimart" && m.modelKey === "doubao-seedance-2.5" && m.taskKind === "text_to_video" && m.create)!;
+    mapping.create!.request_transform = "custom-price-changing-operation";
+    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "unknown", reason: "not-listed" });
+  });
+  it("is deterministic offline: no network call is made", () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (() => { throw new Error("network used"); }) as typeof fetch;
+    try { expect(quoteFinalRequest(t2v, seeded())).not.toBeNull(); } finally { globalThis.fetch = original; }
   });
 });

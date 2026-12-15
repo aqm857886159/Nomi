@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import { chromium } from 'playwright'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 
 const { values } = parseArgs({ options: { runs: { type: 'string' }, out: { type: 'string' } } })
 const underLoad = () => loadavg()[0] >= cpus().length
@@ -25,7 +25,7 @@ try {
   const page = await browser.newPage()
   await page.addScriptTag({ content: bundle[0].output[0].code })
   for (const fps of [30, 60]) {
-    const bytes = execFileSync(ffmpeg.path, [
+    const bytes = execFileSync(ffmpegPath, [
       '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '64x64', '-r', String(fps),
       '-i', 'pipe:0', '-c:v', 'libvpx', '-pix_fmt', 'yuv420p', '-f', 'webm', 'pipe:1',
     ], { input: Buffer.from([0, 1, 2].flatMap(channel => Array.from({ length: 64 * 64 * 3 }, (_, i) => i % 3 === channel ? 255 : 0))) })

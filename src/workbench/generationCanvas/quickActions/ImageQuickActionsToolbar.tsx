@@ -49,7 +49,7 @@ import type { QuickActionGuide } from './capabilityGuide'
  * 画布态严格收敛到 ≤5 颗主控（+ 外壳自动追加的上时间轴钮 = ≤6 颗直出按钮），全部共享同一几何档（h-7 / 16px / rounded-nomi-sm），
  * 且所有下拉菜单统一走单一 `WorkbenchMenu`（`aria-haspopup="menu"`，无分体按钮、无 dialog 触发混用）：
  *
- *   [生成视频 / 定妆*]  [抠图]  [改图 ▾]  [多机位与宫格 ▾]  [⋯ 更多]  [时间轴]
+ *   [定妆* / 生成视频]  [抠图]  [改图 ▾]  [多机位与宫格 ▾]  [⋯ 更多]  [时间轴]
  *
  *   · **改图 ▾**：生成新图（图层分离 / 高清 / 扩图）— 分隔线 — 本机处理（画板 / 裁剪 / 旋转翻转）
  *   · **多机位与宫格 ▾**：多机位与推演（多机位九宫格 / 下一刻 / 前一刻 / 三视图 / 剧情四宫格）— 分隔线 — 切宫格 / 切成 N 张*
@@ -282,14 +282,6 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
         nodeId={node.id}
         dataBoard="u2.image-toolbar.shell"
       >
-        {imageUrl && node.kind === 'image' ? (
-          <ToolbarButton
-            icon={<IconVideo size={I.size} stroke={I.stroke} />}
-            label={t('creationAi.selection.video')}
-            disabled={busy || node.status === 'queued' || node.status === 'running' || !props.onCreateVideo}
-            onClick={() => props.onCreateVideo?.()}
-          />
-        ) : null}
         {isAnchor && onToggleFreeze ? (
           <ToolbarButton
             actionId="toggle-frozen"
@@ -298,6 +290,14 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
             accent={!frozen}
             title={frozen ? t('generationCommon.imageToolbar.frozenHint') : t('generationCommon.imageToolbar.freezeHint')}
             onClick={onToggleFreeze}
+          />
+        ) : null}
+        {imageUrl && node.kind === 'image' ? (
+          <ToolbarButton
+            icon={<IconVideo size={I.size} stroke={I.stroke} />}
+            label={t('creationAi.selection.video')}
+            disabled={busy || node.status === 'queued' || node.status === 'running' || !props.onCreateVideo}
+            onClick={() => props.onCreateVideo?.()}
           />
         ) : null}
         {onRemoveBackground ? (

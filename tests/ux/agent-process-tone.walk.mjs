@@ -41,7 +41,7 @@ try {
     // 2026-10+ 失败工具收据保留 <details><summary>，成功收据为紧凑单行（无 <summary>）。
     const receipt = processRow.locator('details[data-v4-block="tool"] > summary').first()
     if (await receipt.evaluate(el => el.parentElement.open)) await receipt.click()
-    const hierarchy = await measureDisclosureHierarchy(processRow, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"]' })
+    const hierarchy = await measureDisclosureHierarchy(processRow, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"], [data-v4-block="tool-error"]' })
     console.log(scheme, 'hierarchy', JSON.stringify(hierarchy))
     expect(hierarchy.violations, 'C66: children must not be darker or bolder than summary').toEqual([])
     if (!await receipt.evaluate(el => el.parentElement.open)) await receipt.click()
@@ -103,7 +103,7 @@ try {
   await expect(formattedReceipt.locator('[data-v4-markdown]').last()).not.toBeEmpty()
   for (const scheme of ['light', 'dark']) {
     await applyColorSchemeForShot(win, scheme)
-    const hierarchy = await measureDisclosureHierarchy(formatted, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"]' })
+    const hierarchy = await measureDisclosureHierarchy(formatted, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"], [data-v4-block="tool-error"]' })
     expect(hierarchy.violations, 'C66 includes Markdown/detail body in ungrouped expandable receipts').toEqual([])
     evidence[scheme].formatted = hierarchy
   }

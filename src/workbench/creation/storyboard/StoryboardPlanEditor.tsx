@@ -22,13 +22,13 @@ import {
   type PlanIssue,
 } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { isEmptyStoryboardPlan, stableShotId, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import StoryboardAnchorZone from './anchorZone/StoryboardAnchorZone'
 import StoryboardFilmAspect from './StoryboardFilmAspect'
 import { requestResidentComposerFocus } from '../../ai/residentComposerFocus'
 import StoryboardShotTable from './StoryboardShotTable'
-import { selectActiveStoryboardDesign } from './activeStoryboardDesign'
-import type { StoryboardPlanSource } from './storyboardShotTableTypes'
+import { ACTIVE_PLAN_SOURCE, selectActiveStoryboardDesign } from './activeStoryboardDesign'
 import {
   deriveAnchorCardRuntimes,
   deriveStoryboardBatch,
@@ -121,21 +121,16 @@ export function StoryboardPlanEditorFooter({
   )
 }
 
-/** 镜头提示词框的 owner 从这里读：store 里此刻的方案（不是这次渲染拿到的 plan）。 */
-const ACTIVE_PLAN_SOURCE: StoryboardPlanSource = {
-  subscribe: useWorkbenchStore.subscribe,
-  getSnapshot: () => selectActiveStoryboardDesign(useWorkbenchStore.getState())?.plan ?? null,
-}
-
 export default function StoryboardPlanEditor({ projectId }: { projectId?: string | null }): JSX.Element | null {
   const { t } = useTranslation()
   const activeDesign = useWorkbenchStore(selectActiveStoryboardDesign)
   const plan = activeDesign?.plan ?? null
   const designId = activeDesign?.id ?? ''
   const legacySetStoryboardPlan = useWorkbenchStore((s) => s.setStoryboardPlan)
-  const setStoryboardPlan = React.useMemo(() => (next: StoryboardPlan) => {
-    return activeDesign ? legacySetStoryboardPlan(next, activeDesign.documentId, activeDesign.id) : null
-  }, [activeDesign, legacySetStoryboardPlan])
+  const setStoryboardPlan = React.useCallback(
+    (next: StoryboardPlan) => activeDesign ? legacySetStoryboardPlan(next, activeDesign.documentId, activeDesign.id) : null,
+    [activeDesign, legacySetStoryboardPlan],
+  )
   const setWorkspaceMode = useWorkbenchStore((s) => s.setWorkspaceMode)
   const setActiveStoryboardId = useWorkbenchStore((s) => s.setActiveStoryboardId)
   const activeDocumentId = useWorkbenchStore((s) => s.activeDocumentId)
@@ -566,7 +561,11 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               <IconPlayerPlay size={12} stroke={1.8} />
               {t('storyboardEditor.playback.start')}
             </button>
-            <StoryboardFilmAspect plan={plan} imageModelOptions={imageModelOptions} videoModelOptions={videoModelOptions} onChange={setStoryboardPlan} />
+            <StoryboardFilmAspect plan={plan} imageModelOptions={imageModelOptions} videoModelOptions={videoModelOptions} onChange={next => {
+              if (!setStoryboardPlan(next)) return
+              const aspect = planDefaultAspect(next)
+              if (isPreviewAspectRatio(aspect)) useWorkbenchStore.getState().setCompositionAspect(aspect, 'storyboard')
+            }} />
           </div>
           {filterAnchorId ? (() => {
             const anchor = plan.anchors.find((candidate) => candidate.id === filterAnchorId)

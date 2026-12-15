@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expect, expectHidden, expectVisible } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { readProject } from './agent-runtime-walk-support.mjs'
@@ -133,7 +133,7 @@ export function writeSampleReferenceFiles(sample, directory) {
   fs.mkdirSync(directory, { recursive: true })
   return Object.fromEntries((sample.references ?? []).map(({ file }, index) => {
     const target = path.join(directory, file)
-    execFileSync(ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `testsrc=s=1280x720:r=1,hue=h=${index * 120}`, '-frames:v', '1', '-y', target], { stdio: 'pipe' })
+    execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `testsrc=s=1280x720:r=1,hue=h=${index * 120}`, '-frames:v', '1', '-y', target], { stdio: 'pipe' })
     return [file, target]
   }))
 }

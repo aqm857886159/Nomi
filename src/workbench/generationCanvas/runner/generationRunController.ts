@@ -145,10 +145,10 @@ export async function runGenerationNode(
   if (!sample && !runnable(initialNode, { nodes: initialState.nodes, edges: initialState.edges })) {
     throw new Error(
       initialNode.kind === 'video'
-        ? '视频节点缺少上游真实图片或视频资产 URL。请先生成或选择首帧/参考图后再生成视频。'
+        ? i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
         : getGenerationNodeExecutionKind(initialNode.kind) === 'model3d'
           ? i18n.t('generationCommon.composer.model3dReferenceRequired')
-          : `暂不支持「${initialNode.kind}」类型节点的生成`,
+          : i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: initialNode.kind }),
     )
   }
 
@@ -349,12 +349,8 @@ export type RunGenerationNodesBatchOptions = Omit<RunGenerationNodeOptions, 'led
  * so callers can still display a per-node retry button if a run fails.
  * This is the runtime used by the storyboard demo's "全部生成" action.
  *
- * @legacy-batch-frozen (P4 S7, docs/plan/2026-08-25-p4-s7-legacy-converge.md)
- * 这是 GUI 画布批量的**唯一自有派发循环**，也是默认构建里现役的唯一 GUI 批量路径（语义调度器默认关）。
- * 冻结纪律：**不加新功能**。新批量能力（合同/收据/预算/锚检查点/慢供应商韧性）只进语义调度器
- * multiShotBatchScheduler；本函数只做维护性修复，别在此长新逻辑。Canvas owner → 语义运行时的迁移
- * 是 P5 Proposal adapter（runtime plan line 103/505），不是 S7。check:batch-machines 门岗钉死
- * runGenerationNode 调用点不外扩（别在别处再起第四台批量循环）。
+ * 这是 GUI 画布批量的**唯一自有派发循环**（D2：画布一台发动机，Agent 草稿与手工节点同走这里）。
+ * check:batch-machines 门岗钉死 runGenerationNode 调用点不外扩（别在别处再起第四台批量循环）。
  */
 export async function runGenerationNodesBatch(
   nodeIds: readonly string[],

@@ -19,7 +19,7 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { clickOrFail, expect, expectVisible, proveProbe } from './_assert.mjs'
 import { SPEND_DIALOG } from './_paidRun.mjs'
@@ -181,7 +181,7 @@ export async function runComposerB3ReferenceJourney({ paid, evidence, probe = fa
   const assetDir = path.join(projectRoot, 'assets', 'imported')
   fs.mkdirSync(assetDir, { recursive: true })
   const urlOf = (file) => `nomi-local://asset/${projectId}/assets/imported/${file}`
-  execFileSync(ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=832x480:r=1', '-frames:v', '1', '-y', path.join(assetDir, IMAGE_FILE)], { stdio: 'pipe' })
+  execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=832x480:r=1', '-frames:v', '1', '-y', path.join(assetDir, IMAGE_FILE)], { stdio: 'pipe' })
   const fileOf = fileMapper(SCENE_FILES, urlOf)
 
   // 视频镜头：被授权的那一档，参考列表 = 1 张图，**不存 modeId**（没人手选方式）。

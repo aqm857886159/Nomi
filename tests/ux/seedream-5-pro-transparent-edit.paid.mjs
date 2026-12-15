@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expectVisible } from './_assert.mjs'
 import { SPEND_DIALOG, openPaidWalk } from './_paidRun.mjs'
 import { openCanvas } from './agent-runtime-walk-support.mjs'
@@ -65,7 +65,7 @@ try {
   const assetDir = path.join(projectRoot, 'assets', 'imported')
   fs.mkdirSync(assetDir, { recursive: true })
   const rgbaPng = path.join(assetDir, 'ref-alpha.png')
-  execFileSync(ffmpeg.path, [
+  execFileSync(ffmpegPath, [
     '-hide_banner', '-loglevel', 'error', '-y',
     '-f', 'lavfi', '-i', 'color=c=0x2A9D8F@0.0:s=512x512,format=rgba,drawbox=x=128:y=128:w=256:h=256:color=0xE76F51@1.0:t=fill',
     '-frames:v', '1', rgbaPng,

@@ -22,6 +22,7 @@
     "build:renderer": "node scripts/package-build-stamp.mjs invalidate && node scripts/build-tailwind.mjs --minify && vite build --mode production",
     "build:electron": "node scripts/build-electron.mjs",
     "build:site": "node --import tsx scripts/site/export-site-data.mts && node scripts/build-marketing-docs.mjs && node scripts/build-marketing-site.mjs && node scripts/build-marketing-sitemap.mjs && node scripts/build-marketing-site.mjs --check",
+    "site:clips": "node scripts/site/clips.mjs",
     "site:refresh-releases": "node scripts/site/refresh-releases.mjs",
     "build:docs": "node scripts/build-marketing-docs.mjs",
     "build:sitemap": "node scripts/build-marketing-sitemap.mjs",
@@ -76,7 +77,7 @@
     "gen:ledger": "node ./scripts/build-delivery-ledger.mjs",
     "ledger:brief": "node ./scripts/build-delivery-ledger.mjs --brief",
     "check:test-copy-literals": "node ./scripts/check-test-copy-literals.mjs",
-    "check:i18n": "node --test ./scripts/check-i18n-no-cost-claims.node-test.mjs ./scripts/check-test-copy-literals.node-test.mjs && node ./scripts/check-i18n-no-cost-claims.mjs && node ./scripts/check-i18n-visible-text.mjs && tsx ./scripts/check-i18n-key-parity.ts && tsx ./scripts/check-i18n-key-refs.ts && node ./scripts/check-i18n-fragile-match.mjs && pnpm run check:test-copy-literals",
+    "check:i18n": "node --test ./scripts/check-i18n-count-plural.node-test.mjs ./scripts/check-i18n-no-cost-claims.node-test.mjs ./scripts/check-test-copy-literals.node-test.mjs && node ./scripts/check-i18n-no-cost-claims.mjs && node ./scripts/check-i18n-visible-text.mjs && tsx ./scripts/check-i18n-key-parity.ts && tsx ./scripts/check-i18n-key-refs.ts && node ./scripts/check-i18n-fragile-match.mjs && pnpm run check:test-copy-literals",
     "check:test-waits": "node --test ./scripts/check-test-waits.node-test.mjs && node ./scripts/check-test-waits.mjs",
     "check:real-media-fixture": "node --test ./scripts/check-real-media-fixture.node-test.mjs && node ./scripts/check-real-media-fixture.mjs",
     "check:rule-aliases": "node --test ./scripts/check-rule-aliases.node-test.mjs && node ./scripts/check-rule-aliases.mjs",
@@ -135,7 +136,7 @@
     "eval:journey": "python3 scripts/with-gates-lock.py -- node ./scripts/eval-journey.mjs",
     "dist": "node scripts/package-build-stamp.mjs verify && pnpm run check:electron-install && electron-builder",
     "dist:mac:dir": "python3 scripts/with-gates-lock.py --command \"node scripts/package-build-stamp.mjs verify && pnpm run check:electron-install && electron-builder --mac dir --arm64 && node tests/ux/packaged-mcp-smoke.e2e.mjs release/mac-arm64/Nomi.app\"",
-    "postinstall": "node ./scripts/install-electron-runtime.mjs && node ./scripts/install-git-hooks.cjs && node ./scripts/install-claude-hooks.cjs",
+    "postinstall": "node ./scripts/install-electron-runtime.mjs && node ./scripts/install-git-hooks.cjs && node ./scripts/install-claude-hooks.cjs && node ./scripts/ensure-ffmpeg-binary.mjs && node ./scripts/edit-time-index.mjs --build",
     "test:e2e:ci-chain": "python3 scripts/with-gates-lock.py -- node scripts/run-ci-e2e-chain.mjs",
     "test:e2e": "python3 scripts/with-gates-lock.py --command \"pnpm run check:electron-install && node tests/ux/playwright-main-evaluate.e2e.mjs && node tests/ux/smoke.e2e.mjs\"",
     "test:cross-device": "python3 scripts/with-gates-lock.py --command \"pnpm run build && node tests/ux/cross-device-continuation.e2e.mjs\"",
@@ -221,7 +222,7 @@
     "check:test-types": "node --test ./scripts/typecheck.node-test.mjs && node ./scripts/check-test-types.mjs",
     "check:gates-chain": "node --test ./scripts/gate-slimming.node-test.mjs ./scripts/run-gates-contracts.node-test.mjs ./scripts/repair-doc-gates.node-test.mjs && node ./scripts/check-gates-chain.mjs",
     "check:quality-gate-workflow": "node --test ./scripts/validation-policy.node-test.mjs ./scripts/check-quality-gate-workflow.node-test.mjs ./scripts/ci-install-chromium.node-test.mjs ./scripts/nightly-walk-summary.node-test.mjs ./scripts/nightly-build-gate.node-test.mjs ./scripts/nightly-workflow-outputs.node-test.mjs ./scripts/nightly-walk-tree-guard.node-test.mjs ./scripts/nightly-walk-selection.node-test.mjs ./scripts/run-gates-tests.node-test.mjs ./scripts/ci-annotation-hygiene.node-test.mjs ./scripts/test-focused.node-test.mjs ./scripts/real-user-test-gates.node-test.mjs",
-    "check:desktop-rc-workflow": "node --test ./scripts/check-desktop-rc-workflow.node-test.mjs ./scripts/release-rollout.node-test.mjs",
+    "check:desktop-rc-workflow": "node --test ./scripts/check-desktop-rc-workflow.node-test.mjs ./scripts/release-rollout.node-test.mjs ./scripts/check-price-snapshot-age.node-test.mjs",
     "check:workflow-protected-writes": "node --test ./scripts/check-workflow-protected-writes.node-test.mjs && node ./scripts/check-workflow-protected-writes.mjs",
     "check:workflow-script-refs": "node --test ./scripts/check-workflow-script-refs.node-test.mjs && node ./scripts/check-workflow-script-refs.mjs",
     "check:nul-bytes": "node ./scripts/check-source-nul-bytes.mjs",
@@ -279,7 +280,6 @@
     "@earendil-works/pi-ai": "1.10.0",
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@earendil-works/pi-schema": "1.10.0",
-    "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@ffprobe-installer/ffprobe": "^2.1.2",
     "@modelcontextprotocol/client": "2.3.0",
     "@modelcontextprotocol/node": "2.1.1",
@@ -288,6 +288,7 @@
     "atomically": "2.1.1",
     "electron-updater": "^6.8.9",
     "fflate": "0.8.3",
+    "ffmpeg-static": "5.3.0",
     "hono": "4.12.26",
     "js-yaml": "4.1.1",
     "lru-cache": "10.4.3",
@@ -382,7 +383,6 @@
     "jsdom": "27.2.0",
     "knip": "6.45.1",
     "leafer-ui": "^2.1.0",
-    "lite-youtube-embed": "^0.4.0",
     "onnxruntime-common": "1.21.0",
     "perfect-freehand": "^1.2.2",
     "playwright": "^1.60.0",
@@ -429,8 +429,8 @@
       }
     ],
     "asarUnpack": [
-      "node_modules/@ffmpeg-installer/**",
-      "node_modules/.pnpm/@ffmpeg-installer+*/**",
+      "node_modules/ffmpeg-static/**",
+      "node_modules/.pnpm/ffmpeg-static@*/**",
       "node_modules/@ffprobe-installer/**",
       "node_modules/.pnpm/@ffprobe-installer+*/**",
       "node_modules/@anthropic-ai/sandbox-runtime/vendor/**",
@@ -547,20 +547,17 @@
     "onlyBuiltDependencies": [
       "electron",
       "esbuild",
-      "@ffmpeg-installer/darwin-arm64",
-      "@ffmpeg-installer/darwin-x64",
-      "@ffmpeg-installer/linux-x64",
-      "@ffmpeg-installer/win32-x64",
+      "ffmpeg-static",
       "@ffprobe-installer/darwin-arm64",
       "@ffprobe-installer/darwin-x64",
       "@ffprobe-installer/linux-x64",
       "@ffprobe-installer/win32-x64"
     ],
     "ignoredBuiltDependencies": [
-      "@ffmpeg-installer/darwin-arm64",
       "@ffprobe-installer/darwin-arm64"
     ],
     "patchedDependencies": {
+      "ffmpeg-static@5.3.0": "patches/ffmpeg-static@5.3.0.patch",
       "playwright-core@1.60.0": "patches/playwright-core@1.60.0.patch"
     }
   }

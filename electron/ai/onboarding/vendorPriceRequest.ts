@@ -1,11 +1,12 @@
-import type { CatalogState } from '../../catalog/types'
+import type { CatalogState, Model } from '../../catalog/types'
+import type { TaskRequest } from '../../taskTypes'
 import { selectTaskMapping } from '../../catalog/types'
 import { modelReferenceSelection } from '../../catalog/modelCatalogListing'
 import { applyHeadlessParamDefaults, variantFromRequestExtras } from '../../catalog/taskParams'
 import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
 import { normalizeApimartCanonicalModelId } from '../../catalog/apimartModelIds'
 import { isJsonRecord } from '../../jsonUtils'
-import type { VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
+import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
 import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
@@ -44,7 +45,7 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   source_task_id: 'MiniMax-H3-Regeneration 的重生成来源任务，按来源任务计费，约价不会处理',
   background: '图片只有 auto 才不改价（priceQueryFromRequest 里单独放行），其余值会改价',
   draft: '样片 / 出高清按父行约价（sampleBillingRequest 先换成父行的 480p / 1080p），直接带这个键的请求体不报价',
-  draft_task_id: '样片 / 出高清按父行约价（sampleBillingRequest 先换成父行的 480p / 1080p），直接带这个键的请求体不报价',
+  draft_task_id: '样片转成片：官方 Billing 写明按 token 单价结算（priceQueryFromFinalRequest 单独认这个键，给 token 原因），不进约价查询',
   thinking_level: '推理思考档位影响 reasoning tokens 用量，按实际 token 结算（gemini-nano-banana-3 Billing）',
   media_resolution: '参考图细节档位决定每张输入图 token 数（70/280/1120/2240，gemini-nano-banana-3 Billing）',
   google_search: '谷歌联网检索按次单独计费（gemini-nano-banana-3 Billing）',
@@ -56,6 +57,13 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   mask_url: '局部重绘蒙版输入计入图像输入 token 且按像素面积结算（gemini-nano-banana-3 / gpt-image-2.6）',
   markup_url: '涂抹标注叠加层可能额外产生文本 token 消耗（gpt-image-2.6/generation）',
 }
+
+/** 请求体里带视频 / 音频参考的键（带了就是「带参考媒体」：价目只公开输出部分，不进查询的数）。 */
+const PRICE_MEDIA_INPUT_KEYS: ReadonlySet<string> = new Set([
+  'video_url', 'video_urls', 'reference_video', 'reference_video_urls',
+  'audio_url', 'audio_urls', 'reference_audio', 'reference_audio_url', 'reference_audio_urls',
+])
+const hasMediaValue = (value: unknown): boolean => Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== ''
 
 /** 约价怎么对待一个请求体的键。unclassified = 没人登记过，目录新加了键会落到这里。 */
 export type PriceKeyClass = 'query' | 'ignored' | 'unquotable' | 'unclassified'
@@ -73,32 +81,51 @@ function layerSplitMaxImages(body: Record<string, unknown>): number | null | und
   return body.layer_decomposition === true && Number.isSafeInteger(max) && max >= 1 ? max : null
 }
 
+/** 询价的结局：能问价目的请求；或这次请求的形状本身就让价算不出（带着原因，不是沉默）。 */
+export type PriceQueryOutcome = { query: VendorPriceQuery } | { reason: PriceUnknownReason }
+
+/** 发出去那一刻的最终请求体（模板渲染之后）与它属于的目录行——报价函数的唯一输入。 */
+export type FinalPriceRequest = {
+  vendorKey: string
+  builtinVendor: string
+  kind: 'image' | 'video' | 'audio'
+  model: Model
+  request: TaskRequest
+  /** 渲染好、并经 `apimart-canonical-model-id` 规范化后的请求体。 */
+  body: Record<string, unknown>
+}
+
 const SEED_AUDIO_QUOTE_KEYS = new Set([
   'model', 'task_type', 'prompt', 'output_format', 'watermark', 'audio_urls', 'image_urls', 'video_urls', 'audio_config', 'include', 'dubbing_config',
 ])
 
-function seedAudioPriceQuery(vendorKey: string, body: Record<string, unknown>): VendorPriceQuery | null {
-  if (body.model !== SEED_AUDIO_15_MODEL) return null
-  if (!Object.keys(body).every(key => SEED_AUDIO_QUOTE_KEYS.has(key))) return null
+/** 生成档用产品页六分钟上限做预扣。分离和配音没有公布时长上限，不编一个时长，答「价目里没有这组选项」。 */
+function seedAudioPriceOutcome(vendorKey: string, body: Record<string, unknown>): PriceQueryOutcome {
+  if (body.model !== SEED_AUDIO_15_MODEL || !Object.keys(body).every(key => SEED_AUDIO_QUOTE_KEYS.has(key))) return { reason: 'not-listed' }
   const audioTier = seedAudioBillingTier(body)
   const durationSec = seedAudioReserveSeconds(audioTier)
-  if (!audioTier || durationSec == null) return null
+  if (!audioTier || durationSec == null) return { reason: 'not-listed' }
   return {
-    vendorKey, modelId: SEED_AUDIO_15_MODEL, kind: 'audio', count: 1, referenceCount: 0,
-    audioTier, durationSec, hasVideoInput: Array.isArray(body.video_urls) && body.video_urls.length > 0,
+    query: {
+      vendorKey, modelId: SEED_AUDIO_15_MODEL, kind: 'audio', count: 1, referenceCount: 0,
+      audioTier, durationSec, hasVideoInput: Array.isArray(body.video_urls) && body.video_urls.length > 0,
+    },
   }
 }
 
 /**
- * 能报价的请求：文生图 / 文生视频（不带输入媒体），以及图层分离（改图里唯一能算的一种：
- * 输入图费是价目上的一个公开数，层数上限在请求里，见 vendorPricePreview.publicPriceFor 的图层分离一支）。
+ * 把一次约价请求渲染成「最终请求体」（和真发同一条渲染路径 `buildProfileHttpRequest`，不另拼一份）。
+ * 不是 APIMart 官方价目能覆盖的连接（别家 / 自定义调用 / 非创建接口）→ null：键上什么都不印，不是估不出；
+ * 草稿没填全 / 模板渲染不出来 → `auto-param`。
  */
-export function priceQueryFromRequest(payload: VendorPriceRequest, catalog: CatalogState): VendorPriceQuery | null {
+export function renderFinalPriceRequest(payload: VendorPriceRequest, catalog: CatalogState): FinalPriceRequest | { reason: PriceUnknownReason } | null {
   const vendorKey = payload?.vendorKey
   const request = payload?.request
   const builtinVendor = builtinVendorKeyOfKey(vendorKey)
   if (typeof vendorKey !== 'string' || builtinVendor !== 'apimart' || !request) return null
-  const kind = request.kind === 'text_to_image' || request.kind === 'image_edit' ? 'image' : request.kind === 'text_to_video' ? 'video' : request.kind === 'text_to_audio' ? 'audio' : null
+  const kind = request.kind === 'text_to_image' || request.kind === 'image_edit' ? 'image'
+    : request.kind === 'text_to_video' || request.kind === 'image_to_video' ? 'video'
+    : request.kind === 'text_to_audio' ? 'audio' : null
   if (!kind || !isJsonRecord(request.extras)) return null
   const vendor = catalog.vendors.find(row => row.key === vendorKey && row.enabled)
   const model = catalog.models.find(row => row.vendorKey === vendorKey && row.modelKey === request.extras?.modelKey && row.enabled)
@@ -117,38 +144,58 @@ export function priceQueryFromRequest(payload: VendorPriceRequest, catalog: Cata
     const expectedPath = kind === 'image' ? '/v1/images/generations' : kind === 'video' ? '/v1/videos/generations' : '/v1/audios/generations'
     if (rendered.method !== 'POST' || url.origin !== new URL(vendor.baseUrlHint || '').origin || url.pathname !== expectedPath) return null
     const body = transform ? normalizeApimartCanonicalModelId(rendered.body) : rendered.body
-    if (!isJsonRecord(body) || typeof body.model !== 'string' || !body.model.trim()) return null
-    if (kind === 'audio') return seedAudioPriceQuery(vendorKey, body)
-    // 只有「会进查询」或「核过不改价」的键放行；没登记的键（含 unquotable / unclassified）一律不报价。
-    const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(body.model as string, key))
-      || (key === 'background' && kind === 'image' && body.background === 'auto')
-      || (key === 'nsfw_check' && body.nsfw_check === false)
-    if (!Object.keys(body).every(quotable)) return null
-    const inputs = body.image_urls
-    if (inputs !== undefined && !Array.isArray(inputs)) return null
-    const referenceCount = Array.isArray(inputs) ? inputs.length : 0
-    const layerMax = layerSplitMaxImages(body)
-    // 改图只有图层分离能算；其余带输入图的请求（含图层分离读不清的）不报价，也就不去问价目。
-    if (layerMax === null || (request.kind === 'image_edit' ? layerMax === undefined : referenceCount > 0 || layerMax !== undefined)) return null
-    const count = Number(body.n ?? body.count ?? 1)
-    if (!Number.isSafeInteger(count) || count < 1) return null
-    const archetype = kind === 'video' && body.duration == null
-      ? resolveModelArchetype(model, { variant: every => variantFromRequestExtras(every, request.extras, model.modelKey) })
-      : null
-    const channelFacts = archetype ? projectChannelFacts(archetype, builtinVendor) : null
-    const duration = body.duration ?? channelFacts?.fixedOutput?.durationSeconds
-    const durationSec = duration == null ? undefined : Number(duration)
-    if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return null
-    const audio = body.generate_audio ?? body.audio
-    if (audio != null && typeof audio !== 'boolean') return null
-    return { vendorKey, modelId: body.model, kind, count, durationSec,
-      size: typeof body.size === 'string' ? body.size : undefined,
-      quality: typeof body.quality === 'string' ? body.quality : undefined,
-      resolution: typeof body.resolution === 'string' ? body.resolution : undefined,
-      referenceCount, hasAudio: audio ?? undefined, hasVideoInput: false,
-      ...(layerMax ? { layerSplit: { maxImages: layerMax } } : {}) }
+    if (!isJsonRecord(body) || typeof body.model !== 'string' || !body.model.trim()) return { reason: 'not-listed' }
+    return { vendorKey, builtinVendor, kind, model, request: { ...request, extras }, body }
   } catch {
-    // Incomplete drafts, non-HTTP calls, and unrecognized templates have no public quote.
-    return null
+    // 草稿没填全 / 模板渲染不出来：这次的选项还凑不成一次可问价的请求。
+    return { reason: 'auto-param' }
   }
+}
+
+/**
+ * 能报价的请求：文生图 / 文生视频、图生视频（带参考图）、改图（带输入图），以及图层分离。
+ * 带输入媒体的请求照样去问价目（价目主人按模型决定是「下限」还是 `input-media`），这里只负责把最终请求体读成询价；
+ * 读不成询价的（带了没核过计费的键、模板认不出）给 `not-listed`，草稿没填全给 `auto-param`。
+ */
+export function priceQueryFromFinalRequest(final: FinalPriceRequest): PriceQueryOutcome {
+  const { vendorKey, builtinVendor, kind, model, request, body } = final
+  if (kind === 'audio') return seedAudioPriceOutcome(vendorKey, body)
+  // 只有「会进查询」或「核过不改价」的键放行；没登记的键（含 unquotable / unclassified）价目里没有对应项。
+  // 样片转成片（请求体带样片号）：官方 Billing「Settlement uses the corresponding token unit price」，用量出完才知道。
+  if (typeof body.draft_task_id === 'string' && body.draft_task_id.trim()) return { reason: 'token' }
+  const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(body.model as string, key))
+    || PRICE_MEDIA_INPUT_KEYS.has(key)
+    || (key === 'background' && kind === 'image' && body.background === 'auto')
+    || (key === 'nsfw_check' && body.nsfw_check === false)
+  if (!Object.keys(body).every(quotable)) return { reason: 'not-listed' }
+  const inputs = body.image_urls
+  if (inputs !== undefined && !Array.isArray(inputs)) return { reason: 'not-listed' }
+  const referenceCount = Array.isArray(inputs) ? inputs.length : 0
+  const layerMax = layerSplitMaxImages(body)
+  if (layerMax === null) return { reason: 'not-listed' }
+  const count = Number(body.n ?? body.count ?? 1)
+  if (!Number.isSafeInteger(count) || count < 1) return { reason: 'auto-param' }
+  const archetype = kind === 'video' && body.duration == null
+    ? resolveModelArchetype(model, { variant: every => variantFromRequestExtras(every, request.extras, model.modelKey) })
+    : null
+  const channelFacts = archetype ? projectChannelFacts(archetype, builtinVendor) : null
+  const duration = body.duration ?? channelFacts?.fixedOutput?.durationSeconds
+  const durationSec = duration == null ? undefined : Number(duration)
+  if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
+  const audio = body.generate_audio ?? body.audio
+  if (audio != null && typeof audio !== 'boolean') return { reason: 'not-listed' }
+  return { query: { vendorKey, modelId: body.model as string, kind, count, durationSec,
+    size: typeof body.size === 'string' ? body.size : undefined,
+    quality: typeof body.quality === 'string' ? body.quality : undefined,
+    resolution: typeof body.resolution === 'string' ? body.resolution : undefined,
+    referenceCount, hasAudio: audio ?? undefined,
+    hasVideoInput: [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
+    ...(layerMax ? { layerSplit: { maxImages: layerMax } } : {}) } }
+}
+
+/** 渲染 + 读成询价（旧名，测试与「只要询价」的调用方用）。null = 不是这家价目能覆盖的连接。 */
+export function priceQueryFromRequest(payload: VendorPriceRequest, catalog: CatalogState): PriceQueryOutcome | null {
+  const final = renderFinalPriceRequest(payload, catalog)
+  if (!final) return null
+  return 'reason' in final ? final : priceQueryFromFinalRequest(final)
 }

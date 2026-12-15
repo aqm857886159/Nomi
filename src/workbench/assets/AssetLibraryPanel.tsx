@@ -17,7 +17,7 @@ import { useAssetPool } from './useAssetPool'
 import { assetTimeValue, mergeAssetRefs, useAllProjectAssets } from './useAllProjectAssets'
 import { assetsForFolderScope, folderCountsForAssets, useAssetFolderInteractions, useAssetFolders } from './useAssetFolders'
 import { filterAssets, type AssetRef } from './assetTypes'
-import { ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag } from './assetLibraryDrag'
+import { ASSET_LIBRARY_DRAG_MIME, assetLibraryDragText, serializeAssetLibraryDrag } from './assetLibraryDrag'
 import { importAudioFilesToLibrary } from './importAudioToLibrary'
 import { importLocalMediaFilesToGenerationCanvas } from '../generationCanvas/adapters/assetImportAdapter'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
@@ -407,7 +407,6 @@ export function AssetLibraryContent({
     selectAsset(asset, { metaKey: false, ctrlKey: true, shiftKey: false, detail: 1 })
   }, [selectAsset])
 
-
   // 两个 tab 同一份拖拽载荷：落在画布 / 时间轴＝用它（别的项目的先复制进来，见 assetLibraryMaterialize），
   // 落在文件夹＝归类。不再按 tab 分两种拖拽（此前项目素材 tab 只发归类专用的 MIME，拖到画布没反应）。
   const handleAssetDragStart = React.useCallback((asset: AssetRef, event: React.DragEvent<HTMLDivElement>): void => {
@@ -428,7 +427,7 @@ export function AssetLibraryContent({
     )
     event.dataTransfer.setData(ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag(payloads))
     event.dataTransfer.effectAllowed = 'copy'
-    event.dataTransfer.setData('text/plain', payloads.length > 1 ? `${payloads.length} 个素材` : asset.name)
+    event.dataTransfer.setData('text/plain', assetLibraryDragText(payloads.length, asset.name))
   }, [present])
 
   // 落夹 / 删夹 handler 抽在 useAssetFolderInteractions（R9 防巨壳）。

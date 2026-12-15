@@ -445,10 +445,10 @@ export async function generateOnNode(win, card, nodeId, label) {
   // 认这一镜自己的生成框（挂在它的画布节点里）：不认 DOM 里第一张——别的节点的框可能还开着。
   const composer = win.locator(`${canvasNode(nodeId)} ${NODE_COMPOSER}`)
   await expect(composer, `${label}：这一镜的生成框打开了`).toBeVisible({ timeout: stationTimeout() })
-  // 目录还没到时，底栏同一属性上站的是「连接模型」，点它不会发出去。等真正的 ↑ 可点再点。
-  const send = composer.locator('[data-node-composer-footer] button[data-bar-segment="generate"]:not([data-composer-connect])')
+  // 连接模型和充值也占用生成区，只点真正的生成按钮。
+  const send = composer.locator('[data-node-composer-footer] button[data-composer-action="generate"]')
   await expect(send, `${label}：这一镜的 ↑ 可以点`).toBeEnabled({ timeout: stationTimeout() })
-  await clickOrFail(send, `${label}：节点底栏的 ↑`, { noWaitAfter: true })
+  await clickOrFail(send, `${label}：节点底栏的 ↑`)
 }
 
 /** 点主按钮（「生成」/「全部生成（N）」/「生成剩下 N 段」/「再试一次」）。 */

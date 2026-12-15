@@ -25,7 +25,8 @@ import {
   sanitizeMaterializationOperationId,
 } from '../generationCanvas/agent/materializationStamp'
 import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
-import { applyAgentRevision, intentStampMeta, placeLandedReferences } from './landedShotIntent'
+import { applyAgentRevision, intentStampMeta, placeLandedReferences, projectAnchorEdges } from './landedShotIntent'
+import { ANCHOR_KIND_META_KEY, anchorKindToNodeKind, type VisualAnchorKind } from '../../../electron/shared/visualAnchorKind'
 import { withCanvasGestureContext } from '../generationCanvas/events/canvasGestureContext'
 import { pushUndoSnapshot } from '../generationCanvas/events/canvasPatchHistory'
 import { interruptPendingCanvasWrite } from '../generationCanvas/events/canvasWriteBoundary'
@@ -36,6 +37,7 @@ import type { MediaDimensions } from '../generationCanvas/nodes/nodeSizing'
 import type { HeldNodeOutcome } from '../generationCanvas/store/nodeRunOutcome'
 import { findAnchorNode, findShotNode } from '../creation/storyboard/exec/storyboardNodeBinding'
 import { stableShotId, type PlanAnchor, type PlanShot } from '../generationCanvas/agent/storyboardPlan'
+import { modelText } from '../ai/systemPrompt/modelText'
 
 /**
  * 没出片的一镜此刻在节点上该挂的运行状态（主进程 `MaterializeShotGenerationWire` 的渲染半，判定在主进程那一份）。
@@ -54,6 +56,10 @@ export type MaterializeShotInput = {
   /** anchor=定妆/场景参考（落 cast/scene）；shot=视频镜头（落 shots）。 */
   role?: 'anchor' | 'shot'
   kind?: GenerationNodeKind
+  /** 视觉锚的种类（角色 / 场景 / 道具参考卡）：节点 kind 由它经 `anchorKindToNodeKind` 定，道具再写 `meta.anchorKind`。 */
+  anchorKind?: VisualAnchorKind
+  /** 视频镜引用的视觉锚的 shotId（起草 / 改稿准入已解析）：落地据它建「锚 → 视频」的边。 */
+  anchorIds?: readonly string[]
   title?: string
   prompt?: string
   /** 这一镜候选的模型身份与选择（主进程线类型的同一份，见 electron/shared/canvas/materializeShotCandidate.ts）。它在则节点模型以它为准。 */
@@ -96,6 +102,11 @@ type MaterializeShotsResult = {
   bindings: Array<{ shotId: string; nodeId: string; provider: string; model: string }>
   createdNodeIds: string[]
   groupId: string | null
+  /**
+   * 落地之后画布上**此刻真有**的「锚 → 视频」边（节点 id 对；只数本次计划里的锚与镜）。回执只读它：
+   * 「接上了几条」是画布的事实，不是计划的意图——创作者删掉的边这里就没有。
+   */
+  anchorEdges: Array<{ source: string; target: string }>
 }
 
 /** 候选来源戳：节点从此**知道自己是谁的意图**（自愈 effect 据此不静默改写；重绑定据 revision 判断）。 */
@@ -144,7 +155,7 @@ const PROJECT_ADOPTION_WAIT_MS = 30_000
 export async function materializeShots(payload: MaterializeShotsPayload): Promise<MaterializeShotsResult> {
   const materializationOperationId = sanitizeMaterializationOperationId(payload.materializationOperationId)
   const incoming = Array.isArray(payload.shots) ? payload.shots.filter((shot) => shot && typeof shot.shotId === 'string' && shot.shotId.trim()) : []
-  if (!materializationOperationId || incoming.length === 0) return { bindings: [], createdNodeIds: [], groupId: null }
+  if (!materializationOperationId || incoming.length === 0) return { bindings: [], createdNodeIds: [], groupId: null, anchorEdges: [] }
 
   // Renderer projection belongs to this project lifetime, not whichever canvas is focused
   // after a model/tool/persistence await. Main-process paid execution continues independently.
@@ -213,7 +224,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
     const missingAnchorCount = missing.filter((shot) => shot.role === 'anchor').length
     const args = {
       nodes: missing.map((shot) => {
-        const kind: GenerationNodeKind = shot.kind || (shot.role === 'anchor' ? 'image' : 'video')
+        const kind: GenerationNodeKind = shot.role === 'anchor' && shot.anchorKind ? anchorKindToNodeKind(shot.anchorKind) : shot.kind || (shot.role === 'anchor' ? 'image' : 'video')
         return {
           clientId: shot.shotId,
           kind,
@@ -233,9 +244,11 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
             ...(payload.runId ? { productionRunId: payload.runId } : {}),
             productionShotId: shot.shotId,
             ...(shot.role ? { productionShotRole: shot.role } : {}),
+            // 道具没有自己的节点种类：落成图片节点，靠这一格被认成视觉锚（唯一判断见 `visualAnchorKindOf`）。
+            ...(shot.role === 'anchor' && shot.anchorKind === 'prop' ? { [ANCHOR_KIND_META_KEY]: 'prop' } : {}),
             ...candidateStamp(shot.candidate),
             // 这一次从起草写进节点的是哪几样（指纹）：Agent 之后改稿只写它真改了的那几样。
-            ...(shot.candidate ? intentStampMeta({ candidate: shot.candidate, prompt: shot.prompt, title: shot.title }) : {}),
+            ...(shot.candidate ? intentStampMeta({ candidate: shot.candidate, prompt: shot.prompt, title: shot.title }, shot.role === 'anchor' ? undefined : []) : {}),
           },
         }
       }),
@@ -280,6 +293,26 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
       applyAgentRevision(nodeId, { candidate: shot.candidate, prompt: shot.prompt, title: shot.title }, entryByKey, candidateStamp(shot.candidate), inLandingTxn)
     }
   }
+  project.assertCurrent()
+
+  // 「锚 → 视频」的边：只给本次落下的 / 候选变新的视频镜建（revision 没变 = 幂等重放，一条不碰）。
+  // 认领来的分镜行节点（文档那条线）不连：它们归分镜行管，下游只认画布上的边。
+  const anchorNodeIdByShot = new Map<string, string>()
+  for (const shot of ordered) {
+    const nodeId = clientIdToNodeId[shot.shotId]
+    if (shot.role === 'anchor' && nodeId && !adoptedByShot.has(shot.shotId)) anchorNodeIdByShot.set(shot.shotId, nodeId)
+  }
+  const missingIds = new Set(missing.map((shot) => shot.shotId))
+  for (const shot of [...missing, ...rebindable]) {
+    const nodeId = clientIdToNodeId[shot.shotId]
+    if (shot.role === 'anchor' || !nodeId || adoptedByShot.has(shot.shotId)) continue
+    projectAnchorEdges({ nodeId, anchorIds: shot.anchorIds ?? [], anchorNodeIdByShot, isNew: missingIds.has(shot.shotId), inTxn: inLandingTxn })
+  }
+  const anchorNodeIds = new Set(anchorNodeIdByShot.values())
+  const shotNodeIds = new Set(ordered.filter((shot) => shot.role !== 'anchor' && !adoptedByShot.has(shot.shotId)).map((shot) => clientIdToNodeId[shot.shotId]).filter((id): id is string => Boolean(id)))
+  const anchorEdges = useGenerationCanvasStore.getState().edges
+    .filter((edge) => anchorNodeIds.has(edge.source) && shotNodeIds.has(edge.target))
+    .map((edge) => ({ source: edge.source, target: edge.target }))
   project.assertCurrent()
 
   // 编组（幂等章）：先按 op 章找已建的分镜组复用；没有才建。名字即时命名「分镜组·<计划名>」。
@@ -352,7 +385,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   if (changedCanvasStructure) await persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('multishot-landing-persist-failed', undefined, error))
   project.assertCurrent()
 
-  return { bindings, createdNodeIds, groupId }
+  return { bindings, createdNodeIds, groupId, anchorEdges }
 }
 
 type AttachShotResultPayload = {
@@ -381,7 +414,7 @@ export function attachShotResult(payload: AttachShotResultPayload): AttachShotRe
   const url = typeof result.url === 'string' ? result.url : ''
   // 只对**有 url 的媒体结果**强制本地协议（文本结果无 url，直接放行）。
   if (url && !url.startsWith('nomi-local://')) {
-    throw new Error(`production.attach-shot-result 拒绝非本地 result.url（必须 nomi-local://，原始 CDN 存 providerUrl）：${url.slice(0, 80)}`)
+    throw new Error(modelText`production.attach-shot-result 拒绝非本地 result.url（必须 nomi-local://，原始 CDN 存 providerUrl）：${url.slice(0, 80)}`)
   }
   interruptPendingCanvasWrite()
   const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)

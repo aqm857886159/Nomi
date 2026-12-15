@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { extendAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
+import { createDefaultComposition } from '../../timeline/composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
@@ -20,7 +21,7 @@ const upsert = (designId: string, value: StoryboardPlan, initiator: 'user' | 'ag
 
 beforeEach(() => {
   context.projectId = 'p'; context.current = true
-  useWorkbenchStore.setState({ previewAspect: undefined })
+  useWorkbenchStore.setState({ timeline: createDefaultComposition() })
   const store = useWorkbenchStore.getState()
   store.hydrateWorkbenchDocuments([{ id: 'doc', version: 1, title: 'Doc', updatedAt: 1, contentJson: { type: 'doc', content: [] } }], 'doc')
   store.hydrateStoryboardDesigns({})
@@ -218,7 +219,7 @@ describe('Agent / 划词拆镜新建方案的默认画幅跟随当前项目画�
     expect(designs().find(d => d.id === 'op-default')?.plan.aspectRatio).toBe('16:9')
     expect(planDefaultAspect(designs().find(d => d.id === 'op-default')!.plan)).toBe('16:9')
 
-    useWorkbenchStore.getState().setPreviewAspectRatio('9:16')
+    useWorkbenchStore.getState().setCompositionAspect('9:16')
     upsert('op-portrait', plan('Portrait', 'B'), 'user')
     expect(designs().find(d => d.id === 'op-portrait')?.plan.aspectRatio).toBe('9:16')
     expect(planDefaultAspect(designs().find(d => d.id === 'op-portrait')!.plan)).toBe('9:16')
@@ -261,7 +262,7 @@ describe('Agent / 划词拆镜新建方案的默认画幅跟随当前项目画�
         updatedAt: 1,
       }],
     })
-    useWorkbenchStore.getState().setPreviewAspectRatio('9:16')
+    useWorkbenchStore.getState().setCompositionAspect('9:16')
     upsert('op-existing', plan('Old revised', 'B'))
     const replaced = designs().find(d => d.id === 'op-existing')!.plan
     expect(replaced.title).toBe('Old revised')

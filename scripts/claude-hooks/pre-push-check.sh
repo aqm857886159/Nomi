@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
 # PreToolUse hook（命中 Bash 里的推送命令）：**push 绕口留痕**——2026-10-24 起这是它唯一的职责（R11 / PAR）。
 #
-# 推送前把关的是 git 自己的 pre-push 钩子（scripts/git-hook.mjs → scripts/pre-push-contracts.mjs：
-# 按改动选出的快检，几分钟内跑完，没有绕过开关）；完整门岗以 CI 为准，合并只认 CI 全绿 + 合并前扫描
-# + main 上的收据。2026-10-24 之前这里还要求本树有一枚本机门岗戳（本机 `pnpm run gates` 全过才盖）
-# 才放行有代码改动的推送；用户拍板「改成 CI 把关：推分支前本机只跑快检，完整门岗交给 CI，合并照旧只认
-# CI 全绿和 main 上的收据」，戳的判定、签发方与所有读方同一个提交删除（P1）。
-# 设计卡：docs/plan/2026-10-24-push-gate-ci.md。
+# git 的 pre-push 钩子调用 scripts/pre-push-contracts.mjs 按改动选快检，完整门岗由 CI 执行。
+# 合并前扫描与 main 收据的要求见 docs/engineering/delivery-and-review.md。
 #
 # 规则：
 #  · 命令里没有推送 → 放行。引号里的词组不算（`echo "git push --no-verify"` 不是推送）。

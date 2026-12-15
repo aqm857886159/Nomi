@@ -1,0 +1,24 @@
+{
+  "name": "英文计数名词词形检查",
+  "subject": "i18n.count-plural-guard",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/check-i18n-count-plural-lib.mjs",
+    "symbol": "findNonPluralCountNouns"
+  },
+  "write_api": [
+    {
+      "path": "scripts/check-i18n-count-plural-lib.mjs",
+      "symbol": "findNonPluralCountNouns"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/check-i18n-count-plural.node-test.mjs",
+  "allowed_consumers": [],
+  "since": "2026-12-15",
+  "notes": "check:i18n 在双语键检查时扫描完整英文资源树，对普通键中紧跟计数的名词短语报错。运行时由 i18next 根据数值选词形。"
+}

@@ -193,6 +193,10 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
     reason: '编译车道（test:agent-runtime：tsc -p tests/agent-runtime → .tmp → node --test）：推送前入口不做 tsc 编译，改用 tsx 直跑实测 lane-open-graph 8 条里 5 条红、skill-catalog-migration 24 条里 2 条红（路径按编译产物目录写死），跑了也只会假红',
     files: ['tests/agent-runtime/lane-open-graph.test.mts', 'tests/agent-runtime/skill-catalog-migration.test.mts'],
   },
+  {
+    reason: '官网短末行门岗的反例测试要起真 Chromium 排版 222 页之中的页面；单跑远超 20 秒。门岗本体 check-site-orphan-lines 在 check:site 里跑，CI 的 contracts 车道装了 Chromium',
+    files: ['scripts/check-site-orphan-lines.node-test.mjs'],
+  },
 ])
 
 /**

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import i18n from '../../../i18n'
 import { groupFrameLabel, isStoryboardGroup } from './groupFrameLabel'
 
 // 10-10 拍板：框头与分组工具条的组名 / 计数只有一个显示函数；分镜组「分镜 · 名 · N 镜」，普通组「名 · N 个」。
@@ -54,5 +55,23 @@ describe('工具条动作直接摆图标，不藏进「⋯」（10-10 拍板：�
     expect(toolbar).not.toContain('IconDots')
     expect(toolbar).not.toContain('onOpenMenu')
     expect(toolbarHook).not.toContain('openFrameMenu')
+  })
+})
+
+describe('group counts in the application dictionaries', () => {
+  it.each([
+    ['en', 0, '0 items', '0 shots', 'Downloaded 0 results', '0 nodes', 'Collapsed group “Rain” · 0 nodes'],
+    ['en', 1, '1 item', '1 shot', 'Downloaded 1 result', '1 node', 'Collapsed group “Rain” · 1 node'],
+    ['en', 2, '2 items', '2 shots', 'Downloaded 2 results', '2 nodes', 'Collapsed group “Rain” · 2 nodes'],
+    ['zh-CN', 1, '1 个', '1 镜', '已下载 1 个结果', '1 节点', '已收起分组「Rain」· 1 个节点'],
+    ['zh-CN', 3, '3 个', '3 镜', '已下载 3 个结果', '3 节点', '已收起分组「Rain」· 3 个节点'],
+  ] as const)('%s with count %i', (lng, count, items, shots, saved, stack, aria) => {
+    const translate = i18n.getFixedT(lng) as unknown as (key: string, options?: Record<string, unknown>) => string
+    const input = { name: 'Rain', memberCount: count, previewCount: null }
+    expect(groupFrameLabel(translate, { ...input, storyboard: false }).count).toBe(items)
+    expect(groupFrameLabel(translate, { ...input, storyboard: true }).count).toBe(shots)
+    expect(translate('generationCommon.canvas.group.toolbarDownloadSaved', { count })).toBe(saved)
+    expect(translate('generationCommon.canvas.group.nodeStackCount', { count })).toBe(stack)
+    expect(translate('generationCommon.canvas.group.collapsedAria', { name: input.name, count })).toBe(aria)
   })
 })

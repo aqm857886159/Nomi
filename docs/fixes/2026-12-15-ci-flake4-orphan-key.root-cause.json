@@ -1,0 +1,119 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-15-ci-flake4-orphan-key",
+  "problem_type": "官网短末行白名单用可变文案标识布局例外",
+  "symptom": "复现时只把英文教程页 390px 下 td 的末行从 card 改成 edit，旧门岗同时报一处违例和一条过期白名单。",
+  "direct_cause": "orphanKey 拼入 lastLine，applyAllowlist 查放行和查过期都用这个键。validateAllowlist 只取第三段查标签，第四段也能入库。",
+  "class_root": "官网门岗没有把表格窄栏的匹配条件与排版诊断文字分开，旧测试只核对标签和理由，没覆盖同一布局改文案。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "用固定页面、宽度、标签和类名直接调用 applyAllowlist 即可复现，无需模型或会话上下文。"
+  },
+  "affected_population": [
+    "编辑官网中英文教程或技能表格的维护者，以及运行 check:site 的本机和 CI"
+  ],
+  "scope_paths": [
+    "scripts/check-site-orphan-lines.mjs",
+    "scripts/marketing/orphan-lines-allowlist.json",
+    "docs/engineering/concept-owners/site.orphan-line-allowlist.json"
+  ],
+  "entry_points": [
+    "scripts/check-site.mjs 通过 pair 运行官网短末行测试和门岗脚本",
+    "门岗 main 读取实测命中和仓库白名单，分别报告未放行命中与过期键"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "白名单格式及放行范围由仓库定义，排版引擎只提供测量结果，固定命中数据即可验证匹配语义。",
+  "invariants": [
+    "官网维护者只改末行文字且仍有同键命中时，新增违例和过期键均为零。",
+    "同键允许多次命中。未列入的命中逐条报告，完全没有命中的键才过期。",
+    "只允许有充分理由的 td 和 th 三段键。正文、列表、旧四段键和畸形键均不能入库。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/check-site-orphan-lines.mjs",
+    "tests": ["scripts/check-site-orphan-lines.node-test.mjs"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-14",
+  "doors": [
+    { "kind": "read", "path": "scripts/check-site-orphan-lines.mjs", "symbol": "validateAllowlist" },
+    { "kind": "read", "path": "scripts/check-site-orphan-lines.mjs", "symbol": "loadAllowlist" },
+    { "kind": "read", "path": "scripts/check-site-orphan-lines.mjs", "symbol": "applyAllowlist" },
+    { "kind": "write", "path": "scripts/check-site-orphan-lines.mjs", "symbol": "orphanKey" },
+    { "kind": "write", "path": "scripts/check-site-orphan-lines.mjs", "symbol": "measureSite" }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "measureSite 采集并排序，orphanKey 统一生成键，loadAllowlist 读取 JSON，validateAllowlist 校验输入，applyAllowlist 对账。五处职责保留，只删键里的可变字段。"
+  },
+  "generality_proof": "所有语言和视口的命中都由 orphanKey 投影为页面、宽度、标签和类名。放行和过期检查共用这份投影，读入时排除第四段，因此任意末行文字都无法单独改变匹配结果。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/check-site-orphan-lines.mjs",
+      "symbol": "orphanKey",
+      "responsibility": "给排序、违例筛选和过期检查提供同一个三段键。"
+    },
+    {
+      "path": "scripts/check-site-orphan-lines.mjs",
+      "symbol": "loadAllowlist",
+      "responsibility": "所有清单都在读取时交给 validateAllowlist 校验键形状、标签和理由，校验通过才交给门岗对账。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/check-site-orphan-lines.mjs",
+      "entry_point": "applyAllowlist",
+      "disposition": "enforced",
+      "evidence": "仅过期检查用 Set 去重，违例在原命中数组上逐项按 orphanKey 筛选。"
+    },
+    {
+      "path": "scripts/check-site-orphan-lines.mjs",
+      "entry_point": "loadAllowlist",
+      "disposition": "enforced",
+      "evidence": "默认清单和显式文件的 entries 均经 validateAllowlist 校验。"
+    },
+    {
+      "path": "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
+      "entry_point": "probeOrphanLines",
+      "disposition": "not-affected",
+      "evidence": "设计实验室共用量具，直接用 isListedOnly 筛选，不读取官网白名单。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任一窄栏的翻译或文字调整都可能改变仍然很短的末行，旧键会反复失配。",
+    "same_class_scan": [
+      "全仓检索 check-site-orphan-lines、orphanKey 和 orphan-lines-allowlist.json，确认 check-site.mjs 同时运行测试与脚本，merge-base 只读条数。",
+      "door-map 扫描 scripts 后核对五个相关符号，排除 check-packaged-deps.mjs 和 ci-annotation-hygiene.mjs 中各自独立的同名 validateAllowlist。",
+      "逐项移除末行后，教程页一个键和中英文技能页各三个键仍互异。"
+    ]
+  },
+  "prevention": {
+    "kind": "schema-validation",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "scripts/check-site-orphan-lines.mjs",
+    "invariant": "只按 页面|宽度|标签.类名 匹配，空类名保留点号。",
+    "failure_mode": "生成键时不读取末行，加载清单时拒绝四段键、畸形键、非表格标签或理由不足的条目。",
+    "exception_policy": "none",
+    "strategy": "在实测键和清单入口同时固定三段格式，末行仅用于同键排序与诊断。复查时运行同键改字和异键漏报用例，任何误报或漏报均重开。",
+    "artifacts": ["scripts/check-site-orphan-lines.mjs", "scripts/marketing/orphan-lines-allowlist.json"]
+  },
+  "regression_tests": ["scripts/check-site-orphan-lines.node-test.mjs"],
+  "class_regression_tests": ["scripts/check-site-orphan-lines.node-test.mjs"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["scripts/check-site-orphan-lines.mjs", "scripts/marketing/orphan-lines-allowlist.json"],
+    "rationale": "删除四段键的生成方式和清单数据，不兼容旧格式。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "键由仓库脚本生成并校验，修复不改变 Playwright、字体或短末行测量规则。",
+    "exit_criteria": []
+  },
+  "migration": "七条清单逐键去掉末行，保留原理由，条数不变。没有用户数据需要迁移。",
+  "residual_risks": [
+    "同页同宽下同标签同类名的其他单元格也会被放行。若排版变化使该键完全不再命中，仍会报告过期。"
+  ]
+}

@@ -183,7 +183,7 @@ async function runLocale(locale) {
     })
 
     const optionalNoteA = `Optional note from settings (${locale})`
-    await settingsCard.locator('input[data-feedback-note], [data-feedback-note] input').first().fill(optionalNoteA)
+    await settingsCard.locator('textarea[data-feedback-note], [data-feedback-note] textarea').first().fill(optionalNoteA)
 
     await clickOrFail(settingsCard.locator('[data-feedback-view]').first(), `${locale} 点「查看」展开清单`)
     const manifestA = settingsCard.locator('[data-feedback-manifest]').first()

@@ -1,0 +1,32 @@
+{
+  "name": "节点失败和可找回卡片的技术详情",
+  "subject": "canvas.node-failure-details",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "renderer",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/observability/ErrorDetailsDisclosure.tsx",
+    "symbol": "TechnicalDetailsBlock"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/observability/ErrorDetailsDisclosure.tsx",
+      "symbol": "TechnicalDetailsBlock"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "NodeErrorReport"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "symbol": "NodeRecoverableReport"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/nodes/NodeErrorReport.technicalDetails.test.tsx",
+  "allowed_consumers": [],
+  "since": "2026-12-13",
+  "notes": "两种卡片共用 TechnicalDetailsBlock 展示报文，展开后放在节点正文的 nowheel 滚动区内，底部操作留在滚动区外。"
+}

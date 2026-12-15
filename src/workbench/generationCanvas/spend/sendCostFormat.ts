@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
+import type { PriceQuoteKind, PriceUnknownReason, VendorPriceQuote, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { formatMoney } from '../../ai/v4/formatMoney'
 import type { SendCostUnit } from './sendCostUnitStore'
 
@@ -29,7 +29,7 @@ export type SendCostUnitOption = {
  * 发送键上的约价印成什么字——**唯一**的一处（键上的积分数 / 人民币 / 美元、单位切换项、悬停那一句都从这里出）。
  * 货币符号统一经 `formatMoney` 出，不手拼任何符号（`sendCostFormat.test.ts` 与 `ui-money` 守）。
  *
- * 数从哪来：主进程按 APIMart 公开价目算好的 `VendorPricePreview`（`usd` + `credits`，1 美元 = 10 积分）。
+ * 数从哪来：主进程价目主人算好的 `VendorPriceQuote`（`usd` + `credits`，1 美元 = 10 积分）。
  * 小额不印成 0：一分以下按两位有效数字印。
  */
 export function formatCreditValue(value: number, locale: string): string {
@@ -37,13 +37,13 @@ export function formatCreditValue(value: number, locale: string): string {
     ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 })
 }
 
-export function publicEstimateUsd(quote: VendorPricePreview, locale: string): string {
+export function publicEstimateUsd(quote: VendorPriceQuote, locale: string): string {
   const precision = quote.usd > 0 && quote.usd < 0.001
     ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 3 }
   return formatMoney(locale, 'USD', quote.usd, precision)
 }
 
-export function publicEstimateCny(quote: VendorPricePreview, locale: string): string {
+export function publicEstimateCny(quote: VendorPriceQuote, locale: string): string {
   const amount = quote.usd * BUILTIN_USD_TO_CNY_RATE
   const precision = amount > 0 && amount < 0.01
     ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 }
@@ -57,7 +57,7 @@ export function builtinExchangeRatePair(locale: string): string {
   return `${oneUsd} ≈ ${cny}`
 }
 
-function rawAmountForUnit(quote: VendorPricePreview, locale: string, unit: SendCostUnit): string {
+function rawAmountForUnit(quote: VendorPriceQuote, locale: string, unit: SendCostUnit): string {
   if (unit === 'cny') return publicEstimateCny(quote, locale)
   if (unit === 'usd') return publicEstimateUsd(quote, locale)
   return formatCreditValue(quote.credits, locale)
@@ -69,24 +69,26 @@ function rawAmountForUnit(quote: VendorPricePreview, locale: string, unit: SendC
  *   节省底栏宽度避免无故挤缩左侧方式芯片；仅 `output-estimate` 按第一步规则带 `≈`。
  * - 人民币 / 美元（`cny` / `usd`）：统一用紧凑数学约号 `≈¥1.31` / `≈$0.195`。
  * - 口径 `upper-bound`（按上限预扣、按实际产出结算，今天只有图层分离）：三种单位都印 `≤`（板 2026-11-26-layer-split · layers.send-price），
- *   换单位不丢这个号。
+ *   换单位不丢这个号；
+ * - 口径 `lower-bound`（只算了输出部分、参考素材另计）：三种单位都印 `≥`（板 2026-12-14 01-spend 方案 C），换单位不丢。
  */
 export function sendCostPillText(
-  quote: VendorPricePreview,
+  quote: VendorPriceQuote,
   locale: string,
   unit: SendCostUnit = 'credits',
   _t?: TFunction,
 ): string {
   const value = rawAmountForUnit(quote, locale, unit)
-  if (quote.basis === 'upper-bound') return `≤${value}`
+  if (quote.kind === 'upper-bound') return `≤${value}`
+  if (quote.kind === 'lower-bound') return `≥${value}`
   if (unit === 'credits') {
-    return quote.basis === 'output-estimate' ? `≈${value}` : value
+    return quote.kind === 'output-estimate' ? `≈${value}` : value
   }
   return `≈${value}`
 }
 
 /** 单位切换菜单的三项（组标题已写一次「预计 / Estimated」，每行 trailing 直接印纯净数值，零重复前缀）。 */
-export function sendCostUnitOptions(quote: VendorPricePreview, t: TFunction, locale: string): SendCostUnitOption[] {
+export function sendCostUnitOptions(quote: VendorPriceQuote, t: TFunction, locale: string): SendCostUnitOption[] {
   return [
     { unit: 'credits', label: t('generationCommon.composer.sendCost.unitCredits'), formatted: rawAmountForUnit(quote, locale, 'credits') },
     { unit: 'cny', label: t('generationCommon.composer.sendCost.unitCny'), formatted: rawAmountForUnit(quote, locale, 'cny') },
@@ -102,53 +104,68 @@ export function sendCostUnitMenuAria(t: TFunction): string {
   return t('generationCommon.composer.sendCost.unitMenuAria')
 }
 
-export function sendCostUnitSwitchAria(quote: VendorPricePreview, t: TFunction, locale: string, unit: SendCostUnit): string {
+export function sendCostUnitSwitchAria(quote: VendorPriceQuote, t: TFunction, locale: string, unit: SendCostUnit): string {
   const pill = sendCostPillText(quote, locale, unit)
   return t('generationCommon.composer.sendCost.unitSwitchAria', {
     amount: unit === 'credits' ? `${pill} ${t('generationCommon.composer.sendCost.unitCredits')}` : pill,
   })
 }
 
-/** 悬停 / 读屏那一句。`quote` 为 null = 这家走公开价、但这次估不出。 */
+/** 价目日期印成「12 月 14 日 / Dec 14」（只到月日：价目快照最多放 30 天）。 */
+export function formatPriceAsOf(asOf: string, locale: string): string {
+  const date = new Date(`${asOf}T00:00:00Z`)
+  return Number.isNaN(date.getTime()) ? asOf : date.toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' })
+}
+
+/** 估不出的五种原因 → 悬停那一句的词典键。`Record<PriceUnknownReason, …>`：契约里删一种原因，这里多出的键过不了类型检查；加一种，漏写过不了。 */
+export const UNKNOWN_HOVER_KEYS = {
+  'input-media': 'generationCommon.composer.sendCost.unknown.inputMedia',
+  token: 'generationCommon.composer.sendCost.unknown.token',
+  tiered: 'generationCommon.composer.sendCost.unknown.tiered',
+  'auto-param': 'generationCommon.composer.sendCost.unknown.autoParam',
+  'not-listed': 'generationCommon.composer.sendCost.unknown.notListed',
+} as const satisfies Record<PriceUnknownReason, string>
+
+/** 同五种原因的短标签（设置页「常用模型单价」那一行用，和悬停同源）。 */
+export const UNKNOWN_SHORT_KEYS = {
+  'input-media': 'generationCommon.composer.sendCost.unknownShort.inputMedia',
+  token: 'generationCommon.composer.sendCost.unknownShort.token',
+  tiered: 'generationCommon.composer.sendCost.unknownShort.tiered',
+  'auto-param': 'generationCommon.composer.sendCost.unknownShort.autoParam',
+  'not-listed': 'generationCommon.composer.sendCost.unknownShort.notListed',
+} as const satisfies Record<PriceUnknownReason, string>
+
+/** 键上「价未知」那几个字（不印数、不带硬币）。 */
+export function sendCostUnknownPill(t: TFunction): string {
+  return t('generationCommon.composer.sendCost.unknownPill')
+}
+
+/** 估不出时的悬停 / 读屏那一句：按原因说，带价目日期。 */
+export function sendCostUnknownDescription(unknown: VendorPriceUnknown, t: TFunction, locale: string): string {
+  return `${t(UNKNOWN_HOVER_KEYS[unknown.reason])} ${t('generationCommon.composer.sendCost.asOf', { date: formatPriceAsOf(unknown.asOf, locale) })}`
+}
+
+/** 有价的四种口径 × 三种单位 → 悬停那一句的词典键（`Record<PriceQuoteKind, …>`：加一种口径漏写过不了类型检查）。 */
+const QUOTE_HOVER_KEYS = {
+  estimate: { credits: 'generationCommon.composer.sendCost.estimate', cny: 'generationCommon.composer.sendCost.estimateCny', usd: 'generationCommon.composer.sendCost.estimateUsd' },
+  'output-estimate': { credits: 'generationCommon.composer.sendCost.outputEstimate', cny: 'generationCommon.composer.sendCost.outputEstimateCny', usd: 'generationCommon.composer.sendCost.outputEstimateUsd' },
+  'upper-bound': { credits: 'generationCommon.composer.sendCost.upperBound', cny: 'generationCommon.composer.sendCost.upperBoundCny', usd: 'generationCommon.composer.sendCost.upperBoundUsd' },
+  'lower-bound': { credits: 'generationCommon.composer.sendCost.lowerBound', cny: 'generationCommon.composer.sendCost.lowerBoundCny', usd: 'generationCommon.composer.sendCost.lowerBoundUsd' },
+} as const satisfies Record<PriceQuoteKind, Record<SendCostUnit, string>>
+
+/** 悬停 / 读屏那一句（有价的几种口径）：snapshot 来源的价句尾带价目日期，用户在目录里填的价写「按你填的价」。 */
 export function sendCostDescription(
-  quote: VendorPricePreview | null,
+  quote: VendorPriceQuote,
   t: TFunction,
   locale: string,
   unit: SendCostUnit = 'credits',
 ): string {
-  if (!quote) return t('generationCommon.composer.sendCost.priceUnknown')
   const value = formatCreditValue(quote.credits, locale)
+  if (quote.origin === 'catalog') return t('generationCommon.composer.sendCost.catalogEstimate', { value })
   const usd = publicEstimateUsd(quote, locale)
-  const outputOnly = quote.basis === 'output-estimate'
-  const upperBound = quote.basis === 'upper-bound'
-  if (unit === 'cny') {
-    return t(upperBound
-      ? 'generationCommon.composer.sendCost.upperBoundCny'
-      : outputOnly
-      ? 'generationCommon.composer.sendCost.outputEstimateCny'
-      : 'generationCommon.composer.sendCost.estimateCny', {
-      cny: publicEstimateCny(quote, locale),
-      value,
-      date: BUILTIN_USD_TO_CNY_DATE,
-      pair: builtinExchangeRatePair(locale),
-    })
-  }
-  if (unit === 'usd') {
-    return t(upperBound
-      ? 'generationCommon.composer.sendCost.upperBoundUsd'
-      : outputOnly
-      ? 'generationCommon.composer.sendCost.outputEstimateUsd'
-      : 'generationCommon.composer.sendCost.estimateUsd', {
-      usd,
-      value,
-    })
-  }
-  return t(upperBound
-    ? 'generationCommon.composer.sendCost.upperBound'
-    : outputOnly
-    ? 'generationCommon.composer.sendCost.outputEstimate'
-    : 'generationCommon.composer.sendCost.estimate', {
-    value,
-    usd,
-  })
+  const key = QUOTE_HOVER_KEYS[quote.kind][unit]
+  const sentence = unit === 'cny'
+    ? t(key, { cny: publicEstimateCny(quote, locale), value, date: BUILTIN_USD_TO_CNY_DATE, pair: builtinExchangeRatePair(locale) })
+    : unit === 'usd' ? t(key, { usd, value }) : t(key, { value, usd })
+  return `${sentence} ${t('generationCommon.composer.sendCost.asOf', { date: formatPriceAsOf(quote.asOf as string, locale) })}`
 }

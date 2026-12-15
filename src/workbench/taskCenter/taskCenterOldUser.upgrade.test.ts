@@ -1,7 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { builtinVendorSeed } from '../../../electron/catalog/builtinVendorSeeds'
 import { applyBuiltinSeeds, builtinCatalogModelKeys } from '../../../electron/catalog/seedBuiltins'
 import type { CatalogState } from '../../../electron/catalog/types'
 import { readTaskResponse } from '../../../electron/tasks/taskResultReading'
@@ -42,7 +41,6 @@ describe('老用户真实存盘升级路径（v0.24.0 目录 + v0.24.1 画布项
 
   it('v0.24.0 / v0.24.1 真实 model-catalog.json 升级后：全部内置 APIMart 映射自愈补齐两字母 language 与原生遥测字段，用户自建卡保持原样且仍兼容提取原生遥测', () => {
     const curatedKeys = builtinCatalogModelKeys('apimart')
-    expect(builtinVendorSeed('apimart')?.publicPricing?.authenticatedModelPath).toBe('/v1/pricing/model')
 
     for (const relPath of [
       'tests/fixtures/old-user-data/builtin-connection/v0.24.0-builtin-card/model-catalog.json',

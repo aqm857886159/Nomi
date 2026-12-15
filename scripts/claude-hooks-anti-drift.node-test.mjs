@@ -10,6 +10,23 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const completionHook = path.join(repoRoot, 'scripts/claude-hooks/completion-check.sh')
 const modelDocHook = path.join(repoRoot, 'scripts/claude-hooks/model-doc-check.sh')
 
+test('钩子只引用现行规则，保留计划目录触发与模型指纹数据', () => {
+  const hooks = path.join(repoRoot, 'scripts/claude-hooks')
+  const session = path.join(repoRoot, 'scripts/daily-radar-session.mjs')
+  const fingerprint = 'docs/research/model-radar/doc-fingerprints.json'
+  assert.ok(fs.statSync(path.join(repoRoot, fingerprint)).isFile())
+  const files = fs.readdirSync(hooks).filter(name => name.endsWith('.sh')).map(name => path.join(hooks, name))
+  for (const file of [...files, session]) {
+    const source = fs.readFileSync(file, 'utf8')
+    // *.md 描述匹配范围，不能将它当作具体文件。
+    assert.doesNotMatch(source, /docs\/plan\/[^\s*]+\.md\b/, path.basename(file))
+    const refs = source.match(/docs\/research\/[\w./-]*/g) ?? []
+    assert.deepEqual(refs, file === session ? [fingerprint] : [], path.basename(file))
+  }
+  const trigger = fs.readFileSync(path.join(hooks, 'stack-currency-check.sh'), 'utf8')
+  assert.match(trigger, /^hit_plan\s*=\s*["']\/docs\/plan\/["'] in fp and fp\.endswith\(["']\.md["']\)/m)
+})
+
 function runCompletionHook(transcriptLines) {
   const dir = makeTempDir('nomi-completion-hook-')
   const transcriptPath = path.join(dir, 'transcript.jsonl')

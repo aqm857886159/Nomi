@@ -13,7 +13,7 @@ import { useLabLocale } from '../hostConfig/useLabLocale'
  * （`WorkbenchEditor`）；只有模型那一头是假的（假桌面桥：`getTextBrain` / 流式文本任务 / 技能清单都走生产代码，
  * 桥那端按剧本回话）。每一格的画面是**点真按钮、敲真输入框**走到的，不是往 store 里灌状态。
  */
-export type RewriteScene = 'selected' | 'menu' | 'running' | 'result' | 'accepted' | 'discarded' | 'failed' | 'live'
+export type RewriteScene = 'empty' | 'selected' | 'menu' | 'running' | 'result' | 'accepted' | 'discarded' | 'failed' | 'live'
 
 type Fixture = {
   heading: string
@@ -134,15 +134,19 @@ export function CreationAiRewriteStage({ scene, locale }: { scene: RewriteScene;
         id: 'rewrite-draft',
         title: fixture.heading,
         updatedAt: 0,
-        contentJson: {
-          type: 'doc',
-          content: [
-            { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: fixture.heading }] },
-            paragraph(fixture.before),
-            paragraph(fixture.target),
-            paragraph(fixture.after),
-          ],
-        },
+        // 「空文稿」一格：新项目刚进创作页的样子，编辑器上浮着起始引导卡（u3.creation.empty-starter）。
+        // 用户 12-13 指着这张卡的提示语说「第三行只剩一两个字很丑」，短末行门岗要量得到它。
+        contentJson: scene === 'empty'
+          ? { type: 'doc', content: [{ type: 'paragraph' }] }
+          : {
+            type: 'doc',
+            content: [
+              { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: fixture.heading }] },
+              paragraph(fixture.before),
+              paragraph(fixture.target),
+              paragraph(fixture.after),
+            ],
+          },
       }],
       activeDocumentId: 'rewrite-draft',
       activeStoryboardId: null,
@@ -169,6 +173,10 @@ export function CreationAiRewriteStage({ scene, locale }: { scene: RewriteScene;
     const drive = async (): Promise<void> => {
       await harness.open('lab-project')
       if (scene === 'live') return
+      if (scene === 'empty') {
+        await until(() => document.querySelector('[data-board="u3.creation.empty-starter"]'), '起始引导卡')
+        return
+      }
       const content = await until(() => document.querySelector('.workbench-editor__content') as (HTMLElement & { editor?: Editor }) | null, '编辑器')
       const editor = await until(() => content.editor, 'editor 实例')
       let from = 0

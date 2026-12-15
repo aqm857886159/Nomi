@@ -325,7 +325,7 @@
       "id": "sample.send-price",
       "artboard": "Main / Menu1440 / Dark1440En",
       "region": "生成框发送键；板上依据：cost.send-pill（11-22）；板上价为示意",
-      "label": "发送键印样片价（金币 + 积分数，示意 5.4）；算不出不印数不写 0",
+      "label": "发送键印样片价（金币 + 积分数，示意 5.4）；能算出下限就印「≥ N」，算不出才印「价未知」，悬停说原因并带价目日期",
       "change": "unchanged",
       "states": [
         "empty",
@@ -335,7 +335,12 @@
         "zh-en"
       ],
       "source": "D-1126-sdse-libtv",
-      "component": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx；src/workbench/generationCanvas/spend/useNodePricePreview.ts（样片约价只走 electron/shared/videoCapabilities/sampleMode.ts sampleBillingRequest 一个家）",
+      "component": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx；src/workbench/generationCanvas/spend/useNodePricePreview.ts（样片约价只走 electron/shared/videoCapabilities/sampleMode.ts sampleBillingRequest 换成父行 480p 一个家；价目只有 electron/ai/onboarding/vendorPricePreview.ts quoteFinalRequest 一个主人）",
+      "userDecision": {
+        "quote": "按你的推荐去做就好了，这些决策。",
+        "date": "2026-12-15",
+        "item": "1a（估不出价时键上怎么说；设计卡 docs/plan/2026-12-15-spend-price-single-owner.md）"
+      },
       "status": "implemented",
       "owner": "I-SD-sample-mode（feat/sd-sample-mode）",
       "assertion": "board:SampleMode/sample.send-price",
@@ -459,10 +464,10 @@
       ]
     },
     {
-      "id": "sample.hd-no-price",
+      "id": "sample.hd-price",
       "artboard": "States",
       "region": "⑨；板上依据：States ⑨；cost.send-pill",
-      "label": "估不出价：按钮只写「出高清」不印数、不写 0，悬停「暂时估不出这次用量」",
+      "label": "出高清钮印「价未知」（不写 0）：样片转成片按 token 结算，用量出完才知道；悬停说「这个模型按 token 计费，出完才知道用量」并带价目日期",
       "change": "added",
       "states": [
         "hover",
@@ -470,13 +475,18 @@
         "zh-en"
       ],
       "source": "D-1126-sdse-libtv",
-      "component": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx RowButton（cost.credits 缺省 = 不印数）；悬停复用 generationCommon.composer.sendCost.priceUnknown",
+      "component": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx RowButton（useSampleFinalCost → sampleFinalPriceRequest 问真要发的出高清请求体，价目主人 quoteFinalRequest 认 draft_task_id 给 token 原因）；文案 generationCommon.composer.sendCost.unknownPill / unknown.token / asOf",
+      "userDecision": {
+        "quote": "按你的推荐去做就好了，这些决策。",
+        "date": "2026-12-15",
+        "item": "1a（估不出价时键上怎么说；设计卡 docs/plan/2026-12-15-spend-price-single-owner.md）"
+      },
       "status": "implemented",
       "owner": "I-SD-sample-mode（feat/sd-sample-mode）",
-      "assertion": "board:SampleMode/sample.hd-no-price",
-      "anchor": "[data-board=\"sample.hd-no-price\"]",
+      "assertion": "board:SampleMode/sample.hd-price",
+      "anchor": "[data-board=\"sample.hd-price\"]",
       "assertions": [
-        "board:SampleMode/sample.hd-no-price"
+        "board:SampleMode/sample.hd-price"
       ]
     },
     {
@@ -809,9 +819,9 @@
       "stillValid": "算数（词换了）"
     },
     {
-      "what": "cost.send-pill：发送键 = 金币 + 积分数，算不出不印数",
+      "what": "cost.send-pill：发送键 = 金币 + 积分数，算不出不印数（此句被 1a 取代，见下）",
       "source": "2026-11-22 合并",
-      "stillValid": "算数；main 之后加了显示单位（积分 / 人民币 / 美元），出高清钮与确认框的价跟同一个单位（见 decisions D-1126-sd-cost-unit）"
+      "stillValid": "「金币 + 积分数」算数；「算不出不印数」被 1a 取代（12-15，用户原话「按你的推荐去做就好了，这些决策。」）：现行说法是能算出下限就印「≥ N」，算不出印「价未知」，悬停说原因并带价目日期；main 之后加了显示单位（积分 / 人民币 / 美元），出高清钮与确认框的价跟同一个单位（见 decisions D-1126-sd-cost-unit）"
     },
     {
       "what": "版本角标：画面右上内侧一颗数字角标就是版本入口",

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { priceQueryFromRequest } from "../ai/onboarding/vendorPriceRequest";
-import { publicPriceFor } from "../ai/onboarding/vendorPricePreview";
+import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { PARAM_TRANSFORMS } from "./paramTranslate";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { buildProfileHttpRequest } from "./profileHttpRequest";
@@ -36,7 +36,8 @@ function request(modeId: string, input: Record<string, unknown> = {}, prompt = "
 function rendered(modeId: string, input: Record<string, unknown> = {}, prompt = "雨打窗") {
   const catalog = seeded();
   const payload = request(modeId, input, prompt);
-  const query = priceQueryFromRequest(payload, catalog);
+  const outcome = priceQueryFromRequest(payload, catalog);
+  const query = outcome && "query" in outcome ? outcome.query : null;
   const vendor = catalog.vendors.find((row) => row.key === "apimart")!;
   const model = catalog.models.find((row) => row.vendorKey === "apimart" && row.modelKey === "seed-audio-1.5")!;
   const mapping = selectTaskMapping(catalog.mappings, "apimart", "text_to_audio", "seed-audio-1.5", modeId)!;
@@ -45,7 +46,7 @@ function rendered(modeId: string, input: Record<string, unknown> = {}, prompt = 
     vendor, model, apiKey: "sk-test", operation: mapping.create!,
     request: { ...payload.request, extras },
   });
-  return { query, body: built.body as Record<string, unknown> };
+  return { query, outcome, quote: quoteFinalRequest(payload, catalog), body: built.body as Record<string, unknown> };
 }
 
 describe("APIMart Seed Audio 1.5", () => {
@@ -59,28 +60,31 @@ describe("APIMart Seed Audio 1.5", () => {
     expect(text.body.audio_urls).toBeUndefined();
     expect(text.body.image_urls).toBeUndefined();
     expect(text.body.prompt).not.toBeUndefined();
-    const quote = publicPriceFor(text.query!, pricing, null, "fixture");
-    expect(quote?.basis).toBe("upper-bound");
-    expect(quote?.usd).toBeCloseTo(0.9);
-    expect(quote?.credits).toBeCloseTo(9);
+    expect(text.quote).toMatchObject({ kind: "upper-bound", origin: "snapshot", asOf: "2026-12-14" });
+    expect(text.quote && "usd" in text.quote && text.quote.usd).toBeCloseTo(0.9);
+    expect(text.quote && "credits" in text.quote && text.quote.credits).toBeCloseTo(9);
   });
 
   it("prices reference video from the paid tier, not the list price", () => {
     const video = rendered("generate", { video_urls: ["https://example.com/clip.mp4"] });
     expect(video.query).toMatchObject({ audioTier: "reference-video", durationSec: 360 });
     expect(video.body.video_urls).toEqual(["https://example.com/clip.mp4"]);
-    expect(publicPriceFor(video.query!, pricing, null, "fixture")?.usd).toBeCloseTo(5.4);
+    expect(video.quote).toMatchObject({ kind: "upper-bound", origin: "snapshot", asOf: "2026-12-14" });
+    expect(video.quote && "usd" in video.quote && video.quote.usd).toBeCloseTo(5.4);
+    expect(video.quote && "credits" in video.quote && video.quote.credits).toBeCloseTo(54);
     expect(pricing.data.price_per_minute).toBe(0.1875);
   });
 
   it("does not invent a reserve for separation or dubbing", () => {
     const separate = rendered("separate", { audio_urls: ["https://example.com/mix.wav"] }, "speech and music");
     expect(separate.query).toBeNull();
+    expect(separate.quote).toMatchObject({ kind: "unknown", reason: "not-listed", asOf: "2026-12-14" });
     expect(separate.body.task_type).toBe("separate");
     expect(separate.body.audio_urls).toEqual(["https://example.com/mix.wav"]);
     expect(separate.body.audio_config).toBeUndefined();
     const dubbed = rendered("dubbing", { video_urls: ["https://example.com/talk.mp4"] }, "");
     expect(dubbed.query).toBeNull();
+    expect(dubbed.quote).toMatchObject({ kind: "unknown", reason: "not-listed", asOf: "2026-12-14" });
     expect(dubbed.body.prompt).toBeUndefined();
     expect(dubbed.body.dubbing_config).toMatchObject({ target_language: "zh", dialogue_enhancement: "off" });
   });

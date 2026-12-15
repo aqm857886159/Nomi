@@ -148,6 +148,7 @@ export function categorizeVendorFailure(
   logicalCode?: number | string,
   fields: { readonly code?: string; readonly type?: string } = {},
 ): { category: VendorErrorCategory; retryable: boolean } {
+  if (httpStatus === 409) return { category: "input", retryable: false };
   if (matchesIdentifiers(fields, BALANCE_IDENTIFIERS)) return { category: "balance", retryable: false };
   if (matchesIdentifiers(fields, AUTH_IDENTIFIERS)) return { category: "auth", retryable: false };
   if (matchesIdentifiers(fields, QUOTA_IDENTIFIERS)) return { category: "quota", retryable: true };

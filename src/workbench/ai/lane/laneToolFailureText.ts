@@ -167,6 +167,8 @@ function problemSentence(t: Translate, problem: GenerationProblem): string | und
       return problem.max !== undefined ? t('agentToolFailure.problemReferenceOverCapacity', { max: problem.max }) : undefined
     case 'reference_role_not_in_mode':
       return t('agentToolFailure.problemReferenceRole')
+    case 'needs_canvas':
+      return t('agentToolFailure.problemNeedsCanvas')
     case 'parameter_not_allowed':
       return undefined
   }

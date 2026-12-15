@@ -122,6 +122,10 @@ Sponsors help keep Nomi free and open source. Sponsorship never buys default pla
 <td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — access 400+ leading AI models (8,000+ versions, including Seedance, Kling, MiniMax, Nano Banana, Veo, and more) through one API, with high concurrency, pay-as-you-go elastic billing, end-to-end encryption, and free API testing. Nomi already includes RunningHub as an optional provider — paste your own Enterprise-Shared API key to use it. <b><a href="https://www.runninghub.ai/call-api?source=github">Test the API for Free →</a></b> (discounts &amp; free testing: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Thanks to RunningHub for sponsoring Nomi!</td>
 </tr>
 <tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/metaso-logo-dark.png" /><img src="docs/media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Video Generation API｜Metaso</a></b><br />【MiniMax H3】 Metaso uses 8,000 GPUs to generate video from ¥0.01/s (RMB). Prices start at ¥0.01/s for 768p and ¥0.016/s for 1080p. Generate 30-second videos in one pass with an OpenAI-compatible API or ComfyUI for less than the cost of self-hosting.<br />【HappyWan】 Get 42% off for a limited time!<br />🎁 Sign up via the <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi-exclusive link</a></b> to claim bonus credits and exclusive discounts.<br /><i>Nomi has no built-in preset for Metaso yet. Add it as an OpenAI-compatible endpoint or click <b>Let AI connect it for me</b> and Claude Code or Codex will set it up with your key. Thanks to Metaso for sponsoring Nomi!</i></td>
+</tr>
+<tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — an API platform focused on AI video and multi-image reference generation: Seedance 2.0 / 2.5, Wan 3, MiniMax and other mainstream models, OpenAI-compatible, pay-as-you-go. Nomi has no built-in preset for it yet; click <b>Let AI connect it for me</b> and Claude Code or Codex wires it in with your key. Thanks to Gway for sponsoring Nomi! <i>(The Gway links carry a referral code.)</i></td>
 </tr>
@@ -290,6 +294,8 @@ Bug reports, feature proposals, documentation, and code contributions are welcom
 - [Ask a question or share an idea](https://github.com/aqm857886159/Nomi/discussions)
 
 ## License
+
+See [third-party notices](THIRD_PARTY_NOTICES.md) for the bundled FFmpeg and ffprobe licenses and corresponding source.
 
 Current releases are licensed under AGPL-3.0-only; historical releases published under Apache-2.0 keep their original license.
 

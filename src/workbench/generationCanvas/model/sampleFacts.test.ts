@@ -1,7 +1,7 @@
 // 样片事实全从结果来历和运行记录现算：是不是样片、还剩多久、出高清在不在路上、没成之后重试发什么。
 import { describe, expect, it } from 'vitest'
 import { applyBuiltinSeeds } from '../../../../electron/catalog/seedBuiltins'
-import { publicPriceFor } from '../../../../electron/ai/onboarding/vendorPricePreview'
+import { priceFromSnapshot, quoteFinalRequest } from '../../../../electron/ai/onboarding/vendorPricePreview'
 import { priceQueryFromRequest } from '../../../../electron/ai/onboarding/vendorPriceRequest'
 import { normalizeCatalogTaskResults } from '../runner/catalogTaskResultParse'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
@@ -109,15 +109,20 @@ it('从真实归一化结果读取冻结的文生方式，发送键和高清按�
   expect(result.taskKind).toBe('video')
   const facts = sampleFactsOf(source, result)!
   const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, '2026-11-28').state
-  const tariffs = { success: true, data: { model_name: 'seedance-2.5', membership: { category: 'video' },
-    billing_type: 'per_second', resolution_paid_prices: { '480p': 0.02, '1080p': 0.08 } } }
+  const snapshot = { asOf: '2026-12-14', source: { list: 'fixture', model: 'fixture' }, models: { 'seedance-2.5': {
+    billing: 'per-unit' as const, category: 'video' as const, usdPerUnit: { '480p': 0.02, '1080p': 0.08 },
+    hasInputTier: false, imageRefKeepsTier: false, tokenSettledTiers: [] } } }
   const sample = priceRequest(source, { nodes: [source], edges: [] })
   const final = sampleFinalPriceRequest(facts, '1080p')
-  for (const [input, resolution, usd] of [[sample, '480p', 0.1], [final, '1080p', 0.4]] as const) {
-    const query = priceQueryFromRequest(input!, catalog)
-    expect(query).toMatchObject({ modelId: 'seedance-2.5', resolution, durationSec: 5 })
-    expect(publicPriceFor(query!, tariffs, null, 'fixture')).toEqual({ usd, credits: usd * 10, source: 'fixture' })
-  }
+  // 发样片：父行 480p 的约价。
+  const query = priceQueryFromRequest(sample!, catalog)
+  expect(query).toMatchObject({ query: { modelId: 'seedance-2.5', resolution: '480p', durationSec: 5 } })
+  expect(priceFromSnapshot((query as { query: Parameters<typeof priceFromSnapshot>[0] }).query, snapshot))
+    .toMatchObject({ kind: 'estimate', usd: expect.closeTo(0.1, 9), credits: expect.closeTo(1, 9) })
+  // 出高清：真要发的出高清请求体带样片号 → 价目主人读成 token 结算，不印数（官方 Billing：样片转成片按 token 单价结算）。
+  expect(final?.request.extras).toMatchObject({ draft_task_id: 'sample-quote', resolution: '1080p', archetype: { modeId: 'sample-final' } })
+  expect(priceQueryFromRequest(final!, catalog)).toEqual({ reason: 'token' })
+  expect(quoteFinalRequest(final!, catalog)).toMatchObject({ kind: 'unknown', reason: 'token', asOf: '2026-12-14' })
 })
 
 describe('还剩多久（C-D3）', () => {

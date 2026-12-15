@@ -1,4 +1,4 @@
-import { makeTempDir } from './_test-temp.mjs'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 // 逃逸账本门岗的判据测试（R17：加规则必须先证明它会咬人）：判据层喂假数据，另有真目录端到端
 // （构造一条不合格的 fixed 条目 → CLI 退出 1；补齐后 → 退出 0）。
 import assert from 'node:assert/strict'
@@ -53,6 +53,51 @@ const ledger = (entries) => ({
   entries,
 })
 const check = (entries, today = '2026-10-06') => validateEscapeLedger(ledger(entries), { today, exists, read })
+
+test('归因从入账日起生效，历史无归因保留，显式非法值任何日期都拒绝', () => {
+  const stale = {
+    kind: 'stale-context',
+    layer: 'F',
+    source: '旧版指引',
+    authoritative: '现行规则',
+    evidence: '指引和现行规则对字段的要求冲突',
+  }
+  assert.deepEqual(check([entry({ since: '2026-12-14' })]).errors, [])
+  for (const since of ['2026-12-15', '2027-01-01']) {
+    assert.match(check([entry({ since })]).errors.join(), /entries\[LAW12-sample\]: context is required/)
+    for (const context of [stale, { kind: 'not-context-related' }]) {
+      assert.deepEqual(check([entry({ since, context })]).errors, [])
+      assert.deepEqual(check([fixed({ since, context })]).errors, [])
+    }
+  }
+  for (const since of ['2026-12-14', '2026-12-15']) {
+    for (const context of [null, [], 'other', { kind: 'nope' }, { ...stale, layer: 'G' }, { kind: 'runtime-stale' }]) {
+      assert.match(check([entry({ since, context })]).errors.join(), /: context /)
+    }
+  }
+})
+
+test('fixed 关联合同也须校验显式归因，仅比较两个有效分类', () => {
+  const related = { kind: 'runtime-stale', evidence: '使用了上轮残留的缓存状态' }
+  const unrelated = { kind: 'not-context-related' }
+  const linked = (context, other) => {
+    const source = JSON.stringify({ ...JSON.parse(CONTRACT_SOURCE), context: other })
+    return validateEscapeLedger(ledger([fixed({ context })]), {
+      exists,
+      read: (file) => (file === CONTRACT ? source : read(file)),
+    }).errors
+  }
+  assert.deepEqual(linked(undefined, related), [])
+  assert.deepEqual(linked(related, undefined), [])
+  assert.deepEqual(linked(related, { ...related, evidence: '使用了缓存中的过期状态' }), [])
+  assert.deepEqual(linked(related, unrelated), [
+    `entries[LAW12-sample]: context.kind（runtime-stale）与关联合同 ${CONTRACT} 的 context.kind（not-context-related）冲突`,
+  ])
+  const invalid = linked(unrelated, { kind: 'runtime-stale' })
+  assert.match(invalid.join(), /关联合同.*: context evidence/)
+  assert.doesNotMatch(invalid.join(), /冲突/)
+  assert.doesNotMatch(linked({ kind: 'bogus' }, unrelated).join(), /冲突/)
+})
 
 test('合格的 fixed（根因合同 + 类级检查 + PR 号）：绿', () => {
   assert.deepEqual(check([fixed()]).errors, [])
@@ -152,7 +197,7 @@ test('真实账本：现状是绿的', () => {
 
 test('端到端：不合格的 fixed 条目 → CLI 退出 1；补齐根因合同、类检查、PR 号后 → 退出 0；candidate 超期只警告', (t) => {
   const root = makeTempDir('escape-ledger-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  t.after(() => cleanupTestTemp(root))
   const write = (rel, content) => {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
     fs.writeFileSync(path.join(root, rel), typeof content === 'string' ? content : JSON.stringify(content, null, 2))
@@ -176,11 +221,18 @@ test('端到端：不合格的 fixed 条目 → CLI 退出 1；补齐根因合�
   assert.equal(green.status, 0, green.stdout + green.stderr)
   assert.match(green.stderr, /candidate 已停留/, '只警告、不阻断')
   assert.match(green.stdout, /fixed 1/)
+
+  writeLedgerDirectory(root, ledger([entry({ since: '2026-12-15' })]))
+  const missing = run('2026-12-15')
+  assert.equal(missing.status, 1)
+  assert.match(missing.stderr, /: context is required/)
+  writeLedgerDirectory(root, ledger([entry({ since: '2026-12-15', context: { kind: 'not-context-related' } })]))
+  assert.equal(run('2026-12-15').status, 0)
 })
 
 test('一条一个文件：目录不在 / 缺 _meta.json / 文件坏了 / 文件名和 id 对不上 → CLI 红并点名', (t) => {
   const root = makeTempDir('escape-ledger-dir-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  t.after(() => cleanupTestTemp(root))
   const run = () => spawnSync(process.execPath, [path.join(here, 'check-escape-ledger.mjs')], {
     encoding: 'utf8', env: { ...process.env, ESCAPE_LEDGER_REPO_ROOT: root, ESCAPE_LEDGER_TODAY: '2026-10-06' },
   })
@@ -225,7 +277,7 @@ test('一条一个文件：id 就是文件名——非法字符、只差大小�
 
 test('loadEscapeLedger：条目按 since + id 稳定排序；读某个提交与读工作树结果相同', (t) => {
   const root = makeTempDir('escape-ledger-ref-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  t.after(() => cleanupTestTemp(root))
   writeLedgerDirectory(root, ledger([entry({ id: 'b', since: '2026-10-02' }), entry({ id: 'c', since: '2026-10-01' }), entry({ id: 'a', since: '2026-10-02' })]))
   const loaded = loadEscapeLedger(root)
   assert.deepEqual(loaded.entries.map((item) => item.id), ['c', 'a', 'b'])

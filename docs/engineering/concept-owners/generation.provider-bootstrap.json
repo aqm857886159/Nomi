@@ -14,11 +14,23 @@
     {
       "path": "electron/capabilityCore/generationProviderBootstrap.ts",
       "symbol": "createGenerationProviderBootstrap"
+    },
+    {
+      "path": "electron/catalog/mappingCapabilities.ts",
+      "symbol": "deriveMappingCapabilities"
+    },
+    {
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "createCatalogGenerationProvider"
     }
   ],
   "forbidden_derivations": [],
   "parity_test": "electron/capabilityCore/generationProviderBootstrap.test.ts",
-  "allowed_consumers": [],
+  "allowed_consumers": [
+    "electron/capabilityCore/apimartGenerationProvider.ts",
+    "electron/capabilityCore/moduleCatalogBootstrap.ts",
+    "electron/capabilityCore/generationProviderBootstrap.ts"
+  ],
   "since": "2026-11-24",
-  "notes": "合同 docs/fixes/2026-11-24-fc-declared-provider-and-wan-handles.root-cause.json：正式生成启动与派发统一按目录凭据健康判据装配供应商（含 authType: none 免密声明卡）。"
+  "notes": "合同 docs/fixes/2026-11-24-fc-declared-provider-and-wan-handles.root-cause.json：正式生成启动与派发统一按目录凭据健康判据装配供应商（含 authType: none 免密声明卡）。就绪后的模型按自身已启用的映射计算恢复能力，单个任务只看选中的映射。"
 }

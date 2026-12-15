@@ -11,7 +11,7 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { seedFinishedJourneyProject } from './fixtures/journey-project-fixture.mjs'
 
 const require = createRequire(import.meta.url)
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const root = makeTempDir('nomi-model3d-asset-library-')
 const userDataDir = path.join(root, 'user-data')
 const settingsDir = path.join(root, 'settings')

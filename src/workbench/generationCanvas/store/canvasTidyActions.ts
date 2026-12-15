@@ -8,6 +8,8 @@
 import { bumpPersistRevision } from './canvasGuards'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { pushUndoSnapshot } from '../events/canvasPatchHistory'
+import { COLLAPSED_GROUP_CARD_SIZE } from '../model/canvasCardStackModel'
+import { unionFrameBounds } from '../model/canvasFrameBounds'
 import { resolveGroupFrameRect } from '../model/canvasGroupFrameRect'
 import { tidyCanvasBlocks, type TidyGroupBlock } from './tidyCanvasLayout'
 import { translateGroupBlock } from './canvasGroupMoveActions'
@@ -28,7 +30,19 @@ export const createCanvasTidyActions: CanvasSliceCreator<Pick<CanvasNodeActions,
       const resolved = resolveGroupFrameRect(group, nodeById)
       if (!resolved) continue
       rects.set(group.id, { x: resolved.rect.x, y: resolved.rect.y })
-      blocks.push({ id: group.id, rect: resolved.rect, memberIds: resolved.members.map((member) => member.id) })
+      const { members } = resolved
+      let rect = resolved.rect
+      // 短成员的折叠卡可能伸出框底；只扩大排版占位，不改用户画的框。
+      if (group.collapsed && members.length > 0) {
+        const collapsedCardRect = {
+          x: Math.min(...members.map((member) => member.position.x)),
+          y: Math.min(...members.map((member) => member.position.y)),
+          w: COLLAPSED_GROUP_CARD_SIZE,
+          h: COLLAPSED_GROUP_CARD_SIZE,
+        }
+        rect = unionFrameBounds(resolved.rect, collapsedCardRect)!
+      }
+      blocks.push({ id: group.id, rect, memberIds: members.map((member) => member.id) })
     }
     const plan = tidyCanvasBlocks(catNodes, catEdges, blocks, targetAspect)
     // 整块位移取整：成员坐标本来就是整数，框与成员必须走同样的整数距离（见 translateGroupBlock）。

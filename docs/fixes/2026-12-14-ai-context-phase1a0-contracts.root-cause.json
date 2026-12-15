@@ -1,0 +1,170 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-ai-context-phase1a0-contracts",
+  "change_kind": "corrective",
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-14",
+  "recurrence_of": null,
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "Phase 1A0 为 AI 上下文全层治理建立闭合 context 归因契约与单源校验基建，非单次过期文档误导触发。"
+  },
+  "problem_type": "工程记录缺少统一的上下文归因",
+  "symptom": "评审者无法分辨未记录归因和已核实未涉及上下文的案例，也无法复查过期上下文造成问题的比例。",
+  "direct_cause": "根因合同与逃逸账本允许任意 context 值，违规日志写入时忽略归因参数，工程指标没有对应分母。",
+  "class_root": "设计阶段未在记录入口定义共同的归因枚举与证据约束，导致不同语言和数据源无法识别同一类记录。",
+  "affected_population": [
+    "填写合同、登记逃逸或记录违规的维护者及按时间窗口复查治理结果的评审者"
+  ],
+  "scope_paths": [
+    "scripts/lib/context-attribution.mjs",
+    "scripts/lib/context-attribution.json",
+    "scripts/lib/root-cause-contract-helpers.mjs",
+    "scripts/check-root-cause-contracts.mjs",
+    "scripts/new-root-cause-contract.mjs",
+    "scripts/check-escape-ledger.mjs",
+    "scripts/check-hook-behavior.mjs",
+    "scripts/root-cause-contracts.mjs",
+    "scripts/escape-ledger-lib.mjs",
+    "scripts/claude-hooks/viol-add.sh",
+    "scripts/eng-metrics.mjs"
+  ],
+  "entry_points": [
+    "scripts/root-cause-contracts.mjs#validateContract",
+    "scripts/escape-ledger-lib.mjs#validateEscapeLedger",
+    "scripts/claude-hooks/viol-add.sh#validate_context",
+    "scripts/eng-metrics.mjs#computeContextMetrics"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "归因种类、分层、启用日期和统计口径由仓库内部治理约定决定，不涉及外部协议或供应商行为。",
+  "invariants": [
+    "生效日起，纠正型合同、逃逸条目和新增违规行必须选择有效归因。此前显式提供的值同样必须合法。",
+    "按来源独立统计已分类、未分类和无效样本，结构重构不进入纠正型合同分母。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/lib/context-attribution.mjs",
+    "tests": [
+      "scripts/check-root-cause-contracts.node-test.mjs",
+      "scripts/check-escape-ledger.node-test.mjs",
+      "scripts/eng-metrics.node-test.mjs"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/root-cause-contracts.mjs",
+      "symbol": "validateContract"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/escape-ledger-lib.mjs",
+      "symbol": "validateEscapeLedger"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/claude-hooks/viol-add.sh",
+      "symbol": "validate_context"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/eng-metrics.mjs",
+      "symbol": "computeContextMetrics"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "根因审查、逃逸结账、违规写入与本地统计各有独立输入和使用者。四处共用一份枚举，保留各自的读写职责。"
+  },
+  "generality_proof": "所有 JSON 记录的字段、层级和证据由同一校验函数决定。Python 日志只保存分类名，和 Node 读取同一份枚举。统计沿用校验结论，避免历史空值影响已分类样本。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/lib/context-attribution.mjs",
+      "symbol": "validateContextAttribution",
+      "responsibility": "按同一份 JSON 的闭合枚举与分层规则验证归因对象，生成可阻断的字段错误。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/root-cause-contracts.mjs",
+      "entry_point": "validateContract",
+      "disposition": "enforced",
+      "evidence": "按文件日期和变更类别判断是否必填，显式值始终交给共享校验器，错误由 classifyFindings 阻断。"
+    },
+    {
+      "path": "scripts/escape-ledger-lib.mjs",
+      "entry_point": "validateEscapeLedger",
+      "disposition": "enforced",
+      "evidence": "按 since 校验条目，在 fixed 结账时检查关联合同及两边有效的 kind 是否一致。"
+    },
+    {
+      "path": "scripts/claude-hooks/viol-add.sh",
+      "entry_point": "validate_context",
+      "disposition": "enforced",
+      "evidence": "Python 从脚本相对路径读取同一份枚举与生效日，新增和修改归因时先校验再写入。"
+    },
+    {
+      "path": "scripts/eng-metrics.mjs",
+      "entry_point": "computeContextMetrics",
+      "disposition": "enforced",
+      "evidence": "合同和逃逸记录分别按唯一标识去重，归一化后分开统计，缺失和非法归因不进入已分类分母。"
+    }
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次新增记录或复查历史数据都会经过这些入口，缺少共同判据时任一入口都可能产生不可比较的数据。",
+    "same_class_scan": [
+      "检索 validateRootCauseChange 和 buildSkeleton 核对新增合同与结构重构的入口。",
+      "追踪 validateEscapeLedger、contractErrors 与 loadEscapeLedger，核对结账和报表读取。",
+      "检查 viol-add.sh 的新增、修改和复发路径，以及 self-check.sh 的展示方式。"
+    ]
+  },
+  "prevention": {
+    "kind": "schema-validation",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "scripts/lib/context-attribution.mjs",
+    "invariant": "归因必须符合所属类别的字段约束，只有通过校验的记录才计入已分类。",
+    "failure_mode": "合同与账本报告字段错误，违规日志拒写非法分类，报表单列未归因、非法和读取失败。",
+    "exception_policy": "none",
+    "strategy": "从唯一 JSON 读取分类、标签、层级和生效日，合同、账本及统计共享对象校验器，日志在写入前检查分类。",
+    "artifacts": [
+      "scripts/lib/context-attribution.mjs",
+      "scripts/lib/context-attribution.json",
+      "scripts/root-cause-contracts.mjs",
+      "scripts/escape-ledger-lib.mjs",
+      "scripts/claude-hooks/viol-add.sh",
+      "scripts/eng-metrics.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/check-root-cause-contracts.node-test.mjs",
+    "scripts/new-root-cause-contract.node-test.mjs",
+    "scripts/check-escape-ledger.node-test.mjs",
+    "scripts/self-check-hook.node-test.mjs",
+    "scripts/check-hook-behavior.node-test.mjs",
+    "scripts/eng-metrics.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/check-root-cause-contracts.node-test.mjs",
+    "scripts/new-root-cause-contract.node-test.mjs",
+    "scripts/check-escape-ledger.node-test.mjs",
+    "scripts/self-check-hook.node-test.mjs",
+    "scripts/check-hook-behavior.node-test.mjs",
+    "scripts/eng-metrics.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "原有记录没有上下文归因判据。现有合同校验入口保留，拆出的辅助函数只有一份实现。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "仅使用现有 Node 和 Python 标准库读取本地 JSON，未引入依赖。",
+    "exit_criteria": []
+  },
+  "migration": "2026-12-15 前未归因的记录保持原样，旧违规行继续支持累加。历史缺值只计入未分类，显式填写的归因即时校验。",
+  "residual_risks": [
+    "字段校验无法核实证据的真实性。2027-01-14 用本地 --context --from 2026-12-15 --to 2027-01-13 分别复查两组样本，预期无已入库的非法或缺失归因，若出现则重开调查。"
+  ]
+}

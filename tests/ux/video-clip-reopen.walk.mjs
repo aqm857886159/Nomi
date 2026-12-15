@@ -12,7 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
@@ -41,7 +41,7 @@ for (const dir of [userDataDir, settingsDir, importedDir, path.join(projectRoot,
 const sourcePath = path.join(importedDir, 'long.mp4')
 // 剪辑面板默认选中整段；用长素材覆盖确认退出和存盘所需的时间。
 const durationSeconds = 420
-execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', `testsrc2=size=1280x720:rate=30:duration=${durationSeconds}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '30', '-pix_fmt', 'yuv420p', sourcePath], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', `testsrc2=size=1280x720:rate=30:duration=${durationSeconds}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '30', '-pix_fmt', 'yuv420p', sourcePath], { stdio: 'pipe' })
 
 const nodes = [{
   id: 'long-video', kind: 'video', categoryId: 'shots', prompt: '', title: zhOrEn(`长镜头 · ${durationSeconds} 秒`, `Long take · ${durationSeconds} s`), position: { x: 200, y: 100 }, size: { width: 340, height: 191 }, status: 'success',

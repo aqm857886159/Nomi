@@ -18,7 +18,7 @@ import { buildTaskCenterView } from '../../taskCenter/taskCenterEntries'
 import { readLocalProjectAsync, saveLocalProject } from '../../library/localProjectStore'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness, testProjectBinding } from '../../project/projectSessionTestHarness'
 import { releaseCanvasShotRun, type TaskRequestDto } from '../../api/taskApi'
-import { planOfBlocked, planOfWaves } from './generationScopeTestPlans'
+import { planOfBlocked, planOfWaves } from './generationScopeTestPlans.testkit'
 
 const disk = vi.hoisted(() => new Map<string, unknown>())
 vi.mock('../../library/localProjectStore', () => ({

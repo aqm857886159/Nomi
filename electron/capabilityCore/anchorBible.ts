@@ -7,7 +7,9 @@
 // 那类「槽读 meta、生成读边」分裂的同型隐患）。这里放键名常量 + 纯判据，src 侧读同名键并由
 // `anchorBible.equivalence.test.ts` 逐项钉死 === 本常量（照 nodeKindDomain 先例的「重复 + 等价测试守恒」）。
 //
-// 纯净：零 import（可在纯 Node 单测）。electron production 反向 import 不了 src，故本表是权威、src 是镜像。
+// 纯净：只 import 同样纯净的 shared 视觉锚判定（可在纯 Node 单测）。electron production 反向 import 不了 src，故本表是权威、src 是镜像。
+
+import { ANCHOR_KIND_META_KEY, visualAnchorKindOf } from '../shared/visualAnchorKind'
 
 /** 锚 meta 的语义键名（单一真相源）。GUI 落画布写这些键、headless/production 冻结门读这些键。 */
 export const ANCHOR_META_KEYS = {
@@ -19,6 +21,8 @@ export const ANCHOR_META_KEYS = {
   dynamicFeatures: 'dynamicFeatures',
   /** 冻结状态（对象：时间戳 + 谁冻的，story-order 无关）。未冻结 = 键缺失。 */
   frozen: 'frozen',
+  /** 道具图节点的种类标记（`visualAnchorKindOf` 据它把通用图片节点认回道具）。 */
+  anchorKind: ANCHOR_KIND_META_KEY,
 } as const
 
 /** 冻结记录形态：交付/审计要显示「XX 冻结于何时」；未来若「改了 static 自动解冻」需要时间戳判据。 */
@@ -35,28 +39,16 @@ export type AnchorNodeLike = {
   meta?: Record<string, unknown> | null
 }
 
-/** 视觉锚 kind：只有角色/场景/道具会生成参考卡、需要冻结；style 是文本锚不走冻结门。 */
-const VISUAL_ANCHOR_KINDS: ReadonlySet<string> = new Set(['character', 'scene', 'prop'])
-
 function metaOf(node: AnchorNodeLike | undefined | null): Record<string, unknown> | undefined {
   const meta = node?.meta
   return meta && typeof meta === 'object' && !Array.isArray(meta) ? (meta as Record<string, unknown>) : undefined
 }
 
-/**
- * 这个 kind 本身是不是「视觉锚卡」的 kind（character/scene/prop）。
- * 落节点的地方据它自动打 referenceSheet 标记——**别让调用方记得传**，忘一次冻结门就对那条路失明
- * （2026-08-20 实测：headless MCP 建的角色卡因为没这个标记，整条 MCP 路的冻结门从来没生效过）。
- */
-export function isVisualAnchorKind(kind: string | undefined | null): boolean {
-  return VISUAL_ANCHOR_KINDS.has(String(kind || ''))
-}
-
-/** 是否是「需要冻结的视觉锚」：meta.referenceSheet===true 且 kind ∈ character/scene/prop。 */
+/** 是否是「需要冻结的视觉锚」：meta.referenceSheet===true 且 `visualAnchorKindOf` 认得出（角色 / 场景 / 道具图）。 */
 export function isVisualAnchorNode(node: AnchorNodeLike | undefined | null): boolean {
   const meta = metaOf(node)
   if (!meta || meta[ANCHOR_META_KEYS.referenceSheet] !== true) return false
-  return VISUAL_ANCHOR_KINDS.has(String(node?.kind || ''))
+  return visualAnchorKindOf(node) !== null
 }
 
 /** 冻结判据（单一真相源）：meta.frozen 是带正整数时间戳的对象即为已冻结；缺失/畸形 = 未冻结。 */

@@ -13,7 +13,9 @@ import { adoptStoryboardBatch, timelineEndFrame } from '../../adoption/adoptStor
 import type { BatchAdoptionResult } from '../../adoption/adoptStoryboardBatch'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { planFrameTimelineUnits, type FrameTimelineMember } from '../model/frameTimelinePlan'
+import i18n from '../../../i18n'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { frameTimelineDisabledKind, planFrameTimelineUnits, type FrameTimelineMember } from '../model/frameTimelinePlan'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 
 export type SendFrameToTimelineResult =
@@ -25,8 +27,13 @@ export function readFrameTimelineMembers(groupId: string): FrameTimelineMember[]
   const state = useGenerationCanvasStore.getState()
   const group = state.groups.find((candidate) => candidate.id === groupId)
   if (!group) return null
-  return group.nodeIds.flatMap((nodeId) => {
-    const node = state.nodes.find((candidate) => candidate.id === nodeId)
+  return frameTimelineMembers(group.nodeIds, state.nodes)
+}
+
+function frameTimelineMembers(nodeIds: readonly string[], nodes: readonly GenerationCanvasNode[]): FrameTimelineMember[] {
+  const byId = new Map(nodes.map(node => [node.id, node]))
+  return nodeIds.flatMap((nodeId) => {
+    const node = byId.get(nodeId)
     if (!node) return []
     const size = resolveNodeVisualSize(node)
     return [{ node, rect: { x: node.position.x, y: node.position.y, width: size.width, height: size.height } }]
@@ -34,9 +41,18 @@ export function readFrameTimelineMembers(groupId: string): FrameTimelineMember[]
 }
 
 /** 框里有没有一段能进时间轴的画面——菜单据此禁用那一项并说明原因（§1.6 C1）。 */
-export function frameHasTimelineUnits(groupId: string): boolean {
-  const members = readFrameTimelineMembers(groupId)
-  return Boolean(members && planFrameTimelineUnits(members).units.length > 0)
+export function frameTimelineDisabledReason(
+  nodeIds: readonly string[],
+  nodes: readonly GenerationCanvasNode[] = useGenerationCanvasStore.getState().nodes,
+): string | undefined {
+  const plan = planFrameTimelineUnits(frameTimelineMembers(nodeIds, nodes))
+  switch (frameTimelineDisabledKind(plan)) {
+    case null: return undefined
+    case 'empty': return i18n.t('generationCommon.canvas.group.timelineEmpty')
+    case 'no_result': return i18n.t('timelineEditor.frameDisabled.noResult')
+    case 'not_moving_image': return i18n.t('timelineEditor.frameDisabled.notMovingImage')
+    case 'mixed': return i18n.t('timelineEditor.frameDisabled.mixed')
+  }
 }
 
 export async function sendFrameToTimeline(groupId: string): Promise<SendFrameToTimelineResult> {

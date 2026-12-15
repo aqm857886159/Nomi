@@ -157,7 +157,7 @@ describe('persistent add shot action', () => {
       const page = windowedPage
       const { rows, scroll, interlude, departure, visual } = storyboardControls(page)
       const selection = page.locator('[data-storyboard-selection-toolbar]')
-      const selectionText = copy.selection.count.replace('{{count}}', '2')
+      const selectionText = copy.selection.count_other.replace('{{count}}', '2')
       await Promise.all([
         expect(selection).toContainText(selectionText),
         expect(interlude).toHaveAttribute('aria-expanded', 'false'),
