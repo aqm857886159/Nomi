@@ -1,9 +1,9 @@
 import type { ModelParameterControl } from "./types";
 import type { ModelArchetype } from "./types";
 
-const PARAMS: ModelParameterControl[] = [
-  { key: "source_task_id", label: "源任务 ID", type: "text", options: [], placeholder: "MiniMax-H3 的 768P 成片 task_id" },
-];
+export const H3_SOURCE_TASK: ModelParameterControl = {
+  key: "source_task_id", label: "源任务 ID", type: "text", options: [], placeholder: "MiniMax-H3 的 768P 成片 task_id",
+};
 
 /** APIMart MiniMax-H3-Regeneration：不是通用超分，只接受本账号 H3 768P 成片任务。 */
 export const MINIMAX_H3_REGENERATION_ARCHETYPE: ModelArchetype = {
@@ -31,7 +31,7 @@ export const MINIMAX_H3_REGENERATION_ARCHETYPE: ModelArchetype = {
       promptRequired: false,
       transportTaskKind: "text_to_video",
       slots: [],
-      params: PARAMS,
+      params: [H3_SOURCE_TASK],
     },
   ],
 };

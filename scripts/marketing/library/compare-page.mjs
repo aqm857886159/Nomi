@@ -4,7 +4,7 @@ import { contentByLocale } from '../content.mjs'
 import { buildMetadata } from '../metadata.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { formatCompareBenchmarks } from './benchmarks.mjs'
-import { copyFor, renderDownloadBand, renderLibraryHero } from './common.mjs'
+import { copyFor, formatDurationRangeText, renderDownloadBand, renderLibraryHero } from './common.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { libraryCss } from './styles.mjs'
 
@@ -29,8 +29,8 @@ const VIDEO_COMPARE_ROWS = [
     slug: 'minimax-h3',
     tier: { 'zh-CN': '2K 重绘 / 招牌文字', en: '2K redraw / crisp text' },
     tradeoff: {
-      'zh-CN': '优势：2K 上下文内重生成保留小字招牌与细腻纹理；注意：单次最长 15 秒，Nomi 中仅 APIMart 通道开启原生立体声',
-      en: 'Sharp in-frame signage and 2K In-Context Regeneration; 15 s cap and native audio runs via APIMart in Nomi',
+      'zh-CN': '优势：2K 上下文内重生成保留小字招牌与细腻纹理；注意：APIMart 单次最长 15 秒（秘塔 AI 支持 30 秒，2K 限 15 秒）；APIMart 与秘塔 AI 通道均支持原生立体声',
+      en: 'Sharp in-frame signage and 2K In-Context Regeneration; 15 s cap on APIMart (30 s on Metaso AI; 2K caps at 15 s), native audio on APIMart & Metaso AI',
     },
   },
   {
@@ -170,7 +170,7 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
   const videoRowsHtml = VIDEO_COMPARE_ROWS.map((row) => {
     const model = bySlug.get(row.slug)
     if (!model) return ''
-    const dur = durationValues(model.facts.durationSeconds, copy).at(-1) ?? copy.model.spotlight.no
+    const dur = formatDurationRangeText(model, locale) ?? durationValues(model.facts.durationSeconds, copy).at(-1) ?? copy.model.spotlight.no
     const res = resolutionsOf(model).at(-1) ?? (row.slug === 'magi-2' ? '1080p' : copy.model.spotlight.no)
     const refs = maxRefText(model, locale, copy)
     const audio = model.facts.audio ? copy.model.spotlight.yes : copy.model.spotlight.no

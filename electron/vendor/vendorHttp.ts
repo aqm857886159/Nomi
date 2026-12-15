@@ -15,7 +15,7 @@ import { appFetch } from "../appFetch";
 import type { Vendor } from "../catalog/types";
 import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { isRedirectRefusal, networkFailureDetails, redactNetworkMessage, safeNetworkUrl } from "../networkErrorDetails";
-import { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
+import { deriveWireIdempotencyKey, requireBoundIdempotencyKey, type BoundIdempotencyKey, type WireIdempotencyKey } from "../shared/generationIdempotencyKey";
 export { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import { extractTaskId } from "../ai/requestPipeline";
@@ -132,6 +132,15 @@ export type VendorRequestOptions = VendorRequestBaseOptions & (
   | { retryOnIdempotentFailure?: false; idempotencyKey?: string }
 );
 
+/** 幂等头的唯一写入口：参数类型是 WireIdempotencyKey，内部身份键 / 普通字符串在类型上塞不进来。 */
+function setWireIdempotencyHeader(headers: Record<string, string>, name: string, value: WireIdempotencyKey): void {
+  // Fetch combines differently cased duplicates into a single comma-separated value.
+  for (const existing of Object.keys(headers)) {
+    if (existing.toLowerCase() === name.toLowerCase()) delete headers[existing];
+  }
+  headers[name] = value;
+}
+
 /**
  * 付费生成提交的共享传输核（JSON 与 multipart 两条 wire 同源，P1 不建并行版）：请求头守卫 → 超时 fetch →
  * 读体 → 逻辑错误信封识别 → 分诊抛 VendorRequestError。`bodyInit` 已是 fetch 可直发的形态
@@ -156,16 +165,11 @@ async function requestVendor(
   const upperMethod = method.toUpperCase();
   const requestHeaders = { ...headers };
   const keyHeader = options.idempotencyHeader?.trim() || "Idempotency-Key";
-  if (options.retryOnIdempotentFailure) {
-    const boundKey = requireBoundIdempotencyKey(options.idempotencyKey, `${vendor.key} ${upperMethod} ${diagnosticUrl}`);
-    // Fetch combines differently cased duplicates into a single comma-separated value.
-    for (const name of Object.keys(requestHeaders)) {
-      if (name.toLowerCase() === keyHeader.toLowerCase()) delete requestHeaders[name];
-    }
-    requestHeaders[keyHeader] = boundKey;
-  } else if (options.retryOnNotWritten && options.idempotencyKey) {
-    requestHeaders[keyHeader] = options.idempotencyKey;
-  }
+  const keyed = options.retryOnIdempotentFailure || (options.retryOnNotWritten && options.idempotencyKey);
+  const wireKey: WireIdempotencyKey | undefined = keyed
+    ? deriveWireIdempotencyKey(requireBoundIdempotencyKey(options.idempotencyKey, `${vendor.key} ${upperMethod} ${diagnosticUrl}`))
+    : undefined;
+  if (wireKey) setWireIdempotencyHeader(requestHeaders, keyHeader, wireKey);
   const requestAuthQuery = vendorAuthQueryParams(vendor, apiKey);
   const finalUrl = appendQueryParams(url, { ...requestAuthQuery, ...query });
   const hasBody = bodyInit != null;

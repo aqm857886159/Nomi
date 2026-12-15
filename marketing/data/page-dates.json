@@ -72,8 +72,8 @@
     "date": "2026-12-14"
   },
   "/en/models": {
-    "hash": "e7635343f83c29e2",
-    "date": "2026-12-14"
+    "hash": "0fd373c6248d67a5",
+    "date": "2026-12-15"
   },
   "/en/models/agnes-image-2-1": {
     "hash": "e944f9ff0d9211ee",
@@ -84,8 +84,8 @@
     "date": "2026-12-14"
   },
   "/en/models/compare": {
-    "hash": "d7eea804dd7f2589",
-    "date": "2026-12-14"
+    "hash": "10225ef5445f6f62",
+    "date": "2026-12-15"
   },
   "/en/models/dop": {
     "hash": "4e883658f7a418ad",
@@ -108,8 +108,8 @@
     "date": "2026-12-14"
   },
   "/en/models/gemini-omni-1-1-flash": {
-    "hash": "9a4dfbb1554ee9cd",
-    "date": "2026-12-14"
+    "hash": "e5a9628a0e5e9e77",
+    "date": "2026-12-15"
   },
   "/en/models/gpt-image-2": {
     "hash": "d56339bf31fc0052",
@@ -164,24 +164,24 @@
     "date": "2026-12-14"
   },
   "/en/models/kling-3-0": {
-    "hash": "154927c8c75d2304",
-    "date": "2026-12-14"
+    "hash": "aa7e834b0662b299",
+    "date": "2026-12-15"
   },
   "/en/models/kling-3-0-turbo": {
     "hash": "fa5194aec730082d",
     "date": "2026-12-14"
   },
   "/en/models/magi-2": {
-    "hash": "e20b33e0e2275d2f",
-    "date": "2026-12-14"
+    "hash": "d74cf521c9a44bd1",
+    "date": "2026-12-15"
   },
   "/en/models/minimax-h3": {
-    "hash": "ad57db0f54aca0f0",
-    "date": "2026-12-14"
+    "hash": "14b1e36eaa105b84",
+    "date": "2026-12-15"
   },
   "/en/models/minimax-h3-max": {
-    "hash": "2dd4e893a2977ba5",
-    "date": "2026-12-14"
+    "hash": "c3cdef6d8c32bb5d",
+    "date": "2026-12-15"
   },
   "/en/models/muse-image": {
     "hash": "b7a6263dfbd9d0b8",
@@ -224,12 +224,12 @@
     "date": "2026-12-14"
   },
   "/en/models/seedance-2-0": {
-    "hash": "9cac7a936f6210d9",
-    "date": "2026-12-14"
+    "hash": "fa8b36d736b98f27",
+    "date": "2026-12-15"
   },
   "/en/models/seedance-2-5": {
-    "hash": "4f3f0851c2f3176f",
-    "date": "2026-12-14"
+    "hash": "7f3cef713f241852",
+    "date": "2026-12-15"
   },
   "/en/models/seedream-5-0-lite": {
     "hash": "030f2b87bcff70f3",
@@ -252,8 +252,8 @@
     "date": "2026-12-14"
   },
   "/en/models/veo-3-1": {
-    "hash": "56213d1ba9fe2593",
-    "date": "2026-12-14"
+    "hash": "6b059e2870e16489",
+    "date": "2026-12-15"
   },
   "/en/models/veo3-1-fast-official": {
     "hash": "cb8f79a808df4c9c",
@@ -484,8 +484,8 @@
     "date": "2026-12-14"
   },
   "/models": {
-    "hash": "08acd329e7c71d99",
-    "date": "2026-12-14"
+    "hash": "192277a624f94b6f",
+    "date": "2026-12-15"
   },
   "/models/agnes-image-2-1": {
     "hash": "0961035c55f0d33a",
@@ -496,8 +496,8 @@
     "date": "2026-12-14"
   },
   "/models/compare": {
-    "hash": "bedec966f1b6824e",
-    "date": "2026-12-14"
+    "hash": "bcee231dcffcc679",
+    "date": "2026-12-15"
   },
   "/models/dop": {
     "hash": "bb9285cfc9f172fe",
@@ -520,8 +520,8 @@
     "date": "2026-12-14"
   },
   "/models/gemini-omni-1-1-flash": {
-    "hash": "fc5788632400650b",
-    "date": "2026-12-14"
+    "hash": "1fe0619928ce7ee3",
+    "date": "2026-12-15"
   },
   "/models/gpt-image-2": {
     "hash": "6066e6e10bf0bf5b",
@@ -576,24 +576,24 @@
     "date": "2026-12-14"
   },
   "/models/kling-3-0": {
-    "hash": "f3a8ca2e5daf3d02",
-    "date": "2026-12-14"
+    "hash": "10ba3800434ed8b6",
+    "date": "2026-12-15"
   },
   "/models/kling-3-0-turbo": {
     "hash": "5a73886981900b0f",
     "date": "2026-12-14"
   },
   "/models/magi-2": {
-    "hash": "8403a817bc10de14",
-    "date": "2026-12-14"
+    "hash": "4710d2cfd87bae62",
+    "date": "2026-12-15"
   },
   "/models/minimax-h3": {
-    "hash": "77422c6e08bb9dac",
-    "date": "2026-12-14"
+    "hash": "65b5582be1057285",
+    "date": "2026-12-15"
   },
   "/models/minimax-h3-max": {
-    "hash": "12478ed8d29e6c8d",
-    "date": "2026-12-14"
+    "hash": "add30c3046ec8a31",
+    "date": "2026-12-15"
   },
   "/models/muse-image": {
     "hash": "a6ed4acd5bd02588",
@@ -636,12 +636,12 @@
     "date": "2026-12-14"
   },
   "/models/seedance-2-0": {
-    "hash": "f2e79b29615e96ab",
-    "date": "2026-12-14"
+    "hash": "75157644450ad867",
+    "date": "2026-12-15"
   },
   "/models/seedance-2-5": {
-    "hash": "c6b945042b7de5d7",
-    "date": "2026-12-14"
+    "hash": "074bf32a9ccd21db",
+    "date": "2026-12-15"
   },
   "/models/seedream-5-0-lite": {
     "hash": "cbb530b267f88c10",
@@ -664,8 +664,8 @@
     "date": "2026-12-14"
   },
   "/models/veo-3-1": {
-    "hash": "7f0275abb25a840b",
-    "date": "2026-12-14"
+    "hash": "1843b4b1df976e04",
+    "date": "2026-12-15"
   },
   "/models/veo3-1-fast-official": {
     "hash": "4a907c468490a386",

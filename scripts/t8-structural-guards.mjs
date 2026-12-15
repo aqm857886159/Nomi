@@ -144,7 +144,7 @@ export const rendererSyncIpcSelectors = [
 ]
 
 // ── 9. 迁自 check:builtin-vendor-literals：内置供应商身份只经 builtinVendorIdentity ──────────────────
-const BUILTIN_VENDOR_KEYS = '/^(?:apimart|kie|newapi|volcengine|volcengine-speech|agnes|modelscope|minimax|elevenlabs|meshy|higgsfield|fal|runway|replicate|runninghub)$/'
+const BUILTIN_VENDOR_KEYS = '/^(?:apimart|kie|newapi|volcengine|volcengine-speech|agnes|modelscope|metaso|minimax|elevenlabs|meshy|higgsfield|fal|runway|replicate|runninghub)$/'
 const VENDOR_IDENT_NAME = '/^(?:vendor|vendorKey|providerId|targetVendor|modelVendor)$/'
 const VENDOR_PROP_NAME = '/^(?:key|vendorKey|providerId|targetVendor|modelVendor|vendor)$/'
 export const BUILTIN_VENDOR_LITERALS_MESSAGE =

@@ -6,6 +6,78 @@ import { libraryCopyByLocale } from './copy.mjs'
 export const copyFor = (locale) => libraryCopyByLocale[locale]
 export const localized = (locale, value) => (value && typeof value === 'object' ? value[locale] ?? value['zh-CN'] : value)
 
+export function apiVendors(model, locale) {
+  const names = copyFor(locale).vendorNames
+  return (model?.vendors ?? [])
+    .filter((vendor) => vendor.authType !== 'none')
+    .map((vendor) => ({ ...vendor, name: names[vendor.key] ?? vendor.name }))
+}
+
+export function durationMaxOf(duration, { includeOptions = true } = {}) {
+  if (!duration) return null
+  if (duration.max != null) return duration.max
+  if (!includeOptions) return null
+  const opts = (duration.options ?? []).map(Number).filter(Number.isFinite)
+  return opts.length ? Math.max(...opts) : null
+}
+
+export function primaryDurationOf(model) {
+  const facts = model?.facts
+  if (!facts) return null
+  const byVendor = facts.durationByVendor
+  if (!byVendor) return facts.durationSeconds ?? null
+  if (byVendor.apimart) return byVendor.apimart
+  for (const vendor of model.vendors ?? []) {
+    if (vendor.authType !== 'none' && byVendor[vendor.key]) return byVendor[vendor.key]
+  }
+  return Object.values(byVendor)[0] ?? facts.durationSeconds ?? null
+}
+
+function extraLongVendorDurations(model, locale, options = {}) {
+  const byVendor = model?.facts?.durationByVendor
+  if (!byVendor) return []
+  const primaryMax = durationMaxOf(primaryDurationOf(model), options)
+  if (primaryMax == null) return []
+  const groups = new Map()
+  for (const vendor of apiVendors(model, locale)) {
+    const dur = byVendor[vendor.key]
+    const max = durationMaxOf(dur, options)
+    if (max == null || max <= primaryMax) continue
+    const sig = JSON.stringify(dur)
+    if (!groups.has(sig)) groups.set(sig, { names: [], duration: dur, max })
+    groups.get(sig).names.push(vendor.name)
+  }
+  return [...groups.values()]
+}
+
+export function formatDurationMaxText(model, locale, options = {}) {
+  const maxDur = durationMaxOf(primaryDurationOf(model), options)
+  if (maxDur == null || maxDur <= 0) return null
+  const isZh = locale === 'zh-CN'
+  const base = isZh ? `${maxDur} 秒` : `${maxDur} s`
+  const extras = extraLongVendorDurations(model, locale, options)
+  if (!extras.length) return base
+  const extraText = extras
+    .map((e) => `${e.names.join(' / ')} ${isZh ? `${e.max} 秒` : `${e.max} s`}`)
+    .join(isZh ? '、' : ', ')
+  return isZh ? `${base}（${extraText}）` : `${base} (${extraText})`
+}
+
+export function formatDurationRangeText(model, locale) {
+  const copy = copyFor(locale)
+  const primary = primaryDurationOf(model)
+  const base = primary?.max != null ? copy.model.seconds(primary.min, primary.max) : null
+  if (!base) return null
+  const extras = extraLongVendorDurations(model, locale)
+  if (!extras.length) return base
+  const isZh = locale === 'zh-CN'
+  const extraText = extras
+    .map((e) => (e.duration?.max != null ? `${e.names.join(' / ')} ${copy.model.seconds(e.duration.min, e.duration.max)}` : null))
+    .filter(Boolean)
+    .join(isZh ? '、' : ', ')
+  return extraText ? (isZh ? `${base}（${extraText}）` : `${base} (${extraText})`) : base
+}
+
 /** 面包屑：[{ name, path }]，最后一项是本页（不加链接）。结构化数据用同一份（metadata.mjs）。 */
 export function renderBreadcrumbs(crumbs, locale) {
   const items = crumbs.map((crumb, index) => {

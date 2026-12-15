@@ -29,8 +29,8 @@ function seededContext(mapping: ReturnType<typeof seededMapping>) {
 describe("reference-key projection census — declared reference behavior", () => {
   it("has no false positives in real seeded creation bodies", () => {
     const census = buildReferenceKeyCensus();
-    expect(census.summary.seededMappings).toBe(322); // 2026-12-10 R5.1 +2：Nano Banana 3 / Ext 的 upscale 映射；之前 320
-    expect(census.summary.rowsWithClassifiedKeys).toBe(161); // 2026-12-10 R5.1 +2：Nano Banana 3 / Ext 的 upscale 映射带 image_urls；之前 159
+    expect(census.summary.seededMappings).toBe(329); // 2026-12-15 Metaso PR2 +7（MiniMax-H3 ×2、Context-IR ×1、Regeneration ×2、Image ×2）；之前 322
+    expect(census.summary.rowsWithClassifiedKeys).toBe(168); // 2026-12-15 Metaso PR2 +7（全 7 条均含参考键）；之前 161
     expect(census.summary.falsePositiveRows).toBe(0);
     expect(census.summary.falsePositiveKeys).toBe(0);
     expect(census.summary.falsePositiveKeyNames).toEqual([]);
