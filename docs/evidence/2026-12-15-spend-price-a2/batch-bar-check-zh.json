@@ -1,0 +1,11 @@
+{
+  "locale": "zh-CN", "theme": "light", "size": "1280x800", "vendor": "fake-apimart（隔离资料，零额度）", "head": "8b50b52551",
+  "nodes": {
+    "A 上游一": { "model": "Z-Image Turbo", "sendKey": "0.1", "unit": "credits", "shot": "node-a-key.zh-CN.light.png" },
+    "C 上游二": { "model": "Qwen-Image 3.0", "sendKey": "0.21", "unit": "credits", "shot": "node-c-key.zh-CN.light.png" },
+    "B 下游（按 ↑ 的那一个，连着 A、C 两张未生成的参考）": { "model": "Qwen-Image 3.0 改图", "sendKey": "（参考图未生成时键上不印价，base 起即如此）", "batchBarCounts": "估不出" }
+  },
+  "batchBar": { "cost": "预计处理量：≥0.31", "unknownLine": "1 个估不出，未计入", "shot": "batch-bar-three.zh-CN.light.png" },
+  "check": "0.1 + 0.21 = 0.31，和 A、C 发送键上印的字一致；B 估不出 → 前面加「≥」、小字「1 个估不出，未计入」",
+  "knownIssue": "批量条整条挂在左下导航簇里、左边被窗口裁掉（base 起即如此，协调另派 L-batchbar-mount 修，本线不动定位）"
+}

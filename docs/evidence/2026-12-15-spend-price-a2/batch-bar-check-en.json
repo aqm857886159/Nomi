@@ -1,0 +1,11 @@
+{
+  "locale": "en", "theme": "dark", "size": "1280x800", "vendor": "fake-apimart (isolated profile, zero spend)", "head": "8b50b52551",
+  "nodes": {
+    "A upstream one": { "model": "Z-Image Turbo", "sendKey": "0.1", "unit": "credits", "shot": "node-a-key.en.dark.png / a-key-selected.en.dark.png" },
+    "C upstream two": { "model": "Qwen-Image 3.0", "sendKey": "0.21", "unit": "credits", "shot": "node-c-key.en.dark.png" },
+    "B downstream (pressed; edges A->B, C->B confirmed by edge ids)": { "model": "Qwen-Image 3.0 edit", "sendKey": "(no price while references are pending; same as base)", "batchBarCounts": "not estimated" }
+  },
+  "batchBar": { "cost": "Estimated processing: ≥0.31", "unknownLine": "1 not estimated, not included", "shot": "batch-bar-three.en.dark.png" },
+  "check": "0.1 + 0.21 = 0.31 equals the two send keys; B unknown -> leading ≥ and the small line",
+  "knownIssue": "bar is mounted inside the bottom-left nav stack and clipped on the left (pre-existing since base; coordinator dispatched L-batchbar-mount)"
+}
