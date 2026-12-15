@@ -78,7 +78,7 @@
 
 - **全量入口**：GitHub Actions 的「Full Experience Run」（`.github/workflows/full-experience-run.yml`，只有 `workflow_dispatch`，**没有 `schedule`**）。它调 `pnpm run test:experience:full`（`scripts/experience-full-run.mjs`），把路由表 `fullRun.commands` 里所有零花费层串起来跑，每层独立计结果（一层红了后面照跑），出一份汇总报告（job summary + artifact）；报告末尾列出「没有覆盖的」——付费层和工具还没建的层，免得「没跑」被读成「通过」。本地可 `pnpm run test:experience:full -- --list` 看会跑什么、`--only catalog,laws` 只跑几层。
 - **发版时**：全部层都跑（手动触发一次全量跑），再加真付费抽检（由协调会话亲自跑，先算最小量）和用户亲手用 30 分钟。
-- **不设定时触发**：不加任何 `schedule` 工作流；体验类自动化不会在没人改代码时自己跑。
+- **定时触发只有夜跑**：体验类全量跑不加 `schedule`，仍是手动触发；每夜只在现有夜跑走查（`nightly-walkthroughs.yml`）里加了一个性能场景冒烟 job，只看有没有数、不判预算（`perf-scenarios.md`「夜跑」）；判预算和基线仍然手动全量跑。
 
 ### 按钮预期表的字段集（路由表 `buttonExpectationFields`）
 

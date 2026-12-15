@@ -171,10 +171,78 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # 性能场景冒烟每夜一跑（2026-12，L-perf-liveness）：登记表里每条场景冒烟一次，只看「有没有数」，不判预算、不要安静机器。
+  # 之前 15 条场景悄悄判 no-data 了一个月没人知道；这里让它们第二天就进夜跑问题单。
+  # 场景自己声明要本机真素材（登记表 needsRealMedia）的夜里不量，汇总里单列一类。判预算与基线仍然手动全量跑（docs/engineering/perf-scenarios.md）。
+  perf-smoke:
+    name: Perf scenario smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Record selected manifest and batch sentinel
+        env:
+          BATCH: perf-smoke
+        run: node scripts/nightly-walk-summary.mjs --manifest nightly-walks "$BATCH"
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          playwright: 'true'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: bash scripts/ci-install-chromium.sh
+      - name: Build desktop surfaces
+        run: pnpm run build
+      - name: Build self-check (same verify as every walkthrough launch)
+        run: node scripts/nightly-build-gate.mjs nightly-walks nightly-walks/results-perf-smoke.tsv
+      - name: Run perf scenario smoke (one run each, data or no-data)
+        run: |
+          set -o pipefail
+          mkdir -p nightly-walks
+          : > nightly-walks/results-perf-smoke.tsv
+          # 先落文件再读：清单脚本出错时这一步当场失败，不会把空清单当成「没有场景」。
+          node scripts/nightly-perf-smoke.mjs --ids > "$RUNNER_TEMP/perf-smoke-ids.txt"
+          mapfile -t ids < "$RUNNER_TEMP/perf-smoke-ids.txt"
+          failed=0
+          for id in "${ids[@]}"; do
+            log="nightly-walks/perf-smoke-${id}.log"
+            started=$(date +%s)
+            set +e
+            timeout 300 xvfb-run -a node scripts/perf-scenarios.mjs --smoke --id "$id" --out "nightly-walks/perf-smoke-${id}.json" >"$log" 2>&1
+            status=$?
+            set -e
+            if [ "$status" -ne 0 ]; then failed=1; fi
+            ended=$(date +%s)
+            printf '%s\t%s\t%s\t%s\n' "$id" "$status" "$((ended - started))" "$log" >> nightly-walks/results-perf-smoke.tsv
+          done
+          # 任何一条没数，这一步就以非 0 结束（冒烟不许把 no-data 吞掉）。
+          exit "$failed"
+      - name: Record batch conclusion
+        if: always()
+        env:
+          BATCH: perf-smoke
+          BATCH_RESULT: ${{ job.status }}
+        run: node scripts/nightly-walk-summary.mjs --finish nightly-walks "$BATCH"
+      - name: Upload perf smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-walks-perf-smoke
+          path: nightly-walks/**
+          if-no-files-found: warn
+          retention-days: 14
+
   report:
     name: Summarize nightly walkthroughs
     if: always()
-    needs: [walks, packaged-mac]
+    needs: [walks, packaged-mac, perf-smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

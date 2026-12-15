@@ -804,7 +804,15 @@ test('spending and nightly workflows use shared routing, browser setup, timeouts
   assert.match(packagedRun, /pnpm run dist:mac:dir/)
   assert.match(packagedRun, /nightly-walks\/results-packaged-mac\.tsv/)
   assert.match(packaged.steps.find((step) => step.name === 'Upload packaged smoke evidence').with.name, /^nightly-walks-/)
-  assert.deepEqual([nightly.jobs.report.needs].flat().sort(), ['packaged-mac', 'walks'])
+  assert.deepEqual([nightly.jobs.report.needs].flat().sort(), ['packaged-mac', 'perf-smoke', 'walks'])
+  // 性能场景冒烟每夜一跑：每条场景单独冒烟（--smoke --id），任何一条没数这一步退出非 0；结果进同一张汇总表。
+  const perfSmoke = nightly.jobs['perf-smoke']
+  assert.ok(perfSmoke, '夜跑缺 perf-smoke：性能场景又没人定期跑')
+  const perfRun = perfSmoke.steps.find((step) => step.name === 'Run perf scenario smoke (one run each, data or no-data)').run
+  assert.match(perfRun, /perf-scenarios\.mjs --smoke --id "\$id"/)
+  assert.match(perfRun, /exit "\$failed"/)
+  assert.match(perfRun, /nightly-walks\/results-perf-smoke\.tsv/)
+  assert.match(perfSmoke.steps.find((step) => step.name === 'Upload perf smoke evidence').with.name, /^nightly-walks-/)
 })
 
 test('workflows delegate Chromium installation to the shared script', () => {

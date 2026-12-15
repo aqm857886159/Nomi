@@ -236,7 +236,7 @@ test('工作流的批次列表、它跑的清单、汇总脚本的应跑清单�
   assert.match(run, /nightly-walk-selection\.mjs tests\/ux --batch "\$BATCH"/)
   assert.doesNotMatch(run, /%\s*\d/, '工作流里不许再自己取模分批')
   const inventory = nightlyWalkInventory()
-  const expected = expectedBatches().filter((entry) => entry.batch !== 'packaged-mac')
+  const expected = expectedBatches().filter((entry) => entry.batch !== 'packaged-mac' && entry.batch !== 'perf-smoke')
   assert.deepEqual(expected.map((entry) => entry.batch), nightlyWalkBatchIds())
   for (const entry of expected) assert.deepEqual(entry.walks, walksForBatch(inventory, entry.batch))
 })

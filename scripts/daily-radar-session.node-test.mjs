@@ -549,3 +549,16 @@ describe('夜跑走查', () => {
     assert.match(retry.text, /夜跑摘要行/)
   })
 })
+
+describe('夜跑走查：性能场景冒烟单列', () => {
+  test('摘要里性能场景的数和红单列，不混进走查的计数；评论里「性能场景」红项只进性能那一段', () => {
+    const body = nightBody().replace('<!-- nightly-report:end -->', 'Perf scenario smoke: 80/82 have data; 2 no-data; 0 missing; 1 need real media (not measured overnight); 3 pending (not in smoke).\n<!-- nightly-report:end -->')
+    const perfLine = `- 性能场景 perf-b：首次观测红、基线未知；没采到数据；[日志 a.log][logs-1-1]；首红 SHA ${'c'.repeat(40)} / [run 1][run-1] / 2026-11-14T12:00:00.000Z；上次绿 SHA unknown；建议主人：协调分诊`
+    const got = nightlyWalkLine({ number: 1, body, comments: [redComment('2026-11-14T12:07:50Z', redLine('w1', 'a'.repeat(40), 'b'.repeat(40)), perfLine)], now: NIGHT_NOW })
+    assert.equal(got.ok, true)
+    assert.match(got.text, /应跑 403、绿 212、红 102/)
+    assert.match(got.text, /性能场景冒烟（单列，不计入上面的走查数）：有数 80\/82、没数 2、缺 0（另有 1 条需真素材、夜里不量）/)
+    assert.match(got.text, /性能场景新转红 1 条[^\n]*\n- perf-b · c{9} · 未知/)
+    assert.match(got.text, /新转红 1 条（名字 · 首红提交 · 上次绿提交）：\n- tests\/ux\/w1\.walk\.mjs ·/)
+  })
+})

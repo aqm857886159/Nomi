@@ -156,6 +156,16 @@ export function nightlyWalkLine({ number, body, comments, now = new Date() }) {
       if (m) seen.set(m[1], { walk: m[1], red: m[2].slice(0, 9), green: m[3] === 'unknown' ? '未知' : m[3].slice(0, 9) })
     }
   }
+  // 性能场景冒烟的红单列：评论里 `- 性能场景 <id>：…`（走查那条正则要求名字后紧跟冒号，认不到这种，两边不会串）。
+  const perfSeen = new Map()
+  for (const comment of comments) {
+    if (!(Date.parse(comment?.createdAt) >= windowStart) || !String(comment.body).includes('新增红项')) continue
+    for (const line of String(comment.body).split('\n')) {
+      const m = /^- 性能场景 (\S+?)：.*首红 SHA ([0-9a-f]{7,40}) \/.*上次绿 SHA (\S+?)；/.exec(line)
+      if (m) perfSeen.set(m[1], { walk: m[1], red: m[2].slice(0, 9), green: m[3] === 'unknown' ? '未知' : m[3].slice(0, 9) })
+    }
+  }
+  const perfCounts = /Perf scenario smoke: (\d+)\/(\d+) have data; (\d+) no-data; (\d+) missing; (\d+) need real media/.exec(String(body ?? ''))
   const unparsed = comments.some((c) => Date.parse(c?.createdAt) >= windowStart && String(c.body).includes('新增红项') && !/首红 SHA/.test(String(c.body)))
   if (unparsed) return { ok: false, why: `问题单 #${number} 的「新增红项」评论格式和 nightly-walk-summary 写的对不上` }
   const list = [...seen.values()]
@@ -167,6 +177,8 @@ export function nightlyWalkLine({ number, body, comments, now = new Date() }) {
       : `最近 ${NIGHTLY_NIGHTS} 晚新转红 ${list.length} 条（名字 · 首红提交 · 上次绿提交）：`,
     ...list.slice(0, NIGHTLY_MAX_LISTED).map((e) => `- ${e.walk} · ${e.red} · ${e.green}`),
     ...(list.length > NIGHTLY_MAX_LISTED ? [`另有 ${list.length - NIGHTLY_MAX_LISTED} 条（全部见问题单 #${number} 的评论）`] : []),
+    ...(perfCounts ? [`性能场景冒烟（单列，不计入上面的走查数）：有数 ${perfCounts[1]}/${perfCounts[2]}、没数 ${perfCounts[3]}、缺 ${perfCounts[4]}（另有 ${perfCounts[5]} 条需真素材、夜里不量）。`] : []),
+    ...(perfSeen.size ? [`最近 ${NIGHTLY_NIGHTS} 晚性能场景新转红 ${perfSeen.size} 条（名字 · 首红提交 · 上次绿提交）：`, ...[...perfSeen.values()].slice(0, NIGHTLY_MAX_LISTED).map((e) => `- ${e.walk} · ${e.red} · ${e.green}`)] : []),
   ]
   return { ok: true, text: lines.join('\n') }
 }

@@ -318,3 +318,43 @@ test('comment failure retains first-red evidence for next run; accepted-but-unce
     assert.equal(summary.readState(next.body).state.walks['a.walk.mjs'].firstObservedRed.run, '3')
   }
 })
+
+// ── 性能场景冒烟（L-perf-liveness）：单列一类，不混进走查计数；没数进同一张问题单；需真素材单列、不算红 ──
+const perfIds = ['perf-a', 'perf-b']
+function perfEvidence(rows, plan, current = receipt()) {
+  const walkRows = rows.filter((r) => !perfIds.includes(r.walk))
+  const batches = [{ batch: '0', walks: walkRows.map((r) => r.walk) }, { batch: 'packaged-mac', walks: [] }, { batch: 'perf-smoke', walks: perfIds }]
+  return { receipt: current, expectedBatches: batches, manifests: batches.map((b) => ({ ...b, ...current })), sentinels: batches.map((b) => ({ batch: b.batch, ...current, result: b.batch === 'perf-smoke' ? 'failure' : 'success' })), needs: { walks: { result: 'success' }, 'packaged-mac': { result: 'success' }, 'perf-smoke': { result: 'failure' } }, perfPlan: plan }
+}
+test('perf smoke: no-data rows are listed in their own section, keep the walk counts and the overall verdict untouched', () => {
+  const rows = [row('tests/ux/a.walk.mjs', 0), row('perf-a', 0), row('perf-b', 1)]
+  const got = summarizeRows(rows, () => '没采到数据', perfEvidence(rows, { runnable: perfIds, needsRealMedia: ['perf-needs-media'], pending: [] }))
+  assert.match(got.markdown, /Nightly walkthroughs: 1\/1 passed; 0 failed; 0 skipped\./)
+  assert.match(got.markdown, /Perf scenario smoke: 1\/2 have data; 1 no-data; 0 missing; 1 need real media/)
+  assert.match(got.markdown, /### 性能场景冒烟[^\n]*有数 1\/2，没数 1/)
+  assert.match(got.markdown, /\| perf-b \| 1 \|/)
+  assert.equal(got.wake.red, false, '性能场景没数不拉红「夜跑整体红」，也不改走查的计数')
+  assert.equal(got.failed.length, 0)
+  assert.deepEqual(got.perf.failed.map((r) => r.walk), ['perf-b'])
+})
+test('perf smoke: a scenario that declares needsRealMedia is listed in its own class (not no-data, not red); a missing row is still missing', () => {
+  const rows = [row('perf-a', 0)]
+  const got = summarizeRows(rows, () => null, perfEvidence(rows, { runnable: perfIds, needsRealMedia: ['inline-whiteboard-drag'], pending: ['pending-one'] }))
+  assert.match(got.markdown, /### 需真素材，夜里不量（1）[^\n]*\n- inline-whiteboard-drag/)
+  assert.doesNotMatch(got.markdown, /\| inline-whiteboard-drag \|/)
+  assert.deepEqual(got.perf.missing, ['perf-b'], '清单里的场景没出结果 = 缺失，不会因为有需真素材这一类就被吞掉')
+})
+test('perf smoke: a first-time no-data scenario goes into the same issue comment with first-red and last-green fields', () => {
+  const rows = [row('tests/ux/a.walk.mjs', 0), row('perf-a', 0), row('perf-b', 1)]
+  const green = publish([row('tests/ux/a.walk.mjs', 0), row('perf-a', 0), row('perf-b', 0)], '', perfEvidence([row('tests/ux/a.walk.mjs', 0), row('perf-a', 0), row('perf-b', 0)], { runnable: perfIds, needsRealMedia: [], pending: [] }))
+  const gh = fakeGh(green.body)
+  updateIssue({ result: summarizeRows(rows, () => '没采到数据', perfEvidence(rows, { runnable: perfIds, needsRealMedia: [], pending: [] }, receipt('3', 'c'.repeat(40)))), repo: 'o/r', run: gh.run })
+  assert.match(gh.comments.join('\n'), /- 性能场景 perf-b：.*首红 SHA c{40} .*上次绿 SHA b{40}；/)
+})
+test('perf smoke: an unfinished perf job (no verdict) is an infrastructure problem, a failed one is not', () => {
+  const rows = [row('perf-a', 0), row('perf-b', 0)]
+  const options = perfEvidence(rows, { runnable: perfIds, needsRealMedia: [], pending: [] })
+  assert.equal(summarizeRows(rows, () => null, options).integrity.complete, true)
+  const broken = summarizeRows(rows, () => null, { ...options, needs: { ...options.needs, 'perf-smoke': { result: 'cancelled' } } })
+  assert.equal(broken.integrity.complete, false)
+})
