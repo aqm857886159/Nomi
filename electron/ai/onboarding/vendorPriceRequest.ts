@@ -8,6 +8,7 @@ import { normalizeApimartCanonicalModelId } from '../../catalog/apimartModelIds'
 import { isJsonRecord } from '../../jsonUtils'
 import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
+import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 
 /**
@@ -87,11 +88,29 @@ export type PriceQueryOutcome = { query: VendorPriceQuery } | { reason: PriceUnk
 export type FinalPriceRequest = {
   vendorKey: string
   builtinVendor: string
-  kind: 'image' | 'video'
+  kind: 'image' | 'video' | 'audio'
   model: Model
   request: TaskRequest
   /** 渲染好、并经 `apimart-canonical-model-id` 规范化后的请求体。 */
   body: Record<string, unknown>
+}
+
+const SEED_AUDIO_QUOTE_KEYS = new Set([
+  'model', 'task_type', 'prompt', 'output_format', 'watermark', 'audio_urls', 'image_urls', 'video_urls', 'audio_config', 'include', 'dubbing_config',
+])
+
+/** 生成档用产品页六分钟上限做预扣。分离和配音没有公布时长上限，不编一个时长，答「价目里没有这组选项」。 */
+function seedAudioPriceOutcome(vendorKey: string, body: Record<string, unknown>): PriceQueryOutcome {
+  if (body.model !== SEED_AUDIO_15_MODEL || !Object.keys(body).every(key => SEED_AUDIO_QUOTE_KEYS.has(key))) return { reason: 'not-listed' }
+  const audioTier = seedAudioBillingTier(body)
+  const durationSec = seedAudioReserveSeconds(audioTier)
+  if (!audioTier || durationSec == null) return { reason: 'not-listed' }
+  return {
+    query: {
+      vendorKey, modelId: SEED_AUDIO_15_MODEL, kind: 'audio', count: 1, referenceCount: 0,
+      audioTier, durationSec, hasVideoInput: Array.isArray(body.video_urls) && body.video_urls.length > 0,
+    },
+  }
 }
 
 /**
@@ -105,7 +124,8 @@ export function renderFinalPriceRequest(payload: VendorPriceRequest, catalog: Ca
   const builtinVendor = builtinVendorKeyOfKey(vendorKey)
   if (typeof vendorKey !== 'string' || builtinVendor !== 'apimart' || !request) return null
   const kind = request.kind === 'text_to_image' || request.kind === 'image_edit' ? 'image'
-    : request.kind === 'text_to_video' || request.kind === 'image_to_video' ? 'video' : null
+    : request.kind === 'text_to_video' || request.kind === 'image_to_video' ? 'video'
+    : request.kind === 'text_to_audio' ? 'audio' : null
   if (!kind || !isJsonRecord(request.extras)) return null
   const vendor = catalog.vendors.find(row => row.key === vendorKey && row.enabled)
   const model = catalog.models.find(row => row.vendorKey === vendorKey && row.modelKey === request.extras?.modelKey && row.enabled)
@@ -121,8 +141,8 @@ export function renderFinalPriceRequest(payload: VendorPriceRequest, catalog: Ca
     const extras = applyHeadlessParamDefaults(request.extras, modelReferenceSelection(vendorKey, model, request.kind, modeId), mapping.create.defaultParams, mapping.create.body)
     const rendered = buildProfileHttpRequest({ vendor, model, operation: mapping.create, apiKey: '', request: { ...request, extras } })
     const url = new URL(rendered.url)
-    if (rendered.method !== 'POST' || url.origin !== new URL(vendor.baseUrlHint || '').origin
-        || url.pathname !== (kind === 'image' ? '/v1/images/generations' : '/v1/videos/generations')) return null
+    const expectedPath = kind === 'image' ? '/v1/images/generations' : kind === 'video' ? '/v1/videos/generations' : '/v1/audios/generations'
+    if (rendered.method !== 'POST' || url.origin !== new URL(vendor.baseUrlHint || '').origin || url.pathname !== expectedPath) return null
     const body = transform ? normalizeApimartCanonicalModelId(rendered.body) : rendered.body
     if (!isJsonRecord(body) || typeof body.model !== 'string' || !body.model.trim()) return { reason: 'not-listed' }
     return { vendorKey, builtinVendor, kind, model, request: { ...request, extras }, body }
@@ -139,6 +159,7 @@ export function renderFinalPriceRequest(payload: VendorPriceRequest, catalog: Ca
  */
 export function priceQueryFromFinalRequest(final: FinalPriceRequest): PriceQueryOutcome {
   const { vendorKey, builtinVendor, kind, model, request, body } = final
+  if (kind === 'audio') return seedAudioPriceOutcome(vendorKey, body)
   // 只有「会进查询」或「核过不改价」的键放行；没登记的键（含 unquotable / unclassified）价目里没有对应项。
   // 样片转成片（请求体带样片号）：官方 Billing「Settlement uses the corresponding token unit price」，用量出完才知道。
   if (typeof body.draft_task_id === 'string' && body.draft_task_id.trim()) return { reason: 'token' }

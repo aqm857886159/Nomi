@@ -90,6 +90,7 @@
         "seedance-1-0-pro-fast": {"billing":"per-unit","category":"video","usdPerUnit":{"480p":0.0088,"720p":0.02,"1080p":0.0416},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "seedance-1-0-pro-quality": {"billing":"per-unit","category":"video","usdPerUnit":{"480p":0.0204,"720p":0.044,"1080p":0.104},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "seedance-2-5-flash": {"billing":"tiered","category":"video"},
+        "seed-audio-1.5": {"billing":"per-minute","category":"audio","usdPerMinute":{"dubbing":0.6,"reference":0.15,"reference-video":0.9,"separate":0.05,"text":0.15}},
         "seedance-2.0": {"billing":"per-unit","category":"video","usdPerUnit":{"480p":0.066,"720p":0.142,"1080p":0.3544,"4k":0.722},"hasInputTier":true,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "seedance-2.0-face": {"billing":"per-unit","category":"video","usdPerUnit":{"480p":0.0992,"720p":0.2136,"1080p":0.5},"hasInputTier":true,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "seedance-2.0-fast": {"billing":"per-unit","category":"video","usdPerUnit":{"480p":0.03984,"720p":0.0856},"hasInputTier":true,"imageRefKeepsTier":false,"tokenSettledTiers":[]},

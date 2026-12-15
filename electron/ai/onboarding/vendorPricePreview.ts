@@ -59,17 +59,29 @@ function layerSplitPrice(query: VendorPriceQuery, row: SnapshotUnitRow, source: 
  * 口径：
  * - `estimate`：公开价 × 数量 × 时长；
  * - `output-estimate`：只有显式尺寸 + 质量时的官方 token 估算；
- * - `upper-bound`：图层分离按层数上限预扣；
+ * - `upper-bound`：图层分离按层数上限预扣；Seed Audio 生成档按产品页六分钟上限预扣；
  * - `lower-bound`：带**图片**参考时只算出片部分——出片按秒 / 按张恒计费、图片参考只加不减，所以出片价是下限。条件（缺一给 `input-media`）：
  *   视频：价目没有「带输入视频」档，或官方计费页明写参考图不改档（`imageRefKeepsTier`）；图片：价目写了每张输入图另收的价（`inputImageUsd`）。
  *   带输入**视频**一律 `input-media`（计费秒数含输入视频、换档，下限不再可靠）。
  */
+function audioCapPrice(query: VendorPriceQuery, row: VendorPriceSnapshot["models"][string], source: string, asOf: string): VendorPricePreview {
+  const none = (reason: PriceUnknownReason): VendorPricePreview => ({ kind: "unknown", reason, asOf });
+  if (row.billing !== "per-minute") return none("not-listed");
+  if (!Number.isSafeInteger(query.count) || query.count !== 1) return none("auto-param");
+  const rate = query.audioTier ? row.usdPerMinute[query.audioTier] : undefined;
+  if (rate === undefined) return none("not-listed");
+  // durationSec 只由 seedAudioReserveSeconds 填入：产品页写明的生成上限，不是成片时长。没有上限的档不编一个时长。
+  if (typeof query.durationSec !== "number" || !Number.isFinite(query.durationSec) || query.durationSec <= 0) return none("not-listed");
+  return quote("upper-bound", (query.durationSec / 60) * rate, source, asOf) ?? none("not-listed");
+}
+
 export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSnapshot): VendorPricePreview {
   const asOf = vendor.asOf;
   const none = (reason: PriceUnknownReason): VendorPricePreview => ({ kind: "unknown", reason, asOf });
   const row = typeof query?.modelId === "string" ? vendor.models[query.modelId] : undefined;
+  const source = typeof query?.modelId === "string" ? vendor.source.model.replace("<id>", encodeURIComponent(query.modelId)) : vendor.source.model;
+  if (query.kind === "audio") return row ? audioCapPrice(query, row, source, asOf) : none("not-listed");
   if (!row || (query.kind !== "image" && query.kind !== "video") || row.category !== query.kind) return none("not-listed");
-  const source = vendor.source.model.replace("<id>", encodeURIComponent(query.modelId));
   if (row.billing === "tiered") return none("tiered");
   if (row.billing === "token") return none("token");
   const hasImageRefs = query.referenceCount > 0;

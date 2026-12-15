@@ -2,7 +2,7 @@ import { isJsonRecord } from "../jsonUtils";
 
 /**
  * 价目快照（入仓、带日期、按供应商 vendorKey 分键）的形状——我们自己的归一形状，不存供应商的原始响应。
- * 往里加一家（秘塔、Seed Audio……）= 加一个 vendorKey 键 + 它的行；报价函数 `electron/ai/onboarding/vendorPricePreview.ts`
+ * 往里加一家（秘塔……）= 加一个 vendorKey 键 + 它的行；同一家的新模型（Seed Audio）加一行。报价函数 `electron/ai/onboarding/vendorPricePreview.ts`
  * 只认这个形状。数据由 `scripts/refresh-price-snapshot.mjs` 每次发版前免费刷新（不用密钥），`scripts/check-price-snapshot-age.mjs` 守日期。
  */
 export type SnapshotCategory = "image" | "video";
@@ -31,7 +31,13 @@ export type SnapshotSizeQualityRow = {
 };
 export type SnapshotTokenRow = { billing: "token"; category: SnapshotCategory };
 export type SnapshotTieredRow = { billing: "tiered"; category: SnapshotCategory };
-export type SnapshotModelRow = SnapshotUnitRow | SnapshotSizeQualityRow | SnapshotTokenRow | SnapshotTieredRow;
+/** 按分钟的公开档（Seed Audio）：生成档的一次预扣由产品页时长上限乘这一档，不在这行里另编时长。 */
+export type SnapshotAudioMinuteRow = {
+  billing: "per-minute";
+  category: "audio";
+  usdPerMinute: Readonly<Record<string, number>>;
+};
+export type SnapshotModelRow = SnapshotUnitRow | SnapshotSizeQualityRow | SnapshotTokenRow | SnapshotTieredRow | SnapshotAudioMinuteRow;
 
 export type VendorPriceSnapshot = {
   /** 快照日期 `YYYY-MM-DD`：这家的价目哪天取的。 */
@@ -46,7 +52,9 @@ const finitePositive = (value: unknown): value is number => typeof value === "nu
 const rateTable = (value: unknown): value is Record<string, number> => isJsonRecord(value) && Object.keys(value).length > 0 && Object.values(value).every(finitePositive);
 
 function validRow(row: unknown): row is SnapshotModelRow {
-  if (!isJsonRecord(row) || (row.category !== "image" && row.category !== "video")) return false;
+  if (!isJsonRecord(row)) return false;
+  if (row.billing === "per-minute") return row.category === "audio" && rateTable(row.usdPerMinute);
+  if (row.category !== "image" && row.category !== "video") return false;
   switch (row.billing) {
     case "token": case "tiered": return true;
     case "size-quality":

@@ -3,7 +3,8 @@ import type { TaskRequest } from '../../taskTypes'
 export type VendorPriceRequest = { vendorKey: string; request: TaskRequest };
 /** Preview of a public rate, never a consumable approval or a record of actual billing. */
 export type VendorPriceQuery = {
-  vendorKey: string; modelId: string; kind: "image" | "video"; resolution?: string; size?: string; quality?: string;
+  vendorKey: string; modelId: string; kind: "image" | "video" | "audio"; resolution?: string; size?: string; quality?: string;
+  audioTier?: "text" | "reference" | "reference-video" | "separate" | "dubbing";
   durationSec?: number; count: number; referenceCount: number; hasAudio?: boolean; hasVideoInput?: boolean;
   /**
    * 图层分离（一张输入图 → 底图 + 透明图层）：`maxImages` 是请求里的层数上限（含底图），`size` 是清晰度档。
@@ -27,7 +28,7 @@ export type PriceUnknownReason = typeof PRICE_UNKNOWN_REASONS[number];
  * 有价的四种口径：
  * - `estimate`：按公开价的这次约数；
  * - `output-estimate`：只算了输出、实际按 token 结算 → 键上印「≈」；
- * - `upper-bound`：按请求里的上限预扣、出完按实际产出结算（今天只有图层分离）→ 键上印「≤」；
+ * - `upper-bound`：按请求里的上限预扣、出完按实际产出结算（图层分离按层数上限；Seed Audio 生成档按六分钟上限）→ 键上印「≤」；
  * - `lower-bound`：只算了出片部分、输入媒体另计（只加不减）→ 键上印「≥」。
  */
 export const PRICE_QUOTE_KINDS = ["estimate", "output-estimate", "upper-bound", "lower-bound"] as const;

@@ -57,6 +57,14 @@ export function normalizeApimartModel(modelId: string, detail: unknown, imageLis
   const d = detail.data;
   if (d.model_name !== modelId || !isJsonRecord(d.membership)) return null;
   const category = d.membership.category;
+  if (category === "audio" && d.billing_type === "per_minute" && isJsonRecord(d.billing_tier_paid_prices)) {
+    const usdPerMinute: Record<string, number> = {};
+    for (const [tier, value] of Object.entries(d.billing_tier_paid_prices)) {
+      if (!positive(value)) return null;
+      usdPerMinute[tier] = value;
+    }
+    return Object.keys(usdPerMinute).length ? { billing: "per-minute", category: "audio", usdPerMinute } : null;
+  }
   if (category !== "image" && category !== "video") return null;
   const verified = VERIFIED_PER_SECOND[modelId];
   if (d.billing_tiers && !verified) return { billing: "tiered", category };

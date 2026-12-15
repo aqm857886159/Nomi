@@ -72,8 +72,8 @@
     "date": "2026-12-14"
   },
   "/en/models": {
-    "hash": "e7635343f83c29e2",
-    "date": "2026-12-14"
+    "hash": "882931832f95e830",
+    "date": "2026-12-15"
   },
   "/en/models/agnes-image-2-1": {
     "hash": "e944f9ff0d9211ee",
@@ -222,6 +222,10 @@
   "/en/models/runway-gen-4-turbo": {
     "hash": "a1c84bce40e14f3d",
     "date": "2026-12-14"
+  },
+  "/en/models/seed-audio-1-5": {
+    "hash": "4a96c364f2543c7e",
+    "date": "2026-12-15"
   },
   "/en/models/seedance-2-0": {
     "hash": "9cac7a936f6210d9",
@@ -484,8 +488,8 @@
     "date": "2026-12-14"
   },
   "/models": {
-    "hash": "08acd329e7c71d99",
-    "date": "2026-12-14"
+    "hash": "4c6b22c2793e3c88",
+    "date": "2026-12-15"
   },
   "/models/agnes-image-2-1": {
     "hash": "0961035c55f0d33a",
@@ -634,6 +638,10 @@
   "/models/runway-gen-4-turbo": {
     "hash": "cba5468ddfdfbb21",
     "date": "2026-12-14"
+  },
+  "/models/seed-audio-1-5": {
+    "hash": "e2653f03055ec81e",
+    "date": "2026-12-15"
   },
   "/models/seedance-2-0": {
     "hash": "f2e79b29615e96ab",

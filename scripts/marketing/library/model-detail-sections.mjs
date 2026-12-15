@@ -243,7 +243,12 @@ export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, re
       label: isZh ? '最高清晰度' : 'max resolution',
     })
   }
-  if (multiRefSum > 0 && stats.length < 3) {
+  if (model.kind === 'audio' && Number.isInteger(refs.audio_ref) && refs.audio_ref > 0 && stats.length < 3) {
+    stats.push({
+      value: isZh ? `${refs.audio_ref} 段` : `${refs.audio_ref}`,
+      label: isZh ? '最多参考音频' : 'reference audio',
+    })
+  } else if (multiRefSum > 0 && stats.length < 3) {
     stats.push({
       value: isZh ? `${multiRefSum} 张` : `${multiRefSum}`,
       label: isZh ? '最多参考图' : 'reference images',

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import recorded from "../../tests/fixtures/apimart/media-pricing-api.json";
+import seedAudio from "../../tests/fixtures/apimart/seed-audio-1-5-pricing.json";
 import { normalizeApimartModel } from "./priceSnapshotNormalize";
 
 // 录下来的真实价目响应（4 个模型）→ 我们自己的归一行。原始响应不入仓。
@@ -26,6 +27,12 @@ describe("normalizeApimartModel", () => {
   it("a per-image model needs the list to say usd_per_image, else no row (the price owner then says not-listed)", () => {
     expect(row("gpt-image-2")).toMatchObject({ billing: "per-unit", category: "image" });
     expect(normalizeApimartModel("gpt-image-2", recorded.models["gpt-image-2"], null)).toBeNull();
+  });
+  it("Seed Audio 1.5 keeps the published per-minute tiers instead of collapsing to tiered", () => {
+    expect(normalizeApimartModel("seed-audio-1.5", seedAudio, null)).toEqual({
+      billing: "per-minute", category: "audio",
+      usdPerMinute: { text: 0.15, reference: 0.15, "reference-video": 0.9, separate: 0.05, dubbing: 0.6 },
+    });
   });
   it("garbage in → no row, no throw", () => {
     expect(normalizeApimartModel("x", null, null)).toBeNull();

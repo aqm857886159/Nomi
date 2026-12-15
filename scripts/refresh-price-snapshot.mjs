@@ -2,7 +2,8 @@
 // 刷新入仓价目快照（electron/catalog/priceSnapshot.json）。每次发版前跑一次（scripts/check-price-snapshot-age.mjs 在发版时守 30 天）。
 // 只做免费、不带密钥的 GET：读法复用 electron/catalog/apimartVendor.ts 的 publicPricing.listPath / modelPath，不另写抓取逻辑；
 // 响应经 electron/catalog/priceSnapshotNormalize.ts 归一成我们自己的行再入仓，不存供应商原始响应。
-// 加一家（秘塔、Seed Audio……）= 在 ADAPTERS 里加一项（vendorKey → 价目地址 + 归一函数），不加第二套脚本。
+// 加一家（秘塔……）= 在 ADAPTERS 里加一项（vendorKey → 价目地址 + 归一函数），不加第二套脚本。
+// 同一家的新模型（Seed Audio 1.5）加进那一家的模型名单，由归一函数出一行。
 // 用法：node --import=tsx scripts/refresh-price-snapshot.mjs [--date YYYY-MM-DD]
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -32,7 +33,8 @@ async function apimart() {
   const list = await getJson(new URL(listPath, origin).href)
   const rows = (kind) => (Array.isArray(list?.data?.models?.[kind]) ? list.data.models[kind] : [])
   const imageList = { success: true, data: { models: { image: rows('image') } } }
-  const ids = [...rows('image'), ...rows('video')].map((row) => row.id).sort()
+  // 总表的 image / video 不含音频。Seed Audio 1.5 的公开档在单模型接口上，归一成 per-minute 行。
+  const ids = [...new Set([...rows('image'), ...rows('video')].map((row) => row.id).concat('seed-audio-1.5'))].sort()
   const models = {}
   for (const id of ids) {
     const detail = await getJson(`${new URL(modelPath, origin).href}?model=${encodeURIComponent(id)}`)

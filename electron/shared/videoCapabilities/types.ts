@@ -70,6 +70,8 @@ export type ArchetypeReferenceSlot = {
   asArray?: boolean;
   characterIndexed?: boolean;
   requiresAnyOf?: ArchetypeReferenceSlotKind[];
+  /** Filled together with any of these slots, the request is refused before it is sent. */
+  excludes?: ArchetypeReferenceSlotKind[];
   roleName?: string;
 };
 

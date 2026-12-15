@@ -2,7 +2,8 @@
  * Pure capability projections shared by UI and request validation.
  *
  * 「这个方式收不收这些输入」只在这里判（概念 generation.mode-params 的 write_api）：参数 ↔ 参数、参数 ↔ 参考槽
- * （`when: { slotEmpty }`）、槽下限、`requiresAnyOf`、参考合计。面板收窄选项和主进程发送前拒收读的是同一组规则。
+ * （`when: { slotEmpty }`）、槽下限、`requiresAnyOf`、`excludes`、参考合计。面板收窄选项和主进程发送前读的是同一组规则。
+ * `excludes` 在校验里仍报 excluded；发送口按方式列表留下更靠前的一侧，把另一侧的键拿掉再发（接口写的是省略，不是整单作废）。
  */
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelParameterControl } from './types';
 
@@ -66,6 +67,27 @@ export function referenceValueCount(value: unknown): number {
   return value !== null && typeof value === 'object' ? 1 : 0;
 }
 
+/**
+ * 互斥槽同时有料时，留下方式列表里更靠前、且自己也有料的那一侧，返回要拿掉的槽。
+ * 接口写的是「用了这边就省略另一边」，不是整单不发。
+ */
+export function slotsOmittedByExcludes(
+  mode: ArchetypeMode,
+  filled: (kind: ArchetypeReferenceSlotKind) => boolean,
+): ArchetypeReferenceSlotKind[] {
+  const omit: ArchetypeReferenceSlotKind[] = [];
+  const omitted = new Set<ArchetypeReferenceSlotKind>();
+  for (const slot of mode.slots) {
+    if (omitted.has(slot.kind) || !slot.excludes?.length || !filled(slot.kind)) continue;
+    for (const other of slot.excludes) {
+      if (!filled(other) || omitted.has(other)) continue;
+      omitted.add(other);
+      omit.push(other);
+    }
+  }
+  return omit;
+}
+
 /** 只按槽的 inputKey 数（没给 counts 时的读法；调用方有降级后的逐槽计数就传 counts）。 */
 function countsFromInputKeys(mode: ArchetypeMode, values: Values): ReferenceCounts {
   const counts: ReferenceCounts = {};
@@ -83,6 +105,7 @@ export type ModeConstraintViolation =
   /** 素材给了，但这条路没有这个方式要的那一族素材的位置（渠道走不了这个方式）。 */
   | { kind: 'slotUnrouted'; slot: ArchetypeReferenceSlotKind }
   | { kind: 'companionMissing'; slot: ArchetypeReferenceSlotKind; companions: ArchetypeReferenceSlotKind[] }
+  | { kind: 'excluded'; slot: ArchetypeReferenceSlotKind; others: ArchetypeReferenceSlotKind[] }
   | { kind: 'optionNeedsSlot'; key: string; value: string | number | boolean; slot: ArchetypeReferenceSlotKind };
 
 /**
@@ -108,6 +131,10 @@ export function validateModeConstraints(
     for (const slot of mode.slots) {
       if (slot.requiresAnyOf?.length && filled(slot.kind) && !slot.requiresAnyOf.some(filled)) {
         return { kind: 'companionMissing', slot: slot.kind, companions: [...slot.requiresAnyOf] };
+      }
+      const excluded = slot.excludes?.filter(filled) ?? [];
+      if (slot.excludes?.length && filled(slot.kind) && excluded.length) {
+        return { kind: 'excluded', slot: slot.kind, others: excluded };
       }
     }
     for (const control of mode.params) {

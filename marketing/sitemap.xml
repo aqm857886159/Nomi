@@ -164,7 +164,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/models</loc>
-    <lastmod>2026-12-14</lastmod>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models" />
@@ -503,6 +503,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/runway-gen-4-turbo" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/runway-gen-4-turbo" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/runway-gen-4-turbo" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/models/seed-audio-1-5</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/seed-audio-1-5" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/seed-audio-1-5" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/seed-audio-1-5" />
   </url>
   <url>
     <loc>https://nomiaqm.com/en/models/seedance-2-0</loc>
@@ -1091,7 +1100,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/models</loc>
-    <lastmod>2026-12-14</lastmod>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models" />
@@ -1430,6 +1439,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/runway-gen-4-turbo" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/runway-gen-4-turbo" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/runway-gen-4-turbo" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/models/seed-audio-1-5</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/seed-audio-1-5" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/seed-audio-1-5" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/seed-audio-1-5" />
   </url>
   <url>
     <loc>https://nomiaqm.com/models/seedance-2-0</loc>
