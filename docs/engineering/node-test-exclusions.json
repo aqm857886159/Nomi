@@ -1,0 +1,5 @@
+{
+  "$comment": "仅登记暂时无法在 full 车道运行的测试。每项填写 file、reason（至少 10 个字符）、addedAt 和 reviewBy（UTC YYYY-MM-DD）。",
+  "maxReviewDays": 120,
+  "exclusions": []
+}
