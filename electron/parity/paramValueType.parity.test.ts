@@ -9,7 +9,7 @@
  * 期望值不拿门自己的输出比：秒数 = 创作者点的那一档；报文写法 = 从档案源文件读出来、过声明门之前的那份声明
  * （`specializeArchetypeForVendor(getArchetypeById(...))`，测试可以直接读档案表）。每一格都走真函数、不花钱：
  *   显示 = 真 `resolveRenderedControls` + `parameterChipValue` / `composerHeadlineParts`（底栏、⚙ 面板、分镜行读的同一条链）；
- *   约价 = 真 `estimateNodePrice`（发送键约价、批量确认条、付费卡逐镜价读的同一份节点参数）；
+ *   约价 = 真 `priceRequest` → 价目主人 `quoteFinalRequest`（发送键约价、批量确认条、付费卡逐镜价同一条）；
  *   发出 = 画布那条 `buildCatalogTaskRequest` → `runTask`；外部助手那条走真宿主的编译口（`videoCompileOptions` 给的参数表）。
  * 出站全部被 installFetchCapture 接走（第一格先证明这一点），不连任何供应商。
  */
