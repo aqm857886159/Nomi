@@ -12,6 +12,7 @@ import {
   publicEstimateCny,
   publicEstimateUsd,
   formatPriceAsOf,
+  quoteHasUsd,
   sendCostDescription,
   sendCostUnknownDescription,
   sendCostUnknownPill,
@@ -19,7 +20,7 @@ import {
   sendCostUnitOptions,
 } from './sendCostFormat'
 
-const amount: VendorPriceQuote = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', credits: 2, usd: 0.2, source: 'https://api.apimart.ai/api/pricing/model' }
+const amount: VendorPriceQuote = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', credits: 2, usd: 0.2, source: 'https://api.apimart.ai/api/pricing/model' }
 
 /** 带价目日期的悬停句 = 词典原句 + 日期那一句。 */
 const dated = (locale: 'zh-CN' | 'en', text: string) => `${text} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-14', locale))}`
@@ -112,6 +113,45 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     expect(sendCostPillText({ ...amount, credits: 19.5 }, 'zh-CN')).toBe('19.5')
     expect(sendCostPillText({ ...amount, credits: 0.34776, kind: 'output-estimate' }, 'en')).toBe('≈0.35')
   })
+
+  it.each(['zh-CN', 'en'] as const)('%s：纯点数供应商（无 usd）胶囊带单位、切换菜单为空、悬停含日期与时长翻倍提示', async (locale) => {
+    const t = i18next.createInstance()
+    await t.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
+    const tf = t.t.bind(t) as Parameters<typeof sendCostDescription>[1]
+    const q15: VendorPriceQuote = {
+      kind: 'estimate',
+      origin: 'snapshot',
+      asOf: '2026-12-15',
+      unit: 'credits',
+      credits: 153,
+      source: 'https://api.acme-cloud.example/pricing/acme-video-pro',
+    }
+    const q16: VendorPriceQuote = {
+      ...q15,
+      credits: 326.4,
+      durationMultiplier: { afterSeconds: 15, multiplier: 2 },
+    }
+    expect(quoteHasUsd(amount)).toBe(true)
+    expect(quoteHasUsd(q15)).toBe(false)
+    expect(sendCostUnitOptions(q15, tf, locale)).toEqual([])
+    expect(sendCostPillText(q15, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '153 点' : '153 credits')
+    expect(sendCostPillText(q15, locale, 'cny', tf)).toBe(locale === 'zh-CN' ? '153 点' : '153 credits')
+    expect(sendCostPillText(q16, locale, 'usd', tf)).toBe(locale === 'zh-CN' ? '326.4 点' : '326.4 credits')
+    expect(sendCostPillText({ ...q15, kind: 'lower-bound' }, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≥153 点' : '≥153 credits')
+    expect(sendCostPillText({ ...q15, kind: 'upper-bound' }, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≤153 点' : '≤153 credits')
+    expect(sendCostPillText({ ...q15, kind: 'output-estimate' }, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≈153 点' : '≈153 credits')
+
+    const desc15 = sendCostDescription(q15, tf, locale, 'credits')
+    expect(desc15).toBe(`${DICT[locale].creditsEstimate.replace('{{value}}', '153')} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-15', locale))}`)
+
+    const desc16 = sendCostDescription(q16, tf, locale, 'credits')
+    expect(desc16).toBe(
+      `${DICT[locale].creditsEstimate.replace('{{value}}', '326.4')} ${DICT[locale].durationDouble.replace('{{after}}', '15')} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-15', locale))}`,
+    )
+
+    const desc3x = sendCostDescription({ ...q16, durationMultiplier: { afterSeconds: 15, multiplier: 3 } }, tf, locale, 'credits')
+    expect(desc3x).toContain(DICT[locale].durationMultiplier.replace('{{after}}', '15').replace('{{multiplier}}', '3'))
+  })
 })
 
 /**
@@ -152,7 +192,6 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       'electron/preload/modelOnboardingBridge.ts',
     ])
     expect(users(/\bpublicPricing\b/)).toEqual([
-      'electron/ai/onboarding/vendorPricePreview.ts',
       'electron/catalog/apimartVendor.ts',
       'electron/catalog/builtinVendorSeeds.ts',
     ])

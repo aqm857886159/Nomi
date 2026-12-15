@@ -5,14 +5,18 @@ import { sendCostState } from './useSendCost'
 vi.mock('./useNodePricePreview', () => ({ useNodePricePreview: () => ({ quote: null, pending: false }) }))
 
 /** 发送键那一格的三态（无话 / 估不出带原因 / 有价）（板 ModelSurfaces cost.send-pill / cost.hover；设计卡 ★4）。 */
-const quote: VendorPriceQuote = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', usd: 1.95, credits: 19.5, source: 'test' }
+const quote: VendorPriceQuote = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', usd: 1.95, credits: 19.5, source: 'test' }
+const creditsOnlyQuote: VendorPriceQuote = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-15', unit: 'credits', credits: 153, source: 'test' }
+const usdOnlyQuote: VendorPriceQuote = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-15', unit: 'usd', usd: 0.5, source: 'test' }
 const unknown: VendorPriceUnknown = { kind: 'unknown', reason: 'input-media', asOf: '2026-12-14' }
 const at = (q: VendorPricePreview | null, { vendorKey = 'apimart', pending = false, idle = true } = {}) =>
   sendCostState({ vendorKey, quote: q, pending }, { idle })
 
 describe('sendCostState', () => {
-  it('有价：硬币 + 积分数（单价 × 份数由主进程算好，这里原样用）', () => {
+  it('有价：硬币 + 积分数（单价 × 份数由主进程算好，这里原样用），支持纯点数与纯美元', () => {
     expect(at(quote)).toEqual({ kind: 'quote', quote })
+    expect(at(creditsOnlyQuote, { vendorKey: 'acme-cloud' })).toEqual({ kind: 'quote', quote: creditsOnlyQuote })
+    expect(at(usdOnlyQuote)).toEqual({ kind: 'quote', quote: usdOnlyQuote })
   })
   it('改参数、新价没回来但旧数还在暂留期：仍印旧数，不闪箭头', () => {
     expect(at(quote, { pending: true })).toEqual({ kind: 'quote', quote })

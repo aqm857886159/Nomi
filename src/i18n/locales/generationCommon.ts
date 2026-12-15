@@ -1124,6 +1124,13 @@ export const zhGenerationCommon = {
       lowerBoundUsd: '至少约 {{usd}}（{{value}} 积分）。价目只公开了输出部分，参考素材另计，出完按 APIMart 实际扣费记。',
       // 用户在模型目录里自己填的价（用户填的优先）：没有价目日期。
       catalogEstimate: '这次约 {{value}} 积分。按你在模型目录里填的价算，出完按实际扣费记。',
+      creditsPill: '{{value}} 点',
+      creditsEstimate: '这次约 {{value}} 点。按公开价目估，出完按实际扣费记。',
+      creditsOutputEstimate: '仅输出约 {{value}} 点 · 实际按 token 结算，出完按实际扣费记。',
+      creditsUpperBound: '最多约 {{value}} 点。按公开价目和上限估，出完按实际扣费记。',
+      creditsLowerBound: '至少约 {{value}} 点。价目只公开了输出部分，参考素材另计，出完按实际扣费记。',
+      durationDouble: '超过 {{after}} 秒整条按双倍计。',
+      durationMultiplier: '超过 {{after}} 秒整条按 {{multiplier}} 倍计。',
       asOf: '价目日期 {{date}}。',
       // 估不出：键上写「价未知」，悬停按原因说（五选一，和契约 PriceUnknownReason 一一对应）。
       unknownPill: '价未知',
@@ -3126,6 +3133,13 @@ export const enGenerationCommon = {
       lowerBoundCny: 'At least about {{cny}} ({{value}} credits). The price list covers the output only; reference media are billed on top. Converted at PBOC midpoint ({{date}}, {{pair}}); recorded at the actual APIMart charge once done.',
       lowerBoundUsd: 'At least about {{usd}} ({{value}} credits). The price list covers the output only; reference media are billed on top. Recorded at the actual APIMart charge once done.',
       catalogEstimate: 'About {{value}} credits this time, from the price you set in the model catalog. Recorded at the actual charge once done.',
+      creditsPill: '{{value}} credits',
+      creditsEstimate: 'About {{value}} credits this time. Estimated at the public rate. Recorded at the actual charge once done.',
+      creditsOutputEstimate: 'Output estimate {{value}} credits · billed by actual tokens. Recorded at the actual charge once done.',
+      creditsUpperBound: 'At most about {{value}} credits. Estimated at the public rate for the upper limit. Recorded at the actual charge once done.',
+      creditsLowerBound: 'At least about {{value}} credits. The price list covers the output only; reference media are billed on top. Recorded at the actual charge once done.',
+      durationDouble: 'Clips over {{after}} s are billed at 2× for the entire clip.',
+      durationMultiplier: 'Clips over {{after}} s are billed at {{multiplier}}× for the entire clip.',
       asOf: 'Price list dated {{date}}.',
       unknownPill: 'No estimate',
       unknown: {

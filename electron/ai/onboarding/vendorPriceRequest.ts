@@ -4,20 +4,31 @@ import { selectTaskMapping } from '../../catalog/types'
 import { modelReferenceSelection } from '../../catalog/modelCatalogListing'
 import { applyHeadlessParamDefaults, variantFromRequestExtras } from '../../catalog/taskParams'
 import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
-import { normalizeApimartCanonicalModelId } from '../../catalog/apimartModelIds'
+import { parsePriceSnapshot, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
+import priceSnapshotJson from '../../catalog/priceSnapshot.json'
+import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
 import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 
+const defaultSnapshotFile = parsePriceSnapshot(priceSnapshotJson)
+
+function resolveSnapshot(vendorKey: string, snapshot?: VendorPriceSnapshot | null): VendorPriceSnapshot | null {
+  if (snapshot !== undefined) return snapshot
+  return defaultSnapshotFile.vendors[builtinVendorKeyOfKey(vendorKey)] ?? null
+}
+
 /**
- * 请求体里会进约价查询的键：它们的值改变价格，由下面 priceQueryFromRequest 逐个读出来。
- * `image_urls` 读成输入图张数（除图层分离外，带输入图一律不报价——输入图另收费，单靠输出价算不出）；
- * `layer_decomposition` / `layer_decomposition_options` 读成图层分离的开关与层数上限（docs.apimart.ai seedream-5-5 Billing，2026-11-26）。
+ * 请求体里会进约价查询的键：它们的值改变价格，由下面 priceQueryFromFinalRequest 逐个读出来。
+ * `image_urls` / `images` / `content` 读成输入图张数与输入媒体标记；
+ * `layer_decomposition` / `layer_decomposition_options` 读成图层分离的开关与层数上限。
  */
-export const PRICE_QUERY_KEYS: ReadonlySet<string> = new Set(['model', 'n', 'count', 'quality', 'resolution', 'duration', 'size', 'audio', 'generate_audio',
-  'image_urls', 'layer_decomposition', 'layer_decomposition_options'])
-/** 任何 APIMart 模型上都不改价、约价时直接忽略的键（内容本身、随机种子、水印、比例）。 */
+export const PRICE_QUERY_KEYS: ReadonlySet<string> = new Set([
+  'model', 'n', 'count', 'quality', 'resolution', 'duration', 'size', 'audio', 'generate_audio',
+  'image_urls', 'images', 'content', 'layer_decomposition', 'layer_decomposition_options',
+])
+/** 任何模型上都不改价、约价时直接忽略的键（内容本身、随机种子、水印、比例）。 */
 export const PRICE_IGNORED_KEYS: ReadonlySet<string> = new Set(['prompt', 'negative_prompt', 'aspect_ratio', 'seed', 'watermark'])
 /**
  * 只在核过该模型官方计费段之后才忽略的键：计费公式没列它、或明说不计费。
@@ -25,36 +36,34 @@ export const PRICE_IGNORED_KEYS: ReadonlySet<string> = new Set(['prompt', 'negat
  * 别的模型带同名键（文档没核或说不清）仍整体不报价，所以不放进全局名单。
  */
 export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlySet<string>>> = {
-  // docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md 的 Billing（2026-11-26）：「seconds × resolution tier」；
-  // nsfw_check 原文「The moderation call itself is not billed」；output_format / return_last_frame 不在计费因素里。
+  // 计费说明：seconds × resolution tier；nsfw_check 审核接口不计费；output_format / return_last_frame 不在计费因素里。
   'seedance-2.5': new Set(['output_format', 'return_last_frame', 'nsfw_check']),
-  // docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md（2026-12-10）：complexity 原文「No separate fee」；
-  // output_format (png/jpeg/webp 静态图) 与 moderation (low/auto) 不在 size_quality_token_formula 计费因子里（gif/svg 另算且当前未接）。
+  // 计费说明：complexity 无单独费用；output_format (png/jpeg/webp 静态图) 与 moderation (low/auto) 不在 size_quality_token_formula 计费因子里。
   'gpt-image-2.6-flare': new Set(['complexity', 'output_format', 'moderation']),
   'gpt-image-2.6-sunburst': new Set(['complexity', 'output_format', 'moderation']),
 }
-/** 已知键里「可能改价或文档没说清、约价还不会处理」的：带它就不报价（保守，宁可不报也不报错价）。每个键写理由和出处。 */
+/** 已知键里「可能改价或文档没说清、约价还不会处理」的：带它就不报价（保守，宁可不报也不报错价）。每个键写理由。 */
 export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
-  output_format: '除 Seedance 2.5 / GPT Image 2.6 外没核过各模型计费页；Seedream 5.0 Pro 页按实际像素计费、没提格式（docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation.md）',
-  nsfw_check: '计费文档说不清开启后审核费：只有 false 不调用审核接口（priceQueryFromRequest 里单独放行）；Seedance 2.5 页明说不计费已按模型登记',
-  return_last_frame: '除 Seedance 2.5 外没核过计费页',
-  mode: 'kling-v3 的 std / pro 档位，约价查询不会读它，计费页没核过',
-  grounding: 'flux-3-image 的联网检索开关，计费页没核过',
-  steps: 'flux-3-image-klein 的采样步数，计费页没核过',
-  source_task_id: 'MiniMax-H3-Regeneration 的重生成来源任务，按来源任务计费，约价不会处理',
-  background: '图片只有 auto 才不改价（priceQueryFromRequest 里单独放行），其余值会改价',
-  draft: '样片 / 出高清按父行约价（sampleBillingRequest 先换成父行的 480p / 1080p），直接带这个键的请求体不报价',
-  draft_task_id: '样片转成片：官方 Billing 写明按 token 单价结算（priceQueryFromFinalRequest 单独认这个键，给 token 原因），不进约价查询',
-  thinking_level: '推理思考档位影响 reasoning tokens 用量，按实际 token 结算（gemini-nano-banana-3 Billing）',
-  media_resolution: '参考图细节档位决定每张输入图 token 数（70/280/1120/2240，gemini-nano-banana-3 Billing）',
-  google_search: '谷歌联网检索按次单独计费（gemini-nano-banana-3 Billing）',
-  google_image_search: '谷歌搜图按次单独计费（gemini-nano-banana-3 Billing）',
-  image_search: 'Ext 搜图开关同时启用搜图与联网检索，按次单独计费（gemini-nano-banana-3 Billing）',
-  enhance_prompt: '提示词增强路由至 SandBase 通道，当前公开价目未列出单独定价（magi-2/generation）',
-  moderation: '内容审核严格度（除 GPT Image 2.6 外其余模型未核过计费页）',
-  complexity: '规划复杂度（除 GPT Image 2.6 已核无单独费用外其余模型未核过计费页）',
-  mask_url: '局部重绘蒙版输入计入图像输入 token 且按像素面积结算（gemini-nano-banana-3 / gpt-image-2.6）',
-  markup_url: '涂抹标注叠加层可能额外产生文本 token 消耗（gpt-image-2.6/generation）',
+  output_format: '除已核计费页的模型外未核过各模型输出格式是否改价',
+  nsfw_check: '计费文档说不清开启后审核费：只有 false 不调用审核接口（priceQueryFromFinalRequest 里单独放行）；已核模型已按模型登记',
+  return_last_frame: '除已核模型外未核过计费页',
+  mode: 'std / pro 档位，约价查询不会读它，计费页未核过',
+  grounding: '联网检索开关，计费页未核过',
+  steps: '采样步数，计费页未核过',
+  source_task_id: '重生成来源任务，按来源任务计费，约价不会处理',
+  background: '图片只有 auto 才不改价（priceQueryFromFinalRequest 里单独放行），其余值会改价',
+  draft: '样片 / 出高清按父行约价（sampleBillingRequest 先换成父行清晰度），直接带这个键的请求体不报价',
+  draft_task_id: '样片转成片：按 token 单价结算（priceQueryFromFinalRequest 单独认这个键，给 token 原因），不进约价查询',
+  thinking_level: '推理思考档位影响 reasoning tokens 用量，按实际 token 结算',
+  media_resolution: '参考图细节档位决定每张输入图 token 数',
+  google_search: '联网检索按次单独计费',
+  google_image_search: '搜图按次单独计费',
+  image_search: 'Ext 搜图开关同时启用搜图与联网检索，按次单独计费',
+  enhance_prompt: '提示词增强路由至其他通道，当前公开价目未列出单独定价',
+  moderation: '内容审核严格度（除已核无单独费用模型外其余模型未核过计费页）',
+  complexity: '规划复杂度（除已核无单独费用模型外其余模型未核过计费页）',
+  mask_url: '局部重绘蒙版输入计入图像输入 token 且按像素面积结算',
+  markup_url: '涂抹标注叠加层可能额外产生文本 token 消耗',
 }
 
 /** 请求体里带视频 / 音频参考的键（带了就是「带参考媒体」：价目只公开输出部分，不进查询的数）。 */
@@ -64,11 +73,20 @@ const PRICE_MEDIA_INPUT_KEYS: ReadonlySet<string> = new Set([
 ])
 const hasMediaValue = (value: unknown): boolean => Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== ''
 
+const CONTENT_IMAGE_TYPES = new Set(['image_url', 'input_image', 'image'])
+const CONTENT_MEDIA_TYPES = new Set(['video_url', 'input_video', 'video', 'audio_url', 'input_audio', 'audio'])
+
 /** 约价怎么对待一个请求体的键。unclassified = 没人登记过，目录新加了键会落到这里。 */
 export type PriceKeyClass = 'query' | 'ignored' | 'unquotable' | 'unclassified'
-export function classifyPriceKey(wireModel: string, key: string): PriceKeyClass {
+export function classifyPriceKey(wireModel: string, key: string, snapshot?: VendorPriceSnapshot | null): PriceKeyClass {
   if (PRICE_QUERY_KEYS.has(key)) return 'query'
-  if (PRICE_IGNORED_KEYS.has(key) || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key)) return 'ignored'
+  if (PRICE_IGNORED_KEYS.has(key)
+      || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key)
+      || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
+  const row = snapshot?.models[wireModel]
+  if (row?.billing === 'per-unit' && (key in (row.flagSurcharges ?? {}) || row.unquotableFlags?.includes(key))) {
+    return 'query'
+  }
   return key in PRICE_UNQUOTABLE_KEYS ? 'unquotable' : 'unclassified'
 }
 
@@ -90,20 +108,26 @@ export type FinalPriceRequest = {
   kind: 'image' | 'video'
   model: Model
   request: TaskRequest
-  /** 渲染好、并经 `apimart-canonical-model-id` 规范化后的请求体。 */
+  /** 渲染好、并经 `requestShape.allowedTransforms` 允许的变换规范化后的请求体。 */
   body: Record<string, unknown>
 }
 
 /**
  * 把一次约价请求渲染成「最终请求体」（和真发同一条渲染路径 `buildProfileHttpRequest`，不另拼一份）。
- * 不是 APIMart 官方价目能覆盖的连接（别家 / 自定义调用 / 非创建接口）→ null：键上什么都不印，不是估不出；
+ * 不是入仓快照能覆盖的连接（无快照 / 自定义调用 / 非声明端点 / 非允许变换）→ null：键上什么都不印，不是估不出；
  * 草稿没填全 / 模板渲染不出来 → `auto-param`。
  */
-export function renderFinalPriceRequest(payload: VendorPriceRequest, catalog: CatalogState): FinalPriceRequest | { reason: PriceUnknownReason } | null {
+export function renderFinalPriceRequest(
+  payload: VendorPriceRequest,
+  catalog: CatalogState,
+  snapshot?: VendorPriceSnapshot | null,
+): FinalPriceRequest | { reason: PriceUnknownReason } | null {
   const vendorKey = payload?.vendorKey
   const request = payload?.request
+  if (typeof vendorKey !== 'string' || !request) return null
   const builtinVendor = builtinVendorKeyOfKey(vendorKey)
-  if (typeof vendorKey !== 'string' || builtinVendor !== 'apimart' || !request) return null
+  const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
+  if (!resolvedSnapshot) return null
   const kind = request.kind === 'text_to_image' || request.kind === 'image_edit' ? 'image'
     : request.kind === 'text_to_video' || request.kind === 'image_to_video' ? 'video' : null
   if (!kind || !isJsonRecord(request.extras)) return null
@@ -116,14 +140,22 @@ export function renderFinalPriceRequest(payload: VendorPriceRequest, catalog: Ca
   const mapping = selectTaskMapping(catalog.mappings, vendorKey, request.kind, model.modelKey, modeId)
   if (!mapping?.create || mapping.create.process) return null
   const transform = mapping.create.request_transform
-  if (transform && transform !== 'apimart-canonical-model-id') return null
+  const allowedTransforms = resolvedSnapshot.requestShape?.allowedTransforms ?? []
+  if (transform && !allowedTransforms.includes(transform)) return null
+  if (!URL.canParse(vendor.baseUrlHint || '')) return null
   try {
     const extras = applyHeadlessParamDefaults(request.extras, modelReferenceSelection(vendorKey, model, request.kind, modeId), mapping.create.defaultParams, mapping.create.body)
     const rendered = buildProfileHttpRequest({ vendor, model, operation: mapping.create, apiKey: '', request: { ...request, extras } })
     const url = new URL(rendered.url)
-    if (rendered.method !== 'POST' || url.origin !== new URL(vendor.baseUrlHint || '').origin
-        || url.pathname !== (kind === 'image' ? '/v1/images/generations' : '/v1/videos/generations')) return null
-    const body = transform ? normalizeApimartCanonicalModelId(rendered.body) : rendered.body
+    if (rendered.method !== 'POST' || url.origin !== new URL(vendor.baseUrlHint!).origin) return null
+    const allowedEndpoints = resolvedSnapshot.requestShape?.endpoints
+    if (allowedEndpoints) {
+      const paths = allowedEndpoints[kind]
+      if (!paths || !paths.includes(url.pathname)) return null
+    }
+    const body = transform
+      ? applyRequestTransformSync(transform, rendered.body, { baseUrl: vendor.baseUrlHint ?? '', request: { ...request, extras } })
+      : rendered.body
     if (!isJsonRecord(body) || typeof body.model !== 'string' || !body.model.trim()) return { reason: 'not-listed' }
     return { vendorKey, builtinVendor, kind, model, request: { ...request, extras }, body }
   } catch {
@@ -137,19 +169,48 @@ export function renderFinalPriceRequest(payload: VendorPriceRequest, catalog: Ca
  * 带输入媒体的请求照样去问价目（价目主人按模型决定是「下限」还是 `input-media`），这里只负责把最终请求体读成询价；
  * 读不成询价的（带了没核过计费的键、模板认不出）给 `not-listed`，草稿没填全给 `auto-param`。
  */
-export function priceQueryFromFinalRequest(final: FinalPriceRequest): PriceQueryOutcome {
+export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
   const { vendorKey, builtinVendor, kind, model, request, body } = final
+  const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
   // 只有「会进查询」或「核过不改价」的键放行；没登记的键（含 unquotable / unclassified）价目里没有对应项。
-  // 样片转成片（请求体带样片号）：官方 Billing「Settlement uses the corresponding token unit price」，用量出完才知道。
+  // 样片转成片（请求体带样片号）：按 token 单价结算，用量出完才知道。
   if (typeof body.draft_task_id === 'string' && body.draft_task_id.trim()) return { reason: 'token' }
-  const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(body.model as string, key))
+  const wireModel = body.model as string
+  const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(wireModel, key, resolvedSnapshot))
     || PRICE_MEDIA_INPUT_KEYS.has(key)
     || (key === 'background' && kind === 'image' && body.background === 'auto')
     || (key === 'nsfw_check' && body.nsfw_check === false)
   if (!Object.keys(body).every(quotable)) return { reason: 'not-listed' }
-  const inputs = body.image_urls
-  if (inputs !== undefined && !Array.isArray(inputs)) return { reason: 'not-listed' }
-  const referenceCount = Array.isArray(inputs) ? inputs.length : 0
+
+  const imageUrls = body.image_urls
+  if (imageUrls !== undefined && !Array.isArray(imageUrls)) return { reason: 'not-listed' }
+  const images = body.images
+  if (images !== undefined && !Array.isArray(images)) return { reason: 'not-listed' }
+
+  let contentImages = 0
+  let contentMedia = false
+  if (body.content !== undefined) {
+    if (Array.isArray(body.content)) {
+      for (const item of body.content) {
+        if (!isJsonRecord(item) || typeof item.type !== 'string') return { reason: 'not-listed' }
+        const itemType = item.type.toLowerCase()
+        if (itemType === 'text') continue
+        if (CONTENT_IMAGE_TYPES.has(itemType)) {
+          contentImages += 1
+        } else if (CONTENT_MEDIA_TYPES.has(itemType)) {
+          contentMedia = true
+        } else {
+          return { reason: 'not-listed' }
+        }
+      }
+    } else if (typeof body.content !== 'string') {
+      return { reason: 'not-listed' }
+    }
+  }
+  const referenceCount = (Array.isArray(imageUrls) ? imageUrls.length : 0)
+    + (Array.isArray(images) ? images.length : 0)
+    + contentImages
+
   const layerMax = layerSplitMaxImages(body)
   if (layerMax === null) return { reason: 'not-listed' }
   const count = Number(body.n ?? body.count ?? 1)
@@ -163,18 +224,39 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest): PriceQuery
   if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
   const audio = body.generate_audio ?? body.audio
   if (audio != null && typeof audio !== 'boolean') return { reason: 'not-listed' }
-  return { query: { vendorKey, modelId: body.model as string, kind, count, durationSec,
-    size: typeof body.size === 'string' ? body.size : undefined,
-    quality: typeof body.quality === 'string' ? body.quality : undefined,
-    resolution: typeof body.resolution === 'string' ? body.resolution : undefined,
-    referenceCount, hasAudio: audio ?? undefined,
-    hasVideoInput: [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
-    ...(layerMax ? { layerSplit: { maxImages: layerMax } } : {}) } }
+
+  const row = resolvedSnapshot?.models[wireModel]
+  const declaredFlagKeys = row?.billing === 'per-unit'
+    ? new Set([...Object.keys(row.flagSurcharges ?? {}), ...(row.unquotableFlags ?? [])])
+    : new Set<string>()
+  const flags: Record<string, boolean> = {}
+  for (const key of declaredFlagKeys) {
+    if (!(key in body) || body[key] === undefined) continue
+    if (typeof body[key] !== 'boolean') return { reason: 'not-listed' }
+    flags[key] = body[key]
+  }
+
+  return {
+    query: {
+      vendorKey, modelId: wireModel, kind, count, durationSec,
+      size: typeof body.size === 'string' ? body.size : undefined,
+      quality: typeof body.quality === 'string' ? body.quality : undefined,
+      resolution: typeof body.resolution === 'string' ? body.resolution : undefined,
+      referenceCount, hasAudio: audio ?? undefined,
+      hasVideoInput: contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
+      ...(Object.keys(flags).length > 0 ? { flags } : {}),
+      ...(layerMax ? { layerSplit: { maxImages: layerMax } } : {}),
+    },
+  }
 }
 
-/** 渲染 + 读成询价（旧名，测试与「只要询价」的调用方用）。null = 不是这家价目能覆盖的连接。 */
-export function priceQueryFromRequest(payload: VendorPriceRequest, catalog: CatalogState): PriceQueryOutcome | null {
-  const final = renderFinalPriceRequest(payload, catalog)
+/** 渲染 + 读成询价（测试与「只要询价」的调用方用）。null = 不是入仓快照能覆盖的连接。 */
+export function priceQueryFromRequest(
+  payload: VendorPriceRequest,
+  catalog: CatalogState,
+  snapshot?: VendorPriceSnapshot | null,
+): PriceQueryOutcome | null {
+  const final = renderFinalPriceRequest(payload, catalog, snapshot)
   if (!final) return null
-  return 'reason' in final ? final : priceQueryFromFinalRequest(final)
+  return 'reason' in final ? final : priceQueryFromFinalRequest(final, snapshot)
 }

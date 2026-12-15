@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyBuiltinSeeds } from "../../catalog/seedBuiltins";
 import { parsePriceSnapshot, type PriceSnapshotFile, type SnapshotModelRow, type VendorPriceSnapshot } from "../../catalog/priceSnapshotShape";
@@ -5,6 +7,7 @@ import priceSnapshotJson from "../../catalog/priceSnapshot.json";
 import { priceFromSnapshot, quoteFinalRequest } from "./vendorPricePreview";
 import { createGenerationNode } from "../../../src/workbench/generationCanvas/model/graphOps";
 import { priceRequest } from "../../../src/workbench/generationCanvas/spend/useNodePricePreview";
+import type { CatalogState } from "../../catalog/types";
 import type { VendorPriceQuery, VendorPriceRequest } from "../../shared/contracts/vendorPricePreview";
 
 // 价格的唯一主人：按最终请求体报价，读入仓的带日期快照，不联网。
@@ -14,11 +17,12 @@ import type { VendorPriceQuery, VendorPriceRequest } from "../../shared/contract
 
 const AS_OF = "2026-12-14";
 const unit = (over: Partial<Extract<SnapshotModelRow, { billing: "per-unit" }>> = {}): SnapshotModelRow => ({
-  billing: "per-unit", category: "video", usdPerUnit: { "480p": 0.1, "720p": 0.2, "1080p": 0.5 },
+  billing: "per-unit", category: "video", unitRates: { "480p": 0.1, "720p": 0.2, "1080p": 0.5 },
   hasInputTier: false, imageRefKeepsTier: false, tokenSettledTiers: [], ...over,
 });
 const snapshotOf = (models: Record<string, SnapshotModelRow>): VendorPriceSnapshot => ({
-  asOf: AS_OF, source: { list: "https://x/list", model: "https://x/model/<id>" }, models,
+  asOf: AS_OF, unit: "usd", creditsPerUsd: { rate: 10, asOf: "2026-11-23" },
+  source: { list: "https://x/list", model: "https://x/model/<id>" }, models,
 });
 const q: VendorPriceQuery = { vendorKey: "apimart", kind: "video", modelId: "m", referenceCount: 0, hasVideoInput: false,
   durationSec: 5, count: 1, resolution: "720p", hasAudio: false };
@@ -27,6 +31,7 @@ describe("committed snapshot", () => {
   it("parses through the validator and is dated", () => {
     const file = parsePriceSnapshot(priceSnapshotJson);
     expect(file.vendors.apimart?.asOf).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(file.vendors.apimart?.unit).toBe("usd");
     expect(Object.keys(file.vendors.apimart!.models).length).toBeGreaterThan(50);
   });
   it("a bad row throws instead of being silently dropped", () => {
@@ -34,13 +39,54 @@ describe("committed snapshot", () => {
     (bad.vendors.apimart!.models as Record<string, unknown>)["zz"] = { billing: "per-unit" };
     expect(() => parsePriceSnapshot(bad)).toThrow();
   });
+  it("rejects missing/invalid asOf, unit, dated conversions, and declarative rules", () => {
+    const baseVendor = {
+      asOf: "2026-12-15",
+      unit: "credits",
+      source: { list: "https://api.acme-cloud.example/list", model: "https://api.acme-cloud.example/model/<id>" },
+      models: {
+        v: { billing: "per-unit", category: "video", unitRates: { "720p": 10.2 }, hasInputTier: false, imageRefKeepsTier: true, tokenSettledTiers: [] },
+      },
+    };
+    const wrap = (vendor: Record<string, unknown>) => ({ schema: 1, vendors: { "acme-cloud": vendor } });
+
+    const noAsOf = { ...baseVendor } as Record<string, unknown>;
+    delete noAsOf.asOf;
+    expect(() => parsePriceSnapshot(wrap(noAsOf))).toThrow();
+    expect(() => parsePriceSnapshot(wrap({ ...baseVendor, asOf: "2026/12/15" }))).toThrow();
+    expect(() => parsePriceSnapshot(wrap({ ...baseVendor, asOf: "not-a-date" }))).toThrow();
+
+    const noUnit = { ...baseVendor } as Record<string, unknown>;
+    delete noUnit.unit;
+    expect(() => parsePriceSnapshot(wrap(noUnit))).toThrow();
+    expect(() => parsePriceSnapshot(wrap({ ...baseVendor, unit: "eur" }))).toThrow();
+
+    expect(() => parsePriceSnapshot(wrap({ ...baseVendor, usdPerCredit: { rate: 0.1 } }))).toThrow();
+    expect(() => parsePriceSnapshot(wrap({ ...baseVendor, usdPerCredit: { rate: 0.1, asOf: "bad" } }))).toThrow();
+    expect(() => parsePriceSnapshot(wrap({ ...baseVendor, creditsPerUsd: { rate: 10, asOf: "2026-12-15" } }))).toThrow();
+    expect(() => parsePriceSnapshot(wrap({ ...baseVendor, unit: "usd", usdPerCredit: { rate: 0.1, asOf: "2026-12-15" } }))).toThrow();
+
+    const badRow = (patch: Record<string, unknown>) => wrap({
+      ...baseVendor,
+      models: { v: { ...baseVendor.models.v, ...patch } },
+    });
+    expect(() => parsePriceSnapshot(badRow({ durationMultiplier: { afterSeconds: 15, multiplier: 1 } }))).toThrow();
+    expect(() => parsePriceSnapshot(badRow({ durationMultiplier: { afterSeconds: 15, multiplier: 0.5 } }))).toThrow();
+    expect(() => parsePriceSnapshot(badRow({ durationMultiplier: { afterSeconds: 0, multiplier: 2 } }))).toThrow();
+    expect(() => parsePriceSnapshot(badRow({ inputImagePricing: { freeCount: -1, ratePerExtra: 4.37 } }))).toThrow();
+    expect(() => parsePriceSnapshot(badRow({ inputImagePricing: { freeCount: 5, ratePerExtra: -1 } }))).toThrow();
+    expect(() => parsePriceSnapshot(badRow({ maxDurationByTier: { "720p": 0 } }))).toThrow();
+    expect(() => parsePriceSnapshot(badRow({ maxDurationByTier: {} }))).toThrow();
+    expect(() => parsePriceSnapshot(badRow({ unquotableFlags: [""] }))).toThrow();
+    expect(() => parsePriceSnapshot(badRow({ unquotableFlags: "bad" }))).toThrow();
+  });
 });
 
 describe("priceFromSnapshot (pure)", () => {
   const snap = snapshotOf({ m: unit() });
   it("plain video: exact price × seconds, dated", () => {
     const r = priceFromSnapshot(q, snap);
-    expect(r).toMatchObject({ kind: "estimate", origin: "snapshot", asOf: AS_OF });
+    expect(r).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "usd", asOf: AS_OF });
     expect(r.kind === "unknown" ? 0 : r.usd).toBeCloseTo(1, 9);
     expect(r.kind === "unknown" ? 0 : r.credits).toBeCloseTo(10, 9);
   });
@@ -52,7 +98,7 @@ describe("priceFromSnapshot (pure)", () => {
     expect(priceFromSnapshot({ ...q, resolution: undefined }, snap)).toMatchObject({ kind: "unknown", reason: "auto-param" });
   });
   it("image reference on a model whose listing has no input tier: lower bound (output price), not null, not unknown", () => {
-    expect(priceFromSnapshot({ ...q, referenceCount: 1 }, snap)).toMatchObject({ kind: "lower-bound", usd: expect.closeTo(1, 9), asOf: AS_OF });
+    expect(priceFromSnapshot({ ...q, referenceCount: 1 }, snap)).toMatchObject({ kind: "lower-bound", unit: "usd", usd: expect.closeTo(1, 9), asOf: AS_OF });
   });
   it("image reference where the listing has an input tier that the doc does not exempt: input-media (no false floor)", () => {
     const withTier = snapshotOf({ m: unit({ hasInputTier: true }) });
@@ -72,11 +118,178 @@ describe("priceFromSnapshot (pure)", () => {
   });
   it("image: per-image price needs an explicit input-image fee to claim a floor", () => {
     const img = { ...q, kind: "image" as const, durationSec: undefined, resolution: "2k" };
-    const plain = snapshotOf({ m: unit({ category: "image", usdPerUnit: { "2k": 0.03 } }) });
+    const plain = snapshotOf({ m: unit({ category: "image", unitRates: { "2k": 0.03 } }) });
     expect(priceFromSnapshot({ ...img, count: 2 }, plain)).toMatchObject({ kind: "estimate", usd: expect.closeTo(0.06, 9) });
     expect(priceFromSnapshot({ ...img, referenceCount: 1 }, plain)).toMatchObject({ kind: "unknown", reason: "input-media" });
-    const fee = snapshotOf({ m: unit({ category: "image", usdPerUnit: { "2k": 0.03 }, inputImageUsd: 0.006 }) });
+    const fee = snapshotOf({ m: unit({ category: "image", unitRates: { "2k": 0.03 }, inputImageRate: 0.006 }) });
     expect(priceFromSnapshot({ ...img, referenceCount: 1 }, fee)).toMatchObject({ kind: "lower-bound" });
+  });
+});
+
+describe("declarative credits-only vendor (acme-cloud)", () => {
+  const ACME_AS_OF = "2026-12-15";
+  const acmeFile = parsePriceSnapshot({
+    schema: 1,
+    vendors: {
+      "acme-cloud": {
+        asOf: ACME_AS_OF,
+        unit: "credits",
+        officialOrigins: ["https://api.acme-cloud.example"],
+        requestShape: {
+          endpoints: { video: ["/v1/videos/generations"] },
+          ignoredKeys: ["style_preset"],
+        },
+        source: { list: "https://api.acme-cloud.example/pricing", model: "https://api.acme-cloud.example/pricing/<id>" },
+        models: {
+          "acme-video-pro": {
+            billing: "per-unit",
+            category: "video",
+            unitRates: { "720p": 10.2, "1080p": 20 },
+            hasInputTier: false,
+            imageRefKeepsTier: true,
+            tokenSettledTiers: [],
+            durationMultiplier: { afterSeconds: 15, multiplier: 2 },
+            maxDurationByTier: { "720p": 30, "1080p": 15 },
+            inputImagePricing: { freeCount: 5, ratePerExtra: 4.37 },
+            flagSurcharges: { hd_audio: 3.5 },
+            unquotableFlags: ["experimental_mode"],
+          },
+        },
+      },
+    },
+  });
+  const acmeSnapshot = acmeFile.vendors["acme-cloud"]!;
+  const acmeCatalog = (bodyExtra: Record<string, unknown> = {}): CatalogState => ({
+    version: 3,
+    vendors: [{
+      key: "acme-cloud", name: "Acme Cloud", enabled: true, authType: "bearer",
+      baseUrlHint: "https://api.acme-cloud.example", createdAt: "2026-12-15T00:00:00Z", updatedAt: "2026-12-15T00:00:00Z",
+    }],
+    models: [{
+      vendorKey: "acme-cloud", modelKey: "acme-video-pro", labelZh: "Acme Video Pro", kind: "video", enabled: true,
+      createdAt: "2026-12-15T00:00:00Z", updatedAt: "2026-12-15T00:00:00Z",
+    }],
+    mappings: [{
+      vendorKey: "acme-cloud", modelKey: "acme-video-pro", taskKind: "text_to_video", enabled: true,
+      create: {
+        method: "POST",
+        path: "/v1/videos/generations",
+        headers: {},
+        body: {
+          model: "acme-video-pro",
+          resolution: "{{request.params.resolution}}",
+          duration: "{{request.params.duration}}",
+          style_preset: "{{request.params.style_preset}}",
+          ...bodyExtra,
+        },
+      },
+      createdAt: "2026-12-15T00:00:00Z", updatedAt: "2026-12-15T00:00:00Z",
+    }],
+    apiKeysByVendor: {},
+  });
+
+  it("pure priceFromSnapshot: 15s (153), 16s doubled (326.4 + durationMultiplier), 5 vs 6 reference images, and usd === undefined", () => {
+    const baseQ: VendorPriceQuery = {
+      vendorKey: "acme-cloud", modelId: "acme-video-pro", kind: "video",
+      resolution: "720p", durationSec: 15, count: 1, referenceCount: 0, hasVideoInput: false,
+    };
+    const r15 = priceFromSnapshot(baseQ, acmeSnapshot);
+    expect(r15).toEqual({
+      kind: "estimate",
+      origin: "snapshot",
+      unit: "credits",
+      credits: 153,
+      source: "https://api.acme-cloud.example/pricing/acme-video-pro",
+      asOf: ACME_AS_OF,
+    });
+    expect(r15.kind !== "unknown" ? r15.usd : "bad").toBeUndefined();
+
+    const r16 = priceFromSnapshot({ ...baseQ, durationSec: 16 }, acmeSnapshot);
+    expect(r16).toMatchObject({
+      kind: "estimate",
+      origin: "snapshot",
+      unit: "credits",
+      durationMultiplier: { afterSeconds: 15, multiplier: 2 },
+      asOf: ACME_AS_OF,
+    });
+    expect(r16.kind !== "unknown" ? r16.credits : 0).toBeCloseTo(326.4, 9);
+    expect(r16.kind !== "unknown" ? r16.usd : "bad").toBeUndefined();
+
+    const r5Refs = priceFromSnapshot({ ...baseQ, referenceCount: 5 }, acmeSnapshot);
+    expect(r5Refs).toMatchObject({ kind: "estimate", unit: "credits", credits: 153 });
+    expect(r5Refs.kind !== "unknown" ? r5Refs.usd : "bad").toBeUndefined();
+
+    const r6Refs = priceFromSnapshot({ ...baseQ, referenceCount: 6 }, acmeSnapshot);
+    expect(r6Refs).toMatchObject({ kind: "estimate", unit: "credits" });
+    expect(r6Refs.kind !== "unknown" ? r6Refs.credits : 0).toBeCloseTo(157.37, 9);
+    expect(r6Refs.kind !== "unknown" ? r6Refs.usd : "bad").toBeUndefined();
+
+    // maxDurationByTier, flagSurcharges, unquotableFlags
+    expect(priceFromSnapshot({ ...baseQ, resolution: "1080p", durationSec: 16 }, acmeSnapshot)).toEqual({
+      kind: "unknown", reason: "not-listed", asOf: ACME_AS_OF,
+    });
+    const rFlag = priceFromSnapshot({ ...baseQ, flags: { hd_audio: true } }, acmeSnapshot);
+    expect(rFlag.kind !== "unknown" ? rFlag.credits : 0).toBeCloseTo(156.5, 9);
+    expect(priceFromSnapshot({ ...baseQ, flags: { experimental_mode: true } }, acmeSnapshot)).toEqual({
+      kind: "unknown", reason: "not-listed", asOf: ACME_AS_OF,
+    });
+
+    // usdPerCredit populates usd & usdConversionAsOf
+    const withFx: VendorPriceSnapshot = { ...acmeSnapshot, usdPerCredit: { rate: 0.05, asOf: "2026-12-01" } };
+    const rFx = priceFromSnapshot(baseQ, withFx);
+    expect(rFx).toMatchObject({ kind: "estimate", unit: "credits", credits: 153, usd: 7.65, usdConversionAsOf: "2026-12-01" });
+  });
+
+  it("full quoteFinalRequest: 15s, 16s doubled, 5/6 refs via content/images, boolean flags & non-boolean rejection, officialOrigins check", () => {
+    const req = (duration: number, extra: Record<string, unknown> = {}): VendorPriceRequest => ({
+      vendorKey: "acme-cloud",
+      request: {
+        kind: "text_to_video",
+        prompt: "waves",
+        extras: { modelKey: "acme-video-pro", resolution: "720p", duration, style_preset: "cinematic", ...extra },
+      },
+    });
+
+    const q15 = quoteFinalRequest(req(15), acmeCatalog(), acmeFile);
+    expect(q15).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "credits", credits: 153, asOf: ACME_AS_OF });
+    expect(q15 && q15.kind !== "unknown" ? q15.usd : "bad").toBeUndefined();
+
+    const q16 = quoteFinalRequest(req(16), acmeCatalog(), acmeFile);
+    expect(q16).toMatchObject({
+      kind: "estimate", origin: "snapshot", unit: "credits",
+      durationMultiplier: { afterSeconds: 15, multiplier: 2 }, asOf: ACME_AS_OF,
+    });
+    expect(q16 && q16.kind !== "unknown" ? q16.credits : 0).toBeCloseTo(326.4, 9);
+    expect(q16 && q16.kind !== "unknown" ? q16.usd : "bad").toBeUndefined();
+
+    const fiveUrls = Array.from({ length: 5 }, (_, i) => `https://cdn.example/${i}.png`);
+    const sixUrls = [...fiveUrls, "https://cdn.example/5.png"];
+    expect(quoteFinalRequest(req(15, { images: fiveUrls }), acmeCatalog({ images: "{{request.params.images}}" }), acmeFile))
+      .toMatchObject({ kind: "estimate", unit: "credits", credits: 153 });
+
+    const q6Images = quoteFinalRequest(req(15, { images: sixUrls }), acmeCatalog({ images: "{{request.params.images}}" }), acmeFile);
+    expect(q6Images && q6Images.kind !== "unknown" ? q6Images.credits : 0).toBeCloseTo(157.37, 9);
+    expect(q6Images && q6Images.kind !== "unknown" ? q6Images.usd : "bad").toBeUndefined();
+
+    // content array input images + video rejection
+    const content6 = sixUrls.map((url) => ({ type: "image_url", image_url: { url } }));
+    const q6Content = quoteFinalRequest(req(15, { content: content6 }), acmeCatalog({ content: "{{request.params.content}}" }), acmeFile);
+    expect(q6Content && q6Content.kind !== "unknown" ? q6Content.credits : 0).toBeCloseTo(157.37, 9);
+    expect(quoteFinalRequest(req(15, { content: [{ type: "video_url", video_url: { url: "v.mp4" } }] }), acmeCatalog({ content: "{{request.params.content}}" }), acmeFile))
+      .toMatchObject({ kind: "unknown", reason: "input-media" });
+
+    // flags: boolean surcharge & unquotable & non-boolean rejection
+    const qFlag = quoteFinalRequest(req(15, { hd_audio: true }), acmeCatalog({ hd_audio: "{{request.params.hd_audio}}" }), acmeFile);
+    expect(qFlag && qFlag.kind !== "unknown" ? qFlag.credits : 0).toBeCloseTo(156.5, 9);
+    expect(quoteFinalRequest(req(15, { hd_audio: "yes" }), acmeCatalog({ hd_audio: "{{request.params.hd_audio}}" }), acmeFile))
+      .toEqual({ kind: "unknown", reason: "not-listed", asOf: ACME_AS_OF });
+    expect(quoteFinalRequest(req(15, { experimental_mode: true }), acmeCatalog({ experimental_mode: "{{request.params.experimental_mode}}" }), acmeFile))
+      .toEqual({ kind: "unknown", reason: "not-listed", asOf: ACME_AS_OF });
+
+    // relay URL rejected via officialOrigins
+    const relayCatalog = acmeCatalog();
+    relayCatalog.vendors[0]!.baseUrlHint = "https://relay.example";
+    expect(quoteFinalRequest(req(15), relayCatalog, acmeFile)).toBeNull();
   });
 });
 
@@ -87,8 +300,33 @@ describe("quoteFinalRequest (by the final request body)", () => {
     extras: { modelKey: "doubao-seedance-2.5", archetype: { id: "seedance-2.5-apimart", modeId: "t2v" },
       archetypeInput: { resolution: "720p", duration: 5, generate_audio: true } } } };
 
-  it("Seedance 2.5 text-to-video: a dated estimate from the snapshot", () => {
-    expect(quoteFinalRequest(t2v, seeded())).toMatchObject({ kind: "estimate", origin: "snapshot", asOf: expect.stringMatching(/^\d{4}-/) });
+  it("APIMart multi-model quotes match committed snapshot rates exactly", () => {
+    const catalog = seeded();
+    const r25 = quoteFinalRequest(t2v, catalog);
+    expect(r25).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "usd", asOf: expect.stringMatching(/^\d{4}-/) });
+    expect(r25 && r25.kind !== "unknown" ? r25.usd : 0).toBeCloseTo(1.08, 9);
+    expect(r25 && r25.kind !== "unknown" ? r25.credits : 0).toBeCloseTo(10.8, 9);
+
+    const imgReq: VendorPriceRequest = {
+      vendorKey: "apimart",
+      request: { kind: "text_to_image", prompt: "cat", extras: { modelKey: "gpt-image-2", resolution: "1K", size: "1:1" } },
+    };
+    const rImg = quoteFinalRequest(imgReq, catalog);
+    expect(rImg).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "usd" });
+    expect(rImg && rImg.kind !== "unknown" ? rImg.usd : 0).toBeCloseTo(0.0085, 9);
+
+    const flareReq: VendorPriceRequest = {
+      vendorKey: "apimart",
+      request: {
+        kind: "text_to_image",
+        prompt: "cat",
+        extras: { modelKey: "gpt-image-2.6-flare", archetype: { id: "gpt-image-2.6-flare", modeId: "t2i" },
+          archetypeInput: { size: "1:1", resolution: "1K", quality: "medium", background: "auto" } },
+      },
+    };
+    const rFlare = quoteFinalRequest(flareReq, catalog);
+    expect(rFlare).toMatchObject({ kind: "output-estimate", origin: "snapshot", unit: "usd" });
+    expect(rFlare && rFlare.kind !== "unknown" ? rFlare.usd : 0).toBeCloseTo(0.034776, 9);
   });
   it("Seedance 2.5 image-to-video with a reference image: lower bound (the old code returned nothing)", () => {
     const node = createGenerationNode({ id: "n", kind: "video", prompt: "go" });
@@ -97,7 +335,7 @@ describe("quoteFinalRequest (by the final request body)", () => {
     const request = priceRequest(node, { nodes: [node], edges: [] })!;
     expect(request.request.kind).toBe("image_to_video");
     const r = quoteFinalRequest(request, seeded());
-    expect(r).toMatchObject({ kind: "lower-bound", origin: "snapshot" });
+    expect(r).toMatchObject({ kind: "lower-bound", origin: "snapshot", unit: "usd" });
   });
   it("Seedance 2.5 with a reference video is unknown/input-media, never a number", () => {
     const catalog = seeded();
@@ -124,9 +362,9 @@ describe("quoteFinalRequest (by the final request body)", () => {
     const catalog = seeded();
     const model = catalog.models.find((m) => m.vendorKey === "apimart" && m.modelKey === "doubao-seedance-2.5")!;
     model.pricing = { cost: 42, enabled: true, specCosts: [] };
-    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "estimate", origin: "catalog", credits: 42, usd: 4.2 });
+    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "estimate", origin: "catalog", unit: "usd", credits: 42, usd: 4.2 });
     model.pricing = { cost: 42, enabled: false, specCosts: [] };
-    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "estimate", origin: "snapshot" });
+    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "usd" });
   });
   it("never quotes a relay or other vendor as APIMart", () => {
     const catalog = seeded();
@@ -144,5 +382,24 @@ describe("quoteFinalRequest (by the final request body)", () => {
     const original = globalThis.fetch;
     globalThis.fetch = (() => { throw new Error("network used"); }) as typeof fetch;
     try { expect(quoteFinalRequest(t2v, seeded())).not.toBeNull(); } finally { globalThis.fetch = original; }
+  });
+});
+
+describe("pricing chain vendor-agnostic invariant", () => {
+  it("runtime pricing chain files contain zero hardcoded vendor names", () => {
+    const root = path.resolve(__dirname, "../../..");
+    const files = [
+      "electron/catalog/priceSnapshotShape.ts",
+      "electron/shared/contracts/vendorPricePreview.ts",
+      "electron/ai/onboarding/vendorPriceRequest.ts",
+      "electron/ai/onboarding/vendorPricePreview.ts",
+      "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+      "src/workbench/generationCanvas/spend/useSendCost.ts",
+    ];
+    for (const file of files) {
+      const source = fs.readFileSync(path.join(root, file), "utf8");
+      expect(source.match(/\b(apimart|kie|volcengine|minimax|higgsfield|runway|replicate|fal)\b/gi), file).toBeNull();
+    }
   });
 });

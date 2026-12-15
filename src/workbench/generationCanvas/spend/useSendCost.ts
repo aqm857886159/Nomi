@@ -5,6 +5,7 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { SampleFacts } from '../model/sampleFacts'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import {
+  quoteHasUsd,
   sendCostDescription,
   sendCostPillText,
   sendCostUnknownDescription,
@@ -61,7 +62,7 @@ export async function sampleFinalCredits(sample: SampleFacts, resolution: string
   const quote = await readPricePreviewOnce(input)
   const state = sendCostState({ vendorKey: input?.vendorKey, quote, pending: false }, { idle: true })
   if (state.kind !== 'quote') return undefined
-  const unit = getSendCostUnit()
+  const unit = quoteHasUsd(state.quote) ? getSendCostUnit() : 'credits'
   return { text: sendCostPillText(state.quote, locale, unit), unit }
 }
 
@@ -78,15 +79,19 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
       description: sendCostUnknownDescription(state.unknown, t, i18n.language),
     }
   }
+  const unitOptions = sendCostUnitOptions(state.quote, t, i18n.language)
+  const effectiveUnit: SendCostUnit = unitOptions.length > 0 ? unit : 'credits'
   return {
-    credits: sendCostPillText(state.quote, i18n.language, unit, t),
-    unit,
-    unitOptions: sendCostUnitOptions(state.quote, t, i18n.language),
-    unitMenuHeading: sendCostUnitMenuHeading(t),
-    unitMenuAriaLabel: sendCostUnitMenuAria(t),
-    unitSwitchAriaLabel: sendCostUnitSwitchAria(state.quote, t, i18n.language, unit),
-    onUnitChange: setUnit,
-    description: sendCostDescription(state.quote, t, i18n.language, unit),
+    credits: sendCostPillText(state.quote, i18n.language, effectiveUnit, t),
+    unit: effectiveUnit,
+    ...(unitOptions.length > 0 ? {
+      unitOptions,
+      unitMenuHeading: sendCostUnitMenuHeading(t),
+      unitMenuAriaLabel: sendCostUnitMenuAria(t),
+      unitSwitchAriaLabel: sendCostUnitSwitchAria(state.quote, t, i18n.language, effectiveUnit),
+      onUnitChange: setUnit,
+    } : {}),
+    description: sendCostDescription(state.quote, t, i18n.language, effectiveUnit),
     source: state.quote.source,
     quote: state.quote,
     vendorKey: preview.vendorKey,
@@ -106,5 +111,9 @@ export function sendCostState(
   if (!idle || !preview.vendorKey || !preview.quote) return { kind: 'none' }
   const { quote } = preview
   if (quote.kind === 'unknown') return { kind: 'unknown', unknown: quote }
-  return Number.isFinite(quote.credits) && quote.credits > 0 ? { kind: 'quote', quote } : { kind: 'none' }
+  const hasCredits = typeof quote.credits === 'number' && Number.isFinite(quote.credits) && quote.credits > 0
+  const hasUsd = quoteHasUsd(quote)
+  const badCredits = quote.credits !== undefined && !hasCredits
+  const badUsd = quote.usd !== undefined && !hasUsd
+  return !badCredits && !badUsd && (hasCredits || hasUsd) ? { kind: 'quote', quote } : { kind: 'none' }
 }

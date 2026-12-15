@@ -63,7 +63,7 @@ const WIDEN_PX = Number(process.env.NOMI_SEND_COST_WIDEN_PX) || 0
 
 /** 入仓的带日期价目快照：期望的价从这里算（和主进程读的是同一份文件）。 */
 const snapshot = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
-const rate = (model, tier) => snapshot.models[model].usdPerUnit[tier]
+const rate = (model, tier) => snapshot.models[model].unitRates[tier]
 /** 非 GET 扣这么久再回 405：发出去以后节点处在「生成中」，够截一帧。 */
 const NON_GET_HOLD_MS = 5000
 const calls = []

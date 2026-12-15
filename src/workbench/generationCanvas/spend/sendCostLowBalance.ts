@@ -23,7 +23,7 @@ export function resolveSendCostLowBalance(
   t: TFunction,
   locale: string,
 ): SendCostLowBalance | null {
-  if (!quote || !Number.isFinite(quote.credits) || quote.credits <= 0) return null
+  if (!quote || typeof quote.credits !== 'number' || !Number.isFinite(quote.credits) || quote.credits <= 0) return null
   if (!balance || balance.unlimited || balance.remainCredits === null || !Number.isFinite(balance.remainCredits)) return null
   if (!balance.topUpUrl) return null
   const rawShortfall = quote.credits - balance.remainCredits

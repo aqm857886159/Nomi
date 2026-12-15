@@ -37,7 +37,7 @@ const only = process.env.NOMI_SEND_HOVER_LOCALE
 const LOCALES = only ? [only] : ['zh-CN', 'en']
 // 价读入仓的带日期快照（和主进程同一份文件），不联网：假服务只在，为的是数「价目端点 0 次」。
 const snapshot = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
-const FIVE_SECONDS_USD = snapshot.models['seedance-2.0-mini'].usdPerUnit['720p'] * 5
+const FIVE_SECONDS_USD = snapshot.models['seedance-2.0-mini'].unitRates['720p'] * 5
 const calls = []
 const server = http.createServer((req, res) => {
   const target = new URL(req.url, 'http://127.0.0.1')
