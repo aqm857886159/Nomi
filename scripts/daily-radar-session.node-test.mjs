@@ -13,7 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
-import { RADARS, fetchNightlyWalk, localDate, nightlyWalkLine, radarStateFile, runDailyRadar, runSession, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
+import { RADARS, communityQrLinesOrWhy, fetchNightlyWalk, localDate, nightlyWalkLine, radarStateFile, runDailyRadar, runSession, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
 import { buildIntakeReport } from './lib/intake-radar/aggregate.mjs'
 import { writeInbox } from './lib/intake-radar/inbox.mjs'
 import { renderTerminalSummary } from './lib/intake-radar/render.mjs'
@@ -39,6 +39,13 @@ const HEALTH_STOP = '停止放量：崩溃率比上一版高出一截'
 const healthStopRun = (stdout = `新增反馈 2 条\n${HEALTH_STOP}`) => async (_root, radar) => (radar.key === 'intake' ? { status: 1, stdout, stderr: '' } : { status: 0, stdout: 'ok', stderr: '' })
 
 describe('官网群码提醒', () => {
+  test('官网内容树读不到 → 明说没查成，不抛错', async () => {
+    const lines = await communityQrLinesOrWhy(Date.now())
+    assert.ok(Array.isArray(lines))
+    const broken = await runDailyRadar({ root: '/x', now: NOW, run: okRun(), hasSkill: allSkills, qrLines: async () => ['今天没查成：x'] })
+    assert.match(broken.text, /【官网群码】今天没查成/)
+  })
+
   test('到期临近才出一行，平时不出', async () => {
     const quiet = await runDailyRadar({ root: '/x', now: NOW, run: okRun(), hasSkill: allSkills, qrLines: () => [] })
     assert.doesNotMatch(quiet.text, /官网群码/)
