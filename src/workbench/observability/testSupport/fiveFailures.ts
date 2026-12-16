@@ -1,10 +1,9 @@
 // 「失败动作只读一张表」五种失败的真实形状（测试共用）。每一条都取自真正抛错 / 落盘的那一处，不手编新形状：
-// 守卫拦下 = vendorHttp.requestJson 的发送前请求头守卫真抛出来的那个错（非鉴权头有非法字符），按节点存盘的样子带上 IPC 外壳；
+// 守卫拦下 = 发送前请求头守卫的唯一判据 illegalHeaderRequestError（vendorHttp.requestJson 与 Agent 出门都原样抛它，
+// 非鉴权头有非法字符），按节点存盘的样子带上 IPC 外壳；不经 requestJson（原始出网口只给传输主人，见 eslint raw-vendor-send）。
 // 400 = 秘塔真实回包（#1990 的节点卡测试同一份）；429 / 结果不明 / 余额不足 = 既有测试里的原文。
-import { vi } from 'vitest'
-import { requestJson } from '../../../../electron/vendor/vendorHttp'
-import { encodeStructuredErrorMessage, encodeVendorErrorMessage, VendorRequestError } from '../../../../electron/shared/vendorFailure'
-import type { Vendor } from '../../../../electron/catalog/types'
+import { illegalHeaderRequestError } from '../../../../electron/jsonUtils'
+import { encodeStructuredErrorMessage, encodeVendorErrorMessage } from '../../../../electron/shared/vendorFailure'
 
 export const FIVE_FAILURE_KINDS = ['guard', 'rejected', 'ratelimit', 'unknown-result', 'insufficient-balance'] as const
 export type FiveFailureKind = typeof FIVE_FAILURE_KINDS[number]
@@ -13,19 +12,12 @@ const SUBMIT_URL = 'https://api.apimart.ai/v1/videos/generations'
 export const METASO_400 = 'Idempotency-Key 不能超过 128 个字符 (2013)'
 const ipcWrapped = (message: string) => `Error invoking remote method 'nomi:tasks:run': Error: ${message}`
 
-/** 守卫拦下：真去调一次 requestJson（请求头 X-Note 写中文），它在发请求之前抛错；fetch 一次都不许被调到。 */
+/** 守卫拦下：请求头 X-Note 写中文，守卫判出的那个结构化错（requestJson 在发请求之前原样抛出它）。 */
 export async function guardFailureRaw(): Promise<string> {
-  const fetchSpy = vi.fn()
-  vi.stubGlobal('fetch', fetchSpy)
-  try {
-    const vendor = { key: 'apimart', authType: 'bearer', baseUrlHint: 'https://api.apimart.ai' } as unknown as Vendor
-    const error = await requestJson(vendor, 'k', 'POST', SUBMIT_URL, { 'X-Note': '标题' }, {}, { a: 1 }).then(() => null, (caught: unknown) => caught)
-    if (!(error instanceof VendorRequestError)) throw new Error('guard fixture: requestJson did not throw the structured header error')
-    if (fetchSpy.mock.calls.length !== 0) throw new Error('guard fixture: fetch was called')
-    return ipcWrapped(encodeVendorErrorMessage(error))
-  } finally {
-    vi.unstubAllGlobals()
-  }
+  const error = illegalHeaderRequestError({ Authorization: 'Bearer k', 'Content-Type': 'application/json', 'X-Note': '标题' },
+    { vendorKey: 'apimart', method: 'POST', url: SUBMIT_URL })
+  if (!error) throw new Error('guard fixture: the header guard did not reject a non-ByteString header')
+  return ipcWrapped(encodeVendorErrorMessage(error))
 }
 
 /** 服务商回 400、没点名参数（节点存的 node.error 真实形状）。 */
