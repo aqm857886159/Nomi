@@ -37,6 +37,7 @@ export const USAGE = [
   `用法：node tests/ux/ui.mjs up [--locale zh|en] [--theme light|dark] [--size ${Object.keys(SIZE_PRESETS).join('|')}]`,
   `                              [--data ${Object.keys(DATA_FIXTURES).join('|')}] [--out <证据目录>]`,
   '                              [--vendor fake-apimart] [--vendor-pending <非负整数>] [--vendor-drop-submit <非负整数>] [--vendor-fail-task <非负整数>]',
+  '                              [--vendor-reject-submit <JSON 文件：{ "status": 4xx, "body": 服务商原样回包 }>]',
   '      显式要真实资料：NOMI_WALK_FOREGROUND_OK=1 node tests/ux/ui.mjs up --real-profile',
 ].join('\n')
 
@@ -62,6 +63,22 @@ export function assertOutsideRepo(dir, root = repoRoot) {
   return dir
 }
 
+/** `--vendor-reject-submit` 的文件：`{ status: 400–499, body: 对象 }`，回包原样发回去。 */
+function readRejectSubmit(file) {
+  // 驱动在证据目录里起（cwd 不是这里），相对路径到那边就指错了。
+  if (!path.isAbsolute(file)) throw fail(`--vendor-reject-submit 要绝对路径：${file}`)
+  let parsed
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch (error) {
+    throw fail(`--vendor-reject-submit 读不出 JSON 文件 ${file}：${error?.message || error}`)
+  }
+  const status = parsed?.status
+  if (!Number.isInteger(status) || status < 400 || status > 499) throw fail('--vendor-reject-submit 的 status 要 400–499 的整数')
+  if (!parsed.body || typeof parsed.body !== 'object') throw fail('--vendor-reject-submit 的 body 要是服务商原样回包（对象）')
+  return { status, body: parsed.body }
+}
+
 /** 解析 `up` 的参数。env 只认三条：前台放行、兼容的 NOMI_UI_USER_DATA、打包版二进制。 */
 export function parseDriverArgs(argv = [], env = process.env, { root = repoRoot, now = new Date() } = {}) {
   const options = {
@@ -75,6 +92,7 @@ export function parseDriverArgs(argv = [], env = process.env, { root = repoRoot,
     vendorPending: 0,
     vendorDropSubmit: 0,
     vendorFailTask: 0,
+    vendorRejectSubmit: null,
     out: null,
     userDataDir: env.NOMI_UI_USER_DATA || env.NOMI_UI_USERDATA || null,
     executablePath: env.NOMI_UI_EXECUTABLE || null,
@@ -125,12 +143,15 @@ export function parseDriverArgs(argv = [], env = process.env, { root = repoRoot,
       const raw = value()
       options.vendorFailTask = Number(raw)
       if (!/^\d+$/.test(raw) || !Number.isSafeInteger(options.vendorFailTask)) throw fail('--vendor-fail-task 要非负整数')
+    } else if (flag === '--vendor-reject-submit') {
+      // 每次下单都按文件里的状态码 + 原样回包拒掉——回放一份真实的服务商 4xx 拒绝体（不建任务、不扣钱）。
+      options.vendorRejectSubmit = readRejectSubmit(value())
     } else {
       throw fail(`不认识的参数 ${arg}`)
     }
   }
   if (options.vendor && (options.realProfile || options.userDataDir)) throw fail('假供应商只能用本次新建的隔离资料；不能和 --real-profile / NOMI_UI_USER_DATA 同用，避免改写已有凭据')
-  for (const flag of ['--vendor-pending', '--vendor-drop-submit', '--vendor-fail-task']) {
+  for (const flag of ['--vendor-pending', '--vendor-drop-submit', '--vendor-fail-task', '--vendor-reject-submit']) {
     if (argv.some((arg) => arg.split('=')[0] === flag) && !options.vendor) throw fail(`${flag} 必须和 --vendor fake-apimart 同用`)
   }
   if (options.realProfile && options.data !== 'empty') throw fail('--real-profile 和 --data 不能同时用（真实资料就是起始数据）')

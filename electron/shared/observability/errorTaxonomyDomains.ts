@@ -11,9 +11,16 @@ const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondar
 const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', secondary: 'retry' }
 
 
+/**
+ * 服务商原话放哪：`details` = 只在折叠的「技术详情」里（默认，2026-12-07 Slice 3）；`body` = 卡片正文里标明
+ * 「服务商原话」露出来。只有服务商回了 4xx、我们又说不出比它更准的原因的两类用 `body`（2026-12-16 部分撤回
+ * Slice 3）：这时它的原话就是创作者唯一能照着改的依据，收进详情等于什么都没告诉他。
+ */
+export type ProviderQuotePlacement = 'body' | 'details'
+
 /** Each persisted generation reason has one attribution, translation stem and recovery action pair. */
-function generation<const C extends NomiProblemClass>(problemClass: C, copyKey: string, actions: GenerationErrorActions, vendorSide: boolean) {
-  return { class: problemClass, copyKey, actions, vendorSide }
+function generation<const C extends NomiProblemClass>(problemClass: C, copyKey: string, actions: GenerationErrorActions, vendorSide: boolean, quote: ProviderQuotePlacement = 'details') {
+  return { class: problemClass, copyKey, actions, vendorSide, quote }
 }
 export const GENERATION = {
   auth: generation('account', 'auth', ACCESS_FIRST, true),
@@ -39,7 +46,12 @@ export const GENERATION = {
   'outbound-blocked-credential-origin': generation('account', 'outboundBlockedCredentialOrigin', ACCESS_FIRST, false),
   'credential-redirect': generation('account', 'credentialRedirect', ACCESS_FIRST, false),
   server: generation('vendor', 'server', RETRY_FIRST, true),
-  input: generation('user', 'input', RETRY_FIRST, true),
+  // 服务商的码点名了参数：原样重发必然再被拒 → 主动作不是「重试」（确定性失败给「换个模型」，见文件头那条默认）；
+  // 改好参数再点次动作「重试」。
+  input: generation('user', 'input', SWITCH_FIRST, true, 'body'),
+  // 服务商回了 4xx 却没点名参数：原因我们不知道，谁的问题也不知道（可能是参数，也可能是我们发错了请求）→ class unknown，
+  // 不猜「参数不被接受」；主动作同样不是「重试」（原样重发多半还是被拒，红色重试等于暗示重试能好）。
+  'request-rejected': generation('unknown', 'requestRejected', SWITCH_FIRST, true, 'body'),
   'output-truncated': generation('vendor', 'outputTruncated', RETRY_FIRST, false),
   'output-unreadable': generation('ours', 'outputUnreadable', { primary: 'retry', secondary: null }, false),
   'submission-unknown': generation('unknown', 'submissionUnknown', { primary: 'release-regenerate', secondary: 'reconcile' }, false),

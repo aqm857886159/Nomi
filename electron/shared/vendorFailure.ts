@@ -115,6 +115,20 @@ const SERVER_IDENTIFIERS: ReadonlySet<string> = new Set([
   "service_unavailable",
 ]);
 
+/**
+ * 上游码**点名了某个参数**（OpenAI 兼容一族的错误码：哪个参数值不合法 / 不认识 / 缺了 / 不支持）。
+ * 只有这些码才算「参数不被接受」的证据；`invalid_request_error` 这类 type 只说「请求有问题」，不算
+ * （errorTaxonomy 按它把 400 分成「参数不被接受」与「服务商拒绝了这次请求」两类）。
+ */
+export const PARAMETER_REJECTION_CODES = [
+  "invalid_value",
+  "unknown_parameter",
+  "missing_required_parameter",
+  "unsupported_value",
+  "unsupported_parameter",
+  "string_above_max_length",
+] as const;
+
 const INPUT_IDENTIFIERS: ReadonlySet<string> = new Set([
   "invalid_request_error",
   "not_found_error",
@@ -122,12 +136,7 @@ const INPUT_IDENTIFIERS: ReadonlySet<string> = new Set([
   "invalid_prompt",
   "context_length_exceeded",
   "model_context_window_exceeded",
-  "string_above_max_length",
-  "invalid_value",
-  "unknown_parameter",
-  "missing_required_parameter",
-  "unsupported_value",
-  "unsupported_parameter",
+  ...PARAMETER_REJECTION_CODES,
   "content_filter",
   "model_not_found",
 ]);

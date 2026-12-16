@@ -5,6 +5,7 @@ import { withoutIpcInvokeWrapper } from './contracts/ipcInvokeFailure'
 import { type FailureLocale } from './generationFailureCopy'
 import { decideProblem, type GenerationReason } from './observability/errorTaxonomy'
 import { isReferenceFetchRefusal } from './assets/referenceFetchRefusal'
+import { PARAMETER_REJECTION_CODES } from './vendorFailure'
 import { confirmPublicError, parseVendorErrorFromMessage, stripVendorErrorMarker, parseTaskFailureMessage, type VendorErrorStructuredLite } from './generationFailureWire'
 
 /** 两个入口都可能拿到整页、内联标签或已截断的标签。 */
@@ -40,13 +41,17 @@ export function isTechnicalErrorLine(text: string): boolean {
     || /^HTTP\s+\d{3}(?:$|\s*:\s*provider returned\b)/i.test(text)
 }
 
+const PROVIDER_MESSAGE_LIMIT = 1000
+
 export function cleanProviderMessage(candidate: string | undefined): string {
   const source = String(candidate || '').trim()
   const detail = jsonErrorMessage(source) ?? source
   const msg = detail.replace(/\s+/g, ' ').trim()
   if (!msg || msg === '(no detail from provider)' || isTechnicalErrorLine(detail)) return ''
-  return msg.length > 200 ? `${msg.slice(0, 199)}…` : msg
+  // 上限只防整页回包；原话在卡上默认收两行、点开看全文，按句子长度截会把「全文」截断（2026-12-16）。
+  return msg.length > PROVIDER_MESSAGE_LIMIT ? `${msg.slice(0, PROVIDER_MESSAGE_LIMIT - 1)}…` : msg
 }
+
 
 /** provider 常把报错塞进 JSON：{ error: { message } } / { message } / { error }。有效 JSON 没有消息时给空串，解析失败才给 null。 */
 function jsonErrorMessage(source: string): string | null {
@@ -422,6 +427,8 @@ export function detectAssetTooLarge(raw: string): boolean {
  */
 const UPSTREAM_CODE_KINDS: ReadonlyArray<readonly [GenerationReason, readonly string[]]> = [
   ['model-unavailable-upstream', ['model_not_found', 'model_not_available', 'model_unavailable', 'model_deprecated', 'model_offline', 'model_decommissioned']],
+  // 码点名了参数，才算「参数不被接受」的证据；400 / 409 / 业务码本身不算（见 errorTaxonomy 的 input 拆分）。
+  ['input', PARAMETER_REJECTION_CODES],
 ]
 const KIND_BY_UPSTREAM_CODE: ReadonlyMap<string, GenerationReason> = new Map(
   UPSTREAM_CODE_KINDS.flatMap(([kind, codes]) => codes.map((code) => [code, kind] as const)),
@@ -594,6 +601,10 @@ export function readGenerationFailureEvidence(input: {
     get noTextBrain() { return detectNoTextBrain(raw) },
     get accountGate() { return detectAccountGate(upstream, raw) },
     get modelUnavailable() { return detectModelUnavailableUpstream(structured?.upstreamCode, upstream, raw) },
+    /** 服务商这次回了话（非 2xx 或业务码）；本机请求头守卫、连不上之类没有。 */
+    vendorAnswered: structured !== null && vendorAnswered(structured),
+    /** 上游码点名了某个参数（见 UPSTREAM_CODE_KINDS 的 input 行）。 */
+    get parameterNamed() { return upstreamCodeKind(structured?.upstreamCode) === 'input' },
     get modelNotOpen() { return detectModelNotOpen(upstream, raw) },
     get imageRouteDisabled() { return detectImageRouteDisabled(upstream, raw) },
     get balance() { return detectBalance(upstream, raw) },

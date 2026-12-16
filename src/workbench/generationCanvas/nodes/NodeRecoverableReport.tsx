@@ -79,7 +79,8 @@ export function NodeRecoverableReport({
         </p>
         {report && showRaw ? (
           <div className="mt-2">
-            <TechnicalDetailsBlock raw={report.raw} quote={report.providerMessage} />
+            {/* 可找回卡正文只讲「怎么取回」，不摆原话：判成「原话放正文」的那份也收在这里，原话仍只出现一处。 */}
+            <TechnicalDetailsBlock raw={report.raw} quote={report.providerMessage ?? report.bodyQuote?.text} />
           </div>
         ) : null}
       </div>

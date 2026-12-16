@@ -62,3 +62,19 @@
 - `electron/vendor/vendorFailureCorpus.test.ts`：三扇门归一语料与双反例判别基线（锁住 `VendorErrorCategory` 传输层边界不变）。
 - 既有失败分类与出口行为基线：`src/workbench/observability/generationFailureActions.test.ts`、`src/workbench/observability/generationFailureSurfaces.test.tsx`、`src/workbench/observability/retrievalStageClassification.test.ts`、`src/workbench/observability/narrateWithoutTask.test.ts`、`src/workbench/observability/noChargeClaims.test.ts`、`src/workbench/observability/vendorQuoteProvenance.test.ts`、`src/workbench/observability/legacyEvidence.test.ts`、`src/workbench/observability/localProcessingError.test.ts`、`src/workbench/observability/modelKindMismatch.test.ts`、`src/workbench/observability/noTextBrainError.test.ts`、`src/workbench/observability/opaqueFailure.test.ts`、`src/workbench/ai/lane/laneCommandFailure.test.ts`、`src/workbench/creation/storyboard/exec/storyboardFailureCopy.test.ts`、`electron/capabilityCore/mcpToolResults.test.ts`、`electron/capabilityCore/mcpRpcError.test.ts`、`electron/agentLane/fcAgentScenarios.test.ts`。
 - 尚待 Slice 1 / 2 / 3 补充钉住（不在本次纯文档 PR 提前写码）：`scripts/check-error-registries.mjs`（Slice 1 新建并验证 `main` 上必红）、`redactKernel` 与遥测白名单（Slice 2）、`ErrorDetailsDisclosure` 与 `F-E-2`/`F-E-3` 界面呈现（Slice 3）。
+
+## 12-16 余项：400 猜参数
+
+**现象**：秘塔付费样片（2026-12-15）回 `400 {"error":{"type":"bad_request_error","message":"Idempotency-Key 不能超过 128 个字符 (2013)"}}`——真原因是我们发的请求头超长，卡片却说「参数不被接受 · 请检查比例 / 尺寸」、主按钮红色「重试」。
+
+**为什么 Slice 1 没收住**：Slice 1 只把「传输类别 → 原因」收成一张表（`TRANSPORT_REASON`），表里 `input → input` 原样继承了传输层的「400 / 422 / 409 / 业务码 = input」。传输层的 `input` 只说「请求被拒」，原因层把它读成「参数错」——这是在唯一主人里留下的一处猜。另有第二个家 `electron/agentLane/laneTraceRecorder.mts` 的 `assistantProblem` 自写状态码表（每个 4xx 记成 `input`），轨迹身份和卡片说法分叉。
+
+**改法（源头）**：
+- 原因层拆开：服务商回了话（`vendorAnswered`）而码没点名参数（`parameterNamed`，码表 `PARAMETER_REJECTION_CODES` 唯一一份，传输层和原因层共读）→ 新原因 `request-rejected`（class `unknown`，不归给创作者）；点名了才是 `input`。只拆原因，不增传输类别（`generationFailureWire` 里存量载荷的 `category:'input'` 照样能被新规则读对，老卡升级后自动换说法）。
+- 两类都是确定性失败：主动作「换个模型」，「重试」降为次动作（同文件头「确定性失败给换个模型」那条规则）。
+- 原话放哪成了 `GENERATION` 表的一列（`quote: 'body' | 'details'`），投影只给 `bodyQuote` 或 `providerMessage` 其一——同一句原话不可能同时出现在正文和技术详情。
+- 第二个家删掉：`assistantProblem` 的服务商分支改成 `decideProblem(readGenerationFailureEvidence(...))` 的 `{ class, code }` 投影。
+
+**部分撤回 2026-12-07 Slice 3「原话只进技术详情」**：只对服务商回了话的 `request-rejected` 与 `input` 两类，原话进卡片正文（标「服务商原话」、默认两行、放不下才给「展开」）。理由：这两类我们说不出比服务商更准的原因，它的原话是创作者唯一能照着改的依据；技术文本过滤（JSON / HTML / 堆栈 / 我们的占位）照旧生效。
+
+**再出现会从哪来**：上游用 `param` 字段而非 `code` 点名参数（OpenAI 式 `code: null, param: 'size'`）。这一刀不读 `param`（`jsonUtils` 在 #1980 的文件清单里）；#1980 合入后由协调派一刀把 `param` 接进同一张判据。

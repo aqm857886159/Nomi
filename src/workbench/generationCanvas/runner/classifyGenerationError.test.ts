@@ -239,8 +239,10 @@ describe('classifyGenerationError — 已知分类', () => {
       Buffer.from(JSON.stringify({ category: 'input', httpStatus: 400, upstreamMsg: 'invalid ratio: 21:9 not supported' }), 'utf8').toString('base64') +
       ':: Provider request failed (HTTP 400) at x POST https://x: invalid ratio'
     const r = classifyGenerationError(message)
-    expect(r.kind).toBe('input')
-    expect(r.reason).toBe('参数不被接受')
+    // 没有参数码：不猜「参数不被接受」，如实说被拒，原话（它自己点了 ratio）摆在卡片正文里。
+    expect(r.kind).toBe('request-rejected')
+    expect(r.reason).toBe('服务商拒绝了这次请求')
+    expect(r.bodyQuote?.text).toBe('invalid ratio: 21:9 not supported')
   })
 
   // 2026-07-31 用户真机（同一轮）：本机图 → 免费匿名图床两个全挂 → 整条链断。
@@ -620,7 +622,7 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
     'model-kind-mismatch': true, 'model-not-open': true, 'model-unavailable-upstream': true, 'model-retired': true,
     'image-route-disabled': true, 'account-gate': true, 'content-policy': true, 'input-image-blocked': true,
     'asset-upload-failed': true, 'asset-too-large': true, 'asset-invalid': true, 'reference-unfetchable': true, 'reference-not-in-use': true, 'aspect-ratio-unsupported': true,
-    'outbound-blocked-credential-origin': true, 'credential-redirect': true, server: true, input: true,
+    'outbound-blocked-credential-origin': true, 'credential-redirect': true, server: true, input: true, 'request-rejected': true,
     'output-truncated': true, 'output-unreadable': true, 'submission-unknown': true, 'submission-not-sent': true, 'output-retrieval-failed': true, 'retrieval-incomplete': true, 'local-processing': true, unknown: true,
   }
 
@@ -788,15 +790,16 @@ describe('文本侧错误：走 structured 分支，不靠关键词猜', () => {
       attempt: { kind: 'http', status: opts.statusCode, url: URL_, body: opts.responseBody ?? opts.message ?? '' } })
 
   it.each([
-    ['401 鉴权', 401, 'auth'],
-    ['402 欠费', 402, 'balance'],
-    ['429 限流', 429, 'quota'],
-    ['400 参数', 400, 'input'],
-    ['500 服务商故障', 500, 'server'],
-  ] as const)('%s → kind=%s，且 category 来自源头而不是正则', (_label, statusCode, kind) => {
+    ['401 鉴权', 401, 'auth', 'auth'],
+    ['402 欠费', 402, 'balance', 'balance'],
+    ['429 限流', 429, 'quota', 'quota'],
+    // 400 的传输类别仍是 input，但没有参数码 → 卡上说「服务商拒绝了这次请求」，不猜参数。
+    ['400 被拒', 400, 'input', 'request-rejected'],
+    ['500 服务商故障', 500, 'server', 'server'],
+  ] as const)('%s → kind=%s，且 category 来自源头而不是正则', (_label, statusCode, category, kind) => {
     const message = describeAgentError(apiError({ statusCode }))
     // ① 结构化载荷确实穿过来了（这一条断了就说明 electron 侧没编码）
-    expect(parseVendorErrorFromMessage(message)?.category).toBe(kind)
+    expect(parseVendorErrorFromMessage(message)?.category).toBe(category)
     // ② 分类结果就是它（这一条断了就说明 classifyError 没采信 structured）
     expect(classifyGenerationError(message).kind).toBe(kind)
   })
@@ -811,9 +814,9 @@ describe('文本侧错误：走 structured 分支，不靠关键词猜', () => {
     expect(classifyGenerationError(stripVendorErrorMarker(message)).kind).toBe('unknown')
   })
 
-  it('400 同理——参数被拒不该落进「可能是额度问题」', () => {
+  it('400 同理——被拒不该落进「可能是额度问题」', () => {
     const message = describeAgentError(apiError({ statusCode: 400, message: 'Bad Request' }))
-    expect(classifyGenerationError(message).kind).toBe('input')
+    expect(classifyGenerationError(message).kind).toBe('request-rejected')
     expect(classifyGenerationError(stripVendorErrorMarker(message)).kind).toBe('unknown')
   })
 
@@ -833,7 +836,10 @@ describe('文本侧错误：走 structured 分支，不靠关键词猜', () => {
     const message = describeAgentError(
       apiError({ statusCode: 400, responseBody: JSON.stringify({ error: { message: '官方算力限制，请等待一段时间后再进行使用' } }) }),
     )
-    expect(classifyGenerationError(message).providerMessage).toContain('官方算力限制')
+    // 400 没点名参数 → 原话进卡片正文（同一句只出现一处：正文有，技术详情就不再给）。
+    const report = classifyGenerationError(message)
+    expect(report.bodyQuote?.text).toContain('官方算力限制')
+    expect(report.providerMessage).toBeUndefined()
   })
 
   it('文案信号仍压过状态码——火山「模型未开通」走 404，别被派生成 unknown', () => {
@@ -958,18 +964,39 @@ describe('失败原因按上游自己的码与话归类（一张目录，没有�
     expect(report.providerMessage).not.toContain('taskId')
   })
 
-  // 类的另一头：真参数错**仍然**是「参数不被接受」——本次修的是「没有证据就把 400 说成参数错」，不是取消这个类别。
+  // 类的另一头：上游的码点名了参数，**仍然**是「参数不被接受」——本次修的是「没有证据就把 400 说成参数错」，不是取消这个类别。
   it.each([
     ['size 不在支持列表', "Invalid value for 'size': '3000x3000'. Supported values are: 1024x1024, 1792x1024, 1024x1792.", 'invalid_value'],
-    ['比例不支持', 'aspect_ratio must be one of 1:1, 16:9, 9:16', undefined],
-    ['参数已弃用（不是模型已弃用）', "The 'quality' parameter is deprecated; use 'resolution' instead.", undefined],
-    ['这个模型不支持某个参数（不是模型不可用）', "Parameter 'seed' is not supported for this model", undefined],
-    ['模型不支持这个比例', 'Model seedream-5 does not support aspect ratio 21:9', undefined],
-    ['没有任何说明的 400', 'Bad Request', undefined],
-  ])('真参数错仍归「参数不被接受」：%s', (_label, upstreamMsg, upstreamCode) => {
-    const report = classifyGenerationError(encode({ ...walkPayload, upstreamMsg, ...(upstreamCode ? { upstreamCode } : {}) }))
+    ['不认识的参数', "Unknown parameter: 'seed'.", 'unknown_parameter'],
+    ['缺必填参数', "Missing required parameter: 'prompt'.", 'missing_required_parameter'],
+  ])('码点名了参数仍归「参数不被接受」：%s', (_label, upstreamMsg, upstreamCode) => {
+    const report = classifyGenerationError(encode({ ...walkPayload, upstreamMsg, upstreamCode }))
     expect(report.kind).toBe('input')
     expect(report.reason).toBe(i18n.t('generationCommon.observability.error.input.reason'))
+    // 原话在正文：它说的是哪个参数、该改成什么。
+    expect(report.bodyQuote?.text).toBe(upstreamMsg)
+  })
+
+  // 只有话、没有码：不靠话里的字眼猜「是参数」（关键词判参数是另一种猜）；如实说被拒，原话摆在正文——
+  // 话里本来就写着哪个参数，创作者照着改；话里没写（Bad Request）也不冒充知道原因。
+  it.each([
+    ['比例不支持', 'aspect_ratio must be one of 1:1, 16:9, 9:16'],
+    ['参数已弃用（不是模型已弃用）', "The 'quality' parameter is deprecated; use 'resolution' instead."],
+    ['这个模型不支持某个参数（不是模型不可用）', "Parameter 'seed' is not supported for this model"],
+    ['模型不支持这个比例', 'Model seedream-5 does not support aspect ratio 21:9'],
+    ['没有任何说明的 400', 'Bad Request'],
+  ])('没有参数码的 400 如实说「服务商拒绝了这次请求」，原话进正文：%s', (_label, upstreamMsg) => {
+    const report = classifyGenerationError(encode({ ...walkPayload, upstreamMsg }))
+    expect(report.kind).toBe('request-rejected')
+    expect(report.reason).toBe(i18n.t('generationCommon.observability.error.requestRejected.reason'))
+    expect(`${report.reason} ${report.hint} ${report.bodyQuote?.hint}`).not.toMatch(/比例|尺寸|ratio|size/i)
+    expect(report.bodyQuote?.text).toBe(upstreamMsg)
+    expect(report.providerMessage).toBeUndefined()
+    // 说的东西要在同一个界面上找得到：叫人照原话改的那句只和原话捆在一起；顶层 hint 给没有原话、也没有技术详情的界面（toast），
+    // 不提任何界面元素。
+    expect(report.bodyQuote?.hint).toBe(i18n.t('generationCommon.observability.error.requestRejected.hintBesideQuote'))
+    expect(report.hint).toBe(i18n.t('generationCommon.observability.error.requestRejected.hint'))
+    expect(report.hint).not.toMatch(/原话|技术详情|反馈问题/)
   })
 
   it('URL 路径里的 /model/ 不是证据：证据只读供应商说的那句话', () => {
@@ -1284,8 +1311,8 @@ describe('模型取不到参考图（reference-unfetchable）', () => {
     expect(classifyGenerationError(message).kind).toBe(kind)
   })
 
-  it('别的 400 不被吞：比例不对仍是 input，取结果 / 下载产物 / 上传失败仍是各自的类', () => {
-    expect(classifyGenerationError(structured400('invalid ratio: 21:9 not supported', 'Provider request failed (HTTP 400)')).kind).toBe('input')
+  it('别的 400 不被吞：比例不对仍是服务商拒绝（不是取不到参考图），取结果 / 下载产物 / 上传失败仍是各自的类', () => {
+    expect(classifyGenerationError(structured400('invalid ratio: 21:9 not supported', 'Provider request failed (HTTP 400)')).kind).toBe('request-rejected')
     expect(classifyGenerationError(tagNomiError('output-retrieval-failed', 'Nomi could not retrieve the result: Fetch failed: HTTP 403')).kind).toBe('output-retrieval-failed')
     expect(classifyGenerationError('Failed to download the generated video from https://cdn.example.com/out.mp4').kind).not.toBe('reference-unfetchable')
     expect(classifyGenerationError('素材上传失败：a.png（1MB）的所有上传通道都没成功，所以还没请求这次选的服务商。').kind).toBe('asset-upload-failed')

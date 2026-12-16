@@ -220,9 +220,11 @@ describe('审查回归：业务动作、技术详情和 Agent 未分类日志', 
   ])('HTTP 400 的具体改法保留在供应商证据，Agent 主区显示分类原因 %s', (body, said) => {
     const message = describeAgentError(modelCallFailure({ vendorKey: 'relay',
       attempt: { kind: 'http', status: 400, body, url: SUBMIT_URL } }))
-    expect(classifyGenerationError(message)).toMatchObject({ kind: 'input', providerMessage: said })
+    // 没有参数码的 400：卡片说「服务商拒绝了这次请求」，它的改法放在卡片正文的原话里（不再只藏在技术详情）。
+    expect(classifyGenerationError(message)).toMatchObject({ kind: 'request-rejected', bodyQuote: { text: said } })
+    expect(classifyGenerationError(message).providerMessage).toBeUndefined()
     const shown = providerFailureText(message, (key, params) => i18n.t(key, params))
-    expect(shown).toBe(i18n.t('generationCommon.observability.error.input.reason'))
+    expect(shown).toBe(i18n.t('generationCommon.observability.error.requestRejected.reason'))
     expect(shown).not.toContain(said)
   })
 

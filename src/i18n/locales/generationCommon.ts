@@ -456,7 +456,14 @@ export const zhGenerationCommon = {
       server: { reason: '服务商故障', hint: '服务商服务异常，请稍后重试，或换一个模型。' },
       input: {
         reason: '参数不被接受',
-        hint: '服务商拒绝了请求参数，请检查比例/尺寸等设置，或换一个模型。',
+        hint: '服务商不接受其中一项参数，改好再重试，或换个模型。',
+      },
+      requestRejected: {
+        reason: '服务商拒绝了这次请求',
+        hint: '原样重试多半还会被拒，换个模型试试。',
+        hintDetails: '原样重试多半还会被拒。可以换个模型，或在技术详情里看服务商原话。',
+        hintBesideQuote: '原样重试多半还会被拒。原话说的能改就改，不能改就换个模型或反馈给我们。',
+        hintNoDetail: '服务商没给出可读的原因，原样重试多半还会被拒。换个模型，或点「反馈问题」把详情发给我们。',
       },
       contextLengthExceeded: {
         reason: '输入内容超过了模型上下文上限',
@@ -1997,6 +2004,8 @@ export const zhGenerationCommon = {
     layerSplitLandFailed: '图层已经拆好，但没能存进项目，可以重新取回',
     failedAria: '生成失败：{{reason}}',
     providerMessage: '服务商原话：',
+    quoteExpand: '展开',
+    quoteCollapse: '收起',
     copied: '已复制',
     copyDetails: '复制详情',
     feedback: '反馈问题',
@@ -2521,7 +2530,14 @@ export const enGenerationCommon = {
       },
       input: {
         reason: 'Parameters rejected',
-        hint: 'The provider rejected the request parameters. Check settings such as ratio and size, or choose another model.',
+        hint: "The provider won't accept one of the parameters. Fix it and retry, or switch models.",
+      },
+      requestRejected: {
+        reason: 'The provider rejected this request',
+        hint: 'Retrying as is will likely fail again; try switching models.',
+        hintDetails: "Retrying as is will likely fail again. Switch models, or see the provider's message in Technical details.",
+        hintBesideQuote: "Retrying as is will likely fail again. If you can't fix what the message asks, switch models or report it to us.",
+        hintNoDetail: 'The provider gave no readable reason; retrying as is will likely fail again. Switch models, or use Report Issue to send us the details.',
       },
       contextLengthExceeded: {
         reason: 'Input exceeds the model’s context limit',
@@ -4015,6 +4031,8 @@ export const enGenerationCommon = {
     layerSplitLandFailed: 'The layers are ready but could not be saved to the project. Retrieve them again.',
     failedAria: 'Generation failed: {{reason}}',
     providerMessage: 'Provider message: ',
+    quoteExpand: 'Show all',
+    quoteCollapse: 'Show less',
     copied: 'Copied',
     copyDetails: 'Copy details',
     feedback: 'Report Issue',
