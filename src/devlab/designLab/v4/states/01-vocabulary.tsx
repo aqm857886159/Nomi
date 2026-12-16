@@ -302,7 +302,7 @@ function DockCell({ status, pendingCount = 0, unreadCount = 0 }: {
   return (
     <Piece>
       <div className="flex h-10 items-center justify-end rounded-nomi-sm bg-nomi-chrome pr-2">
-        <NomiEntryPreview status={status} face={status === 'needs-confirm' ? 'idle' : status} pendingCount={pendingCount} unread={unreadCount} open={false} roomy />
+        <NomiEntryPreview status={status} face={status === 'needs-confirm' ? 'idle' : status} pendingCount={pendingCount} unread={unreadCount} open={false} />
       </div>
     </Piece>
   )

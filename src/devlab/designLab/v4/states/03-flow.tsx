@@ -94,7 +94,7 @@ function CollapsedScene(): JSX.Element {
   return (
     <div className="relative flex flex-col bg-nomi-chrome px-2 pb-2" style={{ width: 620, height: 360 }}>
       <div className="flex h-10 shrink-0 items-center justify-end">
-        <NomiEntryPreview status="needs-confirm" face="idle" pendingCount={1} unread={0} open={false} roomy />
+        <NomiEntryPreview status="needs-confirm" face="idle" pendingCount={1} unread={0} open={false} />
       </div>
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-panel bg-[var(--workbench-bg)] ring-1 ring-nomi-line-soft" />
     </div>

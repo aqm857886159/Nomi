@@ -10,6 +10,7 @@
 // 零花费、零外网（主进程网络闸 walkthrough-network-guard 只放行本机）。
 // D2 付费卡的两条（卡上指向元素 ↔ 画布节点）用同一台本机假 Agent：起草器和走查是同一个（_spendCardWalk.createPresenter），
 // 卡摆出来就一直开着——没人按「生成」，零花费。
+import { buildVideoPresentationProbeScript, summarizeVideoProbeResult } from './previewCutOracle.mjs'
 import { timelineTrimHistory } from './timelineTrimHistory.mjs'
 import { generationIdle, prepareGenerationIdle } from './generationIdleScenario.mjs'
 import assert from 'node:assert/strict'
@@ -17,7 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { armResponse, takeResponse } from './responseTimer.mjs'
 import { findCanvasBlankPoint, revealArrivals } from '../../ux/_canvasHit.mjs'
-import { addCanvasNode, canvasAddBar, canvasFitViewButton, ensureAgentPanelOpen, openModelSettings, revealCanvasDock } from '../../ux/_shell.mjs'
+import { addCanvasNode, canvasAddBar, canvasFitViewButton, collapseAgentPanel, ensureAgentPanelOpen, openModelSettings, revealCanvasDock } from '../../ux/_shell.mjs'
 import { uiText } from '../../ux/full-walk/invariants.mjs'
 
 // 两档共用相同的按键序列和量具。正文长度按文本节点计，不计段落分隔符。
@@ -846,11 +847,77 @@ async function creationAiRewriteResult(page, ctx) {
   }
 }
 
-async function ensurePreview(page, ctx) {
+async function ensureGenerationMiniPreviewExpanded(page, ctx) {
+  if (ctx.state.miniPreviewExpanded) return
+  if (ctx.state.onPreview) {
+    await switchTo(page, 'generation')
+    ctx.state.onPreview = false
+    await sleep(page, 400)
+  }
+  const strip = page.locator('[data-timeline-strip]').first()
+  if (await strip.isVisible().catch(() => false)) {
+    await strip.click()
+  }
+  const miniPill = page.locator('.workbench-timeline-minipreview__pill').first()
+  const miniBox = page.locator('.workbench-timeline-minipreview').first()
+  await miniPill.or(miniBox).first().waitFor({ state: 'visible', timeout: 15_000 })
+  if (await miniPill.isVisible().catch(() => false)) {
+    const capsule = page.locator('[data-shell-agent-collapsed-capsule]').first()
+    const capsuleInWay = await capsule.isVisible().catch(() => false)
+    if (capsuleInWay) await ensureAgentPanelOpen(page, '避开右下角收起胶囊以展开画面小窗', { form: 'dock' })
+    await miniPill.click()
+    if (capsuleInWay) await collapseAgentPanel(page, '恢复生成页 Agent 收起态')
+  }
+  await miniBox.waitFor({ state: 'visible', timeout: 15_000 })
+  await page.locator('.workbench-timeline-minipreview video').first().waitFor({ state: 'attached', timeout: 15_000 }).catch(() => {})
+  await sleep(page, 400)
+  ctx.state.miniPreviewExpanded = true
+}
+
+async function ensurePreview(page, ctx, { expandMiniPreview = false } = {}) {
+  if (expandMiniPreview) await ensureGenerationMiniPreviewExpanded(page, ctx)
   if (ctx.state.onPreview) return
   await switchTo(page, 'preview')
   ctx.state.onPreview = true
+  await page.locator('.workbench-preview-player__video').first().waitFor({ state: 'attached', timeout: 15_000 }).catch(() => {})
   await sleep(page, 800)
+}
+
+async function resetPreviewPlayheadToStart(page) {
+  const point = await page.evaluate(() => {
+    const tracks = document.querySelector('.workbench-preview .workbench-timeline__tracks')
+    if (tracks) tracks.scrollLeft = 0
+    const content = document.querySelector('.workbench-preview .workbench-timeline__ruler-content')?.getBoundingClientRect()
+    if (!content) return null
+    return { x: content.left + 2, y: content.top + content.height / 2 }
+  })
+  if (point) {
+    await page.mouse.click(point.x, point.y)
+    await sleep(page, 250)
+  }
+}
+
+/**
+ * ① isMainPreviewVideo 只让可见舞台的 rVFC 进入跨元素呈现序列。
+ * ② STANDBY_HIDE_MECHANISMS 允许活动舞台用 data-preview-stage-role="standby"、inert、
+ *    透明度为零（含父层）、visibility:hidden、display:none 或零尺寸预热，预寻道不算隐藏页写入。
+ * ③ isHiddenVideo 专守 #1992：播放器外、[hidden] 工作区、迷你预览均须零 currentTime 写入、零 seeking。
+ * 页面 rAF 预算单独计为 33ms。视频切点和 ±500ms 窗口同用刷新拍计时。
+ * 24fps@60Hz 正常最大帧间隔 50.0ms，切点 p95 ≤ +1 拍 = 66.7ms、max ≤ +2 拍 = 83.3ms。
+ * 30fps@60Hz 对应的正常最大帧间隔、p95 和 max 上限为 33.3ms / 50.0ms / 66.7ms。
+ */
+async function startVideoPresentationProbe(page, { mode, timeline }) {
+  const clip = timeline?.tracks?.flatMap((track) => track.clips ?? [])
+    .find((clip) => clip?.id && Number.isFinite(clip.startFrame) && clip.startFrame > 0)
+  await page.evaluate(buildVideoPresentationProbeScript({
+    mode, fps: timeline?.fps, scale: timeline?.scale,
+    refClip: clip ? { id: clip.id, startFrame: clip.startFrame } : null,
+  }))
+}
+
+async function stopVideoPresentationProbe(page, options) {
+  const raw = await page.evaluate(() => window.__nomiVideoOracleProbe?.stop())
+  return summarizeVideoProbeResult(raw, options)
 }
 
 /**
@@ -963,26 +1030,30 @@ async function topbarYieldResize(page, ctx) {
   return { raw, yieldFlips: flips, path: 'window edge drag 1440 ↔ 700 ×2 on preview' }
 }
 
-/** ⑩ 预览播放 4 秒的帧间隔。 */
+/** ⑩ 预览播放 4 秒的帧间隔 + rVFC 真视频呈现 + 隐藏迷你预览寻道检测。 */
 async function timelinePlay(page, ctx) {
-  await ensurePreview(page, ctx)
+  await ensurePreview(page, ctx, { expandMiniPreview: true })
+  await resetPreviewPlayheadToStart(page)
   const play = page.locator('.workbench-preview-player__play').first()
   const pauseLabel = uiText('zh-CN', 'timelinePreview.pause')
+  const probe = { mode: 'play', timeline: ctx.fixture.record.payload.timeline, durationMs: 4000 }
+  await startVideoPresentationProbe(page, probe)
   await ctx.startWindow(page)
   await play.click()
-  await sleep(page, 4000)
+  await sleep(page, probe.durationMs)
   // 前提：真的在播（按钮变成「暂停」）。没播起来的 4 秒只是一段静止画面的帧间隔，不作数。
   const playing = (await play.getAttribute('aria-label')) === pauseLabel
+  const videoOracle = await stopVideoPresentationProbe(page, probe)
   const raw = await ctx.stopWindow(page)
   if (playing) await play.click()
   await sleep(page, 400)
-  if (!playing) return { skipped: '点了播放，4 秒后按钮仍不是「暂停」：没播起来' }
-  return { raw, path: 'preview play' }
+  if (!playing) return { skipped: '点了播放，4 秒后按钮仍不是「暂停」：没播起来', ...videoOracle }
+  return { raw, ...videoOracle, path: 'preview play (with generation mini-preview expanded first)' }
 }
 
-/** ⑩ 在时间轴标尺上来回拖播放头 2 秒（真鼠标），量帧间隔。 */
+/** ⑩ 在时间轴标尺上来回拖播放头 2 秒（真鼠标），量帧间隔 + rVFC 呈现 + 隐藏迷你预览寻道。 */
 async function timelineScrub(page, ctx) {
-  await ensurePreview(page, ctx)
+  await ensurePreview(page, ctx, { expandMiniPreview: true })
   // 标尺这一行的左边一格是轨道名的占位（sticky），按下去不 scrub；能 scrub 的是 ruler-content 在滚动口里露出来的那一段。
   const box = await page.evaluate(() => {
     const content = document.querySelector('.workbench-preview .workbench-timeline__ruler-content')?.getBoundingClientRect()
@@ -1000,6 +1071,9 @@ async function timelineScrub(page, ctx) {
   const playheadX = () => page.evaluate(() => document.querySelector('.workbench-preview .workbench-timeline__playhead')?.getBoundingClientRect().left ?? null)
   await page.mouse.move(left, y)
   await page.mouse.down()
+  await sleep(page, 150)
+  const probe = { mode: 'scrub', timeline: ctx.fixture.record.payload.timeline }
+  await startVideoPresentationProbe(page, probe)
   await ctx.startWindow(page)
   const steps = 120
   let travel = 0
@@ -1010,12 +1084,13 @@ async function timelineScrub(page, ctx) {
     if (index === steps / 2) travel = Math.abs(((await playheadX()) ?? 0) - (start ?? 0))
     await sleep(page, 14)
   }
+  const videoOracle = await stopVideoPresentationProbe(page, probe)
   const raw = await ctx.stopWindow(page)
   await page.mouse.up()
   await sleep(page, 300)
   // 前提：播放头真的跟着手走了（拖到一半时离起点至少 100px）；拖的不是标尺就不作数。
-  if (start === null || travel < 100) return { skipped: `拖标尺时播放头只走了 ${Math.round(travel)}px，拖的不是时间轴标尺` }
-  return { raw, playheadTravelPx: Math.round(travel), path: 'timeline ruler scrub' }
+  if (start === null || travel < 100) return { skipped: `拖标尺时播放头只走了 ${Math.round(travel)}px，拖的不是时间轴标尺`, ...videoOracle }
+  return { raw, ...videoOracle, playheadTravelPx: Math.round(travel), path: 'timeline ruler scrub (with generation mini-preview expanded first)' }
 }
 
 /**

@@ -1,6 +1,6 @@
 {
   "id": "timeline-preview-play",
-  "feature": "预览页点播放，播 4 秒，播放期间的帧间隔和长任务",
+  "feature": "先展开生成页迷你预览，再到预览页播放 4 秒。测页面 rAF（预算 33ms）与长任务，跨元素拼接可见舞台 rVFC。24fps@60Hz 正常最大帧间隔 50.0ms，切点 p95 ≤ +1 刷新拍（66.7ms）、max ≤ +2 刷新拍（83.3ms），±500ms 窗口同尺。#1992 要求隐藏视频零 currentTime 写入、零 seeking。",
   "script": "tests/perf/canvas-scale-bench.mjs",
   "args": [
     "--scales",
@@ -10,7 +10,7 @@
     "--warmup",
     "1"
   ],
-  "scale": "时间轴 24 个视频片段（项目里 96 节点）",
+  "scale": "时间轴 24 个视频片段（每段 60 帧 / 2.5s，项目 96 节点，生成页时间轴与迷你预览展开）",
   "metrics": [
     "frameGapP95",
     "longTasks"
@@ -18,7 +18,7 @@
   "budget": 33,
   "group": "⑩ 预览播放",
   "budgetStatus": "approved",
-  "budgetBasis": "视频播放 30fps 一帧 33ms；p95 超过 33ms 就是肉眼可见的掉帧",
+  "budgetBasis": "视频播放 30fps 一帧 33ms；p95 超过 33ms 就是肉眼可见的掉帧；硬约束：rVFC 实际呈现视频帧数 > 0 且隐藏 <video> 寻道与 currentTime 写入 = 0",
   "baseline": {
     "median": 13.3,
     "p95": 16.8,

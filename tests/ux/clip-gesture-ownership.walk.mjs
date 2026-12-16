@@ -135,8 +135,18 @@ async function runZoom(zoomPercent) {
     }
     // 记录最近一次指针 id，用来向 window 派发「系统打断」事件（真实打断来自系统，这里用同类事件复现）。
     await win.evaluate(() => {
-      window.addEventListener('pointerdown', (event) => { window.__lastPointerId = event.pointerId }, true)
+      window.addEventListener('pointerdown', (event) => {
+        window.__lastPointerId = event.pointerId
+        const target = event.target
+        window.__lastClipHit = {
+          owner: target.closest('[data-testid]')?.dataset.testid,
+          clip: target.closest('[data-clip-id]')?.dataset.clipId,
+          handle: target.closest('[data-clip-handle-edge]')?.dataset.clipHandleEdge,
+          x: event.clientX, y: event.clientY,
+        }
+      }, true)
     })
+    const readHit = () => win.evaluate(() => window.__lastClipHit)
     const interrupt = async (kind, targetSelector) => win.evaluate(({ kind: k, selector }) => {
       const pointerId = window.__lastPointerId ?? 1
       if (k === 'pointercancel') window.dispatchEvent(new PointerEvent('pointercancel', { pointerId, bubbles: true, pointerType: 'mouse' }))
@@ -260,6 +270,7 @@ async function runZoom(zoomPercent) {
         const cBox = await box(clip('c'))
         const from = center(cBox)
         await dragFrom(from, 40)
+        const hit = await readHit()
         const draggingBefore = (await clipState('c')).dragging
         await interrupt(kind, '[data-testid="clip-node-clip"][data-clip-id="clip-clip-c"]')
         await win.mouse.move(from.x + 41, from.y) // 浏览器在下一个指针事件前才派发 lostpointercapture
@@ -271,19 +282,19 @@ async function runZoom(zoomPercent) {
         await release()
         const after = await clipState('c')
         record('P7', z, `画布片段拖动被 ${kind} 打断后干净结束并回到拖之前`,
-          draggingBefore === 'true' && draggingAfter === 'false' && draggingAfterMove === 'false' && after.start === before.start,
-          { draggingBefore, draggingAfter, draggingAfterMove, startBefore: before.start, startAfter: after.start })
+          hit.clip === 'clip-clip-c' && !hit.handle && draggingBefore === 'true' && draggingAfter === 'false' && draggingAfterMove === 'false' && after.start === before.start,
+          { hit, clipWidth: cBox.width, draggingBefore, draggingAfter, draggingAfterMove, startBefore: before.start, startAfter: after.start })
       }
       // 拖播放头被打断：之后鼠标再移动，播放头不再跟着走。
       await deselectAll()
-      const lane = node.getByTestId('clip-node-media-lane')
-      const laneBox = await box(lane)
-      const aBox = await box(clip('a'))
-      const sy = laneBox.y + 3
-      const sx = Math.min(laneBox.x + laneBox.width - 20, aBox.x + aBox.width * 0.6)
+      // 固定的轨道上沿坐标在 50% 时会点到片段 A。先证明确实拖动了播放头，才检验中断。
+      const { x: sx, y: sy } = center(await box(node.getByTestId('clip-node-playhead-hit')))
+      const initialX = center(await box(playhead)).x
       await win.mouse.move(sx, sy)
       await win.mouse.down()
       await win.mouse.move(sx + 25, sy, { steps: 5 })
+      const hit = await readHit()
+      const moved = center(await box(playhead)).x - initialX
       await interrupt('pointercancel', '[data-testid="clip-node-axis-content"]')
       await win.waitForTimeout(100)
       const phAtInterrupt = await box(playhead)
@@ -291,8 +302,9 @@ async function runZoom(zoomPercent) {
       await win.waitForTimeout(150)
       const phAfter = await box(playhead)
       await release()
-      record('P7', z, '拖播放头被 pointercancel 打断后不再跟随鼠标', Math.abs(center(phAfter).x - center(phAtInterrupt).x) < 2,
-        { atInterrupt: Math.round(center(phAtInterrupt).x), afterMove: Math.round(center(phAfter).x) })
+      record('P7', z, '拖播放头被 pointercancel 打断后不再跟随鼠标',
+        hit.owner === 'clip-node-playhead-hit' && moved > 5 && Math.abs(center(phAfter).x - center(phAtInterrupt).x) < 2,
+        { hit, moved, atInterrupt: Math.round(center(phAtInterrupt).x), afterMove: Math.round(center(phAfter).x) })
     }
 
     // ───────── P8 手势所有权：每种按法只有一位接管（节点位置 / 画布视口 / 片段 / 播放头 各归其主）─────────
@@ -317,6 +329,7 @@ async function runZoom(zoomPercent) {
       await win.mouse.move(bx, laneBox.y + 4)
       await win.mouse.down()
       await win.mouse.move(bx - 60, laneBox.y + 4, { steps: 6 })
+      const laneHit = await readHit()
       const ph1 = center(await box(playhead)).x
       await release()
       owners.blankLane = { playheadMoved: Math.abs(ph1 - ph0) > 5, nodeMoved: Math.abs((await nodeRect()).x - nodeBefore.x) > 1, panned: Math.abs((await viewportNow()).x - viewportBefore.x) > 0.5 }
@@ -359,10 +372,10 @@ async function runZoom(zoomPercent) {
       const handoff = owners.otherNodeSelected
       record('P8', z, '按在片段 / 空白轨道上只动片段 / 播放头，不挪节点不平移画布；按在标题栏才挪节点；别的节点选着时选中权交给剪辑节点',
         owners.clipBody.clipDragging && !owners.clipBody.nodeMoved && !owners.clipBody.panned
-        && owners.blankLane.playheadMoved && !owners.blankLane.nodeMoved && !owners.blankLane.panned
+        && laneHit.owner === 'clip-node-media-lane' && owners.blankLane.playheadMoved && !owners.blankLane.nodeMoved && !owners.blankLane.panned
         && owners.header.nodeMoved && !owners.header.panned
         && Boolean(handoff) && handoff.sourceSelectedBefore === 'true' && handoff.sourceSelectedAfter === 'false' && handoff.clipNodeSelectedAfter === 'true' && !handoff.sourceMoved,
-        { owners, startC: cState0.start, hadPlayheadBox: Boolean(phBox) })
+        { owners, laneHit, startC: cState0.start, hadPlayheadBox: Boolean(phBox) })
       await snap('p8-ownership')
     }
 

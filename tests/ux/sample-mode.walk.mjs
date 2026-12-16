@@ -28,8 +28,8 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { exitIfWalkSkipped, launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { findCanvasBlankPoint } from './_canvasHit.mjs'
-import { addCanvasNode, canvasSetZoomPercent, canvasZoomPercent, canvasZoomStep, createBlankProject, selectOrAddCanvasNode, ensureAgentPanelOpen, nodeModelTrigger, openNodeModelMenu, openNodeParams, selectedNodeComposer, switchWorkspace } from './_shell.mjs'
+import { expectArrivalsReachable, findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { addCanvasNode, canvasFitView, canvasSetZoomPercent, canvasZoomPercent, canvasZoomStep, createBlankProject, selectOrAddCanvasNode, ensureAgentPanelOpen, nodeModelTrigger, openNodeModelMenu, openNodeParams, selectedNodeComposer, switchWorkspace } from './_shell.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { encryptFixtureKey, startFakeApimartServer } from './_mcpL2Fixture.mjs'
 import { buildWorld } from './_world.mjs'
@@ -333,6 +333,16 @@ for (const run of RUNS) {
     await selectOrAddCanvasNode(win, 'video', 'add the sample node')
     ctx.sampleNodeId = await readNodeId(selectedNodeComposer(win))
     assert(ctx.sampleNodeId, 'sample node id')
+    const knownIds = [ctx.sampleNodeId]
+    const addVideo = async (label) => {
+      await addCanvasNode(win, 'video')
+      const { ids: [id] } = await expectArrivalsReachable(win, { knownIds, label })
+      assert(id && !knownIds.includes(id), label)
+      knownIds.push(id)
+      await expect.poll(() => readNodeId(selectedNodeComposer(win)), { message: label }).toBe(id)
+      await composerIntoView(win, id)
+      return id
+    }
 
     await station('menu', run, async () => {
       await openNodeModelMenu(win, 'open model menu')
@@ -548,15 +558,7 @@ for (const run of RUNS) {
       const sampleRowSeen = await proveProbe(nodeById(win, ctx.sampleNodeId).locator('[data-sample-row]'), '样片节点下方那一行在（探针认得出这一行）')
       const makeFinalSeen = await proveProbe(nodeById(win, ctx.sampleNodeId).locator('[data-sample-make-final]'), '样片节点上的「出高清」在（探针认得出这颗钮）')
       await win.keyboard.press('Escape')
-      await addCanvasNode(win, 'video')
-      await expectVisible(selectedNodeComposer(win), 'plain node composer')
-      await expect.poll(async () => {
-        const currentId = await readNodeId(selectedNodeComposer(win))
-        return currentId && currentId !== ctx.sampleNodeId ? currentId : ''
-      }, { message: 'plain node id' }).not.toBe('')
-      const plainId = await readNodeId(selectedNodeComposer(win))
-      assert(plainId && plainId !== ctx.sampleNodeId, 'plain node id')
-      await composerIntoView(win, plainId)
+      const plainId = await addVideo('plain node composer')
       await pickModel(win, locale, PARENT_LABEL, plainId)
       await openNodeParams(win, 'open params (plain 2.5)')
       const resolution = win.locator('[data-agent-parameter-control="resolution"]').first()
@@ -573,6 +575,8 @@ for (const run of RUNS) {
       await expectAbsent(node.locator('[data-sample-row]'), { provenBy: sampleRowSeen, message: 'board:SampleMode/sample.plain-480p：普通 2.5 选 480p 没有样片行' })
       await expectAbsent(node.locator('[data-sample-make-final]'), { provenBy: makeFinalSeen, message: 'board:SampleMode/sample.old-node：没有「出高清」' })
       await screenshotSettled(win, { path: shot('07-plain-480p') })
+      await canvasFitView(win, '回到样片和普通视频同屏')
+      await waitForCanvasViewportSettled(win)
     })
 
     await station('narrow', run, async () => {
@@ -766,15 +770,7 @@ for (const run of RUNS) {
         await switchWorkspace(win, 'generation')
       }
       if (ctx.clockInstalled) await reopen()
-      await addCanvasNode(win, 'video')
-      await expectVisible(selectedNodeComposer(win), '找回站的新视频节点')
-      await expect.poll(async () => {
-        const currentId = await readNodeId(selectedNodeComposer(win))
-        return currentId && currentId !== ctx.sampleNodeId ? currentId : ''
-      }, { message: '找回站使用独立节点' }).not.toBe('')
-      const id = await readNodeId(selectedNodeComposer(win))
-      assert(id && id !== ctx.sampleNodeId, '找回站使用独立节点')
-      await composerIntoView(win, id)
+      const id = await addVideo('找回站使用独立节点')
       await pickModel(win, locale, SAMPLE_LABEL[locale], id)
       await fillPrompt(win, locale === 'en' ? 'A gull takes off from a lighthouse' : '海鸥从灯塔起飞')
       const node = () => nodeById(win, id)

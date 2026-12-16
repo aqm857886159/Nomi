@@ -49,11 +49,6 @@ export function topbarUpdateCompact(barWidth: number, step: TopbarYieldStep): bo
   return barWidth < TOPBAR_ROOMY_WIDTH || step >= 4
 }
 
-/** Nomi 胶囊放不放得下（和让位步数无关：胶囊不在让位顺序里，C3）。 */
-export function topbarRoomy(barWidth: number): boolean {
-  return barWidth >= TOPBAR_ROOMY_WIDTH
-}
-
 /**
  * `current` 是量的那一刻已经在用的步数（量到的宽已经按它收过）。返回该走到第几步、分段挪多少。
  * 放不下也走到第 ④ 步为止（Windows 700 英文那一格，E6 推迟）。

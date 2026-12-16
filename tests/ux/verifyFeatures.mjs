@@ -85,11 +85,12 @@ export const FEATURES = {
     },
   },
   canvas: {
-    summary: '生成画布（加节点条 + 左下缩放簇）',
+    summary: '生成画布（加节点条 + 左下缩放簇，可传 fit 适应视图）',
     guide: ['canvas.add-node'],
-    exits: ['_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#switchWorkspace', '_shell.mjs#switchGenerationView'],
+    exits: ['_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#switchWorkspace', '_shell.mjs#switchGenerationView', '_shell.mjs#canvasFitView'],
     async goto(ctx) {
       await ensureCanvas(ctx)
+      if (ctx.args[0] === 'fit') await shell.canvasFitView(ctx.win())
     },
   },
   'canvas-node': {
