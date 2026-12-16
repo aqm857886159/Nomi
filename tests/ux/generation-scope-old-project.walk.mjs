@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const nativeFetch = globalThis.fetch
 globalThis.fetch = (input, init) => {
@@ -166,9 +167,28 @@ async function oldProject() {
 async function canvasDispatch() {
   await configureProvider()
   await ui('goto', 'canvas-node', 'image')
+  const selected = '.generation-canvas-v2-node[data-kind="image"][data-selected="true"]'
+  const hint = 'button[data-canvas-arrival-hint]'
+  const created = new Set()
+  const arrival = () => read(`({ id: document.querySelector('${selected}')?.dataset.nodeId, hint: Boolean(document.querySelector('${hint}')) })`)
   for (let index = 0; index < (phase === 'single' ? 3 : 4); index += 1) {
     if (index) await click('css:[data-add-intent="image"]')
-    await ui('fill', `css:.generation-canvas-v2-node[data-kind="image"] >> nth=${index} >> [data-prompt-box] .ProseMirror`, `L scope ${phase} ${locale} node ${index}`)
+    // 视口外的节点不挂载。按到达提示找到本次新卡，不用 DOM 顺序推算它的身份。
+    let card
+    await expect.poll(async () => {
+      card = await arrival()
+      return card.hint || Boolean(card.id && !created.has(card.id))
+    }, { timeout: stationTimeout(), message: `image ${index} must arrive` }).toBe(true)
+    if (card.hint) {
+      await click(`css:${hint}`)
+      await expect.poll(async () => {
+        card = await arrival()
+        return !card.hint && Boolean(card.id && !created.has(card.id))
+      }, { timeout: stationTimeout(), message: `image ${index} must be selected` }).toBe(true)
+    }
+    const { id } = card
+    created.add(id)
+    await ui('fill', `css:${selected}[data-node-id="${id}"] [data-prompt-box] .ProseMirror`, `L scope ${phase} ${locale} node ${index}`)
     if (!index) {
       await click(locale === 'en' ? 'aria:Model' : 'aria:模型')
       await click('role:option=GPT Image 2.6 Flare')
@@ -184,7 +204,9 @@ async function canvasDispatch() {
   await ui('press', `${shortcutModifier}+a`)
   await ui('press', `${shortcutModifier}+g`)
   await shot('01-before-group')
-  const generateGroup = () => click('css:[data-frame-generate-all]:enabled')
+  // 刚编组时浮条会覆盖框头；用选中组的「生成整组」，与 openGroupSpendConfirm 同一入口。
+  const groupAction = uiText(locale === 'en' ? 'en' : 'zh-CN', 'generationCommon.canvas.group.toolbarGenerate')
+  const generateGroup = () => click(`role:button=${groupAction}`)
   await generateGroup()
   if (phase === 'single') {
     await expect.poll(() => fixture.images.length, { timeout: stationTimeout() }).toBe(3)
@@ -250,6 +272,7 @@ try {
 } catch (error) {
   result.ok = false
   result.error = String(error.stack || error)
+  console.error(result.error)
   await shot('failure').catch(() => {})
   process.exitCode = 1
 } finally {
