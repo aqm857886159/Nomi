@@ -8,6 +8,8 @@ import assert from 'node:assert/strict'
 import { load } from 'js-yaml'
 import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
 import * as summary from './nightly-walk-summary.mjs'
+import { DRIVER_EVIDENCE_ROOT, WALK_EVIDENCE_PREFIX } from '../tests/ux/_walkEvidence.mjs'
+import { defaultEvidenceDir } from '../tests/ux/uiDriverOptions.mjs'
 
 const { classifyRow, summarizeRows, updateIssue, mayWriteIssue, makeLogReader, readRows, wakeVerdict } = summary
 const row = (walk, status = 1, log = `${walk}.log`) => ({ walk, status, seconds: 3, log })
@@ -387,4 +389,74 @@ test('夜跑全量检查逾期，不把欠账当作走查失败，也不让全�
   updateIssue({ result: late, repo: 'o/r', run: issue.run })
   assert.equal(summary.readState(issue.body).state.recovered, false)
   assert.doesNotMatch(issue.comments.join('\n'), /夜跑已恢复/)
+})
+
+// ── 红了留图（2026-12-17）：run 49820308325 的 late-resend 红在「等确认卡」，只有日志、没有图，定不了是卡没出还是确认 / 收起卡住 ──
+test('红了的那条走查留下它自己的截图（含观察器记下的失败帧、临时区证据目录里的图）；同批之前走查的旧图、别处的图不收；绿的和跳过的一张不留', (t) => {
+  const root = makeTempDir('nomi-nightly-failure-shots-'); t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const into = path.join(root, 'runner-temp', 'nightly-failure-shots')
+  const write = (file, mtimeMs) => {
+    const full = path.join(root, file); fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, 'png')
+    if (mtimeMs) fs.utimesSync(full, mtimeMs / 1000, mtimeMs / 1000)
+  }
+  const since = Date.now() - 1000
+  // 旧案的形状（run 49820308325 的日志）：同批先跑的 late-result 留下的图，和 late-resend 自己的 feel 证据、三面截图。
+  write('tests/ux/shots/generation-lock-exit/zh-CN-i5-free-result.png', since - 60_000)
+  const feel = 'artifacts/feel/generation-lock-exit-d2880ca2-1ac6-4c25-a965-d2b015ce5718'
+  const own = [
+    '.tmp/generation-lock-exit/zh-CN-FAIL.png',
+    `${feel}/19.png`,
+    `${feel}/contact-sheet.json`,
+    'tests/ux/shots/generation-lock-exit/zh-CN-i5b-canvas-confirm.png',
+    'tests/ux/shots/generation-lock-exit/zh-CN-i5b-storyboard-after-cancel.png',
+  ]
+  for (const file of own) write(file)
+  // 走 walkEvidenceDir 的走查（nomi-walk-*）和驱动默认落点（nomi-verify/）把图写在系统临时区：这段时间写下的收，归到 tmp/ 下；
+  // 之前那条走查留下的证据目录、临时区里别的东西（Electron 资料目录之类）不收。
+  const scratch = makeTempDir('nomi-nightly-failure-shots-scratch-'); t.after(() => fs.rmSync(scratch, { recursive: true, force: true }))
+  const scratchWrite = (file, mtimeMs) => {
+    const full = path.join(scratch, file); fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, 'png')
+    if (mtimeMs) fs.utimesSync(full, mtimeMs / 1000, mtimeMs / 1000)
+  }
+  // 驱动那一路用驱动自己算出的默认落点，证明它真落在收图找的地方。
+  const driverOut = path.relative(scratch, defaultEvidenceDir({ root, tmp: scratch }))
+  assert.equal(driverOut.split(path.sep)[0], DRIVER_EVIDENCE_ROOT)
+  const ownTemp = [`${WALK_EVIDENCE_PREFIX}Ab3dE9/guard/bar.png`, `${driverOut.replaceAll(path.sep, '/')}/canvas.png`]
+  for (const file of ownTemp) scratchWrite(file)
+  scratchWrite(`${WALK_EVIDENCE_PREFIX}0ldD1r/before.png`, since - 60_000)
+  scratchWrite('nomi-test-profile/Cache/data_0', undefined)
+  scratchWrite(`${WALK_EVIDENCE_PREFIX}instances/123-lock.json`, undefined)
+  // 失败帧不在那两处：观察器的 contact-sheet.json 点到哪张收哪张——检出目录外的（交给上面证据目录那一路）、之前就有的不收，读不出的记录不算。
+  write('.tmp/generation-lock-exit/zh-CN-i5-old.png', since - 60_000)
+  const elsewhere = makeTempDir('nomi-nightly-failure-shots-outside-'); t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(elsewhere, 'outside.png'), 'png')
+  const sheet = ['.tmp/generation-lock-exit/zh-CN-FAIL.png', 'tests/ux/shots/generation-lock-exit/zh-CN-i5b-canvas-confirm.png', '.tmp/generation-lock-exit/zh-CN-i5-old.png'].map((file) => ({ screenshot: path.join(root, file) }))
+  fs.writeFileSync(path.join(root, feel, 'contact-sheet.json'), JSON.stringify([...sheet, { screenshot: path.join(elsewhere, 'outside.png') }, { label: 'no screenshot' }, null]))
+  const walk = 'tests/ux/generation-lock-exit-late-resend.walk.mjs'
+  // 全绿的那一夜：每条都是 0 或 125，归档目录根本不出现，上传步骤 if-no-files-found: ignore 什么都不传。
+  for (const status of ['0', '125']) assert.deepEqual(summary.collectFailureShots({ root, scratch, walk, status, since, into }), [])
+  assert.equal(fs.existsSync(into), false)
+  assert.deepEqual(summary.collectFailureShots({ root, scratch, walk, status: '1', since, into }), [...own, ...ownTemp.map((file) => `tmp/${file}`)].sort())
+  for (const file of [...own, ...ownTemp.map((file) => `tmp/${file}`)]) assert.ok(fs.statSync(path.join(into, path.basename(walk), file)).isFile())
+  assert.equal(fs.existsSync(path.join(into, path.basename(walk), 'tests/ux/shots/generation-lock-exit/zh-CN-i5-free-result.png')), false)
+  for (const stray of ['outside.png', 'before.png', 'data_0', '123-lock.json']) assert.equal(fs.readdirSync(into, { recursive: true }).some((file) => String(file).includes(stray)), false, stray)
+  for (const bad of ['', 'x', '17e11']) assert.throws(() => summary.collectFailureShots({ root, walk, status: '1', since: bad, into }), /--failure-shots/, '开跑时间读不出就报错，不能当成 0 把整夜的图全收')
+})
+
+test('工作流在每条走查定了结论之后归档、出错不打断后面的走查；归档在检出目录外，只传 7 天、不进汇总下载', () => {
+  const workflow = load(fs.readFileSync('.github/workflows/nightly-walkthroughs.yml', 'utf8'))
+  const steps = workflow.jobs.walks.steps
+  const script = steps.find((s) => s.name === 'Run non-paid walkthrough batch').run
+  const at = (text) => { const index = script.indexOf(text); assert.ok(index >= 0, `工作流里没有：${text}`); return index }
+  const collect = at('node scripts/nightly-walk-summary.mjs --failure-shots "$RUNNER_TEMP/nightly-failure-shots" "$walk" "$status" "$((started * 1000))"')
+  assert.ok(at('started=$(date +%s)') < at('timeout 600 xvfb-run'), '开跑时间在这条走查启动前取（取整到秒，只会早不会晚）')
+  assert.ok(at('if [ "$guard" -ne 0 ]; then status=$guard; fi') < collect, '树核对改过的结论也算红')
+  assert.ok(at('set +e') < collect && collect < script.indexOf('set -e', collect), '归档出错不能让 set -e 打断这一批')
+  const upload = steps.find((s) => s.name === 'Upload failed walk screenshots')
+  assert.equal(upload.if, 'always()')
+  assert.equal(upload.with.path, '${{ runner.temp }}/nightly-failure-shots/**')
+  assert.equal(upload.with['if-no-files-found'], 'ignore')
+  assert.equal(upload.with['retention-days'], 7)
+  const pattern = workflow.jobs.report.steps.find((s) => s.uses?.startsWith('actions/download-artifact')).with.pattern
+  assert.equal(upload.with.name.startsWith(pattern.replace('*', '')), false, '汇总只下载日志，不下载截图')
 })
