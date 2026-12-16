@@ -31,7 +31,7 @@ export const SPEND_TOKEN_DOORS = [
   { door: TRY_MODEL, role: 'run-approved', test: 'electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts',
     why: '本次尝试的 Run 批准后发一次。全自动只可代答非显式新单且上单结果确定的试跑。' },
   { door: CERTIFICATION, role: 'run-approved', test: 'electron/integrationCertification/runtimeComfyReconcile.test.ts',
-    why: '认证沿用 Comfy 预留的 Run 号，本机不核费，远端确认后才提交。' },
+    why: '认证沿用 ComfyUI 预留的 Run 号和价目主人的 local 判定，不按主机地址另问。' },
   { door: 'write|electron/video/deconstructVideo.ts|runTask', role: 'mints', mintIn: 'electron/video/deconstructSpend.ts',
     test: 'electron/video/deconstructSpend.test.ts',
     why: '视频拆解：开跑前在 deconstructSpend.ts 问人、铸一颗覆盖整批的令牌，逐镜带着发（例外 ③）；整条链的整机演练仍是缺口（文本矩阵 #6）。' },
@@ -57,7 +57,7 @@ export const SPEND_TOKEN_DOORS = [
   { door: 'write|electron/capabilityCore/canvasTransportProvider.ts|runTask', role: 'run-approved',
     why: '画布单镜 Run 的传输：RUN_APPROVED_ADMISSION，批准住在单镜 Run 的门上（主进程手势收据）。' },
   { door: 'write|electron/tasks/comfyCandidateTest.ts|runTask', role: 'free-local',
-    why: 'ComfyUI 候选试跑：本机显卡，闸对 ComfyUI 放行。新手页的工作流试生成走这条（nomi:tasks:comfy-candidate-test），不经 nomi:tasks:run。' },
+    why: 'ComfyUI 候选试跑沿用 local 报价。新手页的工作流试生成走这条（nomi:tasks:comfy-candidate-test），不经 nomi:tasks:run。' },
 
   // ── 渲染层经 nomi:tasks:run 的门：没有调用方带令牌，所以只有本地 ComfyUI 能真跑起来 ──
   // 付费种类过不了主进程的闸：electron/tasks/taskSpend.ts 的 consumeTaskSpend 只对 ComfyUI 放行，其余走

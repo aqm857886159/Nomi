@@ -11,13 +11,17 @@ import type { TaskRequest } from "../taskTypes";
 import type { PendingSpendConfirm } from "./productionPendingSpend";
 import { createSubmissionIntent, type AppSpendRequest, type AppSpendSource } from "./submissionIntent";
 
-/** The quote is display data. Only the current Run presentation can authorize its job. */
-export async function askForAppSpend(pending: PendingSpendConfirm, order: AppSpendRequest, request: TaskRequest) {
+/** The Run owns the pending job. Only the price owner can classify a request as local. */
+export async function askForAppSpend(
+  pending: PendingSpendConfirm, order: AppSpendRequest, request: TaskRequest,
+  newAttemptRequiresUserConfirmation: boolean,
+) {
   const { vendor, model: modelKey, source } = order;
-  const price = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog());
-  if (source?.kind === "certification" && price?.kind === "local") return true;
-  const lines = [{ vendorKey: vendor, modelKey, price }];
   const browser = source?.kind === "browser" ? source : undefined;
+  const mustAsk = !!browser || order.priorOutcomeUnknown || (order.explicitNew && newAttemptRequiresUserConfirmation);
+  const price = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog());
+  if (!mustAsk && (price?.kind === "local" || order.spendDecidedBy === "policy:full_auto")) return true;
+  const lines = [{ vendorKey: vendor, modelKey, price }];
   const reply = await requestRendererDecision("spend.confirm", {
     ...pending,
     projectId: browser?.projectId,

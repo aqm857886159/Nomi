@@ -10,8 +10,7 @@ import { createProductionRunLock, inspectProductionRunLockFile } from "./product
 import { productionRunPaths } from "./productionRunPaths";
 import { createProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
 import { createRunOwnedGenerationSubmission } from "./generationSubmission";
-import { latestJobForShot } from "../shared/productionShotJobs";
-import { projectPendingSpendConfirm, assertPendingSpendIdentity } from "./productionPendingSpend";
+import { APP_EXECUTIONS_PROJECT_ID, assertPendingSpendIdentity, projectAppPendingSpendConfirm } from "./productionPendingSpend";
 import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 import type { RunTaskFn } from "../capabilityCore/core";
 import type { RunApprovedAdmission } from "../tasks/taskSpend";
@@ -24,7 +23,9 @@ export class SubmissionDeclinedError extends Error {}
 export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" };
 export type AppSpendRequest = { vendor: string; model: string; kind: string; prompt: string; params: Record<string, unknown>; spendDecidedBy?: string;
   /** The order before this one has an uncertain outcome. Frozen here so the confirmation wording and every retry read one fact. */
-  priorOutcomeUnknown?: boolean; source?: AppSpendSource };
+  priorOutcomeUnknown?: boolean;
+  /** A safe retry is still the same explicit order, including after a declined or closed card. */
+  explicitNew?: true; source?: AppSpendSource };
 type Result = { id?: string; status?: string; assets?: unknown[]; raw?: unknown; error?: string };
 
 /** Why a record cannot carry another claim in place. Any value means: a plain call stays closed, an explicit new order moves the record aside. */
@@ -82,7 +83,7 @@ function parseSnapshot(bytes: string): { snapshotCursor: number } | null {
  * records, the fact that an order was ever issued) lives beside the Run directory, never inside it.
  */
 export function createSubmissionIntent(input: { root: string; scope: readonly string[]; operationId?: string; networkTransport?: "app-fetch" }) {
-  const projectId = "app-executions";
+  const projectId = APP_EXECUTIONS_PROJECT_ID;
   const intentId = input.operationId ?? `intent-${digest(input.scope)}`;
   const repository = createProductionRunRepository({ projectDirResolver: (id) => id === projectId ? input.root : null });
   const claimDir = path.join(input.root, ".nomi", "intent-claims", intentId);
@@ -252,7 +253,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
       const priorRequest = previousReceipt?.request;
       const priorOutcomeUnknown = retry ? !!priorRequest?.priorOutcomeUnknown
         : explicitNew && (!previousReceipt || !!damage || previousReceipt.accepted === "unknown" || (previousReceipt.accepted === "not_sent" && !!priorRequest?.priorOutcomeUnknown));
-      if (explicitNew) request = { ...request, spendDecidedBy: "user" };
+      if (explicitNew || (retry && priorRequest?.explicitNew)) request = { ...request, explicitNew: true, spendDecidedBy: "user" };
       // The mode is read at every attempt. A retry skips the person only when full-auto held at both ends,
       // so neither turning full-auto off nor turning it on after a human decision slips past the card.
       if (retry) request = { ...request, spendDecidedBy: request.spendDecidedBy === "policy:full_auto" && priorRequest?.spendDecidedBy === "policy:full_auto" ? "policy:full_auto" : "user" };
@@ -273,7 +274,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
       // Ad hoc media and page URLs are needed only in memory until the card closes.
       const persisted = request.source ? { vendor: request.vendor, model: request.model, kind: request.kind, prompt: "", params: {} } : frozen;
       const run = prior ?? repository.createGenerationDraft({
-        operationId: runId, projectId, origin: { host: "nomi" },
+        operationId: runId, projectId, origin: { host: "nomi" }, cardHidden: true,
         candidate: { candidateId: runId, revision: 1, moduleId: "generation", providerId: request.vendor, modelId: request.model,
           mode: request.kind, prompt: persisted.prompt, parameters: persisted.params, references: [] },
         policy: { trustedHosts: ["nomi"], allowedProviders: [request.vendor], allowedModels: [request.model], maxSpend: null, maxAttemptsPerJob: 1 },
@@ -288,11 +289,11 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
       const store = envelopeFor(runId, jobId);
       store.seal({ runId, jobId, runtimeTaskId: jobId, contractHash: fingerprint,
         providerIdempotencyKey: job.idempotencyKey, requestFingerprint: fingerprint, request: persisted });
-      const pending = projectPendingSpendConfirm(claimed);
+      const pending = projectAppPendingSpendConfirm(claimed, jobId);
       if (!pending) throw new Error("Submission has no pending spend");
       writeJsonFileAtomic(claims.issued, { schemaVersion: 1, operationId: runId });
       fsyncDirectoryIfDurable(claimDir);
-      return { owned: true as const, job, envelope: store.read()!, explicitNew, pending, revision: claimed.revision,
+      return { owned: true as const, job, envelope: store.read()!, pending, revision: claimed.revision,
         receipt: receipt(runId, job), fingerprint, frozen };
     } finally {
       try { quiet?.release(); } finally { lock.release(lease); }
@@ -330,10 +331,8 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
   function assertCurrent(claimed: Claim) {
     const { runId } = claimed.pending;
     const run = repository.read(projectId, runId);
-    const pending = run && projectPendingSpendConfirm(run);
-    const job = run && latestJobForShot(run);
-    if (!run || run.status !== "draft" || run.revision !== claimed.revision || !pending || pending.operationId !== runId || latestId() !== runId
-      || job?.status !== "authorization_required" || job.jobId !== claimed.job.jobId
+    const pending = run && projectAppPendingSpendConfirm(run, claimed.job.jobId);
+    if (!run || run.revision !== claimed.revision || !pending || pending.operationId !== runId || latestId() !== runId
       || claimed.fingerprint !== digest(claimed.frozen)
       || envelopeFor(runId, claimed.job.jobId).read()?.requestFingerprint !== claimed.fingerprint) {
       throw new Error("Submission attempt is not current");
@@ -351,7 +350,6 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
       const { vendor, model } = claimed.frozen;
       const issuedAt = new Date().toISOString();
       const commands: Omit<RunCommand, "expectedRevision">[] = [
-        { commandId: "withdraw", type: "generation.withdraw", payload: { reason: confirmed ? "resolved" : "user_closed" }, issuedAt },
         { commandId: "decision", type: "job.status", issuedAt, payload: { jobId,
           status: confirmed ? "authorized" : "needs_attention", patch: confirmed ? {} : { errorCode: "provider_not_reached" } } },
       ];
@@ -388,15 +386,11 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     const { vendor, model: modelKey } = order;
     const request = { kind: order.kind as import("../taskTypes").TaskRequest["kind"], prompt: order.prompt,
       extras: { ...order.params, modelKey, modelAlias: modelKey, nodeId: runId } };
-    const mustAsk = order.source || order.priorOutcomeUnknown || (claimed.explicitNew && claimed.receipt.newAttemptRequiresUserConfirmation);
-    const auto = !mustAsk && order.spendDecidedBy === "policy:full_auto";
-    let confirmed = auto;
+    let confirmed = false;
     try {
-      if (!auto) {
-        const { askForAppSpend } = await import("./appSpendDecision");
-        const agreed = await askForAppSpend(claimed.pending, order, request);
-        confirmed = agreed && (isActive?.() ?? true);
-      }
+      const { askForAppSpend } = await import("./appSpendDecision");
+      const agreed = await askForAppSpend(claimed.pending, order, request, claimed.receipt.newAttemptRequiresUserConfirmation);
+      confirmed = agreed && (isActive?.() ?? true);
     } finally { decide(claimed, confirmed); }
     if (!confirmed) throw new SubmissionDeclinedError("Submission was not confirmed");
     let result: Result | undefined;

@@ -1019,7 +1019,11 @@ export class IntegrationSessionService {
       session.stage = session.candidates.length ? "needs_selection" : "ready_to_certify";
     });
   }
-  /** HTTP 只做免费自检。ComfyUI 认证复用这次预留的 Run，只有本机工作流免问。 */
+  /**
+   * 跑一次**不花钱**的自检，通过就落库。2026-09-12 用户拍板：接模型没有付费验证，
+   * 因此这里没有收据、没有挑战、没有真人手势章——谁拥有这个会话，谁就能直接调它。
+   * （删掉的那套东西唯一的作用是「授权花钱」；钱的闸只剩画布每次提交时的报价卡。）
+   */
   async start(
     sessionId: unknown,
     expectedRevision: unknown,

@@ -261,13 +261,8 @@ function quoteUserCatalogPrice(
  */
 export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogState, file = snapshotFile): VendorPricePreview | null {
   const vendorName = typeof payload?.vendorKey === "string" ? vendorDisplayName(payload.vendorKey, catalog) : undefined;
-  // Remote ComfyUI endpoints share the vendor family. Only a loopback endpoint proves this is local.
-  if (isComfyuiVendor({ key: payload?.vendorKey })) {
-    const base = catalog.vendors.find((vendor) => vendor.key === payload.vendorKey)?.baseUrlHint;
-    const endpoint = base && URL.canParse(base) ? new URL(base) : undefined;
-    if (endpoint && ["http:", "https:"].includes(endpoint.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)) {
-      return { kind: "local", origin: "local", unit: "usd", usd: 0, source: `local:${payload.vendorKey}`, ...(vendorName ? { vendorName } : {}) };
-    }
+  if (typeof payload?.vendorKey === "string" && isComfyuiVendor({ key: payload.vendorKey })) {
+    return { kind: "local", origin: "local", unit: "usd", usd: 0, source: `local:${payload.vendorKey}`, ...(vendorName ? { vendorName } : {}) };
   }
   const snapshot = typeof payload?.vendorKey === "string" ? officialSnapshot(payload.vendorKey, catalog, file) : null;
   const unknown = (reason: PriceUnknownReason, modelId?: string): VendorPricePreview => ({

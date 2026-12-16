@@ -95,17 +95,14 @@ function sha(value: unknown): string {
 
 describe("runtime ComfyUI reconciliation", () => {
   it.each([
-    { local: true, confirmed: false, sent: true },
-    { local: false, confirmed: false, sent: false },
-    { local: false, confirmed: true, sent: true },
-    { local: false, confirmed: true, sent: false, cancel: true },
-  ])("certification local=$local confirmed=$confirmed sent=$sent owns one Run and at most one submit", async ({ local, confirmed, sent, cancel }) => {
+    "http://127.0.0.1:8188", "http://192.168.1.25:8188", "https://cloud.invalid", "",
+  ])("ComfyUI certification at %s needs no card and submits once across replay", async (baseUrlHint) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-certification-run-"));
     const vendor = mocks.catalog.vendors[0];
     const before = vendor.baseUrlHint;
     vi.stubEnv("NOMI_SETTINGS_DIR", root);
     try {
-      vendor.baseUrlHint = local ? before : "https://cloud.invalid";
+      vendor.baseUrlHint = baseUrlHint;
       mocks.active = false;
       const ledger = new OperationLedger(path.join(root, "operations.json"));
       const repo = createProductionRunRepository({ projectDirResolver: () => path.join(root, "app-executions") });
@@ -126,30 +123,18 @@ describe("runtime ComfyUI reconciliation", () => {
       const workflow = service.submitWorkflow(session.id, session.revision, "codex", WORKFLOW, { outputNodeId: "1", outputKind: "image" });
       const ready = service.resolveInput(session.id, workflow.revision, "codex", {});
       const key = "one-attempt";
-      const reservation = () => ledger.getByIdempotencyKey(`${session.id}:${key}`)!;
-      mocks.decide.mockReset().mockImplementation(async () => {
-        expect(reservation().checkpoint).toBe("prepared");
-        expect(repo.readApprovals("app-executions", reservation().runId)).toEqual([]);
-        if (cancel) service.cancel(session.id, service.get(session.id, "codex").revision, "codex");
-        return { confirmed };
-      });
+      mocks.decide.mockReset();
       const result = await service.start(session.id, ready.revision, "codex", key);
-      const id = reservation().runId;
-      expect(mocks.decide).toHaveBeenCalledTimes(local ? 0 : 1);
-      if (!local) expect(mocks.decide).toHaveBeenCalledWith("spend.confirm", expect.objectContaining({ operationId: id, nodeId: id }));
-      expect(result.stage).toBe(sent ? "completed" : cancel ? "cancelled" : "failed");
-      expect(repo.read("app-executions", id)?.status).toBe(sent ? "completed" : "cancelled");
-      expect(repo.readApprovals("app-executions", id)).toHaveLength(sent ? 1 : 0);
-      if (sent) {
-        expect(repo.readApprovals("app-executions", id)[0].maxAttemptsPerJob).toBe(1);
-        expect(submit).toHaveBeenCalledWith(expect.objectContaining({ vendor: vendor.key }),
-          expect.objectContaining({ spendGate: expect.any(Function) }), { idempotencyKey: `${id}:attempt-1:1` });
-      }
-      const replay = service.start(session.id, result.revision, "codex", key);
-      if (sent) await expect(replay).resolves.toMatchObject({ stage: "completed" });
-      else await expect(replay).rejects.toThrow("is not ready to start");
-      expect(submit).toHaveBeenCalledTimes(sent ? 1 : 0);
-      expect(mocks.decide).toHaveBeenCalledTimes(local ? 0 : 1);
+      const id = ledger.getByIdempotencyKey(`${session.id}:${key}`)!.runId;
+      expect(mocks.decide).not.toHaveBeenCalled();
+      expect(result.stage).toBe("completed");
+      expect(repo.read("app-executions", id)?.status).toBe("completed");
+      expect(repo.readApprovals("app-executions", id)).toMatchObject([{ maxAttemptsPerJob: 1 }]);
+      expect(submit).toHaveBeenCalledWith(expect.objectContaining({ vendor: vendor.key }),
+        expect.objectContaining({ spendGate: expect.any(Function) }), { idempotencyKey: `${id}:attempt-1:1` });
+      await expect(service.start(session.id, result.revision, "codex", key)).resolves.toMatchObject({ stage: "completed" });
+      expect(submit).toHaveBeenCalledTimes(1);
+      expect(mocks.decide).not.toHaveBeenCalled();
     } finally {
       vendor.baseUrlHint = before;
       mocks.active = false;
