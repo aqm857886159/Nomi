@@ -11,6 +11,7 @@ const catalog = {
   vendors: [
     { key: 'apimart', baseUrlHint: 'https://api.apimart.ai' },
     { key: 'kie', baseUrlHint: 'https://api.kie.ai/v1' },
+    { key: 'metaso', baseUrlHint: 'https://metaso.cn' },
   ],
   mappings: [{ vendorKey: 'apimart', modelKey: 'm', submit: { url: 'https://upload.apimart.ai/x' } }],
 }
@@ -24,6 +25,13 @@ describe('paidWalkAllowlist', () => {
 
   it('only opens the authorised vendors', () => {
     expect(paidWalkAllowlist(catalog, ['apimart']).join()).not.toContain('kie')
+  })
+
+  it('Metaso opens only the catalog API origin and its exact result origin', () => {
+    expect(paidWalkAllowlist(catalog, ['metaso'])).toEqual(['https://metaso.cn', 'https://files.metaso.cn'])
+    const moved = { vendors: [{ key: 'metaso', baseUrl: 'https://other.example.test/v2' }] }
+    expect(paidWalkAllowlist(moved, ['metaso'])).toEqual(['https://other.example.test', 'https://files.metaso.cn'])
+    expect(paidWalkAllowlist(catalog, ['apimart', 'kie']).join()).not.toContain('metaso.cn')
   })
 
   it('throws instead of silently under-configuring', () => {
@@ -171,6 +179,32 @@ describe('openPaidWalk wiring', () => {
 })
 
 // 演练判据（2026-11-15）：放行名单是空的，判的是「挡下的第一条是不是授权供应商、在不在收窄花钱面之后」。宁可错判不过。
+describe('Metaso rehearsalVerdict', () => {
+  const judgedAllow = paidWalkAllowlist(catalog, ['metaso'])
+  const verdict = (entry) => rehearsalVerdict({ entries: [entry], lockedAtEntry: 0, judgedAllow })
+
+  it.each([
+    'https://metaso.cn/api/minimax/v2/credits/balance',
+    'https://metaso.cn/api/minimax/v2/query/video_generation/task-1?return_result_prompt=true',
+    'https://metaso.cn/api/minimax/v2/query/image_generation/task-2',
+    'https://files.metaso.cn/task-1/content',
+  ])('reads cannot satisfy the create requirement even without a method: %s', (url) => {
+    for (const method of [undefined, 'GET', 'HEAD']) {
+      const entry = { kind: 'blocked', via: 'fetch', method, url, host: new URL(url).hostname }
+      expect(vendorRowClass(entry)).toEqual({ station: 'vendor-read', methodInferred: !method })
+      expect(verdict(entry)).toMatchObject({ passed: false, station: 'vendor-read', shots: { reached: 0 } })
+    }
+  })
+
+  it.each(['video_generation', 'image_generation'])('counts a real %s create, with or without a recorded POST', (endpoint) => {
+    for (const method of [undefined, 'POST']) {
+      const entry = { kind: 'blocked', via: 'product-guard', method, url: `https://metaso.cn/api/minimax/v2/${endpoint}`, host: 'metaso.cn' }
+      expect(vendorRowClass(entry)).toEqual({ station: 'vendor-create', methodInferred: !method })
+      expect(verdict(entry)).toMatchObject({ passed: true, station: 'vendor-create', shots: { reached: 1 } })
+    }
+  })
+})
+
 describe('rehearsalVerdict', () => {
   const judgedAllow = ['https://api.apimart.ai', '*.getapib.org']
   const loaded = { kind: 'guard-loaded', layers: ['fetch', 'socket', 'chromium'] }
@@ -458,11 +492,27 @@ describe('isVendorResultHost · 供应商成品下载域名判定（复用 VENDO
     ['IMG.GETAPIB.ORG', 'apimart'],
     ['tempfile.aiquickdraw.com', undefined],
     ['tempfile.aiquickdraw.com', 'kie'],
+    ['files.metaso.cn', undefined],
+    ['files.metaso.cn', 'metaso'],
+    ['FILES.Metaso.CN', undefined],
+    ['FILES.Metaso.CN', 'metaso'],
   ])('matches registered vendor result download host: host=%s vendor=%s', (host, vendorKey) => {
     expect(isVendorResultHost(host, vendorKey)).toBe(true)
   })
 
   it.each([
+    'sub.files.metaso.cn', 'evilfiles.metaso.cn', 'files.metaso.cn.evil.test',
+    'metaso.cn', 'tmpfiles.org', 'api.apimart.ai',
+  ])('rejects %s with and without a Metaso filter', (host) => {
+    expect(isVendorResultHost(host)).toBe(false)
+    expect(isVendorResultHost(host, 'metaso')).toBe(false)
+  })
+
+  it.each([
+    ['files.metaso.cn', 'apimart'],
+    ['files.metaso.cn', 'kie'],
+    ['getapib.org', 'metaso'],
+    ['tempfile.aiquickdraw.com', 'metaso'],
     ['evilgetapib.org', undefined],
     ['getapib.org.evil.test', undefined],
     ['tmpfiles.org', undefined],

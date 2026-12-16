@@ -32,6 +32,7 @@ const { isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } 
 export const VENDOR_RESULT_DOMAINS = Object.freeze({
   apimart: ['*.getapib.org'],
   kie: ['https://tempfile.aiquickdraw.com'],
+  metaso: ['https://files.metaso.cn'],
 })
 
 function originsIn(text) {
@@ -139,7 +140,7 @@ const BRAIN_PATH = /\/(?:chat\/completions|responses|messages)$/
  * 没记方法的行（产品闸、走查闸 fetch 层不记方法）按路径推：查列表 / 查余额 / 查任务是读；路径是个文件（下载成片）、
  * 或主机是供应商的成片下载域，也是读；连接层没有路径（推不出来），宁低不高按读；声明过的上传口是上传；其余按创建算。
  */
-const READ_PATH = /\/(?:models|balance|pricing)(?:\/[^/]+)*$|\/tasks?\/[^/]+$|\.[a-z0-9]{2,5}$/i
+const READ_PATH = /\/(?:models|balance|pricing)(?:\/[^/]+)*$|\/(?:tasks?|query\/(?:video|image)_generation)\/[^/]+$|\.[a-z0-9]{2,5}$/i
 /**
  * 供应商自己的上传口，按路径认。唯一出处是产品的上传声明（electron/catalog/assetIngestionRegistry.ts 的图片 / 视频两张表，
  * 取每条上传声明的 endpointPath，没有就取 endpoint 的路径），不手抄第二份。
