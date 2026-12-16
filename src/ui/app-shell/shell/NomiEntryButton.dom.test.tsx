@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest'
 import { NomiEntryButton } from './ShellNomiEntry'
 import { nomiEntryLook } from './nomiEntryLook'
 
-it('keeps capsule copy off the native toggle while forwarding button attributes and clicks', () => {
+it('forwards button attributes and clicks to the native toggle', () => {
   const container = document.createElement('div')
   const root = createRoot(container)
   const onClick = vi.fn()
@@ -15,7 +15,7 @@ it('keeps capsule copy off the native toggle while forwarding button attributes 
   try {
     flushSync(() => root.render(
       <NomiEntryButton look={look} pendingCount={2} open={false} label={label}
-        capsuleText="等你确认 2" title={label} onClick={onClick} />,
+        title={label} onClick={onClick} />,
     ))
     const button = container.querySelector('button')!
     expect(button.hasAttribute('capsuletext')).toBe(false)
