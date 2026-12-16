@@ -37,7 +37,18 @@
       "先跑一周量误报率，按 promotion 里写死的条件再决定升不升红。",
       "⚠️ 下面的 promotion.reviewDue 已过期且 2026-09-15 那次续期**刻意没改它**：它不阻断任何门岗，改日期只会把一次到期的复盘变成备忘录。这条复盘本身没做，是笔明账。"
     ],
-    "watchWords": ["session", "retry", "steer", "steering", "parent", "compaction", "harness", "transcript", "persistence", "resume"],
+    "watchWords": [
+      "session",
+      "retry",
+      "steer",
+      "steering",
+      "parent",
+      "compaction",
+      "harness",
+      "transcript",
+      "persistence",
+      "resume"
+    ],
     "exemptions": "scripts/framework-boundary-advisory-exemptions.json",
     "promotion": {
       "reviewDue": "2026-09-14",
@@ -85,7 +96,7 @@
     {
       "id": "mcp-server",
       "doc": "docs/research/2026-12-12-mcp-server-reference-conformance.md",
-      "due": "2026-12-31",
+      "due": "2026-12-15",
       "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
       "why": "2026-10-05 已按 docs/plan/2026-10-05-mcp-official-sdk.md 接入 @modelcontextprotocol/server@2.3.0（Server / StdioServerTransport / NodeStreamableHTTPServerTransport / Elicitation / Server Instructions），但尚未把 9 层逐层对照表与 2.5.0 新能力（无状态 Streamable HTTP、SEP-2640 Skills）独立落盘对照，记账并在到期前收口。"
     }
@@ -93,7 +104,9 @@
   "frameworks": [
     {
       "id": "whisper-cpp",
-      "packages": ["whisper.cpp"],
+      "packages": [
+        "whisper.cpp"
+      ],
       "version": "OpenWhispr-0.0.10",
       "fourColumnTable": "docs/plan/2026-09-17-local-transcription.md",
       "referenceConformance": {
@@ -101,16 +114,29 @@
         "upstreamVersion": "OpenWhispr-0.0.10",
         "doc": "docs/plan/2026-09-17-local-transcription.md"
       },
-      "capabilities": [{
-        "id": "multilingual-sidecar",
-        "provides": "whisper-server provides multilingual ASR and automatic language detection via multipart /inference; Nomi owns verified installation and video task orchestration only.",
-        "evidence": "https://github.com/ggml-org/whisper.cpp/blob/master/examples/server/README.md; https://github.com/OpenWhispr/openwhispr/blob/main/scripts/download-whisper-cpp.js",
-        "scope": ["electron/localSpeech/", "electron/shared/localSpeech/"],
-        "forbidden": [
-          { "id": "no-english-only-weights", "pattern": "ggml-[a-z0-9-]+\\.en(?:[.-])", "why": "English-only weights cannot satisfy the multilingual invariant; use the engine's multilingual models." },
-          { "id": "no-second-engine", "pattern": "(?:faster-whisper|sherpa-onnx|whisper-rs)", "why": "The approved single whisper.cpp engine already owns inference; a second engine splits execution and supply-chain ownership." }
-        ]
-      }]
+      "capabilities": [
+        {
+          "id": "multilingual-sidecar",
+          "provides": "whisper-server provides multilingual ASR and automatic language detection via multipart /inference; Nomi owns verified installation and video task orchestration only.",
+          "evidence": "https://github.com/ggml-org/whisper.cpp/blob/master/examples/server/README.md; https://github.com/OpenWhispr/openwhispr/blob/main/scripts/download-whisper-cpp.js",
+          "scope": [
+            "electron/localSpeech/",
+            "electron/shared/localSpeech/"
+          ],
+          "forbidden": [
+            {
+              "id": "no-english-only-weights",
+              "pattern": "ggml-[a-z0-9-]+\\.en(?:[.-])",
+              "why": "English-only weights cannot satisfy the multilingual invariant; use the engine's multilingual models."
+            },
+            {
+              "id": "no-second-engine",
+              "pattern": "(?:faster-whisper|sherpa-onnx|whisper-rs)",
+              "why": "The approved single whisper.cpp engine already owns inference; a second engine splits execution and supply-chain ownership."
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "pi",
@@ -123,11 +149,18 @@
       "version": "1.10.0",
       "fourColumnTable": "docs/plan/2026-09-07-agent-runtime-rebuild.md",
       "historyContextConformance": "docs/research/2026-09-19-pi-history-read-side/prior-art.md",
-      "referenceConformance": {"doc": "docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md", "upstreamVersion": "1.7.0", "verifiedAt": "2026-11-28", "note": "逐层对照核在 1.7.0 上；2026-12-12 升到 1.10.0 时只做了 1.7.0→1.10.0 的上游差异审计（agent-core / schema / 工具与压缩源码零差异，仅 pi-ai 目录与重试规则有改动），九层逐层对照未在 1.10.0 上重跑，待下次复核后同改 verifiedAt 与 upstreamVersion。参考实现 = pi coding agent 1.7.0（Agent + SessionManager v3 + pi-schema + coding tools 含 Windows PowerShell + @google/genai@3.6.1 自定义 fetch）。九层全在、未裁剪；已同提交删掉 laneSupersededReads、TypeBox 工具校验双轨、BomTolerantExecutionEnv 与 6 参 adaptPiTool 胶水。"},
+      "referenceConformance": {
+        "doc": "docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md",
+        "upstreamVersion": "1.7.0",
+        "verifiedAt": "2026-11-28",
+        "note": "逐层对照核在 1.7.0 上；2026-12-12 升到 1.10.0 时只做了 1.7.0→1.10.0 的上游差异审计（agent-core / schema / 工具与压缩源码零差异，仅 pi-ai 目录与重试规则有改动），九层逐层对照未在 1.10.0 上重跑，待下次复核后同改 verifiedAt 与 upstreamVersion。参考实现 = pi coding agent 1.7.0（Agent + SessionManager v3 + pi-schema + coding tools 含 Windows PowerShell + @google/genai@3.6.1 自定义 fetch）。九层全在、未裁剪；已同提交删掉 laneSupersededReads、TypeBox 工具校验双轨、BomTolerantExecutionEnv 与 6 参 adaptPiTool 胶水。"
+      },
       "why": "2026-09-06 #546 架构评审：接入时只接了最底层的 agent loop，pi 已提供的会话持久化、有序转录、重试、价格与 steer/followUp 各被我们重写了一份，而且更差。这张表把那次评审的结论钉成机器判据。",
       "surface": {
         "why": "2026-09-07 真实事故：electron/agentLane/laneTools.mts 给所有 lane 工具硬写 executionMode:'sequential'，而 pi 的 AgentTool.executionMode 逐工具可选；同一个对象字面量里 replay 已经改成从 mutates 派生。四列表与逐层对照都看的是「层」，看不见「字段」，所以两份都没拦住。",
-        "scope": ["electron/agentLane/"],
+        "scope": [
+          "electron/agentLane/"
+        ],
         "sources": [
           {
             "package": "@earendil-works/pi-agent-core",
@@ -136,7 +169,9 @@
               {
                 "name": "AgentTool",
                 "why": "每个 Nomi lane 工具都要造一个这个形状（laneTools.mts）。这是本门岗的起因：这个类型的字段是「逐工具可选」的，而我们对所有工具写同一份就会静默吞掉并行读或安全重放。",
-                "declaredIn": ["node_modules/@earendil-works/"],
+                "declaredIn": [
+                  "node_modules/@earendil-works/"
+                ],
                 "anchors": [
                   {
                     "kind": "typeAnnotation",
@@ -195,7 +230,9 @@
               {
                 "name": "AgentOptions",
                 "why": "pi 1.7.0 Agent 的完整运行装配面：初始状态、流式驱动、请求前注入、工具前后钩子、回合结束判停、steer/followUp 排队模式与身份头全在这张表上。",
-                "declaredIn": ["node_modules/@earendil-works/"],
+                "declaredIn": [
+                  "node_modules/@earendil-works/"
+                ],
                 "anchors": [
                   {
                     "kind": "typeAnnotation",
@@ -308,7 +345,9 @@
               {
                 "name": "CompactionSettings",
                 "why": "pi-coding-agent 原生上下文压缩的阈值契约（laneContextBudget.mts）：reserveTokens 与 keepRecentTokens 直接决定长创作对话何时摘要与保留多少近期上下文。",
-                "declaredIn": ["node_modules/@earendil-works/"],
+                "declaredIn": [
+                  "node_modules/@earendil-works/"
+                ],
                 "anchors": [
                   {
                     "kind": "typeAnnotation",
@@ -440,7 +479,9 @@
           "id": "session-persistence",
           "provides": "SessionManager v3 owns append-only JSONL persistence, parentId branch trees, compaction/context_edit projection, and version migration; UI page caches never feed model context.",
           "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/core/session-manager.d.ts `export declare class SessionManager` / `buildSessionProjection` / `appendContextEdit`",
-          "scope": ["electron/agentLane/"],
+          "scope": [
+            "electron/agentLane/"
+          ],
           "forbidden": [
             {
               "id": "opt-out-of-session-store",
@@ -458,7 +499,9 @@
           "id": "retry-policy",
           "provides": "RetryPolicy + isRetryableAssistantError + retryDelayMs：模型请求的重试判定与指数退避，由 LANE_RETRY_POLICY 与 provider 重试驱动",
           "evidence": "@earendil-works/pi-ai@1.7.0 dist/utils/retry.d.ts `RetryPolicy` / `retryDelayMs` / `isRetryableAssistantError`；pi-coding-agent@1.7.0 dist/core/compaction/compaction.d.ts:107 `completeSummarization(..., retry?: RetryPolicy)`",
-          "scope": ["electron/agentLane/"],
+          "scope": [
+            "electron/agentLane/"
+          ],
           "forbidden": [
             {
               "id": "retry-disabled-wholesale",
@@ -476,7 +519,9 @@
           "id": "context-compaction",
           "provides": "自动压缩 compaction（reserveTokens / keepRecentTokens）+ appendContextEdit：超阈值时用 prepareCompaction + compact 摘要旧消息、保留尾巴、落可回放条目；重复读经 appendContextEdit 原生替换模型投影",
           "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/core/compaction/compaction.d.ts:55 `estimateProjectedContextTokens` / :59 `shouldCompact` / :135 `prepareCompaction` / :144 `compact`；我们的唯一设置入口 electron/agentLane/laneContextBudget.mts `laneCompactionSettings`",
-          "scope": ["electron/agentLane/"],
+          "scope": [
+            "electron/agentLane/"
+          ],
           "forbidden": [
             {
               "id": "compaction-disabled",
@@ -494,7 +539,9 @@
           "id": "steering",
           "provides": "Agent.steer() / followUp()：把用户的新指令按流式状态排进当前回合或下一回合",
           "evidence": "@earendil-works/pi-agent-core@1.7.0 dist/agent.d.ts:97 `steer(message)` / :99 `followUp(message)`",
-          "scope": ["electron/agentLane/"],
+          "scope": [
+            "electron/agentLane/"
+          ],
           "forbidden": [
             {
               "id": "host-owned-steering-queue",
@@ -512,7 +559,9 @@
           "id": "resource-loading",
           "provides": "DefaultResourceLoader & loadSkillsFromDir：扩展 / skills / prompts / themes / AGENTS 文件的发现、加载与系统提示词装配",
           "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/core/resource-loader.d.ts `DefaultResourceLoader`；dist/core/skills.d.ts `loadSkillsFromDir`",
-          "scope": ["electron/agentLane/"],
+          "scope": [
+            "electron/agentLane/"
+          ],
           "forbidden": [
             {
               "id": "hand-rolled-resource-loader",
@@ -535,7 +584,10 @@
           "id": "ordered-transcript",
           "provides": "Agent.subscribe + SessionManager branch entries own ordered runtime and persisted transcript state; projectLaneSnapshot reduces neutral LaneSnapshot without re-ordering.",
           "evidence": "@earendil-works/pi-agent-core@1.7.0 dist/agent.d.ts:83 `subscribe`；@earendil-works/pi-coding-agent@1.7.0 dist/core/session-manager.d.ts `getBranch`",
-          "scope": ["electron/agentLane/", "electron/shared/agentLane/"],
+          "scope": [
+            "electron/agentLane/",
+            "electron/shared/agentLane/"
+          ],
           "forbidden": [
             {
               "id": "flatten-text-deltas-into-one-string",
@@ -583,20 +635,31 @@
     },
     {
       "id": "xyflow-react",
-      "packages": ["@xyflow/react"],
+      "packages": [
+        "@xyflow/react"
+      ],
       "version": "13.1.0",
       "fourColumnTable": "docs/research/2026-09-07-react-flow-subflows-vs-frame.md",
       "referenceConformance": {
         "doc": "docs/research/2026-10-07-xyflow-reference-implementation-conformance.md",
         "upstreamVersion": "13.1.0",
         "verifiedAt": "2026-12-16",
-        "layers": ["工具", "转录渲染", "会话", "控制流", "扩展 API", "观测与测试"],
+        "layers": [
+          "工具",
+          "转录渲染",
+          "会话",
+          "控制流",
+          "扩展 API",
+          "观测与测试"
+        ],
         "note": "参考实现 = reactflow.dev 的 API 文档、Learn 指南（无障碍、测试、性能、子流）与 examples（暗色、撤销重做、保存恢复）；同类各取一行 tldraw / Excalidraw。裁掉上下文 / 模型与花费 / 安全三层：交互内核不碰它们。子流那层复用 2026-09-07 的四列表（13.1.0 父子语义未变）。四条没想到列在文档末尾清单。"
       },
       "why": "2026-09-07 R29 边界检查：React Flow 12 的 sub-flows 我们一层都没接。两件核心语义（extent:'parent' 禁止成员出框、expandParent 父追着子长大）与 Nomi 的框语义正面相反，故不是重造而是刻意不用；相交计算与手势归属两处原本绕开了内核公共 API（真·自研债），已在 PR #550 返工改回公共 API。",
       "surface": {
         "why": "第二条登记，用来证明这道门岗与框架无关：判据里没有一个 pi 的符号，换成一个 React 组件的 props 面照样跑。选它还因为它同族——生成画布那个 <ReactFlow> 上有一整排写死的字面量开关。",
-        "scope": ["src/workbench/generationCanvas/"],
+        "scope": [
+          "src/workbench/generationCanvas/"
+        ],
         "sources": [
           {
             "package": "@xyflow/react",
@@ -605,7 +668,10 @@
               {
                 "name": "ReactFlowProps",
                 "why": "生产画布唯一的内核入口（R23：只允许 React Flow 一个交互/变换内核）。这排 props 就是「这次拖动归谁」「哪些键能删节点」的全部声明面，写死一颗就等于把一条产品判据钉在代码里而没人复核。",
-                "declaredIn": ["node_modules/@xyflow/react/", "node_modules/@xyflow/system/"],
+                "declaredIn": [
+                  "node_modules/@xyflow/react/",
+                  "node_modules/@xyflow/system/"
+                ],
                 "anchors": [
                   {
                     "kind": "jsxElement",
@@ -866,7 +932,12 @@
                     "verdict": "unused",
                     "why": "选中集的真相源在 Zustand，选中变化只经 onNodesChange 一条路回写。再接一份内核的选中事件就是同一语义两份定义（R14.1）；框选只用到 onSelectionEnd（收框那一下要落 Zustand）。"
                   },
-                  "selectionMode": {"verdict": "derived", "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:198", "reason": "SelectionMode.Partial＝扫到即选，是 docs/plan/2026-06-14-canvas-smoothness-ABC.md §B2 拍板的框选语义（旧内核做 AABB 相交）。内核默认 Full 要求整张卡完全落进框内，用户得把框拉得比卡还大。", "why": "迁移时漏传、2026-09-11 回填①补回；值是 @xyflow/react 的枚举成员，机器扫出来算动态赋值。"},
+                  "selectionMode": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:198",
+                    "reason": "SelectionMode.Partial＝扫到即选，是 docs/plan/2026-06-14-canvas-smoothness-ABC.md §B2 拍板的框选语义（旧内核做 AABB 相交）。内核默认 Full 要求整张卡完全落进框内，用户得把框拉得比卡还大。",
+                    "why": "迁移时漏传、2026-09-11 回填①补回；值是 @xyflow/react 的枚举成员，机器扫出来算动态赋值。"
+                  },
                   "panActivationKeyCode": {
                     "verdict": "upstream-default",
                     "default": "'Space'",
@@ -980,16 +1051,39 @@
                     "verdict": "unused",
                     "why": "画布样式只走设计 token 与组件 className（R10：全局/内联样式只可减不可增）。从内核 props 传内联样式会开出第二条样式源。"
                   },
-                  "zoomOnScroll": {"verdict": "derived", "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:203", "why": "按「画布手势」二选一设置（#832，2026-07-31 用户拍板）派生：src/workbench/generationCanvas/reactFlow/canvasViewportGestureProps.ts 把 resolveWheelIntent 的真值表翻译成这颗开关。"},
+                  "zoomOnScroll": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:203",
+                    "why": "按「画布手势」二选一设置（#832，2026-07-31 用户拍板）派生：src/workbench/generationCanvas/reactFlow/canvasViewportGestureProps.ts 把 resolveWheelIntent 的真值表翻译成这颗开关。"
+                  },
                   "zoomOnPinch": {
                     "verdict": "upstream-default",
                     "default": "true",
                     "why": "触控板捏合缩放，同上。"
                   },
-                  "panOnScroll": {"verdict": "derived", "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:204", "why": "与 zoomOnScroll 互斥，由同一档设置在 src/workbench/generationCanvas/reactFlow/canvasViewportGestureProps.ts 一处派生——两颗分开写迟早漂成「既缩放又平移」。"},
-                  "panOnScrollSpeed": {"verdict": "derived", "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:206", "reason": "1 = 1:1 跟手，与旧内核 `scheduleOffset({ x: offsetRef.current.x - panX … })` 等价；内核默认 0.5 让同样的两指滑动只走一半路程，与旧画布并排一试就不跟手。", "why": "和 panOnScroll 同一处交出（src/workbench/generationCanvas/reactFlow/canvasViewportGestureProps.ts）：速度跟着开关走。"},
-                  "panOnScrollMode": {"verdict": "derived", "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:205", "reason": "Free（自由方向）：限制成单轴会把触控板的斜向滑动折成一根轴，用户读到的是「画布卡住了」。", "why": "和 panOnScroll 同一处交出（src/workbench/generationCanvas/reactFlow/canvasViewportGestureProps.ts），开关开了模式却留在别处是这类配置最常见的漂移。"},
-                  "zoomOnDoubleClick": {"verdict": "constant", "value": "false", "reason": "旧画布没有「双击空白」这个手势，双击在本产品里是卡内进编辑态的起手式；内核默认 true 会让一次误触突然放大一档，并与卡内双击抢同一下输入。", "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:200"},
+                  "panOnScroll": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:204",
+                    "why": "与 zoomOnScroll 互斥，由同一档设置在 src/workbench/generationCanvas/reactFlow/canvasViewportGestureProps.ts 一处派生——两颗分开写迟早漂成「既缩放又平移」。"
+                  },
+                  "panOnScrollSpeed": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:206",
+                    "reason": "1 = 1:1 跟手，与旧内核 `scheduleOffset({ x: offsetRef.current.x - panX … })` 等价；内核默认 0.5 让同样的两指滑动只走一半路程，与旧画布并排一试就不跟手。",
+                    "why": "和 panOnScroll 同一处交出（src/workbench/generationCanvas/reactFlow/canvasViewportGestureProps.ts）：速度跟着开关走。"
+                  },
+                  "panOnScrollMode": {
+                    "verdict": "derived",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:205",
+                    "reason": "Free（自由方向）：限制成单轴会把触控板的斜向滑动折成一根轴，用户读到的是「画布卡住了」。",
+                    "why": "和 panOnScroll 同一处交出（src/workbench/generationCanvas/reactFlow/canvasViewportGestureProps.ts），开关开了模式却留在别处是这类配置最常见的漂移。"
+                  },
+                  "zoomOnDoubleClick": {
+                    "verdict": "constant",
+                    "value": "false",
+                    "reason": "旧画布没有「双击空白」这个手势，双击在本产品里是卡内进编辑态的起手式；内核默认 true 会让一次误触突然放大一档，并与卡内双击抢同一下输入。",
+                    "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:200"
+                  },
                   "reconnectRadius": {
                     "verdict": "unused",
                     "why": "线缆端点不可拖改：一条边表示「上游产物 → 下游参考槽」的语义绑定，拖端点等于改语义。要改就重新连一次（onConnect），产品里没有「拖端点」这个动作。"
@@ -1130,7 +1224,10 @@
           "id": "subflow-parenting",
           "provides": "parentId + extent:'parent' + expandParent + ParentLookup：节点父子、拖父动子、边界约束、父自动扩张",
           "evidence": "@xyflow/system@1.0.2 dist/index.d.ts:109-120（parentId/extent/expandParent）、:227（ParentLookup）；https://reactflow.dev/learn/layouting/sub-flows",
-          "scope": ["src/workbench/generationCanvas/reactFlow/", "src/workbench/generationCanvas/components/"],
+          "scope": [
+            "src/workbench/generationCanvas/reactFlow/",
+            "src/workbench/generationCanvas/components/"
+          ],
           "justifiedOwnImplementation": {
             "reason": "extent:'parent' 与「拖出框=退组」正面冲突（它 clamp 位置，成员根本拖不出去）；expandParent 逐字就是 2026-09-06 实拍里那条 bug——框追着跑掉的成员长大。原生三件里两件必须关掉，第三件「拖父动子」我们的 moveGroupNodes 还额外带 categoryId 过滤，原生父子不认识 Nomi 的分类。所以这不是重造轮子，是这个轮子朝相反方向转。",
             "ours": [
@@ -1158,7 +1255,9 @@
           "id": "node-intersection",
           "provides": "getIntersectingNodes / isNodeIntersecting / getInternalNode：基于内核 nodeLookup 的绝对坐标（拖动中逐帧更新）+ measured 真实渲染尺寸做命中计算",
           "evidence": "@xyflow/react@13.1.0 dist/index.d.ts:1422（getIntersectingNodes）、:1435（isNodeIntersecting）、:1364（getInternalNode）；@xyflow/system@1.0.2 dist/index.d.ts:143-149（InternalNodeBase.measured / internals.positionAbsolute）",
-          "scope": ["src/workbench/generationCanvas/components/"],
+          "scope": [
+            "src/workbench/generationCanvas/components/"
+          ],
           "forbidden": [
             {
               "id": "hand-rolled-node-rect-for-hit-testing",
@@ -1171,7 +1270,9 @@
           "id": "gesture-ownership",
           "provides": "panOnDrag / selectionOnDrag / nodesDraggable / nodeDragThreshold：声明式地把一次拖动判给谁",
           "evidence": "@xyflow/react@13.1.0 dist/index.d.ts:899（panOnDrag）、:789（selectionOnDrag）、:838（nodesDraggable）、:1123（nodeDragThreshold）",
-          "scope": ["src/workbench/generationCanvas/"],
+          "scope": [
+            "src/workbench/generationCanvas/"
+          ],
           "forbidden": [
             {
               "id": "capture-phase-gesture-theft",
@@ -1184,7 +1285,9 @@
           "id": "internal-store-lookups",
           "provides": "nodeLookup / parentLookup 由 adoptUserNodes + updateAbsolutePositions 维护，是内核私有面",
           "evidence": "@xyflow/system@1.0.2 dist/index.d.ts:1540（updateAbsolutePositions）、:1555（adoptUserNodes）、:226-227（NodeLookup / ParentLookup）",
-          "scope": ["src/workbench/generationCanvas/reactFlow/"],
+          "scope": [
+            "src/workbench/generationCanvas/reactFlow/"
+          ],
           "forbidden": [
             {
               "id": "write-internal-parent-lookup",
