@@ -72,8 +72,8 @@
     "date": "2026-12-14"
   },
   "/en/models": {
-    "hash": "0fd373c6248d67a5",
-    "date": "2026-12-15"
+    "hash": "f40c762ace7e7809",
+    "date": "2026-12-16"
   },
   "/en/models/agnes-image-2-1": {
     "hash": "e944f9ff0d9211ee",
@@ -84,8 +84,8 @@
     "date": "2026-12-14"
   },
   "/en/models/compare": {
-    "hash": "10225ef5445f6f62",
-    "date": "2026-12-15"
+    "hash": "3b2a8a4287d86ac1",
+    "date": "2026-12-16"
   },
   "/en/models/dop": {
     "hash": "4e883658f7a418ad",
@@ -148,8 +148,8 @@
     "date": "2026-12-14"
   },
   "/en/models/happywan": {
-    "hash": "a28e943bb9db8514",
-    "date": "2026-12-14"
+    "hash": "1b7d1550a535ea39",
+    "date": "2026-12-16"
   },
   "/en/models/happywan-prime": {
     "hash": "be0226457cbf3f6c",
@@ -176,8 +176,8 @@
     "date": "2026-12-15"
   },
   "/en/models/minimax-h3": {
-    "hash": "14b1e36eaa105b84",
-    "date": "2026-12-15"
+    "hash": "d80194b3824ecc71",
+    "date": "2026-12-16"
   },
   "/en/models/minimax-h3-max": {
     "hash": "c3cdef6d8c32bb5d",
@@ -224,12 +224,12 @@
     "date": "2026-12-14"
   },
   "/en/models/seedance-2-0": {
-    "hash": "fa8b36d736b98f27",
-    "date": "2026-12-15"
+    "hash": "fa1b1568522b2ed0",
+    "date": "2026-12-16"
   },
   "/en/models/seedance-2-5": {
-    "hash": "7f3cef713f241852",
-    "date": "2026-12-15"
+    "hash": "402a54f34f0779fc",
+    "date": "2026-12-16"
   },
   "/en/models/seedream-5-0-lite": {
     "hash": "030f2b87bcff70f3",
@@ -484,8 +484,8 @@
     "date": "2026-12-14"
   },
   "/models": {
-    "hash": "192277a624f94b6f",
-    "date": "2026-12-15"
+    "hash": "f0002a3fd8f18bfa",
+    "date": "2026-12-16"
   },
   "/models/agnes-image-2-1": {
     "hash": "0961035c55f0d33a",
@@ -496,8 +496,8 @@
     "date": "2026-12-14"
   },
   "/models/compare": {
-    "hash": "bcee231dcffcc679",
-    "date": "2026-12-15"
+    "hash": "eaea258e81631a25",
+    "date": "2026-12-16"
   },
   "/models/dop": {
     "hash": "bb9285cfc9f172fe",
@@ -560,8 +560,8 @@
     "date": "2026-12-14"
   },
   "/models/happywan": {
-    "hash": "ef65c5905116b609",
-    "date": "2026-12-14"
+    "hash": "608a4d12380d241a",
+    "date": "2026-12-16"
   },
   "/models/happywan-prime": {
     "hash": "c64e7e69de8f8287",
@@ -588,8 +588,8 @@
     "date": "2026-12-15"
   },
   "/models/minimax-h3": {
-    "hash": "65b5582be1057285",
-    "date": "2026-12-15"
+    "hash": "d3b4112686f5d9a7",
+    "date": "2026-12-16"
   },
   "/models/minimax-h3-max": {
     "hash": "add30c3046ec8a31",
@@ -636,12 +636,12 @@
     "date": "2026-12-14"
   },
   "/models/seedance-2-0": {
-    "hash": "75157644450ad867",
-    "date": "2026-12-15"
+    "hash": "27135961573e40a1",
+    "date": "2026-12-16"
   },
   "/models/seedance-2-5": {
-    "hash": "074bf32a9ccd21db",
-    "date": "2026-12-15"
+    "hash": "13c6572331144e5f",
+    "date": "2026-12-16"
   },
   "/models/seedream-5-0-lite": {
     "hash": "cbb530b267f88c10",

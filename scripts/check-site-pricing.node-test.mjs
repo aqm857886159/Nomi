@@ -195,3 +195,28 @@ test('green & red: minimax-h3 keeps APIMart USD table at 15s and checks Metaso c
     'stale Metaso checkedAt date must turn check-site-pricing red',
   )
 })
+
+test('Metaso tables use the model duration, price and billing rule in both languages', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    for (const [slug, range, rate, total] of [
+      ['happywan', '2–45', '51.01', '2295.45'],
+      ['seedance-2-0-mini', '4–15', '25.50', '382.50'],
+      ['seedance-2-0-fast', '4–15', '103.32', '1549.80'],
+      ['seedance-2-0', '4–15', '871.48', '13072.20'],
+      ['seedance-2-5', '4–30', '645.28', '19358.40'],
+    ]) {
+      const table = renderModelDetailPriceTable(slug, locale)
+      const block = [...table.matchAll(/<details [^>]*data-price-model="([^"]+)"[^>]*>[\s\S]*?<\/details>/g)]
+        .find(match => match[1] === slug)?.[0]
+      assert.ok(block?.includes(range) && block.includes(rate) && block.includes(total), slug)
+      assert.doesNotMatch(block, /双倍|2×|\$/)
+      if (range === '4–15') assert.doesNotMatch(block, /30 (秒|s)/)
+      assert.deepEqual(priceBlockProblems(page(table)), [], slug)
+      assert.ok(priceBlockProblems(page(table.replace(total, '6.82'))).length > 0)
+      assert.ok(priceBlockProblems(page(table.replace(range, '4–30（双倍）'))).length > 0)
+    }
+    const family = renderModelDetailPriceTable('seedance-2-0', locale)
+    assert.match(family, /Seedance 2\.0 Mini/)
+    assert.match(family, /Seedance 2\.0 Fast/)
+  }
+})

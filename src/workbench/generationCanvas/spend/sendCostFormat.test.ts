@@ -10,11 +10,13 @@ import {
   builtinExchangeRatePair,
   formatCreditValue,
   formatPriceAsOf,
+  formatSendCostVendorName,
   hasConvertedCredits,
   hasConvertedUsd,
   publicEstimateCny,
   publicEstimateUsd,
   resolveSendCostUnit,
+  resolveSendCostVendorLabel,
   sendCostDescription,
   sendCostPillText,
   sendCostUnitOptions,
@@ -41,17 +43,59 @@ const dated = (locale: 'zh-CN' | 'en', text: string) => `${text} ${DICT[locale].
 const DICT = { 'zh-CN': zhGenerationCommon.composer.sendCost, en: enGenerationCommon.composer.sendCost } as const
 
 describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数字、货币用紧凑 ≈、菜单组标题统一标预计）', () => {
+  it.each(['zh-CN', 'en'] as const)('%s：有价、估不出和省略语言的调用按供应商名两端分别留空', async (locale) => {
+    const inst = i18next.createInstance()
+    const dict = DICT[locale]
+    const generationCommon = locale === 'en' ? enGenerationCommon : zhGenerationCommon
+    await inst.init({ lng: locale, resources: { [locale]: { translation: { generationCommon } } } })
+    const tf = inst.t.bind(inst)
+    // 显式语言优先于兜底文案，且语言码不区分大小写。
+    expect(formatSendCostVendorName('APIMart', 'ZH-Hans')).toBe(' APIMart ')
+    expect(formatSendCostVendorName('秘塔 AI', 'zh-CN')).toBe('秘塔 AI ')
+    expect(formatSendCostVendorName('APIMart', 'en-US')).toBe('APIMart')
+    expect(resolveSendCostVendorLabel(tf, 'APIMart', 'ZH-Hans')).toBe(' APIMart ')
+    expect(resolveSendCostVendorLabel(tf, 'APIMart', 'en-US')).toBe('APIMart')
+
+    const { vendorName: _omitted, ...quote } = amount
+    for (const [name, zhLabel, enLabel] of [
+      ['APIMart', ' APIMart ', 'APIMart'],
+      ['秘塔 AI', '秘塔 AI ', '秘塔 AI'],
+      [' 3号云 ', ' 3号云', '3号云'],
+      ['云2', '云2 ', '云2'],
+      [undefined, dict.vendorFallback, dict.vendorFallback],
+      ['', dict.vendorFallback, dict.vendorFallback],
+    ] as const) {
+      const label = locale === 'zh-CN' ? zhLabel : enLabel
+      expect(resolveSendCostVendorLabel(tf, name, locale)).toBe(label)
+      expect(resolveSendCostVendorLabel(tf, name)).toBe(label)
+
+      const estimate = sendCostDescription(quote, tf, locale, 'credits', name)
+      const unknown = sendCostUnknownDescription({ kind: 'unknown', reason: 'not-listed', asOf: '2026-12-14' }, tf, locale, name)
+      expect(estimate).toBe(dated(locale, dict.estimate.replace('{{value}}', '2').replace('{{usd}}', '$0.20').replace(/\{\{vendor\}\}/g, label)))
+      expect(unknown).toBe(dated(locale, dict.unknown.notListed.replace('{{vendor}}', label)))
+      if (locale === 'zh-CN') {
+        expect(estimate).toContain(`按${label}公开价估`)
+        expect(estimate).toContain(`按${label}实际扣费记`)
+        expect(unknown).toContain(`按${label}实际扣费记`)
+      } else {
+        expect(estimate).not.toContain('  ')
+        expect(unknown).not.toContain('  ')
+      }
+    }
+  })
+
   it.each(['zh-CN', 'en'] as const)('%s：三种单位悬停句与估不出态均按词典输出，无括号内重复「约/~」，人民币带人民银行中间价与日期', async (locale) => {
     const t = i18next.createInstance()
     await t.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
     const tf = t.t.bind(t) as Parameters<typeof sendCostDescription>[1]
+    const vendor = resolveSendCostVendorLabel(tf, 'APIMart', locale)
     const pair = builtinExchangeRatePair(locale)
     const cnyText = publicEstimateCny({ ...amount, usd: 1.95, credits: 19.5 }, locale)
 
     expect(sendCostDescription({ ...amount, usd: 1.95, credits: 19.5 }, tf, locale, 'credits'))
-      .toBe(dated(locale, DICT[locale].estimate.replace('{{value}}', '19.5').replace('{{usd}}', '$1.95').replace(/\{\{vendor\}\}/g, 'APIMart')))
+      .toBe(dated(locale, DICT[locale].estimate.replace('{{value}}', '19.5').replace('{{usd}}', '$1.95').replace(/\{\{vendor\}\}/g, vendor)))
     expect(sendCostDescription({ ...amount, usd: 0.034776, credits: 0.34776, kind: 'output-estimate' }, tf, locale, 'credits'))
-      .toBe(dated(locale, DICT[locale].outputEstimate.replace('{{value}}', '0.35').replace('{{usd}}', '$0.035').replace(/\{\{vendor\}\}/g, 'APIMart')))
+      .toBe(dated(locale, DICT[locale].outputEstimate.replace('{{value}}', '0.35').replace('{{usd}}', '$0.035').replace(/\{\{vendor\}\}/g, vendor)))
 
     const cnyDesc = sendCostDescription({ ...amount, usd: 1.95, credits: 19.5 }, tf, locale, 'cny')
     expect(cnyDesc).toContain(cnyText)
@@ -82,14 +126,15 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     const t = i18next.createInstance()
     await t.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
     const tf = t.t.bind(t) as Parameters<typeof sendCostDescription>[1]
+    const vendor = resolveSendCostVendorLabel(tf, 'APIMart', locale)
     const q: VendorPriceQuote = { ...amount, usd: 0.8464, credits: 8.464, kind: 'upper-bound' }
     expect(sendCostPillText(q, locale, 'credits', tf)).toBe('≤8.46')
     expect(sendCostPillText(q, locale, 'usd', tf)).toBe(`≤${publicEstimateUsd(q, locale)}`)
     expect(sendCostPillText(q, locale, 'cny', tf)).toBe(`≤${publicEstimateCny(q, locale)}`)
     expect(sendCostDescription(q, tf, locale, 'credits'))
-      .toBe(dated(locale, DICT[locale].upperBound.replace('{{value}}', '8.46').replace('{{usd}}', publicEstimateUsd(q, locale)).replace(/\{\{vendor\}\}/g, 'APIMart')))
+      .toBe(dated(locale, DICT[locale].upperBound.replace('{{value}}', '8.46').replace('{{usd}}', publicEstimateUsd(q, locale)).replace(/\{\{vendor\}\}/g, vendor)))
     expect(sendCostDescription(q, tf, locale, 'usd'))
-      .toBe(dated(locale, DICT[locale].upperBoundUsd.replace('{{usd}}', publicEstimateUsd(q, locale)).replace('{{value}}', '8.46').replace(/\{\{vendor\}\}/g, 'APIMart')))
+      .toBe(dated(locale, DICT[locale].upperBoundUsd.replace('{{usd}}', publicEstimateUsd(q, locale)).replace('{{value}}', '8.46').replace(/\{\{vendor\}\}/g, vendor)))
     const cnyDesc = sendCostDescription(q, tf, locale, 'cny')
     expect(cnyDesc.startsWith(DICT[locale].upperBoundCny.split('{{cny}}')[0])).toBe(true)
     expect(cnyDesc).toContain(publicEstimateCny(q, locale))
@@ -189,13 +234,14 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     expect(sendCostPillText({ ...q15, kind: 'upper-bound' }, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≤153 点' : '≤153 credits')
     expect(sendCostPillText({ ...q15, kind: 'output-estimate' }, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≈153 点' : '≈153 credits')
 
+    const cloud = resolveSendCostVendorLabel(tf, 'Acme Cloud', locale)
     const desc15 = sendCostDescription(q15, tf, locale, 'credits')
-    expect(desc15).toBe(`${DICT[locale].creditsEstimate.replace('{{value}}', '153').replace(/\{\{vendor\}\}/g, 'Acme Cloud')} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-15', locale))}`)
+    expect(desc15).toBe(`${DICT[locale].creditsEstimate.replace('{{value}}', '153').replace(/\{\{vendor\}\}/g, cloud)} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-15', locale))}`)
     expect(desc15).not.toContain('APIMart')
 
     const desc16 = sendCostDescription(q16, tf, locale, 'credits')
     expect(desc16).toBe(
-      `${DICT[locale].creditsEstimate.replace('{{value}}', '326.4').replace(/\{\{vendor\}\}/g, 'Acme Cloud')} ${DICT[locale].durationDouble.replace('{{after}}', '15')} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-15', locale))}`,
+      `${DICT[locale].creditsEstimate.replace('{{value}}', '326.4').replace(/\{\{vendor\}\}/g, cloud)} ${DICT[locale].durationDouble.replace('{{after}}', '15')} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-15', locale))}`,
     )
 
     const desc3x = sendCostDescription({ ...q16, durationMultiplier: { afterSeconds: 15, multiplier: 3 } }, tf, locale, 'credits')
@@ -221,7 +267,7 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     const usdOnlyDesc = sendCostDescription(qUsdOnly, tf, locale, 'usd')
     expect(usdOnlyDesc).toContain('Acme USD')
     expect(usdOnlyDesc).not.toContain('APIMart')
-    expect(usdOnlyDesc).toBe(`${DICT[locale].usdOnlyEstimate.replace('{{usd}}', '$0.50').replace(/\{\{vendor\}\}/g, 'Acme USD')} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-15', locale))}`)
+    expect(usdOnlyDesc).toBe(`${DICT[locale].usdOnlyEstimate.replace('{{usd}}', '$0.50').replace(/\{\{vendor\}\}/g, resolveSendCostVendorLabel(tf, 'Acme USD', locale))} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-15', locale))}`)
     const usdOnlyCnyDesc = sendCostDescription(qUsdOnly, tf, locale, 'cny')
     expect(usdOnlyCnyDesc).toContain(publicEstimateCny(qUsdOnly, locale))
     expect(usdOnlyCnyDesc).toContain('Acme USD')

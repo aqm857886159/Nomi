@@ -133,7 +133,7 @@
       "asOf": "2026-12-15",
       "unit": "credits",
       "requestShape": {
-        "allowedTransforms": ["metaso-minimax-h3-content", "metaso-h3-image-body", "metaso-h3-regeneration-body"],
+        "allowedTransforms": ["metaso-video-content", "metaso-minimax-h3-content", "metaso-h3-image-body", "metaso-h3-regeneration-body"],
         "endpoints": {
           "video": ["/api/minimax/v2/video_generation", "/api/minimax/v2/video_regeneration"],
           "image": ["/api/minimax/v2/image_generation"]
@@ -154,6 +154,61 @@
           "inputImagePricing": {"freeCount":5,"ratePerExtra":4.37},
           "flagSurcharges": {"context_ir_enabled":8.74},
           "unquotableFlags": ["fast_mode"]
+        },
+        "happywan": {
+          "billing": "per-unit",
+          "category": "video",
+          "quoteSource": {"url":"https://metaso.cn/api/minimax/v2/credits/estimate","asOf":"2026-12-16"},
+          "unitRates": {"480p":26.23,"720p":51.01,"1080p":102.02},
+          "hasInputTier": true,
+          "imageRefKeepsTier": true,
+          "tokenSettledTiers": [],
+          "maxDurationByTier": {"*":45},
+          "inputImagePricing": {"freeCount":0,"ratePerExtra":0}
+        },
+        "seedance-2.0-mini": {
+          "billing": "per-unit",
+          "category": "video",
+          "quoteSource": {"url":"https://metaso.cn/api/minimax/v2/credits/estimate","asOf":"2026-12-16"},
+          "unitRates": {"480p":25.5,"720p":55.23},
+          "hasInputTier": true,
+          "imageRefKeepsTier": true,
+          "tokenSettledTiers": [],
+          "maxDurationByTier": {"*":15},
+          "inputImagePricing": {"freeCount":0,"ratePerExtra":0}
+        },
+        "seedance-2.0-fast": {
+          "billing": "per-unit",
+          "category": "video",
+          "quoteSource": {"url":"https://metaso.cn/api/minimax/v2/credits/estimate","asOf":"2026-12-16"},
+          "unitRates": {"480p":48.09,"720p":103.32},
+          "hasInputTier": true,
+          "imageRefKeepsTier": true,
+          "tokenSettledTiers": [],
+          "maxDurationByTier": {"*":15},
+          "inputImagePricing": {"freeCount":0,"ratePerExtra":0}
+        },
+        "seedance-2.0": {
+          "billing": "per-unit",
+          "category": "video",
+          "quoteSource": {"url":"https://metaso.cn/api/minimax/v2/credits/estimate","asOf":"2026-12-16"},
+          "unitRates": {"480p":79.66,"720p":171.39,"1080p":427.77,"4k":871.48},
+          "hasInputTier": true,
+          "imageRefKeepsTier": true,
+          "tokenSettledTiers": [],
+          "maxDurationByTier": {"*":15},
+          "inputImagePricing": {"freeCount":0,"ratePerExtra":0}
+        },
+        "seedance-2.5": {
+          "billing": "per-unit",
+          "category": "video",
+          "quoteSource": {"url":"https://metaso.cn/api/minimax/v2/credits/estimate","asOf":"2026-12-16"},
+          "unitRates": {"480p":115.97,"720p":260.72,"1080p":645.28},
+          "hasInputTier": true,
+          "imageRefKeepsTier": true,
+          "tokenSettledTiers": [],
+          "maxDurationByTier": {"*":30},
+          "inputImagePricing": {"freeCount":0,"ratePerExtra":0}
         },
         "MiniMax-H3-Image": {
           "billing": "per-unit",

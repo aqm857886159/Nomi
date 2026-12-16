@@ -113,17 +113,23 @@ function layerSplitPrice(
  * - `upper-bound`：图层分离按层数上限预扣；
  * - `lower-bound`：带**图片**参考且无完整 `inputImagePricing` 时只算出片部分——出片按秒 / 按张恒计费、图片参考只加不减，所以出片价是下限。
  */
+function snapshotAsOf(vendor: VendorPriceSnapshot, modelId?: string): string {
+  const row = typeof modelId === "string" ? vendor.models[modelId] : undefined;
+  return row?.billing === "per-unit" ? row.quoteSource?.asOf ?? vendor.asOf : vendor.asOf;
+}
+
 export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSnapshot, vendorName?: string): SnapshotPricePreview {
-  const asOf = vendor.asOf;
+  const row = typeof query?.modelId === "string" ? vendor.models[query.modelId] : undefined;
+  const quoteSource = row?.billing === "per-unit" ? row.quoteSource : undefined;
+  const asOf = snapshotAsOf(vendor, query?.modelId);
   const none = (reason: PriceUnknownReason): SnapshotPricePreview => ({
     kind: "unknown",
     reason,
     asOf,
     ...(vendorName ? { vendorName } : {}),
   });
-  const row = typeof query?.modelId === "string" ? vendor.models[query.modelId] : undefined;
   if (!row || (query.kind !== "image" && query.kind !== "video") || row.category !== query.kind) return none("not-listed");
-  const source = vendor.source.model.replace("<id>", encodeURIComponent(query.modelId));
+  const source = quoteSource?.url ?? vendor.source.model.replace("<id>", encodeURIComponent(query.modelId));
   if (row.billing === "tiered") return none("tiered");
   if (row.billing === "token") return none("token");
   const hasImageRefs = query.referenceCount > 0;
@@ -188,7 +194,7 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     }
   }
   const amount = (seconds * rate * durationFactor + extraImageCost + flagSurcharge) * query.count;
-  return buildSnapshotQuote(quoteKind, amount, vendor, source, durationMultiplierNotice, vendorName) ?? none("not-listed");
+  return buildSnapshotQuote(quoteKind, amount, { ...vendor, asOf }, source, durationMultiplierNotice, vendorName) ?? none("not-listed");
 }
 
 function vendorDisplayName(vendorKey: string, catalog: CatalogState): string | undefined {
@@ -259,10 +265,10 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
     return { kind: "local", origin: "local", unit: "usd", usd: 0, source: `local:${payload.vendorKey}`, ...(vendorName ? { vendorName } : {}) };
   }
   const snapshot = typeof payload?.vendorKey === "string" ? officialSnapshot(payload.vendorKey, catalog, file) : null;
-  const unknown = (reason: PriceUnknownReason): VendorPricePreview => ({
+  const unknown = (reason: PriceUnknownReason, modelId?: string): VendorPricePreview => ({
     kind: "unknown",
     reason,
-    asOf: snapshot!.asOf,
+    asOf: snapshotAsOf(snapshot!, modelId),
     ...(vendorName ? { vendorName } : {}),
   });
   const model = priceModelOf(payload, catalog);
@@ -277,14 +283,15 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   const requestKind = typeof payload?.request?.kind === "string" ? modelKindForTaskKind(payload.request.kind) : undefined;
   if (!snapshot || (requestKind !== "image" && requestKind !== "video")) return null;
   const final = selection ? renderSelectionForSnapshot(selection, snapshot) : null;
-  if (!final) return unknown("not-listed");
-  if ("reason" in final) return unknown(final.reason);
+  if (!final) return unknown("not-listed", model?.modelKey);
+  if ("reason" in final) return unknown(final.reason, model?.modelKey);
+  const finalModelId = typeof final.body.model === "string" ? final.body.model : model?.modelKey;
   const outcome = priceQueryFromFinalRequest(final, snapshot);
   if (!("reason" in outcome)) return priceFromSnapshot(outcome.query, snapshot, vendorName);
   // 这个型号在价目里按 token / 分档计价：不管请求体里还有什么认不出的键，真原因都是它（不说成「价目里没有」）。
-  const row = snapshot.models[final.body.model as string];
+  const row = finalModelId ? snapshot.models[finalModelId] : undefined;
   const rowReason = row && row.category === final.kind && (row.billing === "token" || row.billing === "tiered") ? row.billing : null;
-  return unknown(rowReason ?? outcome.reason);
+  return unknown(rowReason ?? outcome.reason, finalModelId);
 }
 
 /** 设置页「用量与单价」按参考规格问的价（同一个价目主人；没有请求体，直接给询价）。null = 这条连接不走公开价目。 */

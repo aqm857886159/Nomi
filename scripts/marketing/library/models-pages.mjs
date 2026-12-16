@@ -5,6 +5,8 @@ import { buildMetadata } from '../metadata.mjs'
 import {
   MODEL_HERO_PRICE_NOTES,
   MODEL_PRICING_BY_SLUG,
+  METASO_PRICING_BY_SLUG,
+  getMetasoPricing,
   PRICE_CHECKED,
   getModelPricing,
 } from '../prices.mjs'
@@ -228,7 +230,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
 }
 
 export function renderModelDetail(locale, runtimeFacts, data, model, options = {}) {
-  const { worksDir, clipsDir, pricingMap = MODEL_PRICING_BY_SLUG } = options
+  const { worksDir, clipsDir, pricingMap = MODEL_PRICING_BY_SLUG, metasoPricingMap = METASO_PRICING_BY_SLUG } = options
   const isZh = locale === 'zh-CN'
   const content = contentByLocale[locale]
   const copy = copyFor(locale)
@@ -251,7 +253,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
 
   const heroStats = pickHeroStats(model, resolvedEvaluations, locale, pricingMap, resolutionsOf)
   const hasHeroPrice = heroStats.some((s) => s.isPrice)
-  const hasAnyModelPrice = Boolean(getModelPricing(model.slug, pricingMap))
+  const hasAnyModelPrice = Boolean(getModelPricing(model.slug, pricingMap) || getMetasoPricing(model.slug, metasoPricingMap))
   const vendors = apiVendors(model, locale)
   const hasApimart = model.vendors.some((v) => v.key === 'apimart')
   const keyLabel = hasApimart ? 'APIMart Key' : `${vendors[0]?.name ?? 'API'} Key`
@@ -297,7 +299,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     editorial,
     mdSections,
     locale,
-    pricingMap,
+    pricingMap, metasoPricingMap,
   })
   const faqHtml = renderFaqSectionV2(editorial, locale)
   const detailsHtml = renderDetailsDisclosureSection({
@@ -365,7 +367,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     keyLabel,
     runtimeFacts,
     locale,
-    pricingMap,
+    pricingMap, metasoPricingMap,
   })
 
   const main = `<div class="mp-shell">

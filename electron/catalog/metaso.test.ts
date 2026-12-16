@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyRequestTransformSync, validateRequestTransformSync } from "../tasks/requestTransforms";
+import { METASO_VIDEO_MAPPING_IDS, METASO_VIDEO_MODELS } from "./metasoVideos";
+import { bindIdempotencyKey, deriveWireIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { builtinVendorSeed } from "./builtinVendorSeeds";
 import { parseMetasoErrorEnvelope } from "./metasoAccounting";
 import { applyBuiltinSeeds } from "./seedBuiltins";
@@ -213,9 +215,9 @@ it("quotes all Metaso rates, unknown reasons, strict empty-prompt counterexample
     }
   }
 
-  for (const modelId of ["happywan", "seedance-2.5", "MiniMax-H3-Regeneration"]) {
+  for (const [modelId, asOf] of [["happywan", "2026-12-16"], ["seedance-2.5", "2026-12-16"], ["MiniMax-H3-Regeneration", "2026-12-15"]]) {
     expect(priceFromSnapshot({ vendorKey: "metaso", modelId, kind: "video", resolution: "768P", durationSec: 5, count: 1, referenceCount: 0 }, metasoSnapshot, "秘塔 AI"))
-      .toEqual({ kind: "unknown", reason: "not-listed", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+      .toEqual({ kind: "unknown", reason: "not-listed", asOf, vendorName: "秘塔 AI" });
   }
 
   // 反例：即使带 preview 的 context.request.prompt === ""，validateRequestTransformSync 也必须严格拒绝空 prompt
@@ -241,8 +243,8 @@ it("upgrades an existing catalog without changing APIMart or duplicating a mappi
   const original = structuredClone(seeded);
   const upgraded = applyBuiltinSeeds(seeded, "now").state;
   expect(upgraded.vendors.slice(0, -1)).toStrictEqual(original.vendors);
-  expect(upgraded.models.slice(0, -4)).toStrictEqual(original.models);
-  expect(upgraded.mappings.slice(0, -7)).toStrictEqual(original.mappings);
+  expect(upgraded.models.slice(0, -9)).toStrictEqual(original.models);
+  expect(upgraded.mappings.slice(0, -17)).toStrictEqual(original.mappings);
   expect(applyBuiltinSeeds(upgraded, "later").changed).toBe(false);
   const originalVideo = upgraded.mappings.find(row => row.vendorKey === key && row.taskKind === "text_to_video")!;
   const tampered = structuredClone(upgraded);
@@ -294,8 +296,8 @@ it("keeps marketing/content/prices/metaso.json synchronized with priceSnapshot.j
   const h3 = metasoSnapshot.models["MiniMax-H3"];
   expect(h3.billing).toBe("per-unit");
   if (h3.billing !== "per-unit") throw new Error("Expected per-unit billing for MiniMax-H3");
-  expect(site.longThresholdSeconds).toBe(h3.durationMultiplier?.afterSeconds);
-  expect(site.longMultiplier).toBe(h3.durationMultiplier?.multiplier);
+  expect(site.models["minimax-h3"].longThresholdSeconds).toBe(h3.durationMultiplier?.afterSeconds);
+  expect(site.models["minimax-h3"].longMultiplier).toBe(h3.durationMultiplier?.multiplier);
   const rows = site.models["minimax-h3"].rows as Array<{ id: string; resolution?: string; unit: string; credits: number; maxSeconds?: number }>;
   for (const [tier, rate] of Object.entries(h3.unitRates)) {
     const row = rows.find(item => item.unit === "second" && item.resolution?.toLowerCase() === tier);
@@ -304,4 +306,107 @@ it("keeps marketing/content/prices/metaso.json synchronized with priceSnapshot.j
   }
   expect(rows.find(item => item.id === "minimax-h3-metaso-ref-image")?.credits).toBe(h3.inputImagePricing?.ratePerExtra);
   expect(rows.find(item => item.id === "minimax-h3-metaso-context-ir")?.credits).toBe(h3.flagSurcharges?.context_ir_enabled);
+});
+
+const newVideo = "metaso-video-content";
+const generationCases = [
+  ["happywan", ["480p", "720p", "1080p"], 2, 45, 50, 10, true],
+  ["seedance-2.0-mini", ["480p", "720p"], 4, 15, 9, 3, false],
+  ["seedance-2.0-fast", ["480p", "720p"], 4, 15, 9, 3, false],
+  ["seedance-2.0", ["480p", "720p", "1080p", "4k"], 4, 15, 9, 3, false],
+  ["seedance-2.5", ["480p", "720p", "1080p"], 4, 30, 30, 10, true],
+] as const;
+
+it.each(generationCases)("validates %s limits and keeps local estimates aligned with published tiers", (model, tiers, min, max, images, clips, audioOnly) => {
+  const body = { ...sample, model };
+  const site = JSON.parse(readFileSync(new URL("../../marketing/content/prices/metaso.json", import.meta.url), "utf8"));
+  const entry = site.models[model.replace(".", "-")];
+  expect(entry).toMatchObject({ minSeconds: min, maxSeconds: max, checkedAt: "2026-12-16" });
+  expect(entry.longMultiplier).toBeUndefined();
+  expect(entry.rows.map((row: { resolution: string }) => row.resolution)).toEqual(tiers);
+  for (const { resolution, credits } of entry.rows) {
+    for (const duration of [min, max]) {
+      expect(transform(newVideo, { ...body, resolution, duration })).toMatchObject({ model, resolution, duration });
+      const price = quoteVideo({ modelKey: model, resolution, duration });
+      expect(price).toMatchObject({ kind: "estimate", unit: "credits", asOf: entry.checkedAt, source: entry.estimateUrl });
+      if (price?.kind === "estimate") {
+        expect(price.credits).toBeCloseTo(credits * duration, 2);
+        expect(price.durationMultiplier).toBeUndefined();
+      }
+    }
+  }
+  for (const bad of [
+    ...[min - 1, max + 1, 4.2, -1, "5"].map(duration => ({ duration })),
+    ...["480P", "720P", "1080p", "4K", "4k"].filter(t => !tiers.some(v => v === t)).map(resolution => ({ resolution })),
+    { ratio: "3:2" }, { callback_url: "x" }, { fast_mode: false }, { context_ir_enabled: false },
+    { source_task_id: "x" }, { content: [promptPart, base] }, { generate_tail_frame: 1 }, { prompt: "" },
+    { reference_image_urls: refs(images + 1) }, { reference_video_urls: refs(clips + 1) },
+    { reference_image_urls: refs(1), reference_audio_urls: refs(clips + 1) },
+    { reference_video_urls: refs(2), reference_video_durations: [max, 2] },
+    { reference_image_urls: refs(1), reference_audio_urls: refs(2), reference_audio_durations: [2, max] },
+    { first_frame_url: refs(2) }, { ...frames, last_frame_url: refs(2) },
+  ]) rejects(newVideo, { ...body, ...bad });
+  expect(transform(newVideo, { ...body, ...frames, return_last_frame: true })).toMatchObject({ ratio: "16:9", generate_tail_frame: true });
+  for (const role of ["image", "video", "audio"]) {
+    for (const frame of [frames, { first_frame_url: frames.first_frame_url }, { last_frame_url: frames.last_frame_url }]) {
+      rejects(newVideo, { ...body, ...frame, [`reference_${role}_urls`]: refs(1) });
+    }
+  }
+  const seconds = [...Array(clips - 1).fill(2), max - 2 * (clips - 1)];
+  expect(transform(newVideo, {
+    ...body, ratio: "adaptive", reference_image_urls: refs(images), reference_video_urls: refs(clips),
+    reference_audio_urls: refs(clips), reference_video_durations: seconds, reference_audio_durations: seconds,
+  })).toHaveProperty("content.length", images + clips * 2 + 1);
+  const audio = { ...body, reference_audio_urls: refs(1) };
+  if (audioOnly) expect(transform(newVideo, audio)).toHaveProperty("content.1.role", "reference_audio");
+  else rejects(newVideo, audio);
+  if (model !== "happywan") {
+    for (const bad of [{ last_frame_url: frames.last_frame_url }, { ratio: "adaptive" }, { aigc_watermark: true }, { model_parameters: {} }]) {
+      rejects(newVideo, { ...body, ...bad });
+    }
+    expect(transform(newVideo, { ...body, aigc_watermark: false })).toEqual({
+      model, duration: 4, ratio: "16:9", resolution: "480p", generate_tail_frame: false, content: [{ type: "text", text: body.prompt }],
+    });
+  }
+  const preview = { ...context, request: { kind: "text_to_video" as const, prompt: "", extras: { modelKey: model } } };
+  expect(() => validateRequestTransformSync(newVideo, { ...body, prompt: "" }, preview)).toThrow();
+  expect(applyRequestTransformSync(newVideo, { ...body, prompt: "" }, preview)).toHaveProperty("content.0.text", "…");
+  for (const extras of [{ callback_url: "x" }, { fast_mode: true }, { reference_video_durations: [max + 1] }]) {
+    expect(() => validateRequestTransformSync(newVideo, body, { ...context, request: { ...preview.request, extras } })).toThrow();
+  }
+});
+
+it("matches the certification manifest and derives bounded wire keys for every video mapping", () => {
+  const mappings = METASO_VIDEO_MODELS.flatMap(row => row.mappings);
+  expect(mappings.map(row => row.id)).toEqual(METASO_VIDEO_MAPPING_IDS);
+  for (const { id, create } of mappings) {
+    expect(create.idempotency?.header).toBe("Idempotency-Key");
+    const key = deriveWireIdempotencyKey(bindIdempotencyKey(id.repeat(10)));
+    expect(key.length).toBeGreaterThan(0);
+    expect(key.length).toBeLessThanOrEqual(128);
+  }
+});
+
+it("supports a standalone HappyWan last frame and normalizes its nested parameters", () => {
+  const body = { model: "happywan", duration: 5, prompt: "test" };
+  expect(transform(newVideo, body)).toEqual({
+    model: body.model, content: [{ type: "text", text: body.prompt }], duration: 5, ratio: "adaptive", resolution: "720p",
+    generate_tail_frame: false, aigc_watermark: false, model_parameters: { generate_audio: true, output_format: "mp4" },
+  });
+  for (const seed of [0, 2147483647]) {
+    const controls = { generate_audio: false, seed, output_format: "mp4" };
+    const input = { ...body, last_frame_url: frames.last_frame_url, ratio: "4:3", watermark: true };
+    const result = transform(newVideo, { ...input, ...controls });
+    expect(result).toEqual(transform(newVideo, { ...input, model_parameters: controls }));
+    expect(result).toMatchObject({ ratio: "4:3", aigc_watermark: true, model_parameters: controls });
+    expect(result).toHaveProperty("content.1.role", "last_frame");
+  }
+  for (const model_parameters of [null, { output_format: "mov" }, { generate_audio: 1 }, { seed: -1 }, { seed: 1.1 },
+    { seed: 2147483648 }, { seed: "0" }, { callback_url: "x" }, { unknown: true }]) rejects(newVideo, { ...body, model_parameters });
+  expect(transform(newVideo, {
+    ...body, generate_audio: undefined, output_format: undefined,
+    model_parameters: { generate_audio: undefined, seed: 42 },
+  })).toMatchObject({ model_parameters: { generate_audio: true, output_format: "mp4", seed: 42 } });
+  rejects(newVideo, { ...body, content: [promptPart, promptPart] });
+  rejects(newVideo, { ...body, reference_audio_urls: refs(1), reference_audio_durations: [1] });
 });

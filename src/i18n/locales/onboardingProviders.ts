@@ -503,12 +503,12 @@ export const zhOnboardingProviders = {
       promoCta: '用我们的链接',
     },
     metaso: {
-      tagline: 'MiniMax-H3 视频、Context IR 增强、2K 再生成与生图',
+      tagline: 'MiniMax-H3、HappyWan、Seedance 2.0 / 2.5 视频与生图',
       credentialPlaceholder: '粘贴秘塔 AI H3 API Key',
       credentialHint:
         '在秘塔 H3 控制台获取 API Key，保存时只验证凭据并读取可用余额，不发起生成请求。凭证本地加密存储。',
       promoText:
-        '秘塔 AI 提供 MiniMax-H3 视频（480p–2K、4–30 秒、多模态参考、Context IR 与 768P→2K 再生成）和 MiniMax-H3-Image 生图接口。',
+        '秘塔 AI 提供 MiniMax-H3、HappyWan、Seedance 2.0 / 2.5 视频与 MiniMax-H3-Image 生图接口。',
       promoCta: '打开秘塔 H3 页面',
     },
     agnes: {
@@ -1882,12 +1882,12 @@ export const enOnboardingProviders = {
       promoCta: 'Use our link',
     },
     metaso: {
-      tagline: 'MiniMax-H3 video, Context IR, 2K regeneration & image generation',
+      tagline: 'MiniMax-H3, HappyWan, Seedance 2.0 / 2.5 video & image generation',
       credentialPlaceholder: 'Paste your Metaso AI H3 API Key',
       credentialHint:
         'Create an API Key in the Metaso H3 console. Saving only verifies credentials and reads your account balance without starting a generation. Credentials are encrypted locally.',
       promoText:
-        'Metaso AI provides MiniMax-H3 video (480p–2K, 4–30s, multimodal references, Context IR and 768P→2K regeneration) and MiniMax-H3-Image.',
+        'Metaso AI provides MiniMax-H3, HappyWan, Seedance 2.0 / 2.5 video and MiniMax-H3-Image APIs.',
       promoCta: 'Open Metaso H3',
     },
     agnes: {

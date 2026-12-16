@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 716,
-  "archetypes": 104,
+  "samples": 784,
+  "archetypes": 109,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -15,7 +15,7 @@
    "run": 0,
    "emptyValue": 0
   },
-  "pathsDiffer": 139
+  "pathsDiffer": 127
  },
  "pathDifferences": [
   {
@@ -361,82 +361,10 @@
    "runStatus": "refused:apimart_provider_error"
   },
   {
-   "id": "minimax-h3-image-metaso|metaso|MiniMax-H3-Image|edit->t2i",
+   "id": "minimax-h3-image-metaso|metaso|MiniMax-H3-Image|t2i->edit",
    "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->firstlast",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->ref",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->t2v",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->first",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->ref",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->t2v",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->first",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->t2v",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->first",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->ref",
-   "kind": "one-refused",
-   "canvasStatus": "refused:Error",
-   "runStatus": "sent"
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
   },
   {
    "id": "minimax-h3|kie|minimax-h3|ref->i2v",
@@ -1034,6 +962,26 @@
   "happyhorse|runway|happyhorse_1_0|t2v->edit",
   "happyhorse|runway|happyhorse_1_0|t2v->i2v",
   "happyhorse|runway|happyhorse_1_0|t2v->ref",
+  "happywan-metaso|metaso|happywan|first->firstlast",
+  "happywan-metaso|metaso|happywan|first->last",
+  "happywan-metaso|metaso|happywan|first->ref",
+  "happywan-metaso|metaso|happywan|first->t2v",
+  "happywan-metaso|metaso|happywan|firstlast->first",
+  "happywan-metaso|metaso|happywan|firstlast->last",
+  "happywan-metaso|metaso|happywan|firstlast->ref",
+  "happywan-metaso|metaso|happywan|firstlast->t2v",
+  "happywan-metaso|metaso|happywan|last->first",
+  "happywan-metaso|metaso|happywan|last->firstlast",
+  "happywan-metaso|metaso|happywan|last->ref",
+  "happywan-metaso|metaso|happywan|last->t2v",
+  "happywan-metaso|metaso|happywan|ref->first",
+  "happywan-metaso|metaso|happywan|ref->firstlast",
+  "happywan-metaso|metaso|happywan|ref->last",
+  "happywan-metaso|metaso|happywan|ref->t2v",
+  "happywan-metaso|metaso|happywan|t2v->first",
+  "happywan-metaso|metaso|happywan|t2v->firstlast",
+  "happywan-metaso|metaso|happywan|t2v->last",
+  "happywan-metaso|metaso|happywan|t2v->ref",
   "happywan-prime|apimart|happywan-prime|edit->extend",
   "happywan-prime|apimart|happywan-prime|edit->first",
   "happywan-prime|apimart|happywan-prime|edit->firstlast",
@@ -1274,6 +1222,42 @@
   "seedance-2-apimart|apimart|doubao-seedance-2.0|t2v->firstlast",
   "seedance-2-apimart|apimart|doubao-seedance-2.0|t2v->i2v",
   "seedance-2-apimart|apimart|doubao-seedance-2.0|t2v->omni",
+  "seedance-2.0-fast-metaso|metaso|seedance-2.0-fast|first->firstlast",
+  "seedance-2.0-fast-metaso|metaso|seedance-2.0-fast|first->ref",
+  "seedance-2.0-fast-metaso|metaso|seedance-2.0-fast|first->t2v",
+  "seedance-2.0-fast-metaso|metaso|seedance-2.0-fast|firstlast->first",
+  "seedance-2.0-fast-metaso|metaso|seedance-2.0-fast|firstlast->ref",
+  "seedance-2.0-fast-metaso|metaso|seedance-2.0-fast|firstlast->t2v",
+  "seedance-2.0-fast-metaso|metaso|seedance-2.0-fast|ref->first",
+  "seedance-2.0-fast-metaso|metaso|seedance-2.0-fast|ref->firstlast",
+  "seedance-2.0-fast-metaso|metaso|seedance-2.0-fast|ref->t2v",
+  "seedance-2.0-fast-metaso|metaso|seedance-2.0-fast|t2v->first",
+  "seedance-2.0-fast-metaso|metaso|seedance-2.0-fast|t2v->firstlast",
+  "seedance-2.0-fast-metaso|metaso|seedance-2.0-fast|t2v->ref",
+  "seedance-2.0-metaso|metaso|seedance-2.0|first->firstlast",
+  "seedance-2.0-metaso|metaso|seedance-2.0|first->ref",
+  "seedance-2.0-metaso|metaso|seedance-2.0|first->t2v",
+  "seedance-2.0-metaso|metaso|seedance-2.0|firstlast->first",
+  "seedance-2.0-metaso|metaso|seedance-2.0|firstlast->ref",
+  "seedance-2.0-metaso|metaso|seedance-2.0|firstlast->t2v",
+  "seedance-2.0-metaso|metaso|seedance-2.0|ref->first",
+  "seedance-2.0-metaso|metaso|seedance-2.0|ref->firstlast",
+  "seedance-2.0-metaso|metaso|seedance-2.0|ref->t2v",
+  "seedance-2.0-metaso|metaso|seedance-2.0|t2v->first",
+  "seedance-2.0-metaso|metaso|seedance-2.0|t2v->firstlast",
+  "seedance-2.0-metaso|metaso|seedance-2.0|t2v->ref",
+  "seedance-2.0-mini-metaso|metaso|seedance-2.0-mini|first->firstlast",
+  "seedance-2.0-mini-metaso|metaso|seedance-2.0-mini|first->ref",
+  "seedance-2.0-mini-metaso|metaso|seedance-2.0-mini|first->t2v",
+  "seedance-2.0-mini-metaso|metaso|seedance-2.0-mini|firstlast->first",
+  "seedance-2.0-mini-metaso|metaso|seedance-2.0-mini|firstlast->ref",
+  "seedance-2.0-mini-metaso|metaso|seedance-2.0-mini|firstlast->t2v",
+  "seedance-2.0-mini-metaso|metaso|seedance-2.0-mini|ref->first",
+  "seedance-2.0-mini-metaso|metaso|seedance-2.0-mini|ref->firstlast",
+  "seedance-2.0-mini-metaso|metaso|seedance-2.0-mini|ref->t2v",
+  "seedance-2.0-mini-metaso|metaso|seedance-2.0-mini|t2v->first",
+  "seedance-2.0-mini-metaso|metaso|seedance-2.0-mini|t2v->firstlast",
+  "seedance-2.0-mini-metaso|metaso|seedance-2.0-mini|t2v->ref",
   "seedance-2.5-apimart-sample|apimart|doubao-seedance-2.5-sample|edit->extend",
   "seedance-2.5-apimart-sample|apimart|doubao-seedance-2.5-sample|edit->first",
   "seedance-2.5-apimart-sample|apimart|doubao-seedance-2.5-sample|edit->firstlast",
@@ -1334,6 +1318,18 @@
   "seedance-2.5-apimart|apimart|doubao-seedance-2.5|t2v->first",
   "seedance-2.5-apimart|apimart|doubao-seedance-2.5|t2v->firstlast",
   "seedance-2.5-apimart|apimart|doubao-seedance-2.5|t2v->omni",
+  "seedance-2.5-metaso|metaso|seedance-2.5|first->firstlast",
+  "seedance-2.5-metaso|metaso|seedance-2.5|first->ref",
+  "seedance-2.5-metaso|metaso|seedance-2.5|first->t2v",
+  "seedance-2.5-metaso|metaso|seedance-2.5|firstlast->first",
+  "seedance-2.5-metaso|metaso|seedance-2.5|firstlast->ref",
+  "seedance-2.5-metaso|metaso|seedance-2.5|firstlast->t2v",
+  "seedance-2.5-metaso|metaso|seedance-2.5|ref->first",
+  "seedance-2.5-metaso|metaso|seedance-2.5|ref->firstlast",
+  "seedance-2.5-metaso|metaso|seedance-2.5|ref->t2v",
+  "seedance-2.5-metaso|metaso|seedance-2.5|t2v->first",
+  "seedance-2.5-metaso|metaso|seedance-2.5|t2v->firstlast",
+  "seedance-2.5-metaso|metaso|seedance-2.5|t2v->ref",
   "seedance-2.5-runway|runway|seedance2_5|first->firstlast",
   "seedance-2.5-runway|runway|seedance2_5|first->omni",
   "seedance-2.5-runway|runway|seedance2_5|first->t2v",
@@ -3273,27 +3269,10 @@
    }
   },
   {
-   "id": "minimax-h3-image-metaso|metaso|MiniMax-H3-Image|edit->t2i",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "minimax-h3-image-metaso|metaso|MiniMax-H3-Image|t2i->edit",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "sent",
+    "statusWithParams": "sent",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -3358,210 +3337,6 @@
    }
   },
   {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->firstlast",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->ref",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|first->t2v",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->first",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->ref",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|firstlast->t2v",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->first",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->firstlast",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|ref->t2v",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->first",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->firstlast",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3-metaso|metaso|MiniMax-H3|t2v->ref",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "minimax-h3-regeneration-metaso|metaso|MiniMax-H3-Regeneration|source_file->source_task",
    "canvas": {
     "status": "refused:Error",
@@ -3581,8 +3356,8 @@
   {
    "id": "minimax-h3-regeneration-metaso|metaso|MiniMax-H3-Regeneration|source_task->source_file",
    "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null

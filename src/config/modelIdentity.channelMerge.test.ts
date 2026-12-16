@@ -46,7 +46,7 @@ const channelGroups = (groups: readonly DedupedModel[]) => groups.filter((group)
 
 /** 本次并进来的组（组名取中转站那一行的名字，不带渠道名）。 */
 const MERGED: ReadonlyArray<{ kind: Kind; canonicalId: string; label: string; providers: readonly string[] }> = [
-  { kind: 'video', canonicalId: 'seedance 2.5', label: 'Seedance 2.5', providers: ['kie:bytedance/seedance-2-5', 'apimart:doubao-seedance-2.5', 'volcengine:doubao-seedance-2-5-260628', 'fal:bytedance/seedance-2.5', 'runway:seedance2_5'] },
+  { kind: 'video', canonicalId: 'seedance 2.5', label: 'Seedance 2.5', providers: ['kie:bytedance/seedance-2-5', 'apimart:doubao-seedance-2.5', 'volcengine:doubao-seedance-2-5-260628', 'fal:bytedance/seedance-2.5', 'runway:seedance2_5', 'metaso:seedance-2.5'] },
   { kind: 'video', canonicalId: 'minimax h3', label: 'MiniMax H3', providers: ['kie:minimax-h3', 'apimart:MiniMax-H3', 'minimax:MiniMax-H3', 'metaso:MiniMax-H3', 'runway:hailuo3'] },
   { kind: 'video', canonicalId: 'wan 3.0', label: 'Wan 3.0', providers: ['kie:wan/3-0-video', 'apimart:wan3.0-video', 'runway:wan3'] },
   { kind: 'video', canonicalId: 'grok imagine 1.5', label: 'Grok Imagine 1.5', providers: ['apimart:grok-imagine-1.5-video-apimart', 'runway:grok_imagine_1_5'] },
@@ -78,6 +78,18 @@ const PENDING: ReadonlyMap<string, string> = new Map([
 
 describe('渠道行并进模型身份 · ① 同一个模型只列一次', () => {
   const state = seeded()
+  it('keeps all Metaso video tiers selectable and merges matching models across providers', () => {
+    const groups = dropdown(state, 'video')
+    for (const [key, id] of Object.entries({
+      happywan: 'happywan', 'seedance-2.0': 'seedance 2.0', 'seedance-2.0-mini': 'seedance 2.0 mini',
+      'seedance-2.0-fast': 'seedance 2.0 fast', 'seedance-2.5': 'seedance 2.5',
+    })) {
+      const providers = groups.find(group => group.canonicalId === id)!.providers
+      expect(providers.filter(p => p.vendor === 'metaso').map(address)).toEqual(['metaso:' + key])
+      if (!/mini|fast/.test(key)) expect(providers.some(p => p.vendor === 'apimart')).toBe(true)
+    }
+  })
+
   it.each(MERGED)('$canonicalId：只剩一条，fal / Runway 在它的供应商里', ({ kind, canonicalId, label, providers }) => {
     const groups = dropdown(state, kind)
     const hits = groups.filter((group) => group.providers.some((provider) => providers.includes(address(provider))))

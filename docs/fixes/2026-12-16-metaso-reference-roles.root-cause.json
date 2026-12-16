@@ -1,0 +1,132 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-16-metaso-reference-roles",
+  "problem_type": "已分配角色的素材被重复放进其他字段",
+  "symptom": "只指定首尾帧时，Run 请求又带上参考图，HappyWan 和 Seedance 在发送前被拒。仅给参考图也会多出首帧。",
+  "direct_cause": "通用投影只跳过有值的键，未取走这些键已经接收的素材。",
+  "class_root": "画布与显式传入的已分配素材没有共用判据，原投影测试只给 firstFrameUrl，未覆盖已填 first_frame_url。",
+  "affected_population": [
+    "同时接受帧和参考图的任务调用者"
+  ],
+  "scope_paths": [
+    "electron/shared/generationLowering/headlessReferences.ts",
+    "electron/catalog/taskParams.ts"
+  ],
+  "entry_points": [
+    "画布、Run、无界面请求和约价均调用 applyHeadlessParamDefaults"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "重复发生在内部请求参数投影层，外部供应商不参与应用内的参考分配。",
+  "invariants": [
+    "已分配角色的素材不能自动占用其他角色，未分配素材仍能进入声明的目标字段。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/generationLowering/headlessReferences.ts",
+    "tests": [
+      "electron/catalog/taskParams.test.ts",
+      "electron/catalog/metasoLoopback.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-30",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "lowerHeadlessReferences"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationLowering/headlessReferences.ts",
+      "symbol": "lowerGenerationIntent"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationLowering/runReferences.ts",
+      "symbol": "lowerGenerationIntent"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "lowerGenerationIntent"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "画布、合同和显式参数均需各自读取输入，最终由同一投影核处理。"
+  },
+  "generality_proof": "所有调用者均按模板实际读取的键认领已有参考，候选池只剩未分配的素材，显式混用继续交给模型协议裁决。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/generationLowering/headlessReferences.ts",
+      "symbol": "lowerHeadlessReferences",
+      "responsibility": "按媒体类型和已分配角色计算剩余可用素材。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "entry_point": "projectionRequest",
+      "disposition": "enforced",
+      "evidence": "合同按角色放图后调用 applyHeadlessParamDefaults。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "entry_point": "selectPriceRequest",
+      "disposition": "enforced",
+      "evidence": "约价通过同一个参数入口补充参考字段。"
+    }
+  ],
+  "recurrence_of": "2026-11-08-generation-reference-lowering",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "同一份模板有帧和列表时，将显式参考作为待分配素材会再次触发。",
+    "same_class_scan": [
+      "taskParams.test.ts 中 Wan 3.0 旧案只覆盖标准别名。Metaso 回环覆盖已放置的帧和纯参考。",
+      "核对 runReferences.ts 的 placeApprovedRunReferences 和 taskParamsReferences.ts 的 carriedReferenceUrlsByFamily 均会携带已经分配的地址。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/generationLowering/headlessReferences.ts",
+    "invariant": "同一份素材不能因参数自动补全而获得第二个角色。",
+    "failure_mode": "模板已读的素材不再参加选键，显式混用仍由模型协议校验。",
+    "exception_policy": "none",
+    "strategy": "统一画布和显式参数的已分配集合，删除整组判断。复查回环与参数矩阵，预计重复放置为零，出现一次即重开。",
+    "artifacts": [
+      "electron/shared/generationLowering/headlessReferences.ts",
+      "electron/catalog/taskParams.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/catalog/taskParams.test.ts",
+    "electron/catalog/metasoLoopback.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/catalog/taskParams.test.ts",
+    "electron/catalog/metasoLoopback.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/generationLowering/headlessReferences.ts",
+      "electron/catalog/taskParams.ts"
+    ],
+    "rationale": "去掉原来判断整族是否有不同来源的分支和重复扫描。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "内部参考分配规则不受第三方依赖版本影响。",
+    "exit_criteria": []
+  },
+  "migration": "只调整构建新请求的过程，历史任务和已保存项目均无需改写。",
+  "residual_risks": [
+    "本地回环验证协议，未调用付费生成。"
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
+}

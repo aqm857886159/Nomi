@@ -5,7 +5,7 @@ const labels = {
   fast_mode: "优先通道", context_ir_enabled: "提示词增强", generate_audio: "生成声音",
   return_last_frame: "提取尾帧", watermark: "添加水印",
 };
-function toggle(key: keyof typeof H3_SWITCHES): ModelParameterControl {
+export function toggle(key: keyof typeof H3_SWITCHES): ModelParameterControl {
   return { key, label: labels[key], type: "boolean", options: [], defaultValue: H3_SWITCHES[key] };
 }
 export const watermark = toggle("watermark");

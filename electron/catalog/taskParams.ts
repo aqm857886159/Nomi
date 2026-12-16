@@ -444,7 +444,8 @@ function headlessReferenceLowering(
   selected?: ParameterReferenceSelection,
 ): LoweredGeneration {
   const src = extras || {};
-  for (const key of bodyReferencedParamKeys(createBody)) {
+  const bodyKeys = bodyReferencedParamKeys(createBody);
+  for (const key of bodyKeys) {
     const detail = referenceKeyCapacityDeclarationFor(key, selected);
     if (!detail || detail.max === undefined) continue;
     // Renderer-produced archetypeInput is already capped by the shared slot writer;
@@ -452,8 +453,6 @@ function headlessReferenceLowering(
     assertReferenceCapacity(detail.family, detail.max, referenceUrlCount(src[key]));
   }
 
-  const flatSource = { ...src };
-  delete flatSource.archetypeInput;
   const archetypeInput = isJsonRecord(src.archetypeInput) ? src.archetypeInput : {};
   const hasNonEmpty = (value: unknown): boolean =>
     value !== null && typeof value !== "undefined" && (
@@ -468,8 +467,10 @@ function headlessReferenceLowering(
   const lastFrame = frameUrl("last_frame_url");
   const lowered = lowerHeadlessReferences(createBody, {
     carried: carriedReferenceUrlsByFamily(src, selected),
-    flat: carriedReferenceUrlsByFamily(flatSource, selected),
-    placedByCanvas: referenceUrlsByFamily(archetypeInput),
+    placed: referenceUrlsByFamily({
+      ...Object.fromEntries(bodyKeys.map(key => [key, src[key]])),
+      ...archetypeInput,
+    }),
     frames: { ...(firstFrame ? { first_frame: firstFrame } : {}), ...(lastFrame ? { last_frame: lastFrame } : {}) },
     occupied: (key) => hasNonEmpty(src[key]) || hasNonEmpty(archetypeInput[key]),
     standardAggregateCarried: Array.isArray(src.referenceImages),

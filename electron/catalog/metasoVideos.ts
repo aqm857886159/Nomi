@@ -1,4 +1,5 @@
 import "./metasoRequestTransforms";
+import { METASO_VIDEO_TRANSFORM, METASO_VIDEOS } from "../shared/catalog/metasoH3";
 import { metasoMappings, METASO_VIDEO_STATUS } from "./metasoVendor";
 import type { HttpOperation } from "./types";
 
@@ -56,6 +57,21 @@ export const METASO_VIDEO_MODELS = [
         base_video_url: "{{request.params.base_video_url}}", aigc_watermark: "{{request.params.watermark}}" },
     }),
   },
+  ...METASO_VIDEOS.map(({ id, modelKey, label }) => ({
+    modelKey, labelZh: label, kind: "video" as const, archetypeId: id,
+    mappings: metasoMappings(modelKey, tasks, {
+      ...poll, endpoint: "video_generation", transform: METASO_VIDEO_TRANSFORM,
+      body: {
+        ...generation, model: modelKey, resolution: "{{request.params.resolution}}",
+        generate_tail_frame: "{{request.params.return_last_frame}}",
+        ...(modelKey === "happywan" ? {
+          aigc_watermark: "{{request.params.watermark}}", generate_audio: "{{request.params.generate_audio}}",
+          seed: "{{request.params.seed}}", output_format: "{{request.params.output_format}}",
+          model_parameters: "{{request.params.model_parameters}}",
+        } : {}),
+      },
+    }),
+  })),
 ];
 
 /** Stable mapping identity manifest consumed by the zero-cost certification gate. */
@@ -65,4 +81,14 @@ export const METASO_VIDEO_MAPPING_IDS = [
   "seed-metaso-minimax-h3-context-ir-prompt_refine",
   "seed-metaso-minimax-h3-regeneration-text_to_video",
   "seed-metaso-minimax-h3-regeneration-image_to_video",
+  "seed-metaso-happywan-text_to_video",
+  "seed-metaso-happywan-image_to_video",
+  "seed-metaso-seedance-2.0-mini-text_to_video",
+  "seed-metaso-seedance-2.0-mini-image_to_video",
+  "seed-metaso-seedance-2.0-fast-text_to_video",
+  "seed-metaso-seedance-2.0-fast-image_to_video",
+  "seed-metaso-seedance-2.0-text_to_video",
+  "seed-metaso-seedance-2.0-image_to_video",
+  "seed-metaso-seedance-2.5-text_to_video",
+  "seed-metaso-seedance-2.5-image_to_video",
 ] as const;
