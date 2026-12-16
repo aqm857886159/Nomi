@@ -106,7 +106,8 @@ async function check(goal, label, fn) {
     await surface.lab.page.screenshot({ path: path.join(out, `${goal}-${label.replace(/[^\w.-]+/g, '_')}.png`) }).catch(() => {})
   }
 }
-const QUOTE = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', usd: 0.195, credits: 1.95, source: 'lab' }
+/** @type {import('../../electron/shared/contracts/vendorPricePreview').VendorPriceQuote} */
+const QUOTE = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', usd: 0.195, credits: 1.95, creditsConversionAsOf: '2026-12-14', source: 'lab' }
 try {
   await openDesignLabScreen(surface, { screen: 'node-composer-bar', state: 'cp-matrix', viewport: { width: 1900, height: 1100 } })
   const p = surface.lab.page

@@ -24,7 +24,7 @@ import {
 import { lastUserText, operationIdOf, scriptTurn } from './full-walk/brain.mjs'
 import { startPlaybook } from './full-walk/launch.mjs'
 import { ensureCreationResourceTree, openStoryboardEditor } from './_creationResourceTree.mjs'
-import { backToLibrary } from './_shell.mjs'
+import { backToLibrary, closeRailDrawer } from './_shell.mjs'
 
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 
@@ -284,7 +284,9 @@ try {
           : (EN ? 'Done.' : '好了。')
       } },
     ] })
-    await sendCreation(win(), EN ? 'DOM-SB: draft a three-shot storyboard: harbour, cat, gulls.' : 'DOM-SB：起草一份三镜头分镜：渔港、猫、海鸥。')
+    // 点击抽屉外会收起文稿树。先由用户明确收起，发送和等待期间仍禁止切换正在看的方案。
+    await pb.monitor.step('用户：收起文稿树', () => closeRailDrawer(win(), 'docs'), { surfaces: ['modal', 'creationSelection'] })
+    await pb.monitor.step('用户：请 Agent 起草新方案', () => sendCreation(win(), EN ? 'DOM-SB: draft a three-shot storyboard: harbour, cat, gulls.' : 'DOM-SB：起草一份三镜头分镜：渔港、猫、海鸥。'), { surfaces: [] })
     await turn.done
     await pb.monitor.step('展开左栏「文稿」树核对新方案', () => ensureCreationResourceTree(win(), '展开左栏「文稿」树核对新方案'), { surfaces: ['modal', 'creationSelection'] })
     await expect.poll(async () => (await listStoryboards()).ids.length, { message: '分镜方案已写进左栏列表（多出一份）', timeout: DEFAULT_TIMEOUT_MS }).toBe(before.ids.length + 1)

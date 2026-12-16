@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { stationTimeout } from './_station-budget.mjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
-import { findCanvasBlankPoint } from './_canvasHit.mjs'
+import { expectArrivalsReachable, findCanvasBlankPoint } from './_canvasHit.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   CANVAS_PANEL, TOOL_RECEIPT, chooseAssistantModel, createRuntimeWalk, expandResidentPanel, hasToolResult, openCanvas, readProject, recorded,
@@ -52,6 +52,8 @@ try {
     await addCanvasNode(win, 'text')
     await expect.poll(async () => (await nodeIds()).filter((id) => !before.has(id)).length).toBe(1)
     const id = (await nodeIds()).find((candidate) => !before.has(candidate))
+    const arrival = await expectArrivalsReachable(win, { knownIds: [...before], label: `新建文本节点 ${tag}` })
+    expect(arrival.ids).toEqual([id])
     await expect.poll(() => win.locator(`[data-node-id="${id}"]`).count()).toBe(1)
     await clickOrFail(editorOf(id), '点进文本节点正文')
     if (fill) await editorOf(id).fill(MANUAL)
@@ -120,7 +122,7 @@ try {
   await expect.poll(async () => (await nodeIds()).filter((id) => !before.has(id)).length, { timeout: stationTimeout({ operations: 2 }) }).toBe(1)
   const imageId = (await nodeIds()).find((id) => !before.has(id))
   await expect.poll(() => win.evaluate((id) => Boolean(window.__nomiCanvasStore.getState().nodes.find((n) => n.id === id)?.result?.url), imageId), { timeout: stationTimeout({ operations: 2 }) }).toBe(true)
-  // 连一条 图 → 文本 的边（真 store 动作，与拖线 / 点选连线同一条 connectNodes）。
+  // 用 store 建立已连图的文本节点，检验描述与停止。手柄和选图入口另由 canvas-handle-menus、reference-entry 验证。
   const edgeOk = await win.evaluate(([from, to]) => {
     window.__nomiCanvasStore.getState().connectNodes(from, to)
     return window.__nomiCanvasStore.getState().edges.some((edge) => edge.source === from && edge.target === to)

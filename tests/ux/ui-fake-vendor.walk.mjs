@@ -94,7 +94,13 @@ try {
   fs.writeFileSync(path.join(out, 'project-readback.json'), JSON.stringify(persisted, null, 2))
   for (const kind of ['image', 'video']) assert.ok(persisted.payload.generationCanvas.nodes.some(node => node.result?.type === kind && node.result.url), `${kind} persisted on node`)
   assert.ok(persisted.payload.generationCanvas.nodes.some(node => node.meta?.shotId === 'shot-1' && node.prompt.includes('FAKE_VENDOR_storyboard') && node.result?.type === 'image' && node.result.url), 'storyboard shot 1 image persisted with its shot identity')
+  // 视频预览后原图可能只剩右半截在舞台内。先看全画布，再回到同一张已生成的图片。
+  const original = persisted.payload.generationCanvas.nodes.find(node => node.result?.type === 'image' && node.prompt?.includes('FAKE_VENDOR_image'))
+  assert.ok(original?.result.url, 'generated canvas image has its original prompt')
+  ui('goto', 'canvas', 'fit')
+  ui('click', `css:.generation-canvas-v2-node[data-node-id="${original.id}"]`)
   ui('goto', 'canvas-node', 'image')
+  assert.equal(read('document.querySelector(\'.generation-canvas-v2-node[data-kind="image"][data-selected="true"]\')?.dataset.nodeId'), original.id)
   ui('goto', 'storyboard')
   await generated(imageReady('[data-storyboard-row="1"] [data-storyboard-frame="done"] img'), 'storyboard image survives reopening')
   shot('storyboard-reopened')

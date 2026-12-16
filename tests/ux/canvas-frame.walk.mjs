@@ -18,7 +18,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
-import { findCanvasBlankPoint, findCanvasBlankRect, findNodeHitPoint, panCanvasUntilInside } from './_canvasHit.mjs'
+import { expectArrivalsReachable, findCanvasBlankPoint, findCanvasBlankRect, findNodeHitPoint, panCanvasUntilInside, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { expect, expectAbsent, expectCount, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { canvasAddBar, canvasFitView, canvasFrameToolButton, canvasFrameToolPressed, closeCanvasViewOptions, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -268,11 +268,7 @@ try {
   const nodeIds = []
   for (let index = 0; index < 3; index += 1) {
     await addCanvasNodeFromRail(win, 'video')
-    await win.waitForTimeout(900)
-    const ids = await win.evaluate(() =>
-      Array.from(document.querySelectorAll('.react-flow__node[data-id]')).map((node) => node.getAttribute('data-id')))
-    const created = ids.find((id) => id && !nodeIds.includes(id))
-    if (!created) throw new Error(`第 ${index + 1} 个视频节点没建出来`)
+    const { ids: [created] } = await expectArrivalsReachable(win, { knownIds: nodeIds, label: `第 ${index + 1} 个视频节点` })
     nodeIds.push(created)
     const editor = win.locator(`[data-node-id="${created}"] div[contenteditable="true"]`).last()
     await editor.click({ timeout: 6000 })
@@ -316,6 +312,13 @@ try {
   await closeCanvasViewOptions(win)
   check(!(await canvasFrameToolPressed(win)), '未按 F 时框工具是未就绪态')
 
+  // 先让第一张卡的生成框完整进视口。选中已有卡会平移露出编辑区；这次平移不属于稍后按 F 的拖动。
+  const firstCard = `.react-flow__node[data-id="${nodeIds[0]}"]`
+  const selectPoint = await findNodeHitPoint(win, { nodeSelector: firstCard })
+  if (!selectPoint) throw new Error('画框前第一张卡没有可选中的位置')
+  await win.mouse.click(selectPoint.x, selectPoint.y)
+  await expectVisible(win.locator(firstCard).locator('[data-node-composer-footer]'), '画框前先看全第一张卡的编辑区')
+  await waitForCanvasViewportSettled(win)
   await win.locator('.generation-canvas-v2__stage').first().click({ position: { x: 8, y: 8 } }).catch(() => {})
   await win.keyboard.press('f')
   await win.waitForTimeout(400)
@@ -339,6 +342,7 @@ try {
     }
     await win.waitForTimeout(200)
     await snapMidflight(win, 'armed-drag-on-node-does-nothing')
+    const during = await readNodeAndViewport(win, guineaPig)
     await win.mouse.up()
     await win.waitForTimeout(500)
     const after = await readNodeAndViewport(win, guineaPig)
@@ -348,9 +352,9 @@ try {
       `${before.nodeTransform} → ${after.nodeTransform}`,
     )
     check(
-      before.viewportTransform === after.viewportTransform,
+      before.viewportTransform === during.viewportTransform && before.viewportTransform === after.viewportTransform,
       '框工具就绪时，同一次拖动也没有把画布平移走（panOnDrag=false）',
-      `${before.viewportTransform} → ${after.viewportTransform}`,
+      `${before.viewportTransform} → ${during.viewportTransform} → ${after.viewportTransform}`,
     )
     check(
       await canvasFrameToolPressed(win),
@@ -612,9 +616,16 @@ try {
       timeout: stationTimeout({ operations: 4 }),
     })
   }
+  // 整组生成后仍可能多选。先在空白处清选，再按单选后停稳的视口找第二张成片。
+  const clearGroup = await findCanvasBlankPoint(win)
+  if (!clearGroup) throw new Error('成片后没有空白处可清除组选择')
+  await win.mouse.click(clearGroup.x, clearGroup.y)
   const firstHit = await findNodeHitPoint(win, { nodeSelector: memberSelectors[0] })
   if (!firstHit) throw new Error('第一张成片没有可选中的节点表面')
   await win.mouse.click(firstHit.x, firstHit.y)
+  await expectVisible(win.locator(memberSelectors[0]).locator('[data-node-composer-footer]'), '单选第一张成片')
+  await waitForCanvasViewportSettled(win)
+  await expectVisible(win.locator(memberSelectors[0]).locator('video[data-node-preview-video="true"]'), '第一张成片挂载播放器')
   const secondHit = await findNodeHitPoint(win, { nodeSelector: memberSelectors[1] })
   if (!secondHit) throw new Error('第二张成片没有可悬停的节点表面')
   await win.mouse.move(secondHit.x, secondHit.y)

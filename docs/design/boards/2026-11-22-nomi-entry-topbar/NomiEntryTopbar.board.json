@@ -557,7 +557,7 @@
       "owner": "Nomi 入口搬进顶栏（docs/plan/2026-11-22-nomi-entry-topbar.md）",
       "assertions": ["board:NomiEntryTopbar/nomi-entry.pending-badge"],
       "id": "nomi-entry.pending-badge",
-      "label": "收起态待确认提示：顶栏开关挂 subtle warning 点（不塞数字角标），ShellAgentHost 右下胶囊直接展示 needs-confirm 48px 活形象 + 「等你确认 N」",
+      "label": "收起态待确认提示：顶栏开关挂 subtle warning 点（不塞数字角标），ShellAgentHost 右下 36×36 入口换 warning 底 + 数字角标（常驻，封顶 9+），整句「等你确认 N 条」只在悬停和读屏（NomiCornerEntry 板）",
       "change": "added",
       "states": [
         "narrow",
@@ -569,7 +569,7 @@
         "file": "src/ui/app-shell/shell/ShellNomiEntry.tsx",
         "action": "Option 2A v3：顶栏开关点 + 右下胶囊状态"
       },
-      "note": "顶栏开关不叠挤数字角标；有待确认时右下胶囊展示 needs-confirm 48px 活形象与完整文案，面板打开时由头部展示",
+      "note": "顶栏开关不叠挤数字角标；有待确认时右下入口的槽位画数字角标，面板打开时由头部展示",
       "anchor": "未定"
     },
     {
@@ -577,7 +577,7 @@
       "owner": "Nomi 入口搬进顶栏（docs/plan/2026-11-22-nomi-entry-topbar.md）",
       "assertions": ["board:NomiEntryTopbar/nomi-entry.pending-capsule"],
       "id": "nomi-entry.pending-capsule",
-      "label": "收起态右下角胶囊（ShellAgentHost）：48px 活小人 + 简洁状态短句（含「等你确认 N」）+ ⌘J 提示；有 layerTarget 的生成画布 portal 至画布层 right-4 bottom-4（天然位于时间轴之上），其余非分镜页 right-5 bottom-5；分镜页（storyboard）收起时不挂右下胶囊",
+      "label": "收起态右下角入口（ShellAgentHost）：36×36 形象小方（舞台 28），无字、无 ⌘J，状态进槽位（点或数字）、整句进悬停（NomiCornerEntry 板）；有 layerTarget 的生成画布 portal 至画布层 right-4 bottom-4（天然位于时间轴之上），其余非分镜页 right-5 bottom-5；分镜页（storyboard）收起时不挂右下胶囊",
       "change": "changed",
       "states": [
         "max-count",
@@ -587,7 +587,7 @@
       ],
       "component": {
         "file": "src/ui/app-shell/shell/ShellAgentHost.tsx",
-        "action": "Option 2A v3 D7：收起态右下角胶囊（48px 活小人 + 状态 + ⌘J）"
+        "action": "Option 2A v3 D7 + 2026-12-16 方案 A：收起态右下角 36×36 形象小方"
       },
       "note": "只在面板收起（form === 'collapsed'）时渲染；打开时卸载（D7 严格单一活体移交）",
       "anchor": "未定"
