@@ -207,7 +207,7 @@ export function TaskRow({
           </div>
 
           {modelName && failed ? (
-            <div data-task-model-name title={modelName} className="truncate text-micro text-nomi-ink-40">
+            <div data-task-model-name title={modelName} className="min-w-0 text-micro text-nomi-ink-40 [overflow-wrap:anywhere]">
               {modelName}
             </div>
           ) : null}

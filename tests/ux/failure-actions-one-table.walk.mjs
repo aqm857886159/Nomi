@@ -248,15 +248,32 @@ for (const mode of modes) {
     assertTaskRows(record.surfaces.task, mode)
 
     if (mode === 'rejected') {
-      // 模型名放得下：en 1100 这一档，apimart 启用的图像 / 视频模型名在失败行的模型名行里最多 3 个被截（改前 18）。
+      // 模型名读得全：全目录 apimart 启用的图像 / 视频模型名（常用 61 个），在默认、重试一次后、展开历史三种状态下，
+      // 被截数必须是 0（渲染宽度 <= 可用宽度且没有省略号；放不下就折行，不截）。折行的长名字行高允许多一行，上限 139。
       const { tempRoot } = JSON.parse(fs.readFileSync(path.join(env.NOMI_UI_DIR, 'state.json'), 'utf8'))
       const catalog = JSON.parse(fs.readFileSync(path.join(tempRoot, 'settings', 'model-catalog.json'), 'utf8'))
       const keys = catalog.models.filter((m) => m.vendorKey === 'apimart' && ['image', 'video'].includes(m.kind) && m.enabled).map((m) => m.modelKey)
       assert.ok(keys.length >= 20, `目录里读到启用的 apimart 图像 / 视频模型 ${keys.length} 个`)
-      const modelLine = read(`(() => { const m = document.querySelector('[data-task-id] [data-task-model-name]'); const cs = getComputedStyle(m); const p = document.createElement('span'); p.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:' + cs.font + ';letter-spacing:' + cs.letterSpacing; document.body.appendChild(p); const widths = ${JSON.stringify(keys)}.map((k) => { p.textContent = k; return p.getBoundingClientRect().width }); p.remove(); return { available: m.clientWidth, widths } })()`)
-      const truncated = modelLine.widths.filter((w) => w > modelLine.available + 0.5).length
-      record.modelNameTruncated = { truncated, total: keys.length, available: modelLine.available }
-      if (options.sizeName !== '700x720') assert.ok(truncated <= 3, `${mode}：模型名被截的 ≤ 3 个（${truncated}/${keys.length}，可用宽 ${modelLine.available}）`)
+      record.modelNameCoverage = {}
+      const measureNames = (state) => {
+        const res = read(`(() => {
+          const row = document.querySelector('[data-task-id*="video"]'); const m = row.querySelector('[data-task-model-name]')
+          const original = m.textContent; const cs = getComputedStyle(m)
+          const out = { available: m.clientWidth, truncated: [], maxHeight: 0, ellipsis: cs.textOverflow === 'ellipsis', original }
+          for (const k of ${JSON.stringify(keys)}) {
+            m.textContent = k
+            const overflow = m.scrollWidth > m.clientWidth + 0.5
+            if (overflow) out.truncated.push(k)
+            const history = row.querySelector('[data-task-history-list]')
+            out.maxHeight = Math.max(out.maxHeight, row.getBoundingClientRect().height - (history ? history.getBoundingClientRect().height : 0))
+          }
+          m.textContent = original
+          return out
+        })()`)
+        record.modelNameCoverage[state] = { available: res.available, truncated: res.truncated, maxRowHeight: res.maxHeight, total: keys.length }
+        record.modelNameCoverage[state].ellipsis = res.ellipsis
+      }
+      measureNames('default')
 
       // 重试一次：行高不超过改前的 123，次数跟在「仍要重试」后；展开重试记录，历史里的原因整行显示。
       ui('click', 'css:[data-task-id*="video"] [data-task-action="retry_generation"]')
@@ -269,12 +286,23 @@ for (const mode of modes) {
       assert.ok(record.afterRetry.sameLine, `${mode}：「试了 N 次」和「仍要重试」在同一行`)
       assert.ok(record.afterRetry.text.includes(RETRY_ANYWAY), `${mode}：重试后「仍要重试」还在 ${JSON.stringify(record.afterRetry.text)}`)
       ui('shot', shotName(mode, 'task-after-retry'))
+      measureNames('after-retry')
       ui('click', 'css:[data-task-history-toggle] >> nth=0')
       await expect.poll(() => read('document.querySelectorAll("[data-task-history-item]").length'), { message: `${mode} · 重试记录展开`, timeout: stationTimeout({ operations: 1 }) }).toBeGreaterThanOrEqual(1)
       record.history = read(`[...document.querySelectorAll('[data-task-history-item]')].map((i) => { const t = [...i.querySelectorAll('span')].find((e) => e.innerText.includes(${JSON.stringify(EXPECT[mode].reason)})); return { text: i.innerText, reason: t ? { sw: t.scrollWidth, cw: t.clientWidth, ellipsis: getComputedStyle(t).textOverflow === 'ellipsis' } : null } })`)
       for (const item of record.history) {
         assert.ok(item.text.includes(EXPECT[mode].reason), `${mode}：重试记录里是完整原因 ${JSON.stringify(item)}`)
         assert.ok(item.reason && item.reason.ellipsis === false && item.reason.sw <= item.reason.cw, `${mode}：重试记录里的原因整行显示、不截断 ${JSON.stringify(item)}`)
+      }
+      measureNames('history-open')
+      if (options.sizeName !== '700x720') {
+        for (const [state, c] of Object.entries(record.modelNameCoverage)) {
+          assert.deepEqual(c.truncated, [], `${mode} · ${state}：模型名被截的必须是 0（可用宽 ${c.available}，共 ${c.total} 个）`)
+        }
+        for (const [state, c] of Object.entries(record.modelNameCoverage)) {
+          assert.equal(c.ellipsis, false, `${mode} · ${state}：模型名不是省略号写法`)
+          assert.ok(c.maxRowHeight <= 139, `${mode} · ${state}：最长模型名折行后行高 ≤ 139（${c.maxRowHeight}）`)
+        }
       }
       ui('shot', shotName(mode, 'task-history-open'))
     }
