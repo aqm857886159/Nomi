@@ -800,12 +800,12 @@
       "reason": "参考行尾只读模型显示名；样片行的名字随档案 label 走，不另画"
     },
     {
-      "file": "src/workbench/generationCanvas/nodes/ComposerStatusTag.tsx",
-      "reason": "分镜行底栏里的「已生成 / 已定稿 / 可找回」状态小标，只读让位步里的「是否只剩图标」，不渲染模型选择器或样片行"
-    },
-    {
       "file": "src/workbench/generationCanvas/nodes/controls/modeMenuOptions.tsx",
       "reason": "方式菜单选项的图标常量（图标宽）取自让位清单，不渲染模型选择器或样片行"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/shotRow/ShotComposerBar.tsx",
+      "reason": "分镜行底栏只把「已生成 / 已定稿 / 可找回」状态小标交给让位清单的同一个组件，不渲染模型选择器或样片行"
     },
     {
       "file": "src/devlab/designLab/vendorOrder/vendorOrderLabKit.tsx",
