@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({
   protocol: { handle: vi.fn() },
@@ -55,32 +55,97 @@ function assetUrl(relativePath = "assets/generated/clip.mp4"): string {
   return `nomi-local://asset/project-a/${relativePath}`;
 }
 
-describe("handleNomiLocalRequest", () => {
-  it("answers anonymous media preflights without opening a file and exposes range metadata", async () => {
-    const preflight = await handleNomiLocalRequest(new Request(assetUrl("missing.mp4"), {
-      method: "OPTIONS",
-      headers: { Origin: "https://preview.example", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "range" },
-    }));
-    expect(preflight.status).toBe(204);
-    expect(preflight.body).toBeNull();
+function expectAssetHeaders(headers: Headers, origin: string | null, preflight = false): void {
+  expect(headers.get("Cross-Origin-Resource-Policy")).toBe("cross-origin");
+  expect(headers.get("Accept-Ranges")).toBe("bytes");
+  expect(headers.get("Content-Security-Policy")).toBe(LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY);
+  if (origin === null) {
+    expect([...headers.keys()].filter(name => name.startsWith("access-control-"))).toEqual([]);
+    return;
+  }
+  expect(headers.get("Access-Control-Allow-Origin")).toBe(origin);
+  expect(headers.get("Vary")).toBe("Origin");
+  expect(headers.get("Access-Control-Expose-Headers")).toBe("Content-Range, Content-Length, Accept-Ranges");
+  expect(headers.get("Access-Control-Allow-Methods")).toBe(preflight ? "GET, HEAD" : null);
+  expect(headers.get("Access-Control-Allow-Headers")).toBe(preflight ? "Range" : null);
+}
 
-    const head = await handleNomiLocalRequest(new Request(assetUrl(), { method: "HEAD" }));
-    expect(head.status).toBe(200);
-    expect(head.body).toBeNull();
-    const ranged = await handleNomiLocalRequest(new Request(assetUrl(), { headers: { Range: "bytes=1-3" } }));
-    expect(ranged.status).toBe(206);
-    expect(await ranged.text()).toBe("123");
-    for (const { headers } of [preflight, head, ranged]) {
-      expect(headers.get("Access-Control-Allow-Origin")).toBe("*");
-      expect(headers.get("Access-Control-Allow-Methods")).toBe("GET, HEAD, OPTIONS");
-      expect(headers.get("Access-Control-Allow-Headers")).toBe("Range, Content-Type");
-      expect(headers.get("Access-Control-Expose-Headers")).toBe("Content-Range, Content-Length, Accept-Ranges");
-      expect(headers.get("Cross-Origin-Resource-Policy")).toBe("cross-origin");
-      expect(headers.get("Accept-Ranges")).toBe("bytes");
-      expect(headers.get("Content-Security-Policy")).toBe(LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY);
+describe("local asset CORS", () => {
+  const dev = "http://127.0.0.1:5273";
+  const vite = "http://localhost:6400/studio/";
+  const nomi = "https://renderer.example:8443/index.html";
+
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each([
+    { origin: dev, allowed: true },
+    { origin: "file://", allowed: true },
+    { origin: "http://localhost:6400", vite, nomi, allowed: true },
+    { origin: "https://renderer.example:8443", nomi, allowed: true },
+    { origin: "file://", nomi, allowed: true },
+    { origin: dev, vite, allowed: false },
+    { origin: "https://renderer.example:8443", vite, nomi, allowed: false },
+    { origin: "https://evil.example", allowed: false },
+    { origin: "https://preview.example", allowed: false },
+    { origin: "http://127.0.0.1:9999", allowed: false },
+    { origin: `${dev}/`, allowed: false },
+    { origin: "null", allowed: false },
+    { origin: "null", vite: "data:text/plain,opaque", allowed: false },
+    { origin: null, allowed: false },
+  ])("checks reads and preflights for $origin (vite=$vite, nomi=$nomi)", async (scenario) => {
+    vi.stubEnv("VITE_DEV_SERVER_URL", scenario.vite);
+    vi.stubEnv("NOMI_RENDERER_URL", scenario.nomi);
+    const headers = new Headers();
+    if (scenario.origin !== null) headers.set("Origin", scenario.origin);
+    const expected = scenario.allowed ? scenario.origin : null;
+    for (const [method, range, status, body] of [
+      ["GET", "", 200, "0123456789"],
+      ["HEAD", "", 200, null],
+      ["GET", "bytes=1-3", 206, "123"],
+      ["HEAD", "bytes=1-3", 206, null],
+      ["GET", "bytes=20-30", 416, null],
+    ] as const) {
+      const request = new Request(assetUrl(), { method, headers });
+      if (range) request.headers.set("Range", range);
+      const response = await handleNomiLocalRequest(request);
+      expect(response.status).toBe(status);
+      if (body === null) expect(response.body).toBeNull();
+      else expect(await response.text()).toBe(body);
+      expectAssetHeaders(response.headers, expected);
+    }
+    for (const method of ["GET", "HEAD"]) {
+      const request = new Request(assetUrl("missing.mp4"), { method: "OPTIONS", headers });
+      request.headers.set("Access-Control-Request-Method", method);
+      request.headers.set("Access-Control-Request-Headers", "Range");
+      const response = await handleNomiLocalRequest(request);
+      expect(response.status).toBe(scenario.allowed ? 204 : 403);
+      expect(response.body).toBeNull();
+      expectAssetHeaders(response.headers, expected, true);
     }
   });
 
+  it.each([
+    [undefined, undefined, 204],
+    [" head ", " Range, rAnGe ", 204],
+    ["POST", "Range", 403],
+    ["OPTIONS", "Range", 403],
+    ["", "Range", 403],
+    ["GET", "Content-Type", 403],
+    ["GET", "range, content-type", 403],
+    ["GET", "range,", 403],
+    ["HEAD", "", 403],
+  ] as const)("checks preflight method %s and headers %s", async (method, names, status) => {
+    const headers = new Headers({ Origin: "file://" });
+    if (method !== undefined) headers.set("Access-Control-Request-Method", method);
+    if (names !== undefined) headers.set("Access-Control-Request-Headers", names);
+    const response = await handleNomiLocalRequest(new Request(assetUrl("missing.mp4"), { method: "OPTIONS", headers }));
+    expect(response.status).toBe(status);
+    expect(response.body).toBeNull();
+    expectAssetHeaders(response.headers, status === 204 ? "file://" : null, true);
+  });
+});
+
+describe("handleNomiLocalRequest", () => {
   // 这条原先钉的是「`Readable.toWeb` 被调用过」——那是钉实现、不是钉契约，
   // 换个等价实现就会假红。它真正要守的是：**别把裸 Node 流交给 protocol.handle**
   // （Chromium 的媒体请求会挂住）。现在直接钉那个契约本身。
@@ -193,7 +258,7 @@ describe("handleNomiLocalRequest", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("Accept-Ranges")).toBe("bytes");
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expectAssetHeaders(response.headers, null);
     expect(await response.text()).toBe("0123456789");
   });
 
@@ -239,11 +304,14 @@ describe("curated media protocol", () => {
     // 协议层每次请求都 `await readSkillRecords()`（目录 async）；这里把桥换成真目录。
     const spy = vi.spyOn(store, "readSkillRecords").mockResolvedValue(records);
     try {
-      const response = await handleNomiLocalRequest(new Request("nomi-local://skill-preview/curated-candle-mood"));
+      const headers = { Origin: "file://" };
+      const response = await handleNomiLocalRequest(new Request("nomi-local://skill-preview/curated-candle-mood", { headers }));
       expect(response.status).toBe(200);
+      expectAssetHeaders(response.headers, headers.Origin);
       expect(Buffer.from(await response.arrayBuffer())).toEqual(fs.readFileSync(path.join(path.dirname(record.filePath), record.curation!.preview!.path)));
-      const resized = await handleNomiLocalRequest(new Request("nomi-local://skill-preview/effect-character-three-view?w=112"));
+      const resized = await handleNomiLocalRequest(new Request("nomi-local://skill-preview/effect-character-three-view?w=112", { headers }));
       expect(resized.status).toBe(200);
+      expectAssetHeaders(resized.headers, headers.Origin);
       expect(resized.headers.get("Content-Type")).toBe("image/png");
       expect(Buffer.from(await resized.arrayBuffer()).equals(Buffer.from("resized-112"))).toBe(true);
       for (const name of ["unknown", `${record.directoryName}/${record.curation!.preview!.path}`, "%2e%2e%2fprivate"]) {
@@ -253,10 +321,19 @@ describe("curated media protocol", () => {
   });
 
   it("serves bundled onboarding-demo runtime assets with exact MIME types and blocks traversal", async () => {
-    const poster = await handleNomiLocalRequest(new Request("nomi-local://runtime/onboarding-demo/seedance-2.0-poster.jpg"));
+    const url = "nomi-local://runtime/onboarding-demo/seedance-2.0-poster.jpg";
+    const poster = await handleNomiLocalRequest(new Request(url));
     expect(poster.status).toBe(200);
+    expectAssetHeaders(poster.headers, null);
     expect(poster.headers.get("Content-Type")).toBe("image/jpeg");
     expect(Buffer.from(await poster.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
+
+    for (const [range, status] of [["bytes=0-1", 206], ["bytes=-0", 416]] as const) {
+      const headers = { Origin: "file://", Range: range };
+      const response = await handleNomiLocalRequest(new Request(url, { method: "HEAD", headers }));
+      expect(response.status).toBe(status);
+      expectAssetHeaders(response.headers, headers.Origin);
+    }
 
     for (const bad of [
       "nomi-local://runtime/onboarding-demo/../../package.json",

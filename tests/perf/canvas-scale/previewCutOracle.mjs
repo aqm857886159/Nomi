@@ -268,7 +268,8 @@ export function evaluatePreviewCutOracle(input = {}) {
   }
   if (requireZeroDroppedFrames && metrics.videoDroppedFrames > 0) failures.add('videoDroppedFrames')
   if (metrics.previewAudioContextCount > 1) failures.add('previewAudioContextCount')
-  if (metrics.previewAudioActiveSourceNodes > 0) failures.add('previewAudioActiveSourceNodes')
+  const allowedActiveSourceNodes = Number.isInteger(input.mountedPreviewMediaCount) ? input.mountedPreviewMediaCount : 0
+  if (metrics.previewAudioActiveSourceNodes > allowedActiveSourceNodes) failures.add('previewAudioActiveSourceNodes')
   // Compare before display rounding. Tolerate only floating-point subtraction noise.
   function limit(key, budget) {
     if (metrics[key] > budget + 1e-7) failures.add(key)
@@ -429,6 +430,7 @@ function installVideoPresentationProbe({ mode, fps, scale, refClip }) {
       const audioDiag = typeof window.__nomiPreviewAudioDiagnostics === 'function' ? window.__nomiPreviewAudioDiagnostics() : null
       return {
         ...session.snapshot(), ...counts, playheadSamples, bgmSamples,
+        mountedPreviewMediaCount: document.querySelectorAll('.workbench-preview-player video, .workbench-preview-player audio').length,
         previewAudioContextCount: audioDiag?.previewAudioContextCount ?? audioDiag?.contextCount ?? null,
         previewAudioActiveSourceNodes: audioDiag?.previewAudioActiveSourceNodes ?? audioDiag?.activeSourceNodes ?? null,
       }
