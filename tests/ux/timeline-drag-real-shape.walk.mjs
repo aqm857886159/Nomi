@@ -41,7 +41,7 @@ const record = (point, name, pass, detail = {}) => {
 }
 const wanted = (point) => !ONLY || ONLY.has(point)
 
-function buildTimeline(projectId) {
+function buildTimeline(projectId, point = '') {
   const clips = []
   for (let index = 0; index < CLIP_COUNT; index += 1) {
     const offsetStartFrame = index * 100
@@ -56,7 +56,7 @@ function buildTimeline(projectId) {
     { id: 'imageTrack', type: 'image', label: 'Image', clips: [] },
     { id: 'videoTrack', type: 'video', label: 'Video', clips },
     { id: 'audioTrack', type: 'audio', label: 'Audio', clips: [] },
-  ], textClips: [], transitions: [] }
+  ], textClips: [], transitions: point === 'trans-orphan' ? [{ fromClipId: 'clip-2', toClipId: 'clip-3', type: 'dissolve', durationFrames: 12 }] : [] }
 }
 
 async function withProject(point, body) {
@@ -66,7 +66,7 @@ async function withProject(point, body) {
     rootDir: root,
     projects: [{
       id: projectId, name: projectId,
-      payload: { timeline: buildTimeline(projectId), generationCanvas: { nodes: [], edges: [], groups: [], selectedNodeIds: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } } },
+      payload: { timeline: buildTimeline(projectId, point), generationCanvas: { nodes: [], edges: [], groups: [], selectedNodeIds: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } } },
     }],
   })
   const projectRoot = world.projects[0].lastKnownRootPath ?? world.projects[0].rootPath
@@ -323,6 +323,24 @@ const points = {
     })
     record('seam-row', '每个裁剪把手（含接缝里侧的）都点得到', hits.total > 0 && hits.hit === hits.total, hits)
   },
+  async 'trans-orphan'(kit) {
+    // S2、S3 之间有叠化，把 S2 拖到最后：松手后创作者看到什么（转场还在不在、有没有「不可用」标记）；再拖回去转场是否回来。
+    const ppf = await kit.pxPerFrame(1)
+    const count = () => kit.panel.locator('[data-timeline-transition]').count()
+    const before = await count()
+    await panelShot(kit, 'before')
+    await dragClip(kit, 2, 2.5 * CLIP_FRAMES * ppf, { watchCapture: true })
+    await kit.win.waitForTimeout(400)
+    await panelShot(kit, 'after-moved')
+    const order = await visualOrder(kit)
+    const afterMoved = await count()
+    const markerText = await kit.panel.locator('[data-timeline-transition]').evaluateAll((nodes) => nodes.map((n) => `${n.getAttribute('aria-label') || ''}|${n.getAttribute('data-unavailable') || ''}|${n.getAttribute('aria-disabled') || ''}|${(n.textContent || '').trim()}`))
+    await dragClip(kit, 2, -2.5 * CLIP_FRAMES * ppf, { watchCapture: true })
+    await kit.win.waitForTimeout(400)
+    await panelShot(kit, 'after-back')
+    const afterBack = await count()
+    record('trans-orphan', 'S2/S3 间有叠化，把 S2 拖到最后：断了的转场随这一步删掉，轨上没有残留标记；拖回去不凭空长出来', before === 1 && afterMoved === 0 && afterBack === 0, { before, order, afterMoved, markerText, orderBack: await visualOrder(kit), afterBack })
+  },
   async 'ins-after4'(kit) {
     // 紧排四段，把第 2 段拖到第 4 段后面：顺序 1,3,4,2、仍紧排；拖动中轨道高度不变、圆钮隐藏。
     const ppf = await kit.pxPerFrame(1)
@@ -447,7 +465,7 @@ const points = {
   },
 }
 
-const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap']
+const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap', 'trans-orphan']
 for (const point of order) {
   if (!wanted(point)) continue
   try {

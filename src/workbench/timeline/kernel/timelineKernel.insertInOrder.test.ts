@@ -83,7 +83,7 @@ describe('insertInOrder (composed from kernel move / remove(ripple) / ripple)', 
 
   it('keeps existing transition records and still rejects move onto another clip', () => {
     const state = { ...packed(), transitions: [{ fromClipId: 'a', toClipId: 'b', type: 'dissolve' as const, durationFrames: 6 }] }
-    expect(insert(state, 'c', 5).transitions).toEqual(state.transitions)
+    expect(insert(state, 'c', 0).transitions).toEqual(state.transitions) // 拖 c 到最前，a-b 仍首尾相接，转场保留
     expect(applyTimelineOperation(packed(), { kind: 'move', clipId: 'b', startFrame: 40 }).diagnostics.map((item) => item.code)).toContain('move_overlap')
   })
 
@@ -121,19 +121,40 @@ describe('insert-in-order through the workbench drag action', () => {
     useWorkbenchStore.setState({ timeline: world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90)]), timelineHistory: createTimelineHistory() })
   })
 
-  // 转场挂在被拖片段上：走插入分支（三步公开操作各自校验一遍），不能静默丢掉这次拖动；连拖两次（第一次让转场不再相邻）第二次也要动
-  it('drag with a transition on the dragged clip takes the insert path and later drags still move', () => {
+  // 转场跟着接缝走：拖动让两端不再首尾相接的转场在同一次结果里删掉；原来就不成立的不碰；撤销整步一起回来
+  it('drops transitions whose seam this drag broke, keeps the rest, and one undo brings them back', () => {
+    const base = world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90), clip('d', 100, 130)])
+    const timeline = { ...base, transitions: [
+      { fromClipId: 'a', toClipId: 'b', type: 'dissolve' as const, durationFrames: 6 },
+      { fromClipId: 'b', toClipId: 'c', type: 'dissolve' as const, durationFrames: 6 },
+      { fromClipId: 'c', toClipId: 'd', type: 'dissolve' as const, durationFrames: 6 },
+    ] }
+    useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory() })
+    const store = useWorkbenchStore.getState()
+    const token = store.captureTimelineUndo()
+    store.dragTimelineClipTo(timeline, 'b', 140)
+    const moved = useWorkbenchStore.getState().timeline
+    expect(spans(moved)).toEqual([['a', 0, 30], ['c', 30, 60], ['d', 70, 100], ['b', 100, 130]])
+    // a-b、b-c 的接缝没了 → 删；c-d 原来就不相接（有空位）→ 不碰
+    expect(moved.transitions).toEqual([timeline.transitions[2]])
+    store.commitTimelineClipDrag([{ id: 'b', startFrame: 30, endFrame: 60 }], token)
+    store.timelineHistory.finishGesture(token)
+    store.undoTimeline()
+    expect(useWorkbenchStore.getState().timeline.transitions).toEqual(timeline.transitions)
+    expect(spans(useWorkbenchStore.getState().timeline)).toEqual(spans(timeline))
+  })
+
+  it('a transition that stays contiguous is kept, and later drags still move', () => {
     const base = world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90)])
     const timeline = { ...base, transitions: [{ fromClipId: 'a', toClipId: 'b', type: 'dissolve' as const, durationFrames: 6 }] }
     useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory() })
     const store = useWorkbenchStore.getState()
-    store.dragTimelineClipTo(timeline, 'a', 70)
+    store.dragTimelineClipTo(timeline, 'c', 0)
     const first = useWorkbenchStore.getState().timeline
-    expect(spans(first)).toEqual([['b', 0, 30], ['c', 30, 60], ['a', 60, 90]])
+    expect(spans(first)).toEqual([['c', 0, 30], ['a', 30, 60], ['b', 60, 90]])
     expect(first.transitions).toEqual(timeline.transitions)
-    store.dragTimelineClipTo(first, 'b', 70)
-    const second = useWorkbenchStore.getState().timeline
-    expect(spans(second)).toEqual([['c', 0, 30], ['a', 30, 60], ['b', 60, 90]])
+    store.dragTimelineClipTo(first, 'c', 95)
+    expect(spans(useWorkbenchStore.getState().timeline)).toEqual([['a', 0, 30], ['b', 30, 60], ['c', 60, 90]])
   })
 
   // c② 一次拖动 = 一步撤销，撤销后完全复原

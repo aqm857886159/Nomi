@@ -1,4 +1,5 @@
 import type { TimelineClip, TimelineState } from '../timelineTypes'
+import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
 import { applyTimelineOperation, normalizeKernelTimeline, type TimelineApplyResult } from './timelineKernel'
 
 /**
@@ -7,9 +8,23 @@ import { applyTimelineOperation, normalizeKernelTimeline, type TimelineApplyResu
  *  - 落点在空位（不压别的片段、没越过片尾；最后一段向右挪进尾部空地也算）：就是 `move`，原样放下，别的片段不动。
  *  - 落点压到别的片段、或越过片尾：「补上它原来空出的位置」用 `remove(ripple)`、「落点之后整体后推」用 `ripple`，
  *    再把片段放进腾出的位置；只补 / 只推被拖片段自己那段长度，别处已有的空位一帧不动。
- *  - 只动被拖片段所在的轨：别的轨（含文字）不联动，与 `move` 一致；转场记录原样保留。
+ *  - 只动被拖片段所在的轨：别的轨（含文字）不联动，与 `move` 一致。
+ *  - 转场跟着接缝走：这次拖动让「原来接着的」转场两端不再首尾相接，就在同一次结果里删掉它（撤销时随整步一起回来）；
+ *    原来就不成立的转场不碰。
  */
 export function insertInOrder(timeline: TimelineState, clipId: string, startFrame: number): TimelineApplyResult {
+  const result = placeClip(timeline, clipId, startFrame)
+  const before = timeline.transitions
+  if (!result.ok || !before?.length) return result
+  const was = resolveTimelineTransitionFeedback(timeline.tracks, before)
+  const now = resolveTimelineTransitionFeedback(result.timeline.tracks, before)
+  const kept = before.filter((_item, index) => !(was[index].connected && !now[index].connected))
+  if (kept.length === before.length) return result
+  const next = { ...result.timeline, transitions: kept }
+  return { ...result, timeline: next, previewTimeline: next }
+}
+
+function placeClip(timeline: TimelineState, clipId: string, startFrame: number): TimelineApplyResult {
   const move = () => applyTimelineOperation(timeline, { kind: 'move', clipId, startFrame })
   const trackIndex = timeline.tracks.findIndex((track) => track.clips.some((clip) => clip.id === clipId))
   // 片段不存在或帧数不合法：交给 move 报同样的错（唯一的校验口），不另写一份
@@ -36,7 +51,6 @@ export function insertInOrder(timeline: TimelineState, clipId: string, startFram
   if (!opened.ok) return opened
   const placed: TimelineClip = { ...clip, startFrame: at, endFrame: at + duration }
   const tracks = opened.timeline.tracks.map((item, i) => (i === trackIndex ? { ...item, clips: [...item.clips, placed] } : item))
-  // 转场记录原样保留（和今天拖动一致：顺序变了不再相邻的会在轨上标成不可用，不静默删除）
   const next = normalizeKernelTimeline({ ...opened.timeline, tracks, ...(timeline.transitions ? { transitions: timeline.transitions } : {}) })
   return { ...opened, timeline: next, previewTimeline: next }
 }
