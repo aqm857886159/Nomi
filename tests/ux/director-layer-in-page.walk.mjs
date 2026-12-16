@@ -1,7 +1,7 @@
 // 导演台收进生成页 · 真机走查（拦发版项；方向检查 docs/plan/2026-10-29-director-layer-in-page.direction-check.md，设计卡 docs/plan/2026-10-29-director-layer-in-page.md ★9）。
 //
 // 用法（要先 `pnpm run build`）：
-//   node tests/ux/director-layer-in-page.walk.mjs [--en] [--sizes=1440x900,1920x1080,1280x720] [--out=<截图目录>] [--only=<小节编号前缀,…>] [--no-perf] [--no-panorama]
+//   node tests/ux/director-layer-in-page.walk.mjs [--en] [--sizes=1440x900,1920x1080,1280x720] [--out <截图目录>] [--only=<小节编号前缀,…>] [--no-perf] [--no-panorama]
 // 零额度、不调任何模型、不碰用户真实项目：隔离资料目录 + 新建空白项目；导演台工程是现役编译器编出来的 S1 oracle 计划（同 director-3dbox-shell）。
 //
 // 用户症状（2026-10-29）：① 打开导演台后画布右侧还有漏出（Agent 是浮窗时白留 assistantWidth+8）；
@@ -18,8 +18,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { addCanvasNode, backToLibrary, canvasFitView, canvasZoomPercent, newProjectEntry, railItem, switchWorkspace } from './_shell.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
@@ -33,7 +33,6 @@ const nodeRequire = createRequire(import.meta.url)
 const { S1_ORACLE_PLANS } = tsxRequire('../../evals/director/s1OraclePlans.ts', import.meta.url)
 const { compileDirectorPlan } = tsxRequire('../../src/workbench/generationCanvas/nodes/director/model/compiler/directorPlanCompiler.ts', import.meta.url)
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const argv = process.argv.slice(2)
 const flag = (name) => argv.includes(`--${name}`)
 const option = (name) => argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3)
@@ -44,9 +43,7 @@ const SIZES = (option('sizes') ?? '1440x900,1920x1080,1280x720').split(',').map(
   return { width, height, label: text }
 })
 const FORMS = ['float', 'dock', 'collapsed']
-const outDir = path.resolve(option('out') ?? path.join(repoRoot, 'tests/ux/shots/director-layer-in-page', locale))
-fs.rmSync(outDir, { recursive: true, force: true })
-fs.mkdirSync(outDir, { recursive: true })
+const outDir = walkEvidenceDir()
 
 const results = []
 const report = { locale, sizes: SIZES.map((size) => size.label), geometry: [], perf: null, notes: [], boardCoverage: null }
@@ -956,6 +953,7 @@ await app.close().catch(() => {})
 
 const failed = results.filter((entry) => !entry.ok)
 console.log(`\n=== ${locale}：${results.length - failed.length}/${results.length} 过 ===`)
+console.log(`截图与 report.json：${outDir}`)
 if (failed.length) {
   console.error(`✗ ${failed.length} 条没过：\n  ${failed.map((entry) => `[${entry.id}] ${entry.label}`).join('\n  ')}`)
   process.exitCode = 1
