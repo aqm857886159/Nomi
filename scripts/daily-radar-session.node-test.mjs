@@ -38,6 +38,15 @@ const failRun = (status = 1, stderr = 'boom') => async () => ({ status, stdout: 
 const HEALTH_STOP = '停止放量：崩溃率比上一版高出一截'
 const healthStopRun = (stdout = `新增反馈 2 条\n${HEALTH_STOP}`) => async (_root, radar) => (radar.key === 'intake' ? { status: 1, stdout, stderr: '' } : { status: 0, stdout: 'ok', stderr: '' })
 
+describe('官网群码提醒', () => {
+  test('到期临近才出一行，平时不出', async () => {
+    const quiet = await runDailyRadar({ root: '/x', now: NOW, run: okRun(), hasSkill: allSkills, qrLines: () => [] })
+    assert.doesNotMatch(quiet.text, /官网群码/)
+    const due = await runDailyRadar({ root: '/x', now: NOW, run: okRun(), hasSkill: allSkills, qrLines: () => ['群码将在 X 过期'] })
+    assert.match(due.text, /【官网群码】群码将在 X 过期/)
+  })
+})
+
 describe('成功', () => {
   test('两个脚本都成功 → 带出结果与「分诊只由协调会话做」，状态记下今天与摘要', async () => {
     const { text, state } = await runDailyRadar({ root: '/x', now: NOW, run: okRun(), hasSkill: allSkills })

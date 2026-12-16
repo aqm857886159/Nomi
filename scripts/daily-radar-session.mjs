@@ -19,6 +19,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { communityQrLines } from './check-community-qr.mjs'
 import { readInbox, untriagedItems } from './lib/intake-radar/inbox.mjs'
 import { resolveCacheDir } from './lib/intake-radar/store.mjs'
 import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
@@ -213,7 +214,7 @@ export function competitiveRadarLine({ hasSkill, privateRepo, dirExists = fs.exi
  * 纯逻辑（可测）：返回 { text, state }。run(root, radar) 注入；各雷达**并行**。
  * state = 机器级的当天标记 + 摘要：今天已成功的直接给缓存摘要（带跑的时间），失败的重跑。
  */
-export async function runDailyRadar({ root, now = new Date(), run = defaultRun, state = {}, hasSkill = (name) => skillExists(name, { root }), privateRepo = process.env.NOMI_PRIVATE_REPO, dirExists = fs.existsSync, readTriageLine = () => triageLine(resolveCacheDir(process.env)), fetchNightly = () => fetchNightlyWalk({ root, now }) }) {
+export async function runDailyRadar({ root, now = new Date(), run = defaultRun, state = {}, hasSkill = (name) => skillExists(name, { root }), privateRepo = process.env.NOMI_PRIVATE_REPO, dirExists = fs.existsSync, readTriageLine = () => triageLine(resolveCacheDir(process.env)), fetchNightly = () => fetchNightlyWalk({ root, now }), qrLines = () => communityQrLines(now.getTime()) }) {
   const today = localDate(now)
   const next = state.date === today ? { ...state } : { date: today }
 
@@ -265,6 +266,9 @@ export async function runDailyRadar({ root, now = new Date(), run = defaultRun, 
     }
   }
   lines.push(`→ ${NIGHTLY_POINTER}`)
+
+  // 官网群码到期前 3 天起每次开场都提；平时无输出。
+  for (const line of qrLines()) lines.push(`【官网群码】${line}`)
 
   lines.push(competitiveRadarLine({ hasSkill: hasSkill('nomi-competitive-radar'), privateRepo, dirExists }))
   return { text: lines.join('\n'), state: next }
