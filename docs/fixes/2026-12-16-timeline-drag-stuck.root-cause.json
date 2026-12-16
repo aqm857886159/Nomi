@@ -119,5 +119,20 @@
   "residual_risks": [
     "Agent 的 move 仍不支持压到别的片段（报 move_overlap），按序插入未进 Agent 契约，协调另记待办。",
     "真窗口只在 4 段首尾相接的夹具上走查；用户真实项目拷贝（15 段 / 6 段带转场）修后复测由独立验收线做，未验证。"
-  ]
+  ],
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+    "invariant": "预览页拖动落位只经 dragTimelineClipTo → insertInOrder，UI 里不再有占位落点滑到最近空位的路径，也没有 moveTimelineClip；「上次按什么适配」只在 store 里存一份。",
+    "failure_mode": "紧排轨道拖到别的片段后留空洞、别处空位被改、撤销不能复原时单测红；真窗口走查里把手命中、行高、顺序、capture、切面板适配任一不对时走查红。",
+    "exception_policy": "none",
+    "strategy": "删掉 UI 自己算落点的路径，规则收进一个函数并用公开内核操作组合；适配键与 scale 同放 store；走查夹具换成真实形状。",
+    "artifacts": [
+      "src/workbench/timeline/kernel/timelineInsertInOrder.ts",
+      "src/workbench/workbenchStore.ts",
+      "tests/ux/timeline-drag-real-shape.walk.mjs"
+    ]
+  }
 }
