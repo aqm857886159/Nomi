@@ -264,29 +264,36 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
 const SUMMARY = [50.8 + 40.3 + 36.5, 50.8 + 40.3, 50.8]
 const barWidth = (step: ComposerYieldStep): number => 100 + (step.modeIconOnly ? 0 : 76.5) + SUMMARY[step.summaryIndex] + (step.sendIconOnly ? 0 : 31.9)
 const pick = (slack: number, { send = true, mode = true }: { send?: boolean; mode?: boolean } = {}): ComposerYieldStep => composerYieldPick({
-  sendCollapsible: send, modeCollapsible: mode, summaryCandidates: 3,
-  fits: (step) => barWidth(step) <= barWidth({ sendIconOnly: send, modeIconOnly: mode, summaryIndex: 2, modelEllipsis: false }) + slack,
+  sendCollapsible: send, modeCollapsible: mode, statusCollapsible: false, summaryCandidates: 3,
+  fits: (step) => barWidth(step) <= barWidth({ sendIconOnly: send, modeIconOnly: mode, summaryIndex: 2, statusIconOnly: false, modelEllipsis: false }) + slack,
 })
 
-describe('composerYieldPick 重要性清单（模型名 > 方式名 > 摘要从后往前的值 > 钮上的字）', () => {
+describe('composerYieldPick 重要性清单（模型名 > 钮上的字 > 方式名 > 摘要从后往前的值 > 状态小标）', () => {
   it('英文带价默认宽：方式名差 3px 放不下就跳过，摘要「720p · 5s」放得回就放回', () => {
-    expect(pick(73.5, { send: false })).toEqual({ sendIconOnly: false, modeIconOnly: true, summaryIndex: 1, modelEllipsis: false })
+    expect(pick(73.5, { send: false })).toEqual({ sendIconOnly: false, modeIconOnly: true, summaryIndex: 1, statusIconOnly: false, modelEllipsis: false })
   })
 
   it('中文带价默认宽：方式名放下后剩 21.5px，放不下一个整值就留白，不拿方式名去换「720p」', () => {
     const zhMode = 51.9
     const step = composerYieldPick({
-      sendCollapsible: false, modeCollapsible: true, summaryCandidates: 3,
+      sendCollapsible: false, modeCollapsible: true, statusCollapsible: false, summaryCandidates: 3,
       fits: (s) => (s.modeIconOnly ? 0 : zhMode) + SUMMARY[s.summaryIndex] <= SUMMARY[2] + zhMode + 21.5,
     })
-    expect(step).toEqual({ sendIconOnly: false, modeIconOnly: false, summaryIndex: 2, modelEllipsis: false })
+    expect(step).toEqual({ sendIconOnly: false, modeIconOnly: false, summaryIndex: 2, statusIconOnly: false, modelEllipsis: false })
   })
 
   it('要紧的先放：两件各自放得下、合起来放不下时，留更要紧的那件', () => {
     // 方式名 76.5 和「720p」40.3 各自都放得下 80，一起放不下：留方式名。
     expect(pick(80, { send: false })).toMatchObject({ modeIconOnly: false, summaryIndex: 2 })
-    // 「720p」40.3 和钮上的字 31.9 各自都放得下 45，一起放不下：留摘要的值。
-    expect(pick(45, { mode: false })).toMatchObject({ summaryIndex: 1, sendIconOnly: true })
+    // 「720p」40.3 和钮上的字 31.9 各自都放得下 45，一起放不下：钮上的字是主按钮的标签，留它（12-16 验收：别的格还能收时它不许先收）。
+    expect(pick(45, { mode: false })).toMatchObject({ summaryIndex: 2, sendIconOnly: false })
+    // 钮上的字 31.9 之后方式名 76.5 放不下 80：方式名先收成图标，字留着。
+    expect(pick(80)).toMatchObject({ sendIconOnly: false, modeIconOnly: true })
+    // 只要还有别的格能收，钮上的字就不收：逐宽扫，字一旦收了，方式名和摘要必定都已收到底。
+    for (let slack = 0; slack <= 200; slack += 0.5) {
+      const step = pick(slack)
+      if (step.sendIconOnly) expect(step).toMatchObject({ modeIconOnly: true, summaryIndex: 2 })
+    }
   })
 
   it('放回以后，每件还缩着的东西放回要的宽都大于剩下的空位（G6 的同一条，逐宽扫）', () => {
@@ -295,7 +302,7 @@ describe('composerYieldPick 重要性清单（模型名 > 方式名 > 摘要从�
       step.summaryIndex > 0 ? SUMMARY[step.summaryIndex - 1] - SUMMARY[step.summaryIndex] : Infinity,
       step.sendIconOnly ? 31.9 : Infinity,
     ]
-    const minimal = barWidth({ sendIconOnly: true, modeIconOnly: true, summaryIndex: 2, modelEllipsis: false })
+    const minimal = barWidth({ sendIconOnly: true, modeIconOnly: true, summaryIndex: 2, statusIconOnly: false, modelEllipsis: false })
     for (let slack = 0; slack <= 200; slack += 0.5) {
       const step = pick(slack)
       const left = minimal + slack - barWidth(step)
@@ -306,24 +313,33 @@ describe('composerYieldPick 重要性清单（模型名 > 方式名 > 摘要从�
 
   it('全放得下 = 什么都不让；模型名都放不下 = 全收、模型名省略（终点，后面的一样都不放）', () => {
     expect(pick(1000)).toEqual(COMPOSER_YIELD_NONE)
-    const cramped = composerYieldPick({ sendCollapsible: true, modeCollapsible: true, summaryCandidates: 3, fits: () => false })
-    expect(cramped).toEqual({ sendIconOnly: true, modeIconOnly: true, summaryIndex: 2, modelEllipsis: true })
+    const cramped = composerYieldPick({ sendCollapsible: true, modeCollapsible: true, statusCollapsible: false, summaryCandidates: 3, fits: () => false })
+    expect(cramped).toEqual({ sendIconOnly: true, modeIconOnly: true, summaryIndex: 2, statusIconOnly: false, modelEllipsis: true })
   })
 
   it('方式格有图标就收（撞图标也收），没图标保留文字', () => {
     const A = (): null => null
     const B = (): null => null
-    const opts = [{ value: 't2v', glyph: <A /> }, { value: 'ref', glyph: <B /> }, { value: 'edit', glyph: <B /> }, { value: 'x' }]
+    const opts = [{ value: 't2v', glyph: <A /> }, { value: 'ref', glyph: <B /> }, { value: 'edit', glyph: <B /> }, { value: 'img', collapsedGlyph: <B /> }, { value: 'x' }]
     expect(modeHasIcon(opts, 't2v')).toBe(true)
     expect(modeHasIcon(opts, 'ref')).toBe(true)
     expect(modeHasIcon(opts, 'edit')).toBe(true)
+    expect(modeHasIcon(opts, 'img')).toBe(true)
     expect(modeHasIcon(opts, 'x')).toBe(false)
     expect(modeHasIcon(undefined, 't2v')).toBe(false)
   })
 
+  it('状态小标最后放回：它是状态不是选择，模型名之外别的都放得下它才放', () => {
+    const step = composerYieldPick({
+      sendCollapsible: false, modeCollapsible: true, statusCollapsible: true, summaryCandidates: 1,
+      fits: (s) => 100 + (s.modeIconOnly ? 0 : 76.5) + (s.statusIconOnly ? 12 : 60) <= 190,
+    })
+    expect(step).toMatchObject({ modeIconOnly: false, statusIconOnly: true })
+  })
+
   it('没有可收的钮 / 方式格时那一件不进清单，永远照原样画', () => {
-    const step = composerYieldPick({ sendCollapsible: false, modeCollapsible: false, summaryCandidates: 2, fits: () => false })
-    expect(step).toEqual({ sendIconOnly: false, modeIconOnly: false, summaryIndex: 1, modelEllipsis: true })
-    expect(composerYieldPick({ sendCollapsible: false, modeCollapsible: false, summaryCandidates: 1, fits: () => true })).toEqual(COMPOSER_YIELD_NONE)
+    const step = composerYieldPick({ sendCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: 2, fits: () => false })
+    expect(step).toEqual({ sendIconOnly: false, modeIconOnly: false, summaryIndex: 1, statusIconOnly: false, modelEllipsis: true })
+    expect(composerYieldPick({ sendCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: 1, fits: () => true })).toEqual(COMPOSER_YIELD_NONE)
   })
 })

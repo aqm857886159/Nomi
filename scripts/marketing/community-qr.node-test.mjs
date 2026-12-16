@@ -4,7 +4,7 @@ import test from 'node:test'
 import { PNG } from 'pngjs'
 import { communityQrReminder } from '../check-community-qr.mjs'
 import { cropQr } from './crop-community-qr.mjs'
-import { EXPIRES_AT_SUFFIX, expiryInstant, fillTemplate, formatExpiry, groupQrExpiredForBuild, isExpired } from './community-qr.mjs'
+import { EXPIRES_AT_SUFFIX, expiryInstant, fillTemplate, formatExpiry, groupQrExpiredForBuild, isExpired, QR_STATE_ENV } from './community-qr.mjs'
 import { shared } from './content.mjs'
 
 test('the group QR lapses at 00:00 Beijing time on its expiry date', () => {
@@ -51,4 +51,21 @@ test('cropQr refuses an image with no QR code', () => {
   const blank = new PNG({ width: 200, height: 200 })
   blank.data.fill(255)
   assert.throws(() => cropQr(PNG.sync.write(blank)), /没有找到/)
+})
+
+// 钉死「检查路径拿不到墙上时间」：钉子 = committed 时，写盘构建也只看已提交首页，不看日期。
+test('the committed-state pin ignores the wall clock; the plain write build does not', () => {
+  const pin = { [QR_STATE_ENV]: 'committed' }
+  const committed = groupQrExpiredForBuild('2999-01-01', { check: true, env: {} })
+  // 旧案：到期日（本次 2026-12-17）已过——钉住后结果只取决于已提交首页
+  assert.equal(groupQrExpiredForBuild('2026-12-17', { check: false, env: pin }), committed)
+  // 正例：未到期日期的写盘构建照常是未过期，过期日期照常是过期（不误伤换码流程）
+  assert.equal(groupQrExpiredForBuild('2999-01-01', { check: false, env: {} }), false)
+  assert.equal(groupQrExpiredForBuild('2000-01-01', { check: false, env: {} }), true)
+})
+
+test('the reminder starts three days ahead', () => {
+  const at = (iso) => Date.parse(iso)
+  assert.equal(communityQrReminder({ expires: '2026-12-17', now: at('2026-12-13T00:00:00Z') }).lines.length, 0)
+  assert.equal(communityQrReminder({ expires: '2026-12-17', now: at('2026-12-14T16:30:00Z') }).lines.length, 1)
 })

@@ -29,7 +29,7 @@ import { isProjectOpen, withProjectAction } from '../project/projectCanvasReadSu
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { resolveTimelineClipPlaybackUrl } from '../timeline/timelinePlaybackUrl'
-import type { PreviewVideoMediaClockBridge } from './previewMediaSync'
+import { isPlayInterruption, type PreviewVideoMediaClockBridge } from './previewMediaSync'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
 import { TimelineTransitionLayer } from './TimelineTransitionLayer'
@@ -168,6 +168,7 @@ export default function TimelinePreview({
     if (playing) {
       setPlaybackError('')
       void video.play().catch((error: unknown) => {
+        if (isPlayInterruption(error)) return
         const message = error instanceof Error && error.message ? error.message : 'video play failed'
         setPlaybackError(message)
         setTimelinePlaying(false)
