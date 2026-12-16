@@ -1,7 +1,9 @@
 // 顶栏最右 Nomi 开关与收起态胶囊的状态映射（Option 2A D7 · 一个角色一个真身）：
 //   · 顶栏入口（ShellNomiEntry）永远是安静的 36×36px 侧栏开关（shape = 'toggle'），绝不在顶栏塞压缩版 28px 小人脸或橙色胶囊；
-//   · 收起时活小人（48px）住在 ShellAgentHost 右下角胶囊；打开时活小人（38px）住在 AgentPanelV4Panel 头部；
-//   · 这里是状态 → 6 姿态（idle / unread / running / needs-confirm / done / failed）、开关角点、悬停文案的唯一计算口。
+//   · 收起时活小人（28 舞台，36×36 小方）住在 ShellAgentHost 右下角；打开时活小人（38px）住在 AgentPanelV4Panel 头部；
+//   · 这里是状态 → 6 姿态（idle / unread / running / needs-confirm / done / failed）、容器色调、开关角点、悬停文案的唯一计算口；
+//     点的色调表归 NomiAgentFace（nomiAgentPoseDotTone），数字角标归它的槽位（count），这里不再有第二份。
+import { nomiAgentPoseDotTone } from '../../../design/agentFaceSlot'
 import type { NomiAgentPose } from '../../../design/identity'
 import type { V4DockStatus } from '../../../workbench/ai/v4/agentPanelV4DockStatus'
 
@@ -13,17 +15,10 @@ export type NomiEntryShape = 'toggle'
 export type NomiEntryLook = {
   status: NomiEntryStatus
   shape: NomiEntryShape
-  /** 顶栏开关不再画角标（待确认数改由右下角胶囊直接展示）。 */
-  badge: string | null
-  /** 顶栏开关收起态的可选状态点：待确认（橙）/ 有一步没成（红）/ 未读（蓝）；面板打开时 null。 */
-  dot: 'unread' | 'needs-confirm' | 'failed' | null
-}
-
-/** 角标封顶 9+。 */
-export const NOMI_ENTRY_BADGE_MAX = 9
-
-export function nomiEntryBadgeText(pendingCount: number): string {
-  return pendingCount > NOMI_ENTRY_BADGE_MAX ? `${NOMI_ENTRY_BADGE_MAX}+` : String(pendingCount)
+  /** 右下入口容器的色调：待确认换 warning 底，其余纸面。状态 → 颜色只在这里算。 */
+  tone: 'warning' | 'paper'
+  /** 顶栏开关收起态的状态点（姿态 → 点的那张表归 NomiAgentFace）；面板打开时 null。 */
+  dot: NomiEntryStatus | null
 }
 
 export function nomiEntryLook({ face, pendingCount, unreadCount, open }: {
@@ -31,7 +26,6 @@ export function nomiEntryLook({ face, pendingCount, unreadCount, open }: {
   pendingCount: number
   unreadCount: number
   open: boolean
-  roomy?: boolean
 }): NomiEntryLook {
   const base: Exclude<NomiEntryStatus, 'unread'> =
     face === 'running' || face === 'done' || face === 'failed' || face === 'needs-confirm' ? face : 'idle'
@@ -41,14 +35,11 @@ export function nomiEntryLook({ face, pendingCount, unreadCount, open }: {
     : base === 'idle' && unreadCount > 0
       ? 'unread'
       : base
-  if (open) {
-    return { status, shape: 'toggle', badge: null, dot: null }
-  }
   return {
     status,
     shape: 'toggle',
-    badge: null,
-    dot: pending ? 'needs-confirm' : base === 'failed' ? 'failed' : unreadCount > 0 ? 'unread' : null,
+    tone: status === 'needs-confirm' ? 'warning' : 'paper',
+    dot: open || !nomiAgentPoseDotTone(status) ? null : status,
   }
 }
 
@@ -62,8 +53,6 @@ export type NomiEntryTooltipLabels = {
   open: string
   /** 「收起面板（⌘\）」 */
   collapse: string
-  /** 「等你确认 N」 */
-  pending: (count: number) => string
   /** 合并状态那句（「Nomi 在这儿」「等你确认 N 条」…） */
   status: string
   /** 「N 条新消息」 */

@@ -11,8 +11,8 @@ import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { NOMI_ENTRY } from './_shell.mjs'
 
 const CAPSULE = '[data-shell-agent-collapsed-capsule]'
-/** 1 个形象单位（收起胶囊里的活形象是 48px 舞台 / 28）。 */
-const U = 48 / 28
+/** 1 个形象单位（收起小方里的活形象是 28px 舞台 / 28 = 1）。 */
+const U = 28 / 28
 
 /** 收起胶囊与顶栏开关此刻的长相事实：盒子、圆角、底色、眼睛、笑弧、转弧、点、胶囊文案、命中、动画。 */
 function readFace(win) {
@@ -54,7 +54,8 @@ function readFace(win) {
       capsule: box(capsule),
       capsuleRadius: Number.parseFloat(capsuleStyle.borderTopLeftRadius),
       capsuleBg: capsuleStyle.backgroundColor,
-      capsuleStatusText: capsule.querySelector('[data-shell-agent-capsule-status]')?.textContent ?? '',
+      capsuleText: (capsule.textContent ?? '').trim(),
+      capsuleCount: capsule.querySelector('[data-nomi-agent-count]')?.textContent ?? null,
       capsuleClipped: capsule.scrollWidth > capsule.clientWidth + 0.5,
       body: body ? box(body) : null,
       bodyRadius: style ? Number.parseFloat(style.borderTopLeftRadius) : null,
@@ -128,13 +129,13 @@ export async function walkAgentPersona(win, { locale, zh, scheme, shotPath, setB
     expect(idle.bodyBg, '浅色下身体不是 --nomi-logo-ground · board:AgentPersona/persona.on-dark').toBe(idle.logoGround)
   }
   expect(idle.eyes.filter((eye) => eye.opacity > 0.9), '空闲时不是两只睁开的眼 · board:AgentPersona/persona.body').toHaveLength(2)
-  // 眼睛比例（拍板：宽 15%、高 30%、上沿距顶 30%，左沿在 28% / 56%，都按身体边长算）。
-  near(idle.eyes[0].w / idle.body.w, 0.155, 0.02, '眼睛宽不是身体的 15% · board:AgentPersona/persona.body')
-  near(idle.eyes[0].h / idle.body.h, 0.30, 0.02, '眼睛高不是身体的 30% · board:AgentPersona/persona.body')
-  near((idle.eyes[0].y - idle.body.y) / idle.body.h, 0.30, 0.02, '眼睛上沿不在 30% · board:AgentPersona/persona.body')
-  near((idle.eyes[0].x - idle.body.x) / idle.body.w, 0.28, 0.02, '左眼左沿不在 28% · board:AgentPersona/persona.body')
-  near((idle.eyes[1].x - idle.body.x) / idle.body.w, 0.56, 0.02, '右眼左沿不在 56% · board:AgentPersona/persona.body')
-  near(idle.eyes[0].h, 6.6 * U, 0.8, '空闲眼睛高度不对 · board:AgentPersona/state.idle')
+  // 眼睛比例（T1 细调，Obvious / Notion 的细长竖眼：宽 3.0、高 6.0、上沿 6.4、左沿 7.0 / 12.0，身体 22；按身体边长算）。
+  near(idle.eyes[0].w / idle.body.w, 3.0 / 22, 0.02, '眼睛宽不是身体的 13.6% · board:AgentPersona/persona.body')
+  near(idle.eyes[0].h / idle.body.h, 6.0 / 22, 0.02, '眼睛高不是身体的 27.3% · board:AgentPersona/persona.body')
+  near((idle.eyes[0].y - idle.body.y) / idle.body.h, 6.4 / 22, 0.02, '眼睛上沿不在 29% · board:AgentPersona/persona.body')
+  near((idle.eyes[0].x - idle.body.x) / idle.body.w, 7.0 / 22, 0.02, '左眼左沿不在 32% · board:AgentPersona/persona.body')
+  near((idle.eyes[1].x - idle.body.x) / idle.body.w, 12.0 / 22, 0.02, '右眼左沿不在 54.5% · board:AgentPersona/persona.body')
+  near(idle.eyes[0].h, 6.0 * U, 0.8, '空闲眼睛高度不对 · board:AgentPersona/state.idle')
   expect(idle.ring, '空闲时还挂着在跑的弧 · board:AgentPersona/state.idle').toBeNull()
   expect(idle.poseDot, '空闲时冒了点 · board:AgentPersona/state.idle').toBeNull()
   expect(idle.ariaLabel, '悬停 / 读屏那句丢了状态 · board:AgentPersona/persona.tooltip').toContain(uiText(locale, 'agentPanelV4.dockIdle'))
@@ -156,15 +157,16 @@ export async function walkAgentPersona(win, { locale, zh, scheme, shotPath, setB
   measures.running = running
 
   // 等你确认（Option 2A v3）：NomiAgentFace needs-confirm 姿态（高耸警觉眼 + 右上 warning 点），胶囊呈 warning 浅底并写「等你确认 N」。
-  const capsulePendingLabel = uiTextWith(locale, 'appShell.agent.entryPending', { count: 2 })
   const confirmStatusLabel = uiTextWith(locale, 'agentPanelV4.dockNeedsConfirm', { count: 2 })
   const confirm = await pose('needs-confirm', 2, 0, 'needs-confirm', 'board:AgentPersona/state.needs-confirm')
-  expect(confirm.capsuleStatusText, '胶囊里写的不是「等你确认 N」 · board:AgentPersona/state.needs-confirm').toBe(capsulePendingLabel)
-  expect(confirm.capsuleClipped, `胶囊里的字被截了（${locale}） · board:AgentPersona/state.needs-confirm`).toBe(false)
-  expect(confirm.capsuleRadius, '胶囊不是全圆角 · board:AgentPersona/state.needs-confirm').toBeGreaterThanOrEqual(confirm.capsule.h / 2 - 1)
-  expect(confirm.capsuleBg, '胶囊不是 warning 浅底 · board:AgentPersona/state.needs-confirm').not.toBe(idle.capsuleBg)
-  near(confirm.eyes[0].h, 8.8 * U, 0.8, '等你确认时警觉眼高度不对 · board:AgentPersona/state.needs-confirm')
-  expect(confirm.poseDot, '等你确认时没有 warning 点 · board:AgentPersona/state.needs-confirm').toBe('needs-confirm')
+  expect(confirm.capsuleText, '右下入口里除了待确认数没有别的字（整句只在悬停 / 读屏） · board:AgentPersona/state.needs-confirm').toBe('2')
+  expect(confirm.capsuleCount, '待确认数不在槽位角标里 · board:AgentPersona/state.needs-confirm').toBe('2')
+  near(confirm.capsule.w, 36, 0.5, '右下入口不是 36 宽 · board:AgentPersona/state.needs-confirm')
+  near(confirm.capsule.h, 36, 0.5, '右下入口不是 36 高 · board:AgentPersona/state.needs-confirm')
+  expect(confirm.capsuleRadius, '右下入口不是圆角方（rounded-nomi） · board:AgentPersona/state.needs-confirm').toBeLessThan(18)
+  expect(confirm.capsuleBg, '右下入口不是 warning 浅底 · board:AgentPersona/state.needs-confirm').not.toBe(idle.capsuleBg)
+  near(confirm.eyes[0].h, 8.0 * U, 0.8, '等你确认时警觉眼高度不对 · board:AgentPersona/state.needs-confirm')
+  expect(confirm.poseDot, '槽位里数字和点只能一个（数字时不画点） · board:AgentPersona/state.needs-confirm').toBeNull()
   expect(confirm.ariaLabel, '胶囊的悬停 / 读屏那句不对 · board:AgentPersona/persona.tooltip').toContain(confirmStatusLabel)
   await crop('persona-confirm')
   measures.confirm = confirm
@@ -184,7 +186,7 @@ export async function walkAgentPersona(win, { locale, zh, scheme, shotPath, setB
   expect(failed.bodyTransform, '出错时没歪倒 · board:AgentPersona/state.failed').not.toBe('none')
   const tilt = failed.bodyTransform.match(/matrix\(([^,]+), ([^,]+)/)
   near(Math.atan2(Number(tilt?.[2]), Number(tilt?.[1])) * 180 / Math.PI, -9, 0.5, '出错时歪的角度不对 · board:AgentPersona/state.failed')
-  near(failed.eyes[0].ownHeight, 1.8 * U, 0.3, '出错时眼睛没塌成一条 · board:AgentPersona/state.failed')
+  near(failed.eyes[0].ownHeight, 1.6 * U, 0.3, '出错时眼睛没塌成一条 · board:AgentPersona/state.failed')
   expect(failed.dangerDot, '出错时没有 danger 点 · board:AgentPersona/state.failed').toBe(true)
   expect(failed.ariaLabel, '读屏读不出出错 · board:AgentPersona/state.failed').toContain(uiText(locale, 'agentPanelV4.dockFailed'))
   expect(failed.unreadDot, '出错时还叠了未读点（出错点占同一个角） · board:AgentPersona/variant.unread').toBe(false)

@@ -71,6 +71,8 @@ function fakeDom(): FakeNode {
   const window = {
     document, HTMLElement, HTMLIFrameElement,
     addEventListener: () => undefined, removeEventListener: () => undefined,
+    // Radix Tooltip（右下入口的悬停名字）卸载时要清定时器。
+    setTimeout: globalThis.setTimeout.bind(globalThis), clearTimeout: globalThis.clearTimeout.bind(globalThis),
     localStorage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined },
   }
   document.defaultView = window

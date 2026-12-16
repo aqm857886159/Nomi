@@ -186,7 +186,7 @@
         "hover"
       ],
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "L-nomi-corner-entry-a（本线 PR）",
       "anchor": "未定",
       "assertions": [
@@ -206,7 +206,7 @@
         "hover"
       ],
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "L-nomi-corner-entry-a（本线 PR）",
       "anchor": "未定",
       "assertions": [
@@ -225,7 +225,7 @@
         "hover"
       ],
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "L-nomi-corner-entry-a（本线 PR）",
       "anchor": "未定",
       "assertions": [
@@ -244,7 +244,7 @@
         "hover"
       ],
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "L-nomi-corner-entry-a（本线 PR）",
       "anchor": "未定",
       "assertions": [
@@ -255,14 +255,14 @@
     {
       "id": "corner.done",
       "region": "画布右下 · 收起态入口",
-      "label": "刚做完：弧形笑眼 + 槽位里一个绿点，2.4 秒后自己回空闲",
+      "label": "刚做完：弧形笑眼 + 槽位里一个绿点，2.4 秒后自己回空闲（点表合并后顶栏开关同步出绿点；在做时即使有未读，顶栏也不再另点蓝点，点只由姿态定）",
       "change": "changed",
       "states": [
         "zh-en",
         "dark"
       ],
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "L-nomi-corner-entry-a（本线 PR）",
       "anchor": "未定",
       "assertions": [
@@ -279,7 +279,7 @@
         "dark"
       ],
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "L-nomi-corner-entry-a（本线 PR）",
       "anchor": "未定",
       "assertions": [
@@ -297,7 +297,7 @@
         "dark"
       ],
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "L-nomi-corner-entry-a（本线 PR）",
       "anchor": "未定",
       "assertions": [
@@ -316,7 +316,7 @@
         "hover"
       ],
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "L-nomi-corner-entry-a（本线 PR）",
       "anchor": "未定",
       "assertions": [
@@ -333,7 +333,7 @@
         "zh-en"
       ],
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "L-nomi-corner-entry-a（本线 PR）",
       "anchor": "未定",
       "assertions": [
@@ -350,7 +350,7 @@
         "zh-en"
       ],
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "L-nomi-corner-entry-a（本线 PR）",
       "anchor": "未定",
       "assertions": [
@@ -367,7 +367,7 @@
         "dark"
       ],
       "component": "src/design/identity.tsx（NomiAgentFace）",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "L-nomi-corner-entry-a（本线 PR）",
       "anchor": "未定",
       "assertions": [
