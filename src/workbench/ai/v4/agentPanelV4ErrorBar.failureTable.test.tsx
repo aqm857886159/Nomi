@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n from '../../../i18n'
 import { LANE_ERROR_CODES, projectDomainProblem } from '../../../../electron/shared/observability/errorTaxonomy'
 import { generationFailureActions } from '../../observability/generationFailureActions'
-import { FIVE_FAILURE_KINDS, fiveFailureRaws, type FiveFailureKind } from '../../observability/fiveFailures.testkit'
+import { FIVE_FAILURE_KINDS, fiveFailureRaws, type FiveFailureKind } from '../../observability/testSupport/fiveFailures'
 import { V4ErrorBar } from './AgentPanelV4Receipt'
 
 let raws: Record<FiveFailureKind, string>

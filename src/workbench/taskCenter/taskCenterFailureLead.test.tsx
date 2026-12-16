@@ -13,7 +13,7 @@ import { confirmAndRunNode } from '../generationCanvas/runner/generationRunContr
 import { buildTaskCenterView } from './taskCenterEntries'
 import { TaskCenterPanel } from './TaskCenterPanel'
 import { openNodeModelPickerWhenReady } from '../observability/failureActionPorts'
-import { FIVE_FAILURE_KINDS, fiveFailureRaws, type FiveFailureKind } from '../observability/fiveFailures.testkit'
+import { FIVE_FAILURE_KINDS, fiveFailureRaws, type FiveFailureKind } from '../observability/testSupport/fiveFailures'
 
 vi.mock('../generationCanvas/runner/generationRunController', () => ({ confirmAndRunNode: vi.fn(async () => undefined) }))
 

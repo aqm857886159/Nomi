@@ -10,7 +10,7 @@ import { buildTaskCenterView } from '../taskCenter/taskCenterEntries'
 import { StoryboardFailureActions } from '../creation/storyboard/shotRow/StoryboardFrameActions'
 import type { GenerationQueueBatch, GenerationQueueEntry } from '../generationCanvas/runner/generationQueueStore'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import { FIVE_FAILURE_KINDS, PAID_RERUN_EXPECTED, fiveFailureRaws, type FiveFailureKind } from './fiveFailures.testkit'
+import { FIVE_FAILURE_KINDS, PAID_RERUN_EXPECTED, fiveFailureRaws, type FiveFailureKind } from './testSupport/fiveFailures'
 
 vi.mock('../generationCanvas/runner/generationRunController', () => ({ confirmAndRunNode: vi.fn(async () => undefined) }))
 

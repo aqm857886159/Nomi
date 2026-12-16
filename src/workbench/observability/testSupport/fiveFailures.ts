@@ -2,9 +2,9 @@
 // 守卫拦下 = vendorHttp.requestJson 的发送前请求头守卫真抛出来的那个错（非鉴权头有非法字符），按节点存盘的样子带上 IPC 外壳；
 // 400 = 秘塔真实回包（#1990 的节点卡测试同一份）；429 / 结果不明 / 余额不足 = 既有测试里的原文。
 import { vi } from 'vitest'
-import { requestJson } from '../../../electron/vendor/vendorHttp'
-import { encodeStructuredErrorMessage, encodeVendorErrorMessage, VendorRequestError } from '../../../electron/shared/vendorFailure'
-import type { Vendor } from '../../../electron/catalog/types'
+import { requestJson } from '../../../../electron/vendor/vendorHttp'
+import { encodeStructuredErrorMessage, encodeVendorErrorMessage, VendorRequestError } from '../../../../electron/shared/vendorFailure'
+import type { Vendor } from '../../../../electron/catalog/types'
 
 export const FIVE_FAILURE_KINDS = ['guard', 'rejected', 'ratelimit', 'unknown-result', 'insufficient-balance'] as const
 export type FiveFailureKind = typeof FIVE_FAILURE_KINDS[number]

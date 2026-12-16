@@ -8,7 +8,7 @@ import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { FIVE_FAILURE_KINDS, PAID_RERUN_EXPECTED, fiveFailureRaws } from '../../observability/fiveFailures.testkit'
+import { FIVE_FAILURE_KINDS, PAID_RERUN_EXPECTED, fiveFailureRaws } from '../../observability/testSupport/fiveFailures'
 
 const mocks = vi.hoisted(() => ({
   toastPush: vi.fn(),

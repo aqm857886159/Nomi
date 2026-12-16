@@ -16,7 +16,7 @@ import StoryboardAnchorRow from './anchorZone/StoryboardAnchorRow'
 import { StoryboardRowDensityContext } from './shotRow/storyboardRowDensity'
 import type { StoryboardRowDensity } from './shotRow/shotFrameGeometry'
 import { NodeErrorReport } from '../../generationCanvas/nodes/NodeErrorReport'
-import { FIVE_FAILURE_KINDS, METASO_400, fiveFailureRaws, type FiveFailureKind } from '../../observability/fiveFailures.testkit'
+import { FIVE_FAILURE_KINDS, METASO_400, fiveFailureRaws, type FiveFailureKind } from '../../observability/testSupport/fiveFailures'
 
 vi.mock('../../generationCanvas/runner/generationRunController', () => ({ confirmAndRunNode: vi.fn(async () => undefined) }))
 
