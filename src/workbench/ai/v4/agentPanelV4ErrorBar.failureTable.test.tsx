@@ -9,7 +9,7 @@ import i18n from '../../../i18n'
 import { LANE_ERROR_CODES, projectDomainProblem } from '../../../../electron/shared/observability/errorTaxonomy'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { FIVE_FAILURE_KINDS, fiveFailureRaws, type FiveFailureKind } from '../../observability/testSupport/fiveFailures'
-import { V4ErrorBar } from './AgentPanelV4Receipt'
+import { V4ErrorBar, V4ToolFailureRow } from './AgentPanelV4Receipt'
 
 let raws: Record<FiveFailureKind, string>
 beforeAll(async () => { raws = await fiveFailureRaws() })
@@ -143,6 +143,16 @@ describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡�
     const { names, bar } = await renderBar({ reason: raws.guard, raw: raws.guard, localizedReason: 'x', identity, action: '重新连接', onAction: vi.fn() })
     expect(names[0]).toBe('重新连接')
     expect(bar.querySelectorAll('[data-v4-failure-secondary]')).toHaveLength(0)
+  })
+
+  it('过程明细里的工具失败行不套这张表：工具调的是生成模型，不摆指向对话模型选择器的「换个模型」', async () => {
+    for (const kind of ['guard', 'rejected'] as const) {
+      await act(async () => root.render(<MantineProvider env="test"><V4ToolFailureRow reason={raws[kind]} raw={raws[kind]} onAction={vi.fn()} /></MantineProvider>))
+      const row = host.querySelector<HTMLElement>('[data-v4-block="tool-error"]')!
+      const rowNames = Array.from(row.querySelectorAll('button')).map((button) => button.textContent?.trim() ?? '')
+      expect(rowNames, kind).not.toContain(label.switchModel())
+      expect(row.querySelectorAll('[data-v4-failure-secondary]'), kind).toHaveLength(0)
+    }
   })
 
   it('面板里找不到模型选择器时，「换个模型」去设置 › 模型，不留一颗点了没反应的按钮', async () => {
