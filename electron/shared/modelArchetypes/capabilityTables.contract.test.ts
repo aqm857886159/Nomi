@@ -18,6 +18,9 @@ export type CapabilityTable = { file: string; archetypeId: string; vendor: strin
 
 const TOKEN_KINDS = ['mode', 'param', 'slot', 'fixed', 'absent', 'reason', 'pending', 'prompt', 'combine', 'total', 'constrain', 'requires', 'when', 'sample', 'condition', 'source', 'why']
 
+// 文档用 input 标识参考输入，与现有表共用同一组模式、参数和输入校验。
+const [modeKind, paramKind, inputKind] = TOKEN_KINDS
+
 /** 档案样片规格的三项（sample:ttl=72 / sample:draft=480p / sample:final=1080p，成片多档用逗号）。 */
 const SAMPLE_FIELDS = ['ttl', 'draft', 'final'] as const
 function sampleSpecValue(archetype: ModelArchetype, field: string): string | undefined {
@@ -39,7 +42,8 @@ export function parseTable(file: string, text: string): CapabilityTable {
     if (cells.length !== 4 || cells[0] === '项' || /^-+$/.test(cells[0]!)) continue
     const tokens: TableRow['tokens'] = []
     for (const match of cells[3]!.matchAll(/`([a-z]+):([^`]*)`/g)) {
-      if (TOKEN_KINDS.includes(match[1]!)) tokens.push({ kind: match[1]!, value: match[2]! })
+      const kind = match[1] === 'input' ? inputKind! : match[1]!
+      if (TOKEN_KINDS.includes(kind)) tokens.push({ kind, value: match[2]! })
     }
     rows.push({ item: cells[0]!, quote: cells[1]!, disposition: cells[2]!, tokens })
   }
@@ -77,7 +81,7 @@ export function checkTable(table: CapabilityTable, archetype: ModelArchetype): s
 
     for (const { kind, value } of row.tokens) {
       const bad = (message: string) => problems.push(`${where}：${kind}:${value} ${message}`)
-      if (kind === 'mode') {
+      if (kind === modeKind) {
         if (!archetype.modes.some((m) => m.id === value)) bad('档案里没有这个方式')
         else if (counts) claimed.modes.add(value)
       } else if (kind === 'prompt') {
@@ -85,7 +89,7 @@ export function checkTable(table: CapabilityTable, archetype: ModelArchetype): s
         const mode = archetype.modes.find((m) => m.id === id)
         if (!mode) bad('档案里没有这个方式')
         else if (mode.promptRequired !== (want === 'required')) bad(`提示词必填与档案不符（档案 promptRequired=${mode.promptRequired}）`)
-      } else if (kind === 'param') {
+      } else if (kind === paramKind) {
         const slash = value.indexOf('/')
         const modeSpec = value.slice(0, slash)
         const rest = value.slice(slash + 1)
@@ -232,6 +236,9 @@ const FIXTURE_BY_ARCHETYPE: Record<string, string> = {
   'veo3.1-fast-official': 'request-fields/veo3.1-official', 'veo3.1-quality-official': 'request-fields/veo3.1-official',
   'seedream-5-5': 'seedream-5-5', 'seedream-5-pro': 'doubao-seedream-5-0-pro',
   'minimax-h3-metaso': '../metaso/MiniMax-H3',
+  'seedance-2.0-mini-metaso': '../metaso/seedance-2.0',
+  'seedance-2.0-fast-metaso': '../metaso/seedance-2.0',
+  'seedance-2.0-metaso': '../metaso/seedance-2.0',
 }
 type RequestField = { name: string; quote: string; source: string; fetchedAt: string }
 function requestFieldsFor(table: CapabilityTable): RequestField[] {

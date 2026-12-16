@@ -20,3 +20,29 @@ export const IMAGE_SIZES = {
   "1:3": ["576x1728", "1184x3552", "2368x7104"],
 } as const;
 export const options = (values: readonly string[]) => values.map(value => ({ value, label: value }));
+
+// Metaso v2 shares the content encoding across families. Only H3 can mix frames with stills.
+export const H3_MEDIA = {
+  images: 9, videos: 3, audios: 3, referenceSeconds: 15, singleLast: false, audioOnly: false, mixedStills: true,
+};
+const seedance20 = {
+  ...H3_MEDIA, mixedStills: false, min: 4, max: 15, resolutions: ["480p", "720p"],
+} as const;
+const hd = [...seedance20.resolutions, "1080p"] as const;
+export const METASO_VIDEOS = [
+  {
+    id: "happywan-metaso", modelKey: "happywan", label: "HappyWan",
+    resolutions: hd, min: 2, max: 45, images: 50, videos: 10, audios: 10, referenceSeconds: 45,
+    singleLast: true, audioOnly: true, mixedStills: false,
+  },
+  { ...seedance20, id: "seedance-2.0-mini-metaso", modelKey: "seedance-2.0-mini", label: "Seedance 2.0 Mini" },
+  { ...seedance20, id: "seedance-2.0-fast-metaso", modelKey: "seedance-2.0-fast", label: "Seedance 2.0 Fast" },
+  { ...seedance20, id: "seedance-2.0-metaso", modelKey: "seedance-2.0", label: "Seedance 2.0", resolutions: [...hd, "4k"] },
+  {
+    ...seedance20, id: "seedance-2.5-metaso", modelKey: "seedance-2.5", label: "Seedance 2.5",
+    resolutions: hd, max: 30, images: 30, videos: 10, audios: 10, referenceSeconds: 30, audioOnly: true,
+  },
+] as const;
+export type MetasoVideo = typeof METASO_VIDEOS[number];
+export const METASO_VIDEO_TRANSFORM = "metaso-video-content";
+export const HAPPY_WAN_MAX_SEED = 2147483647;

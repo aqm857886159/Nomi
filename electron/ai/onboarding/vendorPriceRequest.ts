@@ -38,6 +38,7 @@ export const PRICE_IGNORED_KEYS: ReadonlySet<string> = new Set(['prompt', 'negat
  */
 export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlySet<string>>> = {
   // 计费说明：seconds × resolution tier；nsfw_check 审核接口不计费；output_format / return_last_frame 不在计费因素里。
+  'happywan': new Set(['model_parameters']),
   'seedance-2.5': new Set(['output_format', 'return_last_frame', 'nsfw_check']),
   // 计费说明：complexity 无单独费用；output_format (png/jpeg/webp 静态图) 与 moderation (low/auto) 不在 size_quality_token_formula 计费因子里。
   'gpt-image-2.6-flare': new Set(['complexity', 'output_format', 'moderation']),

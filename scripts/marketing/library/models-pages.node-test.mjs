@@ -351,7 +351,11 @@ test('deleting a model from the pricing map removes its hero amount, scatter poi
 
   const withoutHappywan = { ...MODEL_PRICING_BY_SLUG }
   delete withoutHappywan.happywan
-  const noPriceHtml = renderModelDetail('zh-CN', runtimeFacts, data, happywan, { pricingMap: withoutHappywan })
+  const creditsOnly = renderModelDetail('zh-CN', runtimeFacts, data, happywan, { pricingMap: withoutHappywan })
+  assert.ok(creditsOnly.includes('data-vendor-price-table="metaso"') && creditsOnly.includes('href="#price"'))
+  assert.ok(!creditsOnly.includes('$1.71') && !creditsOnly.includes('data-hero-price-stat'))
+  assert.ok(!creditsOnly.includes('data-scatter-slug="happywan"'))
+  const noPriceHtml = renderModelDetail('zh-CN', runtimeFacts, data, happywan, { pricingMap: withoutHappywan, metasoPricingMap: {} })
   assert.ok(!noPriceHtml.includes('$1.71'), 'removed price entry -> $1.71 disappears')
   assert.ok(!noPriceHtml.includes('data-hero-price-stat'), 'removed price entry -> hero price stat disappears')
   assert.ok(!noPriceHtml.includes('data-scatter-slug="happywan"'), 'removed price entry -> scatter dot for HappyWan disappears')

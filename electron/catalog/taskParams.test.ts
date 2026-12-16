@@ -506,6 +506,15 @@ describe("headlessReferenceOverlay — 帧意图优先（2026-08-27 真机 422 �
     expect(overlay).not.toHaveProperty("reference_image_urls");
   });
 
+  it("已按角色放好的帧和参考图不会再次分配，其他图片仍能按意图分配", () => {
+    const still = "https://x/still.png";
+    expect(headlessReferenceOverlay({ first_frame_url: FIRST, last_frame_url: LAST }, wan30Body)).toEqual({});
+    expect(headlessReferenceOverlay({ last_frame_url: LAST }, wan30Body)).toEqual({});
+    expect(headlessReferenceOverlay({ reference_image_urls: [still] }, wan30Body)).toEqual({});
+    expect(headlessReferenceOverlay({ first_frame_url: FIRST, referenceImages: [still] }, wan30Body))
+      .toEqual({ reference_image_urls: [still] });
+  });
+
   it("只给参考图列表时照旧走数组键（没把这条路修死）", () => {
     const overlay = headlessReferenceOverlay({ referenceImageUrls: ["https://x/a.png", "https://x/b.png"] }, wan30Body);
     expect(overlay).toEqual({ reference_image_urls: ["https://x/a.png", "https://x/b.png"] });

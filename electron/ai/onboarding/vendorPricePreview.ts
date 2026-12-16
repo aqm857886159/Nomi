@@ -114,16 +114,17 @@ function layerSplitPrice(
  * - `lower-bound`：带**图片**参考且无完整 `inputImagePricing` 时只算出片部分——出片按秒 / 按张恒计费、图片参考只加不减，所以出片价是下限。
  */
 export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSnapshot, vendorName?: string): SnapshotPricePreview {
-  const asOf = vendor.asOf;
+  const row = typeof query?.modelId === "string" ? vendor.models[query.modelId] : undefined;
+  const quoteSource = row?.billing === "per-unit" ? row.quoteSource : undefined;
+  const asOf = quoteSource?.asOf ?? vendor.asOf;
   const none = (reason: PriceUnknownReason): SnapshotPricePreview => ({
     kind: "unknown",
     reason,
     asOf,
     ...(vendorName ? { vendorName } : {}),
   });
-  const row = typeof query?.modelId === "string" ? vendor.models[query.modelId] : undefined;
   if (!row || (query.kind !== "image" && query.kind !== "video") || row.category !== query.kind) return none("not-listed");
-  const source = vendor.source.model.replace("<id>", encodeURIComponent(query.modelId));
+  const source = quoteSource?.url ?? vendor.source.model.replace("<id>", encodeURIComponent(query.modelId));
   if (row.billing === "tiered") return none("tiered");
   if (row.billing === "token") return none("token");
   const hasImageRefs = query.referenceCount > 0;
@@ -188,7 +189,7 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     }
   }
   const amount = (seconds * rate * durationFactor + extraImageCost + flagSurcharge) * query.count;
-  return buildSnapshotQuote(quoteKind, amount, vendor, source, durationMultiplierNotice, vendorName) ?? none("not-listed");
+  return buildSnapshotQuote(quoteKind, amount, { ...vendor, asOf }, source, durationMultiplierNotice, vendorName) ?? none("not-listed");
 }
 
 function vendorDisplayName(vendorKey: string, catalog: CatalogState): string | undefined {

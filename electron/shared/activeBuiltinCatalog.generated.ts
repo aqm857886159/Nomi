@@ -51,7 +51,7 @@ export type ActiveBuiltinCatalog = {
   readonly "metaso": {
     readonly "image": "MiniMax-H3-Image"
     readonly "text": "MiniMax-H3-Context-IR"
-    readonly "video": "MiniMax-H3" | "MiniMax-H3-Regeneration"
+    readonly "video": "happywan" | "MiniMax-H3" | "MiniMax-H3-Regeneration" | "seedance-2.0" | "seedance-2.0-fast" | "seedance-2.0-mini" | "seedance-2.5"
   }
   readonly "minimax": {
     readonly "audio": "speech-2.8-hd" | "speech-2.8-turbo"

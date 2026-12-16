@@ -35,6 +35,10 @@ export const CANONICAL_MODEL_IDS: Record<string, string> = {
   "doubao-seedream-4-5-251128": "seedream 4.5",
   "seedream-v4.5": "seedream 4.5",
   // Seedance 2.0（kie / apimart / 火山 / RunningHub；即梦 label 为「即梦 Seedance 2.0（会员）」本就独立，不填）
+  "happywan": "happywan",
+  "seedance-2.0-mini": "seedance 2.0 mini",
+  "seedance-2.0-fast": "seedance 2.0 fast",
+  "seedance-2.0": "seedance 2.0",
   "bytedance/seedance-2": "seedance 2.0",
   "doubao-seedance-2.0": "seedance 2.0",
   "doubao-seedance-2-0-260128": "seedance 2.0",
@@ -109,6 +113,7 @@ export const CANONICAL_MODEL_IDS: Record<string, string> = {
   "doubao-seedance-2.5": "seedance 2.5",
   "doubao-seedance-2-5-260628": "seedance 2.5",
   "bytedance/seedance-2.5": "seedance 2.5",
+  "seedance-2.5": "seedance 2.5",
   "seedance2_5": "seedance 2.5",
   // MiniMax H3（kie / apimart / MiniMax 官方 / Runway）。Runway 叫它 `hailuo3`：minimax-h3 档案注明
   // 「MiniMax H3（Hailuo 03）」并收了这个判别串。apimart 与 MiniMax 官方的 modelKey 同为 `MiniMax-H3`。

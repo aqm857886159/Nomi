@@ -21,6 +21,8 @@ export type SnapshotUnitRow = {
   billing: "per-unit";
   category: SnapshotCategory;
   unitRates: Readonly<Record<string, number>>;
+  /** 单独向预估接口核价的行保留自己的来源和核对日。 */
+  quoteSource?: { url: string; asOf: string };
   /** 价目另有「带输入视频」档（`-input`）：价目只写了它存在，没写图片参考算不算它。 */
   hasInputTier: boolean;
   /** 官方计费页明写「参考图不改档」的模型才为真（见刷新脚本里的出处）：带图片参考时可给下限。 */
@@ -117,6 +119,8 @@ function validRow(row: unknown): row is SnapshotModelRow {
       return row.category === "image" && isJsonRecord(row.rateBySizeQuality) && Object.keys(row.rateBySizeQuality).length > 0
         && Object.values(row.rateBySizeQuality).every(rateTable);
     case "per-unit": {
+      if (row.quoteSource !== undefined && (!isJsonRecord(row.quoteSource) || !validDate(row.quoteSource.asOf)
+          || typeof row.quoteSource.url !== "string" || !URL.canParse(row.quoteSource.url) || new URL(row.quoteSource.url).protocol !== "https:")) return false;
       if (!rateTable(row.unitRates) || typeof row.hasInputTier !== "boolean" || typeof row.imageRefKeepsTier !== "boolean") return false;
       if (!Array.isArray(row.tokenSettledTiers) || !row.tokenSettledTiers.every((t) => typeof t === "string" && t in (row.unitRates as object))) return false;
       if (row.inputImageRate !== undefined && !finiteNonNegative(row.inputImageRate)) return false;

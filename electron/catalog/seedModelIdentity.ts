@@ -72,6 +72,7 @@ const FLAGSHIP_MODEL_KEYS = new Set([
   "flux-2/pro-text-to-image",
   "qwen-image-3.0",
   // Current video leaders.
+  "seedance-2.5",
   "bytedance/seedance-2-5",
   "doubao-seedance-2.5",
   "doubao-seedance-2-5-260628",

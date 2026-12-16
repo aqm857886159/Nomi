@@ -3,7 +3,6 @@
 import { Marked } from 'marked'
 import { downloadUrls } from '../downloads.mjs'
 import {
-  METASO_PRICE_CHECKED,
   METASO_PRICING_BY_SLUG,
   PRICE_CHECKED,
   apimartMaxDuration,
@@ -454,7 +453,7 @@ export function renderBottomBandAndSources({
   const priceEntry = getModelPricing(model.slug, pricingMap)
   if (priceEntry?.page) pushSource(isZh ? 'APIMart 模型价格页' : 'APIMart model pricing', priceEntry.page)
   const metasoEntry = getMetasoPricing(model.slug, metasoPricingMap)
-  if (metasoEntry?.page) pushSource(isZh ? '秘塔 AI 公开价目' : 'Metaso AI public pricing', metasoEntry.page)
+  if (metasoEntry?.page) pushSource(isZh ? '秘塔 AI 计价说明' : 'Metaso AI pricing details', metasoEntry.page)
   for (const ev of resolvedEvaluations) {
     if (ev.benchmark) {
       const b = getBenchmark(ev.benchmark)
@@ -471,7 +470,7 @@ export function renderBottomBandAndSources({
     editorial.checkedAt,
     worksSelection.checkedAt,
     priceEntry ? PRICE_CHECKED : null,
-    metasoEntry ? METASO_PRICE_CHECKED : null,
+    metasoEntry?.checkedAt,
     ...resolvedEvaluations.map((e) => e.date).filter(Boolean),
   ].filter(Boolean).sort()
   const latestDate = dates.at(-1) ?? editorial.checkedAt

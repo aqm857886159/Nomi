@@ -2,6 +2,8 @@
 // values remain stable because old projects and catalog mappings may persist them.
 export const enModelDisplayText: Readonly<Record<string, string>> = {
   '秘塔 AI': 'Metaso AI',
+  '仅指定结束画面': 'Set only the last frame',
+  '可单独使用音频，也可搭配图或视频': 'Use audio alone or combine it with images or video',
   '参考图或视频，可加音频': 'Use images or video, with optional audio',
   '指定首帧和尾帧': 'Set the first and last frames',
   '按本账户的有声 768P 任务升至 2K': 'Upgrade a 768P video with audio from this account to 2K',

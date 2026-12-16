@@ -438,3 +438,34 @@ describe("pricing chain vendor-agnostic invariant", () => {
     }
   });
 });
+
+describe("Metaso video credits from the final request", () => {
+  const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "seed").state;
+  function quote(modelKey: string, resolution: string, duration: number, archetypeInput?: Record<string, string[] | undefined>) {
+    return quoteFinalRequest({ vendorKey: "metaso", request: {
+      kind: archetypeInput ? "image_to_video" : "text_to_video", prompt: "",
+      extras: { modelKey, resolution, duration, ...(archetypeInput ? { modeId: "ref", archetypeInput } : {}),
+        ...(modelKey === "happywan" ? { model_parameters: { seed: 0, generate_audio: false, output_format: "mp4" } } : {}) },
+    } }, catalog);
+  }
+  it.each([
+    ["happywan", "480p", 5, 131.15], ["happywan", "720p", 45, 2295.45],
+    ["seedance-2.0-mini", "720p", 10, 552.3], ["seedance-2.0-fast", "480p", 10, 480.9],
+    ["seedance-2.0", "4k", 5, 4357.4], ["seedance-2.0", "720p", 10, 1713.9],
+    ["seedance-2.5", "720p", 30, 7821.6],
+  ] as const)("quotes %s %s exactly with or without stills and defers media input", (modelKey, resolution, duration, credits) => {
+    const images = { reference_image_urls: ["https://example.invalid/still.png"] };
+    for (const refs of [undefined, images]) {
+      const result = quote(modelKey, resolution, duration, refs);
+      expect(result).toMatchObject({ kind: "estimate", unit: "credits", origin: "snapshot" });
+      if (result?.kind === "estimate") {
+        expect(result.credits).toBeCloseTo(credits, 2);
+        expect(result.durationMultiplier).toBeUndefined();
+      }
+    }
+    for (const refs of [{ reference_video_urls: ["https://example.invalid/v.mp4"] },
+      { ...(modelKey.startsWith("seedance-2.0") ? images : {}), reference_audio_urls: ["https://example.invalid/a.mp3"] }]) {
+      expect(quote(modelKey, resolution, duration, refs)).toMatchObject({ kind: "unknown", reason: "input-media" });
+    }
+  });
+});
