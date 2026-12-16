@@ -2,7 +2,7 @@
   "schema_version": 3,
   "id": "2026-12-16-preview-keyed-stage",
   "problem_type": "主预览视频的生命周期随视觉角色变化",
-  "symptom": "跨源切点要临时装载，转场进出时更换解码元素，离开预览后隐藏播放器仍处理寻道。 Phase 3.4 实测转场入口出片解码总帧数从 29 跳到 79–93，伴随丢帧。 用户提供的 transitions-30fps 诊断中，入口间隔为 66.5 / 51.7 ms，退出首帧偏快 2 帧，丢帧计数为 22–27。",
+  "symptom": "跨源切点要临时装载，转场进出时更换解码元素，离开预览后隐藏播放器仍处理寻道。Phase 3.4 实测转场入口出片解码总帧数从 29 跳到 79–93，伴随丢帧。提交 PR 前的内部验收中，transitions-30fps 入口间隔为 66.5 / 51.7 ms，退出首帧偏快 2 帧，丢帧计数为 22–27。",
   "direct_cause": "TimelinePreview 的主视频与转场分属互斥子树。退出转场会清空已经定位的媒体时钟。工作区隐藏只挂起音频上下文。 出片暂停时回寻尾帧，探针在每次进度和透明度变化时重读布局，30 fps 项目直接装入 24 fps 视频。 转场时入片已经绑定却仍按墙钟推进，起播放在绘制后的 effect。探针把完全透明期间的累计丢帧也算进可见区间。",
   "class_root": "舞台设计没有用连续源区间标识解码元素。原验收只查进度、透明度和音源数，还把退出时卸载入片当成正确结果。 预览同步没有区分自然交接和显式定位。旧测试要求出片回寻，只核对项目帧率，未约束探针每帧的布局读取。 舞台用视觉状态决定时钟，探针把跟踪呈现时间与统计可见帧质量当成同一条件。",
   "affected_population": [
@@ -76,10 +76,11 @@
   "invariants": [
     "创作者播放连续拆分时复用一个元素且零寻道。跨源切点直接播放已定位的待命元素。显式回拖仍准确定位。",
     "主舞台常态至多两个视频，转场至多三个。只有当前入片可以起播并绑定时钟。待命和出片暂停且增益为零，过期播放请求不影响入片。待命加载失败在成为当前画面时才停止并报错。",
+    "主舞台和转场层共用 isPlayInterruption。当前播放请求仅在收到 AbortError 类型的 DOMException 时忽略中断，其他拒绝均停播并报告。",
     "转场首次绘制前完成出片暂停与入片起播请求。入片从入口到退出持续按媒体时间推进，未就绪则等待，零换元、零额外寻道、零倒退。图片和空隙无视频时沿用墙钟。离开预览后暂停播放，零挂载、零寻道、零活动音源。",
     "自然转场的同元素、同片段、同寻道代次出片暂停且不写 currentTime。暂停拖动和显式跳入仍按裁切偏移定位到出片最后一帧。",
     "已登记的入片和待命视频在进度、混合透明度更新时不触发全量布局读取。未登记为可见的入片仍可由进度触发发现。两套 30 fps 基准的每种视频均实测为 30 fps。",
-    "透明时仍记录入片每次回调的时间。仅在视频到播放器的各层透明度均大于零的连续区间累计质量差值。严格模式下可见区间丢一帧即失败。"
+    "透明时仍记录入片每次回调的时间。透明度从零变为正值时立即建立计数基线，即使透明期间没有帧回调也不跨区间累计。可见首帧及其后任一帧丢失均判失败。"
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/preview/PreviewVideoStage.tsx",
@@ -88,7 +89,7 @@
       "src/workbench/preview/previewAudioOutput.test.tsx"
     ]
   },
-  "detected_by": "user",
+  "detected_by": "review",
   "context": {
     "kind": "not-context-related"
   },
@@ -212,6 +213,11 @@
     {
       "kind": "write",
       "path": "src/workbench/preview/PreviewVideoStage.tsx",
+      "symbol": "isPlayInterruption"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewVideoStage.tsx",
       "symbol": "usePreviewVideoPlayheadSync"
     },
     {
@@ -233,6 +239,11 @@
       "kind": "write",
       "path": "src/workbench/preview/TimelinePreview.tsx",
       "symbol": "usePreviewBgmPlayback"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "isPlayInterruption"
     },
     {
       "kind": "write",
@@ -292,8 +303,8 @@
   ],
   "door_reduction": {
     "before": 31,
-    "after": 39,
-    "why_not": "保留主舞台、生成页小窗、剪辑节点和配乐各自的播放入口。分段、转场边、时钟与音频连接各有一个共享实现，主舞台的转场视频已并入同一父节点。 画布与独立基准共用呈现探针，两个节点测试分别核对探针与落盘项目。"
+    "after": 41,
+    "why_not": "主舞台和生成页小窗分别处理播放请求，共用 isPlayInterruption。剪辑节点和配乐保留各自入口。分段、转场边、时钟与音频连接各有一个共享实现，主舞台的转场视频已并入同一父节点。画布与独立基准共用呈现探针，两个节点测试分别核对探针与落盘项目。"
   },
   "generality_proof": "时间轴按可渲染转场边和源时间连续性分段，切点前后的槽位直接使用同一段键。片段数、裁切偏移、播放头位置和透明度都不会改变同一段的元素身份。",
   "shared_boundaries": [
@@ -320,7 +331,7 @@
     {
       "path": "tests/perf/canvas-scale/previewCutOracle.mjs",
       "symbol": "installVideoPresentationProbe",
-      "responsibility": "按视频登记状态决定进度变化是否需要重新扫描。 保留透明帧的时间记录，按实际透明度划分质量计数区间。"
+      "responsibility": "按视频登记状态决定进度变化是否需要重新扫描。保留透明帧的时间记录，在透明度切换时划分质量计数区间，避免等到首次呈现才建立基线。"
     },
     {
       "path": "tests/perf/preview-cut-30fps-bench.mjs",

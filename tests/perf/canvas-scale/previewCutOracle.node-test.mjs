@@ -477,6 +477,21 @@ function startQualityProbe(t, type) {
 }
 
 for (const [type, transparentFrames] of [['dissolve', 1], ['fade', 8]]) {
+  test(`${type} counts a drop on the first positive-opacity frame after culling`, async (t) => {
+    const { wrapper, present, dropWithoutCallback, stop } = startQualityProbe(t, type)
+    present(1)
+    dropWithoutCallback()
+    wrapper.style.opacity = '0.0001'
+    await Promise.resolve()
+    present(1)
+    present()
+    const raw = stop()
+    assert.equal(raw.videoDroppedFrames, 1)
+    assert.equal(raw.frames.length, 3)
+    assert.deepEqual(summarizeVideoProbeResult(raw).cutOracleViolations, ['videoDroppedFrames'])
+    assert.deepEqual(summarizeVideoProbeResult(raw, { requireZeroDroppedFrames: true }).cutOracleViolations, ['videoDroppedFrames'])
+  })
+
   test(`${type} keeps transparent presentations but excludes their playback quality counters`, (t) => {
     const { wrapper, layer, present, stop } = startQualityProbe(t, type)
     for (let i = 0; i < 15; i++) {
@@ -516,6 +531,22 @@ for (const type of ['dissolve', 'fade', null]) {
     assert.deepEqual(summarizeVideoProbeResult(raw, { requireZeroDroppedFrames: true }).cutOracleViolations, ['videoDroppedFrames'])
   })
 }
+
+test('a fully culled interval without callbacks contributes no drops when the same video reappears', async (t) => {
+  const { wrapper, present, dropWithoutCallback, stop } = startQualityProbe(t, 'fade')
+  wrapper.style.opacity = '1'
+  await Promise.resolve()
+  present()
+  wrapper.style.opacity = '0'
+  await Promise.resolve()
+  dropWithoutCallback()
+  wrapper.style.opacity = '1'
+  await Promise.resolve()
+  present()
+  const raw = stop()
+  assert.equal(raw.videoDroppedFrames, 0)
+  assert.equal(raw.frames.length, 2)
+})
 
 test('a transparent interval breaks the quality baseline even on the same registered video', (t) => {
   const { video, wrapper, present, stop } = startQualityProbe(t, 'fade')
@@ -832,7 +863,7 @@ test('generated probe observes role changes, drops stale callbacks, stitches fra
   assert.equal(result.hiddenVideoSeekingEvents, 1)
   assert.equal(result.bgmDriftFrames, 0)
   close(result.cutGapMax, period)
-  assert.deepEqual(result.cutOracleViolations, ['hiddenVideoCurrentTimeWrites', 'hiddenVideoSeekingEvents'])
+  assert.deepEqual(result.cutOracleViolations, ['hiddenVideoCurrentTimeWrites', 'hiddenVideoSeekingEvents', 'videoDroppedFrames'])
 })
 
 test('fixture playback requires the incoming source even if the outgoing host never changes', () => {

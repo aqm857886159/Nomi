@@ -12,6 +12,7 @@ import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
 import { framingToMediaStyle, mediaFitClass } from './previewMediaFraming'
 import { PreviewVideoHost } from './PreviewMediaHost'
+import { isPlayInterruption } from './previewMediaSync'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 
 type StageSize = { width: number; height: number } | null
@@ -61,6 +62,7 @@ function TransitionFrame({
       return
     }
     void video.play().catch((error: unknown) => {
+      if (isPlayInterruption(error)) return
       const message = error instanceof Error && error.message ? error.message : 'video play failed'
       onPlaybackError?.(t('timelinePreview.videoPlayFailed', { message }))
       onPlaybackStop?.()

@@ -116,7 +116,7 @@ export function createPreviewCutOracleSession(options = {}) {
       videoTotalFramesDelta, videoDroppedFrames,
     }
   }
-  return { registerElement, recordQuality, recordFrame, snapshot }
+  return { registerElement, recordQuality, recordFrame, snapshot, hasQualityBaseline: id => quality.has(id) }
 }
 
 function percentile(values, fraction) {
@@ -309,7 +309,7 @@ export function evaluatePreviewCutOracle(input = {}) {
     previewAudioContextCount: input.previewAudioContextCount ?? null,
     previewAudioActiveSourceNodes: input.previewAudioActiveSourceNodes ?? null,
   }
-  if (requireZeroDroppedFrames && metrics.videoDroppedFrames > 0) failures.add('videoDroppedFrames')
+  if (requireZeroDroppedFrames && metrics.videoDroppedFrames !== 0) failures.add('videoDroppedFrames')
   if (metrics.previewAudioContextCount > 1) failures.add('previewAudioContextCount')
   const allowedActiveSourceNodes = Number.isInteger(input.mountedPreviewMediaCount) ? input.mountedPreviewMediaCount : 0
   if (metrics.previewAudioActiveSourceNodes > allowedActiveSourceNodes) failures.add('previewAudioActiveSourceNodes')
@@ -359,7 +359,7 @@ export function summarizeVideoProbeResult(rawProbeResult, options = {}) {
 
 function installVideoPresentationProbe({ mode, fps, scale, refClip }) {
   window.__nomiVideoOracleProbe?.stop()
-  const session = createPreviewCutOracleSession({ mode, fps, t0: performance.now() })
+  const session = createPreviewCutOracleSession({ mode, fps, t0: performance.now(), requireZeroDroppedFrames: true })
   const states = new Map()
   const playheadSamples = []
   const bgmSamples = []
@@ -420,7 +420,11 @@ function installVideoPresentationProbe({ mode, fps, scale, refClip }) {
 
   function updateRole(video, role) {
     const previous = states.get(video)
-    if (previous?.role === role) return
+    if (previous?.role === role) {
+      // A style change on the video itself can cross zero without changing its stage role.
+      if (role === 'visible-stage') session.recordQuality(previous.id, sampleQuality(video))
+      return
+    }
     if (previous) detach(video, previous)
     // Each new registration owns its callback. A late callback from an earlier visible period is stale.
     const state = { id: previous?.id ?? ++nextId, role, callbackId: null }
@@ -486,7 +490,16 @@ function installVideoPresentationProbe({ mode, fps, scale, refClip }) {
       && target.parentElement?.matches('.workbench-preview-transition[data-transition-type]')
     if (attributeName === 'data-transition-progress' || blendOpacity) {
       for (const video of target.querySelectorAll('video')) {
-        if (states.get(video)?.role !== 'visible-stage' && !video.closest('[data-preview-stage-role="standby"]')) return true
+        const state = states.get(video)
+        if (state?.role !== 'visible-stage') {
+          if (!video.closest('[data-preview-stage-role="standby"]')) return true
+          continue
+        }
+        // Viz may cull every callback at zero. Start the visible interval before its first frame,
+        // without reading layout or resampling every positive-to-positive blend tick.
+        if (blendOpacity && (target.style.opacity === '0' || !session.hasQualityBaseline(state.id))) {
+          session.recordQuality(state.id, sampleQuality(video))
+        }
       }
       return false
     }

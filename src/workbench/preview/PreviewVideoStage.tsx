@@ -8,7 +8,7 @@ import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { PreviewVideoHost } from './PreviewMediaHost'
 import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass } from './previewMediaFraming'
-import { createPreviewVideoMediaClockBridge, type PreviewVideoMediaClockBridge } from './previewMediaSync'
+import { createPreviewVideoMediaClockBridge, isPlayInterruption, type PreviewVideoMediaClockBridge } from './previewMediaSync'
 import type { PreviewVideoSlot, PreviewVideoStagePlan } from './previewVideoStagePlan'
 import { PreviewStageLayer } from './TimelineTransitionLayer'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
@@ -69,7 +69,7 @@ function PreviewStageSlot({
     playRequest.current = request
     void request.catch((error: unknown) => {
       if (playRequest.current !== request) return
-      if (error && typeof error === 'object' && 'name' in error && error.name === 'AbortError') return
+      if (isPlayInterruption(error)) return
       setPlaybackError(error instanceof Error && error.message ? error.message : 'video play failed')
       onPlaybackStop()
     })

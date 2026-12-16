@@ -9,6 +9,15 @@ import {
 const MEDIA_SEEK_EPSILON_SECONDS = 0.001
 const MEDIA_VOLUME_EPSILON = 0.001
 
+/**
+ * `video.play()` 被拒的原因分流（舞台层与转场层共用这一份）：
+ * AbortError = 被我们自己的换源 / 暂停 / 元素卸载打断，不是播不了——换元素后同步逻辑会重新 play，什么都不做；
+ * 其余（NotAllowedError、NotSupportedError……）才是真失败，停播并报错。
+ */
+export function isPlayInterruption(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError'
+}
+
 export type PlaybackMediaClockStatus =
   | { kind: 'wall-clock' }
   | { kind: 'buffering' }

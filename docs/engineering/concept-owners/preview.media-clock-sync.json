@@ -21,6 +21,10 @@
     },
     {
       "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "isPlayInterruption"
+    },
+    {
+      "path": "src/workbench/preview/previewMediaSync.ts",
       "symbol": "syncMediaElementAudio"
     },
     {

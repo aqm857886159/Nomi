@@ -624,6 +624,14 @@ describe('preview iGPU playback clock sync and render isolation', () => {
     expect(useWorkbenchStore.getState().timelinePlaying).toBe(false)
   })
 
+  it('reports an active play failure even when a non-DOM error is named AbortError', async () => {
+    const failure = Object.assign(new Error('decoder failed'), { name: 'AbortError' })
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(failure)
+    await act(async () => { mountPlaying(makeTimeline({ video: [makeVideoClip()] })) })
+    expect(useWorkbenchStore.getState().timelinePlaying).toBe(false)
+    expect(host.querySelector('[role="alert"]')).toBeTruthy()
+  })
+
   it('drops stale outgoing play failures and benign interruptions but stops on active failures', async () => {
     const from = makeVideoClip({ endFrame: 30 })
     const to = makeVideoClip({ id: 'next', url: 'next.mp4', startFrame: 30 })
