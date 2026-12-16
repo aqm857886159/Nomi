@@ -1,0 +1,416 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-16-preview-keyed-stage",
+  "problem_type": "主预览视频的生命周期随视觉角色变化",
+  "symptom": "跨源切点要临时装载，转场进出时更换解码元素，离开预览后隐藏播放器仍处理寻道。 Phase 3.4 实测转场入口出片解码总帧数从 29 跳到 79–93，伴随丢帧。 用户提供的 transitions-30fps 诊断中，入口间隔为 66.5 / 51.7 ms，退出首帧偏快 2 帧，丢帧计数为 22–27。",
+  "direct_cause": "TimelinePreview 的主视频与转场分属互斥子树。退出转场会清空已经定位的媒体时钟。工作区隐藏只挂起音频上下文。 出片暂停时回寻尾帧，探针在每次进度和透明度变化时重读布局，30 fps 项目直接装入 24 fps 视频。 转场时入片已经绑定却仍按墙钟推进，起播放在绘制后的 effect。探针把完全透明期间的累计丢帧也算进可见区间。",
+  "class_root": "舞台设计没有用连续源区间标识解码元素。原验收只查进度、透明度和音源数，还把退出时卸载入片当成正确结果。 预览同步没有区分自然交接和显式定位。旧测试要求出片回寻，只核对项目帧率，未约束探针每帧的布局读取。 舞台用视觉状态决定时钟，探针把跟踪呈现时间与统计可见帧质量当成同一条件。",
+  "affected_population": [
+    "连续播放拆分镜头、紧邻裁切片或带转场的创作者，以及切换工作区后拖动播放头的创作者"
+  ],
+  "scope_paths": [
+    "src/workbench/preview/previewVideoStagePlan.ts",
+    "src/workbench/preview/PreviewVideoStage.tsx",
+    "src/workbench/preview/PreviewMediaHost.tsx",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/TimelineTransitionLayer.tsx",
+    "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/preview/previewAudioOutput.ts",
+    "src/workbench/preview/previewMediaSync.ts",
+    "src/workbench/preview/usePreviewBgmPlayback.ts",
+    "src/workbench/player/timelinePlayback.ts",
+    "src/workbench/timeline/timelineTransition.ts",
+    "src/workbench/timeline/useTimelinePlaybackClock.ts",
+    "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+    "tests/perf/canvas-scale/previewCutOracle.mjs",
+    "tests/perf/preview-cut-30fps-bench.mjs"
+  ],
+  "entry_points": [
+    "PreviewWorkspace → PreviewStagePlayer → TimelinePreview → PreviewVideoStage",
+    "显式寻道、自然切点、转场进出与工作区切换"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://react.dev/learn/preserving-and-resetting-state",
+      "checked_at": "2026-12-16",
+      "purpose": "核对同一父节点下的键与子树身份。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://html.spec.whatwg.org/multipage/media.html#dom-media-currenttime",
+      "checked_at": "2026-12-16",
+      "purpose": "核对元数据到达前的默认起点及后续定位。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developer.chrome.com/blog/play-request-was-interrupted",
+      "checked_at": "2026-12-16",
+      "purpose": "核对暂停打断未完成的播放请求。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://ffmpeg.org/ffmpeg.html#Video-Options",
+      "checked_at": "2026-12-16",
+      "purpose": "核对输出侧 -r 的恒定帧率转码语义。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://react.dev/reference/react/useLayoutEffect",
+      "checked_at": "2026-12-16",
+      "purpose": "核对绘制前的布局提交顺序。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback",
+      "checked_at": "2026-12-16",
+      "purpose": "核对回调携带的提交时间与媒体时间。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/VideoPlaybackQuality/droppedVideoFrames",
+      "checked_at": "2026-12-16",
+      "purpose": "核对计数器从载入起累计，透明区间后需要重新取基线。"
+    }
+  ],
+  "invariants": [
+    "创作者播放连续拆分时复用一个元素且零寻道。跨源切点直接播放已定位的待命元素。显式回拖仍准确定位。",
+    "主舞台常态至多两个视频，转场至多三个。只有当前入片可以起播并绑定时钟。待命和出片暂停且增益为零，过期播放请求不影响入片。待命加载失败在成为当前画面时才停止并报错。",
+    "转场首次绘制前完成出片暂停与入片起播请求。入片从入口到退出持续按媒体时间推进，未就绪则等待，零换元、零额外寻道、零倒退。图片和空隙无视频时沿用墙钟。离开预览后暂停播放，零挂载、零寻道、零活动音源。",
+    "自然转场的同元素、同片段、同寻道代次出片暂停且不写 currentTime。暂停拖动和显式跳入仍按裁切偏移定位到出片最后一帧。",
+    "已登记的入片和待命视频在进度、混合透明度更新时不触发全量布局读取。未登记为可见的入片仍可由进度触发发现。两套 30 fps 基准的每种视频均实测为 30 fps。",
+    "透明时仍记录入片每次回调的时间。仅在视频到播放器的各层透明度均大于零的连续区间累计质量差值。严格模式下可见区间丢一帧即失败。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/preview/PreviewVideoStage.tsx",
+    "tests": [
+      "src/workbench/preview/previewPlaybackClockSync.test.tsx",
+      "src/workbench/preview/previewAudioOutput.test.tsx"
+    ]
+  },
+  "detected_by": "user",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewMediaHost.tsx",
+      "symbol": "attachPreviewMediaAudio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewVideoStage.tsx",
+      "symbol": "PreviewVideoHost"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewVideoStage.tsx",
+      "symbol": "PreviewStageLayer"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewVideoStagePlan.ts",
+      "symbol": "collectRenderableTransitionEdges"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "resolvePreviewMediaClockStatus"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "TimelinePreview"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "PreviewStagePlayer"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "PreviewVideoStage"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "PreviewAudioHost"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "PreviewVideoHost"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "resolveOpacities"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "PreviewStageLayer"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/timelineTransition.ts",
+      "symbol": "collectRenderableTransitionEdges"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/timelineTransition.ts",
+      "symbol": "resolveOpacities"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/ClipNode.tsx",
+      "symbol": "useTimelinePlaybackClock"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "shouldWriteMediaVolume"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewMediaHost.tsx",
+      "symbol": "attachPreviewMediaAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewMediaHost.tsx",
+      "symbol": "syncPreviewMediaAudioOutput"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "buildClipPlaybackSyncKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "isContinuousClipSplit"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "shouldWriteMediaVolume"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewVideoStage.tsx",
+      "symbol": "buildClipPlaybackSyncKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewVideoStage.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewVideoStagePlan.ts",
+      "symbol": "isContinuousClipSplit"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "useTimelinePlaybackClock"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "createPreviewVideoStagePlanner"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "usePreviewBgmPlayback"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "syncMediaElementPlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+      "symbol": "syncMediaElementPlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/useTimelinePlaybackClock.ts",
+      "symbol": "advanceTimelinePlayback"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/player/timelinePlayback.ts",
+      "symbol": "offsetStartFrame"
+    },
+    {
+      "kind": "read",
+      "path": "tests/perf/canvas-scale/previewCutOracle.node-test.mjs",
+      "symbol": "buildVideoPresentationProbeScript"
+    },
+    {
+      "kind": "read",
+      "path": "tests/perf/canvas-scale/workbenchScenarios.mjs",
+      "symbol": "buildVideoPresentationProbeScript"
+    },
+    {
+      "kind": "read",
+      "path": "tests/perf/preview-cut-30fps-bench.mjs",
+      "symbol": "buildVideoPresentationProbeScript"
+    },
+    {
+      "kind": "read",
+      "path": "tests/perf/preview-cut-30fps-bench.mjs",
+      "symbol": "createPreviewCutWorld"
+    },
+    {
+      "kind": "read",
+      "path": "tests/perf/preview-cut-30fps-bench.node-test.mjs",
+      "symbol": "createPreviewCutWorld"
+    }
+  ],
+  "door_reduction": {
+    "before": 31,
+    "after": 39,
+    "why_not": "保留主舞台、生成页小窗、剪辑节点和配乐各自的播放入口。分段、转场边、时钟与音频连接各有一个共享实现，主舞台的转场视频已并入同一父节点。 画布与独立基准共用呈现探针，两个节点测试分别核对探针与落盘项目。"
+  },
+  "generality_proof": "时间轴按可渲染转场边和源时间连续性分段，切点前后的槽位直接使用同一段键。片段数、裁切偏移、播放头位置和透明度都不会改变同一段的元素身份。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/preview/previewVideoStagePlan.ts",
+      "symbol": "createPreviewVideoStagePlanner",
+      "responsibility": "按连续区间决定元素身份、角色、定位帧和时钟归属。"
+    },
+    {
+      "path": "src/workbench/preview/PreviewVideoStage.tsx",
+      "symbol": "PreviewVideoStage",
+      "responsibility": "在固定父节点下按段键挂载视频并复用音频连接和寻道记录。"
+    },
+    {
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "syncMediaElementPlayhead",
+      "responsibility": "按上次播放记录区分出片停帧与显式定位。"
+    },
+    {
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "resolvePreviewMediaClockStatus",
+      "responsibility": "只按已绑定的入片及其就绪状态选取时钟，转场进度不参与。"
+    },
+    {
+      "path": "tests/perf/canvas-scale/previewCutOracle.mjs",
+      "symbol": "installVideoPresentationProbe",
+      "responsibility": "按视频登记状态决定进度变化是否需要重新扫描。 保留透明帧的时间记录，按实际透明度划分质量计数区间。"
+    },
+    {
+      "path": "tests/perf/preview-cut-30fps-bench.mjs",
+      "symbol": "createPreviewCutWorld",
+      "responsibility": "实际装入 30 fps 真实视频，保留原生 30 fps 文件。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "entry_point": "TimelinePreview",
+      "disposition": "enforced",
+      "evidence": "跨源硬切、淡变与叠化共用同一舞台，逐元素断言定位、起播与媒体时钟。"
+    },
+    {
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "entry_point": "PreviewWorkspace",
+      "disposition": "enforced",
+      "evidence": "失活即卸载播放器，隐藏拖动时拦截 currentTime 写入，返回时复用会话。"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "entry_point": "TimelineMiniPreview",
+      "disposition": "not-affected",
+      "evidence": "生成页独立控制挂载，仍使用 TimelineTransitionLayer，不持有主预览时钟。"
+    }
+  ],
+  "recurrence_of": "2026-12-14-preview-playback-tick-smoothness",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每个需要换源或切换视觉角色的接缝都能触发该机制。",
+    "same_class_scan": [
+      "door-map 枚举 usePreviewVideoPlayheadSync、TimelineTransitionLayer 与 useTimelinePlaybackClock 的调用者。",
+      "检索工作区激活、音源连接与性能探针选择器，核对主舞台和生成页小窗的区分。",
+      "核对共享寻道函数的两个调用及视频钩子的四个调用。用 ffprobe 检查 08–13、跟手素材与 640×360 原片的流，用探针测试覆盖进度、透明度、尺寸和角色变化。",
+      "door-map 核对 PreviewWorkspace 唯一读钟入口及 buildVideoPresentationProbeScript 的三个读者。核对探针注册、逐帧回调和解绑三处质量取样。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/preview/PreviewVideoStage.tsx",
+    "invariant": "主预览仅有一个按连续段键渲染视频的父节点。",
+    "failure_mode": "角色切换无法选择另一棵视频子树，待命槽类型限定为停播且不绑定时钟。",
+    "exception_policy": "none",
+    "strategy": "删去互斥视频入口，并在工作区失活时卸载播放器及全部媒体订阅。 同一同步函数处理出片停帧和拖动定位。探针只在可能暴露未跟踪视频时按转场进度重扫，夹具构造时统一输出帧率。 移除转场切换墙钟的分支，布局提交时同步视频。所有质量采样共用透明度判定，遇到完全透明即清除基线。",
+    "artifacts": [
+      "src/workbench/preview/PreviewVideoStage.tsx",
+      "src/workbench/preview/previewVideoStagePlan.ts",
+      "src/workbench/preview/TimelinePreview.tsx",
+      "src/workbench/preview/PreviewWorkspace.tsx",
+      "src/workbench/timeline/useTimelinePlaybackClock.ts",
+      "src/workbench/preview/previewMediaSync.ts",
+      "tests/perf/canvas-scale/previewCutOracle.mjs",
+      "tests/perf/preview-cut-30fps-bench.mjs",
+      "src/workbench/preview/usePreviewVideoPlayheadSync.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/preview/previewVideoStagePlan.test.ts",
+    "src/workbench/preview/previewPlaybackClockSync.test.tsx",
+    "src/workbench/preview/previewAudioOutput.test.tsx",
+    "tests/perf/canvas-scale/previewCutOracle.node-test.mjs",
+    "tests/perf/preview-cut-30fps-bench.node-test.mjs",
+    "src/workbench/timeline/useTimelinePlaybackClock.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/preview/previewVideoStagePlan.test.ts",
+    "src/workbench/preview/previewPlaybackClockSync.test.tsx",
+    "src/workbench/preview/previewAudioOutput.test.tsx",
+    "tests/perf/canvas-scale/previewCutOracle.node-test.mjs",
+    "tests/perf/preview-cut-30fps-bench.node-test.mjs",
+    "src/workbench/timeline/useTimelinePlaybackClock.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/preview/TimelinePreview.tsx",
+      "src/workbench/preview/previewMediaSync.ts"
+    ],
+    "rationale": "移除主预览互斥的视频与转场分支，图片沿用原转场层。 移除时钟桥上的转场标记。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "分段和挂载归属是时间轴领域约束，现有 React 键、浏览器媒体元素和工作台订阅足以实现。",
+    "exit_criteria": []
+  },
+  "migration": "无持久化变化，已有片段和转场从原时间轴派生段键。",
+  "residual_risks": [
+    "Phase 3.4 首轮已暴露丢帧。修后真实解码帧数、呈现间隔、丢帧和设备出声仍需重建 Electron 后实测。"
+  ]
+}

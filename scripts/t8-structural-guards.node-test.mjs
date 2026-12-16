@@ -114,6 +114,34 @@ describe('T-8 第 2 类：禁止在已有/新增产品文件偷写通用轮子',
 })
 
 describe('T-8 第 3 类：禁止同一判断写两层', () => {
+  const mediaRule = 'preview-media-host/no-restricted-syntax'
+  const mediaProbe = 'src/workbench/preview/probeMedia.tsx'
+  for (const expression of [
+    '<video />',
+    '<audio />',
+    "createElement('video')",
+    "document.createElement('audio')",
+    "React.createElement('video')",
+    "new Audio('x.mp3')",
+  ]) {
+    test(`preview-media-host：预览内禁止 ${expression}`, async () => {
+      const ids = await ruleIds(`export const media = ${expression}\n`, mediaProbe)
+      assert.ok(ids.includes(mediaRule), `期望命中 ${mediaRule}，实际：${ids}`)
+    })
+  }
+
+  test('preview-media-host：允许使用宿主、宿主内部标签、测试和画布视频', async () => {
+    for (const [file, jsx] of [
+      [mediaProbe, '<><PreviewVideoHost /><PreviewAudioHost /></>'],
+      ['src/workbench/preview/PreviewMediaHost.tsx', '<><video /><audio /></>'],
+      ['src/workbench/preview/probeMedia.test.tsx', '<audio />'],
+      ['src/workbench/generationCanvas/nodes/probeVideo.tsx', '<video />'],
+    ]) {
+      const ids = await ruleIds(`export const media = ${jsx}\n`, file)
+      assert.ok(!ids.includes(mediaRule), file)
+    }
+  })
+
   test('vendor-failure-one-home：非主人文件（含 generationFailureDetect.ts）匹配 insufficient_quota / 余额不足必红；仅 vendorFailure.ts 豁免', async () => {
     const badRegex = await ruleIds(
       'export const isBal = (msg: string) => /余额不足|insufficient_quota/i.test(msg)\n',

@@ -494,7 +494,23 @@ export const mjsCjsNodeSyntaxRule = {
   },
 }
 
+const previewMediaHostSelectors = [
+  'JSXOpeningElement[name.name=/^(video|audio)$/]',
+  'CallExpression[callee.name="createElement"][arguments.0.value=/^(video|audio)$/]',
+  'CallExpression[callee.property.name="createElement"][arguments.0.value=/^(video|audio)$/]',
+  'NewExpression[callee.name="Audio"]',
+].map(selector => ({
+  selector,
+  message: '预览媒体统一使用 PreviewMediaHost.tsx 的 PreviewVideoHost 或 PreviewAudioHost，由宿主设置跨源模式并连接音频输出。',
+}))
+
 export const t8StructuralGuardBlocks = [
+  {
+    files: ['src/workbench/preview/**/*.{ts,tsx,mts,cts}'],
+    ignores: [...TEST_IGNORES, 'src/workbench/preview/PreviewMediaHost.tsx'],
+    plugins: { 'preview-media-host': syntaxPlugin() },
+    rules: { 'preview-media-host/no-restricted-syntax': ['error', ...previewMediaHostSelectors] },
+  },
   {
     files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.{ts,tsx,mts,cts}'],
     ignores: TEST_IGNORES,

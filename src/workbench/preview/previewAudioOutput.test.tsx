@@ -8,7 +8,7 @@ import { createDefaultTimeline } from '../timeline/timelineMath'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import PreviewWorkspace, { PreviewStagePlayer } from './PreviewWorkspace'
-import { usePreviewMediaAudio } from './usePreviewBgmPlayback'
+import { PreviewAudioHost, PreviewVideoHost } from './PreviewMediaHost'
 import {
   attachPreviewMediaAudio,
   getPreviewAudioDiagnostics,
@@ -110,43 +110,167 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('preview media hosts', () => {
+  it.each(['video', 'audio'] as const)('owns %s CORS, stage role and one audio route across role changes', (kind) => {
+    const Host = kind === 'video' ? PreviewVideoHost : PreviewAudioHost
+    const item = clip(kind, 'host', 0, 40)
+    // Untyped spreads must not override the host's attributes.
+    const overrides: Record<string, unknown> = { crossOrigin: 'use-credentials', 'data-preview-stage-role': 'other' }
+    const show = (stageRole: 'visible' | 'standby') => render(
+      <Host {...overrides} clip={item} src={item.url!} stageRole={stageRole}
+        playing={stageRole === 'visible'} playheadFrame={0} volume={1} muted={false} />,
+    )
+    tick(5)
+    show('standby')
+    const [element] = media()
+    expect(element.localName).toBe(kind)
+    expect(element.crossOrigin).toBe('anonymous')
+    expect(element.getAttribute('src')).toBe(item.url)
+    const names = element.getAttributeNames()
+    expect(names.indexOf('crossorigin')).toBeLessThan(names.indexOf('src'))
+    const ctx = contexts[0]
+    const source = ctx.sources.get(element)!
+    const gain = ctx.createGain.mock.results[0].value
+    expect(source.connect).toHaveBeenCalledWith(gain)
+    expect(gain.connect).toHaveBeenCalledWith(ctx.destination)
+    const expectStandby = () => {
+      expect(element.dataset.previewStageRole).toBe('standby')
+      expect(gain.gain.value).toBe(0)
+      expect(element.muted).toBe(true)
+      expect(element.volume).toBe(0)
+    }
+    expectStandby()
+    tick(6)
+    expectStandby()
+    show('visible')
+    expect(element.dataset.previewStageRole).toBe('visible')
+    expect(element.muted).toBe(false)
+    expect(element.volume).toBe(1)
+    expect(gain.gain.value).toBeCloseTo(0.6)
+    show('standby')
+    tick(10)
+    expectStandby()
+    expect(ctx.createMediaElementSource).toHaveBeenCalledOnce()
+    expect(ctx.createGain).toHaveBeenCalledOnce()
+    render(null)
+    expect(source.disconnect).toHaveBeenCalledOnce()
+    expect(gain.disconnect).toHaveBeenCalledOnce()
+    expect(getPreviewAudioDiagnostics().activeSourceNodes).toBe(0)
+  })
+
+  it('forwards the live element and cleans up replaced and unmounted refs', () => {
+    const item = clip('video', 'refs', 0, 40)
+    const objectRef = React.createRef<HTMLVideoElement>()
+    const cleanup = vi.fn()
+    const callback = vi.fn(() => cleanup)
+    const plain = vi.fn()
+    const show = (ref: React.Ref<HTMLVideoElement>) => render(
+      <PreviewVideoHost ref={ref} stageRole="visible" clip={item} src={item.url!}
+        playing={false} playheadFrame={10} volume={1} muted={false} />,
+    )
+    show(objectRef)
+    const [element] = media()
+    expect(objectRef.current).toBe(element)
+    show(plain)
+    expect(objectRef.current).toBeNull()
+    expect(plain).toHaveBeenCalledWith(element)
+    show(callback)
+    expect(plain).toHaveBeenLastCalledWith(null)
+    expect(callback).toHaveBeenCalledWith(element)
+    show(callback)
+    expect(cleanup).not.toHaveBeenCalled()
+    expect(contexts[0].createGain).toHaveBeenCalledOnce()
+    render(null)
+    expect(callback).toHaveBeenCalledOnce()
+    expect(cleanup).toHaveBeenCalledOnce()
+  })
+})
+
 describe('preview audio output', () => {
+  it('pre-seeks a paused, silent standby and promotes the same element and gain at a tight cut', () => {
+    const timeline = makeTimeline()
+    const [, next] = timeline.tracks.find(track => track.type === 'video')!.clips
+    next.offsetStartFrame = 15
+    next.frameCount += 15
+    next.audio = undefined
+    useWorkbenchStore.setState({ timeline, timelinePlaying: true, timelinePlayheadFrame: 39 })
+    vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(4)
+    mountStage()
+    const [current, standby] = host.querySelectorAll('video')
+    expect(standby?.dataset.previewStageRole).toBe('standby')
+    expect(standby.paused).toBe(true)
+    expect(standby.currentTime).toBe(15 / timeline.fps)
+    expect(standby.muted).toBe(true)
+    expect(standby.parentElement!.style.opacity).toBe('0')
+    const played = () => vi.mocked(HTMLMediaElement.prototype.play).mock.contexts
+    expect(played()).not.toContain(standby)
+    const ctx = contexts[0]
+    const gain = ctx.gains.get(standby)!
+    expect(gain.value).toBe(0)
+    const seek = vi.spyOn(standby, 'currentTime', 'set')
+    tick(40)
+    expect(host.querySelector('.workbench-preview-player__video')).toBe(standby)
+    expect(standby.dataset.previewStageRole).toBe('visible')
+    expect(standby.parentElement!.style.opacity).toBe('1')
+    expect(standby.muted).toBe(false)
+    expect(ctx.gains.get(standby)).toBe(gain)
+    expect(gain.value).toBe(1)
+    expect(played()).toContain(standby)
+    expect(seek).not.toHaveBeenCalled()
+    expect(current.isConnected).toBe(false)
+  })
+
   it('keeps one graph across cuts, transitions and remounts, disconnecting both ends of every route', () => {
     expect(contexts).toHaveLength(0)
     mountStage()
-    const [video, bgm] = media()
+    const [first, second, bgm] = media()
     const ctx = contexts[0]
     const initial = window.__nomiPreviewAudioDiagnostics!()
     expect(Object.isFrozen(initial)).toBe(true)
-    expect(initial).toEqual({ contextCount: 1, activeSourceNodes: 2, state: 'running' })
-    const urls = [video.src, bgm.src]
+    expect(initial).toEqual({ contextCount: 1, activeSourceNodes: 3, state: 'running' })
+    const bgmUrl = bgm.src
+    const secondGain = ctx.gains.get(second)!
+    expect(secondGain.value).toBe(0)
     tick(40)
-    expect(media()[0]).toBe(video)
-    expect(media()[1]).toBe(bgm)
-    expect(video.src).not.toBe(urls[0])
-    expect(bgm.src).not.toBe(urls[1])
-    expect(ctx.createMediaElementSource).toHaveBeenCalledTimes(2)
-    expect(ctx.createGain).toHaveBeenCalledTimes(2)
-    expect(ctx.sources.get(video)!.disconnect).not.toHaveBeenCalled()
+    const [outgoing, incoming, audio] = media()
+    expect(outgoing).toBe(second)
+    expect(audio).toBe(bgm)
+    expect(bgm.src).not.toBe(bgmUrl)
+    expect(ctx.createMediaElementSource).toHaveBeenCalledTimes(4)
+    expect(ctx.createGain).toHaveBeenCalledTimes(4)
+    expect(ctx.sources.get(first)!.disconnect).toHaveBeenCalledOnce()
+    expect(ctx.sources.get(second)!.disconnect).not.toHaveBeenCalled()
     expect(ctx.sources.get(bgm)!.disconnect).not.toHaveBeenCalled()
+    tick(55)
+    expect(secondGain.value).toBe(1)
+    expect(ctx.gains.get(incoming)?.value).toBe(0)
 
     tick(85)
-    const [outgoing, incoming] = host.querySelectorAll('video')
-    expect(ctx.sources.get(video)!.disconnect).toHaveBeenCalledOnce()
+    expect(media()[0]).toBe(outgoing)
+    expect(media()[1]).toBe(incoming)
+    expect(outgoing.dataset.previewStageRole).toBe('standby')
+    expect(outgoing.muted).toBe(true)
+    expect(outgoing.volume).toBe(0)
+    expect(secondGain.value).toBe(0)
+    expect(ctx.sources.get(outgoing)!.disconnect).not.toHaveBeenCalled()
     expect(ctx.sources.get(bgm)!.disconnect).not.toHaveBeenCalled()
     expect(ctx.gains.get(incoming)?.value).toBe(0.5)
     expect(window.__nomiPreviewAudioDiagnostics!().activeSourceNodes).toBe(3)
     act(() => button('mute').click())
-    for (const element of [outgoing, incoming, bgm]) {
+    for (const element of [incoming, bgm]) {
       expect(ctx.gains.get(element)?.value).toBe(0)
       expect(element.muted).toBe(false)
       expect(element.volume).toBe(1)
     }
+    expect(secondGain.value).toBe(0)
     tick(90)
-    expect(ctx.sources.get(incoming)!.disconnect).toHaveBeenCalledOnce()
+    expect(media()[0]).toBe(incoming)
+    expect(ctx.createMediaElementSource).toHaveBeenCalledTimes(4)
+    expect(ctx.sources.get(incoming)!.disconnect).not.toHaveBeenCalled()
     expect(ctx.sources.get(outgoing)!.disconnect).toHaveBeenCalledOnce()
     expect(getPreviewAudioDiagnostics().activeSourceNodes).toBe(2)
     render(null)
+    expect(media()).toHaveLength(0)
     expect(window.__nomiPreviewAudioDiagnostics!().activeSourceNodes).toBe(0)
     mountStage()
     expect(contexts).toEqual([ctx])
@@ -169,12 +293,25 @@ describe('preview audio output', () => {
     const ctx = contexts[0]
     const timeline = host.querySelector('[data-timeline]')!
     const gesture = (type: string) => timeline.dispatchEvent(new Event(type, { bubbles: false }))
+    act(() => button('play').click())
+    expect(useWorkbenchStore.getState().timelinePlaying).toBe(true)
     show(false)
+    expect(useWorkbenchStore.getState().timelinePlaying).toBe(false)
+    expect(media()).toHaveLength(0)
+    expect(getPreviewAudioDiagnostics()).toMatchObject({ activeSourceNodes: 0, contextCount: 1 })
+    const seek = vi.spyOn(HTMLMediaElement.prototype, 'currentTime', 'set')
+    tick(45)
+    tick(85)
+    expect(seek).not.toHaveBeenCalled()
     expect(ctx.suspend).toHaveBeenCalledOnce()
     expect(getPreviewAudioDiagnostics().state).toBe('suspended')
     gesture('pointerdown')
     gesture('keydown')
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear()
     show(true)
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled()
+    expect(host.querySelectorAll('video')).toHaveLength(2)
+    expect(getPreviewAudioDiagnostics()).toMatchObject({ activeSourceNodes: 3, contextCount: 1 })
     expect(ctx.resume).not.toHaveBeenCalled()
     gesture('pointerdown')
     expect(ctx.resume).toHaveBeenCalledOnce()
@@ -206,12 +343,12 @@ describe('preview audio output', () => {
 
   it('follows ref changes with identical clip props under Strict Mode', () => {
     const video = clip('video', 'same', 0, 40)
-    function Player({ visible }: { visible: boolean }) {
-      const ref = React.useRef<HTMLVideoElement>(null)
-      usePreviewMediaAudio(ref, video, video.url!, { playing: true, playheadFrame: 0, volume: 0.5, muted: false })
-      return visible ? <video ref={ref} crossOrigin="anonymous" src={video.url} /> : null
-    }
-    const show = (visible: boolean) => render(<React.StrictMode><Player visible={visible} /></React.StrictMode>)
+    const show = (visible: boolean) => render(
+      <React.StrictMode>
+        {visible && <PreviewVideoHost stageRole="visible" clip={video} src={video.url!}
+          playing playheadFrame={0} volume={0.5} muted={false} />}
+      </React.StrictMode>,
+    )
     show(true)
     const first = media()[0]
     const ctx = contexts[0]
@@ -234,9 +371,12 @@ describe('preview audio output', () => {
     useWorkbenchStore.setState({ timelinePlaying: true })
     mountStage()
     expect(contexts).toHaveLength(1)
-    const elements = media()
+    const elements = media().filter(element => element.dataset.previewStageRole === 'visible')
+    const standby = host.querySelector<HTMLVideoElement>('video[data-preview-stage-role="standby"]')!
     expect(elements.map(element => element.localName)).toEqual(['video', 'audio'])
     const expectGain = (gain: number) => {
+      expect(contexts[0].gains.get(standby)?.value).toBe(0)
+      expect(standby.muted).toBe(true)
       for (const element of elements) {
         expect(contexts[0].gains.get(element)?.value).toBeCloseTo(gain)
         expect(element.volume).toBe(1)
@@ -334,9 +474,9 @@ describe('preview audio output', () => {
     await resumePreviewAudioOutput()
     mountStage()
     tick(5)
-    expect(media().map(m => m.volume)).toEqual([0.5, 0.5])
+    expect(media().map(m => m.volume)).toEqual([0.5, 0, 0.5])
     act(() => button('mute').click())
-    expect(media().map(m => [m.volume, m.muted])).toEqual([[0, true], [0, true]])
+    expect(media().map(m => [m.volume, m.muted])).toEqual([[0, true], [0, true], [0, true]])
     expect(getPreviewAudioDiagnostics()).toEqual({ state: 'unavailable', contextCount: 0, activeSourceNodes: 0 })
   })
 
@@ -351,6 +491,12 @@ describe('preview audio output', () => {
     expect(ctx.resume).not.toHaveBeenCalled()
     await suspendPreviewAudioOutput()
     await suspendPreviewAudioOutput()
+    expect(media()).toHaveLength(0)
+    expect(getPreviewAudioDiagnostics()).toMatchObject({ activeSourceNodes: 0, contextCount: 1 })
+    const seek = vi.spyOn(HTMLMediaElement.prototype, 'currentTime', 'set')
+    tick(45)
+    tick(85)
+    expect(seek).not.toHaveBeenCalled()
     expect(ctx.suspend).toHaveBeenCalledOnce()
     ctx.resume.mockRejectedValueOnce(new Error('blocked'))
     await resumePreviewAudioOutput()
@@ -382,8 +528,8 @@ describe('preview audio output', () => {
 
   it('sets anonymous CORS before the source on main video, BGM and both transition videos', () => {
     mountStage()
-    const check = (count: number) => {
-      expect(media()).toHaveLength(count)
+    const check = (roles: string[]) => {
+      expect(media().map(element => element.dataset.previewStageRole)).toEqual(roles)
       for (const element of media()) {
         expect(element.crossOrigin).toBe('anonymous')
         expect(element.hasAttribute('src')).toBe(true)
@@ -391,9 +537,9 @@ describe('preview audio output', () => {
         expect(names.indexOf('crossorigin')).toBeLessThan(names.indexOf('src'))
       }
     }
-    check(2)
+    check(['visible', 'standby', 'visible'])
     tick(80)
-    check(3)
+    check(['standby', 'visible', 'visible'])
   })
 
   it('keeps the renderer export API and FFmpeg sources independent of preview audio', () => {

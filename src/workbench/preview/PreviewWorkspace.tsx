@@ -242,7 +242,11 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
 
   React.useEffect(() => registerPreviewLayoutHistoryShortcut(inputHostRef, useWorkbenchStore.getState), [])
   React.useEffect(() => {
-    if (!active) void suspendPreviewAudioOutput()
+    if (active) return
+    // 舞台卸载后已无主时钟，不能让小窗独自继续播放或在切回时自动起播。
+    const state = useWorkbenchStore.getState()
+    if (state.timelinePlaying) state.setTimelinePlaying(false)
+    void suspendPreviewAudioOutput()
   }, [active])
   React.useEffect(() => () => { void suspendPreviewAudioOutput() }, [])
 
@@ -291,10 +295,7 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
                 <SplitHandle vertical onGrab={() => { grabbedRef.current = 'source' }} />
                 <Panel id={STAGE_PANEL.preview} minSize={frame?.previewMin ?? EDITING_PANEL_BOUNDS.preview.min}>
                   <div className="relative h-full min-w-0 overflow-hidden">
-                    <PreviewStagePlayer
-                      timeline={timeline}
-                      aspectRatio={previewAspectRatio}
-                    />
+                    {active && <PreviewStagePlayer timeline={timeline} aspectRatio={previewAspectRatio} />}
                   </div>
                 </Panel>
                 <SplitHandle vertical onGrab={() => { grabbedRef.current = 'inspector' }} />

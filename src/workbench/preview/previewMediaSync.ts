@@ -1,6 +1,7 @@
 import type { TimelineClip } from '../timeline/timelineTypes'
 import {
   buildClipPlaybackSyncKey,
+  isContinuousClipSplit,
   resolveTimelineFrameFromMediaTime,
   resolveVideoClipMediaTimeSeconds,
 } from '../player/timelinePlayback'
@@ -21,7 +22,6 @@ export type PreviewVideoMediaClockBridge = {
   appliedClipKey: string
   appliedSeekEpoch: number
   pendingMetadataSeek: boolean
-  hasVideoTransition: boolean
 }
 
 export function createPreviewVideoMediaClockBridge(): PreviewVideoMediaClockBridge {
@@ -33,7 +33,6 @@ export function createPreviewVideoMediaClockBridge(): PreviewVideoMediaClockBrid
     appliedClipKey: '',
     appliedSeekEpoch: -1,
     pendingMetadataSeek: false,
-    hasVideoTransition: false,
   }
 }
 
@@ -73,6 +72,8 @@ export function syncMediaElementPlayhead(params: {
   fps: number
   playing: boolean
   seekEpoch: number
+  /** 播放中交出画面的出片停在已解码帧。拖动或换源仍需定位到指定帧。 */
+  preserveCurrentFrameOnPause?: boolean
   tracker: MediaPlayheadSyncTracker
   bridge?: PreviewVideoMediaClockBridge
   /** 暂停立即执行，起播只在当前定位生效后执行。 */
@@ -101,10 +102,10 @@ export function syncMediaElementPlayhead(params: {
   const clipChanged = tracker.clipKey !== clipKey
   const seekEpochChanged = tracker.seekEpoch !== seekEpoch
   const previous = tracker.clip
-  const seamlessSplit = tracker.mediaUrl === mediaUrl && previous?.endFrame === clip.startFrame
-    && previous.offsetStartFrame + (previous.endFrame - previous.startFrame) === clip.offsetStartFrame
-  const continuous = playing && tracker.wasPlaying && !elementChanged && !seekEpochChanged
-    && (!clipChanged || seamlessSplit)
+  const seamlessSplit = previous && isContinuousClipSplit(previous, clip, tracker.mediaUrl ?? '', mediaUrl)
+  const wasPlayingHere = tracker.wasPlaying && !elementChanged && !seekEpochChanged
+  const continuous = playing && wasPlayingHere && (!clipChanged || seamlessSplit)
+  const holdCurrentFrame = params.preserveCurrentFrameOnPause && !playing && wasPlayingHere && !clipChanged
   const playbackChanged = elementChanged || clipChanged || playing !== tracker.wasPlaying
 
   tracker.element = media
@@ -122,6 +123,10 @@ export function syncMediaElementPlayhead(params: {
   }
 
   if (continuous) return undefined
+  if (holdCurrentFrame) {
+    params.syncPlayback?.(media)
+    return undefined
+  }
 
   const nextTime = resolveVideoClipMediaTimeSeconds({ clip, playheadFrame, fps })
   if (!Number.isFinite(nextTime)) return undefined
@@ -157,11 +162,10 @@ export function syncMediaElementPlayhead(params: {
 
 /**
  * Pure media-clock state machine for `useTimelinePlaybackClock`:
- * - Non-video / gap / active video transition: `'wall-clock'`
- * - Active single <video> pending seek/handoff, seeking, paused, or `readyState < 2`: `'buffering'`
+ * - Non-video / gap / ended video: `'wall-clock'`
+ * - Bound <video> pending seek/handoff, seeking, paused, or `readyState < 2`: `'buffering'`
  *   (pauses wall-clock advance instead of racing ahead to trigger decoder flushes)
- * - Active single <video> playing (`!paused && !seeking && readyState >= 2`): `'media-time'`
- *   driven directly by `<video>.currentTime`.
+ * - Playing <video>: `'media-time'` from the incoming clip, even while fully transparent.
  */
 export function resolvePreviewMediaClockStatus(params: {
   bridge: PreviewVideoMediaClockBridge
@@ -170,7 +174,7 @@ export function resolvePreviewMediaClockStatus(params: {
   fps: number
 }): PlaybackMediaClockStatus {
   const { bridge, playheadFrame, seekEpoch, fps } = params
-  if (bridge.hasVideoTransition || !bridge.clip || !bridge.clipKey) {
+  if (!bridge.clip || !bridge.clipKey) {
     return { kind: 'wall-clock' }
   }
   if (playheadFrame < bridge.clip.startFrame || playheadFrame >= bridge.clip.endFrame) {

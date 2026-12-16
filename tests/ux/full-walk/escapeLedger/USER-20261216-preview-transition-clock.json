@@ -1,0 +1,20 @@
+{
+  "id": "USER-20261216-preview-transition-clock",
+  "since": "2026-12-16",
+  "source": "用户提供的 transitions-30fps Electron 诊断（task-245、task-249、task-255）",
+  "category": "performance-coverage",
+  "problem": "转场入口出现 66.5 ms 和 51.7 ms 间隔，退出首帧偏快两帧。质量计数还混入入片完全透明时的丢帧。",
+  "context": { "kind": "not-context-related" },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "candidate",
+  "rootCauseContract": "docs/fixes/2026-12-16-preview-keyed-stage.root-cause.json",
+  "evidence": [
+    "docs/fixes/2026-12-16-preview-transition-entry-direction-check.md",
+    "src/workbench/preview/previewPlaybackClockSync.test.tsx",
+    "tests/perf/canvas-scale/previewCutOracle.node-test.mjs"
+  ],
+  "completionCommits": []
+}

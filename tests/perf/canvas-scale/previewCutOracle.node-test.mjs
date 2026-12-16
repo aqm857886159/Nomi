@@ -89,18 +89,58 @@ for (const { fps, normal, p95Pass, p95Fail, maxPass, maxFail } of [
       close(result.cutWindow500msP95Gap, p95Pass)
     }
     const fail = expectFailure(playback(1, p95Fail, { fps }), 'cutGapP95')
-    assert.deepEqual(fail.violations, ['cutGapP95', 'cutWindow500msP95Gap'])
+    assert.deepEqual(fail.violations, ['cutGapP95', 'cutWindow500msP95Gap', 'cutWindowPerCutMaxP95'])
   })
 
   test(`${fps}fps@60Hz applies two extra refresh ticks to cut and window maxima`, () => {
-    // One slow handoff in twenty leaves both p95 values at the normal cadence.
-    const spike = (ms) => playback(20, (i) => i === 19 ? ms : 1000 / fps, { fps })
+    // Space the cuts so the final spike is inside exactly one of twenty windows.
+    const spike = (ms) => playback(20, (i) => i === 19 ? ms : 1000 / fps, { fps, framesPerClip: fps })
     const pass = evaluatePreviewCutOracle(spike(maxPass))
     assert.equal(pass.passed, true)
     close(pass.cutGapMax, maxPass)
     close(pass.cutWindow500msMaxGap, maxPass)
     const fail = expectFailure(spike(maxFail), 'cutGapMax')
     assert.deepEqual(fail.violations, ['cutGapMax', 'cutWindow500msMaxGap'])
+  })
+
+  test(`${fps}fps@60Hz scores the first two incoming frames and the worst interval once per cut`, () => {
+    const cadence = 1000 / fps
+    const p95 = normal + 1000 / 60
+    const max = normal + 2 * 1000 / 60
+    function sample(worst) {
+      const { frames, cuts } = playback(20, cadence, { fps, framesPerClip: fps })
+      for (const [i, gap] of [[18, p95], [19, worst]]) {
+        for (const f of frames.slice((i + 1) * fps + 1)) f.presentationTime += gap - cadence
+        for (const cut of cuts.slice(i + 1)) cut.cutPresentationTime += gap - cadence
+      }
+      return summarizeVideoProbeResult({ frames, fps: 24 }, { cuts, timeline: { fps } })
+    }
+    const pass = sample(max)
+    assert.deepEqual(pass.cutOracleViolations, [])
+    close(pass.incomingFirstToSecondP50, cadence)
+    close(pass.incomingFirstToSecondP95, p95)
+    close(pass.incomingFirstToSecondMax, max)
+    close(pass.cutWindowPerCutMaxP95, p95)
+    close(pass.cutWindowPerCutMaxMax, max)
+    assert.deepEqual(sample(maxFail).cutOracleViolations, ['cutWindow500msMaxGap', 'incomingFirstToSecondMax'])
+  })
+
+  test(`${fps}fps@60Hz a single stall survives dilution by smooth neighbouring frames`, () => {
+    const cadence = 1000 / fps
+    for (const offset of [1, 6]) {
+      const input = playback(1, cadence, { fps, framesPerClip: 32 })
+      for (const f of input.frames.slice(32 + offset)) f.presentationTime += p95Fail - cadence
+      const result = expectFailure(input, 'cutWindowPerCutMaxP95')
+      close(result.cutWindow500msP95Gap, cadence)
+      close(result.cutWindowPerCutMaxP95, p95Fail)
+      close(result.cutWindowPerCutMaxMax, p95Fail)
+      close(result.cutGapMax, cadence)
+      assert.deepEqual(result.violations, offset === 1
+        ? ['incomingFirstToSecondP95', 'cutWindowPerCutMaxP95'] : ['cutWindowPerCutMaxP95'])
+      for (const suffix of ['P50', 'P95', 'Max']) {
+        close(result[`incomingFirstToSecond${suffix}`], offset === 1 ? p95Fail : cadence)
+      }
+    }
   })
 }
 
@@ -111,17 +151,18 @@ test('a custom display rate controls both cut and window budgets', () => {
   assert.equal(result.displayHz, 120)
   close(result.refreshTickMs, 1000 / 120)
   close(result.normalMaxFrameIntervalMs, period)
-  assert.deepEqual(result.cutOracleViolations, ['cutGapP95', 'cutWindow500msP95Gap'])
+  assert.deepEqual(result.cutOracleViolations, ['cutGapP95', 'cutWindow500msP95Gap', 'cutWindowPerCutMaxP95'])
 })
 
 test('overlapping windows count a shared slow interval once among twenty intervals', () => {
   const input = playback(2, period, { framesPerClip: 7 })
   for (const f of input.frames.slice(8)) f.presentationTime += 30
   input.cuts[1].cutPresentationTime += 30
-  const result = evaluatePreviewCutOracle(input)
-  assert.equal(result.passed, true)
+  const result = expectFailure(input, 'incomingFirstToSecondP95')
+  assert.deepEqual(result.violations, ['incomingFirstToSecondP95', 'cutWindowPerCutMaxP95'])
   close(result.cutWindow500msP95Gap, period)
   close(result.cutWindow500msMaxGap, period + 30)
+  close(result.cutWindowPerCutMaxP95, period + 30)
 })
 
 test('a stall spanning a planned window is measured even when the incoming clip never appears', () => {
@@ -131,6 +172,8 @@ test('a stall spanning a planned window is measured even when the incoming clip 
   assert.equal(result.cutGapP95, null)
   assert.equal(result.cutWindow500msP95Gap, 1200)
   assert.equal(result.cutWindow500msMaxGap, 1200)
+  assert.equal(result.cutWindowPerCutMaxP95, 1200)
+  assert.equal(result.incomingFirstToSecondP95, null)
 })
 
 test('requiring zero dropped frames is opt-in', () => {
@@ -221,6 +264,18 @@ test('a genuine one-frame segment need not present a second frame', () => {
   const input = playback()
   input.cuts[0].segmentFrames = 1
   assert.equal(evaluatePreviewCutOracle({ ...input, frames: input.frames.slice(0, 5) }).passed, true)
+  assert.equal(evaluatePreviewCutOracle(input).incomingFirstToSecondMax, null)
+})
+
+test('incoming cadence never skips over another source or crosses the next cut', () => {
+  const input = playback()
+  input.frames[5].clipId = 'other'
+  const result = evaluatePreviewCutOracle(input)
+  assert.equal(result.passed, true)
+  assert.equal(result.incomingFirstToSecondP50, null)
+  input.frames[5].clipId = 1
+  input.cuts.push({ cutPresentationTime: input.frames[5].presentationTime, toClip: 1, segmentFrames: 1 })
+  assert.equal(evaluatePreviewCutOracle(input).incomingFirstToSecondP95, null)
 })
 
 test('playhead cannot regress during a transition, but can reverse during scrub', () => {
@@ -350,8 +405,229 @@ test('stage visibility and #1992 are disjoint, including hidden workspaces and w
   check(b, 'hidden-non-stage')
 })
 
+function transitionStage(t) {
+  const setup = stage(t)
+  const [video] = setup.videos
+  const wrapper = video.parentElement
+  const layer = setup.window.document.createElement('div')
+  layer.className = 'workbench-preview-transition'
+  layer.dataset.transitionType = 'fade'
+  layer.dataset.transitionProgress = '0'
+  wrapper.replaceWith(layer)
+  layer.append(wrapper)
+  wrapper.style.opacity = '0'
+  return { ...setup, video, layer, wrapper }
+}
+
+test('zero transition opacity on the incoming wrapper is observable only inside an active layer', (t) => {
+  const { video, layer, wrapper, options } = transitionStage(t)
+  const role = () => classifyPreviewVideo(video, options)
+  assert.equal(role(), 'visible-stage')
+  for (const node of [video, wrapper, layer, layer.parentElement]) {
+    for (const [attr, value] of [['data-preview-stage-role', 'standby'], ['inert', ''],
+      ['style', 'display:none'], ['style', 'visibility:hidden'], ...([layer, layer.parentElement].includes(node) ? [['style', 'opacity:0']] : [])]) {
+      const original = node.getAttribute(attr)
+      node.setAttribute(attr, value)
+      assert.equal(role(), 'standby-stage')
+      if (original == null) node.removeAttribute(attr)
+      else node.setAttribute(attr, original)
+      assert.equal(role(), 'visible-stage')
+    }
+  }
+  layer.hidden = true
+  assert.equal(role(), 'hidden-non-stage')
+  layer.hidden = false
+  layer.className = 'workbench-timeline-minipreview workbench-preview-transition'
+  assert.equal(role(), 'hidden-non-stage')
+  layer.className = ''
+  assert.equal(role(), 'standby-stage')
+  layer.className = 'workbench-preview-transition'
+  video.getBoundingClientRect = () => ({ width: 0, height: 360 })
+  assert.equal(role(), 'standby-stage')
+})
+
+function startQualityProbe(t, type) {
+  const { video, layer, wrapper, dom, window } = transitionStage(t)
+  if (type) layer.dataset.transitionType = type
+  else {
+    layer.className = ''
+    delete layer.dataset.transitionType
+    wrapper.style.opacity = '1'
+  }
+  let callback
+  let totalVideoFrames = 0
+  let droppedVideoFrames = 0
+  video.requestVideoFrameCallback = fn => { callback = fn; return 1 }
+  video.getVideoPlaybackQuality = () => ({ totalVideoFrames, droppedVideoFrames })
+  runInContext(buildVideoPresentationProbeScript({ fps: 30 }), dom.getInternalVMContext())
+  return {
+    video, wrapper, layer,
+    present(dropped = 0) {
+      const frame = totalVideoFrames++
+      droppedVideoFrames += dropped
+      const presentationTime = frame * 1000 / 30
+      callback(presentationTime, { presentationTime, mediaTime: frame / 30 })
+    },
+    dropWithoutCallback() {
+      totalVideoFrames++
+      droppedVideoFrames++
+    },
+    stop: () => window.__nomiVideoOracleProbe.stop(),
+  }
+}
+
+for (const [type, transparentFrames] of [['dissolve', 1], ['fade', 8]]) {
+  test(`${type} keeps transparent presentations but excludes their playback quality counters`, (t) => {
+    const { wrapper, layer, present, stop } = startQualityProbe(t, type)
+    for (let i = 0; i < 15; i++) {
+      const progress = i / 15
+      layer.dataset.transitionProgress = String(progress)
+      wrapper.style.opacity = String(type === 'fade' ? Math.max(0, 2 * progress - 1) : progress)
+      present(i < transparentFrames ? 1 : 0)
+    }
+    const raw = stop()
+    assert.equal(raw.frames.length, 15)
+    for (const [i, f] of raw.frames.entries()) {
+      assert.equal(f.elementRole, 'visible-stage')
+      assert.equal(f.transitionType, type)
+      close(f.mediaTime, i / 30)
+      close(f.presentationTime, i * 1000 / 30)
+    }
+    assert.equal(raw.videoDroppedFrames, 0)
+    assert.equal(raw.videoTotalFramesDelta, 15 - transparentFrames - 1)
+    assert.deepEqual(summarizeVideoProbeResult(raw, { requireZeroDroppedFrames: true }).cutOracleViolations, [])
+  })
+}
+
+for (const type of ['dissolve', 'fade', null]) {
+  test(`one visible drop fails the strict quality budget during ${type ?? 'steady playback'}`, (t) => {
+    const { wrapper, layer, present, stop } = startQualityProbe(t, type)
+    if (type) {
+      present(1)
+      layer.dataset.transitionProgress = type === 'fade' ? '0.533' : '0.067'
+      wrapper.style.opacity = '0.067'
+      present()
+    }
+    present(1)
+    present()
+    const raw = stop()
+    assert.equal(raw.videoDroppedFrames, 1)
+    assert.equal(raw.videoTotalFramesDelta, 2)
+    assert.deepEqual(summarizeVideoProbeResult(raw, { requireZeroDroppedFrames: true }).cutOracleViolations, ['videoDroppedFrames'])
+  })
+}
+
+test('a transparent interval breaks the quality baseline even on the same registered video', (t) => {
+  const { video, wrapper, present, stop } = startQualityProbe(t, 'fade')
+  wrapper.style.opacity = '1'
+  present()
+  present(1)
+  video.style.opacity = '0'
+  present(1)
+  video.style.opacity = '0.01'
+  present()
+  present()
+  wrapper.style.opacity = '0'
+  present(1)
+  const raw = stop()
+  assert.equal(raw.frames.length, 6)
+  assert.equal(raw.videoDroppedFrames, 1)
+  assert.equal(raw.videoTotalFramesDelta, 2)
+})
+
+for (const opacity of ['0', '0.01']) {
+  test(`quality sampling at registration and stop respects opacity even without a callback (end opacity ${opacity})`, (t) => {
+    const { wrapper, present, dropWithoutCallback, stop } = startQualityProbe(t, 'fade')
+    dropWithoutCallback()
+    wrapper.style.opacity = '0.01'
+    present()
+    present()
+    wrapper.style.opacity = opacity
+    dropWithoutCallback()
+    const raw = stop()
+    assert.equal(raw.videoDroppedFrames, opacity === '0' ? 0 : 1)
+    assert.equal(raw.videoTotalFramesDelta, opacity === '0' ? 1 : 2)
+  })
+}
+
+test('progress and transition wrapper opacity ticks do not force a layout of registered videos', async (t) => {
+  const { dom, videos, video, layer, wrapper } = transitionStage(t)
+  const [, outgoing, next] = videos
+  for (const standby of [outgoing, next]) {
+    standby.dataset.previewStageRole = 'standby'
+    const slot = layer.ownerDocument.createElement('div')
+    slot.append(standby)
+    layer.append(slot)
+  }
+  let reads = 0
+  video.getBoundingClientRect = () => { reads++; return { width: 640, height: 360 } }
+  runInContext(buildVideoPresentationProbeScript(), dom.getInternalVMContext())
+  assert.equal(reads, 1)
+  layer.dataset.transitionProgress = '0.1'
+  await Promise.resolve()
+  assert.equal(reads, 1)
+  for (const progress of [0.3, 0.6, 0.9]) {
+    layer.dataset.transitionProgress = String(progress)
+    wrapper.style.opacity = String(progress)
+    outgoing.parentElement.style.opacity = String(1 - progress)
+    await Promise.resolve()
+    assert.equal(reads, 1)
+  }
+  layer.dataset.transitionProgress = '1'
+  wrapper.style.visibility = 'hidden'
+  await Promise.resolve()
+  wrapper.style.removeProperty('visibility')
+  await Promise.resolve()
+  assert.equal(reads, 2)
+})
+
+test('probe rescans videos on transition type and progress mutations, preserving standby and #1992', async (t) => {
+  const { dom, window, video, layer, wrapper } = transitionStage(t)
+  delete layer.dataset.transitionType
+  let notifyResize
+  window.ResizeObserver = class {
+    constructor(callback) { notifyResize = callback }
+    observe() {}
+    disconnect() {}
+  }
+  let callback
+  video.requestVideoFrameCallback = (fn) => { callback = fn; return 1 }
+  video.cancelVideoFrameCallback = () => { callback = null }
+  runInContext(buildVideoPresentationProbeScript(), dom.getInternalVMContext())
+  assert.equal(callback, undefined)
+  layer.dataset.transitionType = 'dissolve'
+  await Promise.resolve()
+  callback(0, { presentationTime: 0, mediaTime: 0 })
+  // Resize removes the registration. Progress alone can expose the incoming video again.
+  let width = 0
+  video.getBoundingClientRect = () => ({ width, height: 360 })
+  notifyResize()
+  assert.equal(callback, null)
+  width = 640
+  layer.dataset.transitionProgress = '0.2'
+  await Promise.resolve()
+  assert.equal(typeof callback, 'function')
+  for (const [node, attr, value] of [[wrapper, 'data-preview-stage-role', 'standby'],
+    [layer, 'style', 'opacity:0'], [layer, 'style', 'display:none'], [layer, 'inert', '']]) {
+    node.setAttribute(attr, value)
+    await Promise.resolve()
+    assert.equal(callback, null)
+    node.removeAttribute(attr)
+    await Promise.resolve()
+    assert.equal(typeof callback, 'function')
+  }
+  delete layer.dataset.transitionType
+  await Promise.resolve()
+  assert.equal(callback, null)
+  const raw = window.__nomiVideoOracleProbe.stop()
+  assert.equal(raw.frames.length, 1)
+  assert.equal(raw.frames[0].transitionType, 'dissolve')
+  assert.equal(raw.hiddenElementFrameLeakCount, 0)
+})
+
 function startFrameProbe(t, options) {
   const { dom, window, videos } = stage(t)
+  const fps = options?.fps ?? DEFAULT_FPS
   let onFrame
   videos[0].requestVideoFrameCallback = (callback) => {
     onFrame = callback
@@ -363,9 +639,10 @@ function startFrameProbe(t, options) {
     document,
     head: document.querySelector('.workbench-timeline__playhead'),
     present(frame) {
-      const presentationTime = frame * period
-      document.querySelector('audio').currentTime = frame / 24
-      onFrame(presentationTime, { presentationTime, mediaTime: frame / 24 })
+      const presentationTime = frame * 1000 / fps
+      const audio = document.querySelector('audio')
+      if (audio) audio.currentTime = frame / fps
+      onFrame(presentationTime, { presentationTime, mediaTime: frame / fps })
     },
     stop: () => window.__nomiVideoOracleProbe.stop(),
   }
@@ -417,7 +694,7 @@ test('generated probe follows live clip positions as the timeline auto-fits', (t
   const { document, head, present, stop } = startFrameProbe(t, { scale: 1, refClip })
   const clip = document.createElement('div')
   clip.dataset.clipId = refClip.id
-  document.body.append(clip)
+  document.querySelector('.workbench-preview').append(clip)
   clip.style.left = '60px'
   head.style.transform = 'translateX(30px)'
   present(12)
@@ -430,6 +707,30 @@ test('generated probe follows live clip positions as the timeline auto-fits', (t
   const raw = stop()
   assert.deepEqual(Array.from(raw.frames, (f) => f.playheadFrame), [12, 24, 36])
   assert.deepEqual(Array.from(raw.bgmSamples, (s) => s.timelineTimeSeconds), [0.5, 1, 1.5])
+})
+
+test('30fps probe uses preview scale and stops sampling narration when its clip ends', (t) => {
+  const refClip = { id: 'video-1', startFrame: 30 }
+  const { document, head, present, stop } = startFrameProbe(t, { fps: 30, refClip })
+  const clip = document.createElement('div')
+  clip.dataset.clipId = refClip.id
+  clip.style.left = '30px'
+  clip.hidden = true
+  document.body.prepend(clip)
+  const visible = clip.cloneNode()
+  visible.hidden = false
+  visible.style.left = '75px'
+  head.parentElement.append(visible)
+  for (let i = 0; i <= 120; i++) {
+    if (i === 90) document.querySelector('audio').remove()
+    head.style.transform = `translateX(${2.5 * i}px)`
+    present(i)
+  }
+  const raw = stop()
+  assert.equal(raw.frames.at(-1).playheadFrame, 120)
+  assert.equal(raw.bgmSamples.length, 90)
+  close(raw.bgmSamples.at(-1).timelineTimeSeconds, 89 / 30)
+  assert.deepEqual(summarizeVideoProbeResult(raw).cutOracleViolations, [])
 })
 
 test('generated probe keeps video frames and skips audio samples while the playhead is absent', (t) => {
@@ -557,17 +858,83 @@ test('fixture playback requires the incoming source even if the outgoing host ne
   assert.ok(summarizeVideoProbeResult({ frames: early }, options).cutOracleViolations.includes('missingPostCutFrames'))
 })
 
+function transitionPlayback(transition, length = 45) {
+  const fps = 30
+  const clips = ['a', 'b'].map((id, i) => ({
+    id, url: id, type: 'video', startFrame: i * length, endFrame: (i + 1) * length, offsetStartFrame: i * 3,
+  }))
+  const timeline = {
+    fps, tracks: [{ type: 'video', clips }],
+    transitions: [{ fromClipId: 'a', toClipId: 'b', ...transition }],
+  }
+  const frames = Array.from({ length: length * 2 }, (_, i) => ({
+    presentationTime: i * 1000 / fps, mediaTime: (i < length ? i : i - length + 3) / fps,
+    src: i < length ? 'a' : 'b', elementId: i < length ? 1 : 2, elementRole: 'visible-stage', playheadFrame: i,
+  }))
+  return { timeline, frames, durationMs: frames.length * 1000 / fps }
+}
+
+for (const [transition, length, duration] of [
+  [{ type: 'dissolve', durationFrames: 9 }, 45, 9],
+  [{ type: 'fade' }, 45, 15],
+  [{ type: 'dissolve' }, 13, 6],
+  [{ type: 'fade', durationFrames: 1 }, 10, 1],
+  [{ type: 'fade', durationFrames: 9 }, 10, 9],
+]) {
+  test(`${transition.type} (${duration}/${length} frames) must keep its incoming element on exit`, () => {
+    const input = transitionPlayback(transition, length)
+    const exit = length + duration
+    const pass = summarizeVideoProbeResult(input)
+    assert.deepEqual(pass.cutOracleViolations, [])
+    assert.equal(pass.transitionExitElementSwaps, 0)
+    assert.equal(pass.firstFrameInPointErrorMs, 0)
+    for (const f of input.frames.slice(exit)) f.elementId = 3
+    const fail = summarizeVideoProbeResult(input)
+    assert.deepEqual(fail.cutOracleViolations, ['transitionExitElementSwaps'])
+    assert.equal(fail.transitionExitElementSwaps, 1)
+    input.frames.length = exit
+    expectFailure(input, 'missingPostCutFrames')
+    input.durationMs = exit * 1000 / input.timeline.fps
+    assert.deepEqual(evaluatePreviewCutOracle(input).violations, [])
+  })
+}
+
+test('transition entry and exit require independent presentations even with an unchanged URL', () => {
+  const input = transitionPlayback({ type: 'fade' })
+  input.frames.splice(45, 15)
+  expectFailure(input, 'missingPostCutFrames')
+})
+
+test('unsupported, non-adjacent, invalid or duplicate edges cannot invent an exit seam', () => {
+  for (const transition of [
+    { type: 'cut' }, { type: 'match_cut' }, { type: 'fade', fromClipId: 'unknown' },
+    ...[0, 1.5, 45].map(durationFrames => ({ type: 'dissolve', durationFrames })),
+  ]) {
+    const input = transitionPlayback(transition)
+    for (const f of input.frames.slice(60)) f.elementId = 3
+    assert.deepEqual(evaluatePreviewCutOracle(input).violations, [])
+  }
+  const input = transitionPlayback({ type: 'fade', durationFrames: 10 })
+  input.timeline.transitions.push({ fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 15 })
+  for (const f of input.frames.slice(60)) f.elementId = 3
+  assert.deepEqual(evaluatePreviewCutOracle(input).violations, [])
+  input.timeline.tracks[0].clips[0].endFrame--
+  for (const f of input.frames.slice(55)) f.elementId = 4
+  assert.deepEqual(evaluatePreviewCutOracle(input).violations, [])
+})
+
 test('cut p95 and the surrounding window are independent of the whole-stream maximum', () => {
-  // 63 ms is within budget at 24 fps. At 30 fps it fails only cut p95 among 21 intervals.
+  // 63 ms is within budget at 24 fps. At 30 fps only the pooled window p95 hides it.
   assert.equal(evaluatePreviewCutOracle(playback(1, 63)).passed, true)
   const input = playback(1, 63, { fps: 30, framesPerClip: 11 })
-  assert.deepEqual(expectFailure(input, 'cutGapP95').violations, ['cutGapP95'])
+  assert.deepEqual(expectFailure(input, 'cutGapP95').violations, ['cutGapP95', 'cutWindowPerCutMaxP95'])
   const slowSecondFrame = playback()
   for (const f of slowSecondFrame.frames.slice(5)) f.presentationTime += 30
-  assert.deepEqual(expectFailure(slowSecondFrame, 'cutWindow500msP95Gap').violations, ['cutWindow500msP95Gap'])
+  assert.deepEqual(expectFailure(slowSecondFrame, 'cutWindow500msP95Gap').violations,
+    ['cutWindow500msP95Gap', 'incomingFirstToSecondP95', 'cutWindowPerCutMaxP95'])
   const nearby = playback(1, period, { framesPerClip: 11 })
   nearby.frames.at(-1).presentationTime += 50
-  assert.deepEqual(expectFailure(nearby, 'cutWindow500msMaxGap').violations, ['cutWindow500msMaxGap'])
+  assert.deepEqual(expectFailure(nearby, 'cutWindow500msMaxGap').violations, ['cutWindow500msMaxGap', 'cutWindowPerCutMaxP95'])
   const distant = playback()
   distant.frames.push(frame(1500, 2, 1, 'B'), frame(1700, 2.2, 1, 'B'))
   // Fill the rest of the cut window normally, then stall well beyond it.
@@ -579,8 +946,8 @@ test('cut p95 and the surrounding window are independent of the whole-stream max
 })
 
 test('cut percentiles count handoffs once each, with inclusive budgets at the project fps', () => {
-  const input = playback(20, (i) => i === 19 ? 80 : i === 18 ? 60 : 40, { fps: 25 })
-  input.frames[4].mediaTime += 1 / input.fps
+  const input = playback(20, (i) => i === 19 ? 80 : i === 18 ? 60 : 40, { fps: 25, framesPerClip: 25 })
+  input.frames[25].mediaTime += 1 / input.fps
   const result = evaluatePreviewCutOracle(input)
   assert.deepEqual(result.violations, [])
   close(result.cutGapP50, 40)

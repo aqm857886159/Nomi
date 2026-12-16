@@ -99,7 +99,8 @@ export function useTimelinePlaybackClock({
       if (mediaClock.kind === 'media-time') {
         lastNow = now
         fractionalFrames = 0
-        const clampedFrame = Math.max(0, Math.min(durationFrame, Math.floor(mediaClock.frame)))
+        // 媒体读数短暂落后时不倒退。显式回拖已先更新 currentFrame，仍能从新位置推进。
+        const clampedFrame = Math.min(durationFrame, Math.max(currentFrame, Math.floor(mediaClock.frame)))
         if (clampedFrame !== currentFrame) {
           playheadRef.current = clampedFrame
           onPlayheadChangeRef.current(clampedFrame)
