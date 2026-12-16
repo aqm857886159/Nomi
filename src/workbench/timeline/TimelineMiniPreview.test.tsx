@@ -214,7 +214,9 @@ describe('生成页时间轴迷你预览', () => {
     expect(media.seeking).not.toHaveBeenCalled()
   }
 
-  it.each(['切走', '收起', '清空'] as const)('%s后卸载跟帧内容并释放播放订阅', (action) => {
+  const MINI_PREVIEW_UNMOUNT_MATRIX = ['切走', '收起', '清空'] as const
+
+  it.each(MINI_PREVIEW_UNMOUNT_MATRIX)('%s后卸载跟帧内容并释放播放订阅', (action) => {
     render(<TimelineMiniPreview active />)
     setPlaying(true)
     tick(1)

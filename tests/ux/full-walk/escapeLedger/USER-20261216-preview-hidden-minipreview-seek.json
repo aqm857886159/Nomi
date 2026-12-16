@@ -8,6 +8,9 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
+  "context": {
+    "kind": "not-context-related"
+  },
   "status": "fixed",
   "fixedInPr": 1992,
   "manualReview": "reviewed",
