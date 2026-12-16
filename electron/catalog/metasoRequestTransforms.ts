@@ -127,6 +127,11 @@ const happyWanParameters = z.object({
   output_format: z.literal("mp4").optional(),
 }).strict();
 
+function definedEntries(record: Record<string, unknown> | undefined) {
+  if (!record) return {};
+  return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined));
+}
+
 function vendorVideo(body: JsonRecord, spec: MetasoVideo) {
   const content = buildContent(body, false, spec);
   const adaptive = spec.modelKey === "happywan" || content.some(item => item.type !== "text");
@@ -144,7 +149,7 @@ function vendorVideo(body: JsonRecord, spec: MetasoVideo) {
   const nested = happyWanParameters.optional().parse(body.model_parameters);
   const model_parameters = happyWanParameters.parse({
     generate_audio: H3_SWITCHES.generate_audio, output_format: "mp4",
-    ...happyWanParameters.strip().parse(body), ...nested,
+    ...definedEntries(happyWanParameters.strip().parse(body)), ...definedEntries(nested),
   });
   return {
     ...common, model_parameters,

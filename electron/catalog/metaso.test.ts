@@ -403,6 +403,10 @@ it("supports a standalone HappyWan last frame and normalizes its nested paramete
   }
   for (const model_parameters of [null, { output_format: "mov" }, { generate_audio: 1 }, { seed: -1 }, { seed: 1.1 },
     { seed: 2147483648 }, { seed: "0" }, { callback_url: "x" }, { unknown: true }]) rejects(newVideo, { ...body, model_parameters });
+  expect(transform(newVideo, {
+    ...body, generate_audio: undefined, output_format: undefined,
+    model_parameters: { generate_audio: undefined, seed: 42 },
+  })).toMatchObject({ model_parameters: { generate_audio: true, output_format: "mp4", seed: 42 } });
   rejects(newVideo, { ...body, content: [promptPart, promptPart] });
   rejects(newVideo, { ...body, reference_audio_urls: refs(1), reference_audio_durations: [1] });
 });

@@ -33,7 +33,7 @@ export function resolveSendCostLowBalance(
   const shortfallValue = formatCreditValue(rawShortfall, locale)
   const balanceValue = formatCreditValue(Math.max(0, balance.remainCredits), locale)
   const needValue = formatCreditValue(quote.credits, locale)
-  const vendor = resolveSendCostVendorLabel(t, vendorName ?? quote.vendorName)
+  const vendor = resolveSendCostVendorLabel(t, vendorName ?? quote.vendorName, locale)
   return {
     shortfallCredits: rawShortfall,
     shortfallText: t('generationCommon.composer.sendCostLowBalance.shortfall', { value: shortfallValue }),

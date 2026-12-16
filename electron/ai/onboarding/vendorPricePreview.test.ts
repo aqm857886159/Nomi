@@ -465,7 +465,16 @@ describe("Metaso video credits from the final request", () => {
     }
     for (const refs of [{ reference_video_urls: ["https://example.invalid/v.mp4"] },
       { ...(modelKey.startsWith("seedance-2.0") ? images : {}), reference_audio_urls: ["https://example.invalid/a.mp3"] }]) {
-      expect(quote(modelKey, resolution, duration, refs)).toMatchObject({ kind: "unknown", reason: "input-media" });
+      expect(quote(modelKey, resolution, duration, refs)).toMatchObject({ kind: "unknown", reason: "input-media", asOf: "2026-12-16" });
+    }
+  });
+
+  it("keeps model quoteSource.asOf on unknown branches such as missing required frame", () => {
+    for (const modelKey of ["happywan", "seedance-2.5"] as const) {
+      expect(quoteFinalRequest({
+        vendorKey: "metaso",
+        request: { kind: "image_to_video", prompt: "", extras: { modelKey, modeId: "first", resolution: "720p", duration: 5 } },
+      }, catalog)).toMatchObject({ kind: "unknown", reason: "auto-param", asOf: "2026-12-16" });
     }
   });
 });
