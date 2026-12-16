@@ -24,11 +24,11 @@
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
 import { NODE_COMPOSER_WIDTH } from './_composerWidth.mjs'
-import { findNodeHitPoint } from './_canvasHit.mjs'
+import { expectArrivalsReachable, findNodeHitPoint } from './_canvasHit.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, screenshotSettled } from './_assert.mjs'
-import { canvasAddBar, canvasAddMoreMenu, ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { addCanvasNode, canvasAddBar, ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
 
 const repoRoot = process.cwd()
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/node-composer-placement')
@@ -305,17 +305,13 @@ try {
   await getWin().locator('.react-flow').first().waitFor()
   check('生成画布就绪（React Flow 已挂载）', true)
 
-  /** 用左侧栏真按钮建节点——常驻的直接点，收进「更多」的先展开。 */
+  // 保留已创建的身份。平移后旧卡可能退出视口，新卡也可能要点边缘提示才进来。
+  const createdIds = []
   async function addNode(kind, label) {
-    const before = await getWin().locator('[data-node-id]').count()
-    const resident = toolbar.locator(`[data-node-kind="${kind}"]`).first()
-    if (await resident.isVisible().catch(() => false)) {
-      await resident.click({ timeout: 4000 })
-    } else {
-      await toolbar.locator('[data-canvas-add-more="true"]').first().click({ timeout: 4000 })
-      await canvasAddMoreMenu(getWin()).locator(`[data-node-kind="${kind}"]`).first().click({ timeout: 4000 })
-    }
-    await expect.poll(() => getWin().locator('[data-node-id]').count(), { message: `添加${label}节点后画布节点数必须增加` }).toBeGreaterThan(before)
+    await addCanvasNode(getWin(), kind)
+    const { ids } = await expectArrivalsReachable(getWin(), { knownIds: createdIds, label: `添加${label}节点` })
+    createdIds.push(...ids)
+    await expect(getWin().locator(`[data-node-id="${ids[0]}"][data-kind="${kind}"]`)).toBeVisible()
   }
 
   await addNode('video', '视频')
