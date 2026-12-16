@@ -23,7 +23,7 @@ import {
 } from './controls/parameterControlModel'
 import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
-import { nomiSelectTriggerText } from '../../../design/NomiSelect'
+import { NOMI_SELECT_CHEVRON_SIZE, nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
 import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerYieldPick, modeHasIcon, sameComposerYieldStep, type ComposerYieldStep } from './composerBarYield'
 import { modelDisplayLabel, useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
@@ -365,7 +365,16 @@ export default function InlineParameterBar({
       span.style.fontWeight = index === texts.length - 1 ? 'inherit' : getComputedStyle(summary ?? identity).fontWeight
       return span
     })
-    root.replaceChildren(...spans)
+    // 模型名自然宽也进尺子（和别的文字同一把尺）：不再读 scrollWidth / clientWidth 两个取整数，
+    // 否则「在省略」与「不在省略」两态量出的全宽差 0.5px，刚好卡在边界时让位步在两态间来回翻（死循环）。
+    const modelTextEl = model?.querySelector<HTMLElement>('span.truncate') ?? null
+    const modelRuler = document.createElement('span')
+    modelRuler.textContent = modelTextEl?.textContent ?? ''
+    modelRuler.style.display = 'block'
+    modelRuler.style.width = 'max-content'
+    modelRuler.style.whiteSpace = 'pre'
+    if (modelTextEl) modelRuler.style.fontWeight = getComputedStyle(modelTextEl).fontWeight
+    root.replaceChildren(...spans, modelRuler)
     const fit = (): void => {
       const style = getComputedStyle(row)
       const available = parseFloat(style.width)
@@ -379,12 +388,13 @@ export default function InlineParameterBar({
         return width(el) + (parseFloat(style.marginLeft) || 0) + (parseFloat(style.marginRight) || 0)
       }
       const gap = (el: Element): number => parseFloat(getComputedStyle(el).columnGap) || 0
-      const modelText = model?.querySelector<HTMLElement>('span.truncate')
+      const modelText = modelTextEl
       // 只还原末级挤掉的文字；保留模型控件本来的 maxWidth。
       const hiddenModel = modelText && yieldStep.modelEllipsis && !neverTruncateModel
-        ? Math.min(modelText.scrollWidth, parseFloat(getComputedStyle(modelText).maxWidth) || Infinity) - modelText.clientWidth
+        ? Math.max(0, Math.min(width(modelRuler), parseFloat(getComputedStyle(modelText).maxWidth) || Infinity) - width(modelText))
         : 0
-      const modeDelta = mode ? width(spans[texts.length - 2]) + gap(mode) : 0
+      // 方式格收成图标省下的宽：字 + 字前的缝 + 下拉小箭头 + 箭头前的缝（只剩图标时箭头也收，见 NomiSelect）。
+      const modeDelta = mode ? width(spans[texts.length - 2]) + gap(mode) * 2 + NOMI_SELECT_CHEVRON_SIZE : 0
       const fullIdentity = width(identity) + hiddenModel + (yieldStep.modeIconOnly ? modeDelta : 0)
       const displayedSummaryIndex = autoWrapOnCramp ? 0 : yieldStep.summaryIndex
       const summaryFrame = summary ? width(summary) - width(spans[displayedSummaryIndex]) : 0
@@ -403,7 +413,7 @@ export default function InlineParameterBar({
     }
     fit()
     const observer = new ResizeObserver(() => flushSync(fit))
-    for (const el of [row, identity, model, mode, summary, send, ...fixed, ...spans]) if (el) observer.observe(el)
+    for (const el of [row, identity, model, mode, summary, send, ...fixed, ...spans, modelRuler]) if (el) observer.observe(el)
     return () => observer.disconnect()
   })
   const fitCramped = yieldStep.modelEllipsis

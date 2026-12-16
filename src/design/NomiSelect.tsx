@@ -154,6 +154,9 @@ function toneClass(tone: NomiSelectTone | undefined, kind: 'badge' | 'trailing')
   return 'text-nomi-ink-40'
 }
 
+/** 触发钮右端下拉小箭头的边长；底栏让位量「方式格收成图标」省多宽时按它算（InlineParameterBar）。 */
+export const NOMI_SELECT_CHEVRON_SIZE = 12
+
 // eslint-disable-next-line react-refresh/only-export-components -- 量宽必须复用绘制组件的定义，校准测试防止两者漂移。
 export function nomiSelectTriggerText(selected: NomiSelectOption | undefined, value: string, fallback: string): string {
   return selected?.label ?? (value || fallback)
@@ -329,7 +332,8 @@ export function NomiSelect({
     [visibleOptions, value, hasRichRows, searchable, onChipChange, t],
   )
 
-  // 只画图标：选中项真有图标才收（没有就照旧画字，不出空触发器）。
+  // 只画图标：选中项真有图标才收（没有就照旧画字，不出空触发器）。只剩图标时连下拉小箭头一起收（和提示词工具那排纯图标钮同一个样子，
+  // 全名在悬停 / 读屏里），这是底栏让位时模型名要的最后一点地方（composerBarYield ②）。
   const iconOnly = triggerIconOnly && Boolean(selected?.icon || selected?.glyph)
   const triggerButton = (
     <button
@@ -367,7 +371,7 @@ export function NomiSelect({
           {triggerBadge.text}
         </span>
       ) : null}
-      <IconChevronDown size={12} stroke={1.6} className="shrink-0 text-nomi-ink-40 pointer-events-none" aria-hidden />
+      {iconOnly ? null : <IconChevronDown size={NOMI_SELECT_CHEVRON_SIZE} stroke={1.6} className="shrink-0 text-nomi-ink-40 pointer-events-none" aria-hidden />}
     </button>
   )
 
