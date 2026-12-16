@@ -24,6 +24,7 @@ import {
 import { useTimelinePlaybackClock } from '../timeline/useTimelinePlaybackClock'
 import { createPreviewVideoMediaClockBridge, resolvePreviewMediaClockStatus } from './previewMediaSync'
 import { buildPreviewStageRenderKey } from './previewStageSnapshot'
+import { resumePreviewAudioOutput, suspendPreviewAudioOutput } from './previewAudioOutput'
 
 // 剪辑面板系统（合同 §2.1 布局 C′）。
 //
@@ -41,7 +42,7 @@ import { buildPreviewStageRenderKey } from './previewStageSnapshot'
 // 顶栏「布局」菜单与「导出 MP4」不在这里：合同 §2.2 要求它们固定在**应用顶栏右上**，
 // 见 40px 合一顶栏（ShellTopBar）预览页右簇的「布局」与「导出 MP4」。
 
-type PreviewWorkspaceProps = { aiCollapsed?: boolean; agentDockRef?: React.Ref<HTMLDivElement> }
+type PreviewWorkspaceProps = { active?: boolean; aiCollapsed?: boolean; agentDockRef?: React.Ref<HTMLDivElement> }
 
 const STAGE_PANEL = { source: 'editing-surface-source', preview: 'editing-surface-preview', inspector: 'editing-surface-inspector' } as const
 const COLUMN_PANEL = { stage: 'editing-surface-stage', timeline: 'editing-surface-timeline' } as const
@@ -167,7 +168,7 @@ export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: Return
   )
 }
 
-export default function PreviewWorkspace({ aiCollapsed = false, agentDockRef }: PreviewWorkspaceProps): JSX.Element {
+export default function PreviewWorkspace({ active = true, aiCollapsed = false, agentDockRef }: PreviewWorkspaceProps): JSX.Element {
   const { t } = useTranslation()
   const timeline = useWorkbenchStore((state) => state.timeline)
   const previewAspectRatio = useWorkbenchStore(selectCompositionAspectRatio)
@@ -240,10 +241,20 @@ export default function PreviewWorkspace({ aiCollapsed = false, agentDockRef }: 
   }, [markCustom, syncSize, timelinePanelRef])
 
   React.useEffect(() => registerPreviewLayoutHistoryShortcut(inputHostRef, useWorkbenchStore.getState), [])
+  React.useEffect(() => {
+    if (!active) void suspendPreviewAudioOutput()
+  }, [active])
+  React.useEffect(() => () => { void suspendPreviewAudioOutput() }, [])
+
+  const resumeOnGesture = () => {
+    if (active) void resumePreviewAudioOutput({ createIfMissing: false })
+  }
 
   return (
     <section
       ref={inputHostRef}
+      onPointerDownCapture={resumeOnGesture}
+      onKeyDownCapture={resumeOnGesture}
       className="workbench-preview relative h-full w-full min-w-0 min-h-0 overflow-hidden bg-nomi-chrome"
       aria-label={t('workspace.preview')}
     >

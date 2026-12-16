@@ -97,9 +97,8 @@ function TransitionFrame({
         <video
           ref={videoRef}
           className={cn('absolute inset-0 h-full w-full select-none', mediaFitClass(framing))}
+          crossOrigin="anonymous"
           src={heal.playbackUrl}
-          crossOrigin="use-credentials"
-          muted={muted}
           playsInline
           preload="auto"
           style={mediaStyle}

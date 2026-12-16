@@ -13,15 +13,15 @@
 //
 // 跨「所有模式」union 校验(非当前模式):拒的是「这个模型根本不吃这类参考」的硬错(用户两例),
 // 不拒「模型支持但当前选错模式」的软错(那个由 availableModels 喂能力给 agent + 用户在计划卡
-// 改模式兜)——避免误伤可恢复的模式选择问题。目标未声明档案(未知/未设模型)一律放行(P4 通用回退)。
+// 改模式兜)——避免误伤可恢复的模式选择问题。目标未声明档案时按节点种类判断。
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
-import { getGenerationNodeDefinition, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
+import { getGenerationNodeDefinition } from '../model/generationNodeKinds'
+import { nodeReferenceArm } from '../runner/nodeReferenceLayout'
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from '../../../../electron/shared/modelArchetypes'
-import { anyArchetypeOfKindAccepts } from '../runner/nodeReferenceLayout'
 import { effectiveArchetypeMode, effectiveArchetypeModeWithUpload } from '../nodes/controls/archetypeMeta'
 import { SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 // 「这条边合不合法」的规则只有 electron/shared/canvas/edgeAdmission 一份（主进程 headless 写图也要过它）；这里只 re-export 给渲染层调用方。
-import { EDGE_MODE_SLOTS, archetypeForNode, edgeModeForReferenceRole, isTextPromptEdge, referenceAssetKindForNode, referenceDemandForRole, validateReferenceEdge, type ReferenceDemand } from '../../../../electron/shared/canvas/edgeAdmission'
+import { EDGE_MODE_SLOTS, archetypeForNode, edgeModeForReferenceRole, genericAcceptedReferenceAssets, isTextPromptEdge, referenceAssetKindForNode, referenceDemandForRole, validateReferenceEdge, type ReferenceDemand } from '../../../../electron/shared/canvas/edgeAdmission'
 export { SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 export { archetypeForNode, isTextPromptEdge, referenceAssetKindForNode, validateReferenceEdge }
 import type { EdgeCapabilityResult, EdgeSkipReason } from '../../../../electron/shared/canvas/edgeAdmission'
@@ -84,11 +84,7 @@ export function connectionCreateVerdictsForSource<K extends GenerationNodeKind>(
   return kinds.map((kind): ConnectionCreateVerdict<K> => {
     if (isTextPromptEdge(source, { ...source, kind })) return { kind, ok: true }
     if (!asset) return { kind, ok: false, reason: 'source_not_referenceable', asset }
-    // 目标自己读上游边的种类（文本 / 剪辑 / 导演台）→ 看种类定义的素材列表；其余看模型档案。
-    const targetInput = getGenerationNodeDefinition(kind).connects.input
-    const accepted = Array.isArray(targetInput)
-      ? targetInput.includes(asset)
-      : anyArchetypeOfKindAccepts(kind, asset)
+    const accepted = genericAcceptedReferenceAssets(kind).includes(asset)
     return accepted ? { kind, ok: true } : { kind, ok: false, reason: 'no_model_accepts', asset }
   })
 }
@@ -111,19 +107,19 @@ export function connectionCreateVerdictsForTarget<K extends GenerationNodeKind>(
   kinds: readonly K[],
 ): ConnectionCreateVerdict<K>[] {
   const input = getGenerationNodeDefinition(target.kind).connects.input
+  const hasModelSlots = input === 'models' && nodeReferenceArm(target.meta).kind !== 'generic'
   return kinds.map((kind): ConnectionCreateVerdict<K> => {
     const source = emptyNodeOfKind(kind, target)
     const asset = referenceAssetKindForNode(source)
     if (input === false) return { kind, ok: false, reason: 'not_accepted', asset }
     if (isTextPromptEdge(source, target)) return { kind, ok: true }
     if (!asset) return { kind, ok: false, reason: 'not_accepted', asset }
-    if (input !== 'models') return input.includes(asset) ? { kind, ok: true } : { kind, ok: false, reason: 'not_accepted', asset }
-    if (archetypeForNode(target)) {
+    if (hasModelSlots) {
       return validateReferenceEdge(source, target, 'reference').ok ? { kind, ok: true } : { kind, ok: false, reason: 'model_rejects', asset }
     }
-    return anyArchetypeOfKindAccepts(getGenerationNodeExecutionKind(target.kind), asset)
+    return genericAcceptedReferenceAssets(target.kind).includes(asset)
       ? { kind, ok: true }
-      : { kind, ok: false, reason: 'no_model_accepts', asset }
+      : { kind, ok: false, reason: input === 'models' ? 'no_model_accepts' : 'not_accepted', asset }
   })
 }
 

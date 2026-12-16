@@ -1,0 +1,683 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-16-pending-refs-admission-capacity-kernel",
+  "problem_type": "画布参考准入、落格与发送分别推断节点能收什么。",
+  "symptom": "图片可连文本卡却找不到空位。三图一视频工作流不出现数组格，未凑齐必填素材时也加不进第一张。",
+  "direct_cause": "通用布局只按执行种类查档案，新建菜单用节点名查档案。参考行一看供应商就排除了全部工作流，连线却可能误认旧内置档案。未达下限时 modeForInputs 丢失已占件数，添加入口还要求可发送。",
+  "class_root": "节点已声明的输入、能力合同与槽位占用没有在入口形成共用判据，能否继续放入与能否提交混为一件事。",
+  "affected_population": [
+    "未选择模型、直接消费素材和共用执行种类的画布节点，以及从菜单、Agent 或整图写入创建连线的人。",
+    "使用本地工作流、旧模型字段和多件必填数组槽的创作者。"
+  ],
+  "scope_paths": [
+    "electron/shared/canvas/edgeAdmission.ts",
+    "electron/shared/contracts/parameterReferenceContract.ts",
+    "electron/shared/modelArchetypes/modeForInputs.ts",
+    "src/workbench/generationCanvas/runner/nodeReferenceLayout.ts",
+    "src/workbench/generationCanvas/agent/referenceEdgeCapability.ts",
+    "src/workbench/generationCanvas/model/nodeAssetDrop.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+    "src/workbench/generationCanvas/model/parameterReferenceSlots.ts",
+    "src/workbench/generationCanvas/model/comfyuiVendor.ts",
+    "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+    "src/workbench/generationCanvas/nodes/controls/referenceList.ts",
+    "src/workbench/generationCanvas/nodes/controls/referenceRowSlots.ts",
+    "src/workbench/generationCanvas/runner/referenceSlots.ts",
+    "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "electron/shared/videoCapabilities/crossFieldConstraints.ts"
+  ],
+  "entry_points": [
+    "创作者从任一端建边，拖入素材或点选来源，删掉并重选同一文件，按画面顺序组装请求。",
+    "Agent、粘贴与外部写图用同一准入规则。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "节点词表、内置档案、工作流能力合同和参考请求均由仓内定义，不涉及供应商协议变更。",
+  "invariants": [
+    "通用目标逐种素材的 reference 准入、两端菜单、布局和空图容量相同。文本卡收图，拒绝视频与音频。",
+    "有效自定义合同驱动数组，单参数工作流只按声明的键发送。未达下限仍保留已占数量，满额后不可新增，发出的顺序等于在用顺序。",
+    "同一 URL 在连线和上传中各有一份时，参考行、模式和剩余容量均只计一次。",
+    "已声明的音频输入可直连、粘贴并按参数键保存，错误媒体被拒。首帧视频交给抽帧路径，不能混入图像数组。未达到槽位下限时可以继续添加，不能提交。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/canvas/edgeAdmission.ts",
+    "tests": [
+      "electron/shared/canvas/edgeAdmission.test.ts",
+      "src/workbench/generationCanvas/runner/referenceSlots.test.ts",
+      "src/workbench/generationCanvas/runner/nodeReferenceLayout.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "同一张文本卡在 NODE_KIND_CONNECTS 收图，在 genericReferenceLayout 却没有格。工作流参考行与请求使用了不同的合同判据。"
+  },
+  "recurrence_check_on": "2026-12-30",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasGraph.ts",
+      "symbol": "validateReferenceEdge"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "symbol": "modeForInputs"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationVideoResolve.ts",
+      "symbol": "validateModeConstraints"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/modeInputRefusal.ts",
+      "symbol": "modeForInputs"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "referenceValueCount"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "validateModeConstraints"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/draftCanvasLanding.ts",
+      "symbol": "validateModeConstraints"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/draftCanvasLanding.ts",
+      "symbol": "modeForInputs"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/edgeAdmission.ts",
+      "symbol": "archetypeForMeta"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/edgeAdmission.ts",
+      "symbol": "isComfyuiDeclaredOnlyMeta"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/edgeAdmission.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/edgeAdmission.ts",
+      "symbol": "genericAcceptedReferenceAssets"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/edgeAdmission.ts",
+      "symbol": "validateReferenceEdge"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/contracts/parameterReferenceContract.ts",
+      "symbol": "isComfyuiVendorKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/contracts/parameterReferenceContract.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/modelArchetypes/modeForInputs.ts",
+      "symbol": "fitInputs"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+      "symbol": "referenceValueCount"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/generationCanvasTools.ts",
+      "symbol": "validateReferenceEdge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/referenceEdgeCapability.ts",
+      "symbol": "genericAcceptedReferenceAssets"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/referenceEdgeCapability.ts",
+      "symbol": "nodeReferenceArm"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/referenceEdgeCapability.ts",
+      "symbol": "validateReferenceEdge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/canvasReferenceConnection.ts",
+      "symbol": "validateReferenceEdge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/canvasReferenceConnection.ts",
+      "symbol": "canFitReferenceEdge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/canvasReferenceConnection.ts",
+      "symbol": "nodeReferenceArm"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/canvasReferenceConnection.ts",
+      "symbol": "genericReferenceLayout"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/comfyuiVendor.ts",
+      "symbol": "isComfyuiDeclaredOnlyMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/groupInputLinks.ts",
+      "symbol": "resolveCanvasReferenceConnection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/nodeAssetDrop.ts",
+      "symbol": "nodeReferenceArm"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/nodeAssetDrop.ts",
+      "symbol": "genericReferenceLayout"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/nodeAssetDrop.ts",
+      "symbol": "collectModeInputs"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/nodeAssetDrop.ts",
+      "symbol": "planNodeReferenceAdd"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/parameterReferenceSlots.ts",
+      "symbol": "isComfyuiVendorKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/parameterReferenceSlots.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/parameterReferenceSlots.ts",
+      "symbol": "isComfyuiDeclaredOnlyMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "readParkedReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "collectModeInputs"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "modeForInputs"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/frameReferenceMode.ts",
+      "symbol": "collectModeInputs"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/frameReferenceMode.ts",
+      "symbol": "modeForInputs"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/modeMenuModel.ts",
+      "symbol": "modeForInputs"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/nodeAssetSlotValues.ts",
+      "symbol": "nodeReferenceArm"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+      "symbol": "isComfyuiVendorKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/referenceList.ts",
+      "symbol": "readParkedReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/referenceRowSlots.ts",
+      "symbol": "nodeReferenceArm"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/referenceRowSlots.ts",
+      "symbol": "genericReferenceLayout"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/agent/createStagingReferenceNode.ts",
+      "symbol": "validateReferenceEdge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/layerSplitComposerState.ts",
+      "symbol": "collectModeInputs"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/nodeAssetWrite.ts",
+      "symbol": "planNodeReferenceAdd"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/nodeAssetWrite.ts",
+      "symbol": "readParkedReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "isComfyuiVendorKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "symbol": "resolveReferenceRowSlots"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "symbol": "collectModeInputs"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/useNodeMentionSource.ts",
+      "symbol": "validateReferenceEdge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/quickActions/nodeInputActions.ts",
+      "symbol": "resolveCanvasReferenceConnection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/quickActions/nodeTryRecipes.ts",
+      "symbol": "collectModeInputs"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "isComfyuiVendorKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "resolveTaskArchetype"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "isComfyuiDeclaredOnlyMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "resolveTaskArchetype"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "isComfyuiVendorKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationReferenceResolver.ts",
+      "symbol": "isComfyuiVendorKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationReferenceResolver.ts",
+      "symbol": "nodeReferenceArm"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "resolveTaskArchetype"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/nodeReferenceLayout.ts",
+      "symbol": "isComfyuiDeclaredOnlyMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/nodeReferenceLayout.ts",
+      "symbol": "archetypeForMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/nodeReferenceLayout.ts",
+      "symbol": "nodeReferenceArm"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/nodeReferenceLayout.ts",
+      "symbol": "genericAcceptedReferenceAssets"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/promptRequirement.ts",
+      "symbol": "resolveTaskArchetype"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/promptRequirement.ts",
+      "symbol": "isComfyuiVendorKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/referenceSlots.ts",
+      "symbol": "nodeReferenceArm"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/referenceSlots.ts",
+      "symbol": "genericReferenceLayout"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/referenceSlots.ts",
+      "symbol": "validateReferenceEdge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/spendConfirm.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/spendConfirm.ts",
+      "symbol": "isComfyuiVendorKey"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasAutoReference.ts",
+      "symbol": "validateReferenceEdge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasConnectionMaterialization.ts",
+      "symbol": "resolveCanvasReferenceConnection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasGraphActions.ts",
+      "symbol": "resolveCanvasReferenceConnection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasGraphActions.ts",
+      "symbol": "validateReferenceEdge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasModeChoiceForget.ts",
+      "symbol": "collectModeInputs"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasModeChoiceForget.ts",
+      "symbol": "modeForInputs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/canvas/externalCanvasWrite.ts",
+      "symbol": "admitNewEdges"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/buildNodeModelChangePatch.ts",
+      "symbol": "projectParameterReferenceSlots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "symbol": "addAssetUrlToNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/promptReferenceImages.ts",
+      "symbol": "addAssetUrlToNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/useNodeAssetDrop.ts",
+      "symbol": "addAssetUrlToNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/useNodeMentionSource.ts",
+      "symbol": "addAssetUrlToNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts",
+      "symbol": "projectParameterReferenceSlots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "projectParameterReferenceSlots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasEdgeWrite.ts",
+      "symbol": "admitNewEdges"
+    }
+  ],
+  "door_reduction": {
+    "before": 85,
+    "after": 92,
+    "why_not": "保留独立手势和跨进程的写口。新增的是对共享规则的调用，原先按供应商、执行种类各自判定的入口已删除。"
+  },
+  "generality_proof": "遍历 NODE_KIND_CONNECTS 与三种媒体的笛卡尔积，以定向成功和拒绝用例防止全拦。旧案 #35 的三张图加视频改由实际添加、断开和重选得到，另以旧模型名碰撞的单槽及非 ComfyUI 多模式输入校验边界。2026-12-30 复跑三份测试，要求零分歧、零多发漏发，任一失败重开。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/canvas/edgeAdmission.ts",
+      "symbol": "genericAcceptedReferenceAssets",
+      "responsibility": "按节点定义或内置档案的槽并集提供有序媒体类型。"
+    },
+    {
+      "path": "electron/shared/contracts/parameterReferenceContract.ts",
+      "symbol": "isComfyuiDeclaredOnlyMeta",
+      "responsibility": "用实际目录身份与经验证的能力合同区分参数工作流与档案。"
+    },
+    {
+      "path": "electron/shared/modelArchetypes/modeForInputs.ts",
+      "symbol": "modeForInputs",
+      "responsibility": "有部分输入时返回已占最多的非任务方式及真实件数，保留必填状态。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "collectModeInputs",
+      "responsibility": "同一素材的连线和上传只占一件输入。上游还未生成时保留连线占位。"
+    },
+    {
+      "path": "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+      "symbol": "validateModeConstraints",
+      "responsibility": "请求内容可见时按声明的下限逐槽核验。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/agent/referenceEdgeCapability.ts",
+      "entry_point": "connectionCreateVerdictsForSource",
+      "disposition": "enforced",
+      "evidence": "角色、场景、关键帧统一按图片执行种类查槽，左右菜单都用通用准入。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/nodeReferenceLayout.ts",
+      "entry_point": "genericReferenceLayout",
+      "disposition": "enforced",
+      "evidence": "剪辑和导演台都没有执行种类，按节点种类分别缓存各自声明。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "entry_point": "resolveTaskArchetype",
+      "disposition": "enforced",
+      "evidence": "旧视频供应商字段和当前 modelVendor 均走参数合同的同一身份判断。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/nodeAssetDrop.ts",
+      "entry_point": "planNodeReferenceAdd",
+      "disposition": "enforced",
+      "evidence": "拖放和加号都检查新增后一共能容纳几件。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/referenceRowSlots.ts",
+      "entry_point": "resolveReferenceRowSlots",
+      "disposition": "enforced",
+      "evidence": "目录暂缺时，已存的单参数工作流仍显示自己的 portrait 槽，不能猜成首尾帧。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/referenceList.ts",
+      "entry_point": "readParkedReferences",
+      "disposition": "enforced",
+      "evidence": "旧快照 referenceImages 没有对应的可见位置，未选回前不能占用三图工作流的输入计数。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "entry_point": "generationNodeInputsReady",
+      "disposition": "enforced",
+      "evidence": "生成按钮使用现算方式的必填状态，三图和视频均到位后才能发送。"
+    },
+    {
+      "path": "electron/shared/videoCapabilities/crossFieldConstraints.ts",
+      "entry_point": "validateModeConstraints",
+      "disposition": "enforced",
+      "evidence": "已知请求件数时与每个槽声明的下限比较。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/referenceSlots.ts",
+      "entry_point": "canFitReferenceEdge",
+      "disposition": "enforced",
+      "evidence": "显式视频首帧接力使用通用首帧格，视频地址只进入待抽帧字段。"
+    }
+  ],
+  "recurrence_of": [
+    "2026-10-08-canvas-node-input-owner",
+    "2026-12-06-comfy-indexed-reference-reachability"
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "相同元数据可从建边、上传、模型切换和旧项目多次进入。原先 referenceSlots.test.ts 只验部分通用节点，catalogTaskResolve.test.ts 直接预填数组，均漏掉逐件添加。",
+    "same_class_scan": [
+      "检索 NODE_KIND_CONNECTS、anyArchetypeOfKindAccepts 和 genericReferenceLayout，核对 edgeAdmission、referenceEdgeCapability 与 referenceSlots 的读口。",
+      "检索 customCapabilityContract、isComfyuiVendorKey 和 nodeReferenceArm，追到 projectParameterReferenceSlots、resolveGenerationReferences 和 buildCatalogTaskRequest。",
+      "核对 tests/ux/comfy-workflow-multiref.walk.mjs 的断开重选顺序与 _composerB3ReferenceSteps.mjs 的方式读口。modeInputRefusal 仍要求 ok 才能换到可发送方式。",
+      "复现同 URL 双来源时两图一视频显示三件、模式却报 ok 和四件。对照 placeUploadedImages 的连线占位去重、mergeOrderedReferenceImageUrls 及 removeFromArray 的双来源移除。",
+      "从空目录和旧快照复现 referenceRowSlots 猜首尾帧、readParkedReferences 在未提供方式时漏掉旧别名。对照 referenceList.test.ts 的原有显式键和 referenceSentWithinInUse.property.test.ts 的旧工程不发规则。",
+      "独立复核增加了五个失败用例。相同用途的副本边重复占位，显式音频槽在粘贴时错误套用通用并集，视频接力容量漏掉单独的首帧格，生成按钮与请求校验把多件下限当成一件。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/canvas/edgeAdmission.ts",
+    "invariant": "同一目标只从节点输入定义与有效合同推导参考能力，逐件占位以同一份模式拟合结果为准。",
+    "failure_mode": "不支持的媒体或边语义在写入前返回 unsupported_reference。缺必填项时保持 needsInput，可继续填空，达到上限即拒绝新增。",
+    "exception_policy": "none",
+    "strategy": "删除渲染层独立查档案、按执行种类缓存和供应商前缀副本，复用节点准入、合同解析与已算出的槽占用。",
+    "artifacts": [
+      "electron/shared/canvas/edgeAdmission.ts",
+      "electron/shared/contracts/parameterReferenceContract.ts",
+      "electron/shared/modelArchetypes/modeForInputs.ts",
+      "src/workbench/generationCanvas/runner/nodeReferenceLayout.ts",
+      "src/workbench/generationCanvas/agent/referenceEdgeCapability.ts",
+      "src/workbench/generationCanvas/model/nodeAssetDrop.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "src/workbench/generationCanvas/model/parameterReferenceSlots.ts",
+      "src/workbench/generationCanvas/model/comfyuiVendor.ts",
+      "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "src/workbench/generationCanvas/nodes/controls/referenceList.ts",
+      "src/workbench/generationCanvas/nodes/controls/referenceRowSlots.ts",
+      "src/workbench/generationCanvas/runner/referenceSlots.ts",
+      "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "electron/shared/videoCapabilities/crossFieldConstraints.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/shared/canvas/edgeAdmission.test.ts",
+    "src/workbench/generationCanvas/runner/referenceSlots.test.ts",
+    "src/workbench/generationCanvas/runner/nodeReferenceLayout.test.ts",
+    "electron/shared/modelArchetypes/archetypeSingleEntry.structure.test.ts",
+    "electron/shared/modelArchetypes/modeForInputs.exhaustive.test.ts",
+    "src/workbench/generationCanvas/nodes/nodeReferenceAdd.classes.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.test.ts",
+    "src/workbench/generationCanvas/runner/canRunGenerationNode.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/shared/canvas/edgeAdmission.test.ts",
+    "src/workbench/generationCanvas/runner/referenceSlots.test.ts",
+    "src/workbench/generationCanvas/runner/nodeReferenceLayout.test.ts",
+    "electron/shared/modelArchetypes/archetypeSingleEntry.structure.test.ts",
+    "electron/shared/modelArchetypes/modeForInputs.exhaustive.test.ts",
+    "src/workbench/generationCanvas/nodes/nodeReferenceAdd.classes.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.test.ts",
+    "src/workbench/generationCanvas/runner/canRunGenerationNode.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "所有文件均保留，只在原文件内移除了 anyArchetypeOfKindAccepts、本地前缀规则和重复判断工作流归属的分支。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "本次只修复 Nomi 自有图、目录合同和输入计数，没有第三方生命周期变化。",
+    "exit_criteria": []
+  },
+  "migration": "不改存储格式和旧边。沿用 parameterReferenceModelIdentity 读取旧身份，复用原有参考列表与参数声明。旧空声明让位于有效能力合同。 有效档案下，选择器写入 referenceImageUrls。旧快照 referenceImages 依现有参考列表规则先放一边，用户重新选择后才发送。",
+  "residual_risks": [
+    "按任务边界只验证到请求组装，未启动 Electron，未向真实 ComfyUI 队列发送。"
+  ]
+}

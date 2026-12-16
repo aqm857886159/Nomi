@@ -155,12 +155,12 @@ describe('不变量：video / model3d 可生成判定 ⟺ 当前模式无参考�
 })
 
 // 不变量 2（2026-08-20）：把「连线放了参考、按钮还是灰的」从「修了 omni 视频这一处」升级成「整类不再复发」。
-// 规则：**有参考槽的模式，连一条该模式收得下的参考边，就必须可生成** —— 不管那条边送的是图还是视频，
+// 规则：连一条收得下的参考边，只要存在必填项已满足的方式，就必须可生成 —— 不管那条边送的是图还是视频，
 // 也不管它落的是数组槽（image_ref/video_ref）还是首帧槽。
 // 根因是判定与发送两套口径：发送侧按槽的 accept 去 referenceImages/referenceVideos/referenceAudios 取值，
 // 判定侧只读 meta 手动上传 → 连线来的视频在发送侧看得见、判定侧看不见。现在两侧共用
 // edgeListForArraySlotAccept，这里逐档案逐模式钉住，新档案/新槽种漏接当场红。
-describe('不变量：有参考槽的模式，连一条它收得下的参考边就必须可生成（防「连了线按钮还是灰的」复发）', () => {
+describe('不变量：连一条参考边后，生成按钮与模型声明的最低输入要求一致', () => {
   const slotDeclaredArchetypes = MODEL_ARCHETYPES.filter((a) => (SLOT_DECLARED_KINDS as readonly string[]).includes(a.kind))
   for (const archetype of slotDeclaredArchetypes) {
     const nodeKind = archetype.kind
@@ -183,7 +183,7 @@ describe('不变量：有参考槽的模式，连一条它收得下的参考边�
       const ASSET_LABEL: Record<(typeof kinds)[number], string> = { image: '图片', video: '视频', audio: '音频' }
       const ASSET_EXT: Record<(typeof kinds)[number], string> = { image: 'png', video: 'mp4', audio: 'mp3' }
       for (const assetType of kinds) {
-      it(`${archetype.id}/${mode.id}：只连一条${ASSET_LABEL[assetType]}参考边 → 可生成`, () => {
+      it(`${archetype.id}/${mode.id}：只连一条${ASSET_LABEL[assetType]}参考边`, () => {
         const source = {
           id: 'src', kind: 'asset', title: 's', position: { x: 0, y: 0 }, prompt: '',
           result: { id: 'r', type: assetType, url: `nomi-local://asset/p/ref.${ASSET_EXT[assetType]}` },
@@ -193,7 +193,12 @@ describe('不变量：有参考槽的模式，连一条它收得下的参考边�
           meta: { modelKey: archetype.identifierPatterns?.[0] || archetype.id, archetype: { id: archetype.id, modeId: mode.id } },
         } as GenerationCanvasNode
         const edges = [{ id: 'e', source: 'src', target: 'inv2', mode: 'reference' } as never]
-        expect(canRunGenerationNode(node, { nodes: [node, source], edges })).toBe(true)
+        // 可自动换到单图方式；只有多件必填方式时（例如多帧、首尾帧接力），一条边还不够。
+        const sufficient = archetype.modes.some(candidate => {
+          const required = candidate.slots.filter(slot => slot.min > 0)
+          return !required.length || (required.length === 1 && required[0].min === 1 && SLOT_ACCEPTS[required[0].kind].includes(assetType))
+        })
+        expect(canRunGenerationNode(node, { nodes: [node, source], edges })).toBe(sufficient)
       })
       }
       // 音频槽带 requiresAnyOf（如 Seedance 2.0 omni）时跳过了上面「单独一条就够」的断言——

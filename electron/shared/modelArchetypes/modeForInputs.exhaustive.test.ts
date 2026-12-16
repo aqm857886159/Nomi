@@ -79,8 +79,22 @@ describe('modeForInputs 穷举（档案 × 存着的方式 × 输入）', () => 
       if (!preferred) return false
       const result = modeForInputs(cell.archetype, cell.inputs, cell.preference)
       const fits = modeTakesAllInputs(preferred, cell.inputs) && !relayInsteadOfReference(cell)
-      return fits ? result.mode.id !== preferred.id : result.mode.id === preferred.id && result.taken === cell.inputs.length
+      // 放得下现有素材也可能还缺必填项。偏好只有在输入齐备时才决定发哪一种。
+      const sendsPreferred = result.status === 'ok' && result.mode.id === preferred.id && result.taken === cell.inputs.length
+      return fits !== sendsPreferred
     })
+    expect(wrong.map(label)).toEqual([])
+  })
+
+  it('keeps the largest partial fit when no non-task mode is ready and there is no text mode', () => {
+    const partial = cells.filter(cell => cell.inputs.length && !prefersTaskChoice(cell)
+      && !cell.archetype.modes.some(mode => mode.intent === 'text' || (!modeIsTaskChoice(mode, cell.archetype) && requiredOk(mode, cell.inputs))))
+    const wrong = partial.filter(({ archetype, inputs, preference }) => {
+      const expected = Math.max(0, ...archetype.modes.filter(mode => !modeIsTaskChoice(mode, archetype)).map(mode => modeTakenCount(mode, inputs)))
+      const result = modeForInputs(archetype, inputs, preference)
+      return result.status !== 'needsInput' || result.taken !== expected || modeTakenCount(result.mode, inputs) !== expected
+    })
+    expect(partial.some(cell => cell.archetype.modes.some(mode => modeTakenCount(mode, cell.inputs) > 0))).toBe(true)
     expect(wrong.map(label)).toEqual([])
   })
 

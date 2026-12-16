@@ -5,18 +5,15 @@
 // 三臂按「这一次真发什么」分（显示的 = 发的，发送侧 buildReferenceExtras 是对照）：
 // - archetype：认得档案 → 档案当前方式的槽（effectiveArchetypeMode 现算）。节点上那份参考列表按方式落格，
 //   放不下的「未用到」淡显；旧的按槽存的键（firstFrameUrl…）在这一臂才是「旧键」，读时折进列表、写时删掉。
-// - generic：没有档案、也不是 ComfyUI（还没选模型 / 自定义中转）→ 每种媒体一个通用列表格，不设上限，列表全算在用。
+// - generic：还没选模型 / 自定义中转 / 素材列表卡 → 每种可接收的媒体一个通用列表格，不设上限。
 //   发送侧无档案分支把 referenceImageUrls / referenceVideoUrls / referenceAudioUrls 原样发出去，所以这里也原样全显示；
 //   首尾帧兜底格、单张参考格的键（firstFrameUrl / lastFrameUrl / referenceImageUrl）在这一臂是现役存储，各留在自己的格上。
-// - declared-only：ComfyUI 工作流（判据与首尾帧兜底排除同一个 isComfyuiVendorKey）→ 只认工作流声明的参数槽，
+// - declared-only：没有有效能力合同的 ComfyUI 工作流 → 只认工作流声明的参数槽，
 //   参考列表一格不落、全淡显，行尾写「这个工作流用不上」。
 import type { ArchetypeMode, ModelArchetype } from '../../../../electron/shared/modelArchetypes'
-import { everyBuiltInArchetype } from '../../../../electron/shared/modelArchetypes'
-import { archetypeForMeta } from '../../../../electron/shared/canvas/edgeAdmission'
-import { NODE_EXECUTION_KIND_BY_NODE_KIND } from '../../../../electron/shared/canvas/nodeExecutionKinds'
-import { parameterReferenceModelIdentity } from '../../../../electron/shared/contracts/parameterReferenceContract'
-import { GENERIC_REFERENCE_SLOTS, SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
-import { isComfyuiVendorKey } from '../model/comfyuiVendor'
+import { archetypeForMeta, genericAcceptedReferenceAssets } from '../../../../electron/shared/canvas/edgeAdmission'
+import { GENERIC_REFERENCE_SLOTS } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
+import { isComfyuiDeclaredOnlyMeta } from '../model/comfyuiVendor'
 
 export type NodeReferenceArm =
   | { kind: 'archetype'; archetype: ModelArchetype }
@@ -29,16 +26,9 @@ export type NodeReferenceArm =
  */
 export type ReferenceLayout = Pick<ArchetypeMode, 'slots' | 'maxTotalReferences'>
 
-function metaRecord(meta: unknown): Record<string, unknown> {
-  return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta as Record<string, unknown> : {}
-}
-
-/**
- * 这个节点的参考区归哪一臂（只看 meta：模型身份、档案）。判据顺序与发送侧同一个（generationReferenceResolver 问的就是它）：
- * ComfyUI 先判——工作流不吃档案（catalogTaskResolve.resolveTaskArchetype 同口径）；再看认不认得档案；都不是 = 通用。
- */
+/** 与发送侧共用工作流归属判据，有效的自定义能力合同和内置档案走同一条路径。 */
 export function nodeReferenceArm(meta: unknown): NodeReferenceArm {
-  if (isComfyuiVendorKey(parameterReferenceModelIdentity(metaRecord(meta)).vendorKey)) return { kind: 'declared-only' }
+  if (isComfyuiDeclaredOnlyMeta(meta)) return { kind: 'declared-only' }
   const archetype = archetypeForMeta(meta)
   return archetype ? { kind: 'archetype', archetype } : { kind: 'generic' }
 }
@@ -48,26 +38,15 @@ export function referenceListFoldsLegacyKeys(meta: unknown): boolean {
   return nodeReferenceArm(meta).kind === 'archetype'
 }
 
-/** 这一类节点有没有任一内置档案在任一方式里收这种素材（还没选模型时「这一类收什么」的判据；新建节点接进来也问它）。 */
-export function anyArchetypeOfKindAccepts(kind: string | undefined, asset: ReferenceAssetKind): boolean {
-  return everyBuiltInArchetype().some((archetype) =>
-    archetype.kind === kind && archetype.modes.some((mode) => mode.slots.some((slot) => SLOT_ACCEPTS[slot.kind].includes(asset))),
-  )
-}
-
 const genericLayoutCache = new Map<string, ReferenceLayout>()
 
-/**
- * 通用臂的摆法：这一类节点的内置档案收哪几种素材（与新建节点接进来同一个判据），每种一个不设上限的列表格。
- * 不手写名单：内置档案加了收音频的视频模型，没选模型的视频节点也就收音频。不生成东西的节点种类 → 零格。
- */
+/** 按节点种类缓存，剪辑、导演台都没有执行种类，接收的媒体却不同。 */
 export function genericReferenceLayout(nodeKind: string): ReferenceLayout {
-  const executionKind = NODE_EXECUTION_KIND_BY_NODE_KIND[nodeKind]
-  const cacheKey = executionKind ?? ''
-  const cached = genericLayoutCache.get(cacheKey)
+  const cached = genericLayoutCache.get(nodeKind)
   if (cached) return cached
-  const layout: ReferenceLayout = { slots: GENERIC_REFERENCE_SLOTS.filter(({ asset }) => anyArchetypeOfKindAccepts(executionKind, asset)).map(({ slot }) => slot) }
-  genericLayoutCache.set(cacheKey, layout)
+  const accepted = genericAcceptedReferenceAssets(nodeKind)
+  const layout: ReferenceLayout = { slots: GENERIC_REFERENCE_SLOTS.filter(({ asset }) => accepted.includes(asset)).map(({ slot }) => slot) }
+  genericLayoutCache.set(nodeKind, layout)
   return layout
 }
 

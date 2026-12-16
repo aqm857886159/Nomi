@@ -33,6 +33,7 @@ import { isLayerSplitMode, layerSplitModeOf, modeForInputs, type ModeForInputsRe
 import { declaredModeParams, type ModeParamsSelection } from '../../../../../electron/shared/modelArchetypes/modeParams'
 import { EDGE_MODE_SLOTS, isTextPromptEdge, referenceAssetKindForNode } from '../../../../../electron/shared/canvas/edgeAdmission'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
+import { findNodeResultUrl } from '../../runner/referenceUrl'
 import { readArchetypeArray } from './archetypeArrayValues'
 export { appendArchetypeArrayValue, archetypeArrayWrite, readArchetypeArray, readArchetypeArrayForWrite, type ArchetypeArrayAppend } from './archetypeArrayValues'
 import {
@@ -128,18 +129,30 @@ export function collectModeInputs(node: Pick<GenerationCanvasNode, 'id' | 'meta'
   const meta = (node.meta || {}) as Record<string, unknown>
   const inputs: ModeInput[] = []
   const nodesById = nodesByIdOf(graph.nodes)
+  const linked = new Map<string, ModeInput[]>()
   for (const edge of graph.edges) {
     if (edge.target !== node.id || edge.targetParamKey) continue
     const source = nodesById.get(edge.source)
     if (!source || isTextPromptEdge(source, node as GenerationCanvasNode, edge.mode)) continue
     const asset = referenceAssetKindForNode(source)
     if (!asset) continue
-    inputs.push({ slots: EDGE_MODE_SLOTS[edge.mode ?? 'reference'], asset })
+    const slots = EDGE_MODE_SLOTS[edge.mode ?? 'reference']
+    const url = findNodeResultUrl(nodesById, edge.source)
+    const prior = url ? linked.get(url) : undefined
+    // 同一素材的副本连到同一用途只占一次。首尾帧用途不同，待生成的边还没有 URL，各自保留位置。
+    if (prior?.some(input => input.asset === asset && input.slots === slots)) continue
+    const input = { slots, asset }
+    inputs.push(input)
+    if (url) linked.set(url, [...(prior ?? []), input])
+  }
+  // 和落格、发送一样，同一素材既有连线又从素材库选过时，保留边的用途，上传不重复占位。
+  const addUpload = (url: string, asset: ModeInput['asset']) => {
+    if (!linked.get(url.trim())?.some(input => input.asset === asset)) inputs.push({ slots: UPLOAD_SLOTS, asset })
   }
   const parked = new Set(readParkedReferences(meta))
-  for (const url of readReferenceList(meta)) if (!parked.has(url)) inputs.push({ slots: UPLOAD_SLOTS, asset: 'image' })
-  for (const url of readArchetypeArray(meta, 'referenceVideoUrls')) if (url) inputs.push({ slots: UPLOAD_SLOTS, asset: 'video' })
-  for (const url of readArchetypeArray(meta, 'referenceAudioUrls')) if (url) inputs.push({ slots: UPLOAD_SLOTS, asset: 'audio' })
+  for (const url of readReferenceList(meta)) if (!parked.has(url)) addUpload(url, 'image')
+  for (const url of readArchetypeArray(meta, 'referenceVideoUrls')) addUpload(url, 'video')
+  for (const url of readArchetypeArray(meta, 'referenceAudioUrls')) addUpload(url, 'audio')
   if (typeof meta.sourceVideoUrl === 'string' && meta.sourceVideoUrl.trim()) inputs.push({ slots: ['source_video', 'video_ref'], asset: 'video' })
   return { inputs, firstFrameEmpty: firstFrameLeftEmpty(meta) }
 }

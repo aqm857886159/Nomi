@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
+import { NODE_KIND_CONNECTS, validateReferenceEdge } from '../../../../electron/shared/canvas/edgeAdmission'
 import * as referenceCapabilities from '../agent/referenceEdgeCapability'
 import * as referenceLayout from './nodeReferenceLayout'
-import { resolveReferenceSlots, decideArrayReferenceRemoval, findOrphanArrayReferences } from './referenceSlots'
+import { canFitReferenceEdge, resolveReferenceSlots, decideArrayReferenceRemoval, findOrphanArrayReferences } from './referenceSlots'
+import { resolveCanvasReferenceConnection } from '../model/canvasReferenceConnection'
+import { resolveGenerationReferences } from './generationReferenceResolver'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 function node(
@@ -26,6 +30,56 @@ function node(
 function target(kind: string, archetypeId: string, modeId: string, meta?: Record<string, unknown>) {
   return node('tgt', kind, { archetypeId, modeId, meta })
 }
+
+describe('generic reference admission and capacity', () => {
+  const assets = ['image', 'video', 'audio'] as const
+  it.each(Object.keys(NODE_KIND_CONNECTS))('agrees on every reference source for %s', (kind) => {
+    const dest = node('target', kind)
+    const { slots } = referenceLayout.genericReferenceLayout(kind)
+    for (const asset of assets) {
+      const source = node('source', asset)
+      const admitted = validateReferenceEdge(source, dest, 'reference').ok
+      expect({
+        slot: slots.some(slot => referenceCapabilities.SLOT_ACCEPTS[slot.kind].includes(asset)),
+        capacity: canFitReferenceEdge(source, dest, [source, dest], [], 'reference'),
+        fromSource: referenceCapabilities.connectionCreateVerdictsForSource(source, [dest.kind])[0].ok,
+        toTarget: referenceCapabilities.connectionCreateVerdictsForTarget(dest, [asset])[0].ok,
+      }, `${asset} -> ${kind}`).toEqual({ slot: admitted, capacity: admitted, fromSource: admitted, toTarget: admitted })
+    }
+  })
+
+  it('reserves one generic video relay for extraction without sending its video URL as an image', () => {
+    const source = node('video', 'video', { url: 'https://media.test/video.mp4' })
+    const dest = node('target', 'video')
+    const other = node('other', 'video')
+    const nodes = [source, other, dest]
+    expect(canFitReferenceEdge(source, dest, nodes, [], 'first_frame')).toBe(true)
+    expect(resolveCanvasReferenceConnection(source, dest, nodes, [], 'first_frame')).toEqual({ ok: true, mode: 'first_frame' })
+    const edges = [{ id: 'relay', source: source.id, target: dest.id, mode: 'first_frame' as const }]
+    expect(canFitReferenceEdge(other, dest, nodes, edges, 'first_frame')).toBe(false)
+    const refs = resolveGenerationReferences(dest, { nodes, edges })
+    expect(refs.relayFromVideoUrl).toBe(source.result?.url)
+    expect(refs.firstFrameUrl).toBeUndefined()
+    expect(refs.referenceVideos).toEqual([])
+  })
+
+  it.each(assets)('connects only images to a text card through the store (%s)', (asset) => {
+    const source = node('source', asset)
+    const dest = node('target', 'text')
+    const nodes = [source, dest]
+    const accepts = asset === 'image'
+    expect(validateReferenceEdge(source, dest, 'reference').ok).toBe(accepts)
+    expect(referenceLayout.genericReferenceLayout('text').slots.map(slot => slot.kind)).toEqual(['image_ref'])
+    expect(canFitReferenceEdge(source, dest, nodes, [], 'reference')).toBe(accepts)
+    expect(resolveCanvasReferenceConnection(source, dest, nodes, []).ok).toBe(accepts)
+    const store = useGenerationCanvasStore.getState
+    store().restoreSnapshot({ nodes, edges: [], groups: [] })
+    store().startConnection(source.id, 'right')
+    expect(store().connectToNode(dest.id).ok).toBe(accepts)
+    expect(store().edges.map(({ source, target, mode }) => [source, target, mode]))
+      .toEqual(accepts ? [['source', 'target', 'reference']] : [])
+  })
+})
 
 describe('resolveReferenceSlots — 能力驱动单一真相源', () => {
   it('preserves connected and uploaded references when the provider has not published a cap', () => {

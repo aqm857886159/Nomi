@@ -21,7 +21,7 @@ import { currentShotAttempt, hasUnresolvedShotSubmission, jobEndedAfterProviderA
 import { canvasShotClaimCommandId } from "../shared/productionRunCommandId";
 import { decideShotClaim } from "../shared/decideShotClaim";
 import { stableAuthorizationJson } from "../productionRun/productionGenerationAuthorization";
-import { readCanvasNodeScopeFromRecord } from "../shared/canvas/canvasNodeScopeSnapshot";
+import { readCanvasNodeScopeFromRecord, readCanvasScopeStampFromRecord, type CanvasScopeStamp } from "../shared/canvas/canvasNodeScopeSnapshot";
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 import type { CanvasConsentShot } from "./appIntegrationCanvasShot";
 import { withCanvasBeforeSend } from "./canvasTransportProvider";
@@ -239,24 +239,30 @@ export function decisionFor(input: {
 function linkCandidateSnapshot(run: ProductionRun | null | undefined, shotId: string | undefined): string | null {
   if (!run || !shotId) return null;
   const shot = run.generationPlan?.shots?.find((candidate) => candidate.shotId === shotId);
-  return shot ? stableAuthorizationJson(shot.candidate) : null;
+  if (!shot?.candidate) return null;
+  // Sibling presentation can unseal every shot. Only the seal belongs to that lifecycle.
+  const { sealedContractHash: _seal, ...candidate } = shot.candidate;
+  return stableAuthorizationJson(candidate);
 }
 
 /**
  * Snapshot semantic node/handover state before upload so beforeSend aborts only on real scope drift.
- * The dispatched snapshot carried from the renderer store is the primary baseline; lagging disk writes
- * converging to that dispatched snapshot (or remaining unchanged pre-flush) are never false-refused.
+ * Disk may still hold the original state, match dispatch, or have flushed an intermediate save.
+ * Only renderer capture order can prove that a differing save predates dispatch.
  */
 export function createCanvasScopeGuard(input: {
   projectId: string;
   nodeId: string;
   dispatchedNodeSnapshot?: string | null;
+  dispatchedScopeStamp?: CanvasScopeStamp | null;
   initialRecord: WorkspaceProjectRecordV2 | null;
   link: CanvasHandOverLink | undefined;
   readProject: (projectId: string) => WorkspaceProjectRecordV2 | null;
   readRun: (projectId: string, runId: string) => ProductionRun | null;
 }): () => void {
   const diskBaseline = readCanvasNodeScopeFromRecord(input.initialRecord, input.nodeId);
+  const initialScopeStamp = readCanvasScopeStampFromRecord(input.initialRecord);
+  const dispatchedScopeStamp = input.dispatchedScopeStamp;
   const dispatchedSnapshot =
     typeof input.dispatchedNodeSnapshot === "string" && input.dispatchedNodeSnapshot.length > 0
       ? input.dispatchedNodeSnapshot
@@ -277,7 +283,16 @@ export function createCanvasScopeGuard(input: {
           diskBaseline.status === currentDisk.status
           && (diskBaseline.status !== "present" || (currentDisk.status === "present" && currentDisk.snapshot === diskBaseline.snapshot));
         if (!matchesDispatched && !unchangedPreFlushDisk) {
-          throw coded("generation_reference_scope_changed", "generation_reference_scope_changed", "scope_changed");
+          const currentScopeStamp = readCanvasScopeStampFromRecord(currentRecord);
+          const intermediateFlush = Boolean(
+            dispatchedScopeStamp && currentScopeStamp
+            && currentScopeStamp.epoch === dispatchedScopeStamp.epoch
+            && currentScopeStamp.seq < dispatchedScopeStamp.seq
+            && (initialScopeStamp?.epoch !== currentScopeStamp.epoch || currentScopeStamp.seq > initialScopeStamp.seq),
+          );
+          if (!intermediateFlush) {
+            throw coded("generation_reference_scope_changed", "generation_reference_scope_changed", "scope_changed");
+          }
         }
       }
     }
