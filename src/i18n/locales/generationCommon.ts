@@ -461,7 +461,7 @@ export const zhGenerationCommon = {
       requestRejected: {
         reason: '服务商拒绝了这次请求',
         hint: '原样重试多半还会被拒，换个模型试试。',
-        hintDetails: '原样重试多半还会被拒。可以换个模型，或在技术详情里看服务商原话。',
+        hintDetails: '原样重试多半还会被拒。可以去设置里换个模型，或在技术详情里看服务商原话。',
         hintBesideQuote: '原样重试多半还会被拒。原话说的能改就改，不能改就换个模型或反馈给我们。',
         hintNoDetail: '服务商没给出可读的原因，原样重试多半还会被拒。换个模型，或点「反馈问题」把详情发给我们。',
       },
@@ -485,7 +485,7 @@ export const zhGenerationCommon = {
       },
       submissionNotSent: {
         reason: '这次生成没有发出去，停在了这台电脑上',
-        hint: '请求还没离开这台电脑就停下了，服务商没有收到它，也就不会有重复提交的问题。常见原因：出网被拦（代理 / 防火墙 / 网络设置）、密钥缺失或请求头里有非法字符、参考素材读不到。具体原因见下方技术详情；处理好之后可以直接重试，换个模型也行。',
+        hint: '请求还没离开这台电脑就停下了，服务商没有收到它，也就不会有重复提交的问题。常见原因：出网被拦（代理 / 防火墙 / 网络设置）、密钥缺失或请求头里有非法字符、参考素材读不到。具体原因见下方技术详情；处理好之后可以换个模型，或直接重试。',
       },
       // 已生成、取回失败（#975 A2）：只给「去任务面板重新取回」，绝不给重试——重试 = 再生成一份新的。
       outputRetrievalFailed: {
@@ -2535,7 +2535,7 @@ export const enGenerationCommon = {
       requestRejected: {
         reason: 'The provider rejected this request',
         hint: 'Retrying as is will likely fail again; try switching models.',
-        hintDetails: "Retrying as is will likely fail again. Switch models, or see the provider's message in Technical details.",
+        hintDetails: "Retrying as is will likely fail again. You can switch models in Settings, or see the provider's message in Technical details.",
         hintBesideQuote: "Retrying as is will likely fail again. If you can't fix what the message asks, switch models or report it to us.",
         hintNoDetail: 'The provider gave no readable reason; retrying as is will likely fail again. Switch models, or use Report Issue to send us the details.',
       },
@@ -2557,7 +2557,7 @@ export const enGenerationCommon = {
       },
       submissionNotSent: {
         reason: 'This generation was never sent; it stopped on this computer',
-        hint: 'The request stopped before it left this computer, so the provider never received it and it cannot be submitted twice. Common causes: outbound traffic was blocked (proxy, firewall or network settings), a missing or malformed API key or request header, or an unreadable reference file. The technical details below say which; once it is fixed you can simply retry, or switch to another model.',
+        hint: 'The request stopped before it left this computer, so the provider never received it and it cannot be submitted twice. Common causes: outbound traffic was blocked (proxy, firewall or network settings), a missing or malformed API key or request header, or an unreadable reference file. The technical details below say which; once it is fixed you can switch to another model, or simply retry.',
       },
       outputRetrievalFailed: {
         reason: 'Generated, but the result could not be retrieved',
