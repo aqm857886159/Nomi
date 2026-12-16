@@ -26,10 +26,12 @@ import { fileURLToPath } from 'node:url'
 import { evaluateSurface, validateSurfaceRegistry } from './framework-surface-lib.mjs'
 import { declaredFields, listSourceFiles, scanAssignments } from './framework-surface-extract.mjs'
 import { deadScopes, formatDeadScopes } from './framework-registry-scopes.mjs'
+import { todayUtc } from './lib/datedDebts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REGISTRY_FILE = path.join(repoRoot, 'docs/engineering/framework-boundaries.json')
-const today = new Date().toISOString().slice(0, 10)
+// 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可回放某一天）。
+const today = todayUtc()
 
 const registry = JSON.parse(fs.readFileSync(REGISTRY_FILE, 'utf8'))
 
@@ -90,7 +92,7 @@ if (process.argv.includes('--seed')) {
   process.exit(0)
 }
 
-const { errors, warnings, stats } = evaluateSurface({
+const { errors, warnings, dueSoon, stats } = evaluateSurface({
   registry, declared, assignments, today,
   fileExists: (relative) => fs.existsSync(path.join(repoRoot, relative)),
   readFile: (relative) => {
@@ -100,6 +102,8 @@ const { errors, warnings, stats } = evaluateSurface({
 })
 
 for (const warning of warnings) console.warn(`⚠️ [待裁] ${warning}`)
+// 14 天内到期（不阻断）：到期前就看得见，协调在合并前扫描里同一份清单派线；过期照旧进 errors 判红。
+for (const line of dueSoon) console.warn(`⚠️ ${line}`)
 
 if (errors.length > 0) {
   console.error('✖ 框架接触面门岗失败（R29：框架公开的每个字段都要有一条裁决）：')

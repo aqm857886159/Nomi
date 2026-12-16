@@ -198,7 +198,7 @@
     "check:supply-chain-pins": "node --test ./scripts/check-supply-chain-pins.node-test.mjs && node ./scripts/check-supply-chain-pins.mjs",
     "check:packaged-deps": "node --test ./scripts/check-packaged-deps.node-test.mjs && node ./scripts/check-packaged-deps.mjs",
     "check:package-budget": "node --test ./scripts/audit-package.node-test.mjs ./scripts/packaging/platform-binaries.test.cjs && node ./scripts/audit-package.mjs --check-budget",
-    "check:framework-boundary": "node --test ./scripts/check-framework-boundary.node-test.mjs ./scripts/framework-registry-scopes.node-test.mjs && node ./scripts/check-framework-boundary.mjs",
+    "check:framework-boundary": "node --test ./scripts/check-framework-boundary.node-test.mjs ./scripts/framework-registry-scopes.node-test.mjs ./scripts/lib/datedDebts.node-test.mjs && node ./scripts/check-framework-boundary.mjs",
     "check:framework-surface": "node --test ./scripts/check-framework-surface.node-test.mjs ./scripts/framework-registry-scopes.node-test.mjs && node ./scripts/check-framework-surface.mjs",
     "audit:self-written": "node ./scripts/self-written-review.mjs",
     "test:experience-laws": "vitest run tests/experience-laws",

@@ -24,6 +24,7 @@ import {
   validateRegistry,
 } from './framework-boundary-lib.mjs'
 import { deadScopes, formatDeadScopes } from './framework-registry-scopes.mjs'
+import { todayUtc } from './lib/datedDebts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REGISTRY_FILE = path.join(repoRoot, 'docs/engineering/framework-boundaries.json')
@@ -111,9 +112,11 @@ function installedVersionsOf(registry) {
   return versions
 }
 
+// 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可回放某一天）。
+const today = todayUtc()
 const conformance = evaluateReferenceConformance({
   registry,
-  today: new Date().toISOString().slice(0, 10),
+  today,
   docExists: (doc) => fs.existsSync(path.join(repoRoot, doc)),
   readDoc: (doc) => fs.readFileSync(path.join(repoRoot, doc), 'utf8'),
   installedVersions: installedVersionsOf(registry),
@@ -145,8 +148,11 @@ if (process.argv.includes('--update-baseline')) {
 }
 
 const baseline = readJson(BASELINE_FILE)
-const today = new Date().toISOString().slice(0, 10)
-const errors = [...evaluate({ hits, baseline, today }), ...conformance.errors]
+const ratchet = evaluate({ hits, baseline, today })
+const errors = [...ratchet.errors, ...conformance.errors]
+
+// 14 天内到期（不阻断）：到期前就看得见，协调在合并前扫描里同一份清单派线；过期照旧进 errors 判红。
+for (const line of [...ratchet.dueSoon, ...conformance.dueSoon]) console.warn(`⚠️ ${line}`)
 
 // 上游对齐（advisory，不阻断）：上游发版 ≠ 我们的对照就错了，但它确实可能过期。
 // 升红条件写死在登记表 referenceConformanceAdvisory.promotion 里，不靠谁记得。
