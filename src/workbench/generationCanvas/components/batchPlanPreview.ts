@@ -1,6 +1,7 @@
 import { generationNodeLedger, spendCostKind, spendCostKindForNodes } from '../spend/spendConfirm'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { generationFailureActions } from '../../observability/generationFailureActions'
+import { offersPaidRerun } from '../../../../electron/shared/generationFailureCopy'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 // 批量执行计划预览态(harness S2b,样张方案 A:画布原位确认)。
 // 语义铁律:进入预览 ≠ 开始生成——确认前零 vendor 调用零扣费;取消即散,画布零变化。
@@ -286,7 +287,7 @@ export async function runPlanWithToasts(
       // 人话拦下（describeBlockedNotice），不静默。ttl 放宽到 12s 给动作留点击窗口。
       // 能不能一键重跑只读共享失败判定：结果不明（可能已扣钱）的那几张不在「重试」里，它们各自的节点上有「再发一次」那张卡。
       // 正文仍数全部失败；一张能直接重试的都没有时，动作换成去任务中心看。
-      const failureIds = failures.filter((failure) => generationFailureActions(failure.error.message).canRetry).map((failure) => failure.nodeId)
+      const failureIds = failures.filter((failure) => offersPaidRerun(generationFailureActions(failure.error.message))).map((failure) => failure.nodeId)
       const message =
         okCount === 0
           ? i18n.t('generationCommon.batchPlan.failed', { count: failCount, tail })

@@ -18,6 +18,5 @@ export function generationFailureActions(message: string, run?: FailureRun) {
     hint: actions.hintKey ? narrateFailureText({ key: actions.hintKey }) : report.hint,
     primary: actions.primary,
     secondary: actions.secondary,
-    canRetry: actions.canRetry,
   }
 }

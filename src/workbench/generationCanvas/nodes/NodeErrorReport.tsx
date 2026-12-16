@@ -19,6 +19,7 @@ import { setPendingCustomCallIntent } from '../../../ui/onboarding/customCallInt
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { generationFailureActions } from '../../observability/generationFailureActions'
+import { pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
 import { narrateErrorActionLabel, narrateModelKind, type GenerationErrorAction } from '../../observability/narrate'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import { copyFailureDetails } from './copyFailureDetails'
@@ -249,9 +250,8 @@ export function NodeErrorReport({
   // 主动作点不了（例：同能力里没有另一个）时退到次动作，再不行才去模型接入。
   // 「已提交、没取回」那一类的去处按任务来源分：制作 Run 去「查看制作任务」（任务中心里那一笔）；画布任务回到可找回面板
   // 「去重新取回」——画布任务上写「查看制作任务」会误导（那是 Agent 制作任务的说法），而任务中心也不是重新取回的地方。
-  const sourcePrimary: GenerationErrorAction = reportPrimary
-  const primaryAction = actionHandlers[sourcePrimary] ? sourcePrimary : reportSecondary && actionHandlers[reportSecondary] ? reportSecondary : 'open-model-access'
-  const secondaryAction = reportSecondary && reportSecondary !== primaryAction && actionHandlers[reportSecondary] ? reportSecondary : null
+  const { primary: primaryAction, secondary: secondaryAction } = pickFailureButtons(
+    { primary: reportPrimary, secondary: reportSecondary }, (action) => Boolean(actionHandlers[action]), 'open-model-access' as const)
   // 「改成图片」要点出改成**哪个**类型，否则按钮只是「改类型」——用户还得自己再想一步。
   const actionLabelParams: Record<string, string> | undefined = kindFixTarget ? { kind: narrateModelKind(kindFixTarget.requested) } : switchTarget ? { model: switchTarget.label } : undefined
 

@@ -1,4 +1,5 @@
 import { generationFailureActions } from '../../../observability/generationFailureActions'
+import { offersPaidRerun } from '../../../../../electron/shared/generationFailureCopy'
 import { narrateErrorActionLabel } from '../../../observability/narrate'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { productionMetaOf } from '../../../generationCanvas/model/productionMeta'
@@ -159,7 +160,7 @@ export function StoryboardFailureActions({ message, node, busy = false, onRetry,
       <IconRefresh size={12} stroke={1.6} className={cn(recovering && 'animate-spin')} />
       {t(recovering ? 'storyboardEditor.frame.recoverableRefetching' : 'generationCommon.production.runAction.retry-retrieval')}
     </button> : null}
-    {decision.canRetry && onRetry ? <button type="button" onClick={onRetry} disabled={busy}
+    {offersPaidRerun(decision) && onRetry ? <button type="button" onClick={onRetry} disabled={busy}
       aria-busy={busy} data-storyboard-retry-state={busy ? 'busy' : 'idle'}
       title={t('storyboardEditor.frame.retryHint')} aria-label={t('storyboardEditor.frame.retryHint')}
       className="min-h-6 max-w-full rounded-nomi-sm border border-workbench-danger px-1 text-micro leading-tight text-workbench-danger disabled:opacity-50">

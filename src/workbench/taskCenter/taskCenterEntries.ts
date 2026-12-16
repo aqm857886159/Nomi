@@ -1,6 +1,7 @@
 import { classifyGenerationError } from '../observability/classifyError'
 import { generationFeedback } from '../observability/generationFeedback'
 import { generationFailureActions } from '../observability/generationFailureActions'
+import { offersPaidRerun } from '../../../electron/shared/generationFailureCopy'
 import { narrateTaskOutcome } from '../observability/narrate'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
@@ -192,7 +193,7 @@ export function buildTaskCenterView(input: {
           ? { kind: 'cancel_generation_queue', batchId: entry.batchId, nodeId: entry.nodeId }
           : group === 'running' && resolveRunningCancelKind(node) === 'interrupt'
             ? { kind: 'interrupt_generation', nodeId: entry.nodeId }
-            : group === 'done' && outcome === 'error' && generationFailureActions(retryFailureText, matchedRun ?? node?.runs?.[0]).canRetry
+            : group === 'done' && outcome === 'error' && offersPaidRerun(generationFailureActions(retryFailureText, matchedRun ?? node?.runs?.[0]))
               ? retryActionFor(entry.draftTaskId ?? matchedRun?.attempt?.draftTaskId, entry.nodeId, node, now, isLatestForNode)
               : recoverable
                 ? { kind: 'recover_generation', nodeId: entry.nodeId }
@@ -264,7 +265,7 @@ export function buildTaskCenterView(input: {
           target: { kind: 'canvas_node', nodeId: node.id },
           action: group === 'running' && isLatestForNode && resolveRunningCancelKind(node) === 'interrupt'
             ? { kind: 'interrupt_generation', nodeId: node.id }
-            : group === 'done' && outcome === 'error' && (draftTaskId || canOfferPersistedRetry) && generationFailureActions(retryFailureText, run).canRetry
+            : group === 'done' && outcome === 'error' && (draftTaskId || canOfferPersistedRetry) && offersPaidRerun(generationFailureActions(retryFailureText, run))
               ? retryActionFor(draftTaskId, node.id, node, now, isLatestForNode)
               : recoverable
                 ? { kind: 'recover_generation', nodeId: node.id }

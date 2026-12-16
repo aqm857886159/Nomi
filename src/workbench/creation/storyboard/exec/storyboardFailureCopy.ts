@@ -10,8 +10,6 @@ type StoryboardFailureCopy = {
    * 画布错误卡下方有那一栏，分镜画面格没有——所以画面格的悬停自己把那一栏带上，那句话在这里也成立（V-1047 m4）。
    */
   hint: string
-  /** 画面格上的「重试」该不该在：结果待核对 / 只能去任务面板取回的失败，重试会被拒或者再花一次钱。 */
-  canRetry: boolean
 }
 
 /**
@@ -25,7 +23,6 @@ export function storyboardFailureCopy(errorMessage: string | null | undefined, r
   return {
     reason: report.reason,
     hint: detail ? `${report.hint}\n\n${i18n.t('generationCommon.error.technicalDetails')}${String(i18n.language).startsWith('zh') ? '：' : ': '}${detail}` : report.hint,
-    canRetry: report.canRetry,
   }
 }
 
