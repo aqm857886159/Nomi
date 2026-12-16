@@ -999,6 +999,21 @@ describe('失败原因按上游自己的码与话归类（一张目录，没有�
     expect(report.hint).not.toMatch(/原话|技术详情|反馈问题/)
   })
 
+  // 服务商根本没回过话（发送前请求头守卫拦下，没有状态码也没有业务码）：请求停在了本机，不能说「服务商不接受」（12-16 协调第 4 点）。
+  it('请求头守卫拦下、请求没出门：如实说「没有发出去」，不说服务商拒绝 / 不接受参数', () => {
+    const said = '请求头 X-Note 第 1 位「标」，码点 26631：含非法字符，无法作为 HTTP 头发送。'
+    const { httpStatus: _answered, ...notSent } = walkPayload
+    const report = classifyGenerationError(encode({ ...notSent, upstreamMsg: said },
+      `Provider request rejected (invalid header) at agent-runtime-loopback POST http://127.0.0.1:59109/v1/images/generations: ${said}`))
+    expect(report.kind).toBe('submission-not-sent')
+    expect(report.reason).toBe(i18n.t('generationCommon.observability.error.submissionNotSent.reason'))
+    expect(`${report.reason} ${report.hint}`).not.toContain(i18n.t('generationCommon.observability.error.requestRejected.reason'))
+    expect(`${report.reason} ${report.hint}`).not.toContain(i18n.t('generationCommon.observability.error.input.reason'))
+    // 我们自己的话不冒充「服务商原话」
+    expect(report.bodyQuote).toBeUndefined()
+    expect(report.providerMessage).toBeUndefined()
+  })
+
   it('URL 路径里的 /model/ 不是证据：证据只读供应商说的那句话', () => {
     const report = classifyGenerationError(encode(
       { ...walkPayload, httpStatus: 404, category: 'unknown', upstreamMsg: 'Route not found', url: 'https://relay.example/v1/model/abc' },

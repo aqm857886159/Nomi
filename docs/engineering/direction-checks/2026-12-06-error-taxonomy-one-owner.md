@@ -74,7 +74,10 @@
 - 两类都是确定性失败：主动作「换个模型」，「重试」降为次动作（同文件头「确定性失败给换个模型」那条规则）。
 - 原话放哪成了 `GENERATION` 表的一列（`quote: 'body' | 'details'`），投影只给 `bodyQuote` 或 `providerMessage` 其一——同一句原话不可能同时出现在正文和技术详情。
 - 第二个家删掉：`assistantProblem` 的服务商分支改成 `decideProblem(readGenerationFailureEvidence(...))` 的 `{ class, code }` 投影。
+- 服务商根本没回过话的 `input`（发送前请求头守卫拦下：没有状态码、没有业务码）→ `submission-not-sent`「这次生成没有发出去」，不再说「服务商不接受其中一项参数」。同一个 `inputReason` 判，不加特例分支。
+- 说明里提到的东西必须在同一个界面上找得到：`request-rejected` 有原话时给三句，各跟各的界面走——紧挨正文原话的 `quoteHint`（只和原话捆在一起交出去：`bodyQuote: { text, hint }`），带技术详情的界面（`describeSurfaceFailure` 的调用方：Agent 错误条、SurfaceFailure）用 `detailsHint` 指过去，没有原话也没有技术详情的 toast 用不提界面元素的顶层 `hint`。拿不到原话的界面在类型上就拿不到「照原话改」那句。
+- 传输层 `upstreamMsg` 截到 256 字时带「…」（`vendorHttp` 同一个截断点），不再像话没说完。
 
 **部分撤回 2026-12-07 Slice 3「原话只进技术详情」**：只对服务商回了话的 `request-rejected` 与 `input` 两类，原话进卡片正文（标「服务商原话」、默认两行、放不下才给「展开」）。理由：这两类我们说不出比服务商更准的原因，它的原话是创作者唯一能照着改的依据；技术文本过滤（JSON / HTML / 堆栈 / 我们的占位）照旧生效。
 
-**再出现会从哪来**：上游用 `param` 字段而非 `code` 点名参数（OpenAI 式 `code: null, param: 'size'`）。这一刀不读 `param`（`jsonUtils` 在 #1980 的文件清单里）；#1980 合入后由协调派一刀把 `param` 接进同一张判据。
+**再出现会从哪来**：上游用 `param` 字段而非 `code` 点名参数（OpenAI 式 `code: null, param: 'size'`）。这一刀不读 `param`（`jsonUtils` 在 #1980 的文件清单里）；#1980 已合入，由协调派一刀把 `param` 接进同一张判据（`jsonUtils` 读 `param`，把 OpenAI 式的 400 归到 input）。另一处同类残留：既有几类的说明（如 `localProcessing.hint`「具体原因在下方的技术详情里」）也会进没有技术详情的 toast（浏览器取提示词失败、样片行定稿失败）；这一刀只把 `request-rejected` 做成按界面分句，其余类留给同一套 `detailsHint` 做法收口。

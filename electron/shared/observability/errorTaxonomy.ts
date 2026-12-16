@@ -333,13 +333,16 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
 }
 
 /**
- * 传输层的 `input` 只说「请求被拒了」（400 / 422 / 409 / 业务码一律落这里），不说为什么。服务商回了话：码点名了参数
- * 才说「参数不被接受」，没点名就如实说「服务商拒绝了这次请求」并把它的原话摆出来——把每个 400 都说成参数问题就是猜
- * （2026-12-15 秘塔：真原因是我们发的 Idempotency-Key 超长，卡上却叫创作者去查比例 / 尺寸）。服务商没回话的
- * （本机请求头守卫）保持 input。
+ * 传输层的 `input` 只说「请求被拒了」（400 / 422 / 409 / 业务码一律落这里），不说是谁拒的、为什么。这里按证据说实话：
+ * - 服务商根本没回过话（没有状态码、也没有业务码）：请求停在了这台电脑上（发送前的请求头守卫拦下），
+ *   不能说「服务商不接受」→ submission-not-sent（12-16 协调第 4 点）；
+ * - 回了话、上游码点名了参数 → input（参数不被接受）；
+ * - 回了话、没点名参数 → request-rejected：如实说被拒并把原话摆出来。把每个 400 都说成参数问题就是猜
+ *   （2026-12-15 秘塔：真原因是我们发的 Idempotency-Key 超长，卡上却叫创作者去查比例 / 尺寸）。
  */
-function inputReason(facts: GenerationFailureEvidence): 'input' | 'request-rejected' {
-  return facts.vendorAnswered && !facts.parameterNamed ? 'request-rejected' : 'input'
+function inputReason(facts: GenerationFailureEvidence): 'input' | 'request-rejected' | 'submission-not-sent' {
+  if (!facts.vendorAnswered) return 'submission-not-sent'
+  return facts.parameterNamed ? 'input' : 'request-rejected'
 }
 
 function assetFailure(kind: 'asset-too-large' | 'asset-upload-failed', facts: GenerationFailureEvidence): Draft {
