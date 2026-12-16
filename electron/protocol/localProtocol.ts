@@ -18,6 +18,9 @@ function withLocalAssetHeaders(headers?: HeadersInit): Headers {
   // canvas.toDataURL() 需要 CORS 头，否则 crossOrigin='anonymous' 加载的图片会污染画布
   // 导致九宫格/裁切等操作静默失败（SecurityError 被吞掉）。
   next.set("Access-Control-Allow-Origin", "*");
+  next.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  next.set("Access-Control-Allow-Headers", "Range, Content-Type");
+  next.set("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges");
   next.set("Cross-Origin-Resource-Policy", "cross-origin");
   next.set("Accept-Ranges", "bytes");
   // 每一条 nomi-local 响应都自带产物策略：这里是**内容离开磁盘的唯一出口**，
@@ -225,6 +228,7 @@ function nonProjectHostSegments(rawUrl: string): { hostname: string; segments: s
 }
 
 export async function handleNomiLocalRequest(request: Request): Promise<Response> {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: withLocalAssetHeaders() });
   const nonProject = nonProjectHostSegments(request.url);
   if (nonProject && (nonProject.hostname === "runtime" || nonProject.hostname === "model" || nonProject.hostname === "skill-preview")) {
     try {

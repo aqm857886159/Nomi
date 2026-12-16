@@ -8,7 +8,7 @@ import { usePointerSession } from '../timeline/timelineGesture'
 import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
-import { resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
+import { computeTimelineDuration, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
 import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { framingOfTarget, resolveFramingTarget } from '../timeline/framingTarget'
@@ -19,12 +19,12 @@ import OverlaySelectionBox from './OverlaySelectionBox'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import { buildClipPlaybackSyncKey, findClipByType as findClip } from '../player/timelinePlayback'
 import { usePreviewBgmPlayback, usePreviewMediaAudio } from './usePreviewBgmPlayback'
+import { resumePreviewAudioOutput } from './previewAudioOutput'
 import { PREVIEW_RATIOS } from './previewAspectRatios'
 import { exportTimelineToMp4, isExportCancelledError, type ExportTimelineToMp4Options } from '../export/exportApi'
 import { markChecklistStep } from '../onboarding/onboardingState'
 import { reportPreviewExportFailure, reportPreviewExportSuccess } from './previewExportFeedback'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
-import { computeTimelineDuration } from '../timeline/timelineMath'
 import { isProjectOpen, withProjectAction } from '../project/projectCanvasReadSurface'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
@@ -198,6 +198,7 @@ export default function TimelinePreview({
   }, [])
 
   const stepFrame = React.useCallback((delta: number) => {
+    void resumePreviewAudioOutput()
     const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
     setTimelinePlayhead(Math.max(0, Math.min(totalFrames, baseFrame + delta)))
   }, [setTimelinePlayhead, totalFrames])
@@ -341,10 +342,9 @@ export default function TimelinePreview({
 
   const togglePlayback = React.useCallback(() => {
     if (totalFrames <= 0) return
+    if (!playing) void resumePreviewAudioOutput()
     const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
-    if (baseFrame >= totalFrames) {
-      setTimelinePlayhead(0)
-    }
+    if (baseFrame >= totalFrames) setTimelinePlayhead(0)
     setTimelinePlaying(!playing)
   }, [playing, setTimelinePlayhead, setTimelinePlaying, totalFrames])
 
@@ -484,8 +484,8 @@ export default function TimelinePreview({
               hasVideoTransform && 'will-change-transform',
               videoFitClass,
             )}
+            crossOrigin="anonymous"
             src={videoPlaybackUrl}
-            crossOrigin="use-credentials"
             playsInline
             preload="auto"
             style={videoStyle}
@@ -523,8 +523,8 @@ export default function TimelinePreview({
         {audioUrl ? (
           <audio
             ref={audioRef}
+            crossOrigin="anonymous"
             src={audioUrl}
-            crossOrigin="use-credentials"
             preload="auto"
             className="hidden"
             aria-hidden="true"

@@ -1,0 +1,243 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-16-preview-audio-output",
+  "problem_type": "预览媒体跨源读取与会话音频输出生命周期不一致",
+  "symptom": "旧舞台挂载主视频和配乐时创建的 AudioContext 数为零，媒体使用凭据请求。对缺失素材的 OPTIONS 预检返回 404。",
+  "direct_cause": "三个播放入口只同步 DOM 音量，转场还单独设置静音。媒体请求使用凭据，协议却只返回通配来源，预检进入了文件读取路径。",
+  "class_root": "时间轴的淡变已有统一计算，输出连接缺少按元素身份管理的会话主人。旧测试只检查 DOM 音量与文件字节，漏掉音频图连接及预检。",
+  "affected_population": [
+    "在预览中切换片段、播放配乐和转场、切换工作区后继续播放的创作者"
+  ],
+  "scope_paths": [
+    "src/workbench/preview/previewAudioOutput.ts",
+    "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/TimelineTransitionLayer.tsx",
+    "src/workbench/preview/usePreviewBgmPlayback.ts",
+    "src/workbench/WorkbenchShell.tsx",
+    "electron/protocol/localProtocol.ts",
+    "src/workbench/preview/previewMediaSync.ts"
+  ],
+  "entry_points": [
+    "PreviewWorkspace → TimelinePreview / TimelineTransitionLayer / usePreviewBgmPlayback → usePreviewMediaAudio",
+    "handleNomiLocalRequest → withLocalAssetHeaders"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.w3.org/TR/webaudio-1.0/#MediaElementAudioSourceNode",
+      "checked_at": "2026-12-16",
+      "purpose": "核对跨源媒体在 Web Audio 中输出静音的条件。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://fetch.spec.whatwg.org/#cors-protocol-and-credentials",
+      "checked_at": "2026-12-16",
+      "purpose": "核对通配来源、凭据模式与预检响应头。"
+    }
+  ],
+  "invariants": [
+    "主视频、转场、配乐共享一个上下文，同一元素换源或重新连接只创建一个音源，卸载后活动连接数为零。",
+    "隐藏时挂起，返回后由用户手势恢复。静音与淡变在增益节点生效，无法创建上下文时沿用 DOM 控制。",
+    "媒体先设置匿名模式再加载，预检无需打开文件，分段读取保留字节范围及产物 CSP。",
+    "DOM 音量与节点增益对 0 和 1 精确写入，其他值的变化不超过 0.001 时跳过写入。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/preview/previewAudioOutput.ts",
+    "tests": [
+      "src/workbench/preview/previewAudioOutput.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "handleNomiLocalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "TimelinePreview"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "attachPreviewMediaAudio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/WorkbenchShell.tsx",
+      "symbol": "PreviewWorkspace"
+    },
+    {
+      "kind": "write",
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "withLocalAssetHeaders"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "syncMediaElementAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "clampMediaVolume"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "shouldWriteMediaVolume"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "clampMediaVolume"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "shouldWriteMediaVolume"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "suspendPreviewAudioOutput"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "resumePreviewAudioOutput"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "usePreviewMediaAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "usePreviewBgmPlayback"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "resumePreviewAudioOutput"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "usePreviewMediaAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "syncPreviewMediaAudioOutput"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "attachPreviewMediaAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "usePreviewMediaAudio"
+    }
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 19,
+    "why_not": "三个媒体宿主分别拥有各自的元素，工作区拥有可见性与手势，协议拥有预检与分段响应。它们调用同一个输出模块或协议处理器。"
+  },
+  "generality_proof": "元素身份与地址分离，连接、增益和挂起都由会话管理。任意视频与配乐切换均经同一 Hook，所有本地媒体的预检与成功读取共用响应头。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "attachPreviewMediaAudio",
+      "responsibility": "按元素身份复用音源，集中连接和释放预览音频图。"
+    },
+    {
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "handleNomiLocalRequest",
+      "responsibility": "在文件解析前处理预检，并向媒体读取提供一致的跨源响应头。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "entry_point": "TimelinePreview",
+      "disposition": "enforced",
+      "evidence": "主视频与配乐在同一舞台换源，验证音源和增益节点复用。"
+    },
+    {
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "entry_point": "TimelineTransitionLayer",
+      "disposition": "enforced",
+      "evidence": "转场两端都经 usePreviewMediaAudio 连接，移除 JSX 独立静音。"
+    },
+    {
+      "path": "src/workbench/export/exportApi.ts",
+      "entry_point": "exportTimelineToMp4",
+      "disposition": "not-affected",
+      "evidence": "FFmpeg 导出不导入预览输出模块，回归测试独立扫描导出路径。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次主视频或配乐换源、转场重挂以及跨源请求都可能再次触及同一机制。",
+    "same_class_scan": [
+      "door-map 枚举 usePreviewMediaAudio 的主视频、转场和配乐调用及上层宿主。",
+      "检查 withLocalAssetHeaders 的整文件、分段、缩略图和运行时资产出口，核对 handleNomiLocalRequest 注册。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/preview/previewAudioOutput.ts",
+    "invariant": "一个元素只建立一个音源，活动期间只保留一条通往同一目的地的增益连接。",
+    "failure_mode": "按元素缓存音源并按当前连接身份清理，旧句柄无法断开新连接。预检提前返回空响应，不读取素材。",
+    "exception_policy": "none",
+    "strategy": "删除独立静音写入，统一管理连接和增益。三个媒体入口均在设置地址之前选择匿名模式。",
+    "artifacts": [
+      "src/workbench/preview/previewAudioOutput.ts",
+      "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "electron/protocol/localProtocol.ts",
+      "src/workbench/preview/previewMediaSync.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/preview/previewAudioOutput.test.tsx",
+    "electron/protocol/localProtocol.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/preview/previewAudioOutput.test.tsx",
+    "electron/protocol/localProtocol.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/preview/TimelinePreview.tsx",
+      "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "src/workbench/preview/usePreviewBgmPlayback.ts"
+    ],
+    "rationale": "删除凭据加载、转场独立静音和 Hook 直接写 DOM 的分叉。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "基于现有 Web Audio 和 Fetch 标准接口，应用负责元素身份、工作区生命周期和协议响应，无需新增或升级依赖。",
+    "exit_criteria": []
+  },
+  "migration": "只影响当前窗口的音频连接，已有时间轴、淡变参数和 FFmpeg 导出保持原状。",
+  "residual_risks": [
+    "组件测试使用模拟音频节点。未启动 Electron，实际设备出声、浏览器自动播放策略和本地协议联调未验证。"
+  ]
+}

@@ -200,18 +200,24 @@ export function resolvePreviewMediaClockStatus(params: {
   }
 }
 
-/**
- * Idempotent HTMLMediaElement audio property writer: skips DOM writes when computed volume
- * is within 0.001 of current `media.volume` and `media.muted` already matches.
- */
+export function clampMediaVolume(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0
+}
+
+/** Skip tiny changes between frames but always reach exact silence and unity. */
+export function shouldWriteMediaVolume(current: number, target: number): boolean {
+  return Math.abs(current - target) > MEDIA_VOLUME_EPSILON ||
+    (target === 0 && current !== 0) || (target === 1 && current !== 1)
+}
+
 export function syncMediaElementAudio(
   media: HTMLMediaElement,
   nextVolume: number,
   muted: boolean,
 ): boolean {
-  const clamped = Number.isFinite(nextVolume) ? Math.max(0, Math.min(1, nextVolume)) : 0
+  const clamped = clampMediaVolume(nextVolume)
   let changed = false
-  if (Math.abs(media.volume - clamped) > MEDIA_VOLUME_EPSILON) {
+  if (shouldWriteMediaVolume(media.volume, clamped)) {
     media.volume = clamped
     changed = true
   }

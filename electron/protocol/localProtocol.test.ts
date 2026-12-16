@@ -56,6 +56,31 @@ function assetUrl(relativePath = "assets/generated/clip.mp4"): string {
 }
 
 describe("handleNomiLocalRequest", () => {
+  it("answers anonymous media preflights without opening a file and exposes range metadata", async () => {
+    const preflight = await handleNomiLocalRequest(new Request(assetUrl("missing.mp4"), {
+      method: "OPTIONS",
+      headers: { Origin: "https://preview.example", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "range" },
+    }));
+    expect(preflight.status).toBe(204);
+    expect(preflight.body).toBeNull();
+
+    const head = await handleNomiLocalRequest(new Request(assetUrl(), { method: "HEAD" }));
+    expect(head.status).toBe(200);
+    expect(head.body).toBeNull();
+    const ranged = await handleNomiLocalRequest(new Request(assetUrl(), { headers: { Range: "bytes=1-3" } }));
+    expect(ranged.status).toBe(206);
+    expect(await ranged.text()).toBe("123");
+    for (const { headers } of [preflight, head, ranged]) {
+      expect(headers.get("Access-Control-Allow-Origin")).toBe("*");
+      expect(headers.get("Access-Control-Allow-Methods")).toBe("GET, HEAD, OPTIONS");
+      expect(headers.get("Access-Control-Allow-Headers")).toBe("Range, Content-Type");
+      expect(headers.get("Access-Control-Expose-Headers")).toBe("Content-Range, Content-Length, Accept-Ranges");
+      expect(headers.get("Cross-Origin-Resource-Policy")).toBe("cross-origin");
+      expect(headers.get("Accept-Ranges")).toBe("bytes");
+      expect(headers.get("Content-Security-Policy")).toBe(LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY);
+    }
+  });
+
   // 这条原先钉的是「`Readable.toWeb` 被调用过」——那是钉实现、不是钉契约，
   // 换个等价实现就会假红。它真正要守的是：**别把裸 Node 流交给 protocol.handle**
   // （Chromium 的媒体请求会挂住）。现在直接钉那个契约本身。
