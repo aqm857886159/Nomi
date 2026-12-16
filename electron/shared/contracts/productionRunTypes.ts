@@ -565,6 +565,11 @@ export type ProductionRunDraftSummary = {
   shotCount: number;
 };
 
+/** deleted 表示退出列表（画布单镜核对完毕），磁盘上的 Run 仍保留。 */
+export type ProductionRunListChange =
+  | { type: "upsert"; summary: ProductionRunSummary }
+  | { type: "deleted"; projectId: string; runId: string; revision: number };
+
 export type ProductionRunSummary = Pick<
   ProductionRun,
   "runId" | "projectId" | "revision" | "status" | "stageId" | "playbook" | "origin" | "budget" | "updatedAt"

@@ -1,0 +1,421 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "固定项目挂载后只推进时钟即可复现多余读取，问题来自定时器及写入通知覆盖范围。"
+  },
+  "id": "2026-12-16-task-center-push",
+  "problem_type": "任务列表缺少随持久化提交发布的变更通知",
+  "symptom": "创作者停在项目里不操作，3.5 秒内制作和导出列表各读三次。任务完成后进度环仍要等下一次刷新。",
+  "direct_cause": "TaskCenterButton 每 1500ms 重读两张表。制作命令旁路不含创建，导出创建未广播且转发依赖已绑定项目的请求。",
+  "class_root": "设计阶段只规定按钮与面板共用分组，未规定列表投影由写入方发布。旧 TaskCenterPanel 测试没有挂载常驻按钮，也就测不到静止成本或首读与推送的先后。",
+  "affected_population": [
+    "打开项目的桌面用户，包括 Agent 创建草稿、批量制作、导出与启动恢复"
+  ],
+  "scope_paths": [
+    "electron/productionRun/productionRunRepository.ts",
+    "electron/productionRun/productionRunEventTap.ts",
+    "electron/productionRun/productionRunIpc.ts",
+    "electron/shared/contracts/productionRunTypes.ts",
+    "electron/export/exportJobManager.ts",
+    "electron/export/exportJobIpc.ts",
+    "electron/main.ts",
+    "electron/preload/ipcCall.ts",
+    "electron/preload/mediaBridge.ts",
+    "electron/preload/runtimeBridge.ts",
+    "src/desktop/productionRunBridgeTypes.ts",
+    "src/workbench/taskCenter/TaskCenterButton.tsx",
+    "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+    "src/workbench/production/useActiveProductionRun.ts",
+    "src/workbench/production/productionRunStore.ts",
+    "src/workbench/taskCenter/productionRunTaskCenter.ts",
+    "src/workbench/taskCenter/TaskCenterPanel.tsx"
+  ],
+  "entry_points": [
+    "制作仓库 create、createGenerationDraft、execute 与 executeBatch",
+    "ExportJobManager 创建、进度、完成、失败、取消与重启回收",
+    "主窗口任务按钮和面板，挂载、切项目与销毁"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "复用本仓 ExportJobManager.onEvent 与 productionRunRepository.list 的摘要和项目可见性规则。轮询频率、写入覆盖和项目身份由本仓决定。",
+  "invariants": [
+    "创作者看见当前项目的最新进度和待处理提示。挂载后静置 3500ms 两列表各只调用一次，变化无需等待时钟或重读列表。",
+    "已提交的变更与列表用同一投影。延迟的初始快照不能回滚新状态或恢复已移出的行，其他项目和销毁的窗口收不到更新。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+    "tests": [
+      "src/workbench/taskCenter/TaskCenterButton.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-30",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/export/exportJobIpc.ts",
+      "symbol": "subscribeExportJobEvents"
+    },
+    {
+      "kind": "read",
+      "path": "electron/export/exportJobIpc.ts",
+      "symbol": "listExportJobs"
+    },
+    {
+      "kind": "read",
+      "path": "electron/preload/ipcCall.ts",
+      "symbol": "RendererLogEntry"
+    },
+    {
+      "kind": "read",
+      "path": "electron/preload/mediaBridge.ts",
+      "symbol": "taskEventSubscription"
+    },
+    {
+      "kind": "read",
+      "path": "electron/preload/runtimeBridge.ts",
+      "symbol": "ProductionRunListChange"
+    },
+    {
+      "kind": "read",
+      "path": "electron/preload/runtimeBridge.ts",
+      "symbol": "taskEventSubscription"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunEventTap.ts",
+      "symbol": "ProductionRunSummary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunEventTap.ts",
+      "symbol": "ProductionRunListChange"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunEventTap.ts",
+      "symbol": "inProductionRunList"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunEventTap.ts",
+      "symbol": "onListChange"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunIpc.ts",
+      "symbol": "onListChange"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "ProductionRunSummary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "inProductionRunList"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "onListChange"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "RendererLogEntry"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/productionRunBridgeTypes.ts",
+      "symbol": "ProductionRunListChange"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/productionRunBridgeTypes.ts",
+      "symbol": "ProductionRunSummary"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/rendererLog.ts",
+      "symbol": "RendererLogEntry"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/production/productionRunStore.ts",
+      "symbol": "useProductionRunStore"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/production/productionRunView.ts",
+      "symbol": "ProductionRunSummary"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/production/releaseUnknownSubmission.ts",
+      "symbol": "useProductionRunStore"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/production/retryProductionRetrieval.ts",
+      "symbol": "useProductionRunStore"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/production/useActiveProductionRun.ts",
+      "symbol": "useProductionRunStore"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/production/useProductionStatus.ts",
+      "symbol": "useProductionRunStore"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/productionRunTaskCenter.ts",
+      "symbol": "ProductionRunSummary"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "useTaskCenterSnapshots"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "useProductionRunStore"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "mergeProductionRunSummaries"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "buildProductionRunTaskRows"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "buildExportJobTaskRows"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "ProductionRunSummary"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "buildProductionRunTaskRows"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "buildExportJobTaskRows"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+      "symbol": "ProductionRunSummary"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "createGenerationDraft"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/exportJobManager.ts",
+      "symbol": "saveAndEmit"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/exportJobManager.ts",
+      "symbol": "cancelJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/exportJobManager.ts",
+      "symbol": "reapStaleActiveJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "cancelJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "createJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "updateJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "completeJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "failJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationOperationStore.ts",
+      "symbol": "createGenerationDraft"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "commitSnapshot"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "executeBatchUnlocked"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "createGenerationDraft"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunService.ts",
+      "symbol": "createGenerationDraft"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "createGenerationDraft"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/contracts/productionRunTypes.ts",
+      "symbol": "ProductionRunSummary"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "registerExportJobIpc"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "registerProductionRunIpc"
+    }
+  ],
+  "door_reduction": {
+    "before": 21,
+    "after": 52,
+    "why_not": "初查覆盖制作和导出的写入口及按钮、面板。扩查增加了 IPC 装配、预载桥、共享类型与详情读取方。不同任务分别保存，按钮和面板共享同一项目快照，只有展开的整卡才按更新的修订号读取详情。"
+  },
+  "generality_proof": "在仓库提交后发布同一份列表摘要，所有驱动和交互入口都经过仓库。导出由管理器发布已保存的快照。每个项目先订阅再加载，覆盖任意新任务、页面停留时间和响应顺序。",
+  "shared_boundaries": [
+    {
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "createProductionRunRepository",
+      "responsibility": "每个仓库实例只为已提交的列表变化发布摘要，命令重放不产生新变化。"
+    },
+    {
+      "path": "electron/export/exportJobManager.ts",
+      "symbol": "ExportJobManager",
+      "responsibility": "创建、更新和回收后发布状态与进度，保留原有事件类型。"
+    },
+    {
+      "path": "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+      "symbol": "useTaskCenterSnapshots",
+      "responsibility": "隔离组件生命周期，合并首次读取与实时变化，向按钮和面板提供同一份摘要。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "entry_point": "createGenerationDraft",
+      "disposition": "enforced",
+      "evidence": "草稿不经过 execute，和普通创建一起接入仓库的列表发布点。"
+    },
+    {
+      "path": "electron/export/exportJobManager.ts",
+      "entry_point": "createJob",
+      "disposition": "enforced",
+      "evidence": "新建 queued 任务使用 store.create，和进度写入共用发布点。"
+    },
+    {
+      "path": "electron/export/exportJobIpc.ts",
+      "entry_point": "registerExportJobIpc",
+      "disposition": "enforced",
+      "evidence": "订阅不依赖首次 list 成功，投递前核实已提交的项目身份。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "所有用户、项目和后台创建入口都能反复触发空闲读，单改刷新频率仍会产生无变化的读取。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs --write=executeBatchUnlocked,saveAndEmit,createJob,updateJob,completeJob,failJob,cancelJob,reapStaleActiveJob,createGenerationDraft --read=subscribeExportJobEvents,mergeProductionRunSummaries,buildProductionRunTaskRows,buildExportJobTaskRows,listExportJobs --roots=electron/productionRun,electron/export,electron/capabilityCore,src/workbench/taskCenter",
+      "追踪 productionRunService、withEventTap、productionRunRuntime、exportJobs、exportApi 和主窗口装配。扫描 jobs.delete、Run 删除与画布索引，未发现两种任务有实体删除接口。",
+      "node scripts/door-map.mjs --write=commitSnapshot,registerProductionRunIpc,registerExportJobIpc,executeBatchUnlocked,saveAndEmit,createJob,updateJob,completeJob,failJob,cancelJob,reapStaleActiveJob,createGenerationDraft --read=onListChange,ProductionRunListChange,ProductionRunSummary,taskEventSubscription,useTaskCenterSnapshots,inProductionRunList,useProductionRunStore,RendererLogEntry,subscribeExportJobEvents,mergeProductionRunSummaries,buildProductionRunTaskRows,buildExportJobTaskRows,listExportJobs --roots=electron/productionRun,electron/export,electron/capabilityCore,electron/preload,src/workbench/taskCenter,src/workbench/production,src/desktop",
+      "node scripts/door-map.mjs --write=registerProductionRunIpc,registerExportJobIpc --read=ProductionRunListChange,ProductionRunSummary,RendererLogEntry 补入 main.ts 装配与共享类型。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+    "invariant": "挂载和项目切换之外的任务摘要变化只能从写入方推送，静置不读列表。",
+    "failure_mode": "按项目及窗口解除监听，初始请求失效后不能覆盖新项目，旧版本和已移出的行不会复活。",
+    "exception_policy": "none",
+    "strategy": "移除常驻按钮的定时读取，两种类型各自只有一次初始化和一条变更流。复查时重跑静置、首次列表失败、草稿创建、撤出和切项目用例，任一失效就重开。",
+    "artifacts": [
+      "electron/productionRun/productionRunRepository.ts",
+      "electron/export/exportJobManager.ts",
+      "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "src/workbench/taskCenter/useTaskCenterSnapshots.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/taskCenter/TaskCenterButton.test.tsx",
+    "electron/productionRun/productionRunRepository.test.ts",
+    "electron/export/exportJobManager.test.ts",
+    "electron/productionRun/productionRunIpc.test.ts",
+    "electron/export/exportJobIpcHandlers.test.ts",
+    "electron/preload/runtimeBridge.test.ts",
+    "src/workbench/taskCenter/TaskCenterPanel.redesign.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/taskCenter/TaskCenterButton.test.tsx",
+    "electron/productionRun/productionRunRepository.test.ts",
+    "electron/export/exportJobManager.test.ts",
+    "electron/productionRun/productionRunIpc.test.ts",
+    "electron/export/exportJobIpcHandlers.test.ts",
+    "electron/preload/runtimeBridge.test.ts",
+    "src/workbench/taskCenter/TaskCenterPanel.redesign.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "src/workbench/production/useActiveProductionRun.ts",
+      "src/workbench/production/productionRunStore.ts"
+    ],
+    "rationale": "删除常驻按钮的 1500ms 列表刷新和展开详情的 1500ms 事件查询。面板首开按原逻辑选择整卡，后续只在该卡的摘要版本更新时读详情。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "触发条件和投影均由应用定义，沿用已有 Electron IPC 与 React 生命周期，无依赖变动。",
+    "exit_criteria": []
+  },
+  "migration": "沿用磁盘 Run 日志与导出清单，首次快照加载历史任务，无数据迁移。",
+  "residual_risks": [
+    "进程之外直接改写磁盘不会触发进程内事件。按钮测试使用受控桥接，不能据此推断实际预览帧率变化。"
+  ]
+}

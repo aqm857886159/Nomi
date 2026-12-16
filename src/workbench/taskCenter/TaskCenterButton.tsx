@@ -3,17 +3,14 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconListCheck } from '@tabler/icons-react'
-import type { ProductionRunSummary } from '../../../electron/shared/contracts/productionRunTypes'
-import type { ExportJobSnapshot } from '../../../electron/shared/contracts/exportJobManager'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchButton } from '../../design'
-import { getDesktopBridge } from '../../desktop/bridge'
-import { logRendererWarn } from '../../desktop/rendererLog'
 import { cn } from '../../utils/cn'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 import { useProductionRunStore } from '../production/productionRunStore'
 import { useWorkbenchStore } from '../workbenchStore'
+import { useTaskCenterSnapshots } from './useTaskCenterSnapshots'
 import { TaskCenterPanel } from './TaskCenterPanel'
 import { pendingTaskCount, resolveTaskButtonTone, summarizeTaskCenterGeneration, summarizeTaskCenterRows } from './taskCenterEntries'
 import { buildProductionRunTaskRows, mergeProductionRunSummaries, productionRunTaskLabels } from './productionRunTaskCenter'
@@ -37,58 +34,14 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
   const batches = useGenerationQueueStore((state) => state.batches)
   // 任务中心只按 id 取标题/状态/进度合成任务行，不读 position → 位置稳定投影（suspect #1）。
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
-  const [productionRuns, setProductionRuns] = React.useState<ProductionRunSummary[]>([])
-  const [exportJobs, setExportJobs] = React.useState<ExportJobSnapshot[]>([])
+  const { productionRuns, removedRuns, exportJobs } = useTaskCenterSnapshots(projectId)
   const detailedProductionRun = useProductionRunStore((state) => (
-    state.projectId === projectId ? state.run : null
+    state.run && state.run.projectId === projectId && !removedRuns.has(state.run.runId) ? state.run : null
   ))
   const resolvedProductionRuns = React.useMemo(
     () => mergeProductionRunSummaries(productionRuns, detailedProductionRun),
     [detailedProductionRun, productionRuns],
   )
-  const resolvedExportJobs = React.useMemo(
-    () => exportJobs.filter((job) => job.projectId === projectId),
-    [exportJobs, projectId],
-  )
-
-  const refreshProductionRuns = React.useCallback(async (): Promise<void> => {
-    if (!projectId) {
-      setProductionRuns([])
-      return
-    }
-    const bridge = getDesktopBridge()?.productionRuns
-    if (!bridge) return
-    try {
-      setProductionRuns(await bridge.list(projectId))
-    } catch (error) {
-      // Preserve the last durable snapshot while a transient IPC refresh fails.
-      logRendererWarn('task-center-runs-refresh-failed', { projectId }, error)
-    }
-  }, [projectId])
-
-  const refreshExportJobs = React.useCallback(async (): Promise<void> => {
-    if (!projectId) {
-      setExportJobs([])
-      return
-    }
-    const bridge = getDesktopBridge()?.exports
-    if (!bridge?.list) return
-    try {
-      const jobs = await bridge.list()
-      setExportJobs(jobs.filter((job) => job.projectId === projectId))
-    } catch (error) {
-      // Preserve the last exact project snapshot while a transient IPC refresh fails.
-      logRendererWarn('task-center-exports-refresh-failed', { projectId }, error)
-    }
-  }, [projectId])
-
-  React.useEffect(() => {
-    setExportJobs([])
-    void Promise.all([refreshProductionRuns(), refreshExportJobs()])
-    if (!projectId) return
-    const id = window.setInterval(() => void Promise.all([refreshProductionRuns(), refreshExportJobs()]), 1_500)
-    return () => window.clearInterval(id)
-  }, [projectId, refreshExportJobs, refreshProductionRuns])
 
   // 失焦提醒的订阅住这里：本按钮全程挂载（跟着顶栏），是最稳的宿主。
   useBatchFinishNotifier()
@@ -124,7 +77,7 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
     const generation = summarizeTaskCenterGeneration({ projectId, entries, batches, nodes })
     const extra = [
       ...buildProductionRunTaskRows(resolvedProductionRuns, productionRunTaskLabels((key, options) => t(key, options))),
-      ...buildExportJobTaskRows(resolvedExportJobs, exportJobTaskLabels((key) => t(key))),
+      ...buildExportJobTaskRows(exportJobs, exportJobTaskLabels((key) => t(key))),
     ]
     if (extra.length === 0) return generation
     const extraSummary = summarizeTaskCenterRows(extra)
@@ -144,7 +97,7 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
       ...(overallProgressPercent !== undefined ? { overallProgressPercent } : {}),
       ...(generation.pausedBatchId ? { pausedBatchId: generation.pausedBatchId } : {}),
     }
-  }, [projectId, entries, batches, nodes, resolvedExportJobs, resolvedProductionRuns, t])
+  }, [projectId, entries, batches, nodes, exportJobs, resolvedProductionRuns, t])
 
   const tone = resolveTaskButtonTone(summary)
   const pending = pendingTaskCount(summary)
@@ -229,7 +182,7 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
         opened={opened}
         onClose={() => setOpened(false)}
         productionRuns={resolvedProductionRuns}
-        exportJobs={resolvedExportJobs}
+        exportJobs={exportJobs}
         onRevealProductionRun={(targetProjectId, runId) => {
           useWorkbenchStore.getState().setWorkspaceMode('generation')
           useWorkbenchStore.getState().setProjectAgentDockCollapsed(false)

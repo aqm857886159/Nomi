@@ -540,6 +540,7 @@ function registerIpc(): void {
   registerDirectorMobileIpc();
   registerExportJobIpc({
     getActiveProjectSelection: () => canvasReadSurfaceRuntime.getCommittedProjectSelection(),
+    subscribeCommittedProject: canvasReadSurfaceRuntime.subscribeCommittedProject,
   });
   registerTaskIpcHandlers(loadRuntimeModule, loadCapabilityCoreModule);
   // 「接入 AI 编程助手」卡：读接入状态/配置片段 + 一键写入/撤销 ~/.claude.json 的 mcpServers.nomi。

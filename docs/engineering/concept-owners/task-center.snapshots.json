@@ -1,0 +1,37 @@
+{
+  "name": "任务中心项目快照",
+  "subject": "task-center.snapshots",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "renderer",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+    "symbol": "useTaskCenterSnapshots"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+      "symbol": "useTaskCenterSnapshots"
+    },
+    {
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "createProductionRunRepository"
+    },
+    {
+      "path": "electron/export/exportJobManager.ts",
+      "symbol": "ExportJobManager"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/taskCenter/TaskCenterButton.test.tsx",
+  "allowed_consumers": [
+    "electron/productionRun/productionRunIpc.ts",
+    "electron/export/exportJobs.ts",
+    "src/workbench/taskCenter/TaskCenterButton.tsx",
+    "src/workbench/taskCenter/TaskCenterPanel.tsx"
+  ],
+  "since": "2026-12-16",
+  "notes": "制作仓库发布与列表相同的摘要，导出管理器发布已保存的任务快照。按钮与面板共享当前项目的初始列表和增量合并结果。任务分组由 task-center.grouping 决定。"
+}

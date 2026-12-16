@@ -83,6 +83,28 @@ describe("ExportJobManager", () => {
     canonicalRootDigest: "root-project-1",
   });
 
+  it("publishes queued, progress and every settlement, including orphan recovery", async () => {
+    const projectDir = makeTempDir();
+    const manifest = makeManifest();
+    const input = { projectIdentity, projectDir, manifest };
+    new ExportJobManager().createJob(input);
+    const manager = new ExportJobManager();
+    const events: ExportJobEvent[] = [];
+    const stop = manager.onEvent(event => events.push(event));
+    const first = manager.createJob(input);
+    manager.updateJob(first.id, { status: "encoding", progress: { ratio: 0.42 } });
+    manager.completeJob(first.id, successfulResult(projectDir, manifest));
+    manager.failJob(manager.createJob(input).id, new Error("encoder stopped"));
+    await manager.cancelJob(manager.createJob(input).id);
+    stop();
+    expect(events.filter(e => e.type === "status").map(e => e.snapshot.status)).toEqual([
+      "failed", "queued", "encoding", "succeeded", "queued", "failed", "queued", "cancelled",
+    ]);
+    expect(events.filter(e => e.type === "progress").map(e => e.snapshot.progress.ratio)).toEqual([0.42, 1]);
+    expect(events.filter(e => e.type === "error")).toHaveLength(2);
+    expect(events.find(e => e.type === "result")?.snapshot.result?.bytes).toBe(5);
+  });
+
   it("creates queued job", () => {
     const projectDir = makeTempDir();
     const manager = new ExportJobManager({ idGenerator: () => "job-1", clock: () => "2026-05-24T01:00:00.000Z" });
@@ -129,7 +151,7 @@ describe("ExportJobManager", () => {
   it("emits event on status update", () => {
     const projectDir = makeTempDir();
     const manager = new ExportJobManager({ idGenerator: () => "job-1", clock: () => "2026-05-24T01:00:00.000Z" });
-    const job = manager.createJob({ projectIdentity, projectDir, manifest: makeManifest() });
+    manager.createJob({ projectIdentity, projectDir, manifest: makeManifest() });
     const events: ExportJobEvent[] = [];
     const unsubscribe = manager.onEvent((event) => events.push(event));
 

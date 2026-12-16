@@ -9,6 +9,7 @@ import {
 } from "./productionRunRepository";
 import { productionRunPaths } from "./productionRunPaths";
 import { createProductionRunLock } from "./productionRunLock";
+import { markCanvasRunOpen } from "./canvasShotRunIndex";
 
 let root = "";
 
@@ -50,10 +51,63 @@ function generationCandidate() {
     prompt: "A paper boat",
     parameters: {},
     references: [],
-  } as const;
+  };
 }
 
 describe("ProductionRunRepository", () => {
+  it("only lists a canvas job while it needs reconciliation and sends its removal", () => {
+    const repo = repository();
+    const listener = vi.fn();
+    const stop = repo.onListChange(listener);
+    const projectId = "project-1";
+    const runId = "canvas-1";
+    const issuedAt = "2026-08-08T08:00:00.000Z";
+    markCanvasRunOpen(root, runId, "node");
+    repo.createGenerationDraft({ projectId, operationId: runId, origin: { host: "nomi" }, candidate: generationCandidate() });
+    expect(listener).not.toHaveBeenCalled();
+    repo.execute(projectId, runId, {
+      type: "job.add", expectedRevision: 0, commandId: "add", issuedAt,
+      payload: { job: { jobId: "job", status: "submission_unknown" } },
+    });
+    expect(listener).toHaveBeenLastCalledWith({ type: "upsert", summary: repo.list(projectId)[0] });
+    repo.execute(projectId, runId, {
+      type: "job.status", expectedRevision: 1, commandId: "settle", issuedAt,
+      payload: { jobId: "job", status: "needs_attention" },
+    });
+    expect(repo.list(projectId)).toEqual([]);
+    expect(listener).toHaveBeenLastCalledWith({ type: "deleted", projectId, runId, revision: 2 });
+    stop();
+  });
+
+  it("publishes the list projection for creates and committed commands, never for replays or failed writes", () => {
+    const repo = repository();
+    const listener = vi.fn();
+    const stop = repo.onListChange(listener);
+    const projectId = "project-1";
+    const origin = { host: "nomi" };
+    repo.create({ projectId, runId: "run", origin, playbook: { name: "brand.promo", version: "1" }, brief: { goal: "demo" } });
+    repo.createGenerationDraft({ projectId, operationId: "draft", origin, candidate: generationCandidate() });
+    expect(listener.mock.calls.map(([event]) => event.summary)).toEqual(["run", "draft"].map(id =>
+      repo.list(projectId).find(item => item.runId === id)));
+    const command = (status: string, reason?: string) => ({
+      commandId: status, type: "run.status" as const, payload: { status, reason }, issuedAt: "2026-08-08T08:00:00.000Z",
+    });
+    const running = { ...command("running"), expectedRevision: 0 };
+    repo.execute(projectId, "run", running);
+    const batch = [command("needs_attention", "failed"), command("cancelled", "user_cancelled")];
+    repo.executeBatch(projectId, "run", 1, batch);
+    repo.execute(projectId, "run", running);
+    repo.executeBatch(projectId, "run", 1, batch);
+    expect(() => repo.execute(projectId, "run", { ...command("completed"), expectedRevision: 0 })).toThrow();
+    repo.executeBatch(projectId, "draft", 0, [command("running"), command("completed")]);
+    expect(listener.mock.calls.map(([event]) => event.summary.status)).toEqual([
+      "awaiting_direction", "draft", "running", "needs_attention", "cancelled", "running", "completed",
+    ]);
+    stop();
+    repo.createGenerationDraft({ projectId, operationId: "after", origin, candidate: generationCandidate() });
+    expect(listener).toHaveBeenCalledTimes(7);
+  });
+
   it("creates and reads a checksummed run snapshot", () => {
     const created = createRun();
 
