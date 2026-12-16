@@ -203,9 +203,12 @@ describe('InlineParameterBar semantic option presentation wiring', () => {
     expect(source).not.toMatch(/Math\.min\(\s*420/)
     expect(source).not.toMatch(/\b420\b/)
     // 2026-11-14 验收条件 2：开向和限高交给共用的锚定浮层几何（上下哪边空间大开哪边），可用区域是工作区（不盖顶栏）。
-    expect(source).toContain("resolveAnchoredPopoverPlacement(rect, { width: PANEL_W, height: natural }, 'center', PANEL_GAP,")
-    expect(source).toContain("trigger.closest('[data-shell-main]')")
-    expect(source).not.toMatch(/Math\.max\(160,/)
+    // 定位代码在 parameterPanelPlacement.ts（12-16 为守文件体积从本文件原样搬出）。
+    const placement = readFileSync(fileURLToPath(new URL('./parameterPanelPlacement.ts', import.meta.url)), 'utf8')
+    expect(placement).not.toMatch(/\b420\b/)
+    expect(placement).toContain("resolveAnchoredPopoverPlacement(rect, { width: PANEL_W, height: natural }, 'center', PANEL_GAP,")
+    expect(placement).toContain("trigger.closest('[data-shell-main]')")
+    expect(placement).not.toMatch(/Math\.max\(160,/)
     for (const removed of ['soloControl', 'soloOptionControl', 'hugsContent', 'hugWidth', 'data-parameter-solo']) {
       expect(source, removed).not.toContain(removed)
     }
