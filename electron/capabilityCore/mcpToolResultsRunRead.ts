@@ -1,3 +1,4 @@
+import { sanitizeCapabilityErrorText, toolField } from "../shared/agentCapabilities/capabilityErrorProjection";
 import { safeNomiDeepLink } from "./mcpToolResultsArtifact";
 import {
   echoLine,
@@ -250,7 +251,14 @@ export function buildRunEventsOutcome(
   scope: Pick<RunOutcomeScope, "runId" | "projectId">,
 ): ToolOutcome {
   const events = Array.isArray(value.events) ? (value.events as Array<Record<string, unknown>>) : [];
-  const lines = events.map((event) => `[Nomi] ${str(event.type) || "event"} · ${str(event.message)}`);
+  const review = L(ctx, "请用 nomi_read（target=run）核对任务状态。", "Check the run status with nomi_read (target=run).");
+  let needsReview = false;
+  const lines = events.map((event) => {
+    const type = toolField(event.type) || "event";
+    const message = sanitizeCapabilityErrorText(str(event.message));
+    if (!message || event.error || type === "failed" || type === "error") needsReview = true;
+    return `[Nomi] ${type} · ${message || review}`;
+  });
   const text = `${lines.length ? lines.join("\n") : `[Nomi] ${L(ctx, "暂无新的重要事件", "no new meaningful events")}`}\nnext cursor ${String(value.nextCursor ?? 0)}`;
   return {
     text,
@@ -260,7 +268,7 @@ export function buildRunEventsOutcome(
       projectId: scope.projectId,
       eventCount: events.length,
       nextCursor: value.nextCursor ?? 0,
-      nextActions: events.length ? [] : ["wait_or_poll"],
+      nextActions: needsReview ? ["read_run"] : events.length ? [] : ["wait_or_poll"],
     },
   };
 }

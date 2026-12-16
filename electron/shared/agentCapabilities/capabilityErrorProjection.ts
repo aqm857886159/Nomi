@@ -78,6 +78,8 @@ export interface CapabilityModelProjection {
 }
 
 export type CapabilityProjectionSpec = Readonly<{
+  /** Same decision, with the wording used by each external host locale. */
+  external: { zhLine: string; enLine: string; zhSteps: readonly string[]; enSteps: readonly string[] };
   modelMessage: (toolName: string) => string;
   nextAction: string;
   recoveryAction: CapabilityRecoveryAction;
@@ -116,7 +118,11 @@ export function inferTargetSurfaceForTool(
 }
 
 export function sanitizeCapabilityErrorText(text: string | undefined, maxLength = 400): string {
-  if (!text) return "";
+  if (typeof text !== "string" || !text) return "";
+  // A validator dump is never a sentence. Only its structured fields may cross the boundary.
+  if (/\b(?:Zod(?:Error|Issue)?|AJV|JSON[- ]?Schema|JSONType|TypeError|SyntaxError|ReferenceError|RangeError|ENOENT|EACCES|stack|invalid_\w+|unrecognized_keys|additionalProperties|instancePath|schemaPath)\b/i.test(text)
+    || /\b[A-Za-z]*Error:\s|"(?:\$schema|additionalProperties|properties|schemaPath|instancePath)"\s*:|Invalid input: expected /i.test(text)
+    || /(?:^|\s)at (?:async )?[^\n]*(?:\(|:\d+:\d+)|\bdata(?:\/\S*)? must\b|\bExpected [^\n]*received |Received arguments:|must (?:match|have required property|NOT have additional properties)|Cannot read propert(?:y|ies) of|Unexpected token/i.test(text)) return "";
   const scrubbed = redactKernel(text, { mask: "[redacted]", pathMask: "<path>" })
     .replace(/Nomi-service/gi, "[service]")
     // eslint-disable-next-line no-control-regex -- Strip control chars before projecting to model or UI.
@@ -126,7 +132,38 @@ export function sanitizeCapabilityErrorText(text: string | undefined, maxLength 
   return scrubbed.slice(0, maxLength);
 }
 
-function isBareCode(message: string | undefined, code: string | undefined): boolean {
+/** A schema path or identifier is one fact, never an arbitrary property name or prose. */
+export function toolField(value: unknown): string {
+  if (typeof value !== "string" || !/^[a-zA-Z0-9_.[\]-]{1,120}$/.test(value)) return "";
+  return sanitizeCapabilityErrorText(value) === value ? value : "";
+}
+
+export type ToolFailureAdvice = Readonly<{ message: string; nextAction: string }>;
+
+/** The shared last step for domain decisions, thrown errors and serialized failures.
+ * Prefer the owner's decision. Never recommend replay when submission is uncertain. */
+export function toolFailureAdvice(
+  code: string | undefined, proposed: Partial<ToolFailureAdvice>, locale: "zh-CN" | "en" | "lane" = "lane",
+  toolName = "Nomi",
+): ToolFailureAdvice {
+  const spec = capabilityProjectionSpecFor(code);
+  const zh = locale === "zh-CN";
+  const message = locale === "lane" ? spec?.modelMessage(toolField(toolName) || "Nomi")
+    : zh ? spec?.external.zhLine : spec?.external.enLine;
+  const next = locale === "lane" ? spec?.nextAction : zh ? spec?.external.zhSteps[0] : spec?.external.enSteps[0];
+  const blocked = isBlockedAction(code);
+  const scrubbed = sanitizeCapabilityErrorText(proposed.message, 1800);
+  const clean = scrubbed.includes("<path>") ? "" : scrubbed;
+  const action = sanitizeCapabilityErrorText(proposed.nextAction, 900);
+  return {
+    message: (!blocked && clean && clean !== code ? clean : message)
+      || (zh ? "Nomi 无法核实这一步的结果。" : "Nomi could not verify the result of this action."),
+    nextAction: (!blocked && action ? action : next)
+      || (zh ? "先读取当前项目或原任务的状态，核对结果前不要重复提交。" : "Read the current project or original task status. Do not resubmit until the result is known."),
+  };
+}
+
+export function isBareCodeMessage(message: string | undefined, code: string | undefined): boolean {
   const text = (message ?? "").trim();
   if (!text) return true;
   return Boolean(code && text === code.trim());
@@ -136,176 +173,399 @@ function isBareCode(message: string | undefined, code: string | undefined): bool
  * Exhaustive semantic projection specs for capability, transport, and lane failures.
  * UI strings live exclusively in renderer i18n (`agentPanelV4`) and `mcpToolErrorResults`.
  */
+const BLOCKED_ACTIONS = {
+  confirmation_required: {
+    external: { zhLine: "这一步需要用户确认。", enLine: "This action needs user confirmation.", zhSteps: ["请用户在 Nomi 确认后再继续"], enSteps: ["Ask the user to confirm in Nomi before continuing."] },
+    modelMessage: () => "This action needs user confirmation (confirmation_required).",
+    nextAction: "Ask the user to confirm in Nomi before continuing.",
+    recoveryAction: "feedback",
+  },
+  gate_denied: {
+    external: { zhLine: "这次操作未获批准。", enLine: "The action was not approved.", zhSteps: ["停止操作，等待用户的新指令"], enSteps: ["Stop and wait for new instructions from the user."] },
+    modelMessage: () => "The action was not approved (gate_denied).",
+    nextAction: "Stop and wait for new instructions from the user.",
+    recoveryAction: "feedback",
+  },
+  spend_blocked: {
+    external: { zhLine: "本次付费请求受限。", enLine: "The spending request was blocked.", zhSteps: ["请用户在 Nomi 核对授权与已有任务，勿自动重发"], enSteps: ["Ask the user to review authorization and existing jobs in Nomi. Do not resubmit."] },
+    modelMessage: () => "The spending request was blocked (spend_blocked).",
+    nextAction: "Ask the user to review authorization and existing jobs in Nomi. Do not resubmit.",
+    recoveryAction: "feedback",
+  },
+} as const satisfies Record<string, CapabilityProjectionSpec>;
+
+function isBlockedAction(code: string | undefined): code is keyof typeof BLOCKED_ACTIONS {
+  return Boolean(code && Object.prototype.hasOwnProperty.call(BLOCKED_ACTIONS, code));
+}
+
 const PROJECTION_SPECS = {
   surface_authority_denied: {
+    external: {
+      zhLine: '当前页面不能直接执行这项改动，请先切换到对应的工作区。',
+      enLine: 'This action cannot run from the current page; switch to the matching workspace first.',
+      zhSteps: ['切换到对应工作区后再重试'],
+      enSteps: ['Switch to the matching workspace surface and retry'],
+    },
     modelMessage: (toolName) => `${toolName} cannot run from the current workspace surface (surface_authority_denied).`,
     nextAction: "Ask the user to switch to the required workspace surface and send the action again.",
     recoveryAction: "feedback",
   },
   document_position_unavailable: {
+    external: {
+      zhLine: '要用文稿里选中的那段或光标位置，得在创作页里说；不在创作页时只能读、改整篇。',
+      enLine: 'Using selected text or the cursor position in the script only works from the creation page; elsewhere it can only read or edit the whole script.',
+      zhSteps: ['切换到创作页后重试，或直接指定整篇文稿'],
+      enSteps: ['Switch to the creation page and retry, or target the full script'],
+    },
     modelMessage: () => "The user is not on the creation page, so the script has no selection or cursor position right now (document_position_unavailable).",
     nextAction: "Do not ask for it again. If the user means the script, call read_script without scope (whole script) or write_script with where append/replace; if \"this\" means something on the page they are on, read that page instead (look_at_canvas / read_timeline); if still unclear, ask the user.",
     recoveryAction: "feedback",
     defaultSurface: "creation",
   },
   timeline_plan_invalid: {
+    external: {
+      zhLine: '时间轴编辑计划里有一项参数或操作对不上，没有执行。',
+      enLine: 'The timeline edit plan contains invalid operations, so nothing was applied.',
+      zhSteps: ['先调用 nomi_read (target="timeline") 核对当前片段与 revision，再修正计划重试'],
+      enSteps: ['Call nomi_read (target="timeline") to check current clips and revision, then fix the plan and retry'],
+    },
     modelMessage: (toolName) => `${toolName} rejected the timeline edit plan (timeline_plan_invalid).`,
     nextAction: "Inspect the diagnostic paths and messages, call read_timeline to verify current clips and revision, fix the operations, and retry.",
     recoveryAction: "refresh-state",
     defaultSurface: "preview",
   },
   move_overlap: {
+    external: {
+      zhLine: '移动后的片段会和同一轨道上的其他片段重叠，这一步没有执行。',
+      enLine: 'Moving that clip would overlap another clip on the same track, so nothing was changed.',
+      zhSteps: ['调用 nomi_read (target="timeline") 查看同轨片段起止帧，避开重叠区间后重试'],
+      enSteps: ['Call nomi_read (target="timeline") to inspect clip ranges and retry with a non-overlapping startFrame'],
+    },
     modelMessage: (toolName) => `${toolName} could not move the clip because it would overlap another clip on the track (move_overlap).`,
     nextAction: "Call read_timeline to check clip startFrame/endFrame ranges on the track, pick a non-overlapping startFrame (or ripple/trim neighboring clips first), and retry.",
     recoveryAction: "refresh-state",
     defaultSurface: "preview",
   },
   stale_revision: {
+    external: {
+      zhLine: '时间轴或目标内容在这期间已经更新，版本已过期，这一步没有执行。',
+      enLine: 'The target changed in the meantime (stale revision), so nothing was changed.',
+      zhSteps: ['重新读取当前状态拿到最新 revision 后再重试'],
+      enSteps: ['Re-read current state to get the latest revision and retry'],
+    },
     modelMessage: (toolName) => `${toolName} failed because baseRevision or expectedRevision is stale (stale_revision).`,
     nextAction: "Call read_timeline (or the matching read tool) to read the latest revision, then retry with that exact revision.",
     recoveryAction: "refresh-state",
   },
   clip_not_found: {
+    external: {
+      zhLine: '时间轴上找不到要改的那段片段，这一步没有执行。',
+      enLine: 'The requested clip was not found on the timeline, so nothing was changed.',
+      zhSteps: ['先调用 nomi_read (target="timeline") 核对最新 clipId，再重试'],
+      enSteps: ['Call nomi_read (target="timeline") to fetch valid clipIds and retry'],
+    },
     modelMessage: (toolName) => `${toolName} could not find the requested clipId on the timeline (clip_not_found).`,
     nextAction: "Call read_timeline to list current clipIds, then retry using an existing clipId.",
     recoveryAction: "refresh-state",
     defaultSurface: "preview",
   },
   text_clip_not_found: {
+    external: {
+      zhLine: '时间轴上找不到对应的字幕片段，这一步没有执行。',
+      enLine: 'The requested text clip was not found on the timeline, so nothing was changed.',
+      zhSteps: ['先调用 nomi_read (target="timeline") 核对最新字幕片段 id，再重试'],
+      enSteps: ['Call nomi_read (target="timeline") to list current text clip ids and retry'],
+    },
     modelMessage: (toolName) => `${toolName} could not find the requested text clip on the timeline (text_clip_not_found).`,
     nextAction: "Call read_timeline to list current textClips and their ids, then retry using an existing text clip id.",
     recoveryAction: "refresh-state",
     defaultSurface: "preview",
   },
   undo_stale_revision: {
+    external: {
+      zhLine: '那次改动之后时间轴又被改过，不能按旧版本自动撤销。',
+      enLine: 'The timeline changed after that edit, so it cannot be undone at the old revision.',
+      zhSteps: ['调用 nomi_read (target="timeline") 查看当前状态并告知用户'],
+      enSteps: ['Call nomi_read (target="timeline") and report the current timeline state to the user'],
+    },
     modelMessage: (toolName) => `${toolName} could not undo because the timeline changed after that edit (undo_stale_revision).`,
     nextAction: "Call read_timeline to inspect the current timeline revision and inform the user that newer edits prevent automatic undo.",
     recoveryAction: "refresh-state",
     defaultSurface: "preview",
   },
   undo_token_invalid: {
+    external: {
+      zhLine: '找不到对应的撤销记录，没有改动任何内容。',
+      enLine: 'No matching undo record was found for this project, so nothing was undone.',
+      zhSteps: ['使用当前项目写入返回的真实 changeId 重试'],
+      enSteps: ['Retry with the exact changeId returned by the write in this project'],
+    },
     modelMessage: (toolName) => `${toolName} could not undo because the changeId or undoToken is invalid for this project (undo_token_invalid).`,
     nextAction: "Use the exact changeId returned by the write in this project; do not fabricate an undo token.",
     recoveryAction: "refresh-state",
   },
   undo_conflict: {
+    external: {
+      zhLine: '这项改动之后同一对象又被改过，不能安全撤销。',
+      enLine: 'The same object changed after this action, so it was not safely undone.',
+      zhSteps: ['先读取当前状态再决定后续修改'],
+      enSteps: ['Read the current state before making further edits'],
+    },
     modelMessage: (toolName) => `${toolName} could not safely undo because the same object changed afterward (undo_conflict).`,
     nextAction: "Read the current surface state with the matching read tool and ask the user how to proceed.",
     recoveryAction: "refresh-state",
   },
   plan_id_conflict: {
+    external: {
+      zhLine: '编辑计划编号和之前的计划重复了，这一步没有执行。',
+      enLine: 'That edit plan reused an earlier planId with different operations, so it did not run.',
+      zhSteps: ['换用新的 planId 重新提交编辑计划'],
+      enSteps: ['Retry with a fresh planId'],
+    },
     modelMessage: (toolName) => `${toolName} rejected a reused planId with different operations (plan_id_conflict).`,
     nextAction: "Retry with a new unique planId for the updated operations.",
     recoveryAction: "retry-turn",
     defaultSurface: "preview",
   },
   project_scope_required: {
+    external: {
+      zhLine: '当前没有可操作的项目上下文，请重新打开项目后再试。',
+      enLine: 'An active project is required for this step; reopen the project and retry.',
+      zhSteps: ['确认当前已打开项目后重试'],
+      enSteps: ['Ensure the target project is open and retry'],
+    },
     modelMessage: (toolName) => `${toolName} requires an active project scope (project_scope_required).`,
     nextAction: "Verify the active project context before retrying.",
     recoveryAction: "refresh-state",
   },
   skill_invalid: {
+    external: {
+      zhLine: '技能文件的格式或前置信息校验没通过，没有保存。',
+      enLine: 'The skill package failed SKILL.md validation and was not saved.',
+      zhSteps: ['按错误提示修正 SKILL.md frontmatter 后重新保存'],
+      enSteps: ['Fix the SKILL.md frontmatter errors and save the skill again'],
+    },
     modelMessage: (toolName) => `${toolName} rejected the skill package because SKILL.md or frontmatter validation failed (skill_invalid).`,
     nextAction: "Fix the named SKILL.md frontmatter or file path errors (quote strings containing colons, provide non-empty name and description) and call save_skill again.",
     recoveryAction: "retry-turn",
   },
   tool_retry_stopped: {
+    external: {
+      zhLine: '同一步连续失败已达上限，这一轮先停在这里，这一步没有执行。',
+      enLine: 'It kept retrying a failing step, so this turn stopped here and nothing ran.',
+      zhSteps: ['向用户说明阻塞原因并等待下一条指令'],
+      enSteps: ['Explain what failed and wait for the user next instruction'],
+    },
     modelMessage: (toolName) => `${toolName} was stopped because it reached the repeated failure limit (tool_retry_stopped).`,
     nextAction: "Tell the user plainly what kept failing and ask what they would like to do next.",
     recoveryAction: "feedback",
   },
   surface_port_unavailable: {
+    external: {
+      zhLine: '要改的那个页面没开着，打开它再让它做。',
+      enLine: 'The page it needs to change is not open. Open it, then ask again.',
+      zhSteps: ['打开或切换到对应页面后再试'],
+      enSteps: ['Open or switch to the target surface and retry'],
+    },
     modelMessage: (toolName) => `${toolName} could not reach the target page because that surface is not open right now (surface_port_unavailable).`,
     nextAction: "Ask the user to open or switch to the target surface before retrying.",
     recoveryAction: "refresh-state",
   },
   surface_port_stale: {
+    external: {
+      zhLine: '刚才那一步针对的位置已经变了，没有执行。回到那个页面再让它做一次。',
+      enLine: 'What that step targeted has changed, so nothing ran. Go back to that page and ask again.',
+      zhSteps: ['重新读取当前页面状态后重试'],
+      enSteps: ['Re-read the surface state and retry'],
+    },
     modelMessage: (toolName) => `${toolName} failed because the surface target changed (surface_port_stale).`,
     nextAction: "Read the current surface again and use its current identifiers and revision before retrying.",
     recoveryAction: "refresh-state",
   },
   surface_port_suspended: {
+    external: {
+      zhLine: '那个页面现在不接受改动，先把它打开再让它做。',
+      enLine: 'That page is not accepting changes right now. Open it, then ask again.',
+      zhSteps: ['切换到对应页面后重试'],
+      enSteps: ['Switch to that page and retry'],
+    },
     modelMessage: (toolName) => `${toolName} could not run because the target surface is suspended (surface_port_suspended).`,
     nextAction: "Ask the user to open the target page so it can accept edits, then retry.",
     recoveryAction: "refresh-state",
   },
   capability_input_invalid: {
+    external: {
+      zhLine: '它给的参数不对，这一步没有执行。',
+      enLine: 'It passed the wrong arguments, so the step did not run.',
+      zhSteps: ['按报错字段名修正入参后重试'],
+      enSteps: ['Fix the listed fields and retry'],
+    },
     modelMessage: (toolName) => `${toolName} rejected invalid input arguments (capability_input_invalid).`,
     nextAction: "Fix the rejected fields listed above and call the tool again with the same intent.",
     recoveryAction: "retry-turn",
   },
   tool_arguments_invalid: {
+    external: {
+      zhLine: '它这次的参数没填对，这一步没有执行。',
+      enLine: 'It passed the wrong arguments, so the step did not run.',
+      zhSteps: ['按报错字段名修正入参后重试'],
+      enSteps: ['Fix the listed fields and retry'],
+    },
     modelMessage: (toolName) => `${toolName} rejected invalid tool arguments (tool_arguments_invalid).`,
     nextAction: "Fix the listed fields and call the tool again with the same intent.",
     recoveryAction: "retry-turn",
   },
   generation_input_invalid: {
+    external: {
+      zhLine: '这个模型不接受这组参数，这一步没有执行。',
+      enLine: 'This model does not accept these settings, so the step did not run.',
+      zhSteps: ['按模型支持的参数范围修正后重试'],
+      enSteps: ['Adjust parameters to match the selected model and retry'],
+    },
     modelMessage: (toolName) => `${toolName} rejected invalid generation parameters (generation_input_invalid).`,
     nextAction: "Fix the rejected generation fields or model selection and retry.",
     recoveryAction: "retry-turn",
   },
   capability_target_stale: {
+    external: {
+      zhLine: '它针对的那个对象已经变了，这一步没有执行。',
+      enLine: 'What it targeted has changed, so the step did not run.',
+      zhSteps: ['重新读取当前状态与版本后重试'],
+      enSteps: ['Re-read current identifiers and revision before retrying'],
+    },
     modelMessage: (toolName) => `${toolName} failed because the target changed before execution (capability_target_stale).`,
     nextAction: "Re-read the current surface state and retry with the updated identifiers and revision.",
     recoveryAction: "refresh-state",
   },
   capability_unsupported: {
+    external: {
+      zhLine: '这件事在当前页面做不了，需要到对应的页面再试一次。',
+      enLine: 'That cannot be done on the current page; try again from the page it belongs to.',
+      zhSteps: ['切换到对应工作区后重试'],
+      enSteps: ['Switch to the matching workspace and retry'],
+    },
     modelMessage: (toolName) => `${toolName} could not complete the requested action (capability_unsupported).`,
     nextAction: "Do not repeat the same call. Use a different tool that this surface supports, or ask the user which page or object they mean.",
     recoveryAction: "feedback",
   },
   capability_surface_unavailable: {
+    external: {
+      zhLine: '当前工作区页面暂时不可用，打开对应页面后再试。',
+      enLine: 'The target workspace surface is unavailable right now. Open it and retry.',
+      zhSteps: ['打开对应工作区页面后重试'],
+      enSteps: ['Open the target surface and retry'],
+    },
     modelMessage: (toolName) => `${toolName} failed because the target surface is unavailable right now (capability_surface_unavailable).`,
     nextAction: "Ask the user to open or switch to the target surface before retrying.",
     recoveryAction: "refresh-state",
   },
   generation_surface_unavailable: {
+    external: {
+      zhLine: '生成面现在用不了，打开画布再让它生成。',
+      enLine: 'Generation is unavailable right now. Open the canvas, then ask it to generate.',
+      zhSteps: ['打开画布页面后重试'],
+      enSteps: ['Open the generation canvas and retry'],
+    },
     modelMessage: (toolName) => `${toolName} failed because the generation surface is unavailable right now (generation_surface_unavailable).`,
     nextAction: "Ask the user to open the generation canvas before requesting generation.",
     recoveryAction: "refresh-state",
     defaultSurface: "generation",
   },
   generation_provider_unavailable: {
+    external: {
+      zhLine: '当前生成服务无法执行这一步。请检查服务设置，并先核对已有任务。',
+      enLine: 'The generation service cannot perform this action. Check its settings and reconcile existing tasks first.',
+      zhSteps: ['前往设置检查模型服务配置'],
+      enSteps: ['Check provider configuration in Model settings'],
+    },
     modelMessage: () => "The configured generation provider cannot perform this action (generation_provider_unavailable).",
     nextAction: "Check provider configuration and query any existing task before requesting a new paid submission.",
     recoveryAction: "open-settings",
   },
   capability_receipt_unresolved: {
+    external: {
+      zhLine: '这一步不确定做成了没有。先看一眼改动在不在，再决定要不要让它重做。',
+      enLine: 'Not sure whether that step went through. Check whether the change is there before asking it to redo it.',
+      zhSteps: ['先读取当前状态核对改动是否已经生效'],
+      enSteps: ['Read current state to verify whether the change landed'],
+    },
     modelMessage: () => "The change may or may not have landed: its outcome could not be confirmed (capability_receipt_unresolved).",
     nextAction: "Read the current state with the matching read tool and compare it with what you meant to change before retrying.",
     recoveryAction: "refresh-state",
   },
   capability_authority_invalid: {
+    external: {
+      zhLine: '这次调用没有通过权限校验，什么都没改。',
+      enLine: 'That call was not authorized. Nothing was changed.',
+      zhSteps: ['重新发起请求并确认'],
+      enSteps: ['Issue a fresh request rather than reusing an old approval'],
+    },
     modelMessage: (toolName) => `${toolName} failed authorization verification (capability_authority_invalid).`,
     nextAction: "Re-read the current state and request a fresh action rather than reusing stale approval.",
     recoveryAction: "refresh-state",
   },
   capability_cancelled: {
+    external: {
+      zhLine: '这一步被中断了，没有改动。',
+      enLine: 'That step was interrupted. Nothing was changed.',
+      zhSteps: ['等待用户确认后继续'],
+      enSteps: ['Wait for user instruction before retrying'],
+    },
     modelMessage: () => "The action was cancelled (capability_cancelled).",
     nextAction: "Wait for a new user instruction before starting another action.",
     recoveryAction: "retry-turn",
   },
   capability_timeout: {
+    external: {
+      zhLine: '这一步等太久被停掉了，可能没做完。看一眼当前状态再决定要不要重来。',
+      enLine: 'That step took too long and was stopped; it may be half-done. Check the current state before retrying.',
+      zhSteps: ['先读取当前状态，再缩小范围重试'],
+      enSteps: ['Check current state and retry with a narrower scope'],
+    },
     modelMessage: (toolName) => `${toolName} timed out before finishing (capability_timeout).`,
     nextAction: "Read the current state to verify whether anything landed, then retry with a narrower scope.",
     recoveryAction: "refresh-state",
   },
   capability_execution_failed: {
+    external: {
+      zhLine: '这一步没做成。看一眼当前状态，再让它重试。',
+      enLine: 'That step did not go through. Check the current state, then ask it to retry.',
+      zhSteps: ['读取当前状态核对后重试'],
+      enSteps: ['Review current state and retry'],
+    },
     modelMessage: (toolName) => `${toolName} could not complete the requested action (capability_execution_failed).`,
     nextAction: "Review the failure and current state with the matching read tool before deciding whether to retry.",
     recoveryAction: "feedback",
   },
   tool_execution_failed: {
+    external: {
+      zhLine: '这一步没做成。看一眼当前状态，再让它重试。',
+      enLine: 'That step did not go through. Check the current state, then ask it to retry.',
+      zhSteps: ['核对当前状态并调整参数后重试'],
+      enSteps: ['Check current state and retry with updated arguments'],
+    },
     modelMessage: (toolName) => `${toolName} could not complete the requested action (tool_execution_failed).`,
     nextAction: "Re-read the current state with the matching read tool and retry with updated values. Do not resend the identical call.",
     recoveryAction: "feedback",
   },
   tool_timed_out: {
+    external: {
+      zhLine: '这一步等太久被停掉了。看一眼当前状态再决定要不要重来。',
+      enLine: 'That step took too long and was stopped. Check the current state before retrying.',
+      zhSteps: ['检查状态并拆小范围重试'],
+      enSteps: ['Check current state and retry with a narrower scope'],
+    },
     modelMessage: (toolName) => `${toolName} timed out before completion (tool_timed_out).`,
     nextAction: "Do not resend the identical call. Read the current state and narrow the request.",
     recoveryAction: "refresh-state",
   },
   wrong_verb: {
+    external: {
+      zhLine: '它用错了方式，这一步没有执行——它会换一种再来。',
+      enLine: 'It used the wrong action, so nothing ran — it will try a different one.',
+      zhSteps: ['改用推荐的对应工具重试'],
+      enSteps: ['Call the suggested tool instead'],
+    },
     modelMessage: (toolName) => `${toolName} is not the right tool for this action (wrong_verb).`,
     nextAction: "Call the suggested tool instead with the same intent.",
     recoveryAction: "retry-turn",
@@ -320,6 +580,7 @@ export function capabilityProjectionSpecFor(
   code: string | undefined,
   subCode?: string,
 ): CapabilityProjectionSpec | undefined {
+  if (isBlockedAction(code)) return BLOCKED_ACTIONS[code];
   if (subCode && hasCapabilityErrorProjection(subCode)) {
     return PROJECTION_SPECS[subCode];
   }
@@ -333,9 +594,9 @@ export function formatCapabilityDiagnosticsSummary(
   return diagnostics
     .slice(0, 6)
     .map((diag) => {
-      const path = sanitizeCapabilityErrorText(diag.path, 120) || "(root)";
+      const path = toolField(diag.path) || "(root)";
       const msg = sanitizeCapabilityErrorText(diag.message, 200);
-      return `${path} (${sanitizeCapabilityErrorText(diag.code, 64)}): ${msg}`;
+      return msg ? `${path} (${toolField(diag.code) || "invalid"}): ${msg}` : "";
     })
     .join("; ");
 }
@@ -345,16 +606,16 @@ function issuesFromDiagnostics(
 ): LaneToolPublicIssue[] | undefined {
   if (!diagnostics || diagnostics.length === 0) return undefined;
   return diagnostics.slice(0, 8).map((diag) => ({
-    path: sanitizeCapabilityErrorText(diag.path, 120) || "(root)",
+    path: toolField(diag.path) || "(root)",
     kind: "invalid" as const,
   }));
 }
 
 export function projectForModel(input: CapabilityErrorProjectionInput): CapabilityModelProjection {
-  const code = (input.subCode || input.code || "capability_execution_failed").trim() || "capability_execution_failed";
+  const code = toolField(input.subCode || input.code) || "capability_execution_failed";
   const spec = capabilityProjectionSpecFor(code, input.subCode);
   const diagText = formatCapabilityDiagnosticsSummary(input.diagnostics);
-  const rawMessage = isBareCode(input.message, input.code) ? "" : sanitizeCapabilityErrorText(input.message);
+  const rawMessage = isBareCodeMessage(input.message, input.code) ? "" : sanitizeCapabilityErrorText(input.message);
   const rawDetail = sanitizeCapabilityErrorText(input.rawDetail);
   const detailParts = [diagText, rawMessage !== diagText ? rawMessage : "", rawDetail].filter(Boolean);
   const detailSuffix = detailParts.length > 0 ? ` ${detailParts[0]}` : "";
@@ -370,8 +631,7 @@ export function projectForModel(input: CapabilityErrorProjectionInput): Capabili
   const recoveryAction: CapabilityRecoveryAction = spec?.recoveryAction ?? "feedback";
   return {
     code,
-    message,
-    nextAction: spec?.nextAction ?? "Read the current state with the matching read tool and retry with updated arguments.",
+    ...toolFailureAdvice(code, { message }, "lane", input.toolName),
     ...(issues ? { issues } : {}),
     ...(allowed ? { allowed } : {}),
     ...(input.problem ? { problem: input.problem } : {}),

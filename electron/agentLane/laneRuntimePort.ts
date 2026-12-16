@@ -12,7 +12,7 @@
 import type {
   LaneApprovalDecision, LaneAttachmentResolver, LaneHandle, LanePendingApproval, LaneProjection, LaneSkillIndexEntry, LaneTaskFacts, LaneWorkspaceHandle,
 } from '../shared/agentLane/laneContracts'
-import { LaneDomainFailure, laneFailureOfThrown } from '../shared/agentLane/laneToolContract'
+import { LaneDomainFailure, laneFailureOfThrown, safeLaneFailure } from '../shared/agentLane/laneToolContract'
 import type { LaneToolEffect, LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract'
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import type { LaneComposerContext, LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
@@ -101,23 +101,11 @@ export function bindLaneTool(
     ...spec,
     execute: async (args, context) => {
       try {
-        return await execute(args, context)
+        const outcome = await execute(args, context)
+        return outcome.ok ? outcome : { ok: false, failure: safeLaneFailure(outcome.failure) }
       } catch (cause) {
-        // 领域写好的失败，以及契约 parse 抛出的 ZodError（动词 → 契约语义输入那一步）——后者原来落进下面的兜底，
-        // 模型读到的是 `could not complete: [ { "code": "invalid_type", … } ]` 这一整段 JSON。
-        const known = laneFailureOfThrown(spec.name, cause)
-        if (known) return { ok: false, failure: known }
-        // 中断不是失败：它是用户按了停，兜成一条「下一步怎么做」反而会让模型接着试。
         if (context.signal.aborted) throw cause
-        return {
-          ok: false,
-          failure: {
-            code: 'tool_execution_failed',
-            message: `${spec.name} could not complete: ${cause instanceof Error ? cause.message : String(cause)}`,
-            nextAction: 'Re-read the current state with the matching read tool, then retry with values taken from what you just read. '
-              + 'Do not resend the identical call — it will fail the same way.',
-          },
-        }
+        return { ok: false, failure: laneFailureOfThrown(spec.name, cause) }
       }
     },
   }

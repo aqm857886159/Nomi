@@ -34,8 +34,15 @@ function productionArtifactResource(uri: string): Record<string, string> {
   return { projectId: ids[0], runId: ids[1], artifactId: ids[2] }
 }
 
-const invalidParams = (error: unknown) =>
-  new ProtocolError(ProtocolErrorCode.InvalidParams, error instanceof Error ? error.message : String(error))
+const invalidParams = (message: string) => new ProtocolError(ProtocolErrorCode.InvalidParams, message)
+
+export async function readDiscovery<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation()
+  } catch {
+    throw new ProtocolError(ProtocolErrorCode.InternalError, 'Could not read the skill catalog. Reconnect Nomi and refresh the list.')
+  }
+}
 
 /**
  * 技能库（导演/编剧方法论）与产物/活面板资源经 resources + prompts 暴露 · 渐进披露；
@@ -76,37 +83,37 @@ export function registerMcpResourceAndPromptHandlers(
       const content = (await invoke('skills.read', identity)) as SkillContentFrame | null
       if (typeof content?.body !== 'string') throw new Error(`未找到技能资源: ${uri}`)
       return { contents: [{ uri, mimeType: skillFileMimeType(identity.filePath ?? 'SKILL.md'), text: content.body }] }
-    } catch (error) {
-      throw invalidParams(error)
+    } catch {
+      throw invalidParams('Resource unavailable. Refresh resources/list and use the published URI.')
     }
   })
 
   // name 用 directoryName（斜杠命令友好）；版本 / hash 一并返回，get 时显式传入就严格校验，避免列表与正文漂移。
   server.setRequestHandler('prompts/list', async () => {
-    const res = (await host.invokeIfOpen?.('skills.list', {})) as { skills?: SkillSummaryFrame[] } | null | undefined
+    const res = (await readDiscovery(async () => host.invokeIfOpen?.('skills.list', {}))) as { skills?: SkillSummaryFrame[] } | null | undefined
     return { prompts: buildSkillPrompts(res?.skills || []) as unknown as Prompt[] }
   })
 
   server.setRequestHandler('prompts/get', async (request, ctx) => {
     const name = request.params.name
     const invoke = (method: string, params: Record<string, unknown>) =>
-      host.invoke(method, withRequestSignal(params, ctx.mcpReq.signal))
+      readDiscovery(() => host.invoke(method, withRequestSignal(params, ctx.mcpReq.signal)))
     const listed = (await invoke('skills.list', {})) as { skills?: SkillSummaryFrame[] } | null
     const meta = (listed?.skills || []).find((skill) => skill.directoryName === name || skill.name === name)
-    if (!meta) throw invalidParams(`未找到技能提示词: ${name}`)
+    if (!meta) throw invalidParams('Skill prompt unavailable. Refresh prompts/list and use the published name.')
     const args = request.params.arguments ?? {}
     if (Object.entries(args).some(([key, value]) => !['packageVersion', 'contentHash'].includes(key) || typeof value !== 'string' || !value)) {
-      throw invalidParams('Invalid skill prompt arguments')
+      throw invalidParams('Invalid skill prompt arguments. Use packageVersion and contentHash from prompts/list.')
     }
     if ((args.packageVersion && args.packageVersion !== meta.packageVersion) || (args.contentHash && args.contentHash !== meta.contentHash)) {
-      throw invalidParams(`技能提示词已变化，请刷新列表后重试: ${name}`)
+      throw invalidParams('The skill prompt changed. Refresh prompts/list and use the current version.')
     }
     const content = (await invoke('skills.read', {
       directoryName: meta.directoryName,
       packageVersion: meta.packageVersion,
       contentHash: meta.contentHash,
     })) as SkillContentFrame | null
-    if (!content?.body) throw invalidParams(`未找到技能提示词: ${name}`)
+    if (!content?.body) throw invalidParams('Skill prompt unavailable. Refresh prompts/list and use the published name.')
     return {
       description: content.description,
       messages: [
