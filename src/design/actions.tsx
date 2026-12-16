@@ -279,7 +279,7 @@ const WORKBENCH_BUTTON_VARIANT = {
   // 文字次动作:无底无框、高度贴字、不留内边距(和旁边的说明文字左缘对齐),字号仍跟 size 走。
   // 失败的次动作(「仍要重试」等)用它——主次一眼分得出,次动作也还在眼前,不收进「⋯」。
   text: cn(
-    'h-auto min-h-0 border-0 bg-transparent px-0 font-normal text-nomi-ink-60',
+    'h-auto min-h-0 border-0 bg-transparent px-0 text-nomi-ink-60',
     'hover:text-nomi-ink',
   ),
 } as const

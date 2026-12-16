@@ -33,6 +33,20 @@ export function openModelPickerIn(scope: ParentNode | null | undefined): boolean
   return true
 }
 
+/**
+ * Agent 条「换个模型」：失败出在对话自己的模型上，打开这块面板输入框旁的模型选择器（已经开着就不再点，免得点关）。
+ * 面板里找不到选择器时去设置 › 模型——那里同样能换，不留一颗点了没反应的按钮。
+ */
+export function openComposerModelPickerFrom(anchor: Element | null | undefined): void {
+  const trigger = anchor?.closest('[data-v4-panel]')?.querySelector<HTMLElement>('[data-v4-control="model"]')
+  if (!trigger) {
+    openModelAccess()
+    return
+  }
+  trigger.scrollIntoView({ block: 'nearest' })
+  if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click()
+}
+
 /** 「去模型接入」：原地打开设置 › 模型，不跳离当前页面。 */
 export function openModelAccess(): void {
   window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'models' } }))

@@ -1,0 +1,160 @@
+// @vitest-environment jsdom
+// 「失败动作只读一张表」对照表 #22–#28（Agent 错误条）：断言照 Nomi-coord/tmp/failure-actions/mapping.md 抄。
+// 生成类失败（问题身份 generation.*）照动作表摆主次，和节点卡同一份；lane.* 这类面板级失败维持今天的按钮。
+import React, { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MantineProvider } from '@mantine/core'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '../../../i18n'
+import { LANE_ERROR_CODES, projectDomainProblem } from '../../../../electron/shared/observability/errorTaxonomy'
+import { generationFailureActions } from '../../observability/generationFailureActions'
+import { FIVE_FAILURE_KINDS, fiveFailureRaws, type FiveFailureKind } from '../../observability/fiveFailures.testkit'
+import { V4ErrorBar } from './AgentPanelV4Receipt'
+
+let raws: Record<FiveFailureKind, string>
+beforeAll(async () => { raws = await fiveFailureRaws() })
+
+/** pi 那边模型请求抛出来的英文原文（没编码，分类器判不出是什么）。 */
+const SDK_UNKNOWN = 'Cannot convert argument to a ByteString because the character at index 7 has a value of 26631 which is greater than 255.'
+
+const tx = (key: string, options?: Record<string, unknown>) => String(i18n.t(key, options))
+const label = {
+  switchModel: () => tx('generationCommon.observability.action.switchModel.main'),
+  retryAnyway: () => tx('generationCommon.observability.action.retry.alt'),
+  modelAccess: () => tx('generationCommon.observability.action.modelAccess.main'),
+  agentRetry: () => tx('agentPanelV4.retry'),
+  openSettings: () => tx('agentPanelV4.errorOpenSettings'),
+  copy: () => tx('generationCommon.error.copyDetails'),
+  feedback: () => tx('generationCommon.error.feedback'),
+  details: () => tx('generationCommon.error.technicalDetails'),
+}
+const T1 = () => tx('generationCommon.observability.error.submissionNotSent.reason')
+const T3 = () => tx('generationCommon.observability.error.submissionNotSent.hint')
+
+let host: HTMLDivElement
+let root: Root
+let modelTriggerClicks: number
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  Element.prototype.scrollIntoView = function scrollIntoView() {}
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+  modelTriggerClicks = 0
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  vi.unstubAllGlobals()
+  await i18n.changeLanguage('zh-CN')
+})
+
+/** 错误条摆在真面板的样子里：同一块 [data-v4-panel] 里有输入框旁那颗模型选择器。 */
+async function renderBar(props: React.ComponentProps<typeof V4ErrorBar>) {
+  await act(async () => root.render(
+    <MantineProvider env="test">
+      <div data-v4-panel="true">
+        <V4ErrorBar {...props} />
+        <button type="button" data-v4-control="model" aria-expanded="false" onClick={() => { modelTriggerClicks += 1 }}>model</button>
+      </div>
+    </MantineProvider>,
+  ))
+  const bar = host.querySelector<HTMLElement>('[data-v4-block="errorbar"]')!
+  const buttons = Array.from(bar.querySelectorAll<HTMLButtonElement>('button'))
+  return { bar, buttons, names: buttons.map((button) => button.textContent?.trim() ?? '') }
+}
+
+describe.each(['zh-CN', 'en'] as const)('Agent 错误条 · 守卫拦下（%s）', (locale) => {
+  it('#22/#23 标题中性；#24 说明 = T3 全文；#25 主「换个模型」打开输入框旁模型选择器；#26 次「仍要重试」走 onAction；按钮共 5 颗', async () => {
+    await i18n.changeLanguage(locale)
+    const onAction = vi.fn()
+    const { bar, buttons, names } = await renderBar({ reason: raws.guard, raw: raws.guard, onAction })
+    const title = bar.querySelector('p')?.textContent ?? ''
+    expect(title).toBe(tx('agentPanelV4.errorTurnFailed', { reason: T1() }))
+    expect(title).toBe(locale === 'zh-CN' ? '这一轮没跑完：这次请求没有发出去，停在了这台电脑上' : 'This turn stopped: This request never left this computer')
+    for (const stale of ['生成失败', '这次生成没有发出去', 'Generation failed', 'generation was never sent']) expect(bar.textContent).not.toContain(stale)
+
+    const hint = bar.querySelectorAll('p')[1]?.textContent ?? ''
+    expect(hint).toBe(T3())
+    for (const banned of ['处理好之后可以换个模型，或直接重试', '扣费', '收费', 'charge', label.details()]) expect(hint).not.toContain(banned)
+
+    expect(names).toEqual([label.switchModel(), label.retryAnyway(), label.copy(), label.feedback(), label.details()])
+    expect(buttons[0].className).toMatch(/\bbg-nomi-danger\b/)
+    for (const stale of [label.agentRetry(), label.openSettings()]) expect(names).not.toContain(stale)
+
+    await act(async () => buttons[0].click())
+    expect(modelTriggerClicks, '换个模型 = 打开输入框旁的模型选择器').toBe(1)
+    expect(onAction, '换个模型不重来').not.toHaveBeenCalled()
+    await act(async () => buttons[1].click())
+    expect(onAction).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡同一份主次', () => {
+  /** Agent 条接得上的动作（换个模型 / 重试 / 去模型接入）照节点卡同一份主次；重试当主钮时仍读「重来」（今天的 onAction 文字）。 */
+  const expected: Record<Exclude<FiveFailureKind, 'guard'>, () => string[]> = {
+    rejected: () => [label.switchModel(), label.retryAnyway()],
+    ratelimit: () => [label.agentRetry(), label.switchModel()],
+    'insufficient-balance': () => [label.modelAccess(), label.retryAnyway()],
+    // 结果不明（nomi.submission-unknown）不是生成类身份：维持今天的「重来」，不加次动作
+    'unknown-result': () => [label.agentRetry()],
+  }
+  for (const kind of FIVE_FAILURE_KINDS.filter((candidate) => candidate !== 'guard') as Exclude<FiveFailureKind, 'guard'>[]) {
+    it(kind, async () => {
+      const onAction = vi.fn()
+      const { names } = await renderBar({ reason: raws[kind], raw: raws[kind], onAction })
+      expect(names.slice(0, expected[kind]().length)).toEqual(expected[kind]())
+      expect(names[expected[kind]().length], '主次之后紧跟复制详情').toBe(label.copy())
+    })
+  }
+
+  it('主次的动作名与节点卡对同一条错误读回的一致（限 / 拒 / 余）', async () => {
+    for (const kind of ['rejected', 'ratelimit', 'insufficient-balance'] as const) {
+      const { bar } = await renderBar({ reason: raws[kind], raw: raws[kind], onAction: vi.fn() })
+      const node = generationFailureActions(raws[kind])
+      const agentAction = (attr: string) => bar.querySelector(`[${attr}]`)?.getAttribute(attr)
+      const asAgent = (action: string | null) => action === 'open-model-access' ? 'open-settings' : action
+      expect([agentAction('data-v4-failure-primary'), agentAction('data-v4-failure-secondary')]).toEqual([asAgent(node.primary), asAgent(node.secondary)])
+    }
+  })
+
+  it('余额不足主「检查模型」= 原地开设置 › 模型', async () => {
+    const opened: unknown[] = []
+    const listener = (event: Event) => opened.push((event as CustomEvent).detail)
+    window.addEventListener('nomi-open-settings', listener)
+    try {
+      const { buttons } = await renderBar({ reason: raws['insufficient-balance'], raw: raws['insufficient-balance'], onAction: vi.fn() })
+      await act(async () => buttons[0].click())
+      expect(opened).toEqual([{ tab: 'models' }])
+    } finally {
+      window.removeEventListener('nomi-open-settings', listener)
+    }
+  })
+
+  it('#27 SDK 英文原文（没编码）仍判未知：主重试（「重来」）、次「换个模型」；不读回守卫文案', async () => {
+    const onAction = vi.fn()
+    const { bar, names } = await renderBar({ reason: SDK_UNKNOWN, raw: SDK_UNKNOWN, onAction })
+    expect(names.slice(0, 2)).toEqual([label.agentRetry(), label.switchModel()])
+    expect(bar.textContent).not.toContain(T1())
+  })
+
+  it('面板级 lane.* 失败（起不来 / 连不上）不进表：按钮维持今天的样子，没有次动作', async () => {
+    const identity = projectDomainProblem('lane', LANE_ERROR_CODES[0])
+    const { names, bar } = await renderBar({ reason: raws.guard, raw: raws.guard, localizedReason: 'x', identity, action: '重新连接', onAction: vi.fn() })
+    expect(names[0]).toBe('重新连接')
+    expect(bar.querySelectorAll('[data-v4-failure-secondary]')).toHaveLength(0)
+  })
+
+  it('面板里找不到模型选择器时，「换个模型」去设置 › 模型，不留一颗点了没反应的按钮', async () => {
+    await act(async () => root.render(<MantineProvider env="test"><V4ErrorBar reason={raws.guard} raw={raws.guard} onAction={vi.fn()} /></MantineProvider>))
+    const opened: unknown[] = []
+    const listener = (event: Event) => opened.push((event as CustomEvent).detail)
+    window.addEventListener('nomi-open-settings', listener)
+    try {
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-v4-failure-primary="switch-model"]')!.click())
+      expect(opened).toEqual([{ tab: 'models' }])
+    } finally {
+      window.removeEventListener('nomi-open-settings', listener)
+    }
+  })
+})
