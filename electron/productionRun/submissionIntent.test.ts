@@ -4,6 +4,8 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createProductionRunRepository } from "./productionRunRepository";
+import { projectPendingSpendConfirm } from "./productionPendingSpend";
 import { createSubmissionIntent } from "./submissionIntent";
 import { SubmissionNotDispatchedError } from "./submissionOutbox";
 import { handOffToNetwork, withResultLandingEvidence } from "../outboundDispatchEvidence";
@@ -74,6 +76,53 @@ describe("试跑写记录时撞上损坏或被占着的生命周期锁", () => {
 });
 
 describe("shared durable submission intent", () => {
+  it("claim is pending, only one confirmed Run may reach transport", async () => {
+    const intent = open();
+    const first = claim();
+    const repo = createProductionRunRepository({ projectDirResolver: () => root });
+    const read = () => repo.read("app-executions", first.receipt.intentId)!;
+    const approvals = () => repo.readApprovals("app-executions", first.receipt.intentId);
+    expect(approvals()).toEqual([]);
+    expect(read().jobs[0].status).toBe("authorization_required");
+    expect(projectPendingSpendConfirm(read())?.operationId).toBe(first.receipt.intentId);
+    const dispatch = vi.fn(async () => ({ id: "real-task", status: "queued", assets: [] }));
+    await intent.submit(first, dispatch);
+    expect(approvals()).toMatchObject([{ runId: first.receipt.intentId, jobIds: [first.job.jobId], maxAttemptsPerJob: 1 }]);
+    expect(projectPendingSpendConfirm(read())).toBeUndefined();
+    expect(read().jobs[0].providerTaskId).toBe("real-task");
+    await expect(intent.submit(first, dispatch)).rejects.toThrow();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+  it("does not authorize a superseded attempt or a mutated order", async () => {
+    const intent = open();
+    const first = claim();
+    const dispatch = vi.fn(async () => ({ id: "never" }));
+    first.frozen.model = "other";
+    await expect(intent.submit(first, dispatch)).rejects.toThrow("not current");
+    first.frozen.model = request.model;
+    const next = intent.claim(request, first.job.jobId);
+    expect(next.receipt.operationId).not.toBe(first.receipt.operationId);
+    await expect(intent.submit(first, dispatch)).rejects.toThrow("not current");
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("binds the admission to the approved node, model and one attempt", async () => {
+    const intent = open();
+    const first = claim();
+    const id = first.receipt.operationId;
+    await intent.submit(first, async (payload, admission, options) => {
+      expect(options.idempotencyKey).toBe(`${id}:attempt-1:1`);
+      const charge = { vendorKey: payload.vendor, modelKey: request.model, nodeId: id,
+        request: { kind: "text_to_image" as const, prompt: request.prompt } };
+      await expect(admission.spendGate({ ...charge, modelKey: "other" })).rejects.toThrow();
+      await expect(admission.spendGate({ ...charge, nodeId: "other" })).rejects.toThrow();
+      await admission.spendGate(charge);
+      await expect(admission.spendGate(charge)).rejects.toThrow();
+      return { id: "only-once", status: "succeeded" };
+    });
+    expect(intent.current().taskId).toBe("only-once");
+  });
+
   it("only a durable bounded safe-failure budget can retry; a third call cannot allocate", async () => {
     const intent = open();
     const first = claim();

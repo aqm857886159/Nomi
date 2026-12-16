@@ -10,6 +10,7 @@ vi.mock("electron", async () => {
 
 describe("task subscriptions in preload", () => {
   beforeEach(() => vi.clearAllMocks());
+  it("does not expose a spend grant", () => { expect(runtimeBridge.tasks).not.toHaveProperty("grantSpend"); });
 
   it("registers once, filters projects, strips the IPC event and releases the last callback", () => {
     const first = vi.fn();
