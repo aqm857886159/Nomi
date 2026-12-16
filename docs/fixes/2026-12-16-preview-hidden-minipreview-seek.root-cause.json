@@ -1,0 +1,166 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-16-preview-hidden-minipreview-seek",
+  "problem_type": "隐藏或收起工作区的媒体消费者仍订阅全局播放头并强行以暂停模式逐帧寻道，且性能门岗未验视频真实呈现",
+  "symptom": "在生成页展开时间轴并展开画面小窗后切去预览页播放或拖动标尺时，隐藏中的 TimelineMiniPreview 仍每帧写入 currentTime 并触发 seeking（baseline 467a6afef 实测 timeline-play 每轮 95 次、timeline-scrub 每轮 79 次），同时旧性能场景只看 rAF 与暂停按钮，掩盖隐藏媒体竞争与片段末尾 0.5s 提前结束。",
+  "direct_cause": "GenerationWorkspace 在 active 为假时仍挂载 TimelineMiniPreview；TimelineMiniPreview 外壳在收起或隐藏态仍订阅 timelinePlayheadFrame 并扫描活跃片段与转场，且向 usePreviewVideoPlayheadSync 固定传入 playing:false、未向 TimelineTransitionLayer 同步 playing 与 seekEpoch。",
+  "class_root": "工作区可见性、折叠态媒体所有权与真实视频帧呈现约束未收口在结构边界，导致隐藏或收起容器里的消费者仍能绕过连续播放短路对媒体元素发起寻道。",
+  "affected_population": [
+    "在生成页展开过时间轴与画面小窗后切去预览页播放或拖动时间轴的创作者",
+    "依赖 timeline-preview-play / timeline-scrub 判定预览视频是否正常呈现的回归门岗"
+  ],
+  "scope_paths": [
+    "src/workbench/generation/GenerationWorkspace.tsx",
+    "src/workbench/timeline/TimelineMiniPreview.tsx"
+  ],
+  "entry_points": [
+    "GenerationWorkspace -> TimelineMiniPreview -> TimelineMiniPreviewLive -> usePreviewVideoPlayheadSync / TimelineTransitionLayer",
+    "PreviewWorkspace -> timeline-play / timeline-scrub rVFC 与隐藏视频寻道验收量具"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://html.spec.whatwg.org/multipage/media.html#dom-media-currenttime",
+      "checked_at": "2026-12-16",
+      "purpose": "HTMLMediaElement.currentTime 写入会触发寻道流程并增加解码器定位负载，隐藏媒体元素不应在预览播放期间被反复写回。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback",
+      "checked_at": "2026-12-16",
+      "purpose": "使用 requestVideoFrameCallback 与 getVideoPlaybackQuality 验证真实提交到合成器的视频帧与掉帧，代替仅凭页面 rAF 与按钮状态的伪验收。"
+    }
+  ],
+  "invariants": [
+    "GenerationWorkspace 仅在 active && !timelineCollapsed 时挂载 TimelineMiniPreview；TimelineMiniPreview 外壳只保留 hasAnyClip 与 collapsed 折叠开关，零 timelinePlayheadFrame 订阅、零活跃片段扫描、零 <video> 挂载。",
+    "只有 active && !collapsed 成立时才挂载内部 <TimelineMiniPreviewLive />，并从 useWorkbenchStore 读取 timelinePlaying 与 timelinePlayheadSeekEpoch 传给 usePreviewVideoPlayheadSync 与 TimelineTransitionLayer，确保生成页可见且播放走连续播放路径、生成页暂停拖动准确寻道、切走或收起时零 currentTime 写入与零 seeking。",
+    "timeline-preview-play 与 timeline-scrub 量具先展开生成页迷你预览再切去预览页，夹具视频时长至少覆盖 60 帧 / 2.5s，零视频呈现帧或隐藏 <video> 产生寻道必红。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/timeline/TimelineMiniPreview.tsx",
+    "tests": [
+      "src/workbench/timeline/TimelineMiniPreview.test.tsx",
+      "tests/perf/canvas-scale/workbenchScenarios.mjs"
+    ]
+  },
+  "detected_by": "user",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generation/GenerationWorkspace.tsx",
+      "symbol": "TimelineMiniPreview"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "GenerationWorkspace 是生成页工作面唯一宿主（保留作 TimelineMiniPreview 挂载入口），四个 usePreviewVideoPlayheadSync 写入口分别属于画布剪辑节点预览、主预览舞台、转场层和生成页画面小窗四个独立宿主；本 PR 通过拆壳从结构上使失活/收起态无法到达写入口，跨工作区与转场宿主合并留待 PR2/PR3。"
+  },
+  "generality_proof": "把工作区激活守卫与折叠态隔离放在 TimelineMiniPreview 外壳及 GenerationWorkspace 宿主边界，使任何隐藏页面或折叠态切换都物理卸载实时订阅与 <video> 元素，无论时间轴内容、媒体地址或跳转来源如何，都无法产生隐藏寻道。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "TimelineMiniPreview",
+      "responsibility": "外壳仅保留 hasAnyClip 与 collapsed 折叠开关（零帧订阅与媒体元素），仅 active && !collapsed 时挂载 <TimelineMiniPreviewLive /> 并同步真实 playing/seekEpoch；GenerationWorkspace 宿主在失活/折叠态不挂载它。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generation/GenerationWorkspace.tsx",
+      "entry_point": "GenerationWorkspace",
+      "disposition": "enforced",
+      "evidence": "按 active && !timelineCollapsed 控制 TimelineMiniPreview 挂载，切往预览页后小窗外壳与内部直播树同步卸载。"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "entry_point": "TimelineMiniPreview",
+      "disposition": "enforced",
+      "evidence": "外层壳零订阅 timelinePlayheadFrame 与零 <video>，仅在 active && !collapsed 挂载 <TimelineMiniPreviewLive />。"
+    },
+    {
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "entry_point": "TimelinePreview",
+      "disposition": "not-affected",
+      "evidence": "主预览舞台本身仅在预览页工作区工作，本 PR 保持只读零改动（由 PR3 处理跨源预热与转场生命周期）。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
+      "entry_point": "ClipNodePreview",
+      "disposition": "not-affected",
+      "evidence": "画布节点局部播放器仅在选中剪辑节点浮层打开时挂载，切页媒体生命周期治理归 PR2。"
+    }
+  ],
+  "recurrence_of": "2026-12-14-preview-playback-tick-smoothness",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任意包含视频片段的时间轴只要用户在生成页展开过时间轴和画面小窗再切往预览页播放或拖动，都会稳定触发隐藏 <video> 逐帧寻道。",
+    "same_class_scan": [
+      "运行 scripts/door-map.mjs 枚举 TimelineMiniPreview 与 usePreviewVideoPlayheadSync 全部读写门，并检索全仓 timelinePlayheadFrame 订阅点。",
+      "在 docs/engineering/direction-checks/2026-12-16-preview-playback-stutter.md 记录前两轮 #1913/#1938 与本轮 12-16 v0.25.0 核显反馈（关联 USER-20261213-preview-igpu-stutter）。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+    "invariant": "失活或收起态下不订阅 timelinePlayheadFrame、不计算活跃片段或转场、不挂载 <video> 元素；展开且可见态共享真实 timelinePlaying 状态。",
+    "failure_mode": "当 active=false 或 collapsed=true 时，TimelineMiniPreviewLive 从组件树物理卸载，隐藏偷寻道与无效解码请求在结构上不可发生。",
+    "exception_policy": "none",
+    "strategy": "在 GenerationWorkspace 与 TimelineMiniPreview 边界删除失活/折叠态挂载实时预览树与固定 playing:false 的分叉路径，只保留受控的 TimelineMiniPreviewLive。",
+    "artifacts": [
+      "src/workbench/generation/GenerationWorkspace.tsx",
+      "src/workbench/timeline/TimelineMiniPreview.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/timeline/TimelineMiniPreview.test.tsx",
+    "tests/perf/canvas-scale/workbenchScenarios.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/timeline/TimelineMiniPreview.test.tsx",
+    "tests/perf/canvas-scale/workbenchScenarios.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generation/GenerationWorkspace.tsx",
+      "src/workbench/timeline/TimelineMiniPreview.tsx"
+    ],
+    "rationale": "删除隐藏工作区仍挂载迷你预览、收起态仍订阅播放帧与固定传入 playing:false 寻道的旧路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "仅调整应用内 React 组件挂载边界、Zustand 订阅范围与浏览器原生 rVFC/HTMLMediaElement 测试探针，无第三方依赖版本阻塞。",
+    "exit_criteria": []
+  },
+  "migration": "不修改任何项目存储格式，沿用 dockCollapsePrefs.ts 的 timelineMiniPreview 折叠偏好；切回生成页时自动按既有偏好恢复展开状态。",
+  "residual_risks": [
+    "未验证：v0.25.0 用户反馈缺少原始 Windows 核显设备型号与项目规模，本轮真机实测仅在 macOS Apple M5（16GB）完成；物理 Windows 核显机器性能收益待跨平台复测。",
+    "跨源切点预热与转场出入片复用归后续 PR3，主进程协议同步解析与后台轮询治理归 PR2/PR4/PR5。"
+  ]
+}
