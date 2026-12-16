@@ -95,6 +95,7 @@ if (hasArg('--help') || hasArg('-h')) {
   --gesture-zoom  适应视图后先滚轮放大到不低于这个缩放再量（0.41 = 刚过整卡线 0.40，同屏整卡最多）；默认只有 select-composer 放大到工作缩放
   --runs       每个场景采样次数（默认 3，取中位数）
   --warmup     每个场景先做几次不计的预热（默认 0）
+  --strict-cut-oracle  切点预算超限也判红（或 NOMI_ENFORCE_CUT_ORACLE=1）
   --extra-projects  库里另放 N 个小项目（默认 0）
   --diag-out   诊断腿：第一个计数样本抓 CDP trace、渲染 / 主进程 profile、IPC 计时、store 写、合成层（见 canvas-scale/diagnostics.mjs）
   --profile    对每个场景另抓一次 CDP CPU profile（JS 自时间前 25 名）
@@ -109,6 +110,7 @@ if (hasArg('--help') || hasArg('-h')) {
 const scales = argValue('--scales', 'I60,I150,I300').split(',').map((s) => s.trim()).filter(Boolean)
 const scenarios = argValue('--scenarios', GESTURE_SCENARIOS.join(',')).split(',').map((s) => s.trim()).filter(Boolean)
 const onscreen = hasArg('--onscreen')
+const strictCutOracle = hasArg('--strict-cut-oracle') || process.env.NOMI_ENFORCE_CUT_ORACLE === '1'
 const gestureZoom = Number(argValue('--gesture-zoom', 0)) || null
 for (const scale of scales) if (!ALL_SCALES[scale]) throw new Error(`未知规模「${scale}」，可选：${Object.keys(ALL_SCALES).join(' / ')}`)
 // 弱显卡档：Chromium 合成器的瓦片预算（桌面默认 ≥512MB，按屏幕大小放大）钉成 N MiB，装不下的瓦片不画（缺块）。
@@ -355,11 +357,31 @@ const VIDEO_ORACLE_SAMPLE_KEYS = [
   'hiddenVideoSeekingEvents',
   'hiddenMountedVideos',
   'hiddenMiniPreviewVideos',
+  'standbyMountedVideos',
+  'visibleElementSwitches',
+  'hiddenElementFrameLeakCount',
+  'cutGapP50',
+  'cutGapP95',
+  'cutGapMax',
+  'cutWindow500msMaxGap',
+  'firstFrameInPointErrorMs',
+  'firstFrameInPointErrorFrames',
+  'bgmDriftAfter30CutsMs',
+  'bgmDriftFrames',
+  'playheadMonotonic',
+  'fallbackCount',
+  'fallbackRatio',
+  'fallbackMaxGapMs',
+  'sameSourceSplitCount',
+  'sameSourceSplitMaxGapMs',
+  'sameSourceSplitElementSwaps',
+  'cutOraclePassed',
+  'cutOracleViolations',
 ]
 /** 场景结果里带进样本的数：工作台场景的 + 远看密集的缺块率（farDense.mjs）+ 视频呈现与隐藏寻道量具。 */
 const SCENARIO_SAMPLE_KEYS = [...WORKBENCH_SAMPLE_KEYS, ...FAR_DENSE_SAMPLE_KEYS, ...VIDEO_ORACLE_SAMPLE_KEYS]
 
-function videoPresentationViolations(sample) {
+function videoPresentationViolations(sample, options = {}) {
   const failures = []
   if (typeof sample?.videoPresentedFrames !== 'number' || !Number.isFinite(sample.videoPresentedFrames) || sample.videoPresentedFrames <= 0) {
     failures.push(`rVFC 实际呈现视频帧数=${sample?.videoPresentedFrames ?? '缺失'}（零视频帧判红）`)
@@ -370,7 +392,26 @@ function videoPresentationViolations(sample) {
   if ((sample?.hiddenVideoSeekingEvents ?? 0) > 0) {
     failures.push(`隐藏 <video> 触发 seeking ${sample.hiddenVideoSeekingEvents} 次`)
   }
+  if (sample?.hiddenElementFrameLeakCount > 0) {
+    failures.push(`可见帧序列混入 ${sample.hiddenElementFrameLeakCount} 帧预热或隐藏视频`)
+  }
+  if (options.strictCutOracle && sample?.cutOraclePassed !== true) {
+    failures.push(`切点验收失败（${sample?.cutOracleViolations?.join(', ') || '缺失'}）`)
+  }
   return failures
+}
+
+function printCutOracle(sample) {
+  const format = (value) => Number.isFinite(value) ? value.toFixed(1) : '-'
+  const gap = [sample.cutGapP50, sample.cutGapP95, sample.cutGapMax].map(format).join('/')
+  const verdict = sample.cutOraclePassed ? 'PASS' : `FAIL (${sample.cutOracleViolations?.join(', ') || 'missing'})`
+  const fallbackPercent = Number.isFinite(sample.fallbackRatio) ? sample.fallbackRatio * 100 : null
+  console.log(`    · 切点 ${verdict}  p50/p95/max=${gap}ms  ±500ms峰值=${format(sample.cutWindow500msMaxGap)}ms`
+    + `  入点误差=${format(sample.firstFrameInPointErrorMs)}ms（${format(sample.firstFrameInPointErrorFrames)}帧）`
+    + `  BGM漂移=${format(sample.bgmDriftAfter30CutsMs)}ms（${format(sample.bgmDriftFrames)}帧）  播放头单调=${sample.playheadMonotonic}`)
+  console.log(`      预热=${sample.standbyMountedVideos}  交接=${sample.visibleElementSwitches}  混入=${sample.hiddenElementFrameLeakCount}`
+    + `  回退=${sample.fallbackCount}（${format(fallbackPercent)}%，最大 ${format(sample.fallbackMaxGapMs)}ms）`
+    + `  同源分割=${sample.sameSourceSplitCount}（换元素 ${sample.sameSourceSplitElementSwaps} 次，最大 ${format(sample.sameSourceSplitMaxGapMs)}ms）`)
 }
 
 async function zoomToWorkingScale(page, target = 0.95) {
@@ -825,6 +866,7 @@ async function main() {
     dpr: forcedDpr ? Number(forcedDpr) : null,
   }
   const results = []
+  const videoOracleFailures = []
   for (const scale of scales) {
     const fixtureRoot = makeTempDir(`nomi-canvas-scale-${scale}-`)
     const projectsDir = path.join(fixtureRoot, 'projects')
@@ -942,6 +984,12 @@ async function main() {
           activeCdp = null
           await cdp.detach().catch(() => {})
           const scenarioResult = outcome.result
+          const counted = runIndex >= warmup
+          // Score video evidence before a skipped gesture or missing page rAF data can discard it.
+          if (counted && VIDEO_ORACLE_SCENARIOS.has(scenario)) {
+            const over = videoPresentationViolations(scenarioResult, { strictCutOracle })
+            if (over.length) videoOracleFailures.push({ scale, scenario, index: runIndex - warmup, over })
+          }
           if (scenarioResult.skipped) {
             console.log(`  [${scenario}] run${runIndex} 跳过：${scenarioResult.skipped}`)
             continue
@@ -954,13 +1002,13 @@ async function main() {
           if (!wantProfile) Object.assign(summary, { cdpScriptMs: cdpDelta?.scriptMs ?? null, cdpStyleMs: cdpDelta?.styleMs ?? null, cdpLayoutMs: cdpDelta?.layoutMs ?? null, cdpTaskMs: cdpDelta?.taskMs ?? null, cdpLayoutCount: cdpDelta?.layoutCount ?? null, cdpStyleCount: cdpDelta?.styleCount ?? null, jsHeapMb: cdpDelta?.jsHeapMb ?? null })
           // 工作台场景多出来的数：响应（操作 → 界面到位）与主进程往返；只看的诊断数原样带进样本。
           for (const key of SCENARIO_SAMPLE_KEYS) if (scenarioResult[key] !== undefined) summary[key] = scenarioResult[key]
-          const counted = runIndex >= warmup
           if (counted) samples.push(summary)
           if (counted) meta = { selected: scenarioResult.selected ?? null, path: scenarioResult.path, viewport: scenarioResult.viewport ?? null }
           if (counted && outcome.top) profileTop = outcome.top
           console.log(
             `  [${scenario}] run${runIndex}${counted ? "" : "（预热，不计）"} sel=${scenarioResult.selected ?? '-'} zoom=${scenarioResult.viewport?.zoom ?? '-'} mounted=${scenarioResult.viewport?.mountedNodes ?? '-'} fps=${summary.fps} p50=${summary.frameP50Ms} p95=${summary.frameP95Ms} max=${summary.frameMaxMs} load=${summary.loadAvg1} script/style/layout=${cdpDelta?.scriptMs}/${cdpDelta?.styleMs}/${cdpDelta?.layoutMs}ms layouts=${cdpDelta?.layoutCount} 触碰/刷=${summary.medianTouchedPerFlush}/${summary.maxTouchedPerFlush} 长任务=${summary.longTasks}/${summary.longTaskMaxMs}ms${summary.responseMs !== undefined ? ` 响应=${summary.responseMs}ms` : ''}${summary.hoverResponseMs !== undefined ? `（悬停=${summary.hoverResponseMs}ms 点=${summary.clickResponseMs}ms 滑完=${summary.focusSettledMs ?? '-'}ms）` : ''}${summary.mainRoundTripMaxMs !== undefined ? ` 主进程往返峰值=${summary.mainRoundTripMaxMs}ms` : ''}${summary.videoPresentedFrames !== undefined ? ` rVFC帧=${summary.videoPresentedFrames}(totalΔ=${summary.videoTotalFramesDelta ?? '-'} dropped=${summary.videoDroppedFrames ?? '-'} maxGap=${summary.videoFrameMaxGapMs ?? '-'}ms distinct=${summary.videoDistinctMediaFrames ?? '-'}) 隐藏寻道(ct写=${summary.hiddenVideoCurrentTimeWrites ?? 0} seeking=${summary.hiddenVideoSeekingEvents ?? 0} miniVideo=${summary.hiddenMiniPreviewVideos ?? 0})` : ''}${scenarioResult.oracleControl !== undefined ? ` 缺块=${summary.blankCardPct ?? '量具没过阳性对照'}%（移动中 ${summary.blankCardPctMoving ?? '-'}%，组底缺 ${summary.groupMissingPct ?? '-'}%，判了 ${summary.scoredCards} 张，轻量 ${summary.lightweightCards}；20/35/55% = ${summary.blankPct20 ?? '-'}/${summary.blankPct35 ?? '-'}/${summary.blankPct55 ?? '-'}%）瓦片超限=${summary.tileOomLines ?? '-'} 每卡DOM 远/55%=${summary.farCardDom ?? '-'}/${summary.cardDom55 ?? '-'} 解码÷屏=${summary.decodedOverScreen ?? '-'} video=${summary.canvasVideos ?? '-'} 层 远/55%=${summary.layers ?? '-'}/${summary.layers55 ?? '-'} 帧p95 20/35/55%=${summary.frameP95At20 ?? '-'}/${summary.frameP95At35 ?? '-'}/${summary.frameP95At55 ?? '-'}${scenarioResult.blankNodeIds?.length ? ` 空卡=${scenarioResult.blankNodeIds.slice(0, 6).join(',')}` : ''}` : ''}`,
           )
+          if (VIDEO_ORACLE_SCENARIOS.has(scenario)) printCutOracle(summary)
           // 组框场景建了组：撤销掉，下一次采样回到同一起点。
           if (scenario === 'drag-group-frame-60') {
             const undo = process.platform === 'darwin' ? 'Meta+z' : 'Control+z'
@@ -1039,18 +1087,15 @@ async function main() {
     for (const { row, index, over } of structureFailures) console.error(`  - ${row.scale} ${row.scenario} 样本 ${index + 1}：${over.join('；')}`)
     process.exitCode = 1
   }
-  const videoOracleFailures = results
-    .filter((row) => VIDEO_ORACLE_SCENARIOS.has(row.scenario))
-    .flatMap((row) => {
-      if (row.skipped) return [{ row, index: 0, over: [`场景被跳过（${row.error || '无有效样本'}）`] }]
-      return row.samples
-        .map((sample, index) => ({ row, index, over: videoPresentationViolations(sample) }))
-        .filter((entry) => entry.over.length)
-    })
+  for (const { scale, scenario, skipped, error } of results) {
+    if (skipped && VIDEO_ORACLE_SCENARIOS.has(scenario)) {
+      videoOracleFailures.push({ scale, scenario, index: 0, over: [`场景被跳过（${error || '无有效样本'}）`] })
+    }
+  }
   if (videoOracleFailures.length) {
     console.error('\n✖ 视频真实呈现与隐藏视频零寻道验收没过：')
-    for (const { row, index, over } of videoOracleFailures) {
-      console.error(`  - ${row.scale} ${row.scenario} 样本 ${index + 1}：${over.join('；')}`)
+    for (const { scale, scenario, index, over } of videoOracleFailures) {
+      console.error(`  - ${scale} ${scenario} 样本 ${index + 1}：${over.join('；')}`)
     }
     process.exitCode = 1
   }

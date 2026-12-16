@@ -1,6 +1,6 @@
 {
   "id": "timeline-preview-play",
-  "feature": "预览页点播放（前置先展开生成页迷你预览），播 4 秒，量页面帧间隔、长任务、rVFC 真视频呈现与隐藏迷你视频寻道",
+  "feature": "先展开生成页迷你预览，再到预览页播放 4 秒。测页面 rAF（预算 33ms）与长任务，跨元素拼接可见舞台 rVFC（24fps 每帧 41.7ms，切点 p95 ≤ 1.5 帧、最大 ≤ 2.2 帧）。#1992 要求隐藏视频零 currentTime 写入、零 seeking。",
   "script": "tests/perf/canvas-scale-bench.mjs",
   "args": [
     "--scales",
