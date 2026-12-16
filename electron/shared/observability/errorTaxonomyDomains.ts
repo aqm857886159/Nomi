@@ -69,7 +69,9 @@ export const GENERATION = {
   'output-truncated': generation('vendor', 'outputTruncated', RETRY_FIRST, false),
   'output-unreadable': generation('ours', 'outputUnreadable', { primary: 'retry', secondary: null }, false),
   'submission-unknown': generation('unknown', 'submissionUnknown', { primary: 'release-regenerate', secondary: 'reconcile' }, false),
-  'submission-not-sent': generation('ours', 'submissionNotSent', RETRY_FIRST, false),
+  // 请求停在了本机（本机守卫拦下、出网被拦、凭据缺失、CLI 没装……）：原样重发多半还会被同一道拦下，红色「重试」等于暗示重试能好
+  // → 和 request-rejected 同一种动作，「仍要重试」降为次动作。拦它的是哪一道我们分辨不了，所以不分路（12-16 协调）。
+  'submission-not-sent': generation('ours', 'submissionNotSent', SWITCH_FIRST, false),
   'output-retrieval-failed': generation('ours', 'outputRetrievalFailed', { primary: 'view-task', secondary: null }, false),
   'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null }, false),
   'local-processing': generation('ours', 'localProcessing', { primary: 'retry', secondary: null }, false),

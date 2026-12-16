@@ -1,5 +1,5 @@
 {
-  "$comment": "服务商回 400 / 422 把生成拒了、我们说不出具体原因时的失败卡（2026-12-16）。小的可见改动：没走 Claude Design 画布，用生产组件真窗截图交协调审（zh 亮 / en 暗 / en 窄窗，走查 tests/ux/vendor-rejected-honest-reason.walk.mjs 出图）。料取自本板所在 PR 正文的设计卡与验收证据，不另写一份。元素先记 in-progress，协调看过第 2 轮截图后翻 implemented。",
+  "$comment": "服务商回 400 / 422 把生成拒了、我们说不出具体原因时的失败卡（2026-12-16）。小的可见改动：没走 Claude Design 画布，用生产组件真窗截图交协调审（zh 亮 / en 暗 / en 窄窗，走查 tests/ux/vendor-rejected-honest-reason.walk.mjs 出图）。料取自本板所在 PR 正文的设计卡与验收证据，不另写一份。协调 2026-12-16 审过第 2 轮截图（展开态、原话一行的卡）后，六个元素翻 implemented。",
   "board": "VendorRejected",
   "approvedOn": "2026-12-16",
   "stage": "built",
@@ -57,7 +57,7 @@
     { "place": "分镜表节点失败行（SurfaceFailure：原因 + 指向技术详情的说明，未单独出图）", "files": ["src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx"], "board": "VendorRejected", "element": "reject.hint" },
     { "place": "创作 · AI 改写条失败（SurfaceFailure，未单独出图）", "files": ["src/workbench/creation/aiRewrite/AiRewriteBar.tsx"], "board": "VendorRejected", "element": "reject.hint" },
     { "place": "时间轴预览导出失败（SurfaceFailure，未单独出图）", "files": ["src/workbench/preview/TimelinePreview.tsx"], "board": "VendorRejected", "element": "reject.hint" },
-    { "place": "Agent 面板错误条：说明指向技术详情（单测 agentPanelV4ErrorBar.requestRejected.test.tsx，未出真窗图）", "files": ["src/workbench/ai/v4/AgentPanelV4Receipt.tsx"], "board": "VendorRejected", "element": "reject.hint" }
+    { "place": "Agent 面板错误条：说明指向技术详情（设计实验室 agent-panel-v4 屏 v4-errorbar-request-rejected / -en-dark 两格出图，单测 agentPanelV4ErrorBar.requestRejected.test.tsx）", "files": ["src/workbench/ai/v4/AgentPanelV4Receipt.tsx"], "board": "VendorRejected", "element": "reject.hint" }
   ],
   "appearsInExcluded": [
     { "file": "src/ui/ErrorBoundary.tsx", "reason": "只用通用的 ErrorDetailsDisclosure 折叠块显示应用崩溃报错，不经生成失败分类，不出服务商原话" },
@@ -86,8 +86,8 @@
       "change": "changed",
       "states": ["error", "zh-en", "dark", "narrow"],
       "component": "src/workbench/generationCanvas/nodes/GenerationStatusBar.tsx（文案取 errorTaxonomy GENERATION 表 requestRejected.reason）",
-      "status": "in-progress",
-      "owner": "L-vendor-400-honest（本 PR；协调看过第 2 轮截图后翻 implemented）",
+      "status": "implemented",
+      "owner": "L-vendor-400-honest（本 PR；协调 2026-12-16 审过第 2 轮截图后翻 implemented）",
       "anchor": "未定",
       "assertions": ["T2 走查 rejected 场景：卡上出现 requestRejected.reason，不出现「比例 / 尺寸 / ratio / size」", "700×720 窄窗里画布取景把状态条挤到顶栏下面（画布取景现状，不是本板改出来的）"]
     },
@@ -98,8 +98,8 @@
       "change": "changed",
       "states": ["error", "zh-en", "dark"],
       "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx（hint 取 bodyQuote.hint；SurfaceFailure 取 describeSurfaceFailure）",
-      "status": "in-progress",
-      "owner": "L-vendor-400-honest（本 PR；协调看过第 2 轮截图后翻 implemented）",
+      "status": "implemented",
+      "owner": "L-vendor-400-honest（本 PR；协调 2026-12-16 审过第 2 轮截图后翻 implemented）",
       "anchor": "未定",
       "assertions": ["toast / 一闪提示拿不到「照原话改」那句（类型上只有 bodyQuote 带它）", "Agent 错误条的说明指向技术详情（单测）"]
     },
@@ -110,8 +110,8 @@
       "change": "added",
       "states": ["error", "long-text", "zh-en", "dark", "narrow"],
       "component": "src/workbench/observability/ErrorDetailsDisclosure.tsx（ProviderQuote）",
-      "status": "in-progress",
-      "owner": "L-vendor-400-honest（本 PR；协调看过第 2 轮截图后翻 implemented）",
+      "status": "implemented",
+      "owner": "L-vendor-400-honest（本 PR；协调 2026-12-16 审过第 2 轮截图后翻 implemented）",
       "anchor": "未定",
       "assertions": ["一行放得下不摆「展开」", "展开后不把正文区撑出滚动、放不下的部分在原话框里滚、滚到底见末行", "同一句原话不同屏出现两次"]
     },
@@ -122,8 +122,8 @@
       "change": "changed",
       "states": ["error", "zh-en", "dark", "narrow"],
       "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx（底栏 NomiOverflowRow 主动作）",
-      "status": "in-progress",
-      "owner": "L-vendor-400-honest（本 PR；协调看过第 2 轮截图后翻 implemented）",
+      "status": "implemented",
+      "owner": "L-vendor-400-honest（本 PR；协调 2026-12-16 审过第 2 轮截图后翻 implemented）",
       "anchor": "未定",
       "assertions": ["T2 走查 rejected 场景与本板走查秘塔场景：主按钮是换个模型"]
     },
@@ -134,8 +134,8 @@
       "change": "changed",
       "states": ["error", "zh-en", "narrow"],
       "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx（底栏 NomiOverflowRow，src/design/NomiOverflowRow.tsx）",
-      "status": "in-progress",
-      "owner": "L-vendor-400-honest（本 PR；协调看过第 2 轮截图后翻 implemented）",
+      "status": "implemented",
+      "owner": "L-vendor-400-honest（本 PR；协调 2026-12-16 审过第 2 轮截图后翻 implemented）",
       "anchor": "未定",
       "assertions": ["原话展开时底栏仍一行、不被盖住"]
     },
@@ -146,8 +146,8 @@
       "change": "unchanged",
       "states": ["error", "zh-en", "dark"],
       "component": "src/workbench/observability/ErrorDetailsDisclosure.tsx（TechnicalDetailsToggle / TechnicalDetailsBlock）",
-      "status": "in-progress",
-      "owner": "L-vendor-400-honest（本 PR；协调看过第 2 轮截图后翻 implemented）",
+      "status": "implemented",
+      "owner": "L-vendor-400-honest（本 PR；协调 2026-12-16 审过第 2 轮截图后翻 implemented）",
       "anchor": "未定",
       "assertions": ["卡片正文不出现 bad_request_error / HTTP 400 / request_id 等技术词"]
     }

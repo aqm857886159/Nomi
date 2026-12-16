@@ -19,7 +19,8 @@
     "electron/shared/observability/errorTaxonomyDomains.ts",
     "electron/agentLane/laneTraceRecorder.mts",
     "src/workbench/observability/classifyError.ts",
-    "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx"
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+    "electron/vendor/vendorHttp.ts"
   ],
   "entry_points": [
     "画布节点生成失败卡（NodeErrorReport / NodeRecoverableReport）",
@@ -74,6 +75,11 @@
     },
     {
       "kind": "read",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "requestVendor"
+    },
+    {
+      "kind": "read",
       "path": "src/workbench/observability/classifyError.ts",
       "symbol": "projectGenerationFailure"
     },
@@ -89,9 +95,9 @@
     }
   ],
   "door_reduction": {
-    "before": 8,
-    "after": 7,
-    "why_not": "原先 laneTraceRecorder.assistantProblem 自写一张「4xx → input」表，算第二个写门；现在它只读 decideProblem 的投影。剩下两个写门各管一件事（证据读取 / 原因判定），五个读门是码表、传输层归类（vendorFailure 按码表归 input 类）、投影、卡片与轨迹，无法再少。"
+    "before": 9,
+    "after": 8,
+    "why_not": "原先 laneTraceRecorder.assistantProblem 自写一张「4xx → input」表，算第二个写门；现在它只读 decideProblem 的投影。剩下两个写门各管一件事（证据读取 / 原因判定），六个读门是码表、传输层归类（vendorFailure 按码表归 input 类）、传输层记原话（vendorHttp.requestVendor 截到 256 字带「…」）、投影、卡片与轨迹，无法再少。"
   },
   "generality_proof": "判据只读结构化证据（有没有状态码 / 业务码、上游码是否在参数码表里），不读供应商名，也不按某家的原话写特例；任何供应商的同形状 400 都走同一行。",
   "shared_boundaries": [

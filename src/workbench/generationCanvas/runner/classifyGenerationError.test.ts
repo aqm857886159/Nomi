@@ -1008,6 +1008,9 @@ describe('失败原因按上游自己的码与话归类（一张目录，没有�
       `Provider request rejected (invalid header) at agent-runtime-loopback POST http://127.0.0.1:59109/v1/images/generations: ${said}`))
     expect(report.kind).toBe('submission-not-sent')
     expect(report.reason).toBe(i18n.t('generationCommon.observability.error.submissionNotSent.reason'))
+    // 原样重发多半还会被同一道守卫拦下：主动作不是红色「重试」，和服务商拒绝同一种动作（换模型为主，「仍要重试」作次动作）。
+    expect(report.primary).toBe('switch-model')
+    expect(report.secondary).toBe('retry')
     expect(`${report.reason} ${report.hint}`).not.toContain(i18n.t('generationCommon.observability.error.requestRejected.reason'))
     expect(`${report.reason} ${report.hint}`).not.toContain(i18n.t('generationCommon.observability.error.input.reason'))
     // 我们自己的话不冒充「服务商原话」

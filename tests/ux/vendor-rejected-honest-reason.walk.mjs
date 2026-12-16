@@ -2,6 +2,7 @@
 // 主按钮是「换个模型」，不猜「参数不被接受 / 请检查比例、尺寸」（2026-12-15 秘塔付费样片：真原因是我们发的
 // Idempotency-Key 超长）。长原话展开后在卡里自己滚，「展开 / 收起」整颗可见、不压按钮行，滚到底看得到末行。
 // 免费：本机假服务商（fake-apimart）按录下来的回包拒绝提交；零外网。
+// 另一面：请求头里混进非法字符、本机守卫在出门前就拦下——如实说「没有发出去」，主按钮同样是「换个模型」（原样重发多半还会被同一道拦下），假服务商一笔都没收到。
 // node tests/ux/vendor-rejected-honest-reason.walk.mjs --out /仓库外目录 [--locale en] [--theme dark]
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -101,6 +102,26 @@ async function rejectAndOpenCard(id, rejection) {
   }, { message: `${id}：失败卡要出现`, timeout: stationTimeout({ operations: 3 }) }).toBe(true)
 }
 
+/** 不让服务商拒：把这一家的请求头改成带中文的值，主进程每次现读目录文件，请求头守卫在交给网络之前就拦下。 */
+async function blockLocallyAndOpenCard(id) {
+  const runOut = path.join(out, id)
+  ui('up', '--vendor', 'fake-apimart', '--out', runOut, '--locale', locale === 'en' ? 'en' : 'zh', '--theme', options.theme, '--size', options.sizeName)
+  const { tempRoot } = JSON.parse(fs.readFileSync(path.join(env.NOMI_UI_DIR, 'state.json'), 'utf8'))
+  const catalogFile = path.join(tempRoot, 'settings', 'model-catalog.json')
+  const catalog = JSON.parse(fs.readFileSync(catalogFile, 'utf8'))
+  const vendor = catalog.vendors.find((v) => v.key === 'apimart')
+  assert.ok(vendor, '假服务商目录里要有 apimart 这一家')
+  vendor.meta = { ...(vendor.meta ?? {}), extraHeaders: { 'X-Workspace': '工作区' } }
+  fs.writeFileSync(catalogFile, `${JSON.stringify(catalog, null, 2)}\n`)
+  ui('goto', 'canvas-node', 'video')
+  ui('fill', 'css:[data-prompt-box] .ProseMirror', 'A blue glass marble rolls across a white table in morning light')
+  ui('click', `aria:${uiText(locale, 'generationCommon.composer.generateAsset')}`)
+  await expect.poll(() => {
+    if (read('!!document.querySelector(\'[data-spend-confirm-action="confirm"]\')')) ui('click', 'css:[data-spend-confirm-action="confirm"]')
+    return read(`!!document.querySelector(${JSON.stringify(CARD)})`)
+  }, { message: `${id}：失败卡要出现`, timeout: stationTimeout({ operations: 3 }) }).toBe(true)
+}
+
 function assertVendorSawSubmit(id) {
   const runOut = path.join(out, id)
   const hits = JSON.parse(fs.readFileSync(path.join(runOut, 'vendor-requests.json'), 'utf8'))
@@ -165,4 +186,23 @@ try {
   ui('down')
 }
 assertVendorSawSubmit('long')
+
+// ③ 本机请求头守卫拦下：如实说没有发出去、不说服务商拒绝，主按钮换个模型、「仍要重试」作次动作，没有冒充的「服务商原话」；假服务商一笔提交都没收到。
+try {
+  await blockLocallyAndOpenCard('guard')
+  const facts = read(CARD_FACTS)
+  ui('shot', 'guard-card')
+  assert.ok(facts.aria.includes(uiText(locale, 'generationCommon.observability.error.submissionNotSent.reason')), `卡片原因应是「没有发出去」：${facts.aria}`)
+  assert.ok(!facts.cardText.includes(reason), '不说服务商拒绝')
+  assert.equal(facts.primary, uiText(locale, 'generationCommon.observability.action.switchModel.main'), '主按钮是换个模型（原样重发多半还会被同一道守卫拦下）')
+  assert.ok(facts.cardText.includes(uiText(locale, 'generationCommon.observability.action.retry.alt')), '「仍要重试」留作次动作')
+  assert.equal(facts.quoteText, null, '我们自己的话不冒充服务商原话')
+  console.log('✓ 本机守卫拦下：如实说没有发出去、主按钮换个模型、仍要重试作次动作')
+} finally {
+  ui('down')
+}
+{
+  const hits = JSON.parse(fs.readFileSync(path.join(out, 'guard', 'vendor-requests.json'), 'utf8'))
+  assert.equal(hits.filter(hit => hit.method === 'POST' && /\/generations$/.test(hit.url)).length, 0, 'guard：提交在本机就被拦下，假服务商一笔都没收到')
+}
 console.log(`✓ vendor-rejected-honest-reason (${locale}, ${options.theme}); evidence: ${out}`)
