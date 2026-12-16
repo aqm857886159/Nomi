@@ -227,8 +227,7 @@
         "narrow"
       ],
       "component": "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx（StoryboardFailureActions）",
-      "status": "in-progress",
-      "owner": "L-failure-actions-one-table（实现线逐态核过后翻 implemented）",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
         "守卫 / 400：第一颗按钮 name=换个模型，不存在「重试」",
@@ -238,7 +237,8 @@
         "守卫拦下",
         "400 拒绝",
         "429 限流"
-      ]
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
     },
     {
       "id": "fa.shot-secondary",
@@ -251,8 +251,7 @@
         "narrow"
       ],
       "component": "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx",
-      "status": "in-progress",
-      "owner": "L-failure-actions-one-table（实现线逐态核过后翻 implemented）",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
         "次钮点击 = 同一个 onGenerate、同一张付费确认卡"
@@ -261,7 +260,8 @@
         "守卫拦下",
         "400 拒绝",
         "429 限流"
-      ]
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
     },
     {
       "id": "fa.shot-reason",
@@ -274,8 +274,7 @@
         "narrow"
       ],
       "component": "src/workbench/creation/storyboard/shotRow/StoryboardShotFrame.tsx、src/workbench/generationCanvas/nodes/NodeGenerationStatus.tsx",
-      "status": "in-progress",
-      "owner": "L-failure-actions-one-table（实现线逐态核过后翻 implemented）",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
         "该镜头行内文字等于原因的节点恰好 1 个",
@@ -285,7 +284,8 @@
       "failureKinds": [
         "守卫拦下",
         "400 拒绝"
-      ]
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
     },
     {
       "id": "fa.anchor-actions",
@@ -298,15 +298,15 @@
         "dark"
       ],
       "component": "src/workbench/creation/storyboard/anchorZone/StoryboardAnchorRow.tsx（共用 StoryboardFailureActions）",
-      "status": "in-progress",
-      "owner": "L-failure-actions-one-table（实现线逐态核过后翻 implemented）",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
         "与镜头行读回相同的主次与文字"
       ],
       "failureKinds": [
         "守卫拦下"
-      ]
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
     },
     {
       "id": "fa.task-primary",
@@ -319,8 +319,7 @@
         "dark"
       ],
       "component": "src/workbench/taskCenter/TaskCenterRow.tsx",
-      "status": "in-progress",
-      "owner": "L-failure-actions-one-table（实现线逐态核过后翻 implemented）",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
         "守卫行 name=重试 的按钮 0 个"
@@ -328,7 +327,8 @@
       "failureKinds": [
         "守卫拦下",
         "429 限流"
-      ]
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
     },
     {
       "id": "fa.task-retry-anyway",
@@ -341,8 +341,7 @@
         "dark"
       ],
       "component": "src/workbench/taskCenter/TaskCenterRow.tsx、src/workbench/taskCenter/taskCenterEntries.ts",
-      "status": "in-progress",
-      "owner": "L-failure-actions-one-table（实现线逐态核过后翻 implemented）",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
         "row.action.kind 仍为 retry_generation",
@@ -350,7 +349,8 @@
       ],
       "failureKinds": [
         "守卫拦下"
-      ]
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
     },
     {
       "id": "fa.batch-retry-failed",
@@ -361,8 +361,7 @@
         "error"
       ],
       "component": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
-      "status": "in-progress",
-      "owner": "L-failure-actions-one-table（实现线逐态核过后翻 implemented）",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
         "count、可点与否、failureIds 与改前相等"
@@ -373,7 +372,8 @@
         "429 限流",
         "结果不明",
         "余额不足"
-      ]
+      ],
+      "note": "V-failure-actions-accept：读码核过 batchPlanPreview 经 offersPaidRerun；改前改后相等由 batchPlanPreview.retryable.test.ts 证；本元素不改样子，无专属截图"
     },
     {
       "id": "fa.agent-title",
@@ -386,15 +386,15 @@
         "dark"
       ],
       "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx、src/i18n/locales/generationCommon.ts",
-      "status": "in-progress",
-      "owner": "L-failure-actions-one-table（实现线逐态核过后翻 implemented）",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
         "不含「生成失败」「这次生成没有发出去」"
       ],
       "failureKinds": [
         "守卫拦下"
-      ]
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
     },
     {
       "id": "fa.agent-hint",
@@ -407,8 +407,7 @@
         "dark"
       ],
       "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx、src/workbench/observability/classifyError.ts（describeSurfaceFailure）",
-      "status": "in-progress",
-      "owner": "L-failure-actions-one-table（实现线逐态核过后翻 implemented）",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
         "zh 行数 ≤ 2，en ≤ 3",
@@ -416,7 +415,8 @@
       ],
       "failureKinds": [
         "守卫拦下"
-      ]
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
     },
     {
       "id": "fa.agent-actions",
@@ -429,8 +429,7 @@
         "dark"
       ],
       "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx、src/workbench/observability/classifyError.ts",
-      "status": "in-progress",
-      "owner": "L-failure-actions-one-table（实现线逐态核过后翻 implemented）",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
         "第一颗按钮 name=换个模型，不存在「重来」",
@@ -440,7 +439,8 @@
         "守卫拦下",
         "400 拒绝",
         "429 限流"
-      ]
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
     },
     {
       "id": "fa.node-title",
@@ -453,15 +453,15 @@
         "dark"
       ],
       "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx、src/i18n/locales/generationCommon.ts",
-      "status": "in-progress",
-      "owner": "L-failure-actions-one-table（实现线逐态核过后翻 implemented）",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
         "文字 = 中性标题，不含「这次生成没有发出去」"
       ],
       "failureKinds": [
         "守卫拦下"
-      ]
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
     },
     {
       "id": "fa.paid-rerun-set",
@@ -472,8 +472,7 @@
         "error"
       ],
       "component": "electron/shared/generationFailureCopy.ts（failureActionsFor）、src/workbench/taskCenter/taskCenterEntries.ts、src/workbench/generationCanvas/components/batchPlanPreview.ts",
-      "status": "in-progress",
-      "owner": "L-failure-actions-one-table（实现线逐态核过后翻 implemented）",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
         "三样改前改后相等"
@@ -484,7 +483,8 @@
         "429 限流",
         "结果不明",
         "余额不足"
-      ]
+      ],
+      "note": "V-failure-actions-accept：34 种原因 × 5 种运行形状共 170 种组合，offersPaidRerun 与 main 的 canRetry 逐项相等（临时断言）；假服务商提交笔数守卫 0、其余各 2；无专属截图"
     }
   ]
 }
