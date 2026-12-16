@@ -88,8 +88,27 @@ export async function lateResultOpenRunsJourney(input, resend = false) {
     }
     host = await canvas()
     if (resend) {
+      // 夜跑只留日志：这一步红了，把「点没点到、主进程认不认在途、发没发第二笔、卡在不在」一次落进 report（只读，不改等待条件）。
+      const resendState = async () => {
+        const node = await current()
+        const page_ = await page.evaluate(async ({ projectId, nodeId }) => ({
+          clicked: window.__lockExitResendClicked ?? null,
+          open: (await window.nomiDesktop.tasks.canvasOpenRuns({ projectId, nodeId })).map(entry => `${entry.runId}:${entry.reason}:${entry.hasTaskId}`).join(' | '),
+          dialogs: document.querySelectorAll('[data-spend-confirm-dialog]').length,
+          popovers: document.querySelectorAll('[role="menu"], [role="dialog"], [data-radix-popper-content-wrapper]').length,
+          toasts: [...document.querySelectorAll('[data-toast-message]')].map(item => item.textContent).join(' | '),
+        }), { projectId, nodeId: asset.id })
+        return { posts: proxy.records.length, status: node?.status, runs: (node?.runs ?? []).map(run => `${run.id}:${run.status}:${run.taskId ?? ''}`).join(' | '), ...page_, at: Date.now() - report.slowWaitStartedAt }
+      }
+      report.beforeResend = await resendState().catch(error => String(error))
+      // 记真正落到哪一颗上：按下那一刻生成钮若刚换了样子（如约价晚到），点击会落到旁边的东西上。
+      await page.evaluate(() => document.addEventListener('click', event => {
+        const target = event.target instanceof Element ? event.target.closest('button, [role="button"], [data-bar-segment]') ?? event.target : null
+        window.__lockExitResendClicked = target ? `${target.tagName.toLowerCase()} ${['data-bar-segment', 'data-composer-action', 'data-send-cost-group', 'aria-label'].map(name => target.getAttribute(name) ? `${name}=${target.getAttribute(name)}` : '').filter(Boolean).join(' ')}` : 'none'
+      }, { capture: true, once: true }))
       await arrow(host).click()
-      await confirmLockExitSpend(page, report, { shot, context: 'late-resend' })
+      try { await confirmLockExitSpend(page, report, { shot, context: 'late-resend' }) }
+      catch (error) { report.afterResend = await resendState().catch(cause => String(cause));throw error }
       await expect.poll(() => proxy.records.length).toBe(2)
       await expect.poll(async () => (await current())?.runs?.[0]?.taskId).toBeTruthy()
       await expect.poll(async () => (await current())?.runs?.[0]?.taskId).not.toBe(originalTask)
