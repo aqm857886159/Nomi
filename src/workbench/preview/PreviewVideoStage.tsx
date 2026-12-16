@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
-import { recordVideoPlaybackState } from '../../media/videoPlaybackTelemetry'
+import { recordVideoPlaybackState, type VideoPlaybackTelemetryInput } from '../../media/videoPlaybackTelemetry'
 import { cn } from '../../utils/cn'
 import { buildClipPlaybackSyncKey } from '../player/timelinePlayback'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
@@ -132,7 +132,7 @@ function PreviewStageSlot({
     }
   }, [clock, clipKey, playing, seekEpoch])
 
-  const record = (phase: 'error' | 'metadata' | 'canplay', video: HTMLVideoElement) => {
+  const record = (phase: VideoPlaybackTelemetryInput['phase'], video: HTMLVideoElement) => {
     recordVideoPlaybackState(withProjectAction(project => project.binding.projectId) ?? '', {
       phase, rawUrl: url, readyState: video.readyState, networkState: video.networkState,
       mediaErrorCode: video.error?.code,
