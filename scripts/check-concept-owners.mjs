@@ -36,7 +36,6 @@ import {
   evaluateDoorPolicy,
   evaluateHistory,
   evaluateIdentity,
-  evaluateExceptionDeadlines,
   evaluateOwnership,
   governedContracts,
   isIdentifierSymbol,
@@ -45,6 +44,7 @@ import {
   validateBoundaryBaseline,
   validateRegistry,
 } from './concept-owners-lib.mjs'
+import { evaluateExceptionDeadlines } from './concept-owners-deadlines.mjs'
 import {
   collectDefinitions,
   collectDoors,

@@ -2363,6 +2363,30 @@
       "revisitWhen": "React Flow 提供跨 ViewportPortal 的统一 z 管理接口时复查"
     },
     {
+      "id": "canvas-kernel-props",
+      "capability": "画布内核（React Flow）两格扩展口的 Nomi 内容：onError 转渲染层日志主人；ariaLabelConfig 用 Nomi 词典、按画布实际键位写读屏文案",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/reactFlow/canvasKernelProps.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React Flow 默认 onError（上游 createDevWarn：只在 development 下 console.warn，正式版静默）",
+          "source": "https://reactflow.dev/api-reference/react-flow（General Events · onError）"
+        },
+        {
+          "name": "React Flow 默认 ariaLabelConfig（defaultAriaLabelConfig：只有英文，节点说明按内核自己的删除键写，Nomi 设了 deleteKeyCode=null）",
+          "source": "https://reactflow.dev/learn/advanced-use/accessibility（ariaLabelConfig 用于定制与本地化）"
+        },
+        {
+          "name": "tldraw 的 ErrorFallback / ShapeErrorFallback 与 Excalidraw 的宿主控制 theme（同类对照，见 docs/research/2026-10-07-xyflow-reference-implementation-conformance.md）",
+          "source": "https://tldraw.dev/reference/editor/TLEditorComponents"
+        }
+      ],
+      "whyNotIntegrated": "不是自写通用能力：两格都接 React Flow 官方扩展口，本文件只放只有 Nomi 才有的那一半——报错去 Nomi 唯一的渲染层日志主人（rendererLog），读屏文案按 Nomi 画布的实际键位（删除走画布快捷键）写进 Nomi 词典。没有现成件能替代这两份内容。",
+      "revisitWhen": "React Flow 默认 onError 在正式版也上报，或 ariaLabelConfig 改由 i18n 库直接驱动时复查"
+    },
+    {
       "id": "whiteboard-canvas-document-adapter",
       "capability": "单一 Leafer 场景与 Nomi 可编辑白板文档的领域适配：提交/恢复 offsets、assetTransforms、flips，并把截图和局部键盘动作接回同一 editor lease。",
       "status": "justified",
