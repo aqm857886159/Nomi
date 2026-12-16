@@ -183,11 +183,11 @@ const points = {
     const { lostBeforeUp } = await dragClip(kit, 1, 2 * CLIP_FRAMES * ppf, { watchCapture: true })
     const after = await visualOrder(kit)
     await kit.shot('after')
-    // 交接：时间轴改完马上在预览里正确出画——播放头放到最前，舞台 video 的源是现在排第一的那一段（原第 2 段）。
-    await clickRulerAtFrame(kit, 20)
+    // 交接：时间轴改完马上在预览里正确出画——播放头放进被拖到 300–450 帧的第 1 段（拖前这里是空位），舞台 video 的源是它（shot-1）。
+    await clickRulerAtFrame(kit, 350)
     await kit.win.waitForTimeout(800)
-    const stageSrc = await kit.win.locator('[aria-label] video').first().evaluate((v) => v.currentSrc || v.src).catch(() => '')
-    record('3.2b', '换序后预览舞台出的是新的第一段（shot-2）', stageSrc.includes('shot-2'), { stageSrc: stageSrc.slice(-60) })
+    const stageSrc = await kit.win.locator('video.workbench-preview-player__video').first().evaluate((v) => v.currentSrc || v.src).catch(() => '')
+    record('3.2b', '拖进空位的第 1 段马上在预览舞台出画（shot-1）', stageSrc.includes('shot-1'), { stageSrc: stageSrc.slice(-60) })
     record('3.2b', '有空位时第 1 段向右越过第 2 段：顺序变化，拖动中不丢 pointer capture',
       after.join() !== before.join() && after.indexOf(1) > after.indexOf(2) && lostBeforeUp === 0, { before, after, lostBeforeUp })
   },
