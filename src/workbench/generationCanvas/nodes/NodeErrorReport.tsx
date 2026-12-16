@@ -23,7 +23,7 @@ import { narrateErrorActionLabel, narrateModelKind, type GenerationErrorAction }
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import { copyFailureDetails } from './copyFailureDetails'
 import { describeSurfaceFailure } from '../../observability/classifyError'
-import { CopyDetailsButton, TechnicalDetailsBlock, TechnicalDetailsToggle } from '../../observability/ErrorDetailsDisclosure'
+import { CopyDetailsButton, ProviderQuote, TechnicalDetailsBlock, TechnicalDetailsToggle } from '../../observability/ErrorDetailsDisclosure'
 import { stageForGenerationError } from '../../../ui/community/feedbackTypes'
 import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import { revealNotificationTarget } from '../../../ui/notificationPolicy'
@@ -97,7 +97,7 @@ export function NodeErrorReport({
   // 由节点自己算（不靠调用方传），画布 / 列表 / 实验室同一条路；没下架 / 没后继 / 后继不在清单 → 原样「换个模型」。
   const retiredSuccessor = useRetiredSuccessor(report.kind === 'model-retired' ? nodeId : undefined)
   const successorTarget = React.useMemo(() => (retiredSuccessor ? { label: retiredSuccessor.option.label, apply: retiredSuccessor.apply } : null), [retiredSuccessor])
-  const hint = successorTarget ? t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: successorTarget.label }) : report.kind === 'unknown' ? copy.hint : report.hint
+  const hint = successorTarget ? t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: successorTarget.label }) : report.kind === 'unknown' ? copy.hint : report.bodyQuote?.hint ?? report.hint
   const reportPrimary: GenerationErrorAction = successorTarget ? 'switch-same-capability' : report.primary
   const reportSecondary = report.secondary
   // 自定义调用入口目标：节点当前模型属于「自定义/中转家」才给（内置家各有专属通道，不添噪音）。
@@ -358,7 +358,9 @@ export function NodeErrorReport({
           画布用 d3-zoom 原生监听器（挂在 `.react-flow__pane` 上）处理 wheel 缩放，比 React 合成
           事件到达根节点更早——onWheel 里 stopPropagation 拦不住它（见
           nodeScrollRegionClassName.ts 头注释），真正管用的是 React Flow 自己认的 nowheel。 */}
-      <div className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'mt-2 min-h-0 flex-1 overflow-y-auto')}>
+      {/* flex 列只为一件事：展开的服务商原话（ProviderQuote）能收到剩余高度、在自己框里滚，不把「收起」挤到按钮行底下。
+          其余子块默认不收缩（min-height:auto），放不下照旧由这一层滚。 */}
+      <div className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto')}>
         {/* 句子和「自定义调用」动作各成一块（flex-wrap）：根上的 balance 只平衡句子本身，动作放得下就跟在后面、放不下整块换行。
             写成同一段行内文字时，balance 会把句子连按钮一起拉匀，一行放得下的句子被拆成两行（2026-12-14 盒子对比实测）。 */}
         {hint || customCallTarget ? (
@@ -376,8 +378,10 @@ export function NodeErrorReport({
             ) : null}
           </p>
         ) : null}
+        {report.bodyQuote ? <ProviderQuote text={report.bodyQuote.text} className={hint || customCallTarget ? 'mt-2' : undefined} /> : null}
         {showRaw ? (
-          <div className={hint || customCallTarget ? 'mt-2' : undefined}>
+          // 原话块自带 mb-2，紧跟其后不再加 mt-2。
+          <div className={(hint || customCallTarget) && !report.bodyQuote ? 'mt-2' : undefined}>
             <TechnicalDetailsBlock raw={report.raw} quote={report.providerMessage} />
           </div>
         ) : null}

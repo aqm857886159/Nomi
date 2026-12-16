@@ -6,6 +6,7 @@
 // 一拖进 vendorHttp 就把整个运行时编进岛里，岛编译当场红（logging/diskSafeFailure.ts 早先就为同一个原因抄过一份类别表）。
 // vendorHttp 照旧把这几个名字转出去，已有的 import 不用改；会被编进岛里的轻模块直接从这里引。
 import type { ProviderAnswer } from "../outboundDispatchEvidence";
+import { PARAMETER_REJECTION_CODES } from "./observability/errorTaxonomyDomains";
 
 export type VendorErrorCategory = "auth" | "balance" | "quota" | "input" | "server" | "network" | "timeout" | "unknown";
 
@@ -122,12 +123,7 @@ const INPUT_IDENTIFIERS: ReadonlySet<string> = new Set([
   "invalid_prompt",
   "context_length_exceeded",
   "model_context_window_exceeded",
-  "string_above_max_length",
-  "invalid_value",
-  "unknown_parameter",
-  "missing_required_parameter",
-  "unsupported_value",
-  "unsupported_parameter",
+  ...PARAMETER_REJECTION_CODES,
   "content_filter",
   "model_not_found",
 ]);

@@ -102,7 +102,7 @@ if (tempRoot) {
 }
 if (options.vendor) {
   const { startFakeApimartServer, writeFakeApimartCatalog } = await import('./_mcpL2Fixture.mjs')
-  fakeVendor = await startFakeApimartServer({ pendingPolls: options.vendorPending, dropSubmits: options.vendorDropSubmit, failTasks: options.vendorFailTask })
+  fakeVendor = await startFakeApimartServer({ pendingPolls: options.vendorPending, dropSubmits: options.vendorDropSubmit, failTasks: options.vendorFailTask, rejectSubmit: options.vendorRejectSubmit })
   settingsDir ??= path.join(tempRoot, 'settings')
   const userDataDir = path.join(tempRoot, 'user-data')
   for (const dir of [settingsDir, userDataDir]) fs.mkdirSync(dir, { recursive: true })

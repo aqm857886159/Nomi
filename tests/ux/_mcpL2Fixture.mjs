@@ -67,7 +67,7 @@ function parseJsonBody(body) {
   try { return JSON.parse(body) } catch { return null }
 }
 
-export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0, failTasks = 0, expiredDrafts = [] } = {}) {
+export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0, failTasks = 0, expiredDrafts = [], rejectSubmit = null } = {}) {
   const expired = new Set(expiredDrafts.map(String))
   let holdProcessing = false
   let dropsLeft = dropSubmits
@@ -115,6 +115,8 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
         req.socket.destroy()
         return
       }
+      // 回放一份真实的服务商拒绝体：状态码 + 回包原样发回，不建任务（被拒的单不算 created）。
+      if (create && rejectSubmit) { json(rejectSubmit.body, rejectSubmit.status); return }
       const parsedBody = create ? parseJsonBody(body) : null
       const violation = create ? draftRuleViolation(parsedBody, tasks, expired) : null
       if (violation) { json({ code: 400, error: { message: violation, type: 'invalid_request_error' } }, 400); return }

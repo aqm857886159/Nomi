@@ -6,10 +6,10 @@ import { logError } from '../logging/logger.js';
 import { clampAgentRetryCount, type TelemetryResult } from '../shared/contracts/telemetry.js';
 import { isClosedTrajectoryToolFailureCode } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import { laneAssistantFaultOf, laneOutputTruncatedOf, laneVendorFailureText } from '../shared/agentLane/laneAssistantFault.js';
-import { parseVendorErrorFromMessage } from '../shared/generationFailureWire.js';
+import { readGenerationFailureEvidence } from '../shared/generationFailureDetect.js';
 import { BALANCE_CLASSIFIER_MARKER } from './laneProviderGuard.mjs';
 import type { LaneToolFailureEvent, LaneTurnCompletedEvent, OpenLaneOptions } from './laneRuntimePort.js';
-import { generationIdentity, projectDomainProblem, type NomiProblemIdentity } from '../shared/observability/errorTaxonomy.js';
+import { decideProblem, generationIdentity, projectDomainProblem, type NomiProblemIdentity } from '../shared/observability/errorTaxonomy.js';
 import { LANE_RUN_FAILED, LANE_TRACE_NOTE, laneErrorKind, traceSafeValue, writeLaneTrace, type LaneTraceRun } from './laneTrace.mjs';
 
 export type LaneTraceBridge = {
@@ -290,15 +290,10 @@ function assistantProblem(
   }
   const vendorText = laneVendorFailureText(message);
   if (vendorText) {
-    const structured = parseVendorErrorFromMessage(vendorText);
-    const status = typeof structured?.httpStatus === 'number' ? structured.httpStatus : 0;
-    if (structured?.category === 'auth' || status === 401 || status === 403) return generationIdentity('auth');
-    if (structured?.category === 'balance' || status === 402) return generationIdentity('balance');
-    if (structured?.category === 'quota' || status === 429) return generationIdentity('quota');
-    if (structured?.category === 'timeout' || status === 408 || status === 504) return generationIdentity('poll-timeout');
-    if (structured?.category === 'network') return generationIdentity('network');
-    if (structured?.category === 'input' || (status >= 400 && status < 500)) return generationIdentity('input');
-    return generationIdentity('server');
+    // 服务商的报错只由 errorTaxonomy 一处归类：卡片、遥测、这条轨迹记的是同一个身份。这里原有一张自写的状态码表
+    // （每个 4xx 都记成 input），和卡片说法分叉（2026-12-16 删）。只取 class / code 两个字段，展示证据留在本机。
+    const identity = decideProblem(readGenerationFailureEvidence({ message: vendorText, locale: 'en' }));
+    return { class: identity.class, code: identity.code } as NomiProblemIdentity;
   }
   if (message.stopReason !== 'error' && !message.errorMessage) return null;
   const kind = laneErrorKind(message.errorMessage ?? '');
@@ -309,7 +304,8 @@ function assistantProblem(
   if (kind === 'stream-cut') return generationIdentity('network');
   if (kind === 'context-overflow') return generationIdentity('input');
   if (kind === 'output-truncated') return generationIdentity('output-truncated');
-  if (kind === 'upstream-4xx') return generationIdentity('input');
+  // 只有一个 4xx 状态、没有能点名参数的码：说不出原因，不记成「参数」。
+  if (kind === 'upstream-4xx') return generationIdentity('request-rejected');
   if (kind === 'protocol-error') return projectDomainProblem('lane', 'agent_lane_provider_error');
   if (kind === 'network' || kind === 'network error') return generationIdentity('network');
   if (kind === 'upstream-5xx' || kind === 'server error') return generationIdentity('server');

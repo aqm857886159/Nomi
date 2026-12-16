@@ -418,7 +418,8 @@ describe('paidRunVerdict · 真付费总闸判据（按产品 decideProblem 归�
   it('delegates vendor HTTP / envelope classification to decideProblem without custom wording rules', () => {
     expect(PAID_UNVERIFIED_EXIT_CODE).toBe(3)
     expect(classifyAllowedVendorResponse(responseRow(402, { error: { message: 'Insufficient account balance for this request' } }))).toMatchObject({ kind: 'balance', vendorSide: true })
-    expect(classifyAllowedVendorResponse(responseRow(400, { error: { message: 'Invalid input: replay rejected' } }))).toMatchObject({ kind: 'input', vendorSide: true })
+    // 400 没有点名参数的码：产品说「服务商拒绝了这次请求」（不猜参数），判据跟着产品走。
+    expect(classifyAllowedVendorResponse(responseRow(400, { error: { message: 'Invalid input: replay rejected' } }))).toMatchObject({ kind: 'request-rejected', vendorSide: true })
     expect(classifyAllowedVendorResponse(responseRow(200, { id: 'resp_1', status: 'completed' }))).toBeNull()
   })
 

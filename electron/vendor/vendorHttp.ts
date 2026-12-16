@@ -437,7 +437,8 @@ async function requestVendor(
       url: diagnosticUrl,
       ...(response.ok ? {} : { httpStatus: response.status }),
       ...(logicalCode != null ? { logicalCode } : {}),
-      upstreamMsg: detail.slice(0, 256),
+      // 截了就带「…」如实说明后面还有（全文在 message 里，界面的技术详情看得到）；上限仍是 256 个字。
+      upstreamMsg: detail.length > 256 ? `${detail.slice(0, 255)}…` : detail,
       ...(upstreamCode ? { upstreamCode } : {}),
       category,
       retryable,
