@@ -26,13 +26,12 @@ import {
 import type { ResolvedGenerationReferences } from './generationReferenceResolver'
 import {
   modeTransportFor,
-  parseCustomCapabilityContract,
   replaceCustomCapabilityContractMeta,
   resolveModelArchetype,
   variantRecordedInMeta,
 } from '../../../../electron/shared/modelArchetypes'
 import { carryHumanModePreference, sendArchetypeMode } from '../nodes/controls/archetypeMeta'
-import { isComfyuiVendorKey } from '../model/comfyuiVendor'
+import { isComfyuiDeclaredOnlyMeta, isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { resolveComfyWorkflowTaskKind } from '../../../../electron/catalog/comfyuiWorkflowTaskContract'
 import { parameterReferenceModelIdentity, readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import { resolveUsableModelForNode } from './usableVendorModel'
@@ -98,12 +97,9 @@ export function uniqueStrings(values: readonly string[]): string[] {
 }
 
 export function resolveTaskArchetype(meta: Record<string, unknown>) {
+  // 只有平铺参数的工作流不能沿用旧模型的 meta.archetype。
+  if (isComfyuiDeclaredOnlyMeta(meta)) return null
   const { vendorKey: vendor, modelKey } = parameterReferenceModelIdentity(meta)
-  // 本地 ComfyUI workflow 是用户导入的通用图，不是内置档案模型。旧节点可能残留上一模型的
-  // meta.archetype，若继续信它，参考图会被投到 archetypeInput 而不是 workflow 的 flat 参数。
-  // 判据必须用前缀判据而非字面量：第 2+ 台实例的 key 是 `comfyui-local-{slug}`（见
-  // AddComfyuiInstanceButton），硬比 'comfyui-local' 只保得住第一台。
-  if (isComfyuiVendorKey(vendor) && !parseCustomCapabilityContract(meta)) return null
   return resolveModelArchetype({
     modelKey,
     modelAlias: asTrimmedString(meta.modelAlias),

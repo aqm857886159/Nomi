@@ -34,6 +34,10 @@
     {
       "path": "src/workbench/generationCanvas/store/generationCanvasStore.ts",
       "symbol": "useGenerationCanvasStore.subscribe"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "collectModeInputs"
     }
   ],
   "forbidden_derivations": [
