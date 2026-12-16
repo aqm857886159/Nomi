@@ -197,7 +197,7 @@ export function TaskRow({
             <span data-task-title className={cn('min-w-0 max-w-[60%] shrink-0 truncate text-body-sm', failed ? 'font-medium text-nomi-ink' : 'text-nomi-ink-80')}>
               {row.title}
             </span>
-            <div className="ml-auto flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
               {modelName ? (
                 <span data-task-model-name title={modelName} className="min-w-0 truncate text-micro text-nomi-ink-40">
                   {modelName}
