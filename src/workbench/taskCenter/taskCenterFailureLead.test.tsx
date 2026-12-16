@@ -199,6 +199,7 @@ describe('openNodeModelPickerWhenReady：节点晚几帧才挂出来也点得开
     const focus = vi.fn()
     await expect(openNodeModelPickerWhenReady('late', { focus, waitFrame })).resolves.toBe(true)
     expect(clicks).toBe(1)
+    expect(document.activeElement?.getAttribute('aria-label'), '和真点一样，焦点落到触发钮上（Esc / 上下键才送得到下拉）').toBe(tx('generationCommon.parameters.model'))
     expect(focus, '节点没挂上屏之前先对焦一次').toHaveBeenCalledWith('late')
     expect(document.querySelectorAll(MODEL_PICKER())).toHaveLength(1)
   })

@@ -24,12 +24,21 @@ export function modelPickerIn(scope: ParentNode | null | undefined): HTMLElement
   return scope?.querySelector<HTMLElement>(modelPickerSelector()) ?? null
 }
 
+/**
+ * 替人点一下下拉的触发钮，和真点一样：焦点落到触发钮上。只派 click 不移焦点时，下拉开着、焦点还在别处，
+ * Esc 和上下键送不到下拉（Mantine Combobox 只在触发钮上收这两种键），人只能拿鼠标点开别处才关得掉。
+ */
+function pressTrigger(trigger: HTMLElement): void {
+  trigger.scrollIntoView({ block: 'nearest' })
+  trigger.focus({ preventScroll: true })
+  trigger.click()
+}
+
 /** 「换个模型」：打开这个范围里的模型下拉。 */
 export function openModelPickerIn(scope: ParentNode | null | undefined): boolean {
   const trigger = modelPickerIn(scope)
   if (!trigger) return false
-  trigger.scrollIntoView({ block: 'nearest' })
-  trigger.click()
+  pressTrigger(trigger)
   return true
 }
 
@@ -43,8 +52,7 @@ export function openComposerModelPickerFrom(anchor: Element | null | undefined):
     openModelAccess()
     return
   }
-  trigger.scrollIntoView({ block: 'nearest' })
-  if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click()
+  if (trigger.getAttribute('aria-expanded') !== 'true') pressTrigger(trigger)
 }
 
 /** 「去模型接入」：原地打开设置 › 模型，不跳离当前页面。 */
