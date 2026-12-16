@@ -13,6 +13,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { findCanvasBlankPoint, panCanvasUntilInside, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { clipByTime } from './_timelineOrder.mjs'
 import { canvasSetZoomPercent } from './_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -372,7 +373,7 @@ async function runZoom(zoomPercent) {
       await globalClips.nth(1).waitFor({ state: 'visible', timeout: stationTimeout({ operations: 1 }) })
       await wait(500)
       if (wanted('G1')) {
-        const second = globalClips.nth(1)
+        const second = await clipByTime(globalClips, 1)
         const selectedBefore = await second.getAttribute('data-selected')
         const sb = await box(second)
         await win.mouse.move(center(sb).x, center(sb).y)

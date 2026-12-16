@@ -336,12 +336,12 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
           setCutPx(null)
           return
         }
-        // 刚拖动过则不把这次 pointerup 当作点击（避免拖完误跳 playhead）
+        // 片段上的点击一律不冒泡到轨道空白点击（否则 playhead 跳到松手处）；刚拖过的这次也不当点击。
+        event.stopPropagation()
         if (didDragRef.current) {
           didDragRef.current = false
           return
         }
-        event.stopPropagation()
         const store = useWorkbenchStore.getState()
         if (event.shiftKey || event.metaKey || event.ctrlKey) {
           // 多选：切换本 clip 的选中，不移动 playhead

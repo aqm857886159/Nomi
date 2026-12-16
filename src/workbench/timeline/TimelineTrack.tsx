@@ -40,6 +40,12 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
   const secondary = variant === 'secondary'
   const setTimelineTrackMuted = useWorkbenchStore((state) => state.setTimelineTrackMuted)
   const trackMuted = track.type !== 'image' && track.clips.length > 0 && track.clips.every((clip) => clip.audio?.muted === true)
+  // DOM 顺序按稳定 id、不跟时间顺序走：片段位置本来就是 absolute，而被拖片段正被指针捕获——
+  // 时间顺序一变 React 就会挪它的 DOM 节点，浏览器随即丢捕获、手势被当成打断回滚。
+  const clipsInDomOrder = React.useMemo(
+    () => [...track.clips].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    [track.clips],
+  )
   const transitionRowsAtBoundary = new Map<number, number>()
   const laidOutTransitionFeedback = transitionFeedback.map((feedback) => {
     const stackRow = transitionRowsAtBoundary.get(feedback.boundaryFrame) ?? 0
@@ -358,7 +364,7 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
             <TimelineSeamHandle key={`seam:${clip.id}:${next.id}`} track={track} from={clip} to={next} scale={scale} />
           ) : null
         })}
-        {track.clips.map((clip) => (
+        {clipsInDomOrder.map((clip) => (
           <TimelineClip key={clip.id} clip={clip} transitionLaneRows={transitionLaneRows} />
         ))}
         {/* key 只认接缝身份（哪两段之间），**不能**带上转场类型：标记自己揣着选择器的开合状态，
