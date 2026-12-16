@@ -3,6 +3,7 @@ import { createTimelineHistory } from '../../history/historyMiddleware'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { applyTimelineOperation } from './timelineKernel'
+import { insertInOrder } from './timelineInsertInOrder'
 
 function clip(id: string, startFrame: number, endFrame: number, type: 'video' | 'audio' = 'video'): TimelineClip {
   return { id, type, sourceNodeId: `source-${id}`, label: id, startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0 }
@@ -20,7 +21,7 @@ function world(video: TimelineClip[], audio: TimelineClip[] = []): TimelineState
 }
 
 function insert(state: TimelineState, clipId: string, startFrame: number): TimelineState {
-  const result = applyTimelineOperation(state, { kind: 'insert-in-order', clipId, startFrame })
+  const result = insertInOrder(state, clipId, startFrame)
   expect(result.diagnostics.filter((item) => item.severity === 'error')).toEqual([])
   return result.timeline
 }
@@ -28,7 +29,7 @@ function insert(state: TimelineState, clipId: string, startFrame: number): Timel
 const spans = (state: TimelineState, trackId = 'video'): Array<[string, number, number]> =>
   [...state.tracks.find((track) => track.id === trackId)!.clips].sort((a, b) => a.startFrame - b.startFrame).map((item) => [item.id, item.startFrame, item.endFrame])
 
-describe('insert-in-order kernel operation', () => {
+describe('insertInOrder (composed from kernel move / remove(ripple) / ripple)', () => {
   const packed = (): TimelineState => world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90), clip('d', 90, 120)])
 
   it('packed track: dragging b past d closes its hole and appends, no gap left', () => {

@@ -14,8 +14,6 @@ type WireOperation = TimelineEditPlanInput['operations'][number]
 export type TimelineOperation =
   | Exclude<WireOperation, { kind: 'text' | 'remove' }>
   | { kind: 'remove'; clipId?: string; clipIds?: readonly string[]; ripple?: boolean }
-  // 仅内核 / UI 用，Agent 线上契约暂未暴露（见 PR 描述「Agent 未接」）。
-  | { kind: 'insert-in-order'; clipId: string; startFrame: number }
   | (TextLayoutPatch & {
       kind: 'text'
       action: 'add'
@@ -330,43 +328,6 @@ function applyMove(timeline: TimelineState, operation: Extract<TimelineOperation
   return { timeline: makeTracks(timeline, tracks), diagnostics: [] }
 }
 
-/**
- * 按序插入：拖动落位的唯一规则（UI 拖动走它；Agent 暂未接）。
- *  - 落点在空位（不压别的片段、没越过片尾；最后一段向右挪进尾部空地也算）：等同 move，原样放下，别的片段不动。
- *  - 落点压到别的片段、或越过片尾：「补上它原来空出的位置」用 remove(ripple)、「落点之后整体后推」用 ripple，
- *    两个现成操作组合，不另写后推逻辑；只补 / 只推被拖片段自己那段长度，别处已有的空位一帧不动。
- *  - 只动被拖片段所在的轨：别的轨（含文字）不联动，与 move 一致。
- */
-function applyInsertInOrder(timeline: TimelineState, operation: Extract<TimelineOperation, { kind: 'insert-in-order' }>): OperationResult {
-  const frameDiagnostics = validateOperationFrame(operation.startFrame, 'operation.startFrame')
-  if (frameDiagnostics.length > 0) return { timeline, diagnostics: frameDiagnostics }
-  const source = findClip(timeline, operation.clipId)
-  if (!source) return operationError('clip_not_found', 'operation.clipId', `Clip not found: ${operation.clipId}`)
-  const duration = source.clip.endFrame - source.clip.startFrame
-  const start = operation.startFrame
-  const others = source.track.clips.filter((clip) => clip.id !== source.clip.id)
-  const lastEnd = others.reduce((max, clip) => Math.max(max, clip.endFrame), 0)
-  const overlaps = others.some((clip) => start < clip.endFrame && clip.startFrame < start + duration)
-  // 被拖的是最后一段时，向右越过片尾只是挪进尾部空地（照旧放下，不往回收）；有别的段排在它后面时，越过片尾才是「接到最后」。
-  const sourceIsLast = others.every((clip) => clip.startFrame < source.clip.startFrame)
-  if (!overlaps && (start <= lastEnd || sourceIsLast)) return applyMove(timeline, { kind: 'move', clipId: source.clip.id, startFrame: start })
-  // 插在第几位：被拖片段的中心越过几个邻居的中点（按手势起点的坐标算，补位前）
-  const center = start + duration / 2
-  const index = others.filter((clip) => (clip.startFrame + clip.endFrame) / 2 < center).length
-  const removed = applyRemove(timeline, { kind: 'remove', clipId: source.clip.id, ripple: true })
-  const closedTrack = removed.timeline.tracks[source.trackIndex]
-  const ordered = [...closedTrack.clips].sort((a, b) => a.startFrame - b.startFrame)
-  const at = index < ordered.length ? ordered[index].startFrame : ordered.reduce((max, clip) => Math.max(max, clip.endFrame), 0)
-  const opened = index < ordered.length
-    ? applyRipple(removed.timeline, { kind: 'ripple', fromFrame: at, deltaFrame: duration, trackId: source.track.id })
-    : removed
-  if (opened.diagnostics.some((item) => item.severity === 'error')) return opened
-  const placed: TimelineClip = { ...source.clip, startFrame: at, endFrame: at + duration }
-  const tracks = opened.timeline.tracks.map((track, trackIndex) => trackIndex === source.trackIndex ? { ...track, clips: [...track.clips, placed] } : track)
-  // 转场记录原样保留（和今天拖动一致：顺序变了不再相邻的会在轨上标成不可用，不静默删除）
-  return { timeline: { ...makeTracks(timeline, tracks), ...(timeline.transitions ? { transitions: timeline.transitions } : {}) }, diagnostics: [] }
-}
-
 function clipIdsOf(operation: Extract<TimelineOperation, { kind: 'remove' }>): string[] {
   return [...new Set([...(operation.clipId ? [operation.clipId] : []), ...(operation.clipIds ?? [])].map((id) => String(id).trim()).filter(Boolean))]
 }
@@ -668,7 +629,6 @@ function applyClipAudio(timeline: TimelineState, operation: Extract<TimelineOper
 function applyOperation(timeline: TimelineState, operation: TimelineOperation): OperationResult {
   switch (operation.kind) {
     case 'move': return applyMove(timeline, operation)
-    case 'insert-in-order': return applyInsertInOrder(timeline, operation)
     case 'remove': return applyRemove(timeline, operation)
     case 'split': return applySplit(timeline, operation)
     case 'trim': return applyTrim(timeline, operation)

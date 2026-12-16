@@ -39,6 +39,7 @@ import {
 import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTrackType } from './timeline/timelineTypes'
 import type { TimelineTransition } from './timeline/timelineTypes'
 import { applyTimelineOperation } from './timeline/kernel/timelineKernel'
+import { insertInOrder } from './timeline/kernel/timelineInsertInOrder'
 import { createTimelineHistory, type HistoryDirection } from './history/historyMiddleware'
 import { normalizeWorkbenchDocument, type PreviewAspectRatio, type WorkbenchDocument } from './workbenchTypes'
 import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
@@ -449,7 +450,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   },
   dragTimelineClipTo: (base, clipId, desiredStart) => {
     set((state) => {
-      const result = applyTimelineOperation(base, { kind: 'insert-in-order', clipId, startFrame: Math.max(0, Math.floor(desiredStart)) })
+      const result = insertInOrder(base, clipId, Math.max(0, Math.floor(desiredStart)))
       if (!result.ok) return state
       return { timeline: { ...result.timeline, playheadFrame: state.timeline.playheadFrame }, selectedTimelineClipIds: [clipId] }
     })

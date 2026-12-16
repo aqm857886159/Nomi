@@ -33,7 +33,7 @@
     {
       "url": "https://github.com/0xsline/OpenChatCut",
       "takeaway": "OpenChatCut（同样是 Remotion + Electron 的本地 AI 剪辑）把 ripple edits 列为时间轴的基本操作（README 功能表；具体插入 / 删除命令细节本线没读源码，缺口）。",
-      "decisionImpact": "我们内核已有 remove(ripple) 与 ripple，insert-in-order 直接组合它们，不另写后推逻辑。"
+      "decisionImpact": "我们内核已有 remove(ripple) 与 ripple，insertInOrder 直接组合它们，不另写后推逻辑。"
     },
     {
       "url": "https://docs.dndkit.com/presets/sortable",
@@ -142,7 +142,7 @@
         "zh-en",
         "dark"
       ],
-      "component": "src/workbench/timeline/kernel/timelineKernel.ts（insert-in-order）经 workbenchStore.dragTimelineClipTo 由 TimelineClip 拖动手势调用",
+      "component": "src/workbench/timeline/kernel/timelineInsertInOrder.ts（insertInOrder）经 workbenchStore.dragTimelineClipTo 由 TimelineClip 拖动手势调用",
       "status": "implemented",
       "owner": "L-timeline-drag-fixes（本 PR）",
       "anchor": "未定",
@@ -160,7 +160,7 @@
         "zh-en",
         "dark"
       ],
-      "component": "src/workbench/timeline/kernel/timelineKernel.ts（insert-in-order）",
+      "component": "src/workbench/timeline/kernel/timelineInsertInOrder.ts（insertInOrder）",
       "status": "implemented",
       "owner": "L-timeline-drag-fixes（本 PR）",
       "anchor": "未定",
