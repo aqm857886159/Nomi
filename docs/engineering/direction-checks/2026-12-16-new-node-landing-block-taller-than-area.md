@@ -34,7 +34,7 @@
 ### 5. 这一整块归谁（P0）
 
 这一整块：新节点落位的「放不下怎么办」。
-归谁：可视区 `src/workbench/generationCanvas/store/canvasVisibleArea.ts:98`（整块尺寸 `visibleInsertionBounds`）与落位 `src/workbench/generationCanvas/store/resolveInsertionPosition.ts:60`（唯一主人）。参照 tldraw 的「新形状放进视口中心」（https://tldraw.dev/docs/editor ，`getViewportPageBounds` 与 `centerOnPoint`）：放不下时仍保证主体在视口内。
+归谁：可视区 `src/workbench/generationCanvas/store/canvasVisibleArea.ts:126`（整块尺寸 `visibleInsertionBounds`）与落位 `src/workbench/generationCanvas/store/resolveInsertionPosition.ts:53`（唯一主人）。参照 tldraw 的「新形状放进视口中心」（https://tldraw.dev/docs/editor ，`getViewportPageBounds` 与 `centerOnPoint`）：放不下时仍保证主体在视口内。
 我们哪里绕开了它：整块尺寸与首张落点两处各算各的；螺旋用尽后接受任何位置包括屏外。本 PR 同口径夹紧整块高度，并在螺旋落到屏外时退一档到「节点本体整张在屏内」。外壳安全区不改（底栏顶沿仍读已有的停靠条标记），与 2026-12-06 方向检查「外壳安全区另立」不冲突。
 
 ### 6. 三条路对比表 + 推荐
