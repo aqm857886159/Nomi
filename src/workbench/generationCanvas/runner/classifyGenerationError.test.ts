@@ -241,7 +241,7 @@ describe('classifyGenerationError — 已知分类', () => {
     const r = classifyGenerationError(message)
     // 没有参数码：不猜「参数不被接受」，如实说被拒，原话（它自己点了 ratio）摆在卡片正文里。
     expect(r.kind).toBe('request-rejected')
-    expect(r.reason).toBe('服务商拒绝了这次请求')
+    expect(r.reason).toBe(i18n.t('generationCommon.observability.error.requestRejected.reason'))
     expect(r.bodyQuote?.text).toBe('invalid ratio: 21:9 not supported')
   })
 
@@ -996,7 +996,8 @@ describe('失败原因按上游自己的码与话归类（一张目录，没有�
     // 不提任何界面元素。
     expect(report.bodyQuote?.hint).toBe(i18n.t('generationCommon.observability.error.requestRejected.hintBesideQuote'))
     expect(report.hint).toBe(i18n.t('generationCommon.observability.error.requestRejected.hint'))
-    expect(report.hint).not.toMatch(/原话|技术详情|反馈问题/)
+    expect(report.hint).not.toMatch(/原话/)
+    for (const label of ['generationCommon.error.technicalDetails', 'generationCommon.error.feedback']) expect(report.hint).not.toContain(i18n.t(label))
   })
 
   // 服务商根本没回过话（发送前请求头守卫拦下，没有状态码也没有业务码）：请求停在了本机，不能说「服务商不接受」（12-16 协调第 4 点）。

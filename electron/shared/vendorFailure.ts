@@ -6,6 +6,7 @@
 // 一拖进 vendorHttp 就把整个运行时编进岛里，岛编译当场红（logging/diskSafeFailure.ts 早先就为同一个原因抄过一份类别表）。
 // vendorHttp 照旧把这几个名字转出去，已有的 import 不用改；会被编进岛里的轻模块直接从这里引。
 import type { ProviderAnswer } from "../outboundDispatchEvidence";
+import { PARAMETER_REJECTION_CODES } from "./observability/errorTaxonomyDomains";
 
 export type VendorErrorCategory = "auth" | "balance" | "quota" | "input" | "server" | "network" | "timeout" | "unknown";
 
@@ -114,20 +115,6 @@ const SERVER_IDENTIFIERS: ReadonlySet<string> = new Set([
   "internal_error",
   "service_unavailable",
 ]);
-
-/**
- * 上游码**点名了某个参数**（OpenAI 兼容一族的错误码：哪个参数值不合法 / 不认识 / 缺了 / 不支持）。
- * 只有这些码才算「参数不被接受」的证据；`invalid_request_error` 这类 type 只说「请求有问题」，不算
- * （errorTaxonomy 按它把 400 分成「参数不被接受」与「服务商拒绝了这次请求」两类）。
- */
-export const PARAMETER_REJECTION_CODES = [
-  "invalid_value",
-  "unknown_parameter",
-  "missing_required_parameter",
-  "unsupported_value",
-  "unsupported_parameter",
-  "string_above_max_length",
-] as const;
 
 const INPUT_IDENTIFIERS: ReadonlySet<string> = new Set([
   "invalid_request_error",

@@ -61,17 +61,17 @@ export function ProviderQuote({ text, className }: { text: string; className?: s
         {text}
       </p>
       {clamped || open ? (
-        <button
-          type="button"
+        <WorkbenchButton
+          size="sm"
           aria-expanded={open}
           onClick={(event) => {
             event.stopPropagation()
             setOpen(value => !value)
           }}
-          className="shrink-0 cursor-pointer self-start border-0 bg-transparent p-0 text-micro text-nomi-ink-40 hover:text-nomi-ink"
+          className="h-auto shrink-0 self-start border-0 bg-transparent p-0 text-micro text-nomi-ink-40 hover:text-nomi-ink"
         >
           {open ? t('generationCommon.error.quoteCollapse') : t('generationCommon.error.quoteExpand')}
-        </button>
+        </WorkbenchButton>
       ) : null}
     </figure>
   )

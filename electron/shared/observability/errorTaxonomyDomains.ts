@@ -12,6 +12,20 @@ const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', sec
 
 
 /**
+ * 上游码**点名了某个参数**（OpenAI 兼容一族的错误码：哪个参数值不合法 / 不认识 / 缺了 / 不支持）。
+ * 只有这些码才算「参数不被接受」的证据；`invalid_request_error` 这类 type 只说「请求有问题」，不算。
+ * 传输层（vendorFailure 归 input 类）与原因层（generationFailureDetect 的 parameterNamed）都读这一份。
+ */
+export const PARAMETER_REJECTION_CODES = [
+  'invalid_value',
+  'unknown_parameter',
+  'missing_required_parameter',
+  'unsupported_value',
+  'unsupported_parameter',
+  'string_above_max_length',
+] as const
+
+/**
  * 服务商原话放哪：`details` = 只在折叠的「技术详情」里（默认，2026-12-07 Slice 3）；`body` = 卡片正文里标明
  * 「服务商原话」露出来。只有服务商回了 4xx、我们又说不出比它更准的原因的两类用 `body`（2026-12-16 部分撤回
  * Slice 3）：这时它的原话就是创作者唯一能照着改的依据，收进详情等于什么都没告诉他。

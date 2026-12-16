@@ -5,7 +5,7 @@ import { withoutIpcInvokeWrapper } from './contracts/ipcInvokeFailure'
 import { type FailureLocale } from './generationFailureCopy'
 import { decideProblem, type GenerationReason } from './observability/errorTaxonomy'
 import { isReferenceFetchRefusal } from './assets/referenceFetchRefusal'
-import { PARAMETER_REJECTION_CODES } from './vendorFailure'
+import { PARAMETER_REJECTION_CODES } from './observability/errorTaxonomyDomains'
 import { confirmPublicError, parseVendorErrorFromMessage, stripVendorErrorMarker, parseTaskFailureMessage, type VendorErrorStructuredLite } from './generationFailureWire'
 
 /** 两个入口都可能拿到整页、内联标签或已截断的标签。 */

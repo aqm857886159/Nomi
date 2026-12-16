@@ -50,12 +50,14 @@ async function renderCard(message: string) {
 
 const quoteLabel = () => i18n.t('generationCommon.error.providerMessage')
 const occurrences = (text: string, part: string) => text.split(part).length - 1
+const rejectedReason = () => i18n.t('generationCommon.observability.error.requestRejected.reason')
+const inputReason = () => i18n.t('generationCommon.observability.error.input.reason')
 
 describe('服务商 400、没点名参数：如实说被拒，原话进正文', () => {
   it('秘塔真实回包：不说「参数不被接受」、不叫人查比例 / 尺寸，原话标明出处摆在正文', async () => {
     const { card, body, quote } = await renderCard(vendor400(METASO))
-    expect(card.getAttribute('aria-label')).toContain('服务商拒绝了这次请求')
-    expect(card.textContent).not.toContain('参数不被接受')
+    expect(card.getAttribute('aria-label')).toContain(rejectedReason())
+    expect(card.textContent).not.toContain(inputReason())
     expect(card.textContent).not.toMatch(/比例|尺寸/)
     expect(quote?.textContent).toBe(`${quoteLabel()}${METASO}`)
     expect(body.contains(quote)).toBe(true)
@@ -94,7 +96,7 @@ describe('服务商 400、没点名参数：如实说被拒，原话进正文', 
   it('上游码点名了参数：仍说「参数不被接受」，原话同样在正文', async () => {
     const said = "Invalid value: '4096x4096'. Supported values are: '1024x1024', '1024x1536', '1536x1024', and 'auto'."
     const { card, quote } = await renderCard(vendor400(said, { upstreamCode: 'invalid_value' }))
-    expect(card.getAttribute('aria-label')).toContain('参数不被接受')
+    expect(card.getAttribute('aria-label')).toContain(inputReason())
     expect(quote?.textContent).toBe(`${quoteLabel()}${said}`)
   })
 
@@ -104,7 +106,7 @@ describe('服务商 400、没点名参数：如实说被拒，原话进正文', 
     ['我们自己的占位', '(no detail from provider)'],
   ])('技术文本不进正文（%s）：不摆原话，说明也不指向一句不存在的原话', async (_label, upstreamMsg) => {
     const { card, quote } = await renderCard(vendor400(upstreamMsg))
-    expect(card.getAttribute('aria-label')).toContain('服务商拒绝了这次请求')
+    expect(card.getAttribute('aria-label')).toContain(rejectedReason())
     expect(quote).toBeNull()
     expect(card.textContent).toContain(i18n.t('generationCommon.observability.error.requestRejected.hintNoDetail'))
     expect(card.textContent).not.toContain(i18n.t('generationCommon.observability.error.requestRejected.hint'))
