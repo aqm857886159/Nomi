@@ -1,9 +1,10 @@
+import { EventEmitter } from "node:events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CommittedSurfaceProjectSelection } from "../capabilityCore/canvasReadSurfaceRegistry";
 
 const mocks = vi.hoisted(() => {
-  const handlers = new Map<string, (...args: any[]) => unknown>();
+  const handlers = new Map<string, (...args: unknown[]) => unknown>();
   return {
     handlers,
     send: vi.fn(),
@@ -20,10 +21,7 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("electron", () => ({
   ipcMain: {
-    handle: (channel: string, handler: (...args: any[]) => unknown) => mocks.handlers.set(channel, handler),
-  },
-  webContents: {
-    fromId: () => ({ isDestroyed: () => false, send: mocks.send }),
+    handle: (channel: string, handler: (...args: unknown[]) => unknown) => mocks.handlers.set(channel, handler),
   },
 }));
 
@@ -55,12 +53,7 @@ const PROJECT_B: CommittedSurfaceProjectSelection = Object.freeze({
 });
 
 function event(id = 7) {
-  return {
-    sender: {
-      id,
-      once: vi.fn(),
-    },
-  };
+  return { sender: Object.assign(new EventEmitter(), { id, isDestroyed: () => false, send: mocks.send }) };
 }
 
 describe("export job IPC project authority", () => {
@@ -103,6 +96,7 @@ describe("export job IPC project authority", () => {
     const { registerExportJobIpc } = await import("./exportJobIpc");
     registerExportJobIpc({ getActiveProjectSelection: () => current });
     const ipcEvent = event();
+    await mocks.handlers.get("nomi:exports:subscribe")!(ipcEvent, true);
     await mocks.handlers.get("nomi:exports:status")!(ipcEvent, "job-a");
     const forward = mocks.subscribe.mock.calls[0][0] as (payload: unknown) => void;
 
@@ -114,5 +108,60 @@ describe("export job IPC project authority", () => {
     expect(mocks.send).toHaveBeenCalledTimes(1);
     forward({ projectId: "project-b", snapshot: { projectIdentity: PROJECT_B } });
     expect(mocks.send).toHaveBeenCalledTimes(2);
+    ipcEvent.sender.emit("destroyed");
+  });
+
+  it("subscribes before any selection or list, restores history on binding and cleans up both listeners", async () => {
+    const { registerExportJobIpc } = await import("./exportJobIpc");
+    const current: { value: CommittedSurfaceProjectSelection | null } = { value: null };
+    const offJobs = vi.fn();
+    const offSelection = vi.fn();
+    const subscribeCommittedProject = vi.fn((listener: (selection: CommittedSurfaceProjectSelection | null) => void) => {
+      listener(current.value);
+      return offSelection;
+    });
+    mocks.subscribe.mockReturnValue(offJobs);
+    const dispose = registerExportJobIpc({ getActiveProjectSelection: () => current.value, subscribeCommittedProject });
+    const ipcEvent = event();
+    const toggle = mocks.handlers.get("nomi:exports:subscribe")!;
+    await Promise.all([toggle(ipcEvent, true), toggle(ipcEvent, true)]);
+    expect(mocks.subscribe).toHaveBeenCalledTimes(1);
+    expect(ipcEvent.sender.listenerCount("destroyed")).toBe(1);
+    await expect(mocks.handlers.get("nomi:exports:list")!(ipcEvent)).rejects.toThrow(/active project/i);
+    const forward = mocks.subscribe.mock.calls[0][0];
+    const snapshot = { id: "job-a", projectId: "project-a", projectIdentity: PROJECT_A };
+    const payload = { type: "progress", jobId: "job-a", projectId: "project-a", snapshot };
+    forward(payload);
+    expect(mocks.send).not.toHaveBeenCalled();
+    mocks.listExportJobs.mockReturnValueOnce([snapshot]);
+    current.value = PROJECT_A;
+    subscribeCommittedProject.mock.calls[0][0](PROJECT_A);
+    expect(mocks.send).toHaveBeenCalledWith("nomi:exports:event", { ...payload, type: "status" });
+    forward(payload);
+    expect(mocks.send).toHaveBeenCalledWith("nomi:exports:event", payload);
+    current.value = { ...PROJECT_A, projectGeneration: 2 };
+    forward(payload);
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+    await toggle(ipcEvent, false);
+    await toggle(ipcEvent, false);
+    expect(offJobs).toHaveBeenCalledTimes(1);
+    expect(offSelection).toHaveBeenCalledTimes(1);
+    expect(ipcEvent.sender.listenerCount("destroyed")).toBe(0);
+    await toggle(ipcEvent, true);
+    ipcEvent.sender.emit("destroyed");
+    dispose();
+    expect(offJobs).toHaveBeenCalledTimes(2);
+    expect(offSelection).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not resurrect a subscription when destroyed while loading exportJobs", async () => {
+    const { registerExportJobIpc } = await import("./exportJobIpc");
+    const dispose = registerExportJobIpc({ getActiveProjectSelection: () => PROJECT_A });
+    const ipcEvent = event();
+    const loading = mocks.handlers.get("nomi:exports:subscribe")!(ipcEvent, true);
+    ipcEvent.sender.emit("destroyed");
+    await loading;
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+    dispose();
   });
 });

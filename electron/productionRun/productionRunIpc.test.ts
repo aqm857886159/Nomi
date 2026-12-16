@@ -1,4 +1,11 @@
+import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createProductionRunRepository } from "./productionRunRepository";
+import { createProductionRunService } from "./productionRunService";
+import { registerProductionRunService, resetRegisteredProductionRunService } from "./productionRunServiceRegistry";
 
 const handlers = new Map<string, (...args: unknown[]) => unknown>();
 
@@ -124,7 +131,7 @@ describe("production run IPC", () => {
     expect(repo.execute).not.toHaveBeenCalled();
   });
 
-  it("registers the narrow list/read/create/command/events bridge", () => {
+  it("registers the narrow list/read/create/command/events bridge and list subscription", () => {
     registerProductionRunIpc(repository() as never);
     expect([...handlers.keys()]).toEqual([
       "nomi:production-runs:list",
@@ -133,7 +140,55 @@ describe("production run IPC", () => {
       "nomi:production-runs:command",
       "nomi:production-runs:materialize-storyboard",
       "nomi:production-runs:events",
+      "nomi:production-runs:subscribe",
     ]);
+  });
+
+  it.each(["repository", "service", "runtime"])("forwards committed summaries once per trusted project and detaches (%s)", async mode => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-run-ipc-"));
+    const repo = createProductionRunRepository({ projectDirResolver: id => path.join(root, id) });
+    const service = createProductionRunService({
+      repository: repo, projectRootResolver: id => path.join(root, id),
+      previewSecret: "test", policyResolver: () => ({}), onEvents: vi.fn(),
+    });
+    registerProductionRunService(service);
+    const dispose = registerProductionRunIpc(mode === "repository" ? repo : mode === "service" ? service : undefined);
+    try {
+      const subscribe = handlers.get("nomi:production-runs:subscribe")!;
+      const event = trustedEvent();
+      const emitter = new EventEmitter();
+      const send = vi.fn();
+      Object.assign(event.sender as object, {
+        send, mainFrame: event.senderFrame, once: emitter.once.bind(emitter), removeListener: emitter.removeListener.bind(emitter),
+      });
+      const payload = { projectId: "project-1", enabled: true };
+      await expect(subscribe({ ...event, senderFrame: null }, payload)).rejects.toThrow();
+      await expect(subscribe(event, { ...payload, projectId: "../bad" })).rejects.toThrow("Invalid project id");
+      await subscribe(event, payload);
+      await subscribe(event, payload);
+      expect(emitter.listenerCount("destroyed")).toBe(1);
+      const draft = (projectId: string, runId: string) => service.createDraft({
+        projectId, runId, playbook: { name: "brand.promo", version: "1" }, origin: { host: "nomi" }, brief: { goal: "demo" },
+      });
+      draft("project-2", "other");
+      draft("project-1", "one");
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith("nomi:production-runs:changed", { type: "upsert", summary: repo.list("project-1")[0] });
+      await subscribe(event, { ...payload, enabled: false });
+      expect(emitter.listenerCount("destroyed")).toBe(0);
+      draft("project-1", "two");
+      await subscribe(event, payload);
+      emitter.emit("destroyed");
+      draft("project-1", "three");
+      expect(send).toHaveBeenCalledTimes(1);
+      await subscribe(event, payload);
+      dispose();
+      expect(emitter.listenerCount("destroyed")).toBe(0);
+    } finally {
+      dispose();
+      resetRegisteredProductionRunService();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("normalizes create-draft input without accepting live authority", async () => {

@@ -3,6 +3,7 @@ import type {
   ProductionActionResult,
   ProductionShotActionResult,
   ProductionRun,
+  ProductionRunListChange,
   ProductionRunSummary,
   RunCommand,
   RunCommandResult,
@@ -17,6 +18,7 @@ export type PendingSpendActionIdentity = Readonly<{ presentationId?: string; pre
 export type ProductionRunProjection = ProductionRun & { storyboardReferenceUrls?: Readonly<Record<string,string>> };
 
 export type DesktopProductionRunBridge = {
+  onChange: (projectId: string, callback: (change: ProductionRunListChange) => void) => () => void;
   list: (projectId: string) => Promise<ProductionRunSummary[]>;
   read: (projectId: string, runId: string) => Promise<ProductionRunProjection | null>;
   createDraft: (input: Pick<CreateProductionRunInput, "projectId" | "playbook" | "origin">) => Promise<ProductionRunProjection>;

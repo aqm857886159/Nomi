@@ -205,12 +205,6 @@ export function loadLimits() {
       value: { width: MIN_WINDOW.width, height: MIN_WINDOW.height },
       source: `${MIN_WINDOW_SOURCE}（铁律 7「窗口缩到最小也要测」）`,
     }),
-    // 付费卡 2026-10-05 起随对话投影推送（38db4a3d9 删了它的 1.5 秒轮询，原来读的 POLL_INTERVAL_MS 跟着没了，
-    // 整个走查一起动就抛）。界面上还在按节拍追 Run 状态的是制作 Run 视图那一拍，收场检查点等的是它。
-    runViewPollMs: Object.freeze({
-      value: readNumericConstant('src/workbench/production/useActiveProductionRun.ts', 'POLL_INTERVAL_MS', { exported: false }),
-      source: 'src/workbench/production/useActiveProductionRun.ts POLL_INTERVAL_MS（制作 Run 视图追账本的节拍；付费卡已改推送，没有节拍）',
-    }),
   })
   return cachedLimits
 }

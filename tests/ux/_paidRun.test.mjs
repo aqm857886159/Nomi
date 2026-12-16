@@ -17,6 +17,8 @@ import {
   REHEARSAL_ENDPOINTS, REHEARSAL_RECEIPT_VERSION, rehearsalEndpointOf,
 } from './_paidRun.mjs'
 import { isApimartKeyCandidate } from '../../electron/shared/contracts/vendorAccountBalance'
+import { METASO_VENDOR_SEED } from '../../electron/catalog/metasoVendor.ts'
+import priceSnapshot from '../../electron/catalog/priceSnapshot.json'
 import { FAKE_RELAY_KEY } from './_relayVideoFixture.mjs'
 import { REHEARSAL_STATIONS } from './_paidNetwork.mjs'
 import { finalizeRuntimeWalk } from './agent-runtime-walk-support.mjs'
@@ -528,6 +530,7 @@ describe('rehearsal · 上次演练的提醒（只提醒，不拦）', () => {
 
 describe('rehearsal · openPaidWalk 接线（假 App）', () => {
   const MODELS = [{ vendorKey: 'apimart', modelKey: 'kling-v4-flash' }]
+  const metaso = { vendorKey: 'metaso', modelKey: 'MiniMax-H3' }
   function fakeWalk({ media = [] } = {}) {
     const root = makeTempDir('nomi-rehearsal-walk-')
     const tempRoot = path.join(root, 'isolated')
@@ -557,8 +560,8 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     let standInCount = 1
     const deps = {
       createWalk, assertBuild: () => ({ tree: 'tree-1' }), argv: [], entry: 'tests/ux/x.paid.mjs',
-      connect: async (_win, { apiKey }) => { seen.connectKey = apiKey; return { keySaved: true } },
-      readRows: async () => MODELS.map((model) => ({ ...model, kind: 'video', labelZh: 'x' })), lockSpendTo: async () => 0,
+      connect: vi.fn(async (_win, { apiKey }) => { seen.connectKey = apiKey; return { keySaved: true } }),
+      readRows: async (_win, models) => models.map((model) => ({ ...model, kind: 'video', labelZh: 'x' })), lockSpendTo: vi.fn(async () => 0),
       remindRehearsal: vi.fn(() => ['[paid] 上次演练（只提醒，不拦）']),
       writeReceipt: (receipt) => { receipts.push(receipt); return receipt },
       startStandIn: vi.fn(async (options) => { const to = `http://127.0.0.1:${40000 + standInCount++}`; return { options, origin: to, redirect: { from: options.origin, to }, close: vi.fn(async () => {}) } }),
@@ -598,6 +601,60 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     // 供应商自己的上传口也由替身答（路径、回链字段取产品的声明）
     expect(standIn.uploadAnswers).toEqual({ 'POST /v1/uploads/images': 'url' })
     expect(deps.startStandIn).toHaveBeenCalledTimes(1) // 没带本地素材：不起中转替身
+  })
+
+  it('Metaso no-key uses only the declared free balance probe, no upload, and a local H3 create', async () => {
+    expect(METASO_VENDOR_SEED.assetIngestion.strategy).toBe('inline-base64')
+    const freeAnswers = rehearsalFreeAnswers(METASO_VENDOR_SEED)
+    const balancePath = 'GET /api/minimax/v2/credits/balance'
+    expect(freeAnswers).toEqual({ [balancePath]: { balance: expect.any(Number) } })
+    // 仅够接入还不够。低于当前报价时，节点上的生成钮会被充值钮替换。
+    const rate = priceSnapshot.vendors.metaso.models[metaso.modelKey].unitRates['480p']
+    expect(freeAnswers[balancePath].balance).toBeGreaterThanOrEqual(4 * rate)
+    const { seen, deps, root, receipts } = fakeWalk({ media: [{
+      id: 'n1', kind: 'video', meta: { modelVendor: metaso.vendorKey, modelKey: metaso.modelKey }, runs: [{ id: 'r1', status: 'error' }],
+    }] })
+    const env = { ...noKeyEnv(root), get METASO_API_KEY() { throw new Error('no-key read a real credential') } }
+    const paid = await openAndLock({ ...deps, recordAllowedBodies: true, judgesBodyInRehearsal: true }, env, [metaso])
+    const child = seen.options.env
+    expect(child).toMatchObject({ APIMART_API_KEY: '', METASO_API_KEY: '', NOMI_WALK_ALLOW_ORIGINS: '' })
+    expect(JSON.parse(child.NOMI_TEST_NETWORK_REDIRECTS)).toEqual([{ from: 'https://metaso.cn', to: 'http://127.0.0.1:40001' }])
+    expect(deps.startStandIn).toHaveBeenCalledExactlyOnceWith({
+      origin: 'https://metaso.cn', netLog: child.NOMI_WALK_NET_LOG, role: 'vendor',
+      freeAnswers, uploadAnswers: {},
+    })
+    expect(deps.connect).toHaveBeenCalledExactlyOnceWith(expect.anything(), { apiKey: REHEARSAL_FAKE_KEY, requiredModels: [metaso] })
+    expect(paid.walk.report.seededModels).toEqual(['metaso/MiniMax-H3'])
+    expect(paid.walk.report.rehearsal.judgedAgainst).toEqual(['https://metaso.cn', 'https://files.metaso.cn'])
+    const post = { via: 'rehearsal-vendor', host: 'metaso.cn', url: 'https://metaso.cn/api/minimax/v2/video_generation', method: 'POST' }
+    fs.appendFileSync(child.NOMI_WALK_NET_LOG, `${JSON.stringify({ ...post, kind: 'blocked', body: { text: JSON.stringify({ model: metaso.modelKey }) } })}\n`)
+    expect(paid.readAllowedRequests()).toMatchObject([{ ...post, kind: 'allowed-request' }])
+    await paid.finish()
+    expect(receipts[0].verdict).toMatchObject({ passed: true, station: 'vendor-create', shots: { reached: 1 } })
+    expect(paid.walk.report.spend.media).toMatchObject([{ vendor: 'metaso', taskId: null, providerCost: null }])
+    expect(paid.walk.report.paidCalls).toBe(0)
+    expect(paid.walk.report.isolatedCopyRemoved).toBe(true)
+    expect((await deps.startStandIn.mock.results[0].value).close).toHaveBeenCalledOnce()
+  })
+
+  it('Metaso + APIMart no-key connects once per vendor, APIMart first, and locks all models together', async () => {
+    const { seen, deps, root, vendorBlock } = fakeWalk()
+    const image = { vendorKey: 'metaso', modelKey: 'MiniMax-H3-Image' }
+    const models = [metaso, ...MODELS, image]
+    const paid = await openAndLock(deps, noKeyEnv(root), models)
+    expect(deps.connect.mock.calls.map(([, args]) => args)).toEqual([
+      { apiKey: REHEARSAL_FAKE_KEY, textModelKey: 'deepseek-v4-pro', requiredModels: MODELS },
+      { apiKey: REHEARSAL_FAKE_KEY, requiredModels: [metaso, image] },
+    ])
+    expect(deps.lockSpendTo).toHaveBeenCalledExactlyOnceWith(expect.anything(), models.map(model => expect.objectContaining(model)))
+    expect(JSON.parse(seen.options.env.NOMI_TEST_NETWORK_REDIRECTS)).toEqual([
+      { from: 'https://api.apimart.ai', to: 'http://127.0.0.1:40001' },
+      { from: 'https://metaso.cn', to: 'http://127.0.0.1:40002' },
+    ])
+    expect(paid.walk.report.networkAllowlist).toEqual([])
+    fs.appendFileSync(seen.options.env.NOMI_WALK_NET_LOG, vendorBlock)
+    await paid.finish()
+    for (const { value } of deps.startStandIn.mock.results) expect((await value).close).toHaveBeenCalledOnce()
   })
 
   it('r2 · 带本地素材（hostedUploads）：中转也改道到本机替身，只答上传；判据的供应商名单里没有中转', async () => {
@@ -728,6 +785,7 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     fs.appendFileSync(seen.options.env.NOMI_WALK_NET_LOG, vendorBlock)
     await paid.finish(undefined)
     expect(paid.walk.report.error).toContain('供应商任务号')
+    expect(paid.walk.report.isolatedCopyRemoved).toBe(true)
     expect(receipts[0].verdict.passed).toBe(false)
     process.exitCode = 0
   })

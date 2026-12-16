@@ -1373,12 +1373,12 @@ export function createInvariantMonitor(options) {
   }
 
   /**
-   * 「此刻，用户发起的事都该收场了」的检查点。先按登记的节拍再给一轮机会（调度器一轮 + 制作 Run 视图一拍），
+   * 「此刻，用户发起的事都该收场了」的检查点。先按登记的节拍再给一轮机会（调度器一轮 + 界面收敛宽限），
    * 再判：没有登记时限、却还在转的，都算违反；卡的范围也在这里对账。
    */
   async function settle(label, { extraWaitMs = 0 } = {}) {
-    const waitMs = limits.schedulerPollCapMs.value + limits.runViewPollMs.value + extraWaitMs
-    console.log(`[full-walk] ⏸ 收场检查点「${label}」（先等 ${waitMs}ms：调度器一轮 + 界面一拍）`)
+    const waitMs = limits.schedulerPollCapMs.value + limits.terminalSpinnerGraceMs.value + extraWaitMs
+    console.log(`[full-walk] ⏸ 收场检查点「${label}」（先等 ${waitMs}ms：调度器一轮 + 界面收敛宽限）`)
     await new Promise((resolve) => setTimeout(resolve, waitMs))
     await checkConsentScopes()
     await check(label, { settleLabel: label })
