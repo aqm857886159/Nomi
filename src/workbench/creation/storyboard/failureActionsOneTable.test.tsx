@@ -186,3 +186,23 @@ describe('余额不足：分镜的主钮与节点卡对同一条错误一致（�
     expect(buttonsNamed(again.scope, shotPrimary)).toHaveLength(1)
   })
 })
+
+describe('节点卡 · 守卫拦下（表 #30）：标题中性化，主次与改前一致', () => {
+  it.each(['zh-CN', 'en'] as const)('%s', async (lang) => {
+    await i18n.changeLanguage(lang)
+    const onRetry = vi.fn()
+    const onSwitchModel = vi.fn()
+    await act(async () => root.render(<MantineProvider env="test"><NodeErrorReport message={raws.guard} onRetry={onRetry} onSwitchModel={onSwitchModel} /></MantineProvider>))
+    const card = host.querySelector<HTMLElement>('[role="alert"]')!
+    expect(card.getAttribute('aria-label')).toContain(T1())
+    // 旧标题（改前 T1 的说法）；卡的无障碍名前缀「生成失败：」是所有失败共用的，不在此列
+    for (const stale of ['这次生成没有发出去', 'generation was never sent']) {
+      expect(card.textContent).not.toContain(stale)
+      expect(card.getAttribute('aria-label')).not.toContain(stale)
+    }
+    const actionNames = Array.from(card.querySelectorAll('button'))
+      .map((button) => (button.getAttribute('aria-label') || button.textContent || '').trim())
+      .filter((name) => name === label.switchModel() || name === label.retryAnyway() || name === label.retry())
+    expect(actionNames).toEqual([label.switchModel(), label.retryAnyway()])
+  })
+})
