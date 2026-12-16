@@ -40,6 +40,7 @@ import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTrackType 
 import type { TimelineTransition } from './timeline/timelineTypes'
 import { applyTimelineOperation } from './timeline/kernel/timelineKernel'
 import { insertInOrder } from './timeline/kernel/timelineInsertInOrder'
+import { resolveTimelineFitScale } from './timeline/timelineMath'
 import { createTimelineHistory, type HistoryDirection } from './history/historyMiddleware'
 import { normalizeWorkbenchDocument, type PreviewAspectRatio, type WorkbenchDocument } from './workbenchTypes'
 import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
@@ -121,6 +122,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** Monotonic epoch incremented only by explicit seeks (scrub/click/step/jump/restore), never by steady playback clock ticks. */
   timelinePlayheadSeekEpoch: number
   persistedTimelineScale: number
+  /** 当前 timeline.scale 上一次是按哪个「时长 × 视口宽度」适配出来的（与 scale 同放一处，两个时间轴面板共读；'' = 还没适配过）。 */
+  timelineFitKey: string
   timelinePlaying: boolean
   /** 多选：选中 clip id 集合（单一真相源）。单片工具取末位为 primary。 */
   selectedTimelineClipIds: string[]
@@ -215,6 +218,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   setTimelineSelection: (clipIds: string[]) => void
   setTimelinePlayhead: (frame: number, source?: PlayheadUpdateSource) => void
   setTimelineZoom: (scale: number, source?: 'user' | 'viewport') => void
+  /** 按面板自己的时长与视口宽度适配：与 timelineFitKey 一致就跳过；宽度 / 时长不是正数（面板隐藏）不写。 */
+  fitTimelineToViewport: (durationFrame: number, viewportWidth: number) => void
   restoreTimeline: (timeline: unknown) => void
   /** 文字轨（字幕/标题卡）。在 playhead 处加一条，选中并返回 id。 */
   addTimelineTextClip: (style: TimelineTextStyle, startFrame: number) => string
@@ -361,6 +366,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   })),
   setProjectAgentApprovalPolicy: (projectAgentApprovalPolicy) => set({ projectAgentApprovalPolicy: Object.freeze({ mode: projectAgentApprovalPolicy.mode }) }),
   ...projectTimeline(createDefaultComposition()),
+  timelineFitKey: '',
   timelinePlayheadSeekEpoch: 0,
   timelinePlaying: false,
   selectedTimelineClipIds: [],
@@ -683,6 +689,13 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       if (source === 'viewport' || timeline.scale === state.persistedTimelineScale) return { timeline }
       return { ...projectTimeline(timeline), persistRevision: state.persistRevision + 1 }
     })
+  },
+  fitTimelineToViewport: (durationFrame, viewportWidth) => {
+    if (durationFrame <= 0 || viewportWidth <= 0) return
+    const key = `${durationFrame}x${viewportWidth}`
+    set((state) => (state.timelineFitKey === key
+      ? state
+      : { timeline: setTimelineScale(state.timeline, resolveTimelineFitScale(durationFrame, viewportWidth)), timelineFitKey: key }))
   },
   restoreTimeline: (timeline) => {
     set((state) => ({

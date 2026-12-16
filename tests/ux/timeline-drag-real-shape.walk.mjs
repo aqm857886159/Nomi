@@ -376,6 +376,28 @@ const points = {
     const movedFrames = (a2.x - b2.x) / ppf
     record('ins-gap', '第 2 段右移 90 帧进空位：只它自己动（+90±1 帧），第 1、4 段不动', Math.abs(movedFrames - 90) <= 1 && Math.abs(a1.x - b1.x) < 0.5 && Math.abs(a4.x - b4.x) < 0.5, { movedFrames })
   },
+  async switch(kit) {
+    // 预览页与生成页各有一个时间轴面板、共用一份缩放：切过去必须按那边的宽度重新适配（内容占满视口，不是停在预览页那份比例）。
+    const fillRatio = async (panel) => {
+      const rows = await panel.locator('[data-testid="timeline-clip"]:visible').evaluateAll((nodes) => nodes.map((node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right } }))
+      const width = (await panel.boundingBox()).width
+      return (Math.max(...rows.map((r) => r.right)) - Math.min(...rows.map((r) => r.left))) / width
+    }
+    const inPreview = await fillRatio(kit.panel)
+    await kit.win.locator('nav.nomi-stepper [data-mode="generation"]').first().click()
+    const generationPanel = kit.win.locator('[data-shortcut-surface="timeline"]:visible').first()
+    await kit.win.waitForTimeout(800)
+    // 生成页底部时间轴默认收起：点开它（创作者的真实路径）
+    if (!(await generationPanel.count())) await kit.win.getByText(LOCALE === 'en' ? /^Timeline$/ : /^时间轴$/).last().click()
+    await kit.win.waitForTimeout(1200)
+    await generationPanel.locator('[data-testid="timeline-clip"]').first().waitFor({ state: 'visible' })
+    const inGeneration = await fillRatio(generationPanel)
+    await kit.win.screenshot({ path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-switch-generation.png`) })
+    await kit.win.locator('nav.nomi-stepper [data-mode="preview"]').first().click()
+    await kit.win.waitForTimeout(800)
+    const backInPreview = await fillRatio(kit.win.locator('[data-shortcut-surface="timeline"]:visible').first())
+    record('switch', '预览 → 生成 → 预览：每个面板的内容都按自己的宽度铺满（不停在另一边的比例上）', inGeneration >= inPreview * 0.9 && inGeneration <= 1 && Math.abs(backInPreview - inPreview) < 0.05, { inPreview, inGeneration, backInPreview })
+  },
   async '3.4'(kit) {
     const playButton = kit.win.locator('.workbench-preview-player__play').first()
     const labelIsPause = async () => (await playButton.getAttribute('aria-label')) === uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelinePreview.pause')
@@ -425,7 +447,7 @@ const points = {
   },
 }
 
-const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap']
+const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap']
 for (const point of order) {
   if (!wanted(point)) continue
   try {
