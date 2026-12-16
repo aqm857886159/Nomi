@@ -17,7 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { armResponse, takeResponse } from './responseTimer.mjs'
 import { findCanvasBlankPoint, revealArrivals } from '../../ux/_canvasHit.mjs'
-import { addCanvasNode, canvasAddBar, canvasFitViewButton, ensureAgentPanelOpen, openModelSettings, revealCanvasDock } from '../../ux/_shell.mjs'
+import { addCanvasNode, canvasAddBar, canvasFitViewButton, collapseAgentPanel, ensureAgentPanelOpen, openModelSettings, revealCanvasDock } from '../../ux/_shell.mjs'
 import { uiText } from '../../ux/full-walk/invariants.mjs'
 
 // 两档共用相同的按键序列和量具。正文长度按文本节点计，不计段落分隔符。
@@ -846,11 +846,211 @@ async function creationAiRewriteResult(page, ctx) {
   }
 }
 
-async function ensurePreview(page, ctx) {
+async function ensureGenerationMiniPreviewExpanded(page, ctx) {
+  if (ctx.state.miniPreviewExpanded) return
+  if (ctx.state.onPreview) {
+    await switchTo(page, 'generation')
+    ctx.state.onPreview = false
+    await sleep(page, 400)
+  }
+  const strip = page.locator('[data-timeline-strip]').first()
+  if (await strip.isVisible().catch(() => false)) {
+    await strip.click()
+  }
+  const miniPill = page.locator('.workbench-timeline-minipreview__pill').first()
+  const miniBox = page.locator('.workbench-timeline-minipreview').first()
+  await miniPill.or(miniBox).first().waitFor({ state: 'visible', timeout: 15_000 })
+  if (await miniPill.isVisible().catch(() => false)) {
+    const capsule = page.locator('[data-shell-agent-collapsed-capsule]').first()
+    const capsuleInWay = await capsule.isVisible().catch(() => false)
+    if (capsuleInWay) await ensureAgentPanelOpen(page, '避开右下角收起胶囊以展开画面小窗', { form: 'dock' })
+    await miniPill.click()
+    if (capsuleInWay) await collapseAgentPanel(page, '恢复生成页 Agent 收起态')
+  }
+  await miniBox.waitFor({ state: 'visible', timeout: 15_000 })
+  await page.locator('.workbench-timeline-minipreview video').first().waitFor({ state: 'attached', timeout: 15_000 }).catch(() => {})
+  await sleep(page, 400)
+  ctx.state.miniPreviewExpanded = true
+}
+
+async function ensurePreview(page, ctx, { expandMiniPreview = false } = {}) {
+  if (expandMiniPreview) await ensureGenerationMiniPreviewExpanded(page, ctx)
   if (ctx.state.onPreview) return
   await switchTo(page, 'preview')
   ctx.state.onPreview = true
+  await page.locator('.workbench-preview-player__video').first().waitFor({ state: 'attached', timeout: 15_000 }).catch(() => {})
   await sleep(page, 800)
+}
+
+async function resetPreviewPlayheadToStart(page) {
+  const point = await page.evaluate(() => {
+    const tracks = document.querySelector('.workbench-preview .workbench-timeline__tracks')
+    if (tracks) tracks.scrollLeft = 0
+    const content = document.querySelector('.workbench-preview .workbench-timeline__ruler-content')?.getBoundingClientRect()
+    if (!content) return null
+    return { x: content.left + 2, y: content.top + content.height / 2 }
+  })
+  if (point) {
+    await page.mouse.click(point.x, point.y)
+    await sleep(page, 250)
+  }
+}
+
+async function startVideoPresentationProbe(page) {
+  await page.evaluate(() => {
+    const isHiddenVideo = (el) => (
+      el instanceof HTMLVideoElement
+      && (!el.closest('.workbench-preview-player') || Boolean(el.closest('[hidden]')) || Boolean(el.closest('.workbench-timeline-minipreview')))
+    )
+    const isMainPreviewVideo = (el) => (
+      el instanceof HTMLVideoElement
+      && Boolean(el.closest('.workbench-preview-player'))
+      && !el.closest('[hidden]')
+      && !el.closest('.workbench-timeline-minipreview')
+    )
+    const currentTimeDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')
+    const rec = {
+      active: true,
+      t0: performance.now(),
+      presentedTimes: [],
+      mediaTimes: [],
+      hiddenVideoCurrentTimeWrites: 0,
+      hiddenVideoSeekingEvents: 0,
+      hiddenMountedVideos: 0,
+      hiddenMiniPreviewVideos: 0,
+      videoStates: new Map(),
+      currentTimeDesc,
+    }
+    if (currentTimeDesc?.configurable && typeof currentTimeDesc.set === 'function' && typeof currentTimeDesc.get === 'function') {
+      Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
+        configurable: true,
+        enumerable: currentTimeDesc.enumerable,
+        get() {
+          return currentTimeDesc.get.call(this)
+        },
+        set(value) {
+          if (this instanceof HTMLVideoElement && isHiddenVideo(this)) {
+            rec.hiddenVideoCurrentTimeWrites += 1
+          }
+          currentTimeDesc.set.call(this, value)
+        },
+      })
+    }
+    rec.onSeeking = (event) => {
+      if (event.target instanceof HTMLVideoElement && isHiddenVideo(event.target)) {
+        rec.hiddenVideoSeekingEvents += 1
+      }
+    }
+    document.addEventListener('seeking', rec.onSeeking, true)
+    const readQuality = (video) => {
+      if (typeof video.getVideoPlaybackQuality !== 'function') return { total: 0, dropped: 0 }
+      const q = video.getVideoPlaybackQuality()
+      return {
+        total: Number.isFinite(q?.totalVideoFrames) ? q.totalVideoFrames : 0,
+        dropped: Number.isFinite(q?.droppedVideoFrames) ? q.droppedVideoFrames : 0,
+      }
+    }
+    const attachMainVideo = (video) => {
+      if (rec.videoStates.has(video)) return
+      const initial = readQuality(video)
+      const state = {
+        video,
+        startTotal: initial.total,
+        startDropped: initial.dropped,
+        lastTotal: initial.total,
+        lastDropped: initial.dropped,
+        rvfcId: null,
+      }
+      rec.videoStates.set(video, state)
+      if (typeof video.requestVideoFrameCallback === 'function') {
+        const onFrame = (now, metadata) => {
+          if (!rec.active) return
+          const ts = Number.isFinite(metadata?.presentationTime) ? metadata.presentationTime : now
+          rec.presentedTimes.push(ts)
+          if (Number.isFinite(metadata?.mediaTime)) rec.mediaTimes.push(metadata.mediaTime)
+          const q = readQuality(video)
+          state.lastTotal = Math.max(state.lastTotal, q.total)
+          state.lastDropped = Math.max(state.lastDropped, q.dropped)
+          state.rvfcId = video.requestVideoFrameCallback(onFrame)
+        }
+        state.rvfcId = video.requestVideoFrameCallback(onFrame)
+      }
+    }
+    const scanVideos = () => {
+      const allVideos = Array.from(document.querySelectorAll('video'))
+      let hiddenCount = 0
+      let miniCount = 0
+      for (const video of allVideos) {
+        if (isHiddenVideo(video)) hiddenCount += 1
+        if (video.closest('.workbench-timeline-minipreview')) miniCount += 1
+        if (isMainPreviewVideo(video)) attachMainVideo(video)
+      }
+      rec.hiddenMountedVideos = Math.max(rec.hiddenMountedVideos, hiddenCount)
+      rec.hiddenMiniPreviewVideos = Math.max(rec.hiddenMiniPreviewVideos, miniCount)
+    }
+    scanVideos()
+    rec.mo = new MutationObserver(scanVideos)
+    rec.mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'src'] })
+    window.__nomiVideoOracleProbe = rec
+  })
+}
+
+async function stopVideoPresentationProbe(page) {
+  const result = await page.evaluate(() => {
+    const rec = window.__nomiVideoOracleProbe
+    if (!rec) return null
+    rec.active = false
+    rec.mo?.disconnect()
+    document.removeEventListener('seeking', rec.onSeeking, true)
+    if (rec.currentTimeDesc) {
+      Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', rec.currentTimeDesc)
+    }
+    let totalDelta = 0
+    let droppedDelta = 0
+    for (const state of rec.videoStates.values()) {
+      if (state.rvfcId !== null && typeof state.video.cancelVideoFrameCallback === 'function') {
+        state.video.cancelVideoFrameCallback(state.rvfcId)
+      }
+      if (typeof state.video.getVideoPlaybackQuality === 'function') {
+        const q = state.video.getVideoPlaybackQuality()
+        if (Number.isFinite(q?.totalVideoFrames)) state.lastTotal = Math.max(state.lastTotal, q.totalVideoFrames)
+        if (Number.isFinite(q?.droppedVideoFrames)) state.lastDropped = Math.max(state.lastDropped, q.droppedVideoFrames)
+      }
+      totalDelta += Math.max(0, state.lastTotal - state.startTotal)
+      droppedDelta += Math.max(0, state.lastDropped - state.startDropped)
+    }
+    window.__nomiVideoOracleProbe = null
+    return {
+      t0: rec.t0,
+      presentedTimes: rec.presentedTimes,
+      mediaTimes: rec.mediaTimes,
+      videoTotalFramesDelta: totalDelta,
+      videoDroppedFrames: droppedDelta,
+      hiddenVideoCurrentTimeWrites: rec.hiddenVideoCurrentTimeWrites,
+      hiddenVideoSeekingEvents: rec.hiddenVideoSeekingEvents,
+      hiddenMountedVideos: rec.hiddenMountedVideos,
+      hiddenMiniPreviewVideos: rec.hiddenMiniPreviewVideos,
+    }
+  })
+  if (!result) return {}
+  const gaps = result.presentedTimes
+    .slice(1)
+    .map((ts, index) => ts - result.presentedTimes[index])
+    .filter((gap) => Number.isFinite(gap) && gap >= 0)
+  const distinctFrames = new Set(result.mediaTimes.map((t) => Math.round(t * 24))).size
+  return {
+    videoPresentedFrames: result.presentedTimes.length,
+    videoTotalFramesDelta: result.videoTotalFramesDelta,
+    videoDroppedFrames: result.videoDroppedFrames,
+    videoFrameMaxGapMs: gaps.length ? round(Math.max(...gaps)) : null,
+    videoFrameP95GapMs: quantile(gaps, 0.95),
+    videoFirstFrameMs: result.presentedTimes.length ? round(Math.max(0, result.presentedTimes[0] - result.t0)) : null,
+    videoDistinctMediaFrames: distinctFrames,
+    hiddenVideoCurrentTimeWrites: result.hiddenVideoCurrentTimeWrites,
+    hiddenVideoSeekingEvents: result.hiddenVideoSeekingEvents,
+    hiddenMountedVideos: result.hiddenMountedVideos,
+    hiddenMiniPreviewVideos: result.hiddenMiniPreviewVideos,
+  }
 }
 
 /**
@@ -963,26 +1163,29 @@ async function topbarYieldResize(page, ctx) {
   return { raw, yieldFlips: flips, path: 'window edge drag 1440 ↔ 700 ×2 on preview' }
 }
 
-/** ⑩ 预览播放 4 秒的帧间隔。 */
+/** ⑩ 预览播放 4 秒的帧间隔 + rVFC 真视频呈现 + 隐藏迷你预览寻道检测。 */
 async function timelinePlay(page, ctx) {
-  await ensurePreview(page, ctx)
+  await ensurePreview(page, ctx, { expandMiniPreview: true })
+  await resetPreviewPlayheadToStart(page)
   const play = page.locator('.workbench-preview-player__play').first()
   const pauseLabel = uiText('zh-CN', 'timelinePreview.pause')
+  await startVideoPresentationProbe(page)
   await ctx.startWindow(page)
   await play.click()
   await sleep(page, 4000)
   // 前提：真的在播（按钮变成「暂停」）。没播起来的 4 秒只是一段静止画面的帧间隔，不作数。
   const playing = (await play.getAttribute('aria-label')) === pauseLabel
+  const videoOracle = await stopVideoPresentationProbe(page)
   const raw = await ctx.stopWindow(page)
   if (playing) await play.click()
   await sleep(page, 400)
-  if (!playing) return { skipped: '点了播放，4 秒后按钮仍不是「暂停」：没播起来' }
-  return { raw, path: 'preview play' }
+  if (!playing) return { skipped: '点了播放，4 秒后按钮仍不是「暂停」：没播起来', ...videoOracle }
+  return { raw, ...videoOracle, path: 'preview play (with generation mini-preview expanded first)' }
 }
 
-/** ⑩ 在时间轴标尺上来回拖播放头 2 秒（真鼠标），量帧间隔。 */
+/** ⑩ 在时间轴标尺上来回拖播放头 2 秒（真鼠标），量帧间隔 + rVFC 呈现 + 隐藏迷你预览寻道。 */
 async function timelineScrub(page, ctx) {
-  await ensurePreview(page, ctx)
+  await ensurePreview(page, ctx, { expandMiniPreview: true })
   // 标尺这一行的左边一格是轨道名的占位（sticky），按下去不 scrub；能 scrub 的是 ruler-content 在滚动口里露出来的那一段。
   const box = await page.evaluate(() => {
     const content = document.querySelector('.workbench-preview .workbench-timeline__ruler-content')?.getBoundingClientRect()
@@ -1000,6 +1203,8 @@ async function timelineScrub(page, ctx) {
   const playheadX = () => page.evaluate(() => document.querySelector('.workbench-preview .workbench-timeline__playhead')?.getBoundingClientRect().left ?? null)
   await page.mouse.move(left, y)
   await page.mouse.down()
+  await sleep(page, 150)
+  await startVideoPresentationProbe(page)
   await ctx.startWindow(page)
   const steps = 120
   let travel = 0
@@ -1010,12 +1215,13 @@ async function timelineScrub(page, ctx) {
     if (index === steps / 2) travel = Math.abs(((await playheadX()) ?? 0) - (start ?? 0))
     await sleep(page, 14)
   }
+  const videoOracle = await stopVideoPresentationProbe(page)
   const raw = await ctx.stopWindow(page)
   await page.mouse.up()
   await sleep(page, 300)
   // 前提：播放头真的跟着手走了（拖到一半时离起点至少 100px）；拖的不是标尺就不作数。
-  if (start === null || travel < 100) return { skipped: `拖标尺时播放头只走了 ${Math.round(travel)}px，拖的不是时间轴标尺` }
-  return { raw, playheadTravelPx: Math.round(travel), path: 'timeline ruler scrub' }
+  if (start === null || travel < 100) return { skipped: `拖标尺时播放头只走了 ${Math.round(travel)}px，拖的不是时间轴标尺`, ...videoOracle }
+  return { raw, ...videoOracle, playheadTravelPx: Math.round(travel), path: 'timeline ruler scrub (with generation mini-preview expanded first)' }
 }
 
 /**
