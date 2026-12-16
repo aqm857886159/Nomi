@@ -76,6 +76,7 @@ function readFace(win) {
       poseDot,
       unreadDot: poseDot === 'unread' && Boolean(entry.querySelector('[data-nomi-entry-dot="unread"]')),
       entryUnreadDot: Boolean(entry.querySelector('[data-nomi-entry-dot="unread"]')),
+      capsuleUnreadDot: Boolean(capsule.querySelector('[data-nomi-agent-dot="unread"]')),
       dangerDot: poseDot === 'failed' && Boolean(entry.querySelector('[data-nomi-entry-dot="failed"]')),
       hits: [body, ...eyes, ...smiles, ring].filter(Boolean).every(hitAt),
       animations: names(face),
@@ -200,7 +201,10 @@ export async function walkAgentPersona(win, { locale, zh, scheme, shotPath, setB
   expect(unread.ariaLabel, '悬停 / 读屏那句没说有几条新消息 · board:AgentPersona/variant.unread').toMatch(zh ? /3 条新消息/ : /New messages: 3/)
   await crop('persona-unread')
   const runningUnread = await pose('running', 0, 1, 'running', 'board:AgentPersona/variant.unread')
-  expect(runningUnread.entryUnreadDot, '在跑时来了新动静，顶栏开关却没挂未读点（照 10-08 规则在跑照样挂） · board:AgentPersona/variant.unread').toBe(true)
+  // 规则（D-1216-running-unread-no-dot）：在跑时又来未读，顶栏和右下都不另挂蓝点，未读只在悬停整句和读屏里；跑完由完成 / 待确认接手挂点。
+  expect(runningUnread.entryUnreadDot, '在跑时来了未读，顶栏入口却挂了未读点（在跑不挂未读点，点只由姿态定） · board:AgentPersona/variant.unread').toBe(false)
+  expect(runningUnread.capsuleUnreadDot, '在跑时来了未读，右下入口却挂了未读点（在跑不挂未读点，点只由姿态定） · board:AgentPersona/variant.unread').toBe(false)
+  expect(runningUnread.ariaLabel, '在跑时的未读没写进悬停 / 读屏整句 · board:AgentPersona/variant.unread').toMatch(zh ? /1 条新消息/ : /New messages: 1/)
   await crop('persona-running-unread')
   measures.unread = unread
 
