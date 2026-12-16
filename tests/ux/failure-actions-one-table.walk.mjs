@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { parseDriverArgs } from './uiDriverOptions.mjs'
-import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { walkEvidenceArgs, walkEvidenceDir } from './_walkEvidence.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
@@ -21,7 +21,7 @@ const modesAt = argv.indexOf('--modes')
 const modes = modesAt < 0 ? MODES : argv[modesAt + 1].split(',')
 for (const mode of modes) assert.ok(MODES.includes(mode), `不认识的失败种类 ${mode}（可选 ${MODES.join(' / ')}）`)
 const out = walkEvidenceDir()
-const options = parseDriverArgs(['--vendor', 'fake-apimart', ...(modesAt < 0 ? argv : [...argv.slice(0, modesAt), ...argv.slice(modesAt + 2)]), '--out', out])
+const options = parseDriverArgs(['--vendor', 'fake-apimart', ...(modesAt < 0 ? argv : [...argv.slice(0, modesAt), ...argv.slice(modesAt + 2)]), ...walkEvidenceArgs(out)])
 const locale = options.locale
 const client = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui.mjs')
 const env = { ...process.env, NOMI_TEST_NETWORK_GUARD: '1', NOMI_UI_DIR: path.join(makeTempDir('nomi-failure-actions-walk-'), 'ipc') }
@@ -167,7 +167,7 @@ for (const mode of modes) {
   const record = { surfaces: {} }
   evidence.modes[mode] = record
   try {
-    ui('up', '--vendor', 'fake-apimart', ...extra, '--out', runOut, '--locale', locale === 'en' ? 'en' : 'zh', '--theme', options.theme, '--size', options.sizeName)
+    ui('up', '--vendor', 'fake-apimart', ...extra, ...walkEvidenceArgs(runOut), '--locale', locale === 'en' ? 'en' : 'zh', '--theme', options.theme, '--size', options.sizeName)
     if (mode === 'guard') patchGuardHeader()
     ui('goto', 'storyboard')
 

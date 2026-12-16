@@ -10,8 +10,8 @@ import ts from 'typescript'
 import { load } from 'js-yaml'
 import { loadNightlyExclusions, NIGHTLY_WALK_BATCH_COUNT, nightlyWalkBatchIds, nightlyWalkInventory, selectNightlyWalks, walksForBatch } from './nightly-walk-selection.mjs'
 import { expectedBatches } from './nightly-walk-summary.mjs'
-import { walkEvidenceDir } from '../tests/ux/_walkEvidence.mjs'
-import { nightlyEvidenceFlagViolations, ownEvidenceFlagReads } from './nightly-walk-evidence-flag.mjs'
+import { ESLint } from 'eslint'
+import { walkEvidenceArgs, walkEvidenceDir } from '../tests/ux/_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -107,8 +107,17 @@ test('walk evidence defaults to a fresh external directory and preserves explici
     assert.throws(() => walkEvidenceDir({ argv: ['--out', out], checkouts: [checkout] }), /outside the checkout/)
   }
   assert.equal(fs.existsSync(checkout), false)
-  assert.throws(() => walkEvidenceDir({ argv: ['--out'] }), /requires a directory/)
+  // 两种写法都收（util.parseArgs）；给多次以最后一个为准，和驱动 parseDriverArgs 一致；走查自己的其它参数不挡路。
+  const inline = path.join(second, 'inline')
+  assert.equal(walkEvidenceDir({ argv: [`--out=${inline}`], configured }), inline)
+  assert.equal(walkEvidenceDir({ argv: ['--out', explicit, ...walkEvidenceArgs(inline)] }), inline)
+  assert.equal(walkEvidenceDir({ argv: ['--nightly', '--timeout-ms', '120000', '--only', 'a.paid.mjs,b.paid.mjs', '--out', explicit], configured }), explicit)
+  // 给了 --out 却没给目录：停下，不悄悄落到临时区或 configured。
+  for (const argv of [['--out'], ['--out='], ['--out', '--modes'], ['--modes', 'guard', '--out']]) {
+    assert.throws(() => walkEvidenceDir({ argv, configured }), /requires a directory/, JSON.stringify(argv))
+  }
   assert.throws(() => walkEvidenceDir({ argv: ['--out', 'relative'], absolute: true }), /absolute directory/)
+  assert.throws(() => walkEvidenceDir({ argv: ['--out=relative'], absolute: true }), /absolute directory/)
 })
 
 test('walk evidence survives process exit while scratch storage is reclaimed', (t) => {
@@ -216,41 +225,49 @@ test('夜跑清单里的走查碰真实资料就红；登记进排除表（写�
   assert.deepEqual(nightlyRealDataViolations(root), ['tests/ux/real.walk.mjs:2 seedRealCredentials()'])
 })
 
-// ── 证据目录只有一个读口：walkEvidenceDir（判定在 scripts/nightly-walk-evidence-flag.mjs） ──
-test('夜跑走查的证据目录只从 walkEvidenceDir 来：走查自己读 --out 就红', () => {
-  assert.deepEqual(nightlyEvidenceFlagViolations(repoRoot), [])
-})
+// ── 证据目录只有一个主人：tests/ux/_walkEvidence.mjs（eslint.config.mjs 的 walk-evidence-flag 拦） ──
+const evidenceLint = new ESLint({ cwd: repoRoot, overrideConfigFile: path.join(repoRoot, 'eslint.config.mjs') })
+const evidenceFlagHits = async (code, filePath = 'tests/ux/probe.walk.mjs') => (await evidenceLint.lintText(code, { filePath: path.join(repoRoot, filePath) }))[0]
+  .messages.filter((message) => message.ruleId === 'walk-evidence-flag/no-restricted-syntax').map((message) => message.line)
 
-test('走查自己读 --out 的几种写法都认得出；转交给驱动 / 子进程、注释与字符串不算', () => {
-  const details = (code) => ownEvidenceFlagReads(code).map((entry) => entry.detail)
-  // 旧案：agent-errorbar-failure-table 迁移前的两行（12-16 夜跑无参即红，run 49820308325）。
+test('走查自己读或手写 --out 就红：迁移前那 9 处的写法、转交时手写参数名都认得出', async () => {
+  // 旧案：agent-errorbar-failure-table 迁移前（12-16 夜跑无参即红，run 49820308325）。
   const errorbar = "const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, arg, i, all) => (arg.startsWith('--') ? [...pairs, [arg.slice(2), all[i + 1]]] : pairs), []))\n"
-    + "assert.ok(args.out && path.isAbsolute(args.out), '--out 要仓库外的绝对路径')\nconst out = args.out\n"
-  assert.deepEqual(details(errorbar), ['args.out', 'args.out'])
-  assert.deepEqual(details("const i = process.argv.indexOf('--out')"), [".indexOf('--out')"])
-  assert.deepEqual(details("const argv = process.argv.slice(2)\nconst v = argv.find((a) => a.startsWith('--out='))"), [".startsWith('--out=')"])
-  assert.deepEqual(details("const arg = (flag, fallback) => { const i = process.argv.indexOf(flag); return i < 0 ? fallback : process.argv[i + 1] }\nconst o = arg('--out', '/tmp/x')"), ["arg('--out')"])
-  assert.deepEqual(details("const argv = process.argv.slice(2)\nconst option = (name) => argv.find((a) => a.startsWith(`--${name}=`))\nconst o = option('out')"), ["option('out')"])
-  assert.deepEqual(details("for (const a of process.argv) { if (a === '--out') x() }"), ["拿 '--out' 比对参数"])
-  assert.deepEqual(details("const options = parseDriverArgs(['--vendor', 'fake-apimart', ...process.argv.slice(2)])\nconst out = options.out"), ['options.out'])
-  assert.deepEqual(details("const { values } = parseArgs({ options: { out: { type: 'string' } } })"), ['parseArgs({ options: { out } })'])
-  // 正例：remove-node-lock 的写法（共用读口 + 把目录转交给驱动）；性能仪器把结果文件转交给子进程。
-  assert.deepEqual(details("const out = walkEvidenceDir()\nawait ui('up', '--out', out)\nconst options = parseDriverArgs(['--vendor', 'fake-apimart', ...process.argv.slice(2), '--out', out])\nuse(options.locale)"), [])
-  assert.deepEqual(details("spawnSync(process.execPath, [script, '--runs', '1', '--out', file])\nreport.out = file"), [])
-  assert.deepEqual(details("// process.argv.indexOf('--out')\nconst s = \"process.argv.indexOf('--out')\""), [])
+    + "assert.ok(args.out && path.isAbsolute(args.out), 'needs an absolute dir')\nconst out = args.out\n"
+  assert.deepEqual(await evidenceFlagHits(errorbar), [2, 2, 3])
+  const red = [
+    "const options = parseDriverArgs(['--vendor', 'fake-apimart', ...process.argv.slice(2)])\nconst out = options.out",
+    "const arg = (flag, fallback) => { const i = process.argv.indexOf(flag); return i < 0 ? fallback : process.argv[i + 1] }\nconst o = arg('--out', '/tmp/x')",
+    "const argValues = (flag) => process.argv.filter((a, i) => process.argv[i - 1] === flag)\nconst o = argValues('--out')[0]",
+    "const argv = process.argv.slice(2)\nconst option = (name) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)\nconst o = option('out')",
+    "const i = process.argv.indexOf('--out')",
+    "const v = process.argv.find((a) => a.startsWith('--out='))",
+    "const v = process.argv.find((a) => /^--out=(.+)$/.test(a))",
+    "const { values } = parseArgs({ options: { out: { type: 'string' } }, strict: false })",
+    "const { out } = options",
+    "await ui('up', '--locale', locale, '--out', out)",
+    "spawnSync(process.execPath, [script, `--out=${dir}`])",
+  ]
+  for (const code of red) assert.notDeepEqual(await evidenceFlagHits(code), [], code)
+  // 辅助文件同样管（夜跑的付费演练批跑也在这一层）。
+  assert.notDeepEqual(await evidenceFlagHits("const outDir = option('--out', 'x')", 'tests/ux/_probeHelper.mjs'), [])
 })
 
-test('夜跑清单里的走查自己读 --out 就红；node-json-bench 登记的性能仪器（--out 是结果文件）不红', (t) => {
-  const root = makeTempDir('nomi-walk-evidence-flag-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text) }
-  const ownRead = "const i = process.argv.indexOf('--out')\nconst out = process.argv[i + 1]\n"
-  write('tests/ux/shared.walk.mjs', "const out = walkEvidenceDir()\nawait ui('up', '--out', out)\n")
-  write('tests/ux/own.walk.mjs', ownRead)
-  write('tests/ux/bench.walk.mjs', ownRead)
-  write('tests/ux/nightly-ci-exclusions.json', JSON.stringify({ version: 1, exclusions: [] }))
-  write('tests/perf/scenarios/bench.json', JSON.stringify({ script: 'tests/perf/node-json-bench.mjs', args: ['--instrument', 'tests/ux/bench.walk.mjs', '--'] }))
-  assert.deepEqual(nightlyEvidenceFlagViolations(root), ["tests/ux/own.walk.mjs:1 .indexOf('--out')"])
+test('从主人拿、用 walkEvidenceArgs 转交、别的意思的 out、注释和用法说明不红；主人文件与登记的性能仪器放行', async () => {
+  const green = [
+    "const out = walkEvidenceDir()\nawait ui('up', '--locale', locale, ...walkEvidenceArgs(out))\nconst options = parseDriverArgs(['--vendor', 'fake-apimart', ...process.argv.slice(2), ...walkEvidenceArgs(out)])\nuse(options.locale)",
+    "await canvasZoomStep(win, 'out')\nconst x0 = (edge === 'left' ? now.in : now.out) * pxPerSecond\nif (full.out.length) fail()",
+    "// node tests/ux/probe.walk.mjs [--out <dir>]\nconst usage = 'node tests/ux/probe.walk.mjs [--out <dir>]'",
+  ]
+  for (const code of green) assert.deepEqual(await evidenceFlagHits(code), [], code)
+  assert.deepEqual(await evidenceFlagHits("export const walkEvidenceArgs = (dir) => ['--out', dir]", 'tests/ux/_walkEvidence.mjs'), [])
+  // 性能仪器的 --out 是测量协议的结果文件：由 tests/perf/scenarios 里 node-json-bench 的 --instrument 算出来放行，不手写名单。
+  const instruments = fs.readdirSync(path.join(repoRoot, 'tests/perf/scenarios')).filter((name) => name.endsWith('.json'))
+    .map((name) => JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests/perf/scenarios', name), 'utf8')))
+    .filter(({ script, args = [] }) => script === 'tests/perf/node-json-bench.mjs' && args.includes('--instrument'))
+    .map(({ args }) => args[args.indexOf('--instrument') + 1]).filter((file) => file.endsWith('.walk.mjs'))
+  assert.ok(instruments.length > 0, '场景登记里该有走查形态的性能仪器')
+  for (const file of instruments) assert.deepEqual(await evidenceFlagHits("const perfFile = process.argv[process.argv.indexOf('--out') + 1]", file), [], file)
 })
 
 // ── 夜跑分批：批次数只有一处，而且要跑得完 ──

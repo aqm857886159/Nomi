@@ -10,11 +10,11 @@ import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { parseDriverArgs } from './uiDriverOptions.mjs'
-import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { walkEvidenceArgs, walkEvidenceDir } from './_walkEvidence.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
 const out = walkEvidenceDir()
-const options = parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-pending', '1', ...process.argv.slice(2), '--out', out])
+const options = parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-pending', '1', ...process.argv.slice(2), ...walkEvidenceArgs(out)])
 const client = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui.mjs')
 const env = { ...process.env, NOMI_TEST_NETWORK_GUARD: '1', NOMI_UI_DIR: path.join(makeTempDir('nomi-fake-vendor-walk-'), 'ipc') }
 const en = options.locale === 'en'
@@ -49,7 +49,7 @@ function portOpen(origin) {
 
 let origin
 try {
-  console.log(ui('up', '--vendor', 'fake-apimart', '--vendor-pending', String(options.vendorPending), '--out', out, '--locale', options.locale, '--theme', options.theme, '--size', options.sizeName))
+  console.log(ui('up', '--vendor', 'fake-apimart', '--vendor-pending', String(options.vendorPending), ...walkEvidenceArgs(out), '--locale', options.locale, '--theme', options.theme, '--size', options.sizeName))
   const doctor = ui('doctor').doctor
   assert.equal(doctor.ok, true)
   origin = doctor.fakeVendor?.origin

@@ -12,13 +12,13 @@ import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { parseDriverArgs } from './uiDriverOptions.mjs'
-import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { walkEvidenceArgs, walkEvidenceDir } from './_walkEvidence.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText, uiTextPattern, uiTextWith } from './full-walk/invariants.mjs'
 import { CANVAS_ZOOM_BAR } from './_shell.mjs'
 
 const out = walkEvidenceDir()
-const options = parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-pending', '3', ...process.argv.slice(2), '--out', out])
+const options = parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-pending', '3', ...process.argv.slice(2), ...walkEvidenceArgs(out)])
 const client = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui.mjs')
 const env = { ...process.env, NOMI_TEST_NETWORK_GUARD: '1', NOMI_UI_DIR: path.join(makeTempDir('nomi-layer-split-walk-'), 'ipc') }
 const en = options.locale === 'en'
@@ -124,7 +124,7 @@ const layerRowsExpr = '[...document.querySelectorAll(\'[data-whiteboard-panel="l
 const summaryExpr = '[...document.querySelectorAll("[data-parameter-summary]")].map(e => e.getAttribute("data-parameter-summary"))'
 
 try {
-  console.log(ui('up', '--vendor', 'fake-apimart', '--vendor-pending', String(options.vendorPending), '--out', out, '--locale', options.locale, '--theme', options.theme, '--size', options.sizeName))
+  console.log(ui('up', '--vendor', 'fake-apimart', '--vendor-pending', String(options.vendorPending), ...walkEvidenceArgs(out), '--locale', options.locale, '--theme', options.theme, '--size', options.sizeName))
   assert.equal(ui('doctor').doctor.ok, true)
 
   // ① 先有一张图：图片节点生成一次（替身回一张图）。
