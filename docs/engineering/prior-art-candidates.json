@@ -64,11 +64,11 @@
     },
     {
       "id": "expiring-dates-not-on-pull-requests",
-      "practice": "过期欠账按登记和归属路径逐笔判定。仅证实无关的 PR、合并队列和本地任务分支明确警告，相关或未知仍阻断，主线与夜跑全量阻断。采用 unicorn 按贡献者责任隔离的原则。",
+      "practice": "采纳 eslint-plugin-unicorn 的 expiring-todo-comments 将日历责任留给维护者的做法（checkDatesOnPullRequests 默认 false）。#2010 改后采纳：本机、PR、合并组和 main 对合法到期日只提醒，只有夜跑汇总按日期判红。",
       "evidence_tier": "open-source-code",
       "source": "https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/expiring-todo-comments.md",
-      "how_to_trial": "node scripts/replay-dated-debts.mjs --files（684856c82，见 docs/plan/2026-12-16-dated-debts-pr-scope.md）。09-15、09-22、12-09、12-16 过期 3/1/1/5 笔，修复前快照回放当日合入 10/13/19/20 个 PR，触及 5/9/1/9 个仍阻断，无关 5/4/18/11 个由红转警告，误拦 38→0。风险窗口 3199/32272/63012/6998 秒，其中无关 PR 开发时段重叠 3/0/5/0 个，估算 9597/0/251280/0 PR 秒。Git 无法确定实际受阻总数和时长。",
-      "target_area": "scripts/lib/datedDebts.mjs + scripts/nightly-walk-summary.mjs + scripts/pre-push-contracts.mjs",
+      "how_to_trial": "旧方案在 684856c82 回放 09-15、09-22、12-09、12-16，按当日合入的 62 个 PR 文件表分出 24 个触及、38 个无关，无法据此推断实阻数或时长。仅隔离 PR 仍会让 main 的合并收据变红，故删除路径判断与回放工具。对真登记固定 2026-12-31 和 2027-01-01，确认提交门只提醒、夜跑从 0 变 1。2027-01-02 复查，详见 docs/plan/2026-12-16-dated-debts-pr-scope.md。",
+      "target_area": "scripts/lib/datedDebts.mjs + scripts/nightly-walk-summary.mjs + scripts/merge-preflight.mjs + scripts/daily-radar-session.mjs + scripts/pre-push-contracts.mjs",
       "added_on": "2026-12-16",
       "status": "adopted"
     }

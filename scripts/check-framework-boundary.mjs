@@ -25,7 +25,7 @@ import {
 } from './framework-boundary-lib.mjs'
 import { deadScopes, formatDeadScopes } from './framework-registry-scopes.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
-import { datedDebtContext, FRAMEWORK_BASELINE_FILE, FRAMEWORK_REGISTRY_FILE, todayUtc } from './lib/datedDebts.mjs'
+import { FRAMEWORK_BASELINE_FILE, FRAMEWORK_REGISTRY_FILE, todayUtc } from './lib/datedDebts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REGISTRY_FILE = path.join(repoRoot, FRAMEWORK_REGISTRY_FILE)
@@ -113,13 +113,11 @@ function installedVersionsOf(registry) {
   return versions
 }
 
-// 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可回放某一天）。
+// 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可固定某一天）。
 const today = todayUtc()
-const debtContext = datedDebtContext(repoRoot)
 const conformance = evaluateReferenceConformance({
   registry,
   today,
-  debtContext,
   docExists: (doc) => fs.existsSync(path.join(repoRoot, doc)),
   readDoc: (doc) => fs.readFileSync(path.join(repoRoot, doc), 'utf8'),
   installedVersions: installedVersionsOf(registry),
@@ -140,7 +138,7 @@ if (process.argv.includes('--update-baseline')) {
   fs.writeFileSync(BASELINE_FILE, `${JSON.stringify({
     _comment: [
       '框架边界棘轮基线（R29）：登记的是**债**，不是豁免。只减不增。',
-      '每条债必须绑一份收敛方案文档（plan）和一个到期日（due）——到期不清零就报红。',
+      '每条债必须绑一份收敛方案文档（plan）和一个到期日（due）——过期未清由夜跑汇总报红。',
       '身份 = 框架/能力/规则::文件路径；带命中数，挡住「删一处、同 commit 加一处」。',
       '新增命中不许追加到这里：先按 R29 出四列表，证明框架真的不提供这个能力。',
     ],
@@ -151,7 +149,7 @@ if (process.argv.includes('--update-baseline')) {
 }
 
 const baseline = readJson(BASELINE_FILE)
-const ratchet = evaluate({ hits, baseline, today, debtContext })
+const ratchet = evaluate({ hits, baseline, today })
 const errors = [...ratchet.errors, ...conformance.errors]
 
 for (const line of [...ratchet.dueSoon, ...conformance.dueSoon]) console.warn(`⚠️ ${line}`)

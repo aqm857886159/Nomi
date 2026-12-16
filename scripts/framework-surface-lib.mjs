@@ -16,7 +16,7 @@
 // 哪些锚点，全部来自 `docs/engineering/framework-boundaries.json` 的 `surface` 登记。
 // 换框架 = 加一条登记，不改一行判据。
 
-import { assessDebt, isDueDate, surfaceDebt } from './lib/datedDebts.mjs'
+import { assessDebt, debtOf, isDueDate } from './lib/datedDebts.mjs'
 
 /** 五种裁决。只有这五种——「先不管」不是裁决，它必须写成带到期日的 debt。 */
 export const VERDICTS = Object.freeze(['derived', 'constant', 'unused', 'upstream-default', 'debt'])
@@ -177,12 +177,12 @@ function validateVerdict(label, verdict) {
  *   ① `.d.ts` 有、登记没有 —— 升级加了字段就会红，这正是要的那声警报；
  *   ② 登记 `derived`，代码里却是字面量（或压根没人赋值）—— 就是 executionMode 那条；
  *   ③ 登记有、`.d.ts` 已无 —— 陈旧登记，上游删了字段而我们还在对着空气裁决；
- *   ④ 相关或全量检查时 `debt` 过期。
+ *   ④ `debt` 的到期日非法。
  * 外加两条同族的：`constant` 的值和代码对不上、`unused`/`upstream-default` 其实被赋值了。
- * 返回 `{ errors, warnings, dueSoon, stats }`：warnings = 常年在册的「待裁」debt；dueSoon = 14 天内到期或过期但此次无关的 debt
+ * 返回 `{ errors, warnings, dueSoon, stats }`：warnings = 常年在册的「待裁」debt；dueSoon = 14 天内到期或已过期的 debt
  * （只警告、不判红，到期判定只认 scripts/lib/datedDebts.mjs 的 assessDebt 一处）。
  */
-export function evaluateSurface({ registry, declared, assignments, today, debtContext, fileExists = () => true, readFile = () => null }) {
+export function evaluateSurface({ registry, declared, assignments, today, fileExists = () => true, readFile = () => null }) {
   const errors = []
   const warnings = []
   const dueSoon = []
@@ -237,7 +237,7 @@ export function evaluateSurface({ registry, declared, assignments, today, debtCo
           const sites = anchoredType ? assignments.get(fieldKey(framework.id, type.name, name)) ?? [] : null
           if (sites) errors.push(...checkAgainstCode({ label, verdict, sites }))
           if (verdict.verdict === 'debt') {
-            const due = assessDebt(surfaceDebt(framework, type, name), today, debtContext)
+            const due = assessDebt(debtOf.surface(framework, type, name), today)
             if (due.error) errors.push(due.error)
             if (due.warning) dueSoon.push(due.warning)
             if (due.state === 'ok') {

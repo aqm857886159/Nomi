@@ -3,7 +3,7 @@
 //
 // 守的不变量：**登记框架公开的每一个字段，我们都对它下过一条裁决。**
 // 五种裁决，没有第六种：derived（派生点 file:line）/ constant（值 + 领域约束理由）/
-// unused（为什么不用）/ upstream-default（默认值是什么）/ debt（带 owner 与到期日，黄；过期按作用域判）。
+// unused（为什么不用）/ upstream-default（默认值是什么）/ debt（带 owner 与到期日，临期和过期均警告）。
 //
 // 起因是一条真 bug：`electron/agentLane/laneTools.mts:175` 给**所有** lane 工具硬写
 // `executionMode: 'sequential'`，而 pi 的 `AgentHarnessTool.executionMode` 逐工具可选
@@ -26,11 +26,11 @@ import { fileURLToPath } from 'node:url'
 import { evaluateSurface, validateSurfaceRegistry } from './framework-surface-lib.mjs'
 import { declaredFields, listSourceFiles, scanAssignments } from './framework-surface-extract.mjs'
 import { deadScopes, formatDeadScopes } from './framework-registry-scopes.mjs'
-import { datedDebtContext, FRAMEWORK_REGISTRY_FILE, todayUtc } from './lib/datedDebts.mjs'
+import { FRAMEWORK_REGISTRY_FILE, todayUtc } from './lib/datedDebts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REGISTRY_FILE = path.join(repoRoot, FRAMEWORK_REGISTRY_FILE)
-// 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可回放某一天）。
+// 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可固定某一天）。
 const today = todayUtc()
 
 const registry = JSON.parse(fs.readFileSync(REGISTRY_FILE, 'utf8'))
@@ -93,7 +93,7 @@ if (process.argv.includes('--seed')) {
 }
 
 const { errors, warnings, dueSoon, stats } = evaluateSurface({
-  registry, declared, assignments, today, debtContext: datedDebtContext(repoRoot),
+  registry, declared, assignments, today,
   fileExists: (relative) => fs.existsSync(path.join(repoRoot, relative)),
   readFile: (relative) => {
     const absolute = path.join(repoRoot, relative)

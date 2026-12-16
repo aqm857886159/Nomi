@@ -753,16 +753,19 @@ test('合并前扫描列「14 天内到期的欠账」：读本检出的登记�
   process.env.DATED_DEBT_TODAY = '2026-12-12'
   const registry = path.join(repo.root, 'docs/engineering/framework-boundaries.json')
   fs.mkdirSync(path.dirname(registry), { recursive: true })
-  fs.writeFileSync(registry, JSON.stringify({ referenceConformanceDebt: [{ id: 'xyflow-react', doc: 'docs/research/x.md', due: soon, why: 'x' }] }))
+  fs.writeFileSync(registry, JSON.stringify({ referenceConformanceDebt: [{ id: 'xyflow-react', doc: 'docs/research/x.md', plan: 'docs/plan/owner.md', due: soon, why: 'x' }, { id: 'later', doc: 'docs/y.md', due: '2026-12-30', why: 'y' }] }))
   const warned = runPreflight(repo, { body: FULL_CARD })
   assert.equal(warned.code, 0, warned.out)
   assert.match(warned.out, /^⚠️ \[14 天内到期\] 1 笔/m)
-  assert.match(warned.out, new RegExp(`3 天后（${soon}）到期 · 参考实现对照 xyflow-react · 过期红在 check:framework-boundary`))
+  assert.match(warned.out, new RegExp(`参考实现对照 xyflow-react：3 天后（${soon}）到期 · owner docs/plan/owner.md`))
   assert.match(warned.out, /^结论：✅/m)
   process.env.DATED_DEBT_TODAY = '2026-12-16'
   const expired = runPreflight(repo, { body: FULL_CARD })
   assert.equal(expired.code, 0, expired.out)
-  assert.match(expired.out, /已于 2026-12-15 到期.*xyflow-react.*check:framework-boundary/)
+  const [, header, first, second] = expired.out.split('\n')
+  assert.match(header, /^⚠️ \[已过期\] 1 笔/)
+  assert.match(first, /xyflow-react：已于 2026-12-15 到期.*owner docs\/plan\/owner.md/)
+  assert.match(second, /^⚠️ \[14 天内到期\] 1 笔/)
   assert.match(expired.out, /^结论：✅/m)
 })
 

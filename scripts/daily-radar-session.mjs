@@ -222,6 +222,19 @@ export async function communityQrLinesOrWhy(nowMs) {
   }
 }
 
+/** 欠账跟着本检出走。和群码一样每次开场现读，损坏、缺本或日期非法都要明说。 */
+export async function expiredDebtLinesOrWhy(root, now) {
+  try {
+    const { loadDatedDebts, todayUtc, upcomingDatedDebts } = await import('./lib/datedDebts.mjs')
+    const debts = loadDatedDebts(root, { required: true })
+    return upcomingDatedDebts(debts, todayUtc(process.env, now))
+      .filter((debt) => debt.state === 'expired')
+      .map((debt) => `⚠️ ${debt.warning}`)
+  } catch (error) {
+    return ['今天没查成：' + safeReason(error) + '。请核对框架、基线和概念登记。']
+  }
+}
+
 /**
  * 纯逻辑（可测）：返回 { text, state }。run(root, radar) 注入；各雷达**并行**。
  * state = 机器级的当天标记 + 摘要：今天已成功的直接给缓存摘要（带跑的时间），失败的重跑。
@@ -235,7 +248,7 @@ export async function runDailyRadar({ root, now = new Date(), run = defaultRun, 
     return { radar, result: await run(root, radar), at: localTime(now) }
   }))
 
-  const lines = []
+  const lines = (await expiredDebtLinesOrWhy(root, now)).map((line) => `【已过期欠账】${line}`)
   for (const { radar, cached, result, at } of outcomes) {
     if (cached) {
       lines.push(`【${radar.label}】今天 ${cached.at} 已在本机跑过（别的会话先开了；摘要如下，新增数以当时为准；要重跑：pnpm run ${radar.script}）：`)
