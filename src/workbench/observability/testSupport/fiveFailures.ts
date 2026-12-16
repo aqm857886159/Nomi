@@ -5,8 +5,8 @@
 import { illegalHeaderRequestError } from '../../../../electron/jsonUtils'
 import { encodeStructuredErrorMessage, encodeVendorErrorMessage } from '../../../../electron/shared/vendorFailure'
 
-export const FIVE_FAILURE_KINDS = ['guard', 'rejected', 'ratelimit', 'unknown-result', 'insufficient-balance'] as const
-export type FiveFailureKind = typeof FIVE_FAILURE_KINDS[number]
+export const FIVE_FAILURE_CASES = ['guard', 'rejected', 'ratelimit', 'unknown-result', 'insufficient-balance'] as const
+export type FiveFailureCase = typeof FIVE_FAILURE_CASES[number]
 
 const SUBMIT_URL = 'https://api.apimart.ai/v1/videos/generations'
 export const METASO_400 = 'Idempotency-Key 不能超过 128 个字符 (2013)'
@@ -26,7 +26,7 @@ export function rejected400Raw(upstreamMsg = METASO_400): string {
   return ipcWrapped(encodeStructuredErrorMessage(structured, `Provider request failed (HTTP 400) at apimart POST ${SUBMIT_URL}: ${upstreamMsg}`))
 }
 
-export async function fiveFailureRaws(): Promise<Record<FiveFailureKind, string>> {
+export async function fiveFailureRaws(): Promise<Record<FiveFailureCase, string>> {
   return {
     guard: await guardFailureRaw(),
     rejected: rejected400Raw(),
@@ -40,7 +40,7 @@ export async function fiveFailureRaws(): Promise<Record<FiveFailureKind, string>
  * 付费重跑入口（主或次里含 retry；结果不明不在里面）的期望——照今天的判法逐种写死，改前改后同一份。
  * 余额不足今天在里面：动作表给它「去模型接入」为主、「重试」为次（对照表 §四写的 false 与代码不符，以代码为准）。
  */
-export const PAID_RERUN_EXPECTED: Readonly<Record<FiveFailureKind, boolean>> = {
+export const PAID_RERUN_EXPECTED: Readonly<Record<FiveFailureCase, boolean>> = {
   guard: true,
   rejected: true,
   ratelimit: true,

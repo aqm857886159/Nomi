@@ -10,33 +10,33 @@ import { buildTaskCenterView } from '../taskCenter/taskCenterEntries'
 import { StoryboardFailureActions } from '../creation/storyboard/shotRow/StoryboardFrameActions'
 import type { GenerationQueueBatch, GenerationQueueEntry } from '../generationCanvas/runner/generationQueueStore'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import { FIVE_FAILURE_KINDS, PAID_RERUN_EXPECTED, fiveFailureRaws, type FiveFailureKind } from './testSupport/fiveFailures'
+import { FIVE_FAILURE_CASES, PAID_RERUN_EXPECTED, fiveFailureRaws, type FiveFailureCase } from './testSupport/fiveFailures'
 
 vi.mock('../generationCanvas/runner/generationRunController', () => ({ confirmAndRunNode: vi.fn(async () => undefined) }))
 
-let raws: Record<FiveFailureKind, string>
+let raws: Record<FiveFailureCase, string>
 beforeAll(async () => { raws = await fiveFailureRaws() })
 
-const expectedRerunKinds = FIVE_FAILURE_KINDS.filter((kind) => PAID_RERUN_EXPECTED[kind])
+const expectedRerunKinds = FIVE_FAILURE_CASES.filter((kind) => PAID_RERUN_EXPECTED[kind])
 
 const batches: Record<string, GenerationQueueBatch> = {
   b1: { id: 'b1', projectId: 'project-test', createdAt: 0, total: 5, cancelRequested: false, paused: false, consecutiveFailures: 0 },
 }
-const failedNode = (kind: FiveFailureKind, patch: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode =>
+const failedNode = (kind: FiveFailureCase, patch: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode =>
   ({ id: kind, kind: 'image', title: kind, status: 'error', error: raws[kind], position: { x: 0, y: 0 }, ...patch }) as GenerationCanvasNode
 
 describe('任务中心：行动作（retry_generation 只给能付费重跑的那几行）', () => {
   it('队列里的失败行', () => {
-    const entries = FIVE_FAILURE_KINDS.map((kind, index) => ({
+    const entries = FIVE_FAILURE_CASES.map((kind, index) => ({
       id: `b1:${kind}`, batchId: 'b1', waveIndex: 0, state: 'error', enqueuedAt: 1000 + index, nodeId: kind, error: raws[kind],
     }) as GenerationQueueEntry)
-    const view = buildTaskCenterView({ entries, batches, nodes: FIVE_FAILURE_KINDS.map((kind) => failedNode(kind)), fallbackTitle: 'Shot', now: 9000 })
+    const view = buildTaskCenterView({ entries, batches, nodes: FIVE_FAILURE_CASES.map((kind) => failedNode(kind)), fallbackTitle: 'Shot', now: 9000 })
     const byNode = Object.fromEntries(view.rows.map((row) => [row.kind === 'generation' ? row.nodeId : row.id, row.action?.kind ?? null]))
-    expect(byNode).toEqual(Object.fromEntries(FIVE_FAILURE_KINDS.map((kind) => [kind, PAID_RERUN_EXPECTED[kind] ? 'retry_generation' : null])))
+    expect(byNode).toEqual(Object.fromEntries(FIVE_FAILURE_CASES.map((kind) => [kind, PAID_RERUN_EXPECTED[kind] ? 'retry_generation' : null])))
   })
 
   it('磁盘上的运行记录（重开项目后）', () => {
-    const nodes = FIVE_FAILURE_KINDS.map((kind, index) => failedNode(kind, {
+    const nodes = FIVE_FAILURE_CASES.map((kind, index) => failedNode(kind, {
       runs: [{ id: `run-${kind}`, status: 'error', error: raws[kind], startedAt: 1000 + index, completedAt: 2000 + index }],
     } as Partial<GenerationCanvasNode>))
     const view = buildTaskCenterView({ entries: [], batches: {}, nodes, fallbackTitle: 'Shot', now: 9000 })
@@ -62,7 +62,7 @@ describe('分镜镜头行 / 参考卡（同一个 StoryboardFailureActions）：
     vi.unstubAllGlobals()
   })
 
-  for (const kind of FIVE_FAILURE_KINDS) {
+  for (const kind of FIVE_FAILURE_CASES) {
     it(kind, async () => {
       const onRetry = vi.fn()
       await act(async () => root.render(<StoryboardFailureActions message={raws[kind]} node={failedNode(kind)} onRetry={onRetry} />))

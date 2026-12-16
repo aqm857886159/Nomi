@@ -9,6 +9,7 @@ import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
 import { requestTaskCenterOpen } from '../../taskCenter/taskCenterOverlayStore'
 import {
   isDomainWireCode,
+  isGenerationIdentity,
   projectDomainProblem,
   type GenerationErrorAction,
   type NomiProblemIdentity,
@@ -402,7 +403,7 @@ function projectFailureView(
   }
   const report = describeSurfaceFailure(input.raw, input.transient)
   const problem = input.identity ?? report.identity
-  const table = problem.code.startsWith('generation.')
+  const table = isGenerationIdentity(problem)
     ? pickFailureButtons(
         { primary: report.primary, secondary: report.secondary },
         (action) => AGENT_TABLE_ACTION[action] !== undefined && (action !== 'retry' || options.hasOnAction),

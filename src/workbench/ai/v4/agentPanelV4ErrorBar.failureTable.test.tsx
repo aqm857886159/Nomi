@@ -8,10 +8,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n from '../../../i18n'
 import { LANE_ERROR_CODES, projectDomainProblem } from '../../../../electron/shared/observability/errorTaxonomy'
 import { generationFailureActions } from '../../observability/generationFailureActions'
-import { FIVE_FAILURE_KINDS, fiveFailureRaws, type FiveFailureKind } from '../../observability/testSupport/fiveFailures'
+import { FIVE_FAILURE_CASES, fiveFailureRaws, type FiveFailureCase } from '../../observability/testSupport/fiveFailures'
 import { V4ErrorBar, V4ToolFailureRow } from './AgentPanelV4Receipt'
 
-let raws: Record<FiveFailureKind, string>
+let raws: Record<FiveFailureCase, string>
 beforeAll(async () => { raws = await fiveFailureRaws() })
 
 /** pi 那边模型请求抛出来的英文原文（没编码，分类器判不出是什么）。 */
@@ -92,14 +92,14 @@ describe.each(['zh-CN', 'en'] as const)('Agent 错误条 · 守卫拦下（%s）
 
 describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡同一份主次', () => {
   /** Agent 条接得上的动作（换个模型 / 重试 / 去模型接入）照节点卡同一份主次；重试当主钮时仍读「重来」（今天的 onAction 文字）。 */
-  const expected: Record<Exclude<FiveFailureKind, 'guard'>, () => string[]> = {
+  const expected: Record<Exclude<FiveFailureCase, 'guard'>, () => string[]> = {
     rejected: () => [label.switchModel(), label.retryAnyway()],
     ratelimit: () => [label.agentRetry(), label.switchModel()],
     'insufficient-balance': () => [label.modelAccess(), label.retryAnyway()],
     // 结果不明（nomi.submission-unknown）不是生成类身份：维持今天的「重来」，不加次动作
     'unknown-result': () => [label.agentRetry()],
   }
-  for (const kind of FIVE_FAILURE_KINDS.filter((candidate) => candidate !== 'guard') as Exclude<FiveFailureKind, 'guard'>[]) {
+  for (const kind of FIVE_FAILURE_CASES.filter((candidate) => candidate !== 'guard') as Exclude<FiveFailureCase, 'guard'>[]) {
     it(kind, async () => {
       const onAction = vi.fn()
       const { names } = await renderBar({ reason: raws[kind], raw: raws[kind], onAction })

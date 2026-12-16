@@ -13,11 +13,11 @@ import { confirmAndRunNode } from '../generationCanvas/runner/generationRunContr
 import { buildTaskCenterView } from './taskCenterEntries'
 import { TaskCenterPanel } from './TaskCenterPanel'
 import { openNodeModelPickerWhenReady } from '../observability/failureActionPorts'
-import { FIVE_FAILURE_KINDS, fiveFailureRaws, type FiveFailureKind } from '../observability/testSupport/fiveFailures'
+import { FIVE_FAILURE_CASES, fiveFailureRaws, type FiveFailureCase } from '../observability/testSupport/fiveFailures'
 
 vi.mock('../generationCanvas/runner/generationRunController', () => ({ confirmAndRunNode: vi.fn(async () => undefined) }))
 
-let raws: Record<FiveFailureKind, string>
+let raws: Record<FiveFailureCase, string>
 beforeAll(async () => { raws = await fiveFailureRaws() })
 
 const tx = (key: string) => String(i18n.t(key))
@@ -59,7 +59,7 @@ afterEach(async () => {
 })
 
 /** 一镜按 `kind` 失败、落在队列里（「刚跑完」那一行）。 */
-async function mountFailedRow(kind: FiveFailureKind) {
+async function mountFailedRow(kind: FiveFailureCase) {
   const now = Date.now()
   const node = { ...createGenerationNode({ id: `shot-${kind}`, kind: 'image', title: `Shot ${kind}` }), status: 'error' as const, error: raws[kind] }
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
@@ -165,7 +165,7 @@ describe('任务中心失败行 × 动作表（#15–#20）', () => {
 
 describe('行投影：领头只长在 retry_generation 上（row.action.kind 集合不变）', () => {
   it('五种失败的 action.kind 与 lead', () => {
-    const nodes = FIVE_FAILURE_KINDS.map((kind, index) => ({
+    const nodes = FIVE_FAILURE_CASES.map((kind, index) => ({
       ...createGenerationNode({ id: kind, kind: 'image', title: kind }), status: 'error' as const, error: raws[kind],
       runs: [{ id: `run-${kind}`, status: 'error', error: raws[kind], startedAt: 1000 + index, completedAt: 2000 + index }],
     }))

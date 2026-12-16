@@ -16,7 +16,7 @@ import StoryboardAnchorRow from './anchorZone/StoryboardAnchorRow'
 import { StoryboardRowDensityContext } from './shotRow/storyboardRowDensity'
 import type { StoryboardRowDensity } from './shotRow/shotFrameGeometry'
 import { NodeErrorReport } from '../../generationCanvas/nodes/NodeErrorReport'
-import { FIVE_FAILURE_KINDS, METASO_400, fiveFailureRaws, type FiveFailureKind } from '../../observability/testSupport/fiveFailures'
+import { FIVE_FAILURE_CASES, METASO_400, fiveFailureRaws, type FiveFailureCase } from '../../observability/testSupport/fiveFailures'
 
 vi.mock('../../generationCanvas/runner/generationRunController', () => ({ confirmAndRunNode: vi.fn(async () => undefined) }))
 
@@ -26,7 +26,7 @@ const SHOT: PlanShot = { index: 1, shotId: 'shot-1', shotKind: 'image', duration
 const ANCHOR = { id: 'anchor-1', name: '阿九', kind: 'character' as const, carrier: 'visual' as const, prompt: '短发', description: '短发', modelKey: 'gpt-image-1', modelVendor: 'apimart' }
 const PLAN: StoryboardPlan = { title: 'fixture', anchors: [ANCHOR], shots: [SHOT] } as StoryboardPlan
 
-let raws: Record<FiveFailureKind, string>
+let raws: Record<FiveFailureCase, string>
 beforeAll(async () => { raws = await fiveFailureRaws() })
 
 const owner = <V,>(value: V): NomiEditorOwner<V> => ({ subscribe: () => () => undefined, getSnapshot: () => value, write: () => undefined })
@@ -67,7 +67,7 @@ async function mount(element: React.ReactElement, density: StoryboardRowDensity 
   await act(async () => root.render(<MantineProvider env="test"><StoryboardRowDensityContext.Provider value={density}>{element}</StoryboardRowDensityContext.Provider></MantineProvider>))
 }
 
-async function shotRow(kind: FiveFailureKind, density: StoryboardRowDensity = 'wide') {
+async function shotRow(kind: FiveFailureCase, density: StoryboardRowDensity = 'wide') {
   const onGenerate = vi.fn()
   const exec = deriveShotRowExec({ plan: PLAN, shot: SHOT, designId: DESIGN, nodes: [failedNode(raws[kind], { shotId: SHOT.shotId })], mode: null })
   await mount(<StoryboardShotRow shot={SHOT} promptSource={owner(SHOT.prompt)} anchors={[]} modelOptions={OPTIONS} exec={exec}
@@ -75,7 +75,7 @@ async function shotRow(kind: FiveFailureKind, density: StoryboardRowDensity = 'w
   return { scope: host.querySelector<HTMLElement>('[data-storyboard-row]')!, onGenerate, reason: () => host.querySelector<HTMLElement>('[data-storyboard-failure-reason]') }
 }
 
-async function anchorRow(kind: FiveFailureKind) {
+async function anchorRow(kind: FiveFailureCase) {
   const onGenerate = vi.fn()
   const runtime = deriveAnchorCardRuntimes({ plan: PLAN, designId: DESIGN, nodes: [failedNode(raws[kind], { anchorId: ANCHOR.id })] })[0]
   await mount(<StoryboardAnchorRow runtime={runtime} aspect="16:9" modelOptions={OPTIONS} onUpdate={() => {}} onChangeKind={() => {}} onRemove={() => {}}
@@ -96,7 +96,7 @@ function countModelPickerClicks(scope: HTMLElement) {
 }
 
 /** 主次期望（表 §二）：守卫与 400 同主次；429 主重试；余额不足与节点卡同主（检查模型）；结果不明走「再发一次 / 查看任务」。 */
-const EXPECTED: Record<FiveFailureKind, () => string[]> = {
+const EXPECTED: Record<FiveFailureCase, () => string[]> = {
   guard: () => [label.switchModel(), label.retryAnyway()],
   rejected: () => [label.switchModel(), label.retryAnyway()],
   ratelimit: () => [label.retry(), label.switchModel()],
@@ -106,7 +106,7 @@ const EXPECTED: Record<FiveFailureKind, () => string[]> = {
 
 describe.each([['镜头行', shotRow], ['参考卡', anchorRow]] as const)('%s × 五种失败（表 #1/#5/#6/#9–#14）', (_surface, render) => {
   for (const lang of ['zh-CN', 'en'] as const) {
-    for (const kind of FIVE_FAILURE_KINDS) {
+    for (const kind of FIVE_FAILURE_CASES) {
       it(`${lang} · ${kind}：按钮读回的主次、点了去哪`, async () => {
         await i18n.changeLanguage(lang)
         const { scope, onGenerate } = await render(kind)
