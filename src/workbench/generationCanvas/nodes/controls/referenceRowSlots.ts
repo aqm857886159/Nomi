@@ -1,5 +1,5 @@
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
-import { buildImageUrlSlots, type ImageUrlSlot } from '../../model/parameterReferenceSlots'
+import { buildImageUrlSlots, readParameterReferenceSlots, type ImageUrlSlot } from '../../model/parameterReferenceSlots'
 import { genericReferenceLayout, nodeReferenceArm, type NodeReferenceArm } from '../../runner/nodeReferenceLayout'
 import {
   archetypeModeArraySlots,
@@ -31,7 +31,7 @@ export type ReferenceRowSlots = {
  * 底栏的方式格、参数、渠道收窄仍按目录项；两边认同一个档案时是同一个方式。
  *  · 档案臂：槽位严格由当前方式声明（首帧 / 首尾帧…，切方式即换整组）；
  *  · 通用臂（没选模型 / 中转）：模型声明的启发式槽 + 视频首尾帧兜底，外加每种素材一个不设上限的列表格；
- *  · 只认声明槽（ComfyUI）：只有工作流声明的单槽（导入时每个媒体输入都写成 image-url 参数，声明几个长几个），没有列表格。
+ *  · 只认声明槽：无能力合同的 ComfyUI 工作流沿用节点上与连线、发送相同的参数声明。
  */
 export function resolveReferenceRowSlots(args: {
   node: Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>
@@ -43,6 +43,12 @@ export function resolveReferenceRowSlots(args: {
 }): ReferenceRowSlots {
   const { node, graph, model } = args
   const arm = nodeReferenceArm(node.meta || {})
+  if (arm.kind === 'declared-only') {
+    return {
+      arm, mode: null, frameFallback: false, imageUrlSlots: readParameterReferenceSlots(node.meta),
+      arraySlots: [], sourceVideoSlot: null,
+    }
+  }
   const mode = arm.kind === 'archetype' ? effectiveArchetypeMode(arm.archetype, node, graph).mode : null
   const modelImageUrlSlots = [
     ...buildImageUrlSlots(model?.meta, model?.vendor),
@@ -57,8 +63,6 @@ export function resolveReferenceRowSlots(args: {
           { key: 'lastFrameUrl', label: args.frameLabels.last, group: 'last_frame' },
         ]
       : modelImageUrlSlots
-  const arraySlots = mode
-    ? archetypeModeArraySlots(mode)
-    : arm.kind === 'generic' ? archetypeModeArraySlots(genericReferenceLayout(node.kind)) : []
+  const arraySlots = archetypeModeArraySlots(mode ?? genericReferenceLayout(node.kind))
   return { arm, mode, frameFallback, imageUrlSlots, arraySlots, sourceVideoSlot: mode ? archetypeModeSourceVideoSlot(mode) : null }
 }

@@ -7,6 +7,7 @@ import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots
 import { buildCatalogTaskRequest } from './catalogTaskActions'
 import { resolveExecutableNodeFromCatalog, resolveTaskKind } from './catalogTaskResolve'
 import { resolveGenerationReferences } from './generationReferenceResolver'
+import { resolveReferencePlacement } from './referenceSlots'
 import { promptRequiredForNode } from './promptRequirement'
 
 const vendor: ModelCatalogVendorDto = {
@@ -74,7 +75,8 @@ it('routes connected and picked array references without a prompt on a promoted 
   const projected = projectParameterReferenceSlots({
     modelKey: 'multiref', modelVendor: vendor.key,
     customCapabilityContract: promotedContract,
-    referenceImages: ['https://picked.test/green.png', 'https://picked.test/blue.png'],
+    // The picker stores uploads in the ordered list. referenceImages is the outbound key.
+    referenceImageUrls: ['https://picked.test/green.png', 'https://picked.test/blue.png'],
     referenceVideoUrls: ['https://picked.test/source.mp4'],
     comfy_n4_fps: 24,
   }, catalogMeta)
@@ -94,7 +96,8 @@ it('routes connected and picked array references without a prompt on a promoted 
 
   const edges = [{ id: 'e-red', source: source.id, target: node.id, mode: 'reference' as const }]
   const references = resolveGenerationReferences(node, { nodes: [node, source], edges })
-  expect(references.referenceImages).toEqual([
+  expect(references.referenceImages).toEqual([source.result.url])
+  expect(resolveReferencePlacement(node, [node, source], edges).slots[0].fills.map(fill => fill.url)).toEqual([
     'https://canvas.test/red.png',
     'https://picked.test/green.png',
     'https://picked.test/blue.png',
@@ -109,6 +112,10 @@ it('routes connected and picked array references without a prompt on a promoted 
     'https://picked.test/blue.png',
   ])
   expect(request.extras?.referenceVideoUrls).toEqual(['https://picked.test/source.mp4'])
+  expect(request.extras?.archetypeInput).toMatchObject({
+    referenceImages: request.extras?.referenceImages,
+    referenceVideoUrls: request.extras?.referenceVideoUrls,
+  })
   expect(request.extras?.comfy_n4_fps).toBe(24)
   expect(hasImageEditReferences(request)).toBe(true)
 

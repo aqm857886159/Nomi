@@ -80,7 +80,7 @@ export type NodeReferenceAddPlan = { slot: ArchetypeArraySlot | null; fits: bool
  * 收不收拖放、@ 都问它。哪一臂问 nodeReferenceArm（唯一主人）：
  * - 认得档案：方式按「放进去之后的输入」现算（effectiveArchetypeModeWithUpload → modeForInputs），不读存着的方式；
  * - 没档案（没选模型 / 自定义中转）：通用列表格，不设上限，总放得下；
- * - ComfyUI：只认工作流声明的参数槽 → null（列表格不收）。
+ * - 只有参数声明的 ComfyUI：只认工作流声明的参数槽 → null（列表格不收）。
  */
 export function planNodeReferenceAdd(node: NodeLike, graph: ModeGraph, kind: AssetDropKind): NodeReferenceAddPlan | null {
   const arm = nodeReferenceArm(node.meta)
@@ -92,7 +92,8 @@ export function planNodeReferenceAdd(node: NodeLike, graph: ModeGraph, kind: Ass
   }
   const after = effectiveArchetypeModeWithUpload(arm.archetype, node, graph, kind)
   const slot = kind === 'image' ? imageListSlot(after.mode) : archetypeModeArraySlots(after.mode).find((candidate) => candidate.accept === kind) ?? null
-  const fits = after.status === 'ok' && after.taken === collectModeInputs(node, graph).inputs.length + 1
+  const fits = (after.status === 'ok' || after.status === 'needsInput')
+    && after.taken === collectModeInputs(node, graph).inputs.length + 1
   return { slot, fits }
 }
 
@@ -105,7 +106,7 @@ export function addableReferenceKinds(node: NodeLike, graph: ModeGraph): AssetDr
 }
 
 /**
- * 把一件 kind 放进这个节点之后，它落哪一格（ComfyUI / 那个摆法没有对口的格 → []）。不给 kind 就合并三种的格
+ * 把一件 kind 放进这个节点之后，它落哪一格（没有对口的格 → []）。不给 kind 就合并三种的格
  * （「这个节点收不收拖放」用）。判据同 planNodeReferenceAdd。
  */
 export function resolveNodeArraySlots(

@@ -149,6 +149,9 @@ it('keeps flat upload references for a legacy ComfyUI vendor despite a stored ar
   const node = video({ videoModelVendor: 'comfyui-local-studio', videoModel: 'workflow' })
   const input = 'https://assets.example/frame.png'
   node.meta = { ...node.meta, archetype: { id: archetypeId }, referenceImages: [input] }
-  expect(archetypeForNode(node)?.id).toBe(archetypeId)
-  expect(resolveGenerationReferences(node).referenceImages).toEqual([input])
+  // ComfyUI is declared-only, so without a customCapabilityContract, stale meta.archetype is ignored.
+  expect(archetypeForNode(node)).toBeNull()
+  const resolved = resolveGenerationReferences(node)
+  expect(resolved.archetypeMode).toBeUndefined()
+  expect(resolved.referenceImages).toEqual([input])
 })

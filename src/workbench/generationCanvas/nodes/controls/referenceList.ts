@@ -114,7 +114,7 @@ type ModeSlots = Pick<ArchetypeMode, 'slots'>
 
 /**
  * 旧节点「当时那个方式」：节点记着的档案 + modeId（按记着的档案 id 走入口；记着的方式认不出就落档案默认方式）。
- * 档案也认不出（旧档案 id、还没初始化过 archetype 的节点）→ 用调用方给的方式；都没有 → null（不判先放一边）。
+ * 档案也认不出（旧档案 id、还没初始化过 archetype 的节点）→ 用调用方给的方式；都没有 → null（只排除从不显示的别名）。
  */
 function legacySeenMode(meta: Record<string, unknown>, fallback?: ModeSlots | null): ModeSlots | null {
   const stored = meta.archetype && typeof meta.archetype === 'object' ? meta.archetype as { id?: unknown; modeId?: unknown } : null
@@ -125,8 +125,9 @@ function legacySeenMode(meta: Record<string, unknown>, fallback?: ModeSlots | nu
 }
 
 /** 旧界面在这个方式下看得见的那几张：有首帧槽才显示 firstFrameUrl、有尾帧槽才显示 lastFrameUrl、有参考数组槽才显示 referenceImageUrls。 */
-function legacyVisibleUrls(meta: Record<string, unknown>, mode: ModeSlots): Set<string> {
-  const has = (kind: ArchetypeReferenceSlotKind) => mode.slots.some((slot) => slot.kind === kind)
+function legacyVisibleUrls(meta: Record<string, unknown>, mode: ModeSlots | null): Set<string> {
+  // 现算方式前也要能区分旧快照与在用素材。方式未知时保留所有可能显示过的直接键。
+  const has = (kind: ArchetypeReferenceSlotKind) => !mode || mode.slots.some((slot) => slot.kind === kind)
   return new Set([
     ...(has('first_frame') && text(meta.firstFrameUrl) ? [text(meta.firstFrameUrl)] : []),
     ...(has('last_frame') && text(meta.lastFrameUrl) ? [text(meta.lastFrameUrl)] : []),
@@ -136,7 +137,7 @@ function legacyVisibleUrls(meta: Record<string, unknown>, mode: ModeSlots): Set<
 
 /**
  * 列表里「先放一边」的图（∩ 列表）。规范形节点：读落盘的那一份；旧节点：另加旧界面在当时那个方式下看不见的全部旧图
- * （方式认不出就只认落盘的，不猜）。mode：调用方当前的方式，只在节点没记方式时兜底。
+ * （方式未知时只收起从不显示的别名）。mode：调用方当前的方式，只在节点没记方式时兜底。
  */
 export function readParkedReferences(meta: Record<string, unknown> | undefined, mode?: ModeSlots | null): string[] {
   if (!meta) return []
@@ -146,11 +147,8 @@ export function readParkedReferences(meta: Record<string, unknown> | undefined, 
   const list = new Set(readReferenceList(meta, mode))
   const parked = new Set(strings(meta[PARKED_KEY]))
   if (hasLegacyReferenceKeys(meta)) {
-    const seen = legacySeenMode(meta, mode)
-    if (seen) {
-      const visible = legacyVisibleUrls(meta, seen)
-      for (const url of list) if (!visible.has(url)) parked.add(url)
-    }
+    const visible = legacyVisibleUrls(meta, legacySeenMode(meta, mode))
+    for (const url of list) if (!visible.has(url)) parked.add(url)
   }
   return [...list].filter((url) => parked.has(url))
 }

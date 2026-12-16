@@ -10,6 +10,7 @@ import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './generationRunOutcome'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { readCanvasScopeStamp } from '../store/canvasGuards'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import { isNodeGenerationOwnedByProduction } from '../../production/productionShotOwnership'
@@ -206,6 +207,7 @@ export async function runGenerationNode(
       ? sampleFinalExecutionNode(node, sample, options.sampleFinal)
       : node.kind === 'text' ? { ...node, contentJson: initialNode.contentJson } : node
     const scopeSnapshot = semanticCanvasNodeSnapshotFromGraph(state, id) ?? undefined
+    const scopeStamp = readCanvasScopeStamp()
     const results = await executor(executionNode, {
       nodes: sample ? [executionNode] : state.nodes,
       edges: sample ? [] : state.edges,
@@ -214,7 +216,7 @@ export async function runGenerationNode(
         canvasRun: {
           runRecordId: run.id,
           ...(options.initiator === 'user' && options.resendDecisionId ? { resendDecisionId: options.resendDecisionId } : {}),
-          ...(scopeSnapshot ? { scopeSnapshot } : {}),
+          ...(scopeSnapshot ? { scopeSnapshot, scopeStamp } : {}),
         },
       } : {}),
       ...(promptSuffix ? { promptSuffix } : {}),
@@ -588,74 +590,23 @@ export function generationNodeInputsReady(
   // 这一镜的 3D-BOX 参考预演还没好（渲染中 / 失败）或已过期（挂上之后又被改过）：花钱就是按错的参考出片。判据只住 directorPreviewState。
   if ('id' in node && node.id && directorPreviewSpendBlock(node.id, context.nodes ?? useGenerationCanvasStore.getState().nodes)) return false
   const executionKind = getGenerationNodeExecutionKind(node.kind)
-  if (executionKind === 'image') {
-    // L3 护栏：档案当前模式是「图生图」(image_edit) 且声明了参考槽、却一张参考都递不进来 → 不可生成
-    // （对齐视频节点既有护栏；composer 给「图生图需要参考图」文案）。此前 image 恒 true，空参考的
-    // 图生图会被静默当纯文生发出去（模板丢空键）——「图生图不按原图」体感来源之一。
-    // 纯文生图模式 / 无档案模型照旧恒可生成（后者由 runtime 的 image_edit 闸兜底诚实拒发）；
-    // 连了线但源未生成不在此禁——composer 的「备齐参考」波次接管。
-    if (!('id' in node) || !node.id) return true
-    const meta = node.meta || {}
-    const imageArchetype = resolveTaskArchetype(meta)
-    if (!imageArchetype) return true
-    // 方式按这次的输入现算：没放图就是文生图（不再有「方式要图却没图」这一说）；放了图才轮到「参考到没到」。
-    const references = resolveGenerationReferences(node, context)
-    const imageMode = sendArchetypeMode(imageArchetype, node, references)
-    if (imageMode.transportTaskKind !== 'image_edit' || (imageMode.slots || []).length === 0) return true
-    return hasAnyArchetypeReference(meta, imageMode, references)
-  }
-  // C5: 文本节点只要选了文本模型就能生成；prompt 缺失由 buildCatalogTaskRequest 兜底报错。
   if (executionKind === 'text') return true
-  // 声音：配音(台词缺失下游兜底，同 text 可生成)；转写需先有音频参考(audio_ref 槽)。
-  if (executionKind === 'audio') {
-    if (!('meta' in node)) return true
-    const meta = node.meta || {}
-    const audioArchetype = resolveTaskArchetype(meta)
-    const audioReferences = 'id' in node && node.id ? resolveGenerationReferences(node, context) : undefined
-    const mode = audioArchetype ? sendArchetypeMode(audioArchetype, node as GenerationCanvasNode, audioReferences) : null
-    const needsAudioRef = (mode?.slots || []).some((slot) => slot.kind === 'audio_ref')
-    if (!needsAudioRef) return true
-    // 连线来源也算（2026-09-11 起「声音」节点/导入的音频素材是一等参考源，SLOT_ACCEPTS.audio_ref=
-    // ['audio']——用户报的根因「声音节点连不上视频节点」修在 anchorPolicy.ts + referenceEdgeCapability.ts）
-    // ——口径与另两支一致，这里当年就已经按「将来会有音频源」写好，不用再改。
-    return Boolean(mode && hasAnyArchetypeReference(meta, mode, audioReferences))
-  }
-  // 视频与 3D **共用**下面这段「档案模式声明」判定（P1 不复制第二份）：3D 档案与视频同构——
-  // text 模式 slots:[]（文生3D，prompt-only）、image 模式带 first_frame 参考槽（图生3D）。
-  // 此前这里只认 video，其余 kind 一律 false → model3d 节点生成钮恒灰、runner 抛「暂不支持」，
-  // 画布 3D 节点永远发不出去（#320 J11 实证；同族第二次发作，第一次=#286 参数底栏）。
-  // 「新 kind 漏分支」整类由 canRunGenerationNode.test.ts 的 registry 穷举矩阵当场报红。
-  if (executionKind !== 'video' && executionKind !== 'model3d') return false
-  if (!('id' in node) || !node.id) return false
+  if (executionKind !== 'image' && executionKind !== 'audio' && executionKind !== 'video' && executionKind !== 'model3d') return false
+  if (!('id' in node) || !node.id) return executionKind === 'image' || executionKind === 'audio'
+
   const meta = node.meta || {}
   const archetype = resolveTaskArchetype(meta)
-  // 无档案模型（ComfyUI 导入图 / 自定义接入）→ 放行。判据必须是**模型自己声明要什么**，不是
-  // 「用户手上现在有没有参考」——后者把因果反过来了。图/音两支早已收口成「无档案 = 放行，由 runtime
-  // 的诚实闸兜底拒发」（见上 image 分支注释），只有 video 这支漏了，于是**图定义的文生视频工作流**
-  // 被锁死：图里没有图输入、UI 也不显示参考框，按钮却非要一张参考才亮 → 用户只能连张图去喂它 →
-  // runtime 又以「没有『图生视频』通道」拒发 → 两头堵死，纯文生视频整类发不出去（2026-08-24 用户反馈：
-  // 「Comfyui 我配置的文生视频工作流，但是提交必须输入图片才能发出」）。
-  // 与 promptRequiredForNode 同一条思路：需不需要某种输入是模型的属性，这一层不猜。
+  // 没有档案时由运行时按实际工作流校验，不能给纯文生工作流猜出一个必填首帧。
   if (!archetype) return true
-  // 当前模式无参考槽 = 纯文生视频（t2v）→ 只要 prompt 即可生成，同 text/image 节点（prompt 缺失下游兜底）。
-  // 不能因「video 一律要首帧」把 t2v 的生成按钮锁死——栽过：RunningHub Seedance 默认 text 模式（slots:[]）
-  // 按钮被置灰、误提示"需要首帧"，用户根本点不了文生视频（2026-06-30 用户反馈）。apimart/kie Seedance 同病，
-  // 只是用户多从图片边起步才没暴露。根因 = 此判定原本不分模式，一律要参考。
-  // 方式按这次的输入现算（没放东西且档案有文字生成 = 文生，偏好里是首尾帧 / 参考也一样）。
   const references = resolveGenerationReferences(node, context)
+  // 同一份现算结果允许继续添加，但必填槽未齐时不能提交（含多图下限和跨媒体必填）。
+  if (references.archetypeMode?.status === 'needsInput') return false
   const mode = sendArchetypeMode(archetype, node, references)
-  if ((mode.slots || []).length === 0) return true
-  // 有参考槽的模式（i2v/首尾帧/全能参考 omni/视频编辑）→ 需至少一个参考。判据统一交给
-  // hasAnyArchetypeReference：它遍历**本模式声明的槽**，每个槽同时看「画布边」和「meta 手动上传」，
-  // 与显示（resolveReferenceSlots）、发送（buildArchetypeInputParams）同一口径。
-  // 此前这里是一串就地展开的 OR，每加一种槽都得记得再补一条 → 漏了连线参考视频、尾帧接力、
-  // 源视频三处，用户明明连了线、缩略图也显示着，↑ 按钮却死着（2026-08-20 用户反馈 + 不变量测试）。
-  if (!hasAnyArchetypeReference(meta, mode, references)) return false
-  // 跨槽依赖（档案 slot.requiresAnyOf）：有参考 ≠ 组合合法。Seedance 2.0 的参考音频必须搭配图或视频
-  // （方舟「不支持"文本+音频"、"纯音频" 输入」/ APIMart "Must be used together with reference images
-  // or reference videos"），只放一段音频此前会被判可生成、发出去才被服务商拒。2.5 已解除，故按档案声明判、
-  // 不写死模型名。置灰文案取同一判定（unmetReferenceDependencyForNode），不让 composer 再猜一遍。
-  return !unmetReferenceDependencyForNode(node, context)
+  if (!mode.slots.length) return true
+  if (executionKind === 'image' && mode.transportTaskKind !== 'image_edit') return true
+  if (executionKind === 'audio' && !mode.slots.some(slot => slot.kind === 'audio_ref')) return true
+  // 连线和上传都算，已占位的待生成边仍需备齐。跨槽依赖与生成按钮的提示共用判据。
+  return hasAnyArchetypeReference(meta, mode, references) && !nodeUnmetReferenceDependency(meta, mode, references)
 }
 
 /**

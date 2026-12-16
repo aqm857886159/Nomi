@@ -202,12 +202,17 @@ async function liveModelEntryIndex(): Promise<ReadonlyMap<string, AgentModelEntr
   return buildModelEntryIndex(await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
 }
 
+function isCanvasNodeActivelyGenerating(node: GenerationCanvasNode): boolean {
+  return node.status === 'queued' || node.status === 'running'
+    || useGenerationQueueStore.getState().entries.some(entry => entry.nodeId === node.id && (entry.state === 'queued' || entry.state === 'running'))
+}
+
 async function syncShotNodeWithRow(ctx: RowActionContext, shot: PlanShot, node: GenerationCanvasNode, part: 'shot' | 'keyframe', mode?: ArchetypeMode | null): Promise<void> {
   const entries = await liveModelEntryIndex()
   if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard update')
   await ctx.assertCurrent?.()
   const current = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === node.id)
-  if (!current) return
+  if (!current || isCanvasNodeActivelyGenerating(current)) return
   const patch = projectShotNode(ctx.plan, shot, current, part, entries, mode)
   const write = () => useGenerationCanvasStore.getState().updateNode(node.id, patch, { origin: 'storyboard-projection' })
   if (ctx.gesture) withCanvasGestureContext(ctx.gesture, write)
@@ -596,11 +601,14 @@ export async function runStoryboardBatch(
   const selectedIds = new Set(confirmed.rows.map(row => stableShotId(row.shot)))
   const currentRows = deriveStoryboardRowRuntimes({ plan: ctx.plan, designId: ctx.designId, nodes: canvasState().nodes, imageModelOptions, videoModelOptions })
     .filter(row => selectedIds.has(stableShotId(row.shot)))
-  const stillOwnedRows = () => currentRows.filter(row =>
-    storyboardBatchShotUnclaimed(ctx, row.shot, confirmedShotRuns.get(stableShotId(row.shot))))
+  const stillOwned = (row: StoryboardRowRuntime) =>
+    storyboardBatchShotUnclaimed(ctx, row.shot, confirmedShotRuns.get(stableShotId(row.shot)))
+  const stillOwnedRows = () => currentRows.filter(stillOwned)
   const runIds: string[] = []
   for (const row of currentRows) {
     if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard batch')
+    // A concurrent row click may now own this shot. Deleted nodes still need rebuilding.
+    if (existingRowBindings(ctx, row.shot).shotNode && !stillOwned(row)) continue
     const { shotNodeId, keyframeNodeId } = await materializeShotRow(ctx, row.shot, row.mode, landing?.placementOnly)
     const { nodes } = canvasState()
     const keyframeNode = keyframeNodeId ? nodes.find((node) => node.id === keyframeNodeId) ?? null : null
