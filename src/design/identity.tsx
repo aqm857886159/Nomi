@@ -1,3 +1,4 @@
+import { NOMI_AGENT_DOT_TONE_CLASS, nomiAgentCountText, nomiAgentPoseDotTone } from './NomiAgentSlot'
 import { shouldReduceMotion } from './motion'
 import React, { type JSX, type CSSProperties, type HTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -131,13 +132,18 @@ export type NomiAgentPose = 'idle' | 'unread' | 'running' | 'needs-confirm' | 'd
 type NomiAgentFaceProps = {
   pose?: NomiAgentPose
   /**
-   * live = 活形象（D7 开合移交舞台：收起时住 ShellAgentHost 右下角胶囊 48px，打开时坐镇 AgentPanelV4Panel 头部 38px）：
+   * live = 活形象（D7 开合移交舞台：收起时住 ShellAgentHost 右下角 36×36 小方里的 28 舞台，打开时坐镇 AgentPanelV4Panel 头部 38px）：
    *   28 个形象单位的方舞台，状态之间连续形变、眨眼、在跑转弧；
    * mark = 静态脸：填满 size×size 的方框，空闲那一副长相，没有任何动效、没有状态。
    */
   variant?: 'live' | 'mark'
-  /** live：舞台边长（默认 38 = 面板头部；收起胶囊传 48）；mark：方框边长（默认 16）。 */
+  /** live：舞台边长（默认 38 = 面板头部；收起入口传 28）；mark：方框边长（默认 16）。 */
   size?: number
+  /**
+   * 槽位里的数字（待确认条数，>0 才画；封顶 NOMI_ENTRY_BADGE_MAX → 「9+」）。槽位只有一个：画数字时不画姿态的点，
+   * 没有数字时按姿态画点——同一个槽要么点要么数字，同时出现不了（NomiCornerEntry 板）。
+   */
+  count?: number
   /** 在跑那段弧上的额外属性（宿主的走查探针，如 data-nomi-entry-progress / data-v4-header-progress）。 */
   ringProps?: Record<`data-${string}`, string | boolean | undefined>
   className?: string
@@ -149,27 +155,21 @@ type AgentBodyGeometry = { right: number; top: number; width: number; height: nu
 type AgentEyeGeometry = { top: number; width: number; height: number; radius: number; left: readonly [number, number]; opacity: number }
 type AgentPoseGeometry = { body: AgentBodyGeometry; eyes: AgentEyeGeometry }
 
-const AGENT_IDLE_EYES: AgentEyeGeometry = { top: 6.6, width: 3.4, height: 6.6, radius: 1.7, left: [6.2, 12.4], opacity: 1 }
+// 眼睛按 Obvious 的比例收一轮（NomiCornerEntry 板 T1）：更小更近，去掉「暂停 ⏸」的观感。
+const AGENT_IDLE_EYES: AgentEyeGeometry = { top: 6.4, width: 3.0, height: 6.0, radius: 1.5, left: [7.0, 12.0], opacity: 1 }
 const AGENT_IDLE_BODY: AgentBodyGeometry = { right: 3, top: 3, width: 22, height: 22, radius: 5.5, rotate: 0 }
 const NOMI_AGENT_POSES: Readonly<Record<NomiAgentPose, AgentPoseGeometry>> = {
   idle: { body: AGENT_IDLE_BODY, eyes: AGENT_IDLE_EYES },
   // 有新消息：眼睛往屏幕里（左上）看 + 右上 accent 点。
-  unread: { body: AGENT_IDLE_BODY, eyes: { ...AGENT_IDLE_EYES, top: 5.6, left: [5.4, 11.6] } },
+  unread: { body: AGENT_IDLE_BODY, eyes: { ...AGENT_IDLE_EYES, top: 5.4, left: [6.2, 11.2] } },
   // 在跑：变圆 20×20u，眼睛低头扫视 + 外圈 crisp SVG 转弧。
-  running: { body: { right: 4, top: 4, width: 20, height: 20, radius: 10, rotate: 0 }, eyes: { ...AGENT_IDLE_EYES, top: 7.8, height: 4.6, left: [5.6, 11] } },
+  running: { body: { right: 4, top: 4, width: 20, height: 20, radius: 10, rotate: 0 }, eyes: { ...AGENT_IDLE_EYES, top: 8.0, height: 4.2, left: [6.4, 11.4] } },
   // 等你确认：高耸警觉眼 + 右上 warning 点。
-  'needs-confirm': { body: AGENT_IDLE_BODY, eyes: { top: 5.2, width: 3.6, height: 8.8, radius: 1.8, left: [6.0, 12.4], opacity: 1 } },
+  'needs-confirm': { body: AGENT_IDLE_BODY, eyes: { top: 5.1, width: 3.2, height: 8.0, radius: 1.6, left: [6.9, 11.9], opacity: 1 } },
   // 刚做完：25×20u 落定身体 + crisp SVG 弧形笑眼 + 右上 success 点。
-  done: { body: { right: 1.5, top: 4.5, width: 25, height: 20, radius: 8.5, rotate: 0 }, eyes: { ...AGENT_IDLE_EYES, top: 8.6, height: 0, opacity: 0, left: [7.2, 13.8] } },
+  done: { body: { right: 1.5, top: 4.5, width: 25, height: 20, radius: 8.5, rotate: 0 }, eyes: { ...AGENT_IDLE_EYES, top: 8.6, height: 0, opacity: 0, left: [7.8, 13.2] } },
   // 出错：身体歪 -9°，平眼 + 右上 danger 点。
-  failed: { body: { ...AGENT_IDLE_BODY, top: 3.5, height: 21, rotate: -9 }, eyes: { ...AGENT_IDLE_EYES, top: 9.6, width: 3.8, height: 1.8, radius: 0.9, left: [5.8, 12.4] } },
-}
-
-const AGENT_POSE_DOT_CLASS: Partial<Record<NomiAgentPose, string>> = {
-  unread: 'bg-nomi-accent',
-  'needs-confirm': 'bg-nomi-warning',
-  done: 'bg-nomi-success',
-  failed: 'bg-nomi-danger',
+  failed: { body: { ...AGENT_IDLE_BODY, top: 3.5, height: 21, rotate: -9 }, eyes: { ...AGENT_IDLE_EYES, top: 9.7, width: 3.4, height: 1.6, radius: 0.8, left: [6.4, 11.4] } },
 }
 
 /** 约 20 秒眨一次眼；眨眼本身 600ms（与 tailwind.config.ts 的 nomi-agent-blink 同一个数）。组件常量，不是全局 token。 */
@@ -216,11 +216,11 @@ function useAgentBlink(root: React.RefObject<HTMLSpanElement | null>, enabled: b
  * 所有元素都是装饰：aria-hidden、不吃指针事件，宿主的原生按钮照旧是唯一能点、能 Tab 到的东西。
  * 减弱动效：形变、跳、扫眼、眨眼全部硬切 / 停下，「在跑」那段弧停转但留着。
  */
-export function NomiAgentFace({ pose = 'idle', variant = 'live', size, ringProps, className }: NomiAgentFaceProps): JSX.Element {
+export function NomiAgentFace({ pose = 'idle', variant = 'live', size, count, ringProps, className }: NomiAgentFaceProps): JSX.Element {
   const root = React.useRef<HTMLSpanElement>(null)
   useAgentBlink(root, variant === 'live' && (pose === 'idle' || pose === 'unread'))
   if (variant === 'mark') {
-    // 静态脸：与活形象空闲时同一套几何（身体 22、圆角 5.5、眼睛 3.4×6.6 在 6.2 / 12.4），按方框等比缩放。
+    // 静态脸：与活形象空闲时同一套几何（身体 22、圆角 5.5、眼睛取 AGENT_IDLE_EYES），按方框等比缩放。
     const side = size ?? 16
     return (
       <svg width={side} height={side} viewBox="0 0 22 22" fill="none" aria-hidden="true" className={cn('nomi-agent-face', 'block shrink-0', className)} data-nomi-agent-face="mark">
@@ -233,7 +233,8 @@ export function NomiAgentFace({ pose = 'idle', variant = 'live', size, ringProps
   }
   const stage = size ?? 38
   const morph = 'duration-nomi-morph ease-nomi-morph motion-reduce:transition-none'
-  const dotClass = AGENT_POSE_DOT_CLASS[pose]
+  const dotTone = nomiAgentPoseDotTone(pose)
+  const showCount = typeof count === 'number' && count > 0
   return (
     <span
       ref={root}
@@ -306,10 +307,19 @@ export function NomiAgentFace({ pose = 'idle', variant = 'live', size, ringProps
             </svg>
           </span>
         ) : null}
-        {dotClass ? (
+        {showCount ? (
+          // 槽位（数字）：外探容器右上角；与下面的点二选一。
+          <span
+            data-nomi-agent-count={nomiAgentCountText(count)}
+            className="pointer-events-none absolute grid place-items-center rounded-full bg-nomi-warning text-micro font-semibold tabular-nums leading-none text-nomi-paper ring-[1.5px] ring-nomi-paper"
+            style={{ right: au(-7), top: au(-7), minWidth: au(15), height: au(15), paddingInline: au(3) }}
+          >
+            {nomiAgentCountText(count)}
+          </span>
+        ) : dotTone ? (
           <span
             data-nomi-agent-dot={pose}
-            className={cn('pointer-events-none absolute block rounded-full ring-[1.5px] ring-nomi-paper', dotClass)}
+            className={cn('pointer-events-none absolute block rounded-full ring-[1.5px] ring-nomi-paper', NOMI_AGENT_DOT_TONE_CLASS[dotTone])}
             style={{ right: au(0.5), top: au(0.5), width: au(5), height: au(5) }}
           />
         ) : null}
