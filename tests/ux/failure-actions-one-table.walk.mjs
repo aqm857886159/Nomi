@@ -97,7 +97,8 @@ const TASK_FACTS = `[...document.querySelectorAll('[data-task-id]')].filter((r) 
     const box = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height } }
     return {
       reason: reason ? { text: reason.innerText.trim(), titleAttr: reason.getAttribute('title'), scrollWidth: reason.scrollWidth, clientWidth: reason.clientWidth, truncated: getComputedStyle(reason).textOverflow === 'ellipsis', box: box(reason) } : null,
-      model: model ? { text: model.innerText.trim(), scrollWidth: model.scrollWidth, clientWidth: model.clientWidth, box: box(model) } : null,
+      model: model ? { text: model.innerText.trim(), titleAttr: model.getAttribute('title'), scrollWidth: model.scrollWidth, clientWidth: model.clientWidth, box: box(model) } : null,
+      title: (() => { const t = r.querySelector('[data-task-title]'); return t ? { width: t.getBoundingClientRect().width, text: t.innerText } : null })(),
       rowBox: box(r),
       rowHeight: r.getBoundingClientRect().height,
     }
@@ -143,7 +144,8 @@ function assertTaskRows(rows, mode) {
     assert.equal(reason.truncated, false, `${label}：原因不是单行省略号写法`)
     assert.equal(reason.titleAttr, null, `${label}：原因读得全，不再靠悬停 title 补`)
     assert.ok(model && model.text.length > 0 && model.box.width > 0, `${label}：模型名仍然可见 ${JSON.stringify(model)}`)
-    assert.ok(model.scrollWidth <= model.clientWidth, `${label}：模型名没被截断`)
+    assert.ok(model.box.width >= 48 && model.titleAttr, `${label}：模型名至少露出 48px 且悬停有全名（窄档允许省略号，标题不许被挤成一个字）${JSON.stringify(model)}`)
+    assert.ok(row.reasonLayout.title && row.reasonLayout.title.width >= 40, `${label}：标题没被挤成一个字 ${JSON.stringify(row.reasonLayout.title)}`)
     assert.ok(model.box.bottom <= reason.box.top + 1, `${label}：模型名在标题行，原因单独在下一行（模型名 bottom ${model.box.bottom}，原因 top ${reason.box.top}）`)
     assert.ok(row.reasonLayout.rowHeight <= 100, `${label}：行高不超过三行（${row.reasonLayout.rowHeight}）`)
     if (mode === 'guard' || mode === 'rejected') {

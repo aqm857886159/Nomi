@@ -194,19 +194,21 @@ export function TaskRow({
         {isGeneration ? <ShotThumbnail row={row} failed={failed} runningIcon={runningIcon} /> : null}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className={cn('min-w-0 flex-1 truncate text-body-sm', failed ? 'font-medium text-nomi-ink' : 'text-nomi-ink-80')}>
+            <span data-task-title className={cn('min-w-0 max-w-[60%] shrink-0 truncate text-body-sm', failed ? 'font-medium text-nomi-ink' : 'text-nomi-ink-80')}>
               {row.title}
             </span>
-            {modelName ? (
-              <span data-task-model-name className="max-w-[120px] shrink-0 truncate text-micro text-nomi-ink-40">
-                {modelName}
-              </span>
-            ) : null}
-            {relativeTime ? (
-              <span data-task-relative-time className="shrink-0 text-micro tabular-nums text-nomi-ink-40">
-                {relativeTime}
-              </span>
-            ) : null}
+            <div className="ml-auto flex min-w-0 items-center gap-2">
+              {modelName ? (
+                <span data-task-model-name title={modelName} className="min-w-0 truncate text-micro text-nomi-ink-40">
+                  {modelName}
+                </span>
+              ) : null}
+              {relativeTime ? (
+                <span data-task-relative-time className="shrink-0 text-micro tabular-nums text-nomi-ink-40">
+                  {relativeTime}
+                </span>
+              ) : null}
+            </div>
           </div>
 
           <div
