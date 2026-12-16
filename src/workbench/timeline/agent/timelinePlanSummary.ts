@@ -95,6 +95,7 @@ function sentence(operation: TimelineOperation, timeline: TimelineState, preview
   const key = (suffix: string): string => `timelineEditor.agentPlan.${suffix}`
   switch (operation.kind) {
     case 'move':
+    case 'insert-in-order':
       return t(key('move'), { clip: clip(operation.clipId), time: timecode(operation.startFrame, fps) })
     case 'remove':
       return t(key('remove'), { clips: (operation.clipIds ?? (operation.clipId ? [operation.clipId] : [])).map(clip).join('、') })
