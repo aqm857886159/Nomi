@@ -24,6 +24,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+const REASON = String(i18n.t('generationCommon.observability.error.requestRejected.reason'))
 const base = { kind: 'generation', id: 'g1', nodeId: 'n1', title: 'Shot 1', modelName: 'doubao-seedance-2.0', timestamp: Date.now() - 1000, cancel: 'free' } as const
 async function mount(row: Record<string, unknown>) {
   await act(async () => root.render(
@@ -54,7 +55,7 @@ describe('任务中心行布局：只改失败行', () => {
   })
 
   it('失败行：模型名独占一行在原因上方，标题行只有标题和时间，原因不截断', async () => {
-    const row = await mount({ group: 'needs-attention', outcome: 'error', recoverable: false, phaseText: 'The provider rejected this request', attemptCount: 1 })
+    const row = await mount({ group: 'needs-attention', outcome: 'error', recoverable: false, phaseText: REASON, attemptCount: 1 })
     const model = row.querySelector<HTMLElement>('[data-task-model-name]')!
     const reason = row.querySelector<HTMLElement>('[data-generation-message]')!
     expect(titleRow(row).contains(model)).toBe(false)
@@ -66,7 +67,7 @@ describe('任务中心行布局：只改失败行', () => {
 
   it('失败行试过多次：次数跟在「仍要重试」同一行，原因行里没有次数', async () => {
     const row = await mount({
-      group: 'needs-attention', outcome: 'error', recoverable: false, phaseText: 'The provider rejected this request', attemptCount: 2,
+      group: 'needs-attention', outcome: 'error', recoverable: false, phaseText: REASON, attemptCount: 2,
       action: { kind: 'retry_generation', lead: { kind: 'switch-model', nodeId: 'n1' } },
     })
     const attempts = row.querySelector<HTMLElement>('[data-task-attempt-count]')!
@@ -75,7 +76,7 @@ describe('任务中心行布局：只改失败行', () => {
     expect(attempts.parentElement).toBe(retry.parentElement)
     expect(retry.compareDocumentPosition(attempts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const reason = row.querySelector<HTMLElement>('[data-generation-message]')!
-    expect(reason.textContent).toBe('The provider rejected this request')
+    expect(reason.textContent).toBe(REASON)
     expect(reason.parentElement!.contains(attempts)).toBe(false)
   })
 
