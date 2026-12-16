@@ -23,8 +23,11 @@ import { buildWorld } from './_world.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { badBreaks } from './_sentenceBreaks.mjs'
+
+const { formatSendCostVendorName } = tsxRequire('../../src/workbench/generationCanvas/spend/sendCostFormat.ts', import.meta.url)
 
 // 参考汇率与日期的唯一一份在 sendCostFormat.ts；走查只从那里读，不另抄一个数。
 const FX_OWNER = fs.readFileSync(path.resolve('src/workbench/generationCanvas/spend/sendCostFormat.ts'), 'utf8')
@@ -295,7 +298,7 @@ try {
         `${uiTextWith(locale, 'generationCommon.composer.sendCost.estimateCny', {
           cny: cnyPure,
           value: '1.95',
-          vendor: 'APIMart',
+          vendor: formatSendCostVendorName('APIMart', locale),
           date: FX_DATE,
           pair: ratePair,
         })} ${asOfSentence}`,

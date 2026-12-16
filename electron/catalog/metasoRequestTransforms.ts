@@ -1,7 +1,10 @@
 import { desktopT } from "../desktopStrings";
 import { z } from "zod";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
-import { H3_RATIOS, H3_RESOLUTIONS, H3_SWITCHES, IMAGE_FORMATS, IMAGE_SIZES, IMAGE_TIERS } from "../shared/catalog/metasoH3";
+import {
+  HAPPY_WAN_MAX_SEED, H3_MEDIA, H3_RATIOS, H3_RESOLUTIONS, H3_SWITCHES, IMAGE_FORMATS, IMAGE_SIZES, IMAGE_TIERS,
+  METASO_VIDEO_TRANSFORM, METASO_VIDEOS, type MetasoVideo,
+} from "../shared/catalog/metasoH3";
 import { registerRequestTransform, type RequestTransformContext } from "../tasks/requestTransforms";
 import { mediaContent, minimaxContent } from "./minimaxContentCodec";
 
@@ -28,19 +31,32 @@ function hasMedia(body: JsonRecord) {
   return mediaKeys.some(key => Array.isArray(body[key]) ? body[key].length > 0 : body[key] !== undefined);
 }
 
-function checkMetadata(input: JsonRecord) {
+function checkMetadata(input: JsonRecord, spec?: MetasoVideo) {
+  if (input.callback_url !== undefined) throw new Error(desktopT("h3.callback"));
+  if (spec) {
+    const unsupported = ["fast_mode", "context_ir_enabled", "source_task_id", "base_video_url"];
+    if (spec.modelKey !== "happywan") {
+      unsupported.push("model_parameters");
+      for (const flag of [input.aigc_watermark, input.watermark]) {
+        if (flag !== undefined && flag !== false) throw new Error(desktopT("metaso.watermark"));
+      }
+    }
+    const key = unsupported.find(name => input[name] !== undefined);
+    if (key) throw new Error(desktopT("metaso.unsupported", { key }));
+  }
+  const limit = (spec ?? H3_MEDIA).referenceSeconds;
   for (const key of ["source_video_metadata", "base_video_metadata", "sourceVideoMetadata", "baseVideoMetadata"]) {
     if (input[key] !== undefined) sourceMetadata.parse(input[key]);
   }
   for (const kind of ["video", "audio"]) {
     const times = input[`reference_${kind}_durations`];
     if (times === undefined) continue;
-    const seconds = z.array(z.number().nonnegative().finite()).parse(times);
-    if (seconds.reduce((sum, n) => sum + n, 0) > 15) throw new Error(desktopT("h3.duration"));
+    const seconds = z.array(z.number().finite().min(spec?.modelKey === "happywan" ? 2 : 0)).parse(times);
+    if (seconds.reduce((sum, n) => sum + n, 0) > limit) throw new Error(desktopT("h3.duration", { limit }));
   }
 }
 
-function buildContent(body: JsonRecord, regeneration = false) {
+function buildContent(body: JsonRecord, regeneration = false, limits = H3_MEDIA) {
   if (body.content !== undefined && hasMedia(body)) throw new Error(desktopT("h3.mixed"));
   for (const key of mediaKeys) if (body[key] !== undefined) mediaList.parse(body[key]);
   const content = parts.parse(body.content !== undefined ? body.content : [
@@ -57,11 +73,15 @@ function buildContent(body: JsonRecord, regeneration = false) {
   const images = count("reference_image") + first + last;
   const videos = count("reference_video");
   const audios = count("reference_audio");
-  if (first > 1 || last > first) throw new Error(desktopT("h3.frames"));
-  if (first && (videos || audios)) throw new Error(desktopT("h3.frameMedia"));
-  if (audios && !images && !videos) throw new Error(desktopT("h3.audio"));
-  if (images > 9 || videos > 3 || audios > 3) {
-    throw new Error(desktopT("h3.count"));
+  if (first > 1 || last > 1 || (!limits.singleLast && last > first)) {
+    throw new Error(desktopT(limits.singleLast ? "metaso.frames" : "h3.frames"));
+  }
+  if ((first || last) && (videos || audios || (!limits.mixedStills && count("reference_image")))) {
+    throw new Error(desktopT(limits.mixedStills ? "h3.frameMedia" : "metaso.frameMedia"));
+  }
+  if (!limits.audioOnly && audios && !images && !videos) throw new Error(desktopT("h3.audio"));
+  if (images > limits.images || videos > limits.videos || audios > limits.audios) {
+    throw new Error(desktopT("h3.count", { images: limits.images, videos: limits.videos, audios: limits.audios }));
   }
   return content;
 }
@@ -99,6 +119,42 @@ function generation(body: JsonRecord, refine: boolean) {
     throw new Error(desktopT("h3.refine"));
   }
   return common;
+}
+
+const happyWanParameters = z.object({
+  generate_audio: z.boolean().optional(),
+  seed: z.number().int().min(0).max(HAPPY_WAN_MAX_SEED).optional(),
+  output_format: z.literal("mp4").optional(),
+}).strict();
+
+function definedEntries(record: Record<string, unknown> | undefined) {
+  if (!record) return {};
+  return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined));
+}
+
+function vendorVideo(body: JsonRecord, spec: MetasoVideo) {
+  const content = buildContent(body, false, spec);
+  const adaptive = spec.modelKey === "happywan" || content.some(item => item.type !== "text");
+  const ratio = z.enum(["adaptive", ...H3_RATIOS]).default(adaptive ? "adaptive" : "16:9")
+    .parse(switchValue(body.ratio, body.aspect_ratio));
+  if (!adaptive && ratio === "adaptive") throw new Error(desktopT("h3.ratio"));
+  const common = {
+    model: spec.modelKey, content, ratio,
+    resolution: z.enum(spec.resolutions).default("720p").parse(body.resolution),
+    duration: z.number().int().min(spec.min).max(spec.max).parse(body.duration),
+    generate_tail_frame: videoParams.shape.generate_tail_frame.parse(switchValue(body.generate_tail_frame, body.return_last_frame)),
+  };
+  if (spec.modelKey !== "happywan") return common;
+  if (content.filter(item => item.type === "text").length !== 1) throw new Error(desktopT("metaso.singleText"));
+  const nested = happyWanParameters.optional().parse(body.model_parameters);
+  const model_parameters = happyWanParameters.parse({
+    generate_audio: H3_SWITCHES.generate_audio, output_format: "mp4",
+    ...definedEntries(happyWanParameters.strip().parse(body)), ...definedEntries(nested),
+  });
+  return {
+    ...common, model_parameters,
+    aigc_watermark: videoParams.shape.aigc_watermark.parse(switchValue(body.aigc_watermark, body.watermark)),
+  };
 }
 
 function regeneration(body: JsonRecord) {
@@ -142,14 +198,14 @@ function imageBody(body: JsonRecord, request: JsonRecord, extras: JsonRecord = {
   };
 }
 
-function register(name: string, build: (body: JsonRecord, request: JsonRecord, extras: JsonRecord) => JsonRecord) {
+function register(name: string, build?: (body: JsonRecord, request: JsonRecord, extras: JsonRecord) => JsonRecord) {
   const transform = (body: unknown, context: RequestTransformContext, allowEmptyPromptForPreview: boolean) => {
     if (!isJsonRecord(body)) throw new Error(desktopT("h3.json"));
     const request = isJsonRecord(context.request) ? context.request : {};
     const extras = isJsonRecord(request.extras) ? request.extras : {};
-    if (body.callback_url !== undefined || extras.callback_url !== undefined) throw new Error(desktopT("h3.callback"));
-    checkMetadata(body);
-    checkMetadata(extras);
+    const spec = build ? undefined : METASO_VIDEOS.find(row => row.modelKey === body.model);
+    checkMetadata(body, spec);
+    checkMetadata(extras, spec);
     // 价格预览 IPC 会清空 request.prompt（不让正文过 IPC）；仅在此剥离态且无显式 content/非法值时用占位词测出真实请求体结构
     const effectiveBody = allowEmptyPromptForPreview
       && request.prompt === ""
@@ -157,7 +213,9 @@ function register(name: string, build: (body: JsonRecord, request: JsonRecord, e
       && (body.prompt === "" || body.prompt === undefined)
       ? { ...body, prompt: "…" }
       : body;
-    return build(effectiveBody, request, extras);
+    if (build) return build(effectiveBody, request, extras);
+    if (!spec) throw new Error(desktopT("metaso.unsupported", { key: "model" }));
+    return vendorVideo(effectiveBody, spec);
   };
   registerRequestTransform(
     name,
@@ -166,6 +224,7 @@ function register(name: string, build: (body: JsonRecord, request: JsonRecord, e
   );
 }
 
+register(METASO_VIDEO_TRANSFORM);
 register("metaso-minimax-h3-content", body => generation(body, false));
 register("metaso-h3-context-ir-content", body => generation(body, true));
 register("metaso-h3-regeneration-body", regeneration);

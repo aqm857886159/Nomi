@@ -62,9 +62,13 @@ describe('resolveSendCostLowBalance（板 ModelSurfaces cost.low-balance）', ()
     expect(acmeOut?.topUpAriaLabel).toBe(locale === 'zh-CN' ? '去 Acme Cloud 充值（还差 7.6 积分）' : 'Top up on Acme Cloud (short 7.6 credits)')
     expect(acmeOut?.topUpAriaLabel).not.toContain('APIMart')
 
+    const metasoOut = resolveSendCostLowBalance({ ...QUOTE, vendorName: '秘塔 AI' }, makeBalance(), t, locale)
+    expect(metasoOut?.topUpAriaLabel).toBe(locale === 'zh-CN' ? '去秘塔 AI 充值（还差 7.6 积分）' : 'Top up on 秘塔 AI (short 7.6 credits)')
+    expect(metasoOut?.topUpAriaLabel).not.toContain('  ')
+
     const { vendorName: _omitted, ...quoteWithoutVendor } = QUOTE
     const fallbackOut = resolveSendCostLowBalance(quoteWithoutVendor, makeBalance({ remainCredits: 2.4 }), t, locale)
-    expect(fallbackOut?.topUpAriaLabel).toBe(locale === 'zh-CN' ? '去 当前供应商 充值（还差 7.6 积分）' : 'Top up on the vendor (short 7.6 credits)')
+    expect(fallbackOut?.topUpAriaLabel).toBe(locale === 'zh-CN' ? '去当前供应商充值（还差 7.6 积分）' : 'Top up on the vendor (short 7.6 credits)')
 
     const overrideOut = resolveSendCostLowBalance(quoteWithoutVendor, makeBalance({ remainCredits: 2.4 }), t, locale, 'Acme Override')
     expect(overrideOut?.topUpAriaLabel).toBe(locale === 'zh-CN' ? '去 Acme Override 充值（还差 7.6 积分）' : 'Top up on Acme Override (short 7.6 credits)')

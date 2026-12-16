@@ -22,6 +22,7 @@ import { KLING_4_FLASH_ARCHETYPE } from "./kling4Flash";
 import { GROK_IMAGINE_VIDEO_15_OFFICIAL_ARCHETYPE } from "./grokImagineVideoOfficial";
 import { PIXVERSE_V6_ARCHETYPE, PIXVERSE_V6_MAX_ARCHETYPE } from "./pixverse6";
 import { FLUX_3_VIDEO_ARCHETYPE, MUSE_VIDEO_EXT_ARCHETYPE } from "./museFluxVideo";
+import { METASO_VIDEO_PROFILES } from "./metasoVideos";
 import { MINIMAX_H3_METASO_ARCHETYPE } from "./minimaxH3Metaso";
 import { MINIMAX_H3_REGENERATION_METASO_ARCHETYPE } from "./minimaxH3RegenerationMetaso";
 import { MINIMAX_H3_ARCHETYPE } from "./minimaxH3";
@@ -129,6 +130,7 @@ const SOURCE_BACKED_PROFILES: readonly ModelArchetype[] = [
   HAPPYWAN_PRIME_ARCHETYPE,
   MINIMAX_H3_METASO_ARCHETYPE,
   MINIMAX_H3_REGENERATION_METASO_ARCHETYPE,
+  ...METASO_VIDEO_PROFILES,
 ];
 
 function controlsFor(model: VideoCatalogModel): ModelParameterControl[] {

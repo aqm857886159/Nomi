@@ -975,6 +975,86 @@
       "modeId": "source_task"
     }
   },
+  "happywan-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "happywan-metaso",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "happywan-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "happywan-metaso",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.0-mini-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.0-mini-metaso",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.0-mini-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.0-mini-metaso",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.0-fast-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.0-fast-metaso",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.0-fast-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.0-fast-metaso",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.0-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.0-metaso",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.0-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.0-metaso",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.5-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.5-metaso",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.5-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.5-metaso",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
   "minimax-music-3/kie": {
     "image": {},
     "video": {}

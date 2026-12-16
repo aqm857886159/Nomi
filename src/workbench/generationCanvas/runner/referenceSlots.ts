@@ -58,9 +58,11 @@ function assignEdgeToSlot(
   if (mode === 'first_frame') {
     const ff = findKind('first_frame'); if (ff >= 0) return { slotIndex: ff, preferredPosition: 0 }
     const ir = findKind('image_ref'); if (ir >= 0) return { slotIndex: ir, preferredPosition: 0 } // Kling/Sora 首帧 = image_ref[0]
+    return null
   } else if (mode === 'last_frame') {
     const lf = findKind('last_frame'); if (lf >= 0) return { slotIndex: lf, preferredPosition: 0 }
     const ir = findKind('image_ref'); if (ir >= 0) return { slotIndex: ir, preferredPosition: 1 } // 尾帧 = image_ref[1]
+    return null
   }
   // 通用 reference / style_ref / character_ref / composition_ref / 未知：按源资产挑第一个能吃的槽
   return genericSlotCandidates(assetKind, slots)[0] ?? null

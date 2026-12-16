@@ -2,10 +2,12 @@
   "checkedAt": "2026-12-15",
   "sourceUrl": "https://metaso.cn/api/h3/prices",
   "unit": "credits",
-  "longThresholdSeconds": 15,
-  "longMultiplier": 2,
   "models": {
     "minimax-h3": {
+      "minSeconds": 4,
+      "maxSeconds": 30,
+      "longThresholdSeconds": 15,
+      "longMultiplier": 2,
       "page": "https://metaso.cn/api/h3/prices",
       "rows": [
         {
@@ -72,6 +74,140 @@
           "singleRateOnly": true
         }
       ]
+    },
+    "happywan": {
+      "page": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "checkedAt": "2026-12-16",
+      "minSeconds": 2,
+      "maxSeconds": 45,
+      "rows": [
+        {
+          "id": "happywan-metaso-480p",
+          "resolution": "480p",
+          "unit": "second",
+          "credits": 26.23
+        },
+        {
+          "id": "happywan-metaso-720p",
+          "resolution": "720p",
+          "unit": "second",
+          "credits": 51.01
+        },
+        {
+          "id": "happywan-metaso-1080p",
+          "resolution": "1080p",
+          "unit": "second",
+          "credits": 102.02
+        }
+      ],
+      "estimateUrl": "https://metaso.cn/api/minimax/v2/credits/estimate"
+    },
+    "seedance-2-0-mini": {
+      "page": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "checkedAt": "2026-12-16",
+      "minSeconds": 4,
+      "maxSeconds": 15,
+      "rows": [
+        {
+          "id": "seedance-2-0-mini-metaso-480p",
+          "resolution": "480p",
+          "unit": "second",
+          "credits": 25.5
+        },
+        {
+          "id": "seedance-2-0-mini-metaso-720p",
+          "resolution": "720p",
+          "unit": "second",
+          "credits": 55.23
+        }
+      ],
+      "label": "Seedance 2.0 Mini",
+      "parentSlug": "seedance-2-0",
+      "estimateUrl": "https://metaso.cn/api/minimax/v2/credits/estimate"
+    },
+    "seedance-2-0-fast": {
+      "page": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "checkedAt": "2026-12-16",
+      "minSeconds": 4,
+      "maxSeconds": 15,
+      "rows": [
+        {
+          "id": "seedance-2-0-fast-metaso-480p",
+          "resolution": "480p",
+          "unit": "second",
+          "credits": 48.09
+        },
+        {
+          "id": "seedance-2-0-fast-metaso-720p",
+          "resolution": "720p",
+          "unit": "second",
+          "credits": 103.32
+        }
+      ],
+      "label": "Seedance 2.0 Fast",
+      "parentSlug": "seedance-2-0",
+      "estimateUrl": "https://metaso.cn/api/minimax/v2/credits/estimate"
+    },
+    "seedance-2-0": {
+      "page": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "checkedAt": "2026-12-16",
+      "minSeconds": 4,
+      "maxSeconds": 15,
+      "rows": [
+        {
+          "id": "seedance-2-0-metaso-480p",
+          "resolution": "480p",
+          "unit": "second",
+          "credits": 79.66
+        },
+        {
+          "id": "seedance-2-0-metaso-720p",
+          "resolution": "720p",
+          "unit": "second",
+          "credits": 171.39
+        },
+        {
+          "id": "seedance-2-0-metaso-1080p",
+          "resolution": "1080p",
+          "unit": "second",
+          "credits": 427.77
+        },
+        {
+          "id": "seedance-2-0-metaso-4k",
+          "resolution": "4k",
+          "unit": "second",
+          "credits": 871.48
+        }
+      ],
+      "label": "Seedance 2.0",
+      "estimateUrl": "https://metaso.cn/api/minimax/v2/credits/estimate"
+    },
+    "seedance-2-5": {
+      "page": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "checkedAt": "2026-12-16",
+      "minSeconds": 4,
+      "maxSeconds": 30,
+      "rows": [
+        {
+          "id": "seedance-2-5-metaso-480p",
+          "resolution": "480p",
+          "unit": "second",
+          "credits": 115.97
+        },
+        {
+          "id": "seedance-2-5-metaso-720p",
+          "resolution": "720p",
+          "unit": "second",
+          "credits": 260.72
+        },
+        {
+          "id": "seedance-2-5-metaso-1080p",
+          "resolution": "1080p",
+          "unit": "second",
+          "credits": 645.28
+        }
+      ],
+      "estimateUrl": "https://metaso.cn/api/minimax/v2/credits/estimate"
     }
   }
 }

@@ -33,7 +33,8 @@ async function probeSentence(textWrap, width, html = SENTENCE) {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage()
-    await page.setContent(`<body style="margin:0;font:13px/20px 'PingFang SC','Noto Sans CJK SC',sans-serif"><p style="margin:0;width:${width}px;text-wrap:${textWrap}">${html}</p></body>`)
+    // 反例依赖每行恰好容纳 23 个汉字。部分系统的苹方在 13px 下实际字宽超过 13px。
+    await page.setContent(`<body style="margin:0;font:13px/20px 'Noto Sans CJK SC','Songti SC',sans-serif"><p style="margin:0;width:${width}px;text-wrap:${textWrap}">${html}</p></body>`)
     return real(await page.evaluate(probeOrphanLines, UNBALANCED_TEXT_SELECTOR))
   } finally {
     await browser.close()

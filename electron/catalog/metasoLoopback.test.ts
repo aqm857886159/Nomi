@@ -10,7 +10,7 @@ import { METASO_IMAGE_MODELS } from "./metasoImages";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { fetchMetasoAvailableModels, METASO_VENDOR_SEED, metasoTailFrameUrl } from "./metasoVendor";
-import { fetchMetasoCreditTransactions, fetchMetasoTaskUsage } from "./metasoAccounting";
+import { fetchMetasoCreditTransactions, fetchMetasoTaskUsage, parseMetasoErrorEnvelope } from "./metasoAccounting";
 
 const apiKey = "metaso-loopback-test-key";
 const vendorKey = METASO_VENDOR_SEED.key;
@@ -66,7 +66,28 @@ function request(modelId = model, mode = "text_to_video", modeId = "t2v", parame
   return input({ providerId: vendorKey, modelId, mode, modeId, parameters, prompt: modelId === model ? prompt : "茶园", idempotencyKey: productionKey() });
 }
 
+const videoCases = [
+  { model: "happywan", resolution: "1080p", duration: 45, modeId: "last", media: { last_frame_url: imageUrl },
+    part: { type: "image_url", role: "last_frame", image_url: { url: imageUrl } } },
+  { model: "seedance-2.0-mini", resolution: "480p", duration: 4, modeId: "first", media: { first_frame_url: imageUrl },
+    part: { type: "image_url", role: "first_frame", image_url: { url: imageUrl } } },
+  { model: "seedance-2.0-fast", resolution: "720p", duration: 5, modeId: "ref", media: { reference_image_urls: [imageUrl] },
+    part: { type: "image_url", role: "reference_image", image_url: { url: imageUrl } } },
+  { model: "seedance-2.0", resolution: "4k", duration: 15, modeId: "ref", media: { reference_video_urls: [videoUrl] },
+    part: { type: "video_url", role: "reference_video", video_url: { url: videoUrl } } },
+  { model: "seedance-2.5", resolution: "1080p", duration: 30, modeId: "ref", media: { reference_audio_urls: ["https://example.invalid/song.mp3"] },
+    part: { type: "audio_url", role: "reference_audio", audio_url: { url: "https://example.invalid/song.mp3" } } },
+];
 const examples = [
+  ...videoCases.map(({ model, resolution, duration, modeId, media, part }) => ({
+    title: model, path: "video_generation",
+    make: () => request(model, "image_to_video", modeId, {
+      ...media, resolution, duration, return_last_frame: true, aspect_ratio: "4:3",
+      ...(model === "happywan" ? { generate_audio: false, seed: 0, watermark: true } : {}),
+    }),
+    expected: { model, resolution, duration, ratio: "4:3", content: [...content, part], generate_tail_frame: true,
+      ...(model === "happywan" ? { model_parameters: { generate_audio: false, seed: 0, output_format: "mp4" }, aigc_watermark: true } : {}) },
+  })),
   { title: "A", make: () => request(), path: "video_generation", expected: sample },
   { title: "A with Context IR and switches", make: () => request(model, "text_to_video", "t2v", {
       ...request().parameters, context_ir_enabled: true, watermark: true, return_last_frame: true,
@@ -97,10 +118,13 @@ const examples = [
 it.each(examples)("delivers $title through the seeded provider", async ({ make, path, expected }) => {
   const image = path === "image_generation";
   const refine = path === "h3_context_ir";
+  const tail = "generate_tail_frame" in expected && expected.generate_tail_frame;
+  const resultUrl = tail ? METASO_VENDOR_SEED.baseUrl + root + "video_generation/job/content?signature=a%2Bb" : videoUrl;
   const task = { id: "job", status: "succeeded", ...(image
     ? { content: { url: imageUrl, file_id: "file-1" }, enhanced_prompt: "enhanced", seed: 0 }
-    : refine ? { content: { prompt: "refined" } } : { content: { url: videoUrl }, result_prompt: "final" }) };
+    : refine ? { content: { prompt: "refined" } } : { content: { url: resultUrl }, result_prompt: "final" }) };
   await withHttpLoopback(metasoDocValidated((response, attempt) => {
+    if (attempt === 4) return response.writeHead(200, { "content-type": "image/jpeg" }).end("jpeg");
     response.end(JSON.stringify(attempt === 1 ? { task_id: "job" } : attempt === 2 ? { task } : { status: "cancelled" }));
   }), async (origin, calls) => {
     const provider = createProvider(origin);
@@ -113,7 +137,7 @@ it.each(examples)("delivers $title through the seeded provider", async ({ make, 
     expect(polled.status).toBe("succeeded");
     const final = await provider.materialize!({ providerTaskId: "job", raw: polled.raw, context: {} });
     if (refine) expect(final).toMatchObject({ text: "refined", outputs: [] });
-    else expect(final.outputs).toMatchObject([{ kind: image ? "image" : "video", url: image ? imageUrl : videoUrl }]);
+    else expect(final.outputs).toMatchObject([{ kind: image ? "image" : "video", url: image ? imageUrl : resultUrl }]);
     expect(final.raw).toEqual({ task });
     if (image) {
       const mapping = METASO_IMAGE_MODELS[0].mappings.find(row => row.taskKind === req.mode)!;
@@ -129,7 +153,14 @@ it.each(examples)("delivers $title through the seeded provider", async ({ make, 
     expect(JSON.parse(calls[0].body)).toStrictEqual(expected);
     expect(calls[1].method).toBe("GET");
     expect(calls[1].url?.split("?")[0]).toBe(root + "query/" + (image ? "image_generation" : "video_generation") + "/job");
+    expect(String(calls[0].headers["idempotency-key"]).length).toBeLessThanOrEqual(128);
     if (!image) expect(calls[2]).toMatchObject({ method: "DELETE", url: root + "video_generation/job" });
+    if (tail) {
+      const response = await localFetch(origin)(metasoTailFrameUrl(resultUrl));
+      expect(response.headers.get("content-type")).toBe("image/jpeg");
+      expect(await response.text()).toBe("jpeg");
+      expect(calls[3]).toMatchObject({ method: "GET", url: root + "video_generation/job/last-frame?signature=a%2Bb" });
+    }
   });
 });
 
@@ -298,5 +329,21 @@ it("computes 20 local credit estimates via quoteFinalRequest with zero HTTP call
       }
     }
     expect(calls).toHaveLength(0);
+  });
+});
+
+it.each(videoCases)("surfaces the $model payment error without retrying", async ({ model }) => {
+  const envelope = { error: { type: "payment_required", message: "Insufficient credits", http_code: "402" }, request_id: "loopback" };
+  await withHttpLoopback(response => {
+    response.writeHead(402, { "content-type": "application/json" }).end(JSON.stringify(envelope));
+  }, async (origin, calls) => {
+    const provider = createProvider(origin);
+    const req = request(model);
+    await expect(provider.submit(provider.buildRequest(req), req.idempotencyKey)).rejects.toMatchObject({
+      cause: { structured: { httpStatus: 402, category: "balance", retryable: false, upstreamMsg: envelope.error.message } },
+    });
+    expect(parseMetasoErrorEnvelope(envelope)).toEqual(envelope);
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0].body).model).toBe(model);
   });
 });

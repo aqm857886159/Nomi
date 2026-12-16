@@ -67,9 +67,10 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   // 2026-12-15 Metaso PR2 +8 个组合：minimax-h3-metaso 四种方式（文生/首帧/首尾帧/多模态参考，4 个都有比例控件）、
   // minimax-h3-image-metaso 两种方式（文生图/改图，2 个都有比例控件）、minimax-h3-regeneration-metaso 两种方式（源任务/源视频，均无比例控件）。
   // 总计 451+8=459，有比例 301+6=307，无比例 137+2=139。
-  it("总数与「有比例控件」的数和验收线对得上：459 个组合，按共享判据 307 个有比例控件", () => {
-    expect(combos).toHaveLength(459);
-    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(307);
+  // Metaso PR3 加 HappyWan 5 种和 Seedance 四款各 4 种，21 种都能选比例。
+  it("总数与「有比例控件」的数和验收线对得上：480 个组合，按共享判据 328 个有比例控件", () => {
+    expect(combos).toHaveLength(480);
+    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(328);
   });
 
   it("宿主翻译多认 13 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），139 个没有比例选择，没有一个组合有两个比例控件", () => {
