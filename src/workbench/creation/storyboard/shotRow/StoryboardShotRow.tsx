@@ -6,13 +6,16 @@ import { useTranslation } from 'react-i18next'
 import {
   IconAlertTriangle,
   IconArrowRight,
+  IconCheck,
   IconCopy,
   IconDots,
   IconFocus2,
   IconGripVertical,
   IconLock,
   IconPlus,
+  IconRefresh,
   IconTrash,
+  type Icon,
 } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
 import { AnchoredPopover, DesignSwitch } from '../../../../design'
@@ -228,12 +231,12 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
    * 可找回的行也走这里：它已经付过费了，底栏那枚「生成」是一条会重新扣费的路
    * ——这一行的正解是画面格下方那枚**免费**的「重新拉取结果」，所以这里只留标签、不留付费按钮。
    */
-  const statusTag = exec?.status === 'locked'
-    ? t('storyboardEditor.composerBar.frozenTag')
+  const statusTag: { icon: Icon; label: string } | null = exec?.status === 'locked'
+    ? { icon: IconLock, label: t('storyboardEditor.composerBar.frozenTag') }
     : exec?.status === 'done'
-      ? t('storyboardEditor.composerBar.doneTag')
+      ? { icon: IconCheck, label: t('storyboardEditor.composerBar.doneTag') }
       : exec?.status === 'recoverable'
-        ? t('storyboardEditor.frame.recoverable')
+        ? { icon: IconRefresh, label: t('storyboardEditor.frame.recoverable') }
         : null
   const missingRequired = exec?.status === 'missing-required'
   const missingRequiredTitle = missingRequired
