@@ -88,27 +88,42 @@ export async function lateResultOpenRunsJourney(input, resend = false) {
     }
     host = await canvas()
     if (resend) {
-      // 夜跑只留日志：这一步红了，把「点没点到、主进程认不认在途、发没发第二笔、卡在不在」一次落进 report（只读，不改等待条件）。
-      const resendState = async () => {
+      // 只读现场（2026-12-17）：夜跑 49820308325 在这一步等不到可确认的卡，日志分不清「卡没出」还是「卡出了但确认 / 收起卡住」。
+      // 点之前、超时后各记一次进 report；红了再打一行进日志。不改通过判据和等待时长；读现场最多等 5 秒，读不到就记原因。
+      const readScene = async () => {
         const node = await current()
-        const page_ = await page.evaluate(async ({ projectId, nodeId }) => ({
+        const scene = await page.evaluate(async ({ projectId, nodeId }) => ({
           clicked: window.__lockExitResendClicked ?? null,
+          cardSeenMs: window.__lockExitResendCardSeenMs ?? null,
           open: (await window.nomiDesktop.tasks.canvasOpenRuns({ projectId, nodeId })).map(entry => `${entry.runId}:${entry.reason}:${entry.hasTaskId}`).join(' | '),
-          dialogs: document.querySelectorAll('[data-spend-confirm-dialog]').length,
-          popovers: document.querySelectorAll('[role="menu"], [role="dialog"], [data-radix-popper-content-wrapper]').length,
+          cards: document.querySelectorAll('[data-spend-confirm-dialog]').length,
           toasts: [...document.querySelectorAll('[data-toast-message]')].map(item => item.textContent).join(' | '),
         }), { projectId, nodeId: asset.id })
-        return { posts: proxy.records.length, status: node?.status, runs: (node?.runs ?? []).map(run => `${run.id}:${run.status}:${run.taskId ?? ''}`).join(' | '), ...page_, at: Date.now() - report.slowWaitStartedAt }
+        return { posts: proxy.records.length, status: node?.status, runs: (node?.runs ?? []).map(run => `${run.id}:${run.status}:${run.taskId ?? ''}`).join(' | '), ...scene, msSinceSlowWait: Date.now() - report.slowWaitStartedAt }
       }
-      report.beforeResend = await resendState().catch(error => String(error))
-      // 记真正落到哪一颗上：按下那一刻生成钮若刚换了样子（如约价晚到），点击会落到旁边的东西上。
-      await page.evaluate(() => document.addEventListener('click', event => {
-        const target = event.target instanceof Element ? event.target.closest('button, [role="button"], [data-bar-segment]') ?? event.target : null
-        window.__lockExitResendClicked = target ? `${target.tagName.toLowerCase()} ${['data-bar-segment', 'data-composer-action', 'data-send-cost-group', 'aria-label'].map(name => target.getAttribute(name) ? `${name}=${target.getAttribute(name)}` : '').filter(Boolean).join(' ')}` : 'none'
-      }, { capture: true, once: true }))
+      const scene = () => Promise.race([readScene(), new Promise(resolve => setTimeout(() => resolve('读现场 5 秒没回'), 5000))]).catch(error => String(error))
+      report.beforeResend = await scene()
+      await page.evaluate(() => {
+        const began = performance.now()
+        // 点击实际落在哪一颗上（capture 阶段，先于产品自己的处理）。
+        document.addEventListener('click', event => {
+          const target = event.target instanceof Element ? event.target.closest('button, [role="button"], [data-bar-segment]') ?? event.target : null
+          window.__lockExitResendClicked = target ? [target.tagName.toLowerCase(), ...['data-bar-segment', 'aria-label'].map(name => target.getAttribute(name) ? `${name}=${target.getAttribute(name)}` : '')].filter(Boolean).join(' ') : 'none'
+        }, { capture: true, once: true })
+        // 卡第一次出现在点击后多少毫秒（没出现就一直是 null）。
+        const observer = new MutationObserver(() => {
+          if (!document.querySelector('[data-spend-confirm-dialog]')) return
+          window.__lockExitResendCardSeenMs = Math.round(performance.now() - began);observer.disconnect()
+        })
+        observer.observe(document.body, { subtree: true, childList: true })
+      })
       await arrow(host).click()
       try { await confirmLockExitSpend(page, report, { shot, context: 'late-resend' }) }
-      catch (error) { report.afterResend = await resendState().catch(cause => String(cause));throw error }
+      catch (error) {
+        report.afterResend = await scene()
+        console.error(`[late-resend] 重发那一步的现场 ${JSON.stringify({ before: report.beforeResend, after: report.afterResend })}`)
+        throw error
+      }
       await expect.poll(() => proxy.records.length).toBe(2)
       await expect.poll(async () => (await current())?.runs?.[0]?.taskId).toBeTruthy()
       await expect.poll(async () => (await current())?.runs?.[0]?.taskId).not.toBe(originalTask)

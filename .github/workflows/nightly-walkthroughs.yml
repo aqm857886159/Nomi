@@ -81,8 +81,10 @@ jobs:
               # 不核的话，后面每条都被构建戳拒跑、日志里找不到真凶（run 40035294026 b3 连坐 23 条）。
               node scripts/nightly-walk-tree-guard.mjs --walk "$walk" --state "nightly-walks/tree-guard-${BATCH}.state" --restore >>"$log" 2>&1
               guard=$?
-              set -e
               if [ "$guard" -ne 0 ]; then status=$guard; fi
+              # 红了的这条：把它这段时间写进 artifacts/feel、tests/ux/shots 的截图和观察器记下的失败帧归档（绿的不收），下面单独上传；归档出错只进它的日志，不改这条的结论。
+              node scripts/nightly-walk-summary.mjs --failure-shots "$RUNNER_TEMP/nightly-failure-shots" "$walk" "$status" "$((started * 1000))" >>"$log" 2>&1
+              set -e
               if [ "$status" -ne 0 ]; then failed=1; fi
             fi
             ended=$(date +%s)
@@ -112,6 +114,18 @@ jobs:
           path: nightly-walks/**
           if-no-files-found: warn
           retention-days: 14
+      # 红了要有图可看（2026-12-17）：run 49820308325 的 late-resend 红在「等确认卡」，只有日志，定不了是「卡没出」
+      # 还是「卡出了但确认 / 收起卡住」。只传红走查自己的截图，含失败那一帧（scripts/nightly-walk-summary.mjs collectFailureShots）；
+      # 全绿的批没有这个目录，什么都不传。归档放检出目录外（放检出里会改源码树身份，下一条走查被树核对判红）；
+      # 名字不落进 nightly-walks-*，汇总任务不下载它。
+      - name: Upload failed walk screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-walk-failure-shots-${{ matrix.batch }}
+          path: ${{ runner.temp }}/nightly-failure-shots/**
+          if-no-files-found: ignore
+          retention-days: 7
 
   # 打包冒烟每夜一跑（2026-10-22，R-mac-smoke-flake）。PR 上的 Mac Package 只在打包范围文件变动时才跑，
   # 主进程启动路径、走查启动器（tests/ux/_launchApp.mjs，按验证基础设施判档、不选打包档）这类改动都碰不到它，

@@ -160,10 +160,47 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     ...(perfFailed.length ? ['| 场景 | Exit | Seconds | 日志 |', '|---|---:|---:|---|', ...perfFailed.map((r) => `| ${cell(r.walk)} | ${r.status} | ${r.seconds} | ${cell(evidence.get(r.walk)?.failureLine)}；[${cell(path.basename(r.log || 'unknown'))}][nightly-logs] |`)] : []),
     ...(perfMissing.length ? ['缺失：', ...perfMissing.map((w) => `- ${cell(w)}`)] : []),
     ...(perfPlan.needsRealMedia.length ? ['', `### 需真素材，夜里不量（${perfPlan.needsRealMedia.length}）：不算没数、不算红；设了 NOMI_REAL_MEDIA_DIR 的机器照常量`, ...perfPlan.needsRealMedia.map((id) => `- ${cell(id)}`)] : []),
-    '', '通过的不逐行列出；逐条日志见本次 run 的 nightly-walks-* artifacts。', `[nightly-logs]: ${receipt.url}#artifacts`,
+    '', '通过的不逐行列出；逐条日志见本次 run 的 nightly-walks-* artifacts，红了的那几条截图见 nightly-walk-failure-shots-*（保留 7 天）。', `[nightly-logs]: ${receipt.url}#artifacts`,
   ].join('\n') + '\n'
   const perf = { ids: perfSet, expected: [...perfSet], passed: perfPassed, failed: perfFailed, missing: perfMissing, needsRealMedia: perfPlan.needsRealMedia, pending: perfPlan.pending }
   return { passed, failed, skipped, missing, stateRows, expected, perf, columns, wake, total, integrity, receipt, evidence, markdown }
+}
+
+/**
+ * 夜跑红了要有图可看（2026-12-17）：run 49820308325 的 late-resend 红在「等确认卡」，只有日志，
+ * 定不了是「卡没出」还是「卡出了但确认 / 收起卡住」——截图都写在检出目录里，没人传上去。
+ * 每条走查跑完由工作流调一次：只有红的（非 0、非跳过 125）才把它跑的那段时间里写进这两处截图目录的文件
+ * 按走查名归档到 into；绿的、跳过的一张不收，全绿的批就没有这个目录、什么都不传。
+ * 截图不一定都落在这两处（lock-exit 的失败帧写在 .tmp/generation-lock-exit/<语言>-FAIL.png）：
+ * 感受观察器的 contact-sheet.json 记着这条走查拍的每一张图，它点到的、在检出目录里、这段时间写下的图一起收。
+ */
+export const FAILURE_SHOT_DIRS = Object.freeze(['artifacts/feel', 'tests/ux/shots'])
+export function collectFailureShots({ root = repoRoot, walk, status, since, into }) {
+  if (!walk || !into || ![status, since].every((value) => /^\d+$/.test(String(value)))) throw new Error('用法：--failure-shots <归档目录> <走查> <退出码> <开跑毫秒>')
+  if (Number(status) === 0 || Number(status) === 125) return []
+  const fresh = (file) => fs.statSync(file).mtimeMs >= Number(since)
+  const inCheckout = (file) => { const relative = path.relative(root, file); return relative !== '' && !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative) }
+  const sheetShots = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).map((record) => record?.screenshot).filter((shot) => typeof shot === 'string') } catch { return [] } }
+  const files = new Set()
+  for (const dir of FAILURE_SHOT_DIRS) {
+    const base = path.join(root, dir)
+    if (!fs.existsSync(base)) continue
+    for (const entry of fs.readdirSync(base, { recursive: true, withFileTypes: true })) {
+      const file = path.join(entry.parentPath, entry.name)
+      if (!entry.isFile() || !fresh(file)) continue
+      files.add(path.relative(root, file))
+      if (entry.name !== 'contact-sheet.json') continue
+      for (const shot of sheetShots(file).map((shot) => path.resolve(root, shot))) {
+        if (inCheckout(shot) && fs.existsSync(shot) && fs.statSync(shot).isFile() && fresh(shot)) files.add(path.relative(root, shot))
+      }
+    }
+  }
+  for (const relative of files) {
+    const target = path.join(into, path.basename(walk), relative)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.copyFileSync(path.join(root, relative), target)
+  }
+  return [...files].map((relative) => relative.replaceAll(path.sep, '/')).sort()
 }
 
 export function makeLogReader(root) {
@@ -305,6 +342,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     let result
     try { result = readState(fs.readFileSync(target, 'utf8')) } catch { result = { status: 'unknown', state: null } }
     console.log(JSON.stringify(result)); process.exitCode = result.status === 'ok' ? 0 : 1
+  } else if (mode === '--failure-shots') {
+    const [walk, status, since] = process.argv.slice(4)
+    const copied = collectFailureShots({ walk, status, since, into: target })
+    if (copied.length) console.log(`[failure-shots] ${walk} 红了（退出码 ${status}）：${copied.length} 个截图目录文件归档进 ${target}，随 nightly-walk-failure-shots-* 上传、保留 7 天`)
   } else if (mode === '--manifest' || mode === '--finish') {
     if (!BATCHES.includes(batch)) throw new Error('Invalid nightly batch')
     fs.mkdirSync(target, { recursive: true })

@@ -366,3 +366,58 @@ test('issue writes: only the scheduled run on main may touch the nightly issue; 
   assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/other' }), false)
   assert.equal(mayWriteIssue({ GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/main' }), false)
 })
+
+// ── 红了留图（2026-12-17）：run 49820308325 的 late-resend 红在「等确认卡」，只有日志、没有图，定不了是卡没出还是确认 / 收起卡住 ──
+test('红了的那条走查留下它自己的截图（含观察器记下的失败帧）；同批之前走查的旧图、检出目录外的图不收；绿的和跳过的一张不留', (t) => {
+  const root = makeTempDir('nomi-nightly-failure-shots-'); t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const into = path.join(root, 'runner-temp', 'nightly-failure-shots')
+  const write = (file, mtimeMs) => {
+    const full = path.join(root, file); fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, 'png')
+    if (mtimeMs) fs.utimesSync(full, mtimeMs / 1000, mtimeMs / 1000)
+  }
+  const since = Date.now() - 1000
+  // 旧案的形状（run 49820308325 的日志）：同批先跑的 late-result 留下的图，和 late-resend 自己的 feel 证据、三面截图。
+  write('tests/ux/shots/generation-lock-exit/zh-CN-i5-free-result.png', since - 60_000)
+  const feel = 'artifacts/feel/generation-lock-exit-d2880ca2-1ac6-4c25-a965-d2b015ce5718'
+  const own = [
+    '.tmp/generation-lock-exit/zh-CN-FAIL.png',
+    `${feel}/19.png`,
+    `${feel}/contact-sheet.json`,
+    'tests/ux/shots/generation-lock-exit/zh-CN-i5b-canvas-confirm.png',
+    'tests/ux/shots/generation-lock-exit/zh-CN-i5b-storyboard-after-cancel.png',
+  ]
+  for (const file of own) write(file)
+  // 失败帧不在那两处：观察器的 contact-sheet.json 点到哪张收哪张——检出目录外的、之前就有的不收，读不出的记录不算。
+  write('.tmp/generation-lock-exit/zh-CN-i5-old.png', since - 60_000)
+  const elsewhere = makeTempDir('nomi-nightly-failure-shots-outside-'); t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(elsewhere, 'outside.png'), 'png')
+  const sheet = ['.tmp/generation-lock-exit/zh-CN-FAIL.png', 'tests/ux/shots/generation-lock-exit/zh-CN-i5b-canvas-confirm.png', '.tmp/generation-lock-exit/zh-CN-i5-old.png'].map((file) => ({ screenshot: path.join(root, file) }))
+  fs.writeFileSync(path.join(root, feel, 'contact-sheet.json'), JSON.stringify([...sheet, { screenshot: path.join(elsewhere, 'outside.png') }, { label: 'no screenshot' }, null]))
+  const walk = 'tests/ux/generation-lock-exit-late-resend.walk.mjs'
+  // 全绿的那一夜：每条都是 0 或 125，归档目录根本不出现，上传步骤 if-no-files-found: ignore 什么都不传。
+  for (const status of ['0', '125']) assert.deepEqual(summary.collectFailureShots({ root, walk, status, since, into }), [])
+  assert.equal(fs.existsSync(into), false)
+  assert.deepEqual(summary.collectFailureShots({ root, walk, status: '1', since, into }), own)
+  for (const file of own) assert.ok(fs.statSync(path.join(into, path.basename(walk), file)).isFile())
+  assert.equal(fs.existsSync(path.join(into, path.basename(walk), 'tests/ux/shots/generation-lock-exit/zh-CN-i5-free-result.png')), false)
+  assert.equal(fs.readdirSync(into, { recursive: true }).some((file) => String(file).includes('outside.png')), false)
+  for (const bad of ['', 'x', '17e11']) assert.throws(() => summary.collectFailureShots({ root, walk, status: '1', since: bad, into }), /--failure-shots/, '开跑时间读不出就报错，不能当成 0 把整夜的图全收')
+})
+
+test('工作流在每条走查定了结论之后归档、出错不打断后面的走查；归档在检出目录外，只传 7 天、不进汇总下载', () => {
+  const workflow = load(fs.readFileSync('.github/workflows/nightly-walkthroughs.yml', 'utf8'))
+  const steps = workflow.jobs.walks.steps
+  const script = steps.find((s) => s.name === 'Run non-paid walkthrough batch').run
+  const at = (text) => { const index = script.indexOf(text); assert.ok(index >= 0, `工作流里没有：${text}`); return index }
+  const collect = at('node scripts/nightly-walk-summary.mjs --failure-shots "$RUNNER_TEMP/nightly-failure-shots" "$walk" "$status" "$((started * 1000))"')
+  assert.ok(at('started=$(date +%s)') < at('timeout 600 xvfb-run'), '开跑时间在这条走查启动前取（取整到秒，只会早不会晚）')
+  assert.ok(at('if [ "$guard" -ne 0 ]; then status=$guard; fi') < collect, '树核对改过的结论也算红')
+  assert.ok(at('set +e') < collect && collect < script.indexOf('set -e', collect), '归档出错不能让 set -e 打断这一批')
+  const upload = steps.find((s) => s.name === 'Upload failed walk screenshots')
+  assert.equal(upload.if, 'always()')
+  assert.equal(upload.with.path, '${{ runner.temp }}/nightly-failure-shots/**')
+  assert.equal(upload.with['if-no-files-found'], 'ignore')
+  assert.equal(upload.with['retention-days'], 7)
+  const pattern = workflow.jobs.report.steps.find((s) => s.uses?.startsWith('actions/download-artifact')).with.pattern
+  assert.equal(upload.with.name.startsWith(pattern.replace('*', '')), false, '汇总只下载日志，不下载截图')
+})
