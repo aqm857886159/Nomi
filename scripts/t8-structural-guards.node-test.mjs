@@ -142,6 +142,32 @@ describe('T-8 第 3 类：禁止同一判断写两层', () => {
     }
   })
 
+  const audioContextRule = 'preview-audio-context/no-restricted-syntax'
+  const audioContextProbe = 'src/workbench/preview/probeAudioContext.ts'
+  for (const expression of [
+    'new AudioContext()',
+    'new window.AudioContext()',
+    'new webkitAudioContext()',
+    'window.AudioContext',
+  ]) {
+    test(`preview-audio-context：预览内禁止 ${expression}`, async () => {
+      const ids = await ruleIds(`export const context = ${expression}\n`, audioContextProbe)
+      assert.ok(ids.includes(audioContextRule), `期望命中 ${audioContextRule}，实际：${ids}`)
+    })
+  }
+
+  test('preview-audio-context：允许 previewAudioOutput.ts 和测试文件创建 AudioContext', async () => {
+    for (const file of [
+      'src/workbench/preview/previewAudioOutput.ts',
+      'src/workbench/preview/probeAudioContext.test.ts',
+    ]) {
+      for (const expression of ['new AudioContext()', 'new window.AudioContext()']) {
+        const ids = await ruleIds(`export const context = ${expression}\n`, file)
+        assert.ok(!ids.includes(audioContextRule), `${file} ${expression}`)
+      }
+    }
+  })
+
   test('vendor-failure-one-home：非主人文件（含 generationFailureDetect.ts）匹配 insufficient_quota / 余额不足必红；仅 vendorFailure.ts 豁免', async () => {
     const badRegex = await ruleIds(
       'export const isBal = (msg: string) => /余额不足|insufficient_quota/i.test(msg)\n',

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node tests/perf/preview-cut-30fps-bench.mjs --scenario both --runs 1 --out /tmp/preview-cuts.json
+// node tests/perf/preview-cut-30fps-bench.mjs --scenario both --runs 1 --out <out.json>
 // For a foreground run, set NOMI_WALK_FOREGROUND_OK=1 and add --onscreen.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'

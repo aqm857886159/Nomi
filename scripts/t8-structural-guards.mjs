@@ -504,12 +504,27 @@ const previewMediaHostSelectors = [
   message: '预览媒体统一使用 PreviewMediaHost.tsx 的 PreviewVideoHost 或 PreviewAudioHost，由宿主设置跨源模式并连接音频输出。',
 }))
 
+const previewAudioContextSelectors = [
+  'NewExpression[callee.name=/^(?:webkit)?AudioContext$/]',
+  'NewExpression[callee.property.name=/^(?:webkit)?AudioContext$/]',
+  'MemberExpression[property.name=/^(?:webkit)?AudioContext$/]',
+].map(selector => ({
+  selector,
+  message: '预览音频输出统一由 previewAudioOutput.ts 管理唯一的 AudioContext。',
+}))
+
 export const t8StructuralGuardBlocks = [
   {
     files: ['src/workbench/preview/**/*.{ts,tsx,mts,cts}'],
     ignores: [...TEST_IGNORES, 'src/workbench/preview/PreviewMediaHost.tsx'],
     plugins: { 'preview-media-host': syntaxPlugin() },
     rules: { 'preview-media-host/no-restricted-syntax': ['error', ...previewMediaHostSelectors] },
+  },
+  {
+    files: ['src/workbench/preview/**/*.{ts,tsx,mts,cts}'],
+    ignores: [...TEST_IGNORES, 'src/workbench/preview/previewAudioOutput.ts'],
+    plugins: { 'preview-audio-context': syntaxPlugin() },
+    rules: { 'preview-audio-context/no-restricted-syntax': ['error', ...previewAudioContextSelectors] },
   },
   {
     files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.{ts,tsx,mts,cts}'],
