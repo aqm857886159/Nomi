@@ -111,6 +111,24 @@ describe("requestJson 结构化错误(S4-0,修压扁根因)", () => {
     expect(String(error.message)).not.toContain("no detail from provider");
   });
 
+  it("上游原话超过 256 字：截在 256 字以内并带「…」如实说明被截了，全文仍在 message 里", async () => {
+    const said = `${"The request body could not be parsed. ".repeat(9)}END`;
+    stubFetch(() => new Response(JSON.stringify({ error: { message: said } }), { status: 400 }));
+    const error = await requestJson(vendor, "k", "POST", "https://x", {}, {}, {}).catch((e) => e);
+    assert(error instanceof VendorRequestError);
+    expect(error.structured.upstreamMsg).toHaveLength(256);
+    expect(error.structured.upstreamMsg?.endsWith("…")).toBe(true);
+    expect(String(error.message)).toContain(said);
+  });
+
+  it("上游原话正好 256 字：原样带过去，不加「…」", async () => {
+    const said = "Bad request, please check it. ".repeat(9).slice(0, 256);
+    stubFetch(() => new Response(JSON.stringify({ error: { message: said } }), { status: 400 }));
+    const error = await requestJson(vendor, "k", "POST", "https://x", {}, {}, {}).catch((e) => e);
+    assert(error instanceof VendorRequestError);
+    expect(error.structured.upstreamMsg).toBe(said);
+  });
+
   // 上游自己给的错误码是它说的**原因**；400 只说「请求有问题」。码不带过去，渲染层就只剩状态码可猜——
   // 「模型已下线」被说成「参数不被接受」正是这么来的（2026-09-29 走查）。
   it.each([

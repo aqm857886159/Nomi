@@ -22,6 +22,61 @@ export function TechnicalDetailsBlock({ raw, quote }: { raw: string; quote?: str
   )
 }
 
+/**
+ * 卡片正文里的服务商原话——只给 taxonomy 判成「原话放正文」的那几类（`GenerationErrorReport.bodyQuote`）。
+ * 标明是谁说的；默认最多两行，量出来放不下才给「展开」，点开看全文。和技术详情里的原话二选一，同一句只出现一处。
+ * 展开后不把卡撑破：外层正文区是 flex 列，这块跟着收到剩余高度为止、原话在自己框里滚，「收起」是框里不收缩的最后一行，
+ * 所以永远整颗可见、不压按钮行（12-16 样张：展开态「收起」被按钮行盖住半截、末行被切）。最矮也留够两行原话加开关，
+ * 节点再小就交给外层正文区滚。底部 mb-2 和技术详情块同一个间距，不贴按钮行。
+ */
+export function ProviderQuote({ text, className }: { text: string; className?: string }): JSX.Element {
+  const { t } = useTranslation()
+  const textRef = React.useRef<HTMLParagraphElement>(null)
+  const [open, setOpen] = React.useState(false)
+  const [clamped, setClamped] = React.useState(false)
+  React.useLayoutEffect(() => {
+    const element = textRef.current
+    if (!element || open) return
+    const measure = () => setClamped(element.scrollHeight > element.clientHeight + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [text, open])
+  return (
+    <figure
+      data-provider-quote
+      className={cn(
+        'm-0 mb-2 flex flex-col rounded-nomi-sm bg-nomi-ink-05 px-2 py-1.5 text-caption leading-relaxed',
+        open && 'min-h-[calc(3lh+0.75rem)]',
+        className,
+      )}
+    >
+      <p
+        ref={textRef}
+        className={cn('m-0 select-text cursor-text break-words text-nomi-ink', open ? cn(NODE_SCROLL_REGION_CLASS_NAME, 'min-h-0 overflow-y-auto') : 'line-clamp-2')}
+        onPointerDown={open ? (event) => event.stopPropagation() : undefined}
+      >
+        <span className="text-nomi-ink-40">{t('generationCommon.error.providerMessage')}</span>
+        {text}
+      </p>
+      {clamped || open ? (
+        <WorkbenchButton
+          size="sm"
+          aria-expanded={open}
+          onClick={(event) => {
+            event.stopPropagation()
+            setOpen(value => !value)
+          }}
+          className="h-auto shrink-0 self-start border-0 bg-transparent p-0 text-micro text-nomi-ink-40 hover:text-nomi-ink"
+        >
+          {open ? t('generationCommon.error.quoteCollapse') : t('generationCommon.error.quoteExpand')}
+        </WorkbenchButton>
+      ) : null}
+    </figure>
+  )
+}
+
 /** 「复制详情」：把原始错误全文放进剪贴板，点后短暂显示「已复制」。 */
 export function CopyDetailsButton({ raw }: { raw: string }): JSX.Element {
   const { t } = useTranslation()

@@ -60,6 +60,7 @@ describe('issue 1762: the error-card body agrees with the reason above it', () =
   it('does not infer a rejection from a pending review or diagnostics around the reply', () => {
     expect(decide('请求正在等待内容安全审核').kind).toBe('unknown')
     const message = encodeStructuredErrorMessage({ ...input, upstreamMsg: 'invalid dimensions' }, refusal)
-    expect(decide(message).kind).toBe('input')
+    // 400 没有参数码：说「服务商拒绝了这次请求」，不被尾巴里的审核句带成内容拦截。
+    expect(decide(message).kind).toBe('request-rejected')
   })
 })

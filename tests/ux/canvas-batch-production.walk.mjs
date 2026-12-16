@@ -487,23 +487,50 @@ try {
   const failedAlert = retryNode.and(win.locator('[data-status="error"]'))
   await failedAlert.waitFor({ timeout: 15000 })
   check(await retryNode.getAttribute('data-batch-stable') === 'true', '进度到失败复用同一个节点 DOM')
-  await expect(retryNode).not.toContainText('mock fail once')
+  // 12-16 部分撤回 12-07「卡上不露服务商原文」：服务商回 4xx 又没点名参数、我们说不出更准的原因时，原话标明「服务商原话」摆进正文那一个框。
+  // 所以这里不再断言「卡上没有原话」，改断言原话在哪：只在带标签的那一框里、整张卡只出现一次（技术详情不重复、正文别处也不出现）；
+  // 技术性的串（HTTP 码、原始 JSON、错误码名）照旧不许进卡片正文。
+  const VENDOR_SAID = 'mock fail once'
+  const providerQuote = retryNode.locator('[data-provider-quote]')
+  const vendorSaidCount = async () => (await retryNode.innerText()).split(VENDOR_SAID).length - 1
+  const assertQuoteHome = async (when) => {
+    await expect(providerQuote, `${when}：正文里恰好一个服务商原话框`).toHaveCount(1)
+    await expect(providerQuote, `${when}：原话框标明是服务商说的`).toContainText(uiText('zh-CN', 'generationCommon.error.providerMessage').trim())
+    await expect(providerQuote, `${when}：原话框里是服务商的原句`).toContainText(VENDOR_SAID)
+    const cardText = await retryNode.innerText()
+    check(await vendorSaidCount() === 1, `${when}：服务商原话整张卡只出现一次`, cardText)
+    const outsideQuote = cardText.replace(await providerQuote.innerText(), ' ')
+    check(!/HTTP\s*\d{3}|\{"error"|\[vendor-error:|NOMI_ERR|\b(?:generation|nomi)\.[a-z][a-z0-9-]*\b/i.test(outsideQuote), `${when}：卡片正文不露 HTTP 码、原始 JSON、错误码名`, outsideQuote)
+  }
+  await assertQuoteHome('失败刚落地')
   const technicalToggle = retryNode.locator('button[aria-expanded="false"]:not([aria-haspopup])')
+  // 技术详情是原始错误全文（复制详情、反馈都靠它），服务商那句会作为全文的一部分出现；不许的是再挂一行「服务商原话：」把正文那框重抄一遍
+  // （投影里 bodyQuote 和 providerMessage 二选一）。所以断言：全文看得到、没有第二个原话标签、正文框和全文以外哪儿都没有这句。
+  const assertTechnicalNoRepeat = async () => {
+    const technical = retryNode.locator('pre')
+    await expect(technical, '技术详情展开了').toBeVisible()
+    const technicalText = await technical.innerText()
+    check(/HTTP 422/.test(technicalText) && technicalText.includes(VENDOR_SAID), '技术详情里是原始错误全文', technicalText)
+    check(!technicalText.includes(uiText('zh-CN', 'generationCommon.error.providerMessage').trim()), '技术详情不再挂第二个「服务商原话」', technicalText)
+    await expect(providerQuote, '展开技术详情后正文原话框仍是那一个').toHaveCount(1)
+    const elsewhere = (await retryNode.innerText()).replace(await providerQuote.innerText(), ' ').replace(technicalText, ' ')
+    check(!elsewhere.includes(VENDOR_SAID), '正文原话框和技术详情全文以外，卡上别处不出现服务商原话', elsewhere)
+  }
   if (await technicalToggle.isVisible()) {
     await technicalToggle.click()
-    await expect(retryNode).toContainText('mock fail once')
+    await assertTechnicalNoRepeat()
     await retryNode.locator('button[aria-expanded="true"]:not([aria-haspopup])').click()
   } else {
     const overflowTrigger = retryNode.locator('button[data-overflow-trigger]')
     const overflowToggle = win.getByTestId('nomi-overflow-menu').locator('[role="menuitemcheckbox"]').first()
     await overflowTrigger.click()
     await overflowToggle.click()
-    await expect(retryNode).toContainText('mock fail once')
+    await assertTechnicalNoRepeat()
     if (!(await overflowToggle.isVisible())) await overflowTrigger.click()
     await overflowToggle.click()
     if (await overflowToggle.isVisible()) await win.keyboard.press('Escape')
   }
-  await expect(retryNode).not.toContainText('mock fail once')
+  await assertQuoteHome('收起技术详情后')
   const batchFailureAlert = notificationRoot.getByRole('alert').filter({ hasText: /已完成 2 个，1 个失败/ }).first()
   const notificationProof = await proveProbe(batchFailureAlert, '同一通知容器确实能测到本批失败反馈')
   await expectAbsent(notificationRoot.getByRole('alert').filter({ hasText: /开始生成/ }), {

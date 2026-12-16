@@ -19,13 +19,21 @@ describe('structured generation failures', () => {
     network: ['network', 'network'], unknown: ['unknown', 'unknown'],
   } as const satisfies Record<VendorErrorCategory, readonly [string, string]>
 
+  // 传输层的 input 只说「被拒了」：服务商回过话且码点名了参数才是 input；服务商没回过话（本机请求头守卫拦下）是没发出去。
+  const answeredBy = { input: { httpStatus: 400, upstreamCode: 'invalid_value' } } as Partial<Record<VendorErrorCategory, Record<string, unknown>>>
+
   it.each(Object.entries(categories))('projects %s even when there is no readable explanation', (category, [problemClass, kind]) => {
-    const message = encodeStructuredErrorMessage({ category }, '')
+    const message = encodeStructuredErrorMessage({ category, ...answeredBy[category as VendorErrorCategory] }, '')
     const decision = decideProblem(readGenerationFailureEvidence({ message, locale: 'en' }))
     expect(decision).toMatchObject({ class: problemClass, code: `generation.${kind}`, kind })
     expect(decision.titleKey).toBeTruthy()
     expect(decision.reasonKey).toBeTruthy()
     expect(decision.hintAction).toBe(decision.primary)
+  })
+
+  it('input the provider never answered (local header guard) is not-sent, not a provider rejection', () => {
+    const decision = decideProblem(readGenerationFailureEvidence({ message: encodeStructuredErrorMessage({ category: 'input' }, ''), locale: 'en' }))
+    expect(decision).toMatchObject({ class: 'ours', code: 'generation.submission-not-sent', kind: 'submission-not-sent' })
   })
 })
 
