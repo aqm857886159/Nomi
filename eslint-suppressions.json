@@ -507,9 +507,6 @@
     }
   },
   "scripts/check-framework-boundary.mjs": {
-    "no-undef": {
-      "count": 2
-    },
     "no-useless-assignment": {
       "count": 1
     }
