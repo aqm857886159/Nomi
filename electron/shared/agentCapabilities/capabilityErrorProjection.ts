@@ -118,13 +118,13 @@ export function inferTargetSurfaceForTool(
   return undefined;
 }
 
-export function sanitizeCapabilityErrorText(text: string | undefined, maxLength = 400): string {
+export function sanitizeCapabilityErrorText(text: string | undefined, maxLength = 400, urls?: (url: string) => string): string {
   if (typeof text !== "string" || !text) return "";
   // A validator dump is never a sentence. Only its structured fields may cross the boundary.
   if (/\b(?:Zod(?:Error|Issue)?|AJV|JSON[- ]?Schema|JSONType|TypeError|SyntaxError|ReferenceError|RangeError|ENOENT|EACCES|stack|invalid_\w+|unrecognized_keys|additionalProperties|instancePath|schemaPath)\b/i.test(text)
     || /\b[A-Za-z]*Error:\s|"(?:\$schema|additionalProperties|properties|schemaPath|instancePath)"\s*:|Invalid input: expected /i.test(text)
     || /(?:^|\s)at (?:async )?[^\n]*(?:\(|:\d+:\d+)|\bdata(?:\/\S*)? must\b|\bExpected [^\n]*received |Received arguments:|must (?:match|have required property|NOT have additional properties)|Cannot read propert(?:y|ies) of|Unexpected token/i.test(text)) return "";
-  const scrubbed = redactKernel(text, { mask: "[redacted]", pathMask: "<path>" })
+  const scrubbed = redactKernel(text, { mask: "[redacted]", pathMask: "<path>", urls })
     .replace(/Nomi-service/gi, "[service]")
     // eslint-disable-next-line no-control-regex -- Strip control chars before projecting to model or UI.
     .replace(/[\u0000-\u001f\u007f]/g, " ")

@@ -5,11 +5,11 @@
 ## ★0 先查别人
 
 - [Anthropic《Writing Effective Tools for Agents》](https://www.anthropic.com/engineering/writing-tools-for-agents)最贴近这次目标。它把具体改法与真实代理的任务评测连起来。确认保留字段、合法值和近似键，改用下一次调用和最终结果分别计分。
-- [MCP Tools 错误规范](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#error-handling)区分协议错误和工具失败。确认未知工具走 JSON-RPC，工具入参或业务失败返回 `isError: true` 和模型可读的 `content`，结构化动作留在 `nomiOutcome`。
+- 出口：[MCP Tools 错误规范](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#error-handling) · 工具失败通过 `isError: true` 和可读的 `content` 让模型修正参数 · 未知工具保留 JSON-RPC 原消息，用 `error.data.nextAction` 引导查 `tools/list`。入参错误保留字段路径和 `nomiOutcome`，用户明确拒绝时按原话停止或改做。
 - [Vercel AI SDK](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling#tool-call-repair)把失败反馈给下一步。确认让模型修正参数，禁止传输层擅自重发。对照 [SDK 发布记录](https://github.com/modelcontextprotocol/typescript-sdk/releases) 和 [接入决定](2026-10-05-mcp-official-sdk.md)，本机 / npm 为 MCP server 2.3.0 / 2.5.0、pi-agent-core 1.10.0 / 1.10.0、Zod 3.25.76 / 4.6.7。复用 SDK 校验，删重复遍历。升级不能替 Nomi 判断项目授权、动态目录和确认结果。
 - 仓内依据为 `electron/shared/agentLane/toolInputIssues.ts`、`electron/shared/agentCapabilities/capabilityErrorProjection.ts`、`electron/shared/agentLane/laneToolContract.ts`、`electron/capabilityCore/mcpToolErrorResults.ts` 和 [diagnostics.generation-error-copy.json](../engineering/concept-owners/diagnostics.generation-error-copy.json)。B6 直连缺少显式动作时，用户提示占了机器指令的位置。恢复两者的独立职责。
 
-出口：不涉及：沿用原有校验、会话有效期和授权条件。修正被拒字段即可再调，租约过期重选项目并新开会话，拒绝后等用户新指令。
+沿用原有校验、会话有效期和授权条件。修正被拒字段即可再调，租约过期重选项目并新开会话，拒绝后按用户反馈行事。
 
 ## ★1 用户怎么用
 
@@ -22,13 +22,13 @@
 | 同题对照 | 首调按指定原因失败 | 工具写对率（含必要前置调用） | 紧接着完成原调用 | 回合成功率 | 总调用 |
 |---|---|---|---|---|---|
 | 改前 `684856c82` | 6/6 | 6/6（100%） | 4/6（66.67%） | 6/6（100%） | 14 |
-| 改后全量复测 | 6/6 | 6/6（100%） | 4/6（66.67%） | 6/6（100%） | 14 |
+| 会话恢复版，早于本轮 CI 修复 | 6/6 | 6/6（100%） | 4/6（66.67%） | 6/6（100%） | 14 |
 
 两组四种错参均在第二次调用修正。另两题分别先列项目、开新会话，再用正确的 `projectId` 和有效 `leaseHandle` 读取，均在第三次调用成功。两项主指标差值均为 0 个百分点。
 
 **中间结果** 第一版修复实测下一步 5/6（83.33%）、直接完成 4/6、最终 6/6，共 16 次调用。过期后先查列表，文稿重调漏掉 `leaseHandle`。因此在可读正文写明新开会话、核对项目和使用有效句柄的步骤。每类每版各一次，样本仅代表这组受控错参，不能推断生产提升。护栏用 `NOMI_TOOL_AUDIT=1` 审计 74 份失败回执，要求裸泄露和缺动作均为 0/74，成功对照 2/2。
 
-**★1b** MCP 的 `content` 和 `recoveryActions` 随 zh-CN / en 显示重选项目和开会话的步骤，`nextAction` 指导助手开新会话。pi 错误回执保留 Next 和字段。无新增通知、任务卡或撤销入口。证据见 `mcpSelfHealing.test.ts`。
+**★1b** MCP 的 `content` 和 `recoveryActions` 随 zh-CN / en 显示重选项目和开会话的步骤，`nextAction` 指导助手开新会话。未知工具保留精确的 `-32602` 消息，查目录的指引在 `error.data.nextAction`。未确证的失败只在 `nextAction` 建议核对，`recoveryActions` 为空。pi 的技术错误提供字段和 Next，用户拒绝和审批钩子的公开指令逐字交还，不追加建议。证据见 `mcpSelfHealing.test.ts`、`failureExits.parity.test.ts` 及运行时回环测试。
 
 **★1c** 旧项目、设置、模型、入口和数据格式均不变。旧 RPC 字符串仍能读，结构化动作保留。升级和回退均无迁移。证据见 `mcpRpcError.test.ts`。
 
@@ -58,7 +58,7 @@ SDK / pi 判定入参，toolInputIssues 归一，generationFailureWire 确证公
 
 ## ★6 外部数据与失败
 
-[MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) 收到错参时只给受限字段事实。pi 的准备、执行异常和 RPC 嵌套诊断均经脱敏。资源 URI 不回显，未知异常先核对状态，不能推断为密钥问题。证据见 `mcpSelfHealing.test.ts`。
+[MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) 收到错参时只给受限字段事实。pi 的准备、执行异常和 RPC 嵌套诊断均经脱敏。错误不回显资源 URI 或解析出的本机路径。技能名只保留安全标识符。回环地址只保留不带凭据、查询或片段的版本化集合端点，编码的供应商信封须解码检查字段并通过重新编码核对。证据见 `mcpSelfHealing.test.ts`。
 
 ## ★7 性能
 
@@ -66,15 +66,18 @@ SDK / pi 判定入参，toolInputIssues 归一，generationFailureWire 确证公
 
 ## ★8 真实条件
 
-macOS 纯 Node，真实 Codex 客户端经 stdio 读取临时项目，中英文回执由 Vitest 验证。Windows、英文界面、最小窗口、真规模、干净安装、真实付费和键盘全程均为 unverified。拍板图不适用，未改界面。
+此前的真实 Codex 客户端经 stdio 读取临时项目。本次 CI 修复在 macOS 复跑纯 Node、Vitest 和静态门岗，未重跑真实模型。逐项核查 `resident-composer-receipt-fix` 的拒绝、权限与文件保存失败，`mcp-skills-integration` 的正文、附件、过期版本与路径穿越，以及 `mcp-l1-handshake` 的身份、协议错误和 `operation`、`leaseHandle` 两个字段。仅验证后端契约，未运行 Electron、Playwright、Linux 走查、真实付费或 UI，不能据此确认 Linux 失败项。
 
 ## ★9 验收与回滚
 
-独立验收报告待协调线复核。按 B6 原流程开会话、推进到过期时间、直连读画布。修前第 337 行收到中文提示，修后存在开新会话动作，读端零调用，原断言 2/2 通过。⑩⑪⑫ 无意图路由、模型菜单、点击变更。回退时先 revert 本次补齐提交，再 revert `8b65c48bf`，保留主线合并，无数据变更。
+独立验收报告待协调线复核。按 B6 原流程开会话、推进到过期时间、直连读画布。修前第 337 行收到中文提示，修后存在开新会话动作，读端零调用，原断言 2/2 通过。⑩⑪⑫ 无意图路由、模型菜单、点击变更。若需回退本次 CI 修复，只撤回此次增量提交，保留主线合并，无数据迁移。
 
 | 反例或对照 | 自验结果 | 证据 |
 |---|---|---|
-| 裸租约异常、带动作的 RPC、两种语言 | 恢复同一项目，保留明确动作和本地化提示，四组测试共 161 条通过 | B6、mcpSelfHealing、mcpRpcError |
-| 参数、嵌套异常、拒绝、超时 | 74/74 有指引，0/74 泄露路径或原始校验栈，未决不重发 | NOMI_TOOL_AUDIT 与 lane 测试 |
+| 裸租约异常、带动作的 RPC、两种语言 | 直连与回环指向同一项目，保留明确动作和本地化提示 | B6 2/2、mcpRpcError 11/11 |
+| 参数、嵌套异常、拒绝、超时 | 74/74 有指引，0/74 命中泄露规则。39 个 nextAction、29 个 Next 行、6 个等价指引 | NOMI_TOOL_AUDIT，另计 2 个成功对照、4 个项目和会话用例、8 个 CI 契约用例，文件共 88/88 |
+| 原协议、校验路径、技能和五出口 | 修前 7 条失败，修后 23/23 通过 | nomiGenerateRetirement、timelineTransportAdapters、nomiMcpSkills、failureExits.parity |
+| 审批、用户反馈和原生读权限 | 修前四文件回环 5/46 失败，修后全套 535/535 通过，零跳过 | test:agent-runtime |
+| MCP 和 lane 套件 | MCP 87 文件，1,099 通过、4 跳过。lane 45 文件，462 通过、1 跳过 | mcp*.test.ts、lane*.test.ts 和 shared/agentLane，含前列用例，不重复求和 |
 | 一律拒绝或伪造空画布 | 成功数据原样返回，过期不能得到空画布 | 两条成功对照、B6 |
-| 协议层再写错误组装 | 相对 `684856c82`，mcpProtocol 净减 2 行，mcpProtocolResources 净增 0 行 | git diff --numstat、check:self-written、check:filesize |
+| 协议文件行数 | 相对 `origin/main` 的 `fef4244f3`，mcpProtocol 净增 0 行，mcpProtocolResources 净减 2 行 | git diff --numstat、check:self-written、check:filesize |

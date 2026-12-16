@@ -19,6 +19,10 @@ import { ProjectLeaseExpiredError, ProjectLeaseRevokedError } from './projectLea
 import { localConfirmationRefusal } from './mcpElicitation'
 import { generationDenialOutcome } from './mcpGateConfirmation'
 import { handleTrustDowngrade } from './mcpTrustDowngrade'
+import { encodeStructuredErrorMessage, VENDOR_ERROR_IPC_MARKER } from '../shared/vendorFailure'
+import { surfacePortFailureAdvice } from '../shared/surfacePortBinding'
+import { containPath } from '../agentLane/laneCodingPaths.mts'
+import { throwInputInvalid } from './transportFailure'
 
 const path = '/Users/fixture/private.json'
 const windows = 'C:\\Users\\fixture\\secret'
@@ -238,4 +242,104 @@ it('keeps valid arguments and canonical data', () => {
 
 it('keeps successful Agent output', async () => {
   expect(await lane(valid, ok, 'pi')).toMatchObject({ content: [{ text: 'Script ready' }] })
+})
+
+it('keeps protocol error identity separate from list guidance', async () => {
+  expect(await wire('unknown_tool', {})).toMatchObject({
+    error: { code: -32602, message: '未知工具: unknown_tool', data: { nextAction: expect.stringContaining('tools/list') } },
+  })
+  for (const name of [path, windows, 'sk-1234567890abcdef']) {
+    const frame = await wire(name, {})
+    expect(JSON.stringify(frame)).not.toMatch(leak)
+  }
+})
+
+it('publishes only safe prompt identifiers and does not echo a failing resource backend', async () => {
+  for (const [method, params] of [
+    ['prompts/get', { name: path }],
+    ['prompts/get', { name: 'sk-1234567890abcdef' }],
+    ['resources/read', { uri: 'nomi-skill://demo/v1/' + 'a'.repeat(64) }],
+  ] as const) {
+    const frame = await new Promise<unknown>(resolve => {
+      const protocol = createMcpProtocol({
+        send(value) { resolve(value); protocol.dispose() },
+        getLocale: () => 'en', isAppOpen: () => true,
+        invoke: async action => {
+          if (action === 'skills.list') return { skills: [] }
+          throw new Error(trace)
+        },
+      })
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method, params })
+    })
+    const list = method === 'prompts/get' ? 'prompts/list' : 'resources/list'
+    expect(frame).toMatchObject({ error: { code: -32602, message: expect.stringContaining(list) } })
+    expect(JSON.stringify(frame)).not.toMatch(leak)
+  }
+})
+
+it('retains both missing fields in the handshake canvas call', async () => {
+  const frame = await wire('nomi_canvas_edit', { action: 'add_nodes', nodes: [] })
+  expect(frame).toMatchObject({ result: {
+    isError: true, structuredContent: { nomiOutcome: { errorCode: 'capability_input_invalid' } },
+    content: [{ type: 'text', text: expect.stringMatching(/(?=.*operation)(?=.*leaseHandle)/s) }],
+  } })
+  expect(JSON.stringify(frame)).not.toMatch(leak)
+})
+
+it('retains safe paths when a sibling issue has a private key or a raw validator code', () => {
+  const result = z.object({ rows: z.array(z.object({ mode: z.enum(['a', 'b']) }).strict()) })
+    .safeParse({ rows: [{ mode: 'c', [path]: trace }] })
+  expect(result.success).toBe(false)
+  expect.assertions(4)
+  try { throwInputInvalid(result.error) } catch (error) {
+    expect((error as Error).message).toContain('rows.0.mode')
+    expect(JSON.stringify(error)).not.toMatch(leak)
+    expect((error as Error).message).not.toMatch(leak)
+  }
+})
+
+it('keeps unclassified evidence separate from advice and rejects private diagnostics inside receipts', () => {
+  const legacy = mcp(new Error('POST http://localhost:8000/v2/tasks failed: 418'))
+  expect(legacy.outcome).toMatchObject({
+    message: 'POST http://localhost:8000/v2/tasks failed: 418', recoveryActions: [], nextAction: expect.stringMatching(/do not resubmit/i),
+  })
+  const endpoint = 'http://127.0.0.1:9000/v1/tasks'
+  for (const upstreamMsg of [trace, path, validator, 'sk-1234567890abcdef']) {
+    const unsafe = encodeStructuredErrorMessage({ url: 'https://relay.example.com/v1/tasks', upstreamMsg }, 'Request failed')
+    expect(mcp(new Error(unsafe)).outcome.message).toBe('Request failed')
+  }
+  for (const url of [endpoint + '?token=secret-value', endpoint + path, 'https://user:secret-value@example.com/v1/tasks']) {
+    const unsafe = encodeStructuredErrorMessage({ url, upstreamMsg: trace, stack: windows }, 'Provider request failed')
+    for (const msg of [unsafe, 'POST ' + url + ' failed']) {
+      const serialized = JSON.stringify(mcp(new Error(msg)))
+      expect(serialized).not.toMatch(leak)
+      expect(serialized).not.toContain('secret-value')
+      expect(serialized).not.toContain(VENDOR_ERROR_IPC_MARKER)
+    }
+  }
+})
+
+it('keeps the Resident artifact failure and advice together without filesystem details', () => {
+  const code = 'capability_execution_failed'
+  const advice = surfacePortFailureAdvice({ code })
+  const failure = laneFailureFromDecision({ toolName: 'make_artifact', code, message: trace,
+    fallbackCode: 'capability_unsupported', nextAction: 'Check the action.', advice })
+  expect(renderLaneToolFailure(failure)).toBe('The action could not be completed.\nNext: Review the failure and the current result before deciding whether to retry.')
+})
+
+it('keeps a path refusal actionable without the attempted absolute path', () => {
+  const readOutside = () => containPath(path, '/tmp/nomi-project')
+  expect(readOutside).toThrow(/outside this project or its permitted read-only Skill packages/)
+  expect(readOutside).toThrow(/relative to the project root/)
+  expect(readOutside).not.toThrow(leak)
+})
+
+it('returns safe before_tool feedback verbatim and keeps diagnostics private', async () => {
+  const feedback = 'Ask the user to reopen this project before writing.'
+  expect(await boundary().prepare('write_script', {}, fail(new Error(feedback)))).toBe(feedback)
+  for (const reason of [path, validator, trace, windows, 'sk-1234567890abcdef']) {
+    const result = await boundary().prepare('write_script', {}, fail(new Error(reason)))
+    expect(result).toMatch(/Next: /)
+    expect(result).not.toMatch(leak)
+  }
 })

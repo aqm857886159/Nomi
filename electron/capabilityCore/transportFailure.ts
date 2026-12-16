@@ -110,11 +110,8 @@ function rawCodeOf(error: unknown): string | undefined {
 export function zodFieldDetail(error: unknown): string | undefined {
   const issues = zodIssuesOfError(error);
   if (!issues || issues.length === 0) return undefined;
-  return issues.slice(0, 6).flatMap((issue) => {
-    const path = issue.path.join(".");
-    const expected = typeof issue.expected === "string" ? issue.expected : issue.code;
-    return [`${path || "(root)"}: ${expected || "invalid"}`];
-  }).join("; ") || undefined;
+  return issuesFromZod(issues, undefined).slice(0, 6)
+    .map(({ path, expected, kind }) => `${path}: ${expected || kind}`).join("; ") || undefined;
 }
 
 /** Extract structured ToolInputIssue[] from ZodError or an input-invalid error carrying issues. */

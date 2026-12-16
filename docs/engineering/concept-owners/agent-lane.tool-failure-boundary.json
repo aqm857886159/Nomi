@@ -66,6 +66,18 @@
     {
       "path": "electron/shared/agentLane/toolInputIssues.ts",
       "symbol": "issuesFromPiSchema"
+    },
+    {
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "beforeToolRefusal"
+    },
+    {
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "throwLaneToolFailure"
+    },
+    {
+      "path": "electron/capabilityCore/transportFailure.ts",
+      "symbol": "zodFieldDetail"
     }
   ],
   "forbidden_derivations": [],
@@ -79,8 +91,10 @@
     "electron/shared/agentLane/laneFailureFromDecision.ts",
     "electron/capabilityCore/mcpInputValidationDetails.ts",
     "electron/capabilityCore/mcpToolErrorResults.ts",
-    "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts"
+    "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+    "electron/agentLane/laneCodingPaths.mts",
+    "electron/agentLane/laneNativeAssembly.mts"
   ],
   "since": "2026-11-07",
-  "notes": "合同 docs/fixes/2026-11-07-agent-tool-failure-boundary.root-cause.json。用户原话「经常出现什么参数不对 重试等问题」。pi 的立即结果（prepareArguments / validateToolArguments 抛错、before_tool 的拦截）跳过 after_tool，熔断以前只挂在钩子上、一次都数不到。现在 lane 注册的每个工具的 prepareArguments 都被 createLaneToolInputBoundary 包一层（先判墙、再跑工具自己的准备步骤、再用 pi 自己的校验器判），before_tool 准备步骤的 Zod 与 LaneDomainFailure 交给同一个 prepare，执行层失败在 laneHost 的 after_tool 经同一个 settle 记进同一个熔断。正文只由 toolArgumentsRejected / renderLaneToolFailure 生成，字段清单只由 toolInputIssues 的三个适配器（TypeBox / Zod / 准入）归一、renderToolInputIssue 一行一条。旧的 laneArgumentFailure.ts、applyCanvasToolCall 的第二次校验、after_tool 的「第 5 次终止」已删。 起草拒收的 generationProblemModelText 把抛出点已定的闭合原因投影成模型正文与可执行下一步，供 MCP / lane 同读；它不新增准入判据，也不从正文反推失败种类。 2026-12-16 MCP SDK、pi、Zod、准入和回环错误在 toolInputIssues 归一。laneToolContract 在执行和重放之前投影公开事实。"
+  "notes": "合同 docs/fixes/2026-11-07-agent-tool-failure-boundary.root-cause.json。用户原话「经常出现什么参数不对 重试等问题」。pi 的立即结果（prepareArguments / validateToolArguments 抛错、before_tool 的拦截）跳过 after_tool，熔断以前只挂在钩子上、一次都数不到。现在 lane 注册的每个工具的 prepareArguments 都被 createLaneToolInputBoundary 包一层（先判墙、再跑工具自己的准备步骤、再用 pi 自己的校验器判），before_tool 准备步骤的 Zod 与 LaneDomainFailure 交给同一个 prepare，执行层失败在 laneHost 的 after_tool 经同一个 settle 记进同一个熔断。正文只由 toolArgumentsRejected / renderLaneToolFailure 生成，字段清单只由 toolInputIssues 的三个适配器（TypeBox / Zod / 准入）归一、renderToolInputIssue 一行一条。旧的 laneArgumentFailure.ts、applyCanvasToolCall 的第二次校验、after_tool 的「第 5 次终止」已删。 起草拒收的 generationProblemModelText 把抛出点已定的闭合原因投影成模型正文与可执行下一步，供 MCP / lane 同读；它不新增准入判据，也不从正文反推失败种类。 2026-12-16 MCP SDK、pi、Zod、准入和回环错误在 toolInputIssues 归一。laneToolContract 在执行和重放之前投影公开事实。 2026-12-17 审批拒绝原话由审批闸交回，before_tool 的公开拒收不加重试建议。原生路径拒绝在 pi 丢失错误类型前交给 throwLaneToolFailure，和描述符复用同一份正文与公开信封。zodFieldDetail 只读归一后的字段和约束。"
 }

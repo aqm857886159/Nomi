@@ -2,7 +2,8 @@ import { ProtocolError, ProtocolErrorCode, type CallToolResult } from '@modelcon
 import { readIpcFailureMessage, readStructuredIpcFailure } from '../shared/contracts/ipcInvokeFailure'
 import { MCP_READ_TOOL_NAME } from '../shared/agentCapabilities/mcpTransportNames'
 import { L, rec, type ResultLocale } from './mcpToolResultsFormat'
-import { confirmPublicError } from '../shared/generationFailureWire'
+import { confirmPublicError, parseVendorErrorFromMessage, stripVendorErrorMarker } from '../shared/generationFailureWire'
+import { encodeStructuredErrorMessage, VENDOR_ERROR_IPC_MARKER } from '../shared/vendorFailure'
 import { GENERATION_INPUT_INVALID_CODE } from '../shared/agentCapabilities/admissionRejectionHints'
 import { toolErrorHint, toolUserActionHint } from '../shared/generationFailureCopy'
 import {
@@ -73,6 +74,33 @@ export function toolErrorResult(toolName: string, error: unknown, locale: Result
   return { content: [{ type: 'text', text }], isError: true, structuredContent: { nomiOutcome: outcome } }
 }
 
+// Only versioned collection endpoints, never userinfo, item IDs, queries or fragments.
+function publicLoopbackEndpoint(url: string): string {
+  return /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?\/v\d+\/[a-z]{1,32}$/.test(url) ? url : '<url>'
+}
+
+/** The structured receipt retains public IPC evidence. Never forward an unchecked opaque blob. */
+function legacyReceipt(source: string, message: string): string {
+  if (!source.includes(VENDOR_ERROR_IPC_MARKER)) {
+    return message.includes('<url>')
+      ? externalCopy(sanitizeCapabilityErrorText(stripVendorErrorMarker(source), 1800, publicLoopbackEndpoint))
+      : message
+  }
+  if (source.length > 1800) return message
+  const payload = rec(parseVendorErrorFromMessage(source))
+  for (const [key, value] of Object.entries(payload)) {
+    if (key === 'url') {
+      const host = typeof value === 'string' && /^https:\/\/([a-z0-9.-]+)\/v\d+\/[a-z]{1,32}$/.exec(value)?.[1]
+      if (!toolField(host)) return message
+    } else if (key === 'httpStatus' && typeof value === 'number') continue
+    else if (key === 'retryable' && typeof value === 'boolean') continue
+    else if (key === 'upstreamMsg') {
+      if (typeof value !== 'string' || sanitizeCapabilityErrorText(value, 256) !== value) return message
+    } else if (!['vendorKey', 'method', 'category', 'upstreamCode'].includes(key) || !toolField(value)) return message
+  }
+  return encodeStructuredErrorMessage(payload, message) === source ? source : message
+}
+
 export function buildToolErrorOutcome(
   toolName: string,
   error: unknown,
@@ -80,8 +108,9 @@ export function buildToolErrorOutcome(
 ): { text: string; outcome: Record<string, unknown> & { message: string; nextAction: string; errorCode: string | null } } {
   const ctx = { locale }
   const validationCode = zodIssuesOfError(error) ? 'capability_input_invalid' : undefined
-  const rawMessage = validationCode ?? (error instanceof TypeError || error instanceof SyntaxError || error instanceof RangeError
-    ? '' : externalCopy(sanitizeCapabilityErrorText(readIpcFailureMessage(error), 1800)))
+  const source = validationCode ?? (error instanceof TypeError || error instanceof SyntaxError || error instanceof RangeError
+    ? '' : readIpcFailureMessage(error))
+  const rawMessage = externalCopy(sanitizeCapabilityErrorText(stripVendorErrorMarker(source), 1800))
   const missingExport = (toolName === 'nomi_export_job' || readStructuredIpcFailure(error)?.channel === 'nomi:exports:status')
     && /^Export job(?: .+)? (?:was )?not found\.?$/i.test(rawMessage)
   const errorRecord = error && typeof error === 'object' ? error as Record<string, unknown> : {}
@@ -117,20 +146,23 @@ export function buildToolErrorOutcome(
   const detailLines = rejected ? formatInvalidInputLines(rejected, locale)
     : details ? [Object.entries(details).map(([key, value]) =>
       `${key}=${typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join(' ').slice(0, 600)] : []
-  const recoveryActions = userText ? [userText] : recover.length ? recover : [nextAction]
+  // Only confirmed domain actions belong in the list. Generic advice stays in nextAction.
+  const recoveryActions = userText ? [userText] : recover
   if (session) recoveryActions.push(session[locale])
+  const instructions = recoveryActions.length ? recoveryActions : [nextAction]
   const text = [
     `✗ ${userText || advice.message}`,
     session?.[locale],
     !userText && headlineCode ? `${L(ctx, '诊断', 'diagnostic')} ${headlineCode}` : null,
     ...detailLines,
     // Plain legacy cancellation/expiry text is a stable receipt. Its action travels in the outcome.
-    ...(!userText && (headlineCode || !rawMessage || advice.message !== rawMessage) ? recoveryActions.map((line, index) => `${index + 1}. ${line}`) : []),
+    ...(!userText && (headlineCode || !rawMessage || advice.message !== rawMessage) ? instructions.map((line, index) => `${index + 1}. ${line}`) : []),
   ].filter(Boolean).join('\n')
   return {
     text: externalCopy(text),
     outcome: {
-      kind: 'error', tool: toolField(toolName) || 'tools/call', errorCode: headlineCode, message,
+      kind: 'error', tool: toolField(toolName) || 'tools/call', errorCode: headlineCode,
+      message: !headlineCode && message === rawMessage ? legacyReceipt(source, message) : message,
       ...(details ? { details } : {}),
       recoveryActions, nextAction,
       ...(userAction ? { nextActions: [userAction.action] } : {}),

@@ -5,9 +5,9 @@
   },
   "id": "2026-12-16-mcp-self-healing-errors",
   "problem_type": "Tool failures must carry actionable public facts across transports",
-  "symptom": "MCP and pi returned validator text, exception stacks and local paths without a usable recovery action.",
-  "direct_cause": "Unknown reasons were copied from validation messages, exceptions escaped pi preparation and execution, and RPC serialized arbitrary nested details. A raw lease error on the B6 direct route has no nextAction. The new projection substituted localized user copy for the machine action, even though the coded failure survived.",
-  "class_root": "The transport could construct failures without a shared projection of safe field facts, reason and required action.",
+  "symptom": "MCP and pi returned validator text, exception stacks and local paths without a usable recovery action. CI also found lost approval and project access reasons, schema paths and discovery errors, changed protocol messages and invented recovery actions.",
+  "direct_cause": "Unknown reasons were copied from validation messages, exceptions escaped pi preparation and execution, and RPC serialized arbitrary nested details. A raw lease error on the B6 direct route has no nextAction. The new projection substituted localized user copy for the machine action, even though the coded failure survived. The new renderer appended advice to final decisions, treated native denials as unclassified exceptions, scrubbed paths together with validator codes, and used generic advice as a confirmed domain action.",
+  "class_root": "Consumers need the original decision, safe field facts and an executable next step for recoverable failures. The design let transport formatting replace the owner’s decision and conflate a terminal refusal, public evidence and machine guidance.",
   "affected_population": [
     "External MCP callers, loopback clients and internal Agent tools"
   ],
@@ -33,11 +33,16 @@
     "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
     "electron/shared/agentLane/laneFailureFromDecision.ts",
     "electron/shared/agentLane/laneToolContract.ts",
-    "electron/shared/agentLane/toolInputIssues.ts"
+    "electron/shared/agentLane/toolInputIssues.ts",
+    "electron/agentLane/laneCodingPaths.mts",
+    "electron/agentLane/laneNativeAssembly.mts",
+    "electron/capabilityCore/transportFailure.ts",
+    "electron/agentLane/laneApprovalGate.ts"
   ],
   "entry_points": [
     "tools/call via SDK and loopback RPC",
-    "pi prepareArguments, beforeToolCall, execute, replay and failure receipts"
+    "pi prepareArguments, beforeToolCall, execute, replay and failure receipts",
+    "Approval policy and feedback, native coding paths, resources/read, prompts/get and five-exit parity"
   ],
   "external_sources": [
     {
@@ -54,9 +59,10 @@
     }
   ],
   "invariants": [
-    "Model-facing failures carry a safe reason and an executable recovery action without raw diagnostics.",
+    "Recoverable failures carry safe machine guidance. An explicit refusal is the instruction itself. A blocked tool must not execute. Unknown failures do not acquire confirmed recoveryActions.",
     "Valid results and denial, timeout and spend semantics survive unchanged.",
-    "Session recovery is executable without a supplied RPC action in either locale. Retain trusted explicit actions and localize the human prompt separately. The text-only path must explain how to obtain a new handle and match it to the intended project."
+    "Session recovery is executable without a supplied RPC action in either locale. Retain trusted explicit actions and localize the human prompt separately. The text-only path must explain how to obtain a new handle and match it to the intended project.",
+    "Protocol errors preserve stable messages and list actions separately. Native access denials contain no resolved path. Validator details retain safe field names only."
   ],
   "invariant_owner_layer": {
     "layer": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
@@ -64,13 +70,33 @@
       "electron/capabilityCore/mcpSelfHealing.test.ts"
     ]
   },
-  "detected_by": "review",
+  "detected_by": "ci",
   "recurrence_check_on": "2026-12-30",
   "doors": [
     {
       "kind": "read",
+      "path": "electron/agentLane/laneCodingPaths.mts",
+      "symbol": "LaneCodingPathError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "read",
       "path": "electron/agentLane/laneHostDrive.mts",
       "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "createLaneApprovalGate"
     },
     {
       "kind": "read",
@@ -89,6 +115,11 @@
     },
     {
       "kind": "read",
+      "path": "electron/capabilityCore/phase4SurfaceTransportAdapters.ts",
+      "symbol": "zodFieldDetail"
+    },
+    {
+      "kind": "read",
       "path": "electron/shared/agentLane/laneToolContract.ts",
       "symbol": "safeToolIssue"
     },
@@ -99,13 +130,23 @@
     },
     {
       "kind": "write",
+      "path": "electron/agentLane/laneApprovalGate.ts",
+      "symbol": "settleWaiting"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneCodingPaths.mts",
+      "symbol": "renderLaneToolFailure"
+    },
+    {
+      "kind": "write",
       "path": "electron/agentLane/laneHost.mts",
       "symbol": "createLaneToolInputBoundary"
     },
     {
       "kind": "write",
-      "path": "electron/agentLane/laneHostDrive.mts",
-      "symbol": "toolFailureAdvice"
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneApprovalGate"
     },
     {
       "kind": "write",
@@ -115,12 +156,27 @@
     {
       "kind": "write",
       "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "toolFailureAdvice"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "beforeToolRefusal"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
       "symbol": "laneFailureOfThrown"
     },
     {
       "kind": "write",
       "path": "electron/agentLane/laneHostDrive.mts",
       "symbol": "renderLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "settleLaneToolResult"
     },
     {
       "kind": "write",
@@ -130,6 +186,11 @@
     {
       "kind": "write",
       "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "takeLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostRecovery.mts",
       "symbol": "laneFailureOfThrown"
     },
     {
@@ -139,6 +200,11 @@
     },
     {
       "kind": "write",
+      "path": "electron/agentLane/laneNativeAssembly.mts",
+      "symbol": "throwLaneToolFailure"
+    },
+    {
+      "kind": "write",
       "path": "electron/agentLane/laneRuntimePort.ts",
       "symbol": "safeLaneFailure"
     },
@@ -146,6 +212,16 @@
       "kind": "write",
       "path": "electron/agentLane/laneRuntimePort.ts",
       "symbol": "laneFailureOfThrown"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "toolField"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "sanitizeCapabilityErrorText"
     },
     {
       "kind": "write",
@@ -164,6 +240,11 @@
     },
     {
       "kind": "write",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "beforeToolRefusal"
+    },
+    {
+      "kind": "write",
       "path": "electron/agentLane/laneTools.mts",
       "symbol": "safeLaneFailure"
     },
@@ -181,6 +262,21 @@
       "kind": "write",
       "path": "electron/agentLane/laneTools.mts",
       "symbol": "toolArgumentsRejected"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "throwLaneToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasWriteTransportAdapters.ts",
+      "symbol": "throwInputInvalid"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/documentWriteTransportAdapters.ts",
+      "symbol": "throwInputInvalid"
     },
     {
       "kind": "write",
@@ -289,6 +385,11 @@
     },
     {
       "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocolResources.ts",
+      "symbol": "toolField"
+    },
+    {
+      "kind": "write",
       "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
       "symbol": "localConfirmationRefusal"
     },
@@ -369,8 +470,28 @@
     },
     {
       "kind": "write",
+      "path": "electron/capabilityCore/phase4SurfaceTransportAdapters.ts",
+      "symbol": "throwInputInvalid"
+    },
+    {
+      "kind": "write",
       "path": "electron/capabilityCore/rpcServer.ts",
       "symbol": "rpcErrorWirePayload"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/skillWriteTransportAdapters.ts",
+      "symbol": "throwInputInvalid"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/timelineTransportAdapters.ts",
+      "symbol": "throwInputInvalid"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/transportFailure.ts",
+      "symbol": "zodFieldDetail"
     },
     {
       "kind": "write",
@@ -454,11 +575,11 @@
     }
   ],
   "door_reduction": {
-    "before": 38,
-    "after": 77,
-    "why_not": "The same symbols were counted before and after. More entry points call the shared owner because they no longer construct private errors. SDK, HTTP, pi lifecycle and receipt APIs have distinct transport contracts. Exclude the six unrelated uses of the local name failureMessage outside mcpHttpBridge."
+    "before": 92,
+    "after": 100,
+    "why_not": "Count the same 38 symbols on b2bb9fbd0 and the CI follow-up, excluding six unrelated failureMessage entries outside mcpHttpBridge. The additional consumers use shared public fields, refusal projection and typed receipts. Native pi execution and JSON-RPC discovery still require their distinct entry points."
   },
-  "generality_proof": "The shared projection discards unrecognized validation prose and shapes public facts at construction. Direct dispatch, typed RPC and pi hooks share the same handling of untrusted text and required recovery actions.",
+  "generality_proof": "The shared projection discards unrecognized validation prose and shapes public facts at construction. Direct dispatch, typed RPC and pi hooks share the same handling of untrusted text and required recovery actions. At the gate a refusal already supplies the instruction. At native execution the boundary must preserve typed failures before pi erases their type. A recovery action in a public domain list requires positive evidence independent of generic nextAction.",
   "shared_boundaries": [
     {
       "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
@@ -479,6 +600,21 @@
       "path": "electron/capabilityCore/mcpToolErrorResults.ts",
       "symbol": "buildToolErrorOutcome",
       "responsibility": "Render the projection in the requested MCP locale."
+    },
+    {
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "beforeToolRefusal",
+      "responsibility": "Keep safe plain hook refusals distinct from validator failures and raw exceptions."
+    },
+    {
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "throwLaneToolFailure",
+      "responsibility": "Record the same denial for the model and the host before pi reduces errors to text."
+    },
+    {
+      "path": "electron/capabilityCore/transportFailure.ts",
+      "symbol": "zodFieldDetail",
+      "responsibility": "Render a bounded path and constraint from normalized issues, without copying validator codes or values."
     }
   ],
   "same_class_entry_points": [
@@ -493,19 +629,34 @@
       "entry_point": "renderLaneToolFailure",
       "disposition": "enforced",
       "evidence": "pi preparation and execution consume the same normalized field facts and actions."
+    },
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "entry_point": "runBeforeToolHook",
+      "disposition": "enforced",
+      "evidence": "G3a, L1 F3 and lane-slice check fail-closed decisions and the original model input. C58 also checks the real request after a denied project read."
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocolResources.ts",
+      "entry_point": "registerMcpResourceAndPromptHandlers",
+      "disposition": "enforced",
+      "evidence": "nomiMcpSkills exercises missing, invalid, stale and valid requests. Host exceptions and unsafe prompt identifiers are absent from the full SDK frame."
     }
   ],
   "recurrence_of": [
     "2026-11-29-mcp-capability-input-invalid-details",
-    "2026-11-07-agent-tool-failure-boundary"
+    "2026-11-07-agent-tool-failure-boundary",
+    "2026-12-13-mcp-real-case-opt"
   ],
   "recurrence": {
     "classification": "recurring",
-    "reason": "Every new validator keyword, tool or thrown exception can cross either transport.",
+    "reason": "The same projection is used for arbitrary future validators, hook failures and discovery requests. Missing typed facts or conflating advice with domain actions can silently change a previously correct failure.",
     "same_class_scan": [
-      "node scripts/door-map.mjs buildToolErrorOutcome createLaneToolInputBoundary extractSchemaValidationDetails handleTrustDowngrade issuesFromToolError laneFailureOfThrown laneToolFailureToRpc localConfirmationRefusal normalizeInvalidInputDetails projectForModel renderLaneToolFailure renderToolInputIssue rpcErrorFromPayload rpcErrorWirePayload safeLaneFailure toolArgumentsRejected toolFailureAdvice confirmationMessage mcpUnauthenticatedResponse failureMessage fastFailMessage generationDenialOutcome publicRunData readDiscovery safeToolIssue sanitizeCapabilityErrorText toolField publicToolReply toolErrorResult",
+      "node scripts/door-map.mjs buildToolErrorOutcome createLaneToolInputBoundary extractSchemaValidationDetails handleTrustDowngrade issuesFromToolError laneFailureOfThrown laneToolFailureToRpc localConfirmationRefusal normalizeInvalidInputDetails projectForModel renderLaneToolFailure renderToolInputIssue rpcErrorFromPayload rpcErrorWirePayload safeLaneFailure toolArgumentsRejected toolFailureAdvice confirmationMessage mcpUnauthenticatedResponse failureMessage fastFailMessage generationDenialOutcome publicRunData readDiscovery safeToolIssue sanitizeCapabilityErrorText toolField publicToolReply toolErrorResult throwInputInvalid zodFieldDetail LaneCodingPathError settleLaneToolResult takeLaneToolFailure createLaneApprovalGate beforeToolRefusal throwLaneToolFailure settleWaiting",
       "rg isError and error.message across electron/capabilityCore and electron/agentLane located both typed RPC and pi immediate exits.",
-      "rg lease_expired and reselect_project found the direct projectLease.ts throw, canvasReadPublicError.ts, dispatcherProjectSession.ts and generationFailureCopy.ts. Existing tests covered only an explicit action in mcpToolResults.test.ts."
+      "rg lease_expired and reselect_project found the direct projectLease.ts throw, canvasReadPublicError.ts, dispatcherProjectSession.ts and generationFailureCopy.ts. Existing tests covered only an explicit action in mcpToolResults.test.ts.",
+      "Checked throwInputInvalid, zodFieldDetail, LaneCodingPathError, settleLaneToolResult and takeLaneToolFailure with door-map plus the resident-composer-receipt-fix, mcp-skills-integration and mcp-l1-handshake readers.",
+      "CI follow-up on b2bb9fbd0 reproduced 7 failures in 23 Vitest cases and 5 failures in 46 Node loopback cases. After repair the original Vitest cases passed 23/23 and test:agent-runtime passed 535/535. mcpSelfHealing passed 88/88, including the unchanged 74 samples (39 nextAction, 29 Next lines, 6 equivalent instructions, 0 detected leaks), 2 successful controls, 4 session/project tests and 8 CI regression tests."
     ]
   },
   "prevention": {
@@ -513,15 +664,24 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
     "enforcement_path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
-    "invariant": "Both tool surfaces must construct public failures from bounded field facts and a non-empty recovery step.",
+    "invariant": "Preserve owner decisions and public evidence independently of machine guidance. Supply a recovery step only where a further action is meaningful.",
     "failure_mode": "Unsupported validation text becomes a field-level invalid value. Technical exceptions direct the caller to inspect current state before retrying.",
     "exception_policy": "none",
-    "strategy": "Remove duplicated schema traversal and normalize before rendering messages or serializing structured data. Preserve policy decisions without replay.",
+    "strategy": "Create typed path refusals before pi discards the error object, preserve approval feedback at the blocking hook, and render validation detail from normalized fields. Keep machine steps distinct from the public recovery list and protocol message.",
     "artifacts": [
       "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
       "electron/shared/agentLane/toolInputIssues.ts",
       "electron/shared/agentLane/laneToolContract.ts",
-      "electron/capabilityCore/mcpToolErrorResults.ts"
+      "electron/capabilityCore/mcpToolErrorResults.ts",
+      "electron/agentLane/laneCodingPaths.mts",
+      "electron/agentLane/laneNativeAssembly.mts",
+      "electron/capabilityCore/transportFailure.ts",
+      "electron/agentLane/laneHostDrive.mts",
+      "electron/agentLane/laneTools.mts",
+      "electron/capabilityCore/mcpProtocol.ts",
+      "electron/capabilityCore/mcpProtocolResources.ts",
+      "electron/agentLane/laneApprovalGate.ts",
+      "electron/agentLane/laneToolInputBoundary.mts"
     ]
   },
   "regression_tests": [
@@ -546,8 +706,9 @@
     "rationale": "The existing SDK validators decide validity. Nomi owns domain-specific error projection and approval semantics independently of the validator version.",
     "exit_criteria": []
   },
-  "migration": "No storage changes. Preserve legacy plain RPC errors after sanitization, closed denial actions and public field names.",
+  "migration": "No persistent format change. Preserve safe legacy evidence without granting new domain actions. Protocol guidance travels in error.data.nextAction, and explicit approval feedback remains the entire tool result.",
   "residual_risks": [
-    "Six forced failures per arm cover one Codex model and a temporary read-only project. They do not estimate production success, live paid execution or desktop UI behavior."
+    "Six forced failures per arm cover one Codex model and a temporary read-only project. They do not estimate production success, live paid execution or desktop UI behavior.",
+    "December 17 CI follow-up is Node-only. Desktop walkthroughs and the earlier six-task model comparison have not been run on this revision."
   ]
 }

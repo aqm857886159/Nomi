@@ -6,7 +6,8 @@ import type { ModelAvailabilityFacts } from '../shared/agentCapabilities/modelSp
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import type { JsonValue } from '@earendil-works/pi-ai';
 import type { LaneBranchQuery, LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
-import type { LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
+import { LaneDomainFailure, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
+import { throwLaneToolFailure } from './laneTools.mjs';
 import {
   createLaneCodingTools,
   LANE_CODING_TOOL_EFFECTS,
@@ -58,12 +59,15 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
     ...input,
     factories: input.factories ?? await loadPiCodingToolFactories(),
     canReadProject,
-  })).map((tool) => tool.name === 'read' ? tool : ({
+  })).map((tool) => ({
     ...tool,
     execute: async (...args: Parameters<typeof tool.execute>) => {
       const denial = await toolAccessDenial(tool.name);
       if (denial) throw new Error(denial);
-      return tool.execute(...args);
+      try { return await tool.execute(...args); } catch (error) {
+        if (error instanceof LaneDomainFailure) throwLaneToolFailure(args[0], error.failure);
+        throw error;
+      }
     },
   }));
 

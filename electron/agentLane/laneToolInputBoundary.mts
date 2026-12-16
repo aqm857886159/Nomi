@@ -28,6 +28,8 @@ import type { LaneToolOwnFailureCode } from '../shared/observability/errorTaxono
 import {
   inferTargetSurfaceForTool,
   normalizeCapabilityTargetSurface,
+  sanitizeCapabilityErrorText,
+  toolField,
 } from '../shared/agentCapabilities/capabilityErrorProjection.js';
 import {
   LANE_IDENTICAL_FAILURE_BLOCK,
@@ -39,6 +41,14 @@ import type { LaneToolFailureEvent } from './laneRuntimePort.js';
 
 /** 被熔断拦下的那一次调用的码（立即结果没有 `details`，码写在正文首行）。 */
 export const LANE_TOOL_RETRY_STOPPED_CODE = 'tool_retry_stopped' satisfies LaneToolOwnFailureCode;
+
+/** before_tool may reject with a plain instruction. Typed failures keep their own projection. */
+export function beforeToolRefusal(error: unknown): string | undefined {
+  if (!(error instanceof Error) || error.constructor !== Error || 'code' in error || 'errorCode' in error) return;
+  const text = error.message;
+  if (!text.trim() || toolField(text)) return;
+  return sanitizeCapabilityErrorText(text) === text ? text : undefined;
+}
 
 /** 两种立即结果的首行头。`Validation failed for tool "X"` 也是走查脚本数「参数被拒」的那个头。 */
 const rejectedHead = (toolName: string): string => `Validation failed for tool "${toolName}"`;
@@ -216,6 +226,8 @@ export function createLaneToolInputBoundary(options: Readonly<{
         await run();
         return undefined;
       } catch (error) {
+        const refusal = beforeToolRefusal(error);
+        if (refusal) return refusal;
         const failure = laneFailureOfThrown(toolName, error, {
           args, schema: originals.get(toolName)?.parameters, example: exampleOf(toolName),
         });

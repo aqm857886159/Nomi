@@ -45,7 +45,7 @@ import { laneOriginalText } from './laneOriginalInput.mjs';
 import type { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
-import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
+import { beforeToolRefusal, type createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import type { LaneTraceRun } from './laneTrace.mjs';
 import type { attachLaneTrace } from './laneTraceRecorder.mjs';
 import type { createLaneTurnBudget } from './laneTurnBudget.mjs';
@@ -190,11 +190,6 @@ export function createLaneHostDrive(deps: {
     return drained;
   };
 
-  const blockedReason = (reason: string | undefined) => {
-    const advice = toolFailureAdvice('gate_denied', {});
-    return (sanitizeCapabilityErrorText(reason) || advice.message) + '\nNext: ' + advice.nextAction;
-  };
-
   const preflightTool = async (
     toolCallId: string,
     toolName: string,
@@ -216,7 +211,7 @@ export function createLaneHostDrive(deps: {
       };
     }
     const accessDenial = await toolAccessDenial(toolName);
-    if (accessDenial) return { block: true, reason: blockedReason(accessDenial) };
+    if (accessDenial) return { block: true, reason: accessDenial };
     const preflightSignal = signal ?? new AbortController().signal;
     const rejected = await toolInput.prepare(
       toolName,
@@ -250,9 +245,11 @@ export function createLaneHostDrive(deps: {
       }
       if (!outcome.allow) {
         if (outcome.decision === 'cancelled' && outcome.cause !== 'restart' && signal?.aborted) {
-          return { block: true, reason: blockedReason('Tool execution was cancelled before completion.') };
+          return { block: true, reason: 'Tool execution was cancelled before completion.' };
         }
-        return { block: true, reason: blockedReason(outcome.reason) };
+        // Explicit feedback is the user's instruction for the next turn.
+        const reason = outcome.decision === 'denied' ? outcome.reason : sanitizeCapabilityErrorText(outcome.reason);
+        return { block: true, reason: reason || toolFailureAdvice('gate_denied', {}).message };
       }
     }
 
@@ -287,7 +284,7 @@ export function createLaneHostDrive(deps: {
     try {
       return await preflightTool(id, name, args, signal);
     } catch (error) {
-      return { block: true, reason: renderLaneToolFailure(laneFailureOfThrown(name, error, { args })) };
+      return { block: true, reason: beforeToolRefusal(error) ?? renderLaneToolFailure(laneFailureOfThrown(name, error, { args })) };
     }
   };
 

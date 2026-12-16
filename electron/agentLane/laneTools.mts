@@ -44,6 +44,12 @@ function rememberToolFailure(toolCallId: string, failure: LaneToolFailureShape):
   pendingToolFailures.set(toolCallId, laneToolPublicFailure(failure));
 }
 
+/** pi keeps only Error.message. Preserve the same typed decision for afterToolCall and replay. */
+export function throwLaneToolFailure(toolCallId: string, failure: LaneToolFailureShape): never {
+  rememberToolFailure(toolCallId, failure);
+  throw new LaneToolFailure(failure);
+}
+
 export function takeLaneToolFailure(toolCallId: string): LaneToolPublicFailure | undefined {
   const failure = pendingToolFailures.get(toolCallId);
   if (failure) pendingToolFailures.delete(toolCallId);
@@ -206,8 +212,7 @@ export function createLaneTools(
             issuesFromZod(bound.error.issues, params, parameters),
             descriptor.examples[0]?.arguments,
           );
-          rememberToolFailure(toolCallId, failure);
-          throw new LaneToolFailure(failure);
+          throwLaneToolFailure(toolCallId, failure);
         }
         const startedAt = performance.now();
         const guardTimeoutMs = timeoutMs + LANE_TOOL_DEADLOCK_GUARD_MARGIN_MS;
@@ -243,8 +248,7 @@ export function createLaneTools(
           })
           .finally(() => signal.removeEventListener('abort', onAbort));
         if (!outcome.ok) {
-          rememberToolFailure(toolCallId, outcome.failure);
-          throw new LaneToolFailure(outcome.failure);
+          throwLaneToolFailure(toolCallId, outcome.failure);
         }
         const shown = truncateForModel(outcome.text);
         const text = outcome.nextAction ? `${shown.text}\n${renderLaneToolNextAction(outcome.nextAction)}` : shown.text;
