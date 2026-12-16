@@ -101,9 +101,9 @@ export function describeSurfaceFailure(message: string, transient?: boolean) {
     kind: problem.kind,
     reason,
     hint: hint || i18n.t('agentPanelV4.errorCheckStatus'),
+    /** 动作表给这一类的主次（与节点卡同一份）；错误条按自己接得上的动作用 pickFailureButtons 退让，不在出口再认一遍。 */
     primary: problem.primary,
-    /** 这一类失败的主动作是不是「去模型设置核对 / 换接入」——错误条据此把主按钮接到设置页，不在出口再认一遍 primary。 */
-    opensModelSettings: (['switch-model', 'switch-same-capability', 'open-model-access', 'fix-model-kind'] as const).some(action => action === problem.primary),
+    secondary: problem.secondary,
     raw: problem.raw || message,
   }
 }

@@ -255,6 +255,7 @@ export const ActionCard = forwardRef<HTMLButtonElement, ActionCardProps>(functio
 const WORKBENCH_BUTTON_SIZE = {
   md: 'h-8 px-3 text-body-sm',
   sm: 'h-7 px-3 text-caption', // 时间线卡片内的紧凑动作
+  xs: 'h-6 px-2 text-micro', // 分镜画面格（76–136px 宽）里的失败动作
 } as const
 
 const WORKBENCH_BUTTON_VARIANT = {
@@ -274,6 +275,12 @@ const WORKBENCH_BUTTON_VARIANT = {
   danger: cn(
     'border-0 bg-nomi-danger text-nomi-paper',
     'hover:opacity-90',
+  ),
+  // 文字次动作:无底无框、高度贴字、不留内边距(和旁边的说明文字左缘对齐),字号仍跟 size 走。
+  // 失败的次动作(「仍要重试」等)用它——主次一眼分得出,次动作也还在眼前,不收进「⋯」。
+  text: cn(
+    'h-auto min-h-0 border-0 bg-transparent px-0 text-nomi-ink-60',
+    'hover:text-nomi-ink',
   ),
 } as const
 

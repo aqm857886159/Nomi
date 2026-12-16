@@ -5,9 +5,13 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationFeedback } from '../../observability/useGenerationFeedback'
 import { GenerationStatusBar } from './GenerationStatusBar'
 
-export function NodeGenerationStatus({ node, keyframeNode, summaryInCard }: { summaryInCard?: boolean; node?: GenerationCanvasNode | null; keyframeNode?: GenerationCanvasNode | null }): JSX.Element | null {
+/**
+ * `errorInCard`：失败原因已经说在卡（格）里了，这条状态条就不再重复同一句（分镜镜头行常规档；紧凑档格子太小，原因照旧说在这条里）。
+ * 结果不明那一类本来就只在卡里说。
+ */
+export function NodeGenerationStatus({ node, keyframeNode, summaryInCard, errorInCard = false }: { summaryInCard?: boolean; errorInCard?: boolean; node?: GenerationCanvasNode | null; keyframeNode?: GenerationCanvasNode | null }): JSX.Element | null {
   const cardNode = keyframeNode?.status === 'error' ? keyframeNode : node
-  const inCard = summaryInCard && (cardNode?.status === 'recoverable' || (cardNode?.status === 'error' && generationFailureActions(cardNode.error ?? '').primary === 'release-regenerate'))
+  const inCard = summaryInCard && (cardNode?.status === 'recoverable' || (cardNode?.status === 'error' && (errorInCard || generationFailureActions(cardNode.error ?? '').primary === 'release-regenerate')))
   const feedback = useGenerationFeedback(node, keyframeNode)
   if (inCard) return null
   if (isLocalProcessingProgressPhase(node?.progress?.phase) || !feedback) return null

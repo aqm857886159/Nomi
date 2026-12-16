@@ -1,0 +1,490 @@
+{
+  "$comment": "失败动作只读一张表（2026-12-16）：镜头行 / 参考卡 / 任务中心 / Agent 条的失败主次按钮对齐节点卡，守卫与 400 主「换个模型」次「仍要重试」，429 仍「重试」为主；付费重跑入口集合不变。小的可见改动：用生产组件实验室与真窗截图交协调审。对照表见 mapping.md，断言从那里抄。",
+  "board": "FailureActionsOneTable",
+  "approvedOn": "2026-12-16",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-16",
+    "approver": "Mac 协调（小的可见改动由协调自批，2026-12-14 决定）",
+    "quote": "「Agent 条守卫 / 被拒时主按钮：选 a「换个模型」（打开输入框旁模型选择器），删 opensModelSettings。」「标题改中性：zh「这次请求没有发出去，停在了这台电脑上」，en「This request never left this computer」；节点卡同步。」「说明压短：去掉结尾「处理好之后可以换个模型，或直接重试」；保留「服务商没收到」和常见原因，目标 zh ≤ 2 行、en ≤ 3 行（在 Agent 条宽度下）。不写扣费相关的话。」「400 拒绝原话在镜头行 / 参考卡：不加引用框，原话留在悬停说明里，原因行写「服务商拒绝了这次请求」。」「compact 400 设置图标位置歪：另记待办，不进本线。」（协调裁决，看过 compare.png 全部 4 段，2026-12-16）",
+    "canvas": "生产组件实验室与真窗截图（不进仓库）",
+    "source": "实现线 L-failure-actions-one-table 第一段报告 + 协调裁决（report.md）"
+  },
+  "designIntent": "同一种失败在节点卡、镜头行、参考卡、任务中心、Agent 条上主次一致：本机拦下（守卫）或服务商拒绝（400）时先换个模型、仍要重试放次位；限流（429）仍先重试。主次由判断失败的那一处一次交出，各面只读，不各自补。能付费重跑的入口一个不少。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "Runway",
+      "url": "https://help.runwayml.com/hc/en-us/sections/51474678698899-Generation-Troubleshooting",
+      "absent": "2026-12-16 查了 Runway 帮助中心 Generation Troubleshooting：原页对本机返回 403，没读到正文；应用内失败卡要登录并花钱才能触发，本线没看到真截图（缺口）。Luma 帮助页拉取被拦。登记表里 Higgsfield 只读到帮助页文字（下一项），LibTV / TapNow / 即梦 / 可灵 的失败卡本线未查。同类产品截图不进仓库，只记 sha256 和日期（目前未截图，无 sha256）。"
+    },
+    {
+      "product": "Higgsfield",
+      "url": "https://higgsfield.ai/creator-hub/help-center/troubleshooting/generation-is-stuck-or-failed",
+      "takeaway": "按原因给下一步：临时错误等一下重试，输入太重简化后重试，放大失败重试或换模型（2026-12-16 读帮助页）",
+      "decisionImpact": "主动作按原因定：守卫 / 400 先换模型，429 先重试"
+    },
+    {
+      "product": "GitHub Actions",
+      "url": "https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs",
+      "takeaway": "只在能重跑时出 re-run，有 job 失败才出「Re-run failed jobs」（2026-12-16 读文档）",
+      "decisionImpact": "整组「重试失败的 N 个」只在有能重跑的失败时出，计数与改前相等"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "镜头行失败原因 · 缩略格内",
+      "max": "最多 6 行；664 宽下英文 4 行放得下",
+      "source": "samples/after/fa-03（664 en 窄档）",
+      "layout": "wide / narrow 写格内；compact 400 格内只留警示标、原因写格外一条",
+      "board": "FailureActionsOneTable",
+      "element": "fa.shot-reason"
+    },
+    {
+      "where": "Agent 条说明",
+      "max": "zh ≤ 2 行、en ≤ 3 行",
+      "source": "协调裁决",
+      "layout": "压短后在 Agent 条宽度下量",
+      "board": "FailureActionsOneTable",
+      "element": "fa.agent-hint"
+    }
+  ],
+  "components": [
+    "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx",
+    "src/workbench/creation/storyboard/shotRow/StoryboardShotFrame.tsx",
+    "src/workbench/creation/storyboard/anchorZone/StoryboardAnchorRow.tsx",
+    "src/workbench/taskCenter/TaskCenterRow.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "分镜镜头行失败区",
+      "files": [
+        "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx",
+        "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx"
+      ],
+      "board": "FailureActionsOneTable",
+      "element": "fa.shot-primary"
+    },
+    {
+      "place": "分镜参考卡失败区",
+      "files": [
+        "src/workbench/creation/storyboard/anchorZone/StoryboardAnchorRow.tsx",
+        "src/workbench/creation/storyboard/anchorZone/StoryboardAnchorZone.tsx"
+      ],
+      "board": "FailureActionsOneTable",
+      "element": "fa.anchor-actions"
+    },
+    {
+      "place": "任务中心失败行",
+      "files": [
+        "src/workbench/taskCenter/TaskCenterRow.tsx",
+        "src/workbench/taskCenter/TaskCenterPanel.tsx"
+      ],
+      "board": "FailureActionsOneTable",
+      "element": "fa.task-primary"
+    },
+    {
+      "place": "Agent 面板对话流里这一轮的错误条",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "FailureActionsOneTable",
+      "element": "fa.agent-actions"
+    },
+    {
+      "place": "Agent 面板级失败条（输入框上方，起不来 / 连不上 / 整轮失败）",
+      "files": [
+        "src/workbench/ai/ProjectAgentResidentShell.tsx"
+      ],
+      "board": "FailureActionsOneTable",
+      "element": "fa.agent-actions"
+    },
+    {
+      "place": "画布节点失败卡（只改标题）",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+        "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx"
+      ],
+      "board": "FailureActionsOneTable",
+      "element": "fa.node-title"
+    },
+    {
+      "place": "批量通知「重试失败的 N 个」",
+      "files": [
+        "src/workbench/generationCanvas/components/batchPlanPreview.ts"
+      ],
+      "board": "FailureActionsOneTable",
+      "element": "fa.batch-retry-failed"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/preview/TimelinePreview.tsx",
+      "reason": "只读原因文字、不读动作，且在 Mac2 #1924 范围，本线不碰"
+    },
+    {
+      "file": "src/workbench/ai/v4/AgentPanelV4Cards.tsx",
+      "reason": "任务卡的错误条只在 run 失败且读不到原因时出（laneViewModel.taskCardFor 不写 error，AgentPanelV4Panel 只补 productionRunId），走 kind task →「去任务中心」，不经服务商失败分类，本板不改它"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/01-vocabulary.tsx",
+      "reason": "设计实验室 v4 词汇屏，用假数据演示既有错误条，不是产品里的一处"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/03-flow.tsx",
+      "reason": "设计实验室 v4 流程屏，用假数据演示既有错误条，不是产品里的一处"
+    },
+    {
+      "file": "src/devlab/designLab/retiredModels/retiredModelsLabKit.tsx",
+      "reason": "下架模型失败卡实验室屏，只出 model-retired 类，本板不改它的主次与标题"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "FA-1a",
+      "function": "失败后给下一步（守卫 / 400）·镜头行",
+      "before": "镜头行 / 参考卡 / 任务中心只一颗「重试」，Agent 条「重来」",
+      "after": "fa.shot-primary",
+      "placement": "direct",
+      "ifRemoved": "原样重试多半再被拦 / 被拒，白等一轮"
+    },
+    {
+      "censusId": "FA-1b",
+      "function": "失败后给下一步（守卫 / 400）·参考卡",
+      "before": "镜头行 / 参考卡 / 任务中心只一颗「重试」，Agent 条「重来」",
+      "after": "fa.anchor-actions",
+      "placement": "direct",
+      "ifRemoved": "原样重试多半再被拦 / 被拒，白等一轮"
+    },
+    {
+      "censusId": "FA-1c",
+      "function": "失败后给下一步（守卫 / 400）·任务中心",
+      "before": "镜头行 / 参考卡 / 任务中心只一颗「重试」，Agent 条「重来」",
+      "after": "fa.task-primary",
+      "placement": "direct",
+      "ifRemoved": "原样重试多半再被拦 / 被拒，白等一轮"
+    },
+    {
+      "censusId": "FA-1d",
+      "function": "失败后给下一步（守卫 / 400）·Agent 条",
+      "before": "镜头行 / 参考卡 / 任务中心只一颗「重试」，Agent 条「重来」",
+      "after": "fa.agent-actions",
+      "placement": "direct",
+      "ifRemoved": "原样重试多半再被拦 / 被拒，白等一轮"
+    },
+    {
+      "censusId": "FA-2a",
+      "function": "仍然想重试（可能是临时问题）·镜头行 / 参考卡（同一个 onGenerate）",
+      "before": "那颗「重试」",
+      "after": "fa.shot-secondary",
+      "placement": "direct",
+      "ifRemoved": "临时性拦下时没法再试，付费重跑入口会少"
+    },
+    {
+      "censusId": "FA-2b",
+      "function": "仍然想重试（可能是临时问题）·任务中心（同一个 retry_generation）",
+      "before": "那颗「重试」",
+      "after": "fa.task-retry-anyway",
+      "placement": "direct",
+      "ifRemoved": "临时性拦下时没法再试，付费重跑入口会少"
+    },
+    {
+      "censusId": "FA-3",
+      "function": "一次性重跑一整组失败",
+      "before": "重试失败的 N 个",
+      "after": "fa.batch-retry-failed",
+      "placement": "direct",
+      "ifRemoved": "整组失败只能逐个点"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "小的可见改动由协调自批，大的交用户",
+      "source": "协调会话 2026-12-14 决定",
+      "stillValid": "算数：本板只改失败动作的主次与标题文字"
+    },
+    {
+      "what": "失败归哪类只由一个主人判（errorTaxonomy.decideProblem），各界面只投影",
+      "source": "docs/engineering/direction-checks/2026-12-06-error-taxonomy-one-owner.md",
+      "stillValid": "算数：各面读判断处交出的主次，不各自补"
+    }
+  ],
+  "elements": [
+    {
+      "id": "fa.shot-primary",
+      "region": "镜头行失败区主按钮",
+      "label": "守卫拦下 / 400 拒绝：主「换个模型 / Switch model」（打开本行底栏模型菜单）；429：主「重试」",
+      "change": "changed",
+      "states": [
+        "error",
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "component": "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx（StoryboardFailureActions）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "守卫 / 400：第一颗按钮 name=换个模型，不存在「重试」",
+        "429：第一颗 name=重试"
+      ],
+      "failureKinds": [
+        "守卫拦下",
+        "400 拒绝",
+        "429 限流"
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
+    },
+    {
+      "id": "fa.shot-secondary",
+      "region": "镜头行失败区次按钮",
+      "label": "守卫 / 400：次「仍要重试 / Retry anyway」紧跟主钮、放不下换行、不收进「⋯」；429：次「换个模型」",
+      "change": "changed",
+      "states": [
+        "error",
+        "zh-en",
+        "narrow"
+      ],
+      "component": "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "次钮点击 = 同一个 onGenerate、同一张付费确认卡"
+      ],
+      "failureKinds": [
+        "守卫拦下",
+        "400 拒绝",
+        "429 限流"
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
+    },
+    {
+      "id": "fa.shot-reason",
+      "region": "镜头行失败原因",
+      "label": "原因只出现一次：wide / narrow 写缩略格内（最多 6 行）；compact 写格外一条，格内只留警示标；400 原因行「服务商拒绝了这次请求」，原话留悬停",
+      "change": "changed",
+      "states": [
+        "error",
+        "zh-en",
+        "narrow"
+      ],
+      "component": "src/workbench/creation/storyboard/shotRow/StoryboardShotFrame.tsx、src/workbench/generationCanvas/nodes/NodeGenerationStatus.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "该镜头行内文字等于原因的节点恰好 1 个",
+        "窄档英文原因无省略号",
+        "400：无引用框，title 含服务商原话与技术详情"
+      ],
+      "failureKinds": [
+        "守卫拦下",
+        "400 拒绝"
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
+    },
+    {
+      "id": "fa.anchor-actions",
+      "region": "参考卡失败区主次按钮",
+      "label": "与镜头行同一份主次：守卫 / 400 主「换个模型」次「仍要重试」；429 主「重试」次「换个模型」",
+      "change": "changed",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/creation/storyboard/anchorZone/StoryboardAnchorRow.tsx（共用 StoryboardFailureActions）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "与镜头行读回相同的主次与文字"
+      ],
+      "failureKinds": [
+        "守卫拦下"
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
+    },
+    {
+      "id": "fa.task-primary",
+      "region": "任务中心失败行主按钮",
+      "label": "守卫 / 400：主「换个模型」（定位节点并打开模型菜单）；429 仍「重试」",
+      "change": "changed",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/taskCenter/TaskCenterRow.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "守卫行 name=重试 的按钮 0 个"
+      ],
+      "failureKinds": [
+        "守卫拦下",
+        "429 限流"
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
+    },
+    {
+      "id": "fa.task-retry-anyway",
+      "region": "任务中心「仍要重试」",
+      "label": "守卫 / 400：次「仍要重试」在原因下一行，执行 retry_generation（confirmAndRunNode + 确认卡）",
+      "change": "changed",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/taskCenter/TaskCenterRow.tsx、src/workbench/taskCenter/taskCenterEntries.ts",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "row.action.kind 仍为 retry_generation",
+        "该行内「仍要重试」恰好 1 个"
+      ],
+      "failureKinds": [
+        "守卫拦下"
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
+    },
+    {
+      "id": "fa.batch-retry-failed",
+      "region": "整组「重试失败的 N 个」",
+      "label": "不改样子，只改判据来源；计数与能不能点同改前",
+      "change": "unchanged",
+      "states": [
+        "error"
+      ],
+      "component": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "count、可点与否、failureIds 与改前相等"
+      ],
+      "failureKinds": [
+        "守卫拦下",
+        "400 拒绝",
+        "429 限流",
+        "结果不明",
+        "余额不足"
+      ],
+      "note": "V-failure-actions-accept：读码核过 batchPlanPreview 经 offersPaidRerun；改前改后相等由 batchPlanPreview.retryable.test.ts 证；本元素不改样子，无专属截图"
+    },
+    {
+      "id": "fa.agent-title",
+      "region": "Agent 条标题",
+      "label": "中性：zh「这一轮没跑完：这次请求没有发出去，停在了这台电脑上」，en「This turn stopped: This request never left this computer」",
+      "change": "changed",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx、src/i18n/locales/generationCommon.ts",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "不含「生成失败」「这次生成没有发出去」"
+      ],
+      "failureKinds": [
+        "守卫拦下"
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
+    },
+    {
+      "id": "fa.agent-hint",
+      "region": "Agent 条说明",
+      "label": "定稿：zh「服务商没收到。常见原因：出网被拦、密钥缺失或请求头有非法字符、参考素材读不到。」≤ 2 行；en「The provider never received it. Common causes: blocked outbound traffic, a missing or malformed API key or header, or an unreadable reference file.」≤ 3 行；文案在 generationCommon.ts 的 submissionNotSent 下，节点卡同步变；不写扣费相关的话",
+      "change": "changed",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx、src/workbench/observability/classifyError.ts（describeSurfaceFailure）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "zh 行数 ≤ 2，en ≤ 3",
+        "不含扣费相关词与被删的结尾句"
+      ],
+      "failureKinds": [
+        "守卫拦下"
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
+    },
+    {
+      "id": "fa.agent-actions",
+      "region": "Agent 条主次按钮",
+      "label": "守卫 / 400：主「换个模型」（打开输入框旁模型选择器），次「仍要重试」（今天「重来」的 onAction）；删 opensModelSettings；429 仍「重来」",
+      "change": "changed",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx、src/workbench/observability/classifyError.ts",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "第一颗按钮 name=换个模型，不存在「重来」",
+        "次钮点击调 onAction 一次"
+      ],
+      "failureKinds": [
+        "守卫拦下",
+        "400 拒绝",
+        "429 限流"
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
+    },
+    {
+      "id": "fa.node-title",
+      "region": "节点卡失败标题",
+      "label": "随中性标题同步：zh「这次请求没有发出去，停在了这台电脑上」，en「This request never left this computer」；主次不改",
+      "change": "changed",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx、src/i18n/locales/generationCommon.ts",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "文字 = 中性标题，不含「这次生成没有发出去」"
+      ],
+      "failureKinds": [
+        "守卫拦下"
+      ],
+      "note": "2026-12-16 独立验收线 V-failure-actions-accept 在验收 HEAD 361b64d87 上真窗逐态核过（zh 亮 1280、en 暗 1280 / 1100x690 / 700x720）；证据索引见 PR 正文"
+    },
+    {
+      "id": "fa.paid-rerun-set",
+      "region": "付费重跑入口集合",
+      "label": "能付费重跑的节点 id 集合、任务中心各行 row.action、batchPlanPreview.failureIds 改前改后相等（守卫、400、429、结果不明、余额不足）",
+      "change": "unchanged",
+      "states": [
+        "error"
+      ],
+      "component": "electron/shared/generationFailureCopy.ts（failureActionsFor）、src/workbench/taskCenter/taskCenterEntries.ts、src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "三样改前改后相等"
+      ],
+      "failureKinds": [
+        "守卫拦下",
+        "400 拒绝",
+        "429 限流",
+        "结果不明",
+        "余额不足"
+      ],
+      "note": "V-failure-actions-accept：34 种原因 × 5 种运行形状共 170 种组合，offersPaidRerun 与 main 的 canRetry 逐项相等（临时断言）；假服务商提交笔数守卫 0、其余各 2；无专属截图"
+    }
+  ]
+}

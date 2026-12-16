@@ -129,21 +129,22 @@ export interface LaneModelFacts {
 }
 
 /**
- * 哪些出错的助手消息「后来好了」：同一回合里（用户下一条输入之前）、它后面又接上了一条非 error 的助手消息。
- * pi 自动重试时会把那条错误从状态里删掉、却留在转录里，所以转录里的 error 并不等于「这一回合失败了」。
- * `aborted` 不算接上（用户自己按了停止）。流式中的那条助手消息算接上（重试正在进行）。
+ * 哪些出错的助手消息「已自动重试」：同一回合里（用户下一条输入之前）、它后面又接上了一次助手尝试——成功的、
+ * 又失败的、或正在流式的都算（宿主自动重试时会把那条错误从上下文里删掉、却留在转录里）。所以一回合里只有最后那次
+ * 失败是「这一轮没跑完」，前面的都是被重试掉的那几次；重试中和收场后说法一致。
+ * `aborted` 不算接上（用户自己按了停止）。
  */
 function recoveredErrorEntryIds(entries: readonly LaneSnapshot['transcript'][number][], streaming: boolean): ReadonlySet<string> {
   const recovered = new Set<string>();
-  let laterSettled = streaming;
+  let laterAttempt = streaming;
   for (let index = entries.length - 1; index >= 0; index--) {
     const entry = entries[index]!;
     if (entry.type !== 'message') continue;
     const message = entry.message;
-    if (message.role === 'user' || isLaneInputMessage(message)) { laterSettled = false; continue; }
+    if (message.role === 'user' || isLaneInputMessage(message)) { laterAttempt = false; continue; }
     if (message.role !== 'assistant') continue;
-    if (message.stopReason === 'error') { if (laterSettled) recovered.add(entry.id); continue; }
-    if (message.stopReason !== 'aborted') laterSettled = true;
+    if (message.stopReason === 'error') { if (laterAttempt) recovered.add(entry.id); laterAttempt = true; continue; }
+    if (message.stopReason !== 'aborted') laterAttempt = true;
   }
   return recovered;
 }

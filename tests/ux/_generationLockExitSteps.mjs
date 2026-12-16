@@ -123,7 +123,7 @@ export async function generationLockExitJourney(input) {
     await shot('storyboard-errors')
     const firstRetry = proxy.records.length
     await page.locator('[data-storyboard-scroll]').evaluate(element => { element.scrollTop = element.scrollHeight })
-    await row(quota).getByRole('button', { name: text('storyboardEditor.frame.retryHint'), exact: true }).first().click()
+    await row(quota).locator('[data-storyboard-retry-state]').first().click()
     await success(quota.id)
     assert.equal(proxy.records.length, firstRetry + 1)
     await page.locator('[data-storyboard-scroll]').evaluate(element => { element.scrollTop = 0 })

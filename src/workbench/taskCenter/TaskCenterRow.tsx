@@ -26,7 +26,8 @@ import type { TranslationKey } from '../../i18n/translationKey'
 import { formatUsageAgo } from '../../ui/onboarding/assistantActivationState'
 import { formatCreditValue } from '../generationCanvas/spend/sendCostFormat'
 import { formatElapsed } from './taskCenterEntries'
-import type { GenerationTaskCenterProjection, TaskCenterHistoryAttempt, TaskCenterProjection } from './taskCenterProjection'
+import type { GenerationTaskCenterProjection, TaskCenterFailureLead, TaskCenterHistoryAttempt, TaskCenterProjection } from './taskCenterProjection'
+import { narrateErrorActionLabel } from '../observability/narrate'
 
 const SAMPLE_EXPIRY_LABEL_KEY = {
   days: 'generationCommon.sample.expiry.days',
@@ -129,6 +130,7 @@ export function TaskRow({
   now,
   onReveal,
   onAction,
+  onLead,
   onHistoryAction,
 }: {
   row: TaskCenterProjection
@@ -137,6 +139,8 @@ export function TaskRow({
   now?: number
   onReveal?: (row: TaskCenterProjection) => void
   onAction?: () => void
+  /** 失败行的领头动作（换个模型 / 去模型接入）；付费重跑仍是 onAction，退成行内「仍要重试」。 */
+  onLead?: (lead: TaskCenterFailureLead) => void
   onHistoryAction?: (attempt: TaskCenterHistoryAttempt) => void
 }): JSX.Element {
   const { t, i18n } = useTranslation()
@@ -163,6 +167,7 @@ export function TaskRow({
     ? t('taskCenter.row.attempts', { count: attemptCount })
     : null
   const isPrimaryAction = row.action?.kind === 'make_sample_hd'
+  const lead = row.action?.kind === 'retry_generation' && onLead ? row.action.lead : undefined
   const clockNow = now ?? Date.now()
   const relativeTime = isGeneration && row.timestamp && row.group === 'done'
     ? formatUsageAgo(row.timestamp, clockNow, i18n.language, t('taskCenter.row.justNow'))
@@ -210,7 +215,7 @@ export function TaskRow({
               {isGeneration ? (
                 <>
                   {showLiveMessageAnchor ? (
-                    <span data-generation-message className="truncate">{row.phaseText}</span>
+                    <span data-generation-message className="truncate" title={failed ? row.phaseText : undefined}>{row.phaseText}</span>
                   ) : (
                     <span className="truncate">{row.phaseText}</span>
                   )}
@@ -256,6 +261,20 @@ export function TaskRow({
             ) : null}
           </div>
 
+          {lead && onAction ? (
+            <WorkbenchButton
+              size="xs"
+              variant="text"
+              data-task-action="retry_generation"
+              onClick={(event) => {
+                event.stopPropagation()
+                onAction()
+              }}
+              className="mt-0.5"
+            >
+              {narrateErrorActionLabel('retry', 'secondary')}
+            </WorkbenchButton>
+          ) : null}
           {row.kind === 'export_job' && row.error ? (
             <div data-task-result-reason className="mt-1 text-micro text-nomi-danger">{row.error}</div>
           ) : null}
@@ -278,7 +297,20 @@ export function TaskRow({
 
         {((row.action && onAction) || hasHistory) ? (
           <div className="flex shrink-0 items-center gap-1">
-            {row.action && onAction ? (
+            {lead && onLead ? (
+              <WorkbenchButton
+                size="sm"
+                variant="default"
+                data-task-lead={lead}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onLead(lead)
+                }}
+                className="shrink-0"
+              >
+                {narrateErrorActionLabel(lead, 'primary')}
+              </WorkbenchButton>
+            ) : row.action && onAction ? (
               <RowActionHint hint={row.action.kind === 'recover_generation' ? t('taskCenter.row.recoverHint') : undefined}>
                 <WorkbenchButton
                   size="sm"

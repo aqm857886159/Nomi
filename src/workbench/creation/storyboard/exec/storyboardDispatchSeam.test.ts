@@ -14,6 +14,7 @@ import { confirmAndRunNode } from '../../../generationCanvas/runner/generationRu
 import { RecoverableTimeoutError } from '../../../generationCanvas/runner/recoverableTimeout'
 import { encodeStructuredErrorMessage } from '../../../../../electron/vendor/vendorHttp'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
+import { offersPaidRerun } from '../../../../../electron/shared/generationFailureCopy'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 
@@ -515,7 +516,7 @@ describe('在途拒绝卡的出路（要 R1 的渲染层 worker 还活着）', (
   const look = (node: GenerationCanvasNode) => {
     const run = node.runs?.[0]
     const actions = generationFailureActions(String(node.error ?? ''), run as never)
-    return { status: node.status, error: String(node.error ?? '').slice(0, 70), hasResult: Boolean(node.result?.id), runs: node.runs?.map(r => ({ id: r.id.slice(-6), status: r.status, taskId: r.taskId ?? null, resultId: Boolean(r.resultId) })), kind: actions.kind, primary: actions.primary, secondary: actions.secondary, canRetry: actions.canRetry }
+    return { status: node.status, error: String(node.error ?? '').slice(0, 70), hasResult: Boolean(node.result?.id), runs: node.runs?.map(r => ({ id: r.id.slice(-6), status: r.status, taskId: r.taskId ?? null, resultId: Boolean(r.resultId) })), kind: actions.kind, primary: actions.primary, secondary: actions.secondary, paidRerun: offersPaidRerun(actions) }
   }
   it('H-A 拒绝卡进了批次，资产阶段原任务晚成功：批次不得再发', async () => {
     const { current, placed, r1, first, shot2Calls } = await inFlightPair()
