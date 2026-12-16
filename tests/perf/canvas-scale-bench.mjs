@@ -341,8 +341,37 @@ const OFF_CANVAS_SCENARIOS = new Set([...Object.keys(DOCUMENT_TYPING_SIZES), 'cr
 const WORKING_ZOOM_SCENARIOS = new Set(['select-composer'])
 /** 工作台场景带进样本的数（主数 responseMs / mainRoundTripMaxMs，其余只看）。 */
 const WORKBENCH_SAMPLE_KEYS = ['idleDraws', 'idleSaveIPC30', 'idleSnapshotWrites', 'idleQueries', 'supplierQueries', 'idleSeconds', 'waiting', 'spinners', 'animations', 'responseMs', 'firstFeedbackMs', 'coldResponseMs', 'storeWrites', 'mainRoundTripMaxMs', 'mainRoundTripP95Ms', 'keyP50Ms', 'keyMaxMs', 'toCreation', 'toPreview', 'toGeneration', 'toList', 'toCanvas', 'generating', 'streamedCharsDuringPan', 'keys', 'paragraphs', 'created', 'playheadTravelPx', 'trimEndFrame', 'clipCount', 'panMovedPx', 'openMs', 'drawMs', 'selectedChars', 'mediaRequests', 'remoteMediaRequests', 'mountedMedia', 'mountedCards', 'visibleCards', 'matchedCards', 'queueSettled', 'listCards', 'scrolledPx', 'hoverResponseMs', 'clickResponseMs', 'focusSettledMs', 'yieldFlips']
-/** 场景结果里带进样本的数：工作台场景的 + 远看密集的缺块率（farDense.mjs）。 */
-const SCENARIO_SAMPLE_KEYS = [...WORKBENCH_SAMPLE_KEYS, ...FAR_DENSE_SAMPLE_KEYS]
+/** 预览播放 / 拖动场景的视频呈现与隐藏视频寻道硬约束：零呈现帧或隐藏 <video> 产生寻道必须判红。 */
+const VIDEO_ORACLE_SCENARIOS = new Set(['timeline-play', 'timeline-scrub'])
+const VIDEO_ORACLE_SAMPLE_KEYS = [
+  'videoPresentedFrames',
+  'videoTotalFramesDelta',
+  'videoDroppedFrames',
+  'videoFrameMaxGapMs',
+  'videoFrameP95GapMs',
+  'videoFirstFrameMs',
+  'videoDistinctMediaFrames',
+  'hiddenVideoCurrentTimeWrites',
+  'hiddenVideoSeekingEvents',
+  'hiddenMountedVideos',
+  'hiddenMiniPreviewVideos',
+]
+/** 场景结果里带进样本的数：工作台场景的 + 远看密集的缺块率（farDense.mjs）+ 视频呈现与隐藏寻道量具。 */
+const SCENARIO_SAMPLE_KEYS = [...WORKBENCH_SAMPLE_KEYS, ...FAR_DENSE_SAMPLE_KEYS, ...VIDEO_ORACLE_SAMPLE_KEYS]
+
+function videoPresentationViolations(sample) {
+  const failures = []
+  if (typeof sample?.videoPresentedFrames !== 'number' || !Number.isFinite(sample.videoPresentedFrames) || sample.videoPresentedFrames <= 0) {
+    failures.push(`rVFC 实际呈现视频帧数=${sample?.videoPresentedFrames ?? '缺失'}（零视频帧判红）`)
+  }
+  if ((sample?.hiddenVideoCurrentTimeWrites ?? 0) > 0) {
+    failures.push(`隐藏 <video> 写入 currentTime ${sample.hiddenVideoCurrentTimeWrites} 次`)
+  }
+  if ((sample?.hiddenVideoSeekingEvents ?? 0) > 0) {
+    failures.push(`隐藏 <video> 触发 seeking ${sample.hiddenVideoSeekingEvents} 次`)
+  }
+  return failures
+}
 
 async function zoomToWorkingScale(page, target = 0.95) {
   const stage = await stageBox(page)
@@ -930,7 +959,7 @@ async function main() {
           if (counted) meta = { selected: scenarioResult.selected ?? null, path: scenarioResult.path, viewport: scenarioResult.viewport ?? null }
           if (counted && outcome.top) profileTop = outcome.top
           console.log(
-            `  [${scenario}] run${runIndex}${counted ? "" : "（预热，不计）"} sel=${scenarioResult.selected ?? '-'} zoom=${scenarioResult.viewport?.zoom ?? '-'} mounted=${scenarioResult.viewport?.mountedNodes ?? '-'} fps=${summary.fps} p50=${summary.frameP50Ms} p95=${summary.frameP95Ms} max=${summary.frameMaxMs} load=${summary.loadAvg1} script/style/layout=${cdpDelta?.scriptMs}/${cdpDelta?.styleMs}/${cdpDelta?.layoutMs}ms layouts=${cdpDelta?.layoutCount} 触碰/刷=${summary.medianTouchedPerFlush}/${summary.maxTouchedPerFlush} 长任务=${summary.longTasks}/${summary.longTaskMaxMs}ms${summary.responseMs !== undefined ? ` 响应=${summary.responseMs}ms` : ''}${summary.hoverResponseMs !== undefined ? `（悬停=${summary.hoverResponseMs}ms 点=${summary.clickResponseMs}ms 滑完=${summary.focusSettledMs ?? '-'}ms）` : ''}${summary.mainRoundTripMaxMs !== undefined ? ` 主进程往返峰值=${summary.mainRoundTripMaxMs}ms` : ''}${scenarioResult.oracleControl !== undefined ? ` 缺块=${summary.blankCardPct ?? '量具没过阳性对照'}%（移动中 ${summary.blankCardPctMoving ?? '-'}%，组底缺 ${summary.groupMissingPct ?? '-'}%，判了 ${summary.scoredCards} 张，轻量 ${summary.lightweightCards}；20/35/55% = ${summary.blankPct20 ?? '-'}/${summary.blankPct35 ?? '-'}/${summary.blankPct55 ?? '-'}%）瓦片超限=${summary.tileOomLines ?? '-'} 每卡DOM 远/55%=${summary.farCardDom ?? '-'}/${summary.cardDom55 ?? '-'} 解码÷屏=${summary.decodedOverScreen ?? '-'} video=${summary.canvasVideos ?? '-'} 层 远/55%=${summary.layers ?? '-'}/${summary.layers55 ?? '-'} 帧p95 20/35/55%=${summary.frameP95At20 ?? '-'}/${summary.frameP95At35 ?? '-'}/${summary.frameP95At55 ?? '-'}${scenarioResult.blankNodeIds?.length ? ` 空卡=${scenarioResult.blankNodeIds.slice(0, 6).join(',')}` : ''}` : ''}`,
+            `  [${scenario}] run${runIndex}${counted ? "" : "（预热，不计）"} sel=${scenarioResult.selected ?? '-'} zoom=${scenarioResult.viewport?.zoom ?? '-'} mounted=${scenarioResult.viewport?.mountedNodes ?? '-'} fps=${summary.fps} p50=${summary.frameP50Ms} p95=${summary.frameP95Ms} max=${summary.frameMaxMs} load=${summary.loadAvg1} script/style/layout=${cdpDelta?.scriptMs}/${cdpDelta?.styleMs}/${cdpDelta?.layoutMs}ms layouts=${cdpDelta?.layoutCount} 触碰/刷=${summary.medianTouchedPerFlush}/${summary.maxTouchedPerFlush} 长任务=${summary.longTasks}/${summary.longTaskMaxMs}ms${summary.responseMs !== undefined ? ` 响应=${summary.responseMs}ms` : ''}${summary.hoverResponseMs !== undefined ? `（悬停=${summary.hoverResponseMs}ms 点=${summary.clickResponseMs}ms 滑完=${summary.focusSettledMs ?? '-'}ms）` : ''}${summary.mainRoundTripMaxMs !== undefined ? ` 主进程往返峰值=${summary.mainRoundTripMaxMs}ms` : ''}${summary.videoPresentedFrames !== undefined ? ` rVFC帧=${summary.videoPresentedFrames}(totalΔ=${summary.videoTotalFramesDelta ?? '-'} dropped=${summary.videoDroppedFrames ?? '-'} maxGap=${summary.videoFrameMaxGapMs ?? '-'}ms distinct=${summary.videoDistinctMediaFrames ?? '-'}) 隐藏寻道(ct写=${summary.hiddenVideoCurrentTimeWrites ?? 0} seeking=${summary.hiddenVideoSeekingEvents ?? 0} miniVideo=${summary.hiddenMiniPreviewVideos ?? 0})` : ''}${scenarioResult.oracleControl !== undefined ? ` 缺块=${summary.blankCardPct ?? '量具没过阳性对照'}%（移动中 ${summary.blankCardPctMoving ?? '-'}%，组底缺 ${summary.groupMissingPct ?? '-'}%，判了 ${summary.scoredCards} 张，轻量 ${summary.lightweightCards}；20/35/55% = ${summary.blankPct20 ?? '-'}/${summary.blankPct35 ?? '-'}/${summary.blankPct55 ?? '-'}%）瓦片超限=${summary.tileOomLines ?? '-'} 每卡DOM 远/55%=${summary.farCardDom ?? '-'}/${summary.cardDom55 ?? '-'} 解码÷屏=${summary.decodedOverScreen ?? '-'} video=${summary.canvasVideos ?? '-'} 层 远/55%=${summary.layers ?? '-'}/${summary.layers55 ?? '-'} 帧p95 20/35/55%=${summary.frameP95At20 ?? '-'}/${summary.frameP95At35 ?? '-'}/${summary.frameP95At55 ?? '-'}${scenarioResult.blankNodeIds?.length ? ` 空卡=${scenarioResult.blankNodeIds.slice(0, 6).join(',')}` : ''}` : ''}`,
           )
           // 组框场景建了组：撤销掉，下一次采样回到同一起点。
           if (scenario === 'drag-group-frame-60') {
@@ -1008,6 +1037,21 @@ async function main() {
   if (structureFailures.length) {
     console.error('\n✖ 远看密集结构预算没过（farDense.mjs FAR_DENSE_STRUCTURE_BUDGETS）：')
     for (const { row, index, over } of structureFailures) console.error(`  - ${row.scale} ${row.scenario} 样本 ${index + 1}：${over.join('；')}`)
+    process.exitCode = 1
+  }
+  const videoOracleFailures = results
+    .filter((row) => VIDEO_ORACLE_SCENARIOS.has(row.scenario))
+    .flatMap((row) => {
+      if (row.skipped) return [{ row, index: 0, over: [`场景被跳过（${row.error || '无有效样本'}）`] }]
+      return row.samples
+        .map((sample, index) => ({ row, index, over: videoPresentationViolations(sample) }))
+        .filter((entry) => entry.over.length)
+    })
+  if (videoOracleFailures.length) {
+    console.error('\n✖ 视频真实呈现与隐藏视频零寻道验收没过：')
+    for (const { row, index, over } of videoOracleFailures) {
+      console.error(`  - ${row.scale} ${row.scenario} 样本 ${index + 1}：${over.join('；')}`)
+    }
     process.exitCode = 1
   }
 }
