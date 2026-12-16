@@ -197,6 +197,11 @@ export function TaskRow({
             <span className={cn('min-w-0 flex-1 truncate text-body-sm', failed ? 'font-medium text-nomi-ink' : 'text-nomi-ink-80')}>
               {row.title}
             </span>
+            {modelName ? (
+              <span data-task-model-name className="max-w-[120px] shrink-0 truncate text-micro text-nomi-ink-40">
+                {modelName}
+              </span>
+            ) : null}
             {relativeTime ? (
               <span data-task-relative-time className="shrink-0 text-micro tabular-nums text-nomi-ink-40">
                 {relativeTime}
@@ -211,13 +216,13 @@ export function TaskRow({
               failed ? 'text-nomi-danger' : 'text-nomi-ink-60',
             )}
           >
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
+            <div className="flex w-full min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
               {isGeneration ? (
                 <>
                   {showLiveMessageAnchor ? (
-                    <span data-generation-message className="truncate" title={failed ? row.phaseText : undefined}>{row.phaseText}</span>
+                    <span data-generation-message className="min-w-0 break-words">{row.phaseText}</span>
                   ) : (
-                    <span className="truncate">{row.phaseText}</span>
+                    <span className="min-w-0 break-words">{row.phaseText}</span>
                   )}
                   {row.group === 'running' && typeof row.percent === 'number' ? (
                     <span data-task-progress-percent className="shrink-0">· {Math.round(row.percent)}%</span>
@@ -254,11 +259,6 @@ export function TaskRow({
                 <span className="truncate">{row.phaseText}</span>
               )}
             </div>
-            {modelName ? (
-              <span data-task-model-name className="max-w-[120px] shrink-0 truncate text-nomi-ink-40">
-                {modelName}
-              </span>
-            ) : null}
           </div>
 
           {lead && onAction ? (

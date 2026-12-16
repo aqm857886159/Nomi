@@ -91,6 +91,17 @@ const TASK_FACTS = `[...document.querySelectorAll('[data-task-id]')].filter((r) 
   lead: r.querySelector('[data-task-lead]') ? { action: r.querySelector('[data-task-lead]').getAttribute('data-task-lead'), label: r.querySelector('[data-task-lead]').innerText.trim() } : null,
   actions: [...r.querySelectorAll('[data-task-action]')].map((b) => ({ kind: b.getAttribute('data-task-action'), label: b.innerText.trim() })),
   buttons: [...r.querySelectorAll('button')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').trim()).filter(Boolean),
+  reasonLayout: (() => {
+    const reason = r.querySelector('[data-generation-message]')
+    const model = r.querySelector('[data-task-model-name]')
+    const box = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height } }
+    return {
+      reason: reason ? { text: reason.innerText.trim(), titleAttr: reason.getAttribute('title'), scrollWidth: reason.scrollWidth, clientWidth: reason.clientWidth, truncated: getComputedStyle(reason).textOverflow === 'ellipsis', box: box(reason) } : null,
+      model: model ? { text: model.innerText.trim(), scrollWidth: model.scrollWidth, clientWidth: model.clientWidth, box: box(model) } : null,
+      rowBox: box(r),
+      rowHeight: r.getBoundingClientRect().height,
+    }
+  })(),
 }))`
 
 async function waitFailed(rowSelector, label) {
@@ -124,6 +135,17 @@ function assertTaskRows(rows, mode) {
   for (const row of rows) {
     const label = `${mode} · 任务中心 ${row.id}`
     assert.ok(row.text.includes(want.reason), `${label}：行摘要是这条原因`)
+    // 原因读得全：在行里完整可见（不截断、不藏、不挤成零宽），模型名也仍然可见，且挪到标题行（在原因行上方）。
+    const { reason, model } = row.reasonLayout
+    assert.ok(reason && reason.box.width > 0 && reason.box.height > 0, `${label}：原因元素在行里可见 ${JSON.stringify(reason)}`)
+    assert.ok(reason.text.includes(want.reason), `${label}：原因元素里是完整原因 ${JSON.stringify(reason.text)}`)
+    assert.ok(reason.scrollWidth <= reason.clientWidth, `${label}：原因没被截断（scrollWidth ${reason.scrollWidth} <= clientWidth ${reason.clientWidth}）`)
+    assert.equal(reason.truncated, false, `${label}：原因不是单行省略号写法`)
+    assert.equal(reason.titleAttr, null, `${label}：原因读得全，不再靠悬停 title 补`)
+    assert.ok(model && model.text.length > 0 && model.box.width > 0, `${label}：模型名仍然可见 ${JSON.stringify(model)}`)
+    assert.ok(model.scrollWidth <= model.clientWidth, `${label}：模型名没被截断`)
+    assert.ok(model.box.bottom <= reason.box.top + 1, `${label}：模型名在标题行，原因单独在下一行（模型名 bottom ${model.box.bottom}，原因 top ${reason.box.top}）`)
+    assert.ok(row.reasonLayout.rowHeight <= 100, `${label}：行高不超过三行（${row.reasonLayout.rowHeight}）`)
     if (mode === 'guard' || mode === 'rejected') {
       assert.deepEqual(row.lead, { action: 'switch-model', label: SWITCH }, `${label}：主「换个模型」`)
       assert.deepEqual(row.actions, [{ kind: 'retry_generation', label: RETRY_ANYWAY }], `${label}：次「仍要重试」仍是 retry_generation`)
