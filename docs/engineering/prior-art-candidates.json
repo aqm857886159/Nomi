@@ -54,13 +54,13 @@
     },
     {
       "id": "anthropic-mcp-self-healing-errors",
-      "practice": "按 Anthropic《Writing Effective Tools for Agents》规范统一 MCP 与 Agent 工具报错：仅返回领域级可自愈的 nextAction 提示与人类可读原因，零裸输出原始 validator / Zod 堆栈转储",
+      "practice": "采用 Anthropic 的工具错误设计建议。给可恢复的失败提供安全字段和下一步，尊重用户的最终决定，保持协议消息与领域动作的原有含义。",
       "evidence_tier": "official-spec",
       "source": "https://www.anthropic.com/engineering/writing-tools-for-agents",
-      "how_to_trial": "抽样审计 electron/capabilityCore/mcpToolResults.ts、mcpInputValidationDetails.ts 与 electron/agentLane/ 工具报错返回，构造缺参/非法枚举/权限受限样本，运行 pnpm exec vitest run electron/capabilityCore/mcpToolAccuracy.test.ts electron/capabilityCore/mcpToolResults.test.ts 统计裸 validator 文案泄露数为 0 且 nextAction 命中率。",
+      "how_to_trial": "NOMI_TOOL_AUDIT=1 pnpm exec vitest run electron/capabilityCore/mcpSelfHealing.test.ts。本轮 93/93 通过。对照 4863a2a7 的 74 个相同样本，裸泄露从 48（30 处）降到 0，可执行指引从 33/74 到 74/74，缺动作从 41（23 处）降到 0。39 个 nextAction、29 个 Next 行、6 个等价指引。另计 2 个成功对照、4 个会话和项目用例、8 个 CI 契约用例和 5 个 production-mcp 用例。审批原话由 test:agent-runtime 单独断言，五出口由 failureExits.parity.test.ts 对照。详见 docs/engineering/direction-checks/2026-12-16-mcp-self-healing-errors.md。此前 gpt-6.3-astra 经 Node MCP stdio 对照 684856c82 与会话恢复版，两组工具写对率均 6/6，紧接着完成原调用均 4/6，回合成功率均 6/6。本次 CI 修复未重跑真实模型，见 docs/plan/2026-12-16-mcp-self-healing-errors.md ★1。",
       "target_area": "electron/capabilityCore/ + electron/agentLane/",
       "added_on": "2026-12-12",
-      "status": "candidate"
+      "status": "adopted"
     },
     {
       "id": "expiring-dates-not-on-pull-requests",

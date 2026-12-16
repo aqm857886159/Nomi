@@ -1,6 +1,7 @@
 // Nomi supplies trusted package roots; model paths never add authority.
 import path from 'node:path';
 import { lstat, realpath } from 'node:fs/promises';
+import { LaneDomainFailure, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
 
 /**
  * 越界拒绝。**不带本机绝对路径**（2026-09-17）。
@@ -12,14 +13,16 @@ import { lstat, realpath } from 'node:fs/promises';
  * 不显示本地绝对路径」是同一条）。
  *
  * 它也**没有帮上模型**：模型需要知道的是「用项目相对路径」，不是那个绝对前缀长什么样；
- * 知道了前缀反而会诱它拼一个绝对路径再撞一次。`attempted` 是模型自己传进来的串，
- * 原样回显没有新增泄漏，留着让它认得出是哪一次调用。
+ * pi 已把相对路径解析成本机绝对路径。拒绝只带可执行的路径规则，调用由 toolCallId 标识。
  */
-export class LaneCodingPathError extends Error {
-  constructor(attempted: string) {
-    super(`${attempted} is outside this project or its permitted read-only Skill packages. `
-      + 'Writes must stay inside the project. Use a path relative to the project root, '
-      + 'or read a Skill at the exact installed location listed in available_skills.');
+export class LaneCodingPathError extends LaneDomainFailure {
+  constructor() {
+    super({
+      code: 'coding_access_denied',
+      message: 'The requested path is outside this project or its permitted read-only Skill packages. Writes must stay inside the project.',
+      nextAction: 'Use a path relative to the project root, or read a Skill at the exact installed location listed in available_skills.',
+    });
+    this.message = renderLaneToolFailure(this.failure);
     this.name = 'LaneCodingPathError';
   }
 }
@@ -31,7 +34,7 @@ function within(target: string, root: string): boolean {
 
 export function containPath(absolutePath: string, projectDir: string): string {
   const target = path.resolve(absolutePath);
-  if (!within(target, path.resolve(projectDir))) throw new LaneCodingPathError(absolutePath);
+  if (!within(target, path.resolve(projectDir))) throw new LaneCodingPathError();
   return target;
 }
 
@@ -103,13 +106,13 @@ export async function createLaneCodingPaths(projectDir: string, trustedSkillRoot
     const allowed = writing ? [project] : skillsOnly ? skills : [project, ...skills];
     // Canonical aliases (e.g. /var -> /private/var) remain usable after pi resolves a previous path.
     const roots = allowed.filter((root) => within(target, root.lexical) || within(target, root.canonical));
-    if (!roots.length) throw new LaneCodingPathError(targetPath);
+    if (!roots.length) throw new LaneCodingPathError();
     const canonical = await canonicalTarget(target, missing);
     if (writing && skills.some((root) => within(canonical, root.canonical))) {
-      throw new LaneCodingPathError(targetPath);
+      throw new LaneCodingPathError();
     }
     if (!roots.some((root) => within(canonical, root.canonical))) {
-      throw new LaneCodingPathError(targetPath);
+      throw new LaneCodingPathError();
     }
     return canonical;
   };

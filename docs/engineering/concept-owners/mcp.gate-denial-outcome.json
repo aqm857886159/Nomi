@@ -22,10 +22,23 @@
     {
       "path": "electron/capabilityCore/mcpGateConfirmation.ts",
       "symbol": "spendConfirmationMessage"
+    },
+    {
+      "path": "electron/capabilityCore/mcpElicitation.ts",
+      "symbol": "localConfirmationRefusal"
+    },
+    {
+      "path": "electron/capabilityCore/mcpTrustDowngrade.ts",
+      "symbol": "handleTrustDowngrade"
     }
   ],
   "forbidden_derivations": [],
-  "allowed_consumers": [],
+  "allowed_consumers": [
+    "electron/capabilityCore/mcpDocumentConfirmation.ts",
+    "electron/capabilityCore/mcpTimelineConfirmation.ts",
+    "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+    "electron/capabilityCore/mcpProtocol.ts"
+  ],
   "since": "2026-10-17",
-  "notes": "合同 docs/fixes/2026-10-17-mcp-host-reliability.root-cause.json：generationDenialOutcome 给「拒绝没有终态」一个终态，生成门与降档共用。"
+  "notes": "合同 docs/fixes/2026-10-17-mcp-host-reliability.root-cause.json：generationDenialOutcome 给「拒绝没有终态」一个终态，生成门与降档共用。 本地拒绝保留原始决定与未生效回执，模型可读下一步来自决定。未批准不得自动重发。"
 }
