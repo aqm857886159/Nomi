@@ -128,13 +128,16 @@ try {
   check('face-offers-retry', await hero().locator('[data-anchor-face="failed"] button').first().waitFor({ state: 'visible' }).then(() => true, () => false))
   check('no-reconcile-in-error', !/needs_reconcile|submission-unknown/.test(O.firstFailure.nodeError), O.firstFailure.nodeError)
 
-  // ② 换成回环图片模型，点「重试」：认领放行，真的出图。
-  await modelButton(hero()).click()
+  // ② 没发出去：主按钮「换个模型」就地打开这一行的模型菜单 → 换成回环图片模型 → 点「仍要重试」：认领放行，真的出图。
+  const heroButtons = (await hero().locator('[data-anchor-face="failed"] button').allInnerTexts()).map((text) => text.trim())
+  O.firstFailure.buttons = heroButtons
+  check('unsent-primary-switch-model', heroButtons[0] === t('换个模型', 'Switch model') && heroButtons[1] === t('仍要重试', 'Retry anyway'), heroButtons)
+  await hero().locator('[data-storyboard-failure-primary="switch-model"] button').first().click()
   await settle(400)
   await win().getByRole('option', { name: /Fixture/ }).first().click()
   await settle(600)
   mark('hero:retry(fixture)')
-  await hero().locator('[data-anchor-face="failed"] button').click()
+  await hero().locator('[data-anchor-face="failed"] [data-storyboard-retry-state]').click()
   const done = await waitFace('done')
   await settle(800)
   await snap('02-model-changed-retry-succeeds')
