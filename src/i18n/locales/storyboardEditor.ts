@@ -39,8 +39,6 @@ export const zhStoryboardEditor = {
   frame: {
     generate: '生成',
     generateAria: '生成镜 {{index}}',
-    retry: '重试',
-    retryHint: '重新生成这一镜',
     failed: '生成失败',
     // 可找回态：钱已经花了、上游多半已出片，只是本地没接住。文案不许出现「失败」「重试」——
     // 那会把一次免费的续查说成一次要重新付费的重跑。
@@ -377,8 +375,6 @@ export const enStoryboardEditor = {
   frame: {
     generate: 'Generate',
     generateAria: 'Generate shot {{index}}',
-    retry: 'Retry',
-    retryHint: 'Generate this shot again',
     failed: 'Generation failed',
     recoverable: 'Recoverable',
     recoverableRefetching: 'Fetching…',

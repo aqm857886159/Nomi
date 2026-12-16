@@ -158,14 +158,18 @@ try {
   const localHint = await alley.locator('[data-anchor-failure-reason]').getAttribute('title').catch(() => null)
   O.localRefusal = { faceText: localText, faceHint: localHint, nodeError: String(anchorNode('alley')?.error ?? '').slice(0, 400), fixtureImagesBefore: fixture.images.length }
   check('local-refusal-fails', localFailed)
-  check('local-refusal-says-not-sent', localText === t('这次生成没有发出去，停在了这台电脑上', 'This generation was never sent; it stopped on this computer'), localText)
+  check('local-refusal-says-not-sent', localText === t('这次请求没有发出去，停在了这台电脑上', 'This request never left this computer'), localText)
   check('local-refusal-hover-has-technical-details', /技术详情：|Technical details: /.test(String(localHint)), localHint)
   check('local-refusal-is-released', /submission_not_sent/.test(Buffer.from(String(O.localRefusal.nodeError.match(/NOMI_VENDOR_ERR_B64::([^:]+)::/)?.[1] ?? ''), 'base64').toString('utf8')), O.localRefusal.nodeError)
 
-  // ④ 把请求头改对，点「重试」：认领放行，真的出图（回环这时才收到第一笔）。
+  // 守卫拦下：主按钮是「换个模型」（原样重发多半还被拦），付费重跑退成次按钮「仍要重试」。
+  const faceButtons = (await alley.locator('[data-anchor-face="failed"] button').allInnerTexts()).map((text) => text.trim())
+  check('local-refusal-primary-switch-model', faceButtons[0] === t('换个模型', 'Switch model') && faceButtons[1] === t('仍要重试', 'Retry anyway'), faceButtons)
+
+  // ④ 把请求头改对，点「仍要重试」：认领放行，真的出图（回环这时才收到第一笔）。
   setFixtureVendorHeader('')
   mark('alley:retry(fixture)')
-  await alley.locator('[data-anchor-face="failed"] button').click()
+  await alley.locator('[data-anchor-face="failed"] [data-storyboard-retry-state]').click()
   const localDone = await waitFace('done', alley)
   await settle(800)
   await snap('04-fixed-header-retry-succeeds')

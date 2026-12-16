@@ -98,8 +98,8 @@ export async function singleActionsLockExitJourney(input) {
     }
     for (let i = 0; i < surfaces.length; i++) {
       const surface = surfaces[i], target = shots[i], scope = await navigate(surface, target), before = proxy.records.length
-      const label = surface === 'storyboard' ? t('storyboardEditor.frame.retryHint') : t('generationCommon.observability.action.retry.main')
-      await scope.getByRole('button', { name: label, exact: true }).dblclick()
+      const retry = surface === 'storyboard' ? scope.locator('[data-storyboard-retry-state]') : scope.getByRole('button', { name: t('generationCommon.observability.action.retry.main'), exact: true })
+      await retry.dblclick()
       await confirmLockExitSpend(page, report, { shot, until: async () => (await nodes()).find(n => n.id === target.node.id)?.status === 'success' })
       assert.equal(proxy.records.length, before + 1, `E3/${surface}: a double-click retries exactly once`)
       await shot(`${surface}-retried`); report.checks[`E3/${surface}`] = true

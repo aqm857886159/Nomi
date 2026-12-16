@@ -339,7 +339,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             selected={props.selected}
             onSelect={props.onSelect}
           />
-          <NodeGenerationStatus node={exec.node} keyframeNode={exec.keyframeNode} summaryInCard />
+          <NodeGenerationStatus node={exec.node} keyframeNode={exec.keyframeNode} summaryInCard errorInCard={!compactRow && exec.status === 'failed'} />
           <StoryboardFrameActions
             exec={exec}
             actionBusy={props.actionBusy}
