@@ -32,7 +32,12 @@ beforeEach(() => {
   vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
   vi.stubGlobal('Element', FakeElement)
 })
-afterEach(() => { vi.unstubAllGlobals() })
+const liveSessions: Array<{ cancel: (reason?: 'dispose') => void }> = []
+afterEach(() => {
+  // 模块级「手势中」计数：每个用例收掉自己起的会话，不留给下一条。
+  liveSessions.splice(0).forEach((session) => session.cancel('dispose'))
+  vi.unstubAllGlobals()
+})
 
 function start() {
   const target = new FakeElement()
@@ -44,10 +49,10 @@ function start() {
     onCancel: (reason) => calls.push(`cancel:${reason}`),
     onEnd: () => calls.push('end'),
   })
+  liveSessions.push(session)
   return { target, calls, session }
 }
 
-// 放在最前：模块级计数，别的用例里没收尾的会话会让它不是 0。
 describe('gesture-active flag (auto-fit freeze while a gesture is held)', () => {
   it('is on from press until release, and until an interrupted session ends', () => {
     expect(isTimelineGestureActive()).toBe(false)

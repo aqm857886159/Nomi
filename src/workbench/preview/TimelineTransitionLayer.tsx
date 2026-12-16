@@ -11,6 +11,7 @@ import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
 import { framingToMediaStyle, mediaFitClass } from './previewMediaFraming'
+import { isPlayInterruption } from './previewMediaSync'
 import { usePreviewMediaAudio } from './usePreviewBgmPlayback'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 
@@ -61,6 +62,7 @@ function TransitionFrame({
       return
     }
     void video.play().catch((error: unknown) => {
+      if (isPlayInterruption(error)) return
       const message = error instanceof Error && error.message ? error.message : 'video play failed'
       onPlaybackError?.(t('timelinePreview.videoPlayFailed', { message }))
       onPlaybackStop?.()

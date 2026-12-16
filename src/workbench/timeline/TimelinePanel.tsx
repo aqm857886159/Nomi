@@ -209,9 +209,14 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
   // 放进依赖，用户手动缩放（⌘±/滚轮）改 scale 即重跑本 effect、立即弹回 fittedScale，
   // 手动缩放形同虚设。去掉 scale 依赖后：缩放不被回退；加片/删片/窗口 resize 仍自动 refit。
   // 手势进行中冻结：拖末段会改总时长，比例跟着变就让片段跟不住鼠标（甚至被判回滚）；松手后再适配。
+  // 松手只在「时长 / 视口宽度」自上次适配后真变了才重新适配——否则每次拖播放头、拉把手都会把手动缩放弹回去。
   const gestureActive = useTimelineGestureActive()
+  const lastFitInputsRef = React.useRef<{ durationFrame: number; contentViewportWidth: number } | null>(null)
   React.useEffect(() => {
     if (gestureActive || durationFrame <= 0 || contentViewportWidth <= 0) return
+    const last = lastFitInputsRef.current
+    if (last && last.durationFrame === durationFrame && last.contentViewportWidth === contentViewportWidth) return
+    lastFitInputsRef.current = { durationFrame, contentViewportWidth }
     setTimelineZoom(resolveTimelineFitScale(durationFrame, contentViewportWidth), 'viewport')
   }, [contentViewportWidth, durationFrame, gestureActive, setTimelineZoom])
   React.useEffect(() => {

@@ -18,6 +18,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stationTimeout } from './_station-budget.mjs'
 import { buildWorld } from './_world.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const LOCALE = process.env.NOMI_WALK_LOCALE ?? 'zh-CN'
@@ -182,6 +183,11 @@ const points = {
     const { lostBeforeUp } = await dragClip(kit, 1, 2 * CLIP_FRAMES * ppf, { watchCapture: true })
     const after = await visualOrder(kit)
     await kit.shot('after')
+    // 交接：时间轴改完马上在预览里正确出画——播放头放到最前，舞台 video 的源是现在排第一的那一段（原第 2 段）。
+    await clickRulerAtFrame(kit, 20)
+    await kit.win.waitForTimeout(800)
+    const stageSrc = await kit.win.locator('[aria-label] video').first().evaluate((v) => v.currentSrc || v.src).catch(() => '')
+    record('3.2b', '换序后预览舞台出的是新的第一段（shot-2）', stageSrc.includes('shot-2'), { stageSrc: stageSrc.slice(-60) })
     record('3.2b', '有空位时第 1 段向右越过第 2 段：顺序变化，拖动中不丢 pointer capture',
       after.join() !== before.join() && after.indexOf(1) > after.indexOf(2) && lostBeforeUp === 0, { before, after, lostBeforeUp })
   },
@@ -251,9 +257,39 @@ const points = {
     const moved = (await playheadFrameNow(kit)) - startFrame
     record('handle', '正例：播放头把手拖 240px，播放头跟着走', moved > 100, { movedFrames: Math.round(moved) })
   },
+  async seam(kit) {
+    // 正例：接缝圆钮仍能点出转场（PR-B 挪位置后也必须一直绿）。
+    const label = uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelineEditor.transition.addDefault')
+    const seam = kit.panel.locator(`button[aria-label="${label}"]`).first()
+    const sb = await kit.box(seam)
+    const c = kit.center(sb)
+    await kit.win.mouse.move(c.x, c.y)
+    await kit.win.mouse.click(c.x, c.y)
+    await kit.win.waitForTimeout(400)
+    const count = await kit.panel.locator('[data-timeline-transition]').count()
+    record('seam', '正例：点接缝圆钮，时间轴上出现转场', count >= 1, { transitions: count })
+  },
+  async zoom(kit) {
+    // 正例：手动放大后拖播放头 / 拖片段，松手不会被自动适配弹回（手势结束只在时长或视口真变时才重新适配）。
+    await clickRulerAtFrame(kit, 20)
+    await kit.win.keyboard.press('=')
+    await kit.win.waitForTimeout(300)
+    const zoomed = await kit.pxPerFrame(1)
+    const hb = await kit.box(kit.panel.locator('.workbench-timeline__playhead-handle').first())
+    const from = kit.center(hb)
+    await kit.win.mouse.move(from.x, from.y)
+    await kit.win.mouse.down()
+    for (let step = 1; step <= 6; step += 1) { await kit.win.mouse.move(from.x + 10 * step, from.y); await kit.win.waitForTimeout(16) }
+    await kit.win.mouse.up()
+    await kit.win.waitForTimeout(400)
+    const afterScrub = await kit.pxPerFrame(1)
+    await dragClip(kit, 2, 40)
+    const afterDrag = await kit.pxPerFrame(1)
+    record('zoom', '正例：手动放大后拖播放头 / 拖片段，缩放比例不被弹回', Math.abs(afterScrub - zoomed) < 0.01 && Math.abs(afterDrag - zoomed) < 0.01, { zoomed, afterScrub, afterDrag })
+  },
   async '3.4'(kit) {
     const playButton = kit.win.locator('.workbench-preview-player__play').first()
-    const labelIsPause = async () => /暂停|Pause/i.test((await playButton.getAttribute('aria-label')) ?? '')
+    const labelIsPause = async () => (await playButton.getAttribute('aria-label')) === uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelinePreview.pause')
     // 记录 play() 的拒绝（只读旁证）：AbortError 不得导致停播。
     await kit.win.evaluate(() => {
       const original = HTMLMediaElement.prototype.play
@@ -300,7 +336,7 @@ const points = {
   },
 }
 
-const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', '3.4']
+const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', '3.4']
 for (const point of order) {
   if (!wanted(point)) continue
   try {
