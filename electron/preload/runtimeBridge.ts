@@ -5,12 +5,20 @@
  * 这里**只搬家、不改行为**：每个键、每条频道名、每句注释都逐字保留，preload.ts 用 `...runtimeBridge` 组装，暴露给渲染层的对象形状逐字节不变。
  */
 import { ipcRenderer } from "electron";
-import { invokeSync } from "./ipcCall";
+import { invokeSync, taskEventSubscription } from "./ipcCall";
+import type { ProductionRunListChange } from "../shared/contracts/productionRunTypes";
 import { LANE_IPC_CHANNELS, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts';
 import type { LaneDesktopCommand } from '../shared/agentLane/laneDesktopContracts';
 
+const watchRuns = taskEventSubscription<ProductionRunListChange>(
+  "nomi:production-runs:changed",
+  (enabled, projectId) => ipcRenderer.invoke("nomi:production-runs:subscribe", { projectId, enabled }),
+  change => change.type === "deleted" ? change.projectId : change.summary.projectId,
+);
+
 export const runtimeBridge = {
   productionRuns: {
+    onChange: (projectId: string, callback: (change: ProductionRunListChange) => void) => watchRuns(callback, projectId),
     list: (projectId: string) => ipcRenderer.invoke("nomi:production-runs:list", { projectId }),
     read: (projectId: string, runId: string) => ipcRenderer.invoke("nomi:production-runs:read", { projectId, runId }),
     createDraft: (payload: unknown) => ipcRenderer.invoke("nomi:production-runs:create-draft", payload),

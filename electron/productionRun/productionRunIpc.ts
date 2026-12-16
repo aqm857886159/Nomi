@@ -1,7 +1,7 @@
 import { resolveIndexedReferencePreview } from '../capabilityCore/pendingSpendReferences';
-import { ipcMain } from "electron";
+import { ipcMain, type WebContents } from "electron";
 
-import { createProductionRunRepository, type ProductionRunRepository } from "./productionRunRepository";
+import type { ProductionRunRepository } from "./productionRunRepository";
 import { getProductionRunService } from "./productionRunRuntime";
 import type { ProductionRunService } from "./productionRunService";
 import type { CreateProductionRunInput, RunCommand } from "./productionRunTypes";
@@ -206,20 +206,17 @@ function assertProjectRun(repository: ProductionRunRepository, projectId: string
 
 export function registerProductionRunIpc(
   repositoryOrService: ProductionRunRepository | ProductionRunService = getProductionRunService(),
-): void {
+): () => void {
   const service = "command" in repositoryOrService
     ? repositoryOrService
     : null;
-  const repository: ProductionRunRepository | null = service ? null : (repositoryOrService as ProductionRunRepository || createProductionRunRepository());
-  const read = (projectId: string, runId: string) => service ? service.readFull(projectId, runId) : repository!.read(projectId, runId);
-  // The list is the summary projection in both modes. It used to hand the renderer full Runs in service
-  // mode (every job, gate and plan, every 1.5s) while the bridge type promised summaries, so fields that
-  // only the projection derives (the draft line, plan presence) never reached the task list.
-  const list = (projectId: string) => (repository ?? service!.repository).list(projectId);
+  const repository = "command" in repositoryOrService ? repositoryOrService.repository : repositoryOrService;
+  const read = (projectId: string, runId: string) => service ? service.readFull(projectId, runId) : repository.read(projectId, runId);
+  const subscriptions = new Map<WebContents, Map<string, () => void>>();
   ipcMain.handle("nomi:production-runs:list", async (event, payload: unknown) => {
     assertTrustedSender(event);
     const raw = objectValue(payload, "production run list request");
-    return list(identifier(raw.projectId, "project"));
+    return repository.list(identifier(raw.projectId, "project"));
   });
   ipcMain.handle("nomi:production-runs:read", async (event, payload: unknown) => {
     assertTrustedSender(event);
@@ -232,7 +229,7 @@ export function registerProductionRunIpc(
   });
   ipcMain.handle("nomi:production-runs:create-draft", async (event, payload: unknown) => {
     assertTrustedSender(event);
-    return service ? service.createDraft(createDraftInput(payload)) : repository!.create(createDraftInput(payload));
+    return service ? service.createDraft(createDraftInput(payload)) : repository.create(createDraftInput(payload));
   });
   ipcMain.handle("nomi:production-runs:command", async (event, payload: unknown) => {
     assertTrustedSender(event);
@@ -259,8 +256,8 @@ export function registerProductionRunIpc(
       if (!read(projectId, runId)) throw new Error(`Production run not found: ${runId}`);
       return service.command(projectId, runId, command);
     }
-    assertProjectRun(repository!, projectId, runId);
-    return repository!.execute(projectId, runId, command);
+    assertProjectRun(repository, projectId, runId);
+    return repository.execute(projectId, runId, command);
   });
   ipcMain.handle("nomi:production-runs:materialize-storyboard", async (event, payload: unknown) => {
     assertTrustedSender(event);
@@ -278,6 +275,34 @@ export function registerProductionRunIpc(
     if (!read(projectId, runId)) throw new Error(`Production run not found: ${runId}`);
     const cursor = raw.afterCursor === undefined ? 0 : Number(raw.afterCursor);
     if (!Number.isInteger(cursor) || cursor < 0) throw new Error("Invalid production event cursor");
-    return repository ? repository.readEvents(projectId, runId, cursor) : service!.readEvents(projectId, runId, cursor, 0).then((value) => value.events);
+    return service ? service.readEvents(projectId, runId, cursor, 0).then((value) => value.events) : repository.readEvents(projectId, runId, cursor);
   });
+  ipcMain.handle("nomi:production-runs:subscribe", async (event, payload: unknown) => {
+    assertTrustedSender(event);
+    const raw = objectValue(payload, "production run subscription");
+    const projectId = identifier(raw.projectId, "project");
+    if (typeof raw.enabled !== "boolean") throw new Error("Invalid production run subscription");
+    const { sender } = event;
+    const projects = subscriptions.get(sender) ?? new Map<string, () => void>();
+    if (!raw.enabled) return projects.get(projectId)?.();
+    if (projects.has(projectId)) return;
+    const unsubscribe = repository.onListChange(change => {
+      const target = change.type === "deleted" ? change : change.summary;
+      if (target.projectId !== projectId || sender.isDestroyed()) return;
+      assertTrustedSender({ sender, senderFrame: sender.mainFrame });
+      sender.send("nomi:production-runs:changed", change);
+    });
+    const stop = () => {
+      unsubscribe();
+      projects.delete(projectId);
+      if (!projects.size) subscriptions.delete(sender);
+      sender.removeListener("destroyed", stop);
+    };
+    projects.set(projectId, stop);
+    subscriptions.set(sender, projects);
+    sender.once("destroyed", stop);
+  });
+  return () => {
+    for (const projects of subscriptions.values()) for (const stop of projects.values()) stop();
+  };
 }

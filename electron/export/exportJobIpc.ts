@@ -1,11 +1,12 @@
 import { sameCommittedProjectSelection } from "../shared/projectBinding";
-import { ipcMain, webContents as electronWebContents } from "electron";
+import { ipcMain } from "electron";
 import type { WebContents } from "electron";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
+import { logWarn } from "../logging/logger";
+import type { ExportJobEvent } from "./exportJobManager";
 import type { CommittedSurfaceProjectSelection } from "../capabilityCore/canvasReadSurfaceRegistry";
 
-const exportJobEventSubscriptions = new Map<number, () => void>();
 let exportJobsPromise: Promise<typeof import("./exportJobs")> | null = null;
 
 function loadExportJobs(): Promise<typeof import("./exportJobs")> {
@@ -15,6 +16,7 @@ function loadExportJobs(): Promise<typeof import("./exportJobs")> {
 
 type ExportJobIpcDeps = Readonly<{
   getActiveProjectSelection(): CommittedSurfaceProjectSelection | null;
+  subscribeCommittedProject?(listener: (selection: CommittedSurfaceProjectSelection | null) => void): () => void;
 }>;
 
 function requireActiveProjectSelection(deps: ExportJobIpcDeps): CommittedSurfaceProjectSelection {
@@ -23,48 +25,83 @@ function requireActiveProjectSelection(deps: ExportJobIpcDeps): CommittedSurface
   return selection;
 }
 
-// C2：四维比对不在这里列了，用 owner 的 `sameCommittedProjectSelection`（全仓同一份）。
-function sameSelection(
-  snapshot: Readonly<{ projectIdentity: CommittedSurfaceProjectSelection | null }>,
-  selection: CommittedSurfaceProjectSelection,
-): boolean {
-  return sameCommittedProjectSelection(snapshot.projectIdentity, selection);
-}
+export function registerExportJobIpc(deps: ExportJobIpcDeps): () => void {
+  const subscriptions = new Map<WebContents, () => void>();
+  ipcMain.handle("nomi:exports:subscribe", async (event, enabled: unknown) => {
+    assertTrustedSender(event);
+    const { sender } = event;
+    if (typeof enabled !== "boolean") throw new Error("Invalid export subscription");
+    if (!enabled) return subscriptions.get(sender)?.();
+    if (subscriptions.has(sender)) return;
 
-export function registerExportJobIpc(deps: ExportJobIpcDeps): void {
+    // 先登记生命周期，再等惰性模块。卸载、重挂或销毁都能作废仍在途的订阅。
+    let offJobs: (() => void) | undefined;
+    let offSelection: (() => void) | undefined;
+    const stop = () => {
+      subscriptions.delete(sender);
+      sender.removeListener("destroyed", stop);
+      offSelection?.();
+      offJobs?.();
+    };
+    subscriptions.set(sender, stop);
+    sender.once("destroyed", stop);
+    try {
+      const jobs = await loadExportJobs();
+      if (subscriptions.get(sender) !== stop) return;
+      const forward = (payload: ExportJobEvent) => {
+        if (subscriptions.get(sender) !== stop || sender.isDestroyed()) return;
+        if (!sameCommittedProjectSelection(payload.snapshot.projectIdentity, deps.getActiveProjectSelection())) return;
+        assertTrustedSender({ sender, senderFrame: sender.mainFrame });
+        sender.send("nomi:exports:event", payload);
+      };
+      offJobs = jobs.subscribeExportJobEvents(forward);
+      // 首次 list 可能早于项目绑定，或仍绑定着上个项目。只在新身份提交时补送历史任务。
+      let current = deps.getActiveProjectSelection();
+      offSelection = deps.subscribeCommittedProject?.(selection => {
+        const previous = current;
+        current = selection;
+        if (!selection || sameCommittedProjectSelection(previous, selection)) return;
+        try {
+          for (const snapshot of jobs.listExportJobs(selection)) {
+            forward({ type: "status", jobId: snapshot.id, projectId: snapshot.projectId, snapshot });
+          }
+        } catch (error) {
+          logWarn("export", "export-job-snapshot-failed", { projectId: selection.projectId }, error);
+        }
+      });
+    } catch (error) {
+      if (subscriptions.get(sender) === stop) stop();
+      throw error;
+    }
+  });
   ipcMain.handle("nomi:exports:start-job", async (event, payload) => {
     assertTrustedSender(event);
     const jobs = await loadExportJobs();
     const selection = requireActiveProjectSelection(deps);
-    await registerExportJobEventForwarding(event.sender, deps);
     return jobs.startExportJob(payload, selection);
   });
   ipcMain.handle("nomi:exports:list", async (event) => {
     assertTrustedSender(event);
     const jobs = await loadExportJobs();
     const selection = requireActiveProjectSelection(deps);
-    await registerExportJobEventForwarding(event.sender, deps);
     return jobs.listExportJobs(selection);
   });
   ipcMain.handle("nomi:exports:write-temp-input", async (event, payload) => {
     assertTrustedSender(event);
     const jobs = await loadExportJobs();
     const selection = requireActiveProjectSelection(deps);
-    await registerExportJobEventForwarding(event.sender, deps);
     return jobs.writeExportTempInput(selection, payload);
   });
   ipcMain.handle("nomi:exports:finish-temp-input", async (event, payload) => {
     assertTrustedSender(event);
     const jobs = await loadExportJobs();
     const selection = requireActiveProjectSelection(deps);
-    await registerExportJobEventForwarding(event.sender, deps);
     return jobs.finishExportTempInput(selection, payload);
   });
   ipcMain.handle("nomi:exports:status", async (event, jobId) => {
     assertTrustedSender(event);
     const jobs = await loadExportJobs();
     const selection = requireActiveProjectSelection(deps);
-    await registerExportJobEventForwarding(event.sender, deps);
     return jobs.getExportJobStatus(selection, jobId);
   });
   ipcMain.handle("nomi:exports:verify", async (event, jobId) => {
@@ -77,7 +114,6 @@ export function registerExportJobIpc(deps: ExportJobIpcDeps): void {
     assertTrustedSender(event);
     const jobs = await loadExportJobs();
     const selection = requireActiveProjectSelection(deps);
-    await registerExportJobEventForwarding(event.sender, deps);
     return jobs.cancelExportJob(selection, jobId);
   });
   ipcMain.handle("nomi:exports:show-in-folder", async (event, payload) => {
@@ -85,21 +121,7 @@ export function registerExportJobIpc(deps: ExportJobIpcDeps): void {
     const { showExportInFolder } = await loadExportJobs();
     return showExportInFolder(payload);
   });
-}
-
-export async function registerExportJobEventForwarding(contents: WebContents, deps: ExportJobIpcDeps): Promise<void> {
-  if (exportJobEventSubscriptions.has(contents.id)) return;
-  const { subscribeExportJobEvents } = await loadExportJobs();
-  const unsubscribe = subscribeExportJobEvents((payload) => {
-    const selection = deps.getActiveProjectSelection();
-    if (!selection || !sameSelection(payload.snapshot, selection)) return;
-    const target = electronWebContents.fromId(contents.id);
-    if (!target || target.isDestroyed()) return;
-    target.send("nomi:exports:event", payload);
-  });
-  exportJobEventSubscriptions.set(contents.id, unsubscribe);
-  contents.once("destroyed", () => {
-    exportJobEventSubscriptions.get(contents.id)?.();
-    exportJobEventSubscriptions.delete(contents.id);
-  });
+  return () => {
+    for (const stop of subscriptions.values()) stop();
+  };
 }

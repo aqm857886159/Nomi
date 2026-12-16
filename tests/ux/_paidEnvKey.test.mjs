@@ -7,10 +7,12 @@ import { afterEach, describe, expect, test } from 'vitest'
 
 import { APIMART_TEXT_MODELS } from '../../electron/catalog/apimartTexts.ts'
 import { APIMART_VENDOR_SEED } from '../../electron/catalog/apimartVendor.ts'
+import { METASO_VENDOR_SEED } from '../../electron/catalog/metasoVendor.ts'
 import { RETIRED_MODELS } from '../../electron/shared/modelRetirement.ts'
 import { paidWalkAllowlist } from './_paidNetwork.mjs'
 import {
   APIMART_TEXT_MODEL_KEYS, ENV_KEY_ALLOW_CATALOG, ENV_KEY_VAR, REDACTED, assertNoSecretOnDisk, assertUsableEnvKey, envKeyOf,
+  METASO_ENV_KEY_VAR, METASO_ENV_KEY_VENDOR,
   filesContainingSecret, paidCredentialSource, redact, redactNetLogEntry, redactedError,
 } from './_paidEnvKey.mjs'
 import { assertEnvKeyModels, DEFAULT_PAID_BRAIN, envKeyBrainOf, openPaidWalk, paidRunRefusal } from './_paidRun.mjs'
@@ -18,6 +20,8 @@ import { finalizeRuntimeWalk } from './agent-runtime-walk-support.mjs'
 
 // 合成 key：形状像真 key，值纯属虚构。
 const KEY = 'sk-test-ENVKEY-0123456789abcdef'
+const metasoKey = 'synthetic-metaso-fixture'
+const metaso = { vendorKey: 'metaso', modelKey: 'MiniMax-H3' }
 
 const roots = []
 afterEach(() => {
@@ -31,11 +35,15 @@ function tempRoot() {
 }
 
 describe('凭据来源的唯一判据', () => {
-  test('设了 APIMART_API_KEY 才走 env-key；没设 / 全空白仍是 real-profile（和这条路出现之前一样）', () => {
+  test('APIMart 和 Metaso 各读自己的变量，没设或全空白仍是 real-profile', () => {
     expect(paidCredentialSource({})).toBe('real-profile')
     expect(paidCredentialSource({ [ENV_KEY_VAR]: '   ' })).toBe('real-profile')
     expect(paidCredentialSource({ [ENV_KEY_VAR]: KEY })).toBe('env-key')
     expect(envKeyOf({ [ENV_KEY_VAR]: `  ${KEY}\n` })).toBe(KEY)
+    expect(paidCredentialSource({ METASO_API_KEY: '   ' })).toBe('real-profile')
+    expect(paidCredentialSource({ METASO_API_KEY: metasoKey })).toBe('env-key')
+    expect(envKeyOf({ METASO_API_KEY: metasoKey })).toBe('')
+    expect(envKeyOf({ METASO_API_KEY: ` ${metasoKey} ` }, METASO_ENV_KEY_VAR)).toBe(metasoKey)
   })
 
   test('env-key 路不要求「用户的 Nomi 没开着」（它不拷真实资料）；real-profile 路照旧要求；两路都挡 CI 与缺 NOMI_SPEND_OK', () => {
@@ -97,6 +105,7 @@ describe('key 卫生：证据目录里不许有', () => {
     let message = ''
     try { assertNoSecretOnDisk(dir, [KEY]) } catch (error) { message = error.message }
     expect(message).not.toContain('"leak"')
+    expect(message).not.toContain(KEY)
     fs.rmSync(path.join(dir, 'sub'), { recursive: true })
     fs.rmSync(path.join(dir, `shot-${KEY}.png`))
     expect(() => assertNoSecretOnDisk(dir, [KEY])).not.toThrow()
@@ -104,6 +113,16 @@ describe('key 卫生：证据目录里不许有', () => {
 })
 
 describe('登记表和产品代码对得上', () => {
+  test('Metaso 只登记种子里的 API 源，允许与 APIMart 组合，混入其他供应商仍拒绝', () => {
+    expect(METASO_ENV_KEY_VAR).toBe('METASO_API_KEY')
+    expect(METASO_ENV_KEY_VENDOR).toBe(METASO_VENDOR_SEED.key)
+    expect(ENV_KEY_ALLOW_CATALOG.vendors).toContainEqual({ key: 'metaso', baseUrlHint: METASO_VENDOR_SEED.baseUrl })
+    expect(paidWalkAllowlist(ENV_KEY_ALLOW_CATALOG, ['metaso'])).toEqual(['https://metaso.cn', 'https://files.metaso.cn'])
+    expect(() => assertEnvKeyModels([metaso])).not.toThrow()
+    expect(() => assertEnvKeyModels([...MODELS, metaso])).not.toThrow()
+    expect(() => assertEnvKeyModels([metaso, { vendorKey: 'kie', modelKey: 'x' }])).toThrow(/kie\/x/)
+  })
+
   test('env-key 路的出网名单只含 APIMart 的 API 源与成品域名；API 源和产品里的 APIMART_VENDOR_SEED 是同一个', () => {
     expect(ENV_KEY_ALLOW_CATALOG.vendors[0].baseUrlHint).toBe(APIMART_VENDOR_SEED.baseUrl)
     expect(paidWalkAllowlist(ENV_KEY_ALLOW_CATALOG, ['apimart'])).toEqual([APIMART_VENDOR_SEED.baseUrl, '*.getapib.org'])
@@ -146,7 +165,7 @@ describe('登记表和产品代码对得上', () => {
 })
 
 /** 一个能跑完 openPaidWalk 全程的假隔离实例：真文件、真 finalizeRuntimeWalk，只是不起 App。 */
-function fakeWalkFactory() {
+function fakeWalkFactory(logKey = KEY) {
   const root = tempRoot()
   const tempRootDir = path.join(root, 'isolated-copy')
   const outputDir = path.join(root, 'evidence')
@@ -157,11 +176,11 @@ function fakeWalkFactory() {
   // 日志里带着 key（真 App 的日志不该有，但卫生不靠这个假设）：收尾要把它们抹过再拷进证据目录。
   fs.mkdirSync(path.join(tempRootDir, 'user-data', 'logs'), { recursive: true })
   fs.writeFileSync(path.join(tempRootDir, 'user-data', 'logs', 'nomi.log'), `INFO main boot
-WARN agent Authorization: Bearer ${KEY} failed
+WARN agent Authorization: Bearer ${logKey} failed
 `)
   fs.mkdirSync(path.join(tempRootDir, 'projects', 'p1', '.nomi', 'agent-sessions', 's'), { recursive: true })
   fs.writeFileSync(path.join(tempRootDir, 'projects', 'p1', '.nomi', 'agent-sessions', 's', 'a.jsonl'), `{"v":4,"kind":"header","id":"s"}
-{"error":"fill(${KEY})"}
+{"error":"fill(${logKey})"}
 `)
   const seen = { opts: null, stopped: 0 }
   const createWalk = async (name, opts) => {
@@ -178,8 +197,9 @@ WARN agent Authorization: Bearer ${KEY} failed
 }
 
 /** 假界面：listModels / upsertModel 跑在内存里，lockSpendToModels 的 win.evaluate 直接调用传入的函数。 */
-function fakeWin() {
+function fakeWin(extra = []) {
   const rows = [
+    ...extra,
     { vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash', kind: 'text', labelZh: 'DeepSeek V4.1 Flash', enabled: true, availability: { usable: true } },
     { vendorKey: 'apimart', modelKey: 'z-image-turbo', kind: 'image', labelZh: 'Z-Image Turbo', enabled: true, availability: { usable: true } },
     { vendorKey: 'apimart', modelKey: 'gpt-image-2', kind: 'image', labelZh: 'GPT Image 2', enabled: true, availability: { usable: true } },
@@ -202,6 +222,48 @@ describe('openPaidWalk · env-key 路（假 App、假界面）', () => {
     // 真实资料目录指向一个不存在的地方：这一路要是去读它，当场就会抛「真实资料目录缺…」。
     return { NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: KEY, NOMI_REAL_PROFILE_USER_DATA: path.join(root, 'no-such-real-profile') }
   }
+
+  test.each([false, true])('Metaso env-key 单独或组合接入，按供应商分钥匙并清除全部凭据（组合=%s）', async (mixed) => {
+    const { createWalk, seen, tempRootDir, outputDir, root } = fakeWalkFactory(metasoKey)
+    const win = fakeWin([{ ...metaso, kind: 'video', enabled: true, availability: { usable: true } }])
+    const models = mixed ? [...MODELS, metaso] : [metaso]
+    const calls = []
+    const paid = await openPaidWalk('x.paid.mjs', 'x', models, {
+      env: { ...envFor(root), APIMART_API_KEY: mixed ? KEY : '', METASO_API_KEY: metasoKey },
+      assertBuild: noBuildCheck, remindRehearsal: noRehearsalCheck, createWalk, isNomiRunning: () => true,
+      connect: async (_win, args) => { calls.push(args); return { keySaved: true } },
+    })
+    const child = seen.opts.env
+    expect(child).toMatchObject({ APIMART_API_KEY: '', METASO_API_KEY: '' })
+    expect(child.NOMI_WALK_ALLOW_ORIGINS).toBe(`${mixed ? 'https://api.apimart.ai,*.getapib.org,' : ''}https://metaso.cn,https://files.metaso.cn`)
+    fs.writeFileSync(child.NOMI_WALK_NET_LOG, JSON.stringify({ kind: 'guard-loaded', layers: ['fetch', 'socket', 'chromium'] }) + '\n')
+    await paid.lockToAuthorizedModels(win)
+    expect(calls).toEqual([
+      ...(mixed ? [{ apiKey: KEY, textModelKey: MODELS[0].modelKey, requiredModels: MODELS }] : []),
+      { apiKey: metasoKey, requiredModels: [metaso] },
+    ])
+    expect(win.rows.filter(row => row.enabled && row.kind !== 'text').map(row => row.vendorKey)).toEqual(mixed ? ['metaso', 'apimart'] : ['metaso'])
+    fs.appendFileSync(child.NOMI_WALK_NET_LOG, JSON.stringify({ kind: 'allowed-request', extra: metasoKey }) + '\n')
+    expect(paid.readAllowedRequests()[0].extra).toBe(REDACTED)
+    await paid.finish(new Error(`fill("${metasoKey}")${mixed ? KEY : ''}`))
+    process.exitCode = 0
+    const report = JSON.parse(fs.readFileSync(path.join(outputDir, 'report.json'), 'utf8'))
+    expect(report.credentialSource).toContain('METASO_API_KEY')
+    expect(report.error).toContain(REDACTED)
+    const transcripts = path.join(outputDir, 'app-logs', 'lane-sessions')
+    expect(fs.readdirSync(transcripts).map(file => fs.readFileSync(path.join(transcripts, file), 'utf8'))).toEqual([expect.stringContaining(REDACTED)])
+    expect(filesContainingSecret(outputDir, mixed ? [KEY, metasoKey] : [metasoKey])).toEqual([])
+    expect(fs.existsSync(tempRootDir)).toBe(false)
+  })
+
+  test('Metaso 和 APIMart 不借用另一家的凭据，缺一把就在启动前拒绝', async () => {
+    const { createWalk, seen, root } = fakeWalkFactory()
+    const deps = { assertBuild: noBuildCheck, remindRehearsal: noRehearsalCheck, createWalk }
+    await expect(openPaidWalk('x', 'x', [metaso], { ...deps, env: envFor(root) })).rejects.toThrow(/METASO_API_KEY/)
+    const env = { NOMI_SPEND_OK: '1', METASO_API_KEY: metasoKey }
+    await expect(openPaidWalk('x', 'x', [metaso, ...MODELS], { ...deps, env })).rejects.toThrow(/APIMART_API_KEY/)
+    expect(seen.opts).toBeNull()
+  })
 
   test('不读真实资料、key 经接入页函数进去、花钱面收窄、跑完隔离副本已删、key 不在任何落盘文件里', async () => {
     const { createWalk, seen, tempRootDir, outputDir, root } = fakeWalkFactory()
