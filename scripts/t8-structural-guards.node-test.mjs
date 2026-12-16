@@ -116,6 +116,15 @@ describe('T-8 第 2 类：禁止在已有/新增产品文件偷写通用轮子',
 describe('T-8 第 3 类：禁止同一判断写两层', () => {
   const mediaRule = 'preview-media-host/no-restricted-syntax'
   const mediaProbe = 'src/workbench/preview/probeMedia.tsx'
+  const timelineProbe = 'src/workbench/timeline/probeMedia.tsx'
+  const miniPreview = 'src/workbench/timeline/TimelineMiniPreview.tsx'
+  const mediaTool = 'src/workbench/timeline/agent/mediaToolCall.ts'
+  const dynamicTags = [
+    'document.createElement(tag)',
+    'window.document.createElement(tag)',
+    'document.createElement(`${tag}`)',
+    'window.document.createElement(`video`)',
+  ]
   for (const expression of [
     '<video />',
     '<audio />',
@@ -123,49 +132,74 @@ describe('T-8 第 3 类：禁止同一判断写两层', () => {
     "document.createElement('audio')",
     "React.createElement('video')",
     "new Audio('x.mp3')",
+    ...dynamicTags,
   ]) {
-    test(`preview-media-host：预览内禁止 ${expression}`, async () => {
-      const ids = await ruleIds(`export const media = ${expression}\n`, mediaProbe)
-      assert.ok(ids.includes(mediaRule), `期望命中 ${mediaRule}，实际：${ids}`)
+    test(`preview-media-host：预览和时间轴非宿主禁止 ${expression}`, async () => {
+      for (const file of [mediaProbe, timelineProbe]) {
+        const ids = await ruleIds(`export const media = ${expression}\n`, file)
+        assert.ok(ids.includes(mediaRule), `${file} 期望命中 ${mediaRule}，实际：${ids}`)
+      }
     })
   }
 
-  test('preview-media-host：允许使用宿主、宿主内部标签、测试和画布视频', async () => {
-    for (const [file, jsx] of [
+  test('preview-media-host：静态非媒体标签、React 组件和其他对象的 createElement 放行', async () => {
+    for (const file of [mediaProbe, timelineProbe]) {
+      for (const expression of [
+        "document.createElement('div')",
+        "window.document.createElement('div')",
+        'React.createElement(Comp)',
+        'factory.createElement(tag)',
+        'other.document.createElement(tag)',
+      ]) {
+        assert.deepEqual(await ruleIds(`export const node = ${expression}\n`, file), [], `${file} ${expression}`)
+      }
+    }
+  })
+
+  test('preview-media-host：允许宿主、静音缩略图、元信息探测、测试和画布视频', async () => {
+    const host = 'src/workbench/preview/PreviewMediaHost.tsx'
+    for (const [file, expression] of [
       [mediaProbe, '<><PreviewVideoHost /><PreviewAudioHost /></>'],
-      ['src/workbench/preview/PreviewMediaHost.tsx', '<><video /><audio /></>'],
+      [host, '<><video /><audio /></>'],
+      ...dynamicTags.map(tag => [host, tag]),
+      [miniPreview, '<video />'],
+      [mediaTool, "document.createElement(asset.kind === 'video' ? 'video' : 'audio')"],
       ['src/workbench/preview/probeMedia.test.tsx', '<audio />'],
       ['src/workbench/generationCanvas/nodes/probeVideo.tsx', '<video />'],
     ]) {
-      const ids = await ruleIds(`export const media = ${jsx}\n`, file)
-      assert.ok(!ids.includes(mediaRule), file)
+      assert.deepEqual(await ruleIds(`export const media = ${expression}\n`, file), [], `${file} ${expression}`)
     }
   })
 
   const audioContextRule = 'preview-audio-context/no-restricted-syntax'
   const audioContextProbe = 'src/workbench/preview/probeAudioContext.ts'
-  for (const expression of [
+  const audioExpressions = [
     'new AudioContext()',
     'new window.AudioContext()',
     'new webkitAudioContext()',
     'window.AudioContext',
-  ]) {
-    test(`preview-audio-context：预览内禁止 ${expression}`, async () => {
-      const ids = await ruleIds(`export const context = ${expression}\n`, audioContextProbe)
-      assert.ok(ids.includes(audioContextRule), `期望命中 ${audioContextRule}，实际：${ids}`)
+    'ctx.createMediaElementSource(el)',
+    'createMediaElementSource(el)',
+  ]
+  for (const expression of audioExpressions) {
+    test(`preview-audio-context：预览和时间轴（含静音缩略图）禁止 ${expression}`, async () => {
+      for (const file of [audioContextProbe, timelineProbe, miniPreview]) {
+        const ids = await ruleIds(`export const context = ${expression}\n`, file)
+        assert.ok(ids.includes(audioContextRule), `${file} 期望命中 ${audioContextRule}，实际：${ids}`)
+      }
     })
   }
 
-  test('preview-audio-context：允许 previewAudioOutput.ts 和测试文件创建 AudioContext', async () => {
+  test('preview-audio-context：允许音频输出和测试创建音频图，允许波形工具读取 AudioContext', async () => {
     for (const file of [
       'src/workbench/preview/previewAudioOutput.ts',
       'src/workbench/preview/probeAudioContext.test.ts',
     ]) {
-      for (const expression of ['new AudioContext()', 'new window.AudioContext()']) {
-        const ids = await ruleIds(`export const context = ${expression}\n`, file)
-        assert.ok(!ids.includes(audioContextRule), `${file} ${expression}`)
+      for (const expression of audioExpressions) {
+        assert.deepEqual(await ruleIds(`export const context = ${expression}\n`, file), [], `${file} ${expression}`)
       }
     }
+    assert.deepEqual(await ruleIds('export const ctor = globalThis.AudioContext\n', mediaTool), [])
   })
 
   test('vendor-failure-one-home：非主人文件（含 generationFailureDetect.ts）匹配 insufficient_quota / 余额不足必红；仅 vendorFailure.ts 豁免', async () => {
