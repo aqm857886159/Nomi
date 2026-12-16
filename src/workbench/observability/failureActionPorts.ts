@@ -37,3 +37,27 @@ export function openModelPickerIn(scope: ParentNode | null | undefined): boolean
 export function openModelAccess(): void {
   window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'models' } }))
 }
+
+const nextFrame = () => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()) })
+
+/** 节点还没挂上屏时，每隔这么多帧再对焦一次（生成页第一次打开要先懒加载，那一帧派的对焦没人接）。 */
+const REFOCUS_EVERY_FRAMES = 30
+
+/**
+ * 从别处（任务中心）对某个节点「换个模型」：`focus` 把画布带到这个节点（切到画布、选中、居中——画布只渲染看得见的节点），
+ * 等它那颗模型下拉真出现再点开；约 2 秒内没出现就停在节点上（人已经到了对的地方），不编报错。
+ */
+export async function openNodeModelPickerWhenReady(nodeId: string, options: Readonly<{
+  focus: (nodeId: string) => void
+  waitFrame?: () => Promise<void>
+  maxAttempts?: number
+}>): Promise<boolean> {
+  const { focus, waitFrame = nextFrame, maxAttempts = 120 } = options
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const node = document.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`)
+    if (modelPickerIn(node)) return openModelPickerIn(node)
+    if (!node && attempt % REFOCUS_EVERY_FRAMES === 0) focus(nodeId)
+    await waitFrame()
+  }
+  return false
+}

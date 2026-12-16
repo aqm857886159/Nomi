@@ -119,8 +119,9 @@ describe.each([['镜头行', shotRow], ['参考卡', anchorRow]] as const)('%s �
           return
         }
         // 主钮实心、次钮无框文字钮
-        expect(buttons[0].className).toContain('bg-workbench-danger')
-        expect(buttons[1].className).not.toMatch(/\bbg-|\bborder\b/)
+        expect(buttons[0].className).toMatch(/\bbg-(?:nomi|workbench)-danger\b/)
+        expect(buttons[1].className).toMatch(/\bbg-transparent\b/)
+        expect(buttons[1].className).toMatch(/\bborder-0\b/)
         if (kind === 'guard' || kind === 'rejected') expect(buttonsNamed(scope, label.retry())).toHaveLength(0)
         const pickerClicks = countModelPickerClicks(scope)
         const switchButton = buttons.find((button) => button.textContent?.trim() === label.switchModel())

@@ -1,4 +1,6 @@
 import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
+import { pickFailureButtons } from '../../../electron/shared/generationFailureCopy'
+import type { GenerationErrorAction } from '../../../electron/shared/observability/errorTaxonomy'
 import { sampleFinalResolution } from '../../../electron/shared/videoCapabilities/sampleMode'
 import type {
   GenerationCanvasNode,
@@ -13,6 +15,7 @@ import {
   TASK_CENTER_GROUPS,
   type GenerationTaskCenterProjection,
   type TaskCancelKind,
+  type TaskCenterFailureLead,
   type TaskCenterGroup,
   type TaskCenterHistoryAttempt,
   type TaskCenterOutcome,
@@ -174,18 +177,27 @@ export function isSupersededSessionFailure(
   return node?.status === 'success' || node?.status === 'running' || node?.status === 'recoverable'
 }
 
+const TASK_CENTER_RUNNABLE: ReadonlySet<GenerationErrorAction> = new Set<GenerationErrorAction>(['retry', 'switch-model', 'open-model-access'])
+
+/** 这条失败在任务中心由谁领头：表给的主次按任务中心接得上的动作退让（与节点卡同一处规则）；是重试就不另领头。 */
+export function failureLeadOf(decision: Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null }>): TaskCenterFailureLead | undefined {
+  const { primary } = pickFailureButtons(decision, (action) => TASK_CENTER_RUNNABLE.has(action), null)
+  return primary === 'switch-model' || primary === 'open-model-access' ? primary : undefined
+}
+
 export function retryActionFor(
   draftTaskId: string | undefined,
   nodeId: string,
   node: GenerationCanvasNode | undefined,
   now: number,
   isLatestForNode: boolean,
+  lead?: TaskCenterFailureLead,
 ): GenerationTaskCenterProjection['action'] {
   if (!draftTaskId) {
     if (!isLatestForNode && (node?.status === 'success' || node?.status === 'running' || node?.status === 'recoverable')) {
       return null
     }
-    return { kind: 'retry_generation', nodeId }
+    return { kind: 'retry_generation', nodeId, ...(lead ? { lead } : {}) }
   }
   const sampleFinal = node ? sampleFinalRetryOf(node, draftTaskId, now) : null
   return sampleFinal ? { kind: 'retry_sample_final', nodeId, sampleFinal } : null

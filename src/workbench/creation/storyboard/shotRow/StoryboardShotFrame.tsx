@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconClockSearch, IconLock } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
 import { NomiImage } from '../../../../design/media'
+import { ICON_TIERS } from '../../../../design/iconTiers'
 import { DeferredNodeVideo } from '../../../generationCanvas/nodes/DeferredNodeMedia'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { effectiveShotDurationSec } from '../../../generationCanvas/agent/storyboardPlan'
@@ -190,7 +191,7 @@ export default function StoryboardShotFrame({
           title={failure.hint}
           data-storyboard-failure-reason="true"
         >
-          {density === 'compact' && !unknownResult ? <IconAlertTriangle size={16} stroke={1.6} aria-hidden="true" /> : failure.reason}
+          {density === 'compact' && !unknownResult ? <IconAlertTriangle size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" /> : failure.reason}
         </span>
         {unknownResult ? <StoryboardFailureActions message={exec.errorMessage} node={exec.failedNode ?? exec.node} /> : null}
       </div>,

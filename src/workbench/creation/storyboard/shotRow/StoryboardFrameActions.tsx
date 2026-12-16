@@ -15,6 +15,7 @@ import {
   IconRefresh,
 } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
+import { WorkbenchButton } from '../../../../design/actions'
 import type { ShotRowExec } from '../exec/storyboardRowStatus'
 import type { ShotVariant } from './shotVariants'
 
@@ -199,14 +200,12 @@ function FailureButtonPair({ primary, secondary, handlers, busy }: {
   const label = (action: GenerationErrorAction, slot: 'primary' | 'secondary') => action === 'retry' && busy ? t('storyboardEditor.frame.generating') : narrateErrorActionLabel(action, slot)
   const PrimaryIcon = FAILURE_ACTION_ICON[primary]
   return <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1" data-storyboard-failure-primary={primary}>
-    <button type="button" onClick={handlers[primary]} {...rerun(primary)}
-      className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-nomi-sm border-0 bg-workbench-danger px-2 text-micro text-nomi-paper hover:opacity-90 disabled:opacity-50">
-      <PrimaryIcon size={12} stroke={1.6} />
+    <WorkbenchButton size="xs" variant="danger" iconTier="corner" onClick={handlers[primary]} {...rerun(primary)} className="shrink-0 gap-1">
+      <PrimaryIcon />
       {label(primary, 'primary')}
-    </button>
-    {secondary ? <button type="button" onClick={handlers[secondary]} {...rerun(secondary)} data-storyboard-failure-secondary={secondary}
-      className="shrink-0 whitespace-nowrap text-micro text-nomi-ink-60 hover:text-nomi-ink disabled:opacity-50">
+    </WorkbenchButton>
+    {secondary ? <WorkbenchButton size="xs" variant="text" onClick={handlers[secondary]} {...rerun(secondary)} data-storyboard-failure-secondary={secondary} className="shrink-0">
       {label(secondary, 'secondary')}
-    </button> : null}
+    </WorkbenchButton> : null}
   </div>
 }

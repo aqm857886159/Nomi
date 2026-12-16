@@ -29,6 +29,7 @@ import {
   persistedRunRowState,
   readSettlementAndSample,
   resolveRunningCancelKind,
+  failureLeadOf,
   retryActionFor,
   summarizeTaskCenterRows,
   type RankedRow,
@@ -151,6 +152,7 @@ export function buildTaskCenterView(input: {
       ? readSettlementAndSample(node, matchedRun, getResultsForNode(node), isLatestForNode && outcome === 'success', now)
       : {}
     const retryFailureText = node?.error || errorText || ''
+    const failure = group === 'done' && outcome === 'error' ? generationFailureActions(retryFailureText, matchedRun ?? node?.runs?.[0]) : null
     const sortTime = matchedRun?.completedAt ?? entry.endedAt ?? entry.startedAt ?? entry.enqueuedAt
     const modelName = resolveModelName(
       matchedRun?.attempt?.modelKey ?? meta.resultModel ?? (typeof node?.meta?.modelKey === 'string' ? node.meta.modelKey : undefined),
@@ -193,8 +195,8 @@ export function buildTaskCenterView(input: {
           ? { kind: 'cancel_generation_queue', batchId: entry.batchId, nodeId: entry.nodeId }
           : group === 'running' && resolveRunningCancelKind(node) === 'interrupt'
             ? { kind: 'interrupt_generation', nodeId: entry.nodeId }
-            : group === 'done' && outcome === 'error' && offersPaidRerun(generationFailureActions(retryFailureText, matchedRun ?? node?.runs?.[0]))
-              ? retryActionFor(entry.draftTaskId ?? matchedRun?.attempt?.draftTaskId, entry.nodeId, node, now, isLatestForNode)
+            : failure && offersPaidRerun(failure)
+              ? retryActionFor(entry.draftTaskId ?? matchedRun?.attempt?.draftTaskId, entry.nodeId, node, now, isLatestForNode, failureLeadOf(failure))
               : recoverable
                 ? { kind: 'recover_generation', nodeId: entry.nodeId }
                 : sampleHdAction,
@@ -226,6 +228,7 @@ export function buildTaskCenterView(input: {
       const retryFailureText = (isLatestForNode ? node.error : undefined) || run.error || ''
       const historical = outcome === 'error' && !recoverable
       const canOfferPersistedRetry = isLatestForNode && node.status === 'error'
+      const failure = group === 'done' && outcome === 'error' && (draftTaskId || canOfferPersistedRetry) ? generationFailureActions(retryFailureText, run) : null
       const sortTime = run.completedAt ?? run.updatedAt ?? run.startedAt ?? 0
       const modelName = resolveModelName(
         run.attempt?.modelKey ?? meta.resultModel ?? (typeof node.meta?.modelKey === 'string' ? node.meta.modelKey : undefined),
@@ -265,8 +268,8 @@ export function buildTaskCenterView(input: {
           target: { kind: 'canvas_node', nodeId: node.id },
           action: group === 'running' && isLatestForNode && resolveRunningCancelKind(node) === 'interrupt'
             ? { kind: 'interrupt_generation', nodeId: node.id }
-            : group === 'done' && outcome === 'error' && (draftTaskId || canOfferPersistedRetry) && offersPaidRerun(generationFailureActions(retryFailureText, run))
-              ? retryActionFor(draftTaskId, node.id, node, now, isLatestForNode)
+            : failure && offersPaidRerun(failure)
+              ? retryActionFor(draftTaskId, node.id, node, now, isLatestForNode, failureLeadOf(failure))
               : recoverable
                 ? { kind: 'recover_generation', nodeId: node.id }
                 : sampleHdAction,
