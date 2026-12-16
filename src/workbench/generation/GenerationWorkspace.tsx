@@ -149,7 +149,7 @@ export default function GenerationWorkspace({
             </div>
           ) : null}
           {/* 时间轴展开时的迷你画面窗：跟播放头，治画布上盲剪（收起态自持久化）。 */}
-          {timelineCollapsed ? null : <TimelineMiniPreview />}
+          {active && !timelineCollapsed ? <TimelineMiniPreview active={active} /> : null}
           {/* Agent 浮窗住这一层（外壳的 ShellAgentHost portal 进来；收起时入口在顶栏，这里什么都不挂）。 */}
           <div ref={agentLayerRef} className="pointer-events-none absolute inset-0 z-[60]" data-generation-agent-layer />
           {/* 窄窗口里点了聊天里的指向元素、对话收起之后：底部正中「回到对话」（NodePointer 板 pointer.narrow.back）。 */}
