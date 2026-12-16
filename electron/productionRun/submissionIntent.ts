@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { getSettingsRoot } from "../settings/settingsRoot";
 import { fsyncDirectoryIfDurable } from "../durability";
 import { isJsonRecord } from "../jsonUtils";
 import { readJsonFile, renameSyncWithRetry, writeJsonFileAtomic } from "../jsonFile";
@@ -455,15 +454,4 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
   }
 
   return { read, current, observation, claim, submit, recordResult, intentId, projectRunOwner, claimProjectRun };
-}
-
-/** Browser and certification operations have caller-owned unique IDs. A replay never starts another attempt. */
-export function claimAppTask(operationId: string, request: AppSpendRequest & { source: AppSpendSource }) {
-  const intent = createSubmissionIntent({ root: path.join(getSettingsRoot(), "app-executions"), scope: [operationId], operationId });
-  const claimed = intent.claim(request);
-  if (!claimed.owned) throw new Error("App task already claimed");
-  return {
-    submit: (dispatch: RunTaskFn, isActive?: () => boolean) => intent.submit(claimed, dispatch, isActive),
-    finish: (status: string) => intent.recordResult(claimed.job.jobId, { status }),
-  };
 }

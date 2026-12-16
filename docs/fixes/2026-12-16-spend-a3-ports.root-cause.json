@@ -39,7 +39,8 @@
   "external_sources": [],
   "internal_only_reason": "Nomi 内部 Run 日志、操作身份与主进程准入的关系由仓内实现决定。",
   "invariants": [
-    "每次实际尝试只有一个 operationId，认领不批准，确认后唯一派发。"
+    "每次实际尝试只有一个 operationId，认领不批准，确认后唯一派发。",
+    "浏览器读图和工作流认证从 app-executions 认领任务。提交内核只接收调用方提供的根目录，运行记录不进入 Preview 配置清单。"
   ],
   "invariant_owner_layer": {
     "layer": "electron/productionRun/submissionIntent.ts",
@@ -71,6 +72,11 @@
       "kind": "read",
       "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
       "symbol": "RunTaskFn"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "createSubmissionIntent"
     },
     {
       "kind": "read",
@@ -106,6 +112,11 @@
       "kind": "read",
       "path": "electron/productionRun/appSpendDecision.ts",
       "symbol": "PROMPT_EXTRACTION_SPEND_INTENT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "symbol": "RunTaskFn"
     },
     {
       "kind": "read",
@@ -175,6 +186,11 @@
     {
       "kind": "write",
       "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "createSubmissionIntent"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
       "symbol": "runTask"
     },
     {
@@ -214,8 +230,18 @@
     },
     {
       "kind": "write",
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "symbol": "createSubmissionIntent"
+    },
+    {
+      "kind": "write",
       "path": "electron/productionRun/submissionIntent.ts",
       "symbol": "projectPendingSpendConfirm"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "askForAppSpend"
     },
     {
       "kind": "write",
@@ -245,8 +271,8 @@
   ],
   "door_reduction": {
     "before": 35,
-    "after": 38,
-    "why_not": "覆盖改动范围，除传输与旧铸币符号还计入新批准类型及共享投影。会话投影与编译契约读取均为只读。按同一五个派发与铸币符号的全仓普查由 35 扇减至 26 扇。"
+    "after": 43,
+    "why_not": "合同按改动文件统计认领、报价、派发与类型引用。浏览器和认证经 claimAppTask 认领，试跑需要按模型重读原单，直接调用 createSubmissionIntent。会话投影与编译契约只读。单独按原五个派发与铸币符号全仓统计，入口由 35 减至 26。"
   },
   "generality_proof": "三个付费入口都要认领并通过同一待批投影和版本检查才能进入单次 outbox，移除渲染层铸令牌通道。",
   "shared_boundaries": [
@@ -257,6 +283,12 @@
     }
   ],
   "same_class_entry_points": [
+    {
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "entry_point": "claimAppTask",
+      "disposition": "enforced",
+      "evidence": "为浏览器读图和工作流认证选择 app-executions 根目录，将调用方的 operationId 交给 createSubmissionIntent 认领。重放不能再次派发。"
+    },
     {
       "path": "electron/browser/prompt/browserPromptExtractionRun.ts",
       "entry_point": "runBrowserPromptExtraction",
@@ -281,6 +313,7 @@
     "classification": "recurring",
     "reason": "相同令牌和预批准机制会在重发试跑和新附属调用时再次产生虚假批准。",
     "same_class_scan": [
+      "node scripts/door-map.mjs claimAppTask createSubmissionIntent askForAppSpend --roots=electron",
       "scripts/door-map.mjs runTask runWorkbenchTaskByVendor mintSpendGrant confirmSpendAndMintGrant grantSpend",
       "git grep grantSpend 和 spend-token-doors 普查"
     ]
@@ -293,8 +326,9 @@
     "invariant": "每次实际尝试只有一个 operationId，认领不批准，确认后唯一派发。",
     "failure_mode": "没有待批或身份过期不能进入提交，用户拒绝无批准记录。",
     "exception_policy": "none",
-    "strategy": "删除铸币口并将三个调用的授权合入同一个 Run 提交内核。复查日用门表和拒绝回归核验，预测三处铸币及提前批准均为零，出现一处即重开升档。",
+    "strategy": "删除铸币口并将三个调用的授权合入同一个 Run 提交内核。原先在内核读取设置根，Preview 扫描把同文件的 issued.json、project-run.json 和 runtime.json 当作配置，加入排除表又让测试写盘锁拦下运行记录。将选择根目录的 claimAppTask 迁入 appSpendDecision.ts，保留配置扫描与写盘锁。复查日用门表、拒绝回归、sideBySideInstallSeed.test.ts 和 submissionIntent.test.ts 核验，预测铸币、提前批准和运行记录误拦均为零，出现一处即重开升档。",
     "artifacts": [
+      "electron/productionRun/appSpendDecision.ts",
       "electron/productionRun/submissionIntent.ts",
       "scripts/spend-token-doors.mjs"
     ]

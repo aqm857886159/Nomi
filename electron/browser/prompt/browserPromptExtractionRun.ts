@@ -9,7 +9,8 @@
 import { randomUUID } from "node:crypto";
 import { ipcMain } from "electron";
 import { assertTrustedSender } from "../../ipcSenderGuard";
-import { claimAppTask, SubmissionDeclinedError } from "../../productionRun/submissionIntent";
+import { claimAppTask } from "../../productionRun/appSpendDecision";
+import { SubmissionDeclinedError } from "../../productionRun/submissionIntent";
 import type { RunTaskFn } from "../../capabilityCore/core";
 import { findExecutableModel } from "../../catalog/executableModel";
 import { runTaskIpcGuard } from "../../tasks/taskIpcGuard";

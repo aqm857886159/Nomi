@@ -1,12 +1,15 @@
+import path from "node:path";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
+import type { RunTaskFn } from "../capabilityCore/core";
 import { requestRendererDecision } from "../capabilityCore/rendererBridge";
 import { readCatalog } from "../catalog/catalogStore";
+import { getSettingsRoot } from "../settings/settingsRoot";
 import { PROMPT_EXTRACTION_SPEND_INTENT } from "../shared/contracts/browserPromptExtraction";
 import { UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from "../shared/contracts/modelTrialSpend";
 import { sumPricesByUnit } from "../shared/contracts/vendorPriceTotals";
 import type { TaskRequest } from "../taskTypes";
 import type { PendingSpendConfirm } from "./productionPendingSpend";
-import type { AppSpendRequest } from "./submissionIntent";
+import { createSubmissionIntent, type AppSpendRequest, type AppSpendSource } from "./submissionIntent";
 
 /** The quote is display data. Only the current Run presentation can authorize its job. */
 export async function askForAppSpend(pending: PendingSpendConfirm, order: AppSpendRequest, request: TaskRequest) {
@@ -25,4 +28,15 @@ export async function askForAppSpend(pending: PendingSpendConfirm, order: AppSpe
     quote: { quoteId: pending.quoteId, lines, totals: sumPricesByUnit(lines) },
   }) as { confirmed?: boolean } | null;
   return reply?.confirmed === true;
+}
+
+/** Browser and certification operations have caller-owned unique IDs. A replay never starts another attempt. */
+export function claimAppTask(operationId: string, request: AppSpendRequest & { source: AppSpendSource }) {
+  const intent = createSubmissionIntent({ root: path.join(getSettingsRoot(), "app-executions"), scope: [operationId], operationId });
+  const claimed = intent.claim(request);
+  if (!claimed.owned) throw new Error("App task already claimed");
+  return {
+    submit: (dispatch: RunTaskFn, isActive?: () => boolean) => intent.submit(claimed, dispatch, isActive),
+    finish: (status: string) => intent.recordResult(claimed.job.jobId, { status }),
+  };
 }
