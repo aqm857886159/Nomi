@@ -7,6 +7,8 @@ import type { TiptapEditorHTMLElement } from '@tiptap/core'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
+import TimelinePreview from '../preview/TimelinePreview'
+import { createDefaultTimeline } from '../timeline/timelineMath'
 import { useWorkbenchStore } from '../workbenchStore'
 import WorkbenchEditor from './WorkbenchEditor'
 
@@ -353,10 +355,9 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect(toolbarSplitButton.disabled).toBe(true)
   })
 
-  it('enforces pass-through structure across U-3 empty-state cues in WorkbenchEditor and TimelinePreview', () => {
+  it('enforces pass-through structure across U-3 empty-state cues in WorkbenchEditor and TimelinePreview', async () => {
     const readSource = (relPath: string) => fs.readFileSync(path.join(process.cwd(), relPath), 'utf8')
     const editorSource = readSource('src/workbench/creation/WorkbenchEditor.tsx')
-    const previewSource = readSource('src/workbench/preview/TimelinePreview.tsx')
 
     const creationStarterBlock = editorSource.slice(
       editorSource.indexOf('data-board="u3.creation.empty-starter"'),
@@ -366,13 +367,14 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect(creationStarterBlock).not.toContain('pointer-events-auto')
     expect(creationStarterBlock).not.toContain('splitDocument')
 
-    const previewEmptyBlock = previewSource.slice(
-      previewSource.indexOf('workbench-preview-player__canvas'),
-      previewSource.indexOf('playbackError ?'),
-    )
-    expect(previewEmptyBlock).toContain('pointer-events-none')
-    expect(previewEmptyBlock).toContain('data-board="u3.preview.empty-stage"')
-    expect(previewEmptyBlock).not.toContain('pointer-events-auto')
-    expect(previewEmptyBlock).not.toMatch(/<button\b|<WorkbenchButton\b|<DesignButton\b/)
+    const timeline = createDefaultTimeline()
+    await act(async () => {
+      root!.render(<TimelinePreview activeClips={[]} aspectRatio="16:9" fps={timeline.fps} playheadFrame={0} timeline={timeline} />)
+    })
+    const canvas = container!.querySelector('.workbench-preview-player__canvas')!
+    expect(canvas.querySelector('[data-board="u3.preview.empty-stage"]')).not.toBeNull()
+    expect(canvas.classList.contains('pointer-events-none')).toBe(true)
+    expect(canvas.classList.contains('pointer-events-auto')).toBe(false)
+    expect(canvas.querySelector('.pointer-events-auto, button, [role="button"]')).toBeNull()
   })
 })
