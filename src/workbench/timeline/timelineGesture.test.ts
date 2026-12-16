@@ -1,6 +1,6 @@
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { beginPointerSession, revertCapturedTimelineEdit } from './timelineGesture'
+import { beginPointerSession, isTimelineGestureActive, revertCapturedTimelineEdit } from './timelineGesture'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createDefaultTimeline } from './timelineMath'
 
@@ -46,6 +46,21 @@ function start() {
   })
   return { target, calls, session }
 }
+
+// 放在最前：模块级计数，别的用例里没收尾的会话会让它不是 0。
+describe('gesture-active flag (auto-fit freeze while a gesture is held)', () => {
+  it('is on from press until release, and until an interrupted session ends', () => {
+    expect(isTimelineGestureActive()).toBe(false)
+    start()
+    expect(isTimelineGestureActive()).toBe(true)
+    win.dispatchEvent(pointerEvent('pointerup'))
+    expect(isTimelineGestureActive()).toBe(false)
+    const b = start()
+    expect(isTimelineGestureActive()).toBe(true)
+    b.session.cancel('dispose')
+    expect(isTimelineGestureActive()).toBe(false)
+  })
+})
 
 describe('pointer session lifecycle', () => {
   it('captures the pointer and commits once on release', () => {

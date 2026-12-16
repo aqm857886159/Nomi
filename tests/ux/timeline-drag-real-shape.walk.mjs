@@ -1,0 +1,301 @@
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+// 真实项目形状的时间轴手势量具：预览页全局时间轴上 ≥4 段、首尾相接、没有转场的真实视频轨（真实 AI 镜头，不是纯色合成），
+// 真鼠标（CDP 输入）逐项真拖，量「拖不动」的几条判据。零模型额度；隔离临时资料；素材用仓库登记过的真实镜头
+// （tests/ux/real-media-fixtures.json 的 video-canvas-follow-hand-1080p15），四段各一份拷贝 = 四个不同的 src，切点真换源。
+// 为什么有它：clip-gesture-ownership 的全局时间轴夹具只有一段图片，没有相邻片段、没有邻居可越过，还专门断言「丢捕获 → 回滚」，
+// 量不到换序与越过邻居；feel / perf 夹具没有拖动结果这一项。
+// 用法：pnpm run build && node tests/ux/timeline-drag-real-shape.walk.mjs
+//   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark  TLDRAG_SHOTS=<截图目录>  TLDRAG_ONLY=<项目编号,逗号分隔>
+// 判据编号对应 docs 里 L-preview-repro 报告 §3：
+//   3.2b 有空位时向右越过邻居：换序成功、拖动中不丢 pointer capture
+//   3.2c 拖末段向左进片头空位：换序成功、拖动中比例不变
+//   3.2+ 正例：不越过邻居进空位成功；向左越过邻居进空位成功
+//   3.3  拖完片段播放头不动（进空位 / 越过邻居 / 被拒，三种松手都一样）
+//   3.4  播放中连续拖时间刻度 10 次（每次跨切点），松手 1.5s 后仍在播、舞台 video 没停
+import { launchNomiApp } from './_launchApp.mjs'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { stationTimeout } from './_station-budget.mjs'
+import { buildWorld } from './_world.mjs'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const LOCALE = process.env.NOMI_WALK_LOCALE ?? 'zh-CN'
+const SCHEME = process.env.NOMI_WALK_SCHEME ?? 'light'
+const SHOT_DIR = process.env.TLDRAG_SHOTS ?? path.join(repoRoot, '.tmp', 'timeline-drag-shots')
+const ONLY = process.env.TLDRAG_ONLY ? new Set(process.env.TLDRAG_ONLY.split(',')) : null
+fs.mkdirSync(SHOT_DIR, { recursive: true })
+
+const SOURCE_VIDEO = path.join(repoRoot, 'tests/ux/fixtures/canvas-follow-hand-1080p15.mp4')
+const FPS = 30
+const CLIP_FRAMES = 150 // 5 秒一段
+const CLIP_COUNT = 4
+const SCRUB_ROUNDS = 10
+
+const results = []
+const record = (point, name, pass, detail = {}) => {
+  const item = { point, name, pass: Boolean(pass), ...detail }
+  results.push(item)
+  console.log(`${item.pass ? 'PASS' : 'FAIL'} ${point} ${name} ${JSON.stringify(detail)}`)
+}
+const wanted = (point) => !ONLY || ONLY.has(point)
+
+function buildTimeline(projectId) {
+  const clips = []
+  for (let index = 0; index < CLIP_COUNT; index += 1) {
+    const offsetStartFrame = index * 100
+    clips.push({
+      id: `clip-${index + 1}`, type: 'video', sourceNodeId: `node-${index + 1}`, label: `S${index + 1}`,
+      startFrame: index * CLIP_FRAMES, endFrame: (index + 1) * CLIP_FRAMES,
+      frameCount: 450, offsetStartFrame, offsetEndFrame: Math.max(0, 450 - offsetStartFrame - CLIP_FRAMES),
+      url: `nomi-local://asset/${encodeURIComponent(projectId)}/assets/generated/shot-${index + 1}.mp4`,
+    })
+  }
+  return { version: 1, fps: FPS, scale: 1.5, playheadFrame: 0, tracks: [
+    { id: 'imageTrack', type: 'image', label: 'Image', clips: [] },
+    { id: 'videoTrack', type: 'video', label: 'Video', clips },
+    { id: 'audioTrack', type: 'audio', label: 'Audio', clips: [] },
+  ], textClips: [], transitions: [] }
+}
+
+async function withProject(point, body) {
+  const projectId = `tldrag-${point}`
+  const root = makeTempDir('nomi-tldrag-')
+  const world = buildWorld({
+    rootDir: root,
+    projects: [{
+      id: projectId, name: projectId,
+      payload: { timeline: buildTimeline(projectId), generationCanvas: { nodes: [], edges: [], groups: [], selectedNodeIds: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } } },
+    }],
+  })
+  const projectRoot = world.projects[0].lastKnownRootPath ?? world.projects[0].rootPath
+  const generatedDir = path.join(projectRoot, 'assets', 'generated')
+  fs.mkdirSync(generatedDir, { recursive: true })
+  for (let index = 0; index < CLIP_COUNT; index += 1) fs.copyFileSync(SOURCE_VIDEO, path.join(generatedDir, `shot-${index + 1}.mp4`))
+  const launched = await launchNomiApp({
+    name: `timeline-drag-${point}`, world,
+    settleMs: 1200, args: ['--disable-gpu'], viewportSize: { width: 1280, height: 933 },
+    mainRequire: [path.join(repoRoot, 'tests/ux/_quietWalk.cjs')],
+    initialLocalStorage: { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi-color-scheme': SCHEME, 'nomi:locale:v1': LOCALE },
+  })
+  const { app, win } = launched
+  win.setDefaultTimeout(stationTimeout({ operations: 1 }))
+  await (await app.browserWindow(win)).evaluate((window) => window.setIgnoreMouseEvents(true))
+  try {
+    await win.waitForLoadState('domcontentloaded')
+    const card = win.locator('[data-project-card]', { hasText: projectId }).first()
+    await card.waitFor({ state: 'visible' })
+    await card.dblclick()
+    await win.locator('nav.nomi-stepper [data-mode="preview"]').first().click()
+    const panel = win.locator('[data-shortcut-surface="timeline"]:visible').first()
+    await panel.locator('[data-testid="timeline-clip"]').first().waitFor({ state: 'visible' })
+    await win.waitForTimeout(600)
+    await body(makeKit(win, panel, point))
+  } finally {
+    await app.close().catch(() => {})
+  }
+}
+
+function makeKit(win, panel, point) {
+  const clipLoc = (index) => panel.locator(`[data-testid="timeline-clip"][data-clip-id="clip-${index}"]`)
+  const box = (loc) => loc.boundingBox()
+  const center = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
+  // 每帧多少像素：用一段没动过的 150 帧片段的宽度反算（不读 store，只看屏幕上看得到的）。
+  const pxPerFrame = async (index) => (await box(clipLoc(index))).width / CLIP_FRAMES
+  const shot = (name) => win.screenshot({ path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-${point}-${name}.png`) })
+  return { win, panel, clipLoc, box, center, pxPerFrame, shot }
+}
+
+// 屏幕上从左到右的片段顺序（clip id 列表）：量「顺序变没变」只看用户看得到的东西。
+async function visualOrder(kit) {
+  const items = []
+  for (let index = 1; index <= CLIP_COUNT; index += 1) {
+    const loc = kit.clipLoc(index)
+    if (await loc.count()) items.push({ index, x: (await kit.box(loc)).x })
+  }
+  return items.sort((a, b) => a.x - b.x).map((item) => item.index)
+}
+
+// 播放头所在的帧：播放头横坐标减去标尺 0 刻度的横坐标，再除以每帧像素。
+// 不能只比像素：松手后时间轴会按新总时长重新适配比例，同一帧的像素位置会变。
+async function playheadFrameNow(kit) {
+  const ph = (await kit.box(kit.panel.locator('.workbench-timeline__playhead').first())).x
+  const origin = (await kit.box(kit.panel.locator('.workbench-timeline__ruler-tick[data-origin="true"]').first())).x
+  return (ph - origin) / (await anyPxPerFrame(kit))
+}
+async function anyPxPerFrame(kit) {
+  for (let index = 1; index <= CLIP_COUNT; index += 1) {
+    if (await kit.clipLoc(index).count()) return kit.pxPerFrame(index)
+  }
+  throw new Error('没有片段')
+}
+
+async function dragClip(kit, index, dxPx, { watchCapture = false, midSample = null } = {}) {
+  const loc = kit.clipLoc(index)
+  const b = await kit.box(loc)
+  // 抓片段中间偏上，避开两端 16px 的裁剪把手。
+  const from = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+  if (watchCapture) {
+    await loc.evaluate((el) => {
+      el.__lostCapture = 0
+      el.addEventListener('lostpointercapture', () => { el.__lostCapture += 1 })
+    })
+  }
+  await kit.win.mouse.move(from.x, from.y)
+  await kit.win.mouse.down()
+  const steps = 24
+  const samples = []
+  for (let step = 1; step <= steps; step += 1) {
+    await kit.win.mouse.move(from.x + (dxPx * step) / steps, from.y)
+    if (midSample && step % 6 === 0) samples.push(await midSample())
+    await kit.win.waitForTimeout(16)
+  }
+  await kit.win.waitForTimeout(80)
+  const lostBeforeUp = watchCapture ? await loc.evaluate((el) => el.__lostCapture).catch(() => -1) : 0
+  const draggingBeforeUp = await loc.getAttribute('data-dragging').catch(() => null)
+  await kit.win.mouse.up()
+  await kit.win.waitForTimeout(250)
+  return { lostBeforeUp, draggingBeforeUp, samples }
+}
+
+async function removeClip(kit, index) {
+  await kit.clipLoc(index).click({ position: { x: 40, y: 12 } })
+  await kit.win.keyboard.press('Delete')
+  await kit.win.waitForTimeout(300)
+  if (await kit.clipLoc(index).count()) throw new Error(`clip-${index} 没删掉`)
+}
+
+async function clickRulerAtFrame(kit, frame) {
+  const ruler = kit.panel.locator('.workbench-timeline__ruler-content').first()
+  const rb = await kit.box(ruler)
+  const ppf = await kit.pxPerFrame(1)
+  await kit.win.mouse.click(rb.x + frame * ppf, rb.y + rb.height / 2)
+  await kit.win.waitForTimeout(200)
+}
+
+const points = {
+  async '3.2b'(kit) {
+    // D 形状：删第 3 段造出空位，第 1 段向右拖进空位（越过第 2 段）。
+    await removeClip(kit, 3)
+    const ppf = await kit.pxPerFrame(1)
+    const before = await visualOrder(kit)
+    const { lostBeforeUp } = await dragClip(kit, 1, 2 * CLIP_FRAMES * ppf, { watchCapture: true })
+    const after = await visualOrder(kit)
+    await kit.shot('after')
+    record('3.2b', '有空位时第 1 段向右越过第 2 段：顺序变化，拖动中不丢 pointer capture',
+      after.join() !== before.join() && after.indexOf(1) > after.indexOf(2) && lostBeforeUp === 0, { before, after, lostBeforeUp })
+  },
+  async '3.2c'(kit) {
+    // 删第 1 段在片头造空位，末段向左越过两段拖进片头：顺序变化，且全程比例不变。
+    await removeClip(kit, 1)
+    const ppf0 = await kit.pxPerFrame(2)
+    const before = await visualOrder(kit)
+    const { lostBeforeUp, samples } = await dragClip(kit, 4, -3 * CLIP_FRAMES * ppf0, {
+      watchCapture: true,
+      midSample: async () => (await kit.box(kit.clipLoc(2))).width,
+    })
+    const after = await visualOrder(kit)
+    // 拖动过程中的比例：只看按住期间（松手后按新总时长重新适配是对的，不算）。
+    const widths = [ppf0 * CLIP_FRAMES, ...samples]
+    const scaleStable = Math.max(...widths) - Math.min(...widths) < 0.5
+    await kit.shot('after')
+    record('3.2c', '末段向左越过两段进片头空位：顺序变化、全程比例不变、不丢 pointer capture',
+      after.join() !== before.join() && after[0] === 4 && scaleStable && lostBeforeUp === 0,
+      { before, after, lostBeforeUp, widths: widths.map((w) => Math.round(w * 10) / 10) })
+  },
+  async '3.2+'(kit) {
+    // 正例 1：删第 3 段，第 2 段右移 60px 进空位，不越过邻居 → 成功。
+    await removeClip(kit, 3)
+    const b2 = await kit.box(kit.clipLoc(2))
+    await dragClip(kit, 2, 60)
+    const a2 = await kit.box(kit.clipLoc(2))
+    record('3.2+', '正例：第 2 段右移 60px 进空位（不越过邻居）成功', a2.x - b2.x > 40, { dx: Math.round(a2.x - b2.x) })
+  },
+  async '3.2+left'(kit) {
+    // 正例 2：删第 1 段在片头造空位，第 3 段（不是末段，总时长不变）向左越过第 2 段进空位 → 成功（今天就绿）。
+    await removeClip(kit, 1)
+    const ppf = await kit.pxPerFrame(2)
+    const before = await visualOrder(kit)
+    const { lostBeforeUp } = await dragClip(kit, 3, -2 * CLIP_FRAMES * ppf, { watchCapture: true })
+    const after = await visualOrder(kit)
+    record('3.2+', '正例：第 3 段向左越过第 2 段进片头空位成功', after.indexOf(3) < after.indexOf(2) && lostBeforeUp === 0, { before, after, lostBeforeUp })
+  },
+  async '3.3'(kit) {
+    // 播放头放在第 2 段中部（264 帧），再做三种松手。
+    await removeClip(kit, 4)
+    await clickRulerAtFrame(kit, 264)
+    const startFrame = await playheadFrameNow(kit)
+    const drift = []
+    const sample = async () => drift.push(Math.abs((await playheadFrameNow(kit)) - startFrame))
+    await dragClip(kit, 3, 25) // 进空位
+    await sample()
+    await dragClip(kit, 1, 2 * CLIP_FRAMES * (await kit.pxPerFrame(1))) // 向右越过邻居（成不成功都不许动播放头）
+    await sample()
+    await dragClip(kit, (await visualOrder(kit))[0], -3000) // 向左拖到头（钳在 0，同样不许动播放头）
+    await sample()
+    record('3.3', `播放头起点 ${Math.round(startFrame)} 帧：拖完片段（进空位 / 越过邻居 / 钳到片头）播放头都不动（±1 帧）`, drift.every((d) => d <= 1.5), { driftFrames: drift.map((d) => Math.round(d * 10) / 10) })
+  },
+  async '3.4'(kit) {
+    const playButton = kit.win.locator('.workbench-preview-player__play').first()
+    const labelIsPause = async () => /暂停|Pause/i.test((await playButton.getAttribute('aria-label')) ?? '')
+    // 记录 play() 的拒绝（只读旁证）：AbortError 不得导致停播。
+    await kit.win.evaluate(() => {
+      const original = HTMLMediaElement.prototype.play
+      window.__playRejections = {}
+      HTMLMediaElement.prototype.play = function patchedPlay(...args) {
+        const result = original.apply(this, args)
+        if (result && typeof result.catch === 'function') {
+          result.catch((error) => { window.__playRejections[error?.name ?? 'unknown'] = (window.__playRejections[error?.name ?? 'unknown'] ?? 0) + 1 })
+        }
+        return result
+      }
+    })
+    await playButton.click()
+    await kit.win.waitForTimeout(800)
+    const ruler = kit.panel.locator('.workbench-timeline__ruler-content').first()
+    const ppf = await kit.pxPerFrame(1)
+    const stageVideo = kit.win.locator('[aria-label] video').first()
+    let stillPlaying = 0
+    const detail = []
+    // 用户的拖法：按下后左右快速来回刷过好几个切点（切点在 150 / 300 / 450 帧），再松手。
+    const sweep = [100, 330, 140, 470, 290, 160, 440, 120, 360, 480]
+    for (let round = 0; round < SCRUB_ROUNDS; round += 1) {
+      const rb = await kit.box(ruler)
+      const y = rb.y + rb.height / 2
+      const path = [sweep[round], sweep[(round + 3) % sweep.length], sweep[(round + 6) % sweep.length], sweep[(round + 1) % sweep.length]]
+      await kit.win.mouse.move(rb.x + path[0] * ppf, y)
+      await kit.win.mouse.down()
+      for (let leg = 1; leg < path.length; leg += 1) {
+        for (let step = 1; step <= 10; step += 1) {
+          await kit.win.mouse.move(rb.x + (path[leg - 1] + ((path[leg] - path[leg - 1]) * step) / 10) * ppf, y)
+          await kit.win.waitForTimeout(6)
+        }
+      }
+      await kit.win.mouse.up()
+      await kit.win.waitForTimeout(1500)
+      const labelPlaying = await labelIsPause()
+      const videoPaused = await stageVideo.evaluate((v) => v.paused).catch(() => null)
+      detail.push({ labelPlaying, videoPaused })
+      if (labelPlaying && videoPaused === false) stillPlaying += 1
+      else if (!labelPlaying) await playButton.click() // 停了就重新开始，下一轮才是独立样本
+    }
+    const rejections = await kit.win.evaluate(() => window.__playRejections)
+    record('3.4', `播放中拖时间刻度 ${SCRUB_ROUNDS} 次，松手 1.5s 后仍在播且舞台 video 没停`, stillPlaying === SCRUB_ROUNDS, { stillPlaying, rounds: SCRUB_ROUNDS, playRejections: rejections, stalled: detail.map((d, i) => (d.labelPlaying && d.videoPaused === false ? null : { round: i, ...d })).filter(Boolean) })
+  },
+}
+
+const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', '3.4']
+for (const point of order) {
+  if (!wanted(point)) continue
+  try {
+    await withProject(point.replace('+', 'p'), points[point])
+  } catch (error) {
+    record(point, '走查本身中断', false, { message: error?.message })
+  }
+}
+const failed = results.filter((item) => !item.pass)
+console.log(`RESULT ${results.length - failed.length}/${results.length} passed`)
+if (failed.length) {
+  console.log(`FAILED ${failed.map((item) => item.point).join(' ')}`)
+  process.exit(1)
+}

@@ -168,6 +168,8 @@ export default function TimelinePreview({
     if (playing) {
       setPlaybackError('')
       void video.play().catch((error: unknown) => {
+        // AbortError = 被我们自己的换源 / 暂停 / 元素卸载打断，不是播不了；换元素后同步逻辑会重新 play。
+        if (error instanceof DOMException && error.name === 'AbortError') return
         const message = error instanceof Error && error.message ? error.message : 'video play failed'
         setPlaybackError(message)
         setTimelinePlaying(false)
