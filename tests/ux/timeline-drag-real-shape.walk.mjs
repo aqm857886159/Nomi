@@ -235,6 +235,22 @@ const points = {
     await sample()
     record('3.3', `播放头起点 ${Math.round(startFrame)} 帧：拖完片段（进空位 / 越过邻居 / 钳到片头）播放头都不动（±1 帧）`, drift.every((d) => d <= 1.5), { driftFrames: drift.map((d) => Math.round(d * 10) / 10) })
   },
+  async 'handle'(kit) {
+    // 正例：播放头把手照样能拖（手势期间冻结自动适配不能误伤它）。
+    const startFrame = await playheadFrameNow(kit)
+    const hb = await kit.box(kit.panel.locator('.workbench-timeline__playhead-handle').first())
+    const from = kit.center(hb)
+    await kit.win.mouse.move(from.x, from.y)
+    await kit.win.mouse.down()
+    for (let step = 1; step <= 12; step += 1) {
+      await kit.win.mouse.move(from.x + 20 * step, from.y)
+      await kit.win.waitForTimeout(16)
+    }
+    await kit.win.mouse.up()
+    await kit.win.waitForTimeout(250)
+    const moved = (await playheadFrameNow(kit)) - startFrame
+    record('handle', '正例：播放头把手拖 240px，播放头跟着走', moved > 100, { movedFrames: Math.round(moved) })
+  },
   async '3.4'(kit) {
     const playButton = kit.win.locator('.workbench-preview-player__play').first()
     const labelIsPause = async () => /暂停|Pause/i.test((await playButton.getAttribute('aria-label')) ?? '')
@@ -284,7 +300,7 @@ const points = {
   },
 }
 
-const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', '3.4']
+const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', '3.4']
 for (const point of order) {
   if (!wanted(point)) continue
   try {
