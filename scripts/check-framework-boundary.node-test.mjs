@@ -1,4 +1,4 @@
-// 框架边界门岗自测（R29）。三件必须证明的事：**命中会红、不命中会绿、债到期会红**。
+// 框架边界门岗自测（R29）。三件必须证明的事：**命中会红、不命中会绿、过期只警告**。
 //
 // 为什么喂假仓库而不是扫真代码：门岗自己的测试如果只跑真实存量，它证明的是「今天长这样」，
 // 证明不了「明天新增一条会不会被拦」——而后者才是这道门岗存在的全部理由（R17：加规则先验它会红）。
@@ -65,15 +65,14 @@ test('不命中：scope 外的同名符号、以及注释里的符号，都不�
   assert.equal(evaluate({ hits: commented, baseline: { debt: [] }, today: '2026-09-07' }).errors.length, 0)
 })
 
-test('已登记的债：未到期 → 绿；到期未清 → 红，并点名收敛方案', () => {
+test('已登记的债：未到期 → 绿；到期未清 → 黄，并点名收敛方案', () => {
   const hits = scanSources(new Map([['app/runtime/session.ts', 'writeOwnSessionFile(path)\n']]), registry)
   assert.deepEqual(evaluate({ hits, baseline: { debt: [debtEntry] }, today: '2026-09-07' }), { errors: [], dueSoon: [] })
 
   const expired = evaluate({ hits, baseline: { debt: [{ ...debtEntry, due: '2026-09-01' }] }, today: '2026-09-07' })
-  assert.equal(expired.errors.length, 1)
-  assert.ok(expired.errors[0].includes('已于 2026-09-01 到期'))
-  assert.ok(expired.errors[0].includes('docs/plan/demo.md'))
-  assert.deepEqual(expired.dueSoon, [])
+  assert.deepEqual(expired.errors, [])
+  assert.equal(expired.dueSoon.length, 1)
+  assert.match(expired.dueSoon[0], /\[已过期\] 自研债 .*已于 2026-09-01 到期.*过了 6 天.*docs\/plan\/demo.md.*framework-boundary-baseline.json/)
 })
 
 test('已登记的债 14 天内到期：只警告不判红（到期前看得见）；第 15 天外不出声', () => {
@@ -143,7 +142,7 @@ test('能力词启发式：词表为空时一句话都不说（不许靠空词�
 })
 
 // —— 第二份必交物：参考实现逐层对照（R29，2026-09-07）——
-// 四件必须证明的事：**缺字段会红、文档指不到会红、文档缺层缺列会红、债到期会红**；
+// 四件必须证明的事：**缺字段会红、文档指不到会红、文档缺层缺列会红、债过期会警告**；
 // 外加一件必须证明「不会红」的事：版本落后只出 warning（advisory 若也算红，就没人敢升依赖了）。
 
 const conformanceRegistry = {
@@ -170,15 +169,15 @@ test('缺字段：登记框架没有 referenceConformance、在用的包没登�
   assert.ok(!errors.some((error) => error.startsWith('@demo/sdk:')))
 })
 
-test('登记成债：绑了 doc/why/未过期的 due → 绿；到期未交 → 红并点名落点', () => {
+test('登记成债：绑了 doc/why/未过期的 due → 绿；到期未交 → 黄并点名落点', () => {
   const owed = { id: 'demo', doc: 'docs/research/demo-conformance.md', due: '2026-12-31', why: '正在写' }
   const other = { id: '@other/ui', doc: 'docs/research/ui.md', due: '2026-12-31', why: '排在后面' }
   const registry = { ...conformanceRegistry, referenceConformanceDebt: [owed, other] }
   assert.deepEqual(runConformance(registry).errors, [])
 
   const expired = runConformance({ ...registry, referenceConformanceDebt: [{ ...owed, due: '2026-09-01' }, other] })
-  assert.ok(expired.errors.some((error) => error.includes('已于 2026-09-01 到期仍未交')
-    && error.includes('docs/research/demo-conformance.md')))
+  assert.deepEqual(expired.errors, [])
+  assert.match(expired.dueSoon[0], /\[已过期\] 参考实现对照 demo：已于 2026-09-01 到期.*docs\/research\/demo-conformance.md/)
 
   const noDue = runConformance({ ...registry, referenceConformanceDebt: [{ id: 'demo', doc: 'd.md', why: 'x' }, other] })
   assert.ok(noDue.errors.some((error) => error.includes('due 必须是 YYYY-MM-DD')))
@@ -194,8 +193,8 @@ test('参考实现对照的债 14 天内到期：进 dueSoon 不进 errors，也
   assert.equal(early.dueSoon.length, 1)
   assert.ok(early.dueSoon[0].includes('demo') && early.dueSoon[0].includes('docs/research/demo-conformance.md'))
   const late = runConformance(registry, { today: '2026-12-16' })
-  assert.ok(late.errors.some((error) => error.includes('已于 2026-12-15 到期仍未交')))
-  assert.deepEqual(late.dueSoon, [])
+  assert.deepEqual(late.errors, [])
+  assert.match(late.dueSoon[0], /\[已过期\].*demo.*2026-12-15/)
 })
 
 test('文档路径不存在 → 红（指不到的文档等于没写）', () => {

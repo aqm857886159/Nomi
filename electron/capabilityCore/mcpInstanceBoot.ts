@@ -100,18 +100,13 @@ function startupError(zh: string, en: string, diagnostic = ''): Error {
   return new Error(localized(zh, en) + (detail ? ' ' + detail : ''))
 }
 
-function fastFailMessage(verdict: AdvertVerdict, expectedRoot: string | null): string | null {
+function fastFailMessage(verdict: AdvertVerdict): string | null {
   switch (verdict.kind) {
     case 'mismatch':
-      if (resolveLauncherLocale() === 'en') {
-        return `Nomi serves a different project library (${verdict.instance.projectsRoot}, expected ${expectedRoot ?? 'default'}). Restart Nomi or close the other session and retry.`
-      }
-      return [
-        'Nomi 连到的不是你的项目库。',
-        `这个 Nomi 实例服务的库：${verdict.instance.projectsRoot}`,
-        `你这个客户端要用的库：${expectedRoot ?? '（默认库）'}`,
-        '两条出路：① 重启 Nomi（让它挂回你的库）；② 关掉正占用它的另一个会话/走查窗口，再重试。',
-      ].join('\n')
+      return localized(
+        'Nomi 连到的不是你的项目库。请重启 Nomi，或关掉占用它的另一个会话后重试。',
+        'Nomi serves a different project library. Restart Nomi or close the other session and retry.',
+      )
     case 'stale':
       if (resolveLauncherLocale() === 'en') return 'Nomi stopped responding. Restart Nomi and retry.'
       return [
@@ -396,7 +391,7 @@ export async function ensureLiveInstance(
       }
     }
     readySince = 0
-    const fastFail = fastFailMessage(verdict, library.root)
+    const fastFail = fastFailMessage(verdict)
     if (fastFail) throw new Error(fastFail) // 库不匹配/陈旧/旧版：别串库、别盲等，立即人话失败（含冷启途中并发抢注）
     if (booted?.failure) throw startupError('Nomi 启动失败，请重新连接客户端。', 'Nomi failed to launch. Reconnect this client.', booted.failure)
     if (attempted && Date.now() >= deadline) break

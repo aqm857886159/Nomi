@@ -2253,6 +2253,14 @@
     },
     {
       "members": [
+        "standby",
+        "visible"
+      ],
+      "reason": "PreviewStageRole 统一定义预览媒体在舞台上的可见与待命两种角色。PreviewVideoStage 将角色传给 PreviewMediaHost，宿主用它标记 data-preview-stage-role 供 previewCutOracle 识别待命视频，previewAudioOutput 据此在接入音频图前静音待命元素。",
+      "site": "src/workbench/preview/previewAudioOutput.ts::type:PreviewStageRole/type-union"
+    },
+    {
+      "members": [
         "attention",
         "danger",
         "neutral",

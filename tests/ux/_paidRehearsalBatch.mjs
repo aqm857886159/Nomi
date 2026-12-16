@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { REHEARSAL_ENV, SPEND_OPT_IN_ENV, rehearsalEndpointOf, rehearsalReceiptFile } from './_paidRun.mjs'
 import { ENDPOINT_CLASSES, endpointTally, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalTargets } from './_paidRehearsalList.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -51,8 +52,7 @@ function runOne(file, { timeoutMs, logFile }) {
 async function main() {
   const only = option('--only', '')
   const timeoutMs = Number(option('--timeout-ms', '300000'))
-  const outDir = path.resolve(option('--out', path.join(REPO_ROOT, '.tmp', 'paid-rehearsal', `batch-${Date.now()}`)))
-  fs.mkdirSync(outDir, { recursive: true })
+  const outDir = walkEvidenceDir({ configured: path.join(REPO_ROOT, '.tmp', 'paid-rehearsal', `batch-${Date.now()}`) })
   const all = rehearsalTargets(fs.readdirSync(path.join(REPO_ROOT, 'tests', 'ux')))
   const targets = only ? only.split(',').map((name) => name.trim()).filter(Boolean) : all
   const unknown = targets.filter((name) => !all.includes(name))

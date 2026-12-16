@@ -10,6 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { defaultEvidenceDir } from './uiDriverOptions.mjs'
+import { walkEvidenceArgs } from './_walkEvidence.mjs'
 import { FEATURES } from './verifyFeatures.mjs'
 
 const UX = path.dirname(fileURLToPath(import.meta.url))
@@ -29,7 +30,7 @@ function runPass(extraArgs, names) {
   }
   const passResults = []
   try {
-    const up = ui(['up', '--out', out, ...process.argv.slice(2), ...extraArgs])
+    const up = ui(['up', ...walkEvidenceArgs(out), ...process.argv.slice(2), ...extraArgs])
     if (up.status === 125) {
       console.log(up.text)
       process.exit(125)

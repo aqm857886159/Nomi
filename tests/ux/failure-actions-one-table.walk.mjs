@@ -2,7 +2,7 @@
 // 与节点卡同一张动作表——守卫拦下 / 400 主「换个模型」次「仍要重试」；429 主「重试」次「换个模型」；余额不足主「检查模型」次「仍要重试」；
 // 结果不明不给「重试」类，只给「再发一次 / 查看任务」。守卫拦下时「换个模型」真的打开这一行的模型菜单，任务中心那颗真的跳到节点并打开模型菜单。
 // 免费：本机假服务商（fake-apimart）按仓库语料里的真实回包拒绝提交 / 收下不回话；零外网。守卫那组假服务商一笔提交都不许收到，其余组都要真收到。
-// node tests/ux/failure-actions-one-table.walk.mjs --out /仓库外目录 [--locale en] [--theme dark] [--size 1100x690] [--modes guard,rejected]
+// node tests/ux/failure-actions-one-table.walk.mjs [--out /仓库外目录] [--locale en] [--theme dark] [--size 1100x690] [--modes guard,rejected]
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { parseDriverArgs } from './uiDriverOptions.mjs'
+import { walkEvidenceArgs, walkEvidenceDir } from './_walkEvidence.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
@@ -19,8 +20,8 @@ const argv = process.argv.slice(2)
 const modesAt = argv.indexOf('--modes')
 const modes = modesAt < 0 ? MODES : argv[modesAt + 1].split(',')
 for (const mode of modes) assert.ok(MODES.includes(mode), `不认识的失败种类 ${mode}（可选 ${MODES.join(' / ')}）`)
-const options = parseDriverArgs(['--vendor', 'fake-apimart', ...(modesAt < 0 ? argv : [...argv.slice(0, modesAt), ...argv.slice(modesAt + 2)])])
-const out = options.out
+const out = walkEvidenceDir()
+const options = parseDriverArgs(['--vendor', 'fake-apimart', ...(modesAt < 0 ? argv : [...argv.slice(0, modesAt), ...argv.slice(modesAt + 2)]), ...walkEvidenceArgs(out)])
 const locale = options.locale
 const client = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui.mjs')
 const env = { ...process.env, NOMI_TEST_NETWORK_GUARD: '1', NOMI_UI_DIR: path.join(makeTempDir('nomi-failure-actions-walk-'), 'ipc') }
@@ -91,6 +92,29 @@ const TASK_FACTS = `[...document.querySelectorAll('[data-task-id]')].filter((r) 
   lead: r.querySelector('[data-task-lead]') ? { action: r.querySelector('[data-task-lead]').getAttribute('data-task-lead'), label: r.querySelector('[data-task-lead]').innerText.trim() } : null,
   actions: [...r.querySelectorAll('[data-task-action]')].map((b) => ({ kind: b.getAttribute('data-task-action'), label: b.innerText.trim() })),
   buttons: [...r.querySelectorAll('button')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').trim()).filter(Boolean),
+  reasonLayout: (() => {
+    const reason = r.querySelector('[data-generation-message]')
+    const model = r.querySelector('[data-task-model-name]')
+    const box = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height } }
+    return {
+      reason: reason ? { text: reason.innerText.trim(), titleAttr: reason.getAttribute('title'), scrollWidth: reason.scrollWidth, clientWidth: reason.clientWidth, truncated: getComputedStyle(reason).textOverflow === 'ellipsis', box: box(reason) } : null,
+      model: model ? { text: model.innerText.trim(), titleAttr: model.getAttribute('title'), scrollWidth: model.scrollWidth, clientWidth: model.clientWidth, box: box(model) } : null,
+      title: (() => {
+        const t = r.querySelector('[data-task-title]')
+        if (!t) return null
+        const line = t.parentElement
+        const time = line.querySelector('[data-task-relative-time]')
+        return { width: t.getBoundingClientRect().width, scrollWidth: t.scrollWidth, clientWidth: t.clientWidth, text: t.innerText, lineWidth: line.getBoundingClientRect().width, timeWidth: time ? time.getBoundingClientRect().width : 0, lineHasModel: line.contains(model), lineChildren: line.children.length }
+      })(),
+      attempt: (() => {
+        const a = r.querySelector('[data-task-attempt-count]')
+        const retry = r.querySelector('[data-task-action="retry_generation"]')
+        return { text: a ? a.innerText.trim() : null, sameLineAsRetry: Boolean(a && retry && a.parentElement === retry.parentElement), inReasonLine: Boolean(a && reason && reason.parentElement.contains(a)), reasonHasCount: Boolean(reason && /(\\d+\\s*tries|试了\\s*\\d+\\s*次)/.test(reason.innerText)) }
+      })(),
+      rowBox: box(r),
+      rowHeight: r.getBoundingClientRect().height,
+    }
+  })(),
 }))`
 
 async function waitFailed(rowSelector, label) {
@@ -124,6 +148,25 @@ function assertTaskRows(rows, mode) {
   for (const row of rows) {
     const label = `${mode} · 任务中心 ${row.id}`
     assert.ok(row.text.includes(want.reason), `${label}：行摘要是这条原因`)
+    // 原因读得全：在行里完整可见（不截断、不藏、不挤成零宽），模型名也仍然可见，且挪到标题行（在原因行上方）。
+    const { reason, model } = row.reasonLayout
+    assert.ok(reason && reason.box.width > 0 && reason.box.height > 0, `${label}：原因元素在行里可见 ${JSON.stringify(reason)}`)
+    assert.ok(reason.text.includes(want.reason), `${label}：原因元素里是完整原因 ${JSON.stringify(reason.text)}`)
+    assert.ok(reason.scrollWidth <= reason.clientWidth, `${label}：原因没被截断（scrollWidth ${reason.scrollWidth} <= clientWidth ${reason.clientWidth}）`)
+    assert.equal(reason.truncated, false, `${label}：原因不是单行省略号写法`)
+    assert.equal(reason.titleAttr, null, `${label}：原因读得全，不再靠悬停 title 补`)
+    assert.ok(model && model.text.length > 0 && model.box.width > 0, `${label}：模型名仍然可见 ${JSON.stringify(model)}`)
+    assert.ok(model.scrollWidth <= model.clientWidth, `${label}：模型名独占一行，不被截断（${model.scrollWidth} <= ${model.clientWidth}）`)
+    assert.ok(model.box.bottom <= reason.box.top + 1, `${label}：模型名独占一行，在原因上方（模型名 bottom ${model.box.bottom}，原因 top ${reason.box.top}）`)
+    // 标题行与改前同骨架：只有标题（和时间），标题吃满除时间外的整行宽——不被模型名分走。
+    const title = row.reasonLayout.title
+    assert.ok(title && !title.lineHasModel, `${label}：标题行里没有模型名 ${JSON.stringify(title)}`)
+    assert.ok(title.clientWidth >= title.lineWidth - title.timeWidth - 8 - 1, `${label}：标题宽不小于改前（${title.clientWidth} >= 行宽 ${title.lineWidth} - 时间 ${title.timeWidth} - 间距）`)
+    // 次数跟在「仍要重试」同一行，原因行里不含次数文字。
+    const { attempt } = row.reasonLayout
+    assert.equal(attempt.reasonHasCount, false, `${label}：原因行里不含次数文字 ${JSON.stringify(attempt)}`)
+    assert.equal(attempt.inReasonLine, false, `${label}：次数不在原因行 ${JSON.stringify(attempt)}`)
+    if (attempt.text) assert.ok(attempt.sameLineAsRetry || !row.actions.length, `${label}：次数跟在「仍要重试」同一行 ${JSON.stringify(attempt)}`)
     if (mode === 'guard' || mode === 'rejected') {
       assert.deepEqual(row.lead, { action: 'switch-model', label: SWITCH }, `${label}：主「换个模型」`)
       assert.deepEqual(row.actions, [{ kind: 'retry_generation', label: RETRY_ANYWAY }], `${label}：次「仍要重试」仍是 retry_generation`)
@@ -166,7 +209,7 @@ for (const mode of modes) {
   const record = { surfaces: {} }
   evidence.modes[mode] = record
   try {
-    ui('up', '--vendor', 'fake-apimart', ...extra, '--out', runOut, '--locale', locale === 'en' ? 'en' : 'zh', '--theme', options.theme, '--size', options.sizeName)
+    ui('up', '--vendor', 'fake-apimart', ...extra, ...walkEvidenceArgs(runOut), '--locale', locale === 'en' ? 'en' : 'zh', '--theme', options.theme, '--size', options.sizeName)
     if (mode === 'guard') patchGuardHeader()
     ui('goto', 'storyboard')
 
@@ -204,6 +247,66 @@ for (const mode of modes) {
     record.taskPanelBox = read('(() => { const row = document.querySelector("[data-task-id]"); const panel = row && row.closest("[role=dialog]"); if (!panel) return null; const r = panel.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom } })()')
     ui('shot', shotName(mode, 'task'))
     assertTaskRows(record.surfaces.task, mode)
+
+    if (mode === 'rejected') {
+      // 模型名读得全：全目录 apimart 启用的图像 / 视频模型名（常用 61 个），在默认、重试一次后、展开历史三种状态下，
+      // 被截数必须是 0（渲染宽度 <= 可用宽度且没有省略号；放不下就折行，不截）。折行的长名字行高允许多一行，上限 139。
+      const { tempRoot } = JSON.parse(fs.readFileSync(path.join(env.NOMI_UI_DIR, 'state.json'), 'utf8'))
+      const catalog = JSON.parse(fs.readFileSync(path.join(tempRoot, 'settings', 'model-catalog.json'), 'utf8'))
+      const keys = catalog.models.filter((m) => m.vendorKey === 'apimart' && ['image', 'video'].includes(m.kind) && m.enabled).map((m) => m.modelKey)
+      assert.ok(keys.length >= 20, `目录里读到启用的 apimart 图像 / 视频模型 ${keys.length} 个`)
+      record.modelNameCoverage = {}
+      const measureNames = (state) => {
+        const res = read(`(() => {
+          const row = document.querySelector('[data-task-id*="video"]'); const m = row.querySelector('[data-task-model-name]')
+          const original = m.textContent; const cs = getComputedStyle(m)
+          const out = { available: m.clientWidth, truncated: [], maxHeight: 0, ellipsis: cs.textOverflow === 'ellipsis', original }
+          for (const k of ${JSON.stringify(keys)}) {
+            m.textContent = k
+            const overflow = m.scrollWidth > m.clientWidth + 0.5
+            if (overflow) out.truncated.push(k)
+            const history = row.querySelector('[data-task-history-list]')
+            out.maxHeight = Math.max(out.maxHeight, row.getBoundingClientRect().height - (history ? history.getBoundingClientRect().height : 0))
+          }
+          m.textContent = original
+          return out
+        })()`)
+        record.modelNameCoverage[state] = { available: res.available, truncated: res.truncated, maxRowHeight: res.maxHeight, total: keys.length }
+        record.modelNameCoverage[state].ellipsis = res.ellipsis
+      }
+      measureNames('default')
+
+      // 重试一次：行高不超过改前的 123，次数跟在「仍要重试」后；展开重试记录，历史里的原因整行显示。
+      ui('click', 'css:[data-task-id*="video"] [data-task-action="retry_generation"]')
+      await expect.poll(() => {
+        if (read('!!document.querySelector(\'[data-spend-confirm-action="confirm"]\')')) ui('click', 'css:[data-spend-confirm-action="confirm"]')
+        return read('!!document.querySelector(\'[data-task-id*="video"] [data-task-attempt-count]\')')
+      }, { message: `${mode} · 重试一次后出现「试了 2 次」`, timeout: stationTimeout({ operations: 4 }) }).toBe(true)
+      record.afterRetry = read(`(() => { const r = document.querySelector('[data-task-id*="video"]'); const a = r.querySelector('[data-task-attempt-count]'); const b = r.querySelector('[data-task-action="retry_generation"]'); return { height: r.getBoundingClientRect().height, attempt: a.innerText.trim(), sameLine: a.parentElement === b.parentElement, text: r.innerText } })()`)
+      assert.ok(record.afterRetry.height <= 123, `${mode}：重试一次后行高 ≤ 改前的 123（${record.afterRetry.height}）`)
+      assert.ok(record.afterRetry.sameLine, `${mode}：「试了 N 次」和「仍要重试」在同一行`)
+      assert.ok(record.afterRetry.text.includes(RETRY_ANYWAY), `${mode}：重试后「仍要重试」还在 ${JSON.stringify(record.afterRetry.text)}`)
+      ui('shot', shotName(mode, 'task-after-retry'))
+      measureNames('after-retry')
+      ui('click', 'css:[data-task-history-toggle] >> nth=0')
+      await expect.poll(() => read('document.querySelectorAll("[data-task-history-item]").length'), { message: `${mode} · 重试记录展开`, timeout: stationTimeout({ operations: 1 }) }).toBeGreaterThanOrEqual(1)
+      record.history = read(`[...document.querySelectorAll('[data-task-history-item]')].map((i) => { const t = [...i.querySelectorAll('span')].find((e) => e.innerText.includes(${JSON.stringify(EXPECT[mode].reason)})); return { text: i.innerText, reason: t ? { sw: t.scrollWidth, cw: t.clientWidth, ellipsis: getComputedStyle(t).textOverflow === 'ellipsis' } : null } })`)
+      for (const item of record.history) {
+        assert.ok(item.text.includes(EXPECT[mode].reason), `${mode}：重试记录里是完整原因 ${JSON.stringify(item)}`)
+        assert.ok(item.reason && item.reason.ellipsis === false && item.reason.sw <= item.reason.cw, `${mode}：重试记录里的原因整行显示、不截断 ${JSON.stringify(item)}`)
+      }
+      measureNames('history-open')
+      if (options.sizeName !== '700x720') {
+        for (const [state, c] of Object.entries(record.modelNameCoverage)) {
+          assert.deepEqual(c.truncated, [], `${mode} · ${state}：模型名被截的必须是 0（可用宽 ${c.available}，共 ${c.total} 个）`)
+        }
+        for (const [state, c] of Object.entries(record.modelNameCoverage)) {
+          assert.equal(c.ellipsis, false, `${mode} · ${state}：模型名不是省略号写法`)
+          assert.ok(c.maxRowHeight <= 139, `${mode} · ${state}：最长模型名折行后行高 ≤ 139（${c.maxRowHeight}）`)
+        }
+      }
+      ui('shot', shotName(mode, 'task-history-open'))
+    }
 
     if (mode === 'guard') {
       // 任务中心「换个模型」：跳到这一镜的节点、模型菜单当场打开。

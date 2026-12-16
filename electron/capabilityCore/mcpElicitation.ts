@@ -114,9 +114,11 @@ export function localConfirmationRefusal(
   confirm: Decision, operation: unknown, locale: ResultLocale, fallback: string,
 ) {
   const reason = localDecisionReason(confirm)
+  const nextAction = reason === 'timeout' ? 'ask_user' : 'stop'
   return {
     content: [{ type: 'text', text: confirmationMessage(reason, locale, fallback) }],
     isError: true,
     structuredContent: { nomiOutcome: { operation, applied: false, denied: true, reason } },
+    nextAction,
   }
 }

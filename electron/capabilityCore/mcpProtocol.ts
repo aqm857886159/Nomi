@@ -10,7 +10,7 @@
 // 标题按 App 语言每次现算、参数容忍钩子必须在校验前跑、付费审批只许有 tools/call 这一个入口。理由见设计卡。
 import {
   InMemoryTransport, ProtocolError, ProtocolErrorCode, Server,
-  type CallToolResult, type JSONRPCMessage,
+  type CallToolResult, type JSONRPCMessage, type Resource,
   type ListToolsResult, type ServerContext, type Transport,
 } from '@modelcontextprotocol/server'
 
@@ -20,12 +20,12 @@ const ignoreMcpError = (error: unknown) => ignoreExpectedError('mcp-protocol-bes
 import { NOMI_LIVE_DRAFT_UI_URI, MCP_APP_MIME_TYPE, buildNomiRunFromProjection } from './mcpAppWidget'
 import { buildSkillResources } from './mcpPassiveDiscovery'
 import type { SkillSummaryFrame } from './mcpSkillResources'
-import type { Resource } from '@modelcontextprotocol/server'
+import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { buildToolOutcome, buildToolErrorOutcome, buildProgressStartMessage, type ResultLocale } from './mcpToolResults'
 import { validateToolArguments, validateToolEnvelope } from './mcpInputValidationDetails'
 export { validateToolArguments } from './mcpInputValidationDetails'
 import { assembleToolResultContent } from './mcpResultPayload'
-import { stripInternalEnrichFields } from './mcpResultEnrich'
+import { publicRunData } from './mcpOperationResult'
 import { createProgressReporter } from './mcpProgress'
 import { createPlanTrustStore } from './mcpPlanTrust'
 import type { AuthenticatedMcpClient } from './security'
@@ -36,6 +36,7 @@ import type { GenerationGateChallengeProjection, GenerationGateVerificationResul
 // tools/list 与 tools/call 共用同一份过滤后目录 resolver，避免“看不见但能调”。
 import { MCP_TOOL_RESOLVER, READ_RUN_DATA_TARGETS, presentCanvasRead, presentTimelineRead } from './mcpToolCatalog'
 import { BUILTIN_MCP_CLIENTS } from '../shared/mcpClientRegistry'
+import { readDiscovery, publicToolReply, toolErrorResult } from './mcpToolErrorResults'
 import { registerMcpResourceAndPromptHandlers } from './mcpProtocolResources'
 import { dispatchMcpToolCall } from './mcpProtocolToolDispatch'
 export type { GenerationGateChallengeProjection, GenerationGateConfirmation, GenerationGateVerificationResult } from './mcpGateConfirmation'
@@ -138,7 +139,7 @@ function projectToolsList(locale: ResultLocale) {
 
 /** 未验证客户端的那一个回答（-32001 + 稳定码），每种传输的拒绝都用它，宿主看到的永远是同一帧。 */
 export function mcpUnauthenticatedResponse(id: string | number, error = new McpConnectionAuthenticationError()): JSONRPCMessage {
-  return { jsonrpc: '2.0', id, error: { code: -32001, message: error.message, data: { code: error.code } } }
+  return { jsonrpc: '2.0', id, error: { code: -32001, message: new McpConnectionAuthenticationError().message, data: { code: error.code } } }
 }
 
 /**
@@ -172,7 +173,7 @@ export function guardMcpTransport(inner: Transport, host: Pick<McpHost, 'getAuth
       throw new McpConnectionAuthenticationError()
     } catch (error) {
       if (error instanceof McpConnectionAuthenticationError) return mcpUnauthenticatedResponse(message.id, error)
-      return { jsonrpc: '2.0', id: message.id, error: { code: ProtocolErrorCode.InternalError, message: error instanceof Error ? error.message : String(error) } }
+      return { jsonrpc: '2.0', id: message.id, error: { code: ProtocolErrorCode.InternalError, message: 'Could not verify the MCP connection. Reconnect Nomi in your assistant before continuing.', data: { nextAction: 'reconnect' } } }
     }
   }
   const guarded: Transport = {
@@ -270,12 +271,13 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     if (outcome) structured.nomiOutcome = outcome
     const uiUri = widgetUriFor(toolName, args)
     if (uiUri) {
+      const widgetResult = outcome?.kind === 'generation' ? outcome : publicRunData(result)
       structured.nomiRun = buildNomiRunFromProjection({
         projectId: typeof args.projectId === 'string' ? args.projectId : undefined,
         runId: typeof args.runId === 'string' ? args.runId : undefined,
-        result: outcome?.kind === 'generation' ? outcome : result,
+        result: widgetResult,
       })
-      if (outcome?.kind !== 'generation') structured.nomiRunData = stripInternalEnrichFields(result)
+      if (outcome?.kind !== 'generation') structured.nomiRunData = widgetResult
       payload._meta = { ui: { resourceUri: uiUri }, 'openai/outputTemplate': uiUri }
     }
     if (Object.keys(structured).length) payload.structuredContent = structured
@@ -295,14 +297,12 @@ export function createNomiMcpServer(host: Required<McpHost>) {
 
   async function callTool(params: { name: string; arguments?: unknown; _meta?: unknown }, ctx: ServerContext): Promise<CallToolResult> {
     const tool = MCP_TOOL_RESOLVER.resolve(params.name)
-    if (!tool) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `未知工具: ${params.name}`)
-    const toolError = (error: unknown) => {
-      const err = buildToolErrorOutcome(tool.name, error, locale())
-      return { content: [{ type: 'text', text: err.text }], isError: true, structuredContent: { nomiOutcome: err.outcome } }
-    }
+    if (!tool) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `未知工具: ${toolField(params.name) || '?'}`, {
+      nextAction: locale() === 'en' ? 'Check tools/list for a supported name.' : '请先用 tools/list 查询可用工具。',
+    })
     const rawArgs = params.arguments
     const invalid = validateToolArguments(tool.name, tool.runtimeInputSchema, rawArgs === undefined ? {} : rawArgs)
-    if (invalid) return toolError(invalid) as CallToolResult
+    if (invalid) return toolErrorResult(tool.name, invalid, locale())
     const args = (rawArgs as Record<string, unknown>) || {}
     const rawToken = ctx.mcpReq._meta?.progressToken
     const isLongTool = tool.name === 'nomi_run_start' || tool.name === 'nomi_operation_execute'
@@ -318,9 +318,9 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     inFlightToolCalls += 1
     try {
       const result = await dispatchMcpToolCall(dispatchDeps, tool, args, ctx.mcpReq.signal, progress)
-      return server.projectCallToolResult(result as CallToolResult, undefined)
+      return server.projectCallToolResult(publicToolReply(result), undefined)
     } catch (error) {
-      return toolError(error) as CallToolResult
+      return toolErrorResult(tool.name, error, locale())
     } finally {
       inFlightToolCalls -= 1
       progress.stop()
@@ -330,7 +330,7 @@ export function createNomiMcpServer(host: Required<McpHost>) {
   server.setRequestHandler('tools/list', () => ({ tools: projectToolsList(locale()) as ListToolsResult['tools'] }))
   server.setRequestHandler('tools/call', (request, ctx) => callTool(request.params, ctx))
   server.setRequestHandler('resources/list', async () => {
-    const res = (await host.invokeIfOpen?.('skills.list', {})) as { skills?: SkillSummaryFrame[] } | null | undefined
+    const res = (await readDiscovery(async () => host.invokeIfOpen?.('skills.list', {}))) as { skills?: SkillSummaryFrame[] } | null | undefined
     const uiResources = [{
       uri: NOMI_LIVE_DRAFT_UI_URI,
       name: 'Nomi 活生成面板',

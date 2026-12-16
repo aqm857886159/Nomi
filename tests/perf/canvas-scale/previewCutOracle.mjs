@@ -1,3 +1,7 @@
+import { require as tsxRequire } from 'tsx/cjs/api'
+
+const { resolveTimelineTransitionsAtFrame } = tsxRequire('../../../src/workbench/timeline/timelineTransition.ts', import.meta.url)
+
 // Page pacing and video presentation run on different clocks.
 export const PAGE_RAF_BUDGET_MS = 33
 export const DEFAULT_FPS = 24
@@ -28,12 +32,18 @@ export function classifyPreviewVideo(el, options = {}) {
   const player = el.closest('.workbench-preview-player')
   if (!player || el.closest('[hidden]') || el.closest('.workbench-timeline-minipreview')) return 'hidden-non-stage'
   if (el.closest('[inert]')) return 'standby-stage'
+  const layer = el.closest('.workbench-preview-transition[data-transition-type]')
+  let insideTransition = layer && player.contains(layer)
   const readStyle = options.getComputedStyle ?? el.ownerDocument?.defaultView?.getComputedStyle ?? globalThis.getComputedStyle
   for (let node = el; node; node = node.parentElement) {
+    // A fade can keep the incoming wrapper transparent for half the transition.
+    // The layer itself and its ancestors still have to be visible.
+    if (node === layer) insideTransition = false
     const stageRole = node.dataset?.previewStageRole ?? node.getAttribute?.('data-preview-stage-role')
     if (stageRole === 'standby') return 'standby-stage'
     const { opacity, visibility, display } = readStyle(node)
-    if ((opacity !== '' && Number(opacity) <= 0) || visibility === 'hidden' || display === 'none') return 'standby-stage'
+    if (visibility === 'hidden' || display === 'none') return 'standby-stage'
+    if (!insideTransition && opacity !== '' && Number(opacity) <= 0) return 'standby-stage'
     if (node === player) break
   }
   const rect = el.getBoundingClientRect()
@@ -63,7 +73,12 @@ export function createPreviewCutOracleSession(options = {}) {
   let videoDroppedFrames = 0
 
   function recordQuality(elementId, sample) {
-    if (!sample || roles.get(elementId) !== 'visible-stage') return
+    // Counters are cumulative. Never carry a baseline across a fully transparent interval.
+    if (sample === null || roles.get(elementId) !== 'visible-stage') {
+      quality.delete(elementId)
+      return
+    }
+    if (!sample) return
     const previous = quality.get(elementId)
     // Loading a new source can reset the counters on the same element.
     const delta = (key) => {
@@ -77,8 +92,7 @@ export function createPreviewCutOracleSession(options = {}) {
 
   function registerElement(elementId, role, sample) {
     roles.set(elementId, role)
-    if (role === 'visible-stage') recordQuality(elementId, sample)
-    else quality.delete(elementId)
+    recordQuality(elementId, sample)
   }
 
   function recordFrame(frame, sample) {
@@ -102,7 +116,7 @@ export function createPreviewCutOracleSession(options = {}) {
       videoTotalFramesDelta, videoDroppedFrames,
     }
   }
-  return { registerElement, recordQuality, recordFrame, snapshot }
+  return { registerElement, recordQuality, recordFrame, snapshot, hasQualityBaseline: id => quality.has(id) }
 }
 
 function percentile(values, fraction) {
@@ -120,25 +134,34 @@ function fixtureCuts(frames, timeline, durationMs) {
   const cuts = []
   let cursor = 0
   for (const [i, clip] of clips.entries()) {
-    if (!i || clip.startFrame * 1000 / timeline.fps >= durationMs) continue
+    if (!i) continue
     const previous = clips[i - 1]
-    const sameSource = previous.url === clip.url
-    const target = clip.offsetStartFrame ?? 0
-    const incoming = frames.findIndex((f, index) => {
-      if (index <= cursor || f.src !== clip.url) return false
-      // A reused source alone cannot identify a split or a later visit to the same asset.
-      if (!Number.isFinite(f.playheadFrame)) return !sameSource
-      return f.playheadFrame >= clip.startFrame && f.playheadFrame < clip.endFrame
-    })
-    cuts.push({
-      fromClip: previous.url, toClip: clip.url,
-      cutPresentationTime: frames[incoming]?.presentationTime,
-      targetInPointSeconds: target / timeline.fps,
-      segmentFrames: clip.endFrame - clip.startFrame,
-      sameSourceContiguousSplit: sameSource &&
-        (previous.offsetStartFrame ?? 0) + previous.endFrame - previous.startFrame === target,
-    })
-    if (incoming >= 0) cursor = incoming
+    const transition = timeline.transitions?.length && resolveTimelineTransitionsAtFrame(timeline, clip.startFrame)
+      .find((edge) => edge.toClip === clip)
+    // Bound the entry by the exit, so a missing transition cannot borrow the main player's frames.
+    const starts = transition ? [clip.startFrame, transition.endFrame] : [clip.startFrame]
+    for (const [index, start] of starts.entries()) {
+      if (start * 1000 / timeline.fps >= durationMs) break
+      const end = starts[index + 1] ?? clip.endFrame
+      const transitionExit = index > 0
+      const fromClip = transitionExit ? clip.url : previous.url
+      const sameSource = fromClip === clip.url
+      const target = (clip.offsetStartFrame ?? 0) + start - clip.startFrame
+      const incoming = frames.findIndex((f, j) => {
+        if (j <= cursor || f.src !== clip.url) return false
+        if (!Number.isFinite(f.playheadFrame)) return !sameSource && !transition
+        return f.playheadFrame >= start && f.playheadFrame < end
+      })
+      cuts.push({
+        fromClip, toClip: clip.url, transitionExit,
+        cutPresentationTime: frames[incoming]?.presentationTime,
+        targetInPointSeconds: target / timeline.fps,
+        segmentFrames: end - start,
+        sameSourceContiguousSplit: !transitionExit && sameSource &&
+          (previous.offsetStartFrame ?? 0) + previous.endFrame - previous.startFrame === target,
+      })
+      if (incoming >= 0) cursor = incoming
+    }
   }
   return cuts
 }
@@ -161,7 +184,7 @@ function observedCuts(frames) {
 // A clip identity is a clipId for structured recordings or the actual src for fixture playback.
 // Audio samples pair {presentationTime, mediaTime, timelineTimeSeconds} on the same clock.
 export function evaluatePreviewCutOracle(input = {}) {
-  const fps = input.fps ?? input.timeline?.fps ?? DEFAULT_FPS
+  const fps = input.timeline?.fps ?? input.fps ?? DEFAULT_FPS
   const { displayHz = DEFAULT_DISPLAY_HZ, requireZeroDroppedFrames = false } = input
   const normalMaxMs = normalMaxFrameIntervalMs(fps, displayHz)
   const refreshTickMs = 1000 / displayHz
@@ -190,18 +213,27 @@ export function evaluatePreviewCutOracle(input = {}) {
   const planned = input.cuts ?? (input.timeline && !scrub
     ? fixtureCuts(frames, input.timeline, input.durationMs) : null)
   const cuts = planned ?? observedCuts(frames)
-  // Measure each interval once, including stalls spanning a window even when the handoff fails.
-  const windowCentres = cuts.map((cut) => cut.cutPresentationTime).filter(Number.isFinite)
-  const windowGaps = gaps.filter((_, i) => windowCentres.some((centre) =>
-    frames[i].presentationTime < centre + CUT_WINDOW_HALF_MS &&
-    frames[i + 1].presentationTime > centre - CUT_WINDOW_HALF_MS))
+  // Overlapping windows share intervals in the pool, but each cut contributes its own worst gap.
+  const windowGapsByIndex = new Map()
+  const cutWindowPerCutMax = []
+  const incomingFirstToSecond = []
   const cutGaps = []
   const inPointErrors = []
   const fallbackGaps = []
   const splitGaps = []
   let sameSourceSplitElementSwaps = 0
+  let transitionExitElementSwaps = 0
   for (const [i, cut] of cuts.entries()) {
     const centre = cut.cutPresentationTime
+    if (Number.isFinite(centre)) {
+      let worst = null
+      for (let j = 0; j < gaps.length && frames[j].presentationTime < centre + CUT_WINDOW_HALF_MS; j++) {
+        if (frames[j + 1].presentationTime <= centre - CUT_WINDOW_HALF_MS) continue
+        windowGapsByIndex.set(j, gaps[j])
+        worst = Math.max(worst ?? 0, gaps[j])
+      }
+      if (worst != null) cutWindowPerCutMax.push(worst)
+    }
     const end = cuts[i + 1]?.cutPresentationTime ?? Infinity
     const matches = (f) => cut.toClip == null || clipOf(f) === cut.toClip
     const first = frames.findIndex((f) => f.presentationTime >= centre && f.presentationTime < end && matches(f))
@@ -210,6 +242,10 @@ export function evaluatePreviewCutOracle(input = {}) {
       continue
     }
     const incoming = frames[first]
+    const next = frames[first + 1]
+    if (cut.segmentFrames !== 1 && next && next.presentationTime < end && matches(next)) {
+      incomingFirstToSecond.push(next.presentationTime - incoming.presentationTime)
+    }
     const outgoing = frames[first - 1]
     if (!outgoing || (cut.fromClip != null && clipOf(outgoing) !== cut.fromClip)) {
       failures.add('missingPreCutFrame')
@@ -217,6 +253,7 @@ export function evaluatePreviewCutOracle(input = {}) {
     }
     const gap = gaps[first - 1]
     cutGaps.push(gap)
+    if (cut.transitionExit && incoming.elementId !== outgoing.elementId) transitionExitElementSwaps++
     if (cut.fallback) fallbackGaps.push(gap)
     if (cut.sameSourceContiguousSplit) {
       splitGaps.push(gap)
@@ -226,7 +263,6 @@ export function evaluatePreviewCutOracle(input = {}) {
       inPointErrors.push(Math.abs(incoming.mediaTime - cut.targetInPointSeconds) * 1000)
     } else if (cut.targetInPointSeconds != null) failures.add('invalidInPoint')
     // Scrubbing can visit just one frame of a clip and can run backwards.
-    const next = frames[first + 1]
     if (cut.segmentFrames === 1 || (scrub && !planned && (!next || next.presentationTime >= end))) continue
     let advances = false
     for (let j = first + 1; j < frames.length && frames[j].presentationTime < end; j++) {
@@ -250,10 +286,17 @@ export function evaluatePreviewCutOracle(input = {}) {
 
   const fallbackCount = cuts.filter((cut) => cut.fallback).length
   const firstFrameInPointErrorMs = maximum(inPointErrors)
+  const windowGaps = [...windowGapsByIndex.values()]
   const metrics = {
     displayHz, refreshTickMs, normalMaxFrameIntervalMs: normalMaxMs,
     cutGapP50: percentile(cutGaps, 0.5), cutGapP95: percentile(cutGaps, 0.95), cutGapMax: maximum(cutGaps),
     cutWindow500msP95Gap: percentile(windowGaps, 0.95), cutWindow500msMaxGap: maximum(windowGaps),
+    incomingFirstToSecondP50: percentile(incomingFirstToSecond, 0.5),
+    incomingFirstToSecondP95: percentile(incomingFirstToSecond, 0.95),
+    incomingFirstToSecondMax: maximum(incomingFirstToSecond),
+    cutWindowPerCutMaxP95: percentile(cutWindowPerCutMax, 0.95),
+    cutWindowPerCutMaxMax: maximum(cutWindowPerCutMax),
+    transitionExitElementSwaps,
     firstFrameInPointErrorMs,
     firstFrameInPointErrorFrames: firstFrameInPointErrorMs == null ? null : firstFrameInPointErrorMs / period,
     bgmDriftAfter30CutsMs, bgmDriftFrames: bgmDriftAfter30CutsMs == null ? null : bgmDriftAfter30CutsMs / period,
@@ -266,7 +309,7 @@ export function evaluatePreviewCutOracle(input = {}) {
     previewAudioContextCount: input.previewAudioContextCount ?? null,
     previewAudioActiveSourceNodes: input.previewAudioActiveSourceNodes ?? null,
   }
-  if (requireZeroDroppedFrames && metrics.videoDroppedFrames > 0) failures.add('videoDroppedFrames')
+  if (requireZeroDroppedFrames && metrics.videoDroppedFrames !== 0) failures.add('videoDroppedFrames')
   if (metrics.previewAudioContextCount > 1) failures.add('previewAudioContextCount')
   const allowedActiveSourceNodes = Number.isInteger(input.mountedPreviewMediaCount) ? input.mountedPreviewMediaCount : 0
   if (metrics.previewAudioActiveSourceNodes > allowedActiveSourceNodes) failures.add('previewAudioActiveSourceNodes')
@@ -280,6 +323,10 @@ export function evaluatePreviewCutOracle(input = {}) {
   limit('cutGapMax', maxBudgetMs)
   limit('cutWindow500msP95Gap', p95BudgetMs)
   limit('cutWindow500msMaxGap', maxBudgetMs)
+  limit('incomingFirstToSecondP95', p95BudgetMs)
+  limit('incomingFirstToSecondMax', maxBudgetMs)
+  limit('cutWindowPerCutMaxP95', p95BudgetMs)
+  limit('transitionExitElementSwaps', 0)
   limit('firstFrameInPointErrorMs', FIRST_FRAME_IN_POINT_ERROR_MULTIPLIER * period)
   limit('bgmDriftAfter30CutsMs', BGM_DRIFT_MAX_MULTIPLIER * period)
   limit('sameSourceSplitMaxGapMs', SAME_SOURCE_SPLIT_MAX_GAP_MULTIPLIER * period)
@@ -312,7 +359,7 @@ export function summarizeVideoProbeResult(rawProbeResult, options = {}) {
 
 function installVideoPresentationProbe({ mode, fps, scale, refClip }) {
   window.__nomiVideoOracleProbe?.stop()
-  const session = createPreviewCutOracleSession({ mode, fps, t0: performance.now() })
+  const session = createPreviewCutOracleSession({ mode, fps, t0: performance.now(), requireZeroDroppedFrames: true })
   const states = new Map()
   const playheadSamples = []
   const bgmSamples = []
@@ -337,7 +384,7 @@ function installVideoPresentationProbe({ mode, fps, scale, refClip }) {
 
   // Read the timeline overlay's own translateX, independent of the video's media clock and scrolling.
   const playheadSelector = '.workbench-preview .workbench-timeline__playhead'
-  const clipSelector = refClip ? `[data-clip-id=${JSON.stringify(String(refClip.id))}]` : null
+  const clipSelector = refClip ? `.workbench-preview [data-clip-id=${JSON.stringify(String(refClip.id))}]` : null
   function samplePlayhead() {
     const transform = document.querySelector(playheadSelector)?.style.transform
     if (!transform?.startsWith('translateX(')) return undefined
@@ -350,21 +397,40 @@ function installVideoPresentationProbe({ mode, fps, scale, refClip }) {
     return frame
   }
 
+  // A transparent incoming video still supplies presentation timestamps for the cut.
+  function isCompositedVisible(video) {
+    const player = video.closest('.workbench-preview-player')
+    for (let node = video; node; node = node.parentElement) {
+      if (parseFloat(getComputedStyle(node).opacity) <= 0) return false
+      if (node === player) break
+    }
+    return true
+  }
+
+  function sampleQuality(video, checkOpacity = true) {
+    if (checkOpacity && !isCompositedVisible(video)) return null
+    return video.getVideoPlaybackQuality?.()
+  }
+
   function detach(video, state) {
     if (state.callbackId != null) video.cancelVideoFrameCallback?.(state.callbackId)
-    if (state.role === 'visible-stage') session.recordQuality(state.id, video.getVideoPlaybackQuality?.())
+    if (state.role === 'visible-stage') session.recordQuality(state.id, sampleQuality(video))
     state.callbackId = null
   }
 
   function updateRole(video, role) {
     const previous = states.get(video)
-    if (previous?.role === role) return
+    if (previous?.role === role) {
+      // A style change on the video itself can cross zero without changing its stage role.
+      if (role === 'visible-stage') session.recordQuality(previous.id, sampleQuality(video))
+      return
+    }
     if (previous) detach(video, previous)
     // Each new registration owns its callback. A late callback from an earlier visible period is stale.
     const state = { id: previous?.id ?? ++nextId, role, callbackId: null }
     states.set(video, state)
     const visible = role === 'visible-stage'
-    session.registerElement(state.id, role, visible ? video.getVideoPlaybackQuality?.() : null)
+    session.registerElement(state.id, role, visible ? sampleQuality(video) : null)
     if (!visible || !video.requestVideoFrameCallback) return
     function onFrame(_now, { presentationTime, mediaTime }) {
       if (states.get(video) !== state) return
@@ -375,10 +441,13 @@ function installVideoPresentationProbe({ mode, fps, scale, refClip }) {
         return
       }
       const playheadFrame = samplePlayhead()
+      // Outside a transition the role check already verified opacity all the way to the player.
+      const transition = video.closest('.workbench-preview-transition[data-transition-type]')
       session.recordFrame({
         presentationTime, mediaTime, elementId: state.id, elementRole,
         src: video.currentSrc || video.src, playheadFrame,
-      }, video.getVideoPlaybackQuality?.())
+        transitionType: transition?.dataset.transitionType,
+      }, sampleQuality(video, !!transition))
       const audio = document.querySelector('.workbench-preview-player audio')
       if (audio && Number.isFinite(playheadFrame)) {
         bgmSamples.push({ presentationTime, mediaTime: audio.currentTime, timelineTimeSeconds: playheadFrame / fps })
@@ -413,10 +482,34 @@ function installVideoPresentationProbe({ mode, fps, scale, refClip }) {
     counts.standbyMountedVideos = Math.max(counts.standbyMountedVideos, standby)
   }
 
+  function needsVideoScan({ type, target, attributeName }) {
+    if (type === 'childList') return true
+    // PreviewStageLayer writes progress and both wrapper opacities together.
+    // Opacity inside the transition does not disqualify a registered incoming video.
+    const blendOpacity = attributeName === 'style' && target.style?.length === 1 && target.style.opacity
+      && target.parentElement?.matches('.workbench-preview-transition[data-transition-type]')
+    if (attributeName === 'data-transition-progress' || blendOpacity) {
+      for (const video of target.querySelectorAll('video')) {
+        const state = states.get(video)
+        if (state?.role !== 'visible-stage') {
+          if (!video.closest('[data-preview-stage-role="standby"]')) return true
+          continue
+        }
+        // Viz may cull every callback at zero. Start the visible interval before its first frame,
+        // without reading layout or resampling every positive-to-positive blend tick.
+        if (blendOpacity && (target.style.opacity === '0' || !session.hasQualityBaseline(state.id))) {
+          session.recordQuality(state.id, sampleQuality(video))
+        }
+      }
+      return false
+    }
+    return target instanceof HTMLVideoElement || target.querySelector?.('video')
+  }
+
   const observer = new MutationObserver((records) => {
     // Per-frame playhead styles must not force a layout of every mounted video.
     if (records.some(({ target }) => target.matches?.(playheadSelector))) samplePlayhead()
-    if (records.some(({ type, target }) => type === 'childList' || target instanceof HTMLVideoElement || target.querySelector?.('video'))) scanVideos()
+    if (records.some(needsVideoScan)) scanVideos()
   })
   window.__nomiVideoOracleProbe = {
     stop() {
@@ -438,7 +531,8 @@ function installVideoPresentationProbe({ mode, fps, scale, refClip }) {
   }
   observer.observe(document.body, {
     childList: true, subtree: true, attributes: true,
-    attributeFilter: ['hidden', 'inert', 'style', 'class', 'src', 'data-preview-stage-role'],
+    attributeFilter: ['hidden', 'inert', 'style', 'class', 'src', 'data-preview-stage-role',
+      'data-transition-type', 'data-transition-progress'],
   })
   samplePlayhead()
   scanVideos()

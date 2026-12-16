@@ -60,13 +60,13 @@ async function readJsonBody(req: http.IncomingMessage): Promise<{ ok: true; valu
   let size = 0
   for await (const chunk of req) {
     size += (chunk as Buffer).length
-    if (size > DEFAULT_MAX_REQUEST_BODY_SIZE) return { ok: false, status: 413, message: 'Request body too large' }
+    if (size > DEFAULT_MAX_REQUEST_BODY_SIZE) return { ok: false, status: 413, message: 'Request body too large. Send a smaller request.' }
     chunks.push(chunk as Buffer)
   }
   try {
     return { ok: true, value: JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null') }
   } catch {
-    return { ok: false, status: 400, message: 'Parse error' }
+    return { ok: false, status: 400, message: 'Parse error. Send valid JSON.' }
   }
 }
 
@@ -141,7 +141,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
     if (!validateHost(req, res) || !validateOrigin(req, res)) return
     const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
     if (pathname !== MCP_HTTP_PATH) {
-      sendJson(res, 404, { jsonrpc: '2.0', id: null, error: { code: -32000, message: `Not found: ${pathname}` } })
+      sendJson(res, 404, { jsonrpc: '2.0', id: null, error: { code: -32000, message: `Not found. Connect to ${MCP_HTTP_PATH}.` } })
       return
     }
     let body: unknown
@@ -170,19 +170,19 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
       return
     }
     if (sessionId) {
-      sendJson(res, 404, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Session not found' } })
+      sendJson(res, 404, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Session not found. Reconnect to Nomi.' } })
       return
     }
     if (req.method === 'POST' && isInitializeRequest(body)) {
       await openSession(verified, proof, req, res, body)
       return
     }
-    sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Bad Request: No valid session ID provided' } })
+    sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Bad Request: No valid session ID provided. Initialize a session first.' } })
   }
 
   const server = http.createServer((req, res) => {
-    handle(req, res).catch((error: unknown) => {
-      sendJson(res, 500, { jsonrpc: '2.0', id: null, error: { code: -32603, message: error instanceof Error ? error.message : String(error) } })
+    handle(req, res).catch(() => {
+      sendJson(res, 500, { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Nomi could not complete the request. Check the current state before retrying.' } })
     })
   })
 

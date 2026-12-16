@@ -1,3 +1,4 @@
+import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
 // Agent lane · 流式包装、中断工具恢复、失败尝试折叠与工具结算辅助（从 `laneHostDrive.mts` 拆出，单文件 < 300 行）
 import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
@@ -35,10 +36,6 @@ export interface LiveLaneOperation {
   nextRequestIsRetry: boolean;
   overflowRecoveryAttempted: boolean;
   lastAssistant?: AssistantMessage;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 export function sleepAbortable(ms: number, signal?: AbortSignal): Promise<boolean> {
@@ -139,7 +136,10 @@ export function settleLaneToolResult(input: {
   gate?.forget(toolCall.id);
   const appliedDirectly = directlyApplied.delete(toolCall.id);
   const body = result.content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
-  const failure = isError ? takeLaneToolFailure(toolCall.id) : undefined;
+  const recorded = isError ? takeLaneToolFailure(toolCall.id) : undefined;
+  // Native pi tools can throw before a Nomi descriptor has created a failure receipt.
+  const native = isError && !recorded ? laneFailureOfThrown(toolCall.name, undefined) : undefined;
+  const failure = native ? laneToolPublicFailure(native) : recorded;
   const { consecutive, stop } = toolInput.settle(toolCall.name, isError, failure, args);
   if (isError) {
     logWarn('agent', 'lane-tool-failed', {
@@ -149,7 +149,7 @@ export function settleLaneToolResult(input: {
     });
   }
   const details = failure
-    ? { ...(isRecord(result.details) ? result.details : {}), failure }
+    ? { failure }
     : undefined;
   if (appliedDirectly && !isError) {
     const undoNote = '\n[Applied directly under Direct mode; user can undo with Cmd+Z / Ctrl+Z.]';
@@ -158,6 +158,10 @@ export function settleLaneToolResult(input: {
       ...(details ? { details } : {}),
     };
   }
+  if (native) return {
+    details: { failure },
+    content: [{ type: 'text' as const, text: renderLaneToolFailure(native) + (stop ? '\n' + stop : '') }],
+  };
   if (!stop && !details) return undefined;
   return {
     ...(details ? { details } : {}),
@@ -218,10 +222,10 @@ export async function replayInterruptedToolCalls(input: {
       let isError = false;
       if (signal.aborted) {
         isError = true;
-        content = [{ type: 'text', text: 'Tool execution was cancelled before completion.' }];
+        content = [{ type: 'text', text: 'Tool execution was cancelled before completion. Next: Wait for the user to continue.' }];
       } else if (blocked?.block) {
         isError = true;
-        content = [{ type: 'text', text: blocked.reason || 'Tool execution was cancelled before completion.' }];
+        content = [{ type: 'text', text: blocked.reason || 'Tool execution was cancelled before completion. Next: Wait for the user to continue.' }];
       } else if (tool && tool.replay === 'safe') {
         try {
           const res = await tool.execute(call.id, call.arguments as never, signal);
@@ -229,13 +233,16 @@ export async function replayInterruptedToolCalls(input: {
           details = res.details;
         } catch (err) {
           isError = true;
-          content = [{ type: 'text', text: err instanceof Error ? err.message : String(err) }];
+          const recorded = takeLaneToolFailure(call.id);
+          const failure = laneFailureOfThrown(call.name, err, { args: call.arguments });
+          details = { failure: recorded ?? laneToolPublicFailure(failure) };
+          content = [{ type: 'text', text: renderLaneToolFailure(failure) }];
         }
       } else {
         isError = true;
         content = [{
           type: 'text',
-          text: 'Tool call interrupted by restart before completion and cannot be automatically replayed.',
+          text: 'Tool call interrupted by restart before completion and cannot be automatically replayed. Next: Check the current state before requesting another action.',
         }];
       }
       const toolResultMsg: AgentMessage = {

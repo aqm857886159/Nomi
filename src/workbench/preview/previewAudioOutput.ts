@@ -1,5 +1,7 @@
 import { clampMediaVolume, shouldWriteMediaVolume, syncMediaElementAudio } from './previewMediaSync'
 
+export type PreviewStageRole = 'visible' | 'standby'
+
 export type PreviewAudioDiagnostics = Readonly<{
   contextCount: 0 | 1
   activeSourceNodes: number
@@ -51,13 +53,22 @@ function ensureAudioContext(): AudioContext | null {
   return ctx
 }
 
-export function attachPreviewMediaAudio(media: HTMLMediaElement): { media: HTMLMediaElement; detach: () => void } | null {
+// 可见媒体只用增益节点调音，待命元素在进入音频图前也必须静音。
+function syncGraphInput(media: HTMLMediaElement, stageRole: PreviewStageRole): void {
+  const standby = stageRole === 'standby'
+  syncMediaElementAudio(media, standby ? 0 : 1, standby)
+}
+
+export function attachPreviewMediaAudio(
+  media: HTMLMediaElement,
+  stageRole: PreviewStageRole = 'visible',
+): { media: HTMLMediaElement; detach: () => void } | null {
   const ctx = ensureAudioContext()
   if (!ctx) return null
   let sourceNode = sourceNodeByElement.get(media)
   // A source from a closed context cannot be moved into a new audio graph.
   if (sourceNode?.context && sourceNode.context !== ctx) return null
-  syncMediaElementAudio(media, 1, false)
+  syncGraphInput(media, stageRole)
   let attachment = activeAttachments.get(media)
   if (!attachment) {
     if (!sourceNode) {
@@ -73,12 +84,17 @@ export function attachPreviewMediaAudio(media: HTMLMediaElement): { media: HTMLM
   return { media, detach: () => detach(media, attachment) }
 }
 
-export function syncPreviewMediaAudioOutput(media: HTMLMediaElement, nextVolume: number, muted: boolean): boolean {
+export function syncPreviewMediaAudioOutput(
+  media: HTMLMediaElement,
+  nextVolume: number,
+  muted: boolean,
+  stageRole: PreviewStageRole = 'visible',
+): boolean {
   const targetGain = muted ? 0 : clampMediaVolume(nextVolume)
   const attachment = activeAttachments.get(media)
   if (!attachment) return syncMediaElementAudio(media, targetGain, muted)
 
-  syncMediaElementAudio(media, 1, false)
+  syncGraphInput(media, stageRole)
   if (!shouldWriteMediaVolume(attachment.lastGain, targetGain)) return false
   attachment.gainNode.gain.value = targetGain
   attachment.lastGain = targetGain

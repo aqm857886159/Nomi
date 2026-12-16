@@ -24,11 +24,12 @@ import {
   validateRegistry,
 } from './framework-boundary-lib.mjs'
 import { deadScopes, formatDeadScopes } from './framework-registry-scopes.mjs'
-import { todayUtc } from './lib/datedDebts.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
+import { FRAMEWORK_BASELINE_FILE, FRAMEWORK_REGISTRY_FILE, todayUtc } from './lib/datedDebts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const REGISTRY_FILE = path.join(repoRoot, 'docs/engineering/framework-boundaries.json')
-const BASELINE_FILE = path.join(repoRoot, 'scripts/framework-boundary-baseline.json')
+const REGISTRY_FILE = path.join(repoRoot, FRAMEWORK_REGISTRY_FILE)
+const BASELINE_FILE = path.join(repoRoot, FRAMEWORK_BASELINE_FILE)
 const SOURCE_EXTENSIONS = /\.(tsx?|mts|cts)$/
 const SKIP_DIRECTORIES = new Set(['node_modules', 'dist', 'dist-electron', '.tmp', '.git'])
 const TEST_FILE = /\.(test|spec|node-test)\.[cm]?[jt]sx?$/
@@ -112,7 +113,7 @@ function installedVersionsOf(registry) {
   return versions
 }
 
-// 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可回放某一天）。
+// 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可固定某一天）。
 const today = todayUtc()
 const conformance = evaluateReferenceConformance({
   registry,
@@ -137,7 +138,7 @@ if (process.argv.includes('--update-baseline')) {
   fs.writeFileSync(BASELINE_FILE, `${JSON.stringify({
     _comment: [
       '框架边界棘轮基线（R29）：登记的是**债**，不是豁免。只减不增。',
-      '每条债必须绑一份收敛方案文档（plan）和一个到期日（due）——到期不清零就报红。',
+      '每条债必须绑一份收敛方案文档（plan）和一个到期日（due）——过期未清由夜跑汇总报红。',
       '身份 = 框架/能力/规则::文件路径；带命中数，挡住「删一处、同 commit 加一处」。',
       '新增命中不许追加到这里：先按 R29 出四列表，证明框架真的不提供这个能力。',
     ],
@@ -151,7 +152,6 @@ const baseline = readJson(BASELINE_FILE)
 const ratchet = evaluate({ hits, baseline, today })
 const errors = [...ratchet.errors, ...conformance.errors]
 
-// 14 天内到期（不阻断）：到期前就看得见，协调在合并前扫描里同一份清单派线；过期照旧进 errors 判红。
 for (const line of [...ratchet.dueSoon, ...conformance.dueSoon]) console.warn(`⚠️ ${line}`)
 
 // 上游对齐（advisory，不阻断）：上游发版 ≠ 我们的对照就错了，但它确实可能过期。
@@ -226,5 +226,5 @@ if (errors.length > 0) {
 const frameworks = registry.frameworks.length
 const capabilities = registry.frameworks.reduce((sum, framework) => sum + framework.capabilities.length, 0)
 const conformanceDebt = (registry.referenceConformanceDebt ?? []).length
-console.log(`✅ 框架边界门岗：${frameworks} 个框架 / ${capabilities} 项能力，${baseline.debt.length} 条自研债在册且未过期；`
-  + `参考实现逐层对照 ${conformanceDebt} 条债在册且未过期`)
+console.log(`✅ 框架边界门岗：${frameworks} 个框架 / ${capabilities} 项能力，${baseline.debt.length} 条自研债在册；`
+  + `参考实现逐层对照 ${conformanceDebt} 条债在册`)

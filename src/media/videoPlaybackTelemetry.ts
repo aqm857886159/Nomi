@@ -1,6 +1,6 @@
 import { getDesktopBridge } from '../desktop/bridge'
 
-type VideoPlaybackTelemetryInput = {
+export type VideoPlaybackTelemetryInput = {
   phase: 'metadata' | 'canplay' | 'error'
   rawUrl: string
   readyState: number

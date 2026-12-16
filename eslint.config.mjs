@@ -156,6 +156,28 @@ const walkDialogLocatorSelectors = [
   { selector: 'Literal[value=/fixed[.]inset-0/]', message: WALK_DIALOG_LOCATOR_MESSAGE },
   { selector: 'TemplateElement[value.raw=/fixed[.]inset-0/]', message: WALK_DIALOG_LOCATOR_MESSAGE },
 ]
+// 走查的证据目录只有一个主人 tests/ux/_walkEvidence.mjs：读用 walkEvidenceDir()，交给驱动或子进程用 ...walkEvidenceArgs(dir)。
+// 夜跑不带参数起每条走查；走查自己读 --out 就会各有各的默认、写法和缺值处理（2026-12-17 夜跑红：一条走查没给 --out 直接断言失败）。
+// 前四条按字面量拦，名字无关；后几条按常见取参写法的名字形状拦，换个变量名能漏过——兜底是夜跑本身（红了有截图）。
+// 性能仪器（tests/perf/scenarios 里 node-json-bench 的 --instrument）的 --out 是测量协议的结果文件，不是证据目录，由场景登记算出来放行。
+const walkEvidenceFlagPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const WALK_EVIDENCE_FLAG_MESSAGE = '走查的证据目录只从 tests/ux/_walkEvidence.mjs 拿：读用 walkEvidenceDir()，交给驱动或子进程用 ...walkEvidenceArgs(dir)；不要自己读或手写 --out（夜跑不带参数起每条走查）。'
+const walkEvidenceFlagSelectors = [
+  "Literal[value='--out']",
+  'Literal[value=/^--out=/]',
+  'TemplateElement[value.raw=/^--out(=|$)/]',
+  'Literal[regex.pattern=/--out/]',
+  "CallExpression:matches([callee.name='parseArgs'], [callee.property.name='parseArgs']) Property[key.name='out']",
+  "MemberExpression[object.name=/^(args|argv|flags|opts|options|values)$/][property.name='out']",
+  "VariableDeclarator[init.name=/^(args|argv|flags|opts|options|values)$/] > ObjectPattern > Property[key.name='out']",
+  "CallExpression[callee.name=/^(arg|args|option|options|opt|flag|argValue|argValues)$/] > Literal.arguments[value='out']",
+].map((selector) => ({ selector, message: WALK_EVIDENCE_FLAG_MESSAGE }))
+const PERF_SCENARIO_DIR = new URL('./tests/perf/scenarios/', import.meta.url)
+const perfInstrumentFiles = [...new Set(fs.readdirSync(PERF_SCENARIO_DIR).filter((name) => name.endsWith('.json')).flatMap((name) => {
+  const { script, args = [] } = JSON.parse(fs.readFileSync(new URL(name, PERF_SCENARIO_DIR), 'utf8'))
+  const at = args.indexOf('--instrument')
+  return script === 'tests/perf/node-json-bench.mjs' && at >= 0 ? [path.posix.normalize(args[at + 1])] : []
+}))]
 const nodeLockRemovedPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const NODE_LOCK_REMOVED_MESSAGE = '节点锁已整个删除（2026-11-17）：不要再加锁节点的按钮、字段、事件或「node_locked」拒绝。助手该碰哪个节点由它自己读画布判断，不靠创作者去锁。'
 const nodeLockRemovedSelectors = [
@@ -887,6 +909,13 @@ export default tseslint.config(
     files: ['tests/**/*.{mjs,cjs,js,ts,tsx}', 'scripts/**/*.{mjs,cjs,js}'],
     plugins: { 'walk-dialog-locator': walkDialogLocatorPlugin },
     rules: { 'walk-dialog-locator/no-restricted-syntax': ['error', ...walkDialogLocatorSelectors] },
+  },
+  {
+    // 走查和它的辅助文件不自己读、不手写 --out：证据目录只从 _walkEvidence.mjs 拿。
+    files: ['tests/ux/**/*.walk.mjs', 'tests/ux/_*.mjs'],
+    ignores: ['tests/ux/_walkEvidence.mjs', ...perfInstrumentFiles],
+    plugins: { 'walk-evidence-flag': walkEvidenceFlagPlugin },
+    rules: { 'walk-evidence-flag/no-restricted-syntax': ['error', ...walkEvidenceFlagSelectors] },
   },
   {
     files: ['src/**/*.{ts,tsx}'],

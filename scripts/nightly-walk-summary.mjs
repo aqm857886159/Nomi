@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
@@ -6,8 +7,11 @@ import { fileURLToPath } from 'node:url'
 import { makeTempDir, cleanupTestTemp } from './_test-temp.mjs'
 import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
 import { nightlyWalkBatchIds, nightlyWalkInventory, walksForBatch } from './nightly-walk-selection.mjs'
+import { assessDebt, loadDatedDebts, todayUtc } from './lib/datedDebts.mjs'
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
 import { perfSmokePlanFor } from './nightly-perf-smoke.mjs'
+// 只引证据目录的主人（纯 Node 内置）：--manifest 那一步在 pnpm install 之前跑；uiDriverOptions.mjs 一加载就扫旧数据夹具，不引。
+import { isEvidenceTempDir } from '../tests/ux/_walkEvidence.mjs'
 
 export const WAKE_FAIL_RATE = 0.2
 export const WAKE_FAIL_COUNT = 30
@@ -141,6 +145,15 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
   const wake = wakeVerdict({ failed: failed.length, total, gate: columns.gate.length })
   if (!jobsSuccessful && integrity.complete) { wake.red = true; wake.reasons.unshift('批次已完成，job 有失败') }
   if (!integrity.complete) { wake.red = true; wake.reasons.unshift('本夜未完整完成（infrastructure failed/unknown）') }
+  // 夜跑汇总即使没有新提交也检查全账。与走查计数分开，报告和退出码取同一份结论。
+  const today = options.today ?? todayUtc()
+  const debts = options.debts ?? loadDatedDebts(repoRoot, { required: true })
+  const deadlines = debts.map((debt) => assessDebt(debt, today, { strictExpired: true }))
+  // 用行内代码保留 @scope/pkg 的原名，避免登记文字触发提及或改变报告结构。
+  const debtLines = deadlines.filter((item) => item.error || item.warning).map(({ error, warning }) =>
+    '- ' + (error ? '✖ ' : '⚠️ ') + '`' + (error ?? warning).replace(/[`\r\n]/g, ' ') + '`')
+  const debtBlocked = deadlines.some((item) => item.error)
+  if (debtBlocked) { wake.red = true; wake.reasons.push('欠账门岗未过') }
   const markdown = [
     ...(wake.red ? [`## 【夜跑整体红】：${wake.reasons.join('；')}`, ''] : []),
     `本夜：[run ${receipt.run}](${receipt.url})；SHA ${receipt.sha}；${receipt.time}`,
@@ -151,6 +164,7 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     `完整性：${integrity.complete ? 'complete' : 'infrastructure failed/unknown'}`,
     ...['walks', 'packaged-mac'].map((job) => `- ${job}: ${needs?.[job]?.result ?? 'unknown'}`),
     ...integrity.issues.map((message) => `- ${cell(message)}`),
+    ...debtLines,
     '', '| 批次 | Job 结果 | 应跑 | 实收 |', '|---|---|---:|---:|',
     ...batchResults.map((b) => `| ${b.batch} | ${b.result} | ${b.expected} | ${batches.find((x) => x.batch === b.batch).walks.filter((w) => observed.has(w)).length} |`),
     ...Object.keys(titles).flatMap((kind) => ['', `### ${titles[kind]}（${columns[kind].length}）`, '| Walkthrough | Exit | Seconds | 判定 / 日志 |', '|---|---:|---:|---|', ...columns[kind].map(({ row: r, reason }) => `| ${cell(r.walk)} | ${r.status} | ${r.seconds} | ${reason}；[${cell(path.basename(r.log || 'unknown'))}][nightly-logs] |`)]),
@@ -160,10 +174,52 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     ...(perfFailed.length ? ['| 场景 | Exit | Seconds | 日志 |', '|---|---:|---:|---|', ...perfFailed.map((r) => `| ${cell(r.walk)} | ${r.status} | ${r.seconds} | ${cell(evidence.get(r.walk)?.failureLine)}；[${cell(path.basename(r.log || 'unknown'))}][nightly-logs] |`)] : []),
     ...(perfMissing.length ? ['缺失：', ...perfMissing.map((w) => `- ${cell(w)}`)] : []),
     ...(perfPlan.needsRealMedia.length ? ['', `### 需真素材，夜里不量（${perfPlan.needsRealMedia.length}）：不算没数、不算红；设了 NOMI_REAL_MEDIA_DIR 的机器照常量`, ...perfPlan.needsRealMedia.map((id) => `- ${cell(id)}`)] : []),
-    '', '通过的不逐行列出；逐条日志见本次 run 的 nightly-walks-* artifacts。', `[nightly-logs]: ${receipt.url}#artifacts`,
+    '', '通过的不逐行列出；逐条日志见本次 run 的 nightly-walks-* artifacts，红了的那几条截图见 nightly-walk-failure-shots-*（保留 7 天）。', `[nightly-logs]: ${receipt.url}#artifacts`,
   ].join('\n') + '\n'
   const perf = { ids: perfSet, expected: [...perfSet], passed: perfPassed, failed: perfFailed, missing: perfMissing, needsRealMedia: perfPlan.needsRealMedia, pending: perfPlan.pending }
-  return { passed, failed, skipped, missing, stateRows, expected, perf, columns, wake, total, integrity, receipt, evidence, markdown }
+  return { debtBlocked, debtLines, passed, failed, skipped, missing, stateRows, expected, perf, columns, wake, total, integrity, receipt, evidence, markdown }
+}
+
+/**
+ * 夜跑红了要有图可看（2026-12-17）：run 49820308325 的 late-resend 红在「等确认卡」，只有日志，
+ * 定不了是「卡没出」还是「卡出了但确认 / 收起卡住」——截图留在跑完就销毁的机器上，没人传上去。
+ * 每条走查跑完由工作流调一次：只有红的（非 0、非跳过 125）才把它跑的那段时间里写下的截图证据
+ * 按走查名归档到 into；绿的、跳过的一张不收，全绿的批就没有这个目录、什么都不传。
+ * 收哪几处：
+ * - 检出目录里的 artifacts/feel、tests/ux/shots；
+ * - 感受观察器 contact-sheet.json 点到的、在检出目录里的图（lock-exit 的失败帧写在 .tmp/generation-lock-exit/<语言>-FAIL.png）；
+ * - 系统临时区里证据目录两家主人的落点：walkEvidenceDir 建的 nomi-walk-*、驱动默认落点 nomi-verify/，归到 tmp/ 下。
+ *   临时区里别的东西（Electron 资料目录、缓存）一概不碰。
+ * 一批里的走查一条接一条跑，所以「这段时间写下的」就是这条走查的。
+ */
+export const FAILURE_SHOT_DIRS = Object.freeze(['artifacts/feel', 'tests/ux/shots'])
+export function collectFailureShots({ root = repoRoot, scratch = os.tmpdir(), walk, status, since, into }) {
+  if (!walk || !into || ![status, since].every((value) => /^\d+$/.test(String(value)))) throw new Error('用法：--failure-shots <归档目录> <走查> <退出码> <开跑毫秒>')
+  if (Number(status) === 0 || Number(status) === 125) return []
+  const fresh = (file) => fs.statSync(file).mtimeMs >= Number(since)
+  const inCheckout = (file) => { const relative = path.relative(root, file); return relative !== '' && !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative) }
+  const sheetShots = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).map((record) => record?.screenshot).filter((shot) => typeof shot === 'string') } catch { return [] } }
+  const files = new Map()
+  const collect = (home, base, prefix = '') => {
+    if (!fs.existsSync(base) || !fs.statSync(base).isDirectory()) return
+    for (const entry of fs.readdirSync(base, { recursive: true, withFileTypes: true })) {
+      const file = path.join(entry.parentPath, entry.name)
+      if (!entry.isFile() || !fresh(file)) continue
+      files.set(path.join(prefix, path.relative(home, file)), file)
+      if (entry.name !== 'contact-sheet.json') continue
+      for (const shot of sheetShots(file).map((shot) => path.resolve(root, shot))) {
+        if (inCheckout(shot) && fs.existsSync(shot) && fs.statSync(shot).isFile() && fresh(shot)) files.set(path.relative(root, shot), shot)
+      }
+    }
+  }
+  for (const dir of FAILURE_SHOT_DIRS) collect(root, path.join(root, dir))
+  if (fs.existsSync(scratch)) for (const name of fs.readdirSync(scratch).filter(isEvidenceTempDir)) collect(scratch, path.join(scratch, name), 'tmp')
+  for (const [name, source] of files) {
+    const target = path.join(into, path.basename(walk), name)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.copyFileSync(source, target)
+  }
+  return [...files.keys()].map((name) => name.replaceAll(path.sep, '/')).sort()
 }
 
 export function makeLogReader(root) {
@@ -225,7 +281,7 @@ function mergeState(result, prior) {
     entry.latestEvidenceRun = result.receipt.run
     state.walks[r.walk] = entry
   }
-  const recovered = prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.skipped.length === 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green')
+  const recovered = !result.debtBlocked && prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.skipped.length === 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green')
   const integrityRegressed = prior.status === 'ok' && prior.state.integrityComplete && !result.integrity.complete
   const justRecovered = recovered && !prior.state?.recovered
   state.latestRun = result.receipt
@@ -305,6 +361,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     let result
     try { result = readState(fs.readFileSync(target, 'utf8')) } catch { result = { status: 'unknown', state: null } }
     console.log(JSON.stringify(result)); process.exitCode = result.status === 'ok' ? 0 : 1
+  } else if (mode === '--failure-shots') {
+    const [walk, status, since] = process.argv.slice(4)
+    const copied = collectFailureShots({ walk, status, since, into: target })
+    if (copied.length) console.log(`[failure-shots] ${walk} 红了（退出码 ${status}）：${copied.length} 个截图证据文件归档进 ${target}，随 nightly-walk-failure-shots-* 上传、保留 7 天`)
   } else if (mode === '--manifest' || mode === '--finish') {
     if (!BATCHES.includes(batch)) throw new Error('Invalid nightly batch')
     fs.mkdirSync(target, { recursive: true })
@@ -316,6 +376,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const result = summarizeRows(readRows(root), makeLogReader(root), readEvidence(root))
     fs.writeFileSync(output, result.markdown)
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, result.markdown)
+    for (const line of result.debtLines) console.log(line)
+    if (result.debtBlocked) process.exitCode = 1
     if (mayWriteIssue()) updateIssue({ result, repo: process.env.GH_REPO })
   }
 }

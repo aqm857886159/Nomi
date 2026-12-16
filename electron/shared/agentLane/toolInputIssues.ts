@@ -9,9 +9,10 @@
 // （字段路径、收到的短值、合法值或近似键、范围），再由同一个函数写成模型读的那几行；
 // 面板读同一份清单的公开投影（不带收到的值），按 `kind` 出本地话。
 //
-// 本文件**零运行时依赖**（Zod / pi-schema 只取结构，不 import）：渲染层要读它的类型，主进程两种岛
+// Zod / pi-schema 只取结构，不引入校验器。渲染层要读它的类型，主进程两种岛
 // （NodeNext `.mts` 与 CommonJS）都要调它的函数。
-import type { LaneToolPublicIssue } from "./laneToolFailureEnvelope";
+import { sanitizeCapabilityErrorText, toolField } from "../agentCapabilities/capabilityErrorProjection";
+import { isToolInputIssueKind, type LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 
 export type { LaneToolPublicIssue, ToolInputIssueKind } from "./laneToolFailureEnvelope";
 
@@ -170,7 +171,7 @@ function dedupe(issues: readonly ToolInputIssue[]): ToolInputIssue[] {
     const key = `${issue.path}\u0000${issue.kind}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push(issue);
+    out.push(safeToolIssue(issue));
     if (out.length >= TOOL_INPUT_ISSUE_LIMIT) break;
   }
   return out;
@@ -186,6 +187,7 @@ type ZodLikeIssue = Readonly<{
   expected?: unknown;
   received?: unknown;
   options?: readonly unknown[];
+  values?: readonly unknown[];
   keys?: readonly string[];
   minimum?: unknown;
   maximum?: unknown;
@@ -197,7 +199,8 @@ export function zodIssuesOfError(error: unknown): readonly ZodLikeIssue[] | unde
   if (!error || typeof error !== "object") return undefined;
   const candidate = error as { name?: unknown; issues?: unknown };
   if (candidate.name !== "ZodError" || !Array.isArray(candidate.issues)) return undefined;
-  return candidate.issues as ZodLikeIssue[];
+  return candidate.issues.filter((item): item is ZodLikeIssue =>
+    Boolean(item && typeof item.code === "string" && Array.isArray(item.path)));
 }
 
 export function issuesFromZod(zodIssues: readonly ZodLikeIssue[], args: unknown, schema?: unknown): ToolInputIssue[] {
@@ -217,9 +220,11 @@ export function issuesFromZod(zodIssues: readonly ZodLikeIssue[], args: unknown,
             ...(typeof issue.received === "string" ? { receivedType: issue.received } : known ? { receivedType: typeNameOf(value) } : {}),
             ...(received ? { received } : {}) });
         break;
+      case "invalid_value":
       case "invalid_enum_value":
       case "invalid_union_discriminator": {
-        const allowed = (issue.options ?? []).map(String);
+        const options = issue.options ?? issue.values;
+        const allowed = Array.isArray(options) ? options.map(String) : [];
         const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
         out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
         break;
@@ -234,18 +239,18 @@ export function issuesFromZod(zodIssues: readonly ZodLikeIssue[], args: unknown,
         if (issue.type === "array") out.push({ path, kind: "too_few", ...(typeof issue.minimum === "number" ? { min: issue.minimum } : {}) });
         else if (issue.type === "string" && issue.minimum === 1) out.push({ path, kind: "missing", expected: "string" });
         else if (issue.type === "number" || issue.type === "bigint") out.push({ path, kind: "out_of_range", ...(typeof issue.minimum === "number" ? { min: issue.minimum } : {}), ...(received ? { received } : {}) });
-        else out.push({ path, kind: "invalid", note: issue.message });
+        else out.push({ path, kind: "invalid" });
         break;
       case "too_big":
         if (issue.type === "array") out.push({ path, kind: "too_many", ...(typeof issue.maximum === "number" ? { max: issue.maximum } : {}) });
         else if (issue.type === "number" || issue.type === "bigint") out.push({ path, kind: "out_of_range", ...(typeof issue.maximum === "number" ? { max: issue.maximum } : {}), ...(received ? { received } : {}) });
-        else out.push({ path, kind: "invalid", note: issue.message });
+        else out.push({ path, kind: "invalid" });
         break;
       default:
         // 我们自己写的约束（`a new shot needs a prompt …`）：原话就是最好的说明。缺字段的那一种按缺字段认。
         out.push(known && value === undefined && issue.code === "custom"
           ? { path, kind: "missing", note: issue.message }
-          : { path, kind: "invalid", note: issue.message, ...(received ? { received } : {}) });
+          : { path, kind: "invalid", ...(issue.code === "custom" ? { note: issue.message } : {}) });
     }
   }
   return dedupe(out);
@@ -268,15 +273,12 @@ export type PiSchemaLikeError = Readonly<{
 function schemaAllowedValuesAt(schema: unknown, segments: readonly string[], message: string): string[] {
   const node = schemaNodeAt(schema, segments) as Record<string, unknown> | undefined;
   if (node) {
-    if (Array.isArray(node.enum)) return node.enum.map(String);
-    if (Object.prototype.hasOwnProperty.call(node, "const")) return [String(node.const)];
-    const unionValues: string[] = [];
-    for (const branch of [...(Array.isArray(node.anyOf) ? node.anyOf : []), ...(Array.isArray(node.oneOf) ? node.oneOf : [])]) {
-      if (branch && typeof branch === "object" && Object.prototype.hasOwnProperty.call(branch, "const")) {
-        unionValues.push(String((branch as Record<string, unknown>).const));
-      }
-    }
-    if (unionValues.length > 0) return unionValues;
+    const choices = schemaBranches(node).flatMap((branch) => {
+      const rule = branch as Record<string, unknown>;
+      if (Array.isArray(rule.enum)) return rule.enum.map(String);
+      return rule.const === undefined ? [] : [String(rule.const)];
+    });
+    if (choices.length > 0) return [...new Set(choices)];
   }
   if (segments.length > 0) {
     const parent = schemaNodeAt(schema, segments.slice(0, -1)) as Record<string, unknown> | undefined;
@@ -365,7 +367,7 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
         if (segments.length > 0) {
           out.push(unknownFieldIssue(segments.slice(0, -1), segments[segments.length - 1]!, schema));
         } else {
-          out.push({ path, kind: "invalid", note: error.message });
+          out.push({ path, kind: "invalid" });
         }
         break;
       case "enum":
@@ -382,7 +384,7 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
           const nearest = typeof value === "string" && allowed.length > 0 ? closestKey(value, allowed) : undefined;
           out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
         } else {
-          out.push({ path, kind: "invalid", note: error.message, ...(received ? { received } : {}) });
+          out.push({ path, kind: "invalid", ...(received ? { received } : {}) });
         }
         break;
       }
@@ -415,11 +417,11 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
       }
       case "minLength": {
         const limit = schemaNumberAt(schema, segments, "minLength") ?? (/expected at least (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
-        out.push(limit === 1 ? { path, kind: "missing", expected: "string" } : { path, kind: "invalid", note: error.message });
+        out.push(limit === 1 ? { path, kind: "missing", expected: "string" } : { path, kind: "invalid" });
         break;
       }
       default:
-        out.push({ path, kind: "invalid", note: error.message, ...(received ? { received } : {}) });
+        out.push({ path, kind: "invalid", ...(received ? { received } : {}) });
     }
   }
   return dedupe(out);
@@ -472,7 +474,8 @@ export function issuesFromParameterRejection(rejection: ParameterRejectionLike):
 const list = (values: readonly string[]): string => values.join(", ");
 
 /** 一条 issue → 模型读的那一行（英文，模型只读文本）。 */
-export function renderToolInputIssue(issue: ToolInputIssue): string {
+export function renderToolInputIssue(raw: ToolInputIssue): string {
+  const issue = safeToolIssue(raw);
   const got = issue.received ? ` (received ${issue.received})` : "";
   let line: string;
   switch (issue.kind) {
@@ -512,5 +515,99 @@ export function renderToolInputIssue(issue: ToolInputIssue): string {
 
 /** 公开那一份：去掉收到的值和只给模型的原话（面板 / 对外 MCP / 转录信封都只拿这一份）。 */
 export function publicToolInputIssues(issues: readonly ToolInputIssue[]): LaneToolPublicIssue[] {
-  return issues.map(({ received: _received, note: _note, ...rest }) => rest);
+  return dedupe(issues).map(({ received: _received, note: _note, ...rest }) => rest);
+}
+
+/** Both SDKs and RPC use this closed set of facts. Do not spread a validator issue. */
+export function safeToolIssue(issue: ToolInputIssue): ToolInputIssue {
+  const clean = sanitizeCapabilityErrorText;
+  const choices = Array.isArray(issue.allowed) ? issue.allowed.map(item => clean(item, 160)).filter(Boolean) : [];
+  const expected = clean(issue.expected, 240);
+  const received = clean(issue.received, 64);
+  const receivedType = toolField(issue.receivedType);
+  const nearest = clean(issue.nearest, 160);
+  const note = clean(issue.note, 320);
+  return {
+    path: toolField(issue.path) || "(root)",
+    kind: isToolInputIssueKind(issue.kind) ? issue.kind : "invalid",
+    ...(expected ? { expected } : {}),
+    ...(received && !/[<>]|\[redacted\]/.test(received) ? { received } : {}),
+    ...(receivedType ? { receivedType } : {}),
+    ...(nearest ? { nearest } : {}),
+    ...(choices.length ? { allowed: choices } : {}),
+    ...(note ? { note } : {}),
+    ...(Number.isFinite(issue.min) ? { min: issue.min } : {}),
+    ...(Number.isFinite(issue.max) ? { max: issue.max } : {}),
+  };
+}
+
+/** MCP SDK exposes flattened AJV messages. Parse only the known facts, never a free-form reason. */
+export function issuesFromJsonSchema(
+  errors: readonly { message: string }[], args: unknown, schema: unknown,
+): ToolInputIssue[] {
+  const out: ToolInputIssue[] = [];
+  for (const error of errors) {
+    for (const part of error.message.split(/,\s+(?=data(?:\b|\/))/)) {
+      const match = /^data(\/\S+)?\s+(.+)$/.exec(part.trim());
+      if (!match) continue;
+      const segments = pointerSegments(match[1] ?? "");
+      const path = joinPath(segments);
+      const rule = match[2]!;
+      const required = /^must have required property '([^']+)'$/.exec(rule);
+      const type = /^must be (string|number|integer|object|array|null|boolean)$/.exec(rule);
+      const range = /^must be ([<>]=? -?[\d.]+)$/.exec(rule);
+      const length = /^must NOT have (fewer|more) than (\d+) (characters|items)$/.exec(rule);
+      if (required) out.push({ path: joinPath([...segments, required[1]!]), kind: "missing" });
+      else if (rule === "must NOT have additional properties") {
+        const value = valueAt(args, segments);
+        const keys = fieldsAt(schema, segments);
+        const unknown = value && typeof value === "object" ? Object.keys(value).filter(key => !keys.includes(key)) : [];
+        for (const key of unknown.slice(0, 3)) out.push(unknownFieldIssue(segments, key, schema));
+        if (!unknown.length) out.push({ path, kind: "unknown_field", allowed: keys });
+      } else if (rule === "must be equal to one of the allowed values" || rule === "must be equal to constant") {
+        const allowed = schemaAllowedValuesAt(schema, segments, "");
+        const value = valueAt(args, segments);
+        const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
+        out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}) });
+      } else if (type) out.push({ path, kind: "wrong_type", expected: type[1]! });
+      else if (range || length) out.push({ path, kind: "out_of_range", expected: range?.[1] ?? (length?.[1] === "more" ? "≤ " : "≥ ") + length?.[2] });
+      else out.push({ path, kind: "invalid" });
+    }
+  }
+  return dedupe(out);
+}
+
+function names(value: unknown): string[] {
+  if (typeof value === "string") return value.split(/[;,]/).map(item => item.trim()).filter(Boolean);
+  return Array.isArray(value) ? value.filter(item => typeof item === "string" || typeof item === "number").map(String) : [];
+}
+
+/** One ingress for exceptions, typed lane issues and loopback RPC field facts. */
+export function issuesFromToolError(error: unknown, args?: unknown, schema?: unknown): ToolInputIssue[] {
+  const zod = zodIssuesOfError(error);
+  if (zod) return issuesFromZod(zod, args, schema);
+  if (!error || typeof error !== "object") return [];
+  const record = error as Record<string, unknown>;
+  const details = record.details && typeof record.details === "object" ? record.details as Record<string, unknown> : record;
+  const out: ToolInputIssue[] = [];
+  function add(path: string, row: Record<string, unknown>) {
+    const allowed = names(row.allowedValues ?? row.allowed);
+    const reason = row.kind ?? row.reason;
+    const kind = reason === "required" ? "missing" : isToolInputIssueKind(reason) ? reason
+      : allowed.length || row.expected ? "not_allowed" : "invalid";
+    out.push(safeToolIssue({ ...row, path, kind, allowed }));
+  }
+  if (Array.isArray(details.issues)) {
+    for (const raw of details.issues.slice(0, TOOL_INPUT_ISSUE_LIMIT)) {
+      if (!raw || typeof raw !== "object") continue;
+      const path = raw.field ?? raw.path;
+      add(Array.isArray(path) ? path.join(".") : path, raw);
+    }
+  }
+  if (!out.length) {
+    for (const name of [details.field, details.fields, details.rejectedFields, details.path, record.fields].flatMap(names)) {
+      add(name.split(" ")[0]!, details);
+    }
+  }
+  return dedupe(out);
 }

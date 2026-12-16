@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { stationTimeout } from './_station-budget.mjs'
-import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { walkEvidenceArgs, walkEvidenceDir } from './_walkEvidence.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const nativeFetch = globalThis.fetch
@@ -234,7 +234,7 @@ async function canvasDispatch() {
   await shot('03-after-dispatch')
 }
 try {
-  await ui('up', '--locale', locale, '--out', out)
+  await ui('up', '--locale', locale, ...walkEvidenceArgs(out))
   if (source && await read("localStorage.getItem('nomi:locale:v1')") !== (locale === 'en' ? 'en' : 'zh-CN')) {
     await click('css:[data-shell-settings]')
     await click('css:[data-settings-tab-id="general"]')

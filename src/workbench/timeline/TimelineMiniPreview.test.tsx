@@ -80,7 +80,8 @@ function observeMedia(host: HTMLElement) {
   const pause = vi.spyOn(proto, 'pause').mockImplementation(function (this: HTMLMediaElement) {
     playing.delete(this)
   })
-  return { writes, seeking, play, pause }
+  const load = vi.spyOn(proto, 'load').mockImplementation(() => undefined)
+  return { writes, seeking, play, pause, load }
 }
 
 describe('生成页时间轴迷你预览', () => {
@@ -196,6 +197,10 @@ describe('生成页时间轴迷你预览', () => {
       expect(media.writes).not.toHaveBeenCalled()
       seek(309)
       expect((elements[1] as HTMLVideoElement).currentTime).toBe(0.8)
+      expect(media.load).not.toHaveBeenCalled()
+      render(<TimelineMiniPreview active={false} />)
+      expect(media.load).toHaveBeenCalledTimes(2)
+      for (const element of elements) expect(element.hasAttribute('src')).toBe(false)
     }
   })
 
