@@ -298,9 +298,7 @@ export class ExportJobManager {
       createdAt: now,
       updatedAt: now,
     };
-    const stored = this.store.create(snapshot);
-    this.jobs.set(stored.id, stored);
-    return stored;
+    return this.publish(this.store.create(snapshot), ["status"]);
   }
 
   getJob(jobId: string): ExportJobSnapshot | null {
@@ -463,6 +461,10 @@ export class ExportJobManager {
         ? { result: 'failure', ...classifyExportFailure(saved.error) }
         : { result: saved.status === 'cancelled' ? 'cancelled' : 'success' });
     }
+    return this.publish(saved, eventTypes);
+  }
+
+  private publish(saved: ExportJobSnapshot, eventTypes: ExportJobEventType[]): ExportJobSnapshot {
     this.projectDirs.add(path.resolve(saved.projectDir));
     this.jobs.set(saved.id, saved);
     for (const type of eventTypes) {
@@ -473,7 +475,7 @@ export class ExportJobManager {
 
   private emit(event: ExportJobEvent): void {
     for (const listener of this.listeners) {
-      listener(event);
+      try { listener(event); } catch { /* A closed window must not interrupt a committed export or other listeners. */ }
     }
   }
 
@@ -509,8 +511,7 @@ export class ExportJobManager {
       updatedAt: this.clock(),
     };
     if (job.projectIdentity === null) {
-      this.jobs.set(failed.id, failed);
-      this.projectDirs.add(path.resolve(failed.projectDir));
+      this.publish(failed, ["status", "error"]);
       return;
     }
     this.saveAndEmit(failed, ["status", "error"]);

@@ -51,7 +51,8 @@ export function mergeProductionRunSummaries(
   const merged = runs.map((run) => {
     if (run.projectId !== detailed.projectId || run.runId !== detailed.runId) return run
     found = true
-    return detailed.revision >= run.revision ? detailed : run
+    // 同版保留列表派生的 draft / cardHidden，整卡没有这些投影字段。
+    return detailed.revision > run.revision ? detailed : run
   })
   return found ? merged : [detailed, ...merged]
 }

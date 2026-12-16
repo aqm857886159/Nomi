@@ -214,7 +214,17 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     () => (opened ? buildTaskCenterView({ projectId, entries, batches, nodes, fallbackTitle: t('taskCenter.untitledShot'), now }) : EMPTY_VIEW),
     [opened, projectId, entries, batches, nodes, t, now],
   )
-  const openedRunId = production.view ? production.production.run?.runId : undefined
+  // 整卡落后时先展示最新摘要，只有当前打开的那一份需要再取详情。
+  const { run: detail, requestedRunId, loadRun } = production.production
+  const detailId = opened && detail?.projectId === projectId ? detail?.runId : undefined
+  const listed = detailId ? productionRuns.find(item => item.runId === detailId) : undefined
+  const newerRevision = listed && detail && listed.revision > detail.revision ? listed.revision : undefined
+  const navigatingAway = Boolean(requestedRunId && requestedRunId !== detailId)
+  React.useEffect(() => {
+    if (navigatingAway) return
+    if (newerRevision !== undefined && projectId && detailId) void loadRun(projectId, detailId)
+  }, [detailId, loadRun, newerRevision, projectId, navigatingAway])
+  const openedRunId = production.view && newerRevision === undefined ? listed?.runId : undefined
   const openedGroup = production.view?.group
   const productionRows = React.useMemo(
     () => buildProductionRunTaskRows(
@@ -343,8 +353,8 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   }
 
   const renderRow = (row: TaskCenterProjection): JSX.Element => {
-    if (row.kind === 'production_run' && production.view && production.production.run?.runId === row.runId) {
-      const run = production.production.run
+    if (row.kind === 'production_run' && production.view && detail && openedRunId === row.runId) {
+      const run = detail
       return (
         <div key={row.id} className="px-2.5 pb-1.5">
           <ProductionRunTaskCard
