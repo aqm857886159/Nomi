@@ -48,4 +48,14 @@ describe('NomiSelect triggerIconOnly', () => {
     const plain = { options: [{ value: 't2v', label: '纯文字方式' }, { value: 'i2v', label: '首帧生视频' }] }
     expect(render({ ...plain, triggerIconOnly: true })).toBe(render(plain))
   })
+
+  it('collapsedGlyph 只在收起态画：展开态与没有图标时逐字相同（图片方式不多占 18px）', () => {
+    const plain = { options: [{ value: 't2v', label: '纯文字方式' }, { value: 'i2v', label: '首帧生视频' }] }
+    const collapsed = { options: [{ value: 't2v', label: '纯文字方式', collapsedGlyph: glyph }, { value: 'i2v', label: '首帧生视频', collapsedGlyph: glyph }] }
+    expect(render(collapsed)).toBe(render(plain))
+    expect(render({ ...collapsed, triggerIconOnly: false })).toBe(render(plain))
+    const button = trigger(render({ ...collapsed, triggerIconOnly: true }))
+    expect(button).toContain('data-probe-glyph')
+    expect(button).not.toContain('首帧生视频</span>')
+  })
 })

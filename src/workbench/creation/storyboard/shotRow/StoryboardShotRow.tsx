@@ -43,6 +43,7 @@ import PromptSkeletonSegments from './PromptSkeletonSegments'
 import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
 import type { ShotVariant } from './shotVariants'
 import { usePromptHistoryCarry } from './promptHistoryCarry'
+import type { ComposerStatusKind } from '../../../generationCanvas/nodes/ComposerStatusTag'
 
 /**
  * 分镜表的一行：`[行首 | 视觉列 | 内容列]`（2026-10-06 第二轮，版面由协调会话定；行网格在 `StoryboardRowShell`）。
@@ -228,12 +229,12 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
    * 可找回的行也走这里：它已经付过费了，底栏那枚「生成」是一条会重新扣费的路
    * ——这一行的正解是画面格下方那枚**免费**的「重新拉取结果」，所以这里只留标签、不留付费按钮。
    */
-  const statusTag = exec?.status === 'locked'
-    ? t('storyboardEditor.composerBar.frozenTag')
+  const statusTag: { kind: ComposerStatusKind; label: string } | null = exec?.status === 'locked'
+    ? { kind: 'locked', label: t('storyboardEditor.composerBar.frozenTag') }
     : exec?.status === 'done'
-      ? t('storyboardEditor.composerBar.doneTag')
+      ? { kind: 'done', label: t('storyboardEditor.composerBar.doneTag') }
       : exec?.status === 'recoverable'
-        ? t('storyboardEditor.frame.recoverable')
+        ? { kind: 'recoverable', label: t('storyboardEditor.frame.recoverable') }
         : null
   const missingRequired = exec?.status === 'missing-required'
   const missingRequiredTitle = missingRequired

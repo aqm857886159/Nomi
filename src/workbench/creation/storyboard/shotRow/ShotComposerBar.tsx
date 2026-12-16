@@ -7,6 +7,7 @@ import { effectiveShotDurationSec } from '../../../generationCanvas/agent/storyb
 import { DURATION_OPTIONS_SEC, planModelSelection, shotKindPatch, shotTypeOf, type PlanShotPatch } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
+import { ComposerStatusTag, type ComposerStatusKind } from '../../../generationCanvas/nodes/ComposerStatusTag'
 import StoryboardComposerParams from './StoryboardComposerParams'
 import { buildStoryboardModeChangeParams } from './storyboardComposerModel'
 
@@ -41,8 +42,8 @@ type Props = {
   /** 必填槽缺失等前置阻断：生成钮置灰并带说明，不放任退化出站。 */
   generateDisabled?: boolean
   generateDisabledReason?: string | undefined
-  /** 已生成/已锁定时替代主按钮的那枚状态标签文案。 */
-  statusTag?: string | null
+  /** 已生成/已锁定/可找回时替代主按钮的那枚状态标签（文案 + 收成图标时用哪个图标）。 */
+  statusTag?: { kind: ComposerStatusKind; label: string } | null
 }
 
 export default function ShotComposerBar({
@@ -107,9 +108,7 @@ export default function ShotComposerBar({
         onExtraChange={(_key, value) => onUpdate({ durationSec: Number(value) })}
         footer={{
           attrs: { 'data-storyboard-composer-bar': 'true' },
-          trailing: statusTag ? (
-            <span className="shrink-0 rounded-pill bg-nomi-ink-05 px-2 py-0.5 text-micro text-nomi-ink-60">{statusTag}</span>
-          ) : null,
+          trailing: statusTag ? <ComposerStatusTag kind={statusTag.kind} label={statusTag.label} /> : null,
           send: !statusTag && onGenerate ? {
             label: t('storyboardEditor.frame.generate'),
             busy: generating,

@@ -25,7 +25,8 @@ import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { NOMI_SELECT_CHEVRON_SIZE, nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
-import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerRuler as ruler, composerYieldPick, modeHasIcon, sameComposerYieldStep, type ComposerYieldStep } from './composerBarYield'
+import { STATUS_GLYPH_SIZE } from './ComposerStatusTag'
+import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerRuler as ruler, composerYieldPick, MODE_GLYPH_SIZE, modeHasIcon, sameComposerYieldStep, type ComposerYieldStep } from './composerBarYield'
 import { modelDisplayLabel, useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { NodePromptToolCluster } from './NodePromptToolCluster'
@@ -332,6 +333,7 @@ export default function InlineParameterBar({
   const yieldStep: ComposerYieldStep = yielding ? {
     sendIconOnly: sendCollapsible && fitStep.sendIconOnly,
     modeIconOnly: modeCollapsible && fitStep.modeIconOnly,
+    statusIconOnly: fitStep.statusIconOnly,
     summaryIndex: Math.min(fitStep.summaryIndex, summaryCandidates - 1),
     modelEllipsis: fitStep.modelEllipsis,
   } : COMPOSER_YIELD_NONE
@@ -381,20 +383,31 @@ export default function InlineParameterBar({
         ? Math.max(0, Math.min(width(modelRuler), parseFloat(getComputedStyle(modelText).maxWidth) || Infinity) - width(modelText))
         : 0
       // 方式格收成图标省下的宽：字 + 字前的缝 + 下拉小箭头 + 箭头前的缝（只剩图标时箭头也收，见 NomiSelect）。
-      const modeDelta = mode ? width(spans[texts.length - 2]) + gap(mode) * 2 + NOMI_SELECT_CHEVRON_SIZE : 0
+      // 图标只在收起态画（图片方式，`collapsedGlyph`）：展开态没有图标和它前面的缝，收起后多出一个图标宽。
+      const modeOption = modeMenu?.options.find(option => option.value === modeMenu.value)
+      const modeDelta = mode
+        ? width(spans[texts.length - 2]) + gap(mode) * (modeOption?.glyph ? 2 : 1) + NOMI_SELECT_CHEVRON_SIZE - (modeOption?.glyph ? 0 : MODE_GLYPH_SIZE)
+        : 0
       const fullIdentity = width(identity) + hiddenModel + (yieldStep.modeIconOnly ? modeDelta : 0)
       const displayedSummaryIndex = autoWrapOnCramp ? 0 : yieldStep.summaryIndex
       const summaryFrame = summary ? width(summary) - width(spans[displayedSummaryIndex]) : 0
-      const extra = fixed.reduce((sum, el) => sum + occupied(el), 0) + gap(row) * (fixed.length + (send ? 1 : 0))
+      // 状态小标（已生成…）：展开宽 = 字宽 + 左右内边距，收起宽 = 图标 + 左右内边距；其余固定件照实量。
+      const statusTag = row.querySelector<HTMLElement>('[data-yield-status-tag]')
+      const statusTextWidth = Number(statusTag?.dataset.yieldTextWidth)
+      const statusCollapsible = Boolean(statusTag) && Number.isFinite(statusTextWidth)
+      const statusFrame = statusTag ? (parseFloat(getComputedStyle(statusTag).paddingLeft) || 0) + (parseFloat(getComputedStyle(statusTag).paddingRight) || 0) : 0
+      const statusWidth = (iconOnly: boolean): number => statusCollapsible ? statusFrame + (iconOnly ? STATUS_GLYPH_SIZE : statusTextWidth) : 0
+      const extra = fixed.filter(el => el !== statusTag).reduce((sum, el) => sum + occupied(el), 0) + gap(row) * (fixed.length + (send ? 1 : 0))
       const paramGap = summary ? gap(identity.parentElement!.parentElement!) : 0
       const next = composerYieldPick({
         sendCollapsible,
         modeCollapsible,
+        statusCollapsible,
         summaryCandidates,
         fits: (step) => fullIdentity - (step.modeIconOnly ? modeDelta : 0)
           + (summary ? summaryFrame + width(spans[step.summaryIndex]) + paramGap : 0)
           + (sendCollapsible ? step.sendIconOnly ? COMPOSER_SEND_FRAME.icon : width(spans[texts.length - 1]) + COMPOSER_SEND_FRAME.label : occupied(send))
-          + extra <= available + 0.5,
+          + extra + statusWidth(step.statusIconOnly) <= available + 0.5,
       })
       setFitStep((previous) => (sameComposerYieldStep(previous, next) ? previous : next))
     }
@@ -405,7 +418,7 @@ export default function InlineParameterBar({
   })
   const fitCramped = yieldStep.modelEllipsis
   const summaryText = fitCandidates ? fitCandidates[Math.min(yieldStep.summaryIndex, fitCandidates.length - 1)] ?? fullSummaryText : fullSummaryText
-  const yieldContext = React.useMemo(() => ({ sendIconOnly: yieldStep.sendIconOnly }), [yieldStep.sendIconOnly])
+  const yieldContext = React.useMemo(() => ({ sendIconOnly: yieldStep.sendIconOnly, statusIconOnly: yieldStep.statusIconOnly }), [yieldStep.sendIconOnly, yieldStep.statusIconOnly])
 
   // ── 参数浮层：静止定位（打开定位一次，绝不跟随）。 ──
   const [panelOpen, setPanelOpen] = React.useState(false)
@@ -493,7 +506,7 @@ export default function InlineParameterBar({
               ) : null}
             </NodePromptToolCluster>
           ) : null}
-          {footer.trailing}
+          <ComposerBarYieldContext.Provider value={yieldContext}>{footer.trailing}</ComposerBarYieldContext.Provider>
           <span data-yield-action className="contents">
             {showFooterConnect ? (
               <ComposerFooterConnectButton connectTooltip={footer.connectTooltip} />
