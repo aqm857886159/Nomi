@@ -99,10 +99,10 @@ async function rejectAndOpenCard(id, rejection) {
     if (read('!!document.querySelector(\'[data-spend-confirm-action="confirm"]\')')) ui('click', 'css:[data-spend-confirm-action="confirm"]')
     return read(`!!document.querySelector(${JSON.stringify(CARD)})`)
   }, { message: `${id}：失败卡要出现`, timeout: stationTimeout({ operations: 3 }) }).toBe(true)
-  return runOut
 }
 
-function assertVendorSawSubmit(runOut, id) {
+function assertVendorSawSubmit(id) {
+  const runOut = path.join(out, id)
   const hits = JSON.parse(fs.readFileSync(path.join(runOut, 'vendor-requests.json'), 'utf8'))
   assert.ok(hits.some(hit => hit.method === 'POST' && /\/generations$/.test(hit.url)), `${id}：提交真的打到了本机假服务商（被它拒，不是本机拦）`)
   const network = fs.readFileSync(path.join(runOut, 'network.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line))
@@ -113,9 +113,8 @@ const reason = uiText(locale, 'generationCommon.observability.error.requestRejec
 const quoteLabel = uiText(locale, 'generationCommon.error.providerMessage')
 
 // ① 秘塔真实回包：如实说被拒，原话进正文，主按钮换个模型，不猜参数 / 比例 / 尺寸。
-let runOut = ''
 try {
-  runOut = await rejectAndOpenCard('metaso', RECORDED_METASO)
+  await rejectAndOpenCard('metaso', RECORDED_METASO)
   const facts = read(CARD_FACTS)
   ui('shot', 'metaso-card')
   assert.ok(facts.aria.includes(reason), `卡片原因应是「${reason}」：${facts.aria}`)
@@ -130,11 +129,11 @@ try {
 } finally {
   ui('down')
 }
-assertVendorSawSubmit(runOut, 'metaso')
+assertVendorSawSubmit('metaso')
 
 // ② 长原话：收两行 + 「展开」；展开后在卡里自己滚，开关整颗可见、不压按钮行，滚到底看得到末行；再收回。
 try {
-  runOut = await rejectAndOpenCard('long', RECORDED_LONG)
+  await rejectAndOpenCard('long', RECORDED_LONG)
   const collapsed = read(CARD_FACTS)
   ui('shot', 'long-collapsed')
   assert.equal(collapsed.clamped, true, '默认收两行')
@@ -165,5 +164,5 @@ try {
 } finally {
   ui('down')
 }
-assertVendorSawSubmit(runOut, 'long')
+assertVendorSawSubmit('long')
 console.log(`✓ vendor-rejected-honest-reason (${locale}, ${options.theme}); evidence: ${out}`)
