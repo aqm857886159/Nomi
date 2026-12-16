@@ -17,10 +17,11 @@ import type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/lane
 import { GENERATED_THINKING_LEVELS, type ThinkingLevelMap } from '../shared/modelFacts.generated.js';
 import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
 import { BALANCE_CLASSIFIER_MARKER, guardProviderStreams, laneErrorAssistant, withClassifierMarker, type NomiStreamGuard } from './laneProviderGuard.mjs';
-import { observeModelFetch, type ModelCallRecorder } from '../ai/modelCallFetch.js';
+import { observeModelFetch, urlWithoutQuery, type ModelCallRecorder } from '../ai/modelCallFetch.js';
 import { modelCallFailure } from '../ai/runtimeVendorError.js';
 import { VendorRequestError } from '../shared/vendorFailure.js';
 import { describeAgentError } from '../ai/agentError.js';
+import { illegalHeaderRequestError } from '../jsonUtils.js';
 import { logWarn } from '../logging/logger.js';
 
 export type { NomiStreamGuard } from './laneProviderGuard.mjs';
@@ -147,6 +148,25 @@ function withVendorFailure(message: AssistantMessage, vendorKey: string, recorde
     logWarn('agent', 'lane-vendor-failure-annotation-failed', { vendorKey }, error);
     return message;
   }
+}
+
+/**
+ * 出门前请求头守卫拦下时 pi 看到的那一句（固定、不带码点数字）：pi 的重试判据对 errorMessage 跑状态码正则，
+ * 守卫原话里的「码点 5029」一类数字会被认成 502 去重试；给人看的说法与结构化载荷挂在诊断槽上（同 withVendorFailure）。
+ */
+const HEADER_GUARD_TEXT = 'Nomi stopped this model request before sending it: a request header has characters that cannot be sent.';
+
+/**
+ * 头里有发不出去的字符：一个字节都不出本机，回一条已收场的失败流，载荷与生成那边的守卫同一个结构
+ * （illegalHeaderRequestError），渲染层判成「没发出去」/「密钥有误」，不再是 SDK 的英文 ByteString 原文、判成「未知」。
+ */
+function refusedBeforeSend(chosen: Pick<Model<Api>, 'api' | 'provider' | 'id'>, failure: VendorRequestError): AssistantMessageEventStream {
+  const output = createAssistantMessageEventStream();
+  const error: AssistantMessage = { ...laneErrorAssistant(chosen, HEADER_GUARD_TEXT),
+    diagnostics: [{ type: LANE_VENDOR_FAILURE_DIAGNOSTIC, timestamp: Date.now(), details: { message: describeAgentError(failure) } }] };
+  output.push({ type: 'error', reason: 'error', error });
+  output.end(error);
+  return output;
 }
 
 const TRUNCATED_TOOL_CALL_TEXT = "Nomi stopped this reply: the model's output reached its length cap while it was writing a tool call, "
@@ -363,16 +383,25 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
   });
   // 每一次调用一份留证（最后那次尝试的事实 + 这次真正发出去的秘密）：失败收场时按它铸结构化载荷（withVendorFailure）。
   // lane 工作区、一次性提问、文本任务、编译器都经这一处出网——载荷在这里铸一次，谁都不用再各包一层。
-  const observed = (chosen: Model<Api>, requestedMaxTokens: number | undefined, send: (fetch: typeof globalThis.fetch) => AssistantMessageEventStream): AssistantMessageEventStream => {
+  // 出门前先过请求头守卫（与生成同一份判据）：这次真正要带上的头 + 密钥（SDK 会把它拼进鉴权头）。
+  const headerFailure = (options: StreamOptions | undefined) => {
+    const outgoing: Record<string, string> = {};
+    for (const [name, value] of Object.entries({ ...options?.headers, ...headers })) if (typeof value === 'string') outgoing[name] = value;
+    if (config.authType === 'api-key' && config.apiKey) outgoing.Authorization = config.apiKey;
+    return illegalHeaderRequestError(outgoing, { vendorKey: config.providerId, method: 'POST', url: urlWithoutQuery(baseUrl) });
+  };
+  const observed = (chosen: Model<Api>, options: StreamOptions | undefined, send: (fetch: typeof globalThis.fetch) => AssistantMessageEventStream): AssistantMessageEventStream => {
+    const refused = headerFailure(options);
+    if (refused) return refusedBeforeSend(chosen, refused);
     const recorder = observeModelFetch(fetchRequest, { modelId: config.modelId, knownSecrets: config.apiKey ? [config.apiKey] : [] });
-    const intendedLimit = requestedMaxTokens ?? chosen.maxTokens;
+    const intendedLimit = options?.maxTokens ?? chosen.maxTokens;
     return settleTerminal(chosen, () => send(recorder.fetch), (message) =>
       withVendorFailure(truncatedToolCallFailure(message, intendedLimit, chosen.contextWindow) ?? message, config.providerId, recorder));
   };
   const base: ProviderStreams = {
-    stream: (chosen, context, options) => observed(chosen, options?.maxTokens, (fetch) =>
+    stream: (chosen, context, options) => observed(chosen, options, (fetch) =>
       native.stream(sdkModelForCall(chosen, streamPicksReasoning(options)), context, requestOptions(options, fetch))),
-    streamSimple: (chosen, context, options) => observed(chosen, options?.maxTokens, (fetch) =>
+    streamSimple: (chosen, context, options) => observed(chosen, options, (fetch) =>
       native.streamSimple(sdkModelForCall(chosen, true), context, requestOptions(options, fetch))),
   };
   const streams = guard ? guardProviderStreams(base, guard) : base;

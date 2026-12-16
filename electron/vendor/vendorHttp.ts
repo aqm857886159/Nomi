@@ -9,7 +9,7 @@ import {
   looksLikeLogicalError,
   redactRequestSecrets,
 } from "../ai/requestPipeline";
-import { describeIllegalHeader, findIllegalHeader, isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
+import { illegalHeaderRequestError, isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
 import { fetchVendorWithBaseFallback } from "./vendorBaseFallback";
 import { appFetch } from "../appFetch";
 import type { Vendor } from "../catalog/types";
@@ -188,18 +188,8 @@ async function requestVendor(
   // 发送前请求头守卫：fetch 遇到码点 > 255 的头值会同步抛 ByteString 错，被下面 catch
   // 误判成「网络超时」让用户白查网络（最常见来源=密钥混进中文/全角字符）。在这里先识别，
   // 抛 auth 类（不可重试）+ 说人话的 upstreamMsg，让错误卡指向「重新粘贴密钥」而非网络。
-  const headerProblem = findIllegalHeader(requestHeaders);
-  if (headerProblem) {
-    const { isAuth, message: upstreamMsg } = describeIllegalHeader(headerProblem);
-    throw new VendorRequestError(`Provider request rejected (invalid header) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
-      vendorKey: vendor.key,
-      method: upperMethod,
-      url: diagnosticUrl,
-      upstreamMsg,
-      category: isAuth ? "auth" : "input",
-      retryable: false,
-    });
-  }
+  const headerFailure = illegalHeaderRequestError(requestHeaders, { vendorKey: vendor.key, method: upperMethod, url: diagnosticUrl });
+  if (headerFailure) throw headerFailure;
   const timeoutMs = vendorHttpTimeoutMs();
   const networkMessage = (error: unknown) => redactRequestMessage(
     networkFailureDetails(error)?.message ?? (error instanceof Error ? error.message : String(error)),
