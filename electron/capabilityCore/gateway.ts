@@ -74,6 +74,8 @@ async function writeDiskSnapshot(projectId: string, snapshot: CanvasSnapshot, ba
   // 盘上此刻的画布可能已经被别的写者改过（后台项目的生成结局投递写的就是这一份）：合并，不整张覆盖。
   const raw = payload.generationCanvas && typeof payload.generationCanvas === 'object' ? payload.generationCanvas as Record<string, unknown> : {}
   payload.generationCanvas = { ...raw, ...mergeExternalCanvasWrite({ base, next: snapshot, current: normalizeSnapshot(raw), ...(restoredEdgeIds ? { restoredEdgeIds } : {}) }) }
+  // A disk merge is no longer the snapshot captured by the renderer.
+  delete payload.generationCanvasScopeStamp
   await saveProject(projectId, { ...record, payload })
   })
 }

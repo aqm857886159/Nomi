@@ -461,9 +461,7 @@ export function buildCatalogTaskRequest(
  */
 function canvasRunSubmitter(
   nodeId: string,
-  runRecordId: string,
-  resendDecisionId?: string,
-  scopeSnapshot?: string,
+  canvasRun: NonNullable<CatalogTaskActionOptions['canvasRun']>,
 ): NonNullable<CatalogTaskRunOptions['runTask']> {
   return async (vendor, request, projectId) => {
     if (!projectId) throw new Error('canvas generation requires a project')
@@ -471,11 +469,9 @@ function canvasRunSubmitter(
       return await submitCanvasShotRun({
         projectId,
         nodeId,
-        runRecordId,
+        ...canvasRun,
         vendor,
         request,
-        ...(resendDecisionId ? { resendDecisionId } : {}),
-        ...(scopeSnapshot ? { scopeSnapshot } : {}),
       })
     } catch (error) {
       if (String(error instanceof Error ? error.message : error).includes('canvas_generation_withdrawn')) throw new LocalTaskCancelledError()
@@ -695,7 +691,7 @@ async function runCatalogGenerationTaskWithFeedback(
     ?? semanticCanvasNodeSnapshotFromGraph(options.referenceContext, executableNode.id)
     ?? undefined
   const runTask = options.runTask || (options.canvasRun
-    ? canvasRunSubmitter(executableNode.id, options.canvasRun.runRecordId, options.canvasRun.resendDecisionId, scopeSnapshot)
+    ? canvasRunSubmitter(executableNode.id, { ...options.canvasRun, scopeSnapshot })
     : runWorkbenchTaskByVendor)
   report('requesting')
   // ComfyUI 新协议允许客户端预生成 prompt UUID。先登记 WS、再 POST /prompt，极快任务的首事件也有归属；

@@ -10,6 +10,7 @@ import { trackNodeSubmit } from '../generationCanvas/runner/nodeSubmitInFlight'
 import { tryConsumeFirstGenerationTelemetry } from '../onboarding/onboardingState'
 import { describeSurfaceFailure } from '../observability/classifyError'
 import type { CanvasOpenRunEntry, CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
 
 export type TaskKind =
@@ -268,6 +269,7 @@ export async function submitCanvasShotRun(input: {
   request: TaskRequestDto
   resendDecisionId?: string
   scopeSnapshot?: string
+  scopeStamp?: CanvasScopeStamp
 }): Promise<TaskResultDto> {
   const desktop = requireDesktopRuntime('canvas generation')
   if (!desktop.tasks.canvasSubmit) throw new Error('canvas generation requires a newer desktop runtime')
@@ -280,6 +282,7 @@ export async function submitCanvasShotRun(input: {
       runRecordId: input.runRecordId,
       ...(input.resendDecisionId ? { resendDecisionId: input.resendDecisionId } : {}),
       ...(input.scopeSnapshot ? { scopeSnapshot: input.scopeSnapshot } : {}),
+      ...(input.scopeStamp ? { scopeStamp: input.scopeStamp } : {}),
       vendor: String(input.vendor || '').trim(),
       request: withTaskProjectIdentity(input.request, input.projectId),
     }) as TaskResultDto

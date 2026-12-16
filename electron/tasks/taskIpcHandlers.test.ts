@@ -61,6 +61,23 @@ describe("task IPC local operation lifecycle", () => {
     await expect(call("result", sender(32), id)).rejects.toThrow("OWNER_MISMATCH");
     await expect(call("result", owner, id)).resolves.toMatchObject({ status: "succeeded" });
   });
+  it("validates the canvas-submit scope stamp and forwards it only alongside the snapshot", async () => {
+    const submitCanvasShot = vi.fn();
+    registerTaskIpcHandlers(async () => ({}) as Runtime, async () => ({ submitCanvasShot }) as never);
+    const owner = sender(31);
+    const extras = { projectId: "project-a", nodeId: "node-1" };
+    const payload = { ...extras, runRecordId: "run-1", vendor: "acme", request: { kind: "text_to_image", prompt: "boat", extras } };
+    const scopeStamp = { epoch: "renderer", seq: 4 };
+    await call("canvas-submit", owner, { ...payload, scopeSnapshot: "snapshot", scopeStamp });
+    expect(submitCanvasShot).toHaveBeenLastCalledWith(expect.objectContaining({ scopeSnapshot: "snapshot", scopeStamp }));
+    await call("canvas-submit", owner, payload);
+    expect(submitCanvasShot.mock.lastCall?.[0]).not.toHaveProperty("scopeStamp");
+    expect(() => call("canvas-submit", owner, { ...payload, scopeStamp })).toThrow("invalid");
+    for (const invalid of [{ epoch: "", seq: 1 }, { epoch: "r", seq: -1 }, { epoch: "r", seq: "1" }]) {
+      expect(() => call("canvas-submit", owner, { ...payload, scopeSnapshot: "snapshot", scopeStamp: invalid })).toThrow("invalid");
+    }
+    expect(submitCanvasShot).toHaveBeenCalledTimes(2);
+  });
   it("forwards a boolean transient flag from canvas-poll to the shot owner", async () => {
     const pollCanvasShot = vi.fn();
     registerTaskIpcHandlers(async () => ({}) as Runtime, async () => ({ pollCanvasShot }) as never);

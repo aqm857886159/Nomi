@@ -10,6 +10,7 @@ import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './generationRunOutcome'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { readCanvasScopeStamp } from '../store/canvasGuards'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import { isNodeGenerationOwnedByProduction } from '../../production/productionShotOwnership'
@@ -206,6 +207,7 @@ export async function runGenerationNode(
       ? sampleFinalExecutionNode(node, sample, options.sampleFinal)
       : node.kind === 'text' ? { ...node, contentJson: initialNode.contentJson } : node
     const scopeSnapshot = semanticCanvasNodeSnapshotFromGraph(state, id) ?? undefined
+    const scopeStamp = readCanvasScopeStamp()
     const results = await executor(executionNode, {
       nodes: sample ? [executionNode] : state.nodes,
       edges: sample ? [] : state.edges,
@@ -214,7 +216,7 @@ export async function runGenerationNode(
         canvasRun: {
           runRecordId: run.id,
           ...(options.initiator === 'user' && options.resendDecisionId ? { resendDecisionId: options.resendDecisionId } : {}),
-          ...(scopeSnapshot ? { scopeSnapshot } : {}),
+          ...(scopeSnapshot ? { scopeSnapshot, scopeStamp } : {}),
         },
       } : {}),
       ...(promptSuffix ? { promptSuffix } : {}),

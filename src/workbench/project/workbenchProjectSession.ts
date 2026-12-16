@@ -1,4 +1,5 @@
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { readCanvasScopeStamp } from '../generationCanvas/store/canvasGuards'
 import { useShotVerifyStore } from '../generationCanvas/agent/shotVerifyStore'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -12,6 +13,7 @@ import { readCurrentWorkbenchProjectContent } from './workbenchProjectContent'
 export function readCurrentWorkbenchProjectPayload(): WorkbenchProjectPayload {
   return {
     ...readCurrentWorkbenchProjectContent(),
+    generationCanvasScopeStamp: readCanvasScopeStamp(),
     // 删掉的版本、文件还在等撤销窗口过去：跟项目一起存，App 直接退出时下次打开再删。
     pendingAssetDeletions: listPersistedAssetDeletions(),
   }

@@ -51,6 +51,7 @@ export async function applyCanvasNodePatch(input: {
     if (index < 0 || !rawCanvas) return { applied: false }
     const nextNodes = nodes.map((node, candidateIndex) => candidateIndex === index ? { ...node, ...input.patch } : node)
     payload.generationCanvas = { ...rawCanvas, nodes: nextNodes }
+    delete payload.generationCanvasScopeStamp
     await saveProject(input.projectId, { ...record, payload })
     return { applied: true }
   })

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { canvasScopeStampSchema, type CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 
 import { createDefaultComposition } from '../timeline/composition'
 import type { TimelineState } from '../timeline/timelineTypes'
@@ -68,6 +69,7 @@ export const workbenchProjectPayloadSkeletonSchema = z.object({
   // Keep project loading tolerant of legacy v0.5 category ids so the
   // v5→v6 migration can run before the stricter canvas schema is enforced.
   generationCanvas: workbenchProjectGenerationCanvasPayloadSchema,
+  generationCanvasScopeStamp: canvasScopeStampSchema.optional(),
   categories: z.array(z.unknown()).optional(),
   /** S5-b-1:快照覆盖到事件日志的哪个 seq——hydrate 时重放其后的尾巴(崩溃恢复)。可选,老项目无。 */
   generationCanvasLastSeq: z.number().optional(),
@@ -135,6 +137,7 @@ export type WorkbenchProjectPayload = {
   workbenchDocument?: WorkbenchDocument
   timeline: TimelineState
   generationCanvas: GenerationCanvasSnapshot
+  generationCanvasScopeStamp?: CanvasScopeStamp
   categories?: ProjectCategory[]
   /** S5-b-1:快照覆盖到日志的 seq(尾部重放游标);老项目无此字段则跳过重放。 */
   generationCanvasLastSeq?: number

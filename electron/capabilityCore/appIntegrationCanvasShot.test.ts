@@ -11,6 +11,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { canvasProviderId } from "./canvasTransportProvider";
 import { CANVAS_TEST_PROJECT as PROJECT, canvasTestRequest as request, setupCanvasShots } from "./canvasShotTestUtils";
 import { semanticCanvasNodeSnapshotFromGraph } from "../shared/canvas/canvasNodeScopeSnapshot";
+import { unsealedGenerationPlanFields } from "../productionRun/productionGenerationPlanEdits";
+import { now, OPERATION_ID, resetSpendFixture, shotsDraft, spendWorld } from "./agentPanelSpendConfirmTestUtils";
+import type { CanvasTransport } from "./canvasTransportProvider";
 import { canvasRunIdFor, openCanvasRuns } from "../productionRun/canvasShotRunIndex";
 import { SubmissionReceiptUnknownError } from "../productionRun/submissionOutbox";
 import { generationPresentationOutcome } from "../shared/productionGenerationPresentation";
@@ -663,6 +666,113 @@ it('in-flight refusal then restart: the accepted original task is handed to obse
   expect(runOf(restarted.repository, 'original-before-restart')?.status).toBe('completed')
   expect(h.vendor.executes.length + restarted.vendor.executes.length).toBe(1)
 })
+
+describe("concurrent scope guard at the vendor boundary", () => {
+  function upload(mutate: () => void) {
+    const post = vi.fn(async () => ({ id: "task-post", kind: "text_to_image", status: "queued" as const, assets: [] }));
+    const transport: CanvasTransport = {
+      networkTransport: "app-fetch",
+      execute: async (_payload, options) => {
+        mutate();
+        await options!.beforeSend!();
+        return post();
+      },
+      fetchResult: async () => { throw new Error("unexpected poll"); },
+    };
+    return { transport, post };
+  }
+
+  const stamp = (seq: number, epoch = "renderer") => ({ epoch, seq });
+  const node = { id: "last-shot", kind: "image", prompt: "rain", meta: { modelKey: "img-model", referenceImageUrls: ["hero.png"], params: { size: 1024 } } };
+  const edge = { source: "anchor", target: node.id, mode: "reference", order: 0 };
+  const graph = { nodes: [node], edges: [edge] };
+  const editMeta = (meta: Record<string, unknown>) => ({ ...graph, nodes: [{ ...node, meta: { ...node.meta, ...meta } }] });
+  const editEdge = (patch: Record<string, unknown>) => ({ ...graph, edges: [{ ...edge, ...patch }] });
+  const editPrompt = { ...graph, nodes: [{ ...node, prompt: "intermediate or edited" }] };
+
+  it.each([
+    { change: "delay=0 batch intermediate flush", current: stamp(4), allowed: true },
+    { change: "intermediate flush after reopening", initial: stamp(42, "old"), current: stamp(4), allowed: true },
+    { change: "same sequence as initial disk", current: stamp(3) },
+    { change: "older than initial disk", current: stamp(2) },
+    { change: "different renderer", current: stamp(4, "other") },
+    { change: "unstamped edit", current: undefined },
+    { change: "prompt at dispatch sequence", current: stamp(5) },
+    { change: "prompt after dispatch", current: stamp(6) },
+    { change: "reference", current: stamp(6), next: editMeta({ referenceImageUrls: ["other.png"] }) },
+    { change: "direct references", current: stamp(6), next: { ...graph, nodes: [{ ...node, references: ["other.png"] }] } },
+    { change: "model", current: stamp(6), next: editMeta({ modelKey: "other-model" }) },
+    { change: "parameter", current: stamp(6), next: editMeta({ params: { size: 512 } }) },
+    { change: "incoming edge", current: stamp(6), next: editEdge({ source: "replacement" }) },
+    { change: "incoming edge mode", current: stamp(6), next: editEdge({ mode: "first_frame" }) },
+    { change: "incoming edge slot", current: stamp(6), next: editEdge({ targetParamKey: "first_frame" }) },
+    { change: "incoming edge order", current: stamp(6), next: editEdge({ order: 1 }) },
+  ])("$change", async ({ initial = stamp(3), current, allowed, next = editPrompt }) => {
+    let flushed = false;
+    const { transport, post } = upload(() => { flushed = true; });
+    const h = setup({
+      transport,
+      readProject: () => ({
+        id: PROJECT, name: "Storyboard", version: 2, createdAt: 1, updatedAt: 2, savedAt: 2,
+        immutableProjectUuid: "uuid-1", projectGeneration: 1, revision: flushed ? 11 : 10,
+        payload: {
+          generationCanvasScopeStamp: flushed ? current : initial,
+          generationCanvas: flushed ? next : { nodes: [], edges: [] },
+        },
+      }),
+    });
+    await h.consent([{ nodeId: node.id, runRecordId: "run-last" }]);
+    const result = h.runs.submit({
+      projectId: PROJECT, nodeId: node.id, runRecordId: "run-last", vendor: "acme",
+      request: request(node.id, node.prompt), gesture: h.gesture, senderId: h.senderId,
+      scopeSnapshot: semanticCanvasNodeSnapshotFromGraph(graph, node.id)!, scopeStamp: stamp(5),
+    });
+    if (allowed) await expect(result).resolves.toMatchObject({ status: "queued" });
+    else await expect(result).rejects.toMatchObject({ code: "generation_reference_scope_changed" });
+    expect(post).toHaveBeenCalledTimes(allowed ? 1 : 0);
+  });
+
+  describe("handed-over Run", () => {
+    afterEach(() => { vi.restoreAllMocks(); resetSpendFixture(); });
+    it.each([
+      { change: "unseal only", allowed: true },
+      { change: "reseal only", patch: { sealedContractHash: "new-seal" }, allowed: true },
+      { change: "prompt", patch: { prompt: "edited" } },
+      { change: "model", patch: { modelId: "other" } },
+      { change: "mode", patch: { mode: "image_to_image" } },
+      { change: "parameters", patch: { parameters: { size: "1536x1024" } } },
+      { change: "references", patch: { references: [{ assetId: "hero", version: 2, contentHash: "v2" }] } },
+      { change: "revision", patch: { revision: 99 } },
+      { change: "removed shot", remove: true },
+    ])("$change", async ({ patch, remove, allowed }) => {
+      let duringUpload = false;
+      const { transport, post } = upload(() => { duringUpload = true; });
+      const world = spendWorld({ canvasTransport: transport, holdDispatch: true });
+      await shotsDraft(world, [{}, {}]);
+      await world.generate(["shot-1"]);
+      // Keep the real consent, claim and submission. Vary only the production plan read across upload.
+      const repository = world.canvas.service.repository;
+      const read = repository.read;
+      vi.spyOn(repository, "read").mockImplementation((projectId, runId) => {
+        const run = read(projectId, runId);
+        if (runId !== OPERATION_ID || !run?.generationPlan?.shots) return run;
+        const sealed = { ...run.generationPlan, shots: run.generationPlan.shots.map(shot => ({
+          ...shot, candidate: { ...shot.candidate, sealedContractHash: "old-seal" },
+        })) };
+        if (!duringUpload) return { ...run, generationPlan: sealed };
+        const plan = unsealedGenerationPlanFields(sealed, now());
+        const shots = plan.shots!.filter(shot => !remove || shot.shotId !== "shot-1")
+          .map(shot => shot.shotId === "shot-1" ? { ...shot, candidate: { ...shot.candidate, ...patch } } : shot);
+        return { ...run, generationPlan: { ...plan, shots } };
+      });
+      world.renderer.releaseDispatch();
+      await world.renderer.drain();
+      expect(duringUpload).toBe(true);
+      expect(world.renderer.dispatchErrors).toEqual(allowed ? [] : [expect.objectContaining({ code: "generation_reference_scope_changed" })]);
+      expect(post).toHaveBeenCalledTimes(allowed ? 1 : 0);
+    });
+  });
+});
 
 it('reference-upload window: user editing node prompt beforeSend aborts before vendor POST, while Nomi-owned status/revision writes pass', async () => {
   let revision = 3
