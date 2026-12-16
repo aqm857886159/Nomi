@@ -395,7 +395,7 @@ export const zhGenerationCommon = {
       },
       quota: {
         reason: '配额或限流',
-        hint: '服务商返回：配额已用尽或触发限流。请稍后重试，或在「设置 → 模型」换一个模型。',
+        hint: '服务商返回：配额已用尽或触发限流。请稍后重试，或换个模型。',
       },
       pollTimeout: {
         reason: '生成超时',
@@ -2485,7 +2485,7 @@ export const enGenerationCommon = {
       },
       quota: {
         reason: 'Quota or rate limit',
-        hint: 'Provider returned: quota exhausted or rate-limited. Try again later or choose another model in Model access.',
+        hint: 'Provider returned: quota exhausted or rate-limited. Try again later, or switch models.',
       },
       pollTimeout: {
         reason: 'Generation timed out',
