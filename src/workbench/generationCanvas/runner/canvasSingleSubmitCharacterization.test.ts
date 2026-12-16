@@ -18,19 +18,21 @@ import { useSpendConfirmStore } from '../spend/spendConfirm'
 import { requestTaskCancel } from './localTaskControl'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { matchNomiErrorCode, RETRIEVAL_UNAVAILABLE_MESSAGE } from '../../../../electron/shared/nomiErrorCodes'
-import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
+import { semanticCanvasNodeSnapshotFromGraph, type CanvasScopeStamp } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
+import { readCanvasScopeStamp } from '../store/canvasGuards'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
 import type { TaskRequestDto, TaskResultDto } from '../../api/taskApi'
 
 /** 主进程那一侧（单镜 Run）的假样子：交 = (vendor, request)，查 = (taskId, taskKind)。 */
-type SubmitInput = { projectId: string; nodeId: string; runRecordId: string; vendor: string; request: TaskRequestDto; scopeSnapshot?: string }
+type SubmitInput = Parameters<typeof import('../../api/taskApi').submitCanvasShotRun>[0]
 
 const calls = vi.hoisted(() => ({
   disk: new Map<string, unknown>(),
   mint: vi.fn(),
   runTask: vi.fn(),
   submitScopeSnapshots: [] as Array<string | undefined>,
+  submitScopeStamps: [] as Array<CanvasScopeStamp | undefined>,
   fetchResult: vi.fn(),
   release: vi.fn(),
   confirm: vi.fn(),
@@ -49,6 +51,7 @@ vi.mock('../../api/taskApi', async (original) => ({
   mintSpendGrant: calls.mint,
   submitCanvasShotRun: (input: SubmitInput) => {
     calls.submitScopeSnapshots.push(input.scopeSnapshot)
+    calls.submitScopeStamps.push(input.scopeStamp)
     return calls.runTask(input.vendor, { ...input.request, extras: { ...input.request.extras, runRecordId: input.runRecordId } }, input.projectId)
   },
   pollCanvasShotRun: async (input: { projectId: string; runRecordId: string }) => {
@@ -83,6 +86,7 @@ beforeEach(async () => {
   calls.mint.mockReset().mockImplementation(async () => `grant-${calls.mint.mock.calls.length}`)
   calls.runTask.mockReset()
   calls.submitScopeSnapshots.length = 0
+  calls.submitScopeStamps.length = 0
   calls.fetchResult.mockReset()
   calls.release.mockReset().mockResolvedValue(undefined)
   calls.confirm.mockReset().mockResolvedValue(true)
@@ -107,7 +111,12 @@ const submitted = (index: number) => calls.runTask.mock.calls[index]?.[1] as Tas
 describe('画布单节点 ↑ —— 用户看得见的样子', () => {
   it('用户点 ↑：不弹卡，只发一笔，结果落在节点上，任务队列记成功', async () => {
     const id = addImageNode()
-    calls.runTask.mockImplementation(async (_vendor: string, request: TaskRequestDto) => succeeded(request))
+    const before = readCanvasScopeStamp()
+    let atSubmit: CanvasScopeStamp | undefined
+    calls.runTask.mockImplementation(async (_vendor: string, request: TaskRequestDto) => {
+      atSubmit = readCanvasScopeStamp()
+      return succeeded(request)
+    })
 
     await expect(confirmAndRunNode(id, { initiator: 'user' })).resolves.toBe('started')
 
@@ -126,6 +135,9 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     // 派发必须携带发起那一刻渲染层 store 算出的语义范围快照（与主进程共核），不靠主进程读盘重算。
     const expectedSnapshot = semanticCanvasNodeSnapshotFromGraph(useGenerationCanvasStore.getState(), id)
     expect(calls.submitScopeSnapshots[0]).toBe(expectedSnapshot)
+    expect(calls.submitScopeStamps[0]?.epoch).toBe(before.epoch)
+    expect(calls.submitScopeStamps[0]?.seq).toBeGreaterThanOrEqual(before.seq)
+    expect(calls.submitScopeStamps[0]?.seq).toBeLessThanOrEqual(atSubmit!.seq)
     const node = nodeOf(id)
     expect(node.status).toBe('success')
     expect(node.result).toMatchObject({ type: 'image', url: LOCAL_URL })

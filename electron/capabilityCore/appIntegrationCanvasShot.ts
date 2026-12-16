@@ -27,14 +27,12 @@ import type { DirectorPreviewSpendBlockReason } from "../shared/director/directo
 
 import { logWarn } from "../logging/logger";
 import type { ApprovalReceiptAuthority } from "./approvalReceipt";
-import {
-  canvasProviderId,
-  canvasResult,
-  type CanvasTaskResult,
-} from "./canvasTransportProvider";
+import { canvasProviderId, canvasResult } from "./canvasTransportProvider";
+import type { CanvasTaskResult, CanvasWireRequest } from "./canvasTransportProvider";
 import { blockingReason, failedResult, latestJob, readyArtifacts, readSettledCanvasResult } from "./canvasShotResult";
 import { createCanvasShotSettledBell } from "./canvasShotSettledBell";
 import type { CanvasShotSettledNotice } from "../shared/canvas/canvasShotSettled";
+import type { CanvasScopeStamp } from "../shared/canvas/canvasNodeScopeSnapshot";
 import { freezeCanvasExecutionContract, type PlanCandidate } from "./executionContract";
 import type { GenerationProvider } from "./generationRuntimeAdapter";
 import { mainProcessGateApproval } from "./runOwnedGenerationGateAuthority";
@@ -67,25 +65,19 @@ import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 
 export type CanvasShotGesture = { webContentsId: number; frameId: number; origin: string };
 
-export type CanvasShotRequest = {
-  kind: string;
-  prompt: string;
-  extras?: Record<string, unknown>;
-  [key: string]: unknown;
-};
+export type CanvasShotRequest = CanvasWireRequest["request"];
 
-export type CanvasShotSubmitInput = {
+export type CanvasShotSubmitInput = CanvasWireRequest & {
   projectId: string;
   nodeId: string;
   /** 渲染层这一次运行记录号（同一次意图的重试复用它；批量卡上的每一镜在点确认时就定了号）。 */
   runRecordId: string;
-  vendor: string;
-  request: CanvasShotRequest;
   gesture: CanvasShotGesture;
   senderId: number;
   /** 人在重发卡上点了确认：主进程 `resend.decideResend` 发的号（只放行号里那几笔仍在路上的）。 */
   resendDecisionId?: string;
   scopeSnapshot?: string;
+  scopeStamp?: CanvasScopeStamp;
 };
 
 /** 交给画布的那一镜来自哪个制作 Run 的哪一镜（Agent 那一次出价：卡上点了「生成」/「直接生成」档的策略）。 */
@@ -445,7 +437,12 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       let started;
       try {
         started = await withCanvasScopeGuard(
-          { projectId, nodeId, dispatchedNodeSnapshot: input.scopeSnapshot, initialRecord: record, link, readProject: deps.readProject, readRun: repository().read },
+          {
+            projectId, nodeId, initialRecord: record, link,
+            dispatchedNodeSnapshot: input.scopeSnapshot,
+            dispatchedScopeStamp: input.scopeStamp,
+            readProject: deps.readProject, readRun: repository().read,
+          },
           () => submission.start({ projectId, operationId: runId, admission }),
         );
       } catch (error) {
