@@ -1,6 +1,7 @@
+import { ProtocolError, ProtocolErrorCode, type CallToolResult } from '@modelcontextprotocol/server'
 import { readIpcFailureMessage, readStructuredIpcFailure } from '../shared/contracts/ipcInvokeFailure'
 import { MCP_READ_TOOL_NAME } from '../shared/agentCapabilities/mcpTransportNames'
-import type { ResultLocale } from './mcpToolResults'
+import { L, rec, type ResultLocale } from './mcpToolResultsFormat'
 import { confirmPublicError } from '../shared/generationFailureWire'
 import { GENERATION_INPUT_INVALID_CODE } from '../shared/agentCapabilities/admissionRejectionHints'
 import { toolErrorHint, toolUserActionHint } from '../shared/generationFailureCopy'
@@ -11,8 +12,11 @@ import { zodIssuesOfError } from '../shared/agentLane/toolInputIssues'
 import { formatInvalidInputLines, normalizeInvalidInputDetails } from './mcpInputValidationDetails'
 import { isSecretFieldName } from '../shared/redaction/redactKernel'
 
-type Ctx = { locale: ResultLocale }
-const L = (ctx: Ctx, zh: string, en: string): string => (ctx.locale === 'en' ? en : zh)
+// The machine instruction and the text-only client hint describe the same authorized operation.
+const OPEN_SESSION = {
+  en: 'Open a new project session with nomi_session_open. For the current project use bootstrap.mode="current_project". Verify projectId before using the new leaseHandle.',
+  'zh-CN': '用 nomi_session_open 新建项目会话。当前项目可用 bootstrap.mode="current_project"。核对 projectId 后使用新的 leaseHandle。',
+} satisfies Record<ResultLocale, string>
 
 // GUI RPC may carry prose from the internal lane. Project internal verb names at the external exit.
 function externalCopy(text: string): string {
@@ -46,12 +50,35 @@ function publicDetails(raw: unknown, depth = 0): Record<string, unknown> | null 
   return Object.keys(result).length ? result : null
 }
 
+export async function readDiscovery<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation()
+  } catch {
+    throw new ProtocolError(ProtocolErrorCode.InternalError, 'Could not read the skill catalog. Reconnect Nomi and refresh the list.')
+  }
+}
+
+/** Local refusals keep their decision. The SDK only carries it inside structuredContent. */
+export function publicToolReply(result: Record<string, unknown>): CallToolResult {
+  if (!result.isError || typeof result.nextAction !== 'string') return result as CallToolResult
+  const { nextAction, ...reply } = result
+  const structured = rec(reply.structuredContent)
+  return {
+    ...reply, structuredContent: { ...structured, nomiOutcome: { ...rec(structured.nomiOutcome), nextAction } },
+  } as CallToolResult
+}
+
+export function toolErrorResult(toolName: string, error: unknown, locale: ResultLocale): CallToolResult {
+  const { text, outcome } = buildToolErrorOutcome(toolName, error, locale)
+  return { content: [{ type: 'text', text }], isError: true, structuredContent: { nomiOutcome: outcome } }
+}
+
 export function buildToolErrorOutcome(
   toolName: string,
   error: unknown,
   locale: ResultLocale = 'zh-CN',
 ): { text: string; outcome: Record<string, unknown> & { message: string; nextAction: string; errorCode: string | null } } {
-  const ctx: Ctx = { locale }
+  const ctx = { locale }
   const validationCode = zodIssuesOfError(error) ? 'capability_input_invalid' : undefined
   const rawMessage = validationCode ?? (error instanceof TypeError || error instanceof SyntaxError || error instanceof RangeError
     ? '' : externalCopy(sanitizeCapabilityErrorText(readIpcFailureMessage(error), 1800)))
@@ -75,9 +102,11 @@ export function buildToolErrorOutcome(
     : spec ? L(ctx, spec.zhLine, spec.enLine) : confirmed.codeOnly ? '' : rawMessage
   const supplied = confirmed.policy && !errorRecord.derivedAction && typeof errorRecord.nextAction === 'string'
     ? externalCopy(sanitizeCapabilityErrorText(errorRecord.nextAction, 600)) : ''
+  // Direct lease failures have no RPC instruction. Keep the machine step independent of localized user copy.
+  const session = userAction?.action === 'reselect_project' ? OPEN_SESSION : undefined
   const advice = toolFailureAdvice(headlineCode ?? undefined, {
     message: publicMessage,
-    nextAction: supplied || recover[0] || userText,
+    nextAction: supplied || recover[0] || session?.en || userText,
   }, locale)
   const nextAction = externalCopy(advice.nextAction)
   const message = confirmed.codeOnly && structuredCode ? structuredCode : externalCopy(advice.message)
@@ -89,8 +118,10 @@ export function buildToolErrorOutcome(
     : details ? [Object.entries(details).map(([key, value]) =>
       `${key}=${typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join(' ').slice(0, 600)] : []
   const recoveryActions = userText ? [userText] : recover.length ? recover : [nextAction]
+  if (session) recoveryActions.push(session[locale])
   const text = [
     `✗ ${userText || advice.message}`,
+    session?.[locale],
     !userText && headlineCode ? `${L(ctx, '诊断', 'diagnostic')} ${headlineCode}` : null,
     ...detailLines,
     // Plain legacy cancellation/expiry text is a stable receipt. Its action travels in the outcome.

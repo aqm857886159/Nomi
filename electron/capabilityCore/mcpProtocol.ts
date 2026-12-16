@@ -1,4 +1,3 @@
-import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection'
 // 能力核 · MCP 协议层：官方 SDK v2 之上的 Nomi 装配（设计卡 docs/plan/2026-10-05-mcp-official-sdk.md）。
 //
 // 协议本身——握手与版本协商、JSON-RPC 路由、请求 id 关联、取消与断连中止、stdio 分帧、参数校验引擎——
@@ -11,7 +10,7 @@ import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection
 // 标题按 App 语言每次现算、参数容忍钩子必须在校验前跑、付费审批只许有 tools/call 这一个入口。理由见设计卡。
 import {
   InMemoryTransport, ProtocolError, ProtocolErrorCode, Server,
-  type CallToolResult, type JSONRPCMessage,
+  type CallToolResult, type JSONRPCMessage, type Resource,
   type ListToolsResult, type ServerContext, type Transport,
 } from '@modelcontextprotocol/server'
 
@@ -21,7 +20,7 @@ const ignoreMcpError = (error: unknown) => ignoreExpectedError('mcp-protocol-bes
 import { NOMI_LIVE_DRAFT_UI_URI, MCP_APP_MIME_TYPE, buildNomiRunFromProjection } from './mcpAppWidget'
 import { buildSkillResources } from './mcpPassiveDiscovery'
 import type { SkillSummaryFrame } from './mcpSkillResources'
-import type { Resource } from '@modelcontextprotocol/server'
+import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { buildToolOutcome, buildToolErrorOutcome, buildProgressStartMessage, type ResultLocale } from './mcpToolResults'
 import { validateToolArguments, validateToolEnvelope } from './mcpInputValidationDetails'
 export { validateToolArguments } from './mcpInputValidationDetails'
@@ -37,7 +36,8 @@ import type { GenerationGateChallengeProjection, GenerationGateVerificationResul
 // tools/list 与 tools/call 共用同一份过滤后目录 resolver，避免“看不见但能调”。
 import { MCP_TOOL_RESOLVER, READ_RUN_DATA_TARGETS, presentCanvasRead, presentTimelineRead } from './mcpToolCatalog'
 import { BUILTIN_MCP_CLIENTS } from '../shared/mcpClientRegistry'
-import { readDiscovery, registerMcpResourceAndPromptHandlers } from './mcpProtocolResources'
+import { readDiscovery, publicToolReply, toolErrorResult } from './mcpToolErrorResults'
+import { registerMcpResourceAndPromptHandlers } from './mcpProtocolResources'
 import { dispatchMcpToolCall } from './mcpProtocolToolDispatch'
 export type { GenerationGateChallengeProjection, GenerationGateConfirmation, GenerationGateVerificationResult } from './mcpGateConfirmation'
 
@@ -298,13 +298,9 @@ export function createNomiMcpServer(host: Required<McpHost>) {
   async function callTool(params: { name: string; arguments?: unknown; _meta?: unknown }, ctx: ServerContext): Promise<CallToolResult> {
     const tool = MCP_TOOL_RESOLVER.resolve(params.name)
     if (!tool) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `未知工具: ${toolField(params.name) || "?"} · 请先用 tools/list 查询可用工具。 Check tools/list for a supported name.`)
-    const toolError = (error: unknown) => {
-      const err = buildToolErrorOutcome(tool.name, error, locale())
-      return { content: [{ type: 'text', text: err.text }], isError: true, structuredContent: { nomiOutcome: err.outcome } }
-    }
     const rawArgs = params.arguments
     const invalid = validateToolArguments(tool.name, tool.runtimeInputSchema, rawArgs === undefined ? {} : rawArgs)
-    if (invalid) return toolError(invalid) as CallToolResult
+    if (invalid) return toolErrorResult(tool.name, invalid, locale())
     const args = (rawArgs as Record<string, unknown>) || {}
     const rawToken = ctx.mcpReq._meta?.progressToken
     const isLongTool = tool.name === 'nomi_run_start' || tool.name === 'nomi_operation_execute'
@@ -320,18 +316,9 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     inFlightToolCalls += 1
     try {
       const result = await dispatchMcpToolCall(dispatchDeps, tool, args, ctx.mcpReq.signal, progress)
-      // Local confirmation replies keep their existing receipt shape. Publish the action
-      // inside structuredContent before the SDK drops transport-private fields.
-      if (result.isError && typeof result.nextAction === 'string') {
-        const { nextAction, ...reply } = result
-        const structured = reply.structuredContent as { nomiOutcome: Record<string, unknown> }
-        return server.projectCallToolResult({
-          ...reply, structuredContent: { ...structured, nomiOutcome: { ...structured.nomiOutcome, nextAction } },
-        } as CallToolResult, undefined)
-      }
-      return server.projectCallToolResult(result as CallToolResult, undefined)
+      return server.projectCallToolResult(publicToolReply(result), undefined)
     } catch (error) {
-      return toolError(error) as CallToolResult
+      return toolErrorResult(tool.name, error, locale())
     } finally {
       inFlightToolCalls -= 1
       progress.stop()

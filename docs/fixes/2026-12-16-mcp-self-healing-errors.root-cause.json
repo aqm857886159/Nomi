@@ -6,7 +6,7 @@
   "id": "2026-12-16-mcp-self-healing-errors",
   "problem_type": "Tool failures must carry actionable public facts across transports",
   "symptom": "MCP and pi returned validator text, exception stacks and local paths without a usable recovery action.",
-  "direct_cause": "Unknown reasons were copied from validation messages, exceptions escaped pi preparation and execution, and RPC serialized arbitrary nested details.",
+  "direct_cause": "Unknown reasons were copied from validation messages, exceptions escaped pi preparation and execution, and RPC serialized arbitrary nested details. A raw lease error on the B6 direct route has no nextAction. The new projection substituted localized user copy for the machine action, even though the coded failure survived.",
   "class_root": "The transport could construct failures without a shared projection of safe field facts, reason and required action.",
   "affected_population": [
     "External MCP callers, loopback clients and internal Agent tools"
@@ -55,7 +55,8 @@
   ],
   "invariants": [
     "Model-facing failures carry a safe reason and an executable recovery action without raw diagnostics.",
-    "Valid results and denial, timeout and spend semantics survive unchanged."
+    "Valid results and denial, timeout and spend semantics survive unchanged.",
+    "Session recovery is executable without a supplied RPC action in either locale. Retain trusted explicit actions and localize the human prompt separately. The text-only path must explain how to obtain a new handle and match it to the intended project."
   ],
   "invariant_owner_layer": {
     "layer": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
@@ -278,6 +279,16 @@
     },
     {
       "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "toolErrorResult"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "publicToolReply"
+    },
+    {
+      "kind": "write",
       "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
       "symbol": "localConfirmationRefusal"
     },
@@ -325,6 +336,11 @@
       "kind": "write",
       "path": "electron/capabilityCore/mcpToolErrorResults.ts",
       "symbol": "sanitizeCapabilityErrorText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "buildToolErrorOutcome"
     },
     {
       "kind": "write",
@@ -439,7 +455,7 @@
   ],
   "door_reduction": {
     "before": 38,
-    "after": 74,
+    "after": 77,
     "why_not": "The same symbols were counted before and after. More entry points call the shared owner because they no longer construct private errors. SDK, HTTP, pi lifecycle and receipt APIs have distinct transport contracts. Exclude the six unrelated uses of the local name failureMessage outside mcpHttpBridge."
   },
   "generality_proof": "The shared projection discards unrecognized validation prose and shapes public facts at construction. Direct dispatch, typed RPC and pi hooks share the same handling of untrusted text and required recovery actions.",
@@ -470,7 +486,7 @@
       "path": "electron/capabilityCore/mcpToolErrorResults.ts",
       "entry_point": "buildToolErrorOutcome",
       "disposition": "enforced",
-      "evidence": "MCP dispatch and RPC receive bounded field facts, safe reasons and recovery."
+      "evidence": "MCP dispatch and RPC receive bounded field facts, safe reasons and recovery. B6 directly propagates ProjectLeaseExpiredError, while canvasReadRpcError supplies a typed action. Both must survive direct dispatch and RPC round trips. A readProjectDocument miss must lead to actual project discovery, not a generic warning about submission."
     },
     {
       "path": "electron/shared/agentLane/laneToolContract.ts",
@@ -487,8 +503,9 @@
     "classification": "recurring",
     "reason": "Every new validator keyword, tool or thrown exception can cross either transport.",
     "same_class_scan": [
-      "node scripts/door-map.mjs buildToolErrorOutcome createLaneToolInputBoundary extractSchemaValidationDetails handleTrustDowngrade issuesFromToolError laneFailureOfThrown laneToolFailureToRpc localConfirmationRefusal normalizeInvalidInputDetails projectForModel renderLaneToolFailure renderToolInputIssue rpcErrorFromPayload rpcErrorWirePayload safeLaneFailure toolArgumentsRejected toolFailureAdvice confirmationMessage mcpUnauthenticatedResponse failureMessage fastFailMessage generationDenialOutcome publicRunData readDiscovery safeToolIssue sanitizeCapabilityErrorText toolField",
-      "rg isError and error.message across electron/capabilityCore and electron/agentLane located both typed RPC and pi immediate exits."
+      "node scripts/door-map.mjs buildToolErrorOutcome createLaneToolInputBoundary extractSchemaValidationDetails handleTrustDowngrade issuesFromToolError laneFailureOfThrown laneToolFailureToRpc localConfirmationRefusal normalizeInvalidInputDetails projectForModel renderLaneToolFailure renderToolInputIssue rpcErrorFromPayload rpcErrorWirePayload safeLaneFailure toolArgumentsRejected toolFailureAdvice confirmationMessage mcpUnauthenticatedResponse failureMessage fastFailMessage generationDenialOutcome publicRunData readDiscovery safeToolIssue sanitizeCapabilityErrorText toolField publicToolReply toolErrorResult",
+      "rg isError and error.message across electron/capabilityCore and electron/agentLane located both typed RPC and pi immediate exits.",
+      "rg lease_expired and reselect_project found the direct projectLease.ts throw, canvasReadPublicError.ts, dispatcherProjectSession.ts and generationFailureCopy.ts. Existing tests covered only an explicit action in mcpToolResults.test.ts."
     ]
   },
   "prevention": {
@@ -531,6 +548,6 @@
   },
   "migration": "No storage changes. Preserve legacy plain RPC errors after sanitization, closed denial actions and public field names.",
   "residual_risks": [
-    "Deterministic Node fixtures do not measure real LLM completion rates or live paid execution."
+    "Six forced failures per arm cover one Codex model and a temporary read-only project. They do not estimate production success, live paid execution or desktop UI behavior."
   ]
 }

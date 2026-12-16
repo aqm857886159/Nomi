@@ -13,6 +13,7 @@ import {
   type SkillSummaryFrame,
   type SkillContentFrame,
 } from './mcpSkillResources'
+import { readDiscovery } from './mcpToolErrorResults'
 import { buildSkillPrompts } from './mcpPassiveDiscovery'
 import { NOMI_LIVE_DRAFT_UI_URI, MCP_APP_MIME_TYPE, NOMI_LIVE_DRAFT_WIDGET_HTML } from './mcpAppWidget'
 import { sanitizeArtifactResource } from './mcpToolResults'
@@ -35,14 +36,6 @@ function productionArtifactResource(uri: string): Record<string, string> {
 }
 
 const invalidParams = (message: string) => new ProtocolError(ProtocolErrorCode.InvalidParams, message)
-
-export async function readDiscovery<T>(operation: () => Promise<T>): Promise<T> {
-  try {
-    return await operation()
-  } catch {
-    throw new ProtocolError(ProtocolErrorCode.InternalError, 'Could not read the skill catalog. Reconnect Nomi and refresh the list.')
-  }
-}
 
 /**
  * 技能库（导演/编剧方法论）与产物/活面板资源经 resources + prompts 暴露 · 渐进披露；

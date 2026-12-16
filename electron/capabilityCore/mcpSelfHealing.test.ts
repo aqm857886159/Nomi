@@ -14,6 +14,8 @@ import { createMcpProtocol, validateToolArguments } from './mcpProtocol'
 import { buildToolErrorOutcome, buildToolOutcome, buildCanonicalMcpToolResult } from './mcpToolResults'
 import { rpcErrorFromPayload, rpcErrorWirePayload } from './mcpRpcError'
 import { RpcError } from './rpcError'
+import { canvasReadRpcError } from './canvasReadPublicError'
+import { ProjectLeaseExpiredError, ProjectLeaseRevokedError } from './projectLease'
 import { localConfirmationRefusal } from './mcpElicitation'
 import { generationDenialOutcome } from './mcpGateConfirmation'
 import { handleTrustDowngrade } from './mcpTrustDowngrade'
@@ -198,6 +200,35 @@ it.each(cases)('%s', async (name, run, evidence) => {
   expect(output).toMatch(evidence)
   expect(exposed, output).toBe(false)
   expect(actionable, output).toBe(true)
+})
+
+it.each(['zh-CN', 'en'] as const)('separates the session action from %s copy on direct and RPC routes', (locale) => {
+  for (const failure of [new ProjectLeaseExpiredError(), new ProjectLeaseRevokedError()]) {
+    const explicit = canvasReadRpcError(failure)
+    for (const source of [failure, explicit]) {
+      const wire = rpcErrorFromPayload({ error: rpcErrorWirePayload(source) }, 403)
+      for (const error of [source, wire]) {
+        const { text, outcome } = buildToolErrorOutcome('nomi_read', error, locale)
+        expect(text).toMatch(locale === 'en' ? /select the current project again/i : /重新选择当前项目/)
+        expect(outcome).toMatchObject({ errorCode: failure.code, nextActions: ['reselect_project'] })
+        expect(outcome.nextAction).toMatch(/open a new project session/i)
+        expect(text).toMatch(/nomi_session_open.*current_project.*projectId.*leaseHandle/)
+        if (source === explicit) expect(outcome.nextAction).toBe(explicit.nextAction)
+      }
+    }
+  }
+})
+
+it.each(['zh-CN', 'en'] as const)('guides an unknown project back to the published IDs in %s', (locale) => {
+  const missing = Object.assign(new Error('Project not found: ' + path), { code: 'project_not_found' })
+  for (const failure of [missing, rpcErrorFromPayload({ error: rpcErrorWirePayload(missing) }, 404)]) {
+    const result = buildToolErrorOutcome('nomi_document_read', failure, locale)
+    expect(result.outcome.errorCode).toBe('project_not_found')
+    expect(result.text).toMatch(locale === 'en' ? /project was not found/i : /找不到项目/)
+    expect(result.outcome.nextAction).toMatch(/nomi_read.*projects.*projectId.*leaseHandle.*nomi_session_open/)
+    expect(result.text).toContain('leaseHandle')
+    expect(JSON.stringify(result)).not.toMatch(leak)
+  }
 })
 
 it('keeps valid arguments and canonical data', () => {

@@ -24,7 +24,7 @@
       "symbol": "invokeIfOpen"
     },
     {
-      "path": "electron/capabilityCore/mcpProtocolResources.ts",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
       "symbol": "readDiscovery"
     }
   ],

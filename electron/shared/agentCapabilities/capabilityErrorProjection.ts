@@ -1,5 +1,6 @@
 import type { LaneToolPublicIssue } from "../agentLane/laneToolFailureEnvelope";
 import type { GenerationProblem } from "../generationProblem";
+import { MCP_READ_TOOL_NAME } from "./mcpTransportNames";
 import { redactKernel } from "../redaction/redactKernel";
 
 export type CapabilityRecoveryAction =
@@ -197,6 +198,22 @@ const BLOCKED_ACTIONS = {
 function isBlockedAction(code: string | undefined): code is keyof typeof BLOCKED_ACTIONS {
   return Boolean(code && Object.prototype.hasOwnProperty.call(BLOCKED_ACTIONS, code));
 }
+
+// Tool receipts have recovery instructions even when no renderer error card is involved.
+const TOOL_ONLY_SPECS = {
+  ...BLOCKED_ACTIONS,
+  project_not_found: {
+    external: {
+      zhLine: "找不到项目，请核对项目 ID。",
+      enLine: "The project was not found. Check the project ID.",
+      zhSteps: [`用 ${MCP_READ_TOOL_NAME}(target="projects") 查找目标项目，将其 id 填入 projectId。工具要求 leaseHandle 时保留该项目的有效会话，缺少时用 nomi_session_open 获取`],
+      enSteps: [`Call ${MCP_READ_TOOL_NAME}(target="projects") and use the intended project's id as projectId. If leaseHandle is required, keep a valid one for that project or obtain one with nomi_session_open.`],
+    },
+    modelMessage: (toolName) => `${toolName} could not find the requested project (project_not_found).`,
+    nextAction: "Verify the intended project and use its current project ID.",
+    recoveryAction: "refresh-state",
+  },
+} as const satisfies Record<string, CapabilityProjectionSpec>;
 
 const PROJECTION_SPECS = {
   surface_authority_denied: {
@@ -580,7 +597,9 @@ export function capabilityProjectionSpecFor(
   code: string | undefined,
   subCode?: string,
 ): CapabilityProjectionSpec | undefined {
-  if (isBlockedAction(code)) return BLOCKED_ACTIONS[code];
+  if (code && Object.prototype.hasOwnProperty.call(TOOL_ONLY_SPECS, code)) {
+    return TOOL_ONLY_SPECS[code as keyof typeof TOOL_ONLY_SPECS];
+  }
   if (subCode && hasCapabilityErrorProjection(subCode)) {
     return PROJECTION_SPECS[subCode];
   }

@@ -1,6 +1,6 @@
 # 方向检查与设计卡 · 内外助手的工具失败
 
-全图见 [11 月 7 日入参合同](../../fixes/2026-11-07-agent-tool-failure-boundary.root-cause.json)、[11 月 29 日 MCP 字段复盘](2026-11-29-mcp-capability-input-invalid-details.md) 和 [11 月 18 日分类决定](2026-11-18-failure-classify-one-home.md)。表外工具投影，沿用 diagnostics.generation-error-copy、agent-lane.tool-failure-boundary、mcp.gate-denial-outcome。协调要求只交一个本地提交，卡、特征测试和实现同交。
+全图见 [11 月 7 日入参合同](../../fixes/2026-11-07-agent-tool-failure-boundary.root-cause.json)、[11 月 29 日 MCP 字段复盘](2026-11-29-mcp-capability-input-invalid-details.md) 和 [11 月 18 日分类决定](2026-11-18-failure-classify-one-home.md)。表外工具投影，沿用 diagnostics.generation-error-copy、agent-lane.tool-failure-boundary、mcp.gate-denial-outcome。首轮实现见 `8b65c48bf`。协调复核后的[完整设计卡与真实模型对照](../../plan/2026-12-16-mcp-self-healing-errors.md)独立列出。
 
 ### 0. 一句话根因
 
@@ -53,7 +53,7 @@
 - ★2 校验仍由原引擎判，toolInputIssues 归一，capabilityErrorProjection 投影原因和动作，generationFailureWire 确证公开码。超时不改变任务归属。
 - ★3 只从公开字段生成文本与结构，删除重复遍历、自由 reason 和原异常直通。door-map 输出见同日根因合同。
 - ★4 缺参列字段，成功保留数据，异常先查状态，拒绝等指令，过期重新读取，未决继续核对，取消不重发。
-- ★9 运行 NOMI_TOOL_AUDIT=1 pnpm exec vitest run electron/capabilityCore/mcpSelfHealing.test.ts 及两套全量测试。反例见下表。回滚整笔提交。未跑真实模型、付费、Electron、UI 走查，未测真实回合成功率。
+- ★9 运行 NOMI_TOOL_AUDIT=1 pnpm exec vitest run electron/capabilityCore/mcpSelfHealing.test.ts 及两套全量测试。反例见下表。回滚整笔提交。首轮只做确定性回放。12 月 17 日补测真实模型，未跑付费生成、Electron 或 UI。
 
 ## 审计范围和计量
 
@@ -75,9 +75,10 @@
 
 - MCP SDK、pi 和 Zod 保留原判定。字段名、枚举、范围与近似键由 `toolInputIssues.ts` 生成公开事实，不能再把未知规则字符串当 reason。MCP 适配只负责协议字段、语言和工具名。
 - `capabilityErrorProjection.ts` 的语义表同时持有内外助手的措辞和恢复步骤。普通异常进入共享净化。领域拒绝继续使用 `generationFailureWire` 确证，`laneToolContract.ts` 将同一决定写入 pi 的正文和公开信封。审批、撤销和任务提交权不变。
-- 门表用合同列出的 27 个符号重算，3,354 个源码文件，排除同名但无关的 6 个 failureMessage 入口，基线 38 扇、当前 74 扇。多出的调用来自采用共用函数，门数不是泄露数。修前用相同 mapDoors 对 22 个改动源码文件读取 git show，其他文件沿用相同的扫描结果。
+- 门表按合同中的 29 个符号，对 `684856c82` 与本线分别运行 door-map，排除 mcpHttpBridge 之外同名的 failureMessage，入口从 38 扇到 77 扇。新增调用集中复用错误投影。
+- 12 月 17 日复核发现，B6 直连抛出的租约异常只有码，原来只测带动作的 RPC。默认中文和显式英文都可能把用户提示当机器动作。按 reselect_project 恢复缺省指令，保留显式动作。真实模型还曾在查项目后丢掉租约，现将会话和项目匹配步骤一起写入正文。中英文各补两条测试，与原 76 条分开计量。
 - 初版 71 条失败样本与两条成功对照先于实现运行。随后加入完整侧栏、资源 URI、超限导入，在 Vitest 的加载阶段从 git show 读基线源码，原 71 条输出与初次回放逐条相同。再根据人工核查把 `Invalid input: expected record, received number` 计入裸校验器文案。两次回放均使用最终相同判据。Agent 按结构生成的小写类型提示受 `laneToolInputBoundary.test.ts:180,192,194` 约束，不算原样转发的异常。
-- 复核命令为 `NOMI_TOOL_AUDIT=1 pnpm exec vitest run electron/capabilityCore/mcpSelfHealing.test.ts`。复核基线时在 4863a2a7 只放入该新测试，按 AUDIT 行汇总 exposed 与 actionable。成功对照分别检查合法 MCP 参数与规范结果、合法 Agent 输出。真实模型完成率、真实付费、UI 与外部宿主不在验证内。
+- 复核命令为 `NOMI_TOOL_AUDIT=1 pnpm exec vitest run electron/capabilityCore/mcpSelfHealing.test.ts`。复核基线时在 4863a2a7 只放入该新测试，按 AUDIT 行汇总 exposed 与 actionable。成功对照分别检查合法 MCP 参数与规范结果、合法 Agent 输出。下表仅统计初版回放，真实模型另见设计卡 ★1。
 
 | 同一矩阵 | 修前 | 修后 |
 |---|---:|---:|

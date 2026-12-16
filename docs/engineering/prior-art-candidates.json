@@ -57,7 +57,7 @@
       "practice": "按 Anthropic《Writing Effective Tools for Agents》规范统一 MCP 与 Agent 工具报错：仅返回领域级可自愈的 nextAction 提示与人类可读原因，零裸输出原始 validator / Zod 堆栈转储",
       "evidence_tier": "official-spec",
       "source": "https://www.anthropic.com/engineering/writing-tools-for-agents",
-      "how_to_trial": "NOMI_TOOL_AUDIT=1 pnpm exec vitest run electron/capabilityCore/mcpSelfHealing.test.ts。对照 4863a2a7 的 74 条相同失败或阻断样本，裸泄露从 48（30 处）降到 0，含 nextAction 或等价可执行指引从 33/74 升到 74/74，缺动作从 41（23 处）降到 0。另验 2 条成功对照。位置按触发行去重，样本与局限见 docs/engineering/direction-checks/2026-12-16-mcp-self-healing-errors.md，未测真实模型自愈率。",
+      "how_to_trial": "NOMI_TOOL_AUDIT=1 pnpm exec vitest run electron/capabilityCore/mcpSelfHealing.test.ts。对照 4863a2a7 的 74 条相同失败或阻断样本，裸泄露从 48（30 处）降到 0，含 nextAction 或等价可执行指引从 33/74 升到 74/74，缺动作从 41（23 处）降到 0。另验 2 条成功对照。位置按触发行去重，样本与局限见 docs/engineering/direction-checks/2026-12-16-mcp-self-healing-errors.md。另以 gpt-6.3-astra 通过 Node MCP stdio 对照 684856c82 与最终修复，同一组 6 题首调均真实失败。两组工具写对率（含必要前置调用）均 6/6，直接完成原调用均 4/6，回合成功率均 6/6。中间版下一步 5/6 后补充会话指引并全量重测。小样本未测出相对主线提升，见 docs/plan/2026-12-16-mcp-self-healing-errors.md ★1。",
       "target_area": "electron/capabilityCore/ + electron/agentLane/",
       "added_on": "2026-12-12",
       "status": "adopted"
