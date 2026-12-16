@@ -26,6 +26,8 @@ import { walkEvidenceDir } from './_walkEvidence.mjs'
 const PICKER = '[data-testid="asset-picker"]'
 // 没给 NOMI_SHOTS_OUT 时落到证据目录（系统临时区的 nomi-walk-*）：这条在夜跑清单里，夜跑不设这个变量，红了按它收图。
 const OUT = walkEvidenceDir({ configured: process.env.NOMI_SHOTS_OUT, absolute: true })
+// 运行时脚手架（createRuntimeWalk）的截图和报告也落同一处：一次运行一个证据目录。
+process.env.NOMI_WALK_OUT = OUT
 
 /** 要找的模型名放进环境变量里就能被「改成不存在的」打红（自验用）。 */
 const MODELS = [

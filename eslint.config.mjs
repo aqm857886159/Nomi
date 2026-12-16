@@ -948,6 +948,15 @@ export default tseslint.config(
     rules: { 'walk-evidence-dir/no-restricted-syntax': ['error', ...walkEvidenceDirSelectors] },
   },
   {
+    // 性能量具形态的走查：node-json-bench 传进来的 --out 是结果文件，证据目录不能读命令行（不然把结果文件建成目录，量具写不进去）。
+    files: perfInstrumentFiles.filter((file) => file.endsWith('.walk.mjs')),
+    plugins: { 'walk-evidence-dir': walkEvidenceDirPlugin },
+    rules: { 'walk-evidence-dir/no-restricted-syntax': ['error', ...walkEvidenceDirSelectors, {
+      selector: "CallExpression[callee.name='walkEvidenceDir']:not(:has(Property[key.name='argv']))",
+      message: '这条走查是性能量具，命令行的 --out 是量具的结果文件：证据目录写 walkEvidenceDir({ argv: [] })，不读命令行。',
+    }] },
+  },
+  {
     files: ['src/**/*.{ts,tsx}'],
     ignores: [COMPOSER_BAR_MEASURER],
     plugins: { 'composer-bar-marker': composerBarMeasurePlugin },

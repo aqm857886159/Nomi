@@ -317,6 +317,21 @@ test('从 walkEvidenceDir 拿证据、资料用 makeTempDir、拼出来的是文
   assert.deepEqual(await evidenceDirHits("const shotsDir = path.join(os.tmpdir(), 'x')", 'tests/ux/_probeHelper.mjs'), [])
 })
 
+test('性能量具形态的走查从 walkEvidenceDir 拿证据时不读命令行：--out 是量具的结果文件', async () => {
+  // 12-17 迁移时 send-cost-estimate.rehearsal 先写成 walkEvidenceDir()，量具传 --out <结果.json> 会被建成目录。
+  const instruments = fs.readdirSync(path.join(repoRoot, 'tests/perf/scenarios')).filter((name) => name.endsWith('.json'))
+    .map((name) => JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests/perf/scenarios', name), 'utf8')))
+    .filter(({ script, args = [] }) => script === 'tests/perf/node-json-bench.mjs' && args.includes('--instrument'))
+    .map(({ args }) => args[args.indexOf('--instrument') + 1]).filter((file) => file.endsWith('.walk.mjs'))
+  assert.ok(instruments.length > 0, '场景登记里该有走查形态的性能仪器')
+  for (const file of instruments) {
+    assert.notDeepEqual(await evidenceDirHits('const output = walkEvidenceDir()', file), [], file)
+    assert.deepEqual(await evidenceDirHits('const output = walkEvidenceDir({ argv: [] })', file), [], file)
+  }
+  // 普通走查照常读 --out。
+  assert.deepEqual(await evidenceDirHits('const output = walkEvidenceDir()'), [])
+})
+
 // ── 夜跑分批：批次数只有一处，而且要跑得完 ──
 // 2026-11-21 之前批次数写死 4，分散在工作流的列表、工作流里的取模、汇总脚本的取模三处。
 // 11-20 那晚（run 44730628678）：四批各 103 条，实测单条平均 50–89 秒，作业上限 90 分钟——
