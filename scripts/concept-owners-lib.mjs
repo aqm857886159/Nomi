@@ -10,6 +10,7 @@
 //
 // 本文件只放纯函数：输入是登记表、基线、扫描结果，输出是 findings。读文件、跑 git 都在 scan / check 两个文件里。
 import { boundaryIdentity, reanchorResolver, retiredBoundaries, splitSymbol } from './boundary-owners.mjs'
+import { describeDue, DUE_SOON_TAG, dueStatus } from './lib/datedDebts.mjs'
 import { CONCEPT_SUBJECT_PATTERN as SUBJECT_PATTERN } from './concept-registry-lib.mjs'
 import { IDENTITY_DIMENSIONS, isScannableSource, normalizePath, PRODUCTION_ROOTS, rootOf } from './concept-owners-scan.mjs'
 
@@ -325,20 +326,27 @@ export function sanitizeConcepts(concepts) {
     }))
 }
 
-/** 例外登记的到期日是门岗承诺，不是备注；到期后的每次合同检查都必须红。 */
+/**
+ * 例外登记的到期日是门岗承诺，不是备注；到期后的每次合同检查都必须红（findings）。
+ * 14 天内到期的进 dueSoon（只警告、不判红）——到期判定只认 scripts/lib/datedDebts.mjs 的 dueStatus 一处。
+ */
 export function evaluateExceptionDeadlines({ concepts, today }) {
   const findings = []
+  const dueSoon = []
   for (const concept of concepts ?? []) {
     for (const deadline of concept.exception_deadlines ?? []) {
-      if (deadline.due < today) {
+      const due = dueStatus(deadline.due, today)
+      if (due.state === 'expired') {
         findings.push(finding('exception-expired', {
           concept: concept.name,
           message: `例外 ${deadline.id} 已于 ${deadline.due} 到期（今天 ${today}）：${deadline.reason}`,
         }))
+      } else if (due.state === 'due-soon') {
+        dueSoon.push(`${DUE_SOON_TAG} 概念例外「${concept.name}」#${deadline.id}：${describeDue(deadline.due, due.daysLeft)}，过期即红（${deadline.reason}）`)
       }
     }
   }
-  return findings
+  return { findings, dueSoon }
 }
 
 /** 登记表里所有「写接口」：`path::symbol` → 概念名。 */
