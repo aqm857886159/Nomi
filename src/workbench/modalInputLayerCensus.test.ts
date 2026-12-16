@@ -240,7 +240,7 @@ const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: strin
   'src/workbench/generationCanvas/components/ScreenshotCropOverlay.tsx': { role: 'boundary', why: '灯箱自己的 Esc：画布宿主活动且自己在最上面才接' },
   'src/workbench/generationCanvas/components/canvasDropActiveFlag.ts': { role: 'state', why: '记拖放进行中，不执行命令' },
   'src/workbench/generationCanvas/components/useCanvasContextNodeMenu.ts': { role: 'state', why: '指针被系统取消时清掉待开的菜单状态' },
-  'src/workbench/generationCanvas/nodes/InlineParameterBar.tsx': { role: 'boundary', why: '参数面板的外点和 Esc' },
+  'src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts': { role: 'boundary', why: '参数面板的外点和 Esc' },
   'src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx': { role: 'boundary', why: '灯箱自己的 Esc 和方向键：画布宿主活动且自己在最上面才接' },
   'src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx': { role: 'boundary', why: '灯箱自己的 Esc：画布宿主活动且自己在最上面才接' },
   'src/workbench/onboarding/HandbookPanel.tsx': { role: 'own-layer', why: '手册自己的 Esc' },
