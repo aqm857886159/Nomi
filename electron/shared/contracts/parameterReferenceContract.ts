@@ -1,8 +1,12 @@
-import { parseCustomCapabilityContract } from "../customCapabilityContract";
+import { parseCustomCapabilityContract } from '../customCapabilityContract'
+
+export function isComfyuiVendorKey(vendorKey: string | null | undefined): boolean {
+  const key = text(vendorKey)
+  return key === 'comfyui-local' || key.startsWith('comfyui-local-')
+}
 
 function isComfyuiVendor(vendor: { key?: string } | null | undefined): boolean {
-  const key = vendor?.key;
-  return typeof key === "string" && (key === "comfyui-local" || key.startsWith("comfyui-local-"));
+  return isComfyuiVendorKey(vendor?.key)
 }
 
 export type ParameterReferenceGroup = 'first_frame' | 'last_frame' | 'reference'
@@ -49,6 +53,12 @@ export function parameterReferenceModelIdentity(meta: Record<string, unknown> = 
     modelKey: text(meta.modelKey) || text(meta.modelAlias) || text(meta.imageModel) || text(meta.videoModel),
     vendorKey: text(meta.modelVendor) || text(meta.vendor) || text(meta.imageModelVendor) || text(meta.videoModelVendor),
   }
+}
+
+/** 目录行的供应商独立于 meta。只有没有有效能力合同的 ComfyUI 才只认平铺参数。 */
+export function isComfyuiDeclaredOnlyMeta(meta: unknown, vendorKeyOverride?: string | null): boolean {
+  const vendorKey = vendorKeyOverride !== undefined ? vendorKeyOverride : parameterReferenceModelIdentity(record(meta)).vendorKey
+  return isComfyuiVendorKey(vendorKey) && parseCustomCapabilityContract(meta) === null
 }
 
 /** Read and validate the persisted declaration against the node/request identity. */

@@ -6,8 +6,7 @@ import {
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from './generationCanvasTypes'
 import { getGenerationNodeDefinition, getGenerationNodeExecutionKind } from './generationNodeKinds'
 import { sortEdgesByOrder } from './graphOps'
-import { isComfyuiVendorKey } from './comfyuiVendor'
-import { parseCustomCapabilityContract } from '../../../../electron/shared/modelArchetypes'
+import { isComfyuiDeclaredOnlyMeta, isComfyuiVendorKey } from './comfyuiVendor'
 import {
   parameterReferenceModelIdentity,
   readParameterReferenceSlotsContract,
@@ -103,7 +102,7 @@ export function projectParameterReferenceSlots(meta: Record<string, unknown>, ca
     }
   }
   delete next[DECLARATION_KEY]
-  const explicitEmptyComfyContract = isComfyuiVendorKey(identity.vendorKey) && atomicControls !== null && !parseCustomCapabilityContract(catalogMeta)
+  const explicitEmptyComfyContract = atomicControls !== null && isComfyuiDeclaredOnlyMeta(catalogMeta, identity.vendorKey)
   if (identity.modelKey && (slots.length || explicitEmptyComfyContract)) next[DECLARATION_KEY] = { ...identity, slots }
   return next
 }
