@@ -8,8 +8,8 @@ import assert from 'node:assert/strict'
 import { load } from 'js-yaml'
 import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
 import * as summary from './nightly-walk-summary.mjs'
-import { WALK_EVIDENCE_PREFIX } from '../tests/ux/_walkEvidence.mjs'
-import { DRIVER_EVIDENCE_ROOT } from '../tests/ux/uiDriverOptions.mjs'
+import { DRIVER_EVIDENCE_ROOT, WALK_EVIDENCE_PREFIX } from '../tests/ux/_walkEvidence.mjs'
+import { defaultEvidenceDir } from '../tests/ux/uiDriverOptions.mjs'
 
 const { classifyRow, summarizeRows, updateIssue, mayWriteIssue, makeLogReader, readRows, wakeVerdict } = summary
 const row = (walk, status = 1, log = `${walk}.log`) => ({ walk, status, seconds: 3, log })
@@ -396,10 +396,14 @@ test('红了的那条走查留下它自己的截图（含观察器记下的失�
     const full = path.join(scratch, file); fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, 'png')
     if (mtimeMs) fs.utimesSync(full, mtimeMs / 1000, mtimeMs / 1000)
   }
-  const ownTemp = [`${WALK_EVIDENCE_PREFIX}abc/guard/bar.png`, `${DRIVER_EVIDENCE_ROOT}/0123456789/2026-12-17T00-00-00-000Z/canvas.png`]
+  // 驱动那一路用驱动自己算出的默认落点，证明它真落在收图找的地方。
+  const driverOut = path.relative(scratch, defaultEvidenceDir({ root, tmp: scratch }))
+  assert.equal(driverOut.split(path.sep)[0], DRIVER_EVIDENCE_ROOT)
+  const ownTemp = [`${WALK_EVIDENCE_PREFIX}Ab3dE9/guard/bar.png`, `${driverOut.replaceAll(path.sep, '/')}/canvas.png`]
   for (const file of ownTemp) scratchWrite(file)
-  scratchWrite(`${WALK_EVIDENCE_PREFIX}old/before.png`, since - 60_000)
+  scratchWrite(`${WALK_EVIDENCE_PREFIX}0ldD1r/before.png`, since - 60_000)
   scratchWrite('nomi-test-profile/Cache/data_0', undefined)
+  scratchWrite(`${WALK_EVIDENCE_PREFIX}instances/123-lock.json`, undefined)
   // 失败帧不在那两处：观察器的 contact-sheet.json 点到哪张收哪张——检出目录外的（交给上面证据目录那一路）、之前就有的不收，读不出的记录不算。
   write('.tmp/generation-lock-exit/zh-CN-i5-old.png', since - 60_000)
   const elsewhere = makeTempDir('nomi-nightly-failure-shots-outside-'); t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }))
@@ -413,7 +417,7 @@ test('红了的那条走查留下它自己的截图（含观察器记下的失�
   assert.deepEqual(summary.collectFailureShots({ root, scratch, walk, status: '1', since, into }), [...own, ...ownTemp.map((file) => `tmp/${file}`)].sort())
   for (const file of [...own, ...ownTemp.map((file) => `tmp/${file}`)]) assert.ok(fs.statSync(path.join(into, path.basename(walk), file)).isFile())
   assert.equal(fs.existsSync(path.join(into, path.basename(walk), 'tests/ux/shots/generation-lock-exit/zh-CN-i5-free-result.png')), false)
-  for (const stray of ['outside.png', 'before.png', 'data_0']) assert.equal(fs.readdirSync(into, { recursive: true }).some((file) => String(file).includes(stray)), false, stray)
+  for (const stray of ['outside.png', 'before.png', 'data_0', '123-lock.json']) assert.equal(fs.readdirSync(into, { recursive: true }).some((file) => String(file).includes(stray)), false, stray)
   for (const bad of ['', 'x', '17e11']) assert.throws(() => summary.collectFailureShots({ root, walk, status: '1', since: bad, into }), /--failure-shots/, '开跑时间读不出就报错，不能当成 0 把整夜的图全收')
 })
 

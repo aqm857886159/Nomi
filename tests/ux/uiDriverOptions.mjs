@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { copyOldUserData, listOldUserData } from '../world/oldUserData.mjs'
+import { DRIVER_EVIDENCE_ROOT } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -46,9 +47,6 @@ function fail(message) {
   error.code = 'USAGE'
   return error
 }
-
-/** 驱动证据默认落点在系统临时区里的目录名；夜跑红了收图（scripts/nightly-walk-summary.mjs）按它找。 */
-export const DRIVER_EVIDENCE_ROOT = 'nomi-verify'
 
 /** 证据默认落点：系统临时区里按工作树、按这次会话建目录（仓库外）。 */
 export function defaultEvidenceDir({ root = repoRoot, tmp = os.tmpdir(), now = new Date() } = {}) {

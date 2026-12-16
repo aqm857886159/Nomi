@@ -9,8 +9,8 @@ import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
 import { nightlyWalkBatchIds, nightlyWalkInventory, walksForBatch } from './nightly-walk-selection.mjs'
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
 import { perfSmokePlanFor } from './nightly-perf-smoke.mjs'
-import { WALK_EVIDENCE_PREFIX } from '../tests/ux/_walkEvidence.mjs'
-import { DRIVER_EVIDENCE_ROOT } from '../tests/ux/uiDriverOptions.mjs'
+// 只引证据目录的主人（纯 Node 内置）：--manifest 那一步在 pnpm install 之前跑；uiDriverOptions.mjs 一加载就扫旧数据夹具，不引。
+import { isEvidenceTempDir } from '../tests/ux/_walkEvidence.mjs'
 
 export const WAKE_FAIL_RATE = 0.2
 export const WAKE_FAIL_COUNT = 30
@@ -182,7 +182,6 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
  * 一批里的走查一条接一条跑，所以「这段时间写下的」就是这条走查的。
  */
 export const FAILURE_SHOT_DIRS = Object.freeze(['artifacts/feel', 'tests/ux/shots'])
-const isEvidenceHome = (name) => name.startsWith(WALK_EVIDENCE_PREFIX) || name === DRIVER_EVIDENCE_ROOT
 export function collectFailureShots({ root = repoRoot, scratch = os.tmpdir(), walk, status, since, into }) {
   if (!walk || !into || ![status, since].every((value) => /^\d+$/.test(String(value)))) throw new Error('用法：--failure-shots <归档目录> <走查> <退出码> <开跑毫秒>')
   if (Number(status) === 0 || Number(status) === 125) return []
@@ -203,7 +202,7 @@ export function collectFailureShots({ root = repoRoot, scratch = os.tmpdir(), wa
     }
   }
   for (const dir of FAILURE_SHOT_DIRS) collect(root, path.join(root, dir))
-  if (fs.existsSync(scratch)) for (const name of fs.readdirSync(scratch).filter(isEvidenceHome)) collect(scratch, path.join(scratch, name), 'tmp')
+  if (fs.existsSync(scratch)) for (const name of fs.readdirSync(scratch).filter(isEvidenceTempDir)) collect(scratch, path.join(scratch, name), 'tmp')
   for (const [name, source] of files) {
     const target = path.join(into, path.basename(walk), name)
     fs.mkdirSync(path.dirname(target), { recursive: true })
