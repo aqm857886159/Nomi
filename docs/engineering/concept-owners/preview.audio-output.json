@@ -1,0 +1,45 @@
+{
+  "name": "预览会话音频输出与媒体元素连接",
+  "subject": "preview.audio-output",
+  "lifecycle": "session",
+  "authority_kind": "gateway",
+  "trust_domain": "renderer",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/preview/previewAudioOutput.ts",
+    "symbol": "attachPreviewMediaAudio"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "attachPreviewMediaAudio"
+    },
+    {
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "syncPreviewMediaAudioOutput"
+    },
+    {
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "suspendPreviewAudioOutput"
+    },
+    {
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "resumePreviewAudioOutput"
+    },
+    {
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "getPreviewAudioDiagnostics"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/preview/previewAudioOutput.test.tsx",
+  "allowed_consumers": [
+    "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/TimelineTransitionLayer.tsx",
+    "src/workbench/preview/usePreviewBgmPlayback.ts"
+  ],
+  "since": "2026-12-16",
+  "notes": "主视频、转场和配乐共享会话 AudioContext，按元素复用音源并通过 GainNode 控制音量。工作区隐藏时挂起，用户操作时恢复。与 FFmpeg 导出隔离。"
+}

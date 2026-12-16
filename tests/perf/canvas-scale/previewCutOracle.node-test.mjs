@@ -371,19 +371,28 @@ function startFrameProbe(t, options) {
   }
 }
 
-for (const [diagnostics, contexts, activeNodes, violations] of [
-  [null, null, null, []],
-  [{ contextCount: 1, activeSourceNodes: 0 }, 1, 0, []],
-  [{ previewAudioContextCount: 2, contextCount: 1 }, 2, null, ['previewAudioContextCount']],
-  [{ previewAudioActiveSourceNodes: 1, activeSourceNodes: 0 }, null, 1, ['previewAudioActiveSourceNodes']],
+for (const [diagnostics, mounted, contexts, activeNodes, violations] of [
+  [null, 0, null, null, []],
+  [{ contextCount: 1, activeSourceNodes: 0 }, 0, 1, 0, []],
+  [{ previewAudioContextCount: 2, contextCount: 1 }, 2, 2, null, ['previewAudioContextCount']],
+  [{ previewAudioActiveSourceNodes: 1, activeSourceNodes: 0 }, 0, null, 1, ['previewAudioActiveSourceNodes']],
+  [{ contextCount: 1, activeSourceNodes: 2 }, 2, 1, 2, []],
+  [{ contextCount: 1, activeSourceNodes: 3 }, 2, 1, 3, ['previewAudioActiveSourceNodes']],
 ]) {
-  test(`generated probe reads audio diagnostics at stop (contexts=${contexts}, active=${activeNodes})`, (t) => {
+  test(`generated probe reads audio diagnostics at stop (mounted=${mounted}, contexts=${contexts}, active=${activeNodes})`, (t) => {
     const { document, head, present, stop } = startFrameProbe(t)
     present(0)
     head.style.transform = 'translateX(1px)'
     present(1)
+    if (mounted === 0) {
+      document.querySelectorAll('.workbench-preview-player video, .workbench-preview-player audio').forEach(el => el.remove())
+    } else {
+      const videos = document.querySelectorAll('.workbench-preview-player video')
+      for (const video of Array.from(videos).slice(1)) video.remove()
+    }
     if (diagnostics) document.defaultView.__nomiPreviewAudioDiagnostics = () => diagnostics
     const raw = stop()
+    assert.equal(raw.mountedPreviewMediaCount, mounted)
     const result = evaluatePreviewCutOracle(raw)
     const summary = summarizeVideoProbeResult(raw)
     for (const sample of [raw, result, summary]) {
@@ -395,6 +404,13 @@ for (const [diagnostics, contexts, activeNodes, violations] of [
     assert.equal(summary.cutOraclePassed, violations.length === 0)
   })
 }
+
+test('active audio sources require a recorded mounted media count', () => {
+  for (const mountedPreviewMediaCount of [0, undefined, 1.5, '1']) {
+    const result = evaluatePreviewCutOracle({ ...playback(), mountedPreviewMediaCount, previewAudioActiveSourceNodes: 1 })
+    assert.deepEqual(result.violations, ['previewAudioActiveSourceNodes'])
+  }
+})
 
 test('generated probe follows live clip positions as the timeline auto-fits', (t) => {
   const refClip = { id: 'second', startFrame: 24 }

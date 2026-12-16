@@ -32,6 +32,7 @@
   "parity_test": "src/workbench/preview/previewPlaybackClockSync.test.tsx",
   "allowed_consumers": [
     "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/preview/previewAudioOutput.ts",
     "src/workbench/preview/TimelinePreview.tsx",
     "src/workbench/preview/TimelineTransitionLayer.tsx",
     "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
@@ -42,5 +43,5 @@
     "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx"
   ],
   "since": "2026-12-13",
-  "notes": "合同 docs/fixes/2026-12-13-preview-igpu-stutter.root-cause.json：所有预览 <video> 与 BGM <audio> 经 previewMediaSync.ts 统一执行显式寻道（仅暂停/seekEpoch 递增/片段身份切换/元素重挂/起播写 currentTime，彻底删除 0.3s 漂移硬寻道）、单视频媒体主时钟与缓冲暂停、以及差值 >0.001 的幂等音量写入；PreviewStagePlayer 经 buildPreviewStageRenderKey 按离散状态订阅，消除稳态播放期逐帧重渲。"
+  "notes": "合同 docs/fixes/2026-12-13-preview-igpu-stutter.root-cause.json：所有预览 <video> 与 BGM <audio> 经 previewMediaSync.ts 统一执行显式寻道（仅暂停/seekEpoch 递增/片段身份切换/元素重挂/起播写 currentTime，彻底删除 0.3s 漂移硬寻道）、单视频媒体主时钟与缓冲暂停。DOM 音量和预览增益共用 0.001 阈值，静音和满量精确写入。PreviewStagePlayer 经 buildPreviewStageRenderKey 按离散状态订阅，消除稳态播放期逐帧重渲。"
 }
