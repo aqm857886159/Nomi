@@ -61,6 +61,16 @@
       "target_area": "electron/capabilityCore/ + electron/agentLane/",
       "added_on": "2026-12-12",
       "status": "candidate"
+    },
+    {
+      "id": "expiring-dates-not-on-pull-requests",
+      "practice": "带日期的欠账过期时只在 main / 定时任务上判红，不打红与这笔欠账无关的 PR（eslint-plugin-unicorn expiring-todo-comments 的 checkDatesOnPullRequests 默认 false：维护者负责，不让贡献者的 PR 因为时间到了而失败）",
+      "evidence_tier": "open-source-code",
+      "source": "https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/expiring-todo-comments.md",
+      "how_to_trial": "回放 2026-09-15、09-22、12-09、12-16 四次「到期打红全部 PR」：对每次的 PR 列表统计改动是否碰过对应欠账的登记或代码（git log 当天合入 / 被卡的 PR 文件表），算出被无关红卡住的 PR 数与时长；协调拍板后在 scripts/lib/datedDebts.mjs 的 dueStatus 之上按 CI 事件（pull_request 且未碰欠账文件）把 expired 降成警告、push 到 main 与定时任务照旧红，再用同四次回放验证无关 PR 被卡数归零、main 上仍红。",
+      "target_area": "scripts/lib/datedDebts.mjs + .github/workflows/quality-gate.yml",
+      "added_on": "2026-12-16",
+      "status": "candidate"
     }
   ]
 }

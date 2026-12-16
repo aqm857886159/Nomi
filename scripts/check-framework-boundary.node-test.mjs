@@ -47,7 +47,7 @@ test('登记表缺 provides/evidence/四列表 就不合法', () => {
 
 test('命中：scope 内新出现一份自研版本 → 报红，并说清框架已提供什么', () => {
   const hits = scanSources(new Map([['app/runtime/session.ts', 'writeOwnSessionFile(path)\n']]), registry)
-  const errors = evaluate({ hits, baseline: { debt: [] }, today: '2026-09-07' })
+  const { errors } = evaluate({ hits, baseline: { debt: [] }, today: '2026-09-07' })
   assert.equal(errors.length, 1)
   assert.ok(errors[0].includes('新增自研版本'))
   assert.ok(errors[0].includes('app/runtime/session.ts:1'))
@@ -62,25 +62,36 @@ test('不命中：scope 外的同名符号、以及注释里的符号，都不�
     '// 说明：不要再 writeOwnSessionFile( 了\n/* writeOwnSessionFile( */\nconst ok = 1\n',
   ]]), registry)
   assert.equal(commented.size, 0)
-  assert.equal(evaluate({ hits: commented, baseline: { debt: [] }, today: '2026-09-07' }).length, 0)
+  assert.equal(evaluate({ hits: commented, baseline: { debt: [] }, today: '2026-09-07' }).errors.length, 0)
 })
 
 test('已登记的债：未到期 → 绿；到期未清 → 红，并点名收敛方案', () => {
   const hits = scanSources(new Map([['app/runtime/session.ts', 'writeOwnSessionFile(path)\n']]), registry)
-  assert.deepEqual(evaluate({ hits, baseline: { debt: [debtEntry] }, today: '2026-09-07' }), [])
+  assert.deepEqual(evaluate({ hits, baseline: { debt: [debtEntry] }, today: '2026-09-07' }), { errors: [], dueSoon: [] })
 
   const expired = evaluate({ hits, baseline: { debt: [{ ...debtEntry, due: '2026-09-01' }] }, today: '2026-09-07' })
-  assert.equal(expired.length, 1)
-  assert.ok(expired[0].includes('已于 2026-09-01 到期'))
-  assert.ok(expired[0].includes('docs/plan/demo.md'))
+  assert.equal(expired.errors.length, 1)
+  assert.ok(expired.errors[0].includes('已于 2026-09-01 到期'))
+  assert.ok(expired.errors[0].includes('docs/plan/demo.md'))
+  assert.deepEqual(expired.dueSoon, [])
+})
+
+test('已登记的债 14 天内到期：只警告不判红（到期前看得见）；第 15 天外不出声', () => {
+  const hits = scanSources(new Map([['app/runtime/session.ts', 'writeOwnSessionFile(path)\n']]), registry)
+  const soon = evaluate({ hits, baseline: { debt: [{ ...debtEntry, due: '2026-12-15' }] }, today: '2026-12-01' })
+  assert.deepEqual(soon.errors, [])
+  assert.equal(soon.dueSoon.length, 1)
+  assert.ok(soon.dueSoon[0].includes('14 天后（2026-12-15）到期'))
+  assert.ok(soon.dueSoon[0].includes('docs/plan/demo.md'))
+  assert.deepEqual(evaluate({ hits, baseline: { debt: [{ ...debtEntry, due: '2026-12-16' }] }, today: '2026-12-01' }), { errors: [], dueSoon: [] })
 })
 
 test('债条目必须绑方案与到期日；缺一即红（登记是有时限的承诺，不是永久豁免）', () => {
   const hits = scanSources(new Map([['app/runtime/session.ts', 'writeOwnSessionFile(path)\n']]), registry)
   const noPlan = evaluate({ hits, baseline: { debt: [{ identity, hits: 1, due: '2026-12-31' }] }, today: '2026-09-07' })
-  assert.ok(noPlan.some((error) => error.includes('plan 必须指向收敛方案文档')))
+  assert.ok(noPlan.errors.some((error) => error.includes('plan 必须指向收敛方案文档')))
   const noDue = evaluate({ hits, baseline: { debt: [{ identity, hits: 1, plan: 'docs/plan/demo.md' }] }, today: '2026-09-07' })
-  assert.ok(noDue.some((error) => error.includes('due 必须是 YYYY-MM-DD')))
+  assert.ok(noDue.errors.some((error) => error.includes('due 必须是 YYYY-MM-DD')))
 })
 
 test('棘轮双向：同文件命中变多要红，变少而基线没降也要红', () => {
@@ -88,11 +99,11 @@ test('棘轮双向：同文件命中变多要红，变少而基线没降也要�
     'app/runtime/session.ts', 'writeOwnSessionFile(a)\nwriteOwnSessionFile(b)\n',
   ]]), registry)
   const grew = evaluate({ hits: more, baseline: { debt: [debtEntry] }, today: '2026-09-07' })
-  assert.ok(grew.some((error) => error.includes('命中数从 1 涨到 2')))
+  assert.ok(grew.errors.some((error) => error.includes('命中数从 1 涨到 2')))
 
   const cleared = scanSources(new Map([['app/runtime/session.ts', 'const ok = 1\n']]), registry)
   const stale = evaluate({ hits: cleared, baseline: { debt: [debtEntry] }, today: '2026-09-07' })
-  assert.ok(stale.some((error) => error.includes('基线里的债已不存在')))
+  assert.ok(stale.errors.some((error) => error.includes('基线里的债已不存在')))
 })
 
 test('抹注释保持行号等高（报出来的 file:line 必须点得开）', () => {
@@ -171,6 +182,20 @@ test('登记成债：绑了 doc/why/未过期的 due → 绿；到期未交 → 
 
   const noDue = runConformance({ ...registry, referenceConformanceDebt: [{ id: 'demo', doc: 'd.md', why: 'x' }, other] })
   assert.ok(noDue.errors.some((error) => error.includes('due 必须是 YYYY-MM-DD')))
+})
+
+test('参考实现对照的债 14 天内到期：进 dueSoon 不进 errors，也不混进「上游对齐」的 warnings（12-15 那笔 xyflow 在 12-01 就该出声）', () => {
+  const owed = { id: 'demo', doc: 'docs/research/demo-conformance.md', due: '2026-12-15', why: '正在写' }
+  const other = { id: '@other/ui', doc: 'docs/research/ui.md', due: '2027-03-01', why: '排在后面' }
+  const registry = { ...conformanceRegistry, referenceConformanceDebt: [owed, other] }
+  const early = runConformance(registry, { today: '2026-12-01' })
+  assert.deepEqual(early.errors, [])
+  assert.deepEqual(early.warnings, [])
+  assert.equal(early.dueSoon.length, 1)
+  assert.ok(early.dueSoon[0].includes('demo') && early.dueSoon[0].includes('docs/research/demo-conformance.md'))
+  const late = runConformance(registry, { today: '2026-12-16' })
+  assert.ok(late.errors.some((error) => error.includes('已于 2026-12-15 到期仍未交')))
+  assert.deepEqual(late.dueSoon, [])
 })
 
 test('文档路径不存在 → 红（指不到的文档等于没写）', () => {
@@ -265,6 +290,6 @@ test('legacy envelope comparisons are readers; declarations remain forbidden', (
   }
   for (const source of ["return { format: 'nomi.pi-work-context' }", "const FORMAT = 'nomi.pi-work-context'", "format: z.literal('nomi.pi-work-context')"]) {
     const hits = scanSources(new Map([[file, source]]), real)
-    assert.equal(evaluate({ hits, baseline: { debt: [] }, today: '2026-09-08' }).length, 1)
+    assert.equal(evaluate({ hits, baseline: { debt: [] }, today: '2026-09-08' }).errors.length, 1)
   }
 })

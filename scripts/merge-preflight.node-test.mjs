@@ -738,6 +738,23 @@ test('档位只认调用点写的 --stage：CI 里 Contracts 写 --stage=push �
   for (const bad of ['--stage=pussh', '--stage=', '--stage=PUSH']) assert.throws(() => resolveJudgementStage({}, [bad]), /--stage/, bad)
 })
 
+test('合并前扫描列「14 天内到期的欠账」：读本检出的登记，只警告不拦合并；没有就一行「没有」（2026-12-16 main 被三笔到期欠账打红之后）', (t) => {
+  const repo = prRepo(t, { base: { 'docs/a.md': 'a\n' }, head: { 'docs/a.md': 'b\n' } })
+  const quiet = runPreflight(repo, { body: FULL_CARD })
+  assert.equal(quiet.code, 0, quiet.out)
+  assert.match(quiet.out, /^· \[14 天内到期\] 没有/m)
+
+  const soon = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const registry = path.join(repo.root, 'docs/engineering/framework-boundaries.json')
+  fs.mkdirSync(path.dirname(registry), { recursive: true })
+  fs.writeFileSync(registry, JSON.stringify({ referenceConformanceDebt: [{ id: 'xyflow-react', doc: 'docs/research/x.md', due: soon, why: 'x' }] }))
+  const warned = runPreflight(repo, { body: FULL_CARD })
+  assert.equal(warned.code, 0, warned.out)
+  assert.match(warned.out, /^⚠️ \[14 天内到期\] 1 笔/m)
+  assert.match(warned.out, new RegExp(`3 天后（${soon}）到期 · 参考实现对照 xyflow-react · 过期红在 check:framework-boundary`))
+  assert.match(warned.out, /^结论：✅/m)
+})
+
 test('合并前扫描要求「PR Body」检查在 PR 当前 head 上是绿的：没有 / 在跑 / 红 / 取消都拒合，绿才放行（反例）', (t) => {
   const repo = prRepo(t, { base: { 'docs/a.md': 'a\n' }, head: { 'docs/a.md': 'b\n' } })
   const green = runPreflight(repo, { body: FULL_CARD })

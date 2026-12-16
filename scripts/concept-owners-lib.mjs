@@ -325,22 +325,6 @@ export function sanitizeConcepts(concepts) {
     }))
 }
 
-/** 例外登记的到期日是门岗承诺，不是备注；到期后的每次合同检查都必须红。 */
-export function evaluateExceptionDeadlines({ concepts, today }) {
-  const findings = []
-  for (const concept of concepts ?? []) {
-    for (const deadline of concept.exception_deadlines ?? []) {
-      if (deadline.due < today) {
-        findings.push(finding('exception-expired', {
-          concept: concept.name,
-          message: `例外 ${deadline.id} 已于 ${deadline.due} 到期（今天 ${today}）：${deadline.reason}`,
-        }))
-      }
-    }
-  }
-  return findings
-}
-
 /** 登记表里所有「写接口」：`path::symbol` → 概念名。 */
 export function writeApiIndex(concepts) {
   const byPair = new Map()
