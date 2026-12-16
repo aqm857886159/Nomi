@@ -85,7 +85,7 @@
     {
       "id": "mcp-server",
       "doc": "docs/research/2026-12-12-mcp-server-reference-conformance.md",
-      "due": "2026-12-31",
+      "due": "2026-12-15",
       "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
       "why": "2026-10-05 已按 docs/plan/2026-10-05-mcp-official-sdk.md 接入 @modelcontextprotocol/server@2.3.0（Server / StdioServerTransport / NodeStreamableHTTPServerTransport / Elicitation / Server Instructions），但尚未把 9 层逐层对照表与 2.5.0 新能力（无状态 Streamable HTTP、SEP-2640 Skills）独立落盘对照，记账并在到期前收口。"
     }
