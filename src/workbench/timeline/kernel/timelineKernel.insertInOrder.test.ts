@@ -91,11 +91,49 @@ describe('insertInOrder (composed from kernel move / remove(ripple) / ripple)', 
     const state = packed()
     expect(spans(insert(state, 'b', 30))).toEqual(spans(state))
   })
+
+  // 类级检查：每种轨道形状（紧排 / 带空位）× 每个片段 × 一串落点，都满足同一组不变式（遍历登记的形状清单，不是单个场景）
+  const SHAPES: Array<[string, () => TimelineState]> = [
+    ['packed', () => world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90), clip('d', 90, 120)])],
+    ['gappy', () => world([clip('a', 10, 40), clip('b', 70, 100), clip('c', 100, 130), clip('d', 200, 230)])],
+  ]
+  const cases = SHAPES.flatMap(([name, build]) => ['a', 'b', 'c', 'd'].flatMap((id) => Array.from({ length: 28 }, (_, i) => [name, build, id, i * 11] as const)))
+  it.each(cases)('invariants hold: %s track, drag %s to %i', (_name, build, id, start) => {
+    const before = build()
+    const result = insertInOrder(before, id, start)
+    expect(result.ok).toBe(true)
+    const after = spans(result.timeline)
+    const prior = spans(before)
+    // 同一批片段、长度不变、互不重叠
+    expect([...after].map((item) => item[0]).sort()).toEqual([...prior].map((item) => item[0]).sort())
+    for (const [clipId, from, to] of after) expect(to - from).toBe(prior.find((item) => item[0] === clipId)![2] - prior.find((item) => item[0] === clipId)![1])
+    after.forEach((item, i) => { if (i > 0) expect(item[1]).toBeGreaterThanOrEqual(after[i - 1][2]) })
+    // 别的片段的先后顺序不变；别的轨与文字不动；播放头不动
+    expect(after.map((item) => item[0]).filter((clipId) => clipId !== id)).toEqual(prior.map((item) => item[0]).filter((clipId) => clipId !== id))
+    expect(result.timeline.tracks.find((track) => track.id === 'audio')).toEqual(before.tracks.find((track) => track.id === 'audio'))
+    expect(result.timeline.textClips).toEqual(before.textClips)
+    expect(result.timeline.playheadFrame).toBe(before.playheadFrame)
+  })
 })
 
 describe('insert-in-order through the workbench drag action', () => {
   beforeEach(() => {
     useWorkbenchStore.setState({ timeline: world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90)]), timelineHistory: createTimelineHistory() })
+  })
+
+  // 转场挂在被拖片段上：走插入分支（三步公开操作各自校验一遍），不能静默丢掉这次拖动；连拖两次（第一次让转场不再相邻）第二次也要动
+  it('drag with a transition on the dragged clip takes the insert path and later drags still move', () => {
+    const base = world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90)])
+    const timeline = { ...base, transitions: [{ fromClipId: 'a', toClipId: 'b', type: 'dissolve' as const, durationFrames: 6 }] }
+    useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory() })
+    const store = useWorkbenchStore.getState()
+    store.dragTimelineClipTo(timeline, 'a', 70)
+    const first = useWorkbenchStore.getState().timeline
+    expect(spans(first)).toEqual([['b', 0, 30], ['c', 30, 60], ['a', 60, 90]])
+    expect(first.transitions).toEqual(timeline.transitions)
+    store.dragTimelineClipTo(first, 'b', 70)
+    const second = useWorkbenchStore.getState().timeline
+    expect(spans(second)).toEqual([['c', 0, 30], ['a', 30, 60], ['b', 60, 90]])
   })
 
   // c② 一次拖动 = 一步撤销，撤销后完全复原
