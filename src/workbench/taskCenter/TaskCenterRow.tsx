@@ -194,22 +194,21 @@ export function TaskRow({
         {isGeneration ? <ShotThumbnail row={row} failed={failed} runningIcon={runningIcon} /> : null}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span data-task-title className={cn('min-w-0 max-w-[60%] shrink-0 truncate text-body-sm', failed ? 'font-medium text-nomi-ink' : 'text-nomi-ink-80')}>
+            <span data-task-title className={cn('min-w-0 flex-1 truncate text-body-sm', failed ? 'font-medium text-nomi-ink' : 'text-nomi-ink-80')}>
               {row.title}
             </span>
-            <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
-              {modelName ? (
-                <span data-task-model-name title={modelName} className="min-w-0 truncate text-micro text-nomi-ink-40">
-                  {modelName}
-                </span>
-              ) : null}
-              {relativeTime ? (
-                <span data-task-relative-time className="shrink-0 text-micro tabular-nums text-nomi-ink-40">
-                  {relativeTime}
-                </span>
-              ) : null}
-            </div>
+            {relativeTime ? (
+              <span data-task-relative-time className="shrink-0 text-micro tabular-nums text-nomi-ink-40">
+                {relativeTime}
+              </span>
+            ) : null}
           </div>
+
+          {modelName && failed ? (
+            <div data-task-model-name title={modelName} className="truncate text-micro text-nomi-ink-40">
+              {modelName}
+            </div>
+          ) : null}
 
           <div
             data-task-settlement={settledLabel || sampleExpiryLabel || attemptsLabel ? 'true' : undefined}
@@ -218,13 +217,13 @@ export function TaskRow({
               failed ? 'text-nomi-danger' : 'text-nomi-ink-60',
             )}
           >
-            <div className="flex w-full min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
               {isGeneration ? (
                 <>
                   {showLiveMessageAnchor ? (
-                    <span data-generation-message className="min-w-0 break-words">{row.phaseText}</span>
+                    <span data-generation-message className={failed ? 'min-w-0 break-words' : 'truncate'}>{row.phaseText}</span>
                   ) : (
-                    <span className="min-w-0 break-words">{row.phaseText}</span>
+                    <span className="truncate">{row.phaseText}</span>
                   )}
                   {row.group === 'running' && typeof row.percent === 'number' ? (
                     <span data-task-progress-percent className="shrink-0">· {Math.round(row.percent)}%</span>
@@ -261,6 +260,11 @@ export function TaskRow({
                 <span className="truncate">{row.phaseText}</span>
               )}
             </div>
+            {modelName && !failed ? (
+              <span data-task-model-name className="max-w-[120px] shrink-0 truncate text-nomi-ink-40">
+                {modelName}
+              </span>
+            ) : null}
           </div>
 
           {lead && onAction ? (
@@ -364,7 +368,7 @@ export function TaskRow({
                 data-task-history-item={attempt.id}
                 className="flex items-center gap-2 text-micro tabular-nums text-nomi-ink-60"
               >
-                <span className="min-w-0 flex-1 truncate">
+                <span className={cn('min-w-0 flex-1', attemptFailed ? 'break-words' : 'truncate')}>
                   {t('taskCenter.row.attemptIndex', { index: attempt.attemptIndex })}
                   {' · '}
                   <span className={attemptFailed ? 'text-nomi-danger' : undefined}>{attempt.phaseText}</span>
