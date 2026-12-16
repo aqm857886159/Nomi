@@ -25,7 +25,7 @@
     "electron/preload/runtimeBridge.ts",
     "src/desktop/productionRunBridgeTypes.ts",
     "src/workbench/taskCenter/TaskCenterButton.tsx",
-    "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+    "src/workbench/taskCenter/TaskCenterButton.tsx",
     "src/workbench/production/useActiveProductionRun.ts",
     "src/workbench/production/productionRunStore.ts",
     "src/workbench/taskCenter/productionRunTaskCenter.ts",
@@ -43,7 +43,7 @@
     "已提交的变更与列表用同一投影。延迟的初始快照不能回滚新状态或恢复已移出的行，其他项目和销毁的窗口收不到更新。"
   ],
   "invariant_owner_layer": {
-    "layer": "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+    "layer": "src/workbench/taskCenter/TaskCenterButton.tsx",
     "tests": [
       "src/workbench/taskCenter/TaskCenterButton.test.tsx"
     ]
@@ -218,7 +218,7 @@
     },
     {
       "kind": "read",
-      "path": "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
       "symbol": "ProductionRunSummary"
     },
     {
@@ -330,7 +330,7 @@
       "responsibility": "创建、更新和回收后发布状态与进度，保留原有事件类型。"
     },
     {
-      "path": "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
       "symbol": "useTaskCenterSnapshots",
       "responsibility": "隔离组件生命周期，合并首次读取与实时变化，向按钮和面板提供同一份摘要。"
     }
@@ -370,7 +370,7 @@
     "kind": "centralized-boundary",
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "route-deletion",
-    "enforcement_path": "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+    "enforcement_path": "src/workbench/taskCenter/TaskCenterButton.tsx",
     "invariant": "挂载和项目切换之外的任务摘要变化只能从写入方推送，静置不读列表。",
     "failure_mode": "按项目及窗口解除监听，初始请求失效后不能覆盖新项目，旧版本和已移出的行不会复活。",
     "exception_policy": "none",
@@ -379,7 +379,7 @@
       "electron/productionRun/productionRunRepository.ts",
       "electron/export/exportJobManager.ts",
       "src/workbench/taskCenter/TaskCenterButton.tsx",
-      "src/workbench/taskCenter/useTaskCenterSnapshots.ts"
+      "src/workbench/taskCenter/TaskCenterButton.tsx"
     ]
   },
   "regression_tests": [

@@ -7,12 +7,12 @@
   "fact_kind": "projection",
   "migration_status": "converged",
   "owner": {
-    "path": "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+    "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
     "symbol": "useTaskCenterSnapshots"
   },
   "write_api": [
     {
-      "path": "src/workbench/taskCenter/useTaskCenterSnapshots.ts",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
       "symbol": "useTaskCenterSnapshots"
     },
     {
