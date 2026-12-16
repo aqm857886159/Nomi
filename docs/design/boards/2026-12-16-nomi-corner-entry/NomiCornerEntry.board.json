@@ -1,0 +1,379 @@
+{
+  "$comment": "右下 Nomi 入口只留形象（方案 A，2026-12-16）。小的可见改动：没走 Claude Design 画布，用协调看过的探索图（/Users/aoqimin/Nomi-coord/tmp/nomi-capsule/explore/A-*.png、zoom-*.png）当样张，落地后出「探索图 | 真截图」并排图交协调审。料取自对照表 report.md §5 / §6 / §8。",
+  "board": "NomiCornerEntry",
+  "approvedOn": "2026-12-16",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-16",
+    "approver": "Mac 协调（小的可见改动由协调自批，2026-12-14 决定）",
+    "quote": "方案 A：右下只留 36×36 形象小方，状态进槽位，整句进悬停；形象细调 T1–T4",
+    "canvas": "探索图 A-{light,dark}-{zh,en}.png 与 zoom-{light,dark}.png（Nomi-coord/tmp/nomi-capsule/explore/，不进仓库）；落地后真窗截图并排",
+    "source": "协调会话派工 L-nomi-corner-entry-a（用户 2026-12-16「右下角 Nomi……排版很丑……怎么简化……看一下别人那些顶尖的形象设计……细微地去优化」）"
+  },
+  "designIntent": "收起态右下入口从 190×62 的带字胶囊缩成 36×36 的形象小方：状态靠形象本身和一个槽位（要么一个点、要么一个数字，类型上二选一，归 NomiAgentFace）表达，整句话只在悬停提示和读屏里，状态词只有 agentPanelV4.dockNeedsConfirm / dockStatusLabel 一份。入口跟左下缩放簇同高、同中线。形象按 Obvious、Notion 的比例细调一轮。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "screenshotSha256": "d0f3fd6088abecff48db3ca8753b7aea6e20e32a15710052af4db67f6c891816",
+      "seenOn": "2026-12-16",
+      "differences": [
+        {
+          "what": "TapNow 右下是 104×36 药丸、三个 32px 图标，无字、无状态；我们是单个 36×36 形象小方",
+          "why": "我们的入口只有一个动作（叫回 Nomi），状态要靠脸和槽位说"
+        },
+        {
+          "what": "TapNow 药丸 bottom 24、输入条 bottom 32–38，不对齐；我们跟缩放簇同高同中线",
+          "why": "同一排底部控件中线对齐才不显乱（Luma 也是中线对齐）"
+        }
+      ]
+    },
+    {
+      "url": "https://www.obvious.com",
+      "takeaway": "Mobbin 取证（obvious-0f5a43f5 / 1c7018e2，sha256 见 Nomi-coord/tmp/nomi-capsule/evidence/SHA256SUMS.txt）：纯形象圆，脸占容器约 65%，眼约 9%×20% 脸宽高、眼心距约 23% 脸宽，无字",
+      "decisionImpact": "收起入口去字；T1 眼睛缩小拉近；脸占容器比例取 28/36"
+    },
+    {
+      "url": "https://www.notion.com",
+      "takeaway": "Mobbin 取证（notion-c05fdc8a / 054a9436）：白圆 + 1px 灰边 + 大柔影，脸本身不再描边，状态挂在脸上方",
+      "decisionImpact": "T2：收起入口里身体去掉 ring-1，容器那一圈线承担，阴影用 shadow-nomi-md"
+    },
+    {
+      "url": "https://www.intercom.com",
+      "takeaway": "Mobbin 取证（intercom-5fe0463a）：启动器本身不带字，数字用角标挂在图标右上角外探",
+      "decisionImpact": "T4：槽位在入口右上角外探，数字封顶后窄，点和数字二选一"
+    },
+    {
+      "url": "https://www.ferndesk.com",
+      "takeaway": "Mobbin 取证（ferndesk-0e209d9a）：深色圆图标入口，无字、无快捷键提示",
+      "decisionImpact": "快捷键 ⌘J 不上入口，只放悬停提示和 aria-label"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "D-1122：收起后只有顶栏入口，保留脸、状态和待确认数",
+      "source": "docs/design/boards/2026-11-22-nomi-entry-topbar/NomiEntryTopbar.board.json D1",
+      "stillValid": "部分：12-02 板把活形象搬回右下，顶栏退为 36px 开关；「等确认的条数一直看得见」仍算数，本板用数字角标满足"
+    },
+    {
+      "what": "12-02 + #1773（D7）：活形象住右下收起入口，打开时移交面板头",
+      "source": "docs/design/boards/2026-12-02-ux-u1-agent-topbar/UxU1AgentTopbar.board.json agent.dock-default",
+      "stillValid": "算数：位置、点击、快捷键不变，只改长相（190×62 带字 → 36×36）"
+    },
+    {
+      "what": "12-06 方向检查：胶囊遮挡底部控件是外壳安全区（N-4）的根因，「保留入口 + 建安全区 vs 收回顶栏」待用户权衡",
+      "source": "docs/engineering/direction-checks/2026-12-06-window-shell-layout.md",
+      "stillValid": "算数：本板只把盖住的面积缩小，不做安全区、不删入口（方案 B 交用户）"
+    },
+    {
+      "what": "小的可见改动由协调自批，大的交用户",
+      "source": "协调会话 2026-12-14 决定",
+      "stillValid": "算数：本板是长相与文字的收口，位置与行为不变"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "入口角标 · 待确认条数",
+      "max": "封顶 9+（NOMI_ENTRY_BADGE_MAX），实际可到 120 条以上",
+      "source": "src/ui/app-shell/shell/nomiEntryLook.ts",
+      "layout": "角标最小高 16、固定窄宽，外探入口右上，不撑大入口；悬停写全数",
+      "board": "NomiCornerEntry",
+      "element": "corner.badge-cap"
+    },
+    {
+      "where": "入口悬停提示 · 最长一句",
+      "max": "英文 Windows「Open Nomi (Ctrl+J) · Nomi is here · New messages: 99」约 52 字符",
+      "source": "src/i18n/locales/appShell.ts + agentPanelV4 词条",
+      "layout": "向上展开、右缘对齐入口，400 宽内放得下",
+      "board": "NomiCornerEntry",
+      "element": "corner.tooltip-longest"
+    }
+  ],
+  "components": [
+    "src/ui/app-shell/shell/ShellAgentHost.tsx",
+    "src/ui/app-shell/shell/useNomiEntry.ts",
+    "src/ui/app-shell/shell/nomiEntryLook.ts"
+  ],
+  "appearsIn": [
+    {
+      "place": "画布右下收起入口（生成画布 portal 进画布层 right-4 bottom-4，其余非分镜页 right-5 bottom-5）",
+      "files": [
+        "src/ui/app-shell/shell/ShellAgentHost.tsx",
+        "src/workbench/WorkbenchShell.tsx"
+      ],
+      "board": "NomiCornerEntry",
+      "element": "corner.idle"
+    },
+    {
+      "place": "顶栏 36×36 侧栏开关（只读槽位的点表 look.dot，不含脸）",
+      "files": [
+        "src/ui/app-shell/shell/ShellTopBar.tsx",
+        "src/ui/app-shell/shell/ShellNomiEntry.tsx"
+      ],
+      "board": "NomiCornerEntry",
+      "element": "corner.unread"
+    },
+    {
+      "place": "Agent 面板头部 38px 活形象（同一套细调几何，不传 count）",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "NomiCornerEntry",
+      "element": "face.tune"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/ui/app-shell/shell/agentFormProbe.testkit.ts",
+      "reason": "测试夹具，只在单测里挂真入口，不进产品界面"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "CE-1",
+      "function": "一眼看见有几条等我确认",
+      "before": "胶囊上「等你确认 N」整句字",
+      "after": "corner.needs-confirm",
+      "placement": "direct",
+      "ifRemoved": "创作者看不到等确认的条数，Nomi 停在那儿等人，创作停摆（违反 D-1122）"
+    },
+    {
+      "censusId": "CE-2",
+      "function": "知道 Nomi 在做 / 做完 / 出错",
+      "before": "胶囊上状态短句 + 脸",
+      "after": "corner.running",
+      "placement": "direct",
+      "ifRemoved": "在做、做完、出错只剩脸的细微差别，容易错过一步没成"
+    },
+    {
+      "censusId": "CE-3",
+      "function": "知道快捷键 ⌘J",
+      "before": "胶囊第二行 ⌘J",
+      "after": "corner.idle",
+      "placement": "menu",
+      "frequency": "不知道（没有使用数据）；快捷键是老用户习惯，新用户看顶栏开关的悬停",
+      "peerPlacement": "9 家同类里没有一家把快捷键写在收起入口上（Obvious / Notion / Intercom / Luma / TapNow 都放悬停或输入框占位）",
+      "ifRemoved": "新用户不知道可以用 ⌘J 叫回 Nomi（悬停提示和读屏里仍有）"
+    },
+    {
+      "censusId": "CE-4",
+      "function": "点一下叫回 Nomi",
+      "before": "整个胶囊可点",
+      "after": "corner.idle",
+      "placement": "direct",
+      "ifRemoved": "收起后叫不回面板（顶栏开关之外的第二个入口没了）"
+    },
+    {
+      "censusId": "CE-5",
+      "function": "看到有新消息",
+      "before": "胶囊上「N 条新消息」字",
+      "after": "corner.unread",
+      "placement": "direct",
+      "ifRemoved": "错过 Nomi 主动发来的消息"
+    }
+  ],
+  "elements": [
+    {
+      "id": "corner.idle",
+      "region": "画布右下 · 收起态入口",
+      "label": "空闲：36×36 同款皮肤小方（rounded-nomi + border-nomi-line + bg-nomi-paper + shadow-nomi-md，与顶栏开关同尺寸），里面 28 舞台的脸，没有任何字、没有 ⌘J；跟左下缩放簇同高、同一条中线（差 0）；整句「打开 Nomi（⌘J）· Nomi 在这儿」只在悬停提示和读屏",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover"
+      ],
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
+      "status": "in-progress",
+      "owner": "L-nomi-corner-entry-a（本线 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "高 36、宽 36",
+        "与缩放簇中线差 0",
+        "无可见文字，aria-label 含 ⌘J / Ctrl+J"
+      ]
+    },
+    {
+      "id": "corner.unread",
+      "region": "画布右下 · 收起态入口",
+      "label": "有新消息：脸向左上看 + 槽位里一个蓝点（槽位归 NomiAgentFace，点和数字二选一）；悬停多一句「N 条新消息」",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover"
+      ],
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
+      "status": "in-progress",
+      "owner": "L-nomi-corner-entry-a（本线 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "槽位里是点、不是数字",
+        "悬停含未读条数"
+      ]
+    },
+    {
+      "id": "corner.running",
+      "region": "画布右下 · 收起态入口",
+      "label": "在做：脸变圆 + 外圈蓝弧转（现有 ring），槽位空；悬停「Nomi 正在做」",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover"
+      ],
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
+      "status": "in-progress",
+      "owner": "L-nomi-corner-entry-a（本线 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "弧在转，减弱动效时停转但留着",
+        "槽位无点无数"
+      ]
+    },
+    {
+      "id": "corner.needs-confirm",
+      "region": "画布右下 · 收起态入口",
+      "label": "等你确认：容器换 warning 底、脸换警觉眼、槽位画数字角标（常驻，封顶 9+），悬停写全数「等你确认 N 条」（D-1122：等确认的条数一直看得见）",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover"
+      ],
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
+      "status": "in-progress",
+      "owner": "L-nomi-corner-entry-a（本线 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "角标数字等于待确认条数，超 9 写 9+",
+        "悬停读 agentPanelV4.dockNeedsConfirm，不再有第二份「等你确认 N」"
+      ]
+    },
+    {
+      "id": "corner.done",
+      "region": "画布右下 · 收起态入口",
+      "label": "刚做完：弧形笑眼 + 槽位里一个绿点，2.4 秒后自己回空闲",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
+      "status": "in-progress",
+      "owner": "L-nomi-corner-entry-a（本线 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "绿点出现在槽位里（脸上的点表和顶栏 look.dot 收成一张）"
+      ]
+    },
+    {
+      "id": "corner.failed",
+      "region": "画布右下 · 收起态入口",
+      "label": "有一步没成：脸歪 −9° + 槽位里一个红点；悬停「有一步没成」",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
+      "status": "in-progress",
+      "owner": "L-nomi-corner-entry-a（本线 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "红点在槽位里"
+      ]
+    },
+    {
+      "id": "corner.badge-cap",
+      "region": "画布右下 · 角标边界",
+      "label": "待确认 120 条：角标封顶 9+（常量 NOMI_ENTRY_BADGE_MAX 不改），悬停写全数 120；角标压在花底 / 节点上也要读得清",
+      "change": "changed",
+      "states": [
+        "max-count",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
+      "status": "in-progress",
+      "owner": "L-nomi-corner-entry-a（本线 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "角标宽度固定窄，不撑大入口",
+        "悬停含 120"
+      ]
+    },
+    {
+      "id": "corner.tooltip-longest",
+      "region": "画布右下 · 悬停提示",
+      "label": "最长悬停句（Windows，未读 99）：「打开 Nomi（Ctrl+J）· Nomi 在这儿 · 99 条新消息」，向上展开、右缘对齐入口，400 宽内放得下",
+      "change": "changed",
+      "states": [
+        "long-text",
+        "zh-en",
+        "hover"
+      ],
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
+      "status": "in-progress",
+      "owner": "L-nomi-corner-entry-a（本线 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "提示不出窗口、不被画布工具条遮"
+      ]
+    },
+    {
+      "id": "corner.narrow-664",
+      "region": "画布右下 · 窄画布 664",
+      "label": "舞台宽 664：加节点条已按现有合同抬到 bottom-60（CanvasToolbar.lifted），36×36 入口与它不重叠；不新增任何宽度判断",
+      "change": "changed",
+      "states": [
+        "narrow",
+        "zh-en"
+      ],
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
+      "status": "in-progress",
+      "owner": "L-nomi-corner-entry-a（本线 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "入口与抬起的加节点条矩形不相交"
+      ]
+    },
+    {
+      "id": "corner.narrow-400",
+      "region": "画布右下 · 窄画布 400",
+      "label": "舞台宽 400：入口 344–384，加节点条 71–329，横向隔 15px，不重叠",
+      "change": "changed",
+      "states": [
+        "narrow",
+        "zh-en"
+      ],
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx（收起入口）+ src/design/identity.tsx（NomiAgentFace 的槽位 count / 点）",
+      "status": "in-progress",
+      "owner": "L-nomi-corner-entry-a（本线 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "入口与加节点条矩形不相交"
+      ]
+    },
+    {
+      "id": "face.tune",
+      "region": "Nomi 形象（所有用到 NomiAgentFace 的地方）",
+      "label": "形象细调：T1 眼睛按 Obvious 比例更小更近（idle 眼 3.0×6.0、top 6.4、left 7.0 / 12.0，其它姿态同比例缩）；T2 收起入口里身体去掉 ring-1（容器那一圈线承担）；暗色身体 ink 与 ink-80 样张并排挑一",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/design/identity.tsx（NomiAgentFace）",
+      "status": "in-progress",
+      "owner": "L-nomi-corner-entry-a（本线 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "面板头 38px 与入口 28 舞台的脸同一套几何",
+        "小尺寸（mark 16px）眼睛不糊"
+      ]
+    }
+  ]
+}

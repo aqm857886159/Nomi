@@ -198,7 +198,7 @@
     {
       "id": "agent.dock-default",
       "artboard": "01-dock-task-light-zh",
-      "label": "生成画布 Agent 默认右侧停靠（初始仍收起，点开从右侧推开画布，保留一键切回小窗）；收起态在 ShellAgentHost 右下展示 48px 活形象胶囊（有 layerTarget 的生成画布 portal 至画布层 right-4 bottom-4 避开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 收起不挂右下胶囊）+ 状态短句 + ⌘J",
+      "label": "生成画布 Agent 默认右侧停靠（初始仍收起，点开从右侧推开画布，保留一键切回小窗）；收起态在 ShellAgentHost 右下只留 36×36 形象小方（同款皮肤，舞台 28；状态靠脸和一个槽位——点或数字角标；整句话只在悬停提示和读屏，不再有状态短句和 ⌘J 行；见 NomiCornerEntry 板），有 layerTarget 的生成画布 portal 至画布层 right-4 bottom-4 避开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 收起不挂右下入口",
       "change": "changed",
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx",
       "anchor": "[data-board=\"agent.dock-default\"]",
