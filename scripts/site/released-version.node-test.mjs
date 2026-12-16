@@ -248,4 +248,5 @@ test('模拟部署门岗的构建环境是显式白名单：不带 CI 变量，�
   assert.equal(env.WORKERS_CI, '1')
   assert.equal(env.CI, 'true')
   assert.equal(env.PATH, '/usr/bin')
+  assert.equal(env.NOMI_SITE_QR_STATE, 'committed') // 检查路径不读墙上时间
 })

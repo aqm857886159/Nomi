@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { gitNameStatus } from '../lib/gitPaths.mjs'
 import { retryTransientSync } from '../lib/transientRetry.mjs'
+import { QR_STATE_ENV } from '../marketing/community-qr.mjs'
 import { shouldRunSiteDeployRebuild } from '../validation-policy.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -40,7 +41,8 @@ export function buildCloudflareBuildEnv(parentEnv = process.env) {
   for (const key of BUILD_TOOLCHAIN_ENV_KEYS) {
     if (parentEnv[key] !== undefined) env[key] = parentEnv[key]
   }
-  return { ...env, ...CLOUDFLARE_DEFAULT_BUILD_ENV }
+  // 这是检查不是部署：群码过期态沿用已提交首页，不读墙上时间（真部署仍按当下时间构建）。
+  return { ...env, ...CLOUDFLARE_DEFAULT_BUILD_ENV, [QR_STATE_ENV]: 'committed' }
 }
 
 export function evaluateShallowMarketingStatus({
