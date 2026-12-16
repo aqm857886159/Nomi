@@ -116,6 +116,10 @@
       "symbol": "publicRunData"
     },
     {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "publicDirectionCandidates"
+    },
+    {
       "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
       "symbol": "isBareCodeMessage"
     }
@@ -135,6 +139,7 @@
     "electron/capabilityCore/mcpRpcError.ts",
     "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
     "electron/capabilityCore/mcpOperationResult.ts",
+    "electron/capabilityCore/mcpToolResultsRunActions.ts",
     "electron/capabilityCore/mcpToolResultsRunRead.ts",
     "electron/capabilityCore/mcpLoopbackRpcCall.ts",
     "electron/capabilityCore/host.ts",

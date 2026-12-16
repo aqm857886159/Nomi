@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { Transport } from '@modelcontextprotocol/server'
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
@@ -23,6 +26,13 @@ import { encodeStructuredErrorMessage, VENDOR_ERROR_IPC_MARKER } from '../shared
 import { surfacePortFailureAdvice } from '../shared/surfacePortBinding'
 import { containPath } from '../agentLane/laneCodingPaths.mts'
 import { throwInputInvalid } from './transportFailure'
+import { publicRunData } from './mcpOperationResult'
+import type { McpTransport } from './mcpProtocol'
+import { dispatchProductionMethod } from './dispatcherProduction'
+import { createProductionRunE2eRenderer } from '../productionRun/productionRunE2eFixture'
+import { createProductionRunRepository } from '../productionRun/productionRunRepository'
+import { createProductionRunService } from '../productionRun/productionRunService'
+import { approveLatestScript, waitForProduction } from '../productionRun/productionRunTestHelpers'
 
 const path = '/Users/fixture/private.json'
 const windows = 'C:\\Users\\fixture\\secret'
@@ -242,6 +252,134 @@ it('keeps valid arguments and canonical data', () => {
 
 it('keeps successful Agent output', async () => {
   expect(await lane(valid, ok, 'pi')).toMatchObject({ content: [{ text: 'Script ready' }] })
+})
+
+const runIds = { projectId: 'project-1', runId: 'run-1' }
+const directionGate = { gateId: 'gate-direction-v1', status: 'waiting', scope: 'stage' }
+
+function readProduction(invoke: McpTransport['invoke'], target = 'run') {
+  return new Promise<unknown>(resolve => {
+    const protocol = createMcpProtocol({
+      send(frame) { resolve(frame); protocol.dispose() },
+      getLocale: () => 'en', isAppOpen: () => true,
+      invoke,
+    })
+    protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+      name: 'nomi_read', arguments: { target, ...runIds },
+    } })
+  })
+}
+
+it('production-mcp keeps all three selectable directions through the service, Run data, widget and summary', async ({ onTestFinished }) => {
+  const root = fs.mkdtempSync(join(os.tmpdir(), 'nomi-mcp-directions-'))
+  onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }))
+  const { projectId, runId } = runIds
+  const service = createProductionRunService({
+    repository: createProductionRunRepository({ projectDirResolver: () => root }),
+    projectRootResolver: () => root,
+    requestRenderer: createProductionRunE2eRenderer({ projectRootResolver: () => root, ffmpegPath: '' }),
+    policyResolver: () => ({ trustLevel: 'confirm_all' }),
+  })
+  const draft = service.createDraft({
+    ...runIds, playbook: { name: 'brand.promo', version: '1.0.0' }, origin: { host: 'codex' },
+    brief: { goal: 'Local-first Nomi product promo', durationSeconds: 60 },
+  })
+  expect(publicRunData(draft)).toMatchObject({ ...runIds, budget: { authorized: 0 }, origin: { host: 'codex' } })
+  const read = () => service.readProjection(projectId, runId)
+  const invoke: McpTransport['invoke'] = (method, params) => dispatchProductionMethod(method, params, {
+    productionRuns: service,
+    runTask: async () => { throw new Error('Unexpected submission') },
+    makeGateway: () => { throw new Error('Unexpected canvas access') },
+  })
+  await waitForProduction(() => read().gates.some(gate => gate.directionCandidates?.length === 3))
+  const waiting = read()
+  const candidates = waiting.gates.find(gate => gate.gateId === directionGate.gateId)!.directionCandidates!
+  expect(candidates.map(candidate => candidate.key)).toEqual(['documentary', 'kinetic', 'minimal'])
+  for (const { title, oneLiner } of candidates) {
+    expect(title).toBeTruthy()
+    expect(oneLiner).toBeTruthy()
+  }
+  const gates = [{ ...directionGate, directionCandidates: candidates }]
+  expect.soft(publicRunData(waiting)).toMatchObject({ gates })
+  expect.soft(await readProduction(invoke)).toMatchObject({ result: { structuredContent: {
+    nomiRunData: { ...runIds, status: 'awaiting_direction', gates, budget: { authorized: 0, actual: 0 } },
+    nomiRun: { gate: { kind: 'direction', candidates } },
+    nomiOutcome: { directionCandidates: candidates, nextActions: ['decide_direction'] },
+  } } })
+  await service.command(projectId, runId, {
+    commandId: 'choose-kinetic', expectedRevision: waiting.revision, type: 'gate.decide',
+    payload: { gateId: directionGate.gateId, status: 'approved', choiceKey: 'kinetic' }, issuedAt: new Date().toISOString(),
+  })
+  await waitForProduction(() => read().status === 'awaiting_script_review')
+  const artifact = (kind: string) => expect.objectContaining({ kind, artifactId: expect.any(String), version: 1 })
+  const script = await readProduction(invoke)
+  expect(script).toMatchObject({ result: { structuredContent: { nomiRunData: {
+    status: 'awaiting_script_review', gates: [{ gateId: directionGate.gateId, decidedChoiceKey: 'kinetic', directionCandidates: candidates }],
+    artifacts: expect.arrayContaining([artifact('script')]),
+  } } } })
+  expect(script).not.toHaveProperty('result.structuredContent.nomiRunData.artifacts', expect.arrayContaining([artifact('storyboard')]))
+  await approveLatestScript(service, projectId, runId)
+  expect(await readProduction(invoke)).toMatchObject({ result: { structuredContent: { nomiRunData: {
+    status: 'awaiting_storyboard_review', artifacts: expect.arrayContaining([artifact('storyboard')]),
+  } } } })
+  expect(await readProduction(invoke, 'run_events')).toMatchObject({
+    result: { structuredContent: { nomiRunData: { events: expect.arrayContaining([expect.objectContaining({ type: 'skill.loaded' })]) } } },
+  })
+})
+
+it('production-mcp keeps public nested facts but strips credentials from every other container', async () => {
+  const secrets = { key: 'secret-val', apiKey: 'sk-1234567890abcdef', secret: 'hidden', token: 'private', lease: 'handle' }
+  const job = { jobId: 'j', stageId: 'generate', status: 'needs_attention', errorCode: 'legacy_generation_writer_retired' }
+  const metadata = { shotId: 'shot-1', variantKey: 'fast' }
+  const raw = {
+    ...secrets, ...runIds, status: job.status, jobs: [{ ...job, metadata: { ...metadata, ...secrets } }],
+    directionCandidates: [secrets], nested: { gates: [{ directionCandidates: [secrets] }] },
+    gates: [{ ...secrets, candidates: [secrets], contract: { ...secrets, directionCandidates: [secrets] } }],
+    artifacts: [{ artifactId: 'v', poster: { token: 'private', expiresAt: 'later' } }],
+  }
+  const expected = {
+    ...runIds, status: job.status, jobs: [{ ...job, metadata }],
+    directionCandidates: [{}], nested: { gates: [{ directionCandidates: [{}] }] },
+    gates: [{ candidates: [{}], contract: { directionCandidates: [{}] } }],
+    artifacts: [{ artifactId: 'v', poster: { expiresAt: 'later' } }],
+  }
+  expect(publicRunData(raw)).toEqual(expected)
+  expect(await readProduction(async () => raw)).toHaveProperty('result.structuredContent.nomiRunData', expected)
+})
+
+it('production-mcp rejects malformed collections and never carries key permission down a diagnostic branch', () => {
+  const candidate = { key: 'secret-val', title: 'A', oneLiner: 'A shot' }
+  for (const raw of [
+    { gates: { directionCandidates: [candidate] } }, { gates: [{ directionCandidates: candidate }] },
+    { gates: [[{ directionCandidates: [candidate] }]] }, { gates: [{ directionCandidates: [[candidate]] }] },
+    { error: { gates: [{ directionCandidates: [candidate] }] } },
+    { metadata: { gates: [{ ...directionGate, directionCandidates: [candidate] }] } },
+  ]) expect(JSON.stringify(publicRunData(raw))).not.toContain('secret-val')
+})
+
+it('production-mcp keeps operation parameters without treating lookalike gate data as a Run', () => {
+  const parameters = { variantKey: 'fast', aspectRatio: '16:9' }
+  const operation = { operationId: 'o', state: 'draft', candidate: { parameters: { ...parameters, key: 'secret-val' } } }
+  const gates = [{ ...directionGate, directionCandidates: [{ key: 'secret-val', title: 'A', oneLiner: 'A shot' }] }]
+  const reply = buildToolOutcome('nomi_read', { target: 'operation' }, { operation, gates })
+  expect(reply.outcome).toHaveProperty('operation.candidate.parameters', parameters)
+  expect(JSON.stringify(reply)).not.toContain('secret-val')
+})
+
+it('production-mcp never echoes a credential, URL or path as a selectable direction', async () => {
+  const safe = { key: 'dir-2', title: 'Studio', oneLiner: 'Close-ups' }
+  for (const key of ['sk-1234567890abcdef', 'sk-short', path, windows, 'https://example.org/private', { value: 'secret-val' }]) {
+    const directionCandidates = [{ ...safe, key }, { ...safe, apiKey: 'secret-val', nested: { key: 'secret-val' } }]
+    const raw = { ...runIds, gates: [{ ...directionGate, directionCandidates, decidedChoiceKey: key }] }
+    const frame = await readProduction(async () => raw)
+    const decision = buildToolOutcome('nomi_run_gate', { action: 'decide', gateId: directionGate.gateId, choiceKey: key }, raw)
+    expect(JSON.stringify([publicRunData(raw), frame, decision])).not.toContain(JSON.stringify(key))
+    expect(JSON.stringify(frame)).not.toContain('secret-val')
+    expect(frame).toMatchObject({ result: { structuredContent: {
+      nomiRunData: { gates: [{ directionCandidates: [safe] }] },
+      nomiRun: { gate: { candidates: [safe] } }, nomiOutcome: { directionCandidates: [safe] },
+    } } })
+  }
 })
 
 it('keeps protocol error identity separate from list guidance', async () => {

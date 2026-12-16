@@ -14,6 +14,7 @@
 | 429d1de70 | pi 对准备和执行的 throw 直接取 message | 自定义约束、短值、准备异常、重放 |
 | b434b142d | 拒绝和代理错误绕过工具投影 | 本地拒绝缺动作，桥返回上游原话 |
 | #2009 完整 CI | 把可执行建议写进原话和领域动作列表，整串清洗抹掉公开字段 | 用户拒绝、审批抛错、原生路径拒绝、协议错误、旧回执与五出口对拍 |
+| #2009 production-mcp | 按字段名删掉方向候选的稳定标识，摘要却直接用原值 | 同一次读取的完整投影、卡片和摘要对合法标识与敏感值的处理分叉 |
 
 ### 2. 为什么复发
 
@@ -25,6 +26,8 @@
 
 ### 4. 靶子独立性检查
 
+`production-mcp-journey.e2e.mjs` 第 252–349 行要求外部助手能按 `kinetic` 选方向，读回同一决定，按产物 ID 和版本继续审稿。`mcpConversationJourney.test.ts` 只核对摘要里的候选，`nomiMcpProductionRuns.test.ts` 的完整投影只用导出门，漏掉了方向门。验收要让服务的三组键、标题和描述同时到达完整数据、卡片与摘要，读回决议、剧本、分镜、事件和任务状态。空结果、全部删键、任意位置放行裸键或回显敏感标识均失败。2026-12-30 同跑这组正反例和原 74 份失败回执，任一不符即重开。
+
 判据来自协调的任务书。本线写回放与实现，独立复核留给协调与 @pr-verifier-2。初版矩阵修前 76 项中 53 红，成功对照两项把返回替换为一律拒绝时均红。检查整份返回，非只查首行。保留 Agent 自己按结构生成的小写类型提示，区别于校验器原文。
 
 ### 5. 这一整块归谁（P0）
@@ -34,6 +37,8 @@
 我们哪里绕开了它：electron/capabilityCore/mcpInputValidationDetails.ts:54 复制 schema 遍历，electron/agentLane/laneToolInputBoundary.mts:154 放走准备异常，electron/capabilityCore/mcpRpcError.ts:56 直接转发。npm 查询 MCP 最新 2.5.0、pi-agent-core 和 pi-schema 1.10.0、Zod 4.6.7（安装 3.25.76）。本轮不切换 SDK 或 Zod 主版本。SDK 不能决定项目租约、重放与逐镜确认。2026-12-30 按 mcp-protocol 的动态目录、容忍钩子与审批要求复核，原生接口能提供同等字段与生命周期时移除适配。
 
 ## 先查别人
+
+方向标识的归属见 `productionRunTypes.ts` 的 `ProductionDirectionCandidate` 和 `productionRunProjections.ts` 的 `safeRunProjection`。沿用 `59f0a8a95` 对公开标识先验值再外发的原则。全局放行裸键会暴露未知字典，改名会破坏旧客户端。只从根对象的 `gates[].directionCandidates[]` 提取公开候选，摘要与决定回执共用同一投影，保留通用脱敏规则。
 
 - [Anthropic 的工具设计](https://www.anthropic.com/engineering/writing-tools-for-agents)要求指出具体改法。采用字段、枚举、近似键，禁止输出调用栈。
 - [MCP Tools](https://modelcontextprotocol.io/specification/latest/server/tools) 分开协议错误和工具失败，[分页](https://modelcontextprotocol.io/specification/latest/server/utilities/pagination)保留不透明游标。维持 -32602、isError 和原游标。
@@ -76,7 +81,7 @@
 
 - MCP SDK、pi 和 Zod 保留原判定。字段名、枚举、范围与近似键由 `toolInputIssues.ts` 生成公开事实，不能再把未知规则字符串当 reason。MCP 适配只负责协议字段、语言和工具名。
 - `capabilityErrorProjection.ts` 的语义表同时持有内外助手的措辞和恢复步骤。普通异常进入共享净化。领域拒绝继续使用 `generationFailureWire` 确证，`laneToolContract.ts` 将同一决定写入 pi 的正文和公开信封。审批、撤销和任务提交权不变。
-- 本次 CI 复核把审批、原生工具、字段明细等入口纳入合同，按同一组 38 个符号用 door-map 对照 `b2bb9fbd0` 与修复版。排除 mcpHttpBridge 之外 6 个同名的 failureMessage，入口从 92 个到 100 个，新增调用复用拒绝回执和字段投影。
+- 先按 38 个符号用 door-map 对照 `b2bb9fbd0` 与 `8ed1cb0e3`。排除 mcpHttpBridge 之外 6 个同名的 failureMessage，入口从 92 个到 100 个。本轮纳入 `projectData` 和 `publicDirectionCandidates` 后共 40 个符号、103 个入口。完整投影、摘要和决定回执都从后者取候选。
 - 12 月 17 日复核发现，B6 直连抛出的租约异常只有码，原来只测带动作的 RPC。默认中文和显式英文都可能把用户提示当机器动作。按 reselect_project 恢复缺省指令，保留显式动作。真实模型还曾在查项目后丢掉租约，现将会话和项目匹配步骤一起写入正文。中英文各补两条测试，与原 76 条分开计量。
 - 初版 71 条失败样本与两条成功对照先于实现运行。随后加入完整侧栏、资源 URI、超限导入，在 Vitest 的加载阶段从 git show 读基线源码，原 71 条输出与初次回放逐条相同。再根据人工核查把 `Invalid input: expected record, received number` 计入裸校验器文案。两次回放均使用最终相同判据。Agent 按结构生成的小写类型提示受 `laneToolInputBoundary.test.ts:180,192,194` 约束，不算原样转发的异常。
 - 复核命令为 `NOMI_TOOL_AUDIT=1 pnpm exec vitest run electron/capabilityCore/mcpSelfHealing.test.ts`。复核基线时在 4863a2a7 只放入该新测试，按 AUDIT 行汇总 exposed 与 actionable。成功对照分别检查合法 MCP 参数与规范结果、合法 Agent 输出。下表仅统计初版回放，真实模型另见设计卡 ★1。
@@ -98,7 +103,13 @@
 - 退役工具仍拒绝，`-32602` 和精确消息不变。未知工具的刷新步骤随 SDK 的 data 发出。技能按 URI 无效、未知资源、未找到、版本已变化区分处理，名称经 toolField 检查，URI 和后端异常留在内部。
 - `zodFieldDetail` 从归一结果取路径和期望类型，原始 invalid_* 不再导致整段字段消失。`buildToolErrorOutcome` 只把已确证的动作列入 recoveryActions，通用核对指令放在 nextAction。只保留无凭据的版本化回环集合地址。供应商信封解码、检查字段，再按原编码核对，任一项不合格只显示安全正文。
 - 审批拒绝是本轮终态，用户反馈逐字交还。公开的 before_tool 拒收原话不追加指令，技术异常继续脱敏。原生路径拒绝从构造时就不接收绝对路径，在 pi 只留下 message 前登记同一份失败。允许读已安装技能、拒绝未授权源码、批准后正常执行共同防止一律拒绝。
-- 原 74 个审计样本与 2 个成功对照全保留。另有 4 个会话及项目定位用例和 8 个 CI 契约用例，合计 88/88。新增用例单独检查拒绝原话、恶意输入及走查所需字段，不并入 74 份可执行指引。四个原回归文件 23/23 通过，五出口 golden 未改。桌面走查只核对脚本及其后端契约，Linux 单项失败原因仍未实证。
+- 原 74 个审计样本、2 个成功对照、4 个会话及项目定位用例和 8 个 CI 契约用例全保留。新增 5 个 production-mcp 用例后共 93/93，失败回执的分母仍为 74。此前四个原回归文件 23/23 通过，五出口 golden 未改。
+
+### production-mcp 复核（2026-12-17）
+
+Linux 制品报第 255 行找不到 `kinetic`。在 `8ed1cb0e3` 用走查夹具、制作服务和 SDK 内存传输复现。首批 4 例中 2 例失败，完整数据丢失三个方向标识，卡片从 direction 变成 stage，另一个反例在摘要中读到测试密钥。把投影替换为空对象时草稿预算断言也失败。修后原 4 例及追加的操作参数对照均通过。危险标识对应的候选整项省略，避免把脱敏占位符当作可选方向。其余合法候选照常可选。
+
+用 TypeScript 遍历 Run、事件、产物、卡片、生成操作及报价等类型，对 216 个不同属性名运行 `isSecretFieldName`，另查动态字典和实际构造代码。命中 5 种名称。`authorizationDigest` 和 `authorizationEnvelope` 在门类型上，`safeRunProjection` 不发出。操作 `authorization`、预览和海报的 `token` 继续过滤。裸 `key` 只出现在方向候选及其下游卡片，模型目录的参数描述走独立读面。参数字典、任务元数据和诊断不能获得候选权限。`decidedChoiceKey`、`variantKey`、`budget.authorized` 均不命中。
 
 纯 Node 的 `pnpm run test:agent-runtime` 修后 535/535 通过，零跳过。C58 在下一次模型请求里同时核对已读技能、越界拒绝和未泄露的源码。审批组核对工具未执行、错误形状、转录与下一轮原话。
 

@@ -66,6 +66,8 @@ SDK / pi 判定入参，toolInputIssues 归一，generationFailureWire 确证公
 
 ## ★8 真实条件
 
+2026-12-17 补核 `production-mcp`。用真实制作服务、文件仓库、走查的 `createProductionRunE2eRenderer` 和内存 MCP 跑方向、剧本、分镜与事件。另用 Node 加载 tsx 重放至合同确认，走测试租约和模拟手势，未接桌面会话或供应商。草稿预算为 0，三个方向的键和文案在完整投影、卡片和摘要一致。选 `kinetic` 后读回相同的 `decidedChoiceKey`，剧本、分镜版本均为 1，读到两条 `skill.loaded`。物化结果的 `nomiOutcome.bindingCount` 为 8，完整仓库首镜字幕为 1、叠化 12 帧。重建服务并重读仓库前后均为 8 镜 `needs_attention`，零提交、实付及未结算均为 0。桌面任务中心、选择稳定性、画布撤销及进程重启由 Linux 走查验证，本轮未跑。
+
 此前的真实 Codex 客户端经 stdio 读取临时项目。本次 CI 修复在 macOS 复跑纯 Node、Vitest 和静态门岗，未重跑真实模型。逐项核查 `resident-composer-receipt-fix` 的拒绝、权限与文件保存失败，`mcp-skills-integration` 的正文、附件、过期版本与路径穿越，以及 `mcp-l1-handshake` 的身份、协议错误和 `operation`、`leaseHandle` 两个字段。仅验证后端契约，未运行 Electron、Playwright、Linux 走查、真实付费或 UI，不能据此确认 Linux 失败项。
 
 ## ★9 验收与回滚
@@ -75,9 +77,10 @@ SDK / pi 判定入参，toolInputIssues 归一，generationFailureWire 确证公
 | 反例或对照 | 自验结果 | 证据 |
 |---|---|---|
 | 裸租约异常、带动作的 RPC、两种语言 | 直连与回环指向同一项目，保留明确动作和本地化提示 | B6 2/2、mcpRpcError 11/11 |
-| 参数、嵌套异常、拒绝、超时 | 74/74 有指引，0/74 命中泄露规则。39 个 nextAction、29 个 Next 行、6 个等价指引 | NOMI_TOOL_AUDIT，另计 2 个成功对照、4 个项目和会话用例、8 个 CI 契约用例，文件共 88/88 |
+| 参数、嵌套异常、拒绝、超时 | 74/74 有指引，0/74 命中泄露规则。39 个 nextAction、29 个 Next 行、6 个等价指引 | NOMI_TOOL_AUDIT，另计 2 个成功对照、4 个项目和会话用例、8 个 CI 契约用例和 5 个 production-mcp 用例，文件共 93/93 |
+| 制作投影 | 仅 `gates[].directionCandidates[].key` 可带合法方向标识，危险候选不进入任何选项，普通字典仍剥除敏感字段 | mcpSelfHealing、nomiMcpProductionRuns、mcpConversationJourney、mcpVisibilityStack、mcpProtocol 共 133/133，另跑 Widget、回执、确认和制作投影相关 5 文件 111/111 |
 | 原协议、校验路径、技能和五出口 | 修前 7 条失败，修后 23/23 通过 | nomiGenerateRetirement、timelineTransportAdapters、nomiMcpSkills、failureExits.parity |
 | 审批、用户反馈和原生读权限 | 修前四文件回环 5/46 失败，修后全套 535/535 通过，零跳过 | test:agent-runtime |
 | MCP 和 lane 套件 | MCP 87 文件，1,099 通过、4 跳过。lane 45 文件，462 通过、1 跳过 | mcp*.test.ts、lane*.test.ts 和 shared/agentLane，含前列用例，不重复求和 |
 | 一律拒绝或伪造空画布 | 成功数据原样返回，过期不能得到空画布 | 两条成功对照、B6 |
-| 协议文件行数 | 相对 `origin/main` 的 `fef4244f3`，mcpProtocol 净增 0 行，mcpProtocolResources 净减 2 行 | git diff --numstat、check:self-written、check:filesize |
+| 协议文件行数 | 相对 `origin/main` 的 `978ffb47e`，mcpProtocol 净增 0 行，mcpProtocolResources 净减 2 行 | git diff --numstat、check:self-written、check:filesize |

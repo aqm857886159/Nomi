@@ -1,5 +1,7 @@
 import { sanitizeCapabilityErrorText, toolField } from "../shared/agentCapabilities/capabilityErrorProjection";
 import { safeNomiDeepLink } from "./mcpToolResultsArtifact";
+import { publicDirectionCandidates } from "./mcpOperationResult";
+import type { ProductionDirectionCandidate } from "../productionRun/productionRunTypes";
 import {
   echoLine,
   L,
@@ -15,26 +17,18 @@ import { isAnchorCheckpointGate } from "../productionRun/anchorCheckpoint";
 import { projectGenerationRecovery } from "./generationRecoveryProjection";
 import { userStopDetailsForRun, userStopTextLines } from "./mcpToolResultsUserStop";
 
-type DirectionCandidate = { key: string; title: string; oneLiner: string };
-
 /** B1：从投影里挑出「waiting 的方向门 + 其候选」（用于转述三选一 + 结构化字段）。 */
 function waitingDirectionGate(
   value: Record<string, unknown>,
-): { gateId: string; candidates: DirectionCandidate[] } | null {
+): { gateId: string; candidates: ProductionDirectionCandidate[] } | null {
   const gates = Array.isArray(value.gates) ? (value.gates as Array<Record<string, unknown>>) : [];
   const gate = gates.find((item) => str(item.gateId).startsWith("gate-direction-") && str(item.status) === "waiting");
   if (!gate) return null;
-  const rawCandidates = Array.isArray(gate.directionCandidates)
-    ? (gate.directionCandidates as Array<Record<string, unknown>>)
-    : [];
-  const candidates = rawCandidates
-    .map((candidate) => ({ key: str(candidate.key), title: str(candidate.title), oneLiner: str(candidate.oneLiner) }))
-    .filter((candidate) => candidate.key && candidate.title);
-  return { gateId: str(gate.gateId), candidates };
+  return { gateId: str(gate.gateId), candidates: publicDirectionCandidates(gate.directionCandidates) };
 }
 
 /** B1：候选清单转述（每行一句话方向 + 兜底「都不要，我来描述」）——给模型走 elicitation 前的原材料。 */
-function directionCandidateLines(ctx: ResultFormatContext, candidates: DirectionCandidate[]): string[] {
+function directionCandidateLines(ctx: ResultFormatContext, candidates: ProductionDirectionCandidate[]): string[] {
   if (!candidates.length) return [];
   return [
     L(ctx, "定方向（三选一，选完我再拟分镜）：", "Pick a direction (choose one; I will draft the storyboard after):"),

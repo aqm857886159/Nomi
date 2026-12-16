@@ -5,9 +5,9 @@
   },
   "id": "2026-12-16-mcp-self-healing-errors",
   "problem_type": "Tool failures must carry actionable public facts across transports",
-  "symptom": "MCP and pi returned validator text, exception stacks and local paths without a usable recovery action. CI also found lost approval and project access reasons, schema paths and discovery errors, changed protocol messages and invented recovery actions.",
-  "direct_cause": "Unknown reasons were copied from validation messages, exceptions escaped pi preparation and execution, and RPC serialized arbitrary nested details. A raw lease error on the B6 direct route has no nextAction. The new projection substituted localized user copy for the machine action, even though the coded failure survived. The new renderer appended advice to final decisions, treated native denials as unclassified exceptions, scrubbed paths together with validator codes, and used generic advice as a confirmed domain action.",
-  "class_root": "Consumers need the original decision, safe field facts and an executable next step for recoverable failures. The design let transport formatting replace the owner’s decision and conflate a terminal refusal, public evidence and machine guidance.",
+  "symptom": "MCP and pi returned validator text, exception stacks and local paths without a usable recovery action. CI also found lost approval and project access reasons, schema paths and discovery errors, changed protocol messages and invented recovery actions. Linux production-mcp lost all direction IDs in nomiRunData and the widget while the summary still exposed raw IDs.",
+  "direct_cause": "Unknown reasons were copied from validation messages, exceptions escaped pi preparation and execution, and RPC serialized arbitrary nested details. A raw lease error on the B6 direct route has no nextAction. The new projection substituted localized user copy for the machine action, even though the coded failure survived. The new renderer appended advice to final decisions, treated native denials as unclassified exceptions, scrubbed paths together with validator codes, and used generic advice as a confirmed domain action. publicRunData stripped every bare key by name. The read and decision summaries mapped the original candidates separately.",
+  "class_root": "Consumers need the original decision, safe field facts and an executable next step for recoverable failures. The design let transport formatting replace the owner’s decision and conflate a terminal refusal, public evidence and machine guidance. The projection did not distinguish a public identifier at its owned path from a credential in arbitrary data.",
   "affected_population": [
     "External MCP callers, loopback clients and internal Agent tools"
   ],
@@ -37,12 +37,14 @@
     "electron/agentLane/laneCodingPaths.mts",
     "electron/agentLane/laneNativeAssembly.mts",
     "electron/capabilityCore/transportFailure.ts",
-    "electron/agentLane/laneApprovalGate.ts"
+    "electron/agentLane/laneApprovalGate.ts",
+    "electron/capabilityCore/mcpToolResultsRunActions.ts"
   ],
   "entry_points": [
     "tools/call via SDK and loopback RPC",
     "pi prepareArguments, beforeToolCall, execute, replay and failure receipts",
-    "Approval policy and feedback, native coding paths, resources/read, prompts/get and five-exit parity"
+    "Approval policy and feedback, native coding paths, resources/read, prompts/get and five-exit parity",
+    "nomi_run_start, nomi_read (run, run_events, artifact, operation), generation widgets and the nomi_run_gate decision summary"
   ],
   "external_sources": [
     {
@@ -62,7 +64,8 @@
     "Recoverable failures carry safe machine guidance. An explicit refusal is the instruction itself. A blocked tool must not execute. Unknown failures do not acquire confirmed recoveryActions.",
     "Valid results and denial, timeout and spend semantics survive unchanged.",
     "Session recovery is executable without a supplied RPC action in either locale. Retain trusted explicit actions and localize the human prompt separately. The text-only path must explain how to obtain a new handle and match it to the intended project.",
-    "Protocol errors preserve stable messages and list actions separately. Native access denials contain no resolved path. Validator details retain safe field names only."
+    "Protocol errors preserve stable messages and list actions separately. Native access denials contain no resolved path. Validator details retain safe field names only.",
+    "Only gates[].directionCandidates[].key can carry a bare direction ID in Run data. Full data, widget, read summary and decision must agree on safe IDs. Never publish a credential or path as a choice."
   ],
   "invariant_owner_layer": {
     "layer": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
@@ -346,12 +349,17 @@
     {
       "kind": "write",
       "path": "electron/capabilityCore/mcpOperationResult.ts",
-      "symbol": "publicRunData"
+      "symbol": "projectData"
     },
     {
       "kind": "write",
       "path": "electron/capabilityCore/mcpOperationResult.ts",
       "symbol": "sanitizeCapabilityErrorText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "publicDirectionCandidates"
     },
     {
       "kind": "write",
@@ -452,6 +460,16 @@
       "kind": "write",
       "path": "electron/capabilityCore/mcpToolErrorResults.ts",
       "symbol": "normalizeInvalidInputDetails"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResultsRunActions.ts",
+      "symbol": "publicDirectionCandidates"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "publicDirectionCandidates"
     },
     {
       "kind": "write",
@@ -576,10 +594,10 @@
   ],
   "door_reduction": {
     "before": 92,
-    "after": 100,
-    "why_not": "Count the same 38 symbols on b2bb9fbd0 and the CI follow-up, excluding six unrelated failureMessage entries outside mcpHttpBridge. The additional consumers use shared public fields, refusal projection and typed receipts. Native pi execution and JSON-RPC discovery still require their distinct entry points."
+    "after": 103,
+    "why_not": "The original 38 symbols covered 92 entries on b2bb9fbd0 and 100 on 8ed1cb0e3, excluding six unrelated failureMessage matches outside mcpHttpBridge. Adding projectData and publicDirectionCandidates yields 103. The Run data, read summary and decision receipt each require a projection. They now use the same safe candidates, while operations enter the generic data context."
   },
-  "generality_proof": "The shared projection discards unrecognized validation prose and shapes public facts at construction. Direct dispatch, typed RPC and pi hooks share the same handling of untrusted text and required recovery actions. At the gate a refusal already supplies the instruction. At native execution the boundary must preserve typed failures before pi erases their type. A recovery action in a public domain list requires positive evidence independent of generic nextAction.",
+  "generality_proof": "The shared projection discards unrecognized validation prose and shapes public facts at construction. Direct dispatch, typed RPC and pi hooks share the same handling of untrusted text and required recovery actions. At the gate a refusal already supplies the instruction. At native execution the boundary must preserve typed failures before pi erases their type. A recovery action in a public domain list requires positive evidence independent of generic nextAction. Run data, read summaries and gate decisions project the same candidate type. Only the root gate array can introduce this shape in Run data. Nested dictionaries, diagnostics and generation operations retain the ordinary secret-field filter.",
   "shared_boundaries": [
     {
       "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
@@ -615,6 +633,16 @@
       "path": "electron/capabilityCore/transportFailure.ts",
       "symbol": "zodFieldDetail",
       "responsibility": "Render a bounded path and constraint from normalized issues, without copying validator codes or values."
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "publicRunData",
+      "responsibility": "Retain validated direction IDs only at the production gate candidate path while filtering unknown properties and diagnostics."
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "publicDirectionCandidates",
+      "responsibility": "Publish only usable direction identifiers and scrubbed title and oneLiner fields across the Run, widget, summary and decision receipt."
     }
   ],
   "same_class_entry_points": [
@@ -641,6 +669,24 @@
       "entry_point": "registerMcpResourceAndPromptHandlers",
       "disposition": "enforced",
       "evidence": "nomiMcpSkills exercises missing, invalid, stale and valid requests. Host exceptions and unsafe prompt identifiers are absent from the full SDK frame."
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "entry_point": "buildToolResultPayload",
+      "disposition": "enforced",
+      "evidence": "The non-generation widget and nomiRunData share one projected result. The widget requires a string key to display a selectable direction."
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "entry_point": "waitingDirectionGate",
+      "disposition": "enforced",
+      "evidence": "The summary receives the original production.get projection before widget filtering. It must use the same candidate projection."
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolResultsRunActions.ts",
+      "entry_point": "buildGateDecisionOutcome",
+      "disposition": "enforced",
+      "evidence": "A decision may return choiceKey only if matched against a safe candidate."
     }
   ],
   "recurrence_of": [
@@ -650,13 +696,15 @@
   ],
   "recurrence": {
     "classification": "recurring",
-    "reason": "The same projection is used for arbitrary future validators, hook failures and discovery requests. Missing typed facts or conflating advice with domain actions can silently change a previously correct failure.",
+    "reason": "The same projection is used for arbitrary future validators, hook failures and discovery requests. Missing typed facts or conflating advice with domain actions can silently change a previously correct failure. Every direction read repeats this collision regardless of host or language.",
     "same_class_scan": [
-      "node scripts/door-map.mjs buildToolErrorOutcome createLaneToolInputBoundary extractSchemaValidationDetails handleTrustDowngrade issuesFromToolError laneFailureOfThrown laneToolFailureToRpc localConfirmationRefusal normalizeInvalidInputDetails projectForModel renderLaneToolFailure renderToolInputIssue rpcErrorFromPayload rpcErrorWirePayload safeLaneFailure toolArgumentsRejected toolFailureAdvice confirmationMessage mcpUnauthenticatedResponse failureMessage fastFailMessage generationDenialOutcome publicRunData readDiscovery safeToolIssue sanitizeCapabilityErrorText toolField publicToolReply toolErrorResult throwInputInvalid zodFieldDetail LaneCodingPathError settleLaneToolResult takeLaneToolFailure createLaneApprovalGate beforeToolRefusal throwLaneToolFailure settleWaiting",
+      "node scripts/door-map.mjs buildToolErrorOutcome createLaneToolInputBoundary extractSchemaValidationDetails handleTrustDowngrade issuesFromToolError laneFailureOfThrown laneToolFailureToRpc localConfirmationRefusal normalizeInvalidInputDetails projectForModel renderLaneToolFailure renderToolInputIssue rpcErrorFromPayload rpcErrorWirePayload safeLaneFailure toolArgumentsRejected toolFailureAdvice confirmationMessage mcpUnauthenticatedResponse failureMessage fastFailMessage generationDenialOutcome publicRunData readDiscovery safeToolIssue sanitizeCapabilityErrorText toolField publicToolReply toolErrorResult throwInputInvalid zodFieldDetail LaneCodingPathError settleLaneToolResult takeLaneToolFailure createLaneApprovalGate beforeToolRefusal throwLaneToolFailure settleWaiting projectData publicDirectionCandidates",
       "rg isError and error.message across electron/capabilityCore and electron/agentLane located both typed RPC and pi immediate exits.",
       "rg lease_expired and reselect_project found the direct projectLease.ts throw, canvasReadPublicError.ts, dispatcherProjectSession.ts and generationFailureCopy.ts. Existing tests covered only an explicit action in mcpToolResults.test.ts.",
       "Checked throwInputInvalid, zodFieldDetail, LaneCodingPathError, settleLaneToolResult and takeLaneToolFailure with door-map plus the resident-composer-receipt-fix, mcp-skills-integration and mcp-l1-handshake readers.",
-      "CI follow-up on b2bb9fbd0 reproduced 7 failures in 23 Vitest cases and 5 failures in 46 Node loopback cases. After repair the original Vitest cases passed 23/23 and test:agent-runtime passed 535/535. mcpSelfHealing passed 88/88, including the unchanged 74 samples (39 nextAction, 29 Next lines, 6 equivalent instructions, 0 detected leaks), 2 successful controls, 4 session/project tests and 8 CI regression tests."
+      "CI follow-up on b2bb9fbd0 reproduced 7 failures in 23 Vitest cases and 5 failures in 46 Node loopback cases. After repair the original Vitest cases passed 23/23 and test:agent-runtime passed 535/535. mcpSelfHealing passed 88/88, including the unchanged 74 samples (39 nextAction, 29 Next lines, 6 equivalent instructions, 0 detected leaks), 2 successful controls, 4 session/project tests and 8 CI regression tests.",
+      "Checked publicRunData with door-map, traced nomiRunData and widgetResult through production-mcp, packaged-mcp-smoke, mcp-l2-journeys, _mcpJourney, p4-s6p5-multishot-paid, mcpVisibilityStack and nomiMcpProductionRuns. Checked directionCandidates, decidedChoiceKey, variantKey, job metadata, preview and poster handles, events and nested operation parameters against isSecretFieldName.",
+      "On 8ed1cb0e3 the first four production-mcp tests had two failures. The widget lost all three keys and the summary exposed the injected credential. Returning an empty object also failed the draft check. With the added operation control the five production-mcp tests passed, mcpSelfHealing passed 93/93 and the five requested files passed 133/133. All 74 audited failures remained actionable with zero leak matches."
     ]
   },
   "prevention": {
@@ -667,7 +715,7 @@
     "invariant": "Preserve owner decisions and public evidence independently of machine guidance. Supply a recovery step only where a further action is meaningful.",
     "failure_mode": "Unsupported validation text becomes a field-level invalid value. Technical exceptions direct the caller to inspect current state before retrying.",
     "exception_policy": "none",
-    "strategy": "Create typed path refusals before pi discards the error object, preserve approval feedback at the blocking hook, and render validation detail from normalized fields. Keep machine steps distinct from the public recovery list and protocol message.",
+    "strategy": "Create typed path refusals before pi discards the error object, preserve approval feedback at the blocking hook, and render validation detail from normalized fields. Keep machine steps distinct from the public recovery list and protocol message. Project the public candidate shape once per reader using the same identifier validation and redaction. Arbitrary dictionaries never inherit the gate path.",
     "artifacts": [
       "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
       "electron/shared/agentLane/toolInputIssues.ts",
@@ -681,7 +729,10 @@
       "electron/capabilityCore/mcpProtocol.ts",
       "electron/capabilityCore/mcpProtocolResources.ts",
       "electron/agentLane/laneApprovalGate.ts",
-      "electron/agentLane/laneToolInputBoundary.mts"
+      "electron/agentLane/laneToolInputBoundary.mts",
+      "electron/capabilityCore/mcpOperationResult.ts",
+      "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "electron/capabilityCore/mcpToolResultsRunActions.ts"
     ]
   },
   "regression_tests": [
@@ -697,9 +748,11 @@
       "electron/capabilityCore/mcpToolErrorResults.ts",
       "electron/shared/agentLane/toolInputIssues.ts",
       "electron/capabilityCore/mcpInputValidationDetails.ts",
-      "electron/capabilityCore/mcpRpcError.ts"
+      "electron/capabilityCore/mcpRpcError.ts",
+      "electron/capabilityCore/mcpToolResultsRunActions.ts",
+      "electron/capabilityCore/mcpToolResultsRunRead.ts"
     ],
-    "rationale": "Removed raw detail copying, the second field traversal and direct exception forwarding."
+    "rationale": "Removed raw detail copying, the second field traversal and direct exception forwarding. Removed separate mappings that copied candidate IDs into read and decision summaries without a value check."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
@@ -709,6 +762,7 @@
   "migration": "No persistent format change. Preserve safe legacy evidence without granting new domain actions. Protocol guidance travels in error.data.nextAction, and explicit approval feedback remains the entire tool result.",
   "residual_risks": [
     "Six forced failures per arm cover one Codex model and a temporary read-only project. They do not estimate production success, live paid execution or desktop UI behavior.",
-    "December 17 CI follow-up is Node-only. Desktop walkthroughs and the earlier six-task model comparison have not been run on this revision."
+    "December 17 CI follow-up is Node-only. Desktop walkthroughs and the earlier six-task model comparison have not been run on this revision.",
+    "The production-mcp fixture runs in Node with in-memory MCP transport. Linux stdio, desktop interaction and application restart require the remote walkthrough."
   ]
 }
