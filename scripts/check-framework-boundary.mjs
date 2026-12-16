@@ -24,11 +24,12 @@ import {
   validateRegistry,
 } from './framework-boundary-lib.mjs'
 import { deadScopes, formatDeadScopes } from './framework-registry-scopes.mjs'
-import { todayUtc } from './lib/datedDebts.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
+import { datedDebtContext, FRAMEWORK_BASELINE_FILE, FRAMEWORK_REGISTRY_FILE, todayUtc } from './lib/datedDebts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const REGISTRY_FILE = path.join(repoRoot, 'docs/engineering/framework-boundaries.json')
-const BASELINE_FILE = path.join(repoRoot, 'scripts/framework-boundary-baseline.json')
+const REGISTRY_FILE = path.join(repoRoot, FRAMEWORK_REGISTRY_FILE)
+const BASELINE_FILE = path.join(repoRoot, FRAMEWORK_BASELINE_FILE)
 const SOURCE_EXTENSIONS = /\.(tsx?|mts|cts)$/
 const SKIP_DIRECTORIES = new Set(['node_modules', 'dist', 'dist-electron', '.tmp', '.git'])
 const TEST_FILE = /\.(test|spec|node-test)\.[cm]?[jt]sx?$/
@@ -114,9 +115,11 @@ function installedVersionsOf(registry) {
 
 // 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可回放某一天）。
 const today = todayUtc()
+const debtContext = datedDebtContext(repoRoot)
 const conformance = evaluateReferenceConformance({
   registry,
   today,
+  debtContext,
   docExists: (doc) => fs.existsSync(path.join(repoRoot, doc)),
   readDoc: (doc) => fs.readFileSync(path.join(repoRoot, doc), 'utf8'),
   installedVersions: installedVersionsOf(registry),
@@ -148,10 +151,9 @@ if (process.argv.includes('--update-baseline')) {
 }
 
 const baseline = readJson(BASELINE_FILE)
-const ratchet = evaluate({ hits, baseline, today })
+const ratchet = evaluate({ hits, baseline, today, debtContext })
 const errors = [...ratchet.errors, ...conformance.errors]
 
-// 14 天内到期（不阻断）：到期前就看得见，协调在合并前扫描里同一份清单派线；过期照旧进 errors 判红。
 for (const line of [...ratchet.dueSoon, ...conformance.dueSoon]) console.warn(`⚠️ ${line}`)
 
 // 上游对齐（advisory，不阻断）：上游发版 ≠ 我们的对照就错了，但它确实可能过期。
@@ -226,5 +228,5 @@ if (errors.length > 0) {
 const frameworks = registry.frameworks.length
 const capabilities = registry.frameworks.reduce((sum, framework) => sum + framework.capabilities.length, 0)
 const conformanceDebt = (registry.referenceConformanceDebt ?? []).length
-console.log(`✅ 框架边界门岗：${frameworks} 个框架 / ${capabilities} 项能力，${baseline.debt.length} 条自研债在册且未过期；`
-  + `参考实现逐层对照 ${conformanceDebt} 条债在册且未过期`)
+console.log(`✅ 框架边界门岗：${frameworks} 个框架 / ${capabilities} 项能力，${baseline.debt.length} 条自研债在册；`
+  + `参考实现逐层对照 ${conformanceDebt} 条债在册`)

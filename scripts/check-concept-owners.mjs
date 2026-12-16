@@ -59,7 +59,7 @@ import {
   workingTreeSource,
 } from './concept-owners-scan.mjs'
 import { CONCEPT_OWNERS_DIR, loadConceptRegistry } from './concept-registry-lib.mjs'
-import { todayUtc } from './lib/datedDebts.mjs'
+import { datedDebtContext, todayUtc } from './lib/datedDebts.mjs'
 
 export const BASELINE_PATH = 'scripts/concept-owners-baseline.json'
 const CONTRACTS_DIR = 'docs/fixes'
@@ -237,7 +237,10 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
   }
   const concepts = sanitizeConcepts(registry?.concepts)
   // 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可回放某一天）。
-  const deadlines = evaluateExceptionDeadlines({ concepts, today: todayUtc(environment) })
+  const deadlines = evaluateExceptionDeadlines({
+    concepts, today: todayUtc(environment),
+    debtContext: sourceRef ? undefined : datedDebtContext(repoRoot, environment),
+  })
   findings.push(...deadlines.findings)
   const diagnostic = conceptFilter.length > 0
   const selected = diagnostic
@@ -370,7 +373,6 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
   }
 
   // ⑧ 报告
-  // 14 天内到期（不阻断）：到期前就看得见，协调在合并前扫描里同一份清单派线；过期照旧进 findings 判红。
   for (const line of deadlines.dueSoon) log(`⚠️ ${line}`)
   if (sourceRef) log(`源码取自${source.label}；登记表、基线与边界主人台账用工作树里的——复验「现在这本账拦不拦得住那份代码」。`)
   if (diagnostic) log(`诊断模式：只判 ${selected.map((concept) => `「${concept.name}」`).join('、') || '（无）'} 的代码侧判据，合同与历史棘轮不判。`)

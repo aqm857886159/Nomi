@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { makeTempDir, cleanupTestTemp } from './_test-temp.mjs'
 import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
 import { nightlyWalkBatchIds, nightlyWalkInventory, walksForBatch } from './nightly-walk-selection.mjs'
+import { assessDebt, loadDatedDebts, todayUtc } from './lib/datedDebts.mjs'
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
 import { perfSmokePlanFor } from './nightly-perf-smoke.mjs'
 
@@ -78,7 +79,7 @@ function readJson(file) {
 function readEvidence(root) {
   let needs = null
   try { needs = JSON.parse(process.env.NIGHTLY_NEEDS) } catch { /* Missing context remains unknown. */ }
-  return { receipt: currentReceipt(), expectedBatches: expectedBatches(), manifests: BATCHES.map((id) => readJson(path.join(root, `selected-${id}.json`))), sentinels: BATCHES.map((id) => readJson(path.join(root, `batch-${id}.json`))), needs }
+  return { debts: loadDatedDebts(repoRoot, { required: true }), receipt: currentReceipt(), expectedBatches: expectedBatches(), manifests: BATCHES.map((id) => readJson(path.join(root, `selected-${id}.json`))), sentinels: BATCHES.map((id) => readJson(path.join(root, `batch-${id}.json`))), needs }
 }
 
 export function summarizeRows(rows, readLog = () => null, options = {}) {
@@ -141,6 +142,11 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
   const wake = wakeVerdict({ failed: failed.length, total, gate: columns.gate.length })
   if (!jobsSuccessful && integrity.complete) { wake.red = true; wake.reasons.unshift('批次已完成，job 有失败') }
   if (!integrity.complete) { wake.red = true; wake.reasons.unshift('本夜未完整完成（infrastructure failed/unknown）') }
+  // 夜跑汇总即使没有新提交也检查全账。与走查计数分开，报告和退出码取同一份结论。
+  const today = options.today ?? todayUtc()
+  const deadlines = (options.debts ?? []).map((debt) => assessDebt(debt, today, { reason: '夜跑全量检查' }))
+  const debtBlocked = deadlines.some((item) => item.error)
+  if (debtBlocked) { wake.red = true; wake.reasons.push('欠账门岗未过') }
   const markdown = [
     ...(wake.red ? [`## 【夜跑整体红】：${wake.reasons.join('；')}`, ''] : []),
     `本夜：[run ${receipt.run}](${receipt.url})；SHA ${receipt.sha}；${receipt.time}`,
@@ -151,6 +157,7 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     `完整性：${integrity.complete ? 'complete' : 'infrastructure failed/unknown'}`,
     ...['walks', 'packaged-mac'].map((job) => `- ${job}: ${needs?.[job]?.result ?? 'unknown'}`),
     ...integrity.issues.map((message) => `- ${cell(message)}`),
+    ...deadlines.filter((item) => item.error || item.warning).map((item) => item.error ? `- ✖ ${cell(item.error)}` : `- ⚠️ ${cell(item.warning)}`),
     '', '| 批次 | Job 结果 | 应跑 | 实收 |', '|---|---|---:|---:|',
     ...batchResults.map((b) => `| ${b.batch} | ${b.result} | ${b.expected} | ${batches.find((x) => x.batch === b.batch).walks.filter((w) => observed.has(w)).length} |`),
     ...Object.keys(titles).flatMap((kind) => ['', `### ${titles[kind]}（${columns[kind].length}）`, '| Walkthrough | Exit | Seconds | 判定 / 日志 |', '|---|---:|---:|---|', ...columns[kind].map(({ row: r, reason }) => `| ${cell(r.walk)} | ${r.status} | ${r.seconds} | ${reason}；[${cell(path.basename(r.log || 'unknown'))}][nightly-logs] |`)]),
@@ -163,7 +170,7 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     '', '通过的不逐行列出；逐条日志见本次 run 的 nightly-walks-* artifacts。', `[nightly-logs]: ${receipt.url}#artifacts`,
   ].join('\n') + '\n'
   const perf = { ids: perfSet, expected: [...perfSet], passed: perfPassed, failed: perfFailed, missing: perfMissing, needsRealMedia: perfPlan.needsRealMedia, pending: perfPlan.pending }
-  return { passed, failed, skipped, missing, stateRows, expected, perf, columns, wake, total, integrity, receipt, evidence, markdown }
+  return { debtBlocked, passed, failed, skipped, missing, stateRows, expected, perf, columns, wake, total, integrity, receipt, evidence, markdown }
 }
 
 export function makeLogReader(root) {
@@ -316,6 +323,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const result = summarizeRows(readRows(root), makeLogReader(root), readEvidence(root))
     fs.writeFileSync(output, result.markdown)
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, result.markdown)
+    if (result.debtBlocked) process.exitCode = 1
     if (mayWriteIssue()) updateIssue({ result, repo: process.env.GH_REPO })
   }
 }

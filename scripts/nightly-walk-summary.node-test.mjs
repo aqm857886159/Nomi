@@ -366,3 +366,18 @@ test('issue writes: only the scheduled run on main may touch the nightly issue; 
   assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/other' }), false)
   assert.equal(mayWriteIssue({ GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/main' }), false)
 })
+
+test('夜跑全量检查逾期，不把欠账当作走查失败，也不让全绿走查掩盖过期', () => {
+  const rows = [row('a.walk.mjs', 0)]
+  const debts = [{ id: 'xyflow-react', kind: '参考实现对照', due: '2026-12-15', source: 'docs/registry.json', owner: 'canvas' }]
+  const result = (today) => summarize(rows, { ...evidence(rows), debts, today })
+  const due = result('2026-12-01')
+  assert.equal(due.debtBlocked, false)
+  assert.equal(due.wake.red, false)
+  assert.match(due.markdown, /⚠️ .*14 天内到期.*xyflow-react/)
+  const late = result('2026-12-16')
+  assert.equal(late.debtBlocked, true)
+  assert.equal(late.wake.red, true)
+  assert.equal(late.failed.length, 0)
+  assert.match(late.markdown, /✖ .*xyflow-react.*2026-12-15.*夜跑全量检查/)
+})

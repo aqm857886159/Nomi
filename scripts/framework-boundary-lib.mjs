@@ -11,7 +11,7 @@
 // 为什么身份要带命中数而不是只带路径：只存路径会放过「删掉这文件里的一处、同 commit 再加一处」。
 // 为什么不存行号：行号随无关改动漂移，会让基线天天要改，改多了就没人看了。
 
-import { describeDue, DUE_SOON_TAG, dueStatus } from './lib/datedDebts.mjs'
+import { assessDebt, baselineDebt, referenceDebt } from './lib/datedDebts.mjs'
 
 const IDENTITY_SEPARATOR = '::'
 
@@ -184,10 +184,10 @@ export function advisoryCapabilityHits({ files, watchWords, exemptions = new Set
  *   ① 新增一份自研版本（命中不在债里）——这就是本门岗存在的理由；
  *   ② 同一处债变多（命中数超过登记数）——挡住「修一处、同 commit 加一处」；
  *   ③ 债已经还了/变少了，基线没跟着降——棘轮只减不增，降了必须写回来；
- *   ④ 债过期（due < today）或登记不全（缺 plan/due）——登记是有时限的收敛承诺，不是永久豁免（R28）。
- * 14 天内到期的债进 dueSoon（只警告、不判红）——到期判定只认 scripts/lib/datedDebts.mjs 的 dueStatus 一处。
+ *   ④ 相关或全量检查时债过期或登记不全（缺 plan/due）——登记是有时限的收敛承诺，不是永久豁免（R28）。
+ * 14 天内到期或过期但此次无关的债进 dueSoon（只警告、不判红）——到期判定只认 scripts/lib/datedDebts.mjs 的 assessDebt 一处。
  */
-export function evaluate({ hits, baseline, today }) {
+export function evaluate({ hits, baseline, today, debtContext }) {
   const errors = []
   const dueSoon = []
   const debt = baseline?.debt
@@ -204,14 +204,9 @@ export function evaluate({ hits, baseline, today }) {
     if (typeof entry.plan !== 'string' || !entry.plan.trim()) {
       errors.push(`${identity}: plan 必须指向收敛方案文档（欠账没有方案 = 永久豁免）`)
     }
-    const due = dueStatus(entry.due, today)
-    if (due.state === 'invalid') {
-      errors.push(`${identity}: due 必须是 YYYY-MM-DD 到期日`)
-    } else if (due.state === 'expired') {
-      errors.push(`${identity}: 债已于 ${entry.due} 到期仍未清（方案 ${entry.plan}）——要么清掉，要么带理由重定到期日`)
-    } else if (due.state === 'due-soon') {
-      dueSoon.push(`${DUE_SOON_TAG} 自研债 ${identity}：${describeDue(entry.due, due.daysLeft)}，过期即红（方案 ${entry.plan}）`)
-    }
+    const due = assessDebt(baselineDebt(entry), today, debtContext)
+    if (due.error) errors.push(due.error)
+    if (due.warning) dueSoon.push(due.warning)
     byIdentity.set(identity, entry)
   }
   for (const hit of hits.values()) {
@@ -292,7 +287,7 @@ function debtIndex(registry) {
   return { index, errors }
 }
 
-function checkDebtEntry(entry, today, errors, dueSoon) {
+function checkDebtEntry(entry, framework, today, debtContext, errors, dueSoon) {
   const id = entry.id
   if (typeof entry.doc !== 'string' || !entry.doc.trim()) {
     errors.push(`${id}: 债条目的 doc 必须指向那份对照文档将要落到的路径（欠账要指得出交付物）`)
@@ -300,15 +295,9 @@ function checkDebtEntry(entry, today, errors, dueSoon) {
   if (typeof entry.why !== 'string' || !entry.why.trim()) {
     errors.push(`${id}: 债条目的 why 必须写清「为什么现在还没出这张表」`)
   }
-  const due = dueStatus(entry.due, today)
-  if (due.state === 'invalid') {
-    errors.push(`${id}: 债条目的 due 必须是 YYYY-MM-DD 到期日（登记是有时限的承诺，不是永久豁免）`)
-  } else if (due.state === 'expired') {
-    errors.push(`${id}: 参考实现对照已于 ${entry.due} 到期仍未交（约定落点 ${entry.doc}）`
-      + '——要么把表交出来，要么带理由重定到期日')
-  } else if (due.state === 'due-soon') {
-    dueSoon.push(`${DUE_SOON_TAG} 参考实现对照 ${id}：${describeDue(entry.due, due.daysLeft)}，过期即红（约定落点 ${entry.doc}）`)
-  }
+  const due = assessDebt(referenceDebt(entry, framework), today, debtContext)
+  if (due.error) errors.push(due.error)
+  if (due.warning) dueSoon.push(due.warning)
 }
 
 /** 版本比较只做「数字段逐位比大小」，够用且不引依赖；比不动就当没落后（宁可漏报也不误报）。 */
@@ -353,13 +342,13 @@ export function checkConformanceDoc({ id, doc, layers, source }) {
  * `docExists(path) -> boolean`、`readDoc(path) -> string`、`installedVersions` = { 包名: 已装版本 }。
  * 全部由调用方注入，测试才能喂一个不存在的仓库跑完整判据（门岗自己的测试不许依赖真实存量）。
  *
- * 红：登记框架既没有 referenceConformance 又不在债里 / 债缺 doc·why·due 或已过期 /
+ * 红：登记框架既没有 referenceConformance 又不在债里 / 债缺 doc·why·due 或相关债过期 /
  *     两边同时登记 / 已交的那份缺字段、文档不存在、文档缺层或缺列 / 裁剪出了九层之外的层 /
  *     capabilityInventory 里的包既没被任何框架覆盖又没登记成债。
  * 黄（advisory）：登记的 upstreamVersion 落后于 node_modules 里实装的版本（warnings）；
  *     债 14 天内到期（dueSoon，判定见 scripts/lib/datedDebts.mjs）。
  */
-export function evaluateReferenceConformance({ registry, today, docExists, readDoc, installedVersions = {} }) {
+export function evaluateReferenceConformance({ registry, today, debtContext, docExists, readDoc, installedVersions = {} }) {
   const errors = []
   const warnings = []
   const dueSoon = []
@@ -379,7 +368,7 @@ export function evaluateReferenceConformance({ registry, today, docExists, readD
       errors.push(`${id}: 既登记成债又声称已交（referenceConformance 与 referenceConformanceDebt 只能有一边）`)
       continue
     }
-    if (owed) { checkDebtEntry(owed, today, errors, dueSoon); continue }
+    if (owed) { checkDebtEntry(owed, framework, today, debtContext, errors, dueSoon); continue }
     if (!declared || typeof declared !== 'object') {
       errors.push(`${id}: 缺 referenceConformance —— 接框架的第二份必交物是「参考实现逐层对照」`
         + '（把它自带的 coding agent / 官方 example 逐层拆开摆在旁边）。'
@@ -428,7 +417,7 @@ export function evaluateReferenceConformance({ registry, today, docExists, readD
         + ' —— 出表或登记进 referenceConformanceDebt 绑到期日')
       continue
     }
-    checkDebtEntry(owed, today, errors, dueSoon)
+    checkDebtEntry(owed, null, today, debtContext, errors, dueSoon)
   }
 
   const known = new Set([...frameworks.map((framework) => framework?.id), ...(Array.isArray(inventory) ? inventory : [])])

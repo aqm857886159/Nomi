@@ -1,0 +1,208 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-16-dated-debts-pr-scope",
+  "problem_type": "UTC 到期时未区分变更归属与维护者责任",
+  "symptom": "四次滚日使无关贡献者也要为欠账解锁，主线没有提交时夜跑又没检查这些欠账。",
+  "direct_cause": "三门只按日期发出错误，合并前只提示，定时汇总没有消费到期结果。",
+  "class_root": "登记、作用域和运行上下文没有一起参与阻断决定，夜跑没有承担全量检查的职责。",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "affected_population": [
+    "本机任务分支、PR、合并队列、主线和夜跑维护者"
+  ],
+  "scope_paths": [
+    "scripts/lib/datedDebts.mjs",
+    "scripts/nightly-walk-summary.mjs",
+    "scripts/framework-boundary-lib.mjs",
+    "scripts/framework-surface-lib.mjs",
+    "scripts/concept-owners-deadlines.mjs",
+    "scripts/check-framework-boundary.mjs",
+    "scripts/check-framework-surface.mjs",
+    "scripts/check-concept-owners.mjs",
+    "scripts/pre-push-contracts.mjs"
+  ],
+  "entry_points": [
+    "Contracts 三道检查与本机推送汇总",
+    "nightly-walkthroughs 的 schedule / workflow_dispatch 汇总作业"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows",
+      "checked_at": "2026-12-17",
+      "purpose": "核实 PR 合并提交、合并组与定时事件的区别"
+    }
+  ],
+  "invariants": [
+    "只对可证明无关的 PR 或任务分支将该笔过期转为具名警告，触及或未知照旧阻断。",
+    "定时和手动夜跑即使无人推送也全量判红，汇总和退出码消费同一份决定。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/lib/datedDebts.mjs",
+    "tests": [
+      "scripts/lib/datedDebts.node-test.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-02",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "scripts/check-concept-owners.mjs",
+      "symbol": "datedDebtContext"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/check-framework-boundary.mjs",
+      "symbol": "datedDebtContext"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/check-framework-surface.mjs",
+      "symbol": "datedDebtContext"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/concept-owners-deadlines.mjs",
+      "symbol": "assessDebt"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/framework-boundary-lib.mjs",
+      "symbol": "assessDebt"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/framework-surface-lib.mjs",
+      "symbol": "assessDebt"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/lib/datedDebts.mjs",
+      "symbol": "dueStatus"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "dueSoonReportLines"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "assessDebt"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "summarizeRows"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/pre-push-contracts.mjs",
+      "symbol": "datedDebtWarnings"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/replay-dated-debts.mjs",
+      "symbol": "assessDebt"
+    }
+  ],
+  "door_reduction": {
+    "before": 6,
+    "after": 12,
+    "why_not": "原三门各查不同结构，合并前只读，夜跑全量，推送汇总保留警告，历史回放单独读旧树。新增调用包括各门取上下文和回放，阻断决定只有 assessDebt 一处。"
+  },
+  "generality_proof": "各门从原始登记构造相同的欠账，日期、归属与严重度只在 datedDebts 判一次。夜跑统一从本检出读三本账，不把走查成功当作过期已清。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "summarizeRows",
+      "responsibility": "定时与手动夜跑共享的最终报告入口，将 datedDebts 全量判定接到维护者报告和非零退出，不干扰走查结果计数。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/framework-boundary-lib.mjs",
+      "entry_point": "evaluateReferenceConformance",
+      "disposition": "enforced",
+      "evidence": "09-15 pi 与 12-16 xyflow 对照均从登记框架取路径。"
+    },
+    {
+      "path": "scripts/framework-surface-lib.mjs",
+      "entry_point": "evaluateSurface",
+      "disposition": "enforced",
+      "evidence": "09-22 只有 onError 过期，字段锚点沿用 surface.scope。"
+    },
+    {
+      "path": "scripts/concept-owners-deadlines.mjs",
+      "entry_point": "evaluateExceptionDeadlines",
+      "disposition": "enforced",
+      "evidence": "12-16 的例外路径、写口及消费者由概念登记给出。"
+    },
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "entry_point": "dueSoonReportLines",
+      "disposition": "not-affected",
+      "evidence": "仍从本检出列出全部逾期及 14 天内到期项，不改合并结论。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何下一次滚日都可能同时影响无关改动和无提交的主线。",
+    "same_class_scan": [
+      "git log --first-parent 核对 #801、#840、#1841、#1989 和修复前登记。",
+      "node scripts/door-map.mjs dueStatus dueSoonReportLines summarizeRows assessDebt datedDebtContext datedDebtWarnings --roots=scripts 核对调用。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/nightly-walk-summary.mjs",
+    "invariant": "维护者的夜跑汇总只能消费全量到期判定，不能继承 PR 的无关警告。",
+    "failure_mode": "过期或登记读取异常时报告作业失败，现有三道门在未知范围或缺少差异时也不能放行过期项。",
+    "exception_policy": "none",
+    "strategy": "统一由 datedDebts 产生各笔严重度，夜跑最终汇总共用严格结果，合并前报告保持只读。",
+    "artifacts": [
+      "scripts/lib/datedDebts.mjs",
+      "scripts/nightly-walk-summary.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/lib/datedDebts.node-test.mjs",
+    "scripts/check-framework-boundary.node-test.mjs",
+    "scripts/nightly-walk-summary.node-test.mjs",
+    "scripts/check-concept-owners.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs",
+    "scripts/pre-push-structure.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/lib/datedDebts.node-test.mjs",
+    "scripts/check-framework-boundary.node-test.mjs",
+    "scripts/nightly-walk-summary.node-test.mjs",
+    "scripts/check-concept-owners.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs",
+    "scripts/pre-push-structure.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/framework-boundary-lib.mjs",
+      "scripts/framework-surface-lib.mjs",
+      "scripts/concept-owners-deadlines.mjs"
+    ],
+    "rationale": "去掉逐门直接将 expired 写入阻断的路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "依赖的是本仓登记与事件约定，Git 路径和既有门岗复用，无第三方包升级。",
+    "exit_criteria": []
+  },
+  "migration": "只读既有登记和历史提交，不改格式或项目数据。",
+  "residual_risks": [
+    "本地 Git 不含未合入 PR 的完整 CI 日志，重叠时间只用于估计暴露。",
+    "真实远端 Actions 由协调线在合入前后复核。"
+  ]
+}

@@ -1,10 +1,16 @@
-// 框架边界门岗自测（R29）。三件必须证明的事：**命中会红、不命中会绿、债到期会红**。
+// 框架边界门岗自测（R29）。三件必须证明的事：**命中会红、不命中会绿、过期按归属阻断**。
 //
 // 为什么喂假仓库而不是扫真代码：门岗自己的测试如果只跑真实存量，它证明的是「今天长这样」，
 // 证明不了「明天新增一条会不会被拦」——而后者才是这道门岗存在的全部理由（R17：加规则先验它会红）。
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
+import { FRAMEWORK_BASELINE_FILE, FRAMEWORK_REGISTRY_FILE } from './lib/datedDebts.mjs'
 import {
   REFERENCE_CONFORMANCE_LAYERS,
   advisoryCapabilityHits,
@@ -292,4 +298,139 @@ test('legacy envelope comparisons are readers; declarations remain forbidden', (
     const hits = scanSources(new Map([[file, source]]), real)
     assert.equal(evaluate({ hits, baseline: { debt: [] }, today: '2026-09-08' }).errors.length, 1)
   }
+})
+
+// 四次滚日的最小登记形状。真实提交、路径与覆盖数字另由 replay-dated-debts.mjs 从 Git 重算。
+const boundary = 'check-framework-boundary.mjs'
+const surface = 'check-framework-surface.mjs'
+const canvas = 'app/canvas/'
+const draft = canvas + 'canvasDragDraft.ts'
+
+function fixture(t, { reference, fields = {}, baseline = false } = {}) {
+  const root = makeTempDir('dated-debt-cli-')
+  t.after(() => cleanupTestTemp(root))
+  const write = (file, data) => {
+    const target = path.join(root, file)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target, typeof data === 'string' ? data : JSON.stringify(data))
+  }
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
+  git('init', '-q', '-b', 'main')
+  git('config', 'user.email', 'gate@example.org')
+  git('config', 'user.name', 'gate')
+  git('config', 'commit.gpgsign', 'false')
+  write('.gitignore', 'node_modules/\n')
+  write(draft, 'privateWrite()')
+  write('app/agent/index.ts', 'export {}')
+  const id = 'xyflow-react'
+  const registry = {
+    frameworks: [{
+      id, packages: ['demo'], fourColumnTable: 'docs/demo.md',
+      capabilities: [{ id: 'store', provides: 'SDK', evidence: 'demo', scope: [canvas],
+        forbidden: [{ id: 'write', pattern: baseline ? 'privateWrite' : 'otherWrite', why: 'SDK' }] }],
+      surface: { scope: [canvas], sources: [{ package: 'demo', dtsPath: 'demo.d.ts', types: [{
+        name: 'ReactFlowProps', declaredIn: ['demo.d.ts'], why: 'props', anchors: [{ kind: 'jsxElement', name: 'ReactFlow' }],
+        fields: Object.fromEntries(Object.entries(fields).map(([key, due]) => [key, { verdict: 'debt', owner: 'canvas', why: 'pending', due }])),
+      }] }] },
+    }],
+    referenceConformanceDebt: [{ id, doc: 'docs/ref.md', due: reference?.id === id ? reference.due : '2030-01-01', why: 'pending' }],
+  }
+  if (reference && reference.id !== id) {
+    const [framework] = registry.frameworks
+    registry.frameworks.push({ ...framework, id: reference.id, packages: [reference.id], surface: undefined,
+      capabilities: [{ ...framework.capabilities[0], scope: ['app/agent/'] }] })
+    registry.referenceConformanceDebt.push({ ...reference, doc: 'docs/pi.md', why: 'pending' })
+  }
+  write('demo.d.ts', 'export interface ReactFlowProps { ' + Object.keys(fields).map((name) => name + '?: string').join('; ') + ' }')
+  write(FRAMEWORK_REGISTRY_FILE, registry)
+  write(FRAMEWORK_BASELINE_FILE, { debt: baseline
+    ? [{ identity: id + '/store/write::' + draft, hits: 1, due: '2026-12-07', plan: 'docs/plan.md' }] : [] })
+  // 仅复制门岗和直接依赖，运行未改写的 CLI，临时库与真实登记隔离。
+  for (const file of [boundary, surface, 'framework-boundary-lib.mjs', 'framework-surface-lib.mjs',
+    'framework-surface-extract.mjs', 'framework-registry-scopes.mjs', 'concept-registry-lib.mjs',
+    'lib/datedDebts.mjs', 'lib/entryDirectory.mjs', 'lib/gitPaths.mjs']) {
+    write('scripts/' + file, fs.readFileSync(new URL(file, import.meta.url), 'utf8'))
+  }
+  fs.symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), path.join(root, 'node_modules'), 'junction')
+  git('add', '-A')
+  git('commit', '-qm', 'base')
+  const base = git('rev-parse', 'HEAD')
+  git('update-ref', 'refs/remotes/origin/main', base)
+  git('switch', '-qc', 'feat/topic')
+  write('docs/无关 改动.md', 'unrelated')
+  git('add', 'docs')
+  git('commit', '-qm', 'topic')
+  const head = git('rev-parse', 'HEAD')
+  const pr = { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/3/merge', ROOT_CAUSE_BASE_REF: base, GITHUB_SHA: head }
+  function check(gate, today, env, status, pattern) {
+    const result = spawnSync(process.execPath, [path.join(root, 'scripts', gate)], {
+      cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, DATED_DEBT_TODAY: today, ...env },
+    })
+    const output = result.stdout + result.stderr
+    assert.equal(result.status, status, output)
+    assert.match(output, pattern)
+    return output
+  }
+  return { git, write, check, pr, base, root }
+}
+
+const warning = /⚠️ \[已过期\].*未触及.*不阻断/
+const expired = /已于 .* 到期/
+const dec = '2026-12-15'
+for (const [today, snapshot, gates] of [
+  ['2026-09-15', { reference: { id: 'pi', due: '2026-09-14' }, fields: { colorMode: '2026-09-14', ariaLabelConfig: '2026-09-14' } }, [[boundary, 1], [surface, 2]]],
+  ['2026-09-22', { fields: { onError: '2026-09-21', colorMode: '2026-09-22', ariaLabelConfig: '2026-09-22' } }, [[surface, 1]]],
+  ['2026-12-09', { baseline: true }, [[boundary, 1]]],
+  ['2026-12-16', { reference: { id: 'xyflow-react', due: dec }, fields: { onError: dec, forceColorMode: dec, ariaLabelConfig: dec } }, [[boundary, 1], [surface, 3]]],
+]) {
+  test(today + ' 滚日：无关 PR 逐笔警告，触及归属或方案硬红', (t) => {
+    const { check, pr, write, root } = fixture(t, snapshot)
+    for (const [gate, count] of gates) {
+      const output = check(gate, today, pr, 0, warning)
+      assert.equal(output.split('\n').filter((line) => warning.test(line)).length, count)
+      assert.doesNotMatch(output, /在册且未过期/)
+      if (today === '2026-09-22') assert.match(output, /ariaLabelConfig：今天/)
+    }
+    const file = path.join(root, snapshot.baseline ? FRAMEWORK_BASELINE_FILE : FRAMEWORK_REGISTRY_FILE)
+    const original = fs.readFileSync(file)
+    fs.appendFileSync(file, '\n')
+    for (const [gate] of gates) check(gate, today, pr, 1, /触及 .*\.json/)
+    fs.writeFileSync(file, original)
+    write(snapshot.baseline ? 'docs/plan.md' : 'app/canvas/改动.ts', 'export {}')
+    if (snapshot.reference?.id === 'pi') {
+      check(boundary, today, pr, 0, warning)
+      write('app/agent/改动.ts', 'export {}')
+    }
+    for (const [gate] of gates) check(gate, today, pr, 1, expired)
+  })
+}
+
+test('自研债：PR / 队列 / 本地的提交及工作区路径、严格事件、坏基线与 HEAD', (t) => {
+  const { check, pr, base, git, write } = fixture(t, { baseline: true })
+  const run = (env, status = 1) => check(boundary, '2026-12-08', env, status, status ? expired : warning)
+  run({}, 0)
+  run({ NOMI_GIT_HOOK_DISPATCH: 'pre-push' }, 0)
+  run({ ...pr, GITHUB_EVENT_NAME: 'merge_group', GITHUB_REF: 'refs/heads/gh-readonly-queue/main/pr-3' }, 0)
+  for (const event of ['push', 'schedule', 'workflow_dispatch', 'other']) run({ ...pr, GITHUB_EVENT_NAME: event })
+  run({ CI: 'true' })
+  run({ ...pr, GITHUB_REF: 'refs/heads/main' })
+  run({ ...pr, ROOT_CAUSE_BASE_REF: 'bad-ref' })
+  run({ ...pr, ROOT_CAUSE_BASE_REF: '' })
+  run({ ...pr, GITHUB_SHA: base })
+  git('switch', '--detach', '-q')
+  run({})
+  run(pr, 0)
+  git('switch', '-q', 'main')
+  run({})
+  git('switch', '-q', 'feat/topic')
+  write(draft, 'privateWrite() // staged')
+  git('add', draft)
+  write(draft, 'privateWrite()')
+  run({})
+  git('commit', '-qm', 'related')
+  run({})
+  write(draft, 'privateWrite() // staged')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  git('mv', draft, 'app/canvas/renamed.ts')
+  assert.match(run({}), /触及 app\/canvas\/canvasDragDraft\.ts/)
 })

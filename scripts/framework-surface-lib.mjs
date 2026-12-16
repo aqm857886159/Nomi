@@ -16,7 +16,7 @@
 // 哪些锚点，全部来自 `docs/engineering/framework-boundaries.json` 的 `surface` 登记。
 // 换框架 = 加一条登记，不改一行判据。
 
-import { describeDue, DUE_SOON_TAG, dueStatus, isDueDate } from './lib/datedDebts.mjs'
+import { assessDebt, isDueDate, surfaceDebt } from './lib/datedDebts.mjs'
 
 /** 五种裁决。只有这五种——「先不管」不是裁决，它必须写成带到期日的 debt。 */
 export const VERDICTS = Object.freeze(['derived', 'constant', 'unused', 'upstream-default', 'debt'])
@@ -177,12 +177,12 @@ function validateVerdict(label, verdict) {
  *   ① `.d.ts` 有、登记没有 —— 升级加了字段就会红，这正是要的那声警报；
  *   ② 登记 `derived`，代码里却是字面量（或压根没人赋值）—— 就是 executionMode 那条；
  *   ③ 登记有、`.d.ts` 已无 —— 陈旧登记，上游删了字段而我们还在对着空气裁决；
- *   ④ `debt` 过期。
+ *   ④ 相关或全量检查时 `debt` 过期。
  * 外加两条同族的：`constant` 的值和代码对不上、`unused`/`upstream-default` 其实被赋值了。
- * 返回 `{ errors, warnings, dueSoon, stats }`：warnings = 常年在册的「待裁」debt；dueSoon = 14 天内到期的 debt
- * （只警告、不判红，到期判定只认 scripts/lib/datedDebts.mjs 的 dueStatus 一处）。
+ * 返回 `{ errors, warnings, dueSoon, stats }`：warnings = 常年在册的「待裁」debt；dueSoon = 14 天内到期或过期但此次无关的 debt
+ * （只警告、不判红，到期判定只认 scripts/lib/datedDebts.mjs 的 assessDebt 一处）。
  */
-export function evaluateSurface({ registry, declared, assignments, today, fileExists = () => true, readFile = () => null }) {
+export function evaluateSurface({ registry, declared, assignments, today, debtContext, fileExists = () => true, readFile = () => null }) {
   const errors = []
   const warnings = []
   const dueSoon = []
@@ -237,14 +237,10 @@ export function evaluateSurface({ registry, declared, assignments, today, fileEx
           const sites = anchoredType ? assignments.get(fieldKey(framework.id, type.name, name)) ?? [] : null
           if (sites) errors.push(...checkAgainstCode({ label, verdict, sites }))
           if (verdict.verdict === 'debt') {
-            // 形状不对的 due 已由 validateVerdict 判红，这里只分「过期 / 14 天内 / 更远」。
-            const due = dueStatus(verdict.due, today)
-            if (due.state === 'expired') {
-              errors.push(`${typeKey}.${name}: debt 已于 ${verdict.due} 到期仍未裁（owner ${verdict.owner}）`
-                + ' —— 要么下真裁决，要么带理由重定到期日')
-            } else if (due.state === 'due-soon') {
-              dueSoon.push(`${DUE_SOON_TAG} 接触面字段 ${typeKey}.${name}：${describeDue(verdict.due, due.daysLeft)}，过期即红（owner ${verdict.owner}）`)
-            } else if (due.state === 'ok') {
+            const due = assessDebt(surfaceDebt(framework, type, name), today, debtContext)
+            if (due.error) errors.push(due.error)
+            if (due.warning) dueSoon.push(due.warning)
+            if (due.state === 'ok') {
               warnings.push(`${typeKey}.${name}: 待裁（debt，${verdict.due} 到期，owner ${verdict.owner}）：${verdict.why}`)
             }
           }

@@ -24,6 +24,7 @@
 
 | 文件 | 一句话 | 状态 |
 |---|---|---|
+| [带日期欠账的 PR 作用域隔离](2026-12-16-dated-debts-pr-scope.md) | 四次滚日回放、逐笔归属与主线、夜跑验收 | 🚧 |
 | [2026-09-08-vacuous-waitforfunction-sweep.md](2026-09-08-vacuous-waitforfunction-sweep.md) | 清扫七处 async 空等待，测试等待门岗覆盖 walk/e2e 并提供 R17 红证 | ✅ |
 | [2026-09-08-mcp-tool-refs-catalog-detection.md](2026-09-08-mcp-tool-refs-catalog-detection.md) | 工具引用按对象结构选择 Agent/MCP 目录；含 R17 红绿证据 | 📎 |
 | [2026-09-07-generation-strategy-resolver.md](2026-09-07-generation-strategy-resolver.md) | **生成策略解析器**：生成前按真实模型档案裁决每一镜的时长/参数上限，给出「必须合并 / 必须拆条」建议并一键采纳，落画布前再过一道闸；纯函数引擎 + GUI 审阅面板 + 行内警示 + 内外同源的 `resolve` 能力契约。附录 G 记 2026-09-07 接手 PR #573 的返工（判断有两份答案那一族根因） | 🚧 |
@@ -1030,3 +1031,16 @@
 - [2026-12-12-mcp-project-authoring](2026-12-12-mcp-project-authoring.md)
 - [2026-12-13-mcp-real-case-opt](2026-12-13-mcp-real-case-opt.md)
 - [direction-check-2026-10-11-document-format-persistence](direction-check-2026-10-11-document-format-persistence.md)
+- [2026-12-13-agent-ipc-models-and-error-masking](2026-12-13-agent-ipc-models-and-error-masking.md)
+- [2026-12-13-arch-w0a-remote-tristate](2026-12-13-arch-w0a-remote-tristate.md)
+- [2026-12-13-arch-w0b-model-facts](2026-12-13-arch-w0b-model-facts.md)
+- [2026-12-13-e-edit-slice2b-transcript](2026-12-13-e-edit-slice2b-transcript.md)
+- [2026-12-13-meta-rules-wave-a](2026-12-13-meta-rules-wave-a.md)
+- [2026-12-13-preview-igpu-stutter](2026-12-13-preview-igpu-stutter.md)
+- [2026-12-13-provenance-portal](2026-12-13-provenance-portal.md)
+- [2026-12-13-text-wrap-owner](2026-12-13-text-wrap-owner.md)
+- [2026-12-13-ui-agent-model-m1-and-inline-error](2026-12-13-ui-agent-model-m1-and-inline-error.md)
+- [2026-12-13-ui-settings-and-surface-polish](2026-12-13-ui-settings-and-surface-polish.md)
+- [2026-12-15-keyframe-anchor-edges-design-card](2026-12-15-keyframe-anchor-edges-design-card.md)
+- [2026-12-15-spend-price-single-owner](2026-12-15-spend-price-single-owner.md)
+- [2026-12-16-legacy-spend-ports-inventory](2026-12-16-legacy-spend-ports-inventory.md)

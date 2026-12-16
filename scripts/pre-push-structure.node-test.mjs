@@ -165,6 +165,15 @@ test('具名豁免：只对「已在 origin/main 的 tag」；其余非零更新
   assert.match(decide(`refs/tags/v1 ${old} refs/heads/x ${zero}`).blocked, /先 checkout/, '远端 ref 不是 tag 就不豁免（看远端 ref，不看本地写法）')
 })
 
+test('推送汇总保留通过门岗的逐笔到期警告', () => {
+  const output = '普通日志\n⚠️ [已过期] pi 未触及，不阻断\n⚠️ [14 天内到期] xyflow'
+  const { text, failed } = formatSummary([{ name: 'check:framework-boundary', status: 0, output, ms: 50 }])
+  assert.deepEqual(failed, [])
+  assert.match(text, /⚠️ \[已过期\] pi 未触及，不阻断/)
+  assert.match(text, /⚠️ \[14 天内到期\] xyflow/)
+  assert.doesNotMatch(text, /普通日志/)
+})
+
 test('汇总：失败项一次全部列出（不是第一项红就停），并给出只重跑失败项的命令', () => {
   const { text, failed } = formatSummary([
     { name: 'check:filesize', status: 1, output: 'a\nb', ms: 1000 },

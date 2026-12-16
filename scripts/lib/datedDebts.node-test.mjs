@@ -8,7 +8,9 @@ import test from 'node:test'
 
 import { makeTempDir } from '../_test-temp.mjs'
 import {
+  assessDebt,
   collectDatedDebts,
+  datedDebtContext,
   describeDue,
   DUE_SOON_TAG,
   DUE_SOON_WINDOW_DAYS,
@@ -96,7 +98,7 @@ test('collectDatedDebts：自研债基线也算进来；缺登记不炸', () => 
     frameworkBaseline: { debt: [{ identity: 'xyflow-react/internal-store-lookups/x::src/a.ts', hits: 1, plan: 'docs/p.md', due: '2027-01-15' }] },
   })
   assert.deepEqual(debts, [{ gate: 'check:framework-boundary', kind: '自研债', id: 'xyflow-react/internal-store-lookups/x::src/a.ts',
-    due: '2027-01-15', owner: 'docs/p.md', source: 'scripts/framework-boundary-baseline.json' }])
+    due: '2027-01-15', owner: 'docs/p.md', source: 'scripts/framework-boundary-baseline.json', scope: ['docs/p.md', 'src/a.ts'] }])
   assert.deepEqual(collectDatedDebts(), [])
 })
 
@@ -138,4 +140,55 @@ test('合并前扫描那一段：列出 14 天内到期的、点名哪道门岗�
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('四类登记逐笔判归属，目录分段、文档、例外和写口均不能遗漏', () => {
+  const snapshot = structuredClone(OLD_CASE)
+  const [framework] = snapshot.frameworkRegistry.frameworks
+  framework.capabilities = [{ scope: ['app/lib/'] }]
+  framework.surface.scope = ['app/view']
+  snapshot.frameworkBaseline.debt.push({ identity: 'sdk/cap/rule::app/core.ts', due: '2026-12-15', plan: 'docs/plan.md' })
+  Object.assign(snapshot.concepts[0], {
+    owner: { path: 'app/owner.ts' }, write_api: [{ path: 'app/write.ts' }], allowed_consumers: ['app/read.ts'],
+  })
+  const debts = collectDatedDebts(snapshot)
+  const judge = (debt, ...changedFiles) => assessDebt(debt, '2026-12-16', { label: 'pull_request', changedFiles })
+  assert.equal(debts.length, 6)
+  for (const debt of debts) {
+    assert.match(judge(debt, 'app/viewer/a.ts', 'app/core.tsx').warning, /已过期.*未触及.*不阻断/)
+    assert.match(judge(debt, debt.source).error, /触及/)
+    assert.match(judge(debt).error, /无可核对/)
+    assert.ok(assessDebt(debt, '2026-12-16').error)
+    assert.ok(assessDebt(debt, '2026-12-16', { label: 'schedule', changedFiles: ['docs/free.md'] }).error)
+    assert.equal(judge(debt, 'docs/other.md').state, 'expired')
+  }
+  const blocked = (file) => debts.filter((debt) => judge(debt, 'docs/a.md', file).error).map((debt) => debt.kind)
+  assert.deepEqual(blocked('app/view/ReactFlow.tsx'), ['参考实现对照', '接触面字段', '接触面字段', '接触面字段'])
+  for (const file of ['app/lib/a.ts', snapshot.frameworkRegistry.referenceConformanceDebt[0].doc]) {
+    assert.deepEqual(blocked(file), ['参考实现对照'])
+  }
+  for (const file of ['app/core.ts', 'docs/plan.md']) assert.deepEqual(blocked(file), ['自研债'])
+  for (const file of ['app/owner.ts', 'app/write.ts', 'app/read.ts', 'electron/spendGrant.ts']) {
+    assert.deepEqual(blocked(file), ['概念例外'])
+  }
+})
+
+test('未知归属、残缺登记、错误日期、非仓库不能产生无关警告', (t) => {
+  const context = { label: 'pull_request', changedFiles: ['docs/free.md'] }
+  const broken = structuredClone(OLD_CASE)
+  broken.frameworkRegistry.frameworks[0].surface.scope = ['app/', '../outside']
+  broken.frameworkRegistry.referenceConformanceDebt.push({ id: 'inventory-only', doc: 'docs/other.md', due: '2026-12-15' })
+  broken.frameworkBaseline.debt.push({ identity: 'unknown::', plan: 'docs/demo.md', due: '2026-12-15' })
+  for (const debt of collectDatedDebts(broken)) {
+    assert.match(assessDebt(debt, '2026-12-16', context).error, /无法确定归属/)
+    assert.match(assessDebt({ ...debt, due: '2026-02-30' }, '2026-12-16', context).error, /YYYY-MM-DD/)
+  }
+  broken.frameworkRegistry.frameworks[0].surface.scope = 'app'
+  broken.frameworkRegistry.frameworks[0].capabilities = [{ scope: ['app/lib/'] }]
+  assert.match(assessDebt(collectDatedDebts(broken)[0], '2026-12-16', context).error, /无法确定归属/)
+  const dir = makeTempDir('dated-debt-no-git-')
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const noGit = datedDebtContext(dir, { GITHUB_EVENT_NAME: 'pull_request', ROOT_CAUSE_BASE_REF: 'HEAD' })
+  assert.ok(noGit.reason)
+  assert.ok(assessDebt({ due: '2026-12-15', source: 'docs/reg.json', scope: ['app/'] }, '2026-12-16', noGit).error)
 })

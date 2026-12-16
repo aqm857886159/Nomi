@@ -119,10 +119,14 @@ function makeRepo({ files = {}, concepts = [concept()], base = baseline() } = {}
   return { root, baseRef }
 }
 
-function run(repo, args = [], { baseRef = repo.baseRef, today } = {}) {
+function run(repo, args = [], { baseRef = repo.baseRef, today, event } = {}) {
   const env = { ...process.env, CONCEPT_OWNERS_BASE_REF: baseRef }
   if (today) env.DATED_DEBT_TODAY = today
   delete env.ROOT_CAUSE_BASE_REF
+  if (event) Object.assign(env, {
+    GITHUB_EVENT_NAME: event, GITHUB_REF: 'refs/pull/3/merge',
+    GITHUB_SHA: git(repo.root, 'rev-parse', 'HEAD'), ROOT_CAUSE_BASE_REF: baseRef,
+  })
   const result = spawnSync(process.execPath, [checker, '--repo-root', repo.root, ...args], { encoding: 'utf8', env })
   return { status: result.status, output: `${result.stdout}\n${result.stderr}` }
 }
@@ -159,6 +163,34 @@ test('例外登记到期后红，到期当天仍绿', () => {
     const expired = run(repo, [], { today: '2026-12-16' })
     assert.equal(expired.status, 1, expired.output)
     assert.match(expired.output, /exception-expired|例外登记已到期/)
+  } finally {
+    cleanup(repo)
+  }
+})
+
+test('12-16 例外滚日：无关 PR 仅警告，登记、消费者和例外路径仍拦，定时任务无条件拦', () => {
+  const repo = makeRepo({ concepts: [concept({
+    exception_deadlines: [{ id: 'legacy-spend-ports', due: '2026-12-15', paths: ['scripts/legacy.mjs'], reason: '等待迁移到统一执行入口' }],
+  })] })
+  try {
+    git(repo.root, 'switch', '-qc', 'feat/docs')
+    write(repo.root, { 'docs/无关.md': 'change' })
+    git(repo.root, 'add', 'docs')
+    git(repo.root, 'commit', '-qm', 'unrelated')
+    const gate = (event = 'pull_request') => run(repo, [], { today: '2026-12-16', event })
+    const unrelated = gate()
+    assert.equal(unrelated.status, 0, unrelated.output)
+    assert.match(unrelated.output, /⚠️ \[已过期\].*legacy-spend-ports.*未触及.*不阻断/)
+    for (const event of ['push', 'schedule', 'workflow_dispatch']) assert.equal(gate(event).status, 1)
+    for (const file of ['scripts/legacy.mjs', 'src/consumer.ts', 'electron/shared/landing.ts', REGISTRY + '/catalog.landing.json']) {
+      const absolute = path.join(repo.root, file)
+      const original = fs.existsSync(absolute) ? fs.readFileSync(absolute, 'utf8') : null
+      write(repo.root, { [file]: (original ?? '') + '\n' })
+      const touched = gate()
+      assert.equal(touched.status, 1, touched.output)
+      assert.match(touched.output, /exception-expired/)
+      write(repo.root, { [file]: original })
+    }
   } finally {
     cleanup(repo)
   }
