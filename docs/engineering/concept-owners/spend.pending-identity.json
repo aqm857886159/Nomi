@@ -86,7 +86,7 @@
         "electron/spendQuote.ts",
         "electron/tasks/taskSpend.ts"
       ],
-      "reason": "A3 迁移另立线，见 TODO（私有待办 A3；逐口盘点见 docs/plan/2026-12-16-legacy-spend-ports-inventory.md）。2026-12-16 只重定一次：原 2026-12-15 到期，逐口盘点后 directKeyCredential.ts 已不走旧路（4fb7792da 删了它的付费路），从例外删去；其余口仍走令牌、核销时必过 assertAndConsumeQuotedSpend 的问人分支，没有无确认花钱。"
+      "reason": "A3 迁移另立线，见 TODO（私有待办 A3；逐口盘点见 docs/plan/2026-12-16-legacy-spend-ports-inventory.md）。2026-12-16 只重定一次：原 2026-12-15 到期，逐口盘点后 directKeyCredential.ts 已不走旧路（4fb7792da 删了它的付费路），从例外删去；其余口仍走令牌；核销时令牌没带覆盖这一次的报价就走 assertAndConsumeQuotedSpend 的问人分支，不弹卡只有三种：用户已确认过的那一批、拆解 / 转写在免问次数内由用户在 Nomi 里点「拆解」发起、用户设了全自动审批策略的模型试跑。"
     }
   ],
   "since": "2026-09-22",

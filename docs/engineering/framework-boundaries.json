@@ -1112,7 +1112,7 @@
                   "ariaLabelConfig": {
                     "verdict": "derived",
                     "at": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx:261",
-                    "why": "内核自带的读屏文案（节点 / 边的键盘操作说明、移动播报、控件与小地图标签）默认是英文常量。2026-12-16 起由 canvasKernelProps.ts 的 useCanvasKernelAriaLabels 按界面语言整张替换，文案住画布文案 generationCommon.canvas.aria.kernel.*（zh / en 两轨），返回完整的 AriaLabelConfig 而不是 Partial——上游加键时类型检查当场红。文案按 Nomi 实际键位写（删除走画布快捷键、内核 deleteKeyCode=null）。"
+                    "why": "内核自带的读屏文案（节点 / 边的键盘操作说明、移动播报、控件与小地图标签）默认是英文常量。2026-12-16 起由 canvasKernelProps.ts 的 useCanvasKernelAriaLabels 按界面语言整张替换，文案住画布文案 generationCommon.canvas.aria.kernel.*（zh / en 两轨），返回完整的 AriaLabelConfig 而不是 Partial——上游加键时类型检查当场红。节点文案按 Nomi 实际键位写（删除走画布快捷键、内核 deleteKeyCode=null）；边的说明只挂在内核那个焦点点上，那里按回车选不中，见对照文档「没想到」X2。"
                   },
                   "zIndexMode": {
                     "verdict": "upstream-default",
