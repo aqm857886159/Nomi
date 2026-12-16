@@ -106,9 +106,10 @@ describe('任务中心失败行 × 动作表（#15–#20）', () => {
       const retryAnyway = buttonsNamed(row, label.retryAnyway())
       expect(retryAnyway, '「仍要重试」恰好一颗').toHaveLength(1)
       expect(retryAnyway[0].getAttribute('data-task-action')).toBe('retry_generation')
-      // #18：原因以 T1 开头，悬停读得到全文
+      // #18：原因以 T1 开头，行里读得全：不单行截断、不靠悬停 title 补
       expect(reasonText(row)?.textContent?.startsWith(T1())).toBe(true)
-      expect(reasonText(row)?.getAttribute('title')).toBe(reasonText(row)?.textContent)
+      expect(reasonText(row)?.hasAttribute('title')).toBe(false)
+      expect(reasonText(row)?.className).not.toMatch(/\btruncate\b/)
 
       await act(async () => lead[0].click())
       expect(onRevealNode).toHaveBeenCalledWith(nodeId)
