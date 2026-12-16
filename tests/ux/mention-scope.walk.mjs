@@ -10,6 +10,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { expect, screenshotSettled } from './_assert.mjs'
+import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { addCanvasNode, canvasFitView, canvasZoomStep, createBlankProject, nodeModelTrigger } from './_shell.mjs'
 import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { buildWorld } from './_world.mjs'
@@ -106,12 +107,14 @@ try {
   // 再加一个空图片节点当「目标」（要在它的提示词框里打 @）
   const importedIds = await nodes.evaluateAll(elements => elements.map(el => el.getAttribute('data-node-id')))
   await addCanvasNode(win, 'image')
+  // 只渲染视口里的卡，先把全部卡片框进来再核对三个不同的身份。
+  await canvasFitView(win)
+  await waitForCanvasViewportSettled(win)
   await expect(nodes).toHaveCount(3)
   const ids = await nodes.evaluateAll(elements => elements.map(el => el.getAttribute('data-node-id')))
   const [targetId] = ids.filter(id => !importedIds.includes(id))
   check('画布上有 2 张素材 + 1 个目标节点', importedIds.every(id => ids.includes(id)) && Boolean(targetId), `实得 ${ids.length}`)
 
-  await canvasFitView(win)
   const target = nodes.and(win.locator(`[data-node-id="${targetId}"]`))
   if (await target.getAttribute('data-selected') !== 'true') await target.click({ position: { x: 8, y: 8 } })
   const editor = target.locator('[data-node-composer-prompt] [data-prompt-box] [contenteditable="true"]')

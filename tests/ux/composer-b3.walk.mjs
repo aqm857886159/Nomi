@@ -8,7 +8,7 @@
 //
 // 用法：node tests/ux/composer-b3.walk.mjs        （EVIDENCE=0 只跑断言不截图）
 import { stationTimeout } from './_station-budget.mjs'
-import { expectAbsent, proveProbe } from './_assert.mjs'
+import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { uiText, uiTextPattern, uiTextWith } from './full-walk/invariants.mjs'
 
 const zh = (key) => uiText('zh-CN', key)
@@ -91,8 +91,15 @@ async function activeMode(page) {
 /** 真点：打开模型菜单 → 点某个模型。 */
 async function swapModel(page, name) {
   // 有的格自带打开的模型菜单（B3j），别再点一下把它关掉。
-  if (!(await page.locator('[role="option"]:visible').count())) await page.locator(`${FOOTER} [data-bar-segment="model-params"] [role="combobox"], ${FOOTER} [data-bar-segment="model-params"] button[aria-haspopup]`).first().click()
-  await page.locator('[role="option"]:visible', { hasText: name }).first().click()
+  const trigger = page.locator(['zh-CN', 'en'].map(locale => `${FOOTER} button[aria-label="${uiText(locale, 'generationCommon.parameters.model')}"]`).join(', '))
+  const row = page.locator('[data-nomi-select-dropdown] [role="option"]:visible').filter({
+    has: page.locator('[data-nomi-select-option-label]', { hasText: name }),
+  }).first()
+  if (!(await row.isVisible())) await trigger.click()
+  await row.click()
+  // 切换后参考图会先更新，关闭动画里的上一份菜单仍可见，等它真正收起再换回。
+  await expect(page.locator('[data-nomi-select-dropdown]:visible')).toHaveCount(0, { timeout: stationTimeout() })
+  await expect(trigger).toContainText(name)
 }
 const refTiles = (page) => count(page, '[data-reference-row] [data-asset-tile]')
 
