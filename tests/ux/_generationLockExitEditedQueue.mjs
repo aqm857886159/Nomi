@@ -9,11 +9,10 @@ import { collapseAgentPanel, switchGenerationView, closeRailDrawer, switchWorksp
 import { waitForVisualQuiescence } from './_assert.mjs'
 import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { uiText } from './full-walk/invariants.mjs'
 
 async function editQueuedShot(input, surface) {
   const { page, projectId, proxy, fixture, locale, screenshotDir } = input
-  const t = key => uiText(locale, key), report = { surface, checks: {}, screenshots: [] }
+  const report = { surface, checks: {}, screenshots: [] }
   const nodes = async () => (await readProject(page, projectId)).payload.generationCanvas.nodes
   const shot = async name => { await waitForVisualQuiescence(page); fs.mkdirSync(screenshotDir, { recursive: true }); const file = path.join(screenshotDir, `${locale}-edit-${surface}-${name}.png`); await page.screenshot({ path: file }); report.screenshots.push(file) }
   try {
@@ -44,7 +43,7 @@ async function editQueuedShot(input, surface) {
     await openStoryboardEditor(page, design.id)
     await closeRailDrawer(page, 'docs'); await collapseAgentPanel(page)
     await page.locator('[data-storyboard-scroll]').evaluate(element => { element.scrollTop = element.scrollHeight })
-    await expect(page.locator(`[data-storyboard-row="${design.plan.shots[2].index}"]`).getByRole('button', { name: t('storyboardEditor.frame.retryHint'), exact: true })).toBeVisible()
+    await expect(page.locator(`[data-storyboard-row="${design.plan.shots[2].index}"] [data-storyboard-retry-state]`)).toBeVisible()
     await shot('storyboard-refusal')
     await switchWorkspace(page, 'generation'); await switchGenerationView(page, 'canvas'); await page.waitForFunction(() => Boolean(window.__nomiCanvasStore)); await page.evaluate(id => window.dispatchEvent(new CustomEvent('nomi-focus-generation-node', { detail: { nodeId: id } })), node.id)
     await expect(page.locator(`[data-node-id="${node.id}"] [role="alert"]`)).toBeVisible(); await shot('canvas-refusal')

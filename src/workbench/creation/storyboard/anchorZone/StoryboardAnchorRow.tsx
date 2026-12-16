@@ -383,7 +383,7 @@ function AnchorFace({
           data-anchor-face="failed"
         >
           {unknownResult ? <IconClockSearch size={14} stroke={1.6} className="shrink-0 text-nomi-warning-ink" /> : null}
-          <span className={cn('text-micro leading-tight', unknownResult ? 'font-bold text-nomi-ink' : 'line-clamp-3 text-workbench-danger')} title={failure.hint} data-anchor-failure-reason="true">
+          <span className={cn('text-micro leading-tight', unknownResult ? 'font-bold text-nomi-ink' : 'line-clamp-6 text-workbench-danger')} title={failure.hint} data-anchor-failure-reason="true">
             {failure.reason}
           </span>
           <StoryboardFailureActions message={runtime.errorMessage} node={runtime.node} busy={actionBusy} onRetry={onGenerate} />

@@ -1,3 +1,5 @@
+import { VendorRequestError } from "./shared/vendorFailure";
+
 // 主进程通用纯工具 —— 从 runtime.ts 拆出的第一层地基（见
 // docs/plan/2026-06-04-runtime-split-execution.md）。全部为无副作用纯函数，
 // 便于单独测试与被 tasks/catalog/assets 等后续拆出的模块复用。
@@ -219,6 +221,29 @@ export function describeIllegalHeader(problem: {
     ? `API 密钥含非法字符（${where}）。密钥应为纯英文/数字，常见原因是误粘了中文或全角字符——请重新粘贴密钥。`
     : `请求头 ${problem.name} ${where}：含非法字符，无法作为 HTTP 头发送。`;
   return { isAuth, message };
+}
+
+/**
+ * 发送前请求头守卫（唯一一份）：头名 / 头值里有发不出去的字符时，给出「没发出去」的结构化错误；全安全返回 null。
+ * 生成（vendorHttp.requestJson）和 Agent 对话（laneModelProvider）出门前都调它——否则 fetch / SDK 拼头时同步抛英文的
+ * ByteString 原文，分类器认不出，界面只能说「未知」或「网络超时」。没有 httpStatus = 服务商没收到（守卫类）；
+ * 鉴权头（密钥）→ auth，指向「重新粘贴密钥」；其余头 → input。都不可重试（原样再发还是同一个字符）。
+ */
+export function illegalHeaderRequestError(
+  headers: Record<string, string>,
+  request: { vendorKey: string; method: string; url: string },
+): VendorRequestError | null {
+  const problem = findIllegalHeader(headers);
+  if (!problem) return null;
+  const { isAuth, message: upstreamMsg } = describeIllegalHeader(problem);
+  return new VendorRequestError(`Provider request rejected (invalid header) at ${request.vendorKey} ${request.method} ${request.url}: ${upstreamMsg}`, {
+    vendorKey: request.vendorKey,
+    method: request.method,
+    url: request.url,
+    upstreamMsg,
+    category: isAuth ? "auth" : "input",
+    retryable: false,
+  });
 }
 
 /** 沿 pathParts 逐层取值；任一层非对象即返回 undefined。 */

@@ -106,7 +106,7 @@ function ToolFailureRowCell({ locale }: { locale: 'zh-CN' | 'en' }): JSX.Element
 
 /**
  * 服务商回 400 却没点名参数（request-rejected）时的整轮错误条。喂的是秘塔那次真实回包的形状（经 IPC 包过一层的结构化报错），
- * 走生产的 `V4ErrorBar` → `projectFailureView` 全链：说明句指向「技术详情」，原话只在技术详情里，主按钮去设置换模型。
+ * 走生产的 `V4ErrorBar` → `projectFailureView` 全链：说明句指向「技术详情」，原话只在技术详情里；主「换个模型」（输入框旁的模型选择器）、次「仍要重试」。
  */
 const REJECTED_URL = 'https://api.apimart.ai/v1/videos/generations'
 const REJECTED_QUOTE = 'Idempotency-Key 不能超过 128 个字符 (2013)'

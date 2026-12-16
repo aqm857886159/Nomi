@@ -71,8 +71,8 @@ describe('服务商 400、没点名参数：如实说被拒，原话进正文', 
     const surface = describeSurfaceFailure(vendor400(METASO))
     expect(surface.hint).toBe(i18n.t('generationCommon.observability.error.requestRejected.hintDetails'))
     expect(surface.hint).toContain(i18n.t('generationCommon.error.technicalDetails'))
-    // 主动作仍是换模型 → 错误条主按钮是「去设置」
-    expect(surface.opensModelSettings).toBe(true)
+    // 与节点卡同一份主次：主换个模型、次重试（Agent 条照这份摆按钮）
+    expect([surface.primary, surface.secondary]).toEqual(['switch-model', 'retry'])
   })
 
   it('主按钮不是「重试」（原样重发多半还被拒）：主 = 换个模型，重试留作次动作', async () => {

@@ -263,7 +263,7 @@ export type FailureRunFacts = Readonly<{ taskId?: string; productionRunId?: stri
 export function failureActionsFor(
   decision: Pick<NomiProblemDetails, 'kind' | 'primary' | 'secondary'>,
   run?: FailureRunFacts,
-): { primary: GenerationErrorAction; secondary: GenerationErrorAction | null; hintKey: string | null; canRetry: boolean } {
+): { primary: GenerationErrorAction; secondary: GenerationErrorAction | null; hintKey: string | null } {
   const hasTask = Boolean(run?.taskId?.trim())
   const withoutTask = decision.primary !== 'release-regenerate' && !hasTask && !run?.isProductionRecord
     ? withoutTaskOfKind(decision.kind) : null
@@ -273,6 +273,29 @@ export function failureActionsFor(
     primary: primary === 'view-task' && hasTask && !run?.productionRunId ? 'open-recoverable' : primary,
     secondary,
     hintKey: withoutTask?.hintKey ?? null,
-    canRetry: primary === 'retry' || secondary === 'retry',
   }
+}
+
+type FailureButtons = Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null }>
+
+/**
+ * 能不能一键付费重跑（各失败面「重试」「仍要重试」、任务中心的重试行、整组「重试失败的 N 个」都读它）：主或次里含 retry。
+ * 结果不明的 release-regenerate 不算——那是确认可能已扣费之后的另一扇门。只认表给的主次，不认某个面退让后的按钮。
+ */
+export function offersPaidRerun(actions: FailureButtons): boolean {
+  return actions.primary === 'retry' || actions.secondary === 'retry'
+}
+
+/**
+ * 一个失败面实际出哪两颗按钮：表给主次，面只报自己接得上哪些动作。主动作接不上就让次动作顶上，
+ * 都接不上才用这个面自己的兜底；次动作接不上就不出（不出一颗点了没反应的按钮）。节点卡、分镜、任务中心、Agent 条都走这一处。
+ */
+export function pickFailureButtons<Fallback>(
+  actions: FailureButtons,
+  runnable: (action: GenerationErrorAction) => boolean,
+  fallback: Fallback,
+): { primary: GenerationErrorAction | Fallback; secondary: GenerationErrorAction | null } {
+  const { secondary } = actions
+  const primary = runnable(actions.primary) ? actions.primary : secondary && runnable(secondary) ? secondary : fallback
+  return { primary, secondary: secondary && secondary !== primary && runnable(secondary) ? secondary : null }
 }
