@@ -23,6 +23,7 @@ export const VENDOR_LOGOS = {
   fal: new URL('./fal.png', import.meta.url).href,
   kie: new URL('./kie.png', import.meta.url).href,
   meshy: new URL('./meshy.png', import.meta.url).href,
+  metaso: new URL('./metaso.png', import.meta.url).href,
   minimax: new URL('./minimax.png', import.meta.url).href,
   modelscope: new URL('./modelscope.png', import.meta.url).href,
   replicate: new URL('./replicate.png', import.meta.url).href,

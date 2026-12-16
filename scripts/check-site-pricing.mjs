@@ -24,6 +24,9 @@ import { listHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf, visibl
 import {
   CALCULATOR_ALLOWED_AMOUNTS,
   CALCULATOR_ESTIMATE_NOTES,
+  METASO_PAGE_ALLOWED_AMOUNTS,
+  METASO_PRICE_CHECKED,
+  METASO_TABLE_PRICE_NOTES,
   MODEL_HERO_PRICE_NOTES,
   MODEL_PAGE_ALLOWED_AMOUNTS,
   MODEL_SCORES_PRICE_NOTES,
@@ -61,6 +64,8 @@ const CALCULATOR_BLOCK = /<section\b[^>]*\bdata-price-calculator\b[^>]*>(?:(?!<s
 const MODEL_HERO_PRICE_BLOCK = /<section\b[^>]*\bdata-model-hero-price\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-hero-price-stat\b(?:(?!<section\b)[\s\S])*?\bmp-hero-note\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
 const MODEL_SCORES_PRICE_BLOCK = /<section\b[^>]*\bdata-model-scores-price\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-scores-price-note\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
 const MODEL_TABLE_PRICE_BLOCK = /<article\b[^>]*\bdata-model-price-table\b[^>]*>(?:(?!<article\b)[\s\S])*?\bdata-price-grid\b(?:(?!<article\b)[\s\S])*?\bmp-price-note\b(?:(?!<article\b)[\s\S])*?<\/article>/gi
+const METASO_VENDOR_PRICE_BLOCK = /<details\b[^>]*\bdata-vendor-price-table="metaso"[^>]*>(?:(?!<details\b)[\s\S])*?<\/details>/gi
+const METASO_AMOUNT = /(\d+(?:\.\d+)?)\s?(?:点|credits?(?![A-Za-z]))/gi
 const AMOUNT = /[$¥￥€£]\s?\d+(?:\.\d+)?/g
 const SINGLE_DECIMAL_AMOUNT = /^[$¥￥€£]\d+\.\d$/
 const AT_LEAST_TWO_DECIMALS_AMOUNT = /^[$¥￥€£]\d+\.\d{2,}$/
@@ -138,6 +143,24 @@ export function priceBlockProblems(html) {
   checkModelBlocks(html, MODEL_HERO_PRICE_BLOCK, '模型首屏价格块', MODEL_HERO_PRICE_NOTES, problems)
   checkModelBlocks(html, MODEL_SCORES_PRICE_BLOCK, '模型分数散点/对比价格块', MODEL_SCORES_PRICE_NOTES, problems, { allowIntegerAxisTicks: true })
   checkModelBlocks(html, MODEL_TABLE_PRICE_BLOCK, '模型价格表块', MODEL_TABLE_PRICE_NOTES, problems)
+  for (const [block] of html.matchAll(METASO_VENDOR_PRICE_BLOCK)) {
+    const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
+    if (checked !== METASO_PRICE_CHECKED) {
+      problems.push(`秘塔 AI 价格块核对日期是 ${checked ?? '（没写）'}，应为 ${METASO_PRICE_CHECKED}`)
+    }
+    const text = visibleText(block)
+    if (!Object.values(METASO_TABLE_PRICE_NOTES).some((note) => text.includes(note))) {
+      problems.push('秘塔 AI 价格块缺「核对日期 + 点数双倍规则 + 预估」声明')
+    }
+    for (const match of text.matchAll(METASO_AMOUNT)) {
+      const amount = match[1]
+      if (!/^\d+\.\d{2,}$/.test(amount)) {
+        problems.push(`秘塔 AI 价格块金额 ${match[0]} 小数位不足两位，必须至少保留两位小数`)
+      } else if (!METASO_PAGE_ALLOWED_AMOUNTS.includes(amount)) {
+        problems.push(`秘塔 AI 价格块金额 ${match[0]} 不在 prices.mjs 的 METASO_PAGE_ALLOWED_AMOUNTS 集合里`)
+      }
+    }
+  }
   return problems
 }
 

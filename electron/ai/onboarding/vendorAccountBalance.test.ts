@@ -11,6 +11,7 @@ import { guardTestNetworkUrl } from "../../testNetworkGuard";
 import { codeDeclaredFallbackOrigins, resetVendorBaseFallbackForTests } from "../../vendor/vendorBaseFallback";
 import { checkVendorAccountBalance, parseVendorAccountBalance, readVendorAccountBalance } from "./vendorAccountBalance";
 
+
 const NOW = 1_763_800_000_000;
 const TOP_UP = APIMART_VENDOR_SEED.accountBalance.topUpUrl;
 
@@ -422,5 +423,60 @@ describe("onboarding balance diagnostics", () => {
         await new Promise<void>((resolve) => server.close(() => resolve()));
       }
     });
+  });
+});
+
+describe("balances reported directly in credits", () => {
+  it("preserves zero and separate lecture credits without converting to USD", () => {
+    expect(parseVendorAccountBalance({ balance: 0, lecture_balance: 3 }, TOP_UP, NOW))
+      .toMatchObject({ remainCredits: 0, remainUsd: null, lectureBalance: 3, unlimited: false });
+    for (const balance of [-1, NaN, Infinity]) expect(parseVendorAccountBalance({ balance }, TOP_UP)).toBeNull();
+  });
+});
+
+describe("single-endpoint accounts", () => {
+  function fixture() {
+    const catalog = makeCatalog("https://metaso.cn");
+    const vendorKey = "metaso";
+    catalog.vendors[0].key = vendorKey;
+    const resolveApiKey = () => "metaso-loopback-test-key";
+    return { catalog, resolveApiKey, payload: { vendorKey } };
+  }
+
+  it("coalesces checks and send reads, serializes 429 retries and skips key quota", async () => {
+    const { catalog, payload, resolveApiKey } = fixture();
+    const waits: number[] = [];
+    let active = 0;
+    let peak = 0;
+    const fetchImpl = vi.fn<typeof fetch>(async () => {
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      return waits.length < 3 ? new Response(null, { status: 429 }) : Response.json({ balance: 0, lecture_balance: 2 });
+    });
+    const options = { catalog, fetchImpl, resolveApiKey, waitMs: async (ms: number) => { waits.push(ms); } };
+    const [check, account] = await Promise.all([
+      checkVendorAccountBalance(payload, options), readVendorAccountBalance(payload, options),
+      checkVendorAccountBalance(payload, { ...options, candidateKey: resolveApiKey() }),
+    ]);
+    expect(peak).toBe(1);
+    expect(waits).toEqual([2000, 4000, 8000]);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    for (const [url] of fetchImpl.mock.calls) expect(url).toBe("https://metaso.cn/api/minimax/v2/credits/balance");
+    expect(check).toMatchObject({ status: "received", accountBalance: { remainCredits: 0, lectureBalance: 2 }, keyQuota: null });
+    expect(account).toMatchObject({ remainCredits: 0, lectureBalance: 2, remainUsd: null });
+  });
+
+  it("stops after four attempts and isolates credential changes", async () => {
+    const { catalog, payload, resolveApiKey } = fixture();
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, { status: 429 }));
+    const options = { catalog, fetchImpl, resolveApiKey, waitMs: async () => {} };
+    expect(await readVendorAccountBalance(payload, options)).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    fetchImpl.mockResolvedValueOnce(Response.json({ balance: 7 })).mockResolvedValueOnce(new Response(null, { status: 401 }));
+    const [valid, invalid] = await Promise.all([checkVendorAccountBalance(payload, options),
+      checkVendorAccountBalance(payload, { ...options, candidateKey: "other-test-key" })]);
+    expect(valid).toMatchObject({ accountBalance: { remainCredits: 7 } });
+    expect(invalid.status).toBe("invalid");
   });
 });

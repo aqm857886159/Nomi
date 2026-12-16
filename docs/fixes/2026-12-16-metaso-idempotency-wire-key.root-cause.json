@@ -1,0 +1,133 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related"
+  },
+  "id": "2026-12-16-metaso-idempotency-wire-key",
+  "problem_type": "内部身份键原样塞进供应商请求头，超出供应商长度上限",
+  "symptom": "秘塔收到的 Idempotency-Key 超过 128 个字符，回 400（2013）拒收，创作者点生成后任务根本没建。",
+  "direct_cause": "vendorHttp 把内部身份键（generation:runId:jobId:64 位 contractHash:attempt-1，jobId 里还带一遍 runId）直接写进请求头。",
+  "class_root": "内部身份键与线上头值是同一个字符串，没有唯一的派生口；任何带长度或字符上限的供应商都会被内部键的形状牵着走。",
+  "affected_population": [
+    "所有声明了幂等头的供应商（今天只有秘塔）的付费提交与重发"
+  ],
+  "scope_paths": [
+    "electron/shared/generationIdempotencyKey.ts",
+    "electron/vendor/vendorHttp.ts"
+  ],
+  "entry_points": [
+    "画布单节点付费提交（canvas-submit → 单镜 Run → 供应商创建请求）",
+    "制作流程逐镜付费提交与同一身份重发"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "checked_at": "2026-12-16",
+      "purpose": "核对幂等头长度上限与错误信封"
+    }
+  ],
+  "invariants": [
+    "供应商请求头里的幂等值恒为内部身份键的 sha256 十六进制（定长 64），同一内部键永远得同一个值。",
+    "头的写入口只接 WireIdempotencyKey 类型，内部身份键与普通字符串在类型上塞不进去。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/generationIdempotencyKey.ts",
+    "tests": [
+      "electron/shared/generationIdempotencyKey.test.ts",
+      "electron/vendor/vendorHttp.test.ts",
+      "electron/catalog/metasoLoopback.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-16",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "setWireIdempotencyHeader"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/generationIdempotencyKey.ts",
+      "symbol": "deriveWireIdempotencyKey"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 2,
+    "why_not": "原先两条分支各自写头（共 2 处写入口）加派生读面不存在；现在写入口收成 setWireIdempotencyHeader 一处，另有派生函数一个读面，无法再少：写和派生是两件事。"
+  },
+  "generality_proof": "任何声明幂等头的供应商都经同一个派生口得到定长值，新增供应商不需要在传输层判名或截断。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/generationIdempotencyKey.ts",
+      "symbol": "deriveWireIdempotencyKey",
+      "responsibility": "内部身份键到线上头值的唯一派生口"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/vendor/vendorHttp.ts",
+      "entry_point": "requestVendor",
+      "disposition": "enforced",
+      "evidence": "JSON 与 multipart 两条 wire 共用这一处头写入，且只接 WireIdempotencyKey"
+    },
+    {
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "entry_point": "retry",
+      "disposition": "enforced",
+      "evidence": "目录声明的幂等头经 vendorHttp 同一写入口，调用方仍只传内部身份键"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何后续声明幂等头、且头有长度或字符限制的供应商，都会在内部键变长时触发同一缺口。",
+    "same_class_scan": [
+      "git grep idempotencyHeader 核到调用方只有 apimartGenerationProvider 与 runtime 两处，都只传内部键给 vendorHttp。",
+      "git grep retryOnNotWritten 核到生产代码没有调用方传它，两条分支已并进同一写入口。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "electron/shared/generationIdempotencyKey.ts",
+    "invariant": "请求头的幂等值只能由 deriveWireIdempotencyKey 产出，写入口参数类型为 WireIdempotencyKey。",
+    "failure_mode": "把内部键或普通字符串写进头在 tsc 阶段报错，类型测试里的 ts-expect-error 守着这一点。",
+    "exception_policy": "none",
+    "strategy": "品牌类型加唯一写入口，删掉两处原文写头；回环测试按供应商文档校验长度并用产品真实键生成函数。",
+    "artifacts": [
+      "electron/shared/generationIdempotencyKey.ts",
+      "electron/vendor/vendorHttp.ts",
+      "electron/catalog/metasoLoopback.test.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/shared/generationIdempotencyKey.test.ts",
+    "electron/vendor/vendorHttp.test.ts",
+    "electron/catalog/metasoLoopback.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/shared/generationIdempotencyKey.test.ts",
+    "electron/vendor/vendorHttp.test.ts",
+    "electron/catalog/metasoLoopback.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/vendor/vendorHttp.ts"
+    ],
+    "rationale": "删掉 vendorHttp 里把内部身份键直接写进请求头的两处写法。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "只用 node:crypto 的 sha256，不引入依赖。",
+    "exit_criteria": []
+  },
+  "migration": "生产里只有未发版的秘塔会发这个头，没有老数据要迁；账本、回执、对账仍用内部身份键。",
+  "residual_risks": [
+    "秘塔对同一线上头值是否按同一任务认账，要靠协调的真跑核验，本机回环只验头值确定性与长度。"
+  ]
+}

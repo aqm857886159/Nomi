@@ -753,3 +753,38 @@ test('works zone renders the three hero shapes: none, single (beside the copy), 
   assert.doesNotMatch(wall.html, /<iframe|已静音/)
   assert.match(worksWallClientJs(), /IntersectionObserver/)
 })
+
+test('minimax-h3 separates APIMart (15 s USD) and Metaso (30 s credits) tables and localizes vendor names on English pages', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const h3 = data.models.find((entry) => entry.slug === 'minimax-h3')
+  assert.ok(h3?.facts?.durationByVendor?.apimart)
+  assert.ok(h3?.facts?.durationByVendor?.metaso)
+  assert.ok(h3?.facts?.resolutionsByVendor?.apimart)
+  assert.ok(h3?.facts?.resolutionsByVendor?.metaso)
+
+  const zhHtml = renderModelDetail('zh-CN', runtimeFacts, data, h3)
+  const enHtml = renderModelDetail('en', runtimeFacts, data, h3)
+  for (const [locale, html] of [['zh-CN', zhHtml], ['en', enHtml]]) {
+    const outerMatch = /<article\b[^>]*\bdata-model-price-table\b[^>]*>([\s\S]*?)<\/article>/.exec(html)
+    assert.ok(outerMatch, `${locale} minimax-h3 price table must render`)
+    const outer = outerMatch[0]
+    const metasoMatch = /<details\b[^>]*\bdata-vendor-price-table="metaso"[^>]*>([\s\S]*?)<\/details>/.exec(outer)
+    assert.ok(metasoMatch, `${locale} minimax-h3 must render Metaso disclosure`)
+    const apimartOnly = outer.replace(metasoMatch[0], '')
+    assert.ok(apimartOnly.includes('$0.86') && apimartOnly.includes('$1.37'), `${locale} APIMart table must keep 15 s prices`)
+    assert.ok(!apimartOnly.includes('$1.71') && !apimartOnly.includes('$2.74'), `${locale} APIMart table must never show 30 s prices`)
+    assert.ok(!/30\s?(?:秒|s)\b/.test(apimartOnly), `${locale} APIMart table must not show 30 s column`)
+    assert.ok(metasoMatch[0].includes('2026-12-15'), `${locale} Metaso block must carry 2026-12-15 date`)
+    assert.ok(metasoMatch[0].includes('6.82') && metasoMatch[0].includes('409.20') && metasoMatch[0].includes('612.00'))
+    assert.match(metasoMatch[0], /<th scope="row">2K<\/th>[\s\S]*?<td>—<\/td><\/tr>/)
+  }
+
+  assert.ok(enHtml.includes('Metaso AI'), 'English minimax-h3 detail must render Metaso AI')
+  assert.ok(!/秘塔/.test(enHtml), 'English minimax-h3 detail must not leak Chinese vendor name')
+  const pages = modelPages(data)
+  const enIndexHtml = pages.find((p) => p.output.en === 'marketing/en/models.html').render('en', runtimeFacts)
+  const enCompareHtml = pages.find((p) => p.output.en === 'marketing/en/models/compare.html').render('en', runtimeFacts)
+  assert.ok(enIndexHtml.includes('Metaso AI') && !/秘塔/.test(enIndexHtml), 'English /models index must use Metaso AI')
+  assert.ok(enCompareHtml.includes('Metaso\u00a0AI') && !/秘塔/.test(enCompareHtml), 'English /models/compare must use Metaso AI')
+})

@@ -48,6 +48,11 @@ export type ActiveBuiltinCatalog = {
   readonly "meshy": {
     readonly "model3d": "meshy-7"
   }
+  readonly "metaso": {
+    readonly "image": "MiniMax-H3-Image"
+    readonly "text": "MiniMax-H3-Context-IR"
+    readonly "video": "MiniMax-H3" | "MiniMax-H3-Regeneration"
+  }
   readonly "minimax": {
     readonly "audio": "speech-2.8-hd" | "speech-2.8-turbo"
     readonly "text": "MiniMax-M3"

@@ -56,8 +56,10 @@ type ModelFacts = {
   modeTerms: string[];
   references: Record<SlotKind, number | null>;
   resolutions: string[];
+  resolutionsByVendor?: Record<string, string[]>;
   aspectRatios: string[];
   durationSeconds: ChannelDuration | null;
+  durationByVendor?: Record<string, ChannelDuration>;
   /** Fixed channel duration on pages that also list a variable-duration provider. */
   fixedDurationByVendor?: Record<string, number>;
   audio: boolean;
@@ -66,6 +68,9 @@ type ModelFacts = {
 };
 
 const archetypeById = new Map(MODEL_ARCHETYPES.map((archetype) => [archetype.id, archetype]));
+
+const normalizeExportResolution = (value: string) =>
+  value.trim().replace(/^(\d+)\s*[pP]$/, "$1p").replace(/^(\d+)\s*[kK]$/, "$1K");
 
 function pushUnique(list: string[], value: string) {
   if (value && !list.includes(value)) list.push(value);
@@ -76,12 +81,16 @@ function factsFor(routes: readonly ModelRoute[]): ModelFacts {
   const facts: ModelFacts = { intents: [], modeTerms: [], references: {}, resolutions: [], aspectRatios: [], durationSeconds: null, audio: false, variants: [] };
   const audioVendors = new Set<string>();
   const fixedDurations: Record<string, number> = {};
+  const durationByVendor: Record<string, ChannelDuration> = {};
+  const resolutionsByVendor: Record<string, string[]> = {};
   for (const { archetypeId, vendor } of routes) {
     const base = archetypeById.get(archetypeId);
     if (!base) continue;
     const channel = projectChannelFacts(base, vendor);
     if (channel.hasAudio) audioVendors.add(vendor);
     if (channel.fixedOutput?.durationSeconds !== undefined) fixedDurations[vendor] = channel.fixedOutput.durationSeconds;
+    if (channel.durationSeconds) durationByVendor[vendor] = channel.durationSeconds;
+    if (channel.resolutions.length) resolutionsByVendor[vendor] = channel.resolutions;
     facts.durationSeconds = mergeChannelDuration(facts.durationSeconds, channel.durationSeconds);
     for (const key of ["intents", "modeTerms", "variants", "resolutions", "aspectRatios"] as const) {
       for (const value of channel[key]) pushUnique(facts[key], value);
@@ -95,6 +104,12 @@ function factsFor(routes: readonly ModelRoute[]): ModelFacts {
   const vendors = new Set(routes.map((route) => route.vendor));
   if (audioVendors.size && audioVendors.size < vendors.size) facts.audioVendors = [...audioVendors];
   if (vendors.size > 1 && Object.keys(fixedDurations).length) facts.fixedDurationByVendor = fixedDurations;
+  if (vendors.size > 1 && new Set(Object.values(durationByVendor).map((d) => JSON.stringify(d))).size > 1) {
+    facts.durationByVendor = durationByVendor;
+  }
+  if (vendors.size > 1 && new Set(Object.values(resolutionsByVendor).map((list) => JSON.stringify([...new Set(list.map(normalizeExportResolution))].sort()))).size > 1) {
+    facts.resolutionsByVendor = resolutionsByVendor;
+  }
   return facts;
 }
 

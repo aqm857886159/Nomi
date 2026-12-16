@@ -169,3 +169,29 @@ test('red: single-decimal price amounts like $0.1 fail check-site-pricing; vidu-
     'single-decimal $0.1 in a price block must turn check-site-pricing red',
   )
 })
+
+test('green & red: minimax-h3 keeps APIMart USD table at 15s and checks Metaso credits block date, amounts, and decimals', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    const table = renderModelDetailPriceTable('minimax-h3', locale)
+    assert.ok(table.includes('$0.86') && table.includes('$1.37'))
+    assert.ok(!table.includes('$1.71') && !table.includes('$2.74'))
+    assert.ok(table.includes('data-vendor-price-table="metaso"'))
+    const html = page(table)
+    assert.deepEqual(priceBlockProblems(html), [], locale)
+    assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
+  }
+
+  const zhTable = renderModelDetailPriceTable('minimax-h3', 'zh-CN')
+  assert.ok(
+    priceBlockProblems(page(zhTable.replace('6.82\u00a0点', '99.99\u00a0点'))).some((p) => p.includes('99.99')),
+    'tampered Metaso amount must turn check-site-pricing red',
+  )
+  assert.ok(
+    priceBlockProblems(page(zhTable.replace('6.82\u00a0点', '6.8\u00a0点'))).some((p) => p.includes('6.8') && p.includes('小数')),
+    'single-decimal Metaso amount must turn check-site-pricing red',
+  )
+  assert.ok(
+    priceBlockProblems(page(zhTable.replace('data-vendor-price-table="metaso" data-checked="2026-12-15"', 'data-vendor-price-table="metaso" data-checked="2026-01-01"'))).some((p) => p.includes('2026-01-01')),
+    'stale Metaso checkedAt date must turn check-site-pricing red',
+  )
+})

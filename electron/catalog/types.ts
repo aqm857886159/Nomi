@@ -402,7 +402,10 @@ export type MediaResponse = { kind: "binary"; contentType: "video/mp4" };
 
 export type HttpOperation = {
   idempotency?: {
-    /** Header name carrying the bound key. Defaults to "Idempotency-Key". */
+    /**
+     * Header name carrying the wire key. Defaults to "Idempotency-Key". The value on the wire is the fixed-length
+     * derivation of the bound identity key (`deriveWireIdempotencyKey`), never the internal identity key itself.
+     */
     header?: string;
   };
   mediaResponse?: MediaResponse;

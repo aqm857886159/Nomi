@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const MODEL_PRICE_CHECKED = '2026-12-12'
+export const METASO_PRICE_CHECKED = '2026-12-15'
 
 function findRepoRoot() {
   for (const seed of [path.dirname(fileURLToPath(import.meta.url)), process.cwd()]) {
@@ -22,6 +23,7 @@ function findRepoRoot() {
 
 const REPO_ROOT = findRepoRoot()
 const APIMART_FILE = path.join(REPO_ROOT, 'marketing/content/prices/apimart.json')
+const METASO_FILE = path.join(REPO_ROOT, 'marketing/content/prices/metaso.json')
 const SITE_DATA_FILE = path.join(REPO_ROOT, 'marketing/data/site-data.json')
 
 const rawCatalog = JSON.parse(readFileSync(APIMART_FILE, 'utf8'))
@@ -31,9 +33,25 @@ if (rawCatalog.checkedAt !== MODEL_PRICE_CHECKED) {
   )
 }
 
+const rawMetaso = JSON.parse(readFileSync(METASO_FILE, 'utf8'))
+if (rawMetaso.checkedAt !== METASO_PRICE_CHECKED) {
+  throw new Error(
+    `metaso.json checkedAt (${rawMetaso.checkedAt}) 与 METASO_PRICE_CHECKED (${METASO_PRICE_CHECKED}) 不一致`,
+  )
+}
+
+export function apimartMaxDuration(model) {
+  const facts = model?.facts
+  if (!facts) return null
+  const byVendor = facts.durationByVendor?.apimart
+  if (byVendor?.max != null) return byVendor.max
+  if (facts.fixedDurationByVendor?.apimart != null) return facts.fixedDurationByVendor.apimart
+  return facts.durationSeconds?.max ?? null
+}
+
 const rawSiteData = JSON.parse(readFileSync(SITE_DATA_FILE, 'utf8'))
-const MAX_DURATION_BY_SLUG = new Map(
-  (rawSiteData.models || []).map((m) => [m.slug, m.facts?.durationSeconds?.max ?? null]),
+export const MAX_DURATION_BY_SLUG = new Map(
+  (rawSiteData.models || []).map((m) => [m.slug, apimartMaxDuration(m)]),
 )
 
 export function formatModelUsd(amount) {
@@ -100,6 +118,32 @@ export const MODEL_TABLE_PRICE_NOTES = Object.freeze({
   'zh-CN': `APIMart 公开价，预估，核对于 ${MODEL_PRICE_CHECKED}。`,
   en: `APIMart public list price, estimated, checked ${MODEL_PRICE_CHECKED}.`,
 })
+
+export const METASO_PRICING_BY_SLUG = Object.freeze(
+  Object.fromEntries(
+    Object.entries(rawMetaso.models || {}).map(([slug, entry]) => [
+      slug,
+      Object.freeze({
+        page: entry.page ?? rawMetaso.sourceUrl ?? null,
+        unit: rawMetaso.unit ?? 'credits',
+        longThresholdSeconds: rawMetaso.longThresholdSeconds ?? 15,
+        longMultiplier: rawMetaso.longMultiplier ?? 2,
+        rows: Object.freeze((entry.rows || []).map((r) => Object.freeze({ ...r }))),
+      }),
+    ]),
+  ),
+)
+
+export const METASO_TABLE_PRICE_NOTES = Object.freeze({
+  'zh-CN': `秘塔 AI 公开价（点数计价，超过 ${rawMetaso.longThresholdSeconds ?? 15} 秒整条按双倍计），预估，核对于 ${METASO_PRICE_CHECKED}。`,
+  en: `Metaso AI public list price (in credits; clips over ${rawMetaso.longThresholdSeconds ?? 15} s billed at 2× for the entire clip), estimated, checked ${METASO_PRICE_CHECKED}.`,
+})
+
+export function getMetasoPricing(slug, metasoMap = METASO_PRICING_BY_SLUG) {
+  const entry = metasoMap?.[slug]
+  if (!entry || !Array.isArray(entry.rows) || entry.rows.length === 0) return null
+  return entry
+}
 
 export function getModelPricing(slug, pricingMap = MODEL_PRICING_BY_SLUG) {
   const entry = pricingMap?.[slug]
@@ -173,6 +217,72 @@ function stripModelPrefix(rawLabel) {
   return idx >= 0 ? String(rawLabel).slice(idx + 1).trim() : String(rawLabel ?? '').trim()
 }
 
+function formatMetasoCredits(amount, locale) {
+  const num = Number(amount).toFixed(2)
+  return locale === 'zh-CN' ? `${num}\u00a0点` : `${num}\u00a0credits`
+}
+
+function renderMetasoPriceDisclosure(slug, locale, metasoMap = METASO_PRICING_BY_SLUG) {
+  const metaso = getMetasoPricing(slug, metasoMap)
+  if (!metaso) return ''
+  const isZh = locale === 'zh-CN'
+  const secondRows = metaso.rows.filter((r) => r.unit === 'second' && !r.singleRateOnly)
+  const addonRows = metaso.rows.filter((r) => r.singleRateOnly || r.unit !== 'second')
+  const threshold = metaso.longThresholdSeconds ?? 15
+  const mult = metaso.longMultiplier ?? 2
+  const parts = []
+
+  if (secondRows.length > 0) {
+    const heads = isZh
+      ? ['清晰度', '每秒', '10 秒', '15 秒', '30 秒（双倍）']
+      : ['Resolution', 'Per s', '10 s', '15 s', '30 s (2×)']
+    const body = secondRows
+      .map((row) => {
+        const rate = Number(row.credits)
+        if (!Number.isFinite(rate) || rate <= 0) return ''
+        const spec = String(row.resolution ?? '').trim()
+        const maxSec = Number(row.maxSeconds ?? 30)
+        const c30 = maxSec >= 30
+          ? escapeHtml(formatMetasoCredits(rate * 30 * (30 > threshold ? mult : 1), locale))
+          : '—'
+        return `<tr><th scope="row">${escapeHtml(spec)}</th><td>${escapeHtml(formatMetasoCredits(rate, locale))}</td><td>${escapeHtml(formatMetasoCredits(rate * 10, locale))}</td><td>${escapeHtml(formatMetasoCredits(rate * 15, locale))}</td><td>${c30}</td></tr>`
+      })
+      .filter(Boolean)
+      .join('')
+    parts.push(
+      `<div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr>${heads.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`,
+    )
+  }
+
+  if (addonRows.length > 0) {
+    const col1Head = isZh ? '规格' : 'Spec'
+    const col2Head = isZh ? '单价（预估）' : 'Rate (est.)'
+    const body = addonRows
+      .map((row) => {
+        const specText = row.label?.[locale] ?? row.id
+        const unitLabel = UNIT_SHORT[row.unit]?.[locale] ?? row.unit
+        const creditWord = isZh ? '点' : 'credits'
+        const formatted = `${Number(row.credits).toFixed(2)} ${creditWord}/${unitLabel}`
+        return `<tr><th scope="row">${escapeHtml(specText)}</th><td>${escapeHtml(formatted)}</td></tr>`
+      })
+      .join('')
+    parts.push(
+      `<div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">${escapeHtml(col1Head)}</th><th scope="col">${escapeHtml(col2Head)}</th></tr></thead><tbody>${body}</tbody></table></div>`,
+    )
+  }
+
+  const summary = isZh
+    ? `秘塔 AI 点数价目（核对于 ${METASO_PRICE_CHECKED} · 4–30 秒）`
+    : `Metaso AI credits pricing (checked ${METASO_PRICE_CHECKED} · 4–30 s)`
+  return `<details class="mp-details-box" data-vendor-price-table="metaso" data-checked="${METASO_PRICE_CHECKED}">
+    <summary>${escapeHtml(summary)}</summary>
+    <div class="mp-price-col" style="padding: 4px 0 18px;">
+      ${parts.join('\n      ')}
+      <p class="mp-price-note">${escapeHtml(METASO_TABLE_PRICE_NOTES[locale])}</p>
+    </div>
+  </details>`
+}
+
 export function renderModelDetailPriceTable(
   slug,
   locale,
@@ -180,18 +290,22 @@ export function renderModelDetailPriceTable(
     maxDurationSeconds = MAX_DURATION_BY_SLUG.get(slug) ?? null,
     calculatorHref = locale === 'en' ? '/en/tools/ai-video-cost-calculator' : '/tools/ai-video-cost-calculator',
     pricingMap = MODEL_PRICING_BY_SLUG,
+    metasoMap = METASO_PRICING_BY_SLUG,
   } = {},
 ) {
   const entry = getModelPricing(slug, pricingMap)
-  if (!entry) return ''
+  const metasoHtml = renderMetasoPriceDisclosure(slug, locale, metasoMap)
+  if (!entry && !metasoHtml) return ''
   const isZh = locale === 'zh-CN'
-  const secondRows = entry.rows.filter((r) => r.unit === 'second')
-  const otherRows = entry.rows.filter((r) => r.unit !== 'second')
+  const secondRows = entry?.rows.filter((r) => r.unit === 'second') ?? []
+  const otherRows = entry?.rows.filter((r) => r.unit !== 'second') ?? []
 
   const tablesHtml = []
+  let maxColSeconds = 15
 
   if (secondRows.length > 0) {
     const [d1, d2] = durationColumnsForMax(maxDurationSeconds)
+    maxColSeconds = d2
     const resolutions = secondRows.map((r) => String(r.resolution ?? '').toUpperCase())
     const uniqueRes = new Set(resolutions).size === secondRows.length && resolutions.every(Boolean)
     const col1Head = uniqueRes
@@ -235,11 +349,17 @@ export function renderModelDetailPriceTable(
     )
   }
 
+  const vendorSubhead = entry && metasoHtml
+    ? `<p class="mp-price-note" data-vendor-price-subhead><strong>${escapeHtml(isZh ? `APIMart（默认展示 · 最长 ${maxColSeconds} 秒）` : `APIMart (default · up to ${maxColSeconds} s)`)}</strong></p>`
+    : ''
   const calcText = isZh ? '算一整条片子 →' : 'Estimate a full video →'
+  const apimartNote = entry
+    ? `<p class="mp-price-note">${escapeHtml(MODEL_TABLE_PRICE_NOTES[locale])} <a href="${escapeHtml(calculatorHref)}">${escapeHtml(calcText)}</a></p>`
+    : ''
+  const inner = [vendorSubhead, ...tablesHtml, apimartNote, metasoHtml].filter(Boolean).join('\n  ')
   return `<article class="mp-price-col" data-model-price-table data-checked="${MODEL_PRICE_CHECKED}" data-board="model.price-table">
   <div class="mp-sec-head"><h2 id="price">${isZh ? '多少钱' : 'Price'}</h2></div>
-  ${tablesHtml.join('\n  ')}
-  <p class="mp-price-note">${escapeHtml(MODEL_TABLE_PRICE_NOTES[locale])} <a href="${escapeHtml(calculatorHref)}">${escapeHtml(calcText)}</a></p>
+  ${inner}
 </article>`
 }
 
@@ -279,3 +399,27 @@ export function buildModelPageAllowedAmounts(pricingMap = MODEL_PRICING_BY_SLUG)
 }
 
 export const MODEL_PAGE_ALLOWED_AMOUNTS = buildModelPageAllowedAmounts()
+
+export function buildMetasoPageAllowedAmounts(metasoMap = METASO_PRICING_BY_SLUG) {
+  const allowed = new Set()
+  for (const entry of Object.values(metasoMap || {})) {
+    if (!entry?.rows?.length) continue
+    const threshold = entry.longThresholdSeconds ?? 15
+    const mult = entry.longMultiplier ?? 2
+    for (const row of entry.rows) {
+      const rate = Number(row.credits)
+      if (!Number.isFinite(rate) || rate <= 0) continue
+      allowed.add(rate.toFixed(2))
+      if (row.unit === 'second' && !row.singleRateOnly) {
+        allowed.add((rate * 10).toFixed(2))
+        allowed.add((rate * 15).toFixed(2))
+        if ((row.maxSeconds ?? 30) >= 30) {
+          allowed.add((rate * 30 * (30 > threshold ? mult : 1)).toFixed(2))
+        }
+      }
+    }
+  }
+  return Object.freeze([...allowed])
+}
+
+export const METASO_PAGE_ALLOWED_AMOUNTS = buildMetasoPageAllowedAmounts()

@@ -23,7 +23,7 @@ const zhCN = {
   },
   slots: { first_frame: '首帧', last_frame: '尾帧', image_ref: '参考图', video_ref: '参考视频', audio_ref: '参考音频' },
   /** 供应商在官网上的叫法：中文沿用目录里的名字，英文页给中文名的几家配上英文名。 */
-  vendorNames: { volcengine: '火山方舟', modelscope: '魔搭社区' },
+  vendorNames: { volcengine: '火山方舟', modelscope: '魔搭社区', metaso: '秘塔 AI' },
   /** 开源合集在官网上的叫法：沿用 App 提示词来源里的名字；英文页把带中文的几个换成英文名。 */
   collectionLabels: { 'imgedify-gpt4o': 'GPT-4o 图像' },
   models: {
@@ -256,7 +256,7 @@ const english = {
     audio: { text: 'Music generation' },
   },
   slots: { first_frame: 'First frame', last_frame: 'Last frame', image_ref: 'Reference images', video_ref: 'Reference videos', audio_ref: 'Reference audio' },
-  vendorNames: { volcengine: 'Volcano Engine Ark', modelscope: 'ModelScope' },
+  vendorNames: { volcengine: 'Volcano Engine Ark', modelscope: 'ModelScope', metaso: 'Metaso AI' },
   collectionLabels: { 'imgedify-gpt4o': 'GPT-4o images' },
   models: {
     path: '/models',

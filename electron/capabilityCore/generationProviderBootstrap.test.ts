@@ -1,4 +1,5 @@
 import { executeProfileOperation, runTask } from "../runtime";
+import { deriveWireIdempotencyKey, bindIdempotencyKey as bindWire } from "../shared/generationIdempotencyKey";
 import * as vendorHttp from "../vendor/vendorHttp";
 import { withPaidReceiptWriter, type PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
 import { createCanvasTransportProvider, lazyCanvasTransport, type CanvasWireRequest } from "./canvasTransportProvider";
@@ -590,7 +591,7 @@ describe("paid create identity", () => {
       const receipts: PaidSubmissionReceipt[] = [];
       const result = await withPaidReceiptWriter(receipt => receipts.push(receipt), () =>
         provider.submit({ vendor: "fixture", request }, "  paid-identity  "));
-      expect(calls).toMatchObject([{ headers: { "idempotency-key": "paid-identity" }, body: '{"prompt":"rain"}' }]);
+      expect(calls).toMatchObject([{ headers: { "idempotency-key": deriveWireIdempotencyKey(bindWire("paid-identity")) }, body: '{"prompt":"rain"}' }]);
       expect(result.raw).toMatchObject({ id: "accepted", idempotencyKey: "paid-identity" });
       expect(receipts).toMatchObject([{ source: "profile", taskId: "accepted", idempotencyKey: "paid-identity" }]);
     });
@@ -655,7 +656,7 @@ it("binds the profile create key once and never forwards it to query", async () 
     await executeProfileOperation({ ...common, stage: "create", operation: mapping.create });
     await executeProfileOperation({ ...common, stage: "query", operation: mapping.query!, providerMeta: { task_id: "remote" } });
     expect(calls).toHaveLength(3);
-    expect(calls[0]).toMatchObject({ headers: { "idempotency-key": "bound" }, body: '{"prompt":"rain"}' });
+    expect(calls[0]).toMatchObject({ headers: { "idempotency-key": deriveWireIdempotencyKey(bindWire("bound")) }, body: '{"prompt":"rain"}' });
     expect(calls[1]).toEqual(calls[0]);
     expect(calls[2].headers).not.toHaveProperty("idempotency-key");
   });

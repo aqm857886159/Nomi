@@ -48,7 +48,7 @@ export function allReferenceImages(request: TaskParamsInput, selected?: Paramete
 
 // 参考值的 URL 形状（http/nomi-local/data/blob/绝对路径）。护栏判定只认它——archetypeInput 里还混着
 // model enum（如 "gpt-image-2-image-to-image"）和 fixedParams 常量，按「有任意值」判会误报有参考。
-const REF_URL_RE = /^(https?:\/\/|nomi-local:\/\/|data:|blob:|\/)/i;
+const REF_URL_RE = /^(mm_file:\/\/[a-z0-9_-]+$|https?:\/\/|nomi-local:\/\/|data:|blob:|\/)/i;
 
 function containsRefUrl(value: unknown): boolean {
   if (typeof value === "string") return REF_URL_RE.test(value.trim());
