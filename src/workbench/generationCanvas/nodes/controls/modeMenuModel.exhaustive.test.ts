@@ -101,7 +101,7 @@ describe('方式菜单穷举（视频档案 × 每种方式 × 0–4 张图）',
       for (const row of menu?.rows ?? []) {
         if (row.disabled || row.description.key !== 'generationCommon.modeMenu.upTo') continue
         const mode = archetype.modes.find((candidate) => candidate.id === row.id)!
-        const imageMax = mode.slots.filter((slot) => slot.kind === 'image_ref').reduce((sum, slot) => sum + (slot.max ?? 0), 0)
+        const imageMax = mode.slots.filter((item) => item.kind === 'image_ref' || item.kind === 'first_frame' || item.kind === 'last_frame').reduce((sum, item) => sum + (item.max ?? 1), 0)
         const item = row.description.list!.items.find((candidate) => candidate.key.endsWith('limitImages'))
         if (item) expect(item.values!.count, `${archetype.id}/${row.id}`).toBe(Math.min(imageMax, mode.maxTotalReferences ?? Infinity))
       }
