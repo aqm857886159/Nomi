@@ -3,17 +3,15 @@
 // 根因：overflow-auto 曾挂在「无高度约束的内层静态块」上 → 该块按内容长到全高、overflow-auto 永不触发。
 // 修：overflow-auto 挂到 flex-1 有界伸缩区（被卡片 maxHeight 卡住 → 有界 → 真滚动），底栏 shrink-0 恒贴底。
 // 使用构建产物，在真实编辑器里输入长提示词。用法: node tests/ux/composer-long-prompt.walk.mjs
-import { launchNomiApp } from './_launchApp.mjs'
+import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
-import fs from 'node:fs'
 import path from 'node:path'
 import { expect, screenshotSettled } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const tempRoot = makeTempDir('nomi-composer-long-')
-const shotsDir = process.env.EVIDENCE_DIR ? assertOutsideRepo(process.env.EVIDENCE_DIR) : path.join(tempRoot, 'evidence')
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
 process.env.EVIDENCE_DIR = shotsDir
 
 const results = []

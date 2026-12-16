@@ -4,13 +4,13 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp, ACCEPTANCE_VIEWPORT } from './_launchApp.mjs'
 import { findNodeHitPoint } from './_canvasHit.mjs'
 import { addCanvasNode, canvasAddBar, newProjectEntry } from './_shell.mjs'
 import { expect, waitForVisualQuiescence } from './_assert.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const evidenceDir = makeTempDir('nomi-chrome-occlusion-evidence-')
+const evidenceDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR = evidenceDir
 
 const variants = [

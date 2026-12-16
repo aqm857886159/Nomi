@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 // R1-F: real editor/Agent/tool-host/IPC/SDK/disk path, also runnable against Nomi.app.
 // No adapter call, renderer module import, seeded project or production fixture.
@@ -58,8 +57,6 @@ function assertCommittedWrite(projectRoot, toolCallId) {
 const conversationEntries = (session) => session.entries.filter((entry) => entry.type === 'message'
   && (entry.message.role === 'nomi.input' || entry.message.role === 'assistant' && laneMessageText(entry.message)))
 
-process.env.NOMI_WALK_OUT ||= makeTempDir('nomi-agent-runtime-editing-shots-')
-process.env.EVIDENCE_DIR ||= process.env.NOMI_WALK_OUT
 const walk = await createRuntimeWalk('editing')
 let failure
 try {

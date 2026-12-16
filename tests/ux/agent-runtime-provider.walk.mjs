@@ -3,10 +3,9 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // Separate, explicitly enabled paid smoke. Uses a formal Nomi.app and synthetic text only.
 // Never prints credentials or opens/copies a user's projects. No transport or model is mocked.
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, screenshotSettled } from './_assert.mjs'
 import {
   APPROVAL_CARD, CANVAS_PANEL, COMPOSER, CREATION_PANEL, DOCUMENT, INTERVENTION_CONFIRM, TOOL_RECEIPT,
@@ -16,6 +15,7 @@ import {
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { realNomiProfile, removeRealCredentials, seedRealCredentialStore } from './_realProfile.mjs'
 import { newProjectEntry } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 if (process.env.NOMI_AGENT_LIVE !== '1') throw new Error('Explicit paid evaluation requires NOMI_AGENT_LIVE=1')
 const [flag, executablePath, ...extra] = process.argv.slice(2)
@@ -52,9 +52,8 @@ const settingsDir = path.join(tempRoot, 'settings')
 // 显式给出并交给启动器：Windows 的钥匙（Local State）要在 App 起来之前放进它真正用的 userData。
 const userDataDir = path.join(tempRoot, 'user-data')
 const catalogFile = path.join(settingsDir, 'model-catalog.json')
-const outputDir = path.join(repoRoot, '.tmp', `pi-provider-packaged-${Date.now()}`)
+const outputDir = walkEvidenceDir()
 fs.mkdirSync(settingsDir, { recursive: true })
-fs.mkdirSync(outputDir, { recursive: true })
 const ORIGINAL = '这是隔离验收文稿。一位创作者把红色杯子放到白桌中央。'
 const APPEND = 'NOMIPILIVEAPPEND：验收完成。'
 let launched

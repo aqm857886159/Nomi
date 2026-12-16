@@ -20,7 +20,7 @@
 // 红的判据：量具出问题 / 手填的行不在「不知道」档 / 请求体里读到图被丢的确凿证据 / 第 1 轮没认出暗号 / 第 2 轮走了错误面或空回答。
 // 第 1 轮没认出暗号有两种可能（图没到，或模型读不准点阵字）——证据里有请求体前缀、回答原文与用量，由人判。
 // 证据摘要：docs/evidence/2026-10-27-vision-capability-declared/paid/report.json（落盘前查 key）；
-// 截图与完整走查报告在 .tmp/pi-agent-image-input-real-*/。
+// 截图与完整走查报告在 开跑时打印的 Evidence 目录（系统临时区 nomi-walk-*/，设 NOMI_WALK_OUT 可点名）。
 import { BRAIN } from './_agentVideoPaid.mjs'
 import { MODEL_ID, imageInputEvidence, journeyFailures, netLogWireProbe } from './_agentImageInputScore.mjs'
 import { prepareImages, runImageInputJourney, writeImageInputEvidence } from './_agentImageInputSteps.mjs'

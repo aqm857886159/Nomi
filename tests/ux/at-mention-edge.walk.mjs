@@ -12,13 +12,13 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
 const { currentReferenceMedia } = tsxRequire('../../src/workbench/generationCanvas/nodes/mentionCandidates.ts', import.meta.url)
 const base = makeTempDir('nomi-atmention-')
-const shotsDir = path.join(base, 'shots')
-process.env.EVIDENCE_DIR = path.join(base, 'feel')
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir()
+process.env.EVIDENCE_DIR = shotsDir
 
 const settingsDir = path.join(base, 'settings')
 const projectsDir = path.join(base, 'projects')

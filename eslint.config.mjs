@@ -172,6 +172,30 @@ const walkEvidenceFlagSelectors = [
   "VariableDeclarator[init.name=/^(args|argv|flags|opts|options|values)$/] > ObjectPattern > Property[key.name='out']",
   "CallExpression[callee.name=/^(arg|args|option|options|opt|flag|argValue|argValues)$/] > Literal.arguments[value='out']",
 ].map((selector) => ({ selector, message: WALK_EVIDENCE_FLAG_MESSAGE }))
+// 走查把截图和报告放哪，也只问 walkEvidenceDir()：夜跑红了收图（scripts/nightly-walk-summary.mjs）只认它的落点。
+// 2026-12-17 修前对照：放系统临时区固定名的收不到图；放检出目录隐藏目录（.tmp/、.xxx-walk/）的弄脏检出目录；放 makeTempDir 的进程一退就删、一张不剩。
+// 系统临时区整条禁：证据用 walkEvidenceDir()，资料用 makeTempDir()（带进程号，退出即删，被杀也有人收）。后几条按证据目录的名字形状
+// （out / output / shots / evidence / fail… 及 xxxDir、XXX_DIR）拦它的初值，换个名字能漏过——兜底是夜跑收图本身。
+const walkEvidenceDirPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const WALK_EVIDENCE_DIR_MESSAGE = '走查的截图和报告放 walkEvidenceDir() 给的目录（tests/ux/_walkEvidence.mjs）；资料目录用 makeTempDir()。不放系统临时区固定名、检出目录的隐藏目录或退出就删的临时目录：夜跑红了收不到图。'
+const EVIDENCE_NAME = '/^((out|output|shots?|evidence|fail[A-Za-z]*)(Dir|Root)?|[A-Za-z]+(Out|Output|Shots?|Evidence)(Dir|Root)?|[A-Z_]*(OUT|OUTPUT|SHOTS?|EVIDENCE)(_DIR|_ROOT)?)$/'
+const EVIDENCE_ENV = "AssignmentExpression[left.object.property.name='env'][left.property.name=/^(EVIDENCE_DIR|NOMI_WALK_OUT)$/]"
+const walkEvidenceDirSelectors = [
+  "CallExpression[callee.property.name='tmpdir']",
+  "CallExpression[callee.name='tmpdir']",
+  `VariableDeclarator[id.name=${EVIDENCE_NAME}] CallExpression[callee.name='makeTempDir']`,
+  `${EVIDENCE_ENV} CallExpression[callee.name='makeTempDir']`,
+  // 拼出来的是文件（夹具图、导出包）不算：证据目录是目录。
+  `VariableDeclarator[id.name=${EVIDENCE_NAME}] CallExpression[callee.property.name='join'][arguments.0.name=/^(temp|tmp|base|root)/i]:not([arguments.1.value=/^(docs|tests)\\//]):not([arguments.1.value=/[.][a-z0-9]+$/]):not(:has(TemplateElement[tail=true][value.raw=/[.][a-z0-9]+$/]))`,
+  `VariableDeclarator[id.name=${EVIDENCE_NAME}] > LogicalExpression > Identifier[name=/^(temp|tmp|base)/i]`,
+  `${EVIDENCE_ENV} > CallExpression[callee.property.name='join'][arguments.0.name=/^(temp|tmp|base|root)/i]`,
+  `${EVIDENCE_ENV}[right.name=/^(temp|tmp|base|root)/i]`,
+  "CallExpression[callee.property.name='screenshot'] CallExpression[callee.property.name='join'][arguments.0.name=/^(temp|tmp|base)/i]",
+  `VariableDeclarator[id.name=${EVIDENCE_NAME}] Literal[value=/(^|\\/)\\.(tmp|[a-z0-9-]+-(walk|lab))(\\/|$)/]`,
+  `VariableDeclarator[id.name=${EVIDENCE_NAME}] TemplateElement[value.raw=/(^|\\/)\\.(tmp|[a-z0-9-]+-(walk|lab))(\\/|$)/]`,
+  "CallExpression[callee.property.name='screenshot'] Literal[value=/(^|\\/)\\.tmp(\\/|$)/]",
+  "CallExpression[callee.property.name='screenshot'] TemplateElement[value.raw=/(^|\\/)\\.tmp(\\/|$)/]",
+].map((selector) => ({ selector, message: WALK_EVIDENCE_DIR_MESSAGE }))
 const PERF_SCENARIO_DIR = new URL('./tests/perf/scenarios/', import.meta.url)
 const perfInstrumentFiles = [...new Set(fs.readdirSync(PERF_SCENARIO_DIR).filter((name) => name.endsWith('.json')).flatMap((name) => {
   const { script, args = [] } = JSON.parse(fs.readFileSync(new URL(name, PERF_SCENARIO_DIR), 'utf8'))
@@ -916,6 +940,12 @@ export default tseslint.config(
     ignores: ['tests/ux/_walkEvidence.mjs', ...perfInstrumentFiles],
     plugins: { 'walk-evidence-flag': walkEvidenceFlagPlugin },
     rules: { 'walk-evidence-flag/no-restricted-syntax': ['error', ...walkEvidenceFlagSelectors] },
+  },
+  {
+    // 走查的截图和报告只放 walkEvidenceDir() 给的目录。
+    files: ['tests/ux/**/*.walk.mjs'],
+    plugins: { 'walk-evidence-dir': walkEvidenceDirPlugin },
+    rules: { 'walk-evidence-dir/no-restricted-syntax': ['error', ...walkEvidenceDirSelectors] },
   },
   {
     files: ['src/**/*.{ts,tsx}'],

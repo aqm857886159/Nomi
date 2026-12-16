@@ -270,6 +270,53 @@ test('从主人拿、用 walkEvidenceArgs 转交、别的意思的 out、注释�
   for (const file of instruments) assert.deepEqual(await evidenceFlagHits("const perfFile = process.argv[process.argv.indexOf('--out') + 1]", file), [], file)
 })
 
+// ── 走查的截图和报告只放 walkEvidenceDir() 给的目录（eslint.config.mjs 的 walk-evidence-dir 拦） ──
+const evidenceDirHits = async (code, filePath = 'tests/ux/probe.walk.mjs') => (await evidenceLint.lintText(code, { filePath: path.join(repoRoot, filePath) }))[0]
+  .messages.filter((message) => message.ruleId === 'walk-evidence-dir/no-restricted-syntax').map((message) => message.line)
+
+test('证据放系统临时区固定名、检出目录的隐藏目录、退出就删的临时目录就红：12-17 迁移前三类的原样写法都认得出', async () => {
+  // 旧案（12-17 修前对照，故意弄红后收图）：甲 shot-cut-empty-states 收不到图；乙 library-language-switcher 弄脏检出目录；丙 focus-indication 一张不剩。
+  const red = [
+    // 甲：系统临时区固定名
+    "const shot = (name) => path.join(os.tmpdir(), `nomi-shot-cut-${name}.png`)",
+    "const shotsDir = path.join(tmpdir(), 'nomi-x')",
+    // 资料目录放系统临时区固定名也红（用 makeTempDir）：两次并跑互相踩，被杀了没人收
+    "const iso = prepareIsolation(path.join(os.tmpdir(), 'nomi-mu-A'), { requireCatalog: false })",
+    // 乙：检出目录里的 .tmp/ 和隐藏目录
+    "const shotsDir = path.join(repoRoot, '.library-lang-walk')",
+    "const outDir = process.env.NARROW_ROW_WALK_OUT || path.join(repoRoot, '.tmp', 'storyboard-narrow-row')",
+    "const output = path.resolve('.tmp/toast-policy-evidence')",
+    "const outDir = path.join(repoRoot, '.project-asset-healthcheck-lab')",
+    "const failShotDir = path.join(repoRoot, '.tmp/walk-fail')",
+    "await win.screenshot({ path: '.tmp/x.png' })",
+    "await page.screenshot({ path: path.join(tempRoot, 'baseline-fail.png') })",
+    // 丙：makeTempDir 本身或它下面的子目录（进程一退就删）
+    "const shotsDir = assertOutsideRepo(makeTempDir('nomi-plangate-evidence-'))",
+    "const shotsDir = process.env.EVIDENCE_DIR ? assertOutsideRepo(process.env.EVIDENCE_DIR) : makeTempDir('x-')",
+    "const shotsDir = path.join(tempRoot, 'shots')",
+    "process.env.EVIDENCE_DIR = makeTempDir('nomi-x-')",
+    "process.env.EVIDENCE_DIR ??= path.join(tempRoot, 'feel')",
+    "process.env.NOMI_WALK_OUT = tempRoot",
+    "const shotDir = process.env.NOMI_WALK_SHOT_DIR || base",
+  ]
+  for (const code of red) assert.notDeepEqual(await evidenceDirHits(code), [], code)
+})
+
+test('从 walkEvidenceDir 拿证据、资料用 makeTempDir、拼出来的是文件、点名进仓库留档目录不红', async () => {
+  const green = [
+    "const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })\nprocess.env.EVIDENCE_DIR = shotsDir",
+    "const tempRoot = makeTempDir('nomi-x-')\nconst settingsDir = path.join(tempRoot, 'settings')\nconst iso = prepareIsolation(makeTempDir('nomi-mu-A-'), { requireCatalog: false })",
+    // 夹具图、导出包是文件，不是证据目录
+    "const out = path.join(tmpDir, `sheet-${c.name}.png`)\nconst out2 = path.join(root, 'still.png')",
+    // 点名写进仓库里跟踪的留档（docs/、tests/）是另一件事，这条不管
+    "const outDir = process.env.NOMI_WALK_OUT || path.join(root, 'docs/design/boards/2026-12-05/implemented')\nconst shotsDir = path.join(repoRoot, 'tests/ux/shots/diagnostics-bundle')",
+    "const shotDir = process.env.NOMI_WALK_SHOT_DIR || walkEvidenceDir()",
+  ]
+  for (const code of green) assert.deepEqual(await evidenceDirHits(code), [], code)
+  // 只管走查：辅助文件和别处的临时目录不在这条里。
+  assert.deepEqual(await evidenceDirHits("const shotsDir = path.join(os.tmpdir(), 'x')", 'tests/ux/_probeHelper.mjs'), [])
+})
+
 // ── 夜跑分批：批次数只有一处，而且要跑得完 ──
 // 2026-11-21 之前批次数写死 4，分散在工作流的列表、工作流里的取模、汇总脚本的取模三处。
 // 11-20 那晚（run 44730628678）：四批各 103 条，实测单条平均 50–89 秒，作业上限 90 分钟——

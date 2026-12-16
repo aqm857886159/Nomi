@@ -1,16 +1,14 @@
 // R16：真实 MCP stdio 客户端请求批量建节点。没有 elicitation 能力的客户端走 Nomi 窗口内的方案门。
 // 真人确认前画布为空，确认后按回执中的身份读回三张镜头卡。全程不生成。
 import path from 'node:path'
-import os from 'node:os'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, parseToolResult, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { switchGenerationView, switchWorkspace } from './_shell.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const shotsDir = assertOutsideRepo(makeTempDir('nomi-plangate-evidence-'))
+const shotsDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR = shotsDir
 const dirs = makeIsolatedDirs('nomi-plangate-')
 let passed = 0

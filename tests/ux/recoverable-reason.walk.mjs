@@ -6,18 +6,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchNomiApp } from './_launchApp.mjs'
+import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const shotsDir = process.env.EVIDENCE_DIR
-  ? assertOutsideRepo(process.env.EVIDENCE_DIR)
-  : makeTempDir('nomi-recoverable-reason-evidence-')
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
 process.env.EVIDENCE_DIR = shotsDir
 
 const PROJECT_ID = 'project-recoverable-reason-0001'

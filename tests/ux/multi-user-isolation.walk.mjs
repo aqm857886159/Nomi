@@ -10,7 +10,6 @@
 //
 // 终态取证读落盘 project.json（不信 UI 自述）+ 截图供人眼判断（R13）。零真生成、确定性。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -21,11 +20,11 @@ import {
 } from '../../evals/lib/isoApp.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { setAppLanguage, readAppLanguage } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const shotsDir = path.join(repoRoot, '.multi-user-walk')
-fs.rmSync(shotsDir, { recursive: true, force: true })
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir()
 
 const results = []
 const check = (name, ok, detail = '') => {
@@ -54,8 +53,8 @@ async function switchToEnglish(win) {
   await win.waitForTimeout(1000)
 }
 
-const isoA = prepareIsolation(path.join(os.tmpdir(), 'nomi-mu-A'), { requireCatalog: false })
-const isoB = prepareIsolation(path.join(os.tmpdir(), 'nomi-mu-B'), { requireCatalog: false })
+const isoA = prepareIsolation(makeTempDir('nomi-mu-A-'), { requireCatalog: false })
+const isoB = prepareIsolation(makeTempDir('nomi-mu-B-'), { requireCatalog: false })
 
 console.log('▶ 并发启动 User A + User B 两个隔离实例…')
 const [{ app: appA, win: winA }, { app: appB, win: winB }] = await Promise.all([

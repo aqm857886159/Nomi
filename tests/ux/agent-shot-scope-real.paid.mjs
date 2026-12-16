@@ -19,7 +19,7 @@
 // 凭据与原库保护见 _paidRun.mjs / _realProfile.mjs：从真实资料目录拷密文进隔离副本、不读 key、跑完删凭据副本、
 // 原库指纹跑前跑后比对；产物里找不到本次修复的标记字面量就拒跑，一分钱不花。
 // 证据摘要：docs/evidence/2026-10-27-shot-scope-undecided/paid/report.json（落盘前查 key）；
-// 截图与完整走查报告在 .tmp/pi-agent-shot-scope-real-*/。
+// 截图与完整走查报告在 开跑时打印的 Evidence 目录（系统临时区 nomi-walk-*/，设 NOMI_WALK_OUT 可点名）。
 import { BRAIN } from './_agentVideoPaid.mjs'
 import { countVendorImageCreates } from './_agentShotScopeScore.mjs'
 import { runShotScopeJourney, shotScopeEvidence, writeShotScopeEvidence } from './_agentShotScopeSteps.mjs'

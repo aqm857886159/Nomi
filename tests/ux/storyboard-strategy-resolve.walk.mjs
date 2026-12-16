@@ -26,6 +26,7 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { applyColorSchemeForShot, clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const tempRoot = makeTempDir('nomi-strategy-resolve-')
 const settingsDir = path.join(tempRoot, 'settings')
@@ -33,7 +34,7 @@ const projectsDir = path.join(tempRoot, 'projects')
 const projectId = 'strategy-resolve-walk'
 const projectRoot = path.join(projectsDir, projectId)
 const scheme = process.env.STRATEGY_RESOLVE_SCHEME === 'dark' ? 'dark' : 'light'
-const outDir = makeTempDir('nomi-strategy-resolve-shots-')
+const outDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR ||= outDir
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 fs.mkdirSync(path.join(projectRoot, 'assets', 'generated'), { recursive: true })

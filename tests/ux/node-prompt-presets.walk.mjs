@@ -6,11 +6,10 @@ import { expect, expectOverlayReachable, expectAbsent, proveProbe } from './_ass
 import { stationTimeout } from './_station-budget.mjs'
 import { addCanvasNode, canvasZoomStep, closeRailDrawer, collapseAgentPanel, ensureAgentPanelOpen, newProjectEntry, openRailDrawer, openSettings } from './_shell.mjs'
 import { findCanvasBlankPoint } from './_canvasHit.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const before = process.argv.includes('--before')
-const output = assertOutsideRepo(makeTempDir('nomi-node-prompt-presets-evidence-'))
+const output = walkEvidenceDir()
 process.env.EVIDENCE_DIR = output
 const run = await launchNomiApp({ name: 'node-prompt-presets', settleMs: 0,
   initialLocalStorage: { 'nomi:locale:v1': 'zh-CN', 'nomi-color-scheme': 'light', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },

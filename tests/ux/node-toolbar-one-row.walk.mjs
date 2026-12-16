@@ -6,12 +6,12 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { screenshotSettled, expectVisible, clickOrFail, expectCount, expect } from './_assert.mjs'
 import { readProject } from './agent-runtime-walk-support.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { canvasFitViewButton } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
 const root = makeTempDir('nomi-toolbar-row-')
@@ -19,10 +19,9 @@ const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')
 const projectId = 'toolbar-row-walk'
 const projectRoot = path.join(projectsDir, `toolbar-${projectId}`)
-const outDir = path.join(root, 'shots')
+const outDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR = outDir
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
-fs.mkdirSync(outDir, { recursive: true })
 
 let passed = 0
 function assert(cond, label) {

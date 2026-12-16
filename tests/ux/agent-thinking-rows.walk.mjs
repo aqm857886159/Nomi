@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // C77: prompt -> real SDK/tools -> failed save -> retry -> persisted plan. Only HTTP is loopback.
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expect, expectAbsent, proveProbe, clickOrFail } from './_assert.mjs'
 import { installFeelObserver } from './_feel-observer.mjs'
 import { FIXTURE_IMAGE_HANDLE, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
@@ -9,8 +8,6 @@ import { CREATION_PANEL, DOCUMENT, PROCESS, TASK_CARD, THINKING_LINE, chooseAssi
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
 
-process.env.NOMI_WALK_OUT ||= makeTempDir('nomi-thinking-rows-shots-')
-process.env.EVIDENCE_DIR ||= process.env.NOMI_WALK_OUT
 const walk = await createRuntimeWalk('thinking-rows')
 let failure
 try {
