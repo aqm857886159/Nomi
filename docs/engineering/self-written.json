@@ -1096,7 +1096,7 @@
     },
     {
       "id": "lane-tool-input-boundary",
-      "capability": "工具入参失败的唯一边界：@earendil-works/pi-schema / Zod / 准入三种报错归一成一份字段清单，给模型的正文（哪个字段、该填什么、一个对的例子）与面板信封同出一处，pi 的立即失败接进连续同错止损",
+      "capability": "工具入参失败的唯一边界：@earendil-works/pi-schema、MCP SDK、Zod、准入和 RPC 共用一份字段清单，给模型的正文（哪个字段、该填什么、一个对的例子）与面板信封同出一处，pi 的立即失败接进连续同错止损",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneToolInputBoundary.mts",

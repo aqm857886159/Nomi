@@ -1,3 +1,5 @@
+import { laneFailureOfThrown, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
+import { sanitizeCapabilityErrorText, toolFailureAdvice, toolField } from '../shared/agentCapabilities/capabilityErrorProjection.js';
 // Agent lane · `pi-agent-core@1.7.0` `Agent` 驱动循环、工具前后钩子与崩溃恢复
 import { randomUUID } from 'node:crypto';
 import { Agent, type AgentMessage, type AgentOptions, type AgentTool } from '@earendil-works/pi-agent-core';
@@ -43,7 +45,7 @@ import { laneOriginalText } from './laneOriginalInput.mjs';
 import type { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
-import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
+import { beforeToolRefusal, type createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import type { LaneTraceRun } from './laneTrace.mjs';
 import type { attachLaneTrace } from './laneTraceRecorder.mjs';
 import type { createLaneTurnBudget } from './laneTurnBudget.mjs';
@@ -188,7 +190,7 @@ export function createLaneHostDrive(deps: {
     return drained;
   };
 
-  const runBeforeToolHook = async (
+  const preflightTool = async (
     toolCallId: string,
     toolName: string,
     args: unknown,
@@ -245,7 +247,9 @@ export function createLaneHostDrive(deps: {
         if (outcome.decision === 'cancelled' && outcome.cause !== 'restart' && signal?.aborted) {
           return { block: true, reason: 'Tool execution was cancelled before completion.' };
         }
-        return { block: true, reason: outcome.reason ?? '' };
+        // Explicit feedback is the user's instruction for the next turn.
+        const reason = outcome.decision === 'denied' ? outcome.reason : sanitizeCapabilityErrorText(outcome.reason);
+        return { block: true, reason: reason || toolFailureAdvice('gate_denied', {}).message };
       }
     }
 
@@ -274,6 +278,14 @@ export function createLaneHostDrive(deps: {
       publish();
     }
     return undefined;
+  };
+
+  const runBeforeToolHook: typeof preflightTool = async (id, name, args, signal) => {
+    try {
+      return await preflightTool(id, name, args, signal);
+    } catch (error) {
+      return { block: true, reason: beforeToolRefusal(error) ?? renderLaneToolFailure(laneFailureOfThrown(name, error, { args })) };
+    }
   };
 
   const agentOptions: AgentOptions = {
@@ -435,7 +447,13 @@ export function createLaneHostDrive(deps: {
         }) ?? (NATIVE_TOOL_ERROR_FALLBACK.has(event.message.toolName)
           ? { code: 'tool_execution_failed', recoveryAction: 'feedback' as const }
           : undefined);
-        if (failure) {
+        if (!registeredToolNames.has(event.message.toolName)) {
+          // Unknown tools never enter pi's prepare/execute hooks.
+          persistedMessage = {
+            ...event.message, toolName: toolField(event.message.toolName) || 'unknown',
+            content: [{ type: 'text', text: 'This tool is unavailable. Next: Use a tool from the current tool list.' }],
+          };
+        } else if (failure) {
           persistedMessage = {
             ...event.message,
             details: { ...(isRecord(event.message.details) ? event.message.details : {}), failure } as unknown as JsonValue,

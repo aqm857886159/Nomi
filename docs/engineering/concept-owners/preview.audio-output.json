@@ -30,6 +30,14 @@
     {
       "path": "src/workbench/preview/previewAudioOutput.ts",
       "symbol": "getPreviewAudioDiagnostics"
+    },
+    {
+      "path": "src/workbench/preview/PreviewMediaHost.tsx",
+      "symbol": "PreviewVideoHost"
+    },
+    {
+      "path": "src/workbench/preview/PreviewMediaHost.tsx",
+      "symbol": "PreviewAudioHost"
     }
   ],
   "forbidden_derivations": [],
@@ -37,9 +45,10 @@
   "allowed_consumers": [
     "src/workbench/preview/PreviewWorkspace.tsx",
     "src/workbench/preview/TimelinePreview.tsx",
-    "src/workbench/preview/TimelineTransitionLayer.tsx",
-    "src/workbench/preview/usePreviewBgmPlayback.ts"
+    "src/workbench/preview/PreviewMediaHost.tsx",
+    "src/workbench/preview/PreviewVideoStage.tsx",
+    "src/workbench/preview/TimelineTransitionLayer.tsx"
   ],
   "since": "2026-12-16",
-  "notes": "主视频、转场和配乐共享会话 AudioContext，按元素复用音源并通过 GainNode 控制音量。工作区隐藏时挂起，用户操作时恢复。与 FFmpeg 导出隔离。"
+  "notes": "主视频、转场和配乐共享会话 AudioContext，按元素复用音源并通过 GainNode 控制音量。工作区隐藏时挂起，用户操作时恢复。与 FFmpeg 导出隔离。PreviewMediaHost 统一先设置匿名跨源模式再加载。主舞台稳态至多两个视频，转场至多三个。待命与出片暂停、静音且增益为零，入片沿用原音源。预览失活即卸载播放器，释放全部舞台音源并保留会话上下文。"
 }

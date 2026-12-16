@@ -1,4 +1,7 @@
+import type { ProductionDirectionCandidate } from '../productionRun/productionRunTypes'
+import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { isSecretFieldName, redactKernel } from '../shared/redaction/redactKernel'
+import { stripInternalEnrichFields } from './mcpResultEnrich'
 import { safeNomiDeepLink } from './mcpToolResultsArtifact'
 import type { ResultLocale, ToolOutcome } from './mcpToolResults'
 
@@ -60,14 +63,45 @@ export function operationMedia(result: unknown): OperationMedia[] {
   return [...outputs.values()]
 }
 
-// The host-only approval envelope and provider requests never belong in MCP Apps or text.
-function publicValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(publicValue)
-  if (typeof value === 'string') return safeMediaUrl(value) ?? redactKernel(value)
+// Match the direction gate's ID format. A masked ID must never become a selectable choice.
+function directionKey(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9._-]{1,40}$/.test(value) || /^sk[-_]/i.test(value)) return
+  return redactKernel(value) === value ? value : undefined
+}
+
+// The Run summary and decision receipt also read candidates before the widget is built.
+export function publicDirectionCandidates(value: unknown): ProductionDirectionCandidate[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap(item => {
+    const candidate = rec(item)
+    const key = directionKey(candidate.key)
+    const title = str(candidate.title)
+    return key && title ? [{ key, title: redactKernel(title), oneLiner: redactKernel(str(candidate.oneLiner)) }] : []
+  })
+}
+
+export function publicRunData(value: unknown, diagnostic = false): unknown {
+  return projectData(value, diagnostic ? 'diagnostic' : 'run')
+}
+
+// Only a root Run's gates[] can introduce direction candidates. Unknown objects and
+// extra array levels lose that context. Diagnostics stay restricted at every depth.
+function projectData(value: unknown, context: 'run' | 'gate' | 'diagnostic' | 'data' = 'data'): unknown {
+  const diagnostic = context === 'diagnostic'
+  if (Array.isArray(value)) return value.map(item => projectData(item, diagnostic ? 'diagnostic' : 'data'))
+  if (typeof value === 'string') return diagnostic ? sanitizeCapabilityErrorText(value) : safeMediaUrl(value) ?? redactKernel(value)
   if (!value || typeof value !== 'object') return value
-  return Object.fromEntries(Object.entries(value)
-    .filter(([key]) => !isSecretFieldName(key) && !/(?:private|provider|vendor).?url/i.test(key) && !['handoff', 'raw', 'providerRequest', 'envelope', '_nomiThumbnail', '_nomiPreviewUrl'].includes(key))
-    .map(([key, item]) => [key, publicValue(item)]))
+  return Object.fromEntries(Object.entries(rec(stripInternalEnrichFields(value)))
+    .filter(([key]) => !isSecretFieldName(key) && !/(?:private|provider|vendor).?url/i.test(key)
+      && !['handoff', 'raw', 'stack', 'cause', 'schema', 'providerRequest', 'envelope'].includes(key)
+      && (!diagnostic || ['code', 'message', 'nextAction', 'reason', 'field', 'status'].includes(key)))
+    .map(([key, item]) => {
+      if (context === 'run' && key === 'gates' && Array.isArray(item)) return [key, item.map(gate => projectData(gate, 'gate'))]
+      if (context === 'gate' && key === 'directionCandidates') return [key, publicDirectionCandidates(item)]
+      if (context === 'gate' && key === 'decidedChoiceKey') return [key, directionKey(item)]
+      const sensitive = diagnostic || ['message', 'notice', 'error', 'detail', 'failure', 'diagnostics', 'nextAction'].includes(key)
+      return [key, projectData(item, sensitive ? 'diagnostic' : 'data')]
+    }))
 }
 
 export function generationView(result: unknown, args: Row = {}, locale: ResultLocale = 'en') {
@@ -102,21 +136,21 @@ export function generationView(result: unknown, args: Row = {}, locale: ResultLo
   const link = str(source.openInNomi ?? value.openInNomi)
   const openInNomi = safeNomiDeepLink(link) || safeNomiDeepLink(`nomi://project/${projectId}/run/${operationId}`)
   const failed = ['failed', 'needs_attention'].includes(status)
-  const message = str(source.notice) || str(rec(source.recovery).message) || str(rec(source.error).message) || str(source.error)
+  const message = sanitizeCapabilityErrorText(str(source.notice) || str(rec(source.recovery).message) || str(rec(source.error).message) || str(source.error))
     || (failed ? (en ? 'Review the operation in Nomi before retrying.' : '请先在 Nomi 核查任务，再决定是否重试。') : '')
   const chips = [model, variant, mode, ratio, duration ? duration.replace(/s?$/, 's') : '', scalar(params.resolution), cost].filter(Boolean)
   return { projectId, operationId, model, mode, variant, aspectRatio: ratio, duration, cost, status, media, chips, message, openInNomi }
 }
 
 export function operationOutcome(tool: string, args: Row, result: Row, locale: ResultLocale): ToolOutcome {
-  const data = rec(publicValue(result))
+  const data = rec(projectData(result))
   // The upgraded project lease is a continuation handle for this client. Never echo receipt tokens.
   const leaseHandle = rec(result.approved).leaseHandle
   if (typeof leaseHandle === 'string') data.approved = { ...rec(data.approved), leaseHandle }
   if (tool === 'nomi_operation_gate' && args.phase === 'decide' && typeof result.leaseHandle === 'string') {
     data.leaseHandle = result.leaseHandle
   }
-  const view = generationView(data, rec(publicValue(args)), locale)
+  const view = generationView(data, rec(projectData(args)), locale)
   const en = locale === 'en'
   const preview = tool === 'nomi_operation_preview'
   const draft = tool === 'nomi_operation_plan'

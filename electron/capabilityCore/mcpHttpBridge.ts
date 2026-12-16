@@ -47,12 +47,12 @@ function classifyUpstreamFailure(error: unknown): FailureKind {
   return 'unreachable'
 }
 
-function failureMessage(kind: FailureKind, error: unknown): string {
+function failureMessage(kind: FailureKind): string {
   if (kind === 'unreachable') return NOMI_UNREACHABLE_MESSAGE
   if (kind === 'session-lost') return NOMI_SESSION_LOST_MESSAGE
   if (kind === 'unauthenticated') return NOMI_AUTH_MESSAGE
   if (kind === 'interrupted') return NOMI_INTERRUPTED_MESSAGE
-  return `Nomi 返回了错误：${(error instanceof Error ? error.message : String(error)).slice(0, 200)} / Nomi returned an error.`
+  return 'Nomi 请求失败，请先核对操作结果，不要直接重发。 / Nomi request failed; check the result before retrying.'
 }
 
 function requestIdOf(message: JSONRPCMessage): string | number | undefined {
@@ -148,41 +148,41 @@ export async function bridgeStdioToHttp(
 
   const forward = async (message: JSONRPCMessage, id: string | number | undefined): Promise<void> => {
     const method = (message as { method?: string }).method ?? ''
-    const fail = (kind: FailureKind, error: unknown) => {
-      if (id !== undefined) void downstream.send({ jsonrpc: '2.0', id, error: { code: -32000, message: failureMessage(kind, error) } }).catch(report)
+    const fail = (kind: FailureKind) => {
+      if (id !== undefined) void downstream.send({ jsonrpc: '2.0', id, error: { code: -32000, message: failureMessage(kind) } }).catch(report)
     }
     try {
       await upstream.send(message)
       return
     } catch (error) {
       report(error)
-      if (method === 'initialize') return fail(classifyUpstreamFailure(error), error)
+      if (method === 'initialize') return fail(classifyUpstreamFailure(error))
       let kind = classifyUpstreamFailure(error)
       // 对「没拿到状态码」的失败：服务器有没有受理过这一帧无从得知，先问清上游还在不在。
       let replaySafe = kind === 'session-lost' // 404 发生在受理之前：重发不会重复执行任何写入 / 生成。
       if (kind === 'unreachable') {
         const state = await probeUpstream()
-        if (state === 'down') return fail('unreachable', error)
+        if (state === 'down') return fail('unreachable')
         if (state === 'alive') {
           // 连接只是抖了一下、会话还在：只重发天然可重复的读请求；其它不重发，如实说「可能已执行」。
-          if (!IDEMPOTENT_METHODS.test(method)) return fail('interrupted', error)
-          try { await upstream.send(message); return } catch (retryError) { report(retryError); return fail(classifyUpstreamFailure(retryError), retryError) }
+          if (!IDEMPOTENT_METHODS.test(method)) return fail('interrupted')
+          try { await upstream.send(message); return } catch (retryError) { report(retryError); return fail(classifyUpstreamFailure(retryError)) }
         }
         kind = 'session-lost'
         replaySafe = IDEMPOTENT_METHODS.test(method)
       }
       if (kind === 'session-lost') {
-        if (!(await recoverSession())) return fail('session-lost', error)
-        if (!replaySafe) return fail('interrupted', error)
+        if (!(await recoverSession())) return fail('session-lost')
+        if (!replaySafe) return fail('interrupted')
         try {
           await upstream.send(message)
         } catch (retryError) {
           report(retryError)
-          fail(classifyUpstreamFailure(retryError), retryError)
+          fail(classifyUpstreamFailure(retryError))
         }
         return
       }
-      fail(kind, error)
+      fail(kind)
     }
   }
 

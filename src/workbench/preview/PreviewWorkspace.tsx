@@ -22,7 +22,7 @@ import {
   type EditingSidePanel,
 } from './panelLayout'
 import { useTimelinePlaybackClock } from '../timeline/useTimelinePlaybackClock'
-import { createPreviewVideoMediaClockBridge, resolvePreviewMediaClockStatus } from './previewMediaSync'
+import { createPreviewVideoMediaClockBridge, type PlaybackRefresh, resolvePreviewMediaClockStatus } from './previewMediaSync'
 import { buildPreviewStageRenderKey } from './previewStageSnapshot'
 import { resumePreviewAudioOutput, suspendPreviewAudioOutput } from './previewAudioOutput'
 
@@ -134,10 +134,11 @@ export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: Return
     setTimelinePlayhead(frame, 'playback')
   }, [setTimelinePlayhead])
   const getPlayheadFrame = React.useCallback(() => useWorkbenchStore.getState().timelinePlayheadFrame, [])
-  const readMediaClock = React.useCallback(() => {
+  const readMediaClock = React.useCallback((refresh: PlaybackRefresh) => {
     const state = useWorkbenchStore.getState()
     return resolvePreviewMediaClockStatus({
       bridge: mediaClockRef.current,
+      refresh,
       playheadFrame: state.timelinePlayheadFrame,
       seekEpoch: state.timelinePlayheadSeekEpoch,
       fps: timeline.fps,
@@ -242,7 +243,11 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
 
   React.useEffect(() => registerPreviewLayoutHistoryShortcut(inputHostRef, useWorkbenchStore.getState), [])
   React.useEffect(() => {
-    if (!active) void suspendPreviewAudioOutput()
+    if (active) return
+    // 舞台卸载后已无主时钟，不能让小窗独自继续播放或在切回时自动起播。
+    const state = useWorkbenchStore.getState()
+    if (state.timelinePlaying) state.setTimelinePlaying(false)
+    void suspendPreviewAudioOutput()
   }, [active])
   React.useEffect(() => () => { void suspendPreviewAudioOutput() }, [])
 
@@ -291,10 +296,7 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
                 <SplitHandle vertical onGrab={() => { grabbedRef.current = 'source' }} />
                 <Panel id={STAGE_PANEL.preview} minSize={frame?.previewMin ?? EDITING_PANEL_BOUNDS.preview.min}>
                   <div className="relative h-full min-w-0 overflow-hidden">
-                    <PreviewStagePlayer
-                      timeline={timeline}
-                      aspectRatio={previewAspectRatio}
-                    />
+                    {active && <PreviewStagePlayer timeline={timeline} aspectRatio={previewAspectRatio} />}
                   </div>
                 </Panel>
                 <SplitHandle vertical onGrab={() => { grabbedRef.current = 'inspector' }} />

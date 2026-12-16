@@ -7,6 +7,9 @@ import { logWarn } from '../logging/logger.js';
 import { LANE_MODEL_OUTPUT_MAX_BYTES, LANE_MODEL_OUTPUT_MAX_LINES } from '../shared/agentLane/laneContracts.js';
 import {
   LANE_READ_TOOL_TIMEOUT_MS,
+  LaneDomainFailure,
+  laneFailureOfThrown,
+  safeLaneFailure,
   laneToolBillable,
   laneToolModelDescription,
   laneToolMutates,
@@ -26,12 +29,25 @@ import { toModelVisibleSchema } from './laneToolSchema.mjs';
 const TOOL_NAME = /^[a-zA-Z_][a-zA-Z0-9_-]*$/;
 const LANE_TOOL_DEADLOCK_GUARD_MARGIN_MS = 5_000;
 
-class LaneToolFailure extends Error {}
+class LaneToolFailure extends LaneDomainFailure {
+  readonly code: string;
+  constructor(input: LaneToolFailureShape) {
+    super(safeLaneFailure(input));
+    this.message = renderLaneToolFailure(this.failure);
+    this.code = this.failure.code;
+  }
+}
 
 const pendingToolFailures = new Map<string, LaneToolPublicFailure>();
 
 function rememberToolFailure(toolCallId: string, failure: LaneToolFailureShape): void {
   pendingToolFailures.set(toolCallId, laneToolPublicFailure(failure));
+}
+
+/** pi keeps only Error.message. Preserve the same typed decision for afterToolCall and replay. */
+export function throwLaneToolFailure(toolCallId: string, failure: LaneToolFailureShape): never {
+  rememberToolFailure(toolCallId, failure);
+  throw new LaneToolFailure(failure);
 }
 
 export function takeLaneToolFailure(toolCallId: string): LaneToolPublicFailure | undefined {
@@ -181,15 +197,22 @@ export function createLaneTools(
         : {}),
       execute: async (toolCallId, params, parentSignal) => {
         parentSignal?.throwIfAborted();
-        const bound = descriptor.schema.safeParse(params);
+        const fail = (error: unknown): never => {
+          if (parentSignal?.aborted) throw parentSignal.reason;
+          const failure = laneFailureOfThrown(descriptor.name, error, { args: params, schema: parameters, example: descriptor.examples[0]?.arguments });
+          // The capability owner records its own timeout. Never record it as the deadlock guard firing.
+          if (failure.code !== 'capability_timeout') rememberToolFailure(toolCallId, failure);
+          throw new LaneToolFailure(failure);
+        };
+        let bound: ReturnType<typeof descriptor.schema.safeParse>;
+        try { bound = descriptor.schema.safeParse(params); } catch (error) { return fail(error); }
         if (!bound.success) {
           const failure = toolArgumentsRejected(
             descriptor.name,
             issuesFromZod(bound.error.issues, params, parameters),
             descriptor.examples[0]?.arguments,
           );
-          rememberToolFailure(toolCallId, failure);
-          throw new LaneToolFailure(renderLaneToolFailure(failure));
+          throwLaneToolFailure(toolCallId, failure);
         }
         const startedAt = performance.now();
         const guardTimeoutMs = timeoutMs + LANE_TOOL_DEADLOCK_GUARD_MARGIN_MS;
@@ -201,7 +224,7 @@ export function createLaneTools(
             if (parentSignal?.aborted) { reject(parentSignal.reason); return; }
             const failure = timeoutFailure(descriptor.name, guardTimeoutMs);
             rememberToolFailure(toolCallId, failure);
-            reject(new LaneToolFailure(renderLaneToolFailure(failure)));
+            reject(new LaneToolFailure(failure));
             logWarn('agent', 'tool_timed_out', {
               toolName: descriptor.name,
               subOperation: 'descriptor.execute',
@@ -218,12 +241,14 @@ export function createLaneTools(
           ...(() => { const answer = approvalAnswer?.(toolCallId); return answer ? { approvalAnswer: answer } : {}; })(),
         });
         const execPromise = execution();
-        void execPromise.catch(() => undefined);
         const outcome = await Promise.race([stopped, execPromise])
+          .catch((error: unknown) => {
+            if (error instanceof LaneToolFailure) throw error;
+            return fail(error);
+          })
           .finally(() => signal.removeEventListener('abort', onAbort));
         if (!outcome.ok) {
-          rememberToolFailure(toolCallId, outcome.failure);
-          throw new LaneToolFailure(renderLaneToolFailure(outcome.failure));
+          throwLaneToolFailure(toolCallId, outcome.failure);
         }
         const shown = truncateForModel(outcome.text);
         const text = outcome.nextAction ? `${shown.text}\n${renderLaneToolNextAction(outcome.nextAction)}` : shown.text;

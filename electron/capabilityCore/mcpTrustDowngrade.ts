@@ -36,8 +36,8 @@ const COPY = {
     : '未生效：你的 AI 客户端和 Nomi 窗口都没能向你征求这次花费授权的确认。',
 }
 
-function errorReply(deps: TrustDowngradeDependencies, id: unknown, text: string): void {
-  deps.reply(id, { content: [{ type: 'text', text }], isError: true })
+function errorReply(deps: TrustDowngradeDependencies, id: unknown, text: string, nextAction: 'stop' | 'seal_plan' | 'in_nomi'): void {
+  deps.reply(id, { content: [{ type: 'text', text }], isError: true, structuredContent: { nomiOutcome: { applied: false, nextAction } } })
 }
 
 /**
@@ -57,7 +57,7 @@ export async function handleTrustDowngrade(
   } catch (error) {
     // 算不出正数上限 → 不弹、直接拒绝（永不 ¥0）。其余错误照常上抛，别把真故障洗成「没批准」。
     if ((error as { code?: unknown })?.code === 'human_approval_required') {
-      errorReply(deps, input.id, COPY.unpriced(deps.locale()))
+      errorReply(deps, input.id, COPY.unpriced(deps.locale()), 'seal_plan')
       return true
     }
     throw error
@@ -69,7 +69,8 @@ export async function handleTrustDowngrade(
     return true
   }
   if (!confirmation.confirmed) {
-    errorReply(deps, input.id, confirmation.surface === 'none' ? COPY.noSurface(deps.locale()) : COPY.denied(deps.locale()))
+    errorReply(deps, input.id, confirmation.surface === 'none' ? COPY.noSurface(deps.locale()) : COPY.denied(deps.locale()),
+      confirmation.surface === 'none' ? 'in_nomi' : 'stop')
     return true
   }
   const result = await deps.invokeForRequest(input.routedMethod, {

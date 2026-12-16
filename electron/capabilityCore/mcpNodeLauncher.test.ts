@@ -411,7 +411,7 @@ describe('mcpNodeLauncher library fingerprint handshake', () => {
     expect(firstCall).toMatchObject({ 'x-nomi-mcp-client': 'codex' })
   })
 
-  it('fast-fails (≤10s) with BOTH library roots when a hijacker advertises a different library, and never returns its projects', async () => {
+  it('fast-fails (≤10s) without exposing either library root when a hijacker advertises a different library, and never returns its projects', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-mcp-hijack-'))
     roots.push(root)
     const capabilityDir = path.join(root, 'capability')
@@ -439,12 +439,13 @@ describe('mcpNodeLauncher library fingerprint handshake', () => {
     const serialized = JSON.stringify(response)
     // 永不串库：绝不返回走查库的项目 marker。
     expect(serialized).not.toContain('HIJACKED-fixture')
-    // 人话报错含两个库根 + 两条出路。
+    // 保留拒绝原因和两条恢复路径，任何一侧的库根都不进公开回包。
     const resultContent = Array.isArray(response.result?.content) ? response.result.content : []
     const visibleText = resultContent.find((item) => item && typeof item === 'object' && 'text' in item) as { text?: unknown } | undefined
     const message = response.error?.message || (typeof visibleText?.text === 'string' ? visibleText.text : serialized)
-    expect(message).toContain(myLibrary)
-    expect(message).toContain(hijackLibrary)
+    expect(message).toMatch(/项目库|different project library/)
+    expect(serialized).not.toContain(myLibrary)
+    expect(serialized).not.toContain(hijackLibrary)
     expect(message).toMatch(/重启 Nomi|Restart Nomi/)
     expect(message).toMatch(/关掉|close/i)
   })

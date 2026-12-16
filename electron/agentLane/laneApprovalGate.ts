@@ -356,13 +356,12 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
         return settleWaiting(toolCallId, { allow: true, decision: "answered", reason: text });
       }
       if (action === "deny") {
-        const text = reason?.trim();
         return settleWaiting(toolCallId, {
           allow: false,
           decision: "denied",
           // 用户那句话**一字不改**成为模型看到的 tool result（探针 §4.2 臂 B）。
           // 所以「不对，横屏」这四个字就是模型下一步的输入——这正是它该有的样子。
-          reason: text ? text : DEFAULT_DENY_REASON,
+          reason: reason?.trim() ? reason : DEFAULT_DENY_REASON,
         });
       }
       const card = waiting.get(toolCallId);
