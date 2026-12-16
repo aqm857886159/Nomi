@@ -25,7 +25,7 @@ import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { NOMI_SELECT_CHEVRON_SIZE, nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
-import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerYieldPick, modeHasIcon, sameComposerYieldStep, type ComposerYieldStep } from './composerBarYield'
+import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerRuler as ruler, composerYieldPick, modeHasIcon, sameComposerYieldStep, type ComposerYieldStep } from './composerBarYield'
 import { modelDisplayLabel, useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { NodePromptToolCluster } from './NodePromptToolCluster'
@@ -356,24 +356,11 @@ export default function InlineParameterBar({
       modeMenu ? nomiSelectTriggerText(modeMenu.options.find(option => option.value === modeMenu.value), modeMenu.value, t('common.select')) : '',
       footer?.send?.label ? footer.send.busy ? t('storyboardEditor.frame.generating') : footer.send.label : '',
     ]
-    const spans = texts.map((text, index) => {
-      const span = document.createElement('span')
-      span.textContent = text
-      span.style.display = 'block'
-      span.style.width = 'max-content'
-      span.style.whiteSpace = 'pre'
-      span.style.fontWeight = index === texts.length - 1 ? 'inherit' : getComputedStyle(summary ?? identity).fontWeight
-      return span
-    })
+    const spans = texts.map((text, index) => ruler(text, index === texts.length - 1 ? 'inherit' : getComputedStyle(summary ?? identity).fontWeight))
     // 模型名自然宽也进尺子（和别的文字同一把尺）：不再读 scrollWidth / clientWidth 两个取整数，
     // 否则「在省略」与「不在省略」两态量出的全宽差 0.5px，刚好卡在边界时让位步在两态间来回翻（死循环）。
     const modelTextEl = model?.querySelector<HTMLElement>('span.truncate') ?? null
-    const modelRuler = document.createElement('span')
-    modelRuler.textContent = modelTextEl?.textContent ?? ''
-    modelRuler.style.display = 'block'
-    modelRuler.style.width = 'max-content'
-    modelRuler.style.whiteSpace = 'pre'
-    if (modelTextEl) modelRuler.style.fontWeight = getComputedStyle(modelTextEl).fontWeight
+    const modelRuler = ruler(modelTextEl?.textContent ?? '', modelTextEl ? getComputedStyle(modelTextEl).fontWeight : 'inherit')
     root.replaceChildren(...spans, modelRuler)
     const fit = (): void => {
       const style = getComputedStyle(row)

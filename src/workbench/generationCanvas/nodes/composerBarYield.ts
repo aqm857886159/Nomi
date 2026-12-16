@@ -79,3 +79,11 @@ export function modeHasIcon(options: readonly { value?: string; glyph?: React.Re
 
 /** 发给底栏自己画的唯一生成钮的那一份：默认 = 没在让（不在这只底栏里的用法一个像素不变）。 */
 export const ComposerBarYieldContext = React.createContext<Pick<ComposerYieldStep, 'sendIconOnly'>>({ sendIconOnly: false })
+
+/** 让位量具的一格尺子：块级、max-content 宽、不折行；所有量宽的文字（摘要、方式名、生成钮、模型名）用同一把。 */
+export function composerRuler(text: string, fontWeight: string): HTMLSpanElement {
+  const span = document.createElement('span')
+  span.textContent = text
+  Object.assign(span.style, { display: 'block', width: 'max-content', whiteSpace: 'pre', fontWeight })
+  return span
+}
