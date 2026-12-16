@@ -189,7 +189,7 @@ async function runOnce(scenario, onscreen) {
   process.env.EVIDENCE_DIR = path.join(world.rootDir, 'evidence')
   let launched
   try {
-    // The isolated launcher installs _quietWalk.cjs before the app's main entry.
+    // The isolated launcher installs the quiet-walk guard before the app's main entry.
     launched = await launchNomiApp({
       world, name: scenarios[scenario].name, viewportSize: { width: 1600, height: 1000 },
       args: ['--no-proxy-server', ...(onscreen ? [] : ['--disable-features=CalculateNativeWinOcclusion'])],

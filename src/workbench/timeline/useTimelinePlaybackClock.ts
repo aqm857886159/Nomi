@@ -1,5 +1,5 @@
 import React from 'react'
-import type { PlaybackMediaClockStatus } from '../preview/previewMediaSync'
+import type { PlaybackMediaClockStatus, PlaybackRefresh } from '../preview/previewMediaSync'
 
 type PlaybackAdvanceInput = {
   currentFrame: number
@@ -60,7 +60,7 @@ export function useTimelinePlaybackClock({
   onPlayheadChange: (frame: number) => void
   onPlayingChange: (playing: boolean) => void
   getPlayheadFrame?: () => number
-  readMediaClock?: () => PlaybackMediaClockStatus
+  readMediaClock?: (refresh: PlaybackRefresh) => PlaybackMediaClockStatus
 }): void {
   const playheadRef = React.useRef(playheadFrame)
   const onPlayheadChangeRef = React.useRef(onPlayheadChange)
@@ -87,7 +87,7 @@ export function useTimelinePlaybackClock({
       const currentFrame = getPlayheadFrameRef.current
         ? getPlayheadFrameRef.current()
         : playheadRef.current
-      const mediaClock = readMediaClockRef.current?.() ?? { kind: 'wall-clock' as const }
+      const mediaClock = readMediaClockRef.current?.({ now, intervalMs: now - lastNow }) ?? { kind: 'wall-clock' as const }
 
       if (mediaClock.kind === 'buffering') {
         lastNow = now

@@ -93,6 +93,7 @@ beforeEach(() => {
   vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined)
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined)
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -111,6 +112,26 @@ afterEach(() => {
 })
 
 describe('preview media hosts', () => {
+  it.each(['video', 'audio'] as const)('releases only the retired %s player, including under Strict Mode', (kind) => {
+    const Host = kind === 'video' ? PreviewVideoHost : PreviewAudioHost
+    const item = clip(kind, 'retired', 0, 30)
+    const show = (stageRole: 'visible' | 'standby') => render(
+      <React.StrictMode>
+        <Host clip={item} src={item.url!} stageRole={stageRole}
+          playing={stageRole === 'visible'} playheadFrame={0} volume={1} muted={false} />
+      </React.StrictMode>,
+    )
+    show('standby')
+    const [player] = media()
+    show('visible')
+    expect(media()[0]).toBe(player)
+    expect(player.getAttribute('src')).toBe(item.url)
+    expect(player.load).not.toHaveBeenCalled()
+    render(null)
+    expect(player.hasAttribute('src')).toBe(false)
+    expect(player.load).toHaveBeenCalledOnce()
+  })
+
   it.each(['video', 'audio'] as const)('owns %s CORS, stage role and one audio route across role changes', (kind) => {
     const Host = kind === 'video' ? PreviewVideoHost : PreviewAudioHost
     const item = clip(kind, 'host', 0, 40)

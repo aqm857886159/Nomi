@@ -2,9 +2,9 @@
   "schema_version": 3,
   "id": "2026-12-16-preview-keyed-stage",
   "problem_type": "主预览视频的生命周期随视觉角色变化",
-  "symptom": "跨源切点要临时装载，转场进出时更换解码元素，离开预览后隐藏播放器仍处理寻道。Phase 3.4 实测转场入口出片解码总帧数从 29 跳到 79–93，伴随丢帧。提交 PR 前的内部验收中，transitions-30fps 入口间隔为 66.5 / 51.7 ms，退出首帧偏快 2 帧，丢帧计数为 22–27。",
-  "direct_cause": "TimelinePreview 的主视频与转场分属互斥子树。退出转场会清空已经定位的媒体时钟。工作区隐藏只挂起音频上下文。 出片暂停时回寻尾帧，探针在每次进度和透明度变化时重读布局，30 fps 项目直接装入 24 fps 视频。 转场时入片已经绑定却仍按墙钟推进，起播放在绘制后的 effect。探针把完全透明期间的累计丢帧也算进可见区间。",
-  "class_root": "舞台设计没有用连续源区间标识解码元素。原验收只查进度、透明度和音源数，还把退出时卸载入片当成正确结果。 预览同步没有区分自然交接和显式定位。旧测试要求出片回寻，只核对项目帧率，未约束探针每帧的布局读取。 舞台用视觉状态决定时钟，探针把跟踪呈现时间与统计可见帧质量当成同一条件。",
+  "symptom": "跨源切点要临时装载，转场进出时更换解码元素，离开预览后隐藏播放器仍处理寻道。Phase 3.4 实测转场入口出片解码总帧数从 29 跳到 79–93，伴随丢帧。提交 PR 前的内部验收中，transitions-30fps 入口间隔为 66.5 / 51.7 ms，退出首帧偏快 2 帧，丢帧计数为 22–27。 末轮真实基准硬切 5/5 通过，转场 0/5 通过。叠化首两次呈现间隔 13/15 接近 50 ms，第 4 轮退出偏快两帧。 联合验收第 9→10 切出现 50.5 ms，另两轮仅 14.7 ms。",
+  "direct_cause": "原舞台切换子树、交接回寻、转场改用墙钟。修正这些问题后，叠化在播放首两帧间将入片从透明切到参与合成，实测提交到预计显示的间隔从一刷新周期变为两周期。另一路 rAF 只读 currentTime，可能落后已提交的源帧。第 150 帧在 DOM 序列中存在，前后视频回调却分别读到 149 和 151。 固定入片合成状态后仍在第 4–5 帧出现刷新间隔变化。保持下一片加载、仅移除已暂停出片的视频表面，真实对照中该变化消失。 硬切只断开音频图，移出 DOM 的元素仍持有原生播放器。Chromium 同时挂起旧片和待命片，入片恢复时重启解码。另有出点取整与提交落在同一刷新，下一片仅隔一次刷新便提交。",
+  "class_root": "原验收只看进度、单层透明度和音源数，未约束连续段上的视频身份和合成表面。媒体钟只采样播放位置，未计入已提交画面与 DOM 播放头的相位差。 宿主缺少原生播放器释放步骤，原验收将 DOM 卸载和音源断开视作已释放，未核对下一片是否需重启及提前取整的时机。",
   "affected_population": [
     "连续播放拆分镜头、紧邻裁切片或带转场的创作者，以及切换工作区后拖动播放头的创作者"
   ],
@@ -71,6 +71,30 @@
       "url": "https://developer.mozilla.org/en-US/docs/Web/API/VideoPlaybackQuality/droppedVideoFrames",
       "checked_at": "2026-12-16",
       "purpose": "核对计数器从载入起累计，透明区间后需要重新取基线。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://www.w3.org/TR/compositing-1/#simplealphacompositing",
+      "checked_at": "2026-12-16",
+      "purpose": "核对不透明底片与顶层按互补透明度合成时的像素权重。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://web.dev/articles/requestvideoframecallback-rvfc",
+      "checked_at": "2026-12-16",
+      "purpose": "核对 mediaTime 与 currentTime、提交时刻、动画回调的关系。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/chromium/chromium/blob/main/content/renderer/media/renderer_web_media_player_delegate.cc",
+      "checked_at": "2026-12-16",
+      "purpose": "核对空闲播放器累计触发整批清理的条件。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/load",
+      "checked_at": "2026-12-16",
+      "purpose": "核对删除媒体源后的重置与播放请求中断。"
     }
   ],
   "invariants": [
@@ -80,7 +104,10 @@
     "转场首次绘制前完成出片暂停与入片起播请求。入片从入口到退出持续按媒体时间推进，未就绪则等待，零换元、零额外寻道、零倒退。图片和空隙无视频时沿用墙钟。离开预览后暂停播放，零挂载、零寻道、零活动音源。",
     "自然转场的同元素、同片段、同寻道代次出片暂停且不写 currentTime。暂停拖动和显式跳入仍按裁切偏移定位到出片最后一帧。",
     "已登记的入片和待命视频在进度、混合透明度更新时不触发全量布局读取。未登记为可见的入片仍可由进度触发发现。两套 30 fps 基准的每种视频均实测为 30 fps。",
-    "透明时仍记录入片每次回调的时间。透明度从零变为正值时立即建立计数基线，即使透明期间没有帧回调也不跨区间累计。可见首帧及其后任一帧丢失均判失败。"
+    "透明时仍记录入片每次回调的时间。透明度从零变为正值时立即建立计数基线，即使透明期间没有帧回调也不跨区间累计。可见首帧及其后任一帧丢失均判失败。",
+    "创作者连续播放时保留原混合权重，主舞台入片从交接起保持不透明，在其上渐隐停帧或黑幕。以同一段、同一寻道代次的提交帧校正片内进度，裁切交接仍由媒体位置决定。原样运行 30 fps 两组各五轮，逐切最大间隔与首两帧间隔 P95 均不超过 50 ms，入点偏差至多一帧，零丢帧、零退出换元，任一失败即重开。",
+    "播放转场只合成一个视频表面，出片用已解码画面一次定格，复用原取景。跳入转场时等待定位完成，暂停拖动仍用原媒体定位。",
+    "视频与配乐在真实卸载时释放原生播放器，角色变化与严格模式重放保留源。播放位置取整提前触达出点时按最近提交的预计显示时间核对交接，到达媒体出点立即放行。"
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/preview/PreviewVideoStage.tsx",
@@ -299,14 +326,34 @@
       "kind": "read",
       "path": "tests/perf/preview-cut-30fps-bench.node-test.mjs",
       "symbol": "createPreviewCutWorld"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "resolveTimelineFrameFromMediaTime"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewVideoStagePlan.ts",
+      "symbol": "videoStageOverlay"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "videoStageOverlay"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewMediaHost.tsx",
+      "symbol": "usePreviewMediaHost"
     }
   ],
   "door_reduction": {
     "before": 31,
-    "after": 41,
-    "why_not": "主舞台和生成页小窗分别处理播放请求，共用 isPlayInterruption。剪辑节点和配乐保留各自入口。分段、转场边、时钟与音频连接各有一个共享实现，主舞台的转场视频已并入同一父节点。画布与独立基准共用呈现探针，两个节点测试分别核对探针与落盘项目。"
+    "after": 45,
+    "why_not": "主舞台和生成页小窗分别处理播放请求，共用 isPlayInterruption。剪辑节点和配乐保留各自入口。分段、转场边、时钟与音频连接各有一个共享实现，主舞台的转场视频已并入同一父节点。画布与独立基准共用呈现探针，两个节点测试分别核对探针与落盘项目。 初次布局和播放中订阅都需生成叠层权重，两处共用 videoStageOverlay。 配乐和视频两个标签共用宿主清理。"
   },
-  "generality_proof": "时间轴按可渲染转场边和源时间连续性分段，切点前后的槽位直接使用同一段键。片段数、裁切偏移、播放头位置和透明度都不会改变同一段的元素身份。",
+  "generality_proof": "时间轴按可渲染转场边和源时间连续性分段，切点前后的槽位直接使用同一段键。片段数、裁切偏移、播放头位置和透明度都不会改变同一段的元素身份。 主舞台叠化和过黑从同一曲线求出出片、黑幕的覆盖比例，只有当前入片提交帧能补足时钟相位，时间换算复用片段裁切和工程帧率。",
   "shared_boundaries": [
     {
       "path": "src/workbench/preview/previewVideoStagePlan.ts",
@@ -337,6 +384,26 @@
       "path": "tests/perf/preview-cut-30fps-bench.mjs",
       "symbol": "createPreviewCutWorld",
       "responsibility": "实际装入 30 fps 真实视频，保留原生 30 fps 文件。"
+    },
+    {
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "PreviewStageLayer",
+      "responsibility": "按原转场权重合成画面，在不改变活动视频可见性状态的情况下更新停帧与黑幕。"
+    },
+    {
+      "path": "src/workbench/preview/previewVideoStagePlan.ts",
+      "symbol": "videoStageOverlay",
+      "responsibility": "把同一转场曲线映射成静帧与黑幕的遮盖比例，活动视频槽的透明度类型固定为 1。"
+    },
+    {
+      "path": "src/workbench/preview/PreviewMediaHost.tsx",
+      "symbol": "PreviewVideoHost",
+      "responsibility": "通过 usePreviewMediaHost 在视频真实卸载时重置资源，角色切换不重新加载。"
+    },
+    {
+      "path": "src/workbench/preview/PreviewMediaHost.tsx",
+      "symbol": "PreviewAudioHost",
+      "responsibility": "配乐与视频共用 usePreviewMediaHost 的卸载清理。"
     }
   ],
   "same_class_entry_points": [
@@ -355,8 +422,8 @@
     {
       "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
       "entry_point": "TimelineMiniPreview",
-      "disposition": "not-affected",
-      "evidence": "生成页独立控制挂载，仍使用 TimelineTransitionLayer，不持有主预览时钟。"
+      "disposition": "enforced",
+      "evidence": "小窗不持有主预览时钟。转场通过 TimelineTransitionLayer 共用视频宿主，失活时验证两个转场视频都释放源。"
     }
   ],
   "recurrence_of": "2026-12-14-preview-playback-tick-smoothness",
@@ -367,7 +434,10 @@
       "door-map 枚举 usePreviewVideoPlayheadSync、TimelineTransitionLayer 与 useTimelinePlaybackClock 的调用者。",
       "检索工作区激活、音源连接与性能探针选择器，核对主舞台和生成页小窗的区分。",
       "核对共享寻道函数的两个调用及视频钩子的四个调用。用 ffprobe 检查 08–13、跟手素材与 640×360 原片的流，用探针测试覆盖进度、透明度、尺寸和角色变化。",
-      "door-map 核对 PreviewWorkspace 唯一读钟入口及 buildVideoPresentationProbeScript 的三个读者。核对探针注册、逐帧回调和解绑三处质量取样。"
+      "door-map 核对 PreviewWorkspace 唯一读钟入口及 buildVideoPresentationProbeScript 的三个读者。核对探针注册、逐帧回调和解绑三处质量取样。",
+      "door-map 核对 PreviewStageLayer、resolveOpacities、createPreviewVideoStagePlanner 和 resolveTimelineFrameFromMediaTime。另查图片走查与 WebM 导出的顺序，保持原曲线。",
+      "PR3b 抽走播放错误分支后，WorkbenchEditor 的空舞台检查仍用 playbackError 截断源码，误读字幕交互层。已改为渲染真实 TimelinePreview，检查空画布及子元素的指针穿透和按钮。",
+      "door-map 复核 PreviewVideoHost、PreviewAudioHost、usePreviewMediaHost 与两级读钟入口。核对连续拆分、转场保留出片、配乐卸载和严格模式。"
     ]
   },
   "prevention": {
@@ -375,10 +445,10 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "route-deletion",
     "enforcement_path": "src/workbench/preview/PreviewVideoStage.tsx",
-    "invariant": "主预览仅有一个按连续段键渲染视频的父节点。",
+    "invariant": "主预览仅有一个按连续段键渲染视频的父节点。 入片始终不透明，播放转场中的出片只合成定位后的静帧。",
     "failure_mode": "角色切换无法选择另一棵视频子树，待命槽类型限定为停播且不绑定时钟。",
     "exception_policy": "none",
-    "strategy": "删去互斥视频入口，并在工作区失活时卸载播放器及全部媒体订阅。 同一同步函数处理出片停帧和拖动定位。探针只在可能暴露未跟踪视频时按转场进度重扫，夹具构造时统一输出帧率。 移除转场切换墙钟的分支，布局提交时同步视频。所有质量采样共用透明度判定，遇到完全透明即清除基线。",
+    "strategy": "按连续段键挂载，工作区失活时卸载播放器与订阅。统一出片停帧和拖动定位。入片在布局提交时接管时钟，提交帧按视频、片段和寻道代次失效。删除入片播放中切换透明度的路径，静帧与黑幕共用同一投影。探针分开记录提交时间和可见区间质量，夹具按项目帧率转码。 同一宿主在卸载后释放媒体源，出点只由原时钟依据媒体位置和提交的预计显示时间交接。",
     "artifacts": [
       "src/workbench/preview/PreviewVideoStage.tsx",
       "src/workbench/preview/previewVideoStagePlan.ts",
@@ -388,32 +458,39 @@
       "src/workbench/preview/previewMediaSync.ts",
       "tests/perf/canvas-scale/previewCutOracle.mjs",
       "tests/perf/preview-cut-30fps-bench.mjs",
-      "src/workbench/preview/usePreviewVideoPlayheadSync.ts"
+      "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+      "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "src/workbench/preview/PreviewMediaHost.tsx"
     ]
   },
   "regression_tests": [
+    "src/workbench/timeline/TimelineMiniPreview.test.tsx",
     "src/workbench/preview/previewVideoStagePlan.test.ts",
     "src/workbench/preview/previewPlaybackClockSync.test.tsx",
     "src/workbench/preview/previewAudioOutput.test.tsx",
     "tests/perf/canvas-scale/previewCutOracle.node-test.mjs",
     "tests/perf/preview-cut-30fps-bench.node-test.mjs",
-    "src/workbench/timeline/useTimelinePlaybackClock.test.ts"
+    "src/workbench/timeline/useTimelinePlaybackClock.test.ts",
+    "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx"
   ],
   "class_regression_tests": [
+    "src/workbench/timeline/TimelineMiniPreview.test.tsx",
     "src/workbench/preview/previewVideoStagePlan.test.ts",
     "src/workbench/preview/previewPlaybackClockSync.test.tsx",
     "src/workbench/preview/previewAudioOutput.test.tsx",
     "tests/perf/canvas-scale/previewCutOracle.node-test.mjs",
     "tests/perf/preview-cut-30fps-bench.node-test.mjs",
-    "src/workbench/timeline/useTimelinePlaybackClock.test.ts"
+    "src/workbench/timeline/useTimelinePlaybackClock.test.ts",
+    "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx"
   ],
   "legacy_paths": {
     "status": "removed",
     "removed_paths": [
       "src/workbench/preview/TimelinePreview.tsx",
-      "src/workbench/preview/previewMediaSync.ts"
+      "src/workbench/preview/previewMediaSync.ts",
+      "src/workbench/preview/TimelineTransitionLayer.tsx"
     ],
-    "rationale": "移除主预览互斥的视频与转场分支，图片沿用原转场层。 移除时钟桥上的转场标记。"
+    "rationale": "移除主预览互斥的视频与转场分支，图片沿用原转场层。 移除时钟桥上的转场标记。 删除活动视频在播放期从透明转入混合的路径。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
@@ -422,6 +499,7 @@
   },
   "migration": "无持久化变化，已有片段和转场从原时间轴派生段键。",
   "residual_risks": [
-    "Phase 3.4 首轮已暴露丢帧。修后真实解码帧数、呈现间隔、丢帧和设备出声仍需重建 Electron 后实测。"
+    "2026-12-16 重建后本机 Electron 离屏两组各 5/5，见 docs/engineering/2026-12-16-preview-transition-cadence-direction-check.md。未验证其他 GPU、前台显示、4K 定格开销与设备出声。",
+    "硬切补查后原样联合复验 10/10，65 个硬切间隔 32.2–34.3 ms。原第 1 轮没有 currentTime 和原生播放器事件，无法确定当时交接的精确读数。预计显示时间按正常速度、最近的 rAF 间隔估算。"
   ]
 }

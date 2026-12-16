@@ -23,6 +23,8 @@ export type PlaybackMediaClockStatus =
   | { kind: 'buffering' }
   | { kind: 'media-time'; frame: number }
 
+export type PlaybackRefresh = { now: number; intervalMs: number }
+
 export type PreviewVideoMediaClockBridge = {
   video: HTMLVideoElement | null
   clip: TimelineClip | null
@@ -31,6 +33,7 @@ export type PreviewVideoMediaClockBridge = {
   appliedClipKey: string
   appliedSeekEpoch: number
   pendingMetadataSeek: boolean
+  presentedFrame: Pick<VideoFrameCallbackMetadata, 'mediaTime' | 'expectedDisplayTime'> | null
 }
 
 export function createPreviewVideoMediaClockBridge(): PreviewVideoMediaClockBridge {
@@ -42,6 +45,7 @@ export function createPreviewVideoMediaClockBridge(): PreviewVideoMediaClockBrid
     appliedClipKey: '',
     appliedSeekEpoch: -1,
     pendingMetadataSeek: false,
+    presentedFrame: null,
   }
 }
 
@@ -178,6 +182,7 @@ export function syncMediaElementPlayhead(params: {
  */
 export function resolvePreviewMediaClockStatus(params: {
   bridge: PreviewVideoMediaClockBridge
+  refresh?: PlaybackRefresh
   playheadFrame: number
   seekEpoch: number
   fps: number
@@ -203,14 +208,26 @@ export function resolvePreviewMediaClockStatus(params: {
   if (video.seeking || video.readyState < 2 || video.paused) {
     return { kind: 'buffering' }
   }
-  return {
-    kind: 'media-time',
-    frame: resolveTimelineFrameFromMediaTime({
-      clip: bridge.clip,
-      mediaTimeSeconds: video.currentTime,
-      fps,
-    }),
+  const clip = bridge.clip
+  const currentTime = video.currentTime
+  const position = resolveTimelineFrameFromMediaTime({ clip, mediaTimeSeconds: currentTime, fps })
+  const { presentedFrame } = bridge
+  if (!presentedFrame) return { kind: 'media-time', frame: position }
+
+  // 取整可能提前半帧抵达出点。入片下次刷新才参与合成，若预计出点还隔两次
+  // 或更多刷新，本轮先保留末帧。媒体已到出点则直接交接，不等回调。
+  const { refresh } = params
+  if (position === clip.endFrame && refresh && refresh.intervalMs > 0) {
+    const endTime = resolveVideoClipMediaTimeSeconds({ clip, playheadFrame: clip.endFrame, fps })
+    const displayEnd = presentedFrame.expectedDisplayTime + (endTime - presentedFrame.mediaTime) * 1000
+    if (currentTime < endTime && Math.round((displayEnd - refresh.now) / refresh.intervalMs) > 1) {
+      return { kind: 'media-time', frame: clip.endFrame - 1 }
+    }
   }
+  // 视频提交可早于本轮 rAF 读到的媒体位置。片内进度跟上已提交画面，
+  // 但预先提交的下一帧不能提前切走当前片段（包括同源拆分）。
+  const presented = resolveTimelineFrameFromMediaTime({ clip, mediaTimeSeconds: presentedFrame.mediaTime, fps })
+  return { kind: 'media-time', frame: Math.max(position, Math.min(presented, clip.endFrame - 1)) }
 }
 
 export function clampMediaVolume(value: number): number {

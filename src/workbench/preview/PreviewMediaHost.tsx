@@ -52,6 +52,16 @@ function usePreviewMediaHost<Tag extends 'video' | 'audio'>({
   ref, clip, src, stageRole, playing, playheadFrame, volume, muted, children: _children, ...props
 }: HostProps<Tag>) {
   const mediaRef = React.useRef<HTMLElementTagNameMap[Tag]>(null)
+  // 断开音频图后，离场元素仍可能占着原生播放器，触发浏览器连同待命片一起挂起。
+  // 被动清理时 DOM 已移除，严格模式重放或切换角色仍保留原来的源。
+  React.useEffect(() => {
+    const media = mediaRef.current
+    return () => {
+      if (!media || media.isConnected) return
+      media.removeAttribute('src')
+      media.load()
+    }
+  }, [])
   const standby = stageRole === 'standby'
   usePreviewMediaAudio(mediaRef, {
     clip, src, stageRole, playing, playheadFrame,

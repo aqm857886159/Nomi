@@ -96,8 +96,8 @@ describe('continuous video stage', () => {
     expect(plan(29).slots.map(s => s.segKey)).toEqual(['seg:a', 'seg:b'])
     const { slots, transition, activeVideoSlot } = plan(33)
     expect(slots).toMatchObject([
-      { segKey: 'seg:a', clip: a, stageRole: 'standby', playing: false, playheadFrame: 29, bindMediaClock: false, opacity: transition!.outgoingOpacity },
-      { segKey: 'seg:b', clip: b, stageRole: 'visible', playing: true, playheadFrame: 33, bindMediaClock: true, opacity: transition!.incomingOpacity },
+      { segKey: 'seg:a', clip: a, stageRole: 'standby', playing: false, playheadFrame: 29, bindMediaClock: false, opacity: transition!.outgoingOpacity * (1 - transition!.incomingOpacity) },
+      { segKey: 'seg:b', clip: b, stageRole: 'visible', playing: true, playheadFrame: 33, bindMediaClock: true, opacity: 1 },
       { segKey: 'seg:d', clip: next, stageRole: 'standby', playing: false, playheadFrame: 90, bindMediaClock: false, opacity: 0 },
     ])
     expect(activeVideoSlot).toBe(slots[1])

@@ -416,6 +416,7 @@ export default function TimelinePreview({
           volume={volume}
           muted={muted}
           onPlaybackStop={stopPlayback}
+          renderPlaybackFailure={raw => <SurfaceFailure surface="playback" raw={raw} />}
         />
         {audioUrl ? (
           <PreviewAudioHost

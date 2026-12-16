@@ -194,6 +194,7 @@ describe('preview iGPU playback clock sync and render isolation', () => {
   beforeEach(() => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve())
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined)
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined)
     host = document.createElement('div')
     document.body.appendChild(host)
     const timeline = makeTimeline({ video: [makeVideoClip()], audio: [makeAudioClip()] })
@@ -457,7 +458,8 @@ describe('preview iGPU playback clock sync and render isolation', () => {
     expect(sampleClock(400)).toEqual({ kind: 'buffering' })
     expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(30)
     expect(layer.dataset.transitionProgress).toBe('0.000')
-    expect(wrapper.style.opacity).toBe('0')
+    expect(wrapper.style.opacity).toBe('1')
+    expect(outgoing.parentElement!.style.opacity).toBe('1')
     const { bridge } = read.mock.calls.at(-1)![0]
     expect(bridge.clip).toBe(to)
     expect(bridge.clipKey).toBe(buildClipPlaybackSyncKey(to, to.url!))
@@ -469,7 +471,9 @@ describe('preview iGPU playback clock sync and render isolation', () => {
     expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(39)
     expect(layer.dataset.transitionProgress).toBe('0.750')
     expect(out.currentTimeWrites).toEqual([])
-    expect(wrapper.style.opacity).toBe(type === 'fade' ? '0.5' : '0.75')
+    expect(wrapper.style.opacity).toBe('1')
+    expect(outgoing.parentElement!.style.opacity).toBe(type === 'fade' ? '0' : '0.25')
+    if (type === 'fade') expect(layer.querySelector<HTMLElement>('.bg-black')!.style.opacity).toBe('0.5')
     spy.setRawCurrentTime(42 / 30)
     expect(sampleClock()).toEqual({ kind: 'media-time', frame: 42 })
     expect(host.querySelectorAll('video')).toHaveLength(2)
@@ -523,8 +527,113 @@ describe('preview iGPU playback clock sync and render isolation', () => {
     tick(45)
     expect(onLayout).toHaveBeenNthCalledWith(1, '0.000', [
       { paused: true, opacity: '1' },
-      { paused: false, opacity: '0' },
+      { paused: false, opacity: '1' },
     ])
+  })
+
+  it.each(['dissolve', 'fade'] as const)('keeps the playing video opaque and reproduces every %s blend weight', type => {
+    const from = makeVideoClip({ endFrame: 45 })
+    const to = makeVideoClip({ id: 'to', startFrame: 45, endFrame: 90, url: 'to.mp4' })
+    const next = makeVideoClip({ id: 'next', startFrame: 90, url: 'next.mp4' })
+    const timeline = makeTimeline({ video: [from, to, next] })
+    timeline.transitions = [{ type, fromClipId: from.id, toClipId: to.id, durationFrames: 15 }]
+    mountPlaying(timeline, 44)
+    const [outgoing, incoming] = host.querySelectorAll('video')
+    const drawImage = vi.fn()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
+    Object.defineProperties(outgoing, { videoWidth: { value: 640 }, videoHeight: { value: 360 } })
+    instrumentMediaElement(outgoing, { paused: false })
+    instrumentMediaElement(incoming)
+    for (let frame = 45; frame < 60; frame++) {
+      tick(frame)
+      const layer = host.querySelector<HTMLElement>('[data-transition-type]')!
+      const [blend] = transitions.resolveTimelineTransitionsAtFrame(timeline, frame)
+      const held = outgoing.parentElement!
+      const cover = layer.querySelector<HTMLElement>('.bg-black')
+      expect(held.classList.contains('z-[2]')).toBe(true)
+      expect(held.classList.contains('bg-[var(--nomi-paper)]')).toBe(true)
+      if (type === 'fade') expect(cover?.classList.contains('z-[1]')).toBe(true)
+      const top = Number(held.style.opacity)
+      const black = Number(cover?.style.opacity ?? 0)
+      expect(top).toBeCloseTo(blend.outgoingOpacity * (1 - blend.incomingOpacity))
+      expect((1 - top) * (1 - black)).toBeCloseTo(blend.incomingOpacity)
+      expect(incoming.parentElement!.style.opacity).toBe('1')
+      expect(layer.querySelectorAll('video')[2].parentElement!.style.opacity).toBe('0')
+    }
+    expect(incoming.play).toHaveBeenCalledOnce()
+    expect(outgoing.paused).toBe(true)
+    expect(outgoing.classList.contains('hidden')).toBe(true)
+    expect(host.querySelector('canvas')).toMatchObject({ width: 640, height: 360 })
+    expect(drawImage).toHaveBeenCalledExactlyOnceWith(outgoing, 0, 0)
+    tick(60)
+    expect(host.querySelector('canvas')).toBeNull()
+    expect(host.querySelector('.workbench-preview-player__video')).toBe(incoming)
+    expect(incoming.parentElement!.style.opacity).toBe('1')
+  })
+
+  it.each([
+    { mediaTime: 29 / 30, expectedDisplayTime: 1000 },
+    { mediaTime: 1, expectedDisplayTime: 1000 + 1000 / 30 },
+  ])('hands off on the refresh before the out-point with last submitted PTS $mediaTime', (metadata) => {
+    const from = makeVideoClip({ endFrame: 240 })
+    const to = makeVideoClip({ id: 'to', startFrame: 240, endFrame: 270, url: 'to.mp4' })
+    const next = makeVideoClip({ id: 'next', startFrame: 270, url: 'next.mp4' })
+    mountPlaying(makeTimeline({ video: [from, to, next] }), 239)
+    const [, video] = host.querySelectorAll('video')
+    const spy = instrumentMediaElement(video)
+    const frames: VideoFrameRequestCallback[] = []
+    video.requestVideoFrameCallback = vi.fn(callback => frames.push(callback))
+    video.cancelVideoFrameCallback = vi.fn()
+    tick(240)
+    const sample = (now: number, time: number) => {
+      spy.setRawCurrentTime(time)
+      const [callback] = vi.mocked(window.requestAnimationFrame).mock.calls.at(-1)!
+      act(() => callback(now))
+      return useWorkbenchStore.getState().timelinePlayheadFrame
+    }
+    expect(sample(1000 - 1000 / 60, 29 / 30)).toBe(269)
+    frames[0](1000, metadata as VideoFrameCallbackMetadata)
+    expect(sample(1000, 0.9834)).toBe(269)
+    expect(sample(1000 + 1000 / 60, 0.999)).toBe(270)
+    expect(host.querySelector('video')?.getAttribute('src')).toBe(next.url)
+    expect(spy.currentTimeWrites).toEqual([])
+  })
+
+  it('aligns the exit with submitted frames, discarding old presentations on a backward seek', () => {
+    const from = makeVideoClip({ endFrame: 135 })
+    const to = makeVideoClip({ id: 'to', startFrame: 135, endFrame: 180, url: 'to.mp4', offsetStartFrame: 30 })
+    const timeline = makeTimeline({ video: [from, to] })
+    timeline.transitions = [{ type: 'dissolve', fromClipId: from.id, toClipId: to.id, durationFrames: 15 }]
+    mountPlaying(timeline, 134)
+    const [, incoming] = host.querySelectorAll('video')
+    const spy = instrumentMediaElement(incoming, { currentTime: 1 })
+    const frames: VideoFrameRequestCallback[] = []
+    incoming.requestVideoFrameCallback = vi.fn(callback => frames.push(callback))
+    incoming.cancelVideoFrameCallback = vi.fn()
+    tick(135)
+    const sample = (sourceFrame: number) => {
+      spy.setRawCurrentTime(1 + sourceFrame / 30)
+      const [callback] = vi.mocked(window.requestAnimationFrame).mock.calls.at(-1)!
+      act(() => callback(performance.now()))
+      return useWorkbenchStore.getState().timelinePlayheadFrame
+    }
+    expect(sample(14)).toBe(149)
+    expect(frames).toHaveLength(1)
+    frames[0](0, { mediaTime: 1.5 } as VideoFrameCallbackMetadata)
+    expect(sample(14.45)).toBe(150)
+    expect(host.querySelector('[data-transition-type]')).toBeNull()
+    expect(incoming.cancelVideoFrameCallback).not.toHaveBeenCalled()
+    frames[1](0, { mediaTime: 1 + 16 / 30 } as VideoFrameCallbackMetadata)
+    expect(sample(14.98)).toBe(151)
+    expect(spy.currentTimeWrites).toEqual([])
+    act(() => useWorkbenchStore.getState().setTimelinePlayhead(136))
+    expect(incoming.cancelVideoFrameCallback).toHaveBeenCalledWith(3)
+    frames[2](0, { mediaTime: 1.6 } as VideoFrameCallbackMetadata)
+    expect(sample(1)).toBe(136)
+    expect(spy.currentTimeWrites).toEqual([1 + 1 / 30])
+    frames[3](0, { mediaTime: 2.5 } as VideoFrameCallbackMetadata)
+    expect(sample(44)).toBe(179)
+    expect(sample(45)).toBe(180)
   })
 
   it.each([false, true])('seeks the outgoing clip to its last frame on explicit scrub (playing=%s)', (playing) => {
@@ -775,8 +884,10 @@ describe('preview iGPU playback clock sync and render isolation', () => {
     const check = (frame: number) => {
       const [expected] = transitions.resolveTimelineTransitionsAtFrame(timeline, frame)
       expect(layer.dataset.transitionProgress).toBe(expected.progress.toFixed(3))
-      expect([...layer.children].map(child => Number((child as HTMLElement).style.opacity)))
-        .toEqual([expected.outgoingOpacity, expected.incomingOpacity])
+      const opacities = [...layer.children].map(child => Number((child as HTMLElement).style.opacity))
+      expect(opacities).toEqual(kind === 'video'
+        ? [expected.outgoingOpacity, 1, 1 - expected.incomingOpacity]
+        : [expected.outgoingOpacity, expected.incomingOpacity])
       if (kind === 'video') expect(layer.querySelectorAll('video')[1].volume).toBe(expected.progress)
     }
     render.mockClear()

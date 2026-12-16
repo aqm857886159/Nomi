@@ -22,7 +22,7 @@ import {
   type EditingSidePanel,
 } from './panelLayout'
 import { useTimelinePlaybackClock } from '../timeline/useTimelinePlaybackClock'
-import { createPreviewVideoMediaClockBridge, resolvePreviewMediaClockStatus } from './previewMediaSync'
+import { createPreviewVideoMediaClockBridge, type PlaybackRefresh, resolvePreviewMediaClockStatus } from './previewMediaSync'
 import { buildPreviewStageRenderKey } from './previewStageSnapshot'
 import { resumePreviewAudioOutput, suspendPreviewAudioOutput } from './previewAudioOutput'
 
@@ -134,10 +134,11 @@ export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: Return
     setTimelinePlayhead(frame, 'playback')
   }, [setTimelinePlayhead])
   const getPlayheadFrame = React.useCallback(() => useWorkbenchStore.getState().timelinePlayheadFrame, [])
-  const readMediaClock = React.useCallback(() => {
+  const readMediaClock = React.useCallback((refresh: PlaybackRefresh) => {
     const state = useWorkbenchStore.getState()
     return resolvePreviewMediaClockStatus({
       bridge: mediaClockRef.current,
+      refresh,
       playheadFrame: state.timelinePlayheadFrame,
       seekEpoch: state.timelinePlayheadSeekEpoch,
       fps: timeline.fps,

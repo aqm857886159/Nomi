@@ -40,6 +40,14 @@
       "symbol": "createPreviewVideoStagePlanner"
     },
     {
+      "path": "src/workbench/preview/previewVideoStagePlan.ts",
+      "symbol": "videoStageOverlay"
+    },
+    {
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "PreviewStageLayer"
+    },
+    {
       "path": "src/workbench/preview/PreviewVideoStage.tsx",
       "symbol": "PreviewVideoStage"
     }
