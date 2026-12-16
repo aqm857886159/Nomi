@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { Rnd } from 'react-rnd'
 import { createHtmlPortalNode, InPortal, OutPortal, type HtmlPortalNode } from 'react-reverse-portal'
 import { IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconPictureInPicture } from '@tabler/icons-react'
-import { ICON_TIERS, NomiAgentFace, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
+import { ICON_TIERS, NomiAgentFace, WorkbenchButton, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
 import { modalInputLayerCovers } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
@@ -368,15 +368,14 @@ export function ShellAgentHost({
   const collapsedCapsule = showCollapsedCapsule ? (
     <TooltipProvider delayDuration={250} disableHoverableContent>
       <BarTooltip label={entry.label} side="top" align="end">
-        <button
-          type="button"
+        <WorkbenchButton
           onClick={handleCollapsedCapsuleClick}
           aria-label={entry.label}
           data-shell-agent-collapsed-capsule=""
           data-status={entry.look.status}
           data-pending={entry.pendingCount}
           className={cn(
-            'pointer-events-auto absolute grid size-9 place-items-center rounded-nomi border p-0 shadow-nomi-md',
+            'pointer-events-auto absolute grid size-9 min-h-0 place-items-center rounded-nomi border p-0 shadow-nomi-md',
             'transition-[transform,background,border-color,box-shadow] duration-nomi-fast ease-nomi-fast',
             'hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
             layerTarget ? 'right-4 bottom-4' : 'right-5 bottom-5',
@@ -394,7 +393,7 @@ export function ShellAgentHost({
               ringProps={{ 'data-nomi-entry-progress': true }}
             />
           </span>
-        </button>
+        </WorkbenchButton>
       </BarTooltip>
     </TooltipProvider>
   ) : null

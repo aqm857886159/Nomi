@@ -905,7 +905,7 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 | `NomiAILabel` | mark +「Nomi {suffix}」，suffix 灰字 | `markSize=22 wordSize=14`，`suffix='AI'` | 标注「这是 Nomi 的某个 AI 助手」，suffix 传 `生成`/`创作` |
 | `NomiLoadingMark` | **全仓唯一的加载动画**：旋转的 logo mark | `size=18` | 一切 loading/spinner——别自己用 `IconLoader2`+`animate-spin`（`check:icon-semantics` 规则五拦新增，存量在 `design-bypass-baseline.json` 的 `loadingSpinners`）|
 | `NomiStepper` | 创作/生成/预览 三段 pill 切换器 | — | 顶栏工作区切换，唯一处 |
-| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：logo 同一块底色（`--nomi-logo-ground`）、同一个圆角比例（25%）的形 + 两只眼。`variant="live"` 是顶栏入口的活形象（五种姿态之间按形变 token 连续变形、空闲 / 有新消息时约 20 秒眨一次、在跑转弧；眼睛不跟鼠标；状态槽位归它：待确认条数传 `count`（画数字、封顶 9+），其余点 / 色由姿态定，点和数字同一时刻只一个；点色表在 `src/design/agentFaceSlot.ts`，入口不自画）；`variant="mark"` 是静态脸，不动、不带状态 | live `size=28`（舞台边长，右下 36×36 圆角方里，2026-12-16 NomiCornerEntry 板：只留形象，整句只在悬停 / 读屏）；mark `size=16` | 右下收起入口（`ShellAgentHost`）、面板头形象、聊天身份行（`NomiIdentityRow`）。App 图标、营销字标、加载标照旧用 logo（拍板 `docs/design/boards/2026-10-27-agent-persona/`）|
+| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：logo 同一块底色（`--nomi-logo-ground`）、同一个圆角比例（25%）的形 + 两只眼。`variant="live"` 是顶栏入口的活形象（五种姿态之间按形变 token 连续变形、空闲 / 有新消息时约 20 秒眨一次、在跑转弧；眼睛不跟鼠标；状态槽位归它：待确认条数传 `count`（画数字、封顶 9+），其余点 / 色由姿态定，点和数字同一时刻只一个；点色表在 `src/design/NomiAgentSlot.ts`，入口不自画）；`variant="mark"` 是静态脸，不动、不带状态 | live `size=28`（舞台边长，右下 36×36 圆角方里，2026-12-16 NomiCornerEntry 板：只留形象，整句只在悬停 / 读屏）；mark `size=16` | 右下收起入口（`ShellAgentHost`）、面板头形象、聊天身份行（`NomiIdentityRow`）。App 图标、营销字标、加载标照旧用 logo（拍板 `docs/design/boards/2026-10-27-agent-persona/`）|
 
 #### 3.9.2 调用点地图（「logo 在哪里调用」——做新东西照这些抄）
 

@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWorld } from './_world.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, screenshotSettled } from './_assert.mjs'
-import { AGENT_PANEL, switchWorkspace } from './_shell.mjs'
+import { AGENT_PANEL, CANVAS_ADD_BAR, CANVAS_ZOOM_BAR, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -32,8 +32,8 @@ const rounds = [
 
 const HEIGHT = 800
 const CORNER = '[data-shell-agent-collapsed-capsule]'
-const ZOOM = '.generation-canvas-v2__zoom-bar'
-const ADD_BAR = '.generation-canvas-v2-toolbar'
+const ZOOM = CANVAS_ZOOM_BAR
+const ADD_BAR = CANVAS_ADD_BAR
 const SURFACES = ['creation', 'storyboard', 'generation', 'preview']
 const WIDE = 1440
 /** 窄舞台档：窗口宽 → 画布舞台宽由页面决定，这里只记真量到的舞台宽（加节点条抬起 ⇔ 舞台 < 820）。 */
@@ -151,7 +151,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
     await switchWorkspace(win, 'generation')
     await win.waitForTimeout(300)
     await collapseAll()
-    await win.waitForSelector(CORNER, { timeout: 8000 }).catch(() => undefined)
+    await win.locator(CORNER).first().waitFor({ timeout: DEFAULT_TIMEOUT_MS }).catch(() => undefined)
 
     // ── 宽窗：每个状态量一遍 + 截图 ──
     for (const state of STATES) {

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { NOMI_ENTRY_BADGE_MAX, nomiAgentCountText, nomiAgentPoseDotTone } from '../../../design/agentFaceSlot'
+import { NOMI_ENTRY_BADGE_MAX, nomiAgentCountText, nomiAgentPoseDotTone } from '../../../design/NomiAgentSlot'
 import { nomiEntryLook, nomiEntryShortcutPrefix, nomiEntryTooltip, type NomiEntryLook } from './nomiEntryLook'
 
 const look = (over: Partial<Parameters<typeof nomiEntryLook>[0]> = {}): NomiEntryLook => nomiEntryLook({ face: 'idle', pendingCount: 0, unreadCount: 0, open: false, ...over })
@@ -34,7 +34,7 @@ describe('nomiEntryLook（Option 2A D7：顶栏开关 toggle + 右下 36×36 入
     expect(look({ face: 'failed', pendingCount: 1 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', tone: 'warning' })
   })
 
-  it('点的色调表只在 NomiAgentFace 一处（agentFaceSlot）：脸上和顶栏读同一张', () => {
+  it('点的色调表只在 NomiAgentFace 一处（NomiAgentSlot）：脸上和顶栏读同一张', () => {
     expect(nomiAgentPoseDotTone('unread')).toBe('accent')
     expect(nomiAgentPoseDotTone('needs-confirm')).toBe('warning')
     expect(nomiAgentPoseDotTone('done')).toBe('success')

@@ -3,7 +3,7 @@
 //   · 收起时活小人（28 舞台，36×36 小方）住在 ShellAgentHost 右下角；打开时活小人（38px）住在 AgentPanelV4Panel 头部；
 //   · 这里是状态 → 6 姿态（idle / unread / running / needs-confirm / done / failed）、容器色调、开关角点、悬停文案的唯一计算口；
 //     点的色调表归 NomiAgentFace（nomiAgentPoseDotTone），数字角标归它的槽位（count），这里不再有第二份。
-import { nomiAgentPoseDotTone } from '../../../design/agentFaceSlot'
+import { nomiAgentPoseDotTone } from '../../../design/NomiAgentSlot'
 import type { NomiAgentPose } from '../../../design/identity'
 import type { V4DockStatus } from '../../../workbench/ai/v4/agentPanelV4DockStatus'
 
