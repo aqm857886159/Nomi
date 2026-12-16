@@ -145,7 +145,25 @@ export const zhGenerationCommon = {
     // 粘贴 / 复制 / 拖动复制时，目标节点不收的连线会被跳过（electron/shared/canvas/edgeAdmission）；节点照常粘贴，说清几条没带过来。
     edgesSkippedOnPaste_one: '节点已照常放下，有 {{count}} 条连线没带过来（目标节点不接收这种输入）',
     edgesSkippedOnPaste_other: '节点已照常放下，有 {{count}} 条连线没带过来（目标节点不接收这种输入）',
-    aria: 'AI 影像创作画布',
+    aria: {
+      label: 'AI 影像创作画布',
+      // React Flow 内核自带的读屏文案（ReactFlowProps.ariaLabelConfig，表在 reactFlow/canvasKernelProps.ts）。
+      // 按 Nomi 实际键位写：删除走画布自己的快捷键（内核 deleteKeyCode=null），Esc 取消选中 / 取消连线。
+      kernel: {
+        nodeDescription: '按回车或空格选中节点，再用方向键移动它；按删除键删除，按 Esc 取消。',
+        nodeDescriptionKeyboardDisabled: '按回车或空格选中节点；按删除键删除，按 Esc 取消。',
+        nodeMoved: '选中的节点已{{direction}}移动，新位置 x：{{x}}，y：{{y}}',
+        directions: { up: '向上', down: '向下', left: '向左', right: '向右' },
+        edgeDescription: '按回车或空格选中连接线，选中后按删除键断开，按 Esc 取消。',
+        controls: '画布缩放控件',
+        zoomIn: '放大',
+        zoomOut: '缩小',
+        fitView: '适应画布',
+        interactive: '锁定或解锁画布',
+        minimap: '画布小地图',
+        handle: '连接点',
+      },
+    },
     // 「在画布上点选」顶栏（store/canvasPickMode；左「+」菜单、剪辑空态、@ 画布节点共用）。
     pickMode: { title: '选择要引用的节点', exit: '退出点选', escKey: 'Esc' },
     // 画布边缘提示（新东西落在屏外 / 别的分类时，点它才过去）。一个 / 多个分开写：中文没有单复数，
@@ -2223,7 +2241,23 @@ export const enGenerationCommon = {
   canvas: {
     edgesSkippedOnPaste_one: 'Nodes placed as usual; 1 connection was left behind (the target node does not take that input).',
     edgesSkippedOnPaste_other: 'Nodes placed as usual; {{count}} connections were left behind (the target node does not take that input).',
-    aria: 'AI visual creation canvas',
+    aria: {
+      label: 'AI visual creation canvas',
+      kernel: {
+        nodeDescription: 'Press Enter or Space to select a node, then use the arrow keys to move it. Press Delete to remove it and Escape to cancel.',
+        nodeDescriptionKeyboardDisabled: 'Press Enter or Space to select a node. Press Delete to remove it and Escape to cancel.',
+        nodeMoved: 'Moved selected node {{direction}}. New position, x: {{x}}, y: {{y}}',
+        directions: { up: 'up', down: 'down', left: 'left', right: 'right' },
+        edgeDescription: 'Press Enter or Space to select a connection, then Delete to disconnect it or Escape to cancel.',
+        controls: 'Canvas zoom controls',
+        zoomIn: 'Zoom in',
+        zoomOut: 'Zoom out',
+        fitView: 'Fit view',
+        interactive: 'Lock or unlock the canvas',
+        minimap: 'Canvas minimap',
+        handle: 'Connection point',
+      },
+    },
     pickMode: { title: 'Pick a node to reference', exit: 'Stop picking', escKey: 'Esc' },
     arrival: {
       one: { right: 'New node to the right', left: 'New node to the left', up: 'New node above', down: 'New node below' },

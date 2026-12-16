@@ -121,7 +121,7 @@ function makeRepo({ files = {}, concepts = [concept()], base = baseline() } = {}
 
 function run(repo, args = [], { baseRef = repo.baseRef, today } = {}) {
   const env = { ...process.env, CONCEPT_OWNERS_BASE_REF: baseRef }
-  if (today) env.CONCEPT_OWNERS_TODAY = today
+  if (today) env.DATED_DEBT_TODAY = today
   delete env.ROOT_CAUSE_BASE_REF
   const result = spawnSync(process.execPath, [checker, '--repo-root', repo.root, ...args], { encoding: 'utf8', env })
   return { status: result.status, output: `${result.stdout}\n${result.stderr}` }
@@ -153,10 +153,28 @@ test('例外登记到期后红，到期当天仍绿', () => {
     exception_deadlines: [{ id: 'legacy', due: '2026-12-15', paths: ['electron/shared/landing.ts'], reason: '等待迁移到统一执行入口' }],
   })] })
   try {
-    assert.equal(run(repo, [], { today: '2026-12-15' }).status, 0)
+    const dueDay = run(repo, [], { today: '2026-12-15' })
+    assert.equal(dueDay.status, 0, dueDay.output)
+    assert.match(dueDay.output, /⚠️ \[14 天内到期\] 概念例外.*#legacy：今天（2026-12-15）到期/)
     const expired = run(repo, [], { today: '2026-12-16' })
     assert.equal(expired.status, 1, expired.output)
     assert.match(expired.output, /exception-expired|例外登记已到期/)
+  } finally {
+    cleanup(repo)
+  }
+})
+
+test('例外登记 14 天内到期：门岗仍绿但打 ⚠️ 警告（12-01 就该看见 12-15 的 legacy-spend-ports）；30 天外不出声', () => {
+  const repo = makeRepo({ concepts: [concept({
+    exception_deadlines: [{ id: 'legacy', due: '2026-12-15', paths: ['electron/shared/landing.ts'], reason: '等待迁移到统一执行入口' }],
+  })] })
+  try {
+    const early = run(repo, [], { today: '2026-12-01' })
+    assert.equal(early.status, 0, early.output)
+    assert.match(early.output, /⚠️ \[14 天内到期\] 概念例外.*#legacy：14 天后（2026-12-15）到期/)
+    const far = run(repo, [], { today: '2026-11-15' })
+    assert.equal(far.status, 0, far.output)
+    assert.doesNotMatch(far.output, /14 天内到期/)
   } finally {
     cleanup(repo)
   }

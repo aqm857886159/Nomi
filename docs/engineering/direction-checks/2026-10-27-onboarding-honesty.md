@@ -20,7 +20,7 @@
 |---|---|
 | 新协议分支会再次在连接按钮中加入 POST | `rg -n 'method:\s*["']POST|probeOneProtocol' electron/ai/onboarding`；四分支环回夹具断言 POST=0 |
 | 新状态键会把自检说成 verified/tested | `rg -n -i '已验证|已测试|verified|tested' src/i18n/locales/onboardingProviders.ts`；中英词表回归测试 |
-| 附属付费口会在到期后继续放行 | `CONCEPT_OWNERS_TODAY=2026-12-16 node scripts/check-concept-owners.mjs` 必须非 0 |
+| 附属付费口会在到期后继续放行 | `DATED_DEBT_TODAY=2026-12-16 node scripts/check-concept-owners.mjs` 必须非 0 |
 
 ### 4. 靶子独立性检查
 
