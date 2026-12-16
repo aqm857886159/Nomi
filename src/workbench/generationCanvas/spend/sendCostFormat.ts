@@ -63,9 +63,23 @@ function quoteUsdAmount(quote: VendorPriceQuote): number {
   return hasConvertedUsd(quote) ? quote.usd : 0
 }
 
-export function resolveSendCostVendorLabel(t: TFunction, vendorName?: string): string {
+function formatVendorLabelForLocale(label: string, isZh: boolean): string {
+  if (!isZh) return label
+  const leading = /^[A-Za-z0-9]/.test(label) ? ' ' : ''
+  const trailing = /[A-Za-z0-9]$/.test(label) ? ' ' : ''
+  return `${leading}${label}${trailing}`
+}
+
+export function formatSendCostVendorName(vendorName: string, locale: string): string {
+  return formatVendorLabelForLocale(vendorName.trim(), locale.toLowerCase().startsWith('zh'))
+}
+
+export function resolveSendCostVendorLabel(t: TFunction, vendorName?: string, locale?: string): string {
+  const fallback = t('generationCommon.composer.sendCost.vendorFallback')
   const trimmed = typeof vendorName === 'string' ? vendorName.trim() : ''
-  return trimmed || t('generationCommon.composer.sendCost.vendorFallback')
+  // 未传 locale 时用兜底文案判断模板语言，供应商名本身可能中英混排。
+  const isZh = typeof locale === 'string' ? locale.toLowerCase().startsWith('zh') : /[\u4e00-\u9fff]/.test(fallback)
+  return formatVendorLabelForLocale(trimmed || fallback, isZh)
 }
 
 export function formatCreditValue(value: number, locale: string): string {
@@ -279,7 +293,7 @@ export function sendCostUnknownDescription(
   locale: string,
   vendorName?: string,
 ): string {
-  const vendor = resolveSendCostVendorLabel(t, vendorName ?? unknown.vendorName)
+  const vendor = resolveSendCostVendorLabel(t, vendorName ?? unknown.vendorName, locale)
   return `${t(UNKNOWN_HOVER_KEYS[unknown.reason], { vendor })} ${t('generationCommon.composer.sendCost.asOf', { date: formatPriceAsOf(unknown.asOf, locale) })}`
 }
 
@@ -322,7 +336,7 @@ export function sendCostDescription(
     const sentence = t('generationCommon.composer.sendCost.catalogEstimate', { value })
     return quote.partialSelection ? `${sentence} ${t('generationCommon.composer.sendCost.catalogPartialSelection')}` : sentence
   }
-  const vendor = resolveSendCostVendorLabel(t, vendorName ?? quote.vendorName)
+  const vendor = resolveSendCostVendorLabel(t, vendorName ?? quote.vendorName, locale)
   const multiplierNote = quote.durationMultiplier
     ? quote.durationMultiplier.multiplier === 2
       ? t('generationCommon.composer.sendCost.durationDouble', { after: quote.durationMultiplier.afterSeconds })

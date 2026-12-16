@@ -42,7 +42,10 @@ import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled
 import { stationTimeout } from './_station-budget.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { panCanvasUntilInside } from './_canvasHit.mjs'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+
+const { formatSendCostVendorName } = tsxRequire('../../src/workbench/generationCanvas/spend/sendCostFormat.ts', import.meta.url)
 
 const output = path.resolve(process.env.NOMI_SEND_COST_EVIDENCE || '.tmp/send-cost-estimate')
 const scheme = process.env.NOMI_SURFACE_SCHEME === 'dark' ? 'dark' : 'light'
@@ -292,7 +295,7 @@ try {
         }
         continue
       }
-      const estimate = uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(fiveUsd), usd: usdText(fiveUsd), vendor: 'APIMart' })
+      const estimate = uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(fiveUsd), usd: usdText(fiveUsd), vendor: formatSendCostVendorName('APIMart', locale) })
       const hovered = await hoverText()
       assert.equal(hovered.text, withDate(locale, estimate), 'hover sentence equals the registered wording plus the price-list date')
       record.task1 = { pill: await pill.innerText(), hover: hovered.text }

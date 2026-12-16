@@ -28,8 +28,11 @@ import { launchNomiApp, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { badBreaks } from './_sentenceBreaks.mjs'
+
+const { formatSendCostVendorName } = tsxRequire('../../src/workbench/generationCanvas/spend/sendCostFormat.ts', import.meta.url)
 
 const output = path.resolve(process.env.NOMI_SEND_HOVER_EVIDENCE || '.tmp/send-hover-goals')
 fs.mkdirSync(output, { recursive: true })
@@ -202,7 +205,7 @@ try {
       // —— G7 悬停提示 ——
       const asOf = uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', {
         date: new Date(`${snapshot.asOf}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
-      const expected = `${uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(FIVE_SECONDS_USD), usd: `$${Math.round(FIVE_SECONDS_USD * 1000) / 1000}`, vendor: 'APIMart' })} ${asOf}`
+      const expected = `${uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(FIVE_SECONDS_USD), usd: `$${Math.round(FIVE_SECONDS_USD * 1000) / 1000}`, vendor: formatSendCostVendorName('APIMart', locale) })} ${asOf}`
       await send.hover()
       const tip = win.locator('[data-send-cost-hover]').first()
       const problems = []

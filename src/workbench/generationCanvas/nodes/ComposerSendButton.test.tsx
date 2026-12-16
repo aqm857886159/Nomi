@@ -230,25 +230,30 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     expect(render(<ComposerSendButton {...props} lowBalance={lowBalance} />)).toBe(render(<ComposerSendButton {...props} />))
   })
 
-  it.each(['zh-CN', 'en'] as const)('%s：非 APIMart 供应商余额不足按钮 aria-label 显示该供应商名且不含 APIMart', async (locale) => {
+  it.each(['zh-CN', 'en'] as const)('%s：余额不足时充值按钮的 aria-label 按供应商名或缺省名留空', async (locale) => {
     const inst = i18next.createInstance()
-    await inst.init({
-      lng: locale,
-      resources: {
-        [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } },
-      },
-    })
-    const resolved = resolveSendCostLowBalance(
-      { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-15', unit: 'credits', credits: 10, vendorName: 'Acme Cloud', source: 'test' },
-      { remainCredits: 2.4, remainUsd: null, unlimited: false, topUpUrl: 'https://acme-cloud.example/topup', fetchedAt: 1_763_800_000_000 },
-      inst.t.bind(inst),
-      locale,
-    )!
-    expect(resolved).not.toBeNull()
-    const html = render(<ComposerSendButton {...round} cost={priced} lowBalance={{ ...resolved, onTopUp: () => undefined }} />)
-    expect(html).toContain('Acme Cloud')
-    expect(html).not.toContain('APIMart')
-    expect(html).toContain(locale === 'zh-CN' ? 'aria-label="去 Acme Cloud 充值（还差 7.6 积分）"' : 'aria-label="Top up on Acme Cloud (short 7.6 credits)"')
+    const generationCommon = locale === 'en' ? enGenerationCommon : zhGenerationCommon
+    await inst.init({ lng: locale, resources: { [locale]: { translation: { generationCommon } } } })
+    const { sendCost, sendCostLowBalance } = generationCommon.composer
+    for (const [vendor, label] of [
+      [{ vendorName: 'Acme Cloud' }, locale === 'zh-CN' ? ' Acme Cloud ' : 'Acme Cloud'],
+      [{ vendorName: 'APIMart' }, locale === 'zh-CN' ? ' APIMart ' : 'APIMart'],
+      [{ vendorName: '秘塔 AI' }, locale === 'zh-CN' ? '秘塔 AI ' : '秘塔 AI'],
+      [{}, sendCost.vendorFallback],
+    ] as const) {
+      const resolved = resolveSendCostLowBalance(
+        { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-15', unit: 'credits', credits: 10, ...vendor, source: 'test' },
+        { remainCredits: 2.4, remainUsd: null, unlimited: false, topUpUrl: 'https://acme-cloud.example/topup', fetchedAt: 1_763_800_000_000 },
+        inst.t.bind(inst),
+        locale,
+      )!
+      expect(resolved).not.toBeNull()
+      const container = document.createElement('div')
+      container.innerHTML = render(<ComposerSendButton {...round} cost={priced} lowBalance={{ ...resolved, onTopUp: () => undefined }} />)
+      const button = container.querySelector('button[data-send-cost-action="top-up"]')
+      expect(button?.getAttribute('aria-label')).toBe(sendCostLowBalance.topUpAria.replace('{{vendor}}', label).replace('{{value}}', '7.6'))
+      if (!label.includes('APIMart')) expect(container.innerHTML).not.toContain('APIMart')
+    }
   })
 })
 
