@@ -3,7 +3,7 @@
 // 主「换个模型」当场打开输入框旁的模型选择器、次「仍要重试」，对话请求一笔都没出本机；
 // 400（秘塔真实回包）主「换个模型」次「仍要重试」；429 主「重来」次「换个模型」；余额不足（402）主「检查模型」次「仍要重试」。
 // 免费：本机回环假服务商只回对话接口（假 key，产品自带的测试网闸只放行本机）；零外网、零额度。
-// node tests/ux/agent-errorbar-failure-table.walk.mjs --out /仓库外目录 [--locale zh|en] [--theme light|dark] [--size 1440x960] [--modes guard,rejected]
+// node tests/ux/agent-errorbar-failure-table.walk.mjs [--out /仓库外目录] [--locale zh|en] [--theme light|dark] [--size 1440x960] [--modes guard,rejected]
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -16,13 +16,13 @@ import { clickOrFail, expectVisible, screenshotSettled } from './_assert.mjs'
 import { AGENT_PANEL, newProjectEntry, switchWorkspace, ensureAgentPanelOpen } from './_shell.mjs'
 import { COMPOSER_INPUT, COMPOSER_SEND } from './agent-runtime-walk-support.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const MODES = ['guard', 'rejected', 'ratelimit', 'insufficient-balance']
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, arg, i, all) => (arg.startsWith('--') ? [...pairs, [arg.slice(2), all[i + 1]]] : pairs), []))
-assert.ok(args.out && path.isAbsolute(args.out) && !path.resolve(args.out).startsWith(`${ROOT}${path.sep}`), '--out 要仓库外的绝对路径')
-const out = args.out
+const out = walkEvidenceDir({ absolute: true, checkouts: [ROOT] })
 const locale = args.locale === 'en' ? 'en' : 'zh-CN'
 const scheme = args.theme === 'dark' ? 'dark' : 'light'
 const [width, height] = (args.size ?? '1440x960').split('x').map(Number)

@@ -11,6 +11,7 @@ import { load } from 'js-yaml'
 import { loadNightlyExclusions, NIGHTLY_WALK_BATCH_COUNT, nightlyWalkBatchIds, nightlyWalkInventory, selectNightlyWalks, walksForBatch } from './nightly-walk-selection.mjs'
 import { expectedBatches } from './nightly-walk-summary.mjs'
 import { walkEvidenceDir } from '../tests/ux/_walkEvidence.mjs'
+import { nightlyEvidenceFlagViolations, ownEvidenceFlagReads } from './nightly-walk-evidence-flag.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -213,6 +214,43 @@ test('夜跑清单里的走查碰真实资料就红；登记进排除表（写�
   write('tests/ux/spend.paid.mjs', realDataWalk)
   write('tests/ux/nightly-ci-exclusions.json', JSON.stringify({ version: 1, exclusions: [{ path: 'tests/ux/registered.walk.mjs', category: 'B', reason: 'requires the real profile; run by hand' }] }))
   assert.deepEqual(nightlyRealDataViolations(root), ['tests/ux/real.walk.mjs:2 seedRealCredentials()'])
+})
+
+// ── 证据目录只有一个读口：walkEvidenceDir（判定在 scripts/nightly-walk-evidence-flag.mjs） ──
+test('夜跑走查的证据目录只从 walkEvidenceDir 来：走查自己读 --out 就红', () => {
+  assert.deepEqual(nightlyEvidenceFlagViolations(repoRoot), [])
+})
+
+test('走查自己读 --out 的几种写法都认得出；转交给驱动 / 子进程、注释与字符串不算', () => {
+  const details = (code) => ownEvidenceFlagReads(code).map((entry) => entry.detail)
+  // 旧案：agent-errorbar-failure-table 迁移前的两行（12-16 夜跑无参即红，run 49820308325）。
+  const errorbar = "const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, arg, i, all) => (arg.startsWith('--') ? [...pairs, [arg.slice(2), all[i + 1]]] : pairs), []))\n"
+    + "assert.ok(args.out && path.isAbsolute(args.out), '--out 要仓库外的绝对路径')\nconst out = args.out\n"
+  assert.deepEqual(details(errorbar), ['args.out', 'args.out'])
+  assert.deepEqual(details("const i = process.argv.indexOf('--out')"), [".indexOf('--out')"])
+  assert.deepEqual(details("const argv = process.argv.slice(2)\nconst v = argv.find((a) => a.startsWith('--out='))"), [".startsWith('--out=')"])
+  assert.deepEqual(details("const arg = (flag, fallback) => { const i = process.argv.indexOf(flag); return i < 0 ? fallback : process.argv[i + 1] }\nconst o = arg('--out', '/tmp/x')"), ["arg('--out')"])
+  assert.deepEqual(details("const argv = process.argv.slice(2)\nconst option = (name) => argv.find((a) => a.startsWith(`--${name}=`))\nconst o = option('out')"), ["option('out')"])
+  assert.deepEqual(details("for (const a of process.argv) { if (a === '--out') x() }"), ["拿 '--out' 比对参数"])
+  assert.deepEqual(details("const options = parseDriverArgs(['--vendor', 'fake-apimart', ...process.argv.slice(2)])\nconst out = options.out"), ['options.out'])
+  assert.deepEqual(details("const { values } = parseArgs({ options: { out: { type: 'string' } } })"), ['parseArgs({ options: { out } })'])
+  // 正例：remove-node-lock 的写法（共用读口 + 把目录转交给驱动）；性能仪器把结果文件转交给子进程。
+  assert.deepEqual(details("const out = walkEvidenceDir()\nawait ui('up', '--out', out)\nconst options = parseDriverArgs(['--vendor', 'fake-apimart', ...process.argv.slice(2), '--out', out])\nuse(options.locale)"), [])
+  assert.deepEqual(details("spawnSync(process.execPath, [script, '--runs', '1', '--out', file])\nreport.out = file"), [])
+  assert.deepEqual(details("// process.argv.indexOf('--out')\nconst s = \"process.argv.indexOf('--out')\""), [])
+})
+
+test('夜跑清单里的走查自己读 --out 就红；node-json-bench 登记的性能仪器（--out 是结果文件）不红', (t) => {
+  const root = makeTempDir('nomi-walk-evidence-flag-')
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text) }
+  const ownRead = "const i = process.argv.indexOf('--out')\nconst out = process.argv[i + 1]\n"
+  write('tests/ux/shared.walk.mjs', "const out = walkEvidenceDir()\nawait ui('up', '--out', out)\n")
+  write('tests/ux/own.walk.mjs', ownRead)
+  write('tests/ux/bench.walk.mjs', ownRead)
+  write('tests/ux/nightly-ci-exclusions.json', JSON.stringify({ version: 1, exclusions: [] }))
+  write('tests/perf/scenarios/bench.json', JSON.stringify({ script: 'tests/perf/node-json-bench.mjs', args: ['--instrument', 'tests/ux/bench.walk.mjs', '--'] }))
+  assert.deepEqual(nightlyEvidenceFlagViolations(root), ["tests/ux/own.walk.mjs:1 .indexOf('--out')"])
 })
 
 // ── 夜跑分批：批次数只有一处，而且要跑得完 ──

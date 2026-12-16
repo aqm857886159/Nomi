@@ -1,0 +1,290 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-17-walk-evidence-own-flag-read",
+  "problem_type": "Nightly walkthrough parses its own evidence-directory flag instead of using the shared allocator",
+  "symptom": "In nightly run 49820308325, tests/ux/agent-errorbar-failure-table.walk.mjs failed at startup with the assertion '--out 要仓库外的绝对路径' because the nightly runner invokes every walkthrough without arguments.",
+  "direct_cause": "tests/ux/agent-errorbar-failure-table.walk.mjs:24-25 reduced process.argv into an args map, asserted args.out was present and absolute, then used it as the evidence directory, so an argument-free launch could not start.",
+  "class_root": "Each walkthrough is a standalone Node entry that can read process.argv itself. The 2026-11-24 migration moved seven walkthroughs to tests/ux/_walkEvidence.mjs walkEvidenceDir but added no check, so new walkthroughs kept copying private --out parsing with their own defaults, grammar, and missing-value behavior.",
+  "affected_population": [
+    "Nightly Linux batches that launch every selected walkthrough without arguments",
+    "Maintainers running the eight migrated walkthroughs locally without --out"
+  ],
+  "scope_paths": [
+    "scripts/nightly-walk-evidence-flag.mjs",
+    "scripts/nightly-walk-selection.mjs",
+    "scripts/nightly-walk-selection.node-test.mjs",
+    "tests/ux/_walkEvidence.mjs",
+    "tests/ux/agent-errorbar-failure-table.walk.mjs",
+    "tests/ux/failure-actions-one-table.walk.mjs",
+    "tests/ux/layer-split.walk.mjs",
+    "tests/ux/ui-fake-vendor.walk.mjs",
+    "tests/ux/vendor-rejected-honest-reason.walk.mjs",
+    "tests/ux/icons-f1.walk.mjs",
+    "tests/ux/storyboard-prompt-reentry.walk.mjs",
+    "tests/ux/director-layer-in-page.walk.mjs"
+  ],
+  "entry_points": [
+    "Direct walkthrough startup via node tests/ux/<name>.walk.mjs",
+    "Nightly batch loop in .github/workflows/nightly-walkthroughs.yml that runs each inventory entry without arguments"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://nodejs.org/api/util.html#utilparseargsconfig",
+      "checked_at": "2026-12-17",
+      "purpose": "Compare the shared allocator's --out grammar with util.parseArgs, which accepts both '--out x' and '--out=x' and has a strict mode for unknown options."
+    }
+  ],
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-31",
+  "invariants": [
+    "Every walkthrough in the nightly inventory takes its evidence directory only from walkEvidenceDir. No walkthrough reads --out itself, whether by value lookup, comparison, index search, a local by-name reader, .out on a parsed-argv object, destructuring, or a parseArgs option named out.",
+    "Forwarding the allocated directory to a driver or child process ('--out', out) is allowed. node-json-bench instruments registered in tests/perf/scenarios keep their result-file --out because that flag belongs to the measurement protocol."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/nightly-walk-evidence-flag.mjs",
+    "tests": [
+      "scripts/nightly-walk-selection.node-test.mjs"
+    ]
+  },
+  "context": {
+    "kind": "not-context-related"
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/nightly-walk-selection.node-test.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/agent-errorbar-failure-table.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/archetype-batch1-samples.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/control-hierarchy-u2.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/director-layer-in-page.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/failure-actions-one-table.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/generation-idle.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/generation-lock-exit-interrupted.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/generation-scope-old-project.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/icons-f1.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/layer-split.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/preview-control-scope.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/relay-capability-projection.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/remove-node-lock.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/storyboard-prompt-reentry.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/ui-fake-vendor.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/vendor-rejected-honest-reason.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-evidence-flag.mjs",
+      "symbol": "ownEvidenceFlagReads"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-selection.node-test.mjs",
+      "symbol": "nightlyEvidenceFlagViolations"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-selection.node-test.mjs",
+      "symbol": "ownEvidenceFlagReads"
+    }
+  ],
+  "door_reduction": {
+    "before": 20,
+    "after": 20,
+    "why_not": "Each walkthrough is an independent journey and must obtain its own evidence directory, so each keeps one call to the single allocator. The gate module and its node test are the detector and its proof. None of these doors is a second allocator."
+  },
+  "generality_proof": "The gate runs over nightlyWalkInventory, which is the same list the nightly workflow executes, so any new top-level walkthrough is judged the moment it is added. It recognizes the read shapes found across the whole repository (nine reads in eight files) rather than one file's spelling, and the perf-instrument exemption is derived from the scenario registry instead of a hand-written list.",
+  "shared_boundaries": [
+    {
+      "path": "tests/ux/_walkEvidence.mjs",
+      "symbol": "walkEvidenceDir",
+      "responsibility": "Resolve an explicit --out directory or allocate a fresh retained temporary directory, so an argument-free walkthrough always has evidence storage outside the checkout."
+    },
+    {
+      "path": "scripts/nightly-walk-evidence-flag.mjs",
+      "symbol": "nightlyEvidenceFlagViolations",
+      "responsibility": "Report every nightly walkthrough that reads --out itself instead of calling walkEvidenceDir."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "tests/ux/agent-errorbar-failure-table.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Lines 24-25 read args.out and asserted it was present. They now call walkEvidenceDir({ absolute: true, checkouts: [ROOT] })."
+    },
+    {
+      "path": "tests/ux/failure-actions-one-table.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 23 read parseDriverArgs(...).out. The directory now comes from walkEvidenceDir and is forwarded to the driver parser as the last --out."
+    },
+    {
+      "path": "tests/ux/layer-split.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 20 read options.out from parseDriverArgs. The directory is now allocated by walkEvidenceDir and forwarded."
+    },
+    {
+      "path": "tests/ux/ui-fake-vendor.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 16 read options.out from parseDriverArgs. The directory is now allocated by walkEvidenceDir and forwarded."
+    },
+    {
+      "path": "tests/ux/vendor-rejected-honest-reason.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 19 read options.out from parseDriverArgs. The directory is now allocated by walkEvidenceDir and forwarded."
+    },
+    {
+      "path": "tests/ux/icons-f1.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 30 called a local arg('--out') reader whose default was deleted at exit. It now calls walkEvidenceDir()."
+    },
+    {
+      "path": "tests/ux/storyboard-prompt-reentry.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 46 called a local argValues('--out') reader and skipped screenshots without it. It now calls walkEvidenceDir()."
+    },
+    {
+      "path": "tests/ux/director-layer-in-page.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 47 read option('out') with an in-checkout default under tests/ux/shots that was wiped first. It now calls walkEvidenceDir()."
+    },
+    {
+      "path": "tests/ux/t6a-model-settings.walk.mjs",
+      "entry_point": "--out result file",
+      "disposition": "not-affected",
+      "evidence": "Registered as a node-json-bench --instrument in tests/perf/scenarios. Its --out is the benchmark result file required by scripts/perf-scenarios-drivers.mjs, not an evidence directory, and the exemption is derived from that registry."
+    },
+    {
+      "path": "tests/ux/_paidRehearsalBatch.mjs",
+      "entry_point": "option('--out')",
+      "disposition": "not-affected",
+      "evidence": "Paid rehearsal batch helper. It is not a top-level walkthrough, no nightly walkthrough imports it, and paid scripts are excluded from the nightly inventory."
+    }
+  ],
+  "recurrence_of": "2026-11-24-nightly-walk-prerequisites",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "The 2026-11-24 contract centralized allocation for seven walkthroughs, but nothing stopped a new walkthrough from parsing --out on its own. Agent-errorbar-failure-table, added 2026-12-16, repeated the pattern and failed the next nightly run.",
+    "same_class_scan": [
+      "Ran nightlyEvidenceFlagViolations over the full 445-entry nightly inventory before migration. It reported 9 reads in 8 files: agent-errorbar-failure-table:24,25 args.out; director-layer-in-page:47 option('out'); failure-actions-one-table:23, layer-split:20, ui-fake-vendor:16 and vendor-rejected-honest-reason:19 options.out; icons-f1:30 arg('--out'); storyboard-prompt-reentry:46 argValues('--out'). After migration it reports none.",
+      "Searched tests/ux/_*.mjs for --out reads. Only _walkEvidence.mjs (the allocator) and _paidRehearsalBatch.mjs (paid helper outside the nightly inventory) contain one.",
+      "node scripts/door-map.mjs walkEvidenceDir --roots=scripts,tests/ux --include-tests listed the allocator callers recorded in doors."
+    ]
+  },
+  "prevention": {
+    "kind": "static-gate",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "Walkthroughs are about 445 independent Node entry scripts that can always read the global process.argv. Making a private --out read unwritable would require launching every walkthrough through a single runner that injects parsed arguments, which is a separate refactor of the whole walkthrough harness.",
+    "enforcement_path": "scripts/nightly-walk-evidence-flag.mjs",
+    "invariant": "No walkthrough in the nightly inventory reads --out itself. Its evidence directory comes from walkEvidenceDir.",
+    "failure_mode": "scripts/nightly-walk-selection.node-test.mjs fails in check:quality-gate-workflow and lists each offending read as <file>:<line> <shape>.",
+    "exception_policy": "none",
+    "strategy": "Migrate every existing private --out read to walkEvidenceDir in the same change and gate the nightly inventory with an AST detector for the read shapes, deriving the perf-instrument exemption from the scenario registry.",
+    "artifacts": [
+      "scripts/nightly-walk-evidence-flag.mjs",
+      "scripts/nightly-walk-selection.node-test.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/nightly-walk-selection.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/nightly-walk-selection.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "tests/ux/agent-errorbar-failure-table.walk.mjs",
+      "tests/ux/failure-actions-one-table.walk.mjs",
+      "tests/ux/layer-split.walk.mjs",
+      "tests/ux/ui-fake-vendor.walk.mjs",
+      "tests/ux/vendor-rejected-honest-reason.walk.mjs",
+      "tests/ux/icons-f1.walk.mjs",
+      "tests/ux/storyboard-prompt-reentry.walk.mjs",
+      "tests/ux/director-layer-in-page.walk.mjs"
+    ],
+    "rationale": "Each walkthrough's private --out parsing and default (args.out assertion, options.out, arg/argValues/option readers, the in-checkout tests/ux/shots default) is deleted in this diff, with no fallback."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The gate uses the repository's existing typescript dependency for parsing, and the allocator uses Node filesystem APIs. No dependency changes.",
+    "exit_criteria": []
+  },
+  "migration": "Explicit '--out <dir>' keeps working for all eight walkthroughs. Without --out, evidence now lands in a fresh retained temporary directory instead of failing (agent-errorbar-failure-table), being discarded (icons-f1), being skipped (storyboard-prompt-reentry) or being written into the checkout (director-layer-in-page). The '--out=<dir>' form is no longer honored by director-layer-in-page and the driver walkthroughs, and its usage line now documents '--out <dir>'. No production data is involved.",
+  "residual_risks": [
+    "The detector reads only each walkthrough file's own text. A helper module imported by a walkthrough could still read --out. Today only the allocator and the paid _paidRehearsalBatch.mjs helper do; recheck on 2026-12-31.",
+    "walkEvidenceDir accepts only the space-separated '--out <dir>' form, so '--out=<dir>' is silently ignored and the walkthrough prints the temporary directory it used instead. Changing the allocator's grammar, for example to util.parseArgs, is out of scope here.",
+    "Linux nightly replay of the eight walkthroughs is verified only by the next scheduled run."
+  ]
+}

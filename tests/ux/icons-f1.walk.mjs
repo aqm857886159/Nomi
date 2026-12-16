@@ -12,6 +12,7 @@ import path from 'node:path'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { canvasResetView, switchWorkspace } from './_shell.mjs'
 import { proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
@@ -27,7 +28,7 @@ const locale = arg('--locale', 'zh-CN'), scheme = arg('--scheme', 'light')
 const measureOnly = process.argv.includes('--measure-only')
 const tag = `${locale === 'en' ? 'en' : 'zh'}-${scheme}`
 const tempRoot = makeTempDir('nomi-icons-f1-')
-const output = path.resolve(arg('--out', path.join(tempRoot, 'shots')))
+const output = walkEvidenceDir()
 const settingsDir = path.join(tempRoot, 'settings'), projectsDir = path.join(tempRoot, 'projects')
 const projectId = 'icons-f1', projectRoot = path.join(projectsDir, projectId)
 fs.mkdirSync(output, { recursive: true }); fs.mkdirSync(settingsDir, { recursive: true })

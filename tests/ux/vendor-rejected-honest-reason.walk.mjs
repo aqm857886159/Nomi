@@ -3,7 +3,7 @@
 // Idempotency-Key 超长）。长原话展开后在卡里自己滚，「展开 / 收起」整颗可见、不压按钮行，滚到底看得到末行。
 // 免费：本机假服务商（fake-apimart）按录下来的回包拒绝提交；零外网。
 // 另一面：请求头里混进非法字符、本机守卫在出门前就拦下——如实说「没有发出去」，主按钮同样是「换个模型」（原样重发多半还会被同一道拦下），假服务商一笔都没收到。
-// node tests/ux/vendor-rejected-honest-reason.walk.mjs --out /仓库外目录 [--locale en] [--theme dark]
+// node tests/ux/vendor-rejected-honest-reason.walk.mjs [--out /仓库外目录] [--locale en] [--theme dark]
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -12,11 +12,12 @@ import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { parseDriverArgs } from './uiDriverOptions.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
-const options = parseDriverArgs(['--vendor', 'fake-apimart', ...process.argv.slice(2)])
-const out = options.out
+const out = walkEvidenceDir()
+const options = parseDriverArgs(['--vendor', 'fake-apimart', ...process.argv.slice(2), '--out', out])
 const locale = options.locale
 const client = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui.mjs')
 const env = { ...process.env, NOMI_TEST_NETWORK_GUARD: '1', NOMI_UI_DIR: path.join(makeTempDir('nomi-vendor-rejected-walk-'), 'ipc') }

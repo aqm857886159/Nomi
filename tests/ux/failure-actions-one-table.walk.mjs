@@ -2,7 +2,7 @@
 // 与节点卡同一张动作表——守卫拦下 / 400 主「换个模型」次「仍要重试」；429 主「重试」次「换个模型」；余额不足主「检查模型」次「仍要重试」；
 // 结果不明不给「重试」类，只给「再发一次 / 查看任务」。守卫拦下时「换个模型」真的打开这一行的模型菜单，任务中心那颗真的跳到节点并打开模型菜单。
 // 免费：本机假服务商（fake-apimart）按仓库语料里的真实回包拒绝提交 / 收下不回话；零外网。守卫那组假服务商一笔提交都不许收到，其余组都要真收到。
-// node tests/ux/failure-actions-one-table.walk.mjs --out /仓库外目录 [--locale en] [--theme dark] [--size 1100x690] [--modes guard,rejected]
+// node tests/ux/failure-actions-one-table.walk.mjs [--out /仓库外目录] [--locale en] [--theme dark] [--size 1100x690] [--modes guard,rejected]
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { parseDriverArgs } from './uiDriverOptions.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
@@ -19,8 +20,8 @@ const argv = process.argv.slice(2)
 const modesAt = argv.indexOf('--modes')
 const modes = modesAt < 0 ? MODES : argv[modesAt + 1].split(',')
 for (const mode of modes) assert.ok(MODES.includes(mode), `不认识的失败种类 ${mode}（可选 ${MODES.join(' / ')}）`)
-const options = parseDriverArgs(['--vendor', 'fake-apimart', ...(modesAt < 0 ? argv : [...argv.slice(0, modesAt), ...argv.slice(modesAt + 2)])])
-const out = options.out
+const out = walkEvidenceDir()
+const options = parseDriverArgs(['--vendor', 'fake-apimart', ...(modesAt < 0 ? argv : [...argv.slice(0, modesAt), ...argv.slice(modesAt + 2)]), '--out', out])
 const locale = options.locale
 const client = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui.mjs')
 const env = { ...process.env, NOMI_TEST_NETWORK_GUARD: '1', NOMI_UI_DIR: path.join(makeTempDir('nomi-failure-actions-walk-'), 'ipc') }

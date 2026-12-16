@@ -1,6 +1,6 @@
 // 共享驱动的目标走查：真界面生成、打开图/视频、读回落盘、退出后端口关闭。
 // 无真实账号或素材依赖；顶层 .walk.mjs 按现有清单进入夜跑。
-// node tests/ux/ui-fake-vendor.walk.mjs --out /仓库外目录 [--locale en]
+// node tests/ux/ui-fake-vendor.walk.mjs [--out /仓库外目录] [--locale en]
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -10,10 +10,11 @@ import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { parseDriverArgs } from './uiDriverOptions.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
-const options = parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-pending', '1', ...process.argv.slice(2)])
-const out = options.out
+const out = walkEvidenceDir()
+const options = parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-pending', '1', ...process.argv.slice(2), '--out', out])
 const client = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui.mjs')
 const env = { ...process.env, NOMI_TEST_NETWORK_GUARD: '1', NOMI_UI_DIR: path.join(makeTempDir('nomi-fake-vendor-walk-'), 'ipc') }
 const en = options.locale === 'en'
