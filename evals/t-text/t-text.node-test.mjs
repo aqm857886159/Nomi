@@ -4,7 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { execFileSync } from 'node:child_process'
-import { armOverlay, measureArms, root } from './arms.mjs'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { armOverlay, hookEnvironment, measureArms, root } from './arms.mjs'
 import { gateSupport, runFixtures } from './fixtures/cases.mjs'
 import { collectLocalScriptClosure, collectRelativeDeps } from './scriptClosure.mjs'
 import './stats.node-test.mjs'
@@ -18,6 +19,18 @@ test('H0 totals include one shared, executed SessionStart and UTF-8 prompt stdou
     assert.equal(arm.fiveTurns, arm.claude + session + arm.promptBytes.reduce((a, b) => a + b))
     assert.equal(arm.oneTurn, arm.claude + session + arm.mean)
   }
+})
+
+test('H0 runs the same cached radar on the due date and after all debts expire', () => {
+  const hooks = hookEnvironment(makeTempDir('t-text-calendar-'), root)
+  const radar = today => execFileSync('bash', ['scripts/claude-hooks/daily-radar.sh'], {
+    cwd: root, encoding: 'utf8', env: { ...process.env, DATED_DEBT_TODAY: today, ...hooks },
+  })
+  const baseline = radar('2026-12-31')
+  assert.match(baseline, /intake fixture status line 1:/)
+  assert.doesNotMatch(baseline, /【已过期欠账】/)
+  assert.equal(radar('2099-01-01'), baseline)
+  assert.equal(hooks.DATED_DEBT_TODAY, '2026-12-16')
 })
 
 test('overlay retains completion and dispatch verbatim and folds eight keyword families into one pointer', () => {

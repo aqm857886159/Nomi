@@ -91,9 +91,18 @@ export const debtOf = {
   },
 }
 
+function debtDetails(debt, when) {
+  return [`${debt.kind} ${debt.id}：${when}`, `owner ${debt.owner}`,
+    debt.doc !== debt.owner && debt.doc, debt.reason].filter(Boolean).join(' · ')
+}
+
+/** 开场逐笔给出派工线索，省去相对天数和重复的登记路径。 */
+export function expiredDebtReminder(debt) {
+  return `⚠️ ${EXPIRED_TAG} ${debtDetails(debt, debt.due)}`
+}
+
 function describeDebt(debt, daysLeft) {
-  return [`${debt.kind} ${debt.id}：${describeDue(debt.due, daysLeft)}`, `owner ${debt.owner}`,
-    debt.doc !== debt.owner && debt.doc, debt.reason, `登记 ${debt.source}`].filter(Boolean).join(' · ')
+  return `${debtDetails(debt, describeDue(debt.due, daysLeft))} · 登记 ${debt.source}`
 }
 
 /** 过期默认只提醒。仅夜跑汇总显式要求过期判红，非法日期始终是登记错误。 */

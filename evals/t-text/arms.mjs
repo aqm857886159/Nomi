@@ -48,14 +48,12 @@ function run(command, args, options = {}) {
 }
 
 export function hookEnvironment(dir, tree) {
-  // SessionStart is identical in both arms. Seed today's cache + stub gh in PATH so hooks run end-to-end with zero live HTTP waits.
+  // Use UTC in the hook process so the local cache day, QR reminder and UTC debt day share one fixture clock.
   const cache = path.join(dir, 'cache')
   const bin = path.join(dir, 'bin')
   fs.mkdirSync(cache)
   fs.mkdirSync(bin)
-  const now = new Date()
-  const pad = n => String(n).padStart(2, '0')
-  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  const today = '2026-12-16'
   const sampleSummary = kind => Array.from({ length: 10 }, (_, i) => `• ${kind} fixture status line ${i + 1}: baseline healthy, 0 blocking drifts detected`).join('\n')
   fs.writeFileSync(path.join(cache, 'inbox.json'), JSON.stringify({ version: 1, items: [] }))
   fs.writeFileSync(path.join(cache, 'daily-radar.json'), JSON.stringify({
@@ -67,7 +65,10 @@ export function hookEnvironment(dir, tree) {
   }))
   const ghStub = path.join(bin, 'gh')
   fs.writeFileSync(ghStub, '#!/usr/bin/env sh\necho "[]"\n', { mode: 0o755 })
-  return { PATH: `${bin}:${process.env.PATH ?? ''}`, CLAUDE_PROJECT_DIR: tree, NOMI_INTAKE_CACHE: cache, NOMI_PRIVATE_REPO: '' }
+  return {
+    PATH: `${bin}:${process.env.PATH ?? ''}`, CLAUDE_PROJECT_DIR: tree, NOMI_INTAKE_CACHE: cache, NOMI_PRIVATE_REPO: '',
+    DATED_DEBT_TODAY: today, NOMI_RADAR_NOW: `${today}T09:00:00Z`, TZ: 'UTC',
+  }
 }
 
 export function measureArms() {

@@ -97,6 +97,12 @@ describe('已过期欠账：每次开场现读本检出，不进每日缓存', (
     assert.match(cached.text, /参考实现对照 ai.*2026-12-15.*owner sdk.md.*ai.md/)
     assert.match(cached.text, /自研债 canvas.*owner canvas.md/)
     assert.match(cached.text, /概念例外 spend.pending#legacy.*owner spend.ts/)
+    const expired = cached.text.split('\n').filter(line => line.startsWith('【已过期欠账】'))
+    assert.equal(expired.length, 3)
+    for (const line of expired) {
+      assert.match(line, /2026-12-15.*owner /)
+      assert.doesNotMatch(line, /过了 \d+ 天|登记 (?:docs|scripts)\//)
+    }
     assert.deepEqual(cached.state, first.state)
     register('2027-01-15')
     assert.doesNotMatch((await radar(root, cached.state)).text, /已过期欠账/)

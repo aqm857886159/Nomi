@@ -6,7 +6,10 @@
 
 ## ★0 先查别人
 
-[eslint-plugin-unicorn 的 expiring-todo-comments](https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/expiring-todo-comments.md#checkdatesonpullrequests) 默认关闭 `checkDatesOnPullRequests`。借用维护者承担日期责任的原则，本仓沿用三本 JSON 登记和现有夜跑汇总。
+- [eslint-plugin-unicorn 的 expiring-todo-comments](https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/expiring-todo-comments.md#checkdatesonpullrequests) 默认关闭 `checkDatesOnPullRequests`，由维护者承担到期责任。本仓沿用三本 JSON 登记，贡献者提交时能看到提醒。
+- `scripts/git-delivery.mjs:22` 将 Quality Gate 列为合入收据的必查项。要让同一提交跨日仍能取得收据，main 上的检查也要保持稳定。
+- `scripts/marketing/community-qr.mjs:58` 在官网检查时沿用已提交状态。H0 同样固定雷达的测量日期，两组仍执行真实开场钩子。
+- `scripts/nightly-walk-summary.mjs:148` 和 `scripts/nightly-walk-summary.mjs:331` 让夜跑汇总逐笔检查到期日，并用同一判定设置退出码。即使当天没有提交，维护者也能收到失败信号。
 
 ## ★1 用户怎么用
 
@@ -42,5 +45,7 @@
 纯 Node 读取仓内登记，移除到期判定的 Git 子进程。开场不写工作树。
 
 ## ★9 验收与回滚
+
+在默认环境和 `DATED_DEBT_TODAY=2027-01-01` 下运行 `node --test evals/t-text/t-text.node-test.mjs`。核对开场正文逐字相同，单轮、五轮降幅分别至少 30%、42%。再以 main push 环境运行 `node scripts/pre-push-contracts.mjs`，确认三笔过期提醒仍在、`test:related` 通过。推送档使用含方案引用和门岗清单的正文验证，避免本地无正文时跳过出处检查。
 
 固定 `DATED_DEBT_TODAY`，在真实登记上跑三门和夜跑汇总，按方向检查第 3 节 比较 2026-12-31 和 2027-01-01。用 `node --test scripts/{lib/datedDebts,check-framework-boundary,check-framework-surface,check-concept-owners,merge-preflight,daily-radar-session,nightly-walk-summary,pre-push-contracts,pre-push-structure}.node-test.mjs` 验证旧案、非法日期、缓存和坏账。远端 CI 与收据由协调复核。2027-01-02 复查，误拦、漏报或夜跑未拦即重开。回滚按合入提交整体 revert。

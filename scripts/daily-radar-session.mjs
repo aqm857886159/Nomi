@@ -225,11 +225,11 @@ export async function communityQrLinesOrWhy(nowMs) {
 /** 欠账跟着本检出走。和群码一样每次开场现读，损坏、缺本或日期非法都要明说。 */
 export async function expiredDebtLinesOrWhy(root, now) {
   try {
-    const { loadDatedDebts, todayUtc, upcomingDatedDebts } = await import('./lib/datedDebts.mjs')
+    const { expiredDebtReminder, loadDatedDebts, todayUtc, upcomingDatedDebts } = await import('./lib/datedDebts.mjs')
     const debts = loadDatedDebts(root, { required: true })
     return upcomingDatedDebts(debts, todayUtc(process.env, now))
       .filter((debt) => debt.state === 'expired')
-      .map((debt) => `⚠️ ${debt.warning}`)
+      .map(expiredDebtReminder)
   } catch (error) {
     return ['今天没查成：' + safeReason(error) + '。请核对框架、基线和概念登记。']
   }
@@ -331,7 +331,9 @@ export async function runSession({ root, env = process.env, now = () => new Date
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = process.env.CLAUDE_PROJECT_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-  runSession({ root })
+  // 文本实验固定钩子时刻，让本地缓存日和群码提醒共用同一时钟。
+  const instant = process.env.NOMI_RADAR_NOW
+  runSession({ root, now: instant ? () => new Date(instant) : undefined })
     .then((text) => process.stdout.write(`${text}\n`))
     .catch((error) => process.stdout.write(`【每日雷达】今天没查成：雷达 hook 自己出错（${error instanceof Error ? error.message : String(error)}）。不是没有新东西；请手动跑 pnpm run intake:radar 与 pnpm run radar:models。\n`))
     .finally(() => process.exit(0))
