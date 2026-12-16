@@ -142,7 +142,9 @@ export function visibleInsertionBounds(
     area: paddedArea,
     areaSize: {
       width: Math.ceil(visual.width),
-      height: Math.ceil(visual.height + composer.gap + composer.height / zoom + pad),
+      // 整块（节点 + 刚建出的生成框 + 留边）比空地还高（矮窗口 1100×720 / 1280×800）时按「顶贴上沿、占满空地」算：
+      // 竖向放不下是事实，不能让落位按「整块必须在空地里」把每个在屏位置都拒掉、把节点推出可见区（见 visibleInsertionPoint 同一口径）。
+      height: Math.min(Math.ceil(visual.height + composer.gap + composer.height / zoom + pad), area ? Math.floor(area.height - pad) : Infinity),
     },
   }
 }
