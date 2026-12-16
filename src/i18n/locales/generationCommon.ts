@@ -479,7 +479,7 @@ export const zhGenerationCommon = {
       requestRejected: {
         reason: '服务商拒绝了这次请求',
         hint: '原样重试多半还会被拒，换个模型试试。',
-        hintDetails: '原样重试多半还会被拒。可以去设置里换个模型，或在技术详情里看服务商原话。',
+        hintDetails: '原样重试多半还会被拒。可以换个模型，或在技术详情里看服务商原话。',
         hintBesideQuote: '原样重试多半还会被拒。原话说的能改就改，不能改就换个模型或反馈给我们。',
         hintNoDetail: '服务商没给出可读的原因，原样重试多半还会被拒。换个模型，或点「反馈问题」把详情发给我们。',
       },
@@ -2569,7 +2569,7 @@ export const enGenerationCommon = {
       requestRejected: {
         reason: 'The provider rejected this request',
         hint: 'Retrying as is will likely fail again; try switching models.',
-        hintDetails: "Retrying as is will likely fail again. You can switch models in Settings, or see the provider's message in Technical details.",
+        hintDetails: "Retrying as is will likely fail again. You can switch models, or see the provider's message in Technical details.",
         hintBesideQuote: "Retrying as is will likely fail again. If you can't fix what the message asks, switch models or report it to us.",
         hintNoDetail: 'The provider gave no readable reason; retrying as is will likely fail again. Switch models, or use Report Issue to send us the details.',
       },
