@@ -72,7 +72,7 @@ describe.each(['zh-CN', 'en'] as const)('Agent 错误条 · 守卫拦下（%s）
     const title = bar.querySelector('p')?.textContent ?? ''
     expect(title).toBe(tx('agentPanelV4.errorTurnFailed', { reason: T1() }))
     expect(title).toBe(locale === 'zh-CN' ? '这一轮没跑完：这次请求没有发出去，停在了这台电脑上' : 'This turn stopped: This request never left this computer')
-    for (const stale of ['生成失败', '这次生成没有发出去', 'Generation failed', 'generation was never sent']) expect(bar.textContent).not.toContain(stale)
+    for (const stale of [tx('shotTable.status.failed'), '这次生成没有发出去', 'generation was never sent']) expect(bar.textContent).not.toContain(stale)
 
     const hint = bar.querySelectorAll('p')[1]?.textContent ?? ''
     expect(hint).toBe(T3())
@@ -140,8 +140,8 @@ describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡�
 
   it('面板级 lane.* 失败（起不来 / 连不上）不进表：按钮维持今天的样子，没有次动作', async () => {
     const identity = projectDomainProblem('lane', LANE_ERROR_CODES[0])
-    const { names, bar } = await renderBar({ reason: raws.guard, raw: raws.guard, localizedReason: 'x', identity, action: '重新连接', onAction: vi.fn() })
-    expect(names[0]).toBe('重新连接')
+    const { names, bar } = await renderBar({ reason: raws.guard, raw: raws.guard, localizedReason: 'x', identity, action: tx('agentPanelV4.reconnect'), onAction: vi.fn() })
+    expect(names[0]).toBe(tx('agentPanelV4.reconnect'))
     expect(bar.querySelectorAll('[data-v4-failure-secondary]')).toHaveLength(0)
   })
 

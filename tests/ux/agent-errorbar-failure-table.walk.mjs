@@ -101,7 +101,7 @@ for (const mode of modes) {
       entry.meta = { ...(entry.meta ?? {}), extraHeaders: { 'X-Workspace': '工作区' } }
       fs.writeFileSync(catalogFile, `${JSON.stringify(catalog, null, 2)}\n`)
     }
-    await clickOrFail(newProjectEntry(library), '新建项目', { noWaitAfter: true })
+    await clickOrFail(newProjectEntry(library), '项目库里的新建入口', { noWaitAfter: true })
     let win
     for (let i = 0; i < 60 && !win; i += 1) {
       win = app.windows().find((page) => /[?&]projectId=/.test(page.url()))

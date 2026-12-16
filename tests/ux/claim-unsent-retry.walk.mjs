@@ -12,11 +12,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 const locale = process.env.NOMI_AUDIT_LOCALE === 'en' ? 'en' : 'zh-CN'
 const EN = locale === 'en'
 const t = (zh, en) => (EN ? en : zh)
+const copy = (key) => uiText(locale, key)
+const FAILED = copy('shotTable.status.failed')
+const SWITCH_MODEL = copy('generationCommon.observability.action.switchModel.main')
+const RETRY_ANYWAY = copy('generationCommon.observability.action.retry.alt')
+const NOT_SENT = copy('generationCommon.observability.error.submissionNotSent.reason')
 
 const { launchCoreSmoke } = await import('./core-smoke/fixture.mjs')
 const { startEgressWatch, readEgressLog } = await import('./full-walk/egress.mjs')
@@ -124,14 +130,14 @@ try {
   const faceText = (await hero().locator('[data-anchor-failure-reason]').innerText().catch(() => '')).trim()
   const faceHint = await hero().locator('[data-anchor-failure-reason]').getAttribute('title').catch(() => null)
   O.firstFailure = { faceText, faceHint, nodeError: String(heroNode()?.error ?? '').slice(0, 400) }
-  check('face-says-why-not-generic', faceText && faceText !== t('生成失败', 'Generation failed'), faceText)
+  check('face-says-why-not-generic', faceText && faceText !== FAILED, faceText)
   check('face-offers-retry', await hero().locator('[data-anchor-face="failed"] button').first().waitFor({ state: 'visible' }).then(() => true, () => false))
   check('no-reconcile-in-error', !/needs_reconcile|submission-unknown/.test(O.firstFailure.nodeError), O.firstFailure.nodeError)
 
   // ② 没发出去：主按钮「换个模型」就地打开这一行的模型菜单 → 换成回环图片模型 → 点「仍要重试」：认领放行，真的出图。
   const heroButtons = (await hero().locator('[data-anchor-face="failed"] button').allInnerTexts()).map((text) => text.trim())
   O.firstFailure.buttons = heroButtons
-  check('unsent-primary-switch-model', heroButtons[0] === t('换个模型', 'Switch model') && heroButtons[1] === t('仍要重试', 'Retry anyway'), heroButtons)
+  check('unsent-primary-switch-model', heroButtons[0] === SWITCH_MODEL && heroButtons[1] === RETRY_ANYWAY, heroButtons)
   await hero().locator('[data-storyboard-failure-primary="switch-model"] button').first().click()
   await settle(400)
   await win().getByRole('option', { name: /Fixture/ }).first().click()
@@ -161,13 +167,13 @@ try {
   const localHint = await alley.locator('[data-anchor-failure-reason]').getAttribute('title').catch(() => null)
   O.localRefusal = { faceText: localText, faceHint: localHint, nodeError: String(anchorNode('alley')?.error ?? '').slice(0, 400), fixtureImagesBefore: fixture.images.length }
   check('local-refusal-fails', localFailed)
-  check('local-refusal-says-not-sent', localText === t('这次请求没有发出去，停在了这台电脑上', 'This request never left this computer'), localText)
+  check('local-refusal-says-not-sent', localText === NOT_SENT, localText)
   check('local-refusal-hover-has-technical-details', /技术详情：|Technical details: /.test(String(localHint)), localHint)
   check('local-refusal-is-released', /submission_not_sent/.test(Buffer.from(String(O.localRefusal.nodeError.match(/NOMI_VENDOR_ERR_B64::([^:]+)::/)?.[1] ?? ''), 'base64').toString('utf8')), O.localRefusal.nodeError)
 
   // 守卫拦下：主按钮是「换个模型」（原样重发多半还被拦），付费重跑退成次按钮「仍要重试」。
   const faceButtons = (await alley.locator('[data-anchor-face="failed"] button').allInnerTexts()).map((text) => text.trim())
-  check('local-refusal-primary-switch-model', faceButtons[0] === t('换个模型', 'Switch model') && faceButtons[1] === t('仍要重试', 'Retry anyway'), faceButtons)
+  check('local-refusal-primary-switch-model', faceButtons[0] === SWITCH_MODEL && faceButtons[1] === RETRY_ANYWAY, faceButtons)
 
   // ④ 把请求头改对，点「仍要重试」：认领放行，真的出图（回环这时才收到第一笔）。
   setFixtureVendorHeader('')
