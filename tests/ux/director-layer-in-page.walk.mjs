@@ -953,6 +953,7 @@ await app.close().catch(() => {})
 
 const failed = results.filter((entry) => !entry.ok)
 console.log(`\n=== ${locale}：${results.length - failed.length}/${results.length} 过 ===`)
+console.log(`截图与 report.json：${outDir}`)
 if (failed.length) {
   console.error(`✗ ${failed.length} 条没过：\n  ${failed.map((entry) => `[${entry.id}] ${entry.label}`).join('\n  ')}`)
   process.exitCode = 1

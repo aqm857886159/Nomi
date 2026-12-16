@@ -120,7 +120,7 @@ async function shot(name, selectors, pad = 16) {
   expect(clip, `${name}：取景的元素一个都没找到`).not.toBeNull()
   const file = path.join(output, `${name}-${tag}.png`)
   await screenshotSettled(win, { path: file, clip })
-  report.screenshots.push(path.relative(repoRoot, file))
+  report.screenshots.push(file)
   for (const entry of pendingHosts.splice(0)) {
     const { rect } = entry.rendered
     const inside = rect.x >= clip.x - 0.5 && rect.y >= clip.y - 0.5 && rect.x + rect.width <= clip.x + clip.width + 0.5 && rect.y + rect.height <= clip.y + clip.height + 0.5
@@ -228,7 +228,7 @@ try {
 
   fs.writeFileSync(path.join(output, `report-${tag}.json`), `${JSON.stringify(report, null, 2)}\n`)
   if (failures.length > 0) throw new Error(`F1 渲染尺寸不符拍板值（${failures.length} 处）：\n  ${failures.join('\n  ')}`)
-  console.log(`\n${measureOnly ? '量完（不判）' : '全过'}：${report.hosts.length} 个宿主，报告 ${path.relative(repoRoot, path.join(output, `report-${tag}.json`))}`)
+  console.log(`\n${measureOnly ? '量完（不判）' : '全过'}：${report.hosts.length} 个宿主，报告 ${path.join(output, `report-${tag}.json`)}`)
 } finally {
   await run.app.close()
 }
