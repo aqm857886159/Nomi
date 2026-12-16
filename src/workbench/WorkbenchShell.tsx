@@ -315,7 +315,7 @@ export default function WorkbenchShell({
             ) : null}
             {mountedWorkspaceModes.includes("preview") ? (
                 <WorkspaceSlot active={workspaceMode === "preview"} label={t("workspace.preview")}>
-                    <PreviewWorkspace aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.preview} />
+                    <PreviewWorkspace active={workspaceMode === "preview"} aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.preview} />
                 </WorkspaceSlot>
             ) : null}
         </>

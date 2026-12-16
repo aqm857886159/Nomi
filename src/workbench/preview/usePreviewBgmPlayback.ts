@@ -3,11 +3,8 @@ import { logRendererWarn } from '../../desktop/rendererLog'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { resolvePreviewMediaVolume } from '../timeline/clipAudio'
-import {
-  createMediaPlayheadSyncTracker,
-  syncMediaElementAudio,
-  syncMediaElementPlayhead,
-} from './previewMediaSync'
+import { createMediaPlayheadSyncTracker, syncMediaElementPlayhead } from './previewMediaSync'
+import { attachPreviewMediaAudio, syncPreviewMediaAudioOutput } from './previewAudioOutput'
 
 type PreviewAudioState = {
   playing: boolean
@@ -28,23 +25,38 @@ export function usePreviewMediaAudio(
   mediaUrl: string,
   { playing, playheadFrame, volume, muted }: PreviewAudioState,
 ): void {
+  const attachmentRef = React.useRef<ReturnType<typeof attachPreviewMediaAudio>>(null)
+  const live = playing && !!mediaUrl && ((clip?.audio?.fadeInFrames ?? 0) > 0 || (clip?.audio?.fadeOutFrames ?? 0) > 0)
+  const apply = React.useCallback((frame: number) => {
+    const media = ref.current
+    if (media) syncPreviewMediaAudioOutput(media, resolvePreviewMediaVolume(clip, frame, volume, muted), muted)
+  }, [ref, clip, volume, muted])
+
+  // 同一个元素可以连续换源，转场也可以在地址不变时换掉元素。
   React.useEffect(() => {
     const media = ref.current
-    if (!media) return
-    const apply = (frame: number) => syncMediaElementAudio(media, resolvePreviewMediaVolume(clip, frame, volume, muted), muted)
-    const live = playing && ((clip?.audio?.fadeInFrames ?? 0) > 0 || (clip?.audio?.fadeOutFrames ?? 0) > 0)
+    if (attachmentRef.current && attachmentRef.current.media !== media) {
+      attachmentRef.current.detach()
+      attachmentRef.current = null
+    }
+    if (media && !attachmentRef.current) attachmentRef.current = attachPreviewMediaAudio(media)
     apply(live ? useWorkbenchStore.getState().timelinePlayheadFrame : playheadFrame)
+  })
+
+  React.useEffect(() => () => {
+    attachmentRef.current?.detach()
+    attachmentRef.current = null
+  }, [])
+
+  React.useEffect(() => {
     if (!live) return
     return useWorkbenchStore.subscribe((state, prev) => {
       if (state.timelinePlayheadFrame !== prev.timelinePlayheadFrame) apply(state.timelinePlayheadFrame)
     })
-  }, [ref, clip, mediaUrl, playing, playheadFrame, volume, muted])
+  }, [apply, live])
 }
 
-/**
- * 预览区配乐（BGM）<audio> 播放。与画面 <video> 共用 previewMediaSync 显式寻道闸与幂等音量写入：
- * 稳态连续播放期绝不因 0.3s 漂移重寻道 <audio>，音量与静音仅在真实变化时写入 DOM。
- */
+/** 配乐与主视频共用显式寻道规则和预览音频输出。 */
 export function usePreviewBgmPlayback(
   audioClip: TimelineClip | null,
   state: BgmPlaybackState,
