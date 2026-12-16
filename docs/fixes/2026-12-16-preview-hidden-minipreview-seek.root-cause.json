@@ -2,7 +2,7 @@
   "schema_version": 3,
   "id": "2026-12-16-preview-hidden-minipreview-seek",
   "problem_type": "隐藏或收起工作区的媒体消费者仍订阅全局播放头并强行以暂停模式逐帧寻道，且性能门岗未验视频真实呈现",
-  "symptom": "在生成页展开时间轴并展开画面小窗后切去预览页播放或拖动标尺时，隐藏中的 TimelineMiniPreview 仍每帧写入 currentTime 并触发 seeking（baseline 467a6afef 实测 timeline-play 每轮 95 次、timeline-scrub 每轮 79 次），同时旧性能场景只看 rAF 与暂停按钮，掩盖隐藏媒体竞争与片段末尾 0.5s 提前结束。",
+  "symptom": "在生成页展开时间轴并展开画面小窗后切去预览页播放或拖动标尺时，隐藏中的 TimelineMiniPreview 仍每帧写入 currentTime 并触发 seeking（真实项目拷贝 30 秒约 880 次寻道、渲染进程 CPU 多占约 29 个点；合成夹具 baseline 467a6afef 实测 timeline-play 每轮 95 次、timeline-scrub 每轮 79 次），同时旧性能场景只看 rAF 与暂停按钮，掩盖隐藏媒体竞争与片段末尾 0.5s 提前结束。",
   "direct_cause": "GenerationWorkspace 在 active 为假时仍挂载 TimelineMiniPreview；TimelineMiniPreview 外壳在收起或隐藏态仍订阅 timelinePlayheadFrame 并扫描活跃片段与转场，且向 usePreviewVideoPlayheadSync 固定传入 playing:false、未向 TimelineTransitionLayer 同步 playing 与 seekEpoch。",
   "class_root": "工作区可见性、折叠态媒体所有权与真实视频帧呈现约束未收口在结构边界，导致隐藏或收起容器里的消费者仍能绕过连续播放短路对媒体元素发起寻道。",
   "affected_population": [
@@ -43,7 +43,7 @@
       "tests/perf/canvas-scale/workbenchScenarios.mjs"
     ]
   },
-  "detected_by": "user",
+  "detected_by": "review",
   "context": {
     "kind": "not-context-related"
   },
@@ -160,7 +160,7 @@
   },
   "migration": "不修改任何项目存储格式，沿用 dockCollapsePrefs.ts 的 timelineMiniPreview 折叠偏好；切回生成页时自动按既有偏好恢复展开状态。",
   "residual_risks": [
-    "未验证：v0.25.0 用户反馈缺少原始 Windows 核显设备型号与项目规模，本轮真机实测仅在 macOS Apple M5（16GB）完成；物理 Windows 核显机器性能收益待跨平台复测。",
-    "跨源切点预热与转场出入片复用归后续 PR3，主进程协议同步解析与后台轮询治理归 PR2/PR4/PR5。"
+    "本 PR 解决的是隐藏迷你预览无意义后台寻道带来的省电/省 CPU 浪费及 rVFC 量具补盲；真实项目拷贝复现表明 macOS 上隐藏寻道不直接引起主舞台掉帧，用户反馈的视频播放卡顿根因归已合入待发版的 #1913（转场后未续播）与后续 PR3（无转场切点约 125ms 停顿/丢 2 帧），用户卡顿条目不在本 PR 结账。",
+    "未验证：物理 Windows 核显设备性能与功耗收益待跨平台实测补充；跨源切点预热与转场出入片复用归后续 PR3，主进程协议同步解析与后台轮询治理归 PR2/PR4/PR5。"
   ]
 }
