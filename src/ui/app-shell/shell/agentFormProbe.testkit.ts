@@ -50,9 +50,9 @@ function AgentProbePanel(): React.JSX.Element | null {
 
 /** 顶栏最右那颗 Nomi 入口：真 hook（useNomiEntry）+ 真按钮，和顶栏里挂的是同一对（ShellTopBar 的 NomiEntrySlot 只多包一层悬停提示）。 */
 function ProbeNomiEntry({ surface }: { surface: AgentFormSurface }): React.JSX.Element {
-  const entry = useNomiEntry(surface, true)
+  const entry = useNomiEntry(surface)
   return React.createElement(NomiEntryButton, {
-    look: entry.look, pendingCount: entry.pendingCount, capsuleText: entry.capsuleText, open: entry.open, label: entry.label, onClick: entry.toggle,
+    look: entry.look, pendingCount: entry.pendingCount, open: entry.open, label: entry.label, onClick: entry.toggle,
   })
 }
 
