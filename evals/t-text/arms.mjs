@@ -48,7 +48,7 @@ function run(command, args, options = {}) {
 }
 
 export function hookEnvironment(dir, tree) {
-  // Use UTC in the hook process so the local cache day, QR reminder and UTC debt day share one fixture clock.
+  // Keep the cache and QR reminder in sync. Check debts before any project deadlines, even those predating the cache.
   const cache = path.join(dir, 'cache')
   const bin = path.join(dir, 'bin')
   fs.mkdirSync(cache)
@@ -67,7 +67,7 @@ export function hookEnvironment(dir, tree) {
   fs.writeFileSync(ghStub, '#!/usr/bin/env sh\necho "[]"\n', { mode: 0o755 })
   return {
     PATH: `${bin}:${process.env.PATH ?? ''}`, CLAUDE_PROJECT_DIR: tree, NOMI_INTAKE_CACHE: cache, NOMI_PRIVATE_REPO: '',
-    DATED_DEBT_TODAY: today, NOMI_RADAR_NOW: `${today}T09:00:00Z`, TZ: 'UTC',
+    DATED_DEBT_TODAY: '1970-01-01', NOMI_RADAR_NOW: `${today}T09:00:00Z`, TZ: 'UTC',
   }
 }
 

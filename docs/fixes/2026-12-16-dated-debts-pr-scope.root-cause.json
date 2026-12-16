@@ -3,7 +3,7 @@
   "id": "2026-12-16-dated-debts-pr-scope",
   "problem_type": "提交检查随 UTC 日期变化，维护者的时间责任落在交付链上",
   "symptom": "三笔 12-31 对照债在次日令 main 的框架边界检查退出 1，合并收据随之失败。#2306 模拟 2027-01-01 的 main push 时，test:related 的 H0 单轮降幅跌到 29.00%。",
-  "direct_cause": "门岗把到期当作提交错误。改为提醒后，提醒仍计入 H0 开场字节数，实验夹具固定了雷达摘要，却继承了父进程的欠账日期和实际群码时钟。",
+  "direct_cause": "门岗把到期当作提交错误。改为提醒后，H0 仍把提醒计入开场字节数。实验最初继承外部日期，随后将欠账日与缓存日同定为 2026-12-16，导致 #2312 回放中 12-15 到期的账仍进入正文。",
   "class_root": "门岗设计没有区分登记结构与日历事实。#2007 要求提交检查钉住已提交状态，按日期追责应归定时汇总。",
   "context": {
     "kind": "not-context-related"
@@ -143,7 +143,7 @@
     {
       "path": "evals/t-text/arms.mjs",
       "symbol": "hookEnvironment",
-      "responsibility": "两级实验共用一次固定的雷达时刻、缓存日期和欠账日期，隔离宿主日历。生产开场仍实时读取登记。"
+      "responsibility": "两级实验的缓存与群码共用 2026-12-16 09:00 UTC，欠账独立按 1970-01-01 判定。真实会话仍按当日读取登记。"
     }
   ],
   "same_class_entry_points": [
@@ -181,7 +181,7 @@
       "path": "evals/t-text/arms.mjs",
       "entry_point": "measureArms",
       "disposition": "enforced",
-      "evidence": "父进程环境先展开，两个 SessionStart 钩子都使用 hookEnvironment 覆盖的日期。跨日对照检查真实雷达正文。"
+      "evidence": "临时仓的 12-15 到期项在 12-16 须具名提醒。用 hookEnvironment 覆盖外部日期后，两仓雷达正文须逐字相同，字节数与 measureArms 一致。"
     }
   ],
   "recurrence_of": null,
