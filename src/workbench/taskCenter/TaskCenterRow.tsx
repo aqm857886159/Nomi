@@ -166,6 +166,8 @@ export function TaskRow({
   const attemptsLabel = isGeneration && typeof attemptCount === 'number' && attemptCount >= 2
     ? t('taskCenter.row.attempts', { count: attemptCount })
     : null
+  // 失败行：次数跟在「仍要重试」同一行末尾，原因行只放原因（窄宽英文下不会落出单独一行的碎点）。
+  const attemptsOnActionLine = failed ? attemptsLabel : null
   const isPrimaryAction = row.action?.kind === 'make_sample_hd'
   const lead = row.action?.kind === 'retry_generation' && onLead ? row.action.lead : undefined
   const clockNow = now ?? Date.now()
@@ -211,7 +213,7 @@ export function TaskRow({
           ) : null}
 
           <div
-            data-task-settlement={settledLabel || sampleExpiryLabel || attemptsLabel ? 'true' : undefined}
+            data-task-settlement={settledLabel || sampleExpiryLabel || (attemptsLabel && !attemptsOnActionLine) ? 'true' : undefined}
             className={cn(
               'mt-0.5 flex items-center gap-2 text-micro tabular-nums',
               failed ? 'text-nomi-danger' : 'text-nomi-ink-60',
@@ -228,7 +230,7 @@ export function TaskRow({
                   {row.group === 'running' && typeof row.percent === 'number' ? (
                     <span data-task-progress-percent className="shrink-0">· {Math.round(row.percent)}%</span>
                   ) : null}
-                  {attemptsLabel ? (
+                  {attemptsLabel && !attemptsOnActionLine ? (
                     <>
                       <span aria-hidden="true" className="text-nomi-ink-40">·</span>
                       <span data-task-attempt-count className="text-nomi-ink-60">{attemptsLabel}</span>
@@ -267,19 +269,28 @@ export function TaskRow({
             ) : null}
           </div>
 
-          {lead && onAction ? (
-            <WorkbenchButton
-              size="xs"
-              variant="text"
-              data-task-action="retry_generation"
-              onClick={(event) => {
-                event.stopPropagation()
-                onAction()
-              }}
-              className="mt-0.5"
-            >
-              {narrateErrorActionLabel('retry', 'secondary')}
-            </WorkbenchButton>
+          {(lead && onAction) || attemptsOnActionLine ? (
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5">
+              {lead && onAction ? (
+                <WorkbenchButton
+                  size="xs"
+                  variant="text"
+                  data-task-action="retry_generation"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onAction()
+                  }}
+                >
+                  {narrateErrorActionLabel('retry', 'secondary')}
+                </WorkbenchButton>
+              ) : null}
+              {attemptsOnActionLine ? (
+                <>
+                  {lead && onAction ? <span aria-hidden="true" className="text-micro text-nomi-ink-40">·</span> : null}
+                  <span data-task-attempt-count className="text-micro text-nomi-ink-60">{attemptsOnActionLine}</span>
+                </>
+              ) : null}
+            </div>
           ) : null}
           {row.kind === 'export_job' && row.error ? (
             <div data-task-result-reason className="mt-1 text-micro text-nomi-danger">{row.error}</div>
