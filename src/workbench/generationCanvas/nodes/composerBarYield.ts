@@ -18,6 +18,7 @@
  * 留下哪些由 `InlineParameterBar` 量一次，经 `ComposerBarYieldContext` 发给生成钮；方式格读同一个值。
  */
 import React from 'react'
+import { NOMI_SELECT_CHEVRON_SIZE } from '../../../design/NomiSelect'
 
 export type ComposerYieldStep = {
   /** ② 生成钮只剩「↑」。 */
@@ -89,10 +90,28 @@ export const ComposerBarYieldContext = React.createContext<Pick<ComposerYieldSte
 /** 方式格的图标宽（Tabler size）：只在收起态画的图标（`NomiSelectOption.collapsedGlyph`）按这个量让位省下的宽，调用方画图标也用它。 */
 export const MODE_GLYPH_SIZE = 14
 
+/** 状态小标收成图标时的图标宽（Tabler size）；量具按它算省下的宽，`ComposerStatusTag` 画图标也用它。 */
+export const STATUS_GLYPH_SIZE = 12
+
 /** 让位量具的一格尺子：块级、max-content 宽、不折行；所有量宽的文字（摘要、方式名、生成钮、模型名）用同一把。 */
 export function composerRuler(text: string, fontWeight: string): HTMLSpanElement {
   const span = document.createElement('span')
   span.textContent = text
   Object.assign(span.style, { display: 'block', width: 'max-content', whiteSpace: 'pre', fontWeight })
   return span
+}
+
+/** 方式格收成图标省下的宽：字 + 字前的缝 + 下拉小箭头（+ 箭头前的缝）；图标只在收起态画（`collapsedGlyph`）的，收起后多出一个图标宽要扣掉。 */
+export function modeCollapseDelta(textWidth: number, columnGap: number, option: { glyph?: React.ReactNode } | undefined): number {
+  return option?.glyph ? textWidth + columnGap * 2 + NOMI_SELECT_CHEVRON_SIZE : textWidth + columnGap + NOMI_SELECT_CHEVRON_SIZE - MODE_GLYPH_SIZE
+}
+
+/** 状态小标（已生成…）在底栏里的两种宽：展开 = 字宽 + 左右内边距，收起 = 图标 + 左右内边距。没有小标或还没量到字宽时不进清单。 */
+export function statusTagMeasure(row: HTMLElement): { tag: HTMLElement | null; collapsible: boolean; width: (iconOnly: boolean) => number } {
+  const tag = row.querySelector<HTMLElement>('[data-yield-status-tag]')
+  const textWidth = Number(tag?.dataset.yieldTextWidth)
+  const collapsible = Boolean(tag) && Number.isFinite(textWidth)
+  const style = tag ? getComputedStyle(tag) : null
+  const frame = (parseFloat(style?.paddingLeft ?? '') || 0) + (parseFloat(style?.paddingRight ?? '') || 0)
+  return { tag, collapsible, width: (iconOnly) => collapsible ? frame + (iconOnly ? STATUS_GLYPH_SIZE : textWidth) : 0 }
 }

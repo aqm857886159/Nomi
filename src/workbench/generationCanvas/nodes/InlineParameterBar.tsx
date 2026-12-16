@@ -1,5 +1,4 @@
 import { shouldReduceMotion } from '../../../design/motion'
-import { workspaceInputSurfaceIsActive } from '../../shortcutSurface'
 import React, { type JSX } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -23,14 +22,13 @@ import {
 } from './controls/parameterControlModel'
 import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
-import { NOMI_SELECT_CHEVRON_SIZE, nomiSelectTriggerText } from '../../../design/NomiSelect'
+import { nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
-import { STATUS_GLYPH_SIZE } from './ComposerStatusTag'
-import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerRuler as ruler, composerYieldPick, MODE_GLYPH_SIZE, modeHasIcon, sameComposerYieldStep, type ComposerYieldStep } from './composerBarYield'
+import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerRuler as ruler, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerYieldStep } from './composerBarYield'
 import { modelDisplayLabel, useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { NodePromptToolCluster } from './NodePromptToolCluster'
-import { resolveAnchoredPopoverPlacement } from '../../../design/anchoredPopoverPlacement'
+import { PANEL_W, useParameterPanelPlacement } from './parameterPanelPlacement'
 import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterControlBody'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import {
@@ -73,8 +71,6 @@ function withCatalogStatusNote(
   }
 }
 
-const PANEL_W = 320
-const PANEL_GAP = 6
 
 function revealInScrollParent(el: HTMLElement): void {
   let scroller: HTMLElement | null = el.parentElement
@@ -382,21 +378,11 @@ export default function InlineParameterBar({
       const hiddenModel = modelText && yieldStep.modelEllipsis && !neverTruncateModel
         ? Math.max(0, Math.min(width(modelRuler), parseFloat(getComputedStyle(modelText).maxWidth) || Infinity) - width(modelText))
         : 0
-      // 方式格收成图标省下的宽：字 + 字前的缝 + 下拉小箭头 + 箭头前的缝（只剩图标时箭头也收，见 NomiSelect）。
-      // 图标只在收起态画（图片方式，`collapsedGlyph`）：展开态没有图标和它前面的缝，收起后多出一个图标宽。
-      const modeOption = modeMenu?.options.find(option => option.value === modeMenu.value)
-      const modeDelta = mode
-        ? width(spans[texts.length - 2]) + gap(mode) * (modeOption?.glyph ? 2 : 1) + NOMI_SELECT_CHEVRON_SIZE - (modeOption?.glyph ? 0 : MODE_GLYPH_SIZE)
-        : 0
+      const modeDelta = mode ? modeCollapseDelta(width(spans[texts.length - 2]), gap(mode), modeMenu?.options.find(option => option.value === modeMenu.value)) : 0
       const fullIdentity = width(identity) + hiddenModel + (yieldStep.modeIconOnly ? modeDelta : 0)
       const displayedSummaryIndex = autoWrapOnCramp ? 0 : yieldStep.summaryIndex
       const summaryFrame = summary ? width(summary) - width(spans[displayedSummaryIndex]) : 0
-      // 状态小标（已生成…）：展开宽 = 字宽 + 左右内边距，收起宽 = 图标 + 左右内边距；其余固定件照实量。
-      const statusTag = row.querySelector<HTMLElement>('[data-yield-status-tag]')
-      const statusTextWidth = Number(statusTag?.dataset.yieldTextWidth)
-      const statusCollapsible = Boolean(statusTag) && Number.isFinite(statusTextWidth)
-      const statusFrame = statusTag ? (parseFloat(getComputedStyle(statusTag).paddingLeft) || 0) + (parseFloat(getComputedStyle(statusTag).paddingRight) || 0) : 0
-      const statusWidth = (iconOnly: boolean): number => statusCollapsible ? statusFrame + (iconOnly ? STATUS_GLYPH_SIZE : statusTextWidth) : 0
+      const { tag: statusTag, collapsible: statusCollapsible, width: statusWidth } = statusTagMeasure(row)
       const extra = fixed.filter(el => el !== statusTag).reduce((sum, el) => sum + occupied(el), 0) + gap(row) * (fixed.length + (send ? 1 : 0))
       const paramGap = summary ? gap(identity.parentElement!.parentElement!) : 0
       const next = composerYieldPick({
@@ -420,72 +406,8 @@ export default function InlineParameterBar({
   const summaryText = fitCandidates ? fitCandidates[Math.min(yieldStep.summaryIndex, fitCandidates.length - 1)] ?? fullSummaryText : fullSummaryText
   const yieldContext = React.useMemo(() => ({ sendIconOnly: yieldStep.sendIconOnly, statusIconOnly: yieldStep.statusIconOnly }), [yieldStep.sendIconOnly, yieldStep.statusIconOnly])
 
-  // ── 参数浮层：静止定位（打开定位一次，绝不跟随）。 ──
-  const [panelOpen, setPanelOpen] = React.useState(false)
-  const [panelInit, setPanelInit] = React.useState<{
-    left: number
-    top: number
-    maxHeight: number | undefined
-    side: 'above' | 'below'
-    measured: boolean
-  } | null>(null)
-  const triggerRef = React.useRef<HTMLButtonElement | null>(null)
-  const panelRef = React.useRef<HTMLDivElement | null>(null)
-  const openPanel = (): void => {
-    const rect = triggerRef.current?.getBoundingClientRect()
-    if (!rect) return
-    const vw = window.innerWidth
-    const left = Math.min(Math.max(8, rect.left + rect.width / 2 - PANEL_W / 2), Math.max(8, vw - PANEL_W - 8))
-    setPanelInit({ left, top: 0, maxHeight: undefined, side: 'above', measured: false })
-    setPanelOpen(true)
-  }
-  React.useLayoutEffect(() => {
-    if (!panelOpen || !panelInit || panelInit.measured) return
-    const trigger = triggerRef.current
-    const scroller = panelRef.current?.firstElementChild as HTMLElement | null | undefined
-    if (!trigger || !scroller) return
-    const rect = trigger.getBoundingClientRect()
-    const vh = window.innerHeight
-    const work = trigger.closest('[data-shell-main]')?.getBoundingClientRect()
-    const boundsTop = Math.max(0, work?.top ?? 0)
-    const boundsBottom = Math.min(vh, work?.bottom ?? vh)
-    const natural = scroller.scrollHeight + 2
-    const placed = resolveAnchoredPopoverPlacement(rect, { width: PANEL_W, height: natural }, 'center', PANEL_GAP, { width: window.innerWidth, height: boundsBottom - boundsTop, top: boundsTop }, 'top')
-    const side: 'above' | 'below' = placed.top < rect.top ? 'above' : 'below'
-    const room = side === 'above' ? rect.top - PANEL_GAP - boundsTop - 8 : boundsBottom - 8 - rect.bottom - PANEL_GAP
-    setPanelInit({
-      left: panelInit.left,
-      top: side === 'above' ? vh - rect.top + PANEL_GAP : rect.bottom + PANEL_GAP,
-      maxHeight: Math.max(0, room - 2),
-      side,
-      measured: true,
-    })
-  }, [panelOpen, panelInit])
-  const closePanel = React.useCallback((): void => {
-    setPanelOpen(false)
-    setPanelInit(null)
-  }, [])
-  React.useEffect(() => {
-    if (!panelOpen) return
-    const onPointerDown = (event: PointerEvent): void => {
-      if (!workspaceInputSurfaceIsActive(triggerRef.current) || !panelRef.current) return
-      const target = event.target as Node
-      if (panelRef.current.contains(target) || triggerRef.current?.contains(target)) return
-      closePanel()
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (!workspaceInputSurfaceIsActive(triggerRef.current) || event.key !== 'Escape') return
-      if (event.target instanceof Element && event.target.closest('[data-nomi-select-dropdown], [data-mantine-stop-propagation="true"]')) return
-      event.stopPropagation()
-      closePanel()
-    }
-    document.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('keydown', onKeyDown, true)
-    }
-  }, [panelOpen, closePanel])
+  // ── 参数浮层：静止定位（打开定位一次，绝不跟随），见 useParameterPanelPlacement。 ──
+  const { panelOpen, panelInit, triggerRef, panelRef, openPanel, closePanel } = useParameterPanelPlacement()
 
   const controlWiring = { meta, onCatalogControlChange, onParameterControlChange }
   const showFooterConnect = emptyCatalog && isConfirmedEmptyCatalogStatus(modelCatalogStatus.status) && Boolean(footer?.send)

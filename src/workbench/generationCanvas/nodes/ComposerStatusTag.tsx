@@ -1,12 +1,9 @@
 import React from 'react'
 import { IconCheck, IconLock, IconRefresh } from '@tabler/icons-react'
-import { ComposerBarYieldContext } from './composerBarYield'
+import { ComposerBarYieldContext, STATUS_GLYPH_SIZE } from './composerBarYield'
 
 /** 分镜行底栏「生成」钮位置上的状态小标：已生成 / 已定稿 / 可找回。 */
 export type ComposerStatusKind = 'done' | 'locked' | 'recoverable'
-
-/** 收成图标时的图标宽（Tabler size）；让位量具按它算省下的宽。 */
-export const STATUS_GLYPH_SIZE = 12
 
 const GLYPHS = { done: IconCheck, locked: IconLock, recoverable: IconRefresh } as const
 
