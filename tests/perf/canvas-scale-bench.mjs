@@ -360,14 +360,20 @@ const VIDEO_ORACLE_SAMPLE_KEYS = [
   'standbyMountedVideos',
   'visibleElementSwitches',
   'hiddenElementFrameLeakCount',
+  'displayHz',
+  'refreshTickMs',
+  'normalMaxFrameIntervalMs',
   'cutGapP50',
   'cutGapP95',
   'cutGapMax',
+  'cutWindow500msP95Gap',
   'cutWindow500msMaxGap',
   'firstFrameInPointErrorMs',
   'firstFrameInPointErrorFrames',
   'bgmDriftAfter30CutsMs',
   'bgmDriftFrames',
+  'previewAudioContextCount',
+  'previewAudioActiveSourceNodes',
   'playheadMonotonic',
   'fallbackCount',
   'fallbackRatio',
@@ -404,9 +410,12 @@ function videoPresentationViolations(sample, options = {}) {
 function printCutOracle(sample) {
   const format = (value) => Number.isFinite(value) ? value.toFixed(1) : '-'
   const gap = [sample.cutGapP50, sample.cutGapP95, sample.cutGapMax].map(format).join('/')
+  const windowGap = [sample.cutWindow500msP95Gap, sample.cutWindow500msMaxGap].map(format).join('/')
   const verdict = sample.cutOraclePassed ? 'PASS' : `FAIL (${sample.cutOracleViolations?.join(', ') || 'missing'})`
   const fallbackPercent = Number.isFinite(sample.fallbackRatio) ? sample.fallbackRatio * 100 : null
-  console.log(`    · 切点 ${verdict}  p50/p95/max=${gap}ms  ±500ms峰值=${format(sample.cutWindow500msMaxGap)}ms`
+  console.log(`    · 切点 ${verdict}  p50/p95/max=${gap}ms  ±500ms p95/max=${windowGap}ms`
+    + `  刷新率=${sample.displayHz ?? '-'}Hz  每拍=${format(sample.refreshTickMs)}ms  正常最大帧间隔=${format(sample.normalMaxFrameIntervalMs)}ms`)
+  console.log(`      音频上下文=${sample.previewAudioContextCount ?? '-'}  活跃音源节点=${sample.previewAudioActiveSourceNodes ?? '-'}`
     + `  入点误差=${format(sample.firstFrameInPointErrorMs)}ms（${format(sample.firstFrameInPointErrorFrames)}帧）`
     + `  BGM漂移=${format(sample.bgmDriftAfter30CutsMs)}ms（${format(sample.bgmDriftFrames)}帧）  播放头单调=${sample.playheadMonotonic}`)
   console.log(`      预热=${sample.standbyMountedVideos}  交接=${sample.visibleElementSwitches}  混入=${sample.hiddenElementFrameLeakCount}`

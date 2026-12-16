@@ -1,15 +1,20 @@
 // Page pacing and video presentation run on different clocks.
 export const PAGE_RAF_BUDGET_MS = 33
 export const DEFAULT_FPS = 24
-export const CUT_GAP_P95_MULTIPLIER = 1.5
-export const CUT_GAP_MAX_MULTIPLIER = 2.2
+export const DEFAULT_DISPLAY_HZ = 60
 export const CUT_WINDOW_HALF_MS = 500
-export const CUT_WINDOW_MAX_GAP_MULTIPLIER = 2
 export const FIRST_FRAME_IN_POINT_ERROR_MULTIPLIER = 1
 export const BGM_DRIFT_MAX_MULTIPLIER = 2
 export const SAME_SOURCE_SPLIT_MAX_GAP_MULTIPLIER = 1
 export const FALLBACK_SHORT_CLIP_MAX_RATIO = 0.2
 export const FALLBACK_MAX_GAP_MS = 133
+
+export function normalMaxFrameIntervalMs(fps, displayHz = DEFAULT_DISPLAY_HZ) {
+  if (!Number.isFinite(fps) || fps <= 0) throw new RangeError('Invalid preview fps')
+  if (!Number.isFinite(displayHz) || displayHz <= 0) throw new RangeError('Invalid displayHz')
+  const refreshTickMs = 1000 / displayHz
+  return Math.ceil(displayHz / fps) * refreshTickMs
+}
 
 // Only inside an active player. [hidden], mini previews and non-player videos always belong to #1992.
 export const STANDBY_HIDE_MECHANISMS = Object.freeze([
@@ -157,7 +162,9 @@ function observedCuts(frames) {
 // Audio samples pair {presentationTime, mediaTime, timelineTimeSeconds} on the same clock.
 export function evaluatePreviewCutOracle(input = {}) {
   const fps = input.fps ?? input.timeline?.fps ?? DEFAULT_FPS
-  if (!Number.isFinite(fps) || fps <= 0) throw new RangeError('Invalid preview fps')
+  const { displayHz = DEFAULT_DISPLAY_HZ, requireZeroDroppedFrames = false } = input
+  const normalMaxMs = normalMaxFrameIntervalMs(fps, displayHz)
+  const refreshTickMs = 1000 / displayHz
   const period = 1000 / fps
   const failures = new Set()
   const replay = createPreviewCutOracleSession({ elementRoles: input.elementRoles })
@@ -183,12 +190,16 @@ export function evaluatePreviewCutOracle(input = {}) {
   const planned = input.cuts ?? (input.timeline && !scrub
     ? fixtureCuts(frames, input.timeline, input.durationMs) : null)
   const cuts = planned ?? observedCuts(frames)
+  // Measure each interval once, including stalls spanning a window even when the handoff fails.
+  const windowCentres = cuts.map((cut) => cut.cutPresentationTime).filter(Number.isFinite)
+  const windowGaps = gaps.filter((_, i) => windowCentres.some((centre) =>
+    frames[i].presentationTime < centre + CUT_WINDOW_HALF_MS &&
+    frames[i + 1].presentationTime > centre - CUT_WINDOW_HALF_MS))
   const cutGaps = []
   const inPointErrors = []
   const fallbackGaps = []
   const splitGaps = []
   let sameSourceSplitElementSwaps = 0
-  let cutWindow500msMaxGap = null
   for (const [i, cut] of cuts.entries()) {
     const centre = cut.cutPresentationTime
     const end = cuts[i + 1]?.cutPresentationTime ?? Infinity
@@ -214,13 +225,6 @@ export function evaluatePreviewCutOracle(input = {}) {
     if (Number.isFinite(cut.targetInPointSeconds)) {
       inPointErrors.push(Math.abs(incoming.mediaTime - cut.targetInPointSeconds) * 1000)
     } else if (cut.targetInPointSeconds != null) failures.add('invalidInPoint')
-    // Include a stall that straddles the entire window, even when neither endpoint falls inside.
-    for (const [j, interval] of gaps.entries()) {
-      if (frames[j].presentationTime >= centre + CUT_WINDOW_HALF_MS) break
-      if (frames[j + 1].presentationTime > centre - CUT_WINDOW_HALF_MS) {
-        cutWindow500msMaxGap = Math.max(cutWindow500msMaxGap ?? 0, interval)
-      }
-    }
     // Scrubbing can visit just one frame of a clip and can run backwards.
     const next = frames[first + 1]
     if (cut.segmentFrames === 1 || (scrub && !planned && (!next || next.presentationTime >= end))) continue
@@ -247,8 +251,10 @@ export function evaluatePreviewCutOracle(input = {}) {
   const fallbackCount = cuts.filter((cut) => cut.fallback).length
   const firstFrameInPointErrorMs = maximum(inPointErrors)
   const metrics = {
+    displayHz, refreshTickMs, normalMaxFrameIntervalMs: normalMaxMs,
     cutGapP50: percentile(cutGaps, 0.5), cutGapP95: percentile(cutGaps, 0.95), cutGapMax: maximum(cutGaps),
-    cutWindow500msMaxGap, firstFrameInPointErrorMs,
+    cutWindow500msP95Gap: percentile(windowGaps, 0.95), cutWindow500msMaxGap: maximum(windowGaps),
+    firstFrameInPointErrorMs,
     firstFrameInPointErrorFrames: firstFrameInPointErrorMs == null ? null : firstFrameInPointErrorMs / period,
     bgmDriftAfter30CutsMs, bgmDriftFrames: bgmDriftAfter30CutsMs == null ? null : bgmDriftAfter30CutsMs / period,
     playheadMonotonic, fallbackCount, fallbackRatio: cuts.length ? fallbackCount / cuts.length : 0,
@@ -256,14 +262,23 @@ export function evaluatePreviewCutOracle(input = {}) {
     sameSourceSplitCount: cuts.filter((cut) => cut.sameSourceContiguousSplit).length,
     sameSourceSplitMaxGapMs: maximum(splitGaps) ?? 0, sameSourceSplitElementSwaps,
     hiddenElementFrameLeakCount, visibleElementSwitches: recorded.visibleElementSwitches,
+    videoDroppedFrames: input.videoDroppedFrames ?? recorded.videoDroppedFrames ?? 0,
+    previewAudioContextCount: input.previewAudioContextCount ?? null,
+    previewAudioActiveSourceNodes: input.previewAudioActiveSourceNodes ?? null,
   }
+  if (requireZeroDroppedFrames && metrics.videoDroppedFrames > 0) failures.add('videoDroppedFrames')
+  if (metrics.previewAudioContextCount > 1) failures.add('previewAudioContextCount')
+  if (metrics.previewAudioActiveSourceNodes > 0) failures.add('previewAudioActiveSourceNodes')
   // Compare before display rounding. Tolerate only floating-point subtraction noise.
   function limit(key, budget) {
     if (metrics[key] > budget + 1e-7) failures.add(key)
   }
-  limit('cutGapP95', CUT_GAP_P95_MULTIPLIER * period)
-  limit('cutGapMax', CUT_GAP_MAX_MULTIPLIER * period)
-  limit('cutWindow500msMaxGap', CUT_WINDOW_MAX_GAP_MULTIPLIER * period)
+  const p95BudgetMs = normalMaxMs + refreshTickMs
+  const maxBudgetMs = normalMaxMs + 2 * refreshTickMs
+  limit('cutGapP95', p95BudgetMs)
+  limit('cutGapMax', maxBudgetMs)
+  limit('cutWindow500msP95Gap', p95BudgetMs)
+  limit('cutWindow500msMaxGap', maxBudgetMs)
   limit('firstFrameInPointErrorMs', FIRST_FRAME_IN_POINT_ERROR_MULTIPLIER * period)
   limit('bgmDriftAfter30CutsMs', BGM_DRIFT_MAX_MULTIPLIER * period)
   limit('sameSourceSplitMaxGapMs', SAME_SOURCE_SPLIT_MAX_GAP_MULTIPLIER * period)
@@ -284,7 +299,7 @@ export function summarizeVideoProbeResult(rawProbeResult, options = {}) {
   const raw = rawProbeResult ?? {}
   const { passed, violations, distinctMediaFrames, ...metrics } = evaluatePreviewCutOracle({ ...options, ...raw })
   const summary = { ...metrics, videoDistinctMediaFrames: distinctMediaFrames, cutOraclePassed: passed, cutOracleViolations: violations }
-  for (const key of ['videoTotalFramesDelta', 'videoDroppedFrames', 'hiddenVideoCurrentTimeWrites',
+  for (const key of ['videoTotalFramesDelta', 'hiddenVideoCurrentTimeWrites',
     'hiddenVideoSeekingEvents', 'hiddenMountedVideos', 'hiddenMiniPreviewVideos', 'standbyMountedVideos']) {
     summary[key] = raw[key] ?? 0
   }
@@ -411,7 +426,12 @@ function installVideoPresentationProbe({ mode, fps, scale, refClip }) {
       for (const [video, state] of states) detach(video, state)
       states.clear()
       window.__nomiVideoOracleProbe = null
-      return { ...session.snapshot(), ...counts, playheadSamples, bgmSamples }
+      const audioDiag = typeof window.__nomiPreviewAudioDiagnostics === 'function' ? window.__nomiPreviewAudioDiagnostics() : null
+      return {
+        ...session.snapshot(), ...counts, playheadSamples, bgmSamples,
+        previewAudioContextCount: audioDiag?.previewAudioContextCount ?? audioDiag?.contextCount ?? null,
+        previewAudioActiveSourceNodes: audioDiag?.previewAudioActiveSourceNodes ?? audioDiag?.activeSourceNodes ?? null,
+      }
     },
   }
   observer.observe(document.body, {

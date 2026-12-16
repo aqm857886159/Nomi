@@ -902,7 +902,9 @@ async function resetPreviewPlayheadToStart(page) {
  * ② STANDBY_HIDE_MECHANISMS 允许活动舞台用 data-preview-stage-role="standby"、inert、
  *    透明度为零（含父层）、visibility:hidden、display:none 或零尺寸预热，预寻道不算隐藏页写入。
  * ③ isHiddenVideo 专守 #1992：播放器外、[hidden] 工作区、迷你预览均须零 currentTime 写入、零 seeking。
- * 页面 rAF 预算 33ms（60Hz）；视频按项目帧率算，24fps 每帧 41.7ms，切点 p95 ≤ 1.5 帧、最大 ≤ 2.2 帧。
+ * 页面 rAF 预算单独计为 33ms。视频切点和 ±500ms 窗口同用刷新拍计时。
+ * 24fps@60Hz 正常最大帧间隔 50.0ms，切点 p95 ≤ +1 拍 = 66.7ms、max ≤ +2 拍 = 83.3ms。
+ * 30fps@60Hz 对应的正常最大帧间隔、p95 和 max 上限为 33.3ms / 50.0ms / 66.7ms。
  */
 async function startVideoPresentationProbe(page, { mode, timeline }) {
   const clip = timeline?.tracks?.flatMap((track) => track.clips ?? [])

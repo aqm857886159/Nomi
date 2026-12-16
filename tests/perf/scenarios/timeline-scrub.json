@@ -1,6 +1,6 @@
 {
   "id": "timeline-scrub",
-  "feature": "先展开生成页迷你预览，再到预览页沿标尺往返拖动播放头 2 秒。测页面 rAF（预算 33ms）与长任务，跨元素拼接可见舞台 rVFC（24fps 每帧 41.7ms，切点 p95 ≤ 1.5 帧、最大 ≤ 2.2 帧）。#1992 要求隐藏视频零 currentTime 写入、零 seeking。",
+  "feature": "先展开生成页迷你预览，再到预览页沿标尺往返拖动播放头 2 秒。测页面 rAF（预算 33ms）与长任务，跨元素拼接可见舞台 rVFC。24fps@60Hz 正常最大帧间隔 50.0ms，切点 p95 ≤ +1 刷新拍（66.7ms）、max ≤ +2 刷新拍（83.3ms），±500ms 窗口同尺。#1992 要求隐藏视频零 currentTime 写入、零 seeking。",
   "script": "tests/perf/canvas-scale-bench.mjs",
   "args": [
     "--scales",

@@ -6,6 +6,7 @@ import {
   classifyPreviewVideo, isHiddenVideo, isMainPreviewVideo, isStandbyStageVideo,
   createPreviewCutOracleSession, evaluatePreviewCutOracle, summarizeVideoProbeResult,
   buildVideoPresentationProbeScript, PAGE_RAF_BUDGET_MS, DEFAULT_FPS, STANDBY_HIDE_MECHANISMS,
+  DEFAULT_DISPLAY_HZ, normalMaxFrameIntervalMs,
 } from './previewCutOracle.mjs'
 
 const period = 1000 / 24
@@ -15,7 +16,8 @@ const frame = (presentationTime, mediaTime, clipId, elementId) => ({
 })
 
 // Independent edit plan. Mutating the observed frames must never change the expected cuts.
-function playback(count = 1, gap = period) {
+function playback(count = 1, gap = period, { fps = 24, framesPerClip = 4 } = {}) {
+  const gapAtCut = typeof gap === 'function' ? gap : () => gap
   const frames = []
   const cuts = []
   const playheadSamples = []
@@ -26,15 +28,15 @@ function playback(count = 1, gap = period) {
     if (n) cuts.push({
       cutPresentationTime: time, fromClip: n - 1, toClip: n, targetInPointSeconds: target,
     })
-    for (let j = 0; j < 4; j++) {
-      const timelineTimeSeconds = frames.length / 24
+    for (let j = 0; j < framesPerClip; j++) {
+      const timelineTimeSeconds = frames.length / fps
       playheadSamples.push({ frame: frames.length })
-      frames.push(frame(time, target + j / 24, n, n % 2 ? 'B' : 'A'))
+      frames.push(frame(time, target + j / fps, n, n % 2 ? 'B' : 'A'))
       if (count >= 30) bgmSamples.push({ presentationTime: time, timelineTimeSeconds, mediaTime: timelineTimeSeconds })
-      time += j === 3 ? gap : period
+      time += j === framesPerClip - 1 ? gapAtCut(n) : 1000 / fps
     }
   }
-  return { frames, cuts, playheadSamples, bgmSamples }
+  return { fps, frames, cuts, playheadSamples, bgmSamples }
 }
 
 function expectFailure(input, violation) {
@@ -53,12 +55,92 @@ test('30 visible A/B cuts meet presentation, in-point, playhead and audio budget
   const result = evaluatePreviewCutOracle({ ...input, requireBgm: true })
   assert.deepEqual(result.violations, [])
   assert.equal(result.passed, true)
-  for (const key of ['cutGapP50', 'cutGapP95', 'cutGapMax', 'cutWindow500msMaxGap']) close(result[key], period)
+  for (const key of ['cutGapP50', 'cutGapP95', 'cutGapMax', 'cutWindow500msP95Gap', 'cutWindow500msMaxGap']) close(result[key], period)
   for (const key of ['firstFrameInPointErrorMs', 'firstFrameInPointErrorFrames', 'bgmDriftAfter30CutsMs',
     'bgmDriftFrames', 'hiddenElementFrameLeakCount', 'fallbackCount']) assert.equal(result[key], 0)
   assert.equal(result.visibleElementSwitches, 30)
   assert.equal(result.playheadMonotonic, true)
   assert.equal(input.frames[0].clipId, 30)
+})
+
+test('refresh timing requires finite positive frame and display rates', () => {
+  assert.equal(DEFAULT_DISPLAY_HZ, 60)
+  for (const invalid of [0, -1, NaN, Infinity, '60']) {
+    assert.throws(() => normalMaxFrameIntervalMs(invalid), RangeError)
+    assert.throws(() => normalMaxFrameIntervalMs(24, invalid), RangeError)
+    assert.throws(() => evaluatePreviewCutOracle({ displayHz: invalid }), RangeError)
+  }
+})
+
+for (const { fps, normal, p95Pass, p95Fail, maxPass, maxFail } of [
+  { fps: 24, normal: 50, p95Pass: 66.6, p95Fail: 67, maxPass: 83.3, maxFail: 84 },
+  { fps: 30, normal: 1000 / 30, p95Pass: 50, p95Fail: 51, maxPass: 66.6, maxFail: 67 },
+]) {
+  test(`${fps}fps@60Hz applies one extra refresh tick to cut and window p95`, () => {
+    close(normalMaxFrameIntervalMs(fps), normal)
+    const input = playback(1, p95Pass, { fps })
+    const pass = evaluatePreviewCutOracle(input)
+    assert.equal(pass.passed, true)
+    for (const result of [pass, summarizeVideoProbeResult(input)]) {
+      assert.equal(result.displayHz, 60)
+      close(result.refreshTickMs, 1000 / 60)
+      close(result.normalMaxFrameIntervalMs, normal)
+      close(result.cutGapP95, p95Pass)
+      close(result.cutWindow500msP95Gap, p95Pass)
+    }
+    const fail = expectFailure(playback(1, p95Fail, { fps }), 'cutGapP95')
+    assert.deepEqual(fail.violations, ['cutGapP95', 'cutWindow500msP95Gap'])
+  })
+
+  test(`${fps}fps@60Hz applies two extra refresh ticks to cut and window maxima`, () => {
+    // One slow handoff in twenty leaves both p95 values at the normal cadence.
+    const spike = (ms) => playback(20, (i) => i === 19 ? ms : 1000 / fps, { fps })
+    const pass = evaluatePreviewCutOracle(spike(maxPass))
+    assert.equal(pass.passed, true)
+    close(pass.cutGapMax, maxPass)
+    close(pass.cutWindow500msMaxGap, maxPass)
+    const fail = expectFailure(spike(maxFail), 'cutGapMax')
+    assert.deepEqual(fail.violations, ['cutGapMax', 'cutWindow500msMaxGap'])
+  })
+}
+
+test('a custom display rate controls both cut and window budgets', () => {
+  const input = playback(1, 51)
+  assert.equal(evaluatePreviewCutOracle(input).passed, true)
+  const result = summarizeVideoProbeResult(input, { displayHz: 120 })
+  assert.equal(result.displayHz, 120)
+  close(result.refreshTickMs, 1000 / 120)
+  close(result.normalMaxFrameIntervalMs, period)
+  assert.deepEqual(result.cutOracleViolations, ['cutGapP95', 'cutWindow500msP95Gap'])
+})
+
+test('overlapping windows count a shared slow interval once among twenty intervals', () => {
+  const input = playback(2, period, { framesPerClip: 7 })
+  for (const f of input.frames.slice(8)) f.presentationTime += 30
+  input.cuts[1].cutPresentationTime += 30
+  const result = evaluatePreviewCutOracle(input)
+  assert.equal(result.passed, true)
+  close(result.cutWindow500msP95Gap, period)
+  close(result.cutWindow500msMaxGap, period + 30)
+})
+
+test('a stall spanning a planned window is measured even when the incoming clip never appears', () => {
+  const cuts = [{ cutPresentationTime: 600, fromClip: 0, toClip: 1 }]
+  const frames = [frame(0, 0, 0, 'A'), frame(1200, 1 / 24, 0, 'A')]
+  const result = expectFailure({ frames, cuts }, 'missingPostCutFrames')
+  assert.equal(result.cutGapP95, null)
+  assert.equal(result.cutWindow500msP95Gap, 1200)
+  assert.equal(result.cutWindow500msMaxGap, 1200)
+})
+
+test('requiring zero dropped frames is opt-in', () => {
+  const input = { ...playback(), videoDroppedFrames: 1 }
+  assert.equal(evaluatePreviewCutOracle(input).passed, true)
+  const options = { requireZeroDroppedFrames: true }
+  const fail = expectFailure({ ...input, ...options }, 'videoDroppedFrames')
+  assert.deepEqual(fail.violations, ['videoDroppedFrames'])
+  assert.equal(summarizeVideoProbeResult(input, options).cutOraclePassed, false)
+  assert.equal(evaluatePreviewCutOracle({ ...input, ...options, videoDroppedFrames: 0 }).passed, true)
 })
 
 function shortClips() {
@@ -289,6 +371,31 @@ function startFrameProbe(t, options) {
   }
 }
 
+for (const [diagnostics, contexts, activeNodes, violations] of [
+  [null, null, null, []],
+  [{ contextCount: 1, activeSourceNodes: 0 }, 1, 0, []],
+  [{ previewAudioContextCount: 2, contextCount: 1 }, 2, null, ['previewAudioContextCount']],
+  [{ previewAudioActiveSourceNodes: 1, activeSourceNodes: 0 }, null, 1, ['previewAudioActiveSourceNodes']],
+]) {
+  test(`generated probe reads audio diagnostics at stop (contexts=${contexts}, active=${activeNodes})`, (t) => {
+    const { document, head, present, stop } = startFrameProbe(t)
+    present(0)
+    head.style.transform = 'translateX(1px)'
+    present(1)
+    if (diagnostics) document.defaultView.__nomiPreviewAudioDiagnostics = () => diagnostics
+    const raw = stop()
+    const result = evaluatePreviewCutOracle(raw)
+    const summary = summarizeVideoProbeResult(raw)
+    for (const sample of [raw, result, summary]) {
+      assert.equal(sample.previewAudioContextCount, contexts)
+      assert.equal(sample.previewAudioActiveSourceNodes, activeNodes)
+    }
+    assert.deepEqual(result.violations, violations)
+    assert.deepEqual(summary.cutOracleViolations, violations)
+    assert.equal(summary.cutOraclePassed, violations.length === 0)
+  })
+}
+
 test('generated probe follows live clip positions as the timeline auto-fits', (t) => {
   const refClip = { id: 'second', startFrame: 24 }
   const { document, head, present, stop } = startFrameProbe(t, { scale: 1, refClip })
@@ -435,9 +542,14 @@ test('fixture playback requires the incoming source even if the outgoing host ne
 })
 
 test('cut p95 and the surrounding window are independent of the whole-stream maximum', () => {
-  const input = playback(1, 63)
+  // 63 ms is within budget at 24 fps. At 30 fps it fails only cut p95 among 21 intervals.
+  assert.equal(evaluatePreviewCutOracle(playback(1, 63)).passed, true)
+  const input = playback(1, 63, { fps: 30, framesPerClip: 11 })
   assert.deepEqual(expectFailure(input, 'cutGapP95').violations, ['cutGapP95'])
-  const nearby = playback()
+  const slowSecondFrame = playback()
+  for (const f of slowSecondFrame.frames.slice(5)) f.presentationTime += 30
+  assert.deepEqual(expectFailure(slowSecondFrame, 'cutWindow500msP95Gap').violations, ['cutWindow500msP95Gap'])
+  const nearby = playback(1, period, { framesPerClip: 11 })
   nearby.frames.at(-1).presentationTime += 50
   assert.deepEqual(expectFailure(nearby, 'cutWindow500msMaxGap').violations, ['cutWindow500msMaxGap'])
   const distant = playback()
@@ -451,15 +563,7 @@ test('cut p95 and the surrounding window are independent of the whole-stream max
 })
 
 test('cut percentiles count handoffs once each, with inclusive budgets at the project fps', () => {
-  const input = playback(20)
-  // At 25 fps the 19th gap may take 60 ms and the last may take 80 ms.
-  input.fps = 25
-  let shift = 0
-  for (const [i, cut] of input.cuts.entries()) {
-    shift += (i === 19 ? 80 : i === 18 ? 60 : 40) - period
-    cut.cutPresentationTime += shift
-    for (const f of input.frames.slice((i + 1) * 4, (i + 2) * 4)) f.presentationTime += shift
-  }
+  const input = playback(20, (i) => i === 19 ? 80 : i === 18 ? 60 : 40, { fps: 25 })
   input.frames[4].mediaTime += 1 / input.fps
   const result = evaluatePreviewCutOracle(input)
   assert.deepEqual(result.violations, [])
