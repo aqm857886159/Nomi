@@ -1,15 +1,14 @@
 // 模态弹层的输入优先（真窗走查，中英两轨）。设计卡 docs/plan/2026-10-31-modal-input-priority.md ★9 的 A1–A13 逐项对应。
 //
 // 用法：WALK_LOCALE=zh-CN node tests/ux/modal-input-priority.walk.mjs；WALK_LOCALE=en 同一条。
-// 产出：本次隔离目录下的截图和 observations.json。
+// 产出：证据目录（--out 点名的，不给就在系统临时区新建 nomi-walk-*，开跑时打印）里 modal-input-priority-<语言>/ 下的截图和 observations.json。
 //
 // 每个键都先备好「按了就看得出来」的前提：撤销栈、重做栈、画布剪贴板都有东西，选中的只是其中一张。否则按键没生效和按键被挡住长得一样，
 // 绿灯是假的。每一段的最后再用正向断言确认同一个键在弹层关掉后真的生效。
 // 一段红了不停，整张红绿表一次看全；画布的改动从 store 还原，所以后面的段不受牵连。
 import fs from 'node:fs'
 import path from 'node:path'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
+import { fileURLToPath } from 'node:url'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { findCanvasBlankPoint, findNodeHitPoint } from './_canvasHit.mjs'
 import {
@@ -17,9 +16,10 @@ import {
   openCanvasViewOptions, openSettings, settingsDialog, switchGenerationView, switchWorkspace,
 } from './_shell.mjs'
 import { launchParityFixture, selectParityNode } from './_viewParityFixture.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const evidence = assertOutsideRepo(makeTempDir('nomi-modal-input-priority-evidence-'))
-process.env.NOMI_WALK_TEMP_ROOT = evidence
+// 证据目录跑完要留着看（原来的临时目录随进程退出删掉，截图和 observations.json 一张不剩）；感受观察器也写这里。
+const evidence = walkEvidenceDir({ checkouts: [path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')] })
 process.env.EVIDENCE_DIR = evidence
 
 const KEYS = ['Delete', 'Backspace', 'ControlOrMeta+z', 'ControlOrMeta+Shift+z', 'ControlOrMeta+a', 'ControlOrMeta+v']
@@ -263,7 +263,7 @@ async function openLightbox() {
 const agentForm = (surface = 'generation') => fixture.win.evaluate((name) => window.__nomiAgentForm?.shownForm(name), surface)
 
 try {
-  fixture = await launchParityFixture('modal-input-priority')
+  fixture = await launchParityFixture('modal-input-priority', { evidence })
   const { win, shot, locale } = fixture
   // 记录画布 Cmd+C 写入 DataTransfer 的真实 MIME 标记，供页内合成 paste 事件携带（不碰系统剪贴板）。
   await win.evaluate(() => {
