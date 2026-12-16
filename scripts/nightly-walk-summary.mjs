@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
@@ -8,6 +9,8 @@ import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
 import { nightlyWalkBatchIds, nightlyWalkInventory, walksForBatch } from './nightly-walk-selection.mjs'
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
 import { perfSmokePlanFor } from './nightly-perf-smoke.mjs'
+import { WALK_EVIDENCE_PREFIX } from '../tests/ux/_walkEvidence.mjs'
+import { DRIVER_EVIDENCE_ROOT } from '../tests/ux/uiDriverOptions.mjs'
 
 export const WAKE_FAIL_RATE = 0.2
 export const WAKE_FAIL_COUNT = 30
@@ -168,39 +171,45 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
 
 /**
  * 夜跑红了要有图可看（2026-12-17）：run 49820308325 的 late-resend 红在「等确认卡」，只有日志，
- * 定不了是「卡没出」还是「卡出了但确认 / 收起卡住」——截图都写在检出目录里，没人传上去。
- * 每条走查跑完由工作流调一次：只有红的（非 0、非跳过 125）才把它跑的那段时间里写进这两处截图目录的文件
+ * 定不了是「卡没出」还是「卡出了但确认 / 收起卡住」——截图留在跑完就销毁的机器上，没人传上去。
+ * 每条走查跑完由工作流调一次：只有红的（非 0、非跳过 125）才把它跑的那段时间里写下的截图证据
  * 按走查名归档到 into；绿的、跳过的一张不收，全绿的批就没有这个目录、什么都不传。
- * 截图不一定都落在这两处（lock-exit 的失败帧写在 .tmp/generation-lock-exit/<语言>-FAIL.png）：
- * 感受观察器的 contact-sheet.json 记着这条走查拍的每一张图，它点到的、在检出目录里、这段时间写下的图一起收。
+ * 收哪几处：
+ * - 检出目录里的 artifacts/feel、tests/ux/shots；
+ * - 感受观察器 contact-sheet.json 点到的、在检出目录里的图（lock-exit 的失败帧写在 .tmp/generation-lock-exit/<语言>-FAIL.png）；
+ * - 系统临时区里证据目录两家主人的落点：walkEvidenceDir 建的 nomi-walk-*、驱动默认落点 nomi-verify/，归到 tmp/ 下。
+ *   临时区里别的东西（Electron 资料目录、缓存）一概不碰。
+ * 一批里的走查一条接一条跑，所以「这段时间写下的」就是这条走查的。
  */
 export const FAILURE_SHOT_DIRS = Object.freeze(['artifacts/feel', 'tests/ux/shots'])
-export function collectFailureShots({ root = repoRoot, walk, status, since, into }) {
+const isEvidenceHome = (name) => name.startsWith(WALK_EVIDENCE_PREFIX) || name === DRIVER_EVIDENCE_ROOT
+export function collectFailureShots({ root = repoRoot, scratch = os.tmpdir(), walk, status, since, into }) {
   if (!walk || !into || ![status, since].every((value) => /^\d+$/.test(String(value)))) throw new Error('用法：--failure-shots <归档目录> <走查> <退出码> <开跑毫秒>')
   if (Number(status) === 0 || Number(status) === 125) return []
   const fresh = (file) => fs.statSync(file).mtimeMs >= Number(since)
   const inCheckout = (file) => { const relative = path.relative(root, file); return relative !== '' && !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative) }
   const sheetShots = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).map((record) => record?.screenshot).filter((shot) => typeof shot === 'string') } catch { return [] } }
-  const files = new Set()
-  for (const dir of FAILURE_SHOT_DIRS) {
-    const base = path.join(root, dir)
-    if (!fs.existsSync(base)) continue
+  const files = new Map()
+  const collect = (home, base, prefix = '') => {
+    if (!fs.existsSync(base) || !fs.statSync(base).isDirectory()) return
     for (const entry of fs.readdirSync(base, { recursive: true, withFileTypes: true })) {
       const file = path.join(entry.parentPath, entry.name)
       if (!entry.isFile() || !fresh(file)) continue
-      files.add(path.relative(root, file))
+      files.set(path.join(prefix, path.relative(home, file)), file)
       if (entry.name !== 'contact-sheet.json') continue
       for (const shot of sheetShots(file).map((shot) => path.resolve(root, shot))) {
-        if (inCheckout(shot) && fs.existsSync(shot) && fs.statSync(shot).isFile() && fresh(shot)) files.add(path.relative(root, shot))
+        if (inCheckout(shot) && fs.existsSync(shot) && fs.statSync(shot).isFile() && fresh(shot)) files.set(path.relative(root, shot), shot)
       }
     }
   }
-  for (const relative of files) {
-    const target = path.join(into, path.basename(walk), relative)
+  for (const dir of FAILURE_SHOT_DIRS) collect(root, path.join(root, dir))
+  if (fs.existsSync(scratch)) for (const name of fs.readdirSync(scratch).filter(isEvidenceHome)) collect(scratch, path.join(scratch, name), 'tmp')
+  for (const [name, source] of files) {
+    const target = path.join(into, path.basename(walk), name)
     fs.mkdirSync(path.dirname(target), { recursive: true })
-    fs.copyFileSync(path.join(root, relative), target)
+    fs.copyFileSync(source, target)
   }
-  return [...files].map((relative) => relative.replaceAll(path.sep, '/')).sort()
+  return [...files.keys()].map((name) => name.replaceAll(path.sep, '/')).sort()
 }
 
 export function makeLogReader(root) {
@@ -345,7 +354,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else if (mode === '--failure-shots') {
     const [walk, status, since] = process.argv.slice(4)
     const copied = collectFailureShots({ walk, status, since, into: target })
-    if (copied.length) console.log(`[failure-shots] ${walk} 红了（退出码 ${status}）：${copied.length} 个截图目录文件归档进 ${target}，随 nightly-walk-failure-shots-* 上传、保留 7 天`)
+    if (copied.length) console.log(`[failure-shots] ${walk} 红了（退出码 ${status}）：${copied.length} 个截图证据文件归档进 ${target}，随 nightly-walk-failure-shots-* 上传、保留 7 天`)
   } else if (mode === '--manifest' || mode === '--finish') {
     if (!BATCHES.includes(batch)) throw new Error('Invalid nightly batch')
     fs.mkdirSync(target, { recursive: true })

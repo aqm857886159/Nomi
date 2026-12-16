@@ -47,11 +47,14 @@ function fail(message) {
   return error
 }
 
+/** 驱动证据默认落点在系统临时区里的目录名；夜跑红了收图（scripts/nightly-walk-summary.mjs）按它找。 */
+export const DRIVER_EVIDENCE_ROOT = 'nomi-verify'
+
 /** 证据默认落点：系统临时区里按工作树、按这次会话建目录（仓库外）。 */
 export function defaultEvidenceDir({ root = repoRoot, tmp = os.tmpdir(), now = new Date() } = {}) {
   const tree = crypto.createHash('sha1').update(root).digest('hex').slice(0, 10)
   const stamp = now.toISOString().replace(/[:.]/g, '-')
-  return path.join(tmp, 'nomi-verify', tree, stamp)
+  return path.join(tmp, DRIVER_EVIDENCE_ROOT, tree, stamp)
 }
 
 /** 证据目录不许落在仓库里（截图不进仓库）。 */

@@ -8,6 +8,8 @@ import assert from 'node:assert/strict'
 import { load } from 'js-yaml'
 import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
 import * as summary from './nightly-walk-summary.mjs'
+import { WALK_EVIDENCE_PREFIX } from '../tests/ux/_walkEvidence.mjs'
+import { DRIVER_EVIDENCE_ROOT } from '../tests/ux/uiDriverOptions.mjs'
 
 const { classifyRow, summarizeRows, updateIssue, mayWriteIssue, makeLogReader, readRows, wakeVerdict } = summary
 const row = (walk, status = 1, log = `${walk}.log`) => ({ walk, status, seconds: 3, log })
@@ -368,7 +370,7 @@ test('issue writes: only the scheduled run on main may touch the nightly issue; 
 })
 
 // ── 红了留图（2026-12-17）：run 49820308325 的 late-resend 红在「等确认卡」，只有日志、没有图，定不了是卡没出还是确认 / 收起卡住 ──
-test('红了的那条走查留下它自己的截图（含观察器记下的失败帧）；同批之前走查的旧图、检出目录外的图不收；绿的和跳过的一张不留', (t) => {
+test('红了的那条走查留下它自己的截图（含观察器记下的失败帧、临时区证据目录里的图）；同批之前走查的旧图、别处的图不收；绿的和跳过的一张不留', (t) => {
   const root = makeTempDir('nomi-nightly-failure-shots-'); t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const into = path.join(root, 'runner-temp', 'nightly-failure-shots')
   const write = (file, mtimeMs) => {
@@ -387,7 +389,18 @@ test('红了的那条走查留下它自己的截图（含观察器记下的失�
     'tests/ux/shots/generation-lock-exit/zh-CN-i5b-storyboard-after-cancel.png',
   ]
   for (const file of own) write(file)
-  // 失败帧不在那两处：观察器的 contact-sheet.json 点到哪张收哪张——检出目录外的、之前就有的不收，读不出的记录不算。
+  // 走 walkEvidenceDir 的走查（nomi-walk-*）和驱动默认落点（nomi-verify/）把图写在系统临时区：这段时间写下的收，归到 tmp/ 下；
+  // 之前那条走查留下的证据目录、临时区里别的东西（Electron 资料目录之类）不收。
+  const scratch = makeTempDir('nomi-nightly-failure-shots-scratch-'); t.after(() => fs.rmSync(scratch, { recursive: true, force: true }))
+  const scratchWrite = (file, mtimeMs) => {
+    const full = path.join(scratch, file); fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, 'png')
+    if (mtimeMs) fs.utimesSync(full, mtimeMs / 1000, mtimeMs / 1000)
+  }
+  const ownTemp = [`${WALK_EVIDENCE_PREFIX}abc/guard/bar.png`, `${DRIVER_EVIDENCE_ROOT}/0123456789/2026-12-17T00-00-00-000Z/canvas.png`]
+  for (const file of ownTemp) scratchWrite(file)
+  scratchWrite(`${WALK_EVIDENCE_PREFIX}old/before.png`, since - 60_000)
+  scratchWrite('nomi-test-profile/Cache/data_0', undefined)
+  // 失败帧不在那两处：观察器的 contact-sheet.json 点到哪张收哪张——检出目录外的（交给上面证据目录那一路）、之前就有的不收，读不出的记录不算。
   write('.tmp/generation-lock-exit/zh-CN-i5-old.png', since - 60_000)
   const elsewhere = makeTempDir('nomi-nightly-failure-shots-outside-'); t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }))
   fs.writeFileSync(path.join(elsewhere, 'outside.png'), 'png')
@@ -395,12 +408,12 @@ test('红了的那条走查留下它自己的截图（含观察器记下的失�
   fs.writeFileSync(path.join(root, feel, 'contact-sheet.json'), JSON.stringify([...sheet, { screenshot: path.join(elsewhere, 'outside.png') }, { label: 'no screenshot' }, null]))
   const walk = 'tests/ux/generation-lock-exit-late-resend.walk.mjs'
   // 全绿的那一夜：每条都是 0 或 125，归档目录根本不出现，上传步骤 if-no-files-found: ignore 什么都不传。
-  for (const status of ['0', '125']) assert.deepEqual(summary.collectFailureShots({ root, walk, status, since, into }), [])
+  for (const status of ['0', '125']) assert.deepEqual(summary.collectFailureShots({ root, scratch, walk, status, since, into }), [])
   assert.equal(fs.existsSync(into), false)
-  assert.deepEqual(summary.collectFailureShots({ root, walk, status: '1', since, into }), own)
-  for (const file of own) assert.ok(fs.statSync(path.join(into, path.basename(walk), file)).isFile())
+  assert.deepEqual(summary.collectFailureShots({ root, scratch, walk, status: '1', since, into }), [...own, ...ownTemp.map((file) => `tmp/${file}`)].sort())
+  for (const file of [...own, ...ownTemp.map((file) => `tmp/${file}`)]) assert.ok(fs.statSync(path.join(into, path.basename(walk), file)).isFile())
   assert.equal(fs.existsSync(path.join(into, path.basename(walk), 'tests/ux/shots/generation-lock-exit/zh-CN-i5-free-result.png')), false)
-  assert.equal(fs.readdirSync(into, { recursive: true }).some((file) => String(file).includes('outside.png')), false)
+  for (const stray of ['outside.png', 'before.png', 'data_0']) assert.equal(fs.readdirSync(into, { recursive: true }).some((file) => String(file).includes(stray)), false, stray)
   for (const bad of ['', 'x', '17e11']) assert.throws(() => summary.collectFailureShots({ root, walk, status: '1', since: bad, into }), /--failure-shots/, '开跑时间读不出就报错，不能当成 0 把整夜的图全收')
 })
 
