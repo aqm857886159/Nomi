@@ -1,6 +1,7 @@
 import { confirmLockExitSpend } from './_generationLockExitHosting.mjs'
 import { expectCssColor, expectToken } from './_generationLockExitApprovedCard.mjs'
 import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { GROUP_FRAME_SELECTOR, generateFrameFromToolbar } from './_groupFrame.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -20,6 +21,8 @@ export async function threePageLockExitJourney(input) {
   const { projectId, proxy, locale, screenshotDir, restart } = input
   const t = key => uiText(locale, key)
   const dialog = '[data-spend-confirm-dialog]'
+  // 整组生成只走组工具条（_groupFrame.mjs 的主人）：框选中时工具条会压住框头「生成全部」。
+  const generateGroup = () => generateFrameFromToolbar(page, page.locator(GROUP_FRAME_SELECTOR).first())
   const report = { locale, checks: {}, screenshots: [] }
   const nodes = async () => (await readProject(page, projectId)).payload.generationCanvas.nodes
   const shot = async name => { await waitForVisualQuiescence(page); fs.mkdirSync(screenshotDir, { recursive: true }); const file = path.join(screenshotDir, `${locale}-${name}.png`); await page.screenshot({ path: file }); report.screenshots.push(file) }
@@ -71,7 +74,7 @@ export async function threePageLockExitJourney(input) {
     const bound = (await nodes()).filter(n => n.meta?.storyboardDesignId === design.id)
     await canvas()
     await page.evaluate(() => window.__nomiSetBatchConcurrency(1))
-    await page.locator('[data-frame-generate-all]').first().click(); await shot('queue-confirm'); await confirm()
+    await generateGroup(); await shot('queue-confirm'); await confirm()
     const last = bound.at(-1)
     await canvas(last.id); await shot('queue-canvas')
     await list(last.id, false); await shot('queue-list-small')
@@ -84,7 +87,7 @@ export async function threePageLockExitJourney(input) {
     assert.equal(proxy.records.filter(r => r.forwarded).length, 5)
 
     await canvas(); await page.evaluate(() => window.__nomiSetBatchConcurrency(null)); proxy.setLimit(1)
-    await page.locator('[data-frame-generate-all]').first().click()
+    await generateGroup()
     const checks = page.locator(`${dialog} input[type="checkbox"]`)
     for (const checkbox of await checks.all()) if (!(await checkbox.isDisabled())) await checkbox.check()
     await confirm()

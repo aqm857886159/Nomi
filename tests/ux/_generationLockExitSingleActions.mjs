@@ -7,6 +7,7 @@ import { readProject, openCanvas } from './agent-runtime-walk-support.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { switchGenerationView, collapseAgentPanel, switchWorkspace, closeRailDrawer, canvasFitView, canvasZoomSlider, closeCanvasViewOptions, canvasZoomPercent } from './_shell.mjs'
 import { findCanvasBlankPoint } from './_canvasHit.mjs'
+import { GROUP_FRAME_SELECTOR, generateFrameFromToolbar } from './_groupFrame.mjs'
 import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { expectAbsent, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
@@ -18,6 +19,8 @@ export async function singleActionsLockExitJourney(input) {
   const t = key => uiText(locale, key), report = { checks: {}, screenshots: [] }
   const nodes = async () => (await readProject(page, projectId)).payload.generationCanvas.nodes
   const dialog = page.locator('[data-spend-confirm-dialog]')
+  // 整组生成只走组工具条（_groupFrame.mjs 的主人）：框选中时工具条会压住框头「生成全部」。
+  const generateGroup = () => generateFrameFromToolbar(page, page.locator(GROUP_FRAME_SELECTOR).first())
   const shot = async name => { await waitForVisualQuiescence(page); fs.mkdirSync(screenshotDir, { recursive: true }); const file = path.join(screenshotDir, `${locale}-single-${name}.png`); await page.screenshot({ path: file }); report.screenshots.push(file) }
   const confirm = async () => { await expect(dialog).toBeVisible(); await confirmLockExitSpend(page, report, { shot }) }
   const canvas = async () => { await switchWorkspace(page, 'generation'); await switchGenerationView(page, 'canvas'); await collapseAgentPanel(page); await page.waitForFunction(() => Boolean(window.__nomiCanvasStore)) }
@@ -74,7 +77,7 @@ export async function singleActionsLockExitJourney(input) {
       await page.keyboard.up('Shift'); await page.mouse.up()
     }
     const afterSelectionBlank = await findCanvasBlankPoint(page); assert.ok(afterSelectionBlank); await page.mouse.click(afterSelectionBlank.x, afterSelectionBlank.y)
-    await page.locator('[data-frame-generate-all]').first().click()
+    await generateGroup()
     await expect(dialog).toBeVisible()
     await expect(dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]')).toHaveCount(5)
     for (const checkbox of await dialog.locator('input[type="checkbox"]').all()) if (!(await checkbox.isDisabled())) await checkbox.check()
@@ -84,7 +87,7 @@ export async function singleActionsLockExitJourney(input) {
     await dialog.locator('[data-spend-confirm-action="cancel"]').click()
     await expect(dialog).not.toBeVisible(); assert.equal(proxy.records.length, cancelledAt)
     report.checks.batchCancel = true
-    await page.locator('[data-frame-generate-all]').first().click()
+    await generateGroup()
     await expect(dialog).toBeVisible()
     await expect(dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]')).toHaveCount(5)
     for (const checkbox of await dialog.locator('input[type="checkbox"]').all()) if (!(await checkbox.isDisabled())) await checkbox.check()
@@ -117,7 +120,7 @@ export async function singleActionsLockExitJourney(input) {
     }
     await canvas(); const queueBlank = await findCanvasBlankPoint(page); assert.ok(queueBlank); await page.mouse.click(queueBlank.x, queueBlank.y); await canvasFitView(page); await waitForVisualQuiescence(page)
     await page.evaluate(() => window.__nomiSetBatchConcurrency(1)); fixture.holdTasks(true)
-    await page.locator('[data-frame-generate-all]').first().click()
+    await generateGroup()
     await expect(dialog).toBeVisible()
     await expect(dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]')).toHaveCount(5)
     for (const checkbox of await dialog.locator('input[type="checkbox"]').all()) if (!(await checkbox.isDisabled())) await checkbox.check()
@@ -126,7 +129,7 @@ export async function singleActionsLockExitJourney(input) {
     const queuedStart = proxy.records.length
     await confirm(); await expect.poll(() => proxy.records.length).toBe(queuedStart + 1)
     const beforeQueuedGroupClick = proxy.records.length
-    await page.locator('[data-frame-generate-all]').first().click()
+    await generateGroup()
     await expect(dialog).not.toBeVisible()
     assert.equal(proxy.records.length, beforeQueuedGroupClick, 'All queued members are excluded from a second group submission')
     report.checks.queuedGroupExcluded = true
