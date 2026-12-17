@@ -10,13 +10,13 @@ import { toast } from '../../../ui/toast'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { importBrowserAssetsToGenerationCanvas } from '../components/canvasStageDrop'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
 import { composerFocusFootprint } from '../nodes/composerCanvasPlacement'
 import { FOCUS_GENERATION_NODE_EVENT, resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { publishCanvasStageSize } from '../store/canvasVisibleArea'
 import type { GenerationFlowEdge, GenerationFlowNode } from './generationCanvasReactFlowAdapter'
-import { resolveCanvasFocusViewport, resolveFreeViewRect, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
+import { resolveCanvasFocusViewport, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
+import { editingView } from './selectionComposerViewport'
 import { EXTERNAL_FLASH_MS } from '../store/nodeExternalHighlightStore'
 
 type HostEffectsArgs = {
@@ -114,10 +114,9 @@ export function useGenerationCanvasReactFlowHostEffects({
     // 聚焦跳转也走我们自己的调度器：React Flow 的 setCenter({ duration }) 同样是 d3 过渡，
     // 撞上 pane 那一帧 0×0 的 extent 缓存就会算出 NaN 视口，被打断时 promise 也永不结算。
     const host = hostRef.current
-    const stage = host?.getBoundingClientRect()
-    if (host && stage) {
+    if (host) {
       // 对焦框住的是「节点 + 选中后出现的生成框」，可见区要扣掉浮层（浮动 Agent 窗、迷你画面窗、缩放条、工具条）。
-      const view = resolveFreeViewRect(stage, collectCanvasOverlayRects(host, stage))
+      const view = editingView(host)
       const next = resolveCanvasFocusViewport({
         node: { x: decision.node.position.x, y: decision.node.position.y, width: size.width, height: size.height },
         composer: composerFocusFootprint(decision.node.kind),
@@ -144,7 +143,7 @@ export function useGenerationCanvasReactFlowHostEffects({
       setStageSize({ width: rect.width, height: rect.height })
       // 新东西落在可见区要知道「可见区多大」：store 层的 addNode 够不到这个组件，读的是这份发布值（canvasVisibleArea）。
       // 同时发布「空地」（扣掉底部停靠条和浮层后最大的一块，对焦用的同一个算法），新节点连底栏要落在这块里。
-      const free = resolveFreeViewRect(rect, collectCanvasOverlayRects(host, rect))
+      const free = editingView(host)
       publishCanvasStageSize({ width: rect.width, height: rect.height }, free)
     }
     updateSize()
