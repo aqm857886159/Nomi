@@ -1,6 +1,6 @@
 // Agent 回复里的代码块 R13 走查（用户 2026-09-25：「粘贴框设计有问题吧，为什么这么丑」）。
 // 用法: NOMI_EVIDENCE_LABEL=before|after node tests/ux/agent-code-block.walk.mjs（缺省 after）
-// 产出: 证据目录（walkEvidenceDir）里的 code-block-<label>-<zh|en>.png + code-block-<label>.json
+// 产出: 证据目录（walkEvidenceDir；要点名就设 NOMI_WALK_OUT，这个启动器不收 --out）里的 code-block-<label>-<zh|en>.png + code-block-<label>.json
 //
 // 真 app、真 Agent 面板、真出站请求：loopback 模型按用户截图那样回一段「中文版 / 英文版提示词 + 一段 JSON 参数」。
 // 量的是用户说的四件事，全部读 computed style / 几何，不靠截图猜：
@@ -16,12 +16,10 @@ import { assertMockupContract, clickOrFail, expect, expectVisible, screenshotSet
 import codeBlockIntentContract from '../../docs/design/mockups/contracts/2026-09-25-agent-panel-tidy-code-block.intent.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { ASSISTANT_MESSAGE, CREATION_PANEL, DOCUMENT, chooseAssistantModel, createRuntimeWalk, recorded, sendCreation, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
-import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 // 标签走环境变量：runtime walk 的启动器只认 `--packaged <path>` 一种参数。
 const label = process.env.NOMI_EVIDENCE_LABEL || 'after'
 if (!['before', 'after'].includes(label)) throw new Error('Usage: NOMI_EVIDENCE_LABEL=before|after node tests/ux/agent-code-block.walk.mjs')
-const outDir = walkEvidenceDir()
 
 const PROMPT_EN = 'A cozy vintage camera shop at dawn, warm golden light slanting through the display window, dust motes floating in the air, shelves lined with film cameras and lenses, a small deer figurine on the counter, cinematic composition, 35mm film grain, shallow depth of field, soft shadows, photorealistic, 16:9'
 const REPLY = [
@@ -85,6 +83,7 @@ async function switchToEnglish(win) {
 }
 
 const walk = await createRuntimeWalk('agent-code-block')
+const outDir = walk.outputDir
 const evidence = { label, observations: {} }
 let failure
 try {

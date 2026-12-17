@@ -5,10 +5,10 @@ import { expect, applyColorSchemeForShot, screenshotSettled } from './_assert.mj
 import { measureDisclosureHierarchy } from './_feel.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk, chooseAssistantModel, sendCreation, recorded, hasToolResult, waitForV4TurnIdle, CREATION_PANEL, DOCUMENT } from './agent-runtime-walk-support.mjs'
-import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const out = walkEvidenceDir()
 const walk = await createRuntimeWalk('agent-process-tone')
+// 截图和走查报告同一个证据目录（walkEvidenceDir 给的；要点名就设 NOMI_WALK_OUT，这个启动器不收 --out）。
+const out = walk.outputDir
 let failure
 try {
   const { win } = await walk.start({ first: true })

@@ -3,8 +3,10 @@
 //
 //   pnpm build
 //   python3 scripts/with-gates-lock.py -- node tests/ux/agent-prompt-language.rehearsal.walk.mjs
-//   # 报告默认写进证据目录（walkEvidenceDir）；刷新仓库里带标签的留档（main / combined）时点名目录：
-//   NOMI_REHEARSAL_LABEL=main python3 scripts/with-gates-lock.py -- node tests/ux/agent-prompt-language.rehearsal.walk.mjs --out docs/evidence/2026-12-13-agent-prompt-language/rehearsal
+//   # 指定报告文件名标签（main / combined）：
+//   NOMI_REHEARSAL_LABEL=main python3 scripts/with-gates-lock.py -- node tests/ux/agent-prompt-language.rehearsal.walk.mjs
+//   # 报告写进证据目录（walkEvidenceDir，跑完打印路径）；要刷新仓库里的留档，把打印出的 <标签>.json
+//   # 拷进 docs/evidence/2026-12-13-agent-prompt-language/rehearsal/（这个启动器不收 --out）。
 //
 // 真 Electron、真设置语言切换与主进程语言同步、真 Agent lane、真 search_library 与 draft_shots 执行；
 // 大脑用本机回环夹具（agent-runtime-fixture.mjs），公网零出站、一分钱不花。
