@@ -25,6 +25,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import crypto from 'node:crypto'
+import { checkedReport, readInputs } from './real-media-release-checklist.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REGISTRY_FILE = 'tests/ux/real-media-fixtures.json'
@@ -248,7 +249,7 @@ export function evaluate({ registry, debt, baseline, synthetic, testFiles, today
   return { errors, warnings, added, removed, synthetic }
 }
 
-function main() {
+async function main() {
   const registry = readJson(REGISTRY_FILE)
   const debt = readJson(DEBT_FILE)
   const baselinePath = path.join(repoRoot, BASELINE_FILE)
@@ -278,6 +279,8 @@ function main() {
     repoFileExists: (relative) => fs.existsSync(path.join(repoRoot, relative)),
   })
 
+  const checklist = checkedReport(await readInputs())
+  errors.push(...checklist.problems)
   for (const w of warnings) console.log(`· ${w}`)
   if (errors.length > 0) {
     console.error(`\n✖ check:real-media-fixture 红了（${errors.length} 条）：`)
@@ -288,8 +291,8 @@ function main() {
     process.exit(1)
   }
   console.log(
-    `✔ check:real-media-fixture：${registry.requiredClasses.length} 类覆盖面在册，合成夹具构造 ${scanned.length} 条（基线只减不增）`,
+    `✔ check:real-media-fixture：${registry.requiredClasses.length} 类覆盖面在册，发版清单 ${checklist.summary.total} 项，合成夹具构造 ${scanned.length} 条（基线只减不增）`,
   )
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
