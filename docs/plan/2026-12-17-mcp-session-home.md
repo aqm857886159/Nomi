@@ -163,6 +163,34 @@
 
 文案无新增，zh / en 走现有常量。
 
+## 5 中途表
+
+外部 AI 关着 Nomi 时调用，Nomi 是后台冷启，没有 Nomi 界面里的回执；「回执」都是宿主那一侧的 JSON-RPC 回帧。本刀不花钱，「花费怎样」一栏换成「会不会重复执行」。证据 `B` = `electron/capabilityCore/mcpHttpBridge.test.ts`，`F` = `mcpHttpForwarder.test.ts`，`I` = `mcpInstanceBoot.test.ts`。「断网」：转发口到 Nomi 全是本机回环，不走外网，没有专测的格一律 unverified。
+
+| 状态 \ 打断 | 停（宿主取消） | 关窗（宿主关掉 / 走了） | 断网 | 重启（Nomi 退出再开 / 宿主重连） | 连点 |
+|---|---|---|---|---|---|
+| 被动帧本地答（Nomi 关着） | 本地即答，没有等待可取消 · 被动帧无副作用，不存在重复执行 · 回帧在宿主 · unverified（无专测取消被动帧） | Nomi 关着没有窗口；宿主走了，桥随宿主连接结束 · 无副作用 · 无回执 · unverified | 不经外网 · unverified | 本地握手后用户自己打开 Nomi：第一个被动帧补握手再转发，之后直接转发（B:472）；Nomi 换了实例：被动帧先补握手再转发，不冷启（B:459） · 无副作用 · 回帧在宿主 | 七种被动帧连发，各自本地答，拉起 0 次（B:302、F:317）；退出后连续 ping / 刷新列表若干轮拉起 0 次（B:432、F:374） · 无副作用 |
+| 冷启等待中（第一个真调用在等 Nomi 起来） | 宿主取消：这一次不回帧、不往上游发、不重放；冷启照常完成，下一次真调用直接走（B:377） · 不重复执行 · 回执：被取消的请求不回帧 | 宿主走了：正在等的冷启被中止（B:405）；已拉起的 Nomi 按后台空闲 10 分钟自退（★4「取消中」） · 调用没发出，不执行 · 无回执 | 不经外网 · unverified | 冷启失败：调用拿到「Nomi 在 60 秒内未能启动，请手动打开后重试。」，不往上游发（B:394）；连续 3 次拉起即退出进入熔断，30 秒后可再试一次（I:63） · 调用没执行 · 回帧在宿主；冷启中用户自己打开 Nomi：unverified | 并发两个真调用：只冷启一次、只补一次握手、只发一轮 list_changed，两个都成功（B:360） · 两个调用各执行一次 |
+| 已受理转发中（调用已发给 Nomi） | 宿主取消已转发的调用：unverified（B:377 只覆盖等冷启阶段） | 宿主走了：unverified | 断流且 Nomi 走了：宿主只收到错误，不冷启、不重放，上游只见过这一次调用（B:492、F:392） · 不重复执行 · 回帧在宿主 | 同左一格（Nomi 退出即断流）：不重放（B:492、F:392）；同端口重启的可重复请求才重握手重试一次（B:236，限被动 / 读类帧） · 真调用不重复 | 转发中连点：unverified（等冷启阶段的并发见上） |
+| Nomi 已在跑 | unverified | unverified | 不经外网 · unverified | 用户手动退出 Nomi：被动帧本地答、通知丢掉、不冷启，之后真调用冷启一次（B:432、F:374）；握手时 Nomi 刚走：本地答不回错（B:485） · 无重复 | unverified（沿用主线转发，本刀未改） |
+
+## 6 外部数据与失败
+
+| 外部来源 | 规范链接 | 我们的偏差 | 失败时用户看到什么 |
+|---|---|---|---|
+| MCP 宿主发来的帧（stdio JSON-RPC） | [MCP 2025-06-18 lifecycle](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle)；静态面板 [MCP Apps SEP-1865](https://raw.githubusercontent.com/modelcontextprotocol/ext-apps/main/specification/2026-01-26/apps.mdx)（链接见 ★0） | ①Nomi 关着时转发口自己做服务端本地答 initialize 与六类被动帧，等真调用冷启后再用宿主当初那条 initialize 给上游补一次握手（规范不谈代理，B:343）；②本地握手时宿主的 `notifications/initialized` 不转上游（B:302）；③不强制「initialize 前只许 ping」；④版本协商交 SDK：支持就回原版本，否则回列表第一个 | 条目没带冷启命令的真调用：回「请先打开 Nomi」（`NOMI_UNREACHABLE_MESSAGE`，B:318）；冷启失败：回冷启核的那句人话（B:394）；被动帧不会因 Nomi 关着而出错 |
+| 宿主配置文件（Claude / Cursor / Claude Desktop 的 JSON、Codex 的 toml 里的 Nomi 条目） | 各宿主自家格式，没有统一规范；本卡未逐家核官方链接：unverified | 条目里多带冷启命令与身份签名 env（宿主不认识的字段由宿主原样透传）；老条目由启动修复改写并留 `.nomi-backup`（★1c） | 条目地址被改成别的端口 / 签名不对：一帧不本地答、一次不拉起，每个请求回「请先打开 Nomi」，身份不出门（F:404、F:435、F:445）；老条目没冷启命令：被动帧照答，真调用回「请先打开 Nomi」，重启 Nomi 由启动修复补上（★4「能力不可用」、F:347） |
+| Nomi 冷启命令（`NOMI_MCP_APP_COMMAND` / `NOMI_MCP_APP_ARGS` 拉起 Nomi 主进程） | 无外部规范，是我们自己的约定，进程拉起走操作系统 | 沿用 `mcpInstanceBoot.ts`：后台拉起、等广告与端口就绪上限 60 秒，连续失败熔断 | 冷启超时或进程退出：「Nomi 在 60 秒内未能启动，请手动打开后重试。」或「Nomi 在 60 秒内未就绪，请稍后重试。」（`mcpInstanceBoot.ts:413-415`，中英各一份）；熔断期内直接回同类错误，30 秒后允许再试一次（I:63）；不会说成密钥问题 |
+
+## 8 真实条件
+
+- [ ] Windows：unverified（本刀无 Windows 运行记录；转发口拉起子进程的路径只在 macOS 本机跑过）
+- [x] 英文界面：本刀无界面；本地答的被动帧 zh / en 与活着的 Server 逐字节对照（`mcpPassiveDiscovery.test.ts`，见 ★1 指标）；错误文案走现有 zh / en 常量
+- [ ] 干净安装：unverified（老条目升级探针用临时 HOME，不等于真干净安装，见 ★1c）
+- [ ] 真宿主（Claude Desktop / Cursor / Codex）：unverified（判据 1、2、5 用真转发口子进程 + 假 Nomi，宿主一侧是官方 SDK 客户端，不是真宿主）
+- [ ] 真 Electron 冷启：本卡的子进程测试用假 Nomi；真 Electron 冷启另有一条 e2e（分支 `test/mcp-forwarder-cold-start`），本机已跑通，未合入，当前仍 unverified
+- 最小窗口 / 真规模 / 真付费 / 键盘全程：不适用（无界面、不花钱、只读 + 草稿调用）
+
 ## ★7 性能
 
 功能分类由路径推出「新增功能 / 性能」（diff 新增 AbortController），按卡填四项：

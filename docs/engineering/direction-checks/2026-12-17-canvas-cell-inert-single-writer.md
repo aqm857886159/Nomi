@@ -13,6 +13,7 @@
 | 提交 / bug | 直接原因 | 类 |
 |---|---|---|
 | 本机跑单步档（`generation-lock-exit.walk.mjs --single-actions`，不在夜跑里）红在 `findCanvasBlankPoint` 返回 null，#2035 分支和 main 都红（本次） | 列表详情里开着大图点顶栏切回画布。`GenerationWorkspace` 把画布层的 inert 摘了，随后灯箱卸载，清理时把记下的 `true` 写回 | 同一状态两个写入方，命令式快照覆盖渲染结果 |
+| #2036 合入当晚 `agent-panel-mechanics.walk.mjs` 夜跑红（run 50069906520，`inert: false`） | 走查的夹具手写了一个 `.workbench-generation__canvas`，再直接渲染大图灯箱。灯箱不写 inert 以后，没有宿主替它写，灯箱盖着时格子永远点得动。产品没坏，是夹具绕开了唯一的写入方 | 同一类的另一面：#2036 的普查只扫 `src`，没扫到 `tests/ux/fixtures` 里的渲染处。改法：夹具挂真宿主 `GenerationWorkspace`、删掉手写的画布格；普查加一条「夹具渲染只盖画布格的灯箱，就得挂 GenerationWorkspace」 |
 | `src/workbench/generation/` 近 14 天的 3 个 fix（`9f4c41907` 迷你画面窗卸载，`bdb4ad260`、`1844df4eb` 画布与时间轴把手） | 各自不同 | 和本类无关，只因同目录被计数 |
 | `src/design/` 近 14 天的 10 个 fix（排版平衡、NomiSelect、尺寸把手等） | 各自不同 | 和本类无关；`modalInputLayer.ts` 本身 14 天内没有 fix |
 
@@ -31,6 +32,7 @@
 | 换一个会在灯箱开着时改画布层 inert 的入口，比如切页、导演台开关或新的列表形态，同样会被灯箱的快照覆盖 | `src/workbench/generation/canvasCellInert.test.tsx` 的旧案在修前红（已跑，见 PR）；`modalInputLayerCensus` 的命令式写 inert 检查拦住新写法 |
 | 切镜面板、截图裁剪也登记了「盖住画布格」，但下面照样能 Tab 进去 | 修后由登记表统一算 inert，三个灯箱同一条规则；`modal-input-priority.walk.mjs` A15b 在真窗里证明大图开着时节点拿不到焦点。被 inert 挤掉的焦点由 `useModalInputLayer` 一处在关层时还回去，三个灯箱共用（`canvasCellInert.test.tsx` 去掉它就红） |
 | 只在灯箱里改成「只还原自己改过的」，下一次还会有第三个写入方 | 普查测试扫生产代码里所有命令式写 inert，有一处就红 |
+| 又有夹具手写一份画布格再渲染灯箱，走查量到的是夹具而不是产品 | `modalInputLayerCensus.test.ts`「只盖画布格的层离不开真宿主」：`tests/ux/fixtures` 里渲染 canvas-cell 灯箱却没挂 `GenerationWorkspace` 的，一处就红 |
 
 2027-01-17 复查：以上任一条重现，就重开并找新的写入方。
 

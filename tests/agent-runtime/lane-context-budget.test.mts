@@ -257,6 +257,11 @@ test('NF-0928-0003 one user turn that keeps re-reading a long script carries onl
   for (const [index, count] of han.entries()) {
     assert.ok(count <= han[0]! + oneCopy * 1.05, `request ${index} carries ${count} Han chars; one copy is ${oneCopy}: ${JSON.stringify(han)}`);
   }
-  // 旧副本换成的那一行说明指向取代它的调用，而不是悄悄消失。
-  assert.match(JSON.stringify(fixture.http.requests.at(-1)!.body), /Earlier read_script result omitted[^"]*read-4/);
+  // 每个旧副本保留一条说明，后续读取不改变它。
+  const notes = fixture.http.requests.map(request =>
+    JSON.stringify(request.body.messages).match(/Earlier read_script result omitted[^"]*/g) ?? []);
+  for (let i = 2; i <= reads; i++) {
+    assert.equal(notes[i]!.length, i - 1);
+    assert.deepEqual(notes[i]!.slice(0, -1), notes[i - 1]);
+  }
 });

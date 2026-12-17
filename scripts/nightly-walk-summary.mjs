@@ -305,12 +305,19 @@ function mergeState(result, prior) {
     entry.latestEvidenceRun = result.receipt.run
     state.walks[r.walk] = entry
   }
-  // 走查被登记进夜跑排除名单（tests/ux/nightly-ci-exclusions.json，经评审的显式动作）：它的旧红不再属于夜跑，清出状态，
-  // 否则永远挡着 recovered。只是「这晚没看到」（没登记）的红照旧保留——没观察到不等于修好了。
+  // 状态账里每一条都得有主人，主人不在了旧红就清出去，否则永远挡着 recovered：
+  // · 走查被登记进夜跑排除名单（tests/ux/nightly-ci-exclusions.json，经评审的显式动作）：它不再属于夜跑；
+  // · 走查键（仓内路径）的主人是那个文件，文件删了就没主人——删走查的 PR 不会顺手改状态账
+  //   （vendor-connection-health 11-18 随 #1560 删掉，#1121 的「仍记红」里挂了一个月）；
+  // · 性能场景键的主人是场景登记表（和应跑清单同一份），登记表里没了就没主人。
+  // 只是「这晚没看到」、主人还在的红照旧保留——没观察到不等于修好了。
   if (result.integrity.complete) {
     const excluded = loadNightlyExclusions(repoRoot)
+    const plan = perfSmokePlanFor(repoRoot, {})
+    const scenarios = new Set([...plan.runnable, ...plan.needsRealMedia, ...plan.pending])
+    const hasOwner = (key) => key.includes('/') ? fs.existsSync(path.join(repoRoot, key)) : scenarios.has(key)
     const observed = new Set(result.stateRows.map((r) => r.walk))
-    for (const walk of Object.keys(state.walks)) if (excluded.has(walk) && !observed.has(walk)) delete state.walks[walk]
+    for (const walk of Object.keys(state.walks)) if (!observed.has(walk) && (excluded.has(walk) || !hasOwner(walk))) delete state.walks[walk]
   }
   const recovered = !result.debtBlocked && prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.skipped.length === 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green')
   const integrityRegressed = prior.status === 'ok' && prior.state.integrityComplete && !result.integrity.complete

@@ -1075,6 +1075,64 @@ export function descendantPids(rootPid, list = () => execFileSync('ps', ['-A', '
   return found
 }
 
+/** 这些 pid 里此刻还活着的。僵尸不算：它已经退出，只是还没被收尸，不会再写任何东西。 */
+export function livePids(pids, list = (ids) => execFileSync('ps', ['-o', 'pid=,stat=', '-p', ids.join(',')], { encoding: 'utf8' })) {
+  if (pids.length === 0) return []
+  if (process.platform === 'win32') {
+    return pids.filter((pid) => { try { process.kill(pid, 0); return true } catch (error) { return error.code === 'EPERM' } })
+  }
+  let out
+  try { out = list(pids) } catch (error) {
+    // ps 一个都没找到时退出码是 1、输出为空；别的失败（ps 不在等）不能当成「都退了」。
+    if (error?.status === 1 && !String(error.stdout ?? '').trim()) return []
+    throw error
+  }
+  const alive = new Set()
+  for (const line of out.split('\n')) {
+    const [pid, stat = ''] = line.trim().split(/\s+/)
+    if (pid && !stat.startsWith('Z')) alive.add(Number(pid))
+  }
+  return pids.filter((pid) => alive.has(pid))
+}
+
+/** 这个进程此刻开着的、在 dir 底下的文件（Linux 读 /proc，macOS 用 lsof；拿不到就是空表）。 */
+export function openFilesUnder(pid, dir) {
+  // lsof / proc 报的是解过链接的真路径（macOS 的临时区 /var → /private/var），两种写法都认。
+  let real = dir
+  try { real = fs.realpathSync(dir) } catch { /* 目录已不在 */ }
+  const inside = (file) => [dir, real].some((root) => file === root || file.startsWith(`${root}${path.sep}`))
+  try {
+    if (process.platform === 'linux') {
+      const fdDir = `/proc/${pid}/fd`
+      return [...new Set(fs.readdirSync(fdDir).map((fd) => { try { return fs.readlinkSync(path.join(fdDir, fd)) } catch { return '' } }).filter(inside))]
+    }
+    if (process.platform === 'darwin') {
+      const out = execFileSync('lsof', ['-Fn', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      return [...new Set(out.split('\n').filter((line) => line.startsWith('n')).map((line) => line.slice(1)).filter(inside))]
+    }
+  } catch { /* 进程刚退或没权限：列不出 */ }
+  return []
+}
+
+function commandOf(pid) {
+  try { return execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).trim().slice(0, 160) } catch { return '?' }
+}
+
+/**
+ * 等关之前拍下的进程树（主进程 + 子孙）全部退出，按 pid 查，最多等 boundMs。
+ * 返回到上限还活着的那些：pid、命令行、它此刻开着的 watchDir 底下的文件。空表 = 都退了。
+ * 用在删目录之前：还有进程在往里写，删了也会被写回来。
+ */
+export async function waitForProcessTreeExit(pids, { boundMs, watchDir, pollMs = 100 } = {}) {
+  const deadline = Date.now() + boundMs
+  let alive = livePids([...new Set(pids.filter(Boolean))])
+  while (alive.length > 0 && Date.now() < deadline) {
+    await sleep(pollMs)
+    alive = livePids(alive)
+  }
+  return alive.map((pid) => ({ pid, command: commandOf(pid), files: watchDir ? openFilesUnder(pid, watchDir) : [] }))
+}
+
 /**
  * 关掉一个 Electron，保证一定往下走：优雅关闭最多等 boundMs；过了就 SIGKILL 它和关之前拍下的子孙进程
  * （只动这一棵树，不按名字杀），再放掉它的标准输入 / 输出 / 错误管道和进程句柄——Linux 上帮手进程攥着的管道
