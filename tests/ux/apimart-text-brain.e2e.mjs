@@ -11,16 +11,17 @@
 // **会花真实额度（仅文本，极少）**。额度闸：不显式 APIMART_E2E=1 / APIMART_API_KEY 就 SKIP。
 // 用法：pnpm run build && APIMART_E2E=1 node tests/ux/apimart-text-brain.e2e.mjs
 import { launchNomiApp } from "./_launchApp.mjs";
+import { paidProviderKey } from "./_paidProviderKey.mjs";
 import { runAgentProbe } from "./_agentProbe.mjs";
 
 
-if (!process.env.APIMART_E2E && !process.env.APIMART_API_KEY) {
+if (!process.env.APIMART_E2E && !paidProviderKey("APIMART_API_KEY")) {
   console.log("SKIP apimart-text-brain.e2e: 会花额度。APIMART_E2E=1 node tests/ux/apimart-text-brain.e2e.mjs 才跑（用 app 已配 apimart key）。");
   process.exit(0);
 }
 
 const MODEL_KEY = process.env.APIMART_TEXT_MODEL || "deepseek-v4-pro";
-const ENV_KEY = process.env.APIMART_API_KEY;
+const ENV_KEY = paidProviderKey("APIMART_API_KEY");
 const STORY = "一个程序员深夜加班，灵感突现，敲下最后一行代码，窗外天亮了。";
 
 const { app, win } = await launchNomiApp({

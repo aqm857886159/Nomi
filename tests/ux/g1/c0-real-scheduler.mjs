@@ -7,6 +7,7 @@ import { shots, createSyntheticC0Media } from './c0-fixture.mjs'
 import { scorePlanner } from './c0-r30.mjs'
 import path from 'node:path'
 import { readLaneTranscripts, laneMessages } from '../agent-lane-observer.mjs'
+import { paidProviderKey, paidProviderKeyHint } from '../_paidProviderKey.mjs'
 import { prepareIsolation } from '../../../evals/lib/isoApp.mjs'
 import { publicPrices, quoteC0, assertAffordable, REAL_MODELS, requestQuote, officialPlannerPrice } from './c0-real-budget.mjs'
 
@@ -40,11 +41,13 @@ export async function createRealScheduler({ tempRoot, attemptDir, outputDir, rep
   report.quote = quote
   // Reject before copying settings or decrypting credentials when a complete film is unaffordable.
   if (!planOnly && !mixed) assertAffordable(quote)
+  // 官方 planner 的密钥只经付费轨拿，再经 app.evaluate 参数交给被测 App 主进程（启动器不再把 shell 里的供应商密钥带进 App）。
+  const officialKey = planner.vendor === 'deepseek-official' ? paidProviderKey('DEEPSEEK_API_KEY') : ''
   const iso = prepareIsolation(tempRoot, { requireCatalog: true })
   const catalogFile = path.join(iso.settingsDir, 'model-catalog.json')
   const catalog = JSON.parse(fs.readFileSync(catalogFile, 'utf8'))
   if (planner.vendor === 'deepseek-official') {
-    if (!process.env.DEEPSEEK_API_KEY) throw Error('C0_OFFICIAL_CREDENTIAL_REQUIRED')
+    if (!officialKey) throw Error(`C0_OFFICIAL_CREDENTIAL_REQUIRED：${paidProviderKeyHint('DEEPSEEK_API_KEY')}`)
     catalog.vendors = catalog.vendors.filter(v => v.key !== planner.vendor)
     catalog.vendors.push({ key: planner.vendor, name: 'DeepSeek Official',
       enabled: true, baseUrlHint: 'https://api.deepseek.com', providerKind: 'openai-compatible', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
@@ -121,7 +124,7 @@ export async function createRealScheduler({ tempRoot, attemptDir, outputDir, rep
       try { await watchCredential({ directory: attemptDir, kill: () => { credentialBlocked = true; app.process().kill('SIGKILL') }, run: credentialMarker => app.evaluate(async (_electron, options) => {
         const module = await process.mainModule.require(options.bridge)
         globalThis.__c0Dispatch = await module.attachRealDispatch(options)
-      }, { bridge, quote, ledgerPath, mediaFiles, requestsPath: path.join(attemptDir, 'model-requests.json'), credentialMarker }) }) } finally { fs.rmSync(bridge, { force: true }) }
+      }, { bridge, quote, ledgerPath, mediaFiles, requestsPath: path.join(attemptDir, 'model-requests.json'), credentialMarker, officialKey }) }) } finally { fs.rmSync(bridge, { force: true }) }
 
     },
     async selectPlanner(win) { await selectPlannerInUi(win, models.text) },

@@ -1579,11 +1579,6 @@
       "count": 1
     }
   },
-  "tests/ux/find-reference.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/fixtures/canvas-performance-fixture.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1

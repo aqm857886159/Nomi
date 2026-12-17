@@ -6,19 +6,20 @@
 // **会花真实额度**。key 处理：默认用 app 里**已配置的 apimart key**（dev userData 的 catalog 自解密，
 // 无需明文）；若设了 APIMART_API_KEY 则覆盖写入。apimart 未配 key → SKIP（不失败）。
 // 用法：pnpm run build && node tests/ux/seedance-apimart.e2e.mjs
-//   可选 APIMART_API_KEY=xxx（覆盖）/ SEEDANCE_FF=<首帧URL> / SEEDANCE_LF=<尾帧URL>。720p + 无音频省额度。
+//   可选 NOMI_SPEND_OK=1 APIMART_API_KEY=xxx（覆盖）/ SEEDANCE_FF=<首帧URL> / SEEDANCE_LF=<尾帧URL>。720p + 无音频省额度。
 import { launchNomiApp } from "./_launchApp.mjs";
+import { paidProviderKey } from "./_paidProviderKey.mjs";
 
 
 // 额度安全闸（opt-in）：默认跳过，防跑 e2e 套件时误烧额度。显式 APIMART_E2E=1（用 app 已配的 key）
-// 或设 APIMART_API_KEY=xxx 才真跑。对齐 seedance.e2e 的「不显式就不花钱」。
-if (!process.env.APIMART_E2E && !process.env.APIMART_API_KEY) {
+// 或设 NOMI_SPEND_OK=1 APIMART_API_KEY=xxx 才真跑。对齐 seedance.e2e 的「不显式就不花钱」。
+if (!process.env.APIMART_E2E && !paidProviderKey("APIMART_API_KEY")) {
   console.log("SKIP seedance-apimart.e2e: 会花额度。显式 APIMART_E2E=1 node tests/ux/seedance-apimart.e2e.mjs 才跑（用 app 已配 apimart key）。");
   process.exit(0);
 }
 const FIRST = process.env.SEEDANCE_FF || "https://picsum.photos/seed/nomi-ff/1280/720";
 const LAST = process.env.SEEDANCE_LF || "https://picsum.photos/seed/nomi-lf/1280/720";
-const ENV_KEY = process.env.APIMART_API_KEY;
+const ENV_KEY = paidProviderKey("APIMART_API_KEY");
 
 let passed = 0;
 function assert(cond, label) {

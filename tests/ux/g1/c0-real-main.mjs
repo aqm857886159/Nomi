@@ -6,7 +6,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { planSampleFetch } from './c0-plan-sample-budget.mjs'
 import { budgetedFetch, CNY_PER_USD, drainTextUsage } from './c0-real-budget.mjs'
-export async function attachRealDispatch({ quote, ledgerPath, mediaFiles = [], requestsPath, credentialMarker }) {
+export async function attachRealDispatch({ quote, ledgerPath, mediaFiles = [], requestsPath, credentialMarker, officialKey = '' }) {
   const require = createRequire(import.meta.url)
   const { app } = require('electron')
   const compiled = path.join(app.getAppPath(), 'dist-electron')
@@ -14,7 +14,7 @@ export async function attachRealDispatch({ quote, ledgerPath, mediaFiles = [], r
   const catalogFile = path.join(process.env.NOMI_SETTINGS_DIR, 'model-catalog.json')
   const catalog = JSON.parse(fs.readFileSync(catalogFile, 'utf8'))
   if (quote.plannerVendor === 'deepseek-official') {
-    const secret = process.env.DEEPSEEK_API_KEY
+    const secret = officialKey
     if (!secret) throw Error('C0_OFFICIAL_CREDENTIAL_REQUIRED')
     const date = new Date().toISOString()
     catalog.apiKeysByVendor[quote.plannerVendor] = makeApiKeyRecordFromPlain(secret, quote.plannerVendor, true, date, date)
@@ -26,7 +26,7 @@ export async function attachRealDispatch({ quote, ledgerPath, mediaFiles = [], r
   const originalGlobalFetch = globalThis.fetch
   const proxy = require(path.join(compiled, 'systemProxy.js'))
   const observe = createTransportEvidence({ evidencePath: path.join(path.dirname(requestsPath), 'transport-evidence.json'),
-    redact: value => String(value).split(key).join('[REDACTED]').split(process.env.DEEPSEEK_API_KEY || '\0').join('[REDACTED]'),
+    redact: value => String(value).split(key).join('[REDACTED]').split(officialKey || '\0').join('[REDACTED]'),
     proxyState: () => { const status = proxy.getProxyStatus(); return { viaProxy: Boolean(status.activeUrl), source: status.source, mode: status.mode,
       route: status.activeUrl ? 'PROXY (address omitted)' : 'DIRECT', limitation: 'application routing; transparent TUN cannot be observed' } } })
   const ledger = fs.existsSync(ledgerPath) ? JSON.parse(fs.readFileSync(ledgerPath, 'utf8'))

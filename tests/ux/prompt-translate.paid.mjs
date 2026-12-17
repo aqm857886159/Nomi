@@ -14,8 +14,8 @@
 //   · 翻译钮在优化钮左边（几何量出来，不信 DOM 顺序）。
 // 另记调用次数 / 成功次数 / 单次耗时进报告。
 //
-// 用法：先 pnpm run build；DEEPSEEK_API_KEY 取自 env（`set -a; . ~/.nomi-secrets.env; set +a`）。
-//   node tests/ux/prompt-translate.walk.mjs
+// 用法：先 pnpm run build；DEEPSEEK_API_KEY 取自 env，只在 NOMI_SPEND_OK=1 时给到（`set -a; . ~/.nomi-secrets.env; set +a`）。
+//   NOMI_SPEND_OK=1 node tests/ux/prompt-translate.paid.mjs
 // 产出：tests/ux/shots/prompt-translate/*.png + report.json（key 不进任何日志/截图/报告）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -24,9 +24,10 @@ import { addCanvasNodeFromRail } from './_canvasRail.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { clickOrFail, expect, expectVisible, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { canvasAddBar, newProjectEntry } from './_shell.mjs'
+import { paidProviderKey, paidProviderKeyHint } from './_paidProviderKey.mjs'
 
-const API_KEY = process.env.DEEPSEEK_API_KEY
-if (!API_KEY) throw new Error('需要 DEEPSEEK_API_KEY（真实文本模型走查，不许 mock）：set -a; . ~/.nomi-secrets.env; set +a')
+const API_KEY = paidProviderKey('DEEPSEEK_API_KEY')
+if (!API_KEY) throw new Error(`需要 DEEPSEEK_API_KEY（真实文本模型走查，不许 mock）：set -a; . ~/.nomi-secrets.env; set +a。${paidProviderKeyHint('DEEPSEEK_API_KEY')}`)
 
 const VENDOR = 'deepseek-official'
 const MODEL = 'deepseek-chat'

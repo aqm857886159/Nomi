@@ -2,6 +2,7 @@
 import path from 'node:path'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
+import { paidProviderKey } from './_paidProviderKey.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
 import {
@@ -13,7 +14,8 @@ import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const shotsDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR ??= shotsDir
-const realKey = process.env.RH_KEY
+// 真 key 只在被点头花钱时（NOMI_SPEND_OK=1）才拿得到；否则用夹具 key 与合成凭据。
+const realKey = paidProviderKey('RH_KEY')
 const { win, close } = await launchNomiApp({
   name: 'runninghub-onboarding',
   tempRoot: makeTempDir('runninghub-onboarding'),
