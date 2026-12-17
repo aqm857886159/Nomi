@@ -224,6 +224,7 @@ const COMPOSER_BAR_YIELD_IMPORTER = 'Program:has(ImportDeclaration[source.value=
 const COMPOSER_BAR_MEASURER = 'src/workbench/generationCanvas/nodes/InlineParameterBar.tsx'
 const COMPOSER_BAR_DIRECTORIES = ['src/workbench/generationCanvas/nodes/**/*.{ts,tsx}', 'src/workbench/creation/storyboard/shotRow/**/*.{ts,tsx}']
 const NON_COMPOSER_MEASUREMENTS = [
+  'src/workbench/generationCanvas/nodes/nodeScrollRegionClassName.ts', // 状态卡说明区「下面还有」提示：量自己这块滚动区放不放得下，和底栏挑样子无关
   'src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts', // 参数浮层点开时的屏幕夹紧定位（从 InlineParameterBar 原样搬出），不是底栏挑样子
   'src/workbench/generationCanvas/nodes/NodeEffectRecommendations.tsx', // 提示词推荐只留完整的前几枚，和底栏挑样子无关
   'src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx', // 节点上方工具条的屏幕夹紧定位
