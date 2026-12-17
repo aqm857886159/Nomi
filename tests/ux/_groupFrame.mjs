@@ -5,7 +5,7 @@
 //
 // 页面里读 DOM 的走查（page.evaluate）用下面的字符串常量；Playwright 定位用对应的函数。
 import { clickOrFail } from './_assert.mjs'
-import { GROUP_TOOLBAR, groupGenerateButton } from './_groupGenerate.mjs'
+import { GROUP_TOOLBAR } from './_groupGenerate.mjs'
 
 /** 框体（绝对定位的 div，带 data-group-id）。 */
 export const GROUP_FRAME_SELECTOR = '.generation-canvas-v2__group-box[data-group-id]'
@@ -87,16 +87,4 @@ export async function selectFrameByBlankClick(frame) {
 export async function clickFrameToolbarAction(win, frame, action) {
   await selectFrameByBlankClick(frame)
   await clickOrFail(groupToolbarAction(win, action), `分组工具条「${action}」图标`)
-}
-
-/**
- * 「这一组一起生成」：选中框后点组工具条「生成整组」。走查要整组生成都调它，不自己点框头「生成全部」。
- * 为什么不点框头：框选中时组工具条在框上下都放不下就贴进框内，正好压在框头上；「先点画布空白取消选中」
- * 也不保证每台机器都取消得掉（2026-12-17 夜跑 generation-lock-exit 在 Linux 上红在这）。
- * 点框体空白 = 选中整组成员，工具条随之出现；框已经选中时再点一次，选区不变。两个入口走同一个派发（runFrameAction 'generate'）。
- * 专门验框头这颗按钮本身的走查，用 groupFrameGenerateAll(frame)。
- */
-export async function generateFrameFromToolbar(win, frame) {
-  await selectFrameByBlankClick(frame)
-  await clickOrFail(groupGenerateButton(win), '组工具条「生成整组」')
 }

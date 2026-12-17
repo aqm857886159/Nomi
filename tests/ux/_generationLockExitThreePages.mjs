@@ -1,7 +1,7 @@
 import { confirmLockExitSpend } from './_generationLockExitHosting.mjs'
 import { expectCssColor, expectToken } from './_generationLockExitApprovedCard.mjs'
 import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
-import { GROUP_FRAME_SELECTOR, generateFrameFromToolbar } from './_groupFrame.mjs'
+import { GROUP_FRAME_SELECTOR, groupFrameGenerateAll } from './_groupFrame.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -21,8 +21,8 @@ export async function threePageLockExitJourney(input) {
   const { projectId, proxy, locale, screenshotDir, restart } = input
   const t = key => uiText(locale, key)
   const dialog = '[data-spend-confirm-dialog]'
-  // 整组生成只走组工具条（_groupFrame.mjs 的主人）：框选中时工具条会压住框头「生成全部」。
-  const generateGroup = () => generateFrameFromToolbar(page, page.locator(GROUP_FRAME_SELECTOR).first())
+  // 框头「生成全部」从主人 _groupFrame.mjs 拿；这份旅程点它时框没被选中，框头不会被组工具条压住。
+  const generateGroup = () => groupFrameGenerateAll(page.locator(GROUP_FRAME_SELECTOR).first()).click()
   const report = { locale, checks: {}, screenshots: [] }
   const nodes = async () => (await readProject(page, projectId)).payload.generationCanvas.nodes
   const shot = async name => { await waitForVisualQuiescence(page); fs.mkdirSync(screenshotDir, { recursive: true }); const file = path.join(screenshotDir, `${locale}-${name}.png`); await page.screenshot({ path: file }); report.screenshots.push(file) }

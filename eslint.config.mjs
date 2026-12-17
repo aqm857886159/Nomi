@@ -156,11 +156,11 @@ const walkDialogLocatorSelectors = [
   { selector: 'Literal[value=/fixed[.]inset-0/]', message: WALK_DIALOG_LOCATOR_MESSAGE },
   { selector: 'TemplateElement[value.raw=/fixed[.]inset-0/]', message: WALK_DIALOG_LOCATOR_MESSAGE },
 ]
-// 分组框「生成全部」只有一个主人 tests/ux/_groupFrame.mjs：整组生成调 generateFrameFromToolbar()，专门验框头这颗钮用 groupFrameGenerateAll() / GROUP_FRAME_GENERATE_ALL_SELECTOR。
-// 2026-12-17 夜跑：lock-exit 三份走查自己写 [data-frame-generate-all] 去点框头，框选中时组工具条贴进框内压住框头，点击被挡、超时红。
+// 分组框头「生成全部」的选择器只有一个主人 tests/ux/_groupFrame.mjs：groupFrameGenerateAll(frame) / GROUP_FRAME_GENERATE_ALL_SELECTOR。
+// 2026-12-17 夜跑：lock-exit 走查自己写 [data-frame-generate-all] 去点框头，框还选着、组工具条贴进框内压住框头，点击被挡、超时红。
 // 主人文件 10-10 起写着「不要各抄一份选择器」，没人拦，所以这里按字面量拦（字符串和模板片段，注释不算）。
 const walkGroupGeneratePlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
-const WALK_GROUP_GENERATE_MESSAGE = '整组生成用 tests/ux/_groupFrame.mjs 的 generateFrameFromToolbar(win, frame)（选中框后点组工具条「生成整组」）；专门验框头按钮用 groupFrameGenerateAll(frame)。不要手写 [data-frame-generate-all]：框选中时工具条会压住框头。'
+const WALK_GROUP_GENERATE_MESSAGE = '框头「生成全部」从 tests/ux/_groupFrame.mjs 拿：groupFrameGenerateAll(frame) 或 GROUP_FRAME_GENERATE_ALL_SELECTOR，不手写 [data-frame-generate-all]。框选中时组工具条可能压住框头，这时整组生成点 _groupGenerate.mjs 的 groupGenerateButton(win)。'
 const walkGroupGenerateSelectors = [
   { selector: 'Literal[value=/data-frame-generate-all/]', message: WALK_GROUP_GENERATE_MESSAGE },
   { selector: 'TemplateElement[value.raw=/data-frame-generate-all/]', message: WALK_GROUP_GENERATE_MESSAGE },

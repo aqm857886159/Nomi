@@ -7,7 +7,7 @@ import { readProject, openCanvas } from './agent-runtime-walk-support.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { switchGenerationView, collapseAgentPanel, switchWorkspace, closeRailDrawer, canvasFitView, canvasZoomSlider, closeCanvasViewOptions, canvasZoomPercent } from './_shell.mjs'
 import { findCanvasBlankPoint } from './_canvasHit.mjs'
-import { GROUP_FRAME_SELECTOR, generateFrameFromToolbar } from './_groupFrame.mjs'
+import { GROUP_FRAME_SELECTOR, groupFrameGenerateAll } from './_groupFrame.mjs'
 import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { expectAbsent, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
@@ -19,8 +19,8 @@ export async function singleActionsLockExitJourney(input) {
   const t = key => uiText(locale, key), report = { checks: {}, screenshots: [] }
   const nodes = async () => (await readProject(page, projectId)).payload.generationCanvas.nodes
   const dialog = page.locator('[data-spend-confirm-dialog]')
-  // 整组生成只走组工具条（_groupFrame.mjs 的主人）：框选中时工具条会压住框头「生成全部」。
-  const generateGroup = () => generateFrameFromToolbar(page, page.locator(GROUP_FRAME_SELECTOR).first())
+  // 框头「生成全部」从主人 _groupFrame.mjs 拿；这份旅程点它时框没被选中，框头不会被组工具条压住。
+  const generateGroup = () => groupFrameGenerateAll(page.locator(GROUP_FRAME_SELECTOR).first()).click()
   const shot = async name => { await waitForVisualQuiescence(page); fs.mkdirSync(screenshotDir, { recursive: true }); const file = path.join(screenshotDir, `${locale}-single-${name}.png`); await page.screenshot({ path: file }); report.screenshots.push(file) }
   const confirm = async () => { await expect(dialog).toBeVisible(); await confirmLockExitSpend(page, report, { shot }) }
   const canvas = async () => { await switchWorkspace(page, 'generation'); await switchGenerationView(page, 'canvas'); await collapseAgentPanel(page); await page.waitForFunction(() => Boolean(window.__nomiCanvasStore)) }
