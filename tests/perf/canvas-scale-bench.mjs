@@ -34,6 +34,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp, closeNomiApp } from '../ux/_launchApp.mjs'
+import { DRIVER_EVIDENCE_ROOT } from '../ux/_walkEvidence.mjs'
+import { pickLiveWin } from '../ux/_liveWindow.mjs'
 import { createCanvasPerformanceFixture, CANVAS_PERF_SCALES } from '../ux/fixtures/canvas-performance-fixture.mjs'
 import { findCanvasBlankPoint, readCanvasFreeArea } from '../ux/_canvasHit.mjs'
 import { autoPanSafeArea } from '../ux/canvas-perf/gestureGeometry.mjs'
@@ -1041,6 +1043,14 @@ async function main() {
       } catch (error) {
         launchError = String(error?.message || error)
         console.log(`  [${scenario}] 整组失败：${launchError}`)
+        // 任何一组红了都留一张失败那一刻的图（2026-12-17）：落在系统临时区驱动证据目录，夜跑 perf-smoke 红了按它归档上传。
+        try {
+          const evidence = path.join(os.tmpdir(), DRIVER_EVIDENCE_ROOT, 'perf-failure')
+          fs.mkdirSync(evidence, { recursive: true })
+          const failedPage = app ? pickLiveWin(app.windows()) : null
+          if (failedPage) { const shot = path.join(evidence, `${scenario}-${scale ?? 'run'}.png`); await failedPage.screenshot({ path: shot }); console.log(`  [${scenario}] 失败截图 ${shot}`) }
+          else console.log(`  [${scenario}] 没有可截图的窗口（应用没起来）`)
+        } catch (shotError) { console.log(`  [${scenario}] 失败截图没截成：${shotError?.message || shotError}`) }
       } finally {
         await closeNomiApp(app).catch(() => {})
         await extras.close().catch((error) => console.log(`  [${scenario}] 假供应商收尾失败：${error?.message || error}`))

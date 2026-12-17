@@ -475,6 +475,20 @@ test('工作流在每条走查定了结论之后归档、出错不打断后面�
   assert.equal(upload.with.name.startsWith(pattern.replace('*', '')), false, '汇总只下载日志，不下载截图')
 })
 
+test('性能冒烟作业同样在每条场景定了结论之后归档失败截图 / 状态快照并上传（generation-idle-60 红过却没有现场）', () => {
+  const workflow = load(fs.readFileSync('.github/workflows/nightly-walkthroughs.yml', 'utf8'))
+  const steps = workflow.jobs['perf-smoke'].steps
+  const script = steps.find((s) => s.name?.startsWith('Run perf scenario smoke')).run
+  const at = (text) => { const index = script.indexOf(text); assert.ok(index >= 0, `工作流里没有：${text}`); return index }
+  const collect = at('node scripts/nightly-walk-summary.mjs --failure-shots "$RUNNER_TEMP/nightly-failure-shots" "$id" "$status" "$((started * 1000))"')
+  assert.ok(at('started=$(date +%s)') < at('timeout 300 xvfb-run') && at('status=$?') < collect, '开跑时间在启动前取、退出码在归档前拿到')
+  assert.ok(at('set +e') < collect && collect < script.indexOf('set -e', collect), '归档出错不能让 set -e 打断这一批')
+  const upload = steps.find((s) => s.name === 'Upload failed perf scenario screenshots')
+  assert.equal(upload.if, 'always()')
+  assert.equal(upload.with.path, '${{ runner.temp }}/nightly-failure-shots/**')
+  assert.equal(upload.with['if-no-files-found'], 'ignore')
+})
+
 // 「未跑」只有一个判官（2026-12-17，批 0 三晚都红：mcp-key-window 退出 125，工作流 bash 当红、汇总当跳过）。
 test('walkVerdict：125 跳过、0 绿、1 与读不出的红；码只出自 tests/ux/_walkSkipCode.mjs', async () => {
   const { WALK_SKIPPED_EXIT_CODE } = await import('../tests/ux/_walkSkipCode.mjs')
