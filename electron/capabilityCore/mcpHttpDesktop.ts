@@ -31,6 +31,7 @@ export async function startDesktopMcpHttp(deps: Readonly<{ rpcPort: () => number
       port,
       onActivity: deps.onActivity,
       onClientConnected: (client, name) => mcpUsageRegistry().connected(client, name),
+      onSessionError: (error, info) => logWarn('mcp', 'mcp-http-transport-error', { client: info.client, sessionId: info.sessionId }, error),
       sessionFor: (identity) => createLoopbackMcpHttpSession({
         identity,
         rpc,

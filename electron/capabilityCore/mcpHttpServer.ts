@@ -14,7 +14,10 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import { NodeStreamableHTTPServerTransport, localhostHostValidation, localhostOriginValidation } from '@modelcontextprotocol/node'
-import { DEFAULT_MAX_REQUEST_BODY_SIZE, isInitializeRequest, type JSONRPCMessage } from '@modelcontextprotocol/server'
+import {
+  DEFAULT_MAX_REQUEST_BODY_SIZE, isInitializeRequest, isJsonContentType, isJSONRPCRequest,
+  parseJSONRPCMessage, type JSONRPCMessage,
+} from '@modelcontextprotocol/server'
 
 import { createMcpConnectionContext, McpConnectionAuthenticationError, type McpConnectionContext } from './mcpConnectionContext'
 import { ignoreExpectedError } from '../shared/expectedError'
@@ -36,6 +39,7 @@ type McpHttpServerOptions = Readonly<{
   onActivity?: () => void
   /** 一个已验证的助手完成了握手（自报名只作展示）。Nomi 自己的连接测试（nomi-verify）不算。 */
   onClientConnected?: (client: string, reportedName: string | undefined) => void
+  onSessionError?: (error: Error, context: Readonly<{ client: string; sessionId?: string }>) => void
   /** 同时保留的会话上限；超出时关掉最久没动静的那条（宿主不总会发 DELETE）。 */
   maxSessions?: number
 }>
@@ -88,6 +92,19 @@ function rejectUnauthenticated(res: http.ServerResponse, method: string | undefi
   sendJson(res, 200, Array.isArray(body) ? replies : replies[0])
 }
 
+/** 只决定能否为握手腾位置。拒绝响应和错误事件仍由 SDK 的 handlePostRequest 产生。 */
+function canAdmitSession(req: http.IncomingMessage, body: unknown): boolean {
+  const accept = req.headers.accept
+  if (!accept?.includes('application/json') || !accept.includes('text/event-stream')) return false
+  if (!isJsonContentType(req.headers['content-type'])) return false
+  try {
+    const parsed = parseJSONRPCMessage(body)
+    return isJSONRPCRequest(parsed) && isInitializeRequest(parsed)
+  } catch {
+    return false
+  }
+}
+
 export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHttpServerHandle> {
   const sessions = new Map<string, Session>()
   const maxSessions = options.maxSessions ?? 32
@@ -96,7 +113,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
 
   async function evictIfFull(): Promise<boolean> {
     while (sessions.size >= maxSessions) {
-      // 先挤「测试连接」的探针，再轮到真实空闲会话里最久没动静的那条；绝不掐断仍在途的工具调用。
+      // 先挤「测试连接」的探针，再轮到真实空闲会话里最久没动静的那条；绝不掐断仍在途的请求。
       const evictable = [...sessions.entries()]
         .filter(([, entry]) => entry.nomi.inFlightCount() === 0)
         .sort((a, b) => Number(b[1].probe) - Number(a[1].probe) || a[1].lastSeen - b[1].lastSeen)
@@ -109,7 +126,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
   }
 
   async function openSession(client: string, proof: string, req: http.IncomingMessage, res: http.ServerResponse, body: unknown): Promise<void> {
-    if (!(await evictIfFull())) {
+    if (canAdmitSession(req, body) && !(await evictIfFull())) {
       sendJson(res, 503, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Too many active MCP sessions; retry after an in-flight call finishes' } })
       return
     }
@@ -124,13 +141,19 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
       onsessioninitialized: (id) => {
         sessionId = id
         sessions.set(id, { transport, nomi, client, proof, lastSeen: Date.now(), probe })
+        if (!probe) options.onClientConnected?.(client, typeof reportedName === 'string' ? reportedName : undefined)
       },
     })
     // 会话关了（宿主发 DELETE、被挤掉、整个服务停）：SDK 中止这条会话上全部在途调用，这里只把账本里那条摘掉。
     nomi.onClose(() => { if (sessionId) sessions.delete(sessionId) })
+    const previousOnError = nomi.server.onerror
+    nomi.server.onerror = (error) => {
+      previousOnError?.call(nomi.server, error)
+      if (options.onSessionError) options.onSessionError(error, { client, sessionId })
+      else process.stderr.write(`[nomi-mcp-http] mcp-http-transport-error ${JSON.stringify({ client, sessionId, message: error.message })}\n`)
+    }
     try {
       await nomi.connect(transport)
-      if (!probe) options.onClientConnected?.(client, typeof reportedName === 'string' ? reportedName : undefined)
       await transport.handleRequest(req, res, body)
     } finally {
       if (!sessionId) await nomi.close().catch(() => undefined)
@@ -165,15 +188,16 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
     }
     options.onActivity?.()
     if (session) {
-      session.lastSeen = Date.now()
       await session.transport.handleRequest(req, res, body)
+      if (res.statusCode < 400) session.lastSeen = Date.now()
       return
     }
     if (sessionId) {
       sendJson(res, 404, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Session not found. Reconnect to Nomi.' } })
       return
     }
-    if (req.method === 'POST' && isInitializeRequest(body)) {
+    // 无 id 的 initialize 是通知，不能开会话。带 id 的坏帧仍交给 SDK 回错。
+    if (req.method === 'POST' && body && typeof body === 'object' && 'id' in body && 'method' in body && body.method === 'initialize') {
       await openSession(verified, proof, req, res, body)
       return
     }
