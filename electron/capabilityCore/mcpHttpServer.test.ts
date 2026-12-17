@@ -17,7 +17,8 @@ import {
   liveForwarderUrl, resolveMcpHttpPort, writeMcpHttpEndpoint, clearMcpHttpEndpoint,
 } from './mcpHttpEndpoint'
 import { startMcpHttpServer, type McpHttpServerHandle } from './mcpHttpServer'
-import { createNomiMcpServer } from './mcpProtocol'
+import { createNomiMcpServer, type McpHost } from './mcpProtocol'
+import { skillResourceUri } from './mcpSkillResources'
 import { createTestMcpHost } from './__tests__/mcpHostTestUtils'
 import { ensureToken, signMcpClient, verifyMcpClient } from './security'
 
@@ -25,23 +26,30 @@ const previousCapabilityDir = process.env.NOMI_CAPABILITY_DIR
 let capabilityDir: string
 let server: McpHttpServerHandle
 
-beforeEach(async () => {
+beforeEach(() => {
   capabilityDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-mcp-http-'))
   vi.stubEnv("NOMI_CAPABILITY_DIR", capabilityDir)
   ensureToken()
+})
+
+const onSessionError = vi.fn<NonNullable<Parameters<typeof startMcpHttpServer>[0]['onSessionError']>>()
+
+async function startTestServer(maxSessions: number, invoke: McpHost['invoke'] = async () => ({})) {
+  onSessionError.mockClear()
   server = await startMcpHttpServer({
     port: 0,
-    maxSessions: 2,
+    maxSessions,
+    onSessionError,
     sessionFor: (identity) => createNomiMcpServer(createTestMcpHost({
-      invoke: async () => ({}),
+      invoke,
       isAppOpen: () => true,
       getAuthenticatedClient: () => identity.connection.authenticatedClient,
     })),
   })
-})
+  return () => server.close()
+}
 
-afterEach(async () => {
-  await server.close()
+afterEach(() => {
   if (previousCapabilityDir === undefined) vi.stubEnv("NOMI_CAPABILITY_DIR", undefined)
   else vi.stubEnv("NOMI_CAPABILITY_DIR", previousCapabilityDir)
 })
@@ -64,6 +72,19 @@ async function openSession(client: string): Promise<string> {
 }
 
 describe('本机 HTTP 直连 · HTTP 这一层的边界', () => {
+  beforeEach(() => startTestServer(2))
+
+  it('已建立会话的 JSON-RPC 解析错误带上验证过的身份和会话号', async () => {
+    const sessionId = await openSession('codex')
+    expect(onSessionError).not.toHaveBeenCalled()
+    const invalid = await post(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 42 }), {
+      ...identity('codex'), 'mcp-session-id': sessionId, 'mcp-protocol-version': '2025-11-25',
+    })
+    expect(invalid.status).toBe(400)
+    expect(await invalid.json()).toMatchObject({ error: { code: -32700 } })
+    expect(onSessionError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), { client: 'codex', sessionId })
+  })
+
   it('只听 127.0.0.1，地址是 /mcp', () => {
     expect(server.url).toBe(`http://127.0.0.1:${server.port}/mcp`)
   })
@@ -175,6 +196,74 @@ describe('本机 HTTP 直连 · HTTP 这一层的边界', () => {
     } finally {
       await busyServer.close()
     }
+  })
+})
+
+describe('HTTP 会话满载时只允许合法握手替换空闲会话', () => {
+  const invoke = vi.fn<McpHost['invoke']>()
+  beforeEach(() => startTestServer(1, invoke))
+
+  const sessionHeaders = (id: string) => ({ ...identity('codex'), 'mcp-session-id': id, 'mcp-protocol-version': '2025-11-25' })
+  async function ping(id: string) {
+    const response = await post(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'ping' }), sessionHeaders(id))
+    await response.text()
+    return response.status
+  }
+
+  it.each<{ status: number; headers: Record<string, string>; bodies: string[] }>([
+    { status: 406, headers: { accept: 'application/json' }, bodies: [initializeBody(2)] },
+    { status: 415, headers: { 'content-type': 'text/plain' }, bodies: [initializeBody(2)] },
+    { status: 400, headers: {}, bodies: [
+      '{',
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'initialize', params: {} }),
+      JSON.stringify({ ...JSON.parse(initializeBody(2)), id: null }),
+    ] },
+  ])('拒绝 $status 后原会话仍能 ping，合法握手才替换它', async ({ status, headers, bodies }) => {
+    const original = await openSession('codex')
+    expect(await ping(original)).toBe(200)
+    for (const body of bodies) {
+      const rejected = await post(body, { ...identity('claude'), ...headers })
+      await rejected.text()
+      expect(rejected.status).toBe(status)
+      expect.soft(server.sessionCount(), body).toBe(1)
+      expect.soft(await ping(original), body).toBe(200)
+    }
+
+    const replacement = await openSession('codex')
+    expect(server.sessionCount()).toBe(1)
+    expect(await ping(original)).toBe(404)
+    expect(await ping(replacement)).toBe(200)
+  })
+
+  it('resources/read 未完成时新握手回 503，读完后才能替换会话', async () => {
+    let entered!: () => void
+    const started = new Promise<void>((resolve) => { entered = resolve })
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => { release = resolve })
+    invoke.mockImplementationOnce(async () => {
+      entered()
+      await pending
+      return { body: 'skill contents' }
+    })
+    const original = await openSession('codex')
+    const headers = sessionHeaders(original)
+    const initialized = await post(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }), headers)
+    expect(initialized.status).toBe(202)
+    const uri = skillResourceUri({ name: 'shot', directoryName: 'shot', description: 'shot', packageVersion: '1', contentHash: 'a'.repeat(64) })
+    const reading = post(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'resources/read', params: { uri } }), headers)
+      .then((response) => response.text())
+    try {
+      await Promise.race([started, reading.then(() => { throw new Error('Response before skills.read') })])
+      const overflow = await post(initializeBody(3), identity('claude'))
+      await overflow.text()
+      expect.soft(overflow.status).toBe(503)
+      expect(server.sessionCount()).toBe(1)
+    } finally {
+      release()
+    }
+    expect.soft(await reading).toContain('skill contents')
+    await openSession('claude')
+    expect(await ping(original)).toBe(404)
   })
 })
 

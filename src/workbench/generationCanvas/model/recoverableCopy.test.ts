@@ -42,14 +42,15 @@ describe('recoverable copy: one sentence for node, shot table and task panel', (
     expect(recoverableCopyKeys(lookalike).description).toBe('generationCommon.recoverable.description')
   })
 
-  it.each(['zh-CN', 'en-US'])('the third sentence names the real buttons, and never claims the result exists (%s)', async (lng) => {
+  it.each(['zh-CN', 'en-US'])('the third sentence does not repeat the button names (the buttons say it), and never claims the result exists (%s)', async (lng) => {
     await i18n.changeLanguage(lng)
     const node = { runs: (timedOutNode as { runs: unknown[] }).runs, error: ipcWrapped } as never
     const html = renderToStaticMarkup(React.createElement(NodeRecoverableReport, { node, onRecover: () => undefined, onDismiss: () => undefined }))
     const description = String(i18n.t('generationCommon.recoverable.unavailableDescription'))
     expect(html).toContain(`aria-label="${i18n.t('generationCommon.recoverable.unavailableTitle')}"`)
-    expect(description).toContain(String(i18n.t('generationCommon.production.runAction.retry-retrieval')))
-    expect(description).toContain(String(i18n.t('generationCommon.recoverable.dismiss')))
+    // 按钮上已经写着的字不在说明里再说一遍；说明只留按钮说不出来的事实。
+    expect(description).not.toContain(String(i18n.t('generationCommon.production.runAction.retry-retrieval')))
+    expect(description).not.toContain(String(i18n.t('generationCommon.recoverable.dismiss')))
     expect(html).not.toContain(i18n.t('generationCommon.recoverable.description'))
     expect(html).not.toMatch(/已经生成|already generated/i)
     // 这句话是 Nomi 自己说的，不许印成「服务商原话」。
@@ -64,13 +65,13 @@ describe('recoverable copy: one sentence for node, shot table and task panel', (
     expect(html).not.toContain(i18n.t('generationCommon.recoverable.description'))
   })
 
-  it.each(['zh-CN', 'en-US'])('the node button carries the task panel button name, and the sentence names the same button (%s)', async (lng) => {
+  it.each(['zh-CN', 'en-US'])('the node button carries the task panel button name, and the sentences do not repeat it (%s)', async (lng) => {
     await i18n.changeLanguage(lng)
     const label = i18n.t('generationCommon.production.runAction.retry-retrieval')
     const html = renderToStaticMarkup(React.createElement(NodeRecoverableReport, { node: unretrievedNode, onRecover: () => undefined }))
     expect(html).toContain(`aria-label="${label}"`)
-    expect(i18n.t('generationCommon.recoverable.description')).toContain(label)
-    expect(String(i18n.t('generationCommon.production.description.outputRetrievalFailed')).toLowerCase()).toContain(String(label).toLowerCase())
-    expect(String(i18n.t('storyboardEditor.frame.recoverableHint')).toLowerCase()).toContain(String(label).toLowerCase())
+    for (const key of ['generationCommon.recoverable.description', 'generationCommon.production.description.outputRetrievalFailed'] as const) {
+      expect(String(i18n.t(key)).toLowerCase()).not.toContain(String(label).toLowerCase())
+    }
   })
 })

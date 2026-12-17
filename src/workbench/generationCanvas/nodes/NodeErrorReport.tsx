@@ -22,7 +22,7 @@ import { generationFailureActions } from '../../observability/generationFailureA
 import { pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
 import { FAILURE_ACTION_ICON, openModelAccess, openModelPickerIn } from '../../observability/failureActionPorts'
 import { narrateErrorActionLabel, narrateModelKind, type GenerationErrorAction } from '../../observability/narrate'
-import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
+import { NODE_SCROLL_REGION_CLASS_NAME, useNodeScrollMore } from './nodeScrollRegionClassName'
 import { copyFailureDetails } from './copyFailureDetails'
 import { describeSurfaceFailure } from '../../observability/classifyError'
 import { CopyDetailsButton, ProviderQuote, TechnicalDetailsBlock, TechnicalDetailsToggle } from '../../observability/ErrorDetailsDisclosure'
@@ -113,6 +113,7 @@ export function NodeErrorReport({
     [customCallTarget],
   )
   const [showRaw, setShowRaw] = React.useState(false)
+  const { className: scrollClassName, ...scrollProps } = useNodeScrollMore()
   const rootRef = React.useRef<HTMLDivElement>(null)
 
   const handleRetry = React.useCallback(
@@ -346,7 +347,7 @@ export function NodeErrorReport({
           nodeScrollRegionClassName.ts 头注释），真正管用的是 React Flow 自己认的 nowheel。 */}
       {/* flex 列只为一件事：展开的服务商原话（ProviderQuote）能收到剩余高度、在自己框里滚，不把「收起」挤到按钮行底下。
           其余子块默认不收缩（min-height:auto），放不下照旧由这一层滚。 */}
-      <div className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto')}>
+      <div {...scrollProps} className={cn(NODE_SCROLL_REGION_CLASS_NAME, scrollClassName, 'mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto')}>
         {/* 句子和「自定义调用」动作各成一块（flex-wrap）：根上的 balance 只平衡句子本身，动作放得下就跟在后面、放不下整块换行。
             写成同一段行内文字时，balance 会把句子连按钮一起拉匀，一行放得下的句子被拆成两行（2026-12-14 盒子对比实测）。 */}
         {hint || customCallTarget ? (
