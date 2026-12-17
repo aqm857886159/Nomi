@@ -1,0 +1,156 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-17-nightly-verdict-owner",
+  "problem_type": "夜跑「未跑」有两个判官、付费演练读的输出和产品现状脱节，问题单关不掉",
+  "symptom": "夜跑批 0 连续多晚红：mcp-key-window 按声明退出 125，工作流 bash 当红、汇总当跳过；gpt6 R7、external-agent-gate、archetype-batch1 三条付费演练按过时的产品行为判红；问题单 #1121 因永远的跳过与已移出名单的旧红始终不能 recovered。",
+  "direct_cause": "退出码 125 在工作流 bash 与 scripts/nightly-walk-summary.mjs 各判一遍；走查从给人看的 MCP 文本块里抠 contract；演练替身余额答 1 而发送键已按余额判；汇总状态永远保留不在清单里的旧红。",
+  "class_root": "同一个事实（这条走查是红、绿还是没跑）有两个以上的判官，读它的一方（走查、状态）没有登记「谁读哪份输出」，改写的一方看不到、门岗也不点名。",
+  "affected_population": [
+    "夜跑 main 上的定时批次与问题单 #1121 的值守人"
+  ],
+  "scope_paths": [
+    ".github/workflows/nightly-walkthroughs.yml",
+    "scripts/nightly-walk-summary.mjs",
+    "scripts/nightly-walk-selection.mjs",
+    "tests/ux/_walkSkipCode.mjs",
+    "tests/ux/_launchApp.mjs",
+    "tests/ux/_paidRun.mjs",
+    "tests/ux/_paidRehearsalList.mjs",
+    "tests/ux/_paidRehearsalBatch.mjs",
+    "tests/ux/external-agent-gate-confirm.paid.mjs",
+    "tests/ux/agent-gpt6-responses-real.paid.mjs",
+    "tests/ux/archetype-batch1-samples.paid.mjs",
+    "tests/ux/nightly-ci-exclusions.json"
+  ],
+  "entry_points": [
+    "夜跑工作流每批与性能冒烟的 job 成败",
+    "汇总写问题单状态与 recovered",
+    "批 0 付费演练（免费演练档）"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools",
+      "checked_at": "2026-12-17",
+      "purpose": "核对工具结果的 structuredContent 是放机器可读结果的位置，文本块给人看，走查改读结构化结果。"
+    }
+  ],
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2027-01-17",
+  "invariants": [
+    "夜跑一条走查是红、绿还是跳过，只由 scripts/nightly-walk-summary.mjs 判；工作流 bash 不自己比对退出码；跳过码只出自 tests/ux/_walkSkipCode.mjs。",
+    "夜跑清单 = 全部走查 − tests/ux/nightly-ci-exclusions.json 登记项；每条登记写明 category、owner 与原因，没有别的跳过口。",
+    "recovered 要求夜跑名单内零跳过、零红；只清出登记排除的走查旧红，没登记、只是这晚没看到的旧红照挡。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/nightly-walk-summary.mjs",
+    "tests": [
+      "scripts/nightly-walk-summary.node-test.mjs",
+      "scripts/nightly-walk-selection.node-test.mjs",
+      "scripts/check-quality-gate-workflow.node-test.mjs"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "walkVerdict"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "verdictExitCode"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-selection.mjs",
+      "symbol": "loadNightlyExclusions"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 3,
+    "why_not": "工作流 bash 的 -ne 0 自判与 status=125 写死两处删掉，只剩汇总一个判官；三扇门分别是码的判官、job 成败的读口、排除名单的读口，职责不同，不再合并。"
+  },
+  "generality_proof": "工作流每批与性能冒烟都只经 --verdict 取 job 成败；走查的跳过码都引 _walkSkipCode；夜跑清单只经 loadNightlyExclusions 取排除名单，单测逐条核对它的字段。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "walkVerdict",
+      "responsibility": "把一个退出码判成 green / skipped / red，是红绿跳过的唯一判官。"
+    },
+    {
+      "path": "scripts/nightly-walk-selection.mjs",
+      "symbol": "loadNightlyExclusions",
+      "responsibility": "夜跑排除名单的唯一读口：只认登记过的条目，汇总清状态时也读它。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "tests/ux/verify-features.walk.mjs",
+      "entry_point": "process.exit(WALK_SKIPPED_EXIT_CODE)",
+      "disposition": "enforced",
+      "evidence": "写死的 125 改引常量，nightly-walk-summary.node-test 禁止 tests/ux 再出现字面 125 退出码。"
+    },
+    {
+      "path": "tests/ux/release-core-compare.rehearsal.walk.mjs",
+      "entry_point": "process.exit(WALK_SKIPPED_EXIT_CODE)",
+      "disposition": "enforced",
+      "evidence": "同上，且该走查登记进排除名单（owner release-checklist）。"
+    },
+    {
+      "path": "tests/ux/mcp-generation-single-shot-gui-fallback.e2e.mjs",
+      "entry_point": "preview.outcome.contract",
+      "disposition": "enforced",
+      "evidence": "同样从文本块读 contract，改读 outcome。"
+    }
+  ],
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "scripts/nightly-walk-summary.mjs",
+    "invariant": "红绿跳过只有汇总一个判官，bash 里没有第二处比对。",
+    "failure_mode": "结果表读不到或状态不是数字按红，不静默当绿。",
+    "exception_policy": "none",
+    "strategy": "删除工作流 bash 的自判红与跳过分支；2027-01-17 复查：问题单连续两周没有「全是跳过却红」，批 0 演练无新增「过时」类红，否则重开。",
+    "artifacts": [
+      "scripts/nightly-walk-summary.mjs",
+      ".github/workflows/nightly-walkthroughs.yml",
+      "tests/ux/_walkSkipCode.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/nightly-walk-summary.node-test.mjs",
+    "scripts/nightly-walk-selection.node-test.mjs",
+    "scripts/check-quality-gate-workflow.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/nightly-walk-summary.node-test.mjs",
+    "scripts/nightly-walk-selection.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/nightly-walk-selection.mjs"
+    ],
+    "rationale": "删除工作流 bash 的 -ne 0 自判与 status=125 写死，删除「缺真素材就跳过」的 realMediaSkipReason 与 --include-skips。"
+  },
+  "migration": "不涉及创作者数据。夜跑问题单状态里登记排除的走查旧红在下一次完整夜跑时清出。",
+  "residual_risks": [
+    "attention-sound、mcp-key-window、windows-freeze-sweep 三条在 Linux 虚拟屏上放行前台后是第一次真跑，可能出真红；工作流 bash 只由文本单测钉住，合并后第一个定时夜跑才是第一次真跑。"
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "夜跑「未跑 / 红」多晚反复：125 在批 0 连红三晚，同一类「判官分叉」在 11-24 的 nightly-walk-prerequisites 之后再次出现。",
+    "same_class_scan": [
+      "rg 'process.exit\\(125\\)|exitCode = 125' tests/ux scripts 核对跳过码写死处。",
+      "rg 'parseToolResult' tests/ux 核对只读 .json 文本投影的走查。",
+      "rg 'results-.*tsv|--verdict' .github/workflows/nightly-walkthroughs.yml 核对 bash 里没有第二处比对。"
+    ]
+  },
+  "recurrence_of": "2026-11-24-nightly-walk-prerequisites"
+}

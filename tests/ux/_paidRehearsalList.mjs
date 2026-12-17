@@ -36,6 +36,23 @@ export const REHEARSAL_SKIPS = Object.freeze({
   'shot-table-vision-leg.paid.mjs': { always: true, needs: '--vision-model <模型 id>（命令行参数）' },
 })
 
+/**
+ * 演练时限（秒）：缺省由命令行 --timeout-ms 给（夜间 120 秒）；按样数跑的脚本自己声明「固定 + 每样 × 样数」，不一刀切放大全局。
+ * 量法：脚本每样打 `[archetype-batch1] 样 X 用时 N 秒`。2026-12-17 本机演练 A1/A2/B/C 各 16–17 秒，整份 101 秒（起窗 + 建项目约 36 秒）；
+ * 夜跑机上以前过的两晚 108 / 111 秒。固定 60 + 每样 30 = 180 秒：约夜跑机实测的 1.6 倍，真卡住（点了没反应）仍会超时红。
+ * `samples` 必须等于脚本里缺省会跑的样数（_paidRehearsalList.test.mjs 对着脚本源码核）。
+ */
+export const REHEARSAL_TIMEOUTS = Object.freeze({
+  'archetype-batch1-samples.paid.mjs': Object.freeze({ samples: 4, fixedSeconds: 60, perSampleSeconds: 30 }),
+})
+
+/** 这一份的时限（毫秒）：声明了就取「声明」与命令行缺省里大的那个，没声明用缺省。 */
+export function rehearsalTimeoutMs(file, defaultMs, table = REHEARSAL_TIMEOUTS) {
+  const row = table[file]
+  if (!row) return defaultMs
+  return Math.max(defaultMs, (row.fixedSeconds + row.samples * row.perSampleSeconds) * 1000)
+}
+
 /** 这一份这一场要不要跳过：返回「要什么」，不跳过返回 null。 */
 export function rehearsalSkipOf(file, env = process.env, table = REHEARSAL_SKIPS) {
   const row = table[file]
