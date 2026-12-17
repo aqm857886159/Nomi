@@ -41,7 +41,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { expectAbsent, proveProbe } from './_assert.mjs'
 import { createProcessFixture } from './process-feedback-real-fixture.mjs'
 import { deriveRegisteredFrames, requireRealMediaAssets } from './fixtures/realMedia.mjs'
-import { newProjectEntry } from './_shell.mjs'
+import { backToLibrary, newProjectEntry } from './_shell.mjs'
 
 const argv = process.argv.slice(2)
 const held = argv.includes('--held')
@@ -311,7 +311,7 @@ try {
     await win.locator('[data-testid="director-editor"]').waitFor({ state: 'hidden', timeout: stationTimeout({ operations: 2 }) })
   }, 3000)
   await step('切回项目库', async () => {
-    await win.getByText('项目库', { exact: true }).first().click()
+    await backToLibrary(win, { label: '切回项目库', timeout: stationTimeout({ operations: 2 }) })
     await newProjectEntry(win).waitFor({ timeout: stationTimeout({ operations: 2 }) })
   })
   await step('重新打开这个项目', async () => {
@@ -324,10 +324,10 @@ try {
     for (let index = 0; index < 3; index += 1) { await browserWindow.evaluate((target) => { target.blur(); target.focus() }); await win.waitForTimeout(400) }
   })
   await step('回库 → 新建第二个项目 → 切回第一个', async () => {
-    await win.getByText('项目库', { exact: true }).first().click()
+    await backToLibrary(win, { label: '回库', timeout: stationTimeout({ operations: 2 }) })
     await newProjectEntry(win).click({ timeout: stationTimeout({ operations: 2 }) })
     await win.getByRole('button', { name: '生成', exact: true }).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
-    await win.getByText('项目库', { exact: true }).first().click()
+    await backToLibrary(win, { label: '切回第一个之前回库', timeout: stationTimeout({ operations: 2 }) })
     await win.locator('[data-project-card]').nth(1).click({ timeout: stationTimeout({ operations: 2 }) })
     await win.getByRole('button', { name: '生成', exact: true }).first().click({ timeout: stationTimeout({ operations: 2 }) })
     await win.locator(CANVAS_STAGE_SELECTOR).first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
