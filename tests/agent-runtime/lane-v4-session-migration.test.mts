@@ -1,8 +1,9 @@
-// 存量 0.85.1 `JsonlSessionRepo` v4 会话 → `pi-coding-agent@1.7.0` `SessionManager` v3 单向无损升级回归（设计卡 ★1c）。
+// 存量 0.85.1 `JsonlSessionRepo` v4 会话 → `pi-coding-agent` `SessionManager` v3 单向无损升级回归（设计卡 ★1c）。
 import assert from 'node:assert/strict';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { SessionManager } from '@earendil-works/pi-coding-agent';
 
 import { LANE_FILE_MODE } from '../../electron/agentLane/laneFileSystem.mjs';
 import { openLaneHistory } from '../../electron/agentLane/laneHistory.mjs';
@@ -20,26 +21,6 @@ import { createLaneFixture } from './laneFixture.mjs';
 const V4_SESSION_ID = '08510000-0000-4000-8000-000000000001';
 const V4_CREATED_AT = 1_700_000_000_000;
 const V4_REDACTED_SECRET = 'v4-fixture-secret-token-9942';
-
-interface RawSessionManagerModule {
-  SessionManager: {
-    open(path: string, sessionDir?: string, cwdOverride?: string): {
-      getLeafId(): string | null;
-      getEntries(): Array<{ id: string; parentId: string | null; type: string; customType?: string }>;
-      buildSessionContext(): {
-        messages: unknown[];
-        thinkingLevel: string;
-        model: { provider: string; modelId: string } | null;
-      };
-    };
-  };
-}
-
-async function loadRawSessionManager(): Promise<RawSessionManagerModule['SessionManager']> {
-  const url = new URL('./core/session-manager.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href;
-  const mod = (await import(url)) as RawSessionManagerModule;
-  return mod.SessionManager;
-}
 
 /**
  * 严格按 `@earendil-works/pi-agent-core@0.85.1` `JsonlSessionRepo` 真实落盘线格式构造黄金夹具：
@@ -261,6 +242,39 @@ function buildAuthenticV4Transcript(): string {
   return `${lines.join('\n')}\n${crashTailWithoutNewline}`;
 }
 
+test('read-only v4 projection preserves the branch and summary without binding a session directory', async (t) => {
+  const fixture = await createLaneFixture(t, []);
+  const projectDir = fixture.projectDir;
+  const dir = laneSessionDirectory(projectDir, 'main');
+  await mkdir(dir, { recursive: true });
+  const filePath = join(dir, `${V4_SESSION_ID}.jsonl`);
+  const rawV4 = buildAuthenticV4Transcript();
+  await writeFile(filePath, rawV4);
+  const options = { projectDir, sessionId: V4_SESSION_ID };
+  const preview = await openLaneSession({ ...options, readOnly: true });
+  let previewContext: ReturnType<typeof preview.session.buildSessionContext>;
+  try {
+    assert.equal(preview.session.manager.getCustomSessionDir(), undefined);
+    assert.equal(preview.session.manager.getSessionId(), V4_SESSION_ID);
+    previewContext = preview.session.buildSessionContext();
+    const context = JSON.stringify(previewContext.messages);
+    assert.match(context, /V4_FINAL_ANSWER/);
+    assert.match(context, /V4_COMPACTION_SUMMARY_PRESERVED/);
+    assert.doesNotMatch(context, /SIDE_BRANCH_UNTOUCHED/);
+  } finally {
+    await preview.release();
+  }
+  assert.equal(await readFile(filePath, 'utf8'), rawV4);
+
+  const writable = await openLaneSession(options);
+  try {
+    assert.equal(writable.session.manager.getSessionFile(), filePath);
+    assert.deepEqual(writable.session.buildSessionContext(), previewContext);
+  } finally {
+    await writable.release();
+  }
+});
+
 test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) reads zero-write in history, upgrades losslessly to SessionManager v3 at 0o600, and continues cleanly', async (t) => {
   const previousUmask = process.umask(0o022);
   t.after(() => { process.umask(previousUmask); });
@@ -341,8 +355,7 @@ test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) rea
   }
 
   // 直接用上游原生 `SessionManager.open` 打开升级后的文件，验证默认叶节点即为对话主链末端、零消息丢失，且再次重开幂等。
-  const RawSessionManager = await loadRawSessionManager();
-  const rawManager = RawSessionManager.open(filePath, dir, '/nomi-lane/main');
+  const rawManager = SessionManager.open(filePath, dir, '/nomi-lane/main');
   const rawCtx = rawManager.buildSessionContext();
   assert.equal(rawCtx.thinkingLevel, 'medium');
   assert.deepEqual(rawCtx.model, { provider: 'nomi-lane', modelId: 'v4-model' });
@@ -373,7 +386,8 @@ test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) rea
 
 test('header-only v4 file without trailing newline and tip-less v4 file with trailing detached trace both migrate safely', async (t) => {
   const fixture = await createLaneFixture(t, []);
-  const dir = laneSessionDirectory(fixture.projectDir, 'main');
+  const projectDir = fixture.projectDir;
+  const dir = laneSessionDirectory(projectDir, 'main');
   await mkdir(dir, { recursive: true });
 
   // Case A: 仅有首行 v4 表头且无末尾 `\n`
@@ -387,7 +401,7 @@ test('header-only v4 file without trailing newline and tip-less v4 file with tra
     cwd: 'C:\\nomi-lane\\main',
     createdAt: V4_CREATED_AT,
   }));
-  const openedHeaderOnly = await openLaneSession({ projectDir: fixture.projectDir, sessionId: headerOnlyId });
+  const openedHeaderOnly = await openLaneSession({ projectDir, sessionId: headerOnlyId });
   assert.equal(openedHeaderOnly.session.entries().length, 0);
   await openedHeaderOnly.release();
   const migratedHeader = JSON.parse((await readFile(headerOnlyPath, 'utf8')).trim());
@@ -403,7 +417,7 @@ test('header-only v4 file without trailing newline and tip-less v4 file with tra
     JSON.stringify({ kind: 'entry', seq: 1, id: 'm1', parentId: null, timestamp: V4_CREATED_AT + 11_000, type: 'message', message: { role: 'user', content: 'TIPLESS_USER_MESSAGE', timestamp: V4_CREATED_AT + 11_000 } }),
     JSON.stringify({ kind: 'entry', seq: 2, id: 't1', parentId: null, timestamp: V4_CREATED_AT + 12_000, type: 'custom', customType: 'nomi.trace', data: { status: 'completed' } }),
   ].join('\n')}\n`);
-  const openedTipless = await openLaneSession({ projectDir: fixture.projectDir, sessionId: tiplessId });
+  const openedTipless = await openLaneSession({ projectDir, sessionId: tiplessId });
   assert.equal(openedTipless.session.getTipId(), 'm1');
   assert.ok(JSON.stringify(openedTipless.session.buildSessionContext().messages).includes('TIPLESS_USER_MESSAGE'));
   await openedTipless.release();
