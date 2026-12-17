@@ -1,4 +1,4 @@
-// Agent lane · 会话落盘（`pi-coding-agent@1.7.0` 的 `SessionManager` v3，不是自研第二份持久化）
+// Agent lane · 会话落盘（`pi-coding-agent` 的 `SessionManager` v3，不是自研第二份持久化）
 //
 // 会话的序列化、追加、恢复、分支树、版本迁移与上下文投影全部交给 pi 的 `SessionManager`
 // （R29 登记表 `session-persistence`）。Nomi 在这里只回答四件事：
@@ -71,30 +71,11 @@ function restorePersistedLeaf(manager: PiSessionManager): void {
   manager.resetLeaf();
 }
 
-interface SessionManagerStatic {
-  new (
-    cwd: string,
-    sessionDir: string,
-    sessionFile: string | undefined,
-    persist: boolean,
-    newSessionOptions?: { id?: string; parentSession?: string },
-    preloadedFileEntries?: unknown[],
-  ): PiSessionManager;
-  create(cwd: string, sessionDir?: string, options?: { id?: string }): PiSessionManager;
-  open(path: string, sessionDir?: string, cwdOverride?: string): PiSessionManager;
-  inMemory(cwd?: string): PiSessionManager;
-}
-
-interface SessionManagerModule {
-  SessionManager: SessionManagerStatic;
-  parseSessionEntries: (content: string) => unknown[];
-}
-
-let cachedSessionManagerModule: Promise<SessionManagerModule> | undefined;
-function loadSessionManagerModule(): Promise<SessionManagerModule> {
-  // 直接定位包内 `./core/session-manager.js`，避免在打开项目只读历史路径上拖进 `pi-coding-agent/dist/index.js` CLI 桶。
-  const moduleUrl = new URL('./core/session-manager.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href;
-  return (cachedSessionManagerModule ??= import(moduleUrl) as Promise<SessionManagerModule>);
+function loadSessionManagerModule(): Promise<Pick<
+  typeof import('@earendil-works/pi-coding-agent'), 'SessionManager' | 'parseSessionEntries'
+>> {
+  // 冷开历史只加载会话模块。公开类型由包入口提供，运行时仍避开整包入口。
+  return import(new URL('./core/session-manager.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href);
 }
 
 /**
@@ -574,6 +555,21 @@ export async function deleteLaneSession(projectDir: string, laneName: string): P
   return true;
 }
 
+async function openReadonlyV4InMemory(
+  metadata: LaneSessionMetadata,
+  laneName: string,
+  loader: Pick<typeof import('@earendil-works/pi-coding-agent'), 'SessionManager' | 'parseSessionEntries'>,
+): Promise<PiSessionManager | undefined> {
+  const firstLine = await readFirstLine(metadata.path);
+  const parsedHeader = firstLine ? parseAnyLaneSessionHeader(firstLine.replace(/\r$/, '')) : undefined;
+  if (parsedHeader?.format !== 'v4') return undefined;
+  const rawV4 = await readFile(metadata.path, 'utf8');
+  const converted = convertV4SessionContentToV3(rawV4, laneName);
+  if (!converted.migrated) return undefined;
+  const { SessionManager, parseSessionEntries } = loader;
+  return SessionManager.inMemory(metadata.cwd, undefined, parseSessionEntries(converted.v3Content));
+}
+
 async function openExistingMetadata(
   metadata: LaneSessionMetadata,
   laneName: string,
@@ -591,22 +587,7 @@ async function openExistingMetadata(
     const { SessionManager, parseSessionEntries } = await loadSessionManagerModule();
     let manager: PiSessionManager | undefined;
     if (readOnly) {
-      const firstLine = await readFirstLine(metadata.path);
-      const parsedHeader = firstLine ? parseAnyLaneSessionHeader(firstLine.replace(/\r$/, '')) : undefined;
-      if (parsedHeader?.format === 'v4') {
-        const rawV4 = await readFile(metadata.path, 'utf8');
-        const converted = convertV4SessionContentToV3(rawV4, laneName);
-        if (converted.migrated) {
-          manager = new SessionManager(
-            metadata.cwd,
-            join(metadata.path, '..'),
-            undefined,
-            false,
-            undefined,
-            parseSessionEntries(converted.v3Content),
-          );
-        }
-      }
+      manager = await openReadonlyV4InMemory(metadata, laneName, { SessionManager, parseSessionEntries });
     } else {
       await upgradeV4SessionFileIfNeeded(metadata.path, laneName);
     }
@@ -675,11 +656,10 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
   }
 }
 
-async function createInMemorySession(projectDir: string, laneName: string, explicitId?: string): Promise<LaneSessionOpen> {
-  const dir = laneSessionDirectory(projectDir, laneName);
+async function createInMemorySession(laneName: string, explicitId?: string): Promise<LaneSessionOpen> {
   const cwd = laneSessionCwd(laneName);
   const { SessionManager } = await loadSessionManagerModule();
-  const manager = new SessionManager(cwd, dir, undefined, false, explicitId ? { id: explicitId } : undefined);
+  const manager = SessionManager.inMemory(cwd, explicitId ? { id: explicitId } : undefined);
   const header = manager.getHeader();
   const timestamp = header ? toTimestampMs(header.timestamp) : Date.now();
   const metadata: LaneSessionMetadata = {
@@ -720,7 +700,7 @@ export async function openLaneSession(
       return known[0]
         ? await openExistingMetadata(known[0], laneName, readOnly)
         : readOnly
-          ? await createInMemorySession(options.projectDir, laneName, options.createSessionId)
+          ? await createInMemorySession(laneName, options.createSessionId)
           : await createNewSession(options.projectDir, laneName, options.createSessionId);
     }
     if (options.sessionId === undefined) {
@@ -731,7 +711,7 @@ export async function openLaneSession(
       return newest
         ? await openExistingMetadata(newest, laneName, readOnly)
         : readOnly
-          ? await createInMemorySession(options.projectDir, laneName)
+          ? await createInMemorySession(laneName)
           : await createNewSession(options.projectDir, laneName);
     }
     const metadata = known.find((candidate) => candidate.id === options.sessionId);

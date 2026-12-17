@@ -1155,6 +1155,18 @@
   ],
   "retirements": [
     {
+      "contract": "docs/fixes/2026-09-02-m3-prompt-pipe-skill-truth.root-cause.json",
+      "path": "electron/harness/context/promptPipe.ts",
+      "symbol": "compilePromptPipe",
+      "reason": "2026-12-17 PR-W0-4 按 P1 删净零生产调用方的旧 compilePromptPipe 实现与专属单测（全仓残留调用方为 0，运行时提示词与技能目录由 electron/harness/context/agentContext.ts、electron/agentLane/laneHostDrive.mts 与 laneSkillCatalog.mts 承担，活类型已迁留 agentChatContracts.ts）。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-03-m4-provenance-taint.root-cause.json",
+      "path": "electron/harness/context/promptPipe.ts",
+      "symbol": "compilePromptPipe",
+      "reason": "2026-12-17 PR-W0-4 按 P1 删净零生产调用方的旧 compilePromptPipe 实现与未消费来源投影函数，运行时上下文入口统一归 electron/harness/context/agentContext.ts 与 agentLane，全仓残留调用方核验为 0。"
+    },
+    {
       "contract": "docs/fixes/2026-11-28-task-center-durable-apimart-v2.root-cause.json",
       "path": "electron/ai/onboarding/vendorPricePreview.ts",
       "symbol": "readVendorPricePreview",
