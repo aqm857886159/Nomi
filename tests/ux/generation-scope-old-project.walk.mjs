@@ -19,6 +19,7 @@ globalThis.fetch = (input, init) => {
 }
 await assert.rejects(fetch('https://scope-walk.invalid/canary'), /loopback only/)
 const { expect } = await import('./_assert.mjs')
+const { GROUP_FRAME_GENERATE_ALL_SELECTOR } = await import('./_groupFrame.mjs')
 const { createAgentRuntimeFixture } = await import('./agent-runtime-fixture.mjs')
 const arg = (name, fallback) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : fallback
 const ownRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -126,7 +127,7 @@ async function oldProject() {
     const shot = /^shot-(\d+)$/.exec(node.meta?.materializationClientId || node.meta?.shotId || '')
     return { id: node.id, status: node.status, result: Boolean(node.result), frozen: Boolean(node.meta?.frozen), label: shot ? `${locale === 'en' ? 'Shot' : '镜'} ${String(shot[1]).padStart(2, '0')}` : `${locale === 'en' ? 'Image' : '图片'} ${index + 1}` }
   })
-  await click('css:[data-frame-generate-all]:enabled')
+  await click(`css:${GROUP_FRAME_GENERATE_ALL_SELECTOR}:enabled`)
   result.checks.rows = await rows()
   await shot('03-old-card')
   assert(result.checks.rows.length, 'old card must have rows')
@@ -142,7 +143,7 @@ async function oldProject() {
   await click('css:[data-settings-tab-id="general"]')
   await click(`css:[data-settings-locale="${other}"]`)
   await click('css:[data-settings-close]')
-  await click('css:[data-frame-generate-all]:enabled')
+  await click(`css:${GROUP_FRAME_GENERATE_ALL_SELECTOR}:enabled`)
   result.checks.otherLocaleRows = await rows()
   await shot('04-old-card-other-locale')
   assert.deepEqual(result.checks.otherLocaleRows.map(({ checked, disabled }) => ({ checked, disabled })), result.checks.rows.map(({ checked, disabled }) => ({ checked, disabled })))

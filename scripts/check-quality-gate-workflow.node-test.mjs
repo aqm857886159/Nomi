@@ -810,7 +810,7 @@ test('spending and nightly workflows use shared routing, browser setup, timeouts
   assert.ok(perfSmoke, '夜跑缺 perf-smoke：性能场景又没人定期跑')
   const perfRun = perfSmoke.steps.find((step) => step.name === 'Run perf scenario smoke (one run each, data or no-data)').run
   assert.match(perfRun, /perf-scenarios\.mjs --smoke --id "\$id"/)
-  assert.match(perfRun, /exit "\$failed"/)
+  assert.match(perfRun, /nightly-walk-summary\.mjs --verdict nightly-walks\/results-perf-smoke\.tsv/, '结论只认汇总的 --verdict，bash 不自判')
   assert.match(perfRun, /nightly-walks\/results-perf-smoke\.tsv/)
   assert.match(perfSmoke.steps.find((step) => step.name === 'Upload perf smoke evidence').with.name, /^nightly-walks-/)
 })

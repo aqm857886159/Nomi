@@ -1,4 +1,4 @@
-import { waitForVisualQuiescence } from './_assert.mjs'
+import { clickOrFail, waitForVisualQuiescence } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -6,6 +6,8 @@ import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
 import { canvasFitView, collapseAgentPanel, switchGenerationView, switchWorkspace } from './_shell.mjs'
 import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { GROUP_FRAME_SELECTOR, groupFrameGenerateAll } from './_groupFrame.mjs'
+import { groupGenerateButton } from './_groupGenerate.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { chooseAssistantModel, sendCreation, readProject, openCanvas, CREATION_PANEL } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -129,9 +131,11 @@ export async function generationLockExitJourney(input) {
     await canvas()
     const blank = await findCanvasBlankPoint(page); assert.ok(blank)
     await page.mouse.click(blank.x, blank.y); await page.keyboard.press('Meta+a'); await page.keyboard.press('Meta+g')
-    const groupBlank = await findCanvasBlankPoint(page); assert.ok(groupBlank); await page.mouse.click(groupBlank.x, groupBlank.y)
-    await expect(page.locator('[data-frame-generate-all]').first()).toBeVisible()
-    await page.locator('[data-frame-generate-all]').first().click(); await expect(page.locator(dialog)).toBeVisible()
+    // 编组后框就是选中的，整组生成点组工具条「生成整组」（_groupGenerate.mjs 的主人），和创作者编完组接着点的是同一颗。
+    // 不先点空白取消选中再去点框头：12-17 夜跑 Linux 上框没取消掉，贴进框内的组工具条压住框头，点击超时。
+    await expect(groupFrameGenerateAll(page.locator(GROUP_FRAME_SELECTOR).first())).toBeVisible()
+    const generateGroup = () => clickOrFail(groupGenerateButton(page), '组工具条「生成整组」')
+    await generateGroup(); await expect(page.locator(dialog)).toBeVisible()
     const checks = page.locator(`${dialog} [data-v4-block="plan-rows"] input[type="checkbox"]`)
     assert.equal(await checks.count(), 5, 'All five cards from the storyboard appear in the group confirmation')
     assert.deepEqual(shotNodes.slice(0, 2).map(node => node.meta.shotId), design.plan.shots.slice(0, 2).map(shot => shot.shotId))
@@ -149,7 +153,7 @@ export async function generationLockExitJourney(input) {
     await shot('canvas-cancel-confirm'); const beforeCancel = proxy.records.length
     await page.locator(`${dialog} [data-spend-confirm-action="cancel"]`).click(); assert.equal(proxy.records.length, beforeCancel)
     proxy.setLimit(1); proxy.dropNextReply()
-    await page.locator('[data-frame-generate-all]').first().click()
+    await generateGroup()
     await selectTwoShots()
     await confirm('batch-canvas'); await expect.poll(async () => (await state()).filter(n => shotNodes.slice(0, 2).some(s => s.id === n.id) && n.status === 'error').length, { timeout }).toBe(2); await settled(shotNodes.slice(0, 2).map(n => n.id))
     let current = await state()

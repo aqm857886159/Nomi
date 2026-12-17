@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { BRAIN_ONLY, KNOWN_RED, REHEARSAL_SKIPS, endpointTally, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalTargets } from './_paidRehearsalList.mjs'
+import { BRAIN_ONLY, KNOWN_RED, REHEARSAL_SKIPS, endpointTally, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalTargets, rehearsalTimeoutMs, REHEARSAL_TIMEOUTS } from './_paidRehearsalList.mjs'
 
 // 红名单定下那天（2026-11-15）的全集：名单只能是它的子集——修好一份删一份，不许往里加新的。
 // 要加，就得同时改这一行；评审看到这一行变长就是违约。
@@ -148,3 +148,18 @@ function unguardedEvidenceWrites(source) {
   }
   return lines
 }
+
+describe('rehearsal time limits are declared by the walk, never one global bump', () => {
+  it('archetype-batch1: 4 samples declared, limit above the 120 s default and above the measured 111 s; undeclared walks keep the default', () => {
+    const source = fs.readFileSync(path.join('tests', 'ux', 'archetype-batch1-samples.paid.mjs'), 'utf8')
+    const block = source.slice(source.indexOf('const SAMPLES = ['), source.indexOf('const only ='))
+    const entries = block.split('\n').filter((line) => /^\s{4}id: '/.test(line))
+    const defaults = entries.filter((line) => !line.includes('optIn: true')).length
+    expect(REHEARSAL_TIMEOUTS['archetype-batch1-samples.paid.mjs'].samples).toBe(defaults)
+    expect(rehearsalTimeoutMs('archetype-batch1-samples.paid.mjs', 120_000)).toBeGreaterThan(111_000)
+    expect(rehearsalTimeoutMs('archetype-batch1-samples.paid.mjs', 120_000)).toBe(180_000)
+    expect(rehearsalTimeoutMs('some-other.paid.mjs', 120_000)).toBe(120_000)
+    expect(rehearsalTimeoutMs('archetype-batch1-samples.paid.mjs', 300_000)).toBe(300_000)
+    for (const file of Object.keys(REHEARSAL_TIMEOUTS)) expect(fs.existsSync(path.join('tests', 'ux', file))).toBe(true)
+  })
+})
