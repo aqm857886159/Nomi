@@ -35,6 +35,7 @@
     { "path": "tests/ux/video-ops.walk.mjs", "category": "B", "owner": "manual-by-hand", "reason": "requires a locally generated ffmpeg media fixture" },
     { "path": "tests/ux/whiteboard-refactor.walk.mjs", "category": "B", "owner": "manual-by-hand", "reason": "requires private real-media fixtures (NOMI_REAL_MEDIA_DIR)" },
     { "path": "tests/ux/browser-extract-real.rehearsal.walk.mjs", "category": "B", "owner": "release-checklist", "reason": "requires private real-media fixtures (NOMI_REAL_MEDIA_DIR); CI never has creator media so nightly could only skip it; belongs to the release checklist real-media rehearsals" },
-    { "path": "tests/ux/real-media-import.walk.mjs", "category": "B", "owner": "release-checklist", "reason": "requires private real-media fixtures (NOMI_REAL_MEDIA_DIR); CI never has creator media so nightly could only skip it; belongs to the release checklist real-media rehearsals" }
+    { "path": "tests/ux/real-media-import.walk.mjs", "category": "B", "owner": "release-checklist", "reason": "requires private real-media fixtures (NOMI_REAL_MEDIA_DIR); CI never has creator media so nightly could only skip it; belongs to the release checklist real-media rehearsals" },
+    { "path": "tests/ux/release-core-compare.rehearsal.walk.mjs", "category": "B", "owner": "release-checklist", "reason": "pre-release manual comparison; needs --target-root / --commit / --output arguments that nightly cannot supply (docs/plan/2026-11-07-release-core-compare.md); without them it only exits as a skip" }
   ]
 }

@@ -57,6 +57,9 @@ jobs:
       - name: Run non-paid walkthrough batch
         env:
           BATCH: ${{ matrix.batch }}
+          # 夜里的虚拟屏（xvfb）上没有人在用电脑，声明了前台的走查（attention-sound、mcp-key-window、windows-freeze-sweep）显式放行真跑；
+          # 不放行它们每晚按 125 跳过，而「跳过」让问题单永远不算 recovered。同 quality-gate 的画布性能量具。
+          NOMI_WALK_FOREGROUND_OK: '1'
         run: |
           set -o pipefail
           mkdir -p nightly-walks

@@ -312,7 +312,7 @@ function mergeState(result, prior) {
     const observed = new Set(result.stateRows.map((r) => r.walk))
     for (const walk of Object.keys(state.walks)) if (excluded.has(walk) && !observed.has(walk)) delete state.walks[walk]
   }
-  const recovered = !result.debtBlocked && prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.passed.length > 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green' || (w.lastKnownStatus === 'unknown' && w.lastObservedStatus === 'skipped'))
+  const recovered = !result.debtBlocked && prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.skipped.length === 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green')
   const integrityRegressed = prior.status === 'ok' && prior.state.integrityComplete && !result.integrity.complete
   const justRecovered = recovered && !prior.state?.recovered
   state.latestRun = result.receipt

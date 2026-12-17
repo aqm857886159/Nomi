@@ -508,18 +508,19 @@ test('--verdict：只有 125 与 0 的批不红；任何一条真退出 1 仍红
   assert.equal(spawnSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--verdict', skipOnly, 'strict'], { encoding: 'utf8' }).status, 1)
 })
 
-test('recovered：跳过（声明了没跑）不挡恢复也不冒充绿；跳过盖不掉旧红；一条绿都没有不算恢复', () => {
-  const red = publish([row('a.walk.mjs'), row('mcp-key-window.walk.mjs', 125)])
+test('recovered：夜跑名单内任何一条跳过都不算恢复（跳过 = 这晚不知道好不好）；跳过不冒充绿；真红转绿且零跳过才恢复', () => {
+  const red = publish([row('a.walk.mjs'), row('b.walk.mjs')])
   assert.doesNotMatch(red.comments.join(''), /已恢复/)
-  const green = publish([row('a.walk.mjs', 0), row('mcp-key-window.walk.mjs', 125)], red.body)
-  assert.equal(green.comments.filter((c) => /已恢复/.test(c)).length, 1, '真红转绿、只剩一条一直跳过的走查：能关单')
-  assert.equal(summary.readState(green.body).state.walks['mcp-key-window.walk.mjs'].lastKnownStatus, 'unknown', '跳过不记成绿')
-  // 全部拦下：把所有走查都当跳过，或者旧红这晚只是跳过，都不能宣布恢复
-  const allSkipped = publish([row('a.walk.mjs', 125), row('mcp-key-window.walk.mjs', 125)], green.body)
+  const skippedOne = publish([row('a.walk.mjs', 0), row('b.walk.mjs', 125)], red.body)
+  assert.doesNotMatch(skippedOne.comments.join(''), /已恢复/, '还有一条跳过：不知道，不算好')
+  assert.equal(summary.readState(skippedOne.body).state.walks['b.walk.mjs'].lastKnownStatus, 'red', '跳过盖不掉旧红')
+  const green = publish([row('a.walk.mjs', 0), row('b.walk.mjs', 0)], skippedOne.body)
+  assert.equal(green.comments.filter((c) => /已恢复/.test(c)).length, 1)
+  // 一直跳过的走查（从没绿过）也挡：哪天前置判断写坏、每晚静默跳过，问题单不会被关掉
+  const alwaysSkipped = publish([row('a.walk.mjs', 0), row('never.walk.mjs', 125)])
+  assert.equal(alwaysSkipped.comments.filter((c) => /已恢复/.test(c)).length, 0)
+  const allSkipped = publish([row('a.walk.mjs', 125), row('b.walk.mjs', 125)], green.body)
   assert.doesNotMatch(allSkipped.comments.join(''), /已恢复/)
-  const redThenSkipped = publish([row('a.walk.mjs', 125), row('mcp-key-window.walk.mjs', 125)], red.body)
-  assert.doesNotMatch(redThenSkipped.comments.join(''), /已恢复/)
-  assert.equal(summary.readState(redThenSkipped.body).state.walks['a.walk.mjs'].lastKnownStatus, 'red')
   // 跳过混着真退出 1：仍红
   const stillRed = summarize([row('a.walk.mjs', 0), row('b.walk.mjs', 125), row('c.walk.mjs', 1)])
   assert.equal(stillRed.failed.length, 1)
@@ -547,6 +548,8 @@ test('工作流不再在 bash 里自判红：没跑的码从汇总读，job 成�
     assert.doesNotMatch(script, /status=125\b/, '没跑的码不在 bash 里写死')
     assert.match(script, /nightly-walk-summary\.mjs --verdict /)
   }
+  const freeStep = workflow.jobs.walks.steps.find((s) => s.name === 'Run non-paid walkthrough batch')
+  assert.equal(freeStep.env.NOMI_WALK_FOREGROUND_OK, '1', '夜里虚拟屏上没人，声明前台的走查放行真跑，不按 125 跳过')
 })
 
 test('tests/ux 里除了常量的主人，没有任何地方把 125 当退出码写死', () => {
