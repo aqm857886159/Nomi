@@ -15,6 +15,7 @@
 | 12-17 查夜跑 lock-exit 走查时在截图里看到（本次） | 三张竖排编组的卡，不选中点「适应」，按整块舞台 0.12 留白算，组框下沿压进底部工具条 19px、第三张卡 8px | 同上 |
 | 85cb94206（12-10）「reserve arrival composer bounds in free view」 | 边缘提示自己抄了一份空地算法 | 空地算法散成多份 |
 | 12-17 协调点出（本次） | `canvasVisibleArea` 存的是宿主尺寸变化时发布的一份值；浮动 Agent 窗打开 / 拖动不改宿主尺寸，那份值过期，store 层 addNode 新卡落到浮窗底下 | 快照会过期 |
+| 12-17 #2026 验收第 2 轮（本次） | 新卡落点纵向夹进了空地，横向却只取整块舞台的 38%。浮窗被拉宽、缩放 0.43 时，空地仍放得下 600 宽的生成框，可这个点落在「空地两侧扣掉生成框外伸」那一条外面，「先在空地里找空位」整趟被跳过；螺旋从 3aaed5c0c（12-10）起只拿节点本体比，生成框压进浮窗 186px | 同上：一个轴拿空地、另一个轴拿整块舞台 |
 
 ### 2. 为什么这一类会一直出现
 
@@ -29,6 +30,7 @@
 | 再加一种浮层（比如迷你画面窗挪到底部），适应的全览照样被盖 | `tests/ux/canvas-fit-free-area.walk.mjs`：只按舞台、停靠条、浮窗三个 DOM 矩形判，不经过 `editingView` |
 | 新入口再抄一份空地算式 | `rg -n "resolveFreeViewRect\(" src --glob '!**/*.test.*'`：只该剩 `selectionComposerViewport.ts` 的 `editingView` 和对话里定位节点的 `revealNodeFromChat.ts`（那里只扣浮窗，问题不同，见 §6 下） |
 | 浮窗打开 / 拖动后 Agent 建卡落到浮窗底下 | `src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.visibleArea.test.tsx`：宿主不改尺寸、只挪浮窗，下一次读就得换块 |
+| 落点再有一个轴回到按整块舞台取，浮窗或停靠条一挪，新卡的生成框就落到它们底下 | `src/workbench/generationCanvas/store/canvasVisibleArea.test.ts`「free area narrowed by a widened Agent float」；`tests/ux/canvas-fit-free-area.walk.mjs` 第二幕（浮窗拉宽、缩到约 51%、加节点条新建图片） |
 
 **复查日 2027-01-17**：这一个月里改到这五个文件的 PR，没有再因为「某处没扣停靠条 / 浮窗」而修第二次。如果还有，就重新打开这份复盘，把「看得见的那块」做成画布宿主上下文里唯一能拿到的值（hook 不再收 `host`）。
 
@@ -38,6 +40,8 @@
 - 什么都不做：main（ba561c521）上同一条命令退出码 1，zh / en 都是组框压进工具条 19px、第三张卡 8px。
 - 全部拦下：修后 zh / en 退出码 0、命中 0 条，三张卡和一个框都数到（卡数、框数、停靠条数都有下限判据，全看不见不会算过）。
 - 单测里新加的「不选中适应」用例只拿停靠条上沿和浮窗左沿判，旧代码上算出组框下沿 884 > 845 而红。
+- 第 2 轮：走查第二幕只拿 DOM 判。新卡的标签、节点、生成框都不能和浮窗、停靠条相交，也不能出舞台；生成框底行每个按钮要点得到（elementFromPoint 命中自己）；新建前后视口不能变。前提也从 DOM 现量：浮窗左边的空地 ≥ 量到的生成框宽 + 32，不满足就报前提不成立，不算过。单测拿屏幕上生成框左右沿和浮窗左沿判，不调被测函数反算：去掉横向夹取就红（836 > 650）；只夹不留边也红，因为和竖向同口径要离浮窗留 16px（650 > 634）。正例有两条单测守：没有浮层收窄空地时，四种卡的横向落点仍是舞台 38%，一个像素都不动；12-10（3aaed5c0c）那一案走真路径，同一个舞台经 addNode 连点 5 次图片，第一张仍落在 466.64，五张都在舞台里。原来那条「连点 5 次」单测直接喂写死的落点，看不到这次的横向夹取。
+- 验收那一幕（默认浮窗靠右 → 适应 → 新建）是「放不下」，不归本轮。同样的输入喂给 main（98bfb470d）的 addNode，落点 x 1128、生成框 489–1089，和本分支一模一样，说明这是 3aaed5c0c 起就有的老行为，不是本 PR 改出来的。本 PR 的「适应」改成在空地里居中，把它露了出来：组那一列占住了生成框整块能落的那一段。不动相机就没有不压卡的位置，归 #2005「新卡整块不完整可见时由相机装」，等用户拍板。边缘提示也管不到这一幕：判「看见了」只看节点中心在不在整块舞台里（`components/canvasArrivalModel.ts:31-38`、`reactFlow/useCanvasArrivalHint.ts:52-56`），不扣浮窗和停靠条，也不看生成框。
 
 ### 5. 这一整块归谁（P0）
 
@@ -68,4 +72,5 @@
 - `src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.visibleArea.test.tsx`：浮窗打开、拖动、画布藏起来三步，store 层读到的落点区每步都对（旧代码在第二步红）。
 - `src/workbench/generationCanvas/store/canvasVisibleArea.test.ts`：现读、0×0 不覆盖、被替换的宿主注销不影响现任宿主。
 - `tests/ux/canvas-fit-free-area.walk.mjs`：zh / en 各一张前后截图，修前退出码 1、修后 0。
+- 第 2 轮：`src/workbench/generationCanvas/store/canvasVisibleArea.test.ts` 新加四条：浮窗拉宽后新建卡（旧代码红、不留边也红）；空地只比生成框宽一点（边界）；无浮层时横向落点不变（正例）；12-10 舞台连点 5 次走 addNode（正例）。走查第二幕 zh / en 各一张截图，修前退出码 1、修后 0。
 - `src/workbench/generationCanvas` 下 575 个测试文件 9016 条全绿。

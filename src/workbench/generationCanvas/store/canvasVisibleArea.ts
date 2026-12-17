@@ -100,7 +100,14 @@ export function placeBlockInVisibleArea(
 }
 
 /**
- * 新东西的落点。横向：舞台宽 38%（与工具条新建一直以来的落点同一个比例）。竖向：「今天的比例落点」（舞台高 28%）
+ * 新东西的落点。横向：舞台宽 38%（与工具条新建一直以来的落点同一个比例），夹进「空地左右各扣掉居中生成框外伸」那一条
+ * （与 `visibleInsertionBounds` 判整块在不在空地里同一条），两侧再留同竖向一样的边：
+ *   x = max(条左沿 + 留边, min(比例落点, 条右沿 − 留边 − 节点宽))
+ * 条只比节点宽一点、放不下两侧留边时左沿优先（同竖向顶沿优先）；落点还在条里，`resolveInsertionPosition` 先在空地里找空位那一趟
+ * 会把整块挪回条内，生成框不会被留边挤进浮窗（单测「only just wider than the composer」守）。
+ * 2026-12-17：以前横向只取舞台比例、不夹。浮窗被拉宽或挪到中间时，空地还放得下整块，比例落点却落在这一条外面，
+ * 「先在空地里找空位」那一趟整趟被跳过，退回螺旋只比节点本体，生成框压进浮窗底下。
+ * 竖向：「今天的比例落点」（舞台高 28%）
  * 只往上提，提到「节点真实渲染高 + 间距 + 底栏刚建出来时的高度」整块的下沿不超过空地下沿减留边；整块比空地还高就让节点顶贴空地上沿留边：
  *   y = max(空地上沿 + 留边, min(比例落点, 空地下沿 − 留边 − 整块高))
  * 节点高读节点真实视觉尺寸（`resolveNodeVisualSize(node).height`，由 addNode 先造出节点再传进来）：
@@ -121,11 +128,13 @@ export function visibleInsertionPoint(
   const stageRect = toCanvas(categoryId, { left: 0, top: 0, width: view.stage.width, height: view.stage.height })
   const proportional = { x: stageRect.x + stageRect.width * 0.38, y: stageRect.y + stageRect.height * 0.28 }
   const composer = node ? composerInitialFootprint(node.kind) : null
-  const nodeHeight = node ? resolveNodeVisualSize(node).height : 0
-  const blockHeight = nodeHeight + (composer ? composer.gap + composer.height / zoom : 0)
+  const visual = node ? resolveNodeVisualSize(node) : { width: 0, height: 0 }
+  const blockHeight = visual.height + (composer ? composer.gap + composer.height / zoom : 0)
   const pad = CANVAS_FOCUS_PADDING / zoom
+  const strip = (node ? visibleInsertionBounds(categoryId, node, visual, area).area : null) ?? area
+  const x = Math.max(strip.x + pad, Math.min(proportional.x, strip.x + strip.width - pad - visual.width))
   const y = Math.max(area.y + pad, Math.min(proportional.y, area.y + area.height - pad - blockHeight))
-  return { x: proportional.x, y }
+  return { x, y }
 }
 
 /**

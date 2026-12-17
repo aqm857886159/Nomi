@@ -2,8 +2,8 @@
   "schema_version": 3,
   "id": "2026-12-17-canvas-fit-free-area",
   "problem_type": "Canvas Fit and new-node landing frame content under bottom docks and the floating Agent window",
-  "symptom": "Three image cards stacked vertically in one group, nothing selected, clicking the bottom toolbar Fit (适应) at a 1280x800 window: the group frame bottom went 19px under the generation canvas toolbar ([data-canvas-bottom-dock]) and the third card 8px (zh-CN and en identical, zoom 0.4622). Separately, opening or dragging the floating Agent window did not change the canvas host size, so store-level addNode and Agent batch placement kept reading the free area measured before the window moved and landed new cards under it.",
-  "direct_cause": "useCanvasEditingFit computed the unselected overview with getViewportForBounds on the full stage (stage.width x stage.height) instead of the free view. canvasVisibleArea stored a snapshot published only from the canvas host ResizeObserver, which does not fire when a floating overlay opens or moves.",
+  "symptom": "Three image cards stacked vertically in one group, nothing selected, clicking the bottom toolbar Fit (适应) at a 1280x800 window: the group frame bottom went 19px under the generation canvas toolbar ([data-canvas-bottom-dock]) and the third card 8px (zh-CN and en identical, zoom 0.4622). Separately, opening or dragging the floating Agent window did not change the canvas host size, so store-level addNode and Agent batch placement kept reading the free area measured before the window moved and landed new cards under it. Round 2 (#2026 acceptance): with the floating Agent window widened so its left edge sat about 640 stage px from the stage left, and the canvas zoomed out to about 51%, adding an image card from the add bar left the composer's right part about 160-190px under the window although the free area to its left was wider than the 600px composer (unit case: composer right edge 836 > window left 650 at zoom 0.426).",
+  "direct_cause": "useCanvasEditingFit computed the unselected overview with getViewportForBounds on the full stage (stage.width x stage.height) instead of the free view. canvasVisibleArea stored a snapshot published only from the canvas host ResizeObserver, which does not fire when a floating overlay opens or moves. Round 2: visibleInsertionPoint clamped y into the free area but took x as 38% of the whole stage; when that point fell outside the free area shrunk by the composer overhang, resolveInsertionPosition skipped the in-free-area search entirely and the spiral fallback, which since 3aaed5c0c (12-10) checks only the node body horizontally, accepted the base with the composer under the window.",
   "class_root": "The area the user can actually see (stage minus bottom docks and floating overlays) had one algorithm, editingView(host), but consumers could also copy the formula (four copies) or read a stored value, so every new entry point or overlay needed each copy updated. The 12-14 contract wrote the full-stage overview into an invariant, contradicting the 09-07 decision that Fit means 'let me see everything'.",
   "context": {
     "kind": "multi-source-drift",
@@ -37,7 +37,8 @@
   ],
   "invariants": [
     "Every viewport framing on the canvas (manual Fit overview, open fit, selected-editor fit, focus, paste placement, arrival hint) reads the free area from editingView(host) at the moment it frames; no caller computes resolveFreeViewRect(collectCanvasOverlayRects(...)) itself.",
-    "canvasVisibleArea holds no published copy of the free area. The canvas host registers a measure function with registerCanvasViewMeasure; store readers call readCanvasView() which measures now, and only when the canvas measures 0x0 (hidden on another page) returns the last on-screen measurement."
+    "canvasVisibleArea holds no published copy of the free area. The canvas host registers a measure function with registerCanvasViewMeasure; store readers call readCanvasView() which measures now, and only when the canvas measures 0x0 (hidden on another page) returns the last on-screen measurement.",
+    "When addNode creates a node without an explicit position, the landing anchor is clamped on both axes into the free area with the same CANVAS_FOCUS_PADDING margin: horizontally into the composer-padded strip that visibleInsertionBounds uses to judge whether the whole block (label + node + just-created composer) is inside the free area, so whenever the block fits, the in-free-area search runs from an anchor inside that strip. Callers that only take the point (file / browser / screenshot import, workflow template, asset library) get the anchor clamped into the free area itself; they do not pass the node, so the composer overhang is not covered there."
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/generationCanvas",
@@ -135,6 +136,12 @@
       "entry_point": "revealNodeFromChat",
       "disposition": "not-affected",
       "evidence": "Answers a different question (which part of the canvas the Agent window covers) with floats only as obstacles; it does not frame content into the docked free area."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasVisibleArea.ts",
+      "entry_point": "visibleInsertionPoint",
+      "disposition": "enforced",
+      "evidence": "x = max(strip.x + pad, min(stage 38%, strip.x + strip.width - pad - node width)) with strip = visibleInsertionBounds(...).area and pad = CANVAS_FOCUS_PADDING / zoom, same as y; unit cases 'free area narrowed by a widened Agent float' (red without the clamp: composer right 836 > 650; red without the margin: 650 > 634), 'only just wider than the composer', 'five image cards added in a row at the 12-10 stage', and walk scene 2 (wide float, zoom ~51%, add image)."
     }
   ],
   "recurrence_of": "2026-12-14-manual-fitview-selected-composer",
@@ -187,6 +194,7 @@
   },
   "migration": "No persisted state. Saved viewports are unchanged; only the next Fit and the next landing read differ.",
   "residual_risks": [
-    "While the canvas is hidden (another page), landing uses the last on-screen measurement; if the floating Agent window was moved on the canvas page after the last read and before leaving, that fallback can be one move behind. Every on-screen read and host resize refreshes it."
+    "While the canvas is hidden (another page), landing uses the last on-screen measurement; if the floating Agent window was moved on the canvas page after the last read and before leaving, that fallback can be one move behind. Every on-screen read and host resize refreshes it.",
+    "When the whole block cannot fit anywhere in the free area without overlapping existing cards (e.g. after Fit centres a tall column in the free area left of the default Agent window, zoom 0.426), the spiral fallback still accepts an on-stage spot by node body only and the composer can sit partly under the window. Same input gives the same landing on main (98bfb470d: x 1128, composer 489-1089 vs window 888), so this is pre-existing since 3aaed5c0c. The arrival hint does not cover it either: isNodeSeen (components/canvasArrivalModel.ts:31-38) counts a node as seen when its centre is inside the whole stage (useCanvasArrivalHint.ts:52-56), without docks, floats or the composer. The 'does not fit' case is handed to #2005 (camera reveal for new cards, awaiting the user's decision); this PR does not move the camera or change zoom."
   ]
 }
