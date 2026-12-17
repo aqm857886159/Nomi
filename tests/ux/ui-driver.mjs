@@ -6,6 +6,7 @@
 //
 // Electron 专用（Nomi 要主进程 + IPC 桥，普通浏览器预览工具附不上去）。
 import { cleanupTempRoot, exitIfWalkSkipped, launchNomiApp } from './_launchApp.mjs'
+import { awaitLiveWin, noLiveWindowMessage, pickLiveWin } from './_liveWindow.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -157,20 +158,15 @@ function wireWin(w) {
 }
 wireWin(launched.win)
 app.on('window', (w) => { wireWin(w); logErr('window', 'new window seen'); void applySize(w) })
-let win = launched.win
-function pickLiveWin() {
-  const live = app.windows().filter((w) => !w.isClosed())
-  if (live.length === 0) return win
-  // 多窗口时优先「打开了项目的 studio 窗口」（hash 含 projectId），避免粘在项目库 / 起始窗口上。
-  const proj = live.find((w) => { try { return /projectId=/.test(w.url()) } catch { return false } })
-  if (proj) return proj
-  const main = live.find((w) => { try { return /studio|library|#\//.test(w.url()) } catch { return false } })
-  return main || live[live.length - 1]
-}
+// 此刻要操作的窗口每次现取（_liveWindow.mjs 是唯一主人）：打开项目、重载都会换窗口。
+// 每条命令开头先等过换窗口的空档（见命令循环）；之后仍没有活窗口就明说，不交出已经关掉的窗口。
+let windowWait = { waitedMs: 0 }
 function getWin() {
-  win = pickLiveWin()
-  return win
+  const live = pickLiveWin(app.windows())
+  if (!live) throw new Error(noLiveWindowMessage(windowWait.waitedMs))
+  return live
 }
+const appIsAlive = () => { try { process.kill(appPid, 0); return true } catch { return false } }
 
 // 设计实验室不是 Electron 窗口（vite 开发服务器上的独立页）：`goto design-lab` 时由 verifyFeatures 起它，
 // 之后的 shot / snap / click 落在实验室页上，直到 goto 一个应用里的功能再切回来。
@@ -261,11 +257,13 @@ async function doctor() {
       problems.push(`构建产物比源码旧：先 pnpm run build 再 down / up（${String(error.message).slice(0, 160)}）`)
     }
   }
-  const appAlive = (() => { try { process.kill(appPid, 0); return true } catch { return false } })()
+  const appAlive = appIsAlive()
   if (!appAlive) problems.push(`App 进程 ${appPid} 不在了：down 再 up`)
-  const w = getWin()
   let page = null
+  let w = null
   try {
+    // 没有活窗口也要交 doctor 报告（ok:false），走查的轮询才认得出「还没好」接着等。
+    w = getWin()
     page = await w.evaluate(() => ({
       url: location.href.replace(/^file:\/\/.*?#/, '#'),
       vw: innerWidth,
@@ -372,11 +370,10 @@ async function run(cmd) {
       launched = await launchNomiApp(launchOptions)
       app = launched.app
       appPid = app.process()?.pid ?? null
-      win = launched.win
-      wireWin(win)
+      wireWin(launched.win)
       app.on('window', (w) => { wireWin(w); logErr('window', 'new window seen'); void applySize(w) })
-      await win.waitForLoadState('domcontentloaded')
-      await win.waitForTimeout(800)
+      await launched.win.waitForLoadState('domcontentloaded')
+      await launched.win.waitForTimeout(800)
       state.appPid = appPid
       writeUiIpcFile(path.join(DIR, 'state.json'), JSON.stringify(state, null, 2))
       return { ok: 'restarted', appPid, shot: await shot('restarted') }
@@ -397,9 +394,12 @@ while (running) {
     try { cmd = JSON.parse(fs.readFileSync(reqP, 'utf8')) } catch { /* ignore */ }
     fs.rmSync(reqP, { force: true })
     const t0 = Date.now()
+    // 换窗口的空档（旧窗口已关、新窗口还没来）先等过去，命令才落在活窗口上；重启 / 退出不要窗口，设计实验室不是应用窗口，App 进程没了不白等。
+    const needsWindow = cmd && !['quit', 'restart'].includes(cmd.action) && !surface.lab?.active && appIsAlive()
+    windowWait = needsWindow ? await awaitLiveWin(app) : { waitedMs: 0 }
     let res
     try { res = cmd ? await run(cmd) : { error: 'bad req' } } catch (e) { res = { error: String((e && e.message) || e) } }
-    fs.appendFileSync(JOURNAL, JSON.stringify({ t: new Date(t0).toISOString(), ms: Date.now() - t0, ...(cmd ?? {}), ok: !res.error, ...(res.error ? { error: String(res.error).slice(0, 300) } : {}) }) + '\n')
+    fs.appendFileSync(JOURNAL, JSON.stringify({ t: new Date(t0).toISOString(), ms: Date.now() - t0, ...(cmd ?? {}), ...(windowWait.waitedMs ? { windowWaitMs: windowWait.waitedMs } : {}), ok: !res.error, ...(res.error ? { error: String(res.error).slice(0, 300) } : {}) }) + '\n')
     writeUiIpcFile(path.join(DIR, 'res.json'), JSON.stringify(res))
     if (res.quit) running = false
   }
