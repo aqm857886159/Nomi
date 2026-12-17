@@ -18,6 +18,7 @@ import {
 } from './_paidRun.mjs'
 import { isApimartKeyCandidate } from '../../electron/shared/contracts/vendorAccountBalance'
 import { METASO_VENDOR_SEED } from '../../electron/catalog/metasoVendor.ts'
+import { APIMART_VENDOR_SEED } from '../../electron/catalog/apimartVendor.ts'
 import priceSnapshot from '../../electron/catalog/priceSnapshot.json'
 import { FAKE_RELAY_KEY } from './_relayVideoFixture.mjs'
 import { REHEARSAL_STATIONS } from './_paidNetwork.mjs'
@@ -592,9 +593,10 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     const standIn = deps.startStandIn.mock.calls[0][0]
     expect(standIn.origin).toBe('https://api.apimart.ai')
     expect(standIn.role).toBe('vendor')
+    // 余额答够付最贵的默认样：只答 1 时 Seedance 2.5 1080p（约 16.7 积分）的发送键会变成「去充值」，演练点了没有请求（12-17 archetype-batch1 停在 B）
     expect(standIn.freeAnswers).toEqual({
-      'GET /v1/balance': { remain_balance: 1 },
-      'GET /v1/user/balance': { remain_balance: 1 },
+      'GET /v1/balance': { remain_balance: 1000 },
+      'GET /v1/user/balance': { remain_balance: 1000 },
       'GET /api/pricing/models/all': { data: [] },
       'GET /api/pricing/model': { data: [] },
     })
@@ -728,6 +730,15 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     const { deps, root } = fakeWalk()
     await openPaidWalk('x.paid.mjs', 'x', MODELS, { ...deps, env: { NOMI_SPEND_OK: '1', CI: '', APIMART_API_KEY: 'sk-real-looking-key-0123456789', NOMI_REAL_PROFILE_USER_DATA: path.join(root, 'none') }, remindRehearsal: () => {} })
     expect(deps.startStandIn).not.toHaveBeenCalled()
+  })
+
+  it('APIMart 替身的余额够付最贵的默认样（Seedance 2.5 1080p 约 16.7 积分），发送键不被换成「去充值」；不认识的供应商仍只答 1', () => {
+    const answers = rehearsalFreeAnswers(APIMART_VENDOR_SEED)
+    const balances = Object.values(answers).map((body) => JSON.stringify(body)).join(' ')
+    const amounts = [...balances.matchAll(/:(\d+(?:\.\d+)?)/g)].map((match) => Number(match[1]))
+    expect(amounts.length).toBeGreaterThan(0)
+    for (const amount of amounts) expect(amount).toBeGreaterThanOrEqual(100)
+    expect(rehearsalFreeAnswers({ key: 'other', request: { method: 'get', path: '/v1/balance' }, successPath: 'remain_balance' })).toEqual({ 'GET /v1/balance': { remain_balance: 1 } })
   })
 
   it('免费探测的回答从种子声明派生：成功判据字段 > 0（不卡接入页充值拦截），并覆盖账户余额与公开询价只读口', () => {

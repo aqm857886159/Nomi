@@ -1,14 +1,13 @@
 import React from 'react'
 import { getViewportForBounds } from '@xyflow/react'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
 import { arrivalBounds, nextUnseenArrivals, resolveArrivalHint, type ArrivalHint } from '../components/canvasArrivalModel'
 import { CANVAS_MIN_ZOOM, fitPaddingFromRatio, type CanvasFitRect } from '../model/canvasFitBounds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { resolveFreeViewRect, type FocusViewRect } from './focusViewportRecovery'
-import { fitEditingBounds, selectedEditor } from './selectionComposerViewport'
+import type { FocusViewRect } from './focusViewportRecovery'
+import { editingView, fitEditingBounds, selectedEditor } from './selectionComposerViewport'
 
 type FlowViewport = { x: number; y: number; zoom: number }
 
@@ -83,9 +82,8 @@ export function useCanvasArrivalHint(input: {
     const bounds = arrivalBounds(nodeIds, allNodes)
     if (!bounds || !(stageSize.width > 0 && stageSize.height > 0)) return
     const host = hostRef?.current ?? null
-    const stageRect = host?.getBoundingClientRect()
-    const free: FocusViewRect = host && stageRect
-      ? resolveFreeViewRect(stageRect, collectCanvasOverlayRects(host, stageRect))
+    const free: FocusViewRect = host
+      ? editingView(host)
       : { left: 0, top: 0, width: stageSize.width, height: stageSize.height }
     const currentViewport = getViewport()
     const maxZoom = Math.max(CANVAS_MIN_ZOOM, currentViewport.zoom || 1)

@@ -25,6 +25,7 @@ type FakeTransport = {
 
 const transportHook = vi.hoisted(() => ({ create: null as null | ((params: unknown) => FakeTransport) }))
 vi.mock('@modelcontextprotocol/client/stdio', () => ({
+  getDefaultEnvironment: () => ({}),
   StdioClientTransport: class MockStdioClientTransport {
     constructor(params: unknown) {
       return transportHook.create!(params)
@@ -96,11 +97,10 @@ describe('capabilityCore/mcpVerify · stdin 流级错误', () => {
       created += 1
       return fakeTransportWithQueuedEpipe()
     }
+    // onclose 和 EPIPE 在同一 setImmediate 回调中依次触发，verifyMcp 返回时两者都已投递。
     const res = await verifyMcp('claude')
     expect(created).toBe(1)
     expect(res.ok).toBe(false)
     expect(res.reason).toBe('handshake-failed')
-    // EPIPE 的异步回调在测试本体结束后才冒出来——有没有被接住由 vitest 的 unhandled 把关判定。
-    await new Promise((resolve) => setTimeout(resolve, 20))
   })
 })

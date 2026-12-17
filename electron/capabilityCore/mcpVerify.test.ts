@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 let homeDir = ''
@@ -19,6 +20,9 @@ vi.mock('node:os', async (importOriginal) => {
 })
 
 import { verifyMcp } from './mcpVerify'
+import { forwarderEntry } from './mcpHostEntries'
+import { MCP_HTTP_PORT_ENV, MCP_HTTP_URL_ENV } from './mcpHttpEndpoint'
+import { clearMcpHttpStartFailure, recordMcpHttpStartFailure } from './mcpHttpListenState'
 import { MCP_CONFIG_VERSION, MCP_CONFIG_VERSION_ENV } from './mcpConfig'
 import {
   MCP_CLIENT_ENV,
@@ -119,10 +123,78 @@ beforeEach(() => {
   ensureToken()
 })
 afterEach(() => {
+  clearMcpHttpStartFailure()
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true })
 })
 
+describe('转发口实连', () => {
+  function fixture() {
+    vi.stubEnv(MCP_HTTP_PORT_ENV, '4242')
+    const file = path.join(homeDir, 'mcpHttpForwarder.js')
+    const { env } = forwarderEntry(4242, { command: process.execPath, args: [file], env: signedEnv('claude') })
+    // 反例不允许直接访问本机端口，只有被测子进程能参与握手。
+    const request = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected HTTP probe'))
+    const start = vi.spyOn(StdioClientTransport.prototype, 'start')
+    return { file, env: env!, start, request }
+  }
+
+  it('命令路径不存在 → command-missing，优先于缺脚本', async () => {
+    const { file, env, start } = fixture()
+    const missing = path.join(homeDir, 'Nomi Helper')
+    writeClaudeEntry(missing, [file], env)
+    expect(await verifyMcp('claude')).toMatchObject({ ok: false, reason: 'command-missing', stale: true, detail: missing })
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['凭据缺失', { [MCP_CLIENT_PROOF_ENV]: '' }, 'client-auth-missing'],
+    ['签名非法', { [MCP_CLIENT_PROOF_ENV]: 'bad' }, 'client-auth-missing'],
+    ['身份不符', { [MCP_CLIENT_ENV]: 'cursor' }, 'client-auth-missing'],
+    ['非稳定地址', { [MCP_HTTP_URL_ENV]: 'http://127.0.0.1:9/mcp' }, 'not-installed'],
+    ['端口不符', { [MCP_HTTP_PORT_ENV]: '9' }, 'not-installed'],
+    ['错误设置目录', { NOMI_SETTINGS_DIR: 'another-profile' }, 'not-installed'],
+    ['启动失败', {}, 'http-not-listening'],
+  ] as const)('%s时不启动也不发请求', async (_label, overrides, reason) => {
+    const { file, env, start, request } = fixture()
+    fs.writeFileSync(file, 'process.exit(1)')
+    if (reason === 'http-not-listening') recordMcpHttpStartFailure({ code: 'EADDRINUSE' })
+    writeClaudeEntry(process.execPath, [file], { ...env, ...overrides })
+    expect(await verifyMcp('claude')).toMatchObject({ ok: false, reason, stale: true })
+    expect(start).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['命令不在 PATH', 'spawn-failed', 'nomi-missing-forwarder-xyz', ''],
+    ['启动即崩', 'handshake-failed', process.execPath, 'process.exit(7)'],
+    ['握手被拒', 'handshake-failed', process.execPath, null],
+    ['进程不答', 'timeout', process.execPath, 'process.stdin.resume()'],
+  ] as const)('%s → %s', async (_label, reason, command, source) => {
+    const { file, env, start, request } = fixture()
+    fs.writeFileSync(file, source ?? `import('./${path.basename(rpcErrorServerScript())}')`)
+    delete env.NOMI_SETTINGS_DIR
+    writeClaudeEntry(command, [file], env)
+    const result = await verifyMcp('claude', { timeoutMs: reason === 'timeout' ? 250 : 5000 })
+    expect(result).toMatchObject({ ok: false, reason, stale: true })
+    if (source === null) expect(result.detail).toContain('boom-from-server')
+    expect(start).toHaveBeenCalledOnce()
+    expect(request).not.toHaveBeenCalled()
+  })
+})
+
 describe('capabilityCore/mcpVerify', () => {
+  it('子进程只继承 SDK 默认环境和条目显式变量', async () => {
+    vi.stubEnv('NOMI_PARENT_SECRET_TEST', 'parent-only')
+    const script = fakeServerScript(2)
+    fs.appendFileSync(script, `
+if (process.env.NOMI_PARENT_SECRET_TEST !== undefined || process.env.PROBE_FLAG !== 'configured') process.exit(8)
+`)
+    writeClaudeEntry('node', [script], { ...signedEnv('claude'), PROBE_FLAG: 'configured' })
+    expect(await verifyMcp('claude')).toMatchObject({ ok: true, toolCount: 2 })
+  })
+
   it('压根没接入 → not-installed（不 spawn 任何东西）', async () => {
     const res = await verifyMcp('claude')
     expect(res.ok).toBe(false)

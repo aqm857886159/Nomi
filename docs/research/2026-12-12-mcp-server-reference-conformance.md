@@ -17,7 +17,7 @@
 
 1. **已接入的 SDK 主干扎实**：协议握手、版本协商（钉在 2025 家族）、JSON-RPC 路由、请求 id 关联、`AbortSignal` 取消、断连中止、stdio 分帧、AJV `fromJsonSchema` 校验、`StdioServerTransport`、`NodeStreamableHTTPServerTransport`、DNS 重绑定校验（`localhostHostValidation` / `localhostOriginValidation`）、`elicitation`（form + url 模式）均已由官方 SDK 承接。
 2. **版本事实修正（2.3.0 vs 2.5.0）**：本仓实装 `@modelcontextprotocol/server@2.3.0` **已经自带** `2026-07-28` 无状态架构（`createMcpHandler`、`PerRequestHTTPServerTransport`、`serveStdio`、`inputRequired`、`server/discover`、`subscriptions/listen`、`requestStateCodec`）；Nomi 是**有意**把协商范围显式限定在 2025 家族（`electron/capabilityCore/mcpProtocol.ts:91-92,220`），等待审批改造完成再放开。SEP-2640 Skills 则是 **2.4.0** 引入、自定义 `logger` / OTel / `outputSchema` 自动文本序列化等属于 **2.5.0** 增量。
-3. **检出 12 类真实「没想到」缺口**（均已绑定后续阶段前置门，见文末清单），其中高优先 5 条：
+3. **初审检出 12 类缺口**。下列五项和逐层对照表保留初审时的证据与行号，修复进度以文末清单为准。
    - **G1 通用片段去除了生产必需的身份凭证**：`src/ui/onboarding/mcpGenericSnippet.ts:17-22` 剥掉 `NOMI_MCP_CLIENT` / `_PROOF` 并注释假定未签名连接可当 `external` 走完接入，但生产传输入口 `electron/capabilityCore/mcpNodeLauncher.ts:43-48` 与 `electron/capabilityCore/mcpProtocol.ts:168-177` 对无身份请求直接 fail-closed 回 `-32001`。
    - **G2 转发口校验跳过真实可执行文件启动**：`electron/capabilityCore/mcpVerify.ts:80-90` 识别到转发口后直接转调 `verifyHttpEntry`，跳过了命令行存在性与真实 `StdioClientTransport` 握手检查（`mcpVerify.ts:101-162`）。
    - **G3 目录变更通知与实际目录快照脱节**：`electron/productionRun/productionPlaybooks.ts:66-75` 注册 playbook 后发 `emitMcpToolCatalogChanged()`，但 `electron/capabilityCore/mcpToolCatalog.ts:292-295,401-425` 在模块加载期已将 `MCP_TOOL_SNAPSHOT` 与 `listProductionPlaybookNames()` 枚举冻结，重查 `tools/list` 拿不到新注册项。
@@ -138,7 +138,7 @@
 |---|---|---|---|
 | `createMcpHandler` + `PerRequestHTTPServerTransport` + `2026-07-28` 无状态协议与 `server/discover` | `node_modules/@modelcontextprotocol/server/dist/createMcpHandler-DZmmlN8e.d.cts:3696-3725,3926-4167`，`node_modules/@modelcontextprotocol/server/dist/index.cjs:13-57,1326-1408` | `mcpProtocol.ts:91-92,220` 显式把 `SUPPORTED_PROTOCOL_VERSIONS` 钉死在 2025 家族；HTTP 用有状态的 `NodeStreamableHTTPServerTransport`（`mcpHttpServer.ts:121-128`） | **必须先改审批协议**：`2026-07-28` 禁止服务端主动推 `elicitation/create`（`mcp-BumlNux0.cjs:1268-1277`），必须先设计并验证基于 `inputRequired` + `requestState.verify`（`createRequestStateCodec`）的多轮付费确认与收据防重放模型 |
 | `serveStdio`（同时兼容 2025 与 2026 协议的工厂入口） | `node_modules/@modelcontextprotocol/server/dist/stdio.d.cts:7-61` | 两条 stdio 入口直接把单一连接绑在 `createNomiMcpServer` + `StdioServerTransport`（`mcpStdioServer.ts:375`、`mcpNodeLauncher.ts:109`） | 与多轮 `inputRequired` 改造一起评估切换；不改 `McpHost` 唯一入口 |
-| `subscriptions/listen` 与 `InMemoryServerEventBus`（现代替代 `list_changed` SSE） | `node_modules/@modelcontextprotocol/server/dist/createMcpHandler-DZmmlN8e.d.cts:3790-3878`，`node_modules/@modelcontextprotocol/server/dist/mcp-BumlNux0.cjs:115-172` | 当前仅走 2025 的 `notifications/tools/list_changed`（`mcpProtocol.ts:231-233`） | 放开 `2026-07-28` 时一并接入 |
+| `subscriptions/listen` 与 `InMemoryServerEventBus`（现代替代 `list_changed` SSE） | `node_modules/@modelcontextprotocol/server/dist/createMcpHandler-DZmmlN8e.d.cts:3790-3878`，`node_modules/@modelcontextprotocol/server/dist/mcp-BumlNux0.cjs:115-172` | 本分支沿用 2025 的工具、资源和提示词 `list_changed` 通知（`mcpProtocol.ts:229-250`） | 放开 `2026-07-28` 时一并接入 |
 
 ### 2. `2.4.0` 新增：SEP-2640 Skills（官方技能扩展）
 
@@ -159,22 +159,22 @@
 
 ## 「没想到」清单（实施阶段的前置门）
 
-> 这不是待办列表，是闸：**那一格没补上，对应阶段不许开工**。
+> 未补项仍是对应阶段的前置条件。「本 PR 已补」表示本分支已实现，尚未合入 `main`。
 
-| # | 没想到的那一层 | 参考实现怎么做的 | 补在哪个阶段前 | 状态 |
+| # | 没想到的那一层 | 参考要求与 Nomi 实现进度 | 补在哪个阶段前 | 状态 |
 |---|---|---|---|---|
 | **G1** | 安全（通用接入配置） | 传输要求有效身份，客户端配置应携带可验证凭据或具备明确可用的匿名/受限路径；Nomi `genericMcpSnippet.ts:17-22` 剥除 `NOMI_MCP_CLIENT` / `_PROOF`，但 `mcpNodeLauncher.ts:43-48` 与 `mcpProtocol.ts:168-177` 直接 `-32001` 拒收 | 开放「其他客户端通用配置」/ AI 辅助接入引导修复前（第 3/4 段引导收口） | 未补 |
-| **G2** | 观测与测试（转发口验证） | `StdioClientTransport` 真起配置命令验证可执行文件与握手（`client/dist/stdio.cjs:74-98`）；Nomi `mcpVerify.ts:80-90` 对转发口跳过命令/脚本检查直连 HTTP，存在假绿 | 第 4 段「AI 助手连接」状态可信度收口前 | 未补 |
-| **G3** | 工具 / 扩展 API（活目录快照） | `McpServer.registerTool` 动态增改即生效并通知（`mcp-BumlNux0.cjs:2145-2150`）；Nomi `mcpToolCatalog.ts:292-295,401-425` 模块期冻结 `MCP_TOOL_SNAPSHOT`，`registerProductionPlaybook` 发通知但 `tools/list` 仍回旧枚举 | 开放运行时动态注册 playbook / 能力适配器前 | 未补 |
-| **G4** | 会话（POST SSE 中途断流） | `@modelcontextprotocol/client` 提供 `onRequestStreamEnd` 处理 POST 受理后的 SSE 意外结束（`client/dist/index.d.cts:3608-3614`）；`mcpHttpBridge.ts:149-186` 仅处理 `send()` 同步/初期 reject | 第 3/4 段转发口承载长耗时调用或断连恢复前 | 未补 |
-| **G5** | 控制流（领域级取消传播） | `Protocol._oncancel` 触发请求 `AbortSignal` 贯穿至业务执行（`src-BhnGYybN.cjs:6338-6341,6508-6521`）；`rpcServer.ts:395-419` 的 `dispatchAndEnrich` 未接 `requestController.signal` | 声称所有 MCP 领域调用支持端到端取消中止前 | 未补 |
-| **G6** | 会话 / 观测与测试（握手后记账） | `Server.oninitialized` 仅在初始化握手完成时触发（`mcp-BumlNux0.cjs:1035-1055`）；`mcpHttpServer.ts:131-134` 在 `transport.handleRequest` 前提前记 `onClientConnected`，406/415 拒收也会刷新 `lastSeenAt` | 第 4 段「AI 助手连接」状态展示正式收口前 | 未补 |
+| **G2** | 观测与测试（转发口验证） | `mcpVerify.ts` 通过 `StdioClientTransport` 启动配置的转发命令，验证真实握手与工具发现。 | 第 4 段「AI 助手连接」状态可信度收口前 | 已合入 main（#2030） |
+| **G3** | 工具 / 扩展 API（活目录快照） | `mcpToolCatalog.ts` 在 playbook 名单变更时更新快照，`tools/list` 与 `tools/call` 共用新枚举。 | 开放运行时动态注册 playbook / 能力适配器前 | 已合入 main（#2028） |
+| **G4** | 会话（POST SSE 中途断流） | `mcpHttpBridge.ts` 接入 `onRequestStreamEnd`，区分正常结束与中途断流，避免盲目重发写操作。 | 第 3/4 段转发口承载长耗时调用或断连恢复前 | 已合入 main（#2027） |
+| **G5** | 控制流（领域级取消传播） | RPC 和直连 stdio 把请求的 `AbortSignal` 经 `dispatchAndEnrich` 传至领域派发和等待中的事件读取。 | 声称所有 MCP 领域调用支持端到端取消中止前 | 已合入 main（#2028） |
+| **G6** | 会话 / 观测与测试（握手后记账） | `mcpHttpServer.ts` 在 SDK `onsessioninitialized` 回调中登记非探针连接，拒绝的握手不记账。 | 第 4 段「AI 助手连接」状态展示正式收口前 | 已合入 main（#2027） |
 | **G7** | 工具（`outputSchema` 对外契约） | `tools/list` 公布 `outputSchema` 且客户端/服务端按 schema 校验 `structuredContent`（`mcp-BumlNux0.cjs:1774,1822-1829`）；`mcpProtocol.ts:120-137,321` 省略 `outputSchema` 并传 `undefined` | 对外发布稳定工具输出契约 / 升级至 `@modelcontextprotocol/server@2.5.0` 前 | 未补 |
-| **G8** | 上下文（技能资源/提示词实时通知） | 声明 `resources.listChanged` / `prompts.listChanged` 并推送变更通知（`mcp-BumlNux0.cjs:1599-1607`）；`mcpProtocol.ts:218` 仅工具开了 `listChanged` | 支持会话期内技能库热更新 / 接入 SEP-2640 Skills 前 | 未补 |
-| **G9** | 会话（HTTP 准入与驱逐边界） | 媒体类型/请求校验先于会话资源分配，在途统计覆盖全部异步方法；`mcpHttpServer.ts:111-134` 先驱逐后 `handleRequest`，且 `inFlightCount()` 忽略 `resources/read` / `prompts/get`（`mcpProtocol.ts:236,353`） | 生产 HTTP 高并发与会话生命周期加固前 | 未补 |
-| **G10** | 观测与测试（HTTP 错误回调） | `Protocol._onerror` 与 HTTP 传输异常上抛至 `server.onerror`（`node/dist/index.cjs:177-183`）；`mcpHttpServer.ts:116-136,244-254` 未装 `nomi.server.onerror` | 第 4 段生产 HTTP 诊断落盘前 | 未补 |
-| **G11** | 上下文（资源未找到专有错误） | `ResourceNotFoundError` 携带 `{ uri }` 与 `-32602`（`createMcpHandler-DZmmlN8e.d.cts:1612-1632`）；`mcpProtocolResources.ts:38-41,63-75` 统一抛通用 `ProtocolError(InvalidParams)` | 标准化资源错误诊断与接入 SEP-2640 Skills 前 | 未补 |
-| **G12** | 工具 / 会话 / 上下文 / 观测 / 安全（可选能力与边界精细化） | ① `idempotentHint`；② `eventStore` 断点重放；③ `completion/complete`；④ `debouncedNotificationMethods`；⑤ 协议级 `logging` / 2.5.0 OTel 裁决；⑥ `mcpVerify.ts:54-59` 子进程环境收敛至 `getDefaultEnvironment()` 与 `mcpVerifyHttp` 实例 PID 校验对齐 | 对应增强需求（安全重试、可恢复长流、交互补全、高频注册、O-loop 诊断、自定义客户端探测）立项前逐项裁决 | 未补 |
+| **G8** | 上下文（技能资源/提示词实时通知） | `skillPackage.ts` 写盘成功后广播，同进程已初始化的会话推送资源与提示词两种 `list_changed`。`mcpWireContract.test.ts` 覆盖进程内、stdio、本机 HTTP 和 Desktop 转发口。 | 支持会话期内技能库热更新 / 接入 SEP-2640 Skills 前 | 本 PR 已补 |
+| **G9** | 会话（HTTP 准入与驱逐边界） | `mcpHttpServer.ts` 在驱逐前校验请求，`SessionServer` 统一统计 `tools/call`、`resources/read` 和 `prompts/get` 的在途工作。 | 生产 HTTP 高并发与会话生命周期加固前 | 已合入 main（#2027） |
+| **G10** | 观测与测试（HTTP 错误回调） | `mcpHttpServer.ts` 接入 `nomi.server.onerror`，向桌面日志上报客户端和会话上下文。 | 第 4 段生产 HTTP 诊断落盘前 | 已合入 main（#2027） |
+| **G11** | 上下文（资源未找到专有错误） | `mcpProtocolResources.ts` 对缺失资源使用 SDK `ResourceNotFoundError`，保留请求的 `uri`。 | 标准化资源错误诊断与接入 SEP-2640 Skills 前 | 已合入 main（#2028） |
+| **G12** | 工具 / 会话 / 上下文 / 观测 / 安全（可选能力与边界精细化） | ① `idempotentHint`；② `eventStore` 断点重放；③ `completion/complete`；④ `SessionServer` 用 SDK `debouncedNotificationMethods` 按会话、方法合并同步触发的工具、资源和提示词通知；⑤ 协议级 `logging` / OTel 裁决；⑥ 子进程按 SDK 环境白名单启动，HTTP 探针核对已有端点记录的 PID、URL 和端口。 | 对应增强需求（安全重试、可恢复长流、交互补全、高频注册、O-loop 诊断、自定义客户端探测）立项前逐项裁决 | ①②③⑤ 未补／待定，④ 本 PR 已补，⑥ 已合入 main（#2030） |
 
 ## 自检（交之前逐条问自己）
 

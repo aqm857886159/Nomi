@@ -1,7 +1,7 @@
 import React from 'react'
 import { CENTER_PLACEMENT_ANCHOR, type CanvasPlacement, type PasteViewportBounds } from '../model/canvasPlacement'
-import { resolveFreeViewRect, type FocusViewRect } from './focusViewportRecovery'
-import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
+import type { FocusViewRect } from './focusViewportRecovery'
+import { editingView } from './selectionComposerViewport'
 
 type ClientPoint = { x: number; y: number }
 type StageRect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom' | 'width' | 'height'>
@@ -75,7 +75,7 @@ export function useCanvasPastePlacement(
     const stageRect = host.getBoundingClientRect()
     return resolvePastePlacement({
       lastPointer: client ?? lastPointerRef.current, stageRect, toCanvasPoint,
-      freeRect: resolveFreeViewRect(stageRect, collectCanvasOverlayRects(host, stageRect)),
+      freeRect: editingView(host),
     })
   }, [hostRef, toCanvasPoint])
   const pasteAtClientPoint = React.useCallback((client?: ClientPoint) => {

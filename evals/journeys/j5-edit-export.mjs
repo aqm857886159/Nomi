@@ -186,7 +186,7 @@ async function measureComposerGeometry(win) {
 }
 
 /** 舞台 / 目标节点 / 画布缩放的现量（屏幕坐标）。只读。 */
-async function readCanvasView(win) {
+async function readStageAndNode(win) {
   return win.evaluate((nodeId) => {
     const stage = document.querySelector(".generation-canvas-v2__stage");
     const node = document.querySelector(`[data-node-id="${nodeId}"]`);
@@ -227,18 +227,18 @@ async function placeNodeNearStageTop(win) {
     return stable;
   }, { message: "适应视图后画布视口必须落定（连续两次采样相同）" }).toBe(true);
   for (let attempt = 0; attempt < 12; attempt += 1) {
-    const view = await readCanvasView(win);
+    const view = await readStageAndNode(win);
     if (!view) throw new Error("量不到舞台 / 节点 / 画布视口");
     if (view.zoom <= PLACE_MAX_ZOOM) break;
     const point = await findCanvasBlankPoint(win, { inset: 48 });
     if (!point) throw new Error("画布上找不到空白点，没法滚轮缩小");
     await win.mouse.move(point.x, point.y);
     await win.mouse.wheel(0, 120);
-    await expect.poll(async () => (await readCanvasView(win))?.zoom ?? view.zoom, { message: "滚轮缩小后画布缩放必须真的变小" })
+    await expect.poll(async () => (await readStageAndNode(win))?.zoom ?? view.zoom, { message: "滚轮缩小后画布缩放必须真的变小" })
       .toBeLessThan(view.zoom);
   }
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const view = await readCanvasView(win);
+    const view = await readStageAndNode(win);
     if (!view) throw new Error("量不到舞台 / 节点 / 画布视口");
     const dx = (view.stage.left + view.stage.width / 2) - (view.node.left + view.node.width / 2);
     const dy = (view.stage.top + PLACE_TOP_INSET) - view.node.top;
@@ -256,11 +256,11 @@ async function placeNodeNearStageTop(win) {
     await win.mouse.move(to.x, to.y, { steps: 12 });
     await win.mouse.up();
     await expect.poll(async () => {
-      const next = await readCanvasView(win);
+      const next = await readStageAndNode(win);
       return next ? `${Math.round(next.node.left)},${Math.round(next.node.top)}` : before;
     }, { message: "拖空白平移后节点必须真的挪了" }).not.toBe(before);
   }
-  const placed = await readCanvasView(win);
+  const placed = await readStageAndNode(win);
   const placedOk = Boolean(placed
     && placed.zoom <= PLACE_MAX_ZOOM
     && Math.abs(placed.node.top - (placed.stage.top + PLACE_TOP_INSET)) <= 8

@@ -1,13 +1,5 @@
-// 能力核 · MCP 协议层：官方 SDK v2 之上的 Nomi 装配（设计卡 docs/plan/2026-10-05-mcp-official-sdk.md）。
-//
-// 协议本身——握手与版本协商、JSON-RPC 路由、请求 id 关联、取消与断连中止、stdio 分帧、参数校验引擎——
-// 全归 SDK 的 `Server`。这里只写 Nomi 独有的三件事：
-//   ① 各方法的处理器：目录投影（tools/list）、技能与 widget 资源、提示；tools/call 里接审批与领域投影；
-//   ② `guardMcpTransport`：任何传输的入口先拒未验证客户端（在发现、校验、确认、冷启动之前）；
-//   ③ 进程内连接 `createMcpProtocol`：帧进帧出，给单测与门岗脚本用（同一个 SDK Server，经 SDK 的内存传输）。
-//
-// 工具走 SDK 的低层处理器而不是 `registerTool`：目录是活的（playbook / 适配器注册会改描述与枚举）、
-// 标题按 App 语言每次现算、参数容忍钩子必须在校验前跑、付费审批只许有 tools/call 这一个入口。理由见设计卡。
+// 各传输共用 SDK Server，协议与通知合并由 SDK 负责（docs/plan/2026-10-05-mcp-official-sdk.md）。
+// 低层处理器保留动态目录、按语言生成的标题、校验前参数容忍和 tools/call 唯一付费审批入口。
 import {
   InMemoryTransport, ProtocolError, ProtocolErrorCode, Server,
   type CallToolResult, type JSONRPCMessage, type JSONRPCRequest, type Resource, type Result,
@@ -30,6 +22,7 @@ import { createProgressReporter } from './mcpProgress'
 import { createPlanTrustStore } from './mcpPlanTrust'
 import type { AuthenticatedMcpClient } from './security'
 import { subscribeMcpToolCatalogChanges } from './mcpToolCatalogChanges'
+import { subscribeSkillLibraryChanges } from '../skills/skillLibraryBroadcast'
 import { createGenerationGateConfirmation } from './mcpGateConfirmation'
 import { createElicitationClient } from './mcpElicitation'
 import type { GenerationGateChallengeProjection, GenerationGateVerificationResult } from './mcpGateConfirmation'
@@ -233,7 +226,8 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     }
   }
   const server = new SessionServer(SERVER_INFO, {
-    capabilities: { tools: { listChanged: true }, resources: {}, prompts: {} },
+    capabilities: { tools: { listChanged: true }, resources: { listChanged: true }, prompts: { listChanged: true } },
+    debouncedNotificationMethods: ['notifications/tools/list_changed', 'notifications/resources/list_changed', 'notifications/prompts/list_changed'],
     instructions: buildMcpInstructions(locale()),
     supportedProtocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
   })
@@ -249,12 +243,18 @@ export function createNomiMcpServer(host: Required<McpHost>) {
   const unsubscribeCatalogChanges = subscribeMcpToolCatalogChanges(() => {
     if (server.getClientCapabilities() !== undefined) void server.sendToolListChanged().catch(ignoreMcpError)
   })
+  const unsubscribeSkillChanges = subscribeSkillLibraryChanges(() => {
+    if (server.getClientCapabilities() === undefined) return
+    void server.sendResourceListChanged().catch(ignoreMcpError)
+    void server.sendPromptListChanged().catch(ignoreMcpError)
+  })
   // 画布方案确认的会话级信任：随这条连接存活，连接断即亡（见 mcpPlanTrust.ts）。
   const planTrust = createPlanTrustStore()
   const closeListeners: Array<(inFlightAtClose: number) => void> = []
   server.onclose = () => {
     const inFlightAtClose = inFlightRequests
     unsubscribeCatalogChanges()
+    unsubscribeSkillChanges()
     for (const listener of closeListeners) listener(inFlightAtClose)
   }
 

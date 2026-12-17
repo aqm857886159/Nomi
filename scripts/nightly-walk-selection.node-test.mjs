@@ -1,6 +1,6 @@
 import { makeTempDir } from './_test-temp.mjs'
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -27,7 +27,10 @@ test('nightly exclusions are a reviewed B-category data registry', () => {
     assert.match(entry.path, /^tests\/ux\/.*\.walk\.mjs$/)
     assert.ok(fs.existsSync(path.join(repoRoot, entry.path)), entry.path)
     assert.ok(entry.reason.length > 10, entry.path)
+    assert.ok(['manual-by-hand', 'release-checklist'].includes(entry.owner), `${entry.path} 要写清归谁跑`)
   }
+  const releaseOwned = source.exclusions.filter((entry) => entry.owner === 'release-checklist').map((entry) => entry.path).sort()
+  assert.deepEqual(releaseOwned, ['tests/ux/browser-extract-real.rehearsal.walk.mjs', 'tests/ux/real-media-import.walk.mjs', 'tests/ux/release-core-compare.rehearsal.walk.mjs', 'tests/ux/video-depth-real-task.walk.mjs'], '发版清单名下恰好这四条；加条目要在这里同提交点名')
 })
 
 test('nightly selection removes only registered exclusions and paid walks', () => {
@@ -53,39 +56,13 @@ test('the repository nightly inventory is reduced exactly by the B registry', ()
 })
 
 test('夜跑清单就是工作流跑的那份：CLI 输出 = nightlyWalkInventory()', () => {
-  const cli = execFileSync(process.execPath, [path.join(repoRoot, 'scripts/nightly-walk-selection.mjs'), 'tests/ux', '--include-skips'], { cwd: repoRoot, encoding: 'utf8' })
-  assert.deepEqual(cli.trim().split('\n').map((line) => line.split('\t')[0]), nightlyWalkInventory())
+  const cli = execFileSync(process.execPath, [path.join(repoRoot, 'scripts/nightly-walk-selection.mjs'), 'tests/ux'], { cwd: repoRoot, encoding: 'utf8' })
+  assert.deepEqual(cli.trim().split('\n'), nightlyWalkInventory())
 })
 
-test('nightly skips only the two media walks when the registered directory is unavailable', (t) => {
-  const root = makeTempDir('nomi-nightly-media-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const file = path.join(root, 'not-a-directory')
-  fs.writeFileSync(file, '')
-  const media = ['tests/ux/browser-extract-real.rehearsal.walk.mjs', 'tests/ux/real-media-import.walk.mjs']
-  const control = 'tests/ux/preview-control-scope.walk.mjs'
+test('真素材演练不在夜跑清单里（CI 上永远没有创作者的素材，归发版清单）', () => {
   const inventory = nightlyWalkInventory()
-  const cli = (dir, ...args) => {
-    const env = { ...process.env }
-    delete env.NOMI_REAL_MEDIA_DIR
-    if (dir !== undefined) env.NOMI_REAL_MEDIA_DIR = dir
-    const result = spawnSync(process.execPath, ['scripts/nightly-walk-selection.mjs', 'tests/ux', ...args], { cwd: repoRoot, encoding: 'utf8', env })
-    assert.equal(result.status, 0, result.stderr)
-    return { walks: result.stdout.trim().split('\n'), reasons: result.stderr }
-  }
-  for (const [dir, reason] of [[undefined, 'is unset'], [path.join(root, 'missing'), 'is not a directory'], [file, 'is not a directory']]) {
-    const selected = cli(dir)
-    assert.deepEqual(selected.walks, inventory.filter((walk) => !media.includes(walk)))
-    for (const walk of media) {
-      assert.ok(selected.reasons.includes(`${walk}: NOMI_REAL_MEDIA_DIR ${reason}`))
-      const batch = String(inventory.indexOf(walk) % NIGHTLY_WALK_BATCH_COUNT)
-      const planned = cli(dir, '--batch', batch, '--include-skips')
-      assert.ok(planned.walks.includes(`${walk}\tNOMI_REAL_MEDIA_DIR ${reason}`))
-      assert.deepEqual(planned.walks.map((line) => line.split('\t')[0]), walksForBatch(inventory, batch))
-    }
-    assert.ok(selected.walks.includes(control))
-  }
-  assert.deepEqual(cli(root), { walks: inventory, reasons: '' })
+  for (const walk of ['tests/ux/browser-extract-real.rehearsal.walk.mjs', 'tests/ux/real-media-import.walk.mjs']) assert.ok(!inventory.includes(walk), walk)
 })
 
 test('walk evidence defaults to a fresh external directory and preserves explicit overrides', (t) => {
