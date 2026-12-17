@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { ACCEPTANCE_WIDE_VIEWPORT, exitIfWalkSkipped, launchNomiApp } from './_launchApp.mjs'
+import { awaitLiveWin, pickLiveWin, requireLiveWin } from './_liveWindow.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect } from './_assert.mjs'
 import {
   CANVAS_STAGE_SELECTOR,
@@ -431,15 +432,6 @@ function seedAuditWorld(tempRoot) {
   fs.mkdirSync(path.join(projectRoot, 'assets/generated'), { recursive: true })
   fs.copyFileSync(sourcePng, path.join(projectRoot, relAssetPath))
   return { world, projectId: createdRecord?.id || projectId, projectName, projectRoot, videoModelKey: videoModel.modelKey }
-}
-
-function pickLiveWin(app, fallback) {
-  const live = app.windows().filter((w) => !w.isClosed())
-  if (!live.length) return fallback
-  const studio = live.find((w) => {
-    try { return /projectId=/.test(w.url()) } catch { return false }
-  })
-  return studio || live[live.length - 1]
 }
 
 async function applyViewport(app, page) {
@@ -952,7 +944,7 @@ try {
   }
 
   async function captureState(slug, title, extraFindings = []) {
-    win = pickLiveWin(app, win)
+    win = await requireLiveWin(app)
     await applyViewport(app, win)
     await settleVisualTransitions(win)
     const id = `${String(++stepSeq).padStart(2, '0')}-${slug}`
@@ -974,7 +966,6 @@ try {
   // 每个状态一个 step：失败 = 记账（id + 报错 + 失败截图）后继续下一个，收尾统一报错、非零退出；
   // 绝不静默跳过（D-1122：sweep 漏状态必须报错）。窗口整个没了（12-05 的 "Application exited"）后面的 step 全记为失败，不假装通过。
   let appGone = false
-  const liveWindowCount = () => app.windows().filter((w) => !w.isClosed()).length
   async function step(name, fn) {
     if (appGone) {
       failedStates.push({ id: name, error: 'not run: Electron app already exited' })
@@ -986,12 +977,14 @@ try {
       const message = String(error?.message || error).split('\n').slice(0, 3).join(' | ').slice(0, 600)
       failedStates.push({ id: name, error: message })
       console.error(`UX_SWEEP_STATE_FAILED ${name}: ${message}`)
-      if (liveWindowCount() === 0) {
+      // 失败可能正好落在换窗口的空档里：先等过空档，等完还没有活窗口才算 App 整个没了。
+      const { win: live } = await awaitLiveWin(app)
+      if (!live) {
         appGone = true
         return
       }
       try {
-        win = pickLiveWin(app, win)
+        win = live
         await win.screenshot({ path: path.join(shotsDir, `FAILED-${name}.png`) })
         await win.keyboard.press('Escape')
         await win.keyboard.press('Escape')
@@ -1011,12 +1004,9 @@ try {
   await step('creation-agent-dock', async () => {
     await clickOrFail(openProjectCard(), 'open seeded project from library')
     await expect
-      .poll(async () => {
-        win = pickLiveWin(app, win)
-        return win.url()
-      })
+      .poll(() => pickLiveWin(app.windows())?.url() ?? '')
       .toMatch(/projectId=/)
-    win = pickLiveWin(app, win)
+    win = await requireLiveWin(app)
     await applyViewport(app, win)
     await switchWorkspace(win, 'creation', 'switch to creation workspace for first-open audit')
     await ensureAgentPanelOpen(win, 'ensure Agent panel open on creation workspace', { form: 'dock' })
