@@ -4,7 +4,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { once } from 'node:events'
-import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { descendantPids, launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, screenshotSettled } from './_assert.mjs'
 import { AGENT_PANEL, COLLAPSED_SHELL, COLLAPSE_BUTTON, NOMI_ENTRY_COLLAPSED, ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
@@ -237,6 +237,27 @@ export async function stopRuntimeApp(app) {
     }
     throw error
   }
+}
+
+/**
+ * 走查手上那一个 App 的关。
+ * - 关在路上时再调（付费演练的网闸先发起关 App、不等它，finish 收尾再调一次）拿到的是同一个 promise：
+ *   等那一次关完，不把「正在关」当成「已经关了」。12-17 两晚演练就是第二次调直接返回，收尾删副本时 App 还在写。
+ * - 每次关之前拍下进程树（主进程 + 子孙 pid）记进 trees：主进程一退，子孙就过继给 init，事后按父子关系找不回来。
+ *   付费走查删隔离副本之前按它等树退干净（_paidRun.mjs 的 envKeyTeardown）。
+ */
+export function createAppCloser({ stop = stopRuntimeApp, treeOf = (pid) => [pid, ...descendantPids(pid)] } = {}) {
+  const trees = []
+  let stopping = null
+  function close(app) {
+    if (!app) return stopping ?? Promise.resolve()
+    let pid
+    try { pid = app.process()?.pid } catch { pid = undefined }
+    if (pid) trees.push(treeOf(pid))
+    stopping = stop(app).finally(() => { stopping = null })
+    return stopping
+  }
+  return { trees, close }
 }
 
 export async function finalizeRuntimeWalk(report, { error, result, cleanup = [], collect } = {}) {
@@ -632,11 +653,12 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
     return previous
   }
 
-  async function stopApp() {
-    if (!current) return
+  const closer = createAppCloser()
+  const appProcessTrees = closer.trees
+  function stopApp() {
     const closed = current
     current = undefined
-    await stopRuntimeApp(closed.app)
+    return closer.close(closed?.app)
   }
 
   /**
@@ -668,7 +690,7 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
     })
   }
 
-  return { fixture, report, outputDir, settingsDir, userDataDir, start, newProject, snap, resizeWindow, stopApp, finish }
+  return { fixture, report, outputDir, settingsDir, userDataDir, appProcessTrees, start, newProject, snap, resizeWindow, stopApp, finish }
 }
 
 // ── 「说的 = 做的」：Agent 写文本节点正文之后，面板回执的字要等于登记的文案（中英各核一次）──────────

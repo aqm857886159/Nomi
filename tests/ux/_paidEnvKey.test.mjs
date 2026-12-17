@@ -189,7 +189,7 @@ WARN agent Authorization: Bearer ${logKey} failed
     return {
       report, outputDir, settingsDir: path.join(tempRootDir, 'settings'), userDataDir: path.join(tempRootDir, 'user-data'),
       fixture: { close: async () => {}, unexpected: [] },
-      stopApp: async () => { seen.stopped += 1 },
+      appProcessTrees: [], stopApp: async () => { seen.stopped += 1 },
       finish: async (error, { collect } = {}) => { await finalizeRuntimeWalk(report, { error, cleanup: [], collect }) },
     }
   }
