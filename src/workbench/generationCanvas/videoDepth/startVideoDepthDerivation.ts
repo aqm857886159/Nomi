@@ -35,6 +35,7 @@ import { createVideoDepthWorkerChannel, runVideoDepth } from './videoDepthClient
 import { videoDepthDerivedPosition, videoDepthDerivedTitle, videoDepthSourceFromNode } from './videoDepthDerivation'
 import { formatVideoDepthEta, formatVideoDepthMegabytes, videoDepthProgressView } from './videoDepthNodeModel'
 import { isVideoDepthProgressPhase, videoDepthProgressPhase } from './videoDepthProgressPhase'
+import { progressViewOf } from '../model/progressView'
 import { encodeVideoDepthPreviewUrl } from './videoDepthPreviewFrame'
 import type { VideoDepthRunState } from '../../../../electron/shared/canvas/videoDepthRun'
 
@@ -89,7 +90,7 @@ function hasActiveProjectDepthRun(
     .nodes.some(
       (candidate) =>
         candidate.status === 'running' &&
-        isVideoDepthProgressPhase(candidate.progress?.phase) &&
+        isVideoDepthProgressPhase(progressViewOf(candidate)?.phase) &&
         !isTaskCancelRequested(candidate.id),
     )
 }
@@ -142,10 +143,10 @@ export function startVideoDepthDerivation(
     if (!created) return null
     clearTaskCancel(created.id)
     store.setNodeStatus(created.id, 'running')
+    // 本机处理能停：声明在进度来源上（这张卡没有运行记录），点了由 localTaskControl 放下登记、编排每批之间收摊。
     store.setNodeProgress(created.id, {
-      phase: videoDepthProgressPhase('downloading'),
-      message: i18n.t('videoDepth.phase.downloading'),
-      updatedAt: Date.now(),
+      cancel: { via: 'local-processing' },
+      report: { phase: videoDepthProgressPhase('downloading'), message: i18n.t('videoDepth.phase.downloading') },
     })
     return created
   })
@@ -194,7 +195,7 @@ async function runDerivation(input: {
       event.doneBytes !== undefined && event.totalBytes && event.totalBytes > 0
         ? Math.round((event.doneBytes / event.totalBytes) * 100)
         : undefined
-    whenVisible(() => useGenerationCanvasStore.getState().setNodeProgress(nodeId, {
+    whenVisible(() => useGenerationCanvasStore.getState().setNodeProgress(nodeId, { report: {
       phase: videoDepthProgressPhase(event.phase),
       // 首次要下约 50MB 权重。「下载模型 47 MB… 38%」比「正在下载模型权重」多说的那两个数
       // 正是用户此刻唯一想知道的：**要下多少、下到哪了**。它和推理进度共用卡顶那一条，
@@ -207,8 +208,7 @@ async function runDerivation(input: {
             })
           : i18n.t(`videoDepth.phase.${event.phase}` as 'videoDepth.phase.downloading'),
       ...(percent === undefined ? {} : { percent }),
-      updatedAt: Date.now(),
-    }))
+    } }))
   })
 
   /** 上一张缩略图的 objectURL。换图与收场都要 revoke，否则整段片子的帧会一张不落地留在内存里。 */
@@ -225,12 +225,11 @@ async function runDerivation(input: {
         shouldCancel: () => isTaskCancelRequested(nodeId) || isNodeRemovedWhileVisible(),
         onState: (state) => {
           const view = videoDepthProgressView(state)
-          whenVisible(() => useGenerationCanvasStore.getState().setNodeProgress(nodeId, {
+          whenVisible(() => useGenerationCanvasStore.getState().setNodeProgress(nodeId, { report: {
             phase: videoDepthProgressPhase(state.phase),
             message: progressMessage(state),
             ...(view.percent === undefined ? {} : { percent: view.percent }),
-            updatedAt: Date.now(),
-          }))
+          } }))
         },
         onPreviewFrame: (frame) => {
           void encodeVideoDepthPreviewUrl(frame).then((url) => {

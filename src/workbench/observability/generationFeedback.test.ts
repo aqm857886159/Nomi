@@ -1,4 +1,4 @@
-import { createProgress } from '../generationCanvas/store/runRecordHelpers'
+import { mergeProgress } from '../generationCanvas/store/runRecordHelpers'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -6,7 +6,7 @@ import type { GenerationCanvasNode } from '../generationCanvas/model/generationC
 import { generationFeedback } from './generationFeedback'
 import { GenerationStatusBar } from '../generationCanvas/nodes/GenerationStatusBar'
 
-const node = (percent?: number): GenerationCanvasNode => ({ id: 'test', kind: 'image', title: '', position: { x: 0, y: 0 }, status: 'running', progress: { phase: 'generating', updatedAt: 1000, ...(percent === undefined ? {} : { percent }) } })
+const node = (percent?: number): GenerationCanvasNode => ({ id: 'test', kind: 'image', title: '', position: { x: 0, y: 0 }, status: 'running', progress: { heartbeat: { phase: 'generating', updatedAt: 1000 }, ...(percent === undefined ? {} : { report: { percent, updatedAt: 1000 } }), updatedAt: 1000 } })
 const html = (value: GenerationCanvasNode) => renderToStaticMarkup(React.createElement(GenerationStatusBar, { feedback: generationFeedback(value, 19000)! }))
 describe('C1 feedback atom', () => {
   it('omits numbers without provider evidence and preserves a real percentage', () => {
@@ -21,7 +21,7 @@ describe('C1 feedback atom', () => {
     expect(generationFeedback(value, 19000)?.message).toBe('生成中 · 已等 18 秒')
   })
   it('does not mistake queue zero for a percentage', () => {
-    const value = node(0); value.progress!.phase = 'comfyui-queued'
+    const value = node(0); value.progress!.report = { phase: 'comfyui-queued', percent: 0, updatedAt: 1000 }
     expect(html(value)).not.toContain('%')
   })
 })
@@ -35,8 +35,8 @@ it('waiting audio has equal-height bars and no invented preview', async () => {
 })
 
 it('rejects invalid percentages before they can become seemingly real zero or one hundred', () => {
-  for (const percent of [-1, 101, NaN, Infinity]) expect(createProgress({ percent }).percent).toBeUndefined()
-  expect(createProgress({ percent: 60 }).percent).toBe(60)
+  for (const percent of [-1, 101, NaN, Infinity]) expect(mergeProgress(undefined, { report: { percent } }).report?.percent).toBeUndefined()
+  expect(mergeProgress(undefined, { report: { percent: 60 } }).report?.percent).toBe(60)
 })
 
 it('does not reuse an active feedback object after an immutable status transition sharing progress', () => {

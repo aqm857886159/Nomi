@@ -162,7 +162,7 @@ function labNode(shot: SpendLabShot, locale: Locale): GenerationCanvasNode {
     size: portrait ? { width: 192, height: 340 } : { width: 340, height: 192 },
     status: shot.node === 'done' ? 'success' : shot.node ? 'running' : 'idle',
     // 「提交中」= 节点自己的运行记录走到把任务发给模型那一步（状态条读的就是这一格）；不带开始时间，截图不随墙钟变。
-    ...(shot.node === 'submitting' ? { progress: { phase: 'requesting', updatedAt: 1 } } : {}),
+    ...(shot.node === 'submitting' ? { progress: { heartbeat: { phase: 'requesting' as const, updatedAt: 1 }, updatedAt: 1 } } : {}),
     // 无头 Chromium 不解 H.264：结果给成首帧图（指向元素读的也正是这一张）。
     ...(shot.node === 'done' ? { result: { id: `lab-spend-art-${shot.shot}`, type: 'image' as const, url: shotArt(shot.shot, ratio, toneOf(shot.shot)), createdAt: 1 } } : {}),
     meta: {

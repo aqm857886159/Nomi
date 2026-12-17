@@ -10,7 +10,7 @@ import { recoverableFailureMessage } from '../../../../electron/shared/generatio
 import { textDocumentDigest } from '../runner/textGenerationDocument'
 import { computeMediaMetaPatch, resolveNodeVisualSize, type MediaDimensions } from '../nodes/nodeSizing'
 import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunRecord, GenerationNodeStatus, TiptapDocJson } from '../model/generationCanvasTypes'
-import { createProgress, getResultTaskKind, mergeRunRecord, type NodeProgressInput } from './runRecordHelpers'
+import { getResultTaskKind, mergeProgress, mergeRunRecord, type NodeProgressInput } from './runRecordHelpers'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { appendNodeResultVersion, resultIdentity } from '../model/nodeResultLifecycle'
 import { isProductionRunRecord } from '../../../../electron/shared/productionShotPhase'
@@ -290,7 +290,7 @@ function runStartedPatch(node: GenerationCanvasNode, run: GenerationNodeRunRecor
 function attemptStartedPatch(node: GenerationCanvasNode, progress: NodeProgressInput): NodeRunOutcomePatch {
   // 已经有一次在跑（记录里的，或先点、还没拿到准入回执的那一下）：它说了算，这一下等主进程的回话。
   if (displayOwningRun(node.runs || []) || optimisticAttempt(node, node.runs || [])) return {}
-  return { status: 'queued', error: undefined, progress: createProgress(progress) }
+  return { status: 'queued', error: undefined, progress: mergeProgress(undefined, progress) }
 }
 
 function attemptRefusedPatch(node: GenerationCanvasNode, runId: string): NodeRunOutcomePatch {
@@ -304,9 +304,10 @@ function progressPatch(node: GenerationCanvasNode, outcome: Extract<NodeRunOutco
   if (!progress) return { progress: undefined }
   const runs = node.runs || []
   const runId = progress.runId ?? outcomeRunId ?? runs.find(isLiveRun)?.id
-  const nextProgress = createProgress(progress, runId)
   const index = runId ? runs.findIndex((run) => run.id === runId) : -1
   const target = index >= 0 ? runs[index] : undefined
+  // 底是同一次运行的进度：有记录读记录上的，没有就读显示上的（运行号不同的 mergeProgress 整份不要）。
+  const nextProgress = mergeProgress(target?.progress ?? node.progress, progress, runId)
   const owner = displayOwningRun(runs)
   const nextStatus = node.status === 'queued' ? 'running' : node.status || 'running'
   if (target) {

@@ -9,7 +9,8 @@ import type {
   GenerationNodeStatus,
 } from '../generationCanvas/model/generationCanvasTypes'
 import { finalsMadeFrom, sampleExpiry, sampleFactsOf, sampleFinalRetryOf, type SampleExpiry, type SampleFinalRequest } from '../generationCanvas/model/sampleFacts'
-import { canInterruptGenerationTask } from '../generationCanvas/model/taskCancellation'
+import { taskCancelRoute } from '../generationCanvas/model/taskCancelRoute'
+import { progressViewOf } from '../generationCanvas/model/progressView'
 import type { GenerationQueueBatch, GenerationQueueEntry } from '../generationCanvas/runner/generationQueueStore'
 import {
   TASK_CENTER_GROUPS,
@@ -55,7 +56,7 @@ export type RankedRow = { row: TaskCenterRow; seq: number; sortTime: number }
 const EMPTY_LEDGER: TaskCenterTodayLedger = { spentCredits: 0, refundedCount: 0, hasReceipts: false }
 
 export function resolveRunningCancelKind(node: GenerationCanvasNode | undefined): TaskCancelKind {
-  return canInterruptGenerationTask(node) ? 'interrupt' : 'none'
+  return taskCancelRoute(node) ? 'interrupt' : 'none'
 }
 
 export function clampPercent(value: number | undefined): number {
@@ -478,7 +479,7 @@ export function summarizeTaskCenterGeneration(input: {
       const { group, outcome, recoverable } = generationRowState(entry, node, isLatestForNode)
       const historical = outcome === 'error' && !recoverable && isSupersededSessionFailure(entry, node, isLatestForNode)
       const percent = group === 'running'
-        ? (typeof matchedRun?.progress?.percent === 'number' ? matchedRun.progress.percent : node?.progress?.percent)
+        ? (progressViewOf(matchedRun)?.percent ?? progressViewOf(node)?.percent)
         : undefined
       recordShot(entry.nodeId, {
         group,
@@ -511,7 +512,7 @@ export function summarizeTaskCenterGeneration(input: {
       if (status === 'error' && (!isLatestForNode || (node.status !== 'running' && node.status !== 'recoverable'))) continue
       const { group, outcome, recoverable } = persistedRunRowState(run, node, isLatestForNode)
       const percent = group === 'running'
-        ? (typeof run.progress?.percent === 'number' ? run.progress.percent : isLatestForNode ? node.progress?.percent : undefined)
+        ? (progressViewOf(run)?.percent ?? (isLatestForNode ? progressViewOf(node)?.percent : undefined))
         : undefined
       recordShot(node.id, {
         group,

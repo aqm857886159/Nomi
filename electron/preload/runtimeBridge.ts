@@ -7,6 +7,7 @@
 import { ipcRenderer } from "electron";
 import { invokeSync, taskEventSubscription } from "./ipcCall";
 import type { ProductionRunListChange } from "../shared/contracts/productionRunTypes";
+import type { ComfyuiCancelResult } from "../shared/contracts/comfyuiCancelResult";
 import { LANE_IPC_CHANNELS, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts';
 import type { LaneDesktopCommand } from '../shared/agentLane/laneDesktopContracts';
 
@@ -113,7 +114,7 @@ export const runtimeBridge = {
     // ComfyUI ws 进度桥（P 轨）：watch 登记 → 主进程推 progress/preview/queue/done；interrupt=安全定向取消。
     comfyuiWatch: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:comfyui:watch", payload),
     comfyuiUnwatch: (promptId: string) => ipcRenderer.invoke("nomi:tasks:comfyui:unwatch", promptId),
-    comfyuiInterrupt: (promptId: string) => ipcRenderer.invoke("nomi:tasks:comfyui:interrupt", promptId),
+    comfyuiInterrupt: (promptId: string) => ipcRenderer.invoke("nomi:tasks:comfyui:interrupt", promptId) as Promise<ComfyuiCancelResult>,
     onComfyuiProgress: (callback: (event: unknown) => void) => {
       const listener = (_event: unknown, payload: unknown) => callback(payload);
       ipcRenderer.on("nomi:tasks:comfyui:progress", listener as never);

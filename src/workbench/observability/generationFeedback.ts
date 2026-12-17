@@ -1,4 +1,5 @@
 import i18n from '../../i18n'
+import { progressViewOf } from '../generationCanvas/model/progressView'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { classifyGenerationError } from './classifyError'
 import { GENERATION_PHASE, isGenerationProgressStage, narrateProgress, type GenerationFeedbackPhase } from './narrate'
@@ -29,15 +30,16 @@ function deriveFeedback(node: GenerationCanvasNode, now: number, queued: boolean
   const active = queued || node.status === 'queued' || node.status === 'running'
   const failed = !queued && node.status === 'error'
   if (!active && !failed) return null
-  const stage = queued ? 'queued' : isGenerationProgressStage(node.progress?.phase)
-    ? node.progress.phase : node.status === 'queued' ? 'queued' : 'generating'
-  const startedAt = node.runs?.[0]?.startedAt ?? node.progress?.updatedAt
+  const progress = progressViewOf(node)
+  const stage = queued ? 'queued' : isGenerationProgressStage(progress?.phase)
+    ? progress.phase : node.status === 'queued' ? 'queued' : 'generating'
+  const startedAt = node.runs?.[0]?.startedAt ?? progress?.updatedAt
   const elapsedMs = startedAt === undefined ? undefined : Math.max(0, now - startedAt)
   const phase = failed ? 'failed' : GENERATION_PHASE[stage]
-  const percent = active && phase === 'generating' && typeof node.progress?.percent === 'number'
-    && Number.isFinite(node.progress.percent) && node.progress.percent >= 0 && node.progress.percent <= 100
-    ? node.progress.percent : undefined
-  const context = node.progress?.narrationContext
+  const percent = active && phase === 'generating' && typeof progress?.percent === 'number'
+    && Number.isFinite(progress.percent) && progress.percent >= 0 && progress.percent <= 100
+    ? progress.percent : undefined
+  const context = progress?.narrationContext
   const step = context?.startedNodes
   const total = context?.totalNodes
   const previewLabel = Number.isInteger(step) && Number.isInteger(total) && step! > 0 && total! >= step!
@@ -45,7 +47,7 @@ function deriveFeedback(node: GenerationCanvasNode, now: number, queued: boolean
     : i18n.t('generationCommon.observability.progress.preview')
   return {
     phase, active, percent, previewLabel,
-    late: active && stage === 'still-generating',
+    late: active && (stage === 'still-generating' || Boolean(progress?.late)),
     message: failed ? classifyGenerationError(node.error || '').reason
       : narrateProgress(stage, { ...context, elapsedMs, ...(queueAhead === undefined || queueAhead === 0 ? {} : { queueAhead }) }),
   }
