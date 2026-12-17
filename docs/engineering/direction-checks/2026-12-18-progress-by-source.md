@@ -56,10 +56,10 @@
 
 ### 7. 用户要权衡的核心
 
-没有要用户拍板的：外观不变，原来能停的运行照样能停；唯一的差别是升级那一刻已经在跑的那一次不给停止钮（下次生成就有）。
+没有要用户拍板的：外观不变。相对 main 有三处差别，都报协调定：升级那一刻已经在跑的那一次不给停止钮（下次生成就有）；文本卡拿到流之前那一下（resolving，通常不到一秒）不给停止钮；本机任务进入「正在保存」后不再给停止钮（main 上给，点了会在保存途中取消）。
 
 ## 特征测试清单（动结构前先锁住）
 
-- `src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts`：先在 main 上跑过，5 条里第 1、2、4 条红（日志见 PR），修后 5 条全绿。
+- `src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts`：先在 main 上跑过，当时 5 条里第 1、2、4 条红（日志见 PR）；修后加第 6 条（正在保存时收回停的路），6 条全绿。
 - 已有的 `localTaskControl.test.ts`（四条取消路径的收尾）、`canvasRunActions.idle.test.ts`（进度只改内存）、`taskCenterEntries.test.ts`（任务中心百分比与停止）修后照跑。
 - `tests/ux/generation-idle.walk.mjs`（APIMart 真回包百分比）修后在本机跑一次。
