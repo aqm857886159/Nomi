@@ -121,7 +121,7 @@
 
   `ensureLiveInstance` 允许同一转发口进程多次拉起：`mcpInstanceBoot.ts:225` 只在自己拉起的子进程还活着时不再拉，空闲自退（退出码 0）不计失败、不熔断，所以「冷启 → 空闲自退 → 再冷启」走得通。
 
-- **空闲钟**：被动帧（被动集合里的请求）和 GET / DELETE 不续钟，其余照旧续。理由：mcp-remote 一类代理每 30 秒 ping 一次、宿主会周期刷新列表，被动续钟让后台拉起、从没出过窗口的 Nomi 永不退出；09-28 合同「只有真实工作可以拉起 Nomi」对称地落到「只有真实工作让后台 Nomi 继续活」。实现：`mcpHttpServer.ts:189` 用核导出的同一个判定过滤。**缺口**：Nomi 开着时 `resources/list` / `prompts/list` 在 Nomi 内经回环 RPC 读 `skills.list`，`rpcServer.ts:191` 的 `onRpcActivity` 仍会续钟；本刀不碰回环 RPC，第三刀删掉这一跳后缺口随之消失。判据 5 不受影响（那时 Nomi 关着，被动帧根本不到 Nomi）。
+- **空闲钟**：只有「真叫 Nomi 干活」才续钟——非被动请求，或宿主回答 Nomi 发出的请求（确认弹框的应答）；被动帧（被动集合里的请求）、通知（`notifications/*`，宿主取消、initialized 之类不是干活）、GET 流、DELETE 都不续（实现后收紧：原稿写「其余照旧续」会让通知也续钟）。理由：mcp-remote 一类代理每 30 秒 ping 一次、宿主会周期刷新列表，被动续钟让后台拉起、从没出过窗口的 Nomi 永不退出；09-28 合同「只有真实工作可以拉起 Nomi」对称地落到「只有真实工作让后台 Nomi 继续活」。实现：`mcpHttpServer.ts` 的 `keepsNomiAwake` 用核导出的同一个 `isPassiveRequest` 过滤（批量帧逐帧看，有一帧是真活就续）。**缺口**：Nomi 开着时 `resources/list` / `prompts/list` 在 Nomi 内经回环 RPC 读 `skills.list`，`rpcServer.ts:191` 的 `onRpcActivity` 仍会续钟；本刀不碰回环 RPC，第三刀删掉这一跳后缺口随之消失。判据 5 不受影响（那时 Nomi 关着，被动帧根本不到 Nomi）。
 - **这一处为什么还留事后测试**：本地答和活着的 Server 用同一个工厂，结构上就相等；仍写 `mcpWireContract.test.ts` 的逐字节对照（zh / en），防的是有人绕开工厂单独给某一边加 handler。
 
 **② 单源演进**
