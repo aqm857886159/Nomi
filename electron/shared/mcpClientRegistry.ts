@@ -170,10 +170,24 @@ function appDataDir(context: McpClientPathContext): string {
   return trimmed(context.env.XDG_CONFIG_HOME) || context.join(context.homedir, '.config')
 }
 
+/**
+ * Nomi 自己的隔离根（不是任何宿主的变量）：走查 / 常驻驱动 / 性能场景起的隔离实例设它，设了（非空）就把两种根
+ * （home / appData）整体搬到 `<它>/home`、`<它>/appData`——官方只给固定位置的客户端（Claude Desktop / Cursor / WorkBuddy）
+ * 也因此读写不到开发者真实的配置。不靠换 HOME：Windows 的 %APPDATA%、Linux 的 XDG_CONFIG_HOME 会从开发者 shell 继承，
+ * 换 HOME 盖不住；HOME 又牵着钥匙串与子进程。宿主位置变量仍优先（由启动器另指进隔离目录）。正式版不设它，行为不变。
+ */
+export const MCP_CLIENT_ISOLATION_ROOT_ENV = 'NOMI_HOST_CONFIG_ROOT'
+
+function pathRootDir(root: McpClientPathRoot, context: McpClientPathContext): string {
+  const isolated = hostEnvValue(context, MCP_CLIENT_ISOLATION_ROOT_ENV)
+  if (isolated !== null) return context.join(isolated, root)
+  return root === 'home' ? context.homedir : appDataDir(context)
+}
+
 export function resolveMcpClientPath(location: McpClientPath, context: McpClientPathContext): string {
   const hostRoot = location.hostEnv ? hostEnvValue(context, location.hostEnv.name) : null
   if (hostRoot !== null && location.hostEnv) return context.join(hostRoot, ...location.hostEnv.segments)
-  return context.join(location.root === 'home' ? context.homedir : appDataDir(context), ...location.segments)
+  return context.join(pathRootDir(location.root, context), ...location.segments)
 }
 
 /** 某个内置客户端的宿主根目录；根目录的变量判定与所有注册表路径完全相同。 */
