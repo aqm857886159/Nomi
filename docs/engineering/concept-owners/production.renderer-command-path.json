@@ -19,7 +19,6 @@
   "forbidden_derivations": [],
   "parity_test": "src/workbench/production/productionRunCommands.test.ts",
   "allowed_consumers": [
-    "src/workbench/ai/lane/laneTaskCandidateActions.ts",
     "src/workbench/production/reportDetachedShotNodes.ts",
     "src/workbench/production/useProductionStatus.ts"
   ],

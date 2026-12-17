@@ -1,5 +1,4 @@
 import type { RecordedPart } from './replayShadowSources.mjs';
-import type { LaneTaskFacts } from '../../electron/shared/agentLane/laneContracts.js';
 
 export interface L1Call {
   id: string; name: string; args: Record<string, unknown>; resultText: string;
@@ -8,11 +7,10 @@ export interface L1Call {
 export interface L1Frame { parts: RecordedPart[]; calls: L1Call[] }
 export interface L1Turn { prompt: string; frames: L1Frame[] }
 export interface L1Scenario {
-  id: string; family: 'document' | 'canvas' | 'timeline' | 'generation' | 'task' | 'interaction';
+  id: string; family: 'document' | 'canvas' | 'timeline' | 'generation' | 'interaction';
   title: string; turns: L1Turn[]; finalDocument: string;
   queue?: { messages: string[]; cancelIndex?: number };
   refusal?: string; restartBetweenTurns?: boolean;
-  task?: { productionRunId: string; operationId?: string; facts: Array<LaneTaskFacts | undefined> };
 }
 
 export const INITIAL_DOCUMENT = 'Opening.';
@@ -82,9 +80,6 @@ const timeline = { operation: 'read_timeline', revision: 'r1', fps: 30, scale: 1
 const plan = { baseRevision: 'r1', summary: 'Move opening clip', operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 30 }] };
 // draft_shots 的 parameters 是模型档案声明的标量表；嵌套结构由宿主按目录钳值，不进模型面。
 const nestedParameters = { seed: 7, aspect_ratio: '16:9', hd: true };
-const queued: LaneTaskFacts = { status: 'queued', progress: 0 };
-const running: LaneTaskFacts = { status: 'running', progress: 40 };
-const complete: LaneTaskFacts = { status: 'complete', progress: 100, candidates: [{ artifactId: 'asset-1', projectId: 'fixture', productionRunId: 'run-1', thumbnailUrl: 'nomi-local://asset/fixture/asset-1.png', adopted: true, canAdopt: false }] };
 
 /** Five capability families × three concrete scripts, plus four interaction scripts — on the 20-verb face
  * (design 2026-09-11 §5): storyboard/generation go through `draft_shots`, the Run family is not on the model face.
@@ -131,15 +126,6 @@ export const L1_SCENARIOS: readonly L1Scenario[] = [
   scenario('G3', 'generation', 'Preserve scalar parameters while drafting and revising', [turn('Revise this structured draft.',
     calls(draft('create-g3', { shots: [{ prompt: 'Sunrise', parameters: nestedParameters }] }, 'gen-3')),
     calls(draft('patch-g3', { operationId: 'gen-3', shots: [{ prompt: 'Sunrise', parameters: nestedParameters }] }, 'gen-3')), say('Nested parameters survived the revision.'))]),
-  scenario('K1', 'task', 'A draft task progresses without duplicating state', [turn('Start a reviewable short-film draft.',
-    calls(draft('start-k1', { shots: [{ prompt: 'A short film opening' }] }, 'run-k1')), say('The draft task was created.'))],
-    { task: { productionRunId: 'run-k1', operationId: 'start-k1', facts: [queued, running, complete] } }),
-  scenario('K2', 'task', 'An unavailable task joins no invented progress', [turn('Read the old task.',
-    calls(domain('read-k2', 'check_job', { domain: 'generation', jobId: 'gen-k2' }, { operation: { operationId: 'gen-k2' } })), say('Only its saved identity is available.'))],
-    { task: { productionRunId: 'run-k2', facts: [undefined] } }),
-  scenario('K3', 'task', 'Task identity and completed artifacts survive restart', [turn('Record the completed task.',
-    calls(domain('read-k3', 'check_job', { domain: 'generation', jobId: 'run-k3' }, { operation: { operationId: 'run-k3', state: 'submitted' } })), say('The completed task is recorded.'))],
-    { task: { productionRunId: 'run-k3', operationId: 'gen-k3', facts: [complete] } }),
   scenario('F1', 'interaction', 'User steers the next step while a real read is running', [turn('Read then update the format.',
     calls(read('hold-f1')), calls(write('write-f1', 'append', ' Landscape.', 1)), say('The next step uses landscape.'))],
     { finalDocument: 'Opening. Landscape.', queue: { messages: ['Use landscape.'] } }),

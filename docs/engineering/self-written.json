@@ -1345,8 +1345,7 @@
         "electron/agentLane/laneDesktopModelDefaults.ts",
         "electron/agentLane/laneDesktopRuntime.ts",
         "electron/agentLane/laneDesktopInput.ts",
-        "electron/agentLane/laneDesktopAttachments.ts",
-        "electron/agentLane/laneDesktopTasks.ts"
+        "electron/agentLane/laneDesktopAttachments.ts"
       ],
       "alternativesChecked": [
         {

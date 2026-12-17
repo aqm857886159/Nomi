@@ -34,7 +34,6 @@ import type {
 } from '../shared/agentLane/laneSnapshotTypes.js';
 import {
   LANE_APPROVAL_NOTE_TYPE,
-  LANE_TASK_NOTE_TYPE,
   LANE_UI_NOTE_PREFIX,
   laneNoteEntersModelContext,
   type LaneCancelQueuedResult,
@@ -90,7 +89,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<LaneHandleWithObservations> => {
-  assertUiOnlyNotes(LANE_APPROVAL_NOTE_TYPE, LANE_TASK_NOTE_TYPE, ACTIVE_TOOLS_NOTE);
+  assertUiOnlyNotes(LANE_APPROVAL_NOTE_TYPE, ACTIVE_TOOLS_NOTE);
   const inputs = createLaneInputAdmission();
   const laneName = options.laneName ?? 'main';
   const { session, sessionId, release } = await openLaneSession({ ...options, laneName });
@@ -332,7 +331,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           snapshot,
           modelFacts,
           gate?.pending(),
-          options.tasks,
           history.entries(),
           history.previousInputId(),
           options.attachments,
@@ -464,10 +462,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         return () => { listeners.delete(listener); };
       },
       orderObservations: () => drive.observations,
-      appendTaskNote: async (note) => {
-        await appendCustomDuringOrAfterRun(LANE_TASK_NOTE_TYPE, { ...note });
-      },
-      refreshTasks: () => publish(),
       execute: async (command: LaneCommand, executionOptions): Promise<LaneCommandOutcome> => {
         if (closed) throw new Error('Closed');
         if (command.kind === 'abort') inputs.cancel();

@@ -202,7 +202,7 @@ export const FULL_WALK_PLAYBOOKS = Object.freeze([
   }),
   Object.freeze({
     id: 'pb05-pause-resume', script: 'tests/ux/full-walk/playbooks/pb05-pause-resume.walk.mjs', paid: false,
-    title: Object.freeze({ 'zh-CN': '全自动起草三镜视频，中途暂停、继续剩余、在 Agent 里按停止', en: 'Full-auto three video shots, pause, resume, stop the Agent' }),
+    title: Object.freeze({ 'zh-CN': '全自动起草三镜视频：交接中、三镜在飞、全部完成时聊天 / 画布 / 任务中心说同一件事；在 Agent 里按停止', en: 'Full-auto three video shots: chat, canvas and task center agree while handing over, in flight and done; stop the Agent' }),
     variants: Object.freeze([Object.freeze({ id: 'base', locale: 'zh-CN' })]),
   }),
   Object.freeze({
@@ -314,7 +314,7 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
       { id: 'done', kind: 'terminal', visibleText: ['agentPanelV4.spendCard.receiptGeneratedImage_other', 'generationCommon.composer.regenerate'], actions: ['点回执上的组指向到画布', '再出一版（选中节点后按 ↑）', '下载'], owner: 'src/workbench/ai/pointer/GenerationReceiptPointers.tsx#GenerationReceiptPointers' },
       { id: 'failed', kind: 'terminal', visibleText: ['generationCommon.observability.action.retry.main'], actions: ['重试（节点上）', '换个模型（节点上）'], owner: 'src/workbench/observability/classifyError.ts#classifyGenerationError' },
     ].map(Object.freeze)),
-    scripts: Object.freeze(['tests/ux/full-walk/playbooks/pb01-two-page-card.walk.mjs', 'tests/ux/full-walk/playbooks/pb03-default-models.walk.mjs', 'tests/ux/full-walk/playbooks/pb08-cover-card-kind.walk.mjs', 'tests/ux/core-smoke-spend-confirm.walk.mjs']),
+    scripts: Object.freeze(['tests/ux/full-walk/playbooks/pb01-two-page-card.walk.mjs', 'tests/ux/full-walk/playbooks/pb03-default-models.walk.mjs', 'tests/ux/full-walk/playbooks/pb05-pause-resume.walk.mjs', 'tests/ux/full-walk/playbooks/pb08-cover-card-kind.walk.mjs', 'tests/ux/core-smoke-spend-confirm.walk.mjs']),
     invariants: Object.freeze([1, 2, 3, 4, 6, 9]),
     metric: Object.freeze({ gap: '付费卡的「生成 / 取消 / 不生成」没有任何上报；Agent 回合也没有上报事件（声明了没发射点的 agent.turn.completed 已删）' }),
   }),
@@ -328,7 +328,10 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
       { id: 'resume-refused', kind: 'terminal', visibleText: ['generationCommon.production.canvasLanding.actionFailure.runChanged', 'generationCommon.production.canvasLanding.actionFailure.providerUnavailable', 'generationCommon.production.canvasLanding.actionFailure.runFinished'], actions: [], owner: 'electron/capabilityCore/appIntegrationProductionActions.ts#productionShotActionFailureOf' },
       { id: 'completed', kind: 'terminal', visibleText: ['generationCommon.production.status.completed'], actions: [], owner: 'src/workbench/production/productionRunView.ts#buildProductionRunView' },
     ].map(Object.freeze)),
-    scripts: Object.freeze(['tests/ux/full-walk/playbooks/pb05-pause-resume.walk.mjs']),
+    // pb05 自 2026-12-18 不再走暂停 / 继续剩余（D2 之后 Agent 的计划 Run 停在 draft，没有可暂停的批次）；外部语义批次那条路由 production-flow-fixes 走。
+    // 只认它的两场（默认场 checkpoint 不按暂停）：NOMI_PFF_SCENARIO=pause-settle（暂停 → 已暂停 → 继续剩余 → 出片）、
+    // NOMI_PFF_SCENARIO=pause-resume-early（暂停后第 1 镜没回来就继续剩余）。两场都在任务中心的制作卡上按暂停（P32 批次、P33 任务中心）。
+    scripts: Object.freeze(['tests/ux/production-flow-fixes.walk.mjs']),
     invariants: Object.freeze([1, 4, 5, 6]),
     metric: Object.freeze({ gap: '暂停 / 继续剩余 / 取消制作都没有上报；只有产品日志' }),
   }),

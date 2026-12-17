@@ -56,7 +56,7 @@ async function canonicalTarget(target: string, missing: boolean): Promise<string
 }
 
 /**
- * 可信技能包根：**可以给一个来源，不必给一份快照**（与 `OpenLaneOptions` 上 `tasks` / `systemPrompt`
+ * 可信技能包根：**可以给一个来源，不必给一份快照**（与 `OpenLaneOptions` 上 `attachments` / `systemPrompt`
  * 同一条纪律）。理由是用户会在会话中途导入技能：那一刻模型的索引里多了一条，而
  * `read` 允许越出项目的根如果还是开 lane 时那一份，就会出现「提示词里有这条技能、读它却越界」。
  * 索引与根来自同一个 `LaneSkillIndexSource`，所以「看得见 = 读得到」是结构事实。

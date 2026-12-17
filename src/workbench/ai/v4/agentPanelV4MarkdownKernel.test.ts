@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { NomiMarkdown } from '../../common/NomiMarkdown';
 import { V4AssistantMessage, V4UserBubble } from './AgentPanelV4Message';
 import { V4ErrorBar, V4Process, V4ToolReceipt } from './AgentPanelV4Receipt';
-import { V4Intervention, V4TaskCard } from './AgentPanelV4Cards';
+import { V4Intervention } from './AgentPanelV4Cards';
 import { projectV4Intervention } from './agentPanelV4Intervention';
 
 // 介入槽的写口在生产里是必填（R28）。测试里显式给一份空壳，表示「这一格不验行为」。
@@ -93,12 +93,11 @@ describe('B2e 审计 D1–D13：单一 Markdown 内核', () => {
     it('D13 流式光标归内核，不再匹配每个 p:last-of-type', () => {
         expect(readFileSync('src/workbench/ai/v4/vendor/aiElementsPrimitives.tsx', 'utf8')).not.toContain('[&_p:last-of-type]');
     });
-    it('任务和计划的正文使用 Markdown，错误原文默认收起', () => {
+    it('计划的正文使用 Markdown，错误原文默认收起', () => {
         const error = html(React.createElement(V4ErrorBar, { reason: text }));
         expect(error).toContain('aria-expanded="false"');
         expect(error).not.toContain('<table');
         expect(error).not.toContain('「重点」');
-        expect(html(React.createElement(V4TaskCard, { task: { title: 'task', action: 'document', status: 'complete', excerpt: text }, labels: { status: { queued: '', running: '', complete: '', failed: '', stopped: '' }, adopt: '', undo: '' } }))).toContain('<table');
         expect(html(React.createElement(V4Intervention, { ...NO_HANDLERS, data: { kind: 'plan', title: 'plan', plan: [{ label: '**步骤**', detail: text, checked: true }] }, labels: slotLabels }))).toContain('<table');
     });
 });
@@ -107,7 +106,7 @@ describe('B2e 审计 D1–D13：单一 Markdown 内核', () => {
 // in a domain card. UI labels and technical input are outside this prose contract.
 it('六出口结构防线：模型正文不能直接作为 JSX children', async () => {
     const ts = await import('typescript')
-    const forbidden = new Set(['receipt.summary', 'receipt.output', 'group.reason', 'task.title', 'task.excerpt', 'task.error', 'data.summary', 'data.title', 'row.label', 'row.detail', 'segment', 'reason'])
+    const forbidden = new Set(['receipt.summary', 'receipt.output', 'group.reason', 'data.summary', 'data.title', 'row.label', 'row.detail', 'segment', 'reason'])
     const violations: string[] = []
     for (const file of ['AgentPanelV4Receipt.tsx', 'AgentPanelV4Cards.tsx']) {
         const source = ts.createSourceFile(file, readFileSync(`src/workbench/ai/v4/${file}`, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
