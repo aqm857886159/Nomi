@@ -18,7 +18,7 @@ import { layoutPlan } from '../storyboardLayoutFixtures'
 export const REAL_NARROWEST_ROW = 598
 const LAB_FRAME_BORDER = 2
 const LAB_ANCHOR_PADDING = 26
-const labFrameWidth = (combo: YieldCombo): number => combo.width + LAB_FRAME_BORDER + (combo.host === 'anchor' ? LAB_ANCHOR_PADDING : 0)
+export const labFrameWidth = (combo: YieldCombo): number => combo.width + LAB_FRAME_BORDER + (combo.host === 'anchor' ? LAB_ANCHOR_PADDING : 0)
 
 const SOURCE = 'docs/design/boards/2026-11-14-composer-params/ComposerParams.board.json（便签「边界表」：最窄容器 × 最长名字）'
 const ROW = 'src/workbench/generationCanvas/nodes/InlineParameterBar.tsx:384'
@@ -26,24 +26,24 @@ const ROW = 'src/workbench/generationCanvas/nodes/InlineParameterBar.tsx:384'
 const catalog = (kind: 'video' | 'image'): ModelOption[] => MODEL_ARCHETYPES.filter((archetype) => archetype.kind === kind).map((archetype) => ({
   value: archetype.id, modelKey: archetype.id, vendor: 'apimart', vendorName: 'APIMart', label: archetype.label, kind, meta: { archetypeId: archetype.id },
 }))
-const MODELS = { video: catalog('video'), image: catalog('image') }
+export const YIELD_MODELS = { video: catalog('video'), image: catalog('image') }
 
 /** generated = 这一镜已生成：「生成」钮的位置换成「已生成」小标（StoryboardShotRow.statusTag），小标占的宽照样要让模型名完整。 */
-type YieldCombo = { host: 'shot' | 'anchor'; kind: 'video' | 'image'; archetypeId: string; modeId: string; width: number; generated?: boolean }
+export type YieldCombo = { host: 'shot' | 'anchor'; kind: 'video' | 'image'; archetypeId: string; modeId: string; width: number; generated?: boolean }
 
 const PROMPT = '林薇冲进后巷，镜头跟拍，雨水溅起，霓虹在积水里晃'
 
-function YieldCell({ combo }: { combo: YieldCombo }): React.JSX.Element {
+export function YieldCell({ combo }: { combo: YieldCombo }): React.JSX.Element {
   const archetype = MODEL_ARCHETYPES.find((candidate) => candidate.id === combo.archetypeId)!
   if (combo.host === 'anchor') {
     const anchor: PlanAnchor = { id: 'a-yield', kind: 'character', name: '林薇', description: '短发，深色风衣，眼神冷', carrier: 'visual', modelKey: archetype.id, modelVendor: 'apimart', params: {} }
-    return <LayoutAnchors cards={[labAnchorRuntime(anchor)]} aspect="16:9" width={labFrameWidth(combo)} imageModels={MODELS.image} />
+    return <LayoutAnchors cards={[labAnchorRuntime(anchor)]} aspect="16:9" width={labFrameWidth(combo)} imageModels={YIELD_MODELS.image} />
   }
   const shot = labShot({
     index: 1, shotKind: archetype.kind === 'image' ? 'image' : 'video', modelKey: archetype.id, modelVendor: 'apimart', modeId: combo.modeId,
     anchorIds: [], prompt: PROMPT, referenceBindings: {}, ...(archetype.kind === 'image' ? { durationSec: 3 } : {}),
   })
-  return <LayoutRows plan={layoutPlan('16:9', [shot])} width={labFrameWidth(combo)} models={MODELS} {...(combo.generated ? { execs: { 1: { status: 'done' } } } : {})} />
+  return <LayoutRows plan={layoutPlan('16:9', [shot])} width={labFrameWidth(combo)} models={YIELD_MODELS} {...(combo.generated ? { execs: { 1: { status: 'done' } } } : {})} />
 }
 
 declare global {
