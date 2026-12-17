@@ -24,12 +24,12 @@ function fakeWindow(url, { loadMs = 0 } = {}) {
   }
 }
 
-/** 照 Playwright ElectronApplication 的样子：windows() 列出全部（含关掉的），新窗口发 'window'，waitForEvent 到点就抛。 */
+/** 照 Playwright 1.60 ElectronApplication 的样子：windows() 只列没关的（页面一关就从集合里删），新窗口发 'window'，waitForEvent 到点就抛。 */
 function fakeApp(initial) {
   const all = [...initial]
   const events = new EventEmitter()
   return {
-    windows: () => [...all],
+    windows: () => all.filter((win) => !win.isClosed()),
     open(win) { all.push(win); events.emit('window', win) },
     waitForEvent(name, { timeout }) {
       return new Promise((resolve, reject) => {
