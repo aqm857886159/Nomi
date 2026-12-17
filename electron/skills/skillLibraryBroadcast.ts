@@ -1,5 +1,5 @@
 /**
- * 技能库变了，告诉所有窗口（2026-09-11）。
+ * 技能库变了，告诉同进程的 MCP 会话和所有窗口。
  *
  * ── 它在解决哪个真实摩擦 ──
  * 渲染层已经有一条「技能库变了就重读」的总线（`src/workbench/skillLibrary/skillLibraryChanged.ts`），
@@ -12,11 +12,17 @@
  * 有三处以上且还会长。把通知挂在**写盘那一层**，新增一个入口不必记得补一行（R28：
  * 防线建在最早能拦住的那层）。范式与 `nomi:model-catalog:changed` 完全一致，不另发明一套。
  *
- * 非 Electron 进程（MCP 的 node 宿主、单测）里拿不到窗口——那里没有人要通知，
- * 静默 no-op 是正确行为，不是被吞掉的错误。
+ * 非 Electron 进程没有窗口，仍可订阅本进程的写盘广播。
  */
 
 export const SKILL_LIBRARY_CHANGED_CHANNEL = "nomi:skill-library:changed";
+
+const listeners = new Set<() => void>();
+
+export function subscribeSkillLibraryChanges(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 /** 一个能收广播的窗口。只写我们真的用到的两个成员，不把 Electron 的类型拖进这一层。 */
 export interface SkillLibraryWindow {
@@ -43,6 +49,9 @@ export function setSkillLibraryWindowSourceForTests(source: (() => readonly Skil
 }
 
 export function broadcastSkillLibraryChanged(): void {
+  for (const listener of [...listeners]) {
+    try { listener(); } catch { /* 一个订阅者失败不能打断写盘或其他接收者。 */ }
+  }
   for (const window of windowSource()) {
     if (window.isDestroyed()) continue;
     try { window.webContents.send(SKILL_LIBRARY_CHANGED_CHANNEL); } catch { /* a window closing mid-send is not an error */ }

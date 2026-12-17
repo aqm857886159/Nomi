@@ -14,7 +14,7 @@ import { PassThrough } from 'node:stream'
 
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MCP_APP_MIME_TYPE, NOMI_LIVE_DRAFT_UI_URI } from './mcpAppWidget'
 import { bridgeStdioToHttp } from './mcpHttpBridge'
@@ -24,6 +24,8 @@ import { createMcpProtocol, createNomiMcpServer, MCP_REQUEST_SIGNAL, type McpHos
 import { ensureToken, signMcpClient } from './security'
 import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
 import { registerProductionPlaybook } from '../productionRun/productionPlaybooks'
+import { broadcastSkillLibraryChanged } from '../skills/skillLibraryBroadcast'
+import { deleteUserSkill, importSkillPackageToUserDir } from '../skills/skillPackage'
 import { measureMcpToolsListPayloadByLocale } from '../../scripts/mcp-payload.mjs'
 
 type WireFrame = Record<string, unknown> & { id?: unknown; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { code?: number; message?: string; data?: unknown } }
@@ -206,7 +208,7 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         const client = connect(fakeHost().host)
         const result = resultOf(await client.initialize({}, version))
         expect(result.protocolVersion).toBe(version)
-        expect(result.capabilities).toEqual({ tools: { listChanged: true }, resources: {}, prompts: {} })
+        expect(result.capabilities).toEqual({ tools: { listChanged: true }, resources: { listChanged: true }, prompts: { listChanged: true } })
         expect(result.serverInfo).toEqual({ name: 'nomi-capability-core', version: '0.1.0' })
         expect(String(result.instructions)).toContain('nomi_*')
         expect(String(result.instructions)).toContain('所选操作和子操作')
@@ -572,7 +574,36 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
       })
     })
 
-    describe('notifications/tools/list_changed', () => {
+    describe('list_changed', () => {
+      it('技能导入和删除各通知已握手会话刷新资源与提示词，写入失败不通知', async () => {
+        vi.stubEnv('NOMI_SETTINGS_DIR', fs.mkdtempSync(path.join(capabilityRoot, 'settings-')))
+        const quiet = connect(fakeHost().host)
+        const active = connect(fakeHost().host)
+        await active.initialize()
+        const methods = ['notifications/resources/list_changed', 'notifications/prompts/list_changed']
+        const expectRefresh = (client: WireClient, count: number) => vi.waitFor(() => {
+          for (const method of methods) expect(client.notifications(method)).toHaveLength(count)
+        })
+        const dirName = 'wire-skill'
+        expect(deleteUserSkill(dirName).ok).toBe(false)
+        await settle()
+        await expectRefresh(active, 0)
+        expect(importSkillPackageToUserDir({
+          dirName, files: { 'SKILL.md': '---\nname: wire-skill\ndescription: Wire test\n---\n# Shot plan' },
+        })).toMatchObject({ ok: true, dirName })
+        await expectRefresh(active, 1)
+        expect(deleteUserSkill(dirName).ok).toBe(true)
+        await expectRefresh(active, 2)
+        await expectRefresh(quiet, 0)
+        expect(active.notifications('notifications/tools/list_changed')).toEqual([])
+
+        await active.connection.close()
+        await quiet.initialize()
+        broadcastSkillLibraryChanged()
+        await expectRefresh(quiet, 1)
+        await expectRefresh(active, 2)
+      })
+
       it('已握手的会话在目录变化时收到通知；未握手的不收', async () => {
         const quiet = connect(fakeHost().host)
         const active = connect(fakeHost().host)
@@ -635,6 +666,7 @@ const stdioPipe: McpWireConnector = (host, emit) => {
 // ── 本机 HTTP（第 2 段）：真的 Streamable HTTP 服务端（只听 127.0.0.1）+ SDK 的 HTTP 客户端传输；身份走真签名。 ──
 // capability 目录指到临时目录：签名用的 token 是这一次新铸的，不碰 ~/.nomi。
 const capabilityRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-mcp-wire-'))
+afterAll(() => fs.rmSync(capabilityRoot, { recursive: true, force: true }))
 beforeEach(() => {
   vi.stubEnv("NOMI_CAPABILITY_DIR", capabilityRoot)
   ensureToken()

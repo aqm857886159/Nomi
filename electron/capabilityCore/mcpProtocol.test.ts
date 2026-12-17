@@ -12,11 +12,47 @@ import { EXPORT_READ_CAPABILITY } from '../shared/agentCapabilities/exportCapabi
 import { CANVAS_WRITE_CAPABILITY } from '../shared/agentCapabilities/canvasWrite'
 import { CANVAS_READ_CAPABILITY } from '../shared/agentCapabilities/canvasRead'
 import { registerProductionPlaybook } from '../productionRun/productionPlaybooks'
+import { broadcastSkillLibraryChanged } from '../skills/skillLibraryBroadcast'
+import { emitMcpToolCatalogChanged } from './mcpToolCatalogChanges'
 
 // SDK 处理每一帧都是异步的：发出一帧后让事件循环转一圈再读回帧。
 const settle = async () => { for (let index = 0; index < 5; index += 1) await new Promise<void>((resolve) => setImmediate(resolve)) }
 
-describe('MCP L1 tools/list_changed notification', () => {
+describe('MCP list_changed notifications', () => {
+  it('coalesces synchronous bursts once per method and unsubscribes both sources on close', async () => {
+    const nomi = createNomiMcpServer(createTestMcpHost({ isAppOpen: () => false, invoke: async () => ({}) }))
+    const [client, transport] = InMemoryTransport.createLinkedPair()
+    const methods: string[] = []
+    client.onmessage = frame => { if ('method' in frame) methods.push(frame.method) }
+    const burst = () => {
+      for (let i = 0; i < 10; i++) {
+        broadcastSkillLibraryChanged()
+        emitMcpToolCatalogChanged()
+      }
+    }
+    const capabilities = vi.spyOn(nomi.server, 'getClientCapabilities')
+    try {
+      await client.start()
+      await nomi.connect(transport)
+      burst()
+      await settle()
+      expect(methods).toEqual([])
+      await client.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+        protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' },
+      } })
+      await settle()
+      burst()
+      await settle()
+      expect(methods.sort()).toEqual(['notifications/prompts/list_changed', 'notifications/resources/list_changed', 'notifications/tools/list_changed'])
+    } finally {
+      await nomi.close()
+    }
+    // A closed transport alone would hide a leaked listener. Neither source may consult this session again.
+    capabilities.mockClear()
+    burst()
+    expect(capabilities).not.toHaveBeenCalled()
+  })
+
   it('publishes every shared MCP guideline through the real tools/list, including the collapsed read tool', async () => {
     const frames: Array<Record<string, unknown>> = []
     const protocol = createMcpProtocol({ send: frame => frames.push(frame as Record<string, unknown>),
