@@ -145,8 +145,7 @@ async function performRecoverNodeResult(
       transient: true,
       progress: {
         runId,
-        phase: 'still-generating',
-        message: i18n.t('generationCommon.recoverable.retrievingResult'),
+        heartbeat: { phase: 'still-generating', message: i18n.t('generationCommon.recoverable.retrievingResult') },
         ...(payload.taskId ? { taskId: payload.taskId } : {}),
       },
     })
@@ -201,13 +200,14 @@ async function performRecoverNodeResult(
             ? current.progressPercent
             : undefined
           const phase = percent !== undefined ? 'generating' : 'still-generating'
+          const taskId = payload.taskId || current.id
+          // 心跳和上游报的百分比各走各的栏：回包没带百分比的那一圈不会抹掉上一圈报过的数。
           await deliverRunOutcome(target, id, { kind: 'progress', runId, transient: true, progress: {
-            runId,
-            phase,
-            message: narrateProgress(phase, { elapsedMs: Date.now() - startedAt }),
-            taskId: payload.taskId || current.id,
-            ...(percent !== undefined ? { percent } : {}),
+            runId, taskId, heartbeat: { phase, message: narrateProgress(phase, { elapsedMs: Date.now() - startedAt }) },
           } })
+          if (percent !== undefined) {
+            await deliverRunOutcome(target, id, { kind: 'progress', runId, transient: true, progress: { runId, taskId, report: { percent } } })
+          }
         }
         await delay(pollIntervalMs)
         if (options?.transient && !isProjectExecutionContextCurrent(project)) {

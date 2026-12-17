@@ -5,7 +5,7 @@
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useNodeLivePreviewStore } from '../store/nodeLivePreviewStore'
-import { isLocalProcessingProgressPhase } from '../model/localProcessingPhase'
+import { taskCancelRoute, type TaskCancelRoute } from '../model/taskCancelRoute'
 import { notify } from '../../../ui/notificationPolicy'
 import i18n from '../../../i18n'
 
@@ -62,53 +62,70 @@ export function clearTaskCancel(nodeId: string): void {
   cancelRequested.delete(nodeId)
 }
 
-/** 遮罩取消按钮入口。prompt_id 优先读 node.progress.taskId，回落 runs[0].taskId（progress 是整体替换、run 是保底）。 */
-export function requestTaskCancel(node: {
-  id: string
-  progress?: { phase?: string; taskId?: string } | null
-  runs?: Array<{ taskId?: string }> | null
-}, present: (message: string) => void): void {
-  present('')
-  const report = (reason: 'failed' | 'queueOnly') => notify({
+type CancelPresent = (message: string) => void
+type CancelTarget = { id: string; status?: string; progress?: { cancel?: TaskCancelRoute } | null }
+type CancelPaths = { [Via in TaskCancelRoute['via']]: (node: CancelTarget, route: Extract<TaskCancelRoute, { via: Via }>, present: CancelPresent) => void }
+
+function reporter(node: CancelTarget, present: CancelPresent) {
+  return (reason: 'failed' | 'queueOnly') => notify({
     identity: `task-cancel:${node.id}`, reason, level: 'inline', present,
     message: reason === 'failed' ? i18n.t('generationCommon.comfyuiCancel.failed') : i18n.t('generationCommon.comfyuiCancel.queueOnly'), type: 'warning',
   })
-  // 本地深度处理没有 taskId（它不是一次「任务」，是一段跑在本机的处理），所以它只需要
-  // 把登记放下——编排每批之间会问一次 isTaskCancelRequested。**这里不改节点状态**：
-  // 收摊要做的事是把那个还没出片的派生节点删掉（startVideoDepthDerivation），
-  // 在这里顺手把它翻成 idle 只会留下一张永远空着的卡。
-  if (isLocalProcessingProgressPhase(node.progress?.phase)) {
+}
+
+/** 每条停的路点下去怎么收尾：各管各的，不合成公共尾巴（ComfyUI 立刻回空闲、本机任务等确认、本机处理不改状态）。 */
+const CANCEL_PATHS: CancelPaths = {
+  // 本机处理不是一次「任务」，是一段跑在本机的处理：只放下登记，编排每批之间会问 isTaskCancelRequested。
+  // **这里不改节点状态**：收摊要做的事是把那个还没出片的派生节点删掉（startVideoDepthDerivation），在这里翻成 idle 只会留下一张永远空着的卡。
+  'local-processing': (node) => {
     markTaskCancelRequested(node.id)
     useNodeLivePreviewStore.getState().clearPreview(node.id)
-    return
-  }
-  const promptId = (node.progress?.taskId || node.runs?.[0]?.taskId || '').trim()
-  const tasks = getDesktopBridge()?.tasks
-  if (promptId.startsWith('local-')) {
-    void tasks?.cancel?.(promptId).then((result) => {
-      if (!result.ok) report('failed')
-      else {
-        const store = useGenerationCanvasStore.getState()
-        const current = store.nodes.find((candidate) => candidate.id === node.id)
-        if ((current?.progress?.taskId || current?.runs?.[0]?.taskId) !== promptId) return
-        if (current?.status === 'running') markTaskCancelRequested(node.id)
-        store.setNodeStatus(node.id, 'idle')
-      }
+  },
+  // 本机任务：主进程确认取消了才回空闲；确认回来时这张卡已经换了一次运行，就不碰它。
+  'local-job': (node, route, present) => {
+    const report = reporter(node, present)
+    const tasks = getDesktopBridge()?.tasks
+    void tasks?.cancel?.(route.jobId).then((result) => {
+      if (!result.ok) return report('failed')
+      const store = useGenerationCanvasStore.getState()
+      const current = store.nodes.find((candidate) => candidate.id === node.id)
+      const currentRoute = taskCancelRoute(current)
+      if (currentRoute?.via !== 'local-job' || currentRoute.jobId !== route.jobId) return
+      if (current?.status === 'running') markTaskCancelRequested(node.id)
+      store.setNodeStatus(node.id, 'idle')
     }).catch(() => report('failed'))
-    return
-  }
-  markTaskCancelRequested(node.id)
-  if (promptId) {
-    void tasks?.comfyuiInterrupt?.(promptId)
+  },
+  // ComfyUI：按这次的 prompt 打断（旧服只能删排队项，如实说），轮询与等待即刻停，卡回空闲。
+  'comfyui-interrupt': (node, route, present) => {
+    const report = reporter(node, present)
+    const tasks = getDesktopBridge()?.tasks
+    markTaskCancelRequested(node.id)
+    void tasks?.comfyuiInterrupt?.(route.promptId)
       .then((result) => {
         if (result.mode === 'queue-only') report('queueOnly')
         else if (!result.ok) report('failed')
       })
       .catch(() => report('failed'))
-      .finally(() => { void tasks?.comfyuiUnwatch?.(promptId).catch(() => undefined) })
-  }
-  useNodeLivePreviewStore.getState().clearPreview(node.id)
-  useGenerationCanvasStore.getState().setNodeStatus(node.id, 'idle')
+      .finally(() => { void tasks?.comfyuiUnwatch?.(route.promptId).catch(() => undefined) })
+    useNodeLivePreviewStore.getState().clearPreview(node.id)
+    useGenerationCanvasStore.getState().setNodeStatus(node.id, 'idle')
+  },
+  // 文本流：叫停正在等的流（运行器把它接到 abort，主进程 cancelTextStream），卡回空闲。
+  'text-stream': (node) => {
+    markTaskCancelRequested(node.id)
+    useGenerationCanvasStore.getState().setNodeStatus(node.id, 'idle')
+  },
+}
+
+/**
+ * 停止钮（画布遮罩、文本卡、任务中心）的唯一入口：这次运行声明了哪条停的路就走哪条（model/taskCancelRoute）；
+ * 没声明就什么也不做——按钮本来就只在 taskCancelRoute 不为空时出现，和这里读的是同一个函数。
+ */
+export function requestTaskCancel(node: CancelTarget, present: CancelPresent): void {
+  const route = taskCancelRoute(node)
+  if (!route) return
+  present('')
+  ;(CANCEL_PATHS[route.via] as (node: CancelTarget, route: TaskCancelRoute, present: CancelPresent) => void)(node, route, present)
 }
 
 /** 提交拿到 prompt_id 后登记 ws 进度（fire-and-forget：桥不在/失败 = 没有进度，轮询照常兜底）。 */

@@ -223,16 +223,9 @@ export async function runGenerationNode(
       ...(sample && options.sampleFinal ? { sampleFinal: options.sampleFinal } : {}),
       // 主进程账本按本次运行号认领提交。
       idempotencyKey: run.id,
-      // S2:catalog 任务各阶段回报 → 节点进度(人话已由 narrate 翻好)。
-      onProgress: (progress) => {
-        reportProgress({
-          runId: run.id,
-          phase: progress.phase,
-          message: progress.message,
-          ...(typeof progress.percent === 'number' ? { percent: progress.percent } : {}),
-          ...(progress.taskId ? { taskId: progress.taskId } : {}),
-        })
-      },
+      // S2:catalog 任务各阶段回报 → 节点进度(人话已由 narrate 翻好)。整帧原样转交、补上这次的运行号：
+      // 心跳、报数、取消路径各在自己那一栏，这里不挑字段（挑了就会漏掉新栏）。
+      onProgress: (progress) => { reportProgress({ ...progress, runId: run.id }) },
       onMediaDimensions: (dimensions) => { mediaDimensions = dimensions },
     })
     const deliveryFailure = await own.drained()
