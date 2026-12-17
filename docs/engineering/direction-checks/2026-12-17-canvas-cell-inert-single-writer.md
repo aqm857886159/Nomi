@@ -29,7 +29,7 @@
 | 预测 | 怎么验证 |
 |---|---|
 | 换一个会在灯箱开着时改画布层 inert 的入口，比如切页、导演台开关或新的列表形态，同样会被灯箱的快照覆盖 | `src/workbench/generation/canvasCellInert.test.tsx` 的旧案在修前红（已跑，见 PR）；`modalInputLayerCensus` 的命令式写 inert 检查拦住新写法 |
-| 切镜面板、截图裁剪也登记了「盖住画布格」，但下面照样能 Tab 进去 | 修后由登记表统一算 inert，三个灯箱同一条规则；`modal-input-priority.walk.mjs` A15b 在真窗里证明大图开着时节点拿不到焦点 |
+| 切镜面板、截图裁剪也登记了「盖住画布格」，但下面照样能 Tab 进去 | 修后由登记表统一算 inert，三个灯箱同一条规则；`modal-input-priority.walk.mjs` A15b 在真窗里证明大图开着时节点拿不到焦点。被 inert 挤掉的焦点由 `useModalInputLayer` 一处在关层时还回去，三个灯箱共用（`canvasCellInert.test.tsx` 去掉它就红） |
 | 只在灯箱里改成「只还原自己改过的」，下一次还会有第三个写入方 | 普查测试扫生产代码里所有命令式写 inert，有一处就红 |
 
 2027-01-17 复查：以上任一条重现，就重开并找新的写入方。

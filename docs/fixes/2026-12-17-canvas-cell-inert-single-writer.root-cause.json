@@ -143,7 +143,7 @@
   },
   "migration": "No persisted state. The attribute is recomputed on every render.",
   "residual_risks": [
-    "NodeShotCutPanel and ScreenshotCropOverlay now also make the canvas content inert while open (they already blocked canvas keys through the same registry); a creator who expected to Tab into the canvas behind them can no longer. Verified by unit and walk only for NodeMediaPreviewDialog.",
+    "NodeShotCutPanel and ScreenshotCropOverlay now also make the canvas content inert while open (they already blocked canvas keys through the same registry); a creator who expected to Tab into the canvas behind them can no longer. The element that had focus is pushed to body while they are open; useModalInputLayer returns it on close for every layer that names a region (unit: canvasCellInert.test.tsx, red without it). Their real-window walks (shot-cuts, shot-cut-empty-states, screenshot-hotkey, project-switch-background-run) were run on the fixed build; see the PR.",
     "jsdom 27 has no inert IDL property; the unit test polyfills spec reflection, so pointer and focus blocking is proven only by the real-window walk (A15, A15b)."
   ]
 }
