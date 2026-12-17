@@ -9,6 +9,7 @@ import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
 import { nightlyWalkBatchIds, nightlyWalkInventory, walksForBatch } from './nightly-walk-selection.mjs'
 import { assessDebt, loadDatedDebts, todayUtc } from './lib/datedDebts.mjs'
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
+import { nightlyCommentMark } from './lib/nightlyIssueComment.mjs'
 import { perfSmokePlanFor } from './nightly-perf-smoke.mjs'
 // 只引证据目录的主人（纯 Node 内置）：--manifest 那一步在 pnpm install 之前跑；uiDriverOptions.mjs 一加载就扫旧数据夹具，不引。
 import { isEvidenceTempDir } from '../tests/ux/_walkEvidence.mjs'
@@ -332,7 +333,7 @@ export function updateIssue({ result, repo, run = gh }) {
   const currentComment = comment.join('\n').replaceAll('@', '＠')
   const pending = prior.state?.pendingComment
   if (pending && !Array.isArray(previousIssue.comments)) throw new Error('Cannot verify pending nightly comment receipt')
-  const alreadySent = pending && previousIssue.comments.some((entry) => typeof entry.body === 'string' && entry.body.includes(`<!-- nightly-notification:${pending.id} -->`))
+  const alreadySent = pending && previousIssue.comments.some((entry) => typeof entry.body === 'string' && entry.body.includes(nightlyCommentMark(pending.id)))
   const commentBody = [pending && !alreadySent ? pending.body : '', currentComment].filter(Boolean).join('\n\n')
   state.pendingComment = commentBody ? { id: createHash('sha256').update(commentBody).digest('hex'), body: commentBody } : null
   const renderBody = () => [report, stateBlock(state), preserved.trim()].filter(Boolean).join('\n\n')
@@ -345,7 +346,7 @@ export function updateIssue({ result, repo, run = gh }) {
     if (issue) run(['issue', 'edit', String(issue.number), '--repo', repo, '--title', title, '--body-file', bodyFile])
     else run(['issue', 'create', '--repo', repo, '--title', title, '--body-file', bodyFile])
     if (issue && commentBody) {
-      const commentFile = path.join(temp, 'comment.md'); fs.writeFileSync(commentFile, `${commentBody}\n\n<!-- nightly-notification:${state.pendingComment.id} -->`)
+      const commentFile = path.join(temp, 'comment.md'); fs.writeFileSync(commentFile, `${commentBody}\n\n${nightlyCommentMark(state.pendingComment.id)}`)
       run(['issue', 'comment', String(issue.number), '--repo', repo, '--body-file', commentFile])
       state.pendingComment = null
       fs.writeFileSync(bodyFile, renderBody())
