@@ -24,9 +24,9 @@
 | ★1c 老用户 | **项目存盘**：升级前存的进度是一层扁平的；载入时在跑的卡一律清进度（原有行为），任务号照旧从顶层 `progress.taskId` 补到运行记录、收成「可找回」——`canvasSnapshotNormalizer.test.ts`「升级前的旧扁平进度」钉住；终态卡上留着的旧扁平进度没人读（读的人都先看状态，`progressView` 读不到两栏就是空）。**升级那一刻在跑的那一次**：没有声明停的路，这一次不给停止钮（来信 E 接受），下一次生成就有。**找回续查（重新拉取 / 打开项目自动续查）**：本机任务在翻成「在跑」那一刻按任务号声明 `local-job`，取回途中照样能停；云端任务不声明；找回的 ComfyUI 运行不重新接 ws、也不声明，没有停止钮——和 main 一样（main 上找回后阶段是 `still-generating`、任务号不是 `local-` 开头，按阶段名猜也猜不出按钮）。找回那条路不报「正在保存」（下载落盘包在那一次查询里），本机任务取回途中的停止钮一直到收尾，和 main 一样。`recoverTaskActions.cancelRoute.test.ts` 两条钉住。退回上一版：新形状的进度在载入时同样被清掉，打得开。**停止的调用方普查（来信 F）**：见下「停止调用方普查」表——产品里对没声明停的路的云端运行调停止的入口为零，所以不建「不再等这次运行」的独立动作；三条只有测试在调的改钉「没声明 → 不动作」。 | `src/workbench/generationCanvas/store/canvasSnapshotNormalizer.test.ts`；`tests/ux/timeout-recover.walk.mjs`（种子刻意保留旧扁平形状） |
 | ★2 谁说了算 | 进度写：`store/runRecordHelpers.ts#mergeProgress`（唯一合并，只换输入带的那一栏；换运行号整份不要）；进度读：`model/progressView.ts#progressView`；能不能停：`model/taskCancelRoute.ts#taskCancelRoute`（新登记概念 `canvas.run-cancel-route`，禁止再定义 `canInterruptGenerationTask` / `createProgress`）；脏标记仍归 `canvas.run-progress-durability`。「1」靠什么保持：输入类型三选一互斥（心跳一报 `report?: never`，轮询写不到百分比和供应商阶段，tsc 拦）；按钮和 `requestTaskCancel` 读同一个函数；`CANCEL_PATHS` 按 `via` 穷举（漏一条 tsc 红）。写入方与读者见下「调用方表」。 | `node scripts/door-map.mjs setNodeProgress`；`docs/engineering/concept-owners/canvas.run-cancel-route.json` |
 | ★3 源头无错与单源演进 | ① 类型上分栏：`HeartbeatProgressInput` / `ReportProgressInput` / `IdentityProgressInput` 互斥，轮询那一报物理上写不进报数栏；停的路是运行声明的数据，读的人不再看阶段名；开始落地时运行器在同一个 `onProgress` 入口收回（`cancel: null`），三处报「正在保存」不会漏收。② 旧决定：`taskCancellation.ts` 按阶段名 / 任务号前缀判（2026-09 起）——今天证实它让停止钮跟着轮询节拍闪，删掉；`createProgress` 整份替换——删掉；提交后那段 `isTaskCancelRequested` 判断不可达（守卫已在提交那一下接住），删掉。本机任务号契约收成 `electron/shared/contracts/localTaskJobId.ts` 一处（主进程发号、渲染层认号同源）。 | `git grep canInterruptGenerationTask createProgress`（零）；`check:concept-owners` |
-| ★4 全状态 | 排队中：心跳「排队中」，任务中心可免费取消排队；提交中（resolving / requesting）：图片 / 视频没有停止钮（还没回执，没有停的路）；文本卡拿到流之前那一下（resolving，通常不到一秒）也没有，`requesting` 起才有——相对 main 收掉的两处能力之一（另一处见下「正在保存」），协调 2026-12-18 判定接受，理由：这一下不到一秒，按钮出来也只闪一下、来不及点；生成中：ComfyUI / 本机任务 / 文本流有停止钮，只能轮询的云端没有（和 main 一样）；百分比来自干活的一方，轮询不盖；正在保存：停止钮收回（ComfyUI 在 main 上也不给；本机任务在 main 上会给、点了会在保存途中取消，现在不给）——协调 2026-12-18 判定接受，理由：这时结果已经出好，停下只会把它丢掉，留着按钮反而害人；卡住由阶段时限兜底落「可找回」；成功 / 失败 / 可找回：没有停止钮；**取消中**：ComfyUI 立刻回空闲；本机任务等主进程确认才回空闲，确认回来时卡已换了一次运行就不碰它；本机处理不改状态，由处理自己删掉没出片的卡；能力不可用：不适用（不涉及模型或外部资源的有无）。 | `progressSourceOwnership.test.ts`；`localTaskControl.test.ts` |
+| ★4 全状态 | 排队中：心跳「排队中」，任务中心可免费取消排队；提交中（resolving / requesting）：图片 / 视频没有停止钮（还没回执，没有停的路）；文本卡从排队起就有（运行控制器在排队那一报声明 `text-stream`，和 main 一样全程能停）：没发出去时点停 = 撤回，执行者不走、请求不发、不花钱、卡回空闲（`textRunStopBeforeSend.test.ts` 钉排队、解析两段），发出去以后点停掐断流；生成中：ComfyUI / 本机任务 / 文本流有停止钮，只能轮询的云端没有（和 main 一样）；百分比来自干活的一方，轮询不盖；正在保存：停止钮收回（ComfyUI 在 main 上也不给；本机任务在 main 上会给、点了会在保存途中取消，现在不给）——相对 main 唯一收掉的一处，协调 2026-12-18 判定接受，理由：这时结果已经出好，停下只会把它丢掉，留着按钮反而害人；卡住由阶段时限兜底落「可找回」；成功 / 失败 / 可找回：没有停止钮；**取消中**：ComfyUI 立刻回空闲；本机任务等主进程确认才回空闲，确认回来时卡已换了一次运行就不碰它；本机处理不改状态，由处理自己删掉没出片的卡；能力不可用：不适用（不涉及模型或外部资源的有无）。 | `progressSourceOwnership.test.ts`；`localTaskControl.test.ts`；`textRunStopBeforeSend.test.ts` |
 | 5 中途表 | 见下表。 | 测试路径见表 |
-| 6 外部数据与失败 | ComfyUI ws（`progress` 的 value/max、`executing`）→ 报数栏，百分比不在 0–100 丢弃；ComfyUI `/interrupt`：旧服只能删排队项，如实提示（`comfyuiCancel.queueOnly`）；查询回包的 `progressPercent` → 报数栏，没带就不写（上一次的数留着）；本机任务 `tasks.cancel` 失败 → 提示「没停下来」，卡不动。 | ComfyUI 官方链接（★0）；`runRecordHelpers.mergeProgress.test.ts` |
+| 6 外部数据与失败 | ComfyUI ws（`progress` 的 value/max、`executing`）→ 报数栏，百分比不在 0–100 丢弃；ComfyUI `/interrupt`：旧服（主进程回 `legacy`）只保证删得掉排队项，如实提示（`comfyuiCancel.queueOnly`）——结局类型 `electron/shared/contracts/comfyuiCancelResult.ts` 主进程、preload、桥、渲染层共用一份，名字写错 typecheck 红（上一版渲染层判的 `'queue-only'` 主进程从来不回，这句永远出不来）；查询回包的 `progressPercent` → 报数栏，没带就不写（上一次的数留着）；本机任务 `tasks.cancel` 失败 → 提示「没停下来」，卡不动。 | ComfyUI 官方链接（★0）；`runRecordHelpers.mergeProgress.test.ts` |
 | ★7 性能 | 不新增交互；百分比 tick 仍只改内存、不标脏（`canvasRunActions.idle.test.ts`「30 秒纯百分比 0 次标脏」照绿）；`mergeProgress` 每报 O(1)。perf 基准 `tests/perf/run-outcome-projection-bench.mjs` 种子已换新形状。 | `canvasRunActions.idle.test.ts`；`tests/perf/run-outcome-projection-bench.mjs` |
 | 8 真实条件 | 真 ComfyUI：未验证（本机没有，替身走的是产品的 ws 桥和运行器，只换桌面桥）；APIMart 百分比：`generation-idle` 走查本机跑（见 PR 验收证据）；英文界面：`generation-idle --en` 本机跑过、截图亲眼看过；Windows / 最小窗口：未验证（不改布局与文案）。 | PR `## 验收证据` |
 | 拍板图清单 | 不适用：不改布局、元素、样式或文案；停止钮的出现条件只按运行事实收紧，外观不变。 | — |
@@ -36,7 +36,7 @@
 
 | 状态 | 用户点停 | 关窗 | 断网 | 重启 | 连点 |
 |---|---|---|---|---|---|
-| 提交中（还没回执） | 没有停止钮（文本流 `requesting` 起有：掐断流 · 不再出字 · 运行记「已取消」） | 主进程观察者接手 · 按供应商实际受理 · 运行记录 | 提交失败照原有失败卡 · 不重发 | 载入时清进度，有任务号收「可找回」 · 不重发 | 同节点在飞去重（原有） |
+| 提交中（还没回执） | 没有停止钮（文本运行从排队起有：没发出去 = 撤回不发；流开着 = 掐断流 · 不再出字 · 运行记「已取消」） | 主进程观察者接手 · 按供应商实际受理 · 运行记录 | 提交失败照原有失败卡 · 不重发 | 载入时清进度，有任务号收「可找回」 · 不重发 | 同节点在飞去重（原有） |
 | 生成中（ComfyUI / 本机任务） | 按声明的路停：ComfyUI 打断这次 prompt 回空闲；本机任务等确认回空闲 · 运行记「已取消」 | 同上 | 轮询失败宽限后「可找回」· 不重发 | 同上；旧记录没有停的路，那一次不给停止钮 | 第二次点停：路已收（状态不再是 running），什么都不做 |
 | 生成中（只能轮询的云端） | 没有停止钮（和 main 一样） | 同上 | 同上 | 同上 | — |
 | 正在保存 | 停止钮已收回 | 主进程照常落地 | 落地失败「可找回」 | 同上 | — |
@@ -46,13 +46,21 @@
 
 | 写入方 | 改前 | 改后 |
 |---|---|---|
-| 运行器 `catalogTaskActions.ts`（resolving / requesting / waiting / finalizing） | 整份替换 | 只写心跳栏；拿到回执时声明停的路（ComfyUI / 本机任务），文本流 `requesting` 时声明；报「正在保存」时收回 |
+| 运行器 `catalogTaskActions.ts`（resolving / requesting / waiting / finalizing） | 整份替换 | 只写心跳栏；拿到回执时声明停的路（ComfyUI / 本机任务）；文本的路由运行控制器在排队那一报声明，运行器只接 abort、发出前已叫停就不发；报「正在保存」时收回 |
 | 轮询 `catalogTaskPolling.ts`（从 catalogTaskActions 搬出） | 每圈整份替换成「生成中」 | 只写心跳；回包带百分比时另写报数栏 |
 | ComfyUI ws 桥 `comfyuiProgressBridge.ts` | 整份替换、自己抄回 taskId | 只写报数栏 |
 | 找回续查 `recoverTaskActions.ts` | 整份替换 | 心跳一报 + 有百分比时报数一报；本机任务号声明 local-job（和 main 一样能停） |
 | 本机剪辑 `trimVideoToNode.ts` / 深度 `startVideoDepthDerivation.ts` | 整份替换，靠阶段前缀被认成可停 | 写报数栏，建卡 / 重试时声明 `local-processing` |
 | 改图 `useNodeImageEditing.ts`、粘贴 `clipboardImagePaste.ts` | 整份替换 | 写报数栏，不声明停的路（main 上也没有停止钮） |
 | 设计实验室 `processFeedbackLabKit.tsx` 等夹具 | 扁平形状 | 两栏形状 |
+
+验收第 1 轮退回后新改的两处接口（2026-12-18）：
+
+| 接口 | 调用方（`git grep`） | 改后 |
+|---|---|---|
+| `createRunOwnOutcomes(...).start(cancel?)` | 唯一调用方 `generationRunController.runGenerationNode` | 文本运行传 `text-stream`（排队那一报就能停），其余不传，和之前一样；排队时已叫停 → 不调执行者 |
+| `ComfyuiCancelResult`（新，`electron/shared/contracts/comfyuiCancelResult.ts`） | 主进程 `cancelComfyuiPrompt` / `interruptComfyuiTask` → IPC `electron/comfyuiIpc.ts` → preload `electron/preload/runtimeBridge.ts` → 桥类型 `src/desktop/bridge.ts` → 渲染层 `localTaskControl.ts`；测试 `localTaskControl.test.ts`（mock 改按桥类型写）、`progressSourceOwnership.test.ts`（回 `targeted`，不变）、`electron/comfyuiProgressSocket.test.ts`（不变）；脚本 `scripts/comfyui-real-server-verify.mjs`（对未知 id 判 `targeted`，真服按官方回 `nothing-to-cancel`，同改） | `legacy` → 「只能移除排队任务」那句；`targeted` / `nothing-to-cancel` 不出字；`failed` → 「没能确认已取消」；名字写错 typecheck 红 |
+
 
 读者（`NodeGeneratingOverlay`、`NodeGenerationStatus`、`NodeStageSurface`、`nodePointerFace`、`localImageOpPhase`、`storyboardRowStatus`、`generationFeedback`、`taskCenterHelpers` / `taskCenterEntries`、`startVideoDepthDerivation` 的在跑判断）一律改经 `progressViewOf`，显示结果不变（各自测试照跑）。
 
@@ -63,7 +71,7 @@
 | 调用方 | main 上对云端运行（非 ComfyUI、非 local- 任务号）调了会怎样 | 改后 |
 |---|---|---|
 | 画布遮罩 `NodeGeneratingOverlay.tsx` | 不会调：按钮要 `canInterruptGenerationTask` 为真，云端恒为假 | 不会调：按钮要 `taskCancelRoute` 非空，云端不声明 |
-| 文本卡页脚 `TextDocumentNode.tsx` | 只对文本运行；在跑就有按钮，点了登记 + 回空闲 | 只对文本运行；`requesting` 起声明 text-stream，同样登记 + 回空闲 |
+| 文本卡页脚 `TextDocumentNode.tsx` | 只对文本运行；在跑就有按钮，点了登记 + 回空闲 | 只对文本运行；排队起声明 text-stream（运行控制器），同样登记 + 回空闲；没发出去时执行者不走 |
 | 任务中心 `TaskCenterPanel.tsx` 的 `interruptRunning` | 不会调：行动作要 `resolveRunningCancelKind === 'interrupt'`，云端为 `none` | 同上，读 `taskCancelRoute` |
 | Agent 工具（`src/workbench/ai/**`、`electron-pi/**`） | 不调（无引用） | 不调 |
 | MCP `nomi_run_control` cancel（`electron/productionRun/productionRunControl.ts:61`） | 只改制作 Run 的状态，不碰渲染层取消登记 | 不变 |
@@ -88,7 +96,7 @@
 | 设计来源 / 组件 | 变体 / 状态 | 无障碍角色 + 名称 | 用户动作 | 预期的界面状态和副作用 | 测试 ID | 证据 |
 |---|---|---|---|---|---|---|
 | 画布遮罩 `GeneratingCancelButton`（`nodes/render/CardCommon.tsx:342`），挂在 `NodeGeneratingOverlay` | 生成中且 `taskCancelRoute(node)` 非空（ComfyUI 拿到回执起 / 本机任务 / 本机处理）；云端只能轮询、正在保存、排队、提交中：不渲染 | button「取消这次生成」/「Cancel this generation」 | 点击 | ComfyUI：调 `/interrupt` 打断这次 prompt、卡立刻回空闲、运行记「已取消」；本机任务：等主进程确认才回空闲；本机处理：放下登记，处理自己删掉没出片的卡；旧 ComfyUI 只能删排队项 → 行内提示 `comfyuiCancel.queueOnly` | `progressSourceOwnership.test.ts` 第 1、2、6 条；`localTaskControl.test.ts` | vitest 日志（PR `## 验证`） |
-| 文本卡页脚按钮（`nodes/render/TextDocumentNode.tsx:251`） | 文本运行 `requesting` 起（流声明 `text-stream`）；拿到流之前那一下与正在保存：不渲染 | button「停止」/「Stop」（名称取自按钮文字） | 点击 | 主进程那条 HTTP 真断，卡回空闲，运行以「已取消」收尾、不进红色错误 | `textActions.test.ts`「点停止」；`electron/ai/textEntries.ipc.integration.test.ts`「点停止」 | 同上 |
+| 文本卡页脚按钮（`nodes/render/TextDocumentNode.tsx:251`） | 文本运行从排队起（运行控制器声明 `text-stream`）；正在保存：不渲染 | button「停止」/「Stop」（名称取自按钮文字） | 点击 | 主进程那条 HTTP 真断，卡回空闲，运行以「已取消」收尾、不进红色错误 | `textActions.test.ts`「点停止」；`electron/ai/textEntries.ipc.integration.test.ts`「点停止」 | 同上 |
 | 任务中心运行行动作（`taskCenter/TaskCenterRow.tsx:123`，`interrupt_generation`） | 运行行且 `resolveRunningCancelKind(node) === 'interrupt'`（读同一个 `taskCancelRoute`）；排队行是「取消」（免费，未改） | button「中断」/「Interrupt」 | 点击 | 同画布遮罩（走同一个 `requestTaskCancel`）；失败时行内显示原因 | `taskCenterEntries.test.ts` | 同上 |
 
 ### 能力不可用时（`ui-capability-unavailable`）

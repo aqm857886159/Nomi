@@ -42,5 +42,5 @@
     "src/workbench/taskCenter/taskCenterHelpers.ts"
   ],
   "since": "2026-12-18",
-  "notes": "干活的一方声明停的路（ComfyUI 按 prompt 打断、本机任务按任务号、文本流掐断、本机处理放下登记），开始落地时收回；按钮和 requestTaskCancel 读同一个 taskCancelRoute，没声明就没有按钮、点了也不动作。"
+  "notes": "干活的一方声明停的路（ComfyUI 按 prompt 打断、本机任务按任务号、本机处理放下登记；文本运行由运行控制器在排队那一报声明，没发出去时停 = 撤回、发出去以后掐断流），开始落地时收回；按钮和 requestTaskCancel 读同一个 taskCancelRoute，没声明就没有按钮、点了也不动作。"
 }
