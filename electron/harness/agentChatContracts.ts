@@ -1,12 +1,26 @@
 import type { AgentContextScope } from './context/contextBinding';
 import type { RuntimeFinishReason, RuntimeToolCallRecord, RuntimeToolDecision, RuntimeUsage } from '../shared/agentCapabilities/transportContracts';
-import type { PromptCacheTelemetry } from './context/promptPipe';
 import type { ProvenanceProjection } from './context/provenance';
-import type { SkillLedgerItem } from './context/promptPipe';
 import type { AgentContextSnapshot } from '../shared/agentContextSnapshot';
 import type { ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 import type { AgentToolProfile } from '../shared/agentCapabilities/transportContracts';
 export { AGENT_TOOL_PROFILES, type AgentToolProfile } from '../shared/agentCapabilities/transportContracts';
+
+// Optional wire fields retained for existing request and response consumers.
+type SkillLedgerItem = Readonly<{
+  kind: string;
+  capability?: Readonly<{ id?: string }>;
+  result?: unknown;
+  skillLoad?: Readonly<{ name: string; packageVersion: string; contentHash: string }>;
+}>;
+
+type PromptCacheTelemetry = Readonly<{
+  evidence: "provider-usage" | "unknown";
+  cachedPromptTokens: number;
+  stablePrefixTokens: number;
+  stablePrefixHash: string;
+  cacheHit: boolean;
+}>;
 
 /** One SDK-free wire contract shared by main, preload and renderer. */
 type AgentChatCapability =

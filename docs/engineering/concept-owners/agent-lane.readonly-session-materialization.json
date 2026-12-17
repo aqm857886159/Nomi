@@ -20,7 +20,13 @@
       "symbol": "openLaneWorkspace"
     }
   ],
-  "forbidden_derivations": [],
+  "forbidden_derivations": [
+    {
+      "symbol": "SessionManager",
+      "kind": "reference",
+      "why": "普通消费者经 openLaneSession 获取会话，避免自行选择内存工厂而丢失持久化。"
+    }
+  ],
   "parity_test": "electron/agentLane/laneReadonlyOpen.test.ts",
   "allowed_consumers": [
     "electron/agentLane/laneHistory.mts",
@@ -30,5 +36,5 @@
     "electron/agentLane/laneWorkspace.mts"
   ],
   "since": "2026-12-05",
-  "notes": "老项目冷只读打开（readOnly 且未显式配置模型/持久化）时使用 SessionManager(persist=false) 纯内存态投影会话 UUID，不创建 .nomi/agent-workspace.json、agent-sessions/*.jsonl 或 *.trace；仅在首次真实配置模型发消息（configureModel + createSessionId）或显式新建对话（lane-create）时原子落盘。合同 docs/fixes/2026-12-05-project-readonly-open-r256.root-cause.json。"
+  "notes": "老项目冷只读打开（readOnly 且未显式配置模型/持久化）时使用 SessionManager.inMemory 保留预分配 ID 或投影转换后的旧 V4 条目，不创建 .nomi/agent-workspace.json、agent-sessions/*.jsonl 或 *.trace；仅在首次真实配置模型发消息（configureModel + createSessionId）或显式新建对话（lane-create）时原子落盘。合同 docs/fixes/2026-12-05-project-readonly-open-r256.root-cause.json。"
 }
