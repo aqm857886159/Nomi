@@ -4,13 +4,13 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 零模型额度：隔离项目 + 本地图片。用法：pnpm run build && node tests/ux/clip-label-under-handle.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { applyColorSchemeForShot, screenshotSettled } from './_assert.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { canvasResetView, switchWorkspace } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const root = makeTempDir('nomi-clip-label-walk-')
@@ -52,9 +52,10 @@ const project = {
 fs.writeFileSync(path.join(projectRoot, 'project.json'), JSON.stringify(project, null, 2))
 fs.writeFileSync(path.join(projectRoot, '.nomi', 'project.json'), JSON.stringify(project, null, 2))
 
+const evidence = walkEvidenceDir()
 const shots = {
-  zhLight: process.env.CLIP_LABEL_SHOT_ZH_LIGHT ?? path.join(os.tmpdir(), 'nomi-clip-label-zh-light.png'),
-  enDark: process.env.CLIP_LABEL_SHOT_EN_DARK ?? path.join(os.tmpdir(), 'nomi-clip-label-en-dark.png'),
+  zhLight: path.join(evidence, 'clip-label-zh-light.png'),
+  enDark: path.join(evidence, 'clip-label-en-dark.png'),
 }
 // 每个场景各起一次 app（语言 / 主题换了要整页重来，同一进程里 reload 会落在不同页面）。
 let app

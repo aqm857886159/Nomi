@@ -120,8 +120,9 @@ describe('演练不写仓库证据', () => {
 })
 
 describe('证据里不带本机目录', () => {
-  // 走查输出目录通常在仓库外（NOMI_WALK_OUT），按仓库根换算会写出 ../../.. 加本机私有目录名，进公开仓库。
+  // 走查输出目录在仓库外（walkEvidenceDir 给的 nomi-walk-*），按仓库根换算会写出 ../../.. 加本机私有目录名，进公开仓库。
   // 留下的成片 / 输出目录只记相对走查输出目录的路径或目录名（2026-12-05 layer-split / archetype 证据实际发生过）。
+  // walkOutputDir 只认目录名那一种写法：2026-12-17 有两处包了一层 relativeToRepo()，按调用形状的那条正则没认出来。
   it('no walk script records a kept file or the walk output dir relative to the repo root', () => {
     const files = fs.readdirSync(path.join('tests', 'ux')).filter((file) => file.endsWith('.mjs') && !file.endsWith('.test.mjs'))
     const offenders = files.filter((file) => LOCAL_PATH_IN_EVIDENCE.test(fs.readFileSync(path.join('tests', 'ux', file), 'utf8')))
@@ -131,10 +132,12 @@ describe('证据里不带本机目录', () => {
     expect(LOCAL_PATH_IN_EVIDENCE.test('keptAt: path.relative(REPO_ROOT, keptAt) }')).toBe(true)
     expect(LOCAL_PATH_IN_EVIDENCE.test('walkOutputDir: walk.report.outputDir ? path.relative(REPO_ROOT, walk.report.outputDir) : null')).toBe(true)
     expect(LOCAL_PATH_IN_EVIDENCE.test('keptAt: path.relative(walk.report.outputDir, keptAt) }')).toBe(false)
+    expect(LOCAL_PATH_IN_EVIDENCE.test('    walkOutputDir: relativeToRepo(walk.report.outputDir),')).toBe(true)
+    expect(LOCAL_PATH_IN_EVIDENCE.test('    walkOutputDir: walk.report.outputDir ? path.basename(walk.report.outputDir) : null,')).toBe(false)
   })
 })
 
-const LOCAL_PATH_IN_EVIDENCE = /path\.relative\(\s*(REPO_ROOT|repoRoot)\s*,\s*(keptAt|walk\.report\.outputDir)\b/
+const LOCAL_PATH_IN_EVIDENCE = /path\.relative\(\s*(REPO_ROOT|repoRoot)\s*,\s*(keptAt|walk\.report\.outputDir)\b|\bwalkOutputDir:(?! walk\.report\.outputDir \? path\.basename\(walk\.report\.outputDir\) : null,)/
 
 /** 往 EVIDENCE_DIR 写 / 建目录的每一处，前面 300 字以内要有演练判断；返回没判断的行号。 */
 function unguardedEvidenceWrites(source) {

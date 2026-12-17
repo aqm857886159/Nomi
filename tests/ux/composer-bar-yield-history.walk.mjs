@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import assert from 'node:assert/strict'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 const nativeFetch = globalThis.fetch
 globalThis.fetch = (input, init) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
@@ -11,8 +12,7 @@ globalThis.fetch = (input, init) => {
 assert.throws(() => fetch('https://probe.invalid'), /NON_LOOPBACK_BLOCKED/)
 console.log('CANARY PASS: globalThis.fetch blocks non-loopback')
 const { openDesignLabScreen } = await import('./uiDriverLab.mjs')
-const out = path.resolve(process.env.SHOTS_DIR || '.tmp/bar-yield-history')
-fs.mkdirSync(out, { recursive: true })
+const out = walkEvidenceDir()
 const surfaces = [{}, {}], results = [], failures = [], errors = []
 const initialSeed = Number(process.env.YIELD_HISTORY_SEED || 20261117) >>> 0
 let seed = initialSeed

@@ -18,7 +18,7 @@
 //           「已过期」、没有「出高清」、只有「重拍样片」，点了按样片再发 1 次（draft:true）。
 //
 // 用法：pnpm run build && node tests/ux/sample-mode.walk.mjs
-//   证据目录：NOMI_SAMPLE_WALK_OUT（缺省系统临时目录下 nomi-sample-walk-*）；summary.json 记每站红绿与原因。
+//   证据目录：--out 点名的（缺省系统临时区新建 nomi-walk-*）；summary.json 记每站红绿与原因。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -33,6 +33,7 @@ import { addCanvasNode, canvasFitView, canvasSetZoomPercent, canvasZoomPercent, 
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { encryptFixtureKey, startFakeApimartServer } from './_mcpL2Fixture.mjs'
 import { buildWorld } from './_world.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const HOUR = 3_600_000
@@ -59,7 +60,7 @@ const snapshotRows = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/p
 const creditsFor = (tier) => String(Math.round(snapshotRows.models['seedance-2.5'].unitRates[tier] * 5 * 10 * 100) / 100)
 const sampleCredits = creditsFor('480p')
 // 出高清（样片转成片）官方 Billing：「Settlement uses the corresponding token unit price」→ 价目主人读请求体里的 draft_task_id，印「价未知 · 按 token」。
-const OUT = process.env.NOMI_SAMPLE_WALK_OUT ? path.resolve(process.env.NOMI_SAMPLE_WALK_OUT) : makeTempDir('nomi-sample-walk-', { retain: true })
+const OUT = walkEvidenceDir()
 fs.mkdirSync(OUT, { recursive: true })
 
 const SAMPLE_LABEL = { 'zh-CN': 'Seedance 2.5（样片模式）', en: 'Seedance 2.5 (Draft mode)' }

@@ -11,20 +11,16 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //    且不再挂主操作键（原先挂「查看当前阶段」，点了只切到一张空画布）。这种 run 现在造不出来了，
 //    所以按用户盘上的真实形态（events.ndjson 里只有一条 run.created）手写进去。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expectVisible, expectAbsent, proveProbe, scopedText, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const tempRoot = makeTempDir('nomi-stalled-draft-')
 const projectsDir = path.join(tempRoot, 'projects')
-const shotsDir = path.resolve(process.env.EVIDENCE_DIR || path.join(repoRoot, '.tmp/production-stalled-draft'))
-fs.rmSync(shotsDir, { recursive: true, force: true })
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
 fs.mkdirSync(projectsDir, { recursive: true })
 
 const STALLED_RUN_ID = 'run-legacy-stalled'

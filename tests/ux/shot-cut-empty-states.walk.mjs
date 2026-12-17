@@ -13,12 +13,12 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp, closeNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectCount, expectText, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasFitView } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
 const ffmpegPath = require('ffmpeg-static')
@@ -28,7 +28,8 @@ const projectsDir = path.join(root, 'projects')
 const projectId = 'shot-cut-empty-states'
 const projectRoot = path.join(projectsDir, `shot-cut-${projectId}`)
 const assetsDir = path.join(projectRoot, 'assets', 'generated')
-const shot = (name) => path.join(os.tmpdir(), `nomi-shot-cut-${name}.png`)
+const evidence = walkEvidenceDir()
+const shot = (name) => path.join(evidence, `shot-cut-${name}.png`)
 
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 fs.mkdirSync(assetsDir, { recursive: true })

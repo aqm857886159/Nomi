@@ -25,6 +25,7 @@ import { findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { canvasResetView } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag); return index > 0 ? process.argv[index + 1] : fallback }
@@ -33,7 +34,7 @@ const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
 const zh = locale !== 'en'
 const evidence = path.join(repoRoot, 'docs/evidence/2026-10-11-video-frame-production')
-const failShotDir = path.join(repoRoot, '.tmp/walk-fail')
+const failShotDir = walkEvidenceDir()
 const only = argValue('--shots', 'yes') !== 'no'
 
 const temp = makeTempDir('nomi-video-frame-')
@@ -44,7 +45,6 @@ const importedDir = path.join(projectRoot, 'assets/imported')
 fs.mkdirSync(importedDir, { recursive: true })
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 fs.mkdirSync(evidence, { recursive: true })
-fs.mkdirSync(failShotDir, { recursive: true })
 
 const DURATION = 12
 // 每一帧写着自己的时间：R = 20·t（最大 240），G = 小数秒 · 255，B 固定。

@@ -21,14 +21,14 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { newProjectEntry } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = process.cwd()
 const port = 5297
 const baseUrl = `http://127.0.0.1:${port}`
 const tempRoot = makeTempDir('nomi-comfy-t2v-gate-')
-const shotsDir = path.join(tempRoot, 'shots')
-fs.mkdirSync(shotsDir)
-process.env.EVIDENCE_DIR ??= path.join(tempRoot, 'feel')
+const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
+process.env.EVIDENCE_DIR = shotsDir
 const settingsDir = path.join(tempRoot, 'settings')
 fs.mkdirSync(settingsDir, { recursive: true })
 

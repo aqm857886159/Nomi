@@ -3,7 +3,6 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 // Real production Electron UI, isolated catalog/project. Zero GPU / no paid service.
 // Task: reopen a misclassified video workflow, select a long UNet filename, retain it after reopening.
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import { createRequire } from 'node:module'
@@ -16,15 +15,16 @@ import { zoomWorkflowFixtures, walkWorkflowZoom, verifySavedWorkflowZoom } from 
 import { walkWorkflowMacGestures, verifySavedMacGestures } from './_comfyWorkflowMacGestures.mjs'
 import { openModelSettings } from './_shell.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
 const { buildImportedWorkflow, buildComfyImportModelMapping } = tsxRequire('../../electron/catalog/comfyuiWorkflowImport.ts', import.meta.url)
 const root = makeTempDir('nomi-comfy-feedback-')
-const shotsDir = path.join(root, 'shots')
+const shotsDir = walkEvidenceDir()
 const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')
-for (const dir of [shotsDir, settingsDir, projectsDir]) fs.mkdirSync(dir, { recursive: true })
-console.log(`Evidence: ${root}`)
+for (const dir of [settingsDir, projectsDir]) fs.mkdirSync(dir, { recursive: true })
+console.log(`Evidence: ${shotsDir}`)
 const videoPath = path.join(root, 'fixture.mp4')
 const ffmpeg = spawnSync(require('ffmpeg-static'), ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x64:r=24', '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', videoPath])
 if (ffmpeg.status !== 0) throw new Error(`Video fixture failed: ${ffmpeg.error ?? ffmpeg.stderr}`)

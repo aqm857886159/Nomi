@@ -23,10 +23,10 @@ import { canvasFitView, collapseAgentPanel, ensureAgentPanelOpen } from './_shel
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { closeModeMenu, modeName, openModeMenu, pickMode as pickModeRow } from './_modeMenu.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const evidenceDir = process.env.NOMI_WALK_OUT || makeTempDir('nomi-composer-b3-evidence-')
-fs.mkdirSync(evidenceDir, { recursive: true })
+const evidenceDir = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 process.env.EVIDENCE_DIR ||= evidenceDir
 const optionLabel = '[data-nomi-select-option-label]'
 const optionDescription = '[data-nomi-select-option-description]'

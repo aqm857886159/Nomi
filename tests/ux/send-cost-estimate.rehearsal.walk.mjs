@@ -25,7 +25,7 @@
 //   「禁用 + 有价」真窗口造不出（能禁用发送的条件都带参考输入或制作流程），由 ComposerSendButton 单测守；实验室格 sc-i-disabled-priced 只出图。
 //
 // 用法：先 pnpm run build；node tests/ux/send-cost-estimate.rehearsal.walk.mjs
-//   NOMI_SURFACE_SCHEME=dark 整轮按暗色起；NOMI_SEND_COST_EVIDENCE=<目录> 截图与收据目录（缺省 .tmp/send-cost-estimate）。
+//   NOMI_SURFACE_SCHEME=dark 整轮按暗色起；截图与收据进系统临时区新建的 nomi-walk-*（开跑时打印）。
 //   --out <文件> [--runs 5]（性能量具 tests/perf/node-json-bench.mjs 传入）：量「改一个参数 → 键上出现新数」的耗时；
 //   缺省只跑中文一轮（性能场景 send-cost-param-update），--locale en 只跑英文一轮（send-cost-param-update-en）。
 import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
@@ -44,13 +44,15 @@ import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { panCanvasUntilInside } from './_canvasHit.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const { formatSendCostVendorName } = tsxRequire('../../src/workbench/generationCanvas/spend/sendCostFormat.ts', import.meta.url)
 
-const output = path.resolve(process.env.NOMI_SEND_COST_EVIDENCE || '.tmp/send-cost-estimate')
+// 这条的 --out 归性能量具（结果文件，见下），不是证据目录：证据目录不读命令行。
+const output = walkEvidenceDir({ argv: [] })
+console.log('Evidence', output)
 const scheme = process.env.NOMI_SURFACE_SCHEME === 'dark' ? 'dark' : 'light'
 const shot = (locale, name) => path.join(output, `${locale}-${name}${scheme === 'dark' ? '-dark' : ''}.png`)
-fs.mkdirSync(output, { recursive: true })
 const perfFile = process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : undefined
 const runs = Number(process.argv[process.argv.indexOf('--runs') + 1]) || 5
 /** 主分支对照：主分支没有约价，只量 paramUi（NOMI_SEND_COST_BASELINE=1，只在 --out 性能模式下用）。 */

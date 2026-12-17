@@ -1,15 +1,10 @@
 #!/usr/bin/env node
 // A rejected single-shot leaves history empty until the first conversation turn.
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { expect } from './_assert.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import { CREATION_PANEL, createRuntimeWalk, expandResidentPanel, sendCreation, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
 import { laneDiskSnapshot, readLaneTranscripts } from './agent-lane-observer.mjs'
 
-const output = process.env.NOMI_WALK_OUT || process.env.EVIDENCE_DIR
-process.env.NOMI_WALK_OUT = output ? assertOutsideRepo(output) : makeTempDir('agent-single-shot-skill-boundary-')
-process.env.EVIDENCE_DIR = process.env.NOMI_WALK_OUT
 const walk = await createRuntimeWalk('single-shot-skill-boundary')
 let failure
 try {

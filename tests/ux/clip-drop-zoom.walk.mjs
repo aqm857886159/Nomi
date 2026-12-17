@@ -2,9 +2,9 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 真实用户任务（第二片）：把素材从画布节点 / 素材库拖进剪辑节点的时间轴，窄片段在缩小的画布里也点得中，拖到轴边缘自动滚动；
 // 并且全局时间轴的裁剪手柄悬停即用、预览区取景拖动被打断后回到拖之前。画布缩放 35 / 100 / 150% 各一遍。
 // 零模型额度：隔离项目 + 仓库里的测试图片；屏外窗口、真鼠标（CDP 输入，原生拖放也由它驱动）；不碰真实 Nomi 资料。
-// 用法：pnpm run build && node tests/ux/clip-drop-zoom.walk.mjs
+// 用法：pnpm run build && node tests/ux/clip-drop-zoom.walk.mjs [--out <截图目录>]（不给就在系统临时区新建 nomi-walk-*）
 //   环境：CLIP_DROP_ZOOMS=35,100,150（默认）  NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark
-//         CLIP_DROP_SHOTS=<截图目录>  CLIP_DROP_ONLY=<步骤编号，逗号分隔：P4,P5,P6A,P6B,D1,G1,O1,V>
+//         CLIP_DROP_ONLY=<步骤编号，逗号分隔：P4,P5,P6A,P6B,D1,G1,O1,V>
 // 步骤对应任务书卡点：P4 素材拖进剪辑节点、P5 悬停即用的拖放把手（把手 10-12 起在节点上边缘外、悬停才接指针）、P6A 窄片段点击下限、P6B 边缘自动滚动；G1 / O1 是第一片留下的同类入口。
 // 35% 低于细节线（40%）：素材卡是轻量卡，把手只在光标进卡时才挂（所以每一步都先把光标移进卡，这也是人拖的路径）。
 import { launchNomiApp } from './_launchApp.mjs'
@@ -15,14 +15,14 @@ import { findCanvasBlankPoint, panCanvasUntilInside, waitForCanvasViewportSettle
 import { stationTimeout } from './_station-budget.mjs'
 import { clipByTime } from './_timelineOrder.mjs'
 import { canvasSetZoomPercent } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const ZOOMS = (process.env.CLIP_DROP_ZOOMS ?? '35,100,150').split(',').map(Number)
 const LOCALE = process.env.NOMI_WALK_LOCALE ?? 'zh-CN'
 const SCHEME = process.env.NOMI_WALK_SCHEME ?? 'light'
-const SHOT_DIR = process.env.CLIP_DROP_SHOTS ?? path.join(repoRoot, '.tmp', 'clip-drop-shots')
+const SHOT_DIR = walkEvidenceDir()
 const ONLY = process.env.CLIP_DROP_ONLY ? new Set(process.env.CLIP_DROP_ONLY.split(',')) : null
-fs.mkdirSync(SHOT_DIR, { recursive: true })
 
 const PROJECT_ID = 'clip-drop-zoom'
 const PROJECT_NAME = 'Clip drop zoom'

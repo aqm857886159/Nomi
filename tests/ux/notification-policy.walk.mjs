@@ -1,18 +1,17 @@
 // Real Electron settings/task journey. "before" runs the previously built baseline;
 // "after" requires a fresh production build, and asserts the intended policy.
-import fs from 'node:fs'
 import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect } from '@playwright/test'
 import { proveProbe, expectAbsent } from './_assert.mjs'
 import { closeSettings, newProjectEntry, openSettings } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const phase = process.env.NOTIFICATION_POLICY_PHASE || 'after'
-const output = path.resolve('.tmp/toast-policy-evidence')
+const output = walkEvidenceDir()
 // 更新弹窗按角色 + 名字找（名字是标题一句，带这次假更新的版本号）。
 const updateDialog = (page) => page.getByRole('dialog', { name: /0\.99\.0/ })
-fs.mkdirSync(output, { recursive: true })
 const { app, win } = await launchNomiApp({
   name: `notification-policy-${phase}`, settleMs: 0,
   initialLocalStorage: { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi-color-scheme': 'light', '__nomiE2E': '1' },

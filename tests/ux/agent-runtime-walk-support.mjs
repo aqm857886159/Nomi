@@ -2,10 +2,10 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // Shared, isolated Electron setup for the pi cutover's real user-task walks.
 // Business actions stay in the walks: this file only launches, observes and records.
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { once } from 'node:events'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, screenshotSettled } from './_assert.mjs'
 import { AGENT_PANEL, COLLAPSED_SHELL, COLLAPSE_BUTTON, NOMI_ENTRY_COLLAPSED, ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
 import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY, FIXTURE_NON_APIMART_VENDOR, FIXTURE_TEXT_MODEL, FIXTURE_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
@@ -486,8 +486,9 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
   // 显式给出、并原样交给启动器：付费走查要在起 App 之前往这里放凭据钥匙（Windows 的 Local State，
   // 见 _realProfile.mjs），它必须和 App 真正用的 userData 是同一个目录，不能靠两边各自猜默认值。
   const userDataDir = path.join(tempRoot, 'user-data')
-  const outputDir = process.env.NOMI_WALK_OUT ? path.resolve(process.env.NOMI_WALK_OUT) : path.join(repoRoot, '.tmp', `pi-${name}-${mode}-${Date.now()}`)
-  fs.mkdirSync(outputDir, { recursive: true })
+  // 证据目录归 walkEvidenceDir 管：NOMI_WALK_OUT 点名了就用它，不点名在系统临时区新建 nomi-walk-*（夜跑红了按它收图）。
+  const outputDir = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
+  console.log('Evidence', outputDir)
   // safeStorage 的加密身份 = app 名。开发态跑的是仓库目录（package.json 的 `nomi`），
   // `--packaged` 跑的是打包后的 `Nomi`。给错只会解出 `locked`，模型照样显示为不可用。
   const fixture = await createAgentRuntimeFixture({

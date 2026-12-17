@@ -1,13 +1,12 @@
 import path from 'node:path'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectVisible, clickOrFail } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { startDevRendererServer } from './canvas-perf/devRendererServer.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const output = assertOutsideRepo(makeTempDir('nomi-skill-library-specimen-'))
+const output = walkEvidenceDir()
 process.env.EVIDENCE_DIR = output
 const locale = 'zh-CN'
 const server = process.env.NOMI_SKILL_UI_DEV_URL ? null : await startDevRendererServer({ preferredPort: 5297 })

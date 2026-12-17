@@ -8,8 +8,6 @@
 //
 // 断言名 `board:LibraryPointers/<元素 id>` 对应 docs/design/boards/2026-10-24/LibraryPointers.board.json 里 implemented 元素。
 // 用法：pnpm build && node tests/ux/library-pointers.walk.mjs
-import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
@@ -18,12 +16,12 @@ import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { newProjectEntry, closeRailDrawer, switchWorkspace, setAppLanguage, canvasAddBar, canvasAddMoreMenu } from './_shell.mjs'
 import { COMPOSER_SKILL, SKILL_POPOVER, clearComposerText } from './agent-runtime-walk-support.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const zh = (key) => uiText('zh-CN', key)
 const en = (key) => uiText('en', key)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const out = process.env.NOMI_LIBRARY_POINTERS_SHOTS || path.join(os.tmpdir(), 'nomi-library-pointers-walk')
-fs.mkdirSync(out, { recursive: true })
+const out = walkEvidenceDir()
 
 const run = await launchNomiApp({
   name: 'library-pointers',

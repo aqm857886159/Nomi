@@ -1,0 +1,816 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-17-walk-evidence-placement",
+  "problem_type": "Walkthroughs choose their own evidence folder instead of asking the shared allocator, so a failed nightly run loses its screenshots or dirties the checkout",
+  "symptom": "Deliberately failing one walkthrough of each shape on 88f0004cd and collecting with the nightly command (scripts/nightly-walk-summary.mjs --failure-shots): shot-cut-empty-states (fixed names under os.tmpdir()) yielded none of its own screenshots, only the feel observer's contact image; library-language-switcher (a hidden folder in the checkout) had its screenshot collected only because the feel observer's contact sheet happened to name it, and left .library-lang-walk/ behind in the checkout; focus-indication (a makeTempDir folder) yielded 0 files because the folder is deleted when the process exits.",
+  "direct_cause": "tests/ux/shot-cut-empty-states.walk.mjs:31 wrote to path.join(os.tmpdir(), `nomi-shot-cut-${name}.png`); tests/ux/library-language-switcher.walk.mjs put screenshots in path.join(repoRoot, '.library-lang-walk'); tests/ux/focus-indication.walk.mjs:11 set NOMI_WALK_OUT to assertOutsideRepo(makeTempDir(...)), which scripts/_test-temp.mjs removes at exit. createRuntimeWalk in tests/ux/agent-runtime-walk-support.mjs defaulted to .tmp/pi-* inside the checkout for every walkthrough that did not set NOMI_WALK_OUT.",
+  "class_root": "walkEvidenceDir (2026-11-24) is the only folder the collector recognises, but nothing made walkthroughs use it. The 2026-12-17 gate (walk-evidence-flag) only stops a walkthrough from reading --out itself; it does not stop it from picking another folder. So 121 walkthroughs and the shared runtime scaffold each kept their own choice: fixed names in the system temp area, hidden folders and .tmp/ in the checkout, or temporary folders that are deleted on exit.",
+  "affected_population": [
+    "Nightly Linux batches: a red walkthrough of these shapes left no collectable screenshots, or left folders in the checkout",
+    "Maintainers running these walkthroughs locally: fixed temp names collide between concurrent runs, and makeTempDir evidence vanished at exit"
+  ],
+  "scope_paths": [
+    "eslint.config.mjs",
+    "scripts/nightly-walk-selection.node-test.mjs",
+    "tests/ux/agent-runtime-walk-support.mjs",
+    "tests/ux/_walkEvidence.mjs",
+    "tests/ux/_agentImageInputScore.mjs",
+    "tests/ux/_agentShotScopeSteps.mjs",
+    "tests/ux/_paidRehearsalList.test.mjs",
+    ".gitignore"
+  ],
+  "entry_points": [
+    "Direct walkthrough startup via node tests/ux/<name>.walk.mjs without arguments",
+    "Nightly batch loop in .github/workflows/nightly-walkthroughs.yml followed by scripts/nightly-walk-summary.mjs --failure-shots"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://eslint.org/docs/latest/extend/selectors",
+      "checked_at": "2026-12-17",
+      "purpose": "Descendant, attribute-path (arguments.0.name), regex and :has / :not selectors used to match evidence-named declarations whose initialiser is a tmpdir() call, a .tmp/ or hidden-folder literal, a makeTempDir call or a path.join under a temp root."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://eslint.org/docs/latest/rules/no-restricted-syntax",
+      "checked_at": "2026-12-17",
+      "purpose": "The gate reuses the built-in no-restricted-syntax rule under its own plugin id, as walk-evidence-flag does, so no hand-written scanner is needed."
+    }
+  ],
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-31",
+  "invariants": [
+    "A walkthrough's screenshots and reports go in the folder walkEvidenceDir returns: --out if given, else the configured folder the walkthrough passes, else a new retained nomi-walk-* folder that the nightly collector recognises.",
+    "Walkthroughs never call tmpdir(); private data folders come from makeTempDir (process-tagged, removed at exit, reclaimed if the process is killed).",
+    "Walkthroughs registered as node-json-bench instruments call walkEvidenceDir({ argv: [] }) because their --out is the benchmark result file."
+  ],
+  "invariant_owner_layer": {
+    "layer": "tests/ux/_walkEvidence.mjs",
+    "tests": [
+      "scripts/nightly-walk-selection.node-test.mjs"
+    ]
+  },
+  "context": {
+    "kind": "not-context-related"
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-selection.node-test.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_paidRehearsalBatch.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_viewParityFixture.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/agent-errorbar-failure-table.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/agent-form-switch-state.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/agent-runtime-provider.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/agent-runtime-video-export.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/agent-runtime-walk-support.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/agent-timeline-ops.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/agent-ui-a-composer.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/archetype-batch1-samples.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/archetype-docs-batch1-screens.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/asset-transport-settings.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/at-mention-edge.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/audio-reference-connect.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/canvas-chrome-occlusion-shadow.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/canvas-control-clarity.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/canvas-edge-disconnect.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/canvas-frame.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/canvas-handle-menus.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/canvas-stuck-modifier.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/clip-drop-zoom.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/clip-gesture-ownership.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/clip-label-under-handle.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/clip-node-editing.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/comfy-t2v-gate-and-error-dismiss.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/comfy-workflow-feedback.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/comfy-workflow-multiref.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/composer-b3-real.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/composer-bar-fit-goals.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/composer-bar-send-hover.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/composer-bar-yield-calibration.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/composer-bar-yield-cycle.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/composer-bar-yield-goals.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/composer-bar-yield-history.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/composer-bar-yield-transitions.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/composer-long-prompt.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/contextual-node-guidance.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/control-hierarchy-u2.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/creation-plan-delete-undo.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/dark-audit.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/dark-journey.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/deconstruction-interrupted-recovery.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/derived-node-placement.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/director-layer-in-page.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/director-reference-attach.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/director-timeline-pointer.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/director-waypoint-aim.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/failure-actions-one-table.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/feedback-batch-hardening.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/feedback-share-center.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/first-launch-system-locale.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/generation-idle.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/generation-lock-exit-interrupted.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/generation-lock-exit.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/generation-scope-old-project.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/grouping-optimization.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/header-refresh-capture.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/icons-f1.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/layer-split.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/layout-timeline-panel-span.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/library-cover-imported-video.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/library-language-switcher.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/library-layout.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/library-load-error.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/library-pointers.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/mcp-workbuddy-client-profile.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/mention-scope.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/modal-input-priority.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/mode-bar.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/model-kind-misguess.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/model-menu-icons.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/model-pick-confirm.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/multi-user-isolation.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/node-prompt-presets.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/node-toolbar-one-row.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/notification-policy.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/oloop-slice4-disclosure.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/omni-video-reference-gate.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/plan-gate.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/preview-control-scope.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/production-stalled-draft.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/project-asset-healthcheck.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/project-switch-background-run.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/provider-model-discovery.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/recoverable-reason.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/relay-capability-projection.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/relay-video-onboarding.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/remove-node-lock.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/retired-models-app.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/runninghub-onboarding.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/runway-vendor-honest-modes.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/sample-mode.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/save-item-quarantine.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/screenshot-hotkey.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/send-cost-estimate.rehearsal.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/shot-cut-empty-states.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/shot-cuts.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/shot-table-vision-leg.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/skill-import-formats.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/skill-library-specimen.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/storyboard-narrow-row.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/storyboard-prompt-reentry.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/storyboard-reference-slots.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/storyboard-strategy-resolve.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/storyboard-windowing.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/t5-onboarding-s7a.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/t5-onboarding-s7b.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/task-center.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/telemetry-consent.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/telemetry-failure-reason.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/telemetry-scope-reconfirm.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/timeline-drag-real-shape.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/timeline-toolbar-row.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/toolbar-order.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/ui-fake-vendor.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/vendor-connection-identity.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/vendor-rejected-honest-reason.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/vendor-validation-error-persistence.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/video-clip-direct.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/video-clip-reopen.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/video-frame-capture.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/video-playback-heal.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/workbench-en-overview.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    }
+  ],
+  "door_reduction": {
+    "before": 136,
+    "after": 124,
+    "why_not": "Counted as places that pick an evidence folder. Before: 20 asked walkEvidenceDir; 116 picked their own (the createRuntimeWalk scaffold, 114 of the 121 walkthrough files the new rule flags on origin/main, and director-waypoint-aim, which the rule misses). The other 7 flagged files never held evidence there: 5 used fixed os.tmpdir() names only for data folders and 2 were export targets named outDir. After: 124, every one calling walkEvidenceDir (120 walkthroughs, the scaffold, _viewParityFixture, _paidRehearsalBatch and the lint test). The 12 fewer are walkthroughs that now inherit the scaffold folder instead of overriding it."
+  },
+  "generality_proof": "The lint block covers every tests/ux/**/*.walk.mjs (506 files), so a new walkthrough is judged when it is linted. tmpdir() is banned outright; the remaining selectors key on evidence-shaped names (out, output, shots, evidence, fail*, *Dir, *_DIR) and on screenshot({ path }) arguments. The perf-instrument rule is computed from tests/perf/scenarios when eslint.config.mjs loads.",
+  "shared_boundaries": [
+    {
+      "path": "tests/ux/_walkEvidence.mjs",
+      "symbol": "walkEvidenceDir",
+      "responsibility": "The one place that decides a walkthrough's evidence folder: --out, else the configured folder, else a new retained nomi-walk-* folder the collector recognises."
+    },
+    {
+      "path": "eslint.config.mjs",
+      "symbol": "walkEvidenceDirSelectors",
+      "responsibility": "Static gate under the walk-evidence-dir plugin id: bans tmpdir() in walkthroughs and evidence-named folders placed in .tmp/, hidden checkout folders, makeTempDir folders or under a temp root; requires argv: [] in registered perf instruments."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "tests/ux/agent-runtime-walk-support.mjs",
+      "entry_point": "createRuntimeWalk",
+      "disposition": "enforced",
+      "evidence": "Defaulted to .tmp/pi-<name>-<time> inside the checkout. It now calls walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT }) once; the 12 walkthroughs that set NOMI_WALK_OUT to a makeTempDir folder no longer do."
+    },
+    {
+      "path": "tests/ux/shot-cut-empty-states.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Fixed names under os.tmpdir(); now one walkEvidenceDir() folder. Failed on purpose after the fix: the collector archived its own shot-cut-3-strong.png from the nomi-walk-* folder."
+    },
+    {
+      "path": "tests/ux/library-language-switcher.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Hidden .library-lang-walk/ in the checkout; now walkEvidenceDir(). Its isolation profile moved from a fixed os.tmpdir() name to makeTempDir. Failed on purpose after the fix: its screenshot was collected from nomi-walk-* and no new folder appeared in the checkout."
+    },
+    {
+      "path": "tests/ux/focus-indication.walk.mjs",
+      "entry_point": "createRuntimeWalk",
+      "disposition": "enforced",
+      "evidence": "Set NOMI_WALK_OUT to a makeTempDir folder that was deleted at exit; the line is gone and the scaffold's walkEvidenceDir folder is kept. Failed on purpose after the fix: the collector archived 3 files from it (FAIL.png, report.json and the step screenshot), against 0 before."
+    },
+    {
+      "path": "tests/ux/send-cost-estimate.rehearsal.walk.mjs",
+      "entry_point": "walkEvidenceDir({ argv: [] })",
+      "disposition": "enforced",
+      "evidence": "Registered node-json-bench instrument: its --out is the result file, so the evidence folder ignores the command line. Lint enforces argv: [] for every registered instrument walkthrough."
+    },
+    {
+      "path": "tests/ux/f15-freeze-gate.walk.mjs",
+      "entry_point": "launchNomiApp",
+      "disposition": "enforced",
+      "evidence": "Its fixed os.tmpdir() capability folder was redundant: launchNomiApp already derives <tempRoot>/capability for isolated launches. The constant and the env override are deleted."
+    },
+    {
+      "path": "tests/ux/_agentImageInputScore.mjs",
+      "entry_point": "imageInputEvidence walkOutputDir",
+      "disposition": "enforced",
+      "evidence": "Recorded the runtime walkthrough folder relative to the repository root. Harmless while the scaffold wrote .tmp/pi-* inside the checkout; once the folder moved out it would write ../../.. plus private temp-folder names into the public evidence summary. Now records only the folder name, like the six other paid summaries; tests/ux/_paidRehearsalList.test.mjs accepts only that form for walkOutputDir."
+    },
+    {
+      "path": "tests/ux/_agentShotScopeSteps.mjs",
+      "entry_point": "shotScopeEvidence walkOutputDir and turn screenshot",
+      "disposition": "enforced",
+      "evidence": "Same repository-relative folder and screenshot path; now the folder name and the screenshot file name, and the card close-up is written next to the absolute screenshot path instead of re-joining the repository root."
+    },
+    {
+      "path": "tests/ux/t6a-model-settings.walk.mjs",
+      "entry_point": "docs/evidence output",
+      "disposition": "not-affected",
+      "evidence": "Writes on purpose into the tracked docs/evidence folder (also a perf instrument whose --out is the result file); tracked design evidence is a different concept from failure screenshots."
+    },
+    {
+      "path": "tests/ux/ia-audit-shots.walk.mjs",
+      "entry_point": "docs/design/mockups output",
+      "disposition": "not-affected",
+      "evidence": "Produces tracked design mock-ups under docs/design/mockups, not failure evidence."
+    }
+  ],
+  "recurrence_of": "2026-12-17-walk-evidence-own-flag-read",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "The earlier contract made walkEvidenceDir the only reader of --out but did not stop walkthroughs from putting evidence somewhere else, so the same loss (no screenshots from a red nightly run) kept happening through other folders.",
+    "same_class_scan": [
+      "Linted every tests/ux/**/*.walk.mjs on origin/main 6cdad73ee (506 files) with this branch's eslint.config.mjs: 144 errors in 121 files. 10 are private data folders on fixed os.tmpdir() names (banned on purpose); 2 are false positives, export-target folders named outDir in diagnostics-bundle and renderer-failure-diagnostics, renamed bundleDir; the other 132 are evidence folders. After migration the same 506 files report 0.",
+      "Known miss: director-waypoint-aim wrote its screenshot to path.join(folder, ...) where folder sat under .tmp/; the indirection is not name-shaped, so the rule did not flag it. Migrated by hand.",
+      "node scripts/door-map.mjs walkEvidenceDir --roots=scripts,tests/ux --include-tests lists the 124 doors recorded above."
+    ]
+  },
+  "prevention": {
+    "kind": "static-gate",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "Each walkthrough is an independent Node entry that can always call path.join or fs.mkdirSync on any folder, and screenshots are written by Playwright to whatever path it is given. Making another folder unwritable would mean routing every screenshot through one runner, which 506 existing walkthroughs do not have. What this change does instead: the scaffold that 90 walkthroughs call directly asks the owner once, every other walkthrough asks it directly, and ESLint blocks the known ways of choosing another folder. A folder chosen through an unconventional name still slips past lint; it then surfaces as a red nightly run whose summary lists no screenshots for that walkthrough.",
+    "enforcement_path": "eslint.config.mjs",
+    "invariant": "Inside tests/ux/**/*.walk.mjs nobody calls tmpdir() and no evidence-named folder is initialised from .tmp/, a hidden checkout folder, makeTempDir or a temp root; registered perf instruments call walkEvidenceDir with argv: [].",
+    "failure_mode": "lint:ci and lint:changed report walk-evidence-dir/no-restricted-syntax (error) at the offending line with a message pointing to walkEvidenceDir and makeTempDir. scripts/nightly-walk-selection.node-test.mjs runs the real config on the historical shapes and on allowed ones.",
+    "exception_policy": "none",
+    "strategy": "Migrate every walkthrough and the shared runtime scaffold to walkEvidenceDir in one change, delete the per-walkthrough environment switches that had no callers, move private data folders from fixed os.tmpdir() names to makeTempDir, and gate the shapes with the built-in no-restricted-syntax rule.",
+    "artifacts": [
+      "eslint.config.mjs",
+      "tests/ux/agent-runtime-walk-support.mjs",
+      "scripts/nightly-walk-selection.node-test.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/nightly-walk-selection.node-test.mjs",
+    "tests/ux/_paidRehearsalList.test.mjs",
+    "tests/ux/_agentImageInputScore.test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/nightly-walk-selection.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "tests/ux/agent-runtime-walk-support.mjs",
+      "tests/ux/shot-cut-empty-states.walk.mjs",
+      "tests/ux/library-language-switcher.walk.mjs",
+      "tests/ux/focus-indication.walk.mjs",
+      "tests/ux/f15-freeze-gate.walk.mjs",
+      ".gitignore"
+    ],
+    "rationale": "The scaffold's .tmp/pi-* default, every per-walkthrough evidence folder choice, the environment switches with no callers (CLIP_DROP_SHOTS, CLIP_GESTURE_SHOTS, TLDRAG_SHOTS, SHOTS_DIR, NOMI_SHOT_DIR, NOMI_MODE_BAR_OUT kept only as a configured folder, NOMI_BACKGROUND_OUT, NARROW_ROW_WALK_OUT, REF_SLOTS_WALK_OUT, STORYBOARD_WINDOWING_OUT, NOMI_SAVE_QUARANTINE_EVIDENCE_DIR, NOMI_SEND_HOVER_EVIDENCE, NOMI_SEND_COST_EVIDENCE, NOMI_SAMPLE_WALK_OUT, CLIP_LABEL_SHOT_*), f15's fixed capability folder and two .gitignore entries that nothing writes any more are deleted in this diff with no fallback."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses ESLint's built-in no-restricted-syntax rule (already a dependency). No dependency changes.",
+    "exit_criteria": []
+  },
+  "migration": "Without arguments every migrated walkthrough now writes to a new retained nomi-walk-* folder in the system temp area and the folder survives the run; --out <dir> or --out=<dir> picks the folder. Environment variables that external scripts or CI set keep working: EVIDENCE_DIR (as the configured folder where the walkthrough read it before), NOMI_WALK_OUT, NOMI_LOCK_EXIT_OUT, NOMI_RELAY_EVIDENCE_DIR, NOMI_SHOTS_OUT, NOMI_MODE_BAR_OUT. Private data folders that used fixed os.tmpdir() names now use makeTempDir, so they are removed at exit; none of them is read after the walkthrough ends. Old evidence folders already on disk are left alone. No production data is involved.",
+  "residual_risks": [
+    "The rule keys on evidence-shaped names; a folder chosen through another name (as director-waypoint-aim did) slips past lint and is only noticed when a red nightly run has no screenshots for it.",
+    "createRuntimeWalk still rejects --out on the command line (its argument check accepts only --packaged); its walkthroughs take a folder through NOMI_WALK_OUT.",
+    "The 12 walkthroughs that used to point the feel observer (EVIDENCE_DIR) at their own temporary folder now let it default to artifacts/feel like the other runtime walkthroughs; CI sets EVIDENCE_DIR explicitly and is unaffected.",
+    "Three real-model walkthroughs (agent-askback-real-model, agent-storyboard-real-model, agent-verbatim-prompt-real-model) need live credentials and were not run; their change is only the data folder.",
+    "Linux nightly replay is verified only by the next scheduled run."
+  ]
+}

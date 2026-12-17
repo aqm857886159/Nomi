@@ -32,7 +32,7 @@
 //
 // 用法：先 pnpm run build；真实素材目录走 env（素材不进仓库）：
 //   NOMI_REAL_MEDIA_DIR=<本机素材目录> node tests/ux/composer-overlap-and-fast-typing.walk.mjs
-// 产出：.tmp/pi-composer-overlap-and-fast-typing-development-<时间>/ 下的截图与 report.json。
+// 产出：开跑时打印的 Evidence 目录（系统临时区 nomi-walk-*/，设 NOMI_WALK_OUT 可点名） 下的截图与 report.json。
 import fs from 'node:fs'
 import path from 'node:path'
 import { stationTimeout } from './_station-budget.mjs'

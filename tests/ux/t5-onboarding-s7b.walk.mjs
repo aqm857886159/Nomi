@@ -49,6 +49,7 @@ import {
   settingsDialog,
 } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const { SHELL_TOPBAR_HEIGHT } = tsxRequire('../../src/ui/app-shell/shellGeometry.ts', import.meta.url)
 const { codeDeclaredFallbackOrigins } = tsxRequire('../../electron/vendor/vendorBaseFallback.ts', import.meta.url)
@@ -213,8 +214,7 @@ async function clearOpenedExternalUrls(app) {
 }
 
 const tempRoot = makeTempDir('nomi-t5-onboarding-s7b-')
-const tempShotsDir = path.join(tempRoot, 'shots')
-fs.mkdirSync(tempShotsDir, { recursive: true })
+const tempShotsDir = walkEvidenceDir()
 
 const loopback = await startApimartLoopbackServer()
 let launched = null

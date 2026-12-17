@@ -19,13 +19,13 @@ import path from 'node:path'
 import { newProjectEntry } from './_shell.mjs'
 import { modeName, openModeMenu, closeModeMenu, readModeCell } from './_modeMenu.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = process.cwd()
 const port = 5291
 const baseUrl = `http://127.0.0.1:${port}`
 const tempRoot = makeTempDir('nomi-omni-video-reference-gate-')
-const shotsDir = path.join(tempRoot, 'shots')
-fs.mkdirSync(shotsDir)
+const shotsDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR = shotsDir
 // 给 apimart 一把合成后端加密的假 key，让 Seedance 2.0 在这台没配供应商的机器上可用（只看判定 → 按钮，不发请求；
 // syntheticCredentialStorage 同时打开测试网闸，假 key 出不了本机）。明文 key 只算 needs_resave = 不可用。

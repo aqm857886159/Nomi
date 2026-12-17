@@ -2,7 +2,6 @@
 // Three user turns through the real Electron / pi lane with a loopback model.
 import fs from 'node:fs'
 import path from 'node:path'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { openSettings } from './_shell.mjs'
 import { expect, clickOrFail } from './_assert.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
@@ -10,8 +9,6 @@ import { CREATION_PANEL, HISTORY_BUTTON, DOCUMENT, chooseAssistantModel, createR
   hasToolResult, recorded, sendCreation, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
 import { readLaneTranscripts } from './agent-lane-observer.mjs'
 
-process.env.NOMI_WALK_OUT = makeTempDir('nomi-trace-log-evidence-')
-process.env.EVIDENCE_DIR = path.join(process.env.NOMI_WALK_OUT, 'feel')
 const walk = await createRuntimeWalk('trace-log')
 let failure
 try {
