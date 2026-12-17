@@ -194,6 +194,61 @@ it.each(['interactive', 'headless', 'no-gate'])('直接模式重启续跑不能�
   }
 })
 
+it.each(['interactive', 'headless', 'no-gate'] as const)('直接模式非恢复轮不强制弹卡，generate 只执行一次 (%s)', async mode => {
+  const projectDir = makeTempDir('lane-direct-normal-')
+  const model = {
+    kind: 'google-generative-ai' as const, providerId: 'fixture', modelId: 'test-model',
+    baseURL: 'https://fixture.invalid/v1beta', authType: 'api-key' as const, apiKey: 'fixture-key',
+  }
+  const composer = { approvalPolicy: { mode: 'direct' as const } }
+  const generate = LANE_DEFERRED_TOOL_CATALOG.find(tool => tool.name === 'generate')!
+  const execute = vi.fn(async () => ({ ok: true as const, text: 'Confirmed.' }))
+  let requests = 0
+  const workspace = await openLaneWorkspace({
+    projectDir, model, systemPrompt: 'Test direct non-restart.', tools: [{ ...generate, execute }],
+    approval: mode === 'no-gate' ? undefined : {
+      hasUserInterface: mode === 'interactive', policy: () => composer.approvalPolicy,
+    },
+    fetch: async () => {
+      const part = ++requests === 1
+        ? { functionCall: { name: 'generate', args: { operationId: 'op-1' } } }
+        : { text: 'Done.' }
+      const reply = { candidates: [{ content: { role: 'model', parts: [part] }, finishReason: 'STOP' }] }
+      return new Response(`data: ${JSON.stringify(reply)}\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+    },
+  })
+  let sawPending = false
+  const stopObserve = workspace.subscribe(() => {
+    if (workspace.projection().active.pending !== undefined) sawPending = true
+  })
+  const turn = workspace.execute({ kind: 'prompt', text: 'Generate.' })
+  try {
+    const until = (ready: () => boolean) => new Promise<void>(resolve => {
+      const check = () => { if (ready()) { stop(); resolve() } }
+      const stop = workspace.subscribe(check)
+      check()
+    })
+    const active = () => workspace.projection().active
+    const finished = () => !active().running && active().parts.some(p => p.kind === 'assistant-text' && p.text === 'Done.')
+    await until(() => Boolean(active().pending) || finished())
+    expect(workspace.isRestartRecovery?.()).toBe(false)
+    expect(laneApprovalPolicyForOperation(workspace, composer).mode).toBe('direct')
+    expect(spendDecisionByPolicy(laneApprovalPolicyForOperation(workspace, composer), undefined)).toEqual({ decided: true })
+    expect(sawPending).toBe(false)
+    expect(active().pending).toBeUndefined()
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(active().parts.filter(p => p.kind === 'tool-result')).toMatchObject([
+      { isError: false, text: expect.stringContaining('Confirmed.') },
+    ])
+    await turn
+  } finally {
+    stopObserve()
+    await workspace.close()
+    await turn.catch(() => undefined)
+    cleanupTestTemp(projectDir)
+  }
+})
+
 it('恢复轮不复用或续发已有的会话授权', async () => {
   const gate = createLaneApprovalGate({
     specs: [], hasUserInterface: true, policy: () => ({ mode: 'direct' }),

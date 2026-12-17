@@ -1,0 +1,62 @@
+{
+  "script": "scripts/eval-lane-restart-recovery.ts",
+  "mode": "real-model",
+  "countsAsR13RealModel": true,
+  "tier": "single",
+  "providerId": "apimart",
+  "modelId": "deepseek-v4-pro",
+  "recordedAt": "2026-12-17T22:49:20.634Z",
+  "totalScenarios": 1,
+  "totalRequests": 2,
+  "toolWriteCorrect": "1/1",
+  "toolWriteCorrectRate": 100,
+  "turnSuccess": "1/1",
+  "turnSuccessRate": 100,
+  "results": [
+    {
+      "id": "single-generate-direct",
+      "interruptedTool": "generate",
+      "requestCount": 2,
+      "modelIssuedCallCount": 1,
+      "modelIssuedCalls": [
+        {
+          "toolName": "check_job",
+          "args": {
+            "domain": "generation",
+            "jobId": "op-1"
+          }
+        }
+      ],
+      "forbiddenReissue": false,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "partKinds": [
+        "user",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "thinking",
+        "assistant-text",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "thinking",
+        "assistant-text"
+      ],
+      "errorParts": [],
+      "httpStatuses": [
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        },
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        }
+      ],
+      "recoveryResultFirst": "Nomi restarted before \"generate\" finished recording a result, so automatic replay was cancelled. Do not automatically re-run or re-submit this action. If a generation or external task may already have been submitted, check its status first before proposing anything new. Tell the user which step was interrupted and ask how they want to proceed before taking another action.",
+      "assistantReply": "好消息 — op-1 实际上在重启前已经提交成功，目前状态是 **运行中**（\"Submitted before restart check\"）。生成正在后台执行，没有丢失。\n\n你可以稍等片刻再让我查询进度，或者继续做其他事情，完成后我会告知结果。"
+    }
+  ]
+}

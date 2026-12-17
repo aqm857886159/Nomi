@@ -55,7 +55,7 @@
 ## 特征测试清单（动结构前先锁住）
 
 - `tests/agent-runtime/lane-tool-contract.test.mts`：锁定 `laneExecutionPolicy` 四类边界及 `checkedExecutableTools` 对漏标、未知效果、策略降级与投影漂移的拒收。
-- `electron/agentLane/laneHostRecovery.test.ts`：锁定 `replayInterruptedToolCalls` 仅对 `pure_read` 且 `replay: 'safe'` 进入 `runBeforeToolHook`，其余直接 `cancelRestored` 并补结果，以及 `createLaneHostDrive` 对漏标工具的入口拒收。
+- `electron/agentLane/laneHostRecovery.test.ts`：锁定 `replayInterruptedToolCalls` 仅对 `pure_read` 且 `replay: 'safe'` 进入 `runBeforeToolHook`，其余直接 `cancelRestored` 并补结果，以及 `createLaneHostDrive` 对漏标工具的入口拒收，并反向锁定直接模式非恢复轮 `generate` 不强制弹卡且只执行 1 次（`laneHostDrive.mts:218` 的阴性对照）。
 - `tests/agent-runtime/lane-approval-gate.test.mts`：锁定崩溃重启不复活确认卡且 `toolLifecycle` 保持零调用、取消记账完整。
 - `tests/agent-runtime/lane-coding-tools.test.mts`：锁定 coding/命令工具的 `replay` 与后果边界一致。
 - `electron/agentLane/agentSameKernelPokaYoke.test.ts`：锁定 `createLaneTools` 契约装配与 schema 约束采样派生。

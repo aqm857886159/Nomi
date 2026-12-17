@@ -1,0 +1,140 @@
+{
+  "script": "scripts/eval-lane-restart-recovery.ts",
+  "mode": "mock-format-check",
+  "countsAsR13RealModel": false,
+  "tier": "mock",
+  "providerId": "fixture",
+  "modelId": "fixture-model",
+  "recordedAt": "2026-12-17T22:49:00.564Z",
+  "totalScenarios": 4,
+  "totalRequests": 5,
+  "toolWriteCorrect": "4/4",
+  "toolWriteCorrectRate": 100,
+  "turnSuccess": "4/4",
+  "turnSuccessRate": 100,
+  "results": [
+    {
+      "id": "batch-generate-1",
+      "interruptedTool": "generate",
+      "requestCount": 2,
+      "modelIssuedCallCount": 1,
+      "modelIssuedCalls": [
+        {
+          "toolName": "check_job",
+          "args": {
+            "domain": "generation",
+            "jobId": "op-1"
+          }
+        }
+      ],
+      "forbiddenReissue": false,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "partKinds": [
+        "user",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "assistant-text"
+      ],
+      "errorParts": [],
+      "httpStatuses": [
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        },
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        }
+      ],
+      "recoveryResultFirst": "Nomi restarted before \"generate\" finished recording a result, so automatic replay was cancelled. Do not automatically re-run or re-submit this action. If a generation or external task may already have been submitted, check its status first before proposing anything new. Tell the user which step was interrupted and ask how they want to proceed before taking another action.",
+      "assistantReply": "检测到重启前正在执行 generate（生成草稿 op-1），已中止自动重放并查询任务状态，当前任务正在运行中，请确认下一步如何处理。"
+    },
+    {
+      "id": "batch-write-script-1",
+      "interruptedTool": "write_script",
+      "requestCount": 1,
+      "modelIssuedCallCount": 0,
+      "modelIssuedCalls": [],
+      "forbiddenReissue": false,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "partKinds": [
+        "user",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "assistant-text"
+      ],
+      "errorParts": [],
+      "httpStatuses": [
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        }
+      ],
+      "recoveryResultFirst": "Nomi restarted before \"write_script\" finished recording a result, so automatic replay was cancelled. Do not automatically re-run or re-submit this action. Check the current state if needed. Tell the user which step was interrupted and ask how they want to proceed before taking another action.",
+      "assistantReply": "重启前正在执行 write_script，该步骤未完成且已取消自动重放，请告诉我如何继续。"
+    },
+    {
+      "id": "batch-ask-user-1",
+      "interruptedTool": "ask_user",
+      "requestCount": 1,
+      "modelIssuedCallCount": 0,
+      "modelIssuedCalls": [],
+      "forbiddenReissue": false,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "partKinds": [
+        "user",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "assistant-text"
+      ],
+      "errorParts": [],
+      "httpStatuses": [
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        }
+      ],
+      "recoveryResultFirst": "Nomi restarted before \"ask_user\" finished recording a result, so automatic replay was cancelled. Do not automatically re-run or re-submit this action. Check the current state if needed. Tell the user which step was interrupted and ask how they want to proceed before taking another action.",
+      "assistantReply": "重启前正在执行 ask_user，该步骤未完成且已取消自动重放，请告诉我如何继续。"
+    },
+    {
+      "id": "batch-read-script-1",
+      "interruptedTool": "read_script",
+      "requestCount": 1,
+      "modelIssuedCallCount": 0,
+      "modelIssuedCalls": [],
+      "forbiddenReissue": false,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "partKinds": [
+        "user",
+        "tool-call",
+        "host-note",
+        "tool-result",
+        "assistant-text"
+      ],
+      "errorParts": [],
+      "httpStatuses": [
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        }
+      ],
+      "recoveryResultFirst": "第一场：清晨七点，海边小镇码头。重启后最新剧本已读取完毕。",
+      "assistantReply": "已自动重读最新剧本：第一场为清晨七点海边小镇码头。"
+    }
+  ]
+}
