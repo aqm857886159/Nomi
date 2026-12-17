@@ -25,7 +25,7 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 import { ensureElectronSignature } from '../../scripts/ensure-electron-signature.mjs'
 import { assertElectronBuildArtifacts } from '../../scripts/electron-build-artifacts.mjs'
 import { assertFreshBuild } from '../../scripts/package-build-stamp.mjs'
-import { buildNomiLaunchEnv, prepareHostConfigDir, quietElectronSpawn, repoRoot, syntheticCredentialBackendArgs } from './_launchApp.mjs'
+import { buildNomiLaunchEnv, descendantPids, livePids, prepareHostConfigDir, quietElectronSpawn, repoRoot, syntheticCredentialBackendArgs, waitForProcessTreeExit } from './_launchApp.mjs'
 
 const require = createRequire(import.meta.url)
 const { MCP_TOOL_NAMES } = tsxRequire('../../electron/capabilityCore/mcpProtocol.ts', import.meta.url)
@@ -61,17 +61,6 @@ function readLines(file) {
 // 自定义项目库的广告文件带库命名空间（instance-<hash>.json），所以按前缀找，不写死 instance.json。
 function advertFiles(capabilityDir) {
   return fs.readdirSync(capabilityDir).filter((name) => /^instance.*\.json$/.test(name))
-}
-
-function alive(pid) {
-  try { process.kill(pid, 0); return true } catch { return false }
-}
-
-async function stopByPid(pid) {
-  if (!alive(pid)) return
-  process.kill(pid, 'SIGTERM')
-  for (let waited = 0; waited < 15_000 && alive(pid); waited += 200) await sleep(200)
-  if (alive(pid)) process.kill(pid, 'SIGKILL')
 }
 
 async function main() {
@@ -157,7 +146,7 @@ async function main() {
     const adverts = advertFiles(dirs.capability)
     check(adverts.length === 1, `冷启后隔离 capability 目录里恰有一份广告（${adverts.join(',')}）`)
     const advert = JSON.parse(fs.readFileSync(path.join(dirs.capability, adverts[0]), 'utf8'))
-    check(advert.pid === launched.pid && alive(launched.pid), `广告里的 Nomi 就是刚拉起的那个进程（pid ${launched.pid}）`)
+    check(advert.pid === launched.pid && livePids([launched.pid]).length === 1, `广告里的 Nomi 就是刚拉起的那个进程（pid ${launched.pid}）`)
     for (const method of LIST_CHANGED) {
       for (let waited = 0; waited < 10_000 && !notifications.includes(method); waited += 100) await sleep(100)
       check(notifications.includes(method), `宿主收到 ${method}`)
@@ -172,8 +161,16 @@ async function main() {
     const inside = (value) => typeof value === 'string' && (value === tempRoot || value.startsWith(tempRoot + path.sep))
     check([launched.userData, launched.settings, launched.projects, launched.capability, launched.hostConfigRoot].every(inside), '冷启的真 Nomi 看到的 userData / 设置 / 项目 / capability / 宿主配置根全在隔离目录里')
   } finally {
+    // 收尾：先给每个被拉起的 Nomi 拍进程树快照（主进程一退子孙会被过继给 init，之后就找不到了），
+    // SIGTERM 后有上限地等整棵树退出，到上限还活着的按 pid 逐个 SIGKILL；临时目录在进程树退干净之后才由退出钩子删。
+    const roots = readLines(launchLog).map((launch) => launch.pid)
+    const tree = [...new Set(roots.flatMap((pid) => [pid, ...descendantPids(pid)]))]
     await host.close().catch(() => {})
-    for (const launch of readLines(launchLog)) await stopByPid(launch.pid)
+    for (const pid of livePids(roots)) process.kill(pid, 'SIGTERM')
+    const stuck = await waitForProcessTreeExit(tree, { boundMs: 15_000, watchDir: tempRoot })
+    for (const { pid } of stuck) process.kill(pid, 'SIGKILL')
+    const left = await waitForProcessTreeExit(stuck.map(({ pid }) => pid), { boundMs: 5_000, watchDir: tempRoot })
+    if (left.length > 0) console.error(`MCP-COLD-START 收尾后仍有进程：${JSON.stringify(left)}`)
   }
   console.log(`MCP-COLD-START PASS: ${results.length} 条断言`)
 }
