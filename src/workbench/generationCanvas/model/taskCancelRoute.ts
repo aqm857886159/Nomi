@@ -11,7 +11,7 @@ export type TaskCancelRoute =
   | Readonly<{ via: 'comfyui-interrupt'; promptId: string }>
   /** 本机任务（主进程 LocalTaskJobs 发号的那种）：按任务号取消，确认了才回空闲。 */
   | Readonly<{ via: 'local-job'; jobId: string }>
-  /** 文本流：掐断主进程那条流。 */
+  /** 文本运行：从排队起就声明（运行控制器）。还没发出去时停 = 撤回、不发；流开着时停 = 掐断主进程那条流。 */
   | Readonly<{ via: 'text-stream' }>
   /** 本机处理（提取深度、直接剪辑）：放下登记，收摊由处理自己做，这里不改节点状态。 */
   | Readonly<{ via: 'local-processing' }>

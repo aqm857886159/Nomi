@@ -110,7 +110,8 @@ const CANCEL_PATHS: CancelPaths = {
     markTaskCancelRequested(node.id)
     void tasks?.comfyuiInterrupt?.(route.promptId)
       .then((result) => {
-        if (result.mode === 'queue-only') report('generationCommon.comfyuiCancel.queueOnly')
+        // 旧服（没有 jobs 接口）只保证摘得掉排队项：如实说正在跑的可能会在本机跑完。结局类型主进程、preload、这里共用一份（contracts/comfyuiCancelResult）。
+        if (result.mode === 'legacy') report('generationCommon.comfyuiCancel.queueOnly')
         else if (!result.ok) report('generationCommon.comfyuiCancel.failed')
       })
       .catch(() => report('generationCommon.comfyuiCancel.failed'))
@@ -118,7 +119,7 @@ const CANCEL_PATHS: CancelPaths = {
     useNodeLivePreviewStore.getState().clearPreview(node.id)
     useGenerationCanvasStore.getState().setNodeStatus(node.id, 'idle')
   },
-  // 文本流：叫停正在等的流（运行器把它接到 abort，主进程 cancelTextStream），卡回空闲。
+  // 文本运行：还没发出去 = 撤回（运行控制器不调执行者）；流开着 = 运行器把它接到 abort（主进程 cancelTextStream）。卡都回空闲。
   'text-stream': (node) => {
     markTaskCancelRequested(node.id)
     useGenerationCanvasStore.getState().setNodeStatus(node.id, 'idle')

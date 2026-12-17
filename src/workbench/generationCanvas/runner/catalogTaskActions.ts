@@ -474,14 +474,15 @@ async function runCatalogGenerationTaskWithFeedback(
   if (TEXT_STREAM_KINDS.has(request.kind) && !options.runTask) {
     const runTextStream = options.runTextStream || runWorkbenchTextTaskStream
     const onTextDelta = options.onTextDelta
-    // 文本流能真停：点「停止」掐断主进程那条流（下面的 abort）。
-    report('requesting', { cancel: { via: 'text-stream' } })
+    // 文本流能真停。停的路由运行控制器从排队那一刻起声明（generationRunController），这里只把它接上：
+    // 发出去之前已经叫停 → 不发；发出去以后叫停 → abort → 主进程 cancelTextStream（不只是渲染层不等了）。
+    report('requesting')
     // 流式文本每来一段就是一次进展：计时重新起算——长文本流得久是正常的，一段都不来才是卡住。
-    // 点「停止」要真的掐断主进程那条流（不只是渲染层不等了）：停止请求 → abort → 主进程 cancelTextStream。
     const abort = new AbortController()
     const stopListening = onTaskCancelRequested(node.id, () => abort.abort())
     let streamed: TaskResultDto
     try {
+      if (abort.signal.aborted) throw new LocalTaskCancelledError()
       streamed = await awaitWithinPhase(runTextStream(vendor, request, projectId, {
         onDelta: (delta) => {
           clock.heartbeat()

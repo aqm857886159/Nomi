@@ -245,7 +245,8 @@ check('我们的收口不能只靠 executing(null)（此轮它可能压根没有
 
 console.log('\n⑧ 官方定向 cancel API（未知 UUID 应幂等 no-op，不误伤当前任务）')
 const cancelResult = await cancelComfyuiPrompt(BASE, randomUUID())
-check('定向 cancel 路由可用', cancelResult.ok && cancelResult.mode === 'targeted', cancelResult.mode)
+// 未知 id：新服 jobs 接口回 200 + cancelled:false（nothing-to-cancel）；结局名以 electron/shared/contracts/comfyuiCancelResult 为准。
+check('定向 cancel 路由可用', cancelResult.ok && (cancelResult.mode === 'targeted' || cancelResult.mode === 'nothing-to-cancel'), cancelResult.mode)
 
 try { ws.close() } catch { /* noop */ }
 

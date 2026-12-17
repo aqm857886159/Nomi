@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearTaskCancel, isTaskCancelRequested, requestTaskCancel } from './localTaskControl'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import i18n from '../../../i18n'
+import type { DesktopBridge } from '../../../desktop/bridge'
 
-const mocks = vi.hoisted(() => ({ cancel: vi.fn(), interrupt: vi.fn(), unwatch: vi.fn(), status: vi.fn(), preview: vi.fn(), nodes: [] as Array<{ id: string; status: string; progress: { cancel: TaskCancelRoute; updatedAt: number } }> }))
+// 取消回执按桥上的真类型来 mock：主进程回的结局名写错（比如 'queue-only'），这里就编不过。
+const mocks = vi.hoisted(() => ({ cancel: vi.fn(), interrupt: vi.fn<NonNullable<DesktopBridge['tasks']['comfyuiInterrupt']>>(), unwatch: vi.fn(), status: vi.fn(), preview: vi.fn(), nodes: [] as Array<{ id: string; status: string; progress: { cancel: TaskCancelRoute; updatedAt: number } }> }))
 vi.mock('../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ tasks: { cancel: mocks.cancel, comfyuiInterrupt: mocks.interrupt, comfyuiUnwatch: mocks.unwatch } }) }))
 vi.mock('../store/generationCanvasStore', () => ({ useGenerationCanvasStore: { getState: () => ({ nodes: mocks.nodes, setNodeStatus: mocks.status }) } }))
 vi.mock('../store/nodeLivePreviewStore', () => ({ useNodeLivePreviewStore: { getState: () => ({ clearPreview: mocks.preview }) } }))
@@ -38,7 +40,7 @@ describe('cancel feedback stays with its requesting host', () => {
     await settled()
     expect(present.mock.calls.at(-1)?.[0]).toBe(i18n.t('generationCommon.localTaskCancel.failed'))
     clearTaskCancel('node')
-    mocks.interrupt.mockResolvedValue({ ok: false, mode: 'interrupt' })
+    mocks.interrupt.mockResolvedValue({ ok: false, mode: 'failed' })
     const comfy = vi.fn()
     requestTaskCancel(running({ via: 'comfyui-interrupt', promptId: 'p1' }), comfy)
     await settled()
@@ -53,16 +55,25 @@ describe('cancel feedback stays with its requesting host', () => {
     expect(mocks.status).not.toHaveBeenCalled()
     expect(present.mock.calls).toEqual([['']])
   })
-  it('reports queue-only limits inline while retaining cancellation and unwatch', async () => {
-    mocks.interrupt.mockResolvedValue({ ok: true, mode: 'queue-only' })
+  it('old ComfyUI (legacy cancel) says it may only have removed the queued job, while retaining cancellation and unwatch', async () => {
+    // 主进程旧服兜底回的是 legacy（electron/comfyuiProgressSocket.cancelComfyuiPrompt）：这一句以前判的是 'queue-only'，从来出不来。
+    mocks.interrupt.mockResolvedValue({ ok: true, mode: 'legacy' })
     const present = vi.fn()
     requestTaskCancel(running({ via: 'comfyui-interrupt', promptId: 'queued' }), present)
     await settled()
-    expect(present.mock.calls.at(-1)?.[0]).toContain('继续完成')
+    expect(present.mock.calls.at(-1)?.[0]).toBe(i18n.t('generationCommon.comfyuiCancel.queueOnly'))
     expect(isTaskCancelRequested('node')).toBe(true)
     expect(mocks.status).toHaveBeenCalledWith('node', 'idle')
     expect(mocks.unwatch).toHaveBeenCalledWith('queued')
     expect(notificationsStore.getState().notifications).toHaveLength(0)
+  })
+  it.each(['targeted', 'nothing-to-cancel'] as const)('new ComfyUI (%s) cancels quietly: no limit sentence, card back to idle', async (mode) => {
+    mocks.interrupt.mockResolvedValue({ ok: true, mode })
+    const present = vi.fn()
+    requestTaskCancel(running({ via: 'comfyui-interrupt', promptId: 'p3' }), present)
+    await settled()
+    expect(present.mock.calls).toEqual([['']])
+    expect(mocks.status).toHaveBeenCalledWith('node', 'idle')
   })
   it('local job confirmed by the main process returns the same run to idle', async () => {
     mocks.cancel.mockResolvedValue({ ok: true })

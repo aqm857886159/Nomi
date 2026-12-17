@@ -247,7 +247,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
                   <NomiLoadingMark size={12} label={t('generationCommon.textProcess.running')} />
                   {t('generationCommon.textProcess.running')}
                 </span>
-                {/* 停止只在这次运行声明了停的路时出现（文本流拿到流之后），和画布遮罩、任务中心读同一个 taskCancelRoute。 */}
+                {/* 停止只在这次运行声明了停的路时出现（文本运行从排队起就有，开始保存时收回），和画布遮罩、任务中心读同一个 taskCancelRoute。 */}
                 {taskCancelRoute(node) ? <button
                   type="button"
                   className="inline-flex h-6 items-center rounded-nomi-sm px-1.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
