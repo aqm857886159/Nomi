@@ -10,7 +10,7 @@
 // 标题按 App 语言每次现算、参数容忍钩子必须在校验前跑、付费审批只许有 tools/call 这一个入口。理由见设计卡。
 import {
   InMemoryTransport, ProtocolError, ProtocolErrorCode, Server,
-  type CallToolResult, type JSONRPCMessage, type Resource,
+  type CallToolResult, type JSONRPCMessage, type JSONRPCRequest, type Resource, type Result,
   type ListToolsResult, type ServerContext, type Transport,
 } from '@modelcontextprotocol/server'
 
@@ -214,7 +214,25 @@ export type NomiMcpServer = ReturnType<typeof createNomiMcpServer>
 /** 一条 MCP 连接的 Nomi 服务端（每条连接一个：planTrust / 确认去重 / 在途计数都随连接存亡）。 */
 export function createNomiMcpServer(host: Required<McpHost>) {
   const locale = (): ResultLocale => host.getLocale?.() ?? 'zh-CN'
-  const server = new Server(SERVER_INFO, {
+  let inFlightRequests = 0
+  async function trackInFlight(run: () => Promise<Result>): Promise<Result> {
+    inFlightRequests += 1
+    try {
+      return await run()
+    } finally {
+      inFlightRequests -= 1
+    }
+  }
+
+  // SDK 注册钩子覆盖分文件注册的处理器，保留 Server 自带的请求和结果校验。
+  class SessionServer extends Server {
+    protected override _wrapHandler(method: string, handler: (request: JSONRPCRequest, ctx: ServerContext) => Promise<Result>) {
+      const run = super._wrapHandler(method, handler)
+      if (method !== 'tools/call' && method !== 'resources/read' && method !== 'prompts/get') return run
+      return (request: JSONRPCRequest, ctx: ServerContext) => trackInFlight(() => run(request, ctx))
+    }
+  }
+  const server = new SessionServer(SERVER_INFO, {
     capabilities: { tools: { listChanged: true }, resources: {}, prompts: {} },
     instructions: buildMcpInstructions(locale()),
     supportedProtocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
@@ -233,10 +251,9 @@ export function createNomiMcpServer(host: Required<McpHost>) {
   })
   // 画布方案确认的会话级信任：随这条连接存活，连接断即亡（见 mcpPlanTrust.ts）。
   const planTrust = createPlanTrustStore()
-  let inFlightToolCalls = 0
   const closeListeners: Array<(inFlightAtClose: number) => void> = []
   server.onclose = () => {
-    const inFlightAtClose = inFlightToolCalls
+    const inFlightAtClose = inFlightRequests
     unsubscribeCatalogChanges()
     for (const listener of closeListeners) listener(inFlightAtClose)
   }
@@ -315,14 +332,12 @@ export function createNomiMcpServer(host: Required<McpHost>) {
       locale: locale(),
     })
     requestIdBySignal.set(ctx.mcpReq.signal, ctx.mcpReq.id)
-    inFlightToolCalls += 1
     try {
       const result = await dispatchMcpToolCall(dispatchDeps, tool, args, ctx.mcpReq.signal, progress)
       return server.projectCallToolResult(publicToolReply(result), undefined)
     } catch (error) {
       return toolErrorResult(tool.name, error, locale())
     } finally {
-      inFlightToolCalls -= 1
       progress.stop()
     }
   }
@@ -347,10 +362,10 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     connect: (transport: Transport) => server.connect(guardMcpTransport(transport, host)),
     /** 关连接：SDK 中止全部在途请求的信号（别把付费生成留在后台跑）。 */
     close: () => server.close(),
-    /** 连接关闭时回调，参数是关闭那一刻还在途的工具调用数（诊断日志用）。 */
+    /** 连接关闭时回调，参数是关闭那一刻还在途的请求数（诊断日志用）。 */
     onClose(listener: (inFlightAtClose: number) => void) { closeListeners.push(listener) },
-    /** 当前在途工具调用数：HTTP 会话满载驱逐时绝不掐断仍有在途请求的会话。 */
-    inFlightCount: () => inFlightToolCalls,
+    /** 工具、资源和提示请求共用计数，供 HTTP 会话满载驱逐判断。 */
+    inFlightCount: () => inFlightRequests,
     requestGenerationConfirmation,
   }
 }

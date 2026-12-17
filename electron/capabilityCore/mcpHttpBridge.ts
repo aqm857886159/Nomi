@@ -2,13 +2,14 @@
 //
 // 帧原样两头搬：宿主那一侧（stdio）收到什么就发给 Nomi 的 HTTP 端点，Nomi 回什么（响应、进度、
 // 确认弹框请求、list_changed）就原样还给宿主。这里**没有任何领域逻辑**：不认工具、不碰审批、不改参数。
-// 只做两件 HTTP 传输本身要的事：
+// HTTP 传输本身要处理的事：
 //   ① initialize 的响应回来时把协商出的协议版本告诉 HTTP 传输（规范要求后续请求带 MCP-Protocol-Version 头；
 //      平常由 SDK 的 Client 做，转发桥没有 Client，只好在这里看一眼那一帧）；
 //   ② Nomi 连不上（没开）时，给宿主那个请求回一帧错误，而不是让它干等到超时；
 //   ③ Nomi 回 404（会话号作废：Nomi 重启了 / 会话被挤掉）时，用宿主当初那条 initialize 在上游重新握手，
 //      再把这一个没被受理的请求重发一次（404 发生在受理之前，重发不会重复执行写入或生成）；
 //      重握手不成才如实说「会话已失效」。错误文案按原因区分：没开 / 会话失效 / 身份没过 / 其它，不再一律说「请先打开 Nomi」。
+//   ④ POST 受理后断流也要给宿主终态。此时写入可能已经执行，只允许重试可重复请求。
 // 必须 electron-free：转发口跑在裸 Node 上。
 import type { JSONRPCMessage, Transport } from '@modelcontextprotocol/server'
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
@@ -37,6 +38,7 @@ const PROBE_ATTEMPTS = 4
 const IDEMPOTENT_METHODS = /^(ping|tools\/list|resources\/(list|read|templates\/list)|prompts\/(list|get)|completion\/complete|logging\/setLevel)$/
 
 type FailureKind = 'unreachable' | 'session-lost' | 'unauthenticated' | 'interrupted' | 'other'
+type PendingRequest = { token: symbol; method: string; fail: (kind: FailureKind) => void }
 
 /** 上游发送失败的原因：只看 HTTP 状态与是否根本没连上，不看文案。 */
 function classifyUpstreamFailure(error: unknown): FailureKind {
@@ -68,7 +70,9 @@ export async function bridgeStdioToHttp(
   upstream: StreamableHTTPClientTransport,
   hooks: Readonly<{ onError?: (error: Error) => void }> = {},
 ): Promise<void> {
-  const initializeIds = new Set<string | number>()
+  const pendingRequests = new Map<string | number, PendingRequest>()
+  // 桥自己发的请求（ping 探活 / 重握手）：回复只给桥，不转给宿主。
+  const internal = new Map<string, { resolve: () => void; reject: (error: Error) => void }>()
   let closing = false
   let finished!: () => void
   const done = new Promise<void>((resolve) => { finished = resolve })
@@ -77,6 +81,8 @@ export async function bridgeStdioToHttp(
   const closeBoth = async () => {
     if (closing) return
     closing = true
+    pendingRequests.clear()
+    for (const call of internal.values()) call.reject(new Error('MCP bridge closed'))
     // 宿主走了：先让 Nomi 那边收掉这条会话（中止在途调用），再关本地两头。
     await upstream.terminateSession().catch((error) => ignoreExpectedError('mcp-http-bridge-terminate-session-best-effort', error))
     await Promise.allSettled([upstream.close(), downstream.close()])
@@ -85,39 +91,38 @@ export async function bridgeStdioToHttp(
 
   // 宿主当初那条 initialize：上游会话作废时用它原样重握手（同一个宿主、同一份能力声明）。
   let hostInitialize: (JSONRPCMessage & { method: string; params?: unknown }) | null = null
-  // 桥自己发的请求（ping 探活 / 重握手）：回复只给桥，不转给宿主。
-  const internal = new Map<string, { resolve: () => void; reject: (error: Error) => void }>()
   let internalSeq = 0
   let recovering: Promise<boolean> | null = null
 
   const internalCall = (method: string, params: unknown): Promise<void> => {
     const id = `nomi-bridge-${(internalSeq += 1)}`
     return new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => { internal.delete(id); reject(new Error(`${method} timed out`)) }, INTERNAL_CALL_TIMEOUT_MS)
+      const timer = setTimeout(() => internal.get(id)?.reject(new Error(`${method} timed out`)), INTERNAL_CALL_TIMEOUT_MS)
       internal.set(id, {
         resolve: () => { clearTimeout(timer); internal.delete(id); resolve() },
         reject: (error) => { clearTimeout(timer); internal.delete(id); reject(error) },
       })
-      upstream.send({ jsonrpc: '2.0', id, method, params } as JSONRPCMessage).catch((error: unknown) => {
-        clearTimeout(timer)
-        internal.delete(id)
-        reject(error instanceof Error ? error : new Error(String(error)))
+      upstream.send({ jsonrpc: '2.0', id, method, params } as JSONRPCMessage, {
+        onRequestStreamEnd: () => internal.get(id)?.reject(new Error(`${method} response stream interrupted`)),
+      }).catch((error: unknown) => {
+        internal.get(id)?.reject(error instanceof Error ? error : new Error(String(error)))
       })
     })
   }
 
   /** 在上游开一条新会话；成功才算数。并发的失效请求共用同一次重握手。 */
   const recoverSession = (): Promise<boolean> => {
-    if (!hostInitialize) return Promise.resolve(false)
+    if (closing || !hostInitialize) return Promise.resolve(false)
     if (recovering) return recovering
     const init = hostInitialize
     recovering = (async () => {
       try {
         await internalCall(init.method, init.params)
+        if (closing) return false
         await upstream.send({ jsonrpc: '2.0', method: 'notifications/initialized' } as JSONRPCMessage)
         return true
       } catch (error) {
-        report(error)
+        if (!closing) report(error)
         return false
       } finally {
         recovering = null
@@ -141,74 +146,73 @@ export async function bridgeStdioToHttp(
         if (kind === 'session-lost') return 'session-lost'
         // 再问的只有连接层复位（旧连接被关）；拒连 = 证据确凿没开，超时 = Nomi 卡住了，都不再问。
         const staleConnection = kind === 'unreachable' && isTransportLevelFailure(error) && !outboundRequestWasNeverWritten(error)
-        if (!staleConnection || attempt >= PROBE_ATTEMPTS) return 'down'
+        if (closing || !staleConnection || attempt >= PROBE_ATTEMPTS) return 'down'
       }
     }
   }
 
-  const forward = async (message: JSONRPCMessage, id: string | number | undefined): Promise<void> => {
-    const method = (message as { method?: string }).method ?? ''
+  const forward = async (message: JSONRPCMessage, id: string | number | undefined, allowRecovery = true): Promise<void> => {
+    if (closing) return
+    const method = 'method' in message ? message.method : ''
     const fail = (kind: FailureKind) => {
-      if (id !== undefined) void downstream.send({ jsonrpc: '2.0', id, error: { code: -32000, message: failureMessage(kind) } }).catch(report)
+      if (!closing && id !== undefined) void downstream.send({ jsonrpc: '2.0', id, error: { code: -32000, message: failureMessage(kind) } }).catch(report)
     }
-    try {
-      await upstream.send(message)
-      return
-    } catch (error) {
-      report(error)
-      if (method === 'initialize') return fail(classifyUpstreamFailure(error))
-      let kind = classifyUpstreamFailure(error)
-      // 对「没拿到状态码」的失败：服务器有没有受理过这一帧无从得知，先问清上游还在不在。
-      let replaySafe = kind === 'session-lost' // 404 发生在受理之前：重发不会重复执行任何写入 / 生成。
-      if (kind === 'unreachable') {
-        const state = await probeUpstream()
-        if (state === 'down') return fail('unreachable')
-        if (state === 'alive') {
-          // 连接只是抖了一下、会话还在：只重发天然可重复的读请求；其它不重发，如实说「可能已执行」。
-          if (!IDEMPOTENT_METHODS.test(method)) return fail('interrupted')
-          try { await upstream.send(message); return } catch (retryError) { report(retryError); return fail(classifyUpstreamFailure(retryError)) }
-        }
-        kind = 'session-lost'
-        replaySafe = IDEMPOTENT_METHODS.test(method)
+    const attempt = { token: Symbol(), method, fail }
+    if (id !== undefined) pendingRequests.set(id, attempt)
+
+    // send 拒绝和 SSE 提前结束只结算一次。重试沿用宿主 id，旧流的 EOF 不能结算新尝试。
+    const recoverFailure = async (kind: FailureKind, error?: unknown) => {
+      if (closing) return
+      if (id !== undefined) {
+        if (pendingRequests.get(id)?.token !== attempt.token) return
+        pendingRequests.delete(id)
       }
+      report(error ?? new Error(`${method} response stream interrupted`))
+      if (!allowRecovery || method === 'initialize') return attempt.fail(kind)
+      // 只有本次 POST 直接返回 404 才能确定没有执行。后续 ping 的 404 不能证明这一点。
       if (kind === 'session-lost') {
-        if (!(await recoverSession())) return fail('session-lost')
-        if (!replaySafe) return fail('interrupted')
-        try {
-          await upstream.send(message)
-        } catch (retryError) {
-          report(retryError)
-          fail(classifyUpstreamFailure(retryError))
-        }
-        return
-      }
-      fail(kind)
+        if (!(await recoverSession())) return attempt.fail('session-lost')
+      } else if (kind === 'unreachable' || kind === 'interrupted') {
+        const state = await probeUpstream()
+        if (state === 'down') return attempt.fail('unreachable')
+        if (state === 'session-lost' && !(await recoverSession())) return attempt.fail('session-lost')
+        if (!IDEMPOTENT_METHODS.test(method)) return attempt.fail('interrupted')
+      } else return attempt.fail(kind)
+      await forward(message, id, false)
+    }
+
+    try {
+      if (id === undefined) await upstream.send(message)
+      else await upstream.send(message, {
+        onRequestStreamEnd: () => { void recoverFailure('interrupted') },
+      })
+    } catch (error) {
+      await recoverFailure(classifyUpstreamFailure(error), error)
     }
   }
 
   downstream.onmessage = (message) => {
     const id = requestIdOf(message)
     if (id !== undefined && 'method' in message && message.method === 'initialize') {
-      initializeIds.add(id)
       hostInitialize = message
     }
     void forward(message, id)
   }
   upstream.onmessage = (message) => {
-    if ('id' in message && message.id !== undefined && internal.has(String(message.id))) {
-      const pending = internal.get(String(message.id))!
-      if ('result' in message) {
-        const version = (message.result as { protocolVersion?: unknown } | null)?.protocolVersion
+    if (closing) return
+    if (('result' in message || 'error' in message) && message.id != null) {
+      const call = typeof message.id === 'string' ? internal.get(message.id) : undefined
+      const pending = pendingRequests.get(message.id)
+      if ('result' in message && (call || pending?.method === 'initialize')) {
+        const version = message.result?.protocolVersion
         if (typeof version === 'string') upstream.setProtocolVersion(version)
-        pending.resolve()
-      } else {
-        pending.reject(new Error('error' in message ? String((message as { error?: { message?: unknown } }).error?.message ?? 'error') : 'error'))
       }
-      return
-    }
-    if ('id' in message && 'result' in message && message.id !== undefined && initializeIds.delete(message.id as string | number)) {
-      const version = (message.result as { protocolVersion?: unknown }).protocolVersion
-      if (typeof version === 'string') upstream.setProtocolVersion(version)
+      if (call) {
+        if ('result' in message) call.resolve()
+        else call.reject(new Error(message.error.message))
+        return
+      }
+      pendingRequests.delete(message.id)
     }
     downstream.send(message).catch(report)
   }

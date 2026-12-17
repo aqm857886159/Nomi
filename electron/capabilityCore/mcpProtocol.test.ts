@@ -1,7 +1,10 @@
+import { InMemoryTransport, type JSONRPCMessage } from '@modelcontextprotocol/server'
 import { describe, expect, it, vi } from 'vitest'
 
+import { createTestMcpHost } from './__tests__/mcpHostTestUtils'
 import { CANVAS_READ_MCP_ADAPTER, createMcpCapabilityResolver } from './mcpCapabilityProjection'
-import { createMcpProtocol, validateToolArguments, type McpTransport } from './mcpProtocol'
+import { createMcpProtocol, createNomiMcpServer, validateToolArguments, type McpTransport } from './mcpProtocol'
+import { skillResourceUri } from './mcpSkillResources'
 import { MCP_TOOL_CATALOG } from './mcpToolCatalog'
 import { mcpProfileTools, specsForCapability } from '../shared/agentCapabilities/modelFacingToolRegistry'
 import { mcpToolDescription } from '../shared/agentCapabilities/modelFacingTools'
@@ -93,6 +96,54 @@ describe('MCP L1 tools/list_changed notification', () => {
       protocol.dispose()
     }
   })
+})
+
+describe('MCP session in-flight requests', () => {
+  const skill = { name: 'shot', directoryName: 'shot', description: 'shot', packageVersion: '1', contentHash: 'a'.repeat(64) }
+  const reads = [
+    { method: 'resources/read', params: { uri: skillResourceUri(skill) }, result: { contents: [{ text: 'shot plan' }] } },
+    { method: 'prompts/get', params: { name: skill.directoryName }, result: { messages: [{ content: { text: 'shot plan' } }] } },
+  ]
+
+  it.each(reads.flatMap(read => ['resolve', 'reject'].map(outcome => ({ ...read, outcome }))))(
+    'counts $method until skills.read settles ($outcome)', async ({ method, params, result, outcome }) => {
+      let entered!: () => void
+      const started = new Promise<void>((resolve) => { entered = resolve })
+      let release!: () => void
+      const pending = new Promise<void>((resolve) => { release = resolve })
+      const nomi = createNomiMcpServer(createTestMcpHost({
+        isAppOpen: () => true,
+        invoke: async (operation) => {
+          if (operation === 'skills.list') return { skills: [skill] }
+          if (operation !== 'skills.read') throw new Error(operation)
+          entered()
+          await pending
+          if (outcome === 'reject') throw new Error('skill unavailable')
+          return { ...skill, body: 'shot plan' }
+        },
+      }))
+      const [client, transport] = InMemoryTransport.createLinkedPair()
+      const reply = new Promise<JSONRPCMessage>((resolve) => {
+        client.onmessage = (frame) => { if ('id' in frame && frame.id === 1) resolve(frame) }
+      })
+      try {
+        await client.start()
+        await nomi.connect(transport)
+        expect(nomi.inFlightCount()).toBe(0)
+        await client.send({ jsonrpc: '2.0', id: 1, method, params })
+        await Promise.race([started, reply.then(() => { throw new Error('Response before skills.read') })])
+        const duringRead = nomi.inFlightCount()
+        release()
+        const frame = await reply
+        if (outcome === 'reject') expect(frame).toHaveProperty('error')
+        else expect(frame).toMatchObject({ result })
+        expect([duringRead, nomi.inFlightCount()]).toEqual([1, 0])
+      } finally {
+        release()
+        await nomi.close()
+      }
+    },
+  )
 })
 
 describe('MCP passive discovery', () => {
