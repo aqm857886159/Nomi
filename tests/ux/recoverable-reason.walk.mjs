@@ -30,7 +30,7 @@ function writeFixture(projectsDir) {
   const now = Date.now()
   const node = {
     id: NODE_ID, kind: 'video', title: '镜头 2 · 视频',
-    position: { x: 160, y: 120 }, size: { width: 420, height: 300 },
+    position: { x: 160, y: 120 }, size: { width: 560, height: 300 }, // 560 宽：操作行放不下的操作会收进「⋯」（NomiOverflowRow），收起路径由 node-status-card-description 走查覆盖；这里要「技术详情」摆在行上
     prompt: '图中的猫洗脸',
     status: 'recoverable',
     error: RETRIEVAL_FAILURE,
