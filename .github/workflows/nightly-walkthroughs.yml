@@ -235,7 +235,7 @@ jobs:
             printf '%s\t%s\t%s\t%s\n' "$id" "$status" "$((ended - started))" "$log" >> nightly-walks/results-perf-smoke.tsv
           done
           # 任何一条没数，这一步就以非 0 结束（冒烟不许把 no-data 吞掉）；结论同样只认汇总的 --verdict。
-          node scripts/nightly-walk-summary.mjs --verdict nightly-walks/results-perf-smoke.tsv
+          node scripts/nightly-walk-summary.mjs --verdict nightly-walks/results-perf-smoke.tsv strict
       - name: Record batch conclusion
         if: always()
         env:

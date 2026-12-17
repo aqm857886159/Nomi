@@ -50,12 +50,12 @@ export function walkVerdict(status) {
   return 'red'
 }
 
-/** 一张 results-*.tsv 里有没有红：0 = 没有（全绿或跳过），1 = 有。读不到文件按红，不当成「没有走查」。 */
-export function verdictExitCode(tsvFile) {
+/** 一张 results-*.tsv 里有没有红：0 = 没有（全绿或跳过），1 = 有。读不到文件按红，不当成「没有走查」。strict（性能冒烟用）：没有「声明了没跑」这回事，非 0 一律红。 */
+export function verdictExitCode(tsvFile, { strict = false } = {}) {
   if (!fs.existsSync(tsvFile)) return 1
   const reds = fs.readFileSync(tsvFile, 'utf8').split('\n').filter(Boolean).filter((line) => {
     const status = line.split('\t')[1]
-    return !/^\d+$/.test(status ?? '') || walkVerdict(status) === 'red'
+    return !/^\d+$/.test(status ?? '') || (strict ? Number(status) !== 0 : walkVerdict(status) === 'red')
   })
   return reds.length ? 1 : 0
 }
@@ -152,7 +152,7 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
   const skipped = walkRows.filter((r) => walkVerdict(r.status) === 'skipped')
   const failed = walkRows.filter((r) => walkVerdict(r.status) === 'red')
   const perfPassed = perfRows.filter((r) => r.status === 0)
-  const perfFailed = perfRows.filter((r) => walkVerdict(r.status) === 'red')
+  const perfFailed = perfRows.filter((r) => r.status !== 0)
   const columns = { gate: [], env: [], unknown: [] }
   const evidence = new Map()
   for (const r of [...failed, ...perfFailed]) {
@@ -387,7 +387,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(JSON.stringify(result)); process.exitCode = result.status === 'ok' ? 0 : 1
   } else if (mode === '--verdict') {
     // 工作流每批 / 冒烟跑完后问一次：这张结果表里有没有红。跳过（声明了没跑）不算红；这是 job 成败的唯一依据。
-    process.exitCode = verdictExitCode(target)
+    process.exitCode = verdictExitCode(target, { strict: batch === 'strict' })
   } else if (mode === '--skip-code') {
     console.log(String(WALK_SKIPPED_EXIT_CODE))
   } else if (mode === '--failure-shots') {

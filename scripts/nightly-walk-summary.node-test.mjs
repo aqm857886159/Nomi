@@ -503,6 +503,9 @@ test('--verdict：只有 125 与 0 的批不红；任何一条真退出 1 仍红
   assert.equal(run(table('green.tsv', [['a.walk.mjs', '0', '3', 'a.log']])), 0)
   assert.equal(run(table('garbled.tsv', [['a.walk.mjs', 'x', '3', 'a.log']])), 1, '码读不出按红')
   assert.equal(run(path.join(dir, 'missing.tsv')), 1, '表不存在按红，不当成「没有走查」')
+  // 性能冒烟没有「声明了没跑」：strict 下 125 也红（冒烟不许把没数吞掉）
+  assert.equal(summary.verdictExitCode(skipOnly, { strict: true }), 1)
+  assert.equal(spawnSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--verdict', skipOnly, 'strict'], { encoding: 'utf8' }).status, 1)
   assert.equal(execFileSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--skip-code'], { encoding: 'utf8' }).trim(), '125')
 })
 
