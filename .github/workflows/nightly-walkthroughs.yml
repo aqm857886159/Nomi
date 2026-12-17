@@ -24,7 +24,12 @@ jobs:
         # 批次数只在 scripts/nightly-walk-selection.mjs 定（NIGHTLY_WALK_BATCH_COUNT）；这里的列表由结构测试核对与它一致。
         batch: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
+      # 走查要能算 merge-base(HEAD, origin/main)（拍板稿锚点读基准版的稿，tests/ux/_boardAnchorAssert.mjs）。默认深度 1 只取被派跑的那条分支：
+      # 在 main 上 origin/main 碰巧就是自己，分支派跑时根本没有 origin/main（run 50084827270：t5-onboarding-s7a 报「Not a valid object name origin/main」）。
+      # 取全部历史与分支（同 quality-gate / pr-body 的检出），每条走查不必各自去找 main。结构测试：scripts/nightly-walk-selection.node-test.mjs。
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
         with:
           version: 10.8.1
