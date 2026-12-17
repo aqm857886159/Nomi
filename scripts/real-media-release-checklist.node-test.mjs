@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildChecklist, checklistProblems, runCli } from './real-media-release-checklist.mjs'
+import { loadNightlyExclusions } from './nightly-walk-selection.mjs'
+import { buildChecklist, checklistProblems, readInputs, runCli } from './real-media-release-checklist.mjs'
 
 const walk = 'tests/ux/new.walk.mjs'
 const live = 'tests/ux/new.paid.mjs'
@@ -46,12 +47,102 @@ function fixture() {
       ],
       coverage: [{ status: 'live', test: unit, assets: ['large'] }, { status: 'live', test: probe, assets: ['large'] }],
     },
-    exclusions: new Map([[walk, { reason: 'requires private real-media fixtures' }]]),
-    nightly: new Set([dry]), paidSkips: { 'new.paid.mjs': { env: ['NOMI_REAL_MEDIA_DIR'] } },
+    exclusions: new Map([
+      [walk, { owner: 'manual-by-hand', reason: 'requires private real-media fixtures' }],
+      [dry, { owner: 'release-checklist', reason: 'requires private real-media fixtures' }],
+    ]),
+    paidSkips: { 'new.paid.mjs': { env: ['NOMI_REAL_MEDIA_DIR'] } },
     journeys: [{ id: 'actual-id', realMedia: ['large'], needsAgent: false }],
     scenarios: [{ file: scenario, data: { id: 'large', script: walk, args: [], needsRealMedia: '4K' } }],
   }
 }
+
+test('仓库中每条夜跑移交都能按其真实素材、机器与参数复跑，缺任一行就红', async () => {
+  const expected = [...loadNightlyExclusions().values()].filter(row => row.owner === 'release-checklist').map(row => row.path)
+  assert.ok(expected.length)
+  const input = await readInputs()
+  const report = buildChecklist(input)
+  assert.deepEqual(checklistProblems(report), [])
+  assert.deepEqual(report.releaseWalks.toSorted(), expected.toSorted())
+  const rows = new Map()
+  for (const source of expected) {
+    const hits = report.items.filter(row => row.source === source)
+    assert.equal(hits.length, 1, source)
+    const [row] = hits
+    rows.set(source, row)
+    assert.equal(row.build, true, source)
+    assert.equal(row.paid, false, source)
+    assert.doesNotMatch(row.command, /NOMI_SPEND_OK=1/)
+    assert.ok(row.command.includes('node ' + source))
+    assert.ok(row.criteria.includes(row.evidence))
+    assert.match(row.criteria, /skip/)
+    const missing = { ...report, items: report.items.filter(item => item !== row) }
+    assert.ok(checklistProblems(missing).some(problem => problem.includes(source)), source)
+  }
+  const browser = rows.get('tests/ux/browser-extract-real.rehearsal.walk.mjs')
+  const imported = rows.get('tests/ux/real-media-import.walk.mjs')
+  for (const row of [browser, imported]) {
+    assert.equal(row.media, 'private')
+    assert.match(row.machine, /macOS.*Windows/)
+    assert.equal(row.command, 'test -d "$NOMI_REAL_MEDIA_DIR" && node ' + row.source)
+    assert.match(row.criteria, /缺 NOMI_REAL_MEDIA_DIR/)
+  }
+  assert.match(browser.evidence, /rehearsal\/report\.json.*截图/)
+  assert.match(imported.evidence, /HEVC.*PNG.*MCP/)
+  const depth = rows.get('tests/ux/video-depth-real-task.walk.mjs')
+  const compare = rows.get('tests/ux/release-core-compare.rehearsal.walk.mjs')
+  for (const row of [depth, compare]) {
+    assert.equal(row.media, 'repository')
+    assert.match(row.machine, /macOS/)
+    assert.doesNotMatch(row.command + row.criteria, /NOMI_REAL_MEDIA_DIR/)
+  }
+  assert.match(depth.machine, /WebGPU/)
+  assert.equal(depth.command, 'node ' + depth.source)
+  assert.match(depth.evidence, /HuggingFace.*深度图/)
+  assert.match(compare.machine, /隔离/)
+  for (const flag of ['--target-root', '--commit', '--output', '--locale']) assert.ok(compare.command.includes(flag + ' '))
+  assert.match(compare.criteria, /foreground-guard/)
+  assert.match(compare.evidence, /zh-CN.*en.*result\.json.*变差/)
+  const sample = fixture()
+  const dependencies = ['tests/ux/_releaseCoreCompare.mjs', 'tests/ux/release-core-compare.input.json', 'tests/ux/release-core-compare.results.mjs']
+  for (const file of [compare.source, ...dependencies]) sample.files.set(file, input.files.get(file))
+  assert.ok(!buildChecklist(sample).items.some(row => row.source === compare.source))
+  sample.exclusions.set(compare.source, input.exclusions.get(compare.source))
+  assert.equal(runCli(['--check'], sample).code, 0)
+  for (const file of [compare.source, ...dependencies]) {
+    sample.files.delete(file)
+    const result = runCli(['--check'], sample)
+    assert.equal(result.code, 1)
+    assert.ok(result.output.includes(file))
+    sample.files.set(file, input.files.get(file))
+  }
+  sample.files.set(compare.source, "import { runReleaseCoreCompare } from './_releaseCoreCompare.mjs'\n// await runReleaseCoreCompare('rehearsal')")
+  assert.equal(runCli(['--check'], sample).code, 1)
+  for (const flag of ['--target-root', '--commit', '--output']) {
+    const changed = { ...compare, command: compare.command.replace(flag, '') }
+    const items = report.items.map(row => row === compare ? changed : row)
+    assert.ok(checklistProblems({ ...report, items }).some(problem => problem.includes(compare.source)), flag)
+  }
+})
+
+test('夜跑只按 owner 移交，找不到入口时 --check 点名报错，不能用普通排除或空文件冒充', () => {
+  const input = fixture()
+  const missing = 'tests/ux/absent.walk.mjs'
+  input.exclusions.set(missing, { owner: 'manual-by-hand', reason: 'manual comparison' })
+  assert.equal(runCli(['--check'], input).code, 0)
+  input.exclusions.get(missing).owner = 'release-checklist'
+  for (const body of [undefined, '']) {
+    if (body !== undefined) input.files.set(missing, body)
+    const result = runCli(['--check'], input)
+    assert.equal(result.code, 1)
+    assert.ok(result.output.includes(missing))
+  }
+  input.exclusions.delete(missing)
+  input.files.delete(dry)
+  const result = runCli(['--check'], input)
+  assert.equal(result.code, 1)
+  assert.ok(result.output.includes(dry))
+})
 
 test('动态发现多跳共享步骤、场景与专用车道，排除注释、门岗、helper 和关闭的选项', () => {
   const report = buildChecklist(fixture())
@@ -119,7 +210,7 @@ test('文档断链、车道断链、登记漂移、未知素材与缺失判据�
     change(input)
     assert.equal(runCli(['--check'], input).code, 1, String(change))
   }
-  for (const field of ['machine', 'criteria', 'command', 'category']) {
+  for (const field of ['media', 'machine', 'criteria', 'command', 'category', 'evidence', 'build', 'paid']) {
     const report = buildChecklist(fixture())
     report.items[0][field] = ''
     assert.ok(checklistProblems(report).length, field)

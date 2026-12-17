@@ -20,5 +20,5 @@
   "allowed_consumers": ["scripts/check-real-media-fixture.mjs"],
   "parity_test": "scripts/real-media-release-checklist.node-test.mjs",
   "since": "2026-12-17",
-  "notes": "取材归素材登记，分流归各运行车道。发版清单从二者和源码计算，Markdown、JSON 与结构检查共用结果。"
+  "notes": "取材归素材登记，分流归各运行车道。夜跑移交只从 loadNightlyExclusions 取 owner 为 release-checklist 的条目，与源码发现的素材入口合并核对。Markdown、JSON 与结构检查共用结果。"
 }

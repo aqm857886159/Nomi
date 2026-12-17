@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { loadTypeScript, scanModuleReferences } from './lib/moduleReferences.mjs'
 import { OTHER_LANES } from './lib/testLanes.mjs'
-import { loadNightlyExclusions, realMediaWalks } from './nightly-walk-selection.mjs'
+import { loadNightlyExclusions } from './nightly-walk-selection.mjs'
 import { loadScenarios } from './perf-scenarios-lib.mjs'
 import { readRealMediaRegistry } from '../tests/ux/fixtures/realMedia.mjs'
 import { REHEARSAL_ENV, SPEND_OPT_IN_ENV } from '../tests/ux/_paidProviderKey.mjs'
@@ -16,6 +16,10 @@ const script = 'scripts/real-media-release-checklist.mjs'
 const release = 'release:real-media-checklist'
 const lane = OTHER_LANES.find(rule => rule.script === 'test:real-media')
 const unitConfig = 'vitest.realMedia.config.ts'
+const comparison = 'tests/ux/release-core-compare.rehearsal.walk.mjs'
+const comparisonDriver = 'tests/ux/_releaseCoreCompare.mjs'
+const comparisonInput = 'tests/ux/release-core-compare.input.json'
+const comparator = 'tests/ux/release-core-compare.results.mjs'
 const otherCode = /\.(?:sh|bash|ps1|py)$/
 const code = /\.[cm]?[jt]sx?$/
 const runner = /\.(?:paid|walk|probe|perf|e2e|record|test|node-test)\.[cm]?[jt]sx?$|-bench\.mjs$/
@@ -32,12 +36,12 @@ export async function readInputs() {
   const { REHEARSAL_SKIPS, rehearsalTargets } = await import('../tests/ux/_paidRehearsalList.mjs')
   const read = file => fs.readFileSync(path.join(root, file), 'utf8')
   const roots = ['tests', 'scripts', 'evals', 'electron', 'src', 'vitest*.ts']
-  const sources = trackedFiles({ cwd: root, roots }).filter(file => code.test(file) || otherCode.test(file))
+  const sources = trackedFiles({ cwd: root, roots }).filter(file => code.test(file) || otherCode.test(file) || file === comparisonInput)
   return {
     files: new Map(sources.map(file => [file, read(file)])),
     registry: readRealMediaRegistry(), scenarios: loadScenarios(root), journeys: JOURNEYS,
     rehearsals: new Set(rehearsalTargets(sources.filter(file => /^tests\/ux\/[^/]+\.paid\.mjs$/.test(file)).map(file => path.posix.basename(file)))),
-    nightly: realMediaWalks, exclusions: loadNightlyExclusions(root), paidSkips: REHEARSAL_SKIPS,
+    exclusions: loadNightlyExclusions(root), paidSkips: REHEARSAL_SKIPS,
     docs: read('docs/release-process.md'), scripts: JSON.parse(read('package.json')).scripts,
   }
 }
@@ -62,9 +66,14 @@ function inspect(file, text, assets, names, env, problems) {
   let local = false
   let declared = false
   let journeyId
+  let comparisonRun = false
   const reports = new Set()
   const scenes = []
   function visit(node) {
+    if (file === comparison && ts.isCallExpression(node) && node.expression.text === 'runReleaseCoreCompare') {
+      const mode = node.arguments[0]
+      if (mode && ts.isStringLiteralLike(mode) && mode.text === 'rehearsal') comparisonRun = true
+    }
     if (ts.isImportSpecifier(node) && getters.has(node.propertyName?.text)) getters.add(node.name.text)
     if (ts.isStringLiteralLike(node)) {
       if (assets.has(node.text)) ids.add(node.text)
@@ -107,10 +116,12 @@ function inspect(file, text, assets, names, env, problems) {
   }
   visit(ast)
   if (ast.parseDiagnostics.length) problems.push(file + ' 无法解析真素材声明')
-  return { ids, requested, local, declared, journeyId, scenes, reports }
+  const compares = comparisonRun && ast.statements.some(node => ts.isImportDeclaration(node) &&
+    path.posix.join(path.posix.dirname(file), node.moduleSpecifier.text) === comparisonDriver)
+  return { ids, requested, local, declared, journeyId, scenes, reports, compares }
 }
 
-function discover({ files, registry }, problems) {
+function discover({ files, registry }, releaseWalks, problems) {
   const assets = new Map(registry.assets.map(asset => [asset.id, asset]))
   const names = new Map(registry.assets.filter(a => a.repoPath).map(a => [path.posix.basename(a.repoPath), a.id]))
   const markers = [...assets.keys(), ...names.keys(), registry.mediaEnvVar, ...localInputs, 'realMedia', 'RealMedia']
@@ -121,7 +132,14 @@ function discover({ files, registry }, problems) {
       problems.push(file + ' 真素材入口未归类')
     }
     if (infra.has(file) || !code.test(file)) continue
-    if (markers.some(word => text.includes(word)) || file.endsWith(lane.suffix)) {
+    if (file === comparison && releaseWalks.includes(file)) {
+      // 版本对比用随仓故事与分镜，无素材库调用。入口、驱动和收据比较器必须齐全。
+      const fact = inspect(file, text, assets, names, registry.mediaEnvVar, problems)
+      if (fact.compares) facts.set(file, fact)
+      for (const dependency of [comparisonDriver, comparisonInput, comparator]) {
+        if (!files.get(dependency)?.trim()) problems.push(file + ' 缺少 ' + dependency)
+      }
+    } else if (markers.some(word => text.includes(word)) || file.endsWith(lane.suffix)) {
       const fact = inspect(file, text, assets, names, registry.mediaEnvVar, problems)
       if (fact.requested || fact.local || fact.declared || (fact.ids.size && !file.startsWith('src/')) || file.endsWith(lane.suffix)) facts.set(file, fact)
     }
@@ -141,7 +159,7 @@ function discover({ files, registry }, problems) {
   }
 
   function needsLibrary(file, fact) {
-    let needsDir = fact.local || !fact.ids.size
+    let needsDir = fact.local || (!fact.ids.size && !fact.compares)
     for (const id of fact.ids) {
       try { if (privateAsset(id, assets)) needsDir = true }
       catch (error) { problems.push(file + ' ' + error.message) }
@@ -188,14 +206,16 @@ const crossPlatform = 'macOS + Windows 发版机'
 const localMac = 'macOS 发版机'
 const paidRule = '先免费演练，再经授权按单次硬上限跑小额最便宜档，核对用量'
 const baseRule = '非零退出、skip、失败断言或缺当次证据均红'
+const comparisonRule = 'skip、失败断言、缺当次证据或非零退出均红，仅接受比较器确认的前台护栏单独退出 1（foreground-guard）'
+const exitRule = source => source === comparison ? comparisonRule : baseRule
 const mediaRule = '缺 NOMI_REAL_MEDIA_DIR 或素材起步即红'
 
 function entry(source, fact, { category, command, paid = false, build = true, evidence, machine, mode }) {
   const media = fact.needsDir ? 'private' : 'repository'
   const preflight = fact.needsDir ? 'test -d "$NOMI_REAL_MEDIA_DIR" && ' : ''
-  const special = paid || /real-model|video-depth/.test(source)
+  const special = paid || source.endsWith('-real-model.walk.mjs')
   const owner = special ? localMac : crossPlatform
-  const criteria = [fact.needsDir && mediaRule, baseRule, paid && paidRule, evidence].filter(Boolean).join('，')
+  const criteria = [fact.needsDir && mediaRule, exitRule(source), paid && paidRule, evidence].filter(Boolean).join('，')
   return {
     source, category, media, assets: [...fact.ids].sort(), paid, build,
     machine: machine ?? (fact.needsDir || special ? owner : '随仓 · CI/本机（跨平台）'),
@@ -204,8 +224,34 @@ function entry(source, fact, { category, command, paid = false, build = true, ev
   }
 }
 
-// 只有非标准 CLI 参数和证据格式需要适配。入口是否出现以及私有性由扫描结果决定。
-function commands(file, fact, input, problems) {
+// 仅适配特殊命令与证据，不枚举移交名单。取材要求须与源码扫描一致。
+function walkSpec(file) {
+  switch (file) {
+    case comparison:
+      return {
+        media: 'repository', machine: localMac + '（上一正式版与候选版各自隔离构建）',
+        command: 'node ' + file + ' --target-root "${TARGET_ROOT:?}" --commit "${COMMIT:?}" --output "${OUTPUT:?}" --locale "${LOCALE:?}"',
+        evidence: `取消设置 ${SPEND_OPT_IN_ENV}，两版各跑 zh-CN 和 en。源码与新证据目录均用绝对路径，填归档源码 40 位 SHA。核对 result.json 的版本、complete=true、起草四镜、五镜全成功、解除忙碌和零公网调用。按语言用 node ${comparator} 上版收据 候选收据 比较，缺证据或变差均红`,
+      }
+    case 'tests/ux/video-depth-real-task.walk.mjs':
+      return {
+        media: 'repository', machine: localMac + '（本机硬件 WebGPU）',
+        evidence: '联网下载 47 MB HuggingFace 权重，①–⑧ 全绿，目视 tests/ux/shots/video-depth-real-task/ 深度图，确认参考边可撤销且产物保留',
+      }
+    case 'tests/ux/browser-extract-real.rehearsal.walk.mjs':
+      return {
+        media: 'private', machine: crossPlatform,
+        evidence: '核对 rehearsal/report.json 和中英六张截图，取消与忙时零读图，确认后每种语言各请求本机夹具一次并入库一条',
+      }
+    case 'tests/ux/real-media-import.walk.mjs':
+      return {
+        media: 'private', machine: crossPlatform,
+        evidence: '保留标准输出 JSON，画布选文件、素材库上传、系统拖入均能解码并持久化 4K HEVC 和 PNG，MCP 导入 PNG 返回 assetId 和 url',
+      }
+  }
+}
+
+function commands(file, fact, input, problems, handedOff) {
   const text = input.files.get(file)
   const node = 'node ' + file
   const result = []
@@ -216,7 +262,7 @@ function commands(file, fact, input, problems) {
   const paid = !rehearsal && (file.endsWith('.paid.mjs') || liveModel || /live model credentials/.test(input.exclusions.get(file)?.reason ?? ''))
   const skip = input.paidSkips[path.posix.basename(file)]
   const excluded = input.exclusions.get(file)
-  const routed = fact.registered || input.nightly.has(file) ||
+  const routed = fact.registered || handedOff ||
     privateReason.test(excluded?.reason ?? '') ||
     skip?.env?.includes(input.registry.mediaEnvVar)
   if (file.endsWith(lane.suffix)) {
@@ -255,6 +301,11 @@ function commands(file, fact, input, problems) {
     add('perf-bench', node + args, '核对原始 JSON，采样完整且无失败项')
   } else if (file.endsWith('.walk.mjs') || file.endsWith('.e2e.mjs') || paid) {
     const category = paid ? 'ux-paid-live' : rehearsal ? 'ux-paid-rehearsal' : 'ux-walk'
+    const spec = handedOff && walkSpec(file)
+    if (spec) {
+      add(category, spec.command ?? node, spec.evidence, { machine: spec.machine, paid })
+      return result
+    }
     let command = node
     let evidence = fact.reports.size ? '核对 ' + [...fact.reports].join('、') : '保留走查结果与脚本要求的截图或报告'
     if (paid && text.includes("flag('--fixture')")) {
@@ -297,13 +348,17 @@ function commands(file, fact, input, problems) {
 }
 
 export function buildChecklist(input) {
-  const { registry, scripts, files, scenarios, journeys, nightly, exclusions, paidSkips } = input
+  const { registry, scripts, files, scenarios, journeys, exclusions, paidSkips } = input
   const problems = []
   const items = []
-  const sources = discover(input, problems)
+  const releaseWalks = [...exclusions].filter(([, row]) => row.owner === 'release-checklist').map(([file]) => file)
+  const sources = discover(input, releaseWalks, problems)
+  for (const file of releaseWalks) {
+    if (!file.endsWith('.walk.mjs') || !sources.has(file)) problems.push(file + ' 夜跑移交发版却未找到对应入口')
+  }
   for (const [file, fact] of sources) {
     fact.repoIds = registry.assets.filter(a => a.repoPath && fact.ids.has(a.id)).map(a => a.id)
-    items.push(...commands(file, fact, input, problems))
+    items.push(...commands(file, fact, input, problems, releaseWalks.includes(file)))
   }
   for (const { file, data, parseError } of scenarios) {
     if (!data) { problems.push(file + ' ' + parseError); continue }
@@ -324,7 +379,6 @@ export function buildChecklist(input) {
   const requirePrivate = file => {
     if (!sources.get(file)?.needsDir) problems.push(file + ' 已声明私有素材却未找到对应入口')
   }
-  for (const file of nightly) requirePrivate(file)
   for (const [file, row] of exclusions) if (privateReason.test(row.reason)) requirePrivate(file)
   for (const [name, row] of Object.entries(paidSkips)) {
     if (row.env?.includes(registry.mediaEnvVar)) requirePrivate('tests/ux/' + name)
@@ -352,11 +406,26 @@ export function buildChecklist(input) {
   const byCategory = {}
   for (const { category } of items) byCategory[category] = (byCategory[category] ?? 0) + 1
   const summary = { total: items.length, private: count('private'), repository: count('repository'), paid: items.filter(row => row.paid).length, byCategory }
-  return { summary, items, problems }
+  return { summary, items, releaseWalks, problems }
 }
 
 export function checklistProblems(report) {
   const problems = [...report.problems]
+  for (const file of report.releaseWalks) {
+    const rows = report.items.filter(row => row.source === file)
+    if (rows.length !== 1) {
+      problems.push(file + ' 夜跑移交必须对应一条发版清单项')
+      continue
+    }
+    const spec = walkSpec(file)
+    if (!spec) continue
+    const category = file.endsWith('.rehearsal.walk.mjs') ? 'ux-paid-rehearsal' : 'ux-walk'
+    const fact = { ids: [], needsDir: spec.media === 'private' }
+    const expected = entry(file, fact, { category, command: 'node ' + file, ...spec })
+    for (const field of ['media', 'machine', 'category', 'build', 'paid', 'command', 'criteria', 'evidence']) {
+      if (rows[0][field] !== expected[field]) problems.push(file + ' 移交项不符合运行要求 ' + field)
+    }
+  }
   if (!report.items.some(row => row.media === 'repository')) problems.push('未发现随仓素材演练')
   if (!report.items.some(row => row.media === 'private')) problems.push('未发现私有素材演练')
   const seen = new Set()
@@ -364,12 +433,18 @@ export function checklistProblems(report) {
     const key = row.source + '#' + (row.mode ?? '')
     if (seen.has(key)) problems.push(key + ' 重复')
     seen.add(key)
+    if (!['private', 'repository'].includes(row.media)) problems.push(row.source + ' 未知 media')
+    for (const field of ['paid', 'build']) {
+      if (typeof row[field] !== 'boolean') problems.push(row.source + ' 缺少 ' + field)
+    }
     for (const field of ['category', 'machine', 'command', 'criteria', 'evidence']) {
       if (!row[field]?.trim()) problems.push(row.source + ' 缺少 ' + field)
     }
     if (row.media === 'private' && (!row.criteria?.includes(mediaRule) || !row.command?.includes('NOMI_REAL_MEDIA_DIR'))) problems.push(row.source + ' 缺少私有素材起步判据')
-    if (!row.criteria?.includes(baseRule)) problems.push(row.source + ' 缺少退出码或证据判据')
+    if (!row.criteria?.includes(exitRule(row.source)) ||
+        !row.criteria?.includes(row.evidence)) problems.push(row.source + ' 缺少退出码或证据判据')
     if (row.paid && !row.command?.includes(SPEND_OPT_IN_ENV + '=1')) problems.push(row.source + ' 缺付费开关')
+    if (!row.paid && row.command?.includes(SPEND_OPT_IN_ENV + '=1')) problems.push(row.source + ' 免费项误开付费')
   }
   return problems
 }
@@ -377,12 +452,13 @@ export function checklistProblems(report) {
 function markdown({ summary, items, problems }) {
   const lines = ['## 真素材演练发版门', '',
     `共 ${summary.total} 项，私有 ${summary.private} 项，随仓 ${summary.repository} 项。其中付费 ${summary.paid} 项。`, '',
-    '私有项' + mediaRule + '。CI 和普通夜跑不承担私有项。随仓项可复用同一提交的有效证据。', baseRule + '。' + paidRule + '。按需先执行 `pnpm build`。']
+    `私有项${mediaRule}。CI 和普通夜跑不承担私有项。随仓项可复用同一提交、相同环境的有效证据。除表中注明的前台护栏外，${baseRule}。${paidRule}。按需先执行 \`pnpm build\`。`]
   for (const media of ['private', 'repository']) {
     lines.push('', media === 'private' ? '### 私有素材' : '### 随仓素材', '',
       '| 核验 | 类别 | 来源 | 机器 | 构建 | 付费 | 命令 | 绿灯证据 |', '|---|---|---|---|---|---|---|---|')
     for (const row of items.filter(item => item.media === media)) {
-      lines.push(`| ☐ | ${row.category} | \`${row.source}\` | ${row.machine} | ${row.build ? '是' : '否'} | ${row.paid ? '是' : '否'} | \`${row.command}\` | ${row.evidence} |`)
+      const evidence = row.source === comparison ? row.criteria : row.evidence
+      lines.push(`| ☐ | ${row.category} | \`${row.source}\` | ${row.machine} | ${row.build ? '是' : '否'} | ${row.paid ? '是' : '否'} | \`${row.command}\` | ${evidence} |`)
     }
   }
   if (problems.length) lines.push('', '### 阻断项', ...problems.map(problem => '- ' + problem))
