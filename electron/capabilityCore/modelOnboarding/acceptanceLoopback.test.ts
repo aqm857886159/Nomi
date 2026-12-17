@@ -24,10 +24,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { MCP_TOOL_RESOLVER } from "../mcpToolCatalog";
 import { validateToolArguments } from "../mcpProtocol";
 import { dispatch } from "../dispatcher";
-import { setRendererTarget, CAPABILITY_APPLY_REPLY_CHANNEL } from "../rendererBridge";
+import { setRendererTarget, CAPABILITY_APPLY_READY_CHANNEL, CAPABILITY_APPLY_REPLY_CHANNEL } from "../rendererBridge";
 import { runTask } from "../../runtime";
 
 const ipcListeners = vi.hoisted(() => ({ handlers: new Map<string, (event: unknown, payload: unknown) => void>() }));
+// 就绪宣告的来源守卫查 BrowserWindow 登记表，这里的假窗口不在表里；守卫本身由 ipcSenderGuard.test 管。
+vi.mock("../../ipcSenderGuard", async (importOriginal) => ({
+  ...await importOriginal<Record<string, unknown>>(),
+  assertTrustedFireAndForget: () => true,
+}));
 
 vi.mock("electron", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -177,6 +182,10 @@ describe("验收 · 接一家 Higgsfield 形状的供应商要几跳（基线 14
       },
     };
     setRendererTarget(target as never);
+    // 界面挂好处理器的那一声：主进程只往宣告过就绪的文档发（rendererBridge）。
+    const announceReady = ipcListeners.handlers.get(CAPABILITY_APPLY_READY_CHANNEL);
+    if (!announceReady) throw new Error("rendererBridge did not bind its readiness listener");
+    announceReady({ sender: target, senderFrame: { routingId: 1, url: "http://127.0.0.1:5273/index.html" } }, { ready: true });
     const tried = await call("nomi_try_model", {
       vendorKey: submitted.vendorKey,
       modelKey: "relay-paint",

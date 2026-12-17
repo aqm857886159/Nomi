@@ -1,20 +1,46 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { ipcOn } = vi.hoisted(() => ({ ipcOn: vi.fn() }))
+const { ipcOn, mainWindows } = vi.hoisted(() => ({ ipcOn: vi.fn(), mainWindows: new Set<unknown>() }))
 vi.mock('electron', () => ({ ipcMain: { on: ipcOn } }))
+// 来源守卫的真身查 BrowserWindow 登记表（ipcSenderGuard.test 管它）；这里只留「是不是登记过的主窗口」这一条事实。
+vi.mock('../ipcSenderGuard', () => ({
+  assertTrustedSender: () => undefined,
+  assertTrustedFireAndForget: (event: { sender?: unknown }) => mainWindows.has(event.sender),
+}))
 
-import { CAPABILITY_APPLY_REPLY_CHANNEL, requestRenderer, requestRendererDecision, setRendererTarget } from './rendererBridge'
+import {
+  CAPABILITY_APPLY_READY_CHANNEL,
+  CAPABILITY_APPLY_REPLY_CHANNEL,
+  requestRenderer,
+  requestRendererDecision,
+  setRendererTarget,
+} from './rendererBridge'
 
 /**
  * 桥只在模块加载后**第一次**发请求时绑 ipcMain 监听器，之后 `ipcOn.mock.calls` 被 reset 就再也
  * 找不回来了。这里记住第一次看到的那一个，让后面的 describe 也能拿到同一条回复通道。
  */
-let capturedReplyListener: ((event: unknown, payload: unknown) => void) | null = null
-function replyListener(): (event: unknown, payload: unknown) => void {
-  const found = ipcOn.mock.calls.find(([channel]) => channel === CAPABILITY_APPLY_REPLY_CHANNEL)?.[1]
-  if (found) capturedReplyListener = found as (event: unknown, payload: unknown) => void
-  if (!capturedReplyListener) throw new Error('apply-reply listener has not been bound yet')
-  return capturedReplyListener
+type Listener = (event: unknown, payload: unknown) => void
+const captured = new Map<string, Listener>()
+function boundListener(channel: string): Listener {
+  const found = ipcOn.mock.calls.find(([name]) => name === channel)?.[1]
+  if (found) captured.set(channel, found as Listener)
+  const listener = captured.get(channel)
+  if (!listener) throw new Error(`${channel} listener has not been bound yet`)
+  return listener
+}
+function replyListener(): Listener {
+  return boundListener(CAPABILITY_APPLY_REPLY_CHANNEL)
+}
+
+type FakeContents = { id: number; mainFrame: { routingId: number }; getURL: () => string }
+/** 界面挂好处理器那一刻 preload 发的那一声（从目标自己的主帧发）。 */
+function announceReady(target: FakeContents, ready = true): void {
+  mainWindows.add(target)
+  boundListener(CAPABILITY_APPLY_READY_CHANNEL)(
+    { sender: target, senderFrame: { routingId: target.mainFrame.routingId, url: target.getURL() } },
+    { ready },
+  )
 }
 
 describe('renderer apply reply binding', () => {
@@ -33,6 +59,7 @@ describe('renderer apply reply binding', () => {
       send,
     }
     setRendererTarget(target as never)
+    announceReady(target)
     const pending = requestRenderer('spend.confirm', {}, 5_000)
     const listener = replyListener()
     const id = (send.mock.calls[0]?.[1] as { id: number }).id
@@ -57,6 +84,7 @@ describe('renderer apply reply binding', () => {
       send: vi.fn(),
     }
     setRendererTarget(target as never)
+    announceReady(target)
     const pending = requestRenderer('canvas.write', {}, 5)
     const timeoutExpectation = expect(pending).rejects.toMatchObject({ name: 'RendererApplyError' })
     await new Promise((resolve) => setTimeout(resolve, 15))
@@ -80,6 +108,7 @@ describe('waiting on a human decision', () => {
       removeListener: (event: string, fn: () => void) => {
         listeners.set(event, (listeners.get(event) ?? []).filter((item) => item !== fn))
       },
+      on: (event: string, fn: () => void) => { listeners.set(event, [...(listeners.get(event) ?? []), fn]) },
       emit: (event: string) => { for (const fn of [...(listeners.get(event) ?? [])]) fn() },
       listenerCount: (event: string) => (listeners.get(event) ?? []).length,
     }
@@ -94,6 +123,8 @@ describe('waiting on a human decision', () => {
   it('never answers on its own, however long the card sits there', async () => {
     const target = fakeTarget(21)
     setRendererTarget(target as never)
+    announceReady(target)
+    const listenersBefore = target.listenerCount('destroyed') + target.listenerCount('render-process-gone')
     const pending = requestRendererDecision('spend.confirm', {})
     let settled: unknown = 'still-waiting'
     void pending.then((value) => { settled = value }, (error) => { settled = error })
@@ -107,14 +138,18 @@ describe('waiting on a human decision', () => {
     const id = (target.send.mock.calls[0]?.[1] as { id: number }).id
     listener({ sender: { id: 21 }, senderFrame: { routingId: 1, url: 'http://127.0.0.1:5273/index.html' } }, { id, ok: true, result: { confirmed: true } })
     await expect(pending).resolves.toEqual({ confirmed: true })
-    // 收尾要干净：监听器不许留在 WebContents 上（一轮一条就是泄漏）。
-    expect(target.listenerCount('destroyed')).toBe(0)
-    expect(target.listenerCount('render-process-gone')).toBe(0)
+    // 收尾要干净：生命周期监听按窗口挂一次，不随请求增长（一轮一条就是泄漏）。
+    const again = requestRendererDecision('spend.confirm', {})
+    const againId = (target.send.mock.calls[1]?.[1] as { id: number }).id
+    listener({ sender: { id: 21 }, senderFrame: { routingId: 1, url: 'http://127.0.0.1:5273/index.html' } }, { id: againId, ok: true, result: { confirmed: false } })
+    await expect(again).resolves.toEqual({ confirmed: false })
+    expect(target.listenerCount('destroyed') + target.listenerCount('render-process-gone')).toBe(listenersBefore)
   })
 
   it('fails closed when the window carrying the card goes away', async () => {
     const target = fakeTarget(22)
     setRendererTarget(target as never)
+    announceReady(target)
     const pending = requestRendererDecision('plan.confirm', {})
     const expectation = expect(pending).rejects.toMatchObject({ name: 'RendererUnavailableError' })
     target.emit('destroyed')
@@ -124,9 +159,177 @@ describe('waiting on a human decision', () => {
   it('fails closed when the main window is replaced by another one', async () => {
     const target = fakeTarget(23)
     setRendererTarget(target as never)
+    announceReady(target)
     const pending = requestRendererDecision('generation.gate.confirm', {})
     const expectation = expect(pending).rejects.toMatchObject({ name: 'RendererUnavailableError' })
     setRendererTarget(fakeTarget(24) as never)
     await expectation
+  })
+})
+
+// 2026-12-17 mcp-key-window 夜跑红：窗口刚加载完、界面还没挂 apply 处理器时就到的请求被静默丢掉，
+// 主进程干等 30s 超时，宿主拿到「没打开」。下面这些把「只发给已宣告就绪的那份文档」钉死。
+describe('renderer readiness', () => {
+  function fakeTarget(id: number, url = 'http://127.0.0.1:5273/index.html') {
+    const listeners = new Map<string, Array<() => void>>()
+    const add = (event: string, fn: () => void) => { listeners.set(event, [...(listeners.get(event) ?? []), fn]) }
+    return {
+      id,
+      isDestroyed: () => false,
+      mainFrame: { routingId: 1 },
+      getURL: () => url,
+      send: vi.fn(),
+      on: add,
+      once: add,
+      removeListener: (event: string, fn: () => void) => {
+        listeners.set(event, (listeners.get(event) ?? []).filter((item) => item !== fn))
+      },
+      emit: (event: string) => { for (const fn of [...(listeners.get(event) ?? [])]) fn() },
+    }
+  }
+  const sentOps = (target: { send: ReturnType<typeof vi.fn> }) =>
+    target.send.mock.calls.map(([, message]) => (message as { op: string }).op)
+
+  beforeEach(() => {
+    setRendererTarget(null)
+  })
+
+  it('holds a request that arrives before the UI is ready and delivers it once it is', async () => {
+    const target = fakeTarget(31)
+    setRendererTarget(target as never)
+    const pending = requestRenderer('integration.open-credentials', { sessionId: 's1' }, 5_000)
+    await Promise.resolve()
+    expect(target.send).not.toHaveBeenCalled()
+
+    announceReady(target)
+    expect(sentOps(target)).toEqual(['integration.open-credentials'])
+    const id = (target.send.mock.calls[0]?.[1] as { id: number }).id
+    replyListener()({ sender: { id: 31 }, senderFrame: { routingId: 1, url: target.getURL() } }, { id, ok: true, result: { opened: true } })
+    await expect(pending).resolves.toEqual({ opened: true })
+  })
+
+  it('delivers in arrival order when several requests queued up', async () => {
+    const target = fakeTarget(32)
+    setRendererTarget(target as never)
+    void requestRenderer('canvas.read-doc', {}, 5_000).catch(() => undefined)
+    void requestRendererDecision('spend.confirm', {}).catch(() => undefined)
+    void requestRenderer('canvas.apply', {}, 5_000).catch(() => undefined)
+    announceReady(target)
+    expect(sentOps(target)).toEqual(['canvas.read-doc', 'spend.confirm', 'canvas.apply'])
+    setRendererTarget(null)
+  })
+
+  it('fails honestly, without hanging, when the window closes before the UI is ready', async () => {
+    const target = fakeTarget(33)
+    setRendererTarget(target as never)
+    const work = requestRenderer('canvas.apply', {}, 60_000)
+    const decision = requestRendererDecision('spend.confirm', {})
+    const workExpectation = expect(work).rejects.toMatchObject({ name: 'RendererUnavailableError' })
+    const decisionExpectation = expect(decision).rejects.toMatchObject({ name: 'RendererUnavailableError' })
+    target.emit('destroyed')
+    await workExpectation
+    await decisionExpectation
+    expect(target.send).not.toHaveBeenCalled()
+  })
+
+  it('says the UI never got ready when a queued request runs out of time', async () => {
+    const target = fakeTarget(34)
+    setRendererTarget(target as never)
+    await expect(requestRenderer('canvas.apply', {}, 5)).rejects.toMatchObject({
+      name: 'RendererUnavailableError',
+      message: expect.stringContaining('没有就绪'),
+    })
+    expect(target.send).not.toHaveBeenCalled()
+  })
+
+  it('re-arms after a reload: the old document is gone, the new one must announce itself again', async () => {
+    const target = fakeTarget(35)
+    setRendererTarget(target as never)
+    announceReady(target)
+    const inFlight = requestRendererDecision('spend.confirm', {})
+    expect(sentOps(target)).toEqual(['spend.confirm'])
+    const inFlightExpectation = expect(inFlight).rejects.toMatchObject({ name: 'RendererUnavailableError' })
+
+    target.emit('did-navigate')
+    await inFlightExpectation
+
+    const afterReload = requestRenderer('canvas.read-doc', {}, 5_000)
+    await Promise.resolve()
+    expect(sentOps(target)).toEqual(['spend.confirm'])
+    announceReady(target)
+    expect(sentOps(target)).toEqual(['spend.confirm', 'canvas.read-doc'])
+    const id = (target.send.mock.calls[1]?.[1] as { id: number }).id
+    replyListener()({ sender: { id: 35 }, senderFrame: { routingId: 1, url: target.getURL() } }, { id, ok: true, result: 'doc' })
+    await expect(afterReload).resolves.toBe('doc')
+  })
+
+  it('keeps delivering when a navigation starts but never commits (will-navigate blocked it)', async () => {
+    const target = fakeTarget(36)
+    setRendererTarget(target as never)
+    announceReady(target)
+    target.emit('did-start-navigation')
+    void requestRenderer('canvas.read-doc', {}, 5_000).catch(() => undefined)
+    expect(sentOps(target)).toEqual(['canvas.read-doc'])
+    setRendererTarget(null)
+  })
+
+  it('stops delivering once the UI takes its handler down, and resumes when it is back', async () => {
+    const target = fakeTarget(37)
+    setRendererTarget(target as never)
+    announceReady(target)
+    announceReady(target, false)
+    void requestRenderer('canvas.read-doc', {}, 5_000).catch(() => undefined)
+    expect(target.send).not.toHaveBeenCalled()
+    announceReady(target)
+    expect(sentOps(target)).toEqual(['canvas.read-doc'])
+    setRendererTarget(null)
+  })
+
+  it('ignores a readiness claim from anyone but the target itself', async () => {
+    const target = fakeTarget(38)
+    const other = fakeTarget(99)
+    setRendererTarget(target as never)
+    void requestRenderer('canvas.read-doc', {}, 5_000).catch(() => undefined)
+    announceReady(other)
+    // 未登记为主窗口的来源（守卫拒绝）同样不算。
+    boundListener(CAPABILITY_APPLY_READY_CHANNEL)(
+      { sender: fakeTarget(100), senderFrame: { routingId: 1, url: target.getURL() } },
+      { ready: true },
+    )
+    expect(target.send).not.toHaveBeenCalled()
+    expect(other.send).not.toHaveBeenCalled()
+    setRendererTarget(null)
+  })
+
+  it('does not re-route a queued request to a replacement window', async () => {
+    const first = fakeTarget(39)
+    const second = fakeTarget(40)
+    setRendererTarget(first as never)
+    // 期限很短：若没被当场收尾，它会在 50ms 后以「没有就绪」超时——那不是这条要的答案。
+    const queued = requestRenderer('canvas.apply', {}, 50)
+    const expectation = expect(queued).rejects.toMatchObject({
+      name: 'RendererUnavailableError',
+      message: expect.stringContaining('窗口已关闭'),
+    })
+    setRendererTarget(second as never)
+    announceReady(second)
+    await expectation
+    expect(second.send).not.toHaveBeenCalled()
+  })
+
+  it('binds the readiness listener as soon as a window is registered, before any request', async () => {
+    vi.resetModules()
+    ipcOn.mockReset()
+    // eslint-disable-next-line no-restricted-syntax -- 模拟主进程刚起：要一份还没绑过任何监听的新模块，静态导入给不了
+    const fresh = await import('./rendererBridge')
+    const target = fakeTarget(41)
+    fresh.setRendererTarget(target as never)
+    mainWindows.add(target)
+    const ready = ipcOn.mock.calls.find(([name]) => name === fresh.CAPABILITY_APPLY_READY_CHANNEL)?.[1] as Listener | undefined
+    expect(ready).toBeTypeOf('function')
+    ready?.({ sender: target, senderFrame: { routingId: 1, url: target.getURL() } }, { ready: true })
+    void fresh.requestRenderer('canvas.read-doc', {}, 5_000).catch(() => undefined)
+    expect(sentOps(target)).toEqual(['canvas.read-doc'])
+    fresh.setRendererTarget(null)
   })
 })
