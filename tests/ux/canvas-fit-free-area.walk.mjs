@@ -5,22 +5,20 @@
 // 原因是没选中时的全览按**整块舞台**算，选中时那一支才扣停靠条。这条走查只看用户眼睛看到的：
 // 判据从 DOM 现量（卡 / 框的矩形对停靠条 / 浮窗的矩形不相交），不调产品里算空地的函数。
 //
-// 用法：pnpm run build && node tests/ux/canvas-fit-free-area.walk.mjs
+// 用法：pnpm run build && node tests/ux/canvas-fit-free-area.walk.mjs [--out <证据目录>]
 // 默认中文和英文各跑一遍；只跑一种：NOMI_WALK_LOCALE=en node tests/ux/canvas-fit-free-area.walk.mjs
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { clickOrFail, expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { buildWorld } from './_world.mjs'
 import { canvasFitViewButton, collapseGenerationTimeline, switchWorkspace } from './_shell.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const shots = path.join(root, 'tests/ux/shots/canvas-fit-free-area')
-fs.rmSync(shots, { recursive: true, force: true })
-fs.mkdirSync(shots, { recursive: true })
+const shots = walkEvidenceDir()
+console.log(`证据目录：${shots}`)
 const locales = process.env.NOMI_WALK_LOCALE ? [process.env.NOMI_WALK_LOCALE] : ['zh-CN', 'en']
 const GROUP_ID = 'fit-free-area-group'
 
