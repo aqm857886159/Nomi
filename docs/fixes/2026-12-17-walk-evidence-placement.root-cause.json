@@ -967,13 +967,11 @@
     "strategy": "Migrate every walkthrough and the shared runtime scaffold to walkEvidenceDir in one change, delete the per-walkthrough environment switches that had no callers, move private data folders from fixed os.tmpdir() names to makeTempDir, and gate the shapes with the built-in no-restricted-syntax rule. Second step: move every default docs/ and tracked tests/ux/shots write to walkEvidenceDir, delete the helpers' docs defaults, untrack the 59 tests/ux/shots images nothing cites, and extend the rule to the helper import closure.",
     "artifacts": [
       "eslint.config.mjs",
-      "tests/ux/agent-runtime-walk-support.mjs",
       "scripts/nightly-walk-selection.node-test.mjs"
     ]
   },
   "regression_tests": [
     "scripts/nightly-walk-selection.node-test.mjs",
-    "tests/ux/_paidRehearsalList.test.mjs",
     "tests/ux/_agentImageInputScore.test.mjs"
   ],
   "class_regression_tests": [
@@ -982,12 +980,6 @@
   "legacy_paths": {
     "status": "removed",
     "removed_paths": [
-      "tests/ux/agent-runtime-walk-support.mjs",
-      "tests/ux/shot-cut-empty-states.walk.mjs",
-      "tests/ux/library-language-switcher.walk.mjs",
-      "tests/ux/focus-indication.walk.mjs",
-      "tests/ux/f15-freeze-gate.walk.mjs",
-      ".gitignore",
       "tests/ux/_agentImageInputScore.mjs",
       "tests/ux/_agentShotScopeSteps.mjs",
       "tests/ux/_browserExtractSteps.mjs",
@@ -997,7 +989,7 @@
       "tests/ux/text-tasks-pi-ai.rehearsal.walk.mjs",
       "tests/ux/t5-onboarding-s7a.walk.mjs"
     ],
-    "rationale": "The scaffold's .tmp/pi-* default, every per-walkthrough evidence folder choice, the environment switches with no callers (CLIP_DROP_SHOTS, CLIP_GESTURE_SHOTS, TLDRAG_SHOTS, SHOTS_DIR, NOMI_SHOT_DIR, NOMI_MODE_BAR_OUT kept only as a configured folder, NOMI_BACKGROUND_OUT, NARROW_ROW_WALK_OUT, REF_SLOTS_WALK_OUT, STORYBOARD_WINDOWING_OUT, NOMI_SAVE_QUARANTINE_EVIDENCE_DIR, NOMI_SEND_HOVER_EVIDENCE, NOMI_SEND_COST_EVIDENCE, NOMI_SAMPLE_WALK_OUT, CLIP_LABEL_SHOT_*), f15's fixed capability folder and two .gitignore entries that nothing writes any more are deleted in this diff with no fallback. Second step: the helpers' docs/evidence defaults (EVIDENCE_DIR, SHOT_SCOPE_EVIDENCE_DIR, EXTRACT_EVIDENCE_DIR, SELECTION_EVIDENCE_DIR, PROMPT_LANGUAGE_EVIDENCE_DIR), NOMI_EXTRACT_EVIDENCE_SUBDIR, the copy-into-docs steps in text-tasks-pi-ai and t5-onboarding-s7a, the copy into tests/ux/shots in agent-ui-exception-states-runtime, and 59 tracked tests/ux/shots images that nothing cites are deleted with no fallback."
+    "rationale": "First step (#2018, merged as e6f8ea128): the scaffold's .tmp/pi-* default, every per-walkthrough evidence folder choice, the environment switches with no callers (CLIP_DROP_SHOTS, CLIP_GESTURE_SHOTS, TLDRAG_SHOTS, SHOTS_DIR, NOMI_SHOT_DIR, NOMI_MODE_BAR_OUT kept only as a configured folder, NOMI_BACKGROUND_OUT, NARROW_ROW_WALK_OUT, REF_SLOTS_WALK_OUT, STORYBOARD_WINDOWING_OUT, NOMI_SAVE_QUARANTINE_EVIDENCE_DIR, NOMI_SEND_HOVER_EVIDENCE, NOMI_SEND_COST_EVIDENCE, NOMI_SAMPLE_WALK_OUT, CLIP_LABEL_SHOT_*), f15's fixed capability folder and two .gitignore entries that nothing writes any more were deleted with no fallback; the paths for that step are listed in this contract as merged in e6f8ea128. This diff (second step): the helpers' docs/evidence defaults (EVIDENCE_DIR, SHOT_SCOPE_EVIDENCE_DIR, EXTRACT_EVIDENCE_DIR, SELECTION_EVIDENCE_DIR, PROMPT_LANGUAGE_EVIDENCE_DIR), NOMI_EXTRACT_EVIDENCE_SUBDIR, the copy-into-docs steps in text-tasks-pi-ai and t5-onboarding-s7a, the copy into tests/ux/shots in agent-ui-exception-states-runtime, and 59 tracked tests/ux/shots images that nothing cites are deleted with no fallback; removed_paths lists only files this diff changes."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
