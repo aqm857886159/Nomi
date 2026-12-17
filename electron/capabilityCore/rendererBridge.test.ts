@@ -285,6 +285,17 @@ describe('renderer readiness', () => {
     setRendererTarget(null)
   })
 
+  it('reports "not ready" when the request lands just after the UI took its handler down', async () => {
+    const target = fakeTarget(40)
+    setRendererTarget(target as never)
+    announceReady(target)
+    const sent = requestRendererDecision('plan.confirm', {})
+    const id = (target.send.mock.calls[0]?.[1] as { id: number }).id
+    replyListener()({ sender: { id: 40 }, senderFrame: { routingId: 1, url: target.getURL() } }, { id, ok: false, unavailable: true })
+    await expect(sent).rejects.toMatchObject({ name: 'RendererUnavailableError', message: expect.stringContaining('没有挂好处理器') })
+    setRendererTarget(null)
+  })
+
   it('ignores a readiness claim from anyone but the target itself', async () => {
     const target = fakeTarget(38)
     const other = fakeTarget(99)

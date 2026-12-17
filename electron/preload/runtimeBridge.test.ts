@@ -69,7 +69,7 @@ describe("capability apply slot in preload", () => {
     vi.clearAllMocks();
     ipcRenderer.emit("nomi:capability:apply", {}, { id: 2, op: "spend.confirm", payload: {} });
     await settle();
-    expect(replies()).toEqual([{ id: 2, ok: false, error: expect.stringContaining("没有挂好处理器") }]);
+    expect(replies()).toEqual([{ id: 2, ok: false, unavailable: true }]);
   });
 
   it("lets the newest handler take over, and an old unregister does not take the new one down", async () => {

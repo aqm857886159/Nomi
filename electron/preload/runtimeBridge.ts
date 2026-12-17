@@ -27,9 +27,13 @@ function bindCapabilityApplyListener(): void {
   ipcRenderer.on("nomi:capability:apply", (_event: unknown, message: { id?: number; op?: string; payload?: unknown }) => {
     const id = message?.id;
     const handler = capabilityApplyHandler;
+    if (!handler) {
+      // 槽空：回「界面没有就绪」（文案归主进程那一端），不静默丢。
+      ipcRenderer.send("nomi:capability:apply-reply", { id, ok: false, unavailable: true });
+      return;
+    }
     void (async () => {
       try {
-        if (!handler) throw new Error("Nomi 界面还没有挂好处理器，这一步没有执行");
         const result = await handler(String(message?.op || ""), message?.payload);
         ipcRenderer.send("nomi:capability:apply-reply", { id, ok: true, result });
       } catch (error) {

@@ -193,7 +193,7 @@ function ensureIpcListeners(): void {
       if (entry.recipient === contents && !entry.delivered) deliver(entry, document)
     }
   })
-  ipcMain.on(CAPABILITY_APPLY_REPLY_CHANNEL, (event, payload: { id?: number; ok?: boolean; result?: unknown; error?: string }) => {
+  ipcMain.on(CAPABILITY_APPLY_REPLY_CHANNEL, (event, payload: { id?: number; ok?: boolean; unavailable?: boolean; result?: unknown; error?: string }) => {
     const id = Number(payload?.id)
     const entry = pending.get(id)
     if (!entry) return
@@ -214,6 +214,8 @@ function ensureIpcListeners(): void {
     }
     entry.settle()
     if (payload?.ok) entry.resolve(payload.result)
+    // preload 收到时处理器槽是空的（摘掉与重挂之间）：这一步没执行，按「界面没有就绪」报。
+    else if (payload?.unavailable === true) entry.reject(new RendererUnavailableError('Nomi 界面这时没有挂好处理器，这一步没有执行'))
     else entry.reject(new RendererApplyError(String(payload?.error || '渲染层处理失败')))
   })
 }
