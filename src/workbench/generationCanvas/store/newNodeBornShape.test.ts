@@ -6,7 +6,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { preferredVideoAspect } from '../nodes/aspectRatio'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { GENERATION_NODE_PLUGIN_BY_KIND } from '../nodes/registry'
-import { publishCanvasStageSize } from './canvasVisibleArea'
+import { registerCanvasViewMeasure } from './canvasVisibleArea'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 
 // 特征测试 ①②（H-born 出生即定形）：
@@ -31,7 +31,7 @@ describe('new node born-in-shape contract (H-born)', () => {
 
   describe('① landing geometry through addNode (literal bounds, no self-reference)', () => {
     it('1280×800: new video lands born at 420×236 with title clearance above and composer bottom above the dock', () => {
-      publishCanvasStageSize(VIEW_1280x800.stage, VIEW_1280x800.free)
+      registerCanvasViewMeasure(() => VIEW_1280x800)
       const viewportBefore = { ...useWorkbenchStore.getState().categoryViewports }
 
       const node = useGenerationCanvasStore.getState().addNode({ kind: 'video', categoryId: 'shots' })
@@ -47,7 +47,7 @@ describe('new node born-in-shape contract (H-born)', () => {
     })
 
     it('1280×800: new image lands born at 340×340 with title clearance above and composer bottom above the dock', () => {
-      publishCanvasStageSize(VIEW_1280x800.stage, VIEW_1280x800.free)
+      registerCanvasViewMeasure(() => VIEW_1280x800)
       const viewportBefore = { ...useWorkbenchStore.getState().categoryViewports }
 
       const node = useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' })
@@ -62,7 +62,7 @@ describe('new node born-in-shape contract (H-born)', () => {
     })
 
     it('1440×960: video lifts 0px and image lifts ≤20px relative to origin/main proportional baseline (245.28)', () => {
-      publishCanvasStageSize(VIEW_1440x960.stage, VIEW_1440x960.free)
+      registerCanvasViewMeasure(() => VIEW_1440x960)
 
       const video = useGenerationCanvasStore.getState().addNode({ kind: 'video', categoryId: 'shots' })
       expect(video.position.y).toBeCloseTo(245.28, 2)
@@ -80,7 +80,7 @@ describe('new node born-in-shape contract (H-born)', () => {
     })
 
     it('landing reads the built node visual height (no +64 footprint inflation)', () => {
-      publishCanvasStageSize(VIEW_1280x800.stage, VIEW_1280x800.free)
+      registerCanvasViewMeasure(() => VIEW_1280x800)
 
       // 显式指定 16:9 图片时，视觉高 = round(340 / (16/9)) = 191，不按 340+64 虚算。
       const wideImage = useGenerationCanvasStore.getState().addNode({

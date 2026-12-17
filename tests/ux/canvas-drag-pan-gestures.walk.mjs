@@ -19,7 +19,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import {
-  CANVAS_PANE_SELECTOR, expectArrivalsReachable, findCanvasBlankPoint, findEdgeHitPoint, findNodeHitPoint, waitForCanvasViewportSettled,
+  CANVAS_PANE_SELECTOR, expectArrivalsReachable, findCanvasBlankPoint, findEdgeHitPoint, findNodeHitPoint, readCanvasFreeArea, waitForCanvasViewportSettled,
 } from './_canvasHit.mjs'
 import { launchCoreSmoke } from './core-smoke/fixture.mjs'
 import { canvasAddBar, canvasControlsHelpDialog, canvasFitView, canvasResetView, canvasZoomStep, openCanvasControlsHelp, revealCanvasDock } from './_shell.mjs'
@@ -1210,7 +1210,6 @@ try {
     await cdp.send('Performance.enable')
     const metrics = async () =>
       Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]))
-    const panPoint = await findBlankPoint()
     // 平移方向朝画布中心：让选中卡留在视野里、不被推到停靠物（左侧工具条、底部导航）边缘。
     // 当初这么选是为了躲旧浮框的 clamp 重定位；2026-09-25 起浮框钉在节点下方（composerCanvasPlacement.ts，
     // 只看节点尺寸 + 缩放），平移时不再重新定位，这条理由已不成立——方向保持不变，量的仍是平移本身。
@@ -1222,6 +1221,25 @@ try {
       const sy = (stage.top + stage.bottom) / 2 - (selected.top + selected.bottom) / 2
       return { x: sx >= 0 ? 1 : -1, y: sy >= 0 ? 1 : -1 }
     })
+    // 整笔都得留在看得见的空地里：平移时画面跟着手走，指针底下一直是同一块空白，能被扫到的只有不随画面动的东西——
+    // 停靠条、浮窗，以及舞台外紧贴右边的 Agent 栏拖柄（悬停时高度过渡，逐帧重排）。空地从落点、「适应」用的同一个主人读
+    // （readCanvasFreeArea），起点只在「空地朝笔画方向扣掉一整笔」里找，终点因此也在空地里，结构上扫不到别的组件。
+    // 2026-12-17：「适应」改为框进空地后，旧写法（整块舞台里找起点）起点落到右侧 0.86 列，往右 118px 正好停在拖柄上，
+    // 量到的 18 次布局全是拖柄的悬停过渡（CDP 布局失效追踪），不是平移路径。
+    const PAN_MOVES = 60
+    const PAN_STEP = { x: 2, y: 1 }
+    const PAN_MARGIN = 8
+    const stroke = { x: (PAN_MOVES - 1) * PAN_STEP.x, y: (PAN_MOVES - 1) * PAN_STEP.y }
+    const free = await readCanvasFreeArea(getWin())
+    const panStartArea = {
+      left: free.left + PAN_MARGIN + (panDirection.x < 0 ? stroke.x : 0),
+      right: free.right - PAN_MARGIN - (panDirection.x > 0 ? stroke.x : 0),
+      top: free.top + PAN_MARGIN + (panDirection.y < 0 ? stroke.y : 0),
+      bottom: free.bottom - PAN_MARGIN - (panDirection.y > 0 ? stroke.y : 0),
+    }
+    const panPoint = await findCanvasBlankPoint(getWin(), { within: panStartArea })
+    if (!panPoint) throw new Error(`WALK FAIL: 可见空地扣掉一整笔后找不到空白起点，这一笔会扫出空地：${JSON.stringify({ free, panStartArea })}`)
+    console.log(`  · 平移笔画 (${panPoint.x}, ${panPoint.y}) → (${panPoint.x + panDirection.x * stroke.x}, ${panPoint.y + panDirection.y * stroke.y})，可见空地 x ${Math.round(free.left)}–${Math.round(free.right)}、y ${Math.round(free.top)}–${Math.round(free.bottom)}`)
     // 只渲染可见节点：平移把卡带进 / 带出视野时，React 挂载 / 卸载那几张卡会各触发一次布局——那是虚拟化本身的代价，
     // 不是「平移路径上读了尺寸」。所以按帧数一数这段里节点层真的增删过几次，每一帧挂卸放行一次布局。
     // empty 夹具只有两张卡、一直都在视野里，这个数是 0，判据与原来逐字相同。
@@ -1237,8 +1255,8 @@ try {
     const beforeMetrics = await metrics()
     await getWin().mouse.move(panPoint.x, panPoint.y)
     await getWin().mouse.down()
-    for (let step = 0; step < 60; step += 1) {
-      await getWin().mouse.move(panPoint.x + panDirection.x * step * 2, panPoint.y + panDirection.y * step, { steps: 1 })
+    for (let step = 0; step < PAN_MOVES; step += 1) {
+      await getWin().mouse.move(panPoint.x + panDirection.x * step * PAN_STEP.x, panPoint.y + panDirection.y * step * PAN_STEP.y, { steps: 1 })
       await getWin().waitForTimeout(16)
     }
     await getWin().mouse.up()

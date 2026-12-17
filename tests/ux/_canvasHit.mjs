@@ -51,21 +51,33 @@ const SCAN_RATIOS = {
  * （见 tests/ux/canvas-perf/gestureGeometry.mjs 的完整根因注释）。
  * 默认 0 = 保持原行为，只有需要「起点必须可复现」的调用方才传。
  *
+ * `within`（屏幕坐标 { left, top, right, bottom }）把扫描范围收进这块再和 stage 取交，
+ * 例如 `readCanvasFreeArea` 读出的可见空地里再扣掉一笔手势的长度：起点在里面，整笔就出不了这块。
+ *
  * @param {import('@playwright/test').Page} page
- * @param {{ preference?: 'default' | 'bottom' | 'top-left', inset?: number }} [options]
+ * @param {{ preference?: 'default' | 'bottom' | 'top-left', inset?: number, within?: { left: number, top: number, right: number, bottom: number } }} [options]
  * @returns {Promise<{ x: number, y: number } | null>} 屏幕坐标；找不到返回 null（调用方须 fail-closed）
  */
-export async function findCanvasBlankPoint(page, { preference = 'default', inset = 0 } = {}) {
+export async function findCanvasBlankPoint(page, { preference = 'default', inset = 0, within = null } = {}) {
   const ratios = SCAN_RATIOS[preference]
   if (!ratios) throw new Error(`findCanvasBlankPoint: 未知 preference「${preference}」`)
   if (!Number.isFinite(inset) || inset < 0) {
     throw new Error(`findCanvasBlankPoint: inset 必须是非负有限数，收到 ${JSON.stringify(inset)}`)
   }
   return page.evaluate(
-    ({ rows, columns, stageSelector, paneSelector, inset: insetPx }) => {
+    ({ rows, columns, stageSelector, paneSelector, inset: insetPx, within: area }) => {
       const stage = document.querySelector(stageSelector)
       if (!stage) return null
-      const full = stage.getBoundingClientRect()
+      const stageRect = stage.getBoundingClientRect()
+      const full = area
+        ? (() => {
+          const left = Math.max(stageRect.left, area.left)
+          const top = Math.max(stageRect.top, area.top)
+          const right = Math.min(stageRect.right, area.right)
+          const bottom = Math.min(stageRect.bottom, area.bottom)
+          return { left, top, right, bottom, width: right - left, height: bottom - top }
+        })()
+        : stageRect
       // 缩到装不下就直接返回 null，让调用方 fail-closed——缩过头再扫等于扫了个空矩形，
       // 却会安静地退化成「这一屏没有空白」，把配置错误伪装成环境问题。
       if (full.width - insetPx * 2 <= 0 || full.height - insetPx * 2 <= 0) return null
@@ -106,8 +118,36 @@ export async function findCanvasBlankPoint(page, { preference = 'default', inset
       stageSelector: CANVAS_STAGE_SELECTOR,
       paneSelector: CANVAS_PANE_SELECTOR,
       inset,
+      within,
     },
   )
+}
+
+/**
+ * 用户此刻看得见的那块空地（屏幕坐标）：舞台扣掉底部停靠条和浮窗后最大的一块。
+ * 读的是落点、「适应」用的同一个主人（canvasVisibleArea.readCanvasView，经 E2E 桥 `__nomiReadCanvasView`），
+ * 走查不另算一份。桥没挂（没打 `__nomiE2E`）或空地为空时直接抛错，不退回整块舞台。
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<{ left: number, top: number, right: number, bottom: number }>}
+ */
+export async function readCanvasFreeArea(page) {
+  const area = await page.evaluate((stageSelector) => {
+    const read = window.__nomiReadCanvasView
+    const stage = document.querySelector(stageSelector)
+    if (typeof read !== 'function' || !stage) return { error: typeof read !== 'function' ? '没有 E2E 桥 __nomiReadCanvasView' : '画布没挂载' }
+    const view = read()
+    const origin = stage.getBoundingClientRect()
+    if (!view || !(view.free.width > 0 && view.free.height > 0)) return { error: `可见空地为空：${JSON.stringify(view)}` }
+    return {
+      left: origin.left + view.free.left,
+      top: origin.top + view.free.top,
+      right: origin.left + view.free.left + view.free.width,
+      bottom: origin.top + view.free.top + view.free.height,
+    }
+  }, CANVAS_STAGE_SELECTOR)
+  if (area.error) throw new Error(`WALK FAIL: 读不到可见空地（${area.error}）`)
+  return area
 }
 
 /**
