@@ -4,7 +4,7 @@ import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { composerHorizontalOverhang, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
-import { placeBlockInVisibleArea, publishCanvasStageSize, visibleCanvasRect, visibleInsertionAreaSize, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
+import { placeBlockInVisibleArea, registerCanvasViewMeasure, visibleCanvasRect, visibleInsertionAreaSize, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
 
 const stageSize = { width: 1000, height: 600 }
 const stage = { stage: stageSize, free: { left: 0, top: 0, width: 1000, height: 600 } }
@@ -32,9 +32,26 @@ describe('canvasVisibleArea', () => {
   })
 
   it('a zero-size measurement (canvas hidden) never overwrites the last real stage', () => {
-    publishCanvasStageSize(stageSize, stage.free)
-    publishCanvasStageSize({ width: 0, height: 0 }, { left: 0, top: 0, width: 0, height: 0 })
+    let now = stage
+    registerCanvasViewMeasure(() => now)
+    now = { stage: { width: 0, height: 0 }, free: { left: 0, top: 0, width: 0, height: 0 } }
     expect(visibleCanvasRect('shots')).toEqual({ x: 400, y: 200, width: 2000, height: 1200 })
+  })
+
+  it('reads are live: what the host measures now, not what it measured at registration', () => {
+    let now = stage
+    registerCanvasViewMeasure(() => now)
+    now = { stage: stageSize, free: { left: 0, top: 0, width: 600, height: 600 } }
+    expect(visibleCanvasRect('shots')).toEqual({ x: 400, y: 200, width: 1200, height: 1200 })
+  })
+
+  it('unregistering a replaced host does not unregister the current one', () => {
+    const stale = registerCanvasViewMeasure(() => stage)
+    let now = stage
+    registerCanvasViewMeasure(() => now)
+    stale()
+    now = { stage: stageSize, free: { left: 0, top: 0, width: 600, height: 600 } }
+    expect(visibleCanvasRect('shots')).toEqual({ x: 400, y: 200, width: 1200, height: 1200 })
   })
 
   describe('placeBlockInVisibleArea', () => {

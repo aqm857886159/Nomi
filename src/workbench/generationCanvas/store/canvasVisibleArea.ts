@@ -11,10 +11,12 @@ import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
  * ——视口一挪开，新东西就落在屏外，再靠「落地后把画布挪过去」补救，那一挪就是用户说的「闪一下找不到」）。
  *
  * 三个输入各有唯一来源：
- *   - 舞台尺寸 + 空地：画布宿主量到的真实尺寸（`useGenerationCanvasReactFlowHostEffects` 的 ResizeObserver），经
- *     `publishCanvasStageSize` 发布到这里——store 层的 addNode 够不到 React 组件，只能读这份发布值。
- *     「空地」= 舞台扣掉底部停靠条（`data-canvas-bottom-dock`）和浮层后最大的一块，与对焦用的是同一个
- *     `resolveFreeViewRect`（2026-11-15：以前新建把整个舞台当可见区，下沿其实被加节点条等盖着，节点的底栏就落到它们后面）；
+ *   - 舞台尺寸 + 空地：画布宿主（`useGenerationCanvasReactFlowHostEffects`）把自己的现量函数登记到这里
+ *     （`registerCanvasViewMeasure`），store 层的 addNode 够不到 React 组件，要用时现调它。
+ *     「空地」= 舞台扣掉底部停靠条（`data-canvas-bottom-dock`）和浮层后最大的一块，与对焦、「适应」用的是同一个
+ *     `editingView`（2026-11-15：以前新建把整个舞台当可见区，下沿其实被加节点条等盖着，节点的底栏就落到它们后面）。
+ *     2026-12-17：以前这里存的是宿主尺寸变化时发布的一份值，浮动 Agent 窗打开 / 拖动 / 关上不改宿主尺寸，
+ *     那份值就过期了，新卡照样落到浮窗底下。现在每次读都现量，过期这一类没有了；
  *   - 视口：`workbenchStore.categoryViewports[分类]`（按分类记忆，用户移动结束时写）。
  * 画布从没挂载过（例如一直在「创作」页）时舞台尺寸是 0，没有「可见区」可言，返回 null 由调用方用它自己的布局。
  */
@@ -22,17 +24,26 @@ type Size = { width: number; height: number }
 export type CanvasRect = { x: number; y: number; width: number; height: number }
 /** 舞台坐标系（左上角 = 舞台左上角）里的一块屏幕矩形。 */
 export type StageRect = { left: number; top: number; width: number; height: number }
-type PublishedView = { stage: Size; free: StageRect }
+export type CanvasView = { stage: Size; free: StageRect }
 
-let published: PublishedView = { stage: { width: 0, height: 0 }, free: { left: 0, top: 0, width: 0, height: 0 } }
+let measure: (() => CanvasView) | null = null
+let lastOnScreen: CanvasView = { stage: { width: 0, height: 0 }, free: { left: 0, top: 0, width: 0, height: 0 } }
+
+/** 画布宿主登记「此刻量一次」的函数；返回注销函数。同一时刻只有一个画布宿主。 */
+export function registerCanvasViewMeasure(fn: () => CanvasView): () => void {
+  measure = fn
+  readCanvasView()
+  return () => { if (measure === fn) measure = null }
+}
 
 /**
- * 量到 0×0（画布被藏在「创作」页、切页重挂那一帧）不覆盖：那时用户回到画布看到的仍是上一次那么大的一块，
- * Agent 在别的页替他建的卡照样该落进那一块里。
+ * 此刻的舞台与空地：画布在屏上就现量。量到 0×0（画布被藏在「创作」页、切页重挂那一帧）时给最后一次在屏上量到的：
+ * 那时用户回到画布看到的仍是那么大的一块，Agent 在别的页替他建的卡照样该落进那一块里。
  */
-export function publishCanvasStageSize(stage: Size, free: StageRect): void {
-  if (!(stage.width > 0 && stage.height > 0)) return
-  published = { stage: { width: stage.width, height: stage.height }, free: { ...free } }
+export function readCanvasView(): CanvasView {
+  const now = measure?.()
+  if (now && now.stage.width > 0 && now.stage.height > 0) lastOnScreen = { stage: { ...now.stage }, free: { ...now.free } }
+  return lastOnScreen
 }
 
 function viewportFor(categoryId: string): { zoom: number; offset: { x: number; y: number } } {
@@ -46,13 +57,13 @@ function toCanvas(categoryId: string, screen: StageRect): CanvasRect {
 }
 
 /** 某分类此刻（或上次离开时）看得见且没被停靠条 / 浮层盖住的那块画布矩形（空地），画布坐标。舞台未知时 null。 */
-export function visibleCanvasRect(categoryId: string, view: PublishedView = published): CanvasRect | null {
+export function visibleCanvasRect(categoryId: string, view: CanvasView = readCanvasView()): CanvasRect | null {
   if (!(view.stage.width > 0 && view.stage.height > 0 && view.free.width > 0 && view.free.height > 0)) return null
   return toCanvas(categoryId, view.free)
 }
 
 /** 整个画布舞台在画布坐标系下的矩形（与 `useCanvasArrivalHint` 判「看得见」同一把尺）。 */
-export function stageCanvasRect(categoryId: string, view: PublishedView = published): CanvasRect | null {
+export function stageCanvasRect(categoryId: string, view: CanvasView = readCanvasView()): CanvasRect | null {
   if (!(view.stage.width > 0 && view.stage.height > 0)) return null
   return toCanvas(categoryId, { left: 0, top: 0, width: view.stage.width, height: view.stage.height })
 }
@@ -70,7 +81,7 @@ export function placeBlockInVisibleArea(
   categoryId: string,
   items: readonly CanvasRect[],
   occupied: readonly CanvasRect[],
-  view: PublishedView = published,
+  view: CanvasView = readCanvasView(),
 ): { x: number; y: number }[] {
   const original = items.map((item) => ({ x: item.x, y: item.y }))
   const area = visibleCanvasRect(categoryId, view)
@@ -102,7 +113,7 @@ export type InsertionSizedNode = Parameters<typeof resolveNodeVisualSize>[0]
 export function visibleInsertionPoint(
   categoryId: string,
   node?: InsertionSizedNode,
-  view: PublishedView = published,
+  view: CanvasView = readCanvasView(),
 ): { x: number; y: number } | null {
   const area = visibleCanvasRect(categoryId, view)
   if (!area) return null

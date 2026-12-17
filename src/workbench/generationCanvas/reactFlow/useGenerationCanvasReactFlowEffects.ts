@@ -13,7 +13,7 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { composerFocusFootprint } from '../nodes/composerCanvasPlacement'
 import { FOCUS_GENERATION_NODE_EVENT, resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { publishCanvasStageSize } from '../store/canvasVisibleArea'
+import { readCanvasView, registerCanvasViewMeasure } from '../store/canvasVisibleArea'
 import type { GenerationFlowEdge, GenerationFlowNode } from './generationCanvasReactFlowAdapter'
 import { resolveCanvasFocusViewport, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
 import { editingView } from './selectionComposerViewport'
@@ -138,18 +138,25 @@ export function useGenerationCanvasReactFlowHostEffects({
   React.useEffect(() => {
     const host = hostRef.current
     if (!host) return undefined
+    // 新东西落在可见区要知道「可见区多大」：store 层的 addNode 够不到这个组件，要用时现调这里登记的量法（canvasVisibleArea）。
+    // 「空地」= 扣掉底部停靠条和浮层后最大的一块，对焦、「适应」用的同一个 editingView，新节点连底栏要落在这块里。
+    const unregister = registerCanvasViewMeasure(() => {
+      const rect = host.getBoundingClientRect()
+      return { stage: { width: rect.width, height: rect.height }, free: editingView(host) }
+    })
     const updateSize = () => {
       const rect = host.getBoundingClientRect()
       setStageSize({ width: rect.width, height: rect.height })
-      // 新东西落在可见区要知道「可见区多大」：store 层的 addNode 够不到这个组件，读的是这份发布值（canvasVisibleArea）。
-      // 同时发布「空地」（扣掉底部停靠条和浮层后最大的一块，对焦用的同一个算法），新节点连底栏要落在这块里。
-      const free = editingView(host)
-      publishCanvasStageSize({ width: rect.width, height: rect.height }, free)
+      // 尺寸一变就量一次：画布随后被藏起来时，「最后一次在屏上量到的」至少和最后的尺寸一致。
+      readCanvasView()
     }
     updateSize()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateSize)
     observer?.observe(host)
-    return () => observer?.disconnect()
+    return () => {
+      observer?.disconnect()
+      unregister()
+    }
   }, [hostRef, setStageSize])
 
   React.useEffect(() => {
