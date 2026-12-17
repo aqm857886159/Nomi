@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url'
 import { ensureElectronSignature } from '../../scripts/ensure-electron-signature.mjs'
 import { installFeelObserver } from './_feel-observer.mjs'
 import { boundRawInput } from './_rawInputBound.mjs'
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 import { REAL_CREDENTIAL_MARKER } from './_realProfile.mjs'
 import { assertElectronBuildArtifacts } from '../../scripts/electron-build-artifacts.mjs'
 import { assertFreshBuild } from '../../scripts/package-build-stamp.mjs'
@@ -155,8 +156,8 @@ export function spawnQuietElectron(appArgs, options = {}) {
   return spawn(command, args, spawnOptions)
 }
 
-/** 跳过约定：退出码 125（scripts/nightly-walk-summary.mjs 把它记成「跳过」，不算失败）。 */
-export const WALK_SKIPPED_EXIT_CODE = 125
+/** 跳过约定：退出码见 _walkSkipCode.mjs（唯一出处；scripts/nightly-walk-summary.mjs 的 walkVerdict 把它判成「跳过」，不算失败）。 */
+export { WALK_SKIPPED_EXIT_CODE }
 
 export class WalkSkippedError extends Error {
   constructor(reason) {

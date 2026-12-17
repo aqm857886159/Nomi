@@ -13,6 +13,7 @@ import { nightlyCommentMark } from './lib/nightlyIssueComment.mjs'
 import { perfSmokePlanFor } from './nightly-perf-smoke.mjs'
 // 只引证据目录的主人（纯 Node 内置）：--manifest 那一步在 pnpm install 之前跑；uiDriverOptions.mjs 一加载就扫旧数据夹具，不引。
 import { isEvidenceTempDir } from '../tests/ux/_walkEvidence.mjs'
+import { WALK_SKIPPED_EXIT_CODE } from '../tests/ux/_walkSkipCode.mjs'
 
 export const WAKE_FAIL_RATE = 0.2
 export const WAKE_FAIL_COUNT = 30
@@ -37,6 +38,27 @@ export const ENV_SIGNATURES = [
   { id: 'real-media-missing', pattern: /ENOENT[^\n]*(Movies|Pictures|real-media)/i, note: '真实媒体目录不存在' },
 ]
 
+
+/**
+ * 一条走查的结论只在这里判：0 绿；跳过码（唯一出处 tests/ux/_walkSkipCode.mjs）= 声明了没跑，不算绿也不算红；其余、含读不出的，红。
+ * 工作流 bash 不比对数字：每条的码写进 results-*.tsv，job 成败由 --verdict 读这张表按这里的结论定。
+ */
+export function walkVerdict(status) {
+  const code = Number(status)
+  if (code === 0) return 'green'
+  if (code === WALK_SKIPPED_EXIT_CODE) return 'skipped'
+  return 'red'
+}
+
+/** 一张 results-*.tsv 里有没有红：0 = 没有（全绿或跳过），1 = 有。读不到文件按红，不当成「没有走查」。 */
+export function verdictExitCode(tsvFile) {
+  if (!fs.existsSync(tsvFile)) return 1
+  const reds = fs.readFileSync(tsvFile, 'utf8').split('\n').filter(Boolean).filter((line) => {
+    const status = line.split('\t')[1]
+    return !/^\d+$/.test(status ?? '') || walkVerdict(status) === 'red'
+  })
+  return reds.length ? 1 : 0
+}
 
 export function readRows(root) {
   if (!fs.existsSync(root)) return []
@@ -127,10 +149,10 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
   const missing = allMissing.filter((walk) => !perfSet.has(walk))
   const perfMissing = allMissing.filter((walk) => perfSet.has(walk))
   const passed = walkRows.filter((r) => r.status === 0)
-  const skipped = walkRows.filter((r) => r.status === 125)
-  const failed = walkRows.filter((r) => r.status !== 0 && r.status !== 125)
+  const skipped = walkRows.filter((r) => walkVerdict(r.status) === 'skipped')
+  const failed = walkRows.filter((r) => walkVerdict(r.status) === 'red')
   const perfPassed = perfRows.filter((r) => r.status === 0)
-  const perfFailed = perfRows.filter((r) => r.status !== 0)
+  const perfFailed = perfRows.filter((r) => walkVerdict(r.status) === 'red')
   const columns = { gate: [], env: [], unknown: [] }
   const evidence = new Map()
   for (const r of [...failed, ...perfFailed]) {
@@ -196,7 +218,7 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
 export const FAILURE_SHOT_DIRS = Object.freeze(['artifacts/feel', 'tests/ux/shots'])
 export function collectFailureShots({ root = repoRoot, scratch = os.tmpdir(), walk, status, since, into }) {
   if (!walk || !into || ![status, since].every((value) => /^\d+$/.test(String(value)))) throw new Error('用法：--failure-shots <归档目录> <走查> <退出码> <开跑毫秒>')
-  if (Number(status) === 0 || Number(status) === 125) return []
+  if (walkVerdict(status) !== 'red') return []
   const fresh = (file) => fs.statSync(file).mtimeMs >= Number(since)
   const inCheckout = (file) => { const relative = path.relative(root, file); return relative !== '' && !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative) }
   const sheetShots = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).map((record) => record?.screenshot).filter((shot) => typeof shot === 'string') } catch { return [] } }
@@ -267,9 +289,10 @@ function mergeState(result, prior) {
   for (const r of result.stateRows) {
     const previous = state.walks[r.walk]
     const entry = previous
-    entry.lastObservedStatus = r.status === 125 ? 'skipped' : r.status === 0 ? 'green' : 'red'
-    if (r.status === 125) continue
-    if (r.status === 0) {
+    const verdict = walkVerdict(r.status)
+    entry.lastObservedStatus = verdict
+    if (verdict === 'skipped') continue
+    if (verdict === 'green') {
       if (entry.lastKnownStatus === 'red') entry.episodes.push({ firstObservedRed: entry.firstObservedRed, resolved: result.receipt })
       entry.lastKnownStatus = 'green'; entry.lastGreen = result.receipt
       entry.firstObservedRed = null
@@ -282,7 +305,7 @@ function mergeState(result, prior) {
     entry.latestEvidenceRun = result.receipt.run
     state.walks[r.walk] = entry
   }
-  const recovered = !result.debtBlocked && prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.skipped.length === 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green')
+  const recovered = !result.debtBlocked && prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.passed.length > 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green' || (w.lastKnownStatus === 'unknown' && w.lastObservedStatus === 'skipped'))
   const integrityRegressed = prior.status === 'ok' && prior.state.integrityComplete && !result.integrity.complete
   const justRecovered = recovered && !prior.state?.recovered
   state.latestRun = result.receipt
@@ -362,6 +385,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     let result
     try { result = readState(fs.readFileSync(target, 'utf8')) } catch { result = { status: 'unknown', state: null } }
     console.log(JSON.stringify(result)); process.exitCode = result.status === 'ok' ? 0 : 1
+  } else if (mode === '--verdict') {
+    // 工作流每批 / 冒烟跑完后问一次：这张结果表里有没有红。跳过（声明了没跑）不算红；这是 job 成败的唯一依据。
+    process.exitCode = verdictExitCode(target)
+  } else if (mode === '--skip-code') {
+    console.log(String(WALK_SKIPPED_EXIT_CODE))
   } else if (mode === '--failure-shots') {
     const [walk, status, since] = process.argv.slice(4)
     const copied = collectFailureShots({ walk, status, since, into: target })

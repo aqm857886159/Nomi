@@ -474,3 +474,65 @@ test('工作流在每条走查定了结论之后归档、出错不打断后面�
   const pattern = workflow.jobs.report.steps.find((s) => s.uses?.startsWith('actions/download-artifact')).with.pattern
   assert.equal(upload.with.name.startsWith(pattern.replace('*', '')), false, '汇总只下载日志，不下载截图')
 })
+
+// 「未跑」只有一个判官（2026-12-17，批 0 三晚都红：mcp-key-window 退出 125，工作流 bash 当红、汇总当跳过）。
+test('walkVerdict：125 跳过、0 绿、1 与读不出的红；码只出自 tests/ux/_walkSkipCode.mjs', async () => {
+  const { WALK_SKIPPED_EXIT_CODE } = await import('../tests/ux/_walkSkipCode.mjs')
+  assert.equal(WALK_SKIPPED_EXIT_CODE, 125)
+  assert.equal(summary.walkVerdict(125), 'skipped')
+  assert.equal(summary.walkVerdict('125'), 'skipped')
+  assert.equal(summary.walkVerdict(0), 'green')
+  assert.equal(summary.walkVerdict(1), 'red')
+  assert.equal(summary.walkVerdict(124), 'red')
+  assert.equal(summary.walkVerdict(NaN), 'red')
+  assert.equal(summary.walkVerdict(undefined), 'red')
+  const launcher = await import('../tests/ux/_launchApp.mjs')
+  assert.equal(launcher.WALK_SKIPPED_EXIT_CODE, WALK_SKIPPED_EXIT_CODE, '启动器沿用同一个码，不另立')
+})
+
+test('--verdict：只有 125 与 0 的批不红；任何一条真退出 1 仍红；表读不到按红；--skip-code 给工作流', (t) => {
+  const dir = makeTempDir('nightly-verdict-')
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const table = (name, lines) => { const file = path.join(dir, name); fs.writeFileSync(file, lines.map((l) => l.join('\t')).join('\n') + '\n'); return file }
+  const run = (file) => spawnSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--verdict', file], { encoding: 'utf8' }).status
+  const skipOnly = table('skip.tsv', [['a.walk.mjs', '0', '3', 'a.log'], ['tests/ux/mcp-key-window.walk.mjs', '125', '1', 'b.log']])
+  assert.equal(run(skipOnly), 0, '125 + 0：批不红')
+  assert.equal(summary.verdictExitCode(skipOnly), 0)
+  const oneRed = table('red.tsv', [['a.walk.mjs', '0', '3', 'a.log'], ['b.walk.mjs', '125', '1', 'b.log'], ['c.walk.mjs', '1', '2', 'c.log']])
+  assert.equal(run(oneRed), 1, '混着 125，一条真退出 1：批仍红')
+  assert.equal(run(table('green.tsv', [['a.walk.mjs', '0', '3', 'a.log']])), 0)
+  assert.equal(run(table('garbled.tsv', [['a.walk.mjs', 'x', '3', 'a.log']])), 1, '码读不出按红')
+  assert.equal(run(path.join(dir, 'missing.tsv')), 1, '表不存在按红，不当成「没有走查」')
+  assert.equal(execFileSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--skip-code'], { encoding: 'utf8' }).trim(), '125')
+})
+
+test('recovered：跳过（声明了没跑）不挡恢复也不冒充绿；跳过盖不掉旧红；一条绿都没有不算恢复', () => {
+  const red = publish([row('a.walk.mjs'), row('mcp-key-window.walk.mjs', 125)])
+  assert.doesNotMatch(red.comments.join(''), /已恢复/)
+  const green = publish([row('a.walk.mjs', 0), row('mcp-key-window.walk.mjs', 125)], red.body)
+  assert.equal(green.comments.filter((c) => /已恢复/.test(c)).length, 1, '真红转绿、只剩一条一直跳过的走查：能关单')
+  assert.equal(summary.readState(green.body).state.walks['mcp-key-window.walk.mjs'].lastKnownStatus, 'unknown', '跳过不记成绿')
+  // 全部拦下：把所有走查都当跳过，或者旧红这晚只是跳过，都不能宣布恢复
+  const allSkipped = publish([row('a.walk.mjs', 125), row('mcp-key-window.walk.mjs', 125)], green.body)
+  assert.doesNotMatch(allSkipped.comments.join(''), /已恢复/)
+  const redThenSkipped = publish([row('a.walk.mjs', 125), row('mcp-key-window.walk.mjs', 125)], red.body)
+  assert.doesNotMatch(redThenSkipped.comments.join(''), /已恢复/)
+  assert.equal(summary.readState(redThenSkipped.body).state.walks['a.walk.mjs'].lastKnownStatus, 'red')
+  // 跳过混着真退出 1：仍红
+  const stillRed = summarize([row('a.walk.mjs', 0), row('b.walk.mjs', 125), row('c.walk.mjs', 1)])
+  assert.equal(stillRed.failed.length, 1)
+  assert.equal(stillRed.skipped.length, 1)
+})
+
+test('工作流不再在 bash 里自判红：没跑的码从汇总读，job 成败走 --verdict（免费走查批与性能冒烟两处）', () => {
+  const workflow = load(fs.readFileSync('.github/workflows/nightly-walkthroughs.yml', 'utf8'))
+  const free = workflow.jobs.walks.steps.find((s) => s.name === 'Run non-paid walkthrough batch').run
+  const perf = workflow['jobs']['perf-smoke'].steps.find((s) => s.name?.startsWith('Run perf scenario smoke')).run
+  for (const script of [free, perf]) {
+    assert.doesNotMatch(script, /failed=/, 'bash 不再攒自己的红标志')
+    assert.doesNotMatch(script, /"\$status" -ne 0/, 'bash 不再自己比对退出码')
+    assert.doesNotMatch(script, /status=125\b/, '没跑的码不在 bash 里写死')
+    assert.match(script, /nightly-walk-summary\.mjs --verdict /)
+  }
+  assert.match(free, /--skip-code/)
+})

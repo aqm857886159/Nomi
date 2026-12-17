@@ -1,0 +1,56 @@
+# 方向检查：「一个 diff 要跑哪些验证」——夜跑的「未跑 / 红 / 绿」由谁说了算，付费演练谁点名
+
+**全图**　夜跑一个走查的结论链：走查退出码（跳过码唯一出处 `tests/ux/_walkSkipCode.mjs`，`_launchApp.mjs` 重新导出）→ 工作流写 `results-*.tsv` → `scripts/nightly-walk-summary.mjs` 判红 / 绿 / 跳过并写问题单。付费演练链：`tests/ux/_paidRehearsalBatch.mjs` 夜里批 0 才跑；PR 上的验证分档（`scripts/validation-policy.mjs`）不点名它们。表外。
+
+### 0. 一句话根因
+
+同一个事实有两个以上的判官：「未跑（125）」在工作流 bash 和汇总脚本各判一遍，「改了 MCP 结果投影要跑哪份演练」在分档里根本没人判，只能等夜跑红。
+
+### 1. 归类表：bug → 直接原因 → 类
+
+| 提交 / bug | 直接原因 | 类 |
+|---|---|---|
+| 批 0 三晚红（49820308325 / 49885672579 / 49971483160） | mcp-key-window 退出 125；工作流 bash `:88`/`:235` 的 `-ne 0` 当红，汇总 `:130` 当跳过；`recovered` 还要求零跳过，单永远关不掉 | 判官分叉（码在四处各自读） |
+| external-agent-gate 12-13 夜起红 | ac8e0ecf8 / b91671732 把 MCP 文本块改成给人看的散文，走查仍从文本里抠 JSON 读 contract | 谁读哪份输出没有登记，改写的一方不知道要跑它 |
+| agent-gpt6 12-12 夜起红 | 12-05 拍板新对话默认档从中起，走查仍按「没选档不带 include」判 | 拍板落进产品，读它的走查没有跟 |
+| archetype-batch1 停在第 3 个样 | 12-15 发送键按余额判（`sendCostLowBalance.ts`），演练替身答余额 1，Seedance 2.5 1080p 约 16.7 积分 → ↑ 变「去充值」，点了既无请求也无确认框，干等到 120 秒 | 同上；且与 12-15 Metaso 同一形状（`_paidRun.mjs` 里注释已写「仅够接入还不够」），没有扩到 APIMart |
+
+### 2. 为什么这一类会一直出现
+
+验证的「谁读什么」靠人记：付费脚本（`*.paid.mjs`）不在 PR 的走查名单里，夜里才跑，改产品的一方既看不到它读什么，分档也不点名。判官分叉同理：125 的含义写在启动器注释里，三处各抄一份判断。夜跑那一端「声明了没跑」本来是中性的（GitHub Actions 的 skipped / neutral、JUnit / TAP 的 `# SKIP` 都不算失败），我们却在 bash 里按「非 0 即红」又判了一遍。
+
+铁律 ⑩ ⑪ ⑫：不适用（走查与夜跑工具，不是创作者路径）。
+
+### 3. 不改结构的话，接下来会冒出什么
+
+| 预测 | 怎么验证 |
+|---|---|
+| 再有一条走查按声明跳过（前台、真实素材），批 0 又红，问题单关不掉 | `node --test scripts/nightly-walk-summary.node-test.mjs`：`--verdict` 对 125 + 0 退出 0、混入一条 1 退出 1；工作流脚本里没有 `-ne 0` 自判 |
+| 下一次改 MCP 结果投影，读它的演练夜里才红 | `node --test scripts/validation-policy.node-test.mjs`：改 `mcpToolResults*.ts` 等必须点名 `external-agent-gate-confirm.paid.mjs` |
+| 发送键新增一类拦截（价目、额度），演练替身答的数不够，演练停在点击之后 | `npx vitest run tests/ux/_paidRun.test.mjs`：APIMart 替身余额 ≥ 100 |
+
+**复查日 2027-01-17**：夜跑问题单连续两周内没有「全是跳过却红」，批 0 的演练无新增「过时」类红；有就重开。
+
+### 4. 靶子独立性检查
+
+旧案是真数据：run 49885672579 / 49971483160 的批 0 日志、`scripts/fixtures/nightly-summary/42471617380-results-1.tsv` 里真有 125 的行、12-13 夜 external-agent-gate 的收据。全部拦下（把所有 125 当跳过）会让「一条真退出 1 仍红」的测试红；什么都不做会让 125 + 0 的测试红。
+
+### 5. 这一整块归谁（P0）
+
+这一整块：夜跑里「这条走查没跑」的含义，与「改了什么要跑哪份付费演练」。
+归谁：我们唯一的主人 `scripts/nightly-walk-summary.mjs` 的 `walkVerdict`（码取自 `tests/ux/_walkSkipCode.mjs:5`）；分档侧 `scripts/validation-policy.mjs` 的 `PAID_REHEARSAL_ROUTES`。做法同 GitHub Actions 步骤结论模型（success / failure / skipped / cancelled，skipped 不令 job 失败，https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/accessing-contextual-information-about-workflow-runs#steps-context ）和 TAP 的 `ok … # SKIP`。
+我们哪里绕开了它：`.github/workflows/nightly-walkthroughs.yml` 原 `:88`、`:235` 的 `if [ "$status" -ne 0 ]; then failed=1; fi` 自判红，原 `:75` 写死 `status=125`；本次删掉，改读汇总的 `--verdict` / `--skip-code`。`recovered`（`nightly-walk-summary.mjs` 原 `:285`）原要求零跳过，已改为跳过不挡恢复也不冒充绿。
+
+### 6. 三条路对比表 + 推荐
+
+| 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
+|---|---|---|---|---|---|
+| 沿原方向修 | 工作流 bash 里把 125 排除出 `failed` | 码与判断又多抄一份 | 会：下一个读码的地方再抄 | 低 | 否 |
+| 换一种做法 | 码单点（`_walkSkipCode.mjs`）、结论单点（`walkVerdict`），工作流只读汇总的结论；分档加「路径 → 演练」表并单测钉住 | 一个新小文件、两个 CLI 开关 | 不会从判官分叉出现；演练表没接进 CI 步骤前仍要人跑（见下） | 低 | 是 |
+| 删掉 | 删夜跑里的跳过概念 | 前台 / 真实素材类走查无处声明 | — | 高 | 否 |
+
+付费演练点名表本次只落分档的数据与单测（旧案：ac8e0ecf8 / b91671732 改过的投影文件；正例：`mcpHttpServer.ts` 等不碰投影的不触发）。把它接进 quality-gate 的 journeys 一步（`--print-paid-rehearsals` → `_paidRehearsalBatch.mjs --only`）要改 CI 工作流与它的守卫测试，不在本线范围，交协调定。
+
+### 7. 用户要权衡的核心
+
+不需要用户：全部是夜跑与走查工具内部的收口，不改产品行为。

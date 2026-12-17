@@ -60,8 +60,9 @@ export const REHEARSAL_FAKE_KEY = 'sk-nomi-rehearsal-fake-key-not-a-secret'
  */
 export function rehearsalFreeAnswers(seedOrProbe) {
   const probe = seedOrProbe?.credentialProbe ?? seedOrProbe
-  // Metaso 返回的是积分。只答 1 能通过凭据探测，但 H3 的默认报价会让单节点的生成按钮变成充值入口。
-  const balance = seedOrProbe?.key === METASO_ENV_KEY_VENDOR ? 1000 : 1
+  // Metaso / APIMart 返回的是积分。只答 1 能通过凭据探测，但默认报价（H3、Seedance 2.5 1080p 约 16.7 积分）会让单节点的生成按钮
+  // 变成「还差 N 积分 · 去充值」（12-15 起发送键按余额判，sendCostLowBalance.ts），演练点了没有请求也没有确认框。
+  const balance = [METASO_ENV_KEY_VENDOR, ENV_KEY_VENDOR].includes(seedOrProbe?.key) ? 1000 : 1
   const makeBody = (successPath) => {
     const body = {}
     let node = body
