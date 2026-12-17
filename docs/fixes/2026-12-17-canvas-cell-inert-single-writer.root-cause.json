@@ -67,11 +67,6 @@
       "path": "src/design/modalInputLayer.ts",
       "symbol": "useRegionCoveredByModalInputLayer",
       "responsibility": "Answer, from the one registry, whether a live region layer covers the given element; subscribe React to registry changes."
-    },
-    {
-      "path": "src/workbench/generation/GenerationWorkspace.tsx",
-      "symbol": "GenerationWorkspace",
-      "responsibility": "Render inert on the cell content wrapper and on the surface; the only writer."
     }
   ],
   "same_class_entry_points": [

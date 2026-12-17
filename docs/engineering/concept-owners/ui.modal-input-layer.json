@@ -18,6 +18,10 @@
     {
       "path": "src/design/modalInputLayer.ts",
       "symbol": "useModalInputLayer"
+    },
+    {
+      "path": "src/design/modalInputLayer.ts",
+      "symbol": "useRegionCoveredByModalInputLayer"
     }
   ],
   "forbidden_derivations": [],
