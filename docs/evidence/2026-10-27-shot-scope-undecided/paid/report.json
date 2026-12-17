@@ -1,0 +1,65 @@
+{
+  "script": "agent-shot-scope-real.paid.mjs",
+  "mode": "paid",
+  "startedAt": "2026-12-17T07:59:11.277Z",
+  "finishedAt": "2026-12-17T07:59:27.453Z",
+  "result": "failed",
+  "failure": "T1 没走通，后面的回合没有意义（一分钱没花）：没有出卡",
+  "buildMarker": "call generate again with shotIds naming them",
+  "model": "apimart/deepseek-v4-pro",
+  "image": "apimart/gemini-3.1-flash-image-preview",
+  "metrics": {
+    "toolWriteCorrect": "工具写对率 = 每回合模型发出的 draft_shots / generate 调用，和该回合期望的写法一致的回合数 / 8",
+    "turnSuccess": "回合成功率 = 每回合最后摆在用户面前的那张卡（或没有卡），和该回合期望的结果一致的回合数 / 8"
+  },
+  "numbers": {
+    "turns": 1,
+    "toolWriteCorrect": "0/1",
+    "turnSuccess": "0/1",
+    "t5Route": null,
+    "harnessErrors": 0
+  },
+  "hard": {
+    "checks": 0,
+    "failures": []
+  },
+  "gaugeProblems": [],
+  "spend": null,
+  "turns": [
+    {
+      "turn": "T1",
+      "ask": "画三张图：雨后水洼里漂着的红色纸船、窗台上晒太阳的橘猫、黄昏海边的灯塔，都是 1:1。起草好就出卡，我在卡上决定生成哪张。",
+      "startedAt": "2026-12-17T07:59:27.052Z",
+      "harnessError": null,
+      "settle": "settled",
+      "sendAttempts": 1,
+      "calls": [],
+      "card": null,
+      "offers": [],
+      "assistantSaid": [],
+      "hard": []
+    }
+  ],
+  "notes": [],
+  "brain": {
+    "text": {
+      "replies": 1,
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "models": {
+        "apimart/deepseek-v4-pro": 1
+      }
+    },
+    "mediaCalls": 0
+  },
+  "networkBlocked": [
+    {
+      "via": "rehearsal-vendor",
+      "host": "api.apimart.ai",
+      "url": "https://api.apimart.ai/v1/chat/completions"
+    }
+  ],
+  "walkOutputDir": "nomi-walk-EKDHwX"
+}
