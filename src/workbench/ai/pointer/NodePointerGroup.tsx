@@ -68,7 +68,7 @@ function NodePointerRows({
   const accessories = subjects.map((subject, index) => rowAccessory?.(subject, index) ?? null)
   const anyAccessory = accessories.some(Boolean)
   return (
-    <div className="flex min-w-0 flex-col gap-1.5" data-node-pointer-group="row">
+    <div className="flex min-w-0 flex-col gap-1.5" data-node-pointer-group="row" data-board="pointer.group">
       {subjects.slice(0, visible.shown).map((subject, index) => {
         const key = subject.nodeId || `row-${index}`
         const accessory = accessories[index]
@@ -159,7 +159,7 @@ export function NodePointerGroup({
   const hoveredSubject = subjects.find((subject) => subject.nodeId === hovered[hovered.length - 1])
   if (density === 'chip') {
     return (
-      <span data-node-pointer-group="chip">
+      <span data-node-pointer-group="chip" data-board="pointer.group">
         {subjects.slice(0, visible.shown).map((subject) => (
           <React.Fragment key={subject.nodeId}>
             <NodePointer subject={subject} density="chip" narrow={narrow} />{' '}
@@ -185,7 +185,7 @@ export function NodePointerGroup({
   const keys = shown.map((subject, index) => subject.nodeId || `cell-${index}`)
   const tails = nodePointerTitleTails(keys.map((key) => titles[key] ?? ''))
   return (
-    <div className="flex min-w-0 flex-col gap-1.5" data-node-pointer-group="card">
+    <div className="flex min-w-0 flex-col gap-1.5" data-node-pointer-group="card" data-board="pointer.group">
       <div className="grid min-w-0 grid-cols-3 gap-2">
         {shown.map((subject, index) => {
           const folded = Boolean(visible.hidden && index === visible.shown - 1)
