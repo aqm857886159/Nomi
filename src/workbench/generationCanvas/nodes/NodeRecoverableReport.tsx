@@ -127,7 +127,7 @@ export function NodeRecoverableReport({
 
       {/* 一行、永不出卡：主操作「重新取回」任何宽度都露在外面，其余收进设计系统唯一的 NomiOverflowRow（和失败卡同一套，
           量出来放不下才从右往左收进「⋯」；「再发一次」排第一，所以最后才收，进菜单后走同一个确认流程）。 */}
-      <div className="flex items-center gap-2">
+      <div data-board="retired.fail-footer-overflow" className="flex items-center gap-2">
         {onRecover ? (
           <WorkbenchButton
             size="sm"
