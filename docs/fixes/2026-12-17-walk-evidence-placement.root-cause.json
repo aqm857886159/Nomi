@@ -2,9 +2,9 @@
   "schema_version": 3,
   "id": "2026-12-17-walk-evidence-placement",
   "problem_type": "Walkthroughs choose their own evidence folder instead of asking the shared allocator, so a failed nightly run loses its screenshots or dirties the checkout",
-  "symptom": "Deliberately failing one walkthrough of each shape on 88f0004cd and collecting with the nightly command (scripts/nightly-walk-summary.mjs --failure-shots): shot-cut-empty-states (fixed names under os.tmpdir()) yielded none of its own screenshots, only the feel observer's contact image; library-language-switcher (a hidden folder in the checkout) had its screenshot collected only because the feel observer's contact sheet happened to name it, and left .library-lang-walk/ behind in the checkout; focus-indication (a makeTempDir folder) yielded 0 files because the folder is deleted when the process exits.",
-  "direct_cause": "tests/ux/shot-cut-empty-states.walk.mjs:31 wrote to path.join(os.tmpdir(), `nomi-shot-cut-${name}.png`); tests/ux/library-language-switcher.walk.mjs put screenshots in path.join(repoRoot, '.library-lang-walk'); tests/ux/focus-indication.walk.mjs:11 set NOMI_WALK_OUT to assertOutsideRepo(makeTempDir(...)), which scripts/_test-temp.mjs removes at exit. createRuntimeWalk in tests/ux/agent-runtime-walk-support.mjs defaulted to .tmp/pi-* inside the checkout for every walkthrough that did not set NOMI_WALK_OUT.",
-  "class_root": "walkEvidenceDir (2026-11-24) is the only folder the collector recognises, but nothing made walkthroughs use it. The 2026-12-17 gate (walk-evidence-flag) only stops a walkthrough from reading --out itself; it does not stop it from picking another folder. So 121 walkthroughs and the shared runtime scaffold each kept their own choice: fixed names in the system temp area, hidden folders and .tmp/ in the checkout, or temporary folders that are deleted on exit.",
+  "symptom": "Deliberately failing one walkthrough of each shape on 88f0004cd and collecting with the nightly command (scripts/nightly-walk-summary.mjs --failure-shots): shot-cut-empty-states (fixed names under os.tmpdir()) yielded none of its own screenshots, only the feel observer's contact image; library-language-switcher (a hidden folder in the checkout) had its screenshot collected only because the feel observer's contact sheet happened to name it, and left .library-lang-walk/ behind in the checkout; focus-indication (a makeTempDir folder) yielded 0 files because the folder is deleted when the process exits. After that first fix (1afe8c14f), derived-node-placement failed on purpose the same way still wrote its screenshot to docs/evidence/2026-10-19-derived-node-placement/, a folder cee03ad5f had purged; the folder reappeared untracked in the checkout, and the collector picked the screenshot up only because the feel observer's contact sheet happened to name it. attention-sound and agent-ui-exception-states-runtime rewrote tracked images in tests/ux/shots on every run.",
+  "direct_cause": "tests/ux/shot-cut-empty-states.walk.mjs:31 wrote to path.join(os.tmpdir(), `nomi-shot-cut-${name}.png`); tests/ux/library-language-switcher.walk.mjs put screenshots in path.join(repoRoot, '.library-lang-walk'); tests/ux/focus-indication.walk.mjs:11 set NOMI_WALK_OUT to assertOutsideRepo(makeTempDir(...)), which scripts/_test-temp.mjs removes at exit. createRuntimeWalk in tests/ux/agent-runtime-walk-support.mjs defaulted to .tmp/pi-* inside the checkout for every walkthrough that did not set NOMI_WALK_OUT. 40 walkthroughs and 5 helpers they import (for example _browserExtractSteps.mjs EXTRACT_EVIDENCE_DIR) defaulted to a folder under docs/; attention-sound wrote into tests/ux/shots/attention-sound and agent-ui-exception-states-runtime copied its screenshots into tests/ux/shots, where 60 images were tracked.",
+  "class_root": "walkEvidenceDir (2026-11-24) is the only folder the collector recognises, but nothing made walkthroughs use it. The 2026-12-17 gate (walk-evidence-flag) only stops a walkthrough from reading --out itself; it does not stop it from picking another folder. So 121 walkthroughs and the shared runtime scaffold each kept their own choice: fixed names in the system temp area, hidden folders and .tmp/ in the checkout, or temporary folders that are deleted on exit. The first gate treated path.join(repoRoot, 'docs/…') as a deliberate archive and let it through, and it linted only *.walk.mjs, so default writes into docs/ (directly or through an imported helper) and into tracked tests/ux/shots images kept dirtying the checkout on every run.",
   "affected_population": [
     "Nightly Linux batches: a red walkthrough of these shapes left no collectable screenshots, or left folders in the checkout",
     "Maintainers running these walkthroughs locally: fixed temp names collide between concurrent runs, and makeTempDir evidence vanished at exit"
@@ -17,7 +17,11 @@
     "tests/ux/_agentImageInputScore.mjs",
     "tests/ux/_agentShotScopeSteps.mjs",
     "tests/ux/_paidRehearsalList.test.mjs",
-    ".gitignore"
+    ".gitignore",
+    "tests/ux/_agentImageInputSteps.mjs",
+    "tests/ux/_browserExtractSteps.mjs",
+    "tests/ux/_lookAtCanvasSelectionSteps.mjs",
+    "tests/ux/agent-prompt-language-judge.mjs"
   ],
   "entry_points": [
     "Direct walkthrough startup via node tests/ux/<name>.walk.mjs without arguments",
@@ -42,7 +46,9 @@
   "invariants": [
     "A walkthrough's screenshots and reports go in the folder walkEvidenceDir returns: --out if given, else the configured folder the walkthrough passes, else a new retained nomi-walk-* folder that the nightly collector recognises.",
     "Walkthroughs never call tmpdir(); private data folders come from makeTempDir (process-tagged, removed at exit, reclaimed if the process is killed).",
-    "Walkthroughs registered as node-json-bench instruments call walkEvidenceDir({ argv: [] }) because their --out is the benchmark result file."
+    "Walkthroughs registered as node-json-bench instruments call walkEvidenceDir({ argv: [] }) because their --out is the benchmark result file.",
+    "A default run writes nothing under docs/, neither from the walkthrough nor from a helper it imports; helpers take their folder from the caller. Refreshing tracked evidence is opt-in: --out <dir>, or NOMI_WALK_OUT for walkthroughs started by createRuntimeWalk, which rejects --out.",
+    "A default run rewrites no tracked image in tests/ux/shots. The one image still tracked there (attention-sound/settings-1440.png, cited by docs/plan/2026-09-09-attention-cue.md) is refreshed only with --out tests/ux/shots/attention-sound."
   ],
   "invariant_owner_layer": {
     "layer": "tests/ux/_walkEvidence.mjs",
@@ -81,6 +87,11 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/agent-prompt-language.rehearsal.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/agent-runtime-provider.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
@@ -106,6 +117,11 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/anchor-real.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/archetype-batch1-samples.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
@@ -122,6 +138,11 @@
     {
       "kind": "write",
       "path": "tests/ux/at-mention-edge.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/attention-sound.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
@@ -156,6 +177,16 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/canvas-magnetic-handle.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/canvas-migration-backfill.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/canvas-stuck-modifier.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
@@ -181,7 +212,17 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/comfy-combo-wire-type.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/comfy-t2v-gate-and-error-dismiss.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/comfy-unknown-combo-feedback.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
@@ -197,6 +238,11 @@
     {
       "kind": "write",
       "path": "tests/ux/composer-b3-real.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/composer-b3.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
@@ -241,6 +287,11 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/composer-params.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/contextual-node-guidance.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
@@ -276,6 +327,11 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/design-lab-retired-models.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/director-layer-in-page.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
@@ -302,6 +358,16 @@
     {
       "kind": "write",
       "path": "tests/ux/feedback-batch-hardening.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/feedback-delivery.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/feedback-loop-consent-and-report.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
@@ -336,6 +402,11 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/group-header-real-app.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/grouping-optimization.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
@@ -346,7 +417,17 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/ia-audit-shots.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/icons-f1.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/image-grid-split-freeze.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
@@ -357,6 +438,11 @@
     {
       "kind": "write",
       "path": "tests/ux/layout-timeline-panel-span.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/library-category-collapse.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
@@ -406,6 +492,16 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/model-box-tidy.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/model-catalog-keep-on-failure.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/model-kind-misguess.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
@@ -426,12 +522,22 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/node-actions-off-image.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/node-prompt-presets.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
       "kind": "write",
       "path": "tests/ux/node-toolbar-one-row.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/node-wheel-scroll-not-canvas-zoom.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
@@ -452,6 +558,11 @@
     {
       "kind": "write",
       "path": "tests/ux/plan-gate.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/pr619-reference-task.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
@@ -506,6 +617,11 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/run-retrieval-recovery-real.rehearsal.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/runninghub-onboarding.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
@@ -531,7 +647,17 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/send-cost-currency-topup.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/send-cost-estimate.rehearsal.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/settings-relocation.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
@@ -551,12 +677,27 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/skill-cover-wall.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/skill-import-formats.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
       "kind": "write",
+      "path": "tests/ux/skill-library-cards.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/skill-library-specimen.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/storyboard-anchor-policy.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
@@ -586,12 +727,27 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/t5-onboarding-s6.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/t5-onboarding-s7a.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
       "kind": "write",
       "path": "tests/ux/t5-onboarding-s7b.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/t6a-model-settings.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/task-center-states.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
     {
@@ -636,6 +792,11 @@
     },
     {
       "kind": "write",
+      "path": "tests/ux/vendor-card-locale.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
       "path": "tests/ux/vendor-connection-identity.walk.mjs",
       "symbol": "walkEvidenceDir"
     },
@@ -676,11 +837,11 @@
     }
   ],
   "door_reduction": {
-    "before": 136,
-    "after": 124,
-    "why_not": "Counted as places that pick an evidence folder. Before: 20 asked walkEvidenceDir; 116 picked their own (the createRuntimeWalk scaffold, 114 of the 121 walkthrough files the new rule flags on origin/main, and director-waypoint-aim, which the rule misses). The other 7 flagged files never held evidence there: 5 used fixed os.tmpdir() names only for data folders and 2 were export targets named outDir. After: 124, every one calling walkEvidenceDir (120 walkthroughs, the scaffold, _viewParityFixture, _paidRehearsalBatch and the lint test). The 12 fewer are walkthroughs that now inherit the scaffold folder instead of overriding it."
+    "before": 171,
+    "after": 155,
+    "why_not": "Counted as places that pick an evidence folder. Before this second step: the 124 walkEvidenceDir doors recorded by the first step, plus 47 files that picked a folder in the checkout by default (40 walkthroughs and 5 helpers under docs/, attention-sound and agent-ui-exception-states-runtime in tracked tests/ux/shots). After: 155, every one calling walkEvidenceDir. Of those 42 walkthroughs, 30 became new doors, 8 already called walkEvidenceDir for their failure screenshots and now use that folder for everything, and 4 started by createRuntimeWalk now use the scaffold's walk.outputDir. The 5 helpers no longer pick a folder; their callers pass one: agent-prompt-language.rehearsal became a door, the four other rehearsals pass walk.outputDir. The 5 paid scripts (*.paid.mjs) now name their docs/evidence folder explicitly when calling those helpers; they are run by hand against a real account and are outside the walkthrough rule."
   },
-  "generality_proof": "The lint block covers every tests/ux/**/*.walk.mjs (506 files), so a new walkthrough is judged when it is linted. tmpdir() is banned outright; the remaining selectors key on evidence-shaped names (out, output, shots, evidence, fail*, *Dir, *_DIR) and on screenshot({ path }) arguments. The perf-instrument rule is computed from tests/perf/scenarios when eslint.config.mjs loads.",
+  "generality_proof": "The lint block covers every tests/ux/**/*.walk.mjs (506 files), so a new walkthrough is judged when it is linted. tmpdir() is banned outright; the remaining selectors key on evidence-shaped names (out, output, shots, evidence, fail*, *Dir, *_DIR) and on screenshot({ path }) arguments. The perf-instrument rule is computed from tests/perf/scenarios when eslint.config.mjs loads. The docs/ write selectors also cover every helper a walkthrough imports: eslint.config.mjs computes the import closure of tests/ux/**/*.walk.mjs when it loads (144 files today), so a new helper is judged as soon as a walkthrough imports it. scripts/nightly-walk-selection.node-test.mjs reads git ls-files for tracked tests/ux/shots folders and fails if any tracked tests/ux .mjs writes into one by default.",
   "shared_boundaries": [
     {
       "path": "tests/ux/_walkEvidence.mjs",
@@ -691,6 +852,11 @@
       "path": "eslint.config.mjs",
       "symbol": "walkEvidenceDirSelectors",
       "responsibility": "Static gate under the walk-evidence-dir plugin id: bans tmpdir() in walkthroughs and evidence-named folders placed in .tmp/, hidden checkout folders, makeTempDir folders or under a temp root; requires argv: [] in registered perf instruments."
+    },
+    {
+      "path": "eslint.config.mjs",
+      "symbol": "walkDocsWriteSelectors",
+      "responsibility": "Bans default writes under docs/ (fs write/copy/mkdir and screenshot({ path }) targets built from a docs/ literal) in every walkthrough and in the import closure of walkthrough helpers."
     }
   ],
   "same_class_entry_points": [
@@ -744,15 +910,39 @@
     },
     {
       "path": "tests/ux/t6a-model-settings.walk.mjs",
-      "entry_point": "docs/evidence output",
-      "disposition": "not-affected",
-      "evidence": "Writes on purpose into the tracked docs/evidence folder (also a perf instrument whose --out is the result file); tracked design evidence is a different concept from failure screenshots."
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Wrote its screenshots into docs/evidence on every run. Now walkEvidenceDir({ argv: [], configured: process.env.NOMI_WALK_OUT }): it is a perf instrument whose --out is the result file, so refreshing the tracked folder goes through NOMI_WALK_OUT."
     },
     {
       "path": "tests/ux/ia-audit-shots.walk.mjs",
-      "entry_point": "docs/design/mockups output",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Wrote into docs/design/mockups on every run; nothing in the repository reads that folder any more. Now walkEvidenceDir(); --out docs/design/mockups/<name> refreshes it by hand."
+    },
+    {
+      "path": "tests/ux/derived-node-placement.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Wrote derived-node-*.png into docs/evidence by default. Failed on purpose before and after: before, docs/evidence/2026-10-19-derived-node-placement/ reappeared in the checkout; after, the checkout stayed clean and the collector archived derived-node-zh.png from the nomi-walk-* folder."
+    },
+    {
+      "path": "tests/ux/attention-sound.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Rewrote the tracked tests/ux/shots/attention-sound/settings-1440.png on every run. Now walkEvidenceDir(); the tracked image, cited by the attention-cue plan, is refreshed only with --out tests/ux/shots/attention-sound."
+    },
+    {
+      "path": "tests/ux/_browserExtractSteps.mjs",
+      "entry_point": "writeExtractEvidence",
+      "disposition": "enforced",
+      "evidence": "Helper with a docs/evidence default (EXTRACT_EVIDENCE_DIR) used by both the rehearsal walkthrough and the paid script. The default is deleted: the rehearsal passes walk.outputDir, the paid script names its docs/evidence folder. Same change in _agentImageInputScore, _agentShotScopeSteps, _lookAtCanvasSelectionSteps and agent-prompt-language-judge."
+    },
+    {
+      "path": "tests/ux/storyboard-only-what-works.test.mjs",
+      "entry_point": "tests/ux/shots/storyboard-only-what-works",
       "disposition": "not-affected",
-      "evidence": "Produces tracked design mock-ups under docs/design/mockups, not failure evidence."
+      "evidence": "A vitest browser test, not a walkthrough. Its 14 images are untracked in this change; the folder was already ignored (.gitignore tests/ux/shots/), so writing there no longer dirties the checkout. The plan only names the folder as the place to look at screenshots; the old images remain in f5ace89b0 and efbf82b8c."
     }
   ],
   "recurrence_of": "2026-12-17-walk-evidence-own-flag-read",
@@ -762,7 +952,8 @@
     "same_class_scan": [
       "Linted every tests/ux/**/*.walk.mjs on origin/main 6cdad73ee (506 files) with this branch's eslint.config.mjs: 144 errors in 121 files. 10 are private data folders on fixed os.tmpdir() names (banned on purpose); 2 are false positives, export-target folders named outDir in diagnostics-bundle and renderer-failure-diagnostics, renamed bundleDir; the other 132 are evidence folders. After migration the same 506 files report 0.",
       "Known miss: director-waypoint-aim wrote its screenshot to path.join(folder, ...) where folder sat under .tmp/; the indirection is not name-shaped, so the rule did not flag it. Migrated by hand.",
-      "node scripts/door-map.mjs walkEvidenceDir --roots=scripts,tests/ux --include-tests lists the 124 doors recorded above."
+      "Second step: linted 1afe8c14f (after the first fix) with the new config: the 40 walkthroughs and the 5 helpers that defaulted to docs/ all hit the docs/ selectors (canvas-magnetic-handle, group-header-real-app and vendor-card-locale also hit the join selector that no longer exempts docs/). attention-sound and agent-ui-exception-states-runtime are caught by the tracked-shots test.",
+      "node scripts/door-map.mjs walkEvidenceDir --roots=scripts,tests/ux --include-tests lists the 155 doors recorded above."
     ]
   },
   "prevention": {
@@ -770,10 +961,10 @@
     "poka_yoke_tier": "post-hoc-gate",
     "why_not_impossible_by_construction": "Each walkthrough is an independent Node entry that can always call path.join or fs.mkdirSync on any folder, and screenshots are written by Playwright to whatever path it is given. Making another folder unwritable would mean routing every screenshot through one runner, which 506 existing walkthroughs do not have. What this change does instead: the scaffold that 90 walkthroughs call directly asks the owner once, every other walkthrough asks it directly, and ESLint blocks the known ways of choosing another folder. A folder chosen through an unconventional name still slips past lint; it then surfaces as a red nightly run whose summary lists no screenshots for that walkthrough.",
     "enforcement_path": "eslint.config.mjs",
-    "invariant": "Inside tests/ux/**/*.walk.mjs nobody calls tmpdir() and no evidence-named folder is initialised from .tmp/, a hidden checkout folder, makeTempDir or a temp root; registered perf instruments call walkEvidenceDir with argv: [].",
-    "failure_mode": "lint:ci and lint:changed report walk-evidence-dir/no-restricted-syntax (error) at the offending line with a message pointing to walkEvidenceDir and makeTempDir. scripts/nightly-walk-selection.node-test.mjs runs the real config on the historical shapes and on allowed ones.",
+    "invariant": "Inside tests/ux/**/*.walk.mjs nobody calls tmpdir() and no evidence-named folder is initialised from .tmp/, a hidden checkout folder, makeTempDir or a temp root; registered perf instruments call walkEvidenceDir with argv: []. No walkthrough and no helper in their import closure writes under docs/ by default, and no tracked tests/ux .mjs writes into a still-tracked tests/ux/shots folder by default.",
+    "failure_mode": "lint:ci and lint:changed report walk-evidence-dir/no-restricted-syntax (error) at the offending line with a message pointing to walkEvidenceDir and makeTempDir. scripts/nightly-walk-selection.node-test.mjs runs the real config on the historical shapes and on allowed ones. A default docs/ write reports the same rule id with a message pointing to walkEvidenceDir and --out; a default write into a tracked tests/ux/shots folder fails scripts/nightly-walk-selection.node-test.mjs with the file and folder.",
     "exception_policy": "none",
-    "strategy": "Migrate every walkthrough and the shared runtime scaffold to walkEvidenceDir in one change, delete the per-walkthrough environment switches that had no callers, move private data folders from fixed os.tmpdir() names to makeTempDir, and gate the shapes with the built-in no-restricted-syntax rule.",
+    "strategy": "Migrate every walkthrough and the shared runtime scaffold to walkEvidenceDir in one change, delete the per-walkthrough environment switches that had no callers, move private data folders from fixed os.tmpdir() names to makeTempDir, and gate the shapes with the built-in no-restricted-syntax rule. Second step: move every default docs/ and tracked tests/ux/shots write to walkEvidenceDir, delete the helpers' docs defaults, untrack the 59 tests/ux/shots images nothing cites, and extend the rule to the helper import closure.",
     "artifacts": [
       "eslint.config.mjs",
       "tests/ux/agent-runtime-walk-support.mjs",
@@ -796,21 +987,32 @@
       "tests/ux/library-language-switcher.walk.mjs",
       "tests/ux/focus-indication.walk.mjs",
       "tests/ux/f15-freeze-gate.walk.mjs",
-      ".gitignore"
+      ".gitignore",
+      "tests/ux/_agentImageInputScore.mjs",
+      "tests/ux/_agentShotScopeSteps.mjs",
+      "tests/ux/_browserExtractSteps.mjs",
+      "tests/ux/_lookAtCanvasSelectionSteps.mjs",
+      "tests/ux/agent-prompt-language-judge.mjs",
+      "tests/ux/agent-ui-exception-states-runtime.walk.mjs",
+      "tests/ux/text-tasks-pi-ai.rehearsal.walk.mjs",
+      "tests/ux/t5-onboarding-s7a.walk.mjs"
     ],
-    "rationale": "The scaffold's .tmp/pi-* default, every per-walkthrough evidence folder choice, the environment switches with no callers (CLIP_DROP_SHOTS, CLIP_GESTURE_SHOTS, TLDRAG_SHOTS, SHOTS_DIR, NOMI_SHOT_DIR, NOMI_MODE_BAR_OUT kept only as a configured folder, NOMI_BACKGROUND_OUT, NARROW_ROW_WALK_OUT, REF_SLOTS_WALK_OUT, STORYBOARD_WINDOWING_OUT, NOMI_SAVE_QUARANTINE_EVIDENCE_DIR, NOMI_SEND_HOVER_EVIDENCE, NOMI_SEND_COST_EVIDENCE, NOMI_SAMPLE_WALK_OUT, CLIP_LABEL_SHOT_*), f15's fixed capability folder and two .gitignore entries that nothing writes any more are deleted in this diff with no fallback."
+    "rationale": "The scaffold's .tmp/pi-* default, every per-walkthrough evidence folder choice, the environment switches with no callers (CLIP_DROP_SHOTS, CLIP_GESTURE_SHOTS, TLDRAG_SHOTS, SHOTS_DIR, NOMI_SHOT_DIR, NOMI_MODE_BAR_OUT kept only as a configured folder, NOMI_BACKGROUND_OUT, NARROW_ROW_WALK_OUT, REF_SLOTS_WALK_OUT, STORYBOARD_WINDOWING_OUT, NOMI_SAVE_QUARANTINE_EVIDENCE_DIR, NOMI_SEND_HOVER_EVIDENCE, NOMI_SEND_COST_EVIDENCE, NOMI_SAMPLE_WALK_OUT, CLIP_LABEL_SHOT_*), f15's fixed capability folder and two .gitignore entries that nothing writes any more are deleted in this diff with no fallback. Second step: the helpers' docs/evidence defaults (EVIDENCE_DIR, SHOT_SCOPE_EVIDENCE_DIR, EXTRACT_EVIDENCE_DIR, SELECTION_EVIDENCE_DIR, PROMPT_LANGUAGE_EVIDENCE_DIR), NOMI_EXTRACT_EVIDENCE_SUBDIR, the copy-into-docs steps in text-tasks-pi-ai and t5-onboarding-s7a, the copy into tests/ux/shots in agent-ui-exception-states-runtime, and 59 tracked tests/ux/shots images that nothing cites are deleted with no fallback."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
     "rationale": "Uses ESLint's built-in no-restricted-syntax rule (already a dependency). No dependency changes.",
     "exit_criteria": []
   },
-  "migration": "Without arguments every migrated walkthrough now writes to a new retained nomi-walk-* folder in the system temp area and the folder survives the run; --out <dir> or --out=<dir> picks the folder. Environment variables that external scripts or CI set keep working: EVIDENCE_DIR (as the configured folder where the walkthrough read it before), NOMI_WALK_OUT, NOMI_LOCK_EXIT_OUT, NOMI_RELAY_EVIDENCE_DIR, NOMI_SHOTS_OUT, NOMI_MODE_BAR_OUT. Private data folders that used fixed os.tmpdir() names now use makeTempDir, so they are removed at exit; none of them is read after the walkthrough ends. Old evidence folders already on disk are left alone. No production data is involved.",
+  "migration": "Without arguments every migrated walkthrough now writes to a new retained nomi-walk-* folder in the system temp area and the folder survives the run; --out <dir> or --out=<dir> picks the folder. Environment variables that external scripts or CI set keep working: EVIDENCE_DIR (as the configured folder where the walkthrough read it before), NOMI_WALK_OUT, NOMI_LOCK_EXIT_OUT, NOMI_RELAY_EVIDENCE_DIR, NOMI_SHOTS_OUT, NOMI_MODE_BAR_OUT. Private data folders that used fixed os.tmpdir() names now use makeTempDir, so they are removed at exit; none of them is read after the walkthrough ends. Old evidence folders already on disk are left alone. No production data is involved. Second step: walkthroughs that wrote into docs/ by default now write to their evidence folder; to refresh a tracked folder by hand pass --out docs/… (NOMI_WALK_OUT for createRuntimeWalk walkthroughs; agent-prompt-language.rehearsal prints its report path to copy). The 59 untracked tests/ux/shots images stay on disk in existing checkouts (the folder is ignored) and in git history.",
   "residual_risks": [
     "The rule keys on evidence-shaped names; a folder chosen through another name (as director-waypoint-aim did) slips past lint and is only noticed when a red nightly run has no screenshots for it.",
     "createRuntimeWalk still rejects --out on the command line (its argument check accepts only --packaged); its walkthroughs take a folder through NOMI_WALK_OUT.",
     "The 12 walkthroughs that used to point the feel observer (EVIDENCE_DIR) at their own temporary folder now let it default to artifacts/feel like the other runtime walkthroughs; CI sets EVIDENCE_DIR explicitly and is unaffected.",
     "Three real-model walkthroughs (agent-askback-real-model, agent-storyboard-real-model, agent-verbatim-prompt-real-model) need live credentials and were not run; their change is only the data folder.",
-    "Linux nightly replay is verified only by the next scheduled run."
+    "Linux nightly replay is verified only by the next scheduled run.",
+    "Paid scripts (*.paid.mjs), e2e specs and manual image scripts still write tracked evidence under docs/ when a person runs them; they are explicit refreshes, not default walkthrough runs, and are outside this rule.",
+    "tests/ux/shots stays the default folder for other tests and scripts that write into it (the folder is ignored, so it does not dirty the checkout); only default writes into a still-tracked folder are gated.",
+    "Helper write functions now return an absolute path; paid scripts print it to the console, so a pasted log would show the local home folder."
   ]
 }
