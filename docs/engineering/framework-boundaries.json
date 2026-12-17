@@ -21,7 +21,6 @@
       "@earendil-works/pi-ai",
       "@earendil-works/pi-schema",
       "@xyflow/react",
-      "ai",
       "@mantine/core",
       "@anthropic-ai/sandbox-runtime",
       "use-stick-to-bottom",
@@ -66,30 +65,7 @@
       ]
     }
   },
-  "referenceConformanceDebt": [
-    {
-      "_comment": "参考实现逐层对照的**债**（R29 第二份必交物）。登记的是欠账不是豁免：每条绑一个到期日，到期不交门岗就红。清掉一条 = 从这里删一行并在框架条目上写 referenceConformance。id = 框架 id 或 capabilityInventory 里的包名。",
-      "id": "ai",
-      "doc": "docs/research/2026-10-07-vercel-ai-sdk-reference-implementation-conformance.md",
-      "due": "2026-12-31",
-      "plan": "docs/plan/2026-10-01-tech-stack-line-0.24.md",
-      "why": "Vercel AI SDK 是模型调用与流式转录那条线的底座，AI Elements demo 是它的参考实现。工具、转录渲染、控制流三层我们各写了一份宿主侧的版本，没有对照过它的分层。 2026-10-01 顺延：技术栈线推到 0.24，本笔跟 S5（AI SDK 主版本裁决），新到期日 2026-11-30，见 plan 字段。 2026-12-01 顺延：原定 2026-11-30 到期，因 S4（两台发动机收敛）尚未合入且当前聚焦 v0.25.0 体验收敛（Issue #1762），S5（AI SDK 主版本裁决）与 S6（@mantine/core / Tailwind 4 / AI Elements 评估）合并至 post-v0.25.0 窗口一并处理，新到期日 2026-12-31。"
-    },
-    {
-      "id": "@mantine/core",
-      "doc": "docs/research/2026-10-31-mantine-reference-implementation-conformance.md",
-      "due": "2026-12-31",
-      "plan": "docs/plan/2026-10-01-tech-stack-line-0.24.md",
-      "why": "组件层。排在最后是因为它离「重造框架能力」最远（我们的设计系统是 token-only 自持的，D2 意义上的护城河在别处），但扩展 API 与安全两层仍值得并排看一次，尤其是 Mantine 官方 demo 怎么处理受控/非受控与可访问性。 2026-10-01 顺延：技术栈线推到 0.24，本笔跟 S6（Tailwind 4 与 AI Elements 评估），新到期日 2026-12-31，见 plan 字段。"
-    },
-    {
-      "id": "mcp-server",
-      "doc": "docs/research/2026-12-12-mcp-server-reference-conformance.md",
-      "due": "2026-12-31",
-      "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
-      "why": "2026-10-05 已按 docs/plan/2026-10-05-mcp-official-sdk.md 接入 @modelcontextprotocol/server@2.3.0（Server / StdioServerTransport / NodeStreamableHTTPServerTransport / Elicitation / Server Instructions），但尚未把 9 层逐层对照表与 2.5.0 新能力（无状态 Streamable HTTP、SEP-2640 Skills）独立落盘对照，记账并在到期前收口。"
-    }
-  ],
+  "referenceConformanceDebt": [],
   "frameworks": [
     {
       "id": "whisper-cpp",
@@ -1572,6 +1548,22 @@
       ],
       "version": "2.3.0",
       "fourColumnTable": "docs/plan/2026-10-05-mcp-official-sdk.md",
+      "referenceConformance": {
+        "doc": "docs/research/2026-12-12-mcp-server-reference-conformance.md",
+        "verifiedAt": "2026-12-17",
+        "upstreamVersion": "2.3.0",
+        "layers": [
+          "工具",
+          "会话",
+          "上下文",
+          "模型与花费",
+          "控制流",
+          "扩展 API",
+          "观测与测试",
+          "安全"
+        ],
+        "note": "参考实现 = @modelcontextprotocol/server@2.3.0（Server / McpServer / StdioServerTransport / createMcpHandler / serveStdio / fromJsonSchema / validateHostHeader）+ @modelcontextprotocol/node@2.1.1（NodeStreamableHTTPServerTransport / localhostHostValidation / localhostOriginValidation）+ @modelcontextprotocol/client@2.3.0。九层裁掉「转录渲染」（服务端 SDK 只定义协议消息与结果契约，不负责 UI/终端转录渲染；MCP App HTML widget 归「扩展 API」与「上下文」资源）；「模型与花费」聚焦服务端采样、elicitation 与付费授权边界。另单节实核 2.3.0 已内含 2026-07-28 无状态 Streamable HTTP 而 SEP-2640 Skills 为 2.4.0 新增、OTel/outputSchema 自动序列化为 2.5.0 新增，并检出 12 类「没想到」缺口绑定后续阶段前置门。"
+      },
       "why": "2026-10-05 MCP 协议重做（docs/plan/2026-10-05-mcp-official-sdk.md）：协议握手、版本协商、JSON-RPC 路由/分帧、StdioServerTransport / StreamableHTTPServerTransport、Server Instructions 与 Elicitation 均归官方 TypeScript SDK（@modelcontextprotocol/server@2.3.0）；Skills (SEP-2640) 等 2.5.0+ 新能力记入升级债与 prior-art-candidates.json。Nomi 只写工具目录投影、审批闸与领域投影，禁止在 mcpProtocol.ts / mcpHttpServer.ts 之外手写原始 JSON-RPC 分帧；除边界正则外，跨文件底层协议导出限制以 TS 边界与 mcpProtocol.ts 唯一宿主为准。",
       "capabilities": [
         {
@@ -1626,6 +1618,121 @@
               "id": "custom-mcp-elicitation-method",
               "pattern": "sendServerRequest\\(\\s*['\"](?!elicitation/create)[^'\"]+['\"]",
               "why": "服务端向客户端发起确认或表单交互必须走官方 elicitation/create（form / url 模式），自造私有服务端请求会导致标准 MCP 客户端静默拒收。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mantine",
+      "packages": [
+        "@mantine/core"
+      ],
+      "version": "8.3.18",
+      "fourColumnTable": "docs/research/2026-10-31-mantine-reference-implementation-conformance.md",
+      "why": "渲染层 UI 原语与组件基础设施（8.3.18，配套 @mantine/hooks / @mantine/modals / @mantine/notifications 同版）：Mantine 提供主题变量合并、Modal/Drawer 焦点陷阱与 Portal、Combobox 状态机、Notifications 全局队列与通用 hooks；Nomi 在此之上做 token-only 语义收口与桌面级快捷键/层序隔离，禁止再长第二套配色控制器、第二套下拉状态机、第二套通用 hooks、第二套焦点管理或第二套命令式弹窗/通知容器。",
+      "referenceConformance": {
+        "doc": "docs/research/2026-10-31-mantine-reference-implementation-conformance.md",
+        "verifiedAt": "2026-12-17",
+        "upstreamVersion": "8.3.18",
+        "layers": [
+          "转录渲染",
+          "上下文",
+          "控制流",
+          "扩展 API",
+          "观测与测试",
+          "安全"
+        ],
+        "note": "参考实现 = @mantine/core@8.3.18（配套 @mantine/hooks / @mantine/modals / @mantine/notifications 8.3.18）源码、类型声明与 Mantine v8 官方文档。九层裁剪「工具」「会话」「模型与花费」三层（UI 组件库不承担模型工具执行、持久化会话或花钱审批授权）。实测发现 1 条「没想到」缺口：ShellRail 非模态 Drawer 继承了 ModalBaseContent 的 role=\"dialog\" + aria-modal=\"true\" 且内层无 accessible name（已入前置门清单）。"
+      },
+      "capabilities": [
+        {
+          "id": "scheme",
+          "provides": "MantineProvider 通过 forceColorScheme 与 useProviderColorScheme 驱动文档根节点的 data-mantine-color-scheme。",
+          "evidence": "node_modules/@mantine/core/esm/core/MantineProvider/use-mantine-color-scheme/use-provider-color-scheme.mjs:18-49",
+          "scope": [
+            "src/"
+          ],
+          "forbidden": [
+            {
+              "id": "forced-scheme",
+              "pattern": "\\b(?:useMantineColorScheme|localStorageColorSchemeManager)\\s*\\(",
+              "why": "另接 Mantine 自己的配色读写 hook 或 localStorage 管理器会与 Nomi 的「天黑自动暗」定时策略及导演台暗锁（NomiColorSchemeProvider）打架。"
+            }
+          ]
+        },
+        {
+          "id": "selection",
+          "provides": "useCombobox 管理下拉展开态、键盘高亮索引与选项选择状态。",
+          "evidence": "node_modules/@mantine/core/esm/components/Combobox/use-combobox/use-combobox.mjs:18-48",
+          "scope": [
+            "src/"
+          ],
+          "forbidden": [
+            {
+              "id": "local-combobox",
+              "pattern": "\\b(?:function\\s+useCombobox\\b|(?:const|let|var)\\s+useCombobox\\s*=)",
+              "why": "在渲染层重定义同名 useCombobox 状态机会把下拉展开、键盘导航与选择面板拆成两份。"
+            }
+          ]
+        },
+        {
+          "id": "hooks",
+          "provides": "@mantine/hooks 提供事件监听清理（useWindowEvent）、可取消防抖（useDebouncedCallback）与编辑历史游标（useStateHistory）。",
+          "evidence": "node_modules/@mantine/hooks/esm/use-debounced-callback/use-debounced-callback.mjs:63-85; node_modules/@mantine/hooks/esm/use-window-event/use-window-event.mjs:4-7; node_modules/@mantine/hooks/esm/use-state-history/use-state-history.mjs:4-37",
+          "scope": [
+            "src/"
+          ],
+          "forbidden": [
+            {
+              "id": "local-hooks",
+              "pattern": "\\b(?:function\\s+|(?:const|let|var)\\s+)(?:useDebouncedCallback|useWindowEvent|useStateHistory)\\b",
+              "why": "自写同名通用 hook 会丢掉框架共用的清理、取消与历史边界语义。"
+            }
+          ]
+        },
+        {
+          "id": "modal-focus",
+          "provides": "ModalBaseContent 与 useModal 统一负责模态弹窗的 FocusTrap 捕获与关闭后焦点返回。",
+          "evidence": "node_modules/@mantine/core/esm/components/ModalBase/ModalBaseContent.mjs:34-49; node_modules/@mantine/core/esm/components/ModalBase/use-modal.mjs:20-30",
+          "scope": [
+            "src/"
+          ],
+          "forbidden": [
+            {
+              "id": "local-focus",
+              "pattern": "\\b(?:function\\s+|(?:const|let|var)\\s+)(?:useFocusTrap|useFocusReturn)\\b",
+              "why": "在组件层再造本地焦点陷阱或焦点返回管理器，会在桌面弹窗叠层时抢走或弄丢焦点。"
+            }
+          ]
+        },
+        {
+          "id": "confirm",
+          "provides": "ModalsProvider 提供命令式确认流（openConfirmModal）；Nomi 已由唯一 confirmDialogStore + DesignModal 承接全仓确认契约。",
+          "evidence": "node_modules/@mantine/modals/esm/ModalsProvider.mjs:75-85",
+          "scope": [
+            "src/"
+          ],
+          "forbidden": [
+            {
+              "id": "second-confirm",
+              "pattern": "\\b(?:modals\\s*\\.\\s*openConfirmModal|openConfirmModal)\\s*\\(",
+              "why": "直接调用 Mantine 命令式确认流会绕开 Nomi 的挂载前请求队列、三态返回契约与模态输入层拦截（useModalInputLayer）。"
+            }
+          ]
+        },
+        {
+          "id": "feedback",
+          "provides": "Notifications 通过默认 notificationsStore 与全局队列渲染桌面通知；Nomi 的 occurrence 去重与 validWhile 撤回全部收口在单一 store 上。",
+          "evidence": "node_modules/@mantine/notifications/esm/notifications.store.mjs:21-38",
+          "scope": [
+            "src/"
+          ],
+          "forbidden": [
+            {
+              "id": "second-store",
+              "pattern": "\\bcreateNotificationsStore\\s*\\(",
+              "why": "另建第二个通知 store 会绕开全仓唯一的右上角容器、限流（limit=2）与 occurrence 去重/失效撤回机制。"
             }
           ]
         }

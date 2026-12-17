@@ -1707,7 +1707,7 @@ export const zhGenerationCommon = {
     },
     description: {
       submissionUnknown: '请求可能已经到达供应商；再次提交可能重复，后续任务已停在安全边界。',
-      outputRetrievalFailed: '服务商那边已经做完了，是下载回项目这一步没成。点「重新取回」只会再查一次、再下载一次，不会重新生成。',
+      outputRetrievalFailed: '服务商已经做完，只是下载回项目这一步没成。再取一次只会重新下载，不会重新生成。',
       approvalRequired: '请核对当前制作范围；批准前不会继续调用模型。',
       directionGate: '方向定了才会拟分镜。这一步不调用模型。',
       sampleGate: '先看这一镜样片：满意就继续剩下的镜头，不满意就停下来修改。',
@@ -2034,7 +2034,7 @@ export const zhGenerationCommon = {
   recoverable: {
     aria: '任务可能已在上游完成，可重新取回结果',
     title: '任务可能已在上游完成',
-    description: '等待已超上限，但上游可能仍出了片。点下面的「重新取回」直接拉回，不用去服务商后台下载。',
+    description: '等待已超上限，上游可能已经出片。再取一次只是查询，不会重新生成。',
     recovering: '正在拉取…',
     dismiss: '标记失败',
     markedFailed: '已标记为失败：没有找回结果。可以重新生成。',
@@ -2044,7 +2044,7 @@ export const zhGenerationCommon = {
     stillUpstream: '任务仍在上游进行，请稍后再次拉取。',
     timedOut: '取回卡在「等待结果」这一步：等到上限还没有结果（任务号 {{taskId}}）。',
     unavailableTitle: '查不到这一单的结果',
-    unavailableDescription: '多半是模型或 Key 现在用不了，Nomi 没法去服务商那边查。恢复后点「重新取回」，不会重新生成。这单不要了就点「标记失败」。',
+    unavailableDescription: '多半是模型或 Key 现在用不了，Nomi 没法去服务商那边查。恢复后再取回，不会重新生成。',
   },
   // 生成的某一步等不到回音、到点收场时的说法（runner/generationPhaseDeadline）。每句都说清钱在哪、下一步是什么。
   phaseDeadline: {
@@ -3749,7 +3749,7 @@ export const enGenerationCommon = {
     },
     description: {
       submissionUnknown: 'The request may have reached the provider. Retrying could submit it twice, so later work is paused at a safe boundary.',
-      outputRetrievalFailed: 'The provider finished this shot; downloading it into your project failed. “Retrieve again” only checks the task and downloads it once more — it does not generate again.',
+      outputRetrievalFailed: 'The provider finished this shot; downloading it into your project failed. Retrieving again only downloads it once more — it does not generate again.',
       approvalRequired: 'Review the production scope. No model will run before approval.',
       directionGate: 'The storyboard is drafted only after the direction is set. This step calls no model.',
       sampleGate: 'Check this one sample shot: approve to continue the rest, or stop and revise this shot.',
@@ -4077,8 +4077,7 @@ export const enGenerationCommon = {
   recoverable: {
     aria: 'The upstream task may have completed; retrieve the result again',
     title: 'The upstream task may have completed',
-    description:
-      'The wait timed out, but the provider may still have produced the result. Click “Retrieve again” to get it back without downloading it from the provider dashboard.',
+    description: 'The wait timed out, but the provider may have finished. Retrieving only checks; it doesn’t generate again.',
     recovering: 'Retrieving…',
     dismiss: 'Mark Failed',
     markedFailed: 'Marked as failed: the result was not retrieved. You can generate it again.',
@@ -4089,7 +4088,7 @@ export const enGenerationCommon = {
     timedOut: 'Retrieval stopped while waiting for the result: the wait limit was reached (task {{taskId}}).',
     unavailableTitle: 'Can’t check this task right now',
     unavailableDescription:
-      'The model or API key most likely isn’t available right now, so Nomi can’t ask the provider about this task. Once it’s back, click “Retrieve again”; nothing is generated again. If you don’t want this task anymore, click “Mark Failed”.',
+      'The model or API key most likely isn’t available right now, so Nomi can’t ask the provider about this task. Once it’s back, retrieve it again; nothing is generated again.',
   },
   phaseDeadline: {
     resultSilent:
