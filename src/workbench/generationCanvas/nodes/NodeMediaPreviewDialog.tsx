@@ -33,7 +33,7 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
   const isTopLayer = useModalInputLayer(Boolean(canvasViewport), canvasViewport)
 
   React.useEffect(() => {
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // 还焦点归 useModalInputLayer（点名盖住一格的层关掉时还给打开它的元素）。
     // 下面的画布、列表、页内层、Agent 浮窗点不点得动不归这里：useModalInputLayer 登记了「盖住这一格」，
     // GenerationWorkspace 按登记表在渲染里算 inert（modalInputLayer.ts 的 useRegionCoveredByModalInputLayer）。
     // 遮罩只有 40% 黑：`inert` 只挡得住交互，挡不住「看见」——工具条、导航栈、节点浮条
@@ -59,9 +59,6 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
         if (previousPreviewState === null) canvasViewport.removeAttribute('data-media-preview-open')
         else canvasViewport.setAttribute('data-media-preview-open', previousPreviewState)
       }
-      // 层在 layout 清理里摘掉，宿主据此去掉 inert 的那次重渲比这里（passive 清理）晚一步；等它过去再还焦点，
-      // 不然焦点打在还 inert 的原处、落到 body。
-      queueMicrotask(() => previousFocus?.focus())
     }
   }, [canvasViewport, isTopLayer, onClose])
 

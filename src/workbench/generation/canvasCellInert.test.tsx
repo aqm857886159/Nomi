@@ -10,12 +10,14 @@
  * 复现不出真窗里的样子。focus 被 inert 挡住这件事 jsdom 也不做，所以焦点那条记的是「调 focus 的那一刻目标还在不在 inert 里」。
  */
 import React, { act } from 'react'
+import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import GenerationWorkspace from './GenerationWorkspace'
 import { GenerationPageLayer } from './pageLayer'
 import { useGenerationViewStore } from './list/generationViewStore'
 import NodeMediaPreviewDialog from '../generationCanvas/nodes/NodeMediaPreviewDialog'
+import { useModalInputLayer } from '../../design/modalInputLayer'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -49,6 +51,23 @@ function PreviewOpener({ initiallyOpen = false }: { initiallyOpen?: boolean }): 
     <>
       <button type="button" data-testid="opener" onClick={() => setOpen(true)}>open</button>
       {open ? <NodeMediaPreviewDialog mediaType="image" url="nomi-local://shot.png" title="shot" onClose={() => setOpen(false)} /> : null}
+    </>
+  )
+}
+
+/** 分镜裁切、截图框选的样子：只登记「盖住画布格」、portal 进格里，自己不碰焦点。 */
+function CellCover({ onClose }: { onClose: () => void }): React.JSX.Element | null {
+  const viewport = document.querySelector<HTMLElement>('.workbench-generation__canvas')
+  useModalInputLayer(Boolean(viewport), viewport)
+  return viewport ? createPortal(<button type="button" data-testid="cover-close" onClick={onClose}>done</button>, viewport) : null
+}
+
+function CoverOpener(): React.JSX.Element {
+  const [open, setOpen] = React.useState(false)
+  return (
+    <>
+      <button type="button" data-testid="cover-opener" onClick={() => setOpen(true)}>cut</button>
+      {open ? <CellCover onClose={() => setOpen(false)} /> : null}
     </>
   )
 }
@@ -130,5 +149,30 @@ describe('画布格的 inert 只有 GenerationWorkspace 一个写入方', () => 
     }
     expect(inertWhenFocused, '焦点还回去的那一刻原处已经能接焦点').toEqual([false])
     expect(document.activeElement).toBe(opener)
+  })
+
+  it.each([
+    ['焦点被 inert 挤掉（落到 body）：关掉后还给打开它的按钮', false],
+    ['层开着时创作者把焦点挪到了格外：关掉后不抢回来', true],
+  ])('原用途：自己不管焦点、只登记盖住画布格的层——%s', async (_label, focusMovedOutside) => {
+    const outside = document.createElement('button')
+    document.body.appendChild(outside)
+    act(() => root.render(<GenerationWorkspace canvas={<CoverOpener />} active />))
+    const opener = q<HTMLButtonElement>('[data-testid="cover-opener"]')!
+    opener.focus()
+    act(() => opener.click())
+    expect(inert(opener), '层开着：画布格里的东西不可交互').toBe(true)
+    expect(inert(q('[data-testid="cover-close"]')), '层自己能点').toBe(false)
+    // 真窗里获得焦点的元素一变 inert 就失焦、焦点落到 body；jsdom 不做这一步，这里照真窗补上。
+    opener.blur()
+    if (focusMovedOutside) outside.focus()
+
+    await act(async () => { q<HTMLButtonElement>('[data-testid="cover-close"]')!.click() })
+    await act(async () => { await Promise.resolve() })
+    expect(q('[data-testid="cover-close"]'), '层关了').toBeNull()
+    expect(inert(opener), '层关了：画布恢复可交互').toBe(false)
+    expect(document.activeElement, focusMovedOutside ? '焦点留在创作者挪去的地方' : '焦点回到打开它的元素')
+      .toBe(focusMovedOutside ? outside : opener)
+    outside.remove()
   })
 })

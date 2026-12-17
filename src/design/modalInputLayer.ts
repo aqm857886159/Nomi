@@ -101,16 +101,27 @@ export function onModalInputLayerOpened(listener: (covers: Element | null) => vo
 /**
  * 宿主登记：opened 为真时这一层在栈里。返回的函数引用稳定，回答「我是不是最上面那层」。
  * 用 layout effect：提交的同一拍生效，弹层画出来之后的第一个按键就不会漏下去。
+ *
+ * 点名盖住一格的层还管还焦点：那一格的宿主按 useRegionCoveredByModalInputLayer 写 inert，格里原来有焦点的元素（打开它的那个按钮）
+ * 随之失焦。层一关就还回去——只在焦点掉到了 body 时还，不抢用户已经挪走的焦点；放进微任务，等宿主重渲摘掉 inert 之后，
+ * 不然焦点打在还 inert 的原处又落回 body。三个灯箱都走这里，不各写一份。整窗层自带焦点陷阱和归还，这里不管。
  */
 export function useModalInputLayer(opened: boolean, covers: Element | null = null): () => boolean {
   const handleRef = React.useRef<ModalInputLayerHandle | null>(null)
   React.useLayoutEffect(() => {
     if (!opened) return undefined
+    const returnFocusTo = covers && document.activeElement instanceof HTMLElement ? document.activeElement : null
     const handle = openModalInputLayer(covers)
     handleRef.current = handle
     return () => {
       handle.close()
       if (handleRef.current === handle) handleRef.current = null
+      if (returnFocusTo) {
+        queueMicrotask(() => {
+          const active = document.activeElement
+          if (!active || active === document.body) returnFocusTo.focus()
+        })
+      }
     }
   }, [opened, covers])
   return React.useCallback(() => handleRef.current?.isTop() ?? false, [])
