@@ -29,6 +29,7 @@ import { planCanvasGenerationScope } from '../generationCanvas/runner/generation
 import { confirmAndRunPlan } from '../generationCanvas/components/batchPlanPreview'
 import { runGroupGenerate } from '../generationCanvas/components/groupGenerate'
 import { setCanvasBatchConcurrencyForE2E } from '../generationCanvas/components/canvasProductionScope'
+import { readCanvasView } from '../generationCanvas/store/canvasVisibleArea'
 import { routeProductionCanvasSignal, subscribeProductionCanvasSignals } from './productionCanvasSignals'
 import { reportDetachedShotNodes } from './reportDetachedShotNodes'
 import { reportReattachedShotNodes } from './reportReattachedShotNodes'
@@ -89,6 +90,7 @@ export function ProductionCanvasLandingHost({ projectId }: { projectId: string |
           __nomiConfirmAndRunPlan?: unknown
           __nomiRunGroupGenerate?: unknown
           __nomiSetBatchConcurrency?: unknown
+          __nomiReadCanvasView?: unknown
         }
         w.__nomiProductionLandingStore = useProductionCanvasLandingStore
         w.__nomiCanvasStore = useGenerationCanvasStore
@@ -103,6 +105,8 @@ export function ProductionCanvasLandingHost({ projectId }: { projectId: string |
         w.__nomiRunGroupGenerate = runGroupGenerate
         // 走查造「排队中」：并发压到 1（产品界面没有并发选项，批量并发只由调度器默认值定）。
         w.__nomiSetBatchConcurrency = setCanvasBatchConcurrencyForE2E
+        // 走查要「看得见的那块空地」（舞台扣掉停靠条和浮窗）时读落点、「适应」用的同一个主人现量，不在走查里另算一份。
+        w.__nomiReadCanvasView = readCanvasView
       }
     } catch {
       // localStorage 不可用 → 跳过
