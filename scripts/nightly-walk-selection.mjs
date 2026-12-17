@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const realMediaWalks = new Set([
+export const realMediaWalks = new Set([
   'tests/ux/browser-extract-real.rehearsal.walk.mjs',
   'tests/ux/real-media-import.walk.mjs',
 ])

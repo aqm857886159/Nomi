@@ -18,6 +18,8 @@ Phase 0 另登记三条跨任务的体验规格（不改变现有九条运行时
 
 ## 怎么跑
 
+发版前另运行 `pnpm run release:real-media-checklist`（[命令与参数](commands.md)），按[真素材演练发版门](../release-process.md#真素材演练发版门)分机核验。这里的免费剧本和夜跑跳过记录都不能替代私有素材实跑证据。
+
 ```bash
 pnpm run build                                   # 走查跑的是 dist 与 dist-electron
 node tests/ux/full-walk/run.mjs                  # 全部零花费剧本 × 变体

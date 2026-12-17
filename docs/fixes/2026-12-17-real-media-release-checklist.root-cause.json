@@ -1,0 +1,123 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related"
+  },
+  "id": "2026-12-17-real-media-release-checklist",
+  "problem_type": "发布前未接管普通验证机无法运行的素材测试",
+  "symptom": "维护者从绿色 CI 无法得知候选版本还缺哪些本机验证和证据。",
+  "direct_cause": "夜跑、旅程和单测分别排除私有素材，RC 文档没有取回这些项目。",
+  "class_root": "scripts/check-real-media-fixture.mjs 只校验登记的覆盖面，未反查可运行入口，也不校验发版流程是否消费结果。",
+  "affected_population": [
+    "依赖私有素材做候选版验证的维护者和使用真实媒体的创作者"
+  ],
+  "scope_paths": [
+    "scripts/real-media-release-checklist.mjs",
+    "scripts/check-real-media-fixture.mjs",
+    "scripts/nightly-walk-selection.mjs"
+  ],
+  "entry_points": [
+    "维护者生成发版清单",
+    "合约门岗校验清单完整性"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "清单的范围与运行方式由仓内私有素材登记、测试入口和机器分工决定。",
+  "invariants": [
+    "维护者能按候选提交找全演练、按机器复跑并逐项核对证据。漏项、空清单和把随仓素材都判为私有均不能通过。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/real-media-release-checklist.mjs",
+    "tests": [
+      "scripts/real-media-release-checklist.node-test.mjs"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-16",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/local-speech-live-check.ts",
+      "symbol": "readRealMediaRegistry"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/real-media-release-checklist.mjs",
+      "symbol": "readRealMediaRegistry"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/fixtures/realMedia.mjs",
+      "symbol": "readRealMediaRegistry"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 3,
+    "why_not": "登记表仍由运行时解析素材、转写选取样本，清单读同一份数据，不改变执行入口。"
+  },
+  "generality_proof": "从消费方沿共享步骤回溯到运行入口，与素材来源和夜跑分流交叉检查，文档、表格、JSON 与门岗共享一份分类结果。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/real-media-release-checklist.mjs",
+      "symbol": "buildChecklist",
+      "responsibility": "从源文件与现有登记推导入口、机器、命令与判据并拒绝漏登。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/nightly-perf-smoke.mjs",
+      "entry_point": "perfSmokePlan",
+      "disposition": "enforced",
+      "evidence": "检查 needsRealMedia 场景，包括通过共享白板夹具取素材的入口。"
+    },
+    {
+      "path": "scripts/eval-journey-selection.mjs",
+      "entry_point": "selectJourneys",
+      "disposition": "enforced",
+      "evidence": "旅程按声明和实际取用对账，零额度不代表不需要私有素材。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何新增入口或抽取共享步骤都有可能绕过仅校验登记项的门岗。",
+    "same_class_scan": [
+      "door-map 覆盖 tests、electron、scripts、evals 的 requireRealMediaAssets 调用，另查夜跑排除、付费演练和专用 Vitest 车道。",
+      "白板由共享步骤取私有素材，预览帧率基准用随仓成品，两者不能按同一种目录要求处理。"
+    ]
+  },
+  "prevention": {
+    "kind": "static-gate",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "独立进程的 JS、TS、JSON 与发版 Markdown 共用不了一个编译期入口类型，需在合约门岗核对源码和文档。",
+    "enforcement_path": "scripts/real-media-release-checklist.mjs",
+    "invariant": "本机取材的每个运行入口必须有可核查的发布责任与明确判据。",
+    "failure_mode": "未识别、未登记、缺引用或归属不明时非零退出并点名来源。",
+    "exception_policy": "none",
+    "strategy": "check:real-media-fixture 同步检查动态清单。复查日重跑合成漏登记、已有共享夹具与随仓正例，任一误判重开。",
+    "artifacts": [
+      "scripts/real-media-release-checklist.mjs",
+      "scripts/check-real-media-fixture.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/real-media-release-checklist.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/real-media-release-checklist.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "此前没有真素材发版清单，保留已有分流来避免在无素材机器上运行。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "复用仓内扫描器和登记表，不引入依赖或更改执行器。",
+    "exit_criteria": []
+  },
+  "migration": "只新增发版核查，不读用户素材、凭据或项目，无需迁移。",
+  "residual_risks": [
+    "清单检查无法证明已在真机复跑，候选版仍须维护者核对当次证据。"
+  ]
+}
