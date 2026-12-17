@@ -460,6 +460,23 @@ export function withIsolatedHostConfig(env, { hostConfigDir, callerEnv = {}, bas
 }
 
 /**
+ * 被测 App 的环境里不带 shell 继承来的供应商密钥（2026-12-17）。
+ * 本机 shell 常带着真密钥（DEEPSEEK_API_KEY、TIKHUB_API_KEY…），免费走查起的 App 子进程会原样继承；产品没读它们的理由，
+ * 但 pi-ai 有按供应商名读环境变量的兜底（node_modules/@earendil-works/pi-ai/dist/env-api-keys.js），一旦哪条路径没显式给 apiKey 就会拿 shell 里的真密钥真出网。
+ * 判据：名字以 KEY / TOKEN / SECRET 结尾、不是 NOMI_ 开头（App 自己要读的 NOMI_ASSET_RELAY_TOKEN 等不动），且值和 shell 里的一样（= 继承来的）。
+ * 调用方显式给的、和 shell 不同的值（夹具密钥、付费轨交的）照留。真密钥要进 App，走付费轨（_paidProviderKey.mjs）经界面或参数交进去，不经环境继承。
+ */
+const PROVIDER_SECRET_NAME = /(KEY|TOKEN|SECRET)$/
+export function withoutInheritedProviderSecrets(env, ...inheritedFrom) {
+  const result = { ...env }
+  for (const [name, value] of Object.entries(result)) {
+    if (name.startsWith('NOMI_') || !PROVIDER_SECRET_NAME.test(name) || value === undefined || value === '') continue
+    if (inheritedFrom.some((source) => source?.[name] === value)) delete result[name]
+  }
+  return result
+}
+
+/**
  * 拼一套「窗口一定能起来」的 env。抽成纯函数是为了让那条不变量能被单测钉住
  * （见 _launchApp.test.mjs）：**必需 env 排在 extraEnv 之后，调用方覆盖不掉**。
  * 隔离起 App（给了任一 Nomi 目录）就必须同时给 hostConfigDir：宿主配置不隔离，App 读到的是本机真配置。
@@ -499,7 +516,8 @@ export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, pr
   // 「干等到超时」。它常被别的工具链顺手塞进环境里（我们自己 spawn MCP 子进程时也会用），
   // 继承过来纯属误伤——统一摘掉，同一类死法不留第二个入口。
   delete env.ELECTRON_RUN_AS_NODE
-  return hostConfigDir ? withIsolatedHostConfig(env, { hostConfigDir, callerEnv: extraEnv, baseEnv }) : env
+  const clean = withoutInheritedProviderSecrets(env, baseEnv, process.env)
+  return hostConfigDir ? withIsolatedHostConfig(clean, { hostConfigDir, callerEnv: extraEnv, baseEnv }) : clean
 }
 
 /**
@@ -607,7 +625,7 @@ export function encryptFixtureKey({ rootDir = repoRoot, userDataDir, appName, pl
   if (platform === 'linux' && !base.includes('--headless')) base.push('--headless')
   const credential = prepareCredentialSource({ args: base, explicit: true, isolate: true, userDataDir, platform })
   const env = {
-    ...process.env, ...credential.env, NOMI_E2E: '1', NOMI_APP_NAME: appName,
+    ...withoutInheritedProviderSecrets(process.env, process.env), ...credential.env, NOMI_E2E: '1', NOMI_APP_NAME: appName,
     NOMI_ELECTRON_USER_DATA_DIR: userDataDir,
   }
   delete env.ELECTRON_RUN_AS_NODE

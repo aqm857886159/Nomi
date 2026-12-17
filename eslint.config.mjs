@@ -208,6 +208,21 @@ const walkEvidenceDirSelectors = [
   "CallExpression[callee.property.name='screenshot'] Literal[value=/(^|\\/)\\.tmp(\\/|$)/]",
   "CallExpression[callee.property.name='screenshot'] TemplateElement[value.raw=/(^|\\/)\\.tmp(\\/|$)/]",
 ].map((selector) => ({ selector, message: WALK_EVIDENCE_DIR_MESSAGE })).concat(walkDocsWriteSelectors)
+// 测试拿真供应商密钥只有一个主人：付费轨（tests/ux/_paidProviderKey.mjs 的 paidProviderKey，要 NOMI_SPEND_OK=1、非 CI、非演练才给）。
+// 免费走查读 process.env 里名字带 KEY / TOKEN / SECRET 的变量，等于 shell 里带着真密钥的机器上每次跑批都可能真花钱
+// （2026-12-17 一次 44 条批跑里 pr619-reference-task 读到 TIKHUB_API_KEY，真调了一次第三方计费接口）。
+// 放行：*.paid.mjs（已被 openPaidWalk 或例外表的闸管着）与 _paidProviderKey.mjs / _paidRun.mjs / _paidEnvKey.mjs（主人本身）。
+// 按字面名字拦；换成变量名间接读能漏过——兜底是启动器 buildNomiLaunchEnv 不让真密钥进被测 App，和付费轨的 paidProviderKey 门。
+const walkProviderKeyPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const WALK_PROVIDER_KEY_MESSAGE = '测试不直接读名字带 KEY / TOKEN / SECRET 的环境变量：真供应商密钥只经付费轨拿（tests/ux/_paidProviderKey.mjs 的 paidProviderKey，要 NOMI_SPEND_OK=1）；要花钱的脚本改名 *.paid.mjs。免费走查用夹具密钥。'
+const PROCESS_ENV = "MemberExpression[object.name='process'][property.name='env']"
+const SECRET_NAME = '/(KEY|TOKEN|SECRET)/'
+const walkProviderKeySelectors = [
+  `MemberExpression[computed=false][property.name=${SECRET_NAME}] > ${PROCESS_ENV}.object`,
+  `MemberExpression[computed=true][property.value=${SECRET_NAME}] > ${PROCESS_ENV}.object`,
+  `MemberExpression[computed=true][property.name=${SECRET_NAME}] > ${PROCESS_ENV}.object`,
+  `VariableDeclarator[init.object.name='process'][init.property.name='env'] > ObjectPattern > Property[key.name=${SECRET_NAME}]`,
+].map((selector) => ({ selector, message: WALK_PROVIDER_KEY_MESSAGE }))
 // 走查顺着 import 用到的 tests/ux 里的辅助文件（逐层追）：按引用算出来，不手列；没被走查用到的手动出图脚本不在里面。
 const walkHelperFiles = (() => {
   const found = new Set()
@@ -968,6 +983,13 @@ export default tseslint.config(
     ignores: ['tests/ux/_walkEvidence.mjs', ...perfInstrumentFiles],
     plugins: { 'walk-evidence-flag': walkEvidenceFlagPlugin },
     rules: { 'walk-evidence-flag/no-restricted-syntax': ['error', ...walkEvidenceFlagSelectors] },
+  },
+  {
+    // 测试拿真供应商密钥只经付费轨：免费走查、e2e、辅助脚本不直接读 process.env 里的密钥变量。
+    files: ['tests/ux/**/*.{mjs,cjs}'],
+    ignores: ['tests/ux/**/*.paid.mjs', 'tests/ux/_paidProviderKey.mjs', 'tests/ux/_paidRun.mjs', 'tests/ux/_paidEnvKey.mjs'],
+    plugins: { 'walk-provider-key': walkProviderKeyPlugin },
+    rules: { 'walk-provider-key/no-restricted-syntax': ['error', ...walkProviderKeySelectors] },
   },
   {
     // 走查的截图和报告只放 walkEvidenceDir() 给的目录。

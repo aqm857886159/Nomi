@@ -8,19 +8,20 @@
 //   ④ 视频 图生视频（顶层 image 首帧）
 //
 // 真实请求可能计费：AGNES_E2E=1 或 AGNES_API_KEY 明确启用；不充值、不重提失败任务。
-// 用法：pnpm run build && AGNES_API_KEY=sk-xxx node tests/ux/agnes.e2e.mjs
+// 用法：pnpm run build && NOMI_SPEND_OK=1 AGNES_API_KEY=sk-xxx node tests/ux/agnes.e2e.mjs
 //   可选 ONLY=t2i,edit,t2v,i2v 只跑指定用例。视频用 480p/3s 最省时。
 import { launchNomiApp } from "./_launchApp.mjs";
+import { paidProviderKey } from "./_paidProviderKey.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
 
-if (!process.env.AGNES_E2E && !process.env.AGNES_API_KEY) {
-  console.log("SKIP agnes.e2e: AGNES_E2E=1 或 AGNES_API_KEY=sk-xxx node tests/ux/agnes.e2e.mjs 才跑。");
+if (!process.env.AGNES_E2E && !paidProviderKey("AGNES_API_KEY")) {
+  console.log("SKIP agnes.e2e: AGNES_E2E=1 或 NOMI_SPEND_OK=1 AGNES_API_KEY=sk-xxx node tests/ux/agnes.e2e.mjs 才跑。");
   process.exit(0);
 }
 
-const ENV_KEY = process.env.AGNES_API_KEY;
+const ENV_KEY = paidProviderKey("AGNES_API_KEY");
 const REF = process.env.AGNES_REF_IMG || "https://picsum.photos/seed/nomi-agnes/1024/1024";
 const ONLY = (process.env.ONLY || "").split(",").map((s) => s.trim()).filter(Boolean);
 

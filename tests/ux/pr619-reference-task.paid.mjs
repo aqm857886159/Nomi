@@ -7,12 +7,14 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
+import { paidProviderKey, paidProviderKeyHint } from './_paidProviderKey.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { newProjectEntry, openRailDrawer } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const key = process.env.TIKHUB_API_KEY?.trim()
-assert.ok(key, 'TIKHUB_API_KEY is required; this task cannot be validated with fixtures')
+// 真 TikHub（第三方计费接口）：只在被点头花钱时（NOMI_SPEND_OK=1）才拿得到 key，免费批跑结构上到不了这里。
+const key = paidProviderKey('TIKHUB_API_KEY')
+assert.ok(key, `TIKHUB_API_KEY is required; this task cannot be validated with fixtures。${paidProviderKeyHint('TIKHUB_API_KEY')}`)
 const evidence = walkEvidenceDir()
 const receipt = { semantics: 'link imports one; keyword search finds references', searches: 0, imports: [], errors: [] }
 const run = await launchNomiApp({ name: 'pr619-reference-task', initialLocalStorage: { 'nomi-color-scheme': 'light' } })

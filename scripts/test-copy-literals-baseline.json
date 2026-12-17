@@ -272,7 +272,7 @@
   "tests/ux/production-shot-claim.paid.mjs": 1,
   "tests/ux/production-stalled-draft.walk.mjs": 2,
   "tests/ux/project-switch-background-run.walk.mjs": 2,
-  "tests/ux/prompt-translate.walk.mjs": 6,
+  "tests/ux/prompt-translate.paid.mjs": 6,
   "tests/ux/provider-model-discovery.walk.mjs": 9,
   "tests/ux/provider-proxy-field.walk.mjs": 2,
   "tests/ux/reference-capture.walk.mjs": 1,

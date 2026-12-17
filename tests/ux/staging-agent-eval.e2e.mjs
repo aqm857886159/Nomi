@@ -3,10 +3,11 @@
 // agent 是否对多角色/多站位/朝向「选得对」。纯文本额度。gated APIMART_E2E。
 // 用法：pnpm run build && APIMART_E2E=1 node tests/ux/staging-agent-eval.e2e.mjs
 import { launchNomiApp } from "./_launchApp.mjs";
+import { paidProviderKey } from "./_paidProviderKey.mjs";
 import { runAgentProbe } from "./_agentProbe.mjs";
 
 
-if (!process.env.APIMART_E2E && !process.env.APIMART_API_KEY) {
+if (!process.env.APIMART_E2E && !paidProviderKey("APIMART_API_KEY")) {
   console.log("SKIP staging-agent-eval: 会花文本额度。APIMART_E2E=1 才跑。");
   process.exit(0);
 }
@@ -25,8 +26,8 @@ const SCENARIOS = [
 
 const { app, win } = await launchNomiApp({ name: "staging-agent-eval" });
 try {
-  if (process.env.APIMART_API_KEY) {
-    await win.evaluate((key) => window.nomiDesktop.modelCatalog.upsertVendorApiKey("apimart", { apiKey: key, enabled: true }), process.env.APIMART_API_KEY);
+  if (paidProviderKey("APIMART_API_KEY")) {
+    await win.evaluate((key) => window.nomiDesktop.modelCatalog.upsertVendorApiKey("apimart", { apiKey: key, enabled: true }), paidProviderKey("APIMART_API_KEY"));
   }
 
   const rows = [];

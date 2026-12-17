@@ -19,7 +19,7 @@ import { isShotGate, isSpendGate } from './productionRunGateIdentity'
 import { withEventTap } from './productionRunEventTap'
 import { assertStoryboardSourceFresh, createArtifactOperations } from './productionRunArtifactOperations'
 import { assertStoryboardSourceApproved } from './productionRunReducer'
-import { MEANINGFUL_EVENT_TYPES } from './productionRunMeaningfulEvents'
+import { readMeaningfulEvents } from './productionRunMeaningfulEvents'
 import { readAutomationPolicySettings } from '../settings/automationPolicySettings'
 import { readAgentApprovalPolicy } from '../settings/agentApprovalPolicySettings'
 import { readConnectedModelScope } from './connectedModelScope'
@@ -46,8 +46,8 @@ import type {
   RunCommand,
 } from './productionRunTypes'
 import type { ProjectAgentApprovalPolicy } from '../shared/agentCapabilities/capabilityApprovalPolicy'
-import { eventProjection, runProjection } from './productionRunProjections'
-import type { ProductionEventProjection, ProductionRunProjection } from './productionRunProjections'
+import { runProjection } from './productionRunProjections'
+import type { ProductionRunProjection } from './productionRunProjections'
 // 投影类型的公共 API 位置不变：外部调用方仍从本模块 import。
 export type {
   ProductionRunProjection,
@@ -711,21 +711,19 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     materializeStoryboard,
   } = artifactOperations
 
-  async function readEvents(projectId: string, runId: string, afterCursor = 0, waitMs = 0): Promise<{
-    events: ProductionEventProjection[]
-    nextCursor: number
-  }> {
+  async function readEvents(projectId: string, runId: string, afterCursor = 0, waitMs = 0, signal?: AbortSignal) {
+    const cancelled = () => Object.assign(new Error('capability_cancelled'), { code: 'capability_cancelled' })
+    if (signal?.aborted) throw cancelled()
     const run = requireRun(projectId, runId)
-    const cursor = Number.isInteger(afterCursor) && afterCursor >= 0 ? afterCursor : 0
-    const boundedWaitMs = Math.min(25_000, Math.max(0, Math.floor(waitMs)))
-    const deadline = Date.now() + boundedWaitMs
-    let durableEvents = repository.readEvents(run.projectId, run.runId, cursor)
-    while (durableEvents.length === 0 && Date.now() < deadline) {
-      await sleep(Math.min(250, Math.max(1, deadline - Date.now())))
-      durableEvents = repository.readEvents(run.projectId, run.runId, cursor)
+    try {
+      return await readMeaningfulEvents(
+        cursor => repository.readEvents(run.projectId, run.runId, cursor),
+        { afterCursor, waitMs, signal, sleep: deps.sleep },
+      )
+    } catch (error) {
+      if (signal?.aborted) throw cancelled()
+      throw error
     }
-    const nextCursor = durableEvents.reduce((latest, event) => Math.max(latest, event.cursor), cursor)
-    return { events: durableEvents.filter((event) => MEANINGFUL_EVENT_TYPES.has(event.type)).map(eventProjection), nextCursor }
   }
 
   function resolveArtifactPreview(token: string): { filePath: string; expiresAt: string } {

@@ -8,15 +8,15 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 逐步截图落 tests/ux/shots/find-reference/，跑完人眼逐张看（R13：截图是给人判断的，不是给断言的）。
 import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expectVisible, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry, openRailDrawer } from './_shell.mjs'
+import { paidProviderKey, paidProviderKeyHint } from './_paidProviderKey.mjs'
 
-const KEY = (process.env.TIKHUB_API_KEY || '').trim()
+const KEY = paidProviderKey('TIKHUB_API_KEY')
 if (!KEY) {
-  console.error('⏭️  跳过：没有 TIKHUB_API_KEY。这条走查刻意打真接口——没 key 就没有结论，不假绿。')
+  console.error(`⏭️  跳过：${paidProviderKeyHint('TIKHUB_API_KEY')}。这条走查刻意打真接口——没 key 就没有结论，不假绿。`)
   process.exit(0)
 }
 
