@@ -60,6 +60,7 @@ import {
 } from './concept-owners-scan.mjs'
 import { CONCEPT_OWNERS_DIR, loadConceptRegistry } from './concept-registry-lib.mjs'
 import { todayUtc } from './lib/datedDebts.mjs'
+import { trackedFiles } from './lib/gitPaths.mjs'
 
 export const BASELINE_PATH = 'scripts/concept-owners-baseline.json'
 const CONTRACTS_DIR = 'docs/fixes'
@@ -182,8 +183,7 @@ function listContracts(source, repoRoot, sourceRef) {
   if (sourceRef) {
     files = source.listAll().filter((file) => file.startsWith(`${CONTRACTS_DIR}/`))
   } else {
-    const dir = path.join(repoRoot, CONTRACTS_DIR)
-    files = fs.existsSync(dir) ? fs.readdirSync(dir).map((name) => `${CONTRACTS_DIR}/${name}`) : []
+    files = trackedFiles({ cwd: repoRoot, roots: [CONTRACTS_DIR] }).filter((file) => path.posix.dirname(file) === CONTRACTS_DIR)
   }
   const contracts = []
   const errors = []
