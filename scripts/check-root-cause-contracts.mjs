@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { DOOR_MAP_SINCE, classifyFindings, inheritLegacyContractHashes, validateRootCauseChange, validateRootCauseHistory } from "./root-cause-contracts.mjs";
 import { contractFileDate } from "./lib/root-cause-contract-helpers.mjs";
 import { doorsForTargets } from "./door-map.mjs";
-import { gitPaths } from "./lib/gitPaths.mjs";
+import { gitPaths, trackedFiles } from "./lib/gitPaths.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -61,9 +61,11 @@ for (const file of gitPaths(["ls-files", "--others", "--exclude-standard"], { cw
 const existingFiles = new Set(gitPaths(["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: repoRoot }));
 
 const fixesDir = path.join(repoRoot, "docs", "fixes");
-const contractFiles = fs.existsSync(fixesDir)
-  ? fs.readdirSync(fixesDir).filter((file) => file.endsWith(".root-cause.json")).sort()
-  : [];
+// 文件清单只认 git（已跟踪 + 未忽略的新文件），与推送前同一口径，不走磁盘遍历
+const contractFiles = trackedFiles({ cwd: repoRoot, roots: ["docs/fixes"] })
+  .filter((file) => path.posix.dirname(file) === "docs/fixes" && file.endsWith(".root-cause.json"))
+  .map((file) => path.posix.basename(file))
+  .sort();
 const contracts = contractFiles.map((file) => {
   const absolutePath = path.join(fixesDir, file);
   try {
