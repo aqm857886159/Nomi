@@ -25,7 +25,7 @@ vi.mock('../project/projectCanvasReadSurface', () => ({
   // 真按项目上下文走：签发的 context 带 signal，项目关了 / 换了 = signal 中止 = 不再是当前项目。
   isProjectExecutionContextCurrent: (project: { signal?: AbortSignal } | undefined) => !project?.signal?.aborted,
 }))
-vi.mock('./store/canvasVisibleArea', () => ({ visibleCanvasRect: () => canvas.view }))
+vi.mock('./store/canvasVisibleArea', () => ({ readCanvasView: () => null, visibleCanvasRect: () => canvas.view }))
 
 const {
   backfilledPreviewPatch,
