@@ -49,7 +49,7 @@
       "kind": "image",
       "derivedFrom": {
         "assetId": "video-ai-shot-640x360",
-        "how": "ffmpeg -ss <秒> -frames:v 1 抽帧，PNG 无损，落到测试自己的项目目录（tests/ux/core-smoke/fixture.mjs）"
+        "how": "ffmpeg -ss <秒> -frames:v 1 抽帧，PNG 无损，落到测试自己的目录；唯一执行处 tests/ux/fixtures/realMedia.mjs 的 deriveRegisteredFrames"
       },
       "spec": {
         "format": "png",
@@ -58,6 +58,21 @@
         "minBytes": 200000
       },
       "whyThisOne": "多版本结果卡要的是「看得出是两张不同的真实画面」的图：同一镜头不同时刻的帧熵高、彼此不同；实测每帧 26–31 万字节，黑帧或解码失败会远小于下限"
+    },
+    {
+      "id": "image-follow-hand-frame-png-1080p",
+      "kind": "image",
+      "derivedFrom": {
+        "assetId": "video-canvas-follow-hand-1080p15",
+        "how": "ffmpeg -ss <秒> -frames:v 1 抽帧，PNG 无损，落到测试自己的目录；唯一执行处 tests/ux/fixtures/realMedia.mjs 的 deriveRegisteredFrames"
+      },
+      "spec": {
+        "format": "png",
+        "width": 1920,
+        "height": 1080,
+        "minBytes": 600000
+      },
+      "whyThisOne": "Windows 卡死扫描要的是「解码有分量的真实大图」：原来用的 docs/audit 里 2048² 生成图 #1888 删了，仓库里剩下最重的真实画面是这段 1080p 拼接镜头的帧（三段不同镜头，帧帧不同）；实测每帧 82–242 万字节，640×360 那份太轻、量不出卡顿"
     },
     {
       "id": "video-canvas-follow-hand-1080p15",

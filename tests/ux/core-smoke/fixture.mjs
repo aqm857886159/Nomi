@@ -23,13 +23,12 @@ import { expect } from '../_assert.mjs'
 import { launchNomiApp, repoRoot } from '../_launchApp.mjs'
 import { CANVAS_STAGE_SELECTOR } from '../_canvasHit.mjs'
 import { stationTimeout } from '../_station-budget.mjs'
-import { requireRealMediaAssets } from '../fixtures/realMedia.mjs'
+import { deriveRegisteredFrames, requireRealMediaAssets } from '../fixtures/realMedia.mjs'
 import { provisionNeeds } from './needs.mjs'
 import { CORE_SMOKE_FIXTURES, LOCAL_ONLY_FIXTURES } from './scenarios.mjs'
 import { ensureAgentPanelOpen } from '../_shell.mjs'
 
 const require = createRequire(import.meta.url)
-const FFMPEG = require('ffmpeg-static')
 const FFPROBE = require('@ffprobe-installer/ffprobe').path
 
 /** 「用过的项目」的窗口：用户笔记本上常见的小窗（内容区像素）。 */
@@ -68,20 +67,17 @@ const localUrl = (projectId, relative) =>
 
 /** 把登记的真实镜头拷进项目、抽帧，全部尺寸实测。 */
 function materializeRealMedia(projectRoot, projectId) {
-  const { assets } = requireRealMediaAssets(['video-ai-shot-640x360', 'image-ai-shot-frame-png'])
+  const { assets } = requireRealMediaAssets(['video-ai-shot-640x360'])
   const video = assets.get('video-ai-shot-640x360')
-  const frameSpec = assets.get('image-ai-shot-frame-png').spec
   const dir = path.join(projectRoot, 'assets', 'imported')
   fs.mkdirSync(dir, { recursive: true })
   const videoRelative = 'assets/imported/ai-shot.mp4'
   fs.copyFileSync(video.file, path.join(projectRoot, videoRelative))
-  const frames = FRAME_TIMES.map((at, index) => {
-    const relative = `assets/imported/frame-${index + 1}.png`
-    const file = path.join(projectRoot, relative)
-    execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', at, '-i', video.file, '-frames:v', '1', file], { stdio: 'pipe' })
-    if (fs.statSync(file).size < frameSpec.minBytes) throw new Error(`抽帧 ${relative} 只有 ${fs.statSync(file).size} 字节，低于登记下限 ${frameSpec.minBytes}（多半黑帧）`)
-    return { relative, url: localUrl(projectId, relative) }
-  })
+  const frames = deriveRegisteredFrames('image-ai-shot-frame-png', dir, FRAME_TIMES.map((at, index) => ({ at, name: `frame-${index + 1}.png` })))
+    .map((file) => {
+      const relative = `assets/imported/${path.basename(file)}`
+      return { relative, url: localUrl(projectId, relative) }
+    })
   const videoGeometry = probe(path.join(projectRoot, videoRelative))
   const frameGeometry = probe(path.join(projectRoot, frames[0].relative))
   return {

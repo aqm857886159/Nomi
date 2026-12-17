@@ -100,6 +100,15 @@ async function main() {
       expectedRevision: begun.revision,
     })
 
+    // 主进程只有在渲染层真的接下这条请求后才回 credentialUiOpened=true；false 就是界面没接到，不必再等弹窗。
+    // 主进程把渲染层的真错吞成了 false，所以这里把窗口状态和主进程日志尾一起带出来，红了不用再猜是哪一步。
+    if (opened.credentialUiOpened !== true) {
+      const windowState = await app.evaluate(({ BrowserWindow }) => {
+        const window = BrowserWindow.getAllWindows().find((candidate) => !candidate.isDestroyed())
+        return window ? { visible: window.isVisible(), minimized: window.isMinimized(), focused: window.isFocused(), url: window.webContents.getURL() } : null
+      })
+      throw new Error(`MCP key-window walk: Nomi did not report the credential page as opened: ${JSON.stringify({ credentialUiOpened: opened.credentialUiOpened, windowState })}\n${launched.mainLogTail().slice(-40).join('\n')}`)
+    }
     const settings = settingsDialog(win)
     await expectVisible(settings, 'MCP open_credentials should bring Settings to the front')
     await expectVisible(settings.locator('[data-settings-tab-id="models"]'), '模型 tab should be selected')

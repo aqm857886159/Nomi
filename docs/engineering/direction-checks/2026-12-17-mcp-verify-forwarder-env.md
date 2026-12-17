@@ -53,3 +53,18 @@ SDK 不知道 Nomi 的资料目录和宿主签名。2027-01-17 复核 mcp-remote
 一次真实进程启动换来可用的诊断。沿用默认 15 秒握手预算，不改写用户配置。
 
 特征测试位于 `electron/capabilityCore/` 下的 mcpVerify、mcpVerify.stdinError、mcpHostMigration、mcpHostMigration.realHost、mcpHttpPortConflict 和 mcpHostReliability 测试文件。
+
+## 第 2 轮（12-17 夜跑，mcp-connection-status / truthfulness 红）
+
+**一句话根因**：探针按上面第 1 轮只给 SDK 默认环境加条目 env，这一步做对了；但 Nomi 的实例位置（`NOMI_CAPABILITY_DIR`、`NOMI_PROJECTS_DIR`）一直只活在 Nomi 进程环境里，从没写进客户端条目。旧探针整份继承父环境，替条目把这个缺口遮住了。
+
+| 旧案 | 直接原因 | 类 |
+|---|---|---|
+| 隔离实例「测试连接」报连不上，b6c0155f9 引入 | launcher 到默认目录读令牌，验签失败 | 启动的是哪份资料：定位不随条目走（同第 1 轮第 1 行） |
+| 转发口自己补一份能力目录（`mcpHostEntries.forwarderEntry`） | 条目缺定位，各条路各自补 | 同一件事有两个家 |
+
+**改法**：结构上做不出来。定位只由 `mcpConfig.instanceLocationEnv` 一处给出，写盘条目、转发口条目（改为从 launcher 条目继承）和探针（只给读回来的条目 env，由 SDK 垫默认环境）读的是同一份。默认位置只写设置根，条目形状不变。§5、§6 不变：归官方 SDK `StdioClientTransport`，我们只负责把定位写进条目。
+
+**预测**：只要还有哪条路要从 Nomi 进程环境里读定位，隔离实例里的探针或真客户端就会握不上。复查方式：跑 `mcpEntryLocation.test.ts`（用官方 `StdioClientTransport` 只带条目 env 去握 launcher，覆盖四种实例位置），再跑夜跑里的两条 MCP 走查。复查日仍是 2027-01-17。
+
+**特征测试**：新增 `electron/capabilityCore/mcpEntryLocation.test.ts`。去掉定位行时用例 1、2 变红；默认位置、在设置里换过项目目录这两条正例保持绿。
