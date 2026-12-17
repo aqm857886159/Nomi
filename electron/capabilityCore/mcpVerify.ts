@@ -9,7 +9,8 @@
 // （configuredMcpEntry），不认「我们现在会写什么」。
 //
 // 与 mcpVerifyHttp.ts 共用官方 @modelcontextprotocol/client（Client + StdioClientTransport），按需加载不进冷启动路径。
-import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
+import { MCP_HTTP_CLIENT_HEADER, MCP_HTTP_CLIENT_PROOF_HEADER, MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
+import { mcpHttpStartFailure } from './mcpHttpListenState'
 import { logWarn } from '../logging/logger'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,9 +23,13 @@ import {
   mcpServerEntry,
   sameProfile,
   type McpClientKey,
+  type McpServerEntry,
 } from './mcpConfig'
 import { MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, isBuiltinMcpClient, verifyMcpClient } from './security'
-import { configuredMcpHttpEntry, forwarderTarget, isOwnedForwarderEntry } from './mcpHostEntries'
+import {
+  forwarderEntry, forwarderScriptArg, forwarderTarget, isForwarderShape, isOwnedForwarderEntry,
+  isStableLocalMcpUrl, nomiEntryTransport, readNomiEntry, stableMcpPort,
+} from './mcpHostEntries'
 import { verifyHttpEntry } from './mcpVerifyHttp'
 import type { McpVerifyReason } from '../shared/mcpConnectionContract'
 
@@ -51,14 +56,6 @@ function fail(reason: McpVerifyReason, stale: boolean, detail = ''): McpVerifyRe
   return { ok: false, reason, latencyMs: null, toolCount: null, stale, detail: detail.slice(0, 400) }
 }
 
-function buildSpawnEnv(entryEnv?: Record<string, string>): Record<string, string> {
-  const merged: Record<string, string> = {}
-  for (const [key, value] of Object.entries({ ...process.env, ...(entryEnv || {}) })) {
-    if (value !== undefined) merged[key] = value
-  }
-  return merged
-}
-
 function isSpawnError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
   const err = error as NodeJS.ErrnoException
@@ -77,32 +74,33 @@ export async function verifyMcp(client?: string, options?: { timeoutMs?: number 
     ? 'claude'
     : (isBuiltinMcpClient(client) || listCustomMcpProfiles().some((p) => p.key === client)) ? client : null
   if (!key) return fail('not-installed', false)
-  const entry = configuredMcpEntry(key)
-  // 迁移后的转发口（Claude Desktop）：它只是 stdio→HTTP 的桥，验证握的是它要连的那个本机地址、带它配置里的身份。
-  const forwarder = entry !== null && isOwnedForwarderEntry(key, entry)
-  const bridged = forwarder ? forwarderTarget(entry) : null
-  if (forwarder) {
-    if (!bridged) return fail('client-auth-missing', true)
-    const outcome = await verifyHttpEntry(key, bridged)
-    return outcome.ok
-      ? { ok: true, reason: 'ok', latencyMs: outcome.latencyMs, toolCount: outcome.toolCount, stale: false, detail: '' }
-      : fail(outcome.reason, false, outcome.detail)
-  }
+  const configured = configuredMcpEntry(key)
+  // 所有权过滤会丢掉缺凭据或地址不符的转发口。原条目只供诊断，启动只用 configured。
+  let entry = configured
   if (!entry) {
-    // 迁移后的 HTTP 条目：同样只认读回来的那一条，真握手一次（不 spawn，直连本机地址）。
-    const http = configuredMcpHttpEntry(key)
-    if (!http) return fail('not-installed', false)
-    const outcome = await verifyHttpEntry(key, http)
-    return outcome.ok
-      ? { ok: true, reason: 'ok', latencyMs: outcome.latencyMs, toolCount: outcome.toolCount, stale: false, detail: '' }
-      : fail(outcome.reason, false, outcome.detail)
+    const raw = readNomiEntry(key)
+    if (!raw || raw === 'unreadable') return fail('not-installed', false)
+    if (nomiEntryTransport(key, raw) === 'http') {
+      const outcome = await verifyHttpEntry(key, { url: raw.url!, headers: { ...raw.headers } })
+      return outcome.ok
+        ? { ok: true, reason: 'ok', latencyMs: outcome.latencyMs, toolCount: outcome.toolCount, stale: false, detail: '' }
+        : fail(outcome.reason, false, outcome.detail)
+    }
+    if (!isForwarderShape(raw)) return fail('not-installed', false)
+    entry = raw
   }
 
-  const expected = mcpServerEntry(key)
+  const script = forwarderScriptArg(entry)
+  const forwarder = isOwnedForwarderEntry(key, entry)
+  const launcher = mcpServerEntry(key)
+  const port = script ? stableMcpPort() : null
+  const expected = port === null ? launcher : forwarderEntry(port, launcher)
   const stale = entry.command !== expected.command || JSON.stringify(entry.args) !== JSON.stringify(expected.args)
 
-  // Check the real historical shape before auth: `command:"node"` exists, while args[0] is the
-  // deleted Nomi script. Reporting only "auth missing" hides the actionable root cause.
+  // 裸命令交给 PATH 解析。打包态 Helper / Nomi.exe 的脚本也要检查。
+  const looksLikePath = entry.command.includes(path.sep) || entry.command.startsWith('.')
+  if (looksLikePath && !fs.existsSync(entry.command)) return fail('command-missing', stale, entry.command)
+
   const executableName = path.basename(entry.command).toLowerCase()
   const scriptArg = ['node', 'node.exe', 'bun', 'bun.exe'].includes(executableName)
     ? entry.args.find((arg) => !arg.startsWith('-') && /\.(?:mjs|cjs|js)$/i.test(arg))
@@ -110,43 +108,44 @@ export async function verifyMcp(client?: string, options?: { timeoutMs?: number 
   const developmentArg = entry.env?.[MCP_CONFIG_KIND_ENV] === 'development'
     ? entry.args.find((arg) => path.isAbsolute(arg) || arg.startsWith('.'))
     : undefined
-  const missingArg = [scriptArg, developmentArg].find((arg): arg is string => Boolean(arg && !fs.existsSync(arg)))
+  const missingArg = [scriptArg, developmentArg, script].find((arg): arg is string => Boolean(arg && !fs.existsSync(arg)))
   if (missingArg) return fail('argument-missing', true, missingArg)
 
-  // Path-like commands can be diagnosed before authentication. Bare command names stay delegated
-  // to PATH resolution in spawn, otherwise every valid `node`/`npx` entry would look absent.
-  const looksLikePath = entry.command.includes(path.sep) || entry.command.startsWith('.')
-  if (looksLikePath && !fs.existsSync(entry.command)) return fail('command-missing', stale, entry.command)
+  if (script) {
+    const bridged = forwarderTarget(entry)
+    if (!bridged || verifyMcpClient(bridged.headers[MCP_HTTP_CLIENT_HEADER], bridged.headers[MCP_HTTP_CLIENT_PROOF_HEADER]) !== key) {
+      return fail('client-auth-missing', true)
+    }
+    if (!isStableLocalMcpUrl(bridged.url) || !forwarder) return fail('not-installed', stale)
+    const failure = mcpHttpStartFailure()
+    if (failure) return fail('http-not-listening', stale, failure)
+  } else if (verifyMcpClient(entry.env?.[MCP_CLIENT_ENV], entry.env?.[MCP_CLIENT_PROOF_ENV]) !== key
+      || entry.env?.[MCP_CONFIG_VERSION_ENV] !== MCP_CONFIG_VERSION) {
+    return fail('client-auth-missing', true)
+  }
 
-  const clientIdentityValid = verifyMcpClient(
-    entry.env?.[MCP_CLIENT_ENV],
-    entry.env?.[MCP_CLIENT_PROOF_ENV],
-  ) === key && entry.env?.[MCP_CONFIG_VERSION_ENV] === MCP_CONFIG_VERSION
-  // Current Nomi launcher + no signed capability is an old configuration that can list tools but
-  // remains untrusted for a budgeted Production Run. Reconnect upgrades that configuration.
-  if (!clientIdentityValid) return fail('client-auth-missing', true)
+  // 旧转发口可以不带设置根。显式指向另一份资料时，握手成功也无法证明本实例可用。
+  if ((!forwarder || entry.env?.NOMI_SETTINGS_DIR !== undefined) && !sameProfile(entry, expected)) {
+    return fail('not-installed', true, `NOMI_SETTINGS_DIR=${entry.env?.NOMI_SETTINGS_DIR ?? ''}`)
+  }
 
-  // 配置里的 NOMI_SETTINGS_DIR 指向别的（或已删除的）profile：命令照样能起、握手照样能过——起的却是一个
-  // 空白 Nomi。这是「真·假绿」，必须在 spawn 之前按读回来的值判死：那条配置里装的不是**这一个** Nomi
-  // （not-installed），且重新接入能治好（stale）。UI 对 launcher-stale 形状不再 spawn，按 configState 直说。
-  if (!sameProfile(entry, expected)) return fail('not-installed', true, `NOMI_SETTINGS_DIR=${entry.env?.NOMI_SETTINGS_DIR ?? ''}`)
+  return configured
+    ? probeMcpCommand(configured, stale, options?.timeoutMs ?? HANDSHAKE_TIMEOUT_MS)
+    : fail('not-installed', stale)
+}
 
-  // 命令文件都不在就别 spawn 了：ENOENT 的报错对用户没信息量，这一步能直接说清「指向的程序没了」。
-  // 但**只对看起来像路径的 command 这么判**：配置里也可能是裸命令名（node / npx / uvx…，靠 PATH 解析），
-  // 对它 existsSync 恒 false → 会把每一份走 PATH 的配置都误报成「程序不在了」。
-  // （真机走查实测抓到：用户的 Claude Code 配置正是 command:"node"，被误判成失效——单测全用绝对路径，
-  //  五门全绿也照样放过去了。）裸命令名交给 StdioClientTransport 去试，真找不到会走 ENOENT → spawn-failed。
-  const timeoutMs = options?.timeoutMs ?? HANDSHAKE_TIMEOUT_MS
+/** 所有命令型宿主共享同一个启动、握手和关闭流程。 */
+async function probeMcpCommand(configured: McpServerEntry, stale: boolean, timeoutMs: number): Promise<McpVerifyResult> {
   const started = Date.now()
   let stderr = ''
-  const [{ Client, SdkError, SdkErrorCode }, { StdioClientTransport }] = await Promise.all([
+  const [{ Client, SdkError, SdkErrorCode }, { StdioClientTransport, getDefaultEnvironment }] = await Promise.all([
     import('@modelcontextprotocol/client'),
     import('@modelcontextprotocol/client/stdio'),
   ])
   const transport = new StdioClientTransport({
-    command: entry.command,
-    args: entry.args,
-    env: buildSpawnEnv(entry.env),
+    command: configured.command,
+    args: configured.args,
+    env: { ...getDefaultEnvironment(), ...configured.env },
     stderr: 'pipe',
   })
   transport.stderr?.on('data', (chunk: Buffer | string) => {

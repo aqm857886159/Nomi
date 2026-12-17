@@ -16,6 +16,10 @@
       "symbol": "bridgeStdioToHttp"
     },
     {
+      "path": "electron/capabilityCore/mcpVerify.ts",
+      "symbol": "probeMcpCommand"
+    },
+    {
       "path": "electron/capabilityCore/mcpVerifyHttp.ts",
       "symbol": "verifyHttpEntry"
     },
