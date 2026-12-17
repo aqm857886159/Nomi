@@ -577,8 +577,13 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     const code = `const fs = require('node:fs'); const path = require('node:path'); const file = ${JSON.stringify(file)}; const end = ${forMs ?? 'Infinity'} + Date.now();
       process.stdout.write('writing\\n'); const tick = () => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, 'x'); if (Date.now() < end) setTimeout(tick, 10) }; tick()`
     const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'ignore'] })
-    return { child, ready: new Promise((resolve) => child.stdout.once('data', resolve)), exited: new Promise((resolve) => child.once('exit', resolve)) }
+    return { child, ready: new Promise((resolve) => child.stdout.once('data', resolve)) }
   }
+  // 等写进程退出，有上限：收尾该停的没停（强杀退化），这里几秒内判红、点名 pid，不挂到用例超时。
+  // 用例的 finally 再按 pid 杀一遍，写进程不漏出测试。
+  const writerGone = (writer, timeout) => expect.poll(() => writer.child.exitCode === null && writer.child.signalCode === null, {
+    timeout, interval: 50, message: `写进程 pid ${writer.child.pid} 到 ${timeout}ms 还活着：收尾没把它停掉`,
+  }).toBe(false)
   const noKeyEnv = (root) => ({ NOMI_PAID_REHEARSAL: 'no-key', CI: '', APIMART_API_KEY: 'sk-real-looking-key-0123456789', NOMI_REAL_PROFILE_USER_DATA: path.join(root, 'no-such-real-profile') })
   const openAndLock = async (deps, env, models = MODELS) => {
     const paid = await openPaidWalk('x.paid.mjs', 'x', models, { ...deps, env })
@@ -802,17 +807,21 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     const { seen, deps, receipts, vendorBlock, root, appProcessTrees, tempRoot } = fakeWalk()
     const paid = await openAndLock({ ...deps, appTreeExitBoundMs: 10_000 }, noKeyEnv(root))
     const writer = lateWriter(path.join(tempRoot, 'user-data', 'logs', 'main.log'), 800)
-    await writer.ready
-    appProcessTrees.push([writer.child.pid])
-    fs.appendFileSync(seen.options.env.NOMI_WALK_NET_LOG, vendorBlock)
-    await paid.finish(undefined)
-    await writer.exited
-    // 不等就删：子进程接着写会把副本建回来（删完那一刻查不到，过一会儿又在了）。
-    expect(fs.existsSync(tempRoot)).toBe(false)
-    expect(paid.walk.report.isolatedCopyRemoved).toBe(true)
-    expect(paid.walk.report.appTreeLingering).toBeUndefined()
-    expect(receipts[0].verdict.passed).toBe(true)
-    process.exitCode = 0
+    try {
+      await writer.ready
+      appProcessTrees.push([writer.child.pid])
+      fs.appendFileSync(seen.options.env.NOMI_WALK_NET_LOG, vendorBlock)
+      await paid.finish(undefined)
+      await writerGone(writer, 5_000)
+      // 不等就删：子进程接着写会把副本建回来（删完那一刻查不到，过一会儿又在了）。
+      expect(fs.existsSync(tempRoot)).toBe(false)
+      expect(paid.walk.report.isolatedCopyRemoved).toBe(true)
+      expect(paid.walk.report.appTreeLingering).toBeUndefined()
+      expect(receipts[0].verdict.passed).toBe(true)
+    } finally {
+      writer.child.kill('SIGKILL')
+      process.exitCode = 0
+    }
   })
 
   it('收尾时 App 的子进程到上限还开着副本里的文件：判红、报出 pid 和文件；照样强杀再删副本（凭据密文不留盘）', async () => {
@@ -824,7 +833,7 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
       appProcessTrees.push([writer.child.pid])
       fs.appendFileSync(seen.options.env.NOMI_WALK_NET_LOG, vendorBlock)
       await paid.finish(undefined)
-      await writer.exited
+      await writerGone(writer, 3_000)
       expect(paid.walk.report.result).toBe('failed')
       expect(paid.walk.report.error).toContain(`pid ${writer.child.pid}`)
       expect(paid.walk.report.appTreeLingering).toMatchObject([{ pid: writer.child.pid }])
