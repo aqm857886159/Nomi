@@ -27,6 +27,17 @@ function productionSources(dir: URL, base: string): SourceEntry[] {
 
 const SOURCES = productionSources(SRC, 'src')
 
+/** tests/ux/fixtures 下的夹具（走查直接渲染的页面），用来查它们有没有绕开真宿主渲染灯箱。 */
+function fixtureSources(dir: URL, base: string): SourceEntry[] {
+  return (fs.readdirSync(dir, { withFileTypes: true }) as fs.Dirent[]).flatMap((entry) => {
+    const rel = `${base}/${entry.name}`
+    if (entry.isDirectory()) return fixtureSources(new URL(`${entry.name}/`, dir), rel)
+    if (!/\.tsx?$/.test(entry.name)) return []
+    const text = fs.readFileSync(new URL(entry.name, dir), 'utf8')
+    return [{ rel, source: ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, entry.name.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS) }]
+  })
+}
+
 function visit(source: ts.SourceFile, onNode: (node: ts.Node) => void): void {
   const walk = (node: ts.Node): void => {
     onNode(node)
@@ -48,6 +59,17 @@ function namedImports(entry: SourceEntry, ownerModule: string): Map<string, stri
     for (const binding of bindings.elements) imported.set(binding.name.text, (binding.propertyName ?? binding.name).text)
   }
   return imported
+}
+
+/** 这个文件导入的模块（相对路径解析成仓库内路径、去掉扩展名），默认导入、具名导入都算。 */
+function importedModules(entry: SourceEntry): Set<string> {
+  const modules = new Set<string>()
+  for (const statement of entry.source.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue
+    const specifier = statement.moduleSpecifier.text.replace(/\.tsx?$/, '')
+    modules.add(specifier.startsWith('.') ? path.posix.normalize(path.posix.join(path.posix.dirname(entry.rel), specifier)) : specifier)
+  }
+  return modules
 }
 
 function callsImported(entry: SourceEntry, ownerModule: string, symbols: readonly string[]): boolean {
@@ -153,6 +175,20 @@ describe('模态输入层普查：模态的宿主', () => {
         expect(node.arguments.length, `${file} 的 covers`).toBe(scope === 'canvas-cell' ? 2 : 1)
       })
     }
+  })
+
+  it('只盖画布格的层离不开真宿主：夹具渲染它，就得挂 GenerationWorkspace，不手写一份画布格', () => {
+    // 格子点不点得动（inert）只由 GenerationWorkspace 读 useRegionCoveredByModalInputLayer 写（12-17 #2036）；夹具手写一个
+    // .workbench-generation__canvas 再直接渲染灯箱，灯箱盖着时格子永远点得动，走查量到的是夹具，不是产品（agent-panel-mechanics 12-17 夜跑红）。
+    const cellLayers = Object.entries(LAYER_HOSTS).filter(([, scope]) => scope === 'canvas-cell').map(([file]) => file.replace(/\.tsx?$/, ''))
+    const fixtures = fixtureSources(new URL('../../tests/ux/fixtures/', import.meta.url), 'tests/ux/fixtures')
+    expect(cellLayers.length).toBeGreaterThan(0)
+    expect(fixtures.length).toBeGreaterThan(0)
+    const bypassing = fixtures.filter((entry) => {
+      const modules = importedModules(entry)
+      return cellLayers.some((layer) => modules.has(layer)) && !modules.has('src/workbench/generation/GenerationWorkspace')
+    }).map(({ rel }) => rel)
+    expect(bypassing, '夹具里渲染了只盖画布格的灯箱却没挂 GenerationWorkspace：挂真宿主，删手写的画布格').toEqual([])
   })
 
   it('NOT_A_LAYER 没有过期：文件还长得像模态，也没有其实已经登记', () => {

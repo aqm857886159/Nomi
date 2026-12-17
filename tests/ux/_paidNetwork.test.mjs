@@ -103,7 +103,7 @@ describe('openPaidWalk wiring', () => {
         calls.options = options
         return {
           report: {}, settingsDir: 's', userDataDir: 'u', fixture: { close: async () => {} },
-          stopApp: async () => { calls.stopped += 1 },
+          appProcessTrees: [], stopApp: async () => { calls.stopped += 1 },
           finish: async (error) => { calls.finishedWith = error },
         }
       },
