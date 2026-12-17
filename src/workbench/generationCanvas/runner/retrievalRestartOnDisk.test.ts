@@ -81,7 +81,7 @@ describe.skipIf(!fs.existsSync(tsxCli))('每种取回异常：真落盘、新进
     const id = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: '镜头 5', meta: { modelVendor: 'apimart', modelKey: 'MiniMax-H3' } }).id
     await runGenerationNodesBatch([id], { target: projectTarget,
       executor: async (node) => {
-        useGenerationCanvasStore.getState().setNodeProgress(node.id, { phase: 'still-generating', taskId: 'task-paid-restart' })
+        useGenerationCanvasStore.getState().setNodeProgress(node.id, { taskId: 'task-paid-restart', heartbeat: { phase: 'still-generating' } })
         throw new Error(message)
       },
     }).catch(() => undefined)

@@ -2207,8 +2207,6 @@
     },
     {
       "members": [
-        "comfyui-node",
-        "comfyui-queued",
         "finalizing",
         "generating",
         "queued",
@@ -2218,8 +2216,16 @@
         "still-generating",
         "waiting"
       ],
-      "reason": "生成进度旁白阶段（comfyui-node / comfyui-queued / finalizing / generating / queued / requesting / resolving / retrying / still-generating / waiting），用于把底层事件映射为用户可读进度。",
-      "site": "src/workbench/observability/narrate.ts::type:GenerationProgressPhase/type-union"
+      "reason": "运行器与轮询写进「心跳栏」的生成阶段（排队、确认参数、发出、等待、生成中、仍在生成、重试、正在保存）。2026-12-18 进度按来源分栏：从原 GenerationProgressPhase 拆出，心跳一报只能填这一组，供应商报数的阶段写不进心跳栏（tsc 拦）；narrate 的人话与阶段时限都按它穷举。",
+      "site": "src/workbench/observability/narrate.ts::type:RunLifecyclePhase/type-union"
+    },
+    {
+      "members": [
+        "comfyui-node",
+        "comfyui-queued"
+      ],
+      "reason": "干活的一方（ComfyUI ws）写进「报数栏」的阶段：服务器队列排队中、逐节点执行中。2026-12-18 进度按来源分栏：从原 GenerationProgressPhase 拆出，只有报数一报能填它，轮询的心跳盖不掉；两组的并集仍叫 GenerationProgressPhase，给读进度的人用。",
+      "site": "src/workbench/observability/narrate.ts::type:VendorProgressPhase/type-union"
     },
     {
       "members": [

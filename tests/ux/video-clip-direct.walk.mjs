@@ -331,7 +331,7 @@ try {
     // 顶条：「剪辑中 · N%」+ 取消
     const runningText = tr('generationCommon.videoTrim.starting')
     await expect(cardLocator).toContainText(runningText)
-    await expect.poll(async () => (await snapshot()).nodes.find((node) => node.id === card.id)?.progress?.percent ?? 0, { timeout: stationTimeout({ operations: 2 }) }).toBeGreaterThan(0)
+    await expect.poll(async () => (await snapshot()).nodes.find((node) => node.id === card.id)?.progress?.report?.percent ?? 0, { timeout: stationTimeout({ operations: 2 }) }).toBeGreaterThan(0)
     await resetView()
     await shot('07-clip-running')
     const cancelButton = cardLocator.getByRole('button', { name: L.cancel })

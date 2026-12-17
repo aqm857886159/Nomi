@@ -168,11 +168,11 @@ describe('the user confirmed "send again"; the earlier run arrives late', () => 
     const id = store().addNode({ kind: 'image', prompt: 'shot 1' }).id
     const old = confirmAndRunNode(id, { initiator: 'user' })
     const A = await nextAttempt(1)
-    A.ctx.onProgress?.({ phase: 'generating', message: 'old', taskId: 'task-a' })
+    A.ctx.onProgress?.({ taskId: 'task-a', heartbeat: { phase: 'generating', message: 'old' } })
     calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, runRecordId: A.runId, startedAt: 1, reason: 'in_flight', hasTaskId: true }])
     const resend = confirmAndRunNode(id, { initiator: 'user', resend: true })
     const C = await nextAttempt(2)
-    C.ctx.onProgress?.({ phase: 'generating', message: 'new', taskId: 'task-c' })
+    C.ctx.onProgress?.({ taskId: 'task-c', heartbeat: { phase: 'generating', message: 'new' } })
     return { id, A, C, old, resend }
   }
 
@@ -203,11 +203,11 @@ describe('the user confirmed "send again"; the earlier run arrives late', () => 
 
   it('stale foreground progress of the old run never lands on the new record', async () => {
     const { id, A, C, old, resend } = await resendWhileOldRuns()
-    A.ctx.onProgress?.({ phase: 'generating', message: 'old again', taskId: 'task-a-late' })
+    A.ctx.onProgress?.({ taskId: 'task-a-late', heartbeat: { phase: 'generating', message: 'old again' } })
     expect(record(live(id), C.runId)?.taskId).toBe('task-c')
     expect(live(id)?.progress?.runId).toBe(C.runId)
     C.resolve(image('paid-c')); await resend
-    A.ctx.onProgress?.({ phase: 'generating', message: 'old after', taskId: 'task-a-later' })
+    A.ctx.onProgress?.({ taskId: 'task-a-later', heartbeat: { phase: 'generating', message: 'old after' } })
     expect(record(live(id), C.runId)?.taskId).toBe('task-c')
     expect(live(id)).toMatchObject({ status: 'success', result: { id: 'paid-c' } })
     expect(live(id)?.progress).toBeUndefined()
@@ -232,7 +232,7 @@ describe('the user confirmed "send again"; the earlier run arrives late', () => 
     const target = testProjectBinding('project-a')
     const batch = runGenerationNodesBatch([id], { target, canvasRunRecordIds: new Map([[id, 'batch-a']]) })
     const A = await nextAttempt(1)
-    A.ctx.onProgress?.({ phase: 'generating', message: 'old', taskId: 'task-a' })
+    A.ctx.onProgress?.({ taskId: 'task-a', heartbeat: { phase: 'generating', message: 'old' } })
     calls.open.mockResolvedValue([{ nodeId: id, runId: 'canvas-batch-a', runRecordId: 'batch-a', startedAt: 1, reason: 'in_flight', hasTaskId: true }])
     const resend = confirmAndRunNode(id, { initiator: 'user', resend: true })
     const C = await nextAttempt(2)
@@ -259,7 +259,7 @@ describe('the earlier run was handed to the main-process observer; the observer 
     const id = store().addNode({ kind: 'image', prompt: 'shot 1' }).id
     const old = confirmAndRunNode(id, { initiator: 'user' })
     const A = await nextAttempt(1)
-    A.ctx.onProgress?.({ phase: 'generating', message: 'old', taskId: 'task-a' })
+    A.ctx.onProgress?.({ taskId: 'task-a', heartbeat: { phase: 'generating', message: 'old' } })
     A.reject(new RecoverableTimeoutError({ taskId: 'task-a', vendor: 'v' } as never)); await old.catch(() => undefined)
     expect(record(live(id), A.runId)?.status).toBe('recoverable')
     calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, runRecordId: A.runId, startedAt: 1, reason: 'in_flight', hasTaskId: true }])

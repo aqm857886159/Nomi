@@ -136,7 +136,7 @@ describe('别的卡在写生成进度：没变的卡和边保持同一个对象'
     const firstNodes = projectGenerationFlowNodes(null, nodeInput(nodes, new Set(['n3'])))
     const firstEdges = projectGenerationFlowEdges(null, edgeInput(edges, nodeById, 'n3'))
 
-    const progressed = { ...nodes[42], status: 'running' as const, progress: { phase: 'running', percent: 40 } } as GenerationCanvasNode
+    const progressed = { ...nodes[42], status: 'running' as const, progress: { report: { percent: 40, updatedAt: 1 }, updatedAt: 1 } } as GenerationCanvasNode
     const nextNodes = nodes.map((item, index) => (index === 42 ? progressed : item))
     const nextNodeById = new Map(nextNodes.map((item) => [item.id, item]))
     const projectedNodes = projectGenerationFlowNodes(firstNodes, nodeInput(nextNodes, firstNodes.selected))

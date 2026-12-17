@@ -18,6 +18,7 @@ import type { CanvasScopeStamp } from '../../electron/shared/canvas/canvasNodeSc
 import type { LaneBridge } from '../workbench/ai/lane/laneClient'
 import type { GenerationResolvePlanEnvelope, GenerationResolvePlanRequest } from '../../electron/shared/videoCapabilities/planResolutionContracts'
 import type { UserPromptRestoreSnapshot } from '../../electron/shared/contracts/promptLibrary'
+import type { ComfyuiCancelResult } from '../../electron/shared/contracts/comfyuiCancelResult'
 import type { CanvasResendDecidePayload, CanvasResendDecision } from '../../electron/shared/canvas/canvasResendDecide'
 export type { AssetLocalizationEvent } from '../../electron/shared/assets/assetLocalizationEvent'
 export type { ProviderKind }
@@ -286,7 +287,7 @@ export type DesktopBridge = DesktopMediaBridge &
     /** ComfyUI ws 进度桥（P 轨）。旧 preload 可能没有 → 全部可选。 */
     comfyuiWatch?: (payload: { promptId: string; nodeId: string; projectId?: string; taskKind?: string; modelKey?: string | null; vendorKey?: string }) => Promise<{ ok: boolean }>
     comfyuiUnwatch?: (promptId: string) => Promise<void>
-    comfyuiInterrupt?: (promptId: string) => Promise<{ ok: boolean; mode: 'targeted' | 'queue-only' | 'failed' }>
+    comfyuiInterrupt?: (promptId: string) => Promise<ComfyuiCancelResult>
     onComfyuiProgress?: (callback: (event: unknown) => void) => () => void
   }
   /** S5-a/b 画布事件 → 单写者日志仓库(seq/脱敏/截断在主进程单点);read 供 hydrate 尾部重放与轨迹。 */

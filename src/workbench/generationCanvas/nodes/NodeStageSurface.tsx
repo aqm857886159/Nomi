@@ -17,6 +17,7 @@ import { cn } from '../../../utils/cn'
 import { anchorFreezeToolbarProps } from '../fixation/freezeAnchor'
 import { useWaitingForFrameSource } from '../hooks/useNodeRelationships'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { progressViewOf } from '../model/progressView'
 import {
   getGenerationNodeExecutionKind,
   getGenerationNodeLabel,
@@ -269,7 +270,7 @@ function NodeStageSurfaceBody({
           />
         )
       ) : localImageOpPending ? (
-        <RemoveBackgroundPendingPlaceholder title={node.title} progress={node.progress?.percent} />
+        <RemoveBackgroundPendingPlaceholder title={node.title} progress={progressViewOf(node)?.percent} />
       ) : isCardKind || isTextKind ? null : (
         <PendingGenerationPlaceholder
           node={node}
@@ -288,7 +289,7 @@ function NodeStageSurfaceBody({
         />
       ) : null}
       {localImageOpPending && hasResult ? (
-        <LocalImageOpPendingStatus message={node.progress?.message} progress={node.progress?.percent} />
+        <LocalImageOpPendingStatus message={progressViewOf(node)?.message} progress={progressViewOf(node)?.percent} />
       ) : null}
     </>
   )
@@ -313,7 +314,7 @@ function NodeStageSurfaceBody({
             'relative z-[2] h-full min-h-0 w-full overflow-hidden',
             'rounded-nomi shadow-nomi-md cursor-grab touch-none ring-1 ring-inset ring-nomi-line',
             previewBackgroundClass(hasResult, isRemoveBackgroundResult(node.result)),
-            isGenerating && node.progress?.phase === 'clipboard-import' && 'ring-nomi-accent/50 animate-remove-bg-pulse',
+            isGenerating && progressViewOf(node)?.phase === 'clipboard-import' && 'ring-nomi-accent/50 animate-remove-bg-pulse',
             (isCardKind || isTextKind || whiteboardOpen) && 'hidden',
           )}
           draggable={false}

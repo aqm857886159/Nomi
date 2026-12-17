@@ -7,6 +7,7 @@ import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult }
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
+import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './generationRunOutcome'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -181,8 +182,13 @@ export async function runGenerationNode(
   const own = createRunOwnOutcomes(target, id, run, options.ledger === 'run')
   const { reportProgress, deliverOwn: deliverOwnOutcome } = own
   const releaseActiveRun = trackActiveCanvasRun(run.id)
+  // 文本运行从排队那一刻起就能停（停止钮只读 taskCancelRoute）：还没发出去时停 = 撤回——下面不调执行者、不发请求、
+  // 不花钱，卡回空闲；发出去以后同一条路掐断那条流（catalogTaskActions 把它接到 abort）。
+  // 要花钱的路没有这一步：能不能停由干活的一方拿到任务号后声明（ComfyUI / 本机任务）。
+  const cancelFromQueue: TaskCancelRoute | undefined = !sample && getGenerationNodeExecutionKind(initialNode.kind) === 'text'
+    ? { via: 'text-stream' } : undefined
   try {
-    await own.start()
+    await own.start(cancelFromQueue)
     const executor = options.executor ?? generationNodeExecutor
     const savedGraph = await readRunGraph(target)
     // Validation and disk reads may outlive deletion. Never resurrect the initial snapshot.
@@ -208,6 +214,8 @@ export async function runGenerationNode(
       : node.kind === 'text' ? { ...node, contentJson: initialNode.contentJson } : node
     const scopeSnapshot = semanticCanvasNodeSnapshotFromGraph(state, id) ?? undefined
     const scopeStamp = readCanvasScopeStamp()
+    // 排队时已经叫停：这次就是撤回，执行者一步都不走。
+    if (isTaskCancelRequested(id)) throw new LocalTaskCancelledError()
     const results = await executor(executionNode, {
       nodes: sample ? [executionNode] : state.nodes,
       edges: sample ? [] : state.edges,
@@ -223,16 +231,9 @@ export async function runGenerationNode(
       ...(sample && options.sampleFinal ? { sampleFinal: options.sampleFinal } : {}),
       // 主进程账本按本次运行号认领提交。
       idempotencyKey: run.id,
-      // S2:catalog 任务各阶段回报 → 节点进度(人话已由 narrate 翻好)。
-      onProgress: (progress) => {
-        reportProgress({
-          runId: run.id,
-          phase: progress.phase,
-          message: progress.message,
-          ...(typeof progress.percent === 'number' ? { percent: progress.percent } : {}),
-          ...(progress.taskId ? { taskId: progress.taskId } : {}),
-        })
-      },
+      // S2:catalog 任务各阶段回报 → 节点进度(人话已由 narrate 翻好)。整帧原样转交、补上这次的运行号：
+      // 心跳、报数、取消路径各在自己那一栏，这里不挑字段（挑了就会漏掉新栏）。
+      onProgress: (progress) => { reportProgress({ ...progress, runId: run.id }) },
       onMediaDimensions: (dimensions) => { mediaDimensions = dimensions },
     })
     const deliveryFailure = await own.drained()
