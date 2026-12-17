@@ -471,6 +471,7 @@ const app = startElectron({
     ELECTRON_DISABLE_SECURITY_WARNINGS: "true",
     NOMI_ELECTRON_USER_DATA_DIR: devStorage.userDataDir,
     NOMI_PROJECTS_DIR: devStorage.projectsDir,
+    NOMI_HOST_CONFIG_ROOT: devStorage.hostConfigRoot,
     VITE_DEV_SERVER_URL: electronRendererUrl,
     NOMI_RENDERER_URL: electronRendererUrl,
     ...loadOnboardingAgentEnv(),

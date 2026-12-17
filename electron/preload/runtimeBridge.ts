@@ -10,6 +10,43 @@ import type { ProductionRunListChange } from "../shared/contracts/productionRunT
 import { LANE_IPC_CHANNELS, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts';
 import type { LaneDesktopCommand } from '../shared/agentLane/laneDesktopContracts';
 
+type CapabilityApplyHandler = (op: string, payload: unknown) => unknown | Promise<unknown>;
+
+/**
+ * A 模式实时桥的渲染层一端：一份文档一个处理器槽（主进程那一端是 electron/capabilityCore/rendererBridge.ts）。
+ * 挂上处理器即向主进程宣告「就绪」——主进程在那之前到的请求排队不发；摘掉即宣告未就绪。
+ * 槽空着时仍到达的请求（摘掉与重挂之间）诚实回失败，不静默丢：丢了主进程只能干等超时，
+ * 等真人决定的那类甚至没有超时。
+ */
+let capabilityApplyHandler: CapabilityApplyHandler | null = null;
+let capabilityApplyListenerBound = false;
+
+function bindCapabilityApplyListener(): void {
+  if (capabilityApplyListenerBound) return;
+  capabilityApplyListenerBound = true;
+  ipcRenderer.on("nomi:capability:apply", (_event: unknown, message: { id?: number; op?: string; payload?: unknown }) => {
+    const id = message?.id;
+    const handler = capabilityApplyHandler;
+    if (!handler) {
+      // 槽空：回「界面没有就绪」（文案归主进程那一端），不静默丢。
+      ipcRenderer.send("nomi:capability:apply-reply", { id, ok: false, unavailable: true });
+      return;
+    }
+    void (async () => {
+      try {
+        const result = await handler(String(message?.op || ""), message?.payload);
+        ipcRenderer.send("nomi:capability:apply-reply", { id, ok: true, result });
+      } catch (error) {
+        ipcRenderer.send("nomi:capability:apply-reply", {
+          id,
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    })();
+  });
+}
+
 const watchRuns = taskEventSubscription<ProductionRunListChange>(
   "nomi:production-runs:changed",
   (enabled, projectId) => ipcRenderer.invoke("nomi:production-runs:subscribe", { projectId, enabled }),
@@ -125,24 +162,16 @@ export const runtimeBridge = {
     // 实连验证（异步）：真起一次配置里那条命令握手，用来分辨「配置里有这行字」和「还真连得上」。
     verifyMcp: (client?: string) => ipcRenderer.invoke("nomi:capability:mcp-verify", client),
     // A 模式实时桥：主进程把外部 MCP 的画布读/写/付费确认转发到这里，渲染层处理后回结果（按 id 配对）。
-    onApply: (handler: (op: string, payload: unknown) => unknown | Promise<unknown>) => {
-      const listener = (_event: unknown, message: { id?: number; op?: string; payload?: unknown }) => {
-        const id = message?.id;
-        void (async () => {
-          try {
-            const result = await handler(String(message?.op || ""), message?.payload);
-            ipcRenderer.send("nomi:capability:apply-reply", { id, ok: true, result });
-          } catch (error) {
-            ipcRenderer.send("nomi:capability:apply-reply", {
-              id,
-              ok: false,
-              error: error instanceof Error ? error.message : String(error),
-            });
-          }
-        })();
+    // 后挂的处理器顶替先挂的（唯一调用方 registerCapabilityApplyHandler 本就先摘旧再挂新）。
+    onApply: (handler: CapabilityApplyHandler) => {
+      bindCapabilityApplyListener();
+      capabilityApplyHandler = handler;
+      ipcRenderer.send("nomi:capability:apply-ready", { ready: true });
+      return () => {
+        if (capabilityApplyHandler !== handler) return;
+        capabilityApplyHandler = null;
+        ipcRenderer.send("nomi:capability:apply-ready", { ready: false });
       };
-      ipcRenderer.on("nomi:capability:apply", listener);
-      return () => ipcRenderer.removeListener("nomi:capability:apply", listener);
     },
   },
   skill: {

@@ -148,8 +148,7 @@ await expectVisible(win.getByTestId('director-pip'), '导演台画中画没渲�
 await expectVisible(win.getByTestId('director-3dbox-view'), '进导演台没落在导演视图')
 check('① 进入全屏导演台（落在导演视图）', true)
 await snap('editor-open')
-// 放人 / 机位 / 大纲 / 截图产出都在「精修」：照真人点顶栏正中的「精修」
-await enterRefine(win)
+// 放人 / 机位 / 大纲 / 截图产出都在「精修」：下面 placeCharacter 点「＋」前自己先进精修，调完停在精修
 
 // ② 放角色 + 机位 → 截图 → 发送到画布 → 退出
 const lab = {

@@ -387,19 +387,25 @@ function hostRegistry() {
   return tsxRequire('../../electron/shared/mcpClientRegistry.ts', import.meta.url)
 }
 
+/** 隔离时要指进 hostConfigDir 的变量：宿主自己的位置变量 + Nomi 的隔离根（让只认固定位置的客户端也读写不到真配置）。 */
+function isolatedEnvNames() {
+  const { MCP_CLIENT_HOST_ENV_VARS, MCP_CLIENT_ISOLATION_ROOT_ENV } = hostRegistry()
+  return [...MCP_CLIENT_HOST_ENV_VARS, MCP_CLIENT_ISOLATION_ROOT_ENV]
+}
+
 /**
  * 隔离起 App 时宿主配置位置怎么定——唯一一处（launchNomiApp、evals 的 isoApp、memory.e2e 都经这里）：
  *  · 调用方在自己的 env 里给了某个宿主变量：照用（它在自己的临时目录里摆好了配置）；
  *  · 调用方换了 HOME / USERPROFILE（假主目录里摆好了 ~/.claude.json 一类）：继承来的宿主变量一律摘掉，
  *    让宿主的默认位置落在那个假主目录下——不摘的话，开发者 shell 里的 CLAUDE_CONFIG_DIR 会把 App 引回真配置；
- *  · 其余：每个宿主变量指到 <hostConfigDir>/<变量名>（调用方先建好：Codex 要求 CODEX_HOME 是已存在的目录）。
+ *  · 其余：每个宿主变量、再加 Nomi 的隔离根（NOMI_HOST_CONFIG_ROOT，注册表把 home / appData 两种根整体搬进去）指到 <hostConfigDir>/<变量名>
+    （调用方先建好：Codex 要求 CODEX_HOME 是已存在的目录）。
  */
 export function isolatedHostConfigEnv({ hostConfigDir, callerEnv = {} }) {
-  const { MCP_CLIENT_HOST_ENV_VARS } = hostRegistry()
   const redirectsHome = HOME_ENV.some((name) => Object.hasOwn(callerEnv, name))
   const set = {}
   const unset = []
-  for (const name of MCP_CLIENT_HOST_ENV_VARS) {
+  for (const name of isolatedEnvNames()) {
     if (Object.hasOwn(callerEnv, name)) continue
     if (redirectsHome) unset.push(name)
     else set[name] = path.join(hostConfigDir, name)
@@ -421,30 +427,25 @@ function isInside(root, target) {
 
 /**
  * 隔离实例的宿主配置逐条核（门岗）。按注册表每一条路径（本平台的配置文件 + 安装痕迹），分别用「要传给 App 的 env」和
- * 「用户自己的 env」（含不设宿主变量时的默认位置）解析，App 那一份落进用户真实宿主位置里的：
- *   · 能重定向的（宿主有位置变量，或调用方换了主目录）→ leaks：隔离漏了，App 会读写真配置；
- *   · 只能靠主目录、调用方又没换主目录的（Cursor / WorkBuddy / Claude Desktop）→ residual：启动器挡不住，
- *     名单由 _launchApp.test.mjs 钉住，要挡得产品侧「隔离实例不读真主目录」（交协调拍板）。
+ * 「用户自己的 env」（含不设宿主变量时的默认位置）解析，App 那一份落进用户真实宿主位置里的，一条都是 leaks：
+ * 隔离漏了，App 会读写真配置。没有「挡不住」的客户端——只认固定位置的（Cursor / WorkBuddy / Claude Desktop）
+ * 由隔离根（NOMI_HOST_CONFIG_ROOT）搬走（2026-12-17：以前这三家记作 residual，常驻驱动起来就显示开发者真机的配置）。
  * App 的主目录按 Node 的 os.homedir() 规则推：POSIX 看 HOME，Windows 看 USERPROFILE，都没有就是账户主目录。
  */
 export function isolatedHostConfigLeaks(env, { baseEnv = process.env, platform = process.platform, accountHome = os.userInfo().homedir } = {}) {
-  const { MCP_CLIENT_HOST_ENV_VARS, mcpClientLocations, mcpClientPlatform, resolveMcpClientPath } = hostRegistry()
+  const { mcpClientLocations, mcpClientPlatform, resolveMcpClientPath } = hostRegistry()
   const target = mcpClientPlatform(platform)
   const homeOf = (values) => (target === 'win32' ? values.USERPROFILE : values.HOME) || accountHome
   const context = (values) => ({ platform: target, env: values, homedir: homeOf(values), join: path.join })
-  const withoutHostVars = Object.fromEntries(Object.entries(baseEnv).filter(([name]) => !MCP_CLIENT_HOST_ENV_VARS.includes(name)))
+  const withoutHostVars = Object.fromEntries(Object.entries(baseEnv).filter(([name]) => !isolatedEnvNames().includes(name)))
   const locations = mcpClientLocations().filter((entry) => entry.platform === target)
   const realRoots = locations.flatMap(({ location }) => [resolveMcpClientPath(location, context(baseEnv)), resolveMcpClientPath(location, context(withoutHostVars))])
-  const callerRedirectedHome = homeOf(env) !== homeOf(baseEnv)
   const leaks = []
-  const residual = new Set()
   for (const { client, location } of locations) {
     const resolved = resolveMcpClientPath(location, context(env))
-    if (!realRoots.some((root) => isInside(root, resolved))) continue
-    if (location.hostEnv || callerRedirectedHome) leaks.push({ client, path: resolved })
-    else residual.add(client)
+    if (realRoots.some((root) => isInside(root, resolved))) leaks.push({ client, path: resolved })
   }
-  return { leaks, residual: [...residual].sort() }
+  return { leaks }
 }
 
 /** 隔离 env 收尾：宿主变量按 isolatedHostConfigEnv 定，再逐条核；漏一条就当场抛，不让 App 起来读真配置。 */
@@ -455,7 +456,7 @@ export function withIsolatedHostConfig(env, { hostConfigDir, callerEnv = {}, bas
   const { leaks } = isolatedHostConfigLeaks(isolated, { baseEnv })
   if (leaks.length) {
     throw new Error(`隔离起 App 却会读写用户真实的宿主配置：${leaks.map((leak) => `${leak.client} → ${leak.path}`).join('；')}。`
-      + '宿主变量要指到临时目录（见 isolatedHostConfigEnv），换了主目录就别再带宿主变量。')
+      + '宿主变量与隔离根要指到临时目录（见 isolatedHostConfigEnv），换了主目录就别再带它们，Windows 的 APPDATA / Linux 的 XDG_CONFIG_HOME 也要跟着换。')
   }
   return isolated
 }

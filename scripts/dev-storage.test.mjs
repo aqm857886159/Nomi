@@ -26,6 +26,7 @@ describe("resolveDevStoragePaths", () => {
     assert.deepEqual(result, {
       userDataDir: "/tmp/nomi-dev-settings",
       projectsDir: "/tmp/nomi-dev-projects",
+      hostConfigRoot: "/tmp/nomi-dev-settings/host-config",
     });
   });
 
@@ -37,5 +38,17 @@ describe("resolveDevStoragePaths", () => {
     });
 
     assert.equal(result.projectsDir, "/tmp/nomi-custom-profile/projects");
+  });
+
+  it("puts the host-config isolation root next to the dev profile so pnpm dev cannot touch real Cursor / Claude Desktop config", () => {
+    const repoRoot = path.resolve("/workspace/Nomi-feature");
+    const result = resolveDevStoragePaths({ repoRoot, rendererPort: 5273, env: {} });
+    assert.equal(result.hostConfigRoot, path.join(result.userDataDir, "host-config"));
+    assert.equal(resolveDevStoragePaths({ repoRoot, rendererPort: 5273, env: { NOMI_HOST_CONFIG_ROOT: "/tmp/own-root" } }).hostConfigRoot, "/tmp/own-root");
+  });
+
+  it("dev-electron hands the isolation root to the app env", async () => {
+    const { readFileSync } = await import("node:fs");
+    assert.match(readFileSync(new URL("./dev-electron.mjs", import.meta.url), "utf8"), /NOMI_HOST_CONFIG_ROOT: devStorage\.hostConfigRoot/);
   });
 });

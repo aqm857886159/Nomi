@@ -381,7 +381,7 @@ export async function launchDirectorLab({ name, viewport = { width: 1440, height
   return lab
 }
 
-/** 精修顶栏「＋」→ 角色 → 女人/男人 → 点地面落点（世界坐标 x,z）。 */
+/** 精修顶栏「＋」→ 角色 → 女人/男人 → 点地面落点（世界坐标 x,z）。从导演视图调也行：「＋」自己先进精修，调完停在精修面。 */
 export async function placeCharacter(lab, gender, x, z) {
   const { page } = lab
   await openAddMenu(lab, 'creation.character')
@@ -405,13 +405,22 @@ export async function addCameraPreset(lab, presetLabel) {
 }
 
 /**
+ * 点精修顶栏「＋」。2026-10-16 起「＋」只在精修面（导演视图没有），3D-BOX 打开先落在导演视图：
+ * 点它之前先确保进了精修（enterRefine 已在精修就不动），调用方不用、也不该自己记着先切面。
+ * 2026-12-17：windows-freeze-sweep 从导演视图直接调 placeCharacter，点不到「＋」——前置条件归这里，不归每个调用方。
+ */
+async function clickAddMenu(page) {
+  await enterRefine(page)
+  await clickOrFail(page.getByTestId('director-add-menu'), '精修顶栏·＋')
+}
+
+/**
  * 精修顶栏「＋」菜单：先开菜单，再进二级项。
- * 2026-09-09 五簇重排：视口左缘那条竖排创建栏没了，四个创建入口都住这个菜单（一功能一个家）；2026-10-04 触发器只剩「＋」图标；
- * 2026-10-16 起它只在精修面（导演视图没有）——launchDirectorLab 默认已点进精修，Electron 走查打开导演台后先 enterRefine。
+ * 2026-09-09 五簇重排：视口左缘那条竖排创建栏没了，四个创建入口都住这个菜单（一功能一个家）；2026-10-04 触发器只剩「＋」图标。
  */
 export async function openAddMenu(lab, itemLabel) {
   const { page } = lab
-  await clickOrFail(page.getByTestId('director-add-menu'), '精修顶栏·＋')
+  await clickAddMenu(page)
   const itemKey = {
     '角色': 'creation.character',
     '机位': 'creation.camera',
@@ -425,7 +434,7 @@ export async function openAddMenu(lab, itemLabel) {
 /** 「＋」菜单底部「资产库」→ 左侧抽屉（2026-10-04 资产库不再常驻右栏页签）。 */
 export async function openAssets(lab) {
   const { page } = lab
-  await clickOrFail(page.getByTestId('director-add-menu'), '精修顶栏·＋')
+  await clickAddMenu(page)
   await clickOrFail(page.getByTestId('director-open-assets'), '＋菜单·资产库')
   await expectVisible(page.getByTestId('director-assets-drawer'), '资产库抽屉没打开')
 }
