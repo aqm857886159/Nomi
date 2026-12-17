@@ -10,6 +10,7 @@ import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
 import * as summary from './nightly-walk-summary.mjs'
 import { DRIVER_EVIDENCE_ROOT, WALK_EVIDENCE_PREFIX } from '../tests/ux/_walkEvidence.mjs'
 import { defaultEvidenceDir } from '../tests/ux/uiDriverOptions.mjs'
+import { nightlyWalkLine } from './daily-radar-session.mjs'
 
 const { classifyRow, summarizeRows, updateIssue, mayWriteIssue, makeLogReader, readRows, wakeVerdict } = summary
 const row = (walk, status = 1, log = `${walk}.log`) => ({ walk, status, seconds: 3, log })
@@ -94,6 +95,19 @@ test('A3 exit125 is skipped, never green or recovery', () => {
   assert.match(result.markdown, /b\.walk\.mjs \| Skipped: NOMI_REAL_MEDIA_DIR is unset/)
   const gh = publish([row('skip.walk.mjs', 125)])
   assert.doesNotMatch(gh.body + gh.comments.join(''), /已恢复/)
+})
+
+test('radar round trip: the comment this script writes is what the opening radar reads (shared hidden mark); a human note quoting 新增红项 is ignored', () => {
+  const first = publish([row('tests/ux/new.walk.mjs', 0)])
+  const rows = [row('tests/ux/new.walk.mjs')]
+  const next = publish(rows, first.body, evidence(rows, receipt('3', 'c'.repeat(40))))
+  assert.equal(next.comments.length, 1)
+  const at = '2026-11-09T03:20:00Z'
+  const comments = [...next.comments.map((body) => ({ createdAt: at, body })), { createdAt: at, body: '说明：上面那条「新增红项」是分支试跑，不算新转红。' }]
+  const got = nightlyWalkLine({ number: 1121, body: next.body, comments, now: new Date('2026-11-09T05:00:00Z') })
+  assert.equal(got.ok, true, got.why)
+  assert.match(got.text, /新转红 1 条/)
+  assert.match(got.text, /- tests\/ux\/new\.walk\.mjs · c{9} · b{9}/)
 })
 
 test('A4 merge cross-night state: missing/skip preserve red; green to red records episode and prior green', () => {
