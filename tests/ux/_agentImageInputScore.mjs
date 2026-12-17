@@ -481,8 +481,6 @@ export function journeyFailures(journey, { requireWire = false } = {}) {
   return failures
 }
 
-const relativeToRepo = (file) => (file ? path.relative(REPO_ROOT, file) : null)
-
 /** 证据摘要的公共部分（两边同一份形状）。 */
 export function imageInputEvidence({ script, mode, startedAt, journey, walk, failure, images, buildMarker, model, requireWire = false }) {
   const failures = failure ? [] : journeyFailures(journey, { requireWire })
@@ -507,6 +505,6 @@ export function imageInputEvidence({ script, mode, startedAt, journey, walk, fai
     screenshots: journey.shots ?? [],
     brain: { text: walk.report.spend?.text ?? null, mediaCalls: walk.report.spend?.media?.length ?? null },
     networkBlocked: walk.report.networkBlocked ?? [],
-    walkOutputDir: relativeToRepo(walk.report.outputDir),
+    walkOutputDir: walk.report.outputDir ? path.basename(walk.report.outputDir) : null,
   }
 }

@@ -49,7 +49,6 @@ function loadPresentationReaders() {
 }
 
 const presentationIdOf = (run, presentation, index) => presentation.presentationId ?? `${run.runId}:presentation:${index + 1}`
-const relativeToRepo = (file) => (file ? path.relative(REPO_ROOT, file) : null)
 
 /** 证据文本落进仓库前最后一道：不许有 key 原串（环境变量里那把 + 调用方给的），也不许有形如 key 的串。命中就抛错。 */
 export function assertEvidenceHasNoKey(text, secrets = []) {
@@ -86,7 +85,7 @@ export function shotScopeEvidence({ script, mode, startedAt, journey, walk, fail
     notes: journey.notes ?? [],
     brain: { text: walk.report.spend?.text ?? null, mediaCalls: walk.report.spend?.media?.length ?? null },
     networkBlocked: walk.report.networkBlocked ?? [],
-    walkOutputDir: relativeToRepo(walk.report.outputDir),
+    walkOutputDir: walk.report.outputDir ? path.basename(walk.report.outputDir) : null,
   }
 }
 
@@ -381,9 +380,10 @@ export async function runShotScopeJourney(journey, { walk, paid, brainLabel, exp
       if (outcome.kind === 'card') {
         cardRead = await readVisibleCard(outcome.fresh.at(-1))
         if (turn.id === 'T1') await afterFirstCard(record, cardRead)
-        record.screenshot = relativeToRepo(await walk.snap(`${turn.id.toLowerCase()}-card`).catch(() => null))
-        if (record.screenshot && await card.isVisible().catch(() => false)) {
-          await card.screenshot({ path: path.join(REPO_ROOT, record.screenshot.replace(/\.png$/, '-card.png')) }).catch(() => undefined)
+        const shot = await walk.snap(`${turn.id.toLowerCase()}-card`).catch(() => null)
+        record.screenshot = shot ? path.basename(shot) : null
+        if (shot && await card.isVisible().catch(() => false)) {
+          await card.screenshot({ path: shot.replace(/\.png$/, '-card.png') }).catch(() => undefined)
         }
         if (turn.id === 'T4') {
           const pressed = await spendOnlyOne(record, cardRead)

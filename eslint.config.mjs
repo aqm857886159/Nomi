@@ -175,7 +175,7 @@ const walkEvidenceFlagSelectors = [
 // 走查把截图和报告放哪，也只问 walkEvidenceDir()：夜跑红了收图（scripts/nightly-walk-summary.mjs）只认它的落点。
 // 2026-12-17 修前对照：放系统临时区固定名的收不到图；放检出目录隐藏目录（.tmp/、.xxx-walk/）的弄脏检出目录；放 makeTempDir 的进程一退就删、一张不剩。
 // 系统临时区整条禁：证据用 walkEvidenceDir()，资料用 makeTempDir()（带进程号，退出即删，被杀也有人收）。后几条按证据目录的名字形状
-// （out / output / shots / evidence / fail… 及 xxxDir、XXX_DIR）拦它的初值，换个名字能漏过——兜底是夜跑收图本身。
+// （out / output / shots / evidence / fail… 及 xxxDir、XXX_DIR）拦它的初值，换个名字能漏过；漏了只会在夜跑红了却收不到图时才被发现。
 const walkEvidenceDirPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const WALK_EVIDENCE_DIR_MESSAGE = '走查的截图和报告放 walkEvidenceDir() 给的目录（tests/ux/_walkEvidence.mjs）；资料目录用 makeTempDir()。不放系统临时区固定名、检出目录的隐藏目录或退出就删的临时目录：夜跑红了收不到图。'
 const EVIDENCE_NAME = '/^((out|output|shots?|evidence|fail[A-Za-z]*)(Dir|Root)?|[A-Za-z]+(Out|Output|Shots?|Evidence)(Dir|Root)?|[A-Z_]*(OUT|OUTPUT|SHOTS?|EVIDENCE)(_DIR|_ROOT)?)$/'
