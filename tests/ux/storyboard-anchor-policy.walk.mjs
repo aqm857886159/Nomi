@@ -4,15 +4,14 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
 import { switchWorkspace, collapseAgentPanel } from './_shell.mjs'
 import { clickOrFail, expect, expectAbsent, expectCount, expectText, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const outDir = path.join(repoRoot, 'docs/plan/storyboard-anchor-policy-evidence/screenshots')
+const outDir = walkEvidenceDir()
 const tempRoot = makeTempDir('nomi-storyboard-anchor-policy-')
 const settingsDir = path.join(tempRoot, 'settings')
 const projectsDir = path.join(tempRoot, 'projects')
@@ -21,7 +20,6 @@ const projectRoot = path.join(projectsDir, projectId)
 const designId = 'phase-c-design'
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 fs.mkdirSync(path.join(projectRoot, 'assets'), { recursive: true })
-fs.mkdirSync(outDir, { recursive: true })
 fs.mkdirSync(settingsDir, { recursive: true })
 buildWalkCatalog(settingsDir, {
   version: 12,

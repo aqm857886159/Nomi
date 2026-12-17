@@ -397,13 +397,13 @@ describe('证据落盘：不许有钥匙、图片数据、本机路径', () => {
 
   it('写成 <repo>/<name>/report.json，路径里的仓库根与家目录被换掉；拒绝时不落盘', () => {
     const dir = makeTempDir('agent-image-input-evidence-')
-    const written = writeEvidenceFile('rehearsal/report.json', { note: '/work/repo/tests/ux/a.mjs 与 /home/me/x', n: 1 }, { dir, repoRoot: '/work/repo', home: '/home/me' })
-    expect(written).toBe(path.relative('/work/repo', path.join(dir, 'rehearsal/report.json')))
+    const written = writeEvidenceFile(dir, 'rehearsal/report.json', { note: '/work/repo/tests/ux/a.mjs 与 /home/me/x', n: 1 }, { repoRoot: '/work/repo', home: '/home/me' })
+    expect(written).toBe(path.join(dir, 'rehearsal/report.json'))
     const text = fs.readFileSync(path.join(dir, 'rehearsal/report.json'), 'utf8')
     expect(JSON.parse(text)).toEqual({ note: '<repo>/tests/ux/a.mjs 与 ~/x', n: 1 })
-    expect(() => writeEvidenceFile('paid/report.json', { leaked: KEY_SHAPED_SAMPLE }, { dir })).toThrow('形如 key')
+    expect(() => writeEvidenceFile(dir, 'paid/report.json', { leaked: KEY_SHAPED_SAMPLE })).toThrow('形如 key')
     expect(fs.existsSync(path.join(dir, 'paid/report.json'))).toBe(false)
-    expect(() => writeEvidenceFile('paid/report.json', { leaked: 'rehearsal-fake-key-0123456789abcdef' }, { dir, secrets: ['rehearsal-fake-key-0123456789abcdef'] })).toThrow('key 原串')
+    expect(() => writeEvidenceFile(dir, 'paid/report.json', { leaked: 'rehearsal-fake-key-0123456789abcdef' }, { secrets: ['rehearsal-fake-key-0123456789abcdef'] })).toThrow('key 原串')
     expect(fs.existsSync(path.join(dir, 'paid/report.json'))).toBe(false)
   })
 })

@@ -16,7 +16,7 @@
 // 日志目录要换到隔离目录：macOS 上日志路径不随 userData 走，不换就读到这台机器的真实日志。
 //
 // 用法: pnpm run build && node tests/ux/feedback-delivery.walk.mjs
-// 产出: docs/evidence/2026-11-01-feedback-delivery/walk/（两轨截图、measure.json、log-tail-sample.txt；每次先清空这一层，上一层的成绩单和性能结果不动）
+// 产出: 证据目录（walkEvidenceDir）里的两轨截图、measure.json、log-tail-sample.txt
 import { createServer } from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -29,11 +29,10 @@ import { dismissSplashIfPresent } from '../../evals/lib/isoApp.mjs'
 import { ACCEPTANCE_VIEWPORT, launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, expectHidden, expectHittable, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const shotsDir = path.join(repoRoot, 'docs/evidence/2026-11-01-feedback-delivery/walk')
-fs.rmSync(shotsDir, { recursive: true, force: true })
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir()
 
 const { enFeedbackReport, zhFeedbackReport } = tsxRequire('../../src/i18n/locales/feedbackReport.ts', import.meta.url)
 const { FEEDBACK_MANIFEST_ITEMS: ITEMS } = tsxRequire('../../electron/shared/contracts/feedback.ts', import.meta.url)
@@ -551,7 +550,7 @@ try {
   }
   fs.writeFileSync(path.join(shotsDir, 'measure.json'), `${JSON.stringify({ failures, measures }, null, 2)}\n`)
   if (failures.length) throw new Error(failures.join('\n'))
-  console.log(`PASS: feedback delivery walk → ${path.relative(repoRoot, shotsDir)}`)
+  console.log(`PASS: feedback delivery walk → ${shotsDir}`)
   console.log(JSON.stringify(measures))
 } catch (error) {
   console.error(`FEEDBACK DELIVERY WALK FAIL: ${error?.stack || error}`)

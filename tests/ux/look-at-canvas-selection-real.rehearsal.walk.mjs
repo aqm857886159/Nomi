@@ -60,6 +60,6 @@ try {
   process.exitCode = 1
 } finally {
   await paid.finish(failure)
-  const written = writeSelectionEvidence('rehearsal.json', selectionEvidence({ script: SCRIPT, mode: 'rehearsal（夹具剧本大脑，不是模型分数）', startedAt, journey, walk, failure, model: `${BRAIN.vendorKey}/${BRAIN.modelKey}（地址重定向到本机夹具）` }), { secrets: [FAKE_KEY] })
+  const written = writeSelectionEvidence(walk.outputDir, 'rehearsal.json', selectionEvidence({ script: SCRIPT, mode: 'rehearsal（夹具剧本大脑，不是模型分数）', startedAt, journey, walk, failure, model: `${BRAIN.vendorKey}/${BRAIN.modelKey}（地址重定向到本机夹具）` }), { secrets: [FAKE_KEY] })
   console.log(`[selection] 演练摘要：${written}`)
 }

@@ -5,17 +5,16 @@
 // 跑法：NOMI_E2E_LOCALE=en node tests/ux/vendor-card-locale.walk.mjs（缺省中文）。
 import http from 'node:http'
 import path from 'node:path'
-import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, screenshotSettled } from './_assert.mjs'
 import { REQUIRED_GUARD_LAYERS, startEgressWatch } from './full-walk/egress.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const locale = process.env.NOMI_E2E_LOCALE === 'en' ? 'en' : 'zh-CN'
 const prefix = locale === 'en' ? 'en' : 'zh'
-const shots = path.join(root, 'docs/evidence/2026-10-08-money-copy')
-fs.mkdirSync(shots, { recursive: true })
+const shots = walkEvidenceDir()
 const L = locale === 'en' ? { settings: 'Settings' } : { settings: '设置' }
 const HAN = /[㐀-鿿]/u
 // 每家卡片上必须出现的合同语义（中文为合同原文，英文为同义）。
@@ -86,7 +85,7 @@ try {
     await card.evaluate((element) => element.scrollIntoView({ block: 'end' }))
     const promoFile = path.join(shots, `${prefix}-${vendorKey}-promo.png`)
     await screenshotSettled(win, { path: promoFile })
-    results.push({ vendorKey, file: path.relative(root, file).replaceAll('\\', '/'), promo: path.relative(root, promoFile).replaceAll('\\', '/') })
+    results.push({ vendorKey, file, promo: promoFile })
     await win.locator('[data-model-settings-back]').first().click()
   }
   // 网络闸五层都装上、没有装失败的层，「没出网」才作数；拦下的每一次都记在账上。

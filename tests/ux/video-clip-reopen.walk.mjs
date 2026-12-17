@@ -26,9 +26,7 @@ const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag);
 const locale = argValue('--locale', 'zh-CN')
 const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
-const evidence = path.join(repoRoot, 'docs/evidence/2026-10-10-video-clip-direct')
-fs.mkdirSync(evidence, { recursive: true })
-const failShotDir = walkEvidenceDir()
+const evidence = walkEvidenceDir()
 
 const temp = makeTempDir('nomi-video-clip-reopen-')
 const userDataDir = path.join(temp, 'user-data')
@@ -100,7 +98,7 @@ async function task(name, body) {
     results.push({ name, pass: true, ...details })
   } catch (error) {
     results.push({ name, pass: false, error: String(error?.message ?? error).split('\n').filter(Boolean).slice(0, 8).join(' | ') })
-    await win?.screenshot({ path: path.join(failShotDir, `FAIL-${name}.png`) }).catch(() => {})
+    await win?.screenshot({ path: path.join(evidence, `FAIL-${name}.png`) }).catch(() => {})
     throw error
   } finally {
     console.log(JSON.stringify(results.at(-1)))

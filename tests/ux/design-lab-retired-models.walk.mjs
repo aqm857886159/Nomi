@@ -5,13 +5,12 @@
 //   · 改后的失败卡主按钮必须是「换成 〈后继〉」，没后继那一格必须仍是「换个模型」；
 //   · 设置改后那几格必须有「换成 Nano Banana 2」那一颗，今天那一格必须没有。
 //
-// 产出默认写进拍板稿目录 docs/design/boards/2026-12-05/preview/（NOMI_WALK_OUT 可改）。
+// 产出默认写进证据目录（walkEvidenceDir；NOMI_WALK_OUT 或 --out 可改）。
 // 用法：node tests/ux/design-lab-retired-models.walk.mjs   （ONLY=retired-03-image-after 只跑一个）
-import path from 'node:path'
 import { walkDesignLabScreen } from './design-lab/walkScreen.mjs'
-import { REPO_ROOT } from './design-lab/labStates.mjs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const CHIP = '[data-board="retired.node-model-chip"]'
 const SWITCH = '[data-board="retired.settings-switch"]'
@@ -19,7 +18,7 @@ const SWITCH = '[data-board="retired.settings-switch"]'
 await walkDesignLabScreen({
   screen: 'retired-models',
   title: '旧模型下架 · 模型格 / 失败卡 / 默认模型',
-  outDir: process.env.NOMI_WALK_OUT ?? path.join(REPO_ROOT, 'docs/design/boards/2026-12-05/preview'),
+  outDir: walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT }),
   role: 'walk-retired-models',
   cellWidth: 760,
   columns: 2,

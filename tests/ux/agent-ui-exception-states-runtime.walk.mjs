@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 // Runtime evidence for exception & task states in AgentPanelV4.
 // Drives the real Electron renderer, pi lane, and apimart loopback fixture without touching deleted projectAgent IPCs.
-import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { armCanvasBridges, createPresenter, pressPrimary, RECEIPT_POINTERS } from './_spendCardWalk.mjs'
@@ -13,7 +11,6 @@ import {
   ERROR_BAR, TASK_CARD, createRuntimeWalk, openCanvas, recorded, sendCanvas, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 
-const SHOT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'shots', 'agent-exception-states-runtime')
 
 const present = createPresenter('S_EXC')
 const walk = await createRuntimeWalk('agent-exception-states-runtime', { generationProvider: 'apimart', trustFixtureOrigin: true })
@@ -119,10 +116,3 @@ try {
 }
 
 if (failure) process.exitCode = 1
-if (!failure) {
-  fs.mkdirSync(SHOT_DIR, { recursive: true })
-  for (const source of walk.report.screenshots) {
-    fs.copyFileSync(source, path.join(SHOT_DIR, path.basename(source)))
-  }
-  console.log(`Copied ${walk.report.screenshots.length} runtime screenshots to ${SHOT_DIR}`)
-}

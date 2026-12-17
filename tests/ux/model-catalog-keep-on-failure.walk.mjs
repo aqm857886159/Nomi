@@ -9,11 +9,11 @@
 // 中英两轨各截一张。用法：node tests/ux/model-catalog-keep-on-failure.walk.mjs
 import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
-import fs from 'node:fs'
 import path from 'node:path'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { REPO_ROOT } from './design-lab/labStates.mjs'
 import { assertLabPortOwnership, labPortFor } from './design-lab/labServer.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 // 等待上限（冷启动的 vite 要转译整张模块图）：是上限不是休眠，条件一到立刻继续。
 const COLD_START_MS = 180_000
@@ -21,8 +21,7 @@ const until = (page, predicate, arg, ms = COLD_START_MS) => page.waitForFunction
 const ROLE = 'walk-node-composer-bar'
 const PORT = labPortFor(ROLE)
 const BASE = `http://127.0.0.1:${PORT}`
-const OUT = path.join(REPO_ROOT, 'docs/evidence/2026-10-18-model-catalog-keep')
-fs.mkdirSync(OUT, { recursive: true })
+const OUT = walkEvidenceDir()
 const failures = []
 const check = (ok, message) => { if (!ok) { failures.push(message); console.error(`  ✗ ${message}`) } else console.log(`  ✓ ${message}`) }
 
