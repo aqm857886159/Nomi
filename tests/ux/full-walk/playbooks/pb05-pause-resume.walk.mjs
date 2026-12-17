@@ -43,8 +43,12 @@ const SHOTS = EN
 const ask = (marker) => (EN
   ? `${marker}: turn these three shots into videos — 1) ${SHOTS[0]}; 2) ${SHOTS[1]}; 3) ${SHOTS[2]}.`
   : `${marker}：把这三镜做成视频——镜1，${SHOTS[0]}；镜2，${SHOTS[1]}；镜3，${SHOTS[2]}。`)
+// 英文界面里用户和 Agent 写的也是英文：标记与镜头标题跟着界面语言走（中文标记 / 标题会被铁律 7 当成漏译）。
+const MARK = EN
+  ? { creation: 'PB05-CREATE', canvas: 'PB05-GENERATE', stop: 'PB05-STOP' }
+  : { creation: 'PB05-创作', canvas: 'PB05-生成', stop: 'PB05-停' }
 const draftSteps = () => [
-  { name: 'draft_shots', args: { shots: SHOTS.map((prompt, index) => ({ title: `镜头 ${index + 1}`, prompt, taskKind: 'text_to_video', model: `${VIDEO_MODEL}@${FIXTURE_APIMART_VENDOR}` })) } },
+  { name: 'draft_shots', args: { shots: SHOTS.map((prompt, index) => ({ title: EN ? `Shot ${index + 1}` : `镜头 ${index + 1}`, prompt, taskKind: 'text_to_video', model: `${VIDEO_MODEL}@${FIXTURE_APIMART_VENDOR}` })) } },
   { name: 'generate', args: ({ previous }) => ({ operationId: operationIdOf(previous) }) },
   { text: EN ? 'All three shots are generating.' : '三镜都开始生成了。' },
 ]
@@ -73,8 +77,8 @@ try {
     await expect(win().locator(`${CREATION_PANEL} [data-v4-block="auto-mode"]`), '全自动档的常驻提醒').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   }, { surfaces: [] })
 
-  const creationTurn = scriptTurn(fixture, { label: 'pb05-creation', marker: 'PB05-创作', steps: draftSteps() })
-  await monitor.step('用户（创作页）：把这三镜做成视频', () => sendCreation(win(), ask('PB05-创作')), { surfaces: [] })
+  const creationTurn = scriptTurn(fixture, { label: 'pb05-creation', marker: MARK.creation, steps: draftSteps() })
+  await monitor.step('用户（创作页）：把这三镜做成视频', () => sendCreation(win(), ask(MARK.creation)), { surfaces: [] })
   await monitor.step('等 Agent 这一轮说完（创作页）', async () => {
     await creationTurn.done
     await expect(win().locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"]`)).toHaveCount(0, { timeout: DEFAULT_TIMEOUT_MS })
@@ -93,8 +97,8 @@ try {
   const videosBefore = fixture.videos.length
   // 这一次的提交先压在供应商门口：第 1 镜到了门口还没受理，交接还没走完——这就是「交接中」那一刻。
   fixture.holdSubmits(true)
-  const canvasTurn = scriptTurn(fixture, { label: 'pb05-canvas', marker: 'PB05-生成', steps: draftSteps() })
-  await monitor.step('用户（生成页）：把这三镜做成视频', () => sendCanvas(win(), ask('PB05-生成')), { surfaces: [] })
+  const canvasTurn = scriptTurn(fixture, { label: 'pb05-canvas', marker: MARK.canvas, steps: draftSteps() })
+  await monitor.step('用户（生成页）：把这三镜做成视频', () => sendCanvas(win(), ask(MARK.canvas)), { surfaces: [] })
   await monitor.step('等 Agent 起草、第 1 镜到了供应商门口', async () => {
     await expect.poll(() => fixture.videos.length, { message: '第 1 镜的提交到了供应商门口', timeout: stationTimeout({ turns: 1 }) }).toBeGreaterThan(videosBefore)
     runId = monitor.readRuns().filter((candidate) => candidate.generationPlan?.shots?.length === 3).at(-1)?.runId ?? null
@@ -197,9 +201,9 @@ try {
   }, { user: false, surfaces: [] })
 
   // ── C：Agent 在忙的时候按停止（用户口中的「在 Agent 里点了暂停」）──────────────────────────
-  const held = fixture.expectText({ label: 'pb05-stop: the model is still thinking', match: (body) => lastUserTextOf(body).includes('PB05-停'), reply: { type: 'hold' } })
+  const held = fixture.expectText({ label: 'pb05-stop: the model is still thinking', match: (body) => lastUserTextOf(body).includes(MARK.stop), reply: { type: 'hold' } })
   await monitor.step('用户：再问一句，Agent 想了很久', async () => {
-    await sendCanvas(win(), EN ? 'PB05-停: which of the three shots is the strongest?' : 'PB05-停：这三镜里哪一镜最好？')
+    await sendCanvas(win(), EN ? `${MARK.stop}: which of the three shots is the strongest?` : `${MARK.stop}：这三镜里哪一镜最好？`)
     await held.received
     await expect(win().locator(`${CANVAS_PANEL} ${COMPOSER}[data-mode="running"]`)).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   }, { surfaces: [] })
