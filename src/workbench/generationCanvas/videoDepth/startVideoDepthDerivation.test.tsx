@@ -393,10 +393,12 @@ describe('startVideoDepthDerivation (Task J-2)', () => {
 
     const handle2 = startVideoDepthDerivation(SOURCE_NODE, project, vi.fn())!
     expect(useGenerationCanvasStore.getState().nodes).toHaveLength(2)
+    // 撤销之前那一刻的卡（带着处理自己声明的停的路）：撤销后卡没了，下载还挂着，用它把这次处理放下收尾。
+    const derivedBeforeUndo = useGenerationCanvasStore.getState().nodes.find((n) => n.id === handle2.derivedNodeId)!
     useGenerationCanvasStore.getState().undo()
     expect(useGenerationCanvasStore.getState().nodes.map((n) => n.id)).toEqual([SOURCE_NODE.id])
     expect(useGenerationCanvasStore.getState().edges).toEqual([])
-    requestTaskCancel({ id: handle2.derivedNodeId, progress: { phase: 'video-depth-downloading' } }, vi.fn())
+    requestTaskCancel(derivedBeforeUndo, vi.fn())
     await handle2.done
   })
 

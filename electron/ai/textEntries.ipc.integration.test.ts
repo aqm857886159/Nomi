@@ -196,10 +196,17 @@ describe("#2 文本节点改写选区：真 IPC + 真准入", () => {
   it("点停止：主进程那条 HTTP 真断，渲染层按取消收尾，选区不动", async () => {
     script = () => reply.hangAfterHeaders();
     const node = rewriteNode();
-    const running = generateText(node, { projectTarget });
+    // 和运行控制器一样：先立这次的运行记录，进度按这次的号落进 store；停止走这次运行自己声明的那条路。
+    const runId = useGenerationCanvasStore.getState().appendNodeRun(node.id, { status: "running" }).id;
+    const running = generateText(node, {
+      projectTarget,
+      onProgress: (progress) => useGenerationCanvasStore.getState().setNodeProgress(node.id, { ...progress, runId }),
+    });
     await vi.waitFor(() => expect(upstream.requests).toHaveLength(1));
     const closed = upstream.whenClosedEarly();
-    requestTaskCancel({ id: node.id }, () => undefined);
+    const live = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)!;
+    expect(live.progress?.cancel).toEqual({ via: "text-stream" });
+    requestTaskCancel(live, () => undefined);
     await expect(running).rejects.toSatisfy(isLocalTaskCancelledError);
     await closed;
     expect(pendingApply(node.id)).toBeFalsy();

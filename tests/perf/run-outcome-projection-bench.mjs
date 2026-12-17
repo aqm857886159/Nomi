@@ -40,7 +40,7 @@ function buildNode(index, liveAt) {
   return {
     id: `node-${index}`, kind: 'image', title: `镜 ${index}`, prompt: 'shot', position: { x: index * 10, y: 0 }, categoryId: 'shots',
     size: { width: 340, height: 280 }, status: 'running', runs, history, result: history[0], resultVersionMax: 19,
-    progress: runs[liveAt].status === 'running' ? { runId: runs[liveAt].id, phase: 'generating', updatedAt: 1 } : undefined,
+    progress: runs[liveAt].status === 'running' ? { runId: runs[liveAt].id, heartbeat: { phase: 'generating', updatedAt: 1 }, updatedAt: 1 } : undefined,
   }
 }
 

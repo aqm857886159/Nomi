@@ -38,7 +38,6 @@ import { normalizeCatalogTaskResults, type GenerationNodeResults } from './catal
 import { landTaskResults } from './landTaskResults'
 import {
   LocalTaskCancelledError,
-  isTaskCancelRequested,
   onTaskCancelRequested,
   unwatchComfyuiProgress,
   watchComfyuiProgress,
@@ -420,7 +419,9 @@ export function runCatalogGenerationTask(
     // 运行器的心跳换格并重新起算；上游报的数是「还在动」的证据，同一格里重新起算。
     if (progress.heartbeat) clock.report(progress.heartbeat.phase)
     else if (progress.report) clock.heartbeat()
-    options.onProgress?.(progress)
+    // 开始落地（结果在往项目里存）就停不了了：运行器在这一报里收回自己声明的停的路，停止钮跟着消失。
+    // 三处报「正在保存」（文本流收尾、轮询收尾、主进程开始落地的广播）都经过这里，不会有一处漏收。
+    options.onProgress?.(progress.heartbeat?.phase === 'finalizing' ? { ...progress, cancel: null } : progress)
   }
   return withAssetLocalizationFeedback({
     projectId: options.projectTarget.projectId, nodeId: node.id,
@@ -542,10 +543,6 @@ async function runCatalogGenerationTaskWithFeedback(
   // 别的供应商没有能停下上游的路（停了钱照花、上游照跑），不声明，停止钮就不出现。
   const cancel: TaskCancelRoute | undefined = comfyWatching ? { via: 'comfyui-interrupt', promptId: initialResult.id }
     : isLocalTaskJobId(initialResult.id) ? { via: 'local-job', jobId: initialResult.id } : undefined
-  if (isTaskCancelRequested(asTrimmedString(request.extras?.nodeId))) {
-    if (cancel?.via === 'local-job') await getDesktopBridge()?.tasks.cancel?.(cancel.jobId)
-    throw new LocalTaskCancelledError()
-  }
   report('waiting', { taskId: initialResult.id, ...(cancel ? { cancel } : {}) })
   if (comfyWatching && initialResult.id !== watchedPromptId) {
     if (watchedPromptId) unwatchComfyuiProgress(watchedPromptId)

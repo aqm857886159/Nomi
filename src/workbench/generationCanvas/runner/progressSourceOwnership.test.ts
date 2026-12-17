@@ -149,6 +149,30 @@ describe('ComfyUI 进度：ws 报的百分比和停止钮不随轮询节拍时�
     await running
   })
 
+  it('开始落地（正在保存）：停止钮收回，点了也不打断这次 prompt', async () => {
+    const h = await setup('comfy-land')
+    const polls = Array.from({ length: 2 }, () => deferred<{ vendor: string; result: TaskResultDto }>())
+    const atFinalizing: string[] = []
+    const unsubscribe = h.useGenerationCanvasStore.subscribe((state) => {
+      const node = state.nodes.find((entry) => entry.id === 'comfy-land')
+      if (node?.progress?.heartbeat?.phase === 'finalizing' && atFinalizing.length === 0) {
+        atFinalizing.push(h.resolveRunningCancelKind(node))
+        h.requestTaskCancel(node, () => undefined)
+      }
+    })
+    const { running, fetchTaskResult } = startRun(h, 'comfy-land', 'prompt-land', polls)
+    await vi.waitFor(() => expect(fetchTaskResult).toHaveBeenCalledTimes(1))
+    polls[0]!.resolve(runningRound('prompt-land'))
+    await vi.waitFor(() => expect(fetchTaskResult).toHaveBeenCalledTimes(2))
+    await flush()
+    expect(h.resolveRunningCancelKind(h.read())).toBe('interrupt')
+    polls[1]!.resolve(doneRound('prompt-land'))
+    await running
+    unsubscribe()
+    expect(atFinalizing).toEqual(['none'])
+    expect(desk.interrupt).not.toHaveBeenCalled()
+  })
+
   it('同一张卡新发一次：不继承上一次 ws 报的百分比', async () => {
     const h = await setup('comfy-again')
     const first = Array.from({ length: 2 }, () => deferred<{ vendor: string; result: TaskResultDto }>())

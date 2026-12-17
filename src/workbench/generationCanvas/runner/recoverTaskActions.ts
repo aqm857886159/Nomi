@@ -18,6 +18,7 @@ import { isRetrievalStageCode, matchNomiErrorCode, tagNomiError } from '../../..
 import type { MediaDimensions } from '../nodes/nodeSizing'
 import { awaitMediaTransfer, describePhaseSilence } from './generationPhaseDeadline'
 import { isTerminalTaskStatus } from '../../../../electron/shared/taskStatus'
+import { isLocalTaskJobId } from '../../../../electron/shared/contracts/localTaskJobId'
 import { deriveProductionShotState, productionShotIdForNode } from '../../../../electron/shared/productionShotPhase'
 import { productionRunIdOf } from '../../production/productionShotOwnership'
 import { retryProductionRetrievalForNode } from '../../production/retryProductionRetrieval'
@@ -147,6 +148,8 @@ async function performRecoverNodeResult(
         runId,
         heartbeat: { phase: 'still-generating', message: i18n.t('generationCommon.recoverable.retrievingResult') },
         ...(payload.taskId ? { taskId: payload.taskId } : {}),
+        // 重新取回的是本机任务：这次取回照样能按任务号停（和第一次发出去时同一条路）；别的供应商没有能停上游的路。
+        ...(payload.taskId && isLocalTaskJobId(payload.taskId) ? { cancel: { via: 'local-job' as const, jobId: payload.taskId } } : {}),
       },
     })
 

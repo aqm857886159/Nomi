@@ -398,8 +398,8 @@ describe('S5-a replay ≡ snapshot(属性测试,CI 安全网)', () => {
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] })
     const node = useGenerationCanvasStore.getState().addNode({ kind: 'image', title: 'n', prompt: 'p' })
     captured = []
-    useGenerationCanvasStore.getState().setNodeProgress(node.id, { phase: 'generating', message: '生成中' })
-    useGenerationCanvasStore.getState().setNodeProgress(node.id, { phase: 'generating', message: '还在生成' })
+    useGenerationCanvasStore.getState().setNodeProgress(node.id, { heartbeat: { phase: 'generating', message: '生成中' } })
+    useGenerationCanvasStore.getState().setNodeProgress(node.id, { heartbeat: { phase: 'generating', message: '还在生成' } })
     expect(captured).toEqual([])
   })
 })

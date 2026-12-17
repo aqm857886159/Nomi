@@ -232,22 +232,24 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     expect(nodeOf(id).result).toBeUndefined()
   })
 
-  it('等结果时用户点停：节点回空闲，任务队列记取消，不再查结果，结果不落', async () => {
+  // 2026-12-18 改钉（docs/plan/2026-12-18-progress-by-source.md ★1c/★4）：停止钮由这次运行声明的停的路推出。
+  // 这家只能轮询的云端供应商停不下上游（停了钱照花、上游照跑），main 上画布和任务中心本来就不给它停止钮；
+  // 以前这两条测试是在产品里没有入口的地方直接调停止。现在钉的是「没声明 → 点了不动作，这次运行照常走完」。
+  it('等结果时对没声明停的路的云端运行点停：不动作，结果照常落，任务队列记成功', async () => {
     const id = addImageNode()
+    const present = vi.fn()
     calls.runTask.mockImplementation(async (_vendor: string, request: TaskRequestDto) => ({ id: 'task-async', kind: request.kind, status: 'queued', assets: [], raw: {} }))
     calls.fetchResult.mockImplementation(async (input: { taskId: string; taskKind: TaskRequestDto['kind'] }) => {
-      requestTaskCancel(nodeOf(id), () => undefined)
+      requestTaskCancel(nodeOf(id), present)
       return { vendor: 'acme', result: succeeded({ kind: input.taskKind }, input.taskId) }
     })
 
     await confirmAndRunNode(id, { initiator: 'user' })
 
+    expect(present).not.toHaveBeenCalled()
     expect(calls.fetchResult).toHaveBeenCalledOnce()
-    expect(nodeOf(id).status).toBe('idle')
-    expect(nodeOf(id).result).toBeUndefined()
-    expect(queueOf(id).map((entry) => entry.state)).toEqual(['cancelled'])
-    // 收敛后：渲染层不等了，那一笔交给主进程观察者收完（钱花了的结果照样进项目，节点不落）。
-    expect(calls.release).toHaveBeenCalledWith({ projectId: 'project-a', runRecordId: submitted(0).extras?.runRecordId })
+    expect(nodeOf(id)).toMatchObject({ status: 'success', result: { url: LOCAL_URL } })
+    expect(queueOf(id).map((entry) => entry.state)).toEqual(['success'])
   })
 
   it('查询连着失败、等够宽限：节点可找回，说这次失败的原因，交给主进程观察者接着查；不重发', async () => {
@@ -288,18 +290,24 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     }
   })
 
-  it('提交还在路上时用户点停：节点回空闲，不进轮询，任务队列记取消', async () => {
+  // 同上（2026-12-18 改钉）：图片运行拿到回执之前，产品里没有任何停的入口（没有回执就没有能停的路）。
+  it('提交还在路上时点停：没声明停的路，不动作，拿到回执后照常去查，结果照常落', async () => {
     const id = addImageNode()
+    const present = vi.fn()
     calls.runTask.mockImplementation(async (_vendor: string, request: TaskRequestDto) => {
-      requestTaskCancel(nodeOf(id), () => undefined)
+      requestTaskCancel(nodeOf(id), present)
       return { id: 'task-async', kind: request.kind, status: 'queued', assets: [], raw: {} }
     })
+    calls.fetchResult.mockImplementation(async (input: { taskId: string; taskKind: TaskRequestDto['kind'] }) => (
+      { vendor: 'acme', result: succeeded({ kind: input.taskKind }, input.taskId) }
+    ))
 
     await confirmAndRunNode(id, { initiator: 'user' })
 
-    expect(calls.fetchResult).not.toHaveBeenCalled()
-    expect(nodeOf(id).status).toBe('idle')
-    expect(queueOf(id).map((entry) => entry.state)).toEqual(['cancelled'])
+    expect(present).not.toHaveBeenCalled()
+    expect(calls.fetchResult).toHaveBeenCalledOnce()
+    expect(nodeOf(id)).toMatchObject({ status: 'success', result: { url: LOCAL_URL } })
+    expect(queueOf(id).map((entry) => entry.state)).toEqual(['success'])
   })
 
   it('原地重新生成：同一个节点、结果进版本历史，旧结果不丢', async () => {

@@ -8,7 +8,11 @@ import type {
   GenerationNodeTaskKind,
 } from '../model/generationCanvasTypes'
 
-type ProgressIdentity = Pick<GenerationNodeProgress, 'runId' | 'taskId' | 'taskKind' | 'draftTaskId' | 'cancel'> & { updatedAt?: number }
+/** cancel 给 null = 收回这次运行的停的路（开始落地之后停不了了）；不带 = 不动。 */
+type ProgressIdentity = Pick<GenerationNodeProgress, 'runId' | 'taskId' | 'taskKind' | 'draftTaskId'> & {
+  cancel?: GenerationNodeProgress['cancel'] | null
+  updatedAt?: number
+}
 /** 运行器（含轮询）的一报：只能写心跳那一栏。类型上没有 percent、没有供应商阶段。 */
 export type HeartbeatProgressInput = ProgressIdentity & { heartbeat: Omit<GenerationProgressHeartbeat, 'updatedAt'>; report?: never }
 /** 干活一方（供应商通道 / 本机处理）的一报：只能写报数那一栏。 */
@@ -57,7 +61,7 @@ export function mergeProgress(base: GenerationNodeProgress | undefined, input: N
     taskId: input.taskId ?? prev?.taskId,
     taskKind: input.taskKind ?? prev?.taskKind,
     draftTaskId: input.draftTaskId ?? prev?.draftTaskId,
-    cancel: input.cancel ?? prev?.cancel,
+    cancel: input.cancel === null ? undefined : input.cancel ?? prev?.cancel,
     heartbeat: input.heartbeat ? compact({ ...input.heartbeat, updatedAt }) : prev?.heartbeat,
     report,
     updatedAt,

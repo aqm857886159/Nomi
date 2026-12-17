@@ -1,20 +1,25 @@
 import { notifications, notificationsStore } from '@mantine/notifications'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearTaskCancel, isTaskCancelRequested, requestTaskCancel } from './localTaskControl'
+import type { TaskCancelRoute } from '../model/taskCancelRoute'
 
-const mocks = vi.hoisted(() => ({ cancel: vi.fn(), interrupt: vi.fn(), unwatch: vi.fn(), status: vi.fn(), preview: vi.fn(), nodes: [] as Array<{ id: string; status: string; progress: { taskId: string } }> }))
+const mocks = vi.hoisted(() => ({ cancel: vi.fn(), interrupt: vi.fn(), unwatch: vi.fn(), status: vi.fn(), preview: vi.fn(), nodes: [] as Array<{ id: string; status: string; progress: { cancel: TaskCancelRoute; updatedAt: number } }> }))
 vi.mock('../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ tasks: { cancel: mocks.cancel, comfyuiInterrupt: mocks.interrupt, comfyuiUnwatch: mocks.unwatch } }) }))
 vi.mock('../store/generationCanvasStore', () => ({ useGenerationCanvasStore: { getState: () => ({ nodes: mocks.nodes, setNodeStatus: mocks.status }) } }))
 vi.mock('../store/nodeLivePreviewStore', () => ({ useNodeLivePreviewStore: { getState: () => ({ clearPreview: mocks.preview }) } }))
 
 async function settled() { for (let step = 0; step < 5; step++) await Promise.resolve() }
+const JOB_OLD = 'local-00000000-0000-4000-8000-0000000000a1'
+const JOB_NEW = 'local-00000000-0000-4000-8000-0000000000a2'
+/** 在跑的节点，带它这次运行声明的停的路（运行器 / 执行者写在进度上）。 */
+const running = (cancel: TaskCancelRoute) => ({ id: 'node', status: 'running', progress: { cancel, updatedAt: 1 } })
 
 describe('cancel feedback stays with its requesting host', () => {
   beforeEach(() => { vi.clearAllMocks(); notifications.clean(); clearTaskCancel('node'); mocks.nodes = []; mocks.unwatch.mockResolvedValue(undefined) })
   it('shows local cancellation failure inline without changing the task', async () => {
     mocks.cancel.mockResolvedValue({ ok: false })
     const present = vi.fn()
-    requestTaskCancel({ id: 'node', progress: { taskId: 'local-task' } }, present)
+    requestTaskCancel(running({ via: 'local-job', jobId: JOB_OLD }), present)
     await settled()
     expect(present).toHaveBeenCalledWith('')
     expect(present.mock.calls.at(-1)?.[0]).toContain('没能确认')
@@ -23,9 +28,9 @@ describe('cancel feedback stays with its requesting host', () => {
   })
   it('retains the stale-task guard when cancellation finishes after a new run', async () => {
     mocks.cancel.mockResolvedValue({ ok: true })
-    mocks.nodes = [{ id: 'node', status: 'running', progress: { taskId: 'local-new' } }]
+    mocks.nodes = [running({ via: 'local-job', jobId: JOB_NEW })]
     const present = vi.fn()
-    requestTaskCancel({ id: 'node', progress: { taskId: 'local-old' } }, present)
+    requestTaskCancel(running({ via: 'local-job', jobId: JOB_OLD }), present)
     await settled()
     expect(mocks.status).not.toHaveBeenCalled()
     expect(present.mock.calls).toEqual([['']])
@@ -33,12 +38,43 @@ describe('cancel feedback stays with its requesting host', () => {
   it('reports queue-only limits inline while retaining cancellation and unwatch', async () => {
     mocks.interrupt.mockResolvedValue({ ok: true, mode: 'queue-only' })
     const present = vi.fn()
-    requestTaskCancel({ id: 'node', progress: { taskId: 'queued' } }, present)
+    requestTaskCancel(running({ via: 'comfyui-interrupt', promptId: 'queued' }), present)
     await settled()
     expect(present.mock.calls.at(-1)?.[0]).toContain('继续完成')
     expect(isTaskCancelRequested('node')).toBe(true)
     expect(mocks.status).toHaveBeenCalledWith('node', 'idle')
     expect(mocks.unwatch).toHaveBeenCalledWith('queued')
     expect(notificationsStore.getState().notifications).toHaveLength(0)
+  })
+  it('local job confirmed by the main process returns the same run to idle', async () => {
+    mocks.cancel.mockResolvedValue({ ok: true })
+    mocks.nodes = [running({ via: 'local-job', jobId: JOB_OLD })]
+    requestTaskCancel(running({ via: 'local-job', jobId: JOB_OLD }), vi.fn())
+    expect(mocks.cancel).toHaveBeenCalledWith(JOB_OLD)
+    await settled()
+    expect(isTaskCancelRequested('node')).toBe(true)
+    expect(mocks.status).toHaveBeenCalledWith('node', 'idle')
+  })
+  it('local processing only drops its registration: the executor removes its own card', () => {
+    requestTaskCancel(running({ via: 'local-processing' }), vi.fn())
+    expect(isTaskCancelRequested('node')).toBe(true)
+    expect(mocks.preview).toHaveBeenCalledWith('node')
+    expect(mocks.status).not.toHaveBeenCalled()
+    expect(mocks.cancel).not.toHaveBeenCalled()
+    expect(mocks.interrupt).not.toHaveBeenCalled()
+  })
+  it('text stream stops locally (the runner aborts the stream) and returns to idle', () => {
+    requestTaskCancel(running({ via: 'text-stream' }), vi.fn())
+    expect(isTaskCancelRequested('node')).toBe(true)
+    expect(mocks.status).toHaveBeenCalledWith('node', 'idle')
+    expect(mocks.interrupt).not.toHaveBeenCalled()
+  })
+  it('a run that declared no way to stop is left alone (the button is not offered either)', () => {
+    const present = vi.fn()
+    requestTaskCancel({ id: 'node', status: 'running', progress: {} }, present)
+    requestTaskCancel({ id: 'node', status: 'success', progress: { cancel: { via: 'text-stream' } } }, present)
+    expect(present).not.toHaveBeenCalled()
+    expect(isTaskCancelRequested('node')).toBe(false)
+    expect(mocks.status).not.toHaveBeenCalled()
   })
 })
