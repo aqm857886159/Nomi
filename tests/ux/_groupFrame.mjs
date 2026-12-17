@@ -51,8 +51,10 @@ export function groupToolbarAction(win, action) {
 
 /**
  * 框体空白点：在框体自己的元素上、没被别的东西（工具簇 / 成员卡 / 浮条）盖住的一点。
- * 先试左下角内缩区（左上角压着节点名字标签，右下角常被成员卡盖住），再沿底边、沿上沿扫；
+ * 先试左下角内缩区（左上角压着节点名字标签，右下角常被成员卡盖住），再沿底边，然后每 16px 一行往上扫到上沿；
  * 每个候选点都用 elementFromPoint 验过「点下去命中的就是这个框」，一个都没有就抛（fail-closed）。
+ * 为什么要扫整框：框的内边距跟着缩放走。27% 时底边留白只剩几像素，底边两行都压在最后一张卡上、上沿压着框头，
+ * 只扫这三行就找不到点（2026-12-17 lock-exit 三页旅程本机实测）；卡与卡之间的空隙才是空白。
  */
 export async function frameBlankPosition(frame) {
   const position = await frame.evaluate((element) => {
@@ -64,7 +66,9 @@ export async function frameBlankPosition(frame) {
       return document.elementFromPoint(px, py) === element
     }
     const candidates = []
-    for (const y of [rect.height - 8, rect.height - 24, 8]) {
+    const rows = []
+    for (let y = rect.height - 8; y >= 8; y -= 16) rows.push(y)
+    for (const y of rows) {
       for (let x = 8; x < rect.width - 8; x += 24) candidates.push({ x, y })
     }
     return candidates.find((point) => point.y > 0 && hits(point.x, point.y)) ?? null
