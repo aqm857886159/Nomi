@@ -1,0 +1,65 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-17-pi-session-factories",
+  "problem_type": "只读会话构造绕过上游公开类型",
+  "symptom": "空项目预览和旧 V4 历史预览都向内存会话传入项目持久目录，升级后仍能绕过私有构造器的类型检查。",
+  "direct_cause": "本地重述了六参构造签名，框架登记又把只读投影与放弃持久化混为一谈。",
+  "class_root": "会话装配层没有直接继承依赖的工厂类型，门岗禁止了合法工厂却允许自写构造签名。",
+  "context": {"kind": "multi-source-drift", "evidence": "只读会话归属要求零写入，持久化旧规则却一律禁止内存工厂。"},
+  "affected_population": ["预览新会话及旧 V4 分支的项目"],
+  "scope_paths": ["electron/agentLane/laneSession.mts"],
+  "entry_points": ["只读空会话或指定 ID", "只读 V4 投影", "首次真实写入"],
+  "external_sources": [
+    {"kind": "source-code", "url": "https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/session-manager.ts", "checked_at": "2026-12-17", "purpose": "核对内存工厂的 ID、预载条目和目录行为"}
+  ],
+  "invariants": ["新预览和 V4 投影无自定义目录且保留身份，原文件字节不变。首次真实写入按同一 ID 在项目内建档。"],
+  "invariant_owner_layer": {
+    "layer": "electron/agentLane/laneSession.mts",
+    "tests": ["electron/agentLane/laneReadonlyOpen.test.ts", "tests/agent-runtime/lane-v4-session-migration.test.mts"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-31",
+  "doors": [
+    {"kind": "read", "path": "electron/agentLane/laneSession.mts", "symbol": "openExistingMetadata"},
+    {"kind": "read", "path": "electron/agentLane/laneSession.mts", "symbol": "createInMemorySession"},
+    {"kind": "write", "path": "electron/agentLane/laneSession.mts", "symbol": "createNewSession"}
+  ],
+  "door_reduction": {"before": 3, "after": 3, "why_not": "已有历史须持有路径锁并恢复分支，空预览没有文件，首次写入须独占创建安全表头。三种操作共用同一公开类型。"},
+  "generality_proof": "加载器只暴露包声明的会话类和解析函数，所有读写入口都失去私有构造权限，参数漂移在类型检查时暴露。",
+  "shared_boundaries": [
+    {"path": "electron/agentLane/laneSession.mts", "symbol": "openLaneSession", "responsibility": "选择只读投影或项目持久化工厂，保留既有会话身份"}
+  ],
+  "same_class_entry_points": [
+    {"path": "electron/agentLane/laneSession.mts", "entry_point": "createInMemorySession", "disposition": "enforced", "evidence": "空预览只传虚拟工作目录及可选 ID。"},
+    {"path": "electron/agentLane/laneSession.mts", "entry_point": "openExistingMetadata", "disposition": "enforced", "evidence": "只读 V4 经公开解析器传入预载条目，普通重开仍显式传入项目目录。"}
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何一次上游私有参数变动都可能同时破坏两条预览路径。",
+    "same_class_scan": ["全仓检索会话构造与工厂，两个私有调用均在 laneSession.mts。", "door-map 核对旧档、空预览及首次新建三种操作。"]
+  },
+  "prevention": {
+    "kind": "type-system",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "electron/agentLane/laneSession.mts",
+    "invariant": "动态加载仍按包根导出的类型检查，调用方不能构造私有实例。",
+    "failure_mode": "构造器私有，私有调用及错误工厂实参无法通过编译。",
+    "exception_policy": "none",
+    "strategy": "删除本地构造签名并让读写共用上游类型。复查时两条预览无目录且持久化可重开，任一失败即重开。",
+    "artifacts": ["electron/agentLane/laneSession.mts"]
+  },
+  "regression_tests": ["electron/agentLane/laneReadonlyOpen.test.ts", "tests/agent-runtime/lane-v4-session-migration.test.mts"],
+  "class_regression_tests": ["electron/agentLane/laneReadonlyOpen.test.ts", "tests/agent-runtime/lane-v4-session-migration.test.mts"],
+  "legacy_paths": {"status": "removed", "removed_paths": ["electron/agentLane/laneSession.mts"], "rationale": "删除手写模块接口和两处私有构造。"},
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "pi-coding-agent 1.10.0 按需装载会话模块",
+    "target": "上游公开的轻量会话入口",
+    "rationale": "整包运行时入口会把交互组件带入项目冷开链路。",
+    "exit_criteria": ["包导出独立会话入口或整包入口已拆轻，冷开模块图与两类预览回归通过后移除内部文件定位。"]
+  },
+  "migration": "旧 V4 仅在可写打开时按原路径单向升级，V3 仍使用已有文件。",
+  "residual_risks": ["上游内部文件布局仍需在升版时用冷开图测试核对。"]
+}

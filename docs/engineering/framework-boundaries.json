@@ -99,7 +99,12 @@
       "version": "1.10.0",
       "fourColumnTable": "docs/plan/2026-09-07-agent-runtime-rebuild.md",
       "historyContextConformance": "docs/research/2026-09-19-pi-history-read-side/prior-art.md",
-      "referenceConformance": {"doc": "docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md", "upstreamVersion": "1.7.0", "verifiedAt": "2026-11-28", "note": "逐层对照核在 1.7.0 上；2026-12-12 升到 1.10.0 时只做了 1.7.0→1.10.0 的上游差异审计（agent-core / schema / 工具与压缩源码零差异，仅 pi-ai 目录与重试规则有改动），九层逐层对照未在 1.10.0 上重跑，待下次复核后同改 verifiedAt 与 upstreamVersion。参考实现 = pi coding agent 1.7.0（Agent + SessionManager v3 + pi-schema + coding tools 含 Windows PowerShell + @google/genai@3.6.1 自定义 fetch）。九层全在、未裁剪；已同提交删掉 laneSupersededReads、TypeBox 工具校验双轨、BomTolerantExecutionEnv 与 6 参 adaptPiTool 胶水。"},
+      "referenceConformance": {
+        "doc": "docs/research/2026-12-17-pi-1-10-reference-conformance.md",
+        "upstreamVersion": "1.10.0",
+        "verifiedAt": "2026-12-17",
+        "note": "1.7.0 → 1.10.0 发布包 dist 下 JS 与类型声明逐文件对照。pi-agent-core、pi-schema、pi-telemetry 在此范围相同。pi-coding-agent 改变默认会话目录与分支摘要目标，pi-ai 更新重试、溢出识别与图像接口，pi-codemode 增加待接入命名空间查找，pi-mcp 增加无状态协议与订阅，pi-tui 更新按键和长文本渲染。只读会话用公开 inMemory，持久化显式指定项目目录。公开 runToolCall 不执行安全重放筛选，参数校验早于审批钩子，重启取消仍归宿主。九层按源码复核，未做全平台端到端复验。"
+      },
       "why": "2026-09-06 #546 架构评审：接入时只接了最底层的 agent loop，pi 已提供的会话持久化、有序转录、重试、价格与 steer/followUp 各被我们重写了一份，而且更差。这张表把那次评审的结论钉成机器判据。",
       "surface": {
         "why": "2026-09-07 真实事故：electron/agentLane/laneTools.mts 给所有 lane 工具硬写 executionMode:'sequential'，而 pi 的 AgentTool.executionMode 逐工具可选；同一个对象字面量里 replay 已经改成从 mutates 派生。四列表与逐层对照都看的是「层」，看不见「字段」，所以两份都没拦住。",
@@ -170,7 +175,7 @@
             "types": [
               {
                 "name": "AgentOptions",
-                "why": "pi 1.7.0 Agent 的完整运行装配面：初始状态、流式驱动、请求前注入、工具前后钩子、回合结束判停、steer/followUp 排队模式与身份头全在这张表上。",
+                "why": "pi 1.10.0 Agent 的完整运行装配面：初始状态、流式驱动、请求前注入、工具前后钩子、回合结束判停、steer/followUp 排队模式与身份头全在这张表上。",
                 "declaredIn": ["node_modules/@earendil-works/"],
                 "anchors": [
                   {
@@ -415,13 +420,13 @@
         {
           "id": "session-persistence",
           "provides": "SessionManager v3 owns append-only JSONL persistence, parentId branch trees, compaction/context_edit projection, and version migration; UI page caches never feed model context.",
-          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/core/session-manager.d.ts `export declare class SessionManager` / `buildSessionProjection` / `appendContextEdit`",
+          "evidence": "@earendil-works/pi-coding-agent@1.10.0 dist/core/session-manager.d.ts `create / open / inMemory(cwd?, options?, entries?)` / `buildSessionProjection` / `appendContextEdit`",
           "scope": ["electron/agentLane/"],
           "forbidden": [
             {
-              "id": "opt-out-of-session-store",
-              "pattern": "SessionManager\\.inMemory\\(",
-              "why": "选 inMemory 就等于放弃 pi 的落盘与恢复语义，宿主必须自己补一套持久化——那套是 2026-09-06 评审里「更差的自研版本」的源头。"
+              "id": "private-session-constructor",
+              "pattern": "new\\s+SessionManager\\s*\\(",
+              "why": "构造器是私有实现。只读空会话和旧档投影用公开 inMemory，首次写入用 create，已落盘会话用 open。会话装配归属由 agent-lane.readonly-session-materialization 约束。"
             },
             {
               "id": "private-session-snapshot-envelope",
@@ -433,7 +438,7 @@
         {
           "id": "retry-policy",
           "provides": "RetryPolicy + isRetryableAssistantError + retryDelayMs：模型请求的重试判定与指数退避，由 LANE_RETRY_POLICY 与 provider 重试驱动",
-          "evidence": "@earendil-works/pi-ai@1.7.0 dist/utils/retry.d.ts `RetryPolicy` / `retryDelayMs` / `isRetryableAssistantError`；pi-coding-agent@1.7.0 dist/core/compaction/compaction.d.ts:107 `completeSummarization(..., retry?: RetryPolicy)`",
+          "evidence": "@earendil-works/pi-ai@1.10.0 dist/utils/retry.d.ts `RetryPolicy` / `retryDelayMs` / `isRetryableAssistantError`；pi-coding-agent@1.10.0 dist/core/compaction/compaction.d.ts:107 `completeSummarization(..., retry?: RetryPolicy)`",
           "scope": ["electron/agentLane/"],
           "forbidden": [
             {
@@ -451,7 +456,7 @@
         {
           "id": "context-compaction",
           "provides": "自动压缩 compaction（reserveTokens / keepRecentTokens）+ appendContextEdit：超阈值时用 prepareCompaction + compact 摘要旧消息、保留尾巴、落可回放条目；重复读经 appendContextEdit 原生替换模型投影",
-          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/core/compaction/compaction.d.ts:55 `estimateProjectedContextTokens` / :59 `shouldCompact` / :135 `prepareCompaction` / :144 `compact`；我们的唯一设置入口 electron/agentLane/laneContextBudget.mts `laneCompactionSettings`",
+          "evidence": "@earendil-works/pi-coding-agent@1.10.0 dist/core/compaction/compaction.d.ts:55 `estimateProjectedContextTokens` / :59 `shouldCompact` / :135 `prepareCompaction` / :144 `compact`；我们的唯一设置入口 electron/agentLane/laneContextBudget.mts `laneCompactionSettings`",
           "scope": ["electron/agentLane/"],
           "forbidden": [
             {
@@ -469,7 +474,7 @@
         {
           "id": "steering",
           "provides": "Agent.steer() / followUp()：把用户的新指令按流式状态排进当前回合或下一回合",
-          "evidence": "@earendil-works/pi-agent-core@1.7.0 dist/agent.d.ts:97 `steer(message)` / :99 `followUp(message)`",
+          "evidence": "@earendil-works/pi-agent-core@1.10.0 dist/agent.d.ts:97 `steer(message)` / :99 `followUp(message)`",
           "scope": ["electron/agentLane/"],
           "forbidden": [
             {
@@ -487,7 +492,7 @@
         {
           "id": "resource-loading",
           "provides": "DefaultResourceLoader & loadSkillsFromDir：扩展 / skills / prompts / themes / AGENTS 文件的发现、加载与系统提示词装配",
-          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/core/resource-loader.d.ts `DefaultResourceLoader`；dist/core/skills.d.ts `loadSkillsFromDir`",
+          "evidence": "@earendil-works/pi-coding-agent@1.10.0 dist/core/resource-loader.d.ts `DefaultResourceLoader`；dist/core/skills.d.ts `loadSkillsFromDir`",
           "scope": ["electron/agentLane/"],
           "forbidden": [
             {
@@ -510,7 +515,7 @@
         {
           "id": "ordered-transcript",
           "provides": "Agent.subscribe + SessionManager branch entries own ordered runtime and persisted transcript state; projectLaneSnapshot reduces neutral LaneSnapshot without re-ordering.",
-          "evidence": "@earendil-works/pi-agent-core@1.7.0 dist/agent.d.ts:83 `subscribe`；@earendil-works/pi-coding-agent@1.7.0 dist/core/session-manager.d.ts `getBranch`",
+          "evidence": "@earendil-works/pi-agent-core@1.10.0 dist/agent.d.ts:83 `subscribe`；@earendil-works/pi-coding-agent@1.10.0 dist/core/session-manager.d.ts `getBranch`",
           "scope": ["electron/agentLane/", "electron/shared/agentLane/"],
           "forbidden": [
             {
@@ -523,7 +528,7 @@
         {
           "id": "coding-tools",
           "provides": "pi 自带 8 个 coding 工具定义（read/grep/find/ls/edit/write/bash 及 Windows powershell）与它们的 operations 插槽、BashSpawnHook、输出截断、promptSnippet/promptGuidelines。工具的执行、schema、渲染全部由 pi 提供；宿主只出范围、沙箱、审批三样策略。",
-          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/index.d.ts `createBashToolDefinition / createPowerShellToolDefinition / createReadToolDefinition / createEditToolDefinition / createWriteToolDefinition / createGrepToolDefinition / createFindToolDefinition / createLsToolDefinition`",
+          "evidence": "@earendil-works/pi-coding-agent@1.10.0 dist/index.d.ts `createBashToolDefinition / createPowerShellToolDefinition / createReadToolDefinition / createEditToolDefinition / createWriteToolDefinition / createGrepToolDefinition / createFindToolDefinition / createLsToolDefinition`",
           "scope": [
             "electron/agentLane/"
           ],
@@ -543,7 +548,7 @@
         {
           "id": "skill-prompt-format",
           "provides": "pi 出 formatSkillsForPrompt：把技能列表渲染成 Agent Skills 标准的 <available_skills> 段（XML 转义、disableModelInvocation 过滤、相对路径解析说明与 read 取正文指令）。",
-          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/index.d.ts `export { formatSkillsForPrompt, … }`；dist/core/skills.d.ts `formatSkillsForPrompt`",
+          "evidence": "@earendil-works/pi-coding-agent@1.10.0 dist/index.d.ts `export { formatSkillsForPrompt, … }`；dist/core/skills.d.ts `formatSkillsForPrompt`",
           "scope": [
             "electron/agentLane/"
           ],
