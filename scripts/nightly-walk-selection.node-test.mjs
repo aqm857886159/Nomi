@@ -27,7 +27,10 @@ test('nightly exclusions are a reviewed B-category data registry', () => {
     assert.match(entry.path, /^tests\/ux\/.*\.walk\.mjs$/)
     assert.ok(fs.existsSync(path.join(repoRoot, entry.path)), entry.path)
     assert.ok(entry.reason.length > 10, entry.path)
+    assert.ok(['manual-by-hand', 'release-checklist'].includes(entry.owner), `${entry.path} 要写清归谁跑`)
   }
+  const releaseOwned = source.exclusions.filter((entry) => entry.owner === 'release-checklist').map((entry) => entry.path).sort()
+  assert.deepEqual(releaseOwned, ['tests/ux/browser-extract-real.rehearsal.walk.mjs', 'tests/ux/real-media-import.walk.mjs', 'tests/ux/video-depth-real-task.walk.mjs'], '发版清单名下恰好这三条；加条目要在这里同提交点名')
 })
 
 test('nightly selection removes only registered exclusions and paid walks', () => {
