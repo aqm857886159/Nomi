@@ -37,8 +37,8 @@ import { launchNomiApp, closeNomiApp } from '../ux/_launchApp.mjs'
 import { DRIVER_EVIDENCE_ROOT } from '../ux/_walkEvidence.mjs'
 import { pickLiveWin } from '../ux/_liveWindow.mjs'
 import { createCanvasPerformanceFixture, CANVAS_PERF_SCALES } from '../ux/fixtures/canvas-performance-fixture.mjs'
-import { findCanvasBlankPoint } from '../ux/_canvasHit.mjs'
-import { AUTO_PAN_SAFE_MARGIN_PX } from '../ux/canvas-perf/gestureGeometry.mjs'
+import { findCanvasBlankPoint, readCanvasFreeArea } from '../ux/_canvasHit.mjs'
+import { autoPanSafeArea } from '../ux/canvas-perf/gestureGeometry.mjs'
 import { canvasFitViewButton } from '../ux/_shell.mjs'
 import { DOCUMENT_TYPING_SIZES, WORKBENCH_SCENARIOS, prepareWorkbenchLaunch, runWorkbenchScenario } from './canvas-scale/workbenchScenarios.mjs'
 import { FAR_DENSE_LAUNCH_ARGS, FAR_DENSE_LAUNCH_ENV, FAR_DENSE_SAMPLE_KEYS, FAR_DENSE_SCALES, FAR_DENSE_SCENARIOS, countLayers, createFarDenseFixture, farDenseStructureViolations, runFarDensePan, tileOomCounter } from './canvas-scale/farDense.mjs'
@@ -135,25 +135,32 @@ const outPath = path.resolve(argValue('--out', path.join(repoRoot, 'tests/perf/r
 
 const sleep = (page, ms) => page.waitForTimeout(ms)
 
-/** 圆弧拖动的半径。抓手必须离舞台四边至少这么远，否则拖到边上会触发 React Flow 的自动平移。 */
+/** 圆弧拖动的半径（arcDrag：左右各扫这么远，只往下走这么远）。 */
 const DRAG_RADIUS_PX = 90
 
 /**
- * 抓手可用区：把手势的整条轨迹连同 React Flow 的自动平移安全边一起留出来。
+ * 抓手可用区：起手点放在这里，整条轨迹都留在看得见的空地里、也碰不到 React Flow 的自动平移带。
+ * 三样各有主人，这里只取交集再按轨迹收：空地 = readCanvasFreeArea（落点、「适应」读的同一份，扣掉停靠条和浮窗）；
+ * 自动平移带 = autoPanSafeArea（手势几何的主人）；轨迹 = arcDrag 左右各 DRAG_RADIUS_PX、往下 DRAG_RADIUS_PX
+ * （panCanvas 的平移笔画比它小，同样装得下）。
  *
  * 这条是踩出来的：第一版只要求**起手点**在舞台内，于是靠左的卡起手、圆弧往左扫出边界，
  * 触发自动平移，250 步下来那张卡被拖到几万个画布单位之外——下一次「适应视图」于是贴到
  * 最小缩放 0.2、视口里只剩 9 张卡，看起来像「画布坏了」，其实是手势自己造的。
- * 右下角另外扣掉 minimap 与底部停靠那一块。
+ * 2026-12-17：以前这里按舞台手算（四边一律扣自动平移带 + 半径，右下再写死扣 250 / 210 当停靠条和 minimap），
+ * 上沿也扣了一个半径，可圆弧只往下走。「适应」改为框进空地（#2026）后，I150 选中的最上两行卡落在舞台顶下 46–143px，
+ * 整片在那块手算区上面，drag-nodes-20 夜里「抓手被挡」没数。
  */
-function grabSafeArea(stage) {
-  const edge = AUTO_PAN_SAFE_MARGIN_PX + DRAG_RADIUS_PX + 12
-  return {
-    minX: stage.x + edge,
-    maxX: stage.x + stage.width - Math.max(edge, 250),
-    minY: stage.y + edge,
-    maxY: stage.y + stage.height - Math.max(edge, 210),
-  }
+async function grabSafeArea(page) {
+  const free = await readCanvasFreeArea(page)
+  const calm = autoPanSafeArea(await stageBox(page))
+  const left = Math.max(free.left, calm.x)
+  const right = Math.min(free.right, calm.x + calm.width)
+  const top = Math.max(free.top, calm.y)
+  const bottom = Math.min(free.bottom, calm.y + calm.height)
+  const area = { minX: left + DRAG_RADIUS_PX, maxX: right - DRAG_RADIUS_PX, minY: top, maxY: bottom - DRAG_RADIUS_PX }
+  if (!(area.maxX > area.minX && area.maxY > area.minY)) throw new Error(`抓手可用区为空：空地 ${JSON.stringify(free)}，自动平移安全区 ${JSON.stringify(calm)}`)
+  return area
 }
 
 /**
@@ -513,7 +520,7 @@ async function marqueeSelectCount(page, count) {
  * `node` = 直接抓单卡。两者都会经 onNodesChange 落到 canvasDragDraft 的内核路径。
  */
 async function selectedNodeGrabPoint(page) {
-  const stage = await stageBox(page)
+  const area = await grabSafeArea(page)
   return page.evaluate(({ area }) => {
     const inSafeArea = (x, y) => x >= area.minX && x <= area.maxX && y >= area.minY && y <= area.maxY
     const overlay = document.querySelector('.react-flow__nodesselection-rect')
@@ -554,12 +561,12 @@ async function selectedNodeGrabPoint(page) {
     const y = Math.round(rect.top + rect.height * 0.5)
     const hit = document.elementFromPoint(x, y)
     return { x, y, via: `blocked-by:${hit ? hit.className || hit.tagName : 'nothing'}`, blocked: true }
-  }, { area: grabSafeArea(stage) })
+  }, { area })
 }
 
 /** 对照组用：随便找一张能点到的卡（不要求已选中）。 */
 async function anyNodeGrabPoint(page) {
-  const stage = await stageBox(page)
+  const area = await grabSafeArea(page)
   return page.evaluate(({ area }) => {
     for (const node of Array.from(document.querySelectorAll('.react-flow__node'))) {
       const rect = node.getBoundingClientRect()
@@ -570,7 +577,7 @@ async function anyNodeGrabPoint(page) {
       if (hit && node.contains(hit)) return { x, y }
     }
     return null
-  }, { area: grabSafeArea(stage) })
+  }, { area })
 }
 
 /** 2 秒匀速圆弧拖动：真手不会走直线，圆弧还能保证不撞舞台边（撞边会触发自动平移，另一族现象）。 */
@@ -609,7 +616,7 @@ async function groupSelected(page) {
  * 第一个 elementFromPoint 命中框本体的点就用它。扫不到要说清楚命中的是谁。
  */
 async function groupFrameGrabPoint(page) {
-  const stage = await stageBox(page)
+  const area = await grabSafeArea(page)
   return page.evaluate(({ area }) => {
     const frame = document.querySelector('.generation-canvas-v2__group-box[data-group-id]')
     if (!frame) return null
@@ -630,7 +637,7 @@ async function groupFrameGrabPoint(page) {
     }
     const top = [...blockers.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([key, n]) => `${key}×${n}`)
     return { blocked: true, via: `组框全被挡：${top.join(' | ') || '框不在安全区内'}` }
-  }, { area: grabSafeArea(stage) })
+  }, { area })
 }
 
 async function wheelZoom(page) {
@@ -646,8 +653,7 @@ async function wheelZoom(page) {
 }
 
 async function panCanvas(page) {
-  const stage = await stageBox(page)
-  const area = grabSafeArea(stage)
+  const area = await grabSafeArea(page)
   const origin = { x: (area.minX + area.maxX) / 2, y: (area.minY + area.maxY) / 2 }
   await page.mouse.move(origin.x, origin.y)
   await page.keyboard.down('Space')
