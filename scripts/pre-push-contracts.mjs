@@ -114,6 +114,12 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:tikhub-search', when: null },
   { name: 'check:nul-bytes', when: null },
   { name: 'check:git-path-quoting', when: null },
+  // 2026-12-17：下面三道是大门里本机十几秒内能跑完的「检查本体」，按改动碰到的输入挑（输入范围见 GATE_INPUTS）。
+  // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）；根因合同 / 概念登记的单测套件照 gateCommands 的规矩，改到它们自己的文件才带。
+  // docsToo：合同 / 登记本身就是 docs 下的 json，纯文档 diff 也要跑（#2021 #2026 都是纯文档 diff 在 CI 才红）
+  { name: 'check:i18n-visible-text', when: (files) => touchesGateInputs('check:i18n-visible-text', files) },
+  { name: 'check:root-cause-contracts', docsToo: true, when: (files) => touchesGateInputs('check:root-cause-contracts', files) },
+  { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
 ])
 
 const VITEST_ENTRY = 'node_modules/vitest/vitest.mjs'
@@ -192,10 +198,6 @@ export const SCAN_TESTS = Object.freeze([
   { name: 'test:temp-helper', argv: ['--test', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'], rerun: 'node --test scripts/check-test-temp-static.node-test.mjs scripts/_test-temp.node-test.mjs', when: (files) => touchesGateInputs('test:temp-helper', files) },
   // 官网数据过期核对：只跑 check:site 里的 site-data 一项（单跑约 2 秒，纯 node + tsx 加载）；完整 check:site 其余几项要构建产物，留在 CI
   { name: 'check:site-data', argv: ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'], rerun: 'node --import tsx scripts/site/export-site-data.mts --check（过期就跑 pnpm run build:site 重新导出）', when: (files) => touchesGateInputs('check:site-data', files) },
-  // 2026-12-17：下面三项是 CI_ONLY 大门（check:i18n / check:root-cause-contracts / check:concept-owners）里本机十几秒内能跑完的「检查本体」，按改动碰到的输入挑（输入范围见 GATE_INPUTS）；各自的单测套件仍只在 CI
-  { name: 'check:i18n-visible-text', argv: ['scripts/check-i18n-visible-text.mjs'], rerun: 'node scripts/check-i18n-visible-text.mjs', when: (files) => touchesGateInputs('check:i18n-visible-text', files) },
-  { name: 'check:root-cause-schema', docsToo: true, argv: ['scripts/check-root-cause-contracts.mjs'], rerun: 'node scripts/check-root-cause-contracts.mjs', when: (files) => touchesGateInputs('check:root-cause-schema', files) },
-  { name: 'check:concept-owners-register', docsToo: true, argv: ['scripts/check-concept-owners.mjs'], rerun: 'node scripts/check-concept-owners.mjs', when: (files) => touchesGateInputs('check:concept-owners-register', files) },
   { name: 'check:test-copy-literals', argv: ['scripts/check-test-copy-literals.mjs'], rerun: 'node scripts/check-test-copy-literals.mjs', when: (files) => touchesGateInputs('check:test-copy-literals', files) },
   { name: 'test:control-contract', argv: [VITEST_ENTRY, 'run', 'scripts/check-control-contract.test.mjs'], rerun: 'node node_modules/vitest/vitest.mjs run scripts/check-control-contract.test.mjs', when: (files) => touchesGateInputs('test:control-contract', files) },
   // 本文件与门表 / 输入声明 / package.json 的契约 + 结构用例（几秒；整份 pre-push-contracts.node-test.mjs > 90 秒只在 CI，快的部分拆到这里，#1147 / #1141 在 CI 才红）
@@ -229,11 +231,11 @@ export const LINT_GATE = Object.freeze({ name: 'lint:changed', script: 'scripts/
 
 /**
  * 没放进推送前的 Contracts 门岗及原因（只写在这里一处，报告与 --list 都读它）：
- *   · 整库类（typecheck、全量 lint:ci 的总警告数、check:walkthroughs 等）单项就超过 60 秒；
+ *   · 整库类（typecheck、全量 lint:ci 的总警告数、check:i18n 的其余项、check:walkthroughs 等）单项就超过 60 秒；
  *   · 需要 gh / 网络 / 浏览器 / 构建产物的（check:site、check:e2e-launch、check:package-budget 等）；
  *   · 自己的单测套件：只在改到该门岗自己的文件时才跑（见 gateCommands），不是每次都跑。
  */
-export const SLOW_GATES_NOTE = '其余 Contracts 门岗仍在 CI 的 gates:contracts 里跑（整库类 > 60 秒，或要网络 / 浏览器 / 构建产物；check:i18n / check:root-cause-contracts / check:concept-owners 的检查本体已进推送前，其单测套件仍只在 CI）'
+export const SLOW_GATES_NOTE = '其余 Contracts 门岗仍在 CI 的 gates:contracts 里跑（整库类 > 60 秒，或要网络 / 浏览器 / 构建产物）'
 
 /** 解析 package.json 里某个脚本，返回要跑的 node 命令（拆成 argv 数组）列表。改到门岗自己的文件时连它的单测一起跑。 */
 export function gateCommands(scriptText, changedFiles) {
@@ -314,9 +316,8 @@ export function selectGates(files) {
   // 纯文档改动：只跑「总跑」的登记类门岗（它们也管 docs 里的登记表），代码类不跑
   const policy = classifyValidationPolicy(files.map((file) => ({ path: file, status: 'M' })))
   const docsOnly = !policy.failClosed && policy.reason === 'docs_only'
-  const picked = PRE_PUSH_GATES.filter((gate) => gate.when === null || (!docsOnly && (gate.when(files) || touchesImplementation(gate.name, files)))).map((gate) => gate.name)
-  // docsToo：根因合同 / 概念登记本身就是 docs 下的 json，「纯文档」改动也要跑（2026-12-17 #2021 #2026 都是纯文档 diff 在 CI 才红）
-  picked.push(...SCAN_TESTS.filter((scan) => (!docsOnly || scan.docsToo) && (scan.when(files) || touchesImplementation(scan.name, files))).map((scan) => scan.name))
+  const picked = PRE_PUSH_GATES.filter((gate) => gate.when === null || ((!docsOnly || gate.docsToo) && (gate.when(files) || touchesImplementation(gate.name, files)))).map((gate) => gate.name)
+  if (!docsOnly) picked.push(...SCAN_TESTS.filter((scan) => scan.when(files) || touchesImplementation(scan.name, files)).map((scan) => scan.name))
   // 相关单测：改了 src / electron / scripts / tests 下的源码才找（找法与不用 vitest related 的原因见 pre-push-related-tests.mjs）
   if (!docsOnly && files.some((file) => SOURCE_FILE.test(file))) picked.push(RELATED_TESTS_GATE.name)
   if (!docsOnly && (LINT_GATE.when(files) || touchesImplementation(LINT_GATE.name, files))) picked.push(LINT_GATE.name)
@@ -628,7 +629,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   console.error(text)
   blockContext.gates = failed.map((result) => result.name)
   const ciOnlyCount = CI_ONLY.reduce((total, group) => total + group.gates.length, 0)
-  const partial = Object.entries(PARTIAL_LOCAL).map(([gate, { by }]) => `${gate}（本机只跑了 ${[by].flat().join(' + ')}）`).join('、')
+  const partial = Object.entries(PARTIAL_LOCAL).map(([gate, { by }]) => `${gate}（本机只跑了 ${by}）`).join('、')
   console.error(`[pre-push] 共 ${((Date.now() - started) / 1000).toFixed(1)}s；${SLOW_GATES_NOTE}`)
   console.error(`[pre-push] 只在 CI 跑的门共 ${ciOnlyCount} 道（名单与理由：scripts/pre-push-gate-table.mjs）；完整版只在 CI、本机只跑了一部分的：${partial}。推送前钩子是加速器，CI 才是最终裁判。`)
   return failed.length === 0 ? 0 : 1

@@ -89,8 +89,8 @@ const SCANNER_READS = {
   'check:controls': ['src/ui/B.tsx', 'scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
   'test:temp-helper': ['scripts/x.node-test.mjs', 'tests/ux/y.walk.mjs', 'tests/ux/z.probe.mjs', 'tests/ux/_helper.mjs', 'tests/agent-runtime/a.test.mts', 'scripts/b.test.cjs', 'tests/ux/c.tsx', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs', 'scripts/_test-temp.mjs', 'scripts/lib/systemTempScan.mjs', 'scripts/test-temp-bypass-baseline.json'],
   'check:i18n-visible-text': ['src/ui/A.tsx', 'src/i18n/locales/zh.ts', 'electron/b.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
-  'check:root-cause-schema': ['docs/fixes/2026-12-17-x.root-cause.json', 'scripts/check-root-cause-contracts.mjs'],
-  'check:concept-owners-register': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs'],
+  'check:root-cause-contracts': ['docs/fixes/2026-12-17-x.root-cause.json', 'scripts/check-root-cause-contracts.mjs'],
+  'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs'],
   'check:test-copy-literals': ['src/a.test.ts', 'electron/b.test.ts', 'scripts/c.node-test.mjs', 'tests/ux/d.walk.mjs', 'tests/ux/exempt.json', 'evals/e.test.mjs', 'packages/p/f.test.ts', 'src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/check-test-copy-literals.mjs'],
   'test:control-contract': ['scripts/check-control-contract.test.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/_test-temp.mjs'],
   'test:pre-push-structure': ['scripts/x.mjs', 'package.json', 'scripts/git-hooks.json', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'scripts/pre-push-gate-inputs.mjs', 'scripts/pre-push-contracts.mjs', 'scripts/pre-push-related-tests.mjs'],
@@ -292,7 +292,7 @@ test('必红：新登记的门（不管叫 check: / test: / run: 什么）没在
 test('check:i18n 如实标成「只在 CI 跑」：不再有同名别名掩盖只覆盖了一部分，部分覆盖单独点名', () => {
   assert.ok(!('check:i18n' in PRE_PUSH_ALIASES))
   assert.ok(CI_ONLY.some((group) => group.gates.includes('check:i18n')))
-  assert.deepEqual(PARTIAL_LOCAL['check:i18n'].by, ['check:test-copy-literals', 'check:i18n-visible-text'])
+  assert.equal(PARTIAL_LOCAL['check:i18n'].by, 'check:test-copy-literals')
   assert.ok(PRE_PUSH_NAMES.has('check:test-copy-literals'))
 })
 
@@ -1088,14 +1088,19 @@ test('官网数据过期核对：旧案（#1922 只改两份 SKILL.md、没重�
 })
 
 test('便宜检查本体按改动碰到的输入进推送前：可见文案扫描 / 根因合同 schema / 概念主人登记；只改 tests/ 一个都不跑（2026-12-17 #2020 #2021 #2026）', () => {
-  const cheap = ['check:i18n-visible-text', 'check:root-cause-schema', 'check:concept-owners-register']
-  for (const name of cheap) assert.ok(SCAN_TESTS.some((scan) => scan.name === name), `SCAN_TESTS 缺 ${name}`)
+  const cheap = ['check:i18n-visible-text', 'check:root-cause-contracts', 'check:concept-owners']
+  for (const name of cheap) assert.ok(PRE_PUSH_GATES.some((gate) => gate.name === name), `PRE_PUSH_GATES 缺 ${name}`)
+  for (const name of ['check:root-cause-contracts', 'check:concept-owners']) assert.ok(PRE_PUSH_GATES.find((gate) => gate.name === name).docsToo, `${name} 要 docsToo`)
+  // 单测套件照 gateCommands 的规矩：平时只跑检查本体，改到合同检查自己的单测才连它一起跑
+  assert.ok(selectGates(['scripts/check-root-cause-contracts.node-test.mjs']).includes('check:root-cause-contracts'))
+  assert.equal(gateCommands(pkg.scripts['check:root-cause-contracts'], ['docs/fixes/x.root-cause.json']).length, 1)
+  assert.equal(gateCommands(pkg.scripts['check:root-cause-contracts'], ['scripts/check-root-cause-contracts.node-test.mjs']).length, 2)
   const src = selectGates(['src/workbench/x/Y.tsx'])
-  assert.ok(src.includes('check:i18n-visible-text') && !src.includes('check:root-cause-schema') && !src.includes('check:concept-owners-register'))
+  assert.ok(src.includes('check:i18n-visible-text') && !src.includes('check:root-cause-contracts') && !src.includes('check:concept-owners'))
   const contract = selectGates(['docs/fixes/2026-12-17-x.root-cause.json'])
-  assert.ok(contract.includes('check:root-cause-schema') && contract.includes('check:concept-owners-register') && !contract.includes('check:i18n-visible-text'))
+  assert.ok(contract.includes('check:root-cause-contracts') && contract.includes('check:concept-owners') && !contract.includes('check:i18n-visible-text'))
   const owner = selectGates(['docs/engineering/concept-owners/canvas.view.json'])
-  assert.ok(owner.includes('check:concept-owners-register') && !owner.includes('check:root-cause-schema'))
+  assert.ok(owner.includes('check:concept-owners') && !owner.includes('check:root-cause-contracts'))
   const testsOnly = selectGates(['tests/ux/a.walk.mjs', 'tests/agent-runtime/b.test.mts'])
   for (const name of cheap) assert.ok(!testsOnly.includes(name), `${name} 不该被只改 tests/ 选中`)
   assert.equal(selectGates(null).filter((name) => cheap.includes(name)).length, 3, '算不出改动 = 全跑')
