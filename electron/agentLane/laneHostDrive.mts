@@ -45,6 +45,7 @@ import { laneOriginalText } from './laneOriginalInput.mjs';
 import type { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
+import { checkedExecutableTools } from './laneTools.mjs';
 import { beforeToolRefusal, type createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import type { LaneTraceRun } from './laneTrace.mjs';
 import type { attachLaneTrace } from './laneTraceRecorder.mjs';
@@ -112,11 +113,12 @@ export function createLaneHostDrive(deps: {
   const {
     laneName, session, sessionId, history, options, model, models, getThinkingLevel,
     compactionSettings, retryPolicy, turn, failures, toolInput, gate, toolAccessDenial,
-    trace, executableTools, registeredToolNames, initialPrompt, renderModelIndex, systemPromptForRun,
+    trace, registeredToolNames, initialPrompt, renderModelIndex, systemPromptForRun,
     pendingSteer, pendingFollowUp, consumedQueueIds,
     appendCustomDuringOrAfterRun, flushDeferredNotes, publish, isClosed, interrupted,
   } = deps;
 
+  const executableTools = () => checkedExecutableTools(deps.executableTools());
   let liveOperation: LiveLaneOperation | null = null;
   let activeDrivePromise: Promise<void> | null = null;
   let consumedContext: LaneComposerContext | undefined;
@@ -642,7 +644,7 @@ export function createLaneHostDrive(deps: {
     recoveryAbortController = controller;
     const recoveryPromise = replayInterruptedToolCalls({
       laneName, session, history, interrupted, executableTools,
-      runBeforeToolHook, flushDeferredNotes, publish, driveOperation, signal: controller.signal,
+      runBeforeToolHook, cancelRestored: gate?.cancelRestored, flushDeferredNotes, publish, driveOperation, signal: controller.signal,
     }).finally(() => {
       if (recoveryAbortController === controller) recoveryAbortController = null;
       if (activeDrivePromise === recoveryPromise) activeDrivePromise = null;

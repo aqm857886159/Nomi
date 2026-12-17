@@ -9,7 +9,7 @@ import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { recordSupersededReadEdits } from './laneContextBudget.mjs';
-import { takeLaneToolFailure } from './laneTools.mjs';
+import { takeLaneToolFailure, type checkedExecutableTools } from './laneTools.mjs';
 import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 
 export interface LaneOrderObservation {
@@ -203,7 +203,8 @@ export async function replayInterruptedToolCalls(input: {
   session: LaneSession;
   history: Awaited<ReturnType<typeof openLaneHistoryPage>>;
   interrupted: ReturnType<typeof interruptedToolCalls>;
-  executableTools: () => AgentTool<object, unknown>[];
+  executableTools: () => ReturnType<typeof checkedExecutableTools>;
+  cancelRestored?: ReturnType<typeof createLaneApprovalGate>['cancelRestored'];
   runBeforeToolHook: (toolCallId: string, toolName: string, args: unknown, signal?: AbortSignal) => Promise<{ block: true; reason?: string } | undefined>;
   flushDeferredNotes: () => Promise<void>;
   publish: () => void;
@@ -216,7 +217,8 @@ export async function replayInterruptedToolCalls(input: {
     for (const call of interrupted.unpairedCalls) {
       if (signal.aborted) break;
       const tool = executableTools().find((t) => t.name === call.name);
-      const blocked = await runBeforeToolHook(call.id, call.name, call.arguments, signal);
+      const replayable = tool?.executionPolicy.kind === 'pure_read' && tool.executionPolicy.replay === 'safe' && tool.replay === 'safe';
+      const blocked = replayable ? await runBeforeToolHook(call.id, call.name, call.arguments, signal) : undefined;
       let content: Extract<AgentMessage, { role: 'toolResult' }>['content'];
       let details: unknown = {};
       let isError = false;
@@ -226,7 +228,7 @@ export async function replayInterruptedToolCalls(input: {
       } else if (blocked?.block) {
         isError = true;
         content = [{ type: 'text', text: blocked.reason || 'Tool execution was cancelled before completion. Next: Wait for the user to continue.' }];
-      } else if (tool && tool.replay === 'safe') {
+      } else if (replayable) {
         try {
           const res = await tool.execute(call.id, call.arguments as never, signal);
           content = res.content;
@@ -240,10 +242,9 @@ export async function replayInterruptedToolCalls(input: {
         }
       } else {
         isError = true;
-        content = [{
-          type: 'text',
-          text: 'Tool call interrupted by restart before completion and cannot be automatically replayed. Next: Check the current state before requesting another action.',
-        }];
+        const reason = 'Nomi restarted before a result was recorded. Automatic replay was cancelled. Next: Check the current state before requesting another action.';
+        if (tool) input.cancelRestored?.(call.id, call.name, reason);
+        content = [{ type: 'text', text: reason }];
       }
       const toolResultMsg: AgentMessage = {
         role: 'toolResult',

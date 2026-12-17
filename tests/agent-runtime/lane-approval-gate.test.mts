@@ -198,10 +198,17 @@ test('G3b ③ · 崩溃重启：不复活确认卡，那次调用被取消，模
   // 重开：新的领域端口（这个进程从没写过那份文稿），同一条会话。
   const document = createDocumentPort();
   const seenPending: boolean[] = [];
-  const lane = await fixture.openLane({ ...fixture.options, sessionId, tools: reopenTools(document) });
+  const lifecycle: string[] = [];
+  const lane = await fixture.openLane({ ...fixture.options, sessionId, tools: reopenTools(document),
+    toolLifecycle: {
+      prepare: async request => { lifecycle.push(request.toolName); },
+      approved: async request => { lifecycle.push(request.toolName); },
+      settled: () => {},
+    },
+  });
   lane.subscribe((projection) => seenPending.push(projection.pending !== undefined));
 
-  // `resume()` 会对停在预检里的调用**再问一次** `before_tool`（探针 ③）——闸把它挡在那里。
+  // 重启只补取消记录和中断结果，不再进入工具生命周期。
   const settled = await new Promise<LaneProjection>((resolve) => {
     const stop = lane.subscribe((projection) => {
       if (toolResults(projection).length === 0 || approvalNotes(projection).length === 0) return;
@@ -210,6 +217,7 @@ test('G3b ③ · 崩溃重启：不复活确认卡，那次调用被取消，模
     });
   });
 
+  assert.deepEqual(lifecycle, []);
   assert.ok(!seenPending.includes(true), '不复活那张卡：用户从没看见过它，重启后凭空冒出来更吓人');
   assert.equal(document.text(), 'The opening scene.', '重启前没确认的写入没有偷偷发生');
   assert.match(toolResults(settled)[0].text, /restarted|cancelled/i);

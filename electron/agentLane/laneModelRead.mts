@@ -8,7 +8,7 @@ import {
 } from '../shared/agentCapabilities/modelSpecProjection.js';
 import { resolveModelHandle } from '../shared/agentCapabilities/modelHandle.js';
 import { modelCatalogReadSpec } from '../shared/agentCapabilities/modelFacingToolRegistry.js';
-import { laneToolModelDescription, type LaneToolSpec } from '../shared/agentLane/laneToolContract.js';
+import { laneExecutionFields, laneToolModelDescription, type LaneToolSpec } from '../shared/agentLane/laneToolContract.js';
 import { toModelVisibleSchema } from './laneToolSchema.mjs';
 
 /** 注册表里那份声明（`modelCatalogReadSpec`，按契约与分组认，不手写名字）。找不到或不唯一当场抛。 */
@@ -24,7 +24,7 @@ export const laneModelReadDefinition = (() => {
     description: laneToolModelDescription(spec),
     promptSnippet: spec.promptSnippet,
     parameters: toModelVisibleSchema(spec.schema, { toolName: spec.name }),
-    replay: 'safe' as const,
+    ...laneExecutionFields(spec),
   };
 })();
 

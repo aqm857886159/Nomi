@@ -3,7 +3,6 @@ import { createLaneModelRead, laneModelReadSpec } from './laneModelRead.mjs';
 import { NO_CATALOG_MODEL_AVAILABILITY } from './laneRuntimePort.js';
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels.js';
 import type { ModelAvailabilityFacts } from '../shared/agentCapabilities/modelSpecProjection.js';
-import type { AgentTool } from '@earendil-works/pi-agent-core';
 import type { JsonValue } from '@earendil-works/pi-ai';
 import type { LaneBranchQuery, LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import { LaneDomainFailure, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
@@ -99,7 +98,6 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
   };
   const request: LaneCodingAgentTool & { promptSnippet: string } = {
     ...laneRequestToolDefinition(groups),
-    executionMode: 'parallel',
     execute: async (_id, args, signal) => {
       const requested = (args as { group?: unknown }).group;
       if (typeof requested !== 'string' || !byGroup.has(requested)) {
@@ -115,7 +113,7 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
   const effects: Readonly<Record<string, LaneToolEffect>> = Object.freeze({
     ...LANE_CODING_TOOL_EFFECTS,
     [modelReadSpec.name]: modelReadSpec.effect,
-    [LANE_TOOL_REQUEST_TOOL_NAME]: 'read',
+    [LANE_TOOL_REQUEST_TOOL_NAME]: request.effect,
   });
   const modelRead = createLaneModelRead(
     () => input.availableModels?.() ?? [],
@@ -132,7 +130,7 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
     modelReadSpec,
   ];
   return {
-    tools: [...coding, modelRead as unknown as AgentTool<object, unknown>, request],
+    tools: [...coding, modelRead as unknown as LaneCodingAgentTool, request],
     promptTools,
     groups,
     effects,

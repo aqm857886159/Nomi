@@ -1,6 +1,6 @@
 import { classifyCommand } from '../shared/agentCapabilities/codingCommandPolicy';
 import type { LaneApprovalSubjectResolver } from '../shared/agentLane/laneApproval';
-import { laneToolApprovalFacets, type LaneToolEffect } from '../shared/agentLane/laneToolContract';
+import { isLaneCommand, laneToolApprovalFacets, type LaneToolEffect } from '../shared/agentLane/laneToolContract';
 
 /** Main-process effects are trusted. Model arguments cannot add a tool or relax a shell verdict. */
 export function createLaneNativeApprovalResolver(input: {
@@ -18,7 +18,7 @@ export function createLaneNativeApprovalResolver(input: {
       requiresPlanReview: false,
       destructiveHint: false,
     };
-    if (request.toolName !== 'bash' && request.toolName !== 'powershell') return { subject };
+    if (!isLaneCommand(request.toolName)) return { subject };
     // PowerShell has no OS-level seatbelt/bwrap wrapper: treat its sandboxActive as false so every command requires confirmation or hard-list denial.
     const effectiveSandboxActive = request.toolName === 'bash' ? input.sandboxActive : false;
     const args = request.args && typeof request.args === 'object' ? request.args as Record<string, unknown> : {};

@@ -29,7 +29,7 @@ import { laneSandboxVendorPaths, openLaneSandbox, sandboxPolicyFor,
   type LaneBashOperations, type SandboxManagerLike }
   from '../../electron/agentLane/laneCodingSandbox.mjs';
 import { VERB_EFFECTS } from '../../electron/shared/agentCapabilities/verbDeclaration.js';
-import { laneToolBillable, laneToolMutates } from '../../electron/shared/agentLane/laneToolContract.js';
+import { laneToolBillable } from '../../electron/shared/agentLane/laneToolContract.js';
 
 async function projectDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'nomi-coding-'));
@@ -437,7 +437,7 @@ test('只读的 coding 工具崩溃恢复可以安全重放，写入的不行', 
   for (const tool of tools) {
     const effect = LANE_CODING_TOOL_EFFECTS[tool.name as LaneCodingToolName];
     assert.ok(effect, `pi 给了一个我们没声明 effect 的工具：${tool.name}`);
-    const expected = laneToolMutates(effect) ? 'never' : 'safe';
+    const expected = ['read', 'grep', 'find', 'ls'].includes(tool.name) ? 'safe' : 'never';
     assert.equal(tool.replay, expected, `${tool.name} 的 replay 派生错了`);
   }
 });

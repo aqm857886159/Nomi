@@ -67,14 +67,7 @@ export interface LaneApprovalGateOptions {
    * 预检直接 `denied-by-policy`，不静默放行（`laneApproval.ts` 的 `NO_UI_REASON`）。
    */
   readonly hasUserInterface: boolean;
-  /**
-   * 重开一条会话时**已经在飞、但没有结果**的那些 toolCallId。
-   *
-   * 探针 ③ 实核：真崩溃之后 `resume()` 对停在预检里的调用走 `startToolInvocation`，
-   * `before_tool` **再问一次**——放行就真的跑了。裁决是不复活卡：重启前没确认的动作
-   * 一律取消，让模型说一句「再发一次」。这比替用户复活一张他没看见过的卡诚实
-   * （与 §1.5「诚实交付」、`projectAgentExecutionRecovery.ts` 的既有语义一致）。
-   */
+  /** 恢复时，不能重放的调用直接记取消，安全读也不得重新弹卡。 */
   readonly restoredToolCallIds?: Iterable<string>;
   /** 「在等你」变了。宿主据此重发投影。 */
   onChange?(): void;
@@ -85,6 +78,7 @@ export interface LaneApprovalGate {
   preflight(request: LaneApprovalRequest, signal: AbortSignal | undefined): Promise<LaneApprovalOutcome>;
   /** 用户在卡上点了什么。答的不是当前那张卡就返回 `false`（卡已经翻篇了，别把答案落到新的一张上）。 */
   answer(toolCallId: string, action: LaneApprovalAction, reason?: string): boolean;
+  cancelRestored(toolCallId: string, toolName: string, reason: string): void;
   pending(): LanePendingApproval | undefined;
   awaitingDecisionToolCallIds(): readonly string[];
   /**
@@ -271,13 +265,10 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
   async function runPreflight(
     request: LaneApprovalRequest, signal: AbortSignal | undefined,
   ): Promise<LaneApprovalOutcome> {
-    // 重启后被 pi 再问一次的那些调用：不复活卡，直接取消（探针 ③ 的裁决）。
-    if (restored.delete(request.toolCallId)) {
-      // 记录由宿主在钩子里当场写：这一支**没有 abort 在飞**，所以它不会被 stranded
-      // （文件头 ③ 只管被 abort 打断的那两支）。
+    const { resolved, subject, decided } = decisionOf(request);
+    if (restored.delete(request.toolCallId) && decided.state === "awaiting-user") {
       return { allow: false, decision: "cancelled", cause: "restart", reason: RESTART_REASON };
     }
-    const { resolved, subject, decided } = decisionOf(request);
     if (decided.state === "auto-granted") return { allow: true, decision: "auto-granted",
       undoable: subject.effect !== 'read' && subject.effectClass === 'reversible_local' };
     if (decided.state === "denied-by-policy") {
@@ -317,6 +308,9 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
   }
 
   return {
+    cancelRestored: (toolCallId, toolName, reason) => {
+      if (restored.delete(toolCallId)) note({ toolCallId, toolName, decision: "cancelled", cause: "restart", reason });
+    },
     pending: currentPending,
     awaitingDecisionToolCallIds: () => [...holds.keys()],
     decisionFor: (toolCallId) => decisions.get(toolCallId),

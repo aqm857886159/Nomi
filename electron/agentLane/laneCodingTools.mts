@@ -1,4 +1,4 @@
-import { laneToolModelDescription } from '../shared/agentLane/laneToolContract.js';
+import { laneExecutionFields, laneToolModelDescription, type LaneExecutionFields, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
 // Agent lane · **把 pi 自带的 coding 工具原样接进来**，一个执行器都不自研（`pi-coding-agent@1.7.0`）。
 //
 // 1.7.0 起 `pi-agent-core` 的 `AgentTool.execute(id, params, signal, onUpdate)` 与 `pi-coding-agent`
@@ -8,7 +8,6 @@ import { laneToolModelDescription } from '../shared/agentLane/laneToolContract.j
 import path from 'node:path';
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import { createLaneCodingPaths, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
-import { laneToolMutates, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
 import type { LaneBashOperations, LaneSandbox } from './laneCodingSandbox.mjs';
 
 /** 跨平台常驻的 7 个 coding 工具名。 */
@@ -136,7 +135,7 @@ async function defaultFileSystem(): Promise<LaneCodingFileSystem> {
   };
 }
 
-export type LaneCodingAgentTool = AgentTool<object, unknown> & {
+export type LaneCodingAgentTool = AgentTool<object, unknown> & LaneExecutionFields & {
   promptSnippet?: string;
   promptGuidelines?: readonly string[];
 };
@@ -263,8 +262,7 @@ function annotatePiTool(tool: PiAgentTool): LaneCodingAgentTool {
     ...tool,
     description: laneToolModelDescription(tool),
     promptGuidelines: [tool.description, ...(tool.promptGuidelines ?? [])],
-    executionMode: effect && laneToolMutates(effect) ? 'sequential' : 'parallel',
-    replay: effect && !laneToolMutates(effect) ? 'safe' : 'never',
+    ...laneExecutionFields({ name: tool.name, effect, nextAction: 'none' }),
   } as LaneCodingAgentTool;
 }
 
