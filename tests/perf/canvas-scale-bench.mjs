@@ -35,6 +35,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp, closeNomiApp } from '../ux/_launchApp.mjs'
 import { DRIVER_EVIDENCE_ROOT } from '../ux/_walkEvidence.mjs'
+import { pickLiveWin } from '../ux/_liveWindow.mjs'
 import { createCanvasPerformanceFixture, CANVAS_PERF_SCALES } from '../ux/fixtures/canvas-performance-fixture.mjs'
 import { findCanvasBlankPoint } from '../ux/_canvasHit.mjs'
 import { AUTO_PAN_SAFE_MARGIN_PX } from '../ux/canvas-perf/gestureGeometry.mjs'
@@ -1040,7 +1041,7 @@ async function main() {
         try {
           const evidence = path.join(os.tmpdir(), DRIVER_EVIDENCE_ROOT, 'perf-failure')
           fs.mkdirSync(evidence, { recursive: true })
-          const failedPage = app?.windows?.()[0]
+          const failedPage = app ? pickLiveWin(app.windows()) : null
           if (failedPage) { const shot = path.join(evidence, `${scenario}-${scale ?? 'run'}.png`); await failedPage.screenshot({ path: shot }); console.log(`  [${scenario}] 失败截图 ${shot}`) }
           else console.log(`  [${scenario}] 没有可截图的窗口（应用没起来）`)
         } catch (shotError) { console.log(`  [${scenario}] 失败截图没截成：${shotError?.message || shotError}`) }
