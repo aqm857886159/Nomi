@@ -16,8 +16,11 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ③ GPU 进程：child-process-gone。
 // 判红：任一步帧间隔 > FREEZE_MS、GPU 进程退出、页面出现「失败」横幅、或步骤本身报错。
 //
-// 素材：仓库里已提交的真实生成图 / 视频（docs/audit/…），不用合成色块。生成走本地假供应商（零额度），
-// 只有供应商是假的，排队 / 等待动效 / 结果落盘全走生产代码（同 process-feedback-real-fixture）。
+// 素材：登记过、随仓库走的真实镜头（tests/ux/real-media-fixtures.json 里带 repoPath 的那几件，CI 上也在），不用合成色块。
+// 图是从 1080p 15 秒真实镜头 video-canvas-follow-hand-1080p15 不同时刻抽的帧（登记的派生素材 image-follow-hand-frame-png-1080p，
+// 每帧 0.8–2.4 MB，解码有分量），视频是它本身和 640×360 的 video-ai-shot-640x360。缺了照 realMedia.mjs 的规矩红，不跳过、不换合成素材。
+// （2026-12-17 前拷的是 docs/audit/ 下的 2048² 生成图，#1888 清理旧证据时删掉了，这条夜里红在 ENOENT。）
+// 生成走本地假供应商（零额度），只有供应商是假的，排队 / 等待动效 / 结果落盘全走生产代码（同 process-feedback-real-fixture）。
 //
 // 用法（先 pnpm build）：必须带 NOMI_WALK_FOREGROUND_OK=1——「失焦再聚焦」那一步要真焦点，窗口会到前台；
 // 不带就不起 App、按 125 跳过（不出报告）。PowerShell 先执行 $env:NOMI_WALK_FOREGROUND_OK='1'，
@@ -37,6 +40,7 @@ import { placeCharacter } from './_directorLab.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { expectAbsent, proveProbe } from './_assert.mjs'
 import { createProcessFixture } from './process-feedback-real-fixture.mjs'
+import { deriveRegisteredFrames, requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { newProjectEntry } from './_shell.mjs'
 
 const argv = process.argv.slice(2)
@@ -59,31 +63,16 @@ const projectsDir = path.join(tempRoot, '团队 共享', '中文项目目录')
 fs.mkdirSync(projectsDir, { recursive: true })
 const fixture = await createProcessFixture(repoRoot, settingsDir)
 
-const AUDIT = 'docs/audit'
-const imageSources = [
-  '2026-08-19-l3-w1-shot-verify/01-image-1787156695800.jpg',
-  '2026-08-19-l3-w1-shot-verify/02-image-1787147676938.jpg',
-  '2026-08-19-l3-w1-shot-verify/03-image-1787158633643.jpg',
-  '2026-08-19-l3-w1-shot-verify/04-image-1787158670244.jpg',
-  '2026-08-20-l3-f1b-reverify/02-image-1787222849717.jpg',
-  '2026-08-20-l3-f1b-reverify/01-image-1787222825687.jpg',
-  '2026-08-19-l3-w1-shot-verify/02-image-1787158598473.jpg',
-]
-const videoSources = [
-  '2026-08-20-l3-f1-full-journey/08-video-1787216968985.mp4',
-  '2026-08-20-l3-f1-full-journey/10-video-1787217281621.mp4',
-]
 const mediaDir = path.join(tempRoot, '素材 文件夹')
-fs.mkdirSync(mediaDir, { recursive: true })
-function stage(sources, name) {
-  return sources.map((source, index) => {
-    const file = path.join(mediaDir, name(index, path.extname(source)))
-    fs.copyFileSync(path.join(repoRoot, AUDIT, source), file)
-    return file
-  })
-}
-const images = stage(imageSources, (index, ext) => `镜头 ${index + 1}（参考）${ext}`)
-const videos = stage(videoSources, (index, ext) => `视频 ${index + 1}${ext}`)
+// 7 张彼此不同的 1080p 真实画面（三段镜头里各取几帧）：拖 4 张、按钮导入 2 张、粘贴 1 张。
+const images = deriveRegisteredFrames('image-follow-hand-frame-png-1080p', mediaDir, ['1.0', '3.0', '5.6', '7.6', '10.2', '12.2', '14.2']
+  .map((at, index) => ({ at, name: `镜头 ${index + 1}（参考）.png` })))
+const { assets: realVideos } = requireRealMediaAssets(['video-ai-shot-640x360', 'video-canvas-follow-hand-1080p15'])
+const videos = [...realVideos.values()].map((asset, index) => {
+  const file = path.join(mediaDir, `视频 ${index + 1}${path.extname(asset.file)}`)
+  fs.copyFileSync(asset.file, file)
+  return file
+})
 // 失败横幅检查的阳性对照：导入一个不认得的文件，产品必须在提示区报错。
 const notMedia = path.join(mediaDir, '说明.txt')
 fs.writeFileSync(notMedia, 'not media')

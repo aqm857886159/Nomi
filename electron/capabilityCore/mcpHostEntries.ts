@@ -17,7 +17,7 @@ import {
 } from './mcpHttpEndpoint'
 import { builtinMcpClientConfigPath } from './mcpDetectedClients'
 import { parseJsonConfig, readText } from './hostConfigWrite'
-import { CAPABILITY_DIR_ENV, MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, verifyMcpClient } from './security'
+import { MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, verifyMcpClient } from './security'
 import { MCP_CLIENT_REGISTRY, isBuiltinMcpClient } from '../shared/mcpClientRegistry'
 
 const SERVER_NAME = 'nomi'
@@ -42,13 +42,11 @@ export function isStableLocalMcpUrl(raw: string): boolean {
   }
 }
 
-// Keep the launcher's exact app command, profile and signed identity. A URL-only host
+// Keep the launcher's exact app command, instance location and signed identity. A URL-only host
 // cannot execute a bootstrapper when the HTTP listener is absent.
 export function forwarderEntry(port: number, launcher: StdioShape): StdioShape {
   const env: Record<string, string> = { ...launcher.env, [MCP_HTTP_URL_ENV]: mcpHttpUrl(port), [MCP_HTTP_PORT_ENV]: String(port) }
   delete env.NOMI_MCP_STDIO
-  const capabilityDir = String(process.env[CAPABILITY_DIR_ENV] ?? '').trim()
-  if (capabilityDir) env[CAPABILITY_DIR_ENV] = capabilityDir
   const script = launcher.args[0]
   return { command: launcher.command, args: [script.replace(/mcpNodeLauncher\.js$/i, 'mcpHttpForwarder.js')], env }
 }

@@ -13,7 +13,9 @@
 // 素材不进仓库（1.38 GB）：路径走 env NOMI_REAL_MEDIA_DIR，登记表只记规格与来源。
 // 例外只有一类：`repoPath` 素材——早已在公开仓库里的真实镜头（不是合成色块），CI 上也在，
 // 所以每个 PR 都跑的核心冒烟能用它（2026-09-22，docs/plan/2026-09-22-core-flow-smoke-three-defenses.md）。
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -46,7 +48,7 @@ export function resolveRealMediaDir({ env = process.env } = {}) {
 
 /**
  * 要素材。缺一件就抛，消息里逐条列出缺什么、从哪补。
- * 派生素材（如从视频抽的 4K PNG）由调用方用 deriveInto() 生成到 tmp，不落用户目录。
+ * 派生素材（如从视频抽的 4K PNG）由调用方现场生成到 tmp，不落用户目录；从视频抽帧的那几件用下面的 deriveRegisteredFrames。
  */
 export function requireRealMediaAssets(assetIds, { env = process.env } = {}) {
   const registry = readRealMediaRegistry()
@@ -80,4 +82,27 @@ export function requireRealMediaAssets(assetIds, { env = process.env } = {}) {
     throw new Error(`真实素材缺失（${missing.length} 件），不跳过、不退回合成素材：\n${missing.join('\n')}`)
   }
   return { dir, assets: resolved }
+}
+
+/**
+ * 派生帧素材（登记表里 derivedFrom.assetId 指向一段视频、spec.format = png 的那几件，如 image-ai-shot-frame-png）：
+ * 照 derivedFrom.how 从来源视频按给定时刻抽帧（PNG 无损）落到 outDir，逐张核登记下限（黑帧或解码失败远小于它）。
+ * frames 是 [{ at: '秒', name: '文件名.png' }]，返回绝对路径，顺序同 frames。来源视频缺了照 requireRealMediaAssets 的规矩抛。
+ */
+export function deriveRegisteredFrames(frameAssetId, outDir, frames) {
+  const frameAsset = readRealMediaRegistry().assets.find((asset) => asset.id === frameAssetId)
+  const sourceId = frameAsset?.derivedFrom?.assetId
+  if (!sourceId || frameAsset.spec?.format !== 'png') throw new Error(`登记表里的 ${frameAssetId} 不是从视频抽帧的派生素材`)
+  const { assets } = requireRealMediaAssets([sourceId, frameAssetId])
+  const video = assets.get(sourceId).file
+  const { minBytes } = frameAsset.spec
+  const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
+  fs.mkdirSync(outDir, { recursive: true })
+  return frames.map(({ at, name }) => {
+    const file = path.join(outDir, name)
+    execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', at, '-i', video, '-frames:v', '1', file], { stdio: 'pipe' })
+    const bytes = fs.statSync(file).size
+    if (bytes < minBytes) throw new Error(`抽帧 ${name} 只有 ${bytes} 字节，低于登记下限 ${minBytes}（多半黑帧）`)
+    return file
+  })
 }
