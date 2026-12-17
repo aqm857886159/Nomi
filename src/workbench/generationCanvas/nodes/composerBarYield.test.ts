@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COMPOSER_YIELD_NONE, composerYieldPick, type ComposerYieldStep } from './composerBarYield'
+import { COMPOSER_YIELD_NONE, composerBarWidth, composerRulerOrder, composerRulerSlots, composerYieldPick, type ComposerBarMeasure, type ComposerYieldStep } from './composerBarYield'
 
 // 重要性清单的顺序（模型名 > 钮上的字 > 方式名 > 摘要从后往前的整值 > 状态小标）只在这里钉住：
 // 真窗口 G2–G4 / G6 只判「不多让」，把方式名和摘要调个个儿，两边都还是绿的（2026-11-22 反例①实测）；
@@ -44,5 +44,48 @@ describe('composerYieldPick 按重要性清单放回', () => {
 
   it('全放得下就一件都不收', () => {
     expect(pick(1000)).toEqual(COMPOSER_YIELD_NONE)
+  })
+})
+
+// 量具尺子的先后和整条宽的算式各只有一份：底栏挑样子、校准走查对照真画宽都从这里取（2026-12-17 夜跑：
+// #2002 在尺子末尾加了模型名、方式格收起多省一个小箭头，走查按位置数尺子、自己抄的算式没跟上，整页红）。
+describe('composerRulerOrder / composerRulerSlots 同一份先后', () => {
+  it('排出去再拆回来，名字对得上（摘要几档都一样）', () => {
+    for (const summaries of [['a'], ['a · b', 'b'], ['a · b · c', 'b · c', 'c', '']]) {
+      const slots = { summaries, mode: 'mode', send: 'send', model: 'model' }
+      expect(composerRulerSlots(composerRulerOrder(slots))).toEqual(slots)
+    }
+  })
+
+  it('格数不够一档摘要 + 三格就报错，不猜', () => {
+    expect(() => composerRulerSlots(['mode', 'send', 'model'])).toThrow(/至少要 1 档摘要/)
+  })
+})
+
+describe('composerBarWidth 按样子算整条宽', () => {
+  const FRAME = { label: 36, icon: 28 }
+  const measure: ComposerBarMeasure = {
+    identity: 200,
+    modeDelta: 70,
+    summary: { frame: 20, candidates: [120, 80, 30], gap: 6 },
+    send: { label: 50 },
+    fixed: 40,
+    status: (iconOnly) => (iconOnly ? 28 : 60),
+  }
+  it('全展开 = 身份 + 摘要外框 + 第 0 档 + 缝 + 钮上的字 + 外框 + 其余 + 小标', () => {
+    expect(composerBarWidth(measure, COMPOSER_YIELD_NONE, FRAME)).toBe(200 + 20 + 120 + 6 + 50 + 36 + 40 + 60)
+  })
+
+  it('每一件收起各自省下自己那份', () => {
+    const full = composerBarWidth(measure, COMPOSER_YIELD_NONE, FRAME)
+    expect(full - composerBarWidth(measure, { ...COMPOSER_YIELD_NONE, modeIconOnly: true }, FRAME)).toBe(70)
+    expect(full - composerBarWidth(measure, { ...COMPOSER_YIELD_NONE, summaryIndex: 2 }, FRAME)).toBe(90)
+    expect(full - composerBarWidth(measure, { ...COMPOSER_YIELD_NONE, sendIconOnly: true }, FRAME)).toBe(50 + 36 - 28)
+    expect(full - composerBarWidth(measure, { ...COMPOSER_YIELD_NONE, statusIconOnly: true }, FRAME)).toBe(32)
+  })
+
+  it('钮上没字（不可收）按它本来占的宽，没有摘要就不算摘要和缝', () => {
+    const bare: ComposerBarMeasure = { ...measure, summary: null, send: { occupied: 30 }, status: () => 0 }
+    expect(composerBarWidth(bare, { ...COMPOSER_YIELD_NONE, sendIconOnly: true }, FRAME)).toBe(200 + 30 + 40)
   })
 })
