@@ -64,13 +64,13 @@
     },
     {
       "id": "expiring-dates-not-on-pull-requests",
-      "practice": "带日期的欠账过期时只在 main / 定时任务上判红，不打红与这笔欠账无关的 PR（eslint-plugin-unicorn expiring-todo-comments 的 checkDatesOnPullRequests 默认 false：维护者负责，不让贡献者的 PR 因为时间到了而失败）",
+      "practice": "采纳 eslint-plugin-unicorn 的 expiring-todo-comments 将日历责任留给维护者的做法（checkDatesOnPullRequests 默认 false）。#2010 改后采纳：本机、PR、合并组和 main 对合法到期日只提醒，只有夜跑汇总按日期判红。",
       "evidence_tier": "open-source-code",
       "source": "https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/docs/rules/expiring-todo-comments.md",
-      "how_to_trial": "回放 2026-09-15、09-22、12-09、12-16 四次「到期打红全部 PR」：对每次的 PR 列表统计改动是否碰过对应欠账的登记或代码（git log 当天合入 / 被卡的 PR 文件表），算出被无关红卡住的 PR 数与时长；协调拍板后在 scripts/lib/datedDebts.mjs 的 dueStatus 之上按 CI 事件（pull_request 且未碰欠账文件）把 expired 降成警告、push 到 main 与定时任务照旧红，再用同四次回放验证无关 PR 被卡数归零、main 上仍红。",
-      "target_area": "scripts/lib/datedDebts.mjs + .github/workflows/quality-gate.yml",
+      "how_to_trial": "旧方案在 684856c82 回放 09-15、09-22、12-09、12-16，按当日合入的 62 个 PR 文件表分出 24 个触及、38 个无关，无法据此推断实阻数或时长。仅隔离 PR 仍会让 main 的合并收据变红，故删除路径判断与回放工具。对真登记固定 2026-12-31 和 2027-01-01，确认提交门只提醒、夜跑从 0 变 1。2027-01-02 复查，详见 docs/plan/2026-12-16-dated-debts-pr-scope.md。",
+      "target_area": "scripts/lib/datedDebts.mjs + scripts/nightly-walk-summary.mjs + scripts/merge-preflight.mjs + scripts/daily-radar-session.mjs + scripts/pre-push-contracts.mjs",
       "added_on": "2026-12-16",
-      "status": "candidate"
+      "status": "adopted"
     }
   ]
 }

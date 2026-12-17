@@ -86,7 +86,6 @@ const RULE_TEXT = {
   'superseded-owner-retained': ['替换概念主人后旧实现仍在代码里（遗留双轨）', '推翻或调整旧决定做单源演进时，同提交删掉旧主人的定义（或在过渡期显式设为 pending 并写 migration_strategy），不留无主兼容双轨（P1 / R33）。'],
   'reference-unavailable': ['拿不到参照提交，证明不了棘轮没有回升', '设 CONCEPT_OWNERS_BASE_REF（或 ROOT_CAUSE_BASE_REF）指向 merge-base；拿不到参照就不放行（fail-closed）。'],
   'filter-unknown': ['--concept 点名的概念不存在', '用登记表里的 name 或 subject。'],
-  'exception-expired': ['例外登记已到期', '完成迁移或删除例外后再合并；不要只把日期往后推。'],
 }
 
 function readOption(argv, name) {
@@ -236,7 +235,7 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
     return 1
   }
   const concepts = sanitizeConcepts(registry?.concepts)
-  // 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可回放某一天）。
+  // 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可固定某一天）。
   const deadlines = evaluateExceptionDeadlines({ concepts, today: todayUtc(environment) })
   findings.push(...deadlines.findings)
   const diagnostic = conceptFilter.length > 0
@@ -370,7 +369,6 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
   }
 
   // ⑧ 报告
-  // 14 天内到期（不阻断）：到期前就看得见，协调在合并前扫描里同一份清单派线；过期照旧进 findings 判红。
   for (const line of deadlines.dueSoon) log(`⚠️ ${line}`)
   if (sourceRef) log(`源码取自${source.label}；登记表、基线与边界主人台账用工作树里的——复验「现在这本账拦不拦得住那份代码」。`)
   if (diagnostic) log(`诊断模式：只判 ${selected.map((concept) => `「${concept.name}」`).join('、') || '（无）'} 的代码侧判据，合同与历史棘轮不判。`)

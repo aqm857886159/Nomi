@@ -26,6 +26,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
+import { datedDebtWarnings } from './lib/datedDebts.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { processTreeSpawnOptions } from './lib/processTree.mjs'
@@ -456,6 +457,7 @@ export function formatSummary(results) {
   const failed = results.filter((result) => result.status !== 0)
   const out = []
   for (const result of results) out.push(`[pre-push] ${markOf(result)} ${result.name}（${(result.ms / 1000).toFixed(1)}s）${verdictOf(result)}${result.note ? ` ${result.note}` : ''}`)
+  for (const result of results) if (result.status === 0) out.push(...datedDebtWarnings(result.output))
   if (failed.length === 0) return { text: out.join('\n'), failed }
   out.push('')
   for (const result of failed) out.push(`──── ${markOf(result)} ${result.name} ────`, tail(result.output, FAILURE_TAIL_LINES), '')

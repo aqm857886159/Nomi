@@ -54,6 +54,73 @@ describe('官网群码提醒', () => {
   })
 })
 
+describe('已过期欠账：每次开场现读本检出，不进每日缓存', () => {
+  const radar = (root, state) => runDailyRadar({
+    root, state, now: NOW, run: okRun(), hasSkill: allSkills,
+    fetchNightly: () => ({ ok: true, text: '夜跑摘要' }), qrLines: () => [],
+  })
+  function fixture(t) {
+    const root = tmp('nomi-radar-debts-')
+    const previous = process.env.DATED_DEBT_TODAY
+    process.env.DATED_DEBT_TODAY = '2026-12-16'
+    t.after(() => {
+      cleanup(root)
+      if (previous === undefined) delete process.env.DATED_DEBT_TODAY
+      else process.env.DATED_DEBT_TODAY = previous
+    })
+    const write = (name, data) => {
+      const file = path.join(root, name)
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data))
+    }
+    const registry = 'docs/engineering/framework-boundaries.json'
+    const baseline = 'scripts/framework-boundary-baseline.json'
+    const concept = 'docs/engineering/concept-owners/spend.pending.json'
+    write('docs/engineering/concept-owners/_meta.json', {})
+    const register = (due) => {
+      write(registry, { frameworks: [{ id: 'demo' }], referenceConformanceDebt: [{ id: 'ai', due, doc: 'ai.md', plan: 'sdk.md' }] })
+      write(baseline, { debt: [{ identity: 'canvas', due, plan: 'canvas.md' }] })
+      write(concept, { subject: 'spend.pending', owner: { path: 'spend.ts' }, exception_deadlines: [{ id: 'legacy', due, reason: '待迁移' }] })
+    }
+    return { root, write, register, registry, baseline, concept }
+  }
+
+  test('三本登记逐笔点名，当天到期不报，缓存命中也能看到新增和销账', async (t) => {
+    const { root, register } = fixture(t)
+    register('2026-12-16')
+    const first = await radar(root)
+    assert.doesNotMatch(first.text, /已过期欠账/)
+    register('2026-12-15')
+    const cached = await radar(root, first.state)
+    assert.match(cached.text, /今天 09:05 已在本机跑过/)
+    assert.match(cached.text, /^【已过期欠账】⚠️ \[已过期\]/)
+    assert.match(cached.text, /参考实现对照 ai.*2026-12-15.*owner sdk.md.*ai.md/)
+    assert.match(cached.text, /自研债 canvas.*owner canvas.md/)
+    assert.match(cached.text, /概念例外 spend.pending#legacy.*owner spend.ts/)
+    const expired = cached.text.split('\n').filter(line => line.startsWith('【已过期欠账】'))
+    assert.equal(expired.length, 3)
+    for (const line of expired) {
+      assert.match(line, /2026-12-15.*owner /)
+      assert.doesNotMatch(line, /过了 \d+ 天|登记 (?:docs|scripts)\//)
+    }
+    assert.deepEqual(cached.state, first.state)
+    register('2027-01-15')
+    assert.doesNotMatch((await radar(root, cached.state)).text, /已过期欠账/)
+  })
+
+  test('缺本、坏 JSON、坏日期都明说没查成，别的雷达照常输出', async (t) => {
+    const { root, write, register, registry, baseline, concept } = fixture(t)
+    for (const damage of [() => {}, () => write(registry, '{'), () => write(baseline, {}), () => write(concept, '{'), () => register('2026-02-30')]) {
+      damage()
+      const { text } = await radar(root)
+      assert.match(text, /【已过期欠账】今天没查成：.+/)
+      assert.match(text, /【用户反馈雷达】已跑/)
+      assert.doesNotMatch(text, /【已过期欠账】.*(?:0 条|没有欠账)/)
+      register('2026-12-15')
+    }
+  })
+})
+
 describe('成功', () => {
   test('两个脚本都成功 → 带出结果与「分诊只由协调会话做」，状态记下今天与摘要', async () => {
     const { text, state } = await runDailyRadar({ root: '/x', now: NOW, run: okRun(), hasSkill: allSkills })

@@ -128,7 +128,7 @@ async function preflight(trial, dir, green) {
   put(trial.head, 'README.md', 'Document the preview shortcut.\n')
   await gitAsync(trial.head, ['add', 'README.md'])
   await gitAsync(trial.head, ['commit', '-qm', 'docs: describe preview'])
-  await gitAsync(trial.head, ['push', '-q', remote, trial.baseSha + ':refs/heads/main', 'HEAD:refs/pull/7/head'])
+  await gitAsync(remote, ['fetch', '-q', trial.head, trial.baseSha + ':refs/heads/main', 'HEAD:refs/pull/7/head'])
   const local = path.join(dir, 'review')
   await gitAsync(dir, ['init', '-q', local])
   await gitAsync(local, ['remote', 'add', 'origin', remote])
