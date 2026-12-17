@@ -235,6 +235,10 @@
       "reason": "任务四态与终态判据的跨进程单一真源词表（SM-2 收敛 TASK_STATUSES）"
     },
     {
+      "path": "electron/shared/contracts/localTaskJobId*",
+      "reason": "本机生成任务的任务号格式：主进程 LocalTaskJobs 按它发号、取消通道按它验号、渲染层拿到回执时按它认出「这次运行能按任务号停」——生成任务的跨进程领域契约，和 electron/tasks/ 同一块（2026-12-18 进度按来源分栏）"
+    },
+    {
       "path": "electron/shared/contracts/providerAdapterContract*",
       "reason": "供应商适配运行阶段与终态阶段词表的跨进程单一真源（SM-2 收敛 TERMINAL_RUN_STAGES）"
     },
@@ -2935,6 +2939,26 @@
       ],
       "whyNotIntegrated": "领域约束：Nomi 同时维护对话文本模型偏好与图片/视频默认生成模型目录；通用设置库不认识 assistantModelPref 下架或停用后的自动续任规则与单发入口静音切换，必须由 1 份薄适配收口全部 4 处单发调用。",
       "revisitWhen": "主进程将文本模型偏好对账与自动续任下沉为统一目录读口时，删除渲染层该解析器。"
+    },
+    {
+      "id": "catalog-task-result-wait",
+      "capability": "画布生成任务提交之后的查结果等待：按后端时延分档的间隔与软 / 硬时限、429 退避、查询连续失败落「可找回」、每圈往这次运行的心跳栏 / 报数栏各报一次",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/runner/catalogTaskPolling.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "TanStack Query 的 retry / retryDelay / refetchInterval",
+          "source": "https://tanstack.com/query/latest/docs/framework/react/guides/query-retries"
+        },
+        {
+          "name": "p-retry（仓库已装 4.6.2）",
+          "source": "https://github.com/sindresorhus/p-retry"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：一圈圈查的是已经付过钱的任务，等待怎么收尾是花钱语义——查不到不能重发（重发 = 再扣一次），查询连续失败超过 45 秒或到时限要落「可找回」并带上任务回执（免费续查的入口），不是「失败重试 N 次后抛错」；时限按后端分档（本机 ComfyUI / Codex 是分钟级、云图像 API 两分钟）；每一圈的进度按来源写进这次运行的心跳栏与报数栏，并能被这次运行声明的停的路打断。TanStack Query 管界面数据的缓存与重取，重试只覆盖失败、不管「等到终态」和收尾落哪；p-retry 只管失败重试与退避。2026-12-18 从 catalogTaskActions.ts 原样拆出（那边管组请求、发出去），不是这次新写的逻辑。",
+      "revisitWhen": "查结果改由主进程接管（渲染层只订阅运行状态），或供应商改成回调 / 推送时整段删掉"
     }
   ]
 }
