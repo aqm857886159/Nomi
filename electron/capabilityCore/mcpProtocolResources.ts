@@ -1,7 +1,6 @@
-import { ProtocolError, ProtocolErrorCode, ResourceNotFoundError, type Prompt, type Server } from '@modelcontextprotocol/server'
+import { ProtocolError, ProtocolErrorCode, ResourceNotFoundError, type Server } from '@modelcontextprotocol/server'
 import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection'
 import {
-  skillFileTemplate,
   SKILL_URI_PREFIX,
   skillResourceUri,
   parseSkillResourceUri,
@@ -10,8 +9,7 @@ import {
   type SkillContentFrame,
 } from './mcpSkillResources'
 import { readDiscovery } from './mcpToolErrorResults'
-import { buildSkillPrompts } from './mcpPassiveDiscovery'
-import { NOMI_LIVE_DRAFT_UI_URI, MCP_APP_MIME_TYPE, NOMI_LIVE_DRAFT_WIDGET_HTML } from './mcpAppWidget'
+import { readStaticResource } from './mcpPassiveDiscovery'
 import { sanitizeArtifactResource } from './mcpToolResults'
 import type { McpHost } from './mcpProtocol'
 
@@ -48,26 +46,12 @@ export function registerMcpResourceAndPromptHandlers(
     new ProtocolError(ProtocolErrorCode.InvalidParams, host.getLocale?.() === 'en' ? en : zh)
   const resourceError = (zh: string, en: string) =>
     invalidParams(`${zh}，请刷新 resources/list 后重试。`, `${en}. Refresh resources/list and use the published URI.`)
-  server.setRequestHandler('resources/templates/list', () => ({
-    resourceTemplates: [{
-      uriTemplate: skillFileTemplate.uriTemplate.toString(),
-      name: 'Nomi skill file',
-      description: 'Append a package-relative file path from the skill to its versioned URI.',
-    }, {
-      uriTemplate: 'nomi://project/{projectId}/run/{runId}/artifact/{artifactId}',
-      name: 'Nomi production artifact',
-      description: 'Versioned script, storyboard, or production artifact content scoped to one local project and run.',
-      mimeType: 'application/json',
-    }],
-  }))
-
   server.setRequestHandler('resources/read', async (request, ctx) => {
     const uri = request.params.uri
     const invoke = (method: string, params: Record<string, unknown>) =>
       host.invoke(method, withRequestSignal(params, ctx.mcpReq.signal))
-    if (uri === NOMI_LIVE_DRAFT_UI_URI) {
-      return { contents: [{ uri, mimeType: MCP_APP_MIME_TYPE, text: NOMI_LIVE_DRAFT_WIDGET_HTML }] }
-    }
+    const fixed = readStaticResource(uri)
+    if (fixed) return fixed
     const artifact = uri.startsWith(PRODUCTION_ARTIFACT_URI_PREFIX)
     if (!artifact && !uri.startsWith(SKILL_URI_PREFIX)) throw resourceError('未知资源', 'Unknown resource')
     let identity
@@ -93,12 +77,6 @@ export function registerMcpResourceAndPromptHandlers(
     const content = result as SkillContentFrame
     if (typeof content.body !== 'string') throw missing()
     return { contents: [{ uri, mimeType: skillFileMimeType(identity.filePath ?? 'SKILL.md'), text: content.body }] }
-  })
-
-  // name 用 directoryName（斜杠命令友好）；版本 / hash 一并返回，get 时显式传入就严格校验，避免列表与正文漂移。
-  server.setRequestHandler('prompts/list', async () => {
-    const res = (await readDiscovery(async () => host.invokeIfOpen?.('skills.list', {}))) as { skills?: SkillSummaryFrame[] } | null | undefined
-    return { prompts: buildSkillPrompts(res?.skills || []) as unknown as Prompt[] }
   })
 
   server.setRequestHandler('prompts/get', async (request, ctx) => {

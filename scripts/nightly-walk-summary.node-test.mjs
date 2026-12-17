@@ -11,6 +11,8 @@ import * as summary from './nightly-walk-summary.mjs'
 import { DRIVER_EVIDENCE_ROOT, WALK_EVIDENCE_PREFIX } from '../tests/ux/_walkEvidence.mjs'
 import { defaultEvidenceDir } from '../tests/ux/uiDriverOptions.mjs'
 import { nightlyWalkLine } from './daily-radar-session.mjs'
+import { nightlyWalkInventory } from './nightly-walk-selection.mjs'
+import { perfSmokePlanFor } from './nightly-perf-smoke.mjs'
 
 const { classifyRow, summarizeRows, updateIssue, mayWriteIssue, makeLogReader, readRows, wakeVerdict } = summary
 const row = (walk, status = 1, log = `${walk}.log`) => ({ walk, status, seconds: 3, log })
@@ -20,6 +22,9 @@ function evidence(rows, current = receipt()) {
   const batches = ids.map((batch, i) => ({ batch, walks: rows.filter((r, n) => n % ids.length === i && r.walk !== BUILD_GATE_WALK).map((r) => r.walk) }))
   return { debts: [], receipt: current, expectedBatches: batches, manifests: batches.map((b) => ({ ...b, ...current })), sentinels: batches.map((b) => ({ batch: b.batch, ...current, result: 'success' })), needs: { walks: { result: 'success' }, 'packaged-mac': { result: 'success' } } }
 }
+// 状态账按「主人在不在」清旧红（mergeState）：要演「旧红照留」，键得真有主人——仓里真在的走查、登记表里真有的性能场景。
+const STILL_IN_REPO = nightlyWalkInventory()[0]
+const REGISTERED_SCENARIO = perfSmokePlanFor(process.cwd(), {}).runnable[0]
 const summarize = (rows, options = evidence(rows)) => summarizeRows(rows, () => 'AssertionError: expected one, received zero', options)
 function fakeGh(body = '', exists = true, acceptedComments = []) {
   const calls = []
@@ -211,10 +216,10 @@ test('invalid/duplicate/unexpected rows and stale manifests/sentinels fail close
 })
 
 test('retained red outside current selection blocks recovery; integrity regression comments once', () => {
-  const first = publish([row('old.walk.mjs'), row('a.walk.mjs', 0)])
+  const first = publish([row(STILL_IN_REPO), row('a.walk.mjs', 0)])
   const next = publish([row('a.walk.mjs', 0)], first.body)
   assert.doesNotMatch(next.comments.join(''), /已恢复/)
-  assert.equal(summary.readState(next.body).state.walks['old.walk.mjs'].lastKnownStatus, 'red')
+  assert.equal(summary.readState(next.body).state.walks[STILL_IN_REPO].lastKnownStatus, 'red')
   const options = evidence([row('a.walk.mjs', 0)]); options.sentinels = []
   const broken = publish([row('a.walk.mjs', 0)], next.body, options)
   assert.equal(broken.comments.length, 1)
@@ -548,8 +553,33 @@ test('登记进夜跑排除名单的走查，旧红不再永远挡着恢复；�
   const afterRegistry = publish([row('a.walk.mjs', 0)], red.body)
   assert.equal(afterRegistry.comments.filter((c) => /已恢复/.test(c)).length, 1)
   assert.equal(summary.readState(afterRegistry.body).state.walks[excluded], undefined)
-  const unregistered = publish([row('a.walk.mjs'), row('old.walk.mjs')])
+  const unregistered = publish([row('a.walk.mjs'), row(STILL_IN_REPO)])
   assert.doesNotMatch(publish([row('a.walk.mjs', 0)], unregistered.body).comments.join(''), /已恢复/)
+})
+
+test('主人不在的旧红结构上留不下来：文件删了的走查、登记表里没了的场景清掉；主人还在、只是这晚没跑到的照挡', () => {
+  // 真案：11-18 随 #1560 删掉，#1121 的「仍记红」里挂到 12-17
+  const deleted = 'tests/ux/vendor-connection-health.walk.mjs'
+  const unregisteredScenario = 'scenario-gone-from-registry'
+  assert.equal(fs.existsSync(deleted), false, '前提：这条走查已不在仓里')
+  assert.ok(fs.existsSync(STILL_IN_REPO), '前提：这条走查还在仓里')
+  assert.equal(perfSmokePlanFor(process.cwd(), {}).runnable.includes(unregisteredScenario), false, '前提：登记表里没有这个场景')
+  const red = publish([row('a.walk.mjs'), row(deleted), row(unregisteredScenario)])
+  const night = publish([row('a.walk.mjs', 0)], red.body)
+  const walks = summary.readState(night.body).state.walks
+  assert.equal(walks[deleted], undefined, '文件删了：整夜跑完，这条旧红不见')
+  assert.equal(walks[unregisteredScenario], undefined, '登记表里没了：这条旧红不见')
+  assert.equal(night.comments.filter((c) => /已恢复/.test(c)).length, 1, '没主人的旧红不再挡着恢复')
+
+  const fileStillThere = publish([row('a.walk.mjs'), row(STILL_IN_REPO)])
+  const notRun = publish([row('a.walk.mjs', 0)], fileStillThere.body)
+  assert.equal(summary.readState(notRun.body).state.walks[STILL_IN_REPO]?.lastKnownStatus, 'red', '文件还在、这晚没跑到：照记红')
+  assert.doesNotMatch(notRun.comments.join(''), /已恢复/)
+
+  const scenarioRed = publish([row('a.walk.mjs'), row(REGISTERED_SCENARIO)])
+  const scenarioNotRun = publish([row('a.walk.mjs', 0)], scenarioRed.body)
+  assert.equal(summary.readState(scenarioNotRun.body).state.walks[REGISTERED_SCENARIO]?.lastKnownStatus, 'red', '性能场景还在登记表里：照记红')
+  assert.doesNotMatch(scenarioNotRun.comments.join(''), /已恢复/)
 })
 
 test('工作流不再在 bash 里自判红：没跑的码从汇总读，job 成败走 --verdict（免费走查批与性能冒烟两处）', () => {

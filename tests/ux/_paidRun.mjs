@@ -20,7 +20,7 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 import { verifyBuild } from '../../scripts/package-build-stamp.mjs'
 
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
-import { decideSyntheticCredentialStorage } from './_launchApp.mjs'
+import { decideSyntheticCredentialStorage, waitForProcessTreeExit } from './_launchApp.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { PAID_UNVERIFIED_EXIT_CODE, blockedError, guardLoadedError, hostedUploadRelayOrigin, newNetLogFile, paidRunVerdict, paidWalkAllowlist, readNetLog, REHEARSAL_STOPS, rehearsalLedgerRequests, rehearsalShouldStop, rehearsalVerdict, scriptErrorText, standInLaunchEnv, startRehearsalStandIn, watchNetLog } from './_paidNetwork.mjs'
 import {
@@ -32,6 +32,11 @@ import { REHEARSAL_ENV, SPEND_OPT_IN_ENV, paidProviderKey, paidProviderKeyHint, 
 import { readRealCatalog, realNomiIsRunning, realNomiProfile, realProfileFingerprint, removeRealCredentials, seedRealModels } from './_realProfile.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+/**
+ * 收尾删隔离副本前，等 App 进程树退干净的上限。主进程那一次关由 stopApp 等完（优雅关最多 15 秒，过了强杀），
+ * 到这里只剩子孙进程收尾，正常是毫秒级。
+ */
+const APP_TREE_EXIT_BOUND_MS = 10_000
 export { SPEND_OPT_IN_ENV, REHEARSAL_ENV, paidProviderKey, paidProviderKeyHint, paidSpendOpenedBy }
 /** 付费走查缺省的 Agent 大脑（单源）：各脚本都从这里拿，不各写一个 key——写死的 deepseek-v3.2 在 10-27 退役后，Agent 生图付费走查就跑不起来了。它必须在 APIMART_TEXT_MODEL_KEYS 里（单测守）。 */
 export const DEFAULT_PAID_BRAIN = Object.freeze({ vendorKey: ENV_KEY_VENDOR, modelKey: 'deepseek-v4-pro' })
@@ -384,6 +389,8 @@ export async function openPaidWalk(script, name, models, deps = {}) {
     // 演练兜底：收窄之后替身 / 闸最后一条记录过了这么久脚本还没收尾，就关 App（判不过）。
     // 取一个模型回合的站预算（stationTimeout({ turns: 1 })）：两发之间脚本合法地要调画布、等确认框，60 秒不够（样片 B 调视口就被截过）。
     rehearsalGraceMs = stationTimeout({ turns: 1 }),
+    // 收尾删隔离副本前等 App 进程树退干净的上限（单测换短）。
+    appTreeExitBoundMs = APP_TREE_EXIT_BOUND_MS,
   } = deps
   const holdForScript = recordAllowedBodies && judgesBodyInRehearsal
   if (!Number.isInteger(rehearsalShots) || rehearsalShots < 1) throw new Error(`rehearsalShots 要是 ≥1 的整数，收到 ${JSON.stringify(rehearsalShots)}（一分钱没花）`)
@@ -527,16 +534,29 @@ export async function openPaidWalk(script, name, models, deps = {}) {
     await lockToAuthorizedModels(currentWin)
     return openProject(...args)
   }
-  /** env-key 路收尾：网络账本打码留一份、原件连同临时目录删掉；整个隔离副本删除并断言。 */
-  function envKeyTeardown() {
+  /**
+   * env-key 路收尾：网络账本打码留一份、原件连同临时目录删掉；整个隔离副本删除并断言。
+   * 先等 App 整棵进程树退干净再动目录：还有进程在往副本里写，删了也会被写回来（12-17 两晚演练「隔离副本没删干净」）。
+   * 到上限还活着的判红，报出 pid 和它开着的文件；但照样强杀再删——副本里有凭据密文，不能因为判红就留在盘上。
+   */
+  async function envKeyTeardown() {
+    const lingering = await waitForProcessTreeExit(walk.appProcessTrees.flat(), { boundMs: appTreeExitBoundMs, watchDir: walk.report.tempRoot })
+    for (const { pid } of lingering) { try { process.kill(pid, 'SIGKILL') } catch { /* 已经没了 */ } }
+    if (lingering.length > 0) {
+      walk.report.appTreeLingering = lingering
+      await waitForProcessTreeExit(lingering.map(({ pid }) => pid), { boundMs: 2_000 })
+    }
     const entries = readNetLog(netLog).map((entry) => redactNetLogEntry(entry, secrets))
     fs.writeFileSync(path.join(walk.outputDir, 'net-log.redacted.jsonl'), entries.map((entry) => `${JSON.stringify(entry)}
 `).join(''))
     fs.rmSync(path.dirname(netLog), { recursive: true, force: true })
     // 副本一删日志就没了：先把主进程日志与 Agent lane 记录（key 打码）拷进证据目录。
     walk.report.appLogsCopied = collectAppLogs({ tempRoot: walk.report.tempRoot, projectRoot: walk.report.projectRoot, outDir: walk.outputDir, secrets })
-    fs.rmSync(walk.report.tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-    if (fs.existsSync(walk.report.tempRoot)) throw new Error(`隔离副本没删干净：${walk.report.tempRoot}`)
+    fs.rmSync(walk.report.tempRoot, { recursive: true, force: true })
+    if (fs.existsSync(walk.report.tempRoot)) {
+      const left = fs.readdirSync(walk.report.tempRoot, { recursive: true }).slice(0, 8).join('、')
+      throw new Error(`隔离副本删完又被写回：${walk.report.tempRoot}（拍下的进程树都已退出，写它的是树外的进程；剩 ${left}）`)
+    }
     if (fs.existsSync(path.dirname(netLog))) throw new Error('网络账本原件没删干净')
     walk.report.isolatedCopyRemoved = true
     // 报告落盘与打印之前最后一道：内存里的报告不含 key。含了就原地抹掉再红，落盘的是抹过的那份。
@@ -545,6 +565,10 @@ export async function openPaidWalk(script, name, models, deps = {}) {
       const scrubbed = JSON.parse(redact(report, secrets))
       for (const name of Object.keys(walk.report)) walk.report[name] = scrubbed[name]
       throw new Error('key 出现在报告内容里（已从落盘的报告里抹掉）——请更换这把 key')
+    }
+    if (lingering.length > 0) {
+      const named = lingering.map(({ pid, command, files }) => `pid ${pid}（${command}）${files.length ? `开着 ${files.join('、')}` : '此刻没开着副本里的文件'}`)
+      throw new Error(`App 进程树 ${appTreeExitBoundMs}ms 内没退干净，已强杀后删副本：${named.join('；')}`)
     }
   }
   async function finish(error) {
@@ -603,7 +627,7 @@ export async function openPaidWalk(script, name, models, deps = {}) {
         catch (error) { if (!useEnvKeys) throw error; spend = { media: [], text: null, readError: redact(String(error?.message ?? error), secrets).slice(0, 300) } }
         // 替身拒绝的尝试保留在 spend.media。演练出现供应商任务号或费用就判红，真付费仍按全部提交计数。
         const calls = rehearsal ? spend.media.filter(entry => entry.taskId || entry.providerCost != null) : spend.media
-        if (useEnvKeys) envKeyTeardown()
+        if (useEnvKeys) await envKeyTeardown()
         if (rehearsal && calls.length) throw new Error('演练里出现了供应商任务号或费用，立即查出网闸')
         if (useEnvKeys) return { spend, paidCalls: calls.length, credentialCopyRemoved: true }
         const credentialCopyRemoved = removeCredentialCopy()
