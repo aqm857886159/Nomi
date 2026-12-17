@@ -1,0 +1,46 @@
+{
+  "name": "一次运行能怎么停（停止钮出不出现、点了走哪条路）",
+  "subject": "canvas.run-cancel-route",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/model/taskCancelRoute.ts",
+    "symbol": "taskCancelRoute"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/model/taskCancelRoute.ts",
+      "symbol": "taskCancelRoute"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/runRecordHelpers.ts",
+      "symbol": "mergeProgress"
+    }
+  ],
+  "forbidden_derivations": [
+    {
+      "symbol": "canInterruptGenerationTask",
+      "kind": "definition",
+      "why": "旧形状：按进度阶段名（comfyui-*、本机处理前缀）和任务号前缀猜能不能停；阶段名被轮询那一报盖掉，停止钮就跟着时有时无。能不能停只读运行自己声明的那条路。"
+    },
+    {
+      "symbol": "createProgress",
+      "kind": "definition",
+      "why": "旧形状：每一报整份替换 node.progress，轮询那一报把供应商报的百分比和阶段盖掉。进度只经 mergeProgress 按栏合并。"
+    }
+  ],
+  "parity_test": "src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts",
+  "allowed_consumers": [
+    "src/workbench/generationCanvas/model/generationCanvasTypes.ts",
+    "src/workbench/generationCanvas/nodes/NodeGeneratingOverlay.tsx",
+    "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "src/workbench/generationCanvas/runner/localTaskControl.ts",
+    "src/workbench/taskCenter/taskCenterHelpers.ts"
+  ],
+  "since": "2026-12-18",
+  "notes": "干活的一方声明停的路（ComfyUI 按 prompt 打断、本机任务按任务号、文本流掐断、本机处理放下登记），开始落地时收回；按钮和 requestTaskCancel 读同一个 taskCancelRoute，没声明就没有按钮、点了也不动作。"
+}
