@@ -4,7 +4,7 @@
 
 | 层 | 它怎么做 | 我们怎么做 | 判定 | 若没想到补在哪个阶段前 |
 |---|---|---|---|---|
-| 工具 | pi-agent-core 公开 `runToolCall`，先查工具、准备并校验参数，后调前置钩子 | `laneTools.mts` 按写入性质声明 replay。重启由 `laneHostRecovery.mts` 先走审批，再仅执行 safe | 有意不同，原生单次调用不检查 replay，缺失工具和参数错误会跳过钩子 | — |
+| 工具 | pi-agent-core 公开 `runToolCall`，先查工具、准备并校验参数，后调前置钩子 | Nomi 宿主（`laneTools.mts` / `laneHostRecovery.mts`）负责工具执行策略、审批与重启恢复，不直接委托 `runToolCall`。具体策略和恢复顺序随对应契约演进，始终禁止无保护的自动重放 | 有意不同，原生单次调用不检查 replay，缺失工具和参数错误会跳过钩子 | — |
 | 转录渲染 | Agent 事件与会话分支提供次序，pi-tui 改进长文本渲染 | `laneHostDrive.mts` 订阅事件，`laneHistory.mts` 用 projectLaneSnapshot 投影 | 桌面端有自己的视图 | — |
 | 会话 | 两版都公开 inMemory。1.8 起省略目录的 open 改用工作目录对应的默认位置，新增 getCustomSessionDir | `laneSession.mts` 在 create 和 open 时显式给项目目录。空预览传 ID，V4 预览传解析后的条目 | 公开工厂，冷开仍按需定位内部模块文件 | 上游导出轻量入口时复核 |
 | 上下文 | 主压缩模块未变，分支摘要目标允许 null 表示根 | `laneContextBudget.mts` 使用原生压缩与 context_edit，`laneSession.mts` 恢复叶节点 | 未引入第二套预算或摘要 | — |

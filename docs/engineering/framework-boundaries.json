@@ -429,6 +429,17 @@
               "why": "构造器是私有实现。只读空会话和旧档投影用公开 inMemory，首次写入用 create，已落盘会话用 open。会话装配归属由 agent-lane.readonly-session-materialization 约束。"
             },
             {
+              "id": "opt-out-of-session-store",
+              "pattern": "SessionManager\\.inMemory\\(",
+              "why": "可写会话若绕过项目持久化，重启后会丢失历史。",
+              "allow": [{
+                "file": "electron/agentLane/laneSession.mts",
+                "maxHits": 2,
+                "withinFunctions": ["openReadonlyV4InMemory", "createInMemorySession"],
+                "why": "只读打开旧 V4 历史和空预览须保留会话身份，且不能改写旧档或新建文件。"
+              }]
+            },
+            {
               "id": "private-session-snapshot-envelope",
               "pattern": "(?<![!=]==\\s*[\"'])nomi\\.pi-work-context",
               "why": "自研快照信封（版本锁 + sha256）在复刻 SessionManager 已有的会话序列化与版本迁移，pi 升版时要我们自己跟。阶段 4 的只读格式比较不定义新信封，允许 ===/!== 检查旧格式；信封声明、常量与 writer 仍阻断。"

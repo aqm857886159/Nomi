@@ -555,6 +555,21 @@ export async function deleteLaneSession(projectDir: string, laneName: string): P
   return true;
 }
 
+async function openReadonlyV4InMemory(
+  metadata: LaneSessionMetadata,
+  laneName: string,
+  loader: Pick<typeof import('@earendil-works/pi-coding-agent'), 'SessionManager' | 'parseSessionEntries'>,
+): Promise<PiSessionManager | undefined> {
+  const firstLine = await readFirstLine(metadata.path);
+  const parsedHeader = firstLine ? parseAnyLaneSessionHeader(firstLine.replace(/\r$/, '')) : undefined;
+  if (parsedHeader?.format !== 'v4') return undefined;
+  const rawV4 = await readFile(metadata.path, 'utf8');
+  const converted = convertV4SessionContentToV3(rawV4, laneName);
+  if (!converted.migrated) return undefined;
+  const { SessionManager, parseSessionEntries } = loader;
+  return SessionManager.inMemory(metadata.cwd, undefined, parseSessionEntries(converted.v3Content));
+}
+
 async function openExistingMetadata(
   metadata: LaneSessionMetadata,
   laneName: string,
@@ -572,19 +587,7 @@ async function openExistingMetadata(
     const { SessionManager, parseSessionEntries } = await loadSessionManagerModule();
     let manager: PiSessionManager | undefined;
     if (readOnly) {
-      const firstLine = await readFirstLine(metadata.path);
-      const parsedHeader = firstLine ? parseAnyLaneSessionHeader(firstLine.replace(/\r$/, '')) : undefined;
-      if (parsedHeader?.format === 'v4') {
-        const rawV4 = await readFile(metadata.path, 'utf8');
-        const converted = convertV4SessionContentToV3(rawV4, laneName);
-        if (converted.migrated) {
-          manager = SessionManager.inMemory(
-            metadata.cwd,
-            undefined,
-            parseSessionEntries(converted.v3Content),
-          );
-        }
-      }
+      manager = await openReadonlyV4InMemory(metadata, laneName, { SessionManager, parseSessionEntries });
     } else {
       await upgradeV4SessionFileIfNeeded(metadata.path, laneName);
     }
