@@ -1,6 +1,10 @@
+import { pollWithBackoff } from '../shared/retryPolicy'
+import { eventProjection, type ProductionEventProjection } from './productionRunProjections'
+import type { RunEvent } from './productionRunTypes'
+
 // 从 productionRunService 拆出的「可转述事件」白名单（守 800 行门岗 · R9）。readEvents 只把这些事件投给
 // 外部/渲染层（nomi_subscribe_run / 渲染层 poll），过滤掉纯内部记账噪音。改这里即改「谁能看到批次进度」。
-export const MEANINGFUL_EVENT_TYPES = new Set([
+const MEANINGFUL_EVENT_TYPES = new Set([
   'run.created',
   'generation.plan.updated',
   'generation.plan.sealed',
@@ -31,3 +35,24 @@ export const MEANINGFUL_EVENT_TYPES = new Set([
   'plan.shot-nodes.bound',
   'plan.shot-nodes.detached',
 ])
+
+export async function readMeaningfulEvents(
+  read: (cursor: number) => RunEvent[],
+  { afterCursor, waitMs, signal, sleep }: {
+    afterCursor: number
+    waitMs: number
+    signal?: AbortSignal
+    sleep?: (delayMs: number) => Promise<void>
+  },
+): Promise<{ events: ProductionEventProjection[]; nextCursor: number }> {
+  const cursor = Number.isInteger(afterCursor) && afterCursor >= 0 ? afterCursor : 0
+  const horizonMs = Math.min(25_000, Math.max(0, Math.floor(waitMs) || 0))
+  const durableEvents = horizonMs === 0 ? read(cursor) : await pollWithBackoff(
+    () => read(cursor),
+    events => events.length === 0,
+    { initialDelayMs: 250, maxDelayMs: 250, horizonMs, signal, sleep },
+  )
+  // Advance past internal events too, or the next poll will keep reading the same page.
+  const nextCursor = durableEvents.reduce((latest, event) => Math.max(latest, event.cursor), cursor)
+  return { events: durableEvents.filter(event => MEANINGFUL_EVENT_TYPES.has(event.type)).map(eventProjection), nextCursor }
+}

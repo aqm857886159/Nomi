@@ -15,6 +15,7 @@ import { LOCAL_EDIT_ANNOTATIONS, DESTRUCTIVE_ANNOTATIONS } from '../shared/agent
 import { mcpToolDisplayTitle } from '../shared/mcpToolDisplayTitles'
 import { productionRunToolDescriptors } from '../shared/agentCapabilities/productionRunDescriptors'
 import { toRuntimeJsonSchema, type JsonSchemaObject } from '../shared/agentCapabilities/modelVisibleJsonSchema'
+import { subscribeMcpToolCatalogChanges } from './mcpToolCatalogChanges'
 import { listProductionPlaybookNames } from '../productionRun/productionPlaybooks'
 import { CANVAS_READ_CAPABILITY } from '../shared/agentCapabilities/canvasRead'
 import { MCP_CAPABILITY_RESOLVER, immutableSchemaSnapshot } from './mcpCapabilityProjection'
@@ -280,50 +281,52 @@ const RUN_GATE_TOOL = {
 } as const
 
 // ── T10 · nomi_run_start：耐久制作草稿入口（只记 brief+playbook，不批预算、不调付费模型） ────────
-const RUN_START_TOOL = {
-  name: 'nomi_run_start',
-  annotations: LOCAL_EDIT_ANNOTATIONS,
-  title: '新建制作草稿',
-  description: 'Create draft run (no budget approval or paid calls).',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      ...RUN_PROJECT_FIELDS,
-      playbook: {
-        type: 'string',
-        enum: listProductionPlaybookNames(),
-        description: `Only: ${listProductionPlaybookNames().join(', ')}.`,
-      },
-      playbookVersion: RUN_CREATE_FIELDS.playbookVersion,
-      brief: {
-        type: 'object',
-        properties: {
-          ...RUN_BRIEF_FIELDS,
-          referenceArtifactIds: { type: 'array', maxItems: 20, items: { type: 'string' } },
+function buildRunStartTool(playbookNames: string[]) {
+  return {
+    name: 'nomi_run_start',
+    annotations: LOCAL_EDIT_ANNOTATIONS,
+    title: '新建制作草稿',
+    description: 'Create draft run (no budget approval or paid calls).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...RUN_PROJECT_FIELDS,
+        playbook: {
+          type: 'string',
+          enum: playbookNames,
+          description: `Only: ${playbookNames.join(', ')}.`,
         },
-        required: ['goal'],
-        additionalProperties: false,
+        playbookVersion: RUN_CREATE_FIELDS.playbookVersion,
+        brief: {
+          type: 'object',
+          properties: {
+            ...RUN_BRIEF_FIELDS,
+            referenceArtifactIds: { type: 'array', maxItems: 20, items: { type: 'string' } },
+          },
+          required: ['goal'],
+          additionalProperties: false,
+        },
+        trustLevel: {
+          type: 'string',
+          enum: ['key_confirm', 'budget_only', 'confirm_all'],
+          // 2026-09-21：原话是「要求直接出时用 budget_only」——而 `nomi_run_start` 从那天起**不再收**
+          // 更松的档位（调用方自报的值不是用户的决定）。照旧话做的助手会撞 403，然后以为是自己填错了。
+          description: 'key_confirm or confirm_all; set budget_only via nomi_run_control(set_trust).',
+        },
       },
-      trustLevel: {
-        type: 'string',
-        enum: ['key_confirm', 'budget_only', 'confirm_all'],
-        // 2026-09-21：原话是「要求直接出时用 budget_only」——而 `nomi_run_start` 从那天起**不再收**
-        // 更松的档位（调用方自报的值不是用户的决定）。照旧话做的助手会撞 403，然后以为是自己填错了。
-        description: 'key_confirm or confirm_all; set budget_only via nomi_run_control(set_trust).',
-      },
+      required: ['projectId', 'leaseHandle', 'playbook', 'brief'],
+      additionalProperties: false,
     },
-    required: ['projectId', 'leaseHandle', 'playbook', 'brief'],
-    additionalProperties: false,
-  },
-  method: 'production.start',
-  build: (a: Record<string, unknown>): Record<string, unknown> => ({
-    ...runProject(a),
-    playbook: a.playbook,
-    playbookVersion: a.playbookVersion,
-    brief: a.brief,
-    ...(a.trustLevel ? { trustLevel: a.trustLevel } : {}),
-  }),
-} as const
+    method: 'production.start',
+    build: (a: Record<string, unknown>): Record<string, unknown> => ({
+      ...runProject(a),
+      playbook: a.playbook,
+      playbookVersion: a.playbookVersion,
+      brief: a.brief,
+      ...(a.trustLevel ? { trustLevel: a.trustLevel } : {}),
+    }),
+  } as const
+}
 
 // ── T11 · nomi_run_control：持久制作 Run 控制（pause/resume/cancel/set_trust） ─────────────────
 const RUN_CONTROL_TOOL = {
@@ -357,13 +360,14 @@ const PROJECT_CREATE_TOOL = {
 
 // 工具定义：name → { title?, description, inputSchema(JSON Schema), method(能力核方法/内部路由键),
 //   resolveMethod?(args→路由键), build(args→params), annotations? }。
+const initialPlaybookNames = listProductionPlaybookNames()
 const PROJECT_TOOLS = [
   MCP_PROJECT_SESSION_TOOL, // T1
   READ_TOOL, // T2（吸收 10 读）
   CANVAS_EDIT_TOOL, // T3（画布写=M2 语义租约面，吸收 4 画布写；删除/撤销在 nomi_canvas_maintenance）
   ASSET_IMPORT_TOOL, // T4
   ...MCP_GENERATION_TOOL_CATALOG, // T5/T6/T7/T8/T9（operation 族）
-  RUN_START_TOOL, // T10
+  buildRunStartTool(initialPlaybookNames), // T10
   RUN_CONTROL_TOOL, // T11
   ARTIFACT_REVIEW_TOOL, // T12（吸收 review + script/storyboard revision）
   RUN_GATE_TOOL, // T13（吸收 decide_gate + materialize）
@@ -398,28 +402,36 @@ export function assertMcpToolTitles(tools: readonly McpToolDefinition[]): void {
   }
 }
 
-const MCP_TOOL_SNAPSHOT = Object.freeze(MCP_TOOL_CATALOG.map((tool) => {
+function freezeTool(tool: (typeof MCP_TOOL_CATALOG)[number]): McpToolDefinition {
   const annotations = Object.freeze({ ...tool.annotations })
   return Object.freeze({
     ...tool,
     inputSchema: immutableSchemaSnapshot(tool.inputSchema),
     runtimeInputSchema: immutableSchemaSnapshot('runtimeInputSchema' in tool ? tool.runtimeInputSchema as JsonSchemaObject : tool.inputSchema, false),
     annotations,
-  })
-})) as readonly McpToolDefinition[]
-
-assertMcpToolTitles(MCP_TOOL_SNAPSHOT)
-
-const MCP_TOOL_BY_NAME = new Map<string, McpToolDefinition>(
-  MCP_TOOL_SNAPSHOT.map((tool) => [tool.name, tool]),
-)
-
-if (MCP_TOOL_BY_NAME.size !== MCP_TOOL_SNAPSHOT.length) {
-  throw new Error('Duplicate MCP tool name in the explicit catalog')
+  }) as McpToolDefinition
 }
+
+function indexTools(key: string, tools: McpToolDefinition[]) {
+  const snapshot = Object.freeze(tools)
+  assertMcpToolTitles(snapshot)
+  const byName = new Map<string, McpToolDefinition>(snapshot.map(tool => [tool.name, tool]))
+  if (byName.size !== snapshot.length) throw new Error('Duplicate MCP tool name in the explicit catalog')
+  return { key, snapshot, byName }
+}
+
+let cached = indexTools(JSON.stringify(initialPlaybookNames), MCP_TOOL_CATALOG.map(freezeTool))
+subscribeMcpToolCatalogChanges(() => {
+  const playbookNames = listProductionPlaybookNames()
+  const key = JSON.stringify(playbookNames)
+  if (cached.key === key) return
+  cached = indexTools(key, cached.snapshot.map(tool => tool.name === 'nomi_run_start'
+    ? freezeTool({ ...buildRunStartTool(playbookNames), titleByLocale: tool.titleByLocale })
+    : tool))
+})
 
 /** tools/list and tools/call must share this exact post-filter resolver. */
 export const MCP_TOOL_RESOLVER = Object.freeze({
-  list: (): readonly McpToolDefinition[] => MCP_TOOL_SNAPSHOT,
-  resolve: (name: string): McpToolDefinition | undefined => MCP_TOOL_BY_NAME.get(name),
+  list: (): readonly McpToolDefinition[] => cached.snapshot,
+  resolve: (name: string): McpToolDefinition | undefined => cached.byName.get(name),
 })

@@ -17,7 +17,7 @@ import { isTrustedGenerationHost, leaseFailureCode } from './dispatcherProjectSe
 import { spendDecisionByPolicy, withHandedOverAttempts } from '../shared/agentCapabilities/directGenerationBrakes'
 import type { DispatchContext } from './dispatcher'
 import { assertIssuedGenerationPlanning } from './generationPlanningIssue'
-import { RpcError, type RpcPolicyErrorCode, type RpcPolicyErrorDetails } from './rpcError'
+import { RpcError, throwIfRequestAborted, type RpcPolicyErrorCode, type RpcPolicyErrorDetails } from './rpcError'
 
 const SEMANTIC_GENERATION_ROUTES: Readonly<Record<string, Readonly<{
   capability: McpGenerationCapability
@@ -223,9 +223,11 @@ async function dispatchSemanticStub(
   if (route.contextRead && typeof ctx.generationContext !== 'function' && typeof ctx.generationPlanning !== 'function') {
     throw unavailableSemanticRoute(route.capability)
   }
+  throwIfRequestAborted(ctx.signal)
   const leased = route.requiresLease === false
     ? { params, lease: undefined }
     : await requireProjectLease(params, route.capability, ctx)
+  throwIfRequestAborted(ctx.signal)
   if (route.capability === 'gate_request') {
     if (!leased.lease) throw policyError({
       code: 'lease_required',
@@ -233,11 +235,15 @@ async function dispatchSemanticStub(
       capability: route.capability,
     })
     if (typeof ctx.requestGenerationGate === 'function') {
+      throwIfRequestAborted(ctx.signal)
       const result = await ctx.requestGenerationGate({ params: leased.params, lease: leased.lease })
+      throwIfRequestAborted(ctx.signal)
       return applyGenerationPolicy(result, ctx, leased.lease.projectId, leased.params.operationId)
     }
     if (typeof ctx.generationPlanning === 'function') {
+      throwIfRequestAborted(ctx.signal)
       const planned = await ctx.generationPlanning({ capability: route.capability, params: leased.params, lease: leased.lease, origin: ctx.origin })
+      throwIfRequestAborted(ctx.signal)
       const value = planned && typeof planned === 'object' && !Array.isArray(planned)
         ? planned as Record<string, unknown>
         : null
@@ -318,6 +324,7 @@ async function dispatchSemanticStub(
         leaseToken,
         ctx.projectSession.connection,
       )
+      throwIfRequestAborted(ctx.signal)
       const result = await ctx.authorizeGeneration({
         params: { ...leased.params, leaseHandle: upgraded.token },
         lease: upgraded.lease,
@@ -343,6 +350,7 @@ async function dispatchSemanticStub(
       const receiptToken = typeof leased.params.receiptToken === 'string' && leased.params.receiptToken.trim()
         ? leased.params.receiptToken.trim()
         : ctx.approvalReceiptAuthority?.resolveReceiptToken(receipt.receiptId)
+      throwIfRequestAborted(ctx.signal)
       const result = await ctx.generationPlanning({
         capability: route.capability,
         params: { ...leased.params, leaseHandle: upgraded.token, receiptId: receipt.receiptId, receiptToken },
@@ -355,10 +363,14 @@ async function dispatchSemanticStub(
         : { result, leaseHandle: upgraded.token }
     }
   }
-  if (route.contextRead && typeof ctx.generationContext === 'function') return ctx.generationContext(leased.params)
+  if (route.contextRead && typeof ctx.generationContext === 'function') {
+    throwIfRequestAborted(ctx.signal)
+    return ctx.generationContext(leased.params)
+  }
   if (typeof ctx.generationPlanning === 'function'
     && route.capability !== 'gate_request'
     && route.capability !== 'gate_decide') {
+    throwIfRequestAborted(ctx.signal)
     const result = await ctx.generationPlanning({ capability: route.capability, params: leased.params, lease: leased.lease, origin: ctx.origin })
     // Plan state stops at submitted. Completion and materialized media belong to the durable Run.
     const operationId = leased.params.operationId

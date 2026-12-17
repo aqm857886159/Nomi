@@ -4,6 +4,7 @@ import { nativeImage } from 'electron'
 
 import { parseLocalAssetUrl } from '../protocol/localProtocol'
 import { dispatch, type DispatchContext } from './dispatcher'
+import { throwIfRequestAborted } from './rpcError'
 import { operationMedia, operationState } from './mcpOperationResult'
 import { enrichArtifactResult } from './mcpResultEnrich'
 import type { ThumbnailImageToolkit } from './mcpPreviewImage'
@@ -72,6 +73,8 @@ export async function dispatchAndEnrich(
   ctx: DispatchContext,
   dispatchFn: (method: string, params: Record<string, unknown>, ctx: DispatchContext) => Promise<unknown> = dispatch,
 ): Promise<unknown> {
+  throwIfRequestAborted(ctx.signal)
   const result = await dispatchFn(method, params, ctx)
+  throwIfRequestAborted(ctx.signal)
   return enrichResultForMethod(method, params, result)
 }
