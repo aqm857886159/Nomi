@@ -721,6 +721,9 @@ describe('v0.25.0 老条目升级：启动修复的形状表（★1c）', () => 
     const entry = nomiOf(client)
     expect(entry.args[0]).toMatch(/mcpHttpForwarder\.js$/)
     expect(entry.env.NOMI_MCP_APP_COMMAND).toBe(process.execPath)
+    // 判据 1、2 的子进程测试（mcpHttpForwarder.test.ts 的 entryEnv）正是用这几项跑的：改写后的老条目走的就是那两条判据验过的路。
+    expect(Object.keys(entry.env)).toEqual(expect.arrayContaining(['NOMI_MCP_HTTP_PORT', 'NOMI_MCP_HTTP_URL', 'NOMI_MCP_APP_COMMAND', 'NOMI_MCP_APP_ARGS', MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV]))
+    expect(entry.env.NOMI_MCP_HTTP_URL).toBe(mcpHttpUrl(Number(entry.env.NOMI_MCP_HTTP_PORT)))
     expect(entry.url).toBeUndefined()
     expect(verifyMcpClient(entry.env[MCP_CLIENT_ENV], entry.env[MCP_CLIENT_PROOF_ENV])).toBe(client)
   }
