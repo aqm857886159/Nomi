@@ -388,8 +388,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else if (mode === '--verdict') {
     // 工作流每批 / 冒烟跑完后问一次：这张结果表里有没有红。跳过（声明了没跑）不算红；这是 job 成败的唯一依据。
     process.exitCode = verdictExitCode(target, { strict: batch === 'strict' })
-  } else if (mode === '--skip-code') {
-    console.log(String(WALK_SKIPPED_EXIT_CODE))
   } else if (mode === '--failure-shots') {
     const [walk, status, since] = process.argv.slice(4)
     const copied = collectFailureShots({ walk, status, since, into: target })

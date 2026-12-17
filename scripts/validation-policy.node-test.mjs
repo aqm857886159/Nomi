@@ -607,16 +607,3 @@ test('spend routing is data-owned and source changes select journeys', () => {
   assert.equal(classifyValidationPolicy(['scripts/validation-policy.mjs']).spendWalks, false)
   assert.equal(classifyValidationPolicy(['src/utils/unrelated.ts']).journeys, false)
 })
-
-test('付费演练按路径点名：改 MCP 结果投影要跑 external-agent-gate 演练（12-13 那两次投影改动三晚后才在夜跑里红），无关改动不误伤', async () => {
-  const { paidRehearsalsFor, PAID_REHEARSAL_ROUTES } = await import('./validation-policy.mjs')
-  // 旧案：ac8e0ecf8 / b91671732 实际改过的结果投影文件（git show --stat），在当时的分档里没有任何一条点到这份演练
-  for (const file of ['electron/capabilityCore/mcpToolResults.ts', 'electron/capabilityCore/mcpToolResultsFormat.ts', 'electron/capabilityCore/mcpToolResultsRunActions.ts', 'electron/capabilityCore/mcpOperationResult.ts', 'tests/ux/_mcpJourney.mjs']) {
-    assert.deepEqual(paidRehearsalsFor([file]), ['external-agent-gate-confirm.paid.mjs'], file)
-  }
-  assert.deepEqual(paidRehearsalsFor([{ status: 'M', path: 'electron/capabilityCore/mcpToolResults.ts' }, 'electron/capabilityCore/mcpOperationResult.ts']), ['external-agent-gate-confirm.paid.mjs'], '去重')
-  // 正例：不碰结果投影的改动不触发演练
-  for (const file of ['electron/capabilityCore/mcpHttpServer.ts', 'electron/capabilityCore/mcpConfig.ts', 'src/utils/unrelated.ts', 'docs/plan/INDEX.md']) assert.deepEqual(paidRehearsalsFor([file]), [], file)
-  // 点名的演练必须是真存在的付费脚本（改名删除时这里红，不留死条目）
-  for (const route of PAID_REHEARSAL_ROUTES) for (const file of route.rehearsals) assert.ok(fs.existsSync(new URL(`../tests/ux/${file}`, import.meta.url)), file)
-})

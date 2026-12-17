@@ -490,7 +490,7 @@ test('walkVerdict：125 跳过、0 绿、1 与读不出的红；码只出自 tes
   assert.equal(launcher.WALK_SKIPPED_EXIT_CODE, WALK_SKIPPED_EXIT_CODE, '启动器沿用同一个码，不另立')
 })
 
-test('--verdict：只有 125 与 0 的批不红；任何一条真退出 1 仍红；表读不到按红；--skip-code 给工作流', (t) => {
+test('--verdict：只有 125 与 0 的批不红；任何一条真退出 1 仍红；表读不到按红', (t) => {
   const dir = makeTempDir('nightly-verdict-')
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const table = (name, lines) => { const file = path.join(dir, name); fs.writeFileSync(file, lines.map((l) => l.join('\t')).join('\n') + '\n'); return file }
@@ -506,7 +506,6 @@ test('--verdict：只有 125 与 0 的批不红；任何一条真退出 1 仍红
   // 性能冒烟没有「声明了没跑」：strict 下 125 也红（冒烟不许把没数吞掉）
   assert.equal(summary.verdictExitCode(skipOnly, { strict: true }), 1)
   assert.equal(spawnSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--verdict', skipOnly, 'strict'], { encoding: 'utf8' }).status, 1)
-  assert.equal(execFileSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--skip-code'], { encoding: 'utf8' }).trim(), '125')
 })
 
 test('recovered：跳过（声明了没跑）不挡恢复也不冒充绿；跳过盖不掉旧红；一条绿都没有不算恢复', () => {
@@ -537,5 +536,13 @@ test('工作流不再在 bash 里自判红：没跑的码从汇总读，job 成�
     assert.doesNotMatch(script, /status=125\b/, '没跑的码不在 bash 里写死')
     assert.match(script, /nightly-walk-summary\.mjs --verdict /)
   }
-  assert.match(free, /--skip-code/)
+})
+
+test('tests/ux 里除了常量的主人，没有任何地方把 125 当退出码写死', () => {
+  const dir = 'tests/ux'
+  const offenders = fs.readdirSync(dir, { recursive: true })
+    .map(String).filter((f) => /\.(mjs|cjs|js)$/.test(f) && !/\.test\.mjs$/.test(f) && path.basename(f) !== '_walkSkipCode.mjs')
+    .filter((f) => !f.startsWith('node_modules'))
+    .filter((f) => /(?:exit\(\s*125\s*\)|exitCode\s*=\s*125|status\s*[!=]==?\s*125|code\s*[!=]==?\s*125)/.test(fs.readFileSync(path.join(dir, f), 'utf8')))
+  assert.deepEqual(offenders, [], '跳过码只从 tests/ux/_walkSkipCode.mjs 取')
 })

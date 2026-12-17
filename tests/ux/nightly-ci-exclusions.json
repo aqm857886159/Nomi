@@ -33,6 +33,8 @@
     { "path": "tests/ux/tikhub-connector.walk.mjs", "category": "B", "reason": "requires a live TikHub API key and network" },
     { "path": "tests/ux/video-depth-real-task.walk.mjs", "category": "B", "reason": "cannot run on headless ubuntu-24.04 Linux CI VM (no hardware WebGPU adapter — product intentionally fails closed without CPU wasm fallback — plus 47 MB external HuggingFace weight download); re-run by release owner on Mac local GPU per docs/release-process.md release checklist; reviewDate: 2027-01-13", "rerun": "release checklist item run on Mac local GPU (node tests/ux/video-depth-real-task.walk.mjs)", "reviewDate": "2027-01-13" },
     { "path": "tests/ux/video-ops.walk.mjs", "category": "B", "reason": "requires a locally generated ffmpeg media fixture" },
-    { "path": "tests/ux/whiteboard-refactor.walk.mjs", "category": "B", "reason": "requires private real-media fixtures (NOMI_REAL_MEDIA_DIR)" }
+    { "path": "tests/ux/whiteboard-refactor.walk.mjs", "category": "B", "reason": "requires private real-media fixtures (NOMI_REAL_MEDIA_DIR)" },
+    { "path": "tests/ux/browser-extract-real.rehearsal.walk.mjs", "category": "B", "reason": "requires private real-media fixtures (NOMI_REAL_MEDIA_DIR); CI never has creator media so nightly could only skip it; belongs to the release checklist real-media rehearsals" },
+    { "path": "tests/ux/real-media-import.walk.mjs", "category": "B", "reason": "requires private real-media fixtures (NOMI_REAL_MEDIA_DIR); CI never has creator media so nightly could only skip it; belongs to the release checklist real-media rehearsals" }
   ]
 }

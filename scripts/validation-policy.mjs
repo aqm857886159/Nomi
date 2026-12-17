@@ -159,27 +159,6 @@ export function isSpendSourcePath(path) {
 }
 export const SPEND_WALK_PATHS = new Set(SPEND_WALK_FILES)
 
-// 付费走查的免费演练按改动路径点名（2026-12-17，external-agent-gate-confirm 三晚红）：
-// 付费脚本（*.paid.mjs）不进上面的免费走查名单，PR 上从不跑；它读的 MCP 结果投影改了（12-13 起文本块变成散文，contract 只在 nomiOutcome 里），
-// 没有任何一条路径规则会点到它，只能等夜里批 0 才红。这里把「谁的输出被哪份演练读」写成表：改了左边，要跑右边那份演练
-// （node tests/ux/_paidRehearsalBatch.mjs --only <文件>，不要 Key、结构上花不了钱）。
-export const PAID_REHEARSAL_ROUTES = Object.freeze([
-  {
-    // MCP 工具结果的投影（结构化 nomiOutcome 与给人看的文本块）和读它的走查辅助：external-agent-gate 读 preview.outcome.contract。
-    pattern: /^(?:electron\/capabilityCore\/(?:mcpOperationResult|mcpCanonicalToolResult|mcpResultPayload|mcpResultEnrich(?:Live)?|mcpToolResults[A-Za-z]*|mcpToolErrorResults)\.ts|tests\/ux\/_mcpJourney\.mjs)$/,
-    rehearsals: Object.freeze(['external-agent-gate-confirm.paid.mjs']),
-  },
-])
-
-/** 这批改动要跑哪几份付费演练（去重、排序）；没有命中的返回空数组。 */
-export function paidRehearsalsFor(changedFiles) {
-  const hit = new Set()
-  for (const { path } of normalizeEntries(changedFiles)) {
-    for (const route of PAID_REHEARSAL_ROUTES) if (route.pattern.test(path)) route.rehearsals.forEach((file) => hit.add(file))
-  }
-  return [...hit].sort()
-}
-
 // 视觉道（2026-10-18）：设计实验室截图在 CI 的 macOS 机器上比对（Design Lab (macOS)）。
 // 实验室舞台挂的是生产组件，src/ 下任何文件（含 .ts 的布局 / 文案 / store）都可能改变一格的样子，
 // 所以按整个 src/ 认领，不去猜哪些 .ts「不影响外观」；再加上实验室自己的页面、注册表、基线与门岗。
@@ -467,6 +446,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const mode = process.argv[2] || 'all'
   if (mode === '--print-disclosure-walks') process.stdout.write(disclosurePaths.join('\n') + '\n')
   const walks = mode === '--print-spend-walks' ? (process.argv[3] === 'blocking' ? SPEND_BLOCKING_WALKS : SPEND_WALKS) : []
-  if (mode === '--print-paid-rehearsals') process.stdout.write(paidRehearsalsFor(process.argv.slice(3)).map((file) => `${file}\n`).join(''))
   if (mode === '--print-spend-walks') process.stdout.write(walks.map((walk) => walk.path).join('\n') + (walks.length ? '\n' : ''))
 }
