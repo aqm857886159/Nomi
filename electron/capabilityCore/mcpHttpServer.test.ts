@@ -16,7 +16,7 @@ import {
   buildMcpHttpHostEntry, MCP_HTTP_DEFAULT_PORT, mcpHttpIdentityHeaders, readMcpHttpEndpoint,
   liveForwarderUrl, resolveMcpHttpPort, writeMcpHttpEndpoint, clearMcpHttpEndpoint,
 } from './mcpHttpEndpoint'
-import { startMcpHttpServer, type McpHttpServerHandle } from './mcpHttpServer'
+import { keepsNomiAwake, startMcpHttpServer, type McpHttpServerHandle } from './mcpHttpServer'
 import { createNomiMcpServer, type McpHost } from './mcpProtocol'
 import { skillResourceUri } from './mcpSkillResources'
 import { createTestMcpHost } from './__tests__/mcpHostTestUtils'
@@ -395,5 +395,45 @@ describe('Desktop 转发口', () => {
     expect(reply.error?.message).toBe(NOMI_UNREACHABLE_MESSAGE)
     stdin.end()
     await bridged
+  })
+})
+
+describe('后台空闲钟：只有真叫 Nomi 干活才续（宿主周期刷新列表不让后台 Nomi 一直不退）', () => {
+  it('被动发现、探活、通知、GET 流、DELETE 不续；真调用和宿主回答确认请求才续', async () => {
+    const onActivity = vi.fn()
+    server = await startMcpHttpServer({
+      port: 0,
+      maxSessions: 2,
+      onActivity,
+      sessionFor: (identityOf) => createNomiMcpServer(createTestMcpHost({
+        invoke: async () => ({}),
+        isAppOpen: () => true,
+        getAuthenticatedClient: () => identityOf.connection.authenticatedClient,
+      })),
+    })
+    try {
+      const sessionId = await openSession('claude-desktop')
+      const inSession = { ...identity('claude-desktop'), 'mcp-session-id': sessionId, 'mcp-protocol-version': '2025-11-25' }
+      const send = async (frame: Record<string, unknown>) => { await (await post(JSON.stringify({ jsonrpc: '2.0', ...frame }), inSession)).text() }
+      await send({ method: 'notifications/initialized' })
+      for (const [index, method] of ['ping', 'tools/list', 'resources/list', 'resources/templates/list', 'prompts/list'].entries()) await send({ id: 10 + index, method })
+      await send({ id: 20, method: 'resources/read', params: { uri: 'ui://nomi/live-draft.html' } })
+      const listener = await fetch(server.url, { method: 'GET', headers: { ...inSession, accept: 'text/event-stream' } })
+      await listener.body?.cancel()
+      expect(onActivity).not.toHaveBeenCalled()
+      await send({ id: 30, method: 'tools/call', params: { name: 'nomi_read', arguments: { target: 'models' } } })
+      expect(onActivity).toHaveBeenCalledTimes(1)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('判定一帧一帧看，批量里只要有一帧是真活就续', () => {
+    expect(keepsNomiAwake({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).toBe(false)
+    expect(keepsNomiAwake({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 1 } })).toBe(false)
+    expect(keepsNomiAwake(undefined)).toBe(false)
+    expect(keepsNomiAwake({ jsonrpc: '2.0', id: 1, method: 'resources/read', params: { uri: 'nomi-skill://x/1/SKILL.md' } })).toBe(true)
+    expect(keepsNomiAwake({ jsonrpc: '2.0', id: 'nomi-elicit-1', result: { action: 'accept' } })).toBe(true)
+    expect(keepsNomiAwake([{ jsonrpc: '2.0', id: 1, method: 'ping' }, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'x' } }])).toBe(true)
   })
 })

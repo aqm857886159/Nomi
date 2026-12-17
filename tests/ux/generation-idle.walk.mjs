@@ -53,14 +53,19 @@ try {
   await canvasSetZoomPercent(page, 100)
   await expect(page.locator(`.react-flow__node[data-id="${ids[0]}"] [data-generation-waiting]`)).toHaveAttribute('data-process-zoom', '1')
   await shot('no-percent')
-  // Real store action: the same progress write used by the ComfyUI bridge, no product flag.
-  await page.evaluate(id => {
-    const store = window.__nomiCanvasStore.getState()
-    const node = store.nodes.find(node => node.id === id)
-    store.setNodeProgress(id, { ...node.progress, percent: 75 })
-  }, ids[0])
-  await expect(page.locator(`.react-flow__node[data-id="${ids[0]}"] [data-process-progress]`)).toBeVisible()
+  // 供应商报 75%（回环替身的查询回包带 progress，同真 APIMart 的 data.progress）：由产品自己的轮询读出、写进节点。
+  // 不往节点里直接写进度——这个节点还在被轮询，下一圈会整份盖掉（12-17 夜跑 run 50084827270 就红在这：写进去的 75% 被盖成只剩「已等 43 秒」）。
+  const firstTaskId = await page.evaluate(id => window.__nomiCanvasStore.getState().nodes.find(node => node.id === id)?.runs?.[0]?.taskId, ids[0])
+  const firstJob = extras.provider.jobs.find(job => job.id === firstTaskId)
+  if (!firstJob) throw new Error(`回环替身里找不到节点 ${ids[0]} 的任务 ${firstTaskId}`)
+  firstJob.progress = 75
+  // 视频走慢道，每 3 秒左右查一次（±30% 抖动）；等两圈以上。
+  await expect(page.locator(`.react-flow__node[data-id="${ids[0]}"] [data-process-progress]`)).toBeVisible({ timeout: stationTimeout({ operations: 1 }) })
   const progressFill = page.locator(`.react-flow__node[data-id="${ids[0]}"] [data-process-progress] > div`)
+  await expect(progressFill).toHaveAttribute('style', 'width: 75%;', { timeout: stationTimeout({ operations: 1 }) })
+  // 供应商报的数是轮询自己一直带着的：再过两圈仍是 75%，没有被下一圈盖掉。
+  const queriesAt75 = firstJob.queries
+  await expect.poll(() => firstJob.queries, { timeout: stationTimeout({ operations: 1 }) }).toBeGreaterThanOrEqual(queriesAt75 + 2)
   await expect(progressFill).toHaveAttribute('style', 'width: 75%;')
   report.percentProbe = await progressFill.evaluate(element => ({ width: element.getBoundingClientRect().width, color: getComputedStyle(element).backgroundColor, style: element.getAttribute('style') }))
   await shot('percent')

@@ -23,7 +23,7 @@ const { MCP_TOOL_RESOLVER } = tsxRequire('../../electron/capabilityCore/mcpToolC
 // C5 的 stderr 锚也派生自真相源：这条诊断的事件名由两条启动路（Electron stdio server /
 // 裸 Node launcher）共用一个常量，手抄一句散文的结局是改了代码这里静默漂成假绿。
 const { MCP_TRANSPORT_ERROR_EVENT } = tsxRequire('../../electron/capabilityCore/mcpStdioDiagnostics.ts', import.meta.url)
-const { SUPPORTED_PROTOCOL_VERSIONS } = tsxRequire('../../electron/capabilityCore/mcpProtocol.ts', import.meta.url)
+const { SUPPORTED_PROTOCOL_VERSIONS } = tsxRequire('../../electron/capabilityCore/mcpPassiveDiscovery.ts', import.meta.url)
 const { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG } = tsxRequire('../../electron/agentLane/laneToolCatalog.ts', import.meta.url)
 const { toPublishedJsonSchema } = tsxRequire('../../electron/shared/agentCapabilities/modelVisibleJsonSchema.ts', import.meta.url)
 const LANE_TOOLS = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG]

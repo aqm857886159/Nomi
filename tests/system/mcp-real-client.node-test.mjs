@@ -1,6 +1,7 @@
 /* global process, structuredClone */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { require as tsxRequire } from 'tsx/cjs/api'
@@ -8,9 +9,8 @@ import { parseMcpServerNames, buildCodexOverrides, compareFingerprints, hostConf
 
 const { mcpServerEntry } = tsxRequire('../../electron/capabilityCore/mcpConfig.ts', import.meta.url)
 
-function isolatedEnv() {
-  const root = path.join(os.tmpdir(), 'mcp-real-client-fixture')
-  return { NOMI_MCP_STDIO: '1', NOMI_ELECTRON_USER_DATA_DIR: path.join(root, 'user-data'), NOMI_SETTINGS_DIR: root, NOMI_PROJECTS_DIR: path.join(root, 'projects'), NOMI_CAPABILITY_DIR: path.join(root, 'capability') }
+function isolatedEnv(root = path.join(os.tmpdir(), 'mcp-real-client-fixture')) {
+  return { NOMI_MCP_STDIO: '1', NOMI_ELECTRON_USER_DATA_DIR: path.join(root, 'user-data'), NOMI_SETTINGS_DIR: root, NOMI_PROJECTS_DIR: path.join(root, 'projects'), NOMI_CAPABILITY_DIR: path.join(root, 'capability'), NOMI_HOST_CONFIG_ROOT: path.join(root, 'host-config') }
 }
 
 test('parses unique MCP headers including dotted and quoted names', () => {
@@ -22,14 +22,19 @@ test('missing config produces only the nomi overrides', () => {
   const env = isolatedEnv()
   const root = env.NOMI_SETTINGS_DIR
   assert.deepEqual(buildCodexOverrides('', { command: 'electron', args: ['.'], env }), [
-    'mcp_servers.nomi.enabled=true', 'mcp_servers.nomi.command="electron"', 'mcp_servers.nomi.args=["."]', `mcp_servers.nomi.env={NOMI_MCP_STDIO="1",NOMI_ELECTRON_USER_DATA_DIR=${JSON.stringify(path.join(root, 'user-data'))},NOMI_SETTINGS_DIR=${JSON.stringify(root)},NOMI_PROJECTS_DIR=${JSON.stringify(path.join(root, 'projects'))},NOMI_CAPABILITY_DIR=${JSON.stringify(path.join(root, 'capability'))}}`,
+    'mcp_servers.nomi.enabled=true', 'mcp_servers.nomi.command="electron"', 'mcp_servers.nomi.args=["."]', `mcp_servers.nomi.env={NOMI_MCP_STDIO="1",NOMI_ELECTRON_USER_DATA_DIR=${JSON.stringify(path.join(root, 'user-data'))},NOMI_SETTINGS_DIR=${JSON.stringify(root)},NOMI_PROJECTS_DIR=${JSON.stringify(path.join(root, 'projects'))},NOMI_CAPABILITY_DIR=${JSON.stringify(path.join(root, 'capability'))},NOMI_HOST_CONFIG_ROOT=${JSON.stringify(path.join(root, 'host-config'))}}`,
   ])
 })
 
 test('Codex overrides fail closed when isolation env is incomplete or outside temp', () => {
   assert.throws(() => buildCodexOverrides('', { command: 'electron', args: [], env: { NOMI_MCP_STDIO: '1' } }), /missing NOMI_ELECTRON_USER_DATA_DIR/)
-  const env = { NOMI_MCP_STDIO: '1', NOMI_ELECTRON_USER_DATA_DIR: 'C:/Users/user/AppData/Roaming/nomi', NOMI_SETTINGS_DIR: 'C:/Users/user/AppData/Roaming', NOMI_PROJECTS_DIR: 'C:/Users/user/AppData/Roaming/projects', NOMI_CAPABILITY_DIR: 'C:/Users/user/AppData/Roaming/capability' }
-  assert.throws(() => buildCodexOverrides('', { command: 'electron', args: [], env }), /isolation root must be a child/)
+  const missingHostRoot = isolatedEnv()
+  delete missingHostRoot.NOMI_HOST_CONFIG_ROOT
+  assert.throws(() => buildCodexOverrides('', { command: 'electron', args: [], env: missingHostRoot }), /missing NOMI_HOST_CONFIG_ROOT/)
+  const outside = { NOMI_MCP_STDIO: '1', NOMI_ELECTRON_USER_DATA_DIR: 'C:/Users/user/AppData/Roaming/nomi', NOMI_SETTINGS_DIR: 'C:/Users/user/AppData/Roaming', NOMI_PROJECTS_DIR: 'C:/Users/user/AppData/Roaming/projects', NOMI_CAPABILITY_DIR: 'C:/Users/user/AppData/Roaming/capability', NOMI_HOST_CONFIG_ROOT: 'C:/Users/user/AppData/Roaming/host-config' }
+  assert.throws(() => buildCodexOverrides('', { command: 'electron', args: [], env: outside }), /isolation root must be a child/)
+  const realRoot = path.join(fs.realpathSync(os.tmpdir()), 'mcp-real-client-realpath-fixture')
+  assert.ok(buildCodexOverrides('', { command: 'electron', args: [], env: isolatedEnv(realRoot) }).length >= 3)
 })
 
 test('Codex smoke uses the shared Node launcher entry and isolated runtime override', () => {

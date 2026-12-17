@@ -5,13 +5,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import { load } from 'js-yaml'
 import { loadNightlyExclusions, NIGHTLY_WALK_BATCH_COUNT, nightlyWalkBatchIds, nightlyWalkInventory, selectNightlyWalks, walksForBatch } from './nightly-walk-selection.mjs'
 import { expectedBatches } from './nightly-walk-summary.mjs'
 import { ESLint } from 'eslint'
 import { walkEvidenceArgs, walkEvidenceDir } from '../tests/ux/_walkEvidence.mjs'
+import { readApprovedBoardHtml } from '../tests/ux/_boardAnchorAssert.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -429,4 +430,86 @@ test('按 11-20 实测的速度，最大的一批在作业上限内跑得完（�
   assert.ok(minutesFor(largest) <= limit * 0.85, `最大一批 ${largest} 条约 ${Math.round(minutesFor(largest))} 分钟，超过上限 ${limit} 分钟的 85%：调大 NIGHTLY_WALK_BATCH_COUNT`)
   // 旧案对照：改之前每批 104 条，同一把尺子量出来是跑不完的。
   assert.ok(minutesFor(Math.ceil(inventory.length / 4)) > limit, '4 批的旧分法按同一口径应当超时（这条不成立说明尺子量不出旧问题）')
+})
+
+// ── 走查能算 merge-base(HEAD, origin/main)：检出深度归工作流，不归每条走查 ──
+// 12-17 分支派跑（run 50084827270）：t5-onboarding-s7a 读拍板稿要 merge-base，checkout 默认深度 1 只取被派跑的分支，
+// 报「fatal: Not a valid object name origin/main」；main 上定时跑 origin/main 碰巧就是自己，一直绿。
+// 这里按 actions/checkout 的取法（action.yml：fetch-depth 默认 1、只取被检出的那个提交；0 = 全部分支与标签的完整历史）
+// 在合成小仓里照工作流写的深度检出，再让走查自己的 readApprovedBoardHtml 去读：工作流的深度改回默认，分支那一格就红。
+function checkoutLikeActions(originUrl, dir, { sha, branch, fetchDepth }) {
+  const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
+  fs.mkdirSync(dir, { recursive: true })
+  git('init', '-q')
+  git('remote', 'add', 'origin', originUrl)
+  if (fetchDepth === 0) git('fetch', '-q', '--prune', '--no-recurse-submodules', 'origin', '+refs/heads/*:refs/remotes/origin/*', '+refs/tags/*:refs/tags/*')
+  else git('fetch', '-q', '--no-tags', '--prune', '--no-recurse-submodules', `--depth=${fetchDepth}`, 'origin', `+${sha}:refs/remotes/origin/${branch}`)
+  git('checkout', '-q', '--detach', sha)
+}
+
+function syntheticOrigin(root) {
+  const dir = path.join(root, 'origin')
+  const git = (...args) => execFileSync('git', ['-c', 'user.email=walk@test', '-c', 'user.name=walk', ...args], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' }).trim()
+  const board = 'docs/design/boards/demo/preview/Demo.html'
+  fs.mkdirSync(path.join(dir, path.dirname(board)), { recursive: true })
+  git('init', '-q', '-b', 'main')
+  fs.writeFileSync(path.join(dir, board), '<html><head></head><body><b data-board="cta">基准版拍板稿</b></body></html>')
+  git('add', '.')
+  git('commit', '-qm', 'base')
+  git('checkout', '-qb', 'fix/walk')
+  fs.writeFileSync(path.join(dir, board), '<html><head></head><body><b data-board="cta">分支上改过的稿</b></body></html>')
+  git('commit', '-qam', 'branch edit')
+  git('checkout', '-q', 'main')
+  fs.writeFileSync(path.join(dir, 'later.txt'), 'main moved on\n')
+  git('add', '.')
+  git('commit', '-qm', 'main later')
+  return { url: pathToFileURL(dir).href, board, branchSha: git('rev-parse', 'fix/walk'), mainSha: git('rev-parse', 'main') }
+}
+
+test('夜跑走查的检出带得出 origin/main：分支派跑（12-17 旧案）和 main 定时跑，拍板稿都从 merge-base 读到', (t) => {
+  const checkout = nightlyWorkflow().jobs.walks.steps.find((step) => String(step.uses ?? '').startsWith('actions/checkout@'))
+  assert.ok(checkout, 'walks 作业要有 actions/checkout 这一步')
+  const fetchDepth = Number(checkout.with?.['fetch-depth'] ?? 1)
+  const root = makeTempDir('nomi-walk-checkout-')
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const origin = syntheticOrigin(root)
+  const read = (dir) => readApprovedBoardHtml(path.join(dir, origin.board), 'cta', { repoRoot: dir })
+
+  // 尺子先量得出旧问题：默认深度、分支派跑 = run 50084827270 那一晚的报错原文。
+  const old = path.join(root, 'old-branch-depth1')
+  checkoutLikeActions(origin.url, old, { sha: origin.branchSha, branch: 'fix/walk', fetchDepth: 1 })
+  assert.throws(() => read(old), /Not a valid object name origin\/main/)
+
+  // 照工作流写的深度：分支派跑读到基准版的稿（merge-base 算出来了，不是分支上改过的那份）。
+  const branch = path.join(root, 'branch')
+  checkoutLikeActions(origin.url, branch, { sha: origin.branchSha, branch: 'fix/walk', fetchDepth })
+  assert.match(read(branch), /基准版拍板稿/, `walks 作业的检出深度 ${fetchDepth}：分支派跑时算不出 merge-base(HEAD, origin/main)`)
+
+  // 正例：main 上定时跑照样读到（不误伤）。
+  const main = path.join(root, 'main')
+  checkoutLikeActions(origin.url, main, { sha: origin.mainSha, branch: 'main', fetchDepth })
+  assert.match(read(main), /基准版拍板稿/)
+})
+
+// ── 走查不替产品写节点进度（eslint.config.mjs 的 walk-node-progress 拦） ──
+const nodeProgressHits = async (code, filePath = 'tests/ux/probe.walk.mjs') => (await evidenceLint.lintText(code, { filePath: path.join(repoRoot, filePath) }))[0]
+  .messages.filter((message) => message.ruleId === 'walk-node-progress/no-restricted-syntax').map((message) => message.line)
+
+test('走查直接写节点进度就红：12-17 generation-idle 修前原样（run 50084827270）和换个写法的同一件事都认得出', async () => {
+  // 旧案：generation-idle.walk.mjs 修前第 57–61 行原样。
+  const idleBefore = "await page.evaluate(id => {\n  const store = window.__nomiCanvasStore.getState()\n  const node = store.nodes.find(node => node.id === id)\n"
+    + "  store.setNodeProgress(id, { ...node.progress, percent: 75 })\n}, ids[0])\n"
+  assert.deepEqual(await nodeProgressHits(idleBefore), [4])
+  assert.deepEqual(await nodeProgressHits("const { setNodeProgress } = window.__nomiCanvasStore.getState()\nsetNodeProgress(id, { percent: 40 })\n"), [2])
+  assert.deepEqual(await nodeProgressHits("window.__nomiCanvasStore.getState().applyRunOutcome(id, { kind: 'progress', progress: { percent: 40 } })\n"), [1])
+  // 性能场景和走查辅助文件同样管。
+  assert.deepEqual(await nodeProgressHits(idleBefore, 'tests/perf/canvas-scale/probeScenario.mjs'), [4])
+  assert.deepEqual(await nodeProgressHits(idleBefore, 'tests/ux/_probeHelper.mjs'), [4])
+})
+
+test('让回环替身报进度、注释里提到 setNodeProgress、单元测试测 store，都不红', async () => {
+  // 正例：修后的写法——给替身的那笔 job 设 progress，产品自己的轮询写进节点。
+  assert.deepEqual(await nodeProgressHits("// 不用 setNodeProgress 直接写\nconst job = extras.provider.jobs.find(job => job.id === taskId)\njob.progress = 75\n"), [])
+  assert.deepEqual(await nodeProgressHits("const text = 'setNodeProgress'\n"), [])
+  assert.deepEqual(await nodeProgressHits("store.setNodeProgress(id, { percent: 1 })\n", 'tests/ux/probe.test.mjs'), [])
 })
