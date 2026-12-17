@@ -288,3 +288,47 @@ describe('模态输入层普查：全局键盘、粘贴、指针监听', () => {
     expect(fakes).toEqual([])
   })
 })
+
+/**
+ * 「点不点得动」（inert）只写在 JSX 上，由渲染算出来（2026-12-17）。
+ * 旧案：大图灯箱打开时把画布格每个孩子 `child.inert = true`、关闭时写回打开那一刻的旧值；从列表开、在画布关，
+ * 写回的是「列表开着」时的 true，画布看得见、整块点不动。命令式写 inert 就是第二个写入方，和 React 渲染各写各的。
+ * 判据按机制：赋值给 `.inert` / `['inert']`，或调 setAttribute / toggleAttribute / removeAttribute 改 'inert'。读它不算。
+ */
+function imperativeInertWrites(source: ts.SourceFile): string[] {
+  const hits: string[] = []
+  const isInertName = (node: ts.Expression): boolean => ts.isStringLiteralLike(node) && node.text === 'inert'
+  visit(source, (node) => {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      const left = node.left
+      if ((ts.isPropertyAccessExpression(left) && left.name.text === 'inert') || (ts.isElementAccessExpression(left) && isInertName(left.argumentExpression))) {
+        hits.push(node.getText(source).slice(0, 80))
+      }
+    }
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+      && ['setAttribute', 'toggleAttribute', 'removeAttribute'].includes(node.expression.name.text)
+      && node.arguments[0] && isInertName(node.arguments[0])) {
+      hits.push(node.getText(source).slice(0, 80))
+    }
+  })
+  return hits
+}
+
+describe('模态输入层普查：inert 只由渲染写', () => {
+  const parse = (text: string) => ts.createSourceFile('fixture.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+
+  it('判据会红：灯箱那段命令式写法、改属性的几种写法都认得出', () => {
+    expect(imperativeInertWrites(parse('for (const child of Array.from(cell.children)) { previous.set(child, child.inert); child.inert = true }'))).toHaveLength(1)
+    expect(imperativeInertWrites(parse("for (const [child, inert] of previous) child.inert = inert; el['inert'] = false"))).toHaveLength(2)
+    expect(imperativeInertWrites(parse("el.setAttribute('inert', ''); el.toggleAttribute('inert', on); el.removeAttribute('inert')"))).toHaveLength(3)
+  })
+
+  it('判据不误伤：JSX 上的 inert 和只读它都放行', () => {
+    expect(imperativeInertWrites(parse('const a = <div inert={listOpen} />; const b = <div inert={covered} data-x />; const c = el.inert; const d = el.closest("[inert]")'))).toEqual([])
+  })
+
+  it('生产代码里没有命令式写 inert 的地方', () => {
+    const writes = SOURCES.flatMap((entry) => imperativeInertWrites(entry.source).map((hit) => `${entry.rel}: ${hit}`))
+    expect(writes, '谁该点不动由宿主在渲染里算（画布格见 GenerationWorkspace + useRegionCoveredByModalInputLayer），别在事件或 effect 里改 inert').toEqual([])
+  })
+})

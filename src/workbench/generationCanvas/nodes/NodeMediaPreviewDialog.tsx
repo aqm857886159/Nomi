@@ -24,7 +24,6 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
   const { t } = useTranslation()
   // 此前这里的 <video> 连 onError 都没有：点开大图播不了 = 纯黑 + 零提示，用户无从判断也无从修。
   const heal = useVideoPlaybackHeal({ rawUrl: url })
-  const dialogRef = React.useRef<HTMLDivElement>(null)
   const closeButtonRef = React.useRef<HTMLButtonElement | null>(null)
   // 翻页回调每次渲染都是新的：放进 ref，不让挂遮罩 / 还焦点的那个 effect 跟着重跑。
   const stepRef = React.useRef(onStep)
@@ -35,19 +34,8 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
 
   React.useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    // The portal is a sibling of the covered canvas roots. Never inert its parent
-    // (that would disable the dialog too) or the uncovered Agent/sidebar region.
-    const previousInert = new Map<HTMLElement, boolean>()
-    const coverChildren = () => {
-      for (const child of Array.from(canvasViewport?.children ?? [])) {
-        if (!(child instanceof HTMLElement) || child === dialogRef.current) continue
-        if (!previousInert.has(child)) previousInert.set(child, child.inert)
-        child.inert = true
-      }
-    }
-    coverChildren()
-    const observer = new MutationObserver(coverChildren)
-    if (canvasViewport) observer.observe(canvasViewport, { childList: true })
+    // 下面的画布、列表、页内层、Agent 浮窗点不点得动不归这里：useModalInputLayer 登记了「盖住这一格」，
+    // GenerationWorkspace 按登记表在渲染里算 inert（modalInputLayer.ts 的 useRegionCoveredByModalInputLayer）。
     // 遮罩只有 40% 黑：`inert` 只挡得住交互，挡不住「看见」——工具条、导航栈、节点浮条
     // 会继续浮在大图上面（2026-09-11 迁移等价审计 §③ 行 4；规则被 `903d992f6` 误删）。
     // 收起哪些由 CSS 一处声明（reactFlow/generationCanvasReactFlow.css 的媒体预览段），
@@ -67,13 +55,13 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
-      observer.disconnect()
-      for (const [child, inert] of previousInert) child.inert = inert
       if (canvasViewport) {
         if (previousPreviewState === null) canvasViewport.removeAttribute('data-media-preview-open')
         else canvasViewport.setAttribute('data-media-preview-open', previousPreviewState)
       }
-      previousFocus?.focus()
+      // 层在 layout 清理里摘掉，宿主据此去掉 inert 的那次重渲比这里（passive 清理）晚一步；等它过去再还焦点，
+      // 不然焦点打在还 inert 的原处、落到 body。
+      queueMicrotask(() => previousFocus?.focus())
     }
   }, [canvasViewport, isTopLayer, onClose])
 
@@ -85,7 +73,6 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
 
   return createPortal(
     <div
-      ref={dialogRef}
       className={cn(
         // z-application-modal（9000）：接管画布工作区的预览层，仍在所有 dialog/confirmation 之下。
         'absolute inset-0 z-application-modal flex h-full w-full items-center justify-center overflow-hidden overscroll-contain p-6 pt-16',
