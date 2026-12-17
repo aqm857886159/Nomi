@@ -31,6 +31,9 @@
 
 ## 交协调拍板（停点）
 
+**协调 12-17 拍板：过。** ① 算第七种被动帧，但判定不写死 URI：由共用核从同一份目录（`MCP_APP_STATIC_RESOURCES`）导出静态资源 URI 集合，`isPassiveRequest` 查集合；反例「目录加一项、不改判定也算被动」写成单测（`mcpPassiveDiscovery.addedPanel.test.ts`）。② 启动修复改写老条目保留，前提是备份一直都在；★1c 形状表钉成单测（`mcpHostMigration.test.ts`「v0.25.0 老条目升级」）。判据 4 本刀只交一半，启动器那批用户第二刀交。`verifiedCodexWrites` 没有生产读者，第二刀删。下面是拍板前的原文。
+
+
 1. **静态面板 `ui://` 的 `resources/read` 算不算被动帧。** 启动器今天对它是静态回答、不冷启（`mcpProtocolResources.ts:68-69`），MCP Apps 宿主可以在连接时预取（上面第 5 条）。只按任务书六种做，转发口遇到预取会冷启，比启动器倒退。**推荐**：算第七种被动帧，只认这一个 URI，回答和启动器共用同一个核；代价是被动判定要看 `params.uri`，不只看 method。
 2. **启动修复会在没同意时改写老条目（已实测，见 ★1c 表）。** 已迁移的直连和 Claude Desktop 转发口被改成带冷启命令的转发口，有备份。**推荐**：保留。改写本身和甲′「所有宿主写转发口」同向；本刀让被动帧不冷启以后，这次改写不再把人带进「打开外部 AI 就拉起 Nomi」的回归。代价：v0.25.0 的直连用户升级后，宿主配置里那一条换了形状（有 `.nomi-backup`）。
 
@@ -49,11 +52,11 @@
 **已知坑**：Nomi 开着时被动帧照旧转发上游，`resources/list` / `prompts/list` 在 Nomi 里经回环 RPC 读 `skills.list`，回环 RPC 自己会续空闲钟（`rpcServer.ts:191`）；本刀不动回环 RPC，这条缺口第三刀删掉那一跳时一起消失（见 ★3）。
 
 **真实任务**（真子进程，不读本机宿主配置，隔离 HOME / capability 目录）：
-- T1 只打开：转发口子进程 + 带 `NOMI_MCP_APP_COMMAND` 的条目 env，依次收六种被动帧（拍板后加 `ui://` 读）。
+- T1 只打开：转发口子进程 + 带 `NOMI_MCP_APP_COMMAND` 的条目 env，依次收七种被动帧（含静态面板 `ui://` 读）。
 - T2 真调用：同一连接接着发 `tools/call`。
 - T3 手动退出后：先有活会话，再杀掉假 Nomi，宿主继续 ping / 刷新列表；之后一次真调用。
 
-**指标与量具**：主指标「被动帧拉起次数 / 被动帧数」目标 0（量具：判据 1、5 的子进程测试 `mcpHttpForwarder.test.ts`，数假 Nomi 的拉起标记）；质量指标「真调用成功 / 真调用」目标 1，且「一次真调用拉起次数」恰为 1（判据 2 测试）；护栏「本地 tools/list 与活着的 Server 逐字节相等」（`mcpWireContract.test.ts`，zh / en 两种语言）。
+**指标与量具**：主指标「被动帧拉起次数 / 被动帧数」目标 0（量具：判据 1、5 的子进程测试 `mcpHttpForwarder.test.ts`，数假 Nomi 的拉起标记）；质量指标「真调用成功 / 真调用」目标 1，且「一次真调用拉起次数」恰为 1（判据 2 测试）；护栏「本地答与活着的 Server 逐字节相等」（`mcpPassiveDiscovery.test.ts`：七种被动帧 × 每个握手版本含不支持版本的回落 × zh / en）。
 
 ## ★1b 连带界面
 
@@ -61,6 +64,7 @@
 - 宿主里的技能资源 / 技能 prompt：Nomi 关着时为空；第一次真调用后经 `list_changed` 出现。
 - Nomi 设置页的 MCP 连接状态卡：不改。走查 `mcp-connection-status`、`mcp-connection-truthfulness` 照跑。
 - 错误文案：冷启失败沿用 `mcpInstanceBoot.ts` 现有中英文案；条目没有冷启命令（未经修复的老转发口）时真调用沿用 `NOMI_UNREACHABLE_MESSAGE`。不新增文案。
+- 条目地址指到一个没有活 Nomi 的端口（端口和地址一致、只是 Nomi 不在那儿）：对转发口来说就是 Nomi 没开——握手和列表本地答、一个请求都不连出去，真调用按有无冷启命令走冷启或回「请先打开 Nomi」。`tests/ux/mcp-http-direct.e2e.mjs` H3b 原断言「握手就失败」随之改成这三条（身份不出门由「那个端口零请求」证明）。地址和端口对不上、签名不对的条目仍是一帧都不本地答、一次都不拉起。
 - 未改 data-* 元素。
 
 ## ★1c 老用户
@@ -122,7 +126,7 @@
   `ensureLiveInstance` 允许同一转发口进程多次拉起：`mcpInstanceBoot.ts:225` 只在自己拉起的子进程还活着时不再拉，空闲自退（退出码 0）不计失败、不熔断，所以「冷启 → 空闲自退 → 再冷启」走得通。
 
 - **空闲钟**：只有「真叫 Nomi 干活」才续钟——非被动请求，或宿主回答 Nomi 发出的请求（确认弹框的应答）；被动帧（被动集合里的请求）、通知（`notifications/*`，宿主取消、initialized 之类不是干活）、GET 流、DELETE 都不续（实现后收紧：原稿写「其余照旧续」会让通知也续钟）。理由：mcp-remote 一类代理每 30 秒 ping 一次、宿主会周期刷新列表，被动续钟让后台拉起、从没出过窗口的 Nomi 永不退出；09-28 合同「只有真实工作可以拉起 Nomi」对称地落到「只有真实工作让后台 Nomi 继续活」。实现：`mcpHttpServer.ts` 的 `keepsNomiAwake` 用核导出的同一个 `isPassiveRequest` 过滤（批量帧逐帧看，有一帧是真活就续）。**缺口**：Nomi 开着时 `resources/list` / `prompts/list` 在 Nomi 内经回环 RPC 读 `skills.list`，`rpcServer.ts:191` 的 `onRpcActivity` 仍会续钟；本刀不碰回环 RPC，第三刀删掉这一跳后缺口随之消失。判据 5 不受影响（那时 Nomi 关着，被动帧根本不到 Nomi）。
-- **这一处为什么还留事后测试**：本地答和活着的 Server 用同一个工厂，结构上就相等；仍写 `mcpWireContract.test.ts` 的逐字节对照（zh / en），防的是有人绕开工厂单独给某一边加 handler。
+- **这一处为什么还留事后测试**：本地答和活着的 Server 用同一个工厂，结构上就相等；仍写 `mcpPassiveDiscovery.test.ts` 的逐字节对照（zh / en），防的是有人绕开工厂单独给某一边加 handler。
 
 **② 单源演进**
 
@@ -163,7 +167,7 @@
 
 **判据**（Fable 盲审 `/Users/aoqimin/Nomi-coord/tmp/mcp-retro/blind-review.md`，本线交 1、2、5，判据 4 交「不改条目」一半）：
 
-1. 关着时不拉起：真转发口子进程、条目带 `NOMI_MCP_APP_COMMAND`，依次收六种被动帧（拍板后加 `ui://` 读）：每帧有效结果，tools/list 和目录逐字节一致，拉起 0 次。
+1. 关着时不拉起：真转发口子进程、条目带 `NOMI_MCP_APP_COMMAND`，依次收七种被动帧（含静态面板 `ui://` 读）：每帧有效结果，tools/list 和目录逐字节一致，拉起 0 次。
 2. 真调用只拉起一次：同一连接接着一次 `tools/call`：拉起 1 次、调用成功；上游先收到重放的 initialize；宿主随后收到 `list_changed`，重拉 `resources/list` 能列出假 Nomi 的动态技能。
 5. 手动退出后不被唤回：先有活会话，杀掉假 Nomi（模拟手动退出），宿主继续 ping / 刷新列表（测试里压成若干轮，覆盖 15 分钟内的帧种类），拉起 0 次；之后一次真调用，拉起 1 次。
 4（一半）：本刀不改条目生成函数和启动修复；★1c 表的形状写成单测钉住「除带备份的启动修复外无改动」。
@@ -180,6 +184,6 @@
 | 本地 tools/list 另拼一份（不经共用核）且字段有差 | 逐字节对照红 |
 | 被动帧续空闲钟 | `mcpHttpServer` 空闲钟单测红 |
 
-**自验命令**：`npx vitest run electron/capabilityCore/mcpHttpForwarder.test.ts electron/capabilityCore/mcpHttpBridge.test.ts electron/capabilityCore/mcpWireContract.test.ts electron/capabilityCore/mcpHttpServer.test.ts electron/capabilityCore/mcpHostMigration.test.ts electron/capabilityCore/mcpLauncherClosure.test.ts`；走查 `mcp-connection-status`、`mcp-connection-truthfulness` 各一次（套 `exclusive.sh`）；推送前 `env NOMI_PR_BODY_FILE=.tmp-pr-body.md node scripts/pre-push-contracts.mjs`；PR 判据 `check-pr-judgement.mjs --pr`；新增 eslint 警告 0。
+**自验命令**：`npx vitest run electron/capabilityCore/mcpHttpForwarder.test.ts electron/capabilityCore/mcpHttpBridge.test.ts electron/capabilityCore/mcpPassiveDiscovery.test.ts electron/capabilityCore/mcpPassiveDiscovery.addedPanel.test.ts electron/capabilityCore/mcpWireContract.test.ts electron/capabilityCore/mcpHttpServer.test.ts electron/capabilityCore/mcpHostMigration.test.ts electron/capabilityCore/mcpLauncherClosure.test.ts`；走查 `mcp-connection-status`、`mcp-connection-truthfulness` 各一次（套 `exclusive.sh`）；推送前 `env NOMI_PR_BODY_FILE=.tmp-pr-body.md node scripts/pre-push-contracts.mjs`；PR 判据 `check-pr-judgement.mjs --pr`；新增 eslint 警告 0。
 
 **回滚**：revert 本 PR 的合并提交。条目形状本刀不变，回滚不需要动用户配置。
