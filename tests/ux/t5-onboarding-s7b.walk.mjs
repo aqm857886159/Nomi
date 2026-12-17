@@ -19,7 +19,7 @@
 //   3. 粘贴 Key 保存闭环与老用户零打扰（entry.old-user-nothing）：
 //      · 密码框不向 DOM 明文泄露密钥；401 错 Key 诚实报错；合法 Key 经回环保存后自动返回项目库，
 //        主卡消失（O0-old-user-empty）、新建空白项目恢复 primary；已有项目的老用户（O0-old-user）同样零主卡。
-//   4. 自动拼合拍板稿 vs 真实运行对照图落盘至 docs/evidence/2026-11-24-t5-onboarding-s7b/board-vs-impl-{zh,en,dark,narrow}.png。
+//   4. 自动拼合拍板稿 vs 真实运行对照图落盘至证据目录（walkEvidenceDir）的 board-vs-impl-{zh,en,dark,narrow}.png。
 
 import fs from 'node:fs'
 import http from 'node:http'
@@ -55,9 +55,8 @@ const { SHELL_TOPBAR_HEIGHT } = tsxRequire('../../src/ui/app-shell/shellGeometry
 const { codeDeclaredFallbackOrigins } = tsxRequire('../../electron/vendor/vendorBaseFallback.ts', import.meta.url)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const boardPreviewDir = path.join(repoRoot, 'docs/design/boards/2026-11-07-onboarding/preview')
-const evidenceDir = path.join(repoRoot, 'docs/evidence/2026-11-24-t5-onboarding-s7b')
+const evidenceDir = walkEvidenceDir()
 const extraShotDir = process.env.NOMI_WALK_SHOT_DIR ? path.resolve(process.env.NOMI_WALK_SHOT_DIR) : null
-fs.mkdirSync(evidenceDir, { recursive: true })
 if (extraShotDir) fs.mkdirSync(extraShotDir, { recursive: true })
 
 // 拍板清单 E0 + S7b 全部 19 个 implemented 元素的精确断言标识。
@@ -137,8 +136,8 @@ async function resizeWindow(app, win, width, height) {
   )
 }
 
-async function saveShot(win, name, tempShotsDir) {
-  const outPath = path.join(tempShotsDir, `${name}.png`)
+async function saveShot(win, name) {
+  const outPath = path.join(evidenceDir, `${name}.png`)
   await screenshotSettled(win, { path: outPath })
   if (extraShotDir) {
     fs.copyFileSync(outPath, path.join(extraShotDir, `${name}.png`))
@@ -214,7 +213,6 @@ async function clearOpenedExternalUrls(app) {
 }
 
 const tempRoot = makeTempDir('nomi-t5-onboarding-s7b-')
-const tempShotsDir = walkEvidenceDir()
 
 const loopback = await startApimartLoopbackServer()
 let launched = null
@@ -273,7 +271,7 @@ try {
   const heroCardProof = await proveProbe(heroCard, BOARD.libraryMainCard)
 
   // 拍项目库首屏四态：zh 浅色、dark 暗色、en 英文、1100×690 窄高窗
-  const shotLibraryZh = await saveShot(win, 'impl-library-zh', tempShotsDir)
+  const shotLibraryZh = await saveShot(win, 'impl-library-zh')
   await stitchBoardVsImpl(win, {
     boardFile: 'O0-library.png',
     implPath: shotLibraryZh,
@@ -282,12 +280,12 @@ try {
   })
 
   await applyColorSchemeForShot(win, 'dark')
-  await saveShot(win, 'impl-library-dark', tempShotsDir)
+  await saveShot(win, 'impl-library-dark')
   await applyColorSchemeForShot(win, 'light')
 
   await setAppLanguage(win, 'en', '切英文验项目库主卡')
   await expectVisible(heroCard, `${BOARD.libraryMainCard} (en)`)
-  await saveShot(win, 'impl-library-en', tempShotsDir)
+  await saveShot(win, 'impl-library-en')
   await setAppLanguage(win, 'zh-CN', '切回中文')
 
   await resizeWindow(app, win, 1100, 690)
@@ -303,7 +301,7 @@ try {
   expect(narrowLibraryFit.heroInView, `${BOARD.libraryMainCard}：1100×690 下主卡完整在视口内`).toBe(true)
   expect(narrowLibraryFit.startInView, `${BOARD.libraryStartCards}：1100×690 下三张起始卡同屏可见`).toBe(true)
   expect(narrowLibraryFit.overflowX, '1100×690 项目库零横向溢出').toBe(false)
-  await saveShot(win, 'impl-library-narrow', tempShotsDir)
+  await saveShot(win, 'impl-library-narrow')
   await resizeWindow(app, win, 1440, 900)
 
   // ── 2. E0 入口收一（big.entry-routing + entry.library-other-provider）────────────
@@ -399,7 +397,7 @@ try {
   expect(typographyAudit.tabular, `${BOARD.bigReasons}：大数字启用 tabular-nums`).toBe(true)
 
   // Main.png 拍板对照截图（1440×900 中文浅色）
-  const shotBigZh = await saveShot(win, 'impl-big-zh', tempShotsDir)
+  const shotBigZh = await saveShot(win, 'impl-big-zh')
   await stitchBoardVsImpl(win, {
     boardFile: 'Main.png',
     implPath: shotBigZh,
@@ -412,7 +410,7 @@ try {
   const fineprintPop = win.locator('[data-apimart-fineprint-popover]')
   await expectOverlayReachable(fineprintPop, BOARD.bigFineprint)
   await expectCount(fineprintPop.locator('[data-apimart-fineprint-item]'), 5, `${BOARD.bigFineprint}：五条口径说明齐全`)
-  await saveShot(win, 'impl-big-fineprint', tempShotsDir)
+  await saveShot(win, 'impl-big-fineprint')
   await win.keyboard.press('Escape')
   await expectHidden(fineprintPop, `${BOARD.bigFineprint}：Esc 先收起口径浮层`)
   await expectVisible(bigPage, `${BOARD.bigFineprint}：收起浮层时不误关整窗大页`)
@@ -426,7 +424,7 @@ try {
   await expectVisible(stepSignup, BOARD.departSteps)
   await stepSignup.hover()
   await expect(stepSignup.locator('[data-apimart-step-hint]'), `${BOARD.departSteps}：悬停步骤行显示官网按钮路径`).toContainText('→')
-  const shotBigDark = await saveShot(win, 'impl-big-dark', tempShotsDir)
+  const shotBigDark = await saveShot(win, 'impl-big-dark')
   await stitchBoardVsImpl(win, {
     boardFile: 'O2-dark.png',
     implPath: shotBigDark,
@@ -441,7 +439,7 @@ try {
   await setAppLanguage(win, 'en', '切英文验连接 APIMart 大页')
   await clickOrFail(win.locator('[data-library-hero-connect]'), '英文主卡进入大页')
   await expectVisible(bigPage, `${BOARD.bigPage} (en)`)
-  const shotBigEn = await saveShot(win, 'impl-big-en', tempShotsDir)
+  const shotBigEn = await saveShot(win, 'impl-big-en')
   await stitchBoardVsImpl(win, {
     boardFile: 'O2-en.png',
     implPath: shotBigEn,
@@ -482,7 +480,7 @@ try {
   await expect.poll(() => readOpenedExternalUrls(app), { message: `${BOARD.departCantOpen}：备用域同样带邀请码` }).toEqual([
     'https://apib.ai/register?aff=t55VtP',
   ])
-  await saveShot(win, 'impl-big-cant-open', tempShotsDir)
+  await saveShot(win, 'impl-big-cant-open')
 
   // 点「设置 › 模型 › 高级 › 网络」深链 → 打开设置 › 模型并滚到高级网络区
   await clickOrFail(win.locator('[data-apimart-proxy-settings]'), `${BOARD.departCantOpen}（代理设置深链）`)
@@ -513,7 +511,7 @@ try {
     `${BOARD.bigNarrow}：1024×700 下主按钮「打开官网」留在首屏内（bottom=${narrowGeometry.openBtnBottom}, viewportH=${narrowGeometry.viewportH}）`,
   ).toBe(true)
   expect(narrowGeometry.overflowX, `${BOARD.bigNarrow}：1024×700 零横向滚动条`).toBe(false)
-  const shotBigNarrow = await saveShot(win, 'impl-big-narrow', tempShotsDir)
+  const shotBigNarrow = await saveShot(win, 'impl-big-narrow')
   await stitchBoardVsImpl(win, {
     boardFile: 'O2-narrow.png',
     implPath: shotBigNarrow,
@@ -552,7 +550,7 @@ try {
     message: `${BOARD.oldUserNothing}：连接成功后 0 项目库不再显示首屏主卡（O0-old-user-empty）`,
   })
   await expectCount(win.locator('.tc-action-card[data-variant="primary"]'), 1, `${BOARD.libraryStartCards}：连好后新建空白项目恢复 primary`)
-  await saveShot(win, 'impl-old-user-empty-connected', tempShotsDir)
+  await saveShot(win, 'impl-old-user-empty-connected')
 
   // ── 5. 第二隔离实例：验证未接入收尾软提示（entry.finale-line）+ 有项目老用户（O0-old-user）+ 别家连接老用户（C2）──
   await app.close()
@@ -622,7 +620,7 @@ try {
   await expectVisible(finaleConnect, BOARD.finaleLine)
   const quoteRects = await finaleConnect.locator('[data-quoted-ui-name]').evaluate((el) => el.getClientRects().length)
   expect(quoteRects, `${BOARD.finaleLine}（C6）：带引号的「连接模型」绝不跨行拆开`).toBe(1)
-  await saveShot(seededLaunch.win, 'impl-finale-zh', tempShotsDir)
+  await saveShot(seededLaunch.win, 'impl-finale-zh')
   await clickOrFail(
     seededLaunch.win.getByRole('button', { name: uiText('zh-CN', 'onboardingProviders.journey.browseFirst'), exact: true }),
     '点「先逛逛」收起收尾提示',
@@ -645,7 +643,7 @@ try {
     provenBy: heroCardProof,
     message: `${BOARD.oldUserNothing}：已有项目的用户回项目库绝不出现首屏主卡（O0-old-user）`,
   })
-  await saveShot(seededLaunch.win, 'impl-old-user-with-project', tempShotsDir)
+  await saveShot(seededLaunch.win, 'impl-old-user-with-project')
 
   console.log('[t5-s7b] PASS — all 19 E0+S7b board elements & 4 board-vs-impl comparisons verified.')
 } finally {

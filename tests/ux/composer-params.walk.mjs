@@ -21,13 +21,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { REPO_ROOT } from './design-lab/labStates.mjs'
 import { assertLabPortOwnership, labPortFor } from './design-lab/labServer.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const ROLE = 'walk-composer-params'
 const HOST = '127.0.0.1'
 const PORT = labPortFor(ROLE)
 const BASE = `http://${HOST}:${PORT}`
 const SCREEN = 'node-composer-bar'
-const EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-11-14-composer-params')
+const EVIDENCE_DIR = walkEvidenceDir()
 const WITH_EVIDENCE = process.env.EVIDENCE !== '0'
 const WITH_MATRIX = process.env.MATRIX !== '0'
 const RUNS = [{ lang: 'zh', locale: 'zh-CN', scheme: 'light' }, { lang: 'en', locale: 'en', scheme: 'dark' }]

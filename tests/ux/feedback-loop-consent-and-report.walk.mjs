@@ -17,7 +17,7 @@
 //     它跑在 127.0.0.1，所以 intakeEndpoint 的回环口子就是为这一刻留的。
 //
 // 用法: node tests/ux/feedback-loop-consent-and-report.walk.mjs
-// 产出: docs/evidence/2026-11-01-feedback-delivery/consent-and-report/<语言>-*.png（人眼逐张看）
+// 产出: 证据目录（walkEvidenceDir）里的 <语言>-*.png（人眼逐张看）
 import { createServer } from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -29,9 +29,10 @@ import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
 import { dismissSplashIfPresent } from '../../evals/lib/isoApp.mjs'
 import { screenshotSettled, expectAbsent, expectVisible, expectHidden, clickOrFail, proveProbe } from './_assert.mjs'
 import { ensureAgentPanelOpen, newProjectEntry, openRailDrawer, openSettings, switchWorkspace } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const shotsDir = path.join(repoRoot, 'docs/evidence/2026-11-01-feedback-delivery/consent-and-report')
+const shotsDir = walkEvidenceDir()
 const { enAssetLibrary, zhAssetLibrary } = tsxRequire('../../src/i18n/locales/assetLibrary.ts', import.meta.url)
 const { enCommunity, zhCommunity } = tsxRequire('../../src/i18n/locales/community.ts', import.meta.url)
 const { enFeedbackReport, zhFeedbackReport } = tsxRequire('../../src/i18n/locales/feedbackReport.ts', import.meta.url)
@@ -39,8 +40,6 @@ const { enSettings, zhSettings } = tsxRequire('../../src/i18n/locales/settings.t
 /** 这两句不再用了：设置入口没有失败，卡上说「没成功」是假话。 */
 const RETIRED_FALLBACKS = ['这一步没成功', 'This step did not succeed']
 const SPLASH_SEEN = { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' }
-fs.rmSync(shotsDir, { recursive: true, force: true })
-fs.mkdirSync(shotsDir, { recursive: true })
 
 const failures = []
 
@@ -391,7 +390,7 @@ try {
     await journey(locale)
   }
   if (failures.length) throw new Error(failures.join('\n'))
-  console.log(`PASS: feedback loop walk → ${path.relative(repoRoot, shotsDir)}`)
+  console.log(`PASS: feedback loop walk → ${shotsDir}`)
 } catch (error) {
   console.error(`FEEDBACK LOOP WALK FAIL: ${error?.stack || error}`)
   process.exitCode = 1

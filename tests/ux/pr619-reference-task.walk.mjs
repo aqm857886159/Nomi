@@ -6,14 +6,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
-import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { launchNomiApp } from './_launchApp.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { newProjectEntry, openRailDrawer } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const key = process.env.TIKHUB_API_KEY?.trim()
 assert.ok(key, 'TIKHUB_API_KEY is required; this task cannot be validated with fixtures')
-const evidence = path.join(repoRoot, 'docs/evidence/pr619-finish/task')
-fs.mkdirSync(evidence, { recursive: true })
+const evidence = walkEvidenceDir()
 const receipt = { semantics: 'link imports one; keyword search finds references', searches: 0, imports: [], errors: [] }
 const run = await launchNomiApp({ name: 'pr619-reference-task', initialLocalStorage: { 'nomi-color-scheme': 'light' } })
 const { win } = run

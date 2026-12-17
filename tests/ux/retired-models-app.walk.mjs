@@ -30,8 +30,7 @@ import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const outDir = process.env.NOMI_WALK_OUT || path.join(repoRoot, 'docs/design/boards/2026-12-05/implemented')
-fs.mkdirSync(outDir, { recursive: true })
+const outDir = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 process.env.EVIDENCE_DIR = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
 const oldCanvas = JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests/fixtures/old-user-data/canvas/v0.24.1-retired-model-nodes/canvas.json'), 'utf8'))
 
