@@ -12,6 +12,7 @@ const canvas = vi.hoisted(() => ({
   listeners: [] as Listener[],
   openProject: null as null | ((project: unknown) => void),
   view: { x: 0, y: 0, width: 1000, height: 800 } as { x: number; y: number; width: number; height: number } | null,
+  measured: 0,
 }))
 
 vi.mock('./store/generationCanvasStore', () => ({
@@ -25,7 +26,12 @@ vi.mock('../project/projectCanvasReadSurface', () => ({
   // 真按项目上下文走：签发的 context 带 signal，项目关了 / 换了 = signal 中止 = 不再是当前项目。
   isProjectExecutionContextCurrent: (project: { signal?: AbortSignal } | undefined) => !project?.signal?.aborted,
 }))
-vi.mock('./store/canvasVisibleArea', () => ({ readCanvasView: () => null, visibleCanvasRect: () => canvas.view }))
+// 回填桥挂在 nodes 订阅上：只许读上一次在屏的值（lastCanvasView），现量（readCanvasView）记一次数，下面断言为 0。
+vi.mock('./store/canvasVisibleArea', () => ({
+  readCanvasView: () => { canvas.measured += 1; return null },
+  lastCanvasView: () => null,
+  visibleCanvasRect: () => canvas.view,
+}))
 
 const {
   backfilledPreviewPatch,
@@ -126,6 +132,7 @@ describe('补预览队列', () => {
     resetResultMediaBackfillAttemptsForTests()
     canvas.listeners = []
     canvas.view = { x: 0, y: 0, width: 1000, height: 800 }
+    canvas.measured = 0
   })
 
   it('视口内先补、离视口近的先于远的；当前结果先于版本列表里的旧版本', () => {
@@ -177,6 +184,8 @@ describe('补预览队列', () => {
     for (const listener of canvas.listeners) listener(canvas.state, { nodes })
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(ensurePreview).toHaveBeenCalledTimes(7)
+    // 打开一次 + 写回后的再扫描：这条路每次 nodes 变化都跑，一次都不现量 DOM。
+    expect(canvas.measured).toBe(0)
     dispose()
   })
 

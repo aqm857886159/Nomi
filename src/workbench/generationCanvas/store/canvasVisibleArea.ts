@@ -16,7 +16,10 @@ import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
  *     「空地」= 舞台扣掉底部停靠条（`data-canvas-bottom-dock`）和浮层后最大的一块，与对焦、「适应」用的是同一个
  *     `editingView`（2026-11-15：以前新建把整个舞台当可见区，下沿其实被加节点条等盖着，节点的底栏就落到它们后面）。
  *     2026-12-17：以前这里存的是宿主尺寸变化时发布的一份值，浮动 Agent 窗打开 / 拖动 / 关上不改宿主尺寸，
- *     那份值就过期了，新卡照样落到浮窗底下。现在每次读都现量，过期这一类没有了；
+ *     那份值就过期了，新卡照样落到浮窗底下。现在落点每次都现量，过期这一类没有了。
+ *     两种读法（2026-12-17）：落点、对焦、「适应」这类要准的一次性动作用 `readCanvasView()` 现量；每次 nodes 变化、
+ *     每帧都会跑的热路径只许读 `lastCanvasView()`（上一次在屏量到的值，不碰 DOM，任何一次现量都会刷新它）。
+ *     现量要 getBoundingClientRect，热路径里调它，nodes 每变一次就多一次 DOM 读；
  *   - 视口：`workbenchStore.categoryViewports[分类]`（按分类记忆，用户移动结束时写）。
  * 画布从没挂载过（例如一直在「创作」页）时舞台尺寸是 0，没有「可见区」可言，返回 null 由调用方用它自己的布局。
  */
@@ -43,6 +46,15 @@ export function registerCanvasViewMeasure(fn: () => CanvasView): () => void {
 export function readCanvasView(): CanvasView {
   const now = measure?.()
   if (now && now.stage.width > 0 && now.stage.height > 0) lastOnScreen = { stage: { ...now.stage }, free: { ...now.free } }
+  return lastOnScreen
+}
+
+/**
+ * 上一次在屏上量到的舞台与空地，不碰 DOM。给每次 nodes 变化、每帧都会跑的热路径用（预览回填桥只拿它排先后，旧一点无害）。
+ * 2026-12-17：发布值改成现量后，回填桥的 nodes 订阅一度每次都现量 DOM（以前读发布值、不碰 DOM），
+ * 热路径从此只读这一份。下一次现量（新建、适应、舞台尺寸变）会刷新这份值。
+ */
+export function lastCanvasView(): CanvasView {
   return lastOnScreen
 }
 

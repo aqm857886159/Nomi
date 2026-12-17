@@ -4,7 +4,7 @@ import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { composerHorizontalOverhang, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
-import { placeBlockInVisibleArea, registerCanvasViewMeasure, visibleCanvasRect, visibleInsertionAreaSize, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
+import { lastCanvasView, placeBlockInVisibleArea, readCanvasView, registerCanvasViewMeasure, visibleCanvasRect, visibleInsertionAreaSize, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 
 const stageSize = { width: 1000, height: 600 }
@@ -37,6 +37,25 @@ describe('canvasVisibleArea', () => {
     registerCanvasViewMeasure(() => now)
     now = { stage: { width: 0, height: 0 }, free: { left: 0, top: 0, width: 0, height: 0 } }
     expect(visibleCanvasRect('shots')).toEqual({ x: 400, y: 200, width: 2000, height: 1200 })
+  })
+
+  it('hot paths read the last on-screen view without measuring; the next live read after the float window moves refreshes it', () => {
+    let calls = 0
+    let now = stage
+    const unregister = registerCanvasViewMeasure(() => { calls += 1; return now })
+    calls = 0
+    expect(lastCanvasView()).toEqual(stage)
+    // 浮窗挪进来盖住右边 300px：热路径照旧读上一次的值，一次都不量。
+    const moved = { stage: stageSize, free: { left: 0, top: 0, width: 700, height: 600 } }
+    now = moved
+    expect(lastCanvasView()).toEqual(stage)
+    expect(calls).toBe(0)
+    // 下一次现量（新建一张卡、点「适应」）刷新缓存，热路径随后读到新的空地。
+    expect(readCanvasView()).toEqual(moved)
+    expect(calls).toBe(1)
+    expect(lastCanvasView()).toEqual(moved)
+    expect(calls).toBe(1)
+    unregister()
   })
 
   it('reads are live: what the host measures now, not what it measured at registration', () => {
