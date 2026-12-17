@@ -31,7 +31,7 @@
       "scripts/real-media-release-checklist.node-test.mjs"
     ]
   },
-  "detected_by": "user",
+  "detected_by": "review",
   "recurrence_check_on": "2027-01-16",
   "doors": [
     {
