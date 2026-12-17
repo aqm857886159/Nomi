@@ -18,6 +18,10 @@
     {
       "path": "src/design/modalInputLayer.ts",
       "symbol": "useModalInputLayer"
+    },
+    {
+      "path": "src/design/modalInputLayer.ts",
+      "symbol": "useRegionCoveredByModalInputLayer"
     }
   ],
   "forbidden_derivations": [],
@@ -25,8 +29,9 @@
   "allowed_consumers": [
     "src/design/overlays.tsx",
     "src/workbench/shortcutSurface.ts",
-    "src/ui/app-shell/shell/ShellAgentHost.tsx"
+    "src/ui/app-shell/shell/ShellAgentHost.tsx",
+    "src/workbench/generation/GenerationWorkspace.tsx"
   ],
   "since": "2026-10-31",
-  "notes": "开关只来自持有 opened 状态的宿主（DesignModal 与手写模态各调一次 useModalInputLayer），不查 DOM、class、role、z-index。规则只有一条，住在 shortcutSurface.ts 的 workspaceInputSurfaceIsActive。手写宿主全表由 src/workbench/modalInputLayerCensus.test.ts 钉死，新模态不登记就红。合同 docs/fixes/2026-10-31-modal-input-priority.root-cause.json。"
+  "notes": "开关只来自持有 opened 状态的宿主（DesignModal 与手写模态各调一次 useModalInputLayer），不查 DOM、class、role、z-index。规则只有一条，住在 shortcutSurface.ts 的 workspaceInputSurfaceIsActive。手写宿主全表由 src/workbench/modalInputLayerCensus.test.ts 钉死，新模态不登记就红。合同 docs/fixes/2026-10-31-modal-input-priority.root-cause.json。被盖住的那一格点不点得动（inert）也从这里读：useRegionCoveredByModalInputLayer 只认点名区域的层、层一关就不算，宿主（今天是 GenerationWorkspace 的画布格）在渲染里算一次写在 JSX 上；灯箱不碰 inert，命令式写 inert 由 modalInputLayerCensus 拦；点名盖住一格的层关掉时，焦点若被 inert 挤到了 body，也由 useModalInputLayer 一处还给打开它的元素，灯箱不各写一份（2026-12-17，合同 docs/fixes/2026-12-17-canvas-cell-inert-single-writer.root-cause.json）。"
 }
