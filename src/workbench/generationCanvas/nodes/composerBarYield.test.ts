@@ -58,7 +58,7 @@ describe('composerRulerOrder / composerRulerSlots 同一份先后', () => {
   })
 
   it('格数不够一档摘要 + 三格就报错，不猜', () => {
-    expect(() => composerRulerSlots(['mode', 'send', 'model'])).toThrow(/至少要 1 档摘要/)
+    expect(() => composerRulerSlots(['mode', 'send', 'model'])).toThrow(/needs at least one summary/)
   })
 })
 

@@ -112,7 +112,7 @@ export function composerRulerOrder<T>(slots: ComposerRulerSlots<T>): T[] {
 /** `composerRulerOrder` 的反向：按同一份先后把尺子上的格拆回名字。 */
 export function composerRulerSlots<T>(ordered: readonly T[]): ComposerRulerSlots<T> {
   const summaries = ordered.length - 3
-  if (summaries < 1) throw new Error(`composerRulerSlots: 尺子上只有 ${ordered.length} 格，至少要 1 档摘要 + 方式名 + 生成钮 + 模型名`)
+  if (summaries < 1) throw new Error(`composerRulerSlots: ruler has ${ordered.length} slots; needs at least one summary + mode + send + model`)
   return { summaries: ordered.slice(0, summaries), mode: ordered[summaries], send: ordered[summaries + 1], model: ordered[summaries + 2] }
 }
 
