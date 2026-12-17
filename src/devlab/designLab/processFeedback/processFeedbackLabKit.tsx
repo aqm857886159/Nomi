@@ -47,9 +47,12 @@ export type ProcessFixture = { kind: 'image' | 'video' | 'audio'; stage: Generat
 /** Laboratory automation drives the same mounted host without creating a second store instance. */
 /** 样张里的阶段写进它真实的那一栏：comfyui-* 是供应商报的（报数栏），其余是运行器心跳；百分比只归报数栏。 */
 const isVendorStage = (stage: GenerationProgressPhase): stage is VendorProgressPhase => stage === 'comfyui-node' || stage === 'comfyui-queued'
+/** ComfyUI 那几格照真运行的身份写：拿到回执时运行器声明按 prompt 打断（runner/catalogTaskActions 的 report('waiting', { taskId, cancel })），停止钮只读这份声明。 */
+const PF_COMFYUI_PROMPT_ID = 'pf-prompt'
 function fixtureProgress(stage: GenerationProgressPhase, percent: number | undefined, narrationContext: ProgressNarrationContext | undefined, at: number) {
   const vendor = isVendorStage(stage)
   return {
+    ...(vendor ? { taskId: PF_COMFYUI_PROMPT_ID, cancel: { via: 'comfyui-interrupt' as const, promptId: PF_COMFYUI_PROMPT_ID } } : {}),
     ...(isVendorStage(stage) ? {} : { heartbeat: { phase: stage, updatedAt: at } }),
     ...(vendor || percent !== undefined || narrationContext ? { report: { ...(vendor ? { phase: stage } : {}), percent, narrationContext, updatedAt: at } } : {}),
   }
