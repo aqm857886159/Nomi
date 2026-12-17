@@ -20,12 +20,16 @@
 // 原库指纹跑前跑后比对；产物里找不到本次修复的标记字面量就拒跑，一分钱不花。
 // 证据摘要：docs/evidence/2026-10-27-shot-scope-undecided/paid/report.json（落盘前查 key）；
 // 截图与完整走查报告在 开跑时打印的 Evidence 目录（系统临时区 nomi-walk-*/，设 NOMI_WALK_OUT 可点名）。
+import { fileURLToPath } from 'node:url'
+
 import { BRAIN } from './_agentVideoPaid.mjs'
 import { countVendorImageCreates } from './_agentShotScopeScore.mjs'
 import { runShotScopeJourney, shotScopeEvidence, writeShotScopeEvidence } from './_agentShotScopeSteps.mjs'
 import { openPaidWalk } from './_paidRun.mjs'
 
 const SCRIPT = 'agent-shot-scope-real.paid.mjs'
+/** 付费留档进仓库：证据摘要的家（演练写自己的证据目录，不写这里）。 */
+const EVIDENCE_DIR = fileURLToPath(new URL('../../docs/evidence/2026-10-27-shot-scope-undecided', import.meta.url))
 const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-3.1-flash-image-preview' }
 // 本次改动新加的拒绝正文里的固定句（electron/shared/agentCapabilities/generationShotScope.ts），origin/main 上没有。
 const SHOT_SCOPE_BUILD_MARKER = 'call generate again with shotIds naming them'
@@ -53,7 +57,7 @@ try {
   process.exitCode = 1
 } finally {
   await paid.finish(failure)
-  const written = writeShotScopeEvidence('paid/report.json', shotScopeEvidence({
+  const written = writeShotScopeEvidence(EVIDENCE_DIR, 'paid/report.json', shotScopeEvidence({
     script: SCRIPT, mode: 'paid', startedAt, journey, walk, failure,
     model: `${BRAIN.vendorKey}/${BRAIN.modelKey}`, image: `${IMAGE.vendorKey}/${IMAGE.modelKey}`, buildMarker: SHOT_SCOPE_BUILD_MARKER,
   }))

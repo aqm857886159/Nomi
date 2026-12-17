@@ -12,15 +12,13 @@ import { launchNomiApp } from './_launchApp.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { screenshotSettled } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { newProjectEntry, openSettings } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const outDir = path.join(repoRoot, 'docs/design/mockups/2026-08-04-settings-after')
-fs.mkdirSync(outDir, { recursive: true })
+const outDir = walkEvidenceDir()
 
 const root = makeTempDir('nomi-settings-walk-')
 const settingsDir = path.join(root, 'settings')

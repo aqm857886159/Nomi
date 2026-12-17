@@ -28,10 +28,10 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectVisible, screenshotSettled } from './_assert.mjs'
 import { findCanvasBlankPoint, findEdgeHitPoint } from './_canvasHit.mjs'
 import { CANVAS_ADD_BAR, CANVAS_NAV_STACK, canvasFitViewButton } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const evidenceDir = path.join(repoRoot, 'docs/plan/2026-09-11-triage-board-evidence')
-fs.mkdirSync(evidenceDir, { recursive: true })
+const evidenceDir = walkEvidenceDir()
 
 const tempRoot = makeTempDir('nomi-migration-backfill-b-')
 const settingsDir = path.join(tempRoot, 'settings')
