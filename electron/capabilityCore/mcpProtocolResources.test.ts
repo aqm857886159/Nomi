@@ -16,22 +16,33 @@ function createHarness(
   invokeImpl: (method: string, params: Record<string, unknown>) => Promise<unknown>,
   locale: 'zh-CN' | 'en' = 'zh-CN',
 ) {
-  const frames: RpcFrame[] = []
+  const frames = new Map<unknown, RpcFrame>()
+  const waiters = new Map<unknown, (frame: RpcFrame) => void>()
   const transport: McpTransport = {
-    send: (msg) => frames.push(msg as RpcFrame),
+    send: (msg) => {
+      const frame = msg as RpcFrame
+      if (frame.id === undefined) return
+      const resolve = waiters.get(frame.id)
+      if (resolve) {
+        waiters.delete(frame.id)
+        resolve(frame)
+      } else {
+        frames.set(frame.id, frame)
+      }
+    },
     invoke: vi.fn(invokeImpl),
     isAppOpen: () => true,
     getLocale: () => locale,
   }
   const protocol = createMcpProtocol(transport)
-  const call = async (id: number, method: string, params: Record<string, unknown>) => {
+  const call = (id: number, method: string, params: Record<string, unknown>) => {
+    const response = frames.get(id)
+      ? Promise.resolve(frames.get(id)!)
+      : new Promise<RpcFrame>((resolve) => {
+          waiters.set(id, resolve)
+        })
     protocol.handleIncoming({ jsonrpc: '2.0', id, method, params })
-    await vi.waitFor(() => {
-      const found = frames.find((frame) => frame.id === id)
-      if (!found) throw new Error(`waiting for response ${id}`)
-      return found
-    }, { timeout: 2000, interval: 2 })
-    return frames.find((frame) => frame.id === id)!
+    return response
   }
   return { protocol, call }
 }
