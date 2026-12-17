@@ -20,6 +20,7 @@ globalThis.fetch = (input, init) => {
 await assert.rejects(fetch('https://scope-walk.invalid/canary'), /loopback only/)
 const { expect } = await import('./_assert.mjs')
 const { GROUP_FRAME_GENERATE_ALL_SELECTOR } = await import('./_groupFrame.mjs')
+const { doctorReady } = await import('./_uiDoctor.mjs')
 const { createAgentRuntimeFixture } = await import('./agent-runtime-fixture.mjs')
 const arg = (name, fallback) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : fallback
 const ownRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -90,11 +91,11 @@ const read = async expression => (await ui('read', expression)).value
 const click = target => ui('click', target)
 async function shot(name) { result.screenshots.push((await ui('shot', name)).shot) }
 async function reload() {
-  // Electron 重载会换窗口；共享驱动下一条命令会重新取活窗口。
+  // Electron 重载会换窗口；共享驱动每条命令开头先等新窗口出现（_liveWindow.mjs），doctor 说「还没好」时轮询接着等（_uiDoctor.mjs）。
   try { await ui('press', `${shortcutModifier}+r`) } catch (error) {
     assert.match(error.stdout || '', /Target page, context or browser has been closed/)
   }
-  await expect.poll(async () => (await ui('doctor')).doctor.ok, { timeout: stationTimeout() }).toBe(true)
+  await expect.poll(() => doctorReady(ui), { timeout: stationTimeout() }).toBe(true)
 }
 const rows = () => read("Array.from(document.querySelectorAll('[data-spend-confirm-dialog] input')).map(e=>({label:e.getAttribute('aria-label'),checked:e.checked,disabled:e.disabled,text:e.parentElement?.innerText}))")
 async function configureProvider() {

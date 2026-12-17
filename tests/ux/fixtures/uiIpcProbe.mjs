@@ -13,9 +13,11 @@ registerHooks({
 })
 
 export async function launchNomiApp() {
+  // 驱动每条命令开头先取活窗口（_liveWindow.mjs）：替身也要像真 ElectronApplication 一样列得出窗口。
+  const win = { on() {}, isClosed: () => false, url: () => 'file:///index.html#/', async waitForLoadState() {}, async waitForTimeout() {} }
   return {
-    app: { process: () => process, on() {} },
-    win: { on() {}, async waitForLoadState() {}, async waitForTimeout() {} },
+    app: { process: () => process, on() {}, windows: () => [win] },
+    win,
     async close() {},
   }
 }
