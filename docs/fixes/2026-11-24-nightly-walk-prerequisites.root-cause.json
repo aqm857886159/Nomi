@@ -56,12 +56,12 @@
   "generality_proof": "All seven writers delegate default allocation to the same function. The selector adds availability to the inventory entry before launch without renumbering the batch or requiring the report job to repeat the runner's filesystem probe.",
   "shared_boundaries": [
     { "path": "tests/ux/_walkEvidence.mjs", "symbol": "walkEvidenceDir", "responsibility": "Resolve explicit evidence paths and allocate unique retained temporary defaults." },
-    { "path": "scripts/nightly-walk-selection.mjs", "symbol": "loadNightlyExclusions", "responsibility": "Decide which walks nightly runs: walks that need creator real media are registered excluded (tests/ux/nightly-ci-exclusions.json) instead of being launched and skipped (12-17: skip never cleared an old red)." }
+    { "path": "scripts/nightly-walk-selection.mjs", "symbol": "realMediaSkipReason", "responsibility": "Decide whether the nightly runner has the real-media directory before launching either dependent walk." }
   ],
   "same_class_entry_points": [
     { "path": "tests/ux/preview-control-scope.walk.mjs", "entry_point": "walkEvidenceDir", "disposition": "enforced", "evidence": "The former tracked screenshot default delegates to the shared allocator." },
     { "path": "tests/ux/generation-lock-exit-interrupted.walk.mjs", "entry_point": "walkEvidenceDir", "disposition": "enforced", "evidence": "Omitting receipt and screenshot paths now resolves both destinations under one fresh directory." },
-    { "path": "tests/ux/real-media-import.walk.mjs", "entry_point": "requireRealMediaAssets", "disposition": "not-affected", "evidence": "Direct execution still checks the registered assets. Nightly selection no longer launches it: it is registered in nightly-ci-exclusions.json (12-17)." }
+    { "path": "tests/ux/real-media-import.walk.mjs", "entry_point": "requireRealMediaAssets", "disposition": "not-affected", "evidence": "Direct execution still checks the registered assets. Nightly selection owns the missing-directory skip." }
   ],
   "recurrence_of": null,
   "recurrence": {
