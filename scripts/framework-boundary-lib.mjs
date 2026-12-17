@@ -87,6 +87,23 @@ export function validateRegistry(registry) {
         if (typeof rule.why !== 'string' || !rule.why.trim()) {
           errors.push(`${label}/${ruleId}: why 必须写清「自研它会失去框架的什么」`)
         }
+        if (rule.allow !== undefined) {
+          const nonEmpty = value => typeof value === 'string' && value.trim().length > 0
+          if (!Array.isArray(rule.allow) || !rule.allow.length) {
+            errors.push(`${label}/${ruleId}: allow 必须是非空数组`)
+          } else {
+            for (const [index, entry] of rule.allow.entries()) {
+              const key = `${label}/${ruleId}: allow[${index}]`
+              if (!nonEmpty(entry?.file)) errors.push(`${key}.file 必须是非空字符串`)
+              if (!Number.isInteger(entry?.maxHits) || entry.maxHits < 1) errors.push(`${key}.maxHits 必须是正整数`)
+              if (!nonEmpty(entry?.why)) errors.push(`${key}.why 必须是非空字符串`)
+              const names = entry?.withinFunctions
+              if (names !== undefined && (!Array.isArray(names) || !names.length || !names.every(nonEmpty))) {
+                errors.push(`${key}.withinFunctions 必须是非空字符串组成的非空数组`)
+              }
+            }
+          }
+        }
         try {
           new RegExp(rule.pattern, 'g')
         } catch {
@@ -96,6 +113,17 @@ export function validateRegistry(registry) {
     }
   }
   return errors
+}
+
+// 只认顶格具名函数和顶格闭括号，无法定位时不放行。
+function enclosingTopLevelFunction(source, index) {
+  let name = null
+  for (const line of source.slice(0, index).split('\n')) {
+    const declaration = /^(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/.exec(line)
+    if (declaration) name = declaration[1]
+    if (/^}/.test(line)) name = null
+  }
+  return name
 }
 
 /**
@@ -111,13 +139,20 @@ export function scanSources(sources, registry) {
         for (const [file, raw] of sources) {
           if (!capability.scope.some((prefix) => file.startsWith(prefix))) continue
           const source = stripComments(raw)
+          const allowEntry = rule.allow?.find(e => e.file === file)
+          let allowed = 0
           pattern.lastIndex = 0
           let match
           let count = 0
           let firstLine = 0
           while ((match = pattern.exec(source)) !== null) {
-            count += 1
-            if (count === 1) firstLine = source.slice(0, match.index).split('\n').length
+            if (allowEntry && allowed < allowEntry.maxHits
+              && (!allowEntry.withinFunctions || allowEntry.withinFunctions.includes(enclosingTopLevelFunction(source, match.index)))) {
+              allowed += 1
+            } else {
+              count += 1
+              if (count === 1) firstLine = source.slice(0, match.index).split('\n').length
+            }
             if (match[0] === '') pattern.lastIndex += 1
           }
           if (count === 0) continue

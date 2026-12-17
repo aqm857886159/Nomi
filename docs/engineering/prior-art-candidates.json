@@ -34,13 +34,13 @@
     },
     {
       "id": "pi-agent-1-10-upgrade",
-      "practice": "升级 @earendil-works/pi-{coding-agent,agent-core,ai,schema} 至 1.10.0：采用上游 agent loop 改进、超大图 400 错误自动恢复与 session compaction 原生能力，删除 electron/agentLane/ 围绕 1.7.0 限制手写的兜底代码",
+      "practice": "已采用 Pi 1.10.0。空预览和旧 V4 投影共用公开会话工厂，首次写入与重开显式指定项目目录。保留宿主重启审批与安全重放判定，未将特定请求体溢出识别视为通用图片恢复。",
       "evidence_tier": "open-source-code",
-      "source": "https://www.npmjs.com/package/@earendil-works/pi-coding-agent",
-      "how_to_trial": "拉取 @earendil-works/pi-*@1.10.0 类型与变更说明，对照 electron/agentLane/ 核对 AgentTool 与 AgentSession 变更后在试验分支升版，运行 pnpm run check:framework-boundary、pnpm run check:framework-surface 与 pnpm exec vitest run electron/agentLane/ 对比失败用例与可删自写行数。",
+      "source": "https://github.com/earendil-works/pi/releases/tag/v1.10.0",
+      "how_to_trial": "对比两版 dist/core/session-manager 与 dist/agent-loop 的声明和实现。运行 pnpm run check:framework-boundary、pnpm run check:framework-surface、pnpm exec vitest run electron/agentLane/laneReadonlyOpen.test.ts electron/agentLane/pi17RuntimeRegression.test.ts 及 tests/agent-runtime/lane-v4-session-migration.test.mts，检查原件字节、分支摘要、首次落盘 ID 和重开结果。",
       "target_area": "electron/agentLane/",
       "added_on": "2026-12-12",
-      "status": "candidate"
+      "status": "adopted"
     },
     {
       "id": "mcp-server-2-5-spec-and-skills",

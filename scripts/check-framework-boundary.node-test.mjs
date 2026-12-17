@@ -280,8 +280,70 @@ test('版本比较：只按数字段比大小，比不动就当没落后（宁�
   assert.equal(isVersionBehind('1.0.0', undefined), false)
 })
 
+test('allow 逐项校验文件、次数、理由和可选函数范围', () => {
+  const sample = structuredClone(registry)
+  const rule = sample.frameworks[0].capabilities[0].forbidden[0]
+  const entry = { file: 'app/runtime/session.ts', maxHits: 1, why: '只读预览' }
+  for (const allow of [null, {}, [], [null], [{ ...entry, file: ' ' }], [{ ...entry, maxHits: 0 }],
+    [{ ...entry, maxHits: 1.5 }], [{ ...entry, why: '' }], [{ ...entry, withinFunctions: 'preview' }],
+    [{ ...entry, withinFunctions: [] }], [{ ...entry, withinFunctions: ['preview', ' '] }]]) {
+    rule.allow = allow
+    assert.ok(validateRegistry(sample).some(error => error.includes('allow')), JSON.stringify(allow))
+  }
+  rule.allow = [entry]
+  assert.deepEqual(validateRegistry(sample), [])
+  const hits = scanSources(new Map([[entry.file, 'writeOwnSessionFile(a)\nwriteOwnSessionFile(b)']]), sample)
+  assert.equal(hits.get(identity).line, 2)
+})
+
+const real = JSON.parse(fs.readFileSync(new URL('../docs/engineering/framework-boundaries.json', import.meta.url), 'utf8'))
+const sessionFile = 'electron/agentLane/laneSession.mts'
+const memoryCall = '  SessionManager.inMemory(cwd)'
+const readonlyPair = [
+  'async function openReadonlyV4InMemory() {', memoryCall, '}',
+  'async function createInMemorySession() {', memoryCall, '}',
+]
+
+function checkSessionCalls(file, lines) {
+  const hits = scanSources(new Map([[file, lines.join('\n')]]), real)
+  const { errors } = evaluate({ hits, baseline: { debt: [] }, today: '2026-12-17' })
+  return { hits, errors }
+}
+
+test('允许消费会话的文件也不能自行放弃持久化', () => {
+  for (const file of ['electron/agentLane/laneWorkspace.mts', 'electron/agentLane/laneHost.mts']) {
+    const { errors } = checkSessionCalls(file, readonlyPair)
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /pi\/session-persistence\/opt-out-of-session-store/)
+  }
+})
+
+test('未超总次数也拦截可写路径和只读函数外的调用', () => {
+  const { errors, hits } = checkSessionCalls(sessionFile, [
+    'async function createNewSession() {', memoryCall, '}', ...readonlyPair.slice(0, 3),
+  ])
+  assert.equal(errors.length, 1)
+  assert.match(errors[0], /laneSession\.mts:2 命中 pi\/session-persistence\/opt-out-of-session-store/)
+  assert.equal([...hits.values()][0].hits, 1)
+  assert.equal(checkSessionCalls(sessionFile, [...readonlyPair.slice(0, 3), memoryCall]).errors.length, 1)
+})
+
+test('只读函数共用文件上限，第三次调用才报红', () => {
+  const { errors, hits } = checkSessionCalls(sessionFile, [
+    'async function openReadonlyV4InMemory() {', memoryCall, memoryCall, memoryCall, '}',
+  ])
+  assert.equal(errors.length, 1)
+  assert.match(errors[0], /laneSession\.mts:4 命中 pi\/session-persistence\/opt-out-of-session-store/)
+  assert.equal([...hits.values()][0].hits, 1)
+})
+
+test('两个只读投影各调用一次，无需登记基线债', () => {
+  const { errors, hits } = checkSessionCalls(sessionFile, readonlyPair)
+  assert.deepEqual(errors, [])
+  assert.equal(hits.size, 0)
+})
+
 test('legacy envelope comparisons are readers; declarations remain forbidden', () => {
-  const real = JSON.parse(fs.readFileSync(new URL('../docs/engineering/framework-boundaries.json', import.meta.url), 'utf8'))
   const file = 'electron/agentLane/fixture.ts'
   for (const source of ["if (raw.format !== 'nomi.pi-work-context') return;", 'raw.format === "nomi.pi-work-context"']) {
     const hits = scanSources(new Map([[file, source]]), real)

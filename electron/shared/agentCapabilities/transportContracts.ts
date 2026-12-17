@@ -3,13 +3,6 @@
 // 这里的八个类型描述的是「模型要调哪个工具、宿主准不准、结果与用量长什么样」，
 // 与**谁在跑那一轮**无关：`capabilityCore/*TransportAdapters.ts`、`projectAgentHost/`、
 // `skills/skillCapability.ts`、`ai/runtimeVendorError.ts` 都只认这一层。
-//
-// 为什么从 `electron/harness/runtime/runtimePort.ts` 搬出来：那个文件同时装着两批东西——
-// 这八个「谁跑都要用」的传输类型，和 `RuntimeTurnRequest/Hooks/Result` 那批「旧运行核
-// 一轮怎么跑」的类型。后者依赖 `harness/context/promptPipe`，且没有一个消费者活过阶段 4
-// 的切换；前者的消费者全都活着。混住一个文件的后果是：删 `harness/runtime/` 这个动作
-// 会同时删掉二十多个活文件唯一的类型来源。**搬走活的那一半**，旧文件对它们只留 re-export，
-// 旧通路一行逻辑不改（P1：不是第二份定义，是同一份换了住址）。
 import type { MediaImportRejection } from '../contracts/mediaImportPolicy'
 import type { ZodTypeAny } from 'zod'
 import type { ToolInputIssue } from '../agentLane/toolInputIssues'
