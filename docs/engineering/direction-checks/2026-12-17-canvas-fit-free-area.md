@@ -16,6 +16,8 @@
 | 85cb94206（12-10）「reserve arrival composer bounds in free view」 | 边缘提示自己抄了一份空地算法 | 空地算法散成多份 |
 | 12-17 协调点出（本次） | `canvasVisibleArea` 存的是宿主尺寸变化时发布的一份值；浮动 Agent 窗打开 / 拖动不改宿主尺寸，那份值过期，store 层 addNode 新卡落到浮窗底下 | 快照会过期 |
 | 12-17 #2026 验收第 2 轮（本次） | 新卡落点纵向夹进了空地，横向却只取整块舞台的 38%。浮窗被拉宽、缩放 0.43 时，空地仍放得下 600 宽的生成框，可这个点落在「空地两侧扣掉生成框外伸」那一条外面，「先在空地里找空位」整趟被跳过；螺旋从 3aaed5c0c（12-10）起只拿节点本体比，生成框压进浮窗 186px | 同上：一个轴拿空地、另一个轴拿整块舞台 |
+| 12-17 #2026 第 3 轮（CI 49987700244 Core Flow 两处红） | 「适应」改框进空地后缩放 0.226 → 0.211。跟手走查「叠放拖出」靠粘贴碰巧叠成一叠，3 份副本落到放大后的视口外、DOM 里没有；拖平移走查在整块舞台里找平移起点，起点落到右侧 0.86 列，整笔停在 Agent 栏拖柄上，量到的 18 次重排全是拖柄的悬停过渡 | 走查的前提没从主人取，随「看得见的那块」漂移：和上面同一类，只是这回绕开主人的是走查 |
+| 同轮（协调点出） | 第 2 轮让预览回填桥在 nodes 订阅里每次现量 DOM，主线这里读发布值、不碰 DOM | 现量和热路径没分读法 |
 
 ### 2. 为什么这一类会一直出现
 
@@ -31,6 +33,8 @@
 | 新入口再抄一份空地算式 | `rg -n "resolveFreeViewRect\(" src --glob '!**/*.test.*'`：只该剩 `selectionComposerViewport.ts` 的 `editingView` 和对话里定位节点的 `revealNodeFromChat.ts`（那里只扣浮窗，问题不同，见 §6 下） |
 | 浮窗打开 / 拖动后 Agent 建卡落到浮窗底下 | `src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.visibleArea.test.tsx`：宿主不改尺寸、只挪浮窗，下一次读就得换块 |
 | 落点再有一个轴回到按整块舞台取，浮窗或停靠条一挪，新卡的生成框就落到它们底下 | `src/workbench/generationCanvas/store/canvasVisibleArea.test.ts`「free area narrowed by a widened Agent float」；`tests/ux/canvas-fit-free-area.walk.mjs` 第二幕（浮窗拉宽、缩到约 51%、加节点条新建图片） |
+| 下一次改「适应」或可见区，又有走查在整块舞台里找长笔画的起点、或靠粘贴碰巧摆位，量到的就不是它要量的 | 本轮两条已改成从主人取：`tests/ux/canvas-drag-pan-gestures.walk.mjs` 平移起点经 `readCanvasFreeArea`（E2E 桥 `__nomiReadCanvasView` → `readCanvasView()`）在空地里扣掉一整笔再找；`tests/ux/canvas-follow-hand/scenarios-canvas.mjs` 第 0 轮经 store 码成一叠 |
+| 热路径又调现量 | `src/workbench/generationCanvas/resultMediaBackfillBridge.test.ts` 数 `readCanvasView` 调用次数，回填桥要求 0 次 |
 
 **复查日 2027-01-17**：这一个月里改到这五个文件的 PR，没有再因为「某处没扣停靠条 / 浮窗」而修第二次。如果还有，就重新打开这份复盘，把「看得见的那块」做成画布宿主上下文里唯一能拿到的值（hook 不再收 `host`）。
 
@@ -65,6 +69,8 @@
 ### 7. 用户要权衡的核心
 
 「适应」以后永远框进看得见的那一块，代价是全览比以前小一点点（停靠条那一条高度）。这次属于小界面改动，由协调自批。
+
+- 第 3 轮：两条走查的判据和分母都不动，只改布置。拖平移「平移是纯合成」：修前本机 20–22 次 / 60 帧（CI 18–20），修后回到主线那一档；跟手「叠放拖出」：修前本机不可达 4、两条 FAIL，修后不可达 0。回填桥单测在第 2 轮代码上红（现量 2 次，应为 0）。
 
 ## 特征测试清单
 
