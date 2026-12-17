@@ -14,6 +14,7 @@
 | external-agent-gate 12-13 夜起红 | ac8e0ecf8 / b91671732 把 MCP 文本块改成给人看的散文，走查仍从文本里抠 JSON 读 contract | 谁读哪份输出没有登记，改写的一方不知道要跑它 |
 | agent-gpt6 12-12 夜起红 | 12-05 拍板新对话默认档从中起，走查仍按「没选档不带 include」判 | 拍板落进产品，读它的走查没有跟 |
 | archetype-batch1 停在第 3 个样 | 12-15 发送键按余额判（`sendCostLowBalance.ts`），演练替身答余额 1，Seedance 2.5 1080p 约 16.7 积分 → ↑ 变「去充值」，点了既无请求也无确认框，干等到 120 秒 | 同上；且与 12-15 Metaso 同一形状（`_paidRun.mjs` 里注释已写「仅够接入还不够」），没有扩到 APIMart |
+| windows-freeze-sweep 12-17 连红三轮（导入 → 第 8 步 → 第 9 步「切回项目库」） | 走查 09-24 写成时用 `getByText('项目库').first().click()` 回库；10-08 外壳重设计（f59b38d80）后这几个字只在项目库里当「你在这」标签，回库搬进顶栏项目菜单；10-15 分诊 42 条找旧外壳入口时，raw-shell-anchor 门岗没收这个形状；10-27 起这条走查按前台声明跳过，所以一直没人发现 | 门岗漏形状：外壳位置的唯一出口 `tests/ux/_shell.mjs` 早有 `backToLibrary()`，门岗没把这种手抄写法列进去 |
 
 ### 2. 为什么这一类会一直出现
 
@@ -29,6 +30,7 @@
 | 下一次改 MCP 文本投影，读 contract 的走查又红 | 走查读 `preview.outcome.contract`（`tests/ux/external-agent-gate-confirm.paid.mjs`），不解析文本；演练档跑绿 |
 | 别的走查再写死 125 当退出码 | `node --test scripts/nightly-walk-summary.node-test.mjs`：tests/ux 里除 `_walkSkipCode.mjs` 外无字面 125 退出码 |
 | 发送键新增一类拦截（价目、额度），演练替身答的数不够，演练停在点击之后 | `npx vitest run tests/ux/_paidRun.test.mjs`：APIMart 替身余额 ≥ 100 |
+| 又有走查手写点外壳文字回库，外壳一改就悬空 | `node scripts/check-walkthroughs.mjs`：raw-shell-anchor=0；`node --test scripts/check-walkthroughs.node-test.mjs`：sweep 修前那 3 处原样都报；在库里等「项目库」出现、点「生成」都不报 |
 
 **复查日 2027-01-17**：夜跑问题单连续两周内没有「全是跳过却红」，批 0 的演练无新增「过时」类红；有就重开。
 
@@ -51,6 +53,8 @@
 | 删掉 | 删夜跑里的跳过概念 | 前台 / 真实素材类走查无处声明 | — | 高 | 否 |
 
 不加「改投影 → 跑演练」的分档映射（协调 12-17 定）：根因是走查从文本块抠 contract，而文本块本来就是给人看的、会改；走查改读结构化结果 `nomiOutcome`（MCP 规范放机器可读结果的地方）后，改文本投影就弄坏不了它，这一类从源头消掉，再加一张没有任何步骤读的映射只是死代码。ac8e0ecf8 / b91671732 当时没跑这条演练，是因为付费脚本不进 PR 的任何名单、夜里批 0 才跑；现在走查不再依赖文本，那两个 PR 的形状不会再造成红。
+
+sweep 第 9 步（协调 12-17 定）：本该在 10-15 分诊那一步拦住，当时 raw-shell-anchor 门岗漏了 `getByText('项目库')…click` 这个形状。「被跳过太久」只是没人发现的原因，不是根因。改法：门岗补上这个形状，只抓「点」它，在库里等这几个字出现不抓；sweep 那 3 处改调 `backToLibrary()`。不给 `tests/ux/nightly-ci-exclusions.json` 加到期日：sweep 从没进过那份清单，清单里那 36 条要真密钥或真素材，夜里本来就跑不了，加了到期日也只会被挪日期，和 12-16 欠账复盘里归的是同一类。模块切换（生成 / 预览 / 创作）不收进门岗：裸按钮名在 tests/ux 和 evals 里有 154 处，和节点上的「生成」键在字面上分不开，正则拦不准。
 
 ### 7. 用户要权衡的核心
 
