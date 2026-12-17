@@ -1,7 +1,7 @@
 // 付费走查的覆盖边界：每个 *.paid.mjs 要么走 openPaidWalk（自动配出网名单、被挡即失败、花钱前核闸），
 // 要么在 _paidRun.mjs 的例外表里写明理由与它自己的网络护栏。
 // 另钉一条（2026-10-24，B3 起因）：每个 buildMarkers 的标记都还原样留在产品源码里——被验的修复改写了，这里先红，不等付费那天。
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -327,7 +327,7 @@ describe('openPaidWalk · 接入先于开项目，不靠走查记得顺序', () 
       fs.writeFileSync(options.env.NOMI_WALK_NET_LOG, `${JSON.stringify({ kind: 'guard-loaded', layers: ['fetch', 'socket', 'chromium'] })}
 `)
       return {
-        report: {}, settingsDir: '', userDataDir: '', fixture: { close: async () => {} }, stopApp: async () => {},
+        report: {}, settingsDir: '', userDataDir: '', fixture: { close: async () => {} }, appProcessTrees: [], stopApp: async () => {},
         start: async () => ({ win }), newProject: async () => { calls.push('newProject'); return { projectId: 'project-1' } },
         finish: async () => {},
       }
@@ -534,6 +534,7 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
   const metaso = { vendorKey: 'metaso', modelKey: 'MiniMax-H3' }
   function fakeWalk({ media = [] } = {}) {
     const root = makeTempDir('nomi-rehearsal-walk-')
+    const appProcessTrees = []
     const tempRoot = path.join(root, 'isolated')
     const outputDir = path.join(root, 'evidence')
     const projectRoot = path.join(tempRoot, 'projects', 'p1')
@@ -547,7 +548,7 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
       const report = { tempRoot, outputDir, projectRoot }
       return {
         report, outputDir, settingsDir: path.join(tempRoot, 'settings'), userDataDir: path.join(tempRoot, 'user-data'), fixture: { close: async () => {} },
-        stopApp: async () => { seen.stopped += 1 },
+        appProcessTrees, stopApp: async () => { seen.stopped += 1 },
         start: async () => ({ win: { id: 'win' } }), newProject: async () => ({ projectId: 'project-1' }),
         finish: async (error, { collect } = {}) => {
           const failures = error ? [error] : []
@@ -568,7 +569,15 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
       startStandIn: vi.fn(async (options) => { const to = `http://127.0.0.1:${40000 + standInCount++}`; return { options, origin: to, redirect: { from: options.origin, to }, close: vi.fn(async () => {}) } }),
     }
     const vendorBlock = `${JSON.stringify({ kind: 'blocked', via: 'chromium', method: 'POST', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/videos/generations' })}\n`
-    return { seen, deps, receipts, vendorBlock, root }
+    return { seen, deps, receipts, vendorBlock, root, appProcessTrees, tempRoot }
+  }
+  // App 关窗后还在往隔离副本里写的子进程（12-17 两晚演练「隔离副本没删干净」的形状）：每 10ms 建目录、追加一行，
+  // 写 forMs 毫秒后自己退出；forMs 不给就一直写。
+  const lateWriter = (file, forMs) => {
+    const code = `const fs = require('node:fs'); const path = require('node:path'); const file = ${JSON.stringify(file)}; const end = ${forMs ?? 'Infinity'} + Date.now();
+      process.stdout.write('writing\\n'); const tick = () => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, 'x'); if (Date.now() < end) setTimeout(tick, 10) }; tick()`
+    const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'ignore'] })
+    return { child, ready: new Promise((resolve) => child.stdout.once('data', resolve)), exited: new Promise((resolve) => child.once('exit', resolve)) }
   }
   const noKeyEnv = (root) => ({ NOMI_PAID_REHEARSAL: 'no-key', CI: '', APIMART_API_KEY: 'sk-real-looking-key-0123456789', NOMI_REAL_PROFILE_USER_DATA: path.join(root, 'no-such-real-profile') })
   const openAndLock = async (deps, env, models = MODELS) => {
@@ -789,6 +798,44 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     process.exitCode = 0
   })
 
+  it('收尾时 App 的子进程还在往副本里写、在上限内退了：等它退完再删，副本删干净、演练照过', async () => {
+    const { seen, deps, receipts, vendorBlock, root, appProcessTrees, tempRoot } = fakeWalk()
+    const paid = await openAndLock({ ...deps, appTreeExitBoundMs: 10_000 }, noKeyEnv(root))
+    const writer = lateWriter(path.join(tempRoot, 'user-data', 'logs', 'main.log'), 800)
+    await writer.ready
+    appProcessTrees.push([writer.child.pid])
+    fs.appendFileSync(seen.options.env.NOMI_WALK_NET_LOG, vendorBlock)
+    await paid.finish(undefined)
+    await writer.exited
+    // 不等就删：子进程接着写会把副本建回来（删完那一刻查不到，过一会儿又在了）。
+    expect(fs.existsSync(tempRoot)).toBe(false)
+    expect(paid.walk.report.isolatedCopyRemoved).toBe(true)
+    expect(paid.walk.report.appTreeLingering).toBeUndefined()
+    expect(receipts[0].verdict.passed).toBe(true)
+    process.exitCode = 0
+  })
+
+  it('收尾时 App 的子进程到上限还开着副本里的文件：判红、报出 pid 和文件；照样强杀再删副本（凭据密文不留盘）', async () => {
+    const { seen, deps, receipts, vendorBlock, root, appProcessTrees, tempRoot } = fakeWalk()
+    const paid = await openAndLock({ ...deps, appTreeExitBoundMs: 300 }, noKeyEnv(root))
+    const writer = lateWriter(path.join(tempRoot, 'user-data', 'logs', 'main.log'))
+    try {
+      await writer.ready
+      appProcessTrees.push([writer.child.pid])
+      fs.appendFileSync(seen.options.env.NOMI_WALK_NET_LOG, vendorBlock)
+      await paid.finish(undefined)
+      await writer.exited
+      expect(paid.walk.report.result).toBe('failed')
+      expect(paid.walk.report.error).toContain(`pid ${writer.child.pid}`)
+      expect(paid.walk.report.appTreeLingering).toMatchObject([{ pid: writer.child.pid }])
+      expect(fs.existsSync(tempRoot)).toBe(false)
+      expect(receipts[0].verdict.passed).toBe(false)
+    } finally {
+      writer.child.kill('SIGKILL')
+      process.exitCode = 0
+    }
+  })
+
   it('R7 · 演练里收据出现供应商任务号 → 判红（请求到了供应商）', async () => {
     const node = { id: 'n1', kind: 'video', meta: {}, runs: [{ id: 'r1', taskId: 'task-123', status: 'running' }] }
     const { seen, deps, receipts, vendorBlock, root } = fakeWalk({ media: [node] })
@@ -924,7 +971,7 @@ describe('paid walk · 服务商余额 / 额度错误判「未验证」，产品
       return {
         report, outputDir, settingsDir: path.join(tempRoot, 'settings'), userDataDir: path.join(tempRoot, 'user-data'),
         fixture: { close: async () => {}, unexpected: [] },
-        stopApp: async () => {},
+        appProcessTrees: [], stopApp: async () => {},
         start: async () => ({ win: { id: 'win' } }),
         newProject: async () => ({ projectId: 'project-1', projectRoot }),
         finish: async (error, options2 = {}) => finalizeRuntimeWalk(report, { error, ...options2, cleanup: [] }),
