@@ -57,7 +57,7 @@ it('a failed prerequisite stays visible even when the shot itself is recoverable
 it('an active prerequisite owns feedback even if the shot has an old result', () => {
   const html = renderToStaticMarkup(React.createElement(NodeGenerationStatus, {
     node,
-    keyframeNode: { ...node, id: 'keyframe', status: 'running', progress: { phase: 'generating', updatedAt: Date.now() - 12000 } },
+    keyframeNode: { ...node, id: 'keyframe', status: 'running', progress: { heartbeat: { phase: 'generating', updatedAt: Date.now() - 12000 }, updatedAt: Date.now() - 12000 } },
   }))
   expect(html).toContain('生成中')
   expect(html).not.toContain('已保存到项目')

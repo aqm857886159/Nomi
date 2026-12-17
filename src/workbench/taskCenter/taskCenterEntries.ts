@@ -1,4 +1,5 @@
 import { classifyGenerationError } from '../observability/classifyError'
+import { progressViewOf } from '../generationCanvas/model/progressView'
 import { generationFeedback } from '../observability/generationFeedback'
 import { generationFailureActions } from '../observability/generationFailureActions'
 import { offersPaidRerun } from '../../../electron/shared/generationFailureCopy'
@@ -144,7 +145,7 @@ export function buildTaskCenterView(input: {
     const historical = outcome === 'error' && !recoverable && isSupersededSessionFailure(entry, node, isLatestForNode)
     const live = group === 'running' || group === 'queued'
     const percent = group === 'running'
-      ? (typeof matchedRun?.progress?.percent === 'number' ? matchedRun.progress.percent : node?.progress?.percent)
+      ? (progressViewOf(matchedRun)?.percent ?? progressViewOf(node)?.percent)
       : undefined
     const errorText = entry.error || matchedRun?.error
     const elapsed = elapsedFor(entry.startedAt ?? matchedRun?.startedAt, entry.endedAt ?? matchedRun?.completedAt, now)
@@ -218,7 +219,7 @@ export function buildTaskCenterView(input: {
       const { group, outcome, recoverable } = persistedRunRowState(run, node, isLatestForNode)
       const live = group === 'running' || group === 'queued'
       const percent = group === 'running'
-        ? (typeof run.progress?.percent === 'number' ? run.progress.percent : isLatestForNode ? node.progress?.percent : undefined)
+        ? (progressViewOf(run)?.percent ?? (isLatestForNode ? progressViewOf(node)?.percent : undefined))
         : undefined
       const elapsed = elapsedFor(run.startedAt, run.completedAt, now)
       const meta = group === 'done'

@@ -126,7 +126,9 @@ function mutate(graph: Graph, random: () => number): Graph {
   // 只改一个与图无关的字段（生成进度）——最常见的那种写入。
   const index = Math.floor(random() * graph.nodes.length)
   const nodes = graph.nodes.slice()
-  nodes[index] = { ...nodes[index], progress: { percent: Math.floor(random() * 100), updatedAt: Math.floor(random() * 1e6) } }
+  const percent = Math.floor(random() * 100)
+  const updatedAt = Math.floor(random() * 1e6)
+  nodes[index] = { ...nodes[index], progress: { report: { percent, updatedAt }, updatedAt } }
   return { nodes, edges: graph.edges }
 }
 
@@ -170,7 +172,7 @@ describe('生成框依赖面签名', () => {
     const edges: GenerationCanvasEdge[] = [{ id: 'e', source: 'ref', target: 'shot', mode: 'reference' } as GenerationCanvasEdge]
     const select = createComposerGraphSelector('shot')
     const first = select({ nodes: [upstream, target, other], edges })
-    const progressed = select({ nodes: [upstream, target, { ...other, progress: { percent: 40, updatedAt: 2 } }], edges })
+    const progressed = select({ nodes: [upstream, target, { ...other, progress: { report: { percent: 40, updatedAt: 2 }, updatedAt: 2 } }], edges })
     expect(progressed).toBe(first)
     const moved = select({ nodes: [upstream, target, { ...other, position: { x: 99, y: 0 } }], edges })
     expect(moved).toBe(first)

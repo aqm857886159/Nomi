@@ -69,7 +69,7 @@ export function kindsFixture(locale: Locale): GenerationListFixture {
     node({ id: 'ref-look', kind: 'character', title: L(locale, '雨夜妆造', 'Rain look'), meta: { referenceSheet: true, storyboardDesignId: DESIGN_ID, anchorId: 'look' } }),
     // 分镜镜头（前两镜落了画布）
     node({ id: 'shot-1', kind: 'video', title: '', prompt: design.plan.shots[0].prompt, status: 'success', meta: { ...videoMeta('16:9'), storyboardDesignId: DESIGN_ID, shotId: 's1' }, ...videoResult('shot-1', shotArt(1, '16:9', '#384d67|#111827')) }),
-    node({ id: 'shot-2', kind: 'video', title: '', prompt: design.plan.shots[1].prompt, status: 'running', progress: { percent: 40 } as never, meta: { ...videoMeta('9:16'), storyboardDesignId: DESIGN_ID, shotId: 's2' } }),
+    node({ id: 'shot-2', kind: 'video', title: '', prompt: design.plan.shots[1].prompt, status: 'running', progress: { report: { percent: 40, updatedAt: 1 }, updatedAt: 1 }, meta: { ...videoMeta('9:16'), storyboardDesignId: DESIGN_ID, shotId: 's2' } }),
     // 第 3 镜落了画布、还没生成：列表里是草稿卡（画面区放提示词文字）。
     node({ id: 'shot-3', kind: 'video', title: '', prompt: design.plan.shots[2].prompt, meta: { ...videoMeta('16:9'), storyboardDesignId: DESIGN_ID, shotId: 's3' } }),
     // 画布分组：海报试稿

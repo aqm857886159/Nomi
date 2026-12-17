@@ -75,7 +75,7 @@ describe('直接剪辑：落卡 / 进度 / 结果', () => {
     const jobId = fixture.trim.mock.calls[0][0].jobId
     fixture.progressListener?.({ jobId: 'someone-else', ratio: 0.9 })
     fixture.progressListener?.({ jobId, ratio: 0.62 })
-    expect(state().nodes.find((node) => node.id === card.id)?.progress).toMatchObject({ percent: 62 })
+    expect(state().nodes.find((node) => node.id === card.id)?.progress?.report).toMatchObject({ percent: 62 })
     finish({ url: 'nomi-local://trimmed', durationSeconds: 12 })
     await flush()
     expect(state().nodes.find((node) => node.id === card.id)).toMatchObject({ status: 'success', result: { type: 'video', url: 'nomi-local://trimmed' } })

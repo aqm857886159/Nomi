@@ -144,7 +144,7 @@ try {
     await expect(win.locator('[data-video-clip-panel]')).toBeVisible()
     await win.getByRole('button', { name: L.confirm, exact: true }).click()
     await expect.poll(async () => newCards(await snapshot())[0]?.status, { timeout: stationTimeout({ operations: 1 }) }).toBe('running')
-    await expect.poll(async () => newCards(await snapshot())[0]?.progress?.percent ?? 0, { timeout: stationTimeout({ operations: 2 }) }).toBeGreaterThan(0)
+    await expect.poll(async () => newCards(await snapshot())[0]?.progress?.report?.percent ?? 0, { timeout: stationTimeout({ operations: 2 }) }).toBeGreaterThan(0)
     const [card] = newCards(await snapshot())
     cardId = card.id
     await confirmQuit(async () => {
@@ -187,7 +187,7 @@ try {
   await task('03-retry-restarts-the-same-card-and-cancel-removes-it', async () => {
     await win.locator(`${nodeSel(cardId)} [role="alert"]`).getByRole('button', { name: L.retry }).click()
     await expect.poll(async () => (await snapshot()).nodes.find((node) => node.id === cardId)?.status, { timeout: stationTimeout({ operations: 1 }) }).toBe('running')
-    await expect.poll(async () => (await snapshot()).nodes.find((node) => node.id === cardId)?.progress?.percent ?? 0, { timeout: stationTimeout({ operations: 2 }) }).toBeGreaterThan(0)
+    await expect.poll(async () => (await snapshot()).nodes.find((node) => node.id === cardId)?.progress?.report?.percent ?? 0, { timeout: stationTimeout({ operations: 2 }) }).toBeGreaterThan(0)
     await win.locator(nodeSel(cardId)).getByRole('button', { name: L.cancel }).click()
     await expect.poll(async () => newCards(await snapshot()).length, { timeout: stationTimeout({ operations: 1 }) }).toBe(0)
     const state = await snapshot()
