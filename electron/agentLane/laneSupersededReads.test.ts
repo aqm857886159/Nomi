@@ -1,4 +1,4 @@
-// NF-0928-0003 类边界：判据从动词声明派生——只有读动词、只有成功的、只有同一资源（语义入参归一后相同）才通过 SessionManager 原生 appendContextEdit 互相取代。
+// NF-0928-0003：同资源的新快照只取代可见的旧快照，交互回答始终保留。
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +8,7 @@ import type { ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacin
 import { PREVIEW_MAX_BASE64 } from '../shared/agentCapabilities/timelineRead'
 import { LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
 import { recordSupersededReadEdits, supersededReadNote } from './laneContextBudget.mjs'
-import { openLaneSession } from './laneSession.mjs'
+import { openLaneSession, type LaneSession } from './laneSession.mjs'
 
 const call = (id: string, name: string, args: unknown) => ({
   role: 'assistant',
@@ -28,11 +28,27 @@ const texts = (messages: readonly AgentMessage[]) => messages.flatMap((message) 
   ? [(message.content[0] as { text: string }).text]
   : [])
 
-async function projectAfterRecording(messages: readonly AgentMessage[], specs: readonly ModelFacingToolSpec[]) {
+async function withSession<T>(run: (session: LaneSession) => Promise<T>) {
   const projectDir = await mkdtemp(join(tmpdir(), 'nomi-superseded-'))
   const handle = await openLaneSession({ projectDir })
   try {
-    const { session } = handle
+    return await run(handle.session)
+  } finally {
+    await handle.release()
+    await rm(projectDir, { recursive: true, force: true })
+  }
+}
+
+const editedTargets = (session: LaneSession) => session.branchEntries().flatMap(entry =>
+  entry.type === 'context_edit' ? [entry.targetId] : [])
+
+async function appendRead(session: LaneSession, id: string) {
+  await session.appendMessage(call(id, 'read_script', {}))
+  return session.appendMessage(result(id, 'read_script', id))
+}
+
+async function projectAfterRecording(messages: readonly AgentMessage[], specs: readonly ModelFacingToolSpec[]) {
+  return withSession(async session => {
     for (const message of messages) {
       const id = await session.appendMessage(message)
       if (message.role === 'toolResult') {
@@ -41,15 +57,71 @@ async function projectAfterRecording(messages: readonly AgentMessage[], specs: r
     }
     return {
       projected: session.buildSessionContext().messages,
+      projection: session.manager.buildSessionProjection().messages,
+      targets: editedTargets(session),
       rawBranch: session.branchEntries().flatMap((entry) => entry.type === 'message' ? [entry.message] : []),
     }
-  } finally {
-    await handle.release()
-    await rm(projectDir, { recursive: true, force: true })
-  }
+  })
 }
 
 describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () => {
+  it.each([20, 100, 201])('edits each stale snapshot exactly once over %i successful reads', async count => {
+    await withSession(async session => {
+      const ids: string[] = []
+      for (let i = 0; i < count; i++) {
+        const id = await appendRead(session, String(i))
+        await recordSupersededReadEdits(session, LANE_MODEL_TOOL_CATALOG, id)
+        expect(editedTargets(session)).toEqual(ids)
+        ids.push(id)
+      }
+      expect(texts(session.buildSessionContext().messages).at(-1)).toBe(String(count - 1))
+    })
+  })
+
+  it('keeps every answer to identical questions in both session projections', async () => {
+    const args = { questions: [{ question: '选哪个镜头？' }] }
+    const answers = ['第二镜', '改用第一镜', '还是第二镜']
+    const messages = answers.flatMap((answer, i) => [
+      call(String(i), 'ask_user', args), result(String(i), 'ask_user', answer),
+    ])
+    const { targets, projection, projected } = await projectAfterRecording(messages, LANE_MODEL_TOOL_CATALOG)
+    expect(targets).toEqual([])
+    expect(texts(projection)).toEqual(answers)
+    expect(texts(projected)).toEqual(answers)
+  })
+
+  it('respects historical edits and omissions only on their own branch', async () => {
+    await withSession(async session => {
+      const root = await appendRead(session, 'root')
+      await session.appendContextEdit(root, { content: [{ type: 'text', text: 'legacy note' }] })
+      const hidden = await appendRead(session, 'hidden')
+      await session.appendContextEdit(hidden, null)
+      const tip = await appendRead(session, 'main')
+      expect(await recordSupersededReadEdits(session, LANE_MODEL_TOOL_CATALOG, tip)).toBe(false)
+      expect(editedTargets(session)).toEqual([root, hidden])
+      expect(texts(session.buildSessionContext().messages)).toEqual(['legacy note', 'main'])
+
+      session.branchTo(root)
+      const fork = await appendRead(session, 'fork')
+      expect(await recordSupersededReadEdits(session, LANE_MODEL_TOOL_CATALOG, fork)).toBe(true)
+      expect(editedTargets(session)).toEqual([root])
+      session.branchTo(tip)
+      expect(texts(session.buildSessionContext().messages)).toEqual(['legacy note', 'main'])
+    })
+  })
+
+  it('leaves snapshots outside the retained context untouched', async () => {
+    await withSession(async session => {
+      await appendRead(session, 'summarized')
+      const kept = await session.appendMessage({ role: 'user', content: '继续', timestamp: 1 })
+      await session.appendCompaction('summary', kept, 100)
+      const id = await appendRead(session, 'current')
+      await recordSupersededReadEdits(session, LANE_MODEL_TOOL_CATALOG, id)
+      expect(editedTargets(session)).toEqual([])
+      expect(texts(session.buildSessionContext().messages)).toEqual(['current'])
+    })
+  })
+
   it('a later read of the same resource replaces the earlier copy in SessionManager projection while preserving raw transcript; {} and {scope:"full"} are the same resource', async () => {
     const { projected, rawBranch } = await projectAfterRecording([
       call('a', 'read_script', {}),
@@ -57,7 +129,7 @@ describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () =>
       call('b', 'read_script', { scope: 'full' }),
       result('b', 'read_script', 'NEW'),
     ], LANE_MODEL_TOOL_CATALOG)
-    expect(texts(projected)).toEqual([supersededReadNote('read_script', 'b'), 'NEW'])
+    expect(texts(projected)).toEqual([supersededReadNote('read_script'), 'NEW'])
     expect(texts(rawBranch)).toEqual(['OLD', 'NEW'])
   })
 
@@ -73,7 +145,7 @@ describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () =>
     expect(texts(projected)).toEqual(['FULL', 'SELECTION', 'refused', 'WRITTEN', 'WRITTEN AGAIN'])
   })
 
-  it('every read verb in the catalog takes part, and no write verb does (derived, not a hand list)', async () => {
+  it('only non-interactive reads in the catalog replace older results', async () => {
     for (const spec of LANE_MODEL_TOOL_CATALOG) {
       const { projected } = await projectAfterRecording([
         call('a', spec.name, {}),
@@ -81,7 +153,8 @@ describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () =>
         call('b', spec.name, {}),
         result('b', spec.name, 'NEW'),
       ], [spec])
-      expect(texts(projected)[0], spec.name).toBe(spec.effect === 'read' ? supersededReadNote(spec.name, 'b') : 'OLD')
+      const snapshot = spec.effect === 'read' && spec.nextAction === 'none'
+      expect(texts(projected)[0], spec.name).toBe(snapshot ? supersededReadNote(spec.name) : 'OLD')
     }
   })
 })
@@ -94,11 +167,12 @@ it('bounds projected preview count and bytes while keeping revision and frame co
   })
   const visible = (messages: readonly AgentMessage[]) => messages.flatMap(msg =>
     msg.role === 'toolResult' && msg.content.some(part => part.type === 'image') ? [msg.toolCallId] : [])
-  const { projected, rawBranch } = await projectAfterRecording([
+  const { projected, rawBranch, targets } = await projectAfterRecording([
     preview('old', 'a', 3), preview('other', 'a', 2), preview('duplicate', 'a'),
     preview('before', 'a'), preview('after', 'b'), preview('next', 'b', 1),
   ], [])
   expect(visible(projected)).toEqual(['other', 'before', 'after', 'next'])
+  expect(targets).toHaveLength(2)
   expect(visible(rawBranch)).toHaveLength(6)
   const full = await projectAfterRecording([
     preview('old', 'a'), preview('before', 'b', 0, PREVIEW_MAX_BASE64), preview('after', 'c', 0, PREVIEW_MAX_BASE64),
