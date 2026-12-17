@@ -3,7 +3,7 @@
 //
 // 用法（主进程 dist-electron，渲染端本仓 vite dev；要先 `pnpm run build:electron`、起 `npx vite --port <P>`）：
 //   set -a; . ~/.nomi-secrets.env; set +a
-//   NOMI_WALK_RENDERER_URL=http://127.0.0.1:<P>/ node tests/ux/director-3dbox-3b-agent.walk.mjs
+//   NOMI_WALK_RENDERER_URL=http://127.0.0.1:<P>/ node tests/ux/director-3dbox-3b-agent.paid.mjs
 //
 // 纪律：
 //   · 隔离资料目录（.tmp/director-3dbox-3b-agent），**不读用户真实资料目录**；Agent 模型 = DeepSeek 官方（密钥只经
@@ -16,9 +16,10 @@ import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
+import { paidProviderKey, paidProviderKeyHint } from './_paidProviderKey.mjs'
 
-const API_KEY = process.env.DEEPSEEK_API_KEY
-if (!API_KEY) throw new Error('需要 DEEPSEEK_API_KEY（真实 Agent 模型，不许 mock）：set -a; . ~/.nomi-secrets.env; set +a')
+const API_KEY = paidProviderKey('DEEPSEEK_API_KEY')
+if (!API_KEY) throw new Error(`需要 DEEPSEEK_API_KEY（真实 Agent 模型，不许 mock）：set -a; . ~/.nomi-secrets.env; set +a。${paidProviderKeyHint('DEEPSEEK_API_KEY')}`)
 const rendererUrl = process.env.NOMI_WALK_RENDERER_URL
 if (!rendererUrl) throw new Error('需要 NOMI_WALK_RENDERER_URL（本仓 vite dev 地址），见文件头用法')
 const VENDOR = 'deepseek-official'

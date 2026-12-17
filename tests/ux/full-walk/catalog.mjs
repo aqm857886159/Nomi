@@ -295,7 +295,7 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
       { id: 'success', kind: 'terminal', visibleText: ['generationCommon.versionCards.expandAria'], actions: ['下载', '设为首帧'], owner: 'src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx#NodeVersionCardsHost' },
       { id: 'error', kind: 'terminal', visibleText: ['generationCommon.observability.action.retry.main'], actions: ['重试'], owner: 'src/workbench/observability/classifyError.ts#classifyGenerationError' },
     ].map(Object.freeze)),
-    scripts: Object.freeze(['tests/ux/full-walk/playbooks/pb02-reference-image.walk.mjs', 'tests/ux/full-walk/playbooks/pb07-storyboard-prompt-truth.walk.mjs', 'tests/ux/full-walk/playbooks/pb91-storyboard-dragon.paid.mjs', 'tests/ux/pr619-reference-task.walk.mjs']),
+    scripts: Object.freeze(['tests/ux/full-walk/playbooks/pb02-reference-image.walk.mjs', 'tests/ux/full-walk/playbooks/pb07-storyboard-prompt-truth.walk.mjs', 'tests/ux/full-walk/playbooks/pb91-storyboard-dragon.paid.mjs', 'tests/ux/pr619-reference-task.paid.mjs']),
     invariants: Object.freeze([1, 3, 5]),
     metric: Object.freeze({ success: 'generation.completed{capability=image-edit,result=success}', failure: 'generation.completed{capability=image-edit,result=failure}', owner: 'src/workbench/api/taskApi.ts' }),
   }),

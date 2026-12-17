@@ -23,6 +23,7 @@
 //   run 层保证一个字都覆盖不到它。
 import fs from 'node:fs'
 import net from 'node:net'
+import { paidProviderKey } from './_paidProviderKey.mjs'
 import path from 'node:path'
 import {
   assertBuilt,
@@ -237,12 +238,12 @@ async function escapeHatchArm() {
 
 assertBuilt()
 
-const apiKey = process.env.DEEPSEEK_API_KEY || ''
+const apiKey = paidProviderKey('DEEPSEEK_API_KEY')
 if (apiKey) {
   console.log('\n▶ A 臂：真 key + DeepSeek 官方 OpenAI 兼容端点')
   await realProviderArm(apiKey)
 } else {
-  console.log('\n▶ A 臂跳过：没有 DEEPSEEK_API_KEY（source ~/.nomi-secrets.env 后再跑）')
+  console.log('\n▶ A 臂跳过：没有 DEEPSEEK_API_KEY 或没设 NOMI_SPEND_OK=1（花钱的跑法：source ~/.nomi-secrets.env 并设 NOMI_SPEND_OK=1 后再跑）')
 }
 
 console.log('\n▶ B 臂：免费自检那条路吊死之后的逃生口（零额度、零外网）')

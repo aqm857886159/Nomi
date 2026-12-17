@@ -28,10 +28,11 @@ import {
   APIMART_TEXT_MODEL_KEYS, collectAppLogs, envKeyOf, filesContainingSecret, paidCredentialSource, readAuthorizedRows, redact, redactNetLogEntry, redactedError,
 } from './_paidEnvKey.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { REHEARSAL_ENV, SPEND_OPT_IN_ENV, paidProviderKey, paidProviderKeyHint, paidSpendOpenedBy } from './_paidProviderKey.mjs'
 import { readRealCatalog, realNomiIsRunning, realNomiProfile, realProfileFingerprint, removeRealCredentials, seedRealModels } from './_realProfile.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-export const SPEND_OPT_IN_ENV = 'NOMI_SPEND_OK'
+export { SPEND_OPT_IN_ENV, REHEARSAL_ENV, paidProviderKey, paidProviderKeyHint, paidSpendOpenedBy }
 /** 付费走查缺省的 Agent 大脑（单源）：各脚本都从这里拿，不各写一个 key——写死的 deepseek-v3.2 在 10-27 退役后，Agent 生图付费走查就跑不起来了。它必须在 APIMART_TEXT_MODEL_KEYS 里（单测守）。 */
 export const DEFAULT_PAID_BRAIN = Object.freeze({ vendorKey: ENV_KEY_VENDOR, modelKey: 'deepseek-v4-pro' })
 
@@ -43,7 +44,6 @@ export const DEFAULT_PAID_BRAIN = Object.freeze({ vendorKey: ENV_KEY_VENDOR, mod
 // 落一张收据（脚本及其本地辅助模块的内容指纹 + 构建戳）。真付费入口开跑前把上次演练的情况打印出来——**只提醒、不拦**（第三版，11-15）：
 // 两次事故里钱一分没花，硬闸买到的只是「少白等一轮」，它自己却会误拦真付费（有钥匙那档、跨版本对比），又能被一份手写文件绕过。
 // 指纹只用来判「是不是同一个版本」，不当安全手段；真付费原有的拒跑（CI、NOMI_SPEND_OK、用户的 App 开着、新鲜构建）一条不动。
-export const REHEARSAL_ENV = 'NOMI_PAID_REHEARSAL'
 /** 两档。不要 Key 的那档能进夜间；要真 Key 的那档只在本机、花钱前跑。 */
 export const REHEARSAL_TIERS = Object.freeze({
   'no-key': '不要 Key：一把假钥匙经可见接入页装进隔离副本，真实资料目录和环境变量里的真 Key 一概不读；只覆盖 APIMart 和 Metaso 的模型',
@@ -822,6 +822,26 @@ export const PAID_WALKS_WITHOUT_OPEN_PAID_WALK = Object.freeze([
     file: 'tests/ux/core-a-storyboard.paid.mjs',
     why: '分镜表整条真旅程（可从上一场续跑、可在安装包上跑），整份真实目录按字节拷进隔离副本，自己管理凭据副本的生灭。',
     networkGuard: '没有出网闸：不挂 walkthrough-network-guard，也不开 NOMI_TEST_NETWORK_GUARD，真网直连。护栏只有 assertPaidRunAllowed（CI 拒跑、NOMI_SPEND_OK、用户 Nomi 开着拒跑、原库指纹）、确认框观察（watchSpendDialogs）与收据（spendReceipt）。这是已知缺口：不会自动配名单，也不会因被挡当场失败（因为根本不拦）。',
+  },
+  {
+    file: 'tests/ux/director-3dbox-3b-agent.paid.mjs',
+    why: '真 DeepSeek Agent 模型驱动 stage_shot 白盒预演的真实任务脚本（Agent 面板真对话，不许 mock）；只花文字模型的钱，不走 APIMart / Metaso 的 env-key 接入页，没有 openPaidWalk 的演练档。',
+    networkGuard: '真 key 只经 paidProviderKey 拿（NOMI_SPEND_OK=1、非 CI、非演练才给），拿不到就整条不跑、一分钱没花；key 经隔离目录里的加密凭据存储交给被测 App，启动器不把 shell 里的供应商密钥带进 App。没有出网闸：真网直连文字模型是这条的目的，只有这一把 key 的文字请求。',
+  },
+  {
+    file: 'tests/ux/find-reference.paid.mjs',
+    why: '找参考（TikHub 抖音 / 小红书 / TikTok 广告库）真接口走查：价值全在真实数据上，没有夹具版；TikHub 不在 openPaidWalk 的 env-key 供应商名单里。',
+    networkGuard: '真 key 只经 paidProviderKey 拿（NOMI_SPEND_OK=1、非 CI、非演练才给），拿不到就整条不跑、一分钱没花；被测 App 在隔离资料里起，启动器不把 shell 里的供应商密钥带进 App。没有出网闸：真网直连是这条的目的，花钱面只有这一把 key 的那几个接口。',
+  },
+  {
+    file: 'tests/ux/pr619-reference-task.paid.mjs',
+    why: '抖音链接导入与关键词找参考的真实任务探针（真 TikHub，每次真调一次计费接口）；TikHub 不在 openPaidWalk 的 env-key 供应商名单里。',
+    networkGuard: '真 key 只经 paidProviderKey 拿（NOMI_SPEND_OK=1、非 CI、非演练才给），拿不到就整条不跑、一分钱没花；被测 App 在隔离资料里起，启动器不把 shell 里的供应商密钥带进 App。没有出网闸：真网直连是这条的目的，花钱面只有这一把 key 的那几个接口。',
+  },
+  {
+    file: 'tests/ux/prompt-translate.paid.mjs',
+    why: '提示词翻译钮的真实文本模型走查（真 DeepSeek，zh/en 各真调）；只花文字模型的钱，不在 openPaidWalk 的 env-key 供应商名单里。',
+    networkGuard: '真 key 只经 paidProviderKey 拿（NOMI_SPEND_OK=1、非 CI、非演练才给），拿不到就整条不跑、一分钱没花；key 经隔离目录里的加密凭据存储交给被测 App，启动器不把 shell 里的供应商密钥带进 App。没有出网闸：真网直连文字模型是这条的目的，只有这一把 key 的文字请求。',
   },
 ])
 

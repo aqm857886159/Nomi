@@ -431,6 +431,21 @@ describe('buildNomiLaunchEnv', () => {
     expect(env.NOMI_E2E_ALLOW_MULTI_INSTANCE).toBe('1')
   })
 
+  // 2026-12-17：shell 里带着真供应商密钥，免费走查起的 App 不许继承（用明显的假值验：什么都不做就会原样漏进去）。
+  test('shell 继承来的供应商密钥进不了被测 App；App 自己的 NOMI_ 变量和调用方显式给的夹具值照留', () => {
+    const shell = { FAKE_PROVIDER_API_KEY: 'fake-shell-secret-1', FAKE_VENDOR_TOKEN: 'fake-shell-token-2', FAKE_SERVICE_SECRET: 'fake-3', NOMI_ASSET_RELAY_TOKEN: 'nomi-own-token', PATH: '/usr/bin' }
+    const env = buildNomiLaunchEnv({ ...dirs, baseEnv: shell })
+    expect(env.FAKE_PROVIDER_API_KEY).toBeUndefined()
+    expect(env.FAKE_VENDOR_TOKEN).toBeUndefined()
+    expect(env.FAKE_SERVICE_SECRET).toBeUndefined()
+    expect(env.NOMI_ASSET_RELAY_TOKEN).toBe('nomi-own-token')
+    expect(env.PATH).toBe('/usr/bin')
+    // 整份 shell env 展开进 extraEnv（走查里常见的 { ...process.env }）也一样剔掉。
+    expect(buildNomiLaunchEnv({ ...dirs, baseEnv: shell, extraEnv: { ...shell } }).FAKE_PROVIDER_API_KEY).toBeUndefined()
+    // 调用方显式给的、和 shell 不同的值（夹具密钥）照留。
+    expect(buildNomiLaunchEnv({ ...dirs, baseEnv: shell, extraEnv: { FAKE_PROVIDER_API_KEY: 'sk-fixture-not-real' } }).FAKE_PROVIDER_API_KEY).toBe('sk-fixture-not-real')
+  })
+
   // 跑走查的终端里 export 过 NOMI_WALK_FOREGROUND_OK=1：不钉死的话，没声明 foreground 的走查也起成前台模式，安静仪表整个失效。
   test('安静仪表的放行位只跟 foreground 声明走：继承来的、调用方传的 1 都盖不掉', () => {
     expect(buildNomiLaunchEnv({ ...dirs, baseEnv: { NOMI_WALK_FOREGROUND_OK: '1' } }).NOMI_WALK_FOREGROUND_OK).toBe('')

@@ -5,6 +5,7 @@
 // 真实用户旅程逐步驱动；每步截图 + dump 交互元素，由多模态判断体感。
 // 真实外呼/花额度步骤（调 AI 生成、导出）默认不跑。
 import { launchNomiApp } from "./_launchApp.mjs";
+import { paidProviderKey, paidSpendOpenedBy } from "./_paidProviderKey.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,9 +17,9 @@ fs.mkdirSync(shotsDir, { recursive: true });
 // 复用 start-electron.mjs 的 onboarding agent key 注入逻辑。
 function onboardingEnv() {
   const out = {};
-  let key = process.env.NOMI_ONBOARDING_AGENT_KEY || "";
+  let key = paidProviderKey("NOMI_ONBOARDING_AGENT_KEY");
   const keyPath = path.join(repoRoot, ".secrets", "agent.key");
-  if (!key && fs.existsSync(keyPath)) {
+  if (!key && paidSpendOpenedBy() && fs.existsSync(keyPath)) {
     try { key = fs.readFileSync(keyPath, "utf8").trim(); } catch { /* ignore */ }
   }
   if (!key) return out;
