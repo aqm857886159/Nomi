@@ -129,7 +129,9 @@ export async function singleActionsLockExitJourney(input) {
     const queuedStart = proxy.records.length
     await confirm(); await expect.poll(() => proxy.records.length).toBe(queuedStart + 1)
     const beforeQueuedGroupClick = proxy.records.length
-    await generateGroup()
+    // 成员全在排队时框头「生成全部」置灰、悬停说原因：11-17 用户看过修前修后对照批的产品行为（5f8628c00）。
+    // 这一步原来去点它，按钮灰着点不动，等满 45 秒超时；意图不变（排队中的成员不会被第二次整组提交），改成断言按钮灰着、确认卡没开、请求数不变。
+    await expect(groupFrameGenerateAll(page.locator(GROUP_FRAME_SELECTOR).first()), 'All-queued group: generate-all is disabled').toBeDisabled()
     await expect(dialog).not.toBeVisible()
     assert.equal(proxy.records.length, beforeQueuedGroupClick, 'All queued members are excluded from a second group submission')
     report.checks.queuedGroupExcluded = true
