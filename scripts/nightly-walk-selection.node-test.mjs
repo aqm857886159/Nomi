@@ -12,6 +12,7 @@ import { loadNightlyExclusions, NIGHTLY_WALK_BATCH_COUNT, nightlyWalkBatchIds, n
 import { expectedBatches } from './nightly-walk-summary.mjs'
 import { ESLint } from 'eslint'
 import { walkEvidenceArgs, walkEvidenceDir } from '../tests/ux/_walkEvidence.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -391,10 +392,10 @@ test('tests/ux/shots 里还跟踪着的图，没有走查或辅助默认往它�
   // 正例：注释里写手动刷新的命令、同名的走查名字不算。
   assert.deepEqual(shotsDirTargets("// 要刷新就加 --out tests/ux/shots/attention-sound\nawait launchNomiApp({ name: 'attention-sound' })", ['attention-sound']), [])
   // 真源：git 里跟踪的 tests/ux/shots 目录，对 tests/ux 下每个脚本算一遍。
-  const tracked = execFileSync('git', ['ls-files', 'tests/ux/shots'], { cwd: repoRoot, encoding: 'utf8' }).split('\n').filter(Boolean)
+  const tracked = gitPaths(['ls-files', 'tests/ux/shots'], { cwd: repoRoot })
   const dirs = [...new Set(tracked.map((file) => file.split('/')[3]))]
   assert.ok(dirs.length > 0, 'tests/ux/shots 里该还有方案文档引用的留档')
-  const sources = execFileSync('git', ['ls-files', 'tests/ux/*.mjs', 'tests/ux/**/*.mjs'], { cwd: repoRoot, encoding: 'utf8' }).split('\n').filter(Boolean)
+  const sources = gitPaths(['ls-files', 'tests/ux/*.mjs', 'tests/ux/**/*.mjs'], { cwd: repoRoot })
   const offenders = sources.flatMap((file) => shotsDirTargets(fs.readFileSync(path.join(repoRoot, file), 'utf8'), dirs, file).map((hit) => `${file}: ${hit}`))
   assert.deepEqual(offenders, [])
 })
