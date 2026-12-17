@@ -25,8 +25,9 @@
 //   · 画布底部（拍板稿 Main 板）：加节点条在内容区底部正中（横排，`.generation-canvas-v2-toolbar`：图片 视频 声音 文字 剪辑 | 导入 +，
 //     「+」里是空间一组）；左下缩放簇「⛶ | − 100% + | ⋯」（`.generation-canvas-v2__zoom-bar`），重置视图 / 画框 / 整理 / 小地图 / 操作帮助 / 缩放滑块都收在 ⋯ 里。
 //   · 新建项目：空库是三张动作卡里的「新建空白项目」；库里有项目时是右上角的「新建项目」钮。
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
-import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { findCanvasBlankPoint, readCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 // 文案一律按词典键取（不抄词典原文——check:test-copy-literals），中英两种语言都认。
@@ -407,6 +408,41 @@ export async function canvasZoomStep(win, direction, label = `zoom ${direction}`
   const stepButton = win.locator(CANVAS_ZOOM_BAR).getByRole('button', { name: navAny(direction === 'in' ? 'zoomIn' : 'zoomOut') })
   await revealCanvasDock(win, stepButton, label)
   await clickOrFail(stepButton, label)
+}
+
+// 细节线只有产品那一份（canvasNodeLevelOfDetail.ts）：用到时才经 tsx 读，不进每条走查的启动开销，也不在走查里抄 0.40。
+let productDetailLine = null
+function detailLine() {
+  productDetailLine ??= tsxRequire('../../src/workbench/generationCanvas/components/canvasNodeLevelOfDetail.ts', import.meta.url)
+  return productDetailLine
+}
+
+/**
+ * 为够着画布上的东西缩小一档，但不越过细节线。缩放低于细节线，没选中的卡只画轻量卡（版本角标、卡面按钮、样片行都不画），
+ * 越缩越找不到——2026-12-17 夜跑（run 50084827270）sample-mode 为够版本角标一路缩到 34%，角标按设计不画，等满 30 秒红。
+ * 判线用产品自己的 isZoomedOutForLightweight，读的是变换层的真实缩放（缩放簇上的百分数取过整，39.6 会显示成 40）。
+ * 每档倍率产品没导出，不猜：点一下 −、读回来，过了线就点 + 退回。返回 true = 缩了一档；false = 已贴着细节线，没缩。
+ * 选中节点的生成框不归它管（唯一选中的卡不降级，见 shouldRenderFullNodeContent），那几处照旧用 canvasZoomStep。
+ */
+export async function canvasZoomOutAboveDetailLine(win, label = 'zoom out above detail line') {
+  const { isZoomedOutForLightweight, LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } = detailLine()
+  const percent = (viewport) => `${Math.round(viewport.zoom * 1000) / 10}%`
+  const before = await readCanvasViewport(win)
+  if (!before) throw new Error(`${label}：读不到画布视口`)
+  if (isZoomedOutForLightweight(before.zoom)) throw new Error(`${label}：开始时缩放已在细节线（${LIGHTWEIGHT_NODE_ZOOM_THRESHOLD * 100}%）以下（${percent(before)}），没选中的卡不画卡面控件`)
+  await canvasZoomStep(win, 'out', label)
+  await waitForCanvasViewportSettled(win)
+  const after = await readCanvasViewport(win)
+  if (!isZoomedOutForLightweight(after.zoom)) {
+    console.log(`  [画布] ${label}：缩放 ${percent(before)} → ${percent(after)}`)
+    return true
+  }
+  await canvasZoomStep(win, 'in', `${label}（过了细节线，退回一档）`)
+  await waitForCanvasViewportSettled(win)
+  const back = await readCanvasViewport(win)
+  if (isZoomedOutForLightweight(back.zoom)) throw new Error(`${label}：退回一档后缩放 ${percent(back)} 仍在细节线以下`)
+  console.log(`  [画布] ${label}：再缩就到 ${percent(after)}、过了细节线（${LIGHTWEIGHT_NODE_ZOOM_THRESHOLD * 100}%），停在 ${percent(back)}`)
+  return false
 }
 
 /** 缩放簇里的 ⋯（视图选项）触发钮。开 / 关 / 判焦点都经它，别在走查里按文案另抄一份。 */
