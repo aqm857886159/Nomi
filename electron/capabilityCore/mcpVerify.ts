@@ -138,14 +138,17 @@ export async function verifyMcp(client?: string, options?: { timeoutMs?: number 
 async function probeMcpCommand(configured: McpServerEntry, stale: boolean, timeoutMs: number): Promise<McpVerifyResult> {
   const started = Date.now()
   let stderr = ''
-  const [{ Client, SdkError, SdkErrorCode }, { StdioClientTransport, getDefaultEnvironment }] = await Promise.all([
+  const [{ Client, SdkError, SdkErrorCode }, { StdioClientTransport }] = await Promise.all([
     import('@modelcontextprotocol/client'),
     import('@modelcontextprotocol/client/stdio'),
   ])
+  // 环境只给读回来的条目 env：SDK 自己在它下面垫默认环境（HOME / PATH 等），和客户端起 server 时拿到的同一份。
+  // 不继承 Nomi 进程的环境——实例定位（设置根 / 能力目录 / 项目库）必须写在条目里（mcpConfig.instanceLocationEnv），
+  // 探针才验得出「客户端真能连上」。
   const transport = new StdioClientTransport({
     command: configured.command,
     args: configured.args,
-    env: { ...getDefaultEnvironment(), ...configured.env },
+    env: configured.env,
     stderr: 'pipe',
   })
   transport.stderr?.on('data', (chunk: Buffer | string) => {
