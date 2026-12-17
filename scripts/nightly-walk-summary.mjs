@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir, cleanupTestTemp } from './_test-temp.mjs'
 import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
-import { nightlyWalkBatchIds, nightlyWalkInventory, walksForBatch } from './nightly-walk-selection.mjs'
+import { loadNightlyExclusions, nightlyWalkBatchIds, nightlyWalkInventory, walksForBatch } from './nightly-walk-selection.mjs'
 import { assessDebt, loadDatedDebts, todayUtc } from './lib/datedDebts.mjs'
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
 import { nightlyCommentMark } from './lib/nightlyIssueComment.mjs'
@@ -304,6 +304,13 @@ function mergeState(result, prior) {
     }
     entry.latestEvidenceRun = result.receipt.run
     state.walks[r.walk] = entry
+  }
+  // 走查被登记进夜跑排除名单（tests/ux/nightly-ci-exclusions.json，经评审的显式动作）：它的旧红不再属于夜跑，清出状态，
+  // 否则永远挡着 recovered。只是「这晚没看到」（没登记）的红照旧保留——没观察到不等于修好了。
+  if (result.integrity.complete) {
+    const excluded = loadNightlyExclusions(repoRoot)
+    const observed = new Set(result.stateRows.map((r) => r.walk))
+    for (const walk of Object.keys(state.walks)) if (excluded.has(walk) && !observed.has(walk)) delete state.walks[walk]
   }
   const recovered = !result.debtBlocked && prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.passed.length > 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green' || (w.lastKnownStatus === 'unknown' && w.lastObservedStatus === 'skipped'))
   const integrityRegressed = prior.status === 'ok' && prior.state.integrityComplete && !result.integrity.complete

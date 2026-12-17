@@ -526,6 +526,17 @@ test('recovered：跳过（声明了没跑）不挡恢复也不冒充绿；跳�
   assert.equal(stillRed.skipped.length, 1)
 })
 
+test('登记进夜跑排除名单的走查，旧红不再永远挡着恢复；没登记、只是这晚没看到的旧红照挡', () => {
+  const excluded = 'tests/ux/real-media-import.walk.mjs'
+  const red = publish([row('a.walk.mjs'), row(excluded)])
+  assert.ok(summary.readState(red.body).state.walks[excluded])
+  const afterRegistry = publish([row('a.walk.mjs', 0)], red.body)
+  assert.equal(afterRegistry.comments.filter((c) => /已恢复/.test(c)).length, 1)
+  assert.equal(summary.readState(afterRegistry.body).state.walks[excluded], undefined)
+  const unregistered = publish([row('a.walk.mjs'), row('old.walk.mjs')])
+  assert.doesNotMatch(publish([row('a.walk.mjs', 0)], unregistered.body).comments.join(''), /已恢复/)
+})
+
 test('工作流不再在 bash 里自判红：没跑的码从汇总读，job 成败走 --verdict（免费走查批与性能冒烟两处）', () => {
   const workflow = load(fs.readFileSync('.github/workflows/nightly-walkthroughs.yml', 'utf8'))
   const free = workflow.jobs.walks.steps.find((s) => s.name === 'Run non-paid walkthrough batch').run
