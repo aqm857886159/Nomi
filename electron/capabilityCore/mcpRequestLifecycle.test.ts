@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { createMcpProtocol, MCP_REQUEST_SIGNAL, SUPPORTED_PROTOCOL_VERSIONS, type McpTransport } from './mcpProtocol'
+import { SUPPORTED_PROTOCOL_VERSIONS } from './mcpPassiveDiscovery'
+import { createMcpProtocol, MCP_REQUEST_SIGNAL, type McpTransport } from './mcpProtocol'
 
 // 取消、断连中止、取消后不回响应都由官方 SDK 承担（在飞账本 mcpRequestLifecycle 的前身 mcpRequestRegistry 已删）；
 // 这里钉的是 Nomi 依赖的那几条语义。SDK 处理每一帧都是异步的：让事件循环转几圈再读回帧。

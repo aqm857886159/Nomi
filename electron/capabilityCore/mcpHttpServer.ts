@@ -23,7 +23,8 @@ import { createMcpConnectionContext, McpConnectionAuthenticationError, type McpC
 import { ignoreExpectedError } from '../shared/expectedError'
 import { MCP_HTTP_CLIENT_HEADER, MCP_HTTP_CLIENT_PROOF_HEADER, MCP_HTTP_PATH, MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { createLoopbackGenerationConfirmation, callMcpLoopbackRpc } from './mcpLoopbackRpcCall'
-import { createNomiMcpServer, MCP_REQUEST_SIGNAL, mcpUnauthenticatedResponse, SUPPORTED_PROTOCOL_VERSIONS, type McpInvokeOptions, type NomiMcpServer } from './mcpProtocol'
+import { createNomiMcpServer, MCP_REQUEST_SIGNAL, mcpUnauthenticatedResponse, type McpInvokeOptions, type NomiMcpServer } from './mcpProtocol'
+import { SUPPORTED_PROTOCOL_VERSIONS } from './mcpPassiveDiscovery'
 import { verifyMcpClient } from './security'
 import type { ResultLocale } from './mcpToolResults'
 
