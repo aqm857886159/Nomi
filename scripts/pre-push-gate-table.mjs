@@ -22,7 +22,9 @@ export const PRE_PUSH_ALIASES = Object.freeze({
  * 推送前的输出会把这类门单独点名（「完整版只在 CI 跑，本机只跑了 X」），不用同名别名掩盖只覆盖了一部分。
  */
 export const PARTIAL_LOCAL = Object.freeze({
-  'check:i18n': { by: 'check:test-copy-literals', note: '完整 check:i18n 本机 22–29 秒（2 个 node 单测 + 5 道检查，其中 2 道要 tsx）；推送前只跑了其中的「测试抄文案」一项' },
+  'check:i18n': { by: ['check:test-copy-literals', 'check:i18n-visible-text'], note: '完整 check:i18n 本机 22–29 秒（3 个 node 单测 + 7 道检查，其中 2 道要 tsx）；推送前只跑了其中的「测试抄文案」与「界面可见文案扫描」（本机 1–2 秒）' },
+  'check:root-cause-contracts': { by: 'check:root-cause-schema', note: '整套连 54 条合同校验单测 > 90 秒；推送前只在改到根因合同时跑检查本体（本机约 12 秒）' },
+  'check:concept-owners': { by: 'check:concept-owners-register', note: '整套连单测约 77 秒（CI）；推送前只在改到根因合同 / 概念登记时跑检查本体（本机约 4 秒）' },
   'check:design-lab': { by: 'check:design-lab-mirrors', note: '完整版要 python 锁 + tsc + Playwright 像素比对（本机约 30 秒以上）；推送前只跑纯 node 的结构 + mirrors 行号检查（2–3 秒）' },
   'check:site': { by: 'check:site-data', note: '完整 check:site 要整套官网构建产物与链接检查（本机约 150 秒以上）；推送前只跑其中的「官网数据是否过期」一项（单跑约 2 秒），输入范围见 GATE_INPUTS' },
   'lint:ci': { by: 'lint:changed', note: '全库 eslint 总警告数只在 CI 数；推送前只查改动文件（警告数不得比 base 多、错误一律拦）' },
@@ -42,19 +44,19 @@ export const CI_ONLY = Object.freeze([
   {
     reason: '慢：单项本机 > 15 秒（或 90 秒内跑不完），超出推送前「典型 PR 60 秒内」的预算',
     gates: [
-      'check:root-cause-contracts', // > 90 秒（含 54 条合同校验测试）
+      'check:root-cause-contracts', // > 90 秒（含 54 条合同校验测试）；推送前只跑检查本体，见 PARTIAL_LOCAL
       'check:claude-hooks', // > 90 秒
       'check:claude-hooks-real-entry', // 约 8 分钟：钩子真入口测试整份（从 check:claude-hooks 拆出，CI 里单独一个并行作业）
       'check:hook-behavior', // > 90 秒
       'check:generation-entrances', // 约 85 秒
-      'check:concept-owners', // 约 77 秒；阻断门（2026-10-19 用户拍板改回挡合并，不是 advisory）
+      'check:concept-owners', // 约 77 秒（推送前只跑检查本体，见 PARTIAL_LOCAL）；阻断门（2026-10-19 用户拍板改回挡合并，不是 advisory）
       'check:packaged-deps', // 约 47 秒
       'check:git-delivery', // 约 43 秒
       'check:framework-surface', // 约 41 秒
       'check:secrets', // 约 32 秒（提交时 pre-commit 已扫暂存区）
       'check:main-guard', // 约 27 秒
       'check:boundaries', // 约 24 秒
-      'check:i18n', // 22–29 秒（完整版）；推送前只跑其中的抄文案一项，见 PARTIAL_LOCAL
+      'check:i18n', // 22–29 秒（完整版）；推送前只跑其中的抄文案与可见文案扫描两项，见 PARTIAL_LOCAL
       'check:quality-gate-workflow', // 约 13 秒，且只在改 .github / 校验策略时有意义
       'lint:ci', // 全库 eslint；推送前只查改动文件，见 PARTIAL_LOCAL
     ],
@@ -138,7 +140,7 @@ export function declarationProblems(gates, prePushNames, { aliases = PRE_PUSH_AL
   }
   for (const [gate, { by }] of Object.entries(partial)) {
     if (!ciOnlyFlat.includes(gate)) problems.push(`${gate}：PARTIAL_LOCAL 里的门必须同时是 CI_ONLY（完整版只在 CI 跑）`)
-    if (!prePushNames.has(by)) problems.push(`${gate}：PARTIAL_LOCAL 指向不存在的推送前门岗 ${by}`)
+    for (const name of [by].flat()) if (!prePushNames.has(name)) problems.push(`${gate}：PARTIAL_LOCAL 指向不存在的推送前门岗 ${name}`)
   }
   for (const group of ciOnly) if (String(group.reason).length < 10) problems.push(`CI_ONLY 有一组没写理由：${group.gates.join('、')}`)
   return problems

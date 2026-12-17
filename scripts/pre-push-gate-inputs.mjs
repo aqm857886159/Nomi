@@ -30,6 +30,15 @@ export const GATE_INPUTS = Object.freeze({
   'check:controls': { roots: ['src'], exts: ['tsx'], files: ['scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'src/design/iconTiers.ts'], entries: ['scripts/check-control-contract.mjs'] },
   // check-test-temp-static.node-test.mjs + _test-temp.node-test.mjs：scripts 与 tests 下全部 JS / TS 源码（systemTempScan 按语法树扫，含 .cjs / .mts / .cts / .tsx / .jsx）；存量基线 scripts/test-temp-bypass-baseline.json
   'test:temp-helper': { roots: ['scripts', 'tests'], exts: ['mjs', 'js', 'cjs', 'ts', 'mts', 'cts', 'tsx', 'jsx'], files: ['scripts/test-temp-bypass-baseline.json'], entries: ['scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'] },
+  // check-i18n-visible-text.mjs（check:i18n 里的整库「界面可见文案」扫描，本机 1–2 秒）：src / electron 下的 ts / tsx（含 locales 词典）+ electron 收缩基线。
+  // 2026-12-17：#2020 第一轮把报错写成中文模板串，推送前只跑了 check:i18n 里「测试抄文案」一段，CI 才红
+  'check:i18n-visible-text': { roots: ['src', 'electron'], exts: ['ts', 'tsx'], files: ['scripts/i18n-electron-baseline.json'], entries: ['scripts/check-i18n-visible-text.mjs'] },
+  // check-root-cause-contracts.mjs（只验合同 schema + 路径，本机约 12 秒；整套连 54 条单测 > 90 秒只在 CI）：触发 = 任何根因合同改动
+  // 2026-12-17：#2021 合同列了不在本次 diff 里的路径，推送前不跑、CI 判 schema 不合法
+  'check:root-cause-schema': { roots: [], exts: [], files: [], entries: ['scripts/check-root-cause-contracts.mjs'], match: /^docs\/fixes\/[^/]+\.root-cause\.json$/ },
+  // check-concept-owners.mjs（只跑检查本体，本机约 4 秒；单测在 CI）：读概念登记与根因合同声明的共享边界，二者任一改动都可能让「声明了没登记」红
+  // 2026-12-17：#2026 第 2 轮合同声明了 editingView / readCanvasView 两个共享边界、没登记进任何概念的 write_api，CI 红
+  'check:concept-owners-register': { roots: [], exts: [], files: [], entries: ['scripts/check-concept-owners.mjs'], match: /^docs\/(?:fixes\/[^/]+\.root-cause|engineering\/concept-owners\/[^/]+)\.json$/ },
   // check-test-copy-literals.mjs：src electron scripts tests evals packages 下的测试 / 走查文件，加词典（src/i18n、electron/desktopStrings 在这些根里）
   'check:test-copy-literals': { roots: ['src', 'electron', 'scripts', 'tests', 'evals', 'packages'], exts: [...SOURCE_EXTS, 'js', 'mjs', 'cjs', 'json'], files: [], entries: ['scripts/check-test-copy-literals.mjs'] },
   // check-control-contract.test.mjs：规则红绿证明，只依赖规则脚本本身
