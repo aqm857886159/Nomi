@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { InMemoryTransport, type JSONRPCMessage } from '@modelcontextprotocol/server'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -13,12 +16,68 @@ import { CANVAS_WRITE_CAPABILITY } from '../shared/agentCapabilities/canvasWrite
 import { CANVAS_READ_CAPABILITY } from '../shared/agentCapabilities/canvasRead'
 import { registerProductionPlaybook } from '../productionRun/productionPlaybooks'
 import { broadcastSkillLibraryChanged } from '../skills/skillLibraryBroadcast'
+import { deleteUserSkill, importSkillPackageToUserDir } from '../skills/skillPackage'
 import { emitMcpToolCatalogChanged } from './mcpToolCatalogChanges'
 
 // SDK 处理每一帧都是异步的：发出一帧后让事件循环转一圈再读回帧。
 const settle = async () => { for (let index = 0; index < 5; index += 1) await new Promise<void>((resolve) => setImmediate(resolve)) }
 
 describe('MCP list_changed notifications', () => {
+  it('keeps the same session silent on validation and disk failures, then notifies on import and delete', async () => {
+    const nomi = createNomiMcpServer(createTestMcpHost({ isAppOpen: () => true, invoke: async () => ({}) }))
+    const [client, transport] = InMemoryTransport.createLinkedPair()
+    const methods: string[] = []
+    const initialized = new Promise<JSONRPCMessage>(resolve => {
+      client.onmessage = frame => {
+        if ('method' in frame) methods.push(frame.method)
+        else if (frame.id === 1) resolve(frame)
+      }
+    })
+    const refresh = ['notifications/prompts/list_changed', 'notifications/resources/list_changed']
+    const settingsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-mcp-skills-'))
+    const skillsRoot = path.join(settingsDir, 'skills')
+    const dirName = 'shot-plan'
+    const validPkg = { dirName, files: { 'SKILL.md': '---\nname: shot-plan\ndescription: Shot planning\n---\n# Shot plan' } }
+    try {
+      vi.stubEnv('NOMI_SETTINGS_DIR', settingsDir)
+      await client.start()
+      await nomi.connect(transport)
+      await client.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+        protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' },
+      } })
+      expect(await initialized).toHaveProperty('result')
+      await client.send({ jsonrpc: '2.0', method: 'notifications/initialized' })
+      await settle()
+
+      expect(importSkillPackageToUserDir({ dirName, files: {} })).toMatchObject({ ok: false })
+      await settle()
+      expect(methods).toEqual([])
+
+      fs.writeFileSync(skillsRoot, 'blocked')
+      expect(() => importSkillPackageToUserDir(validPkg)).toThrow(expect.objectContaining({ syscall: 'mkdir', path: skillsRoot }))
+      await settle()
+      expect(methods).toEqual([])
+
+      fs.rmSync(skillsRoot)
+      expect(importSkillPackageToUserDir(validPkg)).toMatchObject({ ok: true, dirName })
+      expect(fs.readFileSync(path.join(skillsRoot, dirName, 'SKILL.md'), 'utf8')).toBe(validPkg.files['SKILL.md'])
+      await settle()
+      expect(methods.splice(0).sort()).toEqual(refresh)
+
+      expect(deleteUserSkill(dirName)).toMatchObject({ ok: true, dirName })
+      expect(fs.existsSync(path.join(skillsRoot, dirName))).toBe(false)
+      await settle()
+      expect(methods.sort()).toEqual(refresh)
+    } finally {
+      try {
+        await Promise.all([nomi.close(), client.close()])
+      } finally {
+        vi.unstubAllEnvs()
+        fs.rmSync(settingsDir, { recursive: true, force: true })
+      }
+    }
+  })
+
   it('coalesces synchronous bursts once per method and unsubscribes both sources on close', async () => {
     const nomi = createNomiMcpServer(createTestMcpHost({ isAppOpen: () => false, invoke: async () => ({}) }))
     const [client, transport] = InMemoryTransport.createLinkedPair()
