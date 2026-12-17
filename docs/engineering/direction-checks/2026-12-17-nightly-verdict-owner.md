@@ -13,6 +13,7 @@
 | 批 0 三晚红（49820308325 / 49885672579 / 49971483160） | mcp-key-window 退出 125；工作流 bash `:88`/`:235` 的 `-ne 0` 当红，汇总 `:130` 当跳过；`recovered` 还要求零跳过，单永远关不掉 | 判官分叉（码在四处各自读） |
 | external-agent-gate 12-13 夜起红 | ac8e0ecf8 / b91671732 把 MCP 文本块改成给人看的散文，走查仍从文本里抠 JSON 读 contract | 谁读哪份输出没有登记，改写的一方不知道要跑它 |
 | agent-gpt6 12-12 夜起红 | 12-05 拍板新对话默认档从中起，走查仍按「没选档不带 include」判 | 拍板落进产品，读它的走查没有跟 |
+| #1121 状态账挂着已删走查的红（`vendor-connection-health`，11-18 随 #1560 删，挂到 12-17） | `mergeState` 只清登记进排除名单的键；文件删了的、场景从登记表撤了的没人清，红永远挡 `recovered` | 状态账的键不核主人（删走查的 PR 看不到仓外的账）|
 | archetype-batch1 停在第 3 个样 | 12-15 发送键按余额判（`sendCostLowBalance.ts`），演练替身答余额 1，Seedance 2.5 1080p 约 16.7 积分 → ↑ 变「去充值」，点了既无请求也无确认框，干等到 120 秒 | 同上；且与 12-15 Metaso 同一形状（`_paidRun.mjs` 里注释已写「仅够接入还不够」），没有扩到 APIMart |
 
 ### 2. 为什么这一类会一直出现
@@ -28,6 +29,7 @@
 | 再有一条走查按声明跳过（前台、真实素材），批 0 又红，问题单关不掉 | `node --test scripts/nightly-walk-summary.node-test.mjs`：`--verdict` 对 125 + 0 退出 0、混入一条 1 退出 1；工作流脚本里没有 `-ne 0` 自判 |
 | 下一次改 MCP 文本投影，读 contract 的走查又红 | 走查读 `preview.outcome.contract`（`tests/ux/external-agent-gate-confirm.paid.mjs`），不解析文本；演练档跑绿 |
 | 别的走查再写死 125 当退出码 | `node --test scripts/nightly-walk-summary.node-test.mjs`：tests/ux 里除 `_walkSkipCode.mjs` 外无字面 125 退出码 |
+| 再删一条走查或撤一个性能场景，旧红挂在状态账上挡恢复 | `node --test scripts/nightly-walk-summary.node-test.mjs`：已删文件 / 撤登记的场景整夜跑完后不在账上；文件还在、场景还登记、只是没跑到的红照留 |
 | 发送键新增一类拦截（价目、额度），演练替身答的数不够，演练停在点击之后 | `npx vitest run tests/ux/_paidRun.test.mjs`：APIMart 替身余额 ≥ 100 |
 
 **复查日 2027-01-17**：夜跑问题单连续两周内没有「全是跳过却红」，批 0 的演练无新增「过时」类红；有就重开。
@@ -41,6 +43,8 @@
 这一整块：夜跑里「这条走查没跑」的含义。
 归谁：我们唯一的主人 `scripts/nightly-walk-summary.mjs` 的 `walkVerdict`（码取自 `tests/ux/_walkSkipCode.mjs:5`）；做法同 GitHub Actions 步骤结论模型（success / failure / skipped / cancelled，skipped 不令 job 失败，https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/accessing-contextual-information-about-workflow-runs#steps-context ）和 TAP 的 `ok … # SKIP`。
 我们哪里绕开了它：`.github/workflows/nightly-walkthroughs.yml` 原 `:88`、`:235` 的 `if [ "$status" -ne 0 ]; then failed=1; fi` 自判红，原 `:75` 写死 `status=125`；本次删掉，改读汇总的 `--verdict` / `--skip-code`。`recovered`（`nightly-walk-summary.mjs` 原 `:285`）原要求零跳过，已改为跳过不挡恢复也不冒充绿。
+
+状态账同理只认真源：走查键的主人是仓里那个文件，性能场景键的主人是场景登记表（`scripts/nightly-perf-smoke.mjs` 的 `perfSmokePlanFor`，和应跑清单同一份），「退出夜跑」的主人是排除名单；`mergeState` 在完整夜跑后按这三处核每条键，没主人的清掉。
 
 ### 6. 三条路对比表 + 推荐
 
