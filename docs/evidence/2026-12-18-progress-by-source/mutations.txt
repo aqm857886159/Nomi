@@ -71,3 +71,40 @@ HEAD ae7fff388
       Tests  2 failed | 6 passed (8)
 -- 还原后
       Tests  8 passed (8)
+
+## 验收第 1 轮退回后的反例（2026-12-18，HEAD 72ad578ca）
+
+== H1 运行控制器排队那一报不声明 text-stream（own.start(cancelFromQueue) → own.start()）
+   × queued: stop withdraws the run — the executor never starts, no request is sent, the card returns to idle 13ms
+   × resolving: stop while the model is being resolved sends no request and returns the card to idle 2ms
+   × streaming answer finishes normally: the stop route is taken back once saving starts 4ms
+      Tests  3 failed (3)
+-- 还原后
+ ✓ src/workbench/generationCanvas/runner/textRunStopBeforeSend.test.ts (3 tests) 19ms
+      Tests  3 passed (3)
+
+== H2 排队时已叫停，运行控制器照调执行者（删掉执行前的 isTaskCancelRequested 检查）
+   × queued: stop withdraws the run — the executor never starts, no request is sent, the card returns to idle 15ms
+   ✓ resolving: stop while the model is being resolved sends no request and returns the card to idle 2ms
+   ✓ streaming answer finishes normally: the stop route is taken back once saving starts 3ms
+      Tests  1 failed | 2 passed (3)
+-- 还原后
+ ✓ src/workbench/generationCanvas/runner/textRunStopBeforeSend.test.ts (3 tests) 19ms
+      Tests  3 passed (3)
+
+== I 渲染层改回判 'queue-only'（绕过类型：(result.mode as string) === 'queue-only'）
+     ✓ shows local cancellation failure inline without changing the task 2ms
+     ✓ local job cancellation that throws says the same local-task sentence; ComfyUI keeps its own 1ms
+     ✓ retains the stale-task guard when cancellation finishes after a new run 0ms
+     × old ComfyUI (legacy cancel) says it may only have removed the queued job, while retaining cancellation and unwatch 2ms
+     ✓ new ComfyUI (targeted) cancels quietly: no limit sentence, card back to idle 0ms
+     ✓ new ComfyUI (nothing-to-cancel) cancels quietly: no limit sentence, card back to idle 0ms
+     ✓ local job confirmed by the main process returns the same run to idle 0ms
+     ✓ local processing only drops its registration: the executor removes its own card 0ms
+     ✓ text stream stops locally (the runner aborts the stream) and returns to idle 0ms
+     ✓ a run that declared no way to stop is left alone (the button is not offered either) 0ms
+      Tests  1 failed | 9 passed (10)
+-- 还原后
+ ✓ src/workbench/generationCanvas/runner/localTaskControl.test.ts (10 tests) 4ms
+      Tests  10 passed (10)
+（不绕过类型时：pnpm run typecheck 红，tsc app / tsc fixtures 各报 localTaskControl.ts(114,13) TS2367：'"failed" | "legacy" | "targeted" | "nothing-to-cancel"' 和 '"queue-only"' 没有交集；还原后 typecheck 过）
