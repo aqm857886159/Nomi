@@ -2,7 +2,7 @@ import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks
 import { CANVAS_MIN_ZOOM, type CanvasFitRect } from '../model/canvasFitBounds'
 import { composerCanvasPlacement, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
-import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { CANVAS_FOCUS_MAX_ZOOM, CANVAS_FOCUS_PADDING, resolveFreeViewRect, type FocusViewRect } from './focusViewportRecovery'
 
 type Viewport = { x: number; y: number; zoom: number }
@@ -115,10 +115,11 @@ export function composerSelectionPan(rect: FocusViewRect, view: FocusViewRect) {
 export function selectionRevealMode(
   id: string,
   previousNodes: readonly Pick<GenerationCanvasNode, 'id'>[],
-  edges: readonly Pick<GenerationCanvasEdge, 'target'>[],
-): 'pan' | 'fit' | null {
+): 'pan' | 'fit' {
   if (previousNodes.some(node => node.id === id)) return 'pan'
-  return edges.some(edge => edge.target === id) ? 'fit' : null
+  // 新卡（派生的、加节点条新建的）一律走 fit：整块（标签 + 节点 + 生成框）完整在可见区里就一动不动，
+  // 放不下（矮窗口）或落在可见区外才由相机缩放 / 平移到装得下（revealEditor 的 fit 分支，缩放下限 CANVAS_MIN_ZOOM）。
+  return 'fit'
 }
 
 /** Opening and derivation may fit the complete editor. Ordinary selection preserves zoom. */

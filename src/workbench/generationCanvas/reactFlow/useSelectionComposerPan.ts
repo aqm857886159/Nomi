@@ -83,10 +83,8 @@ export function useSelectionComposerPan(
         }
       }
       frame.current = requestAnimationFrame(() => {
-        // A derivation adds and connects the card in separate synchronous store writes.
-        // Use the graph at the first frame, before waiting for the editor or model.
-        const mode = selectionRevealMode(id, previousNodes, useGenerationCanvasStore.getState().edges)
-        if (mode) frame.current = requestAnimationFrame(() => reveal(mode === 'fit'))
+        const mode = selectionRevealMode(id, previousNodes)
+        frame.current = requestAnimationFrame(() => reveal(mode === 'fit'))
       })
     })
     return () => {

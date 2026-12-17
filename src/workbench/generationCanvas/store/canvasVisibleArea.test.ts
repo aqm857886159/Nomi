@@ -4,6 +4,7 @@ import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { composerHorizontalOverhang, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
+import { resolveInsertionPosition } from './resolveInsertionPosition'
 import { placeBlockInVisibleArea, publishCanvasStageSize, visibleCanvasRect, visibleInsertionAreaSize, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
 
 const stageSize = { width: 1000, height: 600 }
@@ -118,6 +119,22 @@ describe('canvasVisibleArea', () => {
     it('block taller than the free area (1100×720): image clamps to one margin below free top; video (420×236) still fits cleanly inside', () => {
       expect(visibleInsertionPoint('shots', bornNode('image'), shortest)!.y).toBe(CANVAS_FOCUS_PADDING)
       expect(visibleInsertionPoint('shots', bornNode('video'), shortest)!.y).toBe(580 - CANVAS_FOCUS_PADDING - literalBlock.video)
+    })
+
+    it.each([['1100×720', shortest], ['1280×800', short]])('%s: first image node stays in view (block taller than the free area must not push it off-screen; the camera shrinks to fit the rest)', (_name, v) => {
+      const area = visibleCanvasRect('shots', v)!
+      const place = (existing: never[]) => {
+        const node = bornNode('image')
+        const size = getGenerationNodeDefaultSize('image')
+        const bounds = visibleInsertionBounds('shots', node, size, area)
+        return resolveInsertionPosition('image', visibleInsertionPoint('shots', node, v)!, existing, 6, bounds.area, size, bounds.areaSize, area, area)
+      }
+      const first = place([])
+      expect(first.y).toBeGreaterThanOrEqual(area.y)
+      expect(first.y + getGenerationNodeDefaultSize('image').height).toBeLessThanOrEqual(area.y + area.height)
+      // 整块比空地还高时顶贴空地上沿留边（生成框尽量多露出）；放得下时整块都在空地内
+      expect(first.y).toBeLessThanOrEqual(area.y + CANVAS_FOCUS_PADDING + (area.height - literalBlock.image - CANVAS_FOCUS_PADDING * 2 > 0 ? area.height : 0))
+      if (literalBlock.image + CANVAS_FOCUS_PADDING * 2 > area.height) expect(first.y).toBe(area.y + CANVAS_FOCUS_PADDING)
     })
 
     it('the free area, not the whole stage, bounds the landing point: moving the free top down moves the node down with it', () => {
