@@ -40,6 +40,8 @@ const readFooter = (p, scopeSelector, index = 0) => p.evaluate(async ({ scopeSel
   const scope = document.querySelector(scopeSelector)
   const footer = scope?.querySelectorAll('[data-node-composer-footer]')[index]
   if (!footer) return null
+  // 下面的「点得到」要按视口坐标打点：先把这只底栏滚到视口中间。
+  footer.scrollIntoView({ block: 'center', inline: 'nearest' })
   const box = footer.parentElement.getBoundingClientRect()
   const fb = footer.getBoundingClientRect()
   // 读屏专用的 1px 元素（sr-only）不是可点的件。
@@ -53,7 +55,15 @@ const readFooter = (p, scopeSelector, index = 0) => p.evaluate(async ({ scopeSel
     const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
     if (w > 0.5 && h > 0.5) overlaps.push(`${rects[i].text} × ${rects[j].text}`)
   }
+  // 点得到：每件正中那一点真落在它自己身上（没被别的件、浮层或裁切盖住），误点「生成」的那一类也算叠压。
+  for (const { el, r, text } of rects) {
+    const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)
+    if (!hit || !el.contains(hit)) overlaps.push(`点不到 ${text}（落在 ${hit ? (hit.getAttribute('aria-label') || hit.tagName) : '视口外'}）`)
+  }
   const outside = rects.filter(({ r }) => r.left < box.left - 0.5 || r.right > box.right + 0.5).map(({ text }) => text)
+  // 生成钮永远在最后一行最右（同 DecisionBar）：折不折行都一样。
+  const sendLeaf = rects.filter(({ el }) => el.closest('[data-yield-action]')).at(-1)
+  if (sendLeaf && (sendLeaf.r.right < fb.right - 1 || rects.some(({ r }) => r.top > sendLeaf.r.bottom - 1))) outside.push(`生成钮不在最后一行最右：${sendLeaf.text}`)
   const summary = footer.querySelector('[data-parameter-summary]')
   // 被截的字：带字的元素（摘要按值整段收，不算）横向放不下，或在裁切的盒子里竖向放不下。
   const clipped = [...footer.querySelectorAll('*')].filter((el) => {
@@ -81,6 +91,8 @@ const readFooter = (p, scopeSelector, index = 0) => p.evaluate(async ({ scopeSel
   return {
     footerWidth: Math.round(fb.width), footerHeight: Math.round(fb.height),
     lines: lines.size, overlaps, outside, clipped,
+    // 底栏自己挑的「折没折」（量具）；浏览器真折了它却说没折 = 量具比浏览器乐观，后半组没按折行的样子靠右。
+    pickWrapped: footer.hasAttribute('data-node-composer-footer-wrapped'),
     model: modelButton?.textContent.trim() ?? '', modelTitle: modelButton?.getAttribute('title') ?? modelText?.getAttribute('title') ?? '',
     footerText: footer.textContent,
     rulerModel: rulerModel === null ? null : Math.round(rulerModel * 10) / 10, modelVisible, slack: slack === null ? null : Math.round(slack * 10) / 10,
@@ -130,10 +142,10 @@ try {
     // 全目录也判：任何格名字不截、不叠压、不出框（★9 目标本身，不只 Flare）。
     for (const width of [581, 598, 650]) {
       const at = live.filter((c) => c.width === width)
-      const bad = at.filter((c) => c.clipped.length || c.overlaps.length || c.outside.length).map((c) => `${c.id}${c.clipped.length ? `「截:${c.clipped.join('｜')}」` : ''}${c.overlaps.length ? `「叠:${c.overlaps[0]}」` : ''}${c.outside.length ? '「出框」' : ''}`)
+      const bad = at.filter((c) => c.clipped.length || c.overlaps.length || c.outside.length || (c.lines > 1 && !c.pickWrapped)).map((c) => `${c.id}${c.clipped.length ? `「截:${c.clipped.join('｜')}」` : ''}${c.overlaps.length ? `「叠:${c.overlaps[0]}」` : ''}${c.outside.length ? `「出框:${c.outside[0]}」` : ''}${c.lines > 1 && !c.pickWrapped ? '「浏览器自己折的」' : ''}`)
       const wrapped = at.filter((c) => c.lines > 1).length
       console.log(`TALLY ${lang} @${width}: 格 ${at.length} · 名字被截 ${at.filter((c) => c.clipped.length).length} · 两行 ${wrapped}（${at.length ? Math.round((wrapped / at.length) * 100) : 0}%）`)
-      check(`★9 目标 · 全目录 行宽 ${width} × ${lang}：名字不截、可点件不叠、不出底栏框 · ${at.length} 格`, at.length > 0 && !bad.length, `${bad.length} 格：${JSON.stringify(bad.slice(0, 4))}`)
+      check(`★9 目标 · 全目录 行宽 ${width} × ${lang}：名字不截、可点件不叠、不出底栏框、生成钮在最后一行最右、折行都由底栏自己挑 · ${at.length} 格`, at.length > 0 && !bad.length, `${bad.length} 格：${JSON.stringify(bad.slice(0, 4))}`)
     }
     // ★9-4
     const wide = live.filter((c) => c.width === 900)

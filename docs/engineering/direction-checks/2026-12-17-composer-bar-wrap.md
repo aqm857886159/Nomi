@@ -30,7 +30,7 @@
 
 - 每轮只修量具，合同没动：「单行 + 名字完整 + 不叠压」放进 342px（Windows 约 325）里，碰上长名字加几颗固定件本来就是过约束，没有合法出口，只能省略名字或被 `:547` 的 200px 上限截掉。
 - 新件进底栏时类型上不用声明怎么让（72fb4ab1e）；走查只在夜跑跑，PR 改了哪个文件不触发对应走查；三条布局路径各修各的。
-- **L-bar-wrap 实测（字体）**：底栏文字算出的字栈是 `Inter, ui-sans-serif, system-ui, …`（`tailwind.config.ts:194/493`），而打包进来的字体名是 `"Inter Variable"`（`src/theme/nomi-tokens.css:96` 写了却没生效）。实验室里 `document.fonts.check('13px "Inter Variable"')` 为 false、各子集都没加载；本机没装 Inter。所以 Mac / CI Linux / Windows 三边都在用各自的系统回退字体，同一格字宽不同——这正是「本机 0 格、CI 4 格」的来源之一。它是另一类根因（字栈与打包字体名对不上），交协调另派；本方向不依赖它：折行之后，字宽差最多多折一行，不截字。
+- **L-bar-wrap 实测（字体）**：底栏文字算出的字栈是 `Inter, ui-sans-serif, system-ui, …`（`tailwind.config.ts:194/493`），而打包进来的字体名是 `"Inter Variable"`（`src/theme/nomi-tokens.css:96` 写了却没生效）。实验室里 `document.fonts.check('13px "Inter Variable"')` 为 false、各子集都没加载；本机没装 Inter。已验证：Mac 实验室在用系统回退字体。推断（未在那两边量）：CI Linux / Windows 同理各用各的回退字体，同一格字宽不同，可能是「本机 0 格、CI 4 格」的来源之一。它是另一类根因（字栈与打包字体名对不上），交协调另派；本方向不依赖它：折行之后，字宽差最多多折一行，不截字。
 
 #### 三条体验铁律
 
