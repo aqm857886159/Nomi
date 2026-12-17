@@ -156,6 +156,15 @@ const walkDialogLocatorSelectors = [
   { selector: 'Literal[value=/fixed[.]inset-0/]', message: WALK_DIALOG_LOCATOR_MESSAGE },
   { selector: 'TemplateElement[value.raw=/fixed[.]inset-0/]', message: WALK_DIALOG_LOCATOR_MESSAGE },
 ]
+// 分组框头「生成全部」的选择器只有一个主人 tests/ux/_groupFrame.mjs：groupFrameGenerateAll(frame) / GROUP_FRAME_GENERATE_ALL_SELECTOR。
+// 2026-12-17 夜跑：lock-exit 走查自己写 [data-frame-generate-all] 去点框头，框还选着、组工具条贴进框内压住框头，点击被挡、超时红。
+// 主人文件 10-10 起写着「不要各抄一份选择器」，没人拦，所以这里按字面量拦（字符串和模板片段，注释不算）。
+const walkGroupGeneratePlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const WALK_GROUP_GENERATE_MESSAGE = '框头「生成全部」从 tests/ux/_groupFrame.mjs 拿：groupFrameGenerateAll(frame) 或 GROUP_FRAME_GENERATE_ALL_SELECTOR，不手写 [data-frame-generate-all]。框选中时组工具条可能压住框头，这时整组生成点 _groupGenerate.mjs 的 groupGenerateButton(win)。'
+const walkGroupGenerateSelectors = [
+  { selector: 'Literal[value=/data-frame-generate-all/]', message: WALK_GROUP_GENERATE_MESSAGE },
+  { selector: 'TemplateElement[value.raw=/data-frame-generate-all/]', message: WALK_GROUP_GENERATE_MESSAGE },
+]
 // 走查的证据目录只有一个主人 tests/ux/_walkEvidence.mjs：读用 walkEvidenceDir()，交给驱动或子进程用 ...walkEvidenceArgs(dir)。
 // 夜跑不带参数起每条走查；走查自己读 --out 就会各有各的默认、写法和缺值处理（2026-12-17 夜跑红：一条走查没给 --out 直接断言失败）。
 // 前四条按字面量拦，名字无关；后几条按常见取参写法的名字形状拦，换个变量名能漏过——兜底是夜跑本身（红了有截图）。
@@ -976,6 +985,13 @@ export default tseslint.config(
     files: ['tests/**/*.{mjs,cjs,js,ts,tsx}', 'scripts/**/*.{mjs,cjs,js}'],
     plugins: { 'walk-dialog-locator': walkDialogLocatorPlugin },
     rules: { 'walk-dialog-locator/no-restricted-syntax': ['error', ...walkDialogLocatorSelectors] },
+  },
+  {
+    // 走查不手写分组框「生成全部」的选择器：只从 _groupFrame.mjs 拿。
+    files: ['tests/ux/**/*.{mjs,cjs,js}'],
+    ignores: ['tests/ux/_groupFrame.mjs'],
+    plugins: { 'walk-group-generate': walkGroupGeneratePlugin },
+    rules: { 'walk-group-generate/no-restricted-syntax': ['error', ...walkGroupGenerateSelectors] },
   },
   {
     // 走查和它的辅助文件不自己读、不手写 --out：证据目录只从 _walkEvidence.mjs 拿。

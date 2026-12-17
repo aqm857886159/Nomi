@@ -14,7 +14,7 @@ import { applyColorSchemeForShot, clickOrFail, expect, expectAbsent, proveProbe,
 import { GROUP_TOOLBAR } from './_groupGenerate.mjs'
 import { canvasResetView } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
-import { frameBlankPosition, groupFrameCount, groupFrameHeader, groupFrameTitle, groupToolbarAction, groupToolbarTitle, openFrameMenuByRightClick } from './_groupFrame.mjs'
+import { frameBlankPosition, groupFrameCount, groupFrameGenerateAll, groupFrameHeader, groupFrameTitle, groupToolbarAction, groupToolbarTitle, openFrameMenuByRightClick } from './_groupFrame.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const CASES = {
@@ -163,7 +163,7 @@ try {
   await waitForVisualQuiescence(win)
 
   // ── 4. 框头「生成全部」：只走到付费确认框，然后取消 ──
-  const generateAll = storyFrame.locator('[data-frame-generate-all="true"]').first()
+  const generateAll = groupFrameGenerateAll(storyFrame)
   await expect(generateAll, '框头有「生成全部」').toBeVisible()
   await generateAll.click()
   await waitForVisualQuiescence(win)
