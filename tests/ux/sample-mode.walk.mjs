@@ -29,7 +29,7 @@ import { exitIfWalkSkipped, launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { expectArrivalsReachable, findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
-import { addCanvasNode, canvasFitView, canvasSetZoomPercent, canvasZoomPercent, canvasZoomStep, createBlankProject, selectOrAddCanvasNode, ensureAgentPanelOpen, nodeModelTrigger, openNodeModelMenu, openNodeParams, selectedNodeComposer, switchWorkspace } from './_shell.mjs'
+import { addCanvasNode, canvasFitView, canvasSetZoomPercent, canvasZoomOutAboveDetailLine, canvasZoomPercent, canvasZoomStep, createBlankProject, selectOrAddCanvasNode, ensureAgentPanelOpen, nodeModelTrigger, openNodeModelMenu, openNodeParams, selectedNodeComposer, switchWorkspace } from './_shell.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { encryptFixtureKey, startFakeApimartServer } from './_mcpL2Fixture.mjs'
 import { buildWorld } from './_world.mjs'
@@ -190,6 +190,18 @@ async function reachable(locator) {
   }).catch(() => false)
 }
 
+/** 够不着时，目标中心那一点上是谁（写进日志和红灯，夜跑红了直接看得出挡它的是什么）。 */
+async function blockerOf(locator) {
+  return locator.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    if (r.bottom <= 0 || r.top >= window.innerHeight || r.right <= 0 || r.left >= window.innerWidth) return '在窗口外'
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    if (!hit) return '中心点上什么都没有'
+    const data = [...hit.attributes].filter((a) => a.name.startsWith('data-')).map((a) => a.name).slice(0, 3).join(' ')
+    return `被 <${hit.tagName.toLowerCase()} class="${String(hit.className?.baseVal ?? hit.className ?? '').slice(0, 80)}"${data ? ` ${data}` : ''}> 挡住`
+  }).catch((error) => `读不到目标（${String(error?.message || error).split('\n')[0]}）`)
+}
+
 /**
  * 目标在画布可见区外：真人会按住空白处把画布拖过来。找一处空白（elementFromPoint 落在 React Flow 底板上），
  * 只拖到目标整块露出来为止，起止点都留在画布里，不够就下一轮再拖。
@@ -257,13 +269,17 @@ async function dragIntoView(win, locator, keep, { whole = false, center = false 
 
 /**
  * 画布上的东西够不着时照真人做：在可见区外 → 拖画布把它拖过来；在可见区里但被浮条挡住、或拖过来会把所属节点拖出视口 →
- * 缩小一档再看。最多 6 次（不绕过遮挡去点）。
+ * 缩小一档再看，但不越过细节线（再缩，没选中的卡只画轻量卡，角标、版本卡、样片行都不画——12-17 夜跑就红在一路缩到 34%）；
+ * 贴着细节线还被挡 → 把它拖到画布正中，躲开四周的浮条。最多 6 次（不绕过遮挡去点）。
  */
 async function onCanvas(win, locator, label, { hover = false, keep = null } = {}) {
   await expect(locator, `${label}：不在画布上`).toBeAttached()
   for (let step = 0; !(await reachable(locator)); step += 1) {
-    if (step >= 6) throw new Error(`${label}：拖 / 缩小 6 次后仍被挡住 / 在窗口外`)
-    if ((await dragIntoView(win, locator, keep)) !== 'dragged') await canvasZoomStep(win, 'out', `${label}（被挡住，缩小画布）`)
+    const by = await blockerOf(locator)
+    if (step >= 6) throw new Error(`${label}：拖 / 缩小 6 次后仍够不着（${by}）`)
+    if ((await dragIntoView(win, locator, keep)) === 'dragged') continue
+    if (await canvasZoomOutAboveDetailLine(win, `${label}（${by}，缩小画布）`)) continue
+    if ((await dragIntoView(win, locator, keep, { center: true })) !== 'dragged') throw new Error(`${label}：已缩到细节线、也在画布正中，仍够不着（${by}）`)
   }
   if (hover) await locator.hover()
   else await clickOrFail(locator, label)
@@ -283,6 +299,7 @@ async function composerIntoView(win, nodeId) {
     const placed = await dragIntoView(win, selectedNodeComposer(win), keep, { whole: true })
     if (placed === 'inside' && await reachable(nodeModelTrigger(win))) return
     if (step >= 6) throw new Error('新节点的生成框：拖 / 缩小 6 次后仍有一截在画布外、或模型芯片被挡住')
+    // 生成框长在选中的那张卡上：唯一选中的卡不降级（shouldRenderFullNodeContent），这里缩过细节线也够得着，照旧点 −。
     if (placed !== 'dragged') await canvasZoomStep(win, 'out', '新节点的生成框（被挡住，缩小画布）')
   }
 }

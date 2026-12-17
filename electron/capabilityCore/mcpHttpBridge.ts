@@ -10,8 +10,11 @@
 //      再把这一个没被受理的请求重发一次（404 发生在受理之前，重发不会重复执行写入或生成）；
 //      重握手不成才如实说「会话已失效」。错误文案按原因区分：没开 / 会话失效 / 身份没过 / 其它，不再一律说「请先打开 Nomi」。
 //   ④ POST 受理后断流也要给宿主终态。此时写入可能已经执行，只允许重试可重复请求。
+//   ⑤ 可选的 offline（转发口给）：Nomi 没开时被动帧（发现 / 探活 / 静态面板）交给共用核在本地答，不拉起 Nomi；
+//      第一个真调用才冷启，再用宿主那条 initialize 在上游补握手、转发这一次、告诉宿主列表变了。
+//      上游会话跟哪个实例握的手记在 sessionWith，一张表（docs/plan/2026-12-17-mcp-session-home.md ★4）决定每一帧去哪。
 // 必须 electron-free：转发口跑在裸 Node 上。
-import type { JSONRPCMessage, Transport } from '@modelcontextprotocol/server'
+import type { JSONRPCMessage, JSONRPCRequest, Transport } from '@modelcontextprotocol/server'
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { isTransportLevelFailure, outboundRequestWasNeverWritten } from '../outboundDispatchEvidence'
 import { ignoreExpectedError } from '../shared/expectedError'
@@ -61,6 +64,23 @@ function requestIdOf(message: JSONRPCMessage): string | number | undefined {
   return 'method' in message && 'id' in message && (typeof message.id === 'string' || typeof message.id === 'number') ? message.id : undefined
 }
 
+/** 重新握手后，宿主手里的三份列表可能已经过时（冷启后才读得到技能库；Nomi 换了版本）：照规范发 list_changed 让它重列。 */
+const LIST_CHANGED_NOTIFICATIONS = ['notifications/tools/list_changed', 'notifications/resources/list_changed', 'notifications/prompts/list_changed'] as const
+
+/**
+ * Nomi 没开时转发口自己能做的事。只给通过身份校验、地址正是稳定地址的条目（不信任的条目一帧也不答、一次也不拉起）。
+ */
+export type OfflineDiscovery = Readonly<{
+  /** 被动帧（mcpPassiveDiscovery.isPassiveRequest）：没有活 Nomi 时本地答，不冷启。 */
+  isPassive: (request: JSONRPCRequest) => boolean
+  /** 本地答一帧被动请求（共用核每帧新起一个 SDK Server，答完就丢）。 */
+  answer: (request: JSONRPCRequest) => Promise<JSONRPCMessage>
+  /** 此刻能收身份的那个活 Nomi 是谁（pid:startedAt）；没有就是 null。 */
+  instance: () => string | null
+  /** 把 Nomi 后台冷启到 HTTP 可连；没有 = 条目没带启动命令，真调用只回「请先打开 Nomi」。 */
+  boot?: (signal: AbortSignal) => Promise<void>
+}>
+
 /**
  * 把宿主侧传输（downstream）与 Nomi 的 HTTP 传输（upstream）接起来。任一侧关掉，两侧都收；
  * 返回的 Promise 在两侧都关完后结束（转发口进程据此退出）。
@@ -68,8 +88,9 @@ function requestIdOf(message: JSONRPCMessage): string | number | undefined {
 export async function bridgeStdioToHttp(
   downstream: Transport,
   upstream: StreamableHTTPClientTransport,
-  hooks: Readonly<{ onError?: (error: Error) => void }> = {},
+  hooks: Readonly<{ onError?: (error: Error) => void; offline?: OfflineDiscovery }> = {},
 ): Promise<void> {
+  const offline = hooks.offline
   const pendingRequests = new Map<string | number, PendingRequest>()
   // 桥自己发的请求（ping 探活 / 重握手）：回复只给桥，不转给宿主。
   const internal = new Map<string, { resolve: () => void; reject: (error: Error) => void }>()
@@ -78,10 +99,16 @@ export async function bridgeStdioToHttp(
   const done = new Promise<void>((resolve) => { finished = resolve })
   const report = (error: unknown) => hooks.onError?.(error instanceof Error ? error : new Error(String(error)))
 
+  // 正在等冷启 / 补握手的宿主请求：宿主取消或桥关掉时中止等待（冷启本身随 lifetime 中止）。
+  const waking = new Map<string | number, AbortController>()
+  const lifetime = new AbortController()
   const closeBoth = async () => {
     if (closing) return
     closing = true
     pendingRequests.clear()
+    lifetime.abort()
+    for (const controller of waking.values()) controller.abort()
+    waking.clear()
     for (const call of internal.values()) call.reject(new Error('MCP bridge closed'))
     // 宿主走了：先让 Nomi 那边收掉这条会话（中止在途调用），再关本地两头。
     await upstream.terminateSession().catch((error) => ignoreExpectedError('mcp-http-bridge-terminate-session-best-effort', error))
@@ -93,6 +120,9 @@ export async function bridgeStdioToHttp(
   let hostInitialize: (JSONRPCMessage & { method: string; params?: unknown }) | null = null
   let internalSeq = 0
   let recovering: Promise<boolean> | null = null
+  // 上游这条会话是跟哪个 Nomi 实例握的手（offline 才用）。null = 上游没有可用会话（本地答的握手 / 实例已经走了）。
+  let sessionWith: string | null = null
+  let booting: Promise<void> | null = null
 
   const internalCall = (method: string, params: unknown): Promise<void> => {
     const id = `nomi-bridge-${(internalSeq += 1)}`
@@ -117,9 +147,12 @@ export async function bridgeStdioToHttp(
     const init = hostInitialize
     recovering = (async () => {
       try {
+        const handshakeWith = offline?.instance() ?? null
         await internalCall(init.method, init.params)
         if (closing) return false
         await upstream.send({ jsonrpc: '2.0', method: 'notifications/initialized' } as JSONRPCMessage)
+        sessionWith = handshakeWith
+        for (const method of LIST_CHANGED_NOTIFICATIONS) await downstream.send({ jsonrpc: '2.0', method } as JSONRPCMessage).catch(report)
         return true
       } catch (error) {
         if (!closing) report(error)
@@ -151,11 +184,88 @@ export async function bridgeStdioToHttp(
     }
   }
 
+  const replyError = (id: string | number, message: string) => {
+    if (!closing) void downstream.send({ jsonrpc: '2.0', id, error: { code: -32000, message } }).catch(report)
+  }
+
+  const answerLocally = async (discovery: OfflineDiscovery, request: JSONRPCRequest): Promise<void> => {
+    try {
+      const reply = await discovery.answer(request)
+      if (!closing) await downstream.send(reply)
+    } catch (error) {
+      report(error)
+      replyError(request.id, NOMI_UNREACHABLE_MESSAGE)
+    }
+  }
+
+  /** 冷启单飞：并发的真调用共用一次启动；宿主取消只撤自己的等待，不撤别人的启动。 */
+  const bootOnce = (discovery: OfflineDiscovery & { boot: NonNullable<OfflineDiscovery['boot']> }, signal: AbortSignal): Promise<void> => {
+    booting ??= discovery.boot(lifetime.signal).finally(() => { booting = null })
+    return new Promise<void>((resolve, reject) => {
+      const onAbort = () => reject(signal.reason ?? new Error('MCP request cancelled'))
+      if (signal.aborted) return onAbort()
+      signal.addEventListener('abort', onAbort, { once: true })
+      booting!.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
+    })
+  }
+
+  /**
+   * offline 在场时每一帧去哪（设计卡 ★4 的状态表）：
+   *   宿主 initialize：Nomi 开着 → 转发并记下会话跟谁握手；没开 → 本地答。
+   *   带 id 的请求：会话正连着此刻这个实例 → 转发；没开且被动 → 本地答；没开、非被动、不能冷启 → 「请先打开 Nomi」；
+   *     其余（没开、实例换了、会话是本地握的）→ 非被动先确保 Nomi 可连（必要时冷启）→ 用宿主的 initialize 补握手 → 转发；
+   *     被动帧只补握手不冷启，补不上仍本地答。
+   *   通知 / 宿主对上游请求的回复：只在会话正连着此刻这个实例时转发；否则丢（本地握手后的 initialized 不该落到别处）。
+   */
+  const route = async (discovery: OfflineDiscovery, message: JSONRPCMessage, id: string | number | undefined, allowRecovery = true): Promise<void> => {
+    if (closing) return
+    if (id === undefined) {
+      if ('method' in message && message.method === 'notifications/cancelled') {
+        const cancelled = (message.params as { requestId?: unknown } | undefined)?.requestId
+        const waiter = typeof cancelled === 'string' || typeof cancelled === 'number' ? waking.get(cancelled) : undefined
+        if (waiter) return void waiter.abort()
+      }
+      const live = discovery.instance()
+      if (live !== null && live === sessionWith) await forward(message, undefined)
+      return
+    }
+    const request = message as JSONRPCRequest
+    const live = discovery.instance()
+    if (request.method === 'initialize') {
+      if (live === null) return answerLocally(discovery, request)
+      sessionWith = live
+      return forward(message, id, allowRecovery)
+    }
+    if (live !== null && live === sessionWith) return forward(message, id, allowRecovery)
+    const passive = discovery.isPassive(request)
+    if (live === null && passive) return answerLocally(discovery, request)
+    const { boot } = discovery
+    if (live === null && !boot) return replyError(id, NOMI_UNREACHABLE_MESSAGE)
+    const waiter = new AbortController()
+    waking.set(id, waiter)
+    let recovered: boolean
+    try {
+      // 真调用先确保有一个真能连上的 Nomi（广告在、端口却不受理的旧实例由冷启核退役后重拉）；Nomi 好好开着时这一步立即返回。
+      if (!passive && boot) await bootOnce({ ...discovery, boot }, waiter.signal)
+      recovered = !waiter.signal.aborted && await recoverSession()
+    } catch (error) {
+      if (waiter.signal.aborted || closing) return
+      report(error)
+      return passive ? answerLocally(discovery, request) : replyError(id, error instanceof Error && error.message ? error.message : NOMI_UNREACHABLE_MESSAGE)
+    } finally {
+      waking.delete(id)
+    }
+    if (waiter.signal.aborted || closing) return
+    if (recovered) return forward(message, id, allowRecovery)
+    if (passive) return answerLocally(discovery, request)
+    return replyError(id, failureMessage(discovery.instance() === null ? 'unreachable' : 'session-lost'))
+  }
+
   const forward = async (message: JSONRPCMessage, id: string | number | undefined, allowRecovery = true): Promise<void> => {
     if (closing) return
     const method = 'method' in message ? message.method : ''
     const fail = (kind: FailureKind) => {
-      if (!closing && id !== undefined) void downstream.send({ jsonrpc: '2.0', id, error: { code: -32000, message: failureMessage(kind) } }).catch(report)
+      if (id !== undefined) replyError(id, failureMessage(kind))
     }
     const attempt = { token: Symbol(), method, fail }
     if (id !== undefined) pendingRequests.set(id, attempt)
@@ -168,12 +278,23 @@ export async function bridgeStdioToHttp(
         pendingRequests.delete(id)
       }
       report(error ?? new Error(`${method} response stream interrupted`))
+      // 握手时 Nomi 刚好不在：照没开处理，本地答（offline 才有）。
+      if (offline && method === 'initialize' && kind === 'unreachable' && id !== undefined) {
+        sessionWith = null
+        return answerLocally(offline, message as JSONRPCRequest)
+      }
       if (!allowRecovery || method === 'initialize') return attempt.fail(kind)
       // 只有本次 POST 直接返回 404 才能确定没有执行。后续 ping 的 404 不能证明这一点。
       if (kind === 'session-lost') {
         if (!(await recoverSession())) return attempt.fail('session-lost')
       } else if (kind === 'unreachable' || kind === 'interrupted') {
         const state = await probeUpstream()
+        // Nomi 走了：被动帧照没开处理；真调用只有能证明一个字节都没写出去才可以冷启后再发（受理后断掉的绝不重放）。
+        if (state === 'down' && offline && id !== undefined
+          && (offline.isPassive(message as JSONRPCRequest) || (error !== undefined && outboundRequestWasNeverWritten(error)))) {
+          sessionWith = null
+          return route(offline, message, id, false)
+        }
         if (state === 'down') return attempt.fail('unreachable')
         if (state === 'session-lost' && !(await recoverSession())) return attempt.fail('session-lost')
         if (!IDEMPOTENT_METHODS.test(method)) return attempt.fail('interrupted')
@@ -195,8 +316,9 @@ export async function bridgeStdioToHttp(
     const id = requestIdOf(message)
     if (id !== undefined && 'method' in message && message.method === 'initialize') {
       hostInitialize = message
+      sessionWith = null
     }
-    void forward(message, id)
+    void (offline ? route(offline, message, id) : forward(message, id))
   }
   upstream.onmessage = (message) => {
     if (closing) return

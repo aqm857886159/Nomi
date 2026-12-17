@@ -165,6 +165,15 @@ const walkGroupGenerateSelectors = [
   { selector: 'Literal[value=/data-frame-generate-all/]', message: WALK_GROUP_GENERATE_MESSAGE },
   { selector: 'TemplateElement[value.raw=/data-frame-generate-all/]', message: WALK_GROUP_GENERATE_MESSAGE },
 ]
+// 走查不替产品写节点进度：在跑的节点，进度归产品自己的轮询 / 供应商的流写，走查直接写会被下一圈整份盖掉。
+// 2026-12-17 夜跑（run 50084827270）：generation-idle 往还在被轮询的节点里 setNodeProgress 写 75%，下一圈被盖成只剩「已等 43 秒」，断言超时红。
+// 要哪个进度就让回环替身报（tests/ux/process-feedback-real-fixture.mjs 的 job.progress），走产品真实的路。注释不算。
+const walkNodeProgressPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const WALK_NODE_PROGRESS_MESSAGE = '走查不直接写节点进度（setNodeProgress / applyRunOutcome）：在跑的节点由产品的轮询或供应商的流写进度，直接写会被下一圈盖掉。要百分比就让回环替身报：tests/ux/process-feedback-real-fixture.mjs 的 job.progress。'
+const walkNodeProgressSelectors = [
+  { selector: 'CallExpression[callee.property.name=/^(setNodeProgress|applyRunOutcome)$/]', message: WALK_NODE_PROGRESS_MESSAGE },
+  { selector: 'CallExpression[callee.name=/^(setNodeProgress|applyRunOutcome)$/]', message: WALK_NODE_PROGRESS_MESSAGE },
+]
 // 走查的证据目录只有一个主人 tests/ux/_walkEvidence.mjs：读用 walkEvidenceDir()，交给驱动或子进程用 ...walkEvidenceArgs(dir)。
 // 夜跑不带参数起每条走查；走查自己读 --out 就会各有各的默认、写法和缺值处理（2026-12-17 夜跑红：一条走查没给 --out 直接断言失败）。
 // 前四条按字面量拦，名字无关；后几条按常见取参写法的名字形状拦，换个变量名能漏过——兜底是夜跑本身（红了有截图）。
@@ -992,6 +1001,13 @@ export default tseslint.config(
     ignores: ['tests/ux/_groupFrame.mjs'],
     plugins: { 'walk-group-generate': walkGroupGeneratePlugin },
     rules: { 'walk-group-generate/no-restricted-syntax': ['error', ...walkGroupGenerateSelectors] },
+  },
+  {
+    // 走查和性能场景不直接写节点进度：进度归产品的轮询 / 供应商的流。
+    files: ['tests/ux/**/*.{mjs,cjs,js}', 'tests/perf/**/*.{mjs,cjs,js}'],
+    ignores: ['**/*.test.{mjs,cjs,js}', '**/*.node-test.mjs'],
+    plugins: { 'walk-node-progress': walkNodeProgressPlugin },
+    rules: { 'walk-node-progress/no-restricted-syntax': ['error', ...walkNodeProgressSelectors] },
   },
   {
     // 走查和它的辅助文件不自己读、不手写 --out：证据目录只从 _walkEvidence.mjs 拿。
