@@ -1,0 +1,73 @@
+HEAD ae7fff388
+
+== A 什么都不做：mergeProgress 退回整份替换（不留上一报）（src/workbench/generationCanvas/store/runRecordHelpers.ts）
+改坏后 exit 1
+     × 心跳一报不动报数栏：上游报过的 40% 留着，读出来仍是 40 3ms
+     × 报数一报不动心跳栏 0ms
+     × 停的路：不带 = 留着；给 null = 收回 0ms
+     × ws 报 40% 之后，轮询每走一圈，百分比仍是 40、停止钮仍在 1740ms
+     × 点停止：打断的正是这次的 prompt，只打一次 129ms
+     × 只靠轮询的供应商：查询回包报的百分比照常显示，但没有停止钮（停了也停不掉上游） 125ms
+     × 查询回包这一圈没带进度：保留供应商上一次报的数（上游没说变，就不替它说变） 181ms
+     × 开始落地（正在保存）：停止钮收回，点了也不打断这次 prompt 133ms
+ Test Files  2 failed | 2 passed (4)
+      Tests  8 failed | 29 passed (37)
+还原后 exit 0
+ Test Files  4 passed (4)
+      Tests  37 passed (37)
+
+== B 全部拦下：taskCancelRoute 恒返回 null（src/workbench/generationCanvas/model/taskCancelRoute.ts）
+改坏后 exit 1
+     × 点停止：abort 信号送到流上，运行以「已取消」收尾，不是红色错误 55ms
+     × ws 报 40% 之后，轮询每走一圈，百分比仍是 40、停止钮仍在 1692ms
+     × 点停止：打断的正是这次的 prompt，只打一次 129ms
+     × 开始落地（正在保存）：停止钮收回，点了也不打断这次 prompt 146ms
+     × 点停止：主进程那条 HTTP 真断，渲染层按取消收尾，选区不动 30009ms
+ Test Files  3 failed | 1 passed (4)
+      Tests  5 failed | 32 passed (37)
+还原后 exit 0
+ Test Files  4 passed (4)
+      Tests  37 passed (37)
+
+== C 正在保存时不收回停的路（src/workbench/generationCanvas/runner/catalogTaskActions.ts）
+改坏后 exit 1
+     × 开始落地（正在保存）：停止钮收回，点了也不打断这次 prompt 133ms
+ Test Files  1 failed | 3 passed (4)
+      Tests  1 failed | 36 passed (37)
+还原后 exit 0
+ Test Files  4 passed (4)
+      Tests  37 passed (37)
+
+== D 文本流不声明 text-stream（src/workbench/generationCanvas/runner/catalogTaskActions.ts）
+改坏后 exit 1
+     × 点停止：abort 信号送到流上，运行以「已取消」收尾，不是红色错误 53ms
+     × 点停止：主进程那条 HTTP 真断，渲染层按取消收尾，选区不动 56ms
+ Test Files  2 failed | 2 passed (4)
+      Tests  2 failed | 35 passed (37)
+还原后 exit 0
+ Test Files  4 passed (4)
+      Tests  37 passed (37)
+
+收尾：目标文件 git status = 干净
+== E 找回不声明本机任务的停的路（src/workbench/generationCanvas/runner/recoverTaskActions.ts:152 删掉）
+     × 本机任务：取回途中照样能按任务号停（和第一次发出去时同一条路） 64ms
+     ✓ 云端只能查询的任务：取回途中没有停的路（停不下上游，不给停止钮） 54ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 1 passed (2)
+-- 还原后
+      Tests  2 passed (2)
+== F 找回对谁都声明停的路（去掉本机任务号判断）
+     ✓ 本机任务：取回途中照样能按任务号停（和第一次发出去时同一条路） 61ms
+     × 云端只能查询的任务：取回途中没有停的路（停不下上游，不给停止钮） 57ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 1 passed (2)
+-- 还原后
+      Tests  2 passed (2)
+
+== G 本机任务停不下来时改回借用 ComfyUI 那句（localTaskControl.ts 两处 report 换回 generationCommon.comfyuiCancel.failed）
+     × shows local cancellation failure inline without changing the task 4ms
+     × local job cancellation that throws says the same local-task sentence; ComfyUI keeps its own 1ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  2 failed | 6 passed (8)
+-- 还原后
+      Tests  8 passed (8)

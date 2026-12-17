@@ -25,6 +25,9 @@ export const zhGenerationCommon = {
     queueOnly: '这版 ComfyUI 只能安全移除排队任务；如果任务已经运行，它会在本地继续完成',
     failed: '没能确认 ComfyUI 已取消任务；它可能仍在本地运行',
   },
+  localTaskCancel: {
+    failed: '没能确认本机任务已停下；它可能还在运行',
+  },
   hostingDisabled: '参考素材没传上去；需要的话可以在设置里允许第三方公共临时托管。',
   provenance: {
     dialogAria: '生成记录',
@@ -2122,6 +2125,9 @@ export const enGenerationCommon = {
   comfyuiCancel: {
     queueOnly: 'This ComfyUI version can only remove queued jobs safely. A running job will continue locally.',
     failed: 'Nomi could not confirm that ComfyUI cancelled the job. It may still be running locally.',
+  },
+  localTaskCancel: {
+    failed: 'Nomi could not confirm that the local task stopped. It may still be running.',
   },
   hostingDisabled: 'Reference assets could not be uploaded; allow third-party public temporary hosting in Settings if needed.',
   provenance: {

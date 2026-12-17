@@ -66,10 +66,18 @@ type CancelPresent = (message: string) => void
 type CancelTarget = { id: string; status?: string; progress?: { cancel?: TaskCancelRoute } | null }
 type CancelPaths = { [Via in TaskCancelRoute['via']]: (node: CancelTarget, route: Extract<TaskCancelRoute, { via: Via }>, present: CancelPresent) => void }
 
+/**
+ * 停不下来时的那句话归各自的路：ComfyUI 的话只给 ComfyUI，本机任务（antigravity、本机处理器……）说本机任务。
+ * 以前本机任务那条路借用了 ComfyUI 的话，创作者停一张本机生成的图却看到「没能确认 ComfyUI 已取消任务」。
+ */
+type CancelNotice =
+  | 'generationCommon.comfyuiCancel.failed'
+  | 'generationCommon.comfyuiCancel.queueOnly'
+  | 'generationCommon.localTaskCancel.failed'
+
 function reporter(node: CancelTarget, present: CancelPresent) {
-  return (reason: 'failed' | 'queueOnly') => notify({
-    identity: `task-cancel:${node.id}`, reason, level: 'inline', present,
-    message: reason === 'failed' ? i18n.t('generationCommon.comfyuiCancel.failed') : i18n.t('generationCommon.comfyuiCancel.queueOnly'), type: 'warning',
+  return (notice: CancelNotice) => notify({
+    identity: `task-cancel:${node.id}`, reason: notice, level: 'inline', present, message: i18n.t(notice), type: 'warning',
   })
 }
 
@@ -86,14 +94,14 @@ const CANCEL_PATHS: CancelPaths = {
     const report = reporter(node, present)
     const tasks = getDesktopBridge()?.tasks
     void tasks?.cancel?.(route.jobId).then((result) => {
-      if (!result.ok) return report('failed')
+      if (!result.ok) return report('generationCommon.localTaskCancel.failed')
       const store = useGenerationCanvasStore.getState()
       const current = store.nodes.find((candidate) => candidate.id === node.id)
       const currentRoute = taskCancelRoute(current)
       if (currentRoute?.via !== 'local-job' || currentRoute.jobId !== route.jobId) return
       if (current?.status === 'running') markTaskCancelRequested(node.id)
       store.setNodeStatus(node.id, 'idle')
-    }).catch(() => report('failed'))
+    }).catch(() => report('generationCommon.localTaskCancel.failed'))
   },
   // ComfyUI：按这次的 prompt 打断（旧服只能删排队项，如实说），轮询与等待即刻停，卡回空闲。
   'comfyui-interrupt': (node, route, present) => {
@@ -102,10 +110,10 @@ const CANCEL_PATHS: CancelPaths = {
     markTaskCancelRequested(node.id)
     void tasks?.comfyuiInterrupt?.(route.promptId)
       .then((result) => {
-        if (result.mode === 'queue-only') report('queueOnly')
-        else if (!result.ok) report('failed')
+        if (result.mode === 'queue-only') report('generationCommon.comfyuiCancel.queueOnly')
+        else if (!result.ok) report('generationCommon.comfyuiCancel.failed')
       })
-      .catch(() => report('failed'))
+      .catch(() => report('generationCommon.comfyuiCancel.failed'))
       .finally(() => { void tasks?.comfyuiUnwatch?.(route.promptId).catch(() => undefined) })
     useNodeLivePreviewStore.getState().clearPreview(node.id)
     useGenerationCanvasStore.getState().setNodeStatus(node.id, 'idle')

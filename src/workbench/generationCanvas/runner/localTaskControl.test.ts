@@ -2,6 +2,7 @@ import { notifications, notificationsStore } from '@mantine/notifications'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearTaskCancel, isTaskCancelRequested, requestTaskCancel } from './localTaskControl'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
+import i18n from '../../../i18n'
 
 const mocks = vi.hoisted(() => ({ cancel: vi.fn(), interrupt: vi.fn(), unwatch: vi.fn(), status: vi.fn(), preview: vi.fn(), nodes: [] as Array<{ id: string; status: string; progress: { cancel: TaskCancelRoute; updatedAt: number } }> }))
 vi.mock('../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ tasks: { cancel: mocks.cancel, comfyuiInterrupt: mocks.interrupt, comfyuiUnwatch: mocks.unwatch } }) }))
@@ -22,9 +23,26 @@ describe('cancel feedback stays with its requesting host', () => {
     requestTaskCancel(running({ via: 'local-job', jobId: JOB_OLD }), present)
     await settled()
     expect(present).toHaveBeenCalledWith('')
-    expect(present.mock.calls.at(-1)?.[0]).toContain('没能确认')
+    // 本机任务（antigravity、本机处理器……）停不下来说本机任务，不借 ComfyUI 的话。
+    expect(present.mock.calls.at(-1)?.[0]).toBe(i18n.t('generationCommon.localTaskCancel.failed'))
     expect(mocks.status).not.toHaveBeenCalled()
     expect(notificationsStore.getState().notifications).toHaveLength(0)
+  })
+  it('local job cancellation that throws says the same local-task sentence; ComfyUI keeps its own', async () => {
+    // 两句话都在词典里、且不是同一句：否则下面按键比对分不出走的是哪条路。
+    for (const key of ['generationCommon.localTaskCancel.failed', 'generationCommon.comfyuiCancel.failed'] as const) expect(i18n.t(key)).not.toBe(key)
+    expect(i18n.t('generationCommon.localTaskCancel.failed')).not.toBe(i18n.t('generationCommon.comfyuiCancel.failed'))
+    mocks.cancel.mockRejectedValue(new Error('bridge gone'))
+    const present = vi.fn()
+    requestTaskCancel(running({ via: 'local-job', jobId: JOB_OLD }), present)
+    await settled()
+    expect(present.mock.calls.at(-1)?.[0]).toBe(i18n.t('generationCommon.localTaskCancel.failed'))
+    clearTaskCancel('node')
+    mocks.interrupt.mockResolvedValue({ ok: false, mode: 'interrupt' })
+    const comfy = vi.fn()
+    requestTaskCancel(running({ via: 'comfyui-interrupt', promptId: 'p1' }), comfy)
+    await settled()
+    expect(comfy.mock.calls.at(-1)?.[0]).toBe(i18n.t('generationCommon.comfyuiCancel.failed'))
   })
   it('retains the stale-task guard when cancellation finishes after a new run', async () => {
     mocks.cancel.mockResolvedValue({ ok: true })
