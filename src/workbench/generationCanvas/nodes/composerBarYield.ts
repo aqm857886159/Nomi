@@ -101,6 +101,49 @@ export function composerRuler(text: string, fontWeight: string): HTMLSpanElement
   return span
 }
 
+/** 尺子上的格：摘要每一档、方式名、生成钮上的字、模型名（各宿主同一份）。 */
+export type ComposerRulerSlots<T> = { summaries: readonly T[]; mode: T; send: T; model: T }
+
+/** 尺子上格的先后（唯一一份）：底栏量具按它排，校准走查从关闭的影子根读回时按 `composerRulerSlots` 拆，谁都不按位置数。 */
+export function composerRulerOrder<T>(slots: ComposerRulerSlots<T>): T[] {
+  return [...slots.summaries, slots.mode, slots.send, slots.model]
+}
+
+/** `composerRulerOrder` 的反向：按同一份先后把尺子上的格拆回名字。 */
+export function composerRulerSlots<T>(ordered: readonly T[]): ComposerRulerSlots<T> {
+  const summaries = ordered.length - 3
+  if (summaries < 1) throw new Error(`composerRulerSlots: ruler has ${ordered.length} slots; needs at least one summary + mode + send + model`)
+  return { summaries: ordered.slice(0, summaries), mode: ordered[summaries], send: ordered[summaries + 1], model: ordered[summaries + 2] }
+}
+
+/** 一只底栏量到的宽（调用方从 DOM 读）；`composerBarWidth` 用它算任一样子整条要多宽。 */
+export type ComposerBarMeasure = {
+  /** 身份格写全的宽：模型名不省略、方式格写全名。 */
+  identity: number
+  /** 方式格收成图标省下的宽（`modeCollapseDelta`）；没有方式格 = 0。 */
+  modeDelta: number
+  /** 摘要格：除字以外的外框、每一档的字宽、摘要格前的缝；没有摘要 = null。 */
+  summary: { frame: number; candidates: readonly number[]; gap: number } | null
+  /** 生成钮：钮上有字 = 字宽（外框见 `COMPOSER_SEND_FRAME`）；没字 = 本来占的宽。 */
+  send: { label: number } | { occupied: number }
+  /** 其余不让的件与它们之间的缝（不含状态小标）。 */
+  fixed: number
+  /** 状态小标两种宽（`statusTagMeasure`）；没有小标 = 0。 */
+  status: (iconOnly: boolean) => number
+}
+
+/**
+ * 某个样子整条底栏要多宽：底栏挑样子（`fits`）和校准走查（对照真画出来的宽）共用这一份，走查不另抄算式。
+ * `sendFrame` 是生成钮的外框（`ComposerSendButton` 的 `COMPOSER_SEND_FRAME`，跟着绘制组件放）。
+ */
+export function composerBarWidth(measure: ComposerBarMeasure, step: ComposerYieldStep, sendFrame: { label: number; icon: number }): number {
+  const { summary, send } = measure
+  return measure.identity - (step.modeIconOnly ? measure.modeDelta : 0)
+    + (summary ? summary.frame + summary.candidates[step.summaryIndex] + summary.gap : 0)
+    + ('label' in send ? step.sendIconOnly ? sendFrame.icon : send.label + sendFrame.label : send.occupied)
+    + measure.fixed + measure.status(step.statusIconOnly)
+}
+
 /** 方式格收成图标省下的宽：字 + 字前的缝 + 下拉小箭头（+ 箭头前的缝）；图标只在收起态画（`collapsedGlyph`）的，收起后多出一个图标宽要扣掉。 */
 export function modeCollapseDelta(textWidth: number, columnGap: number, option: { glyph?: React.ReactNode } | undefined): number {
   return option?.glyph ? textWidth + columnGap * 2 + NOMI_SELECT_CHEVRON_SIZE : textWidth + columnGap + NOMI_SELECT_CHEVRON_SIZE - MODE_GLYPH_SIZE

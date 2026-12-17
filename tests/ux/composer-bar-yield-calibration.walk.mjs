@@ -1,5 +1,7 @@
 // 每个生产宿主/语言/每种收法组合：文字与外框算出的宽等于真画宽；闭根只能含文字。
 // 收法从屏上读（方式格有没有字、摘要是哪一档、钮上有没有字、模型名截没截），不读组件内部的级数。
+// 尺子怎么拆、某个样子整条要多宽，只从主人 composerBarYield 取（composerRulerSlots / modeCollapseDelta / composerBarWidth），
+// 走查不按位置数尺子、不另抄算式；真画宽（drawn）仍由走查自己逐件量 DOM 加起来，两边对照。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -16,6 +18,8 @@ const { openDesignLabScreen } = await import('./uiDriverLab.mjs')
 const out = walkEvidenceDir()
 const surface = {}, results = [], errors = []
 const settle = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))))
+const YIELD_OWNER = '/src/workbench/generationCanvas/nodes/composerBarYield.ts'
+const SEND_OWNER = '/src/workbench/generationCanvas/nodes/ComposerSendButton.tsx'
 try {
   await openDesignLabScreen(surface, { screen: 'node-composer-bar', state: 'cp-matrix', viewport: { width: 1900, height: 1100 } })
   const p = surface.lab.page
@@ -33,7 +37,8 @@ try {
   await p.goto(surface.lab.url + '&yield-history=1')
   await p.waitForFunction(() => window.__yieldHistory)
   await p.evaluate(() => document.fonts.ready)
-  const read = () => p.evaluate(() => {
+  const read = () => p.evaluate(async (owner) => {
+    const { composerRulerSlots } = await import(owner)
     const scope = document.querySelector('[data-yield-history]')
     const footer = scope.querySelector('[data-node-composer-footer]')
     const bar = footer.querySelector('[data-bar-segment="model-params"] > *')
@@ -53,16 +58,17 @@ try {
     const modeLabel = mode?.querySelector('span.truncate')
     const words = [...(ruler?.children || [])].map(el => ({ text: el.textContent, width: rect(el) }))
     return {
-      width: rect(footer), words,
+      width: rect(footer), slots: words.length ? composerRulerSlots(words) : null, statusTags: footer.querySelectorAll('[data-yield-status-tag]').length,
       structure: roots.length === 1 && ruler.mode === 'closed' && ruler.host.shadowRoot === null && ruler.host.getAttribute('aria-hidden') === 'true'
         && [...ruler.childNodes].every(el => el.nodeType === Node.ELEMENT_NODE && el.tagName === 'SPAN' && [...el.childNodes].every(n => n.nodeType === Node.TEXT_NODE) && ![...el.attributes].some(a => a.name === 'role' || a.name.startsWith('data-'))),
       model: rect(model), hiddenModel: modelText ? modelText.scrollWidth - modelText.clientWidth : 0,
-      mode: rect(mode), modeText: modeLabel ? modeLabel.textContent.trim() : null, modeCollapsible: Boolean(mode?.querySelector(':scope > span[aria-hidden]')), modeGap: mode ? gap(mode) : 0, identityGap: gap(identity), identity: rect(identity),
+      // 方式格在写全名时就带图标（option.glyph）还是只在收起时才画图标（collapsedGlyph）：决定收起省下多少（modeCollapseDelta）。
+      mode: rect(mode), modeText: modeLabel ? modeLabel.textContent.trim() : null, modeGlyphAlways: Boolean(mode?.querySelector(':scope > span[aria-hidden]')), modeGap: mode ? gap(mode) : 0, identityGap: gap(identity), identity: rect(identity),
       summary: rect(summary), summaryText: summary?.textContent.trim(), paramGap: gap(bar),
       send: occupied(send), sendText: send?.textContent.trim(),
       fixed: fixed.reduce((n, el) => n + occupied(el), 0) + gap(footer) * (fixed.length + (send ? 1 : 0)),
     }
-  })
+  }, YIELD_OWNER)
   const width = async w => { await p.evaluate(width => window.__yieldHistory.set({ width }), w); await settle(p); return read() }
   for (const host of ['canvas', 'list', 'shot', 'anchor']) for (const lang of ['en', 'zh-CN']) {
     await p.evaluate(async ({ host, lang }) => {
@@ -74,26 +80,44 @@ try {
     await settle(p)
     const full = await read()
     assert.ok(full.structure, `${host}/${lang}: ruler must contain only text spans in a closed root`)
-    const summaries = full.words.slice(0, -2), modeText = full.words.at(-2), sendText = full.words.at(-1)
-    const frames = await p.evaluate(async () => (await import('/src/workbench/generationCanvas/nodes/ComposerSendButton.tsx')).COMPOSER_SEND_FRAME)
-    const hasLabel = Boolean(full.sendText), modeCollapsible = full.modeCollapsible
-    const expectedOf = step => full.identity - (step.modeIconOnly ? modeText.width + full.modeGap : 0)
-      + full.summary - summaries[0].width + summaries[step.summaryIndex].width + full.paramGap
-      + (hasLabel ? step.sendIconOnly ? frames.icon : sendText.width + frames.label : full.send) + full.fixed
+    // ⑤ 状态小标：这四处宿主的实验室状态都不画小标，这条走查没覆盖它；哪天画出来了先在这里红，补上 status 再对照。
+    assert.equal(full.statusTags, 0, `${host}/${lang}: status tag on the bar; calibration does not cover ⑤ yet`)
+    const summaries = full.slots.summaries
+    const hasLabel = Boolean(full.sendText)
+    // 主人的算式：量到的宽（全展开时从 DOM 读）交给 composerBarWidth，走查不另抄。
+    const measure = await p.evaluate(async ({ owner, full, hasLabel }) => {
+      const { modeCollapseDelta } = await import(owner)
+      return {
+        identity: full.identity,
+        modeDelta: full.modeText === null ? 0 : modeCollapseDelta(full.slots.mode.width, full.modeGap, full.modeGlyphAlways ? { glyph: true } : undefined),
+        summary: { frame: full.summary - full.slots.summaries[0].width, candidates: full.slots.summaries.map(word => word.width), gap: full.paramGap },
+        send: hasLabel ? { label: full.slots.send.width } : { occupied: full.send },
+        fixed: full.fixed,
+      }
+    }, { owner: YIELD_OWNER, full, hasLabel })
+    const expectedOf = step => p.evaluate(async ({ owner, sendOwner, measure, step }) => {
+      const [{ composerBarWidth }, { COMPOSER_SEND_FRAME }] = await Promise.all([import(owner), import(sendOwner)])
+      return composerBarWidth({ ...measure, status: () => 0 }, step, COMPOSER_SEND_FRAME)
+    }, { owner: YIELD_OWNER, sendOwner: SEND_OWNER, measure, step })
+    // 方式格能不能收（收法从屏上读）：写全名时就带图标的一定能收；只在收起时画图标的，去「只剩图标、其余全收」刚好放得下的宽上看它收没收。
+    const modeCollapsible = full.modeText !== null && (full.modeGlyphAlways
+      || (await width(await expectedOf({ modeIconOnly: true, summaryIndex: summaries.length - 1, sendIconOnly: hasLabel, statusIconOnly: false, modelEllipsis: false }) + .25)).modeText === null)
+    console.log('CALIBRATION_BAR', host, lang, JSON.stringify({ modeCollapsible, modeGlyphAlways: full.modeGlyphAlways, hasLabel, summaries: summaries.length }))
     // 屏上画的是哪种收法。
     const drawnStep = actual => ({
       modeIconOnly: modeCollapsible && actual.modeText === null,
       summaryIndex: summaries.findIndex(word => word.text === actual.summaryText),
       sendIconOnly: hasLabel && !actual.sendText,
+      statusIconOnly: false,
       modelEllipsis: actual.hiddenModel > .5,
     })
     // 每种组合都去它刚好放得下的宽度上看一次；末尾再看一次「模型名都放不下」。
     const probes = []
-    for (const modeIconOnly of modeCollapsible ? [false, true] : [false]) for (let summaryIndex = 0; summaryIndex < summaries.length; summaryIndex++) for (const sendIconOnly of hasLabel ? [false, true] : [false]) probes.push({ modeIconOnly, summaryIndex, sendIconOnly, modelEllipsis: false })
-    const collapsed = { modeIconOnly: modeCollapsible, summaryIndex: summaries.length - 1, sendIconOnly: hasLabel, modelEllipsis: false }
+    for (const modeIconOnly of modeCollapsible ? [false, true] : [false]) for (let summaryIndex = 0; summaryIndex < summaries.length; summaryIndex++) for (const sendIconOnly of hasLabel ? [false, true] : [false]) probes.push({ modeIconOnly, summaryIndex, sendIconOnly, statusIconOnly: false, modelEllipsis: false })
+    const collapsed = { modeIconOnly: modeCollapsible, summaryIndex: summaries.length - 1, sendIconOnly: hasLabel, statusIconOnly: false, modelEllipsis: false }
     probes.push({ ...collapsed, modelEllipsis: true })
     for (const probe of probes) {
-      const at = probe.modelEllipsis ? expectedOf(collapsed) - 12 : expectedOf(probe) + .25
+      const at = probe.modelEllipsis ? await expectedOf(collapsed) - 12 : await expectedOf(probe) + .25
       const actual = await width(at)
       const label = `${host}/${lang}/${JSON.stringify(probe)}`
       assert.ok(actual.structure, `${label}: ruler structure`)
@@ -102,7 +126,7 @@ try {
       // 最省地方的样子 + 0.25 只放得下它自己；再窄 12 就只剩模型名省略。
       if (probe.modelEllipsis) assert.deepEqual(step, probe, `${label}: model name must clip only when nothing else is left`)
       if (JSON.stringify(probe) === JSON.stringify(collapsed)) assert.deepEqual(step, collapsed, `${label}: tightest whole shape`)
-      const expected = expectedOf(step)
+      const expected = await expectedOf(step)
       if (!step.modelEllipsis) assert.ok(expected <= at + .5, `${label}: drawn shape ${JSON.stringify(step)} needs ${expected} > ${at}`)
       const drawn = actual.identity + (step.modelEllipsis ? actual.hiddenModel : 0) + actual.summary + actual.paramGap + actual.send + actual.fixed
       const result = { host, lang, probe, step, at, expected, drawn, error: drawn - expected }

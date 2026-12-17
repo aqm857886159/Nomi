@@ -24,7 +24,7 @@ import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
-import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerRuler as ruler, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerYieldStep } from './composerBarYield'
+import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarWidth, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
 import { modelDisplayLabel, useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { NodePromptToolCluster } from './NodePromptToolCluster'
@@ -349,17 +349,19 @@ export default function InlineParameterBar({
       && el.getAttribute('data-bar-segment') !== 'model-params' && !el.hasAttribute('data-yield-action'))
     if (rulerRoot.current?.host !== host) rulerRoot.current = host.attachShadow({ mode: 'closed' })
     const root = rulerRoot.current
-    const texts = [
-      ...(fitCandidates ?? [fullSummaryText]).map(text => text || emptySummaryText),
-      modeMenu ? nomiSelectTriggerText(modeMenu.options.find(option => option.value === modeMenu.value), modeMenu.value, t('common.select')) : '',
-      footer?.send?.label ? footer.send.busy ? t('storyboardEditor.frame.generating') : footer.send.label : '',
-    ]
-    const spans = texts.map((text, index) => ruler(text, index === texts.length - 1 ? 'inherit' : getComputedStyle(summary ?? identity).fontWeight))
-    // 模型名自然宽也进尺子（和别的文字同一把尺）：不再读 scrollWidth / clientWidth 两个取整数，
-    // 否则「在省略」与「不在省略」两态量出的全宽差 0.5px，刚好卡在边界时让位步在两态间来回翻（死循环）。
+    const textWeight = getComputedStyle(summary ?? identity).fontWeight
+    const selectedMode = modeMenu?.options.find(option => option.value === modeMenu.value)
     const modelTextEl = model?.querySelector<HTMLElement>('span.truncate') ?? null
-    const modelRuler = ruler(modelTextEl?.textContent ?? '', modelTextEl ? getComputedStyle(modelTextEl).fontWeight : 'inherit')
-    root.replaceChildren(...spans, modelRuler)
+    const slots: ComposerRulerSlots<HTMLSpanElement> = {
+      summaries: (fitCandidates ?? [fullSummaryText]).map(text => ruler(text || emptySummaryText, textWeight)),
+      mode: ruler(modeMenu ? nomiSelectTriggerText(selectedMode, modeMenu.value, t('common.select')) : '', textWeight),
+      send: ruler(footer?.send?.label ? footer.send.busy ? t('storyboardEditor.frame.generating') : footer.send.label : '', 'inherit'),
+      // 模型名自然宽也进尺子（和别的文字同一把尺）：不再读 scrollWidth / clientWidth 两个取整数，
+      // 否则「在省略」与「不在省略」两态量出的全宽差 0.5px，刚好卡在边界时让位步在两态间来回翻（死循环）。
+      model: ruler(modelTextEl?.textContent ?? '', modelTextEl ? getComputedStyle(modelTextEl).fontWeight : 'inherit'),
+    }
+    const rulerSpans = composerRulerOrder(slots)
+    root.replaceChildren(...rulerSpans)
     const fit = (): void => {
       const style = getComputedStyle(row)
       const available = parseFloat(style.width)
@@ -376,30 +378,34 @@ export default function InlineParameterBar({
       const modelText = modelTextEl
       // 只还原末级挤掉的文字；保留模型控件本来的 maxWidth。
       const hiddenModel = modelText && yieldStep.modelEllipsis && !neverTruncateModel
-        ? Math.max(0, Math.min(width(modelRuler), parseFloat(getComputedStyle(modelText).maxWidth) || Infinity) - width(modelText))
+        ? Math.max(0, Math.min(width(slots.model), parseFloat(getComputedStyle(modelText).maxWidth) || Infinity) - width(modelText))
         : 0
-      const modeDelta = mode ? modeCollapseDelta(width(spans[texts.length - 2]), gap(mode), modeMenu?.options.find(option => option.value === modeMenu.value)) : 0
+      const modeDelta = mode ? modeCollapseDelta(width(slots.mode), gap(mode), selectedMode) : 0
       const fullIdentity = width(identity) + hiddenModel + (yieldStep.modeIconOnly ? modeDelta : 0)
       const displayedSummaryIndex = autoWrapOnCramp ? 0 : yieldStep.summaryIndex
-      const summaryFrame = summary ? width(summary) - width(spans[displayedSummaryIndex]) : 0
+      const summaryFrame = summary ? width(summary) - width(slots.summaries[displayedSummaryIndex]) : 0
       const { tag: statusTag, collapsible: statusCollapsible, width: statusWidth } = statusTagMeasure(row)
       const extra = fixed.filter(el => el !== statusTag).reduce((sum, el) => sum + occupied(el), 0) + gap(row) * (fixed.length + (send ? 1 : 0))
-      const paramGap = summary ? gap(identity.parentElement!.parentElement!) : 0
+      const measure: ComposerBarMeasure = {
+        identity: fullIdentity,
+        modeDelta,
+        summary: summary ? { frame: summaryFrame, candidates: slots.summaries.map(width), gap: gap(identity.parentElement!.parentElement!) } : null,
+        send: sendCollapsible ? { label: width(slots.send) } : { occupied: occupied(send) },
+        fixed: extra,
+        status: statusWidth,
+      }
       const next = composerYieldPick({
         sendCollapsible,
         modeCollapsible,
         statusCollapsible,
         summaryCandidates,
-        fits: (step) => fullIdentity - (step.modeIconOnly ? modeDelta : 0)
-          + (summary ? summaryFrame + width(spans[step.summaryIndex]) + paramGap : 0)
-          + (sendCollapsible ? step.sendIconOnly ? COMPOSER_SEND_FRAME.icon : width(spans[texts.length - 1]) + COMPOSER_SEND_FRAME.label : occupied(send))
-          + extra + statusWidth(step.statusIconOnly) <= available + 0.5,
+        fits: (step) => composerBarWidth(measure, step, COMPOSER_SEND_FRAME) <= available + 0.5,
       })
       setFitStep((previous) => (sameComposerYieldStep(previous, next) ? previous : next))
     }
     fit()
     const observer = new ResizeObserver(() => flushSync(fit))
-    for (const el of [row, identity, model, mode, summary, send, ...fixed, ...spans, modelRuler]) if (el) observer.observe(el)
+    for (const el of [row, identity, model, mode, summary, send, ...fixed, ...rulerSpans]) if (el) observer.observe(el)
     return () => observer.disconnect()
   })
   const fitCramped = yieldStep.modelEllipsis
