@@ -15,7 +15,7 @@ import type { AddressInfo } from 'node:net'
 
 import { NodeStreamableHTTPServerTransport, localhostHostValidation, localhostOriginValidation } from '@modelcontextprotocol/node'
 import {
-  DEFAULT_MAX_REQUEST_BODY_SIZE, isInitializeRequest, isJsonContentType, isJSONRPCRequest,
+  DEFAULT_MAX_REQUEST_BODY_SIZE, isInitializeRequest, isJsonContentType, isJSONRPCRequest, isJSONRPCResponse,
   parseJSONRPCMessage, type JSONRPCMessage,
 } from '@modelcontextprotocol/server'
 
@@ -23,7 +23,8 @@ import { createMcpConnectionContext, McpConnectionAuthenticationError, type McpC
 import { ignoreExpectedError } from '../shared/expectedError'
 import { MCP_HTTP_CLIENT_HEADER, MCP_HTTP_CLIENT_PROOF_HEADER, MCP_HTTP_PATH, MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { createLoopbackGenerationConfirmation, callMcpLoopbackRpc } from './mcpLoopbackRpcCall'
-import { createNomiMcpServer, MCP_REQUEST_SIGNAL, mcpUnauthenticatedResponse, SUPPORTED_PROTOCOL_VERSIONS, type McpInvokeOptions, type NomiMcpServer } from './mcpProtocol'
+import { createNomiMcpServer, MCP_REQUEST_SIGNAL, mcpUnauthenticatedResponse, type McpInvokeOptions, type NomiMcpServer } from './mcpProtocol'
+import { SUPPORTED_PROTOCOL_VERSIONS, isPassiveRequest } from './mcpPassiveDiscovery'
 import { verifyMcpClient } from './security'
 import type { ResultLocale } from './mcpToolResults'
 
@@ -35,7 +36,7 @@ type McpHttpServerOptions = Readonly<{
   port: number
   /** 每条会话一个协议实例（createNomiMcpServer）。生产用 createLoopbackMcpHttpSession。 */
   sessionFor: (identity: McpHttpIdentity) => NomiMcpServer
-  /** 有效请求到达（与回环 RPC 同一个「后台活动」信号，用来推迟空闲自退）。 */
+  /** 真叫 Nomi 干活的请求到达（与回环 RPC 同一个「后台活动」信号，用来推迟空闲自退；见 keepsNomiAwake）。 */
   onActivity?: () => void
   /** 一个已验证的助手完成了握手（自报名只作展示）。Nomi 自己的连接测试（nomi-verify）不算。 */
   onClientConnected?: (client: string, reportedName: string | undefined) => void
@@ -103,6 +104,15 @@ function canAdmitSession(req: http.IncomingMessage, body: unknown): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * 后台空闲钟只认「真叫 Nomi 干活」：非被动请求，或宿主回答 Nomi 发出的请求（确认弹框）。被动发现、探活、通知、
+ * GET 流、DELETE 都不续——宿主周期刷新列表不该让后台拉起的 Nomi 一直不退（09-28 #916 合同，被动判定只在共用核）。
+ */
+export function keepsNomiAwake(body: unknown): boolean {
+  const frames = Array.isArray(body) ? body : [body]
+  return frames.some((frame) => isJSONRPCResponse(frame) || (isJSONRPCRequest(frame) && !isPassiveRequest(frame)))
 }
 
 export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHttpServerHandle> {
@@ -186,7 +196,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
       rejectUnauthenticated(res, req.method, body)
       return
     }
-    options.onActivity?.()
+    if (keepsNomiAwake(body)) options.onActivity?.()
     if (session) {
       await session.transport.handleRequest(req, res, body)
       if (res.statusCode < 400) session.lastSeen = Date.now()

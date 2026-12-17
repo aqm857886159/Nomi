@@ -7,10 +7,30 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "electron/capabilityCore/mcpProtocol.ts",
-    "symbol": "createNomiMcpServer"
+    "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+    "symbol": "isPassiveRequest"
   },
   "write_api": [
+    {
+      "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "symbol": "isPassiveRequest"
+    },
+    {
+      "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "symbol": "installPassiveDiscovery"
+    },
+    {
+      "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "symbol": "answerPassiveRequest"
+    },
+    {
+      "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "symbol": "catalogServerOptions"
+    },
+    {
+      "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "symbol": "readStaticResource"
+    },
     {
       "path": "electron/capabilityCore/mcpProtocol.ts",
       "symbol": "createNomiMcpServer"
@@ -32,8 +52,11 @@
   "allowed_consumers": [
     "electron/capabilityCore/mcpStdioServer.ts",
     "scripts/check-mcp-payload.ts",
-    "electron/capabilityCore/mcpProtocolResources.ts"
+    "electron/capabilityCore/mcpProtocolResources.ts",
+    "electron/capabilityCore/mcpHttpForwarder.ts",
+    "electron/capabilityCore/mcpHttpBridge.ts",
+    "electron/capabilityCore/mcpHttpServer.ts"
   ],
   "since": "2026-09-28",
-  "notes": "PR #916（合同 docs/fixes/2026-09-28-mcp-passive-request-cold-launch.root-cause.json）：外部 AI 工具列一下资源就把 Nomi 窗口拉起来。initialize / tools/list / resources/list / resources/templates/list / ping 这类被动发现在没有活实例时只读返回、不冷启动；分流只在 createNomiMcpServer（2026-10-05 起协议层换官方 SDK，createMcpProtocol 只剩进程内连接），只探测不拉起的调用走 invokeIfOpen。真实工具调用仍可后台拉起（用户拍板）。 发现和读取失败只公开重新连接或刷新目录指引，参数错误不回显原始 URI。"
+  "notes": "PR #916（合同 docs/fixes/2026-09-28-mcp-passive-request-cold-launch.root-cause.json）：外部 AI 工具列一下资源就把 Nomi 窗口拉起来。initialize / tools/list / resources/list / resources/templates/list / ping 这类被动发现在没有活实例时只读返回、不冷启动；分流只在 createNomiMcpServer（2026-10-05 起协议层换官方 SDK，createMcpProtocol 只剩进程内连接），只探测不拉起的调用走 invokeIfOpen。真实工具调用仍可后台拉起（用户拍板）。 发现和读取失败只公开重新连接或刷新目录指引，参数错误不回显原始 URI。 2026-12-17 第一刀（docs/plan/2026-12-17-mcp-session-home.md）：被动目录（握手选项、四个列表、静态面板、被动帧判定）收进共用核 mcpPassiveDiscovery.ts，主人从 createNomiMcpServer 改为核；Nomi 关着时转发口用 answerPassiveRequest 每帧临时起 SDK Server 本地答（不冷启），Nomi 开着时会话 Server 经 installPassiveDiscovery 用同一组处理器答；转发口冷启、Nomi HTTP 续后台空闲钟都只问 isPassiveRequest（静态资源 URI 集合从 MCP_APP_STATIC_RESOURCES 派生，不写死）。"
 }

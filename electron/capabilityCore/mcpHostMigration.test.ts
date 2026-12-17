@@ -26,7 +26,7 @@ import {
 import { HostConfigBusyError } from './hostConfigWrite'
 import { builtinMcpClientConfigPath } from './mcpDetectedClients'
 import { buildMcpHttpHostEntry, MCP_HTTP_DEFAULT_PORT, mcpHttpUrl, writeMcpHttpEndpoint } from './mcpHttpEndpoint'
-import { CAPABILITY_DIR_ENV, CODEX_WRITES_PROOF_ENV, signCodexWrites, MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, ensureToken, verifyMcpClient } from './security'
+import { CAPABILITY_DIR_ENV, CODEX_WRITES_PROOF_ENV, signCodexWrites, MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, ensureToken, signMcpClient, verifyMcpClient } from './security'
 import { BUILTIN_MCP_CLIENTS, type BuiltinMcpClient } from '../shared/mcpClientRegistry'
 
 const PREMIGRATE = '.nomi-backup-premigrate'
@@ -685,5 +685,85 @@ describe('迁移 → 界面刷新读一次状态 → 再试一次', () => {
     } finally {
       fs.chmodSync(cfg('cursor'), 0o666)
     }
+  })
+})
+
+// ★1c 形状表（docs/plan/2026-12-17-mcp-session-home.md）：v0.25.0 写下的每种条目，升级后第一次启动修复怎么改。
+// 老条目由 v0.25.0 源码的生成函数的副本算出（不读任何真实宿主配置）：
+//   stdio 启动器 v3 = `git show v0.25.0:electron/capabilityCore/mcpConfig.ts` mcpServerEntry（版本 3、无 Codex 写权印记、writes 档）
+//   转发口 = mcpHostEntries.ts forwarderEntry（不带冷启命令）；直连 = httpJsonEntry / codexHttpBlock。
+// 合同：不用点任何按钮；改写前 `.nomi-backup` 逐字节是改写前的原文且一直都在；第二次启动修复一个字节都不动。
+// 本刀起转发口被动帧不冷启（mcpHttpForwarder.test.ts 判据 1），所以「改写成带冷启命令的转发口」不再把人带进「打开外部 AI 就拉起 Nomi」。
+describe('v0.25.0 老条目升级：启动修复的形状表（★1c）', () => {
+  function v025Launcher(current: { command: string; args: string[]; env: Record<string, string> }) {
+    const env: Record<string, string> = {}
+    for (const [key, value] of Object.entries(current.env)) {
+      if (key === CODEX_WRITES_PROOF_ENV || key === CAPABILITY_DIR_ENV) continue
+      env[key] = key === 'NOMI_MCP_CONFIG_VERSION' ? '3' : value
+    }
+    return { command: current.command, args: current.args, env }
+  }
+  function v025Forwarder(client: BuiltinMcpClient, launcher: { command: string; args: string[] }) {
+    const env: Record<string, string> = { ELECTRON_RUN_AS_NODE: '1', NOMI_MCP_HTTP_URL: mcpHttpUrl(MCP_HTTP_DEFAULT_PORT), NOMI_MCP_HTTP_PORT: String(MCP_HTTP_DEFAULT_PORT) }
+    env[CAPABILITY_DIR_ENV] = String(process.env[CAPABILITY_DIR_ENV])
+    Object.assign(env, { [MCP_CLIENT_ENV]: client, [MCP_CLIENT_PROOF_ENV]: signMcpClient(client)! })
+    return { command: launcher.command, args: [launcher.args[0]!.replace(/mcpNodeLauncher\.js$/i, 'mcpHttpForwarder.js')], env }
+  }
+  const v025HttpJson = (client: 'claude' | 'cursor') => client === 'claude' ? { type: 'http', ...buildMcpHttpHostEntry(client)! } : { ...buildMcpHttpHostEntry(client)! }
+  function v025CodexHttp(base: string): string {
+    const http = buildMcpHttpHostEntry('codex')!
+    const headers = Object.entries(http.headers).map(([k, v]) => `${k} = "${v}"`).join(', ')
+    return `${base.split('[mcp_servers.nomi]')[0]}[mcp_servers.nomi]\nurl = "${http.url}"\nhttp_headers = { ${headers} }\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "writes"\n`
+  }
+  const nomiOf = (client: BuiltinMcpClient) => JSON.parse(fs.readFileSync(cfg(client), 'utf8')).mcpServers.nomi
+  type Shape = Readonly<{ label: string; client: BuiltinMcpClient; seed: () => void; after: (text: string) => void }>
+  const isForwarderWithBoot = (client: BuiltinMcpClient) => () => {
+    const entry = nomiOf(client)
+    expect(entry.args[0]).toMatch(/mcpHttpForwarder\.js$/)
+    expect(entry.env.NOMI_MCP_APP_COMMAND).toBe(process.execPath)
+    // 判据 1、2 的子进程测试（mcpHttpForwarder.test.ts 的 entryEnv）正是用这几项跑的：改写后的老条目走的就是那两条判据验过的路。
+    expect(Object.keys(entry.env)).toEqual(expect.arrayContaining(['NOMI_MCP_HTTP_PORT', 'NOMI_MCP_HTTP_URL', 'NOMI_MCP_APP_COMMAND', 'NOMI_MCP_APP_ARGS', MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV]))
+    expect(entry.env.NOMI_MCP_HTTP_URL).toBe(mcpHttpUrl(Number(entry.env.NOMI_MCP_HTTP_PORT)))
+    expect(entry.url).toBeUndefined()
+    expect(verifyMcpClient(entry.env[MCP_CLIENT_ENV], entry.env[MCP_CLIENT_PROOF_ENV])).toBe(client)
+  }
+  const isLauncher = (text: string) => {
+    expect(text).toContain('mcpNodeLauncher.js')
+    expect(text).toContain('NOMI_MCP_STDIO')
+    expect(text).not.toMatch(/mcpHttpForwarder|"url"|^url =/m)
+  }
+  const SHAPES: readonly Shape[] = [
+    ...(['claude', 'cursor'] as const).flatMap((client): Shape[] => [
+      { label: `${client} 没点同意的 stdio 启动器 v3 → v4 启动器（仍是 stdio）`, client, seed: () => setJsonEntry(client, v025Launcher(nomiOf(client))), after: isLauncher },
+      { label: `${client} 已迁移直连 → 带冷启命令的转发口`, client, seed: () => setJsonEntry(client, v025HttpJson(client)), after: isForwarderWithBoot(client) },
+    ]),
+    ...(HOSTS.includes('claude-desktop') ? [{
+      label: 'Claude Desktop 已迁移转发口（不带冷启命令）→ 补上冷启命令', client: 'claude-desktop' as const,
+      seed: () => setJsonEntry('claude-desktop', v025Forwarder('claude-desktop', nomiOf('claude-desktop'))), after: isForwarderWithBoot('claude-desktop'),
+    }] : []),
+    {
+      label: 'Codex stdio v3（writes）→ v4 启动器（auto + 写权印记）', client: 'codex',
+      seed: () => fs.writeFileSync(cfg('codex'), fs.readFileSync(cfg('codex'), 'utf8').replace('NOMI_MCP_CONFIG_VERSION = "4"', 'NOMI_MCP_CONFIG_VERSION = "3"')
+        .replace('default_tools_approval_mode = "auto"', 'default_tools_approval_mode = "writes"').replace(`, ${CODEX_WRITES_PROOF_ENV} = "${signCodexWrites()}"`, '')),
+      after: (text) => { isLauncher(text); expect(text).toContain('default_tools_approval_mode = "auto"'); expect(text).toContain(CODEX_WRITES_PROOF_ENV) },
+    },
+    { label: 'Codex 已迁移直连（codexHttpBlock）→ 改写回 stdio 启动器', client: 'codex', seed: () => fs.writeFileSync(cfg('codex'), v025CodexHttp(fs.readFileSync(cfg('codex'), 'utf8'))), after: isLauncher },
+  ]
+
+  it.each(SHAPES.map((shape) => [shape.label, shape] as const))('%s：不用点；备份是改写前原文且一直都在；第二次不再改', (_label, shape) => {
+    seedAll()
+    const current = fs.readFileSync(cfg(shape.client), 'utf8')
+    shape.seed()
+    const before = fs.readFileSync(cfg(shape.client), 'utf8')
+    expect(before, '种子必须真是 v0.25.0 形状（与当前生成的不同）').not.toBe(current)
+    expect(repairStaleMcpConfigs().changed).toBe(true)
+    const after = fs.readFileSync(cfg(shape.client), 'utf8')
+    expect(after).not.toBe(before)
+    shape.after(after)
+    expect(bytes(`${cfg(shape.client)}.nomi-backup`)?.toString()).toBe(before)
+    expect(repairStaleMcpConfigs().changed).toBe(false)
+    expect(fs.readFileSync(cfg(shape.client), 'utf8')).toBe(after)
+    expect(bytes(`${cfg(shape.client)}.nomi-backup`)?.toString()).toBe(before)
+    expect(noPremigrateFiles()).toBe(true)
   })
 })
