@@ -27,11 +27,12 @@ import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const outDir = process.env.NOMI_WALK_OUT || path.join(repoRoot, 'docs/design/boards/2026-12-05/implemented')
 fs.mkdirSync(outDir, { recursive: true })
-process.env.EVIDENCE_DIR ||= makeTempDir('nomi-retired-models-app-evidence-')
+process.env.EVIDENCE_DIR = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
 const oldCanvas = JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests/fixtures/old-user-data/canvas/v0.24.1-retired-model-nodes/canvas.json'), 'utf8'))
 
 const IMAGE_ID = 'gen-v2-image-loyw3v29-01xz'

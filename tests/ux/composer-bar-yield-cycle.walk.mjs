@@ -2,7 +2,7 @@
 // 参数条里没有东西出界（方向检查 docs/engineering/direction-checks/2026-11-17-bar-yield.md 第 8 节第 2 条）。
 // 真 Electron、隔离资料目录、内置 APIMart 目录；APIMart 的地址指到本机回环假服务（什么都不回），不出网、不花钱、不发生成。
 //
-// 截图（SHOTS_DIR，缺省 .tmp/composer-bar-yield/app）：
+// 截图（--out 点名的目录，不给就在系统临时区新建 nomi-walk-*）：
 //   a-<lang>-open-10s：600 宽底栏，面板开着、时长刚改成 10s 的那一刻；b-<lang>-closed：同上按 Esc 之后；
 //   e-<lang>-after-three：连改三次之后的静止态。
 // 用法：先 pnpm run build；node tests/ux/composer-bar-yield-cycle.walk.mjs   （COMPOSER_BAR_YIELD_LOCALE=en 只跑一种语言）
@@ -19,9 +19,9 @@ import { addCanvasNode, leaveProjectIfOpen, newProjectEntry, switchWorkspace } f
 import { uiText } from './full-walk/invariants.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { installFeelObserver } from './_feel-observer.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const output = path.resolve(process.env.SHOTS_DIR || '.tmp/composer-bar-yield/app')
-fs.mkdirSync(output, { recursive: true })
+const output = walkEvidenceDir()
 const LOCALES = process.env.COMPOSER_BAR_YIELD_LOCALE ? [process.env.COMPOSER_BAR_YIELD_LOCALE] : ['en', 'zh-CN']
 const lang = (locale) => (locale === 'en' ? 'en' : 'zh')
 

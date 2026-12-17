@@ -1,18 +1,13 @@
 // R16/R13 真实旅程（中英双轨）：隐私与诊断关闭 → 开启双开关 → 两次 mock 生成 → 查看摘要 → 删除全部（核对开关与主进程一致）→ 关闭并重开设置（核对 refresh 不回退旧迁移缓存）。
 // 运行时不提供 NOMI_INTAKE_ENDPOINT / NOMI_INTAKE_TOKEN，故全程验证「只在本机记录」且零网络请求。
-import { launchNomiApp } from './_launchApp.mjs'
+import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { screenshotSettled, expect, expectAbsent, expectVisible, clickOrFail, proveProbe } from './_assert.mjs'
 import { closeSettings, openSettings } from './_shell.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
-import fs from 'node:fs'
 import path from 'node:path'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const shotsDir = process.env.EVIDENCE_DIR
-  ? assertOutsideRepo(process.env.EVIDENCE_DIR)
-  : makeTempDir('nomi-telemetry-consent-evidence-')
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
 process.env.EVIDENCE_DIR = shotsDir
 const CJK = /[㐀-鿿]/
 

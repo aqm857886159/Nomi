@@ -17,11 +17,11 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { collapseAgentPanel, ensureAgentPanelOpen, switchWorkspace } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const root = makeTempDir('nomi-layout-span-')
-const shotsDir = path.join(root, 'shots')
-fs.mkdirSync(shotsDir)
-process.env.EVIDENCE_DIR ??= path.join(root, 'feel')
+const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
+process.env.EVIDENCE_DIR = shotsDir
 
 // ShellFrame 的拍板边距（shellGeometry.SHELL_GUTTER），与实际 DOM 几何独立对账。
 const EXPECTED_SHELL_GUTTER = 8

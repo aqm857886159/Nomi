@@ -9,8 +9,9 @@ import {
   openNodeModelMenu, selectOrAddCanvasNode, switchGenerationView, switchWorkspace,
 } from './_shell.mjs'
 import { initialPreferences } from './uiDriverOptions.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const shotsDir = makeTempDir('runninghub-shots')
+const shotsDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR ??= shotsDir
 const realKey = process.env.RH_KEY
 const { win, close } = await launchNomiApp({

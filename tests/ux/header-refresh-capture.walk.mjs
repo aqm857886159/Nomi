@@ -2,12 +2,11 @@
 // 截：① 项目库（mac 原生窗口 + 右上操作在原位）② 工作台（侧栏激活 Tab 只显 icon + 画布导航栏右下 + AI 面板）。
 import { launchNomiApp } from "./_launchApp.mjs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { screenshotSettled } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const outDir = process.env.NOMI_SHOT_DIR || path.join(repoRoot, ".tmp", "header-refresh-shots");
+const outDir = walkEvidenceDir();
 
 const { app, win } = await launchNomiApp({ name: "header-refresh-capture", env: { NOMI_E2E_SMOKE: "1" }, settleMs: 1800 });
 

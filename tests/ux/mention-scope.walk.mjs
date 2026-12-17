@@ -12,15 +12,15 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 import { expect, screenshotSettled } from './_assert.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { addCanvasNode, canvasFitView, canvasZoomStep, createBlankProject, nodeModelTrigger } from './_shell.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { buildWorld } from './_world.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
 const { clipReferenceName } = tsxRequire('../../src/workbench/assets/referenceNames.ts', import.meta.url)
 const { createEdgeId } = tsxRequire('../../src/workbench/generationCanvas/model/graphOps.ts', import.meta.url)
-const shotsDir = assertOutsideRepo(makeTempDir('nomi-mention-scope-evidence-'))
+const shotsDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR = shotsDir
 const tmpDir = makeTempDir('nomi-mention-scope-fixture-')
 

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 const nativeFetch = globalThis.fetch
 globalThis.fetch = (input, init) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
@@ -12,8 +13,7 @@ globalThis.fetch = (input, init) => {
 assert.throws(() => fetch('https://probe.invalid'), /NON_LOOPBACK_BLOCKED/)
 console.log('CANARY PASS: non-loopback fetch blocked')
 const { openDesignLabScreen } = await import('./uiDriverLab.mjs')
-const out = path.resolve(process.env.SHOTS_DIR || '.tmp/bar-yield-calibration')
-fs.mkdirSync(out, { recursive: true })
+const out = walkEvidenceDir()
 const surface = {}, results = [], errors = []
 const settle = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))))
 try {

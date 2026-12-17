@@ -15,12 +15,12 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 用法: pnpm run build && node tests/ux/model-kind-misguess.walk.mjs
 import { encryptFixtureKey, launchNomiApp } from './_launchApp.mjs'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { clickOrFail, expectVisible, screenshotSettled } from './_assert.mjs'
 import { canvasAddBar, closeSettings, newProjectEntry, openModelSettings } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const outDir = process.env.NOMI_SHOT_DIR || makeTempDir('nomi-kind-shots-', { retain: true })
+const outDir = walkEvidenceDir()
 fs.mkdirSync(outDir, { recursive: true })
 
 const WIN_W = 1680

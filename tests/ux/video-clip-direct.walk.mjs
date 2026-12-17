@@ -30,6 +30,7 @@ import { findNodeHitPoint, readCanvasViewport, waitForCanvasViewportSettled } fr
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { canvasResetView, canvasSetZoomPercent } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag); return index > 0 ? process.argv[index + 1] : fallback }
@@ -37,7 +38,7 @@ const locale = argValue('--locale', 'zh-CN')
 const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
 const zh = locale !== 'en'
-const evidence = makeTempDir('nomi-video-clip-evidence-')
+const evidence = walkEvidenceDir()
 process.env.EVIDENCE_DIR ||= evidence
 const failShotDir = path.join(evidence, 'failures')
 const withShots = argValue('--shots', 'yes') !== 'no'

@@ -54,6 +54,7 @@ import {
 } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const boardPreviewDir = path.join(repoRoot, 'docs/design/boards/2026-11-07-onboarding/preview')
@@ -191,8 +192,7 @@ async function stitchBoardVsImpl(win, { boardFile, implPath, outFile, label }) {
 }
 
 const tempRoot = makeTempDir('nomi-t5-onboarding-s7a-')
-const tempShotsDir = path.join(tempRoot, 'shots')
-fs.mkdirSync(tempShotsDir, { recursive: true })
+const tempShotsDir = walkEvidenceDir()
 
 const loopback = await startApimartLoopbackServer()
 const redirects = ['apimart.ai', 'apib.ai', 'aiuxu.com', 'aishuch.com'].map((domain) => ({

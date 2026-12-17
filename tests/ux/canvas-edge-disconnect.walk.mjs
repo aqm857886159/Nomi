@@ -14,6 +14,7 @@ import { findCanvasBlankPoint, findEdgeHitPoint, findNodeHitPoint, waitForCanvas
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { canvasResetView } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag); return index > 0 ? process.argv[index + 1] : fallback }
@@ -22,7 +23,7 @@ const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
 const zh = locale !== 'en'
 const evidence = path.join(repoRoot, 'docs/evidence/2026-10-08-canvas-handles')
-const failShotDir = path.join(repoRoot, '.tmp/walk-fail')
+const failShotDir = walkEvidenceDir()
 
 const temp = makeTempDir('nomi-edge-disconnect-')
 const projectsDir = path.join(temp, 'projects')
@@ -32,7 +33,6 @@ const assetsDir = path.join(projectRoot, 'assets/generated')
 fs.mkdirSync(assetsDir, { recursive: true })
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 fs.mkdirSync(evidence, { recursive: true })
-fs.mkdirSync(failShotDir, { recursive: true })
 execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360', '-frames:v', '1', path.join(assetsDir, 'street.png')], { stdio: 'pipe' })
 execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'smptebars=size=640x360', '-frames:v', '1', path.join(assetsDir, 'portrait.png')], { stdio: 'pipe' })
 const url = (file) => `nomi-local://asset/${projectId}/assets/generated/${file}`
@@ -77,7 +77,7 @@ async function task(name, body) {
   try { await body(); results.push({ name, pass: true }) }
   catch (error) {
     results.push({ name, pass: false, error: String(error?.message ?? error).split('\n').filter(Boolean).slice(0, 8).join(' | ') })
-    // 失败截图写到不进库的 .tmp/，不落进 docs/evidence（证据目录只放拍板过的图）。
+    // 失败截图写到证据目录（walkEvidenceDir 给的：--out 点名的，不给就是系统临时区的 nomi-walk-*），不落进 docs/evidence（证据目录只放拍板过的图）。
     await win.screenshot({ path: path.join(failShotDir, `FAIL-${name}-${tag}.png`) }).catch(() => {})
     await win.keyboard.press('Escape').catch(() => {})
   }

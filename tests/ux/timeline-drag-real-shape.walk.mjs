@@ -5,7 +5,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 为什么有它：clip-gesture-ownership 的全局时间轴夹具只有一段图片，没有相邻片段、没有邻居可越过，还专门断言「丢捕获 → 回滚」，
 // 量不到换序与越过邻居；feel / perf 夹具没有拖动结果这一项。
 // 用法：pnpm run build && node tests/ux/timeline-drag-real-shape.walk.mjs
-//   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark  TLDRAG_SHOTS=<截图目录>  TLDRAG_ONLY=<项目编号,逗号分隔>
+//   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark  TLDRAG_ONLY=<项目编号,逗号分隔>
 // 判据编号对应 docs 里 L-preview-repro 报告 §3：
 //   3.2b 有空位时向右越过邻居：换序成功、拖动中不丢 pointer capture
 //   3.2c 拖末段向左进片头空位：换序成功、拖动中比例不变
@@ -19,13 +19,13 @@ import { fileURLToPath } from 'node:url'
 import { stationTimeout } from './_station-budget.mjs'
 import { buildWorld } from './_world.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const LOCALE = process.env.NOMI_WALK_LOCALE ?? 'zh-CN'
 const SCHEME = process.env.NOMI_WALK_SCHEME ?? 'light'
-const SHOT_DIR = process.env.TLDRAG_SHOTS ?? path.join(repoRoot, '.tmp', 'timeline-drag-shots')
+const SHOT_DIR = walkEvidenceDir()
 const ONLY = process.env.TLDRAG_ONLY ? new Set(process.env.TLDRAG_ONLY.split(',')) : null
-fs.mkdirSync(SHOT_DIR, { recursive: true })
 
 const SOURCE_VIDEO = path.join(repoRoot, 'tests/ux/fixtures/canvas-follow-hand-1080p15.mp4')
 const FPS = 30

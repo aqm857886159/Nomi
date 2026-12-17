@@ -19,6 +19,7 @@ import { findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { canvasResetView } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag); return index > 0 ? process.argv[index + 1] : fallback }
@@ -27,8 +28,7 @@ const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
 const evidence = path.join(repoRoot, 'docs/evidence/2026-10-10-video-clip-direct')
 fs.mkdirSync(evidence, { recursive: true })
-const failShotDir = path.join(repoRoot, '.tmp/walk-fail')
-fs.mkdirSync(failShotDir, { recursive: true })
+const failShotDir = walkEvidenceDir()
 
 const temp = makeTempDir('nomi-video-clip-reopen-')
 const userDataDir = path.join(temp, 'user-data')

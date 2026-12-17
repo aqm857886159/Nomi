@@ -7,14 +7,15 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectVisible, screenshotSettled } from './_assert.mjs'
 import { modelSettingsEntry, openModelSettings } from './_shell.mjs'
 import { encryptFixtureKey } from './_mcpL2Fixture.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const root = process.env.NOMI_WALK_OUT ? path.join(path.resolve(process.env.NOMI_WALK_OUT), 'profile') : path.join(repoRoot, '.tmp', 'vendor-validation-error-persist')
 const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')
-const shotsDir = path.join(root, 'shots')
+const shotsDir = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 fs.rmSync(root, { recursive: true, force: true })
-for (const dir of [settingsDir, projectsDir, shotsDir]) fs.mkdirSync(dir, { recursive: true })
+for (const dir of [settingsDir, projectsDir]) fs.mkdirSync(dir, { recursive: true })
 
 const now = '2026-09-05T00:00:00.000Z'
 const vendorKey = 'loopback-validation'

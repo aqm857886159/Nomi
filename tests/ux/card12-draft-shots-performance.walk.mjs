@@ -21,8 +21,6 @@ const PLAN_CALL = 'card12-real-33-plan'
 const profilerModule = path.join(repoRoot, 'tests/ux/_card12CpuProfiler.cjs')
 const tempDir = makeTempDir('nomi-card12-draft-shots-')
 const profilePath = path.join(tempDir, 'draft.cpuprofile')
-process.env.NOMI_WALK_OUT ||= tempDir
-process.env.EVIDENCE_DIR ||= tempDir
 
 function waitForFile(file, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs

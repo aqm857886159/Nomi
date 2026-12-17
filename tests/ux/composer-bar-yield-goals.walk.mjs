@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { openDesignLabScreen } from './uiDriverLab.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const out = path.resolve(process.env.SHOTS_DIR || '.tmp/bar-yield-goals')
-fs.mkdirSync(out, { recursive: true })
+const out = walkEvidenceDir()
 const surface = {}, results = [], errors = []
 const settle = p => p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))))
 const shape = f => JSON.stringify([f.model, f.modelClipped, f.mode, f.summary, f.send])

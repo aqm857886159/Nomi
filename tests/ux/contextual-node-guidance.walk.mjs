@@ -9,6 +9,7 @@ import { addCanvasNode, canvasResetView, canvasZoomPercent } from './_shell.mjs'
 import { screenshotSettled, waitForVisualQuiescence, proveProbe, expectAbsent } from './_assert.mjs'
 import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const { createWorkspaceProject } = tsxRequire('../../electron/workspace/workspaceRepository.ts', import.meta.url)
 const { GENERATION_NODE_PLUGINS } = tsxRequire('../../src/workbench/generationCanvas/nodes/registry.ts', import.meta.url)
@@ -237,8 +238,7 @@ try {
   report.status = 'passed'
 } catch (error) {
   report.status = 'failed'; report.error = String(error.stack || error)
-  fs.mkdirSync(path.join(repoRoot, '.tmp/walk-fail'), { recursive: true })
-  await win.screenshot({ path: path.join(repoRoot, `.tmp/walk-fail/node-guidance-${tag}.png`) }).catch(() => {})
+  await win.screenshot({ path: path.join(walkEvidenceDir(), `node-guidance-${tag}.png`) }).catch(() => {})
   throw error
 } finally {
   fs.writeFileSync(path.join(output, `walk-${tag}.json`), JSON.stringify(report, null, 2) + '\n')

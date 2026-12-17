@@ -1,6 +1,5 @@
 // Real Electron + native lane + loopback SSE: reasoning is never status metadata.
 import assert from 'node:assert/strict'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
@@ -55,8 +54,6 @@ export async function flowOverlaps(flow) {
 const reasoning = 'I should inspect the canvas, verify the existing nodes, and only then explain the result. '.repeat(12)
 const reply = '已读取画布和时间轴，检查已经完成。\n\n画布目前没有镜头节点，可以先从文稿中整理分镜，再继续制作。'
 const locale = process.env.NOMI_WALK_LOCALE === 'en' ? 'en' : 'zh-CN'
-process.env.NOMI_WALK_OUT ||= makeTempDir('nomi-thinking-overlap-shots-')
-process.env.EVIDENCE_DIR ||= process.env.NOMI_WALK_OUT
 const walk = await createRuntimeWalk('thinking-overlap')
 walk.report.locale = locale
 let failure

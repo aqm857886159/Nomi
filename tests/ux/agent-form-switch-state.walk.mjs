@@ -19,9 +19,10 @@ import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText
 import {
   APPROVAL_CARD, COLLAPSED_DOCK, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL, TOOL_RECEIPT, USER_BUBBLE,
   ASSISTANT_MESSAGE, PROCESS, chooseAssistantModel, hasToolResult, openProcess, recorded, expectComposerText, expectComposerFocused } from './agent-runtime-walk-support.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const shotsDir = makeTempDir('nomi-agent-form-switch-shots-')
-process.env.EVIDENCE_DIR ||= shotsDir
+const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
+process.env.EVIDENCE_DIR = shotsDir
 
 const root = makeTempDir('nomi-agent-form-switch-')
 const userDataDir = path.join(root, 'user-data')
