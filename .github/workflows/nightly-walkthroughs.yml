@@ -227,6 +227,8 @@ jobs:
             set +e
             timeout 300 xvfb-run -a node scripts/perf-scenarios.mjs --smoke --id "$id" --out "nightly-walks/perf-smoke-${id}.json" >"$log" 2>&1
             status=$?
+            # 红了的这一条：把它这段时间写进系统临时区证据目录（nomi-verify/）的失败截图与状态快照归档（绿的不收），下面单独上传；归档出错只进它的日志，不改这条的结论。
+            node scripts/nightly-walk-summary.mjs --failure-shots "$RUNNER_TEMP/nightly-failure-shots" "$id" "$status" "$((started * 1000))" >>"$log" 2>&1
             set -e
             ended=$(date +%s)
             printf '%s\t%s\t%s\t%s\n' "$id" "$status" "$((ended - started))" "$log" >> nightly-walks/results-perf-smoke.tsv
@@ -247,6 +249,15 @@ jobs:
           path: nightly-walks/**
           if-no-files-found: warn
           retention-days: 14
+      # 性能场景红了要有图和状态可看（2026-12-17，generation-idle-60 红在等供应商收单、日志里没有现场）；做法同批量作业的失败截图。
+      - name: Upload failed perf scenario screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-walk-failure-shots-perf-smoke
+          path: ${{ runner.temp }}/nightly-failure-shots/**
+          if-no-files-found: ignore
+          retention-days: 7
 
   report:
     name: Summarize nightly walkthroughs
