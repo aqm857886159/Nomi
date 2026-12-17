@@ -167,17 +167,16 @@ function nextActionFor(
  */
 function generateReceipt(result: unknown): LaneToolNextAction {
   const operationId = operationIdOf(result)
-  const action = generateDecisionAction(result, operationId)
+  const decision = generateUserDecisionOf(result)
+  const action = generateDecisionAction(result, decision, operationId)
   // 聊天里那一次生成下面挂哪几镜，渲染层只认这一次出价的身份（laneViewModel → GenerationReceiptPointers），只在这一处带：
   // 这一次出价有了「哪几镜交出去」的结论（逐镜结局，或已开跑）就带上。整份收回 / 不用生成的几支不带——同一份草稿下一次出价还是这个 id，
   // 带上了旧收据会和新收据挂同一组。以前逐支各写各的，整卡批准 / 全自动代答两支漏了，直接生成档的收据下面一镜都挂不上（pb05-b）。
-  const decision = generateUserDecisionOf(result)
   const handedOut = (decision !== undefined && 'shots' in decision && decision.shots !== undefined) || action.kind === 'job_running'
   return operationId && handedOut ? { ...action, operationId } : action
 }
 
-function generateDecisionAction(result: unknown, operationId: string | undefined): LaneToolNextAction {
-  const decision = generateUserDecisionOf(result)
+function generateDecisionAction(result: unknown, decision: ReturnType<typeof generateUserDecisionOf>, operationId: string | undefined): LaneToolNextAction {
   // 付费卡（逐镜）：回执只渲染宿主给的逐镜结局（`describeGenerateOutcome`），一个字都不自己加。
   if (decision?.outcome === 'card_closed') {
     const receipt = describeGenerateOutcome(decision.shots)

@@ -81,11 +81,13 @@ try {
   }, { user: false, surfaces: [] })
   await monitor.settle('创作页那一轮之后')
 
-  // ── B：生成页里直接生成三镜，三个时刻（交接中 / 三镜在飞 / 全部完成）聊天、画布、任务中心说同一件事 ──────────────
+  // ── B：生成页里直接生成三镜，交接前对照 + 三个时刻（交接中 / 三镜在飞 / 全部完成）聊天、画布、任务中心说同一件事 ──────────────
   await monitor.step('切到生成页', async () => {
     await clickOrFail(win().locator('.nomi-stepper__step[data-mode="generation"]').first(), '顶栏「生成」')
     await expandResidentPanel(win())
     await expect(win().locator(`${CANVAS_PANEL} ${COMPOSER}`)).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    // 时刻 0 · 交接前：聊天里还没有这一次生成，作为后面三个时刻的对照。
+    await monitor.screenshot('moment-0-before-handover')
   }, { surfaces: ['workspaceMode', 'agentPanel', 'rightPanel', 'canvasViewport', 'creationSelection'] })
 
   const videosBefore = fixture.videos.length

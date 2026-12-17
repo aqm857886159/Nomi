@@ -5,7 +5,7 @@
 // 老用户升级后打开旧对话，这一条必须**什么都不画**，也不能把 id 带进模型上下文。
 // 用真 lane、真落盘的会话文件钉住：记录照旧在盘上（不改用户数据），投影和出站报文里都没有它。
 import assert from 'node:assert/strict';
-import { appendFile, readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 
@@ -31,14 +31,19 @@ test('旧会话里的 nomi.ui.task：重开后不投出任何段，也不进模�
   const { sessionId } = first;
   await first.close();
 
-  // 照升级前那版 pi 的 appendCustomEntry 原样写一条（挂在当时的叶子上）。
+  // 照升级前那版 pi 的 appendCustomEntry 原样写一条：它是在回合中途（generate 回执时）挂在当时的对话叶子上的，
+  // 所以落在最后一条对话消息之后、回合收尾写的那条游离运行记录（parentId 为 null）之前。
   const file = await sessionFile(fixture.projectDir);
-  const rows = (await readFile(file, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { id?: string });
-  await appendFile(file, `${JSON.stringify({
+  const lines = (await readFile(file, 'utf8')).trim().split('\n');
+  const rows = lines.map((line) => JSON.parse(line) as { id?: string; type?: string });
+  const leafAt = rows.map((row) => row.type).lastIndexOf('message');
+  assert.ok(leafAt > 0, '这一轮落了对话消息');
+  const legacy = JSON.stringify({
     type: 'custom', customType: LANE_RETIRED_TASK_NOTE,
     data: { productionRunId: RUN_ID, operationId: 'call-generate' },
-    id: 'legacy-task-1', parentId: rows.at(-1)!.id, timestamp: new Date().toISOString(),
-  })}\n`);
+    id: 'legacy-task-1', parentId: rows[leafAt]!.id, timestamp: new Date().toISOString(),
+  });
+  await writeFile(file, `${[...lines.slice(0, leafAt + 1), legacy, ...lines.slice(leafAt + 1)].join('\n')}\n`);
 
   const reopened = await fixture.openLane({ ...fixture.options, sessionId });
   const parts = reopened.projection().parts;

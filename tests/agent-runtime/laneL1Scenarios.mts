@@ -32,12 +32,6 @@ const write = (id: string, operation: 'append' | 'insert' | 'replace', content: 
 const domain = (id: string, name: string, args: Record<string, unknown>, result: unknown, domainArgs = args, userSees?: string): L1Call => ({
   id, name, args, domainArgs, domainResult: result, resultText: userSees ? `${JSON.stringify(result)}\nUser sees: ${userSees}` : JSON.stringify(result),
 });
-/** 画布写动词（现只剩 make_artifact 等；stage_shot 走下面的 director）：领域端口收到的是契约语义输入；收据是「直接生效、可撤」。 */
-const canvas = (id: string, name: string, args: Record<string, unknown>, semantic: { operation: string; [key: string]: unknown }, userSees: string): L1Call => ({
-  id, name, args, domainArgs: semantic,
-  domainResult: { applied: true, proposalId: `receipt-${id}`, operation: semantic.operation, result: {}, reconciliation: { ok: true, deviationCount: 0 } },
-  resultText: `Applied directly (undoable).\nUser sees: ${userSees}`,
-});
 /** stage_shot（3D-BOX 导演台，契约 director.write）：领域端口收到 create_director_plan 语义输入；回执逐行是夹具事实（修订号、实测 cut、预演状态、下一次补丁的基准计划），不从实现抄。 */
 const director = (id: string, args: Record<string, unknown>, semantic: { operation: string; [key: string]: unknown }): L1Call => {
   const planBody = SLOW_PUSH_IN_NORMALIZED;

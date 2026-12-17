@@ -300,9 +300,10 @@ describe("付费卡的宿主投影", () => {
 // 任务中心的列表投影和卡读同一条判据（pb05-b）：「等你处理」只给真在等人的草稿。
 describe("草稿算不算任务中心的一个任务（draftHiddenFromTasks）", () => {
   it("直接生成档正把三镜交给画布：计划 Run 不在等人，不进「等你处理」（在跑的是画布单镜 Run）", () => {
+    // 代答一次把还没决定的几镜全交出去（generationTransportAdapters 的 decideByPolicyAfterDraft），交接中就是三镜都在交、都还没落定。
     const handing = threeShots({
       policySnapshot: { mode: "direct" },
-      handOvers: ["s1", "s2"].map((shotId) => handOver(shotId, { by: "policy", canvasRunId: `canvas-${shotId}` })),
+      handOvers: ["s1", "s2", "s3"].map((shotId) => handOver(shotId, { by: "policy", canvasRunId: `canvas-${shotId}` })),
     });
     expect(draftHiddenFromTasks(handing)).toBe(true);
     // 交接全落定、出价关了：同样不算任务。
