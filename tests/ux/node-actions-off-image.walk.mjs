@@ -8,7 +8,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ③ 放大只剩一个入口，且点得开
 //   ④ 双击画面 = 放大（新增手势）
 // 断言用几何/属性，不靠人眼——「按钮压在图上」这件事恰恰是几何问题。
-import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { launchNomiApp } from './_launchApp.mjs'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -17,10 +17,10 @@ import path from 'node:path'
 import { screenshotSettled } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
-const outDir = path.join(repoRoot, 'docs/design/mockups/2026-08-04-node-after')
-fs.mkdirSync(outDir, { recursive: true })
+const outDir = walkEvidenceDir()
 
 const root = makeTempDir('nomi-node-walk-')
 const settingsDir = path.join(root, 'settings')

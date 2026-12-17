@@ -7,7 +7,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // 断言（用户看得见的事实）：新建出来的派生节点，在屏幕上量到的矩形不与任何别的节点的矩形相交（DOM 实测，不是 store 里的名义尺寸）。
 // 用法：node tests/ux/derived-node-placement.walk.mjs [--locale en] [--scheme dark]
-// 截图：docs/evidence/2026-10-19-derived-node-placement/derived-node-<zh|en>[-dark].png
+// 截图：证据目录（walkEvidenceDir）里的 derived-node-<zh|en>[-dark].png
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -23,9 +23,7 @@ const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag);
 const locale = argValue('--locale', 'zh-CN')
 const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
-const evidence = path.join(repoRoot, 'docs/evidence/2026-10-19-derived-node-placement')
-fs.mkdirSync(evidence, { recursive: true })
-const failShotDir = walkEvidenceDir()
+const evidence = walkEvidenceDir()
 
 const temp = makeTempDir('nomi-derived-placement-')
 const projectsDir = path.join(temp, 'projects')
@@ -64,7 +62,7 @@ win.setDefaultTimeout(stationTimeout({ operations: 2 }))
 async function task(name, body) {
   try { await body(); results.push({ name, pass: true }) } catch (error) {
     results.push({ name, pass: false, error: String(error?.message ?? error).split('\n').filter(Boolean).slice(0, 8).join(' | ') })
-    await win.screenshot({ path: path.join(failShotDir, `FAIL-derived-placement-${name}-${tag}.png`) }).catch(() => {})
+    await win.screenshot({ path: path.join(evidence, `FAIL-derived-placement-${name}-${tag}.png`) }).catch(() => {})
   }
   console.log(JSON.stringify(results.at(-1)))
 }

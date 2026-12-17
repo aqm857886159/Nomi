@@ -1,12 +1,11 @@
 // 真实 Electron 屏外走查：分组框头 / 颜色 / 选中 / 工具条图标动作（2026-10-10 拍板，对应 D1–D4、P1–P3）。
 //
 // 用法：node tests/ux/group-header-real-app.walk.mjs zh-light   |   node tests/ux/group-header-real-app.walk.mjs en-dark
-// 产出：docs/evidence/2026-10-10-group-header/<case>/*.png（每张截图由调用方亲眼 Read 过）。
+// 产出：证据目录（walkEvidenceDir）里的 <case>/*.png（每张截图由调用方亲眼 Read 过）。
 //
 // 「生成全部」只点到付费确认框为止，然后取消——不花一分钱。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -16,8 +15,8 @@ import { GROUP_TOOLBAR } from './_groupGenerate.mjs'
 import { canvasResetView } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { frameBlankPosition, groupFrameCount, groupFrameHeader, groupFrameTitle, groupToolbarAction, groupToolbarTitle, openFrameMenuByRightClick } from './_groupFrame.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const CASES = {
   'zh-light': { locale: 'zh-CN', scheme: 'light' },
   'en-dark': { locale: 'en', scheme: 'dark' },
@@ -25,7 +24,7 @@ const CASES = {
 const caseName = process.argv[2] ?? 'zh-light'
 const config = CASES[caseName]
 if (!config) throw new Error(`未知 case：${caseName}（可选 ${Object.keys(CASES).join(' | ')}）`)
-const outDir = path.join(root, 'docs/evidence/2026-10-10-group-header', caseName)
+const outDir = path.join(walkEvidenceDir(), caseName)
 fs.mkdirSync(outDir, { recursive: true })
 
 const temp = makeTempDir('nomi-group-header-app-')

@@ -2,11 +2,10 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 真实 Electron：连线中点的「模式胶囊 + 模式菜单」已删（用户 10-08：「删掉连线中间的标签吗，没有作用」「连线之间的标签似乎没用」）。
 // 断言：点线 = 选中并高亮、不弹菜单；悬停 / 选中出一个只有图标的「×」，点了真断开；选中边按 Delete 断开、节点不受影响。
 // 用法：node tests/ux/canvas-edge-disconnect.walk.mjs [--locale en] [--scheme dark]
-// 截图：docs/evidence/2026-10-08-canvas-handles/edge-<序号>-<状态>-<zh|en>[-dark].png
+// 截图：证据目录（walkEvidenceDir）里的 edge-<序号>-<状态>-<zh|en>[-dark].png
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
@@ -16,14 +15,12 @@ import { uiText } from './full-walk/invariants.mjs'
 import { canvasResetView } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag); return index > 0 ? process.argv[index + 1] : fallback }
 const locale = argValue('--locale', 'zh-CN')
 const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
 const zh = locale !== 'en'
-const evidence = path.join(repoRoot, 'docs/evidence/2026-10-08-canvas-handles')
-const failShotDir = walkEvidenceDir()
+const evidence = walkEvidenceDir()
 
 const temp = makeTempDir('nomi-edge-disconnect-')
 const projectsDir = path.join(temp, 'projects')
@@ -32,7 +29,6 @@ const projectRoot = path.join(projectsDir, projectId)
 const assetsDir = path.join(projectRoot, 'assets/generated')
 fs.mkdirSync(assetsDir, { recursive: true })
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
-fs.mkdirSync(evidence, { recursive: true })
 execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360', '-frames:v', '1', path.join(assetsDir, 'street.png')], { stdio: 'pipe' })
 execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'smptebars=size=640x360', '-frames:v', '1', path.join(assetsDir, 'portrait.png')], { stdio: 'pipe' })
 const url = (file) => `nomi-local://asset/${projectId}/assets/generated/${file}`
@@ -77,8 +73,7 @@ async function task(name, body) {
   try { await body(); results.push({ name, pass: true }) }
   catch (error) {
     results.push({ name, pass: false, error: String(error?.message ?? error).split('\n').filter(Boolean).slice(0, 8).join(' | ') })
-    // 失败截图写到证据目录（walkEvidenceDir 给的：--out 点名的，不给就是系统临时区的 nomi-walk-*），不落进 docs/evidence（证据目录只放拍板过的图）。
-    await win.screenshot({ path: path.join(failShotDir, `FAIL-${name}-${tag}.png`) }).catch(() => {})
+    await win.screenshot({ path: path.join(evidence, `FAIL-${name}-${tag}.png`) }).catch(() => {})
     await win.keyboard.press('Escape').catch(() => {})
   }
   console.log(JSON.stringify(results.at(-1)))

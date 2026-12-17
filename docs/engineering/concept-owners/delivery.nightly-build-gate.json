@@ -38,6 +38,10 @@
     {
       "path": "eslint.config.mjs",
       "symbol": "walkEvidenceDirSelectors"
+    },
+    {
+      "path": "eslint.config.mjs",
+      "symbol": "walkDocsWriteSelectors"
     }
   ],
   "forbidden_derivations": [],

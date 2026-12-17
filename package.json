@@ -334,6 +334,7 @@
     "@radix-ui/react-tooltip": "^1.2.11",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.1",
+    "@sinonjs/fake-timers": "15.5.0",
     "@sparkjsdev/spark": "2.1.0",
     "@streamdown/cjk": "1.0.3",
     "@streamdown/code": "1.1.1",

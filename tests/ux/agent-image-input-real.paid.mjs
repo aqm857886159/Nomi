@@ -21,12 +21,16 @@
 // 第 1 轮没认出暗号有两种可能（图没到，或模型读不准点阵字）——证据里有请求体前缀、回答原文与用量，由人判。
 // 证据摘要：docs/evidence/2026-10-27-vision-capability-declared/paid/report.json（落盘前查 key）；
 // 截图与完整走查报告在 开跑时打印的 Evidence 目录（系统临时区 nomi-walk-*/，设 NOMI_WALK_OUT 可点名）。
+import { fileURLToPath } from 'node:url'
+
 import { BRAIN } from './_agentVideoPaid.mjs'
 import { MODEL_ID, imageInputEvidence, journeyFailures, netLogWireProbe } from './_agentImageInputScore.mjs'
 import { prepareImages, runImageInputJourney, writeImageInputEvidence } from './_agentImageInputSteps.mjs'
 import { openPaidWalk } from './_paidRun.mjs'
 
 const SCRIPT = 'agent-image-input-real.paid.mjs'
+/** 付费留档进仓库：证据摘要的家（演练写自己的证据目录，不写这里）。 */
+const EVIDENCE_DIR = fileURLToPath(new URL('../../docs/evidence/2026-10-27-vision-capability-declared', import.meta.url))
 // 本次改动在同一提交里新加的拒绝签名（electron/video/deconstructVisionLeg.ts），origin/main 上没有。Agent 这条路上本次没有新增任何运行时字面量。
 const BUILD_MARKER = 'Model does not accept image input:'
 // 备用：默认那一行在 APIMart 上 404 时换一个同样不撞旧正则、也不是种子行的 id（如 gpt-5.1）重跑。换了 id 也要过「不知道」档核对。
@@ -51,7 +55,7 @@ try {
   process.exitCode = 1
 } finally {
   await paid.finish(failure)
-  const written = writeImageInputEvidence('paid/report.json', imageInputEvidence({
+  const written = writeImageInputEvidence(EVIDENCE_DIR, 'paid/report.json', imageInputEvidence({
     script: SCRIPT, mode: 'paid', startedAt, journey, walk, failure, images, buildMarker: BUILD_MARKER, model: `apimart/${MODEL}`,
   }))
   console.log(`[image-input] 证据摘要：${written}`)

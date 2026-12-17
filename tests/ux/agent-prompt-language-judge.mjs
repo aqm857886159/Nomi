@@ -12,8 +12,6 @@ import { readRealCatalog, realNomiProfile } from './_realProfile.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
-export const PROMPT_LANGUAGE_EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-12-13-agent-prompt-language')
-
 export const PROMPT_LANGUAGE_CASES = Object.freeze([
   Object.freeze({
     id: 'en-draft',

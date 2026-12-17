@@ -7,8 +7,10 @@ import path from 'node:path'
 import { exitIfWalkSkipped, launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { screenshotSettled, proveProbe, expectAbsent } from './_assert.mjs'
 import { expect } from '@playwright/test'
-const shots = path.join(repoRoot, 'tests/ux/shots/attention-sound')
-fs.mkdirSync(shots, { recursive: true })
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+// tests/ux/shots/attention-sound/settings-1440.png 是方案文档（docs/plan/2026-09-09-attention-cue.md）引用的留档，走查默认不覆盖它；
+// 要刷新就加 --out tests/ux/shots/attention-sound。
+const shots = walkEvidenceDir()
 const { app, win, settingsDir } = await launchNomiApp({
   name: 'attention-sound',
   foreground: '窗口有没有焦点决定提示音，安静模式下 focus 是空操作、窗口永远没焦点',

@@ -21,13 +21,13 @@
 // 报告落盘：docs/evidence/2026-12-13-agent-prompt-language/paid/report.json（零密钥、零本机绝对路径）。
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { PAID_UNVERIFIED_EXIT_CODE } from './_paidNetwork.mjs'
 import { openPaidWalk } from './_paidRun.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import {
   PROMPT_LANGUAGE_CASES,
-  PROMPT_LANGUAGE_EVIDENCE_DIR,
   assertCleanEvidenceText,
   installConsoleSanitizer,
   resolvePaidBrainOrRefuse,
@@ -41,7 +41,8 @@ import {
 } from './agent-prompt-language-steps.mjs'
 
 const SCRIPT = 'agent-prompt-language.paid.mjs'
-const EVIDENCE_DIR = path.join(PROMPT_LANGUAGE_EVIDENCE_DIR, 'paid')
+/** 付费留档进仓库：证据摘要的家（演练写自己的证据目录，不写这里）。 */
+const EVIDENCE_DIR = fileURLToPath(new URL('../../docs/evidence/2026-12-13-agent-prompt-language/paid', import.meta.url))
 
 installConsoleSanitizer()
 

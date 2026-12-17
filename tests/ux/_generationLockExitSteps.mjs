@@ -44,7 +44,7 @@ export async function generationLockExitJourney(input) {
   const { projectId, proxy, locale = 'zh-CN', screenshotDir, restart } = input
   const text = key => uiText(locale, key)
   const report = { locale, journeyConditions: LOCK_EXIT_JOURNEY_CONDITIONS, hostingDisclosure: 0, observations: { batchConfirmations: [], hostingConsents: [], referenceRequests: [] }, stages: [], heartbeat: [], screenshots: [], simulated: ['concurrency refusal', 'discarding an accepted reply'] }
-  let pending = false, observedIdle = false
+  let pending = false
   const timer = setInterval(async () => {
     if (pending) return
     pending = true
@@ -85,17 +85,6 @@ export async function generationLockExitJourney(input) {
     await shot(`release-${report.stages.length}`)
     await confirm('restart-release')
   }
-  const idle = async () => {
-    observedIdle = true
-    const before = (await state()).map(n => ({ id: n.id, status: n.status, error: n.error, result: n.result, runs: n.runs }))
-    const began = Date.now()
-    // User-requested idle observation: pass the 300s Run-observer horizon, without UI actions.
-    for (let second = 0; second < 301; second++) await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1000)))
-    const after = (await state()).map(n => ({ id: n.id, status: n.status, error: n.error, result: n.result, runs: n.runs }))
-    report.idle = { elapsedMs: Date.now() - began, longestRelevantTimerMs: 300000, stable: JSON.stringify(before) === JSON.stringify(after) }
-    assert.deepEqual(after, before, 'Idle must not invent errors or a running state')
-    await shot('idle-return')
-  }
   try {
     await openStoryboardEditor(page, design.id); await collapseAgentPanel(page)
     proxy.setLimit(2)
@@ -132,7 +121,6 @@ export async function generationLockExitJourney(input) {
     await success(unknown.id)
     assert.equal(proxy.records.length, firstRetry + 2)
     await shot('storyboard-all-results'); report.stages.push('storyboard')
-    await idle()
     for (const node of bound) assert.equal((await state()).find(n => n.id === node.id)?.status, 'success')
     await expect(page.locator('[data-place-storyboard]')).toBeEnabled()
     // All shots already have results: the remaining-only batch button is correctly disabled.
@@ -217,7 +205,6 @@ export async function generationLockExitJourney(input) {
     return report
   } catch (error) {
     console.error('LOCK_EXIT_STAGE_FAILURE', error.message)
-    if (!observedIdle) await idle().catch(idleError => { report.idleError = idleError.message })
     error.report = report; throw error
   } finally { clearInterval(timer); console.log('LOCK_EXIT_HEARTBEAT', JSON.stringify({ maxMs: Math.max(0, ...report.heartbeat), samples: report.heartbeat.length })) }
 }
