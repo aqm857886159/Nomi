@@ -9,9 +9,12 @@ import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
 
+import { getDefaultEnvironment } from '@modelcontextprotocol/client/stdio'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { NOMI_LIVE_DRAFT_UI_URI } from './mcpAppWidget'
+import { mcpServerEntry } from './mcpConfig'
+import { forwarderEntry } from './mcpHostEntries'
 import { NOMI_UNREACHABLE_MESSAGE } from './mcpHttpBridge'
 import { ForwarderTargetRefused, forwarderFetch, liveForwarderUrl, mcpHttpUrl, writeMcpHttpEndpoint } from './mcpHttpEndpoint'
 import { createMcpProtocol } from './mcpProtocol'
@@ -234,12 +237,16 @@ function entryEnv(port: number, extra: Record<string, string> = {}): Record<stri
   }
 }
 
-function startForwarder(env: Record<string, string>) {
-  const childEnv: NodeJS.ProcessEnv = {
+/**
+ * entryOnly：照宿主真实的起法——官方 SDK 只给默认环境（HOME / PATH 等）加条目 env，测试进程的变量一个不带
+ * （#2039 的教训：spread process.env 会盖住条目缺项）。默认仍补测试用的定位、身份和语言。
+ */
+function startForwarder(env: Record<string, string>, { entryOnly = false } = {}) {
+  const childEnv: NodeJS.ProcessEnv = entryOnly ? { ...getDefaultEnvironment(), ...env } : {
     ...process.env, NOMI_CAPABILITY_DIR: capabilityDir, NOMI_SETTINGS_DIR: path.join(capabilityDir, 'settings'),
     NOMI_MCP_CLIENT: 'claude-desktop', NOMI_MCP_CLIENT_PROOF: signMcpClient('claude-desktop')!, NOMI_MCP_LOCALE: 'zh-CN', ...env,
   }
-  delete childEnv.NOMI_PROJECTS_DIR
+  if (!entryOnly) delete childEnv.NOMI_PROJECTS_DIR
   const child = spawn(process.execPath, [tsxCli, forwarderSource], { env: childEnv, stdio: ['pipe', 'pipe', 'pipe'] })
   children.push(child)
   const received: Frame[] = []
@@ -335,6 +342,33 @@ describe('真转发口进程 × 假 Nomi：只有真调用才拉起 Nomi（判�
     const listed = await host.request('resources/list')
     expect((listed.result?.resources as Array<{ uri: string }>).map((resource) => resource.uri)).toContain(DYNAMIC_SKILL.uri)
     expect(backgroundLaunches()).toHaveLength(1)
+  }, 90_000)
+
+  it('v0.25.0 老条目经启动修复改写后：只凭生成函数写出的条目 env（宿主只给 SDK 默认环境），判据 1、2 照过', async () => {
+    const home = path.join(capabilityDir, 'home')
+    fs.mkdirSync(home)
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('USERPROFILE', home)
+    // 启动修复写的就是这一条：启动器条目（冷启命令换成假 Nomi）经 forwarderEntry 改成转发口，端口用本测试开的。
+    const launcher = mcpServerEntry('claude-desktop', {
+      appCommand: process.execPath, appArgs: [fakeNomiPath()], launcherCommand: process.execPath,
+      launcherScript: path.join(capabilityDir, 'dist-electron', 'capabilityCore', 'mcpNodeLauncher.js'), settingsDir: path.join(capabilityDir, 'settings'),
+    })
+    const entry = forwarderEntry(await freePort(), launcher)
+    expect(entry.args[0]).toMatch(/mcpHttpForwarder\.js$/)
+    if (!entry.env) throw new Error('转发口条目没有 env')
+    const host = startForwarder(entry.env, { entryOnly: true })
+    const replies = await passiveRound(host)
+    // 语言由转发口自己按设置 / 系统推出（条目里不带语言），两种都与活着的目录逐字节比。
+    const catalogs = [answers['tools/list'], (await liveAnswers('en'))['tools/list']].map((catalog) => JSON.stringify(catalog))
+    expect(catalogs).toContain(JSON.stringify(replies['tools/list'].result))
+    await settle()
+    expect(launches(), '被动帧拉起了 Nomi').toEqual([])
+    const call = await host.request('tools/call', { name: 'nomi_read', arguments: { target: 'models' } })
+    expect(call.error).toBeUndefined()
+    expect(call.result).toEqual({ content: [{ type: 'text', text: 'done' }] })
+    expect(backgroundLaunches()).toHaveLength(1)
+    await until(() => host.received.find((frame) => frame.method === 'notifications/tools/list_changed'), () => `list_changed; received=${JSON.stringify(host.received.map((frame) => frame.method ?? frame.id))}`)
   }, 90_000)
 
   it('判据 5：用户手动退出 Nomi 后，宿主继续 ping、刷新列表若干轮拉起 0 次；之后一次真调用拉起 1 次', async () => {
