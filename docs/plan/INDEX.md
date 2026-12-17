@@ -25,6 +25,7 @@
 
 | 文件 | 一句话 | 状态 |
 |---|---|---|
+| [2026-12-16-spend-a3-migration-design-card.md](2026-12-16-spend-a3-migration-design-card.md) | **A3 附属付费口迁入 ProductionRun**。浏览器读图、工作流认证和模型试跑共用提交与确认流程，断线后可核对原单。 | 🚧 |
 | [带日期欠账的提醒与夜跑追责](2026-12-16-dated-debts-pr-scope.md) | 提交检查只提醒，合并与开场列出过期项，夜跑按日期判红 | 🚧 |
 | [2026-09-08-vacuous-waitforfunction-sweep.md](2026-09-08-vacuous-waitforfunction-sweep.md) | 清扫七处 async 空等待，测试等待门岗覆盖 walk/e2e 并提供 R17 红证 | ✅ |
 | [2026-09-08-mcp-tool-refs-catalog-detection.md](2026-09-08-mcp-tool-refs-catalog-detection.md) | 工具引用按对象结构选择 Agent/MCP 目录；含 R17 红绿证据 | 📎 |
