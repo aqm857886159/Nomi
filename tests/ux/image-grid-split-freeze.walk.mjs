@@ -17,7 +17,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // 零额度——只用本地 ffmpeg 造的 4K 细节图，不触发任何生成。
 // 用法：node tests/ux/image-grid-split-freeze.walk.mjs [档位]   3=九宫格(默认) / 2=四视图 / 1=裁剪
-import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectCount, expectVisible, screenshotSettled } from './_assert.mjs'
 import {
   CANVAS_CARD_SELECTOR, CANVAS_STAGE_SELECTOR, expectArrivalsReachable, readArrivalLedger, waitForCanvasViewportSettled,
@@ -28,6 +28,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { canvasFitViewButton } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
 // 可调框的三档共用这一份走查：3=九宫格(3×3)、2=四视图(2×2)、1=裁剪。默认跑九宫格。
@@ -39,7 +40,7 @@ const GRID_LABEL = GRID === 3 ? '九宫格' : GRID === 2 ? '四视图' : '裁剪
 const SIDE = 4096
 /** 主线程单次阻塞预算。人对 >400ms 的无响应开始有「卡了」的体感；修前是 782ms。 */
 const BLOCK_BUDGET_MS = 400
-const outDir = path.join(repoRoot, `docs/design/mockups/2026-08-20-grid-split-freeze/${GRID}x${GRID}`)
+const outDir = path.join(walkEvidenceDir(), `${GRID}x${GRID}`)
 fs.mkdirSync(outDir, { recursive: true })
 
 const root = makeTempDir('nomi-split-walk-')

@@ -176,17 +176,29 @@ const walkEvidenceFlagSelectors = [
 // 2026-12-17 修前对照：放系统临时区固定名的收不到图；放检出目录隐藏目录（.tmp/、.xxx-walk/）的弄脏检出目录；放 makeTempDir 的进程一退就删、一张不剩。
 // 系统临时区整条禁：证据用 walkEvidenceDir()，资料用 makeTempDir()（带进程号，退出即删，被杀也有人收）。后几条按证据目录的名字形状
 // （out / output / shots / evidence / fail… 及 xxxDir、XXX_DIR）拦它的初值，换个名字能漏过；漏了只会在夜跑红了却收不到图时才被发现。
+// docs/ 也禁（12-17 第二轮）：走查默认往 docs/evidence、docs/plan、mockups、看板目录写，每跑一次检出目录多一堆没人跟踪的图，
+// 红了也收不到（收图不看 docs/）。要刷新留档的人跑时加 --out docs/…，走查代码里不写 docs/ 落点；读 docs/ 下的资料不受影响。
 const walkEvidenceDirPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const WALK_EVIDENCE_DIR_MESSAGE = '走查的截图和报告放 walkEvidenceDir() 给的目录（tests/ux/_walkEvidence.mjs）；资料目录用 makeTempDir()。不放系统临时区固定名、检出目录的隐藏目录或退出就删的临时目录：夜跑红了收不到图。'
 const EVIDENCE_NAME = '/^((out|output|shots?|evidence|fail[A-Za-z]*)(Dir|Root)?|[A-Za-z]+(Out|Output|Shots?|Evidence)(Dir|Root)?|[A-Z_]*(OUT|OUTPUT|SHOTS?|EVIDENCE)(_DIR|_ROOT)?)$/'
 const EVIDENCE_ENV = "AssignmentExpression[left.object.property.name='env'][left.property.name=/^(EVIDENCE_DIR|NOMI_WALK_OUT)$/]"
+// docs/ 落点：证据名字形状的变量或属性的值、截图路径、写文件 / 建目录的目标、复制的目的地里出现 docs/ 就红（'../../docs/…' 也算）。
+const DOCS_PATH = '/(^|\\/)docs\\//'
+const WRITE_TARGET = "CallExpression[callee.property.name=/^(writeFileSync|writeFile|mkdirSync|mkdir|rmSync|rm)$/] > .arguments:first-child"
+const COPY_TARGET = "CallExpression[callee.property.name=/^(copyFileSync|copyFile|cpSync|cp|renameSync|rename)$/] > .arguments:nth-child(2)"
+const WALK_DOCS_MESSAGE = '走查默认不往 docs/ 写：截图和报告放 walkEvidenceDir() 给的目录（tests/ux/_walkEvidence.mjs）。要刷新仓库里的留档，跑时加 --out docs/…；辅助文件的写函数由调用方给目录。'
+const walkDocsWriteSelectors = [
+  ...[`VariableDeclarator[id.name=${EVIDENCE_NAME}]`, `Property[key.name=${EVIDENCE_NAME}]`, "CallExpression[callee.property.name='screenshot']", WRITE_TARGET, COPY_TARGET]
+    .flatMap((scope) => [`${scope} Literal[value=${DOCS_PATH}]`, `${scope} TemplateElement[value.raw=${DOCS_PATH}]`]),
+  ...[WRITE_TARGET, COPY_TARGET].map((target) => `${target}[value=${DOCS_PATH}]`),
+].map((selector) => ({ selector, message: WALK_DOCS_MESSAGE }))
 const walkEvidenceDirSelectors = [
   "CallExpression[callee.property.name='tmpdir']",
   "CallExpression[callee.name='tmpdir']",
   `VariableDeclarator[id.name=${EVIDENCE_NAME}] CallExpression[callee.name='makeTempDir']`,
   `${EVIDENCE_ENV} CallExpression[callee.name='makeTempDir']`,
   // 拼出来的是文件（夹具图、导出包）不算：证据目录是目录。
-  `VariableDeclarator[id.name=${EVIDENCE_NAME}] CallExpression[callee.property.name='join'][arguments.0.name=/^(temp|tmp|base|root)/i]:not([arguments.1.value=/^(docs|tests)\\//]):not([arguments.1.value=/[.][a-z0-9]+$/]):not(:has(TemplateElement[tail=true][value.raw=/[.][a-z0-9]+$/]))`,
+  `VariableDeclarator[id.name=${EVIDENCE_NAME}] CallExpression[callee.property.name='join'][arguments.0.name=/^(temp|tmp|base|root)/i]:not([arguments.1.value=/^tests\\//]):not([arguments.1.value=/[.][a-z0-9]+$/]):not(:has(TemplateElement[tail=true][value.raw=/[.][a-z0-9]+$/]))`,
   `VariableDeclarator[id.name=${EVIDENCE_NAME}] > LogicalExpression > Identifier[name=/^(temp|tmp|base)/i]`,
   `${EVIDENCE_ENV} > CallExpression[callee.property.name='join'][arguments.0.name=/^(temp|tmp|base|root)/i]`,
   `${EVIDENCE_ENV}[right.name=/^(temp|tmp|base|root)/i]`,
@@ -195,7 +207,22 @@ const walkEvidenceDirSelectors = [
   `VariableDeclarator[id.name=${EVIDENCE_NAME}] TemplateElement[value.raw=/(^|\\/)\\.(tmp|[a-z0-9-]+-(walk|lab))(\\/|$)/]`,
   "CallExpression[callee.property.name='screenshot'] Literal[value=/(^|\\/)\\.tmp(\\/|$)/]",
   "CallExpression[callee.property.name='screenshot'] TemplateElement[value.raw=/(^|\\/)\\.tmp(\\/|$)/]",
-].map((selector) => ({ selector, message: WALK_EVIDENCE_DIR_MESSAGE }))
+].map((selector) => ({ selector, message: WALK_EVIDENCE_DIR_MESSAGE })).concat(walkDocsWriteSelectors)
+// 走查顺着 import 用到的 tests/ux 里的辅助文件（逐层追）：按引用算出来，不手列；没被走查用到的手动出图脚本不在里面。
+const walkHelperFiles = (() => {
+  const found = new Set()
+  const queue = fs.readdirSync(new URL('./tests/ux/', import.meta.url)).filter((name) => name.endsWith('.walk.mjs')).map((name) => `tests/ux/${name}`)
+  while (queue.length) {
+    const file = queue.pop()
+    for (const [, spec] of fs.readFileSync(new URL(`./${file}`, import.meta.url), 'utf8').matchAll(/(?:from|import\()\s*['"](\.{1,2}\/[^'"]+\.mjs)['"]/g)) {
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), spec))
+      if (!target.startsWith('tests/ux/') || target.endsWith('.walk.mjs') || found.has(target)) continue
+      found.add(target)
+      queue.push(target)
+    }
+  }
+  return [...found]
+})()
 const PERF_SCENARIO_DIR = new URL('./tests/perf/scenarios/', import.meta.url)
 const perfInstrumentFiles = [...new Set(fs.readdirSync(PERF_SCENARIO_DIR).filter((name) => name.endsWith('.json')).flatMap((name) => {
   const { script, args = [] } = JSON.parse(fs.readFileSync(new URL(name, PERF_SCENARIO_DIR), 'utf8'))
@@ -946,6 +973,12 @@ export default tseslint.config(
     files: ['tests/ux/**/*.walk.mjs'],
     plugins: { 'walk-evidence-dir': walkEvidenceDirPlugin },
     rules: { 'walk-evidence-dir/no-restricted-syntax': ['error', ...walkEvidenceDirSelectors] },
+  },
+  {
+    // 走查用到的辅助文件也不定 docs/ 落点：辅助里的写函数由调用方给目录（走查给证据目录，付费脚本给自己的留档目录）。
+    files: walkHelperFiles,
+    plugins: { 'walk-evidence-dir': walkEvidenceDirPlugin },
+    rules: { 'walk-evidence-dir/no-restricted-syntax': ['error', ...walkDocsWriteSelectors] },
   },
   {
     // 性能量具形态的走查：node-json-bench 传进来的 --out 是结果文件，证据目录不能读命令行（不然把结果文件建成目录，量具写不进去）。

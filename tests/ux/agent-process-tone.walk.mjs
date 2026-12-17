@@ -5,9 +5,9 @@ import { expect, applyColorSchemeForShot, screenshotSettled } from './_assert.mj
 import { measureDisclosureHierarchy } from './_feel.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk, chooseAssistantModel, sendCreation, recorded, hasToolResult, waitForV4TurnIdle, CREATION_PANEL, DOCUMENT } from './agent-runtime-walk-support.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const out = path.resolve('docs/plan/agent-process-tone-evidence')
-await fs.mkdir(out, { recursive: true })
+const out = walkEvidenceDir()
 const walk = await createRuntimeWalk('agent-process-tone')
 let failure
 try {

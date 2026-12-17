@@ -420,7 +420,6 @@ export function summarizeRounds(rounds) {
 
 // ── 证据 ─────────────────────────────────────────────────────────────────────
 
-export const EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-10-27-vision-capability-declared')
 const EVIDENCE_MAX_CHARS = 200_000
 
 /** 证据文本落进仓库前最后一道：不许有 key 原串（调用方给的）、形如 key 的串、内联的图片数据，也不许大到不像摘要。命中就抛。 */
@@ -434,16 +433,16 @@ export function assertEvidenceIsClean(text, secrets = []) {
 }
 
 /**
- * 证据摘要写进仓库（docs/evidence/…/<paid|rehearsal>/report.json）。公开仓库：本机路径换成 <repo> / ~，落盘前过 assertEvidenceIsClean。
- * 返回写下的相对路径。`dir` / `repoRoot` / `home` 给单测换掉。
+ * 证据摘要写进 `dir`（调用方给：演练给自己的证据目录，付费脚本给仓库里的留档目录）下的 <paid|rehearsal>/report.json。
+ * 公开仓库：本机路径换成 <repo> / ~，落盘前过 assertEvidenceIsClean。返回写下的文件。`repoRoot` / `home` 给单测换掉。
  */
-export function writeEvidenceFile(relativeFile, report, { secrets = [], dir = EVIDENCE_DIR, repoRoot = REPO_ROOT, home = os.homedir() } = {}) {
+export function writeEvidenceFile(dir, relativeFile, report, { secrets = [], repoRoot = REPO_ROOT, home = os.homedir() } = {}) {
   const text = `${JSON.stringify(report, null, 2)}\n`.split(repoRoot).join('<repo>').split(home).join('~')
   assertEvidenceIsClean(text, secrets)
   const file = path.join(dir, relativeFile)
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, text)
-  return path.relative(repoRoot, file)
+  return file
 }
 
 // ── 请求体从哪读（演练读夹具，真付费读网络闸账本）──────────────────────────────

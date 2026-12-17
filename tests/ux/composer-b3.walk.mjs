@@ -20,12 +20,13 @@ import path from 'node:path'
 import { REPO_ROOT } from './design-lab/labStates.mjs'
 import { assertLabPortOwnership, labPortFor } from './design-lab/labServer.mjs'
 import { NODE_COMPOSER_WIDTH } from './_composerWidth.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const ROLE = 'walk-composer-b3'
 const HOST = '127.0.0.1'
 const PORT = labPortFor(ROLE)
 const BASE = `http://${HOST}:${PORT}`
-const EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-10-19-b1a')
+const EVIDENCE_DIR = walkEvidenceDir()
 const WITH_EVIDENCE = process.env.EVIDENCE !== '0'
 
 const failures = []

@@ -308,13 +308,95 @@ test('从 walkEvidenceDir 拿证据、资料用 makeTempDir、拼出来的是文
     "const tempRoot = makeTempDir('nomi-x-')\nconst settingsDir = path.join(tempRoot, 'settings')\nconst iso = prepareIsolation(makeTempDir('nomi-mu-A-'), { requireCatalog: false })",
     // 夹具图、导出包是文件，不是证据目录
     "const out = path.join(tmpDir, `sheet-${c.name}.png`)\nconst out2 = path.join(root, 'still.png')",
-    // 点名写进仓库里跟踪的留档（docs/、tests/）是另一件事，这条不管
-    "const outDir = process.env.NOMI_WALK_OUT || path.join(root, 'docs/design/boards/2026-12-05/implemented')\nconst shotsDir = path.join(repoRoot, 'tests/ux/shots/diagnostics-bundle')",
+    // 点名写进 tests/ux/shots（整目录忽略，夜跑红了按它收图）这条不管；docs/ 见下一条
+    "const shotsDir = path.join(repoRoot, 'tests/ux/shots/diagnostics-bundle')",
     "const shotDir = process.env.NOMI_WALK_SHOT_DIR || walkEvidenceDir()",
   ]
   for (const code of green) assert.deepEqual(await evidenceDirHits(code), [], code)
   // 只管走查：辅助文件和别处的临时目录不在这条里。
   assert.deepEqual(await evidenceDirHits("const shotsDir = path.join(os.tmpdir(), 'x')", 'tests/ux/_probeHelper.mjs'), [])
+})
+
+test('走查默认往 docs/ 写就红：12-17 第二轮迁移前的原样写法都认得出', async () => {
+  // 旧案：12-17 迁移前 40 多条走查默认往 docs/evidence、docs/plan、mockups、看板目录写，每跑一次检出目录多一堆没人跟踪的图，
+  // 红了也收不到（收图不看 docs/）。下面是当时各种写法的原样片段（只换了个别变量名前后文）。
+  const red = [
+    "const shotsDir = path.join(repoRoot, 'docs/evidence/2026-11-01-feedback-delivery/walk')",
+    "const out = path.resolve('docs/design/verification/2026-09-09-skill-ui-b')",
+    "const outDir = path.join(root, 'docs/evidence/2026-10-10-group-header', caseName)",
+    "const outDir = path.join(repoRoot, `docs/design/mockups/2026-08-20-grid-split-freeze/${GRID}x${GRID}`)",
+    // 环境变量给了用它、没给落 docs/：默认落点就是 docs/
+    "const output = path.resolve(root, process.env.NOMI_WALK_OUT || 'docs/evidence/2026-11-24-t6a-model-settings')",
+    "const evidence = process.env.RUN_RETRIEVAL_RECOVERY_OUT || path.join(repoRoot, 'docs/evidence/2026-10-31-run-retrieval-recovery')",
+    "const out = process.env.EVIDENCE_DIR\n  ? path.join(process.env.EVIDENCE_DIR, 't5-onboarding-s6')\n  : path.join(repoRoot, 'docs/evidence/2026-11-24-t5-onboarding-s6')",
+    // 看板落点（12-17 第一轮按文件名放行过，第二轮核出没人读，不留例外）
+    "const outDir = process.env.NOMI_WALK_OUT || path.join(repoRoot, 'docs/design/boards/2026-12-05/implemented')",
+    "await walkDesignLabScreen({ screen: 'retired-models', outDir: process.env.NOMI_WALK_OUT ?? path.join(REPO_ROOT, 'docs/design/boards/2026-12-05/preview') })",
+    // 截图、写文件、建目录、复制的目的地直接写 docs/
+    "await win.screenshot({ path: 'docs/evidence/x/zh.png' })",
+    "fs.mkdirSync('docs/evidence/x', { recursive: true })",
+    "fs.writeFileSync(path.join(repoRoot, 'docs/evidence/x', 'calls.json'), text)",
+    "fs.copyFileSync(file, path.join('../../docs/evidence/x', path.basename(file)))",
+  ]
+  for (const code of red) assert.notDeepEqual(await evidenceDirHits(code), [], code)
+  // 走查顺着 import 用到的辅助文件也一样：辅助里写死 docs/ 落点，调它的走查就往 docs/ 写（12-17 前 5 个辅助就是这样）。
+  for (const [file, code] of [
+    ['tests/ux/_agentImageInputScore.mjs', "export const EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-10-27-vision-capability-declared')"],
+    ['tests/ux/_agentShotScopeSteps.mjs', "export const SHOT_SCOPE_EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-10-27-shot-scope-undecided')"],
+    ['tests/ux/_browserExtractSteps.mjs', "export const EXTRACT_EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-10-27-browser-extract-grant')"],
+    ['tests/ux/_lookAtCanvasSelectionSteps.mjs', "export const SELECTION_EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-10-22-look-at-canvas-selection-truncation/paid')"],
+    ['tests/ux/agent-prompt-language-judge.mjs', "export const PROMPT_LANGUAGE_EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-12-13-agent-prompt-language')"],
+  ]) assert.notDeepEqual(await evidenceDirHits(code, file), [], file)
+})
+
+test('读 docs/ 下的资料、点名 --out 刷新留档、付费脚本和手动出图脚本的留档目录不红', async () => {
+  const green = [
+    "import intent from '../../docs/design/mockups/contracts/2026-09-25-agent-panel-tidy-task-center.intent.mjs'",
+    "const red = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/evidence/2026-12-01-anchor/red.json'), 'utf8'))",
+    "const boardPreviewDir = path.join(repoRoot, 'docs/design/boards/2026-11-07-onboarding/preview')",
+    "const AUDIT = 'docs/audit'\nfs.copyFileSync(path.join(repoRoot, AUDIT, source), file)",
+    "fs.copyFileSync(path.join(repoRoot, 'docs/design/covers/anchors/anchor-1.png'), fixtureImage)",
+    "await run.win.goto(`${base}/docs/design/verification/2026-09-09-skill-library/specimen.html`)",
+    // 要刷新留档的人在命令行点名：node tests/ux/x.walk.mjs --out docs/…
+    "const outDir = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })",
+  ]
+  for (const code of green) assert.deepEqual(await evidenceDirHits(code), [], code)
+  const docsWrite = "const EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/x/paid')\nfs.writeFileSync(path.join(EVIDENCE_DIR, 'report.json'), text)"
+  // 付费脚本、走查没用到的手动出图脚本：留档进仓库是它们的本职，不归这条管。
+  for (const file of ['tests/ux/agent-image-input-real.paid.mjs', 'tests/ux/b5-density-component-evidence.mjs']) assert.deepEqual(await evidenceDirHits(docsWrite, file), [], file)
+})
+
+/** 源码里把 tests/ux/shots/<dir> 当落点的地方：字符串里含 shots/<dir>，或参数里 'shots' 后面紧跟 '<dir>'（注释不算）。 */
+function shotsDirTargets(source, dirs, fileName = 'probe.mjs') {
+  const hits = []
+  const visit = (node) => {
+    if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateLiteralLikeNode?.(node)) && dirs.some((dir) => node.text.includes(`shots/${dir}`))) hits.push(node.text)
+    if (ts.isCallExpression(node)) {
+      node.arguments.forEach((arg, index) => {
+        const next = node.arguments[index + 1]
+        if (ts.isStringLiteral(arg) && arg.text === 'shots' && next && ts.isStringLiteral(next) && dirs.includes(next.text)) hits.push(`shots/${next.text}`)
+      })
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true))
+  return hits
+}
+
+test('tests/ux/shots 里还跟踪着的图，没有走查或辅助默认往它的目录写：跟踪的那张只在人手动 --out 时刷新', () => {
+  // 旧案：12-17 前 attention-sound 默认写 tests/ux/shots/attention-sound（覆盖方案文档引用的那张），
+  // agent-ui-exception-states-runtime 跑完把截图复制进 shots/agent-exception-states-runtime（跟踪着、没人引用）。
+  assert.deepEqual(shotsDirTargets("const shots = path.join(repoRoot, 'tests/ux/shots/attention-sound')", ['attention-sound']), ['tests/ux/shots/attention-sound'])
+  assert.deepEqual(shotsDirTargets("const SHOT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'shots', 'agent-exception-states-runtime')", ['agent-exception-states-runtime']), ['shots/agent-exception-states-runtime'])
+  // 正例：注释里写手动刷新的命令、同名的走查名字不算。
+  assert.deepEqual(shotsDirTargets("// 要刷新就加 --out tests/ux/shots/attention-sound\nawait launchNomiApp({ name: 'attention-sound' })", ['attention-sound']), [])
+  // 真源：git 里跟踪的 tests/ux/shots 目录，对 tests/ux 下每个脚本算一遍。
+  const tracked = execFileSync('git', ['ls-files', 'tests/ux/shots'], { cwd: repoRoot, encoding: 'utf8' }).split('\n').filter(Boolean)
+  const dirs = [...new Set(tracked.map((file) => file.split('/')[3]))]
+  assert.ok(dirs.length > 0, 'tests/ux/shots 里该还有方案文档引用的留档')
+  const sources = execFileSync('git', ['ls-files', 'tests/ux/*.mjs', 'tests/ux/**/*.mjs'], { cwd: repoRoot, encoding: 'utf8' }).split('\n').filter(Boolean)
+  const offenders = sources.flatMap((file) => shotsDirTargets(fs.readFileSync(path.join(repoRoot, file), 'utf8'), dirs, file).map((hit) => `${file}: ${hit}`))
+  assert.deepEqual(offenders, [])
 })
 
 test('性能量具形态的走查从 walkEvidenceDir 拿证据时不读命令行：--out 是量具的结果文件', async () => {

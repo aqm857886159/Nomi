@@ -312,7 +312,7 @@ export async function runImageInputJourney(journey, { walk, paid, images, wirePr
 
 // ── 证据 ───────────────────────────────────────────────────────────────────────
 
-/** 证据摘要写进仓库（docs/evidence/2026-10-27-vision-capability-declared/<paid|rehearsal>/report.json）。落盘前最后一道：不许有 key / 图片数据。 */
-export function writeImageInputEvidence(relativeFile, report, { secrets = [] } = {}) {
-  return writeEvidenceFile(relativeFile, report, { secrets: [envKeyOf(process.env), ...secrets] })
+/** 证据摘要写进 `dir`（调用方给）下的 <paid|rehearsal>/report.json。落盘前最后一道：不许有 key / 图片数据。 */
+export function writeImageInputEvidence(dir, relativeFile, report, { secrets = [] } = {}) {
+  return writeEvidenceFile(dir, relativeFile, report, { secrets: [envKeyOf(process.env), ...secrets] })
 }
