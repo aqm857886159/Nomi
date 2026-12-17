@@ -1,6 +1,6 @@
 // Agent lane · 主进程宿主生命周期与命令装配（`pi-agent-core@1.7.0` `Agent` + `pi-coding-agent@1.7.0` `SessionManager` v3）
 import { randomUUID } from 'node:crypto';
-import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import {
   createModels,
   getSupportedThinkingLevels,
@@ -50,7 +50,7 @@ import type { OpenLane, OpenLaneOptions } from './laneRuntimePort.js';
 import { composeLaneSystemPrompt } from './lanePromptSections.js';
 import { loadPiSkillFormatter, renderLaneSkillSection, laneSkillUnlockReason } from './laneSkillCatalog.mjs';
 import { openLaneSession } from './laneSession.mjs';
-import { createLaneTools } from './laneTools.mjs';
+import { createLaneTools, type LaneExecutableTool } from './laneTools.mjs';
 import { projectLaneSnapshot, type LaneModelFacts } from '../shared/agentLane/laneProjection.js';
 import { LANE_DEFERRED_TOOL_GROUPS } from './laneToolCatalog.js';
 import { laneContinuationText } from './laneContinuation.mjs';
@@ -155,7 +155,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     models.setProvider(provider);
 
     const gateRef: { current: ReturnType<typeof createLaneApprovalGate> | undefined } = { current: undefined };
-    const tools: AgentTool<object, unknown>[] = toolInput.wrap([
+    const tools: LaneExecutableTool[] = toolInput.wrap([
       ...createLaneTools(
         options.tools,
         (toolCallId) => gateRef.current?.decisionFor(toolCallId),
@@ -456,6 +456,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     return {
       laneName,
       sessionId,
+      isRestartRecovery: drive.isRestartRecovery,
       chosenThinkingLevel: () => savedThinkingLevel(session),
       receiptAuthority: (proposalId) => findLaneReceiptAuthority(snapshot, proposalId),
       projection: () => projection,

@@ -353,7 +353,7 @@ test('最终装配拒绝漏标、未知效果、策略降级和投影漂移', as
   const { createLaneTools, checkedExecutableTools } = await import('../../electron/agentLane/laneTools.mjs');
   const tools = createLaneTools(domainTools());
   const paid = tools.find(t => t.name === 'generate')!;
-  assert.equal(checkedExecutableTools(tools), tools);
+  assert.deepEqual(checkedExecutableTools(Object.freeze(tools)), tools);
   for (const bad of [
     { executionPolicy: undefined }, { executionPolicy: { ...external, kind: undefined } },
     { executionPolicy: { ...external, kind: 'unknown' } }, { effect: 'unknown' }, { effect: undefined },

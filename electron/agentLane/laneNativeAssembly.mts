@@ -6,14 +6,13 @@ import type { ModelAvailabilityFacts } from '../shared/agentCapabilities/modelSp
 import type { JsonValue } from '@earendil-works/pi-ai';
 import type { LaneBranchQuery, LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import { LaneDomainFailure, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
-import { throwLaneToolFailure } from './laneTools.mjs';
+import { throwLaneToolFailure, type LaneNativeTool } from './laneTools.mjs';
 import {
   createLaneCodingTools,
   LANE_CODING_TOOL_EFFECTS,
   laneCodingToolNames,
   loadPiCodingToolFactories,
   codingToolPromptSections,
-  type LaneCodingAgentTool,
   type LaneCodingToolsInput,
 } from './laneCodingTools.mjs';
 import { createLaneNativeApprovalResolver } from './laneNativeApproval.js';
@@ -96,10 +95,10 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
       await activeTools.appendCustomEntry(LANE_CODING_ACCESS_NOTE, { version: 1 });
     }
   };
-  const request: LaneCodingAgentTool & { promptSnippet: string } = {
+  const request: LaneNativeTool = {
     ...laneRequestToolDefinition(groups),
     execute: async (_id, args, signal) => {
-      const requested = (args as { group?: unknown }).group;
+      const requested = args && typeof args === 'object' && 'group' in args ? args.group : undefined;
       if (typeof requested !== 'string' || !byGroup.has(requested)) {
         throw new Error(`Request exactly one registered group: ${[...byGroup].join(', ')}.`);
       }
@@ -119,6 +118,7 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
     () => input.availableModels?.() ?? [],
     input.modelAvailability ?? NO_CATALOG_MODEL_AVAILABILITY,
   );
+  const tools: LaneNativeTool[] = [...coding, modelRead, request];
   const promptSources = [...coding, request];
   const promptTools = [
     ...promptSources.flatMap((tool) => tool.promptSnippet ? [{
@@ -130,7 +130,7 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
     modelReadSpec,
   ];
   return {
-    tools: [...coding, modelRead as unknown as LaneCodingAgentTool, request],
+    tools,
     promptTools,
     groups,
     effects,
@@ -143,6 +143,6 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
       sandboxActive: input.sandbox.active,
       effects,
     }),
-    promptSections: codingToolPromptSections([...promptSources, modelRead as unknown as LaneCodingAgentTool]),
+    promptSections: codingToolPromptSections([...promptSources, modelRead]),
   };
 }

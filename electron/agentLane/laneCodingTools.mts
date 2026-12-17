@@ -1,4 +1,4 @@
-import { laneExecutionFields, laneToolModelDescription, type LaneExecutionFields, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
+import { laneExecutionFields, laneToolModelDescription, type LaneToolEffect } from '../shared/agentLane/laneToolContract.js';
 // Agent lane · **把 pi 自带的 coding 工具原样接进来**，一个执行器都不自研（`pi-coding-agent@1.7.0`）。
 //
 // 1.7.0 起 `pi-agent-core` 的 `AgentTool.execute(id, params, signal, onUpdate)` 与 `pi-coding-agent`
@@ -6,7 +6,8 @@ import { laneExecutionFields, laneToolModelDescription, type LaneExecutionFields
 // 同时在 Windows（`platform === 'win32'`）原生接通 `createPowerShellToolDefinition`（`report.md:52`），
 // 与 `bash` 共用同一份 `laneBashSpawnHook`（摘密钥环境变量 + 锁项目根 `cwd`）、超时上限与审批闸策略。
 import path from 'node:path';
-import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
+import type { LaneNativeTool } from './laneTools.mjs';
+import type { AgentToolResult } from '@earendil-works/pi-agent-core';
 import { createLaneCodingPaths, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
 import type { LaneBashOperations, LaneSandbox } from './laneCodingSandbox.mjs';
 
@@ -135,14 +136,9 @@ async function defaultFileSystem(): Promise<LaneCodingFileSystem> {
   };
 }
 
-export type LaneCodingAgentTool = AgentTool<object, unknown> & LaneExecutionFields & {
-  promptSnippet?: string;
-  promptGuidelines?: readonly string[];
-};
-
 export async function createLaneCodingTools(
   input: LaneCodingToolsInput,
-): Promise<LaneCodingAgentTool[]> {
+): Promise<LaneNativeTool[]> {
   const projectDir = path.resolve(input.projectDir);
   const fileSystem = input.fileSystem ?? (await defaultFileSystem());
   const paths = await createLaneCodingPaths(projectDir, input.trustedSkillRoots);
@@ -256,14 +252,16 @@ function withBashTimeout(operations: LaneBashOperations, ceilingMs: number): Lan
   };
 }
 
-function annotatePiTool(tool: PiAgentTool): LaneCodingAgentTool {
-  const effect = LANE_CODING_TOOL_EFFECTS[tool.name as AnyLaneCodingToolName];
+function annotatePiTool(tool: PiAgentTool): LaneNativeTool {
+  const name = LANE_WINDOWS_CODING_TOOL_NAMES.find((candidate) => candidate === tool.name);
+  if (!name) throw new Error(`Lane tool ${tool.name} has no registered effect`);
+  const effect = LANE_CODING_TOOL_EFFECTS[name];
   return {
     ...tool,
     description: laneToolModelDescription(tool),
     promptGuidelines: [tool.description, ...(tool.promptGuidelines ?? [])],
     ...laneExecutionFields({ name: tool.name, effect, nextAction: 'none' }),
-  } as LaneCodingAgentTool;
+  };
 }
 
 export function codingToolPromptSections(tools: readonly Pick<PiAgentTool, 'name' | 'promptSnippet' | 'promptGuidelines'>[]): {

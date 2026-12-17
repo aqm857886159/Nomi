@@ -183,7 +183,7 @@ export const MODEL_TOOL_READ_TIMEOUT_MS_VALUE = 30_000;
 /** 写类工具的预算（毫秒）。画布/文稿一次写入含持久化，给到一分钟。 */
 export const MODEL_TOOL_WRITE_TIMEOUT_MS_VALUE = 60_000;
 
-/** 会不会改领域状态。pi `replay` 与 `executionMode` 的唯一派生点。 */
+/** 会不会改领域状态。 */
 export function verbMutates(effect: VerbEffect): boolean {
   return effect !== "read";
 }

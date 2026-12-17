@@ -191,7 +191,7 @@ export function createLaneTools(
       executionMode,
       replay,
       ...(descriptor.prepareArguments
-        ? { prepareArguments: descriptor.prepareArguments as (args: unknown) => never }
+        ? { prepareArguments: descriptor.prepareArguments }
         : {}),
       execute: async (toolCallId, params, parentSignal) => {
         parentSignal?.throwIfAborted();
@@ -264,23 +264,27 @@ export function createLaneTools(
   });
 }
 
-type ExecutableTool = AgentTool<object, unknown> & LaneExecutionFields;
+export type LaneExecutableTool = AgentTool<object, unknown> & LaneExecutionFields;
+
+export type LaneNativeTool = LaneExecutableTool & {
+  promptSnippet?: string;
+  promptGuidelines?: readonly string[];
+};
 
 /** 校验输入包装和活动工具选择之后的实际列表，拒绝声明缺失、降级或投影漂移。 */
-export function checkedExecutableTools(tools: AgentTool<object, unknown>[]): ExecutableTool[] {
+export function checkedExecutableTools(tools: readonly LaneExecutableTool[]): LaneExecutableTool[] {
   const names = new Set<string>();
   for (const tool of tools) {
     if (!tool.name || names.has(tool.name)) throw new Error(`Invalid or duplicate lane tool: ${tool.name}`);
     names.add(tool.name);
-    const candidate = tool as ExecutableTool;
-    const policy = candidate.executionPolicy;
+    const policy = tool.executionPolicy;
     if (!policy) throw new Error(`Missing executionPolicy for ${tool.name}`);
-    const expected = laneExecutionPolicy(candidate);
+    const expected = laneExecutionPolicy(tool);
     if (policy.kind !== expected.kind || policy.executionMode !== expected.executionMode
       || (policy.replay !== expected.replay && policy.replay !== 'never')
       || tool.executionMode !== policy.executionMode || tool.replay !== policy.replay) {
       throw new Error(`Invalid executionPolicy for ${tool.name}`);
     }
   }
-  return tools as ExecutableTool[];
+  return [...tools];
 }

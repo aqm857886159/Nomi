@@ -4,11 +4,12 @@
 // 只有远端模型是假的。判据那一半（哪个动作该不该问）在
 // `electron/shared/agentLane/laneApproval.test.ts`——纯函数，不需要这一层。
 //
-// 三条断言是「先红才有意义」的那一类，各自的阳性对照写在测试里：
+// 下列断言是「先红才有意义」的那一类，各自的阳性对照写在测试里：
 //   G3a  审批模块自己坏了 → 拒，工具没跑，模型收到那句话；
 //   G3b① 等待期零模型请求、工具没进过领域端口（= 3c 的超时计时器根本没被 arm）；
 //   G3b② 按停止 → pi 自己的 cancelled 结果 + 一条 `cancelled` 记录落进同一条转录；
-//   G3b③ 崩溃重启 → 卡不复活，那次调用被取消，模型读到「再发一次」。
+//   G3b③ 崩溃重启 → 卡不复活，那次调用被取消，不要自动重发、先告知被打断的步骤并询问用户。
+//   G3b④ 安全读执行中崩溃 → 重开自动读取新内容，零审批卡。
 import assert from 'node:assert/strict';
 import { spawnLaneCrashChild } from './laneCrashFixture.mjs';
 import test, { type TestContext } from 'node:test';
@@ -184,7 +185,7 @@ test('G3b ② · 按停止：pi 自己合成 cancelled 结果，宿主在 abort 
   assert.equal(outcome.restoredInput, undefined);
 });
 
-test('G3b ③ · 崩溃重启：不复活确认卡，那次调用被取消，模型读到「再发一次」', async (t: TestContext) => {
+test('G3b ③ · 崩溃重启：不复活确认卡，那次调用被取消，不要自动重发、先告知被打断的步骤并询问用户', async (t: TestContext) => {
   const fixture = await createLaneFixture(t, [APPEND, CLOSING], MUST_CONFIRM);
   // 子进程走**生产路径** `openLane` 打开会话、停在卡上，然后被 SIGKILL。用的就是探针
   // P1③ 那个子进程（`stage3-probe-crash-child.mts`）——两边要的是同一件事，抄第二份出来
@@ -220,9 +221,46 @@ test('G3b ③ · 崩溃重启：不复活确认卡，那次调用被取消，模
   assert.deepEqual(lifecycle, []);
   assert.ok(!seenPending.includes(true), '不复活那张卡：用户从没看见过它，重启后凭空冒出来更吓人');
   assert.equal(document.text(), 'The opening scene.', '重启前没确认的写入没有偷偷发生');
-  assert.match(toolResults(settled)[0].text, /restarted|cancelled/i);
+  const reason = toolResults(settled)[0].text;
+  assert.match(reason, /restarted|cancelled/i);
+  assert.match(reason, /do not automatically/i);
+  assert.match(reason, /which step was interrupted/i);
+  assert.match(reason, /ask/i);
   assert.deepEqual(approvalNotes(lane.projection()).map((note) => [note.decision, note.cause]),
     [['cancelled', 'restart']]);
+});
+
+test('G3b ④ · SIGKILL 中断安全读后自动读取重启后的文稿，不弹审批卡', async t => {
+  const read = { id: 'call-read', name: 'read_script', arguments: {} };
+  const fixture = await createLaneFixture(t, [{ type: 'tool', calls: [read] }, CLOSING], MUST_CONFIRM);
+  const crash = spawnLaneCrashChild(fixture, 'safe-read');
+  const sessionId = await crash.sessionId;
+  assert.equal(fixture.http.requests.length, 1);
+  await crash.close();
+  assert.equal(crash.child.signalCode, 'SIGKILL');
+
+  const document = createDocumentPort('Updated after restart.');
+  const lane = await fixture.openLane({ ...fixture.options, sessionId, tools: createDocumentLaneTools(document) });
+  const cards = new Set<string>();
+  const settled = await new Promise<LaneProjection>(resolve => {
+    const observe = (projection: LaneProjection) => {
+      if (projection.pending) cards.add(projection.pending.toolCallId);
+      if (!projection.running && projection.parts.some(part =>
+        part.kind === 'assistant-text' && part.text === CLOSING.text && !part.streaming)) {
+        stop();
+        resolve(projection);
+      }
+    };
+    const stop = lane.subscribe(observe);
+    observe(lane.projection());
+  });
+
+  assert.equal(cards.size, 0);
+  assert.deepEqual(toolResults(settled).map(result => [result.toolCallId, result.isError, result.text]),
+    [[read.id, false, document.text()]]);
+  assert.equal(fixture.http.requests.length, 2);
+  assert.ok(JSON.stringify(fixture.http.requests[1].body.messages).includes(document.text()));
+  assert.equal(lane.isRestartRecovery?.(), false);
 });
 
 /** 重开那一侧的工具：和子进程用的是同一族说明书，只是接了一个**新的**领域端口。 */

@@ -24,6 +24,7 @@ export interface QueuedMessageRecord {
 }
 
 export interface LiveLaneOperation {
+  readonly isRestartRecovery?: boolean;
   id: string;
   startedAt: number;
   fromTipId: string | null;
@@ -122,10 +123,10 @@ export function settleLaneToolResult(input: {
   args: unknown;
   result: { content: ReadonlyArray<{ type: string; text?: string }>; details?: unknown };
   isError: boolean;
-  options: OpenLaneOptions;
+  options: Pick<OpenLaneOptions, 'toolLifecycle'>;
   gate: ReturnType<typeof createLaneApprovalGate> | undefined;
   directlyApplied: Set<string>;
-  toolInput: ReturnType<typeof createLaneToolInputBoundary>;
+  toolInput: Pick<ReturnType<typeof createLaneToolInputBoundary>, 'settle'>;
 }) {
   const { toolCall, args, result, isError, options, gate, directlyApplied, toolInput } = input;
   options.toolLifecycle?.settled({
@@ -152,7 +153,7 @@ export function settleLaneToolResult(input: {
     ? { failure }
     : undefined;
   if (appliedDirectly && !isError) {
-    const undoNote = '\n[Applied directly under Direct mode; user can undo with Cmd+Z / Ctrl+Z.]';
+    const undoNote = '\n[Applied directly; user can undo with Cmd+Z / Ctrl+Z.]';
     return {
       content: [{ type: 'text' as const, text: `${body}${undoNote}${stop ? `\n\n${stop}` : ''}` }],
       ...(details ? { details } : {}),
@@ -230,7 +231,7 @@ export async function replayInterruptedToolCalls(input: {
         content = [{ type: 'text', text: blocked.reason || 'Tool execution was cancelled before completion. Next: Wait for the user to continue.' }];
       } else if (replayable) {
         try {
-          const res = await tool.execute(call.id, call.arguments as never, signal);
+          const res = await tool.execute(call.id, call.arguments, signal);
           content = res.content;
           details = res.details;
         } catch (err) {
@@ -242,7 +243,13 @@ export async function replayInterruptedToolCalls(input: {
         }
       } else {
         isError = true;
-        const reason = 'Nomi restarted before a result was recorded. Automatic replay was cancelled. Next: Check the current state before requesting another action.';
+        const reason =
+          `Nomi restarted before "${call.name}" finished recording a result, so automatic replay was cancelled. `
+          + 'Do not automatically re-run or re-submit this action. '
+          + (tool?.executionPolicy.kind === 'paid_or_external'
+            ? 'If a generation or external task may already have been submitted, check its status first before proposing anything new. '
+            : 'Check the current state if needed. ')
+          + 'Tell the user which step was interrupted and ask how they want to proceed before taking another action.';
         if (tool) input.cancelRestored?.(call.id, call.name, reason);
         content = [{ type: 'text', text: reason }];
       }

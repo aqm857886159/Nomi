@@ -2,7 +2,7 @@ import { laneFailureOfThrown, renderLaneToolFailure } from '../shared/agentLane/
 import { sanitizeCapabilityErrorText, toolFailureAdvice, toolField } from '../shared/agentCapabilities/capabilityErrorProjection.js';
 // Agent lane · `pi-agent-core@1.7.0` `Agent` 驱动循环、工具前后钩子与崩溃恢复
 import { randomUUID } from 'node:crypto';
-import { Agent, type AgentMessage, type AgentOptions, type AgentTool } from '@earendil-works/pi-agent-core';
+import { Agent, type AgentMessage, type AgentOptions } from '@earendil-works/pi-agent-core';
 import { convertToLlm as convertCodingAgentMessagesToLlm } from '@earendil-works/pi-coding-agent';
 import {
   createInitialSystemMessage, isContextOverflow, isRecoverableLength, isRetryableAssistantError,
@@ -45,7 +45,7 @@ import { laneOriginalText } from './laneOriginalInput.mjs';
 import type { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
-import { checkedExecutableTools } from './laneTools.mjs';
+import { checkedExecutableTools, type LaneExecutableTool } from './laneTools.mjs';
 import { beforeToolRefusal, type createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import type { LaneTraceRun } from './laneTrace.mjs';
 import type { attachLaneTrace } from './laneTraceRecorder.mjs';
@@ -96,7 +96,7 @@ export function createLaneHostDrive(deps: {
   gate: ReturnType<typeof createLaneApprovalGate> | undefined;
   toolAccessDenial: (toolName: string) => Promise<string | undefined>;
   trace: ReturnType<typeof attachLaneTrace>;
-  executableTools: () => AgentTool<object, unknown>[];
+  executableTools: () => LaneExecutableTool[];
   registeredToolNames: ReadonlySet<string>;
   initialPrompt: string;
   renderModelIndex: (context: LaneComposerContext) => string;
@@ -151,7 +151,7 @@ export function createLaneHostDrive(deps: {
 
   const buildRequestContext = async (baseMessages: readonly AgentMessage[]): Promise<{
     messages: AgentMessage[];
-    tools: AgentTool<object, unknown>[];
+    tools: LaneExecutableTool[];
   }> => {
     const runId = liveOperation?.id ?? 'idle';
     const runMeta: LaneActiveRunMeta | undefined = liveOperation
@@ -214,6 +214,14 @@ export function createLaneHostDrive(deps: {
     }
     const accessDenial = await toolAccessDenial(toolName);
     if (accessDenial) return { block: true, reason: accessDenial };
+    let forceConfirmation = false;
+    if (liveOperation?.isRestartRecovery) {
+      const tool = executableTools().find((t) => t.name === toolName);
+      forceConfirmation = tool?.executionPolicy.kind === 'paid_or_external';
+      if (forceConfirmation && !gate) {
+        return { block: true, reason: 'This action requires fresh user confirmation after restart; cannot auto-spend without an interactive gate.' };
+      }
+    }
     const preflightSignal = signal ?? new AbortController().signal;
     const rejected = await toolInput.prepare(
       toolName,
@@ -229,7 +237,7 @@ export function createLaneHostDrive(deps: {
         ? { ...args, askReason: { code: 'retry_exhausted', attempts: exhausted.attempts } }
         : args;
       const outcome = await gate.preflight(
-        { toolCallId, toolName, args: askArgs },
+        { toolCallId, toolName, args: askArgs, forceConfirmation },
         signal,
       );
       if (outcome.allow && outcome.decision === 'auto-granted' && outcome.undoable) {
@@ -490,11 +498,14 @@ export function createLaneHostDrive(deps: {
     }
   });
 
-  async function driveOperation(initialPromptEntryIds: string[], fromTipId: string | null): Promise<void> {
+  async function driveOperation(
+    initialPromptEntryIds: string[], fromTipId: string | null, opts?: { isRestartRecovery?: boolean },
+  ): Promise<void> {
     const runId = randomUUID();
     const startedAt = Date.now();
     const op: LiveLaneOperation = {
       id: runId,
+      isRestartRecovery: opts?.isRestartRecovery === true,
       startedAt,
       fromTipId,
       promptEntryIds: [...initialPromptEntryIds],
@@ -644,7 +655,8 @@ export function createLaneHostDrive(deps: {
     recoveryAbortController = controller;
     const recoveryPromise = replayInterruptedToolCalls({
       laneName, session, history, interrupted, executableTools,
-      runBeforeToolHook, cancelRestored: gate?.cancelRestored, flushDeferredNotes, publish, driveOperation, signal: controller.signal,
+      runBeforeToolHook, cancelRestored: gate?.cancelRestored, flushDeferredNotes, publish, signal: controller.signal,
+      driveOperation: (promptEntryIds, fromTipId) => driveOperation(promptEntryIds, fromTipId, { isRestartRecovery: true }),
     }).finally(() => {
       if (recoveryAbortController === controller) recoveryAbortController = null;
       if (activeDrivePromise === recoveryPromise) activeDrivePromise = null;
@@ -661,6 +673,7 @@ export function createLaneHostDrive(deps: {
       agent.state.thinkingLevel = next;
     },
     getLiveOperation: () => liveOperation,
+    isRestartRecovery: () => liveOperation?.isRestartRecovery === true,
     hasActiveDrive: () => activeDrivePromise !== null,
     waitActiveDrive: async () => {
       if (activeDrivePromise) await activeDrivePromise.catch(() => undefined);

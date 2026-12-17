@@ -1,10 +1,14 @@
 import { expect, it, vi } from 'vitest'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { LANE_APPROVAL_NOTE_TYPE } from '../shared/agentLane/laneContracts'
 import { createLaneHostDrive } from './laneHostDrive.mts'
 import { createLaneApprovalGate } from './laneApprovalGate'
 import { openLaneHistoryPage } from './laneHistoryPage.mts'
-import { replayInterruptedToolCalls } from './laneHostRecovery.mts'
+import { laneApprovalPolicyForOperation } from './laneDesktopRuntime'
+import { spendDecisionByPolicy } from '../shared/agentCapabilities/directGenerationBrakes'
+import { createLaneNativeApprovalResolver } from './laneNativeApproval'
+import { replayInterruptedToolCalls, settleLaneToolResult } from './laneHostRecovery.mts'
+import { openLaneWorkspace } from './laneWorkspace.mts'
 import { openLaneSession } from './laneSession.mts'
 import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
 import { checkedExecutableTools, createLaneTools } from './laneTools.mts'
@@ -47,6 +51,9 @@ it('重启只预检并执行安全读，其余调用逐一补齐中断结果', a
     expect(results.filter(m => !m.isError).map(m => m.toolCallId)).toEqual(['read_script'])
     expect(results.find(m => m.toolCallId === 'read_script')?.content).toEqual([{ type: 'text', text: 'fresh' }])
     expect(results.find(m => m.toolCallId === 'denied')?.content).toEqual([{ type: 'text', text: 'denied' }])
+    const generation = results.find(m => m.toolCallId === 'generate')?.content[0]
+    expect(generation).toMatchObject({ type: 'text', text: expect.stringMatching(/check its status/i) })
+    expect(generation).toMatchObject({ text: expect.stringMatching(/do not automatically/i) })
     expect(drive).toHaveBeenCalledTimes(1)
     expect(gate.pending()).toBeUndefined()
   } finally { await opened.release() }
@@ -57,7 +64,10 @@ it('重启只预检并执行安全读，其余调用逐一补齐中断结果', a
       && 'toolCallId' in n.data && n.data.toolCallId === 'write_script')).toMatchObject([
       { data: { decision: 'cancelled', cause: 'restart' } },
     ])
-  } finally { await reopened.release() }
+  } finally {
+    await reopened.release()
+    cleanupTestTemp(projectDir)
+  }
 })
 
 it('重启遇到安全读仍按当前权限裁决，需要确认时直接取消', async () => {
@@ -73,7 +83,10 @@ it('重启遇到安全读仍按当前权限裁决，需要确认时直接取消'
   expect(await call('read')).toMatchObject({ allow: true })
   const pending = call('pending')
   expect(gate.pending()).toBeUndefined()
-  expect(await pending).toMatchObject({ allow: false, decision: 'cancelled', cause: 'restart' })
+  expect(await pending).toMatchObject({
+    allow: false, decision: 'cancelled', cause: 'restart',
+    reason: expect.stringMatching(/do not automatically.*which step was interrupted.*ask/i),
+  })
 })
 
 it('驱动交给运行时之前就拒绝最终列表中漏标的工具', () => {
@@ -81,4 +94,122 @@ it('驱动交给运行时之前就拒绝最终列表中漏标的工具', () => {
     options: {}, getThinkingLevel: () => 'off', executableTools: () => [{ name: 'unmarked' }],
   } as unknown as Parameters<typeof createLaneHostDrive>[0]
   expect(() => createLaneHostDrive(deps)).toThrow(/executionPolicy.*unmarked/)
+})
+
+it('权限选择不提示撤销，文稿写入的撤销提示不声称用户开启了直接模式', async () => {
+  const gate = createLaneApprovalGate({
+    specs: LANE_MODEL_TOOL_CATALOG, hasUserInterface: true,
+    resolveSubject: createLaneNativeApprovalResolver({
+      projectDir: process.cwd(), sandboxActive: true, effects: { nomi_request_tools: 'reversible_local' },
+    }),
+  })
+  const settle = async (name: string, args: unknown) => {
+    const approval = await gate.preflight({ toolCallId: name, toolName: name, args }, undefined)
+    expect(approval.decision).toBe('auto-granted')
+    const result = { content: [{ type: 'text', text: 'Done.' }] }
+    const settled = settleLaneToolResult({
+      toolCall: { id: name, name }, args, result, isError: false, options: {}, gate,
+      directlyApplied: new Set(approval.undoable ? [name] : []),
+      toolInput: { settle: () => ({ consecutive: 0 }) },
+    })
+    return (settled?.content ?? result.content)[0]!.text
+  }
+  expect(await settle('nomi_request_tools', { group: 'coding' })).not.toMatch(/Cmd\+Z|Ctrl\+Z|Direct mode/i)
+  const text = await settle('write_script', { where: 'end', content: 'More.' })
+  expect(text).toContain('Cmd+Z / Ctrl+Z')
+  expect(text).not.toContain('Direct mode')
+})
+
+it.each(['interactive', 'headless', 'no-gate'])('直接模式重启续跑不能自动生成 (%s)', async mode => {
+  const projectDir = makeTempDir('lane-restart-spend-')
+  const model = {
+    kind: 'google-generative-ai' as const, providerId: 'fixture', modelId: 'test-model',
+    baseURL: 'https://fixture.invalid/v1beta', authType: 'api-key' as const, apiKey: 'fixture-key',
+  }
+  const opened = await openLaneSession({ projectDir })
+  try {
+    await opened.session.appendMessage({ role: 'user', content: 'Generate.', timestamp: Date.now() })
+    await opened.session.appendMessage({
+      role: 'assistant', provider: model.providerId, model: model.modelId, api: model.kind,
+      timestamp: Date.now(), stopReason: 'toolUse',
+      content: [{ type: 'toolCall', id: 'interrupted', name: 'generate', arguments: { operationId: 'op-1' } }],
+      usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    })
+  } finally { await opened.release() }
+
+  const composer = { approvalPolicy: { mode: 'direct' as const } }
+  const generate = LANE_DEFERRED_TOOL_CATALOG.find(tool => tool.name === 'generate')!
+  const execute = vi.fn(async () => ({ ok: true as const, text: 'Confirmed.' }))
+  let requests = 0
+  const workspace = await openLaneWorkspace({
+    projectDir, model, systemPrompt: 'Test recovery.', tools: [{ ...generate, execute }],
+    approval: mode === 'no-gate' ? undefined : {
+      hasUserInterface: mode === 'interactive', policy: () => composer.approvalPolicy,
+    },
+    fetch: async () => {
+      const part = ++requests === 1
+        ? { functionCall: { name: 'generate', args: { operationId: 'op-1' } } }
+        : { text: 'Done.' }
+      const reply = { candidates: [{ content: { role: 'model', parts: [part] }, finishReason: 'STOP' }] }
+      return new Response(`data: ${JSON.stringify(reply)}\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+    },
+  })
+  const policy = () => laneApprovalPolicyForOperation(workspace, composer)
+  try {
+    const until = (ready: () => boolean) => new Promise<void>(resolve => {
+      const check = () => { if (ready()) { stop(); resolve() } }
+      const stop = workspace.subscribe(check)
+      check()
+    })
+    const active = () => workspace.projection().active
+    const finished = () => !active().running && active().parts.some(p => p.kind === 'assistant-text' && p.text === 'Done.')
+    await until(() => Boolean(active().pending) || finished())
+    expect(execute).not.toHaveBeenCalled()
+    if (mode === 'interactive') {
+      expect(workspace.isRestartRecovery?.()).toBe(true)
+      expect(policy().mode).toBe('request')
+      expect(spendDecisionByPolicy(policy(), undefined)).toEqual({ decided: false })
+      const card = active().pending
+      expect(card).toMatchObject({ toolName: 'generate', grantable: false })
+      await workspace.execute({ kind: 'approval', toolCallId: card!.toolCallId, action: 'allow-once' })
+      await until(finished)
+      expect(execute).toHaveBeenCalledTimes(1)
+    } else {
+      expect(active().pending).toBeUndefined()
+      const results = active().parts.filter(part => part.kind === 'tool-result')
+      expect(results).toHaveLength(2)
+      expect(results[1]).toMatchObject({ isError: true, text: expect.stringMatching(
+        mode === 'no-gate' ? /fresh user confirmation after restart/i : /no window/i,
+      ) })
+      if (mode === 'headless') expect(active().parts).toContainEqual(expect.objectContaining({
+        kind: 'host-note', data: expect.objectContaining({ decision: 'denied-by-policy' }),
+      }))
+    }
+    expect(workspace.isRestartRecovery?.()).toBe(false)
+    expect(spendDecisionByPolicy(policy(), undefined)).toEqual({ decided: true })
+  } finally {
+    await workspace.close()
+    cleanupTestTemp(projectDir)
+  }
+})
+
+it('恢复轮不复用或续发已有的会话授权', async () => {
+  const gate = createLaneApprovalGate({
+    specs: [], hasUserInterface: true, policy: () => ({ mode: 'direct' }),
+    resolveSubject: ({ toolName }) => ({
+      forceConfirmation: true,
+      subject: { toolName, capabilityId: 'native:bash', effect: 'reversible_write',
+        effectClass: 'reversible_local', requiresPlanReview: false, destructiveHint: false },
+    }),
+  })
+  const request = { toolCallId: 'first', toolName: 'bash', args: {} }
+  const first = gate.preflight(request, undefined)
+  expect(gate.answer('first', 'allow-session')).toBe(true)
+  await first
+  const forced = gate.preflight({ ...request, toolCallId: 'second', forceConfirmation: true }, undefined)
+  expect(gate.pending()).toMatchObject({ toolCallId: 'second', grantable: false })
+  expect(gate.answer('second', 'deny')).toBe(true)
+  expect(await forced).toMatchObject({ allow: false, decision: 'denied' })
+  expect(await gate.preflight({ ...request, toolCallId: 'third' }, undefined)).toMatchObject({ decision: 'auto-granted' })
 })

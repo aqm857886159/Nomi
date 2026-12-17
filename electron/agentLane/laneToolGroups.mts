@@ -1,6 +1,7 @@
 // B1c: all registered schemas are resident under the unchanged 10k ceiling.
 // Groups describe task intent; requesting them never retires another group.
 // Execution approval and coding file access remain separate from schema visibility.
+import type { LaneNativeTool } from './laneTools.mjs';
 import { laneExecutionFields } from '../shared/agentLane/laneToolContract.js';
 import { LANE_MODEL_TOOL_CATALOG, LANE_TOOL_BUDGET } from './laneToolCatalog.js';
 import { LANE_CODING_TOOL_NAMES } from './laneCodingTools.mjs';
@@ -43,7 +44,7 @@ export function laneRequestToolDefinition(groups: readonly { name: string }[]) {
     ...laneExecutionFields({
       name: LANE_TOOL_REQUEST_TOOL_NAME, effect: 'reversible_local', nextAction: 'none', changesAccess: true,
     }),
-  };
+  } satisfies Omit<LaneNativeTool, 'execute'>;
 }
 
 /** 解锁 coding 组的三个条件。任一满足即亮。 */

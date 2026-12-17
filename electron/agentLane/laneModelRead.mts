@@ -9,6 +9,7 @@ import {
 import { resolveModelHandle } from '../shared/agentCapabilities/modelHandle.js';
 import { modelCatalogReadSpec } from '../shared/agentCapabilities/modelFacingToolRegistry.js';
 import { laneExecutionFields, laneToolModelDescription, type LaneToolSpec } from '../shared/agentLane/laneToolContract.js';
+import type { LaneNativeTool } from './laneTools.mjs';
 import { toModelVisibleSchema } from './laneToolSchema.mjs';
 
 /** 注册表里那份声明（`modelCatalogReadSpec`，按契约与分组认，不手写名字）。找不到或不唯一当场抛。 */
@@ -47,7 +48,14 @@ export function createLaneModelRead(
   resolve: () => readonly AgentModelEntry[],
   availabilityOf: (entry: AgentModelEntry) => ModelAvailabilityFacts | undefined,
 ) {
-  return { ...laneModelReadDefinition, execute: async (_id: string, args: { kind?: string; model?: string }) => {
+  return { ...laneModelReadDefinition, execute: async (_id, raw) => {
+    const kind = typeof raw === 'object' && raw !== null && 'kind' in raw && typeof raw.kind === 'string'
+      ? raw.kind
+      : undefined;
+    const model = typeof raw === 'object' && raw !== null && 'model' in raw && typeof raw.model === 'string'
+      ? raw.model
+      : undefined;
+    const args = { ...(kind === undefined ? {} : { kind }), ...(model === undefined ? {} : { model }) };
     const all = resolve();
     if (args.model !== undefined) {
       // 2026-11-15：应用内这一面点名模型只用完整名字（`模型id@供应商`），与 `draft_shots` 同一张表、同一个查法。
@@ -83,5 +91,5 @@ export function createLaneModelRead(
       .map(entry => modelSpecRow(entry, 'lane', availabilityOf(entry)));
     const payload = { models: rows };
     return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }], details: payload };
-  } };
+  } } satisfies LaneNativeTool;
 }
