@@ -13,6 +13,7 @@ import { registerAgentLaneIpc } from './laneIpc'
 
 describe('desktop lane lifecycle', () => {
   it.each([
+    { kind: 'trace-visible-ack', runId: 'old-run', seq: 1 },
     { kind: 'prompt', text: 'one' }, { kind: 'steer', text: 'two' }, { kind: 'follow-up', text: 'three' },
     { kind: 'abort' }, { kind: 'approval', toolCallId: 'tool', action: 'allow-once' },
     { kind: 'cancel-queued', entryId: 'queued' }, { kind: 'history-older', before: 'older-entry' },

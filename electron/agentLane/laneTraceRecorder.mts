@@ -1,3 +1,4 @@
+import { createLanePhaseTiming } from './lanePhaseTiming.mjs';
 import { collectTraceRedactions, LANE_TRACE_REDACTIONS_NOTE } from './laneTraceRedaction.mjs';
 import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
 import type { LaneSession } from './laneSession.mjs';
@@ -36,11 +37,14 @@ export function createLaneTraceBridge(
 }
 
 export interface LaneTraceRunStartEvent {
+  readonly submittedAt?: number;
+  readonly turnId?: string;
   readonly runId: string;
   readonly startedAt: number;
 }
 
 export interface LaneTraceToolStartEvent {
+  readonly toolName?: string;
   readonly runId: string;
   readonly toolCallId: string;
 }
@@ -76,6 +80,7 @@ export function attachLaneTrace(input: {
   secrets?: readonly string[];
   model?: LaneTraceRun['model'];
   runtimeBridge?: LaneTraceBridge;
+  observeVisibility?: boolean;
   isTurnOver?: (runId?: string) => boolean;
   isContextOverflow?: (message: AssistantMessage) => boolean;
   onTurnCompleted?: (event: LaneTurnCompletedEvent) => void;
@@ -88,15 +93,16 @@ export function attachLaneTrace(input: {
   const onTurnCompleted = input.onTurnCompleted ?? bridge?.options.onTurnCompleted;
   const isTurnOver = input.isTurnOver ?? bridge?.isTurnOver;
   const isContextOverflow = input.isContextOverflow;
+  const phases = new Map<string, ReturnType<typeof createLanePhaseTiming>>();
   const starts = new Map<string, number>();
-  const tools = new Map<string, { started: number; runId: string; durationMs?: number; failureCode?: string; issues?: readonly string[] }>();
-  const pendingFailuresByTool = new Map<string, { code: string; issues?: readonly string[] }[]>();
+  const tools = new Map<string, { started?: number; runId: string; durationMs?: number; failureCode?: string; issues?: readonly string[] }>();
   let closed = false;
 
   type TurnTelemetryState = {
     startedAt: number;
     toolCallCount: number;
     retryCount: number;
+    unattributedFailureCount: number;
     breakerTripped: boolean;
     lastAssistantFault: NomiProblemIdentity | null;
     hadToolError: boolean;
@@ -111,6 +117,7 @@ export function attachLaneTrace(input: {
       startedAt,
       toolCallCount: 0,
       retryCount: 0,
+      unattributedFailureCount: 0,
       breakerTripped: false,
       lastAssistantFault: null,
       hadToolError: false,
@@ -118,22 +125,20 @@ export function attachLaneTrace(input: {
     turnTelemetry.set(runId, created);
     return created;
   };
-  const noteToolFailure = (toolName: string, code: string, toolCallId?: string, issues?: readonly string[]): void => {
+  const noteToolFailure = (_toolName: string, code: string, toolCallId?: string, issues?: readonly string[]): void => {
+    if (closed || !latestRunId) return;
     // 只有模型无视第 3 次警告继续调用、真正触发 `tool_retry_stopped` 停轮时才记熔断失败；
     // 第 3 次连败本身只是向模型发提示，若模型随后换路或询问用户并正常结束回合，不应误判为熔断失败。
-    if (code === 'tool_retry_stopped' && latestRunId) ensureTurnState(latestRunId).breakerTripped = true;
+    if (code === 'tool_retry_stopped') ensureTurnState(latestRunId).breakerTripped = true;
     const closedCode = isClosedTrajectoryToolFailureCode(code) ? code : 'unknown_tool_failure';
-    if (toolCallId) {
-      const existing = tools.get(toolCallId);
-      if (existing) existing.failureCode = closedCode;
-      else tools.set(toolCallId, { started: performance.now(), runId: '', failureCode: closedCode });
+    if (!toolCallId?.trim()) {
+      ensureTurnState(latestRunId).unattributedFailureCount += 1;
       return;
     }
-    const list = pendingFailuresByTool.get(toolName) ?? [];
-    list.push({ code: closedCode, issues });
-    pendingFailuresByTool.set(toolName, list);
+    const existing = tools.get(toolCallId);
+    tools.set(toolCallId, { runId: latestRunId, ...existing, failureCode: closedCode, ...(issues ? { issues } : {}) });
   };
-  bridge?.bindFailure((event) => noteToolFailure(event.toolName, event.code, undefined, event.issues));
+  bridge?.bindFailure((event) => noteToolFailure(event.toolName, event.code, event.toolCallId, event.issues));
 
   let tail = Promise.resolve();
   const enqueue = (work: () => Promise<void>) => {
@@ -161,22 +166,27 @@ export function attachLaneTrace(input: {
 
   return {
     noteToolFailure,
+    get phase() { return phases.get(latestRunId); },
+    onVisibleAck: (runId: string, seq: number) => phases.get(runId)?.ack(seq),
     onBeforeRetry: (runId: string) => {
       if (closed || !runId) return;
       ensureTurnState(runId).retryCount += 1;
     },
     onRunStart: (event: LaneTraceRunStartEvent) => {
       if (closed) return;
+      const phase = createLanePhaseTiming(event.runId, !!input.observeVisibility);
+      phases.set(event.runId, phase);
+      if (event.turnId) phase.startTurn(event.turnId, event.startedAt, event.submittedAt);
       starts.set(event.runId, event.startedAt);
       ensureTurnState(event.runId, event.startedAt);
     },
     onToolStart: (event: LaneTraceToolStartEvent) => {
       if (closed) return;
+      if (event.toolName) phases.get(event.runId)?.prepare(event.toolCallId, event.toolName);
       const existing = tools.get(event.toolCallId);
       tools.set(event.toolCallId, {
-        started: performance.now(),
+        ...existing, started: performance.now(),
         runId: event.runId,
-        ...(existing?.failureCode ? { failureCode: existing.failureCode } : {}),
       });
     },
     onToolEnd: (event: LaneTraceToolEndEvent) => {
@@ -187,18 +197,13 @@ export function attachLaneTrace(input: {
         turnState.retryCount += 1;
         turnState.hadToolError = true;
       }
-      const queued = event.isError ? pendingFailuresByTool.get(event.toolName)?.shift() : undefined;
+      phases.get(event.runId)?.finalize(event.toolCallId, false);
       const tool = tools.get(event.toolCallId);
-      if (tool) {
-        if (!tool.runId) tool.runId = event.runId;
-        tool.durationMs = Math.max(0, performance.now() - tool.started);
-        if (queued) { tool.failureCode ??= queued.code; tool.issues = queued.issues; }
-      } else if (event.isError && queued) {
-        tools.set(event.toolCallId, { started: performance.now(), runId: event.runId, failureCode: queued.code, issues: queued.issues });
-      }
+      if (tool?.started !== undefined) tool.durationMs = performance.now() - tool.started;
     },
     onAssistantMessageEnd: (runId: string, message: AssistantMessage) => {
       if (closed || !runId) return;
+      phases.get(runId)?.assistant(message.content.some(part => part.type === 'toolCall'));
       ensureTurnState(runId).lastAssistantFault = assistantProblem(
         message,
         Boolean(isContextOverflow?.(message)),
@@ -206,7 +211,7 @@ export function attachLaneTrace(input: {
     },
     onRunEnd: (event: LaneTraceRunEndEvent) => {
       if (closed) return;
-      pendingFailuresByTool.clear();
+      if (event.runId === latestRunId) latestRunId = '';
       const turnState = turnTelemetry.get(event.runId);
       turnTelemetry.delete(event.runId);
       if (onTurnCompleted) {
@@ -241,6 +246,7 @@ export function attachLaneTrace(input: {
         endedAt: event.endedAt,
         status: event.status,
         pricing,
+        unattributedFailureCount: turnState?.unattributedFailureCount ?? 0,
         retryCount: turnState?.retryCount ?? 0,
         stopped: Boolean(turnState?.breakerTripped || isTurnOver?.(event.runId)),
         model,
@@ -258,11 +264,17 @@ export function attachLaneTrace(input: {
       };
       starts.delete(event.runId);
       for (const [id] of observations) tools.delete(id);
+      const phase = phases.get(event.runId);
+      const finalPublish = phase?.publish();
+      const finished = phase?.finish();
       enqueue(async () => {
+        note.timing = await finished;
+        phases.delete(event.runId);
         await appendDetached(LANE_TRACE_NOTE, traceSafeValue(note, secrets) as JsonValue);
         const submit = bridge?.options.onTrajectory;
         await publish(submit ? { id: event.runId, submit } : undefined);
       });
+      return finalPublish;
     },
     refresh,
     flush: async () => { await tail; },

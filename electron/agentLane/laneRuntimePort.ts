@@ -146,6 +146,7 @@ export type LaneToolPreflightHost = Readonly<{
 export type LaneProviderContentMode = 'provider' | 'compaction'
 
 export interface OpenLaneOptions {
+  observeVisibility?: boolean
   fetch: typeof globalThis.fetch
   /**
    * 桌面原生资源（沙箱、coding 工具、技能索引）。
@@ -271,6 +272,7 @@ export interface OpenLaneOptions {
 
 /** 一次工具失败交给宿主的事实。见 `OpenLaneOptions.onToolFailure`。 */
 export type LaneToolFailureEvent = Readonly<{
+  readonly toolCallId?: string
   toolName: string
   /** 失败码；执行里抛出、没有信封的那种记 `unknown`。 */
   code: string

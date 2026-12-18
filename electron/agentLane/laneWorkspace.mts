@@ -295,7 +295,7 @@ export async function openLaneWorkspace(
         ...executionOptions,
         ...(admission ? { admissionSignal: admission } : {}),
       });
-      publish();
+      if (command.kind !== 'trace-visible-ack') publish();
       return outcome;
     },
     appendTaskNote: async (note) => { await awaitReady(); await active.appendTaskNote(note); },

@@ -232,6 +232,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
             recordTelemetryEvent({ eventName: 'agent.turn.completed', props: agentTurnCompletedProps(turn, { vendorKey: selected?.model.vendorKey }) },
               app.getVersion(), getDesktopLocale())
           },
+          observeVisibility: true,
           onTrajectory: recordLaneTrajectory(binding.projectId),
           tasks: tasks.resolve,
           spend: spend.resolve,
