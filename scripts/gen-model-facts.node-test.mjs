@@ -146,6 +146,25 @@ test('P2 合法正例：附带实测证据的 relayOverrides 可合法覆盖中�
   assert.equal(row.relayOverrides.checkedAt, '2026-12-13')
 })
 
+test('Responses 由出品方与接口共同决定，缺省不丢声明，重复或冲突声明都拒绝', () => {
+  const { models } = JSON.parse(fs.readFileSync(path.join(repoRoot, 'electron/catalog/piOwnerMap.json'), 'utf8'))
+  const owner = models['gpt-6-luna']
+  const piRow = { reasoning: true, thinkingLevelMap: { off: 'none', high: 'high' } }
+  const resolve = (entry) => resolveTextModelFact('future-model', entry, piRow)
+  const derived = resolve(owner)
+  assert.deepEqual(derived.errors, [])
+  assert.equal(derived.fact.textProtocol, 'openai-responses')
+  assert.equal(derived.fact.declareReasoning, false)
+  assert.equal(derived.fact.offToken, 'none')
+  assert.equal(resolve(models['grok-4.7']).fact.textProtocol, null)
+  assert.equal(resolve({ ...owner, api: 'openai-completions' }).fact.textProtocol, null)
+  for (const textProtocol of [null, 'openai-compatible', 'openai-responses']) {
+    const rejected = resolve({ ...owner, textProtocol })
+    assert.equal(rejected.fact, null)
+    assert.match(rejected.errors.join(' '), /textProtocol/)
+  }
+})
+
 test('真仓校验：当前仓库生成文件与上游 pi-ai@1.10.0、piOwnerMap.json、curated 种子完全一致', async () => {
   assert.equal(await main(['--check'], repoRoot), 0)
 })

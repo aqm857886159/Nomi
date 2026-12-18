@@ -66,6 +66,17 @@ describe("内置行的推理档位表 = 生成真源 modelFacts.generated.ts（�
     }
   });
 
+  it("每一份生成协议都落入同名种子，协议与推理开关独立", () => {
+    for (const [key, fact] of Object.entries(UPSTREAM_TEXT_MODEL_FACTS)) {
+      const row = APIMART_TEXT_MODELS.find((model) => model.modelKey === key);
+      expect(row, key).toBeDefined();
+      const declaration = readModelDeclaration(row!.meta);
+      expect(declaration.textProtocol ?? null, key).toBe(fact.textProtocol);
+      expect(declaration.reasoning === true, key).toBe(fact.declareReasoning);
+      expect(declaration.thinkingLevelMap, key).toEqual(fact.declareReasoning ? fact.thinkingLevelMap : undefined);
+    }
+  });
+
   it("每一行声明会推理的 APIMart 文本行：点名了主人、档位表逐档等于主人的、「关」写明了", () => {
     const declared = APIMART_TEXT_MODELS.filter((model) => readModelDeclaration(model.meta).reasoning === true);
     expect(declared.map((model) => model.modelKey)).toEqual(expect.arrayContaining(["gpt-6-astra", "gpt-6.1-sol"]));

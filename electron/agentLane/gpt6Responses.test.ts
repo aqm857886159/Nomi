@@ -1,14 +1,12 @@
-// GPT-6 两行改走官方 Responses 协议（设计卡 docs/plan/2026-11-22-gpt6-responses.md ★9）。
+// GPT-6 四行走 Responses 协议（设计卡 docs/plan/2026-11-22-gpt6-responses.md ★9）。
 //
 // 行都从**种子目录读出来**（空设置目录 → 启动种子 → `readCatalog`），不手搭带 meta 的行：手搭的行在主线上本来就绿，
 // 「什么都不做」红不了。每条断言都走真门：目录行 → `nomiModelConfigFor` → Agent lane（`openLane`）/ 单发（`callModelOnce`）→ 真 pi → 真 HTTP 打到本机假上游。
-//   · 请求层：两行的每一次请求都去 `/v1/responses`，鉴权头不变，默认关闭时没有推理参数或 `include`；选档后请求带所选 effort；
+//   · 请求层：四行的每一次请求都去 `/v1/responses`，鉴权头不变，未声明推理时没有推理参数或 `include`；选档后请求带所选 effort；
 //   · 多步回放：Agent 一轮 3 次请求、2 次工具调用；第 1、2 次响应里的推理条目（`encrypted_content`）在第 2、3 次请求里**原样**带回，
 //     顺序是「推理条目 → 它同一响应里的工具调用 → 工具结果」，工具调用的 `fc_` 条目 id 还在；整轮走完（两个工具结果都不是错误、最后一句话到了）；
-//   · 其余内置文本行的协议一个都不变（只有这两行行上带 `textProtocol`）。
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+//   · 其余内置文本行的协议一个都不变（只有这四行带 `textProtocol`）。
+import { makeTempDir, cleanupTestTemp } from "../../scripts/_test-temp.mjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Model, Vendor } from "../catalog/types";
 import { buildWorld, type World } from "../../tests/world";
@@ -33,20 +31,18 @@ import { createDocumentLaneTools } from "./laneDocumentTools";
 import { openLane } from "./laneHost.mjs";
 import { callModelOnce } from "./laneModelCall.mjs";
 import { nomiModelConfigFor } from "../ai/vendorModelConnection";
+import { UPSTREAM_TEXT_MODEL_FACTS } from "../shared/modelFacts.generated";
 import { readModelDeclaration } from "../catalog/modelDeclaration";
 
 const API_KEY = "sk-gpt6-fake";
-/** 官方文档写明「工具调用必须走 Responses」的两行（迁移指南 migrate-to-responses：GPT-6 Astra 与 GPT-6.1 Sol）。 */
-const RESPONSES_ROWS = ["gpt-6-astra", "gpt-6.1-sol"] as const;
-/** 同族但文档没写必须走 Responses 的两行：不改。 */
-const UNCHANGED_SIBLINGS = ["gpt-6.1-terra", "gpt-6-luna"] as const;
+const RESPONSES_ROWS = ["gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"] as const;
 const REASONING_KEYS = ["reasoning", "reasoning_effort", "thinking", "enable_thinking", "include"];
 const roots: string[] = [];
 const worlds: Array<{ world: World; restore: () => void }> = [];
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+  for (const root of roots.splice(0)) cleanupTestTemp(root);
   for (const { world, restore } of worlds.splice(0)) {
     restore();
     world.cleanup();
@@ -77,7 +73,7 @@ async function seededRows(): Promise<SeededRow[]> {
 }
 
 function rowOf(rows: SeededRow[], modelKey: string): SeededRow {
-  const row = rows.find((item) => item.model.modelKey === modelKey);
+  const row = rows.find((item) => item.vendor.key === "apimart" && item.model.modelKey === modelKey);
   if (!row) throw new Error(`seed catalog has no row ${modelKey}`);
   return row;
 }
@@ -103,18 +99,38 @@ function expectPlainResponsesRequest(request: CapturedRequest, label: string) {
   for (const key of REASONING_KEYS) expect(request.body, `${label}: no ${key} (no thinking level selected)`).not.toHaveProperty(key);
 }
 
-describe("GPT-6 Astra / 6.1 Sol：Agent 文本请求走 Responses 协议", () => {
-  it.each(RESPONSES_ROWS)("%s · 底栏可选 high，Agent 回合将该档位发到 Responses", async (modelKey) => {
+function expectToolRequest(request: CapturedRequest, modelKey: string) {
+  expect(request.path, "tool request URL").toBe("/v1/responses");
+  expect(request.method).toBe("POST");
+  expect(request.body).toMatchObject({
+    model: modelKey, input: expect.any(Array),
+    tools: expect.arrayContaining([expect.objectContaining({ type: "function", name: "read_script" })]),
+  });
+}
+
+describe("GPT-6：Agent 文本请求走 Responses 协议", () => {
+  it.each(RESPONSES_ROWS)("%s · 底栏只开放目录已声明的推理档位，选档和出站请求一致", async (modelKey) => {
     const { vendor, model } = rowOf(await seededRows(), modelKey);
     await withServer([{ type: "text", text: "Done." }], async (server) => {
-      const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-gpt6-thinking-"));
+      const projectDir = makeTempDir("nomi-gpt6-thinking-");
       roots.push(projectDir);
       const lane = await openLane({ projectDir, fetch: globalThis.fetch, tools: [], systemPrompt: "You are Nomi.",
         model: nomiModelConfigFor(pointAt(vendor, server.origin), model, API_KEY) });
       try {
-        // 关不掉、没有「最小」（pi 内置目录同名行的档位表）：没存过档位的会话从 pi 默认档「中」起步
-        // （= 以前不带档位时上游的默认档，见 laneThinkingStart），界面显示的和请求里发的是同一档。
         const thinking = lane.projection().thinking;
+        const fact = UPSTREAM_TEXT_MODEL_FACTS[modelKey];
+        // Luna / Terra 的上游表支持关闭。协议验证不等于低高档效果对照，保留原来的菜单声明。
+        if (!fact.declareReasoning) {
+          expect(fact).toMatchObject({ reasoning: true, offToken: "none", canTurnOffThinking: true });
+          expect(thinking).toEqual({ supportedLevels: ["off"], level: "off", canTurnOff: true });
+          await expect(lane.execute({ kind: "thinking-level", level: "high" })).rejects.toThrow("agent_lane_invalid_command");
+          await lane.execute({ kind: "prompt", text: "Say done." });
+          expect(server.requests).toHaveLength(1);
+          expectPlainResponsesRequest(server.requests[0]!, modelKey);
+          expect(lane.projection().parts.at(-1)).toMatchObject({ kind: "assistant-text", text: "Done." });
+          return;
+        }
+        expect(fact.offToken).toBeNull();
         expect(thinking.supportedLevels).toEqual(["low", "medium", "high", "xhigh", "max"]);
         expect(thinking.canTurnOff).toBe(false);
         expect(thinking.level).toBe("medium");
@@ -145,7 +161,7 @@ describe("GPT-6 Astra / 6.1 Sol：Agent 文本请求走 Responses 协议", () =>
     ], async (server) => {
       const config = nomiModelConfigFor(pointAt(vendor, server.origin), model, API_KEY);
       expect(config.kind, "protocol the row resolves to").toBe("openai-responses");
-      const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-gpt6-responses-lane-"));
+      const projectDir = makeTempDir("nomi-gpt6-responses-lane-");
       roots.push(projectDir);
       const lane = await openLane({ fetch: globalThis.fetch, projectDir, systemPrompt: "NOMI_GPT6_SYSTEM", model: config,
         tools: createDocumentLaneTools(createDocumentPort()) });
@@ -153,12 +169,14 @@ describe("GPT-6 Astra / 6.1 Sol：Agent 文本请求走 Responses 协议", () =>
         await lane.execute({ kind: "prompt", text: "Read the script twice, then say you are done." });
         // 整轮成没成：3 次请求、两个工具结果都不是错误、最后一句话到了。
         expect(server.requests, "requests of one multi-step turn").toHaveLength(3);
-        // 关不掉推理：没手选档位的会话按 pi 默认档「中」发，每次都带档位和 include（界面显示的也是「中」）。
+        const { declareReasoning } = UPSTREAM_TEXT_MODEL_FACTS[modelKey];
         server.requests.forEach((request, index) => {
+          expectToolRequest(request, modelKey);
+          if (!declareReasoning) return expectPlainResponsesRequest(request, modelKey);
           expect(request, `request ${index + 1}`).toMatchObject({ method: "POST", path: "/v1/responses", headers: { authorization: `Bearer ${API_KEY}` },
             body: { reasoning: { effort: "medium" }, include: ["reasoning.encrypted_content"] } });
         });
-        expect(lane.projection().thinking.level).toBe("medium");
+        expect(lane.projection().thinking.level).toBe(declareReasoning ? "medium" : "off");
         const parts = lane.projection().parts;
         const results = parts.filter((part) => part.kind === "tool-result");
         expect(results, "tool results").toHaveLength(2);
@@ -182,7 +200,7 @@ describe("GPT-6 Astra / 6.1 Sol：Agent 文本请求走 Responses 协议", () =>
     });
   });
 
-  it.each(RESPONSES_ROWS)("%s · 单发（拆镜头等）也走 /v1/responses，pi 的协议是 openai-responses", async (modelKey) => {
+  it.each(RESPONSES_ROWS)("%s · 单发（拆镜头等）也走 /v1/responses", async (modelKey) => {
     const { vendor, model } = rowOf(await seededRows(), modelKey);
     await withServer([{ type: "text", text: "Shot list." }], async (server) => {
       const config = nomiModelConfigFor(pointAt(vendor, server.origin), model, API_KEY);
@@ -196,14 +214,14 @@ describe("GPT-6 Astra / 6.1 Sol：Agent 文本请求走 Responses 协议", () =>
 });
 
 describe("协议只写在行声明一处，别的行不被带着变", () => {
-  it("全部内置文本行：只有 Astra / Sol 带 textProtocol，且只有它们的协议和连接默认不同", async () => {
+  it("全部内置文本行：只有四行带 textProtocol，且只有它们的协议和连接默认不同", async () => {
     const rows = await seededRows();
     expect(rows.length).toBeGreaterThan(30);
     const declared = rows.filter((row) => readModelDeclaration(row.model.meta).textProtocol !== undefined).map((row) => row.model.modelKey).sort();
     expect(declared, "rows that carry a textProtocol declaration").toEqual([...RESPONSES_ROWS].sort());
     const reasoning = rows.filter((row) => readModelDeclaration(row.model.meta).reasoning === true)
       .map((row) => `${row.vendor.key}/${row.model.modelKey}`).sort();
-    expect(reasoning).toEqual(RESPONSES_ROWS.map((key) => `apimart/${key}`).sort());
+    expect(reasoning).toEqual(["apimart/gpt-6-astra", "apimart/gpt-6.1-sol"]);
     for (const row of rows) {
       const { textProtocol: _declared, ...rest } = (row.model.meta ?? {}) as Record<string, unknown>;
       const connectionDefault = nomiModelConfigFor(row.vendor, { ...row.model, meta: rest }, API_KEY).kind;
@@ -218,10 +236,28 @@ describe("协议只写在行声明一处，别的行不被带着变", () => {
     }
   });
 
-  it.each(UNCHANGED_SIBLINGS)("%s：同族但文档没写必须走 Responses，仍走连接的协议（Chat）", async (modelKey) => {
-    const { vendor, model } = rowOf(await seededRows(), modelKey);
-    expect(readModelDeclaration(model.meta).textProtocol).toBeUndefined();
-    expect(nomiModelConfigFor(vendor, model, API_KEY).kind).toBe("openai-compatible");
+  it("反例：剥掉 Luna 行声明后，同一个工具请求断言必须报错", async () => {
+    const { vendor, model } = rowOf(await seededRows(), "gpt-6-luna");
+    const { textProtocol, ...meta } = model.meta as Record<string, unknown>;
+    expect(textProtocol).toBe("openai-responses");
+    await withServer([
+      { type: "tool", calls: [{ id: "call_read", name: "read_script", arguments: { scope: "full" } }] },
+      { type: "text", text: "Done." },
+    ], async (server) => {
+      const projectDir = makeTempDir("nomi-gpt6-missing-");
+      roots.push(projectDir);
+      const lane = await openLane({ fetch: globalThis.fetch, projectDir, systemPrompt: "Read the script.",
+        model: nomiModelConfigFor(pointAt(vendor, server.origin), { ...model, meta }, API_KEY),
+        tools: createDocumentLaneTools(createDocumentPort()) });
+      try {
+        await lane.execute({ kind: "prompt", text: "Read the script." });
+        expect(server.requests).toHaveLength(2);
+        expect(server.requests[0]!.path).toBe("/v1/chat/completions");
+        expect(() => expectToolRequest(server.requests[0]!, model.modelKey)).toThrow(/tool request URL/);
+      } finally {
+        await lane.close();
+      }
+    });
   });
 });
 

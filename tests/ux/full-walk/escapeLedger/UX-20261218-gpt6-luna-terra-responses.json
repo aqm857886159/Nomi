@@ -1,0 +1,22 @@
+{
+  "id": "UX-20261218-gpt6-luna-terra-responses",
+  "since": "2026-12-18",
+  "source": "用户反馈与工作树 985a1da19 路由复现",
+  "category": "parameter-contract",
+  "problem": "用户报告选 gpt-6-luna 或 gpt-6.1-terra 发送带推理和工具的请求收到 HTTP 400。修前本地捕获的单发请求发往 /v1/chat/completions。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "candidate",
+  "evidence": [
+    "electron/agentLane/gpt6Responses.test.ts",
+    "electron/catalog/gpt6ResponsesUpgrade.test.ts"
+  ],
+  "completionCommits": [],
+  "rootCauseContract": "docs/fixes/2026-12-18-gpt6-luna-terra-responses-protocol.root-cause.json",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "分歧在目录生成与种子写入，空目录的第一次单发即可复现。"
+  }
+}
