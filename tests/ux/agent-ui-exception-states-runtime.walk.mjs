@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runtime evidence for exception & task states in AgentPanelV4.
+// Runtime evidence for exception & loading states in AgentPanelV4.
 // Drives the real Electron renderer, pi lane, and apimart loopback fixture without touching deleted projectAgent IPCs.
 import path from 'node:path'
 import { expect } from './_assert.mjs'
@@ -8,7 +8,7 @@ import { armCanvasBridges, createPresenter, pressPrimary, RECEIPT_POINTERS } fro
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   AGENT_PANEL, CANVAS_PANEL, COLLAPSED_DOCK, COLLAPSE_BUTTON, COMPOSER_INPUT, COMPOSER_SEND,
-  ERROR_BAR, TASK_CARD, createRuntimeWalk, openCanvas, recorded, sendCanvas, waitForV4TurnIdle,
+  ERROR_BAR, createRuntimeWalk, openCanvas, recorded, sendCanvas, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 
 
@@ -43,12 +43,18 @@ try {
       parameters: { aspect_ratio: '16:9' },
     }],
   })
+  // 生成中的样子住在收据那组节点指向上（Agent 任务卡 2026-12-18 删，设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）。
+  // 压住供应商的查询，让这一镜真的停在「在跑」，再放开看它落定。
+  walk.fixture.holdTasks(true)
   await pressPrimary(loadingTurn.card, '确认生成启动真实任务')
-  const taskCard = win.locator(`${CANVAS_PANEL} ${TASK_CARD}`).last()
-  await expect(taskCard).toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
+  const loadingPointers = win.locator(`${CANVAS_PANEL} ${RECEIPT_POINTERS}`).last()
+  await expect(loadingPointers.locator('[data-node-pointer-face="generating"], [data-node-pointer-face="processing"]'))
+    .toHaveCount(1, { timeout: stationTimeout({ operations: 4 }) })
   await expect.poll(() => walk.fixture.images.length, { timeout: stationTimeout({ operations: 4 }) }).toBe(1)
   await walk.snap('loading-artifact')
   walk.fixture.holdTasks(false)
+  await expect(loadingPointers.locator('[data-node-pointer-face="result"]'))
+    .toHaveCount(1, { timeout: stationTimeout({ operations: 6 }) })
   await recorded(loadingTurn.turnDone.received, 'loading turn receipt', stationTimeout({ operations: 6 }))
   await loadingTurn.waitForTurnEnd()
 
@@ -104,7 +110,7 @@ try {
     states: [
       { family: 'empty', evidence: '01-empty-expanded.png', selector: AGENT_PANEL },
       { family: 'collapsed', evidence: '02-collapsed.png', selector: COLLAPSED_DOCK },
-      { family: 'loading', evidence: '03-loading-artifact.png', selector: TASK_CARD },
+      { family: 'loading', evidence: '03-loading-artifact.png', selector: `${RECEIPT_POINTERS} [data-node-pointer-face]` },
       { family: 'error', evidence: '04-failure-card.png', selector: ERROR_BAR },
       { family: 'error', evidence: '05-failed-artifact-card.png', selector: `${RECEIPT_POINTERS} [data-node-pointer-face="failed"]` },
     ],

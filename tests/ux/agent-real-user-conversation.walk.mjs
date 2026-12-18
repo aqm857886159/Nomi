@@ -658,7 +658,6 @@ try {
   const transcriptProof = await proveProbe(transcript.locator('[data-v4-block]'), '誊本里有真实条目')
   for (const [selector, label] of [
     [`${APPROVAL_CARD}[data-kind="spend"]`, '付费介入槽'],
-    ['[data-v4-block="task"] [data-adopted]', '任务卡候选采用态'],
     [`${APPROVAL_CARD}[data-kind="question"]`, '反问介入槽'],
   ]) {
     await expectAbsent(win.locator(selector), {
@@ -666,7 +665,7 @@ try {
       message: `${label} 在整条真实旅程里一次都没被渲染过`,
     })
   }
-  note('付费槽 / 候选采用 / 反问槽在真实旅程里确实零出现')
+  note('付费槽 / 反问槽在真实旅程里确实零出现')
 
   // ── 幕七 · 冷重启：把进程真的杀掉再起，做过的事必须还在 ─────────────────────────
   const nodesBeforeRestart = await canvasNodeIds()

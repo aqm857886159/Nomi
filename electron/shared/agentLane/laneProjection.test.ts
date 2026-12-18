@@ -182,7 +182,7 @@ describe('lane user attachments', () => {
     const projection = projectLaneSnapshot(laneWith([
       input(1, '总结这个文件', { approvalPolicy: policy, attachments: [{ assetId: 'asset-1', version: 1 }] }),
       input(2, '再来一句', { approvalPolicy: policy }),
-    ]), facts, undefined, undefined, undefined, undefined,
+    ]), facts, undefined, undefined, undefined,
     (claims) => claims.map(claim => ({ ...claim, display })))
     const users = projection.parts.filter(part => part.kind === 'user')
     expect(users.map(part => part.kind === 'user' ? part.attachments : 'x')).toEqual([[{ assetId: 'asset-1', version: 1, display }], undefined])

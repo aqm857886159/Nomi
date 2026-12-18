@@ -26,12 +26,11 @@ import type { LaneSnapshot } from './laneSnapshotTypes.js';
 export type { LaneEntry, LaneSnapshot } from './laneSnapshotTypes.js';
 import { draftInputFromMessage, isLaneInputMessage } from './laneInputMessage.js';
 import type { NomiPricingBasis } from './laneModelConfig.js';
-import { LANE_LEGACY_NOTE, LANE_LEGACY_COMPLETE_NOTE, LANE_LEGACY_TOOLS_NOTE, laneLegacyFacts } from './laneLegacyNote.js';
+import { LANE_LEGACY_NOTE, LANE_LEGACY_COMPLETE_NOTE, LANE_LEGACY_TOOLS_NOTE, LANE_RETIRED_TASK_NOTE, laneLegacyFacts } from './laneLegacyNote.js';
 import {
-  LANE_TASK_NOTE_TYPE, isLaneTaskNote,
   type LaneAttachmentResolver, type LaneMetric, type LanePart, type LanePendingApproval, type LaneProjection,
   type LaneWorkspaceProjection,
-  type LaneQueueKind, type LaneQueuedMessage, type LaneTaskFacts, type LaneThinking, type LaneThinkingLevel,
+  type LaneQueueKind, type LaneQueuedMessage, type LaneThinking, type LaneThinkingLevel,
 } from './laneContracts.js';
 import { laneToolNextActionOf } from './laneToolNextAction.js';
 import { laneToolFailureOf, type LaneToolPublicFailure } from './laneToolFailureEnvelope.js';
@@ -262,17 +261,11 @@ export function projectLaneSnapshot(
    * 探针 §2.1）。想从快照里把它推出来，只能靠猜。
    */
   pending?: LanePendingApproval,
-  /**
-   * 任务卡的领域读口。**每次投影都重问一遍**：任务卡上的进度和候选是领域侧的活数字，
-   * 缓存一份就会出现「转录说 37%、任务中心说完成」这种两份真相（K4）。
-   * 不传 = 卡上只有标题，那是诚实的「这一刻没 join 到」。
-   */
-  tasks?: (productionRunId: string) => LaneTaskFacts | undefined,
   history?: readonly LaneSnapshot['transcript'][number][],
   previousInputId?: string,
   /**
    * 用户消息上的附件 claim → 展示快照。claim 是转录里已有的事实，文件名要按 assetId 现查，
-   * 而查询只有主进程做得了（项目素材索引在那边），所以和 `tasks` 一样从参数进来。
+   * 而查询只有主进程做得了（项目素材索引在那边），所以从参数进来。
    */
   attachments?: LaneAttachmentResolver,
 ): LaneProjection {
@@ -289,17 +282,8 @@ export function projectLaneSnapshot(
         const facts = laneLegacyFacts(entry.data);
         if (facts) { legacy = facts; continue; }
       }
-      if (entry.customType === LANE_LEGACY_COMPLETE_NOTE || entry.customType === LANE_LEGACY_TOOLS_NOTE) continue;
-      // 任务卡是**一种**宿主记录，但它在流里占一行（用户看得见的一张卡），所以它有自己的段。
-      // 其余宿主记录仍是 `host-note`：它们不占行，只用来修正别的行的状态（审批那条）。
-      if (entry.customType === LANE_TASK_NOTE_TYPE && isLaneTaskNote(entry.data)) {
-        const facts = tasks?.(entry.data.productionRunId);
-        parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0, kind: 'task',
-          productionRunId: entry.data.productionRunId,
-          ...(entry.data.operationId === undefined ? {} : { operationId: entry.data.operationId }),
-          ...(facts === undefined ? {} : { facts }) });
-        continue;
-      }
+      if (entry.customType === LANE_LEGACY_COMPLETE_NOTE || entry.customType === LANE_LEGACY_TOOLS_NOTE
+        || entry.customType === LANE_RETIRED_TASK_NOTE) continue;
       parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0,
         kind: 'host-note', noteType: entry.customType, data: entry.data });
       continue;

@@ -186,7 +186,6 @@ const PROSE_FILES = [
   'electron/agentLane/laneCommandCodec.ts',
   'electron/agentLane/laneDesktopRuntime.ts',
   'electron/agentLane/laneDesktopInput.ts',
-  'electron/agentLane/laneDesktopTasks.ts',
   'electron/agentLane/laneReceiptCommands.ts',
   'electron/agentLane/laneWorkspace.mts',
   'electron/agentLane/laneHost.mts',

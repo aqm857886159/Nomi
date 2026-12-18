@@ -160,6 +160,7 @@ describe('工具回执从真实审批结论派生', () => {
     expect(outcome.ok).toBe(true)
     expect(outcome.nextAction?.kind).toBe('job_running')
     expect(outcome.nextAction?.jobId).toBe('op-7')
+    expect(outcome.nextAction, '聊天收据下面挂那几镜的指向靠它').toMatchObject({ operationId: 'op-7' })
     expect(outcome.nextAction?.userSees).toMatch(/generation has started/)
   })
 
@@ -253,6 +254,10 @@ describe('工具回执从真实审批结论派生', () => {
     expect(outcome.nextAction).toMatchObject({ kind })
     expect(outcome.nextAction?.userSees).toMatch(says)
     if (userDecision.outcome !== 'approved') expect(outcome.nextAction?.userSees).toMatch(/[Nn]othing was (generated|spent)/)
+    // 出价身份只跟着「有镜头交出去」的结论走：聊天里收据下面据它挂那几镜的指向（pb05-b）。
+    // 收回 / 改口没交出去任何一镜——同一份草稿下次出价还是这个 id，带上了旧收据会和新收据挂成重复的两组。
+    if (userDecision.outcome === 'approved') expect(outcome.nextAction).toMatchObject({ operationId: 'op-7' })
+    else expect(outcome.nextAction).not.toHaveProperty('operationId')
   })
 })
 

@@ -128,61 +128,8 @@ export type LanePart =
       readonly noteType: string
       readonly data: unknown
     })
-  | (LanePartIdentity & {
-      /**
-       * 一张生成任务卡在转录里的位置（方案 §2.2 G13）。
-       *
-       * **它只带引用，不带状态。** 卡上那些会动的数字（进度、阶段、候选）住在
-       * ProductionRun 领域存储里，投影时按 `productionRunId` join 一次
-       * （K4「永不复制状态」）。把它们写进转录的代价不是多占几个字节，是**第二份真相**：
-       * 转录是追加式的，写进去的那一刻就冻住了——用户重开这条对话会看到一个
-       * 早就跑完的任务永远停在 37%，而领域那边一切正常。
-       */
-      readonly kind: 'task'
-      /** 领域侧的 id。join 不到就只画标题（`facts` 缺席），不编一个「排队中」。 */
-      readonly productionRunId: string
-      /** 建这张卡的那次工具调用。用来把卡挂回它的起因，join 不到不影响卡本身。 */
-      readonly operationId?: string
-      /** 领域投影 join 出来的那一份。**缺席 = 这一刻没 join 到**，不是「全是 0」。 */
-      readonly facts?: LaneTaskFacts
-    })
 
 export type LanePartKind = LanePart['kind']
-
-/**
- * 任务卡五态。**与 `V4TaskStatus` 逐字相同是刻意的**：这一层是主进程与渲染层唯一的共同词表，
- * 而任务卡的状态词在 v4 定稿（Vocabulary 板 ④）里已经拍过板。在这里另起一套名字，
- * 就得再写一张映射表，而那张表是 R14.1 要横扫的「同一语义两份定义」。
- */
-export const LANE_TASK_STATUSES = ['queued', 'running', 'complete', 'failed', 'stopped'] as const
-export type LaneTaskStatus = (typeof LANE_TASK_STATUSES)[number]
-
-/** Ephemeral, domain-verified media facts; no preview URL or adoption state enters the transcript. */
-export interface LaneTaskCandidate {
-  readonly projectId: string
-  readonly productionRunId: string
-  readonly artifactId: string
-  readonly thumbnailUrl: string
-  readonly adopted: boolean
-  readonly canAdopt: boolean
-}
-
-/**
- * 一张任务卡 join 出来的领域事实。
- *
- * **不带金额**（2026-10-27）：设计系统「钱只印一处」，界面不印合计数量或金额。Run 账本的合计只加已知价、
- * 实付从不回写，这里曾经带的币种 / 已结算 / 已预留印到卡上就是一个恒为零的「已花」，所以连字段一起删了。
- */
-export interface LaneTaskFacts {
-  readonly status: LaneTaskStatus
-  /** 0–100 的整数。阶段数为 0 时**缺席**，不写 0——0% 和「没有阶段可数」不是一回事。 */
-  readonly progress?: number
-  /** 已完成 / 总阶段数。两个数一起给，文案由渲染层拼。 */
-  readonly stagesDone?: number
-  readonly stagesTotal?: number
-  /** Media previews and adoption eligibility come from the ProductionRun owner. */
-  readonly candidates?: readonly LaneTaskCandidate[]
-}
 
 /**
  * 一个数字的**三态**。三行（花费 / 上下文 / 推理）共用它，因为三行踩的是同一个坑：
@@ -454,32 +401,6 @@ export function laneNoteEntersModelContext(noteType: string): boolean {
 export const LANE_APPROVAL_NOTE_TYPE = `${LANE_UI_NOTE_PREFIX}approval` as const
 
 /**
- * 生成任务卡的 custom entry 类型名（方案 §1.4 规则二第二行）。
- *
- * 它在 `nomi.ui.*` 这一族里，所以 **projector 恒 `undefined`**：模型要任务状态得调
- * `nomi_generation_status` 工具去问领域，而不是从一条早就冻住的转录记录里读。
- */
-export const LANE_TASK_NOTE_TYPE = `${LANE_UI_NOTE_PREFIX}task` as const
-
-/**
- * 写进转录的那一条任务记录。**两个 id，零份状态。**
- *
- * 这里每多一个字段，就多一个「转录里的数」和「领域里的数」不一致的机会。
- * 唯一允许的例外是 id 本身——它不会变。
- */
-export interface LaneTaskNote {
-  readonly productionRunId: string
-  /** 建这张卡的那次工具调用（`toolCallId`）。缺席不影响卡。 */
-  readonly operationId?: string
-}
-
-export function isLaneTaskNote(value: unknown): value is LaneTaskNote {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const note = value as Record<string, unknown>
-  return typeof note.productionRunId === 'string' && note.productionRunId.length > 0
-}
-
-/**
  * 一次工具调用的审批**结局**。等待本身不在这张表里——它不是「发生了的事」，
  * 只活在 laneHost 内存与 `LaneProjection.pending`（方案 §1.2）。
  *
@@ -721,24 +642,6 @@ export interface LaneHandle {
   projection(): LaneProjection
   subscribe(listener: (projection: LaneProjection) => void): () => void
   execute(command: LaneCommand, options?: { onAccepted?(): void; admissionSignal?: AbortSignal }): Promise<LaneCommandOutcome>
-  /**
-   * 领域侧在这条对话里记下「这儿有一张生成任务卡」（G13 的承接点）。
-   *
-   * **只有主进程够得到它**——它铸造一条宿主记录，而渲染层不铸造宿主记录（B6）。
-   * 桥上没有对应的命令，这是刻意的：面板能看见卡、能点卡，但造卡的是发起那次生成的领域，
-   * 不是那个正在看它的窗口。
-   */
-  appendTaskNote(note: LaneTaskNote): Promise<void>
-  /**
-   * 「领域那边的任务变了，重投一次」。
-   *
-   * **为什么需要一个显式的通知，而不是让 `projection()` 每次现算**：投影是**推**给面板的，
-   * 推送那一刻的那个对象就是面板此后看到的东西（渲染层零状态机）。让 getter 每次现算，
-   * 面板拿到的和推过去的就会是两份不同的数据，而两份都「对」——排错时没人分得清看到的是哪一份。
-   * 所以真相仍然是「每次 publish 时 join 一次」，而这个方法就是**多一个 publish 的理由**：
-   * 领域说它变了。不通知就不变，是诚实的——我们确实还不知道。
-   */
-  refreshTasks(): void
   close(): Promise<void>
 }
 
@@ -763,10 +666,6 @@ export interface LaneWorkspaceHandle {
   projection(): LaneWorkspaceProjection
   subscribe(listener: (projection: LaneWorkspaceProjection) => void): () => void
   execute(command: LaneCommand, options?: { onAccepted?(): void; expectedConversation?: LaneConversationRef; admissionSignal?: AbortSignal }): Promise<LaneCommandOutcome>
-  /** 把任务卡记进**当前打开的那条**对话。领域侧只认识工作区，不该自己去挑 lane。 */
-  appendTaskNote(note: LaneTaskNote): Promise<void>
-  /** 见 `LaneHandle.refreshTasks`。 */
-  refreshTasks(): void
   /** 待决出价变了（Run 账本 / 全自动代答 / 常驻生成面换相）：重发投影，`spend` 现读。 */
   refreshSpend(): void
   close(): Promise<void>
