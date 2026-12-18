@@ -2,7 +2,7 @@
 //
 // 行都从**种子目录读出来**（空设置目录 → 启动种子 → `readCatalog`），不手搭带 meta 的行：手搭的行在主线上本来就绿，
 // 「什么都不做」红不了。每条断言都走真门：目录行 → `nomiModelConfigFor` → Agent lane（`openLane`）/ 单发（`callModelOnce`）→ 真 pi → 真 HTTP 打到本机假上游。
-//   · 请求层：四行的每一次请求都去 `/v1/responses`，鉴权头不变，未声明推理时没有推理参数或 `include`；选档后请求带所选 effort；
+//   · 请求层：四行都去 `/v1/responses`，鉴权头不变。Agent 按档位发 effort，单发不带推理参数或 `include`。
 //   · 多步回放：Agent 一轮 3 次请求、2 次工具调用；第 1、2 次响应里的推理条目（`encrypted_content`）在第 2、3 次请求里**原样**带回，
 //     顺序是「推理条目 → 它同一响应里的工具调用 → 工具结果」，工具调用的 `fc_` 条目 id 还在；整轮走完（两个工具结果都不是错误、最后一句话到了）；
 //   · 其余内置文本行的协议一个都不变（只有这四行带 `textProtocol`）。
@@ -111,37 +111,36 @@ function expectToolRequest(request: CapturedRequest, modelKey: string) {
 describe("GPT-6：Agent 文本请求走 Responses 协议", () => {
   it.each(RESPONSES_ROWS)("%s · 底栏只开放目录已声明的推理档位，选档和出站请求一致", async (modelKey) => {
     const { vendor, model } = rowOf(await seededRows(), modelKey);
-    await withServer([{ type: "text", text: "Done." }], async (server) => {
+    const fact = UPSTREAM_TEXT_MODEL_FACTS[modelKey];
+    const levels = fact.canTurnOffThinking ? ["low", "high", "off"] as const : ["low", "high"] as const;
+    await withServer(levels.map(() => ({ type: "text", text: "Done." })), async (server) => {
       const projectDir = makeTempDir("nomi-gpt6-thinking-");
       roots.push(projectDir);
       const lane = await openLane({ projectDir, fetch: globalThis.fetch, tools: [], systemPrompt: "You are Nomi.",
         model: nomiModelConfigFor(pointAt(vendor, server.origin), model, API_KEY) });
       try {
         const thinking = lane.projection().thinking;
-        const fact = UPSTREAM_TEXT_MODEL_FACTS[modelKey];
-        // Luna / Terra 的上游表支持关闭。协议验证不等于低高档效果对照，保留原来的菜单声明。
-        if (!fact.declareReasoning) {
-          expect(fact).toMatchObject({ reasoning: true, offToken: "none", canTurnOffThinking: true });
-          expect(thinking).toEqual({ supportedLevels: ["off"], level: "off", canTurnOff: true });
-          await expect(lane.execute({ kind: "thinking-level", level: "high" })).rejects.toThrow("agent_lane_invalid_command");
-          await lane.execute({ kind: "prompt", text: "Say done." });
-          expect(server.requests).toHaveLength(1);
-          expectPlainResponsesRequest(server.requests[0]!, modelKey);
-          expect(lane.projection().parts.at(-1)).toMatchObject({ kind: "assistant-text", text: "Done." });
-          return;
-        }
-        expect(fact.offToken).toBeNull();
-        expect(thinking.supportedLevels).toEqual(["low", "medium", "high", "xhigh", "max"]);
-        expect(thinking.canTurnOff).toBe(false);
+        expect(fact.declareReasoning).toBe(true);
+        const activeLevels = ["low", "medium", "high", "xhigh", "max"];
+        expect(fact.reasoningLevels).toEqual(fact.canTurnOffThinking ? ["off", ...activeLevels] : activeLevels);
+        expect(thinking.supportedLevels).toEqual(fact.reasoningLevels);
+        expect(thinking.canTurnOff).toBe(fact.canTurnOffThinking);
         expect(thinking.level).toBe("medium");
-        await lane.execute({ kind: "thinking-level", level: "high" });
-        expect(lane.projection().thinking.level).toBe("high");
-        await lane.execute({ kind: "prompt", text: "Say done." });
-        expect(server.requests).toHaveLength(1);
-        expect(server.requests[0]).toMatchObject({
-          method: "POST", path: "/v1/responses", body: { model: modelKey, reasoning: { effort: "high" } },
-        });
-        expect(lane.projection().parts.at(-1)).toMatchObject({ kind: "assistant-text", text: "Done." });
+        for (const [index, level] of levels.entries()) {
+          await lane.execute({ kind: "thinking-level", level });
+          expect(lane.projection().thinking.level).toBe(level);
+          await lane.execute({ kind: "prompt", text: "Say done." });
+          expect(server.requests).toHaveLength(index + 1);
+          expect(server.requests[index]).toMatchObject({
+            method: "POST", path: "/v1/responses",
+            body: { model: modelKey, reasoning: { effort: level === "off" ? "none" : level } },
+          });
+          expect(lane.projection().parts.at(-1)).toMatchObject({ kind: "assistant-text", text: "Done." });
+        }
+        if (!thinking.canTurnOff) {
+          await expect(lane.execute({ kind: "thinking-level", level: "off" })).rejects.toThrow("agent_lane_invalid_command");
+          expect(lane.projection().thinking.level).toBe("high");
+        }
       } finally {
         await lane.close();
       }
@@ -166,17 +165,16 @@ describe("GPT-6：Agent 文本请求走 Responses 协议", () => {
       const lane = await openLane({ fetch: globalThis.fetch, projectDir, systemPrompt: "NOMI_GPT6_SYSTEM", model: config,
         tools: createDocumentLaneTools(createDocumentPort()) });
       try {
+        expect(lane.projection().thinking.level).toBe("medium");
         await lane.execute({ kind: "prompt", text: "Read the script twice, then say you are done." });
         // 整轮成没成：3 次请求、两个工具结果都不是错误、最后一句话到了。
         expect(server.requests, "requests of one multi-step turn").toHaveLength(3);
-        const { declareReasoning } = UPSTREAM_TEXT_MODEL_FACTS[modelKey];
         server.requests.forEach((request, index) => {
           expectToolRequest(request, modelKey);
-          if (!declareReasoning) return expectPlainResponsesRequest(request, modelKey);
           expect(request, `request ${index + 1}`).toMatchObject({ method: "POST", path: "/v1/responses", headers: { authorization: `Bearer ${API_KEY}` },
             body: { reasoning: { effort: "medium" }, include: ["reasoning.encrypted_content"] } });
         });
-        expect(lane.projection().thinking.level).toBe(declareReasoning ? "medium" : "off");
+        expect(lane.projection().thinking.level).toBe("medium");
         const parts = lane.projection().parts;
         const results = parts.filter((part) => part.kind === "tool-result");
         expect(results, "tool results").toHaveLength(2);
@@ -221,7 +219,7 @@ describe("协议只写在行声明一处，别的行不被带着变", () => {
     expect(declared, "rows that carry a textProtocol declaration").toEqual([...RESPONSES_ROWS].sort());
     const reasoning = rows.filter((row) => readModelDeclaration(row.model.meta).reasoning === true)
       .map((row) => `${row.vendor.key}/${row.model.modelKey}`).sort();
-    expect(reasoning).toEqual(["apimart/gpt-6-astra", "apimart/gpt-6.1-sol"]);
+    expect(reasoning).toEqual(["apimart/gpt-6-astra", "apimart/gpt-6-luna", "apimart/gpt-6.1-sol", "apimart/gpt-6.1-terra"]);
     for (const row of rows) {
       const { textProtocol: _declared, ...rest } = (row.model.meta ?? {}) as Record<string, unknown>;
       const connectionDefault = nomiModelConfigFor(row.vendor, { ...row.model, meta: rest }, API_KEY).kind;
@@ -236,7 +234,29 @@ describe("协议只写在行声明一处，别的行不被带着变", () => {
     }
   });
 
-  it("反例：剥掉 Luna 行声明后，同一个工具请求断言必须报错", async () => {
+  it("反例：只剥掉 Luna 的推理声明，仍走 Responses，但只剩关闭且不能选高档", async () => {
+    const { vendor, model } = rowOf(await seededRows(), "gpt-6-luna");
+    const { reasoning, thinkingLevelMap, ...meta } = model.meta as Record<string, unknown>;
+    expect(reasoning).toBe(true);
+    expect(thinkingLevelMap).toEqual(UPSTREAM_TEXT_MODEL_FACTS["gpt-6-luna"].thinkingLevelMap);
+    await withServer([{ type: "text", text: "Done." }], async (server) => {
+      const projectDir = makeTempDir("nomi-gpt6-no-reasoning-");
+      roots.push(projectDir);
+      const lane = await openLane({ projectDir, fetch: globalThis.fetch, tools: [], systemPrompt: "You are Nomi.",
+        model: nomiModelConfigFor(pointAt(vendor, server.origin), { ...model, meta }, API_KEY) });
+      try {
+        expect(lane.projection().thinking).toEqual({ supportedLevels: ["off"], level: "off", canTurnOff: true });
+        await expect(lane.execute({ kind: "thinking-level", level: "high" })).rejects.toThrow("agent_lane_invalid_command");
+        await lane.execute({ kind: "prompt", text: "Say done." });
+        expect(server.requests).toHaveLength(1);
+        expectPlainResponsesRequest(server.requests[0]!, model.modelKey);
+      } finally {
+        await lane.close();
+      }
+    });
+  });
+
+  it("反例：剥掉 Luna 的协议声明后，同一个工具请求断言必须报错", async () => {
     const { vendor, model } = rowOf(await seededRows(), "gpt-6-luna");
     const { textProtocol, ...meta } = model.meta as Record<string, unknown>;
     expect(textProtocol).toBe("openai-responses");
