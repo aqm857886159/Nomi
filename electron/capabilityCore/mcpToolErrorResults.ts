@@ -5,9 +5,10 @@ import { L, rec, type ResultLocale } from './mcpToolResultsFormat'
 import { confirmPublicError, parseVendorErrorFromMessage, stripVendorErrorMarker } from '../shared/generationFailureWire'
 import { encodeStructuredErrorMessage, VENDOR_ERROR_IPC_MARKER } from '../shared/vendorFailure'
 import { GENERATION_INPUT_INVALID_CODE } from '../shared/agentCapabilities/admissionRejectionHints'
+import { generationProblemNextActionEn, type GenerationProblem } from '../shared/generationProblem'
 import { toolErrorHint, toolUserActionHint } from '../shared/generationFailureCopy'
 import {
-  capabilityProjectionSpecFor, sanitizeCapabilityErrorText, toolFailureAdvice, toolField,
+  capabilityProjectionSpecFor, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField,
 } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { zodIssuesOfError } from '../shared/agentLane/toolInputIssues'
 import { formatInvalidInputLines, normalizeInvalidInputDetails } from './mcpInputValidationDetails'
@@ -105,7 +106,7 @@ export function buildToolErrorOutcome(
   toolName: string,
   error: unknown,
   locale: ResultLocale = 'zh-CN',
-): { text: string; outcome: Record<string, unknown> & { message: string; nextAction: string; errorCode: string | null } } {
+): { text: string; outcome: Record<string, unknown> & { message: string; nextAction: string; errorCode: string | null; problem?: GenerationProblem } } {
   const ctx = { locale }
   const validationCode = zodIssuesOfError(error) ? 'capability_input_invalid' : undefined
   const source = validationCode ?? (error instanceof TypeError || error instanceof SyntaxError || error instanceof RangeError
@@ -120,6 +121,9 @@ export function buildToolErrorOutcome(
   // 公开码「确证」只在共享判定处做：字段里的码（登记过的）或原文里的整词码；这里只做外部助手的受众投影。
   const confirmed = confirmPublicError(structuredCode ?? undefined, rawMessage)
   const code = confirmed.code
+  const problem = structuredCode === GENERATION_INPUT_INVALID_CODE && code === structuredCode
+    ? safeGenerationProblem(errorRecord.problem) : undefined
+  const problemAction = generationProblemNextActionEn(problem)
   const hint = code ? toolErrorHint(code, toolName) : null
   const userAction = code ? toolUserActionHint(code) : null
   const headlineCode = code ?? (structuredCode && capabilityProjectionSpecFor(structuredCode) ? structuredCode : null)
@@ -135,7 +139,7 @@ export function buildToolErrorOutcome(
   const session = userAction?.action === 'reselect_project' ? OPEN_SESSION : undefined
   const advice = toolFailureAdvice(headlineCode ?? undefined, {
     message: publicMessage,
-    nextAction: supplied || recover[0] || session?.en || userText,
+    nextAction: supplied || problemAction || recover[0] || session?.en || userText,
   }, locale)
   const nextAction = externalCopy(advice.nextAction)
   const message = confirmed.codeOnly && structuredCode ? structuredCode : externalCopy(advice.message)
@@ -162,6 +166,7 @@ export function buildToolErrorOutcome(
     text: externalCopy(text),
     outcome: {
       kind: 'error', tool: toolField(toolName) || 'tools/call', errorCode: headlineCode,
+      ...(problem ? { problem } : {}),
       message: !headlineCode && message === rawMessage ? legacyReceipt(source, message) : message,
       ...(details ? { details } : {}),
       recoveryActions, nextAction,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { enAgentToolFailure, zhAgentToolFailure } from '../../../i18n/locales/agentToolFailure'
 import { laneToolFailureOf, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
-import { type GenerationProblem } from '../../../../electron/shared/generationProblem'
+import { generationProblemFrom, type GenerationProblem } from '../../../../electron/shared/generationProblem'
 import { GENERATION_PROBLEM_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomy'
 import { laneToolFailureDetail, laneToolFailureSummary } from './laneToolFailureText'
 
@@ -94,6 +94,17 @@ describe.each(tracks)('起草被拒说原因，不说笼统那句（$name）', (
   const k = (key: string, options?: Record<string, unknown>) => t(`agentToolFailure.${key}`, options)
   const rejected = (problem: Omit<GenerationProblem, 'retryable' | 'charged'>): LaneToolPublicFailure =>
     ({ code: 'generation_input_invalid', problem: { retryable: true, charged: false, ...problem } })
+
+  it.each([
+    [{ max: 8, value: 12, storyboardAction: { kind: 'split', shotId: 's1', pieces: [8, 4] } }, 'problemDurationAtMost'],
+    [{ min: 4, max: 8, value: 1, storyboardAction: { kind: 'merge', shotIds: ['s1', 's2'], shotDurations: [1, 3], mergedDurationSec: 4 } }, 'problemDurationRange'],
+    [{ min: 4, value: 1, storyboardAction: { kind: 'underflow', shotId: 's1' } }, 'problemDurationAtLeast'],
+  ] as const)('分镜限制 %o 用本地化时长摘要', (facts, key) => {
+    const problem = generationProblemFrom({ code: 'duration_not_in_mode', field: 'shots.s1.durationSec', ...facts })
+    const expected = k(key, { min: problem.min, max: problem.max })
+    expect(laneToolFailureSummary(t, rejected(problem))).toBe(expected)
+    expect(laneToolFailureDetail(t, rejected(problem))).toBe(expected)
+  })
 
   it('除 parameter_not_allowed 外每个码都有自己那一句，没有一句是笼统话', () => {
     const samples: Record<GenerationProblem['code'], LaneToolPublicFailure> = {

@@ -15,6 +15,7 @@
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect } from '../../_assert.mjs'
 import { stationTimeout } from '../../_station-budget.mjs'
 import { FIXTURE_APIMART_VENDOR } from '../../agent-runtime-fixture.mjs'
+import { laneMessages, readLaneTranscripts } from '../../agent-lane-observer.mjs'
 import {
   APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, CREATION_PANEL, INTERVENTION_CONFIRM, PERMISSION_POPOVER,
   expandResidentPanel, permissionTier, sendCanvas, sendCreation,
@@ -41,10 +42,10 @@ const SHOTS = EN
 const ask = (marker) => (EN
   ? `${marker}: turn these three shots into videos — 1) ${SHOTS[0]}; 2) ${SHOTS[1]}; 3) ${SHOTS[2]}.`
   : `${marker}：把这三镜做成视频——镜1，${SHOTS[0]}；镜2，${SHOTS[1]}；镜3，${SHOTS[2]}。`)
-const draftSteps = () => [
+const draftSteps = (closing = EN ? 'All three shots are generating.' : '三镜都开始生成了。') => [
   { name: 'draft_shots', args: { shots: SHOTS.map((prompt, index) => ({ title: `镜头 ${index + 1}`, prompt, taskKind: 'text_to_video', model: `${VIDEO_MODEL}@${FIXTURE_APIMART_VENDOR}` })) } },
   { name: 'generate', args: ({ previous }) => ({ operationId: operationIdOf(previous) }) },
-  { text: EN ? 'All three shots are generating.' : '三镜都开始生成了。' },
+  { text: closing },
 ]
 
 let harnessError = null
@@ -71,11 +72,30 @@ try {
     await expect(win().locator(`${CREATION_PANEL} [data-v4-block="auto-mode"]`), '全自动档的常驻提醒').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   }, { surfaces: [] })
 
-  const creationTurn = scriptTurn(fixture, { label: 'pb05-creation', marker: 'PB05-创作', steps: draftSteps() })
+  const creationTurn = scriptTurn(fixture, { label: 'pb05-creation', marker: 'PB05-创作', steps: draftSteps(EN ? 'I checked the storyboard.' : '我检查了分镜方案。') })
+  await monitor.screenshot('creation-before-generate')
   await monitor.step('用户（创作页）：把这三镜做成视频', () => sendCreation(win(), ask('PB05-创作')), { surfaces: [] })
   await monitor.step('等 Agent 这一轮说完（创作页）', async () => {
-    await creationTurn.done
+    const { previous } = await creationTurn.done
     await expect(win().locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"]`)).toHaveCount(0, { timeout: DEFAULT_TIMEOUT_MS })
+    await monitor.screenshot('creation-generate-result')
+    const result = () => readLaneTranscripts(smoke.project.projectRoot).flatMap(laneMessages)
+      .find(m => m.role === 'toolResult' && m.toolName === 'generate' && m.toolCallId === creationTurn.callIds[1])
+    await expect.poll(result, { timeout: DEFAULT_TIMEOUT_MS }).toBeDefined()
+    const { isError, details } = result()
+    monitor.note({ kind: 'creation-generate', failure: details?.failure, outcome: details?.nextAction?.kind })
+    expect(previous).toMatch(/\S/)
+    expect(previous).not.toMatch(/generation_not_started|generation_execution_failed|stopped before anything was submitted/i)
+    if (isError) {
+      expect(details?.failure).toMatchObject({ code: 'generation_input_invalid', problem: {
+        code: expect.stringMatching(/^(duration_not_in_mode|unknown_model|no_default_model|mode_not_in_model|parameter_not_allowed)$/),
+        field: expect.stringMatching(/^shots\./), charged: false,
+      } })
+      expect(previous).toMatch(/\S.+\nNext: \S/)
+    } else {
+      expect(['job_running', 'user_sees_confirm_card']).toContain(details?.nextAction?.kind)
+    }
+    await expect(win().locator(CREATION_PANEL)).not.toContainText(/这一步没成，Nomi 没有开始生成|Nomi (?:did not start generating|has not started generating)/i)
   }, { user: false, surfaces: [] })
   await monitor.settle('创作页那一轮之后')
 

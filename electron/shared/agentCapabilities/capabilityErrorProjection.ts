@@ -1,5 +1,5 @@
 import type { LaneToolPublicIssue } from "../agentLane/laneToolFailureEnvelope";
-import type { GenerationProblem } from "../generationProblem";
+import { generationProblemOf, type GenerationProblem } from "../generationProblem";
 import { MCP_READ_TOOL_NAME } from "./mcpTransportNames";
 import { redactKernel } from "../redaction/redactKernel";
 
@@ -137,6 +137,18 @@ export function sanitizeCapabilityErrorText(text: string | undefined, maxLength 
 export function toolField(value: unknown): string {
   if (typeof value !== "string" || !/^[a-zA-Z0-9_.[\]-]{1,120}$/.test(value)) return "";
   return sanitizeCapabilityErrorText(value) === value ? value : "";
+}
+
+/** Public field names and catalog values have the same limits on both transports. */
+export function safeGenerationProblem(value: unknown): GenerationProblem | undefined {
+  const problem = generationProblemOf(value);
+  if (!problem) return undefined;
+  return {
+    ...problem,
+    ...(problem.field ? { field: toolField(problem.field) || "(root)" } : {}),
+    ...(problem.nearest ? { nearest: sanitizeCapabilityErrorText(problem.nearest) } : {}),
+    ...(problem.allowed ? { allowed: problem.allowed.map(item => sanitizeCapabilityErrorText(item)).filter(Boolean) } : {}),
+  };
 }
 
 export type ToolFailureAdvice = Readonly<{ message: string; nextAction: string }>;
