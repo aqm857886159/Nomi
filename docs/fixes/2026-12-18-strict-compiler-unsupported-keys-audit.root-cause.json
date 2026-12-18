@@ -1,0 +1,152 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-18-strict-compiler-unsupported-keys-audit",
+  "problem_type": "工具装配按关键字一概关闭严格采样，漏掉共同支持的取值",
+  "symptom": "W0-2b 保留非空正则后，原有 11 个领域工具中 9 个丢失严格采样。修前 25 个内部声明仅 2 个启用，启用严格能力的 Responses 请求中 write_script 仍为 strict=false。",
+  "direct_cause": "laneTools.mts 将 pattern、format、minItems 与数值上下界一同屏蔽。即使 pi-ai 能转换结构，也到不了 strict=prefer。",
+  "class_root": "装配设计未区分结构可转换、关键字支持和取值限制。agentSameKernelPokaYoke.test.ts 与 laneOutboundWireEvidence.test.ts 按降级结果缩减预期，缺少独立于实现的正反例。",
+  "direction_check": "docs/engineering/direction-checks/2026-12-18-strict-compiler-unsupported-keys-audit.md",
+  "affected_population": [
+    "通过 Agent 读取任务、检索素材、写剧本、导出、保存技能及向创作者提问的严格采样连接"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneTools.mts",
+    "scripts/eval-strict-sampling-r13.ts"
+  ],
+  "entry_points": [
+    "内部声明经 bindLaneTool、openLane、createLaneTools 投影到 pi-ai，再由适配器按连接能力序列化。",
+    "常驻与延迟领域工具共用装配。原生 list_models 保留自己的声明。",
+    "scripts/eval-strict-sampling-r13.ts 通过 openLane 调用内存记录器；docs/evidence/2026-12-18-strict-sampling-r13/eval-mock.json 记录 6 个本机回合、12 次 POST；真实上游档案 eval-single.json（1/1）与 eval-batch.json（6/6、12 次 POST）均在显式声明 supportsStrictMode: true 下实打 gpt-6-luna POST /v1/responses 返回 HTTP 200，每次均有 11 个严格采样且保留 pattern 的工具。"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas",
+      "checked_at": "2026-12-19",
+      "purpose": "核对标准模型的字符串、数值、数组约束及不支持的组合关键字。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developers.openai.com/api/docs/guides/function-calling#strict-mode",
+      "checked_at": "2026-12-19",
+      "purpose": "核对对象关闭、全字段必填和用 null 表达缺省。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs#json-schema-limitations",
+      "checked_at": "2026-12-19",
+      "purpose": "核对正则特性、格式、minItems 取值和拒绝的边界。"
+    }
+  ],
+  "invariants": [
+    "按 INTERNAL_VERBS 顺序恰有 14 个工具声明 prefer。声明严格能力的 Responses 请求对其中 12 个保留原始 pattern，未声明能力的第三方 Chat 连接零 strict=true。",
+    "四协议开关各跑 108 份输入。七个含可选字段的领域工具均接受补 null 的严格请求，pi-ai 还原缺省后通过原始 Zod 校验，包括提问选项两层缺省。",
+    "数值边界、长度、非共用格式及不支持的正则不可启用严格采样。无论采样与否，保留发布约束和运行时校验。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/agentLane/laneTools.mts",
+    "tests": [
+      "electron/agentLane/agentSameKernelPokaYoke.test.ts",
+      "electron/agentLane/laneOutboundWireEvidence.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "空会话首次序列化之前，单独调用 createLaneTools 已能复现。"
+  },
+  "recurrence_check_on": "2027-01-16",
+  "doors": [
+    { "kind": "read", "path": "electron/agentLane/laneTools.mts", "symbol": "hasStrictCompilerUnsupportedKeywords" },
+    { "kind": "write", "path": "electron/agentLane/laneHost.mts", "symbol": "createLaneTools" },
+    { "kind": "write", "path": "electron/agentLane/laneTools.mts", "symbol": "deriveConstrainedSampling" }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 3,
+    "why_not": "会话注册、工具声明派生、嵌套值判定是同一调用链的三个步骤，各自只执行一种职责。"
+  },
+  "generality_proof": "所有领域工具按发布后的 JSON Schema 派生同一项采样资格。属性名不参与判断，数组元素与联合分支递归使用同一规则。无需识别工具名、厂商或模型。",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "createLaneTools",
+      "responsibility": "每份领域工具声明从同一份发布参数派生 constrainedSampling。"
+    },
+    {
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "deriveConstrainedSampling",
+      "responsibility": "结构交给 makeStrictJsonSchema，值交给 hasStrictCompilerUnsupportedKeywords，二者均通过才声明 prefer。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneToolCatalog.ts",
+      "entry_point": "LANE_MODEL_TOOL_CATALOG",
+      "disposition": "enforced",
+      "evidence": "常驻 write_script 的非空模式与 ask_user 的数组最小长度及嵌套选项经四协议对照。"
+    },
+    {
+      "path": "electron/agentLane/laneToolCatalog.ts",
+      "entry_point": "LANE_DEFERRED_TOOL_CATALOG",
+      "disposition": "enforced",
+      "evidence": "延迟 search_library 的非空模式和 save_skill 的目录模式走相同派生路径，核对严格前后的参数。"
+    },
+    {
+      "path": "electron/agentLane/laneModelRead.mts",
+      "entry_point": "createLaneModelRead",
+      "disposition": "not-affected",
+      "evidence": "原生查询未通过领域工厂，四协议用例锁定其 constrainedSampling 为 undefined。"
+    }
+  ],
+  "recurrence_of": "2026-11-28-agent-same-kernel-poka-yoke",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何新增或改写的工具字段都可能在装配时丢失采样约束。",
+    "same_class_scan": [
+      "door-map createLaneTools deriveConstrainedSampling --read=hasStrictCompilerUnsupportedKeywords 核对 3 个入口。检索 constrainedSampling 并核对 laneHost.mts、laneToolCatalog.ts 和 laneModelProvider.mts。",
+      "逐一检查 25 个内部声明和 pi-ai 1.10.0 的 constrained-sampling、anthropic-messages、openai-responses-shared、openai-completions。read_timeline 的数值界限仍须阻止，read_script 与带正则的 write_script 应放行。",
+      "修前目标测试仅取得 2 个工具，全部关闭的反例取得 0 个，均无法通过 14 个工具的断言。独立捕获 Responses 请求也在 write_script 处失败。",
+      "修后四协议各跑两档。分别核对原始 JSON 和 pi-ai 强转。普通声明下 read_script 的 scope 为 null 时会被移除，严格声明下 export_video 的空文件名可被强转为 null，原始空串仍须被正则拒绝。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/agentLane/laneTools.mts",
+    "invariant": "采样资格只由结构可转换性和共用关键字的合法取值共同决定。",
+    "failure_mode": "不兼容时只关闭严格采样，完整参数仍可提交给原有执行校验。兼容时交给 pi-ai 按连接的能力声明决定实际请求。",
+    "exception_policy": "none",
+    "strategy": "删除按键名屏蔽三类可用约束的路径，在唯一派生点按值分类。正例和反例通过真实协议序列化核验。",
+    "artifacts": ["electron/agentLane/laneTools.mts"]
+  },
+  "regression_tests": [
+    "electron/agentLane/agentSameKernelPokaYoke.test.ts",
+    "electron/agentLane/laneOutboundWireEvidence.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/agentSameKernelPokaYoke.test.ts",
+    "electron/agentLane/laneOutboundWireEvidence.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["electron/agentLane/laneTools.mts"],
+    "rationale": "删除 pattern、format 和 minItems 只按键名拒绝的逻辑。"
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "@earendil-works/pi-ai@1.10.0",
+    "target": "由 pi-ai 统一提供严格结构与关键字取值的无损判定",
+    "rationale": "当前版本可判定结构，Anthropic 适配器未覆盖字符串长度，OpenAI 两条路径未传取值钩子。仅依赖现有适配器无法保证共用子集。",
+    "exit_criteria": [
+      "升级时核对上游钩子，只有删除本地分类后正反例、四协议开关及嵌套 null 往返仍全部通过才移除。"
+    ]
+  },
+  "migration": "每次打开会话从工具声明派生，不改已存会话、工具参数或连接设置。",
+  "residual_risks": [
+    "协议未给出复杂量词范围的精确阈值。静态检查覆盖文档明确排除的语法，不能保证任意复杂表达式均可编译。",
+    "本机 HTTP 演练与真实上游 eval-single.json（1/1）/ eval-batch.json（6/6，12 次 HTTP 200，countsAsR13RealModel: true）已完成；均在显式声明 supportsStrictMode: true 的 /v1/responses 与内存探针记录器下验证，不代表生产导出、用户应答或第三方默认未声明 strict 连接的行为。",
+    "复查日重跑两份回归测试与 R13，预期 14 个声明、11 个探针工具、零未授权 strict。任一不符即重开。"
+  ]
+}

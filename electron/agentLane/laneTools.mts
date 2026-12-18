@@ -1,4 +1,4 @@
-// Agent lane · 能力契约 → pi 的 `AgentTool` 工具面（`pi-agent-core@1.7.0` + `pi-coding-agent@1.7.0`）
+// Agent lane · 能力契约 → pi 的 AgentTool 工具面
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import type { Tool } from '@earendil-works/pi-ai';
 import { makeStrictJsonSchema } from '@earendil-works/pi-ai/api/constrained-sampling';
@@ -115,20 +115,64 @@ export type LaneApprovalDecisionReader = (toolCallId: string) => LaneApprovalDec
 export type LaneApprovalAnswerReader = (toolCallId: string) => string | undefined;
 
 /**
- * 上游严格语法编译器（OpenAI / Anthropic Structured Outputs `strict: true`）拒绝的值级校验关键字：
- * `pi-ai@1.7.0` 的 `makeStrictJsonSchema` 默认不剥离数值上下界、
- * 数组长度或正则；携带这些关键字的工具保持 `constrainedSampling: false`，交由 `execute` 内 Zod 运行时精确校验。
+ * 工具装配只取协议交集，实际是否开启由 pi-ai 按连接能力决定。核对于 2026-12-19。
+ * OpenAI（标准模型）https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas
+ * 严格工具 https://developers.openai.com/api/docs/guides/function-calling#strict-mode
+ * Anthropic https://platform.claude.com/docs/en/build-with-claude/structured-outputs#json-schema-limitations
+ *
+ * 结构归 @earendil-works/pi-ai 1.10.0 的 makeStrictJsonSchema（dist/api/constrained-sampling.js）。
+ * 它将对象封闭、全部字段列入 required，缺省字段允许 null，并拒绝以下结构，无需在此重复判断：
+ * $ref、$defs、definitions、allOf、oneOf、patternProperties、dependentSchemas、dependencies、
+ * unevaluatedProperties、propertyNames、contains、prefixItems、not、if、then、else，
+ * 非 false 的 additionalProperties、含对象或数组的 anyOf、元组 items、无 type 且无 anyOf/enum 的节点。
+ * OpenAI 两个适配器只用此结构检查。anthropic-messages.js:1381-1414 另查部分取值，未覆盖字符串长度。
  */
 const STRICT_COMPILER_UNSUPPORTED_KEYS = new Set([
+  // OpenAI 支持以下数值和长度边界，Anthropic 的 Not supported 明确拒绝两类约束（HTTP 400）。
   'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf',
-  'minLength', 'maxLength', 'pattern', 'minItems', 'maxItems', 'uniqueItems', 'format',
+  'minLength', 'maxLength',
+  // Anthropic 数组只允许 minItems 0/1。OpenAI 还支持 maxItems，未列出其余三项。
+  'maxItems', 'uniqueItems', 'minContains', 'maxContains',
+  // 两份支持清单均未列出对象计数，pi-ai 也明确按 Anthropic 400 处理这两项。
+  'minProperties', 'maxProperties',
+  // OpenAI 的不支持组合项，Anthropic 未列为支持，pi-ai 的结构检查未拦。
+  'dependentRequired',
 ]);
+
+// OpenAI 的九种 format 均在 Anthropic 支持清单内。后者另有 uri，不在交集内。
+const STRICT_COMPILER_SUPPORTED_STRING_FORMATS = new Set([
+  'date-time', 'time', 'date', 'duration', 'email', 'hostname', 'ipv4', 'ipv6', 'uuid',
+]);
+
+// OpenAI 支持 pattern。Anthropic 的 Pattern support 允许全串或局部匹配、字符类、分组和简单量词，
+// 排除反向引用、环视和词边界。复杂大范围量词无公开阈值，不猜上限。
+function hasUnsupportedStrictRegexFeatures(value: unknown): boolean {
+  if (typeof value !== 'string') return true;
+  try { new RegExp(value); } catch { return true; }
+  let inClass = false;
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i];
+    if (char === '\\') {
+      // 成对消费转义，避免把 \\b 当成词边界，或让 \] 提前结束字符类。类内 \b 是退格。
+      const escaped = value[++i];
+      if (!inClass && (/[1-9bB]/.test(escaped) || (escaped === 'k' && value[i + 1] === '<'))) return true;
+    } else if (char === '[') inClass = true;
+    else if (char === ']') inClass = false;
+    else if (!inClass && char === '(' && /^\(\?<?[=!]/.test(value.slice(i, i + 4))) return true;
+  }
+  return false;
+}
 
 export function hasStrictCompilerUnsupportedKeywords(node: unknown): boolean {
   if (Array.isArray(node)) return node.some(hasStrictCompilerUnsupportedKeywords);
   if (!node || typeof node !== 'object') return false;
   for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
-    if (STRICT_COMPILER_UNSUPPORTED_KEYS.has(key) && value !== undefined) return true;
+    if (value === undefined) continue;
+    if (STRICT_COMPILER_UNSUPPORTED_KEYS.has(key)) return true;
+    if (key === 'pattern' && hasUnsupportedStrictRegexFeatures(value)) return true;
+    if (key === 'format' && (typeof value !== 'string' || !STRICT_COMPILER_SUPPORTED_STRING_FORMATS.has(value))) return true;
+    // OpenAI 支持 minItems，Anthropic 仅接受数字 0 和 1（同 pi-ai anthropic-messages.js:1409）。
+    if (key === 'minItems' && value !== 0 && value !== 1) return true;
     // `properties` 的键名是业务字段名（如叫 `format` 的业务属性），只递归检查属性自身的 schema 对象。
     if (key === 'properties' && value && typeof value === 'object' && !Array.isArray(value)) {
       if (Object.values(value as Record<string, unknown>).some(hasStrictCompilerUnsupportedKeywords)) return true;
@@ -141,7 +185,7 @@ export function hasStrictCompilerUnsupportedKeywords(node: unknown): boolean {
 
 /**
  * 语法级约束采样派生：仅当工具发布 schema 可无损转为 strict JSON schema 且不含上游严格语法编译器拒绝的值级校验关键字时开启，
- * 其余含开放字典（如 `z.record`）或数值/长度/正则界限的工具显式回退为 `false`。
+ * 其余工具保留完整发布参数并关闭严格采样，执行时仍用原始 Zod 校验。
  */
 function deriveConstrainedSampling(parameters: Tool['parameters']): AgentTool<Record<string, unknown>, unknown>['constrainedSampling'] {
   if (hasStrictCompilerUnsupportedKeywords(parameters)) return false;

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { createInitialSystemMessage, createModels, normalizeContext, toToolDeclaration, validateToolArguments,
   type JsonObject, type Tool } from '@earendil-works/pi-ai'
 import { makeStrictJsonSchema } from '@earendil-works/pi-ai/api/constrained-sampling'
+import { compile } from '@earendil-works/pi-schema'
 import baseline from '../../scripts/model-schema-baseline.json'
 import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
 import { mcpProfileTools } from '../shared/agentCapabilities/modelFacingToolRegistry'
@@ -86,16 +87,18 @@ async function capture(protocol: number, enabled: boolean, tools: Tool[]) {
 }
 
 const preferred = [
-  'look_at_canvas', 'read_script',
+  'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup',
+  'ask_user', 'check_job', 'search_library', 'undo', 'export_video', 'cancel_job', 'save_skill',
   'read', 'edit', 'write', 'bash', 'powershell',
 ]
-// Keep the original internal cohort under test even when a new pattern disables strict sampling.
-const referenceFree = [
-  'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup',
-  'check_job', 'search_library', 'undo', 'export_video', 'cancel_job',
-]
-const optional: Record<string, string[]> = {
-  read_script: ['scope'],
+const optional: Record<string, JsonObject> = {
+  read_script: { scope: null },
+  write_node_text: { mode: null },
+  start_model_setup: { provider: null },
+  ask_user: { questions: [{ question: 'x', options: null, multiSelect: null, note: null }] },
+  search_library: { kind: null, language: null, model: null },
+  undo: { expectedRevision: null },
+  export_video: { outputName: null, aspectRatio: null, resolution: null, quality: null },
 }
 
 let tools: Tool[]
@@ -145,6 +148,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
   expect(shared.sort()).toEqual(['find_transcript', 'look_at_canvas', 'look_at_media', 'preview_timeline',
     'read_script', 'read_timeline', 'read_transcript', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
+  expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
   expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(108)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
@@ -152,14 +156,36 @@ it('accounts for both profiles, native factories, shared verb identities and the
   }
 })
 
+// Independently allow only required keys and null alternatives at originally optional fields.
+function strictProjection(source: JsonSchemaObject): JsonSchemaObject {
+  if (source.type === 'array') return { ...source, items: strictProjection(source.items as JsonSchemaObject) }
+  if (source.type !== 'object') return source
+  const required = new Set(source.required as string[] | undefined)
+  const properties = Object.fromEntries(Object.entries(source.properties as Record<string, JsonSchemaObject>).map(([key, child]) => {
+    const schema = strictProjection(child)
+    return [key, required.has(key) ? schema : { anyOf: [schema, { type: 'null' }] }]
+  }))
+  return { ...source, properties, required: Object.keys(properties) }
+}
+
+function checkPaddedNulls(row: WireTool, tool: Tool, minimal: JsonObject, padded: JsonObject) {
+  const { name } = tool
+  expect(wireAccepts(row, minimal), name).toBe(false)
+  expect(wireAccepts(row, padded), name).toBe(true)
+  expect(compile(row.parameters).check(padded), name).toBe(true)
+  const local = validateToolArguments(tool, { type: 'toolCall', id: 'nulls', name, arguments: padded })
+  expect(local, name).toStrictEqual(minimal)
+  expect(catalog.find(t => t.name === name)!.schema.safeParse(local).success, name).toBe(true)
+}
+
 function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
   expect(rows.map(t => t.name).sort()).toEqual(tools.map(t => t.name).sort())
-  for (const name of referenceFree) {
+  for (const name of published.keys()) {
     const schema = rows.find(row => row.name === name)!.parameters
-    expect(JSON.stringify(schema), name).not.toMatch(/"\$(?:defs|ref)":/)
-  }
-  for (const name of ['stage_shot', 'edit_timeline']) {
-    const schema = rows.find(row => row.name === name)!.parameters
+    if (name !== 'stage_shot' && name !== 'edit_timeline') {
+      expect(JSON.stringify(schema), name).not.toMatch(/"\$(?:defs|ref)":/)
+      continue
+    }
     expect(schema.type, name).toBe('object')
     expect(schema, name).not.toHaveProperty('$ref')
     expect(schema.$defs, name).toStrictEqual(published.get(name)!.$defs)
@@ -184,21 +210,20 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
     if (!published.has(name)) continue
     if (strict && optional[name]) {
       const minimal = inputs.find(([n, , , w]) => n === name && w === 'normal')![2]
-      const padded = { ...minimal, ...Object.fromEntries(optional[name].map(key => [key, null])) }
-      expect(wireAccepts(row, padded), name).toBe(true)
-      const local = validateToolArguments(tool, { type: 'toolCall', id: 'nulls', name, arguments: padded })
-      expect(local, name).toEqual(minimal)
-      expect(catalog.find(t => t.name === name)!.schema.safeParse(local).success, name).toBe(true)
+      checkPaddedNulls(row, tool, minimal, { ...minimal, ...optional[name] })
+      if (name === 'ask_user') {
+        const options = [{ label: 'A' }, { label: 'B' }]
+        checkPaddedNulls(row, tool, { questions: [{ question: 'x', options }] }, {
+          questions: [{ question: 'x', multiSelect: null, note: null,
+            options: options.map(option => ({ ...option, id: null, description: null, recommended: null })) }],
+        })
+      }
     }
     if (isDeepStrictEqual(row.parameters, original)) identical++
     // Independently pin the permitted edits, including every nested constraint in the old branch.
     const source = published.get(name)!
-    const properties = { ...source.properties as Record<string, unknown> }
-    if (strict) for (const key of optional[name] ?? []) {
-      properties[key] = { anyOf: [properties[key], { type: 'null' }] }
-    }
-    const required = strict ? Object.keys(properties) : source.required ?? (protocol === 3 ? [] : undefined)
-    expect(row.parameters, name).toStrictEqual({ ...source, properties, ...(required ? { required } : {}) })
+    const normal = protocol === 3 ? { ...source, required: source.required ?? [] } : source
+    expect(row.parameters, name).toStrictEqual(strict ? strictProjection(source) : normal)
   }
   const timeline = rows.find(t => t.name === 'edit_timeline')!
   for (const value of ['', ' \n']) {
@@ -208,7 +233,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
     expect(wireAccepts(timeline, { ...base, operations: [{ ...move, clipId: value }] })).toBe(false)
     expect(wireAccepts(timeline, { ...base, operations: [{ kind: 'text', action: 'edit', clipId: 'c', text: value }] })).toBe(false)
   }
-  expect(identical).toBe(protocol === 3 ? 16 : (enabled ? 23 : 25))
+  expect(identical).toBe(protocol === 3 ? (enabled ? 11 : 16) : (enabled ? 17 : 25))
 }
 
 function wireAccepts(tool: WireTool, args: JsonObject): boolean {
@@ -239,13 +264,22 @@ function declarationVerdict(spec: typeof catalog[number], args: JsonObject, prep
 function checkCorpus(rows: WireTool[], enabled: boolean) {
   let rawGap = 0, preparedGap = 0, reverse = 0
   const gaps: Record<string, number> = {}
+  const coercions: string[] = []
+  const validators = new Map(rows.filter(row => published.has(row.name)).map(row => [row.name, compile(row.parameters)]))
   for (const [name, id, args, wire, raw, reason, prepared = raw] of inputs) {
     const spec = catalog.find(t => t.name === name)!
-    const accepted = wireAccepts(rows.find(t => t.name === name)!, args)
+    const row = rows.find(t => t.name === name)!
+    // Strict sampling checks the original JSON. validateToolArguments also coerces values.
+    const accepted = validators.get(name)!.check(args)
+    const parsed = wireAccepts(row, args)
+    if (parsed !== accepted) {
+      expect(parsed, name).toBe(true)
+      coercions.push(name + '/' + id)
+    }
     const zod = declarationVerdict(spec, args, false)
     const canonical = declarationVerdict(spec, args, true)
     expect([accepted, zod, canonical], [name, id, reason].join('/')).toEqual([
-      wire === 'both' || (wire === 'normal' && !enabled), raw, prepared,
+      wire === 'both' || wire === (enabled ? 'strict' : 'normal'), raw, prepared,
     ])
     if (accepted && zod !== 'ok') rawGap++
     if (accepted && canonical !== 'ok') {
@@ -254,9 +288,12 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
     }
     if (!accepted && canonical === 'ok') reverse++
   }
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual([108, 27, 30, enabled ? 3 : 2])
+  // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
+  // the null branch of outputName, but the actual pattern must still reject that string.
+  expect(coercions).toEqual(enabled ? ['export_video/blank'] : ['read_script/null'])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [108, 27, 30, 9] : [108, 26, 29, 2])
   expect(gaps).toEqual({
-    read_script: 1, read_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
+    ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
     read_transcript: 1, draft_shots: 10, edit_timeline: 3, delete_from_canvas: 1,
   })
 }
@@ -335,7 +372,7 @@ it('captures tools/list and reconciles every frozen finding by identity', async 
 
 // Raw JSON is sent independently to the captured schema and the declaration. The final
 // column overrides the raw verdict only when preparation repairs or rejects the input.
-type Sample = [tool: string, id: string, args: JsonObject, wire: 'both' | 'normal' | 'neither',
+type Sample = [tool: string, id: string, args: JsonObject, wire: 'both' | 'normal' | 'strict' | 'neither',
   raw: string, reason: string, prepared?: string]
 const inputs: Sample[] = [
   ['look_at_canvas', 'empty', {}, 'both', 'ok', '无参数'],
@@ -343,7 +380,7 @@ const inputs: Sample[] = [
   ['read_script', 'default', {}, 'normal', 'ok', '省略 scope'],
   ['read_script', 'selection', {"scope":"selection"}, 'both', 'ok', '合法范围'],
   ['read_script', 'bad', {"scope":"page"}, 'neither', 'invalid_enum_value:scope', '范围枚举外'],
-  ['read_script', 'null', {"scope":null}, 'both', 'invalid_type:scope', '空值与缺省不同'],
+  ['read_script', 'null', {"scope":null}, 'strict', 'invalid_type:scope', '空值与缺省不同'],
   ['read_timeline', 'range', {"startFrame":1,"endFrame":2}, 'both', 'ok', '成对递增'],
   ['read_timeline', 'half', {"startFrame":1}, 'both', 'custom:endFrame', '缺右端'],
   ['read_timeline', 'back', {"startFrame":2,"endFrame":1}, 'both', 'custom:endFrame', '范围倒置'],
@@ -357,7 +394,7 @@ const inputs: Sample[] = [
   ['arrange_canvas', 'category', {"categoryId":"c","links":[{"fromId":"a","toId":"b"}]}, 'both', 'custom:categoryId', '类别仅用于重排'],
   ['make_artifact', 'text', {"fileType":"text","title":"t","content":"x"}, 'both', 'ok', '内容与标题齐全'],
   ['make_artifact', 'blank', {"fileType":"text","title":" ","content":"x"}, 'neither', 'too_small:title', '标题去空白后为空'],
-  ['write_node_text', 'default', {"nodeId":"n","text":"x"}, 'both', 'ok', '省略 mode'],
+  ['write_node_text', 'default', {"nodeId":"n","text":"x"}, 'normal', 'ok', '省略 mode'],
   ['write_node_text', 'append', {"nodeId":"n","text":"x","mode":"append"}, 'both', 'ok', '追加正文'],
   ['write_node_text', 'blank', {"nodeId":"n","text":"","mode":"append"}, 'neither', 'too_small:text', '正文为空'],
   ['stage_shot', 'edit', {"target":{"directorNodeId":"n"},"baseRevision":"r","edits":[{"op":"replace","path":"/shots/a/window","value":[0,2]}]}, 'both', 'ok', '修改具备目标与版本'],
@@ -367,10 +404,10 @@ const inputs: Sample[] = [
   ['stage_shot', 'create', {"plan":{"scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[0,2],"transitionIn":"cut","subject":"a","size":"中景","angle":{"over_shoulder":"a"},"height":"eye","move":{"kind":"static"}}]}}, 'both', 'ok', '完整计划'],
   ['stage_shot', 'reference', {"plan":{"scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[0,2],"transitionIn":"cut","subject":"missing","size":"中景","angle":{"over_shoulder":"a"},"height":"eye","move":{"kind":"static"}}]}}, 'both', 'ok', '计划引用未声明角色', 'capability_input_invalid'],
   ['stage_shot', 'window', {"plan":{"scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[2,1],"transitionIn":"cut","subject":"a","size":"中景","angle":{"over_shoulder":"a"},"height":"eye","move":{"kind":"static"}}]}}, 'both', 'custom:plan.shots.0.window', '窗口倒置', 'capability_input_invalid'],
-  ['start_model_setup', 'default', {}, 'both', 'ok', '省略 provider'],
+  ['start_model_setup', 'default', {}, 'normal', 'ok', '省略 provider'],
   ['start_model_setup', 'named', {"provider":"p"}, 'both', 'ok', '名称非空'],
   ['start_model_setup', 'blank', {"provider":" "}, 'neither', 'too_small:provider', '名称去空白后为空'],
-  ['ask_user', 'ask', {"questions":[{"question":"x"}]}, 'both', 'ok', '问题非空'],
+  ['ask_user', 'ask', {"questions":[{"question":"x"}]}, 'normal', 'ok', '问题非空'],
   ['ask_user', 'option', {"questions":[{"question":"x","options":[{"label":" "}]}]}, 'neither', 'too_small:questions.0.options.0.label', '选项去空白后为空'],
   ['ask_user', 'empty', {"questions":[]}, 'neither', 'too_small:questions', '至少一个问题'],
   ['preview_timeline', 'first', {"frame":0}, 'both', 'ok', '首帧'],
@@ -384,7 +421,7 @@ const inputs: Sample[] = [
   ['look_at_media', 'mix', {"query":"x","assetId":"a","waveform":{}}, 'both', 'custom:assetId', '搜索与波形互斥'],
   ['check_job', 'job', {"domain":"generation","jobId":"a"}, 'both', 'ok', '任务号非空'],
   ['check_job', 'blank', {"domain":"generation","jobId":""}, 'neither', 'too_small:jobId', '任务号为空'],
-  ['search_library', 'query', {"query":"x"}, 'both', 'ok', '仅给关键词'],
+  ['search_library', 'query', {"query":"x"}, 'normal', 'ok', '仅给关键词'],
   ['search_library', 'full', {"query":"x","kind":"video","language":"en","model":"m"}, 'both', 'ok', '过滤条件齐全'],
   ['search_library', 'blank', {"query":"","kind":"video","language":"en","model":"m"}, 'neither', 'too_small:query', '关键词为空'],
   ['read_transcript', 'from', {"fromFrame":1}, 'both', 'ok', '允许单端'],
@@ -431,12 +468,12 @@ const inputs: Sample[] = [
   ['edit_timeline', 'transition-remove', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","fromClipId":"c","toClipId":"d","action":"remove","type":"cut"}]}, 'neither', 'unrecognized_keys:operations.0', '移除禁带 type'],
   ['edit_timeline', 'text-edit', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"edit","clipId":"c","text":"x","scale":1}]}, 'neither', 'unrecognized_keys:operations.0', '编辑禁带布局'],
   ['edit_timeline', 'move-extra', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c","startFrame":1,"atFrame":1}]}, 'neither', 'unrecognized_keys:operations.0', '混入切分字段'],
-  ['undo', 'canvas', {"changeId":"c"}, 'both', 'ok', '省略版本'],
+  ['undo', 'canvas', {"changeId":"c"}, 'normal', 'ok', '省略版本'],
   ['undo', 'timeline', {"changeId":"timeline:v1:t","expectedRevision":"r"}, 'both', 'ok', '提供版本'],
   ['undo', 'blank', {"changeId":"","expectedRevision":"r"}, 'neither', 'too_small:changeId', '变更号为空'],
   ['delete_from_canvas', 'unique', {"nodeIds":["a","b"]}, 'both', 'ok', '节点唯一'],
   ['delete_from_canvas', 'duplicate', {"nodeIds":["a","a"]}, 'both', 'custom:nodeIds', '节点重复'],
-  ['export_video', 'minimal', {"expectedRevision":"r"}, 'both', 'ok', '省略导出选项'],
+  ['export_video', 'minimal', {"expectedRevision":"r"}, 'normal', 'ok', '省略导出选项'],
   ['export_video', 'full', {"expectedRevision":"r","outputName":"x","aspectRatio":"1:1","resolution":"720p","quality":"high"}, 'both', 'ok', '选项齐全'],
   ['export_video', 'blank', {"expectedRevision":"r","outputName":"","aspectRatio":"1:1","resolution":"720p","quality":"high"}, 'neither', 'too_small:outputName', '文件名为空'],
   ['cancel_job', 'job', {"domain":"export","jobId":"j"}, 'both', 'ok', '任务号非空'],
