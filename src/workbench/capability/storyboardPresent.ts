@@ -11,15 +11,7 @@ import { getDesktopBridge } from '../../desktop/bridge'
 import { resolveGeneratableGate } from '../creation/storyboard/strategyGate'
 import { generateAnchorCard, runStoryboardBatch } from '../creation/storyboard/exec/storyboardRowActions'
 import { mergeRunOutcomes, type GenerationRunOutcome } from '../generationCanvas/runner/generationRunOutcome'
-
-/** 他说了「不」那一支的回包：形状与成功那一支逐字相同，只有 `decision` 不一样。 */
-type StoryboardPresentResult = {
-  status: 'presented'
-  designId: string
-  shotIds: readonly string[]
-  decision: GenerationRunOutcome
-  operations?: string[]
-}
+import type { StoryboardPresentResult } from '../../../electron/shared/agentLane/generateUserDecision'
 
 function declined(designId: string, shotIds: readonly string[], outcomes: readonly GenerationRunOutcome[]): StoryboardPresentResult {
   return { status: 'presented' as const, designId, shotIds, decision: mergeRunOutcomes(outcomes) }
@@ -83,7 +75,7 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     const rows = deriveStoryboardBatch(runtimes().filter(row => scope.includes(row.shot.shotId!))).runnable
     const blocker = await resolveGeneratableGate(plan, projectId, getDesktopBridge()?.generationStrategy,
       rows.map(row => row.shot.shotId!))
-    if (blocker) throw new Error('storyboard_strategy_blocked')
+    if (blocker) return { status: 'blocked' as const, designId, shotIds: scope, blocker }
     await assertCurrent()
     // 整批：他在卡上点了确认、每一镜的出价开好那一刻就交回（发动机收敛第一刀第 3 步「交回 operation」）——不再等整批跑完才回话。
     // 之后的派发、结果、每一镜的结局都在各自的单镜 Run 里（`operations`），批量照常在画布上跑完。

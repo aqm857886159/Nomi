@@ -36,8 +36,8 @@ import type { ModelFacingToolExample as LaneToolExample, ModelFacingToolSpec as 
 import { VERB_EFFECTS, VERB_NEXT_ACTIONS, verbMaySubmitGeneration } from "../agentCapabilities/verbDeclaration";
 import { issuesFromToolError, publicToolInputIssues, renderToolInputIssue, safeToolIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
 import type { LaneToolPublicFailure } from "./laneToolFailureEnvelope";
-import { generationProblemOf, type GenerationProblem } from "../generationProblem";
-import { capabilityProjectionSpecFor, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
+import type { GenerationProblem } from "../generationProblem";
+import { capabilityProjectionSpecFor, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
 export {
   MODEL_TOOL_READ_TIMEOUT_MS as LANE_READ_TOOL_TIMEOUT_MS,
@@ -241,7 +241,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
             && entry.allowed?.every((v, i) => v === original.allowed?.[i]) : entry[key] === original[key]);
     }) ? input.issues : normalized;
   const allowed = input.allowed?.map(value => sanitizeCapabilityErrorText(value, 160)).filter(Boolean);
-  const problem = generationProblemOf(input.problem);
+  const problem = safeGenerationProblem(input.problem);
   const useInstead = toolField(input.useInstead);
   return {
     code, ...toolFailureAdvice(code, input),
@@ -252,11 +252,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
     ...(toolField(input.reason) ? { reason: input.reason } : {}),
     ...(input.recoveryAction ? { recoveryAction: input.recoveryAction } : {}),
     ...(input.targetSurface ? { targetSurface: input.targetSurface } : {}),
-    ...(problem ? { problem: {
-      ...problem, ...(problem.field ? { field: toolField(problem.field) || "(root)" } : {}),
-      ...(problem.nearest ? { nearest: sanitizeCapabilityErrorText(problem.nearest) } : {}),
-      ...(problem.allowed ? { allowed: problem.allowed.map(value => sanitizeCapabilityErrorText(value)).filter(Boolean) } : {}),
-    } } : {}),
+    ...(problem ? { problem } : {}),
   };
 }
 

@@ -18,7 +18,7 @@ import { verbMaySubmitGeneration, type VerbEffect, type VerbNextAction } from ".
 import { safeLaneFailure, type LaneToolFailureShape } from "./laneToolContract";
 import type { ToolInputIssue } from "./toolInputIssues";
 import { DRAFT_REFUSAL_NEXT_ACTION_EN, GENERATION_INPUT_INVALID_CODE, admissionNextActionEn, isAdmissionRejectionCode } from "../agentCapabilities/admissionRejectionHints";
-import { GENERATION_PROBLEM_NEXT_ACTION_EN, type GenerationProblem } from "../generationProblem";
+import { generationProblemNextActionEn, type GenerationProblem } from "../generationProblem";
 import {
   hasCapabilityErrorProjection,
   projectForModel,
@@ -96,12 +96,12 @@ export function laneFailureFromDecision(input: {
   // 表只有一份（`admissionRejectionHints.ts`），对外 MCP 读的是同一张。
   // 闭合原因说得出下一步（换最近的模型 / 用合法值 / 去掉这一格……）时按它说；`fix_field` 那一档仍按字段码的表说。
   const problem = code === GENERATION_INPUT_INVALID_CODE ? input.problem : undefined;
-  const problemNextAction = problem?.next && problem.next !== "fix_field"
-    ? `Nothing was submitted and nothing was charged. ${GENERATION_PROBLEM_NEXT_ACTION_EN[problem.next]}`
-    : undefined;
-  const draftNextAction = problemNextAction ?? (isAdmissionRejectionCode(input.admission)
-    ? admissionNextActionEn(input.admission)
-    : code === GENERATION_INPUT_INVALID_CODE ? DRAFT_REFUSAL_NEXT_ACTION_EN : undefined);
+  const problemAction = generationProblemNextActionEn(problem);
+  const draftNextAction = problemAction
+    ? `Nothing was submitted and nothing was charged. ${problemAction}`
+    : isAdmissionRejectionCode(input.admission)
+      ? admissionNextActionEn(input.admission)
+      : code === GENERATION_INPUT_INVALID_CODE ? DRAFT_REFUSAL_NEXT_ACTION_EN : undefined;
   const projection = projectForModel({
     code,
     toolName: input.toolName,

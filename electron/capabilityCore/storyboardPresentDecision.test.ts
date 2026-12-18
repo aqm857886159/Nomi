@@ -18,8 +18,103 @@ import { describe, expect, it, vi } from 'vitest'
 import { presentStoryboardAuthoring } from './mcpGenerationMultiShot'
 import { createExtendedLaneTools } from '../agentLane/laneExtendedTools'
 import { GENERATE_USER_DECISION_KEY } from '../shared/agentLane/generateUserDecision'
+import { verbToTransportCall } from '../agentLane/laneVerbTransport'
+import { candidate, lease, now, registry } from './agentPanelSpendConfirmTestUtils'
+import { createPiGenerationTransportAdapterForTest } from './generationPlanning.testkit'
+import { withFixedCatalog } from './generationFixedCatalog.testkit'
+import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from './mcpGenerationTools'
+import { rpcErrorFromPayload, rpcErrorWirePayload } from './mcpRpcError'
+import { toolErrorResult } from './mcpToolErrorResults'
+import type { ResolveBlocker } from '../shared/videoCapabilities/planResolver'
 
 const DESIGN_ID = 'design-1'
+const split = { kind: 'split', proposal: { shotId: 's1', durationSec: 12, durationMax: 8, modelLabel: 'Film',
+  modeLabel: 'Video', pieces: [{ durationSec: 8 }, { durationSec: 4 }], suggestFirstLast: true } } satisfies ResolveBlocker
+const merge = { kind: 'merge', proposal: { id: 'pair', shotIds: ['s1', 's2'], shotDurations: [1, 3],
+  durationSec: 4, totalSec: 4, modelKey: 'film', modelLabel: 'Film', modeId: 'video', modeLabel: 'Video',
+  durationMin: 4, durationMax: 8, advisory: false } } satisfies ResolveBlocker
+const blocked = (blocker: unknown) => ({ status: 'blocked', designId: DESIGN_ID, shotIds: ['s1', 's2'], blocker })
+const duration = { code: 'duration_not_in_mode', field: 'shots.s1.durationSec' }
+
+describe('storyboard refusal across planning, generate and external RPC', () => {
+  it('keeps untrusted field text and private facts out of the external problem', () => {
+    const error = { code: 'generation_input_invalid', message: 'Invalid duration', problem: {
+      ...duration, field: 'untrusted field text', max: 8, next: 'use_allowed_value', retryable: true,
+      charged: false, value: 12, storyboardAction: { kind: 'split', shotId: 's1', pieces: [8, 4] },
+    } }
+    const wire = rpcErrorWirePayload(error)
+    expect(wire).toMatchObject({ problem: { ...duration, field: '(root)', max: 8 } })
+    expect(JSON.stringify(wire)).not.toMatch(/untrusted field text|storyboardAction|"value"/)
+  })
+
+  it.each([
+    [split, { ...duration, max: 8 }, /s1.*8\+4s/i],
+    [merge, { ...duration, min: 4, max: 8 }, /s1\(1s\).*s2\(3s\).*merge/i],
+    [{ ...merge, proposal: { ...merge.proposal, shotDurations: [0, 0], durationSec: 0, totalSec: 0 } },
+      { ...duration, min: 4, max: 8 }, /s1\(0s\).*s2\(0s\).*extend.*at least 4s/i],
+    [{ kind: 'issue', issue: { code: 'model.missing', shotId: 's1', params: { requested: 'missing-film' } } },
+      { code: 'unknown_model', field: 'shots.s1.modelKey' }, /missing-film.*catalog/i],
+    [{ kind: 'issue', issue: { code: 'no.candidates', shotId: 's1', params: {} } },
+      { code: 'no_default_model', media: 'video', field: 'shots.s1.modelKey' }, /no default video model/i],
+  ] as const)('keeps the same public reason for %o', async (blocker, facts, message) => {
+    const operations = createInMemoryGenerationOperationStore()
+    await operations.create({ operationId: DESIGN_ID, projectId: lease.projectId, candidate: candidate(), now: now(),
+      origin: { host: 'nomi', sourceDocument: { documentId: 'doc-1', revision: 1, contentHash: 'hash' } } })
+    const planning = createGenerationPlanningHandler(withFixedCatalog({ registry, operations,
+      requestRendererDecision: async op => {
+        expect(op).toBe('storyboard.present')
+        return blocked(blocker)
+      },
+    }))
+    const transport = createPiGenerationTransportAdapterForTest(lease, { planning, leaseFor: () => lease })
+    const tool = createExtendedLaneTools({ execute: async (call, signal) =>
+      (await transport.tryExecute(verbToTransportCall(call, [])!.call, signal))! }).find(t => t.name === 'generate')!
+    const params = { operationId: DESIGN_ID }
+    const receipt = await tool.execute(tool.schema.parse(params), { toolCallId: 'present', signal: new AbortController().signal })
+    const problem = { ...facts, retryable: true, charged: false }
+    const nextAction = expect.stringMatching(facts.code === 'duration_not_in_mode' ? /update the plan.*generate again/ : /model/i)
+    const expected = { code: 'generation_input_invalid', problem, message: expect.stringMatching(message), nextAction }
+    expect(receipt).toMatchObject({ ok: false, failure: expected })
+    const error = await planning({ capability: 'present', params, lease, origin: { host: 'external' } }).catch(e => e)
+    const wire = rpcErrorWirePayload(error)
+    expect(wire).toMatchObject(expected)
+    const decoded = rpcErrorFromPayload(JSON.parse(JSON.stringify({ error: wire })), 500)
+    const reply = toolErrorResult('nomi_operation_plan', decoded, 'en')
+    expect(reply).toMatchObject({ isError: true, structuredContent: { nomiOutcome: {
+      errorCode: 'generation_input_invalid', problem, message: expect.stringMatching(message), nextAction,
+    } } })
+    expect(JSON.stringify([receipt, wire, reply])).not.toMatch(/storyboardAction|generation_not_started|generation_execution_failed/)
+  })
+
+  it.each([
+    ['duration.underflow', { min: 4, wanted: 1 }, { ...duration, min: 4 }, /s1.*minimum.*4s.*1s.*merge/i],
+    ['duration.underflow', { min: 4, max: 8, wanted: 2 }, { ...duration, min: 4, max: 8 }, /durationSec >= 4/],
+    ['duration.overflow', { max: 8, wanted: 12 }, { ...duration, max: 8 }, /at most 8 seconds.*12/],
+    ['duration.unsupported', { modeLabel: 'Video' }, duration, /no duration setting/],
+    ['mode.missing', {}, { code: 'mode_not_in_model' }, /Film cannot do/],
+    ['mode.fallback', { requested: 'wide' }, { code: 'mode_not_in_model' }, /Film cannot do wide/],
+    ['param.unknown', { key: 'zoom' }, { code: 'parameter_not_allowed' }, /zoom/],
+  ] as const)('maps %s from resolver facts', async (code, params, problem, message) => {
+    const issue = { code, shotId: 's1', params: { modelLabel: 'Film', ...params } }
+    await expect(presentStoryboardAuthoring('doc', lease.projectId, DESIGN_ID, undefined, async () => blocked({ kind: 'issue', issue })))
+      .rejects.toMatchObject({ code: 'generation_input_invalid', problem, message: expect.stringMatching(message) })
+  })
+
+  it.each([
+    blocked(undefined), blocked(null), blocked({ kind: 'split' }), blocked({ kind: 'unknown' }),
+    blocked({ ...split, proposal: { ...split.proposal, pieces: [{ durationSec: '8' }] } }),
+    blocked({ ...merge, proposal: { ...merge.proposal, shotDurations: [1] } }),
+    blocked({ ...merge, proposal: { ...merge.proposal, shotDurations: [-1, 5] } }),
+    blocked({ kind: 'issue', issue: { code: 'unknown', params: {} } }),
+    blocked({ kind: 'issue', issue: { code: 'duration.underflow', params: { min: 'four' } } }),
+    blocked({ kind: 'issue', issue: { code: 'param.unknown', params: {} } }),
+    blocked({ kind: 'issue', issue: { code: 'mode.missing', params: { modelLabel: 42 } } }),
+    { ...blocked(split), designId: 'other' }, { ...blocked(split), shotIds: [null] },
+  ])('rejects mismatched or malformed receipts %o', async receipt => {
+    await expect(presentStoryboardAuthoring('doc', lease.projectId, DESIGN_ID, undefined, async () => receipt))
+      .rejects.toThrow('storyboard_presentation_receipt_mismatch')
+  })
+})
 /** 渲染层那一侧的回包。`decision` 缺席 = 旧渲染层 / 没有人答过。 */
 function renderer(decision?: unknown) {
   return vi.fn(async (op: string) => {

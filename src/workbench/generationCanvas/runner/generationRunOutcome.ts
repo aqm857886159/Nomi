@@ -25,17 +25,8 @@ import type { GenerationNodeResult } from '../model/generationCanvasTypes'
 // `requestRendererDecision`，它**本来就一直等到用户答完**（那个通道刻意没有墙钟，
 // 见 `rendererBridge.requestRendererDecision`），结局天然在回包里。再架一个 waiter
 // 就是同一件事的第二套机制（P1）。所以这里做的只有一件事：**别把结局扔掉**。
-import type { GenerateUserDecision } from '../../../../electron/shared/agentLane/generateUserDecision'
-
-export type GenerationRunOutcome =
-  /** 用户同意了，至少一次提交真的发出去了。 */
-  | 'started'
-  /** 用户没同意这次（点了取消 / 关掉 / 点遮罩）。**不是错误**：没有任何东西坏了。 */
-  | 'declined'
-  /** 压根没有要跑的东西，所以一张卡都没弹过（都已经有结果了 / 范围里没有可跑的行）。 */
-  | 'nothing-to-run'
-  /** 拿不到执行上下文（没有打开的项目 / 项目在中途被换掉）。这是真错误。 */
-  | 'unavailable'
+import type { GenerationRunOutcome } from '../../../../electron/shared/agentLane/generateUserDecision'
+export type { GenerationRunOutcome } from '../../../../electron/shared/agentLane/generateUserDecision'
 
 /**
  * 一次 present 里可能问好几次（每个锚卡一次、批量一次）。合成一个结局的规则，按**用户看到的**排：
@@ -46,13 +37,6 @@ export function mergeRunOutcomes(outcomes: readonly GenerationRunOutcome[]): Gen
   if (outcomes.includes('unavailable')) return 'unavailable'
   if (outcomes.includes('declined')) return 'declined'
   return outcomes.includes('started') ? 'started' : 'nothing-to-run'
-}
-
-/** 渲染层的结局 → 模型面那一格（`GENERATE_USER_DECISION_KEY` 读的就是它）。 */
-export function generateUserDecisionOfRunOutcome(outcome: GenerationRunOutcome): GenerateUserDecision | undefined {
-  if (outcome === 'started') return { outcome: 'approved' }
-  if (outcome === 'declined') return { outcome: 'declined' }
-  return undefined
 }
 
 export type RunGenerationNodesBatchResult = {
