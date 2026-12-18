@@ -8,12 +8,20 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "candidate",
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/agentLane/gpt6Responses.test.ts"
+  },
   "evidence": [
     "electron/agentLane/gpt6Responses.test.ts",
-    "electron/catalog/gpt6ResponsesUpgrade.test.ts"
+    "electron/catalog/gpt6ResponsesUpgrade.test.ts",
+    "docs/evidence/2026-12-18-gpt6-luna-terra-responses-r13/eval-single.json"
   ],
-  "completionCommits": [],
+  "completionCommits": [
+    "32cd9d834d5722c27d943ce7f23fe8f28caa586a"
+  ],
   "rootCauseContract": "docs/fixes/2026-12-18-gpt6-luna-terra-responses-protocol.root-cause.json",
   "context": {
     "kind": "not-context-related",
