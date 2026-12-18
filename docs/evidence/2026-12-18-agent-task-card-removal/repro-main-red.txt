@@ -1,0 +1,11 @@
+# pb05 改写后在 main 77d70f23d 上跑（中文轨，零花费回环）：7 条违反，步骤 15/15 走通
+# 三个时刻都有：创作页那一轮之后 / 三镜在飞（任务中心「等你处理」、聊天指向不是生成中）/ 三镜都出了结果（聊天里还有两处 task 在转）
+
+[full-walk] ✖ 铁律 5（spinner-without-deadline）@ (步骤之间)：「创作页那一轮之后」时这个转圈还在（已 18s），它没有登记时限，而它等的事已经结束（Run：ab2cff=draft）
+[full-walk] ✖ 铁律 4（handed-over-plan-awaits-user）@ 打开任务中心：这三镜是一批在跑的，没有一份「等你处理」的制作：全自动档已经把三镜交给画布、供应商门口正在受理，任务中心却有一组「等你处理」
+[full-walk] ✖ 铁律 4（chat-pointers-miss-generating）@ 看聊天：那一次生成下面三镜各一行、都在生成中：三镜已经交给供应商在生成，聊天里那一次生成下面应当三行都是「生成中」，实际：一行都没有
+[full-walk] ✖ 铁律 5（spinner-without-deadline）@ (步骤之间)：「三镜都出了结果」时这个转圈还在（已 61s），它没有登记时限，而它等的事已经结束（Run：ab2cff=draft、3de370=draft、h230xp=completed、v2ccow=completed、ysg9cz=completed）
+[full-walk] ✖ 铁律 4（chat-pointers-miss-result）@ 看聊天：三镜都是缩略图、写着已生成，没有还在转的：三镜在画布上都出了结果，聊天里那一次生成下面应当三行缩略图、写着已生成，实际：一行都没有
+[full-walk] ✖ 铁律 5（chat-spinner-after-shots-done）@ 看聊天：三镜都是缩略图、写着已生成，没有还在转的：三镜都出了结果，聊天里还有 2 处在转：task / task
+[full-walk] ✖ 铁律 5（spinner-without-deadline）@ (步骤之间)：「收尾」时这个转圈还在（已 96s），它没有登记时限，而它等的事已经结束（Run：ab2cff=draft、3de370=draft、h230xp=completed、v2ccow=completed、ysg9cz=completed）
+[full-walk] pb05-pause-resume/base：7 条违反，步骤 15/15 走通

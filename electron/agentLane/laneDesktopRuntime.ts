@@ -34,7 +34,6 @@ import { catalogAvailabilityFor } from '../capabilityCore/modelSpecRead'
 import type { ProjectSurfaceSession } from '../capabilityCore/canvasReadSurfaceRegistry'
 import { parseLaneCommand } from './laneCommandCodec'
 import { readSkillRecords, isCreatorVisibleSkill } from '../skills/skillStore'
-import { createDesktopLaneTasks, extractCreatedTaskRunId } from './laneDesktopTasks'
 import { createDesktopLaneSpend } from './laneDesktopSpend'
 import { createDesktopLaneAttachments } from './laneDesktopAttachments'
 import { readLaneDeclaredDefaults } from './laneDesktopModelDefaults'
@@ -183,7 +182,6 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       const receipts = createProjectAgentProposalReceiptService({ projectRoot: projectDir, binding })
       let workspace: LaneWorkspaceHandle | undefined
       const effectiveApprovalPolicy = () => laneApprovalPolicyForOperation(workspace, composer)
-      const tasks = createDesktopLaneTasks(binding.projectId, () => workspace?.refreshTasks())
       const spend = createDesktopLaneSpend(binding.projectId, () => workspace?.refreshSpend())
       let ports: ReturnType<typeof createDesktopLaneTools>
       try { ports = createDesktopLaneTools({ session, binding, surface, context: () => activeInput, receipts, generationFactory, spendCard: spend,
@@ -192,13 +190,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
         availableModels: readLaneAvailableModels,
         // 闸和生成端逐次读取同一份策略，恢复轮结束后立即回到用户当前的档位。
         approvalPolicy: effectiveApprovalPolicy,
-        onTaskCreated: async (call, result) => {
-          if (!workspace) return
-          const runId = extractCreatedTaskRunId(result)
-          if (!runId || !tasks.resolve(runId)) return
-          await workspace.appendTaskNote({ productionRunId: runId, operationId: call.toolCallId })
-        },
-      }) } catch (error) { tasks.dispose(); spend.dispose(); throw error }
+      }) } catch (error) { spend.dispose(); throw error }
       // 回复语言与技能库一样是「每一刻都可能变的事实」：用户切界面语言、导入一个技能包，
       // 都发生在这条 lane 活着的时候。所以这里**不预先算好**——
       // 读放在下面 `systemPrompt` 的函数体里，由宿主在每个回合边界求值一次。
@@ -234,13 +226,12 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           },
           observeVisibility: true,
           onTrajectory: recordLaneTrajectory(binding.projectId),
-          tasks: tasks.resolve,
           spend: spend.resolve,
           attachments: createDesktopLaneAttachments(binding.projectId),
           modelDefaults: readLaneDeclaredDefaults,
           approval: { hasUserInterface: true, policy: effectiveApprovalPolicy },
         }))
-      } catch (error) { ports.dispose(); tasks.dispose(); spend.dispose(); throw error }
+      } catch (error) { ports.dispose(); spend.dispose(); throw error }
       const opened = workspace
       const owner = { binding, session, workspace, receipts,
         // 用户切档 → 主进程那份权威值当场跟着变（写口只有这一个）。外部 MCP、全自动调度、
@@ -287,10 +278,10 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       let exposed: LaneWorkspaceHandle
       try {
         exposed = bindLaneProjectSession(opened, canvasReadSurfaceRuntime.registry, session, () => {
-          ports.dispose(); tasks.dispose(); spend.dispose(); if (current === owner) current = undefined
+          ports.dispose(); spend.dispose(); if (current === owner) current = undefined
         })
       } catch (error) {
-        try { await opened.close() } finally { ports.dispose(); tasks.dispose(); spend.dispose() }
+        try { await opened.close() } finally { ports.dispose(); spend.dispose() }
         throw error
       }
       owner.workspace = exposed

@@ -13,8 +13,8 @@ import { readPendingSpend, subscribeResidentSurfaceLifecycle } from '../capabili
 // 动作之后要不要补刷，全靠渲染层自己记。14 天里这一带十几个 fix，多半是副本和账本对不上的某一个缝
 // （设计卡 docs/plan/2026-10-05-paid-card-in-conversation.md §5）。
 //
-// 现在事实只在 Run 账本里，这里只做一件事：**账本一变就让对话投影重读一次**，和任务卡同一条路
-// （`laneDesktopTasks.ts`）。读口只有 `residentSurfaceLifecycle.readPendingSpend` 一个。
+// 现在事实只在 Run 账本里，这里只做一件事：**账本一变就让对话投影重读一次**。
+// 读口只有 `residentSurfaceLifecycle.readPendingSpend` 一个。
 //
 // ── 什么时候重读 ──
 //

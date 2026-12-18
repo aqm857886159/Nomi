@@ -298,8 +298,6 @@ export async function openLaneWorkspace(
       if (command.kind !== 'trace-visible-ack') publish();
       return outcome;
     },
-    appendTaskNote: async (note) => { await awaitReady(); await active.appendTaskNote(note); },
-    refreshTasks: () => { if (!closed && !structuralPending) active.refreshTasks(); },
     refreshSpend: () => publish(),
     close: () => {
       if (closing) return closing;

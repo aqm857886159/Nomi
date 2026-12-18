@@ -8,7 +8,7 @@
 import React, { type JSX } from 'react'
 import type { LaneSnapshot } from '../../../../../electron/shared/agentLane/laneProjection'
 import { IconBrowser, IconSettings } from '../../../../vendor/tablerIcons'
-import { V4Intervention, V4Queue, V4TaskCard } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
+import { V4Intervention, V4Queue } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
 import { V4ContextRing } from '../../../../workbench/ai/v4/AgentPanelV4Context'
 import { NomiEntryPreview } from '../../../../ui/app-shell/shell/ShellNomiEntry'
 import { TooltipProvider } from '../../../../design'
@@ -156,16 +156,6 @@ function LaneReceiptCell({ lane }: { lane: (rejectReason: string) => LaneSnapsho
   return (
     <Piece>
       <V4ToolReceipt receipt={receipt} statusLabel={labels.toolStatus[receipt.status]} undoLabel={labels.task.undo} />
-    </Piece>
-  )
-}
-
-function TaskCell({ pick }: { pick: keyof ReturnType<typeof useV4Fixtures>['tasks'] }): JSX.Element {
-  const fx = useV4Fixtures()
-  const labels = useV4Labels()
-  return (
-    <Piece>
-      <V4TaskCard task={fx.tasks[pick]} labels={labels.task} />
     </Piece>
   )
 }
@@ -484,41 +474,6 @@ export const V4_VOCABULARY_STATES: readonly LabState[] = [
     source: '2026-09-06-agent-panel-v4.md · Process 板时刻 7',
     coverage: 'component-only',
     render: () => <ReceiptCell pick="stopped" />,
-  },
-  {
-    id: 'v4-task-queued',
-    name: '④ 任务卡 · 排队',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <TaskCell pick="queued" />,
-  },
-  {
-    id: 'v4-task-running',
-    name: '④ 任务卡 · 生成中（摘录 + 参数 + 进度）',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <TaskCell pick="running" />,
-  },
-  {
-    id: 'v4-task-complete',
-    name: '④ 任务卡 · 完成（三候选，采用带角标）',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <TaskCell pick="complete" />,
-  },
-  {
-    id: 'v4-task-failed',
-    name: '④ 任务卡 · 失败（未扣费 + 换模型重试）',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <TaskCell pick="failed" />,
-  },
-  {
-    id: 'v4-task-stopped',
-    name: '④ 任务卡 · 已停止',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <TaskCell pick="stopped" />,
   },
   {
     id: 'v4-intervention-irreversible',

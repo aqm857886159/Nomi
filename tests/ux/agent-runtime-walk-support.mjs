@@ -67,7 +67,6 @@ export const TOOL_RECEIPT = '[data-v4-block="tool"]'
  * 要看收据，先像用户那样点开它（`openProcess`）。
  */
 export const PROCESS = '[data-v4-block="process"]'
-export const TASK_CARD = '[data-v4-block="task"]'
 export const ERROR_BAR = '[data-v4-block="errorbar"]'
 export const QUEUE = '[data-v4-block="queue"]'
 export const QUEUE_ROW = `${QUEUE} > div[data-status]`

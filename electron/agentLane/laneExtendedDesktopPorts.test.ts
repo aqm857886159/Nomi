@@ -60,7 +60,7 @@ function setup() {
     librarySearch: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { items: [], totalMatches: 0, truncated: false, byteLength: 64 } })), dispose: vi.fn() },
     transcriptRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { operation: 'read_transcript' } })), dispose: vi.fn() },
     skillWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedSkillWrite), execute: vi.fn(async () => ({ ok: true as const, result: {} })), dispose: vi.fn() },
-    generation: vi.fn(() => undefined), receipts: { read: vi.fn(() => receipt) }, onTaskCreated: vi.fn(async () => undefined),
+    generation: vi.fn(() => undefined), receipts: { read: vi.fn(() => receipt) },
     spendCard: card.port,
   }
   const assembly = createLaneExtendedDesktopPorts(input)
@@ -315,13 +315,6 @@ describe('deferred desktop domain authority', () => {
     await expect(approval).rejects.toThrow('capability_cancelled')
     expect(await f.execute(value)).toMatchObject({ ok: false })
     expect(f.input.timelineWrite.execute).not.toHaveBeenCalled()
-  })
-  it('joins a successfully created draft to the domain task projection', async () => {
-    const f = setup(), value = call('draft_shots', { shots: [{ prompt: 'Create a short film' }] })
-    vi.mocked(f.input.generation).mockReturnValue({ tryExecute: vi.fn(async () => ({ ok: true as const, result: { runId: 'run-1' } })), withdrawPresentation: vi.fn(async () => undefined), readPresentationOutcome: vi.fn(async () => undefined), dispose: vi.fn() })
-    await f.prepareAndApprove(value)
-    expect(await f.execute(value)).toMatchObject({ ok: true })
-    expect(f.input.onTaskCreated).toHaveBeenCalledWith(value, { runId: 'run-1' })
   })
 })
 

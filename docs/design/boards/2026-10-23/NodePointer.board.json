@@ -207,7 +207,7 @@
         "zh-en",
         "dark"
       ],
-      "anchor": "未定",
+      "anchor": "[data-board=\"pointer.group\"]",
       "status": "implemented",
       "assertions": ["board:NodePointer/pointer.group"],
       "note": "生产组件 src/workbench/ai/pointer/NodePointer.tsx（canvas.node.highlight 在 reactFlow/generationCanvasReactFlowAdapter.ts#externalHighlightShellClass）；设计实验室屏 node-pointer，component-only——聊天宿主第③步接（SpendCardQ1 card.pointers）。"

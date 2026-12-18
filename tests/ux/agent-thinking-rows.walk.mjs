@@ -3,7 +3,7 @@
 import { expect, expectAbsent, proveProbe, clickOrFail } from './_assert.mjs'
 import { installFeelObserver } from './_feel-observer.mjs'
 import { FIXTURE_IMAGE_HANDLE, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
-import { CREATION_PANEL, DOCUMENT, PROCESS, TASK_CARD, THINKING_LINE, chooseAssistantModel, createRuntimeWalk,
+import { CREATION_PANEL, DOCUMENT, PROCESS, THINKING_LINE, chooseAssistantModel, createRuntimeWalk,
   hasToolResult, openProcess, recorded, sendCreation, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
@@ -45,10 +45,10 @@ try {
   await recorded(held.received, 'four real tool results')
   const panel = win.locator(CREATION_PANEL)
   const process = panel.locator(PROCESS)
-  // draft_shots 成功落任务卡，卡两边各自合并连续工作。失败的那一次不能多出一张卡。
-  await expect(process).toHaveCount(2)
-  expect(await panel.locator(`${PROCESS}, ${TASK_CARD}`).evaluateAll(rows => rows.map(row => row.getAttribute('data-v4-block')))).toEqual(['process', 'task', 'process'])
-  const parts = [process.first(), process.last()]
+  // draft_shots 成功不再落 Agent 任务卡（2026-12-18 删，设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）：
+  // 四次工具与思考是同一段不间断的工作，折成**一个**过程行；失败的那一次只算一次重试，不多出一行。
+  await expect(process).toHaveCount(1)
+  const parts = [process.first()]
   for (const part of parts) {
     await openProcess(part)
     const liveProcessProof = await proveProbe(part.locator(':scope > summary'), '运行中的过程摘要可见')
@@ -60,12 +60,10 @@ try {
   held.release({ type: 'text', text: '分镜已保存，已核对原文。' })
   await expect(panel).toContainText('分镜已保存，已核对原文。')
   await waitForV4TurnIdle(win, { panel: CREATION_PANEL, settledBy: panel.getByText('分镜已保存，已核对原文。', { exact: true }) })
-  await expect(process).toHaveCount(2)
-  await expect(panel.locator(TASK_CARD)).toHaveCount(1)
+  await expect(process).toHaveCount(1)
   for (const part of parts) await openProcess(part, '展开完成过程')
   await expect(process.locator(':scope > summary')).toContainText([
-    uiTextWith('zh-CN', 'agentPanelV4.processSummaryWithRetries', { tools: 3, count: 1 }),
-    uiTextWith('zh-CN', 'agentPanelV4.processSummary', { count: 1 }),
+    uiTextWith('zh-CN', 'agentPanelV4.processSummaryWithRetries', { tools: 4, count: 1 }),
   ])
   const observer = installFeelObserver(win, { name: 'thinking-rows', outputDir: walk.outputDir })
   const light = await walk.snap('settled-light')
@@ -82,15 +80,12 @@ try {
   expect(results).toHaveLength(4)
   expect(results.find(r => r.toolCallId === 'c77-1')?.isError).toBe(true)
   expect(results.find(r => r.toolCallId === 'c77-2')?.isError).toBe(false)
-  expect(count, 'one disclosure per uninterrupted process').toBe(2)
+  expect(count, 'one disclosure per uninterrupted process').toBe(1)
   const blocks = part => part.locator('[data-process-folded] > [data-v4-block]').evaluateAll(rows => rows.map(row => row.getAttribute('data-v4-block')))
-  expect(await blocks(parts[0])).toEqual(['thinking', 'tool', 'tool-group'])
-  expect(await blocks(parts[1])).toEqual(['thinking', 'tool'])
+  expect(await blocks(parts[0])).toEqual(['thinking', 'tool', 'tool-group', 'tool'])
   expect(walk.report.c77.repeatedRows).toEqual([])
-  for (const [index, part] of parts.entries()) {
-    await clickOrFail(part.locator(`${THINKING_LINE} summary`), '查看合并思考正文')
-    for (const text of index === 0 ? reasoning.slice(0, 3) : reasoning.slice(3)) await expect(part.locator('[data-v4-thinking-body]')).toContainText(text)
-  }
+  await clickOrFail(parts[0].locator(`${THINKING_LINE} summary`), '查看合并思考正文')
+  for (const text of reasoning) await expect(parts[0].locator('[data-v4-thinking-body]')).toContainText(text)
   await clickOrFail(parts[0].getByRole('button', { name: '展开', exact: true }), '展开完整过程')
   await expect(parts[0].locator('[data-process-folded]')).toHaveAttribute('data-process-folded', 'false')
   await walk.snap('thinking-expanded-dark')

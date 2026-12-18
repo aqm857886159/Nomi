@@ -7,7 +7,7 @@ import { createTimelineLaneTools } from '../../electron/agentLane/laneTimelineTo
 import { createExtendedLaneTools } from '../../electron/agentLane/laneExtendedTools.js';
 import type { CanvasWriteResult } from '../../electron/shared/agentCapabilities/canvasWrite.js';
 import type { DirectorWriteResult } from '../../electron/shared/agentCapabilities/directorWrite.js';
-import type { LaneHandle, LaneTaskFacts } from '../../electron/shared/agentLane/laneContracts.js';
+import type { LaneHandle } from '../../electron/shared/agentLane/laneContracts.js';
 import { createDocumentPort, createLaneFixture, mustConfirm } from './laneFixture.mjs';
 import { compareSteps, fixtureReplyOf, stepsOfProjection, stepsOfRecorded,
   type ComparableStep } from './replayShadowEngine.mjs';
@@ -36,8 +36,6 @@ function expectedSteps(scenario: L1Scenario): ComparableStep[] {
       }
     }
   }
-  if (scenario.task) steps.push({ kind: 'task', productionRunId: scenario.task.productionRunId,
-    ...(scenario.task.operationId ? { operationId: scenario.task.operationId } : {}) });
   return steps;
 }
 
@@ -91,10 +89,8 @@ export async function runL1Scenario(t: TestContext, scenario: L1Scenario): Promi
       async execute(call) { return { ok: true, result: domainCall(call.toolCallId, call.args).domainResult }; },
     }),
   ];
-  let taskFacts: LaneTaskFacts | undefined;
   const options = { ...fixture.options, tools,
     model: { ...fixture.options.model, tokenPricing: { inputPerMTokUsd: 1, outputPerMTokUsd: 2 } },
-    ...(scenario.task ? { tasks: (runId: string) => runId === scenario.task!.productionRunId ? taskFacts : undefined } : {}),
     // 拒绝场景要一张必然出现的写入确认卡：两档之后没有让可撤销写入停下的档位，用宿主「这一次必须确认」的事实（`mustConfirm`）。
     ...(scenario.refusal ? { approval: mustConfirm() } : {}),
   };
@@ -141,19 +137,9 @@ export async function runL1Scenario(t: TestContext, scenario: L1Scenario): Promi
     assert.equal(answered.size, expectedCalls.length, 'both the refusal and correction must cross the real approval gate');
     assert.equal(lane.projection().pending, undefined);
   }
-  if (scenario.task) {
-    const { productionRunId, operationId, facts } = scenario.task;
-    await lane.appendTaskNote({ productionRunId, ...(operationId ? { operationId } : {}) });
-    for (const value of facts) {
-      taskFacts = value; lane.refreshTasks();
-      const tasks = lane.projection().parts.filter(part => part.kind === 'task');
-      assert.equal(tasks.length, 1, 'refreshing a task must not append a duplicate card');
-      assert.deepEqual(tasks[0].facts, value, 'facts join from the current domain state, never an invented queued value');
-    }
-  }
   const projection = lane.projection();
   const expected = expectedSteps(scenario), actual = stepsOfProjection(projection);
-  assert.equal(compareSteps(forTranscript(expected), forTranscript(actual)), undefined, '1/4 transcript: user/text/thinking/task order');
+  assert.equal(compareSteps(forTranscript(expected), forTranscript(actual)), undefined, '1/4 transcript: user/text/thinking order');
   assert.equal(compareSteps(expected.filter(isTool), actual.filter(isTool)), undefined, '2/4 tools: exact names, ids, args, result text and error state');
   assert.equal(projection.usage.inputTokens, frames.length * 10, '3/4 usage: every fixture response counted once');
   assert.equal(projection.usage.outputTokens, frames.length * 4);
@@ -179,7 +165,6 @@ export async function runL1Scenario(t: TestContext, scenario: L1Scenario): Promi
   lane = await openLane({ ...options, sessionId });
   assert.equal(compareSteps(actual, stepsOfProjection(lane.projection())), undefined, 'cold restart replays every part, including host notes');
   assert.deepEqual(lane.projection().usage, projection.usage, 'cold restart preserves recorded usage');
-  if (scenario.task) assert.deepEqual(lane.projection().parts.filter(part => part.kind === 'task').map(part => part.facts), [taskFacts]);
   console.log(`[L1] ${scenario.id} ${scenario.family}: transcript=1 tools=1 spend=1 final-state=1 parity=4/4 restart=1`);
 }
 
