@@ -4,11 +4,12 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import type { LaneFixture } from './laneFixture.mjs';
 
-/** Both crash probes own the child before awaiting readiness or making assertions. */
-export function spawnLaneCrashChild(fixture: LaneFixture) {
+type LaneCrashMode = 'approval-wait' | 'safe-read';
+
+export function spawnLaneCrashChild(fixture: LaneFixture, mode: LaneCrashMode = 'approval-wait') {
   const child = spawn(process.execPath, [
     fileURLToPath(new URL('./stage3-probe-crash-child.mjs', import.meta.url)),
-    fixture.projectDir, fixture.http.baseURL,
+    fixture.projectDir, fixture.http.baseURL, mode,
   ], { stdio: ['ignore', 'pipe', 'inherit'] });
   // close includes stdio completion; kill() itself is only a signal delivery request.
   const closed = once(child, 'close');

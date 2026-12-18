@@ -262,6 +262,7 @@ export async function openLaneWorkspace(
         publish();
       }
     },
+    isRestartRecovery: () => active.isRestartRecovery?.() === true,
     receiptAuthority: (proposalId) => closed || structuralPending ? undefined : active.receiptAuthority(proposalId),
     projection: () => projection,
     subscribe: (listener) => {
