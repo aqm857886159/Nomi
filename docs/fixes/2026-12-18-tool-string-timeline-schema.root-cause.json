@@ -1,0 +1,363 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-18-tool-string-timeline-schema",
+  "problem_type": "发布投影丢失可表达的入参约束",
+  "symptom": "四种出站请求允许空标识和缺时间的移动，执行声明会拒绝。",
+  "direct_cause": "转换器省略 trim，发布时长度降为说明，数组元素联合被拍平。原有验收只查描述与字段出现，漏掉分支组合。展开分支后内部总量达 10,594，构造检查未沿联合和引用生成计划。",
+  "class_root": "发布与执行缺少共用的字符串边界和操作分支。任何新包装字段和嵌套动作都可能重现。",
+  "affected_population": [
+    "内部工具及外部 MCP 的调用方"
+  ],
+  "scope_paths": [
+    "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+    "electron/shared/agentCapabilities/timelineRead.ts",
+    "electron/capabilityCore/mcpCapabilityProjection.ts",
+    "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
+    "electron/agentLane/laneToolSchema.mts",
+    "electron/shared/agentCapabilities/verbs/verbProjections.ts",
+    "src/workbench/timeline/kernel/timelineKernel.ts",
+    "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+    "src/workbench/timeline/agent/timelinePlanPreview.ts",
+    "electron/capabilityCore/modelSchemaStandardCheck.ts",
+    "electron/shared/agentCapabilities/flatModelInput.ts",
+    "electron/shared/agentCapabilities/modelFacingTools.ts",
+    "electron/shared/agentCapabilities/timelineVisuals.ts",
+    "electron/shared/agentCapabilities/verbs/directorStageShotFace.ts",
+    "scripts/check-mcp-operation-constructible.mjs",
+    "scripts/check-tool-face.ts",
+    "scripts/check-walkthrough-tool-args.ts",
+    "scripts/walkthrough-tool-args-lib.mjs"
+  ],
+  "entry_points": [
+    "内部工具声明与请求序列化",
+    "MCP 聚合与列表",
+    "时间轴计划与预览"
+  ],
+  "external_sources": [
+    {
+      "kind": "source-code",
+      "url": "https://github.com/StefanTerdell/zod-to-json-schema/blob/master/src/parseDef.ts",
+      "checked_at": "2026-12-18",
+      "purpose": "核对逐节点转换回调和原始校验定义的传递顺序。"
+    }
+  ],
+  "invariants": [
+    "保留正文中的合法空白和所有有效操作，包括同时给出两种删除目标。",
+    "两端均拒绝空标识和缺少分支必填字段的修改。",
+    "调用者从公开声明构造可执行计划。内部工具保留根对象与各分支，重复子树仅在缩短整份声明时提取；对外聚合时间轴工具通过 transportSchemaFromZod 从同一 timelineEditPlanSchema 机械派生扁平传输视角并由严格 Zod 执行。内部总量低于 10,000，MCP 列表不超过 48,000 字节（基线 52,525 字节）。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+    "tests": [
+      "electron/agentLane/laneToolSchema.test.ts",
+      "electron/agentLane/laneExtendedTools.test.ts",
+      "electron/shared/agentCapabilities/timelineRead.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2027-01-18",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "symbol": "timelineEditPlanModelSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/modelSchemaStandardCheck.ts",
+      "symbol": "resolveSchemaPointer"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "textLayoutPatchSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "timelineOperationSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/timelineVisuals.ts",
+      "symbol": "textLayoutPatchSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/verbProjections.ts",
+      "symbol": "timelineEditPlanModelSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "directorStageShotModelSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "prepareDirectorStageShotArguments"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-mcp-operation-constructible.mjs",
+      "symbol": "resolveSchemaPointer"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-tool-face.ts",
+      "symbol": "resolveSchemaPointer"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/model-face-snapshot.mjs",
+      "symbol": "toPublishedJsonSchema"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+      "symbol": "TimelineEditPlanInput"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/timelinePlanPreview.ts",
+      "symbol": "timelineOperationSchema"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "TimelineEditPlanInput"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "textLayoutPatchSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneToolSchema.mts",
+      "symbol": "toPublishedJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "symbol": "toStandardModelSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "symbol": "toRuntimeJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "symbol": "toRuntimeJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "symbol": "toRuntimeJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
+      "symbol": "toRuntimeJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
+      "symbol": "toStandardModelSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/flatModelInput.ts",
+      "symbol": "toPublishedJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "toRuntimeJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "toStandardModelSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "toPublishedJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+      "symbol": "toRuntimeJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+      "symbol": "toStandardModelSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/verbDeclaration.ts",
+      "symbol": "toPublishedJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/verbs/verbFieldProvenance.ts",
+      "symbol": "toPublishedJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/check-model-schema.ts",
+      "symbol": "toPublishedJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/check-tool-face.ts",
+      "symbol": "toPublishedJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/check-verb-host-conformance.mjs",
+      "symbol": "toPublishedJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/check-walkthrough-tool-args.ts",
+      "symbol": "toPublishedJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/model-face-snapshot.mjs",
+      "symbol": "toPublishedJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/runStoryboardPlanner.ts",
+      "symbol": "toPublishedJsonSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/directorStageShotFace.ts",
+      "symbol": "directorPlanModelSchema"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-walkthrough-tool-args.ts",
+      "symbol": "collectWalkthroughToolArgViolations"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/walkthrough-tool-args-lib.mjs",
+      "symbol": "objectBranches"
+    }
+  ],
+  "door_reduction": {
+    "before": 35,
+    "after": 39,
+    "why_not": "各工具保留自己的投影与装配入口。标准检查、字段说明、构造和走查分别验证引用、说明、参数和手写调用，共用同一指针解析器。"
+  },
+  "generality_proof": "逐节点读取有序检查，包装、数组、聚合与直接发布均沿同一转换。计划复用严格分支，字段归属不再依赖说明。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+      "symbol": "toRuntimeJsonSchema",
+      "responsibility": "保留有序检查中的非空白语义。"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "timelineOperationSchema",
+      "responsibility": "嵌套计划唯一的严格操作联合。"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+      "symbol": "toStandardModelSchema",
+      "responsibility": "统一提取有净收益的重复结构，保留原引用与根签名。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneToolSchema.mts",
+      "entry_point": "toModelVisibleSchema",
+      "disposition": "enforced",
+      "evidence": "从共用转换器发布并检查字符串约束丢失。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
+      "entry_point": "transportSchemaFromZod",
+      "disposition": "enforced",
+      "evidence": "聚合前调用共用转换器，聚合后复用标准化。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "共享转换会作用于每个新增字段和后续工具注册。",
+    "same_class_scan": [
+      "检索 toStandardModelSchema 与 toRuntimeJsonSchema，核对聚合与直接发布。",
+      "检索 timelineOperationSchema 和 timelineEditPlanModelSchema，核对预览与对外计划。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+    "invariant": "保留字符串及嵌套操作可表达的必填和互斥关系。",
+    "failure_mode": "模式和严格联合拒绝无效值，丢失下界由生成期校验报告。",
+    "exception_policy": "none",
+    "strategy": "复用同一转换，内部面取消嵌套操作的拍平、按动作派生可用字段，对外聚合时间轴工具改由 transportSchemaFromZod 从同一 timelineEditPlanSchema 机械派生扁平传输视角并由严格 Zod 执行。标准检查和两个工具检查共用根指针解析。逐个分支检查字段说明，逐个操作构造参数并提交现有校验。走查按动作字面量选分支，保留未知键拦截。",
+    "artifacts": [
+      "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+      "electron/shared/agentCapabilities/timelineRead.ts",
+      "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
+      "electron/agentLane/laneToolSchema.mts",
+      "scripts/check-mcp-operation-constructible.mjs",
+      "scripts/check-tool-face.ts",
+      "scripts/walkthrough-tool-args-lib.mjs"
+    ]
+  },
+  "regression_tests": [
+    "electron/agentLane/laneToolSchema.test.ts",
+    "electron/agentLane/laneExtendedTools.test.ts",
+    "electron/shared/agentCapabilities/timelineRead.test.ts",
+    "electron/agentLane/laneOutboundWireEvidence.test.ts",
+    "tests/agent-runtime/lane-tool-schema.test.mts",
+    "electron/capabilityCore/mcpParity.test.ts",
+    "scripts/check-tool-face.node-test.mjs",
+    "scripts/check-walkthrough-tool-args.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/laneToolSchema.test.ts",
+    "electron/agentLane/laneExtendedTools.test.ts",
+    "electron/shared/agentCapabilities/timelineRead.test.ts",
+    "electron/agentLane/laneOutboundWireEvidence.test.ts",
+    "scripts/check-tool-face.node-test.mjs",
+    "scripts/check-walkthrough-tool-args.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/agentCapabilities/timelineRead.ts",
+      "electron/capabilityCore/mcpTransportSchemaFromZod.ts"
+    ],
+    "rationale": "移除重复转换、拍平计划及逐字段补验。"
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "zod 3.25.76 和 zod-to-json-schema 3.25.1",
+    "target": "能原生保留有序字符串约束的转换器",
+    "rationale": "已安装版本的逐节点回调可读取检查顺序，升级还需覆盖递归引用与元组。",
+    "exit_criteria": [
+      "升级后去掉回调仍通过包装字符串、元组、递归引用和四协议回放。"
+    ]
+  },
+  "migration": "工具名称、传参和存量时间轴不变，无需迁移。",
+  "residual_risks": [
+    "布局、音频及取景补丁至少有一项仍由运行时判断。复查四协议 108 例，空串和分支缺项再次通过、预处理差异超过 30 例或构造检查不足 8 项通过即重开。"
+  ]
+}

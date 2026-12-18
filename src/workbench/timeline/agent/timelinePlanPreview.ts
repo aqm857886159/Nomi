@@ -25,7 +25,7 @@ export function timelinePlanOperations(value: unknown): TimelineOperation[] {
   if (!Array.isArray(value)) return []
   return value.flatMap(entry => {
     const parsed = timelineOperationSchema.safeParse(entry)
-    return parsed.success ? [parsed.data as TimelineOperation] : []
+    return parsed.success ? [parsed.data] : []
   })
 }
 

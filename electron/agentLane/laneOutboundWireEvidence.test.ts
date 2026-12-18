@@ -86,14 +86,16 @@ async function capture(protocol: number, enabled: boolean, tools: Tool[]) {
 }
 
 const preferred = [
-  'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup',
-  'check_job', 'search_library', 'undo', 'export_video', 'cancel_job',
+  'look_at_canvas', 'read_script',
   'read', 'edit', 'write', 'bash', 'powershell',
 ]
+// Keep the original internal cohort under test even when a new pattern disables strict sampling.
+const referenceFree = [
+  'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup',
+  'check_job', 'search_library', 'undo', 'export_video', 'cancel_job',
+]
 const optional: Record<string, string[]> = {
-  read_script: ['scope'], write_node_text: ['mode'], start_model_setup: ['provider'],
-  search_library: ['kind', 'language', 'model'], undo: ['expectedRevision'],
-  export_video: ['outputName', 'aspectRatio', 'resolution', 'quality'],
+  read_script: ['scope'],
 }
 
 let tools: Tool[]
@@ -152,6 +154,21 @@ it('accounts for both profiles, native factories, shared verb identities and the
 
 function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
   expect(rows.map(t => t.name).sort()).toEqual(tools.map(t => t.name).sort())
+  for (const name of referenceFree) {
+    const schema = rows.find(row => row.name === name)!.parameters
+    expect(JSON.stringify(schema), name).not.toMatch(/"\$(?:defs|ref)":/)
+  }
+  for (const name of ['stage_shot', 'edit_timeline']) {
+    const schema = rows.find(row => row.name === name)!.parameters
+    expect(schema.type, name).toBe('object')
+    expect(schema, name).not.toHaveProperty('$ref')
+    expect(schema.$defs, name).toStrictEqual(published.get(name)!.$defs)
+    const refs = JSON.stringify(schema).match(/"\$ref":"#\/\$defs\/d\d+"/g) ?? []
+    expect(refs.length, name).toBeGreaterThan(1)
+    for (const key of Object.keys(schema.$defs as object)) {
+      expect(refs.filter(ref => ref.endsWith('/' + key + '"')).length, name).toBeGreaterThan(1)
+    }
+  }
   let identical = 0
   for (const tool of tools) {
     const { name } = tool
@@ -183,7 +200,15 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
     const required = strict ? Object.keys(properties) : source.required ?? (protocol === 3 ? [] : undefined)
     expect(row.parameters, name).toStrictEqual({ ...source, properties, ...(required ? { required } : {}) })
   }
-  expect(identical).toBe(protocol === 3 ? (enabled ? 12 : 16) : (enabled ? 18 : 25))
+  const timeline = rows.find(t => t.name === 'edit_timeline')!
+  for (const value of ['', ' \n']) {
+    const base = { baseRevision: 'r', summary: 'x' }
+    const move = { kind: 'move', clipId: 'c', startFrame: 0 }
+    expect(wireAccepts(timeline, { ...base, summary: value, operations: [move] })).toBe(false)
+    expect(wireAccepts(timeline, { ...base, operations: [{ ...move, clipId: value }] })).toBe(false)
+    expect(wireAccepts(timeline, { ...base, operations: [{ kind: 'text', action: 'edit', clipId: 'c', text: value }] })).toBe(false)
+  }
+  expect(identical).toBe(protocol === 3 ? 16 : (enabled ? 23 : 25))
 }
 
 function wireAccepts(tool: WireTool, args: JsonObject): boolean {
@@ -213,6 +238,7 @@ function declarationVerdict(spec: typeof catalog[number], args: JsonObject, prep
 
 function checkCorpus(rows: WireTool[], enabled: boolean) {
   let rawGap = 0, preparedGap = 0, reverse = 0
+  const gaps: Record<string, number> = {}
   for (const [name, id, args, wire, raw, reason, prepared = raw] of inputs) {
     const spec = catalog.find(t => t.name === name)!
     const accepted = wireAccepts(rows.find(t => t.name === name)!, args)
@@ -222,10 +248,17 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
       wire === 'both' || (wire === 'normal' && !enabled), raw, prepared,
     ])
     if (accepted && zod !== 'ok') rawGap++
-    if (accepted && canonical !== 'ok') preparedGap++
+    if (accepted && canonical !== 'ok') {
+      preparedGap++
+      gaps[name] = (gaps[name] ?? 0) + 1
+    }
     if (!accepted && canonical === 'ok') reverse++
   }
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual([108, 52, 55, enabled ? 8 : 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual([108, 27, 30, enabled ? 3 : 2])
+  expect(gaps).toEqual({
+    read_script: 1, read_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
+    read_transcript: 1, draft_shots: 10, edit_timeline: 3, delete_from_canvas: 1,
+  })
 }
 
 for (const protocol of [1, 2, 3, 4]) for (const enabled of [false, true]) {
@@ -253,8 +286,7 @@ it('distinguishes wire acceptance from validation after local coercion and nativ
     if (name === read.name) {
       const input = validateToolArguments(tool, call)
       const result = await read.execute(id, input)
-      if (id === 'blank') expect(result.details).toMatchObject({ errorCode: 'unknown_model_identity' })
-      else expect(result.details).toEqual({ models: [] })
+      expect(result.details).toEqual({ models: [] })
       continue
     }
     let accepted = false
@@ -269,7 +301,13 @@ it('distinguishes wire acceptance from validation after local coercion and nativ
     expect(accepted, name + '/' + id).toBe(prepared === 'ok' || (name === 'read_script' && id === 'null'))
     if (!accepted) gap++
   }
-  expect(gap).toBe(53)
+  expect(gap).toBe(29)
+})
+
+it('keeps the native lookup error for a blank model even when the wire rejects it', async () => {
+  expect(wireAccepts(read, { model: '' })).toBe(false)
+  const direct = await read.execute('blank', { model: '' })
+  expect(direct.details).toMatchObject({ errorCode: 'unknown_model_identity' })
 })
 
 it('captures tools/list and reconciles every frozen finding by identity', async () => {
@@ -310,7 +348,7 @@ const inputs: Sample[] = [
   ['read_timeline', 'half', {"startFrame":1}, 'both', 'custom:endFrame', '缺右端'],
   ['read_timeline', 'back', {"startFrame":2,"endFrame":1}, 'both', 'custom:endFrame', '范围倒置'],
   ['write_script', 'end', {"where":"end","content":"x"}, 'both', 'ok', '正文非空'],
-  ['write_script', 'blank', {"where":"end","content":""}, 'both', 'too_small:content', '正文至少一字'],
+  ['write_script', 'blank', {"where":"end","content":""}, 'neither', 'too_small:content', '正文至少一字'],
   ['write_script', 'alias', {"where":"end","body":"x"}, 'neither', 'invalid_type:content', '预处理接受别名 body', 'ok'],
   ['arrange_canvas', 'tidy', {"tidy":true}, 'both', 'ok', '单独重排'],
   ['arrange_canvas', 'link', {"links":[{"fromId":"a","toId":"b"}]}, 'both', 'ok', '单独连边'],
@@ -318,10 +356,10 @@ const inputs: Sample[] = [
   ['arrange_canvas', 'both', {"tidy":true,"links":[{"fromId":"a","toId":"b"}]}, 'both', 'custom:links', '两动作互斥'],
   ['arrange_canvas', 'category', {"categoryId":"c","links":[{"fromId":"a","toId":"b"}]}, 'both', 'custom:categoryId', '类别仅用于重排'],
   ['make_artifact', 'text', {"fileType":"text","title":"t","content":"x"}, 'both', 'ok', '内容与标题齐全'],
-  ['make_artifact', 'blank', {"fileType":"text","title":" ","content":"x"}, 'both', 'too_small:title', '标题去空白后为空'],
-  ['write_node_text', 'default', {"nodeId":"n","text":"x"}, 'normal', 'ok', '省略 mode'],
+  ['make_artifact', 'blank', {"fileType":"text","title":" ","content":"x"}, 'neither', 'too_small:title', '标题去空白后为空'],
+  ['write_node_text', 'default', {"nodeId":"n","text":"x"}, 'both', 'ok', '省略 mode'],
   ['write_node_text', 'append', {"nodeId":"n","text":"x","mode":"append"}, 'both', 'ok', '追加正文'],
-  ['write_node_text', 'blank', {"nodeId":"n","text":"","mode":"append"}, 'both', 'too_small:text', '正文为空'],
+  ['write_node_text', 'blank', {"nodeId":"n","text":"","mode":"append"}, 'neither', 'too_small:text', '正文为空'],
   ['stage_shot', 'edit', {"target":{"directorNodeId":"n"},"baseRevision":"r","edits":[{"op":"replace","path":"/shots/a/window","value":[0,2]}]}, 'both', 'ok', '修改具备目标与版本'],
   ['stage_shot', 'empty', {}, 'both', 'custom:plan', '计划与修改至少一个'],
   ['stage_shot', 'revision', {"target":{"directorNodeId":"n"},"edits":[{"op":"replace","path":"/shots/a/window","value":[0,2]}]}, 'both', 'custom:edits', '修改缺版本'],
@@ -329,11 +367,11 @@ const inputs: Sample[] = [
   ['stage_shot', 'create', {"plan":{"scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[0,2],"transitionIn":"cut","subject":"a","size":"中景","angle":{"over_shoulder":"a"},"height":"eye","move":{"kind":"static"}}]}}, 'both', 'ok', '完整计划'],
   ['stage_shot', 'reference', {"plan":{"scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[0,2],"transitionIn":"cut","subject":"missing","size":"中景","angle":{"over_shoulder":"a"},"height":"eye","move":{"kind":"static"}}]}}, 'both', 'ok', '计划引用未声明角色', 'capability_input_invalid'],
   ['stage_shot', 'window', {"plan":{"scene":{"environment":"day","template":"room","tags":["x"]},"actors":[{"id":"a","kind":"person","desc":"x","placement":{"relation":"at","ref":"s1-room-floor"}}],"shots":[{"id":"s","window":[2,1],"transitionIn":"cut","subject":"a","size":"中景","angle":{"over_shoulder":"a"},"height":"eye","move":{"kind":"static"}}]}}, 'both', 'custom:plan.shots.0.window', '窗口倒置', 'capability_input_invalid'],
-  ['start_model_setup', 'default', {}, 'normal', 'ok', '省略 provider'],
+  ['start_model_setup', 'default', {}, 'both', 'ok', '省略 provider'],
   ['start_model_setup', 'named', {"provider":"p"}, 'both', 'ok', '名称非空'],
-  ['start_model_setup', 'blank', {"provider":" "}, 'both', 'too_small:provider', '名称去空白后为空'],
+  ['start_model_setup', 'blank', {"provider":" "}, 'neither', 'too_small:provider', '名称去空白后为空'],
   ['ask_user', 'ask', {"questions":[{"question":"x"}]}, 'both', 'ok', '问题非空'],
-  ['ask_user', 'option', {"questions":[{"question":"x","options":[{"label":" "}]}]}, 'both', 'too_small:questions.0.options.0.label', '选项去空白后为空'],
+  ['ask_user', 'option', {"questions":[{"question":"x","options":[{"label":" "}]}]}, 'neither', 'too_small:questions.0.options.0.label', '选项去空白后为空'],
   ['ask_user', 'empty', {"questions":[]}, 'neither', 'too_small:questions', '至少一个问题'],
   ['preview_timeline', 'first', {"frame":0}, 'both', 'ok', '首帧'],
   ['preview_timeline', 'negative', {"frame":-1}, 'neither', 'too_small:frame', '帧号非负'],
@@ -345,14 +383,14 @@ const inputs: Sample[] = [
   ['look_at_media', 'reverse', {"assetId":"a","waveform":{"startSeconds":2,"endSeconds":1}}, 'both', 'custom:waveform.endSeconds', '波形范围倒置'],
   ['look_at_media', 'mix', {"query":"x","assetId":"a","waveform":{}}, 'both', 'custom:assetId', '搜索与波形互斥'],
   ['check_job', 'job', {"domain":"generation","jobId":"a"}, 'both', 'ok', '任务号非空'],
-  ['check_job', 'blank', {"domain":"generation","jobId":""}, 'both', 'too_small:jobId', '任务号为空'],
-  ['search_library', 'query', {"query":"x"}, 'normal', 'ok', '仅给关键词'],
+  ['check_job', 'blank', {"domain":"generation","jobId":""}, 'neither', 'too_small:jobId', '任务号为空'],
+  ['search_library', 'query', {"query":"x"}, 'both', 'ok', '仅给关键词'],
   ['search_library', 'full', {"query":"x","kind":"video","language":"en","model":"m"}, 'both', 'ok', '过滤条件齐全'],
-  ['search_library', 'blank', {"query":"","kind":"video","language":"en","model":"m"}, 'both', 'too_small:query', '关键词为空'],
+  ['search_library', 'blank', {"query":"","kind":"video","language":"en","model":"m"}, 'neither', 'too_small:query', '关键词为空'],
   ['read_transcript', 'from', {"fromFrame":1}, 'both', 'ok', '允许单端'],
   ['read_transcript', 'equal', {"fromFrame":1,"toFrame":1}, 'both', 'custom:toFrame', '双端须递增'],
   ['find_transcript', 'query', {"query":"x"}, 'both', 'ok', '关键词非空'],
-  ['find_transcript', 'blank', {"query":" "}, 'both', 'too_small:query', '关键词去空白后为空'],
+  ['find_transcript', 'blank', {"query":" "}, 'neither', 'too_small:query', '关键词去空白后为空'],
   ['draft_shots', 'create', {"shots":[{"prompt":"x"}]}, 'both', 'ok', '新建带提示词'],
   ['draft_shots', 'append', {"operationId":"o","shots":[{"prompt":"x","title":"t"}]}, 'both', 'ok', '追加新镜'],
   ['draft_shots', 'revise', {"operationId":"o","shots":[{"shotId":"s","prompt":"y"}]}, 'both', 'ok', '按编号修订'],
@@ -368,44 +406,44 @@ const inputs: Sample[] = [
   ['draft_shots', 'duration', {"shots":[{"prompt":"x","durationSec":2,"parameters":{"duration":1}}]}, 'both', 'ok', '时长冲突', 'wrong_verb'],
   ['draft_shots', 'same', {"shots":[{"prompt":"x","durationSec":2,"parameters":{"duration":2}}]}, 'both', 'ok', '时长一致'],
   ['generate', 'plan', {"operationId":"o"}, 'both', 'ok', '计划号非空'],
-  ['generate', 'shot', {"operationId":"o","shotIds":[""]}, 'both', 'too_small:shotIds.0', '镜号为空'],
+  ['generate', 'shot', {"operationId":"o","shotIds":[""]}, 'neither', 'too_small:shotIds.0', '镜号为空'],
   ['edit_timeline', 'move', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c","startFrame":0}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'move-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c"}]}, 'both', 'invalid_union:operations.0', '缺 startFrame'],
+  ['edit_timeline', 'move-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c"}]}, 'neither', 'invalid_union:operations.0', '缺 startFrame'],
   ['edit_timeline', 'remove', {"baseRevision":"r","summary":"x","operations":[{"kind":"remove","clipId":"c"}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'remove-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"remove"}]}, 'both', 'custom:operations.0', '缺 clipId 或 clipIds'],
+  ['edit_timeline', 'remove-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"remove"}]}, 'neither', 'invalid_union:operations.0', '缺 clipId 或 clipIds'],
   ['edit_timeline', 'split', {"baseRevision":"r","summary":"x","operations":[{"kind":"split","clipId":"c","atFrame":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'split-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"split","clipId":"c"}]}, 'both', 'invalid_union:operations.0', '缺 atFrame'],
+  ['edit_timeline', 'split-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"split","clipId":"c"}]}, 'neither', 'invalid_union:operations.0', '缺 atFrame'],
   ['edit_timeline', 'trim', {"baseRevision":"r","summary":"x","operations":[{"kind":"trim","clipId":"c","edge":"left","deltaFrame":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'trim-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"trim","clipId":"c","deltaFrame":1}]}, 'both', 'invalid_union:operations.0', '缺 edge'],
+  ['edit_timeline', 'trim-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"trim","clipId":"c","deltaFrame":1}]}, 'neither', 'invalid_union:operations.0', '缺 edge'],
   ['edit_timeline', 'source-window', {"baseRevision":"r","summary":"x","operations":[{"kind":"source-window","clipId":"c","sourceStartFrame":0,"sourceEndFrame":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'source-window-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"source-window","clipId":"c","sourceStartFrame":0}]}, 'both', 'invalid_union:operations.0', '缺 sourceEndFrame'],
+  ['edit_timeline', 'source-window-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"source-window","clipId":"c","sourceStartFrame":0}]}, 'neither', 'invalid_union:operations.0', '缺 sourceEndFrame'],
   ['edit_timeline', 'ripple', {"baseRevision":"r","summary":"x","operations":[{"kind":"ripple","fromFrame":1,"deltaFrame":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'ripple-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"ripple","deltaFrame":1}]}, 'both', 'invalid_union:operations.0', '缺 fromFrame'],
+  ['edit_timeline', 'ripple-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"ripple","deltaFrame":1}]}, 'neither', 'invalid_union:operations.0', '缺 fromFrame'],
   ['edit_timeline', 'transition', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","action":"set","fromClipId":"c","toClipId":"d","type":"cut"}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'transition-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","action":"set","fromClipId":"c","toClipId":"d"}]}, 'both', 'custom:operations.0.type', '设置缺 type'],
+  ['edit_timeline', 'transition-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","action":"set","fromClipId":"c","toClipId":"d"}]}, 'neither', 'invalid_union:operations.0', '设置缺 type'],
   ['edit_timeline', 'text', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"layout","clipId":"c","scale":1}]}, 'both', 'ok', '分支字段齐全'],
   ['edit_timeline', 'text-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"layout","clipId":"c"}]}, 'both', 'custom:operations.0', '缺布局变化'],
   ['edit_timeline', 'clip-audio', {"baseRevision":"r","summary":"x","operations":[{"kind":"clip-audio","clipId":"c","audio":{"muted":true}}]}, 'both', 'ok', '分支字段齐全'],
   ['edit_timeline', 'clip-audio-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"clip-audio","clipId":"c","audio":{}}]}, 'both', 'custom:operations.0.audio', '空音频补丁'],
   ['edit_timeline', 'clip-framing', {"baseRevision":"r","summary":"x","operations":[{"kind":"clip-framing","clipId":"c","framing":{"scale":1}}]}, 'both', 'ok', '分支字段齐全'],
   ['edit_timeline', 'clip-framing-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"clip-framing","clipId":"c","framing":{}}]}, 'both', 'custom:operations.0.framing', '空构图补丁'],
-  ['edit_timeline', 'transition-action', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","fromClipId":"c","toClipId":"d","action":"layout"}]}, 'both', 'invalid_union:operations.0', '合并枚举越界'],
-  ['edit_timeline', 'transition-remove', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","fromClipId":"c","toClipId":"d","action":"remove","type":"cut"}]}, 'both', 'custom:operations.0.action', '移除禁带 type'],
-  ['edit_timeline', 'text-edit', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"edit","clipId":"c","text":"x","scale":1}]}, 'both', 'custom:operations.0.scale', '编辑禁带布局'],
-  ['edit_timeline', 'move-extra', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c","startFrame":1,"atFrame":1}]}, 'both', 'unrecognized_keys:operations.0', '混入切分字段'],
-  ['undo', 'canvas', {"changeId":"c"}, 'normal', 'ok', '省略版本'],
+  ['edit_timeline', 'transition-action', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","fromClipId":"c","toClipId":"d","action":"layout"}]}, 'neither', 'invalid_union:operations.0', '转场动作越界'],
+  ['edit_timeline', 'transition-remove', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","fromClipId":"c","toClipId":"d","action":"remove","type":"cut"}]}, 'neither', 'unrecognized_keys:operations.0', '移除禁带 type'],
+  ['edit_timeline', 'text-edit', {"baseRevision":"r","summary":"x","operations":[{"kind":"text","action":"edit","clipId":"c","text":"x","scale":1}]}, 'neither', 'unrecognized_keys:operations.0', '编辑禁带布局'],
+  ['edit_timeline', 'move-extra', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c","startFrame":1,"atFrame":1}]}, 'neither', 'unrecognized_keys:operations.0', '混入切分字段'],
+  ['undo', 'canvas', {"changeId":"c"}, 'both', 'ok', '省略版本'],
   ['undo', 'timeline', {"changeId":"timeline:v1:t","expectedRevision":"r"}, 'both', 'ok', '提供版本'],
-  ['undo', 'blank', {"changeId":"","expectedRevision":"r"}, 'both', 'too_small:changeId', '变更号为空'],
+  ['undo', 'blank', {"changeId":"","expectedRevision":"r"}, 'neither', 'too_small:changeId', '变更号为空'],
   ['delete_from_canvas', 'unique', {"nodeIds":["a","b"]}, 'both', 'ok', '节点唯一'],
   ['delete_from_canvas', 'duplicate', {"nodeIds":["a","a"]}, 'both', 'custom:nodeIds', '节点重复'],
-  ['export_video', 'minimal', {"expectedRevision":"r"}, 'normal', 'ok', '省略导出选项'],
+  ['export_video', 'minimal', {"expectedRevision":"r"}, 'both', 'ok', '省略导出选项'],
   ['export_video', 'full', {"expectedRevision":"r","outputName":"x","aspectRatio":"1:1","resolution":"720p","quality":"high"}, 'both', 'ok', '选项齐全'],
-  ['export_video', 'blank', {"expectedRevision":"r","outputName":"","aspectRatio":"1:1","resolution":"720p","quality":"high"}, 'both', 'too_small:outputName', '文件名为空'],
+  ['export_video', 'blank', {"expectedRevision":"r","outputName":"","aspectRatio":"1:1","resolution":"720p","quality":"high"}, 'neither', 'too_small:outputName', '文件名为空'],
   ['cancel_job', 'job', {"domain":"export","jobId":"j"}, 'both', 'ok', '任务号非空'],
-  ['cancel_job', 'blank', {"domain":"export","jobId":""}, 'both', 'too_small:jobId', '任务号为空'],
+  ['cancel_job', 'blank', {"domain":"export","jobId":""}, 'neither', 'too_small:jobId', '任务号为空'],
   ['save_skill', 'save', {"dirName":"d","skillMarkdown":"x"}, 'both', 'ok', '名与正文齐全'],
-  ['save_skill', 'blank', {"dirName":"d","skillMarkdown":" "}, 'both', 'too_small:skillMarkdown', '正文去空白后为空'],
+  ['save_skill', 'blank', {"dirName":"d","skillMarkdown":" "}, 'neither', 'too_small:skillMarkdown', '正文去空白后为空'],
   ['save_skill', 'path', {"dirName":"../d","skillMarkdown":"x"}, 'neither', 'invalid_string:dirName', '目录名模式不符'],
   ['list_models', 'list', {"kind":"video"}, 'both', 'ok', '合法类型'],
-  ['list_models', 'blank', {"model":""}, 'both', 'too_small:model', '声明要求名称非空'],
+  ['list_models', 'blank', {"model":""}, 'neither', 'too_small:model', '声明要求名称非空'],
 ]

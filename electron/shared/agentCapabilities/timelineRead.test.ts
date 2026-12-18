@@ -4,6 +4,7 @@ import {
   TIMELINE_READ_CAPABILITY,
   timelineOperationSchema,
   timelineEditPlanModelSchema,
+  timelineEditPlanSchema,
   projectTimelineReadResult,
   timelineReadResultSchema,
   timelineReadInputForAlias,
@@ -54,13 +55,23 @@ describe("timeline.read capability contract", () => {
     expect(schema?.safeParse({ ...base, operations: [{ kind: 'text', action: 'time', clipId: 'caption-2', startFrame: 10 }] }).success).toBe(false)
   });
 
-  it('enforces the same framing and action-specific text fields on flat and semantic plans', () => {
+  it('uses the semantic plan directly for publication and keeps all valid remove forms', () => {
+    expect(timelineEditPlanModelSchema).toBe(timelineEditPlanSchema)
+    for (const ids of [{ clipId: 'a' }, { clipIds: ['b'] }, { clipId: 'a', clipIds: ['b'] }]) {
+      const operation = { kind: 'remove', ...ids, ripple: true }
+      expect(timelineOperationSchema.parse(operation)).toEqual(operation)
+    }
+  })
+
+  it('enforces framing and action-specific text fields in nested plans', () => {
     const add = { kind: 'text', action: 'add', id: 'c', text: 'Intro', style: 'title', startFrame: 0, endFrame: 10 }
     const layout = { kind: 'text', action: 'layout', clipId: 'c' }
     const frame = (framing: unknown) => ({ kind: 'clip-framing', clipId: 'v', framing })
     const valid = [
       frame({ fit: 'cover', scale: 0.25, offsetY: -1.2 }), frame({ scale: 4 }),
-      { ...add, position: { x: 0, y: 1 }, scale: 0.2, fontFamily: 'default' },
+      { ...layout, action: 'edit', text: 'Updated' }, { ...layout, action: 'style', style: 'caption' },
+      { ...layout, action: 'time', startFrame: 0, endFrame: 10 },
+      { ...add, sourceNodeId: 'source', position: { x: 0, y: 1 }, scale: 0.2, fontFamily: 'default' },
       { ...layout, fontFamily: 'serif-en' }, { ...layout, scale: 5 }, { ...layout, action: 'remove' },
     ]
     const plan = { planId: 'visual', baseRevision: 'rev', summary: 'Visuals', operations: valid }
