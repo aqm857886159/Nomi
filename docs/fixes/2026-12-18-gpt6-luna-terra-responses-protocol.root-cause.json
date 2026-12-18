@@ -1,0 +1,210 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-18-gpt6-luna-terra-responses-protocol",
+  "problem_type": "上游协议与内置目录行的传输协议可分别填写，导致工具请求走错端点",
+  "symptom": "用户报告选 gpt-6-luna 或 gpt-6.1-terra 发送带推理和工具的请求收到 HTTP 400。修前本地捕获的单发请求发往 /v1/chat/completions。",
+  "direct_cause": "piOwnerMap.json 为两行指定了 Responses 的 piApi，却漏填独立的 textProtocol。生成值为 null，种子也漏调 declaredTextModelMeta。连接解析器因此沿用供应商默认协议。",
+  "class_root": "最早在目录设计时允许两次独立选择协议。生成器只检查可选字段的值，未核对来源与最终种子。gpt6Responses.test.ts 的 UNCHANGED_SIBLINGS 把缺声明当作预期，导致旧错误请求也能通过对拍。",
+  "affected_population": [
+    "使用 APIMart 内置文本模型的新装用户、旧目录升级用户以及在设置页编辑模型的用户"
+  ],
+  "scope_paths": [
+    "electron/catalog/piOwnerMap.json",
+    "scripts/gen-model-facts.mjs",
+    "electron/shared/modelFacts.generated.ts",
+    "electron/catalog/apimartTexts.ts",
+    "scripts/eval-gpt6-luna-terra-responses-r13.ts",
+    "tests/fixtures/model-request-parity/requests.json",
+    "docs/engineering/concept-owners/catalog.upstream-model-facts.json"
+  ],
+  "entry_points": [
+    "readCatalog → nomiModelConfigFor → openLane 执行工具并回放结果",
+    "nomiModelConfigFor → callModelOnce 完成一次文本请求",
+    "ensureBuiltinModelSeeds 和设置页写入保留模型声明",
+    "scripts/eval-gpt6-luna-terra-responses-r13.ts 从已启用推理的旧目录进入启动对账，实测每个模型一次 read_script。两条均收到 HTTP 200 并完成工具调用，记录在 docs/evidence/2026-12-18-gpt6-luna-terra-responses-r13/eval-single.json。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "出品方与接口组合来自仓库指定的映射及已装 pi-ai 数据。如何播种、保留用户设置和选路由由本仓库决定。",
+  "invariants": [
+    "四行的工具调用与单发都 POST /v1/responses。工具必须执行成功并在后续请求中回放，禁止以不发请求通过。",
+    "推理菜单由 declareReasoning 单独决定。Luna 和 Terra 保留上游 offToken 为 none 的能力事实，单次探针不能证明不同推理档位的效果。",
+    "其他供应商和模型的请求逐字节不变。未声明的行继续遵循手选的连接协议。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/gen-model-facts.mjs",
+    "tests": [
+      "scripts/gen-model-facts.node-test.mjs",
+      "electron/agentLane/gpt6Responses.test.ts",
+      "electron/catalog/gpt6ResponsesUpgrade.test.ts",
+      "electron/catalog/apimartLatestContracts.test.ts",
+      "electron/catalog/piReasoningParity.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "分歧在目录生成与种子写入，空目录的第一次单发即可复现。"
+  },
+  "recurrence_check_on": "2027-01-15",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "symbol": "nomiModelConfigFor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/textStreamIpc.ts",
+      "symbol": "vendorModelConnection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/vendorModelConnection.ts",
+      "symbol": "vendorModelConnection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartTexts.ts",
+      "symbol": "UPSTREAM_TEXT_MODEL_FACTS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "APIMART_TEXT_MODELS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/providerAdapter/serviceLanguageModels.ts",
+      "symbol": "nomiModelConfigFor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/modelFacts.generated.ts",
+      "symbol": "UPSTREAM_TEXT_MODEL_FACTS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/textTaskRunner.ts",
+      "symbol": "nomiModelConfigFor"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/catalogLiveness/listingSample.ts",
+      "symbol": "APIMART_TEXT_MODELS"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/apimartTexts.ts",
+      "symbol": "declaredTextModelMeta"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "reconcileModels"
+    }
+  ],
+  "door_reduction": {
+    "before": 10,
+    "after": 11,
+    "why_not": "目录统一读取生成事实，为没有上游行的模型保留原有元数据。生成声明和启动对账分别负责建表与存量迁移。目录样例和种子读取同一张表，Agent、流式文本、单发任务和适配器各自需要读取连接，共用同一协议解析规则。"
+  },
+  "generality_proof": "按出品方文件与接口组合推导协议，不依赖具体模型名。所有内置文本行共用生成声明，新增同来源行不必重复写协议。不同来源的 grok-4.7 以及自建同名行仍使用各自连接。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/gen-model-facts.mjs",
+      "symbol": "resolveTextModelFact",
+      "responsibility": "从出品方映射推导行协议，拒绝重复手填协议。"
+    },
+    {
+      "path": "electron/shared/modelFacts.generated.ts",
+      "symbol": "declaredTextModelMeta",
+      "responsibility": "从生成真源取协议和获准的推理档位。目录的每行都通过此函数获取同名声明。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/catalog/apimartTexts.ts",
+      "entry_point": "APIMART_TEXT_MODELS",
+      "disposition": "enforced",
+      "evidence": "按模型键统一装配 declaredTextModelMeta，供新装和存量对账共用。"
+    },
+    {
+      "path": "electron/catalog/seedBuiltins.ts",
+      "entry_point": "reconcileModels",
+      "disposition": "enforced",
+      "evidence": "首次插入和漂移修复都合并同一 curatedMeta。旧目录测试覆盖真实版本和已落盘缺协议的行。"
+    },
+    {
+      "path": "electron/ai/vendorModelConnection.ts",
+      "entry_point": "nomiModelConfigFor",
+      "disposition": "enforced",
+      "evidence": "Agent 和单发都从同一行声明读取协议，实测比较 HTTP 路径和请求体。"
+    },
+    {
+      "path": "electron/catalog/piOwnerMap.json",
+      "entry_point": "grok-4.7",
+      "disposition": "not-affected",
+      "evidence": "来自 xai.json，接口组相同但出品方不同，保留原连接协议。"
+    }
+  ],
+  "recurrence_of": "2026-12-13-arch-w0b-model-facts",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次新加同来源模型或同步上游数据都可能重复漏填，且历史目录会持久化缺失的声明。",
+    "same_class_scan": [
+      "door-map 核对 declaredTextModelMeta、reconcileModels、APIMART_TEXT_MODELS、vendorModelConnection 和 nomiModelConfigFor 的读写入口。",
+      "检索 piApi、textProtocol、declareReasoning，核对 4 行同源模型与 1 行跨出品方同协议模型，检查设置写入、流式、单发与工具请求。",
+      "修前两个目标模型的多步解析与单发路径共 4 条失败，移除所有种子时 8 条失败。修后对拍 79 行，仅两个目标模型的 10 个请求改变，其他 385 个请求完全相同。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/gen-model-facts.mjs",
+    "invariant": "同一出品方与接口组合只生成一种行协议，全部目录行从生成事实取声明。",
+    "failure_mode": "生成器拒绝独立协议字段。目录自动投影声明，完整性测试逐行核对，剥掉 Luna 声明后同一个工具请求断言必须失败。",
+    "exception_policy": "none",
+    "strategy": "移除映射中的重复字段和逐行选择是否注入声明的路径。只在生成时决定协议，运行时无需补判名字或重试。",
+    "artifacts": [
+      "scripts/gen-model-facts.mjs",
+      "electron/catalog/piOwnerMap.json",
+      "electron/shared/modelFacts.generated.ts",
+      "electron/catalog/apimartTexts.ts"
+    ]
+  },
+  "regression_tests": [
+    "scripts/gen-model-facts.node-test.mjs",
+    "electron/agentLane/gpt6Responses.test.ts",
+    "electron/catalog/gpt6ResponsesUpgrade.test.ts",
+    "electron/catalog/apimartLatestContracts.test.ts",
+    "electron/catalog/piReasoningParity.test.ts"
+  ],
+  "class_regression_tests": [
+    "scripts/gen-model-facts.node-test.mjs",
+    "electron/agentLane/gpt6Responses.test.ts",
+    "electron/catalog/gpt6ResponsesUpgrade.test.ts",
+    "electron/catalog/apimartLatestContracts.test.ts",
+    "electron/catalog/piReasoningParity.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/catalog/piOwnerMap.json",
+      "scripts/gen-model-facts.mjs",
+      "electron/catalog/apimartTexts.ts",
+      "electron/agentLane/gpt6Responses.test.ts"
+    ],
+    "rationale": "删除重复协议、按行选择投影的分支及固定两行保留 Chat 的例外。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "已装 pi-ai 已提供协议组和推理档位。漂移发生在本地映射与播种，无需更换传输实现。",
+    "exit_criteria": []
+  },
+  "migration": "启动时 reconcileModels 用内置声明修复缺失协议，保留用户备注、已有推理设置和供应商选择。设置页通过 metaForUpsert 按键保留声明。无需变更存储版本。",
+  "residual_risks": [
+    "真实样本限每行一个工具回合，无法比较低高档效果。多步回放和旧目录升级使用本机 HTTP 上游。",
+    "复查日重跑 check:model-facts、四行路由与请求对拍，预期漏声明为零、跨来源误改为零。任一不符即重开。"
+  ]
+}
