@@ -835,3 +835,37 @@ export async function revealArrivals(page, { timeout = DEFAULT_TIMEOUT_MS } = {}
   await waitForCanvasViewportSettled(page)
   return true
 }
+
+/**
+ * 把一张卡挪进舞台可见区正中（和用户平移画布同一个手势：中键拖空白）。**点节点里的控件之前先调它**，
+ * 不依赖上一步留下的视口：画布开着 `onlyRenderVisibleElements`，卡离开视野就从 DOM 里卸载，
+ * 上一步（例如放大拍特写）把视口留在 300% 时，后面的 clickOrFail 就「点不到」。
+ *
+ * 卡已被卸载（boundingBox 为空）时，调用方传 `refit`（点「适应视图」之类）让它先回到渲染范围；没传就 fail-closed 报错。
+ * 返回挪完后的卡 box。
+ */
+export async function bringNodeIntoView(page, locator, { refit = null, label = '目标节点' } = {}) {
+  const target = locator.first()
+  let bounds = await target.boundingBox().catch(() => null)
+  if (!bounds && refit) {
+    await refit()
+    bounds = await target.boundingBox().catch(() => null)
+  }
+  if (!bounds) throw new Error(`${label}不在画布渲染范围内，挪不进视野`)
+  const stage = await page.locator(CANVAS_STAGE_SELECTOR).first().boundingBox()
+  if (!stage) throw new Error('找不到画布舞台')
+  const dx = stage.x + stage.width * 0.45 - (bounds.x + bounds.width / 2)
+  const dy = stage.y + stage.height * 0.4 - (bounds.y + bounds.height / 2)
+  if (Math.abs(dx) >= 4 || Math.abs(dy) >= 4) {
+    const start = await findCanvasBlankPoint(page)
+    if (!start) throw new Error(`找不到画布空白点，${label}挪不进视野`)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down({ button: 'middle' })
+    await page.mouse.move(start.x + dx, start.y + dy, { steps: 8 })
+    await page.mouse.up({ button: 'middle' })
+    await waitForCanvasViewportSettled(page)
+  }
+  const after = await target.boundingBox().catch(() => null)
+  if (!after) throw new Error(`${label}挪动后不在画布渲染范围内`)
+  return after
+}

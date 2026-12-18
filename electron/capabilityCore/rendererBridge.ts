@@ -14,6 +14,7 @@
 //   超时从请求到达起算，排队时间也算在内。
 // - 付费确认走它时：confirmed=true 只可能来自渲染层那条 reply（真人点确认后由 preload 发），
 //   外部 MCP 进程够不到这条 IPC，故「真人确认才铸令牌」的信任边界不破（见 spendGrant.ts）。
+import { captureRendererObserver } from './rendererRequestObservation'
 import { ipcMain, type WebContents } from 'electron'
 import { assertTrustedFireAndForget, assertTrustedSender } from '../ipcSenderGuard'
 import { logWarn } from '../logging/logger'
@@ -56,6 +57,8 @@ type ReadyDocument = { frameRoutingId: number; origin: string }
  * 不是洁癖：伪造一条 {ok:true,result:{confirmed:true}} 等于替真人点了确认。
  */
 type PendingEntry = {
+  observe?: ReturnType<typeof captureRendererObserver>
+  finishObservation?: (result: unknown) => void
   resolve: (value: unknown) => void
   reject: (error: Error) => void
   /** 清掉这条 pending 的一切副作用（定时器 / map 条目）。恰好调用一次。 */
@@ -165,6 +168,7 @@ export function rendererTargetIdentity(): { webContentsId: number; frameId: numb
 function deliver(entry: PendingEntry, document: ReadyDocument): void {
   entry.delivered = document
   try {
+    entry.finishObservation = entry.observe?.()
     entry.recipient.send(CAPABILITY_APPLY_CHANNEL, entry.message)
   } catch (error) {
     entry.settle()
@@ -212,6 +216,7 @@ function ensureIpcListeners(): void {
       })
       return
     }
+    entry.finishObservation?.(payload?.result)
     entry.settle()
     if (payload?.ok) entry.resolve(payload.result)
     // preload 收到时处理器槽是空的（摘掉与重挂之间）：这一步没执行，按「界面没有就绪」报。
@@ -257,6 +262,7 @@ function dispatch(op: string, payload: unknown, deadline: Deadline): Promise<unk
   return new Promise<unknown>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | null = null
     const entry: PendingEntry = {
+      observe: captureRendererObserver(),
       resolve,
       reject,
       settle: () => {

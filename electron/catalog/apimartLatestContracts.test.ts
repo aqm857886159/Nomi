@@ -230,13 +230,24 @@ describe('every text declaration names where it comes from', () => {
     if (evidence.liveCall !== '未') expect(evidence.liveCall).toEqual({ checkedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), record: expect.any(String) });
   });
 
-  it('a row that declares the Responses protocol cites the Responses page, and has not claimed a real call on it yet', () => {
+  it('the four Responses rows cite the correct protocol and only count verified calls', () => {
     const declared = APIMART_TEXT_MODELS.filter(row => row.meta?.textProtocol !== undefined);
-    expect(declared.map(row => row.modelKey)).toEqual(['gpt-6-astra', 'gpt-6.1-sol']);
+    expect(declared.map(row => row.modelKey)).toEqual(['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
     for (const row of declared) {
       expect(row.meta?.textProtocol, row.modelKey).toBe('openai-responses');
       expect(row.evidence.protocolDoc, row.modelKey).toBe('https://docs.apimart.ai/en/api-reference/texts/openai/responses');
-      expect(row.evidence.liveCall, `${row.modelKey}: the 11-08 call went over Chat, so Responses has not been called for real`).toBe('未');
+      if (row.modelKey === 'gpt-6-astra' || row.modelKey === 'gpt-6.1-sol') {
+        expect(row.evidence.liveCall, `${row.modelKey}: the 11-08 Chat call does not verify Responses`).toBe('未');
+        continue;
+      }
+      const record = 'docs/evidence/2026-12-18-gpt6-luna-terra-responses-r13/eval-single.json';
+      expect(row.evidence.liveCall).toEqual({ checkedAt: '2026-12-18', record });
+      const evidence = JSON.parse(fs.readFileSync(new URL(`../../${record}`, import.meta.url), 'utf8'));
+      expect(evidence).toMatchObject({ tier: 'single', countsAsR13RealModel: true, totalRequests: 2, passed: true });
+      expect(evidence.results).toContainEqual(expect.objectContaining({
+        modelId: row.modelKey, path: '/v1/responses', status: 200, requestCount: 1,
+        reasoningWithTool: true, toolCallCorrect: true, turnSucceeded: true, countsAsR13RealModel: true,
+      }));
     }
   });
 

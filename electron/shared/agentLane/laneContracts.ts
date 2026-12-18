@@ -299,7 +299,15 @@ export interface LaneRetry {
 export type LaneSandboxInactiveCode = 'unsupported-platform' | 'init-failed'
 
 /** 一次推送 = lane 当前的全部有序段。阶段 1 走全量快照；增量是阶段 3 的事。 */
+export interface LaneTracePublish {
+  readonly runId: string
+  readonly seq: number
+  readonly publishedAtEpochMs: number
+  readonly settledToolCallIds: readonly string[]
+}
+
 export interface LaneProjection {
+  readonly tracePublish?: LaneTracePublish
   readonly legacy?: LaneLegacyFacts
   readonly lane: string
   /** Current runtime identity only; credentials never enter the projection. */
@@ -548,7 +556,8 @@ export const LANE_MODEL_OUTPUT_MAX_BYTES = 50 * 1024
 
 /** 渲染层能发给主进程的命令。**渲染层不铸造任何宿主记录**（方案 B6）：只说要做什么。 */
 export type LaneCommand =
-  | { readonly kind: 'prompt'; readonly text: string }
+  | { readonly kind: 'trace-visible-ack'; readonly runId: string; readonly seq: number }
+  | { readonly kind: 'prompt'; readonly text: string; readonly submittedAt?: number }
   | { readonly kind: 'abort' }
   | { readonly kind: 'history-older'; readonly before: string }
   /**
@@ -563,9 +572,9 @@ export type LaneCommand =
       readonly reason?: string
     }
   /** 「等这一步做完就听我的」——下一次模型请求前注入（pi 的 `lane.steer`）。 */
-  | { readonly kind: 'steer'; readonly text: string }
+  | { readonly kind: 'steer'; readonly text: string; readonly submittedAt?: number }
   /** 「等它整个做完再说」——这一轮跑干之后才送（pi 的 `lane.followUp`）。 */
-  | { readonly kind: 'follow-up'; readonly text: string }
+  | { readonly kind: 'follow-up'; readonly text: string; readonly submittedAt?: number }
   /**
    * 撤回一条还排在队里的插话。`entryId` 是 pi 铸的，渲染层从 `queues` 里原样取。
    * 结果**三态**（见 `LaneCancelQueuedResult`）——「刚被吃进去了」不是「已取消」。
