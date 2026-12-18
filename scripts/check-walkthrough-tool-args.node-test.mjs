@@ -33,6 +33,24 @@ const schemas = {
 }
 const run = (text) => collectWalkthroughToolArgViolations([{ path: 'tests/ux/probe.mjs', text }], schemas)
 
+test('checks each array element against its own branch, including referenced fields', () => {
+  const schema = {
+    properties: { operations: { type: 'array', items: { anyOf: [
+      { properties: { kind: { enum: ['move'] }, startFrame: {} } },
+      { $ref: '#/$defs/transition' },
+    ] } } },
+    $defs: { transition: { properties: { kind: { enum: ['transition'] }, fromClipId: {}, options: { properties: { duration: {} } } } } },
+  }
+  const text = `send({ name: 'edit_timeline', args: { operations: [
+    { kind: 'move', startFrame: 0 },
+    { kind: 'transition', fromClipId: 'c', options: { duration: 1, typo: true }, startFrame: 3 },
+  ] } })`
+  const result = collectWalkthroughToolArgViolations([{ path: 'probe.mjs', text }], { edit_timeline: schema },
+    (root, ref) => root.$defs[ref.split('/').at(-1)])
+  assert.deepEqual(result.violations.map(v => v.key), ['operations[].options.typo', 'operations[].startFrame'])
+  assert.equal(result.checked, 9)
+})
+
 test('阳性 1 · 事故原句：#814 改名后走查还写 modelKey，嵌在 shots[] 里', () => {
   const result = run(`
     planCall.release({ type: 'tool', id: PLAN, name: 'draft_shots', args: {

@@ -733,7 +733,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
       && t.constrainedSampling !== null
       && t.constrainedSampling.type === "json_schema",
     );
-    expect(strictEnabled.length).toBeGreaterThanOrEqual(10);
+    expect(strictEnabled.map(tool => tool.name)).toEqual(["look_at_canvas", "read_script"]);
     for (const tool of tools) {
       let canStrict = !hasStrictCompilerUnsupportedKeywords(tool.parameters);
       if (canStrict) {

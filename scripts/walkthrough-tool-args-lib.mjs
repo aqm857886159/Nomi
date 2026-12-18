@@ -44,28 +44,38 @@ function intentionalBadKeyReason(property, sourceFile, key) {
 /** 键路径里表示「数组的每一项」的段。只用于报错信息，不参与匹配。 */
 const ITEM = '[]'
 
-/** `anyOf`/`oneOf` 取第一个带 properties 的分支；没有就原样返回。 */
-function unwrapUnion(schema) {
-  if (!schema || typeof schema !== 'object') return schema
+/** Follow local references and arrays until we reach the object candidates for this literal. */
+function objectBranches(schema, resolve, seen = new Set(), array = false) {
+  if (!schema || seen.has(schema)) return []
+  const follow = (child, list = array) => objectBranches(child, resolve, new Set(seen).add(schema), list)
+  if (schema.$ref) return follow(resolve(schema.$ref))
+  if (schema.type === 'array') return follow(schema.items, true)
   const branches = schema.anyOf ?? schema.oneOf
-  if (!Array.isArray(branches)) return schema
-  return branches.find((branch) => branch && typeof branch === 'object' && branch.properties) ?? schema
+  if (Array.isArray(branches)) return branches.flatMap(branch => follow(branch))
+  return schema.properties ? [{ node: schema, array }] : []
 }
 
-/** 数组 schema 在键路径上是透明的：`shots` 的子键其实住在 `shots.items` 上。 */
-function throughArray(schema) {
-  let node = unwrapUnion(schema)
-  for (let i = 0; i < 8 && node?.type === 'array' && node.items; i += 1) node = unwrapUnion(node.items)
-  return node
+// Narrow by literal discriminators before checking keys. Keep one complete branch so
+// fields exclusive to a different action still count as unknown.
+function branchFor(literal, branches) {
+  if (branches.length < 2) return branches[0]
+  const fields = literal.properties.filter(p => ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p))
+  let candidates = branches
+  for (const { name, initializer } of fields) {
+    if (!initializer || !ts.isStringLiteral(initializer)) continue
+    const matching = candidates.filter(({ node }) => node.properties[name.text]?.enum?.includes(initializer.text))
+    if (matching.length) candidates = matching
+  }
+  const coversKeys = ({ node }) => fields.every(({ name }) => node.properties[name.text] !== undefined)
+  return candidates.find(coversKeys) ?? candidates[0]
 }
 
 /**
  * 校验一个字面量 args 对象。递归下探，遇到 `additionalProperties: true` 的层就停（宿主自己开了口子）。
  * 返回违规键路径数组，以及真正比对过的键数（非空转的证据）。
  */
-function checkObject(objectLiteral, schema, sourceFile, filePath, verb, out) {
-  const node = throughArray(schema)
-  if (!node || typeof node !== 'object' || !node.properties) return
+function checkObject(objectLiteral, node, sourceFile, filePath, verb, out, resolve) {
+  if (!node?.properties) return
   const open = node.additionalProperties === true
   for (const property of objectLiteral.properties) {
     if (!ts.isPropertyAssignment(property) && !ts.isShorthandPropertyAssignment(property)) {
@@ -80,7 +90,7 @@ function checkObject(objectLiteral, schema, sourceFile, filePath, verb, out) {
     }
     const key = name.text
     out.checked += 1
-    const child = node.properties[key] === undefined ? undefined : unwrapUnion(node.properties[key])
+    const child = node.properties[key]
     if (child === undefined) {
       if (!open) {
         const { line } = sourceFile.getLineAndCharacterOfPosition(name.getStart(sourceFile))
@@ -94,8 +104,10 @@ function checkObject(objectLiteral, schema, sourceFile, filePath, verb, out) {
     const initializer = ts.isPropertyAssignment(property) ? property.initializer : undefined
     if (!initializer) continue
     for (const nested of objectLiteralsUnder(initializer)) {
-      out.path.push(child.type === 'array' || throughArray(child) !== unwrapUnion(child) ? `${key}${ITEM}` : key)
-      checkObject(nested, child, sourceFile, filePath, verb, out)
+      const branch = branchFor(nested, objectBranches(child, resolve))
+      if (!branch) continue
+      out.path.push(branch.array ? `${key}${ITEM}` : key)
+      checkObject(nested, branch.node, sourceFile, filePath, verb, out, resolve)
       out.path.pop()
     }
   }
@@ -130,9 +142,10 @@ function propertyOf(objectLiteral, key) {
 /**
  * @param files `{ path, text }[]` —— 走查源码
  * @param schemasByVerb `Record<verb, publishedJsonSchema>` —— 模型此刻真正读到的 schema，注册表派生
+ * @param resolvePointer Resolve a local reference against the tool root.
  * @returns {ArgScanResult}
  */
-export function collectWalkthroughToolArgViolations(files, schemasByVerb) {
+export function collectWalkthroughToolArgViolations(files, schemasByVerb, resolvePointer) {
   /** @type {ArgScanResult & { path: string[] }} */
   const out = { violations: [], allowed: [], skipped: [], checked: 0, sites: 0, path: [] }
   for (const file of files) {
@@ -148,7 +161,9 @@ export function collectWalkthroughToolArgViolations(files, schemasByVerb) {
             if (ts.isObjectLiteralExpression(argsNode)) {
               out.sites += 1
               out.path.length = 0
-              checkObject(argsNode, schema, sourceFile, file.path, verb, out)
+              const resolve = ref => resolvePointer(schema, ref)
+              const branch = branchFor(argsNode, objectBranches(schema, resolve))
+              checkObject(argsNode, branch?.node, sourceFile, file.path, verb, out, resolve)
             } else {
               // `args: createArgs` —— 变量。查不了就记成没查，不算绿。
               out.skipped.push({ filePath: file.path, verb, reason: 'non-literal-args' })
