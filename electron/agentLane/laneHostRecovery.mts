@@ -3,6 +3,7 @@ import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } fro
 import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
 import { logWarn } from '../logging/logger.js';
+import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneRunningToolSnapshot, LaneSnapshot } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
 import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
@@ -18,6 +19,7 @@ export interface LaneOrderObservation {
 }
 
 export interface QueuedMessageRecord {
+  readonly submittedAt?: number;
   readonly entryId: string;
   readonly kind: 'steer' | 'followUp';
   readonly message: AgentMessage;
@@ -37,6 +39,19 @@ export interface LiveLaneOperation {
   nextRequestIsRetry: boolean;
   overflowRecoveryAttempted: boolean;
   lastAssistant?: AssistantMessage;
+}
+
+export function continuationTurnId(getEntry: LaneSession['getEntry'], fromTipId: string | null): string | null {
+  const seen = new Set<string>();
+  let id = fromTipId;
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const entry = getEntry(id);
+    if (!entry) break;
+    if (entry.type === 'message' && (entry.message.role === 'user' || isLaneInputMessage(entry.message))) return entry.id;
+    id = entry.parentId;
+  }
+  return fromTipId;
 }
 
 export function sleepAbortable(ms: number, signal?: AbortSignal): Promise<boolean> {
@@ -141,7 +156,7 @@ export function settleLaneToolResult(input: {
   // Native pi tools can throw before a Nomi descriptor has created a failure receipt.
   const native = isError && !recorded ? laneFailureOfThrown(toolCall.name, undefined) : undefined;
   const failure = native ? laneToolPublicFailure(native) : recorded;
-  const { consecutive, stop } = toolInput.settle(toolCall.name, isError, failure, args);
+  const { consecutive, stop } = toolInput.settle(toolCall.name, isError, failure, args, toolCall.id);
   if (isError) {
     logWarn('agent', 'lane-tool-failed', {
       tool: toolCall.name,

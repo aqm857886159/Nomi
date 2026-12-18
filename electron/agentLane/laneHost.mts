@@ -344,9 +344,9 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     };
     let projection = currentProjection();
     const listeners = new Set<(next: LaneProjection) => void>();
-    const publish = () => {
+    const publish = (tracePublish?: LaneProjection['tracePublish']) => {
       snapshot = buildSnapshot();
-      projection = currentProjection();
+      projection = tracePublish ? { ...currentProjection(), tracePublish } : currentProjection();
       for (const listener of listeners) listener(projection);
     };
 
@@ -378,6 +378,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     const trace = attachLaneTrace({
       session,
       runtimeBridge: traceBridge,
+      observeVisibility: options.observeVisibility,
       isContextOverflow: modelFacts.isContextOverflow,
     });
     await trace.refresh().catch(() => undefined);
@@ -471,6 +472,10 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       refreshTasks: () => publish(),
       execute: async (command: LaneCommand, executionOptions): Promise<LaneCommandOutcome> => {
         if (closed) throw new Error('Closed');
+        if (command.kind === 'trace-visible-ack') {
+          trace.onVisibleAck(command.runId, command.seq);
+          return {};
+        }
         if (command.kind === 'abort') inputs.cancel();
         const admission = inputs.capture(executionOptions?.admissionSignal);
         if (command.kind === 'history-older') {
@@ -529,7 +534,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           promptEntryIds.push(promptEntryId);
           publish();
           executionOptions?.onAccepted?.();
-          await drive.startDrive(promptEntryIds, fromTipId);
+          await drive.startDrive(promptEntryIds, fromTipId, command.submittedAt);
           await trace.flush();
           return {};
         }
@@ -562,10 +567,10 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           if (closed) throw new Error('Closed');
           const entryId = randomUUID();
           if (steering) {
-            pendingSteer.push({ entryId, kind: 'steer', message });
+            pendingSteer.push({ entryId, kind: 'steer', message, submittedAt: command.submittedAt });
             drive.agent.steer(message);
           } else {
-            pendingFollowUp.push({ entryId, kind: 'followUp', message });
+            pendingFollowUp.push({ entryId, kind: 'followUp', message, submittedAt: command.submittedAt });
             drive.agent.followUp(message);
           }
           publish();
@@ -579,7 +584,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
             }
           }
           if (!drive.hasActiveDrive() && !drive.getLiveOperation()) {
-            void drive.startDrive([], session.getTipId()).catch(() => undefined);
+            void drive.startDrive([], session.getTipId(), command.submittedAt).catch(() => undefined);
           }
           executionOptions?.onAccepted?.();
           return { queuedEntryId: entryId };

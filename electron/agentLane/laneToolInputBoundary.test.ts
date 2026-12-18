@@ -234,7 +234,7 @@ describe('25 种 draft_shots 错写过真 lane：被拒的都点名字段、说�
       // 起草准入的拒收带闭合原因：信封里有，遥测事件里也有（同一个码）；别的失败两处都没有。
       const reason = 'problem' in expected ? expected.problem : expected.reason
       const rejectedFields = failure?.issues?.map(issue => issue.path)
-      expect(events).toEqual([{ toolName: 'draft_shots', code: expected.code, attempt: 1, breakerTripped: false,
+      expect(events).toEqual([{ toolCallId: result.toolCallId, toolName: 'draft_shots', code: expected.code, attempt: 1, breakerTripped: false,
         ...(reason ? { reason } : {}), ...(rejectedFields?.length ? { issues: rejectedFields } : {}) }])
       expect(failure?.problem?.code).toBe(reason)
       expect(result.text).toMatch(expected.says)
@@ -552,4 +552,26 @@ describe('正对照：做成的工作不被停', () => {
     })
     expect(events.at(-1)).toMatchObject({ toolName: 'draft_shots', code: 'tool_arguments_invalid', attempt: 2, breakerTripped: true })
   }, 60_000)
+})
+
+it('preserves the caller identity through parsing, preflight, settlement and the retry wall', async () => {
+  const events: LaneToolFailureEvent[] = []
+  let stopped = false
+  const boundary = createLaneToolInputBoundary({
+    failures: createLaneRepeatedFailureTracker(), turn: { isOver: () => stopped, end: () => { stopped = true } },
+    specs: [], onFailure: event => events.push(event),
+  })
+  const [tool] = boundary.wrap([{ name: 'read_script', parameters: { type: 'object' },
+    prepareArguments: () => { throw new TypeError('Invalid field') } }])
+  boundary.beginPreparingCall('parse')
+  expect(() => tool!.prepareArguments()).toThrow()
+  boundary.endPreparingCall('parse')
+  await boundary.prepare('write_script', {}, () => z.string().parse(5), 'preflight')
+  boundary.settle('look_at_canvas', true, undefined, {}, 'settled')
+  stopped = true
+  boundary.beginPreparingCall('stopped')
+  boundary.endPreparingCall('parse')
+  expect(() => tool!.prepareArguments()).toThrow(/tool_retry_stopped/)
+  boundary.endPreparingCall('stopped')
+  expect(events.map(event => event.toolCallId)).toEqual(['parse', 'preflight', 'settled', 'stopped'])
 })

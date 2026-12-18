@@ -1291,6 +1291,8 @@
       "paths": [
         "electron/agentLane/laneTrace.mts",
         "electron/agentLane/laneTraceRecorder.mts",
+        "electron/agentLane/lanePhaseTiming.mts",
+        "electron/capabilityCore/rendererRequestObservation.ts",
         "electron/agentLane/laneTraceRedaction.mts",
         "electron/agentLane/laneReceiptAuthority.mts",
         "electron/agentLane/laneReceiptCommands.ts"

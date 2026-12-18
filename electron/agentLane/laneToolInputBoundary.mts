@@ -69,9 +69,11 @@ type ContractSpec = Readonly<{
 }>;
 
 export type LaneToolInputBoundary = Readonly<{
+  beginPreparingCall(toolCallId: string): void;
+  endPreparingCall(toolCallId: string): void;
   wrap<T extends BoundaryTool>(tools: readonly T[]): T[];
   prepare(toolName: string, args: unknown, run: () => unknown, toolCallId?: string): Promise<string | undefined>;
-  settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined, args?: unknown): { consecutive: number; stop?: string };
+  settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined, args?: unknown, toolCallId?: string): { consecutive: number; stop?: string };
   failureOf(input: Readonly<{ toolName: string; toolCallId?: string; args: unknown; text: string }>): LaneToolPublicFailure | undefined;
 }>;
 
@@ -81,6 +83,8 @@ export function createLaneToolInputBoundary(options: Readonly<{
   specs: readonly ContractSpec[];
   onFailure?: (event: LaneToolFailureEvent) => void;
 }>): LaneToolInputBoundary {
+  // Argument parsing is synchronous between the start event and preflight.
+  let preparing: string | undefined;
   const validators = new WeakMap<object, CoercingValidator>();
   const originals = new Map<string, BoundaryTool>();
   const specByName = new Map(options.specs.map((spec) => [spec.name, spec]));
@@ -114,13 +118,13 @@ export function createLaneToolInputBoundary(options: Readonly<{
     }
   }
 
-  function settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined, args?: unknown): { consecutive: number; stop?: string } {
+  function settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined, args?: unknown, toolCallId?: string): { consecutive: number; stop?: string } {
     const wasBlocked = options.failures.block(toolName) !== null;
     const consecutive = options.failures.note(toolName, isError, failure, args);
     if (!isError) return { consecutive };
     const wall = options.failures.block(toolName);
     options.onFailure?.({
-      toolName,
+      toolName, toolCallId,
       code: failure?.code ?? 'unknown',
       ...(failure?.issues?.length ? { issues: failure.issues.map(issue => issue.path) } : {}),
       attempt: consecutive,
@@ -130,16 +134,16 @@ export function createLaneToolInputBoundary(options: Readonly<{
     return !wasBlocked && wall ? { consecutive, stop: wall.reason } : { consecutive };
   }
 
-  function reject(toolName: string, failure: LaneToolFailureShape, args?: unknown): string {
-    const { stop } = settle(toolName, true, failure, args);
+  function reject(toolName: string, failure: LaneToolFailureShape, args?: unknown, toolCallId?: string): string {
+    const { stop } = settle(toolName, true, failure, args, toolCallId);
     const text = renderLaneToolFailure(failure);
     return stop ? `${text}\n${stop}` : text;
   }
 
-  function turnOver(toolName: string): never {
+  function turnOver(toolName: string, toolCallId?: string): never {
     options.turn.end();
     const attempt = options.failures.exhausted()?.attempts ?? LANE_IDENTICAL_FAILURE_BLOCK;
-    options.onFailure?.({ toolName, code: LANE_TOOL_RETRY_STOPPED_CODE, attempt, breakerTripped: true });
+    options.onFailure?.({ toolName, toolCallId, code: LANE_TOOL_RETRY_STOPPED_CODE, attempt, breakerTripped: true });
     throw new Error(`${stoppedHead(toolName)}${TURN_OVER_REASON}`);
   }
 
@@ -200,21 +204,24 @@ export function createLaneToolInputBoundary(options: Readonly<{
   }
 
   return Object.freeze({
+    beginPreparingCall(id) { preparing = id; },
+    endPreparingCall(id) { if (preparing === id) preparing = undefined; },
     wrap<T extends BoundaryTool>(tools: readonly T[]): T[] {
       return tools.map((tool) => {
         originals.set(tool.name, tool);
         const prepareArguments = (args: unknown): never => {
-          if (options.turn.isOver() || options.failures.block(tool.name)) turnOver(tool.name);
+          const toolCallId = preparing;
+          if (options.turn.isOver() || options.failures.block(tool.name)) turnOver(tool.name, toolCallId);
           const own = prepared(tool, args);
-          if (!own.ok) throw new Error(reject(tool.name, own.failure, args));
+          if (!own.ok) throw new Error(reject(tool.name, own.failure, args, toolCallId));
           let verdict: ReturnType<typeof piVerdict>;
           try { verdict = piVerdict(tool, own.args); }
           catch (error) {
             // eslint-disable-next-line preserve-caught-error -- pi publishes the error; the validator cause is private.
-            throw new Error(reject(tool.name, laneFailureOfThrown(tool.name, error), args));
+            throw new Error(reject(tool.name, laneFailureOfThrown(tool.name, error), args, toolCallId));
           }
           if (!verdict.ok) {
-            throw new Error(reject(tool.name, toolArgumentsRejected(tool.name, verdict.issues, exampleOf(tool.name)), args));
+            throw new Error(reject(tool.name, toolArgumentsRejected(tool.name, verdict.issues, exampleOf(tool.name)), args, toolCallId));
           }
           return own.args as never;
         };
@@ -232,7 +239,7 @@ export function createLaneToolInputBoundary(options: Readonly<{
           args, schema: originals.get(toolName)?.parameters, example: exampleOf(toolName),
         });
         if (toolCallId) settledFailures.set(toolCallId, laneToolPublicFailure(failure));
-        return reject(toolName, failure, args);
+        return reject(toolName, failure, args, toolCallId);
       }
     },
     settle,

@@ -194,6 +194,10 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
         }
       }
       assertCurrent()
+      if (command.kind === 'trace-visible-ack') {
+        await owner.workspace.execute(command, { expectedConversation })
+        return { ok: true as const }
+      }
       let execution: Promise<Awaited<ReturnType<LaneWorkspaceHandle['execute']>>>
       if (command.kind === 'prompt' || command.kind === 'steer' || command.kind === 'follow-up') {
         const admissionSignal = owner.workspace.captureInputSignal()
