@@ -1728,7 +1728,7 @@
   },
   "tests/ux/mcp-l1-handshake.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "tests/ux/media-import-matrix.walk.mjs": {

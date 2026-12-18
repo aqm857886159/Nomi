@@ -19,7 +19,7 @@ import { modelArgumentTolerance } from "../modelArgumentTolerance";
  */
 const planModel = directorPlanModelSchema.extend({
   scene: directorPlanModelSchema.shape.scene.omit({ dressing: true }).describe("Setting, lighting, and scene objects."),
-}).describe("The whole director plan. Only when creating a new preview.");
+}).describe("Full plan for a new preview.");
 const planShape = planModel.shape;
 const shotModel = planShape.shots.element;
 const actorModel = planShape.actors.element;
@@ -44,22 +44,22 @@ const editValueModel = z.union([
 export const directorStageShotModelSchema = z.object({
   target: z.object({
     shotId: z.string().trim().min(1).max(160).optional()
-      .describe("Video shot id from look_at_canvas or draft_shots; the preview becomes its reference video."),
+      .describe("Attach preview to this look_at_canvas or draft_shots shot."),
     directorNodeId: z.string().trim().min(1).max(160).optional()
-      .describe("Existing 3D-BOX node id; required with edits."),
+      .describe("3D-BOX node to edit."),
   }).strict().optional()
-    .describe("Omit for a standalone preview; shotId to build one for a shot; directorNodeId to edit one."),
+    .describe("One target only. Omit for standalone previews."),
   // 描述只挂在 planModel 上一处：外层再 describe 会盖掉内层，模型面就丢了一句契约声明的话（laneToolSchema 的无损断言）。
   plan: planModel.optional(),
   baseRevision: z.string().trim().min(1).max(64).optional()
-    .describe("Current revision of that node; required with edits."),
+    .describe("Current node revision for edits."),
   edits: z.array(z.object({
-    op: z.enum(DIRECTOR_PLAN_EDIT_OPS).describe("add a new named item or field, remove one, or replace one."),
+    op: z.enum(DIRECTOR_PLAN_EDIT_OPS).describe("Change to a named item or field."),
     path: z.string().trim().min(2).max(240)
-      .describe("By name: /shots/<name>[/field], /actors/<name>[/field], /scene/setPieces/<name>[/field], /scene/<field>, /blocking/<actor>. For one field use its exact path, e.g. /shots/intro/window or /shots/intro/move/kind."),
-    value: editValueModel.optional().describe("Direct value at path: [start,end] for /window, a kind string for /move/kind, or the complete entity for a whole item. Omit for remove."),
+      .describe("/shots/<name>, /actors/<name>, /scene/setPieces/<name>, /scene/<field> or /blocking/<actor>. Append exact fields as in /shots/intro/move/kind."),
+    value: editValueModel.optional().describe("Whole item or field value ([start,end] for /window, string for /move/kind). Omit for remove."),
   }).strict()).min(1).max(64).optional()
-    .describe("Only the changes the user asked for, in order."),
+    .describe("Requested changes in order."),
 }).strict().superRefine((value, context) => {
   const creates = value.plan !== undefined;
   const edits = (value.edits?.length ?? 0) > 0;

@@ -10,6 +10,7 @@ import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION,
 import { buildVideoModelCandidates } from "../shared/videoCapabilities";
 import { installModelNameSourceLookup } from "../shared/modelArchetypes";
 import type { ProjectBinding } from "../shared/projectBinding";
+import { toModelFacingToolSpec } from "../shared/agentCapabilities/modelFacingTools";
 import { VERB_DECLARATIONS } from "../shared/agentCapabilities/verbDeclarations";
 import { toPublishedJsonSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
 import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
@@ -713,19 +714,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
 
   it("createLaneTools 仅为纯严格语法子集工具开启 constrainedSampling，且第三方 openai-compatible 默认不强发 strict: true", async () => {
     const descriptors = INTERNAL_VERBS.map((verb) =>
-      bindLaneTool(
-        {
-          name: verb.name,
-          contractId: verb.contractId,
-          effect: verb.effect,
-          description: verb.describe.does,
-          schema: verb.schema,
-          examples: verb.examples,
-          execution: { timeoutMs: 5_000 },
-          ...(verb.prepareArguments ? { prepareArguments: verb.prepareArguments } : {}),
-        } as never,
-        async () => ({ ok: true, text: "ok" }),
-      ),
+      bindLaneTool(toModelFacingToolSpec(verb), async () => ({ ok: true, text: "ok" })),
     );
     const tools = createLaneTools(descriptors);
     const strictEnabled = tools.filter((t) =>
@@ -733,7 +722,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
       && t.constrainedSampling !== null
       && t.constrainedSampling.type === "json_schema",
     );
-    expect(strictEnabled.length).toBeGreaterThanOrEqual(10);
+    expect(strictEnabled.map(tool => tool.name)).toEqual(["look_at_canvas", "read_script"]);
     for (const tool of tools) {
       let canStrict = !hasStrictCompilerUnsupportedKeywords(tool.parameters);
       if (canStrict) {

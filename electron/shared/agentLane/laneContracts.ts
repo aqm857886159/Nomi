@@ -622,6 +622,7 @@ export const LANE_IPC_CHANNELS = Object.freeze({
 
 /** 主进程 lane 宿主对外的形状。CJS 侧只认识它，pi 的类型一个都不过这道门。 */
 export interface LaneHandle {
+  readonly isRestartRecovery?: () => boolean
   readonly laneName: string
   readonly sessionId: string
   /** Read-only history view updates its supported thinking levels when the user picks another model before sending. */
@@ -645,6 +646,7 @@ export interface LaneHandle {
 export type LaneConversationRef = Readonly<{ laneName: string; sessionId: string }>
 
 export interface LaneWorkspaceHandle {
+  readonly isRestartRecovery?: () => boolean
   /** Main-only: capture before async configuration; Stop retires this conversation admission scope. */
   captureInputSignal(): AbortSignal
   /** Main-only configuration; credentials never enter the IPC projection. */

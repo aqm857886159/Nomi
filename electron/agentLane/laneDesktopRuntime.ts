@@ -13,6 +13,7 @@ import type { LaneIpcDependencies } from './laneIpc'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import type { LaneWorkspaceHandle } from '../shared/agentLane/laneContracts'
 import { assertProjectAgentBinding, type ProjectBinding } from '../shared/projectBinding'
+import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabilities/capabilityApprovalPolicy'
 import { readAgentApprovalPolicy, writeAgentApprovalPolicy } from '../settings/agentApprovalPolicySettings';
 import { getSettingsRoot, getWorkspaceRepositoryDeps } from '../runtimePaths'
 import { resolveWorkspaceProjectDir } from '../workspace/workspaceRepository'
@@ -99,6 +100,13 @@ function peekModelConfig(preference: LaneComposerContext['model']): ResolvedMode
   }
 }
 
+export function laneApprovalPolicyForOperation(
+  workspace: Pick<LaneWorkspaceHandle, 'isRestartRecovery'> | undefined,
+  composer: Pick<LaneComposerContext, 'approvalPolicy'>,
+) {
+  return workspace?.isRestartRecovery?.() ? DEFAULT_PROJECT_AGENT_APPROVAL_POLICY : composer.approvalPolicy
+}
+
 /** Owns desktop identity and domain ports; pi owns conversation execution and persistence. */
 export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
   generationFactory: () => ResidentGenerationAdapterFactory['factory'] | undefined,
@@ -173,15 +181,15 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       let selected: ReturnType<typeof selectModel> | undefined
       const receipts = createProjectAgentProposalReceiptService({ projectRoot: projectDir, binding })
       let workspace: LaneWorkspaceHandle | undefined
+      const effectiveApprovalPolicy = () => laneApprovalPolicyForOperation(workspace, composer)
       const spend = createDesktopLaneSpend(binding.projectId, () => workspace?.refreshSpend())
       let ports: ReturnType<typeof createDesktopLaneTools>
       try { ports = createDesktopLaneTools({ session, binding, surface, context: () => activeInput, receipts, generationFactory, spendCard: spend,
         imageInput: () => selected ? modelImageInputSupport(selected.model) : 'unknown',
         modelDefaults: readLaneDeclaredDefaults,
         availableModels: readLaneAvailableModels,
-        // 与下面 `approval.policy` 同一个来源（`composer`，不是 `activeInput`）：档位是「用户现在
-        // 选的那一档」，切完下一次调用就该照它走，而不是等下一条消息把快照带进来。
-        approvalPolicy: () => composer.approvalPolicy,
+        // 闸和生成端逐次读取同一份策略，恢复轮结束后立即回到用户当前的档位。
+        approvalPolicy: effectiveApprovalPolicy,
       }) } catch (error) { spend.dispose(); throw error }
       // 回复语言与技能库一样是「每一刻都可能变的事实」：用户切界面语言、导入一个技能包，
       // 都发生在这条 lane 活着的时候。所以这里**不预先算好**——
@@ -220,7 +228,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           spend: spend.resolve,
           attachments: createDesktopLaneAttachments(binding.projectId),
           modelDefaults: readLaneDeclaredDefaults,
-          approval: { hasUserInterface: true, policy: () => composer.approvalPolicy },
+          approval: { hasUserInterface: true, policy: effectiveApprovalPolicy },
         }))
       } catch (error) { ports.dispose(); spend.dispose(); throw error }
       const opened = workspace

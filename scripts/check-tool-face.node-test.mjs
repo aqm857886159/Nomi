@@ -84,6 +84,14 @@ test('field-descriptions-complete：嵌套字段缺 description 被逐个抓到�
   assert.deepEqual(fieldDescriptions([{ name: 't', schema: { type: 'object', properties: { a: { type: 'string', description: 'ok' } } } }]), [])
 })
 
+test('field descriptions follow shared references at each use and terminate on recursion', () => {
+  const link = { $ref: '#/$defs/a~1b~0' }
+  const schema = { properties: { first: link, second: link, broken: { $ref: '#/missing' } },
+    $defs: { 'a/b~': { description: 'Tree', properties: { name: { type: 'string' }, child: link } } } }
+  assert.deepEqual(fieldDescriptions([{ name: 'tree', schema }]).map(f => f.identity),
+    ['tree#/first/name', 'tree#/second/name', 'tree#/broken'])
+})
+
 test('mcp-transport-catalog：resolver 上不在派生集合里的名字被抓到', () => {
   assert.deepEqual(handwrittenMcp(['nomi_a', 'nomi_b'], new Set(['nomi_a'])).map((f) => f.identity), ['nomi_b'])
   assert.deepEqual(handwrittenMcp(['nomi_a'], new Set(['nomi_a'])), [])

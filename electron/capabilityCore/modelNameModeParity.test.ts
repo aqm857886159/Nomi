@@ -430,6 +430,6 @@ describe("外部读详情：成功回包逐字节不变（读的是名字主人�
 describe("外部生成工具表逐字节不变", () => {
   it("nomi_operation_plan 等外部生成工具的名字、标题、描述、入参表", () => {
     const face = MCP_GENERATION_TOOL_CATALOG.map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema }));
-    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("ad8a6b15cc79554c50551c5d50853b523b3c22373cd2b2638bc148505df14ae6");
+    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("60dae70b481d46795b74f6edae8bb5720e02a4e61d908bd7c3244489b2e02f82");
   });
 });

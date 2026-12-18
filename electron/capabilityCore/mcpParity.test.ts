@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG } from '../agentLane/laneToolCatalog'
 import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
+import { transportSchemaFromZod } from './mcpTransportSchemaFromZod'
 import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
 import { createMcpProtocol } from './mcpProtocol'
 import { productionRunToolDescriptors } from '../shared/agentCapabilities/productionRunDescriptors'
@@ -14,10 +15,14 @@ const lane = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG]
 
 describe('B6 external MCP parity', () => {
   it('publishes the exact lane timeline plan, not a second field table', () => {
-    const actual = MCP_TOOL_RESOLVER.resolve('nomi_timeline_edit')!.inputSchema as { properties: { plan: unknown } }
-    // 内部面是 `edit_timeline(revision, …)`；对外 `plan` 与它同源于契约上的 `timelineEditPlanModelSchema`。
+    const actual = MCP_TOOL_RESOLVER.resolve('nomi_timeline_edit')!.inputSchema as {
+      type: string, properties: { plan: unknown },
+    }
+    // 内部面是 `edit_timeline(revision, …)`；对外 `plan` 与它同源于契约上的 `timelineEditPlanModelSchema`（经 `transportSchemaFromZod` 机械派生扁平传输视角，无第二份字段表）。
     expect(lane.find(tool => tool.name === 'edit_timeline')).toBeDefined()
-    const { $schema: _dialect, ...expected } = toPublishedJsonSchema(timelineEditPlanModelSchema)
+    const expected = transportSchemaFromZod(timelineEditPlanModelSchema, { label: 'timelinePlan' })
+    expect(actual.type).toBe('object')
+    expect(actual).not.toHaveProperty('$ref')
     expect(actual.properties.plan).toEqual({ ...expected, description: '[for preview, apply] Required.' })
   })
 

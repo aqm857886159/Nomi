@@ -17,7 +17,6 @@ import {
   normalizeKernelTimeline,
   timelineRevision,
   validateTimeline,
-  type TimelineOperation,
 } from '../kernel/timelineKernel'
 import type { TimelineState, TimelineTextClip, TimelineTrack } from '../timelineTypes'
 import { resolveClipFraming } from '../clipFraming'
@@ -169,7 +168,7 @@ function projectTimelineDiff(diff: Readonly<{
 }
 
 function previewPlan(plan: TimelineEditPlanInput, base: TimelineState) {
-  const result = applyTimelineOperations(base, plan.operations as TimelineOperation[], {
+  const result = applyTimelineOperations(base, plan.operations, {
     expectedRevision: plan.baseRevision,
     validateOnly: true,
   })
@@ -282,7 +281,7 @@ function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<Time
     }
   }
 
-  const result = applyTimelineOperations(base, input.operations as TimelineOperation[], {
+  const result = applyTimelineOperations(base, input.operations, {
     expectedRevision: input.baseRevision,
   })
   if (!result.ok) {

@@ -49,7 +49,9 @@ it('generation read operations have read authority while cancel and reconcile re
 
 it('published timeline operations have no const and still enforce their original branch', () => {
   const failures: string[] = []
-  collectVendorCompatibilityFailures(toPublishedJsonSchema(timelineEditPlanModelSchema), '', failures)
+  const published = toPublishedJsonSchema(timelineEditPlanModelSchema)
+  collectVendorCompatibilityFailures(published, '', failures)
+  expect(published.properties).toMatchObject({ operations: { items: { anyOf: expect.any(Array) } } })
   expect(failures).toEqual([])
   const plan = { planId: 'plan-1', baseRevision: 'revision-1', summary: 'Edit timeline' }
   expect(timelineEditPlanModelSchema.safeParse({ ...plan, operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 0 }] }).success).toBe(true)

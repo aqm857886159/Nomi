@@ -19,7 +19,8 @@
 import { z, type ZodTypeAny } from 'zod';
 import { modelFacingBranch } from '../shared/agentCapabilities/jsonArgTolerance.js';
 import {
-  collectStructuralFailures, collectVendorCompatibilityFailures, runtimeConstraintDescription, toPublishedJsonSchema,
+  collectStructuralFailures, collectVendorCompatibilityFailures, NON_BLANK_STRING_PATTERN, NON_EMPTY_STRING_PATTERN,
+  runtimeConstraintDescription, toPublishedJsonSchema,
 } from '../shared/agentCapabilities/modelVisibleJsonSchema.js';
 import { collectStandardSchemaFailures } from '../capabilityCore/modelSchemaStandardCheck.js';
 
@@ -41,6 +42,7 @@ interface Expectation {
 
 interface JsonFacts {
   descriptions: Set<string>
+  patterns: Set<string>
   enumValues: Set<string>
   numbers: Map<string, Set<number>>
   propertyNames: Set<string>
@@ -182,6 +184,8 @@ function expectNumber(out: Expectation[], path: string, keyword: string, value: 
   out.push({
     label: `${path} 的 ${keyword}=${value}`,
     satisfied: (facts) => {
+      if (keyword === 'minLength' && value === 1
+        && (facts.patterns.has(NON_BLANK_STRING_PATTERN) || facts.patterns.has(NON_EMPTY_STRING_PATTERN))) return true;
       if (['minLength', 'maxLength'].includes(keyword) && [...facts.descriptions].some((text) => text.split('\n').includes(runtimeConstraintDescription(keyword, value)))) return true;
       const published = facts.numbers.get(keyword);
       if (!published) return false;
@@ -197,6 +201,7 @@ function collectFacts(node: unknown, facts: JsonFacts): void {
   }
   if (!node || typeof node !== 'object') return;
   const record = node as Record<string, unknown>;
+  if (typeof record.pattern === 'string') facts.patterns.add(record.pattern);
   if (typeof record.description === 'string') facts.descriptions.add(record.description);
   if (Array.isArray(record.enum)) {
     for (const value of record.enum) if (typeof value === 'string') facts.enumValues.add(value);
@@ -260,7 +265,7 @@ export function assertModelVisibleSchemaLossless(
   schema: ZodTypeAny, json: Record<string, unknown>, options: ModelVisibleSchemaOptions,
 ): void {
   const facts: JsonFacts = {
-    descriptions: new Set(), enumValues: new Set(), numbers: new Map(),
+    descriptions: new Set(), patterns: new Set(), enumValues: new Set(), numbers: new Map(),
     propertyNames: new Set(), requiredNames: new Set(),
   };
   collectFacts(json, facts);
