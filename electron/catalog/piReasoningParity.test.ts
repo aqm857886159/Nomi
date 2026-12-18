@@ -79,7 +79,7 @@ describe("内置行的推理档位表 = 生成真源 modelFacts.generated.ts（�
 
   it("每一行声明会推理的 APIMart 文本行：点名了主人、档位表逐档等于主人的、「关」写明了", () => {
     const declared = APIMART_TEXT_MODELS.filter((model) => readModelDeclaration(model.meta).reasoning === true);
-    expect(declared.map((model) => model.modelKey)).toEqual(expect.arrayContaining(["gpt-6-astra", "gpt-6.1-sol"]));
+    expect(declared.map((model) => model.modelKey)).toEqual(["gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"]);
     expect(declared.flatMap((model) => reasoningDeclarationProblems(model))).toEqual([]);
   });
 

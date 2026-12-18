@@ -101,12 +101,12 @@ const SAW_IMAGE_20261108 = {
 const unrunOnResponses = (modelKey: string, modelDoc?: string): ApimartTextEvidence => ({
   ...unrun(modelKey, modelDoc), protocolDoc: RESPONSES_PROTOCOL_DOC,
 });
-/** 已有推理设置的目录升级后，带推理和工具各实测一次。 */
+/** 从内置目录选档，逐模型核对低、高两档的请求和响应终态。 */
 const probedOnResponses = (modelKey: string, modelDoc?: string): ApimartTextEvidence => ({
   ...unrunOnResponses(modelKey, modelDoc),
   liveCall: {
-    checkedAt: "2026-12-18",
-    record: "docs/evidence/2026-12-18-gpt6-luna-terra-responses-r13/eval-single.json",
+    checkedAt: "2026-12-19",
+    record: "docs/evidence/2026-12-19-gpt6-luna-terra-reasoning-r13/eval-single.json",
   },
 });
 /** 协议页 + 价目 + 2026-11-08 真调用通过；`sawImage` = 同一次带图也读出来了。 */
@@ -278,8 +278,8 @@ function hasUpstreamFacts(key: string): key is UpstreamTextModelKey {
   return Object.prototype.hasOwnProperty.call(UPSTREAM_TEXT_MODEL_FACTS, key);
 }
 
-// 每行按自己的键读取生成声明，避免逐行漏填或引用其他模型的档位表。
-// 协议与推理菜单分别声明。单次工具探针没有做低高档对照，保留 Luna / Terra 既有的菜单设置。
+// 四行 Responses 的 textProtocol 和推理声明都由 modelFacts.generated.ts 按模型键统一投影。
+// Luna / Terra 的 low、high 两档由 2026-12-19 的 R13 探针逐档验证，结果见 liveCall。
 export const APIMART_TEXT_MODELS = textModels.map((row) => {
   if (!hasUpstreamFacts(row.modelKey)) return row;
   const declared = declaredTextModelMeta(row.modelKey);

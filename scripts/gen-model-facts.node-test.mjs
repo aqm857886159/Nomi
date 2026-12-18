@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import 'tsx' // 直接执行 node --test 时也能加载种子目录的 TypeScript 依赖。
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import {
   GENERATED_BUILTINS_FILE_REL,
@@ -154,8 +155,12 @@ test('Responses 由出品方与接口共同决定，缺省不丢声明，重复�
   const derived = resolve(owner)
   assert.deepEqual(derived.errors, [])
   assert.equal(derived.fact.textProtocol, 'openai-responses')
-  assert.equal(derived.fact.declareReasoning, false)
+  assert.equal(derived.fact.declareReasoning, true)
   assert.equal(derived.fact.offToken, 'none')
+  const protocolOnly = resolve({ ...owner, declareReasoning: false })
+  assert.deepEqual(protocolOnly.errors, [])
+  assert.equal(protocolOnly.fact.textProtocol, 'openai-responses')
+  assert.equal(protocolOnly.fact.declareReasoning, false)
   assert.equal(resolve(models['grok-4.7']).fact.textProtocol, null)
   assert.equal(resolve({ ...owner, api: 'openai-completions' }).fact.textProtocol, null)
   for (const textProtocol of [null, 'openai-compatible', 'openai-responses']) {

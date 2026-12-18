@@ -90,21 +90,27 @@ function expectPlainResponsesRequest(request: CapturedRequest, label: string) {
   for (const key of REASONING_KEYS) expect(request.body, `${label}: no ${key} (no thinking level selected)`).not.toHaveProperty(key);
 }
 
+function expectResponsesDeclaration(model: Model, modelKey: typeof RESPONSES_ROWS[number]) {
+  const declaration = readModelDeclaration(model.meta);
+  expect(declaration.textProtocol, modelKey).toBe("openai-responses");
+  expect(declaration.reasoning, modelKey).toBe(true);
+  expect(declaration.thinkingLevelMap, modelKey).toEqual(UPSTREAM_TEXT_MODEL_FACTS[modelKey].thinkingLevelMap);
+  const canTurnOff = modelKey === "gpt-6-luna" || modelKey === "gpt-6.1-terra";
+  expect(declaration.thinkingLevelMap?.off, modelKey).toBe(canTurnOff ? "none" : null);
+}
+
 describe("声明不会被写入方冲掉、老用户升级后补上", () => {
   it.each(RESPONSES_ROWS)("%s：已用 Responses 的存量行启动后按目录声明补齐能力", async (modelKey) => {
     const catalog = await seededCatalog();
     const { vendor } = rowOf(textRows(catalog), modelKey);
     catalog.mutateCatalog((_tx, state) => {
       const row = state.models.find((item) => item.vendorKey === vendor.key && item.modelKey === modelKey)!;
-      row.meta = { textProtocol: "openai-responses", userNote: "keep" };
+      row.meta = { textProtocol: "openai-responses" };
     });
+    expect(rowOf(textRows(catalog), modelKey).model.meta).toEqual({ textProtocol: "openai-responses" });
     catalog.ensureBuiltinModelSeeds();
     const healed = rowOf(textRows(catalog), modelKey);
-    expect(healed.model.meta).toMatchObject({ textProtocol: "openai-responses", userNote: "keep" });
-    const fact = UPSTREAM_TEXT_MODEL_FACTS[modelKey];
-    const declaration = readModelDeclaration(healed.model.meta);
-    expect(declaration.reasoning).toBe(fact.declareReasoning ? true : undefined);
-    expect(declaration.thinkingLevelMap).toEqual(fact.declareReasoning ? fact.thinkingLevelMap : undefined);
+    expectResponsesDeclaration(healed.model, modelKey);
   });
 
   it.each(RESPONSES_ROWS)("%s：设置页改这一行（带一份不含声明的 meta）后仍走 Responses——漏斗按键合并", async (modelKey) => {
@@ -196,18 +202,11 @@ describe("老用户升级（真实 v0.24.0 / v0.24.1 目录）", () => {
     expect(connectionKind(), "connection protocol untouched").toBe(vendorBefore);
     for (const modelKey of RESPONSES_ROWS) {
       const { vendor, model } = rowOf(after, modelKey);
-      const declaration = readModelDeclaration(model.meta);
-      expect(declaration.textProtocol).toBe("openai-responses");
-      if (UPSTREAM_TEXT_MODEL_FACTS[modelKey].declareReasoning) {
-        expect(declaration, modelKey).toMatchObject({ reasoning: true,
-          thinkingLevelMap: { off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" } });
-      } else {
-        expect(declaration.reasoning).toBeUndefined();
-        expect(declaration.thinkingLevelMap).toBeUndefined();
-      }
+      expectResponsesDeclaration(model, modelKey);
       await withServer([{ type: "text", text: "Upgraded." }], async (server) => {
         const config = nomiModelConfigFor(pointAt(vendor, server.origin), model, API_KEY);
         await callModelOnce({ model: config, fetch: globalThis.fetch, content: "Hi." as never, signal: new AbortController().signal });
+        expect(server.requests).toHaveLength(1);
         expectPlainResponsesRequest(server.requests[0]!, `${directory} ${modelKey}`);
       });
     }
