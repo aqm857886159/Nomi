@@ -21,7 +21,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
-import { findCanvasBlankPoint, findNodeHitPoint } from './_canvasHit.mjs'
+import { bringNodeIntoView, findCanvasBlankPoint, findNodeHitPoint } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_API_KEY, FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
 import {
@@ -158,7 +158,8 @@ async function zoomShot(win, id, label, nodeIds) {
     await fitView(win)
     const area = await usableStage(win)
     if (!area) return null
-    const boxesOf = async () => (await Promise.all(nodeIds.map((nodeId) => win.locator(`[data-node-id="${nodeId}"]`).first().boundingBox()))).filter(Boolean)
+    // 立即读（不等）：放大后视野外的卡会被画布卸载，locator.boundingBox 会干等 30 秒再抛，这里读不到就当「不在」。
+    const boxesOf = () => win.evaluate((ids) => ids.map((id) => document.querySelector(`[data-node-id="${id}"]`)?.getBoundingClientRect().toJSON() ?? null).filter(Boolean), nodeIds)
     const wheel = async (point, delta) => {
       await win.mouse.move(point.x, point.y)
       await win.keyboard.down('Control'); await win.mouse.wheel(0, delta); await win.keyboard.up('Control')
@@ -172,7 +173,9 @@ async function zoomShot(win, id, label, nodeIds) {
       const anchor = await wheelAnchorNear(win, unionOf(boxes), area)
       if (!anchor) break
       await wheel(anchor, -160)
-      const grown = unionOf(await boxesOf())
+      const grownBoxes = await boxesOf()
+      if (grownBoxes.length < nodeIds.length) { await wheel(anchor, 160); break }
+      const grown = unionOf(grownBoxes)
       if (grown.width > area.right - area.left - 24 || grown.height > area.bottom - area.top - 24) { await wheel(anchor, 160); break }
     }
     const settled = await boxesOf()
@@ -189,7 +192,17 @@ async function zoomShot(win, id, label, nodeIds) {
   } catch (error) {
     log('zoom shot failed', String(error?.message ?? error).split('\n')[0])
     return null
+  } finally {
+    // 拍完特写把视口还原成「适应视图」（拍之前每一处都是先适应再拍）：不把画布留在放大的视口里，后面的点击不靠遗留视口。
+    await fitView(win).catch(() => {})
   }
+}
+
+/** 点镜头节点里的「继续」类按钮：点之前先把这个节点挪进视野（卡被卸载就先适应视图），不依赖上一步留下的视口。 */
+async function clickShotAction(win, nodeId, label) {
+  const node = win.locator(`[data-node-id="${nodeId}"]`)
+  await bringNodeIntoView(win, node, { refit: () => fitView(win), label })
+  await clickOrFail(node.locator('[data-production-shot-action]').first(), label, { noWaitAfter: true })
 }
 
 /** 放大到能看清这一张卡、并选中它。 */
@@ -206,6 +219,19 @@ async function focusNode(win, nodeId) {
   const point = await findNodeHitPoint(win, { nodeSelector: `[data-node-id="${nodeId}"]` })
   await win.mouse.click(point.x, point.y)
 }
+
+/** 点了「继续剩余」之后：夹具正好多收到 `expected` 笔（不多不少，稳住 `holdMs` 不再增加），且第 2、3 镜（`shotIds`）都出片。 */
+async function expectResumeDispatchedExactly(walk, projectRoot, operationId, before, expected, shotIds) {
+  await expect.poll(() => walk.fixture.images.length - before, { message: `点「继续剩余」后夹具多收到的请求数`, timeout: stationTimeout({ operations: 4 }) }).toBe(expected)
+  await sleepMs(2500)
+  const extra = walk.fixture.images.length - before
+  if (extra !== expected) throw new Error(`继续剩余派重了：夹具多收到 ${extra} 笔，应正好 ${expected} 笔`)
+  await expect.poll(() => {
+    const jobs = readRun(projectRoot, operationId)?.jobs ?? []
+    return shotIds.map((shotId) => ['ready', 'adopted'].includes(jobs.find((job) => job.metadata?.shotId === shotId)?.status))
+  }, { message: '第 2、3 镜都出片', timeout: stationTimeout({ operations: 4 }) }).toEqual(shotIds.map(() => true))
+}
+const sleepMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** 画布上每张制作卡此刻挂着什么（排队 / 已停小标、按钮、失败卡、节点底部那行反馈）。 */
 function faces(win, nodeIds) {
@@ -406,7 +432,7 @@ try {
       await fitView(win)
       await row('U6', '点「继续」（这一下就是确认）：两镜视频派出去并出片', async () => {
         await focusNode(win, videoNodeIds[0])
-        await clickOrFail(win.locator(`[data-node-id="${videoNodeIds[0]}"] [data-production-shot-action]`).first(), '这镜的「继续」', { noWaitAfter: true })
+        await clickShotAction(win, videoNodeIds[0], '这镜的「继续」')
         await expect.poll(() => walk.fixture.videos.length, { timeout: stationTimeout({ operations: 4 }) }).toBe(2)
         walk.fixture.releaseVideos()
         for (const nodeId of videoNodeIds) {
@@ -442,7 +468,7 @@ try {
         await zoomShot(win, 'U2', 'zh-stopped-shot', [last.nodeId])
         await focusNode(win, last.nodeId)
         await shot('U2', 'zh-stopped-shot')
-        await clickOrFail(win.locator(`[data-node-id="${last.nodeId}"] [data-production-shot-action]`).first(), '第 3 镜「继续剩余」', { noWaitAfter: true })
+        await clickShotAction(win, last.nodeId, '第 3 镜「继续剩余」')
         const before = walk.fixture.images.length
         try {
           await expect.poll(() => walk.fixture.images.length, { timeout: stationTimeout({ operations: 4 }) }).toBe(before + pending.length)
@@ -570,7 +596,7 @@ try {
         await focusNode(win, shot3.nodeId)
         await shot('C5', 'zh-stopped-shot3-after-window')
         await zoomShot(win, 'C5', 'zh-stopped-shot3-after-window', [shot3.nodeId])
-        await clickOrFail(win.locator(`[data-node-id="${shot3.nodeId}"] [data-production-shot-action]`).first(), '第 3 镜「继续剩余」', { noWaitAfter: true })
+        await clickShotAction(win, shot3.nodeId, '第 3 镜「继续剩余」')
         await expect.poll(() => walk.fixture.images.length, { timeout: stationTimeout({ operations: 4 }) }).toBe(3)
         await expect.poll(() => readRun(projectRoot, operationId).jobs.filter((job) => job.status === 'ready' || job.status === 'adopted').length,
           { timeout: stationTimeout({ operations: 4 }) }).toBe(3)
@@ -719,13 +745,15 @@ try {
       await expect.poll(() => readRun(projectRoot, operationId)?.status, { timeout: DEFAULT_TIMEOUT_MS }).toMatch(/^paus/)
       await closeTaskPanel(win)
 
+      let resumeBefore = null
       if (SCENARIO === 'pause-resume-early') {
         await row('T13', '急停后第 1 镜还没回来就点「继续剩余」：直接接着拍，不报错', async () => {
           await focusNode(win, shot3.nodeId)
           await expect(win.locator(`[data-node-id="${shot3.nodeId}"] [data-production-shot-action]`).first()).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
           await shot('T13', 'zh-pausing-before-resume')
           await zoomShot(win, 'T13', 'zh-pausing-before-resume', [shot3.nodeId])
-          await clickOrFail(win.locator(`[data-node-id="${shot3.nodeId}"] [data-production-shot-action]`).first(), '第 3 镜「继续剩余」', { noWaitAfter: true })
+          resumeBefore = walk.fixture.images.length
+          await clickShotAction(win, shot3.nodeId, '第 3 镜「继续剩余」')
           await expect.poll(() => readRun(projectRoot, operationId)?.status, { timeout: DEFAULT_TIMEOUT_MS }).toBe('running')
           const feedback = (await faces(win, [shot3.nodeId]))[0].feedback
           if (feedback && (RAW_MAIN_TEXT.test(feedback) || /没成功|failed/i.test(feedback))) throw new Error(`点了继续报错：「${feedback}」`)
@@ -733,8 +761,8 @@ try {
         })
         walk.fixture.holdSubmits(false)
         await gateStarted
-        await row('T14', '接着拍：三镜都出片', async () => {
-          await expect.poll(() => walk.fixture.images.length, { timeout: stationTimeout({ operations: 4 }) }).toBe(3)
+        await row('T14', '接着拍：三镜都出片，点「继续剩余」后夹具正好多收到 2 笔', async () => {
+          await expectResumeDispatchedExactly(walk, projectRoot, operationId, resumeBefore, 2, planShots.slice(1).map((planShot) => planShot.shotId))
           await expect.poll(() => readRun(projectRoot, operationId).jobs.filter((job) => job.status === 'ready' || job.status === 'adopted').length,
             { timeout: stationTimeout({ operations: 4 }) }).toBe(3)
           return jobsOf(readRun(projectRoot, operationId))
@@ -752,17 +780,19 @@ try {
         await openTaskCard(win)
         await shot('T10', 'zh-task-card-after-pause')
         await closeTaskPanel(win)
-        await row('T11', '「继续剩余」能用：剩下两镜派出去并出片', async () => {
+        await row('T11', '「继续剩余」能用：剩下两镜派出去并出片，夹具正好多收到 2 笔', async () => {
           await focusNode(win, shot3.nodeId)
           await shot('T11', 'zh-stopped-shot3')
           await zoomShot(win, 'T11', 'zh-stopped-shot3', [shot3.nodeId])
-          await clickOrFail(win.locator(`[data-node-id="${shot3.nodeId}"] [data-production-shot-action]`).first(), '第 3 镜「继续剩余」', { noWaitAfter: true })
+          const before = walk.fixture.images.length
+          await clickShotAction(win, shot3.nodeId, '第 3 镜「继续剩余」')
           let feedback = null
           await expect.poll(async () => {
             feedback = (await faces(win, [shot3.nodeId]))[0].feedback
             return walk.fixture.images.length >= 3 || Boolean(feedback)
           }, { timeout: stationTimeout({ operations: 4 }) }).toBe(true)
           if (walk.fixture.images.length < 3) throw new Error(`没有继续，节点反馈：「${feedback}」`)
+          await expectResumeDispatchedExactly(walk, projectRoot, operationId, before, 2, planShots.slice(1).map((planShot) => planShot.shotId))
           await expect.poll(() => readRun(projectRoot, operationId).jobs.filter((job) => job.status === 'ready' || job.status === 'adopted').length,
             { timeout: stationTimeout({ operations: 4 }) }).toBe(3)
           return jobsOf(readRun(projectRoot, operationId))
