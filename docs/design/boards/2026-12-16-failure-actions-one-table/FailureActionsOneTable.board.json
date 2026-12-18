@@ -128,10 +128,6 @@
       "reason": "只读原因文字、不读动作，且在 Mac2 #1924 范围，本线不碰"
     },
     {
-      "file": "src/workbench/ai/v4/AgentPanelV4Cards.tsx",
-      "reason": "任务卡的错误条只在 run 失败且读不到原因时出（laneViewModel.taskCardFor 不写 error，AgentPanelV4Panel 只补 productionRunId），走 kind task →「去任务中心」，不经服务商失败分类，本板不改它"
-    },
-    {
       "file": "src/devlab/designLab/v4/states/01-vocabulary.tsx",
       "reason": "设计实验室 v4 词汇屏，用假数据演示既有错误条，不是产品里的一处"
     },

@@ -107,7 +107,8 @@ export function productionRunStatusGroup(status: ProductionRunStatus): TaskCente
  * 生成计划还是 Agent 手里的草稿（没摆出报价卡），或者用户已经丢掉了这份计划——两种情况下 Run 状态都停在
  * `draft`，但什么都没在跑、也没有任何东西在等用户：它们不是任务。此前它们各占一行「等待开始」，
  * 跟真正在跑的那张卡并排，看上去就是同一次制作重复了三遍（2026-09-25 用户截图）。
- * 草稿本身仍在画布上（占位节点）和 Agent 面板里；摆出报价卡的那一刻它才进任务面板。
+ * 草稿本身仍在画布上（占位节点）和 Agent 面板里；摆出报价卡、真在等用户的那一刻它才进任务面板
+ * （「直接生成」档代答 / 交给画布的那一段不算，判据在主进程 `draftHiddenFromTasks`）。
  */
 export function isProductionRunTask(run: Pick<ProductionRunSummary, 'generationPlan'>): boolean {
   const plan = run.generationPlan

@@ -68,7 +68,6 @@
     "electron/shared/productionShotPhase.ts",
     "electron/shared/decideShotClaim.ts",
     "electron/capabilityCore/appIntegrationProductionActions.ts",
-    "electron/agentLane/laneDesktopTasks.ts",
     "electron/productionRun/productionRunRepository.ts",
     "electron/productionRun/multiShotBatchScheduler.ts",
     "electron/productionRun/shotLandingAdmission.ts"

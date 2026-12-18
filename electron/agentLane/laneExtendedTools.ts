@@ -166,17 +166,25 @@ function nextActionFor(
  * 之后没有任何回合接得住结果；而 × 在模型眼里和「工具坏了」是同一个形状，于是它重试、进熔断。
  */
 function generateReceipt(result: unknown): LaneToolNextAction {
-  const decision = generateUserDecisionOf(result)
   const operationId = operationIdOf(result)
-  const id = operationId ? { operationId } : {}
+  const decision = generateUserDecisionOf(result)
+  const action = generateDecisionAction(result, decision, operationId)
+  // 聊天里那一次生成下面挂哪几镜，渲染层只认这一次出价的身份（laneViewModel → GenerationReceiptPointers），只在这一处带：
+  // 这一次出价有了「哪几镜交出去」的结论（逐镜结局，或已开跑）就带上。整份收回 / 不用生成的几支不带——同一份草稿下一次出价还是这个 id，
+  // 带上了旧收据会和新收据挂同一组。以前逐支各写各的，整卡批准 / 全自动代答两支漏了，直接生成档的收据下面一镜都挂不上（pb05-b）。
+  const handedOut = (decision !== undefined && 'shots' in decision && decision.shots !== undefined) || action.kind === 'job_running'
+  return operationId && handedOut ? { ...action, operationId } : action
+}
+
+function generateDecisionAction(result: unknown, decision: ReturnType<typeof generateUserDecisionOf>, operationId: string | undefined): LaneToolNextAction {
   // 付费卡（逐镜）：回执只渲染宿主给的逐镜结局（`describeGenerateOutcome`），一个字都不自己加。
   if (decision?.outcome === 'card_closed') {
     const receipt = describeGenerateOutcome(decision.shots)
-    return { kind: receipt.kind, ...(receipt.kind === 'job_running' && operationId ? { jobId: operationId } : {}), ...id, userSees: receipt.userSees }
+    return { kind: receipt.kind, ...(receipt.kind === 'job_running' && operationId ? { jobId: operationId } : {}), userSees: receipt.userSees }
   }
   if (decision?.outcome === 'redirected' && decision.shots) {
     const receipt = describeGenerateOutcome(decision.shots)
-    return { kind: receipt.kind, ...(receipt.kind === 'job_running' && operationId ? { jobId: operationId } : {}), ...id,
+    return { kind: receipt.kind, ...(receipt.kind === 'job_running' && operationId ? { jobId: operationId } : {}),
       userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer for the shots he had not decided yet. ${receipt.userSees} Do what he wrote (revise the draft with draft_shots if he asked for changes).` }
   }
   if (decision?.outcome === 'approved') {
@@ -184,17 +192,17 @@ function generateReceipt(result: unknown): LaneToolNextAction {
       userSees: 'The user approved the priced card, so generation has started and their provider credit is being spent. No card is waiting any more; progress shows in the task list. Do not call generate again for this draft.' }
   }
   if (decision?.outcome === 'declined') {
-    return { kind: 'none', ...id,
+    return { kind: 'none',
       userSees: 'The user closed the priced card without approving it. Nothing was generated and nothing was spent. He withdrew this quote, not the draft: the shots, parameters and his own edits are all still there, and so are the placeholder nodes on the canvas. Do not call generate again right now and do not redraft on your own: acknowledge it briefly and ask what he would like instead. If he asks for it again later, call generate on this same draft (revise it first with draft_shots if he wants changes).' }
   }
   if (decision?.outcome === 'redirected') {
-    return { kind: 'none', ...id,
+    return { kind: 'none',
       userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer to the card: this quote was withdrawn, nothing was generated and nothing was spent, and the draft is kept as it was. Do what he wrote (revise the draft with draft_shots if he asked for changes), then call generate again only if he still wants it generated.` }
   }
   if (policyStartedGeneration(result)) return startedGenerationAction(result)
   // 文稿方案：范围里一张卡都没弹过——该生成的都已经有结果了。没有决定可报，也没有东西坏了。
   if (nothingNeededGenerating(result)) {
-    return { kind: 'none', ...id,
+    return { kind: 'none',
       userSees: 'Everything in that scope already has a result, so no priced card was shown and nothing was spent. Tell him it is already generated; do not call generate again for it.' }
   }
   // 卡摆出去了，却没有任何结论随结果回来：预检期那次等待没跑（宿主没接 `toolLifecycle.approved`）。

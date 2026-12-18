@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Real lane UI states (new conversation, direct undoable write, task card, queue). Only the external provider is a loopback fixture.
+// Real lane UI states (new conversation, direct undoable write, production draft, queue). Only the external provider is a loopback fixture.
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { FIXTURE_IMAGE_HANDLE, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   COMPOSER, COMPOSER_INPUT, COMPOSER_MODEL,
-  CREATION_PANEL, DOCUMENT, QUEUE, TASK_CARD,
+  CREATION_PANEL, DOCUMENT, QUEUE,
   chooseAssistantModel, createRuntimeWalk, hasToolResult, newConversation,
   readProject, recorded, selectConversation, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
@@ -51,7 +51,9 @@ try {
   await expect.poll(async () => JSON.stringify((await readProject(win, projectId)).payload.workbenchDocuments)).toContain('阳光照亮杯沿')
   await walk.snap('applied-directly')
 
-  // 20 动词现役路径：用 draft_shots（不带 operationId）直接起草制作任务并挂接 nomi.ui.task。
+  // 20 动词现役路径：用 draft_shots（不带 operationId）直接起草制作任务。聊天里不再挂 Agent 任务卡、转录里也不再写
+  // nomi.ui.task（2026-12-18 删，设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）：草稿只在任务中心和画布上有家。
+  const runsBefore = new Set((await win.evaluate((pid) => window.nomiDesktop.productionRuns.list(pid), projectId)).map((run) => run.runId))
   const task = walk.fixture.expectText({ label: 'create the actual production draft via draft_shots',
     match: (body) => flattenRequestText(body).includes(TASK) && !hasToolResult(body, 's4-task'),
     reply: { type: 'tool', id: 's4-task', name: 'draft_shots', args: { shots: TASK_SHOTS } } })
@@ -62,23 +64,23 @@ try {
   await recorded(taskDone.received, 'production result in the lane')
   await waitForV4TurnIdle(win, { panel: CREATION_PANEL,
     settledBy: win.locator(CREATION_PANEL).getByText('制作任务已创建，等你审阅镜头草稿。', { exact: true }) })
-  await expect(win.locator(`${CREATION_PANEL} ${TASK_CARD}`)).toBeVisible()
   const saved = readLaneTranscripts(projectRoot).find((session) => session.sessionId === created.sessionId)
-  const note = saved.entries.find((entry) => entry.type === 'custom' && entry.customType === 'nomi.ui.task')
-  expect(note?.data.productionRunId).toBeTruthy()
+  expect(saved.entries.filter((entry) => entry.type === 'custom' && entry.customType === 'nomi.ui.task'),
+    '新会话不再写 Agent 任务卡记录').toEqual([])
+  const newRuns = (await win.evaluate((pid) => window.nomiDesktop.productionRuns.list(pid), projectId))
+    .filter((run) => !runsBefore.has(run.runId))
+  expect(newRuns, 'draft_shots 真起了一份制作草稿').toHaveLength(1)
   const run = await win.evaluate(({ pid, rid }) => window.nomiDesktop.productionRuns.read(pid, rid),
-    { pid: projectId, rid: note.data.productionRunId })
-  expect(run.runId).toBe(note.data.productionRunId)
+    { pid: projectId, rid: newRuns[0].runId })
   expect(run.status).toBe('draft')
   expect(run.budget.actual).toBe(0)
   expect(walk.fixture.images, '起草阶段不得发生任何图片生成调用').toHaveLength(0)
   expect(run.artifacts.every((artifact) => !['image', 'video'].includes(artifact.kind))).toBe(true)
-  // 基线：同一个选择器在这块面板里确实量得到东西（composer 的按钮），所以下面的「任务卡里没有」不是探针失效。
+  // 基线：同一个选择器在这块面板里确实量得到东西（composer 的按钮），所以下面的「聊天里没有」不是探针失效。
   const mediaProbeProof = await proveProbe(win.locator(`${CREATION_PANEL} button`).first(), 'the media-candidate selector matches buttons in this panel')
-  await expectAbsent(win.locator(`${CREATION_PANEL} ${TASK_CARD}`).locator('button, img, [data-artifact-id]'),
+  await expectAbsent(win.locator(`${CREATION_PANEL} [data-artifact-id]`),
     { provenBy: mediaProbeProof, message: 'Brief and draft records are not media candidates' })
-  const taskFactsText = await win.locator(`${CREATION_PANEL} ${TASK_CARD}`).innerText()
-  await walk.snap('task-card')
+  await walk.snap('production-draft')
 
   const holding = walk.fixture.expectText({ label: 'hold a real streaming turn while the user queues messages',
     match: (body) => flattenRequestText(body).includes('S4_HOLD'), reply: { type: 'hold', text: '正在核对镜头，稍后继续。' } })
@@ -99,11 +101,6 @@ try {
   await input.press('Enter')
   await expect(win.locator(`${CREATION_PANEL} ${QUEUE}`)).toContainText(STEER)
   await walk.snap('queue-and-steer')
-  const taskGeometry = await win.locator(`${CREATION_PANEL} ${TASK_CARD}`).evaluate((node) => ({
-    visible: node.clientHeight, content: node.scrollHeight,
-  }))
-  expect(taskGeometry.visible, 'Long conversations scroll instead of shrinking the task into a clipped border')
-    .toBeGreaterThanOrEqual(taskGeometry.content)
   holding.release({ type: 'text', text: '当前检查完成。' })
   const firstQueuedWire = await recorded(firstQueued.received, 'first queued instruction')
   expect(flattenRequestText(firstQueuedWire.body)).not.toContain(STEER)
@@ -130,13 +127,12 @@ try {
   await expect(cold.locator(DOCUMENT)).toContainText('阳光照亮杯沿')
   await expect(cold.locator(CREATION_PANEL), 'Cold restart restores the last selected conversation before any manual switch')
     .toContainText('两句补充都已收到')
-  await expect(cold.locator(`${CREATION_PANEL} ${TASK_CARD}`)).toBeVisible()
-  await expect(cold.locator(`${CREATION_PANEL} ${TASK_CARD}`), 'Cold task restores its live status, progress, and budget')
-    .toHaveText(taskFactsText, { useInnerText: true })
+  await expect(cold.locator(CREATION_PANEL), 'Cold restart restores the production-draft turn')
+    .toContainText('制作任务已创建，等你审阅镜头草稿。')
   expect(laneDiskSnapshot(projectRoot), 'Cold history opening preserves every stored byte').toEqual(durable)
   expect(walk.fixture.requests).toHaveLength(requestsBeforeRestart)
   walk.fixture.assertClean()
   walk.report.verified = ['new-lane-isolated-history', 'approval-before-persisted-document-write',
-    'real-production-task-note', 'queued-inputs-consumed-in-array-order', 'cold-restart-no-request-and-identical-jsonl']
+    'real-production-draft', 'queued-inputs-consumed-in-array-order', 'cold-restart-no-request-and-identical-jsonl']
 } catch (error) { failure = error; process.exitCode = 1 }
 finally { await walk.finish(failure) }

@@ -15,7 +15,7 @@ import { laneThinkingLevel, savedThinkingLevel } from './laneThinkingStart.mjs';
 import { openLaneSession } from './laneSession.mjs';
 
 export async function openLaneHistory(
-  options: Pick<OpenLaneOptions, 'projectDir' | 'laneName' | 'createSessionId' | 'tasks' | 'attachments'> & {
+  options: Pick<OpenLaneOptions, 'projectDir' | 'laneName' | 'createSessionId' | 'attachments'> & {
     modelPreview?: NomiModelConfig;
     persistSession?: boolean;
   },
@@ -66,7 +66,7 @@ export async function openLaneHistory(
       },
     };
     const buildProjection = () => ({
-      ...projectLaneSnapshot(snapshot, modelFacts, undefined, options.tasks, history.entries(), history.previousInputId(), options.attachments),
+      ...projectLaneSnapshot(snapshot, modelFacts, undefined, history.entries(), history.previousInputId(), options.attachments),
       history: history.state(),
     });
     let projection = buildProjection();
@@ -118,10 +118,6 @@ export async function openLaneHistory(
           return {};
         }
         return unavailable();
-      },
-      appendTaskNote: async () => unavailable(),
-      refreshTasks: () => {
-        publish();
       },
       close: () => closing ??= (async () => {
         unregisterTrace?.();
