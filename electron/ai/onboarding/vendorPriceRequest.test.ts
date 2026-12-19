@@ -179,3 +179,48 @@ describe('first / last frame image-to-video is priced at the standard rate where
     expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: 'estimate', origin: 'snapshot', unit: 'usd', usd: expect.closeTo(0.7, 6) })
   })
 })
+
+describe('Kling 4.5 Preview and Seedance 2.6: every default request of every mode asks the price list', () => {
+  const node = (modelKey: string, archetypeId: string, modeId: string, archetypeInput: Record<string, unknown>, urls: string[] = []) => {
+    const n = createGenerationNode({ id: `${modelKey}-${modeId}`, kind: 'video', prompt: 'go' })
+    n.meta = { modelVendor: 'apimart', vendor: 'apimart', modelKey, referenceImageUrls: urls, archetype: { id: archetypeId, modeId }, ...archetypeInput }
+    return priceRequest(n, { nodes: [n], edges: [] })!
+  }
+
+  it('Kling 4.5 Preview: text and first / first+last frame all quote 秒数 × 档位单价 (文生图生同价)', () => {
+    const catalog = seeded()
+    const t2v = node('kling-v4.5-preview', 'kling-v4.5-preview', 't2v', { resolution: '1080p', duration: 5, aspect_ratio: '16:9', nsfw_check: false })
+    expect(renderFinalPriceRequest(t2v, catalog)).toMatchObject({ body: { model: 'kling-v4.5-preview', aspect_ratio: '16:9', nsfw_check: false } })
+    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: 'estimate', usd: expect.closeTo(0.992648, 6) })
+    for (const urls of [['nomi-local://asset/a.png'], ['nomi-local://asset/a.png', 'nomi-local://asset/b.png']]) {
+      const i2v = node('kling-v4.5-preview', 'kling-v4.5-preview', 'i2v', { resolution: '480p', duration: 45, nsfw_check: false }, urls)
+      const final = renderFinalPriceRequest(i2v, catalog)
+      expect(final).toHaveProperty('body.first_frame_image')
+      expect(final).not.toHaveProperty('body.aspect_ratio')
+      expect(quoteFinalRequest(i2v, catalog)).toMatchObject({ kind: 'estimate', usd: expect.closeTo(0.0529416 * 45, 6) })
+    }
+    // 提交前内容审核打开：文档没写审核费，照旧口径不报价。
+    const moderated = node('kling-v4.5-preview', 'kling-v4.5-preview', 't2v', { resolution: '1080p', duration: 5, nsfw_check: true })
+    expect(quoteFinalRequest(moderated, catalog)).toMatchObject({ kind: 'unknown', reason: 'not-listed' })
+  })
+
+  it('Seedance 2.6: text / first / first+last quote the per-second reservation; images floor, video input and web search unknown', () => {
+    const catalog = seeded()
+    const base = { resolution: '720p', duration: 5, generate_audio: true, return_last_frame: false, watermark: false, output_format: 'mp4', nsfw_check: false, web_search: false }
+    const t2v = node('seedance-2-6', 'seedance-2-6-apimart', 't2v', { ...base, size: 'adaptive' })
+    // 前提：发送体就是线上名，且 web_search / output_format / return_last_frame 真的发出去了。
+    expect(renderFinalPriceRequest(t2v, catalog)).toMatchObject({ body: { model: 'seedance-2-6', web_search: false, output_format: 'mp4', return_last_frame: false } })
+    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: 'estimate', usd: expect.closeTo(1.2636, 6) })
+    expect(quoteFinalRequest(node('seedance-2-6', 'seedance-2-6-apimart', 't2v', { ...base, resolution: '4k', duration: 10 }), catalog))
+      .toMatchObject({ kind: 'estimate', usd: expect.closeTo(10.1088, 6) })
+    for (const [modeId, urls] of [['first', ['nomi-local://asset/a.png']], ['firstlast', ['nomi-local://asset/a.png', 'nomi-local://asset/b.png']]] as const) {
+      const framed = node('seedance-2-6', 'seedance-2-6-apimart', modeId, { ...base, resolution: '1080p' }, [...urls])
+      expect(renderFinalPriceRequest(framed, catalog)).toHaveProperty('body.image_with_roles')
+      expect(quoteFinalRequest(framed, catalog)).toMatchObject({ kind: 'estimate', usd: expect.closeTo(3.1104, 6) })
+    }
+    expect(quoteFinalRequest(node('seedance-2-6', 'seedance-2-6-apimart', 'omni', base, ['nomi-local://asset/a.png']), catalog))
+      .toMatchObject({ kind: 'lower-bound', usd: expect.closeTo(1.2636, 6) })
+    expect(quoteFinalRequest(node('seedance-2-6', 'seedance-2-6-apimart', 't2v', { ...base, web_search: true }), catalog))
+      .toMatchObject({ kind: 'unknown', reason: 'not-listed' })
+  })
+})

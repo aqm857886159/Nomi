@@ -43,8 +43,16 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
   // 可灵 4.0：2026-12-20 核官方文档 /en/api-reference/videos/kling-v4/generation.md Billing ——
   // 「Text-to-video, image-to-video … | Output seconds」「Other modes use the standard generation rate」：首帧 / 尾帧不换档、不另收。
   'kling-v4': new Set(['first_frame_image', 'last_frame_image']),
+  // 可灵 4.5 Preview：2026-12-20 核官方模型页 /zh/model/kling-v4-5-preview ——「按输出秒数 × 分辨率档位单价计费 …… 文生与图生同价」。
+  'kling-v4.5-preview': new Set(['first_frame_image', 'last_frame_image']),
   // Seedance 2.5：seconds × resolution tier；nsfw_check 审核接口不计费；output_format / return_last_frame 不在计费因素里。
   'seedance-2.5': new Set(['output_format', 'return_last_frame', 'nsfw_check']),
+  // Seedance 2.6：2026-12-20 核官方文档 /en/api-reference/videos/seedance-2-6/generation.md Billing ——
+  // 「reserves an amount using the per-second rate for the resolution; requests with reference videos use the input tier」，成功后按
+  // completion_tokens（输出）结算：计费因素只有清晰度、秒数、参考视频。首帧 / 尾帧（image_with_roles）、output_format、return_last_frame、
+  // 子任务类型 omni_reference_task_type 都不在其中（edit / extend 必带参考视频，已按 input 档走 input-media）。
+  // nsfw_check 只写了 false 不产生审核费，不登记（false 已单独放行）；web_search 由价目行 unquotableFlags 管（开了不报价）。
+  'seedance-2-6': new Set(['image_with_roles', 'output_format', 'return_last_frame', 'omni_reference_task_type']),
   // 2026-12-19 核对官方 URL：electron/shared/modelArchetypes/seedream5Pro.ts:47
   // /en/api-reference/images/seedream-5-0-pro/generation.md — jpeg / png 不改档价，仅关闭审核时明确无审核费。
   'seedream-5-0-pro': new Set(['output_format']),
@@ -89,7 +97,8 @@ const CONTENT_MEDIA_TYPES = new Set(['video_url', 'input_video', 'video', 'audio
 /** 约价怎么对待一个请求体的键。unclassified = 没人登记过，目录新加了键会落到这里。 */
 export type PriceKeyClass = 'query' | 'ignored' | 'unquotable' | 'unclassified'
 export function classifyPriceKey(wireModel: string, key: string, snapshot?: VendorPriceSnapshot | null): PriceKeyClass {
-  if (PRICE_QUERY_KEYS.has(key)) return 'query'
+  // 参考视频 / 音频键读成询价里的 hasVideoInput（见 priceQueryFromFinalRequest 末尾），由价目主人按模型定 input 档或未知。
+  if (PRICE_QUERY_KEYS.has(key) || PRICE_MEDIA_INPUT_KEYS.has(key)) return 'query'
   if (PRICE_IGNORED_KEYS.has(key)
       || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key)
       || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
@@ -284,7 +293,6 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: 
   if (typeof body.draft_task_id === 'string' && body.draft_task_id.trim()) return { reason: 'token' }
   const wireModel = body.model as string
   const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(wireModel, key, resolvedSnapshot))
-    || PRICE_MEDIA_INPUT_KEYS.has(key)
     || (key === 'background' && kind === 'image' && body.background === 'auto')
     || (key === 'nsfw_check' && body.nsfw_check === false)
   if (!Object.keys(body).every(quotable)) return { reason: 'not-listed' }
