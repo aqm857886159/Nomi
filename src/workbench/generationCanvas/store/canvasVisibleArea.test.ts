@@ -121,13 +121,13 @@ describe('canvasVisibleArea', () => {
       expect(visibleInsertionPoint('shots', bornNode('video'), shortest)!.y).toBe(580 - CANVAS_FOCUS_PADDING - literalBlock.video)
     })
 
-    it.each([['1100×720', shortest], ['1280×800', short]])('%s: first image node stays in view (block taller than the free area must not push it off-screen; the camera shrinks to fit the rest)', (_name, v) => {
+    it.each([['1100×720', shortest], ['1280×800', short]])('%s: first image node and the next one both stay in view (block taller than the free area must not push them off-screen)', (_name, v) => {
       const area = visibleCanvasRect('shots', v)!
-      const place = (existing: never[]) => {
+      const place = (existing: { id: string; kind: GenerationNodeKind; position: { x: number; y: number }; size: { width: number; height: number } }[]) => {
         const node = bornNode('image')
         const size = getGenerationNodeDefaultSize('image')
         const bounds = visibleInsertionBounds('shots', node, size, area)
-        return resolveInsertionPosition('image', visibleInsertionPoint('shots', node, v)!, existing, 6, bounds.area, size, bounds.areaSize, area, area)
+        return resolveInsertionPosition('image', visibleInsertionPoint('shots', node, v)!, existing as never, 6, bounds.area, size, bounds.areaSize, area, area)
       }
       const first = place([])
       expect(first.y).toBeGreaterThanOrEqual(area.y)
@@ -135,6 +135,12 @@ describe('canvasVisibleArea', () => {
       // 整块比空地还高时顶贴空地上沿留边（生成框尽量多露出）；放得下时整块都在空地内
       expect(first.y).toBeLessThanOrEqual(area.y + CANVAS_FOCUS_PADDING + (area.height - literalBlock.image - CANVAS_FOCUS_PADDING * 2 > 0 ? area.height : 0))
       if (literalBlock.image + CANVAS_FOCUS_PADDING * 2 > area.height) expect(first.y).toBe(area.y + CANVAS_FOCUS_PADDING)
+      const second = place([{ id: 'a', kind: 'image', position: first, size: getGenerationNodeDefaultSize('image') }])
+      expect(second.x).toBeGreaterThanOrEqual(area.x)
+      expect(second.x + getGenerationNodeDefaultSize('image').width).toBeLessThanOrEqual(area.x + area.width)
+      expect(second.x === first.x && second.y === first.y).toBe(false)
+      expect(second.y).toBeGreaterThanOrEqual(area.y)
+      expect(second.y + getGenerationNodeDefaultSize('image').height).toBeLessThanOrEqual(area.y + area.height)
     })
 
     it('the free area, not the whole stage, bounds the landing point: moving the free top down moves the node down with it', () => {

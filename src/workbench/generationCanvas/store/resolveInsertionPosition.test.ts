@@ -199,7 +199,7 @@ describe('resolveInsertionPosition × 渲染占位（2026-10-18：避让不能�
     expect(seen && placed.y + areaSize.height > area.y + area.height).toBe(false)
   })
 
-  it('连点 5 次添加图片节点时，传入未扣外伸的 spiralArea 不会把第 5 张推到屏幕右侧外', () => {
+  it('连点 5 次添加图片节点时，整块放不下的先退到「节点本体整张在屏内」，真没位置的才落到屏外（由到达提示指路）', () => {
     const rawArea = { x: 0, y: 0, width: 1228, height: 760 }
     const stageArea = { x: 0, y: 0, width: 1228, height: 877 }
     const paddedArea = { x: 78, y: 0, width: 1228 - 156, height: 760 }
@@ -210,17 +210,21 @@ describe('resolveInsertionPosition × 渲染占位（2026-10-18：避让不能�
       const pos = resolveInsertionPosition('image', { x: 466.64, y: 170 }, existing, 6, paddedArea, imageSize, areaSize, stageArea, rawArea)
       existing.push(box('image', pos.x, pos.y, imageSize))
     }
-    for (const placed of existing) {
-      expect(placed.position.x).toBeGreaterThanOrEqual(0)
-      expect(placed.position.x).toBeLessThan(stageArea.width)
-      expect(placed.position.y + imageSize.height).toBeGreaterThan(0)
+    // 第 1、2 张：第 2 张整块（带生成框两侧外伸）没位置，但节点本体在屏内有空位——不能掉到屏外。
+    for (const placed of existing.slice(0, 2)) {
+      expect(placed.position.x).toBeGreaterThanOrEqual(rawArea.x)
+      expect(placed.position.x + imageSize.width).toBeLessThanOrEqual(rawArea.x + rawArea.width)
+      expect(placed.position.y).toBeGreaterThanOrEqual(rawArea.y)
+      expect(placed.position.y + areaSize.height).toBeLessThanOrEqual(rawArea.y + rawArea.height)
     }
-    // 5th node overlaps the React Flow rendered stage rect so [data-node-id] stays >= 5.
-    const fifth = existing[4]!
-    expect(fifth.position.x + imageSize.width).toBeGreaterThan(stageArea.x)
-    expect(fifth.position.x).toBeLessThan(stageArea.x + stageArea.width)
-    expect(fifth.position.y + imageSize.height).toBeGreaterThan(stageArea.y)
-    expect(fifth.position.y).toBeLessThan(stageArea.y + stageArea.height)
+    // 任意两张互不重叠（避让没丢）。
+    for (let i = 0; i < existing.length; i += 1) {
+      for (let j = i + 1; j < existing.length; j += 1) {
+        const a = existing[i]!.position
+        const b = existing[j]!.position
+        expect(Math.abs(a.x - b.x) >= imageSize.width || Math.abs(a.y - b.y) >= imageSize.height).toBe(true)
+      }
+    }
   })
 
   it('group-baseline 前 4 次点击后，所有中心在屏内的卡片底栏不压入底部 zoom-bar / dock 区', () => {

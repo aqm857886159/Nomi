@@ -8,8 +8,7 @@
 //   · 1440×960（默认窗口）：新节点 x 与改前逐像素相同，y 只往上提（基线数写在下面 BASELINE_1440）；
 //   · 1280×800：节点上方的标题小标签上沿不低于舞台上沿（没被切）、节点自己的小工具条下沿不低于节点上沿（没压在节点上）；
 //   · 每种带底栏的节点：真实底栏卡高度 ≤ 落点给底栏留的「刚建出来的高度」且差 ≤ 24（数从 composerCanvasPlacement.ts 读，悄悄漂了就红）；
-//   · 所有尺寸：生成框下沿 ≤ 底部停靠条上沿、节点标签上沿 ≥ 舞台上沿（整块：标签 + 节点 + 生成框都在可见区里）；
-//   · 缩放只在整块放不下时才变：1440×960 新建前后视口一字不变（缩放仍 100%），矮窗口缩放只许缩小、不低于 50%。
+//   · 新建前后 .react-flow__viewport 的 transform 一字不变（程序不挪画布）。
 // 中文浅色 + 英文深色各一轨。零额度：不点生成，隔离 profile，窗口在屏外。
 // 用法：pnpm run build && node tests/ux/new-node-composer-in-view.walk.mjs
 // 想只量不断言（改前复现用）：NOMI_WALK_MEASURE_ONLY=1
@@ -136,26 +135,25 @@ async function runCombo(size, track) {
       await addCanvasNode(win, kind)
       await win.locator(NODE).first().waitFor()
       await win.waitForTimeout(700)
-      await waitForCanvasViewportSettled(win)
       const after = await readCanvasViewport(win)
       const m = await measure(win)
       const label = `${tag} ${kind}`
       rows.push({ label, m, before, after })
-      console.log(`${label}: ${JSON.stringify({ zoom: [before.zoom, after.zoom], node: m.node, card: m.card, label: m.label, toolbar: m.toolbar, stage: m.stage, topDock: m.topDock, bottomRow: m.bottomRow })}`)
+      console.log(`${label}: ${JSON.stringify({ node: m.node, card: m.card, label: m.label, toolbar: m.toolbar, stage: m.stage, topDock: m.topDock, bottomRow: m.bottomRow })}`)
       await screenshotSettled(win, { path: path.join(shotsDir, `${tag}.${kind}.png`) })
       if (!MEASURE_ONLY) {
-        if (!size.short && !sameCanvasViewport(before, after)) fail(`${label}：整块放得下却动了画布 ${JSON.stringify(before)} → ${JSON.stringify(after)}（缩放应仍是 ${before.zoom}）`)
-        if (size.short && (after.zoom > before.zoom + 0.001 || after.zoom < 0.5)) fail(`${label}：矮窗口新建后缩放 ${before.zoom} → ${after.zoom}，只许缩小且不低于 0.5`)
-        if (m.card && m.topDock !== null && m.card.bottom > m.topDock + 0.5) fail(`${label}：生成框下沿 ${m.card.bottom.toFixed(1)} 压到停靠条上沿 ${m.topDock.toFixed(1)} 下面`)
-        if (m.label && m.label.y < m.stage.y - 0.5) fail(`${label}：标题小标签上沿 ${m.label.y.toFixed(1)} 高过舞台上沿 ${m.stage.y.toFixed(1)}，被切`)
+        if (!sameCanvasViewport(before, after)) fail(`${label}：新建后视口变了 ${JSON.stringify(before)} → ${JSON.stringify(after)}`)
         if (m.card && INITIAL_HEIGHT[kind]) {
           const real = m.card.h
           if (real > INITIAL_HEIGHT[kind] + 0.5) fail(`${label}：真实底栏高 ${real.toFixed(1)} 比落点留的刚建出来高度 ${INITIAL_HEIGHT[kind]} 还高（数漂了）`)
           if (INITIAL_HEIGHT[kind] - real > INITIAL_SLACK) fail(`${label}：落点留的刚建出来高度 ${INITIAL_HEIGHT[kind]} 比真实底栏高 ${real.toFixed(1)} 多留了 ${(INITIAL_HEIGHT[kind] - real).toFixed(1)}，超过 ${INITIAL_SLACK}（数漂了）`)
         }
-        // 空节点按 Batch U-2（EmptyNodeVariantToolbar 已删）不再挂小工具条，若存在则不可压在节点上。
-        if (!m.label) fail(`${label}：没找到标题小标签`)
-        if (m.toolbar && m.toolbar.bottom > m.node.y + 0.5) fail(`${label}：小工具条下沿 ${m.toolbar.bottom.toFixed(1)} 压在节点上沿 ${m.node.y.toFixed(1)} 之下`)
+        if (size.name === '1280x800') {
+          // 标题小标签没被舞台上沿切；空节点按 Batch U-2（EmptyNodeVariantToolbar 已删）不再挂小工具条，若存在则不可压在节点上。
+          if (!m.label) fail(`${label}：没找到标题小标签`)
+          else if (m.label.y < m.stage.y - 0.5) fail(`${label}：标题小标签上沿 ${m.label.y.toFixed(1)} 高过舞台上沿 ${m.stage.y.toFixed(1)}，被切`)
+          if (m.toolbar && m.toolbar.bottom > m.node.y + 0.5) fail(`${label}：小工具条下沿 ${m.toolbar.bottom.toFixed(1)} 压在节点上沿 ${m.node.y.toFixed(1)} 之下`)
+        }
         if (size.short) {
           // 判据是「点得到」，不是边线：1100×720 下底栏卡自己的下内边距可以伸进停靠条上沿几像素，里面的按钮仍点得到。
           const bad = m.bottomRow.filter((b) => !b.ok)
@@ -181,6 +179,7 @@ async function runCombo(size, track) {
           }
           // 默认窗口所有节点落点和主干差都不超过 20 像素（视频出生即 420×236、图片 340×340，不再按避让足迹虚抬）。
           if (want && m.node && want.y - m.node.y > 20) fail(`${label}：1440×960 落点 y ${m.node.y} 比主干基线 ${want.y} 提高了 ${(want.y - m.node.y).toFixed(1)}，超过 20`)
+          if (m.card && m.topDock !== null && m.card.bottom > m.topDock + 0.5) fail(`${label}：1440×960 底栏下沿 ${m.card.bottom.toFixed(1)} 压到停靠条上沿 ${m.topDock.toFixed(1)} 下面`)
         }
       }
       // 撤销这次新建，回到空画布再量下一种（Cmd/Ctrl+Z 是产品的撤销，不是绕过界面写 store）。

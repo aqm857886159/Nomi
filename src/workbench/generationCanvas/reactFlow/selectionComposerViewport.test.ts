@@ -55,7 +55,7 @@ describe('canvas editing footprint', () => {
   ])('pans existing selections from (%i,%i) at the %s edge at the current zoom', (x, y, _edge) => {
     const viewport = { x, y, zoom: 0.8 }
     const editor = { node, composer }
-    const mode = selectionRevealMode('card', [{ id: 'card' }])
+    const mode = selectionRevealMode('card', [{ id: 'card' }], [])
     expect(mode).toBe('pan')
     const target = revealEditor(viewport, view, editor, false, 1, false)!
     expect(target).not.toEqual(viewport)
@@ -74,23 +74,11 @@ describe('canvas editing footprint', () => {
   })
 })
 
-it('every new card reveals in fit mode; an already rendered one only pans', () => {
-  expect(selectionRevealMode('card', [{ id: 'source' }])).toBe('fit')
-  expect(selectionRevealMode('card', [{ id: 'card' }])).toBe('pan')
-})
-
-it('a new card whose block (label + node + composer) fits the view and is fully visible leaves the viewport alone', () => {
-  const editor = { node: { x: 400, y: 200, width: 340, height: 340 }, composer }
-  expect(revealEditor({ x: 0, y: 0, zoom: 1 }, { left: 0, top: 44, width: 1100, height: 800 }, editor, true, 1, false)).toBeNull()
-})
-
-it('a new card whose block is taller than the view shrinks the camera just enough, never below the minimum zoom', () => {
-  const editor = { node: { x: 380, y: 60, width: 340, height: 340 }, composer }
-  const tall = { left: 0, top: 44, width: 1100, height: 577 }
-  const target = revealEditor({ x: 0, y: 0, zoom: 1 }, tall, editor, true, 1, false)!
-  expect(target.zoom).toBeLessThan(1)
-  expect(target.zoom).toBeGreaterThanOrEqual(0.2)
-  expect(target.y + (editor.node.y + 340 + composer.gap) * target.zoom + composer.height).toBeLessThanOrEqual(tall.top + tall.height)
+it('admits a new card only when it has an incoming edge', () => {
+  const previousNodes = [{ id: 'source' }]
+  expect(selectionRevealMode('card', previousNodes, [])).toBeNull()
+  expect(selectionRevealMode('card', previousNodes, [{ target: 'source' }])).toBeNull()
+  expect(selectionRevealMode('card', previousNodes, [{ target: 'card' }])).toBe('fit')
 })
 
 it('newly derived square video fits together with its editor in a narrow stage; reselecting it only pans', () => {

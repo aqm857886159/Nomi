@@ -94,7 +94,7 @@ it.each(['pointerdown', 'wheel', 'viewport', 'deselect', 'uninterrupted'] as con
     } finally { dispose() }
   })
 
-it.each(['image', 'video'] as const)('reveals a new standalone %s card whose block is not fully in view, once', (kind) => {
+it.each(['image', 'video'] as const)('keeps the viewport still when a standalone %s box overflows', (kind) => {
   const { callbacks, tick, animate, source, video, dispose } = setupSelection()
   const added = { ...video, kind, meta: { modelKey: 'ready' } }
   try {
@@ -106,11 +106,11 @@ it.each(['image', 'video'] as const)('reveals a new standalone %s card whose blo
       useGenerationCanvasStore.setState({ nodes: [source, added], selectedNodeIds: [added.id] })
     }
     tick()
+    // An edge arriving after the first frame must not grant the insertion a reveal.
+    if (kind === 'video') useGenerationCanvasStore.setState({ edges: [{ id: 'late', source: source.id, target: added.id }] })
     tick()
     tick()
-    // Fit mode: shrink / recentre only because the block overflows the view (zoom never grows past the current one).
-    expect(animate).toHaveBeenCalledTimes(1)
-    expect(animate.mock.calls[0]![0]).toBeLessThanOrEqual(1)
+    expect(animate).not.toHaveBeenCalled()
     expect(callbacks.size).toBe(0)
   } finally { dispose() }
 })
