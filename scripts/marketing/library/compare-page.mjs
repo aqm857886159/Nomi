@@ -252,10 +252,12 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
   </div>
 </section>`,
     `<section class="block lib-section" id="compare-faq" aria-labelledby="compare-faq-title">
-  <div class="wrap prose-wrap">
-    <p class="spec-head">${escapeText(c.faqKicker)}</p>
-    <h2 id="compare-faq-title">${escapeText(c.faqTitle)}</h2>
-    <div class="compare-faq-list">${faqHtml}</div>
+  <div class="wrap">
+    <div class="prose-wrap">
+      <p class="spec-head">${escapeText(c.faqKicker)}</p>
+      <h2 id="compare-faq-title">${escapeText(c.faqTitle)}</h2>
+      <div class="compare-faq-list">${faqHtml}</div>
+    </div>
   </div>
 </section>`,
     renderDownloadBand(locale),
