@@ -4,13 +4,21 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { buildWorld } from "../../tests/world";
+import { workspaceProjectRecordSchema } from "../workspace/workspaceTypes";
 import { setMainWindow } from "../appWindowRegistry";
 import { createRunObservationDrivers } from "../capabilityCore/appIntegrationRunObservation";
 import { createApprovalReceiptAuthority, HumanApprovalRequiredError } from "../capabilityCore/approvalReceipt";
+import { dispatch, type DispatchContext } from "../capabilityCore/dispatcher";
 import { compileExecutionContract, type PlanCandidate } from "../capabilityCore/executionContract";
+import { createGenerationDomain } from "../capabilityCore/generationDomain";
 import type { GenerationProvider } from "../capabilityCore/generationRuntimeAdapter";
+import { startSemanticMultiShotBatch } from "../capabilityCore/mcpSemanticBatchStart";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
-import { bindApprovalReceiptIssuer, createGenerationGateAnswers } from "../capabilityCore/runOwnedGenerationGateAuthority";
+import { createProjectLeaseAuthority } from "../capabilityCore/projectLease";
+import { createProjectLeaseStore } from "../capabilityCore/projectLeaseStore";
+import { createProjectSessionAuthority } from "../capabilityCore/projectSessionAuthority";
+import { bindApprovalReceiptIssuer, createGenerationGateAnswers, createRunOwnedGenerationGateAuthority } from "../capabilityCore/runOwnedGenerationGateAuthority";
 import { registerBatchSchedulerKicker } from "./batchSchedulerKick";
 import { landingThatBinds } from "./landFirstTestUtils";
 import { createMultiShotBatchScheduler } from "./multiShotBatchScheduler";
@@ -58,17 +66,26 @@ afterEach(async () => {
   setMainWindow(null);
   handlers.clear();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
-async function setup({ now = (): string => sealedAt, withAuthority = true } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-gate-decide-"));
-  cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+const externalProject = workspaceProjectRecordSchema.required({
+  immutableProjectUuid: true, projectGeneration: true, lastKnownRootPath: true,
+});
+
+async function setup({ now = (): string => sealedAt, withAuthority = true, project }: {
+  now?: () => string; withAuthority?: boolean; project?: ReturnType<typeof externalProject.parse>;
+} = {}) {
+  const root = project?.lastKnownRootPath ?? fs.mkdtempSync(path.join(os.tmpdir(), "nomi-gate-decide-"));
+  if (!project) cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
   const repository = createProductionRunRepository({ projectDirResolver: () => root, now });
   const receipts = createApprovalReceiptAuthority({ filePath: path.join(root, "receipts.json"), macKey: "test-mac-key", now });
   // Use the same reader/issuer split as approvalReceiptRuntime.
   bindApprovalReceiptIssuer(receipts.reader, receipts);
   const service = createProductionRunService({
     repository, projectRootResolver: () => root, previewSecret: "test-preview",
+    policyResolver: () => ({ trustedHosts: ["nomi", "codex"], allowedProviders: ["loopback"], allowedModels: ["video-model"], maxSpend: null }),
     ...(withAuthority ? { approvalReceiptAuthority: receipts.reader } : {}),
   });
   const command = vi.spyOn(service, "command");
@@ -103,8 +120,8 @@ async function setup({ now = (): string => sealedAt, withAuthority = true } = {}
     query: async () => ({ status: "processing" }),
   };
   const submission = createProductionGenerationSubmission({
-    repository, projectRoot: root, immutableProjectUuid: lease.immutableProjectUuid,
-    projectGeneration: lease.projectGeneration, intentMacKey: "test-intent-key", provider, now,
+    repository, projectRoot: root, immutableProjectUuid: (project ?? lease).immutableProjectUuid,
+    projectGeneration: (project ?? lease).projectGeneration, intentMacKey: "test-intent-key", provider, now,
   });
   // The actual registered driver ignores sealed plans. Calling the scheduler directly would hide a missed start.
   const drives: Promise<unknown>[] = [];
@@ -198,7 +215,91 @@ async function setup({ now = (): string => sealedAt, withAuthority = true } = {}
     expect(run.jobs.map(job => job.status)).toEqual(run.jobs.map(() => "authorized"));
   }
 
-  return { seal, readOldRun, expectUnchanged, verifyApproval, repository, service, command, receipts, kick, drives, tasks };
+  return { seal, readOldRun, expectUnchanged, verifyApproval, repository, service, command, receipts, kick, drives, tasks, provider };
+}
+
+async function setupExternal() {
+  const world = buildWorld({ builtinSeeds: false, projects: [{ id: oldProjectId, name: "Gate test" }] });
+  cleanups.push(world.cleanup, world.activate());
+  const project = externalProject.parse(world.projects[0]);
+  const harness = await setup({ project });
+  return { ...harness, project };
+}
+
+// Dispatch the external methods against the host factory, with an isolated project and one loopback model.
+async function requestExternalGate(h: Awaited<ReturnType<typeof setupExternal>>) {
+  const { service, repository, receipts, provider, drives } = h;
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(sealedAt) });
+  const { id: projectId, immutableProjectUuid, projectGeneration, lastKnownRootPath: root } = h.project;
+  vi.stubEnv("NOMI_CAPABILITY_DIR", root);
+  vi.stubEnv("NOMI_POLL_TIMEOUT_MS", "1");
+  const connection = { authenticatedClient: "codex", principal: "mcp:codex", sessionId: "mcp-session:test", connectionNonce: "connection-test" } as const;
+  const identity = { immutableProjectUuid, projectGeneration, projectId, canonicalRootDigest: "root", manifestDigest: "manifest" };
+  const authority = createProjectSessionAuthority({
+    leaseAuthority: createProjectLeaseAuthority({
+      macKey: "test-lease-key", keyId: "test-lease",
+      store: createProjectLeaseStore({ filePath: path.join(root, "leases.json"), macKey: "test-store-key", keyId: "test-store" }),
+      verifyProjectIdentity: async () => identity,
+    }),
+    resolveProjectSelection: async () => identity,
+  });
+  const { leaseHandle } = await authority.open({ bootstrap: { mode: "current_project" } }, connection);
+  const { operations, planning, catalog } = createGenerationDomain({
+    runs: service, renderer: null, landShots: landingThatBinds(repository),
+    onPlanChanged: () => {}, settleBeforeAuthorization: async () => {},
+    kickMultiShotBatch: ({ operation, readRun, submitPlan, createScheduler }) => startSemanticMultiShotBatch(operation, {
+      readRun, submitPlan, createScheduler, driveScheduler: scheduler => drives.push(scheduler.runToQuiescence()),
+    }),
+    observeSingleShot: vi.fn(), onReconciled: vi.fn(),
+  });
+  const ready = { providerReady: true, capabilities };
+  vi.spyOn(catalog, "openCall").mockReturnValue({
+    registry, bootstrap: { providers: [provider], readinessByProvider: { loopback: ready } },
+    providerReadiness: () => ready, videoModelCandidates: [], defaultModelForTaskKind: () => undefined,
+    resolveModelPricing: () => undefined, resolveShotPrice: () => ({ known: true, amount: 6 }),
+  });
+  const ctx: DispatchContext = {
+    productionRuns: service, origin: { host: "codex" }, trustedHosts: () => ["codex"], approvalPolicy: () => ({ mode: "request" }),
+    projectSession: { authority, connection }, generationPlanning: planning, approvalReceiptAuthority: receipts.reader,
+    ...createRunOwnedGenerationGateAuthority({ owner: service, operations, planning, receipts: receipts.reader }),
+    runTask: vi.fn(), makeGateway: vi.fn(),
+  };
+  const created = await dispatch("nomi_operation_create", {
+    projectId, leaseHandle, candidate: {
+      candidateId: "candidate-solo", revision: 1, moduleId: "generation.single-shot",
+      providerId: "loopback", modelId: "video-model", mode: "text-to-video",
+      prompt: "A quiet lake", parameters: {}, references: [],
+    },
+  }, ctx) as { operation: { operationId: string } };
+  const { operationId } = created.operation;
+  expect(operationId).toMatch(/^op-/);
+  const params = { projectId, leaseHandle, operationId };
+  const draft = service.readFull(projectId, operationId);
+  const gate = await dispatch("nomi_request_generation_gate", params, ctx) as { handoff: { challengeToken: string } };
+  const read = () => service.readFull(projectId, operationId);
+  const run = read();
+  expect(run.generationPlan?.state).toBe("sealed");
+  expect(run.gates[0]).toMatchObject({ scope: "budget_envelope", status: "waiting" });
+  expect(run.jobs.map(job => job.status)).toEqual(["authorization_required"]);
+
+  async function approveFromClient() {
+    const { receiptId } = createGenerationGateAnswers({
+      receipts: receipts.reader, requestRendererDecision: vi.fn(), rendererTargetIdentity: () => null,
+    }).answerFromClient({ challengeToken: gate.handoff.challengeToken, client: "codex", answer: { action: "accept", confirm: true } });
+    const decision = await dispatch("nomi_decide_generation_gate", { ...params, receiptId }, ctx) as { leaseHandle: string };
+    expect(read().gates[0]).toMatchObject({ status: "approved", receiptId });
+    return () => dispatch("nomi_start_generation", { ...params, leaseHandle: decision.leaseHandle, receiptId }, ctx);
+  }
+  return { draft, run, read, approveFromClient };
+}
+
+async function approveFromTaskCenter(run: ProductionRun) {
+  const { run: refreshed } = await handlers.get("nomi:production-runs:command")!(trustedEvent(), {
+    projectId: run.projectId, runId: run.runId,
+    command: { commandId: "refresh", expectedRevision: run.revision, type: "policy.refresh", payload: {}, issuedAt: sealedAt },
+  });
+  expect(refreshed.revision).toBe(run.revision + 1);
+  return decide(refreshed);
 }
 
 function decide(run: ProductionRun, {
@@ -211,6 +312,54 @@ function decide(run: ProductionRun, {
 }
 
 describe("Task Center gate.decide through trusted production IPC", () => {
+  it("submits an external single shot without shots once after Task Center refresh and approval", async () => {
+    const h = await setupExternal();
+    const { draft, run, read } = await requestExternalGate(h);
+    const { run: approved } = await approveFromTaskCenter(run);
+    h.verifyApproval(approved);
+    expect(h.command).toHaveBeenLastCalledWith(run.projectId, run.runId, expect.objectContaining({ type: "gate.decide", humanGesture: true }));
+    await Promise.all(h.drives);
+    const submitted = read();
+    const [job] = submitted.jobs;
+    expect({
+      plan: submitted.generationPlan?.state, status: job.status, kicks: h.kick.mock.calls.length,
+      requests: h.tasks.length, providerTaskId: job.providerTaskId,
+    }).toEqual({
+      plan: "submitted", status: expect.stringMatching(/^(provider_accepted|polling)$/), kicks: 1,
+      requests: 1, providerTaskId: "loopback-task-1",
+    });
+    expect(h.tasks).toEqual([{ key: job.providerIdempotencyKey, providerTaskId: job.providerTaskId }]);
+    expect(draft.generationPlan?.shots).toMatchObject([{ shotId: draft.generationPlan?.candidate.candidateId }]);
+  });
+
+  it("submits the same one-shot plan once when the external client explicitly starts it", async () => {
+    const h = await setupExternal();
+    const { run, read, approveFromClient } = await requestExternalGate(h);
+    expect(run.generationPlan?.shots).toHaveLength(1);
+    const start = await approveFromClient();
+    expect(read().generationPlan?.state).toBe("sealed");
+    expect(h.tasks).toHaveLength(0);
+    await start();
+    await Promise.all(h.drives);
+    const submitted = read();
+    expect(submitted.generationPlan?.state).toBe("submitted");
+    expect(submitted.jobs).toMatchObject([{ providerTaskId: "loopback-task-1" }]);
+    expect(h.tasks).toEqual([{ key: submitted.jobs[0].providerIdempotencyKey, providerTaskId: "loopback-task-1" }]);
+  });
+
+  it("keeps an unsubmitted external plan sealed after a client receipt without a human gesture", async () => {
+    const h = await setupExternal();
+    const { run, read, approveFromClient } = await requestExternalGate(h);
+    expect(run.generationPlan?.shots).toHaveLength(1);
+    await approveFromClient();
+    expect(h.command.mock.calls.at(-1)?.[2].humanGesture).toBeUndefined();
+    expect(read().generationPlan?.state).toBe("sealed");
+    expect(read().jobs.map(job => [job.status, job.providerTaskId])).toEqual([["authorized", undefined]]);
+    expect(h.kick).not.toHaveBeenCalled();
+    expect(h.drives).toHaveLength(0);
+    expect(h.tasks).toHaveLength(0);
+  });
+
   it("approves a sealed multi-shot gate and submits each authorized job to loopback once", async () => {
     const now = () => "2026-12-19T00:00:30.000Z";
     const { seal, verifyApproval, repository, command, kick, drives, tasks } = await setup({ now });
@@ -411,11 +560,19 @@ describe("Task Center gate.decide through trusted production IPC", () => {
     expect(kick).not.toHaveBeenCalled();
   });
 
-  it("refuses the same v0.24.1 gate after expiry despite the original timestamp", async () => {
-    const { readOldRun, expectUnchanged } = await setup({ now: () => "2026-11-26T15:45:00.000Z" });
-    const run = readOldRun();
+  it("refuses an expired v0.24.1 flat gate without blocking a fresh request in the same project", async () => {
+    const h = await setupExternal();
+    const run = h.readOldRun();
+    expect(run.generationPlan?.shots).toBeUndefined();
     await expect(decide(run)).rejects.toThrow("Production gate has expired");
-    expectUnchanged(run);
+    h.expectUnchanged(run);
+    const fresh = await requestExternalGate(h);
+    expect(fresh.run.projectId).toBe(run.projectId);
+    await approveFromTaskCenter(fresh.run);
+    await Promise.all(h.drives);
+    expect(fresh.read().jobs).toMatchObject([{ providerTaskId: "loopback-task-1" }]);
+    expect(h.tasks).toHaveLength(1);
+    expect(h.service.readFull(run.projectId, run.runId).gates).toEqual(run.gates);
   });
 
   it("uses the injected authority and replays the recorded command in repository mode", async () => {

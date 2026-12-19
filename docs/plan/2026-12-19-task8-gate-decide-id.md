@@ -11,7 +11,8 @@
   3. OWASP Insecure Direct Object Reference (IDOR) Prevention Cheat Sheet / Authorize by Lookup Against Server-Side Collection（https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html） · 不只靠客户端字符集校验，而是用服务端（主进程）持有的目标资源集合校验引用存在且属于当前主体与状态 · 本次 `gate.decide` 在 IPC 入口对 `gateId` 只保留非空 + 控制字符 + 512 长度上限，真正身份判据改为查询当前 Run 现存 `status === "waiting"` 的门集合，并按主进程时钟校验未过期。
   - 出口：https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html · 服务端拒绝不存在、非待批或跨归属的对象引用并返回明确错误，允许用户刷新回到最新状态或走幂等重放继续 · 确认并改变了我们 `productionRunIpc.ts` 的校验顺序（幂等重放 → 门存在性 `Invalid gate id` → revision CAS `ProductionRunRevisionConflictError` → 待批态 → 主进程有效期/策略校验 → 收据签发），使并发双击可恢复、伪造/过期门 fail-closed 且零残留收据。
 
-- ★1 用户结果与量具：创作者在任务中心打开一镜，点「核对并确认」→「批准并继续」后，该镜的付费授权门（含带冒号的 `generation-authorization:<runId>:v<n>:...` 及老用户存量待批门）真实落为 `approved`，签发并校验通过主进程人证收据（`gate.receiptId` + `approvals.ndjson`），作业从 `authorization_required` 推进到 `authorized` 并唤醒多镜批次调度器拿到上游 `providerTaskId`；过期门与跨 Run 门一律被拒。量具：`electron/productionRun/productionGateDecideIpc.e2e.test.ts` 与 `electron/productionRun/productionRunIpc.test.ts`（含 `v0.24.1-readonly-open` 真实存量数据回放）。不做什么：不改渲染层 UI（`useProductionStatus.ts` 不动）、不碰 `#2012` 在途 4 文件、不碰 `spendConfirmGrant` / 密钥存储 / 价格估算、不跑付费。老用户升级：存量 `v0.24.1-readonly-open` 等项目中已落盘的带冒号待批门可直接通过 `gate.decide` 审批（未过期时）或按过期拒收（过期时），无需数据迁移。
+- ★1 用户结果与量具：外部客户端用 `nomi_operation_create` 建单镜（不传 `shots`，原平铺输入），再用 `nomi_request_generation_gate` 申请带冒号的门。创作者在任务中心点「核对并确认」→「批准并继续」（先 `policy.refresh`，再由受信 IPC 给 `gate.decide` 盖 `humanGesture`），必须拿到 providerTaskId。验收看同一个 Run 的门已批准、可验真的 `receiptId` 和 `approvals.ndjson`、计划已提交、调度唤醒 1 次、回环供应商只收到 1 个请求且返回的任务号与作业一致。两镜仍各发一次。外部客户端只交收据时保持 sealed / authorized，零唤醒、零请求，自己调 `nomi_start_generation` 才发一次。过期、伪造和跨 Run 门均拒绝。量具为 `electron/productionRun/productionGateDecideIpc.e2e.test.ts` 与 `productionRunIpc.test.ts`。不改界面、画布引擎、#2012、通用标识、密钥或计价，不付费。
+  - ★1c 老用户：`prepareProductionGenerationAuthorization.ts:206,361` 默认有效期 10 分钟。按超过这段时间再升级的前提，存量平铺待批门均已过期。用 `v0.24.1-readonly-open` 真实画布事件的 cursor 2 证明拒绝 `Production gate has expired`、不签收据且不妨碍同项目另起一笔。重新申请要新建操作再请求门，单独对旧 operationId 重发请求不会重建计划。不改写历史合同或延长有效期。若在 10 分钟内升级，TTL 本身不能保证门已过期，本轮不迁移在途快照。
 
 - ★2 唯一主人与读写边界：`gate.decide` 渲染层入口边界归 `electron/productionRun/productionRunIpc.ts`（`registerProductionRunIpc`、`gateDecisionId`），付费收据签发唯一主人仍是 `electron/capabilityCore/runOwnedGenerationGateAuthority.ts`（`mainProcessGateApproval`），Run 门状态与唤醒唯一写口是 `electron/productionRun/productionRunService.ts`（`command`）；通用标识形状 `isProductionRunIdentifier` 仍归 `electron/shared/productionRunCommandId.ts`。门数（由 `scripts/door-map.mjs` 产出）：`registerProductionRunIpc` 1 扇（`electron/main.ts`），`isProductionRunIdentifier` 1 扇（`electron/productionRun/productionRunIpc.ts`），`mainProcessGateApproval` 原 1 扇（`appIntegrationCanvasShot.ts`）本次新增 IPC 批准入口后共 2 扇（均复用同一主人函数，画布与任务中心为两个真实入口）。到点/过期以后由主进程 `now()` 判定并拒收（不接受渲染层 `issuedAt` 伪造），未批的门保持 `waiting` 归 Run 持有。
 
@@ -20,7 +21,7 @@
 - ★4 状态表：
   - 空（无匹配门 / 伪造门号 / 他 Run 门号）：IPC 抛 `Invalid gate id`，门与账本不变、不签收据。
   - 加载 / 幂等重放（已记录的 `commandId`）：跳过等待门查找，交由 `service.command` / `repository.execute` 幂等回放。
-  - 成功（`approved`，带冒号新门或老用户存量待批门，未过期）：门落 `approved`，带可验真 `receiptId`，`approvals.ndjson` 落盘，作业进入 `authorized`，多镜批次调度器被唤醒并提交拿上游任务号。
+  - 成功（`approved`，任务中心批准未过期、有 shots 的生成门）：门落 `approved`，带可验真 `receiptId`，`approvals.ndjson` 落盘，作业进入 `authorized`，多镜批次调度器被唤醒并提交拿上游任务号。
   - 失败（收据权威缺失或信封不完整）：fail-closed 抛 `HumanApprovalRequiredError` / `Generation authorization gate is incomplete or inconsistent`，门保持 `waiting`。
   - 拒绝（`rejected`）：允许拒绝带冒号等待门，不签收据，按原有 reducer / 钩子推进。
   - 取消中 / 已决议（非 `waiting` 门）：抛 `Invalid gate id`，不得重决。
@@ -33,7 +34,7 @@
 
 - ★7 性能预算（不适用新增重路径）：`current.gates.find(...)` 为单 Run 内门数组线性查找（典型长度 1–10，O(gates) 微秒级），无额外磁盘扫描或网络请求；多镜唤醒复用既有异步 `kickBatchSchedulerForRun`。
 
-- ★8 拍板图清单：不适用——本次不改动任何渲染层组件、样式或文案（`src/**` 零改动），仅修复主进程 IPC 边界与批准后唤醒。
+- ★8 拍板图清单：不适用——本次不改动任何渲染层组件、样式或文案（`src/**` 零改动），改动限主进程的计划创建与编辑、IPC 边界和批准后唤醒。
 
 - ★9 验收与回滚：
   - 验收项（动手前写全）：
@@ -46,3 +47,33 @@
     7. 变异红/绿证明：对 (a) 退回旧 `identifier()` 正则、(b) 去掉付费门收据签发、(c) 去掉主进程过期检查、(d) 去掉等待门存在性与归属检查 四处逐一改坏变红、按字节还原回绿。
   - 独立验收：本 PR 属付费路径（四类），推上后由主协调另派独立验收线复核。
   - 回滚：`git revert <merge-sha>`，无盘上 schema 迁移。
+
+## 第二轮调用方普查（Mac1 #7866242635，V-2070 #7866235573，行号基于 ca4886284）
+
+路径相对 `electron/`，同一行省略重复目录。按 `createGenerationDraft` 的每个写点追到上游，再核对 `generation.single-shot` 和 `generationPlan` 的构造点。
+
+| 入口或写点 | 传入形状 | 归属 | 本轮处理 |
+| --- | --- | --- | --- |
+| `capabilityCore/mcpGenerationToolCatalog.ts:77,125` → `generationDispatcher.ts:29,32,374` | 单镜可省略 shots，gate 按操作号取草稿 | MCP 工具与派发 | 保持协议。申请门经 `runOwnedGenerationGateAuthority.ts:206` 封已有草稿 |
+| `capabilityCore/generationDispatcher.ts:41,374` | `nomi_propose_adopt_artifact` 也映射到 create | 派发表 | 仓内未找到此方法的公开工具或调用方。若传入合法候选仍共用同一写口 |
+| `capabilityCore/generationTransportAdapters.ts:399,588` | 内置 Agent 起草，允许单镜或镜表 | Agent 传输 | 共用规划。文稿草稿走原分镜确认 |
+| `capabilityCore/mcpGenerationTools.ts:244,212` | 顶层候选或显式 shots / 剧本拟镜 | 规划 | 两种输入共用 operations.create。已有文稿追加（:295）不建 Run |
+| `capabilityCore/appIntegration.ts:176`、`mcpStdioServer.ts:256` → `generationDomain.ts:121` | 两宿主共用耐久存储 | 生成装配 | 只装配，不分宿主补镜 |
+| `productionRun/productionGenerationOperationStore.ts:100,114` | 原先缺省或空数组写成平铺 | 制作操作存储 | **改**。唯一操作写口要求非空镜表，单镜用 candidateId 作 shotId，显式镜表保留 |
+| `productionRun/productionRunService.ts:185,203` → `productionRunRepository.ts:389,421,441,462` | 有镜表走批次，缺省为平铺 | 策略与唯一 Run 构造器 | 保持通用入参，兼容下列非操作调用方 |
+| `capabilityCore/appIntegrationCanvasShot.ts:354,689` | dispatch 直接创建、consent 逐节点预建均平铺 | 画布引擎 | 自己签收据、派发和观察，不走任务中心首批提交 |
+| `productionRun/submissionIntent.ts:234` ← `capabilityCore/modelOnboarding/tryModel.ts:196,254` | 隐藏的平铺 intent Run | 提交意图 claim | 独立作业、尝试与回执，#2012 不改 |
+| `capabilityCore/canvasDerivedSubmission.ts:16,90,92` | 复用已有画布 Run | 画布派生提交 | 只调用 `claimProjectRun` 记归属，不走创建 intent Run 的 `claim` |
+| `capabilityCore/mcpGenerationOperationMemoryStore.ts:24`、`../tests/perf/canvas-scale/productionIdleFixture.ts:18` | 测试内存操作或性能夹具可平铺 | 测试 | 前者不写 Run，后者直接构造空闲样本，均无生产门 |
+
+### 取舍与删除条件
+
+V-2070 的平铺计划在批准后停在 sealed / authorized，补一次 kick 也只会进入观察者。旧测试 `mcpMultiShotCreateEntrance.e2e.test.ts:338` 甚至要求它平铺。删除制作操作存储的可选写法，在传给 Run 服务前用非空元组约束。旧客户端只改顶层候选时，同一镜的执行候选也必须随之更新。审批路径不加例外。
+
+`isSemanticMultiShotRun`（`productionRunDriverOps.ts:88`）判镜表非空，含一镜。直接调用为同文件 :155/390/510/520（QA、生成推进、批次收尾、导出）、`productionRunService.ts:287,496,518`（唤醒、首批提交、批准后调度）、`productionRetrievalReopen.ts:20`（重新取回）。独立的平铺分支仍负责旧操作显式启动与重放（`generationDomain.ts:194,223`、`generationDocumentPlan.ts:463`）、观察与重启恢复（`appIntegrationRunObservation.ts:137`、`appIntegration.ts:397–430`、`singleShotRunLifecycle.ts:46`）、顶层节点绑定（`productionRunCanvasLandingReducer.ts:33,96`）和旧合同读写（`mcpGenerationMultiShot.ts:469,529`、`productionGenerationSeal.ts:58,125`、`productionGenerationSubmission.ts:300`）。`shared/contracts/productionRunTypes.ts:379` 仍允许省略 shots。只有画布与 intent 迁出或也采用逐镜记录，旧平铺 Run 无待启动、在途、恢复、重取需求或已可安全迁移，并能独立区分非生成剧本后，才可删除平铺分流并收紧全局类型。
+
+### 真实场景复现与复查
+
+在 `ca4886284` 上单跑 `productionGateDecideIpc.e2e.test.ts` 的 `external single shot without shots`，收据已验真，实际值为 `sealed / authorized`、0 次唤醒、0 个请求、无任务号。只改创建后，旧客户端不带 shotId 改稿，顶层已为第 2 版，镜头合同仍为第 1 版。改由同一镜的候选更新预览与执行后，两份合同相等。用真实 dispatcher、项目租约、生成装配、Run 服务、IPC 与调度器。窗口事件和节点落地用夹具，供应商为本机 HTTP 回环，未走桌面点击或真实扣费。
+
+2027-01-19 复查上述测试及 `mcpMultiShotCreateEntrance.e2e.test.ts`。预测每次任务中心批准一镜有 1 个请求和 1 个匹配的任务号，外部只交收据为 0 个请求，客户端显式启动后为 1 个请求，改稿后两份合同一致。任一不符重开本合同。
