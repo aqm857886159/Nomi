@@ -23,7 +23,7 @@ import { lookAtAngles } from './vec3'
 import { evaluateSceneObjectPose } from './evaluatedSceneObject'
 
 export type RecordingSession = { cameraId: string; startTime: number }
-export type FinishRecordingResult = { clipId: string; waypoints: number } | 'too_short' | 'no_space' | null
+type FinishRecordingResult = { clipId: string; waypoints: number } | 'too_short' | 'no_space' | null
 
 export type DirectorCameraActions = {
   enterCameraPOV: (cameraId: string) => PovCheck
