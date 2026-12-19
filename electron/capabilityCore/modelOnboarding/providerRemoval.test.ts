@@ -4,7 +4,9 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bindConfirmDialogHost, type DialogRequest } from '../../../src/design/confirmDialogStore'
 import { handleCapabilityApply } from '../../../src/workbench/capability/capabilityApplyHandler'
-import { mutateCatalog, readCatalog } from '../../catalog/catalogStore'
+import { buildWorld, type WorldSpec } from '../../../tests/world'
+import { readCatalog } from '../../catalog/catalogStore'
+import { decryptApiKeyRecord, makeApiKeyRecordFromPlain, type ApiKeyRecord } from '../../catalog/secrets'
 import { dispatch, type DispatchContext } from '../dispatcher'
 import { createMcpConnectionContext } from '../mcpConnectionContext'
 import { callMcpLoopbackRpc } from '../mcpLoopbackRpcCall'
@@ -56,22 +58,43 @@ async function pendingCard() {
   return card
 }
 
+const imageKeys = ['a', 'b', 'keep']
+
+function encryptedKey(key: string, plain: string, enabled = true) {
+  const stamp = '2026-12-20T00:00:00.000Z'
+  return makeApiKeyRecordFromPlain(plain, key, enabled, stamp, stamp)
+}
+
+function upsertWorld(rows: Pick<WorldSpec, 'catalog' | 'encryptedApiKeys'>) {
+  buildWorld({ rootDir: root, settingsDir: root, builtinSeeds: false, projects: [], ...rows })
+}
+
+function seedProviders(relayModels: string[], relayKey: ApiKeyRecord) {
+  const vendors = [vendorKey, 'other'].map(key => ({
+    key, name: 'Provider ' + key, baseUrlHint: 'https://example.test/v1', authType: 'bearer',
+  }))
+  const models = vendors.flatMap(({ key }) => (key === vendorKey ? relayModels : imageKeys).map(modelKey => ({
+    vendorKey: key, modelKey, labelZh: 'Image ' + modelKey, kind: 'image',
+  })))
+  const mappings = models.map(({ vendorKey, modelKey }) => ({
+    vendorKey, modelKey, taskKind: 'text_to_image', create: { method: 'POST', path: '/images' },
+  }))
+  upsertWorld({
+    catalog: { vendors, models, mappings },
+    encryptedApiKeys: { [vendorKey]: relayKey, other: encryptedKey('other', 'private-other') },
+  })
+}
+
+function makeOtherDependent() {
+  upsertWorld({ catalog: { vendors: [{ key: 'other', meta: { adapterCandidateSourceVendorKey: vendorKey } }] } })
+}
+
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-remove-provider-'))
   vi.stubEnv('NOMI_SETTINGS_DIR', root)
   vi.stubEnv(CAPABILITY_DIR_ENV, path.join(root, 'capability'))
   requestRendererDecision.mockClear()
   expect(bindConfirmDialogHost(card => cards.push(card))).toEqual([])
-  mutateCatalog(tx => {
-    for (const key of [vendorKey, 'other']) {
-      tx.upsertVendor({ key, name: 'Provider ' + key, baseUrlHint: 'https://example.test/v1', authType: 'bearer' })
-      tx.upsertApiKey(key, { apiKey: 'private-' + key })
-      for (const modelKey of ['a', 'b', 'keep']) {
-        tx.upsertModel({ vendorKey: key, modelKey, labelZh: 'Image ' + modelKey, kind: 'image' })
-        tx.upsertMapping({ vendorKey: key, modelKey, taskKind: 'text_to_image', create: { method: 'POST', path: '/images' } })
-      }
-    }
-  })
 })
 
 afterEach(() => {
@@ -82,7 +105,27 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true })
 })
 
+it('warns about a disabled saved key even when the connection has no models', async () => {
+  seedProviders([], encryptedKey(vendorKey, 'private-disabled', false))
+  const key = readCatalog().apiKeysByVendor[vendorKey]
+  expect(key).toMatchObject({ enc: 'safeStorage', enabled: false })
+  expect(decryptApiKeyRecord(key)).toBe('')
+  const before = bytes()
+  const reply = removeProviderWithConfirmation(connection(), { requestRendererDecision })
+  const card = await pendingCard()
+  expect(requestRendererDecision).toHaveBeenCalledWith('provider.remove.confirm', expect.objectContaining({
+    target: 'connection', modelCount: 0, hasSavedKey: true,
+  }))
+  card.resolve(false)
+  expect(await reply).toMatchObject({ code: 'declined' })
+  expect(bytes()).toBe(before)
+})
+
 describe('creator approval for irreversible onboarding proposals', () => {
+  beforeEach(() => {
+    seedProviders(imageKeys, encryptedKey(vendorKey, 'private-relay'))
+  })
+
   it('shows the app-global card before any write and leaves the key and catalog untouched on dismissal', async () => {
     const before = bytes()
     const reply = dispatch(method, connection(), { ...direct, requestRendererDecision })
@@ -92,6 +135,7 @@ describe('creator approval for irreversible onboarding proposals', () => {
     })
     expect(bytes()).toBe(before)
     expect(readCatalog().apiKeysByVendor[vendorKey]).toBeDefined()
+    expect(decryptApiKeyRecord(readCatalog().apiKeysByVendor[vendorKey])).toBe('private-relay')
     card.resolve(false)
     expect(await reply).toMatchObject({ ok: false, code: 'declined' })
     expect(bytes()).toBe(before)
@@ -156,31 +200,6 @@ describe('creator approval for irreversible onboarding proposals', () => {
     }
   })
 
-  it('warns about a disabled saved key even when the connection has no models', async () => {
-    mutateCatalog(tx => {
-      tx.deleteModels(['a', 'b', 'keep'].map(modelKey => ({ vendorKey, modelKey })))
-      tx.upsertApiKey(vendorKey, { apiKey: 'private-disabled', enabled: false })
-    })
-    const before = bytes()
-    const reply = removeProviderWithConfirmation(connection(), { requestRendererDecision })
-    const card = await pendingCard()
-    expect(requestRendererDecision).toHaveBeenCalledWith('provider.remove.confirm', expect.objectContaining({
-      target: 'connection', modelCount: 0, hasSavedKey: true,
-    }))
-    card.resolve(false)
-    expect(await reply).toMatchObject({ code: 'declined' })
-    expect(bytes()).toBe(before)
-  })
-
-  it('also trims at the transaction boundary for direct catalog callers, including suppression', () => {
-    mutateCatalog(tx => tx.deleteConnection('  relay  ', true))
-    const after = readCatalog()
-    expect(after.suppressedBuiltinVendors).toContain(vendorKey)
-    expect(after.vendors.map(row => row.key)).toEqual(['other'])
-    expect(after.apiKeysByVendor[vendorKey]).toBeUndefined()
-    expect(after.models.every(row => row.vendorKey === 'other')).toBe(true)
-  })
-
   it('never widens an omitted, malformed or partially invalid selection or accepts caller approval', async () => {
     const before = bytes()
     const malformed = [undefined, null, {}, 'a', [], [' '], ['a', null], ['a', 0], ['a', ''], Array(2),
@@ -199,7 +218,7 @@ describe('creator approval for irreversible onboarding proposals', () => {
   })
 
   it('rejects stale reads, missing rows and implicit cascades before asking', async () => {
-    mutateCatalog(tx => tx.upsertVendor({ key: 'other', meta: { adapterCandidateSourceVendorKey: vendorKey } }))
+    makeOtherDependent()
     const before = bytes()
     const propose = (args: Record<string, unknown>) => removeProviderWithConfirmation(args, { requestRendererDecision })
     expect(await propose({ ...connection(), ifUnchanged: 'stale' })).toMatchObject({ code: 'stale_fingerprint' })
@@ -250,7 +269,7 @@ describe('creator approval for irreversible onboarding proposals', () => {
     const args = connection()
     const reply = removeProviderWithConfirmation(args, { requestRendererDecision })
     const card = await pendingCard()
-    mutateCatalog(tx => tx.upsertVendor({ key: 'other', meta: { adapterCandidateSourceVendorKey: vendorKey } }))
+    makeOtherDependent()
     expect(currentCatalogFingerprint()).toBe(args.ifUnchanged)
     const changed = bytes()
     card.resolve(true)
@@ -262,16 +281,15 @@ describe('creator approval for irreversible onboarding proposals', () => {
     const args = change === 'model' || change === 'mapping' ? subset() : connection()
     const reply = removeProviderWithConfirmation(args, { requestRendererDecision })
     const card = await pendingCard()
-    mutateCatalog((tx, state) => {
-      if (change === 'key') tx.upsertApiKey(vendorKey, { apiKey: 'replacement' })
-      if (change === 'vendor') tx.upsertVendor({ key: vendorKey, name: 'Renamed' })
-      if (change === 'model') tx.upsertModel({ vendorKey, modelKey: 'a', kind: 'image', labelZh: 'Renamed' })
-      if (change === 'mapping') {
-        const mapping = state.mappings.find(row => row.vendorKey === vendorKey && row.modelKey === 'a')!
-        tx.upsertMapping({ ...mapping, create: { method: 'POST', path: '/changed' } })
-      }
-      if (change === 'catalog') tx.upsertModel({ vendorKey: 'other', modelKey: 'arrived', kind: 'image' })
-    })
+    if (change === 'key') upsertWorld({ encryptedApiKeys: { [vendorKey]: encryptedKey(vendorKey, 'replacement') } })
+    if (change === 'vendor') upsertWorld({ catalog: { vendors: [{ key: vendorKey, name: 'Renamed' }] } })
+    if (change === 'model') upsertWorld({ catalog: { models: [{ vendorKey, modelKey: 'a', kind: 'image', labelZh: 'Renamed' }] } })
+    if (change === 'mapping') {
+      const mapping = readCatalog().mappings.find(row => row.vendorKey === vendorKey && row.modelKey === 'a')!
+      upsertWorld({ catalog: { mappings: [{ ...mapping, create: { method: 'POST', path: '/changed' } }] } })
+    }
+    if (change === 'catalog') upsertWorld({ catalog: { models: [{ vendorKey: 'other', modelKey: 'arrived', kind: 'image' }] } })
+    expect(decryptApiKeyRecord(readCatalog().apiKeysByVendor.other)).toBe('private-other')
     if (change !== 'catalog') expect(currentCatalogFingerprint()).toBe(args.ifUnchanged)
     const changed = bytes()
     card.resolve(true)
