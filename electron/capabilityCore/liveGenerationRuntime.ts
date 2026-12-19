@@ -28,12 +28,12 @@ export type GenerationCallCatalog = Readonly<{
   registry: LiveGenerationRegistry;
   providerReadiness?: (input: { providerId: string; modelId: string; moduleId: string; mode?: string }) => GenerationProviderBootstrap["readinessByProvider"][string];
   resolveModelPricing?: (providerId: string, modelId: string) => ModelPricing | undefined;
-  resolveShotPrice?: (candidate: ShotPricingCandidateInput) => ShotPrice;
+  resolveShotPrice: (candidate: ShotPricingCandidateInput) => ShotPrice;
   videoModelCandidates?: ReturnType<typeof deriveUsableVideoModelCandidates>;
   defaultModelForTaskKind?: (taskKind: GenerationDefaultTaskKind) => GenerationStoryboardDefault | undefined;
 }>;
 
-/** 真目录某一版：逐镜查价必有，宿主还拿到调用里要用的执行器。 */
+/** 真目录某一版：宿主还拿到调用里要用的执行器。 */
 export type LiveGenerationCallCatalog = Required<GenerationCallCatalog> & Readonly<{
   registry: Required<LiveGenerationRegistry>;
   bootstrap: GenerationProviderBootstrap;
