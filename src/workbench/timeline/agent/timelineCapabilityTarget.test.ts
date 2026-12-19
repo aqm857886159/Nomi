@@ -122,7 +122,7 @@ describe('canonical Timeline capability target', () => {
     expect(first.changeId).toBe(`timeline:v1:${approval.receiptProposalId}`)
     expect(executeTimelineWriteTarget({ input: plan, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: baseRevision } }, ...approval })).toMatchObject({ ok: true, replayed: true })
     expect(executeTimelineWriteTarget({ input: { ...plan, operations: [{ kind: 'remove' as const, clipId: 'clip-a' }] }, target: { kind: 'timeline', clipIds: ['clip-a'] }, preconditions: { timeline: { revision: baseRevision } }, ...approval })).toMatchObject({ ok: false, code: 'plan_id_conflict' })
-    useWorkbenchStore.getState().moveTimelineClip('clip-b', 72)
+    useWorkbenchStore.getState().dragTimelineClipTo(useWorkbenchStore.getState().timeline, 'clip-b', 72)
     expect(executeTimelineWriteTarget({ input: { operation: 'undo_timeline_edit', undoToken: first.undoToken, expectedRevision: first.revision }, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: first.revision } }, ...approval })).toMatchObject({ ok: false, code: 'undo_stale_revision' })
   })
 
@@ -442,7 +442,7 @@ describe('canonical Timeline capability target', () => {
       preconditions: { timeline: { revision: baseRevision } },
       ...approval,
     }))
-    useWorkbenchStore.getState().moveTimelineClip('clip-b', 84)
+    useWorkbenchStore.getState().dragTimelineClipTo(useWorkbenchStore.getState().timeline, 'clip-b', 84)
     const afterUserEdit = useWorkbenchStore.getState()
     const afterUserEditHistory = afterUserEdit.timelineHistory.entries
     expect(timelineRevision(afterUserEdit.timeline)).not.toBe(applied.revision)
