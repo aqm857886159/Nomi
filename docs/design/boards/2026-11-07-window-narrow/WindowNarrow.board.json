@@ -754,10 +754,10 @@
   },
   {
    "censusId": "WN-28",
-   "function": "画布：「新节点在右侧」指路",
+   "function": "画布：舞台边缘指路胶囊，两组文案。「新节点在右侧 / 左侧 / 上方 / 下方」（New node to the right / to the left / above / below）只用于真正新建、落在屏外的节点；「生成面板在下方 / 左侧 / 右侧 / 上方」（Generation panel below / to the left / to the right / above）用于选中节点的生成框被挡，例如出图后节点变高（2026-12-20 协调批，#2005）",
    "before": "舞台边缘指路胶囊",
    "after": "shell.never-yield",
-   "afterNote": "现有"
+   "afterNote": "现有这一颗胶囊（CanvasArrivalHint），同组件同样式，一次只出一颗：新节点没看见时先说新节点，否则说生成面板；点了才把它框进空地（程序不主动挪画布，09-25）"
   },
   {
    "censusId": "WN-29",
