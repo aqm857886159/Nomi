@@ -154,3 +154,28 @@ describe('layer split asks for the reservation quote (layer cap + input image), 
     expect(priceQueryFromRequest(pro, seeded())).toEqual({ reason: 'not-listed' })
   })
 })
+
+describe('first / last frame image-to-video is priced at the standard rate where the billing page says so', () => {
+  // kling-v4 计费：docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md 2026-12-20 取 ——
+  // 「Text-to-video, image-to-video … | Output seconds」「Other modes use the standard generation rate」：首帧 / 尾帧不换档、不另收。
+  const frames = (modelKey: string, archetypeId: string, urls: string[], archetypeInput: Record<string, unknown>) => {
+    const node = createGenerationNode({ id: `${modelKey}-frames`, kind: 'video', prompt: 'go' })
+    node.meta = { modelVendor: 'apimart', vendor: 'apimart', modelKey, referenceImageUrls: urls,
+      archetype: { id: archetypeId, modeId: 'i2v' }, ...archetypeInput }
+    return priceRequest(node, { nodes: [node], edges: [] })!
+  }
+
+  it.each([
+    [['nomi-local://asset/first.png'], ['first_frame_image']],
+    [['nomi-local://asset/first.png', 'nomi-local://asset/last.png'], ['first_frame_image', 'last_frame_image']],
+  ])('kling-v4 with %j frames: estimate, not 估不出 (old code: not-listed)', (urls, keys) => {
+    const catalog = seeded()
+    const payload = frames('kling-v4', 'kling-v4', urls, { resolution: '720p', duration: 5 })
+    expect(payload.request.kind).toBe('image_to_video')
+    // 前提：渲染出的发送体真带首帧 / 尾帧键（否则量不到目标）。
+    const final = renderFinalPriceRequest(payload, catalog)
+    expect(final).toHaveProperty('body.model', 'kling-v4')
+    for (const key of keys) expect(final).toHaveProperty(`body.${key}`)
+    expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: 'estimate', origin: 'snapshot', unit: 'usd', usd: expect.closeTo(0.7, 6) })
+  })
+})

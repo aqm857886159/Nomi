@@ -40,6 +40,9 @@ export const PRICE_IGNORED_KEYS: ReadonlySet<string> = new Set(['prompt', 'negat
 export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlySet<string>>> = {
   // HappyWan：model_parameters（generate_audio / seed / output_format）不改 credits 单价。
   'happywan': new Set(['model_parameters']),
+  // 可灵 4.0：2026-12-20 核官方文档 /en/api-reference/videos/kling-v4/generation.md Billing ——
+  // 「Text-to-video, image-to-video … | Output seconds」「Other modes use the standard generation rate」：首帧 / 尾帧不换档、不另收。
+  'kling-v4': new Set(['first_frame_image', 'last_frame_image']),
   // Seedance 2.5：seconds × resolution tier；nsfw_check 审核接口不计费；output_format / return_last_frame 不在计费因素里。
   'seedance-2.5': new Set(['output_format', 'return_last_frame', 'nsfw_check']),
   // 2026-12-19 核对官方 URL：electron/shared/modelArchetypes/seedream5Pro.ts:47
