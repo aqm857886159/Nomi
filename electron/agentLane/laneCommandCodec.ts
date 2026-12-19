@@ -35,6 +35,13 @@ export function parseLaneCommand(wire: unknown): LaneCommand {
     throw new LaneCommandError("Lane command must be an object");
   }
   const record = wire as Record<string, unknown>;
+  if (record.kind === "trace-visible-ack") {
+    const { runId, seq } = record;
+    if (typeof runId !== "string" || !runId.trim() || runId.length > 128 || typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1) {
+      throw new LaneCommandError("agent_lane_invalid_command");
+    }
+    return { kind: record.kind, runId, seq };
+  }
   if (record.kind === "history-older") return { kind: "history-older", before: parseEntryId(record.before) };
   if (record.kind === "abort") return { kind: "abort" };
   if (record.kind === "approval") return parseApproval(record);
@@ -48,12 +55,18 @@ export function parseLaneCommand(wire: unknown): LaneCommand {
     }
     return { kind: "thinking-level", level: record.level as LaneThinkingLevel };
   }
-  if (record.kind === "steer") return { kind: "steer", text: parseText(record.text, "A steer command") };
-  if (record.kind === "follow-up") return { kind: "follow-up", text: parseText(record.text, "A follow-up command") };
+  const { submittedAt } = record;
+  if (submittedAt !== undefined && (typeof submittedAt !== "number" || !Number.isFinite(submittedAt) || submittedAt < 0)) {
+    throw new LaneCommandError("agent_lane_invalid_command");
+  }
+  const now = Date.now();
+  const submission = submittedAt !== undefined && submittedAt <= now && now - submittedAt <= 86_400_000 ? { submittedAt } : {};
+  if (record.kind === "steer") return { kind: "steer", ...submission, text: parseText(record.text, "A steer command") };
+  if (record.kind === "follow-up") return { kind: "follow-up", ...submission, text: parseText(record.text, "A follow-up command") };
   if (record.kind !== "prompt") {
     throw new LaneCommandError(`Unknown lane command kind: ${String(record.kind)}`);
   }
-  return { kind: "prompt", text: parseText(record.text, "A prompt command") };
+  return { kind: "prompt", ...submission, text: parseText(record.text, "A prompt command") };
 }
 
 /** 三条「一句用户的话」命令（prompt / steer / follow-up）共用同一把尺子——上限不该按命令名不同。 */

@@ -30,6 +30,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
 import { canvasFitView, collapseAgentPanel, nodeModelTrigger, openNodeModelMenu, openNodeParams, selectOrAddCanvasNode, selectedNodeComposer } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { expectFinalVersionCards, expectMakeFinalButton } from './_sampleModeRow.mjs'
 
 const SCRIPT = 'sample-mode-real.paid.mjs'
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -292,7 +293,7 @@ async function expectSampleReady(win, nodeId, when) {
   const row = nodeLocator(win, nodeId).locator('[data-sample-row]').first()
   await expect(row, `${when}：节点下方的样片行是 ready`).toHaveAttribute('data-sample-state', 'ready', { timeout: SETTLE_MS })
   const makeFinal = row.locator('[data-sample-make-final]').first()
-  await expect(makeFinal, `${when}：样片行上有「出高清」`).toHaveText(uiText(LOCALE, 'generationCommon.sample.makeFinal'))
+  await expectMakeFinalButton(makeFinal, LOCALE, { resolution: FINAL_RESOLUTION, message: `${when}：样片行上有「出高清」` })
   return {
     state: await row.getAttribute('data-sample-state'),
     expiry: (await row.locator('[data-sample-expiry]').first().innerText().catch(() => null))?.trim() ?? null,
@@ -306,10 +307,7 @@ async function expectFinalVersions(win, nodeId, when) {
   await expect(badge, `${when}：版本角标是 2`).toHaveText('2', { timeout: SETTLE_MS })
   await setVersionsSpread(win, badge, true, when)
   const grid = win.locator(`[data-version-grid="${nodeId}"]`).first()
-  const finalCard = grid.locator('[data-version-card="2"]')
-  await expect(finalCard.locator('[data-version-card-number]'), `${when}：第 2 版叫「高清版」`).toHaveText(uiText(LOCALE, 'generationCommon.sample.finalLabel'))
-  await expect(finalCard, `${when}：第 2 版是主图`).toHaveAttribute('data-primary', 'true')
-  await expect(grid.locator('[data-version-card="1"]'), `${when}：第 1 版样片还在`).toHaveCount(1)
+  await expectFinalVersionCards(grid, LOCALE, { message: when })
   const seen = {
     badge: (await badge.innerText()).trim(),
     cards: await grid.locator('[data-version-card]').evaluateAll((cards) => cards.map((card) => ({

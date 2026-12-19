@@ -24,7 +24,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPanelV4Composer'
 import { V4ContextRing } from './AgentPanelV4Context'
-import { V4Intervention, V4Queue, V4TaskCard } from './AgentPanelV4Cards'
+import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
@@ -42,7 +42,6 @@ import type { NomiProblemIdentity } from '../../../../electron/shared/observabil
 import { useV4Labels } from './agentPanelV4Labels'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
 import {
-  TaskFailureContext,
   type ContextUsage,
   InterventionData,
   PermissionTier,
@@ -60,8 +59,6 @@ export type V4FlowHandlers = Readonly<{
   onRetry?: (index: number) => void
   onContinue?: (index: number) => void
   onUndoTool?: (toolCallId: string) => void
-  onAdoptCandidate?: (index: number, tag: string, candidateIndex: number) => void
-  onUndoTask?: (index: number) => void
   onErrorAction?: (index: number) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
   onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
@@ -210,24 +207,6 @@ function V4FlowRowImpl({
   if (item.kind === 'process') return <V4Process {...item}>{item.details?.map((detail, position) => (
     <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} inProcess handlers={handlers} />
   ))}</V4Process>
-  if (item.kind === 'task') {
-    const missingReason = item.task.status === 'failed' && !item.task.error && Boolean(item.productionRunId)
-    const task = missingReason ? { ...item.task, error: item.productionRunId } : item.task
-    return (
-      <TaskFailureContext.Provider value={{
-        missingReason,
-        onFeedback: handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined,
-      }}>
-        <V4TaskCard
-          task={task}
-          labels={labels.task}
-          onAdopt={handlers?.onAdoptCandidate ? (tag, candidateIndex) => handlers.onAdoptCandidate?.(at, tag, candidateIndex) : undefined}
-          onUndo={handlers?.onUndoTask ? () => handlers.onUndoTask?.(at) : undefined}
-          onErrorAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
-        />
-      </TaskFailureContext.Provider>
-    )
-  }
   if (item.recovered) {
     return <div className="px-2.5 text-caption text-nomi-ink-40" data-v4-block="error-recovered">{item.reason}</div>
   }

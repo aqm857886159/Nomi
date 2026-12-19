@@ -161,18 +161,31 @@ async function main() {
     const forwardedClient = await exerciseClient('Desktop 转发口', forwarder, nomi.projectsDir)
     await forwardedClient.close()
 
-    // H3b · 转发口的地址被改成本机别的端口：不带身份连出去，直接回「请先打开 Nomi」
-    const strayPort = endpoint.port === 65000 ? 65001 : 65000
-    const stray = new StdioClientTransport({
-      command: require('electron'),
-      args: [path.join(repoRoot, 'dist-electron', 'capabilityCore', 'mcpHttpForwarder.js')],
-      env: forwarderEnv(strayPort),
-      stderr: 'pipe',
-    })
-    const strayClient = new Client({ name: 'stray-forwarder', version: '1' })
-    const strayError = await strayClient.connect(stray).then(() => null, (error) => error)
-    check(/open the Nomi app first|请先打开 Nomi/.test(String(strayError?.message ?? strayError)), 'Desktop 转发口: 地址不是活着的 Nomi 稳定地址 → 不连出去，回「请先打开 Nomi」')
-    await strayClient.close().catch(() => {})
+    // H3b · 转发口的地址被改成本机别的端口（那里没有活着的 Nomi）：对这个条目来说就是 Nomi 没开（docs/plan/2026-12-17-mcp-session-home.md）。
+    // 握手、列工具由转发口用共用目录本地答，一个请求都不连出去；条目没带冷启命令，真调用回「请先打开 Nomi」。
+    // 身份不出门由「那个端口一个请求都没收到」证明（#1142 复审 3）。
+    const strayHits = []
+    const strayServer = http.createServer((req, res) => { strayHits.push(req.url); req.resume(); res.writeHead(500).end() })
+    await new Promise((resolve) => strayServer.listen(0, '127.0.0.1', resolve))
+    try {
+      const strayPort = strayServer.address().port
+      const stray = new StdioClientTransport({
+        command: require('electron'),
+        args: [path.join(repoRoot, 'dist-electron', 'capabilityCore', 'mcpHttpForwarder.js')],
+        env: forwarderEnv(strayPort),
+        stderr: 'pipe',
+      })
+      const strayClient = new Client({ name: 'stray-forwarder', version: '1' })
+      await strayClient.connect(stray)
+      const strayTools = await strayClient.listTools()
+      check(strayTools.tools.length === MCP_TOOL_NAMES.length, `Desktop 转发口: 地址上没有活着的 Nomi → 握手和工具目录本地答（${strayTools.tools.length} 个工具）`)
+      const strayCall = await strayClient.callTool({ name: 'nomi_read', arguments: { target: 'models' } }).then((result) => result, (error) => error)
+      check(/open the Nomi app first|请先打开 Nomi/.test(String(strayCall?.message ?? JSON.stringify(strayCall))), 'Desktop 转发口: 没带冷启命令时真调用回「请先打开 Nomi」')
+      check(strayHits.length === 0, `Desktop 转发口: 地址不是活着的 Nomi 稳定地址 → 一个请求都不连出去（收到 ${strayHits.length} 个）`)
+      await strayClient.close().catch(() => {})
+    } finally {
+      await new Promise((resolve) => strayServer.close(() => resolve()))
+    }
 
     console.log(`MCP-HTTP PASS: ${results.length} 条断言`)
   } finally {

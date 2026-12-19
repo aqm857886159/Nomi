@@ -272,9 +272,6 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     formatCost: (amount) => t('agentPanelV4.costUsd', { amount: amount.toFixed(2) }),
     retryLabel: (attempt, maxAttempts) => t('agentPanelV4.retrying', { attempt, maxAttempts }),
     unknown: t('agentPanelV4.contextUnknown'),
-    taskTitle: t('agentPanelV4.taskRun'),
-    formatStages: (done, total) => t('agentPanelV4.taskStages', { done, total }),
-    taskUnknown: t('agentPanelV4.taskUnknown'),
     attachmentUnavailable: t('agentPanelV4.attachmentUnavailable'),
     answered: t('agentPanelV4.questionAnswered'),
     // 名字与 `/` 菜单、技能库画廊同一个 owner：菜单里选的是「分镜规划」，气泡上就得也叫「分镜规划」。

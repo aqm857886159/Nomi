@@ -7,6 +7,7 @@
  */
 import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { buildToolErrorOutcome } from './mcpToolErrorResults'
+import type { GenerationProblem } from '../shared/generationProblem'
 
 type RpcErrorWireDetails = Readonly<{
   message?: string
@@ -14,6 +15,7 @@ type RpcErrorWireDetails = Readonly<{
   derivedAction?: boolean
   errorCode?: string
   nextAction?: string
+  problem?: GenerationProblem
   capability?: string
   details?: Readonly<Record<string, unknown>>
 }>
@@ -25,6 +27,7 @@ export class RpcTransportError extends Error {
   readonly errorCode?: string
   readonly derivedAction?: boolean
   readonly nextAction?: string
+  readonly problem?: GenerationProblem
   readonly capability?: string
   readonly details?: Readonly<Record<string, unknown>>
 
@@ -35,6 +38,7 @@ export class RpcTransportError extends Error {
     this.errorCode = details.errorCode ?? details.code
     this.derivedAction = details.derivedAction
     this.nextAction = details.nextAction
+    this.problem = details.problem
     this.capability = details.capability
     this.details = details.details
   }
@@ -54,6 +58,7 @@ export function rpcErrorWirePayload(error: unknown): RpcErrorWirePayload {
   return {
     ...(!supplied ? { derivedAction: true } : {}),
     message, nextAction: outcome.nextAction,
+    ...(outcome.problem ? { problem: outcome.problem } : {}),
     ...(outcome.errorCode ? { code: outcome.errorCode } : {}),
     ...(typeof outcome.capability === 'string' ? { capability: outcome.capability } : {}),
     ...(outcome.details ? { details: outcome.details as Record<string, unknown> } : {}),

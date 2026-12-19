@@ -92,7 +92,7 @@
       "label": "长跑 / 可打断",
       "fourClass": true,
       "evidence": [
-        { "id": "run-e2e-chain", "when": "pr", "paid": false, "label": "端到端任务链：关窗、重启、断网后续上，且不重复扣费", "aliases": ["任务链", "端到端", "续上", "e2e-chain"], "tool": "exists", "toolRef": "tests/ux/full-walk 的 J05 暂停 / 恢复、pb05" }
+        { "id": "run-e2e-chain", "when": "pr", "paid": false, "label": "端到端任务链：关窗、重启、断网后续上，且不重复扣费", "aliases": ["任务链", "端到端", "续上", "e2e-chain"], "tool": "exists", "toolRef": "生成：tests/ux/full-walk 的 J05 暂停 / 恢复、pb05；MCP 转发口的冷启等待（宿主断开 / 取消即中止）：electron/capabilityCore/mcpHttpForwarder.test.ts 判据 5（Nomi 退出后下一次真调用续上）与「受理后 Nomi 崩了」（不重放 = 不重复执行）；MCP 转发口冷启真 Electron：tests/ux/mcp-forwarder-cold-start.e2e.mjs（Nomi 关着：七种被动帧拉起 0 次，第一个真调用冷启正好 1 次且成功、三条 list_changed，第二次不重复冷启）" }
       ]
     },
     "agent": {

@@ -4,6 +4,7 @@ import { normalizeStoreSnapshot } from './canvasSnapshotNormalizer'
 import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from './generationCanvasStore'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { localStepRedoOf } from '../nodes/localStepRedo'
+import { taskCancelRoute } from '../model/taskCancelRoute'
 
 // 重启收敛：磁盘里 status 仍 running/queued 的节点（上次退出时正在生成，已无活轮询循环）→
 // 有 taskId 收敛成 recoverable（可重新拉取，重启后也能），无 taskId 收敛成 idle。progress 一律清空。
@@ -25,6 +26,22 @@ describe('normalizeStoreSnapshot — 重启收敛卡住的 mid-flight 节点', (
     expect(snap.nodes[0].progress).toBeUndefined()
     expect(snap.nodes[0].runs?.[0].status).toBe('recoverable')
     expect(snap.nodes[0].runs?.[0].taskId).toBe('up-1')
+  })
+
+  // ★1c（2026-12-18 进度分栏）：升级前存盘的进度是一层扁平的（phase / percent / taskId 摆在一起）。
+  // 载入时在跑的卡一律清掉进度，任务号照旧从顶层读出来补到运行记录上；旧记录没有声明停的路，这一次不给停止钮。
+  it('升级前的旧扁平进度（任务号只在 progress 上）：照样收成可找回、补上任务号、进度清空、没有停止钮', () => {
+    const snap = normalizeStoreSnapshot({
+      nodes: [nodeWith({
+        status: 'running',
+        progress: { phase: 'comfyui-node', message: '采样中', percent: 40, taskId: 'prompt-old', updatedAt: 1 },
+        runs: [{ id: 'r1', status: 'running', startedAt: 1, updatedAt: 2 }],
+      })],
+    })
+    expect(snap.nodes[0].status).toBe('recoverable')
+    expect(snap.nodes[0].progress).toBeUndefined()
+    expect(snap.nodes[0].runs?.[0]).toMatchObject({ status: 'recoverable', taskId: 'prompt-old' })
+    expect(taskCancelRoute(snap.nodes[0])).toBeNull()
   })
 
   it('queued 但无 taskId（从没真发出去）→ idle，run 记录收敛 cancelled', () => {

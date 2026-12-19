@@ -10,6 +10,9 @@
 /** 外壳位置的字面量写法。每条 = [正则, 该走哪个出口]。 */
 export const RAW_SHELL_PATTERNS = [
   [/getByRole\(\s*['"]button['"]\s*,\s*\{\s*name:\s*(?:\/[^/\n]*|['"])(?:返回项目库|Back to projects)/, 'backToLibrary()'],
+  // 点顶栏「项目库 / Projects」字样回库（12-17 windows-freeze-sweep 第 9 步红）：10-08 外壳重设计后这几个字只在项目库里当「你在这」标签，
+  // 项目里回库走顶栏项目菜单。只抓「点」它（.click / clickOrFail）；在库里等这几个字出现、确认到了项目库的写法不算回库，不抓。
+  [/getBy(?:Text|Role|Label)\([^)]*['"](?:项目库|Projects)['"][^)]*\)(?:\.(?:first|last|nth)\([^)]*\))*\.click\(|clickOrFail\(\s*\w+\.getBy(?:Text|Role|Label)\([^)]*['"](?:项目库|Projects)['"]/, 'backToLibrary()'],
   [/\[data-v4-control="(?:collapse|dock-open)"\]/, 'collapseAgentPanel() / ensureAgentPanelOpen()'],
   [/\[data-agent-resident="true"\]\[data-agent-(?:panel|collapsed)="true"\]/, 'AGENT_PANEL / COLLAPSED_SHELL（_shell.mjs 导出）'],
   [/(?:getByText|getByRole|locator)\([^)]*新建空白项目/, 'newProjectEntry()'],

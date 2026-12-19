@@ -1,0 +1,402 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "原生权限工具的定义单独标注安全重放，装配处自行指定并行，领域适配器和命令工具分别根据项目写入判断。"
+  },
+  "id": "2026-12-17-agent-execution-policy-recovery",
+  "problem_type": "工具的执行与恢复授权低估交互、权限和外部影响",
+  "symptom": "重开会话可能对未完成的提问、写入或生成再次触发预检，安全读取也会被无条件取消。",
+  "direct_cause": "领域装配只看是否修改项目，权限工具自报安全读，原生未知效果默许并行。恢复先进入审批钩子，最后才看重放标记。",
+  "class_root": "设计时共享工具契约只描述领域效果，缺少约束执行方式和恢复资格的统一上界。最终工具集允许漏标，审批取消依赖再次进入预检。",
+  "affected_population": [
+    "所有带未配对工具调用的重启会话",
+    "常驻、延迟、命令、权限和目录工具的执行者"
+  ],
+  "scope_paths": [
+    "electron/shared/agentLane/laneToolContract.ts",
+    "electron/agentLane/laneTools.mts",
+    "electron/agentLane/laneCodingTools.mts",
+    "electron/agentLane/laneNativeApproval.ts",
+    "electron/agentLane/laneToolGroups.mts",
+    "electron/agentLane/laneNativeAssembly.mts",
+    "electron/agentLane/laneModelRead.mts",
+    "electron/agentLane/laneHostDrive.mts",
+    "electron/agentLane/laneHostRecovery.mts",
+    "electron/agentLane/laneApprovalGate.ts",
+    "electron/agentLane/laneHost.mts",
+    "electron/agentLane/laneWorkspace.mts",
+    "electron/shared/agentLane/laneContracts.ts",
+    "electron/agentLane/laneDesktopRuntime.ts",
+    "electron/shared/agentCapabilities/verbDeclaration.ts"
+  ],
+  "entry_points": [
+    "领域与原生工具经输入边界包装后交给驱动",
+    "重启按当前工具集匹配会话中未配对的调用"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "当前运行时已提供逐工具执行和重放字段，花费卡、会话授权与重启取消由应用自身声明并执行。",
+  "invariants": [
+    "只有显式安全纯读能在恢复时进入预检，审批拒绝后不得执行。",
+    "缺失、未知和矛盾的策略在运行时取用最终列表前失败。",
+    "待批动作重启取消，安全读在许可下产生新结果，全局调度仍为串行。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/agentLane/laneToolContract.ts",
+    "tests": [
+      "tests/agent-runtime/lane-tool-contract.test.mts",
+      "electron/agentLane/laneHostRecovery.test.ts",
+      "tests/agent-runtime/lane-approval-gate.test.mts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-31",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneApprovalGate.ts",
+      "symbol": "capabilitySupportsUndo"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "symbol": "isRestartRecovery"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "symbol": "laneApprovalPolicyForOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "isRestartRecovery"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "executableTools"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "isRestartRecovery"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "checkedExecutableTools"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneWorkspace.mts",
+      "symbol": "isRestartRecovery"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbDeclaration.ts",
+      "symbol": "VERB_EFFECTS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneContracts.ts",
+      "symbol": "LANE_APPROVAL_DECISIONS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "laneExecutionFields"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "VERB_EFFECTS"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/lane/laneViewModel.ts",
+      "symbol": "capabilitySupportsUndo"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/agentPanelV4Intervention.ts",
+      "symbol": "capabilitySupportsUndo"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneApprovalGate.ts",
+      "symbol": "preflightLaneApproval"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneCodingTools.mts",
+      "symbol": "laneExecutionFields"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneTools"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneApprovalGate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneHostDrive"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "checkedExecutableTools"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "executableTools"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "replayInterruptedToolCalls"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "executableTools"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneModelRead.mts",
+      "symbol": "laneExecutionFields"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneNativeApproval.ts",
+      "symbol": "isLaneCommand"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneNativeAssembly.mts",
+      "symbol": "createLaneCodingTools"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneNativeAssembly.mts",
+      "symbol": "laneRequestToolDefinition"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneNativeAssembly.mts",
+      "symbol": "createLaneModelRead"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneNativeDesktop.mts",
+      "symbol": "createLaneNativeAssembly"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneToolGroups.mts",
+      "symbol": "laneExecutionFields"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "laneExecutionFields"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "laneExecutionPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "symbol": "verbMaySubmitGeneration"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "isLaneCommand"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "verbMaySubmitGeneration"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "laneExecutionPolicy"
+    }
+  ],
+  "door_reduction": {
+    "before": 14,
+    "after": 39,
+    "why_not": "工具工厂绑定各自的领域端口、目录或文件权限，预算投影和驱动共用分类。恢复匹配历史调用，驱动持有当轮恢复状态，经会话和工作区交给桌面审批与花费入口。审批闸、回执和面板分别展示同一个能力契约决定的撤销信息。"
+  },
+  "generality_proof": "编译期，ExecutionPolicy 判别联合约束策略组合，领域与原生工具经 LaneExecutableTool[] 进入驱动，生产装配不靠类型断言补齐字段。运行时，checkedExecutableTools 核对最终列表，capabilitySupportsUndo 决定撤销提示，isRestartRecovery 将恢复轮的外部动作与花费代批一并收紧。回归测试另验分类语义、预检顺序和真实进程中断后读到新文稿，防止全放行或全拦截。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "laneExecutionPolicy",
+      "responsibility": "统一推导四类执行策略并拒绝未知效果。"
+    },
+    {
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "checkedExecutableTools",
+      "responsibility": "在交付最终工具列表前核对标记与策略。"
+    },
+    {
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "replayInterruptedToolCalls",
+      "responsibility": "只有已授权重放的读能进入预检和执行。"
+    },
+    {
+      "path": "electron/agentLane/laneApprovalGate.ts",
+      "symbol": "createLaneApprovalGate",
+      "responsibility": "按能力判断可撤销性，恢复轮要求当次确认时隔离会话授权。"
+    },
+    {
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "symbol": "createDesktopLaneDependencies",
+      "responsibility": "审批和付费执行读取同一份当前策略，恢复轮禁止自动代批。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneTools.mts",
+      "entry_point": "createLaneTools",
+      "disposition": "enforced",
+      "evidence": "提问卡和花费卡由声明派生，不受是否写项目限制。"
+    },
+    {
+      "path": "electron/agentLane/laneCodingTools.mts",
+      "entry_point": "createLaneCodingTools",
+      "disposition": "enforced",
+      "evidence": "工厂返回的工具缺少效果时即拒绝，命令按外部风险处理。"
+    },
+    {
+      "path": "electron/agentLane/laneNativeAssembly.mts",
+      "entry_point": "createLaneNativeAssembly",
+      "disposition": "enforced",
+      "evidence": "授权写入持久会话记录，禁止重放。"
+    },
+    {
+      "path": "electron/agentLane/laneModelRead.mts",
+      "entry_point": "createLaneModelRead",
+      "disposition": "enforced",
+      "evidence": "目录读显式绑定纯读策略。"
+    },
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "entry_point": "createLaneHostDrive",
+      "disposition": "enforced",
+      "evidence": "初始、每轮及恢复均取校验后的列表。"
+    },
+    {
+      "path": "electron/agentLane/laneApprovalGate.ts",
+      "entry_point": "createLaneApprovalGate",
+      "disposition": "enforced",
+      "evidence": "重启取消记录与执行预检分离。"
+    },
+    {
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "entry_point": "createDesktopLaneDependencies",
+      "disposition": "enforced",
+      "evidence": "工具执行与审批共用 effectiveApprovalPolicy，恢复轮不改写用户偏好。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何新增工具和重启会话都可触达同一机制。",
+    "same_class_scan": [
+      "检索 executionMode 和 replay，核对领域、原生、目录和权限工厂。",
+      "检索 executableTools、restoredToolCallIds 和 runBeforeToolHook，核对最终装配、审批与恢复顺序。",
+      "检索 capabilitySupportsUndo、sessionGrants 和 approvalPolicy，核对面板、审批闸、恢复续跑及桌面生成端的权限来源。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/agentLane/laneToolContract.ts",
+    "invariant": "类型层要求 LaneExecutableTool[] 携带 ExecutionPolicy，非纯读策略仅能串行且禁止重放。运行时核对标记、按能力声明提示撤销，重启续跑不得沿用自动花费授权。测试核对工具分类与先判重放再预检的顺序。",
+    "failure_mode": "编译期拒绝缺字段和非法策略组合。运行时 checkedExecutableTools 拒绝缺标或投影矛盾，capabilitySupportsUndo 未确认时不提示撤销，isRestartRecovery 下外部动作逐次询问、无闸或无界面则拒绝，花费策略退回请求批准。类型无法证明分类正确或调用顺序，偏差由回归断言报错。",
+    "exception_policy": "none",
+    "strategy": "装配共用判别联合与 LaneExecutableTool[]，删除生产代码中强转为可执行工具的路径。运行时在最终列表、审批闸和桌面花费入口分别核对声明、撤销能力与恢复状态。复查日重跑分类与恢复回归，危险调用重放预检和执行均须为零，安全读须执行一次并返回最新文本，恢复轮自动代批须为零，偏离即重开升档。",
+    "artifacts": [
+      "electron/shared/agentLane/laneToolContract.ts",
+      "electron/agentLane/laneTools.mts",
+      "electron/agentLane/laneCodingTools.mts",
+      "electron/agentLane/laneNativeApproval.ts",
+      "electron/agentLane/laneToolGroups.mts",
+      "electron/agentLane/laneNativeAssembly.mts",
+      "electron/agentLane/laneModelRead.mts",
+      "electron/agentLane/laneHostDrive.mts",
+      "electron/agentLane/laneHostRecovery.mts",
+      "electron/agentLane/laneApprovalGate.ts",
+      "electron/agentLane/laneHost.mts",
+      "electron/agentLane/laneWorkspace.mts",
+      "electron/shared/agentLane/laneContracts.ts",
+      "electron/agentLane/laneDesktopRuntime.ts",
+      "electron/shared/agentCapabilities/verbDeclaration.ts"
+    ]
+  },
+  "regression_tests": [
+    "tests/agent-runtime/lane-tool-contract.test.mts",
+    "electron/agentLane/laneHostRecovery.test.ts",
+    "tests/agent-runtime/lane-approval-gate.test.mts",
+    "tests/agent-runtime/lane-coding-tools.test.mts",
+    "electron/agentLane/laneApprovalGate.undo.test.ts"
+  ],
+  "class_regression_tests": [
+    "tests/agent-runtime/lane-tool-contract.test.mts",
+    "electron/agentLane/laneHostRecovery.test.ts",
+    "tests/agent-runtime/lane-approval-gate.test.mts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneTools.mts",
+      "electron/agentLane/laneCodingTools.mts",
+      "electron/agentLane/laneNativeApproval.ts",
+      "electron/agentLane/laneToolGroups.mts",
+      "electron/agentLane/laneNativeAssembly.mts",
+      "electron/agentLane/laneModelRead.mts",
+      "electron/agentLane/laneHostDrive.mts",
+      "electron/agentLane/laneHostRecovery.mts",
+      "electron/agentLane/laneApprovalGate.ts"
+    ],
+    "rationale": "删掉按项目写入布尔值授权、原生默认并行、手写重放标记及先审批后判断的路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "现有依赖支持所需的每工具字段，业务后果与会话恢复由应用掌握，无需升级。",
+    "exit_criteria": []
+  },
+  "migration": "不持久化策略。旧会话按当前工具身份与声明恢复，已移除的工具只补中断结果。",
+  "residual_risks": [
+    "没有配对结果不能证明外部动作从未发生，提示检查状态。未验证真实付费或跨平台命令执行。",
+    "缺标工具会在 laneHostDrive.mts 构造阶段经 checkedExecutableTools 直接抛错导致整条 Agent 无法打开；在接入外部创作者 MCP 工具进 Agent 之前，需改为告警并仅拒用该单个缺标工具，避免单个外部工具拖垮整条会话。"
+  ]
+}

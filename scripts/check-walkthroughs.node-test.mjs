@@ -274,6 +274,20 @@ describe('raw-shell-anchor：外壳位置只准经 _shell.mjs（#1136 CI 全红�
     assert.equal(findRawShellAnchors(`win.getByRole('navigation', { name: '工作区切换' }).getByRole('button', { name: '生成', exact: true })`).length, 1)
   })
 
+  it('点顶栏「项目库 / Projects」字样回库要报（12-17 windows-freeze-sweep 第 9 步红的旧案），等它出现、节点上的「生成」键不误伤', () => {
+    // 旧案：sweep 修前那 3 处原样
+    assert.equal(findRawShellAnchors(`    await win.getByText('项目库', { exact: true }).first().click()`).length, 1)
+    assert.equal(findRawShellAnchors(`await win.getByText('Projects', { exact: true }).click()`).length, 1)
+    assert.equal(findRawShellAnchors(`await page.getByRole('link', { name: '项目库' }).nth(0).click({ timeout: 5000 })`).length, 1)
+    assert.equal(findRawShellAnchors(`await clickOrFail(win.getByText('项目库', { exact: true }), '回库')`).length, 1)
+    // 正例：经出口 / 在库里等「你在这」标签 / 点节点或顶栏的「生成」/ 断言文案里提到项目库
+    assert.deepEqual(findRawShellAnchors(`await backToLibrary(win, { label: '切回项目库' })`), [])
+    assert.deepEqual(findRawShellAnchors(`await win.getByText("项目库", { exact: false }).first().waitFor({ timeout: 8000 });`), [])
+    assert.deepEqual(findRawShellAnchors(`await win.getByRole('button', { name: '生成', exact: true }).first().click({ timeout: 5000 })`), [])
+    assert.deepEqual(findRawShellAnchors(`await win.getByText('生成', { exact: true }).click()`), [])
+    assert.deepEqual(findRawShellAnchors(`await expect(newProjectEntry(win), '点完仍未到达项目库').toBeVisible()`), [])
+  })
+
   it('新出口函数 / 抽屉内容区面板名 / 只判容器在不在，都不报', () => {
     assert.deepEqual(findRawShellAnchors(`await openRailDrawer(win, 'assets', '素材库')`), [])
     assert.deepEqual(findRawShellAnchors(`await switchWorkspace(win, 'generation')`), [])

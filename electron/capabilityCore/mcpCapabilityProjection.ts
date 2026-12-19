@@ -242,8 +242,9 @@ const exportJobMcpInput = contractModelSchema("inspect_export_job", exportReadPi
   .extend({ ...leaseField, operation: z.enum(["status", "verify"]) }).strict();
 // Retain full paths on nested Zod issues at runtime. Flatten only for publication.
 const timelineEditMcpInput = timelineEditInput(timelineEditPlanSchema);
-const { $schema: _timelineDialect, ...timelineEditTransportSchema } = toRuntimeJsonSchema(
+const timelineEditTransportSchema = transportSchemaFromZod(
   flattenDiscriminatedUnion(timelineEditInput(timelineEditPlanModelSchema), { name: "nomi_timeline_edit", discriminatorDescription: "Timeline action." }),
+  { label: "timelineEdit", modelVisible: false },
 );
 const exportJobTransportSchema = transportSchemaFromZod(exportJobMcpInput, { label: "exportJob", modelVisible: false });
 

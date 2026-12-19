@@ -28,6 +28,10 @@
       "symbol": "generationProblemModelText"
     },
     {
+      "path": "electron/capabilityCore/generationDocumentPlan.ts",
+      "symbol": "presentStoryboardAuthoring"
+    },
+    {
       "path": "electron/shared/agentLane/toolInputIssues.ts",
       "symbol": "safeToolIssue"
     },

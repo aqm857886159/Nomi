@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import recorded from "../../tests/fixtures/apimart/media-pricing-api.json";
+import priceSnapshot from "./priceSnapshot.json";
 import { normalizeApimartModel } from "./priceSnapshotNormalize";
 
 // 录下来的真实价目响应（4 个模型）→ 我们自己的归一行。原始响应不入仓。
@@ -26,6 +27,27 @@ describe("normalizeApimartModel", () => {
   it("a per-image model needs the list to say usd_per_image, else no row (the price owner then says not-listed)", () => {
     expect(row("gpt-image-2")).toMatchObject({ billing: "per-unit", category: "image", unitRates: expect.any(Object) });
     expect(normalizeApimartModel("gpt-image-2", recorded.models["gpt-image-2"], null)).toBeNull();
+  });
+  it("GPT Image 2 keeps the no-size edit rule independently of the API input fee", () => {
+    expect(row("gpt-image-2")).toEqual(priceSnapshot.vendors.apimart.models["gpt-image-2"]);
+    expect(row("gpt-image-2")).toMatchObject({
+      billing: "per-unit", inputImageRate: 0, editWithoutSizeUsesMinTier: true, unitRates: { "1k": 0.0085, "2k": 0.015, "4k": 0.022 },
+    });
+    const source = recorded.models["gpt-image-2"];
+    const withRate = (rate: unknown) => normalizeApimartModel("gpt-image-2",
+      { ...source, data: { ...source.data, input_image_paid_price: rate } }, recorded.list);
+    expect(withRate(0.004)).toMatchObject({ inputImageRate: 0.004, editWithoutSizeUsesMinTier: true });
+    expect(withRate(null)).not.toHaveProperty("inputImageRate");
+    expect(withRate(-1)).not.toHaveProperty("inputImageRate");
+  });
+  it("an unverified per-image model does not inherit free image inputs", () => {
+    const id = "flux-3-image-klein";
+    const list = { success: true, data: { models: { image: [{ id, specification: "image", fixed_prices: { unit: "usd_per_image" } }] } } };
+    const detail = { success: true, data: { model_name: id, membership: { category: "image" }, paid_price: 0.009 } };
+    const unverified = normalizeApimartModel(id, detail, list);
+    expect(unverified).toMatchObject({ billing: "per-unit" });
+    expect(unverified).not.toHaveProperty("inputImageRate");
+    expect(unverified).not.toHaveProperty("editWithoutSizeUsesMinTier");
   });
   it("garbage in → no row, no throw", () => {
     expect(normalizeApimartModel("x", null, null)).toBeNull();

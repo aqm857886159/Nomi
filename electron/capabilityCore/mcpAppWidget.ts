@@ -530,3 +530,15 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
 </script>
 </body>
 </html>`
+
+/**
+ * Nomi 的静态 MCP Apps 资源目录：内容写死在包里，Nomi 没开也答得出。被动发现核（mcpPassiveDiscovery.ts）从这一份
+ * 派生 resources/list 里的条目、被动帧判定用的 URI 集合和 resources/read 的回答；加一个静态面板只改这里。
+ */
+export const MCP_APP_STATIC_RESOURCES: ReadonlyArray<Readonly<{ uri: string; name: string; description: string; mimeType: string; text: string }>> = [{
+  uri: NOMI_LIVE_DRAFT_UI_URI,
+  name: 'Nomi 活生成面板',
+  description: '在支持 MCP Apps 的宿主里内嵌显示 Nomi 生成或制作 Run 的状态与安全预览。',
+  mimeType: MCP_APP_MIME_TYPE,
+  text: NOMI_LIVE_DRAFT_WIDGET_HTML,
+}]

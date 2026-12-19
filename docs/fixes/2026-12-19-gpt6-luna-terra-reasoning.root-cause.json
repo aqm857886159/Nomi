@@ -1,0 +1,205 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-19-gpt6-luna-terra-reasoning",
+  "problem_type": "内置模型已有档位表，目录未开放选档，原协议探针无法证明选档生效",
+  "symptom": "创作者在新装或升级后的内置 Luna 和 Terra 会话里只有关闭一档，选择 high 被拒绝。",
+  "direct_cause": "12 月 18 日的工具探针只测了已有推理设置的目录。两行的 declareReasoning 仍为 false，生成的种子只带协议。",
+  "class_root": "验收只核对已声明的档位，允许目标模型不声明。协议调用成功不能证明模型收到用户选的档位，也不能证明高档有推理输出。",
+  "affected_population": [
+    "从内置目录新建会话或从旧版目录升级的创作者"
+  ],
+  "scope_paths": [
+    "electron/catalog/piOwnerMap.json",
+    "electron/shared/modelFacts.generated.ts",
+    "electron/catalog/apimartTexts.ts",
+    "tests/fixtures/model-request-parity/requests.json",
+    "scripts/eval-gpt6-luna-terra-reasoning-r13.ts"
+  ],
+  "entry_points": [
+    "内置种子和启动对账 → readCatalog → nomiModelConfigFor → openLane 选档、发问和工具回放",
+    "未选档的单发任务通过 callModelOnce 发送普通 Responses 请求。"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6-luna.md",
+      "checked_at": "2026-12-19",
+      "purpose": "核对 gpt-6-luna 的可选档位、默认值、关闭值和工具调用协议。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6.1-terra.md",
+      "checked_at": "2026-12-19",
+      "purpose": "核对 gpt-6.1-terra 的可选档位、默认值、关闭值和工具调用协议。"
+    }
+  ],
+  "invariants": [
+    "四行会话默认 medium，支持的档位与生成事实一致。Luna 和 Terra 关闭时发送 none，Astra 和 Sol 拒绝关闭。",
+    "每个模型的 low 和 high 各验证一次请求、终态和非空回复。高档必须观察到推理用量或推理条目。",
+    "单发不带推理参数。剥离推理声明时仅剩关闭，协议不变。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/modelFacts.generated.ts",
+    "tests": [
+      "scripts/gen-model-facts.node-test.mjs",
+      "electron/agentLane/gpt6Responses.test.ts",
+      "electron/catalog/gpt6ResponsesUpgrade.test.ts",
+      "electron/catalog/piReasoningParity.test.ts",
+      "electron/catalog/apimartLatestContracts.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "新建空会话、发出第一条消息前即可从目录和投影复现。"
+  },
+  "recurrence_check_on": "2027-01-16",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "symbol": "nomiModelConfigFor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/textStreamIpc.ts",
+      "symbol": "vendorModelConnection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/vendorModelConnection.ts",
+      "symbol": "vendorModelConnection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/apimartTexts.ts",
+      "symbol": "UPSTREAM_TEXT_MODEL_FACTS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "APIMART_TEXT_MODELS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/providerAdapter/serviceLanguageModels.ts",
+      "symbol": "nomiModelConfigFor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/modelFacts.generated.ts",
+      "symbol": "UPSTREAM_TEXT_MODEL_FACTS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/textTaskRunner.ts",
+      "symbol": "nomiModelConfigFor"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/catalogLiveness/listingSample.ts",
+      "symbol": "APIMART_TEXT_MODELS"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/apimartTexts.ts",
+      "symbol": "declaredTextModelMeta"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "reconcileModels"
+    }
+  ],
+  "door_reduction": {
+    "before": 11,
+    "after": 11,
+    "why_not": "统一投影和启动对账分别生成、补齐声明。目录样例、桌面会话、适配器、单发与流式任务各有独立用途，都读取同一份声明。"
+  },
+  "generality_proof": "沿用唯一的生成投影，把批准开放的行接入同一张上游档位表。正反例覆盖两种关闭语义、缺推理声明和缺协议，阻止按名称猜档位。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/modelFacts.generated.ts",
+      "symbol": "declaredTextModelMeta",
+      "responsibility": "按模型键投影协议与获准声明的推理能力，始终连同档位表交付。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/catalog/apimartTexts.ts",
+      "entry_point": "APIMART_TEXT_MODELS",
+      "disposition": "enforced",
+      "evidence": "四行均按自身键获取完整推理声明，不复制档位表。"
+    },
+    {
+      "path": "electron/catalog/seedBuiltins.ts",
+      "entry_point": "reconcileModels",
+      "disposition": "enforced",
+      "evidence": "真实旧目录与只含协议的存量行都通过同一启动流程获得推理声明。"
+    },
+    {
+      "path": "electron/agentLane/laneModelCall.mts",
+      "entry_point": "callModelOnce",
+      "disposition": "not-affected",
+      "evidence": "未选档的单发不传推理参数，旧目录升级后逐次检查 HTTP 请求。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "后续按模型开放推理时，缺声明或仅测协议会使新装和升级用户再次拿不到档位。",
+    "same_class_scan": [
+      "door-map 追踪生成声明、启动对账、连接解析和模型配置。",
+      "检索 declareReasoning、thinkingLevelMap 和 offToken，核对可关闭、不可关闭与无声明三类。",
+      "开放前的选档和存量补齐用例在 Luna、Terra 失败，Astra、Sol 通过。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/modelFacts.generated.ts",
+    "invariant": "新装和老目录的推理开关、档位及关闭值共用同一份生成映射。",
+    "failure_mode": "缺档位表或缺显式关闭值时生成器拒绝声明。未声明的模型不会因协议相同而获得推理档位。",
+    "exception_policy": "none",
+    "strategy": "只启用映射中两行声明，经现有唯一投影供界面和请求消费。另用请求对拍和四次独立探针核对外部传输。",
+    "artifacts": [
+      "electron/catalog/piOwnerMap.json",
+      "electron/shared/modelFacts.generated.ts",
+      "electron/catalog/apimartTexts.ts"
+    ]
+  },
+  "regression_tests": [
+    "scripts/gen-model-facts.node-test.mjs",
+    "electron/agentLane/gpt6Responses.test.ts",
+    "electron/catalog/gpt6ResponsesUpgrade.test.ts",
+    "electron/catalog/piReasoningParity.test.ts",
+    "electron/catalog/apimartLatestContracts.test.ts"
+  ],
+  "class_regression_tests": [
+    "scripts/gen-model-facts.node-test.mjs",
+    "electron/agentLane/gpt6Responses.test.ts",
+    "electron/catalog/gpt6ResponsesUpgrade.test.ts",
+    "electron/catalog/piReasoningParity.test.ts",
+    "electron/catalog/apimartLatestContracts.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/catalog/piOwnerMap.json",
+      "electron/agentLane/gpt6Responses.test.ts",
+      "electron/catalog/gpt6ResponsesUpgrade.test.ts"
+    ],
+    "rationale": "移除两行关闭声明和把缺档位当作成功的测试分支。保留 12 月 18 日的独立工具证据。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "已装 pi-ai 1.10.0 已提供完整档位和两种关闭语义。是否开放由本地目录决定。",
+    "exit_criteria": []
+  },
+  "migration": "沿用启动对账补齐协议和档位，设置编辑保留声明，用户无需重建目录。",
+  "residual_risks": [
+    "实测以协调人运行的 eval-single.json 为准。模拟回包不计实测，四次请求也不能衡量推理质量。",
+    "复查日重跑生成检查、升级和对拍。预期缺档、误开关闭选项和其他调用方请求变化均为零，任一不符重开。"
+  ]
+}

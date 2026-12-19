@@ -40,7 +40,7 @@ function buildNode(index, liveAt) {
   return {
     id: `node-${index}`, kind: 'image', title: `镜 ${index}`, prompt: 'shot', position: { x: index * 10, y: 0 }, categoryId: 'shots',
     size: { width: 340, height: 280 }, status: 'running', runs, history, result: history[0], resultVersionMax: 19,
-    progress: runs[liveAt].status === 'running' ? { runId: runs[liveAt].id, phase: 'generating', updatedAt: 1 } : undefined,
+    progress: runs[liveAt].status === 'running' ? { runId: runs[liveAt].id, heartbeat: { phase: 'generating', updatedAt: 1 }, updatedAt: 1 } : undefined,
   }
 }
 
@@ -49,7 +49,7 @@ function oneProjectionRound() {
   const started = performance.now()
   nodes = nodes.map((node) => {
     const runId = node.runs[0].id
-    const afterProgress = { ...node, ...nodeRunOutcomePatch(node, { kind: 'progress', progress: { runId, phase: 'generating', percent: 50, taskId: node.runs[0].taskId } }) }
+    const afterProgress = { ...node, ...nodeRunOutcomePatch(node, { kind: 'progress', progress: { runId, taskId: node.runs[0].taskId, report: { percent: 50 } } }) }
     return { ...afterProgress, ...nodeRunOutcomePatch(afterProgress, { kind: 'result', runId, result: { id: `fresh-${node.id}`, type: 'image', url: `nomi-local://asset/p/fresh-${node.id}.png`, createdAt: 2_000_000 } }) }
   })
   const elapsed = performance.now() - started

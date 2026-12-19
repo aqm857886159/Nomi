@@ -301,9 +301,12 @@ export function useNodeImageEditing(
               progress: {
                 runId: `image-edit-${nodeId}-${createdAt}`,
                 taskKind: 'asset',
-                phase: IMAGE_EDIT_PHASE,
-                message: i18n.t(isSplit ? 'generationCommon.imageToolbar.splitting' : 'generationCommon.imageToolbar.cropping'),
-                percent: Math.round((done / cells.length) * 100),
+                report: {
+                  phase: IMAGE_EDIT_PHASE,
+                  message: i18n.t(isSplit ? 'generationCommon.imageToolbar.splitting' : 'generationCommon.imageToolbar.cropping'),
+                  percent: Math.round((done / cells.length) * 100),
+                  updatedAt: Date.now(),
+                },
                 updatedAt: Date.now(),
               },
             },
@@ -454,9 +457,7 @@ export function useNodeImageEditing(
           progress: {
             runId: `remove-bg-${nodeId}-${createdAt}`,
             taskKind: 'asset',
-            phase: REMOVE_BACKGROUND_PHASE,
-            message: i18n.t('generationCommon.imageToolbar.removingBackground'),
-            percent: 0,
+            report: { phase: REMOVE_BACKGROUND_PHASE, message: i18n.t('generationCommon.imageToolbar.removingBackground'), percent: 0, updatedAt: createdAt },
             updatedAt: createdAt,
           },
           meta: {
@@ -474,9 +475,7 @@ export function useNodeImageEditing(
               progress: {
                 runId: `remove-bg-${nodeId}-${createdAt}`,
                 taskKind: 'asset',
-                phase: REMOVE_BACKGROUND_PHASE,
-                message: removeBackgroundProgressMessage(key),
-                percent,
+                report: { phase: REMOVE_BACKGROUND_PHASE, message: removeBackgroundProgressMessage(key), percent, updatedAt: Date.now() },
                 updatedAt: Date.now(),
               },
             },

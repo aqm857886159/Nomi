@@ -135,7 +135,8 @@ export function estimateFixtureTokens(text) {
 
 export function measuredFixtureUsage(body, reply) {
   const prompt = estimateFixtureTokens(JSON.stringify({ messages: body?.messages ?? [], tools: body?.tools ?? [] }))
-  const spoken = `${reply?.reasoning ?? ''}${reply?.text ?? ''}${reply?.type === 'tool' ? `${reply.name}${JSON.stringify(reply.args)}` : ''}`
+  const batch = reply?.type === 'batch' ? JSON.stringify(reply.calls) : ''
+  const spoken = batch + `${reply?.reasoning ?? ''}${reply?.text ?? ''}${reply?.type === 'tool' ? `${reply.name}${JSON.stringify(reply.args)}` : ''}`
   const completion = Math.max(1, estimateFixtureTokens(spoken))
   return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion, prompt_tokens_details: { cached_tokens: 0 } }
 }
@@ -280,6 +281,11 @@ function validateReply(reply, allowHold = true) {
   // 供应商整条回 HTTP 错误（带原始 JSON 体）：用来走「服务商报错 → Agent 面板那一行」。
   if (reply?.type === 'http-error' && Number.isInteger(reply.status) && reply.status >= 400 && JSON.stringify(reply.json) !== undefined) return
   if (allowHold && reply?.type === 'hold' && (reply.text === undefined || typeof reply.text === 'string')) return
+  if (reply?.type === 'batch' && Array.isArray(reply.calls) && reply.calls.length > 1) {
+    for (const call of reply.calls) validateReply({ ...call, type: 'tool' })
+    if (new Set(reply.calls.map(call => call.id)).size !== reply.calls.length) throw new TypeError('Duplicate call identity')
+    return
+  }
   if (reply?.type === 'tool' && typeof reply.id === 'string' && reply.id
     && typeof reply.name === 'string' && reply.name && reply.args !== undefined
     && (reply.text === undefined || typeof reply.text === 'string')) {
@@ -364,12 +370,13 @@ function sendReply(state, reply) {
     // 少了这一路，走查就复现不出「工具失败之间夹着模型自言自语」那个形状——
     // 而那正是 2026-09-06 打包版上用户看到的东西。
     if (reply.text) wire += frame(state, { content: reply.text })
-    wire += frame(state, { tool_calls: [{
-      index: 0, id: reply.id, type: 'function',
-      function: { name: reply.name, arguments: JSON.stringify(reply.args) },
-    }] })
+    const calls = reply.type === 'batch' ? reply.calls : [reply]
+    wire += frame(state, { tool_calls: calls.map((call, index) => ({
+      index, id: call.id, type: 'function',
+      function: { name: call.name, arguments: JSON.stringify(call.args) },
+    })) })
   }
-  wire += frame(state, {}, reply.type === 'tool' ? 'tool_calls' : 'stop')
+  wire += frame(state, {}, reply.type === 'tool' || reply.type === 'batch' ? 'tool_calls' : 'stop')
   wire += frame(state, {}, null, typeof state.usage === 'function' ? state.usage(reply) : FIXTURE_USAGE)
   state.response.end(`${wire}data: [DONE]\n\n`)
 }
@@ -377,6 +384,7 @@ function sendReply(state, reply) {
 /**
  * @typedef {{path:string, body:unknown, authorization:string, headers:object}} RequestRecord
  * @typedef {({type:'text', text:string}|{type:'think-then-text', text:string, thinkFrames:number, intervalMs:number}|{type:'stream', text:string, chunkChars:number, intervalMs:number}
+ *   |{type:'batch', calls:Array<{id:string,name:string,args:unknown}>}
  *   |{type:'tool', id:string, name:string, args:unknown, text?:string}
  *   |{type:'hold', text?:string}|{type:'http-error', status:number, json:unknown}) & {reasoning?:string}} Reply
  *
@@ -535,7 +543,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
           : { id: taskQuery[1], status: 'completed', result: { videos: [{ url: [`${fixtureOrigin}${videoResultPath}`] }] } } })
         return
       }
-      if (holdTasks) { jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'processing' } }); return }
+      if (holdTasks) { jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'processing', progress: task.progress } }); return }
       jsonResponse(response, 200, { code: 200, data: {
         id: taskQuery[1], status: 'completed',
         result: { images: [{ id: taskQuery[1], url: [task.behavior?.inlineResult ? `data:image/jpeg;base64,${imageBytes.toString('base64')}` : `${fixtureOrigin}/fixture/${task.behavior?.corruptResult ? 'corrupt' : 'image'}.jpg`], filename: 'fixture.jpg' }] },
@@ -763,6 +771,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       },
       /** 供应商那边出片了：此后每次查询都回 completed + 真 mp4 的地址。 */
       releaseVideos() { videosHeld = false },
+      taskPolls(taskId) { return tasks.get(taskId)?.polls ?? 0 },
+      setTaskProgress(taskId, progress) { tasks.get(taskId).progress = progress },
       /** 每个视频任务被查询过几次（证「宿主一直在问」而不是停手了）。 */
       videoTaskPolls() { return [...tasks.values()].filter((task) => task.kind === 'video').map((task) => task.polls ?? 0) },
       /** 设逐笔的失败注入（见 `mediaBehavior` 的注释）；传 null 回到缺省。 */

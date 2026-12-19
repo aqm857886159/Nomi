@@ -1,0 +1,43 @@
+{
+  "script": "scripts/eval-strict-sampling-r13.ts",
+  "tier": "single",
+  "countsAsR13RealModel": true,
+  "providerId": "apimart",
+  "modelId": "gpt-6-luna",
+  "recordedAt": "2026-12-18T19:19:45.981Z",
+  "totalScenarios": 1,
+  "totalRequests": 2,
+  "toolWriteCorrect": "1/1",
+  "turnSuccess": "1/1",
+  "passed": true,
+  "results": [
+    {
+      "id": "search_library",
+      "countsAsR13RealModel": true,
+      "requestCount": 2,
+      "status": 200,
+      "statuses": [
+        200,
+        200
+      ],
+      "path": "/v1/responses",
+      "strictPatternToolCount": 11,
+      "strictPatternToolNames": [
+        "check_job",
+        "search_library",
+        "write_script",
+        "make_artifact",
+        "write_node_text",
+        "undo",
+        "export_video",
+        "cancel_job",
+        "save_skill",
+        "start_model_setup",
+        "ask_user"
+      ],
+      "replayed": true,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true
+    }
+  ]
+}

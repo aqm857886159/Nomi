@@ -16,6 +16,8 @@ import {
   cleanupTempRoot,
   closeElectronWithin,
   descendantPids,
+  livePids,
+  waitForProcessTreeExit,
   currentCatalogVersion,
   diagnoseLaunchFailure,
   prepareIsolatedCatalog,
@@ -657,6 +659,37 @@ describe('closeElectronWithin', () => {
       expect(alive(child.pid)).toBe(true)
     } finally {
       child.kill('SIGKILL')
+    }
+  })
+})
+
+describe('waitForProcessTreeExit：删目录之前等关之前拍下的进程树退干净', () => {
+  test('livePids：ps 列出的才算活，僵尸不算；一个都没找到（退出码 1、空输出）= 都退了；ps 自己坏了照抛', () => {
+    expect(livePids([10, 11, 12], () => '   10 S\n   11 Z+\n')).toEqual([10])
+    const none = Object.assign(new Error('exit 1'), { status: 1, stdout: '' })
+    expect(livePids([10], () => { throw none })).toEqual([])
+    const broken = Object.assign(new Error('spawn ps ENOENT'), { code: 'ENOENT' })
+    expect(() => livePids([10], () => { throw broken })).toThrow('ENOENT')
+    expect(livePids([], () => { throw broken })).toEqual([])
+  })
+
+  test.skipIf(process.platform === 'win32')('到上限还有进程开着目录里的文件在写：报出它的 pid 和那个文件；进程退了再等 = 空表', async () => {
+    // 12-17 两晚演练「隔离副本没删干净」的最小复现：App 的子进程关窗后还开着副本里的日志在写，删了又被写回来。
+    const dir = makeTempDir('nomi-tree-exit-')
+    const file = path.join(dir, 'runs', 'events.ndjson')
+    const writer = `const fs = require('node:fs'); fs.mkdirSync(require('node:path').dirname(${JSON.stringify(file)}), { recursive: true }); const out = fs.createWriteStream(${JSON.stringify(file)}, { flags: 'a' }); out.on('open', () => process.stdout.write('writing\\n')); setInterval(() => out.write('{}\\n'), 20)`
+    const child = spawn(process.execPath, ['-e', writer], { stdio: ['ignore', 'pipe', 'ignore'] })
+    try {
+      await new Promise((resolve) => child.stdout.once('data', resolve))
+      const lingering = await waitForProcessTreeExit([child.pid], { boundMs: 300, watchDir: dir, pollMs: 50 })
+      expect(lingering).toHaveLength(1)
+      expect(lingering[0].pid).toBe(child.pid)
+      expect(lingering[0].files.map((name) => path.basename(name))).toEqual(['events.ndjson'])
+      child.kill('SIGKILL')
+      await expect(waitForProcessTreeExit([child.pid], { boundMs: 5_000, watchDir: dir, pollMs: 50 })).resolves.toEqual([])
+    } finally {
+      child.kill('SIGKILL')
+      fs.rmSync(dir, { recursive: true, force: true })
     }
   })
 })

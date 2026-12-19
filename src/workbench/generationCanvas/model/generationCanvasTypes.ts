@@ -1,4 +1,5 @@
-import type { ProgressNarrationContext } from '../../observability/narrate'
+import type { ProgressNarrationContext, RunLifecyclePhase } from '../../observability/narrate'
+import type { TaskCancelRoute } from './taskCancelRoute'
 import type { GenerationNodeKind } from './generationNodeKinds'
 import type { NodeRenderKind } from '../../project/projectCategories'
 import type { GenerationNodeStatus as SharedGenerationNodeStatus } from '../../../../electron/shared/canvas/generationNodeStatus'
@@ -103,19 +104,46 @@ export type GenerationNodeResult = {
   provenance?: GenerationProvenance
 }
 
-export type GenerationNodeProgress = {
+/**
+ * 运行器这一侧知道的事实：走到哪一步、还活着、已等多久。只有运行器（含轮询那一圈）写，每次整份替换这一栏。
+ * 这里**没有**百分比和供应商阶段：那是干活的一方才知道的事，轮询写不进来（2026-12-18 ComfyUI 百分比被轮询盖掉）。
+ */
+export type GenerationProgressHeartbeat = {
+  phase: RunLifecyclePhase
+  message?: string
   narrationContext?: ProgressNarrationContext
+  updatedAt: number
+}
+
+/**
+ * 干活的那一方报的事实：供应商（ComfyUI 的 ws、查询回包里的 progress）或本机处理自己报的阶段、百分比、第几步。
+ * 只由它自己的通道写，每次整份替换这一栏；运行器的心跳碰不到它。
+ */
+export type GenerationProgressReport = {
+  phase?: string
+  percent?: number
+  message?: string
+  narrationContext?: ProgressNarrationContext
+  updatedAt: number
+}
+
+/**
+ * 一次运行（或一段本机处理）的进度。身份（运行号、任务号、取消路径）同一次运行里写过就一直在；
+ * 心跳和报数是两栏，各归各的通道整份写，谁也覆盖不了谁。读的人只经 model/progressView 的 progressView。
+ */
+export type GenerationNodeProgress = {
   runId?: string
   taskId?: string
   taskKind?: GenerationNodeTaskKind
-  phase?: string
-  message?: string
-  percent?: number
   /**
    * 这次在跑的是从这条样片出高清（样片号，和运行记录 attempt.draftTaskId 同一个值）。
    * 花钱的那条路在主进程准入前只占显示、不写记录，那一段只有进度认得出是出高清（runOwnOutcomes 每一帧都盖上）。
    */
   draftTaskId?: string
+  /** 这次运行能怎么停：干活的一方在拿到回执 / 开始处理时声明（model/taskCancelRoute）。没有 = 没有真能停下上游的路。 */
+  cancel?: TaskCancelRoute
+  heartbeat?: GenerationProgressHeartbeat
+  report?: GenerationProgressReport
   updatedAt: number
 }
 

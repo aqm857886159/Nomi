@@ -7,6 +7,7 @@ import { mintSpendGrant } from "../spendGrant";
 import { runTaskIpcGuard } from "./taskIpcGuard";
 import { withTaskOwner } from "./localTaskJobs";
 import { antigravityImageJobs } from "../catalog/antigravityImageOperation";
+import { isLocalTaskJobId } from "../shared/contracts/localTaskJobId";
 import { cancelComfyCandidateTest, failComfyCandidateEnvelope, runComfyCandidateTest } from "./comfyCandidateTest";
 import { registerQuitDrain } from "../quitTeardown";
 
@@ -192,7 +193,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
   });
   ipcMain.handle("nomi:tasks:cancel", (event, taskId: unknown) => {
     assertTrustedSender(event);
-    if (typeof taskId !== "string" || !/^local-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(taskId)) throw new Error("LOCAL_TASK_INVALID_ID");
+    if (!isLocalTaskJobId(taskId)) throw new Error("LOCAL_TASK_INVALID_ID");
     return antigravityImageJobs.cancel(taskId, event.sender.id);
   });
 }

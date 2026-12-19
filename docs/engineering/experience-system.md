@@ -43,7 +43,7 @@
 |---|---|---|
 | 新界面 / 改交互 | 真组件样张（用户已拍板）· 按钮普查（每个可点目标按七字段预期表逐项对照，见下）· AI 用户走查 · 中文 / 英文 / 窄窗截图 · **体验成绩单**（`ui-task-scorecard`，2026-10-21 起；一页入口，取代重复的测试表 / 验收页摘要，见下「体验成绩单」） | 样张、截图已有；**按钮普查 `planned`**（现有 ⑫ `catalog.mjs` 只覆盖分镜表格；计划接 Playwright 无障碍树 + `@axe-core/playwright`，全量跑里加带种子的 gremlins.js；不接 Storybook / Cucumber）；**AI 走查 `stagehand (planned)`**（计划先试 Stagehand：MIT、约 2.5 万 star、observe / act / extract、能直接接 Playwright Page、带 OTel trace——用 Playwright `_electron` 拿到 Page 再交给它；只有接不上才自己写薄跑器记录「预期 → 实际 → 感受」，参考 UXAgent） |
 | 花钱 | 最小量真付费抽检 + 三方对账 · 故障注入（断网、供应商报错、超时） | 已有 `_paidRun` harness（发版最小抽检，平时走零额度回环）、`pb07` 故障类走查 |
-| 长跑 / 可打断 | 端到端任务链（关窗、重启、断网后续上，且不重复扣费） | 已有 J05 暂停 / 恢复、pb05 |
+| 长跑 / 可打断 | 端到端任务链（关窗、重启、断网后续上，且不重复扣费） | 已有：生成走 J05 暂停 / 恢复、pb05；MCP 转发口的冷启等待走 `mcpHttpForwarder.test.ts` 判据 5 与「受理后 Nomi 崩了」 |
 | Agent 行为 | 意图评测（⑩ 说的=摆的、建了几份方案、首次做对率） | 已有 `evals/` + ⑩ 铁律测试 |
 | 大数据量 / 画布 / 长列表 | 真实规模性能（p95 和最长卡顿，只许变好） | **exists**：`pnpm run perf:scenarios` 跑性能场景登记表（`tests/perf/scenarios/`，复用 Playwright + CDP + PerformanceObserver 的现有量具，规矩见 `docs/engineering/perf-scenarios.md`）；每个 PR 另交 `perf-scenario` 数字证据；不用 Lighthouse CI |
 | 生成效果 | 效果评测题集（跨镜一致、参考有没有用上） | **missing**（计划照 OpenAI 图片评测 cookbook 的 LLM 成对比较评一致性，照 DreamBench++ 评「参考图有没有用上」；VBench 以后再说） |

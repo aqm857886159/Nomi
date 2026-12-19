@@ -14,7 +14,8 @@ import { applyProductionCommand, type ProductionCommandEffect } from "./producti
 import { settleRunLifecycle } from "./productionRunLifecycle";
 import { settlePresentation } from "./productionGenerationPresentationEdits";
 import { normalizeLegacySpendAuthority } from "../shared/productionSpendAuthority";
-import { draftCardHidden, normalizeLegacyPresentation, projectPolicyDecisionDeadlineFromOwnerClock } from "../shared/productionGenerationPresentation";
+import { normalizeLegacyPresentation, projectPolicyDecisionDeadlineFromOwnerClock } from "../shared/productionGenerationPresentation";
+import { draftHiddenFromTasks } from "./productionPendingSpend";
 import { normalizeLegacyStopReason } from "../shared/productionRunStop";
 import {
   applyBudgetEntry,
@@ -181,7 +182,7 @@ function summarize(run: ProductionRun): ProductionRunSummary {
     ...(run.generationPlan ? {
       generationPlan: {
         state: run.generationPlan.state,
-        ...(draftCardHidden(run.generationPlan) ? { cardHidden: true } : {}),
+        ...(draftHiddenFromTasks(run) ? { cardHidden: true } : {}),
       },
     } : {}),
     runId: run.runId,

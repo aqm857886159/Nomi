@@ -92,7 +92,7 @@ export function startVideoTrim(source: GenerationCanvasNode, input: VideoTrimRan
       status: 'running',
       meta: { ...(created.meta || {}), sourceVideoNodeId: source.id, trimStart: range.startSeconds, trimEnd: range.endSeconds },
     })
-    store.setNodeProgress(created.id, { phase: videoTrimProgressPhase('running'), message: progressMessage(undefined), updatedAt: Date.now() })
+    store.setNodeProgress(created.id, { cancel: { via: 'local-processing' }, report: { phase: videoTrimProgressPhase('running'), message: progressMessage(undefined) } })
     store.selectNode(created.id)
     return created
   })
@@ -122,7 +122,7 @@ export function retryVideoTrim(cardId: string, reportFeedback: (message: string)
   }
   clearTaskCancel(cardId)
   store.updateNode(cardId, { status: 'running', error: undefined })
-  store.setNodeProgress(cardId, { phase: videoTrimProgressPhase('running'), message: progressMessage(undefined), updatedAt: Date.now() })
+  store.setNodeProgress(cardId, { cancel: { via: 'local-processing' }, report: { phase: videoTrimProgressPhase('running'), message: progressMessage(undefined) } })
   void runTrimOnCard({ cardId, videoUrl, range: { startSeconds: start, endSeconds: end }, target: project.binding, signalOf: project.signal, mediaDimensions: readMediaDimensions(source.meta?.videoWidth, source.meta?.videoHeight) ?? undefined })
 }
 
@@ -145,12 +145,11 @@ async function runTrimOnCard(input: {
   const unsubscribeProgress = bridge.onTrimProgress((event) => {
     if (event.jobId !== jobId) return
     const percent = Math.round(Math.max(0, Math.min(1, event.ratio)) * 100)
-    whenVisible(() => useGenerationCanvasStore.getState().setNodeProgress(cardId, {
+    whenVisible(() => useGenerationCanvasStore.getState().setNodeProgress(cardId, { report: {
       phase: videoTrimProgressPhase('running'),
       message: progressMessage(percent),
       percent,
-      updatedAt: Date.now(),
-    }))
+    } }))
   })
   // 遮罩上的「取消」只在这张卡上登记一笔（localTaskControl），真正杀 ffmpeg 的是这里：登记一到立刻叫停主进程那一个任务。
   const cancelJob = (): void => { void bridge.cancelTrim({ jobId }).catch(() => undefined) }

@@ -61,18 +61,12 @@ export type PlanShotOutput = PlanShotInput & {
   issues: PlanIssue[];
 };
 
-export type PlanIssueCode =
-  | "no.candidates"
-  | "model.missing"
-  | "mode.fallback"
-  | "mode.missing"
-  | "param.unknown"
-  | "param.clamped"
-  | "param.value"
-  | "duration.unsupported"
-  | "duration.clamped"
-  | "duration.underflow"
-  | "duration.overflow";
+export const PLAN_ISSUE_CODES = [
+  "no.candidates", "model.missing", "mode.fallback", "mode.missing",
+  "param.unknown", "param.clamped", "param.value", "duration.unsupported",
+  "duration.clamped", "duration.underflow", "duration.overflow",
+] as const;
+export type PlanIssueCode = (typeof PLAN_ISSUE_CODES)[number];
 
 /**
  * 一条机器判据。**没有 message 字段是刻意的**：显示语言归显示边界，引擎只交代
@@ -113,6 +107,12 @@ export type SplitProposal = {
   /** 拆条承接是否建议同锚复用 + 首尾帧衔接（叙事侧确认）。 */
   suggestFirstLast: boolean;
 };
+
+/** The strategy gate returns the original proposal or issue, without display text. */
+export type ResolveBlocker =
+  | { kind: "split"; proposal: SplitProposal }
+  | { kind: "merge"; proposal: MergeProposal }
+  | { kind: "issue"; issue: PlanIssue };
 
 export type GenerationResolutionInput = {
   shots: PlanShotInput[];
@@ -206,7 +206,7 @@ function resolveShot(shot: PlanShotInput, candidates: readonly VideoModelCandida
 
   // duration：由模式的合法集合裁决（覆盖用户填的任意值）。
   if (!range) {
-    issues.push({ code: "duration.unsupported", shotId: shot.id, params: { modeLabel: output.modeLabel } });
+    issues.push({ code: "duration.unsupported", shotId: shot.id, params: { modelLabel: candidate.label, modeLabel: output.modeLabel } });
   } else {
     const roundedDesired = Math.round(shot.durationSec);
     if (roundedDesired < range.min) {
