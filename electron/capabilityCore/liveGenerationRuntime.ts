@@ -1,7 +1,6 @@
 import { createGenerationProviderBootstrap, type GenerationProviderBootstrap } from "./generationProviderBootstrap";
 import { createCatalogModuleRegistry } from "./moduleCatalogBootstrap";
 import type { ModuleRegistry } from "./moduleRegistry";
-import type { ExecutionContractV1 } from "./executionContract";
 import { createGenerationDefaultModelResolver, type GenerationStoryboardDefault } from "./generationDefaultModelResolver";
 import { deriveUsableVideoModelCandidates } from "./usableVideoModelCandidates";
 import { catalogRevisionToken, readCatalog } from "../catalog/catalogStore";
@@ -9,10 +8,11 @@ import { PROFILE_KINDS, type CatalogState } from "../catalog/types";
 import { normalizedMode } from "./generationCatalogTaskTarget";
 import { resolveCatalogShotPrice } from "../ai/onboarding/vendorPricePreview";
 import { createCatalogModelPricingResolver } from "../productionRun/catalogPricingResolver";
-import type { ModelPricing, ShotPrice } from "../productionRun/shotPricing";
+import type { ModelPricing, ShotPrice, ShotPricingCandidateInput } from "../productionRun/shotPricing";
 import { readGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 
+export type { ShotPricingCandidateInput };
 export type LiveGenerationRegistry = Pick<ModuleRegistry, "resolve"> & Partial<Pick<ModuleRegistry, "snapshot">>;
 
 /**
@@ -28,15 +28,15 @@ export type GenerationCallCatalog = Readonly<{
   registry: LiveGenerationRegistry;
   providerReadiness?: (input: { providerId: string; modelId: string; moduleId: string; mode?: string }) => GenerationProviderBootstrap["readinessByProvider"][string];
   resolveModelPricing?: (providerId: string, modelId: string) => ModelPricing | undefined;
+  resolveShotPrice?: (candidate: ShotPricingCandidateInput) => ShotPrice;
   videoModelCandidates?: ReturnType<typeof deriveUsableVideoModelCandidates>;
   defaultModelForTaskKind?: (taskKind: GenerationDefaultTaskKind) => GenerationStoryboardDefault | undefined;
 }>;
 
-/** 真目录某一版：在规划要读的那些之外，再带上宿主在调用里要用的执行器和按合同算价。 */
+/** 真目录某一版：逐镜查价必有，宿主还拿到调用里要用的执行器。 */
 export type LiveGenerationCallCatalog = Required<GenerationCallCatalog> & Readonly<{
   registry: Required<LiveGenerationRegistry>;
   bootstrap: GenerationProviderBootstrap;
-  resolveShotPrice: (contract: ExecutionContractV1) => ShotPrice;
 }>;
 
 /** 生成规划拿目录的唯一方式：每次调用开一版。 */
@@ -97,7 +97,7 @@ export function createLiveGenerationRuntime(factories: LiveGenerationRuntimeFact
       bootstrap: capturedBootstrap,
       providerReadiness: ({ providerId }) => capturedBootstrap.readinessByProvider[providerId] ?? NOT_CONFIGURED,
       resolveModelPricing,
-      resolveShotPrice: ({ providerId, modelId, mode, modeId, variantId, prompt, parameters }) => {
+      resolveShotPrice: ({ providerId, modelId, mode, modeId, variantId, prompt = "", parameters }) => {
         const kind = PROFILE_KINDS.find(task => task === mode) ?? normalizedMode(mode);
         if (!kind) return { known: false };
         return resolveCatalogShotPrice({

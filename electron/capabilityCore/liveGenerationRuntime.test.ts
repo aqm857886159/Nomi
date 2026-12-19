@@ -5,6 +5,8 @@ import type { ExecutionContractV1 } from "./executionContract";
 import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
 import type { CatalogState } from "../catalog/types";
 import { createLiveGenerationRuntime } from "./liveGenerationRuntime";
+import { projectGenerationOperationPreview } from "./mcpGenerationPreview";
+import { buildMultiShotGateProjection } from "../productionRun/shotPricing";
 
 function catalog(marker: string): CatalogState {
   return {
@@ -52,6 +54,18 @@ describe("live generation runtime", () => {
 
   it("prices a sample without a selected resolution at the parent's 480p catalog price", () => {
     expect(sampleRuntime().current().resolveShotPrice(sampleContract)).toEqual({ known: true, amount: 5 });
+  });
+
+  it("projects the same parent 480p price for preview, gate rows and the sample contract", () => {
+    const { resolveShotPrice, resolveModelPricing } = sampleRuntime().current();
+    const candidate = { ...sampleContract, revision: 1 };
+    const shots = [{ shotId: "sample", candidate, sceneOneLiner: candidate.prompt, providerModelText: candidate.modelId }];
+    const preview = projectGenerationOperationPreview({ shots }, candidate, { resolveShotPrice, resolveModelPricing });
+    const gate = buildMultiShotGateProjection({ shots, resolvePricing: resolveModelPricing, resolveShotPrice });
+    const price = resolveShotPrice(sampleContract);
+    expect(price).toEqual({ known: true, amount: 5 });
+    expect(preview.shots[0].price).toEqual(price);
+    expect(gate.shots[0].price).toEqual(price);
   });
 
   it("prefers the sample's own enabled price over the parent", () => {

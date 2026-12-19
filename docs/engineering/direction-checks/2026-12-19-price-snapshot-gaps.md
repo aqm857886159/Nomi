@@ -26,6 +26,7 @@
 | 原样片从令牌入口仍得不到画布的 480p 价 | `pricePreviewMatchesSubmittedWire.test.ts` 对照原请求、父型号和令牌行 |
 | 仅手改快照，下次刷新 GPT 编辑又报 input-media | `priceSnapshotNormalize.test.ts` 同测缺项、显式费率和未核型号 |
 | 省略 size 的 4K 改图误报高档下限，逐镜授权漏掉父行自填价 | `vendorPricePreview.test.ts` 对照实际报文中的 size，`liveGenerationRuntime.test.ts` 对照父行 480p、样片自填价与出高清 |
+| 信封记 5，规划预览和确认仍报未知 | `spendUnknownPriceParity.test.ts` 和 `mcpGenerationTools.test.ts` 对照父行基价 2 加 480p 规格价 3、单镜与多镜回执、信封和出高清 |
 | 放宽整类输出格式或审核键，会给未核请求报数 | `vendorPriceRequest.test.ts` 对照 5.0 Pro、5.5 和开启审核 |
 
 ### 4. 靶子独立性检查
@@ -39,6 +40,8 @@
 我们哪里绕开了它：渲染层 src/workbench/generationCanvas/spend/useNodePricePreview.ts 原第 45–48 行独自准备并调用 sampleBillingRequest（已删除），主进程 electron/spendQuote.ts:21 与 electron/ai/onboarding/onboardingIpc.ts:88 绕开它直调 quoteFinalRequest。只改顶层清晰度时，模板仍会用 archetypeInput 中的旧值。seedream-5-0-pro 缺计费无关键登记，gpt-image-2 缺输入图计费规则。
 
 复审还发现 `electron/capabilityCore/liveGenerationRuntime.ts:100` 直接用执行行查价。改为将合同和调用入口的目录交给 `resolveCatalogShotPrice`，与预览共用计费行、参数和自填价算式。授权只记目录价，公开快照估价不进账本。重新生成状态机保持原样。
+
+二轮复审删除了只剩测试调用的 `createCatalogShotPriceResolver`，两闸对照改走真实运行时。规划入口原先只传模型行，漏传了同版目录的 `resolveShotPrice`。现在单镜报价 `priceForCandidate`、规划预览 `projectGenerationOperationPreview` 和多镜确认 `buildMultiShotGateProjectionFor` 都用它与授权对齐。出高清仍报未知，Agent 付款卡字段不变。
 
 自写登记 `send-cost-public-estimate` 继续保留。[Dinero.js 的 add](https://www.dinerojs.com/docs/api/mutations/add) 处理已知金额相加，无法从供应商 HTTP 请求体选出样片计费型号、解释参考图费率和未核键，也无法判定报价是下限还是 token 未知。2026-12-29 复查请求构造器能否直接产出同形计费投影，可替代时删掉对应自写适配。届时重跑上表用例与 `node scripts/fix-churn.mjs electron/ai/onboarding/vendorPriceRequest.ts`，目标是同一请求跨入口零差异、刷新后零回退、本类新增修补为零，未达则重开升档。
 

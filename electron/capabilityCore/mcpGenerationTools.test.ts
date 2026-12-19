@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { createModuleRegistry } from "./moduleRegistry";
 import {
@@ -11,6 +14,11 @@ import { MCP_GENERATION_TOOL_CATALOG } from "./mcpGenerationToolCatalog";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 import { buildVideoModelCandidates, recommendVideoGeneration, SEEDANCE_2_5_APIMART_ARCHETYPE } from "../shared/videoCapabilities";
 import { createLiveGenerationRuntime } from "./liveGenerationRuntime";
+import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
+import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";
+import { createProductionGenerationOperationStore } from "../productionRun/productionGenerationOperationStore";
+import { createProductionRunRepository } from "../productionRun/productionRunRepository";
+import { createProductionRunService } from "../productionRun/productionRunService";
 import type { CatalogState } from "../catalog/types";
 import { withFixedCatalog } from "./generationFixedCatalog.testkit";
 
@@ -638,6 +646,60 @@ describe("semantic MCP generation tools", () => {
   // P4 S2: preview surfaces a per-shot pricing projection and gate_request carries the derived
   // maximumCost — both derived from the injected catalog pricing, never a hard-coded number.
   describe("P4 S2 pricing on preview + gate_request", () => {
+    // 无密钥目录配就绪桩，只验证已准入候选的计价。sample-final 是画布派生方式，不在可用视频模型的 MCP 方式菜单里。
+    it.each([
+      { modeId: "t2v", parameters: { duration: 8 }, multi: false, maximum: 5 },
+      { modeId: "t2v", parameters: { duration: 8 }, multi: true, maximum: 5 },
+      { modeId: "sample-final", parameters: { draft_task_id: "draft-1", resolution: "1080p" }, multi: false, maximum: null },
+      { modeId: "sample-final", parameters: { draft_task_id: "draft-1", resolution: "1080p" }, multi: true, maximum: null },
+    ])("matches the sealed sample price from create through preview and gate ($modeId, multi=$multi)", async ({ modeId, parameters, multi, maximum }) => {
+      const now = () => "2026-12-19T00:00:00.000Z";
+      const state = structuredClone(applyBuiltinSeeds({
+        version: 1, vendors: [], models: [], mappings: [], apiKeysByVendor: {},
+      }, now()).state);
+      state.models.find(row => row.vendorKey === "apimart" && row.modelKey === "doubao-seedance-2.5")!.pricing = {
+        enabled: true, cost: 2, specCosts: [{ specKey: "resolution:480p", enabled: true, cost: 3 }],
+      };
+      const capabilities = { submitIdempotency: false, query: true, reconcile: true, cancel: false };
+      const runtime = createLiveGenerationRuntime({
+        catalogReader: () => state,
+        bootstrap: () => ({
+          providers: [{ providerId: "apimart", capabilities, buildRequest: input => input, submit: async () => { throw new Error("unexpected submit"); } }],
+          readinessByProvider: { apimart: { providerReady: true, capabilities } },
+        }),
+      });
+      const root = mkdtempSync(join(tmpdir(), "nomi-sample-price-"));
+      onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+      const repository = createProductionRunRepository({ projectDirResolver: () => root, now });
+      const runs = createProductionRunService({ repository, projectRootResolver: () => root, policyResolver: () => ({}) });
+      const operations = createProductionGenerationOperationStore(runs);
+      const handler = createGenerationPlanningHandler({
+        catalog: runtime, operations, now,
+        prepareAuthorization: (input, call) => prepareProductionGenerationAuthorization({
+          ...input, projectRevision: 1, run: runs.readFull(lease.projectId, input.operation.operationId),
+          providers: call.bootstrap.providers, resolveShotPrice: call.resolveShotPrice, now: now(),
+        }),
+      });
+      const operationId = "sample-pricing";
+      const sample = candidate({ providerId: "apimart", modelId: "doubao-seedance-2.5-sample", mode: "text_to_video", modeId, parameters });
+      const plan = multi ? { shots: [{ shotId: "shot-1", candidate: sample }] } : { candidate: sample };
+      const created = await handler({ capability: "create", params: { operationId, ...plan }, lease });
+      expect(created).toMatchObject({ operation: { candidate: { modelId: sample.modelId, modeId, parameters } }, nextAction: "preview" });
+      const draft = await operations.read(lease.projectId, operationId);
+      const price = maximum === null ? { known: false } : { known: true, amount: maximum };
+      expect(runtime.current().resolveShotPrice(draft!.candidate)).toEqual(price);
+      const preview = await handler({ capability: "preview", params: { operationId }, lease });
+      const gate = await handler({ capability: "gate_request", params: { operationId }, lease });
+      expect(preview).toMatchObject({
+        pricing: { shots: [{ price }], total: { knownSubtotal: maximum ?? 0, unknownShotCount: maximum === null ? 1 : 0 } },
+      });
+      expect(gate).toMatchObject({
+        costKnown: maximum !== null, maximumCost: maximum, nextAction: "confirm",
+        operation: { authorization: { envelope: { jobs: [{ price: { maximum } }] } } },
+        ...(multi ? { shots: { shots: [{ price }] } } : {}),
+      });
+    });
+
     const resolveModelPricing = (providerId: string, modelId: string) =>
       providerId === "fixture-provider" && modelId === "fixture-model"
         ? { cost: 10, enabled: true, specCosts: [{ specKey: "aspectRatio:1:1", cost: 4, enabled: true }] }

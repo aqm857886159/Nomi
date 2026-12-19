@@ -6,8 +6,8 @@
   },
   "id": "2026-12-19-price-snapshot-gaps",
   "problem_type": "公开报价与逐镜授权依赖调用方预处理和未登记的模型计费事实",
-  "symptom": "Seedream 5.0 Pro 默认文生图和 GPT Image 2 带图编辑报未知。补齐输入费率后，省略 size 的 4K 改图误报 0.022 USD 下限。Seedance 2.5 样片在画布有价，令牌或逐镜授权却报未知。",
-  "direct_cause": "5.0 Pro 的 output_format 被拒。GPT Image 2 快照缺输入图费率，也未声明省略 size 时输出跟随输入图。样片只在渲染层按父行询价，令牌收到无法直接计价的 draft，逐镜授权只查执行行自填价。",
+  "symptom": "Seedream 5.0 Pro 默认文生图和 GPT Image 2 带图编辑报未知。补齐输入费率后，省略 size 的 4K 改图误报 0.022 USD 下限。Seedance 2.5 样片在画布有价，令牌或逐镜授权却报未知。复审发现同一份样片在授权信封已有价时，规划预览、单镜回执和多镜确认行仍报未知。",
+  "direct_cause": "5.0 Pro 的 output_format 被拒。GPT Image 2 快照缺输入图费率，也未声明省略 size 时输出跟随输入图。样片只在渲染层按父行询价，令牌收到无法直接计价的 draft，逐镜授权只查执行行自填价。规划从 openCall 取了模型行查价函数，漏传逐镜查价函数。两闸对照测试仍调用已退出生产的旧实现。",
   "class_root": "设计时允许各入口自行选择计费身份，把所选清晰度当成可保证的计费档位。vendorPriceKeyCensus 只查键是否分类，缺少跨入口、跨档位与刷新后金额的对照。",
   "affected_population": [
     "发送上述文生图、改图或样片的创作者，以及替同一请求报价的批量条、Agent 和花钱令牌。"
@@ -20,14 +20,22 @@
     "electron/capabilityCore/liveGenerationRuntime.ts",
     "electron/catalog/priceSnapshot.json",
     "electron/shared/videoCapabilities/sampleMode.ts",
-    "src/workbench/generationCanvas/spend/useNodePricePreview.ts"
+    "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+    "electron/productionRun/catalogPricingResolver.ts",
+    "electron/productionRun/shotPricing.ts",
+    "electron/capabilityCore/generationPlanningDependencies.ts",
+    "electron/capabilityCore/generationFixedCatalog.testkit.ts",
+    "electron/capabilityCore/mcpGenerationTools.ts",
+    "electron/capabilityCore/mcpGenerationPreview.ts",
+    "electron/capabilityCore/generationGateProjections.ts"
   ],
   "entry_points": [
     "画布 priceRequest → onboardingIpc → quoteFinalRequest",
     "主进程 quoteSpendLine → quoteFinalRequest",
     "预览、令牌与逐镜授权共用 resolveEffectiveCatalogPricing → selectPriceRequest → sampleBillingRequest",
     "scripts/refresh-price-snapshot.mjs → electron/catalog/priceSnapshotNormalize.ts#normalizeApimartModel",
-    "生成授权 → liveGenerationRuntime.resolveShotPrice → resolveCatalogShotPrice → selectPriceRequest（调用入口目录）"
+    "生成授权 → liveGenerationRuntime.resolveShotPrice → resolveCatalogShotPrice → selectPriceRequest（调用入口目录）",
+    "createGenerationPlanningHandler → planningForCall → priceForCandidate、projectGenerationOperationPreview、buildMultiShotGateProjectionFor → 调用入口 resolveShotPrice"
   ],
   "external_sources": [
     {
@@ -66,7 +74,8 @@
     "只对已核实型号采用无关键或零输入图费率，保留供应商显式费率与不确定的状态。",
     "样片按父型号的样片档计费，顶层 resolution 与 archetypeInput 中已有的 resolution 一致。出高清保留 draft_task_id 和 token 原因。",
     "GPT Image 2 改图先校验清晰度，缺省或空白 size 只报最低档下限。显式 size（含 auto）按所选档报下限，文生图按所选档估价。此规则与显式输入图费率独立。",
-    "预览与逐镜授权在同一版目录上共用计费行和参数。样片自填价优先，其次取父行 480p 自填价。出高清不投影到父行，缺自填价时授权记未知。"
+    "预览与逐镜授权在同一版目录上共用计费行和参数。样片自填价优先，其次取父行 480p 自填价。出高清不投影到父行，缺自填价时授权记未知。",
+    "仅父行填价时，同一份样片的令牌、规划预览、单镜及多镜确认和授权信封都取父行 480p 价。带 draft_task_id 的出高清请求不继承该价。"
   ],
   "invariant_owner_layer": {
     "layer": "electron/ai/onboarding/vendorPricePreview.ts",
@@ -76,7 +85,9 @@
       "electron/catalog/priceSnapshotNormalize.test.ts",
       "electron/ai/onboarding/pricePreviewMatchesSubmittedWire.test.ts",
       "electron/shared/videoCapabilities/sampleMode.test.ts",
-      "electron/capabilityCore/liveGenerationRuntime.test.ts"
+      "electron/capabilityCore/liveGenerationRuntime.test.ts",
+      "electron/parity/spendUnknownPriceParity.test.ts",
+      "electron/capabilityCore/mcpGenerationTools.test.ts"
     ]
   },
   "detected_by": "review",
@@ -106,6 +117,16 @@
       "kind": "read",
       "path": "electron/ai/onboarding/vendorPricePreview.ts",
       "symbol": "priceFromSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "deriveShotPrice"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "createCatalogModelPricingResolver"
     },
     {
       "kind": "read",
@@ -144,6 +165,31 @@
     },
     {
       "kind": "read",
+      "path": "electron/capabilityCore/generationFixedCatalog.testkit.ts",
+      "symbol": "GenerationCallCatalog"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationGateProjections.ts",
+      "symbol": "buildMultiShotGateProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationGateProjections.ts",
+      "symbol": "resolveShotPrice"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationGateProjections.ts",
+      "symbol": "priceForCandidate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationPlanningDependencies.ts",
+      "symbol": "GenerationCallCatalog"
+    },
+    {
+      "kind": "read",
       "path": "electron/capabilityCore/liveGenerationRuntime.ts",
       "symbol": "resolveCatalogShotPrice"
     },
@@ -151,6 +197,61 @@
       "kind": "read",
       "path": "electron/capabilityCore/liveGenerationRuntime.ts",
       "symbol": "resolveShotPrice"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/liveGenerationRuntime.ts",
+      "symbol": "GenerationCallCatalog"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/liveGenerationRuntime.ts",
+      "symbol": "createCatalogModelPricingResolver"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationMultiShot.ts",
+      "symbol": "priceForCandidate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationPreview.ts",
+      "symbol": "projectMultiShotPreview"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationPreview.ts",
+      "symbol": "resolveShotPrice"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "GenerationCallCatalog"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "projectGenerationOperationPreview"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "priceForCandidate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "buildMultiShotGateProjectionFor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "resolveShotPrice"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "deriveShotPrice"
     },
     {
       "kind": "read",
@@ -164,8 +265,23 @@
     },
     {
       "kind": "read",
+      "path": "electron/productionRun/catalogPricingResolver.ts",
+      "symbol": "createModelPricingResolver"
+    },
+    {
+      "kind": "read",
       "path": "electron/productionRun/prepareProductionGenerationAuthorization.ts",
       "symbol": "resolveShotPrice"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/shotPricing.ts",
+      "symbol": "resolveShotPrice"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/shotPricing.ts",
+      "symbol": "deriveShotPrice"
     },
     {
       "kind": "read",
@@ -194,9 +310,9 @@
     }
   ],
   "door_reduction": {
-    "before": 22,
-    "after": 22,
-    "why_not": "画布构造原请求，预览、令牌和设置各需读价。请求分类与报价读同一快照，刷新和加载校验同一行。档案定义样片清晰度。生成宿主分别传调用入口或后台当前目录给授权，运行时在原接线处改用同一计费投影。"
+    "before": 40,
+    "after": 43,
+    "why_not": "画布、令牌、设置、快照刷新与校验各有独立入口。单镜、预览合计、多镜确认行和逐镜授权都要取价。新增的读口传递同版目录的 resolveShotPrice，静态目录可只提供模型行。"
   },
   "generality_proof": "按目录档案声明的 sampleOf 选择计费映射与清晰度，所有请求入口共享同一处决定。刷新与运行时共用快照，只有已核过的型号能把缺失费率解释成零。用旧案 Seedance 2.5 普通生成、样片、出高清和两款图片的正反例复查，要求跨入口差异和下次刷新回退均为零，未达重开。",
   "shared_boundaries": [
@@ -213,7 +329,7 @@
     {
       "path": "electron/capabilityCore/liveGenerationRuntime.ts",
       "symbol": "createLiveGenerationRuntime",
-      "responsibility": "逐镜自填价与模型表绑定同一版目录，计费行和参数交给报价主人选择。"
+      "responsibility": "把候选和执行合同交给同一版目录的逐镜查价函数，规划、确认和授权共用计费行与参数。"
     }
   ],
   "same_class_entry_points": [
@@ -246,6 +362,24 @@
       "entry_point": "parsePriceSnapshot",
       "disposition": "enforced",
       "evidence": "刷新脚本和运行时都校验按张计费行的 editWithoutSizeUsesMinTier，非布尔值拒收。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "entry_point": "priceForCandidate",
+      "disposition": "enforced",
+      "evidence": "单镜确认、锚点和多镜封印价格均取自调用入口目录，样片候选携带方式与参数。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationPreview.ts",
+      "entry_point": "projectGenerationOperationPreview",
+      "disposition": "enforced",
+      "evidence": "单镜和多镜预览把同版 resolveShotPrice 交给 projectMultiShotPreview 计算行价与合计。"
+    },
+    {
+      "path": "electron/capabilityCore/generationGateProjections.ts",
+      "entry_point": "buildMultiShotGateProjectionFor",
+      "disposition": "enforced",
+      "evidence": "多镜确认的每一行都通过 buildMultiShotGateProjection 使用同一版逐镜查价函数。"
     }
   ],
   "recurrence_of": "2026-11-26-apimart-price-keys",
@@ -256,7 +390,8 @@
       "door-map.mjs quoteFinalRequest selectPriceRequest sampleBillingRequest 覆盖预览、令牌与只取询价的路径。",
       "检索 inputImageRate、input_image_paid_price，核对刷新、快照校验、按张下限与未核型号。",
       "检索 draft_task_id、quoteReferenceSpec，核对样片、出高清及设置页参考规格。",
-      "door-map.mjs resolveShotPrice createCatalogShotPriceResolver parsePriceSnapshot priceFromSnapshot validRow 核对授权、后台调用、刷新与运行时读口，排除测试工具。"
+      "door-map.mjs resolveShotPrice parsePriceSnapshot priceFromSnapshot validRow 核对授权、后台调用、刷新与运行时读口。",
+      "door-map.mjs --read=resolveShotPrice,resolveCatalogShotPrice,priceForCandidate,projectGenerationOperationPreview,projectMultiShotPreview,buildMultiShotGateProjection,buildMultiShotGateProjectionFor,deriveShotPrice,GenerationCallCatalog,createModelPricingResolver,createCatalogModelPricingResolver 核对规划、确认、授权、模型行适配及静态目录接口，排除生产授权测试辅助函数。"
     ]
   },
   "prevention": {
@@ -267,7 +402,7 @@
     "invariant": "预览和授权按同一规则选计费行与参数，执行行自填价优先。公开价按最终报文和快照给出能保证的下限。",
     "failure_mode": "未核输出键、未知输入费率和按 token 结算分别保留 not-listed、input-media、token。",
     "exception_policy": "none",
-    "strategy": "删除渲染层独自改写和授权直接查执行行的路径。resolveEffectiveCatalogPricing 统一调用 selectPriceRequest 投影样片并补参数。按线上型号登记与价格无关的键，快照独立保存输入图费率和省略尺寸时的下限规则。",
+    "strategy": "删除渲染层独自改写和授权直接查执行行的路径。resolveEffectiveCatalogPricing 统一调用 selectPriceRequest 投影样片并补参数。按线上型号登记与价格无关的键，快照独立保存输入图费率和省略尺寸时的下限规则。规划入口传递 openCall 的 resolveShotPrice。单镜、预览和多镜确认共用它，授权对同版合同取价。",
     "artifacts": [
       "electron/ai/onboarding/vendorPriceRequest.ts",
       "electron/ai/onboarding/vendorPricePreview.ts",
@@ -275,7 +410,13 @@
       "electron/catalog/priceSnapshotNormalize.ts",
       "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
       "electron/catalog/priceSnapshotShape.ts",
-      "electron/capabilityCore/liveGenerationRuntime.ts"
+      "electron/capabilityCore/liveGenerationRuntime.ts",
+      "electron/productionRun/catalogPricingResolver.ts",
+      "electron/productionRun/shotPricing.ts",
+      "electron/capabilityCore/generationPlanningDependencies.ts",
+      "electron/capabilityCore/mcpGenerationTools.ts",
+      "electron/capabilityCore/mcpGenerationPreview.ts",
+      "electron/capabilityCore/generationGateProjections.ts"
     ]
   },
   "regression_tests": [
@@ -284,7 +425,10 @@
     "electron/catalog/priceSnapshotNormalize.test.ts",
     "electron/ai/onboarding/pricePreviewMatchesSubmittedWire.test.ts",
     "electron/shared/videoCapabilities/sampleMode.test.ts",
-    "electron/capabilityCore/liveGenerationRuntime.test.ts"
+    "electron/capabilityCore/liveGenerationRuntime.test.ts",
+    "electron/parity/spendUnknownPriceParity.test.ts",
+    "electron/capabilityCore/mcpGenerationTools.test.ts",
+    "electron/productionRun/catalogPricingResolver.test.ts"
   ],
   "class_regression_tests": [
     "electron/ai/onboarding/vendorPriceRequest.test.ts",
@@ -292,15 +436,18 @@
     "electron/catalog/priceSnapshotNormalize.test.ts",
     "electron/ai/onboarding/pricePreviewMatchesSubmittedWire.test.ts",
     "electron/shared/videoCapabilities/sampleMode.test.ts",
-    "electron/capabilityCore/liveGenerationRuntime.test.ts"
+    "electron/capabilityCore/liveGenerationRuntime.test.ts",
+    "electron/parity/spendUnknownPriceParity.test.ts",
+    "electron/capabilityCore/mcpGenerationTools.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
     "removed_paths": [
       "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
-      "electron/capabilityCore/liveGenerationRuntime.ts"
+      "electron/capabilityCore/liveGenerationRuntime.ts",
+      "electron/productionRun/catalogPricingResolver.ts"
     ],
-    "rationale": "priceRequest 删除对 sampleBillingRequest 的调用，清空提示词后送主进程。运行时改用共享报价投影。保留 createCatalogShotPriceResolver 供现有单测和跨入口一致性测试使用。"
+    "rationale": "priceRequest 删除渲染层样片改写，由主进程统一选择计费行。删除仅余测试调用的 createCatalogShotPriceResolver，两闸对照改走真实运行时。priceForCandidate、规划预览和多镜确认均使用调用入口的 resolveShotPrice，保留静态目录的模型行接口。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
@@ -310,6 +457,7 @@
   "migration": "旧快照可省略新字段，入仓快照和刷新脚本同步启用 GPT Image 2 规则。旧样片仍凭原任务号出高清，沿用原授权流程和发送请求。",
   "residual_risks": [
     "供应商未说明省略 size 的实际结算档，最低档只代表下限。已在隔离窗口核对中英文 4K 改图预览，未做付费生成与实际扣费对账。",
-    "本轮只统一逐镜授权与预览的目录自填价。多镜规划报价、重新生成状态机和供应商请求均未改。"
+    "只统一目录自填价，公开快照估价不进授权账本。未改 Agent 付款卡数据结构、重新生成状态机或供应商请求。",
+    "出高清是画布派生方式。无密钥目录配就绪桩可核对出高清候选的预览、确认与信封均记未知。用测试密钥启用视频候选后，MCP 显式起草 sample-final 在计价前被方式准入拒绝，本次不改准入。"
   ]
 }

@@ -527,8 +527,9 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
   const now = deps.now ?? (() => new Date().toISOString());
   // P4 S2: derive a candidate's real per-shot price from the catalog pricing. Unknown (never a
   // fabricated 0) when there is no resolver, no pricing row, disabled pricing, or no base cost.
-  const priceForCandidate = (candidate: PlanCandidate): ShotPrice =>
-    deriveShotPrice({ candidate, resolvePricing: (providerId, modelId) => deps.resolveModelPricing?.(providerId, modelId) });
+  const priceForCandidate = (candidate: PlanCandidate): ShotPrice => deps.resolveShotPrice
+    ? deps.resolveShotPrice(candidate)
+    : deriveShotPrice({ candidate, resolvePricing: deps.resolveModelPricing ?? (() => undefined) });
   const contractFor = (candidate: PlanCandidate, projectId: string) => compileCandidateContract(deps, candidate, projectId);
   const resolvePatchReferences = (projectId: string, value: unknown) => resolvePatchReferencesFor(deps, projectId, value);
   /** 补进一份文稿方案后的回执：草稿还是那份（id 不变），补上的行与它们的 id 在 `storyboardExtended` 里。 */
@@ -602,6 +603,7 @@ export function createGenerationPlanningHandler<Call extends GenerationCallCatal
       registry: call.registry,
       providerReadiness: call.providerReadiness,
       resolveModelPricing: call.resolveModelPricing,
+      ...(call.resolveShotPrice ? { resolveShotPrice: call.resolveShotPrice } : {}),
       defaultModelForTaskKind: call.defaultModelForTaskKind,
       get videoModelCandidates() { return call.videoModelCandidates; },
       ...inCall,
