@@ -1,0 +1,257 @@
+{
+  "$comment": "官网对比页 /alternatives/libtv 与 /en/alternatives/libtv（只做 LibTV 一家，不做列表页）拍板清单。preview/* 为协调本机近似渲染，非画布原图；implemented/* 为实现后的 Playwright 整页截图（zh/en × 1440/390）。",
+  "board": "SiteAltLibtv",
+  "approvedOn": "2026-12-11",
+  "stage": "built",
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-11",
+    "quote": "用户 12-11「照这个做」；协调 2026-12-19 增长结论：先只上 LibTV 这一家",
+    "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1796997017-cc76，对比页模板那一屏）；preview/alt-libtv-1440.jpg 与 preview/alt-libtv-390.jpg 为协调本机近似渲染，非画布原图",
+    "source": "docs/design/boards/2026-12-11-site-pages/source/AltLibtv.dc.html"
+  },
+  "designIntent": "搜索「LibTV 平替 / alternative / 开源」的创作者点进来，第一屏就是一句诚实的回答，往下逐项对比并写清各自适合谁。对方的每一句事实都带出处网址和核对日期（scripts/marketing/alternatives/libtv.mjs），页尾自动列出；Nomi 一侧的数字由生成器从 site-data.json、package.json 和导出类型算出。对方没写的一律写「官网没写」。「在线试玩」只在路由表里已有 /try 时才渲染。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "LibTV",
+      "absent": "2026-12-19 核对 libtv.com/sitemap.xml（604 条 URL）无任何对比或替代品页，/vs、/compare、/alternatives 均 404；本线未留存站外真截图文件。"
+    },
+    {
+      "url": "https://www.krea.ai/alternatives/krea-vs-runway",
+      "takeaway": "2026-12-19 打开：页首「Krea or Runway?」分别列各自适合谁，页内标注「Last updated: November 2026」，写了对方的真实强项并带「价格与功能常变，以各家官网为准」免责，输出 FAQPage 与 BreadcrumbList 结构化数据；但对方价格数字没有链接出处。",
+      "decisionImpact": "确认了「该选哪个」两列都写、对方强项写真的、页内标核对日期并加免责声明，同时补上它缺的：每句对方事实都挂出处网址。"
+    },
+    {
+      "url": "https://flora.ai/compare/comfyui-alternatives",
+      "takeaway": "2026-12-19 打开：首屏后紧跟逐项对比表（含 Best for 行），明说对方在本地与底层控制上更强，带 6 题 FAQ 和重复的行动按钮；全页没有任何第三方出处或核对日期。",
+      "decisionImpact": "确认了逐项对比表放在简短回答之后、表尾用「适合谁」收束、保留 FAQ；出处与日期这一块 Flora 没做，我们作为差异化写进页尾。"
+    },
+    {
+      "url": "https://ltx.io/alternatives/kling-3-0",
+      "takeaway": "2026-12-19 打开：对比表按维度分组并有「Best For」行，价格标注「官方 Kling API, Dec 2026」，但简介对对方用了贬低性措辞，性能数字无出处，且页面没有 FAQ。",
+      "decisionImpact": "确认了不贬低、不写无出处数字的做法，也确认了价格类内容只写会员结构、不写没核实的数字。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "逐项对比表的单元格",
+      "max": "对方「怎么付钱」一格 ≈ 70 个汉字（五档会员名 + 团队版 + Key 说明）；英文页同格约 190 字符；表最小宽度 760px",
+      "source": "scripts/marketing/alternatives/libtv.mjs 的 rows",
+      "layout": "表外包 overflow-x:auto 的容器，手机 390px 只在表内横向滑动（实测页面 scrollWidth=390），单元格自然换行，行高随内容",
+      "board": "SiteAltLibtv",
+      "element": "alt.table"
+    },
+    {
+      "where": "页尾出处列表",
+      "max": "当前 10 个出处网址，最长一条 github.com/liblib-ai/marketplace/blob/main/plugins/libtv/skills/libtv-use/SKILL.md",
+      "source": "libtvSources()（由 libtv.mjs 全部行的出处去重得出）",
+      "layout": "flex-wrap 且链接 overflow-wrap:anywhere，窄屏逐条换行不撑宽",
+      "board": "SiteAltLibtv",
+      "element": "alt.sources"
+    },
+    {
+      "where": "「LibTV 更合适」列表",
+      "max": "6 条，最长一条（桌面端本地模型）中文约 45 字",
+      "source": "libtv.mjs 的 picks",
+      "layout": "两栏卡片 flex-wrap，窄屏变单栏，列表项自然换行",
+      "board": "SiteAltLibtv",
+      "element": "alt.pick"
+    }
+  ],
+  "components": [
+    "scripts/marketing/alternatives-page.mjs"
+  ],
+  "appearsIn": {
+    "none": "官网静态页由 scripts/marketing/*.mjs 生成，不复用 src/ 或 electron/ 下的桌面端 React 组件"
+  },
+  "appearsInExcluded": [],
+  "priorDecisions": [
+    {
+      "what": "官网 A 稿「片场暗房」设计系统，顶栏由 S1 拍板（本页不改顶栏）",
+      "source": "D-1207-site-style-a；docs/design/boards/2026-12-11-site-pages/SiteTopbar.board.json",
+      "stillValid": "继续有效：本页沿用暗房 token 与现有顶栏，只在页脚加一个指向本页的链接。"
+    },
+    {
+      "what": "价格只有一个家（prices.mjs + check-site-pricing）",
+      "source": "D-1207-site-style-a",
+      "stillValid": "继续有效：本页不写任何价格数字，只写对方的会员结构，Nomi 一侧付费说法与 /pricing 同口径。"
+    },
+    {
+      "what": "12-19 增长结论：先只上 LibTV 一家，其余几家等收录数据再定；不做列表页 /alternatives",
+      "source": "协调 S2b 任务书 2026-12-19",
+      "stillValid": "本 PR 照此实现：面包屑只有「首页 / 对比 LibTV」，不指向不存在的列表页。"
+    },
+    {
+      "what": "样张里「LibTV 是云端平台」「项目存哪：云端」「主平台闭源」「不能用自己的 Key」「团队没有」等句",
+      "source": "docs/design/boards/2026-12-11-site-pages/source/AltLibtv.dc.html；12-10 调研底稿",
+      "stillValid": "依据已变：2026-12-19 核到 libtv.com/desktop 已有 macOS 桌面端，项目存哪与能否自带 Key 官网都没写。协调同意改写，逐句差异见 PR 说明。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "alt.hero",
+      "label": "页眉：面包屑「首页 / 对比 LibTV」与衬线标题「Nomi 和 LibTV 有什么不同」",
+      "anchor": "[data-board=\"alt.hero\"]",
+      "component": "scripts/marketing/alternatives-page.mjs (renderAlternativesPage)",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "assertions": [
+        "中英标题与面包屑正确，面包屑不指向不存在的 /alternatives"
+      ]
+    },
+    {
+      "id": "alt.answer",
+      "label": "简短回答卡片 + 核对日期与域名一行（日期与域名由出处数据算出）",
+      "anchor": "[data-board=\"alt.answer\"]",
+      "component": "scripts/marketing/alternatives-page.mjs (renderAlternativesPage)",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "assertions": [
+        "第一屏就是回答；对方一句来自带出处的数据行；不再说对方「纯云端」"
+      ]
+    },
+    {
+      "id": "alt.table",
+      "label": "逐项对比表（10 行 × Nomi / LibTV）",
+      "anchor": "[data-board=\"alt.table\"]",
+      "component": "scripts/marketing/alternatives-page.mjs (renderAlternativesPage)",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text",
+        "max-count"
+      ],
+      "assertions": [
+        "每行对方一格都对应一条带出处和核对日期的数据行；Nomi 一侧数字来自 site-data.json；手机上表内横滑、页面不横滚"
+      ]
+    },
+    {
+      "id": "alt.pick",
+      "label": "该选哪个：两列，LibTV 更合适（6 条，含出处）/ Nomi 更合适",
+      "anchor": "[data-board=\"alt.pick\"]",
+      "component": "scripts/marketing/alternatives-page.mjs (renderAlternativesPage)",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text",
+        "max-count"
+      ],
+      "assertions": [
+        "对方真实强项照实写，包括团队、跨端、社区、远程 MCP、桌面端本地模型（只写页面原话范围）"
+      ]
+    },
+    {
+      "id": "alt.faq",
+      "label": "常见问题 4 条 + FAQPage 结构化数据",
+      "anchor": "[data-board=\"alt.faq\"]",
+      "component": "scripts/marketing/alternatives-page.mjs (renderAlternativesPage)",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "assertions": [
+        "问答文字与结构化数据同源"
+      ]
+    },
+    {
+      "id": "alt.actions",
+      "label": "行动区：免费下载；「在线试玩」仅在路由表已有 /try 时出现",
+      "anchor": "[data-board=\"alt.actions\"]",
+      "component": "scripts/marketing/alternatives-page.mjs (renderAlternativesPage)",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "assertions": [
+        "没有 /try 时页面无任何指向 /try 的链接，加入 /try 后按钮出现（node 测试正反例）"
+      ]
+    },
+    {
+      "id": "alt.sources",
+      "label": "页尾出处（核对日期）：由数据自动列出全部出处网址",
+      "anchor": "[data-board=\"alt.sources\"]",
+      "component": "scripts/marketing/alternatives-page.mjs (renderAlternativesPage)",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text",
+        "max-count"
+      ],
+      "assertions": [
+        "每个对方事实的出处都在列表里"
+      ]
+    },
+    {
+      "id": "alt.trademark",
+      "label": "页尾商标与非合作说明",
+      "anchor": "[data-board=\"alt.trademark\"]",
+      "component": "scripts/marketing/alternatives-page.mjs (renderAlternativesPage)",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "assertions": [
+        "中英各一句，文字与任务书一致"
+      ]
+    },
+    {
+      "id": "alt.footer-link",
+      "label": "页脚「对比 LibTV / Compare with LibTV」链接（顶栏不动）",
+      "anchor": "[data-board=\"alt.footer-link\"]",
+      "component": "scripts/marketing/shell.mjs (renderFooter)",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "assertions": [
+        "全站页脚都带这一个新增链接，顶栏未改"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "从官网搜索进入、判断 Nomi 和 LibTV 哪个适合自己",
+      "before": "官网没有任何对比页",
+      "after": "alt.answer",
+      "placement": "direct",
+      "ifRemoved": "搜「LibTV 平替」的创作者落不到一句诚实的回答，只能自己拼凑两家的差异"
+    },
+    {
+      "function": "核对对方事实来源与日期",
+      "before": "无",
+      "after": "alt.sources",
+      "placement": "direct",
+      "ifRemoved": "创作者无法判断对比里对方的说法是否可信、是否过期"
+    },
+    {
+      "function": "在浏览器里试玩 Nomi",
+      "before": "/try 未上线",
+      "after": "alt.actions",
+      "placement": "direct",
+      "ifRemoved": "/try 上线后对比页没有试玩入口"
+    }
+  ]
+}
