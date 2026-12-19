@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+/**
+ * 「开始生成」逐项勾选卡上的价（0.26 体检 M2）：创作者点画布组框「生成整组」/ 列表分区头「生成全部」，
+ * 弹出的卡上要看得到这次大约花多少，勾掉一项当场变小，有估不出的写明几项、不当成 0，全勾掉不能点「生成」。
+ *
+ * 走真入口（`runGroupGenerate` → `confirmAndRunPlan` 带 itemized → `confirmGenerationSpend` → 真的确认卡挂在 jsdom 上），
+ * 只替换边界：窗口上的桌面桥（问价按节点回定好的价）、请求体装配（价目只认节点身份）、开出价 / 派发。
+ * 金额的期望值由批量条、发送键用的同一套函数算（`sumPricesByUnit` + `priceTotalsText`），不在测试里写字面量。
+ *
+ * 反例：旧代码在逐项分支把整句覆盖成空、卡上没有任何价——这里第一条在旧代码上必红。
+ */
+import React from 'react'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { MantineProvider } from '@mantine/core'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { sumPricesByUnit, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
+
+const bridge = vi.hoisted(() => ({ prices: new Map<string, unknown>() }))
+
+// 请求体装配换成只带节点身份的那一份（价目主人在桥那头，按节点回价）。
+vi.mock('../runner/catalogTaskActions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../runner/catalogTaskActions')>()),
+  buildCatalogTaskRequest: (node: { id: string; kind: string }) => ({
+    vendor: 'apimart',
+    request: { kind: node.kind === 'video' ? 'text_to_video' : 'text_to_image', prompt: '', extras: { nodeId: node.id, modelKey: 'm' } },
+  }),
+}))
+vi.mock('../../api/taskApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/taskApi')>()),
+  canvasOpenRuns: vi.fn(async () => []),
+  consentCanvasShots: vi.fn(async (input: { shots: Array<{ runRecordId: string }> }) => input.shots.map((shot) => `canvas-${shot.runRecordId}`)),
+  withdrawCanvasShots: vi.fn(),
+}))
+vi.mock('../runner/generationRunWaves', () => ({
+  runGenerationNodesByPlan: vi.fn(async () => ({ totalCount: 0, skipped: [], successes: [], failures: [] })),
+}))
+
+import i18n from '../../../i18n'
+import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { runGroupGenerate } from '../components/groupGenerate'
+import { SpendConfirmHost } from './SpendConfirmDialog'
+import { useSpendConfirmStore } from './spendConfirm'
+import { priceTotalsText, sendCostUnknownPill } from './sendCostFormat'
+import { getSendCostUnit } from './sendCostUnitStore'
+
+const quote = (credits: number): VendorPricePreview => ({
+  kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', source: 'fake',
+})
+
+let harness: ProjectSessionTestHarness
+let projectIndex = 0
+const unmounts: Array<() => void> = []
+
+beforeEach(async () => {
+  await i18n.changeLanguage('zh-CN')
+  harness = createProjectSessionTestHarness()
+  projectIndex += 1
+  await harness.open(`itemized-price-${projectIndex}`)
+  useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], selectedNodeIds: [], groups: [] })
+  useSpendConfirmStore.setState({ pending: null, queue: [] })
+  bridge.prices.clear()
+  // 桥是主人模块、不许 mock：装一个只会问价 / 读耗时的窗口桥（产品经 getDesktopBridge 读到它）。
+  vi.stubGlobal('nomiDesktop', {
+    onboarding: {
+      vendorPricePreview: async (input: { request: { extras?: Record<string, unknown> } }) => bridge.prices.get(String(input.request.extras?.nodeId)) ?? null,
+    },
+    events: { generationEtaStats: async () => ({ stats: [] }) },
+  })
+  // Mantine 的弹窗外壳要读系统配色偏好、量尺寸（jsdom 没有 matchMedia / ResizeObserver）。
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+})
+
+afterEach(() => {
+  useSpendConfirmStore.getState().pending?.resolve(false)
+  useSpendConfirmStore.setState({ pending: null, queue: [] })
+  for (const unmount of unmounts.splice(0)) unmount()
+  vi.unstubAllGlobals()
+  harness.dispose()
+})
+
+/** 三个没生成过的图片节点（默认都勾上），各自的价由 `prices` 定（null = 价目主人说估不出）。 */
+function threeNodes(prices: ReadonlyArray<VendorPricePreview | null>): string[] {
+  const ids = ['A', 'B', 'C'].map((title) => useGenerationCanvasStore.getState().addNode({ kind: 'image', title, prompt: `镜头 ${title}`, meta: { modelVendor: 'apimart', modelKey: 'm' } }).id)
+  ids.forEach((id, index) => bridge.prices.set(id, prices[index]))
+  return ids
+}
+
+/** 真的确认卡挂到 DOM 上（Mantine 的测试模式：不经 portal、不放动画）。 */
+function mountCard(): HTMLElement {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  flushSync(() => root.render(<MantineProvider env="test"><SpendConfirmHost /></MantineProvider>))
+  unmounts.push(() => { flushSync(() => root.unmount()); host.remove() })
+  return host
+}
+
+/** 和批量条、发送键同一套印法算出的合计字（只算勾上的那几项）。 */
+function expectedAmount(items: readonly PricedItem[]): string | null {
+  return priceTotalsText(sumPricesByUnit(items), i18n.language, getSendCostUnit(), i18n.t.bind(i18n)).amount
+}
+
+async function openCard(prices: ReadonlyArray<VendorPricePreview | null>): Promise<{ host: HTMLElement; ids: string[] }> {
+  const host = mountCard()
+  const ids = threeNodes(prices)
+  expect(runGroupGenerate(ids)).toBe('started')
+  await vi.waitFor(() => expect(host.querySelector('[data-spend-confirm-dialog]')).not.toBeNull())
+  return { host, ids }
+}
+
+/** 卡本身的字（不含 Mantine 注入的样式文本——那里面有 @media 数字，会让「含 20」假绿）。 */
+function dialogText(host: HTMLElement): string {
+  return host.querySelector('[data-spend-confirm-dialog]')?.textContent ?? ''
+}
+
+/** 卡上费用那一格的字（批量条、确认卡共用的同一个费用块，锚点同名）。 */
+function costText(host: HTMLElement): string {
+  return host.querySelector('[data-spend-confirm-dialog] [data-batch-plan-cost]')?.textContent ?? ''
+}
+
+function untick(host: HTMLElement, label: string): void {
+  const box = host.querySelector<HTMLInputElement>(`input[type="checkbox"][aria-label="${label}"]`)
+  expect(box, `卡上有「${label}」那一行`).not.toBeNull()
+  flushSync(() => box!.click())
+}
+
+describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () => {
+  it('卡上印着勾上那几项的合计（和批量条同一个算法），勾掉一项当场变小', async () => {
+    const { host } = await openCard([quote(4), quote(6), quote(10)])
+    const all = expectedAmount([4, 6, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
+    const withoutC = expectedAmount([4, 6].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
+    expect(all).not.toBeNull()
+    expect(withoutC).not.toBe(all)
+    await vi.waitFor(() => expect(costText(host), '卡上印着三项的合计').toContain(all!), { timeout: 2000 })
+
+    untick(host, 'C')
+    await vi.waitFor(() => expect(costText(host), '勾掉 C 之后合计只剩 A + B').toContain(withoutC!))
+    expect(costText(host)).not.toContain(all!)
+  })
+
+  it('有一项估不出：写明几项估不出，不当成 0；全估不出：只说估不出，不印任何数', async () => {
+    const { host } = await openCard([quote(4), null, quote(10)])
+    const known = expectedAmount([4, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
+    await vi.waitFor(() => expect(costText(host)).toContain(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 1 })), { timeout: 2000 })
+    // 有估不出的那一项时，合计前面是「≥」（下限口径）——数还是那两项的和，没把未知算成 0 混进去。
+    const atLeast = priceTotalsText(sumPricesByUnit([{ vendorKey: 'apimart', price: quote(4) }, { vendorKey: 'apimart', price: null }, { vendorKey: 'apimart', price: quote(10) }]), i18n.language, getSendCostUnit(), i18n.t.bind(i18n)).amount
+    expect(atLeast).not.toBe(known)
+    expect(costText(host)).toContain(atLeast!)
+  })
+
+  it('全估不出：卡上写「价未知」，不写 0', async () => {
+    const { host } = await openCard([null, null, null])
+    await vi.waitFor(() => expect(costText(host)).toContain(sendCostUnknownPill(i18n.t.bind(i18n))), { timeout: 2000 })
+    expect(dialogText(host)).not.toMatch(/(^|[^\d])0([^\d.]|$)/)
+  })
+
+  it('全勾掉：「生成」键不可点，回车也不放行', async () => {
+    const { host } = await openCard([quote(4), quote(6), quote(10)])
+    for (const label of ['A', 'B', 'C']) untick(host, label)
+    const confirm = host.querySelector<HTMLButtonElement>('[data-spend-confirm-action="confirm"]')
+    await vi.waitFor(() => expect(confirm?.disabled, '一项都没勾，「生成」键置灰').toBe(true))
+    const dialog = host.querySelector<HTMLElement>('[data-spend-confirm-dialog]')!
+    flushSync(() => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(useSpendConfirmStore.getState().pending, '回车没把卡确认掉').not.toBeNull()
+  })
+})
+
+describe('同一张卡的英文', () => {
+  it('en: the itemized card prints the same total as the batch bar', async () => {
+    await i18n.changeLanguage('en')
+    const { host } = await openCard([quote(4), quote(6), null])
+    const total = priceTotalsText(sumPricesByUnit([{ vendorKey: 'apimart', price: quote(4) }, { vendorKey: 'apimart', price: quote(6) }, { vendorKey: 'apimart', price: null }]), 'en', getSendCostUnit(), i18n.t.bind(i18n)).amount
+    await vi.waitFor(() => expect(costText(host)).toContain(total!), { timeout: 2000 })
+    expect(costText(host)).toContain(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 1 }))
+  })
+})
