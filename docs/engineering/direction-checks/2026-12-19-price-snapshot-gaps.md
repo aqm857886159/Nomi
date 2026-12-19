@@ -11,8 +11,8 @@
 | 现象 | 直接原因 | 类 |
 |---|---|---|
 | Seedream 5.0 Pro 默认文生图价未知 | 线上型号未登记输出格式与价格无关 | 计费键证据缺失 |
-| GPT Image 2 编辑带图价未知 | 缺输入图费率，省略 size 不影响分辨率计价 | 快照未区分核实为零和未知 |
-| 同一份样片在不同入口报价不同 | 仅画布把 draft 投影为父型号 480p | 请求投影有两条路 |
+| GPT Image 2 带图价未知或下限偏高 | 缺输入图费率。省略 size 时输出跟随输入图，所选清晰度无法保证计费档 | 快照缺少独立的尺寸与费率规则 |
+| 同一份样片在不同入口报价不同 | 仅画布把 draft 投影为父型号 480p，逐镜授权直接按执行行查价 | 计费行与参数由各入口分别选择 |
 | 样片转正片 | 结算取决于生成后的 token 用量 | 合理未知，保留 token 原因 |
 
 ### 2. 为什么这一类会一直出现
@@ -25,17 +25,20 @@
 |---|---|
 | 原样片从令牌入口仍得不到画布的 480p 价 | `pricePreviewMatchesSubmittedWire.test.ts` 对照原请求、父型号和令牌行 |
 | 仅手改快照，下次刷新 GPT 编辑又报 input-media | `priceSnapshotNormalize.test.ts` 同测缺项、显式费率和未核型号 |
+| 省略 size 的 4K 改图误报高档下限，逐镜授权漏掉父行自填价 | `vendorPricePreview.test.ts` 对照实际报文中的 size，`liveGenerationRuntime.test.ts` 对照父行 480p、样片自填价与出高清 |
 | 放宽整类输出格式或审核键，会给未核请求报数 | `vendorPriceRequest.test.ts` 对照 5.0 Pro、5.5 和开启审核 |
 
 ### 4. 靶子独立性检查
 
-金额和边界来自任务书及 APIMart 的 [Seedream](https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation.md)、[GPT Image 2](https://docs.apimart.ai/en/api-reference/images/gpt-image-2/generation.md)、[样片结算](https://docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md#draft-mode-billing) 与分型号公开价。原反例把已核过的 5.0 Pro 当未核型号，修对会变红。保留规则，换真实 5.5。要求 2K 文生图估价 0.072 USD、编辑三档下限 0.0085 / 0.015 / 0.022 USD、样片有价、正片未知，全部拒报或一律报数都过不了。
+金额和边界来自任务书及 APIMart 的 [Seedream](https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation.md)、[GPT Image 2](https://docs.apimart.ai/en/api-reference/images/gpt-image-2/generation.md)、[样片结算](https://docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md#draft-mode-billing) 与分型号公开价。原反例把已核过的 5.0 Pro 当未核型号，修对会变红。保留规则，换真实 5.5。要求 2K 文生图估价 0.072 USD、样片有价、正片未知。GPT Image 2 改图省略或留空 size 时三档下限均为 0.0085 USD，显式传入 size（含 auto）时按档报 0.0085 / 0.015 / 0.022 USD。
 
 ### 5. 这一整块归谁（P0）
 
 这一整块：按最终请求体（含样片改写、参考图与键分类）向创作者与令牌闸输出单一价格或带原因的 unknown
-归谁：electron/ai/onboarding/vendorPricePreview.ts:262（quoteFinalRequest）、electron/ai/onboarding/vendorPriceRequest.ts:88（classifyPriceKey）、:160（selectPriceRequest）及 :276（priceQueryFromFinalRequest）、electron/catalog/priceSnapshotNormalize.ts:61（normalizeApimartModel）、electron/shared/videoCapabilities/sampleMode.ts:84（sampleBillingRequest）
+归谁：electron/ai/onboarding/vendorPricePreview.ts:224（resolveEffectiveCatalogPricing）与 :271（quoteFinalRequest）、electron/ai/onboarding/vendorPriceRequest.ts:88（classifyPriceKey）、:160（selectPriceRequest）及 :276（priceQueryFromFinalRequest）、electron/catalog/priceSnapshotNormalize.ts:61（normalizeApimartModel）、electron/catalog/priceSnapshotShape.ts:116（validRow）、electron/shared/videoCapabilities/sampleMode.ts:84（sampleBillingRequest）
 我们哪里绕开了它：渲染层 src/workbench/generationCanvas/spend/useNodePricePreview.ts 原第 45–48 行独自准备并调用 sampleBillingRequest（已删除），主进程 electron/spendQuote.ts:21 与 electron/ai/onboarding/onboardingIpc.ts:88 绕开它直调 quoteFinalRequest。只改顶层清晰度时，模板仍会用 archetypeInput 中的旧值。seedream-5-0-pro 缺计费无关键登记，gpt-image-2 缺输入图计费规则。
+
+复审还发现 `electron/capabilityCore/liveGenerationRuntime.ts:100` 直接用执行行查价。改为将合同和调用入口的目录交给 `resolveCatalogShotPrice`，与预览共用计费行、参数和自填价算式。授权只记目录价，公开快照估价不进账本。重新生成状态机保持原样。
 
 自写登记 `send-cost-public-estimate` 继续保留。[Dinero.js 的 add](https://www.dinerojs.com/docs/api/mutations/add) 处理已知金额相加，无法从供应商 HTTP 请求体选出样片计费型号、解释参考图费率和未核键，也无法判定报价是下限还是 token 未知。2026-12-29 复查请求构造器能否直接产出同形计费投影，可替代时删掉对应自写适配。届时重跑上表用例与 `node scripts/fix-churn.mjs electron/ai/onboarding/vendorPriceRequest.ts`，目标是同一请求跨入口零差异、刷新后零回退、本类新增修补为零，未达则重开升档。
 
@@ -53,4 +56,4 @@
 
 ## 特征测试清单
 
-保留 `src/workbench/generationCanvas/model/sampleFacts.test.ts` 的正片边界和 `electron/ai/onboarding/vendorPriceRequest.test.ts` 的跨型号反例。补齐上表三组及 `electron/ai/onboarding/vendorPricePreview.test.ts` 的真实参考图请求。
+保留 `src/workbench/generationCanvas/model/sampleFacts.test.ts` 的正片边界和 `electron/ai/onboarding/vendorPriceRequest.test.ts` 的跨型号反例。补齐上表用例，另用 `electron/capabilityCore/generationCallCatalogVersion.test.ts` 验证调用中途改价或删模型不影响入口目录。

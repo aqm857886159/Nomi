@@ -31,6 +31,8 @@ export type SnapshotUnitRow = {
   tokenSettledTiers: readonly string[];
   /** 每张输入图另收的价（与供应商 `unit` 一致）；写了才说明「参考图只加不减」→ 带图片参考时图片可给下限。 */
   inputImageRate?: number;
+  /** 改图省略 size 时分辨率跟随输入图，计费档不确定，只能按最低档报下限。 */
+  editWithoutSizeUsesMinTier?: boolean;
   /** 图层分离的预扣口径（只在价目列了层数上限与档位价时才有）。 */
   layerSplit?: { maxImages: number; rateByTier: Readonly<Record<string, number>>; inputFirstFree: boolean };
   /** 超过指定秒数整条按倍数计费的声明规则。 */
@@ -124,6 +126,7 @@ function validRow(row: unknown): row is SnapshotModelRow {
       if (!rateTable(row.unitRates) || typeof row.hasInputTier !== "boolean" || typeof row.imageRefKeepsTier !== "boolean") return false;
       if (!Array.isArray(row.tokenSettledTiers) || !row.tokenSettledTiers.every((t) => typeof t === "string" && t in (row.unitRates as object))) return false;
       if (row.inputImageRate !== undefined && !finiteNonNegative(row.inputImageRate)) return false;
+      if (row.editWithoutSizeUsesMinTier !== undefined && typeof row.editWithoutSizeUsesMinTier !== "boolean") return false;
       if (row.durationMultiplier !== undefined && !validDurationMultiplier(row.durationMultiplier)) return false;
       if (row.maxDurationByTier !== undefined && !rateTable(row.maxDurationByTier)) return false;
       if (row.inputImagePricing !== undefined && !validInputImagePricing(row.inputImagePricing)) return false;

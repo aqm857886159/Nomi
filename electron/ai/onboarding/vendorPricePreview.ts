@@ -16,7 +16,7 @@ import type {
 } from "../../shared/contracts/vendorPricePreview";
 import { codeDeclaredFallbackOrigins } from "../../vendor/vendorBaseFallback";
 import { createCatalogModelPricingResolver } from "../../productionRun/catalogPricingResolver";
-import { deriveShotPrice } from "../../productionRun/shotPricing";
+import { deriveShotPrice, type ShotPrice } from "../../productionRun/shotPricing";
 import { isComfyuiVendor, type Model } from "../../catalog/types";
 import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, selectionRenders, selectPriceRequest } from "./vendorPriceRequest";
 
@@ -193,7 +193,9 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
       }
     }
   }
-  const amount = (seconds * rate * durationFactor + extraImageCost + flagSurcharge) * query.count;
+  const effectiveRate = !video && hasImageRefs && row.editWithoutSizeUsesMinTier && !query.size?.trim()
+    ? Math.min(...Object.values(row.unitRates)) : rate;
+  const amount = (seconds * effectiveRate * durationFactor + extraImageCost + flagSurcharge) * query.count;
   return buildSnapshotQuote(quoteKind, amount, { ...vendor, asOf }, source, durationMultiplierNotice, vendorName) ?? none("not-listed");
 }
 
@@ -218,24 +220,31 @@ function officialSnapshot(vendorKey: string, catalog: CatalogState, file = snaps
   return allowedOrigins.includes(url.origin) ? snapshot : null;
 }
 
-/**
- * 用户在目录里给这个模型填的价（`model.pricing`，用户填的优先）：只依赖 ① 身份（目录这一行）和 ② 参数（`params`）——
- * 不看这次请求能不能被目录模板渲染、不看发给供应商的报文怎么写（specKey 认的是创作者选参数时的名字，和封印按合同参数命中同一套规则）。
- * 算不出 / 算出 0 → null（交给官方价目那一支）。`partial`：选中了映射却渲染不出一次请求（草稿参数没选全）。
- */
+/** 预览和逐镜授权共用计费行与参数。执行行自填价优先，样片未填价时按档案声明的父行计价。 */
+function resolveEffectiveCatalogPricing(payload: VendorPriceRequest, catalog: CatalogState) {
+  const model = priceModelOf(payload, catalog);
+  const selection = selectPriceRequest(payload, catalog, model);
+  const pricingModel = model?.pricing?.enabled ? model : selection?.model;
+  const price: ShotPrice = pricingModel?.pricing?.enabled ? deriveShotPrice({
+    candidate: { providerId: payload.vendorKey, modelId: pricingModel.modelKey, parameters: (selection?.request ?? payload.request).extras },
+    resolvePricing: createCatalogModelPricingResolver([pricingModel]),
+  }) : { known: false };
+  return { model, selection, pricingModel, price };
+}
+
+/** 授权只记目录自填价，公开快照估价不进这个账本。 */
+export function resolveCatalogShotPrice(payload: VendorPriceRequest, catalog: CatalogState): ShotPrice {
+  return resolveEffectiveCatalogPricing(payload, catalog).price;
+}
+
 function quoteUserCatalogPrice(
   vendorKey: string,
   model: Model,
-  params: Record<string, unknown>,
+  amount: number,
   partial: boolean,
   snapshot: VendorPriceSnapshot | null,
   vendorName: string | undefined,
-): VendorPricePreview | null {
-  const price = deriveShotPrice({
-    candidate: { providerId: vendorKey, modelId: model.modelKey, parameters: params },
-    resolvePricing: createCatalogModelPricingResolver([model]),
-  });
-  if (!price.known || !(price.amount > 0) || !Number.isFinite(price.amount)) return null;
+): VendorPricePreview {
   const common = {
     kind: "estimate" as const,
     origin: "catalog" as const,
@@ -245,8 +254,8 @@ function quoteUserCatalogPrice(
     source: `catalog:${vendorKey}/${model.modelKey}`,
   };
   return snapshot?.creditsPerUsd
-    ? { ...common, unit: "usd", usd: price.amount / snapshot.creditsPerUsd.rate, credits: price.amount, creditsConversionAsOf: snapshot.creditsPerUsd.asOf }
-    : { ...common, unit: "credits", credits: price.amount };
+    ? { ...common, unit: "usd", usd: amount / snapshot.creditsPerUsd.rate, credits: amount, creditsConversionAsOf: snapshot.creditsPerUsd.asOf }
+    : { ...common, unit: "credits", credits: amount };
 }
 
 /**
@@ -271,14 +280,9 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
     asOf: snapshotAsOf(snapshot!, modelId),
     ...(vendorName ? { vendorName } : {}),
   });
-  const model = priceModelOf(payload, catalog);
-  const selection = selectPriceRequest(payload, catalog, model);
-  // 用户给执行行填的价优先。样片没有单独填价时，和公开价一样按档案声明的计费行报价。
-  const pricingModel = model?.pricing?.enabled ? model : selection?.model;
-  if (pricingModel?.pricing?.enabled) {
-    const params = (selection?.request ?? payload.request).extras ?? {};
-    const userPriced = quoteUserCatalogPrice(payload.vendorKey, pricingModel, params, selection ? !selectionRenders(selection) : false, snapshot, vendorName);
-    if (userPriced) return userPriced;
+  const { model, selection, pricingModel, price } = resolveEffectiveCatalogPricing(payload, catalog);
+  if (pricingModel && price.known && price.amount > 0 && Number.isFinite(price.amount)) {
+    return quoteUserCatalogPrice(payload.vendorKey, pricingModel, price.amount, selection ? !selectionRenders(selection) : false, snapshot, vendorName);
   }
   // 官方价目只覆盖图片 / 视频：别的类别（音频、转写……）用户没填价就是「不走公开价目」，键上什么都不印。
   // 按这次请求的类别判（选不中目录行也一样），不按选中结果判——音频草稿没填全也不会变成「估不出」。
