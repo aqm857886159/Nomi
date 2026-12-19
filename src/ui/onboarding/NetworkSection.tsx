@@ -28,7 +28,7 @@ const MODES: readonly DesktopProxyMode[] = ['system', 'custom', 'off']
  * 却按直连在跑——这时说「直连」是误导，必须说「检测到 SOCKS · 未生效」（同 describeNetworkError 的取舍）。
  * 纯函数，直测。
  */
-export function proxyPillTone(status: DesktopProxyStatus): { key: string; ok: boolean } {
+function proxyPillTone(status: DesktopProxyStatus): { key: string; ok: boolean } {
   if (status.unsupported) return { key: 'pillUnsupported', ok: false }
   if (status.mode === 'off' || !status.activeUrl) {
     // fake-ip 本地代理（Clash/Surge TUN）：app 侧看不到任何代理配置，说「直连」是**错的**——

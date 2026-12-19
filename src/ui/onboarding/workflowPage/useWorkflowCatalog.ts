@@ -23,10 +23,10 @@ import type { EnumOption } from '../comfyuiCanvasPreview'
 import type { BackendRow, WorkflowRow } from './WorkflowSidebar'
 
 /** 内置文生图：没有原始 JSON 草稿，绑定改不了（列出来但标 builtin）。 */
-export const BUILTIN_COMFYUI_TXT2IMG_MODEL_KEY = 'comfyui-txt2img'
+const BUILTIN_COMFYUI_TXT2IMG_MODEL_KEY = 'comfyui-txt2img'
 
 export type WorkflowDraft = { text: string; binding?: WorkflowBinding; uiWorkflowText?: string }
-export type WorkflowReconcile = {
+type WorkflowReconcile = {
   serverReachable: boolean
   unknownNodeTypes: string[]
   missingEnumValues: Array<{ nodeId: string; classType: string; inputKey: string; value: string }>

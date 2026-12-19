@@ -17,7 +17,7 @@ const SEGMENTS = [{ start: 0, end: 1.3 }, { start: 1.3, end: 3.1 }, { start: 3.1
 type Segment = { start: number; end: number }
 type Output = Segment & { id: number; type: 'image' | 'video'; image: string }
 type Phase = 'idle' | 'analyzing' | 'review' | 'running' | 'error' | 'empty' | 'partial' | 'unavailable'
-export type EditInitial = 'capture' | 'capture-done' | 'capture-error' | 'open' | 'selected' | 'preview' | 'done' | 'running' | 'error' | 'analyzing' | 'review' | 'split-done' | 'empty' | 'partial' | 'unavailable' | 'loading' | 'capped'
+type EditInitial = 'capture' | 'capture-done' | 'capture-error' | 'open' | 'selected' | 'preview' | 'done' | 'running' | 'error' | 'analyzing' | 'review' | 'split-done' | 'empty' | 'partial' | 'unavailable' | 'loading' | 'capped'
 type Props = { locale: VnLocale; initial?: EditInitial; mode?: 'image' | 'video'; narrow?: boolean; zoom?: number }
 const thumb = (seconds: number): string => THUMBS[Math.min(7, Math.floor(seconds / 5 * 8))] ?? THUMBS[0]!
 const seed = (segments: Segment[], type: Output['type']): Output[] => segments.map((segment, id) => ({ ...segment, id, type, image: thumb(segment.start) }))

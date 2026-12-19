@@ -13,7 +13,7 @@ import { useGenerationFeedbackClock } from '../../../workbench/observability/use
 import type { GenerationProgressPhase, ProgressNarrationContext, VendorProgressPhase } from '../../../workbench/observability/narrate'
 import type { TimelineClip as Clip } from '../../../workbench/timeline/timelineTypes'
 
-export const PF_NODE_ID = 'process-feedback-node'
+const PF_NODE_ID = 'process-feedback-node'
 const FRAME = '/fixtures/process-feedback-frame.svg'
 // Keep elapsed copy in process-feedback captures stable across runs. This is a devlab-only
 // clock; the production observability clock remains untouched.
@@ -58,11 +58,11 @@ function fixtureProgress(stage: GenerationProgressPhase, percent: number | undef
   }
 }
 
-export function advanceProcessFeedback(stage: ProcessFixture['stage']): void {
+function advanceProcessFeedback(stage: ProcessFixture['stage']): void {
   window.dispatchEvent(new CustomEvent('nomi-pf-stage', { detail: stage }))
 }
 
-export function setProcessFeedbackZoom(zoom: number): void {
+function setProcessFeedbackZoom(zoom: number): void {
   window.dispatchEvent(new CustomEvent('nomi-pf-zoom', { detail: zoom }))
 }
 
