@@ -14,7 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { loadManifests } from '../check-board-parity.mjs'
-import { ciApprovals, collectArtboardBlobs, pushApprovals, SUPPRESSIONS_FILE } from './coordApprovals.mjs'
+import { BOARD_ASSET_PATH, ciApprovals, collectArtboardBlobs, pushApprovals, SUPPRESSIONS_FILE } from './coordApprovals.mjs'
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -142,12 +142,13 @@ export function suppressionsAt({ git, sha }) {
   try { return JSON.parse(text) } catch { return null }
 }
 
-/** PR 的 base / head 分别取证。清单交给 loadManifests，同目录的文件索引只用于按引用查找。 */
+/** PR 的 base / head 分别取证。清单交给 loadManifests，引用只在同一提交的板源和预览里查找。 */
 export function boardsAtHead({ git, sha }) {
   const tmp = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'pr-boards-'))
   try {
     const entries = String(git(['ls-tree', '-r', '-z', sha, 'docs/design/boards/'])).split(String.fromCharCode(0)).filter(Boolean)
-    const blobsByDir = new Map()
+    const assets = new Map()
+    const artboardDirs = new Set()
     const boards = []
     for (const entry of entries) {
       const tab = entry.indexOf('\t')
@@ -162,11 +163,10 @@ export function boardsAtHead({ git, sha }) {
         const boardName = path.posix.basename(name, '.board.json')
         boards.push({ dirRel, boardName })
       } else {
-        const match = /^(docs\/design\/boards\/[^/]+)\/((?:source|preview)\/.+)$/i.exec(name)
+        const match = BOARD_ASSET_PATH.exec(name)
         if (match && oid) {
-          const [, dirRel, subPath] = match
-          if (!blobsByDir.has(dirRel)) blobsByDir.set(dirRel, new Map())
-          blobsByDir.get(dirRel).set(subPath, oid)
+          assets.set(name, oid)
+          if (/\.(?:html|svg)$/i.test(name)) artboardDirs.add(match[1])
         }
       }
     }
@@ -175,14 +175,16 @@ export function boardsAtHead({ git, sha }) {
     for (const { dirRel, boardName } of boards) {
       const manifest = manifests[boardName]
       if (!manifest || manifest.ambiguous) continue
-      const blobs = blobsByDir.get(dirRel)
       delete manifest.__artboardBlobs
-      if (!blobs) continue
       // 与 check-board-parity 的 boardDirHasArtboard 同口径，只决定认领是否要锚点，不参与批准哈希。
-      manifest.__hasArtboard = [...blobs.keys()].some((file) => /\.(?:html|svg)$/i.test(file))
+      Object.defineProperty(manifest, '__hasArtboard', {
+        value: artboardDirs.has(dirRel), enumerable: false, configurable: true, writable: true,
+      })
+      const repoPath = (file) => file.startsWith('docs/design/boards/') ? file : `${dirRel}/${file}`
+      const blobs = { get: (file) => assets.get(repoPath(file)) }
       const readText = (file) => {
         const oid = blobs.get(file)
-        if (!texts.has(oid)) texts.set(oid, String(git(['show', `${sha}:${dirRel}/${file}`])))
+        if (!texts.has(oid)) texts.set(oid, String(git(['show', `${sha}:${repoPath(file)}`])))
         return texts.get(oid)
       }
       const artboardBlobs = collectArtboardBlobs({ boardName, manifest, dirRel, blobs, readText })

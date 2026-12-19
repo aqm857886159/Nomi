@@ -54,10 +54,12 @@ export function normalizeBoard(manifest) {
 
 // PR Body 不装依赖。只取静态文件引用，不执行画布脚本。
 function cssReferences(css, add) {
-  for (const [, ref] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/gi)) add(ref)
+  const rules = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const [, double, single, bare] of rules.matchAll(/\burl\(\s*(?:"([^"]+)"|'([^']+)'|([^"')\s]+))\s*\)/gi)) add(double ?? single ?? bare)
+  for (const [, ref] of rules.matchAll(/@import\s+["']([^"']+)["']/gi)) add(ref)
 }
 
-function markupReferences(text, add, addSource) {
+function markupReferences(text, add, addSource, addFrame = addSource) {
   const markup = text.replace(/<!--[\s\S]*?-->/g, '').replace(/(<script\b[^>]*>)[\s\S]*?<\/script\s*>/gi, '$1')
   for (const [, css] of markup.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) cssReferences(css, add)
   for (const [tag, element] of markup.matchAll(/<([\w:-]+)\b(?:[^<>"']|"[^"]*"|'[^']*')*>/g)) {
@@ -65,101 +67,152 @@ function markupReferences(text, add, addSource) {
       const value = double ?? single ?? bare
       const attr = key.toLowerCase()
       if (['src', 'href', 'xlink:href', 'poster'].includes(attr)) add(value)
-      else if (attr === 'style') cssReferences(value, add)
-      else if ((element === 'dc-import' && attr === 'name') || (element === 'section' && attr === 'data-board')
-        || /^(?:data-artboard|data-board-cell|data-\w+-source)$/.test(attr)) addSource(value)
+      else if (attr === 'srcset') {
+        for (const [, ref] of value.matchAll(/(?:^|,)\s*(data:\S+|[^\s,]+)[^,]*/gi)) add(ref)
+      } else if (attr === 'style') cssReferences(value, add)
+      else if ((element === 'dc-import' && attr === 'name') || /^data-\w+-source$/.test(attr)) addSource(value)
+      else if ((element === 'section' && attr === 'data-board') || /^(?:data-artboard|data-board-(?:cell|frame))$/.test(attr)) addFrame(value)
     }
   }
 }
 
-// 清单和源 JSON 共用路径字段。画板名是逻辑名，带路径的 artboard 则和其他文件一样相对引用方解析。
-function jsonReferences(value, add, addArtboard, key = '') {
+// 画板名和文件路径分开解析。JSON 里的 HTML 与独立 HTML 一样，导入源文件不认领同名预览。
+function jsonReferences(value, add, addArtboard, addSource, key = '') {
   if (Array.isArray(value)) {
-    for (const item of value) jsonReferences(item, add, addArtboard, key)
+    for (const item of value) jsonReferences(item, add, addArtboard, addSource, key)
   } else if (value && typeof value === 'object') {
     if (key === 'artboardFiles' && !value.source && !value.dcHtml && value.name) addArtboard(value.name)
-    for (const [field, child] of Object.entries(value)) jsonReferences(child, add, addArtboard, field)
+    for (const [field, child] of Object.entries(value)) jsonReferences(child, add, addArtboard, addSource, field)
   } else if (typeof value === 'string') {
-    if (/^artboards?$/.test(key) && !/[./\\:]/.test(value)) addArtboard(value)
-    else if (/^(?:artboards?|sources?|preview|dcHtml|artboardFiles|src|href|path|files?|png|images?|assets|url|html)$/.test(key)) add(value, key)
-    if (value.includes('<')) markupReferences(value, add, addArtboard)
+    if (/^(?:artboards?|cells)$/.test(key) && !/[./\\:]/.test(value)) addArtboard(value)
+    else if (/^(?:artboards?|cells|sources?|preview|dcHtml|artboardFiles|src|href|path|files?|png|images?|assets|url|html)$/.test(key)) add(value, key)
+    if (value.includes('<')) markupReferences(value, add, addSource)
   }
 }
+
+const boardsRoot = 'docs/design/boards/'
+export const BOARD_ASSET_PATH = /^(docs\/design\/boards\/.+?)\/((?:source|preview)\/.+)$/
+const sourceName = (id) => path.posix.extname(id) ? id : id + '.dc.html'
 
 function localBoardPath(ref, dirRel, from, key) {
   let file = ref.trim().split(/[?#]/, 1)[0]
   try { file = decodeURIComponent(file).replaceAll('\\', '/') } catch { return null }
-  if (!file || /^(?:\/|[\w+.-]+:)/.test(file)) return null
   file = file.replace(/^(?:\.\/)+/, '')
-  if (file.startsWith(`${dirRel}/`)) return path.posix.normalize(file.slice(dirRel.length + 1))
-  if (file.startsWith('docs/design/boards/')) return null
-  if ((!from || from.endsWith('.json')) && /^(?:source|preview)\//.test(file)) return path.posix.normalize(file)
-  if (from) return path.posix.join(path.posix.dirname(from), file)
+  if (!file || /^(?:\/|[\w+.-]+:)/.test(file)) return null
+
+  // cells 可显式指向另一组归档。相对链接仍限制在各自的归档根内，不能用 ../ 切换目录。
+  const origin = BOARD_ASSET_PATH.exec(from)
+  let root = origin?.[1] ?? dirRel
+  const parent = origin?.[2] ?? from
+  if (file.startsWith(boardsRoot)) {
+    const match = BOARD_ASSET_PATH.exec(file)
+    if (!match || file.split('/').includes('..') || (match[1] !== root && key !== 'cells')) return null
+    root = match[1]
+    file = match[2]
+  } else if (parent && !(parent.endsWith('.json') && /^(?:source|preview)\//.test(file))) {
+    file = path.posix.join(path.posix.dirname(parent), file)
+  } else if (!/^(?:source|preview)\//.test(file)) {
+    if (path.posix.normalize(file).startsWith('../')) return null
+    const preview = key === 'preview' || key === 'png' || (key === 'artboardFiles' && /\.(?:png|jpe?g|webp|gif)$/i.test(file))
+    file = (preview ? 'preview/' : 'source/') + file
+  }
   file = path.posix.normalize(file)
-  if (file.startsWith('../')) return null
-  return `${key === 'preview' || key === 'png' ? 'preview' : 'source'}/${file}`
+  if (!/^(?:source|preview)\/.+/.test(file)) return null
+  return root === dirRel ? file : root + '/' + file
 }
 
-/**
- * 每张板从自己的清单出发。只在当前提交、当前板目录的 source/ 和 preview/ 索引里查找，
- * 不从工作树补缺失文件。Set 同时是待查队列和去重表，循环引用只访问一次。
- */
+// 布局属于直接认领方。导入其他板作背景只依赖其源码，不继承它的坐标、标题或相对顺序。
+function canvasSlice(data, owns) {
+  const boards = Object.fromEntries(Object.entries(data.boards).filter(([name]) => owns(name)))
+  const order = Array.isArray(data.order) ? data.order.filter((name) => Object.hasOwn(boards, name)) : []
+  return { boards, order }
+}
+
 export function collectArtboardBlobs({ boardName, manifest, dirRel, blobs, readText }) {
-  const files = new Set()
+  // Map 同时是取证结果和待查队列，环只走一次。引用目标删除后从集合消失，补回时重新加入。
+  const files = new Map()
   const add = (ref, from = '', key = '') => {
     const file = localBoardPath(ref, dirRel, from, key)
-    if (blobs.has(file)) files.add(file)
+    if (file && !files.has(file)) {
+      const oid = blobs.get(file)
+      if (oid) files.set(file, oid)
+    }
     return file
   }
-  const addSource = (id) => add(id.endsWith('.dc.html') ? id : `${id}.dc.html`)
-  const mapped = new Set((Array.isArray(manifest.artboardFiles) ? manifest.artboardFiles : [])
-    .filter((item) => item?.source || item?.dcHtml).map((item) => item.name))
-  const addArtboard = (id) => {
-    if (typeof id !== 'string' || !id || mapped.has(id)) return
-    addSource(id)
-    for (const ext of ['html', 'png', 'webp', 'jpg', 'svg']) add(`preview/${id}.${ext}`)
+  const mappings = new Map()
+  for (const item of Array.isArray(manifest.artboardFiles) ? manifest.artboardFiles : []) {
+    const source = item?.source ?? item?.dcHtml
+    if (typeof item?.name === 'string' && typeof source === 'string') mappings.set(item.name, source)
+  }
+  const referencesAt = (from) => {
+    const external = BOARD_ASSET_PATH.exec(from)?.[1]
+    const prefix = external ? external + '/' : ''
+    const addSource = (id) => external
+      ? add(prefix + 'source/' + sourceName(id), from)
+      : add(mappings.get(id) ?? sourceName(id))
+    const addArtboard = (id) => {
+      if (typeof id !== 'string' || !id || (!external && mappings.has(id))) return
+      addSource(id)
+      for (const ext of ['html', 'png', 'webp', 'jpg', 'svg']) add(prefix + 'preview/' + id + '.' + ext, external ? from : '')
+    }
+    return { addSource, addArtboard }
   }
 
-  // 先取显式路径，即使文件已删也不改认同名文件。实现进度字段不引入新的批准依赖。
+  const { addSource, addArtboard } = referencesAt('')
   let explicitSource = false
-  const previews = new Set()
   jsonReferences(normalizeBoard(manifest), (ref, key) => {
     const file = add(ref, '', key)
     if (file?.startsWith('source/') && /\.(?:html?|svg|json)$/i.test(file)) explicitSource = true
-    if (file?.startsWith('preview/') && /\.html?$/i.test(file)) previews.add(file)
-  }, addArtboard)
-  // 来源说明中只取明确的本地路径（例如 model-page-v2 的 JPG），不展开通配符。
-  for (const note of [manifest.approval?.canvas, manifest.sourceBoundary]) {
-    for (const [, ref] of String(note ?? '').matchAll(/(?:^|[\s（：，；、])((?:source|preview)\/[\w./-]+\.\w+)/g)) add(ref)
-  }
-
-  // 旧清单的约定文件名（含只写了亮色预览的 2026-10-08 板），不按前缀或目录兜底。
+    if (key === 'cells' && file?.startsWith(boardsRoot)) {
+      add(path.posix.join(path.posix.dirname(file), 'canvas.json'), '', key)
+    }
+  }, addArtboard, addSource)
+  // 旧清单 approval.canvas 里的本地文件链接（含 JPG）。不从 sourceBoundary 或拼页样式猜归属。
+  for (const [, ref] of String(manifest.approval?.canvas ?? '').matchAll(/(?:^|[\s（：，；、])((?:source|preview)\/[\w./-]+\.\w+)/g)) add(ref)
   if (!manifest.manifestOnly) {
     if (!explicitSource) addSource(boardName)
-    if (!previews.size || previews.has(`preview/${boardName}.html`)) {
-      add(`preview/${boardName}.html`)
-      add(`preview/${boardName}-dark.html`)
-    }
+    add('preview/' + boardName + '.html')
+    add('preview/' + boardName + '-dark.html')
+    if (Array.isArray(manifest.artboards) && manifest.artboards.length) add('source/canvas.json')
   }
 
-  for (const file of files) {
-    if (!/\.(?:html?|svg|css|json)$/i.test(file)) continue
+  // 先读直接认领的拼页。格子声明布局，dc-import 只引入依赖，不能让索引与预览的读取顺序改变结果。
+  const roots = new Set(files.keys())
+  const previews = new Set([...roots].filter((file) => /^preview\/.+\.html?$/i.test(file)))
+  for (const file of previews) {
+    markupReferences(readText(file), (ref) => add(ref, file), addSource, (id) => {
+      const source = addSource(id)
+      if (files.has(source)) {
+        roots.add(source)
+        add('source/canvas.json')
+      }
+    })
+  }
+  // 改名或未存档的画板也有布局，不能依赖同名实体文件是否存在。
+  const declared = new Set(mappings.keys())
+  for (const name of Array.isArray(manifest.artboards) ? manifest.artboards : []) {
+    if (typeof name === 'string') declared.add(name)
+  }
+  for (const name of [...declared]) declared.add(sourceName(name))
+  for (const file of files.keys()) {
+    if (previews.has(file) || !/\.(?:html?|svg|css|json)$/i.test(file)) continue
     const text = readText(file)
     const relative = (ref, key) => add(ref, file, key)
+    const refs = referencesAt(file)
     if (/\.json$/i.test(file)) {
       let data
-      try { data = JSON.parse(text) } catch { continue } // JSON 本身的 blob 仍参与比较
-      // canvas.json 是整幅画布的索引。只看本板选中的画板，不能通过索引再认领相邻板。
+      try { data = JSON.parse(text) } catch { continue } // 解析失败仍比较整个文件，不能静默漏掉改动。
       if (data?.boards && !Array.isArray(data.boards) && typeof data.boards === 'object') {
-        for (const name of Object.keys(data.boards)) {
-          if (name.endsWith('.dc.html') && !files.has(localBoardPath(name, dirRel, file))) delete data.boards[name]
-        }
+        data = canvasSlice(data, (name) => (!file.startsWith(boardsRoot) && declared.has(name))
+          || roots.has(localBoardPath(name, dirRel, file))
+          || roots.has(localBoardPath(sourceName(name), dirRel, file)))
+        files.set(file, sha256Of(data))
       }
-      jsonReferences(data, relative, addArtboard)
+      jsonReferences(data, relative, refs.addArtboard, refs.addSource)
     } else if (/\.css$/i.test(file)) cssReferences(text, relative)
-    else markupReferences(text, relative, addSource)
+    else markupReferences(text, relative, refs.addSource)
   }
-  return Object.fromEntries([...files].map((file) => [file, blobs.get(file)]))
+  return Object.fromEntries(files)
 }
 
 const withoutElements = (board) => Object.fromEntries(Object.entries(board ?? {}).filter(([key]) => key !== 'elements' && key !== '__artboardBlobs'))
