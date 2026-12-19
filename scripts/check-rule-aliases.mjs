@@ -6,9 +6,12 @@
 //   ③ enforcement 只有 manual 的规则，level 必须是 suggestion（没有执行点的只能算建议）；
 //   ④ 加一删二：比 origin/main 新增的规则必须带 replaces，列出至少 2 个已经删掉（不再是规则 id）的旧号；
 //   ⑤ 视图 rules.md 和正本一致；
-//   ⑥ 规则正文总字数不超过 RULES_TEXT_MAX_CHARS（2026-12-12 起，照 CLAUDE.md 字节上限的做法）：往旧规则里补一句也算字，
-//      要加就在同一个改动里删掉等量的旧话；上限只许往下调。
-// `--health [--since <git ref>]` 打印发版规则体检要的三个数：总字数 / 上限、过了复查日的条数、相对 ref 增删了哪几条。
+//   ⑥ 规则文件字节上限（docs/engineering/rule-homes.json，2026-12-20 取代只量 rule 字段的字数上限）：任一文件超自己的 maxBytes → 红；
+//      maxBytes 比 merge-base 大、或 merge-base 登记过的文件被删掉条目 → 红（只许往下调）；
+//   ⑦ review_on 早于今天 → 红；改了某条的 review_on 必须同条新增一项 reviews {date, caught, misfired, verdict}；
+//   ⑧ 已知问题清单（docs/engineering/debt-lists.json）：文件名带 baseline / allowlist / known-red / debt / freeze 的 .json 没登记 → 红；
+//      kind:debt 的项数比 merge-base 多、或 merge-base 登记过的文件还在条目却没了 → 红；登记的文件已不存在 → 红。
+// `--health [--since <git ref>]` 打印发版规则体检要的数：过了复查日的条数、相对 ref 增删了哪几条。
 // 不扫 docs/plan、docs/research、docs/audit、docs/lessons、docs/fixes 这些带日期的历史记录：它们写的是当时的编号。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -33,13 +36,13 @@ const SCANNED = [
   'scripts/claude-hooks/model-doc-check.sh',
 ]
 
-/** 规则正文（rules.json 每条 rule 字段）加起来的上限，按字符（code point）数。只许往下调。 */
-export const RULES_TEXT_MAX_CHARS = 6539
-
-/** 规则正文总字数，按字符（code point）数，和上限同一把尺子。 */
-export function ruleTextChars(data) {
-  return (data.rules ?? []).reduce((sum, r) => sum + [...String(r.rule ?? '')].length, 0)
-}
+export const RULE_HOMES = 'docs/engineering/rule-homes.json'
+export const DEBT_LISTS = 'docs/engineering/debt-lists.json'
+const DEBT_KINDS = new Set(['debt', 'registry', 'capacity'])
+const REVIEW_VERDICTS = new Set(['留', '改', '删'])
+/** 这些目录是历史与证据（不是在读的清单），文件名撞上关键词也不算没登记。 */
+const DEBT_SCAN_EXCLUDED = /^(docs\/(plan|research|lessons|audit|fixes|evidence|seo|direction-check|engineering\/direction-checks)\/|tests\/ux\/perf-results\/|tests\/ux\/full-walk\/escapeLedger\/|evals\/)/
+const DEBT_NAME = /(baseline|allowlist|known-red|debt|freeze)/i
 
 const REQUIRED = ['id', 'aliases', 'rule', 'disease', 'enforcement', 'evidence', 'owner', 'review_on', 'delete_when', 'level']
 const LEVELS = new Set(['always', 'l2', 'suggestion'])
@@ -59,7 +62,7 @@ export function buildIndex(data) {
   return { index, errors }
 }
 
-export function evaluate({ data, baseData = null, viewText = null, references = [], checkExists = null, maxChars = RULES_TEXT_MAX_CHARS }) {
+export function evaluate({ data, baseData = null, viewText = null, references = [], checkExists = null, today = null }) {
   const { index, errors } = buildIndex(data)
   const reserved = new Set(Object.keys(data.reserved ?? {}))
   const ids = new Set((data.rules ?? []).map((r) => r.id))
@@ -109,11 +112,7 @@ export function evaluate({ data, baseData = null, viewText = null, references = 
     }
   }
 
-  // ⑥ 正文总字数上限
-  const chars = ruleTextChars(data)
-  if (chars > maxChars) {
-    errors.push(`规则正文共 ${chars} 字，超过上限 ${maxChars}（多 ${chars - maxChars} 字）——要加一句，就在同一个改动里删掉等量的旧话；上限 RULES_TEXT_MAX_CHARS 只许往下调`)
-  }
+  errors.push(...checkReviews({ data, baseData, today }))
 
   // ⑤ 视图一致
   if (viewText !== null && viewText !== renderView(data)) {
@@ -124,6 +123,82 @@ export function evaluate({ data, baseData = null, viewText = null, references = 
   for (const { file, line, token } of references) {
     if (!index.has(token) && !reserved.has(token)) {
       errors.push(`${file}:${line} 引用了 ${token}，它不是 ${RULES_JSON} 里任何规则的 id 或旧号（合并规则时漏写 aliases，或写错了号）`)
+    }
+  }
+  return errors
+}
+
+/** ⑦ review_on 过期 → 红；改了 review_on 必须同条新增一项合格的 reviews 记录。today 为 null 就不查日期（只有测试这样用）。 */
+export function checkReviews({ data, baseData = null, today = null }) {
+  const errors = []
+  const baseById = new Map((baseData?.rules ?? []).map((r) => [r.id, r]))
+  for (const r of data.rules ?? []) {
+    const on = String(r.review_on ?? '')
+    if (today && on && on < today) errors.push(`规则 ${r.id} 的 review_on ${on} 早于今天 ${today}——复查后写 reviews 记录再续期，一个复查期一次都没管住的删`)
+    const base = baseById.get(r.id)
+    if (!base || String(base.review_on ?? '') === on) continue
+    const before = Array.isArray(base.reviews) ? base.reviews.length : 0
+    const reviews = Array.isArray(r.reviews) ? r.reviews : []
+    const last = reviews[reviews.length - 1]
+    const okShape =
+      last &&
+      /^\d{4}-\d{2}-\d{2}$/.test(String(last.date ?? '')) &&
+      Number.isInteger(last.caught) && last.caught >= 0 &&
+      Number.isInteger(last.misfired) && last.misfired >= 0 &&
+      REVIEW_VERDICTS.has(last.verdict)
+    if (reviews.length <= before || !okShape) {
+      errors.push(`规则 ${r.id} 改了 review_on（${base.review_on} → ${on}）却没有新增合格的 reviews 记录 {date, caught, misfired, verdict: 留/改/删}`)
+    }
+  }
+  return errors
+}
+
+/** ⑥ 规则文件字节上限。sizeOf(file) 返回字节数，文件不存在返回 null。baseHomes 为 merge-base 上的同一份登记（没有就 null）。 */
+export function checkRuleHomes({ homes, baseHomes = null, sizeOf }) {
+  if (!homes || typeof homes.files !== 'object' || homes.files === null) return [`缺 ${RULE_HOMES}（规则文件的字节上限登记，只许往下调）`]
+  const errors = []
+  for (const [file, entry] of Object.entries(homes.files)) {
+    const max = entry?.maxBytes
+    if (!Number.isInteger(max) || max < 0) {
+      errors.push(`${RULE_HOMES}：${file} 的 maxBytes 必须是非负整数`)
+      continue
+    }
+    const size = sizeOf(file)
+    if (size === null) errors.push(`${RULE_HOMES}：${file} 不存在——文件删了就同一提交删掉这一项`)
+    else if (size > max) errors.push(`${file} ${size} 字节，超过 ${RULE_HOMES} 登记的上限 ${max}（多 ${size - max}）——要加就在同一个改动里删掉等量旧话，上限只许往下调`)
+  }
+  for (const [file, entry] of Object.entries(baseHomes?.files ?? {})) {
+    const now = homes.files[file]
+    if (!now) errors.push(`${RULE_HOMES}：merge-base 上登记过的 ${file} 被删掉了条目（删条目就绕过了上限）`)
+    else if (Number.isInteger(entry?.maxBytes) && now.maxBytes > entry.maxBytes) errors.push(`${RULE_HOMES}：${file} 的 maxBytes 从 ${entry.maxBytes} 调大到 ${now.maxBytes}——只许往下调`)
+  }
+  return errors
+}
+
+/** ⑧ 已知问题清单。trackedFiles 是仓库里的全部文件路径。baseDebt 为 merge-base 上的同一份清单（没有就 null）。 */
+export function checkDebtLists({ debt, baseDebt = null, trackedFiles }) {
+  if (!debt || !Array.isArray(debt.entries)) return [`缺 ${DEBT_LISTS}（基线 / 白名单 / 已知红文件的登记总账）`]
+  const errors = []
+  const tracked = new Set(trackedFiles)
+  const registered = new Set()
+  for (const e of debt.entries) {
+    if (!e || typeof e.file !== 'string' || !e.file || typeof e.gate !== 'string' || !e.gate || !DEBT_KINDS.has(e.kind)) {
+      errors.push(`${DEBT_LISTS}：条目 ${JSON.stringify(e)} 必须是 {file, gate, kind: debt|registry|capacity}`)
+      continue
+    }
+    if (registered.has(e.file)) errors.push(`${DEBT_LISTS}：${e.file} 登记了两次`)
+    registered.add(e.file)
+    if (!tracked.has(e.file)) errors.push(`${DEBT_LISTS}：${e.file} 已不存在——清零了就同一提交删掉这一项和读它的门岗代码`)
+  }
+  for (const f of trackedFiles) {
+    if (f === DEBT_LISTS || !f.endsWith('.json') || DEBT_SCAN_EXCLUDED.test(f) || !DEBT_NAME.test(f.split('/').pop())) continue
+    if (!registered.has(f)) errors.push(`${f} 是基线 / 白名单 / 已知红类文件，没登记进 ${DEBT_LISTS}（新门岗先清零再上线；确属合法名单就登记为 registry）`)
+  }
+  if (baseDebt) {
+    const count = (d) => d.entries.filter((e) => e?.kind === 'debt').length
+    if (Array.isArray(baseDebt.entries) && count(debt) > count(baseDebt)) errors.push(`${DEBT_LISTS}：kind:debt 从 ${count(baseDebt)} 项增到 ${count(debt)} 项——不许新增已知问题清单`)
+    for (const b of baseDebt.entries ?? []) {
+      if (b?.file && tracked.has(b.file) && !registered.has(b.file)) errors.push(`${DEBT_LISTS}：merge-base 上登记过的 ${b.file} 文件还在，条目却被删掉了——要清就删文件`)
     }
   }
   return errors
@@ -162,14 +237,12 @@ export function makeEnforcementChecker({ scripts, exists }) {
   }
 }
 
-/** 发版规则体检的三个数（只算，不判）：总字数 / 上限、过了复查日的条数、相对 base 增删的规则号。 */
-export function ruleHealth(data, { today, baseData = null, maxChars = RULES_TEXT_MAX_CHARS } = {}) {
+/** 发版规则体检的数（只算，不判）：过了复查日的条数、相对 base 增删的规则号。 */
+export function ruleHealth(data, { today, baseData = null } = {}) {
   const overdue = (data.rules ?? []).filter((r) => String(r.review_on ?? '') < today).map((r) => r.id)
   const ids = new Set((data.rules ?? []).map((r) => r.id))
   const baseIds = new Set((baseData?.rules ?? []).map((r) => r.id))
   return {
-    chars: ruleTextChars(data),
-    maxChars,
     overdue,
     added: baseData ? [...ids].filter((id) => !baseIds.has(id)) : null,
     removed: baseData ? [...baseIds].filter((id) => !ids.has(id)) : null,
@@ -179,14 +252,36 @@ export function ruleHealth(data, { today, baseData = null, maxChars = RULES_TEXT
 /** origin/main（或给定 ref）上的 rules.json；读不到（浅克隆、首次引入）就返回 null，④ 跳过。 */
 export function readBaseRules(cwd = repoRoot, refs = ['origin/main', 'main']) {
   for (const ref of refs) {
+    const text = gitShow(cwd, ref, RULES_JSON)
+    if (text !== null) return JSON.parse(text)
+  }
+  return null
+}
+
+function gitShow(cwd, ref, file) {
+  try {
+    return execFileSync('git', ['show', `${ref}:${file}`], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] })
+  } catch {
+    return null
+  }
+}
+
+/** merge-base（HEAD 与 origin/main / main 的分叉点）的提交号；找不到（浅克隆、没有主线）返回 null。 */
+export function resolveMergeBase(cwd = repoRoot, refs = ['origin/main', 'main']) {
+  for (const ref of refs) {
     try {
-      const text = execFileSync('git', ['show', `${ref}:${RULES_JSON}`], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-      return JSON.parse(text)
+      return execFileSync('git', ['merge-base', 'HEAD', ref], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null
     } catch {
       /* 试下一个 */
     }
   }
   return null
+}
+
+function readBaseJson(cwd, sha, file) {
+  if (!sha) return null
+  const text = gitShow(cwd, sha, file)
+  return text === null ? null : JSON.parse(text)
 }
 
 function main() {
@@ -204,7 +299,7 @@ function main() {
     const i = process.argv.indexOf('--since')
     const since = i > 0 ? process.argv[i + 1] : null
     const h = ruleHealth(data, { today: new Date().toISOString().slice(0, 10), baseData: since ? readBaseRules(repoRoot, [since]) : null })
-    console.log(`规则体检：正文 ${h.chars} / ${h.maxChars} 字；${data.rules.length} 条里过了复查日 ${h.overdue.length} 条${h.overdue.length ? `（${h.overdue.join('、')}）` : ''}`)
+    console.log(`规则体检：${data.rules.length} 条里过了复查日 ${h.overdue.length} 条${h.overdue.length ? `（${h.overdue.join('、')}）` : ''}`)
     if (since) console.log(h.added === null ? `读不到 ${since} 上的 ${RULES_JSON}` : `相对 ${since}：新增 ${h.added.join('、') || '无'}；删除 ${h.removed.join('、') || '无'}`)
     return
   }
@@ -212,7 +307,21 @@ function main() {
   const baseData = readBaseRules()
   const pkg = JSON.parse(read('package.json') ?? '{}')
   const checkExists = makeEnforcementChecker({ scripts: pkg.scripts ?? {}, exists: (p) => fs.existsSync(path.join(repoRoot, p)) })
-  const errors = evaluate({ data, baseData, viewText: read(RULES_VIEW) ?? '', references, checkExists })
+  const mergeBase = resolveMergeBase()
+  const sizeOf = (file) => {
+    const full = path.join(repoRoot, file)
+    return fs.existsSync(full) ? fs.statSync(full).size : null
+  }
+  const trackedFiles = execFileSync('git', ['ls-files'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean)
+  const parse = (file) => {
+    const text = read(file)
+    return text === null ? null : JSON.parse(text)
+  }
+  const errors = [
+    ...evaluate({ data, baseData, viewText: read(RULES_VIEW) ?? '', references, checkExists, today: new Date().toISOString().slice(0, 10) }),
+    ...checkRuleHomes({ homes: parse(RULE_HOMES), baseHomes: readBaseJson(repoRoot, mergeBase, RULE_HOMES), sizeOf }),
+    ...checkDebtLists({ debt: parse(DEBT_LISTS), baseDebt: readBaseJson(repoRoot, mergeBase, DEBT_LISTS), trackedFiles: trackedFiles.filter((f) => fs.existsSync(path.join(repoRoot, f))) }),
+  ]
   if (errors.length > 0) {
     console.error(`\n✖ check:rule-aliases 红了（${errors.length} 条）：`)
     for (const e of [...new Set(errors)]) console.error(`  - ${e}`)
