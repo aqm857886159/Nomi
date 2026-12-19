@@ -4,7 +4,6 @@
 // 与**谁在跑那一轮**无关：`capabilityCore/*TransportAdapters.ts`、`projectAgentHost/`、
 // `skills/skillCapability.ts`、`ai/runtimeVendorError.ts` 都只认这一层。
 import type { MediaImportRejection } from '../contracts/mediaImportPolicy'
-import type { ZodTypeAny } from 'zod'
 import type { ToolInputIssue } from '../agentLane/toolInputIssues'
 import type { GenerationProblem } from '../generationProblem'
 import type { CapabilityDiagnosticEntry } from './capabilityErrorProjection'

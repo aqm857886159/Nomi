@@ -196,3 +196,19 @@ export function capabilityMayReuseSafeApproval(
   return !subject.requiresPlanReview || safeApprovalGranted;
 }
 
+/**
+ * 放行矩阵的单一可读出口：这一次调用在这个挡位下是直接做（`run`）还是先问用户（`ask`）。
+ * 它只是把已有判据排成一个答案，**不另立判据**：
+ *   · 硬闸（花钱 / 不可逆 / 解不出效果类 / destructiveHint / 逐次计划审阅）→ 两档都 `ask`；
+ *   · 花钱的**宿主面**代答由 `spendDecidedByPolicy` 回答（`direct` 档），这里的 `paid` 在 `direct` 下为 `run` 指的就是它；
+ *   · 其余可撤销的本地改动 → 两档都 `run`。
+ */
+export function capabilityApprovalDecision(
+  policy: ProjectAgentApprovalPolicy | undefined,
+  subject: CapabilityApprovalSubject,
+): "run" | "ask" {
+  if (subject.effectClass === "spend" && !subject.destructiveHint && !subject.alwaysAsksUser) {
+    return spendDecidedByPolicy(policy) ? "run" : "ask";
+  }
+  return capabilityMayReuseSafeApproval(policy, subject, false) ? "run" : "ask";
+}
