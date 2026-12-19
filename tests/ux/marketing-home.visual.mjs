@@ -460,29 +460,47 @@ async function auditDirectDownloads(browser) {
 }
 
 async function auditLocalePreference(browser) {
+  const hintAt = (page) => page.locator('[data-locale-hint]')
+  const isHintVisible = (page) => hintAt(page).evaluate((node) => !node.hidden)
+
+  // 没存过选择：看浏览器首选语言，只出提示、从不自动跳转
   const englishContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
   const englishPage = await englishContext.newPage()
-  await englishPage.goto(`${baseUrl}/`)
-  await englishPage.waitForURL(`${baseUrl}/en/`)
-  assert(new URL(englishPage.url()).pathname === '/en/', 'English browser preference redirects the default route once')
-  await englishPage.locator('[data-locale-choice="zh-CN"]').first().click()
-  await englishPage.waitForURL(`${baseUrl}/`)
   await englishPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
-  assert(new URL(englishPage.url()).pathname === '/', 'explicit Chinese choice overrides browser preference')
-  assert(
-    await englishPage.locator('html[lang="zh-CN"]').waitFor({ state: 'attached' }).then(() => true, () => false),
-    'explicit Chinese choice keeps the Chinese document',
-  )
+  assert(new URL(englishPage.url()).pathname === '/', 'English browser preference never redirects the default route')
+  assert(await isHintVisible(englishPage), 'English browser without a saved choice sees the language hint')
+  // 点提示条的叉：记下当前页语言，之后不再提示
+  await englishPage.locator('[data-locale-hint-close]').click()
+  assert(!(await isHintVisible(englishPage)), 'closing the hint hides it')
+  await englishPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(!(await isHintVisible(englishPage)), 'a closed hint stays hidden on the next visit')
   await englishContext.close()
 
+  // 已保存的选择优先于浏览器语言：英文浏览器存了英文，打开中文首页仍提示；存了中文则不提示
+  const savedContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
+  await savedContext.addInitScript(() => localStorage.setItem('nomi_locale', 'en'))
+  const savedPage = await savedContext.newPage()
+  await savedPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(new URL(savedPage.url()).pathname === '/', 'a saved English choice does not redirect the Chinese home either')
+  assert(await isHintVisible(savedPage), 'a saved choice that differs from the page language shows the hint')
+  await savedContext.close()
+
+  const savedZhContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
+  await savedZhContext.addInitScript(() => localStorage.setItem('nomi_locale', 'zh-CN'))
+  const savedZhPage = await savedZhContext.newPage()
+  await savedZhPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(!(await isHintVisible(savedZhPage)), 'a saved Chinese choice beats the English browser language')
+  await savedZhContext.close()
+
+  // 浏览器语言列表取第一个
   const priorityContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   await priorityContext.addInitScript(() => {
     Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['en-US', 'zh-CN'] })
   })
   const priorityPage = await priorityContext.newPage()
-  await priorityPage.goto(`${baseUrl}/`)
-  await priorityPage.waitForURL(`${baseUrl}/en/`)
-  assert(new URL(priorityPage.url()).pathname === '/en/', 'the first supported browser language wins')
+  await priorityPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(new URL(priorityPage.url()).pathname === '/', 'the first browser language does not redirect')
+  assert(await isHintVisible(priorityPage), 'the first supported browser language decides the hint')
   await priorityContext.close()
 
   const directContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 800 } })
