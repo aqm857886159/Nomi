@@ -257,11 +257,6 @@
     },
     {
       "kind": "write",
-      "path": "tests/ux/composer-bar-yield-calibration.walk.mjs",
-      "symbol": "walkEvidenceDir"
-    },
-    {
-      "kind": "write",
       "path": "tests/ux/composer-bar-yield-cycle.walk.mjs",
       "symbol": "walkEvidenceDir"
     },

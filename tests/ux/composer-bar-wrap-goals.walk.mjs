@@ -78,6 +78,10 @@ const readFooter = (p, scopeSelector, index = 0) => p.evaluate(async ({ scopeSel
   const modelButton = selects[0] ?? null
   const modelText = modelButton ? [...modelButton.querySelectorAll('span')].find((s) => [...s.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim())) : null
   const roots = (window.__rulerRoots ?? []).filter((root) => root.host.isConnected && scope.contains(root.host))
+  // 量层结构（2026-12-20 从删掉的 composer-bar-yield-calibration 接过来）：每只底栏一个 aria-hidden 闭根，里面只有纯文字 span，
+  // 不进无障碍树、外面的 DOM 查询读不到。
+  const rulerOk = roots.length === 1 && roots[0].mode === 'closed' && roots[0].host.shadowRoot === null && roots[0].host.getAttribute('aria-hidden') === 'true'
+    && [...roots[0].childNodes].every((el) => el.nodeType === Node.ELEMENT_NODE && el.tagName === 'SPAN' && [...el.childNodes].every((n) => n.nodeType === Node.TEXT_NODE) && ![...el.attributes].some((a) => a.name === 'role' || a.name.startsWith('data-')))
   let rulerModel = null
   if (roots.length === 1 && roots[0].children.length >= 4) {
     const { composerRulerSlots } = await import(owner)
@@ -93,6 +97,7 @@ const readFooter = (p, scopeSelector, index = 0) => p.evaluate(async ({ scopeSel
     lines: lines.size, overlaps, outside, clipped,
     // 底栏自己挑的「折没折」（量具）；浏览器真折了它却说没折 = 量具比浏览器乐观，后半组没按折行的样子靠右。
     pickWrapped: footer.hasAttribute('data-node-composer-footer-wrapped'),
+    rulerOk,
     model: modelButton?.textContent.trim() ?? '', modelTitle: modelButton?.getAttribute('title') ?? modelText?.getAttribute('title') ?? '',
     footerText: footer.textContent,
     rulerModel: rulerModel === null ? null : Math.round(rulerModel * 10) / 10, modelVisible, slack: slack === null ? null : Math.round(slack * 10) / 10,
@@ -134,6 +139,8 @@ try {
     const missing = cells.filter((c) => c.missing).map((c) => c.id)
     check(`甲 · 全目录 ${lang}：每格都画出了底栏 · ${cells.length} 格`, cells.length > 0 && !missing.length, JSON.stringify(missing.slice(0, 5)))
     const live = cells.filter((c) => !c.missing)
+    const rulerBad = live.filter((c) => !c.rulerOk).map((c) => c.id)
+    check(`量层 · 全目录 ${lang}：每只底栏一个 aria-hidden 闭根、里面只有纯文字 span · ${live.length} 格`, live.length > 0 && !rulerBad.length, JSON.stringify(rulerBad.slice(0, 5)))
     // ★9-1
     const flare = live.filter((c) => c.combo.archetypeId === FLARE && (c.width === 581 || c.width === 598))
     const flareBad = flare.filter((c) => c.clipped.length).map((c) => `${c.id}「${c.clipped.join('｜')}」`)
