@@ -356,7 +356,7 @@
   ],
   "legacy_paths": {
     "status": "removed",
-    "removed_paths": ["electron/catalog/priceSnapshotCoverage.test.ts", "electron/ai/onboarding/vendorPriceRequest.ts"],
+    "removed_paths": ["scripts/price-unknown-gap-baseline.json"],
     "rationale": "删除默认缺价名单和媒体键单独放行的分支。默认请求执行同一标准，首尾帧不再触发音视频标记。"
   },
   "dependency_lifecycle": {
