@@ -106,7 +106,7 @@ async function writeSelection(captured: ReturnType<typeof captureResidentSendCon
   const policy = useWorkbenchStore.getState().projectAgentApprovalPolicy;
   const lane = createDesktopLaneTools({
     session, binding,
-    surface: { executor, surfaceCapture: {}, surfacePortRuntime: {} } as DesktopCanvasReadRuntime,
+    surface: { executor, surfaceCapture: {}, surfacePortRuntime: {} } as unknown as DesktopCanvasReadRuntime,
     receipts: createProjectAgentProposalReceiptService({ projectRoot, binding }),
     context: () => ({
       ...captured.context, documentId: captured.activeDocumentId,
