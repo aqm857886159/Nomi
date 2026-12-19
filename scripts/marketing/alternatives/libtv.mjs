@@ -58,8 +58,8 @@ export const libtv = Object.freeze({
       [S.vip],
     ),
     models: line(
-      '官网宣称聚合 50 多个模型，点名的有 Seedance、Kling、MiniMax、HappyWan、PixVerse、MAGI-2 等',
-      'The site claims 50+ aggregated models, naming Seedance, Kling, MiniMax, HappyWan, PixVerse and MAGI-2, among others',
+      '官网写有聚合 50 多个模型，点名的有 Seedance、Kling、MiniMax、HappyWan、PixVerse、MAGI-2 等',
+      'The site lists 50+ aggregated models, naming Seedance, Kling, MiniMax, HappyWan, PixVerse and MAGI-2, among others',
       [S.wappro, S.home, S.aiVideo],
     ),
     canvas: line(
@@ -73,8 +73,8 @@ export const libtv = Object.freeze({
       [S.ghSkill],
     ),
     agent: line(
-      '远程 MCP 和 CLI；插件页列了 OpenAI、Claude、Claude Code、OpenClaw、Hermes、CodeBuddy 六个页签；官网宣称 100 多个 AI 导演 Skill',
-      'A remote MCP server and a CLI; the plugin page lists six tabs (OpenAI, Claude, Claude Code, OpenClaw, Hermes, CodeBuddy); the site claims 100+ AI director skills',
+      '远程 MCP 和 CLI；插件页列了 OpenAI、Claude、Claude Code、OpenClaw、Hermes、CodeBuddy 六个页签；官网写有 100 多个 AI 导演 Skill',
+      'A remote MCP server and a CLI; the plugin page lists six tabs (OpenAI, Claude, Claude Code, OpenClaw, Hermes, CodeBuddy); the site lists 100+ AI director skills',
       [S.plugin, S.ghRepo, S.wappro],
     ),
     team: line(
@@ -95,8 +95,8 @@ export const libtv = Object.freeze({
     line('团队几个人一起做，要团队空间和统一分配的积分', 'A team works together and needs a shared team space and centrally allocated credits', [S.vip]),
     line('要在手机、网页和电脑之间接着做同一个项目', 'You want to continue the same project across phone, web and desktop', [S.wappro, S.download, S.desktop, S.msStore]),
     line('想逛作品社区，看别人的精选作品和工作流（官网写有 10 万+ 创作者）', 'You want to browse a community of featured works and workflows (the site cites 100,000+ creators)', [S.home, S.wappro]),
-    line('想让 Agent 直接用远程 MCP 或 CLI 接进来，用它宣称的 100 多个导演 Skill', 'You want an agent to connect through its remote MCP or CLI and use its claimed 100+ director skills', [S.plugin, S.ghRepo, S.wappro]),
-    line('桌面端页面写着「本地模型：一键部署 H3 到本机，生成不耗积分」（该页只列了 macOS 版下载）', 'The desktop page says "Local model: deploy H3 to your machine in one click, generation costs no credits" (that page lists only a macOS download)', [S.desktop]),
+    line('想让 Agent 走远程 MCP 或 CLI（官网写有 100 多个导演 Skill）', 'You want an agent to connect through its remote MCP or CLI and use the 100+ director skills listed on its site', [S.plugin, S.ghRepo, S.wappro]),
+    line('想在本机跑 H3 模型、生成不耗积分（桌面端页面目前只列了 macOS 版）', 'You want to run the H3 model on your own machine with generation that costs no credits (the desktop page currently lists only a macOS version)', [S.desktop]),
   ]),
 
   /** 常见问题里需要对方事实的那一条。 */

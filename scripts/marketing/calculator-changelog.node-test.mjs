@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import './alternatives.node-test.mjs' // 对比页的测试挂在已进 check:site 的这一份上（check-site.mjs 在 marketing/ 之外）
 import test from 'node:test'
 import { renderCalculatorPage } from './calculator-page.mjs'
 import { loadReleaseEntries, parseReleaseNote, renderChangelogPage } from './changelog-page.mjs'
