@@ -9,11 +9,6 @@ import type { ToolInputIssue } from '../agentLane/toolInputIssues'
 import type { GenerationProblem } from '../generationProblem'
 import type { CapabilityDiagnosticEntry } from './capabilityErrorProjection'
 
-export interface RuntimeToolDescriptor {
-  name: string
-  description: string
-  schema: ZodTypeAny
-}
 
 /**
  * `args` 默认仍是 `unknown`——传输层大多数路口确实不知道自己在搬什么形状。
@@ -86,13 +81,6 @@ export interface RuntimeErrorFacts {
   timeoutPhase?: 'first-response' | 'first-token' | 'idle'
 }
 
-export type RuntimeActivityEvent =
-  | { type: 'content-delta'; delta: string }
-  | ({ type: 'tool-call' } & RuntimeToolCall)
-  | { type: 'tool-result'; toolCallId: string; toolName: string; result?: unknown; decision?: RuntimeToolDecision }
-  | { type: 'tool-error'; toolCallId: string; toolName: string; message: string; denied?: boolean; cancelled?: boolean }
-  | { type: 'step-finish'; step: number; finishReason: RuntimeFinishReason; usage: RuntimeUsage }
-  | { type: 'warning'; error: RuntimeErrorFacts }
 
 /** Approval correlation carried unchanged through domain adapters and receipt persistence. */
 export type CanvasWriteApprovalAuthority = Readonly<{
