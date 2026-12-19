@@ -17,7 +17,7 @@ import { logRendererWarn } from '../../desktop/rendererLog'
 
 const MP4_WEBM_IPC_CHUNK_BYTES = 1024 * 1024
 
-export {  isExportCancelledError }
+export { isExportCancelledError }
 
 export type ExportTimelineToMp4Options = {
   timeline: TimelineState
@@ -40,6 +40,8 @@ export type ExportTimelineToMp4Options = {
  */
 export type ExportProgressStatus = 'preparing' | 'recording' | 'converting' | 'done'
 
+export type StartTimelineMp4ExportJobOptions = Omit<ExportTimelineToMp4Options, 'onProgress'>
+
 export function createTimelineExportManifest(options: Pick<
   ExportTimelineToMp4Options,
   'timeline' | 'aspectRatio' | 'projectId' | 'resolution' | 'quality' | 'generationNodes'
@@ -57,6 +59,20 @@ export function createTimelineExportManifest(options: Pick<
   })
   manifest.textOverlays = renderTextOverlays(timeline, manifest.profile.width, manifest.profile.height)
   return { projectId, timeline, manifest }
+}
+
+export async function startTimelineMp4ExportJob(options: StartTimelineMp4ExportJobOptions): Promise<{ jobId: string }> {
+  const desktop = getDesktopBridge()
+  if (!desktop?.exports?.startJob) {
+    throw new Error(i18n.t('runtime.export.jobRequiresDesktop'))
+  }
+  const { projectId, manifest } = createTimelineExportManifest(options)
+
+  return desktop.exports.startJob({
+    projectId,
+    manifest,
+    outputName: options.outputName,
+  })
 }
 
 export async function exportTimelineToMp4(options: ExportTimelineToMp4Options): Promise<DesktopMp4ExportResult> {

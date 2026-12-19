@@ -11,19 +11,34 @@
 // 按字段摆结构化细节。**它不接受、也不回退到模型正文**：那段字是给模型的，
 // 印给用户就是名实不一（英文、第三人称、还带着 `Next:` 这种只对模型成立的指令）。
 import type { LaneToolPublicFailure, LaneToolPublicIssue } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import { LANE_TOOL_OWN_FAILURE_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { GenerationProblem } from '../../../../electron/shared/generationProblem'
 import {
   hasCapabilityErrorProjection,
   type CapabilityProjectedCode,
 } from '../../../../electron/shared/agentCapabilities/capabilityErrorProjection'
+import {
+  CAPABILITY_TRANSPORT_VERIFICATION_ERROR_CODE_LIST,
+  SURFACE_PORT_WIRE_ERROR_CODE_LIST,
+} from '../../../../electron/shared/surfacePortBinding'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
+
+/**
+ * 有本地文案的那些码。两处真相源 spread 进来，**这里不重列**（C4：码集合只有一个值源）。
+ * `check:error-surface` 规则④ 逐条比对它与 `agentToolFailure` 词典的两种语言。
+ */
+export const AGENT_TOOL_FAILURE_CODES: ReadonlySet<string> = new Set<string>([
+  ...SURFACE_PORT_WIRE_ERROR_CODE_LIST,
+  ...CAPABILITY_TRANSPORT_VERIFICATION_ERROR_CODE_LIST,
+  ...LANE_TOOL_OWN_FAILURE_CODE_LIST,
+])
 
 /**
  * 码 → 整键。理由与 `LANE_ERROR_TEXT_KEY` 逐字相同：整键字面量才是死键门岗认得的精确引用，
  * 在用处拼 `agentToolFailure.${code}` 会盖掉整个命名空间的死键检测。
  */
-const AGENT_TOOL_FAILURE_TEXT_KEY = {
+export const AGENT_TOOL_FAILURE_TEXT_KEY = {
   surface_port_stale: 'agentToolFailure.surface_port_stale',
   surface_port_suspended: 'agentToolFailure.surface_port_suspended',
   surface_port_unavailable: 'agentToolFailure.surface_port_unavailable',
