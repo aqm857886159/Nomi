@@ -22,8 +22,8 @@
 
 | 预测 | 量具 |
 |---|---|
-| 新接一个发 `first_frame_image` 的型号，图生请求照旧「估不出」，CI 不红 | `vendorPriceKeyCensus.test.ts` 新增的图生视频普查：基线外的新缺口当场红 |
-| 有人按计费文档清掉一个缺口，却忘了删基线行，基线只增不减 | 同一测试：基线里已经归类的行也红（只减不增） |
+| 新接一个发 `first_frame_image` 的型号，图生请求照旧「估不出」，CI 不红 | 图生视频普查（随 Mac2「一律估价」内核 PR 零缺口上线，见 §6）：任何图生映射带进没人归类的键当场红 |
+| 图参考键一直逐个型号登记，新型号接着漏 | 同一 PR：首帧、尾帧、`image_with_roles` 改由约价内核按价目行已有的 `hasInputTier`、`imageRefKeepsTier` 判断，不再逐型号登记 |
 | 可灵 4.0 带帧仍报「估不出」 | `vendorPriceRequest.test.ts` 的 kling-v4 首帧 / 首尾帧反例（旧代码上已红，见 PR） |
 
 ### 4. 靶子独立性检查
@@ -36,14 +36,15 @@
 归谁：electron/ai/onboarding/vendorPriceRequest.ts:40（PRICE_IGNORED_KEYS_BY_WIRE_MODEL）与 :99（classifyPriceKey）、:288（priceQueryFromFinalRequest）、electron/ai/onboarding/vendorPricePreview.ts:121（priceFromSnapshot）、electron/catalog/priceSnapshotNormalize.ts:20（VERIFIED_PER_SECOND）
 我们哪里绕开了它：没有绕开主人，漏的是门岗。electron/ai/onboarding/vendorPriceKeyCensus.test.ts 只普查 text_to_image / text_to_video（加图层分离），12-15 报价放宽到图生视频时没同步，图生模板键从来没人归类。
 
-自写登记 `send-cost-public-estimate` 继续保留，理由同 12-19：现成的金额库（如 Dinero.js）只做已知金额的加减，判断不了供应商请求体里哪个键改价、参考图该按下限还是未知。本次不加新分支：可灵两型号与 Seedance 2.6 都是在按线上型号的登记表里加行（每行带计费出处），联网搜索走价目行已有的 `unquotableFlags` 字段。2026-12-29 复查时重跑 `node scripts/fix-churn.mjs electron/ai/onboarding/vendorPriceRequest.ts`，目标：图生视频基线只减不增、本类新增修补为零，未达则重开升档。
+自写登记 `send-cost-public-estimate` 继续保留，理由同 12-19：现成的金额库（如 Dinero.js）只做已知金额的加减，判断不了供应商请求体里哪个键改价、参考图该按下限还是未知。本次不加新分支：可灵两型号与 Seedance 2.6 都是在按线上型号的登记表里加行（每行带计费出处），联网搜索走价目行已有的 `unquotableFlags` 字段。2026-12-29 复查时重跑 `node scripts/fix-churn.mjs electron/ai/onboarding/vendorPriceRequest.ts`，目标：图生视频普查在 main 上零缺口全绿、本类新增修补为零，未达则重开升档。
 
 ### 6. 三条路对比与推荐
 
 | 路径 | 做法 | 代价与复发风险 | 推荐 |
 |---|---|---|---|
 | 沿原方向修 | 只给可灵 4.0 登记两个键 | 下一个图生型号照样漏，CI 不红 | 否 |
-| 换一种做法 | 普查扩到图生视频；现有缺口写成只减不增的基线（型号、键名、出自哪条映射）；本线清掉可灵 4.0 / 4.5 与 Seedance 2.6 | 基线要另一条线按各家计费文档清零；新缺口一出现就红 | **推荐** |
+| 换一种做法 | 图参考键（首帧、尾帧、`image_with_roles`）改由约价内核按价目行的 `hasInputTier` / `imageRefKeepsTier` 统一判断，其余键按各家计费说明登记，普查扩到图生视频、零缺口上线；本线先清掉可灵 4.0 / 4.5 与 Seedance 2.6 | 要动约价内核，正是 Mac2「一律估价」在改的那一处：30 行图参考键交它在同一个 PR 里做；15 行非图键（`generation_type`、`omni_reference_task_type`、`audio_setting`）由协调另派线读计费说明，交 Mac2 一起落 | **推荐** |
+| 留基线 | 普查扩到图生视频，现有 45 行缺口写成只减不增的基线 | 用户 12-20 定的原则：发现的问题当下处理，不做存量冻住；基线等于把已知的「估不出」继续留给创作者 | 否 |
 | 删掉 | 图生请求一律不报价 | 创作者带首帧就看不到价，和 12-15 放宽报价的决定相反 | 否 |
 
 ### 7. 用户要权衡的核心
