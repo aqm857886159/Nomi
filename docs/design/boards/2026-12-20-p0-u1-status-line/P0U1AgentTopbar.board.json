@@ -1,0 +1,177 @@
+{
+  "board": "P0U1AgentTopbar",
+  "approvedOn": "2026-12-20",
+  "stage": "explored",
+  "approval": {
+    "status": "待拍板",
+    "approver": "Mac 协调（小界面当轮定，PR #1924 评论 2026-12-20）",
+    "quote": "「P0-U1 动效与右下球：属双向门，当轮判：照做，补四条约束。」（Mac 协调，PR #1924）方案 B2 由产品负责人选定（Mac2 协调转述）。本目录是按四条约束出的样张与清单草案，拍板前 stage=explored。",
+    "canvas": "Claude Design 画布「Nomi P0-U1 · 回复尾状态行 + 顶栏 46 + 可拖 52 球」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的渲染（Inter Variable + PingFang SC，减弱动效下的静帧）"
+  },
+  "artboards": [
+    "B01-topbar",
+    "B02-states",
+    "Main"
+  ],
+  "designIntent": "顶栏 h-12(48) → 52，NomiAgentFace 38 → 46：头像说这一轮整体姿态。本轮回复正文最后一行下方加一条无边框状态行：B2 三柱（品牌标的两竖 + 斜柱，无底块、无眼睛）+ 一句短状态 + 本轮用时。6 态（thinking / tool / synthesizing / streaming / retrying / stopped）只读主进程那一份 activity；工具返回到模型出字之间（synthesizing）不再空白。渲染端补「假思考行」、思考行自带秒表与闪字一并删掉。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "2026-12-20 读了 docs.tapnow.ai 起始页、/zh/docs/agent/tapnow-agent、/zh/docs/agent/chat-with-agent：只写了 ⌘J / Ctrl J 或点「画布右下角的 Agent 图标」打开 Agent、追问「集中显示在输入框上方」；回复中 / 工具后等待的状态行与动效、头部头像尺寸均未写。应用内要登录，本线没有截图（缺口）。LibTV 更新日志页（libtv.com/feature-updates）正文未渲染出，没读到。"
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Roles/status_role",
+      "takeaway": "role=\"status\" 是给不够格做 alert 的提示用的 live region，隐含 aria-live=\"polite\"、aria-atomic=true（2026-12-20 读）",
+      "decisionImpact": "确认了：尾行用 role=status，状态词变化时读屏礼貌播报；秒数放 aria-hidden，不每秒播一次"
+    },
+    {
+      "url": "https://github.com/vercel/ai-elements/blob/main/packages/elements/src/shimmer.tsx",
+      "takeaway": "AI Elements 只带一个 Shimmer（渐变扫字）文字效果，README 没有专门的 thinking/loading 指示组件；项目写明 2026-11 底起弃用转 shadcn（2026-12-20 读）",
+      "decisionImpact": "改了：不沿用今天思考行的 V4Shimmer 扫字（背景渐变每帧重绘），换成只动 transform/opacity 的三柱；没有现成组件可接，三柱几何从我们自己的 NomiMarkShapes 派生"
+    },
+    {
+      "url": "https://web.dev/articles/animations-guide",
+      "takeaway": "只动 transform 与 opacity，浏览器可在合成层完成、跳过布局与绘制（2026-12-20 读）",
+      "decisionImpact": "确认了：三柱只动 scaleY + opacity；★7 验收看 Performance 面板无 Layout / Paint"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "尾行工具名",
+      "max": "英文「Permanently delete a model connection」，整行 304.7px > 320 面板可用 290",
+      "source": "src/i18n/locales/agentResident.ts toolModelRemove；本机 Chromium + Inter 实测",
+      "layout": "只截工具名（min-width:0 + ellipsis），三柱与秒数 flex:none",
+      "board": "P0U1AgentTopbar",
+      "element": "tail.status-line"
+    },
+    {
+      "where": "尾行秒数",
+      "max": "「59m 59s」46.4px（SF Mono 11）；≥1h 写「1h 02m」",
+      "source": "本机实测",
+      "layout": "固定在状态词后 6px，tabular-nums，不换行",
+      "board": "P0U1AgentTopbar",
+      "element": "tail.status-line"
+    }
+  ],
+  "elements": [
+    {
+      "id": "agent.header.face-46",
+      "label": "面板顶栏 52px，左上 NomiAgentFace 46（u=46/28），字标与状态字间距 8，右侧三钮 28×28 不变",
+      "anchor": "[data-board=\"agent.header.face-46\"]",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ]
+    },
+    {
+      "id": "tail.status-line",
+      "label": "回复尾状态行：B2 三柱 14 + 间距 8 + 状态词（caption ink-60）+ 间距 6 + 本轮用时（mono micro ink-40），min-h 28，无边框无底色；6 态",
+      "anchor": "[data-board=\"tail.status-line\"]",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4TailStatus.tsx",
+        "action": "create"
+      },
+      "states": [
+        "loading",
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text"
+      ]
+    },
+    {
+      "id": "tail.b2-mark",
+      "label": "B2 三柱：NomiMarkShapes 去底块，两竖 4×17 rx1.2 + 斜柱，viewBox 28 画 14；scaleY 1→.45 + opacity 1→.5，1250ms，错开 0/160/320ms；stopped / 减弱动效 / 隐藏 / 收起时不挂动画",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/design/identity.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "loading",
+        "dark"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "回合在跑但还没有任何输出时，让人知道没卡住",
+      "before": "useAgentPanelV4Data 渲染端自己判断「在跑且最后一条是用户」就补一行假思考行「正在想…」",
+      "after": "tail.status-line",
+      "placement": "direct",
+      "ifRemoved": "工具返回到模型出字之间一片空白，创作者以为做完了（P0-U1 原问题）"
+    },
+    {
+      "function": "思考进行时的秒表与闪字",
+      "before": "V4Thinking 自带 setInterval 秒表 + V4Shimmer 扫字",
+      "after": "tail.status-line",
+      "placement": "direct",
+      "ifRemoved": "思考很久时不知道过了多久；现在秒数只在尾行一处、由主进程起点算"
+    },
+    {
+      "function": "头部「正在做…」",
+      "before": "顶栏头像右侧 caption accent",
+      "after": "agent.header.face-46",
+      "placement": "direct",
+      "ifRemoved": "上翻看历史时看不到尾行，就不知道 Nomi 还在跑"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "Agent 面板（常驻宿主，停靠 / 浮窗 / 收起同一棵树）",
+      "files": [
+        "src/workbench/ai/ProjectAgentResidentShell.tsx"
+      ],
+      "board": "P0U1AgentTopbar",
+      "element": "agent.header.face-46"
+    },
+    {
+      "place": "设计实验室 v4 屏（同一个生产组件，同一张图覆盖）",
+      "files": [
+        "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+        "src/devlab/designLab/v4/b2cFormFixtures.tsx",
+        "src/devlab/designLab/v4/states/01-vocabulary.tsx",
+        "src/devlab/designLab/v4/states/03-flow.tsx"
+      ],
+      "board": "P0U1AgentTopbar",
+      "element": "tail.status-line"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "P0-U1 四条约束：6 态只读主进程一份执行状态、Ask/Spend 礼让由同一份状态决定；文案短到 320 不截断、截断只给工具名；右下球 52×52 拖在外壳安全区内、缩窗收回、保留按钮与 ⌘J、5px 分界；加画外壳安全区与窄窗生成框两块",
+      "source": "PR #1924 评论（Mac 协调，2026-12-20）",
+      "stillValid": "算数：本目录按此出图"
+    },
+    {
+      "what": "小的可见改动由协调自批，大的交用户",
+      "source": "协调会话 2026-12-14 决定；docs/engineering/design-pipeline.md「谁拍板」",
+      "stillValid": "算数：协调已写「小界面我当轮定」"
+    },
+    {
+      "what": "12-02：面板头部活形象 28px → 38px，顶栏 h-12",
+      "source": "docs/design/boards/2026-12-02-ux-u1-agent-topbar/UxU1AgentTopbar.board.json",
+      "stillValid": "被本板替换（38 → 46、48 → 52）；实现 PR 同一提交改旧板对应元素"
+    },
+    {
+      "what": "09-21：回合中要把重试说出来（正在重试 a/n）",
+      "source": "src/i18n/locales/agentPanelV4.ts processRetryingDetail 注释（用户拍板②）",
+      "stillValid": "算数：retrying 态复用 agentPanelV4.retrying"
+    }
+  ]
+}
