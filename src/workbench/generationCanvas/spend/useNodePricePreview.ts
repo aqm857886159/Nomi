@@ -2,6 +2,7 @@ import React from 'react'
 import type { VendorPricePreview, VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/generationNodeKinds'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
 import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
@@ -29,7 +30,10 @@ const LAYER_SPLIT_PRICE_PLACEHOLDER = 'nomi-local://asset/layer-split-price-plac
  */
 export function priceRequest(node: GenerationCanvasNode, graph: ComposerGraph): VendorPriceRequest | null {
   // 目录行能带用户填价的媒体节点都问价目主人（音频只有用户填了价才有数；官方价目只覆盖图片 / 视频，主人自己判）。
-  if (!['image', 'video', 'audio'].includes(node.kind)) return null
+  // 按节点登记表的出图 / 出视频 / 出音频种类认，不按 kind 字面：角色卡、场景卡、首帧卡也是出图节点（旧写法只认 image / video，
+  // 它们的发送键、确认卡上永远是「价未知」）。
+  const execution = isGenerationNodeKind(node.kind) ? getGenerationNodeExecutionKind(node.kind) : undefined
+  if (execution !== 'image' && execution !== 'video' && execution !== 'audio') return null
   try {
     const prompted = node.prompt?.trim() ? node : { ...node, prompt: '…' }
     const draft = layerSplitComposerState(node, graph)?.inputCount === 0

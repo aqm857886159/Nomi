@@ -14,7 +14,7 @@ import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardP
 import type { PlanRow } from '../../../shared/PlanRows'
 import type { PriceCandidate } from '../../../generationCanvas/spend/useNodePricePreview'
 
-const calls = vi.hoisted(() => ({ execute: vi.fn(), consent: vi.fn(), open: vi.fn() }))
+const calls = vi.hoisted(() => ({ execute: vi.fn(), consent: vi.fn(), open: vi.fn(), imageDefault: {} as { modelKey?: string; modelVendor?: string } }))
 vi.mock('../../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ projects: { applyCanvasNodePatch: vi.fn(async () => ({ applied: true })) } }) }))
 vi.mock('../../../library/localProjectStore', () => ({
   readLocalProjectAsync: async () => null,
@@ -26,7 +26,7 @@ vi.mock('../../../generationCanvas/runner/nodeModelHealth', () => ({ recordNodeM
 vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: async () => [] }))
 vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/agent/availableModels')>(),
-  resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => [],
+  resolveStoryboardImageDefault: async () => calls.imageDefault, resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => [],
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
   applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; prompt?: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
@@ -48,6 +48,7 @@ const cards: Array<{ planRows?: readonly PlanRow[]; price?: readonly PriceCandid
 beforeEach(async () => {
   vi.clearAllMocks()
   cards.length = 0
+  calls.imageDefault = {}
   calls.open.mockReset().mockResolvedValue([])
   calls.consent.mockReset().mockImplementation(async (input: { shots: Array<{ runRecordId: string }> }) => input.shots.map(shot => `canvas-${shot.runRecordId}`))
   calls.execute.mockReset().mockImplementation(async (node: GenerationCanvasNode) => [result(node.id)])
@@ -136,4 +137,18 @@ it('分镜批量卡每一行都带着要问的价（参考卡按草稿问、镜�
   const rowIds = (cards[0]?.planRows ?? []).map(row => row.id)
   expect(rowIds).toEqual(['anchor:hero', 'anchor:castle', 'shot:shot-1'])
   expect(new Set((cards[0]?.price ?? []).map(candidate => candidate.rowId))).toEqual(new Set(rowIds))
+})
+
+// 草稿那条路真问得出价：选了默认模型时，每一行的问价单都是那家、那个模型（不是全变成「价未知」——
+// 草稿图拼坏时问价会吞错回 null，卡上只剩「价未知」而别的断言照绿，这条专门钉住它）。
+it('分镜批量卡：有默认模型时每一行都问得出价（问价单是那家那个模型，不是空的）', async () => {
+  calls.imageDefault = { modelKey: 'gpt-image-2', modelVendor: 'apimart' }
+  const current = twoAnchors('Hero walks into the Castle')
+  seed(current)
+  await runStoryboardBatch(context(current), rowsOf(current))
+  const price = cards[0]?.price ?? []
+  expect(price.map(candidate => candidate.rowId)).toEqual(expect.arrayContaining(['anchor:hero', 'anchor:castle', 'shot:shot-1']))
+  for (const candidate of price) {
+    expect(candidate.request, candidate.rowId).toMatchObject({ vendorKey: 'apimart', request: { extras: expect.objectContaining({ modelKey: 'gpt-image-2' }) } })
+  }
 })

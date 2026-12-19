@@ -22,6 +22,7 @@
 | 044adb864 / e0e771758 / 0735bd5ff 批量条在窄舞台里的位置与折行 | 布局 | 与价无关（同文件计数） |
 | 4ca736077 补齐主力图片与样片模型发送前约价 | 价目缺行 | 价目数据 |
 | 本次 | 确认卡不问价；逐项分支用 `message: ''` 把整句盖掉（`batchPlanPreview.ts:166`，origin/main） | 出口没有义务问价 |
+| 本次（顺带查出） | 问价入口按 kind 字面只认 `image / video / audio`（`useNodePricePreview.ts:31`，origin/main），角色卡、场景卡、首帧卡也出图却永远「价未知」 | 种类判定没读节点登记表（`getGenerationNodeExecutionKind`），自己另写了一份 |
 
 ### 2. 为什么这一类会一直出现
 「印不印价、问哪一份价」原先由每个弹卡入口自己决定。`confirmGenerationSpend` 的参数里根本没有价这一项，所以新入口最自然的写法就是不带价。批量条和确认卡又各自拼合计的字，每修一处，另一处就落后一步。
@@ -59,6 +60,7 @@
 
 ## 特征测试清单
 - `src/workbench/generationCanvas/spend/itemizedConfirmPrice.test.tsx`：逐项卡、非逐项卡、未知项、全不勾再勾回、勾掉后真发的只有勾着的、勾着的行没有问价单，共 9 条；最早写下的 5 条在旧代码上红。
-- `src/workbench/creation/storyboard/exec/storyboardBatchScope.test.ts`：分镜批量卡的每一行都带问价单。
+- `src/workbench/creation/storyboard/exec/storyboardBatchScope.test.ts`：分镜批量卡的每一行都带问价单；选了默认模型时每一行（含角色卡、场景卡）都问得出那家那个模型的价——旧的种类判定下参考卡那两行是空单，本条在旧代码上红。
+- `src/workbench/generationCanvas/components/BatchPlanOverlay.cost.test.tsx`：合计的前缀按字面钉住（有一项价未知时第一段只带「≥」，其余段各一个「≈」），期望值由同一函数算时比不出叠字。
 - `src/workbench/generationCanvas/spend/spendInitiatorRequired.test.ts`：缺 `price` 编译不过。
 - `src/workbench/generationCanvas/spend/spendQuoteCard.test.ts`：`confirmGenerationSpend` 把问价单原样交给卡，自己不问价。
