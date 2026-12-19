@@ -12,8 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { builtinVendorDeletedUntilKeySaved, deleteModelCatalogModels, ensureBuiltinModelSeeds, readCatalog } from "../catalog/catalogStore";
 import { builtinCatalogModelKeys } from "../catalog/seedBuiltins";
-import { acceptRemoval, callRemovalTool } from "./__tests__/providerRemovalHarness";
-import { CAPABILITY_DIR_ENV } from "./security";
+import { dispatchModelOnboarding } from "./modelOnboarding/dispatch";
 import { createLiveGenerationRuntime } from "./liveGenerationRuntime";
 import { callTool, draftPreviewGate, FAKE_KEY, freshSettingsDir, liveCatalogPlanning, openOldUserDir, restoreSettingsDir } from "./externalAgentGateTestUtils";
 
@@ -33,11 +32,15 @@ vi.mock("electron", async (importOriginal) => {
 afterEach(() => { restoreSettingsDir(); vi.unstubAllEnvs(); });
 
 async function approveWholeRemoval(vendorKey: string, ifUnchanged: string | undefined) {
-  vi.stubEnv(CAPABILITY_DIR_ENV, process.env.NOMI_SETTINGS_DIR!);
-  const { result, prompts } = await callRemovalTool({ vendorKey, ifUnchanged }, acceptRemoval);
-  expect(prompts).toHaveLength(1);
-  expect(result.isError).not.toBe(true);
-  return result.structuredContent;
+  const requestRendererDecision = vi.fn(async (_op: string, _payload: unknown) => ({ confirmed: true }));
+  const result = await dispatchModelOnboarding("model.onboarding.remove", { target: "connection", vendorKey, ifUnchanged }, {
+    owner: "codex", requestRendererDecision,
+  });
+  expect(requestRendererDecision).toHaveBeenCalledTimes(1);
+  expect(requestRendererDecision).toHaveBeenCalledWith("provider.remove.confirm", expect.objectContaining({
+    target: "connection", vendorKey, builtinBackWithKey: vendorKey === "apimart", hasSavedKey: vendorKey === "apimart",
+  }));
+  return result;
 }
 
 const apimartModelKeys = () => new Set(readCatalog().models.filter((model) => model.vendorKey === "apimart").map((model) => model.modelKey));

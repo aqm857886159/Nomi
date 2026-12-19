@@ -1,5 +1,4 @@
 import { CANVAS_READ_CAPABILITY } from '../shared/agentCapabilities/canvasRead'
-import { PROVIDER_REMOVAL_METHODS } from './modelOnboarding/removalContract'
 import { RpcError } from './dispatcher'
 
 export const PROJECT_SESSION_ONLY_METHODS: ReadonlySet<string> = new Set([
@@ -14,8 +13,6 @@ export const PROJECT_SESSION_ONLY_METHODS: ReadonlySet<string> = new Set([
   'asset.read',
   'export.read',
   'nomi_session_open',
-  // App-level removal needs a verified transport connection, but no project lease.
-  ...Object.values(PROVIDER_REMOVAL_METHODS),
 ])
 
 /**
@@ -82,6 +79,7 @@ export const LOCAL_BEARER_ROUTE_REGISTER: Readonly<Record<string, string>> = Obj
   'task.read': '只读单个已提交任务的现状：只走 fetchTaskResult（与画布同一条查询链路），模块里没有提交入口，不花钱、不重提交；任务号不认得就如实说不认得',
   'model.onboarding.try': '试跑一次真实生成，会花钱：钱闸在 spendDecidedByPolicy（用户档位的单一 owner，调用方自报的档位一律不认）+ assertAndConsumeQuotedSpend；非全自动档必须由真人在 Nomi 窗口按下确认，Nomi 没开就诚实失败',
   'model.onboarding.setup': '模型档案接入（modelOnboarding/dispatch 自己判权）',
+  'model.onboarding.remove': '须有签名客户端身份、明确目标和最新目录指纹，且只能由创作者在 Nomi 窗口确认后删除',
 })
 
 /**

@@ -15,8 +15,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { MCP_TOOL_RESOLVER } from "../mcpToolCatalog";
 import { validateToolArguments } from "../mcpProtocol";
 import { dispatch } from "../dispatcher";
-import { acceptRemoval, callRemovalTool } from "../__tests__/providerRemovalHarness";
-import { CAPABILITY_DIR_ENV } from "../security";
 import { mutateCatalog, readCatalog } from "../../catalog/catalogStore";
 import { NEWAPI_VIDEO_CREATE_OP, NEWAPI_VIDEO_QUERY_OP } from "../../catalog/newapiTransport";
 import { deriveModelAvailability } from "../../shared/modelAvailability";
@@ -60,7 +58,6 @@ afterAll(async () => { await new Promise<void>((resolve) => server.close(() => r
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-route-conflict-"));
   vi.stubEnv("NOMI_SETTINGS_DIR", root);
-  vi.stubEnv(CAPABILITY_DIR_ENV, path.join(root, "capability"));
 });
 afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -72,7 +69,14 @@ async function mcp(name: string, args: Json): Promise<Reply> {
   const method = typeof (tool as { resolveMethod?: unknown }).resolveMethod === "function"
     ? (tool as { resolveMethod: (a: Json) => string }).resolveMethod(args)
     : tool.method;
-  return await dispatch(method, tool.build(args) as never, { origin: { host: "codex" } } as never) as Reply;
+  return await dispatch(method, tool.build(args) as never, {
+    origin: { host: "codex" },
+    requestRendererDecision: async (op: string, payload: unknown) => {
+      expect(op).toBe("provider.remove.confirm");
+      expect(payload).toMatchObject({ target: "models", vendorKey: args.vendorKey, modelKeys: [...(args.modelKeys as string[])].sort() });
+      return { confirmed: true };
+    },
+  } as never) as Reply;
 }
 
 const correctCard = (modelKeys: string[] = [MODEL]) => {
@@ -126,9 +130,7 @@ async function walk(exit: Exit, card: Json, name = "Second connection"): Promise
     if ("ifUnchanged" in args) { expect(fingerprint, "the fingerprint comes from the read step before it").not.toBe(""); args.ifUnchanged = fingerprint; }
     if ("declaration" in args) args.declaration = JSON.stringify(card);
     if ("name" in args) args.name = name;
-    const result = step.tool === "nomi_remove_provider"
-      ? (await callRemovalTool(args, acceptRemoval)).result.structuredContent as Reply
-      : await mcp(step.tool, args);
+    const result = await mcp(step.tool, args);
     if (step.tool === "nomi_read") fingerprint = result.fingerprint;
     results.push(result);
   }
@@ -267,6 +269,7 @@ describe("a card naming several models", () => {
     expect(reply).toMatchObject({ ok: false, code: "route_conflict" });
     expect(reply.conflicts.map((conflict) => conflict.modelKey).sort()).toEqual([MODEL, "second"].sort());
     const removal = reply.exits[0].steps.find((step: ExitStep) => step.tool === "nomi_remove_provider");
+    expect(removal!.arguments.target).toBe("models");
     expect([...(removal!.arguments.modelKeys as string[])].sort()).toEqual([MODEL, "second"].sort());
     expect(readCatalog().models.some((row) => row.modelKey === "brand-new")).toBe(false);
     const keep = untouched();

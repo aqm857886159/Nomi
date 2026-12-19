@@ -22,14 +22,12 @@ import {
   mutateCatalog,
 } from "../../catalog/catalogStore";
 import { readCredentialBinding } from "../../catalog/credentialBinding";
-import type { McpConnectionContext } from "../mcpConnectionContext";
 import { isJsonRecord } from "../../jsonUtils";
 import type { CapabilityOriginHost } from "../security";
 import { getIntegrationSessionService, type IntegrationSessionService } from "../../integrationCertification/integrationSession";
 import { withCredentialElicitationTicket } from "../../integrationCertification/credentialElicitation";
 import { changeIdFor } from "./fingerprint";
-import { dispatchProviderRemoval } from "./providerRemoval";
-import { isProviderRemovalMethod } from "./removalContract";
+import { removeProviderWithConfirmation, type ProviderRemovalDeps } from "./providerRemoval";
 export { currentCatalogFingerprint } from "./providerRemoval";
 import { submitDeclaration } from "./submitDeclaration";
 import { tryModel, type TryModelDeps } from "./tryModel";
@@ -352,24 +350,23 @@ export async function dispatchModelSetup(
 }
 
 /**
- * dispatcher 的那两格（`model.onboarding.*`）。**依赖装配也住这里**，不住 `dispatcher.ts`：
- * 那份是已知巨壳（R9，上限 800 行），而这两格要的东西（会话服务、贴 key 页、一次性票）
- * 与它的其它 case 一个都不共享——装配写在那边只是让巨壳再长六行。
+ * 接入、试跑和永久删除在这里分别装配依赖。删除只接受宿主注入的 Nomi 决策通道。
  */
 export function dispatchModelOnboarding(
   method: string,
   params: Record<string, unknown>,
-  ctx: {
+  ctx: ProviderRemovalDeps & {
     owner: CapabilityOriginHost;
-    connection?: McpConnectionContext;
     sessions?: IntegrationSessionService;
     openCredentialsInNomi?: OnboardingDispatchDeps["openCredentialsInNomi"];
     runTask?: TryModelDeps["runTask"];
     fetchTaskResult?: TryModelDeps["fetchTaskResult"];
     approvalPolicy?: TryModelDeps["approvalPolicy"];
   },
-): Promise<OnboardingResult | OnboardingFailure> | ReturnType<typeof dispatchProviderRemoval> {
-  if (isProviderRemovalMethod(method)) return dispatchProviderRemoval(method, params, ctx.connection);
+): Promise<OnboardingResult | OnboardingFailure> {
+  if (method === "model.onboarding.remove") {
+    return removeProviderWithConfirmation(params, { requestRendererDecision: ctx.requestRendererDecision, signal: ctx.signal });
+  }
   if (method === "model.onboarding.try") {
     if (!ctx.runTask) throw new Error("model.onboarding.try needs the task runner; it runs on the same executor as the canvas.");
     return tryModel({

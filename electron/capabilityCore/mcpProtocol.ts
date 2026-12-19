@@ -31,8 +31,6 @@ import { MCP_TOOL_RESOLVER, READ_RUN_DATA_TARGETS, presentCanvasRead, presentTim
 import { BUILTIN_MCP_CLIENTS } from '../shared/mcpClientRegistry'
 import { readDiscovery, publicToolReply, toolErrorResult } from './mcpToolErrorResults'
 import { registerMcpResourceAndPromptHandlers } from './mcpProtocolResources'
-import { MODEL_ONBOARDING_REMOVE_CAPABILITY } from '../shared/agentCapabilities/modelOnboarding'
-import { removalFailure } from './modelOnboarding/removalContract'
 import { dispatchMcpToolCall } from './mcpProtocolToolDispatch'
 export type { GenerationGateChallengeProjection, GenerationGateConfirmation, GenerationGateVerificationResult } from './mcpGateConfirmation'
 
@@ -276,10 +274,6 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     })
     const rawArgs = params.arguments
     const invalid = validateToolArguments(tool.name, tool.runtimeInputSchema, rawArgs === undefined ? {} : rawArgs)
-    if (tool.method === MODEL_ONBOARDING_REMOVE_CAPABILITY.id
-      && (invalid || !MODEL_ONBOARDING_REMOVE_CAPABILITY.inputSchema.safeParse(rawArgs).success)) {
-      return publicToolReply(buildToolResultPayload(tool.name, {}, removalFailure('invalid_scope')))
-    }
     if (invalid) return toolErrorResult(tool.name, invalid, locale())
     const args = (rawArgs as Record<string, unknown>) || {}
     const rawToken = ctx.mcpReq._meta?.progressToken

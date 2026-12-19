@@ -11,19 +11,21 @@
 | 提交 / bug | 直接原因 | 类 |
 |---|---|---|
 | 828739cc9 删除 | 省略 modelKeys 和 [null] 都落入整连接删除，["keep"] 触发子集删除。三次均无本人确认，写后才返回 user_sees_confirm_card | 目标与授权没有共同约束写入 |
-| 本次 MCP 回包 | 删除失败只在内层写 ok:false | 调用方看不到领域失败 |
+| 第一轮 931a5ac39 | 外部客户端可以自行回答表单，省略 modelKeys 仍然代表整家删除 | 可信决定与删除范围分离 |
+| 原 MCP 回包 | 删除失败只在内层写 ok:false | 调用方看不到领域失败 |
 | 95f577c9a、8ed1cb0e3 旧案 | 前者收回手写表单协议，后者修复审批反馈与错误证据传递 | 传输层推断领域决定会丢失原意 |
 
 ### 2. 为什么反复出现
 
-最早漏在接口设计。旧 removeProvider 接受普通参数，过滤空值抹掉了“非法子集”和“整连接”的区别，且能直接调用两个删除函数。按铁律 ⑫「点了=以为的」，应对照表单所列目标与最终目录、密钥变化。工具标注、指纹和事后文案均无法证明这一步。
+最早漏在接口设计。旧 removeProvider 接受普通参数，过滤空值抹掉了“非法子集”和“整连接”的区别，且能直接调用两个删除函数。按铁律 ⑫「点了=以为的」，应对照 Nomi 窗口所列目标与最终目录、密钥变化。第一轮测试由模拟客户端回答自己的问题，漏掉了信任边界。工具标注、指纹和事后文案均无法证明这一步。
 
 ### 3. 不改结构的预测
 
 | 预测 | 量具与预期 |
 |---|---|
-| 宿主自动放行或绕开表单直调仍能删 | 用新指纹直调、缺表单、拒绝、取消、超时分别试，实际删除均为 0。直调返回 `ok: false`，经 MCP 调用还须返回 `isError: true` |
-| 一次同意会被挪给别的目标或执行两次 | 改范围、改指纹、跨会话、过期均为 0 次。并发兑换同一有效收据只能成功一次，子集以外及密钥不变 |
+| 宿主能自行同意 | 无窗口、伪造同意、目标缺失或有歧义、取消、拒绝均应写入 0 次。有效请求在等待时目录字节不变。MCP 领域失败须返回 `isError: true` |
+| 等待期间换了密钥也能删，断开后仍能点 | 单改密钥、映射、名称或模型清单均须拒绝过期提案。请求中断后立即结束等待，迟到点击不得写入 |
+| 只拦不删也能通过测试 | 本人在 Nomi 确认子集后仅指定模型和映射消失，确认整家后连接、模型与密钥一并删除 |
 
 2027-01-19 按根因合同和下列测试复查，任何一项不符重开，追查是否还有绕过主进程的写入口。
 
@@ -34,21 +36,21 @@
 ### 5. 这一整块归谁（P0）
 
 这一整块：MCP 永久删除从本人决定到目录提交及工具结果的完整路径。
-归谁：官方 @modelcontextprotocol/server 2.3.0（package.json:284、electron/capabilityCore/mcpElicitation.ts:48）负责表单，主进程 electron/capabilityCore/modelOnboarding/providerRemoval.ts:141 独占工具删除决策。
-我们哪里绕开了它：828739cc9 的 electron/capabilityCore/modelOnboarding/dispatch.ts:340 直接从工具参数走到写入，跳过原生表单，未要求一次性授权。
+归谁：主进程 `removeProviderWithConfirmation` 负责范围与提交，electron/capabilityCore/rendererBridge.ts:250 的 requestRendererDecision 负责收发，src/design/confirmDialog.tsx:19 的 ConfirmDialogHost 负责展示与点击。
+我们哪里绕开了它：原派发器直接调用删除函数，第一轮又另建收据和外部表单。两条路都没有经过现有的应用内确认框。
 
-`mcp-protocol` 的删除确认在 2026-12-20 接入现有 SDK。SDK 不掌握本机目录、密钥变更与事务，这些检查由 Nomi 负责。转发桥的替换沿用 `docs/engineering/self-written.json:1575` 的条件，待 mcp-remote 通过会话恢复与冷启动实测或 Claude Desktop 原生支持 Streamable HTTP 后退役。
+`mcp-protocol` 负责把提案送到主进程。SDK 无法证明 Nomi 窗口内的点击，沿用受信 Electron IPC。转发桥的退役条件仍见 `docs/engineering/self-written.json`，本轮不改运输协议。
 
 ### 6. 三条路对比
 
 | 选项 | 做什么 | 代价 | 复发入口 | 风险 | 推荐 |
 |---|---|---|---|---|---|
 | 沿原方向修 | 只在工具提示中强调危险 | 依赖宿主配置 | 自动批准、直调 | 误删 | 否 |
-| 换一种做法 | 本次按每次删除用 §5 SDK 独立询问，主进程绑定会话、目标、指纹与期限，消费一次并在事务内复核 | 每批多一次本人确认 | 旧裸写入口删除，伪造工具参数不能授权 | 仍依赖宿主如实转交本人答复 | 是 |
+| 换一种做法 | 明确目标，复用全局危险操作确认框，在目录事务内复核 | 每批须在 Nomi 里点一次 | 删除裸写与外部答复入口 | 无窗口时需先打开应用 | 是 |
 | 删掉 | 仅下架删除工具，老用户转设置页受信 IPC，保留原目录 | 冲突替换流程中断 | 该工具入口消失 | 丢失合法能力 | 否 |
 
 ### 7. 用户要权衡的核心
 
-每次永久删除多确认一次，创作者能核对是否连密钥一起删。缺少表单的客户端明确报错并引导到设置页。
+每次永久删除多确认一次，创作者能核对是否连密钥一起删。客户端无需表单能力。未打开 Nomi 时须先打开应用再提案。
 
-**特征测试清单**　`electron/capabilityCore/` 下的 `modelOnboarding/providerRemoval.test.ts`、`mcpProviderRemovalConfirmation.test.ts`、`modelOnboarding/routeConflictExit.test.ts`、`builtinWholeDeletionReconnect.test.ts`。复盘时因共享锁未跑，真实设置页路径亦待验证。
+**特征测试清单**　`electron/capabilityCore/` 下的 `modelOnboarding/providerRemoval.test.ts`、`mcpLoopbackRpcCall.test.ts`、`modelOnboarding/routeConflictExit.test.ts`、`builtinWholeDeletionReconnect.test.ts`。另见 `src/workbench/capability/providerRemovalConfirm.test.ts` 和 `tests/ux/mcp-l2-journeys.e2e.mjs`。本轮受编辑限制未运行测试，真实应用中英走查待验证。

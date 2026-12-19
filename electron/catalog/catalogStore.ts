@@ -769,11 +769,12 @@ export function mutateCatalog<T>(fn: (tx: CatalogMutation, state: Readonly<Catal
     },
     deleteModels: (targets) => applyModelDeletion(state, targets),
     deleteConnection: (key, suppressBuiltin) => {
-      vendorLineageClosure(state, key).forEach((candidate) => invalidatedVendors.add(candidate));
-      if (suppressBuiltin && !state.suppressedBuiltinVendors?.includes(key)) {
-        state.suppressedBuiltinVendors = [...(state.suppressedBuiltinVendors ?? []), key];
+      const trimmed = String(key || "").trim();
+      vendorLineageClosure(state, trimmed).forEach((candidate) => invalidatedVendors.add(candidate));
+      if (suppressBuiltin && !state.suppressedBuiltinVendors?.includes(trimmed)) {
+        state.suppressedBuiltinVendors = [...(state.suppressedBuiltinVendors ?? []), trimmed];
       }
-      deleteVendorLineageAndRestore(state, key);
+      deleteVendorLineageAndRestore(state, trimmed);
     },
     deleteVendor: (vendorKey) => {
       const key = String(vendorKey || "").trim();

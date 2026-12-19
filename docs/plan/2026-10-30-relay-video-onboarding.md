@@ -249,7 +249,7 @@
 
 两个出口都是现有动作，不加参数、不加流程：
 
-1. `replace_model`（要用户确认）：`nomi_read target=models` 取指纹 → `nomi_remove_provider` 只删冲突的模型 → 同一张卡重交。连接、Key、其他模型不动。
+1. `replace_model`（要用户确认）：`nomi_read target=models` 取指纹 → `nomi_remove_provider target=models` 带上 `vendorKey`、非空冲突列表 `modelKeys` 和 `ifUnchanged` → 在 Nomi 确认只删冲突的模型 → 同一张卡重交。连接、Key、其他模型不动。
 2. `separate_connection`：同一张卡换一个新的连接名重交，不传 `vendorKey`。旧模型和手改路由全保留，新连接要再存一次 Key。
 
 矩阵用真实工具入口把这两个出口都走一遍（schema 校验 + dispatch），覆盖没有归属记录、独立编辑、带 `modeId`、能力合同被改、声明不完整重交五种。

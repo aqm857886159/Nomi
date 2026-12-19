@@ -2,11 +2,11 @@
   "schema_version": 3,
   "id": "2026-12-20-p0-m1-remove-provider-confirm",
   "problem_type": "Independent human authorization for irreversible provider removal",
-  "symptom": "An agent with tool permission and a fresh models fingerprint could permanently delete a connection and its saved credentials without asking. A stale request could look successful to an MCP client.",
-  "direct_cause": "At 828739cc9 the dispatcher called removeProvider with raw params. Empty or malformed model lists collapsed to whole-connection deletion. Only the successful reply mentioned a confirmation card. The canonical MCP result omitted isError on a rejected removal.",
-  "class_root": "The irreversible verb declared a confirmation but the catalog writer required only read freshness. The original onboarding loopback checked the schema and stale fingerprints without proving a human decision preceded the first write.",
+  "symptom": "With a current fingerprint an agent could delete models or a whole connection and its saved key without a click in Nomi. A missing model list could widen the request to the entire connection.",
+  "direct_cause": "The original writer filtered model IDs and inferred scope from the remaining list. Round 1 still inferred whole deletion from omission and allowed an external client to supply a positive answer. Neither required a decision from the Nomi window.",
+  "class_root": "At interface design time the irreversible verb promised a card but the write boundary accepted tool-controlled scope and authority. The onboarding loopback checked stale reads without requiring a pending state and successful, scope-specific in-app decisions.",
   "affected_population": [
-    "Creators using external assistants with automatic tool permission, with or without MCP form support",
+    "Creators using assistants with automatic tool permission, including headless callers",
     "Owners of saved provider keys, built-in connections and individual models on shared connections"
   ],
   "scope_paths": [
@@ -14,15 +14,20 @@
     "electron/capabilityCore/localProjectSessionTransportPolicy.ts",
     "electron/capabilityCore/mcpCapabilityProjection.ts",
     "electron/capabilityCore/mcpLoopbackRpcCall.ts",
-    "electron/capabilityCore/mcpProtocol.ts",
-    "electron/capabilityCore/mcpProtocolToolDispatch.ts",
-    "electron/capabilityCore/mcpProviderRemovalConfirmation.ts",
+    "electron/capabilityCore/mcpToolResultsModelList.ts",
     "electron/capabilityCore/modelOnboarding/dispatch.ts",
     "electron/capabilityCore/modelOnboarding/envelope.ts",
     "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
     "electron/capabilityCore/modelOnboarding/removalContract.ts",
+    "electron/capabilityCore/modelOnboarding/submitDeclaration.ts",
     "electron/capabilityCore/rpcServer.ts",
-    "electron/catalog/catalogStore.ts"
+    "electron/catalog/catalogStore.ts",
+    "electron/shared/agentCapabilities/modelOnboarding.ts",
+    "electron/shared/agentCapabilities/verbs/onboardingVerbs.ts",
+    "electron/shared/contracts/providerRemovalConfirm.ts",
+    "src/i18n/locales/runtime.ts",
+    "src/workbench/capability/capabilityApplyHandler.ts",
+    "src/workbench/capability/providerRemovalConfirm.ts"
   ],
   "entry_points": [
     "MCP tools/call via Node launcher, HTTP or Electron stdio -> main loopback RPC or direct dispatcher -> model.onboarding.remove",
@@ -30,31 +35,26 @@
     "Settings model-catalog IPC and route-conflict replacement steps"
   ],
   "external_sources": [],
-  "internal_only_reason": "The defect is in Nomi's internal dispatch and catalog mutation contract. The existing MCP form client and verified connection owner already supply the answer and authenticated transport identity.",
+  "internal_only_reason": "Nomi owns the strict tool contract, trusted renderer bridge, in-app confirmation primitive and catalog transaction. No external service or package behavior determines who may authorize deletion.",
   "invariants": [
-    "A creator can delete exactly the models shown in the form while retaining the connection, saved keys and sibling models, or explicitly approve removal of one entire connection including saved keys.",
-    "No mutation, suppression or key removal without a fresh single-use grant for this verified connection, exact normalized scope and current catalog. Tool permission and automatic generation approval cannot issue that grant.",
-    "Every rejected removal has an actionable error code in text and structured content and MCP isError true."
+    "Only an explicit models target with nonempty exact IDs can remove models while preserving the connection, its saved key and sibling models. Only an explicit connection target can delete the whole connection and its key.",
+    "The creator sees catalog-derived consequences before any deletion. Only an affirmative reply to this in-app request can lead to a transaction. Neither an external answer nor automatic tool policy is authority.",
+    "Cancellation, unavailable renderer, missing rows, dependent connections and changed targets cannot authorize a deletion. After a successful commit nextAction.kind is none."
   ],
   "invariant_owner_layer": {
     "layer": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
     "tests": [
       "electron/capabilityCore/modelOnboarding/providerRemoval.test.ts",
-      "electron/capabilityCore/mcpProviderRemovalConfirmation.test.ts"
+      "src/workbench/capability/providerRemovalConfirm.test.ts"
     ]
   },
   "context": {
     "kind": "multi-source-drift",
-    "evidence": "The verb promised user_sees_confirm_card while the execution path could report this only after committing deletion. The MCP transport treated domain rejections as successful tool results. A standalone replay of the baseline function with in-memory writers returned ok true and attempted whole deletion for both omitted modelKeys and [null], and attempted subset deletion for a valid list. None received an approval."
+    "evidence": "The irreversible verb promised pre-write confirmation. The original dispatcher returned that marker after deletion and the first revision accepted an external answer independently of Nomi's confirmation host."
   },
   "detected_by": "review",
   "recurrence_check_on": "2027-01-19",
   "doors": [
-    {
-      "kind": "read",
-      "path": "electron/capabilityCore/localProjectSessionTransportPolicy.ts",
-      "symbol": "PROVIDER_REMOVAL_METHODS"
-    },
     {
       "kind": "read",
       "path": "electron/capabilityCore/localProjectSessionTransportPolicy.ts",
@@ -67,23 +67,13 @@
     },
     {
       "kind": "read",
-      "path": "electron/capabilityCore/mcpProtocol.ts",
-      "symbol": "MODEL_ONBOARDING_REMOVE_CAPABILITY"
+      "path": "electron/capabilityCore/mcpLoopbackRpcCall.ts",
+      "symbol": "WAITS_FOR_A_PERSON"
     },
     {
       "kind": "read",
-      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
-      "symbol": "PROVIDER_REMOVAL_METHODS"
-    },
-    {
-      "kind": "read",
-      "path": "electron/capabilityCore/mcpProviderRemovalConfirmation.ts",
-      "symbol": "PROVIDER_REMOVAL_METHODS"
-    },
-    {
-      "kind": "read",
-      "path": "electron/capabilityCore/modelOnboarding/dispatch.ts",
-      "symbol": "dispatchProviderRemoval"
+      "path": "electron/capabilityCore/mcpToolResultsModelList.ts",
+      "symbol": "buildListModelsOutcome"
     },
     {
       "kind": "read",
@@ -93,22 +83,17 @@
     {
       "kind": "read",
       "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
-      "symbol": "removalFailure"
+      "symbol": "readCatalog"
     },
     {
       "kind": "read",
       "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
-      "symbol": "PROVIDER_REMOVAL_METHODS"
+      "symbol": "removalFailure"
     },
     {
       "kind": "read",
       "path": "electron/capabilityCore/modelOnboarding/removalContract.ts",
-      "symbol": "MODEL_ONBOARDING_REMOVE_CAPABILITY"
-    },
-    {
-      "kind": "read",
-      "path": "electron/capabilityCore/modelOnboarding/removalContract.ts",
-      "symbol": "PROVIDER_REMOVAL_METHODS"
+      "symbol": "modelRemoveInputSchema"
     },
     {
       "kind": "read",
@@ -117,8 +102,8 @@
     },
     {
       "kind": "read",
-      "path": "electron/capabilityCore/modelOnboarding/removalContract.ts",
-      "symbol": "removalFailure"
+      "path": "electron/capabilityCore/modelOnboarding/submitDeclaration.ts",
+      "symbol": "modelKeys"
     },
     {
       "kind": "read",
@@ -127,7 +112,17 @@
     },
     {
       "kind": "read",
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "symbol": "requestRendererDecision"
+    },
+    {
+      "kind": "read",
       "path": "electron/catalog/catalogStore.ts",
+      "symbol": "deleteModelCatalogModels"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
       "symbol": "deleteModelCatalogModels"
     },
     {
@@ -137,13 +132,33 @@
     },
     {
       "kind": "read",
-      "path": "electron/main.ts",
-      "symbol": "deleteModelCatalogModels"
+      "path": "electron/shared/agentCapabilities/modelOnboarding.ts",
+      "symbol": "MODEL_REMOVE_TARGET_FIELDS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/onboardingVerbs.ts",
+      "symbol": "modelRemoveInputSchema"
     },
     {
       "kind": "read",
       "path": "electron/shared/agentCapabilities/verbs/onboardingVerbs.ts",
       "symbol": "removeProvider"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/runtime.ts",
+      "symbol": "removeConnectionTitle"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/runtime.ts",
+      "symbol": "removeModelsTitle_one"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/providerRemovalConfirm.ts",
+      "symbol": "providerRemovalConfirmSchema"
     },
     {
       "kind": "write",
@@ -152,48 +167,13 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/mcpLoopbackRpcCall.ts",
-      "symbol": "isRemovalFailure"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/mcpProtocol.ts",
-      "symbol": "removalFailure"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/mcpProtocol.ts",
-      "symbol": "dispatchMcpToolCall"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
-      "symbol": "handleProviderRemovalConfirmation"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/mcpProviderRemovalConfirmation.ts",
-      "symbol": "removalFailure"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/mcpProviderRemovalConfirmation.ts",
-      "symbol": "isRemovalFailure"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/mcpProviderRemovalConfirmation.ts",
-      "symbol": "normalizeRemovalScope"
-    },
-    {
-      "kind": "write",
       "path": "electron/capabilityCore/modelOnboarding/dispatch.ts",
-      "symbol": "dispatchProviderRemoval"
+      "symbol": "removeProviderWithConfirmation"
     },
     {
       "kind": "write",
       "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
-      "symbol": "removalFailure"
+      "symbol": "credentialMaterialSaved"
     },
     {
       "kind": "write",
@@ -203,7 +183,32 @@
     {
       "kind": "write",
       "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+      "symbol": "deleteConnection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+      "symbol": "deleteModels"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+      "symbol": "mutateCatalog"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
       "symbol": "normalizeRemovalScope"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+      "symbol": "removalFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+      "symbol": "vendorLineageClosure"
     },
     {
       "kind": "write",
@@ -212,8 +217,8 @@
     },
     {
       "kind": "write",
-      "path": "electron/capabilityCore/rpcServer.ts",
-      "symbol": "isRemovalFailure"
+      "path": "electron/catalog/catalogStore.ts",
+      "symbol": "applyModelDeletion"
     },
     {
       "kind": "write",
@@ -222,68 +227,77 @@
     },
     {
       "kind": "write",
-      "path": "electron/catalog/catalogStore.ts",
-      "symbol": "applyModelDeletion"
+      "path": "electron/shared/contracts/providerRemovalConfirm.ts",
+      "symbol": "hasUnsafeRemovalCharacters"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "confirmProviderRemovalForAgent"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/providerRemovalConfirm.ts",
+      "symbol": "confirmDialog"
     }
   ],
   "door_reduction": {
-    "before": 14,
-    "after": 35,
-    "why_not": "Settings and MCP serve different users. Settings continues through trusted IPC. The transport, authentication and catalog transaction are separate responsibilities. Only the main removal owner verifies a decision and spends a grant."
+    "before": 35,
+    "after": 37,
+    "why_not": "The count includes both display languages, the IPC payload contract, the existing Settings entry points and catalog helpers. Settings serves direct creator edits. The renderer only presents the request. Exactly one onboarding owner can commit either branch after the decision."
   },
-  "generality_proof": "Both MCP hosts retain their verified connection across a read-only challenge, a raw form answer and receipt consumption. The public strict schema has no approval fields. The catalog mutation receives only the authorized discriminated scope, checks every requested model, and refuses a connection deletion that would also erase dependent vendors.",
+  "generality_proof": "All onboarding calls reach one main-process owner. Both strict targets are published through the same flattened verb and checked again on raw dispatch. No request field can provide an approval. Main captures the exact normalized proposal, asks the trusted Nomi window once and checks the latest catalog inside the transaction. Headless dispatch has no decision channel.",
   "shared_boundaries": [
     {
       "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
-      "symbol": "dispatchProviderRemoval",
-      "responsibility": "Own normalized scopes, authenticated single-use challenges and grants, live catalog checks and the only irreversible onboarding write."
+      "symbol": "removeProviderWithConfirmation",
+      "responsibility": "Own the read-only preflight, in-app decision, cancellation and atomic compare-and-delete."
     },
     {
-      "path": "electron/capabilityCore/mcpProviderRemovalConfirmation.ts",
-      "symbol": "handleProviderRemovalConfirmation",
-      "responsibility": "Ask an independent MCP form question about the exact main-issued scope. Keep challenge and receipt tokens off the model surface."
+      "path": "electron/shared/agentCapabilities/modelOnboarding.ts",
+      "symbol": "modelRemoveInputSchema",
+      "responsibility": "Require an explicit target and reject any model list on a whole-connection request."
+    },
+    {
+      "path": "src/workbench/capability/providerRemovalConfirm.ts",
+      "symbol": "confirmProviderRemovalForAgent",
+      "responsibility": "Validate the display payload and open the existing destructive confirmation dialog."
     }
   ],
   "same_class_entry_points": [
     {
-      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
-      "entry_point": "dispatchMcpToolCall",
-      "disposition": "enforced",
-      "evidence": "Routes removal through the form regardless of tool hints and generation policy."
-    },
-    {
       "path": "electron/capabilityCore/rpcServer.ts",
       "entry_point": "startRpcServer",
       "disposition": "enforced",
-      "evidence": "The loopback connection comes from verified client proof and connection attestation. Bare bearer access cannot reach removal."
+      "evidence": "The GUI passes its trusted decision function and disconnect signal to dispatchAndEnrich. Request parameters never supply that function."
     },
     {
       "path": "electron/capabilityCore/mcpStdioServer.ts",
       "entry_point": "createMcpStdioDirectInvoker",
       "disposition": "enforced",
-      "evidence": "Direct stdio already supplies the verified connection to the same dispatcher."
+      "evidence": "Direct headless dispatch omits the renderer decision dependency, so even valid proposals fail closed."
     },
     {
       "path": "electron/capabilityCore/modelOnboarding/submitDeclaration.ts",
-      "entry_point": "route_conflict",
+      "entry_point": "submitDeclaration",
       "disposition": "enforced",
-      "evidence": "Replacement instructions still point to the public removal tool, including an explicit subset of model IDs."
+      "evidence": "Conflict replacement explicitly proposes only the conflicting models through the same removal verb."
     },
     {
       "path": "electron/main.ts",
       "entry_point": "registerSyncIpc",
       "disposition": "not-affected",
-      "evidence": "Trusted Settings uses the model-catalog vendor, model and models delete IPC handlers independently of onboarding."
+      "evidence": "Creators still use the existing Settings IPC for their own direct catalog edits."
     }
   ],
   "recurrence_of": null,
   "recurrence": {
     "classification": "recurring",
-    "reason": "Any signed tool session could bypass the declaration, including replacements, direct calls and a second attempt with a different provider or list.",
+    "reason": "Any tool client could omit a scope, report an affirmative answer or issue another request while the user changes the catalog.",
     "same_class_scan": [
-      "git grep for removeProvider, model.onboarding.remove, nomi_remove_provider, remove_model_provider and MODEL_ONBOARDING_REMOVE_CAPABILITY. The 0.24.0 fixture generator is inert historical text.",
-      "Compared document and timeline flags against the generation gate's main-process raw answer verifier and the 2026-09-11 legacy spend door. A boolean cannot establish irreversible consent.",
-      "Traced deleteModelCatalogVendor and deleteModelCatalogModels through the IPC registrations, vendor lineage and built-in suppression. Mapped production calls with scripts/door-map.mjs mapDoors."
+      "git grep for nomi_remove_provider, model.onboarding.remove, remove_model_provider and modelRemoveInputSchema across callers and projections.",
+      "Compared the generation decision race in runOwnedGenerationGateAuthority.ts and trusted sender checks in rendererBridge.ts with the former external approval path.",
+      "Traced deleteModelCatalogVendor and deleteModelCatalogModels through catalogStore, main, runtime and desktopClient. Retained relevant Round 1 door-map entries and checked changed references by source inspection under the edit-only lock."
     ]
   },
   "prevention": {
@@ -291,36 +305,35 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
     "enforcement_path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
-    "invariant": "Only the verified single-use receipt can supply an approved scope to the onboarding catalog mutation.",
-    "failure_mode": "Missing form, declined or cancelled answer, invalid scope, missing target, expiry, replay and changed catalog all leave the catalog untouched. The caller receives a recovery step.",
+    "invariant": "The only onboarding write runs in the continuation of a trusted Nomi confirmation for one explicitly tagged proposal whose catalog state is still current.",
+    "failure_mode": "Invalid scope, refusal, cancellation, a missing window or changed catalog leaves the target untouched and returns an actionable failure.",
     "exception_policy": "none",
-    "strategy": "Remove the raw deletion branch. Bind a short-lived main-process challenge to the normalized scope and authenticated session. Exchange it once for an opaque grant only on accept with confirm true. Consume before checking and applying the same request in a single catalog transaction.",
+    "strategy": "Delete the immediate mutation and parallel external approval routes. Derive one strict tagged schema for tool and dispatcher. Use requestRendererDecision, trusted IPC, handleCapabilityApply and confirmDialog. Recheck the public fingerprint and private vendor revision in mutateCatalog before invoking the scoped writer.",
     "artifacts": [
-      "electron/capabilityCore/dispatcher.ts",
-      "electron/capabilityCore/localProjectSessionTransportPolicy.ts",
-      "electron/capabilityCore/mcpCapabilityProjection.ts",
-      "electron/capabilityCore/mcpLoopbackRpcCall.ts",
-      "electron/capabilityCore/mcpProtocol.ts",
-      "electron/capabilityCore/mcpProtocolToolDispatch.ts",
-      "electron/capabilityCore/mcpProviderRemovalConfirmation.ts",
-      "electron/capabilityCore/modelOnboarding/dispatch.ts",
-      "electron/capabilityCore/modelOnboarding/envelope.ts",
       "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
       "electron/capabilityCore/modelOnboarding/removalContract.ts",
+      "electron/shared/agentCapabilities/modelOnboarding.ts",
+      "src/workbench/capability/providerRemovalConfirm.ts",
       "electron/capabilityCore/rpcServer.ts",
+      "electron/capabilityCore/modelOnboarding/dispatch.ts",
       "electron/catalog/catalogStore.ts"
     ]
   },
   "regression_tests": [
     "electron/capabilityCore/modelOnboarding/providerRemoval.test.ts",
-    "electron/capabilityCore/mcpProviderRemovalConfirmation.test.ts",
+    "src/workbench/capability/providerRemovalConfirm.test.ts",
     "electron/capabilityCore/builtinWholeDeletionReconnect.test.ts",
+    "electron/capabilityCore/mcpSurfaceCollapse.test.ts",
+    "electron/capabilityCore/mcpOnboardingLoopback.test.ts",
+    "electron/capabilityCore/mcpLoopbackRpcCall.test.ts",
+    "electron/capabilityCore/mcpToolResults.test.ts",
     "electron/capabilityCore/modelOnboarding/routeConflictExit.test.ts",
-    "tests/ux/mcp-l2-journeys.e2e.mjs"
+    "tests/ux/mcp-l2-journeys.e2e.mjs",
+    "tests/ux/packaged-mcp-smoke.e2e.mjs"
   ],
   "class_regression_tests": [
     "electron/capabilityCore/modelOnboarding/providerRemoval.test.ts",
-    "electron/capabilityCore/mcpProviderRemovalConfirmation.test.ts"
+    "src/workbench/capability/providerRemovalConfirm.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
@@ -328,16 +341,17 @@
       "electron/capabilityCore/modelOnboarding/dispatch.ts",
       "electron/capabilityCore/modelOnboarding/envelope.ts"
     ],
-    "rationale": "Delete the exported raw mutator, empty-list widening and the post-deletion confirmation marker. The verb continues to advertise the real pre-write question."
+    "rationale": "Removed the immediate writer, implicit whole-connection scope and post-deletion confirmation marker. Round 1 external challenges, grants and form handling are gone."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
-    "rationale": "No SDK behavior or version change is needed. Nomi owns removal scope, receipt lifetime, write authority and the interpretation of its domain failures.",
+    "rationale": "Nomi already owns the trusted IPC channel, destructive dialog and catalog transaction. No SDK changes are required.",
     "exit_criteria": []
   },
-  "migration": "No catalog migration. Existing modelKeys omission still means an entire connection, explicitly named on the form. Older clients without form support can use Settings. No outstanding approvals survive a process restart.",
+  "migration": "Existing catalogs and Settings actions are unchanged. Clients must now send an explicit target. An old request without a target fails closed and a new proposal requires a fresh click inside Nomi.",
   "residual_risks": [
-    "A verified MCP client is trusted to present the form and return the user's actual answer, as for generation. Nomi cannot observe the click inside another client.",
-    "Recheck on 2027-01-19 with the rejection and success matrices and the packaged MCP journey. Any unauthorized write, false success or blocked approved deletion reopens the issue."
+    "Only static inspection was allowed during Round 2. Rerun the door map, schema and contract checks, regression tests and bilingual packaged MCP journey after the shared lock is released.",
+    "After cancellation a queued or visible dialog can still be dismissed. The original request no longer consumes its answer.",
+    "On 2027-01-19 recheck that all unauthorized attempts leave catalog bytes unchanged and both approved scopes delete exactly their intended rows. Reopen on any mismatch."
   ]
 }

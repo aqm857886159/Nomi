@@ -2,7 +2,7 @@ import type { RemovalFailureCode } from "./removalContract";
 import type { DeclaredRouteConflict } from "../../catalog/declaredProviderRegistration";
 
 /**
- * 接模型两个工具共用的返回信封（方案 §4.3）。
+ * 接入、试跑和删除共用的返回信封（方案 §4.3）。
  *
  * 这份信封里最重要的一格是 `unverified`：它把「接好了吗」从一个模型要靠语气拿捏的问题，
  * 变成一个它手里有答案的问题。只要里面还有 `model_produces_output`，它就**不能**说「接好了」。
@@ -43,6 +43,7 @@ export type BlastRadius = {
   outboundRequests: Array<{ origin: string; count: number; billable: boolean }>;
 };
 
+/** 删除的确认框在写入前等待。成功回包时已执行完毕，nextAction.kind 为 none。 */
 type OnboardingNextActionKind =
   | "none" | "user_sees_key_page" | "user_sees_spend_card" | "waiting_for_user" | "working";
 
@@ -82,7 +83,7 @@ export type OnboardingRejection = {
 /** 一个走得通的下一步：每步都是现有工具 + 参数，尖括号里的是调用方要填的占位。 */
 export type OnboardingExit = {
   id: string;
-  /** 这条出口有不可逆的一步，要先给用户看、等一句同意。 */
+  /** 这条出口有不可逆的一步，必须等创作者在 Nomi 窗口确认。 */
   needsUserConfirmation: boolean;
   summary: string;
   steps: Array<{ tool: string; arguments: Record<string, unknown> }>;

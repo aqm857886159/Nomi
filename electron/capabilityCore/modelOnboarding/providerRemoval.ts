@@ -1,49 +1,26 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { builtinVendorSeed } from '../../catalog/builtinVendorSeeds'
-import { mutateCatalog, readCatalog, type CatalogMutation } from '../../catalog/catalogStore'
+import { mutateCatalog, readCatalog } from '../../catalog/catalogStore'
+import { credentialMaterialSaved } from '../../catalog/secrets'
 import type { CatalogState } from '../../catalog/types'
 import { vendorLineageClosure } from '../../catalog/vendorLineageLifecycle'
 import { isJsonRecord } from '../../jsonUtils'
-import { assertVerifiedMcpConnectionContext, type McpConnectionContext } from '../mcpConnectionContext'
-import { noBlast, type OnboardingResult } from './envelope'
+import type { ProviderRemovalConfirmPayload } from '../../shared/contracts/providerRemovalConfirm'
+import { ignoreExpectedError } from '../../shared/expectedError'
+import { noBlast, type OnboardingFailure, type OnboardingResult } from './envelope'
 import { catalogFingerprint } from './fingerprint'
-import {
-  normalizeRemovalScope, PROVIDER_REMOVAL_METHODS, removalFailure, removalScopeDigest,
-  type RemovalMethod, type RemovalScope,
-} from './removalContract'
+import { normalizeRemovalScope, removalFailure, type RemovalScope } from './removalContract'
+
+export type ProviderRemovalDeps = {
+  requestRendererDecision?: (op: string, payload: unknown) => Promise<unknown>
+  signal?: AbortSignal
+}
 
 export function currentCatalogFingerprint(catalog: Readonly<CatalogState> = readCatalog()): string {
   return catalogFingerprint(catalog.models.map(row => ({ vendor: row.vendorKey, modelKey: row.modelKey })))
 }
 
-type Binding = Readonly<{
-  principal: string
-  sessionId: string
-  scopeDigest: string
-  expiresAt: number
-  targetRevision: string
-}>
-type Grant = Binding & { phase: 'approved' }
-type Challenge = Binding & { phase: 'pending' }
-type Failure = ReturnType<typeof removalFailure>
-
-// Opaque handles only. No signed bearer survives a restart or a switch between GUI and headless.
-const tickets = new Map<string, Challenge | Grant>()
-const TTL_MS = 60_000
-
-function take(token: unknown, connection: McpConnectionContext | undefined): Challenge | Grant | Failure {
-  if (!connection || typeof token !== 'string' || !token) return removalFailure('approval_required')
-  assertVerifiedMcpConnectionContext(connection)
-  const ticket = tickets.get(token)
-  if (!ticket) return removalFailure('replay_rejected')
-  tickets.delete(token) // Burn before validation, including a changed scope or a failed catalog commit.
-  if (ticket.principal !== connection.principal || ticket.sessionId !== connection.sessionId) return removalFailure('approval_required')
-  if (Date.now() >= ticket.expiresAt) return removalFailure('expired')
-  return ticket
-}
-
-// models.list fingerprints identities only. Keep this additional comparison private to main so
-// replacing the connection or saving a new key while the form is open invalidates the old grant.
+// The public fingerprint covers model identities only. Keep this comparison private to main.
 function targetRevision(catalog: Readonly<CatalogState>, scope: RemovalScope): string {
   const key = scope.vendorKey
   return createHash('sha256').update(JSON.stringify([
@@ -52,10 +29,10 @@ function targetRevision(catalog: Readonly<CatalogState>, scope: RemovalScope): s
   ])).digest('hex')
 }
 
-function checkCatalog(catalog: Readonly<CatalogState>, scope: RemovalScope): Failure | undefined {
-  if (scope.catalogFingerprint !== currentCatalogFingerprint(catalog)) return removalFailure('stale_fingerprint')
+function checkCatalog(catalog: Readonly<CatalogState>, scope: RemovalScope): OnboardingFailure | undefined {
+  if (scope.ifUnchanged !== currentCatalogFingerprint(catalog)) return removalFailure('stale_fingerprint')
   if (!catalog.vendors.some(row => row.key === scope.vendorKey)) return removalFailure('not_found')
-  if (scope.scopeKind === 'models') {
+  if (scope.target === 'models') {
     const present = new Set(catalog.models.filter(row => row.vendorKey === scope.vendorKey).map(row => row.modelKey))
     if (!scope.modelKeys.every(key => present.has(key))) return removalFailure('not_found')
   } else if (vendorLineageClosure(catalog, scope.vendorKey).size !== 1) {
@@ -67,91 +44,97 @@ function checkCatalog(catalog: Readonly<CatalogState>, scope: RemovalScope): Fai
   }
 }
 
-function challengeRemoval(input: unknown, connection?: McpConnectionContext) {
-  const now = Date.now()
-  const expiresAt = now + TTL_MS
-  const scope = normalizeRemovalScope(input, expiresAt)
+function confirmationPayload(catalog: Readonly<CatalogState>, scope: RemovalScope): ProviderRemovalConfirmPayload {
+  const { vendorKey, target } = scope
+  const vendorName = catalog.vendors.find(row => row.key === vendorKey)?.name || vendorKey
+  const models = catalog.models.filter(row => row.vendorKey === vendorKey)
+  if (target === 'models') {
+    const labels = new Map(models.map(row => [row.modelKey, row.labelZh]))
+    return {
+      target, vendorKey, vendorName, modelKeys: [...scope.modelKeys],
+      modelLabels: scope.modelKeys.map(key => labels.get(key) || key),
+    }
+  }
+  const seed = builtinVendorSeed(vendorKey)
+  return {
+    target, vendorKey, vendorName, modelCount: models.length,
+    hasSavedKey: credentialMaterialSaved(catalog.apiKeysByVendor[vendorKey]),
+    builtinBackWithKey: Boolean(seed && seed.authType !== 'none'),
+  }
+}
+
+/** The caller proposes a scope. Only the trusted Nomi window can answer this request. */
+export async function removeProviderWithConfirmation(
+  params: unknown,
+  { requestRendererDecision, signal }: ProviderRemovalDeps,
+): Promise<OnboardingResult | OnboardingFailure> {
+  const scope = normalizeRemovalScope(params)
   if (!scope) return removalFailure('invalid_scope')
   const catalog = readCatalog()
   const error = checkCatalog(catalog, scope)
   if (error) return error
-  if (!connection) return removalFailure('approval_required')
-  assertVerifiedMcpConnectionContext(connection)
-  for (const [token, ticket] of tickets) if (ticket.expiresAt <= now) tickets.delete(token)
-  const challengeToken = randomUUID()
-  const scopeDigest = removalScopeDigest(scope)
-  tickets.set(challengeToken, {
-    phase: 'pending', principal: connection.principal, sessionId: connection.sessionId,
-    scopeDigest, expiresAt, targetRevision: targetRevision(catalog, scope),
-  })
-  return { challengeToken, scopeDigest, expiresAt }
-}
+  const beforeRevision = targetRevision(catalog, scope)
+  if (!requestRendererDecision) return removalFailure('approval_required')
+  if (signal?.aborted) return removalFailure('cancelled')
 
-function approveRemoval(params: Record<string, unknown>, connection?: McpConnectionContext) {
-  const ticket = take(params.challengeToken, connection)
-  if ('ok' in ticket) return ticket
-  if (ticket.phase !== 'pending') return removalFailure('replay_rejected')
-  // Same trust boundary as generation's answerFromClient. Never use a permission hint or policy.
-  const answer = params.answer
-  if (!isJsonRecord(answer)) return removalFailure('approval_required')
-  if (answer.action === 'cancel') return removalFailure('cancelled')
-  if (answer.action === 'decline' || (answer.action === 'accept' && answer.confirm === false)) return removalFailure('declined')
-  if (answer.action !== 'accept' || answer.confirm !== true) return removalFailure('approval_required')
-  const receiptToken = randomUUID()
-  tickets.set(receiptToken, { ...ticket, phase: 'approved' })
-  return { receiptToken }
-}
-
-function applyRemoval(tx: CatalogMutation, catalog: Readonly<CatalogState>, scope: RemovalScope, grant: Grant): OnboardingResult | Failure {
-  if (removalScopeDigest(scope) !== grant.scopeDigest) return removalFailure('invalid_scope')
-  const error = checkCatalog(catalog, scope)
-  if (error) return error
-  if (targetRevision(catalog, scope) !== grant.targetRevision) return removalFailure('stale_fingerprint')
-  if (Date.now() >= grant.expiresAt) return removalFailure('expired')
-
-  const { vendorKey } = scope
-  if (scope.scopeKind === 'models') {
-    const { modelKeys } = scope
-    tx.deleteModels(modelKeys.map(modelKey => ({ vendorKey, modelKey })))
-    return {
-      ok: true, vendorKey, state: { vendorKey, deletedModelKeys: modelKeys }, unverified: [],
-      changes: [{ state: 'S11.6', summary: `Deleted ${modelKeys.length} model(s) from ${vendorKey}.` }],
-      blastRadius: { ...noBlast(), modelsDisappearing: modelKeys.length, recordsDeleted: modelKeys.length },
-      nextAction: { kind: 'none', userSees: `${modelKeys.length} model(s) are gone for good. The connection and its key are untouched.` },
+  const payload = confirmationPayload(catalog, scope)
+  try {
+    const asked = requestRendererDecision('provider.remove.confirm', payload)
+    const ABANDONED = Symbol('abandoned')
+    let stopWatching = () => {}
+    const result = signal
+      ? await Promise.race([
+          asked,
+          new Promise<typeof ABANDONED>(resolve => {
+            const onAbort = () => resolve(ABANDONED)
+            signal.addEventListener('abort', onAbort, { once: true })
+            stopWatching = () => signal.removeEventListener('abort', onAbort)
+            if (signal.aborted) onAbort()
+          }),
+        ]).finally(() => stopWatching())
+      : await asked
+    if (result === ABANDONED || signal?.aborted) {
+      asked.catch(error => ignoreExpectedError('provider-removal-abandoned-prompt-rejection', error))
+      return removalFailure('cancelled')
     }
+    if (!isJsonRecord(result) || result.confirmed !== true) return removalFailure('declined')
+  } catch {
+    return removalFailure(signal?.aborted ? 'cancelled' : 'approval_required')
   }
 
-  const deletedCount = catalog.models.filter(row => row.vendorKey === vendorKey).length
-  const seed = builtinVendorSeed(vendorKey)
-  tx.deleteConnection(vendorKey, Boolean(seed))
-  return {
-    ok: true, vendorKey, state: { vendorKey, deleted: true }, unverified: [],
-    changes: [{ state: 'S11.6', summary: `Deleted the ${vendorKey} connection, its saved keys and ${deletedCount} model(s).` }],
-    blastRadius: { ...noBlast(), modelsDisappearing: deletedCount, recordsDeleted: deletedCount + 1 },
-    nextAction: {
-      kind: 'none',
-      userSees: seed && seed.authType !== 'none'
-        ? `${vendorKey} and its saved keys were deleted. Saving this provider's key again (Settings or set_key) brings the connection back with its built-in models.`
-        : `${vendorKey} and its saved keys were deleted. Its models will not return on the next start.`,
-    },
-  }
-}
+  return mutateCatalog<OnboardingResult | OnboardingFailure>((tx, latestCatalog) => {
+    if (signal?.aborted) return removalFailure('cancelled')
+    const changed = checkCatalog(latestCatalog, scope)
+    if (changed) return changed
+    if (targetRevision(latestCatalog, scope) !== beforeRevision) return removalFailure('stale_fingerprint')
 
-/** Only this main-process owner can exchange a human answer for a scoped, single-use grant. */
-export function dispatchProviderRemoval(method: RemovalMethod, params: Record<string, unknown>, connection?: McpConnectionContext) {
-  if (method === PROVIDER_REMOVAL_METHODS.challenge) return challengeRemoval(params, connection)
-  if (method === PROVIDER_REMOVAL_METHODS.approve) return approveRemoval(params, connection)
-  if (!Object.hasOwn(params, 'receiptToken')) {
-    // Keep useful diagnostics for old callers without ever issuing a challenge or touching a writer.
-    const scope = normalizeRemovalScope(params, Date.now() + TTL_MS)
-    if (!scope) return removalFailure('invalid_scope')
-    return checkCatalog(readCatalog(), scope) ?? removalFailure('approval_required')
-  }
-  const grant = take(params.receiptToken, connection)
-  if ('ok' in grant) return grant
-  if (grant.phase !== 'approved') return removalFailure('replay_rejected')
-  if (Object.keys(params).some(key => key !== 'request' && key !== 'receiptToken')) return removalFailure('invalid_scope')
-  const scope = normalizeRemovalScope(params.request, grant.expiresAt)
-  if (!scope) return removalFailure('invalid_scope')
-  return mutateCatalog((tx, catalog) => applyRemoval(tx, catalog, scope, grant))
+    const { vendorKey } = scope
+    if (scope.target === 'models') {
+      const { modelKeys } = scope
+      tx.deleteModels(modelKeys.map(modelKey => ({ vendorKey, modelKey })))
+      return {
+        ok: true, vendorKey, state: { vendorKey, deletedModelKeys: modelKeys }, unverified: [],
+        changes: [{ state: 'S11.6', summary: `Deleted ${modelKeys.length} model(s) from ${vendorKey}.` }],
+        blastRadius: { ...noBlast(), modelsDisappearing: modelKeys.length, recordsDeleted: modelKeys.length },
+        nextAction: { kind: 'none', userSees: `Deleted ${modelKeys.length} model(s). The connection and its key are untouched.` },
+      }
+    }
+
+    const count = latestCatalog.models.filter(row => row.vendorKey === vendorKey).length
+    const seed = builtinVendorSeed(vendorKey)
+    const key = credentialMaterialSaved(latestCatalog.apiKeysByVendor[vendorKey]) ? ' and its saved API key' : ''
+    tx.deleteConnection(vendorKey, Boolean(seed))
+    const summary = `Deleted the ${vendorKey} connection${key} along with ${count} model(s).`
+    return {
+      ok: true, vendorKey, state: { vendorKey, deleted: true }, unverified: [],
+      changes: [{ state: 'S11.6', summary }],
+      blastRadius: { ...noBlast(), modelsDisappearing: count, recordsDeleted: count + 1 },
+      nextAction: {
+        kind: 'none',
+        userSees: seed && seed.authType !== 'none'
+          ? `${summary} Saving this provider's key again brings back the connection and its built-in models.`
+          : summary,
+      },
+    }
+  })
 }

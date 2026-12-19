@@ -8,24 +8,33 @@
   "migration_status": "converged",
   "owner": {
     "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
-    "symbol": "dispatchProviderRemoval"
+    "symbol": "removeProviderWithConfirmation"
   },
   "write_api": [
     {
       "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
-      "symbol": "dispatchProviderRemoval"
-    },
-    {
-      "path": "electron/capabilityCore/mcpProviderRemovalConfirmation.ts",
-      "symbol": "handleProviderRemovalConfirmation"
+      "symbol": "removeProviderWithConfirmation"
     }
   ],
-  "forbidden_derivations": [],
-  "parity_test": "electron/capabilityCore/mcpProviderRemovalConfirmation.test.ts",
+  "forbidden_derivations": [
+    {
+      "symbol": "deleteModelCatalogVendor",
+      "kind": "reference",
+      "why": "设置页通过现有 IPC 直达目录。助手提案只能在 Nomi 确认后由主进程在同一事务内复核并删除。"
+    },
+    {
+      "symbol": "deleteModelCatalogModels",
+      "kind": "reference",
+      "why": "设置页通过现有 IPC 直达目录。助手提案只能在 Nomi 确认后由主进程在同一事务内复核并删除。"
+    }
+  ],
+  "parity_test": "electron/capabilityCore/modelOnboarding/providerRemoval.test.ts",
   "allowed_consumers": [
-    "electron/capabilityCore/modelOnboarding/dispatch.ts",
-    "electron/capabilityCore/mcpProtocolToolDispatch.ts"
+    "electron/catalog/catalogStore.ts",
+    "electron/main.ts",
+    "electron/runtime.ts",
+    "src/api/desktopClient.ts"
   ],
   "since": "2026-12-20",
-  "notes": "主进程为每次删除独立核验表单答复，按连接身份、目录指纹、删除范围和期限签发一次性收据。自动授权、工具标注和目录指纹都不能替代本人确认。设置页保留受信 IPC。"
+  "notes": "主进程只认当前 Nomi 窗口的确认回复。目录模块实现删除，main 和 runtime 注册或转出设置页接口，desktopClient 提供设置页 IPC 调用。工具参数和自动授权均不能代替点击。"
 }

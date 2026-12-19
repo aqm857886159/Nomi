@@ -5,8 +5,6 @@ import type { ProgressReporter } from './mcpProgress'
 import { handleSemanticGenerationGate, waitForOperation } from './mcpSemanticGenerationFlow'
 import { createPlanTrustStore, storyboardConfirmElicit } from './mcpPlanTrust'
 import { elicitCreativeGateDecision } from './mcpCreativeGate'
-import { handleProviderRemovalConfirmation } from './mcpProviderRemovalConfirmation'
-import { PROVIDER_REMOVAL_METHODS } from './modelOnboarding/removalContract'
 import { handleDocumentEditConfirmation } from './mcpDocumentConfirmation'
 import { handleTimelineEditConfirmation } from './mcpTimelineConfirmation'
 import type { createGenerationGateConfirmation } from './mcpGateConfirmation'
@@ -203,11 +201,6 @@ export async function dispatchMcpToolCall(
       requestSignal,
     )
     return answered()
-  }
-
-  if (routedMethod === PROVIDER_REMOVAL_METHODS.execute) {
-    const result = await handleProviderRemovalConfirmation(built, invokeForRequest, elicitation, locale(), requestSignal)
-    return buildToolResultPayload(tool.name, args, result)
   }
 
   if (tool.name === 'nomi_model_setup' && args.action === 'connect_provider') {
