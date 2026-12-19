@@ -1,5 +1,7 @@
 # 设计卡：Agent 模型切换器 M1（单层分签 + 品牌标 + 内联推理 + 搜索）与面板内联错误条（UI-2 + UI-3）
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 改动名：Agent 模型切换器 M1（UI-2）与面板内联错误条（UI-3） | 线/负责人：`ui-agent-model-error` | 类别：[新界面]
 
 > **2026-12-13 范围拆分与定稿更新**：UI-3（面板内联错误卡）已拆出至独立 PR #1928；本 PR (#1915) 专注交付 UI-2（Option M1）+ 全量单源品牌图标 + 图片/视频默认「自动选 / Auto」`IconSparkles`（登记于 `docs/design/nomi-design-system.md` §6），拍板合同落新板 `docs/design/boards/2026-12-13-agent-model-m1/AgentModelM1.board.json`（原 12-05 `AgentModelThinking.board.json` 保持零改动）。

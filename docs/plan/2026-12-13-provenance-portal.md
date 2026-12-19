@@ -1,5 +1,7 @@
 # 4.2b Q-provenance-portal：ProvenancePanel 迁移至 DesignModal Portal
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 改动名：ProvenancePanel 迁移至 DesignModal Portal | 线/负责人：provenance-portal-fix | 类别：[其他]
 
 ### 功能分类

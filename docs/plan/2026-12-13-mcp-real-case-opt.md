@@ -1,5 +1,7 @@
 # 外部助手真实创作流程修复
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 > **PR #1921 Part C 范围收口说明（2026-12-13）**：按协调拍板，本 PR 仅交付纯 Wave 2 MCP P0-M1..M8（协议投影、租约派发、错误单源化、重拉隔离、巨壳拆薄与 25 工具 `tools/list <= 48 KB`）；下方历史记录中的 Wave 1 时间轴共享迁移、`5c0a71092`（`trustedHosts -> direct`）与 `delegatedLocalApproval` 已从本 PR 生产代码正向撤离并另排后续设计与 PR，既有默认审批流保持不变。
 
 ## 设计卡
